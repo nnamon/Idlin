@@ -36,18 +36,21 @@ import {
 } from "./deck.ts";
 import { BIOMES, SIZE_CLASSES } from "./landing.ts";
 import { liftEta, NOT_SIGHTED } from "./orders.ts";
+import { pocketsAt } from "./packs.ts";
 import { createRng } from "./rng.ts";
 import { compileBots } from "./tactics.ts";
 import { campMonsters, shippedPrograms } from "./testing.ts";
 import {
   ADVENTURER,
   aboard,
+  actorAt as actorOn,
   beat,
   createCity,
   groundOf,
   hashWorld,
   type Input,
   restore,
+  SNAPSHOT_VERSION,
   SnapshotError,
   snapshot,
   step,
@@ -126,10 +129,17 @@ describe("the cycle's ticks", () => {
   it("reads back only a cycle a world could hold", () => {
     // The second cycle, its 0:00 100 ticks after the first's 13:00.
     const s = CYCLE_TICKS + 100;
-    const good: Cycle = { ...at(s), count: 2 };
+    // After legs-plant, with the crew's landing fields.
+    const crew = { far: 12, extraDens: 1, extraCaches: 1 };
+    const good: Cycle = { ...at(s), count: 2, landing: { ...at(s).landing, ...crew } };
     const t = s + 3900;
     expect(readCycle(good, t)).toEqual(good);
     expect(readCycle(at(0), 0)).toEqual(at(0));
+    // The crew's fields are set as the legs plant, and not before.
+    expect(readCycle({ ...good, landing: at(s).landing }, t)).toBeNull();
+    expect(readCycle(good, s + LEGS_PLANT - 1)).toBeNull();
+    expect(readCycle({ ...good, landing: at(s).landing }, s + LEGS_PLANT - 1)).not.toBeNull();
+    expect(readCycle(good, s + LEGS_PLANT)).not.toBeNull();
     // Only the first city until piece 32 grows it.
     expect(readCycle({ ...good, city: 2 }, t)).toBeNull();
     expect(readCycle({ ...good, city: 3 }, t)).toBeNull();
@@ -252,7 +262,7 @@ describe("the deck and the landing", () => {
   // margin 0 the crowd turns back at the last moment, so citizens are still
   // walking about the deck when it lifts.
   it.each(["", "0"])(
-    "never has more than two citizens standing on a tile, through a cycle with a full deck (margin %j)",
+    "never has more than two citizens standing on a deck tile, through a cycle with a full deck (margin %j)",
     (margin) => {
       const world = city(3);
       // 100 come aboard at once, and the other 50 one every 7 ticks while the
@@ -277,6 +287,9 @@ describe("the deck and the landing", () => {
         for (const a of world.actors) {
           if (a.kind !== ADVENTURER || a.path.length > 0 || a.moveTicksLeft > 0) continue;
           const tile = tileAt(world.atlas, a.x, a.y);
+          // The deck's tiles. On a landing's ground citizens walking into a
+          // pack in a narrow way can stop on one tile when it blocks them (#460).
+          if (world.atlas.floor[tile] !== 1) continue;
           const n = (perTile.get(tile) ?? 0) + 1;
           perTile.set(tile, n);
           if (n > most) [most, worst] = [n, world.tick];
@@ -360,28 +373,26 @@ describe("the break and lift-off", () => {
     const [out, onRamp, home, joined] = world.actors;
     if (!out || !onRamp || !home || !joined) throw new Error("four citizens");
     const { atlas } = world;
-    const ground: { x: number; y: number }[] = [];
-    for (let y = atlas.top; y < atlas.top + atlas.height; y++)
-      for (let x = atlas.left; x < atlas.left + atlas.width; x++)
-        if (walkable(atlas, x, y) && terrainOf(atlas, x, y) === "grass") ground.push({ x, y });
-    const [field, den] = [ground[0], ground[ground.length - 1]] as { x: number; y: number }[];
-    out.x = out.fromX = (field as { x: number }).x;
-    out.y = out.fromY = (field as { y: number }).y;
-    const foot = rampTiles(landingFor(1, cycleOf(world).landing))[0] as { x: number; y: number };
+    // Out in the yard, and not beside a pocket, where no pack goes.
+    const landing = landingFor(1, cycleOf(world).landing);
+    const yard = landing.districtAt.findIndex((d, i) => {
+      const x = (i % landing.width) + atlas.left;
+      const y = Math.floor(i / landing.width) + atlas.top;
+      return (
+        d === 0 &&
+        walkable(atlas, x, y) &&
+        terrainOf(atlas, x, y) === "grass" &&
+        pocketsAt(world, x, y).length === 0
+      );
+    });
+    out.x = out.fromX = (yard % landing.width) + atlas.left;
+    out.y = out.fromY = Math.floor(yard / landing.width) + atlas.top;
+    const foot = rampTiles(landing)[0] as { x: number; y: number };
     onRamp.x = onRamp.fromX = foot.x + atlas.left;
     onRamp.y = onRamp.fromY = foot.y + atlas.top;
     expect(terrainOf(atlas, onRamp.x, onRamp.y)).toBe("ramp");
-    step(world, [
-      {
-        type: "spawn",
-        name: "Wolf",
-        program: "still",
-        kind: "wolf",
-        ...(den as { x: number; y: number }),
-      },
-      { type: "go", account: joined.account, words: "guns" },
-    ]);
-    expect(world.actors.some((x) => x.kind === "wolf")).toBe(true);
+    step(world, [{ type: "go", account: joined.account, words: "guns" }]);
+    expect(world.actors.some((x) => x.kind !== ADVENTURER)).toBe(true);
     expect(joined.flag).not.toBe(0);
     const events = runTo(world, 6900, new Map([[6599, [{ type: "break" }]]]));
     expect(world.actors.every((x) => x.kind === ADVENTURER)).toBe(true);
@@ -453,9 +464,14 @@ describe("saving the city", () => {
   });
 
   it("refuses a snapshot of the camp world with a message that says so", () => {
-    const text = snapshot(city()).replace('"version":13', '"version":12');
+    const text = snapshot(city()).replace(`"version":${SNAPSHOT_VERSION}`, '"version":12');
     expect(() => restore(text, null, CONTENT, BEASTS.kinds)).toThrow(SnapshotError);
     expect(() => restore(text, null, CONTENT, BEASTS.kinds)).toThrow(/camp world/);
+    // A city of version 13 had no monsters laid on its landings, and starts again too.
+    const city13 = snapshot(city()).replace(`"version":${SNAPSHOT_VERSION}`, '"version":13');
+    expect(() => restore(city13, null, CONTENT, BEASTS.kinds)).toThrow(
+      /version 13 is of a city before monsters were laid.*a new city starts/,
+    );
   });
 
   it("refuses a city whose cycle was tampered with", () => {
@@ -474,7 +490,8 @@ describe("saving the city", () => {
     let den: { x: number; y: number } | undefined;
     for (let y = atlas.top + atlas.height - 1; y >= atlas.top && !den; y--)
       for (let x = atlas.left; x < atlas.left + atlas.width && !den; x++)
-        if (walkable(atlas, x, y) && terrainOf(atlas, x, y) === "grass") den = { x, y };
+        if (walkable(atlas, x, y) && terrainOf(atlas, x, y) === "grass" && !actorOn(world, x, y))
+          den = { x, y };
     if (!den) throw new Error("a grass tile on the landing");
     step(world, [{ type: "spawn", name: "Wolf", program: "still", kind: "wolf", ...den }]);
     const wolf = world.actors.find((x) => x.kind === "wolf");

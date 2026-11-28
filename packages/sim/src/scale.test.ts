@@ -57,8 +57,12 @@ describe("a tick at scale", () => {
     // It also changed what version 13 hashes: no shifts and no spawn waits.
     // Changed by a resident's wander ending on the free tile nearest the one
     // drawn, through wayTo (#438), where it used to stop on that tile even
-    // with someone on it.
-    expect(hashWorld(world)).toBe("5842c31b7edb4372");
+    // with someone on it. The monsters on a landing (#447) changed the step
+    // from 6 ticks to 4, a resident's hitpoints to its Hitpoints level's (50
+    // at level 1), and what version 14 hashes; with #438 that came to
+    // 3876afbdd6e44a2c. A resident that mends after a down now comes back at
+    // its own life, not 50, which changed it again.
+    expect(hashWorld(world)).toBe("97b15facad8c3abd");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every
@@ -68,12 +72,13 @@ describe("a tick at scale", () => {
     // walking, which brought them down from 3,800 and 3,100. With the camp's
     // monsters wandering where they walked their rounds (#432) they are some
     // 4,400 and 750. A resident's wander reading a field to the tile it drew
-    // (#438) added 9 fields and about 1% to both counts.
+    // (#438) added 9 fields and about 1% to both counts. With residents of 50
+    // hitpoints and steps of 4 ticks (#447) they are some 3,000 and 440.
     expect(workOf(world)).toEqual({
-      fieldTiles: 1_327_928,
-      fields: 3_007,
-      searchTiles: 224_671,
-      actors: 2_006_140,
+      fieldTiles: 899_581,
+      fields: 3_338,
+      searchTiles: 131_885,
+      actors: 1_148_345,
     });
   });
 
@@ -85,5 +90,25 @@ describe("a tick at scale", () => {
     }
     expect(t.mean).toBeGreaterThan(0);
     // The long run times 9,300 ticks in all, well past the runner's 5 s default.
+  }, 120_000);
+
+  it("times a tick on a full 80 by 45 landing at 150 citizens, and prints it", () => {
+    // #363's bar on the second city's medium landing (docs/slice.md, piece
+    // 5): 4 ms on average in the dev container, with the plate held at its
+    // room of 600 (see timeLanding). On a seed that lays its full room at 150
+    // awake, 1,200 ticks began with 579 to 599 monsters: 2.2 to 2.3 ms on
+    // average over three runs, 5.3 to 7.3 ms at worst.
+    const ticks = LONG ? 1_200 : 100;
+    const script = `import { timeLanding } from ${JSON.stringify(TESTING)};
+console.log(JSON.stringify(timeLanding(50, ${ticks}, true)));`;
+    const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
+      encoding: "utf8",
+    });
+    const t = JSON.parse(out) as Timing & { fewest: number; most: number };
+    console.log(
+      `150 citizens and ${t.fewest} to ${t.most} monsters on 80 by 45: mean ${t.mean.toFixed(2)} ms, worst ${t.worst.toFixed(2)} ms`,
+    );
+    expect(t.fewest).toBeGreaterThanOrEqual(550);
+    expect(t.most).toBeLessThanOrEqual(700);
   }, 120_000);
 });

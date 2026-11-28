@@ -14,7 +14,13 @@ world runs every blow, and section 3.1's four weapon families and the flask
 reads `stance`, `margin` and the flag (`packages/sim/src/orders.ts`,
 `content/bots/deckhand.tac`). That Deckhand has the defaults from before
 the siege was specified: a margin of 120, `stance` at gather, and `ramp` as
-board or guard. Pieces 14 and 31 move them to section 5's. Every rate
+board or guard. Pieces 14 and 31 move them to section 5's. Piece 5's
+simulation is built too: section 1's packs, shares, posts and dens laid at
+legs-plant from the citizens awake, the room and the map's own packs, the
+dens' clocks, pay, keeping to the pocket, 4-tick steps, and `pack_*` and
+`den_*` with Deckhand's pack and den rules (`packages/sim/src/laying.ts`
+and `packs.ts`, decision 0041); nothing of it is drawn yet. Citizens have
+plan.md's hitpoints at their Hitpoints level. Every rate
 is arithmetic from a rule on this page; section 11 names the piece that
 tests the rule.
 
@@ -369,7 +375,12 @@ in from the gaps and out of the black.
   - a pack let out walks from the mouth to the free post of its pocket
     whose walk to the nearest citizen out on the plate is longest (the walk
     to the ramp while nobody is out; then the lower tile number), and stands
-    there as a laid pack does.
+    there as a laid pack does;
+  - it comes out on the free tiles of its pocket nearest the mouth, 3 steps
+    from it at most, or, where citizens crowd the mouth, on its places round
+    that post, and never on or beside a citizen (any of the eight tiles
+    round one). If it fits in neither, the turn passes and the pack waits
+    for the next one.
 
   A death never brings the next pack sooner: the clock does. A den's pocket
   is laid like any other, so its posts may all be taken at legs-plant, and
@@ -401,9 +412,12 @@ in from the gaps and out of the black.
   walking out of its mouth to a post, and the horde's.
 - **Keeping to the pocket.** A laid monster never leaves its pocket: the
   tiles of its district and the gates of that district's passages. It
-  breaks off a chase at the edge and walks back to its post. A blow from a
-  citizen standing outside the pocket does it no damage, so it cannot be
-  shot from a gate or across a border. It does not go for a citizen ten or
+  breaks off a chase at the edge and walks back to its post. A citizen is
+  at the pocket on its tiles and on the four tiles beside them, from where
+  a monster inside can strike it; the pack goes for a citizen there, and
+  its blows count there. A blow from anywhere else does it no damage, so it
+  cannot be shot from across the yard or a border, and a citizen's
+  `threat_*` sensors leave out a monster it cannot damage. It does not go for a citizen ten or
   more levels over it until that citizen strikes it, so a strong citizen
   walks through a weak pocket and leaves it to the citizens it was laid
   for. Nothing laid follows a citizen to the bubble.

@@ -10,6 +10,8 @@ import {
   type Biome,
   type CitySize,
   type LandingInput,
+  MAX_EXTRA,
+  MAX_LEVEL,
   SIZE_CLASSES,
   type SizeClass,
 } from "./landing.ts";
@@ -159,8 +161,9 @@ const SAVED_CITIES: readonly CitySize[] = [1];
  * A saved cycle read back for a world at `tick`, or null if it is not one a
  * world could hold: a city size it may have, a 0:00 not after the tick and
  * at least a cycle's length per cycle before it, a break only in its siege
- * and not ahead of the tick, and a tick before the next 0:00, which would
- * have begun a new cycle.
+ * and not ahead of the tick, the crew's landing fields from legs-plant and
+ * not before, and a tick before the next 0:00, which would have begun a new
+ * cycle.
  */
 export function readCycle(raw: unknown, tick: number): Cycle | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
@@ -175,6 +178,8 @@ export function readCycle(raw: unknown, tick: number): Cycle | null {
     return null;
   const input = readLandingInput(landing);
   if (!input) return null;
+  // The crew's fields are set as the legs plant, and kept to the next 0:00.
+  if ((input.far !== undefined) !== tick >= start + LEGS_PLANT) return null;
   const cycle: Cycle = { city: city as CitySize, start, count, landing: input, broke };
   const siege = siegeAt(cycle);
   if (broke > 0 && (broke < siege || broke > siege + PLACEHOLDER_SIEGE)) return null;
@@ -183,13 +188,24 @@ export function readCycle(raw: unknown, tick: number): Cycle | null {
   return cycle;
 }
 
+/**
+ * A saved landing input: the four fields drawn at 0:00, and from legs-plant
+ * the far level and the extra dens and chests made for the crew awake then
+ * (world.ts), all three or none.
+ */
 function readLandingInput(raw: unknown): LandingInput | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { seed, size, biome, level } = raw as Record<string, unknown>;
-  if (Object.keys(raw).length !== 4 || !isInt32(seed)) return null;
+  const { seed, size, biome, level, far, extraDens, extraCaches } = raw as Record<string, unknown>;
+  const crew = Object.keys(raw).length === 7;
+  if ((!crew && Object.keys(raw).length !== 4) || !isInt32(seed)) return null;
   if (!SIZE_CLASSES.includes(size as SizeClass) || !BIOMES.includes(biome as Biome)) return null;
   if (!isInt32(level) || level < 1 || level > 99) return null;
-  return { seed, size: size as SizeClass, biome: biome as Biome, level };
+  const input = { seed, size: size as SizeClass, biome: biome as Biome, level };
+  if (!crew) return input;
+  if (!isInt32(far) || far < level || far > MAX_LEVEL) return null;
+  const extra = (n: unknown): n is number => isInt32(n) && n >= 0 && n <= MAX_EXTRA;
+  if (!extra(extraDens) || !extra(extraCaches)) return null;
+  return { ...input, far, extraDens, extraCaches };
 }
 
 /** The cycle as numbers, for the world's hash. */
@@ -202,6 +218,9 @@ export const cycleInts = (cycle: Cycle): number[] => [
   BIOMES.indexOf(cycle.landing.biome),
   cycle.landing.level,
   ...halves(cycle.broke),
+  ...(cycle.landing.far === undefined
+    ? []
+    : [-1, cycle.landing.far, cycle.landing.extraDens ?? 0, cycle.landing.extraCaches ?? 0]),
 ];
 
 /** Both 32-bit halves of a whole number that may outgrow 32 bits. */

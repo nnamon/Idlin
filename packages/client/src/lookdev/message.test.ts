@@ -61,9 +61,13 @@ function fight(ticks: number) {
     const lx = x - atlas.left;
     const ly = y - atlas.top;
     if (lx < 0 || ly < 0 || lx >= atlas.width || ly >= atlas.height) return false;
-    return atlas.terrain[ly * atlas.width + lx] === grass;
+    return (
+      atlas.terrain[ly * atlas.width + lx] === grass &&
+      !world.actors.some((a) => a.x === x && a.y === y)
+    );
   };
-  // Two rows of grass, nine tiles long, so each citizen has a wolf beside it and room either side.
+  // Two rows of grass, nine tiles long and with no laid monster on them, so each
+  // citizen has a wolf beside it and room either side.
   let at: [number, number] | null = null;
   for (let y = atlas.top; y < atlas.top + atlas.height && !at; y++)
     for (let x = atlas.left; x < atlas.left + atlas.width && !at; x++) {
@@ -137,9 +141,12 @@ describe("a landing drawn from the server's messages", () => {
     const t = messages.at(-1) as number;
     expect(feed.citizens(t).map((c) => c.id)).toEqual(citizens.map((a) => a.id));
     expect(feed.citizens(t).map((c) => c.look.name)).toEqual(citizens.map((a) => a.name));
-    // The wolves are the monsters, under their own ids.
+    // The monsters, the landing's laid ones and the wolves, under their own ids.
+    const monsters = world.actors.filter((a) => a.kind !== "adventurer").map((a) => a.id);
     const wolves = world.actors.filter((a) => a.kind === "wolf").map((a) => a.id);
-    expect(feed.monsters(t).map((m) => m.id)).toEqual(wolves);
+    expect(feed.monsters(t).map((m) => m.id)).toEqual(monsters);
+    expect(wolves.length).toBeGreaterThan(0);
+    for (const id of wolves) expect(monsters).toContain(id);
     // Six seconds of fighting gives blows, and each hit is where its target stood.
     expect(feed.hits.length).toBeGreaterThan(10);
 

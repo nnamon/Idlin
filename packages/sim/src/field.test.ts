@@ -87,8 +87,10 @@ describe("ways where there is only one", () => {
     // version 10 it is 54e7508897f9c1e1 again. The orders (#405) changed it
     // only through what version 12 hashes: as version 11 it is 5a619cf86617e425.
     // The deck (#432) changed the programs, which read `heard` for the camp's
-    // clock, and what version 13 hashes.
-    expect(hashWorld(world)).toBe("d4a7ef6dae888f10");
+    // clock, and what version 13 hashes. The monsters on a landing (#447)
+    // changed the step from 6 ticks to 4, so the walkers are elsewhere at the
+    // end, and what version 14 hashes.
+    expect(hashWorld(world)).toBe("529c7c97cdbd434e");
   });
 });
 
