@@ -1,25 +1,28 @@
-// The city in transit (docs/art.md, sections 7 and 12): the city from above
-// at 66 px a tile, walking prow first to the right, with the land drawn in
-// plan under it at 40% ink and one cool wash, sliding left.
+// The city in transit (docs/art.md, sections 7 and 12): the deck from above
+// at 100 px a tile, filling the frame, walking prow first to the right, with
+// the land drawn in plan under it at 40% ink and one cool wash, sliding left.
+// The legs run out of the frame: the knees show along the rim and the far
+// feet come down in the strip of land above the far walls.
 
 import { GAIT_SECONDS } from "./city.ts";
 import { type Draw, FORM, HAIR, INK, PAPER } from "./draw.ts";
-import { HAT_TOP, type Look, lookOf } from "./figure.ts";
+import { hatTopOf, type Look, lookOf } from "./figure.ts";
 import { RARITY } from "./fx.ts";
 import { hash, lerp, mix, noise1 } from "./geom.ts";
 import { itemName } from "./names.ts";
 import type { Scene } from "./scenes.ts";
 import {
+  BACK,
   type Corners,
   cornerBoxes,
   drawCorners,
   drawFrameRule,
   drawPlacedTags,
   FRAME,
-  headBox,
-  TAG_SIZE,
+  figureBox,
   TagTimeline,
   type TagWant,
+  tagSize,
   UP,
 } from "./stage.ts";
 import {
@@ -27,9 +30,12 @@ import {
   type Crew,
   crowdStations,
   drawTopCity,
+  footAt,
   HULL_DEEP,
   hullRide,
+  LEGS,
   lanternAt,
+  nearLegShapes,
   type Station,
   stayLines,
   type TopCity,
@@ -38,15 +44,18 @@ import {
 
 const LAND = 0xa9b4b0;
 /** Pixels a tile in transit, and where the ground under the hull's middle is on screen. */
-export const TRANSIT_TILE = 66;
-export const TRANSIT_X = 960;
+export const TRANSIT_TILE = 100;
+export const TRANSIT_X = 955;
 /**
- * The deck's middle sits at y 385 while walking; the ground under it is below
- * by the hull's height. That puts the lantern at about y 60 and the near feet
- * at about y 955, above the log and the counts, so all eight feet and the
- * lantern are inside the rule and clear of the slips.
+ * The deck's middle sits at y 565 while walking, just below the picture's
+ * middle; the ground under it is below by the hull's height. That puts the
+ * lantern at about y 85, its cap 30 px or more inside the rule and clear of
+ * the slips, and the hull's near side whole above the bottom rule.
  */
-export const TRANSIT_DECK_Y = 385;
+export const TRANSIT_DECK_Y = 565;
+/** A citizen aboard in transit: near size with 40 or fewer, 0.85 of a tile and at most 76 px with more. */
+export const transitSize = (count: number): number =>
+  count > 40 ? Math.min(76, 0.85 * TRANSIT_TILE) : 120;
 export const TRANSIT_Y = TRANSIT_DECK_Y + (BELLY_WALK + HULL_DEEP) * UP * TRANSIT_TILE;
 
 /** The bench result the log shows in transit. */
@@ -58,6 +67,8 @@ export const itemInk = (rarity: number): number => mix(RARITY[rarity] as number,
  * The land going by under the city, in plan: washes, a stream, a track,
  * field lines and ground marks, nothing at contour weight and nothing over
  * half a tile tall. `travel` is how far the city has walked, in tiles.
+ * `bend` turns the stream by `slope` tiles across for each tile along, about
+ * the place `at` tiles along from `ox` on screen.
  */
 export function drawTransitPlan(
   d: Draw,
@@ -66,6 +77,7 @@ export function drawTransitPlan(
   T: number,
   travel: number,
   strength: number,
+  bend: { slope: number; at: number } = { slope: 0, at: 0 },
 ): void {
   if (strength <= 0.01) return;
   const base = d.strength;
@@ -76,7 +88,8 @@ export function drawTransitPlan(
   const sx = (wx: number): number => ox + (wx - travel) * T;
   const sy = (wy: number): number => oy + wy * T;
   // A stream and a track across the land.
-  const streamY = (wx: number): number => 3.2 + 2.2 * noise1(wx / 11, 405);
+  const streamY = (wx: number): number =>
+    3.2 + 2.2 * noise1(wx / 11, 405) + bend.slope * (wx - travel - bend.at);
   const trackY = (wx: number): number => -5.2 + 1.6 * noise1(wx / 9, 406);
   const clear = (wx: number, wy: number, r: number): boolean =>
     Math.abs(wy - streamY(wx)) > r + 0.8 && Math.abs(wy - trackY(wx)) > r + 0.6;
@@ -244,7 +257,7 @@ export function drawTransitPlan(
 export function deckScene(count: number): Scene {
   const crowd: Look[] = Array.from({ length: count }, (_, i) => lookOf(i + 1));
   const stations: Station[] = crowdStations(count);
-  const size = count > 40 ? 56 : 96;
+  const size = transitSize(count);
   const crew: Crew[] = crowd.map((look, i) => ({ look, station: stations[i] as Station }));
   const corners = (t: number): Corners => deckCorners(crowd, count, t);
   const city = (t: number): TopCity => ({
@@ -266,7 +279,8 @@ export function deckScene(count: number): Scene {
     const c = city(t);
     const places = crewPlaces(c);
     const taken = cornerBoxes(corners(t));
-    for (const p of places) taken.push(...headBox(p.x, p.y, p.size));
+    // No tag lies over anyone aboard, its owner included: hat to feet.
+    for (const p of places) taken.push(...placeBox(p));
     // The lantern is never under a tag.
     const [lx, ly] = lanternAt(c);
     const ls = Math.max(5, 0.26 * c.T);
@@ -281,11 +295,10 @@ export function deckScene(count: number): Scene {
       const p = places[i] as (typeof places)[number];
       return {
         key: p.look.id,
-        x: p.x,
-        y: p.y - p.size * HAT_TOP,
+        ...tagAnchor(p),
         name: p.look.name,
         rgb: p.look.cloak,
-        size: TAG_SIZE,
+        size: tagSize(),
       };
     });
     return { wants, taken, must: count <= 40, lines: stayLines(c) };
@@ -313,12 +326,49 @@ export function deckScene(count: number): Scene {
           y: p.y,
           size: p.size,
           outside: false,
+          box: placeBox(p),
         })),
         get tags() {
           return tags.get(t);
         },
+        // For the capture: the camera, the hull, the lantern, and each knee and foot in frame.
+        extra: transitFacts(c),
       };
     },
+  };
+}
+
+/** What the capture records of a transit frame (the art brief on #439, section 2). */
+export function transitFacts(c: TopCity): Record<string, unknown> {
+  const [lx, ly] = lanternAt(c);
+  const inFrame = (x: number, y: number): boolean =>
+    x > FRAME.x0 && x < FRAME.x1 && y > FRAME.y0 && y < FRAME.y1;
+  const shapes = nearLegShapes(c);
+  // The near knees are the third shape of each near leg; the far ones are not traced.
+  const knees: number[][] = [];
+  for (let k = 2; k < shapes.length; k += 3) {
+    const s = shapes[k] as number[];
+    const x = ((s[0] as number) + (s[2] as number)) / 2;
+    const y = ((s[1] as number) + (s[5] as number)) / 2;
+    if (inFrame(x, y)) knees.push([Math.round(x), Math.round(y)]);
+  }
+  const feet = LEGS.map((leg) => {
+    const f = footAt(leg, c.gait, c.walk, c.settle);
+    const x = c.ox + f.x * c.T;
+    const y = c.oy + f.y * BACK * c.T - f.lift * UP * c.T;
+    return {
+      side: leg.side > 0 ? "near" : "far",
+      x: Math.round(x),
+      y: Math.round(y),
+      planted: f.planted < 90,
+    };
+  }).filter((f) => inFrame(f.x, f.y));
+  return {
+    tile: c.T,
+    hull: [Math.round(c.ox - 7.5 * c.T), Math.round(c.ox + 7.6 * c.T)],
+    lantern: [Math.round(lx), Math.round(ly)],
+    knees,
+    feet,
   };
 }
 
@@ -340,8 +390,41 @@ export const deckCorners = (crowd: readonly Look[], count: number, t: number): C
   counts: [0, count, 0, 31],
 });
 
+/** A citizen aboard on screen: feet, height, and which way its head lies if it is asleep. */
+export interface Place {
+  look: Look;
+  x: number;
+  y: number;
+  size: number;
+  /** 0 standing; -1 or 1 lying asleep with its head to that side. */
+  lie: number;
+}
+
+/**
+ * The whole of a citizen aboard on screen, from its hat to its feet, or along the deck where it
+ * lies asleep: what no tag may lie over (docs/art.md, section 11).
+ */
+export function placeBox(p: Place): [number, number, number, number] {
+  if (p.lie === 0) return figureBox(p.x, p.y, p.size, hatTopOf(p.look) - 0.02);
+  const s = p.size;
+  return p.lie < 0
+    ? [p.x - s * 1.15, p.y - s * 0.55, p.x + s * 0.2, p.y + s * 0.2]
+    : [p.x - s * 0.2, p.y - s * 0.55, p.x + s * 1.15, p.y + s * 0.2];
+}
+
+/**
+ * Where a citizen aboard's tag is anchored: over its hat, with its feet for the spots beside it;
+ * or over the middle of it where it lies asleep, with the spots beside it at that height.
+ */
+export function tagAnchor(p: Place): { x: number; y: number; feet: [number, number, number] } {
+  if (p.lie === 0) return { x: p.x, y: p.y - p.size * hatTopOf(p.look), feet: [p.x, p.y, p.size] };
+  const [x0, y0, x1] = placeBox(p);
+  const h = (x1 - x0) / 0.64;
+  return { x: (x0 + x1) / 2, y: y0, feet: [(x0 + x1) / 2, y0 + h * 0.66, h] };
+}
+
 /** Where everyone aboard stands on screen, without drawing: the same sums the drawing does. */
-export function crewPlaces(c: TopCity): { look: Look; x: number; y: number; size: number }[] {
+export function crewPlaces(c: TopCity): Place[] {
   const ride = hullRide(c.t, c.gait, c.walk, c.settle);
   const H = ride.belly + HULL_DEEP;
   return c.crew.map((m) => {
@@ -362,6 +445,8 @@ export function crewPlaces(c: TopCity): { look: Look; x: number; y: number; size
       x: c.ox + hx * c.T,
       y: c.oy + sp.y * 0.8 * c.T - z * UP * c.T,
       size: c.size,
+      // Asleep it lies with its head away from where it faces (drawCitizen's turn for `down`).
+      lie: sp.act === "sleep" && !m.pose ? -sp.face : 0,
     };
   });
 }

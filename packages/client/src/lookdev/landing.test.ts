@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BRUTE_PARTS, eliteSail } from "./beasts.ts";
+import { GAIT_SECONDS } from "./city.ts";
 import { deckCorners, TRANSIT_TILE, TRANSIT_X, TRANSIT_Y } from "./deck.ts";
 import { Draw } from "./draw.ts";
 import {
@@ -8,9 +9,12 @@ import {
   expeditionScene,
   fightDen,
   populateMid,
+  R_SETTLE,
   revealScene,
+  revealSettle,
+  revealView,
 } from "./expeditions.ts";
-import { lookOf } from "./figure.ts";
+import { hatTopOf, lookOf } from "./figure.ts";
 import { ACT, BRUTE, citizenAt, ELITE, HOUND, monsterAt } from "./fray.ts";
 import { numberBox } from "./fx.ts";
 import { boundedSides, growMid, type Landing } from "./land.ts";
@@ -38,15 +42,27 @@ import {
   cornerBoxes,
   crosses,
   FRAME,
+  figureBox,
   headBox,
   leaderOf,
   type PlacedTag,
   TAG_CALLED,
+  TAG_QUIET,
+  TAG_SIZE,
   tagBox,
+  tagInk,
   UP,
 } from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
-import { footAt, LEGS, rampFoot, WALK_SPEED } from "./topcity.ts";
+import {
+  footAt,
+  LEGS,
+  lanternAt,
+  legCovers,
+  nearLegShapes,
+  rampFoot,
+  WALK_SPEED,
+} from "./topcity.ts";
 
 // The sweeps over whole scenes sample sparsely in the gate and fully with IDLIN_LONG=1, which the
 // capture workflow sets on every push to main. Drawing a frame or reading its tags lays the tags out
@@ -110,6 +126,7 @@ function recorder(): Surface & { words: Set<string> } {
 }
 
 const LOOK_TARGET = [
+  "raid",
   "deck",
   "deck150",
   "reveal",
@@ -130,7 +147,10 @@ const seen = (tags: readonly PlacedTag[]): PlacedTag[] => tags.filter((tag) => t
 const boxOf = (tag: PlacedTag): [number, number, number, number] =>
   tagBox(tag.cx, tag.base, tag.w, tag.size);
 
-/** No two tags meet and none lies over a head, at the moment `t`. */
+/**
+ * No two tags meet and none lies over a citizen, its owner included, at the moment `t`: over its
+ * whole figure, hat to feet, where the scene gives it, and its head where it does not.
+ */
 function tagsClear(p: Probe, t: number): void {
   const boxes = seen(p.tags).map(boxOf);
   for (let a = 0; a < boxes.length; a++)
@@ -139,13 +159,13 @@ function tagsClear(p: Probe, t: number): void {
         meet(boxes[a] as number[], boxes[b] as number[]),
         `two tags meet at ${t.toFixed(1)} s`,
       ).toBe(false);
-  const heads = p.citizens.map((c) => headBox(c.x, c.y, c.size));
+  const figures = p.citizens.map((c) => c.box ?? headBox(c.x, c.y, c.size));
   for (const box of boxes)
-    for (const head of heads)
-      expect(meet(box, head), `a tag on a head at ${t.toFixed(1)} s`).toBe(false);
+    for (const figure of figures)
+      expect(meet(box, figure), `a tag on a citizen at ${t.toFixed(1)} s`).toBe(false);
 }
 
-describe("the name tags over the expedition, at 36 px", () => {
+describe("the name tags over the expedition, at 20 px", () => {
   const scene = expedition();
   it(
     "never meet, never lie over a head, and never move more than 4 px against their owner between frames",
@@ -155,7 +175,7 @@ describe("the name tags over the expedition, at 36 px", () => {
       for (let t = 0; t < 39.9; t += STEP) {
         const p = scene.probe(t);
         tagsClear(p, t);
-        for (const tag of seen(p.tags)) expect(tag.size).toBeGreaterThanOrEqual(36);
+        for (const tag of seen(p.tags)) if (!tag.called) expect(tag.size).toBe(TAG_SIZE);
         // A sixtieth of a second later, each tag has moved no more than 4 px against its owner.
         const next = scene.probe(t + 1 / 60);
         // (A tag faded right out in either frame is not seen, so it is not seen to move.)
@@ -190,10 +210,10 @@ describe("the name tags over the expedition, at 36 px", () => {
   });
 });
 
-describe("the name tags over the expedition at 150, at 30 px", () => {
+describe("the name tags over the expedition at 150, at 20 px", () => {
   const scene = expedition150();
   it(
-    "never meet or lie over a head; at most 24 shown, of which at most six are called at 48 px",
+    "never meet or lie over a head; at most 24 shown, of which at most six are called at 24 px",
     () => {
       let called = 0;
       for (let t = 0; t < (LONG ? 39.9 : EARLY); t += LONG ? 0.5 : 2) {
@@ -203,7 +223,7 @@ describe("the name tags over the expedition at 150, at 30 px", () => {
         expect(tags.length, `at ${t} s`).toBeLessThanOrEqual(24);
         const big = tags.filter((tag) => tag.size === TAG_CALLED);
         expect(big.length).toBeLessThanOrEqual(6);
-        for (const tag of tags) if (tag.size !== TAG_CALLED) expect(tag.size).toBe(30);
+        for (const tag of tags) if (tag.size !== TAG_CALLED) expect(tag.size).toBe(TAG_SIZE);
         called += big.length;
       }
       expect(called).toBeGreaterThan(0);
@@ -214,18 +234,86 @@ describe("the name tags over the expedition at 150, at 30 px", () => {
   it("has both called tags up at 10 s", () => {
     expect(seen(expedition150().probe(10).tags).filter((tag) => tag.called).length).toBe(2);
   });
+
+  it("sets a tag at rest at 60% ink and one whose owner is fighting or called at full", () => {
+    const tags = seen(expedition150().probe(10).tags);
+    for (const tag of tags) {
+      expect(tag.ink).toBeGreaterThanOrEqual(TAG_QUIET);
+      expect(tag.ink).toBeLessThanOrEqual(1);
+      if (tag.called) expect(tag.ink).toBe(1);
+    }
+    expect(tags.filter((tag) => tag.ink === TAG_QUIET).length).toBeGreaterThan(0);
+    expect(tags.filter((tag) => tag.ink === 1).length).toBeGreaterThan(2);
+  });
 });
 
-describe("the name tags on the deck in transit, at 30 px", () => {
+describe("a tag's ink", () => {
+  it("comes up over 0.2 s, holds 2 s after the reason has gone, and goes back over 0.5 s", () => {
+    let ink = TAG_QUIET;
+    const dt = 1 / 60;
+    let t = 0;
+    for (; t < 0.2 - 1e-9; t += dt) ink = tagInk(ink, t, t + dt, dt);
+    expect(ink).toBeCloseTo(1, 6);
+    // Loud last at 0.2 s: still full at 2.2 s, at rest by 2.7 s and not before 2.6.
+    const last = t;
+    for (; t < last + 1.95; t += dt) ink = tagInk(ink, last, t + dt, dt);
+    expect(ink).toBe(1);
+    for (; t < last + 2.4; t += dt) ink = tagInk(ink, last, t + dt, dt);
+    expect(ink).toBeGreaterThan(TAG_QUIET);
+    for (; t < last + 2.55; t += dt) ink = tagInk(ink, last, t + dt, dt);
+    expect(ink).toBe(TAG_QUIET);
+  });
+
+  it("is full for every tag with 20 or fewer out", () => {
+    for (const t of [4, 14, 21])
+      for (const tag of seen(expedition().probe(t).tags)) expect(tag.ink).toBe(1);
+  });
+});
+
+describe("the name tags on the deck in transit, at 20 px", () => {
   const scene = named("deck");
+  it("sit 6 px over their owners' hats when that spot is free", () => {
+    // The lift is written out here, so the test fails if TAG_LIFT or hatTopOf drifts from it.
+    const LIFT = 6;
+    let home = 0;
+    for (const t of [0, 2.2, 5]) {
+      const p = scene.probe?.(t) as Probe;
+      for (const tag of seen(p.tags)) {
+        const c = p.citizens.find((q) => q.key === tag.key);
+        expect(c, `${tag.name} has an owner`).toBeDefined();
+        if (!c?.box) continue;
+        // One asleep is tagged over the middle of where it lies, not over a hat.
+        if (
+          (c.box[2] as number) - (c.box[0] as number) >
+          (c.box[3] as number) - (c.box[1] as number)
+        )
+          continue;
+        const look = lookOf(tag.key);
+        expect(look.name).toBe(tag.name);
+        // The tag's owner point is the top of the hat as drawCitizen draws it.
+        expect(tag.y).toBeCloseTo(c.y - c.size * hatTopOf(look), 6);
+        expect(tag.x).toBeCloseTo(c.x, 6);
+        // At its own spot, centred over the hat or shifted along it, the baseline is 6 px up.
+        // The other spots are 14 px or more from there.
+        if (Math.abs(tag.cx - tag.x) <= tag.w / 2 && Math.abs(tag.base - (tag.y - LIFT)) < 4) {
+          expect(tag.base, `${tag.name} at ${t} s`).toBeCloseTo(tag.y - LIFT, 6);
+          home++;
+        }
+      }
+    }
+    // Most of the fifteen are at their own spot at each of the three moments.
+    expect(home).toBeGreaterThanOrEqual(24);
+  });
+
   it("name all fifteen, and no leader crosses another", () => {
     let crossings = 0;
     for (let t = 0; t < scene.duration - 0.1; t += 0.5) {
       const p = scene.probe?.(t) as Probe;
+      tagsClear(p, t);
       const tags = seen(p.tags);
       expect(tags.length, `at ${t} s`).toBe(15);
       const leaders = tags
-        .map((tag) => leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w))
+        .map((tag) => leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w, tag.feet))
         .filter((l): l is [number, number, number, number] => l !== null);
       for (let a = 0; a < leaders.length; a++)
         for (let b = a + 1; b < leaders.length; b++)
@@ -242,25 +330,70 @@ describe("the name tags on the deck in transit, at 30 px", () => {
 });
 
 describe("the city in transit", () => {
-  it("keeps all eight feet inside the rule and clear of the corner slips over a whole gait", () => {
-    const crowd = Array.from({ length: 15 }, (_, i) => lookOf(i + 1));
-    const slips = cornerBoxes(deckCorners(crowd, 15, 0));
-    for (let t = 0; t < 5.6; t += 0.1)
-      for (const leg of LEGS) {
-        const f = footAt(leg, t / 5.6, 1, 0);
-        const x = TRANSIT_X + f.x * TRANSIT_TILE;
-        const y = TRANSIT_Y + f.y * BACK * TRANSIT_TILE - f.lift * UP * TRANSIT_TILE;
-        // The foot plate: 29 px either side, 12 px above and below.
-        const plate = [x - 29, y - 10, x + 29, y + 16];
-        expect(plate[0]).toBeGreaterThan(FRAME.x0);
-        expect(plate[2]).toBeLessThan(FRAME.x1);
-        expect(plate[1]).toBeGreaterThan(FRAME.y0);
-        expect(plate[3]).toBeLessThan(FRAME.y1);
+  const where = (t: number) => ({
+    ox: TRANSIT_X,
+    oy: TRANSIT_Y,
+    T: TRANSIT_TILE,
+    t,
+    gait: t / GAIT_SECONDS,
+    walk: 1,
+    settle: 0,
+  });
+  for (const count of [15, 150])
+    it(`keeps the lantern and everyone aboard inside the rule over a whole gait, at ${count}`, () => {
+      const crowd = Array.from({ length: count }, (_, i) => lookOf(i + 1));
+      const scene = named(count === 15 ? "deck" : "deck150");
+      for (let t = 0; t < GAIT_SECONDS; t += 0.1) {
+        const slips = cornerBoxes(deckCorners(crowd, count, t));
+        const [lx, ly] = lanternAt(where(t));
+        // The lantern 30 px or more inside the rule, and under no slip.
+        // The lamp with its cap, 26 px a side at 100 px a tile.
+        const lantern = [lx - 22, ly - 30, lx + 22, ly + 25];
+        expect(lantern[0]).toBeGreaterThan(FRAME.x0 + 30);
+        expect(lantern[1]).toBeGreaterThan(FRAME.y0 + 30);
+        expect(lantern[2]).toBeLessThan(FRAME.x1 - 30);
         for (let k = 0; k < slips.length; k += 4)
-          expect(
-            meet(plate, slips.slice(k, k + 4)),
-            `a foot under a slip at ${t.toFixed(1)} s`,
-          ).toBe(false);
+          expect(meet(lantern, slips.slice(k, k + 4)), `the lantern under a slip at ${t}`).toBe(
+            false,
+          );
+        const p = scene.probe?.(t) as Probe;
+        expect(p.citizens.length).toBe(count);
+        for (const c of p.citizens) {
+          const box = figureBox(c.x, c.y, c.size, hatTopOf(lookOf(c.key)));
+          expect(box[0]).toBeGreaterThan(FRAME.x0);
+          expect(box[1]).toBeGreaterThan(FRAME.y0);
+          expect(box[2]).toBeLessThan(FRAME.x1);
+          expect(box[3]).toBeLessThan(FRAME.y1);
+        }
+      }
+    });
+
+  it("is 100 px a tile with a citizen 120 px tall at 15, and 76 px at 150", () => {
+    expect(TRANSIT_TILE).toBe(100);
+    expect((named("deck").probe as (t: number) => Probe)(1).citizens[0]?.size).toBe(120);
+    expect((named("deck150").probe as (t: number) => Probe)(1).citizens[0]?.size).toBe(76);
+  });
+
+  it("has nobody aboard under a near thigh or knee at 15, over a whole gait", () => {
+    const scene = named("deck");
+    let checked = 0;
+    for (let t = 0; t < GAIT_SECONDS; t += 0.1) {
+      const shapes = nearLegShapes(where(t));
+      for (const c of (scene.probe as (t: number) => Probe)(t).citizens) {
+        expect(legCovers(shapes, c.x, c.y, c.size), `${c.key} under a leg at ${t}`).toBe(false);
+        checked++;
+      }
+    }
+    expect(checked).toBeGreaterThan(15 * 50);
+  });
+
+  it("has no near foot in frame over a whole gait", () => {
+    for (let t = 0; t < GAIT_SECONDS; t += 0.2)
+      for (const leg of LEGS) {
+        if (leg.side < 0) continue;
+        const f = footAt(leg, t / GAIT_SECONDS, 1, 0);
+        const y = TRANSIT_Y + f.y * BACK * TRANSIT_TILE - f.lift * UP * TRANSIT_TILE;
+        expect(y, "a near foot in frame").toBeGreaterThan(FRAME.y1);
       }
   });
 });
@@ -584,7 +717,7 @@ describe("a brute", () => {
 
 describe("every fight's numbers", () => {
   it(
-    "include one of 36 px or more whenever a fight has a number, in the expedition",
+    "include one of 24 px or more whenever a fight has a number, in the expedition",
     () => {
       const scene = expedition();
       let fights = 0;
@@ -592,7 +725,7 @@ describe("every fight's numbers", () => {
         const nums = scene.probe(t).numbers;
         for (const n of nums) {
           const fight = nums.filter((q) => Math.hypot(q.tx - n.tx, q.ty - n.ty) <= 4);
-          expect(Math.max(...fight.map((q) => q.size)), `at ${t} s`).toBeGreaterThanOrEqual(36);
+          expect(Math.max(...fight.map((q) => q.size)), `at ${t} s`).toBeGreaterThanOrEqual(24);
           fights++;
         }
       }
@@ -659,7 +792,7 @@ describe("every citizen out", () => {
           }
           // And no number lies over another or over a tag.
           const p = scene.probe(t);
-          const nums = p.numbers.map((n) => numberBox(n.x, n.y, n.value, n.size, n.size === 48));
+          const nums = p.numbers.map((n) => numberBox(n.x, n.y, n.value, n.size, n.size === 32));
           for (let a = 0; a < nums.length; a++) {
             for (let b = a + 1; b < nums.length; b++)
               expect(meet(nums[a] as number[], nums[b] as number[]), `two numbers meet ${at}`).toBe(
@@ -971,6 +1104,51 @@ describe("the city's legs from above", () => {
     for (let t = 0; t < 11.2; t += 0.05) {
       const down = LEGS.filter((leg) => footAt(leg, t / 5.6, 1, 0).planted < 90).length;
       expect(down).toBeGreaterThanOrEqual(5);
+    }
+  });
+});
+
+describe("the reveal's start", () => {
+  const L = expeditionLanding();
+  const crowd = Array.from({ length: 15 }, (_, i) => lookOf(i + 1));
+
+  it("starts on the deck's frame and pulls back from 3.0 to 9.5 s without the scale rising", () => {
+    expect(revealView(L, 2).T).toBe(TRANSIT_TILE);
+    let last = Number.POSITIVE_INFINITY;
+    for (let t = 3; t <= 9.5; t += 0.05) {
+      const T = revealView(L, t).T;
+      expect(T, `at ${t.toFixed(2)} s`).toBeLessThanOrEqual(last + 1e-9);
+      last = T;
+    }
+    expect(revealView(L, 9.5).T).toBeCloseTo(L.T, 6);
+    // About 50 px a tile when the near legs start to plant, and about 41 as two of them are down.
+    expect(revealView(L, 6.2).T).toBeGreaterThan(44);
+    expect(revealView(L, 6.2).T).toBeLessThan(56);
+    expect(revealView(L, 6.5).T).toBeGreaterThan(36);
+    expect(revealView(L, 6.5).T).toBeLessThan(47);
+  });
+
+  it("plants the far legs first and puts each near foot inside the rule and clear of the slips as it comes down", () => {
+    const slips = cornerBoxes(deckCorners(crowd, 15, 0));
+    const far = LEGS.filter((leg) => leg.side < 0).map((leg) => leg.plant[1]);
+    for (const leg of LEGS) {
+      if (leg.side < 0) continue;
+      expect(leg.plant[0]).toBeGreaterThan(Math.max(...far));
+      const t = R_SETTLE + leg.plant[1];
+      const v = revealView(L, t);
+      const f = footAt(leg, 1.5 / GAIT_SECONDS, 0, revealSettle(t));
+      expect(f.lift).toBeCloseTo(0, 6);
+      const x = v.ox + (L.city.x + f.x) * v.T;
+      const y = v.oy + L.city.y * v.T + f.y * BACK * v.T;
+      const r = (13 * v.T) / 30;
+      const plate = [x - r, y - r * 0.4, x + r, y + r * 0.6];
+      expect(plate[0], `at ${t} s`).toBeGreaterThan(FRAME.x0);
+      expect(plate[2], `at ${t} s`).toBeLessThan(FRAME.x1);
+      expect(plate[3], `at ${t} s`).toBeLessThan(FRAME.y1);
+      for (let k = 0; k < slips.length; k += 4)
+        expect(meet(plate, slips.slice(k, k + 4)), `a near foot under a slip at ${t} s`).toBe(
+          false,
+        );
     }
   });
 });

@@ -5,6 +5,7 @@
 
 import { BLOW, CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER } from "./draw.ts";
 import { clamp, easeOut, hash, mix, smooth } from "./geom.ts";
+import { haloFor } from "./stage.ts";
 import { measure } from "./surface.ts";
 
 /** Time as an ink mark sees it: in steps of a twelfth of a second. */
@@ -42,6 +43,9 @@ export function drawSwing(
   const r = radius * zoom;
   const body = wet > 0 ? Math.min(0.44, (wet * 1.6) / r) : 0.44;
   const tipWide = wet > 0 ? wet / r : 0.16;
+  // A negative sweep runs the other way round: the leading end is still at u = 1.
+  const turn = Math.sign(sweep) || 1;
+  const span = Math.abs(sweep);
   const stations = 18;
   const rib: number[] = [];
   const along: number[] = [];
@@ -61,7 +65,7 @@ export function drawSwing(
       cx + cos * (rr - width / 2),
       cy + sin * (rr - width / 2),
     );
-    along.push(u * sweep * r);
+    along.push(u * span * r);
     dry.push(clamp(0.82 - u * 0.9 + parch));
   }
   d.surface.brush(rib, stations + 1, mix(rgb, INK, 0.22), d.strength, along, dry, seed);
@@ -80,14 +84,14 @@ export function drawSwing(
       cx + Math.cos(a) * (rr - width / 2),
       cy + Math.sin(a) * (rr - width / 2),
     );
-    tipAlong.push(u * sweep * r);
+    tipAlong.push(u * span * r);
     tipDry.push(clamp(0.5 - (i / 6) * 0.5 + parch * 1.2));
   }
   d.surface.brush(tip, 7, mix(rgb, INK, 0.6), d.strength, tipAlong, tipDry, seed + 3);
   // Drops shaken off the end of the stroke.
   if (held > 0.05) {
     for (let k = 0; k < 5; k++) {
-      const a = angle + sweep / 2 + 0.1 + hash(seed, k) * 0.5;
+      const a = angle + sweep / 2 + turn * (0.1 + hash(seed, k) * 0.5);
       const far = r * (0.95 + held * (1.2 + hash(seed, k + 5) * 1.6));
       d.surface.poly(
         blot(
@@ -102,6 +106,25 @@ export function drawSwing(
       );
     }
   }
+}
+
+/**
+ * A point on the middle line of drawSwing's stroke, `u` from its tail (0) to its leading end (1),
+ * at a zoom of 1; and the stroke's widest half-width there for a wet end `wet` px wide.
+ */
+export function swingAt(
+  x: number,
+  y: number,
+  radius: number,
+  angle: number,
+  sweep: number,
+  u: number,
+  wet: number,
+): [number, number, number] {
+  const a = angle - sweep / 2 + sweep * u;
+  const rr = radius * (0.82 + 0.1 * u);
+  const body = Math.min(0.44, (wet * 1.6) / radius);
+  return [x + Math.cos(a) * rr, y + Math.sin(a) * rr, (radius * body * (0.2 + 0.8 * u ** 0.7)) / 2];
 }
 
 const scratch: number[] = [];
@@ -677,8 +700,8 @@ export function drawMarker(
 }
 
 /**
- * A number where a blow landed, `size` px (30, 36 for a kill of something
- * bigger than fodder, 48 italic in red-brown for a crit, 72 for the largest
+ * A number where a blow landed, `size` px (20, 24 for a kill of something
+ * bigger than fodder, 32 italic in red-brown for a crit, 48 for the largest
  * in frame), with a paper halo. Drawn with its middle at (x, y). Over the
  * black it is in paper colour with no halo (docs/art.md, section 10).
  */
@@ -708,8 +731,8 @@ export function drawNumber(
       );
     return;
   }
-  // A paper halo five pixels wide all round, so the digits' halos join and knock out what is under them.
-  const reach = 5;
+  // A paper halo of its size all round, so the digits' halos join and knock out what is under them.
+  const reach = haloFor(size);
   for (let k = 0; k < 12; k++) {
     const a = (k / 12) * Math.PI * 2;
     d.surface.text(
@@ -742,7 +765,8 @@ export function numberBox(
   crit: boolean,
 ): [number, number, number, number] {
   const w = measure(crit ? "italic" : "roman", size, String(value));
-  return [x - w / 2 - 5, y - size * 0.62 - 2, x + w / 2 + 5, y + size * 0.42 + 2];
+  const h = haloFor(size);
+  return [x - w / 2 - h, y - size * 0.62 - 2, x + w / 2 + h, y + size * 0.42 + 2];
 }
 /** Where a blow lands: a burst of short strokes round a point of bare paper, held for two drawings. */
 export function drawImpact(

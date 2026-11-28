@@ -31,7 +31,7 @@ import {
   type Script,
   type Weapon,
 } from "./fray.ts";
-import { clamp, easeInOut, hash, lerp, rng, smooth } from "./geom.ts";
+import { clamp, easeInOut, hash, lerp, rng, smooth, smoother } from "./geom.ts";
 import {
   distToPaths,
   distToRiver,
@@ -48,16 +48,18 @@ import {
 import { type LandingScene, landingScene, MID_SIZES, type Stage } from "./landing.ts";
 import { itemName } from "./names.ts";
 import type { Corners } from "./stage.ts";
-import { UP } from "./stage.ts";
+import { citizenFor, UP } from "./stage.ts";
 import {
   BELLY_PARKED,
   BELLY_WALK,
   type Crew,
   crowdStations,
   HULL_DEEP,
+  hullParked,
   MAST_AT,
   rampFoot,
   rampTop,
+  SETTLE_SECONDS,
   STATION,
   STATIONS,
   type Station,
@@ -374,7 +376,7 @@ export function populateMid(
 const _medium = (): Landing => mediumLanding();
 
 const deckH = (settle: number): number =>
-  lerp(BELLY_WALK, BELLY_PARKED, easeInOut(settle)) + HULL_DEEP;
+  lerp(BELLY_WALK, BELLY_PARKED, easeInOut(hullParked(settle))) + HULL_DEEP;
 
 /** Corners on a landing before the march, `t` seconds into a scene that starts `at` seconds into the cycle. */
 export function landedCorners(
@@ -845,16 +847,52 @@ export function expeditionScene(): LandingScene {
 
 /** The moments of the reveal, in seconds. */
 const R_HALT = 3;
-const R_SETTLE = [3, 5] as const;
-const R_MOVE = [4, 11] as const;
+/** The parking starts: the far legs plant from here, the hull settles and the near legs follow. */
+export const R_SETTLE = 3.4;
+const R_MOVE = [3, 9.5] as const;
 const R_RAMP = [11, 13] as const;
 const R_POUR = 13;
 
 /**
- * The landing: three seconds walking in, the legs plant and the hull
- * settles, one eased pull-back from 66 to 30 px a tile with the mast's foot
- * as its anchor while the map is inked outward from the city, the ramp
- * comes down, and thirteen go down it and split for the pockets.
+ * How far the reveal's camera has moved, 0 to 1. The scale follows it in its logarithm, so the frame
+ * opens slowly, fast through the near legs' planting, and slowly onto the land.
+ */
+export const revealMove = (t: number): number =>
+  smoother(clamp((t - R_MOVE[0]) / (R_MOVE[1] - R_MOVE[0])));
+/** The parking, 0 to 1 over SETTLE_SECONDS from R_SETTLE; past 1 it is done and the footfalls fade. */
+export const revealSettle = (t: number): number => Math.max(0, (t - R_SETTLE) / SETTLE_SECONDS);
+
+/**
+ * The reveal's camera on landing `L`: the mast's foot is its anchor, on one eased curve from where
+ * it stands over the deck in transit to where it stands on the landing.
+ */
+export function revealView(L: Landing, t: number): View {
+  const e = revealMove(t);
+  const T = TRANSIT_TILE * (L.T / TRANSIT_TILE) ** e;
+  const Hn = deckH(revealSettle(t));
+  const anchorX = lerp(
+    TRANSIT_X + MAST_AT.x * TRANSIT_TILE,
+    L.ox + (L.city.x + MAST_AT.x) * L.T,
+    e,
+  );
+  const anchorY = lerp(
+    TRANSIT_Y - (BELLY_WALK + HULL_DEEP) * UP * TRANSIT_TILE,
+    L.oy + L.city.y * L.T - deckH(1) * UP * L.T,
+    e,
+  );
+  const cityX = anchorX - MAST_AT.x * T;
+  const cityY = anchorY + Hn * UP * T;
+  return { T, ox: cityX - L.city.x * T, oy: cityY - L.city.y * T };
+}
+
+/**
+ * The landing: three seconds walking in on the transit frame, then the land
+ * stops, the far legs plant, the hull settles and the near legs plant, while
+ * one pull-back from 100 to the landing's 23 px a tile, eased in the
+ * logarithm of the scale, keeps each near foot in frame as it comes down
+ * (the art brief on #439, section 4). The mast's foot is its anchor. The map
+ * is inked outward from the city, the ramp comes down, and thirteen go down
+ * it and split for the pockets.
  */
 export function revealScene(): LandingScene {
   const L = expeditionLanding();
@@ -968,28 +1006,10 @@ export function revealScene(): LandingScene {
     if (!fray) fray = runFray(script);
     return fray;
   };
-  // The camera: the mast's foot is its anchor, on one eased curve from the close-up to the landing.
-  const k = (t: number): number => easeInOut(clamp((t - R_MOVE[0]) / (R_MOVE[1] - R_MOVE[0])));
-  const settle = (t: number): number => clamp((t - R_SETTLE[0]) / (R_SETTLE[1] - R_SETTLE[0]));
+  const k = revealMove;
+  const settle = revealSettle;
   const walked = (t: number): number => (t < R_HALT ? t - (t * t) / (2 * R_HALT) : R_HALT / 2);
-  const view = (t: number): View => {
-    const e = k(t);
-    const T = lerp(TRANSIT_TILE, L.T, e);
-    const Hn = deckH(settle(t));
-    const anchorX = lerp(
-      TRANSIT_X + MAST_AT.x * TRANSIT_TILE,
-      L.ox + (L.city.x + MAST_AT.x) * L.T,
-      e,
-    );
-    const anchorY = lerp(
-      TRANSIT_Y - (BELLY_WALK + HULL_DEEP) * UP * TRANSIT_TILE,
-      L.oy + L.city.y * L.T - H * UP * L.T,
-      e,
-    );
-    const cityX = anchorX - MAST_AT.x * T;
-    const cityY = anchorY + Hn * UP * T;
-    return { T, ox: cityX - L.city.x * T, oy: cityY - L.city.y * T };
-  };
+  const view = (t: number): View => revealView(L, t);
   const reveal = (t: number): Reveal => {
     const v = view(t);
     const finish = (lag: number): number => smooth(R_MOVE[1] - 0.8 + lag, R_MOVE[1] + 0.5 + lag, t);
@@ -1057,7 +1077,7 @@ export function revealScene(): LandingScene {
       ramp: clamp((t - R_RAMP[0]) / (R_RAMP[1] - R_RAMP[0])),
       rampSide: 1,
       detail: 1 - k(t),
-      size: lerp(96, MID_SIZES.citizen, k(t)),
+      size: citizenFor(view(t).T),
       crew: crewAt(t),
       lantern: 0.2,
     }),

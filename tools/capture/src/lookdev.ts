@@ -26,7 +26,10 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   deck: { stills: [2.2, 5.0], burst: 3, clip: [0, 5.6, 10] },
   deck150: { stills: [2.2], burst: 3, clip: [0, 2, 10] },
   deckside: { stills: [2.2], burst: 3, clip: [0, 2, 10] },
-  reveal: { stills: [2, 6, 8, 11, 16, 28], burst: 6, clip: [0, 30, 6] },
+  // The frame widening as the rig comes up, the rig whole, the ropes hooked, and the fight aboard.
+  raid: { stills: [8, 18, 25, 43], burst: 43, clip: [0, 46, 4] },
+  // The deck's frame, the far legs planting, the near legs planting, then the landing.
+  reveal: { stills: [2, 4.4, 6.5, 11, 16, 28], burst: 6.4, clip: [0, 30, 6] },
   // The burst is round the elite's blow at 14 s.
   // The second burst is the mow at the nest, as the firepot lands at 5 s.
   expedition: { stills: [4, 14, 21, 34], burst: 13.8, bursts: { mow: 4.9 }, clip: [3, 15, 10] },

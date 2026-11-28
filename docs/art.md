@@ -1105,7 +1105,9 @@ soft-edged particle, no drop shadow.
   horde's black a number is in paper colour with no halo. A number starts
   over what was struck and rises along its blow. It never lies over a
   citizen's head, over more than a third of a figure, over a name tag at
-  either ink or over another number, and that comes before showing it. When
+  either ink or over another number, and that comes before showing it. The
+  one 48 px number is the exception for tags: it is set first, within a
+  citizen's height of what was struck, and the tags are laid out round it. When
   its spot is taken it steps on along the blow by half its own height, up to
   three citizens away, and a 20 px number with nowhere free is left out. A crit,
   a 24 px number and the 48 px one try the other directions too and reach
@@ -1297,7 +1299,10 @@ an hour.
   coming enters the frame as it opens. Names aboard are then shown as
   on a landing (section 11), and anyone in a fight aboard or at a gun
   post counts as shooting from it, with at most 24 tags at once when
-  over 40 are aboard. When the other machine has gone the
+  over 40 are aboard. In the widened frame a tag sits over its owner's
+  hat or beside the figure and takes no spot further off, so no leader
+  is drawn on the deck. A tag with no room waits its turn. When the
+  other machine has gone the
   frame closes on the deck again in about 4 seconds. Nothing else widens
   the frame in transit.
 - **Landed** the city stands inside the map (section 4), with ground and

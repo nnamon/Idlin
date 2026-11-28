@@ -16,6 +16,32 @@ export const OXIDE = 0xa8644a;
 export const UP = 1.4;
 export const BACK = 0.8;
 
+/** A citizen's height by the camera (docs/art.md, section 5): px a tile, then px tall. */
+const CITIZEN_BY_TILE = [
+  [14, 40],
+  [17, 42],
+  [23, 46],
+  [31, 58],
+  [47, 76],
+  [66, 96],
+  [100, 120],
+] as const;
+
+/**
+ * A citizen's height in pixels at `T` px a tile: on the straight line between two columns of the
+ * bible's table, 40 px below the first and 120 past the last.
+ */
+export function citizenFor(T: number): number {
+  const first = CITIZEN_BY_TILE[0];
+  if (T <= first[0]) return first[1];
+  for (let k = 1; k < CITIZEN_BY_TILE.length; k++) {
+    const [t1, s1] = CITIZEN_BY_TILE[k] as readonly [number, number];
+    const [t0, s0] = CITIZEN_BY_TILE[k - 1] as readonly [number, number];
+    if (T <= t1) return lerp(s0, s1, (T - t0) / (t1 - t0));
+  }
+  return 120;
+}
+
 // ---------------------------------------------------------------- the rule
 
 export function drawFrameRule(d: Draw): void {
@@ -116,13 +142,13 @@ export function drawCorners(d: Draw, c: Corners): number[] {
   d.strength = strength * (c.alpha ?? 1);
   const inset = 18;
   if (c.shield) {
-    // The shield in the clock's place: a ring of one dot a post, lamps lit of posts at 48 px,
-    // the lamps lost a minute at 36 px in red-brown beside them, and `shield` under at 24.
+    // The shield in the clock's place: a ring of one dot a post, lamps lit of posts at 32 px,
+    // the loss a minute at 24 px in red-brown beside them, and `shield` under at 20.
     const { w, h, count, loss } = shieldSlip(c.shield);
     const x = FRAME.x0 + inset;
     const y = FRAME.y0 + inset;
     slip(d, x, y, w, h, 31);
-    const cx = x + 50;
+    const cx = x + CLOCK.dial;
     const cy = y + h / 2;
     const r = 30;
     const n = c.shield.lit.length;
@@ -135,20 +161,20 @@ export function drawCorners(d: Draw, c: Corners): number[] {
         d.dot(px, py, 3.2, LAMP_ACCENT);
       } else d.dot(px, py, 3.2, INK);
     });
-    d.text(count, x + 96, y + 58, { size: 48 });
-    const cw = measure("roman", 48, count);
-    d.text(loss, x + 96 + cw + 16, y + 58, { size: 36, rgb: BLOW });
-    d.text("shield", x + 98, y + 90, { size: 24 });
+    d.text(count, x + CLOCK.text, y + CLOCK.base, { size: 32 });
+    const cw = measure("roman", 32, count);
+    d.text(loss, x + CLOCK.text + cw + 12, y + CLOCK.base, { size: 24, rgb: BLOW });
+    d.text("shield", x + CLOCK.text + 1, y + CLOCK.under, { size: 20 });
     taken.push(x, y, x + w, y + h);
   } else {
-    // The clock: a dial 60 px across, the time left at 48 px, what it counts to under it at 24.
+    // The clock: a dial 60 px across, the time left at 32 px, what it counts to under it at 20.
     const time = clockText(c.left);
-    const w = 96 + Math.max(measure("roman", 48, time), measure("roman", 24, c.to)) + 26;
-    const h = 108;
+    const w = clockWidth(time, c.to);
+    const h = CLOCK.h;
     const x = FRAME.x0 + inset;
     const y = FRAME.y0 + inset;
     slip(d, x, y, w, h, 31);
-    const cx = x + 50;
+    const cx = x + CLOCK.dial;
     const cy = y + h / 2;
     const r = 30;
     const tint = c.late ? BLOW : 0xc9a36b;
@@ -179,59 +205,59 @@ export function drawCorners(d: Draw, c: Corners): number[] {
     const ha = -Math.PI / 2 + c.gone * Math.PI * 2;
     d.line(cx, cy, cx + Math.cos(ha) * (r - 4), cy + Math.sin(ha) * (r - 4), CONTOUR, 33);
     d.dot(cx, cy, 3);
-    d.text(time, x + 96, y + 58, { size: 48, rgb: c.late ? mix(BLOW, INK, 0.1) : INK });
-    d.text(c.to, x + 98, y + 90, { size: 24 });
+    d.text(time, x + CLOCK.text, y + CLOCK.base, {
+      size: 32,
+      rgb: c.late ? mix(BLOW, INK, 0.1) : INK,
+    });
+    d.text(c.to, x + CLOCK.text + 1, y + CLOCK.under, { size: 20 });
     taken.push(x, y, x + w, y + h);
   }
-  // The landing: its size and level range at 30, its modifiers at 24, one a line.
+  // The landing: its size and level range at 24, its modifiers at 20, one a line.
   {
-    const w =
-      Math.max(measure("roman", 30, c.head), ...c.lines.map((l) => measure("roman", 24, l))) + 44;
-    const h = 30 + 34 + c.lines.length * 30;
+    const [w, h] = landingSlip(c);
     const x = FRAME.x1 - inset - w;
     const y = FRAME.y0 + inset;
     slip(d, x, y, w, h, 51);
-    d.text(c.head, x + 22, y + 42, { size: 30 });
-    for (const [i, l] of c.lines.entries()) d.text(l, x + 22, y + 76 + i * 30, { size: 24 });
+    d.text(c.head, x + 18, y + 34, { size: 24 });
+    for (const [i, l] of c.lines.entries()) d.text(l, x + 18, y + 60 + i * 24, { size: 20 });
     taken.push(x, y, x + w, y + h);
   }
-  // The log: one line at 30.
+  // The log: one line at 24.
   if (c.log) {
     const { who, what } = c.log;
-    const ww = measure("roman", 30, who);
-    const w = ww + 40 + measure("roman", 30, what) + 44;
-    const h = 60;
+    const ww = measure("roman", 24, who);
+    const w = ww + 30 + measure("roman", 24, what) + 36;
+    const h = BOTTOM_H;
     const x = FRAME.x0 + inset;
     const y = FRAME.y1 - inset - h;
     slip(d, x, y, w, h, 61);
-    d.text(who, x + 22, y + 39, { size: 30 });
-    d.fill(d.box(x + 22, y + 45, x + 22 + ww, y + 47.5), c.log.rgb);
-    d.text(what, x + 22 + ww + 40, y + 39, { size: 30, rgb: c.log.whatRgb });
+    d.text(who, x + 18, y + 31, { size: 24 });
+    d.fill(d.box(x + 18, y + 36, x + 18 + ww, y + 36 + FORM), c.log.rgb);
+    d.text(what, x + 18 + ww + 30, y + 31, { size: 24, rgb: c.log.whatRgb });
     taken.push(x, y, x + w, y + h);
   }
-  // Counts: an icon and a number each.
+  // Counts: an icon and a number each, at 24.
   {
     const counts = c.counts.map(String);
-    const h = 60;
-    const cell = (s: string): number => 42 + measure("roman", 30, s) + 24;
-    const w = counts.reduce((sum, s) => sum + cell(s), 0) + 16;
+    const h = BOTTOM_H;
+    const w = countsWidth(counts);
     const x0 = FRAME.x1 - inset - w;
     const y = FRAME.y1 - inset - h;
     slip(d, x0, y, w, h, 71);
-    let x = x0 + 16;
+    let x = x0 + 12;
     counts.forEach((s, k) => {
-      const ix = x + 15;
+      const ix = x + 12;
       const iy = y + h / 2;
       if (k === 0) {
         // Out: a cloaked figure.
-        d.body([ix - 9, iy + 13, ix - 6, iy - 2, ix + 6, iy - 2, ix + 9, iy + 13], {
+        d.body([ix - 7, iy + 11, ix - 5, iy - 1, ix + 5, iy - 1, ix + 7, iy + 11], {
           smooth: false,
           wash: 0x7a9cc0,
           weight: FORM,
           seed: 72,
         });
-        d.body(d.round(ix, iy - 8, 6, 6, 8), { weight: FORM, seed: 73 });
-        d.body([ix - 6, iy - 12, ix, iy - 24, ix + 6, iy - 12], {
+        d.body(d.round(ix, iy - 6, 5, 5, 8), { weight: FORM, seed: 73 });
+        d.body([ix - 5, iy - 9, ix, iy - 19, ix + 5, iy - 9], {
           smooth: false,
           weight: FORM,
           wash: 0x7a9cc0,
@@ -239,53 +265,58 @@ export function drawCorners(d: Draw, c: Corners): number[] {
         });
       } else if (k === 1) {
         // Aboard: the hull on its legs.
-        d.body([ix - 15, iy - 4, ix + 15, iy - 4, ix + 10, iy + 4, ix - 11, iy + 4], {
+        d.body([ix - 12, iy - 3, ix + 12, iy - 3, ix + 8, iy + 3, ix - 9, iy + 3], {
           smooth: false,
           wash: 0x5b5048,
           washAlpha: 0.8,
           weight: FORM,
           seed: 75,
         });
-        d.body(d.box(ix - 8, iy - 13, ix + 2, iy - 4), {
+        d.body(d.box(ix - 6, iy - 10, ix + 2, iy - 3), {
           smooth: false,
           wash: OXIDE,
           washAlpha: 0.8,
           weight: FORM,
           seed: 76,
         });
-        for (const lx of [-10, -3, 4, 11])
-          d.line(ix + lx, iy + 3, ix + lx * 1.35, iy + 14, FORM, 77 + lx);
+        for (const lx of [-8, -2, 3, 9])
+          d.line(ix + lx, iy + 2, ix + lx * 1.35, iy + 11, FORM, 77 + lx);
       } else if (k === 2) {
         // Kills: a splash of ink.
-        d.fill(d.round(ix, iy + 1, 9, 7, 10, 78), INK, 1, true);
-        d.dot(ix + 12, iy - 6, 2.4);
-        d.dot(ix - 12, iy + 7, 2);
-        d.dot(ix + 9, iy + 10, 1.6);
+        d.fill(d.round(ix, iy + 1, 7, 5.5, 10, 78), INK, 1, true);
+        d.dot(ix + 10, iy - 5, 2);
+        d.dot(ix - 10, iy + 6, 1.6);
+        d.dot(ix + 7, iy + 8, 1.3);
       } else {
         // Banked: a tied sack.
         d.body(
           [
-            ix - 10,
-            iy + 12,
-            ix - 11,
+            ix - 8,
+            iy + 10,
+            ix - 9,
             iy,
-            ix - 4,
-            iy - 7,
-            ix + 4,
-            iy - 7,
-            ix + 11,
+            ix - 3,
+            iy - 6,
+            ix + 3,
+            iy - 6,
+            ix + 9,
             iy,
-            ix + 10,
-            iy + 12,
+            ix + 8,
+            iy + 10,
           ],
-          { wash: 0xc9a36b, washAlpha: 0.85, weight: FORM, seed: 79 },
+          {
+            wash: 0xc9a36b,
+            washAlpha: 0.85,
+            weight: FORM,
+            seed: 79,
+          },
         );
-        d.line(ix - 5, iy - 7, ix + 5, iy - 7, CONTOUR, 80);
-        d.line(ix - 2, iy - 7, ix - 5, iy - 13, FORM, 81);
-        d.line(ix + 2, iy - 7, ix + 5, iy - 13, FORM, 82);
+        d.line(ix - 4, iy - 6, ix + 4, iy - 6, CONTOUR, 80);
+        d.line(ix - 2, iy - 6, ix - 4, iy - 11, FORM, 81);
+        d.line(ix + 2, iy - 6, ix + 4, iy - 11, FORM, 82);
       }
-      d.text(s, x + 40, y + 40, { size: 30 });
-      x += cell(s);
+      d.text(s, x + COUNT_TEXT, y + 32, { size: 24 });
+      x += countCell(s);
     });
     taken.push(x0, y, x0 + w, y + h);
   }
@@ -317,26 +348,52 @@ function shieldSlip(s: { lit: readonly boolean[]; loss: number }): {
 } {
   const count = `${s.lit.filter(Boolean).length}/${s.lit.length}`;
   const loss = lossText(s.loss);
-  const w = 96 + measure("roman", 48, count) + 16 + measure("roman", 36, loss) + 26;
-  return { w, h: 108, count, loss };
+  const w = CLOCK.text + measure("roman", 32, count) + 12 + measure("roman", 24, loss) + 22;
+  return { w, h: CLOCK.h, count, loss };
 }
+
+/**
+ * The clock's slip: its height, the dial's middle from its left edge, where the number starts and
+ * the baselines of the number and of the label under it.
+ */
+const CLOCK = { h: 84, dial: 42, text: 84, base: 44, under: 68 } as const;
+const clockWidth = (time: string, to: string): number =>
+  CLOCK.text + Math.max(measure("roman", 32, time), measure("roman", 20, to)) + 22;
+/** The landing's slip, wide and high. */
+const landingSlip = (c: Corners): [number, number] => [
+  Math.max(measure("roman", 24, c.head), ...c.lines.map((l) => measure("roman", 20, l))) + 36,
+  24 + 26 + c.lines.length * 24,
+];
+/** The log's and the counts' slips are this high. */
+const BOTTOM_H = 48;
+/** Where a count's number starts in its cell, and a cell's width. */
+const COUNT_TEXT = 32;
+const countCell = (s: string): number => COUNT_TEXT + measure("roman", 24, s) + 20;
+const countsWidth = (counts: readonly string[]): number =>
+  counts.reduce((sum, s) => sum + countCell(s), 0) + 12;
 
 /** The corners' rectangles without drawing them, for laying tags out ahead of a frame. */
 export function cornerBoxes(c: Corners): number[] {
-  const time = clockText(c.left);
   const out: number[] = [];
   const inset = 18;
-  const w0 = c.shield
-    ? shieldSlip(c.shield).w
-    : 96 + Math.max(measure("roman", 48, time), measure("roman", 24, c.to)) + 26;
-  out.push(FRAME.x0 + inset, FRAME.y0 + inset, FRAME.x0 + inset + w0, FRAME.y0 + inset + 108);
-  const w1 =
-    Math.max(measure("roman", 30, c.head), ...c.lines.map((l) => measure("roman", 24, l))) + 44;
-  const h1 = 30 + 34 + c.lines.length * 30;
+  const w0 = c.shield ? shieldSlip(c.shield).w : clockWidth(clockText(c.left), c.to);
+  out.push(FRAME.x0 + inset, FRAME.y0 + inset, FRAME.x0 + inset + w0, FRAME.y0 + inset + CLOCK.h);
+  const [w1, h1] = landingSlip(c);
   out.push(FRAME.x1 - inset - w1, FRAME.y0 + inset, FRAME.x1 - inset, FRAME.y0 + inset + h1);
-  // The log's slip is laid out for the longest line it shows, so tags stay off it whatever it says.
-  out.push(FRAME.x0 + inset, FRAME.y1 - inset - 60, FRAME.x0 + inset + 700, FRAME.y1 - inset);
-  out.push(FRAME.x1 - inset - 420, FRAME.y1 - inset - 60, FRAME.x1 - inset, FRAME.y1 - inset);
+  // The log's slip is laid out for the longest line it shows, so tags stay off it whatever it says;
+  // the counts' for four numbers of up to four figures.
+  const log = 560;
+  const counts = Math.max(
+    countsWidth(c.counts.map(String)),
+    countsWidth(["0", "00", "0000", "0000"]),
+  );
+  out.push(FRAME.x0 + inset, FRAME.y1 - inset - BOTTOM_H, FRAME.x0 + inset + log, FRAME.y1 - inset);
+  out.push(
+    FRAME.x1 - inset - counts,
+    FRAME.y1 - inset - BOTTOM_H,
+    FRAME.x1 - inset,
+    FRAME.y1 - inset,
+  );
   return out;
 }
 
@@ -577,37 +634,48 @@ export function drawBlack(d: Draw, st: Station[], t: number, seed: number, alpha
 
 // ---------------------------------------------------------------- tags
 
-/** A tag's usual size: 30 px, 36 on a landing while 20 or fewer are out, 48 for a called tag. */
-export const TAG_SIZE = 30;
-export const TAG_BIG = 36;
-export const TAG_CALLED = 48;
-/** The paper halo round lettering on the map, in pixels. */
-export const HALO = 5;
+/**
+ * A name tag is 20 px at every camera and however many are out, and a called tag 24 px
+ * (docs/art.md, section 11). `tagSize` is the one place a tag's size is chosen.
+ */
+export const TAG_SIZE = 20;
+export const TAG_CALLED = 24;
+/** The paper halo round a tag and a den's letters, in pixels. */
+export const HALO = 3;
+/** A tag at rest, with more than 20 out, is set at this much ink, and so is its leader. */
+export const TAG_QUIET = 0.6;
+/** How far over its owner's hat a tag's own spot is, to its baseline (docs/art.md, section 11). */
+export const TAG_LIFT = 6;
+
+/** A blow's number by what it was (docs/art.md, section 10). */
+export const NUMBER = { blow: 20, kill: 24, crit: 32, top: 48 } as const;
+/** The paper halo for lettering of a size: 3 px at 20 and 24, 4 at 32, 6 at 48. */
+export const haloFor = (size: number): number => (size >= 48 ? 6 : size >= 32 ? 4 : 3);
 
 /**
- * Where a tag may go, as offsets from its spot over the hat for a 24 px tag:
- * over it first, then rings further out. They are scaled by the tag's size.
+ * The spots beside the figure, right then left: worked out from the owner's feet and size, so the
+ * tag's near end is 6 px from the figure and its baseline level with the head. Without the feet they
+ * stand where these offsets say.
  */
-export const SPOTS: (readonly [number, number])[] = [[0, 0]];
-for (const r of [26, 52, 78, 104, 130, 150, 172, 196])
-  for (const ox of [0, 44, -44, 88, -88, 22, -22, 66, -66, 110, -110, 132, -132, 154, -154])
-    if (Math.hypot(ox, r) <= 200) SPOTS.push([ox, -r]);
-// Beside and below the owner too, for a crowd with no room overhead.
-for (const oy of [-10, 14, 40]) for (const ox of [150, -150, 120, -120]) SPOTS.push([ox, oy]);
+const BESIDE_RIGHT = [96, 14] as const;
+const BESIDE_LEFT = [-96, 14] as const;
+
+/**
+ * Where a tag may go, as offsets from its spot over the hat: over it first, then beside its owner
+ * at the height of its head, then the nearest of a fixed set up to 100 px away.
+ */
+export const SPOTS: (readonly [number, number])[] = [[0, 0], BESIDE_RIGHT, BESIDE_LEFT];
+for (const r of [22, 44, 66, 88])
+  for (const ox of [0, 40, -40, 80, -80, 20, -20, 60, -60])
+    if (Math.hypot(ox, r) <= 100) SPOTS.push([ox, -r]);
+for (const oy of [-10, 14, 38]) for (const ox of [96, -96, 70, -70]) SPOTS.push([ox, oy]);
 for (const [ox, oy] of [
-  [96, 8],
-  [-96, 8],
-  [128, 30],
-  [-128, 30],
-  [0, 64],
-  [70, 54],
-  [-70, 54],
-  [0, 96],
-  [96, 96],
-  [-96, 96],
-  [0, 128],
-  [170, 60],
-  [-170, 60],
+  [0, 60],
+  [50, 54],
+  [-50, 54],
+  [0, 84],
+  [64, 74],
+  [-64, 74],
 ] as const)
   SPOTS.push([ox, oy]);
 
@@ -623,8 +691,15 @@ export interface TagWant {
   size?: number;
   /** Called by its chatter: drawn with a ring round its owner's feet. */
   called?: boolean;
-  /** The owner's feet and height, for the ring. */
+  /** The owner's feet and height, for the ring and the spots beside the figure. */
   feet?: [number, number, number];
+  /**
+   * Whether the tag is at full ink now: its owner is in a fight, near a drop, in the log or called,
+   * or 20 or fewer are out. A tag not loud eases to TAG_QUIET. Loud if not said.
+   */
+  loud?: boolean;
+  /** Laid out before tags of a higher rank, after called ones; 0 if not said. */
+  rank?: number;
 }
 
 export interface PlacedTag {
@@ -639,6 +714,8 @@ export interface PlacedTag {
   base: number;
   w: number;
   alpha: number;
+  /** Its ink, TAG_QUIET to 1: the letters and the leader are set this strong, the rule always full. */
+  ink: number;
   size: number;
   called: boolean;
   feet: [number, number, number] | null;
@@ -693,8 +770,9 @@ function throughBox(
 }
 
 /**
- * A tag's leader: from the nearest point under its name to its owner's hat, or null when the
- * tag sits on its owner.
+ * A tag's leader: from the nearest point under its name to its owner's hat, or null while the tag
+ * is within 10 px of its owner. With the owner's feet and size that is 10 px from its figure, so a
+ * tag beside the figure needs none; without them, 10 px from its own spot over the hat.
  */
 export const leaderOf = (
   cx: number,
@@ -703,11 +781,18 @@ export const leaderOf = (
   x: number,
   y: number,
   w: number,
+  feet: readonly [number, number, number] | null = null,
 ): [number, number, number, number] | null => {
   const sx = clamp(x, cx - w / 2 + 6, cx + w / 2 - 6);
-  return Math.hypot(sx - x, base + 8 - y) > 14 + (size - 24) * 0.5
-    ? [sx, base + size * 0.12 + 2, x, y + 4]
-    : null;
+  let off: number;
+  if (feet) {
+    // The figure from its hat to its feet, and the letters without their halo.
+    const half = feet[2] * 0.32;
+    const dx = Math.max(feet[0] - half - (cx + w / 2), 0, cx - w / 2 - (feet[0] + half));
+    const dy = Math.max(y - (base + size * 0.12), 0, base - size * 0.78 - feet[1]);
+    off = Math.hypot(dx, dy);
+  } else off = Math.hypot(sx - x, base + TAG_LIFT - y);
+  return off > 10 ? [sx, base + size * 0.12 + 2, x, y + 4] : null;
 };
 
 /** A tag may sit centred over its spot, or with one end over its owner: by this much of its width. */
@@ -783,6 +868,21 @@ interface Held {
   oy: number;
   since: number;
   alpha: number;
+  ink: number;
+  /** When it was last loud. */
+  loud: number;
+}
+
+/** A tag's ink comes up over 0.2 s, holds 2 s after the reason has gone, and eases back over 0.5 s. */
+const INK_UP = 0.2;
+const INK_HOLD = 2;
+const INK_DOWN = 0.5;
+
+/** A tag's ink after `dt` seconds from `ink`, last loud at `loud`, at `t`. */
+export function tagInk(ink: number, loud: number, t: number, dt: number): number {
+  const span = 1 - TAG_QUIET;
+  if (t - loud <= INK_HOLD) return Math.min(1, ink + (span * dt) / INK_UP);
+  return Math.max(TAG_QUIET, ink - (span * dt) / INK_DOWN);
 }
 
 /**
@@ -794,6 +894,7 @@ interface Held {
  */
 export class TagLayout {
   private readonly held = new Map<number, Held>();
+  private last = Number.NaN;
 
   /**
    * One step. `taken` is what no tag may lie over (heads, numbers, corners).
@@ -810,7 +911,14 @@ export class TagLayout {
     soft: readonly number[] = [],
     /** Whether a tag moved off its own spot keeps off the other owners' spots where it can. */
     keepHomes = false,
+    /**
+     * Only the spot over the hat and the two beside the figure: a tag that has none of them free
+     * is not shown, and no leader is drawn (the widened frame, docs/art.md, section 12).
+     */
+    near = false,
   ): PlacedTag[] {
+    const dt = Number.isNaN(this.last) ? 0 : clamp(t - this.last, 0, 0.25);
+    this.last = t;
     const boxes = new Boxes();
     for (let k = 0; k < taken.length; k += 4)
       boxes.add(
@@ -847,7 +955,7 @@ export class TagLayout {
       const size = want.size ?? TAG_SIZE;
       return {
         key: want.key,
-        box: tagBox(want.x, want.y - 8, measure("roman", size, want.name), size),
+        box: tagBox(want.x, want.y - TAG_LIFT, measure("roman", size, want.name), size),
       };
     });
     let self = -1;
@@ -880,11 +988,12 @@ export class TagLayout {
           return false;
       return !placed.some((b) => throughBox(ax, ay, bx, by, b));
     };
-    // Called tags first, then those that already hold a spot, so a newcomer moves round them; among
-    // newcomers the longest names first, as they are the hardest to fit.
+    // Called tags first, then by rank, then those that already hold a spot, so a newcomer moves
+    // round them; among newcomers the longest names first, as they are the hardest to fit.
     const order = [...wants].sort(
       (a, b) =>
         Number(b.called ?? false) - Number(a.called ?? false) ||
+        (a.rank ?? 0) - (b.rank ?? 0) ||
         (this.held.has(a.key) ? 0 : 1) - (this.held.has(b.key) ? 0 : 1) ||
         b.name.length - a.name.length ||
         a.key - b.key,
@@ -895,23 +1004,33 @@ export class TagLayout {
       ignoreSoft = false;
       tier = 0;
       const size = want.size ?? TAG_SIZE;
-      const scale = size / 24;
       const w = measure("roman", size, want.name);
       const h = this.held.get(want.key);
-      // A spot is one of SPOTS, the tag centred on it or shifted so one end is over its owner.
-      const count = SPOTS.length * SHIFTS.length;
+      const feet = want.feet ?? null;
+      // A spot is one of SPOTS, the tag centred on it or shifted so one end is over its owner. The
+      // two beside the figure are not shifted.
+      const count = (near ? 3 : SPOTS.length) * SHIFTS.length;
       const spotXY = (id: number): [number, number] => {
-        const [ox, oy] = SPOTS[Math.floor(id / SHIFTS.length)] as readonly [number, number];
+        const k = Math.floor(id / SHIFTS.length);
         const shift = SHIFTS[id % SHIFTS.length] as number;
-        return [ox * scale + shift * Math.max(0, w / 2 - 18), oy * scale];
+        if ((k === 1 || k === 2) && feet) {
+          const side = k === 1 ? 1 : -1;
+          // Near end 6 px from the figure, baseline level with the head.
+          return [
+            side * (feet[2] * 0.32 + 6 + w / 2) + (feet[0] - want.x),
+            feet[1] - feet[2] * 0.66 - want.y + TAG_LIFT,
+          ];
+        }
+        const [ox, oy] = SPOTS[k] as readonly [number, number];
+        return [ox + (k === 1 || k === 2 ? 0 : shift * Math.max(0, w / 2 - 18)), oy];
       };
       const at = (id: number): [number, number, number, number] => {
         const [ox, oy] = spotXY(id);
-        return tagBox(want.x + ox, want.y + oy - 8, w, size);
+        return tagBox(want.x + ox, want.y + oy - TAG_LIFT, w, size);
       };
       const leaderAt = (id: number): [number, number, number, number] | null => {
         const [ox, oy] = spotXY(id);
-        return leaderOf(want.x + ox, want.y + oy - 8, size, want.x, want.y, w);
+        return leaderOf(want.x + ox, want.y + oy - TAG_LIFT, size, want.x, want.y, w, feet);
       };
       const ok = (id: number): boolean => fits(...at(id)) && leaderFree(leaderAt(id));
       const must = mustShow || want.called === true;
@@ -925,7 +1044,12 @@ export class TagLayout {
         if (h && h.spot !== 0)
           for (let k = 1; k < 8 && clear; k++)
             clear = fits(
-              ...tagBox(want.x + h.ox * (1 - k / 8), want.y + h.oy * (1 - k / 8) - 8, w, size),
+              ...tagBox(
+                want.x + h.ox * (1 - k / 8),
+                want.y + h.oy * (1 - k / 8) - TAG_LIFT,
+                w,
+                size,
+              ),
             );
         if (clear) target = 0;
       }
@@ -952,7 +1076,12 @@ export class TagLayout {
               const [ox, oy] = spotXY(id);
               const l = leaderAt(id);
               const length = l ? Math.hypot(l[2] - l[0], l[3] - l[1]) : 0;
-              costs[id] = Math.hypot(ox - fromX, oy - fromY) * 0.5 + length + Math.abs(oy) * 0.2;
+              const k = Math.floor(id / SHIFTS.length);
+              // Beside the figure, right then left, comes before any spot further off.
+              costs[id] =
+                feet && (k === 1 || k === 2)
+                  ? k - 3
+                  : Math.hypot(ox - fromX, oy - fromY) * 0.5 + length + Math.abs(oy) * 0.2;
             }
           }
           for (spare = h ? 8 : 0; spare >= 0 && target < 0; spare -= 8) {
@@ -993,9 +1122,9 @@ export class TagLayout {
         oy += (dy / dist) * move;
       }
       const cx = want.x + ox;
-      const base = want.y + oy - 8;
+      const base = want.y + oy - TAG_LIFT;
       const box = tagBox(cx, base, w, size);
-      const leader = leaderOf(cx, base, size, want.x, want.y, w);
+      const leader = leaderOf(cx, base, size, want.x, want.y, w, feet);
       // A tag that lies over something on its way, or has nowhere free to go, fades until it is clear.
       home = spot === 0;
       const clear = target >= 0 && fits(...box) && leaderFree(leader);
@@ -1004,7 +1133,10 @@ export class TagLayout {
         ? Math.min(1, alpha + (mustShow ? 0.25 : 0.15))
         : Math.max(0, Math.min(alpha - 0.25, 0.45));
       const since = !h || h.spot !== spot ? t : h.since;
-      this.held.set(want.key, { spot, ox, oy, since, alpha });
+      // A tag comes in at the ink its owner's state asks for, and changes ink only gradually after.
+      const loud = (want.loud ?? true) || want.called === true ? t : (h?.loud ?? -99);
+      const ink = h ? tagInk(h.ink, loud, t, dt) : t - loud <= INK_HOLD ? 1 : TAG_QUIET;
+      this.held.set(want.key, { spot, ox, oy, since, alpha, ink, loud });
       boxes.add(...box);
       placed.push(box);
       if (leader && alpha > 0.45) leaders.push(...leader);
@@ -1020,9 +1152,10 @@ export class TagLayout {
         base,
         w,
         alpha,
+        ink,
         size,
         called: want.called ?? false,
-        feet: want.feet ?? null,
+        feet,
       });
     }
     for (const key of [...this.held.keys()]) if (!seen.has(key)) this.held.delete(key);
@@ -1039,16 +1172,20 @@ export interface TagAsk {
   soft?: number[];
   /** A tag moved off its own spot keeps off the other owners' spots where it can. */
   homes?: boolean;
+  /** Only the spot over the hat and the two beside the figure, with no leader. */
+  near?: boolean;
 }
 
 /**
- * A tag's size on a landing, from how many are out: 36 px while 20 or fewer are, 30 with more, and
- * 48 for a called tag. The one place a landing's tag sizes are chosen.
+ * A tag's size: 20 px at every camera and however many are out, 24 px for a called tag. The one
+ * place a tag's size is chosen, for every scene and the live viewer.
  */
-export function tagSize(out: number, called = false): number {
-  if (called) return TAG_CALLED;
-  return out <= 20 ? TAG_BIG : TAG_SIZE;
+export function tagSize(called = false): number {
+  return called ? TAG_CALLED : TAG_SIZE;
 }
+
+/** Whether tags are quiet when their owners are: only with more than 20 citizens out. */
+export const tagsQuiet = (out: number): boolean => out > 20;
 
 /** Name tags as a landing lays them out over time. */
 export interface TagTrack {
@@ -1077,8 +1214,8 @@ export class TagTimeline implements TagTrack {
     const want = Math.max(0, Math.floor(t * 60 + 1e-6));
     while (this.frames.length <= want) {
       const s = this.frames.length / 60;
-      const { wants, taken, must, lines, soft, homes } = this.at(s);
-      this.frames.push(this.layout.step(s, wants, taken, must, lines, soft, homes));
+      const { wants, taken, must, lines, soft, homes, near } = this.at(s);
+      this.frames.push(this.layout.step(s, wants, taken, must, lines, soft, homes, near));
     }
     return this.frames[want] as PlacedTag[];
   }
@@ -1100,8 +1237,8 @@ export class LiveTags implements TagTrack {
 
   advance(t: number): void {
     if (!(t > this.stepped)) return;
-    const { wants, taken, must, lines, soft, homes } = this.at(t);
-    this.placed = this.layout.step(t, wants, taken, must, lines, soft, homes);
+    const { wants, taken, must, lines, soft, homes, near } = this.at(t);
+    this.placed = this.layout.step(t, wants, taken, must, lines, soft, homes, near);
     this.stepped = t;
   }
 
@@ -1115,17 +1252,19 @@ export const tagSeen = (tag: PlacedTag): number => clamp((tag.alpha - 0.45) / 0.
 
 /**
  * Draws tags: a called tag's ring round its owner's feet, leaders to owners, then each name with
- * its paper halo, ruled under in its owner's colour.
+ * its paper halo, ruled under in its owner's colour. The letters and the leader are set at the
+ * tag's ink; the halo and the rule at full strength, since the colour ties a tag to its owner.
  */
 export function drawPlacedTags(d: Draw, tags: readonly PlacedTag[], alpha = 1): void {
   const seen = (tag: PlacedTag): number => tagSeen(tag) * alpha;
   for (const tag of tags) {
     if (!tag.called || !tag.feet || seen(tag) <= 0.01) continue;
+    // A ring at contour weight round the feet, as wide as the citizen is tall.
     const [fx, fy, h] = tag.feet;
     const ink = d.ink;
     d.ink = tag.rgb;
     d.curve(
-      d.round(fx, fy, h * 0.55, h * 0.55 * BACK * 0.6, 18).slice(),
+      d.round(fx, fy, h * 0.5, h * 0.5 * BACK * 0.6, 18).slice(),
       CONTOUR,
       7,
       true,
@@ -1134,41 +1273,60 @@ export function drawPlacedTags(d: Draw, tags: readonly PlacedTag[], alpha = 1): 
     d.ink = ink;
   }
   tags.forEach((tag, i) => {
-    const leader = leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w);
-    if (leader && seen(tag) > 0.01) d.line(...leader, HAIR, i + 5, seen(tag));
+    const leader = leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w, tag.feet);
+    if (leader && seen(tag) > 0.01) d.line(...leader, HAIR, i + 5, seen(tag) * tag.ink);
   });
   for (const tag of tags) {
     const a = seen(tag);
     if (a <= 0.01) continue;
     const { cx, base, w, size } = tag;
-    const k = size / 24;
-    d.fill(d.box(cx - w / 2 - 1, base + 3 * k, cx + w / 2 + 1, base + 7 * k), d.ground, a);
-    d.fill(d.box(cx - w / 2, base + 4 * k, cx + w / 2, base + 6.5 * k), tag.rgb, a);
-    d.text(tag.name, cx, base, { size, align: 0.5, halo: 1, reach: HALO, alpha: a });
+    // The rule: form weight, or contour weight for a called tag, with a sliver of paper round it.
+    const rule = tag.called ? CONTOUR : FORM;
+    const top = base + 4;
+    d.fill(d.box(cx - w / 2 - 1, top - 1, cx + w / 2 + 1, top + rule + 1), d.ground, a);
+    d.fill(d.box(cx - w / 2, top, cx + w / 2, top + rule), tag.rgb, a);
+    d.text(tag.name, cx, base, {
+      size,
+      align: 0.5,
+      halo: 1 / tag.ink,
+      reach: HALO,
+      alpha: a * tag.ink,
+    });
   }
 }
 
 /**
  * How far above its feet a citizen's hat reaches, for keeping things off it: a little under
- * HAT_TOP, so a tag in its own spot 8 px over the hat clears it.
+ * the tallest hat, so a tag in its own spot over the hat clears it.
  */
 const HAT_CLEAR = 1.42;
 
-/** A citizen's head and hat, for a citizen `size` px tall with its feet at (x, y). */
-export const hatBox = (x: number, y: number, size: number): [number, number, number, number] => [
+/**
+ * A citizen's head and hat, for a citizen `size` px tall with its feet at (x, y); `hat` as for
+ * figureBox.
+ */
+export const hatBox = (
+  x: number,
+  y: number,
+  size: number,
+  hat = HAT_CLEAR,
+): [number, number, number, number] => [
   x - size * 0.24,
-  y - size * HAT_CLEAR,
+  y - size * hat,
   x + size * 0.24,
   y - size * 0.62,
 ];
 
-/** A citizen's whole figure, hat to feet, with what it holds out. */
-export const figureBox = (x: number, y: number, size: number): [number, number, number, number] => [
-  x - size * 0.32,
-  y - size * HAT_CLEAR,
-  x + size * 0.32,
-  y,
-];
+/**
+ * A citizen's whole figure, hat to feet, with what it holds out. `hat` is how high its hat reaches
+ * as a multiple of its height, where that is known (`hatTopOf`), so its own tag can sit over it.
+ */
+export const figureBox = (
+  x: number,
+  y: number,
+  size: number,
+  hat = HAT_CLEAR,
+): [number, number, number, number] => [x - size * 0.32, y - size * hat, x + size * 0.32, y];
 
 /** A head's box for a citizen `size` px tall with its feet at (x, y). */
 export const headBox = (x: number, y: number, size: number): [number, number, number, number] => [

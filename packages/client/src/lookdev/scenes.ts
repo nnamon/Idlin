@@ -8,6 +8,7 @@ import {
   expeditionScene,
   revealScene,
 } from "./expeditions.ts";
+import { raidScene } from "./raid.ts";
 import { beastsSheet, figuresSheet, scaleSheet } from "./sheets.ts";
 import { shieldLevelsSheet, siege150Scene, siegeScene } from "./siege.ts";
 import type { PlacedTag } from "./stage.ts";
@@ -20,7 +21,15 @@ export interface Probe {
   /** Monsters alive. */
   monsters: number;
   /** Every citizen in frame: feet on screen, height, and whether it is out on the ground. */
-  citizens: { key: number; x: number; y: number; size: number; outside: boolean }[];
+  citizens: {
+    key: number;
+    x: number;
+    y: number;
+    size: number;
+    outside: boolean;
+    /** Its whole figure on screen, hat to feet (or lying), where the scene knows it. */
+    box?: readonly number[];
+  }[];
   tags: readonly PlacedTag[];
 }
 
@@ -38,6 +47,7 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   deck: () => deckScene(15),
   deck150: () => deckScene(150),
   deckside: () => decksideScene(15),
+  raid: raidScene,
   reveal: revealScene,
   expedition: expeditionScene,
   "expedition-b": expeditionBScene,

@@ -819,3 +819,22 @@ export const detailFor = (px: number): number => clamp((px - 34) / 16) + clamp((
 
 /** How far above its feet the top of a citizen's hat is, as a multiple of its height: where its name goes. */
 export const HAT_TOP = 1.5;
+
+/**
+ * How far above its feet the top of this citizen's hat is when it stands, as a multiple of its
+ * height, by the hat's shape and how tall it has grown: the sums drawCitizen makes. A tag sits
+ * 6 px over this.
+ */
+export function hatTopOf(look: Look): number {
+  const head = 2.48;
+  const rise = look.rise * 0.34;
+  const top =
+    look.hat === 0
+      ? 1.42 + rise
+      : look.hat === 1
+        ? 0.9 + rise * 0.6
+        : look.hat === 2
+          ? 0.9 + rise
+          : 0.76 + rise * 0.5;
+  return (head + top) / 3;
+}

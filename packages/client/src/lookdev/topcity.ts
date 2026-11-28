@@ -12,7 +12,7 @@ import { type Act, GAIT_SECONDS, poseAt, type Spot, SWING } from "./city.ts";
 import { BLOW, CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER, shade } from "./draw.ts";
 import { detailFor, drawCitizen, type Look, type Pose } from "./figure.ts";
 import { clamp, easeInOut, hash, lerp, mix, ring, smooth } from "./geom.ts";
-import { BACK, OXIDE, SHADOW, UP } from "./stage.ts";
+import { BACK, figureBox, headBox, inside, OXIDE, SHADOW, UP } from "./stage.ts";
 
 export const TIMBER = 0xc9a36b;
 export const CANVAS = 0xe7dcc0;
@@ -109,7 +109,18 @@ interface LegDef {
   readonly phase: number;
   /** How far across from the hull's middle line its foot comes down, in tiles. */
   readonly reach: number;
+  /** Parking: when its short step outward starts and ends, in seconds from the start of the settle. */
+  readonly plant: readonly [number, number];
 }
+
+/**
+ * How long parking takes: `settle` runs from 0 to 1 over this many seconds. The far legs plant
+ * one at a time in the first 1.2 s, the hull settles from 1.7 s to the end, and the near legs plant
+ * from 2.8 s, late enough that the reveal's pull-back has each near foot inside the frame as it
+ * comes down (the art brief on #439, section 4).
+ */
+export const SETTLE_SECONDS = 3.7;
+const HULL_SETTLES = [1.7, 3.7] as const;
 
 /**
  * Four legs a side; the phases keep at least five feet on the ground. Feet
@@ -119,14 +130,14 @@ interface LegDef {
  * instead of behind them.
  */
 export const LEGS: readonly LegDef[] = [
-  { x: -5.4, side: 1, phase: 0, reach: 7 },
-  { x: -2.2, side: 1, phase: 0.5, reach: 7 },
-  { x: 1.4, side: 1, phase: 0.25, reach: 7 },
-  { x: 4.4, side: 1, phase: 0.75, reach: 7 },
-  { x: -5.4, side: -1, phase: 0.625, reach: 7 },
-  { x: -2.2, side: -1, phase: 0.125, reach: 9.2 },
-  { x: 1.4, side: -1, phase: 0.875, reach: 9.2 },
-  { x: 4.4, side: -1, phase: 0.375, reach: 7 },
+  { x: -5.4, side: 1, phase: 0, reach: 7, plant: [2.8, 3.02] },
+  { x: -2.2, side: 1, phase: 0.5, reach: 7, plant: [2.86, 3.08] },
+  { x: 1.4, side: 1, phase: 0.25, reach: 7, plant: [3.04, 3.4] },
+  { x: 4.4, side: 1, phase: 0.75, reach: 7, plant: [3.09, 3.55] },
+  { x: -5.4, side: -1, phase: 0.625, reach: 7, plant: [0, 0.45] },
+  { x: -2.2, side: -1, phase: 0.125, reach: 9.2, plant: [0.25, 0.7] },
+  { x: 1.4, side: -1, phase: 0.875, reach: 9.2, plant: [0.5, 0.95] },
+  { x: 4.4, side: -1, phase: 0.375, reach: 7, plant: [0.75, 1.2] },
 ];
 
 /** How far a foot travels in a step, in tiles, and the city's walking speed in tiles a second. */
@@ -145,7 +156,9 @@ export interface Foot {
 /**
  * Where a leg's foot is. `gait` counts gait cycles walked; `walk` is 1 while
  * walking and falls to 0 as the city halts; `settle` 0 to 1 is the parking,
- * in which each leg takes one short step outward.
+ * over SETTLE_SECONDS, in which each leg takes one short step outward when
+ * its `plant` says. A `settle` past 1 is time after parking, so the footfalls
+ * fade.
  */
 export function footAt(leg: LegDef, gait: number, walk: number, settle: number): Foot {
   const out = Math.sign(leg.x) || 1;
@@ -164,21 +177,15 @@ export function footAt(leg: LegDef, gait: number, walk: number, settle: number):
     dx = lerp(STEP_TILES / 2, -STEP_TILES / 2, k);
     planted = (u - SWING) * GAIT_SECONDS;
   }
-  const turn = clamp(settle * 1.6 - leg.phase * 0.6);
+  const s = settle * SETTLE_SECONDS;
+  const turn = clamp((s - leg.plant[0]) / (leg.plant[1] - leg.plant[0]));
   const step = easeInOut(turn);
   const hop = Math.sin(Math.PI * turn) * 0.45;
   return {
     x: rx + dx + out * 0.5 * step,
     y: ry + leg.side * 0.6 * step,
     lift: lift * walk + hop,
-    planted:
-      walk > 0.5
-        ? planted
-        : turn > 0 && turn < 1
-          ? 99
-          : turn >= 1
-            ? (settle - (1 + leg.phase * 0.6) / 1.6) * 2.2
-            : 99,
+    planted: walk > 0.5 ? planted : turn > 0 && turn < 1 ? 99 : turn >= 1 ? s - leg.plant[1] : 99,
   };
 }
 
@@ -196,8 +203,14 @@ export function hullRide(
     dip += (f.lift / 0.55) * (leg.side > 0 ? 0.05 : 0.03);
     sway += ring(f.planted, 5.2, 1.5) * (leg.x > 0 ? 1 : -1) * 0.1;
   }
-  const breath = Math.sin(t * 1.3) * 0.015 * settle;
-  return { belly: lerp(BELLY_WALK, BELLY_PARKED, easeInOut(settle)) - dip + breath, sway };
+  const parked = hullParked(settle);
+  const breath = Math.sin(t * 1.3) * 0.015 * parked;
+  return { belly: lerp(BELLY_WALK, BELLY_PARKED, easeInOut(parked)) - dip + breath, sway };
+}
+
+/** How far the hull has settled between its knees, 0 to 1, at `settle` of the parking. */
+export function hullParked(settle: number): number {
+  return clamp((settle * SETTLE_SECONDS - HULL_SETTLES[0]) / (HULL_SETTLES[1] - HULL_SETTLES[0]));
 }
 
 // ---------------------------------------------------------------- stations
@@ -224,7 +237,8 @@ export const STATIONS: readonly Station[] = [
   st(-3.0, -2.0, "bench", 1),
   st(-2.3, 1.55, "sleep", 1),
   st(-0.85, -1.55, "bench", 1),
-  st(0.75, -1.75, "bench", -1),
+  // Clear of the crow's nest, so the nest's basket is not over its head on the deck's frame.
+  st(1.35, -1.75, "bench", -1),
   st(1.25, 1.95, "rail", 1),
   st(-0.6, 0.85, "carry", 1, 0.9),
   st(2.35, -1.25, "cook", 1),
@@ -354,11 +368,30 @@ export interface TopCity {
   crew: readonly Crew[];
   /** 0 the lantern plain, 1 at full accent. */
   lantern: number;
+  /** The guns' bearing in radians in plan, fore then aft, in place of their idle turning. */
+  gunAim?: readonly [number, number];
+  /** More things aboard (boarders, crates), sorted with the crew by hull y. */
+  more?: (
+    P: (x: number, y: number, z: number) => [number, number],
+    H: number,
+  ) => { y: number; draw: () => void }[];
 }
 
 export interface CityDrawn {
-  /** Each citizen aboard: feet on screen, height, and who. */
-  aboard: { look: Look; x: number; y: number; size: number }[];
+  /**
+   * Each citizen aboard: feet on screen, height, and who; the pose it was drawn in, where it sorts
+   * on the deck (hull y), and whether it was drawn again as an outline for a near leg over it.
+   */
+  aboard: {
+    look: Look;
+    x: number;
+    y: number;
+    size: number;
+    pose: Pose;
+    sort: number;
+    nest: boolean;
+    outlined: boolean;
+  }[];
   /** The deck and the hull's near side as one outline on screen, for telling who is behind it. */
   hull: number[];
   /** Feet on screen. */
@@ -384,6 +417,114 @@ const ROOMS = {
   wheel: [4.4, -1.3, 6.3, 1.3],
 } as const;
 
+/** A beam from a to b, `wa` and `wb` either side of its middle line at its ends, as points. */
+function beam(a: [number, number], b: [number, number], wa: number, wb: number): number[] {
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = -dy / len;
+  const ny = dx / len;
+  return [
+    a[0] + nx * wa,
+    a[1] + ny * wa,
+    b[0] + nx * wb,
+    b[1] + ny * wb,
+    b[0] - nx * wb,
+    b[1] - ny * wb,
+    a[0] - nx * wa,
+    a[1] - ny * wa,
+  ];
+}
+
+type Where = Pick<TopCity, "ox" | "oy" | "T" | "t" | "gait" | "walk" | "settle">;
+
+/** A leg's hip, knee and foot on screen. */
+function legJoints(
+  c: Where,
+  H: number,
+  def: LegDef,
+  f: Foot,
+): { hip: [number, number]; knee: [number, number]; foot: [number, number] } {
+  const P = (x: number, y: number, z: number): [number, number] => [
+    c.ox + x * c.T,
+    c.oy + y * BACK * c.T - z * UP * c.T,
+  ];
+  const far = def.side < 0;
+  const out = Math.sign(def.x) || 1;
+  const kx = lerp(def.x, f.x, 0.55) + out * 0.25;
+  const ky = def.side * (far ? 4.7 : 5.3);
+  const kz = H + (far ? 0.85 : 1.75) + f.lift * 0.4;
+  return {
+    hip: P(def.x, def.side * 2.6, H - 0.35),
+    knee: P(kx, ky, kz),
+    foot: P(f.x, f.y, f.lift),
+  };
+}
+
+/**
+ * The near legs' thighs and shins on screen, each as a polygon, with the knee's brass disc as a
+ * box: what a citizen aboard may stand behind.
+ */
+export function nearLegShapes(c: Where): number[][] {
+  const ride = hullRide(c.t, c.gait, c.walk, c.settle);
+  const H = ride.belly + HULL_DEEP;
+  const px = c.T / 30;
+  const out: number[][] = [];
+  for (const def of LEGS) {
+    if (def.side < 0) continue;
+    const { hip, knee, foot } = legJoints(c, H, def, footAt(def, c.gait, c.walk, c.settle));
+    out.push(beam(hip, knee, 10 * px, 7 * px), beam(knee, foot, 7 * px, 4 * px));
+    const r = 9 * px;
+    out.push([
+      knee[0] - r,
+      knee[1] - r,
+      knee[0] + r,
+      knee[1] - r,
+      knee[0] + r,
+      knee[1] + r,
+      knee[0] - r,
+      knee[1] + r,
+    ]);
+  }
+  return out;
+}
+
+/** Whether the shapes lie over the head of a citizen `size` tall with its feet at (x, y), or over a third of it. */
+export function legCovers(
+  shapes: readonly number[][],
+  x: number,
+  y: number,
+  size: number,
+): boolean {
+  // Only a shape whose bounds meet the figure can cover it, and the head is inside the figure.
+  const fig = figureBox(x, y, size);
+  const near = shapes.filter((s) => {
+    let x0 = Number.POSITIVE_INFINITY;
+    let y0 = Number.POSITIVE_INFINITY;
+    let x1 = Number.NEGATIVE_INFINITY;
+    let y1 = Number.NEGATIVE_INFINITY;
+    for (let k = 0; k < s.length; k += 2) {
+      x0 = Math.min(x0, s[k] as number);
+      x1 = Math.max(x1, s[k] as number);
+      y0 = Math.min(y0, s[k + 1] as number);
+      y1 = Math.max(y1, s[k + 1] as number);
+    }
+    return x0 < fig[2] && x1 > fig[0] && y0 < fig[3] && y1 > fig[1];
+  });
+  if (near.length === 0) return false;
+  const over = (box: readonly number[], cols: number, rows: number): number => {
+    let n = 0;
+    for (let i = 0; i < cols; i++)
+      for (let j = 0; j < rows; j++) {
+        const px = lerp(box[0] as number, box[2] as number, (i + 0.5) / cols);
+        const py = lerp(box[1] as number, box[3] as number, (j + 0.5) / rows);
+        if (near.some((s) => inside(s, px, py))) n++;
+      }
+    return n / (cols * rows);
+  };
+  return over(headBox(x, y, size), 4, 4) > 0 || over(fig, 5, 10) > 1 / 3;
+}
+
 export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   const { T, t } = c;
   const ride = hullRide(t, c.gait, c.walk, c.settle);
@@ -400,23 +541,6 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     for (let i = 0; i < pts.length; i += 2)
       out.push(...P(pts[i] as number, pts[i + 1] as number, z));
     return out;
-  };
-  const beam = (a: [number, number], b: [number, number], wa: number, wb: number): number[] => {
-    const dx = b[0] - a[0];
-    const dy = b[1] - a[1];
-    const len = Math.hypot(dx, dy) || 1;
-    const nx = -dy / len;
-    const ny = dx / len;
-    return [
-      a[0] + nx * wa,
-      a[1] + ny * wa,
-      b[0] + nx * wb,
-      b[1] + ny * wb,
-      b[0] - nx * wb,
-      b[1] - ny * wb,
-      a[0] - nx * wa,
-      a[1] - ny * wa,
-    ];
   };
   const strength = d.strength;
   const drawn: CityDrawn = { aboard: [], hull: [], feet: [] };
@@ -460,13 +584,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     const def = LEGS[i] as LegDef;
     const f = feet[i] as Foot;
     const far = def.side < 0;
-    const out = Math.sign(def.x) || 1;
-    const hip = P(def.x, def.side * 2.6, H - 0.35);
-    const foot = P(f.x, f.y, f.lift);
-    const kx = lerp(def.x, f.x, 0.55) + out * 0.25;
-    const ky = def.side * (far ? 4.7 : 5.3);
-    const kz = H + (far ? 0.85 : 1.75) + f.lift * 0.4;
-    const kneeAt = P(kx, ky, kz);
+    const { hip, knee: kneeAt, foot } = legJoints(c, H, def, f);
     const wash = far ? 0.55 : 0.88;
     const weight = far ? CONTOUR : HEAVY;
     // A bone of plate: its outline, hatching down the side away from the light (lower right),
@@ -1355,7 +1473,9 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
           weight: CONTOUR,
           seed: key,
         });
-        const aim = dir * (0.25 * Math.sin(t * 0.3 + key)) + (dir < 0 ? Math.PI : 0);
+        const aim = c.gunAim
+          ? (c.gunAim[dir > 0 ? 0 : 1] as number)
+          : dir * (0.25 * Math.sin(t * 0.3 + key)) + (dir < 0 ? Math.PI : 0);
         const ax = Math.cos(aim);
         const ay = Math.sin(aim) * BACK;
         const len = 1.15 * T;
@@ -1513,6 +1633,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   // Citizens aboard.
   const aboardSize = c.size;
   const detail = detailFor(aboardSize);
+  const posed: { look: Look; p: Pose; x: number; y: number }[] = [];
   for (const member of c.crew) {
     const sp = member.station;
     const spot100: Spot = { ...sp, x: sp.x * 100, y: sp.y * 100, range: sp.range * 100 };
@@ -1553,7 +1674,17 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
             seed: 991,
           });
         } else drawCitizen(d, member.look, p, fx, fy, aboardSize, detail);
-        drawn.aboard.push({ look: member.look, x: fx, y: fy, size: aboardSize });
+        drawn.aboard.push({
+          look: member.look,
+          x: fx,
+          y: fy,
+          size: aboardSize,
+          pose: p,
+          sort: sp.z > 0 ? 0.3 : hy,
+          nest: sp.z > 0,
+          outlined: false,
+        });
+        if (sp.z <= 0) posed.push({ look: member.look, p, x: fx, y: fy });
       },
     });
   }
@@ -1811,6 +1942,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     },
   });
   items.push({ y: 3.2, draw: () => railHalf(1) });
+  if (c.more) items.push(...c.more(P, H));
   items.sort((a, b) => a.y - b.y);
   for (const item of items) item.draw();
 
@@ -1819,6 +1951,17 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
 
   // ---- The near legs, in front of everything aboard.
   for (let i = 0; i < LEGS.length; i++) if ((LEGS[i] as LegDef).side > 0) leg(i);
+  // Anyone a near leg covers, its head or over a third of it, again on top as an outline in its
+  // cloak colour (docs/art.md, section 4).
+  const shapes = nearLegShapes(c);
+  for (const q of posed) {
+    if (!legCovers(shapes, q.x, q.y, aboardSize)) continue;
+    for (const a of drawn.aboard) if (a.look.id === q.look.id) a.outlined = true;
+    const ink = d.ink;
+    d.ink = shade(q.look.cloak, 0.25);
+    drawCitizen(d, q.look, { ...q.p, outline: true }, q.x, q.y, aboardSize, detail);
+    d.ink = ink;
+  }
 
   // The outline of deck and side together, for who is behind the hull.
   for (let i = 0; i < HULL.length; i += 2) {
@@ -1880,7 +2023,7 @@ function drawRamp(
 }
 
 /** The ring of strokes and puff of dust where a foot has come down, flattened to lie on the ground. */
-function drawFootfallTop(d: Draw, age: number, key: number): void {
+export function drawFootfallTop(d: Draw, age: number, key: number): void {
   if (age > 1.6) return;
   const k = age / 1.6;
   const strength = d.strength;

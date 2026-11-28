@@ -14,7 +14,7 @@ import {
   inHorde,
   type Mite,
 } from "./beasts.ts";
-import { crewPlaces } from "./deck.ts";
+import { crewPlaces, type Place, placeBox } from "./deck.ts";
 import { CONTOUR, type Draw, FORM, INK, PAPER, shade } from "./draw.ts";
 import { type CitizenNow, type Feed, firstFrom } from "./feed.ts";
 import {
@@ -22,6 +22,7 @@ import {
   detailFor,
   drawCitizen,
   HAT_TOP,
+  hatTopOf,
   hurt,
   type Look,
   type Pose,
@@ -82,6 +83,7 @@ import {
   Boxes,
   band,
   type Corners,
+  citizenFor,
   cornerBoxes,
   drawBlack,
   drawCorners,
@@ -91,12 +93,11 @@ import {
   figureBox,
   HALO,
   hatBox,
-  headBox,
   inside,
   LiveTags,
+  NUMBER,
   type PlacedTag,
   type Station,
-  TAG_SIZE,
   type TagAsk,
   TagTimeline,
   type TagTrack,
@@ -104,6 +105,7 @@ import {
   tagBox,
   tagSeen,
   tagSize,
+  tagsQuiet,
   UP,
 } from "./stage.ts";
 import { measure } from "./surface.ts";
@@ -241,7 +243,7 @@ export interface Stage {
   routes?: { who: number; from: number; to: number; path: [number, number][] }[];
   /** Those aboard (by look id) who shoot from the rail or a gun post: always named. */
   shooters?(t: number): number[];
-  /** Citizens out (by id) whose tags are called at `t`: 48 px, with a ring at their feet. */
+  /** Citizens out (by id) whose tags are called at `t`: 24 px, with a ring at their feet. */
   called?(t: number): number[];
   /** A citizen's height in pixels at `t`, where the scene sets it from its own camera. */
   size?(t: number): number;
@@ -269,12 +271,10 @@ export interface Frame {
 export const frameOf = (s: Stage, t: number): Frame => {
   const v = s.view(t);
   const scale = v.T / s.land.T;
-  // From the close-up's 96 px a tile to the landing's own size, by whole parts as the camera moves.
+  // Closer than the landing, by the camera (docs/art.md, section 5), by whole parts as it moves.
   const size =
     s.size?.(t) ??
-    (scale > 1
-      ? lerp(s.sizes.citizen, 96, clamp((v.T - s.land.T) / (66 - s.land.T)))
-      : s.sizes.citizen * scale);
+    (scale > 1 ? Math.max(s.sizes.citizen, citizenFor(v.T)) : s.sizes.citizen * scale);
   return { v, sx: (x) => v.ox + x * v.T, sy: (y) => v.oy + y * v.T, size, scale };
 };
 
@@ -408,7 +408,7 @@ export interface Moment {
   f: Frame;
   /** Citizens out: their id, feet on screen, and the citizen. */
   out: { i: number; x: number; y: number; body: BodyAt; c: CitizenNow }[];
-  aboard: { look: Look; x: number; y: number; size: number }[];
+  aboard: Place[];
   labels: number[];
 }
 
@@ -436,9 +436,9 @@ const NUMBERS_IN_FRAME = 24;
 
 interface Laid {
   h: Hit;
-  /** Set at 72 px: the largest blow in frame when it landed, one at a time. */
+  /** Set at 48 px: the largest blow in frame when it landed, one at a time. */
   top: boolean;
-  /** Left out: a 30 px number with no free place within three citizens of its own. */
+  /** Left out: a 20 px number with no free place within three citizens of its own. */
   out: boolean;
   /** Which way it rises on screen, its rise per tile of the camera, and how far on along that it was stepped, in px. */
   dir: [number, number];
@@ -494,8 +494,8 @@ function overShareAt(b: readonly number[], list: readonly number[], q: number): 
  * the precedence on #371: a head, then its tag, then numbers, then bursts). A number starts over
  * what was struck and rises along the blow. Where that place lies over a head, more than a third
  * of a figure, a tag, a corner, a den's letters or another number at any moment of its life, it
- * steps on along the blow by half its own height, up to three citizens away. A 30 px number with
- * nowhere free is left out; a crit, a 36 and the 72 look further and in other directions. The 72
+ * steps on along the blow by half its own height, up to three citizens away. A 20 px number with
+ * nowhere free is left out; a crit, a 24 and the 48 look further and in other directions. The 48
  * starts a citizen's height or more from its striker's hat, over the bodies the blow throws.
  * Laid out in the order the blows land, so on a scripted landing a number is a function of time
  * alone. On a live one the hits come as the feed has them, what is still to come is not known,
@@ -572,7 +572,7 @@ class NumberLayout {
   }
 
   private lay(h: Hit, index: number): Laid {
-    // The 72 is the largest blow up at any moment of its life, the earlier of two the same: the
+    // The 48 is the largest blow up at any moment of its life, the earlier of two the same: the
     // blows are scripted, so the ones still to come are known. So there is one at a time.
     let top = !h.crit && h.value >= 200;
     for (let k = 0; top && k < this.hits.length; k++) {
@@ -581,15 +581,15 @@ class NumberLayout {
       if (o.value > h.value || (o.value === h.value && k < index)) top = false;
     }
     const laid = this.place(h, top);
-    // A 72 with nowhere free is set at 36 instead.
+    // A 48 with nowhere free is set at 24 instead.
     return laid.step >= 0 || !top ? laid : this.place(h, false);
   }
 
   /** Where a number goes; `step` is -1 if nowhere was free and it is not left out. */
   private place(h: Hit, top: boolean): Laid {
     const live = this.laid.filter((q) => !q.out && h.t - q.h.t < NUMBER_LIFE);
-    // A 30 px number may be set at 36 to lead its fight later, so it keeps room for that.
-    const size = h.crit ? 48 : top ? 72 : 36;
+    // A 20 px number may be set at 24 to lead its fight later, so it keeps room for that.
+    const size = h.crit ? NUMBER.crit : top ? NUMBER.top : NUMBER.kill;
     const vx = h.dx * 0.8;
     const vy = h.dy * 0.4 - 0.8;
     const rise = Math.hypot(vx, vy);
@@ -599,7 +599,7 @@ class NumberLayout {
     const unit = size / 2;
     const g0 = Math.ceil(h.t / NUMBER_GRID - 1e-6);
     const g1 = Math.floor((h.t + NUMBER_LIFE) / NUMBER_GRID - 1e-6);
-    // The striker's hat at the blow, for the 72.
+    // The striker's hat at the blow, for the 48.
     let hat: [number, number] | null = null;
     const striker = top && h.who >= 0 ? this.s.feed.citizen(h.who, h.t) : undefined;
     if (striker) hat = [f0.sx(striker.body.x), f0.sy(striker.body.y) - f0.size * HAT_TOP];
@@ -630,7 +630,7 @@ class NumberLayout {
         for (const o of live) {
           if (t - o.h.t >= NUMBER_LIFE || t < o.h.t) continue;
           const [ox, oy] = NumberLayout.at(o, k.f, t);
-          const osize = o.h.crit ? 48 : o.top ? 72 : 36;
+          const osize = o.h.crit ? NUMBER.crit : o.top ? NUMBER.top : NUMBER.kill;
           if (meets(box, numberBox(ox, oy, o.h.value, osize, o.h.crit), 3)) return false;
         }
       }
@@ -642,7 +642,7 @@ class NumberLayout {
     };
     const step = tryAlong(L.dir, reach);
     if (step >= 0) return { ...L, step };
-    if (size === 36 && !h.big) return { ...L, out: true };
+    if (size === NUMBER.kill && !h.big) return { ...L, out: true };
     // Never left out: turned off the blow's line either way, near first, then further out.
     for (const far of [reach, reach * 2])
       for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, Math.PI]) {
@@ -669,9 +669,9 @@ class NumberLayout {
     const live = this.laid.filter((q) => !q.out && q.h.t <= t && t - q.h.t < NUMBER_LIFE);
     live.sort((a, b) => Number(b.h.crit) - Number(a.h.crit) || b.h.value - a.h.value);
     const shown = live.slice(0, NUMBERS_IN_FRAME);
-    // In each fight (blows within four tiles of each other) one number is set at 36 px at least,
-    // so every fight with a number has one a viewer at 640 can read: the largest first, then any
-    // number with no such lead within four tiles of it.
+    // In each fight (blows within four tiles of each other) one number is set at 24 px at least,
+    // so every fight with a number has one that leads: the largest first, then any number with no
+    // such lead within four tiles of it.
     const leads = new Set<Laid>();
     for (const q of [...shown].sort((a, b) => b.h.value - a.h.value || a.h.t - b.h.t))
       if (![...leads].some((o) => Math.hypot(o.h.x - q.h.x, o.h.y - q.h.y) <= 4)) leads.add(q);
@@ -681,7 +681,13 @@ class NumberLayout {
         x,
         y,
         value: q.h.value,
-        size: q.h.crit ? 48 : q.top ? 72 : q.h.big || leads.has(q) ? 36 : 30,
+        size: q.h.crit
+          ? NUMBER.crit
+          : q.top
+            ? NUMBER.top
+            : q.h.big || leads.has(q)
+              ? NUMBER.kill
+              : NUMBER.blow,
         crit: q.h.crit,
         alpha: 1 - clamp((t - q.h.t - NUMBER_HOLD) / (NUMBER_LIFE - NUMBER_HOLD)),
         tx: q.h.x,
@@ -723,8 +729,8 @@ export function momentOf(s: Stage, t: number): Moment {
   return { f, out, aboard, labels };
 }
 
-/** A den is lettered with its letter and level, `den A 28`, at 36 px under its mouth. */
-const DEN_SIZE = 36;
+/** A den is lettered with its letter and level, `den A 28`, at 24 px under its mouth. */
+const DEN_SIZE = 24;
 const denLabel = (p: Pocket): string =>
   p.letter ? `den ${p.letter} ${p.level}` : `den ${p.level}`;
 const denLabelAt = (f: Frame, p: Pocket): [number, number] => [
@@ -846,15 +852,62 @@ export interface LandingProbe {
   numbers: { x: number; y: number; size: number; tx: number; ty: number; value: number }[];
 }
 
+/** The acts in which a citizen is fighting, whatever is near it. */
+const FIGHTING = new Set<number>([ACT.swing, ACT.shoot, ACT.hurt, ACT.thrown]);
+
+/**
+ * Which tags are at full ink at `t` (docs/art.md, section 11). With 20 citizens or fewer out, all
+ * of them. With more, a citizen's while it is in a fight (swinging, shooting, hurt or thrown, or
+ * within four tiles of an awake monster), within two tiles of a drop still on the ground, or named
+ * in the log; a called tag is loud wherever it is.
+ */
+export function loudness(
+  s: Stage,
+  t: number,
+  m: Moment,
+  log: string | null,
+): { quiet: boolean; log: string | null; out: (o: Moment["out"][number]) => boolean } {
+  if (!tagsQuiet(m.out.length)) return { quiet: false, log, out: () => true };
+  // Awake monsters by the four-tile cell they are in.
+  const cells = new Map<number, [number, number][]>();
+  const cell = (x: number, y: number): number => Math.floor(x / 4) * 1000 + Math.floor(y / 4);
+  for (const mo of s.feed.monsters(t)) {
+    const b = mo.body;
+    if (b.wake < 1.5 || b.ink <= 0) continue;
+    const k = cell(b.x, b.y);
+    const list = cells.get(k);
+    if (list) list.push([b.x, b.y]);
+    else cells.set(k, [[b.x, b.y]]);
+  }
+  const drops = s.feed.markers.filter((q) => q.t <= t && !(s.taken?.(q.seed, t) ?? false));
+  const near = (x: number, y: number): boolean => {
+    for (let gx = Math.floor(x / 4) - 1; gx <= Math.floor(x / 4) + 1; gx++)
+      for (let gy = Math.floor(y / 4) - 1; gy <= Math.floor(y / 4) + 1; gy++)
+        for (const [mx, my] of cells.get(gx * 1000 + gy) ?? [])
+          if (Math.hypot(mx - x, my - y) <= 4) return true;
+    return false;
+  };
+  return {
+    quiet: true,
+    log,
+    out: (o) =>
+      FIGHTING.has(o.body.act) ||
+      o.c.look.name === log ||
+      near(o.body.x, o.body.y) ||
+      drops.some((q) => Math.hypot(q.x - o.body.x, q.y - o.body.y) <= 2),
+  };
+}
+
 export function landingScene(s: Stage): LandingScene {
   // What a moment asks of the tags.
   const ask = (t: number): TagAsk => {
     const m = momentOf(s, t);
     const out40 = s.feed.citizens(t).length > 40;
-    const taken = cornerBoxes(s.corners(t));
-    // No tag lies over a citizen out, its own or another's, nor over a head aboard.
-    for (const o of m.out) taken.push(...figureBox(o.x, o.y, m.f.size));
-    for (const a of m.aboard) taken.push(...headBox(a.x, a.y, a.size));
+    const corners = s.corners(t);
+    const taken = cornerBoxes(corners);
+    // No tag lies over a citizen, out or aboard, its own or another's.
+    for (const o of m.out) taken.push(...figureBox(o.x, o.y, m.f.size, hatTopOf(o.c.look) - 0.02));
+    for (const a of m.aboard) taken.push(...placeBox(a));
     // A den's mound and mouth are never under a tag.
     for (const p of s.land.pockets)
       if (p.kind === "den") {
@@ -867,26 +920,27 @@ export function landingScene(s: Stage): LandingScene {
     // to tags, so a tag does not move for them.
     const soft = [...m.labels];
     const wants: TagWant[] = [];
-    const usual = tagSize(m.out.length);
     const called = new Set(s.called?.(t) ?? []);
+    const loud = loudness(s, t, m, corners.log?.who ?? null);
     const add = (
       key: number,
       x: number,
       y: number,
       size: number,
       look: Look,
-      tag: number,
-      call = false,
+      call: boolean,
+      isLoud: boolean,
     ): void => {
       wants.push({
         key,
         x,
-        y: y - size * HAT_TOP,
+        y: y - size * hatTopOf(look),
         name: look.name,
         rgb: look.cloak,
-        size: call ? tagSize(m.out.length, true) : tag,
+        size: tagSize(call),
         called: call,
         feet: [x, y, size],
+        loud: isLoud || call,
       });
     };
     let order = m.out.map((o) => o.i);
@@ -907,7 +961,7 @@ export function landingScene(s: Stage): LandingScene {
     const byId = new Map(m.out.map((o) => [o.i, o]));
     for (const i of order) {
       const o = byId.get(i) as Moment["out"][number];
-      add(i, o.x, o.y, m.f.size, o.c.look, usual, called.has(i));
+      add(i, o.x, o.y, m.f.size, o.c.look, called.has(i), loud.out(o));
     }
     // Aboard on a landing: those shooting are named, and the rest take turns, four at a time.
     const shooters = new Set(s.shooters?.(t) ?? []);
@@ -924,7 +978,15 @@ export function landingScene(s: Stage): LandingScene {
           ];
     if (m.aboard.length <= 40 || m.f.scale > 1.6)
       for (const a of named)
-        add(1000 + a.look.id, a.x, a.y, a.size, a.look, m.f.scale > 1.6 ? TAG_SIZE : usual);
+        add(
+          1000 + a.look.id,
+          a.x,
+          a.y,
+          a.size,
+          a.look,
+          false,
+          loud.quiet === false || shooters.has(a.look.id) || a.look.name === loud.log,
+        );
     return { wants, taken, must: !out40, soft, homes: true };
   };
   const tags: TagTrack = s.live ? new LiveTags(ask) : new TagTimeline(ask);
@@ -936,12 +998,12 @@ export function landingScene(s: Stage): LandingScene {
     const heads: number[] = [];
     const figures: number[] = [];
     for (const o of m.out) {
-      heads.push(...hatBox(o.x, o.y, m.f.size));
-      figures.push(...figureBox(o.x, o.y, m.f.size));
+      heads.push(...hatBox(o.x, o.y, m.f.size, hatTopOf(o.c.look) - 0.02));
+      figures.push(...figureBox(o.x, o.y, m.f.size, hatTopOf(o.c.look) - 0.02));
     }
     for (const a of m.aboard) {
-      heads.push(...hatBox(a.x, a.y, a.size));
-      figures.push(...figureBox(a.x, a.y, a.size));
+      heads.push(...hatBox(a.x, a.y, a.size, hatTopOf(a.look) - 0.02));
+      figures.push(...figureBox(a.x, a.y, a.size, hatTopOf(a.look) - 0.02));
     }
     const hard = [...cornerBoxes(s.corners(t)), ...m.labels];
     for (const tag of tags.get(t))
@@ -1506,8 +1568,8 @@ export function landingScene(s: Stage): LandingScene {
         marks,
         from,
         "body",
-        figureBox(o.x, o.y, f.size),
-        hatBox(o.x, o.y, f.size),
+        figureBox(o.x, o.y, f.size, hatTopOf(o.c.look) - 0.02),
+        hatBox(o.x, o.y, f.size, hatTopOf(o.c.look) - 0.02),
         bodies,
       );
       if (!under.head && under.share <= 1 / 3) continue;
@@ -1539,8 +1601,8 @@ export function landingScene(s: Stage): LandingScene {
       m.out.flatMap((o) => {
         const from = starts.get(o.i);
         if (from === undefined) return [];
-        const figure = figureBox(o.x, o.y, f.size);
-        const head = hatBox(o.x, o.y, f.size);
+        const figure = figureBox(o.x, o.y, f.size, hatTopOf(o.c.look) - 0.02);
+        const head = hatBox(o.x, o.y, f.size, hatTopOf(o.c.look) - 0.02);
         const over = {} as CitizenCover["over"];
         for (const kind of ["body", "burst", "number", "tag"] as const)
           over[kind] = shareUnder(marks, from, kind, figure, head);
@@ -1574,13 +1636,21 @@ export function landingScene(s: Stage): LandingScene {
         monsters: monsterPoints.length / 2,
         awake,
         citizens: [
-          ...m.out.map((o) => ({ key: o.i, x: o.x, y: o.y, size: m.f.size, outside: true })),
+          ...m.out.map((o) => ({
+            key: o.i,
+            x: o.x,
+            y: o.y,
+            size: m.f.size,
+            outside: true,
+            box: figureBox(o.x, o.y, m.f.size, hatTopOf(o.c.look) - 0.02),
+          })),
           ...m.aboard.map((a) => ({
             key: 1000 + a.look.id,
             x: a.x,
             y: a.y,
             size: a.size,
             outside: false,
+            box: placeBox(a),
           })),
         ],
         // Laid out only when asked for: a tag's place depends on every frame before it.

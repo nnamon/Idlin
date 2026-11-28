@@ -9,6 +9,7 @@ describe("what the capture shoots of the look-development page", () => {
       "deck",
       "deck150",
       "deckside",
+      "raid",
       "reveal",
       "expedition",
       "expedition-b",

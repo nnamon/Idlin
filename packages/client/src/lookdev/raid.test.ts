@@ -1,0 +1,354 @@
+import { describe, expect, it } from "vitest";
+import { GAIT_SECONDS } from "./city.ts";
+import { type Place, placeBox } from "./deck.ts";
+import { hatTopOf } from "./figure.ts";
+import { numberBox } from "./fx.ts";
+import {
+  armTip,
+  BOARDERS,
+  boarderAt,
+  cityFeet,
+  HOOK,
+  RAID_SECONDS,
+  RAID_TILE,
+  RAM_HEEL,
+  RAM_REACH,
+  raidCity,
+  raidCorners,
+  raidScene,
+  raidView,
+  railPoint,
+  rigBox,
+  rigPlace,
+  rolled,
+  ropesAt,
+  strokePoints,
+  WAGONS,
+  WIDEN,
+} from "./raid.ts";
+import { makeScene } from "./scenes.ts";
+import { BACK, cornerBoxes, crosses, FRAME, hatBox, leaderOf, tagBox, UP } from "./stage.ts";
+import { footAt, LEGS, lanternAt, WALK_SPEED } from "./topcity.ts";
+
+const meet = (a: readonly number[], b: readonly number[]): boolean =>
+  (a[0] as number) < (b[2] as number) &&
+  (a[2] as number) > (b[0] as number) &&
+  (a[1] as number) < (b[3] as number) &&
+  (a[3] as number) > (b[1] as number);
+
+const slipsAt = (t: number): number[][] => {
+  const flat = cornerBoxes(raidCorners(t));
+  const out: number[][] = [];
+  for (let k = 0; k < flat.length; k += 4) out.push(flat.slice(k, k + 4));
+  return out;
+};
+
+describe("the raid's camera", () => {
+  it("keeps the lantern within 40 px of (975, 75) throughout", () => {
+    for (let t = 0; t < RAID_SECONDS; t += 0.1) {
+      const [lx, ly] = lanternAt(raidCity(t));
+      expect(Math.abs(lx - 975), `at ${t.toFixed(1)} s`).toBeLessThanOrEqual(40);
+      expect(Math.abs(ly - 75), `at ${t.toFixed(1)} s`).toBeLessThanOrEqual(40);
+    }
+  });
+
+  it("widens from 100 to 50 px a tile between 4 and 11 s and never closes in on the way", () => {
+    expect(raidView(WIDEN[0]).T).toBe(100);
+    expect(raidView(WIDEN[1]).T).toBeCloseTo(RAID_TILE, 6);
+    let last = Number.POSITIVE_INFINITY;
+    for (let t = WIDEN[0]; t <= WIDEN[1]; t += 0.05) {
+      const T = raidView(t).T;
+      expect(T).toBeLessThanOrEqual(last + 1e-9);
+      last = T;
+    }
+  });
+
+  it("has every foot of the city inside the rule and clear of the slips from 11 s", () => {
+    for (let t = WIDEN[1]; t < RAID_SECONDS; t += 0.1) {
+      const r = (13 * raidView(t).T) / 30;
+      for (const f of cityFeet(t)) {
+        const plate = [f.x - r, f.y - r * 0.4, f.x + r, f.y + r * 0.6];
+        expect(plate[0]).toBeGreaterThan(FRAME.x0);
+        expect(plate[1]).toBeGreaterThan(FRAME.y0);
+        expect(plate[2]).toBeLessThan(FRAME.x1);
+        expect(plate[3]).toBeLessThan(FRAME.y1);
+        for (const s of slipsAt(t))
+          expect(meet(plate, s), `a foot under a slip at ${t}`).toBe(false);
+      }
+    }
+  });
+});
+
+describe("the raider rig", () => {
+  it("is whole inside the rule and clear of the slips from 18 s", () => {
+    for (let t = 18; t < RAID_SECONDS; t += 0.25) {
+      const box = rigBox(t);
+      expect(box[0], `at ${t} s`).toBeGreaterThan(FRAME.x0);
+      expect(box[1], `at ${t} s`).toBeGreaterThan(FRAME.y0);
+      expect(box[2], `at ${t} s`).toBeLessThan(FRAME.x1);
+      expect(box[3], `at ${t} s`).toBeLessThan(FRAME.y1);
+      for (const s of slipsAt(t)) expect(meet(box, s), `the rig under a slip at ${t}`).toBe(false);
+    }
+  });
+
+  it("comes up from 34 astern and 15 across to its station, 4 astern and 11 across, at 24 s", () => {
+    expect(rigPlace(4)).toEqual([-34, 15]);
+    const [a, c] = rigPlace(HOOK);
+    expect(a).toBeCloseTo(-4, 6);
+    expect(c).toBeCloseTo(11, 6);
+    expect(rigPlace(30)).toEqual(rigPlace(HOOK));
+  });
+
+  it("keeps a tile or more between its beds and the city's near feet on station", () => {
+    for (let t = HOOK; t < RAID_SECONDS; t += 0.1) {
+      const [a, c] = rigPlace(t);
+      for (const leg of LEGS) {
+        if (leg.side < 0) continue;
+        const f = footAt(leg, t / GAIT_SECONDS, 1, 0);
+        for (const w of WAGONS) {
+          // The bed's far edge, in the city's plan tiles, and how far along it reaches.
+          const near = c + w.off - 1.8 - 0.2;
+          const dx = Math.max(0, a + w.x - 2.3 - f.x, f.x - (a + w.x + 2.3));
+          const dy = Math.max(0, near - f.y);
+          expect(Math.hypot(dx, dy), `at ${t.toFixed(1)} s`).toBeGreaterThanOrEqual(1);
+        }
+      }
+    }
+  });
+
+  it("turns its wheels by the ground they cover: at the city's pace on station", () => {
+    const dt = 0.5;
+    for (let t = HOOK; t + dt < RAID_SECONDS; t += 1) {
+      expect(rolled(t + dt) - rolled(t)).toBeCloseTo(WALK_SPEED * dt, 6);
+    }
+    // Faster than the city while it closes.
+    expect(rolled(10) - rolled(9)).toBeGreaterThan(WALK_SPEED);
+  });
+});
+
+describe("the ropes", () => {
+  it("are not out before the throw, and from 24 s run from each arm's tip to its place on the rail", () => {
+    expect(ropesAt(22)).toEqual([]);
+    for (let t = HOOK + 0.01; t < RAID_SECONDS; t += 0.5) {
+      const ropes = ropesAt(t);
+      expect(ropes.length).toBe(3);
+      ropes.forEach((r, i) => {
+        expect(r.hooked).toBe(true);
+        const [ax, ay] = armTip(t, i);
+        const [bx, by] = railPoint(t, i);
+        expect(r.pts[0]).toBeCloseTo(ax, 6);
+        expect(r.pts[1]).toBeCloseTo(ay, 6);
+        expect(r.pts[r.pts.length - 2]).toBeCloseTo(bx, 6);
+        expect(r.pts[r.pts.length - 1]).toBeCloseTo(by, 6);
+      });
+    }
+  });
+
+  it("never cross each other", () => {
+    for (let t = HOOK; t < RAID_SECONDS; t += 0.5) {
+      const ropes = ropesAt(t);
+      for (let a = 0; a < ropes.length; a++)
+        for (let b = a + 1; b < ropes.length; b++) {
+          const p = (ropes[a] as { pts: number[] }).pts;
+          const q = (ropes[b] as { pts: number[] }).pts;
+          for (let i = 0; i + 3 < p.length; i += 2)
+            for (let j = 0; j + 3 < q.length; j += 2)
+              expect(
+                crosses(
+                  p[i] as number,
+                  p[i + 1] as number,
+                  p[i + 2] as number,
+                  p[i + 3] as number,
+                  q[j] as number,
+                  q[j + 1] as number,
+                  q[j + 2] as number,
+                  q[j + 3] as number,
+                ),
+                `ropes ${a} and ${b} cross at ${t} s`,
+              ).toBe(false);
+        }
+    }
+  });
+
+  it("carry five boarders at 43 s, with three aboard and nobody over the rail before 27 s", () => {
+    let ropes = 0;
+    let aboard = 0;
+    for (const b of BOARDERS) {
+      const w = boarderAt(b, 43);
+      if (w?.at === "rope") ropes++;
+      if (w?.at === "rail" || w?.at === "deck") aboard++;
+      expect(b.start + b.climb).toBeGreaterThanOrEqual(27);
+    }
+    expect(ropes).toBe(5);
+    expect(aboard).toBe(3);
+  });
+});
+
+describe("the raid scene", () => {
+  it("has fifteen aboard at 120 px before it widens and 79 px once it has", () => {
+    const scene = makeScene("raid");
+    const before = scene.probe?.(2);
+    const after = scene.probe?.(30);
+    expect(before?.citizens.length).toBe(15);
+    expect(before?.citizens[0]?.size).toBeCloseTo(120, 6);
+    expect(after?.citizens[0]?.size).toBeGreaterThan(78);
+    expect(after?.citizens[0]?.size).toBeLessThan(80);
+  });
+
+  it("keeps the rig's near wheels on ground below the city's near feet", () => {
+    const [, c] = rigPlace(HOOK);
+    const v = raidView(HOOK);
+    const wheels = v.oy + (c + 2.0) * BACK * v.T;
+    expect(wheels).toBeLessThan(994);
+    for (const f of cityFeet(HOOK)) expect(f.y).toBeLessThan(wheels - 100);
+  });
+});
+
+describe("the fight aboard (the look pass on #462)", () => {
+  const scene = raidScene();
+  // From the first blows to the end, every quarter second, and every frame round 43 s.
+  const moments: number[] = [];
+  for (let t = 27; t < RAID_SECONDS; t += 0.25) moments.push(t);
+  for (let t = 42.5; t < 43.5; t += 1 / 15) moments.push(t);
+  const fights = moments.map((t) => ({ t, f: scene.fight(t) }));
+  const at = (t: number): string => `at ${t.toFixed(2)} s`;
+  /** The head and hat of a citizen aboard, or the whole of it where it lies asleep. */
+  const headOf = (p: Place): number[] =>
+    p.lie === 0 ? hatBox(p.x, p.y, p.size, hatTopOf(p.look) - 0.02) : placeBox(p);
+  const gap = (a: readonly number[], b: readonly number[]): number =>
+    Math.hypot(
+      Math.max(0, (b[0] as number) - (a[2] as number), (a[0] as number) - (b[2] as number)),
+      Math.max(0, (b[1] as number) - (a[3] as number), (a[1] as number) - (b[3] as number)),
+    );
+
+  it("lays no stroke over a citizen's head, its owner's included, and starts each at its owner", () => {
+    let strokes = 0;
+    for (const { t, f } of fights)
+      for (const s of f.strokes) {
+        strokes++;
+        const pts = strokePoints(s, 0.02);
+        const owner = (f.crew[s.owner] as (typeof f.crew)[number]).place;
+        // The dry end is at the owner's weapon hand, beside its body at shoulder height.
+        const [x0, y0] = pts[0] as [number, number, number];
+        expect(Math.abs(x0 - owner.x), at(t)).toBeLessThan(owner.size * 0.45);
+        expect(Math.abs(y0 - (owner.y - owner.size * 0.62)), at(t)).toBeLessThan(2);
+        for (const c of f.crew) {
+          const h = headOf(c.place);
+          for (const [x, y, hw] of pts.slice(1))
+            expect(
+              x + hw > (h[0] as number) &&
+                x - hw < (h[2] as number) &&
+                y + hw > (h[1] as number) &&
+                y - hw < (h[3] as number),
+              `${c.place.look.name}'s head under a stroke ${at(t)}`,
+            ).toBe(false);
+        }
+      }
+    expect(strokes).toBeGreaterThan(30);
+  });
+
+  it("draws every burst before the boarder it marks and everyone it meets", () => {
+    let bursts = 0;
+    for (const { t, f } of fights)
+      for (const b of f.bursts) {
+        bursts++;
+        const r = b.size * 0.7;
+        const star = [b.x - r, b.y - r, b.x + r, b.y + r];
+        for (const c of f.crew)
+          if (!c.nest && meet(star, placeBox(c.place)))
+            expect(b.sort, `a burst over ${c.place.look.name} ${at(t)}`).toBeLessThan(c.sort);
+        for (const foe of f.foes)
+          if (meet(star, foe.box))
+            expect(b.sort, `a burst over a boarder ${at(t)}`).toBeLessThan(foe.sort);
+      }
+    expect(bursts).toBeGreaterThan(20);
+  });
+
+  it("keeps every number off the citizens and boarders, 8 px from another, one leading each fight", () => {
+    let numbers = 0;
+    for (const { t, f } of fights) {
+      const all = [...f.numbers, ...(f.big ? [f.big] : [])];
+      const boxes = all.map((n) => numberBox(n.x, n.y, n.value, n.size, false));
+      numbers += all.length;
+      for (const box of boxes) {
+        for (const c of f.crew)
+          expect(meet(box, placeBox(c.place)), `a number on a citizen ${at(t)}`).toBe(false);
+        for (const foe of f.foes)
+          expect(meet(box, foe.box), `a number on a boarder ${at(t)}`).toBe(false);
+      }
+      for (let a = 0; a < boxes.length; a++)
+        for (let b = a + 1; b < boxes.length; b++)
+          expect(
+            gap(boxes[a] as number[], boxes[b] as number[]),
+            `two numbers close ${at(t)}`,
+          ).toBeGreaterThanOrEqual(8);
+      // In each fight one number leads at 24 px or more, and no two are set larger than 20.
+      for (const foe of new Set(all.map((n) => n.foe))) {
+        const fight = all.filter((n) => n.foe === foe);
+        expect(fight.filter((n) => n.size >= 24).length, `fight ${foe} ${at(t)}`).toBe(1);
+      }
+    }
+    expect(numbers).toBeGreaterThan(30);
+  });
+
+  it("sets 286 beside the wrecker, 150 px from the lantern, with no tag within 40 px", () => {
+    let seenBig = 0;
+    for (const { t, f } of fights) {
+      if (!f.big) continue;
+      seenBig++;
+      const box = numberBox(f.big.x, f.big.y, f.big.value, f.big.size, false);
+      const wrecker = f.foes.find((q) => q.brute);
+      expect(wrecker, at(t)).toBeDefined();
+      expect(gap(box, wrecker?.box ?? []), at(t)).toBeLessThanOrEqual(79);
+      expect(
+        Math.hypot(f.big.x - f.lantern[0], f.big.y - f.lantern[1]),
+        at(t),
+      ).toBeGreaterThanOrEqual(150);
+      for (const tag of f.placed)
+        if (tag.alpha > 0.45)
+          expect(
+            gap(box, tagBox(tag.cx, tag.base, tag.w, tag.size)),
+            `${tag.name} by 286 ${at(t)}`,
+          ).toBeGreaterThanOrEqual(40);
+    }
+    expect(seenBig).toBeGreaterThan(5);
+  });
+
+  it("puts every tag over or beside its owner once the frame widens, over nobody, pixelwitch's among seven or more at 43 s", () => {
+    for (const { t, f } of fights) {
+      const shown = f.placed.filter((q) => q.alpha > 0.45);
+      for (const tag of shown) {
+        expect(
+          leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w, tag.feet),
+          `${tag.name}'s leader ${at(t)}`,
+        ).toBeNull();
+        for (const c of f.crew)
+          expect(
+            meet(tagBox(tag.cx, tag.base, tag.w, tag.size), placeBox(c.place)),
+            `${tag.name} on ${c.place.look.name} ${at(t)}`,
+          ).toBe(false);
+      }
+    }
+    const t43 = scene.fight(43).placed.filter((q) => q.alpha > 0.5);
+    expect(t43.length).toBeGreaterThanOrEqual(7);
+    expect(t43.map((q) => q.name)).toContain("pixelwitch");
+  });
+
+  it("shows each boarder standing on the deck or at the rail with no citizen over its head", () => {
+    for (const { t, f } of fights)
+      for (const foe of f.foes.filter((q) => !q.walking))
+        for (const c of f.crew)
+          if (c.sort > foe.sort && !c.nest)
+            expect(
+              meet(placeBox(c.place), foe.head),
+              `${c.place.look.name} over a boarder's head ${at(t)}`,
+            ).toBe(false);
+  });
+});
+
+describe("the rig's ram", () => {
+  it("is a wedge on the ground, 21 px or less at its heel and running 55 px ahead at 50 px a tile", () => {
+    expect(RAM_HEEL * UP * RAID_TILE).toBeLessThanOrEqual(21);
+    expect(RAM_REACH * RAID_TILE).toBeCloseTo(55, 6);
+  });
+});

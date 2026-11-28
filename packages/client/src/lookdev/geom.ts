@@ -41,6 +41,8 @@ export function smooth(a: number, b: number, v: number): number {
 }
 export const easeInOut = (t: number): number =>
   t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2;
+/** Eases in and out with no speed and no acceleration at either end. */
+export const smoother = (t: number): number => t * t * t * (t * (t * 6 - 15) + 10);
 export const easeOut = (t: number): number => 1 - (1 - t) ** 3;
 /** Eases out past 1 and settles back: one overshoot. */
 export function easeOutBack(t: number, over = 1.70158): number {
