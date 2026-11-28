@@ -216,6 +216,29 @@ describe("adopting a snapshot", () => {
     ]);
   });
 
+  it("after a citizen is removed: its part of a monster's `dealt` goes, and a burn it set is nobody's", () => {
+    const d = data();
+    const monster = actors(d).find((a) => a.kind !== ADVENTURER) as Record<string, unknown>;
+    const ada = before.actors.find((a) => a.name === "Ada") as Actor;
+    const bram = before.actors.find((a) => a.name === "Bram") as Actor;
+    monster.dealt = [
+      [ada.id, 3],
+      [bram.id, 4],
+    ];
+    // A burn Bram's hit set, with a second still to burn.
+    monster.status = { ...(monster.status as object), burn: 10, burnDamage: 1, burnBy: bram.id };
+    const { riverwalker: _, ...rest } = BOTS;
+    const content = { ...SHIPPED, programs: programsWith(rest) };
+    const { world } = adoptInto(forge(d), content);
+    const after = world.actors.find((a) => a.id === monster.id) as Actor;
+    expect(after.dealt).toEqual([[ada.id, 3]]);
+    for (let i = 0; i < 10; i++) step(world);
+    expect(after.dealt.some(([id]) => id === bram.id)).toBe(false);
+    expect(() =>
+      restore(snapshot(world), content.atlas, content.programs, content.kinds),
+    ).not.toThrow();
+  });
+
   it("without the fingerprint of each program, as snapshots before it were: everyone forgets", () => {
     const data = JSON.parse(lived);
     delete data.byProgram;

@@ -81,10 +81,14 @@ monster 4,000,000 hitpoints, and everything stays inside 32 bits.
 
 A kill gives `weight * (40 + M) / 40` experience, with the weight equal to
 the rank number above, split by damage done. Fodder pays 1 below level 40, 2
-from 40 and 3 from 80. A monster ten or more levels under its killer gives a
-quarter, rounded down. Hitpoints gets the same experience again, so the two
-levels keep step. The experience table (level 99 at 13,034,431) is
-unchanged.
+from 40 and 3 from 80. The split counts the hitpoints each citizen's blows
+and burns took off the monster, and gives each `kill * damage / all damage`,
+rounded down; what that leaves goes one at a time to the largest
+remainders, then to whoever did more damage, then to the lower id, so the
+parts add up to the kill. A monster ten or more levels under a citizen gives
+that citizen a quarter of its part, rounded down. Hitpoints gets the same
+experience again, so the two levels keep step, and being hit gives none. The
+experience table (level 99 at 13,034,431) is unchanged.
 
 The pace follows from a citizen's share ([slice.md](slice.md), section 1).
 When the legs plant, each citizen awake has one pack laid for each 3 levels

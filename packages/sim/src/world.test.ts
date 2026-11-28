@@ -59,8 +59,10 @@ describe("world", () => {
     // were 6, a citizen's hitpoints from its Hitpoints level (50 at level 1,
     // where they were 20), Deckhand's pack and den rules in the program table,
     // and the fields version 14 hashes (each actor's level, pack, carry and
-    // place, and the plate).
-    expect(hashWorld(run(newWorld(1), 2000))).toBe("0cb197421a198b37");
+    // place, and the plate). Experience by the kill (#454) changed only what
+    // version 15 hashes, each monster's `dealt`: hashed as version 14 it is
+    // 0cb197421a198b37 still.
+    expect(hashWorld(run(newWorld(1), 2000))).toBe("574d7392fb5c7137");
   });
 
   it("the city reaches the pinned state after 4000 ticks from a fixed seed, with chatters aboard", () => {
@@ -83,8 +85,12 @@ describe("world", () => {
     // resident's wander ending on the free tile nearest the one drawn (#438),
     // and by the review of #447: a den's pack comes out by its mouth clear of
     // citizens, a citizen's threat is only a monster it can damage, and a
-    // citizen mends to its own life.
-    expect(hashWorld(run(city, 4000))).toBe("d98a902a1422cb77");
+    // citizen mends to its own life. Changed by experience by the kill, split
+    // by damage (#454): the chatters gain Melee and Hitpoints only when what
+    // they struck goes down, so their Arms, and so their blows and the packs
+    // they take on, are lower than when every hitpoint paid; and by `dealt` in
+    // what version 15 hashes. Hashed as version 14 it is 494609818b45fdd4.
+    expect(hashWorld(run(city, 4000))).toBe("93ee399db13c44a0");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

@@ -1087,9 +1087,10 @@ the table under them.
 - **Whose it is.** The killer's, or for a monster that took several blows, a
   citizen drawn by share of damage.
 - **Too far under.** A laid monster (a pack's, a den's or a guard's) ten or
-  more levels under its killer drops salvage only and no tool, and gives a
-  quarter of its experience (plan.md). So does a siege monster, so a
-  veteran holding the wall of a low landing gains little from it. Den elites,
+  more levels under its killer drops salvage only and no tool. Each citizen
+  it is ten or more levels under gets a quarter of its part of the
+  experience (plan.md, 2.3). A siege monster is the same, so a veteran
+  holding the wall of a low landing gains little from it. Den elites,
   chests, boarders and scouts always pay.
 - **An elite or a chest** gives one roll, with the bonus of 5, to each
   citizen within 6 tiles when it dies or opens. With more than 20 there, 20

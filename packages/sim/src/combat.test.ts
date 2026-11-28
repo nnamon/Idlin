@@ -162,20 +162,20 @@ describe("fights", () => {
     step(world, [at("Ash", "chaser", 20, 9), at("Post", "stander", 21, 9, "post")]);
     const ash = named(world, "Ash") as World["actors"][number];
     ash.xp[0] = XP_TABLE[10] as number;
-    let level = 10;
     let swings = 0;
     let crits = 0;
     for (const e of run(world, 6_000)) {
-      if (e.type === "level" && e.actor === ash.id && e.skill === "melee") level = e.level;
+      // Experience comes with a kill, and the post never goes down.
+      expect(e.type === "level" || e.type === "experience").toBe(false);
       if (e.type !== "hit") continue;
       expect(e.actor).toBe(ash.id);
-      // 21 at level 10, 23 at 11, 26 at 12.
-      expect(e.damage).toBe(blow(level) * (e.crit ? 2 : 1));
+      // 21 at level 10.
+      expect(e.damage).toBe(blow(10) * (e.crit ? 2 : 1));
       expect(e.damageType).toBe("physical");
       swings++;
       if (e.crit) crits++;
     }
-    expect(level).toBeGreaterThan(10);
+    expect(blow(10)).toBe(21);
     // 5% of the swings, within 4 standard deviations: sqrt(n * 0.05 * 0.95).
     expect(swings).toBeGreaterThan(300);
     const spread = 4 * Math.sqrt(swings * 0.05 * 0.95);
@@ -191,6 +191,10 @@ describe("fights", () => {
 
   it("an adventurer struck down wakes at camp with full hitpoints and rests", () => {
     const world = fight([at("Brute", "biter", 20, 9, "brute"), at("Ash", "stander", 21, 9)]);
+    // At Hitpoints 2 its life is 60, which the brute's 60 takes in one blow.
+    const before = named(world, "Ash") as World["actors"][number];
+    before.xp[1] = XP_TABLE[2] as number;
+    before.hp = 60;
     const log = run(world, 12);
     expect(log.find((e) => e.type === "down")).toMatchObject({
       actor: 2,
@@ -201,9 +205,9 @@ describe("fights", () => {
       y: 9,
     });
     const ash = named(world, "Ash");
-    // Back at its own life by its Hitpoints level, which the blows that downed it raised.
+    // Back at its own life by its Hitpoints level, not level 1's.
     const life = kindOf(world, ash as NonNullable<typeof ash>).hp;
-    expect(life).toBeGreaterThan(ADVENTURER_KIND.hp);
+    expect([life, ADVENTURER_KIND.hp]).toEqual([60, 50]);
     expect(ash).toMatchObject({ x: 14, y: 9, hp: life, path: [], windup: 0 });
     expect(ash?.wait).toBeGreaterThan(DOWN_TICKS - 5);
     // It does nothing until the rest is over.

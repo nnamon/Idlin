@@ -21,6 +21,7 @@ import {
   plateLetters,
   roomOfWorld,
 } from "./packs.ts";
+import { killXp, splitByDamage, XP_TABLE } from "./skills.ts";
 import { compileBots } from "./tactics.ts";
 import { CROWDS, crewCity } from "./testing.ts";
 import {
@@ -361,6 +362,56 @@ function packAndTile(
   throw new Error("no pack with such a tile");
 }
 
+describe("a laid monster's kill", () => {
+  it("pays its pack's pay, split by damage, with a quarter to a citizen ten levels over it", () => {
+    const world = landed([[23, 2]]);
+    const [young, veteran] = citizensOf(world) as [Actor, Actor];
+    const monster = world.actors.find((a) => a.pack > 0 && a.kind === "pack") as Actor;
+    const pack = world.plate?.packs.find((p) => p.id === monster.pack) as PackState;
+    Object.assign(pack, { pay: 3, per: 2 });
+    young.xp[0] = XP_TABLE[pack.level] as number;
+    veteran.xp[0] = XP_TABLE[pack.level + 10] as number;
+    for (const c of [young, veteran]) place(c, { x: monster.x, y: monster.y }, "still");
+    // A pack monster has no armour, so each blow takes what it is.
+    const events: WorldEvent[] = [];
+    const share = monster.hp - 10;
+    strike(world, young, monster, { blow: share, family: FULL }, false, events, new Map());
+    strike(world, veteran, monster, { blow: 10, family: FULL }, false, events, new Map());
+    expect(monster.dealt).toEqual([
+      [young.id, share],
+      [veteran.id, 10],
+    ]);
+    const total = Math.floor((killXp(3, pack.level) * 3) / 2);
+    const parts = splitByDamage(total, monster.dealt);
+    const gained = step(world).flatMap((e) =>
+      e.type === "experience" && e.monster === monster.id ? [[e.actor, e.xp]] : [],
+    );
+    // The quarter is the veteran's alone: the young citizen's part is whole.
+    expect(gained).toEqual(
+      [
+        [young.id, parts[0] as number],
+        [veteran.id, Math.floor((parts[1] as number) / 4)],
+      ].filter(([, xp]) => (xp as number) > 0),
+    );
+    expect(parts[0]).toBeGreaterThan(0);
+  });
+
+  it("pays a den's elite whole, however strong the citizen", () => {
+    const world = landed([[23, 1]]);
+    const [veteran] = citizensOf(world) as [Actor];
+    const elite = world.actors.find((a) => a.pack > 0 && a.kind === "elite") as Actor;
+    const pack = world.plate?.packs.find((p) => p.id === elite.pack) as PackState;
+    expect(pack.kind).toBe(ELITE);
+    veteran.xp[0] = XP_TABLE[Math.min(99, pack.level + 20)] as number;
+    place(veteran, { x: elite.x, y: elite.y }, "still");
+    const swinger = { blow: 10 * elite.hp, family: FULL };
+    strike(world, veteran, elite, swinger, false, [], new Map());
+    const gained = step(world).find((e) => e.type === "experience" && e.monster === elite.id);
+    const total = Math.floor((killXp(40, pack.level) * pack.pay) / pack.per);
+    expect(gained).toMatchObject({ actor: veteran.id, xp: total });
+  });
+});
+
 describe("keeping to the pocket", () => {
   it("takes no damage from a citizen outside its pocket, and some from one inside it", () => {
     const world = landed([[23, 1]]);
@@ -545,6 +596,64 @@ describe("saving a landing", () => {
       runTo(resumed, LEGS_PLANT + 900);
       expect(hashWorld(resumed), `resumed at ${at}`).toBe(hashWorld(straight));
     }
+  });
+
+  it("keeps who damaged a monster for how much, and refuses a record no world could hold", () => {
+    const world = crewCity({ seed: 9, city: 1, size: "large", level: 8, tiers: CROWDS[1][15] });
+    runTo(world, RAMP_DOWN + 10);
+    const [a, b] = citizensOf(world) as [Actor, Actor];
+    const index = world.actors.findIndex((m) => m.pack > 0 && m.hp > 2);
+    const monster = world.actors[index] as Actor;
+    monster.dealt = [
+      [a.id, 1],
+      [b.id, 1],
+    ];
+    monster.hp -= 2;
+    const copy = restore(snapshot(world), null, world.programs, world.kinds);
+    expect(copy.actors[index]?.dealt).toEqual(monster.dealt);
+    expect(hashWorld(copy)).toBe(hashWorld(world));
+    const resave = (dealt: unknown, at = index): string => {
+      const data = JSON.parse(snapshot(world));
+      (data.state.actors[at] as Record<string, unknown>).dealt = dealt;
+      try {
+        data.hash = hashWorld({
+          ...data.state,
+          atlas: world.atlas,
+          programs: world.programs,
+          kinds: world.kinds,
+        });
+      } catch {
+        // Not a list at all cannot be hashed; it is refused before the hash is read.
+      }
+      return JSON.stringify(data);
+    };
+    const reload = (text: string) => () => restore(text, null, world.programs, world.kinds);
+    expect(reload(resave(monster.dealt))).not.toThrow();
+    const citizenAt = world.actors.indexOf(a);
+    for (const [why, text] of [
+      [
+        "out of id order",
+        resave([
+          [b.id, 1],
+          [a.id, 1],
+        ]),
+      ],
+      [
+        "one id twice",
+        resave([
+          [a.id, 1],
+          [a.id, 1],
+        ]),
+      ],
+      ["no damage", resave([[a.id, 0]])],
+      ["a monster's id", resave([[monster.id, 1]])],
+      ["an id never given", resave([[world.nextActorId, 1]])],
+      ["not a pair", resave([[a.id, 1, 2]])],
+      ["a number as text", resave([[a.id, "1"]])],
+      ["not a list", resave({})],
+      ["on a citizen", resave([[b.id, 1]], citizenAt)],
+    ] as const)
+      expect(reload(text), why).toThrow(/damaged/);
   });
 
   it("refuses a laid monster outside its pocket, a pack that is not on the plate, and a plate in transit", () => {

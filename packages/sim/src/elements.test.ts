@@ -318,6 +318,10 @@ describe("burn (4.2)", () => {
     ]);
     expect(burns(far.id)).toEqual([]);
     expect([first, next, far].map((p) => p.status)).toEqual([noStatus(), noStatus(), noStatus()]);
+    // Ash's part of each: the hit and its burn on the first, the jumped burn on the next.
+    expect(first.dealt).toEqual([[ash.id, 37 + 120]]);
+    expect(next.dealt).toEqual([[ash.id, 60]]);
+    expect(far.dealt).toEqual([]);
   });
 
   it("does not jump to a monster that is burning already", () => {

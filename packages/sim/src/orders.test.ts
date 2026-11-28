@@ -189,24 +189,25 @@ describe("params from chat", () => {
     expect(tim.tokens).toBe(0);
   });
 
-  it("margin 0 and margin 240 differ in the time a citizen spends out", () => {
-    const out = (margin: string): number => {
+  it("margin 0 and margin 240 differ in when a citizen comes home", () => {
+    const home = (margin: string): number => {
       const world = createCity(405, shippedPrograms());
       step(world, [join("1001", "goofguy")]);
       run(world, 1, [set("1001", "margin", margin)]);
       const tim = citizen(world, "goofguy");
-      let ticks = 0;
+      let last = 0;
       while (world.tick < 6900) {
         step(world, world.tick === 6599 ? [{ type: "break" }] : []);
-        if (!aboard(world.atlas, tim.x, tim.y)) ticks++;
+        if (!aboard(world.atlas, tim.x, tim.y)) last = world.tick;
       }
-      return ticks;
+      return last;
     };
-    const early = out("240");
-    const late = out("0");
+    const early = home("240");
+    const late = home("0");
     // 240 seconds turns back at the sighting, which `lift_eta` reads as 1,950
     // ticks before the lift could be; 0 cuts it to the walk home. The two are
-    // some 1,900 ticks apart, less the walks.
+    // some 1,900 ticks apart, less the walks. The last tick out is counted, not
+    // the ticks out, which the rests after a down take from too.
     expect(early).toBeGreaterThan(0);
     expect(late - early).toBeGreaterThan(1200);
   });

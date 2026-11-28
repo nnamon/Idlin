@@ -420,6 +420,11 @@ export function adopt(
   });
   if (flagsDown > 0)
     changes.push(`${flagsDown} flag(s) came down: the ground or the citizen they were on is gone`);
+  // A citizen removed has no part in a kill's experience; readState judges the rest of `dealt`.
+  const dealtOf = (item: Record<string, unknown>): unknown =>
+    Array.isArray(item.dealt)
+      ? item.dealt.filter((p: unknown) => !Array.isArray(p) || citizens.has(p[0] as number))
+      : item.dealt;
 
   const fitted = {
     ...state,
@@ -441,6 +446,7 @@ export function adopt(
       windup: a.windup,
       recover: a.recover,
       status: a.status,
+      dealt: dealtOf(a.item),
     })),
     marks: marks.filter((m) => striking.has(m.by)),
     nodes: sameMap ? state.nodes : fullNodes(atlas),

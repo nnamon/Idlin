@@ -472,6 +472,11 @@ describe("saving the city", () => {
     expect(() => restore(city13, null, CONTENT, BEASTS.kinds)).toThrow(
       /version 13 is of a city before monsters were laid.*a new city starts/,
     );
+    // Nor did a city of version 14 keep who damaged a monster for how much.
+    const city14 = snapshot(city()).replace(`"version":${SNAPSHOT_VERSION}`, '"version":14');
+    expect(() => restore(city14, null, CONTENT, BEASTS.kinds)).toThrow(
+      /version 14 is of a city whose monsters kept no record.*a new city starts/,
+    );
   });
 
   it("refuses a city whose cycle was tampered with", () => {

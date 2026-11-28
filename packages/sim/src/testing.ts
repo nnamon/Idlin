@@ -507,6 +507,7 @@ export function putMonster(world: World, kind: string, { x, y }: Point, program 
     pack: 0,
     carry: 0,
     place: 0,
+    dealt: [],
   });
 }
 

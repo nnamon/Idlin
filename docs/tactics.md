@@ -391,11 +391,15 @@ from it. Level 2 takes 83 experience, level 10 takes 1,154, and each level
 after that takes about a tenth more than the one before, so level 99 is at
 13,034,431. Experience stops at 200,000,000.
 
-Experience only comes from doing the thing. Every hitpoint an adventurer's
-blow takes off a monster is 4 Melee experience, and every hitpoint a
-monster's blow takes off an adventurer is 4 Hitpoints experience. A blow that
-finishes a monster with 2 hitpoints left counts 2, whatever it would have
-done. Woodcutting, Fishing and Cooking experience come from gathering and
+Experience only comes from doing the thing. Melee and Hitpoints come from
+kills: a monster that goes down gives `weight * (40 + M) / 40`, rounded down,
+where `M` is its level and `weight` is 1 for fodder, 3 for a pack monster, 12
+for a brute and 40 for an elite ([plan.md](plan.md), section 2.3). That is
+shared among the adventurers who damaged it by the hitpoints each took off
+it, and each gains its part in Melee and the same again in Hitpoints. A blow
+that finishes a monster with 2 hitpoints left counts 2, whatever it would
+have done, and a hit gives nothing until the kill. Being hit gives nothing.
+Woodcutting, Fishing and Cooking experience come from gathering and
 cooking, below. Besides the Melee level's blow, what can be gathered and the
 odds of a try, levels change nothing yet.
 

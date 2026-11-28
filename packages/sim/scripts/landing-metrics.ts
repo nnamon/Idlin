@@ -4,7 +4,8 @@
 // for, tier by tier: what stood at legs-plant, the part of its shares laid on
 // posts and in dens and their pay, the part of what was laid that was killed,
 // the tick the last laid monster it could fight died, the experience it took
-// from the map's own packs; for each landing the dens' turns that passed on
+// from the map's own packs and from everything, and its Arms at lift-off; for
+// each landing the dens' turns that passed on
 // the cap, for want of a post or for citizens crowding the mouth and the post;
 // the monsters on the plate each minute; and the far-ground rolls the strongest
 // citizen got. It is what plate.ts estimates, measured.
@@ -80,6 +81,13 @@ interface TierResult {
   fightableLeft: number;
   /** Experience a citizen of the tier took from the map's own packs, on average. */
   xpFromOwn: number;
+  /**
+   * Experience a citizen of the tier took in Melee over the landing, from
+   * anything, on average; plan.md's "A landing gives" is the number to set
+   * it beside. And its Arms at lift-off, on average.
+   */
+  xp: number;
+  armsAtLift: number;
 }
 
 interface RunResult {
@@ -157,6 +165,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       killedByTier: number;
       last: number;
       xpOwn: number;
+      xp: number;
     }
   >();
   for (const [arms] of tiers)
@@ -172,6 +181,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       killedByTier: 0,
       last: 0,
       xpOwn: 0,
+      xp: 0,
     });
   for (const c of citizens)
     (byTier.get(tierOf.get(c.id) as number) as { wholeW: number }).wholeW += whole.get(c.id) ?? 0;
@@ -228,10 +238,13 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
         else if (e.why === "post") denTurns.passedPost++;
         else denTurns.passedCrowd++;
       }
-      if (e.type === "hit") {
-        const laid = known.get(e.target);
+      if (e.type === "experience") {
         const arms = tierOf.get(e.actor);
-        if (laid?.own && arms !== undefined) (byTier.get(arms) as { xpOwn: number }).xpOwn += e.xp;
+        const t = arms === undefined ? undefined : byTier.get(arms);
+        if (t) {
+          t.xp += e.xp;
+          if (known.get(e.monster)?.own) t.xpOwn += e.xp;
+        }
       }
       if (e.type === "down" && e.pack > 0) {
         const laid = known.get(e.actor);
@@ -272,6 +285,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
   const results: TierResult[] = tiers.map(([arms, n]) => {
     const t = byTier.get(arms) as NonNullable<ReturnType<typeof byTier.get>>;
     const pay = t.payM === 0 ? 0 : t.payN / t.payM;
+    const own = citizens.filter((c) => tierOf.get(c.id) === arms);
     return {
       arms,
       citizens: n,
@@ -285,6 +299,8 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       lastFightable: t.last,
       fightableLeft: fightableLeft(arms),
       xpFromOwn: t.xpOwn / n,
+      xp: t.xp / n,
+      armsAtLift: own.reduce((s, c) => s + armsOf(c), 0) / n,
     };
   });
   return {
@@ -358,6 +374,8 @@ const summary = SIZES.flatMap(([city, size]) =>
           lastFightable: of((t) => t.lastFightable),
           fightableLeft: of((t) => t.fightableLeft),
           xpFromOwn: of((t) => t.xpFromOwn),
+          xp: of((t) => t.xp),
+          armsAtLift: of((t) => t.armsAtLift),
         };
       }),
       strongest: {

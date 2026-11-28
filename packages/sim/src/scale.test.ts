@@ -61,8 +61,15 @@ describe("a tick at scale", () => {
     // from 6 ticks to 4, a resident's hitpoints to its Hitpoints level's (50
     // at level 1), and what version 14 hashes; with #438 that came to
     // 3876afbdd6e44a2c. A resident that mends after a down now comes back at
-    // its own life, not 50, which changed it again.
-    expect(hashWorld(world)).toBe("97b15facad8c3abd");
+    // its own life, not 50, which changed it again. Experience by the kill,
+    // split by damage (#454), changed it again: residents no longer gain
+    // Melee and Hitpoints for each hitpoint struck and taken, and the camp's
+    // monsters are level-1 fodder at 1 a kill, so the residents stay at Arms 1
+    // where they reached 15. They kill 302 monsters in the 300 ticks where
+    // they killed 361, and 148 stand at the end where 89 did. Version 15 also
+    // hashes the damage each monster has taken from each citizen; hashed
+    // without that it is 3c6702f91036ee64.
+    expect(hashWorld(world)).toBe("65ba12e81a8cef8d");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every
@@ -73,12 +80,14 @@ describe("a tick at scale", () => {
     // monsters wandering where they walked their rounds (#432) they are some
     // 4,400 and 750. A resident's wander reading a field to the tile it drew
     // (#438) added 9 fields and about 1% to both counts. With residents of 50
-    // hitpoints and steps of 4 ticks (#447) they are some 3,000 and 440.
+    // hitpoints and steps of 4 ticks (#447) they are some 3,000 and 440. With
+    // experience by the kill (#454) more monsters live longer, so the grid is
+    // asked about 18% more bodies, and the walks barely change.
     expect(workOf(world)).toEqual({
-      fieldTiles: 899_581,
-      fields: 3_338,
-      searchTiles: 131_885,
-      actors: 1_148_345,
+      fieldTiles: 903_896,
+      fields: 3_388,
+      searchTiles: 134_098,
+      actors: 1_355_388,
     });
   });
 

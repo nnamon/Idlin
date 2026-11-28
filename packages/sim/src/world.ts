@@ -109,13 +109,14 @@ import {
 import { createRng, type Rng } from "./rng.ts";
 import {
   gainXp,
+  killXp,
   levelFor,
   MAX_LEVEL,
   MAX_XP,
   noXp,
   SKILLS,
   type Skill,
-  XP_PER_DAMAGE,
+  splitByDamage,
 } from "./skills.ts";
 import {
   ARC_REACH,
@@ -460,6 +461,12 @@ export interface Actor extends Orders {
    */
   carry: number;
   place: number;
+  /**
+   * The hitpoints each citizen's blows and burns have taken off a monster, as
+   * `[id, hitpoints]` in id order; its kill's experience is split by them
+   * (`killShares`). Always empty for a citizen.
+   */
+  dealt: [number, number][];
 }
 
 /**
@@ -798,7 +805,18 @@ export type WorldEvent =
       readonly hp: number;
       /** On an arc, the shocked monster it arced from; a blow has none. */
       readonly arcFrom?: number;
-      /** The experience it gave the citizen in it. */
+    }
+  | {
+      /**
+       * A citizen's part of a kill's experience, which it gains in Melee and
+       * again in Hitpoints (`killShares`). One for each citizen whose part is
+       * more than 0, on the tick the monster goes down.
+       */
+      readonly type: "experience";
+      readonly tick: number;
+      readonly actor: number;
+      /** The monster killed. */
+      readonly monster: number;
       readonly xp: number;
     }
   | {
@@ -1030,20 +1048,51 @@ const NO_HIT: Hit = Object.freeze({
   type: "physical",
 });
 
+/** Adds `amount` to what `by` has taken off `monster`, keeping `dealt` in id order. */
+function addDealt(monster: Actor, by: number, amount: number): void {
+  if (amount <= 0) return;
+  const { dealt } = monster;
+  let i = 0;
+  while (i < dealt.length && (dealt[i] as [number, number])[0] < by) i++;
+  const here = dealt[i];
+  if (here && here[0] === by) here[1] = Math.min(MOST_DAMAGE, here[1] + amount);
+  else dealt.splice(i, 0, [by, amount]);
+}
+
 /**
- * The experience `base` comes to for the one it goes to. A citizen's hit on a
- * laid monster is multiplied by its pack's pay and rounded down, and a
- * monster ten or more levels under the citizen gives a quarter of that
- * (docs/slice.md, sections 1 and 3.2).
+ * Gives out the experience of a monster's kill (docs/plan.md, section 2.3):
+ * `weight * (40 + M) / 40`, and for a laid monster that times its pack's
+ * pay, rounded down, split among the citizens who damaged it by the damage
+ * each did (`splitByDamage`). A laid monster ten or more levels under a
+ * citizen gives that citizen a quarter of its part, rounded down, but a
+ * den's elite always pays (docs/slice.md, sections 1 and 3.2). Each part is
+ * gained in Melee and again in Hitpoints. A citizen no longer in the world
+ * has no part.
  */
-function experienceOf(world: World, attacker: Actor, target: Actor, base: number): number {
-  if (attacker.kind !== ADVENTURER) return base;
-  const pack = packOf(world, target);
-  if (!pack) return base;
-  const paid = Math.floor((base * pack.pay) / pack.per);
-  // A den's elite always pays.
-  const under = pack.kind !== ELITE && pack.level + 10 <= armsOf(attacker);
-  return under ? Math.floor(paid / 4) : paid;
+function killShares(
+  world: World,
+  monster: Actor,
+  byId: ReadonlyMap<number, Actor>,
+  events: WorldEvent[],
+): void {
+  const sharers = monster.dealt.filter(([id]) => byId.get(id)?.kind === ADVENTURER);
+  if (sharers.length === 0) return;
+  const pack = packOf(world, monster);
+  const base = killXp(RANKS[rankOf(world, monster)].weight, levelOf(world, monster));
+  const total = pack ? Math.floor((base * pack.pay) / pack.per) : base;
+  const parts = splitByDamage(total, sharers);
+  sharers.forEach(([id], i) => {
+    const citizen = byId.get(id) as Actor;
+    const part = parts[i] as number;
+    const under = pack !== undefined && pack.kind !== ELITE && pack.level + 10 <= armsOf(citizen);
+    const xp = under ? Math.floor(part / 4) : part;
+    if (xp === 0) return;
+    events.push({ type: "experience", tick: world.tick, actor: id, monster: monster.id, xp });
+    for (const skill of ["melee", "hitpoints"] as const) {
+      const level = gainXp(citizen.xp, skill, xp);
+      if (level > 0) events.push({ type: "level", tick: world.tick, actor: id, skill, level });
+    }
+  });
 }
 
 /**
@@ -1112,8 +1161,9 @@ function nearestOther(
 }
 
 /**
- * One hit by `attacker` on `target`, worked out by `hit`, and the experience
- * it gives; `struck` records who struck the target last. A target still
+ * One hit by `attacker` on `target`, worked out by `hit`, and what a citizen's
+ * hit took added to the monster's `dealt`; `struck` records who struck the
+ * target last. A target still
  * standing takes the hit's statuses: a stagger starts its wind-up again. A hit
  * on a shocked target takes 20% more, and on a shocked monster arcs to the
  * nearest other monster within 3 tiles for 30% of its lightning part, the
@@ -1146,14 +1196,12 @@ export function strike(
     crit,
   );
   const { amount, type } = result;
-  // Experience counts the hitpoints a blow actually took, not what it would have.
-  const taken = Math.min(amount, target.hp);
+  // A kill's experience is split by the hitpoints blows actually took, not what they would have.
+  if (attacker.kind === ADVENTURER && target.kind !== ADVENTURER)
+    addDealt(target, attacker.id, Math.min(amount, target.hp));
   target.hp -= amount;
   struck.set(target.id, attacker.id);
   struckBy(world, target, attacker);
-  const learner = attacker.kind === ADVENTURER ? attacker : target;
-  const skill: Skill = learner === attacker ? "melee" : "hitpoints";
-  const xp = experienceOf(world, attacker, target, taken * XP_PER_DAMAGE);
   events.push({
     type: "hit",
     tick: world.tick,
@@ -1164,10 +1212,7 @@ export function strike(
     damageType: type,
     hp: target.hp,
     ...(arcFrom === 0 ? {} : { arcFrom }),
-    xp,
   });
-  const level = gainXp(learner.xp, skill, xp);
-  if (level > 0) events.push({ type: "level", tick: world.tick, actor: learner.id, skill, level });
   if (arcFrom !== 0) return result;
   // One downed takes no status, but a shocked monster's last hit still arcs.
   if (target.hp > 0) {
@@ -1215,6 +1260,10 @@ function passStatuses(world: World, events: WorldEvent[], struck: Map<number, nu
     const { burnBy: by, burnDamage } = actor.status;
     const { burnt, jump } = passTick(actor.status);
     if (burnt > 0) {
+      // A burn on a monster was set by a citizen's hit, or jumped from one that was. One whose
+      // setter is no citizen in the world, as after `adopt` removed it, is counted for nobody.
+      if (actor.kind !== ADVENTURER && gridOf(world).byId.get(by)?.kind === ADVENTURER)
+        addDealt(actor, by, Math.min(burnt, actor.hp));
       actor.hp -= burnt;
       struck.set(actor.id, by);
       events.push({
@@ -1458,8 +1507,10 @@ function landAttacks(world: World, events: WorldEvent[]): void {
   if (landed.size > 0) world.marks = world.marks.filter((mark) => !landed.has(mark.by));
   const out = world.actors.filter((actor) => actor.hp <= 0);
   if (out.length === 0) return;
-  // A kill brings a drink back to a flask that is missing one, every KILLS_PER_DRINK kills.
   const byId = new Map(world.actors.map((actor) => [actor.id, actor]));
+  // A kill's experience goes to those who damaged it, while its pack is still on the plate.
+  for (const actor of out) if (actor.kind !== ADVENTURER) killShares(world, actor, byId, events);
+  // A kill brings a drink back to a flask that is missing one, every KILLS_PER_DRINK kills.
   for (const actor of out) {
     const killer = byId.get(struck.get(actor.id) ?? 0);
     if (actor.kind === ADVENTURER || killer?.kind !== ADVENTURER) continue;
@@ -1922,6 +1973,7 @@ function addActor(
     pack: laid.pack,
     carry: 0,
     place: adventurer ? placeOf(account) : 0,
+    dealt: [],
   });
 }
 
@@ -2169,6 +2221,8 @@ export function hashStateAs(world: World, prints: Prints): string {
       a.pack,
       a.carry,
       a.place,
+      a.dealt.length,
+      ...a.dealt.flat(),
     ]),
     world.marks.length,
     ...world.marks.flatMap((m) => [m.x, m.y, m.by]),
@@ -2185,9 +2239,10 @@ export function hashStateAs(world: World, prints: Prints): string {
  * Version 13 was the walking city's first: the deck, the cycle and the
  * landing. 14 has the monsters laid on a landing: each actor's level, pack,
  * carry and place, the plate, and the landing's far level and extra dens.
- * Snapshots before 13 are of the camp world, and are refused.
+ * 15 has the damage each citizen has done a monster (`dealt`). Snapshots
+ * before 13 are of the camp world, and are refused.
  */
-export const SNAPSHOT_VERSION = 14;
+export const SNAPSHOT_VERSION = 15;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -2452,12 +2507,15 @@ function savedFrom(data: unknown): Saved {
     const old =
       typeof version === "number" && Number.isInteger(version) && version >= 1 && version < 13;
     // Version 13 cities have no laid monsters, and none may be laid mid-landing (decision 0041).
+    // Version 14 monsters have no `dealt`, so their kills could not be split (decision 0043).
     throw new SnapshotError(
       old
         ? `snapshot version ${version} is of the camp world, which this build no longer runs; a new city starts in its place`
         : version === 13
           ? "snapshot version 13 is of a city before monsters were laid on its landings; a new city starts in its place"
-          : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
+          : version === 14
+            ? "snapshot version 14 is of a city whose monsters kept no record of who damaged them; a new city starts in its place"
+            : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
     );
   }
   return { version, map, programs, byProgram, kinds, hash, state };
@@ -2555,6 +2613,28 @@ function readNodes(value: unknown, atlas: Atlas, tick: number): NodeState[] | nu
     nodes.push({ left, back });
   }
   return nodes;
+}
+
+/**
+ * A copy of a monster's `dealt` if `value` is `[id, hitpoints]` pairs with ids
+ * rising from 1 and under `nextActorId`, and each at least 1; else null. That
+ * each id is a citizen's is checked once every actor is read.
+ */
+function readDealt(value: unknown, nextActorId: number): [number, number][] | null {
+  const list = plainList(value, nextActorId);
+  if (!list) return null;
+  const dealt: [number, number][] = [];
+  let last = 0;
+  for (const item of list) {
+    const pair = plainList(item, 2);
+    if (pair?.length !== 2) return null;
+    const [id, amount] = pair;
+    if (!isInt32(id) || id <= last || id >= nextActorId) return null;
+    if (!isInt32(amount) || amount < 1) return null;
+    dealt.push([id, amount]);
+    last = id;
+  }
+  return dealt;
 }
 
 const MAX_WAIT_TICKS = 1_000_000;
@@ -2661,6 +2741,7 @@ export function readState(
       pack,
       carry,
       place,
+      dealt: rawDealt,
     } = item as Record<string, unknown>;
     // An adventurer holds a weapon of one of the families, and a monster none.
     if (kind === ADVENTURER ? !FAMILIES.includes(weapon as Family) : weapon !== "") return null;
@@ -2700,6 +2781,9 @@ export function readState(
     if (!isInt32(carry) || !isInt32(place)) return null;
     if (adventurer ? carry < 0 || carry > 99 || place < 0 || place > 9 : carry !== 0 || place !== 0)
       return null;
+    // Only a monster is damaged by citizens for a kill's experience.
+    const dealt = readDealt(rawDealt, nextActorId);
+    if (!dealt || (adventurer && dealt.length > 0)) return null;
     const ground = (px: number, py: number): boolean => walkable(atlas, px, py);
     const stepped = (p: Point, q: Point): boolean => linked(atlas, p.x, p.y, q.x, q.y);
     const numbers = adventurer
@@ -2798,10 +2882,14 @@ export function readState(
       pack,
       carry,
       place,
+      dealt,
     });
   }
   // A city berths no more citizens than it has room for.
-  if (cycle && world.actors.filter((a) => a.kind === ADVENTURER).length > BERTHS) return null;
+  const citizens = new Set(world.actors.filter((a) => a.kind === ADVENTURER).map((a) => a.id));
+  if (cycle && citizens.size > BERTHS) return null;
+  // Only `adopt` takes a citizen out of the world, and it drops that citizen's parts first.
+  if (world.actors.some((a) => a.dealt.some(([id]) => !citizens.has(id)))) return null;
   if (plate && !plateFits(plate, world.actors)) return null;
   // In transit the ground is the deck alone: lift-off leaves every monster
   // behind, and none is put on the city's own ground.

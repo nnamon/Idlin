@@ -185,12 +185,13 @@ export { findPath } from "./path.ts";
 export { chance, createRng, nextInt, nextU32, type Rng } from "./rng.ts";
 export {
   gainXp,
+  killXp,
   levelFor,
   MAX_LEVEL,
   MAX_XP,
   SKILLS,
   type Skill,
-  XP_PER_DAMAGE,
+  splitByDamage,
   XP_TABLE,
 } from "./skills.ts";
 export {
