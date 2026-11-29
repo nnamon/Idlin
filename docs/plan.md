@@ -23,8 +23,8 @@ open issues.
 
 All integer arithmetic, rounded down. `L` is a citizen's level in the skill
 concerned, `M` a monster's level. A pack's level is that of the ground at
-its post, and a pack in a den keeps its own, within 5 of the den's
-([slice.md](slice.md), section 1).
+its post when it is laid there; a den's pack keeps its own, within 5 of
+the den's and of the post it comes up at ([slice.md](slice.md), section 1).
 
 ### 2.1 Citizens and monsters
 

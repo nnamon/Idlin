@@ -259,13 +259,14 @@ A tile outside every district, a passage's gate or a gap's mouth, has the
 lower level of the districts beside it. So the ground gets harder going out
 from the city on every side, and the hardest of it is at the rim, where the
 horde comes in. With steps of 10 levels or less, every level from L to F is
-within 5 of a pocket's. A pack on a post has its pocket's level, a den's
-level is its pocket's, a pack in a den keeps its own level (within 5 of the
-den's), and a drop has the item level of its monster. So the roster's
-median fights in ring 2, a newcomer in ring 1's first pockets, and every
-citizen between has a pocket of its own level. The strongest citizen aboard
-always has ring 3's farthest pockets at 7 to 15 levels over its own,
-whatever the median is. On a level-23 medium landing of 26 pockets whose
+within 5 of a pocket's. A pack laid on a post has its pocket's level. A
+den's level is its pocket's, and a den's pack keeps its own level, within 5
+of the den's, inside the den and on whatever post it comes up at, whose
+ground is within 5 of it too. A drop has the item level of its monster. So
+the roster's median fights in ring 2, a newcomer in ring 1's first pockets,
+and every citizen between has a pocket of its own level. The strongest
+citizen aboard always has ring 3's farthest pockets at 7 to 15 levels over
+its own, whatever the median is. On a level-23 medium landing of 26 pockets whose
 strongest citizen has Arms 58, ring 1's nine pockets are at 7, 8, 10, 12,
 14, 15, 17, 19 and 21, ring 2's nine at 23, and ring 3's eight at 32, 41,
 50, 59 and 68, and 68 for the last three. A pocket's level is lettered at
@@ -283,8 +284,8 @@ elite 5 + 10.
 
 Everything a citizen fights in the peace is laid in the pockets when the
 legs plant. Nothing comes out of the ground beside a citizen, then or later:
-a den's packs walk out of its mouth to a post, and the horde's monsters walk
-in from the gaps and out of the black.
+a den's packs come up at a post away from everyone, and the horde's
+monsters walk in from the gaps and out of the black.
 
 - **Packs.** Monsters stand in packs, each with a leader: a **swarm** is 10
   fodder led by a pack monster, a **pack** is 3 pack monsters led by a
@@ -362,38 +363,78 @@ in from the gaps and out of the black.
   into the den wait inside, and come out on a clock set at legs-plant:
   - its first two packs come out at legs-plant, if the room had them and
     its pocket had free posts;
-  - the rest come out one a turn, a turn every 3,000 ticks divided by the
-    number inside after those two, rounded down and fixed at legs-plant, so
-    the last is due by the sighting;
-  - on its turn the den lets the next pack out, in the order they were laid
-    into it, if its pocket has a free post and the plate holds fewer than
-    50 over its room (650 on 80 by 45); otherwise that turn passes and the
-    pack waits for the next one;
-  - when several dens have a turn on one tick, the one whose last pack came
-    out longest ago goes first (then the lower den number), and the plate is
-    counted again after each, so no den waits behind the others every time;
-  - a pack let out walks from the mouth to the free post of its pocket
-    whose walk to the nearest citizen out on the plate is longest (the walk
-    to the ramp while nobody is out; then the lower tile number), and stands
-    there as a laid pack does;
-  - it comes out on the free tiles of its pocket nearest the mouth, 3 steps
-    from it at most, or, where citizens crowd the mouth, on its places round
-    that post, and never on or beside a citizen (any of the eight tiles
-    round one). If it fits in neither, the turn passes and the pack waits
-    for the next one.
+  - the den owes the rest one at a time, one more every 3,000 ticks divided
+    by the number inside after those two, rounded down and fixed at
+    legs-plant, so it owes the last by the sighting;
+  - a pack's **reach** is every post, in any pocket, whose ground is within
+    5 levels of the pack and none of whose nine tiles the black holds. A
+    post is **free** for it while no pack holds it and no citizen stands
+    on the post or the eight tiles round it, or beside any of them;
+  - while the den owes a pack, it lets the next one out, in the order they
+    were laid into it, on the first tick that a post in its reach is free
+    and the plate holds fewer than 50 over its room (650 on 80 by 45).
+    Until then the pack waits and stays owed. A den lets one pack out a
+    tick at most, and never more than it owes, so it can fall behind its
+    clock and catch up but never run ahead of it;
+  - when several dens have a pack to let out on one tick, the one whose
+    last pack came out longest ago goes first (then the lower den number),
+    and the plate is counted again after each, so no den waits behind the
+    others every time;
+  - a pack let out goes down into the den and comes up, on the same tick,
+    at the free post of its reach whose walk to the nearest citizen out on
+    the plate is longest (the walk to the ramp while nobody is out; then
+    the lower tile number). It holds that post from that tick, so the next
+    den on the tick finds it held. It keeps its own level, stands on its
+    places round the post, or the free tiles of the pocket nearest them, as
+    a pack laid there does, never on or beside a citizen, and is a laid
+    pack of that pocket from then.
 
-  A death never brings the next pack sooner: the clock does. A den's pocket
-  is laid like any other, so its posts may all be taken at legs-plant, and
-  then the den waits until citizens have cleared one. A swarm let out one
-  under the limit takes the plate 10 over it, which the cap allows. The
-  clock stops when the front marches, and what is still inside is lost with
-  the den when the black covers it. The elite's death does not stop the
-  clock. The den is cleared when it is empty and its elite is dead, and it
-  does not fill again. A den with 60 packs has a turn every 51 ticks; one
-  with 8, the median at 15 awake on the second city's medium landing, a
-  turn every 500. Turns that pass run the den late, and the clock stopping
-  at the march covers that. A den whose pocket has no post takes no packs
-  and is its elite alone.
+  Nothing of a den's pack stands on the plate between the den and its
+  post, so there is no pack on its way for a citizen to walk past, wait
+  behind or swing at. A death never brings a pack before the den owes it:
+  the clock says when each is owed, and a post that frees lets out only a
+  pack already owed. A den's pocket is laid like any other, so its posts
+  may all be taken at legs-plant; its reach has the posts of every pocket
+  at its packs' level besides. A swarm let out one under the limit takes
+  the plate 10 over it, which the cap allows. The clock stops when the
+  front marches, and what is still inside, owed or not, is lost with the
+  den when the black covers it. The elite's death does not stop the clock.
+  The den is cleared when it is empty and its elite is dead, and it does
+  not fill again. A den with 60 packs owes one every 51 ticks; one with 8,
+  the median at 15 awake on the second city's medium landing, one every
+  500. A den whose pocket has no post takes no packs and is its elite
+  alone.
+
+  So a den's packs come up away from whoever stands at the den: a post
+  with a citizen near it is not free, and the pick is the post farthest
+  from every citizen. A citizen at a den meets its elite and nothing more.
+  `!go den b` gets a citizen den B's elite, and a den fight, in the beats
+  of section 2 and the citizens of section 6, is a fight with a den's
+  elite. Deckhand's den step stays as section 5 has it: a citizen with
+  nothing in range waits at the nearest den with packs of its range still
+  inside, and walks to the next of them when it comes up somewhere else.
+  The den is the one place sure to send more packs of its range, and its
+  ground is within 5 levels of them. How a pack coming up is drawn is
+  #473.
+
+  Why the reach is every pocket at the pack's level and not only the den's
+  own and the pockets beside it: ring 3's steps are 9 levels apart on the
+  second city's medium landing, so a ring-3 den has no neighbour within 5
+  of its packs, and the yard's pockets are joined to each other only
+  across the strip. Why a den owes a turn it could not take rather than
+  losing it: a lost turn is a pack that never comes out. And why the pack
+  comes up at its post rather than walking there: its post stands held and
+  empty while it walks, and on the way it is either a pack anyone can
+  fight, met at the mouth and on ground of other levels by citizens it was
+  not laid for, or one nobody can touch. On the generator's 80 by 45 at 150
+  awake, dens could fill 61% of the posts at legs-plant from their own
+  pocket, 73% with the pockets beside it and 100% with this reach. The
+  plate's lowest from 4:00 to the sighting, counted every 5 ticks, is 20%
+  of the room with #455's rule and its packs walking apart (7% walking as
+  packs anyone can fight, as #455 built it), 33% with packs that walk apart
+  to any pocket and 38% with this rule, and the dens still hold 3,103,
+  1,717 and 659 monsters at the march (`plate.ts --peace`, "Through the
+  peace" below).
 - **Where dens stand.** The size's own dens are aimed once the far level is
   known (#415), one at each level of ring 3's pockets from the far level
   down: the first in a pocket at the far level, so it holds the strongest
@@ -409,7 +450,7 @@ in from the gaps and out of the black.
   elite is 5 levels over the den and never over the far level.
 - **Nothing is replaced.** A monster that dies stays dead for the landing.
   The only monsters that appear after legs-plant are a den's own packs,
-  walking out of its mouth to a post, and the horde's.
+  coming up at a post, and the horde's.
 - **Keeping to the pocket.** A laid monster never leaves its pocket: the
   tiles of its district and the gates of that district's passages. It
   breaks off a chase at the edge and walks back to its post. A citizen is
@@ -520,6 +561,7 @@ docker compose run --rm dev node packages/sim/scripts/plate.ts --few        # a 
 docker compose run --rm dev node packages/sim/scripts/plate.ts --growth     # every landing of every city size
 docker compose run --rm dev node packages/sim/scripts/plate.ts --pace       # levels, drops, the siege and the works
 docker compose run --rm dev node packages/sim/scripts/plate.ts --siege      # the growing horde, how long a shield holds, the cycle
+docker compose run --rm dev node packages/sim/scripts/plate.ts --peace --generator  # the plate from legs-plant to the march, by the dens' rules
 docker compose run --rm dev node packages/sim/scripts/plate.ts --map 2m 7   # one landing, drawn as text
 ```
 
@@ -528,10 +570,229 @@ median with 15 awake (452 to 600 over the 100 landings) and 597 with 150
 (495 to 600), against a room of 600. Cut in half through the city, across
 or down, the smaller half holds 44% of them at the median at 15 and 43% at
 150, and under a fifth on none of the 200. At 15 about 460 more wait in the
-6 dens, and the dens let them out over the six minutes to the sighting, a
-pack every 23 seconds or so each at the median. At 150 about 5,600 wait in
-15 dens, nine tenths of what is laid: most of the fighting at 150 comes out
-of dens, a pack every 5 seconds from each.
+6 dens, and the dens owe them over the five minutes to the sighting. A den
+holds 8 packs at the median and owes one every 50 seconds; of the dens that
+hold more than their first two, the median owes one every 23 seconds. At
+150 about 5,600 wait in 15 dens, nine tenths of what is laid: most of the
+fighting at 150 comes out of dens, a pack every 5 seconds from each.
+
+**Through the peace.** `plate.ts --peace` runs the dens' rules from
+legs-plant to the march with the scripted crowd on Deckhand, on 20 of the
+generator's landings of each size. It is a flow estimate like the siege's:
+a citizen takes the nearest pack in its range by the walk and swings with
+no gear, as the scripted crowd has none, and nobody is downed or gains a
+level. The plate it gives counts the monsters at their posts, with the
+guards and elites, and leaves out a pack still walking to its post, which
+under this page's rule never happens. For every rule a den takes a post
+only while the black holds none of its nine tiles and no citizen stands
+on or beside them. A citizen counts as standing at a pack from the tick it
+picks it, and one with nothing to fight stays where it last was, so where
+citizens stand is rough, and with 150 awake they are near a post often.
+For the rules whose packs walk, the simulation checks for citizens at the
+mouth rather than at the post, so those rows read low: without the check
+at the post, #455's rule walking apart has 144 (24%) at its lowest on 80
+by 45 at 150 and 118 (36%) on 60 by 33. Before the estimate had the check,
+against the simulation on #455's build (`landing-metrics.ts`, 3 landings
+each), it was 10% to 50% over at 4:00. From 5:00 it held 20 to 110
+monsters more at 150 awake, where the simulation's citizens on that build
+took experience by the blow and levelled faster than they do since #454,
+and 20 to 50 more on 60 by 33 at 15. On 80 by 45 at 15 it held 100 to 140
+fewer from 6:00, where the simulation's Arms-58 citizen cannot kill its far
+ground. It is poor for a pack that walks to its post as one citizens can
+fight, the rows marked \* below: there a citizen with nothing in range
+waits at a den, by Deckhand's den rule, and takes each pack as it comes
+out, where the simulation's citizens crowd onto the nearest pack and walk
+further. #455 as built, whose packs walk out of the mouth that way, reads
+48 at its lowest minute here on 80 by 45 at 150, and 161 in the simulation
+on its build. Read it for the difference between rules. Monsters at their posts at the
+median, the lowest of the minutes, the lowest counted every 5 ticks with
+its range over the 20 landings, and what is still inside the dens when the
+front marches:
+
+| Landing, awake | Dens                                              | 4:00 | 5:00 | 6:00 | 7:00 | 8:00 | Lowest minute | Lowest, every 5 ticks | Inside at 9:00 |
+| -------------- | ------------------------------------------------- | ---: | ---: | ---: | ---: | ---: | ------------: | --------------------: | -------------: |
+| 80 by 45, 150  | #455's rule, walking apart                        |  291 |  213 |  200 |  193 |  170 |           158 |  121 (20%), 75 to 171 |          3,103 |
+|                | #455 as built \*                                  |  264 |   99 |   82 |   73 |   50 |            48 |     43 (7%), 13 to 89 |          1,774 |
+|                | own pocket, owed, walks                           |  316 |  218 |  214 |  217 |  189 |           189 |  147 (25%), 68 to 231 |          2,458 |
+|                | the pockets beside it, owed, walks                |  332 |  254 |  232 |  225 |  221 |           209 |  173 (29%), 76 to 226 |          2,036 |
+|                | any pocket, owed, walks and nobody can touch it   |  339 |  283 |  268 |  260 |  257 |           229 | 195 (33%), 130 to 247 |          1,717 |
+|                | any pocket, owed, walks as a pack \*              |  298 |  134 |   90 |   81 |   66 |            66 |     56 (9%), 35 to 99 |            561 |
+|                | ground at its level, owed, walks as a pack \*     |  285 |  117 |   91 |   80 |   65 |            64 |   58 (10%), 23 to 127 |            728 |
+|                | own pocket, owed, comes up                        |  340 |  247 |  213 |  205 |  186 |           172 |  146 (24%), 83 to 229 |          1,881 |
+|                | the pockets beside it, owed, comes up             |  342 |  266 |  228 |  215 |  226 |           202 |  179 (30%), 78 to 213 |          1,372 |
+|                | any pocket, a turn lost, comes up                 |  352 |  265 |  271 |  254 |  242 |           228 | 206 (34%), 133 to 239 |          1,133 |
+|                | any pocket, owed, comes up (this page)            |  444 |  325 |  279 |  268 |  273 |           248 | 225 (38%), 176 to 268 |            659 |
+|                | the same, at the post nearest the mouth           |  440 |  289 |  247 |  231 |  207 |           194 | 176 (29%), 146 to 250 |            727 |
+|                | the same, a share's monster at its pay times life |  461 |  355 |  312 |  298 |  301 |           280 | 238 (40%), 193 to 321 |            984 |
+| 60 by 33, 150  | #455's rule, walking apart                        |  164 |  139 |  150 |  125 |  137 |           122 |   99 (30%), 48 to 129 |          2,532 |
+|                | #455 as built \*                                  |   82 |   52 |   52 |   51 |   51 |            51 |     51 (15%), 7 to 93 |          1,331 |
+|                | own pocket, owed, walks                           |  190 |  157 |  183 |  144 |  141 |           122 |  106 (32%), 67 to 144 |          2,196 |
+|                | the pockets beside it, owed, walks                |  178 |  156 |  168 |  127 |  150 |           127 |   97 (29%), 61 to 140 |          2,348 |
+|                | any pocket, owed, walks and nobody can touch it   |  144 |  127 |  145 |  140 |  122 |           105 |   84 (25%), 50 to 130 |          2,773 |
+|                | any pocket, owed, walks as a pack \*              |   95 |   52 |   52 |   51 |   51 |            51 |     51 (15%), 7 to 93 |          1,431 |
+|                | own pocket, owed, comes up                        |  213 |  169 |  150 |  131 |  124 |           116 |   95 (29%), 62 to 138 |          1,761 |
+|                | the pockets beside it, owed, comes up             |  211 |  160 |  154 |  134 |  138 |           124 |  103 (31%), 69 to 152 |          1,677 |
+|                | any pocket, a turn lost, comes up                 |  135 |  115 |  110 |  103 |  104 |            89 |   78 (24%), 39 to 113 |          1,205 |
+|                | this page                                         |  209 |  182 |  175 |  153 |  149 |           136 |  109 (33%), 41 to 154 |          1,047 |
+|                | the same, at the post nearest the mouth           |  210 |  180 |  189 |  151 |  147 |           137 |  116 (35%), 32 to 153 |          1,111 |
+|                | with pay times life                               |  206 |  193 |  185 |  148 |  154 |           136 |  113 (34%), 50 to 158 |          1,387 |
+| 80 by 45, 15   | #455's rule, walking apart                        |  458 |  297 |  160 |  121 |   98 |            98 |   98 (16%), 45 to 140 |            206 |
+|                | #455 as built \*                                  |  458 |  297 |  160 |  118 |   98 |            98 |   95 (16%), 45 to 140 |            206 |
+|                | the pockets beside it, owed, walks                |  466 |  332 |  225 |  148 |  119 |           119 |  108 (18%), 69 to 150 |            110 |
+|                | any pocket, owed, walks and nobody can touch it   |  461 |  345 |  229 |  166 |  122 |           122 |  112 (19%), 59 to 170 |            106 |
+|                | this page                                         |  483 |  354 |  237 |  170 |  142 |           142 |  122 (20%), 79 to 172 |            106 |
+|                | the same, at the post nearest the mouth           |  483 |  340 |  233 |  151 |  120 |           120 |  109 (18%), 62 to 149 |            106 |
+|                | with pay times life                               |  482 |  371 |  278 |  184 |  143 |           143 |  133 (22%), 80 to 186 |            110 |
+| 60 by 33, 15   | #455's rule, walking apart                        |  183 |   80 |   62 |   69 |   54 |            54 |    54 (16%), 14 to 91 |            125 |
+|                | #455 as built \*                                  |  183 |   80 |   51 |   54 |   50 |            50 |    50 (15%), 14 to 80 |            107 |
+|                | the pockets beside it, owed, walks                |  194 |  108 |   76 |   68 |   58 |            57 |    51 (15%), 14 to 92 |             36 |
+|                | any pocket, owed, walks and nobody can touch it   |  207 |  128 |   95 |   75 |   64 |            63 |    59 (18%), 30 to 95 |              0 |
+|                | this page                                         |  208 |  136 |   93 |   80 |   64 |            63 |   58 (18%), 18 to 101 |              0 |
+|                | the same, at the post nearest the mouth           |  201 |  118 |   73 |   62 |   58 |            54 |    51 (15%), 14 to 91 |              0 |
+|                | with pay times life                               |  226 |  152 |  112 |   95 |   64 |            64 |    64 (19%), 25 to 98 |              0 |
+
+"Walks" is a walk from the mouth over anything but the yard and the black,
+4 ticks a step, on which nobody can touch the pack; "walks as a pack" is
+the same walk as a pack any citizen in range can fight, which stops where
+it is met; "ground at its level" keeps that walk to the pockets within 5
+levels of the pack and the gates between them. The rules were also tried
+in the simulation on #455's build, as a throwaway change that put a den's
+pack straight onto a post in another pocket, which is this page's rule but
+for a den's own pocket, whose packs still walked out of the mouth as packs
+anyone could fight; 3 landings each, every monster on the plate:
+
+| Landing, awake | Dens                                     | 4:00 | 5:00 | 6:00 | 7:00 | 8:00 |
+| -------------- | ---------------------------------------- | ---: | ---: | ---: | ---: | ---: |
+| 80 by 45, 150  | #455                                     |  249 |  178 |  170 |  161 |  174 |
+|                | the pockets beside it, a turn lost       |  265 |  212 |  169 |  188 |  191 |
+|                | any pocket, owed, straight onto its post |  291 |  262 |  268 |  300 |  292 |
+|                | with pay times life                      |  315 |  314 |  288 |  279 |  269 |
+| 80 by 45, 15   | #455                                     |  415 |  318 |  264 |  227 |  237 |
+|                | any pocket, owed, straight onto its post |  422 |  300 |  259 |  249 |  258 |
+|                | with pay times life                      |  435 |  348 |  306 |  289 |  280 |
+| 60 by 33, 150  | #455                                     |  115 |   61 |   70 |   85 |  100 |
+|                | any pocket, owed, straight onto its post |  150 |   83 |   96 |   93 |  110 |
+|                | with pay times life                      |  146 |   90 |   73 |   62 |   84 |
+| 60 by 33, 15   | #455                                     |  159 |   72 |   26 |   26 |   36 |
+|                | any pocket, owed, straight onto its post |  170 |   76 |   62 |   63 |   63 |
+|                | with pay times life                      |  184 |  134 |  114 |  106 |   89 |
+
+On 80 by 45 at 150 this page's rule takes the lowest from 20% of the room
+with #455's rule walking apart (7% as #455 built it) to 38% counted every
+5 ticks in the estimate, and from 161 to 262 at the lowest minute in the
+simulation. What keeps it under the room is the fight, and posts with
+citizens near them: at 6:00 56% of the posts hold a pack, with 7.4
+monsters on such a post, and at the march the dens still hold 659
+monsters at the median, 1,047 on 60 by 33, where #455's rule walking apart
+leaves 3,103 and 2,532. At 150 the dens do not run dry, so what holds the
+plate back there is not what was laid; #467's budget question is about 15.
+
+A pack that walks holds its post empty while it walks. With packs walking
+to any pocket, 154 monsters are on their way at 6:00 on 80 by 45 at 150,
+and nobody can touch them; a swarm that cannot be hurt, standing in a gate
+or on the strip, is also a wall no citizen can clear. A pack that walks as
+one citizens can fight is met at the mouth by the citizens waiting there;
+the estimate puts that at a tenth of the room at the posts, which is too
+low by the calibration above but says which way it goes. Kept to the
+pockets within 5 levels of it and the gates between them, off the strip,
+such a pack can reach 77% of the posts at legs-plant; the rest it reaches
+only over ground of other levels or the strip by the yard, where it would
+go for the citizens of that ground. Coming up at the post leaves nothing
+between the den and the post for anyone to walk past, wait behind or swing
+at.
+
+On 60 by 33 at 150, where 150 citizens share 29 posts, the estimate puts
+this rule's lowest at 33% of the room, against 30% for #455's rule walking
+apart (36% without the check at the post), 32% for walking to the den's
+own pocket and 29% for walking to the pockets beside it. Those rules end
+the peace with 2,196 to 2,532 monsters in the dens, which the black then
+covers, and this rule with 1,047. Each tier earns more with it: 116%, 76%
+and 46% of its share at Arms 3, 8 and 15, where #455's rule walking apart
+gives 82%, 46% and 22% and walking to the pockets beside it 85%, 54% and
+29%. In the simulation, with the pack put onto its post, the plate on 60
+by 33 at 150 was fuller than #455's at every minute.
+
+The free post farthest from the citizens is the pick, over the one nearest
+the mouth. It holds the lowest higher on three of the four: 225 against
+176 on 80 by 45 at 150, 122 against 109 on 80 by 45 at 15 and 58 against
+51 on 60 by 33 at 15. On 60 by 33 at 150 the post nearest the mouth is
+ahead, 116 against 109, which is 2% of the room, over ranges of 32 to 153
+and 41 to 154. The farthest post also keeps a pack from coming up near
+anyone, which counts for more on screen than 7 monsters on the smallest
+landing. Owed turns, with the pack coming up, hold the plate's lowest on
+80 by 45 at 150 a little over lost turns (225 and 206), and the dens end
+with 659 monsters where lost turns leave 1,133; at 15 on 80 by 45 the
+lowest goes from 98 with #455's rule to 122.
+
+Life times pay, #459's second proposal, is not taken. In the estimate it
+adds 13 to the lowest on 80 by 45 at 150 and 4 on 60 by 33, and it cuts
+what Arms 40 and Arms 58 earn by the march from 78% to 61% and from 60%
+to 45%; in the simulation it is fuller for the first three minutes on 80
+by 45 and emptier than without it on 60 by 33 from 6:00. A tier whose share
+takes longer than the peace to kill kills less of it before the march, and
+fodder at 150 would take two blows from a citizen in gear of its level
+where they take one. Where it helps is at 15 on the small landings, which
+is the gap below.
+
+What each tier earns by the march, in the estimate on 80 by 45: the weight
+it killed, times its pay, over its share's weight. It counts whatever the
+tier killed, the map's own packs and other shares' included, so it can
+pass 100%:
+
+| Awake | Dens                       | Arms 6 | Arms 23 | Arms 40 | Arms 58 |
+| ----: | -------------------------- | -----: | ------: | ------: | ------: |
+|   150 | #455's rule, walking apart |    46% |     52% |     58% |     49% |
+|   150 | #455 as built              |    62% |     81% |     74% |     50% |
+|   150 | this page                  |    86% |    104% |     78% |     60% |
+|   150 | with pay times life        |    85% |    103% |     61% |     45% |
+|    15 | #455's rule, walking apart |   103% |    100% |     72% |     58% |
+|    15 | this page                  |   110% |    111% |     89% |     61% |
+|    15 | with pay times life        |   113% |    108% |     88% |     58% |
+
+With this rule the tier at Arms 23 earns its whole share by the march at
+150 on 80 by 45, Arms 40 four fifths of it and Arms 58 three fifths. Their
+whole shares are 223 and 390 seconds of swinging with no gear, and with
+150 awake the posts at their levels are often closed by citizens near
+them. In the simulation at 150 on 80 by 45, with the pack put onto its
+post, the part of each tier's laid monsters that was killed went from 51%,
+64%, 67% and 57% to 75%, 97%, 100% and 96%.
+
+At 15 no rule for dens keeps the plate full, because the crowd kills what
+was laid for it. With this page's rule the dens are empty at the march on
+60 by 33 and hold 106 monsters on 80 by 45, and the median tier has earned
+its whole share. A citizen's whole share is 104 seconds of swinging alone
+at its own level at Arms 23 with no gear, and 72 in ordinary gear, against
+the 340 seconds from ramp-down to the march (`--peace` prints it for every
+tier). A plate that holds to the march at 15 needs more laid than the
+shares or a monster that lasts longer, and either changes what a landing
+pays: #467.
+
+**The dens and the horde.** No den waited on the gate in any of these
+runs, in the estimate or the simulation: the plate never reached its room
+and 50 on either landing. Scouts, which neither run has yet, come in at
+6:30 onto a plate of 268 to 279 between 6:00 and 7:00 at 150 awake in the
+estimate, where #455's rule walking apart had about 195, so with 26 packs a wave the
+first wave comes in whole and the later ones may wait at their gaps for
+room under the cap, as the horde's rules have it; while the scouts hold the
+plate over 650 the dens wait, and what they owe comes out as it falls. From
+the sighting a post is in no pack's reach once the black holds any of its
+nine tiles, and a den the black covers is lost with what it still owes. A
+den's pack comes up on the tick it is let out, so the black never finds
+one between its den and its post. The clock stops at the march, so a turn
+owed never brings a pack out after it.
+
+A pack still owed at the sighting can come up just ahead of the black and
+be covered soon after, which on screen is a pack that appears and is gone.
+In the estimate at 150 awake, over 20 landings, 234 packs came up after
+the sighting on 80 by 45, about 12 a landing of the 582 let out, and the
+black covered the post of 104 of them within 30 seconds, about 5 a
+landing; on 60 by 33 it was 783 and 146, about 39 and 7 a landing. At 15
+it was 62 and 14 on 80 by 45 and 9 and none on 60 by 33. Checking the post's
+own tile alone, the 30-second count was 148 on 80 by 45 and 246 on 60 by 33. The dens
+keep letting owed packs out after the sighting: most of those packs stand
+for longer than 30 seconds and are something to fight in the last minute,
+and one covered is lost like any monster the black takes. How a pack
+coming up so close to the black reads on screen is part of #473.
 
 **The tiers over the median.** The crowd has one tier between the median
 and the strongest. Moved to Arms 30, 40 and 50 with nothing else changed,
@@ -1697,7 +1958,7 @@ points below.
   within 8 tiles; a thing within 8 tiles that it can still use (a chest,
   shrine or wreck whose guard is dead, a seam, a pile); the nearest standing
   pack in that range anywhere; the nearest den in that range with packs
-  still inside, to wait at its pocket's posts for the next to come out; the
+  still inside, to wait there until a pack in range comes up somewhere; the
   nearest thing it can still use anywhere; and with none of those left,
   home, where it banks and waits in the yard until one of them appears
   again. Deckhand, the newcomer's, does exactly that, and its `over` is 10.
@@ -2151,7 +2412,7 @@ a correct roller misses on about one seed in 15,000.
 | 2   | The deck and the cycle            | The world is a deck with a ramp and hatches, drawn from above as the look target has it. Section 1's beats on their ticks up to the front at the bubble. Until piece 31 builds the shield nothing breaks it, and a test's input breaks it; lift-off and the next cycle follow the break by section 1's rule. Regions, the camp and the six named residents go. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | Three cycles headless with the crowd aboard, the break put at 11:00, 12:50 and 14:20 by input: lift-off is 300 ticks after each, the next cycle's 0:00 is at 13:00 or at lift-off, the later, and its legs plant 1,800 ticks after that; snapshot and resume across each beat give the same hash.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | 3   | Joining, and a landing to walk on | Chat C3. The generator's map for the city's size set down at 3:00 and drawn in the pull back, ground levels and the far level, `front_eta`, `lift_eta`, `way_home`, `ground_level`, `go_home` and the turn for home in a first Deckhand, everyone aboard at the lift. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Nobody stuck over 20 landings of each size the generator has. On a level-23 medium landing of the second city with one Arms-58 citizen awake, every pocket has one level and every tile of it that level; no pocket's level is under that of a pocket before it in the order of the walk to the gates; the yard is 5 or less, ring 1's first pocket 7, ring 2's 23, ring 3's steps 10 levels or less apart up to 68, and its farthest at 68.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | 4   | The hit                           | Section 4.1 as one function over a list of modifiers, with levels, ranks, monster blow times, armour and crit. Blows in the viewer's message, cut to what a frame draws.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Both worked examples to the unit, from hand-fed lines; a test for each rounding rule.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| 5   | Monsters on a landing             | Section 1's packs and leaders, shares and their order, posts and laying out at legs-plant, the room by the landing's tiles and the map's own packs, dens with their letters holding packs and letting them out on their clocks, elites at the mouth, the dens aimed at ring 3's steps, the near den and the far chest, a share's pay with drops past 100% and its ceiling of 5, the cap, keeping to the pocket, leaving alone a citizen ten levels over, what the plate letters (a den's letter and level, a pocket's level at its gate), `pack_*` and `den_*` with Deckhand's rules for them, 4-tick steps, outrunning. `look`.                                                                                                                                                                                                                                                                                                                                                  | Exact: a level-23 citizen's share is 7.67 packs and its remainder carries to the next landing; any 10 packs in a row of the order are 60 fodder, 15 pack monsters and 6 brutes, three of them 5 or 10 over; laid for 2, for 15 and for 150 awake on 20 seeds of each size, what stands at legs-plant (elites, guards and each den's first two counted) is no more than the size's room, and under it only where no free post is left; with 2 awake the plate is brought to its room by the map's own packs, each at its post's ground level; every post has its eight neighbours in its pocket and no other post of its pocket within 3 tiles; every laid pack of a share is within 5 levels of its share's level, no den holds over 60 packs and none whose pocket has no post holds any, no pocket holds two dens, dens are lettered A onward by the walk from the ramp, and for each share the laid weight times its pay is its whole weight, or 5 times the laid weight where its pay is held at 5; a den lets its first two packs out at legs-plant and the rest only on its turns, never on a kill and none while the plate holds 50 over its room, with its turn interval fixed at legs-plant and its last turn by the sighting, and two dens with a turn on one tick go in turn; a pack let out stands on the free post of its pocket whose walk to the nearest citizen is longest; a fodder kill paying 3 drops at 12%, and a brute kill paying 5 drops exactly two items, and on a high-risk landing two and rolls 40% for a third; no monster appears after legs-plant but a den's or the horde's; a laid monster never steps out of its pocket and takes no damage from a citizen outside it; it does not go for a citizen ten levels over it until struck; `pack_distance(-9)` finds a pack in range and reads 9999 once the pocket is cleared. `metrics.json` has, for each tier of the scripted crowd at 15 and 150 on each size, what stood at legs-plant, the part of its share laid on posts and in dens, its pay, the part of what was laid its tier killed, the tick at which the last laid monster it could fight died, the turns dens passed on the cap or for want of a free post, the experience each tier took from the map's own packs, and the far-ground rolls the strongest citizen got. Captures of the second city's medium landing at 15 at 3:30 and 6:00, on which a judge at 1920 finds packs in at least eight pockets and no half of the frame without them. #363's tick bar on a full medium landing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 5   | Monsters on a landing             | Section 1's packs and leaders, shares and their order, posts and laying out at legs-plant, the room by the landing's tiles and the map's own packs, dens with their letters holding packs and letting them out on their clocks to come up at any free post in a pack's reach, a turn that cannot be taken owed, elites at the mouth, the dens aimed at ring 3's steps, the near den and the far chest, a share's pay with drops past 100% and its ceiling of 5, the cap, keeping to the pocket, leaving alone a citizen ten levels over, what the plate letters (a den's letter and level, a pocket's level at its gate), `pack_*` and `den_*` with Deckhand's rules for them, 4-tick steps, outrunning. `look`.                                                                                                                                                                                                                                                                  | Exact: a level-23 citizen's share is 7.67 packs and its remainder carries to the next landing; any 10 packs in a row of the order are 60 fodder, 15 pack monsters and 6 brutes, three of them 5 or 10 over; laid for 2, for 15 and for 150 awake on 20 seeds of each size, what stands at legs-plant (elites, guards and each den's first two counted) is no more than the size's room, and under it only where no free post is left; with 2 awake the plate is brought to its room by the map's own packs, each at its post's ground level; every post has its eight neighbours in its pocket and no other post of its pocket within 3 tiles; every laid pack of a share is within 5 levels of its share's level, no den holds over 60 packs and none whose pocket has no post holds any, no pocket holds two dens, dens are lettered A onward by the walk from the ramp, and for each share the laid weight times its pay is its whole weight, or 5 times the laid weight where its pay is held at 5; a den lets its first two packs out at legs-plant and the rest only when owed, one a tick at most, never more than its clock has owed, never before its clock owes it whatever is killed, and none while the plate holds 50 over its room, with its interval fixed at legs-plant and its last owed by the sighting, and two dens with a pack to let out on one tick go in turn; a pack let out comes up on the same tick at the free post of its reach (any pocket whose ground is within 5 levels of it, a post none of whose nine tiles the black holds, with no citizen on or beside its nine tiles) whose walk to the nearest citizen is longest, at its own level, never on or beside a citizen, and no other den takes that post on the tick; on 80 by 45 at 150 awake, on a seed picked on `main` before the change on which #455's rule falls under a quarter of the room (seed 1 of `landing-metrics.ts` reads 125 at 6:00), the laid monsters on the plate, the horde's left out, counted every tick from 4:00 to the sighting, never fall under a quarter of the room (150), and the pull request gives #455's lowest on that seed (nothing walks from a den, so every laid monster counted stands at a post or by its thing, or fights from there); a fodder kill paying 3 drops at 12%, and a brute kill paying 5 drops exactly two items, and on a high-risk landing two and rolls 40% for a third; no monster appears after legs-plant but a den's or the horde's; a laid monster never steps out of its pocket and takes no damage from a citizen outside it; it does not go for a citizen ten levels over it until struck; `pack_distance(-9)` finds a pack in range and reads 9999 once the pocket is cleared. `metrics.json` has, for each tier of the scripted crowd at 15 and 150 on each size, what stood at legs-plant, the part of its share laid on posts and in dens, its pay, the part of what was laid its tier killed, the tick at which the last laid monster it could fight died, the turns dens owed past their tick, on the cap or for want of a post in reach, the monsters on the plate each minute, the experience each tier took from the map's own packs, and the far-ground rolls the strongest citizen got. Captures of the second city's medium landing at 15 at 3:30 and 6:00, on which a judge at 1920 finds packs in at least eight pockets and no half of the frame without them. #363's tick bar on a full medium landing.                                                                                                                                                                                                                                                                                                                                                                            |
 | 6   | Four weapons and the flask        | Shapes and times, arrows, knockback, `weapon_reach`, drinking.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | A test for each shape and for a body knocked into a wall.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | 7   | Elements and statuses             | The four types, 4.2's statuses and lockouts, resistances, a landing's element.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | A test for each status at its line; the four rows of 4.3's table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | 8   | The fight in ink                  | Swings, hit-stop, bursts, stains, swarms and status marks, in #362's renderer. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | A mow sheet at 1920 on which a judge names each citizen's weapon and element; frame time at 150 citizens, 700 monsters and 150 things in the air.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |

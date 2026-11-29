@@ -5,15 +5,20 @@
 // --pace it prints the level table, the drops and what the siege pays; with
 // --siege, the growing horde, how long a shield holds against a median and a
 // strong roster at 15 and 150 awake and at sizes between, the strongest
-// roster on every landing level, and the cycle that follows.
+// roster on every landing level, and the cycle that follows; with --peace,
+// the plate from legs-plant to the march under the dens' rules, and what
+// each tier earns by then.
 //
 //   docker compose run --rm dev node packages/sim/scripts/plate.ts [seeds] [--landing <key>] [--generator] [--middle <arms>] [--few]
 //   docker compose run --rm dev node packages/sim/scripts/plate.ts --map <key> <seed> [--generator]
 //   docker compose run --rm dev node packages/sim/scripts/plate.ts --growth
 //   docker compose run --rm dev node packages/sim/scripts/plate.ts --pace
 //   docker compose run --rm dev node packages/sim/scripts/plate.ts --siege
+//   docker compose run --rm dev node packages/sim/scripts/plate.ts --peace [seeds] [--landing <key>] [--generator] [--rule=<name>]
 //
-// seeds is how many landings of each size, 100 by default. A landing's key is
+// seeds is how many landings of each size, 100 by default (20 for --peace,
+// which runs 60 by 33 and 80 by 45 without --landing, and with --rule only
+// the dens' rules whose name starts with it). A landing's key is
 // its city size and its class: 1s, 1m, 1l, 2s and so on to 4l (LANDINGS below).
 // Without --landing it lays the slice's five landings, up to 80 by 45.
 // Without --generator every landing is a stand-in: the bubble's footprint in
@@ -951,6 +956,8 @@ interface Pack {
   where: "post" | "den" | "none";
   tile: number;
   den: number;
+  /** The order it was laid in, for a den's queue. */
+  seq: number;
 }
 
 interface TierResult {
@@ -1020,6 +1027,52 @@ interface LandingResult {
   islands: number;
   frontPace: number[];
   tiers: Map<number, TierResult>;
+  /** What --peace runs the landing's peace on. */
+  field: Field;
+}
+
+/** A pack as --peace runs it: a share's, the map's own, a guard ("G") or a den's elite ("E"). */
+interface FieldPack {
+  readonly kind: Kind | "G" | "E";
+  readonly level: number;
+  /** Its post, or the tile of the thing it guards or of its den's mouth. */
+  readonly tile: number;
+  /** What it pays, as a multiple of what is written. */
+  readonly pay: number;
+  /** The citizen whose share it was laid from, or -1. */
+  readonly owner: number;
+  /** Whether it holds a post. */
+  readonly post: boolean;
+}
+
+/** One landing at legs-plant, laid, for --peace. */
+interface Field {
+  readonly width: number;
+  readonly height: number;
+  /** Ground a citizen walks over, the yard's included. */
+  readonly open: readonly boolean[];
+  /** Ground a den's pack walks over to its post, under the rules that walk it: everything a citizen walks but the yard. */
+  readonly wild: readonly boolean[];
+  /** The strip round the yard, on the generator's maps; none on the stand-ins. */
+  readonly strip: readonly boolean[];
+  readonly district: readonly number[];
+  readonly ramp: number;
+  readonly levelAt: readonly number[];
+  /** The tick the black takes each tile, or the tick the front is at the bubble. */
+  readonly takenAt: readonly number[];
+  readonly posts: readonly number[];
+  /** For each pocket, the pockets joined to it by a passage. */
+  readonly links: readonly ReadonlySet<number>[];
+  readonly standing: readonly FieldPack[];
+  readonly dens: readonly {
+    readonly tile: number;
+    readonly pocket: number;
+    readonly queue: readonly FieldPack[];
+  }[];
+  readonly citizens: readonly number[];
+  /** Each citizen's share by weight. */
+  readonly whole: readonly number[];
+  readonly room: number;
 }
 
 /** Lays one crowd on one landing by section 1's rules and measures it. */
@@ -1148,6 +1201,7 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
         where: "none",
         tile: -1,
         den: -1,
+        seq: -1,
       };
       packs.push(p);
       return p;
@@ -1301,8 +1355,10 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
   const denHolds: number[] = dens.map(() => 0);
   const denCount: number[] = dens.map(() => 0);
   const denNear = (p: Pack): boolean => denLevel.some((v) => Math.abs(v - p.level) <= NEAR);
+  let laidSoFar = 0;
   const place1 = (p: Pack): void => {
     const m = KINDS[p.kind].monsters;
+    p.seq = laidSoFar++;
     let best = -1;
     let bestKey = 0;
     if (room >= m) {
@@ -1633,6 +1689,88 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
   const topDen = denLevel.reduce((best, v) => Math.max(best, v), -1);
   const topChest = chests.reduce((best, t) => Math.max(best, levelAt(t)), -1);
 
+  // What --peace needs. A share's pay is its whole weight over what of it was
+  // laid, 5 at most; the map's own packs, guards and elites pay 1.
+  const payOf = new Map<Pack, number>();
+  const wholeOf: number[] = [];
+  shareOfCitizen.forEach((list, c) => {
+    const whole = list.reduce((s, p) => s + KINDS[p.kind].weight, 0);
+    const laid = list
+      .filter((p) => p.where !== "none")
+      .reduce((s, p) => s + KINDS[p.kind].weight, 0);
+    wholeOf[c] = whole;
+    for (const p of list) payOf.set(p, laid === 0 ? 1 : Math.min(PAY_CAP / 100, whole / laid));
+  });
+  const ownerOf = new Map<Pack, number>();
+  shareOfCitizen.forEach((list, c) => {
+    for (const p of list) ownerOf.set(p, c);
+  });
+  const fieldPack = (p: Pack, tile: number): FieldPack => ({
+    kind: p.kind,
+    level: p.level,
+    tile,
+    pay: payOf.get(p) ?? 1,
+    owner: ownerOf.get(p) ?? -1,
+    post: true,
+  });
+  const field: Field = {
+    width: W,
+    height: H,
+    open,
+    wild: open.map((o, i) => o && num(district, i) !== 0 && num(walk, i) >= 0),
+    strip: Array.from({ length: N }, (_, i) => ground.strip?.[i] === true),
+    district,
+    ramp: ground.ramp,
+    levelAt: Array.from({ length: N }, (_, i) => (onGround(i) ? levelAt(i) : -1)),
+    takenAt: Array.from({ length: N }, (_, i) => takenAt(i)),
+    posts,
+    links: pocketLinks(ground),
+    standing: [
+      ...packs.filter((p) => p.tile !== -1).map((p) => fieldPack(p, p.tile)),
+      ...own.map(
+        (p): FieldPack => ({
+          kind: p.kind,
+          level: p.level,
+          tile: p.tile,
+          pay: 1,
+          owner: -1,
+          post: true,
+        }),
+      ),
+      ...[...chests, ...shrines, ...wrecks].map(
+        (t): FieldPack => ({
+          kind: "G",
+          level: levelAt(t),
+          tile: t,
+          pay: 1,
+          owner: -1,
+          post: false,
+        }),
+      ),
+      ...dens.map(
+        (t, n): FieldPack => ({
+          kind: "E",
+          level: Math.min(far, num(denLevel, n) + 5),
+          tile: t,
+          pay: 1,
+          owner: -1,
+          post: false,
+        }),
+      ),
+    ],
+    dens: dens.map((t, n) => ({
+      tile: t,
+      pocket: num(denPocket, n),
+      queue: packs
+        .filter((p) => p.where === "den" && p.den === n && p.tile === -1)
+        .sort((a, b) => a.seq - b.seq)
+        .map((p) => fieldPack(p, -1)),
+    })),
+    citizens,
+    whole: wholeOf,
+    room: roomOf(spec),
+  };
+
   return {
     pockets: ground.pockets,
     sides: sideSeen.size,
@@ -1683,7 +1821,58 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
     islands: takenAll === 0 ? 0 : islands / takenAll,
     frontPace: [pct(pace, 10), pct(pace, 90)],
     tiers,
+    field,
   };
+}
+
+/**
+ * For each pocket, the pockets joined to it by a passage: through a gate,
+ * open ground in no district outside the strip, or across a border opened
+ * between them. The yard and the strip join nothing here.
+ */
+function pocketLinks(ground: Ground): Set<number>[] {
+  const { width: W, height: H, open, district } = ground;
+  const links: Set<number>[] = Array.from({ length: ground.pockets + 1 }, () => new Set<number>());
+  const join = (a: number, b: number): void => {
+    if (a < 1 || b < 1 || a === b) return;
+    links[a]?.add(b);
+    links[b]?.add(a);
+  };
+  const gate = (i: number): boolean =>
+    open[i] === true && num(district, i) === -1 && ground.strip?.[i] !== true;
+  const seen = new Set<number>();
+  for (let i = 0; i < W * H; i++) {
+    if (open[i] !== true) continue;
+    const d = num(district, i);
+    for (const [dx, dy] of STEPS) {
+      const [x, y] = [(i % W) + dx, Math.floor(i / W) + dy];
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const j = y * W + x;
+      if (open[j] === true && d >= 1) join(d, num(district, j));
+    }
+    if (!gate(i) || seen.has(i)) continue;
+    // One gate's tiles, and the pockets they touch.
+    const touched = new Set<number>();
+    const queue = [i];
+    seen.add(i);
+    for (let head = 0; head < queue.length; head++) {
+      const k = num(queue, head);
+      for (const [dx, dy] of STEPS) {
+        const [x, y] = [(k % W) + dx, Math.floor(k / W) + dy];
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const j = y * W + x;
+        if (open[j] !== true) continue;
+        if (gate(j)) {
+          if (!seen.has(j)) {
+            seen.add(j);
+            queue.push(j);
+          }
+        } else if (num(district, j) >= 1) touched.add(num(district, j));
+      }
+    }
+    for (const a of touched) for (const b of touched) join(a, b);
+  }
+  return links;
 }
 
 const median = (list: readonly number[]): number => {
@@ -2219,6 +2408,689 @@ const levelAtHour = (at: readonly number[], hours: number): number => {
   while (level < 99 && num(at, level + 1) <= hours) level++;
   return level;
 };
+
+// The peace (--peace): the plate from legs-plant to the march, under the
+// dens' rules of section 1, with the scripted crowd on Deckhand.
+//
+// Like the siege's, the fight is a flow estimate, not the simulation. From
+// ramp-down at 3:20 the citizens step out one a tick. A citizen takes the
+// nearest pack by the walk that it may fight, from its Arms less 9 to its
+// Arms plus 10 (Deckhand's `over`), with fewer than six citizens on it
+// already; with none it walks to the nearest den in that range with packs
+// inside and waits there. It walks 4 ticks a tile, from the last pack it was
+// on. A citizen on a pack swings every 5 ticks for the part of its time
+// BUSY says, two fodder or one bigger monster a swing, and a monster takes
+// max(1, hp / blow) swings, hp being plan.md's and blow the citizen's with
+// its Arms and no gear (the scripted crowd has none), crits counted as 5%
+// more. A pack's monsters count as alive in proportion to what is left of
+// it, and its post frees when it is dead. A guard (three pack monsters and
+// a brute) stands by each chest, shrine and wreck, and each den's elite at
+// its mouth; neither holds a post. A den lets a pack out by its rule below,
+// and the pack comes up at its post or walks there, a tile every 4 ticks.
+// Under every rule a post is free only while no pack holds it, the black
+// holds none of its nine tiles, and no citizen out stands within 2 tiles of
+// it (on or beside the nine). A citizen counts as standing where its pack
+// is from the tick it picks it, and one with nothing to fight stays where
+// it is or walks to a den, so citizens' places are rough. The last two
+// columns count, over all the landings, the packs let out after the
+// sighting and those with a tile of their post under the black within
+// 30 s. Ground
+// the black takes from the sighting takes what stands on it, and a den it
+// takes is lost. Monsters chase nobody here, citizens are never downed and
+// gain no levels, and nobody goes home: all of that is the simulation's.
+// There are no scouts. Against the simulation on #455's build
+// (landing-metrics.ts, 3 landings of each), the plate here is 10% to 50%
+// over at 4:00; from 5:00 it holds 20 to 110 monsters more at 150 awake,
+// where that build's citizens took experience by the blow (before #454), and 100
+// to 140 fewer on 80 by 45 at 15, where the simulation's Arms-58 citizen
+// cannot kill its far ground. Read it for the difference between rules.
+//
+// The plate it reports counts what stands where it was laid or let out to:
+// packs at their posts, guards and elites. A pack walking from its den, or
+// stopped on its way, is counted apart. The gate at the den counts
+// everything, as the simulation's `monstersOnPlate` does.
+//
+// A den's rule. The reach: `own` is a free post of the den's own pocket, the
+// rule #455 built; `near` adds the pockets joined to the den's by a passage;
+// `any` is every pocket; `ground` is every post the pack can walk to over
+// the pockets whose ground is within 5 levels of it and the gates between
+// them, never the strip or the yard. Beside `own`, the post's ground is
+// within 5 levels of the pack. The pick: the free post whose walk to the
+// nearest citizen is longest (`far`), or the one nearest the mouth by the
+// walk (`mouth`). How the pack gets there: it `walks` from the mouth over
+// anything but the yard, and on its way nobody takes it, and it is removed
+// if the black takes its post or its way; it walks as an `ordinary` pack,
+// which citizens take as any other, and which stops where it is when a
+// citizen takes it or the black cuts it off; or it comes `up` at its post on
+// the tick it is let out, as section 1 has it. A pack that walks needs a way
+// from the mouth that does not cross the black. Turns: `lost` is #455's,
+// where a turn that finds no free post passes and is gone; `owed` keeps it
+// until a post is free. With `life`, a share's monster has its pay times
+// its life.
+//
+// Against the simulation, the estimate is good for packs that stand or walk
+// apart and poor for packs a citizen can take on their way: #455's rule,
+// where a den's pack walks out of the mouth as an ordinary pack, reads 62 to
+// 100 monsters here from 5:00 at 150 on 80 by 45, and the simulation held
+// 161 to 178. Here a citizen with nothing in range waits at a den and takes
+// each pack as it comes out, where the simulation's citizens crowd onto the
+// nearest pack and walk further. Read the `ordinary` rows for direction.
+type Reach = "own" | "near" | "any" | "ground";
+interface DenRule {
+  readonly name: string;
+  readonly reach: Reach;
+  readonly owed: boolean;
+  readonly pick: "far" | "mouth";
+  readonly walkers: "walks" | "ordinary" | "up";
+  readonly life: boolean;
+}
+const RAMP_DOWN = 2_000;
+const PEACE_STEP = 5;
+const COVERED_SOON = 300; // 30 s: a pack the black covers this soon after it is let out barely shows
+const FIGHTERS_A_PACK = 6;
+const OVER = 10;
+const UNDER = 9;
+/** The part of its time a citizen on a pack spends swinging; the rest is stepping, drinking and waiting for a gap. */
+const BUSY = 0.75;
+const DEN_GATE = 50;
+/** Monsters, rank weight and lives in fodder lives, as [count, rank] pairs, for each kind --peace runs. */
+const FIELD_KINDS = {
+  S: {
+    monsters: 11,
+    weight: 13,
+    ranks: [
+      [10, 1],
+      [1, 3],
+    ],
+  },
+  P: {
+    monsters: 4,
+    weight: 21,
+    ranks: [
+      [3, 3],
+      [1, 12],
+    ],
+  },
+  B: { monsters: 3, weight: 36, ranks: [[3, 12]] },
+  G: {
+    monsters: 4,
+    weight: 21,
+    ranks: [
+      [3, 3],
+      [1, 12],
+    ],
+  },
+  E: { monsters: 1, weight: 40, ranks: [[1, 40]] },
+} as const;
+const PEACE_AT = [1_800, 2_100, 2_400, 3_000, 3_600, 4_200, 4_800, 5_400] as const;
+const FOUR = 2_400;
+
+interface PeaceResult {
+  /** Monsters standing where they were laid or let out to, at each tick of PEACE_AT. */
+  plate: number[];
+  /** The least of `plate`, counted every 5 ticks from 4:00 to the sighting. */
+  least: number;
+  /** The least, from 4:00 to the sighting, of what a citizen may fight: `plate`, and an ordinary pack on its way. */
+  leastFight: number;
+  /** Monsters of packs on their way, or stopped on it, at 6:00. */
+  away6: number;
+  out: number;
+  passedPost: number;
+  passedCap: number;
+  /** Monsters still inside dens when the front marches. */
+  leftInside: number;
+  /** For each citizen: the weight it killed, times its pay, over its share's weight. */
+  earned: number[];
+  /** Posts that some den could fill at legs-plant, with a pack inside within 5 levels of the post's ground. */
+  reachable: number;
+  /** At 6:00: the part of the posts with a pack at them, and the monsters on such a post. */
+  heldAt6: number;
+  perPost6: number;
+  /** The median way, in steps, of the packs let out. */
+  way: number;
+  /** Packs let out after the sighting, and of them those the black covers within 30 s. */
+  lateOut: number;
+  lateCovered: number;
+}
+
+/** A max-heap of [key, tile] for the widest-way search. */
+function widest(
+  W: number,
+  H: number,
+  open: readonly boolean[],
+  start: number,
+  takenAt: readonly number[],
+): number[] {
+  const best: number[] = new Array(W * H).fill(-1);
+  const keys: number[] = [];
+  const tiles: number[] = [];
+  const push = (k: number, t: number): void => {
+    keys.push(k);
+    tiles.push(t);
+    let i = keys.length - 1;
+    while (i > 0) {
+      const up = (i - 1) >> 1;
+      if (num(keys, up) >= num(keys, i)) break;
+      [keys[up], keys[i]] = [num(keys, i), num(keys, up)];
+      [tiles[up], tiles[i]] = [num(tiles, i), num(tiles, up)];
+      i = up;
+    }
+  };
+  const pop = (): [number, number] => {
+    const top: [number, number] = [num(keys, 0), num(tiles, 0)];
+    const k = keys.pop() as number;
+    const t = tiles.pop() as number;
+    if (keys.length > 0) {
+      keys[0] = k;
+      tiles[0] = t;
+      let i = 0;
+      for (;;) {
+        const l = 2 * i + 1;
+        const r = l + 1;
+        let m = i;
+        if (l < keys.length && num(keys, l) > num(keys, m)) m = l;
+        if (r < keys.length && num(keys, r) > num(keys, m)) m = r;
+        if (m === i) break;
+        [keys[m], keys[i]] = [num(keys, i), num(keys, m)];
+        [tiles[m], tiles[i]] = [num(tiles, i), num(tiles, m)];
+        i = m;
+      }
+    }
+    return top;
+  };
+  best[start] = num(takenAt, start);
+  push(num(best, start), start);
+  while (keys.length > 0) {
+    const [k, i] = pop();
+    if (k < num(best, i)) continue;
+    const [x, y] = [i % W, Math.floor(i / W)];
+    for (const [dx, dy] of STEPS) {
+      const [nx, ny] = [x + dx, y + dy];
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (!open[j]) continue;
+      const v = Math.min(k, num(takenAt, j));
+      if (v > num(best, j)) {
+        best[j] = v;
+        push(v, j);
+      }
+    }
+  }
+  return best;
+}
+
+function runPeace(field: Field, rule: DenRule): PeaceResult {
+  const { width: W, height: H } = field;
+  const { reach, owed, life } = rule;
+  const ordinary = rule.walkers === "ordinary";
+  const up = rule.walkers === "up";
+  const walks = new Map<number, number[]>();
+  const walkOf = (from: number): number[] => {
+    let got = walks.get(from);
+    if (!got) {
+      got = walkFrom(W, H, field.open as boolean[], [from]).dist;
+      walks.set(from, got);
+    }
+    return got;
+  };
+  const pocketOf = (t: number): number => num(field.district as number[], t);
+  const groundOf = (t: number): number => num(field.levelAt as number[], t);
+  const takenAt = (t: number): number => num(field.takenAt as number[], t);
+  // Whether the black holds none of a post's nine tiles at tick t.
+  const nineClear = (post: number, t: number): boolean => {
+    const [x, y] = [post % W, Math.floor(post / W)];
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const [nx, ny] = [x + dx, y + dy];
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        if (takenAt(ny * W + nx) <= t) return false;
+      }
+    return true;
+  };
+  // A pack's ways from its den's mouth: over the wild, or for `ground` over
+  // the pockets within 5 levels of it and the gates between them. For each,
+  // the steps to every tile, the tile before it, and the last tick before
+  // the black closes every way to it.
+  interface Ways {
+    readonly dist: number[];
+    readonly from: number[];
+    readonly openTill: number[];
+  }
+  const ways = new Map<string, Ways>();
+  const waysOf = (mouth: number, level: number): Ways => {
+    const k = reach === "ground" ? `${mouth}:${level}` : `${mouth}`;
+    let got = ways.get(k);
+    if (got) return got;
+    const mask =
+      reach === "ground"
+        ? field.wild.map((w, i) => {
+            if (!w || field.strip[i]) return false;
+            const d = pocketOf(i);
+            return d < 1 || Math.abs(groundOf(i) - level) <= NEAR || i === mouth;
+          })
+        : field.wild;
+    const dist: number[] = new Array(W * H).fill(-1);
+    const from: number[] = new Array(W * H).fill(-1);
+    dist[mouth] = 0;
+    const queue = [mouth];
+    for (let head = 0; head < queue.length; head++) {
+      const i = num(queue, head);
+      const [x, y] = [i % W, Math.floor(i / W)];
+      for (const [dx, dy] of STEPS) {
+        const [nx, ny] = [x + dx, y + dy];
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const j = ny * W + nx;
+        if (!mask[j] || num(dist, j) !== -1) continue;
+        dist[j] = num(dist, i) + 1;
+        from[j] = i;
+        queue.push(j);
+      }
+    }
+    got = { dist, from, openTill: widest(W, H, mask, mouth, field.takenAt) };
+    ways.set(k, got);
+    return got;
+  };
+  interface Live {
+    readonly p: FieldPack;
+    done: number;
+    /** The tick it stands at its post, after its way from the den. */
+    ready: number;
+    /** Its way from the mouth to its post, the tick it came out, and the first tick the black takes a tile of the way from each step on. */
+    way?: readonly number[];
+    out?: number;
+    ahead?: readonly number[];
+    /** Where it stopped on its way. */
+    halt?: number;
+  }
+  const monstersOf = (l: Live): number => Math.ceil(FIELD_KINDS[l.p.kind].monsters * (1 - l.done));
+  const atPost = (l: Live, t: number): boolean => l.halt === undefined && l.ready <= t;
+  const stepOf = (l: Live, t: number): number =>
+    Math.min((l.way?.length ?? 1) - 1, Math.floor((t - (l.out ?? 0)) / TICKS_A_STEP));
+  const tileOf = (l: Live, t: number): number => {
+    if (l.halt !== undefined) return l.halt;
+    if (!l.way || l.ready <= t) return l.p.tile;
+    return num(l.way, stepOf(l, t));
+  };
+  let live: Live[] = field.standing.map((p) => ({ p, done: 0, ready: LEGS_PLANT }));
+  const held = new Set<number>(live.filter((l) => l.p.post).map((l) => l.p.tile));
+  const dens = field.dens.map((d) => {
+    const queue = [...d.queue];
+    const every = queue.length === 0 ? 0 : Math.floor((SIGHTING - LEGS_PLANT) / queue.length);
+    return {
+      ...d,
+      queue,
+      every,
+      next: LEGS_PLANT + every,
+      last: LEGS_PLANT,
+      lost: false,
+      owed: 0,
+      late: false,
+    };
+  });
+  let heldAt6 = 0;
+  let perPost6 = 0;
+  let away6 = 0;
+  const allowed = (d: (typeof dens)[number], pack: FieldPack, post: number, t: number): boolean => {
+    const pocket = pocketOf(post);
+    if (reach === "own") {
+      if (pocket !== d.pocket) return false;
+    } else if (Math.abs(groundOf(post) - pack.level) > NEAR) return false;
+    if (!up) {
+      const w = waysOf(d.tile, pack.level);
+      if (num(w.dist, post) < 0 || num(w.openTill, post) <= t) return false;
+    }
+    if (reach === "near")
+      return pocket === d.pocket || (field.links[d.pocket]?.has(pocket) ?? false);
+    return true;
+  };
+  let reachable = 0;
+  for (const t of field.posts)
+    if (dens.some((d) => d.queue.some((q) => allowed(d, q, t, LEGS_PLANT)))) reachable++;
+
+  const citizens = field.citizens.map((arms, k) => ({
+    arms,
+    blow: (6 + arms + Math.floor((arms * arms) / 20)) * 1.05,
+    start: RAMP_DOWN + k,
+    at: field.ramp,
+    target: undefined as Live | undefined,
+    arrives: 0,
+  }));
+  const earned = citizens.map(() => 0);
+  const plate: number[] = [];
+  const result = { out: 0, passedPost: 0, passedCap: 0, lateOut: 0, lateCovered: 0 };
+  const wayLengths: number[] = [];
+  let least = Number.POSITIVE_INFINITY;
+  let leastFight = Number.POSITIVE_INFINITY;
+  const onPlate = (): number => live.reduce((s, l) => s + monstersOf(l), 0);
+  const standing = (t: number): number =>
+    live.reduce((s, l) => s + (atPost(l, t) ? monstersOf(l) : 0), 0);
+  const lifeOf = (l: Live): number => (life && l.p.owner >= 0 ? l.p.pay : 1);
+  const swingsFor = (l: Live, blow: number): number => {
+    const fl = fodderLife(l.p.level) * lifeOf(l);
+    return FIELD_KINDS[l.p.kind].ranks.reduce(
+      (s, [count, rank]) => s + (rank === 1 ? count / 2 : count) * Math.max(1, (rank * fl) / blow),
+      0,
+    );
+  };
+  for (let t = LEGS_PLANT; t <= MARCH; t += PEACE_STEP) {
+    // The dead free their posts, and what the black has taken is gone. A
+    // pack on its way that the black cuts off from its post stops where it
+    // is if it is ordinary, and is removed if it walks apart.
+    live = live.filter((l) => {
+      let gone = l.done >= 1 - 1e-9 || takenAt(tileOf(l, t)) <= t;
+      if (!gone && l.halt === undefined && l.way && l.ready > t) {
+        if (num(l.ahead as number[], stepOf(l, t)) <= t) {
+          if (ordinary) l.halt = tileOf(l, t);
+          else gone = true;
+        }
+      }
+      if (gone && l.p.post) held.delete(l.p.tile);
+      return !gone;
+    });
+    for (const d of dens) if (takenAt(d.tile) <= t) d.lost = true;
+    if (PEACE_AT.includes(t as (typeof PEACE_AT)[number])) plate.push(standing(t));
+    if (t >= FOUR && t <= SIGHTING) {
+      const here = standing(t);
+      least = Math.min(least, here);
+      leastFight = Math.min(leastFight, ordinary ? onPlate() : here);
+    }
+    if (t === 3_600) {
+      const posted = live.filter((l) => l.p.post && atPost(l, t));
+      heldAt6 = posted.length / Math.max(1, field.posts.length);
+      perPost6 = posted.reduce((s, l) => s + monstersOf(l), 0) / Math.max(1, posted.length);
+      away6 = live.reduce((s, l) => s + (atPost(l, t) ? 0 : monstersOf(l)), 0);
+    }
+    if (t === MARCH) break;
+    // The dens with a turn, the one whose last pack came out longest ago first.
+    // A turn is owed from its tick; without `owed` a turn that passes is lost.
+    for (const d of dens)
+      while (d.every > 0 && d.next <= t) {
+        d.next += d.every;
+        if (d.owed < d.queue.length) d.owed++;
+      }
+    const due = dens
+      .filter((d) => !d.lost && d.queue.length > 0 && d.owed > 0)
+      .sort((a, b) => a.last - b.last);
+    let fromCitizens: number[] | undefined;
+    for (const d of due) {
+      const pass = (why: "passedCap" | "passedPost"): void => {
+        if (!owed) {
+          result[why]++;
+          d.owed = 0;
+        } else if (!d.late) {
+          result[why]++;
+          d.late = true;
+        }
+      };
+      if (onPlate() >= field.room + DEN_GATE) {
+        pass("passedCap");
+        continue;
+      }
+      const pack = d.queue[0] as FieldPack;
+      const free = field.posts.filter(
+        (post) =>
+          !held.has(post) &&
+          nineClear(post, t) &&
+          allowed(d, pack, post, t) &&
+          !citizens.some(
+            (c) =>
+              t >= c.start &&
+              Math.abs((c.at % W) - (post % W)) <= 2 &&
+              Math.abs(Math.floor(c.at / W) - Math.floor(post / W)) <= 2,
+          ),
+      );
+      if (free.length === 0) {
+        pass("passedPost");
+        continue;
+      }
+      d.owed--;
+      d.late = false;
+      const w = waysOf(d.tile, pack.level);
+      let post: number;
+      if (rule.pick === "mouth") {
+        post = free.reduce((best, p) => (num(w.dist, p) < num(w.dist, best) ? p : best));
+      } else {
+        const outside = citizens.filter((c) => t >= c.start).map((c) => c.at);
+        fromCitizens ??= walkFrom(
+          W,
+          H,
+          field.open as boolean[],
+          outside.length ? outside : [field.ramp],
+        ).dist;
+        const far = fromCitizens;
+        post = free.reduce((best, p) => (num(far, p) > num(far, best) ? p : best));
+      }
+      held.add(post);
+      d.queue.shift();
+      d.last = t;
+      result.out++;
+      if (t > SIGHTING) {
+        result.lateOut++;
+        if (!nineClear(post, t + COVERED_SOON)) result.lateCovered++;
+      }
+      if (up) {
+        live.push({ p: { ...pack, tile: post, post: true }, done: 0, ready: t });
+        continue;
+      }
+      const way: number[] = [];
+      for (let i = post; i !== -1; i = num(w.from, i)) way.push(i);
+      way.reverse();
+      const ahead: number[] = new Array(way.length).fill(0);
+      for (let k = way.length - 1; k >= 0; k--)
+        ahead[k] = Math.min(
+          takenAt(num(way, k)),
+          k + 1 < way.length ? num(ahead, k + 1) : Infinity,
+        );
+      wayLengths.push(way.length - 1);
+      live.push({
+        p: { ...pack, tile: post, post: true },
+        done: 0,
+        ready: t + (way.length - 1) * TICKS_A_STEP,
+        way,
+        out: t,
+        ahead,
+      });
+    }
+    // The citizens.
+    const on = new Map<Live, number>();
+    for (const c of citizens) if (c.target) on.set(c.target, (on.get(c.target) ?? 0) + 1);
+    citizens.forEach((c, k) => {
+      if (t < c.start) return;
+      if (!c.target || c.target.done >= 1 - 1e-9 || !live.includes(c.target)) {
+        if (c.target) on.set(c.target, (on.get(c.target) ?? 1) - 1);
+        c.target = undefined;
+        const walk = walkOf(c.at);
+        let best: Live | undefined;
+        let bestSteps = 0;
+        for (const l of live) {
+          if (!ordinary && !atPost(l, t)) continue;
+          if (l.p.level < c.arms - UNDER || l.p.level > c.arms + OVER) continue;
+          if ((on.get(l) ?? 0) >= FIGHTERS_A_PACK) continue;
+          const steps = num(walk, tileOf(l, t));
+          if (steps < 0) continue;
+          if (!best || steps < bestSteps) [best, bestSteps] = [l, steps];
+        }
+        if (best) {
+          // An ordinary pack on its way stops where a citizen takes it.
+          if (!atPost(best, t) && best.halt === undefined) best.halt = tileOf(best, t);
+          c.target = best;
+          on.set(best, (on.get(best) ?? 0) + 1);
+          c.arrives = Math.max(t, c.arrives) + bestSteps * TICKS_A_STEP;
+          c.at = tileOf(best, t);
+        } else {
+          // To the nearest den in range with packs inside, to wait for the next.
+          let den = -1;
+          for (const d of dens) {
+            if (d.lost || d.queue.length === 0) continue;
+            if (!d.queue.some((q) => q.level >= c.arms - UNDER && q.level <= c.arms + OVER))
+              continue;
+            const steps = num(walk, d.tile);
+            if (steps >= 0 && (den === -1 || steps < num(walk, den))) den = d.tile;
+          }
+          if (den !== -1 && den !== c.at) {
+            c.arrives = Math.max(t, c.arrives) + num(walk, den) * TICKS_A_STEP;
+            c.at = den;
+          }
+        }
+      }
+      const target = c.target;
+      if (!target || t < c.arrives) return;
+      const step = Math.min(
+        1 - target.done,
+        (BUSY * PEACE_STEP) / (swingsFor(target, c.blow) * SWING_TICKS),
+      );
+      target.done += step;
+      earned[k] = num(earned, k) + step * FIELD_KINDS[target.p.kind].weight * target.p.pay;
+    });
+  }
+  const whole = field.whole;
+  return {
+    plate,
+    least,
+    leastFight,
+    away6,
+    ...result,
+    leftInside: dens.reduce(
+      (s, d) => s + d.queue.reduce((m, q) => m + FIELD_KINDS[q.kind].monsters, 0),
+      0,
+    ),
+    earned: earned.map((e, k) => e / Math.max(1, num(whole as number[], k))),
+    reachable: reachable / Math.max(1, field.posts.length),
+    heldAt6,
+    perPost6,
+    way: median(wayLengths),
+  };
+}
+
+/** The dens' rules --peace compares; "any pocket, owed, comes up" is section 1's. */
+const denRule = (
+  name: string,
+  reach: Reach,
+  owed: boolean,
+  walkers: DenRule["walkers"],
+  more: Partial<DenRule> = {},
+): DenRule => ({ name, reach, owed, pick: "far", walkers, life: false, ...more });
+const DEN_RULES: readonly DenRule[] = [
+  denRule("#455: own pocket, a turn lost, walks apart", "own", false, "walks"),
+  denRule("#455 as built: the same, walks as a pack", "own", false, "ordinary"),
+  denRule("own pocket, owed, walks", "own", true, "walks"),
+  denRule("pockets beside it, owed, walks", "near", true, "walks"),
+  denRule("any pocket, owed, walks apart", "any", true, "walks"),
+  denRule("any pocket, owed, walks as a pack", "any", true, "ordinary"),
+  denRule("its level's ground, owed, walks as a pack", "ground", true, "ordinary"),
+  denRule("own pocket, owed, comes up", "own", true, "up"),
+  denRule("pockets beside it, owed, comes up", "near", true, "up"),
+  denRule("any pocket, a turn lost, comes up", "any", false, "up"),
+  denRule("any pocket, owed, comes up", "any", true, "up"),
+  denRule("the same, the post nearest the mouth", "any", true, "up", { pick: "mouth" }),
+  denRule("the same, life times pay", "any", true, "up", { life: true }),
+];
+
+if (args.includes("--peace")) {
+  // The plate through the peace, on 60 by 33 and 80 by 45 unless --landing
+  // says otherwise, 20 landings a size unless a count is given.
+  const keys = onlyLanding ? [onlyLanding] : ["1l", "2m"];
+  const seeds = args.some((a) => /^\d+$/.test(a)) ? seedCount : 20;
+  console.log(
+    `${useGenerator ? "generateLanding's maps" : "stand-in maps"}, ${seeds} landings a size; the plate at the median`,
+  );
+  for (const key of keys) {
+    const spec = landingOf(key);
+    for (const crowd of crowdsOf(spec)) {
+      const fields: Field[] = [];
+      for (let seed = 1; seed <= seeds; seed++)
+        fields.push(
+          lay(groundOf(spec, seed, crowd), spec, crowd, seed + 1_000 * awakeOf(crowd)).field,
+        );
+      const room = roomOf(spec);
+      console.log(
+        `\n## ${spec.key}, ${sizeText(spec)}, ${crowd.name} awake, room ${room}, posts ${median(fields.map((f) => f.posts.length))} and dens ${median(fields.map((f) => f.dens.length))} at the median`,
+      );
+      // A citizen's whole share killed alone at its own level, swinging only,
+      // bare and in ordinary gear, against the 340 s from ramp-down to 9:00.
+      const shareTime = crowd.tiers
+        .map(([arms]) => {
+          const time = (blow: number): number =>
+            (ORDER.reduce((s, [kind]) => {
+              const fl = fodderLife(arms);
+              const swings = FIELD_KINDS[kind].ranks.reduce(
+                (n, [count, rank]) =>
+                  n + (rank === 1 ? count / 2 : count) * Math.max(1, (rank * fl) / blow),
+                0,
+              );
+              return s + swings;
+            }, 0) *
+              (shareOf(arms) / 1_000) *
+              SWING_TICKS) /
+            BUSY /
+            10;
+          const bare = (6 + arms + Math.floor((arms * arms) / 20)) * 1.05;
+          return `Arms ${arms} ${f(time(bare), 0)} s bare, ${f(time(blowOf(arms, false)), 0)} s in gear`;
+        })
+        .join("; ");
+      console.log(`a whole share killed alone at its own level: ${shareTime}`);
+      console.log(
+        row([
+          "Dens",
+          ...PEACE_AT.map((t) => clock(t)),
+          "Least of the minutes 4:00 to 8:00",
+          "Least every 5 ticks, 4:00 to 8:00",
+          "Its range over the landings",
+          "Least a citizen may fight",
+          "On the way at 6:00",
+          "Median way",
+          "Posts a den can fill",
+          "Posts held at 6:00",
+          "On a held post",
+          "Out",
+          "Passed or late, no post",
+          "Passed or late, cap",
+          "Left inside",
+          ...crowd.tiers.map(([arms]) => `Earned, Arms ${arms}`),
+          `Out after 8:00, all ${seeds} landings`,
+          "Of them covered within 30 s",
+        ]),
+      );
+      const only = args.find((a) => a.startsWith("--rule="))?.slice(7);
+      for (const rule of DEN_RULES) {
+        if (only !== undefined && !rule.name.startsWith(only)) continue;
+        const runs = fields.map((f) => runPeace(f, rule));
+        const at = (k: number): number => median(runs.map((r) => num(r.plate, k)));
+        const least = median(runs.map((r) => r.least));
+        const leastFight = median(runs.map((r) => r.leastFight));
+        const tierEarned = crowd.tiers.map(([arms]) => {
+          const all = runs.flatMap((r, s) =>
+            r.earned.filter((_, c) => num((fields[s] as Field).citizens as number[], c) === arms),
+          );
+          return `${f(100 * mean(all), 0)}%`;
+        });
+        console.log(
+          row([
+            rule.name,
+            ...PEACE_AT.map((_, k) => at(k)),
+            median(runs.map((r) => Math.min(...r.plate.slice(2, 7)))),
+            `${least} (${f((100 * least) / room, 0)}%)`,
+            `${Math.min(...runs.map((r) => r.least))} to ${Math.max(...runs.map((r) => r.least))}`,
+            `${leastFight} (${f((100 * leastFight) / room, 0)}%)`,
+            median(runs.map((r) => r.away6)),
+            median(runs.map((r) => r.way)),
+            `${f(100 * median(runs.map((r) => r.reachable)), 0)}%`,
+            `${f(100 * median(runs.map((r) => r.heldAt6)), 0)}%`,
+            f(median(runs.map((r) => r.perPost6)), 1),
+            median(runs.map((r) => r.out)),
+            median(runs.map((r) => r.passedPost)),
+            median(runs.map((r) => r.passedCap)),
+            median(runs.map((r) => r.leftInside)),
+            ...tierEarned,
+            runs.reduce((s, r) => s + r.lateOut, 0),
+            runs.reduce((s, r) => s + r.lateCovered, 0),
+          ]),
+        );
+      }
+    }
+  }
+  process.exit(0);
+}
 
 if (args.includes("--siege")) {
   const s = (ticks: number): string => (Number.isNaN(ticks) ? "-" : `${f(ticks / 10, 0)} s`);
