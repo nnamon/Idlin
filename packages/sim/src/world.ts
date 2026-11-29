@@ -18,7 +18,7 @@ import {
   walkable,
 } from "./atlas.ts";
 import { BAG_SLOTS, emptyBag, emptyBank, GOODS, MAX_BANKED } from "./bag.ts";
-import { MAX_STALLED, think, wayTo } from "./brain.ts";
+import { full, MAX_STALLED, settle, think, wayTo } from "./brain.ts";
 import {
   type BEATS,
   type BeatSpan,
@@ -259,12 +259,14 @@ export function laidKind(rank: Rank, level: number): Kind {
   return kind;
 }
 const isLaid = (kind: string): kind is Rank => (LAID_KINDS as readonly string[]).includes(kind);
+/** The longest reach a monster's kind may have. */
+export const MOST_REACH = 3;
 const KIND_LIMITS: Readonly<Record<Exclude<keyof Kind, "rank">, readonly [number, number]>> = {
   hp: [1, 100_000],
   damage: [0, 100_000],
   windup: [1, 100],
   recovery: [0, 100],
-  reach: [1, 3],
+  reach: [1, MOST_REACH],
   step: [2, 30],
   level: [1, MOST_KIND_LEVEL],
 };
@@ -1999,6 +2001,24 @@ export function addMonster(
   addActor(world, rank, x, y, "", rank, "blade", "", { level, pack });
 }
 
+/**
+ * One of the citizens standing still on the next tile of `actor`'s walk, if
+ * PER_TILE of them do and `actor` could not walk on from there: its walk ends
+ * there, or someone bars the step after. Citizens pass through each other,
+ * but one does not step onto a full tile to be held up on it (#460).
+ */
+function heldAt(world: World, actor: Actor): Actor | undefined {
+  const [next, after] = actor.path;
+  if (actor.kind !== ADVENTURER || !next || !full(world, actor, next.x, next.y)) return undefined;
+  if (after && !blockerAt(world, after.x, after.y, actor)) return undefined;
+  return firstAt(
+    gridOf(world),
+    next.x,
+    next.y,
+    (other) => other.kind === ADVENTURER && other.path.length === 0 && other.moveTicksLeft === 0,
+  );
+}
+
 function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   // Frozen stock still: nothing it was doing goes on.
   if (actor.status.freeze > 0) return;
@@ -2020,7 +2040,8 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     else think(world, actor, events);
     return;
   }
-  const ahead = blockerAt(world, next.x, next.y, actor);
+  const blocker = blockerAt(world, next.x, next.y, actor);
+  const ahead = blocker ?? heldAt(world, actor);
   // A laid monster never steps out of its pocket, and one held up decides again.
   if (actor.pack > 0 && (ahead || !mayStand(world, actor, next.x, next.y))) {
     setPath(world, actor, []);
@@ -2034,6 +2055,20 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     // steps longer; if that walk is held up too, give it up so the program
     // decides again. Two walkers head to head: only the one that came later
     // turns aside, so the two do not both pick the same detour and meet again.
+    // A citizen held up on a tile PER_TILE others stand still on does not wait
+    // there: it makes for the nearest tile with room at once.
+    if (settle(world, actor)) {
+      actor.blocked = 0;
+      return;
+    }
+    // A citizen held back by citizens who stand still (see heldAt) and giving
+    // its walk up got nowhere, as one whose walk_to finds nowhere nearer does,
+    // so `stalled` counts it and its next walk goes round however far.
+    const giveUp = (): void => {
+      setPath(world, actor, []);
+      actor.blocked = 0;
+      if (!blocker) actor.stalled = Math.min(MAX_STALLED, actor.stalled + 1);
+    };
     actor.blocked++;
     if (actor.blocked === BLOCKED_PATIENCE_TICKS) {
       const facing = ahead.path[0]?.x === actor.x && ahead.path[0]?.y === actor.y;
@@ -2048,11 +2083,9 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
         setPath(world, actor, detour);
         return;
       }
-      setPath(world, actor, []);
-      actor.blocked = 0;
+      giveUp();
     } else if (actor.blocked >= 2 * BLOCKED_PATIENCE_TICKS) {
-      setPath(world, actor, []);
-      actor.blocked = 0;
+      giveUp();
     }
     return;
   }

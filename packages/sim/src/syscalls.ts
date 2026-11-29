@@ -144,7 +144,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "action",
     args: 0,
     about:
-      "Walk to the nearest tile no enemy attack is about to land on; an ally may be standing there.",
+      "Walk to the nearest tile no enemy attack is about to land on. A citizen passes over tiles where two others stand still or are walking to stop.",
   },
   {
     id: 20,
@@ -168,7 +168,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "action",
     args: 2,
     about:
-      "Take the first step of the way `walk_to` would go to tile (x, y). On a way round people more than 8 steps longer, take the steps up to where the rest of it is not.",
+      "Take the first step of the way `walk_to` would go to tile (x, y); a citizen goes on past tiles where two others stand still or are walking to stop, short of a monster's reach unless that is (x, y). On a way round people more than 8 steps longer, take the steps up to where the rest of it is not.",
   },
   {
     id: 23,
@@ -176,7 +176,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 0,
     about:
-      "How many decisions in a row, up to 1000, chose to move (`walk_to`, `wander`, `step_clear`, `flee` or `step_to`) and found nowhere to go. 0 after any other decision.",
+      "How many decisions in a row, up to 1000, chose to move (`walk_to`, `wander`, `step_clear`, `flee` or `step_to`) and found nowhere to go. A citizen's walk given up because two who stand still held it back counts as one. 0 after any other decision.",
   },
   {
     id: 24,

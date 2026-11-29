@@ -20,6 +20,9 @@ param ramp = board of board, guard
 
 when danger_here > 0 as "step out" -> step_clear
 when hp * 3 < max_hp and flask > 0 as "drink" -> drink
+# A walk home that got nowhere with a monster in reach: one blocks the way.
+when lift_eta < margin * 10 + way_home and stalled > 0 and threat_distance <= weapon_reach as "cut a way home" ->
+  attack(threat_x, threat_y)
 when lift_eta < margin * 10 + way_home as "turn back" -> walk_to(hold)
 when stance == careful and threat_distance <= 3 as "keep clear" -> flee(threat_x, threat_y)
 when threat_distance <= weapon_reach as "strike" -> attack(threat_x, threat_y)

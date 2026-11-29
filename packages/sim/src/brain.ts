@@ -19,6 +19,7 @@ import {
   addMark,
   allAt,
   countWithin,
+  firstAt,
   gridOf,
   marksOn,
   nearest,
@@ -45,6 +46,7 @@ import {
   canStep,
   enemies,
   kindOf,
+  MOST_REACH,
   mending,
   reachOf,
   type World,
@@ -66,6 +68,9 @@ export const FLEE_SIGHT = 8;
 export const MAX_STALLED = 1000;
 
 export function think(world: World, actor: Actor, events: WorldEvent[]): void {
+  // Even while it waits: the first of three on a tile to be updated is the one
+  // that moves, and the other two stay.
+  if (settle(world, actor)) return;
   if (actor.wait > 0) {
     actor.wait--;
     return;
@@ -178,19 +183,164 @@ function danger(world: World, actor: Actor, x: number, y: number): number {
   return soonest;
 }
 
+/** How many citizens other than `actor` stand still on (x, y): no walk left and no step under way. */
+function stillOn(world: World, actor: Actor, x: number, y: number): number {
+  return allAt(
+    gridOf(world),
+    x,
+    y,
+    (other) =>
+      other !== actor &&
+      other.kind === ADVENTURER &&
+      other.path.length === 0 &&
+      other.moveTicksLeft === 0,
+  ).length;
+}
+
+/**
+ * Whether PER_TILE citizens other than `actor` stand still on (x, y).
+ * Citizens pass through each other while walking, but no more than PER_TILE
+ * stop on one tile, on the deck or the ground.
+ */
+export function full(world: World, actor: Actor, x: number, y: number): boolean {
+  return stillOn(world, actor, x, y) >= PER_TILE;
+}
+
+/**
+ * Whether PER_TILE citizens other than `actor` stop on (x, y): they stand
+ * still there, or a walk ends there. A citizen's walk_to, step_to and
+ * step_clear do not end on such a tile.
+ */
+function crowded(world: World, actor: Actor, x: number, y: number): boolean {
+  const grid = gridOf(world);
+  const own = actor.path[actor.path.length - 1];
+  const ends =
+    (tallyOf(grid).ending[tileOf(grid, x, y)] as number) - (own?.x === x && own.y === y ? 1 : 0);
+  return stillOn(world, actor, x, y) + ends >= PER_TILE;
+}
+
+/**
+ * Whether an enemy of `actor` could strike (x, y) from where it stands: in a
+ * line up, down, left or right, within its reach, with nothing unwalkable
+ * between, and from a pocket whose blows count on that tile. A monster's
+ * reach; a citizen's weapon shapes are not looked at.
+ */
+function inReach(world: World, actor: Actor, x: number, y: number): boolean {
+  const { atlas } = world;
+  const grid = gridOf(world);
+  const { monsters } = tallyOf(grid);
+  let at: number[] | null | undefined;
+  for (const [sx, sy] of LINES) {
+    for (let k = 1; k <= MOST_REACH; k++) {
+      const tx = x + sx * k;
+      const ty = y + sy * k;
+      if (!walkable(atlas, tx, ty)) break;
+      if ((monsters[tileOf(grid, tx, ty)] as number) === 0) continue;
+      if (at === undefined) at = world.plate ? pocketsAt(world, x, y) : null;
+      const pocket = at;
+      const striker = firstAt(
+        grid,
+        tx,
+        ty,
+        (other) =>
+          enemies(actor, other) &&
+          kindOf(world, other).reach >= k &&
+          (pocket === null || blowCountsAt(world, pocket, other)),
+      );
+      if (striker) return true;
+    }
+  }
+  return false;
+}
+const LINES = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const;
+
+/**
+ * A citizen that has come to rest where PER_TILE others already stand still
+ * sets off for the nearest tile with room instead (#460). It does so before
+ * it decides anything, and when it is held up on such a tile. True if it set
+ * off.
+ */
+export function settle(world: World, actor: Actor): boolean {
+  if (actor.kind !== ADVENTURER || !full(world, actor, actor.x, actor.y)) return false;
+  const way = wayToRoom(world, actor);
+  if (way.length === 0) return false;
+  setPath(world, actor, way);
+  return true;
+}
+
+/**
+ * The way to the nearest tile with room, for a citizen standing on a full
+ * one: a tile nobody else stands on or is walking to (PER_TILE of them on a
+ * deck tile, as `wayTo` counts room), with no enemy's blow about to land on
+ * it, walking where this citizen can and round monsters. A citizen on the
+ * deck stays on it. [] if monsters hem it in with no such tile.
+ */
+function wayToRoom(world: World, actor: Actor): Point[] {
+  const { atlas } = world;
+  const grid = gridOf(world);
+  const { standing, monsters, ending } = tallyOf(grid);
+  const own = actor.path[actor.path.length - 1];
+  const ownEnd = own ? tileOf(grid, own.x, own.y) : -1;
+  const start = tileAt(atlas, actor.x, actor.y);
+  const deck = atlas.floor[start] === 1;
+  const cameFrom = new Map<number, number>([[start, start]]);
+  const queue: Point[] = [{ x: actor.x, y: actor.y }];
+  for (let head = 0; head < queue.length; head++) {
+    const at = queue[head] as Point;
+    const tile = tileAt(atlas, at.x, at.y);
+    if (
+      tile !== start &&
+      (!deck || atlas.floor[tile] === 1) &&
+      danger(world, actor, at.x, at.y) === 0
+    ) {
+      const room = atlas.floor[tile] === 1 ? PER_TILE : 1;
+      const people =
+        (standing[tile] as number) -
+        (monsters[tile] as number) +
+        (ending[tile] as number) -
+        (tile === ownEnd ? 1 : 0);
+      if (people < room) {
+        const path: Point[] = [];
+        for (let k = tile; k !== start; k = cameFrom.get(k) as number) path.push(pointOf(atlas, k));
+        return path.reverse();
+      }
+    }
+    for (const [dx, dy] of NEIGHBOURS) {
+      const x = at.x + dx;
+      const y = at.y + dy;
+      if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
+      const index = tileAt(atlas, x, y);
+      if (cameFrom.has(index)) continue;
+      cameFrom.set(index, tile);
+      queue.push({ x, y });
+    }
+  }
+  return [];
+}
+
 /**
  * The way to the nearest tile no enemy's blow is about to land on and nothing
  * blocks, walking only where this actor can walk, or [] if this one is already
- * safe or nowhere safe can be reached.
+ * safe or nowhere safe can be reached. A citizen passes over safe tiles that
+ * PER_TILE others already stop on (see `crowded`).
  */
 function wayClear(world: World, actor: Actor): Point[] {
   const { atlas } = world;
   const start = tileAt(atlas, actor.x, actor.y);
   const cameFrom = new Map<number, number>([[start, start]]);
   const queue: Point[] = [{ x: actor.x, y: actor.y }];
+  const citizen = actor.kind === ADVENTURER;
   for (let head = 0; head < queue.length; head++) {
     const at = queue[head] as Point;
-    if (danger(world, actor, at.x, at.y) === 0) {
+    if (
+      danger(world, actor, at.x, at.y) === 0 &&
+      (head === 0 || !citizen || !crowded(world, actor, at.x, at.y))
+    ) {
       const path: Point[] = [];
       for (let k = tileAt(atlas, at.x, at.y); k !== start; k = cameFrom.get(k) as number) {
         path.push(pointOf(atlas, k));
@@ -353,17 +503,51 @@ export function wayTo(world: World, actor: Actor, to: Point, round = false, step
   const most = away + rung + DETOUR_STEPS;
   // No way past people is longer than there are tiles. Where a way within
   // the cap gets to the goal, the search with no cap finds the same one.
-  const way =
+  let way =
     (round ? searchRound(world, field, start, goal, atlas.open.length, barred, true) : null) ??
     (searchRound(world, field, start, goal, most, barred, false) as Point[]);
+  if (actor.kind === ADVENTURER) {
+    // A citizen's walk does not end on a tile others stop on (see `crowded`),
+    // so one that cannot get to its goal waits short of it, PER_TILE to a
+    // tile, and is not held up on a full one. The goal always has room.
+    const stops = (at: Point): boolean => crowded(world, actor, at.x, at.y);
+    let end = way.length;
+    while (end > 0 && stops(way[end - 1] as Point)) end--;
+    if (end < way.length) way = way.slice(0, end);
+    if (!step || way.length === 0) return way;
+    // step_to's step goes on past such tiles too, so two who stand still
+    // cannot hold anyone on step_to behind them. It does not go on into a
+    // monster's reach unless that is the tile asked for: there it stops short
+    // of the full tiles, as walk_to does, rather than walk past the tile it
+    // would strike from to the one beside the monster.
+    let steps = stepsOf(world, field, way, rung);
+    while (steps < way.length && stops(way[steps - 1] as Point)) {
+      const next = way[steps] as Point;
+      if ((next.x !== to.x || next.y !== to.y) && inReach(world, actor, next.x, next.y)) {
+        while (steps > 0 && stops(way[steps - 1] as Point)) steps--;
+        break;
+      }
+      steps++;
+    }
+    return way.slice(0, steps);
+  }
   if (!step || way.length === 0) return way;
+  return way.slice(0, stepsOf(world, field, way, rung));
+}
+
+/**
+ * How many steps of `way` step_to takes: one, or, on a way round more than
+ * DETOUR_STEPS too long, the steps up to the first tile from which the rest
+ * of it is not.
+ */
+function stepsOf(world: World, field: Field, way: readonly Point[], rung: number): number {
   let steps = 1;
   for (; steps < way.length; steps++) {
     const at = way[steps - 1] as Point;
     const left = way.length - steps;
-    if (left <= stepsTo(world, field, tileAt(atlas, at.x, at.y)) + rung + DETOUR_STEPS) break;
+    if (left <= stepsTo(world, field, tileAt(world.atlas, at.x, at.y)) + rung + DETOUR_STEPS) break;
   }
-  return way.slice(0, steps);
+  return steps;
 }
 
 /** How many steps longer than the way by `to` itself a way round people may be. */

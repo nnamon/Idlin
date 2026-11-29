@@ -81,9 +81,11 @@ describe("three cycles of the city with the 150-chatter crowd", () => {
     expect(citizens).toHaveLength(150);
     // They went out in the peace of each landing, and were home by each lift
     // but for a few whose chatters set `!margin 0`, which cuts it as fine as
-    // it can be cut.
+    // it can be cut. In the second peace the crowd has 43 called home and
+    // some 36 at a flag on the deck, and 49 to 61 of the rest are out, as
+    // the walks happen to fall.
     expect(peace).toHaveLength(3);
-    expect(peace.every((n) => n > 50)).toBe(true);
+    expect(peace.every((n) => n > 40)).toBe(true);
     expect(winched.length).toBeLessThan(15);
     expect(winched.every((margin) => margin === 0)).toBe(true);
     // Aboard as the fourth landing is set down, its ramp still up.

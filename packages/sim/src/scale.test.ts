@@ -68,8 +68,16 @@ describe("a tick at scale", () => {
     // where they reached 15. They kill 302 monsters in the 300 ticks where
     // they killed 361, and 148 stand at the end where 89 did. Version 15 also
     // hashes the damage each monster has taken from each citizen; hashed
-    // without that it is 3c6702f91036ee64.
-    expect(hashWorld(world)).toBe("65ba12e81a8cef8d");
+    // without that it is 3c6702f91036ee64. Two to a tile on the ground as on
+    // the deck (#460) changed it once more: before it, up to four residents
+    // stood still on one tile on 46 of the 300 ticks, and now none stand
+    // more than two to a tile. A resident that stops where two others stand
+    // walks on to a tile with room, and no resident's walk ends on a tile
+    // where two others have stopped or are stopping. It was 65ba12e81a8cef8d.
+    // With step_to going on past such tiles it was 0a22561ef16428e3; that it
+    // stops short of a monster's reach on the way changed it again, and still
+    // none stand more than two to a tile.
+    expect(hashWorld(world)).toBe("69b6b78bd2a1094a");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every
@@ -82,12 +90,14 @@ describe("a tick at scale", () => {
     // (#438) added 9 fields and about 1% to both counts. With residents of 50
     // hitpoints and steps of 4 ticks (#447) they are some 3,000 and 440. With
     // experience by the kill (#454) more monsters live longer, so the grid is
-    // asked about 18% more bodies, and the walks barely change.
+    // asked about 18% more bodies, and the walks barely change. With walks
+    // that stop short of full tiles and residents walking on from them
+    // (#460), the field and search tiles are up by under 3%.
     expect(workOf(world)).toEqual({
-      fieldTiles: 903_896,
-      fields: 3_388,
-      searchTiles: 134_098,
-      actors: 1_355_388,
+      fieldTiles: 924_929,
+      fields: 3_384,
+      searchTiles: 137_094,
+      actors: 1_354_219,
     });
   });
 

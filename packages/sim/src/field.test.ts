@@ -189,8 +189,16 @@ describe("distance fields", () => {
     );
     for (let i = 0; i < 2000; i++) step(world, i % 400 === 0 || i === 1990 ? pack : []);
     expect(world.actors.filter((a) => a.kind !== "adventurer").length).toBeGreaterThan(3);
+    // A field the live world keeps and a snapshot does not carry. Whether the
+    // walks after the snapshot ask again for one the world kept is chance.
+    const meadow = atlas.places.find((p) => p.name === "meadow") as { x: number; y: number };
+    const goal = tileAt(world.atlas, meadow.x, meadow.y);
+    fieldTo(world, goal);
     const resumed = restore(snapshot(world), atlas, programs, beasts.kinds);
     const warm = workOf(world).fields;
+    fieldTo(world, goal);
+    fieldTo(resumed, goal);
+    expect([workOf(world).fields - warm, workOf(resumed).fields]).toEqual([0, 1]);
     for (let i = 0; i < 2000; i++) {
       step(world);
       step(resumed);

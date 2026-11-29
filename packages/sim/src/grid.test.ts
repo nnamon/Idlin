@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type Atlas, linked, pointOf, tileAt, walkable } from "./atlas.ts";
 import { DETOUR_STEPS, wayTo } from "./brain.ts";
+import { PER_TILE } from "./deck.ts";
 import {
   addMark,
   allAt,
@@ -22,7 +23,16 @@ import {
 import { NEIGHBOURS, type Point } from "./map.ts";
 import { createRng, nextInt } from "./rng.ts";
 import { crowd } from "./testing.ts";
-import { type Actor, blocks, canStep, enemies, step, type World } from "./world.ts";
+import {
+  type Actor,
+  ADVENTURER,
+  blocks,
+  canStep,
+  enemies,
+  kindOf,
+  step,
+  type World,
+} from "./world.ts";
 
 const steps = (a: Point, x: number, y: number): number => Math.abs(a.x - x) + Math.abs(a.y - y);
 
@@ -281,17 +291,20 @@ function expected(world: World, actor: Actor, to: Point): Expected | null {
   return { goal, length: round.get(goal) ?? -1, most, ends, field: steps, rung };
 }
 
-type Outcome = "goal" | "long" | "near" | "none";
+type Outcome = "goal" | "long" | "near" | "short" | "none";
 
 /**
  * Checks the way wayTo gives `actor` for `to`, with `round` or not, against
  * `want`: the goal by the shortest way past people if it may go the long way
  * round ("long" when that is more than DETOUR_STEPS too long) or if the way
  * is short enough ("goal"); otherwise as near as a short enough way gets
- * ("near"); and nowhere when there is nowhere to go ("none"). With `step`, the
- * way's first step, or on a way round more than DETOUR_STEPS too long, its
- * steps up to the first tile from which the rest is not. Gives the outcome
- * and how many steps `step` gave.
+ * ("near"); and nowhere when there is nowhere to go ("none"). A citizen's way
+ * as near as it gets stops short of the tiles where PER_TILE others stop
+ * ("short" when it does). With `step`, the way's first step, or on a way
+ * round more than DETOUR_STEPS too long, its steps up to the first tile from
+ * which the rest is not, and for a citizen on past tiles where PER_TILE
+ * others stop, but not into a monster's reach short of `to`. Gives the
+ * outcome and how many steps `step` gave.
  */
 function check(
   world: World,
@@ -313,6 +326,21 @@ function check(
     ).toBe(false);
     at = next;
   }
+  // PER_TILE other citizens stand still on `p`, or other walks end there,
+  // for a citizen; never for a monster.
+  const stops = (p: Point): boolean => {
+    if (actor.kind !== ADVENTURER) return false;
+    let n = 0;
+    for (const o of world.actors) {
+      if (o === actor) continue;
+      const still = o.path.length === 0 && o.moveTicksLeft === 0;
+      if (o.kind === ADVENTURER && still && o.x === p.x && o.y === p.y) n++;
+      const last = o.path[o.path.length - 1];
+      if (last?.x === p.x && last.y === p.y) n++;
+    }
+    return n >= PER_TILE;
+  };
+  if (way.length > 0) expect(stops(at), `${where}, ends where others stop`).toBe(false);
   const end = tileAt(atlas, at.x, at.y);
   let outcome: Outcome;
   if (!want) {
@@ -322,13 +350,60 @@ function check(
     expect([end, way.length], where).toEqual([want.goal, want.length]);
     outcome = want.length > want.most ? "long" : "goal";
   } else {
-    expect(want.ends().get(end), where).toBe(way.length);
-    outcome = "near";
+    // A tile a way that long may end on, or one from which tiles where
+    // others stop lead on to such a tile, as far again as that way is long.
+    const ends = want.ends();
+    const short = (): boolean => {
+      const seen = new Map<number, number>([[end, 0]]);
+      const queue: Point[] = [at];
+      for (let head = 0; head < queue.length; head++) {
+        const p = queue[head] as Point;
+        const d = seen.get(tileAt(atlas, p.x, p.y)) as number;
+        for (const [dx, dy] of NEIGHBOURS) {
+          const q = { x: p.x + dx, y: p.y + dy };
+          const tile = tileAt(atlas, q.x, q.y);
+          if (tile < 0 || seen.has(tile) || !canStep(world, actor, p.x, p.y, q.x, q.y)) continue;
+          if (
+            world.actors.some((o) => o !== actor && o.x === q.x && o.y === q.y && blocks(o, actor))
+          )
+            continue;
+          if (!stops(q)) continue;
+          if (ends.get(tile) === way.length + d + 1) return true;
+          seen.set(tile, d + 1);
+          queue.push(q);
+        }
+      }
+      return false;
+    };
+    if (ends.get(end) === way.length) outcome = "near";
+    else {
+      expect(short(), where).toBe(true);
+      outcome = "short";
+    }
   }
   let steps = way.length === 0 ? 0 : 1;
   while (want && steps < way.length) {
     const p = way[steps - 1] as Point;
     if (way.length - steps <= want.field(tileAt(atlas, p.x, p.y)) + want.rung + DETOUR_STEPS) break;
+    steps++;
+  }
+  // A monster in a line from `p` whose reach gets there, nothing unwalkable between.
+  const reached = (p: Point): boolean =>
+    world.actors.some((o) => {
+      if (!enemies(actor, o) || (o.x !== p.x && o.y !== p.y)) return false;
+      const k = Math.abs(o.x - p.x) + Math.abs(o.y - p.y);
+      if (k > kindOf(world, o).reach) return false;
+      const sx = Math.sign(o.x - p.x);
+      const sy = Math.sign(o.y - p.y);
+      for (let i = 1; i <= k; i++) if (!walkable(atlas, p.x + sx * i, p.y + sy * i)) return false;
+      return true;
+    });
+  while (steps < way.length && stops(way[steps - 1] as Point)) {
+    const q = way[steps] as Point;
+    if ((q.x !== to.x || q.y !== to.y) && reached(q)) {
+      while (steps > 0 && stops(way[steps - 1] as Point)) steps--;
+      break;
+    }
     steps++;
   }
   expect(wayTo(world, actor, to, round, true), `${where}, step`).toEqual(way.slice(0, steps));
@@ -388,15 +463,51 @@ describe("walk_to's way", () => {
     const pocket = { x: 30, y: 10 };
     for (const a of world.actors) if (a.x === pocket.x && a.y === pocket.y) a.x = 31;
     wall(pocket);
+    // Two citizens standing still on each tile just outside the wall, where
+    // ways to the pocket that get as near as they can would end, so that
+    // those ways have to stop short of them.
+    const spare = world.actors.filter((a) => a.kind === ADVENTURER).slice(-16);
+    for (const [dx, dy] of [
+      [-2, 0],
+      [2, 0],
+      [0, -2],
+      [0, 2],
+      [-1, -1],
+      [1, -1],
+      [-1, 1],
+      [1, 1],
+    ] as const) {
+      const at = { x: pocket.x + dx, y: pocket.y + dy };
+      if (
+        !walkable(atlas, at.x, at.y) ||
+        world.actors.some((a) => a.x === at.x && a.y === at.y && a.kind !== ADVENTURER)
+      )
+        continue;
+      for (const a of spare.splice(0, 2))
+        Object.assign(a, {
+          x: at.x,
+          y: at.y,
+          fromX: at.x,
+          fromY: at.y,
+          path: [],
+          moveTicksLeft: 0,
+        });
+    }
     const shut = world.actors.find((a) => a.kind === "adventurer") as Actor;
     [shut.x, shut.y] = [80, 40];
     wall(shut);
+    let short = 0;
     for (const actor of world.actors.slice(0, 60)) {
       for (const to of [pocket, { x: 31, y: 10 }, { x: shut.x, y: shut.y }, { x: 60, y: 32 }]) {
         const want = expected(world, actor, to);
-        for (const round of [false, true]) check(world, actor, to, want, round);
+        for (const round of [false, true])
+          if (check(world, actor, to, want, round)[0] === "short") short++;
       }
     }
+    // Ways to the pocket stop short of the pairs: 208 of the checks. Without
+    // the pairs no way in this crowd is cut short, and a wayTo that ended
+    // ways on their tiles passed this file.
+    expect(short).toBeGreaterThan(100);
     // Walled in, the resident goes nowhere, however it may go.
     for (const to of [pocket, { x: 60, y: 32 }, { x: 81, y: 40 }]) {
       const want = expected(world, shut, to);

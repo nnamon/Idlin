@@ -262,7 +262,7 @@ describe("the deck and the landing", () => {
   // margin 0 the crowd turns back at the last moment, so citizens are still
   // walking about the deck when it lifts.
   it.each(["", "0"])(
-    "never has more than two citizens standing on a deck tile, through a cycle with a full deck (margin %j)",
+    "never has more than two citizens with no walk left on a tile, deck or ground, through a cycle with a full deck and a landing's packs (margin %j)",
     (margin) => {
       const world = city(3);
       // 100 come aboard at once, and the other 50 one every 7 ticks while the
@@ -280,16 +280,28 @@ describe("the deck and the landing", () => {
       const end = 8850 + LIFT_TICKS + LEGS_PLANT + 600;
       let most = 0;
       let worst = -1;
+      // Citizens on a ground tile and not mid-step, walk or no walk: those
+      // held up with a walk left wait together behind whatever holds them,
+      // most of them behind a monster on their next tile (#460). This keeps
+      // that from getting worse unseen. Without #460 it is 13 at both
+      // margins.
+      let waiting = 0;
       while (world.tick < end) {
         const join = world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [];
         step(world, orders(join));
         const perTile = new Map<number, number>();
+        const onGround = new Map<number, number>();
         for (const a of world.actors) {
-          if (a.kind !== ADVENTURER || a.path.length > 0 || a.moveTicksLeft > 0) continue;
+          if (a.kind !== ADVENTURER || a.moveTicksLeft > 0) continue;
           const tile = tileAt(world.atlas, a.x, a.y);
-          // The deck's tiles. On a landing's ground citizens walking into a
-          // pack in a narrow way can stop on one tile when it blocks them (#460).
-          if (world.atlas.floor[tile] !== 1) continue;
+          if (world.atlas.floor[tile] !== 1) {
+            const n = (onGround.get(tile) ?? 0) + 1;
+            onGround.set(tile, n);
+            waiting = Math.max(waiting, n);
+          }
+          if (a.path.length > 0) continue;
+          // The deck's tiles and, on a landing, the ground's, where citizens
+          // walking into a pack in a narrow way are held up by it (#460).
           const n = (perTile.get(tile) ?? 0) + 1;
           perTile.set(tile, n);
           if (n > most) [most, worst] = [n, world.tick];
@@ -297,8 +309,46 @@ describe("the deck and the landing", () => {
       }
       expect(world.actors.filter((a) => a.kind === ADVENTURER)).toHaveLength(BERTHS);
       expect({ most, worst: most > 2 ? worst : -1 }).toEqual({ most: 2, worst: -1 });
+      expect(waiting).toBe(margin === "" ? 11 : 14);
     },
   );
+});
+
+describe("the walk home at the default margin", () => {
+  it("gets a crowd whose way home a pack bars aboard before lift-off", () => {
+    // City seed 155: when "turn back" takes charge, from about tick 5,400,
+    // 27 citizens are at a den with an elite, its pack and fodder on every
+    // way out, and walk_to(hold) finds no way through until the lift. With
+    // "turn back" above "strike" they stood there and all 27 were hauled
+    // aboard stripped. "cut a way home" has them strike what is in reach.
+    // If a change to the landing moves that crowd, the count of "cut a way
+    // home" says so: find another seed where a pack bars a way home.
+    const world = city(155);
+    const crowd = joins(BERTHS);
+    step(world, crowd.slice(0, 100));
+    let next = 100;
+    let cut = 0;
+    const winched: boolean[] = [];
+    const rule = (world.programs.deckhand?.rules ?? []).indexOf("cut a way home");
+    const citizens = new Set<number>();
+    // Through the landing and lift-off, to two ticks into the next cycle.
+    let lifted = -1;
+    while (lifted < 0 || world.tick < lifted + 2) {
+      if (lifted < 0 && cycleOf(world).count > 1) lifted = world.tick;
+      const join = world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [];
+      for (const e of step(world, join)) {
+        if (e.type === "winch") winched.push(e.stripped);
+        if (e.type === "decide" && e.rule === rule && citizens.has(e.actor)) cut++;
+      }
+      if (citizens.size < BERTHS)
+        for (const a of world.actors) if (a.kind === ADVENTURER) citizens.add(a.id);
+    }
+    expect(world.tick).toBeLessThan(10_000);
+    expect({ stripped: winched.filter(Boolean).length, cut: cut > 0 }).toEqual({
+      stripped: 0,
+      cut: true,
+    });
+  });
 });
 
 describe("the break and lift-off", () => {

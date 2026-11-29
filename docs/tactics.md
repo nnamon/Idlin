@@ -183,11 +183,11 @@ and a program that names one does not compile.
 | `danger`            | sensor | 2     | Ticks until an enemy's attack lands on tile (x, y), or 0 if none is coming.                                                                                                                                                                                                                                        |
 | `danger_here`       | sensor | 0     | Ticks until an enemy's attack lands where this actor stands, or 0.                                                                                                                                                                                                                                                 |
 | `attack`            | action | 2     | Wind up and strike towards (x, y): an adventurer with its weapon, in the nearest of eight directions; a monster in a line up, down, left or right.                                                                                                                                                                 |
-| `step_clear`        | action | 0     | Walk to the nearest tile no enemy attack is about to land on; an ally may be standing there.                                                                                                                                                                                                                       |
+| `step_clear`        | action | 0     | Walk to the nearest tile no enemy attack is about to land on. A citizen passes over tiles where two others stand still or are walking to stop.                                                                                                                                                                     |
 | `flee`              | action | 2     | Walk up to three tiles along the way that leads farthest from (x, y); five if it has to go round something that steps into the way and blocks it (a monster for an adventurer, an adventurer for a monster).                                                                                                       |
 | `threat_recovering` | sensor | 0     | Ticks after this one that the nearest enemy still needs to get its balance back after its last blow: 0 if it can act on the next tick, or if there is no enemy.                                                                                                                                                    |
-| `step_to`           | action | 2     | Take the first step of the way `walk_to` would go to tile (x, y). On a way round people more than 8 steps longer, take the steps up to where the rest of it is not.                                                                                                                                                |
-| `stalled`           | sensor | 0     | How many decisions in a row, up to 1000, chose to move (`walk_to`, `wander`, `step_clear`, `flee` or `step_to`) and found nowhere to go. 0 after any other decision.                                                                                                                                               |
+| `step_to`           | action | 2     | Take the first step of the way `walk_to` would go to tile (x, y); a citizen goes on past tiles where two others stand still or are walking to stop, short of a monster's reach unless that is (x, y). On a way round people more than 8 steps longer, take the steps up to where the rest of it is not.            |
+| `stalled`           | sensor | 0     | How many decisions in a row, up to 1000, chose to move (`walk_to`, `wander`, `step_clear`, `flee` or `step_to`) and found nowhere to go. A citizen's walk given up because two who stand still held it back counts as one. 0 after any other decision.                                                             |
 | `level`             | sensor | 1     | This adventurer's level, 1 to 99, in a skill: `melee`, `hitpoints`, `woodcutting`, `fishing` or `cooking`. 0 for anything else, and for a monster.                                                                                                                                                                 |
 | `xp`                | sensor | 1     | This adventurer's experience in a skill, as for `level`; 0 for anything else.                                                                                                                                                                                                                                      |
 | `bag_free`          | sensor | 0     | How many of the bag's 12 slots are empty.                                                                                                                                                                                                                                                                          |
@@ -324,7 +324,16 @@ otherwise -> walk_to(hold)
 ```
 
 Adventurers walk through each other, so nobody can hold a narrow way against
-the rest; monsters and adventurers cannot pass through each other. An actor
+the rest; monsters and adventurers cannot pass through each other. No more
+than two citizens with no walk left stand on one tile: one that stops where
+two others have stopped walks on to the nearest tile with room before its
+program decides again, unless monsters hem it in. A citizen's walk does not
+end on a tile where two others have stopped or are walking to stop, and
+`step_to` goes on past such a tile, so two who stand still in a narrow way
+hold nobody up. It does not go on past one into a monster's reach, unless
+that is the tile asked for: a third fighter behind two who strike from where
+they stand waits behind them. Citizens held up with a walk left still wait
+together on the tile behind whatever holds them. An actor
 that is walking already counts as standing on the tile it is stepping onto,
 and a blow lands on every enemy on a marked tile. A monster with no hitpoints
 left is gone. A citizen with none is carried aboard with full hitpoints and
@@ -366,7 +375,11 @@ through, so that the next `step_to` goes on round instead of back.
 `stance` picks how it fights (`gather` strikes what comes within reach,
 `fight` goes at any monster within 8 tiles, `careful` keeps 3 tiles clear),
 it turns back to the hold when `lift_eta < margin * 10 + way_home`, and its
-flag rules sit together under the ones that may hold an order. Otherwise it
+flag rules sit together under the ones that may hold an order. On the way
+home it strikes nothing unless a walk home got nowhere (`stalled` above 0)
+with a monster in reach: then the monster is in the way, and it strikes it
+("cut a way home"), so a pack that bars the way out of a pocket is fought
+through before the lift. Otherwise it
 walks about the deck and the landing: there is nothing on a landing to fight
 or work until slice pieces 3, 5 and 14.
 
