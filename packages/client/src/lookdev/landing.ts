@@ -489,6 +489,33 @@ function overShareAt(b: readonly number[], list: readonly number[], q: number): 
   return (w * h) / ((fx1 - fx0) * (fy1 - fy0));
 }
 
+/** A figure is measured for cover at this many points across and down (`shareUnder`). */
+const FIGURE_COLS = 6;
+const FIGURE_ROWS = 12;
+
+/**
+ * The share of the figure at `q` in a flat list that box `b` lies over, by the points the cover
+ * check samples, so that a number laid under a third of a figure is under a third by that check.
+ */
+function sampledShareAt(b: readonly number[], list: readonly number[], q: number): number {
+  if (overShareAt(b, list, q) === 0) return 0;
+  const fx0 = list[q] as number;
+  const fy0 = list[q + 1] as number;
+  const fx1 = list[q + 2] as number;
+  const fy1 = list[q + 3] as number;
+  let cols = 0;
+  for (let c = 0; c < FIGURE_COLS; c++) {
+    const x = lerp(fx0, fx1, (c + 0.5) / FIGURE_COLS);
+    if (x >= (b[0] as number) && x <= (b[2] as number)) cols++;
+  }
+  let rows = 0;
+  for (let r = 0; r < FIGURE_ROWS; r++) {
+    const y = lerp(fy0, fy1, (r + 0.5) / FIGURE_ROWS);
+    if (y >= (b[1] as number) && y <= (b[3] as number)) rows++;
+  }
+  return (cols * rows) / (FIGURE_COLS * FIGURE_ROWS);
+}
+
 /**
  * The numbers of a landing, each laid out once, when its blow lands (docs/art.md, section 10, and
  * the precedence on #371: a head, then its tag, then numbers, then bursts). A number starts over
@@ -626,7 +653,8 @@ class NumberLayout {
         const [x0, y0, x1, y1] = box;
         if (k.heads.meets(x0, y0, x1, y1) || k.hard.meets(x0, y0, x1, y1)) return false;
         const figs = k.figures.all;
-        if (k.figures.some(x0, y0, x1, y1, (q) => overShareAt(box, figs, q) > 1 / 3)) return false;
+        if (k.figures.some(x0, y0, x1, y1, (q) => sampledShareAt(box, figs, q) > 1 / 3))
+          return false;
         for (const o of live) {
           if (t - o.h.t >= NUMBER_LIFE || t < o.h.t) continue;
           const [ox, oy] = NumberLayout.at(o, k.f, t);
@@ -819,7 +847,7 @@ function shareUnder(
       }
     return n / (cols * rows);
   };
-  return { head: sample(head, 4, 5) > 0, share: sample(figure, 6, 12) };
+  return { head: sample(head, 4, 5) > 0, share: sample(figure, FIGURE_COLS, FIGURE_ROWS) };
 }
 
 /**

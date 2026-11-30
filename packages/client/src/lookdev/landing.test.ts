@@ -809,6 +809,18 @@ describe("every citizen out", () => {
     );
 });
 
+describe("a number laid beside a citizen", () => {
+  // At 24.8 s of the siege of 150 a crit lands beside citizen 3 covering 0.32 of its figure's box
+  // by area and 25 of the 72 points the cover check samples. It is laid by the points.
+  it("covers no more than a third of it by the cover check's measure", () => {
+    const scene = siege150();
+    scene.draw(new Draw(recorder()), 24.8);
+    const three = scene.covers().find((c) => c.i === 3);
+    expect(three).toBeDefined();
+    expect(three?.over.number.share).toBeLessThanOrEqual(1 / 3);
+  });
+});
+
 describe("the halves test", () => {
   it("passes on the expedition at 14 s and on the expedition at 150 at 10 s", () => {
     halves(expedition(), 14);
