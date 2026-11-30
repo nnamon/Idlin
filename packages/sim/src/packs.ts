@@ -10,7 +10,8 @@
 // whole pack goes for that citizen, and when the citizen leaves, goes down or
 // goes aboard, it breaks off and walks back. It walks only over its pocket:
 // its district and the gates of that district's passages. A den's pack comes
-// out by the mouth, or round its post, and never on or beside a citizen.
+// up at a free post in any pocket at its level, on the tick the den lets it
+// out, and never on or beside a citizen.
 
 import { linked, terrainOf, tileAt, walkable } from "./atlas.ts";
 import { attackAt } from "./brain.ts";
@@ -94,8 +95,10 @@ export interface DenState {
   queue: Queued[];
   /** Ticks between its turns, fixed at legs-plant; 0 when nothing was left inside. */
   readonly every: number;
-  /** The tick of its next turn. */
+  /** The tick its clock owes the next turn. */
   next: number;
+  /** Turns its clock has owed that no pack has taken yet: never more than the packs inside. */
+  owed: number;
   /** The tick its last pack came out, legs-plant at first. */
   last: number;
 }
@@ -319,6 +322,7 @@ export function layLanding(world: World, events: WorldEvent[]): void {
         queue,
         every,
         next: tick + every,
+        owed: 0,
         last: tick,
       };
     }),
@@ -326,13 +330,13 @@ export function layLanding(world: World, events: WorldEvent[]): void {
   };
   world.plate = plate;
   const occupied = occupancy(world);
+  const near = besideCitizens(world);
   for (const p of layout.standing) {
     const post = at(landing, p.tile, ox, oy);
     const kind = PACK_KINDS.indexOf(p.kind);
-    spawnPack(world, occupied, {
+    spawnPack(world, occupied, near, {
       kind,
       post,
-      from: post,
       pocket: pocketOf(p.tile),
       level: p.level,
       pay: p.pay,
@@ -389,8 +393,6 @@ function slotOf(kind: PackKind, post: Point, slot: number): Point {
 interface NewPack {
   readonly kind: number;
   readonly post: Point;
-  /** Where its monsters are put: the post, or a den's mouth. */
-  readonly from: Point;
   readonly pocket: number;
   readonly level: number;
   readonly pay: number;
@@ -399,10 +401,7 @@ interface NewPack {
   readonly den: number;
 }
 
-/** A den's pack comes out on tiles this many steps from its mouth at most, by the walk over its pocket. */
-export const MOUTH_STEPS = 3;
-
-/** The tiles on or beside a citizen on the ground, a king's move away: nothing comes out on them. */
+/** The tiles on or beside a citizen, a king's move away: no monster is put down on them. */
 function besideCitizens(world: World): Set<number> {
   const near = new Set<number>();
   for (const a of world.actors) {
@@ -414,66 +413,54 @@ function besideCitizens(world: World): Set<number> {
 }
 
 /**
- * Where a pack out of a den comes out: the free tiles nearest the den's
- * mouth, MOUTH_STEPS from it at most; or, if it does not fit there, its
- * places round its post, if they are all free. Never on or beside a citizen.
- * Null if it fits in neither, and then the den's turn passes.
+ * The landing tiles within two of a citizen, counting a diagonal step as
+ * one, marked 1: a post on one has a citizen on it, round it or beside those.
  */
-function denSpots(world: World, occupied: Occupied, made: NewPack): Point[] | null {
-  const kind = PACK_KINDS[made.kind] as PackKind;
-  const ranks = MEMBERS[kind];
-  const near = besideCitizens(world);
-  const mouth = nearFree(world, occupied, made.pocket, made.from, ranks, MOUTH_STEPS, near);
-  if (mouth.length === ranks.length) return mouth;
-  const taken = new Map<number, number>();
-  const spots: Point[] = [];
-  for (let slot = 0; slot < ranks.length; slot++) {
-    const rank = ranks[slot] as Rank;
-    const spot = slotOf(kind, made.post, slot);
-    const k = key(spot.x, spot.y);
-    const extra = taken.get(k) ?? 0;
-    const fits =
-      walkable(world.atlas, spot.x, spot.y) &&
-      inPocket(world, made.pocket, spot.x, spot.y) &&
-      !near.has(k) &&
-      roomFor(occupied, rank, spot.x, spot.y) &&
-      (extra === 0 ||
-        (rank === "fodder" && (occupied.fodder.get(k) ?? 0) + extra < FODDER_PER_TILE));
-    if (!fits) return null;
-    taken.set(k, extra + 1);
-    spots.push(spot);
+function nearCitizens(world: World, on: OnLanding): Uint8Array {
+  const { landing, ox, oy } = on;
+  const W = landing.width;
+  const H = landing.height;
+  const marked = new Uint8Array(W * H);
+  for (const a of world.actors) {
+    if (a.kind !== ADVENTURER) continue;
+    const lx = a.x + ox;
+    const ly = a.y + oy;
+    for (let y = Math.max(0, ly - 2); y <= Math.min(H - 1, ly + 2); y++)
+      for (let x = Math.max(0, lx - 2); x <= Math.min(W - 1, lx + 2); x++) marked[y * W + x] = 1;
   }
-  return spots;
+  return marked;
 }
 
 /**
- * Puts a pack's monsters down and gives the pack its id: when they are laid
- * on their post at legs-plant, each on its own place round it, or the free
- * tile of the pocket nearest the post; out of a den, where `denSpots` says.
- * Nothing is put on a tile someone stands on. False, with nothing put down,
- * if a pack out of a den does not fit.
+ * Puts a pack's monsters down on its post and gives the pack its id, as a
+ * pack laid there at legs-plant and a den's pack coming up there alike: each
+ * monster on its own place round the post, or the free tile of the pocket
+ * nearest the post. Nothing is put on a tile someone stands on, nor on one
+ * in `near`, the tiles on or beside a citizen.
  */
-function spawnPack(world: World, occupied: Occupied, made: NewPack): boolean {
+function spawnPack(
+  world: World,
+  occupied: Occupied,
+  near: ReadonlySet<number>,
+  made: NewPack,
+): void {
   const plate = world.plate as Plate;
   const kind = PACK_KINDS[made.kind] as PackKind;
   const ranks = MEMBERS[kind];
-  const fromDen = made.from !== made.post;
-  const spots = fromDen ? denSpots(world, occupied, made) : null;
-  if (fromDen && !spots) return false;
   const id = plate.nextPack++;
   const leader = world.nextActorId;
   ranks.forEach((rank, slot) => {
-    let spot: Point | undefined = spots ? spots[slot] : slotOf(kind, made.post, slot);
+    let spot: Point | undefined = slotOf(kind, made.post, slot);
     if (
-      !spots &&
-      (!spot ||
-        !walkable(world.atlas, spot.x, spot.y) ||
-        !inPocket(world, made.pocket, spot.x, spot.y) ||
-        !roomFor(occupied, rank, spot.x, spot.y))
+      !walkable(world.atlas, spot.x, spot.y) ||
+      !inPocket(world, made.pocket, spot.x, spot.y) ||
+      near.has(key(spot.x, spot.y)) ||
+      !roomFor(occupied, rank, spot.x, spot.y)
     )
-      spot = nearFree(world, occupied, made.pocket, made.post, [rank])[0];
-    // Laying leaves room round every post, so this is never reached; if it
-    // were, the monster would not be put down on top of someone.
+      spot = nearFree(world, occupied, made.pocket, made.post, [rank], near)[0];
+    // Laying leaves room round every post, and a den's post has nobody
+    // within two tiles, so this is never reached; if it were, the monster
+    // would not be put down on top of someone.
     if (!spot) return;
     const k = key(spot.x, spot.y);
     if (rank === "fodder") occupied.fodder.set(k, (occupied.fodder.get(k) ?? 0) + 1);
@@ -495,12 +482,11 @@ function spawnPack(world: World, occupied: Occupied, made: NewPack): boolean {
     target: 0,
     struck: [],
   });
-  return true;
 }
 
 /**
  * The tiles of `pocket` nearest `from` by the walk that have room for each
- * rank in turn, `most` steps from it at most, leaving out the tiles in `avoid`.
+ * rank in turn, leaving out the tiles in `avoid`.
  */
 function nearFree(
   world: World,
@@ -508,15 +494,13 @@ function nearFree(
   pocket: number,
   from: Point,
   ranks: readonly Rank[],
-  most = Number.POSITIVE_INFINITY,
-  avoid: ReadonlySet<number> = new Set(),
+  avoid: ReadonlySet<number>,
 ): Point[] {
   const { atlas } = world;
   const found: Point[] = [];
   const taken = new Map<number, number>();
   const seen = new Set<number>([key(from.x, from.y)]);
   const queue: Point[] = [from];
-  const depth: number[] = [0];
   let r = 0;
   for (let head = 0; head < queue.length && r < ranks.length; head++) {
     const here = queue[head] as Point;
@@ -539,8 +523,6 @@ function nearFree(
       r++;
       if (rank !== "fodder") break;
     }
-    const steps = (depth[head] as number) + 1;
-    if (steps > most) continue;
     for (const [dx, dy] of NEIGHBOURS) {
       const x = here.x + dx;
       const y = here.y + dy;
@@ -549,7 +531,6 @@ function nearFree(
         continue;
       seen.add(n);
       queue.push({ x, y });
-      depth.push(steps);
     }
   }
   return found;
@@ -585,77 +566,123 @@ function membersOf(world: World): Map<number, Actor[]> {
   return members;
 }
 
-/** The posts of a landing in world tiles, by pocket. */
-function postsByPocket(world: World): Map<number, Point[]> {
-  const { landing, ox, oy } = landingOf(world) as NonNullable<ReturnType<typeof landingOf>>;
-  const byPocket = new Map<number, Point[]>();
-  for (const t of plateGround(landing).posts) {
-    const d = landing.districtAt[t] as number;
-    const list = byPocket.get(d) ?? [];
-    list.push(at(landing, t, ox, oy));
-    byPocket.set(d, list);
-  }
-  return byPocket;
+/** A post of the landing, in world tiles, with its landing tile, its key, its pocket and its ground level. */
+interface Post extends Point {
+  readonly tile: number;
+  readonly key: number;
+  readonly pocket: number;
+  readonly ground: number;
 }
+const postLists = new WeakMap<Landing, readonly Post[]>();
 
-/** The posts of `pocket` that no pack holds. */
-function freePosts(world: World, posts: Map<number, Point[]>, pocket: number): Point[] {
-  const plate = world.plate as Plate;
-  const held = new Set<number>();
-  for (const p of plate.packs) if (p.pocket === pocket) held.add(key(p.x, p.y));
-  return (posts.get(pocket) ?? []).filter((p) => !held.has(key(p.x, p.y)));
+/** The landing's posts, in tile order, worked out once per landing. */
+function postsOf(on: OnLanding): readonly Post[] {
+  const { landing, ox, oy } = on;
+  let posts = postLists.get(landing);
+  if (!posts) {
+    const ground = plateGround(landing);
+    posts = ground.posts.map((t) => {
+      const p = at(landing, t, ox, oy);
+      return {
+        ...p,
+        tile: t,
+        key: key(p.x, p.y),
+        pocket: landing.districtAt[t] as number,
+        ground: ground.level[t] as number,
+      };
+    });
+    postLists.set(landing, posts);
+  }
+  return posts;
 }
 
 /**
- * The dens with a turn on this tick, the one whose last pack came out
- * longest ago first, then the lower den number. Each lets its next pack out
- * if the plate holds fewer than its room and 50 and its pocket has a free
- * post, counted again after each; otherwise the turn passes.
+ * The dens' part of a tick (docs/slice.md, section 1, dens). A den whose
+ * clock comes owes one more turn, never more than the packs inside. Then the
+ * dens that owe one go in turn, the one whose last pack came out longest ago
+ * first, then the lower den number, the plate counted again after each. Each
+ * lets its next pack out if the plate holds fewer than its room and 50 and a
+ * post in the pack's reach is free; otherwise the turn stays owed. A pack let
+ * out comes up on its post on this tick and holds it, so the next den finds
+ * it held.
  */
 function runDens(world: World, events: WorldEvent[]): void {
   const plate = world.plate as Plate;
-  const due = plate.dens
-    .map((den, n) => ({ den, n }))
-    .filter(({ den }) => den.queue.length > 0 && den.every > 0 && den.next <= world.tick);
-  if (due.length === 0) return;
-  due.sort((p, q) => p.den.last - q.den.last || p.n - q.n);
-  const on = landingOf(world) as NonNullable<ReturnType<typeof landingOf>>;
-  const gate = roomOfWorld(world) + DEN_GATE;
-  const posts = postsByPocket(world);
-  for (const { den, n } of due) {
+  const { tick } = world;
+  const due = new Set<number>();
+  plate.dens.forEach((den, n) => {
+    if (den.queue.length === 0 || den.every === 0 || den.next > tick) return;
     den.next += den.every;
-    const monsters = monstersOnPlate(world);
-    const turn = { type: "den", tick: world.tick, den: n, monsters } as const;
-    if (monsters >= gate) {
-      events.push({ ...turn, out: false, why: "cap" });
-      continue;
+    if (den.owed < den.queue.length) den.owed++;
+    due.add(n);
+  });
+  const owing = plate.dens
+    .map((den, n) => ({ den, n }))
+    .filter(({ den }) => den.owed > 0 && den.queue.length > 0);
+  if (owing.length === 0) return;
+  owing.sort((p, q) => p.den.last - q.den.last || p.n - q.n);
+  const on = landingOf(world) as OnLanding;
+  const gate = roomOfWorld(world) + DEN_GATE;
+  const posts = postsOf(on);
+  const held = new Set(plate.packs.map((p) => key(p.x, p.y)));
+  // Worked out once a tick, when first needed: citizens do not move while
+  // the dens take their turns.
+  let crowded: Uint8Array | undefined;
+  let walk: readonly number[] | undefined;
+  let occupied: Occupied | undefined;
+  let near: Set<number> | undefined;
+  let monsters = monstersOnPlate(world);
+  for (const { den, n } of owing) {
+    const counted = monsters;
+    let why: "" | "cap" | "post" = "";
+    if (monsters >= gate) why = "cap";
+    else {
+      const next = den.queue[0] as Queued;
+      // The reach: the posts of any pocket whose ground is within NEAR of
+      // the pack. The simulation has no front yet, so until the march, when
+      // the clock stops, the black holds none of a post's nine tiles. A post
+      // is free while no pack holds it and nobody stands on it, round it,
+      // or beside those.
+      crowded ??= nearCitizens(world, on);
+      const taken = crowded;
+      const free = posts.filter(
+        (p) => Math.abs(p.ground - next.level) <= NEAR && taken[p.tile] === 0 && !held.has(p.key),
+      );
+      if (free.length === 0) why = "post";
+      else {
+        walk ??= walkFromCitizens(world, on);
+        const post = farthest(walk, free);
+        occupied ??= occupancy(world);
+        near ??= besideCitizens(world);
+        const before = world.actors.length;
+        spawnPack(world, occupied, near, {
+          kind: next.kind,
+          post: { x: post.x, y: post.y },
+          pocket: post.pocket,
+          level: next.level,
+          pay: next.pay,
+          per: next.per,
+          owner: next.owner,
+          den: n,
+        });
+        monsters += world.actors.length - before;
+        held.add(post.key);
+        den.queue.shift();
+        den.owed--;
+        den.last = tick;
+      }
     }
-    const free = freePosts(world, posts, den.pocket);
-    if (free.length === 0) {
-      events.push({ ...turn, out: false, why: "post" });
-      continue;
-    }
-    const post = farthestFromCitizens(world, on, free);
-    const next = den.queue[0] as Queued;
-    const out = spawnPack(world, occupancy(world), {
-      kind: next.kind,
-      post,
-      from: { x: den.x, y: den.y },
-      pocket: den.pocket,
-      level: next.level,
-      pay: next.pay,
-      per: next.per,
-      owner: next.owner,
-      den: n,
-    });
-    if (!out) {
-      // Citizens crowd the mouth and the post: it waits for the next turn.
-      events.push({ ...turn, out: false, why: "crowd" });
-      continue;
-    }
-    den.queue.shift();
-    den.last = world.tick;
-    events.push({ ...turn, out: true, why: "" });
+    if (why === "" || due.has(n))
+      events.push({
+        type: "den",
+        tick,
+        den: n,
+        monsters: counted,
+        due: due.has(n),
+        out: why === "",
+        why,
+        owed: den.owed,
+      });
   }
 }
 
@@ -669,14 +696,10 @@ export function roomOfWorld(world: World): number {
 export const capOf = (world: World): number => roomOfWorld(world) + CAP;
 
 /**
- * Of `posts`, the one whose walk to the nearest citizen out on the plate is
- * longest; while nobody is out, the walk to the ramp. Then the lower tile.
+ * Steps from each landing tile to the nearest citizen out on the plate (on
+ * open ground, not aboard and not mending); while nobody is out, to the ramp.
  */
-function farthestFromCitizens(
-  world: World,
-  on: NonNullable<ReturnType<typeof landingOf>>,
-  posts: readonly Point[],
-): Point {
+function walkFromCitizens(world: World, on: OnLanding): readonly number[] {
   const { landing, ox, oy } = on;
   const ground = plateGround(landing);
   const W = landing.width;
@@ -688,18 +711,13 @@ function farthestFromCitizens(
     const i = (a.y + oy) * W + (a.x + ox);
     if (ground.open[i]) starts.push(i);
   }
-  const walk = starts.length === 0 ? ground.walk : walkFrom(W, landing.height, ground.open, starts);
-  let best = posts[0] as Point;
-  let bestKey = -2;
-  for (const p of posts) {
-    const i = (p.y + oy) * W + (p.x + ox);
-    const steps = walk[i] as number;
-    const bestI = (best.y + oy) * W + (best.x + ox);
-    if (steps > bestKey || (steps === bestKey && i < bestI)) {
-      best = p;
-      bestKey = steps;
-    }
-  }
+  return starts.length === 0 ? ground.walk : walkFrom(W, landing.height, ground.open, starts);
+}
+
+/** Of `posts`, in tile order, the one with the longest `walk`, then the lower tile. */
+function farthest(walk: readonly number[], posts: readonly Post[]): Post {
+  let best = posts[0] as Post;
+  for (const p of posts) if ((walk[p.tile] as number) > (walk[best.tile] as number)) best = p;
   return best;
 }
 
@@ -957,6 +975,7 @@ export const plateInts = (plate: Plate): number[] => [
     d.pocket,
     d.level,
     d.every,
+    d.owed,
     ...halvesOf(d.next),
     ...halvesOf(d.last),
     d.queue.length,
@@ -1003,8 +1022,9 @@ function postTilesOf(landing: Landing): PostTiles {
 /**
  * Whether a saved pack's post is one it could hold, with the pocket and den
  * that go with it: an elite at its den's mouth, a guard beside a chest,
- * shrine or wreck, and anything else on one of the landing's posts; a pack
- * out of a den in that den's pocket, within NEAR levels of it.
+ * shrine or wreck, and anything else on one of the landing's posts, in the
+ * post's pocket; a pack out of a den within NEAR levels of the den and of
+ * its post's ground.
  */
 function postFits(landing: Landing, p: PackState): boolean {
   const W = landing.width;
@@ -1018,7 +1038,8 @@ function postFits(landing: Landing, p: PackState): boolean {
   if (p.pocket !== landing.districtAt[tile]) return false;
   if (kind === "guard") return p.den === -1 && postTilesOf(landing).guarded.has(tile);
   if (!postTilesOf(landing).posts.has(tile)) return false;
-  return !den || (den.district === p.pocket && Math.abs(p.level - den.level) <= NEAR);
+  const ground = plateGround(landing).level[tile] as number;
+  return !den || (Math.abs(p.level - den.level) <= NEAR && Math.abs(p.level - ground) <= NEAR);
 }
 
 /**
@@ -1044,6 +1065,17 @@ export function plateFits(plate: Plate, actors: readonly Actor[]): boolean {
 
 /** Ticks between a den's turns at least: one with DEN_PACKS inside. */
 const FASTEST_DEN = Math.floor(DEN_SPAN / DEN_PACKS);
+
+/**
+ * The most a den on a clock of `every` can owe with `inside` packs left after
+ * `turns` turns. Its clock is DEN_SPAN over what it held at legs-plant, so it
+ * held at least floor(DEN_SPAN / (every + 1)) + 1 then, and each pack let out
+ * since took one of the turns.
+ */
+export function owedAtMost(every: number, turns: number, inside: number): number {
+  const atPlant = Math.floor(DEN_SPAN / (every + 1)) + 1;
+  return turns - Math.max(0, atPlant - inside);
+}
 
 /**
  * A saved plate read back for a world on the landing `landing` at `tick`,
@@ -1119,18 +1151,23 @@ export function readPlate(
     if (d.x !== mouth.x - ox || d.y !== mouth.y - oy || d.pocket !== mouth.district) return null;
     if (d.level !== mouth.level) return null;
     if (!isInt32(d.every) || d.every < 0 || d.every > DEN_SPAN) return null;
-    if (!tickLike(d.next) || !tickLike(d.last)) return null;
+    if (!tickLike(d.next) || !tickLike(d.last) || !isInt32(d.owed)) return null;
     if (!Array.isArray(d.queue) || d.queue.length > DEN_PACKS) return null;
-    const { every, next, last } = d;
+    const { every, next, last, owed } = d;
     // Its clock is fixed at legs-plant from what was inside then, which only
-    // shrinks; its turns fall on it, and its last pack came out on one.
+    // shrinks, and its turns fall on it. It owes no more than the packs
+    // inside, nor more than the turns its clock has had less the packs let
+    // out since; a pack comes out on any tick a post frees, but never after
+    // the den's next turn.
     if (last < plant || last > tick) return null;
+    if (owed < 0 || owed > d.queue.length) return null;
     if (every === 0) {
-      if (d.queue.length > 0 || next !== plant || last !== plant) return null;
+      if (d.queue.length > 0 || next !== plant || last !== plant || owed !== 0) return null;
     } else {
       if (every < FASTEST_DEN || d.queue.length * every > DEN_SPAN) return null;
-      if ((next - plant) % every !== 0 || (last - plant) % every !== 0) return null;
+      if ((next - plant) % every !== 0) return null;
       if (next <= last || next > tick + every) return null;
+      if (owed > owedAtMost(every, (next - plant) / every - 1, d.queue.length)) return null;
     }
     const queue: Queued[] = [];
     for (const q of d.queue as unknown[]) {
@@ -1155,6 +1192,7 @@ export function readPlate(
       queue,
       every: d.every,
       next: d.next,
+      owed,
       last: d.last,
     });
   }

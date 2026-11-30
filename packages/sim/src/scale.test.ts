@@ -116,7 +116,12 @@ describe("a tick at scale", () => {
     // 5): 4 ms on average in the dev container, with the plate held at its
     // room of 600 (see timeLanding). On a seed that lays its full room at 150
     // awake, 1,200 ticks began with 579 to 599 monsters: 2.2 to 2.3 ms on
-    // average over three runs, 5.3 to 7.3 ms at worst.
+    // average over three runs, 5.3 to 7.3 ms at worst. With dens that reach
+    // every pocket and owe the turns they cannot take (#470), where every den
+    // here owes a pack on every tick, three runs took 4.35 to 4.44 ms on
+    // average against 4.14 to 4.52 for the build before it, run back to back
+    // on one machine slower all round than for the figures above, and the
+    // gate's long run 3.31 ms.
     const ticks = LONG ? 1_200 : 100;
     const script = `import { timeLanding } from ${JSON.stringify(TESTING)};
 console.log(JSON.stringify(timeLanding(50, ${ticks}, true)));`;

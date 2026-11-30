@@ -5,10 +5,11 @@
 // posts and in dens and their pay, the part of what was laid that was killed,
 // the tick the last laid monster it could fight died, the experience it took
 // from the map's own packs and from everything, and its Arms at lift-off; for
-// each landing the dens' turns that passed on
-// the cap, for want of a post or for citizens crowding the mouth and the post;
-// the monsters on the plate each minute; and the far-ground rolls the strongest
-// citizen got. It is what plate.ts estimates, measured.
+// each landing the packs the dens let out and the turns they took late, by
+// what held the den on the tick the turn fell due (the cap, or no free post
+// in reach); the monsters on the plate each minute, and the fewest laid
+// monsters counted every tick from 4:00 to the sighting; and the far-ground
+// rolls the strongest citizen got. It is what plate.ts estimates, measured.
 //
 //   docker compose run --rm dev node packages/sim/scripts/landing-metrics.ts [seeds] [--out <path>]
 //
@@ -17,7 +18,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { LEGS_PLANT, liftAt } from "../src/cycle.ts";
+import { LEGS_PLANT, liftAt, SIGHTING } from "../src/cycle.ts";
 import { landingFor } from "../src/deck.ts";
 import type { Rank } from "../src/hit.ts";
 import type { CitySize, SizeClass } from "../src/landing.ts";
@@ -50,6 +51,8 @@ const SIZES: readonly (readonly [CitySize, SizeClass])[] = [
 ];
 /** Deckhand's `over`: the packs a citizen will fight are from its Arms less 9 to its Arms plus this. */
 const OVER = 10;
+/** 4:00 from 0:00, where the plate's every-tick lowest starts counting (decision 0045). */
+const FOUR = 2_400;
 /** Within this many tiles of an elite when it dies, a citizen gets its roll (docs/slice.md, section 3.2). */
 const ROLL_REACH = 6;
 
@@ -101,9 +104,19 @@ interface RunResult {
   stoodAtPlant: number;
   dens: number;
   inDensAtPlant: number;
-  denTurns: { out: number; passedCap: number; passedPost: number; passedCrowd: number };
+  /**
+   * Packs let out, and turns taken late: still owed at the end of the tick
+   * they fell due, because the plate was at its room and 50, or no post in
+   * the pack's reach was free. A turn that falls due while the den lets out
+   * one it owed from before counts under the reason of the den's last turn
+   * that fell due with nothing let out.
+   */
+  denTurns: { out: number; lateCap: number; latePost: number };
   /** Monsters on the plate at legs-plant and each 600 ticks after, to lift-off. */
   plateByMinute: number[];
+  /** The fewest laid monsters on the plate, counted every tick from 4:00 to the sighting, and the tick. */
+  leastFromFour: number;
+  leastAt: number;
   tiers: TierResult[];
   strongest: { arms: number; eliteRolls: number; farKills: number; farDrops: number };
 }
@@ -220,8 +233,12 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
 
   const strongestArms = Math.max(...tiers.map(([arms]) => arms));
   const strongest = { arms: strongestArms, eliteRolls: 0, farKills: 0, farDrops: 0 };
-  const denTurns = { out: 0, passedCap: 0, passedPost: 0, passedCrowd: 0 };
+  const denTurns = { out: 0, lateCap: 0, latePost: 0 };
+  /** What last held each den: "cap" or "post". */
+  const heldBy = plate.dens.map((): "cap" | "post" => "post");
   const plateByMinute: number[] = [];
+  let leastFromFour = Number.POSITIVE_INFINITY;
+  let leastAt = 0;
   const lift = liftAt(cycle);
   const onPlate = (): number => world.actors.filter((a) => a.kind !== ADVENTURER).length;
   plateByMinute.push(onPlate());
@@ -231,12 +248,20 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       world.tick > cycle.start + LEGS_PLANT
     )
       plateByMinute.push(onPlate());
-    for (const e of step(world)) {
+    const events = step(world);
+    const from = world.tick - cycle.start;
+    if (from >= FOUR && from <= SIGHTING) {
+      const laid = world.actors.reduce((n, a) => n + (a.pack > 0 ? 1 : 0), 0);
+      if (laid < leastFromFour) [leastFromFour, leastAt] = [laid, from];
+    }
+    for (const e of events) {
       if (e.type === "den") {
         if (e.out) denTurns.out++;
-        else if (e.why === "cap") denTurns.passedCap++;
-        else if (e.why === "post") denTurns.passedPost++;
-        else denTurns.passedCrowd++;
+        else heldBy[e.den] = e.why === "cap" ? "cap" : "post";
+        if (e.due && e.owed > 0) {
+          if (heldBy[e.den] === "cap") denTurns.lateCap++;
+          else denTurns.latePost++;
+        }
       }
       if (e.type === "experience") {
         const arms = tierOf.get(e.actor);
@@ -316,6 +341,8 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
     inDensAtPlant,
     denTurns,
     plateByMinute,
+    leastFromFour,
+    leastAt,
     tiers: results,
     strongest,
   };
@@ -351,13 +378,15 @@ const summary = SIZES.flatMap(([city, size]) =>
       inDensAtPlant: round(mean(these.map((r) => r.inDensAtPlant)), 1),
       denTurns: {
         out: round(mean(these.map((r) => r.denTurns.out)), 1),
-        passedCap: round(mean(these.map((r) => r.denTurns.passedCap)), 1),
-        passedPost: round(mean(these.map((r) => r.denTurns.passedPost)), 1),
-        passedCrowd: round(mean(these.map((r) => r.denTurns.passedCrowd)), 1),
+        lateCap: round(mean(these.map((r) => r.denTurns.lateCap)), 1),
+        latePost: round(mean(these.map((r) => r.denTurns.latePost)), 1),
       },
       plateByMinute: first.plateByMinute.map((_, i) =>
         round(mean(these.map((r) => r.plateByMinute[i] ?? 0))),
       ),
+      // The lowest of the landings' every-tick lowest from 4:00 to the sighting, and their mean.
+      leastFromFour: Math.min(...these.map((r) => r.leastFromFour)),
+      meanLeastFromFour: round(mean(these.map((r) => r.leastFromFour)), 1),
       tiers: first.tiers.map((tier, i) => {
         const of = (f: (t: TierResult) => number): number =>
           round(mean(these.map((r) => f(r.tiers[i] as TierResult))));

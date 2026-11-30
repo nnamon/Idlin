@@ -35,12 +35,14 @@ import {
   rampTiles,
 } from "./deck.ts";
 import { BIOMES, SIZE_CLASSES } from "./landing.ts";
+import { NEIGHBOURS, placeConstants } from "./map.ts";
 import { liftEta, NOT_SIGHTED } from "./orders.ts";
 import { pocketsAt } from "./packs.ts";
 import { createRng } from "./rng.ts";
 import { compileBots } from "./tactics.ts";
-import { campMonsters, shippedPrograms } from "./testing.ts";
+import { botSources, campMonsters, shippedPrograms } from "./testing.ts";
 import {
+  type Actor,
   ADVENTURER,
   aboard,
   actorAt as actorOn,
@@ -284,7 +286,8 @@ describe("the deck and the landing", () => {
       // held up with a walk left wait together behind whatever holds them,
       // most of them behind a monster on their next tile (#460). This keeps
       // that from getting worse unseen. Without #460 it is 13 at both
-      // margins.
+      // margins. At margin 0 it was 14 until dens let their packs out away
+      // from citizens (#470).
       let waiting = 0;
       while (world.tick < end) {
         const join = world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [];
@@ -309,44 +312,87 @@ describe("the deck and the landing", () => {
       }
       expect(world.actors.filter((a) => a.kind === ADVENTURER)).toHaveLength(BERTHS);
       expect({ most, worst: most > 2 ? worst : -1 }).toEqual({ most: 2, worst: -1 });
-      expect(waiting).toBe(margin === "" ? 11 : 14);
+      expect(waiting).toBe(11);
     },
   );
 });
 
 describe("the walk home at the default margin", () => {
-  it("gets a crowd whose way home a pack bars aboard before lift-off", () => {
-    // City seed 155: when "turn back" takes charge, from about tick 5,400,
-    // 27 citizens are at a den with an elite, its pack and fodder on every
-    // way out, and walk_to(hold) finds no way through until the lift. With
-    // "turn back" above "strike" they stood there and all 27 were hauled
-    // aboard stripped. "cut a way home" has them strike what is in reach.
-    // If a change to the landing moves that crowd, the count of "cut a way
-    // home" says so: find another seed where a pack bars a way home.
-    const world = city(155);
-    const crowd = joins(BERTHS);
-    step(world, crowd.slice(0, 100));
-    let next = 100;
-    let cut = 0;
+  // City seed 3, one citizen. On the tick "turn back" first takes charge
+  // (5,431) it is on the landing's ground, and four monsters that never move
+  // or strike are put on the four tiles round it, so walk_to(hold) finds no
+  // way out until it kills one. Seed 155 had 27 citizens at a den with its
+  // pack on every way out, until dens let their packs out away from
+  // citizens (#470) and nothing barred them there any more.
+  const DECKHAND = botSources().deckhand as string;
+  const CUT = /when lift_eta[^\n]*"cut a way home" ->\n {2}attack\(threat_x, threat_y\)\n/;
+  const walledIn = (deckhand: string) => {
+    const programs = {
+      ...CONTENT,
+      ...compileBots({ deckhand }, placeConstants(deckMap(1))),
+    };
+    const kinds = {
+      ...BEASTS.kinds,
+      post: { hp: 20, damage: 0, windup: 1, recovery: 0, reach: 1 },
+    };
+    const world = createCity(3, programs, kinds);
+    step(world, joins(1));
+    const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
+    const rules = world.programs.deckhand?.rules ?? [];
+    const back = rules.indexOf("turn back");
+    const cut = rules.indexOf("cut a way home");
+    let walled = -1;
+    let onGround = false;
+    let posts = 0;
+    let cuts = 0;
     const winched: boolean[] = [];
-    const rule = (world.programs.deckhand?.rules ?? []).indexOf("cut a way home");
-    const citizens = new Set<number>();
     // Through the landing and lift-off, to two ticks into the next cycle.
     let lifted = -1;
     while (lifted < 0 || world.tick < lifted + 2) {
       if (lifted < 0 && cycleOf(world).count > 1) lifted = world.tick;
-      const join = world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [];
-      for (const e of step(world, join)) {
+      for (const e of step(world)) {
         if (e.type === "winch") winched.push(e.stripped);
-        if (e.type === "decide" && e.rule === rule && citizens.has(e.actor)) cut++;
+        if (e.type !== "decide" || e.actor !== me.id) continue;
+        if (e.rule === cut) cuts++;
+        if (e.rule !== back || walled >= 0) continue;
+        walled = world.tick;
+        onGround =
+          me.moveTicksLeft === 0 && world.atlas.floor[tileAt(world.atlas, me.x, me.y)] !== 1;
+        const before = world.actors.length;
+        step(
+          world,
+          NEIGHBOURS.map(([dx, dy], i) => ({
+            type: "spawn" as const,
+            name: `Post${i}`,
+            program: "still",
+            kind: "post",
+            x: me.x + dx,
+            y: me.y + dy,
+          })),
+        );
+        posts = world.actors.length - before;
       }
-      if (citizens.size < BERTHS)
-        for (const a of world.actors) if (a.kind === ADVENTURER) citizens.add(a.id);
     }
-    expect(world.tick).toBeLessThan(10_000);
-    expect({ stripped: winched.filter(Boolean).length, cut: cut > 0 }).toEqual({
-      stripped: 0,
+    return { walled, onGround, posts, cut: cuts > 0, stripped: winched.filter(Boolean).length };
+  };
+
+  it("gets a citizen whose way home monsters bar aboard before lift-off, by cutting through", () => {
+    expect(DECKHAND).toMatch(CUT);
+    expect(walledIn(DECKHAND)).toEqual({
+      walled: 5431,
+      onGround: true,
+      posts: 4,
       cut: true,
+      stripped: 0,
+    });
+    // Without "cut a way home" it stands there on "turn back" and is hauled
+    // aboard stripped, so the four do bar its way.
+    expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
+      walled: 5431,
+      onGround: true,
+      posts: 4,
+      cut: false,
+      stripped: 1,
     });
   });
 });
@@ -526,6 +572,11 @@ describe("saving the city", () => {
     const city14 = snapshot(city()).replace(`"version":${SNAPSHOT_VERSION}`, '"version":14');
     expect(() => restore(city14, null, CONTENT, BEASTS.kinds)).toThrow(
       /version 14 is of a city whose monsters kept no record.*a new city starts/,
+    );
+    // Nor did a city of version 15 count the turns its dens owed.
+    const city15 = snapshot(city()).replace(`"version":${SNAPSHOT_VERSION}`, '"version":15');
+    expect(() => restore(city15, null, CONTENT, BEASTS.kinds)).toThrow(
+      /version 15 is of a city whose dens kept no count.*a new city starts/,
     );
   });
 

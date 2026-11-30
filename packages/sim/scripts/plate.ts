@@ -2444,6 +2444,11 @@ const levelAtHour = (at: readonly number[], hours: number): number => {
 // where that build's citizens took experience by the blow (before #454), and 100
 // to 140 fewer on 80 by 45 at 15, where the simulation's Arms-58 citizen
 // cannot kill its far ground. Read it for the difference between rules.
+// Section 1's rule as the simulation builds it (#470) reads lower than
+// here: on 80 by 45 at 150 its lowest, counted every tick from 4:00 to the
+// sighting, is 108 to 159 on `landing-metrics.ts` seeds 1 to 10, where the
+// row "any pocket, owed, comes up" reads 176 to 268 over 20 landings counted
+// every 5 ticks. The simulation has no front yet, so its dens see no black.
 //
 // The plate it reports counts what stands where it was laid or let out to:
 // packs at their posts, guards and elites. A pack walking from its den, or

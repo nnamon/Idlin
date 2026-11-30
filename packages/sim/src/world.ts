@@ -854,19 +854,22 @@ export type WorldEvent =
     }
   | {
       /**
-       * A den's turn came: it let its next pack out (`out`), or the turn
-       * passed because the plate was at its room and 50 (`cap`), its
-       * pocket had no free post (`post`), or the pack fitted neither by the
-       * mouth nor round its post clear of citizens (`crowd`).
+       * A den let its next pack out (`out`), or its clock owed it a turn
+       * (`due`) and nothing came out, because the plate was at its room and
+       * 50 (`cap`) or no post in the pack's reach was free (`post`).
        */
       readonly type: "den";
       readonly tick: number;
       /** The den, as an index into the landing's dens. */
       readonly den: number;
-      /** What the plate held when the turn was taken, before the pack it let out, if any. */
+      /** What the plate held when the den took its turn, before the pack it let out, if any. */
       readonly monsters: number;
+      /** Whether its clock owed it a turn on this tick. */
+      readonly due: boolean;
       readonly out: boolean;
-      readonly why: "" | "cap" | "post" | "crowd";
+      readonly why: "" | "cap" | "post";
+      /** The turns it still owes after this one. */
+      readonly owed: number;
     }
   | {
       /** A monster went home because the part of the day it came out for is over. */
@@ -2272,10 +2275,11 @@ export function hashStateAs(world: World, prints: Prints): string {
  * Version 13 was the walking city's first: the deck, the cycle and the
  * landing. 14 has the monsters laid on a landing: each actor's level, pack,
  * carry and place, the plate, and the landing's far level and extra dens.
- * 15 has the damage each citizen has done a monster (`dealt`). Snapshots
- * before 13 are of the camp world, and are refused.
+ * 15 has the damage each citizen has done a monster (`dealt`). 16 has the
+ * turns each den owes (`owed`). Snapshots before 13 are of the camp world,
+ * and are refused.
  */
-export const SNAPSHOT_VERSION = 15;
+export const SNAPSHOT_VERSION = 16;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -2541,6 +2545,7 @@ function savedFrom(data: unknown): Saved {
       typeof version === "number" && Number.isInteger(version) && version >= 1 && version < 13;
     // Version 13 cities have no laid monsters, and none may be laid mid-landing (decision 0041).
     // Version 14 monsters have no `dealt`, so their kills could not be split (decision 0043).
+    // Version 15 dens keep no count of the turns they owe (decision 0045).
     throw new SnapshotError(
       old
         ? `snapshot version ${version} is of the camp world, which this build no longer runs; a new city starts in its place`
@@ -2548,7 +2553,9 @@ function savedFrom(data: unknown): Saved {
           ? "snapshot version 13 is of a city before monsters were laid on its landings; a new city starts in its place"
           : version === 14
             ? "snapshot version 14 is of a city whose monsters kept no record of who damaged them; a new city starts in its place"
-            : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
+            : version === 15
+              ? "snapshot version 15 is of a city whose dens kept no count of the turns they owed; a new city starts in its place"
+              : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
     );
   }
   return { version, map, programs, byProgram, kinds, hash, state };

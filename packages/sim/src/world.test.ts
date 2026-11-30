@@ -90,7 +90,11 @@ describe("world", () => {
     // they struck goes down, so their Arms, and so their blows and the packs
     // they take on, are lower than when every hitpoint paid; and by `dealt` in
     // what version 15 hashes. Hashed as version 14 it is 494609818b45fdd4.
-    expect(hashWorld(run(city, 4000))).toBe("93ee399db13c44a0");
+    // Changed by dens reaching every pocket at their packs' level (#470): a
+    // pack comes up at its post on any tick a post in its reach is free, and
+    // a turn it cannot take stays owed; and by each den's `owed` in what
+    // version 16 hashes. Hashed without it it is 7cf3f8cac4694f03.
+    expect(hashWorld(run(city, 4000))).toBe("f4000feaff6594eb");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

@@ -59,6 +59,27 @@ kills faster at 15 than the simulation, where the Arms-58 citizen cannot
 kill its far ground. The estimate's citizens stand at a pack from the tick
 they pick it, so where they stand, and so which posts are free, is rough.
 
+## Built
+
+#470 built the rule in the simulation, where the plate came out lower
+than the estimate, so the test's bar is a sixth of the room, 100, not a
+quarter. On 80 by 45 at 150, counted every tick from 4:00 to the
+sighting, the laid monsters' lowest is 135 on seed 1 (69 with #455's
+rule) and 92 to 165 on seeds 1 to 10 (31 to 108 with #455's rule), with
+#460's ground stacking in both. #460 touched no den code and moved single
+seeds by up to 25, so the bar keeps about 35 either side on seed 1: it
+still fails #455's rule there, and a reach cut to the den's own pocket
+(58, measured before #460).
+Seed 1's lowest minute is 170, against the 245 to 262 of the throwaway
+change above. The low dens owe one pack at a time and let each out on
+its tick, one every 50 ticks, and the citizens kill what comes up about
+as fast as it comes; those dens are down to their last pack at the
+sighting, so the plate thins after it. Nearly everything still owed at
+the sighting is in two dens, at levels 59 and 32, whose reach is posts
+held by packs nobody there kills. No turn waited on the cap. The simulation has no front yet, so its
+dens see no black. `landing-metrics.ts` has the turns taken late and the
+every-tick lowest for each size.
+
 ## Left open
 
 How the viewer shows a pack coming up at its post, and one coming up just

@@ -104,5 +104,6 @@ describe("three cycles of the city with the 150-chatter crowd", () => {
       while (resumed.tick < tick + AHEAD) step(resumed, log.get(resumed.tick) ?? []);
       expect([tick, hashWorld(resumed)]).toEqual([tick, hash]);
     }
-  });
+    // Three cycles at 150 take 15 s on a usual runner and over 20 s on a slow one.
+  }, 60_000);
 });
