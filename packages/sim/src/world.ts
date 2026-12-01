@@ -18,7 +18,7 @@ import {
   walkable,
 } from "./atlas.ts";
 import { BAG_SLOTS, emptyBag, emptyBank, GOODS, MAX_BANKED } from "./bag.ts";
-import { full, MAX_STALLED, settle, think, wayTo } from "./brain.ts";
+import { danger, full, MAX_STALLED, makeWay, settle, think, waitingOn, wayTo } from "./brain.ts";
 import {
   type BEATS,
   type BeatSpan,
@@ -2005,22 +2005,36 @@ export function addMonster(
 }
 
 /**
- * One of the citizens standing still on the next tile of `actor`'s walk, if
- * PER_TILE of them do and `actor` could not walk on from there: its walk ends
- * there, or someone bars the step after. Citizens pass through each other,
- * but one does not step onto a full tile to be held up on it (#460).
+ * One of the citizens waiting on the next tile of `actor`'s walk, standing
+ * still or held up with a walk left (see `waitingOn`), if PER_TILE of them do
+ * and `actor` could not walk on from there: its walk ends there, someone bars
+ * the step after, or the tile after is full too and it could not walk on from
+ * that one, looking no more than HELD_LOOK tiles on. Citizens pass through
+ * each other, but one does not step onto a full tile to be held up on it, so
+ * a crowd held at a monster queues PER_TILE to a tile (#460, #472).
+ *
+ * A citizen with an enemy's blow about to land on its own tile is never held
+ * here: stepping out of the blow (`step_clear`, or any walk) comes first.
+ * Past HELD_LOOK full tiles the look gives out and the walker steps onto the
+ * nearest of them anyway. If the queue really is that long, it is held up
+ * there as a third and makes way (brain.ts, makeWay).
  */
 function heldAt(world: World, actor: Actor): Actor | undefined {
-  const [next, after] = actor.path;
-  if (actor.kind !== ADVENTURER || !next || !full(world, actor, next.x, next.y)) return undefined;
-  if (after && !blockerAt(world, after.x, after.y, actor)) return undefined;
-  return firstAt(
-    gridOf(world),
-    next.x,
-    next.y,
-    (other) => other.kind === ADVENTURER && other.path.length === 0 && other.moveTicksLeft === 0,
-  );
+  const { path } = actor;
+  const next = path[0];
+  if (actor.kind !== ADVENTURER || !next) return undefined;
+  const there = waitingOn(world, actor, next.x, next.y);
+  if (there.length < PER_TILE) return undefined;
+  if (danger(world, actor, actor.x, actor.y) > 0) return undefined;
+  for (let i = 1; i <= HELD_LOOK; i++) {
+    const after = path[i];
+    if (!after || blockerAt(world, after.x, after.y, actor)) return there[0];
+    if (waitingOn(world, actor, after.x, after.y).length < PER_TILE) return undefined;
+  }
+  return undefined;
 }
+/** How many full tiles on a citizen looks for what holds the walk up (see heldAt). */
+const HELD_LOOK = 8;
 
 function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   // Frozen stock still: nothing it was doing goes on.
@@ -2064,13 +2078,32 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
       actor.blocked = 0;
       return;
     }
-    // A citizen held back by citizens who stand still (see heldAt) and giving
-    // its walk up got nowhere, as one whose walk_to finds nowhere nearer does,
-    // so `stalled` counts it and its next walk goes round however far.
+    // A third held up here makes way, then comes back the same way and is
+    // held where it stands until there is room ahead. Made way one step, it
+    // is held on that tile and its patience runs on. Made way further, its
+    // next step there is an ordinary one, which sets `blocked` back to 0, so
+    // its patience starts again where it is held.
+    const aside = makeWay(world, actor);
+    if (aside.length > 0) {
+      const back = aside.slice(0, -1).reverse();
+      setPath(world, actor, [...aside, ...back, { x: actor.x, y: actor.y }, ...actor.path]);
+      walkOn(world, actor, aside[0] as Point);
+      return;
+    }
+    // A citizen held back by two who stand still with nothing beyond them
+    // (see heldAt) and giving its walk up got nowhere, as one whose walk_to
+    // finds nowhere nearer does, so `stalled` counts it and its next walk goes
+    // round however far. One held back by others held up with a walk left, or
+    // by a queue, waits on a monster as they do, and does not count.
+    const after = actor.path[1];
+    const still =
+      !blocker &&
+      full(world, actor, next.x, next.y) &&
+      (!after || blockerAt(world, after.x, after.y, actor) !== undefined);
     const giveUp = (): void => {
       setPath(world, actor, []);
       actor.blocked = 0;
-      if (!blocker) actor.stalled = Math.min(MAX_STALLED, actor.stalled + 1);
+      if (still) actor.stalled = Math.min(MAX_STALLED, actor.stalled + 1);
     };
     actor.blocked++;
     if (actor.blocked === BLOCKED_PATIENCE_TICKS) {
@@ -2092,10 +2125,15 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     }
     return;
   }
-  stepOff(world, actor);
   // A walk that has been re-routed once stays marked as such until the next decision.
   actor.blocked =
-    actor.blocked >= BLOCKED_PATIENCE_TICKS && actor.path.length > 0 ? BLOCKED_PATIENCE_TICKS : 0;
+    actor.blocked >= BLOCKED_PATIENCE_TICKS && actor.path.length > 1 ? BLOCKED_PATIENCE_TICKS : 0;
+  walkOn(world, actor, next);
+}
+
+/** Takes the first step of `actor`'s walk, onto `next`. */
+function walkOn(world: World, actor: Actor, next: Point): void {
+  stepOff(world, actor);
   stepOnto(world, actor, next.x, next.y);
   // A step of its own leaves a knocked body square on its tile again.
   actor.knockX = 0;

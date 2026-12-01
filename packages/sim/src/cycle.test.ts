@@ -282,12 +282,12 @@ describe("the deck and the landing", () => {
       const end = 8850 + LIFT_TICKS + LEGS_PLANT + 600;
       let most = 0;
       let worst = -1;
-      // Citizens on a ground tile and not mid-step, walk or no walk: those
-      // held up with a walk left wait together behind whatever holds them,
-      // most of them behind a monster on their next tile (#460). This keeps
-      // that from getting worse unseen. Without #460 it is 13 at both
-      // margins. At margin 0 it was 14 until dens let their packs out away
-      // from citizens (#470).
+      // Citizens on a ground tile and not mid-step, walk or no walk. Those
+      // held up with a walk left, most of them behind a monster on their
+      // next tile, queue two to a tile and make way for each other (#472),
+      // but now and then three or four are on one tile not stepping. This
+      // keeps that from getting worse unseen. Without #460 it is 13 at both
+      // margins; without #472 it is 11 at both.
       let waiting = 0;
       while (world.tick < end) {
         const join = world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [];
@@ -312,7 +312,7 @@ describe("the deck and the landing", () => {
       }
       expect(world.actors.filter((a) => a.kind === ADVENTURER)).toHaveLength(BERTHS);
       expect({ most, worst: most > 2 ? worst : -1 }).toEqual({ most: 2, worst: -1 });
-      expect(waiting).toBe(11);
+      expect(waiting).toBe(4);
     },
   );
 });

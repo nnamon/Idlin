@@ -76,8 +76,13 @@ describe("a tick at scale", () => {
     // where two others have stopped or are stopping. It was 65ba12e81a8cef8d.
     // With step_to going on past such tiles it was 0a22561ef16428e3; that it
     // stops short of a monster's reach on the way changed it again, and still
-    // none stand more than two to a tile.
-    expect(hashWorld(world)).toBe("69b6b78bd2a1094a");
+    // none stand more than two to a tile. It was 69b6b78bd2a1094a until
+    // residents held up with a walk left counted towards a tile's two as well
+    // (#472): a walker no longer steps onto a tile where two wait if it could
+    // not walk on from there, and a third held up on a tile makes way. With
+    // that it was 1bb77c7f16a2675a, until a resident with a blow about to
+    // land on its own tile was no longer held back by waiting residents.
+    expect(hashWorld(world)).toBe("9b195a470e7245f6");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every
@@ -92,12 +97,13 @@ describe("a tick at scale", () => {
     // experience by the kill (#454) more monsters live longer, so the grid is
     // asked about 18% more bodies, and the walks barely change. With walks
     // that stop short of full tiles and residents walking on from them
-    // (#460), the field and search tiles are up by under 3%.
+    // (#460), the field and search tiles are up by under 3%. With held
+    // walkers queueing and making way (#472) they are down by under 2%.
     expect(workOf(world)).toEqual({
-      fieldTiles: 924_929,
-      fields: 3_384,
-      searchTiles: 137_094,
-      actors: 1_354_219,
+      fieldTiles: 910_040,
+      fields: 3_409,
+      searchTiles: 134_588,
+      actors: 1_352_481,
     });
   });
 

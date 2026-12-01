@@ -5,15 +5,23 @@ import { describe, expect, it } from "vitest";
 import { tileAt } from "./atlas.ts";
 import { parseMap, type TileMap } from "./map.ts";
 import { compileBots } from "./tactics.ts";
-import { type Actor, ADVENTURER, createWorld, type Input, step, type World } from "./world.ts";
+import {
+  type Actor,
+  ADVENTURER,
+  BLOCKED_PATIENCE_TICKS,
+  createWorld,
+  type Input,
+  step,
+  type World,
+} from "./world.ts";
 
-/** A map from rows of `.` (grass) and `#` (rock). */
+/** A map from rows of `.` (grass), `#` (rock), `d` (deck) and `r` (ramp). */
 function map(rows: string[]): TileMap {
   return parseMap({
     name: "ground",
     width: (rows[0] as string).length,
     height: rows.length,
-    legend: { ".": "grass", "#": "rock" },
+    legend: { ".": "grass", "#": "rock", d: "deck", r: "ramp" },
     rows,
     places: {},
   });
@@ -21,6 +29,9 @@ function map(rows: string[]): TileMap {
 
 // Something that stands in the way and never moves.
 const KINDS = { boulder: { hp: 100, damage: 0, windup: 1, recovery: 0, reach: 1 } };
+
+// A monster that bites whoever is beside it.
+const BITER = "when threat_distance <= 1 -> attack(threat_x, threat_y)\notherwise -> wait(5)";
 
 const go = (call: string, x: number, y: number): string =>
   `when distance(${x}, ${y}) > 0 -> ${call}(${x}, ${y})\notherwise -> wait(50)`;
@@ -60,6 +71,44 @@ function twoInTheWay(tiles: TileMap, y: number, walker: string): World {
   // Birch onto Ash's tile, as if it had stopped there too.
   Object.assign(world.actors[1] as Actor, { x: 6, fromX: 6 });
   return world;
+}
+
+/**
+ * A world on `tiles` with a boulder on (9, y) and three citizens on (8, y),
+ * each about to walk east into it, and two citizens standing still on each
+ * of the tiles in `pairs` along row y. The three come after the pairs in
+ * update order, so the third of them is the one held up as a third. The
+ * boulder is spawned on `rockFrom`, which is (9, y) unless that is deck,
+ * where no monster is spawned, and put on (9, y).
+ */
+function threeAtABoulder(
+  tiles: TileMap,
+  y: number,
+  pairs: readonly number[],
+  rockFrom = { x: 9, y },
+): { world: World; three: Actor[] } {
+  const programs = compileBots({ stay: "otherwise -> wait(100)", biter: BITER });
+  const world = createWorld(tiles, 1, programs, {
+    ...KINDS,
+    biter: { hp: 1000, damage: 3, windup: 6, recovery: 3, reach: 1 },
+  });
+  const inputs: Input[] = [
+    { type: "spawn", name: "Rock", program: "stay", ...rockFrom, kind: "boulder" },
+  ];
+  // Each spawned on a tile of its own, then put where it belongs.
+  const xs = [...pairs.flatMap((x) => [x, x]), 8, 8, 8];
+  for (let i = 0; i < xs.length; i++)
+    inputs.push({ type: "spawn", name: `C${i}`, program: "stay", x: i < 8 ? 1 + i : 2 + i, y });
+  step(world, inputs);
+  Object.assign(world.actors[0] as Actor, { x: 9, y, fromX: 9, fromY: y });
+  const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
+  citizens.forEach((a, i) => {
+    const x = xs[i] as number;
+    Object.assign(a, { x, y, fromX: x, fromY: y, wait: 1000, path: [] });
+  });
+  const three = citizens.slice(-3);
+  for (const a of three) a.path = [9, 10, 11].map((x) => ({ x, y }));
+  return { world, three };
 }
 
 describe("two to a tile on the ground", () => {
@@ -139,6 +188,224 @@ describe("two to a tile on the ground", () => {
     // Its next walk_to goes round them however far, as after one that got nowhere.
     expect(walker.stalled).toBe(1);
   });
+
+  it("a citizen held back by a queue does not count as stalled when it gives its walk up", () => {
+    // Ash and Birch stand on (6, 1) and a boulder shuts the corridor at (7, 1).
+    // Elm and Fir are held up behind them on (5, 1), and Walker behind those on (4, 1).
+    const programs = compileBots({ stay: "otherwise -> wait(100)" });
+    const world = createWorld(CORRIDOR, 1, programs, KINDS);
+    step(world, [
+      { type: "spawn", name: "Ash", program: "stay", x: 6, y: 1 },
+      { type: "spawn", name: "Birch", program: "stay", x: 8, y: 1 },
+      { type: "spawn", name: "Walker", program: "stay", x: 4, y: 1 },
+      { type: "spawn", name: "Rock", program: "stay", x: 7, y: 1, kind: "boulder" },
+      { type: "spawn", name: "Elm", program: "stay", x: 5, y: 1 },
+      { type: "spawn", name: "Fir", program: "stay", x: 9, y: 1 },
+    ]);
+    const [, birch, walker, , elm, fir] = world.actors as [
+      Actor,
+      Actor,
+      Actor,
+      Actor,
+      Actor,
+      Actor,
+    ];
+    Object.assign(birch, { x: 6, fromX: 6 });
+    const walk = [6, 7, 8].map((x) => ({ x, y: 1 }));
+    Object.assign(elm, { wait: 1000, path: [...walk] });
+    Object.assign(fir, { x: 5, fromX: 5, wait: 1000, path: [...walk] });
+    // The two are held up before Walker sets off.
+    step(world);
+    step(world);
+    Object.assign(walker, { wait: 1000, path: [{ x: 5, y: 1 }, ...walk] });
+    let gaveUp = -1;
+    while (world.tick < 100 && gaveUp < 0) {
+      step(world);
+      expect(walker.x).toBe(4);
+      if (walker.path.length === 0) gaveUp = world.tick;
+    }
+    expect(gaveUp).toBeGreaterThan(0);
+    // The two behind Ash and Birch count, as in #471; the one behind them does not.
+    expect([elm.stalled, fir.stalled, walker.stalled]).toEqual([1, 1, 0]);
+  });
+
+  it("a crowd coming up in pairs behind a monster queues two to a tile", () => {
+    // Three pairs on (3, 1), (2, 1) and (1, 1) walk east one pair at a time,
+    // 8 ticks apart, to a boulder on (9, 1). Each pair comes up behind the
+    // pair before, already held up, and stops short of it. When only
+    // citizens standing still filled a tile, the second pair walked onto the
+    // first pair's tile and four waited there.
+    const programs = compileBots({ stay: "otherwise -> wait(100)" });
+    const world = createWorld(CORRIDOR, 1, programs, KINDS);
+    const inputs: Input[] = [
+      { type: "spawn", name: "Rock", program: "stay", x: 9, y: 1, kind: "boulder" },
+    ];
+    for (let i = 0; i < 6; i++)
+      inputs.push({ type: "spawn", name: `C${i}`, program: "stay", x: 2 + i, y: 1 });
+    step(world, inputs);
+    const crowd = world.actors.filter((a) => a.kind === ADVENTURER);
+    crowd.forEach((a, i) => {
+      const x = 3 - Math.floor(i / 2);
+      Object.assign(a, { x, fromX: x, wait: 1000 });
+    });
+    let most = 0;
+    let held = 0;
+    for (let t = 0; t < 120; t++) {
+      if (t % 8 === 0 && t < 24)
+        crowd.slice(t / 4, t / 4 + 2).forEach((a) => {
+          a.path = [];
+          for (let x = a.x + 1; x <= 10; x++) a.path.push({ x, y: 1 });
+        });
+      step(world);
+      most = Math.max(most, crowding(world).notStepping);
+      held = Math.max(held, crowd.filter((a) => a.path.length > 0 && a.blocked > 0).length);
+    }
+    // Two pairs at a time were held up with their walks left, two to a tile.
+    expect({ most, held }).toEqual({ most: 2, held: 4 });
+  });
+
+  it.each([
+    ["has room three steps off", [6, 7], 5],
+    ["has room only four steps off", [5, 6, 7], 8],
+  ] as const)(
+    "a third held up at a monster makes way no more than three steps, when the corridor %s",
+    (_, pairs, to) => {
+      // Three walking east are held up together on (8, 1) by the boulder on
+      // (9, 1), and two stand still on each tile of `pairs` behind them.
+      // Watched until the first two run out of patience: three steps take
+      // the third to (5, 1) on the ninth tick.
+      const { world, three } = threeAtABoulder(CORRIDOR, 1, pairs);
+      const third = three[2] as Actor;
+      let furthest = 8;
+      for (let t = 1; t < BLOCKED_PATIENCE_TICKS; t++) {
+        step(world);
+        furthest = Math.min(furthest, third.x);
+        for (const a of three.slice(0, 2)) expect(a.x).toBe(8);
+      }
+      expect(furthest).toBe(to);
+    },
+  );
+
+  it("a third held up at a monster does not make way onto a tile a blow is about to land on", () => {
+    // Three held up on (8, 1) by the boulder on (9, 1). Bait stands on (7, 1),
+    // and a biter below it on (7, 2) is winding up a bite at it. (7, 1) has
+    // room for one more but is about to be hit, so the third makes way to
+    // (6, 1).
+    const tiles = map([
+      "################",
+      "#..............#",
+      "#######.########",
+      "################",
+    ]);
+    const { world, three } = threeAtABoulder(tiles, 1, []);
+    const third = three[2] as Actor;
+    const walks = three.map((a) => a.path);
+    for (const a of three) a.path = [];
+    step(world, [
+      { type: "spawn", name: "Bait", program: "stay", x: 7, y: 1 },
+      { type: "spawn", name: "Bite", program: "biter", x: 7, y: 2, kind: "biter" },
+    ]);
+    while (world.marks.length === 0 && world.tick < 50) step(world);
+    expect(world.marks.map((m) => [m.x, m.y])).toEqual([[7, 1]]);
+    three.forEach((a, i) => {
+      a.path = walks[i] as typeof a.path;
+    });
+    step(world);
+    expect([third.x, third.path.at(0)]).toEqual([7, { x: 6, y: 1 }]);
+  });
+
+  it("a third held up on the deck makes way on the deck only", () => {
+    // Three held up on deck tile (8, 1) by the boulder on (9, 1), two standing
+    // still on each deck tile within three steps behind them. The ramp below
+    // (8, 1) has room, but a citizen that steps off the deck late is left
+    // outside at lift-off, so the third stays where it is.
+    const tiles = map([
+      "################",
+      "#dddddddddddddd#",
+      "########r#######",
+      "#..............#",
+      "################",
+    ]);
+    const { world, three } = threeAtABoulder(tiles, 1, [5, 6, 7], { x: 9, y: 3 });
+    expect(world.actors[0]?.kind).toBe("boulder");
+    for (let t = 1; t < BLOCKED_PATIENCE_TICKS; t++) {
+      step(world);
+      for (const a of three) expect([a.x, a.y]).toEqual([8, 1]);
+    }
+  });
+
+  it("a citizen steps out of a blow though two held up with a walk left wait on the tile it steps to", () => {
+    // A biter on (5, 1) bites at Dodger on (5, 2), which has rock either side.
+    // Its way out is (5, 3), where Hale and Hart are held up by the boulder on
+    // (6, 3) with their walks left.
+    const tiles = map([
+      "################",
+      "#..............#",
+      "#####.##########",
+      "#..............#",
+      "################",
+    ]);
+    const programs = compileBots({
+      stay: "otherwise -> wait(100)",
+      dodger: "when danger_here > 0 -> step_clear\notherwise -> wait(1)",
+      biter: "when threat_distance <= 1 -> attack(threat_x, threat_y)\notherwise -> wait(5)",
+    });
+    const kinds = { ...KINDS, biter: { hp: 1000, damage: 3, windup: 6, recovery: 3, reach: 1 } };
+    const world = createWorld(tiles, 1, programs, kinds);
+    step(world, [
+      { type: "spawn", name: "Rock", program: "stay", x: 6, y: 3, kind: "boulder" },
+      { type: "spawn", name: "Hale", program: "stay", x: 5, y: 3 },
+      { type: "spawn", name: "Hart", program: "stay", x: 5, y: 1 },
+      { type: "spawn", name: "Dodger", program: "dodger", x: 5, y: 2 },
+    ]);
+    const [, hale, hart, dodger] = world.actors as [Actor, Actor, Actor, Actor];
+    Object.assign(hale, { wait: 0, path: [{ x: 6, y: 3 }] });
+    Object.assign(hart, { x: 5, y: 3, fromX: 5, fromY: 3, wait: 0, path: [{ x: 6, y: 3 }] });
+    // The two are held up before the monster comes.
+    step(world);
+    step(world);
+    step(world, [{ type: "spawn", name: "Bite", program: "biter", x: 5, y: 1, kind: "biter" }]);
+    const full = dodger.hp;
+    for (let i = 0; i < 16; i++) step(world);
+    expect(dodger.hp).toBe(full);
+  });
+
+  it.each([
+    ["corridor", CORRIDOR, 1],
+    ["field", FIELD, 4],
+  ] as const)(
+    "a crowd walking in step behind a monster on its next tile queues two to a tile, in a %s",
+    (_, tiles, y) => {
+      // Six on (2, y) walk east along row y in step, and a boulder stands on
+      // (9, y), on their way. Without #472 all six were held up on (8, y), with
+      // their walks left, until they gave them up 20 ticks later.
+      const programs = compileBots({ stay: "otherwise -> wait(100)" });
+      const world = createWorld(tiles, 1, programs, KINDS);
+      const inputs: Input[] = [
+        { type: "spawn", name: "Rock", program: "stay", x: 9, y, kind: "boulder" },
+      ];
+      for (let i = 0; i < 6; i++)
+        inputs.push({ type: "spawn", name: `C${i}`, program: "stay", x: 3 + i, y });
+      step(world, inputs);
+      const crowd = world.actors.filter((a) => a.kind === ADVENTURER);
+      for (const a of crowd)
+        Object.assign(a, {
+          x: 2,
+          fromX: 2,
+          wait: 0,
+          path: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((x) => ({ x, y })),
+        });
+      let most = 0;
+      let held = 0;
+      while (world.tick < 120) {
+        step(world);
+        most = Math.max(most, crowding(world).notStepping);
+        if (crowd.some((a) => a.path.length > 0 && a.moveTicksLeft === 0 && a.blocked > 0)) held++;
+      }
+      // They were held up with their walks left, two to a tile at most.
+      expect({ most, held: held > 0 }).toEqual({ most: 2, held: true });
+    },
+  );
 
   it("a crowd held up by a monster that shuts a corridor waits two to a tile", () => {
     // 18 in the room on the left are sent past the boulder at (25, 2). The

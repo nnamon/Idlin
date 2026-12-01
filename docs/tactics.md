@@ -332,8 +332,14 @@ end on a tile where two others have stopped or are walking to stop, and
 `step_to` goes on past such a tile, so two who stand still in a narrow way
 hold nobody up. It does not go on past one into a monster's reach, unless
 that is the tile asked for: a third fighter behind two who strike from where
-they stand waits behind them. Citizens held up with a walk left still wait
-together on the tile behind whatever holds them. An actor
+they stand waits behind them. Citizens held up with a walk left, most often
+by a monster on the next tile, count towards a tile's two as well: one does
+not step onto a tile where two already wait if it could not walk on from
+there, so a held crowd queues back two to a tile, and a third held up on a
+tile steps to the nearest tile with room no more than three steps off, then
+comes back the same way when there is room. A citizen with a blow about to
+land on its own tile is never held back by waiting citizens, so they don't
+keep a `step_clear` in the blow. An actor
 that is walking already counts as standing on the tile it is stepping onto,
 and a blow lands on every enemy on a marked tile. A monster with no hitpoints
 left is gone. A citizen with none is carried aboard with full hitpoints and

@@ -170,7 +170,7 @@ const friendsWithin = (world: World, actor: Actor, reach: number): number =>
   );
 
 /** Ticks until an enemy's attack lands on a tile, or 0 if none is coming. */
-function danger(world: World, actor: Actor, x: number, y: number): number {
+export function danger(world: World, actor: Actor, x: number, y: number): number {
   if (!walkable(world.atlas, x, y)) return 0;
   const grid = gridOf(world);
   let soonest = 0;
@@ -204,6 +204,85 @@ function stillOn(world: World, actor: Actor, x: number, y: number): number {
  */
 export function full(world: World, actor: Actor, x: number, y: number): boolean {
   return stillOn(world, actor, x, y) >= PER_TILE;
+}
+
+/**
+ * The citizens other than `actor` waiting on (x, y), in update order: those
+ * standing still there, and those held up there with a walk left. One held
+ * up is not mid-step and has waited at least one tick (`blocked`, see
+ * updateActor); one given a walk that has not stepped yet is not held up.
+ */
+export function waitingOn(world: World, actor: Actor, x: number, y: number): Actor[] {
+  return allAt(
+    gridOf(world),
+    x,
+    y,
+    (other) =>
+      other !== actor &&
+      other.kind === ADVENTURER &&
+      other.moveTicksLeft === 0 &&
+      (other.path.length === 0 || other.blocked > 0),
+  );
+}
+
+/** How far a citizen held up as a third walks to make way (see `makeWay`). */
+export const MAKE_WAY_STEPS = 3;
+
+/**
+ * A citizen held up with a walk left, on a tile where PER_TILE others already
+ * wait (see `waitingOn`), makes way rather than wait there as a third (#472).
+ * Those who waited there first stay. It walks to the nearest tile with room,
+ * no more than MAKE_WAY_STEPS off, round monsters: a tile with fewer than
+ * PER_TILE citizens on it or walking to it, and no blow about to land on it
+ * (its next tile never has room: a monster or PER_TILE waiting citizens hold
+ * it there); one on the deck stays on it. Of the nearest, the one
+ * nearest its walk's end, then the first found. Its walk then comes back the
+ * same way and goes on as before, so it is held where it stands until there
+ * is room ahead, and a crowd held at a monster spreads round the front and
+ * queues back from it. The way there, or [] if it stays: it is not a third,
+ * or nowhere near has room.
+ */
+export function makeWay(world: World, actor: Actor): Point[] {
+  const [next] = actor.path;
+  const end = actor.path[actor.path.length - 1];
+  if (actor.kind !== ADVENTURER || !next || !end) return [];
+  if (waitingOn(world, actor, actor.x, actor.y).length < PER_TILE) return [];
+  const { atlas } = world;
+  const grid = gridOf(world);
+  const { standing, monsters, ending } = tallyOf(grid);
+  const start = tileAt(atlas, actor.x, actor.y);
+  const deck = atlas.floor[start] === 1;
+  const cameFrom = new Map<number, number>([[start, start]]);
+  let ring: Point[] = [{ x: actor.x, y: actor.y }];
+  for (let steps = 1; steps <= MAKE_WAY_STEPS && ring.length > 0; steps++) {
+    const out: Point[] = [];
+    let best = -1;
+    let bestScore = 0;
+    for (const at of ring) {
+      const from = tileAt(atlas, at.x, at.y);
+      for (const [dx, dy] of NEIGHBOURS) {
+        const x = at.x + dx;
+        const y = at.y + dy;
+        if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
+        const tile = tileAt(atlas, x, y);
+        if (cameFrom.has(tile) || (deck && atlas.floor[tile] !== 1)) continue;
+        cameFrom.set(tile, from);
+        out.push({ x, y });
+        const people =
+          (standing[tile] as number) - (monsters[tile] as number) + (ending[tile] as number);
+        if (people >= PER_TILE || danger(world, actor, x, y) > 0) continue;
+        const score = Math.abs(end.x - x) + Math.abs(end.y - y);
+        if (best < 0 || score < bestScore) [best, bestScore] = [tile, score];
+      }
+    }
+    if (best >= 0) {
+      const way: Point[] = [];
+      for (let k = best; k !== start; k = cameFrom.get(k) as number) way.push(pointOf(atlas, k));
+      return way.reverse();
+    }
+    ring = out;
+  }
+  return [];
 }
 
 /**

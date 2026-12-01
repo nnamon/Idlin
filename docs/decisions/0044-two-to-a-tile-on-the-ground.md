@@ -10,9 +10,8 @@ and the viewer drew them as one pile of figures and tags.
 | A citizen's walk does not end on a tile where two others stand still or are walking to stop: `walk_to` that cannot reach its goal stops short of such tiles, `step_to` goes on past them, and `step_clear` passes over them. One does not step onto a full tile it could not walk on from. | Holding a walker behind a full tile until the two on it move.                                                | Two who stood still held every `step_to` behind them for as long as they stood, and a crowd held up at a monster waited, up to 13 to a tile, on the tile behind the two at the front. A citizen held back that way and giving its walk up counts as `stalled`, so its next walk goes round.         |
 | A tile with room is one nobody else stands on or is walking to (two on the deck), with no blow about to land on it, reached round monsters. With none, the citizen stays.                                                                                                                  | Letting a hemmed-in citizen walk through monsters, or settle for a tile that already has one standing on it. | Monsters and citizens block each other. A crowd that walks a corridor in step can be shut in on one tile by monsters; that is the case left where three or more stand together, and it ends when a monster moves or falls. The second-best tile never made a difference in 66 runs of 150 citizens. |
 
-Citizens held up by a monster with a walk left are not capped: they wait
-together on their tile, as they did before, for 10 to 20 ticks. #472 has the
-numbers and what is left to build.
+Citizens held up by a monster with a walk left were not capped by this
+change. [0046](0046-held-walkers-queue.md) caps them.
 
 A `walk_to` home that stops short of the full tiles beside a pack that bars
 the way left citizens standing among the monsters until lift-off: 49 stripped
