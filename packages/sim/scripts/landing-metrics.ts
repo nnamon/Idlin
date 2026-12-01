@@ -15,6 +15,10 @@
 //
 // seeds is how many landings of each size and crowd, 3 by default, and the
 // file goes to captures/metrics.json unless --out says otherwise.
+//
+// plateByMinute samples one tick a minute, which is the tick dens' clocks fall
+// due on, so beside it plateEveryTick gives the mean and the lowest of the
+// plate counted on each of the 600 ticks that start at that sample.
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
@@ -36,6 +40,7 @@ import {
 } from "../src/laying.ts";
 import { CROWDS, crewCity, type Tier } from "../src/testing.ts";
 import { ADVENTURER, armsOf, step, type World } from "../src/world.ts";
+import { byMinute } from "./every-tick.ts";
 
 const args = process.argv.slice(2);
 const outArg = args.indexOf("--out");
@@ -119,6 +124,8 @@ interface RunResult {
   leastAt: number;
   tiers: TierResult[];
   strongest: { arms: number; eliteRolls: number; farKills: number; farDrops: number };
+  /** For each minute of plateByMinute, the plate counted on every one of its ticks. */
+  plateEveryTick: { mean: number; least: number }[];
 }
 
 function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): RunResult {
@@ -242,7 +249,9 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
   const lift = liftAt(cycle);
   const onPlate = (): number => world.actors.filter((a) => a.kind !== ADVENTURER).length;
   plateByMinute.push(onPlate());
+  const everyTick: number[] = [];
   while (world.tick < lift - 1) {
+    everyTick.push(onPlate());
     if (
       (world.tick - cycle.start - LEGS_PLANT) % 600 === 0 &&
       world.tick > cycle.start + LEGS_PLANT
@@ -345,6 +354,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
     leastAt,
     tiers: results,
     strongest,
+    plateEveryTick: byMinute(everyTick, 600),
   };
 }
 
@@ -413,6 +423,11 @@ const summary = SIZES.flatMap(([city, size]) =>
         farKills: round(mean(these.map((r) => r.strongest.farKills)), 1),
         farDrops: round(mean(these.map((r) => r.strongest.farDrops)), 2),
       },
+      plateEveryTick: first.plateEveryTick.map((_, i) => ({
+        mean: round(mean(these.map((r) => r.plateEveryTick[i]?.mean ?? 0))),
+        // The seeds' mean of each landing's lowest, not the lowest over seeds.
+        least: round(mean(these.map((r) => r.plateEveryTick[i]?.least ?? 0))),
+      })),
     };
   }),
 );
