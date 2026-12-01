@@ -86,7 +86,12 @@ and burns took off the monster, and gives each `kill * damage / all damage`,
 rounded down; what that leaves goes one at a time to the largest
 remainders, then to whoever did more damage, then to the lower id, so the
 parts add up to the kill. A monster ten or more levels under a citizen gives
-that citizen a quarter of its part, rounded down. Hitpoints gets the same
+that citizen a quarter of its part, rounded down. All of this is worked in
+hundredths of a point: a kill is held in hundredths, a laid monster's
+first multiplied by its pay ([slice.md](slice.md), section 1) and rounded
+down, and the split and the quarter are taken in hundredths. Each citizen
+keeps the hundredths its parts leave over and gains a point for every
+hundred, so no part of what a share pays is lost to rounding. Hitpoints gets the same
 experience again, so the two levels keep step, and being hit gives none. The
 experience table (level 99 at 13,034,431) is unchanged.
 

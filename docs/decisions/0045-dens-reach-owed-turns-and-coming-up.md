@@ -94,3 +94,25 @@ lasts longer, changes what a landing pays and plan.md's pace: #467. At 150
 the dens still hold 659 monsters at the march on 80 by 45 and 1,047 on 60
 by 33, so there the plate is held back by posts with citizens near them,
 not by what was laid, and #467 need not lay more for 150.
+
+## Changed since
+
+Decision 0047 (#467, #485) changes the clock: a den owes its last pack by
+9:00, 3,600 ticks after legs-plant, not by the sighting. With the last
+pack owed by the sighting the low dens had let everything out by 8:00, and
+at 150 awake 44% of the citizens on 80 by 45 had nothing in range from
+8:00 to 9:30.
+
+The bar moves to a seventh of the room, 85. #472's held walkers (0046)
+touched no den and took seed 1 from 135 to 104 with the sighting's clock,
+and 92 to 165 over seeds 1 to 10 to 104 to 187. With the new clock seed 1
+reads 116, and 91 to 164 over seeds 1 to 10. At 100 the bar kept 16 on
+seed 1, less than one change to how citizens walk has moved it. At 85 it
+keeps 31 and still fails #455's rule (64 there before the held walkers)
+and a reach cut to the den's own pocket (58).
+
+In the
+estimate about 18 packs a landing now come up after the sighting on 80 by
+45 at 150 and are covered by the black within 30 seconds, where the row
+above gives 5. 0047 also settles #467 without laying more: a landing with
+no den within 5 of its own level gets one there.
