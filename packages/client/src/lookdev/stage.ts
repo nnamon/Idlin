@@ -1259,8 +1259,15 @@ export const tagSeen = (tag: PlacedTag): number => clamp((tag.alpha - 0.45) / 0.
  * Draws tags: a called tag's ring round its owner's feet, leaders to owners, then each name with
  * its paper halo, ruled under in its owner's colour. The letters and the leader are set at the
  * tag's ink; the halo and the rule at full strength, since the colour ties a tag to its owner.
+ * `rings` are boxes, four numbers each, round the monsters' red rings drawn under the tags. A tag
+ * over one has its halo laid solid and reaching a ring's weight further, so no red shows in it.
  */
-export function drawPlacedTags(d: Draw, tags: readonly PlacedTag[], alpha = 1): void {
+export function drawPlacedTags(
+  d: Draw,
+  tags: readonly PlacedTag[],
+  alpha = 1,
+  rings: readonly number[] = [],
+): void {
   const seen = (tag: PlacedTag): number => tagSeen(tag) * alpha;
   for (const tag of tags) {
     if (!tag.called || !tag.feet || seen(tag) <= 0.01) continue;
@@ -1290,12 +1297,21 @@ export function drawPlacedTags(d: Draw, tags: readonly PlacedTag[], alpha = 1): 
     const top = base + 4;
     d.fill(d.box(cx - w / 2 - 1, top - 1, cx + w / 2 + 1, top + rule + 1), d.ground, a);
     d.fill(d.box(cx - w / 2, top, cx + w / 2, top + rule), tag.rgb, a);
+    const [x0, y0, x1, y1] = tagBox(cx, base, w, size);
+    let solid = false;
+    for (let k = 0; k + 3 < rings.length && !solid; k += 4)
+      solid =
+        (rings[k] as number) < x1 &&
+        (rings[k + 2] as number) > x0 &&
+        (rings[k + 1] as number) < y1 &&
+        (rings[k + 3] as number) > y0;
     d.text(tag.name, cx, base, {
       size,
       align: 0.5,
       halo: 1 / tag.ink,
-      reach: HALO,
+      reach: solid ? HALO + FORM : HALO,
       alpha: a * tag.ink,
+      solid,
     });
   }
 }

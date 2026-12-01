@@ -112,7 +112,7 @@ export function scaleSheet(): Scene {
  * Monsters by themselves: a brute and an elite standing, walking, rearing to
  * strike and slamming, on the map's grey and in the horde's black on a black
  * ground, then every kind filled solid black at 12 px for the silhouette test
- * (docs/art.md, section 6).
+ * and every rank at rest, alert and awake, for its red (docs/art.md, section 6).
  */
 export function beastsSheet(): Scene {
   return {
@@ -136,6 +136,21 @@ export function beastsSheet(): Scene {
           drawBrute(d, x, 820, 150, p, 11 + i);
           drawElite(d, x + 150, 820, 150, p, 31 + i);
         });
+      });
+      // Every rank at rest, alert and awake, left to right: a swarm, a hound, a brute, an elite.
+      [0, 1, 2].forEach((wake, k) => {
+        const x = PICTURE.x0 + 520 + k * 440;
+        const y = 525;
+        const mite = { y, face: 1, phase: 0, stretch: 1, flash: false, wake };
+        drawSwarm(
+          d,
+          [0, 1, 2].map((j) => ({ ...mite, x: x + j * 22, y: y - (j % 2) * 8, seed: 40 + j })),
+          3,
+          22,
+        );
+        drawHound(d, x + 130, y, 30, beastPose({ face: 1, wake }), 0, 51);
+        drawBrute(d, x + 240, y, 70, beastPose({ face: 1, wake }), 61);
+        drawElite(d, x + 340, y, 70, beastPose({ face: 1, wake }), 71);
       });
       // The silhouette test: every kind solid black at 12 px tall.
       inHorde(() => {

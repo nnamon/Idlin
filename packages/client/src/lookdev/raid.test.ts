@@ -185,6 +185,25 @@ describe("the ropes", () => {
 });
 
 describe("the raid scene", () => {
+  it("slides pixelwitch's tag aside for the 48 px number at full ink, every frame", () => {
+    const scene = makeScene("raid");
+    let moved = 0;
+    let last: number | null = null;
+    for (let f = 41 * 60; f <= 44 * 60; f++) {
+      const tag = scene.probe?.(f / 60)?.tags.find((q) => q.name === "pixelwitch");
+      expect(tag, `at frame ${f}`).toBeDefined();
+      expect(tag?.alpha, `at ${(f / 60).toFixed(3)} s`).toBe(1);
+      if (last !== null) {
+        const step = Math.abs((tag?.cx ?? 0) - last);
+        expect(step, `at ${(f / 60).toFixed(3)} s`).toBeLessThan(10);
+        moved += step;
+      }
+      last = tag?.cx ?? null;
+    }
+    // It does move out of the number's way, and does so by sliding.
+    expect(moved).toBeGreaterThan(20);
+  });
+
   it("has fifteen aboard at 120 px before it widens and 79 px once it has", () => {
     const scene = makeScene("raid");
     const before = scene.probe?.(2);

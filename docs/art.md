@@ -22,9 +22,10 @@ Idlin is one engraved plate from an expedition's account of a walking city,
 tinted by hand and still being drawn. The paper is cream. Everything on it is
 laid with one pen in sepia ink, then tinted with a few thin washes that do not
 quite meet their outlines. The city is the largest and darkest drawing on the
-plate. The citizens are the only strongly coloured things on it. Monsters are
-drawn with more black than anything friendly, and when one dies the ink it was
-drawn with spills on the ground and stays there. What is lettered on the
+plate. The citizens are the only things on it filled with strong colour. A
+monster is grey and black, and from the moment it has seen a citizen it is
+ringed in a red that nothing else on the plate uses. When one dies the ink it
+was drawn with spills on the ground and stays there. What is lettered on the
 plate is plain: usernames, numbers, item names and a few labels, in the same
 ink (section 11).
 
@@ -129,17 +130,24 @@ Three, and no others.
 ## 3. Palette
 
 A frame is paper, ink, at most three ground washes and one accent, plus the
-citizens' own colours.
+citizens' own colours and the monsters' red.
 
 ### Standing rules
 
-- **Citizens own saturated colour.** Cloak and hat colours are the only fills
+- **Citizens own saturated fills.** Cloak and hat colours are the only fills
   above 45% saturation on the plate, with two exceptions: lamp flame and loot.
   Terrain washes stay under 35%, monster washes under 20%.
-- **Monsters own black.** Rank for rank a monster carries more spot black and
-  closer hatching than a citizen. A viewer tells the sides apart by colour
-  against black before reading any shape. A monster takes its black as it
-  wakes: one at rest is drawn pale (section 6).
+- **Monsters own black, and one red.** Rank for rank a monster carries more
+  spot black and closer hatching than a citizen. It takes its black as it
+  wakes: one at rest is drawn pale (section 6). The red is `#e0142d`. A
+  monster that is awake and drawn singly has a ring of it at form weight
+  round its whole outline, outside its ink contour, and eyes of it. An
+  alert one has the eyes and no ring. One at rest has neither. The red is a line
+  and a pair of eyes. It is never a fill, a wash, a halo, a shadow or
+  hatching, and nothing else on the plate is drawn in it. A viewer tells the
+  sides apart by a coloured figure against a grey one ringed in red, before
+  reading any shape. The horde is drawn in its own ink and takes no ring
+  (The horde, below).
 - **The darkest tenth.** Squint at a 1920 frame in greyscale. The darkest
   shapes should be, in order of area: the city, the horde or the monsters
   that are awake, then lettering. If a bar, a border, a river, a route line
@@ -152,7 +160,8 @@ citizens' own colours.
   4.7:1 on the night paper. A wash never brings ink on it below 7:1.
 - **One accent a phase**, used on less than 2% of the frame. A wash or halo
   of the accent counts at its strength: a 35% wash over 1,000 px² counts as
-  350. The shield may take it to 5% during the siege (section 7).
+  350. The shield may take it to 5% during the siege (section 7). The
+  monsters' red is not the phase's accent and is not counted in it.
 - Water is a ground wash like any other. It is never the most saturated or
   the largest flat colour in a frame.
 
@@ -351,7 +360,8 @@ of value, and a thing changes plane when it wakes.
   mouth, and a monster's line here is at 45% ink.
 - **The city stands.** It is at full strength in every phase.
 - **A fight comes forward.** Citizens in their colours, the monsters they
-  have woken in full ink with their black, strokes, shots, thrown bodies,
+  have woken in full ink, with their black and their red ring, strokes,
+  shots, thrown bodies,
   spilt ink and numbers. On a daytime plate before the horde moves, these
   and the city are the only dark things.
 - **Every fight has a focus.** A fight is a citizen or a group and what it
@@ -380,7 +390,10 @@ of value, and a thing changes plane when it wakes.
   or another body is drawn over its head, or over more than a third of its
   figure, the citizen is drawn again on top as an outline at contour weight
   in its cloak colour, with its cloak and its head in paper and its hat in
-  its own colour. Monsters get no outline. A pack half behind a wood is how
+  its own colour. A monster is not drawn again over what covers it. Its
+  ring is part of its body: it lies over what the body lies over, a
+  citizen's cloak included, and is covered with it. A ring over a citizen's
+  head counts as the body being over it. A pack half behind a wood is how
   an ambush reads.
 - A swarm is one drawing. Where a citizen stands among it, the swarm is
   sorted at its rearmost body, so all of it is drawn behind that citizen.
@@ -494,36 +507,46 @@ simulation's: fodder, pack, brute, elite, boss.
 - Monsters are drawn in the same manner as each other and as the citizens:
   side or three-quarter view, facing what they are after. No kind is drawn
   front-on like a mascot.
-- Washes are greys and earths. Colour on a monster is one accent on an elite
-  or boss.
+- Washes are greys and earths. The colour on a monster is the red of its
+  ring and eyes (section 3), and one accent on an elite or boss.
 - A monster's drawing shows its intent: stalking is low with the head down,
   winding up is a coil away from the target, fleeing is stretched out.
 - A wounded monster loses ink: its hatching thins and breaks as its hitpoints
   go, so a nearly dead one is visibly lighter. No ring or bar is needed for
-  that.
+  that. Its ring does not thin.
 
 ### At rest, alert and awake
 
 A monster's ink says how awake it is. This is what lets a map of 600
 monsters show where the fights are (section 4).
 
-| State   | When                                                             | Line                                              | Fill                         | Black                 |
-| ------- | ---------------------------------------------------------------- | ------------------------------------------------- | ---------------------------- | --------------------- |
-| At rest | no citizen within ten tiles                                      | 45% ink; form weight for fodder and pack monsters | its wash at half strength    | none, and no hatching |
-| Alert   | a citizen within ten tiles; heads have turned                    | 70% ink at its rank's weight                      | its wash, with open hatching | the eyes only         |
-| Awake   | stalking, fighting, or struck in the last two seconds; the horde | full ink at its rank's weight                     | its rank's wash and hatching | its rank's spot black |
+| State   | When                                                             | Line                                              | Fill                         | Black                 | Red                                                                                              |
+| ------- | ---------------------------------------------------------------- | ------------------------------------------------- | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------ |
+| At rest | no citizen within ten tiles                                      | 45% ink; form weight for fodder and pack monsters | its wash at half strength    | none, and no hatching | none                                                                                             |
+| Alert   | a citizen within ten tiles; heads have turned                    | 70% ink at its rank's weight                      | its wash, with open hatching | none                  | the eyes                                                                                         |
+| Awake   | stalking, fighting, or struck in the last two seconds; the horde | full ink at its rank's weight                     | its rank's wash and hatching | its rank's spot black | the eyes; a ring at form weight and full strength round each body, each body of a swarm included |
 
 - A swarm at rest is one pale shape: one shared outline, one wash, heads as
   dots. It keeps to its post, three tiles across, with its bodies
   overlapped by a third to a half.
 - One of every pack at rest is its sentinel, drawn alert, so each pack
-  shows one darker head.
+  shows one darker head with red eyes.
 - A monster wakes in 0.3 s, darkest parts first: the black, then the
-  hatching, then the line. Going back to rest takes two seconds.
+  hatching, then the line. Its ring comes up with the black, at form weight
+  from the first frame. Going back to rest takes two seconds.
+- The ring is the body's contour laid again in red outside the ink, at form
+  weight, so it wobbles as the contour does and holds still. It is the one
+  line on a monster that is not ink, and it adds to a body whose contour
+  already carries it (section 2). It is drawn with its body,
+  so a nearer body covers the ring of the one behind it and a citizen
+  standing in front covers both. It stays through the paper frame of an
+  impact (section 9) and goes in the frame the body comes apart. Nothing
+  red is left on the ground.
 - A leader is a head taller than its pack and has a notched ridge down its
-  back in ink. It carries no colour. The accent is an elite's alone.
+  back in ink. It carries no colour but its ring. The red-brown accent is
+  an elite's alone.
 - The horde's monsters, scouts included, are awake from the moment they
-  appear.
+  appear. They are drawn in the horde's ink (section 3) and take no ring.
 
 ### Brutes and places
 
@@ -620,10 +643,12 @@ drawn as theirs. The brief on #445 has the drawing in full.
   runs about two tiles outside the city's near feet, and that is what
   lets the widened frame stay at 50 px a tile.
 - **Grey and black.** Plate and hide take iron and soot (`#5b5048`) at
-  40% or under, patched, with seams at form weight. A near side is spot
-  black for its whole depth, with a paper line along the rim. Bone, horn
-  and rope are the canvas colour (`#e7dcc0`). It has no timber, brass,
-  oxide or flame of its own. The colour on it is a captain's sail (An
+  40% or under, patched, with seams at form weight. A bed's top and a
+  tower's open face, where the crew stand, take it at 25% or under. A near
+  side is spot black for its whole depth, with a paper line along the rim.
+  Bone, horn and rope are the canvas colour (`#e7dcc0`). It has no timber,
+  brass, oxide or flame of its own. The colour on it is the red round its
+  crew, a captain's sail (An
   elite's crest, above) and the crates it has taken, which keep the
   city's timber, so a viewer sees on the rig what the city has lost.
 - **A tower for each line.** A tower stands on the far side of its
@@ -636,8 +661,8 @@ drawn as theirs. The brief on #445 has the drawing in full.
   at contour weight, with twist marks at form weight. So it holds over
   the hull's near side and over paper alike. Lines fan out and never
   cross.
-- **Its crew is awake** from the sighting: full ink and their rank's
-  black. Up to about forty on its beds are drawn singly, in knots at the
+- **Its crew is awake** from the sighting: full ink, their rank's black
+  and the red ring. Up to about forty on its beds are drawn singly, in knots at the
   towers' feet. A larger crew is a press, drawn as the horde's is
   (section 3). A boarder over the hull's near side, its shadow or a
   tower's hide has a paper line along its back.
@@ -1171,7 +1196,9 @@ number, an item or a label a player already knows.
 
 - **The halo.** Lettering on the map has a paper halo that knocks out what
   is under it: 3 px wide at 20 and 24 px, 4 px at 32 and 6 px at 48.
-  Lettering on a slip has none.
+  Over a monster's red ring a tag's halo is laid solid and reaches form
+  weight further, so no red shows among its letters. Lettering on a slip
+  has none.
 - **Hierarchy.** The largest thing on the plate is the drawing. In the
   corners the largest lettering is the time on the clock, or during the
   siege the shield's lamps. On the map only a crit is set as large, and
@@ -1365,18 +1392,21 @@ Hard:
 4. It reads at 1920: the full frame shows at a glance what the change is
    for, and its lettering is at the sizes of section 11, none of it under
    20 px.
-5. The palette rules hold: citizens own saturated colour, and the darkest
-   tenth of the frame is the city, the horde or monsters that are awake,
-   and lettering. Packs at rest are drawn at rest (section 6).
+5. The palette rules hold: citizens own saturated fills, the monsters' red
+   is on every alert and awake monster drawn singly and on nothing else, and
+   the darkest tenth of the frame is the city, the horde or monsters that
+   are awake, and lettering. Packs at rest are drawn at rest (section 6).
 6. Lettering keeps to section 11: only what may be lettered, in the four
    corners and on the map as that section has it.
 7. No edge follows the tile grid in steps.
 8. It is staged in the round (section 4): on a landing the halves test
    passes, nothing is drawn side-on as a lane, and no rank, file or front
    is in frame.
-9. Every citizen in frame can be found, in full or as an outline.
-10. The first glance at 1920 lands on the fights and the citizens, and on
-    lettering last. No lettering outweighs what it labels: a tag is never
+9. Every citizen in frame can be found, in full or as an outline. Every
+   awake monster drawn singly can be picked out at 1920 without a crop,
+   from what is behind it and from its neighbours, the smallest included.
+10. The first glance at 1920 lands on the fights, the citizens and the
+    monsters coming for them, and on lettering last. No lettering outweighs what it labels: a tag is never
     taller than its figure, and labels or empty ground never take more of
     the frame than the drawing they belong to. A frame that fails this
     fails the look pass, whatever else holds.

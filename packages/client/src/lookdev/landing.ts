@@ -13,6 +13,7 @@ import {
   drawSwarm,
   inHorde,
   type Mite,
+  ringOf,
 } from "./beasts.ts";
 import { crewPlaces, type Place, placeBox } from "./deck.ts";
 import { CONTOUR, type Draw, FORM, INK, PAPER, shade } from "./draw.ts";
@@ -1353,6 +1354,16 @@ export function landingScene(s: Stage): LandingScene {
     }
     // Monsters: hounds, brutes and elites singly; each swarm as one drawing at its middle.
     const swarms = new Map<number, { mites: Mite[]; x: number; y: number; n: number }>();
+    // A monster's ring is part of its body for the cover test (docs/art.md, section 4), and the
+    // boxes round the rings drawn are kept, so a tag over one can cover it.
+    const rings: number[] = [];
+    const ringedBox = (box: Mark["box"], wake: number): Mark["box"] => {
+      const w = s.horde ? 0 : ringOf(wake).weight;
+      if (w === 0) return box;
+      const out: Mark["box"] = [box[0] - w, box[1] - w, box[2] + w, box[3] + w];
+      rings.push(...out);
+      return out;
+    };
     feed.monsters(t).forEach((plan) => {
       const j = plan.id;
       const b = plan.body;
@@ -1442,7 +1453,10 @@ export function landingScene(s: Stage): LandingScene {
           d.strength = strength;
           marks.push({
             kind: "body",
-            box: bodyBox(plan.kind, sx, sy - b.z * UP * T, size * (b.z > 0.02 ? 1.5 : 1)),
+            box: ringedBox(
+              bodyBox(plan.kind, sx, sy - b.z * UP * T, size * (b.z > 0.02 ? 1.5 : 1)),
+              b.wake,
+            ),
             ellipse: true,
           });
         },
@@ -1485,7 +1499,7 @@ export function landingScene(s: Stage): LandingScene {
             const s = size * (mt.leader ? 1.3 : 1) * ((mt.z ?? 0) > 0 ? 2 : mt.stretch);
             marks.push({
               kind: "body",
-              box: bodyBox(MITE, mt.x, mt.y - (mt.z ?? 0), s),
+              box: ringedBox(bodyBox(MITE, mt.x, mt.y - (mt.z ?? 0), s), mt.wake ?? 2),
               ellipse: true,
             });
           }
@@ -1634,7 +1648,7 @@ export function landingScene(s: Stage): LandingScene {
     const corners = s.corners(t);
     drawCorners(d, corners);
     const placed = tags.get(t);
-    drawPlacedTags(d, placed, lettering);
+    drawPlacedTags(d, placed, lettering, rings);
     for (const tag of placed)
       if (tagSeen(tag) * lettering > 0.01)
         marks.push({ kind: "tag", box: tagBox(tag.cx, tag.base, tag.w, tag.size), ellipse: false });

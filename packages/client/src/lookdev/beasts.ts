@@ -1,11 +1,19 @@
 // Monsters (docs/art.md, section 6). They are made of ink: more black than
-// anything friendly, grey washes only, paper for eyes and teeth. Rank is the
+// anything friendly, grey washes only, paper for teeth. One that has seen a
+// citizen has red eyes, and one that is awake is ringed in red (ring.ts). Rank is the
 // first thing each drawing says. Fodder is drawn as a swarm that shares one
 // outline; a pack monster is drawn singly in three builds; a brute is wide
 // and carries a mass of spot black; the horde is a tide.
 
 import { CONTOUR, type Draw, FORM, HAIR, INK, PAPER } from "./draw.ts";
 import { clamp, lerp, mix, smooth } from "./geom.ts";
+import { ringed } from "./ring.ts";
+
+/**
+ * The monsters' red (docs/art.md, section 3): the ring round a monster that has seen a citizen,
+ * and its eyes. Nothing else on the plate is drawn in it.
+ */
+export const RED = 0xe0142d;
 
 const HIDE = 0x9a948a;
 const HIDE_DARK = 0x77716a;
@@ -56,6 +64,39 @@ export function wakeInk(wake: number): WakeInk {
     close: smooth(1.2, 1.8, w),
     black: smooth(1.15, 1.75, w),
   };
+}
+
+/** A monster's red ring: how wide it is in frame pixels, 0 for none, and how strong. */
+export interface Ring {
+  weight: number;
+  strength: number;
+}
+
+const NO_RING: Ring = { weight: 0, strength: 0 };
+
+/**
+ * The ring a monster has by how awake it is (docs/art.md, section 6). At rest and alert, none.
+ * Awake, form weight at full strength. It is at form weight from the first frame of the wake and
+ * comes up with the black, so over the same 0.3 s. A pack's sentinel is alert, so it has none,
+ * and the horde has none.
+ */
+export function ringOf(wake: number): Ring {
+  if (TONE.horde) return NO_RING;
+  const black = smooth(1.15, 1.75, clamp(wake, 0, 2));
+  if (black < 0.02) return NO_RING;
+  return { weight: FORM, strength: black };
+}
+
+/** Whether its eyes are drawn in the red: once it is alert, outside the horde. */
+export const redEyes = (wake: number): boolean => !TONE.horde && wake >= 0.6;
+
+/** The red eyes are never under 3 px across. */
+const RED_EYE = 1.5;
+
+/** Draws `body` with the ring `wake` gives it, in its place among everything else. */
+function inRing(d: Draw, wake: number, body: () => void): void {
+  const r = ringOf(wake);
+  ringed(d, r.weight, mix(d.ground, RED, r.strength), d.ground, body);
 }
 
 /** A notched ridge down a leader's back, in ink, from (x0, y0) to (x1, y1) in the drawing's units. */
@@ -114,11 +155,33 @@ const MITE_SHELL = [
   [-0.4, -0.4, -0.42, -0.58, -0.1, -0.78, 0.24, -0.7, 0.14, -0.5, -0.16, -0.44],
 ] as const;
 
+const quiet: Mite[] = [];
+const awake: Mite[] = [];
+
 /**
  * A swarm of fodder, `size` long each in the drawing's units. Bodies that
  * overlap share one outline: every outline is laid first, then every body.
+ * Those with no ring, at rest or alert, are drawn first as one drawing; then
+ * each awake one on its own with its own ring, the nearest last.
  */
 export function drawSwarm(d: Draw, mites: readonly Mite[], count: number, size: number): void {
+  quiet.length = 0;
+  awake.length = 0;
+  for (let i = 0; i < count; i++) {
+    const m = mites[i] as Mite;
+    if (ringOf(m.wake ?? 2).weight === 0) quiet.push(m);
+    else awake.push(m);
+  }
+  if (quiet.length === count) {
+    swarmBody(d, mites, count, size);
+    return;
+  }
+  if (quiet.length > 0) swarmBody(d, quiet, quiet.length, size);
+  awake.sort((a, b) => a.y - b.y);
+  for (const m of awake) inRing(d, m.wake ?? 2, () => swarmBody(d, [m], 1, size));
+}
+
+function swarmBody(d: Draw, mites: readonly Mite[], count: number, size: number): void {
   const px = size * d.zoom;
   const pad = 1 + 5.2 / px;
   const grown: number[] = [];
@@ -208,7 +271,8 @@ export function drawSwarm(d: Draw, mites: readonly Mite[], count: number, size: 
     // The eye: paper on the black shell, or a dot of ink: a head as a dot at rest.
     const ex = b === 1 ? 0.46 : 0.34;
     const ey = b === 1 ? -0.36 : -0.44;
-    if (ink.black > 0.5) d.dot(ex, ey, Math.max(1.3, px * 0.075), PAPER);
+    if (redEyes(m.wake ?? 2)) d.dot(ex, ey, Math.max(RED_EYE, px * 0.075), RED);
+    else if (ink.black > 0.5) d.dot(ex, ey, Math.max(1.3, px * 0.075), PAPER);
     else d.dot(ex, ey, Math.max(1.3, px * 0.07), INK, ink.line);
     if (m.leader) ridge(d, -0.44, -0.6, 0.24, -0.66, 3, 0.16, Math.max(0.5, ink.line), m.seed + 50);
     d.pop();
@@ -265,6 +329,18 @@ export const beastPose = (over: Partial<BeastPose>): BeastPose => ({
  * lunges, stretched out in the lunge.
  */
 export function drawHound(
+  d: Draw,
+  x: number,
+  y: number,
+  size: number,
+  p: BeastPose,
+  build: number,
+  seed: number,
+): void {
+  inRing(d, p.wake, () => houndBody(d, x, y, size, p, build, seed));
+}
+
+function houndBody(
   d: Draw,
   x: number,
   y: number,
@@ -429,9 +505,11 @@ export function drawHound(
     );
     if (p.leader) ridge(d, X(-0.7), top + 0.06, X(0.5), top - 0.12, 4, 0.16, ink.line, seed + 40);
   }
-  // An eye, shut in sleep, and teeth when the jaws open: paper on the black mane, ink on the hide.
+  // An eye, shut in sleep, and teeth when the jaws open. The eye is red once it is alert; in the
+  // horde it is paper on the black mane, and at rest ink on the hide.
   if (p.rest > 0.5)
     d.line(X(0.94), top - 0.08 + head, X(1.08), top - 0.06 + head, FORM, seed + 31, ink.line);
+  else if (redEyes(p.wake)) d.dot(X(1.0), top - 0.1 + head, Math.max(RED_EYE, px * 0.055), RED);
   else if (ink.black > 0.5 && !p.flash)
     d.dot(X(1.0), top - 0.1 + head, Math.max(1.3, px * 0.055), PAPER);
   else d.dot(X(1.0), top - 0.1 + head, Math.max(1.3, px * 0.05), INK, ink.line);
@@ -623,6 +701,10 @@ export function drawBrute(
   p: BeastPose,
   seed: number,
 ): void {
+  inRing(d, p.wake, () => bruteBody(d, x, y, size, p, seed));
+}
+
+function bruteBody(d: Draw, x: number, y: number, size: number, p: BeastPose, seed: number): void {
   const px = size * d.zoom;
   const strength = d.strength;
   const ink = wakeInk(p.wake);
@@ -691,9 +773,14 @@ export function drawBrute(
   const ex = e0x - 0.1;
   const ey = e0y - 0.04;
   const eye = Math.max(1.4, px * 0.026);
-  const lit = horde || ink.black > 0.5;
-  d.dot(ex, ey, eye, lit ? PAPER : INK, Math.max(ink.line, 0.6));
-  d.dot(ex + 0.06, ey + 0.005, eye * 0.9, lit ? PAPER : INK, Math.max(ink.line, 0.6));
+  if (redEyes(p.wake)) {
+    d.dot(ex, ey, Math.max(RED_EYE, eye), RED);
+    d.dot(ex + 0.06, ey + 0.005, Math.max(RED_EYE, eye * 0.9), RED);
+  } else {
+    const lit = horde || ink.black > 0.5;
+    d.dot(ex, ey, eye, lit ? PAPER : INK, Math.max(ink.line, 0.6));
+    d.dot(ex + 0.06, ey + 0.005, eye * 0.9, lit ? PAPER : INK, Math.max(ink.line, 0.6));
+  }
   // A row of five teeth along the open lower jaw, in paper.
   const [j0x, j0y] = at(0, parts.jaw);
   const [j1x, j1y] = at(1, parts.jaw);
@@ -822,6 +909,10 @@ export function drawElite(
   p: BeastPose,
   seed: number,
 ): void {
+  inRing(d, p.wake, () => eliteBody(d, x, y, size, p, seed));
+}
+
+function eliteBody(d: Draw, x: number, y: number, size: number, p: BeastPose, seed: number): void {
   const px = size * d.zoom;
   const ink = wakeInk(p.wake);
   // An elite stands alone at its den, so at rest it is drawn whole at half strength.
@@ -1035,7 +1126,8 @@ export function drawElite(
   });
   d.curve([hx - 0.06, hy - 0.11, hx - 0.18, hy - 0.26, hx - 0.34, hy - 0.24], CONTOUR, seed + 31);
   d.curve([hx + 0.02, hy - 0.12, hx - 0.04, hy - 0.22, hx - 0.12, hy - 0.25], CONTOUR, seed + 32);
-  d.dot(hx + 0.09, hy - 0.04, Math.max(1.4, px * 0.03), PAPER);
+  if (redEyes(p.wake)) d.dot(hx + 0.09, hy - 0.04, Math.max(RED_EYE, px * 0.03), RED);
+  else d.dot(hx + 0.09, hy - 0.04, Math.max(1.4, px * 0.03), PAPER);
   if (p.lunge > 0.2 || p.coil > 0.2) {
     d.fill([hx + 0.06, hy + 0.04, hx + 0.2, hy + 0.02, hx + 0.1, hy + 0.1], PAPER);
     d.line(hx + 0.04, hy + 0.03, hx + 0.2, hy + 0.01, FORM, seed + 33);

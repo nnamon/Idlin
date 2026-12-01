@@ -8,7 +8,7 @@
 // The rig's own tiles: x along it with the head at the plus end, y across
 // with plus toward the viewer, z up. It goes through the city's projection.
 
-import { type BeastPose, beastPose, drawBrute, drawElite, drawHound } from "./beasts.ts";
+import { type BeastPose, beastPose, drawBrute, drawElite, drawHound, ringOf } from "./beasts.ts";
 import { GAIT_SECONDS } from "./city.ts";
 import {
   crewPlaces,
@@ -96,7 +96,12 @@ import {
   WALK_SPEED,
 } from "./topcity.ts";
 
-const SOOT = 0x5b5048;
+export const SOOT = 0x5b5048;
+/**
+ * How strong the plate is where the crew stand, on a bed's top and a tower's open face: pale, so
+ * the crew are the dark shapes on it (docs/art.md, section 6).
+ */
+export const PLATE_UNDER_CREW = 0.25;
 
 export const RAID_SECONDS = 46;
 /** The frame widens from the transit frame to RAID_TILE px a tile over these seconds. */
@@ -1043,7 +1048,13 @@ function drawRig(d: Draw, t: number, citizen: number): void {
       ...C(x1, BED_W, FLOOR),
       ...C(x0, BED_W, FLOOR),
     ];
-    d.body(top, { smooth: false, wash: SOOT, washAlpha: 0.4, weight: HEAVY, seed: 6200 + i });
+    d.body(top, {
+      smooth: false,
+      wash: SOOT,
+      washAlpha: PLATE_UNDER_CREW,
+      weight: HEAVY,
+      seed: 6200 + i,
+    });
     drawFloor(d, C, w, i);
     const side = [
       ...C(x0, BED_W, FLOOR),
@@ -1229,7 +1240,13 @@ function drawTower(d: Draw, C: Proj, w: Wagon, i: number, t: number, T: number):
     );
   }
   hide.push(l1[0] as number, l1[1] as number);
-  d.body(hide, { smooth: false, wash: SOOT, washAlpha: 0.3, weight: FORM, seed: 6600 + i });
+  d.body(hide, {
+    smooth: false,
+    wash: SOOT,
+    washAlpha: PLATE_UNDER_CREW,
+    weight: FORM,
+    seed: 6600 + i,
+  });
   d.hatch(hide, 1, INK, 0.7);
   for (const u of [0.28, 0.52, 0.76]) {
     const a = [
@@ -2157,20 +2174,23 @@ export function raidScene() {
    * What the tags keep off round the 48 px number at `t`: everything within 40 px of where it is
    * over the whole of its rise, as boxes grown by 41 px along each of seven directions, whose
    * outline runs round it at 40.6 px or more. Its place is kept from 0.4 s before the blow, so a
-   * tag in the way has moved aside by the time the number is lettered.
+   * tag in the way has moved aside by the time the number is lettered. Over the 0.4 s before that
+   * the margin round the number's box grows from nothing, slower than a tag slides, so a tag in
+   * the way is pushed aside at full ink rather than fading out and back.
    */
   const bigKeep = (t: number): number[] => {
-    if (t < BIG.at - 0.4 || t > BIG.at + 0.7) return [];
+    if (t < BIG.at - 0.8 || t > BIG.at + 0.7) return [];
     const c = contactOf(PLANS[BIG.who] as Plan, BIG.at);
     const spot = c === null ? null : bigPlace(c);
     if (!spot) return [];
     const [x0, b0, x1, y1] = numberBox(spot.x, spot.y, BIG.value, NUMBER.top, false);
     const y0 = b0 - 8;
+    const grow = clamp((t - (BIG.at - 0.8)) / 0.4);
     const out: number[] = [];
     for (let k = 0; k <= 6; k++) {
       const a = (k / 6) * (Math.PI / 2);
-      const gx = (BIG_KEEP + 1) * Math.cos(a);
-      const gy = (BIG_KEEP + 1) * Math.sin(a);
+      const gx = (BIG_KEEP + 1) * grow * Math.cos(a);
+      const gy = (BIG_KEEP + 1) * grow * Math.sin(a);
       out.push(x0 - gx, y0 - gy, x1 + gx, y1 + gy);
     }
     return out;
@@ -2338,15 +2358,23 @@ export function raidScene() {
     const ropes = ropesAt(t);
     const strokePts = strokes.map((s) => strokePoints(s, 0.04));
     // Boarders standing aboard sort among the crew; those on the ropes or falling are over all.
+    // The crew are awake, and a body's red ring is part of it (docs/art.md, section 4).
+    const ring = ringOf(2).weight;
+    const ringed = (b: readonly number[]): number[] => [
+      (b[0] as number) - ring,
+      (b[1] as number) - ring,
+      (b[2] as number) + ring,
+      (b[3] as number) + ring,
+    ];
     const bodies: { sort: number; box: number[] }[] = [];
-    for (const f of foesAt(t)) bodies.push({ sort: f.sort, box: f.box });
+    for (const f of foesAt(t)) bodies.push({ sort: f.sort, box: ringed(f.box) });
     for (const b of BOARDERS) {
       const s = boarderScreen(b, t, ropes);
       if (s && (s.w.at === "rope" || s.w.at === "falling")) {
         const k = b.brute ? 0.6 * (sz.brute / sz.hound) : 1;
         bodies.push({
           sort: 99,
-          box: bodyBox(s.x, s.y, sz.hound * k, false, 1),
+          box: ringed(bodyBox(s.x, s.y, sz.hound * k, false, 1)),
         });
       }
     }

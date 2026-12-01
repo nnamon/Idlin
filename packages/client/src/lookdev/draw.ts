@@ -49,6 +49,11 @@ export interface TextOptions {
   halo?: number;
   /** How far the halo reaches round each letter, in pixels; a twelfth of the size if not said. */
   reach?: number;
+  /**
+   * The halo is laid all the way in from its reach to the letters, where otherwise it is pressed
+   * round them at its reach only and a strong colour can show between the two.
+   */
+  solid?: boolean;
 }
 
 export class Draw {
@@ -68,6 +73,7 @@ export class Draw {
   offset = OFFSET;
   /** The halo's reach for the lettering being set, in pixels; 0 for a twelfth of its size. */
   private haloReach = 0;
+  private haloSolid = false;
   private readonly saved: number[] = [];
   private readonly screen: number[] = [];
   private readonly dense: number[] = [];
@@ -84,10 +90,32 @@ export class Draw {
   private runs = new Float64Array(256);
   private readonly local: number[] = [];
 
-  readonly surface: Surface;
+  private out: Surface;
 
   constructor(surface: Surface) {
-    this.surface = surface;
+    this.out = surface;
+  }
+
+  get surface(): Surface {
+    return this.out;
+  }
+
+  /**
+   * Lays what `fn` draws onto `s` in place of this drawing's surface, with the transform as it
+   * is. The pen and its strength are put back after.
+   */
+  onto(s: Surface, fn: () => void): void {
+    const was = this.out;
+    const strength = this.strength;
+    const ink = this.ink;
+    this.out = s;
+    try {
+      fn();
+    } finally {
+      this.out = was;
+      this.strength = strength;
+      this.ink = ink;
+    }
   }
 
   push(): void {
@@ -502,6 +530,7 @@ export class Draw {
     const px = this.sx(x, y);
     const py = this.sy(x, y);
     this.haloReach = options.reach ?? 0;
+    this.haloSolid = options.solid === true;
     if (spacing === 0) {
       const width = measure(face, size, s);
       const start = (options.align ?? 0) * width;
@@ -552,21 +581,22 @@ export class Draw {
     halo: number,
   ): void {
     if (halo > 0) {
-      const reach = this.haloReach || Math.max(2, size / 12);
-      const around = reach > 3.5 ? 12 : 8;
-      for (let k = 0; k < around; k++) {
-        const a = (k / around) * Math.PI * 2;
-        this.surface.text(
-          face,
-          size,
-          s,
-          x + Math.cos(a) * reach,
-          y + Math.sin(a) * reach,
-          rot,
-          this.ground,
-          Math.min(1, alpha * halo),
-        );
-      }
+      const full = this.haloReach || Math.max(2, size / 12);
+      const around = full > 3.5 || this.haloSolid ? 12 : 8;
+      for (const reach of this.haloSolid ? [full, full * (2 / 3), full / 3] : [full])
+        for (let k = 0; k < around; k++) {
+          const a = (k / around) * Math.PI * 2;
+          this.surface.text(
+            face,
+            size,
+            s,
+            x + Math.cos(a) * reach,
+            y + Math.sin(a) * reach,
+            rot,
+            this.ground,
+            Math.min(1, alpha * halo),
+          );
+        }
     }
     this.surface.text(face, size, s, x, y, rot, rgb, alpha);
   }
