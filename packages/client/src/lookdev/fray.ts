@@ -111,8 +111,8 @@ export const REST = 0;
 export const ALERT = 1;
 export const AWAKE = 2;
 /** Seconds to wake from rest, and to go back to rest from awake. */
-const WAKE_UP = 0.3;
-const WAKE_DOWN = 2;
+export const WAKE_UP = 0.3;
+export const WAKE_DOWN = 2;
 
 export interface Group {
   /** Where it holds, and how near a citizen must come before it hunts. */

@@ -109,6 +109,8 @@ export interface Plate {
   dens: DenState[];
   /** The id the next pack takes. */
   nextPack: number;
+  /** Monsters killed on the landing since legs-plant. */
+  kills: number;
 }
 
 /** The kind of a den's elite, as PackState holds it. */
@@ -327,6 +329,7 @@ export function layLanding(world: World, events: WorldEvent[]): void {
       };
     }),
     nextPack: 1,
+    kills: 0,
   };
   world.plate = plate;
   const occupied = occupancy(world);
@@ -951,6 +954,7 @@ export function plateLetters(landing: Landing): Letter[] {
 /** The plate as numbers, for the world's hash. */
 export const plateInts = (plate: Plate): number[] => [
   plate.nextPack,
+  plate.kills,
   plate.packs.length,
   ...plate.packs.flatMap((p) => [
     p.id,
@@ -1090,15 +1094,17 @@ export function readPlate(
   plant: number,
 ): Plate | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { packs, dens, nextPack } = raw as Record<string, unknown>;
+  const { packs, dens, nextPack, kills } = raw as Record<string, unknown>;
   if (!isInt32(nextPack) || nextPack < 1) return null;
+  // Every monster killed had an id of its own, so the count stays under the next one.
+  if (!isInt32(kills) || kills < 0 || kills >= nextActorId) return null;
   if (!Array.isArray(packs) || !Array.isArray(dens) || dens.length !== landing.dens.length)
     return null;
   const ox = landing.city.x;
   const oy = landing.city.y;
   const level = (n: unknown): n is number => isInt32(n) && n >= 1 && n <= 99;
   const id = (n: unknown): n is number => isInt32(n) && n >= 0 && n < nextActorId;
-  const plate: Plate = { packs: [], dens: [], nextPack };
+  const plate: Plate = { packs: [], dens: [], nextPack, kills };
   const held = new Set<number>();
   let lastId = 0;
   for (const item of packs as unknown[]) {

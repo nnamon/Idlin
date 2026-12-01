@@ -21,7 +21,7 @@ and its cycle, and the rest is built from the camp's parts.
 | Combat                                     | telegraphed blows, 1.2 s between them, numbers that never grow; wolves hunt in packs | rewritten at tempo, with ranks and levels   |
 | Skills, the bag and the bank               | experience, gathering, cooking and eating work; levels change nothing in a fight     | rewritten as Arms, the haul and the stash   |
 | Items                                      | the item tables roll; nothing drops and nobody wears anything                        | extended and wired in                       |
-| Viewer                                     | a plain view of the deck and the landing: flat tiles and dots                        | redrawn to the look target                  |
+| Viewer                                     | the look target's renderer draws the deck, the reveal, the landing and lift-off      | finished to the look target                 |
 
 ## The slice
 

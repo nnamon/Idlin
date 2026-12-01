@@ -1,6 +1,14 @@
 // The live client with the browser's WebSocket, page and frame callback
 // replaced by stand-ins, so what it gives the view can be checked.
-import { createCity, snapshot, step, TERRAINS, viewerMessage, type World } from "@idlin/sim";
+import {
+  createCity,
+  type Message,
+  snapshot,
+  step,
+  TERRAINS,
+  viewerMessage,
+  type World,
+} from "@idlin/sim";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { campMonsters, shippedPrograms } from "../../sim/src/testing.ts";
 import { follow } from "./live.ts";
@@ -33,10 +41,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-/** A view that keeps the worlds it is asked to draw. */
+/** A view that keeps the world it was last given each time it is asked to draw. */
 const recorder = () => {
   const drawn: (World | null)[] = [];
-  return { notice: "", drawn, draw: (world: World | null) => drawn.push(world) };
+  let world: World | null = null;
+  return {
+    notice: "",
+    drawn,
+    take: (message: Message) => {
+      world = message.world;
+    },
+    draw: () => {
+      drawn.push(world);
+    },
+  };
 };
 
 it("says it is waiting until a world arrives, and again when the connection drops", () => {

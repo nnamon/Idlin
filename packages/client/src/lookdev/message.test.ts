@@ -2,10 +2,14 @@
 // citizens and wolves fighting on its grass, each tick's message read as the
 // viewer reads it and handed to the feed, and frames drawn between them.
 import {
+  type Blow,
   blowsOf,
   createCity,
   type Input,
   knocksOf,
+  LEGS_PLANT,
+  type Message,
+  PACK_KINDS,
   readMessage,
   step,
   TERRAINS,
@@ -15,6 +19,7 @@ import { describe, expect, it } from "vitest";
 import { campMonsters, shippedPrograms } from "../../../sim/src/testing.ts";
 import { Draw } from "./draw.ts";
 import { expeditionLanding } from "./expeditions.ts";
+import { ACT, ALERT, AWAKE, HOUND, MITE, REST } from "./fray.ts";
 import { landingScene, MID_SIZES, type Stage } from "./landing.ts";
 import { MessageFeed } from "./message.ts";
 import { type Corners, type PlacedTag, TAG_STEP } from "./stage.ts";
@@ -93,7 +98,9 @@ function fight(ticks: number) {
     feed.take(readMessage(text, null, programs, monsters.kinds), at);
     messages.push(at);
   }
-  return { world, feed, messages, blows, centre: [x0 + 4.5, y0 + 1] as const };
+  // The feed places everyone on the landing's own map, whose corner is the ground's top-left tile.
+  const centre = [x0 - atlas.left + 4.5, y0 - atlas.top + 1] as const;
+  return { world, feed, messages, blows, centre };
 }
 
 /** A live landing over the feed: the lookdev's map, the camera on the fight. */
@@ -149,6 +156,9 @@ describe("a landing drawn from the server's messages", () => {
     for (const id of wolves) expect(monsters).toContain(id);
     // Six seconds of fighting gives blows, and each hit is where its target stood.
     expect(feed.hits.length).toBeGreaterThan(10);
+    // The messages carry who has dealt what to each monster struck (for its kill's experience);
+    // the feed reads them and draws nothing from it.
+    expect(feed.latest?.actors.some((a) => a.dealt.length > 0)).toBe(true);
 
     const scene = landingScene(liveStage(feed, centre));
     const surface = recorder();
@@ -206,5 +216,191 @@ describe("a landing drawn from the server's messages", () => {
     for (const h of feed.hits) expect(h.t).toBeGreaterThanOrEqual(t - 17);
     for (const b of feed.blows) expect(b.contact).toBeGreaterThanOrEqual(t - 17);
     for (const k of feed.kills) expect(k.t).toBeGreaterThanOrEqual(t - 17);
+  });
+});
+
+describe("what the feed says besides the fight", () => {
+  it("places everyone on the ground's own map, its top-left tile's corner at 0, 0", () => {
+    const { world, feed, messages } = fight(20);
+    const t = messages.at(-1) as number;
+    const { atlas } = world;
+    expect(atlas.left).toBeLessThan(0);
+    let checked = 0;
+    for (const a of world.actors) {
+      if (a.moveTicksLeft > 0) continue;
+      const body =
+        a.kind === "adventurer"
+          ? feed.citizen(a.id, t)?.body
+          : feed.monsters(t).find((m) => m.id === a.id)?.body;
+      expect(body?.x).toBe(a.x - atlas.left + 0.5);
+      expect(body?.y).toBe(a.y - atlas.top + 0.5);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(3);
+    // Kills are counted from when the city set down; the fight began on the landing.
+    expect(feed.counts()[2]).toBeGreaterThanOrEqual(feed.kills.length);
+  });
+
+  it("says who is aboard and where on the deck, and the counts", () => {
+    const world = createCity(1, programs, monsters.kinds);
+    const joins: Input[] = ["goofguy", "pixelwitch", "mossy_dan"].map((name, k) => ({
+      type: "join",
+      account: String(k + 1),
+      name,
+      role: "viewer",
+    }));
+    step(world, joins);
+    for (let i = 0; i < 30; i++) step(world);
+    const feed = new MessageFeed();
+    feed.take(readMessage(viewerMessage(world, []), null, programs, monsters.kinds), 3);
+    const aboard = feed.aboard(3);
+    expect(aboard.map((a) => a.look.name).sort()).toEqual(["goofguy", "mossy_dan", "pixelwitch"]);
+    for (const a of aboard) {
+      const actor = world.actors.find((w) => w.id === a.id);
+      if (actor && actor.moveTicksLeft === 0) expect([a.x, a.y]).toEqual([actor.x, actor.y]);
+      expect(a.x).toBeGreaterThanOrEqual(0);
+      expect(a.x).toBeLessThan(13);
+      expect(a.y).toBeGreaterThanOrEqual(0);
+      expect(a.y).toBeLessThan(6);
+      expect(a.resting).toBe(false);
+    }
+    expect(feed.counts()).toEqual([0, 3, 0, 0]);
+    expect(feed.citizens(3).every((c) => c.body.act === ACT.aboard)).toBe(true);
+  });
+
+  it("logs a citizen struck down, and holds each line two seconds before the next", () => {
+    const world = createCity(1, programs, monsters.kinds);
+    step(world, [
+      { type: "join", account: "1", name: "goofguy", role: "viewer" },
+      { type: "join", account: "2", name: "pixelwitch", role: "viewer" },
+    ]);
+    const feed = new MessageFeed();
+    const next = (at: number, downed: number | null): void => {
+      step(world);
+      const message = readMessage(viewerMessage(world, []), null, programs, monsters.kinds);
+      // A down as the sim records one: the citizen's count of downs goes up.
+      if (downed !== null) {
+        const actor = message.world.actors[downed];
+        if (actor) actor.deaths++;
+      }
+      feed.take(message, at);
+    };
+    next(0, null);
+    expect(feed.log).toBeNull();
+    next(0.1, 0);
+    expect(feed.log?.who).toBe("goofguy");
+    expect(feed.log?.what).toBe("down");
+    next(1.0, 1);
+    expect(feed.log?.who).toBe("goofguy");
+    next(1.5, null);
+    expect(feed.log?.who).toBe("goofguy");
+    next(2.2, null);
+    expect(feed.log?.who).toBe("pixelwitch");
+  });
+});
+
+describe("how awake each monster is drawn, and its pack", () => {
+  /** The first city set down with three citizens aboard, its ramp not down yet. */
+  function setDown() {
+    const world = createCity(1, programs, monsters.kinds);
+    step(
+      world,
+      ["goofguy", "pixelwitch", "mossy_dan"].map((name, k) => ({
+        type: "join",
+        account: String(k + 1),
+        name,
+        role: "viewer",
+      })),
+    );
+    while (world.tick < LEGS_PLANT + 50) step(world);
+    const feed = new MessageFeed();
+    /** One tick on, read as the page reads it, with `edit` made to what the server sent. */
+    const next = (edit: (m: Message) => Message = (m) => m): number => {
+      step(world);
+      const message = edit(readMessage(viewerMessage(world, []), null, programs, monsters.kinds));
+      const at = world.tick / 10;
+      feed.take(message, at);
+      return at;
+    };
+    return { world, feed, next };
+  }
+
+  it("draws a swarm as its ten fodder grouped with the pack monster that leads it", () => {
+    const { world, feed, next } = setDown();
+    const t = next();
+    const plate = world.plate;
+    if (!plate) throw new Error("no plate");
+    const swarms = plate.packs.filter((p) => PACK_KINDS[p.kind] === "swarm");
+    expect(swarms.length).toBeGreaterThan(0);
+    const drawn = feed.monsters(t);
+    for (const pack of swarms) {
+      const members = drawn.filter((m) => m.group === pack.id);
+      expect(members.length).toBe(11);
+      expect(members.filter((m) => m.kind === MITE).length).toBe(10);
+      const leaders = members.filter((m) => m.leader);
+      expect(leaders.map((m) => m.id)).toEqual([pack.leader]);
+      expect(leaders[0]?.kind).toBe(HOUND);
+      const [hx, hy] = feed.home(pack.id) ?? [Number.NaN, Number.NaN];
+      expect(hx).toBe(pack.x - world.atlas.left + 0.5);
+      expect(hy).toBe(pack.y - world.atlas.top + 0.5);
+    }
+    // Every pack has one leader, and no two packs share a group.
+    expect(new Set(drawn.map((m) => m.group)).size).toBe(plate.packs.length);
+    expect(drawn.filter((m) => m.leader).length).toBe(plate.packs.length);
+  });
+
+  it("inks a monster at rest, alert and awake as the sim has it, easing between them", () => {
+    const { world, feed, next } = setDown();
+    let t = next();
+    const wake = (id: number, at: number): number =>
+      feed.monsters(at).find((m) => m.id === id)?.body.wake ?? Number.NaN;
+    // Nobody is out: each pack's leader is its alert sentinel, and the rest are at rest.
+    const drawn = feed.monsters(t);
+    expect(drawn.length).toBeGreaterThan(50);
+    for (const m of drawn) expect(m.body.wake, `monster ${m.id}`).toBe(m.leader ? ALERT : REST);
+
+    const fodder = world.actors.find(
+      (a) => a.kind === "fodder" && world.plate?.packs.some((p) => p.id === a.pack),
+    );
+    if (!fodder) throw new Error("no fodder");
+    const citizen = world.actors.find((a) => a.kind === "adventurer");
+    if (!citizen) throw new Error("no citizen");
+    const id = fodder.id;
+    /** The citizen put out on the grass three tiles from the fodder, as if it had walked there. */
+    const out = (m: Message): Message => {
+      const c = m.world.actors.find((a) => a.id === citizen.id);
+      const f = m.world.actors.find((a) => a.id === id);
+      if (c && f) Object.assign(c, { x: f.x + 3, y: f.y, fromX: f.x + 3, fromY: f.y });
+      return m;
+    };
+    // A citizen within ten tiles: alert, a whole step up in 0.15 seconds.
+    t = next(out);
+    expect(wake(id, t)).toBe(REST);
+    expect(wake(id, t + 0.075)).toBeCloseTo(0.5, 6);
+    expect(wake(id, t + 0.15)).toBe(ALERT);
+    // Its pack going for that citizen: awake.
+    const going = (m: Message): Message => {
+      const pack = m.world.plate?.packs.find((p) => p.id === fodder.pack);
+      if (pack) pack.target = citizen.id;
+      return out(m);
+    };
+    // A tenth of a second after the citizen came near, it is two thirds of the way to alert, and
+    // goes on up from there.
+    t = next(going);
+    expect(wake(id, t)).toBeCloseTo(2 / 3, 6);
+    expect(wake(id, t + 0.075)).toBeCloseTo(2 / 3 + 0.5, 6);
+    expect(wake(id, t + 0.2)).toBe(AWAKE);
+    // The citizen back aboard and the fodder struck: awake for two seconds of the sim's clock.
+    const blow: Blow = { by: citizen.id, target: id, amount: 1, crit: false, type: "physical" };
+    t = next((m) => ({ ...m, blows: [blow] }));
+    for (let i = 1; i < 20; i++) {
+      t = next();
+      expect(wake(id, t), `tick ${i} after the blow`).toBe(AWAKE);
+    }
+    // Then back to rest, over two seconds.
+    t = next();
+    expect(wake(id, t)).toBe(AWAKE);
+    expect(wake(id, t + 1)).toBeCloseTo(1, 6);
+    expect(wake(id, t + 2)).toBe(REST);
   });
 });

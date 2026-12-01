@@ -15,9 +15,8 @@
 // shows it; metrics.json; and a `showcase` folder for the README. With
 // `--baseline`, also compare.png: that folder's storyboard above this one.
 // Everything comes from seed 1 with the 15-chatter crowd, so two runs of the
-// same code give the same files. The view is the plain one of slice piece 2a;
-// piece 2b brings back the figures, fights and crowd sheets the review had in
-// the camp world.
+// same code give the same files. The page draws the last second before each
+// frame as a live page would, so the name tags stand where they would.
 
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -220,7 +219,7 @@ if (review) {
   const metrics = {
     seed: 1,
     chat: REVIEW_CHAT,
-    view: "plain (slice piece 2a); piece 2b draws the deck and the landing",
+    view: "the look target's renderer (slice piece 2b)",
     beats,
     flicker: { index: worst.index, worstAt: worst.tick, limit: FLICKER_LIMIT },
     consoleErrors: problems,

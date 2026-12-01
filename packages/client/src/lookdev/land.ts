@@ -33,7 +33,7 @@ export interface Pocket {
 }
 
 export interface Landing {
-  size: "Medium" | "Large";
+  size: "Small" | "Medium" | "Large";
   cols: number;
   rows: number;
   /** Pixels a tile, and where the map's corner is on screen. */
@@ -106,7 +106,7 @@ export function fromHull(city: { x: number; y: number }, x: number, y: number): 
   return Math.hypot(dx, dy);
 }
 
-function woodRow(
+export function woodRow(
   x0: number,
   x1: number,
   y: number,
@@ -120,13 +120,13 @@ function woodRow(
   return { base, height, strength, rgb, seed, kind: "wood" };
 }
 
-function cragRow(x0: number, x1: number, y: number, height: number, seed: number): Mass {
+export function cragRow(x0: number, x1: number, y: number, height: number, seed: number): Mass {
   const base: number[] = [];
   for (let x = x0; x <= x1 + 0.01; x += 1.7) base.push(x, y + noise1(x / 4 + seed, seed) * 0.8);
   return { base, height, strength: 1, rgb: ROCK, seed, kind: "crag" };
 }
 
-function groundMarks(
+export function groundMarks(
   random: () => number,
   cols: number,
   rows: number,

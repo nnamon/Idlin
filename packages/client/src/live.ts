@@ -1,18 +1,20 @@
 // Live mode: the viewer following the world server.
-import {
-  type Kinds,
-  type Message,
-  type Programs,
-  readMessage,
-  TICKS_PER_SECOND,
-  type World,
-} from "@idlin/sim";
-import type { PlainView } from "./plain.ts";
+import { type Kinds, type Message, type Programs, readMessage, TICKS_PER_SECOND } from "@idlin/sim";
 
 /** The content the server's world was made with; a world made with other content is refused. */
 export interface LiveContent {
   readonly programs: Programs;
   readonly kinds?: Kinds;
+}
+
+/** What the page draws the server's world on. */
+export interface LiveView {
+  /** A line shown over the frame while there is no world to draw, such as "waiting for the world". */
+  notice: string;
+  /** Takes the message the server sent for a tick. */
+  take(message: Message): void;
+  /** Draws the last world taken, `fraction` of a tick on from its tick. */
+  draw(fraction: number): void;
 }
 
 /**
@@ -24,14 +26,9 @@ export interface LiveContent {
  * page says it is waiting; an address the browser will not open is shown with
  * the reason and not retried.
  */
-export function follow(
-  view: Pick<PlainView, "notice" | "draw">,
-  content: LiveContent,
-  url: string,
-): void {
+export function follow(view: LiveView, content: LiveContent, url: string): void {
   const { programs, kinds } = content;
   const tickMs = 1000 / TICKS_PER_SECOND;
-  let world: World | null = null;
   let arrived = 0;
   const waiting = (note: string): void => {
     document.body.dataset.live = "waiting";
@@ -60,7 +57,7 @@ export function follow(
         socket.close();
         return;
       }
-      world = next.world;
+      view.take(next);
       document.body.dataset.live = "connected";
       view.notice = "";
       arrived = performance.now();
@@ -73,8 +70,13 @@ export function follow(
   waiting("waiting for the world");
   connect();
   const loop = (now: number): void => {
-    view.draw(world, Math.min(0.99, Math.max(0, now - arrived) / tickMs));
+    // The next frame is asked for first, so one frame that throws does not stop the page.
     requestAnimationFrame(loop);
+    try {
+      view.draw(Math.min(0.99, Math.max(0, now - arrived) / tickMs));
+    } catch (error) {
+      console.error(error);
+    }
   };
   requestAnimationFrame(loop);
 }

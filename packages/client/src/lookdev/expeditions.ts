@@ -845,11 +845,12 @@ export function expeditionScene(): LandingScene {
 
 // ---------------------------------------------------------------- the reveal
 
-/** The moments of the reveal, in seconds. */
-const R_HALT = 3;
+/** The moments of the reveal, in seconds. The legs plant at R_HALT. */
+export const R_HALT = 3;
 /** The parking starts: the far legs plant from here, the hull settles and the near legs follow. */
 export const R_SETTLE = 3.4;
-const R_MOVE = [3, 9.5] as const;
+/** The camera's move from the deck to the landing. */
+export const R_MOVE = [3, 9.5] as const;
 const R_RAMP = [11, 13] as const;
 const R_POUR = 13;
 

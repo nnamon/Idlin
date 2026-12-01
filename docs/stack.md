@@ -95,11 +95,16 @@ docker compose run --rm capture captures/look --lookdev all    # the look-develo
   `?seed=3`, `?tick=1800` or `?chat=crowd-15`, it runs a city of its own
   instead. `?chat=` reads a crowd file from `content/chat/` as the city's
   chat, and its chatters are the citizens; `?tick=` runs the city on to that
-  tick before the first frame. The view is plain until slice piece 2b draws
-  the deck and the landing (`packages/client/src/plain.ts`): the ground as
-  flat tiles, citizens as dots, and the beat with the time to the next.
+  tick before the first frame. Either way the world is drawn with the look
+  target's renderer (`packages/client/src/lookdev/world.ts`): the deck in
+  transit, the pull-back to the landing as the legs plant, the whole landing
+  until lift-off, and the close on the deck as the city leaves, each chosen
+  by the cycle's beat at the world's tick. The sim's generated landing is
+  turned into the renderer's map by `sitemap.ts`, and each tick's viewer
+  message is read by `message.ts`; a city of its own encodes and reads the
+  same message the server sends. `?renderer=canvas` draws with Canvas 2D.
   Until the server sends a world, and while it cannot be reached, the page says
-  "waiting for the world".
+  "waiting for the world" over the frame.
   Ports bind to 127.0.0.1 only.
 - `capture` is the Playwright image. It serves the built viewer, opens it in
   capture mode (`?capture`: the page draws only when told to, so a frame is a
@@ -129,15 +134,18 @@ docker compose run --rm capture captures/look --lookdev all    # the look-develo
   landing is drawn from a feed (`feed.ts`): who is where by id, and what has
   happened in time order. The scripted landings feed it from a fight
   (`fray.ts`) stepped once from a seed and read back by time; `message.ts`
-  feeds it from the world server's viewer messages, for slice piece 2b. It is
-  the target the game's own drawing is to be rebuilt to (#362); the game
-  itself still draws its plain view with Canvas 2D.
+  feeds the live viewer from the world's viewer messages. The scenes are the
+  target the game's drawing is built to (#362), and the live viewer draws
+  with the same renderer.
   [decisions/0038](decisions/0038-renderer-scale-and-the-siege.md) has the
   renderer choice, the sizes a citizen is drawn at, and how the siege draws
   the shield; [decisions/0041](decisions/0041-the-renderer-for-the-live-viewer.md)
   how a frame is kept under 8 ms and the live seam.
   `docker compose run --rm dev node packages/client/scripts/bench.ts` times
-  the JavaScript that builds the bench frames, with no GPU in the way.
+  the JavaScript that builds the bench frames, with no GPU in the way; with
+  `--live <tick>` (and `--chat crowd-150`) it times the live viewer on a city
+  of its own from that tick. In capture mode the page also offers
+  `idlin.bench(frames)`, which times frames in the browser.
 - Every service uses Docker's default bridge (`network_mode: bridge`), so the
   project creates no network of its own.
 

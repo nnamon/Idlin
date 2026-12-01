@@ -578,6 +578,11 @@ describe("saving the city", () => {
     expect(() => restore(city15, null, CONTENT, BEASTS.kinds)).toThrow(
       /version 15 is of a city whose dens kept no count.*a new city starts/,
     );
+    // Nor did a city of version 16 count the kills on its landings.
+    const city16 = snapshot(city()).replace(`"version":${SNAPSHOT_VERSION}`, '"version":16');
+    expect(() => restore(city16, null, CONTENT, BEASTS.kinds)).toThrow(
+      /version 16 is of a city whose landings kept no count.*a new city starts/,
+    );
   });
 
   it("refuses a city whose cycle was tampered with", () => {

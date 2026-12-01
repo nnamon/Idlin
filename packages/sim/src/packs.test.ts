@@ -669,11 +669,19 @@ describe("a landing of 15 awake on 80 by 45, to lift-off", () => {
   let longest = 0;
   let worst = "";
   let hits = 0;
+  /** Monsters there one tick and gone the next, and the plate's count of kills at each tick. */
+  let gone = 0;
+  const kills: number[] = [];
   const lift = liftAt(world.cycle as NonNullable<World["cycle"]>);
   runTo(world, LEGS_PLANT);
   while (world.tick < lift - 1) {
     const hitters = new Set<number>();
-    for (const e of step(world))
+    const before = world.actors.filter((a) => a.kind !== ADVENTURER).map((a) => a.id);
+    const events = step(world);
+    const after = new Set(world.actors.map((a) => a.id));
+    gone += before.filter((id) => !after.has(id)).length;
+    kills.push(world.plate?.kills ?? -1);
+    for (const e of events)
       if (e.type === "hit" && e.damage > 0) {
         hitters.add(e.actor);
         hits++;
@@ -692,6 +700,13 @@ describe("a landing of 15 awake on 80 by 45, to lift-off", () => {
     // A bare blow is 12 ticks, so 24 is two that miss. The longest run is 9.
     expect(hits).toBeGreaterThan(100);
     expect(longest, worst).toBeLessThanOrEqual(24);
+  });
+
+  it("counts every monster killed on the landing, from legs-plant to lift-off", () => {
+    expect(gone).toBeGreaterThan(20);
+    expect(kills.at(-1)).toBe(gone);
+    // It never goes down while the city stands on the landing.
+    expect(kills.every((n, i) => n >= 0 && (i === 0 || n >= (kills[i - 1] as number)))).toBe(true);
   });
 });
 
@@ -1169,6 +1184,13 @@ describe("saving a landing", () => {
         }),
       ],
       ["a pack's leader 0", world, set(pack, { leader: 0 })],
+      ["a landing's kills below 0", world, set((s) => s.plate as Rec, { kills: -1 })],
+      ["a landing's kills not counted", world, set((s) => s.plate as Rec, { kills: undefined })],
+      [
+        "more kills than ids given",
+        world,
+        set((s) => s.plate as Rec, { kills: world.nextActorId }),
+      ],
       ["a pack going for a monster", world, set(pack, { target: monster.id })],
       ["a pack struck by a monster", world, set(pack, { struck: [monster.id] })],
       [

@@ -15,6 +15,7 @@ import {
   type Landing,
   LandingError,
   landingGraphText,
+  landingLevels,
   landingText,
   MAX_EXTRA,
   MAX_LEVEL,
@@ -631,6 +632,26 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
       [25, 17, 1, 1],
       [36, 24, 2, 2],
     ]);
+  });
+
+  it("has the levels landingLevels gives for its input, from the yard's to the far level", () => {
+    for (const key of KEYS)
+      landings[key].forEach((landing, n) => {
+        const levels = landing.districts.map((d) => d.level);
+        const { far: _, ...open } = input(key, n);
+        expect([Math.min(...levels), Math.max(...levels)]).toEqual(landingLevels(input(key, n)));
+        // Without a far level, the class's step over the level.
+        expect(landingLevels(open)[1]).toBe(
+          Math.min(MAX_LEVEL, open.level + FAR_STEP[OF[key].size]),
+        );
+      });
+    for (const landing of Object.values(worked).flat()) {
+      const levels = landing.districts.map((d) => d.level);
+      const { seed, size, biome, level, far } = landing;
+      expect([Math.min(...levels), Math.max(...levels)]).toEqual(
+        landingLevels({ seed, size, biome, level, far }),
+      );
+    }
   });
 
   // The layout is connected by construction (the proof sketch at the top of

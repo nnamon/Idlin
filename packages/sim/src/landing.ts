@@ -373,6 +373,21 @@ export const YARD_LEVEL = 5;
 /** The radius of a den's floor of den ground. */
 const DEN_FLOOR = 2;
 export const MAX_LEVEL = 99;
+/** The yard's level on a landing at `level`: a third of it, from 1 to YARD_LEVEL. */
+const yardLevel = (level: number): number =>
+  Math.min(YARD_LEVEL, Math.max(1, Math.floor(level / 3)));
+/** The far level of a landing whose input leaves it out. */
+const farFor = (level: number, size: SizeClass): number =>
+  Math.min(MAX_LEVEL, level + FAR_STEP[size]);
+
+/**
+ * The lowest and highest district levels of the landing `input` makes, without making it: the
+ * yard's and the far level. The viewer names a landing ahead by these.
+ */
+export const landingLevels = (input: LandingInput): [number, number] => [
+  yardLevel(input.level),
+  input.far ?? farFor(input.level, input.size),
+];
 /** The most dens, and the most caches, a caller may add to a size's own. */
 export const MAX_EXTRA = 20;
 
@@ -827,7 +842,7 @@ function readInput(raw: unknown): {
     const level = own("level");
     if (!isInt32(level) || level < 1 || level > MAX_LEVEL)
       throw new LandingError(`level must be a whole number from 1 to ${MAX_LEVEL}`);
-    const far = own("far") ?? Math.min(MAX_LEVEL, level + FAR_STEP[size]);
+    const far = own("far") ?? farFor(level, size);
     if (!isInt32(far) || far < level || far > MAX_LEVEL)
       throw new LandingError(`far must be a whole number from the level to ${MAX_LEVEL}`);
     const extra = (field: string): number => {
@@ -2133,7 +2148,7 @@ export function generateLanding(input: unknown): Landing {
   });
   const inRing = (r: number): number[] => byWalk.filter((d) => ring[d] === r);
   const third = Math.max(1, Math.floor(level / 3));
-  const levelOf: number[] = each.map((d) => (d === 0 ? Math.min(YARD_LEVEL, third) : level));
+  const levelOf: number[] = each.map((d) => (d === 0 ? yardLevel(level) : level));
   inRing(1).forEach((d, k, list) => {
     levelOf[d] = third + Math.floor(((level - third) * k) / list.length);
   });

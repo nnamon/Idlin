@@ -775,6 +775,8 @@ export interface LandingScene {
   land: Landing;
   /** For each citizen out in the frame drawn last: what was drawn over it, and whether it was outlined. */
   covers(): CitizenCover[];
+  /** The monsters drawn in the frame drawn last, by id: singly, or in a swarm's drawing. */
+  monstersDrawn(): readonly number[];
 }
 
 /** What lies over a citizen out, as the frame was drawn. */
@@ -995,9 +997,15 @@ export function landingScene(s: Stage): LandingScene {
     const shooters = new Set(s.shooters?.(t) ?? []);
     const turn = Math.floor(t / 5);
     const rest = m.aboard.filter((a) => !shooters.has(a.look.id));
+    // Close on the deck, as in transit: every one named with forty aboard or fewer, and with more,
+    // 24 at a time, moving on every five seconds.
+    const count = m.aboard.length;
+    const close = (k: number): number => (k + Math.floor((t + 2.5) / 5) * 47) % count;
     const named =
       m.f.scale > 1.6
-        ? m.aboard
+        ? count > 40
+          ? m.aboard.filter((_, k) => close(k) < 24)
+          : m.aboard
         : [
             ...m.aboard.filter((a) => shooters.has(a.look.id)),
             ...rest.filter(
@@ -1039,9 +1047,12 @@ export function landingScene(s: Stage): LandingScene {
     return { heads, figures, hard };
   });
   let drawn: () => CitizenCover[] = () => [];
+  /** The monsters drawn in the last frame, by id. */
+  const drewMonsters: number[] = [];
 
   const draw = (d: Draw, t: number): void => {
     const feed = s.feed;
+    drewMonsters.length = 0;
     tags.advance(t);
     const m = momentOf(s, t);
     const { f } = m;
@@ -1341,7 +1352,7 @@ export function landingScene(s: Stage): LandingScene {
       });
     }
     // Monsters: hounds, brutes and elites singly; each swarm as one drawing at its middle.
-    const swarms = new Map<number, { mites: Mite[]; y: number; n: number }>();
+    const swarms = new Map<number, { mites: Mite[]; x: number; y: number; n: number }>();
     feed.monsters(t).forEach((plan) => {
       const j = plan.id;
       const b = plan.body;
@@ -1353,7 +1364,7 @@ export function landingScene(s: Stage): LandingScene {
         if (dead) return;
         let g = swarms.get(plan.group);
         if (!g) {
-          g = { mites: [], y: 0, n: 0 };
+          g = { mites: [], x: 0, y: 0, n: 0 };
           swarms.set(plan.group, g);
         }
         g.mites.push({
@@ -1370,6 +1381,7 @@ export function landingScene(s: Stage): LandingScene {
           wake: b.wake,
           leader: plan.leader === true,
         });
+        g.x += b.x;
         g.y += b.y;
         g.n++;
         return;
@@ -1411,6 +1423,7 @@ export function landingScene(s: Stage): LandingScene {
         draw: () => {
           const k = shown(b.x, b.y);
           if (k <= 0.01) return;
+          drewMonsters.push(j);
           const p = monsterPose(b, t, j, plan.leader === true);
           const rise = b.act === ACT.rise ? clamp(b.since / 0.6) : 1;
           d.strength = strength * clamp(k * 2) * (b.act === ACT.rise ? clamp(rise * 1.5) : 1);
@@ -1456,8 +1469,11 @@ export function landingScene(s: Stage): LandingScene {
         x: Number.NaN,
         y,
         draw: () => {
-          const k = r ? shown(feed.home(group)?.[0] ?? 0, feed.home(group)?.[1] ?? 0) : 1;
+          // Revealed with its pack's post, or where it stands if the feed gives it none.
+          const home = feed.home(group) ?? [g.x / g.n, g.y / g.n];
+          const k = r ? shown(home[0], home[1]) : 1;
           if (k <= 0.01) return;
+          for (const mt of g.mites) drewMonsters.push(mt.seed);
           d.strength = strength * clamp(k * 2);
           const size = s.sizes.mite * f.scale;
           const body = (): void => drawSwarm(d, g.mites, g.mites.length, size);
@@ -1648,6 +1664,7 @@ export function landingScene(s: Stage): LandingScene {
       }),
     land: s.land,
     covers: () => drawn(),
+    monstersDrawn: () => drewMonsters,
     probe(t: number) {
       const m = momentOf(s, t);
       const monsters = s.feed.monsters(t);

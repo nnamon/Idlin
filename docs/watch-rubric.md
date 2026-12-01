@@ -19,9 +19,8 @@ runs of the same code give the same files, byte for byte. With
 `--baseline <folder>` it also writes `compare.png`, that folder's storyboard
 above the new one.
 
-Until slice piece 2b draws the deck and the landing, the view is plain: the
-ground as flat tiles, citizens as dots, and the beat along the top. The
-review set is:
+The view is the look target's renderer drawing the world: the deck in
+transit, the landing from legs-plant to lift-off. The review set is:
 
 - **storyboard**: 12 frames as one image, one from each beat of the first
   cycle and the next legs-plant: transit, the raid window, legs-plant, the

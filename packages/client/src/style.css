@@ -33,3 +33,17 @@ body {
 #frame canvas {
   display: block;
 }
+
+/* While the page has no world from the server: why, over the frame. */
+#notice {
+  position: absolute;
+  left: 40px;
+  top: 24px;
+  margin: 0;
+  padding: 6px 14px;
+  font:
+    24px Fell,
+    serif;
+  color: #2f2621;
+  background: #f1e6cd;
+}

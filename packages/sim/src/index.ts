@@ -138,6 +138,7 @@ export {
   type Stats,
   type Tier,
 } from "./items.ts";
+export { landingLevels } from "./landing.ts";
 export {
   CAP,
   DEN_GATE,

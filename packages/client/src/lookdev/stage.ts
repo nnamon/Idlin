@@ -110,9 +110,12 @@ export function slip(d: Draw, x: number, y: number, w: number, h: number, seed: 
 }
 
 export interface Corners {
-  /** Seconds left on the clock, and what it counts to. */
+  /**
+   * Seconds left on the clock, and what it counts to. With `to` null and no `shield`, the upper
+   * left holds nothing: from the march to the break until the shield is built.
+   */
   left: number;
-  to: "landing" | "march" | "lift-off";
+  to: "landing" | "march" | "lift-off" | null;
   /**
    * From the march to the break the clock is not drawn and the slip holds the
    * shield (docs/art.md, section 11): each post's lamp, lit or dark, in order
@@ -166,7 +169,7 @@ export function drawCorners(d: Draw, c: Corners): number[] {
     d.text(loss, x + CLOCK.text + cw + 12, y + CLOCK.base, { size: 24, rgb: BLOW });
     d.text("shield", x + CLOCK.text + 1, y + CLOCK.under, { size: 20 });
     taken.push(x, y, x + w, y + h);
-  } else {
+  } else if (c.to !== null) {
     // The clock: a dial 60 px across, the time left at 32 px, what it counts to under it at 20.
     const time = clockText(c.left);
     const w = clockWidth(time, c.to);
@@ -376,8 +379,10 @@ const countsWidth = (counts: readonly string[]): number =>
 export function cornerBoxes(c: Corners): number[] {
   const out: number[] = [];
   const inset = 18;
-  const w0 = c.shield ? shieldSlip(c.shield).w : clockWidth(clockText(c.left), c.to);
-  out.push(FRAME.x0 + inset, FRAME.y0 + inset, FRAME.x0 + inset + w0, FRAME.y0 + inset + CLOCK.h);
+  if (c.shield || c.to !== null) {
+    const w0 = c.shield ? shieldSlip(c.shield).w : clockWidth(clockText(c.left), c.to ?? "");
+    out.push(FRAME.x0 + inset, FRAME.y0 + inset, FRAME.x0 + inset + w0, FRAME.y0 + inset + CLOCK.h);
+  }
   const [w1, h1] = landingSlip(c);
   out.push(FRAME.x1 - inset - w1, FRAME.y0 + inset, FRAME.x1 - inset, FRAME.y0 + inset + h1);
   // The log's slip is laid out for the longest line it shows, so tags stay off it whatever it says;

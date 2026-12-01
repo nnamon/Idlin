@@ -1,15 +1,23 @@
 import { Chat, parseCrowd } from "@idlin/chat";
 import {
   beat,
+  blowsOf,
   compileBots,
   createCity,
   deckMap,
+  knocksOf,
+  type Message,
   placeConstants,
+  readMessage,
   step,
   TICKS_PER_SECOND,
+  viewerMessage,
 } from "@idlin/sim";
 import { follow } from "./live.ts";
-import { HEIGHT, PlainView, WIDTH } from "./plain.ts";
+import { holdSurface } from "./lookdev/hold.ts";
+import { makePaper } from "./lookdev/paper.ts";
+import { CanvasSurface, fontOf, GlSurface, HEIGHT, WIDTH } from "./lookdev/surface.ts";
+import { WorldScene } from "./lookdev/world.ts";
 import "./style.css";
 
 /** Files by their name without the folder or the extension. */
@@ -41,6 +49,13 @@ const crowdFiles = (): Record<string, string> =>
     }),
   );
 
+/** Milliseconds a frame: the mean, the 95th percentile and the worst. */
+export interface Timing {
+  mean: number;
+  p95: number;
+  max: number;
+}
+
 /** What the page offers a capture tool in capture mode. */
 export interface CaptureApi {
   /** Moves time on by this many ticks (fractions allowed, for frames between ticks) and draws. */
@@ -49,8 +64,18 @@ export interface CaptureApi {
   brightness(): number[];
   /** The frame scaled by `scale` (1 is its own size, 1920 by 1080), as base64 RGBA, with its size. */
   pixels(scale: number): { width: number; height: number; rgba: string };
-  /** The world's tick, the beat it is in, and who is in it. */
-  state(): { tick: number; beat: string; actors: { id: number; name: string }[] };
+  /** The world's tick, the beat it is in, the shot the frame shows, and who is in it. */
+  state(): {
+    tick: number;
+    beat: string;
+    shot: string;
+    actors: { id: number; name: string }[];
+  };
+  /**
+   * Draws `frames` frames a sixtieth of a second apart from here, the world running on under
+   * them, and times them: building each, and building it plus the wait for it to be drawn.
+   */
+  bench(frames: number): { renderer: string; frames: number; build: Timing; whole: Timing };
 }
 
 declare global {
@@ -66,6 +91,16 @@ const must = (id: string): HTMLElement => {
   return node;
 };
 
+const summary = (samples: number[]): Timing => {
+  const sorted = [...samples].sort((a, b) => a - b);
+  const round = (n: number): number => Math.round(n * 100) / 100;
+  return {
+    mean: round(sorted.reduce((sum, n) => sum + n, 0) / Math.max(1, sorted.length)),
+    p95: round(sorted[Math.floor(sorted.length * 0.95)] ?? 0),
+    max: round(sorted[sorted.length - 1] ?? 0),
+  };
+};
+
 async function main(): Promise<void> {
   const params = new URLSearchParams(location.search);
   const seed = Number.parseInt(params.get("seed") ?? "1", 10) | 0;
@@ -79,26 +114,85 @@ async function main(): Promise<void> {
   }
 
   const programs = compileBots(botSources(), placeConstants(deckMap(1)));
-  const view = new PlainView(frame);
+  await Promise.all(
+    (["roman", "italic", "sc"] as const).map((face) =>
+      document.fonts.load(fontOf(face, 24), "Idlin"),
+    ),
+  );
   // The frame is drawn at 1920 by 1080 and scaled as a whole to fit the window.
+  const canvas = document.createElement("canvas");
+  canvas.width = WIDTH;
+  canvas.height = HEIGHT;
+  frame.append(canvas);
   const fit = (): void => {
     frame.style.transform = `scale(${Math.min(innerWidth / WIDTH, innerHeight / HEIGHT)})`;
   };
   fit();
   addEventListener("resize", fit);
-  await document.fonts.ready;
+  const notice = document.createElement("p");
+  notice.id = "notice";
+  document.body.append(notice);
+
+  // WebGL 2, or Canvas 2D without it or with `?renderer=canvas`; `body[data-renderer]` says which.
+  const paper = makePaper();
+  const held = holdSurface(canvas, params.get("renderer"), {
+    gl: (c) => new GlSurface(c, paper),
+    flat: (c) => new CanvasSurface(c, paper),
+    fresh: (c) => {
+      const next = document.createElement("canvas");
+      next.width = WIDTH;
+      next.height = HEIGHT;
+      c.replaceWith(next);
+      return next;
+    },
+  });
+  document.body.dataset.renderer = held.surface.kind;
+
+  let scene = new WorldScene();
+  let lastTick = -1;
+  /** A message for a tick, handed to the scene; a world that has gone back in time starts it again. */
+  const take = (message: Message): void => {
+    if (message.world.tick <= lastTick) scene = new WorldScene();
+    lastTick = message.world.tick;
+    scene.take(message);
+  };
+  /** Draws the scene `fraction` of a tick after the last world it took. */
+  const draw = (fraction: number): void => {
+    // Between losing the WebGL context and getting it back there is nothing to draw on.
+    if (held.lost) return;
+    const world = scene.feed.latest;
+    const t = world ? (world.tick + fraction) / TICKS_PER_SECOND : 0;
+    const { surface, d } = held;
+    document.body.dataset.renderer = surface.kind;
+    surface.begin();
+    d.reset();
+    scene.draw(d, t);
+    surface.end(0xffffff);
+  };
 
   // By default the page follows the world server (`?server=ws://host:port` for another
   // address). It runs a city of its own for captures, or when the URL asks for one with
   // `?local` or any of the settings only a city of its own can take.
   if (!["capture", "local", "seed", "tick", "chat"].some((name) => params.has(name))) {
     const server = params.get("server") || `ws://${location.hostname}:4311`;
+    const view = {
+      get notice() {
+        return notice.textContent ?? "";
+      },
+      set notice(note: string) {
+        notice.textContent = note;
+        notice.hidden = note === "";
+      },
+      take,
+      draw,
+    };
     follow(view, { programs }, server);
     return;
   }
 
   // `?chat=crowd-15` reads that crowd file from content/chat/ as the city's
   // chat, and its chatters are the citizens; with none, nobody is aboard.
+  notice.hidden = true;
   const world = createCity(seed, programs);
   const chatName = params.get("chat");
   const crowdText = chatName === null ? undefined : crowdFiles()[chatName];
@@ -106,31 +200,62 @@ async function main(): Promise<void> {
     throw new Error(`no crowd file content/chat/${chatName}.txt`);
   const chat =
     crowdText === undefined ? null : new Chat({ crowd: parseCrowd(crowdText), start: world.tick });
-  const tick = (): void => {
-    step(world, chat?.take(world.tick) ?? []);
+  /** One tick of the city, and the viewer message the server would send for it. */
+  const tick = (send = true): void => {
+    const events = step(world, chat?.take(world.tick) ?? []);
+    if (send)
+      take(readMessage(viewerMessage(world, blowsOf(events), knocksOf(events)), null, programs));
   };
-  // `?tick=1800` runs the city on to that tick before the first frame.
+  // `?tick=1800` runs the city on to that tick before the first frame. The scene is handed the
+  // last few seconds of it, which is as far back as anything it draws remembers.
   const skip = Number.parseInt(params.get("tick") ?? "0", 10);
-  while (world.tick < skip) tick();
+  const told = Math.max(0, skip - 20 * TICKS_PER_SECOND);
+  // The last second is drawn as a page would draw it, three frames a tick, so that what is laid
+  // out frame by frame (the name tags) stands as it would on a page that had been open.
+  const drawn = Math.max(0, skip - TICKS_PER_SECOND);
+  while (world.tick < skip) {
+    tick(world.tick + 1 >= told);
+    if (world.tick > drawn && world.tick < skip && params.has("capture"))
+      for (const fraction of [0, 1 / 3, 2 / 3]) draw(fraction);
+  }
+  if (lastTick < 0) take(readMessage(viewerMessage(world, []), null, programs));
 
   if (params.has("capture")) {
     let fraction = 0;
-    const draw = (): void => view.draw(world, fraction);
+    const advance = (ticks: number): void => {
+      const total = fraction + Math.max(0, ticks);
+      const whole = Math.floor(total + 1e-9);
+      for (let i = 0; i < whole; i++) tick();
+      fraction = Math.max(0, total - whole);
+    };
+    const shown = (): CanvasRenderingContext2D => {
+      draw(fraction);
+      const copy = document.createElement("canvas");
+      copy.width = WIDTH;
+      copy.height = HEIGHT;
+      const ctx = copy.getContext("2d") as CanvasRenderingContext2D;
+      ctx.drawImage(frame.querySelector("canvas") as HTMLCanvasElement, 0, 0);
+      return ctx;
+    };
     window.idlin = {
       advance(ticks) {
-        const total = fraction + Math.max(0, ticks);
-        const whole = Math.floor(total + 1e-9);
-        for (let i = 0; i < whole; i++) tick();
-        fraction = Math.max(0, total - whole);
-        draw();
+        advance(ticks);
+        draw(fraction);
       },
       brightness() {
-        draw();
-        return view.brightness();
+        const { data } = shown().getImageData(0, 0, WIDTH, HEIGHT);
+        return blockBrightness(data);
       },
       pixels(scale) {
-        draw();
-        const { width, height, data } = view.pixels(scale);
+        const source = shown().canvas;
+        const width = Math.max(1, Math.round(WIDTH * scale));
+        const height = Math.max(1, Math.round(HEIGHT * scale));
+        const out = document.createElement("canvas");
+        out.width = width;
+        out.height = height;
+        const ctx = out.getContext("2d") as CanvasRenderingContext2D;
+        ctx.drawImage(source, 0, 0, width, height);
+        const data = ctx.getImageData(0, 0, width, height).data;
         let binary = "";
         for (let i = 0; i < data.length; i += 0x8000) {
           binary += String.fromCharCode(...data.subarray(i, i + 0x8000));
@@ -140,10 +265,32 @@ async function main(): Promise<void> {
       state: () => ({
         tick: world.tick,
         beat: beat(world)?.beat ?? "",
+        shot: scene.shotAt((world.tick + fraction) / TICKS_PER_SECOND),
         actors: world.actors.map(({ id, name }) => ({ id, name })),
       }),
+      bench(frames) {
+        const build: number[] = [];
+        const whole: number[] = [];
+        for (let i = 0; i < frames; i++) {
+          // A sixtieth of a second of the world first, outside the timing: that is the sim's.
+          advance(TICKS_PER_SECOND / 60);
+          const start = performance.now();
+          draw(fraction);
+          const built = performance.now();
+          held.surface.finish();
+          const done = performance.now();
+          build.push(built - start);
+          whole.push(done - start);
+        }
+        return {
+          renderer: held.surface.kind,
+          frames,
+          build: summary(build),
+          whole: summary(whole),
+        };
+      },
     };
-    draw();
+    draw(fraction);
     document.body.dataset.ready = "1";
     return;
   }
@@ -152,6 +299,7 @@ async function main(): Promise<void> {
   let last: number | null = null;
   let owed = 0;
   const loop = (now: number): void => {
+    requestAnimationFrame(loop);
     // Time since the last frame, never negative. After a long pause (a hidden
     // tab) the world does not race to catch up: at most three ticks are owed.
     owed = Math.min(owed + Math.max(0, now - (last ?? now)), tickMs * 3);
@@ -160,10 +308,31 @@ async function main(): Promise<void> {
       tick();
       owed -= tickMs;
     }
-    view.draw(world, owed / tickMs);
-    requestAnimationFrame(loop);
+    draw(owed / tickMs);
   };
   requestAnimationFrame(loop);
+}
+
+/** Mean brightness, 0 to 255, of each block of 40 by 40 pixels of a 1920 by 1080 frame, row by row. */
+function blockBrightness(data: Uint8ClampedArray): number[] {
+  const block = 40;
+  const out: number[] = [];
+  for (let by = 0; by < HEIGHT; by += block)
+    for (let bx = 0; bx < WIDTH; bx += block) {
+      let sum = 0;
+      let n = 0;
+      for (let y = by; y < Math.min(HEIGHT, by + block); y += 4)
+        for (let x = bx; x < Math.min(WIDTH, bx + block); x += 4) {
+          const i = (y * WIDTH + x) * 4;
+          sum +=
+            0.299 * (data[i] as number) +
+            0.587 * (data[i + 1] as number) +
+            0.114 * (data[i + 2] as number);
+          n++;
+        }
+      out.push(sum / n);
+    }
+  return out;
 }
 
 main().catch((error) => {

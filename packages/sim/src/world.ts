@@ -1514,7 +1514,11 @@ function landAttacks(world: World, events: WorldEvent[]): void {
   if (out.length === 0) return;
   const byId = new Map(world.actors.map((actor) => [actor.id, actor]));
   // A kill's experience goes to those who damaged it, while its pack is still on the plate.
-  for (const actor of out) if (actor.kind !== ADVENTURER) killShares(world, actor, byId, events);
+  for (const actor of out) {
+    if (actor.kind === ADVENTURER) continue;
+    killShares(world, actor, byId, events);
+    if (world.plate) world.plate.kills++;
+  }
   // A kill brings a drink back to a flask that is missing one, every KILLS_PER_DRINK kills.
   for (const actor of out) {
     const killer = byId.get(struck.get(actor.id) ?? 0);
@@ -2314,10 +2318,11 @@ export function hashStateAs(world: World, prints: Prints): string {
  * landing. 14 has the monsters laid on a landing: each actor's level, pack,
  * carry and place, the plate, and the landing's far level and extra dens.
  * 15 has the damage each citizen has done a monster (`dealt`). 16 has the
- * turns each den owes (`owed`). Snapshots before 13 are of the camp world,
- * and are refused.
+ * turns each den owes (`owed`). 17 has the monsters killed on the landing
+ * (`Plate.kills`). Snapshots before 13 are of the camp world, and are
+ * refused.
  */
-export const SNAPSHOT_VERSION = 16;
+export const SNAPSHOT_VERSION = 17;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -2584,6 +2589,7 @@ function savedFrom(data: unknown): Saved {
     // Version 13 cities have no laid monsters, and none may be laid mid-landing (decision 0041).
     // Version 14 monsters have no `dealt`, so their kills could not be split (decision 0043).
     // Version 15 dens keep no count of the turns they owe (decision 0045).
+    // A version 16 landing kept no count of its kills (decision 0042).
     throw new SnapshotError(
       old
         ? `snapshot version ${version} is of the camp world, which this build no longer runs; a new city starts in its place`
@@ -2593,7 +2599,9 @@ function savedFrom(data: unknown): Saved {
             ? "snapshot version 14 is of a city whose monsters kept no record of who damaged them; a new city starts in its place"
             : version === 15
               ? "snapshot version 15 is of a city whose dens kept no count of the turns they owed; a new city starts in its place"
-              : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
+              : version === 16
+                ? "snapshot version 16 is of a city whose landings kept no count of their kills; a new city starts in its place"
+                : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
     );
   }
   return { version, map, programs, byProgram, kinds, hash, state };

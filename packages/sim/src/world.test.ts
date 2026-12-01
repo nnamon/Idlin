@@ -94,7 +94,9 @@ describe("world", () => {
     // pack comes up at its post on any tick a post in its reach is free, and
     // a turn it cannot take stays owed; and by each den's `owed` in what
     // version 16 hashes. Hashed without it it is 7cf3f8cac4694f03.
-    expect(hashWorld(run(city, 4000))).toBe("f4000feaff6594eb");
+    // Changed by the landing's count of kills (#457) only through what version
+    // 17 hashes: hashed as version 16 it is f4000feaff6594eb still.
+    expect(hashWorld(run(city, 4000))).toBe("da56b15f069f16e2");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {
