@@ -139,6 +139,44 @@ function walkFromCitizens(world: World): readonly number[] {
 const FOUR = 2_400;
 
 /**
+ * The fewest open tiles between two packs on posts at rest, and where: a
+ * swarm, pack or brute pack, a den's among them, going for nobody, with
+ * every monster on its place round its post or on the post. Guards and
+ * elites are left out (#492).
+ */
+function restingGap(world: World): { gap: number; where: string } {
+  const plate = world.plate as NonNullable<World["plate"]>;
+  const byId = new Map(plate.packs.map((p) => [p.id, p]));
+  const members = new Map<number, Point[]>();
+  const off = new Set<number>();
+  for (const a of world.actors) {
+    const pack = a.pack > 0 ? byId.get(a.pack) : undefined;
+    if (!pack) continue;
+    const kind = PACK_KINDS[pack.kind];
+    if (kind === "guard" || kind === "elite") continue;
+    const slot = a.id - pack.leader;
+    const [dx, dy] = slot === 0 ? [0, 0] : (AROUND[(slot - 1) % AROUND.length] as [number, number]);
+    const home = (a.x === pack.x + dx && a.y === pack.y + dy) || (a.x === pack.x && a.y === pack.y);
+    if (!home || a.path.length > 0 || a.moveTicksLeft > 0) off.add(pack.id);
+    members.set(pack.id, [...(members.get(pack.id) ?? []), { x: a.x, y: a.y }]);
+  }
+  const resting = plate.packs.filter((p) => p.target === 0 && members.has(p.id) && !off.has(p.id));
+  let gap = Number.POSITIVE_INFINITY;
+  let where = "";
+  for (const [n, p] of resting.entries())
+    for (const q of resting.slice(n + 1)) {
+      // Two posts more than 4 apart can't have monsters within a tile of each other.
+      if (Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y)) > 4) continue;
+      for (const m of members.get(p.id) as Point[])
+        for (const o of members.get(q.id) as Point[]) {
+          const open = Math.max(Math.abs(m.x - o.x), Math.abs(m.y - o.y)) - 1;
+          if (open < gap) [gap, where] = [open, `packs ${p.id} and ${q.id}, tick ${world.tick}`];
+        }
+    }
+  return { gap, where };
+}
+
+/**
  * Runs a crewed city from legs-plant to `until`, checking every tick what
  * section 1 asks of the dens. `then` runs after each tick.
  */
@@ -495,7 +533,14 @@ describe("a landing of 150 awake on 80 by 45, from legs-plant to the sighting", 
   // 3,549, counted every tick from 4:00 (125 at the 6:00 minute). This rule
   // reads 135, at tick 3,993.
   const world = crewCity({ seed: 1, city: 2, size: "medium", level: 23, tiers: CROWDS[2][150] });
-  const record = watchDens(world, SIGHTING);
+  let resting = { gap: Number.POSITIVE_INFINITY, where: "" };
+  let restingAt = 0;
+  const record = watchDens(world, SIGHTING, () => {
+    if ((world.tick - LEGS_PLANT) % 60 !== 0) return;
+    const now = restingGap(world);
+    if (now.gap < resting.gap) resting = now;
+    restingAt++;
+  });
 
   it("keeps a sixth of the room on the plate every tick from 4:00 to the sighting", () => {
     // Decision 0045 asked a quarter, 150. This landing reads 135 (#470), and
@@ -505,6 +550,14 @@ describe("a landing of 150 awake on 80 by 45, from legs-plant to the sighting", 
     const room = roomOfWorld(world);
     expect(room).toBe(600);
     expect(record.least, `at tick ${record.leastAt}`).toBeGreaterThanOrEqual(room / 6);
+  });
+
+  it("keeps a tile of open ground between two packs on posts at rest, through the peace", () => {
+    // Section 1: posts 4 apart, so two packs' squares have a tile between
+    // them. Checked every 60 ticks from legs-plant, dens' packs coming up included.
+    expect(restingAt).toBeGreaterThan(40);
+    expect(Number.isFinite(resting.gap), "a close pair at rest was compared").toBe(true);
+    expect(resting.gap, resting.where).toBeGreaterThanOrEqual(1);
   });
 
   it("lets its dens' packs out as section 1 has it, every tick", () => {
@@ -673,8 +726,15 @@ describe("a landing of 15 awake on 80 by 45, to lift-off", () => {
   let gone = 0;
   const kills: number[] = [];
   const lift = liftAt(world.cycle as NonNullable<World["cycle"]>);
+  let resting = { gap: Number.POSITIVE_INFINITY, where: "" };
+  let restingAt = 0;
   runTo(world, LEGS_PLANT);
   while (world.tick < lift - 1) {
+    if (world.tick < SIGHTING && (world.tick - LEGS_PLANT) % 60 === 0) {
+      const now = restingGap(world);
+      if (now.gap < resting.gap) resting = now;
+      restingAt++;
+    }
     const hitters = new Set<number>();
     const before = world.actors.filter((a) => a.kind !== ADVENTURER).map((a) => a.id);
     const events = step(world);
@@ -695,6 +755,12 @@ describe("a landing of 15 awake on 80 by 45, to lift-off", () => {
       }
     }
   }
+
+  it("keeps a tile of open ground between two packs on posts at rest, through the peace", () => {
+    expect(restingAt).toBeGreaterThan(40);
+    expect(Number.isFinite(resting.gap), "a close pair at rest was compared").toBe(true);
+    expect(resting.gap, resting.where).toBeGreaterThanOrEqual(1);
+  });
 
   it("no citizen stands on `strike` more than 24 ticks without landing a blow", () => {
     // A bare blow is 12 ticks, so 24 is two that miss. The longest run is 9.
