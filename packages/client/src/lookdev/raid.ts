@@ -2794,6 +2794,8 @@ export function raidScene() {
           ]),
           tagsShown: tags.get(t).filter((q) => q.alpha > 0.5).length,
           boarders: { deck: onDeck, ropes: onRopes, rig: rigCrewCount() },
+          // The rig's crew on each wagon, stern first, in the order of `cars`.
+          beds: bedCrew(t),
           // Where each boarder on the deck or at the rail stands, the wrecker among them.
           foes: foesAt(t).map((f) => ({ box: f.box.map(Math.round), brute: f.brute })),
         },
@@ -2822,6 +2824,23 @@ export function raidScene() {
 /** How many of the rig's crew are aboard it. */
 export const rigCrewCount = (): number =>
   WAGONS.reduce((n, _, i) => n + wagonHands(i, 0).length, 0);
+
+/**
+ * The rig's crew wagon by wagon, stern first: how many stand on the bed (the sideboard and the
+ * captain's step count as the bed), how many are on the tower's ladder, and how many of each kind.
+ */
+export const bedCrew = (
+  t: number,
+): { bed: number; ladder: number; hound: number; brute: number; elite: number }[] =>
+  WAGONS.map((_, i) => {
+    const out = { bed: 0, ladder: 0, hound: 0, brute: 0, elite: 0 };
+    for (const h of wagonHands(i, t)) {
+      if (h.ladder !== undefined) out.ladder++;
+      else out.bed++;
+      out[h.kind]++;
+    }
+    return out;
+  });
 
 /** Each car's box on screen (x0, y0, x1, y1): the three wagons with their towers, then the head with its horns. */
 export function carBoxes(t: number): number[][] {

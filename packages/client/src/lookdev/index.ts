@@ -28,6 +28,8 @@ export interface Counts {
   aboard: number;
   monsters: number;
   awake?: number;
+  wake?: Record<string, number>;
+  monsterWake?: unknown[];
   shots?: number;
   airborne?: number;
 }
@@ -111,6 +113,8 @@ export async function runLookdev(params: URLSearchParams, frame: HTMLElement): P
     // A landing also says how many monsters are awake and what is in the air.
     const more = probe as Probe & {
       awake?: number;
+      wake?: Record<string, number>;
+      monsterWake?: unknown[];
       shots?: number;
       airborne?: number;
       extra?: Record<string, unknown>;
@@ -120,6 +124,9 @@ export async function runLookdev(params: URLSearchParams, frame: HTMLElement): P
       aboard: probe.aboard,
       monsters: probe.monsters,
       ...(more.awake !== undefined ? { awake: more.awake } : {}),
+      // Each monster's state as drawn: at rest, alert (red eyes) or awake (ringed).
+      ...(more.wake !== undefined ? { wake: more.wake } : {}),
+      ...(more.monsterWake !== undefined ? { monsterWake: more.monsterWake } : {}),
       ...(more.shots !== undefined ? { shots: more.shots } : {}),
       ...(more.airborne !== undefined ? { airborne: more.airborne } : {}),
       // A siege also says what its shield and the horde on it are doing.

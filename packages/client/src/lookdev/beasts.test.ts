@@ -10,7 +10,9 @@ import {
   inHorde,
   type Mite,
   RED,
+  redEyes,
   ringOf,
+  wakeState,
 } from "./beasts.ts";
 import { BLOW, Draw, FORM, INK, PAPER } from "./draw.ts";
 import { ALERT, AWAKE, REST } from "./fray.ts";
@@ -89,6 +91,29 @@ const margin = (
   inner: [number, number, number, number],
 ): number =>
   Math.min(inner[0] - outer[0], inner[1] - outer[1], outer[2] - inner[2], outer[3] - inner[3]);
+
+describe("the state a monster is counted in", () => {
+  it("is awake exactly when it is ringed, alert when its eyes are red and it has no ring, and at rest otherwise", () => {
+    for (let k = 0; k <= 200; k++) {
+      const w = k / 100;
+      const want = ringOf(w).weight > 0 ? "awake" : redEyes(w) ? "alert" : "rest";
+      expect(wakeState(w), `at wake ${w}`).toBe(want);
+    }
+    expect([wakeState(REST), wakeState(ALERT), wakeState(AWAKE)]).toEqual([
+      "rest",
+      "alert",
+      "awake",
+    ]);
+  });
+
+  it("is named by how awake it is in the horde too, where nothing is red", () => {
+    let inside: string[] = [];
+    inHorde(() => {
+      inside = [wakeState(REST), wakeState(ALERT), wakeState(AWAKE)];
+    });
+    expect(inside).toEqual(["rest", "alert", "awake"]);
+  });
+});
 
 describe("the monsters' red ring", () => {
   it("is none at rest or alert, and form weight at full strength awake", () => {

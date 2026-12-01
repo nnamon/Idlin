@@ -82,13 +82,23 @@ const NO_RING: Ring = { weight: 0, strength: 0 };
  */
 export function ringOf(wake: number): Ring {
   if (TONE.horde) return NO_RING;
-  const black = smooth(1.15, 1.75, clamp(wake, 0, 2));
-  if (black < 0.02) return NO_RING;
-  return { weight: FORM, strength: black };
+  if (!ringShown(wake)) return NO_RING;
+  return { weight: FORM, strength: smooth(1.15, 1.75, clamp(wake, 0, 2)) };
 }
+
+const ringShown = (wake: number): boolean => smooth(1.15, 1.75, clamp(wake, 0, 2)) >= 0.02;
 
 /** Whether its eyes are drawn in the red: once it is alert, outside the horde. */
 export const redEyes = (wake: number): boolean => !TONE.horde && wake >= 0.6;
+
+/**
+ * The state a monster is drawn in, for the capture's counts: awake with a ring, alert with red
+ * eyes and no ring, at rest with neither. In the horde's tone nothing is red, but the state is
+ * still named by how awake it is.
+ */
+export type WakeState = "rest" | "alert" | "awake";
+export const wakeState = (wake: number, shut = false): WakeState =>
+  ringShown(wake) ? "awake" : !shut && wake >= 0.6 ? "alert" : "rest";
 
 /** The red eyes are never under 3 px across. */
 const RED_EYE = 1.5;

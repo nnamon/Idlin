@@ -551,6 +551,34 @@ describe("how awake a monster is", () => {
   });
 });
 
+describe("each monster's state in the probe", () => {
+  it("lists every monster alive with its state as drawn, and the counts by state add up to it", () => {
+    for (const [scene, t] of [
+      [expedition(), 10],
+      [reveal(), 11],
+    ] as const) {
+      const p = scene.probe(t);
+      expect(p.monsterWake.length).toBe(p.monsters);
+      const tally = { rest: 0, alert: 0, awake: 0 };
+      for (const [x, y, kind, state] of p.monsterWake) {
+        expect(["mite", "hound", "brute", "elite"]).toContain(kind);
+        expect(Number.isInteger(x) && Number.isInteger(y)).toBe(true);
+        tally[state]++;
+      }
+      expect(p.wake).toEqual(tally);
+    }
+    // The expedition at 10 s has fights, packs at rest and their sentinels; the reveal at 11 s
+    // has nobody awake.
+    const mid = expedition().probe(10).wake;
+    expect(mid.rest).toBeGreaterThan(0);
+    expect(mid.alert).toBeGreaterThan(0);
+    expect(mid.awake).toBeGreaterThan(0);
+    const early = reveal().probe(11).wake;
+    expect(early.awake).toBe(0);
+    expect(early.alert).toBeGreaterThan(0);
+  });
+});
+
 /** Every body's reach on the ground, across and down, in tiles, by rank: they lie along it. */
 const BODY: readonly (readonly [number, number])[] = [
   [0.5, 0.3],

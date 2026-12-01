@@ -14,6 +14,8 @@ import {
   inHorde,
   type Mite,
   ringOf,
+  type WakeState,
+  wakeState,
 } from "./beasts.ts";
 import { crewPlaces, type Place, placeBox } from "./deck.ts";
 import { CONTOUR, type Draw, FORM, INK, PAPER, shade } from "./draw.ts";
@@ -888,6 +890,9 @@ export interface LandingProbe {
   /** Monsters alive, on screen; and how many of them are awake. */
   monsterPoints: number[];
   awake: number;
+  /** The same monsters by the state they are drawn in, and each one: where, what kind, which state. */
+  wake: Record<WakeState, number>;
+  monsterWake: [number, number, string, WakeState][];
   /** Pockets on screen, and where the hull's middle is. */
   pocketPoints: number[];
   hull: [number, number];
@@ -899,6 +904,14 @@ export interface LandingProbe {
   /** The numbers in frame: where on screen, how big, and where the blow was on the map. */
   numbers: { x: number; y: number; size: number; tx: number; ty: number; value: number }[];
 }
+
+/** Each kind of monster by name, for the probe. */
+const KIND_NAMES: Record<number, string> = {
+  [MITE]: "mite",
+  [HOUND]: "hound",
+  [BRUTE]: "brute",
+  [ELITE]: "elite",
+};
 
 /** The acts in which a citizen is fighting, whatever is near it. */
 const FIGHTING = new Set<number>([ACT.swing, ACT.shoot, ACT.hurt, ACT.thrown]);
@@ -1701,16 +1714,28 @@ export function landingScene(s: Stage): LandingScene {
       const monsters = s.feed.monsters(t);
       const monsterPoints: number[] = [];
       let awake = 0;
-      for (const { body: b } of monsters) {
+      const wake: Record<WakeState, number> = { rest: 0, alert: 0, awake: 0 };
+      const monsterWake: [number, number, string, WakeState][] = [];
+      for (const { body: b, kind } of monsters) {
         if (b.act === ACT.dead || b.act === ACT.hidden) continue;
         monsterPoints.push(m.f.sx(b.x), m.f.sy(b.y));
         if (b.wake > 1.5) awake++;
+        const state = wakeState(b.wake, kind === HOUND && b.act === ACT.sleep);
+        wake[state]++;
+        monsterWake.push([
+          Math.round(m.f.sx(b.x)),
+          Math.round(m.f.sy(b.y)),
+          KIND_NAMES[kind] ?? String(kind),
+          state,
+        ]);
       }
       return {
         out: m.out.length,
         aboard: s.city(t).crew.length,
         monsters: monsterPoints.length / 2,
         awake,
+        wake,
+        monsterWake,
         citizens: [
           ...m.out.map((o) => ({
             key: o.i,

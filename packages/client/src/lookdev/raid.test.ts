@@ -6,6 +6,7 @@ import { numberBox } from "./fx.ts";
 import {
   armTip,
   BOARDERS,
+  bedCrew,
   boarderAt,
   cityFeet,
   HOOK,
@@ -19,6 +20,7 @@ import {
   raidView,
   railPoint,
   rigBox,
+  rigCrewCount,
   rigPlace,
   rolled,
   ropesAt,
@@ -181,6 +183,25 @@ describe("the ropes", () => {
     }
     expect(ropes).toBe(5);
     expect(aboard).toBe(3);
+  });
+});
+
+describe("the rig's crew", () => {
+  it("is counted wagon by wagon: 12, 14 and 12 on the beds, two on each ladder, 44 in all", () => {
+    for (const t of [0, 20, 43]) {
+      const beds = bedCrew(t);
+      expect(beds.map((b) => b.bed)).toEqual([12, 14, 12]);
+      expect(beds.map((b) => b.ladder)).toEqual([2, 2, 2]);
+      for (const b of beds) expect(b.hound + b.brute + b.elite).toBe(b.bed + b.ladder);
+      expect(beds.map((b) => [b.brute, b.elite])).toEqual([
+        [1, 0],
+        [0, 1],
+        [1, 0],
+      ]);
+      expect(beds.reduce((n, b) => n + b.bed + b.ladder, 0)).toBe(rigCrewCount());
+    }
+    const probe = makeScene("raid").probe?.(43) as unknown as { extra: { beds: unknown } };
+    expect(probe.extra.beds).toEqual(bedCrew(43));
   });
 });
 
