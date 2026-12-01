@@ -495,26 +495,41 @@ const FIGURE_COLS = 6;
 const FIGURE_ROWS = 12;
 
 /**
- * The share of the figure at `q` in a flat list that box `b` lies over, by the points the cover
- * check samples, so that a number laid under a third of a figure is under a third by that check.
+ * Whether box `b`, with the boxes in `laid` (the other numbers up at the same moment), lies over
+ * more than a third of the figure at `q` in a flat list, by the points the cover check samples.
+ * That check counts every number over a figure together, so this does too. False if `b` covers
+ * none of those points: a number is not refused for cover it adds nothing to.
  */
-function sampledShareAt(b: readonly number[], list: readonly number[], q: number): number {
-  if (overShareAt(b, list, q) === 0) return 0;
+export function overFigure(
+  b: readonly number[],
+  laid: readonly (readonly number[])[],
+  list: readonly number[],
+  q: number,
+): boolean {
+  if (overShareAt(b, list, q) === 0) return false;
   const fx0 = list[q] as number;
   const fy0 = list[q + 1] as number;
   const fx1 = list[q + 2] as number;
   const fy1 = list[q + 3] as number;
-  let cols = 0;
+  const near = laid.filter((o) => overShareAt(o, list, q) > 0);
+  const under = (o: readonly number[], x: number, y: number): boolean =>
+    x >= (o[0] as number) &&
+    x <= (o[2] as number) &&
+    y >= (o[1] as number) &&
+    y <= (o[3] as number);
+  let mine = 0;
+  let n = 0;
   for (let c = 0; c < FIGURE_COLS; c++) {
     const x = lerp(fx0, fx1, (c + 0.5) / FIGURE_COLS);
-    if (x >= (b[0] as number) && x <= (b[2] as number)) cols++;
+    for (let r = 0; r < FIGURE_ROWS; r++) {
+      const y = lerp(fy0, fy1, (r + 0.5) / FIGURE_ROWS);
+      if (under(b, x, y)) {
+        mine++;
+        n++;
+      } else if (near.some((o) => under(o, x, y))) n++;
+    }
   }
-  let rows = 0;
-  for (let r = 0; r < FIGURE_ROWS; r++) {
-    const y = lerp(fy0, fy1, (r + 0.5) / FIGURE_ROWS);
-    if (y >= (b[1] as number) && y <= (b[3] as number)) rows++;
-  }
-  return (cols * rows) / (FIGURE_COLS * FIGURE_ROWS);
+  return mine > 0 && n * 3 > FIGURE_COLS * FIGURE_ROWS;
 }
 
 /**
@@ -653,15 +668,17 @@ class NumberLayout {
           return false;
         const [x0, y0, x1, y1] = box;
         if (k.heads.meets(x0, y0, x1, y1) || k.hard.meets(x0, y0, x1, y1)) return false;
-        const figs = k.figures.all;
-        if (k.figures.some(x0, y0, x1, y1, (q) => sampledShareAt(box, figs, q) > 1 / 3))
-          return false;
+        const up: [number, number, number, number][] = [];
         for (const o of live) {
           if (t - o.h.t >= NUMBER_LIFE || t < o.h.t) continue;
           const [ox, oy] = NumberLayout.at(o, k.f, t);
           const osize = o.h.crit ? NUMBER.crit : o.top ? NUMBER.top : NUMBER.kill;
-          if (meets(box, numberBox(ox, oy, o.h.value, osize, o.h.crit), 3)) return false;
+          const ob = numberBox(ox, oy, o.h.value, osize, o.h.crit);
+          if (meets(box, ob, 3)) return false;
+          up.push(ob);
         }
+        const figs = k.figures.all;
+        if (k.figures.some(x0, y0, x1, y1, (q) => overFigure(box, up, figs, q))) return false;
       }
       return true;
     };

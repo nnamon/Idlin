@@ -18,7 +18,7 @@ import { hatTopOf, lookOf } from "./figure.ts";
 import { ACT, BRUTE, citizenAt, ELITE, HOUND, monsterAt } from "./fray.ts";
 import { numberBox } from "./fx.ts";
 import { boundedSides, growMid, type Landing } from "./land.ts";
-import type { LandingScene } from "./landing.ts";
+import { type LandingScene, overFigure } from "./landing.ts";
 import { itemName, usernameOf } from "./names.ts";
 import { makeScene, type Probe, SCENES, type Scene } from "./scenes.ts";
 import {
@@ -766,7 +766,7 @@ describe("every citizen out", () => {
   // under them, or it is drawn again on top as an outline. A body (a monster drawn after it) may
   // be outlined round; a burst, a number or a tag never lies over a citizen at all. What lies over
   // whom is what the scene recorded as it drew the frame, in the order it drew it.
-  for (const name of ["expedition", "siege", "siege150"])
+  for (const name of ["expedition", "siege", "expedition150", "siege150"])
     it(
       `can be found, whole or as an outline, at every sampled moment of ${name}`,
       () => {
@@ -818,6 +818,19 @@ describe("a number laid beside a citizen", () => {
     const three = scene.covers().find((c) => c.i === 3);
     expect(three).toBeDefined();
     expect(three?.over.number.share).toBeLessThanOrEqual(1 / 3);
+  });
+
+  // The cover check counts every number over a figure together. A figure 60 by 120 px is sampled
+  // at 6 x 12 points; each of these numbers lies over four rows of it, 24 of the 72 points.
+  it("counts the numbers already laid over the same figure", () => {
+    const figure = [0, 0, 60, 120];
+    const first = [-10, -2, 70, 38];
+    const second = [-10, 62, 70, 98];
+    expect(overFigure(first, [], figure, 0)).toBe(false);
+    expect(overFigure(second, [], figure, 0)).toBe(false);
+    expect(overFigure(second, [first], figure, 0)).toBe(true);
+    // A number over none of the figure's points is not refused for what others cover there.
+    expect(overFigure([-10, 39, 70, 41], [first, second], figure, 0)).toBe(false);
   });
 });
 
