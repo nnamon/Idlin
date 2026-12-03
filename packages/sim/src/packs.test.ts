@@ -846,17 +846,18 @@ describe("a laid monster's kill", () => {
       [young.id, share],
       [veteran.id, 10],
     ]);
-    const total = Math.floor((killXp(3, pack.level) * 3) / 2);
+    // In hundredths of a point.
+    const total = Math.floor((killXp(3, pack.level) * 100 * 3) / 2);
     const parts = splitByDamage(total, monster.dealt);
     const gained = step(world).flatMap((e) =>
-      e.type === "experience" && e.monster === monster.id ? [[e.actor, e.xp]] : [],
+      e.type === "experience" && e.monster === monster.id ? [[e.actor, e.hundredths]] : [],
     );
     // The quarter is the veteran's alone: the young citizen's part is whole.
     expect(gained).toEqual(
       [
         [young.id, parts[0] as number],
         [veteran.id, Math.floor((parts[1] as number) / 4)],
-      ].filter(([, xp]) => (xp as number) > 0),
+      ].filter(([, part]) => (part as number) > 0),
     );
     expect(parts[0]).toBeGreaterThan(0);
   });

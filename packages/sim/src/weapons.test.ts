@@ -128,6 +128,7 @@ function plant(world: World, x: number, y: number, kind = "post", program = "sta
     pack: 0,
     carry: 0,
     place: 0,
+    xpRest: 0,
     dealt: [],
   };
   world.actors.push(post);

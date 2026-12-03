@@ -61,8 +61,10 @@ describe("world", () => {
     // and the fields version 14 hashes (each actor's level, pack, carry and
     // place, and the plate). Experience by the kill (#454) changed only what
     // version 15 hashes, each monster's `dealt`: hashed as version 14 it is
-    // 0cb197421a198b37 still.
-    expect(hashWorld(run(newWorld(1), 2000))).toBe("574d7392fb5c7137");
+    // 0cb197421a198b37 still. Experience in hundredths (#503) changed only
+    // what version 18 hashes, each actor's `xpRest`: hashed as version 17 it
+    // is 574d7392fb5c7137 still.
+    expect(hashWorld(run(newWorld(1), 2000))).toBe("fe65a6e293b21f87");
   });
 
   it("the city reaches the pinned state after 4000 ticks from a fixed seed, with chatters aboard", () => {
@@ -101,7 +103,12 @@ describe("world", () => {
     // to drop to 0, while its monsters walk back to their places a step at a
     // time and it turns on any citizen that comes into its pocket or strikes
     // it, and the fights that follow go differently. Nothing new is hashed.
-    expect(hashWorld(run(city, 4000))).toBe("7398adc790911d02");
+    // Changed by a kill's experience held in hundredths (#503): a laid
+    // monster paying over 1 pays its fraction, and a kill shared is split in
+    // hundredths, so the chatters' Melee and Hitpoints differ; and by each
+    // citizen's `xpRest` in what version 18 hashes. Hashed without it it is
+    // a9f306e36bfd6e2e. It was 7398adc790911d02.
+    expect(hashWorld(run(city, 4000))).toBe("0d6d4b69637ffc0c");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

@@ -91,7 +91,9 @@ describe("ways where there is only one", () => {
     // changed the step from 6 ticks to 4, so the walkers are elsewhere at the
     // end, and what version 14 hashes. Version 15 (#454) hashes each actor's
     // `dealt`, empty here; hashed as version 14 it is 529c7c97cdbd434e still.
-    expect(hashWorld(world)).toBe("d63aa3e78824700a");
+    // Version 18 (#503) hashes each actor's hundredths of experience, 0 here;
+    // hashed as version 17 it is d63aa3e78824700a still.
+    expect(hashWorld(world)).toBe("9016e8b700c5e7a6");
   });
 });
 

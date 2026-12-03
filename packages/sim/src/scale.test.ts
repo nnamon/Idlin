@@ -82,7 +82,12 @@ describe("a tick at scale", () => {
     // not walk on from there, and a third held up on a tile makes way. With
     // that it was 1bb77c7f16a2675a, until a resident with a blow about to
     // land on its own tile was no longer held back by waiting residents.
-    expect(hashWorld(world)).toBe("9b195a470e7245f6");
+    // It was 9b195a470e7245f6 until a kill's experience was held in
+    // hundredths (#503): a fodder kill two residents share now gives each its
+    // part in hundredths, where the one point went to whoever did more, so
+    // their Melee and Hitpoints come out otherwise. Hashed without the
+    // hundredths each keeps it is 385ca757d81edf9e.
+    expect(hashWorld(world)).toBe("d30f29f70a69242a");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every

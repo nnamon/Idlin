@@ -291,7 +291,9 @@ describe("the deck and the landing", () => {
       // but now and then three or four are on one tile not stepping. This
       // keeps that from getting worse unseen. On city seed 3, when the first
       // city's small landing was 52 by 29, it was 13 at both margins without
-      // #460 and 11 without #472.
+      // #460 and 11 without #472. At margin 0 it went from 4 to 5 with a
+      // kill's experience held in hundredths (#503) on top of packs keeping a
+      // citizen just out of their pocket (#508); each alone left it at 4.
       let waiting = 0;
       while (world.tick < end) {
         const join = world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [];
@@ -316,7 +318,7 @@ describe("the deck and the landing", () => {
       }
       expect(world.actors.filter((a) => a.kind === ADVENTURER)).toHaveLength(BERTHS);
       expect({ most, worst: most > 2 ? worst : -1 }).toEqual({ most: 2, worst: -1 });
-      expect(waiting).toBe(4);
+      expect(waiting).toBe(margin === "0" ? 5 : 4);
     },
   );
 });
@@ -588,6 +590,11 @@ describe("saving the city", () => {
     const city16 = snapshot(city()).replace(`"version":${SNAPSHOT_VERSION}`, '"version":16');
     expect(() => restore(city16, null, CONTENT, BEASTS.kinds)).toThrow(
       /version 16 is of a city whose landings kept no count.*a new city starts/,
+    );
+    // Nor did a city of version 17 keep its citizens' hundredths of experience.
+    const city17 = snapshot(city()).replace(`"version":${SNAPSHOT_VERSION}`, '"version":17');
+    expect(() => restore(city17, null, CONTENT, BEASTS.kinds)).toThrow(
+      /version 17 is of a city whose citizens kept no hundredths.*a new city starts/,
     );
   });
 

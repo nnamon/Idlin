@@ -4,7 +4,8 @@
 // for, tier by tier: what stood at legs-plant, the part of its shares laid on
 // posts and in dens and their pay, the part of what was laid that was killed,
 // the tick the last laid monster it could fight died, the experience it took
-// from the map's own packs and from everything, and its Arms at lift-off; for
+// from the map's own packs and from everything, what the kills it had a part
+// in were worth unrounded, and its Arms at lift-off; for
 // each landing the packs the dens let out and the turns they took late, by
 // what held the den on the tick the turn fell due (the cap, or no free post
 // in reach); the monsters on the plate each minute, and the fewest laid
@@ -24,7 +25,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { LEGS_PLANT, liftAt, SIGHTING } from "../src/cycle.ts";
 import { landingFor } from "../src/deck.ts";
-import type { Rank } from "../src/hit.ts";
+import { RANKS, type Rank } from "../src/hit.ts";
 import type { CitySize, SizeClass } from "../src/landing.ts";
 import {
   dropChance,
@@ -38,8 +39,9 @@ import {
   shareOf,
   weightOf,
 } from "../src/laying.ts";
+import { killXp } from "../src/skills.ts";
 import { CROWDS, crewCity, type Tier } from "../src/testing.ts";
-import { ADVENTURER, armsOf, step, type World } from "../src/world.ts";
+import { type Actor, ADVENTURER, armsOf, levelOf, rankOf, step, type World } from "../src/world.ts";
 import { byMinute } from "./every-tick.ts";
 
 const args = process.argv.slice(2);
@@ -95,6 +97,13 @@ interface TierResult {
    * it beside. And its Arms at lift-off, on average.
    */
   xp: number;
+  /**
+   * What the kills it had a part in were worth to a citizen of the tier, on
+   * average, unrounded: each kill's experience times its pay, times the
+   * citizen's part of the damage, a quarter of that where the quarter
+   * applies. `xp` over this is what rounding left of it.
+   */
+  xpWorth: number;
   armsAtLift: number;
 }
 
@@ -153,8 +162,19 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
 
   // What was laid for each tier, and every laid monster as it appears.
   const known = new Map<number, Laid>();
+  // Every monster seen, with what its kill is worth before the split, for `xpWorth`.
+  const bodies = new Map<number, { body: Actor; worth: number; elite: boolean }>();
   const learn = (): void => {
     for (const a of world.actors) {
+      if (a.kind !== ADVENTURER && !bodies.has(a.id)) {
+        const pack = a.pack > 0 ? plate.packs.find((p) => p.id === a.pack) : undefined;
+        const base = killXp(RANKS[rankOf(world, a)].weight, levelOf(world, a));
+        bodies.set(a.id, {
+          body: a,
+          worth: pack ? (base * pack.pay) / pack.per : base,
+          elite: pack !== undefined && PACK_KINDS[pack.kind] === "elite",
+        });
+      }
       if (a.pack === 0 || known.has(a.id)) continue;
       const pack = plate.packs.find((p) => p.id === a.pack);
       if (!pack) continue;
@@ -186,6 +206,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       last: number;
       xpOwn: number;
       xp: number;
+      xpWorth: number;
     }
   >();
   for (const [arms] of tiers)
@@ -202,6 +223,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       last: 0,
       xpOwn: 0,
       xp: 0,
+      xpWorth: 0,
     });
   for (const c of citizens)
     (byTier.get(tierOf.get(c.id) as number) as { wholeW: number }).wholeW += whole.get(c.id) ?? 0;
@@ -257,6 +279,8 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       world.tick > cycle.start + LEGS_PLANT
     )
       plateByMinute.push(onPlate());
+    // Arms as the tick starts, for the quarter in `xpWorth`.
+    const armsNow = new Map(citizens.map((c) => [c.id, armsOf(c)]));
     const events = step(world);
     const from = world.tick - cycle.start;
     if (from >= FOUR && from <= SIGHTING) {
@@ -277,7 +301,20 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
         const t = arms === undefined ? undefined : byTier.get(arms);
         if (t) {
           t.xp += e.xp;
-          if (known.get(e.monster)?.own) t.xpOwn += e.xp;
+          if (known.get(e.monster)?.own) t.xpOwn += e.hundredths / 100;
+        }
+      }
+      const seen = e.type === "down" ? bodies.get(e.actor) : undefined;
+      if (seen) {
+        const { body, worth, elite } = seen;
+        // Split among the citizens still in the world, as `killShares` does.
+        const sharers = body.dealt.filter(([id]) => armsNow.has(id));
+        const all = sharers.reduce((s, [, d]) => s + d, 0);
+        for (const [id, d] of sharers) {
+          const t = byTier.get(tierOf.get(id) as number);
+          if (!t) continue;
+          const under = body.pack > 0 && !elite && body.level + 10 <= (armsNow.get(id) as number);
+          t.xpWorth += ((worth * d) / all) * (under ? 0.25 : 1);
         }
       }
       if (e.type === "down" && e.pack > 0) {
@@ -334,6 +371,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       fightableLeft: fightableLeft(arms),
       xpFromOwn: t.xpOwn / n,
       xp: t.xp / n,
+      xpWorth: t.xpWorth / n,
       armsAtLift: own.reduce((s, c) => s + armsOf(c), 0) / n,
     };
   });
@@ -414,6 +452,7 @@ const summary = SIZES.flatMap(([city, size]) =>
           fightableLeft: of((t) => t.fightableLeft),
           xpFromOwn: of((t) => t.xpFromOwn),
           xp: of((t) => t.xp),
+          xpWorth: of((t) => t.xpWorth),
           armsAtLift: of((t) => t.armsAtLift),
         };
       }),

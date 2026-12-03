@@ -464,6 +464,12 @@ export interface Actor extends Orders {
   carry: number;
   place: number;
   /**
+   * The hundredths of a point of experience a citizen's parts of kills have
+   * left over, 0 to 99 (`killShares`). One count for Melee and Hitpoints,
+   * which always gain alike. Always 0 for a monster.
+   */
+  xpRest: number;
+  /**
    * The hitpoints each citizen's blows and burns have taken off a monster, as
    * `[id, hitpoints]` in id order; its kill's experience is split by them
    * (`killShares`). Always empty for a citizen.
@@ -819,7 +825,10 @@ export type WorldEvent =
       readonly actor: number;
       /** The monster killed. */
       readonly monster: number;
+      /** The whole points gained, which the part and the hundredths kept from before make; may be 0. */
       readonly xp: number;
+      /** The part, in hundredths of a point. */
+      readonly hundredths: number;
     }
   | {
       /** An attack landed on a tile with no enemy on it. */
@@ -1065,14 +1074,15 @@ function addDealt(monster: Actor, by: number, amount: number): void {
 }
 
 /**
- * Gives out the experience of a monster's kill (docs/plan.md, section 2.3):
- * `weight * (40 + M) / 40`, and for a laid monster that times its pack's
- * pay, rounded down, split among the citizens who damaged it by the damage
- * each did (`splitByDamage`). A laid monster ten or more levels under a
- * citizen gives that citizen a quarter of its part, rounded down, but a
- * den's elite always pays (docs/slice.md, sections 1 and 3.2). Each part is
- * gained in Melee and again in Hitpoints. A citizen no longer in the world
- * has no part.
+ * Gives out the experience of a monster's kill (docs/plan.md, section 2.3),
+ * in hundredths of a point: `weight * (40 + M) / 40` times 100, and for a
+ * laid monster that times its pack's pay, rounded down, split among the
+ * citizens who damaged it by the damage each did (`splitByDamage`). A laid
+ * monster ten or more levels under a citizen gives that citizen a quarter
+ * of its part, rounded down, but a den's elite always pays (docs/slice.md,
+ * sections 1 and 3.2). Each part is added to the citizen's `xpRest`, and
+ * every whole hundred of that is a point gained in Melee and again in
+ * Hitpoints. A citizen no longer in the world has no part.
  */
 function killShares(
   world: World,
@@ -1083,16 +1093,27 @@ function killShares(
   const sharers = monster.dealt.filter(([id]) => byId.get(id)?.kind === ADVENTURER);
   if (sharers.length === 0) return;
   const pack = packOf(world, monster);
-  const base = killXp(RANKS[rankOf(world, monster)].weight, levelOf(world, monster));
+  const base = 100 * killXp(RANKS[rankOf(world, monster)].weight, levelOf(world, monster));
   const total = pack ? Math.floor((base * pack.pay) / pack.per) : base;
   const parts = splitByDamage(total, sharers);
   sharers.forEach(([id], i) => {
     const citizen = byId.get(id) as Actor;
     const part = parts[i] as number;
     const under = pack !== undefined && pack.kind !== ELITE && pack.level + 10 <= armsOf(citizen);
-    const xp = under ? Math.floor(part / 4) : part;
+    const hundredths = under ? Math.floor(part / 4) : part;
+    if (hundredths === 0) return;
+    const held = citizen.xpRest + hundredths;
+    const xp = Math.floor(held / 100);
+    citizen.xpRest = held % 100;
+    events.push({
+      type: "experience",
+      tick: world.tick,
+      actor: id,
+      monster: monster.id,
+      xp,
+      hundredths,
+    });
     if (xp === 0) return;
-    events.push({ type: "experience", tick: world.tick, actor: id, monster: monster.id, xp });
     for (const skill of ["melee", "hitpoints"] as const) {
       const level = gainXp(citizen.xp, skill, xp);
       if (level > 0) events.push({ type: "level", tick: world.tick, actor: id, skill, level });
@@ -1982,6 +2003,7 @@ function addActor(
     pack: laid.pack,
     carry: 0,
     place: adventurer ? placeOf(account) : 0,
+    xpRest: 0,
     dealt: [],
   });
 }
@@ -2299,6 +2321,7 @@ export function hashStateAs(world: World, prints: Prints): string {
       a.pack,
       a.carry,
       a.place,
+      a.xpRest,
       a.dealt.length,
       ...a.dealt.flat(),
     ]),
@@ -2319,10 +2342,10 @@ export function hashStateAs(world: World, prints: Prints): string {
  * carry and place, the plate, and the landing's far level and extra dens.
  * 15 has the damage each citizen has done a monster (`dealt`). 16 has the
  * turns each den owes (`owed`). 17 has the monsters killed on the landing
- * (`Plate.kills`). Snapshots before 13 are of the camp world, and are
- * refused.
+ * (`Plate.kills`). 18 has the hundredths of experience each citizen keeps
+ * (`xpRest`). Snapshots before 13 are of the camp world, and are refused.
  */
-export const SNAPSHOT_VERSION = 17;
+export const SNAPSHOT_VERSION = 18;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -2466,6 +2489,7 @@ function laidUnsent(kind: string): Partial<Actor> {
     kills: 0,
     carry: 0,
     place: 0,
+    xpRest: 0,
   };
 }
 
@@ -2590,6 +2614,7 @@ function savedFrom(data: unknown): Saved {
     // Version 14 monsters have no `dealt`, so their kills could not be split (decision 0043).
     // Version 15 dens keep no count of the turns they owe (decision 0045).
     // A version 16 landing kept no count of its kills (decision 0042).
+    // Version 17 citizens kept no hundredths of experience (decision 0047).
     throw new SnapshotError(
       old
         ? `snapshot version ${version} is of the camp world, which this build no longer runs; a new city starts in its place`
@@ -2601,7 +2626,9 @@ function savedFrom(data: unknown): Saved {
               ? "snapshot version 15 is of a city whose dens kept no count of the turns they owed; a new city starts in its place"
               : version === 16
                 ? "snapshot version 16 is of a city whose landings kept no count of their kills; a new city starts in its place"
-                : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
+                : version === 17
+                  ? "snapshot version 17 is of a city whose citizens kept no hundredths of experience; a new city starts in its place"
+                  : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
     );
   }
   return { version, map, programs, byProgram, kinds, hash, state };
@@ -2827,6 +2854,7 @@ export function readState(
       pack,
       carry,
       place,
+      xpRest,
       dealt: rawDealt,
     } = item as Record<string, unknown>;
     // An adventurer holds a weapon of one of the families, and a monster none.
@@ -2867,6 +2895,8 @@ export function readState(
     if (!isInt32(carry) || !isInt32(place)) return null;
     if (adventurer ? carry < 0 || carry > 99 || place < 0 || place > 9 : carry !== 0 || place !== 0)
       return null;
+    // Only a citizen keeps hundredths of experience, and never a whole point of them.
+    if (!isInt32(xpRest) || (adventurer ? xpRest < 0 || xpRest > 99 : xpRest !== 0)) return null;
     // Only a monster is damaged by citizens for a kill's experience.
     const dealt = readDealt(rawDealt, nextActorId);
     if (!dealt || (adventurer && dealt.length > 0)) return null;
@@ -2968,6 +2998,7 @@ export function readState(
       pack,
       carry,
       place,
+      xpRest,
       dealt,
     });
   }
