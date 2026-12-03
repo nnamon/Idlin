@@ -10,6 +10,7 @@ import { clamp, lerp, mix, smooth } from "./geom.ts";
 import { coreOf } from "./heap.ts";
 import { ringed } from "./ring.ts";
 import { castShadow } from "./stage.ts";
+import { MOCK } from "./mock.ts";
 
 /**
  * The monsters' red (docs/art.md, section 3): the ring round a monster that has seen a citizen,
@@ -207,6 +208,36 @@ export function drawSwarm(
   }
   if (quiet.length > 0) swarmBody(d, quiet, quiet.length, size, outline);
   awake.sort((a, b) => a.y - b.y);
+  // Mock (#523): an awake swarm in one ring round its shared outline.
+  if (MOCK) {
+    let wake = 0;
+    for (const m of awake) wake = Math.max(wake, m.wake ?? 2);
+    const r = ringOf(wake);
+    const pts: [number, number][] = [];
+    for (const m of awake)
+      for (let k = 0; k < 8; k++) {
+        const a = (k / 8) * Math.PI * 2;
+        pts.push([
+          m.x + Math.cos(a) * size * 0.8,
+          m.y - (m.z ?? 0) - size * 0.3 + Math.sin(a) * size * 0.55,
+        ]);
+      }
+    const hull = convexHull(pts);
+    const flat: number[] = [];
+    for (const [x, y] of hull) flat.push(x, y);
+    if (r.weight > 0 && flat.length >= 6) {
+      const ink = d.ink;
+      const strength = d.strength;
+      d.ink = d.ground;
+      d.curve(flat, 5, 4401, true);
+      d.ink = mix(d.ground, RED, r.strength);
+      d.curve(flat, r.weight, 4402, true);
+      d.ink = ink;
+      d.strength = strength;
+    }
+    swarmBody(d, awake, awake.length, size, outline);
+    return;
+  }
   for (const m of awake) inRing(d, m.wake ?? 2, () => swarmBody(d, [m], 1, size, outline));
 }
 
@@ -1234,4 +1265,24 @@ function eliteBody(d: Draw, x: number, y: number, size: number, p: BeastPose, se
   arm(false);
   d.pop();
   d.strength = outer;
+}
+
+/** Mockup hack (#523): the convex hull of points, for one ring round an awake swarm. */
+function convexHull(pts: [number, number][]): [number, number][] {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o: [number, number], a: [number, number], b: [number, number]): number =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: [number, number][] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2] as [number, number], lower[lower.length - 1] as [number, number], q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  const upper: [number, number][] = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i] as [number, number];
+    while (upper.length >= 2 && cross(upper[upper.length - 2] as [number, number], upper[upper.length - 1] as [number, number], q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
 }

@@ -838,3 +838,41 @@ export function hatTopOf(look: Look): number {
           : 0.76 + rise * 0.5;
   return (head + top) / 3;
 }
+
+/**
+ * Mockup hack (#523): a citizen aboard on the wide frame, as its head and hat
+ * only, `head` px across the head, the head's foot at (x, y).
+ */
+export function drawHeadHat(d: Draw, look: Look, x: number, y: number, head: number): void {
+  const u = head / 0.96;
+  const seed = look.id * 31;
+  d.push();
+  d.move(x, y - head * 0.5);
+  d.scale(u);
+  const hx = 0;
+  const hy = 0;
+  const rise = look.rise * 0.34;
+  const pts =
+    look.hat === 0
+      ? [hx - 0.6, hy - 0.14, hx + 0.56, hy - 0.26, hx + 0.12, hy - 0.78, hx - 0.34, hy - 1.42 - rise, hx - 0.3, hy - 0.7]
+      : look.hat === 1
+        ? [hx - 0.58, hy - 0.1, hx + 0.58, hy - 0.2, hx + 0.46, hy - 0.62, hx, hy - 0.9 - rise * 0.6, hx - 0.5, hy - 0.58]
+        : look.hat === 2
+          ? [hx - 0.98, hy - 0.16, hx - 0.4, hy - 0.3, hx - 0.36, hy - 0.86 - rise, hx + 0.36, hy - 0.9 - rise, hx + 0.42, hy - 0.36, hx + 1.02, hy - 0.3, hx, hy - 0.1]
+          : [hx - 0.12, hy + 0.5, hx - 0.64, hy + 0.2, hx - 0.62, hy - 0.36, hx - 0.16, hy - 0.76 - rise * 0.5, hx + 0.44, hy - 0.5, hx + 0.2, hy - 0.3, hx - 0.12, hy - 0.1];
+  // A rim of paper round both, so a hat reads against the deck.
+  const ink = d.ink;
+  d.ink = d.ground;
+  d.curve(d.round(hx, hy, 0.48, 0.48, 9), 5, seed + 98, true);
+  d.curve(pts, 5, seed + 99, true);
+  d.ink = ink;
+  d.body(d.round(hx, hy, 0.48, 0.48, 9), { seed: seed + 70, weight: FORM });
+  d.body(pts, {
+    wash: look.hood,
+    washAlpha: 1,
+    seed: seed + 80,
+    smooth: look.hat !== 2,
+    weight: FORM,
+  });
+  d.pop();
+}

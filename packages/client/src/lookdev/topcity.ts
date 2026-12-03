@@ -10,7 +10,8 @@
 
 import { type Act, GAIT_SECONDS, poseAt, type Spot, SWING } from "./city.ts";
 import { BLOW, CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER, shade } from "./draw.ts";
-import { detailFor, drawCitizen, type Look, type Pose } from "./figure.ts";
+import { detailFor, drawCitizen, drawHeadHat, type Look, type Pose } from "./figure.ts";
+import { MOCK } from "./mock.ts";
 import { clamp, easeInOut, hash, lerp, mix, ring, smooth } from "./geom.ts";
 import { BACK, figureBox, headBox, inside, OXIDE, SHADOW, UP } from "./stage.ts";
 
@@ -531,6 +532,9 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   const H = ride.belly + HULL_DEEP;
   const sway = ride.sway;
   const k = clamp(c.detail);
+  // Mock (#523): on the wide frame the deck is each district's wash and one landmark a district.
+  const simple = MOCK !== null;
+  const keep = new Set<object>();
   const px = T / 30;
   const P = (x: number, y: number, z: number): [number, number] => [
     c.ox + x * T,
@@ -718,7 +722,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   }
   d.fill(strake, OXIDE, 0.9);
   d.path(strake, FORM, 802, true);
-  d.strength = strength * smooth(0.15, 0.6, T / 66);
+  d.strength = strength * smooth(0.15, 0.6, T / 66) * (simple ? 0 : 1);
   for (let x = -6.6; x <= 6; x += 0.55) {
     const yy = halfWidth(x) * 0.97;
     const [rx, ry] = P(x, yy, H - 0.62);
@@ -758,7 +762,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     inner.push(...P((HULL[i] as number) * 0.96, (HULL[i + 1] as number) * 0.88, H));
   d.path(inner, FORM, 804, true);
   // Planks run along the hull, with butt joints staggered.
-  d.strength = strength * 0.55;
+  d.strength = strength * (simple ? 0 : 0.55);
   for (let y = -2.55; y <= 2.56; y += 0.42) {
     const reach = Math.max(0, 7.2 - Math.abs(y) * 0.45);
     let x0 = -reach;
@@ -784,7 +788,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     const [x0, y0, x1, y1] = box as [number, number, number, number];
     const f = poly([x0, y0, x1, y0, x1, y1, x0, y1], H);
     d.fill(f, d.ground, 1);
-    d.wash(f, rgb, alpha);
+    d.wash(f, simple ? shade(rgb, 0.08) : rgb, simple ? 1 : alpha);
+    if (simple) d.path(f, FORM, 840 + Math.round(x0 * 10), true);
   };
   floor(ROOMS.engine, 0xb8ad9a, 0.7);
   floor(ROOMS.forge, mix(OXIDE, PAPER, 0.45), 0.75);
@@ -793,14 +798,14 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   floor(ROOMS.charts, LAND, 0.6);
   floor(ROOMS.wheel, shade(TIMBER, 0.12), 0.8);
   // Lamplight on the floors round the fires and the lamps, in three flat steps.
-  for (const [lx, ly, r] of [
+  for (const [lx, ly, r] of (simple ? [] : [
     [-2.55, -2.1, 1.0],
     [2.4, -1.9, 0.9],
     [2.9, 1.65, 0.85],
     [-5.0, 0.2, 0.9],
     [-2.4, 1.4, 0.8],
     [5.3, -0.6, 0.75],
-  ] as const) {
+  ]) as (readonly [number, number, number])[]) {
     const [cx, cy] = P(lx, ly, H);
     for (const [k, a] of [
       [1, 0.22],
@@ -815,7 +820,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       );
   }
   // Brick in the forge, grating in the engine room: the floors differ as well as their washes.
-  d.strength = strength * (0.35 + 0.4 * k);
+  d.strength = strength * (0.35 + 0.4 * k) * (simple ? 0 : 1);
   for (let gx = -6.6; gx < -3.8; gx += 0.36) {
     const [ax, ay] = P(gx, -2.2, H);
     const [bx, by] = P(gx, 2.2, H);
@@ -836,6 +841,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     hung: (() => void) | null,
     open = false,
   ): void => {
+    if (simple) return;
     const [x0, y0, x1, y1] = box as [number, number, number, number];
     const farH = open ? Math.min(wallH, 0.35) : wallH;
     items.push({
@@ -1437,16 +1443,18 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   items.push({
     y: 0.05,
     draw: () => {
-      const [wx, wy] = P(5.65, 0.0, H + 0.45);
-      const r = 0.42 * T;
-      d.curve(d.round(wx, wy, r * 0.32, r, 12).slice(), CONTOUR, 920, true);
+      const [wx, wy] = P(5.65, 0.0, H + (simple ? 0.75 : 0.45));
+      const r = 0.42 * T * (simple ? 1.5 : 1);
+      // Mock: the wheel face on, so it reads as a wheel at a tenth of the frame.
+      const thin = simple ? 0.9 : 0.32;
+      d.curve(d.round(wx, wy, r * thin, r, 12).slice(), CONTOUR, 920, true);
       const turn = Math.sin(t * 0.45) * 0.6;
       for (let i = 0; i < 4; i++) {
         const a = turn + (i / 4) * Math.PI;
         d.line(
-          wx - Math.cos(a) * r * 0.42,
+          wx - Math.cos(a) * r * (simple ? 1.25 : 0.42),
           wy - Math.sin(a) * r * 1.25,
-          wx + Math.cos(a) * r * 0.42,
+          wx + Math.cos(a) * r * (simple ? 1.25 : 0.42),
           wy + Math.sin(a) * r * 1.25,
           FORM,
           921 + i,
@@ -1457,6 +1465,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       d.line(px0, py0, wx, wy + r * 0.6, CONTOUR, 925);
     },
   });
+  keep.add(items[items.length - 1] as object);
 
   // Gun posts at either end, the guns turning.
   for (const [gx, dir, key] of [
@@ -1524,16 +1533,18 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       d.path(hatch, CONTOUR, 955, true);
       // The crane: a post, a jib that turns, a crate on its line.
       const [cx, cy] = P(1.55, 0.55, H);
-      const top = P(1.55, 0.55, H + 1.5);
+      const lm = simple ? 1.6 : 1;
+      const top = P(1.55, 0.55, H + 1.5 * lm);
       d.line(cx, cy, top[0], top[1], CONTOUR, 956);
       const turn = 0.6 + Math.sin(t * 0.35) * 0.8;
-      const jx = top[0] + Math.cos(turn) * 1.1 * T;
-      const jy = top[1] + Math.sin(turn) * 0.6 * BACK * T - 0.1 * T;
+      const jx = top[0] + Math.cos(turn) * 1.1 * T * lm;
+      const jy = top[1] + Math.sin(turn) * 0.6 * BACK * T * lm - 0.1 * T;
       d.line(top[0], top[1], jx, jy, CONTOUR, 957);
-      const hang = (0.5 + 0.2 * Math.sin(t * 0.9)) * UP * T;
+      const hang = (0.5 + 0.2 * Math.sin(t * 0.9)) * UP * T * lm;
       const swing = sway * T * 0.6;
-      d.line(jx, jy, jx + swing, jy + hang, HAIR, 958);
-      d.body(d.box(jx + swing - 0.16 * T, jy + hang, jx + swing + 0.16 * T, jy + hang + 0.24 * T), {
+      d.line(jx, jy, jx + swing, jy + hang, simple ? FORM : HAIR, 958);
+      const cr = 0.16 * T * lm;
+      d.body(d.box(jx + swing - cr, jy + hang, jx + swing + cr, jy + hang + cr * 1.5), {
         smooth: false,
         wash: TIMBER,
         washAlpha: 0.95,
@@ -1542,6 +1553,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       });
     },
   });
+  keep.add(items[items.length - 1] as object);
   const stores: [number, number, number][] = [
     [-1.0, 2.05, 0],
     [-0.55, 2.2, 1],
@@ -1673,7 +1685,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
             weight: CONTOUR,
             seed: 991,
           });
-        } else drawCitizen(d, member.look, p, fx, fy, aboardSize, detail);
+        } else if (simple) drawHeadHat(d, member.look, fx, fy, 9);
+        else drawCitizen(d, member.look, p, fx, fy, aboardSize, detail);
         drawn.aboard.push({
           look: member.look,
           x: fx,
@@ -1687,6 +1700,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         if (sp.z <= 0) posed.push({ look: member.look, p, x: fx, y: fy });
       },
     });
+    keep.add(items[items.length - 1] as object);
   }
 
   // The mast: up out of the open deck, stays to the corners, the nest, the lantern at its head.
@@ -1701,7 +1715,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         weight: CONTOUR,
         seed: 1000,
       });
-      d.strength = strength * (0.6 + 0.4 * fine);
+      d.strength = strength * (0.6 + 0.4 * fine) * (simple ? 0 : 1);
       for (const [x, y] of STAY_FEET) {
         const [ax, ay] = P(x, y, H + 0.28);
         d.line(m1[0], m1[1] + 0.55 * T, ax, ay, HAIR, 1001 + Math.round(x + y));
@@ -1728,7 +1742,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       );
       // A yard across it, and the pennant streaming back.
       const yard = P(MAST_AT.x, 0, H + MAST_HIGH * 0.82);
-      d.line(
+      if (!simple) d.line(
         yard[0] - 0.8 * T,
         yard[1] + 0.05 * T,
         yard[0] + 0.8 * T,
@@ -1776,6 +1790,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       }
     },
   });
+  keep.add(items[items.length - 1] as object);
   // The lantern at the mast's head, after everyone aboard so the lookout never covers it.
   items.push({
     y: 0.5,
@@ -1832,28 +1847,23 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   items.push({
     y: -0.95,
     draw: () => {
-      const s0 = P(-5.85, -0.85, H + 0.55);
-      const s1 = P(-5.85, -0.85, H + 2.2);
-      d.body(
-        [
-          s0[0] - 0.2 * T,
-          s0[1],
-          s1[0] - 0.2 * T,
-          s1[1],
-          s1[0] + 0.2 * T,
-          s1[1],
-          s0[0] + 0.2 * T,
-          s0[1],
-        ],
-        { smooth: false, wash: IRON, washAlpha: 0.95, weight: CONTOUR, seed: 1010 },
-      );
+      const s0 = P(-5.85, -0.85, H + (simple ? 0.1 : 0.55));
+      const s1 = P(-5.85, -0.85, H + (simple ? 2.8 : 2.2));
+      const sw = (simple ? 0.36 : 0.2) * T;
+      d.body([s0[0] - sw, s0[1], s1[0] - sw, s1[1], s1[0] + sw, s1[1], s0[0] + sw, s0[1]], {
+        smooth: false,
+        wash: IRON,
+        washAlpha: 0.95,
+        weight: CONTOUR,
+        seed: 1010,
+      });
       d.hatch(
-        [s0[0], s0[1], s1[0], s1[1], s1[0] + 0.2 * T, s1[1], s0[0] + 0.2 * T, s0[1]],
+        [s0[0], s0[1], s1[0], s1[1], s1[0] + sw, s1[1], s0[0] + sw, s0[1]],
         2,
         INK,
         0.6,
       );
-      d.fill(d.round(s1[0], s1[1], 0.2 * T, 0.08 * T, 8), INK, 1);
+      d.fill(d.round(s1[0], s1[1], sw, sw * 0.4, 8), INK, 1);
       // Smoke as drawn puffs: each a scalloped outline with a grey wash and hatching on its shade side,
       // held whole until late in its rise.
       for (let i = 4; i >= 0; i--) {
@@ -1881,6 +1891,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       d.strength = strength;
     },
   });
+  keep.add(items[items.length - 1] as object);
 
   // Bunting from the mast's head to the stern and the prow, swaying after each step.
   items.push({
@@ -1943,6 +1954,11 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   });
   items.push({ y: 3.2, draw: () => railHalf(1) });
   if (c.more) items.push(...c.more(P, H));
+  if (simple) {
+    const kept = items.filter((it) => keep.has(it));
+    items.length = 0;
+    items.push(...kept);
+  }
   items.sort((a, b) => a.y - b.y);
   for (const item of items) item.draw();
 
@@ -1954,7 +1970,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   // Anyone a near leg covers, its head or over a third of it, again on top as an outline in its
   // cloak colour (docs/art.md, section 4).
   const shapes = nearLegShapes(c);
-  for (const q of posed) {
+  for (const q of simple ? [] : posed) {
     if (!legCovers(shapes, q.x, q.y, aboardSize)) continue;
     for (const a of drawn.aboard) if (a.look.id === q.look.id) a.outlined = true;
     const ink = d.ink;

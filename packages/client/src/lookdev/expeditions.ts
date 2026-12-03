@@ -66,6 +66,29 @@ import {
   WALK_SPEED,
 } from "./topcity.ts";
 import type { Reveal } from "./vale.ts";
+import { MOCK, U } from "./mock.ts";
+import { insideMass } from "./mockground.ts";
+import type { Sizes } from "./landing.ts";
+
+/** Mockup hack (#523): the look target's sizes against a citizen of `c` px. */
+function mockSizes(c: number): Sizes {
+  const k = c / MID_SIZES.citizen;
+  const s = MID_SIZES;
+  return {
+    citizen: c,
+    mite: s.mite * k,
+    hound: s.hound * k,
+    brute: s.brute * k,
+    elite: s.elite * k,
+    stroke: s.stroke * k,
+    rare: s.rare * k,
+    unique: s.unique * k,
+    burst: s.burst * k,
+    ring: [s.ring[0] * k, s.ring[1] * k],
+    arrow: [s.arrow[0] * k, s.arrow[1] * k],
+    wet: s.wet * k,
+  };
+}
 
 export const crowdOf = (n: number): Look[] => Array.from({ length: n }, (_, i) => lookOf(i + 1));
 export const UNIQUE = "Nine Lives";
@@ -255,6 +278,7 @@ export function populateMid(
     if (distToRiver(L.river, x, y) < hy + 0.7 || distToRiver(L.river, x, y) < hx * 0.5)
       return false;
     if (distToPaths(L.paths, x, y) < 0.4) return false;
+    if (L.mock?.some((m) => insideMass(m, x, y, Math.max(hx, hy) + 0.4))) return false;
     for (const m of L.masses)
       for (let k = 0; k < m.base.length; k += 2) {
         const dx = Math.abs((m.base[k] as number) - x);
@@ -350,10 +374,17 @@ export function populateMid(
   // The rest of the 44 swarms and 20 guards on the open ground at the pockets' edges, pacing or gnawing.
   const between: Held[] = [];
   const count = (h: Hold): number => laid.filter((q) => q.h === h).length;
-  const want: [Hold, number][] = [
-    ["guard", 20],
-    ["swarm", 44],
-  ];
+  // Mockup hack (#523): about a fifth of today's monsters a tile, so on the medium a handful between
+  // the pockets.
+  const want: [Hold, number][] = MOCK
+    ? [
+        ["guard", Math.round(MOCK.pockets * 0.25)],
+        ["swarm", Math.round(MOCK.pockets * 0.4)],
+      ]
+    : [
+        ["guard", 20],
+        ["swarm", 44],
+      ];
   for (const [h, n] of want)
     for (let tries = 0; tries < 4000 && count(h) < n; tries++) {
       const [hx, hy] = HOLD_BOX[h];
@@ -366,7 +397,7 @@ export function populateMid(
   // Share the fodder among the swarms there was room for: 44 swarms of ten and a leader is 484,
   // and a little more keeps the plate over 550 while the first fights are on.
   const swarms = Math.max(1, count("swarm"));
-  swarmSize = Math.min(18, Math.max(11, Math.round(570 / swarms)));
+  swarmSize = MOCK ? 9 : Math.min(18, Math.max(11, Math.round(570 / swarms)));
   for (const q of laid) q.at.push(make(q.h, q.x, q.y, q.behave));
   return { roster: R, holds, between };
 }
@@ -437,7 +468,15 @@ const EXPEDITION_ROLES = [
 let expeditionMap: MidLanding | null = null;
 /** The expedition's landing: the mid city's, 80 by 45, shared by `expedition`, `expedition150` and the reveal. */
 export function expeditionLanding(): MidLanding {
-  if (!expeditionMap) expeditionMap = growMid({ seed: 3625, rampSide: 1, roles: EXPEDITION_ROLES });
+  if (!expeditionMap)
+    expeditionMap = growMid({
+      seed: 3625,
+      rampSide: 1,
+      // Mock (#523): the den fight's den a little nearer, so its fight is not against the top rule.
+      roles: MOCK
+        ? EXPEDITION_ROLES.map((r, i) => (i === 0 ? { ...r, far: MOCK?.key === "D" ? 24 : 16 } : r))
+        : EXPEDITION_ROLES,
+    });
   return expeditionMap;
 }
 
@@ -450,7 +489,9 @@ export const fightDen = (L: MidLanding): Pocket =>
  * mound, with the mound between it and the city. Beside the mouth, on the
  * city's side, the fight was a knot against the city's far foot.
  */
-const denFightAt = (den: Pocket): [number, number] => [den.x + 0.4, den.y - 3.0];
+const denFightAt = (den: Pocket): [number, number] =>
+  // Mock (#523): beside the den, away from the top rule; the city is far off at this scale.
+  MOCK ? [den.x + 2.6, den.y + 6.6] : [den.x + 0.4, den.y - 3.0];
 
 interface ExpeditionRoster extends MidRoster {
   elite: number;
@@ -558,7 +599,8 @@ export function expeditionScene(): LandingScene {
   const crowd = crowdOf(15);
   const mr = expeditionRoster(L, 362);
   const R = mr.roster;
-  const foot: [number, number] = [L.city.x + rampFoot(1)[0], L.city.y + rampFoot(1)[1]];
+  const cs = MOCK ? U : 1;
+  const foot: [number, number] = [L.city.x + rampFoot(1)[0] / cs, L.city.y + rampFoot(1)[1] / cs];
   const c = (i: number): Look => crowd[i] as Look;
   const P = (r: number): Pocket => L.pockets[L.roles[r] as number] as Pocket;
   const den = fightDen(L);
@@ -735,7 +777,7 @@ export function expeditionScene(): LandingScene {
     },
   ];
   const H = deckH(1);
-  const gun: [number, number] = [L.city.x + 6.85, L.city.y + 0.12];
+  const gun: [number, number] = [L.city.x + 6.85 / cs, L.city.y + 0.12 / cs];
   const script: Script = {
     seed: 3621,
     seconds: 40.5,
@@ -797,7 +839,7 @@ export function expeditionScene(): LandingScene {
     fray: get,
     feed: scriptFeed(get),
     seconds: 40,
-    sizes: MID_SIZES,
+    sizes: MOCK ? mockSizes(MOCK.citizen) : MID_SIZES,
     view: () => ({ T: L.T, ox: L.ox, oy: L.oy }),
     reveal: () => edge,
     city: (t) => ({
@@ -807,7 +849,7 @@ export function expeditionScene(): LandingScene {
       ramp: 1,
       rampSide: 1,
       detail: 0,
-      size: MID_SIZES.citizen,
+      size: MOCK ? MOCK.citizen : MID_SIZES.citizen,
       crew: crewAt(t),
       lantern: 0.2,
     }),
@@ -836,7 +878,8 @@ export function expeditionScene(): LandingScene {
     uniques: { [mr.elite]: UNIQUE },
     pennants: { 12: 2 },
     hauls: { 12: 1, 9: 0.2, 10: 0.3 },
-    routes: [{ who: 11, from: 0, to: 40, path: route }],
+    // Mock: a route is drawn only for a called citizen, and nobody is called here.
+    routes: MOCK ? [] : [{ who: 11, from: 0, to: 40, path: route }],
     // Those shooting from the deck are named aboard; the fore gunner is.
     shooters: () => [c(8).id],
   };

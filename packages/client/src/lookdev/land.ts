@@ -12,6 +12,8 @@ import { clamp, easeOutBack, hash, lerp, mix, noise1, noise2, rng, spline } from
 import { BACK, castShadow, OXIDE, SHADOW, UP } from "./stage.ts";
 import { BRASS, IRON, TIMBER } from "./topcity.ts";
 import { drawMass, drawThingAt, type Mass, type Reveal, SHOWN, VALE_COLOURS } from "./vale.ts";
+import { MOCK, U } from "./mock.ts";
+import { drawMockMasses, insideMass, type MockMass, mockMasses } from "./mockground.ts";
 
 const { GROUND, GROWTH, GROWTH_DEEP, WATER, ROCK, STONE, FLOWER } = VALE_COLOURS;
 
@@ -56,6 +58,8 @@ export interface Landing {
   /** Standing things: x, y, kind (as vale.ts numbers them), size. */
   things: [number, number, number, number][];
   pockets: Pocket[];
+  /** Mockup hack (#523): woods and ridges drawn as masses on the ground. */
+  mock?: MockMass[];
 }
 
 // ---------------------------------------------------------------- shared building
@@ -101,8 +105,9 @@ export function distToPaths(paths: number[][], x: number, y: number): number {
 
 /** How far a point is outside the hull and its feet, roughly: 0 under it. */
 export function fromHull(city: { x: number; y: number }, x: number, y: number): number {
-  const dx = Math.max(0, Math.abs(x - city.x) - 7.6);
-  const dy = Math.max(0, Math.abs(y - city.y) - 2.4);
+  const cs = MOCK ? U : 1;
+  const dx = Math.max(0, Math.abs(x - city.x) - 7.6 / cs);
+  const dy = Math.max(0, Math.abs(y - city.y) - 2.4 / cs);
   return Math.hypot(dx, dy);
 }
 
@@ -672,29 +677,58 @@ const LETTERS = "ABCDEFGH";
  */
 export function growMid(o: MidOptions): MidLanding {
   const random = rng(o.seed * 7919 + 29);
-  const { cols, rows, T } = MID;
+  // Mockup hack (#523): the map in units of U tiles; city distances below are in map tiles.
+  const cs = MOCK ? U : 1;
+  const cols = MOCK ? MOCK.tilesX / U : MID.cols;
+  const rows = MOCK ? MOCK.tilesY / U : MID.rows;
+  const T = MOCK ? MOCK.tile * U : MID.T;
   const ox = 20 + (1880 - cols * T) / 2;
   const oy = 20 + (1040 - rows * T) / 2;
   const city = { x: cols / 2, y: rows / 2 };
   // The corner slips in tiles, from the pixel boxes the tags keep off.
-  const corners = [
-    [0, 0, 10, 6.5],
-    [69, 0, cols, 7.2],
-    [0, 41, 31.5, rows],
-    [61.5, 41, cols, rows],
-  ] as const;
+  const tileBox = (b: readonly number[]): readonly [number, number, number, number] => [
+    ((b[0] as number) - ox) / T,
+    ((b[1] as number) - oy) / T,
+    ((b[2] as number) - ox) / T,
+    ((b[3] as number) - oy) / T,
+  ];
+  const corners = MOCK
+    ? ([
+        tileBox([40, 22.5, 270, 172]),
+        tileBox([1627, 22.5, 1880, 188]),
+        tileBox([40, 965.5, 764.5, 1057.5]),
+        tileBox([1454.5, 965.5, 1880, 1057.5]),
+      ] as const)
+    : ([
+        [0, 0, 10, 6.5],
+        [69, 0, cols, 7.2],
+        [0, 41, 31.5, rows],
+        [61.5, 41, cols, rows],
+      ] as const);
   const inCorner = (x: number, y: number, m: number): boolean =>
     corners.some(([x0, y0, x1, y1]) => x > x0 - m && x < x1 + m && y > y0 - m && y < y1 + m);
   const offCity = (x: number, y: number): number =>
-    Math.hypot((x - city.x) / 1.3, (y - city.y) / 0.85);
+    Math.hypot(((x - city.x) * cs) / 1.3, ((y - city.y) * cs) / 0.85);
   // The planted feet reach about ten and a half tiles along and seven to ten across; a pocket keeps
   // three tiles clear of them.
   const underFeet = (x: number, y: number): boolean =>
-    x > city.x - 14 && x < city.x + 12.5 && y > city.y - 13 && y < city.y + 10.6;
+    x > city.x - 14 / cs &&
+    x < city.x + 12.5 / cs &&
+    y > city.y - 13 / cs &&
+    y < city.y + 10.6 / cs;
+  const HOLDS = MOCK
+    ? {
+        pockets: MOCK.pockets,
+        dens: MOCK.pockets > 14 ? 6 : 5,
+        chests: 2,
+        nests: 2,
+        seams: MOCK.pockets > 14 ? 3 : 2,
+      }
+    : MID_HOLDS;
 
   // ---- Pockets: each the best of many candidates, farthest from those laid.
   const spots: [number, number][] = [];
-  for (let n = 0; n < MID_HOLDS.pockets; n++) {
+  for (let n = 0; n < HOLDS.pockets; n++) {
     let best: [number, number] | null = null;
     let bestScore = -1;
     for (let c = 0; c < 900; c++) {
@@ -738,16 +772,16 @@ export function growMid(o: MidOptions): MidLanding {
   for (const { i } of byWalk) {
     if (kinds[i]) continue;
     if (
-      count("den") < MID_HOLDS.dens &&
-      (count("den") <= count("chest") + 1 || count("chest") >= MID_HOLDS.chests)
+      count("den") < HOLDS.dens &&
+      (count("den") <= count("chest") + 1 || count("chest") >= HOLDS.chests)
     )
       kinds[i] = "den";
-    else if (count("chest") < MID_HOLDS.chests) kinds[i] = "chest";
+    else if (count("chest") < HOLDS.chests) kinds[i] = "chest";
   }
   for (const { i } of [...byWalk].reverse()) {
     if (kinds[i]) continue;
-    if (count("nest") < MID_HOLDS.nests && hash(i, o.seed, 3) < 0.5) kinds[i] = "nest";
-    else if (count("seam") < MID_HOLDS.seams && hash(i, o.seed, 4) < 0.6) kinds[i] = "seam";
+    if (count("nest") < HOLDS.nests && hash(i, o.seed, 3) < 0.5) kinds[i] = "nest";
+    else if (count("seam") < HOLDS.seams && hash(i, o.seed, 4) < 0.6) kinds[i] = "seam";
   }
   for (let i = 0; i < kinds.length; i++) if (!kinds[i]) kinds[i] = "scrap";
   // Den letters run round the city from the west, through north, east and south.
@@ -806,7 +840,7 @@ export function growMid(o: MidOptions): MidLanding {
   const { river, left, right } = riverBanks(centre);
 
   // ---- Worn paths from the ramp's foot to the role pockets and a few more, bending round the hull.
-  const foot = { x: city.x + 5, y: city.y + o.rampSide * 4.4 };
+  const foot = { x: city.x + 5 / cs, y: city.y + (o.rampSide * 4.4) / cs };
   const pathed = new Set<number>(roles.filter((r) => r >= 0));
   const byAngle = pockets
     .map((p, i) => ({
@@ -815,16 +849,16 @@ export function growMid(o: MidOptions): MidLanding {
       d: Math.hypot(p.x - city.x, p.y - city.y),
     }))
     .sort((a, b) => a.a - b.a);
-  for (let k = 0; k < byAngle.length && pathed.size < 11; k += 3)
+  for (let k = 0; k < byAngle.length && pathed.size < (MOCK ? 0 : 11); k += 3)
     pathed.add((byAngle[k] as { i: number }).i);
   const paths: number[][] = [];
   const fords: [number, number][] = [];
   for (const i of [...pathed].sort((a, b) => a - b)) {
     const p = pockets[i] as Pocket;
     const ctrl: number[] = [foot.x, foot.y];
-    if ((p.y - city.y) * o.rampSide < -3) {
-      const sideX = p.x < city.x ? city.x - 11 : city.x + 11;
-      ctrl.push(sideX, city.y + o.rampSide * 3.5);
+    if ((p.y - city.y) * o.rampSide < -3 / cs) {
+      const sideX = p.x < city.x ? city.x - 11 / cs : city.x + 11 / cs;
+      ctrl.push(sideX, city.y + (o.rampSide * 3.5) / cs);
     }
     const ex = p.x + (foot.x - p.x) * 0.08;
     const ey = p.y + 3.2;
@@ -896,7 +930,7 @@ export function growMid(o: MidOptions): MidLanding {
     }
     flush();
   };
-  for (let i = 0; i < pockets.length; i++)
+  for (let i = 0; i < pockets.length && !MOCK; i++)
     for (let j = i + 1; j < pockets.length; j++) {
       const a = pockets[i] as Pocket;
       const b = pockets[j] as Pocket;
@@ -920,7 +954,7 @@ export function growMid(o: MidOptions): MidLanding {
     }
   // ---- Every pocket bounded on two sides or more; where one is not, a wood is set on a free side.
   const sidesOf = (p: Pocket): number => boundedSides({ masses, river, cols, rows }, p);
-  for (const p of pockets) {
+  for (const p of MOCK ? [] : pockets) {
     const tries: [number, number, boolean][] = [];
     for (const dy of [-5.4, -6.4, -7.4])
       for (const dx of [0, -2, 2]) tries.push([p.x + dx, p.y + dy, false]);
@@ -946,6 +980,15 @@ export function growMid(o: MidOptions): MidLanding {
     }
   }
 
+  // Mockup hack (#523): woods and ridges as masses along the borders between pockets.
+  const mock = MOCK
+    ? mockMasses({ cols, rows, city, pockets, river, paths, inCorner, seed: o.seed })
+    : undefined;
+  const nearMock = (x: number, y: number, lo: number, hi: number): boolean =>
+    !!mock &&
+    !mock.some((m) => insideMass(m, x, y, lo)) &&
+    mock.some((m) => insideMass(m, x, y, hi));
+
   // ---- Scenery on open ground: trees, bushes and boulders; bones near dens.
   const things: Landing["things"] = [];
   const onMass = (x: number, y: number): boolean =>
@@ -955,10 +998,12 @@ export function growMid(o: MidOptions): MidLanding {
         x > (m.base[0] as number) - 1.6 &&
         x < (m.base[m.base.length - 2] as number) + 1.6,
     );
-  for (let tries = 0; tries < 1400 && things.length < 64; tries++) {
+  for (let tries = 0; tries < 1400 && things.length < (MOCK ? 14 : 64); tries++) {
     const x = 1 + random() * (cols - 2);
     const y = 1.8 + random() * (rows - 2.6);
     if (!clearOf(x, y) || onMass(x, y)) continue;
+    // Mock: single trees and stones only at the edges of the masses, a few.
+    if (MOCK && !nearMock(x, y, 0.9, 2.4)) continue;
     if (things.some(([tx, ty]) => Math.hypot(tx - x, ty - y) < 3)) continue;
     const k = random();
     things.push(
@@ -973,16 +1018,16 @@ export function growMid(o: MidOptions): MidLanding {
 
   // ---- Washes: ground, growth, the clearings the pockets stand in, earth round the dens.
   const patches: Landing["patches"] = [];
-  for (let i = 0; i < 48; i++)
+  for (let i = 0; i < (MOCK ? 14 : 48); i++)
     patches.push({
       x: lerp(-2, cols + 2, random()),
       y: lerp(-1, rows + 1, random()),
-      r: 5 + random() * 5,
+      r: MOCK ? 9 + random() * 6 : 5 + random() * 5,
       rgb: GROUND,
-      alpha: 0.24,
+      alpha: MOCK ? 0.16 : 0.24,
       seed: i * 7 + 1,
     });
-  for (let i = 0; i < 28; i++)
+  for (let i = 0; i < (MOCK ? 0 : 28); i++)
     patches.push({
       x: lerp(0, cols, random()),
       y: lerp(0, rows, random()),
@@ -996,10 +1041,29 @@ export function growMid(o: MidOptions): MidLanding {
     if (p.kind === "den")
       patches.push({ x: p.x, y: p.y + 0.4, r: 2.6, rgb: EARTH, alpha: 0.3, seed: p.n * 17 });
   }
-  patches.push({ x: city.x + 1, y: city.y + 0.8, r: 8, rgb: 0xcfc7a2, alpha: 0.4, seed: 909 });
-  const clumps = groundMarks(random, cols, rows, river, city, 4600);
+  patches.push({
+    x: city.x + 1 / cs,
+    y: city.y + 0.8 / cs,
+    r: 8 / cs,
+    rgb: 0xcfc7a2,
+    alpha: 0.4,
+    seed: 909,
+  });
+  // Mock: ground marks thick round the places and the masses, thin on open ground.
+  const clumps = groundMarks(random, cols, rows, river, city, MOCK ? 5200 : 4600).filter(
+    (c) =>
+      !MOCK ||
+      (!mock?.some((m) => insideMass(m, c.x, c.y, 0.3)) &&
+        (c.kind !== 1 || hash(c.seed, 43) < 0.15) &&
+        hash(c.seed, 41) <
+          (pockets.some((p) => Math.hypot(c.x - p.x, c.y - p.y) < 6) ||
+          mock?.some((m) => insideMass(m, c.x, c.y, 2))
+            ? 0.5
+            : 0.12)),
+  );
   return {
-    size: "Medium",
+    ...(mock ? { mock } : {}),
+    size: MOCK?.key === "D" ? "Large" : "Medium",
     cols,
     rows,
     T,
@@ -1007,7 +1071,7 @@ export function growMid(o: MidOptions): MidLanding {
     oy,
     city,
     rampSide: o.rampSide,
-    levels: [23, 68],
+    levels: MOCK?.key === "D" ? [31, 76] : [23, 68],
     patches,
     river,
     left,
@@ -1209,6 +1273,7 @@ export function drawGround(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): voi
         c.seed,
       );
   }
+  if (L.mock) drawMockMasses(d, L.mock);
   d.pop();
   d.strength = strength;
 }

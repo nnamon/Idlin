@@ -116,6 +116,7 @@ import {
 import { measure } from "./surface.ts";
 import { drawTopCity, type TopCity } from "./topcity.ts";
 import { type Reveal, SHOWN } from "./vale.ts";
+import { MOCK, U } from "./mock.ts";
 
 /** Sizes on a landing at its own scale, in frame pixels. */
 export interface Sizes {
@@ -766,7 +767,7 @@ export function momentOf(s: Stage, t: number): Moment {
     ...c,
     ox: f.sx(s.land.city.x),
     oy: f.sy(s.land.city.y),
-    T: f.v.T,
+    T: MOCK ? f.v.T / U : f.v.T,
     t,
   });
   const labels: number[] = [];
@@ -1479,13 +1480,13 @@ export function landingScene(s: Stage): LandingScene {
     const city = s.city(t);
     items.push({
       x: Number.NaN,
-      y: s.land.city.y + 2.5,
+      y: s.land.city.y + 2.5 / (MOCK ? U : 1),
       draw: () => {
         const drawn = drawTopCity(d, {
           ...city,
           ox: f.sx(s.land.city.x),
           oy: f.sy(s.land.city.y),
-          T,
+          T: MOCK ? T / U : T,
           t,
         });
         hull = drawn.hull;
@@ -1636,7 +1637,8 @@ export function landingScene(s: Stage): LandingScene {
       }
       const stand = {
         x: b.x,
-        y: b.y,
+        // Mock (#523): a monster in a fight is sorted behind the citizens fighting it.
+        y: MOCK && ringOf(b.wake).weight > 0 ? b.y - 1.2 : b.y,
         draw: () => {
           const k = shown(b.x, b.y);
           if (k <= 0.01) return;
@@ -1867,6 +1869,7 @@ export function landingScene(s: Stage): LandingScene {
         bodies,
       );
       if (!under.head && under.share <= 1 / 3) continue;
+      if (MOCK) continue;
       outlined.add(o.i);
       const plan = o.c;
       const p = { ...citizenPose(o.body, plan.look, plan.weapon, t, 0), outline: true };

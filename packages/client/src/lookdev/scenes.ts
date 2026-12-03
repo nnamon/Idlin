@@ -13,6 +13,13 @@ import { beastsSheet, figuresSheet, scaleSheet } from "./sheets.ts";
 import { shieldLevelsSheet, siege150Scene, siegeScene } from "./siege.ts";
 import type { PlacedTag } from "./stage.ts";
 import { decksideScene } from "./voyage.ts";
+import { type MockKey, setMock } from "./mock.ts";
+
+/** Mockup hack (#523): the expedition at the new landing scale. */
+const mock = (key: MockKey) => (): Scene => {
+  setMock(key);
+  return expeditionScene();
+};
 
 /** What a scene can say about a moment without drawing it, for the tests and the capture's counts. */
 export interface Probe {
@@ -58,6 +65,10 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   beasts: beastsSheet,
   figures: figuresSheet,
   scale: scaleSheet,
+  "mock-a": mock("A"),
+  "mock-b": mock("B"),
+  "mock-c": mock("C"),
+  "mock-d": mock("D"),
 };
 
 export const SCENES = Object.keys(MAKERS);

@@ -50,6 +50,11 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   beasts: { stills: [1], burst: 1, clip: [0, 1, 10] },
   figures: { stills: [1], burst: 1, clip: [0, 1, 10] },
   scale: { stills: [1], burst: 1, clip: [0, 1, 10] },
+  // Mockup hack (#523): the expedition at the new landing scale, A to D.
+  "mock-a": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
+  "mock-b": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
+  "mock-c": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
+  "mock-d": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);
