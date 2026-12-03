@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { linked, tileAt, walkable } from "./atlas.ts";
 import { emptyBag, emptyBank } from "./bag.ts";
-import { type Cycle, RAMP_DOWN } from "./cycle.ts";
+import { type Cycle, liftAt, MARCH, RAMP_DOWN } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
 import type { Rank } from "./hit.ts";
 import { type ItemTable, loadItems } from "./items.ts";
@@ -21,7 +21,7 @@ import {
 import { loadMonsters, type Monsters } from "./monsters.ts";
 import { NODE_KINDS } from "./nodes.ts";
 import { freshOrders } from "./orders.ts";
-import { inPocket } from "./packs.ts";
+import { inPocket, LEAVE_ALONE, type PackState, pocketsAt, SIGHT } from "./packs.ts";
 import { createRng, nextInt, type Rng } from "./rng.ts";
 import { noXp, SKILLS, XP_TABLE } from "./skills.ts";
 import { noStatus } from "./status.ts";
@@ -31,12 +31,15 @@ import {
   type Actor,
   ADVENTURER,
   addMonster,
+  armsOf,
   createCity,
   createWorld,
   type Input,
   kindOf,
+  mending,
   type Programs,
   step,
+  TICKS_PER_SECOND,
   type World,
 } from "./world.ts";
 
@@ -540,4 +543,167 @@ export function spawnsNearCamp(
     }
   }
   return inputs;
+}
+
+/** How a landing's packs took and dropped their targets: see `packTargets`. */
+export interface PackTargets {
+  takes: number;
+  drops: number;
+  /** Stand-downs (drops with no other citizen taken) after holding the target under two seconds, and under one. */
+  short: number;
+  underOne: number;
+  /** Drops where the pack took another citizen on the same tick. */
+  switches: number;
+  /** Takes by a pack that had stood down since its last drop, and those within a second of it. */
+  retakes: number;
+  quick: number;
+  /** Drops by the reason the dropped citizen no longer held the pack. */
+  why: Record<string, number>;
+  /** Stand-downs with a monster of the pack within `inSight` tiles of the citizen. */
+  inSight: number;
+  dropsInSight: number;
+  /** Citizens down, and winched aboard stripped at lift-off. */
+  downs: number;
+  stripped: number;
+  /**
+   * Monsters killed on a tick their pack began with its target out of its pocket. Nearly all
+   * fall on the tick after the target stepped out, when the pack has already turned on a
+   * citizen at its pocket, so on its own this does not count packs killed without answering.
+   */
+  idleKills: number;
+  /**
+   * Citizens that stood on one tile for 10 s or more on "a pack here" or "to
+   * a pack", the ticks they stood so, and the longest.
+   */
+  stalls: number;
+  stallTicks: number;
+  longestStall: number;
+}
+
+/**
+ * Runs a first-city landing of `size` with the scripted crowd of `awake`,
+ * and counts, from the ramp coming down to the march, how its packs took and
+ * dropped their targets (issue #508); with `toLift`, it runs on to lift-off
+ * for the downs, strips, idle kills and stalls, which are counted from the
+ * ramp on.
+ */
+export function packTargets(
+  seed: number,
+  size: SizeClass,
+  awake: 15 | 150,
+  toLift = false,
+): PackTargets {
+  const crowd = CROWDS[1];
+  const world = crewCity({ seed, city: 1, size, level: crowd.level, tiers: crowd[awake] });
+  const cycle = world.cycle as Cycle;
+  while (world.tick < cycle.start + RAMP_DOWN) step(world);
+  const r: PackTargets = {
+    takes: 0,
+    drops: 0,
+    short: 0,
+    underOne: 0,
+    switches: 0,
+    retakes: 0,
+    quick: 0,
+    why: {},
+    inSight: SIGHT,
+    dropsInSight: 0,
+    downs: 0,
+    stripped: 0,
+    idleKills: 0,
+    stalls: 0,
+    stallTicks: 0,
+    longestStall: 0,
+  };
+  const held = new Map<number, { target: number; since: number }>();
+  const stoodDown = new Map<number, number>();
+  const standing = new Map<number, { x: number; y: number; since: number }>();
+  const stalled = (since: number): void => {
+    const ticks = world.tick - since;
+    if (ticks < 10 * TICKS_PER_SECOND) return;
+    r.stalls++;
+    r.stallTicks += ticks;
+    r.longestStall = Math.max(r.longestStall, ticks);
+  };
+  const end = toLift ? liftAt(cycle) : cycle.start + MARCH;
+  while (world.tick < end) {
+    const counting = world.tick < cycle.start + MARCH;
+    const before = new Map<number, Actor>();
+    const spots = new Map<number, Point[]>();
+    for (const a of world.actors) {
+      if (a.kind === ADVENTURER) before.set(a.id, { ...a });
+      else if (a.pack > 0) spots.set(a.pack, [...(spots.get(a.pack) ?? []), { x: a.x, y: a.y }]);
+    }
+    const packs = new Map((world.plate?.packs ?? []).map((p) => [p.id, { ...p }]));
+    const watching = new Set<number>();
+    for (const p of packs.values()) {
+      const c = before.get(p.target);
+      if (c && !pocketsAt(world, c.x, c.y).includes(p.pocket)) watching.add(p.id);
+    }
+    const events = step(world);
+    for (const e of events) {
+      if (e.type === "down" && e.kind === ADVENTURER) r.downs++;
+      if (e.type === "down" && e.kind !== ADVENTURER && watching.has(e.pack)) r.idleKills++;
+      if (e.type === "winch" && e.stripped) r.stripped++;
+    }
+    for (const a of world.actors) {
+      if (a.kind !== ADVENTURER) continue;
+      const rule = world.programs[a.program]?.rules[a.rule];
+      const was = standing.get(a.id);
+      const still = a.hp > 0 && (rule === "a pack here" || rule === "to a pack");
+      if (was && (!still || was.x !== a.x || was.y !== a.y)) {
+        stalled(was.since);
+        standing.delete(a.id);
+      }
+      if (still && !standing.has(a.id)) standing.set(a.id, { x: a.x, y: a.y, since: world.tick });
+    }
+    if (!counting) continue;
+    const { tick } = world;
+    for (const pack of world.plate?.packs ?? []) {
+      const was = held.get(pack.id);
+      if (was && pack.target !== was.target) {
+        r.drops++;
+        const down = pack.target === 0;
+        if (down && tick - was.since < 2 * TICKS_PER_SECOND) r.short++;
+        if (down && tick - was.since < TICKS_PER_SECOND) r.underOne++;
+        if (!down) r.switches++;
+        else stoodDown.set(pack.id, tick);
+        const c = before.get(was.target);
+        const p = packs.get(pack.id) as PackState;
+        const why = !c
+          ? "gone"
+          : c.hp <= 0
+            ? "down"
+            : mending(c)
+              ? "mending"
+              : !pocketsAt(world, c.x, c.y).includes(p.pocket)
+                ? "out of the pocket"
+                : armsOf(c) >= p.level + LEAVE_ALONE && !p.struck.includes(c.id)
+                  ? "too strong"
+                  : "other";
+        r.why[why] = (r.why[why] ?? 0) + 1;
+        if (
+          down &&
+          c &&
+          (spots.get(pack.id) ?? []).some(
+            (m) => Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y)) <= SIGHT,
+          )
+        )
+          r.dropsInSight++;
+        held.delete(pack.id);
+      }
+      if (pack.target !== 0 && !held.has(pack.id)) {
+        r.takes++;
+        const down = stoodDown.get(pack.id);
+        if (down !== undefined) {
+          r.retakes++;
+          if (tick - down < TICKS_PER_SECOND) r.quick++;
+          stoodDown.delete(pack.id);
+        }
+        held.set(pack.id, { target: pack.target, since: tick });
+      }
+    }
+  }
+  for (const s of standing.values()) stalled(s.since);
+  return r;
 }

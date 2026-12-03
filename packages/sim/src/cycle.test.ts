@@ -322,10 +322,12 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // City seed 8, one citizen. On the tick "turn back" first takes charge
-  // (5,487) it is on the landing's ground, and four monsters that never move
+  // City seed 2, one citizen. On the tick "turn back" first takes charge
+  // (5,484) it is on the landing's ground, and four monsters that never move
   // or strike are put on the four tiles round it, so walk_to(hold) finds no
-  // way out until it kills one. Seed 155 had 27 citizens at a den with its
+  // way out until it kills one. Seed 8 did this until packs kept a citizen
+  // just out of their pocket (#508); since then "turn back" fires on it at
+  // 5,500 and none of the four tiles takes a post. Seed 155 had 27 citizens at a den with its
   // pack on every way out, until dens let their packs out away from
   // citizens (#470) and nothing barred them there any more.
   const DECKHAND = botSources().deckhand as string;
@@ -339,7 +341,7 @@ describe("the walk home at the default margin", () => {
       ...BEASTS.kinds,
       post: { hp: 20, damage: 0, windup: 1, recovery: 0, reach: 1 },
     };
-    const world = createCity(8, programs, kinds);
+    const world = createCity(2, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
@@ -383,7 +385,7 @@ describe("the walk home at the default margin", () => {
   it("gets a citizen whose way home monsters bar aboard before lift-off, by cutting through", () => {
     expect(DECKHAND).toMatch(CUT);
     expect(walledIn(DECKHAND)).toEqual({
-      walled: 5487,
+      walled: 5484,
       onGround: true,
       posts: 4,
       cut: true,
@@ -392,7 +394,7 @@ describe("the walk home at the default margin", () => {
     // Without "cut a way home" it stands there on "turn back" and is hauled
     // aboard stripped, so the four do bar its way.
     expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
-      walled: 5487,
+      walled: 5484,
       onGround: true,
       posts: 4,
       cut: false,

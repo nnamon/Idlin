@@ -535,7 +535,11 @@ with its hitpoints and blow from [plan.md](plan.md)'s formulas, a reach of
 1 and a step of 4 ticks, and its pack decides for it: it stands at its post
 until a citizen it will go for comes within 6 tiles of any of the pack inside
 its pocket, then the whole pack goes for that citizen, and breaks off when
-the citizen leaves the pocket. It never walks out of its pocket. Up to three
+the citizen is out of the pocket and more than 6 tiles from all of the pack,
+aboard, or down. While the citizen is out of the pocket but within 6 tiles,
+the pack only watches it, its monsters walk back towards their post, and it
+turns on any other citizen it goes for that comes to the pocket or strikes
+it. It never walks out of its pocket. Up to three
 fodder share a tile.
 
 A citizen struck down is carried aboard, to the deck tile with room nearest

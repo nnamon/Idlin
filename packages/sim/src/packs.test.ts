@@ -15,16 +15,19 @@ import {
   capOf,
   ELITE,
   inPocket,
+  KEEP,
   monstersOnPlate,
   NO_PACK,
   owedAtMost,
   type PackState,
   plateLetters,
+  pocketsAt,
   roomOfWorld,
+  struckBy,
 } from "./packs.ts";
 import { killXp, splitByDamage, XP_TABLE } from "./skills.ts";
 import { compileBots } from "./tactics.ts";
-import { CROWDS, crewCity } from "./testing.ts";
+import { CROWDS, crewCity, packTargets } from "./testing.ts";
 import {
   type Actor,
   ADVENTURER,
@@ -934,6 +937,146 @@ describe("keeping to the pocket", () => {
     // Monsters and citizens step a tile in 4 ticks.
     expect(laidKind("fodder", 23).step).toBe(STEP_TICKS);
     expect(STEP_TICKS).toBe(4);
+  });
+
+  /** Where each of a pack's monsters stands now. */
+  const homes = (world: World, pack: PackState): Point[] =>
+    membersOf(world, pack).map((m) => ({ x: m.x, y: m.y }));
+  /**
+   * An open tile off the deck, at the pocket of no pack, where nobody else
+   * would go for a citizen, `fits` tiles from the nearest of `home`.
+   */
+  const outside = (
+    world: World,
+    home: readonly Point[],
+    fits: (steps: number) => boolean,
+  ): Point | undefined => {
+    const landing = landingOf(world);
+    const ground = plateGround(landing);
+    const { packs } = world.plate as NonNullable<World["plate"]>;
+    for (let t = 0; t < landing.width * landing.height; t++) {
+      if (!ground.open[t]) continue;
+      const p = pointOf(landing, t);
+      const terrain = terrainOf(world.atlas, p.x, p.y);
+      if (terrain === undefined || ABOARD.has(terrain)) continue;
+      const at = pocketsAt(world, p.x, p.y);
+      if (packs.some((q) => at.includes(q.pocket))) continue;
+      if (world.actors.some((a) => a.x === p.x && a.y === p.y)) continue;
+      const near = Math.min(...home.map((m) => Math.max(Math.abs(m.x - p.x), Math.abs(m.y - p.y))));
+      if (fits(near)) return p;
+    }
+    return undefined;
+  };
+  const watch = (n: number): boolean => n >= 2 && n <= KEEP;
+  /**
+   * One the citizens at Arms 23 are not too strong for, at rest on its
+   * places (`home`), with a tile two to six tiles from them out of its
+   * pocket, and a tile of its pocket three tiles off.
+   */
+  const watcher = (world: World) => {
+    const found = packAndTile(
+      world,
+      (p) => p.level > 13 && p.level < 33 && outside(world, homes(world, p), watch) !== undefined,
+      3,
+    );
+    return { ...found, home: homes(world, found.pack) };
+  };
+
+  it("keeps a citizen a few tiles out of its pocket, walking back to its places, and lets it go past 6 tiles", () => {
+    const world = landed([[23, 1]]);
+    const [citizen] = citizensOf(world) as [Actor];
+    const { pack, at, home } = watcher(world);
+    const leader = world.actors.find((a) => a.id === pack.leader) as Actor;
+    // Taken in the pocket, three tiles off, and chased until the leader is off its post.
+    place(citizen, at, "still");
+    step(world);
+    expect(pack.target).toBe(citizen.id);
+    while (leader.x === pack.x && leader.y === pack.y) step(world);
+    // Two to six tiles off, out of the pocket: it keeps the citizen and stays
+    // in its pocket, and its monsters go back to their places meanwhile.
+    place(citizen, outside(world, home, watch) as Point, "still");
+    for (let t = 0; t < 100; t++) {
+      step(world);
+      expect(pack.target).toBe(citizen.id);
+      for (const m of membersOf(world, pack))
+        expect(inPocket(world, pack.pocket, m.x, m.y)).toBe(true);
+    }
+    expect({ x: leader.x, y: leader.y }).toEqual({ x: pack.x, y: pack.y });
+    // Further off than that, it lets go, and stays on its post.
+    place(citizen, outside(world, home, (n) => n > KEEP + 2) as Point, "still");
+    step(world);
+    expect(pack.target).toBe(0);
+    runTo(world, world.tick + 300);
+    expect(pack.target).toBe(0);
+    expect({ x: leader.x, y: leader.y }).toEqual({ x: pack.x, y: pack.y });
+    expect(KEEP).toBe(6);
+  });
+
+  it("gives up a citizen it only watches for one that strikes it or comes into its pocket", () => {
+    const world = landed([[23, 2]]);
+    const [watched, other] = citizensOf(world) as [Actor, Actor];
+    const { pack, at, home } = watcher(world);
+    place(watched, at, "still");
+    step(world);
+    expect(pack.target).toBe(watched.id);
+    place(watched, outside(world, home, watch) as Point, "still");
+    step(world);
+    expect(pack.target).toBe(watched.id);
+    // A blow from the other, which only counts from inside the pocket, turns it.
+    const [monster] = membersOf(world, pack) as [Actor];
+    struckBy(world, monster, other);
+    expect(pack.target).toBe(other.id);
+    // One it goes for at its pocket it keeps, whoever else strikes it.
+    place(other, at, "still");
+    struckBy(world, monster, watched);
+    expect(pack.target).toBe(other.id);
+    // Watching again, the other walks in three tiles off: it turns on the other and strikes it.
+    place(other, outside(world, home, (n) => n > KEEP + 2) as Point, "still");
+    pack.target = watched.id;
+    step(world);
+    expect(pack.target).toBe(watched.id);
+    place(other, at, "still");
+    step(world);
+    expect(pack.target).toBe(other.id);
+    const ids = new Set(membersOf(world, pack).map((m) => m.id));
+    let struck = false;
+    for (let t = 0; t < 200 && !struck; t++)
+      struck = step(world).some(
+        (e) => e.type === "hit" && e.target === other.id && ids.has(e.actor),
+      );
+    expect(struck).toBe(true);
+  });
+});
+
+describe("a pack's hold on its target, from the ramp coming down to the march", () => {
+  // Issue #508: packs dropped a citizen a step past the pocket's edge and took
+  // it again on the step back. Before that was fixed, seed 1 of the large
+  // landing gave 82 stand-downs after holding under 2 s and 68 re-takes
+  // within 1 s of standing down at 15, and 97 and 41 at 150; 99 and 110
+  // stand-downs had a monster of the pack within 6 tiles of the citizen. Now:
+  // 17 and 8 at 15, 62 and 27 at 150, and none in sight. A pack that kept
+  // watching such a citizen while others in its pocket cut it down had 29 and
+  // 479 monsters killed while watching; now 5 and 16, as before (4 and 13).
+  const at15 = packTargets(1, "large", 15);
+  const at150 = packTargets(1, "large", 150);
+
+  it("holds its target over 2 s at most stand-downs, and seldom stands down to wake within 1 s", () => {
+    expect(at15.short).toBeLessThan(40);
+    expect(at15.quick).toBeLessThan(20);
+    expect(at150.short).toBeLessThan(80);
+    expect(at150.quick).toBeLessThan(35);
+  });
+
+  it("stands down only from a citizen downed, gone aboard or more than 6 tiles off out of its pocket", () => {
+    for (const r of [at15, at150]) {
+      expect(Object.keys(r.why).sort()).toEqual(["mending", "out of the pocket"]);
+      expect(r.dropsInSight).toBeLessThanOrEqual(2);
+    }
+  });
+
+  it("is seldom killed while it watches a citizen out of its pocket", () => {
+    expect(at15.idleKills).toBeLessThan(15);
+    expect(at150.idleKills).toBeLessThan(60);
   });
 });
 

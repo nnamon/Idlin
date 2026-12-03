@@ -482,8 +482,15 @@ monsters walk in from the gaps and out of the black.
   The only monsters that appear after legs-plant are a den's own packs,
   coming up at a post, and the horde's.
 - **Keeping to the pocket.** A laid monster never leaves its pocket: the
-  tiles of its district and the gates of that district's passages. It
-  breaks off a chase at the edge and walks back to its post. A citizen is
+  tiles of its district and the gates of that district's passages. When
+  the citizen it chases steps out of the pocket, the pack keeps watching it
+  while it is within 6 tiles of any of the pack, and its monsters walk back
+  towards their places, so they do not stand in the pocket's gates; if the
+  citizen steps back in, they turn on it at once. A citizen stepping in and
+  out over the edge keeps the pack on it. The pack gives up a citizen it is
+  only watching as soon as another it goes for is at the pocket within 6
+  tiles of it, or strikes it. Once the watched citizen is further off, goes
+  aboard or goes down, the pack breaks off and walks back to its post. A citizen is
   at the pocket on its tiles and on the four tiles beside them, from where
   a monster inside can strike it; the pack goes for a citizen there, and
   its blows count there. A blow from anywhere else does it no damage, so it

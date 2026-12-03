@@ -96,7 +96,12 @@ describe("world", () => {
     // version 16 hashes. Hashed without it it is 7cf3f8cac4694f03.
     // Changed by the landing's count of kills (#457) only through what version
     // 17 hashes: hashed as version 16 it is f4000feaff6594eb still.
-    expect(hashWorld(run(city, 4000))).toBe("da56b15f069f16e2");
+    // Changed by packs keeping a citizen just out of their pocket while it is
+    // within 6 tiles of them (#508): each pack's `target` holds where it used
+    // to drop to 0, while its monsters walk back to their places a step at a
+    // time and it turns on any citizen that comes into its pocket or strikes
+    // it, and the fights that follow go differently. Nothing new is hashed.
+    expect(hashWorld(run(city, 4000))).toBe("7398adc790911d02");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

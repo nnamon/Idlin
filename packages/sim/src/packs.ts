@@ -7,8 +7,12 @@
 // own, in a pack (`actor.pack`). It runs no Tactics program: the pack decides.
 // A pack stands at its post until a citizen it will go for comes within 6
 // tiles of any of it, inside its pocket or on a tile beside it; then the
-// whole pack goes for that citizen, and when the citizen leaves, goes down or
-// goes aboard, it breaks off and walks back. It walks only over its pocket:
+// whole pack goes for that citizen. When the citizen goes down, goes aboard,
+// or is out of the pocket and more than 6 tiles from all of it, it breaks off
+// and walks back. While the citizen is out of the pocket but nearer, the pack
+// only watches it: its monsters walk back towards their places, and it turns
+// on any citizen it goes for that comes to the pocket or strikes it. It walks
+// only over its pocket:
 // its district and the gates of that district's passages. A den's pack comes
 // up at a free post in any pocket at its level, on the tick the den lets it
 // out, and never on or beside a citizen.
@@ -253,7 +257,11 @@ export function blowCounts(world: World, attacker: Actor, target: Actor): boolea
   return blowCountsAt(world, pocketsAt(world, attacker.x, attacker.y), target);
 }
 
-/** A citizen struck a laid monster from inside its pocket: the pack goes for it now, whatever its level. */
+/**
+ * A citizen struck a laid monster from inside its pocket: the pack goes for
+ * it now, whatever its level, unless it is going for a citizen at its pocket
+ * already. One it only watches from the edge it gives up for the striker.
+ */
 export function struckBy(world: World, target: Actor, attacker: Actor): void {
   const pack = packOf(world, target);
   if (!pack || attacker.kind !== ADVENTURER) return;
@@ -261,7 +269,8 @@ export function struckBy(world: World, target: Actor, attacker: Actor): void {
     pack.struck.push(attacker.id);
     pack.struck.sort((p, q) => p - q);
   }
-  if (pack.target === 0) pack.target = attacker.id;
+  const held = pack.target === 0 ? undefined : gridOf(world).byId.get(pack.target);
+  if (!held || !pocketsAt(world, held.x, held.y).includes(pack.pocket)) pack.target = attacker.id;
 }
 
 /** Whether a laid monster may stand on (x, y): only in its pocket. */
@@ -728,11 +737,25 @@ function farthest(walk: readonly number[], posts: readonly Post[]): Post {
 const goesFor = (pack: PackState, citizen: Actor): boolean =>
   armsOf(citizen) < pack.level + LEAVE_ALONE || pack.struck.includes(citizen.id);
 
+/** A pack keeps watch on a citizen out of its pocket while it is this many tiles from any of it. */
+export const KEEP = SIGHT;
+
+/** Whether citizen `c`, out of a pack's pocket, is on the ground within KEEP tiles of one of `mine`. */
+function watching(world: World, mine: readonly Actor[], c: Actor): boolean {
+  const terrain = terrainOf(world.atlas, c.x, c.y);
+  if (terrain === undefined || ABOARD.has(terrain)) return false;
+  return mine.some((m) => Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y)) <= KEEP);
+}
+
 /**
- * Every pack going for a citizen keeps on while the citizen is at its pocket
- * (see `pocketsAt`), standing and on the ground; otherwise it breaks off.
- * Every pack standing goes for the nearest citizen at its pocket within
- * SIGHT tiles of any of its monsters that it goes for, then the lower id.
+ * Every pack going for a citizen keeps on while the citizen is standing and
+ * either at its pocket (see `pocketsAt`) or on the ground within KEEP tiles
+ * of any of its monsters; otherwise it breaks off. Taking at SIGHT inside the
+ * pocket and letting go only past KEEP outside it means a citizen stepping
+ * over the pocket's edge and back does not wake and rest the pack each step.
+ * Every pack standing, or only watching a citizen out of its pocket, goes for
+ * the nearest citizen at its pocket within SIGHT tiles of any of its monsters
+ * that it goes for, then the lower id.
  */
 function lookOut(world: World, members: Map<number, Actor[]>): void {
   const plate = world.plate as Plate;
@@ -754,12 +777,14 @@ function lookOut(world: World, members: Map<number, Actor[]>): void {
     return pockets.includes(pack.pocket);
   };
   for (const pack of plate.packs) {
+    const mine = members.get(pack.id) ?? [];
     if (pack.target !== 0) {
       const c = byId.get(pack.target);
-      if (c && c.hp > 0 && !mending(c) && inIt(pack, c) && goesFor(pack, c)) continue;
-      pack.target = 0;
+      const stands = c !== undefined && c.hp > 0 && !mending(c) && goesFor(pack, c);
+      if (stands && inIt(pack, c)) continue;
+      // Watched from the edge: kept only until a citizen at the pocket is there to go for.
+      if (!stands || !watching(world, mine, c)) pack.target = 0;
     }
-    const mine = members.get(pack.id) ?? [];
     let best: Actor | undefined;
     let bestSteps = SIGHT + 1;
     for (const c of out) {
@@ -779,7 +804,10 @@ function lookOut(world: World, members: Map<number, Actor[]>): void {
 /**
  * A laid monster's decision, when it has nothing left to do: strike the
  * citizen its pack goes for if it is in reach, else close on it over the
- * pocket; with nobody to go for, back to its place round the post.
+ * pocket; with nobody to go for, back to its place round the post. While its
+ * pack only watches a citizen out of the pocket, it walks back to its place a
+ * step at a time and looks again after each, so it is out of the pocket's
+ * gates and turns round as soon as the citizen steps back in.
  */
 export function packThink(world: World, actor: Actor, events: WorldEvent[]): void {
   if (actor.wait > 0) {
@@ -800,26 +828,30 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
     if ((dx === 0 || dy === 0) && Math.abs(dx) + Math.abs(dy) <= reach && (dx !== 0 || dy !== 0)) {
       if (attackAt(world, actor, target.x, target.y, events)) return;
     }
-    const way = pocketWay(world, actor, pack, (x, y) => {
-      const ex = target.x - x;
-      const ey = target.y - y;
-      return (ex === 0 || ey === 0) && Math.abs(ex) + Math.abs(ey) === 1;
-    });
-    if (way.length > 0) setPath(world, actor, way.slice(0, 1));
-    else actor.wait = 2;
-    return;
+    // At its pocket it is closed on. Out of it no tile of the pocket is beside it, so it is watched.
+    if (pocketsAt(world, target.x, target.y).includes(pack.pocket)) {
+      const way = pocketWay(world, actor, pack, (x, y) => {
+        const ex = target.x - x;
+        const ey = target.y - y;
+        return (ex === 0 || ey === 0) && Math.abs(ex) + Math.abs(ey) === 1;
+      });
+      if (way.length > 0) setPath(world, actor, way.slice(0, 1));
+      else actor.wait = 2;
+      return;
+    }
   }
+  const rest = target ? 2 : POSTED_TICKS;
   const kind = PACK_KINDS[pack.kind] as PackKind;
   let spot = slotOf(kind, { x: pack.x, y: pack.y }, actor.id - pack.leader);
   if (!walkable(world.atlas, spot.x, spot.y) || !inPocket(world, pack.pocket, spot.x, spot.y))
     spot = { x: pack.x, y: pack.y };
   if (actor.x === spot.x && actor.y === spot.y) {
-    actor.wait = POSTED_TICKS;
+    actor.wait = rest;
     return;
   }
   const way = pocketWay(world, actor, pack, (x, y) => x === spot.x && y === spot.y, spot);
-  if (way.length > 0) setPath(world, actor, way);
-  else actor.wait = POSTED_TICKS;
+  if (way.length > 0) setPath(world, actor, target ? way.slice(0, 1) : way);
+  else actor.wait = rest;
 }
 
 /**

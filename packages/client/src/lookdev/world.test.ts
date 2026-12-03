@@ -5,6 +5,7 @@
 import { readFileSync } from "node:fs";
 import { Chat, parseCrowd } from "@idlin/chat";
 import {
+  ABOARD,
   type Actor,
   ADVENTURER,
   blowsOf,
@@ -73,6 +74,8 @@ interface Seen {
     moving: boolean;
     /** On the ramp, or stepping onto it or off it. */
     ramp: boolean;
+    /** On a tile the sim counts aboard: the deck or the ramp. */
+    aboard: boolean;
   }[];
   left: number;
   top: number;
@@ -182,6 +185,7 @@ beforeAll(() => {
           y: a.y,
           moving: a.moveTicksLeft > 0,
           ramp: onRamp(world, a),
+          aboard: ABOARD.has(terrainOf(world.atlas, a.x, a.y) ?? "grass"),
         })),
       left: world.atlas.left,
       top: world.atlas.top,
@@ -253,8 +257,9 @@ describe("the live viewer", () => {
     if (!land || !probe.landing) throw new Error("no landing");
     const out = probe.landing.citizens.filter((c) => c.outside);
     const [counted, aboard] = probe.corners?.counts ?? [0, 0];
-    // Those on the ramp are aboard, as the sim has them, and drawn off the deck.
-    expect(out.length).toBe(counted + citizens.filter((c) => c.ramp).length);
+    // Those on the ramp are aboard, as the sim has them, and drawn off the deck. One stepping off
+    // the ramp onto the ground is out already.
+    expect(out.length).toBe(counted + citizens.filter((c) => c.ramp && c.aboard).length);
     expect(counted + aboard).toBe(citizens.length);
     expect(counted).toBeGreaterThan(0);
     let checked = 0;
