@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { BRUTE_PARTS, eliteSail } from "./beasts.ts";
 import { GAIT_SECONDS } from "./city.ts";
 import { deckCorners, TRANSIT_TILE, TRANSIT_X, TRANSIT_Y } from "./deck.ts";
-import { Draw } from "./draw.ts";
+import { Draw, FORM } from "./draw.ts";
 import {
   expedition150Scene,
   expeditionLanding,
@@ -15,10 +15,10 @@ import {
   revealView,
 } from "./expeditions.ts";
 import { hatTopOf, lookOf } from "./figure.ts";
-import { ACT, BRUTE, citizenAt, ELITE, HOUND, monsterAt } from "./fray.ts";
+import { ACT, BRUTE, citizenAt, ELITE, HOUND, MITE, monsterAt } from "./fray.ts";
 import { numberBox } from "./fx.ts";
 import { boundedSides, growMid, type Landing } from "./land.ts";
-import { type LandingScene, overFigure } from "./landing.ts";
+import { bodyBox, coverBox, type LandingScene, overFigure, shareUnder } from "./landing.ts";
 import { itemName, usernameOf } from "./names.ts";
 import { makeScene, type Probe, SCENES, type Scene } from "./scenes.ts";
 import {
@@ -1434,3 +1434,47 @@ function hasher(): Surface & { hash(): number; calls: number } {
     finish() {},
   };
 }
+
+describe("a monster's red ring in the cover test (docs/art.md, section 4)", () => {
+  it("grows an awake monster's cover box by form weight on every side, and no other's", () => {
+    for (const kind of [MITE, HOUND, BRUTE, ELITE]) {
+      const box = bodyBox(kind, 400, 300, 40);
+      expect(coverBox(box, 2, false)).toEqual([
+        box[0] - FORM,
+        box[1] - FORM,
+        box[2] + FORM,
+        box[3] + FORM,
+      ]);
+      // At rest, alert and in the horde's tone it has no ring.
+      for (const wake of [0, 1]) expect(coverBox(box, wake, false)).toEqual(box);
+      expect(coverBox(box, 2, true)).toEqual(box);
+    }
+  });
+
+  it("outlines a citizen whose head is clear of a hound's body but under its ring", () => {
+    const body = bodyBox(HOUND, 400, 300, 40);
+    // A head just over the middle of the hound's back, in the ring's strip.
+    const head: [number, number, number, number] = [
+      398,
+      body[1] - FORM * 0.8,
+      402,
+      body[1] - FORM * 0.2,
+    ];
+    const figure: [number, number, number, number] = [390, head[1], 410, head[1] + 60];
+    const under = (box: [number, number, number, number]) =>
+      shareUnder([{ kind: "body", box, ellipse: true }], 0, "body", figure, head);
+    expect(under(body).head).toBe(false);
+    expect(under(coverBox(body, 2, false)).head).toBe(true);
+  });
+
+  it("keeps a box round every ring drawn on the expedition, for the tags", () => {
+    const scene = expedition();
+    scene.draw(new Draw(recorder()), 10);
+    const rings = scene.rings();
+    expect(rings.length % 4).toBe(0);
+    // 111 at 10 s, drawn singly or in a swarm's drawing.
+    const awake = scene.probe(10).wake.awake;
+    expect(awake).toBeGreaterThan(50);
+    expect(rings.length / 4).toBe(awake);
+  });
+});

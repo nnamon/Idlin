@@ -1813,6 +1813,20 @@ export function raidScene() {
       const [x, y] = P(w.x, w.y, H);
       return { w, x, y, a: 0 };
     }
+    if (w.at === "falling") {
+      // Thrown back over the rail or shot off the rope: turning in the air, above where it will
+      // lie. `a` is how far it has turned, `gx, gy` where it will land.
+      const v = raidView(t);
+      const xG = xL - (w.from === "rope" ? (1 - w.u) * 3.5 : -0.4);
+      const from =
+        w.from === "rope" && rope ? along(rope.pts, w.u) : P(xL, halfWidth(xL) + 0.2, H + 0.4);
+      const gx = v.ox + xG * v.T;
+      const gy = v.oy + 8.1 * BACK * v.T;
+      const k = w.k;
+      const x = lerp(from[0] as number, gx, k) + Math.sin(k * Math.PI) * 30;
+      const y = lerp(from[1] as number, gy, k * k) - Math.sin(k * Math.PI) * 40;
+      return { w, x, y, a: 1.4 + k * 2.2, gx, gy };
+    }
     return { w, x: 0, y: 0, a: 0 };
   };
 
@@ -2349,16 +2363,16 @@ export function raidScene() {
     return out;
   };
 
-  /** What may lie over the citizens aboard at `t`, drawn after them: for the outline. */
-  const coverAt = (t: number, strokes: readonly Stroke[]) => {
-    const T = raidView(t).T;
-    const P = hullP(t);
-    const H = deckZ(t);
+  /**
+   * The boarders drawn with a red ring at `t`, each body's box grown by the ring's weight, and
+   * where it sorts among the crew: at the rail and on the deck among them, on the ropes or falling
+   * over all. The ring is part of the body for cover (docs/art.md, section 4), and a tag over one
+   * has its halo laid solid (section 11), so the one list serves both. The rig's crew on the beds
+   * and ladders are not in it: no tag shown comes near them (#495).
+   */
+  const ringsAt = (t: number): { sort: number; box: number[] }[] => {
     const sz = sizesFor(sizeAt(t));
     const ropes = ropesAt(t);
-    const strokePts = strokes.map((s) => strokePoints(s, 0.04));
-    // Boarders standing aboard sort among the crew; those on the ropes or falling are over all.
-    // The crew are awake, and a body's red ring is part of it (docs/art.md, section 4).
     const ring = ringOf(2).weight;
     const ringed = (b: readonly number[]): number[] => [
       (b[0] as number) - ring,
@@ -2370,14 +2384,40 @@ export function raidScene() {
     for (const f of foesAt(t)) bodies.push({ sort: f.sort, box: ringed(f.box) });
     for (const b of BOARDERS) {
       const s = boarderScreen(b, t, ropes);
-      if (s && (s.w.at === "rope" || s.w.at === "falling")) {
+      if (s?.w.at === "rope") {
         const k = b.brute ? 0.6 * (sz.brute / sz.hound) : 1;
-        bodies.push({
-          sort: 99,
-          box: ringed(bodyBox(s.x, s.y, sz.hound * k, false, 1)),
-        });
+        bodies.push({ sort: 99, box: ringed(bodyBox(s.x, s.y, sz.hound * k, false, 1)) });
+      } else if (s?.w.at === "falling") {
+        // Turned about its feet as it is drawn: the bounds of the ellipse inside its body's box,
+        // so turned. The bounds of the turned box itself would reach well past the drawing.
+        const [x0, y0, x1, y1] = bodyBox(0, 0, sz.hound, false, 1) as [
+          number,
+          number,
+          number,
+          number,
+        ];
+        const rx = (x1 - x0) / 2;
+        const ry = (y1 - y0) / 2;
+        const c = Math.cos(s.a);
+        const n = Math.sin(s.a);
+        const mx = s.x + (x0 + rx) * c - (y0 + ry) * n;
+        const my = s.y + (x0 + rx) * n + (y0 + ry) * c;
+        const hx = Math.hypot(rx * c, ry * n);
+        const hy = Math.hypot(rx * n, ry * c);
+        bodies.push({ sort: 99, box: ringed([mx - hx, my - hy, mx + hx, my + hy]) });
       }
     }
+    return bodies;
+  };
+
+  /** What may lie over the citizens aboard at `t`, drawn after them: for the outline. */
+  const coverAt = (t: number, strokes: readonly Stroke[]) => {
+    const T = raidView(t).T;
+    const P = hullP(t);
+    const H = deckZ(t);
+    const strokePts = strokes.map((s) => strokePoints(s, 0.04));
+    // Boarders standing aboard sort among the crew; those on the ropes or falling are over all.
+    const bodies = ringsAt(t);
     const m0 = P(MAST_AT.x, 0, H);
     const m1 = P(MAST_AT.x, 0, H + MAST_HIGH);
     const mast = [
@@ -2614,30 +2654,13 @@ export function raidScene() {
           true,
         );
         if (b.fate === "back" && w.down) crate(d, s.x - 6, s.y + sz.hound * 0.7, 0.3 * T, 7650);
-      } else if (w.at === "falling") {
-        // Thrown back over the rail or shot off the rope: turning in the air, above where it will lie.
-        const xL = (ROPE_AT[b.rope] as number) - (w.from === "rope" ? (1 - w.u) * 3.5 : -0.4);
-        const ropeHere = ropes[b.rope];
-        const from =
-          w.from === "rope" && ropeHere
-            ? along(ropeHere.pts, w.u)
-            : [
-                ...P(
-                  ROPE_AT[b.rope] as number,
-                  halfWidth(ROPE_AT[b.rope] as number) + 0.2,
-                  H + 0.4,
-                ),
-                0,
-              ];
-        const gx = v.ox + xL * T;
-        const gy = v.oy + 8.1 * BACK * T;
+      } else if (w.at === "falling" && s.gx !== undefined && s.gy !== undefined) {
+        const { x, y, gx, gy } = s;
         const k = w.k;
-        const x = lerp(from[0] as number, gx, k) + Math.sin(k * Math.PI) * 30;
-        const y = lerp(from[1] as number, gy, k * k) - Math.sin(k * Math.PI) * 40;
         d.wash(d.round(gx, gy, sz.hound * 0.8, sz.hound * 0.25, 10).slice(), SHADOW, 0.24, true);
         d.push();
         d.move(x, y);
-        d.turn(1.4 + k * 2.2);
+        d.turn(s.a);
         drawHound(
           d,
           0,
@@ -2743,7 +2766,12 @@ export function raidScene() {
     for (const n of fight.numbers)
       drawNumber(d, n.x, n.y, n.value, n.size, false, 1 - clamp((t - n.at - 0.5) / 0.2));
     drawCorners(d, corners(t));
-    drawPlacedTags(d, fight.placed);
+    drawPlacedTags(
+      d,
+      fight.placed,
+      1,
+      ringsAt(t).flatMap((b) => b.box),
+    );
     drawFrameRule(d);
   };
 
@@ -2818,6 +2846,8 @@ export function raidScene() {
       return {
         ...f,
         foes: foesAt(t),
+        /** The ringed boarders' boxes, grown by the ring: for cover and for the tags' halos. */
+        rings: ringsAt(t),
         crew: placesAt(t).map((p, i) => {
           const st = (crew[i] as Crew).station;
           const sort = st.z > 0 ? 0.3 : st.y;

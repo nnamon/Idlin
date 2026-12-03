@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GAIT_SECONDS } from "./city.ts";
 import { type Place, placeBox } from "./deck.ts";
+import { Draw, FORM } from "./draw.ts";
 import { hatTopOf } from "./figure.ts";
 import { numberBox } from "./fx.ts";
 import {
@@ -30,6 +31,7 @@ import {
 } from "./raid.ts";
 import { makeScene } from "./scenes.ts";
 import { BACK, cornerBoxes, crosses, FRAME, hatBox, leaderOf, tagBox, UP } from "./stage.ts";
+import type { Face, Surface } from "./surface.ts";
 import { footAt, LEGS, lanternAt, WALK_SPEED } from "./topcity.ts";
 
 const meet = (a: readonly number[], b: readonly number[]): boolean =>
@@ -390,5 +392,105 @@ describe("the rig's ram", () => {
   it("is a wedge on the ground, 21 px or less at its heel and running 55 px ahead at 50 px a tile", () => {
     expect(RAM_HEEL * UP * RAID_TILE).toBeLessThanOrEqual(21);
     expect(RAM_REACH * RAID_TILE).toBeCloseTo(55, 6);
+  });
+});
+
+describe("the boarders' red rings (docs/art.md, sections 4 and 11)", () => {
+  const scene = raidScene();
+  const frames: number[] = [];
+  for (let f = 27 * 60; f < RAID_SECONDS * 60; f++) frames.push(f / 60);
+  const overlap = (a: readonly number[], b: readonly number[]): boolean =>
+    (a[0] as number) < (b[2] as number) &&
+    (a[2] as number) > (b[0] as number) &&
+    (a[1] as number) < (b[3] as number) &&
+    (a[3] as number) > (b[1] as number);
+
+  it("are boxed round every ringed boarder, its body's box grown by form weight on every side", () => {
+    let falling = 0;
+    for (let t = 27; t < RAID_SECONDS; t += 0.25) {
+      const f = scene.fight(t);
+      const at = `at ${t.toFixed(2)} s`;
+      // At the rail and on the deck: the body's box grown by the ring.
+      for (const foe of f.foes) {
+        const [x0, y0, x1, y1] = foe.box as [number, number, number, number];
+        const grown = [x0 - FORM, y0 - FORM, x1 + FORM, y1 + FORM];
+        expect(
+          f.rings.some((r) => r.box.every((v, k) => Math.abs(v - (grown[k] as number)) < 1e-9)),
+          `a boarder's ring ${at}`,
+        ).toBe(true);
+      }
+      // On the ropes and falling: one box each, over everyone, and on screen where it is drawn.
+      let up = 0;
+      for (const b of BOARDERS) {
+        const w = boarderAt(b, t);
+        if (w?.at === "rope" || w?.at === "falling") up++;
+        if (w?.at === "falling") falling++;
+      }
+      const over = f.rings.filter((r) => r.sort === 99);
+      expect(over.length, `boarders on the ropes or falling ${at}`).toBe(up);
+      expect(f.rings.length).toBe(f.foes.length + up);
+      for (const r of over) {
+        expect(r.box[2] as number, at).toBeGreaterThan(FRAME.x0 + 100);
+        expect(r.box[3] as number, at).toBeGreaterThan(FRAME.y0 + 100);
+      }
+    }
+    expect(falling).toBeGreaterThan(0);
+  });
+
+  it("are handed to the tags, so a tag over one has its halo laid solid and a tag clear of one does not", () => {
+    // The first frame where a tag shown sits over a ring.
+    let found: { t: number; over: string; clear: string } | null = null;
+    for (const t of frames) {
+      const f = scene.fight(t);
+      const shown = f.placed.filter((q) => q.alpha > 0.5);
+      const box = (q: (typeof shown)[number]) => tagBox(q.cx, q.base, q.w, q.size);
+      const over = shown.find((q) => f.rings.some((r) => overlap(box(q), r.box)));
+      const clear = shown.find((q) => !f.rings.some((r) => overlap(box(q), r.box)));
+      if (over && clear) {
+        found = { t, over: over.name, clear: clear.name };
+        break;
+      }
+    }
+    expect(found).not.toBeNull();
+    if (!found) return;
+    const calls = new Map<string, [number, number][]>();
+    const surface: Surface = {
+      kind: "canvas",
+      vertices: 0,
+      begin() {},
+      anchor() {},
+      poly() {},
+      strip() {},
+      brush() {},
+      hatch() {},
+      layer(_name: string, _key: string, paint: () => void) {
+        paint();
+      },
+      keep(_name: string, _key: readonly number[], draw: () => void) {
+        draw();
+      },
+      text(_face: Face, _size: number, s: string, x: number, y: number) {
+        const list = calls.get(s) ?? [];
+        list.push([x, y]);
+        calls.set(s, list);
+      },
+      paper() {},
+      end() {},
+      finish() {},
+    };
+    scene.draw(new Draw(surface), found.t);
+    /** How near to the letters a name's halo is pressed, and how far it reaches, in px. */
+    const halo = (name: string): [number, number] => {
+      const list = calls.get(name) ?? [];
+      const letters = list[list.length - 1] as [number, number];
+      const d = list.slice(0, -1).map(([x, y]) => Math.hypot(x - letters[0], y - letters[1]));
+      return [Math.min(...d), Math.max(...d)];
+    };
+    const [near, far] = halo(found.over);
+    expect(near, `${found.over} at ${found.t.toFixed(3)} s`).toBeCloseTo((3 + FORM) / 3, 6);
+    expect(far).toBeCloseTo(3 + FORM, 6);
+    const [cnear, cfar] = halo(found.clear);
+    expect(cnear, `${found.clear} at ${found.t.toFixed(3)} s`).toBeCloseTo(3, 6);
+    expect(cfar).toBeCloseTo(3, 6);
   });
 });

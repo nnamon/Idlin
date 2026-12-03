@@ -802,6 +802,8 @@ export interface LandingScene {
   land: Landing;
   /** For each citizen out in the frame drawn last: what was drawn over it, and whether it was outlined. */
   covers(): CitizenCover[];
+  /** The boxes round the red rings in the frame drawn last, four numbers each, as the tags get them. */
+  rings(): readonly number[];
   /** The monsters drawn in the frame drawn last, by id: singly, or in a swarm's drawing. */
   monstersDrawn(): readonly number[];
 }
@@ -821,7 +823,7 @@ export interface CitizenCover {
 export type MarkKind = "body" | "burst" | "number" | "tag";
 
 /** Something drawn that may lie over a citizen: a box, or with `ellipse` the ellipse inside it. */
-interface Mark {
+export interface Mark {
   kind: MarkKind;
   box: [number, number, number, number];
   ellipse: boolean;
@@ -832,7 +834,7 @@ interface Mark {
  * and whether any lies over `head`. With `grid`, the marks of that kind by their boxes, only those
  * near are looked at.
  */
-function shareUnder(
+export function shareUnder(
   marks: readonly Mark[],
   from: number,
   kind: MarkKind,
@@ -1049,7 +1051,7 @@ function layHeap(
  * A monster's body for the cover test, as the ellipse it mostly fills: a mite `size` long, a
  * hound `size` at the shoulder, a brute or an elite `size` tall, with its feet at (x, y).
  */
-const bodyBox = (kind: number, x: number, y: number, size: number): Mark["box"] =>
+export const bodyBox = (kind: number, x: number, y: number, size: number): Mark["box"] =>
   kind === MITE
     ? [x - size * 0.6, y - size * 0.95, x + size * 0.6, y]
     : kind === HOUND
@@ -1057,6 +1059,16 @@ const bodyBox = (kind: number, x: number, y: number, size: number): Mark["box"] 
       : kind === BRUTE
         ? [x - size * 0.5, y - size * 1.1, x + size * 0.5, y]
         : [x - size * 0.8, y - size * 1.05, x + size * 0.8, y];
+
+/**
+ * A monster's box for the cover test: its body's box grown by the weight of the ring `wake` gives
+ * it, since the ring is part of the body (docs/art.md, section 4). At rest, alert or in the horde's
+ * tone it has no ring, and `box` itself comes back.
+ */
+export const coverBox = (box: Mark["box"], wake: number, horde: boolean): Mark["box"] => {
+  const w = horde ? 0 : ringOf(wake).weight;
+  return w === 0 ? box : [box[0] - w, box[1] - w, box[2] + w, box[3] + w];
+};
 
 /** What the tests ask of a landing at a moment. */
 export interface LandingProbe {
@@ -1251,6 +1263,8 @@ export function landingScene(s: Stage): LandingScene {
     return { heads, figures, hard };
   });
   let drawn: () => CitizenCover[] = () => [];
+  /** The boxes round the red rings drawn in the last frame, four numbers each. */
+  const rings: number[] = [];
   /** The monsters drawn in the last frame, by id. */
   const drewMonsters: number[] = [];
 
@@ -1562,12 +1576,10 @@ export function landingScene(s: Stage): LandingScene {
     const heaped = new Map<number, number>();
     // A monster's ring is part of its body for the cover test (docs/art.md, section 4), and the
     // boxes round the rings drawn are kept, so a tag over one can cover it.
-    const rings: number[] = [];
+    rings.length = 0;
     const ringedBox = (box: Mark["box"], wake: number): Mark["box"] => {
-      const w = s.horde ? 0 : ringOf(wake).weight;
-      if (w === 0) return box;
-      const out: Mark["box"] = [box[0] - w, box[1] - w, box[2] + w, box[3] + w];
-      rings.push(...out);
+      const out = coverBox(box, wake, s.horde === true);
+      if (out !== box) rings.push(...out);
       return out;
     };
     feed.monsters(t).forEach((plan) => {
@@ -1914,6 +1926,7 @@ export function landingScene(s: Stage): LandingScene {
       }),
     land: s.land,
     covers: () => drawn(),
+    rings: (): readonly number[] => rings,
     monstersDrawn: () => drewMonsters,
     probe(t: number) {
       const m = momentOf(s, t);
