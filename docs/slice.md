@@ -82,11 +82,11 @@ this one, or at lift-off if that comes later, and its legs plant at 3:00, so
 a transit is 3:00 at the least and takes up whatever the landing left of the
 13 minutes. The floor is the raiders' beat, which runs from 1:00 to 2:50 of
 every transit (section 7). A new city on untouched settings, with the march
-at 9:00, breaks at 11:08 and walks for 4:22 before it plants again. A
+at 9:00, breaks at 11:07 and walks for 4:22 before it plants again. A
 level-10 shield held by a strong roster of 15 breaks at 12:48 untouched and
-at 13:07 with everyone on `guard`, which walks for 3:00 and makes a cycle of
-13:37. On untouched settings no roster in section 1's numbers gives a cycle
-over 14:20. The longest cycle there can be is 17:11: a level-10 shield,
+at 13:06 with everyone on `guard`, which walks for 3:00 and makes a cycle of
+13:36. On untouched settings no roster in section 1's numbers gives a cycle
+over 14:20. The longest cycle there can be is 17:09: a level-10 shield,
 every caller stopped so the march is at 9:30, and 150 citizens at Arms 99
 in the best gear all on `guard` on a level-1 landing, where every swing
 kills (the siege, below). A broken leg or a run from
@@ -1202,15 +1202,15 @@ since then, and L the landing's level.
   swing takes two fodder at most, so however high the citizens, the weight
   sent outruns their swings. `plate.ts --siege` runs 15 and 150 at Arms 99
   in the best gear on `guard` against a level-10 shield on every landing
-  level from 1 to 99: every shield breaks, 100 to 271 seconds into the
-  siege at 15 and 116 to 356 at 150, the longest on landings of level 20
-  and under. From level 81 up at 15, and 77 up at 150, every swarm sent at
+  level from 1 to 99: every shield breaks, 102 to 273 seconds into the
+  siege at 15 and 116 to 355 at 150, the longest on landings of level 20
+  and under. From level 80 up at 15, and 77 up at 150, every swarm sent at
   the break is at 99.
 - **A bigger roster, a slower horde.** The wall's ground and the plate's
   cap do not grow with the roster. At 150 the cap of 700 holds the wall to
   about 50 swarms, three citizens to a swarm at most, and the rest wait in
   the black, slamming, where nobody can strike them. Sent at one rate a
-  citizen, 150 held a level-10 shield on `guard` for less time than 15 in 8
+  citizen, 150 held a level-10 shield on `guard` for less time than 15 in 7
   of the 11 pairs under the longest holds below, all five on level 58 and
   up among them. The 10 ticks a citizen past 15 make up for it: 150 hold
   longer than 15 on every row of the table below and in every one of those
@@ -1245,17 +1245,10 @@ rules above against a roster tick by tick, with the fight as a flow:
   came in either way, and takes Deckhand's `hold` there (section 5). It
   walks straight across the bubble to a swarm at 4 ticks a tile, on a ring
   of 108 tiles, and waits at its side when its side has none.
-- The stations are the 45 of the stand-ins of the second city's medium
-  landing, evenly round the foot, and the plate's cap of 700 counts the
-  siege's monsters alone. The generator places 51 stations on that
-  landing and 39 on the first city's. With 51 in the estimate, the holds in
-  the table below move by 4 seconds at most, the longest holds by up to 16
-  (150 at Arms 99 in the best gear on a level-23 landing, 335 seconds to
-  319). Every comparison in this section keeps its sign, and the ranges it
-  quotes shift by those few seconds: the strong roster's lead on `guard`
-  is 13 to 43 seconds rather than 17 to 46, and under "By roster size" a
-  size can be 2.0 seconds under the size before, not 1.3. #499 moves the
-  estimate to the generator's stations.
+- The stations are the 51 the generator places on the second city's
+  medium landing on every seed, spread evenly round the foot, and the
+  plate's cap of 700 counts the siege's monsters alone. The first city's
+  landings have 39, which the estimate does not run.
 
 The landing is at level 23. The median roster is section 1's worked crowd
 (2 at Arms 6, 10 at 23, 2 at 40 and 1 at 58 for 15 awake, ten times that
@@ -1268,72 +1261,73 @@ everyone on `guard`.
 
 | Shield | Awake | Roster | Nobody fights | Untouched | Everyone on guard | First post dark, on guard | Lamps lit | Killed untouched, part of a share, by tier |
 | -----: | ----: | ------ | ------------: | --------: | ----------------: | ------------------------: | --------: | -----------------------------------------: |
-|      0 |    15 | median |          40 s |      53 s |              90 s |                      62 s |      7/10 |                          0% / 5% / 1% / 1% |
-|      0 |    15 | strong |          40 s |      55 s |             107 s |                      70 s |      3/10 |                          9% / 4% / 0% / 0% |
-|      0 |   150 | median |          46 s |      79 s |             111 s |                      97 s |      6/10 |                         0% / 11% / 6% / 1% |
-|      0 |   150 | strong |          46 s |      87 s |             152 s |                     136 s |      6/10 |                        16% / 10% / 2% / 0% |
-|      5 |    15 | median |          58 s |      94 s |             107 s |                      66 s |     17/20 |                        0% / 16% / 10% / 4% |
-|      5 |    15 | strong |          58 s |     111 s |             145 s |                     108 s |     17/20 |                        13% / 16% / 9% / 8% |
-|      5 |   150 | median |          66 s |     121 s |             130 s |                     119 s |     20/20 |                        0% / 18% / 19% / 6% |
-|      5 |   150 | strong |          66 s |     166 s |             176 s |                     164 s |     20/20 |                       14% / 32% / 14% / 5% |
-|     10 |    15 | median |          68 s |     121 s |             130 s |                      76 s |     23/30 |                       0% / 18% / 31% / 18% |
-|     10 |    15 | strong |          68 s |     154 s |             173 s |                     125 s |     26/30 |                       5% / 29% / 26% / 18% |
-|     10 |   150 | median |          83 s |     143 s |             149 s |                     141 s |     30/30 |                       0% / 18% / 29% / 15% |
-|     10 |   150 | strong |          83 s |     185 s |             190 s |                     183 s |     30/30 |                       12% / 32% / 23% / 7% |
+|      0 |    15 | median |          40 s |      53 s |              90 s |                      61 s |      7/10 |                          0% / 5% / 1% / 1% |
+|      0 |    15 | strong |          40 s |      55 s |             103 s |                      66 s |      3/10 |                          9% / 4% / 0% / 0% |
+|      0 |   150 | median |          46 s |      77 s |             111 s |                      96 s |      5/10 |                         0% / 11% / 6% / 0% |
+|      0 |   150 | strong |          46 s |      84 s |             154 s |                     138 s |      8/10 |                         15% / 9% / 2% / 0% |
+|      5 |    15 | median |          58 s |      93 s |             108 s |                      66 s |     17/20 |                        0% / 15% / 10% / 6% |
+|      5 |    15 | strong |          58 s |     113 s |             147 s |                     107 s |     16/20 |                       12% / 17% / 12% / 7% |
+|      5 |   150 | median |          66 s |     123 s |             134 s |                     122 s |     20/20 |                        0% / 18% / 21% / 7% |
+|      5 |   150 | strong |          66 s |     167 s |             175 s |                     163 s |     20/20 |                       15% / 32% / 15% / 4% |
+|     10 |    15 | median |          68 s |     121 s |             130 s |                      76 s |     22/30 |                       0% / 18% / 32% / 16% |
+|     10 |    15 | strong |          68 s |     154 s |             172 s |                     125 s |     24/30 |                       5% / 30% / 23% / 17% |
+|     10 |   150 | median |          83 s |     142 s |             148 s |                     139 s |     30/30 |                       0% / 18% / 27% / 12% |
+|     10 |   150 | strong |          83 s |     185 s |             190 s |                     181 s |     30/30 |                       12% / 32% / 23% / 7% |
 
 - **Strength.** On every row the strong roster holds longer than the
-  median: on `guard` by 17 to 46 seconds, and untouched by 2 seconds at
-  15 awake and 8 at 150 at shield 0, where everyone goes aboard early, and
-  by 17 to 45 at shields 5 and 10. The median's Arms-6 citizens fight
+  median: on `guard` by 13 to 43 seconds, and untouched by 2 seconds at
+  15 awake and 7 at 150 at shield 0, where everyone goes aboard early, and
+  by 20 to 44 at shields 5 and 10. The median's Arms-6 citizens fight
   nothing: the landing is 17 levels over them, past their `over` of 10.
 - **Numbers.** On every row 150 awake hold longer than 15: on `guard` by
-  17 to 45 seconds, untouched by 22 to 55, and with nobody fighting by 6
+  18 to 51 seconds, untouched by 21 to 54, and with nobody fighting by 6
   to 15, the horde being sent slower for them (above). At 150 the plate's
   cap of 700 is reached on every row, and the swarms past it wait in the
   black.
 - **The lamps.** At 15 awake on `guard` the first post goes dark on a thin
-  side 28 to 54 seconds before the break, so the corner shows the shield
+  side 29 to 54 seconds before the break, so the corner shows the shield
   going before it goes. At 150 every side is covered, and the first post
-  goes dark only 7 to 16 seconds before the break, when the pool is going
+  goes dark only 9 to 16 seconds before the break, when the pool is going
   anyway.
 - **The longest holds.** A roster whose every swing kills holds longest,
   and then only the weight sent stops it. 150 at Arms 99 in the best gear
-  on `guard`, on a level-1 landing, hold a level-10 shield for 356 seconds,
-  the longest there is, and 15 of them for 271. On a level-23 landing 15 at
-  Arms 58 hold it 257 seconds and at Arms 99 260, and 150 of them 275 and
-  335. 15 at Arms 33 in the best gear hold it 151 seconds on a level-23
+  on `guard`, on a level-1 landing, hold a level-10 shield for 355 seconds,
+  the longest there is, and 15 of them for 273. On a level-23 landing 15 at
+  Arms 58 hold it 255 seconds and at Arms 99 265, and 150 of them 277 and
+  319. 15 at Arms 33 in the best gear hold it 151 seconds on a level-23
   landing and 107 on a level-33 one, and 15 at Arms 20 106 on a level-20
-  one; 150 of them 159, 115 and 116. On their own landings veterans hold
+  one; 150 of them 160, 115 and 116. On their own landings veterans hold
   least: at Arms 58 on a level-58 landing 15 hold it 106 seconds and 150
   111, and at Arms 99 on a level-99 one 102 and 116. The navigator keeps a
   landing within 10 levels over the roster's median and raises it while
   few go down (section 9), so a strong roster gets the longest holds only
   until its landings catch up: the strong roster of 15 on a level-33
-  landing, its own median, holds a level-10 shield 127 seconds on `guard`.
+  landing, its own median, holds a level-10 shield 129 seconds on `guard`.
 - **By roster size.** `plate.ts --siege` also runs every roster above at
   5, 10, 15, 16, 20, 30, 45, 75 and 150 awake, the mean of 20 draws of the
   posts' order. From 15 up the holds rise with the roster: 150 hold longer
-  than 15 by 6 to 102 seconds on every row of it, and no size is more than
-  1.3 seconds under the size before it (Arms 58 on a level-23 landing, 245
-  seconds at 20 and 244 at 30). Under 15 it does not hold everywhere; see
+  than 15 by 6 to 101 seconds on every row of it, and no size is more than
+  2.0 seconds under the size before it (Arms 99 on a level-89 landing, 112
+  seconds at 20 and 110 at 30). Under 15 it does not hold everywhere; see
   known-thin.
 - **Untouched, by shield level,** for the median roster at 15:
 
 | Shield | Points | Posts | A post's condition | Nobody fights | Untouched | Everyone on guard | Killed by an Arms-23 citizen untouched, part of its share |
 | -----: | -----: | ----: | -----------------: | ------------: | --------: | ----------------: | --------------------------------------------------------: |
 |      0 |    450 |    10 |                 20 |          40 s |      53 s |              90 s |                                                        5% |
-|      2 |    630 |    14 |                 22 |          48 s |      71 s |              99 s |                                                        7% |
-|      4 |    810 |    18 |                 24 |          53 s |      87 s |             104 s |                                                       12% |
-|      6 |    990 |    22 |                 26 |          60 s |     109 s |             119 s |                                                       16% |
-|      8 |  1,170 |    26 |                 28 |          65 s |     116 s |             127 s |                                                       19% |
+|      2 |    630 |    14 |                 22 |          48 s |      71 s |             102 s |                                                        7% |
+|      4 |    810 |    18 |                 24 |          53 s |      88 s |             104 s |                                                       12% |
+|      6 |    990 |    22 |                 26 |          60 s |     109 s |             119 s |                                                       17% |
+|      8 |  1,170 |    26 |                 28 |          65 s |     115 s |             125 s |                                                       18% |
 |     10 |  1,350 |    30 |                 30 |          68 s |     121 s |             130 s |                                                       18% |
 
 On untouched settings the most any tier kills is 32% of its share (the
-strong roster's Arms-33 citizens at 150 awake, at shields 5 and 10), and on
-`guard` 56%, so no roster in the table reaches the cap of a share's weight.
+strong roster's Arms-33 citizens at 150 awake, at shields 5 and 10, and the
+median's Arms-40 citizens at 15 awake at shield 10), and on
+`guard` 55%, so no roster in the table reaches the cap of a share's weight.
 The cap stays for a roster that holds longer than these. With the march at
 9:00 the front is at the bubble at 10:15, so on untouched settings a new
-city's shield breaks between 11:08 and 11:42 and a level-10 shield between
+city's shield breaks between 11:07 and 11:38 and a level-10 shield between
 12:16 and 13:20.
 
 **The break.** When the pool is gone the bubble is gone, on every post at
@@ -1593,9 +1587,9 @@ With only one of the two rolls the figure is nearer 19 hours (0.21 rares a
 landing that can carry a T1 line). The siege adds to it on a landing at the
 veteran's level: its swarms are at 65 or more in their one place in ten at
 10 over, in the two 5 over once the horde has grown two levels, 12 seconds
-in, and all of them from 42 seconds in. At shield level 8 that is 0.045
+in, and all of them from 42 seconds in. At shield level 8 that is 0.037
 rares a landing at 65 or more for a veteran in a roster of 15 at 58, and it
-brings the 10.5 hours to 9.4. On a landing at a median of 23 the swarms
+brings the 10.5 hours to 9.6. On a landing at a median of 23 the swarms
 reach 65 only after 3 minutes 12 seconds, so the veteran's siege adds
 almost nothing to the hunt there. Piece 5 puts in
 `metrics.json` how many far-ground rolls the strongest citizen got, and
@@ -1611,20 +1605,20 @@ drop has the horde's bonus of 2.
 
 | The siege brings | Hour 1, shield 1 | Hour 10, shield 3 | Hour 100, shield 8 |
 | ---------------- | ---------------: | ----------------: | -----------------: |
-| Part of a share  |               6% |                9% |                12% |
-| Swarms, monsters |           0.6, 6 |           0.9, 10 |            3.2, 36 |
-| Experience       |    8, on its 124 |    13, on its 180 |     88, on its 775 |
-| Salvage drops    |             0.24 |              0.38 |               1.34 |
-| Magic            |             0.06 |              0.09 |               0.31 |
-| Rare             |            0.024 |             0.038 |              0.134 |
-| Unique           |           0.0003 |            0.0005 |             0.0017 |
-| Reroll           |             0.03 |              0.05 |               0.18 |
+| Part of a share  |               6% |                9% |                11% |
+| Swarms, monsters |           0.6, 6 |           1.0, 11 |            2.9, 33 |
+| Experience       |    7, on its 124 |    14, on its 180 |     81, on its 775 |
+| Salvage drops    |             0.23 |              0.40 |               1.23 |
+| Magic            |             0.05 |              0.09 |               0.28 |
+| Rare             |            0.023 |             0.040 |              0.123 |
+| Unique           |           0.0003 |            0.0005 |             0.0016 |
+| Reroll           |             0.03 |              0.05 |               0.17 |
 
 So on untouched settings the siege adds about a twentieth to what the
 share's own kills drop at hours 1 and 10, and at hour 100, on a level-8
-shield, about a ninth more experience, an eighth more rares and a tenth
-more Rerolls. A roster that stays on `guard`, and a strong one most of all,
-kills more of it: up to 56% of a share in the hold table above. It pays a
+shield, about a tenth more experience and Rerolls and a ninth more rares.
+A roster that stays on `guard`, and a strong one most of all, kills more
+of it: up to 55% of a share in the hold table above. It pays a
 citizen up to its share's weight a landing and no more (section 1), so it
 never pays a citizen more than its whole share would. A shield nobody fights
 for pays nothing: the swarms are the horde's and the break comes sooner. A scout pack is five
@@ -2265,7 +2259,7 @@ On the far ground, level 68, a fodder monster has 719, a pack monster
 | Ring 2         | fodder 4 blows, a brute's hit a down; it keeps out   | its ground                                                                 | walks through it; what stands there does not go for it                                   |
 | Its drops      | item level 7 to 17: T6 and T5 lines                  | item level 23 to 33: T4 at best                                            | item level 58 to 68, and 68 from its den's elite and the far chest: T1 lines only at 65+ |
 | A rare, a T1   | a rare in 32 minutes                                 | a rare in 20 minutes                                                       | a rare in 12 minutes; one with a T1 line in 10.5 hours from drops, 2 at the bench        |
-| The siege adds | 6 monsters at shield 1                               | 10 monsters at shield 3, a twentieth more rares                            | 36 monsters at shield 8, an eighth more rares                                            |
+| The siege adds | 6 monsters at shield 1                               | 11 monsters at shield 3, a twentieth more rares                            | 33 monsters at shield 8, a ninth more rares                                              |
 | On screen      | a swarm just past the yard, then the next pocket out | swarms cut down across ring 2, a den fight, the bundle full once a landing | alone in the deep pockets with a brute pack on it, a taller hat, the unique's effect     |
 
 The hat's height is the level and the weapon's silhouette is the base, so
@@ -2658,40 +2652,40 @@ Known to be thin:
 - The siege's times are `plate.ts --siege`'s flow estimate, not the
   simulation: a fixed swing, a fixed share of the time spent swinging, no
   downs, no flask, sides spread evenly round the foot, stations evenly
-  round it, and the 45 stations of the second city's medium stand-ins on
-  every landing, where the generator places 51 there and 39 on the first
-  city's landings. How long a
-  shield lasts with 13 of 15 fighting for it, and with 130 of 150, is piece
+  round it, and the 51 stations of the generator's second-city medium
+  landing whatever the landing's level, where the first city's landings
+  have 39. How long a shield lasts with 13 of 15 fighting for it, and with 130 of 150, is piece
   31's measurement.
 - The swing floor sets the longest holds. A citizen whose blow kills a
   fodder monster outright kills at its swing rate, so 15 at Arms 58 on a
-  level-23 landing hold a level-10 shield 257 seconds and 15 at Arms 99
-  only 260. The longest in the runs is 356 seconds, 150 at Arms 99 on a
+  level-23 landing hold a level-10 shield 255 seconds and 15 at Arms 99
+  only 265. The longest in the runs is 355 seconds, 150 at Arms 99 on a
   landing of level 20 or under. Whether a veteran roster's 4- to 6-minute
   siege on a low landing reads as worth watching is for the hour's judge.
 - At 150 awake the plate's cap of 700 holds the wall to about 50 swarms,
   and the rest wait in the black, slamming. What keeps 150 ahead of 15 is
   the horde sent 10 ticks slower for each citizen past 15, tuned on the
-  45 stations of the second city's medium stand-ins. The smaller landings
+  45 stations of the second city's medium stand-ins and still enough with
+  the generator's 51 there. The smaller landings
   have caps of 360 to 530 and 39 stations on the first city's, so the cap
   is full sooner there, and piece 31 measures 15 against 150 on each size.
 - Under 15 awake a smaller roster can hold longer. At Arms 99 in the best
-  gear on `guard` at shield 10, over 20 draws, 5 citizens hold 157 seconds
-  on a level-58 landing where 15 hold 132, and 113 on a level-99 one where
-  15 hold 102; 5 or 10 beat 15 on every landing of level 58 and up in the
+  gear on `guard` at shield 10, over 20 draws, 5 citizens hold 156 seconds
+  on a level-58 landing where 15 hold 135, and 113 on a level-99 one where
+  15 hold 103; 5 or 10 beat 15 on every landing of level 58 and up in the
   run, and on landings of level 33 and under 5 hold 5 to 19 seconds less
   than 15. The cause is `siege_distance`'s order. A citizen takes a lit
   post with the least condition on its side before the nearest swarm, and
   at 15 about five citizens cover each point of the wall, so they walk to
   the same weakest arc while the nearest swarms slam; 5 cover each point
   less than twice and walk less. Tried with nearest first after the dark
-  posts, over 10 draws, 5 and 10 held less than 15 everywhere, but on high
+  posts, on the stand-ins' 45 stations over 10 draws, 5 and 10 held less than 15 everywhere, but on high
   landings the cap was full sooner and 150 at Arms 99 on a level-58
   landing held 188 seconds against 201 for 15, so the order stays as it
   is. The conductor can accept this for rosters under 15 or have the order
   and the horde's rate changed together.
 - At 150 awake every side of the wall is covered, so the first post goes
-  dark only 7 to 16 seconds before the break and the corner reads every
+  dark only 9 to 16 seconds before the break and the corner reads every
   lamp lit until the pool is nearly gone. The pool's loss a minute is then
   the only warning in the corner.
 - The corner shows the lamps lit and the pool's loss a minute, and not the

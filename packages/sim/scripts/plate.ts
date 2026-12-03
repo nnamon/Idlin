@@ -1997,9 +1997,10 @@ const shareXp = (level: number): number => (orderXp(level) * shareOf(level)) / 1
 // post's arc, or else on the lit post with the least condition left, one
 // nobody is striking before one somebody is, the nearest first. With none
 // there it waits. It walks to a swarm straight across the bubble, at 4 ticks
-// a tile, on a ring of 108 tiles. The wall is the second city's medium
-// landing's 45 stations, evenly round the foot, each on the arc of its
-// nearest post, and the plate's cap of 700 counts the siege's monsters only.
+// a tile, on a ring of 108 tiles. The wall is the 51 stations generateLanding
+// places on the second city's medium landing, 80 by 45, put evenly round the
+// foot, each on the arc of its nearest post, and the plate's cap of 700
+// counts the siege's monsters only.
 // A swarm's monsters count as alive in proportion to what is left of it.
 const shieldPoints = (level: number): number => 450 + 90 * level;
 const shieldPosts = (level: number): number => 10 + 2 * level;
@@ -2011,7 +2012,7 @@ const LOSS_A_SHARE = 14;
 const FODDER_EVERY = 300;
 const LEVEL_EVERY = 60;
 const SIEGE_PLACES = [0, 0, 0, 0, 0, 5, 0, 0, 5, 10] as const;
-const SIEGE_STATIONS = 45;
+const SIEGE_STATIONS = 51;
 const STATION_AWAKE = 15;
 const SLOWER_A_CITIZEN = 10; // ticks added to the 4,800 for each citizen awake past 15
 const SIEGE_LEVEL_MOST = 99; // world.ts's MOST_KIND_LEVEL
@@ -2139,7 +2140,7 @@ const runSiege = (
   const posts = shieldPosts(shieldLevel);
   const room = Math.ceil(awake / STATION_AWAKE);
   const period = siegePeriod(awake);
-  // Station s stands at (s + 0.5) / 45 of the way round the foot and post p
+  // Station s stands at (s + 0.5) / 51 of the way round the foot and post p
   // at (p + 0.5) / posts; a station is on the arc of its nearest post.
   const apart = (a: number, b: number): number => Math.min(Math.abs(a - b), 1 - Math.abs(a - b));
   const stationAt = (s: number): number => (s + 0.5) / SIEGE_STATIONS;

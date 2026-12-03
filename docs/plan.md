@@ -115,19 +115,19 @@ the landings that each level before it takes at that level's rate.
 
 | Level | Reached after, from shares | A landing's share | A landing gives | The siege adds | Reached after, with the siege |
 | ----: | -------------------------- | ----------------: | --------------: | -------------: | ----------------------------- |
-|     6 | 55 minutes                 |        6.67 packs |             124 |              8 | 52 minutes                    |
+|     6 | 55 minutes                 |        6.67 packs |             124 |              7 | 52 minutes                    |
 |    10 | 2.0 hours                  |              6.67 |             134 |              8 | 1.9 hours                     |
-|    20 | 7.0 hours                  |              6.67 |             153 |             10 | 6.6 hours                     |
-|    23 | 9.4 hours                  |              7.67 |             180 |             13 | 8.9 hours                     |
+|    20 | 7.0 hours                  |              6.67 |             153 |              9 | 6.6 hours                     |
+|    23 | 9.4 hours                  |              7.67 |             180 |             14 | 8.9 hours                     |
 |    30 | 17 hours                   |             10.00 |             273 |             25 | 15 hours                      |
-|    40 | 32 hours                   |             13.33 |             473 |             53 | 29 hours                      |
-|    50 | 2.4 days                   |             16.67 |             630 |             57 | 2.2 days                      |
-|    58 | 4.0 days                   |             19.33 |             775 |             88 | 3.6 days                      |
-|    60 | 4.5 days                   |             20.00 |             814 |             79 | 4.1 days                      |
-|    70 | 9.1 days                   |             23.33 |           1,050 |             84 | 8.3 days                      |
-|    80 | 19 days                    |             26.67 |           1,419 |            147 | 17 days                       |
-|    90 | 39 days                    |             30.00 |           1,665 |            148 | 35 days                       |
-|    99 | 77 days                    |             33.00 |           1,901 |            155 | 71 days                       |
+|    40 | 32 hours                   |             13.33 |             473 |             52 | 29 hours                      |
+|    50 | 2.4 days                   |             16.67 |             630 |             71 | 2.2 days                      |
+|    58 | 4.0 days                   |             19.33 |             775 |             81 | 3.6 days                      |
+|    60 | 4.5 days                   |             20.00 |             814 |             80 | 4.1 days                      |
+|    70 | 9.1 days                   |             23.33 |           1,050 |             89 | 8.3 days                      |
+|    80 | 19 days                    |             26.67 |           1,419 |            132 | 17 days                       |
+|    90 | 39 days                    |             30.00 |           1,665 |            154 | 35 days                       |
+|    99 | 77 days                    |             33.00 |           1,901 |            162 | 71 days                       |
 
 `docker compose run --rm dev node packages/sim/scripts/plate.ts --pace`
 prints the table. At hours 1, 10 and 100 a citizen is level 6, 23 and 58
