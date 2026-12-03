@@ -508,7 +508,7 @@ describe("generateLanding: the layout graph", { timeout: SWEEP_TIMEOUT }, () => 
         expect(dry.some((steps) => steps === -1)).toBe(true);
         expect(dry.filter((steps) => steps !== -1).length).toBeGreaterThan(1);
       }
-      // On 1 of the 800 wet landings of 52 by 29 and of 56 by 31 under
+      // On 1 of the 800 wet landings of 52 by 30 and of 56 by 31 under
       // IDLIN_LONG, and none of the others.
       expect(rivers * 100).toBeGreaterThanOrEqual(wet * 99);
     });
@@ -590,7 +590,7 @@ describe("generateLanding: the layout graph", { timeout: SWEEP_TIMEOUT }, () => 
 describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT }, () => {
   it("has the sizes, cities and counts of the slice's spec", () => {
     expect(KEYS.map((key) => [specOf(key).width, specOf(key).height])).toEqual([
-      [52, 29],
+      [52, 30],
       [56, 31],
       [60, 33],
       [68, 38],
@@ -1197,11 +1197,11 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
   }
 
   // Section 1's posts on the generator's map, at the worked levels with no
-  // extra dens or caches, round everything that stands: medians of 20, 31,
+  // extra dens or caches, round everything that stands: medians of 25, 31,
   // 35, 39 and 70 over the 20 landings. The strip round the yard takes the
-  // two rows nearest it from the pockets beside it, which on 52 by 29 leaves
-  // the pockets north of the yard two rows deep and with no post.
-  const POSTS: Record<Key, number> = { "1s": 20, "1m": 31, "1l": 35, "2s": 39, "2m": 70 };
+  // two rows nearest it from the pockets beside it, which on 52 by 30 leaves
+  // the pockets north and south of the yard three rows deep.
+  const POSTS: Record<Key, number> = { "1s": 25, "1m": 31, "1l": 35, "2s": 39, "2m": 70 };
   for (const key of KEYS) {
     it(`${key}: has room for ${POSTS[key]} posts or more at the median`, () => {
       const counts = worked[key].map((l) => posts(l).length);
@@ -1211,6 +1211,29 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
       expect(median(counts)).toBeGreaterThanOrEqual(POSTS[key]);
     });
   }
+
+  it("1s: at 15 awake, every landing has a post north of the yard and one south, within its columns", () => {
+    // 15 awake bring one den and one chest more. On 52 by 29 the pockets north
+    // of the strip were two rows deep and 16 of these 20 had no post there.
+    for (let seed = 1; seed <= 20; seed++) {
+      const landing = generateLanding({
+        seed,
+        ...OF["1s"],
+        biome: BIOMES[(seed - 1) % BIOMES.length] as Biome,
+        ...WORKED["1s"],
+        extraDens: 1,
+        extraCaches: 1,
+      });
+      const yard = landing.tiles.flatMap((_, i) =>
+        landing.districtAt[i] === 0 ? [pointAt(landing, i)] : [],
+      );
+      const [left, right] = [Math.min(...yard.map((p) => p.x)), Math.max(...yard.map((p) => p.x))];
+      const [top, bottom] = [Math.min(...yard.map((p) => p.y)), Math.max(...yard.map((p) => p.y))];
+      const beside = posts(landing).filter((p) => p.x >= left && p.x <= right);
+      expect(beside.filter((p) => p.y < top).length, `${landing.name} north`).toBeGreaterThan(0);
+      expect(beside.filter((p) => p.y > bottom).length, `${landing.name} south`).toBeGreaterThan(0);
+    }
+  });
 });
 
 describe("generateLanding: biomes", () => {
@@ -1309,11 +1332,10 @@ describe("generateLanding: what the caller sets", () => {
         extraDens: MAX_EXTRA,
         extraCaches: MAX_EXTRA,
       });
-      // One in every pocket with room for one: all but one or two of the nine.
-      // The pockets north of the yard are two rows deep between the strip and
-      // the rim, and have room only where they reach round a corner.
+      // One in every pocket with room for one: all nine, or eight on 4 of
+      // these 20, where a pile or a seam takes the last pocket's room.
       const room = roomIn(landing, [...landing.piles, ...landing.seams]).size;
-      expect(room).toBeGreaterThanOrEqual(landing.districts.length - 3);
+      expect(room).toBeGreaterThanOrEqual(landing.districts.length - 2);
       expect(landing.dens).toHaveLength(room);
       expect(landing.caches).toHaveLength(1 + MAX_EXTRA);
       const stands = standing(landing).map((s) => index(landing, s));
@@ -1379,7 +1401,7 @@ describe("generateLanding: determinism", () => {
     // a change to the generator that is meant to move them updates them.
     expect(
       hashLanding(generateLanding({ seed: 1, size: "small", biome: "meadow", level: 5 })),
-    ).toBe("4e856960a8fb3d25");
+    ).toBe("214685d7ec05ec0a");
     expect(
       hashLanding(generateLanding({ seed: 2, size: "large", biome: "fen", level: 12, far: 30 })),
     ).toBe("834b4e63faafe596");

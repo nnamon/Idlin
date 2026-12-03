@@ -122,7 +122,7 @@ const cut96 = { block: 6, cell: 5, bands: 3, gate: 3, loops: 30, blob: [2, 4] } 
 const cut112 = { block: 6, cell: 6, bands: 3, gate: 3, loops: 30, blob: [2, 4] } as const;
 const cut128 = { block: 7, cell: 6, bands: 4, gate: 3, loops: 30, blob: [2, 4] } as const;
 const LANDINGS: readonly LandingSpec[] = [
-  { key: "1s", city: 1, cls: "small", width: 52, height: 29, ...cut52 },
+  { key: "1s", city: 1, cls: "small", width: 52, height: 30, ...cut52 },
   { key: "1m", city: 1, cls: "medium", width: 56, height: 31, ...cut52 },
   { key: "1l", city: 1, cls: "large", width: 60, height: 33, ...cut60 },
   { key: "2s", city: 2, cls: "small", width: 68, height: 38, ...cut68 },

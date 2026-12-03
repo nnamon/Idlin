@@ -51,7 +51,7 @@
 //    first, seeded weights). Where the biome has a river, one branch of the
 //    tree away from the yard pockets is its far bank. Where every pocket is
 //    a yard pocket there is no such branch and no river, since the strip
-//    joins them all: 1 of the 800 wet landings of 52 by 29 and of 56 by 31
+//    joins them all: 1 of the 800 wet landings of 52 by 30 and of 56 by 31
 //    in landing.test.ts's long sweep, and none of the larger. Of the
 //    neighbours left over, the ones that close the longest detours become
 //    loop passages: a set share of the districts, of which only one or two
@@ -323,7 +323,7 @@ const cut52 = { bands: 2, block: 4, cell: 5, gate: 2, loops: 34 } as const;
 export const SIZES: Readonly<Record<CitySize, Readonly<Partial<Record<SizeClass, SizeSpec>>>>> =
   Object.freeze({
     1: {
-      small: sized(52, 29, cut52, { river: 0, warp: 2, fords: 1 }),
+      small: sized(52, 30, cut52, { river: 0, warp: 2, fords: 1 }),
       medium: sized(56, 31, cut52, { river: 0, warp: 2, fords: 1 }),
       large: sized(
         60,

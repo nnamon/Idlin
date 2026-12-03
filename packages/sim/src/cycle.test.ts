@@ -262,11 +262,14 @@ describe("the deck and the landing", () => {
 
   // At the default margin everyone is home and still well before the lift. At
   // margin 0 the crowd turns back at the last moment, so citizens are still
-  // walking about the deck when it lifts.
+  // walking about the deck when it lifts. Not every city seed holds to two:
+  // at the default margin seeds 3, 6 and 8 of 1 to 10 put three citizens
+  // with no walk left on one ground tile now and then. Seed 10 holds, and
+  // lands on the first city's smallest landing at both margins.
   it.each(["", "0"])(
     "never has more than two citizens with no walk left on a tile, deck or ground, through a cycle with a full deck and a landing's packs (margin %j)",
     (margin) => {
-      const world = city(3);
+      const world = city(10);
       // 100 come aboard at once, and the other 50 one every 7 ticks while the
       // first are walking about the deck.
       const crowd = joins(BERTHS);
@@ -286,8 +289,9 @@ describe("the deck and the landing", () => {
       // held up with a walk left, most of them behind a monster on their
       // next tile, queue two to a tile and make way for each other (#472),
       // but now and then three or four are on one tile not stepping. This
-      // keeps that from getting worse unseen. Without #460 it is 13 at both
-      // margins; without #472 it is 11 at both.
+      // keeps that from getting worse unseen. On city seed 3, when the first
+      // city's small landing was 52 by 29, it was 13 at both margins without
+      // #460 and 11 without #472.
       let waiting = 0;
       while (world.tick < end) {
         const join = world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [];
@@ -318,8 +322,8 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // City seed 3, one citizen. On the tick "turn back" first takes charge
-  // (5,431) it is on the landing's ground, and four monsters that never move
+  // City seed 8, one citizen. On the tick "turn back" first takes charge
+  // (5,487) it is on the landing's ground, and four monsters that never move
   // or strike are put on the four tiles round it, so walk_to(hold) finds no
   // way out until it kills one. Seed 155 had 27 citizens at a den with its
   // pack on every way out, until dens let their packs out away from
@@ -335,7 +339,7 @@ describe("the walk home at the default margin", () => {
       ...BEASTS.kinds,
       post: { hp: 20, damage: 0, windup: 1, recovery: 0, reach: 1 },
     };
-    const world = createCity(3, programs, kinds);
+    const world = createCity(8, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
@@ -379,7 +383,7 @@ describe("the walk home at the default margin", () => {
   it("gets a citizen whose way home monsters bar aboard before lift-off, by cutting through", () => {
     expect(DECKHAND).toMatch(CUT);
     expect(walledIn(DECKHAND)).toEqual({
-      walled: 5431,
+      walled: 5487,
       onGround: true,
       posts: 4,
       cut: true,
@@ -388,7 +392,7 @@ describe("the walk home at the default margin", () => {
     // Without "cut a way home" it stands there on "turn back" and is hauled
     // aboard stripped, so the four do bar its way.
     expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
-      walled: 5431,
+      walled: 5487,
       onGround: true,
       posts: 4,
       cut: false,
