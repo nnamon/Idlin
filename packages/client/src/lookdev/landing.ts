@@ -13,6 +13,7 @@ import {
   drawSwarm,
   inHorde,
   type Mite,
+  restOf,
   ringOf,
   type WakeState,
   wakeState,
@@ -72,6 +73,7 @@ import {
   type Spill,
 } from "./fx.ts";
 import { clamp, easeOutBack, hash, lerp, mix } from "./geom.ts";
+import { faceHeap, type HeapPlace, type HeapRow, heapPlaces } from "./heap.ts";
 import {
   drawGround,
   drawShadows,
@@ -252,6 +254,11 @@ export interface Stage {
   size?(t: number): number;
   /** The monsters are the horde's: drawn in its black. */
   horde?: boolean;
+  /**
+   * Swarms at rest are laid in heaps (`heapUp`): for a world whose swarms rest a tile apart, as
+   * the sim's do. The look target's scenes place their swarms as heaps already.
+   */
+  heaps?: boolean;
   /** The shield and the horde on it, for a siege. */
   siege?: Siege;
   /** Pennants that go up during the scene: a citizen's id, from when, and its rarity. */
@@ -872,6 +879,172 @@ function shareUnder(
   return { head: sample(head, 4, 5) > 0, share: sample(figure, FIGURE_COLS, FIGURE_ROWS) };
 }
 
+/** A pack monster that leads its pack: its id, its item among those sorted by their feet, and its feet on screen. */
+interface Sentinel {
+  id: number;
+  item: Standing;
+  x: number;
+  y: number;
+}
+
+/**
+ * How far in front of the heap's middle its sentinel stands, in body lengths: just in front of
+ * the middle tier, so the backs behind show above its own and the front tier comes over its feet.
+ */
+const SENTINEL_AT = 0.04;
+
+/** Where a body lies in its swarm's heap: its place, the way it faces there, and whether it is in front of the sentinel. */
+interface HeapSlot {
+  x: number;
+  y: number;
+  face: number;
+  front: boolean;
+}
+
+/**
+ * A swarm's heap as last laid: by the rows it was laid from, each body's slot by its id, and the
+ * heap's middle in tiles (so it holds where it is when the view moves). `stands` says whether the
+ * swarm's sentinel stood in it.
+ */
+interface Heap {
+  key: string;
+  slots: Map<number, HeapSlot>;
+  mx: number;
+  my: number;
+  stands: boolean;
+}
+
+/** Each swarm's heap, by its bodies' ids. */
+const heaps = new Map<string, Heap>();
+
+/** A swarm laid in its heap: the bodies to draw again over its sentinel's feet, and how much at rest it is drawn. */
+export interface Heaped {
+  /** The bodies in front of the sentinel, if it stands in the heap; each is drawn over it by how much at rest it is. */
+  front: Mite[];
+  /** Whether the sentinel stands in the heap, so the heap is drawn behind it. */
+  stands: boolean;
+  /** How much at rest the most rested body is, 0 to 1: how far the heap is the sentinel's ground. */
+  rest: number;
+}
+
+/**
+ * Lays a swarm's bodies at rest in its heap (the art brief on #491): each row of tiles the sim
+ * has them in becomes a tier of the heap, and each body, `size` long on screen, is moved from
+ * where the sim has it toward its place by how much at rest it is, never more than a tile
+ * (`view.T` px, with tile (0, 0) at `view.ox`, `view.oy`). The tiers are laid round the swarm's
+ * sentinel if it stands among the bodies, else round the bodies' middle. A leader among the
+ * bodies is the sentinel and keeps its place.
+ *
+ * The heap is laid again only while every body is fully at rest, as they can walk at rest. While
+ * any body is part way or fully up, the heap is kept as it was, middle and all, so as one body
+ * wakes or settles the rest stay where they lie, and only that body's ease moves it.
+ */
+export function heapUp(
+  mites: Mite[],
+  size: number,
+  view: { ox: number; oy: number; T: number },
+  sentinel?: { x: number; y: number },
+): Heaped {
+  const tile = view.T;
+  const order = mites.filter((m) => !m.leader);
+  order.sort((a, b) => a.seed - b.seed);
+  const id = order.map((m) => m.seed).join(",");
+  let rest = 0;
+  let still = true;
+  for (const m of order) {
+    const r = restOf(m.wake ?? 2);
+    rest = Math.max(rest, r);
+    if (r < 1) still = false;
+  }
+  if (rest === 0) {
+    heaps.delete(id);
+    return { front: [], stands: false, rest: 0 };
+  }
+  let heap = heaps.get(id);
+  if (!heap || still) heap = layHeap(order, size, view, sentinel, heap);
+  if (heaps.size > 512 && !heaps.has(id)) heaps.clear();
+  heaps.set(id, heap);
+  const cx = view.ox + heap.mx * tile;
+  const cy = view.oy + heap.my * tile;
+  const front: Mite[] = [];
+  for (const m of order) {
+    const p = heap.slots.get(m.seed) as HeapSlot;
+    const r = restOf(m.wake ?? 2);
+    if (r <= 0) continue;
+    let dx = cx + p.x * size - m.x;
+    let dy = cy + p.y * size - m.y;
+    const far = Math.hypot(dx, dy);
+    if (far > tile) {
+      dx *= tile / far;
+      dy *= tile / far;
+    }
+    m.x += dx * r;
+    m.y += dy * r;
+    m.heaped = true;
+    // It faces the heap's way while it is in the heap at all, and its own once fully up.
+    m.face = p.face;
+    if (heap.stands && p.front) front.push(m);
+  }
+  return { front, stands: heap.stands, rest };
+}
+
+/**
+ * Lays the heap from where the bodies are now, keeping `last`'s slots if the rows are the same.
+ * The rows are the tiles the sim has them in, back to front and each left to right.
+ */
+function layHeap(
+  order: readonly Mite[],
+  size: number,
+  view: { ox: number; oy: number; T: number },
+  sentinel: { x: number; y: number } | undefined,
+  last: Heap | undefined,
+): Heap {
+  const tile = view.T;
+  let cx = 0;
+  let cy = 0;
+  for (const m of order) {
+    cx += m.x / order.length;
+    cy += m.y / order.length;
+  }
+  const stands =
+    sentinel !== undefined && Math.hypot(sentinel.x - cx, sentinel.y - cy) < tile * 1.5;
+  if (stands) {
+    cx = sentinel.x;
+    cy = sentinel.y - SENTINEL_AT * size;
+  }
+  const row = (m: Mite): number => Math.round((m.y - cy) / tile);
+  const rowed = [...order].sort((a, b) => row(a) - row(b) || a.x - b.x || a.seed - b.seed);
+  const rows: HeapRow[] = [];
+  let key = stands ? "s|" : "|";
+  for (let i = 0; i < rowed.length; ) {
+    const r = row(rowed[i] as Mite);
+    const ids: number[] = [];
+    let x = 0;
+    for (; i < rowed.length && row(rowed[i] as Mite) === r; i++) {
+      ids.push((rowed[i] as Mite).seed);
+      x += (rowed[i] as Mite).x;
+    }
+    x = (x / ids.length - cx) / size;
+    rows.push({ ids, x });
+    key += `${ids.join(",")}@${x.toFixed(2)}|`;
+  }
+  const mx = (cx - view.ox) / tile;
+  const my = (cy - view.oy) / tile;
+  if (last && last.key === key) return { ...last, mx, my };
+  const places = heapPlaces(rows);
+  const faces = faceHeap(
+    places,
+    rowed.map((m) => m.build ?? 0),
+    rowed.map((m) => m.seed),
+  );
+  const slots = new Map<number, HeapSlot>();
+  for (const [k, m] of rowed.entries()) {
+    const p = places[k] as HeapPlace;
+    slots.set(m.seed, { x: p.x, y: p.y, face: faces[k] as number, front: p.y > SENTINEL_AT });
+  }
+  return { key, slots, mx, my, stands };
+}
+
 /**
  * A monster's body for the cover test, as the ellipse it mostly fills: a mite `size` long, a
  * hound `size` at the shoulder, a brute or an elite `size` tall, with its feet at (x, y).
@@ -1384,6 +1557,9 @@ export function landingScene(s: Stage): LandingScene {
     }
     // Monsters: hounds, brutes and elites singly; each swarm as one drawing at its middle.
     const swarms = new Map<number, { mites: Mite[]; x: number; y: number; n: number }>();
+    const sentinels = new Map<number, Sentinel>();
+    /** The sentinels standing in a heap, by id, and how far the heap is their ground, 0 to 1. */
+    const heaped = new Map<number, number>();
     // A monster's ring is part of its body for the cover test (docs/art.md, section 4), and the
     // boxes round the rings drawn are kept, so a tag over one can cover it.
     const rings: number[] = [];
@@ -1458,14 +1634,14 @@ export function landingScene(s: Stage): LandingScene {
         });
         return;
       }
-      items.push({
+      const stand = {
         x: b.x,
         y: b.y,
         draw: () => {
           const k = shown(b.x, b.y);
           if (k <= 0.01) return;
           drewMonsters.push(j);
-          const p = monsterPose(b, t, j, plan.leader === true);
+          const p = { ...monsterPose(b, t, j, plan.leader === true), heaped: heaped.get(j) ?? 0 };
           const rise = b.act === ACT.rise ? clamp(b.since / 0.6) : 1;
           d.strength = strength * clamp(k * 2) * (b.act === ACT.rise ? clamp(rise * 1.5) : 1);
           d.push();
@@ -1490,9 +1666,15 @@ export function landingScene(s: Stage): LandingScene {
             ellipse: true,
           });
         },
-      });
+      };
+      items.push(stand);
+      // A pack monster leading its pack is a swarm's sentinel when its pack is a swarm.
+      if (plan.kind === HOUND && plan.leader && b.z <= 0.02)
+        sentinels.set(plan.group, { id: j, item: stand, x: sx, y: sy });
     });
     for (const [group, g] of swarms) {
+      const sentinel = sentinels.get(group);
+      const heap = s.heaps ? heapUp(g.mites, s.sizes.mite * f.scale, v, sentinel) : undefined;
       // A swarm is one drawing, sorted at its middle row; one with a citizen among it is sorted
       // at its rearmost body, so it never comes down over a citizen standing in it.
       let y = g.y / g.n;
@@ -1509,13 +1691,37 @@ export function landingScene(s: Stage): LandingScene {
       const reach = f.size;
       if (m.out.some((o) => o.x > x0 - reach && o.x < x1 + reach && o.y > y0 && o.y < y1 + reach))
         y = (y0 - v.oy) / T - 0.01;
+      // Revealed with its pack's post, or where it stands if the feed gives it none.
+      const revealed = (): number => {
+        const home = feed.home(group) ?? [g.x / g.n, g.y / g.n];
+        return r ? shown(home[0], home[1]) : 1;
+      };
+      // A heap's sentinel stands in it: the heap is drawn just behind it, and the heap's front
+      // tier again just in front of it, over its feet, each body as strongly as it is at rest, so
+      // a body waking out of the heap comes from in front of the sentinel to behind it by degrees.
+      if (sentinel && heap?.stands) {
+        heaped.set(sentinel.id, heap.rest);
+        y = Math.min(y, sentinel.item.y - 0.001);
+        const front = [...heap.front].sort((a, b) => a.y - b.y);
+        items.push({
+          x: Number.NaN,
+          y: sentinel.item.y + 0.001,
+          draw: () => {
+            const k = revealed();
+            if (k <= 0.01) return;
+            for (const mt of front) {
+              d.strength = strength * clamp(k * 2) * restOf(mt.wake ?? 2);
+              drawSwarm(d, [mt], 1, s.sizes.mite * f.scale, false);
+            }
+            d.strength = strength;
+          },
+        });
+      }
       items.push({
         x: Number.NaN,
         y,
         draw: () => {
-          // Revealed with its pack's post, or where it stands if the feed gives it none.
-          const home = feed.home(group) ?? [g.x / g.n, g.y / g.n];
-          const k = r ? shown(home[0], home[1]) : 1;
+          const k = revealed();
           if (k <= 0.01) return;
           for (const mt of g.mites) drewMonsters.push(mt.seed);
           d.strength = strength * clamp(k * 2);

@@ -225,6 +225,7 @@ export class WorldScene {
         return this.inked(stop, since, edge);
       },
       black: () => null,
+      heaps: true,
       lettering: (t) => {
         const e = this.pulled(stop, t);
         return e <= 0.001 || e >= 0.999 ? 1 : clamp(Math.abs(e - 0.5) * 2 - 0.6) / 0.4;

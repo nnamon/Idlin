@@ -7,7 +7,9 @@
 
 import { CONTOUR, type Draw, FORM, HAIR, INK, PAPER } from "./draw.ts";
 import { clamp, lerp, mix, smooth } from "./geom.ts";
+import { coreOf } from "./heap.ts";
 import { ringed } from "./ring.ts";
+import { castShadow } from "./stage.ts";
 
 /**
  * The monsters' red (docs/art.md, section 3): the ring round a monster that has seen a citizen,
@@ -151,6 +153,8 @@ export interface Mite {
   wake?: number;
   /** The swarm's leader: a head taller, with a notched ridge. */
   leader?: boolean;
+  /** Laid in its swarm's heap at rest (landing.ts, `heapUp`): the heap's core is laid under it. */
+  heaped?: boolean;
 }
 
 // A skitter in three builds: a humped body carried high on six thin legs, a black shell, one eye.
@@ -169,12 +173,26 @@ const quiet: Mite[] = [];
 const awake: Mite[] = [];
 
 /**
+ * How much at rest a monster is drawn, 1 at rest to 0 once it is alert: a swarm's bodies lie in
+ * its heap by this much, and lose the hatching under them (the art brief on #491).
+ */
+export const restOf = (wake: number): number => 1 - smooth(0, 1, wake);
+
+/**
  * A swarm of fodder, `size` long each in the drawing's units. Bodies that
  * overlap share one outline: every outline is laid first, then every body.
  * Those with no ring, at rest or alert, are drawn first as one drawing; then
- * each awake one on its own with its own ring, the nearest last.
+ * each awake one on its own with its own ring, the nearest last. Bodies at
+ * rest throw one flat shadow between them. With `outline` false only the
+ * bodies are drawn again, as the front of a heap is over its sentinel's feet.
  */
-export function drawSwarm(d: Draw, mites: readonly Mite[], count: number, size: number): void {
+export function drawSwarm(
+  d: Draw,
+  mites: readonly Mite[],
+  count: number,
+  size: number,
+  outline = true,
+): void {
   quiet.length = 0;
   awake.length = 0;
   for (let i = 0; i < count; i++) {
@@ -182,22 +200,66 @@ export function drawSwarm(d: Draw, mites: readonly Mite[], count: number, size: 
     if (ringOf(m.wake ?? 2).weight === 0) quiet.push(m);
     else awake.push(m);
   }
+  if (outline) heapShadow(d, quiet, size);
   if (quiet.length === count) {
-    swarmBody(d, mites, count, size);
+    swarmBody(d, mites, count, size, outline);
     return;
   }
-  if (quiet.length > 0) swarmBody(d, quiet, quiet.length, size);
+  if (quiet.length > 0) swarmBody(d, quiet, quiet.length, size, outline);
   awake.sort((a, b) => a.y - b.y);
-  for (const m of awake) inRing(d, m.wake ?? 2, () => swarmBody(d, [m], 1, size));
+  for (const m of awake) inRing(d, m.wake ?? 2, () => swarmBody(d, [m], 1, size, outline));
 }
 
-function swarmBody(d: Draw, mites: readonly Mite[], count: number, size: number): void {
+/**
+ * The one shadow a heap throws (docs/art.md, section 4): a flat wash of the shadow colour at 18%
+ * to the lower right, over the bodies at rest and as strong as the most rested of them.
+ */
+function heapShadow(d: Draw, mites: readonly Mite[], size: number): void {
+  let rest = 0;
+  let x0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const m of mites) {
+    const r = restOf(m.wake ?? 2);
+    if (r < 0.02) continue;
+    rest = Math.max(rest, r);
+    x0 = Math.min(x0, m.x - size * 0.5);
+    x1 = Math.max(x1, m.x + size * 0.5);
+    y0 = Math.min(y0, m.y);
+    y1 = Math.max(y1, m.y);
+  }
+  if (rest === 0) return;
+  // Cast from the middle of its feet, as tall as a body and as wide as the heap less its ends.
+  castShadow(d, (x0 + x1) / 2, (y0 + y1) / 2, size * 0.7, (x1 - x0) * 0.85, 0.18 * rest);
+}
+
+function swarmBody(
+  d: Draw,
+  mites: readonly Mite[],
+  count: number,
+  size: number,
+  outline: boolean,
+): void {
   const px = size * d.zoom;
   const pad = 1 + 5.2 / px;
   const grown: number[] = [];
   const at = (m: Mite): number => size * (m.leader ? 1.3 : 1);
+  // A heap's core: under the bodies at rest, so no ground shows between them, outlined with them.
+  const middles: number[] = [];
+  let rest = 0;
+  for (let i = 0; i < count && outline; i++) {
+    const m = mites[i] as Mite;
+    const r = restOf(m.wake ?? 2);
+    if (r <= 0 || !m.heaped) continue;
+    middles.push(m.x, m.y - at(m) * 0.45);
+    rest += r;
+  }
+  const core = middles.length >= 6 ? coreOf(middles, size * 0.16) : null;
+  if (middles.length > 0) rest /= middles.length / 2;
+  if (core) d.fill(coreOf(middles, size * 0.16 + 2.6 / d.zoom), INK, wakeInk(0).line * rest);
   // Legs, spines and every outline first; then every body. Bodies that overlap share one outline.
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < count && outline; i++) {
     const m = mites[i] as Mite;
     const ink = wakeInk(m.wake ?? 2);
     const s = at(m);
@@ -205,12 +267,15 @@ function swarmBody(d: Draw, mites: readonly Mite[], count: number, size: number)
     const BODY = MITE_BODY[b] as readonly number[];
     d.push();
     d.move(m.x, m.y);
-    d.hatch(
-      [-s * 0.5, -s * 0.04, s * 0.5, -s * 0.04, s * 0.4, s * 0.07, -s * 0.4, s * 0.07],
-      2,
-      INK,
-      0.5 * ink.wash,
-    );
+    // The hatched ground under a body; none at rest, where the heap throws one shadow instead.
+    const under = 0.5 * ink.wash * (1 - restOf(m.wake ?? 2));
+    if (under > 0.01)
+      d.hatch(
+        [-s * 0.5, -s * 0.04, s * 0.5, -s * 0.04, s * 0.4, s * 0.07, -s * 0.4, s * 0.07],
+        2,
+        INK,
+        under,
+      );
     d.move(0, -(m.z ?? 0));
     d.scale(s * m.face * m.stretch, s / m.stretch);
     if ((m.z ?? 0) > 0) d.turn(-0.6);
@@ -257,6 +322,13 @@ function swarmBody(d: Draw, mites: readonly Mite[], count: number, size: number)
         }
     }
     d.pop();
+  }
+  if (core) {
+    const tone = 0.9 * wakeInk(0).wash;
+    if (d.strength < 1) {
+      d.fill(core, PAPER, rest);
+      d.fill(core, TONE.hide, tone * rest);
+    } else d.fill(core, mix(PAPER, TONE.hide, tone), rest);
   }
   for (let i = 0; i < count; i++) {
     const m = mites[i] as Mite;
@@ -319,6 +391,11 @@ export interface BeastPose {
    * section 6). Its eye is shut if it lies down, and a dot of ink if not.
    */
   dead: boolean;
+  /**
+   * How far it stands in a swarm's heap at rest, 0 to 1: the heap is its ground, and the hatching
+   * under its feet fades by this much.
+   */
+  heaped?: number;
 }
 
 /** The wake a body is ringed and its eyes reddened by: none once it lies dead. */
@@ -378,21 +455,23 @@ function houndBody(
   const ink = wakeInk(p.wake);
   d.push();
   d.move(x, y);
-  d.hatch(
-    [
-      -size * 1.1,
-      -size * 0.06,
-      size * 1.2,
-      -size * 0.06,
-      size * 1.0,
-      size * 0.1,
-      -size * 0.9,
-      size * 0.1,
-    ],
-    2,
-    INK,
-    0.5 * ink.wash,
-  );
+  const under = 0.5 * ink.wash * (1 - (p.heaped ?? 0));
+  if (under > 0.01)
+    d.hatch(
+      [
+        -size * 1.1,
+        -size * 0.06,
+        size * 1.2,
+        -size * 0.06,
+        size * 1.0,
+        size * 0.1,
+        -size * 0.9,
+        size * 0.1,
+      ],
+      2,
+      INK,
+      under,
+    );
   d.scale(size * p.face * p.stretch, size / p.stretch);
   d.shear(-p.hurt * 0.5);
   const legLen = 0.56 + lanky * 0.1;
