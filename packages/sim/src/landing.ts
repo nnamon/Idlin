@@ -124,8 +124,14 @@
 //    stood so far, more of them in the far rings. The caller's first den
 //    stands on the clear tile nearest the yard of the first pocket by the
 //    walk that has no den. A pocket holds one den at most, so dens asked for
-//    past the pockets with room are not stood. The first cache stands in a
-//    pocket at the far level (then one with no den, then nearest the yard),
+//    past the pockets with room are not stood. If then no den within 5
+//    levels of the landing's level stands in a pocket with room for a post
+//    (a tile whose eight neighbours are walkable ground of the pocket, with
+//    nothing within a tile of it), one den more stands in the pocket with no
+//    den, and room for a post left beside the den, whose level is nearest the
+//    landing's, on its clear tile nearest the yard that leaves that room. The
+//    first cache stands in a pocket at the far level (then one with no den,
+//    then nearest the yard),
 //    and the rest are spread, in pockets without a den while there are any.
 //    Shrines, each with a boon drawn from its own stream, then wrecks, are
 //    spread to pockets with no den, cache, shrine or wreck while there are
@@ -370,6 +376,12 @@ export const RIM = 2;
 export const RAMP_CLEAR = 8;
 /** The highest level the yard may have. */
 export const YARD_LEVEL = 5;
+/**
+ * A landing has a den within this many levels of its own level, in a pocket
+ * with a post, where there is room for one. It is laying's NEAR, the levels
+ * a pack may be off its den's.
+ */
+export const DEN_NEAR = 5;
 /** The radius of a den's floor of den ground. */
 const DEN_FLOOR = 2;
 export const MAX_LEVEL = 99;
@@ -586,7 +598,10 @@ export interface Landing extends TileMap {
   /** The district each tile belongs to, row by row; -1 for a border, a gate or the strip. */
   readonly districtAt: readonly number[];
   readonly entries: readonly Entry[];
-  /** The size's own dens first, in the order they were stood, then the caller's. */
+  /**
+   * The size's own dens first, in the order they were stood, then the
+   * caller's, then the den at the landing's level if one was stood.
+   */
   readonly dens: readonly Den[];
   readonly caches: readonly Cache[];
   readonly piles: readonly Pile[];
@@ -2289,6 +2304,45 @@ export function generateLanding(input: unknown): Landing {
     );
   }
   denAt.push(...spread(denAt.length, ownDens + extraDens - denAt.length, turn, denned));
+  // A den at the landing's level. Laying's posts are decided on the finished
+  // map (plateGround in laying.ts), so this asks the same of the ground as it
+  // stands now: a tile of the pocket whose eight neighbours are its walkable
+  // ground, with nothing within a tile of it. A pocket's first such tile is
+  // always a post, whatever the gap between posts. `postLeft` asks whether
+  // one is left once a den stands on tile `also` too.
+  const postTiles: number[][] = each.map(() => []);
+  for (let i = 0; i < N; i++) {
+    const d = owner[i] as number;
+    if (d < 1 || crowded[i] || !WALK.has(tiles[i] as number)) continue;
+    const inner = AROUND.every(([dx, dy]) => {
+      const [x, y] = [xOf(i) + dx, yOf(i) + dy];
+      return inside(x, y) && owner[at(x, y)] === d && WALK.has(tiles[at(x, y)] as number);
+    });
+    if (inner) (postTiles[d] as number[]).push(i);
+  }
+  const postLeft = (d: number, also = -1): boolean =>
+    (postTiles[d] as number[]).some(
+      (i) =>
+        also === -1 || Math.max(Math.abs(xOf(i) - xOf(also)), Math.abs(yOf(i) - yOf(also))) > 1,
+    );
+  // If no den within DEN_NEAR levels of the landing's stands in a pocket with
+  // a post, one more goes in the pocket with no den, and a post left with the
+  // den in it, whose level is nearest the landing's, on its clear tile nearest
+  // the yard that leaves the post (then the lower tile number). A den in a
+  // pocket with no post takes no packs.
+  const nearLevel = denAt.some(
+    ({ d }) => Math.abs((levelOf[d] as number) - level) <= DEN_NEAR && postLeft(d),
+  );
+  if (!nearLevel) {
+    const i = least(
+      (j) => !denned.has(pocketOf(j)) && postLeft(pocketOf(j), j),
+      (j) => (Math.abs((levelOf[pocketOf(j)] as number) - level) * N + walkOut(j)) * N + j,
+    );
+    if (i !== -1) {
+      denned.add(pocketOf(i));
+      denAt.push(put(i));
+    }
+  }
   // The first cache: in a pocket at the far level, or the nearest to it, then
   // one with no den, then on the tile nearest the yard.
   const cacheAt: Spot[] = [];

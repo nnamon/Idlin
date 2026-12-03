@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { hashInts } from "./hash.ts";
 import {
   BIOMES,
   type Biome,
@@ -6,6 +7,7 @@ import {
   CITIES,
   type CitySize,
   cachesOf,
+  DEN_NEAR,
   DISTRICT_KINDS,
   densOf,
   EDGES,
@@ -36,7 +38,9 @@ import {
   YARD_LEVEL,
   yardOf,
 } from "./landing.ts";
+import { plateGround } from "./laying.ts";
 import { isWalkable, NEIGHBOURS, type Point, TERRAINS, terrainAt } from "./map.ts";
+import { CROWDS } from "./testing.ts";
 
 // The gate checks a sample of seeds per landing; the capture workflow checks
 // many more (IDLIN_LONG=1).
@@ -274,6 +278,34 @@ function roomIn(landing: Landing, stood: readonly Point[]): Set<number> {
     if (!inner(landing, p) || stood.some((s) => cheb(s, p) <= 1)) continue;
     if (Math.abs(p.x - landing.ramp.x) + Math.abs(p.y - landing.ramp.y) <= RAMP_CLEAR) continue;
     found.add(landing.districtAt[i] as number);
+  }
+  return found;
+}
+
+/**
+ * Where a den at the landing's level could go, with `stood` standing: the
+ * pockets without a den of `dens`, each with the tiles that have room for a
+ * den (as roomIn) and leave an inner tile with nothing of `stood`, nor the
+ * den, within a tile of it, which is room for a post.
+ */
+function levelDenRoom(
+  landing: Landing,
+  stood: readonly Point[],
+  dens: readonly Stand[],
+): Map<number, Point[]> {
+  const denned = new Set(dens.map((d) => d.district));
+  const free: Point[] = [];
+  for (let i = 0; i < landing.tiles.length; i++) {
+    const p = pointAt(landing, i);
+    if (inner(landing, p) && !stood.some((s) => cheb(s, p) <= 1)) free.push(p);
+  }
+  const found = new Map<number, Point[]>();
+  for (const p of free) {
+    const d = landing.districtAt[index(landing, p)] as number;
+    if (denned.has(d)) continue;
+    if (Math.abs(p.x - landing.ramp.x) + Math.abs(p.y - landing.ramp.y) <= RAMP_CLEAR) continue;
+    const left = free.some((q) => landing.districtAt[index(landing, q)] === d && cheb(p, q) > 1);
+    if (left) found.set(d, [...(found.get(d) ?? []), p]);
   }
   return found;
 }
@@ -1047,8 +1079,33 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
         // piles and seams stood. Another pocket's den is never within a tile of one.
         const room = roomIn(landing, [...landing.piles, ...landing.seams]);
         // The size's own and the caller's, one a pocket at most.
-        expect(landing.dens).toHaveLength(Math.min(own + extra, room.size));
+        const asked = Math.min(own + extra, room.size);
         expect(new Set(landing.dens.map((d) => d.district)).size).toBe(landing.dens.length);
+        // Then one at the landing's level if no den within DEN_NEAR of it has
+        // room for a post in its pocket: at the level nearest the landing's of
+        // a pocket with no den that keeps room for a post beside it.
+        const before = landing.dens.slice(0, asked);
+        const stoodThen = [...landing.piles, ...landing.seams, ...before];
+        const posted = new Set(
+          landing.tiles.flatMap((_, i) => {
+            const p = pointAt(landing, i);
+            return inner(landing, p) && !stoodThen.some((s) => cheb(s, p) <= 1)
+              ? [landing.districtAt[i] as number]
+              : [];
+          }),
+        );
+        const near = before.some(
+          (d) => Math.abs(d.level - landing.level) <= DEN_NEAR && posted.has(d.district),
+        );
+        const could = near ? new Map<number, Point[]>() : levelDenRoom(landing, stoodThen, before);
+        expect(landing.dens, landing.name).toHaveLength(asked + (could.size > 0 ? 1 : 0));
+        if (could.size > 0) {
+          const added = landing.dens[asked] as Stand & { level: number };
+          const gap = (d: number): number =>
+            Math.abs((landing.districts[d]?.level as number) - landing.level);
+          expect(gap(added.district), landing.name).toBe(Math.min(...[...could.keys()].map(gap)));
+          expect(could.get(added.district)?.some((p) => cheb(p, added) === 0)).toBe(true);
+        }
         // The own dens aimed at ring 3's levels, from the far level down, one a
         // level: each at the level nearest its aim of a pocket with room and no den.
         const aims = [
@@ -1066,7 +1123,7 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
           aimed++;
         });
         // The caller's first den: in the first pocket by the walk with room and no own den.
-        if (extra > 0 && landing.dens.length > own) {
+        if (extra > 0 && asked > own) {
           const order = walkOrder(landing, walkOut(landing));
           const owned = new Set(landing.dens.slice(0, own).map((d) => d.district));
           expect(landing.dens[own]?.district).toBe(order.find((d) => !owned.has(d) && room.has(d)));
@@ -1197,11 +1254,12 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
   }
 
   // Section 1's posts on the generator's map, at the worked levels with no
-  // extra dens or caches, round everything that stands: medians of 25, 31,
-  // 35, 39 and 70 over the 20 landings. The strip round the yard takes the
-  // two rows nearest it from the pockets beside it, which on 52 by 30 leaves
-  // the pockets north and south of the yard three rows deep.
-  const POSTS: Record<Key, number> = { "1s": 25, "1m": 31, "1l": 35, "2s": 39, "2m": 70 };
+  // extra dens or caches, round everything that stands (the den at the
+  // landing's level among it): medians of 25, 31, 35, 39 and 69 over the 20
+  // landings. The strip round the yard takes the two rows nearest it from the
+  // pockets beside it, which on 52 by 30 leaves the pockets north and south
+  // of the yard three rows deep.
+  const POSTS: Record<Key, number> = { "1s": 25, "1m": 31, "1l": 35, "2s": 39, "2m": 69 };
   for (const key of KEYS) {
     it(`${key}: has room for ${POSTS[key]} posts or more at the median`, () => {
       const counts = worked[key].map((l) => posts(l).length);
@@ -1213,8 +1271,8 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
   }
 
   it("1s: at 15 awake, every landing has a post north of the yard and one south, within its columns", () => {
-    // 15 awake bring one den and one chest more. On 52 by 29 the pockets north
-    // of the strip were two rows deep and 16 of these 20 had no post there.
+    // 15 awake bring one den and one chest more, and a den at the landing's
+    // level. The pockets north and south of the strip are three rows deep.
     for (let seed = 1; seed <= 20; seed++) {
       const landing = generateLanding({
         seed,
@@ -1377,11 +1435,62 @@ describe("generateLanding: what the caller sets", () => {
         68, 68, 68,
       ]);
       expect(landing.dens[0]?.level).toBe(68);
-      exact += Number(landing.dens.map((d) => d.level).join() === "68,59,50,41,32");
+      exact += Number(landing.dens.map((d) => d.level).join() === "68,59,50,41,32,23");
     }
     // The five dens at 68, 59, 50, 41 and 32 unless a pocket at one of them has
-    // no room (the sweep checks the nearest is taken then).
+    // no room (the sweep checks the nearest is taken then), and none within 5
+    // of 23, so one more at the landing's level.
     expect(exact).toBeGreaterThanOrEqual(18);
+  });
+});
+
+describe("generateLanding: a den at the landing's level", { timeout: SWEEP_TIMEOUT }, () => {
+  /** The landing the cycle draws for a crowd of CROWDS: its far level and its dens and chests more. */
+  const crowdLanding = (key: Key, awake: 15 | 150, seed: number): Landing => {
+    const { city } = OF[key];
+    const crowd = CROWDS[city];
+    const tiers = crowd[awake];
+    const extra = Math.ceil(tiers.reduce((n, [, k]) => n + k, 0) / 15);
+    const strongest = Math.max(crowd.level, ...tiers.map(([arms]) => arms));
+    return generateLanding({
+      seed,
+      ...OF[key],
+      biome: BIOMES[seed % BIOMES.length] as Biome,
+      level: crowd.level,
+      far: Math.min(MAX_LEVEL, strongest + FAR_STEP[OF[key].size]),
+      extraDens: extra,
+      extraCaches: extra,
+    });
+  };
+  /** Whether a den within DEN_NEAR of the landing's level has a post in its pocket on the finished map. */
+  const denAtLevel = (landing: Landing): boolean => {
+    const posted = new Set(plateGround(landing).posts.map((p) => landing.districtAt[p]));
+    return landing.dens.some(
+      (d) => Math.abs(d.level - landing.level) <= DEN_NEAR && posted.has(d.district),
+    );
+  };
+
+  it("stands on seeds 1 to 100 of every size at 15 and at 150 awake, and at 150 moves no den", () => {
+    let added = 0;
+    const at150: number[] = [];
+    for (const key of KEYS) {
+      for (let seed = 1; seed <= 100; seed++) {
+        const few = crowdLanding(key, 15, seed);
+        expect(denAtLevel(few), few.name).toBe(true);
+        if (few.dens.length > densOf(specOf(key)) + 1) added++;
+        const many = crowdLanding(key, 150, seed);
+        expect(denAtLevel(many), many.name).toBe(true);
+        for (const d of many.dens) at150.push(d.x, d.y, d.level, d.letter.charCodeAt(0));
+        at150.push(-1);
+      }
+    }
+    // With 15 awake it is added on nearly every landing: 471 of these 500.
+    console.log(`den at the landing's level: added on ${added} of 500 landings at 15`);
+    expect(added).toBeGreaterThanOrEqual(450);
+    // The dens at 150 awake, as the generator stood them before it had this
+    // rule: the roster's dens already stand at the landing's level there. A
+    // change meant to move the dens at 150 re-pins it.
+    expect(hashInts(at150)).toBe("dd9b96c4e0c00515");
   });
 });
 
@@ -1399,12 +1508,14 @@ describe("generateLanding: determinism", () => {
   it("gives the same landings on every machine", () => {
     // Pinned. A change here without an intended reason is a determinism bug;
     // a change to the generator that is meant to move them updates them.
+    // The second has no den within 5 of its level otherwise, so it gets a den
+    // at the landing's level; the first and third have one already.
     expect(
       hashLanding(generateLanding({ seed: 1, size: "small", biome: "meadow", level: 5 })),
     ).toBe("214685d7ec05ec0a");
     expect(
       hashLanding(generateLanding({ seed: 2, size: "large", biome: "fen", level: 12, far: 30 })),
-    ).toBe("834b4e63faafe596");
+    ).toBe("843014f5e60d02f0");
     expect(
       hashLanding(
         generateLanding({

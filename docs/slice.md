@@ -612,7 +612,12 @@ one at 15 (above).
 dens' reach, their owed turns and where a pack comes up (decision 0045),
 with a den owing its last pack by the sighting. "To the march" has the
 simulation's runs with the clock to 9:00 and the den at the landing's
-level. `plate.ts --peace` runs the dens' rules from
+level. The rows at 15 awake in this part, and the figures quoted from them,
+were taken before the generator stood the den at the landing's level. With
+it `plate.ts --peace --generator` reads higher at 15: this page's rule has
+249, 158, 130, 117 and 111 at their posts from 4:00 to 8:00 on 60 by 33 and
+495, 406, 313, 278 and 213 on 80 by 45. The rows at 150 are what it prints.
+`plate.ts --peace` runs the dens' rules from
 legs-plant to the march with the scripted crowd on Deckhand, on 20 of the
 generator's landings of each size. It is a flow estimate like the siege's:
 a citizen takes the nearest pack in its range by the walk and swings with
@@ -933,8 +938,9 @@ A pack owed after the sighting can come up just ahead of the black and be
 covered soon after, which on screen is a pack that appears and is gone.
 With the clock to 9:00 a sixth of a den's turns fall after the sighting,
 so this happens more than it did with the last pack owed by the sighting.
-In the estimate (`plate.ts --peace --generator`, which has the black but
-not the den at the landing's level) at 150 awake, over 20 landings, 1,398
+In the estimate (`plate.ts --peace --generator`, which has the black; the
+counts at 15 were taken before the generator stood the den at the
+landing's level, which adds none at 150) at 150 awake, over 20 landings, 1,398
 packs came up after the sighting on 80 by 45, about 70 a landing of the
 559 let out, and the black covered the post of 364 of them within 30
 seconds, about 18 a landing, where the sighting's clock gave 12 and 5; on
@@ -952,17 +958,17 @@ Paid for that tier and then for the strongest, at 15 awake and at 150:
 
 | The tier between | City 2, small, 68 by 38, stand-ins | City 2, medium, 80 by 45, stand-ins | 68 by 38 on the generator's maps | 80 by 45 on the generator's maps |
 | ---------------- | ---------------------------------- | ----------------------------------- | -------------------------------- | -------------------------------- |
-| Arms 30          | 92% and 93%; 96% and 92%           | 89% and 99%; 84% and 99%            | 92% and 98%; 92% and 93%         | 98% and 100%; 94% and 100%       |
+| Arms 30          | 92% and 93%; 96% and 92%           | 89% and 99%; 84% and 99%            | 91% and 98%; 92% and 93%         | 97% and 100%; 93% and 100%       |
 | Arms 40          | 98% and 93%; 98% and 92%           | 97% and 99%; 96% and 99%            | 100% and 98%; 97% and 93%        | 100% and 100%; 99% and 100%      |
-| Arms 50          | 95% and 91%; 93% and 88%           | 93% and 98%; 85% and 99%            | 99% and 97%; 89% and 88%         | 100% and 100%; 92% and 100%      |
+| Arms 50          | 95% and 91%; 93% and 88%           | 93% and 98%; 85% and 99%            | 99% and 98%; 89% and 88%         | 100% and 100%; 92% and 100%      |
 
 The first pair in each cell is at 15 awake and the second at 150. Every
 tier is paid 89% or more at 15 awake on 80 by 45, and 84% or more at 150 on
-stand-ins. The generator's maps have 26 pockets on 80 by 45 and 70 posts at
-the median, and stand 593 at 15 and 586 at 150 against the room of 600. On
-its five landings every tier is paid 92% or more at 15 awake and 88% or
-more at 150; the shortest is 68 by 38's strongest tier at 150 with the tier
-between at Arms 50. The first city's smallest landing stands least: 229 at
+stand-ins. The generator's maps have 26 pockets on 80 by 45 and 69 posts at
+the median with 15 awake, and stand 590 at 15 and 586 at 150 against the
+room of 600. On its five landings every tier is paid 91% or more at 15
+awake and 88% or more at 150; the shortest is 68 by 38's strongest tier at
+150 with the tier between at Arms 50. The first city's smallest landing stands least: 227 at
 15 and 207 at 150 of its 260 at the median; dens hold the rest. At 52 by
 29 it stood 194 and 168 of 251, since the strip round the yard left the
 pockets north of it two rows deep and with no post.
@@ -2611,7 +2617,7 @@ Known to be thin:
   place of more kills, up to 5 times, and a share with nothing laid gives
   nothing. With a level a pocket and the size's dens aimed at ring 3's
   steps, section 1's runs pay every tier 89% or more at 15 awake and 84% or
-  more at 150 on stand-ins; the generator's maps pay every tier 92% or more
+  more at 150 on stand-ins; the generator's maps pay every tier 91% or more
   at 15 and 88% or more at 150. A citizen paid 89% from level 30 to 50
   takes about 46 hours over a climb plan.md's table gives 41, about a level
   short at hour 100.
