@@ -183,17 +183,18 @@ export function danger(world: World, actor: Actor, x: number, y: number): number
   return soonest;
 }
 
-/** How many citizens other than `actor` stand still on (x, y): no walk left and no step under way. */
+/**
+ * How many citizens other than `actor` stand still on (x, y): no walk left.
+ * One on the last step of its walk counts, though the step is still under
+ * way: its walk's end is no longer counted as one (see `stepOff`), and it
+ * stops there within a step's ticks (#522).
+ */
 function stillOn(world: World, actor: Actor, x: number, y: number): number {
   return allAt(
     gridOf(world),
     x,
     y,
-    (other) =>
-      other !== actor &&
-      other.kind === ADVENTURER &&
-      other.path.length === 0 &&
-      other.moveTicksLeft === 0,
+    (other) => other !== actor && other.kind === ADVENTURER && other.path.length === 0,
   ).length;
 }
 
@@ -208,21 +209,20 @@ export function full(world: World, actor: Actor, x: number, y: number): boolean 
 
 /**
  * The citizens other than `actor` waiting on (x, y), in update order: those
- * standing still there, and those held up there with a walk left. One held
- * up is not mid-step and has waited at least one tick (`blocked`, see
- * updateActor); one given a walk that has not stepped yet is not held up.
+ * standing still there (see `stillOn`), and those held up there with a walk
+ * left. One held up is not mid-step and has waited at least one tick
+ * (`blocked`, see updateActor); one given a walk that has not stepped yet is
+ * not held up. One still stepping onto (x, y) counts too if someone bars its
+ * next tile, as it will be held there when the step is done (#522).
  */
 export function waitingOn(world: World, actor: Actor, x: number, y: number): Actor[] {
-  return allAt(
-    gridOf(world),
-    x,
-    y,
-    (other) =>
-      other !== actor &&
-      other.kind === ADVENTURER &&
-      other.moveTicksLeft === 0 &&
-      (other.path.length === 0 || other.blocked > 0),
-  );
+  return allAt(gridOf(world), x, y, (other) => {
+    if (other === actor || other.kind !== ADVENTURER) return false;
+    const next = other.path[0];
+    if (!next) return true;
+    if (other.moveTicksLeft === 0) return other.blocked > 0;
+    return blockerAt(world, next.x, next.y, other) !== undefined;
+  });
 }
 
 /** How far a citizen held up as a third walks to make way (see `makeWay`). */
@@ -286,16 +286,18 @@ export function makeWay(world: World, actor: Actor): Point[] {
 }
 
 /**
- * Whether PER_TILE citizens other than `actor` stop on (x, y): they stand
- * still there, or a walk ends there. A citizen's walk_to, step_to and
- * step_clear do not end on such a tile.
+ * Whether PER_TILE citizens other than `actor` stop on (x, y): they wait
+ * there, standing still or held up (see `waitingOn`), or a walk ends there.
+ * A citizen's walk_to, step_to and step_clear do not end on such a tile, so
+ * a `step_clear` goes on past two held walkers rather than be held behind
+ * them in the blow (#522).
  */
 function crowded(world: World, actor: Actor, x: number, y: number): boolean {
   const grid = gridOf(world);
   const own = actor.path[actor.path.length - 1];
   const ends =
     (tallyOf(grid).ending[tileOf(grid, x, y)] as number) - (own?.x === x && own.y === y ? 1 : 0);
-  return stillOn(world, actor, x, y) + ends >= PER_TILE;
+  return waitingOn(world, actor, x, y).length + ends >= PER_TILE;
 }
 
 /**
@@ -359,7 +361,7 @@ export function settle(world: World, actor: Actor): boolean {
  * it, walking where this citizen can and round monsters. A citizen on the
  * deck stays on it. [] if monsters hem it in with no such tile.
  */
-function wayToRoom(world: World, actor: Actor): Point[] {
+export function wayToRoom(world: World, actor: Actor): Point[] {
   const { atlas } = world;
   const grid = gridOf(world);
   const { standing, monsters, ending } = tallyOf(grid);

@@ -28,3 +28,8 @@ margin 0: main strips 8,033, this change without the blow rule 8,158, and
 with it 8,046. A seed moves by about 15 between versions, so the sum moves
 by about 170 by chance, and these three are level. At the default margin
 nobody is stripped over seeds 1 to 44.
+
+[0048](0048-counting-the-step-under-way.md) narrows the blow rule: a citizen
+with a blow coming is still held back from a full tile where its walk ends
+or a monster stands on the step after it, and no walk ends on a tile where
+two held walkers wait.

@@ -467,10 +467,11 @@ describe("two to a tile on the ground", () => {
     const programs = compileBots({ stay: "otherwise -> wait(100)", through: go("walk_to", 27, 2) });
     // Before #460, 6 and 12 were all past by tick 213, three to six of them
     // standing on one tile at the boulder first. When walks could end on a
-    // full tile, by 239 and 259. Now by 224 and 229.
+    // full tile, by 239 and 259. Then by 224 and 229. Since #522 both are
+    // past by 213 again, with no more than two standing on a tile.
     for (const [count, by] of [
-      [6, 224],
-      [12, 229],
+      [6, 213],
+      [12, 213],
     ] as const) {
       const world = createWorld(ring, 1, programs, KINDS);
       const inputs: Input[] = [

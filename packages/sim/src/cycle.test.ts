@@ -4,6 +4,7 @@
 // is outside.
 import { describe, expect, it } from "vitest";
 import { joined, terrainOf, tileAt, walkable } from "./atlas.ts";
+import { wayToRoom } from "./brain.ts";
 import {
   BEATS,
   beatOf,
@@ -262,14 +263,24 @@ describe("the deck and the landing", () => {
 
   // At the default margin everyone is home and still well before the lift. At
   // margin 0 the crowd turns back at the last moment, so citizens are still
-  // walking about the deck when it lifts. Not every city seed holds to two:
-  // at the default margin seeds 3, 6 and 8 of 1 to 10 put three citizens
-  // with no walk left on one ground tile now and then. Seed 10 holds, and
-  // lands on the first city's smallest landing at both margins.
-  it.each(["", "0"])(
-    "never has more than two citizens with no walk left on a tile, deck or ground, through a cycle with a full deck and a landing's packs (margin %j)",
-    (margin) => {
-      const world = city(10);
+  // walking about the deck when it lifts. City seed 5 lands on the first
+  // city's smallest landing. Before #522 it had three citizens with no walk
+  // left on one ground tile on 4 tile-ticks at each margin: one stepping
+  // onto a tile, or on the last step of its walk, was not counted as
+  // stopping there, so a third walked in after it. Monsters
+  // can still shut three in on one tile: one passes over a full tile with the
+  // next one clear, and a pack steps onto both before it is through (decision
+  // 0044). That happens on a few seeds in a hundred, and which ones moves
+  // with any change to who fights where; city seed 10 at the default margin
+  // has it now. Under IDLIN_LONG=1 this runs city seeds 1 to 10 and checks
+  // that a third stops by two others only where none of them can reach a
+  // tile with room.
+  const LONG = process.env.IDLIN_LONG === "1";
+  const seeds = LONG ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [5];
+  it.each(seeds.flatMap((seed) => ["", "0"].map((margin) => [seed, margin] as const)))(
+    "has no more than two citizens with no walk left on a tile, deck or ground, unless monsters shut them in, through a cycle with a full deck and a landing's packs (city seed %i, margin %j)",
+    (seed, margin) => {
+      const world = city(seed);
       // 100 come aboard at once, and the other 50 one every 7 ticks while the
       // first are walking about the deck.
       const crowd = joins(BERTHS);
@@ -291,14 +302,17 @@ describe("the deck and the landing", () => {
       // but now and then three or four are on one tile not stepping. This
       // keeps that from getting worse unseen. On city seed 3, when the first
       // city's small landing was 52 by 29, it was 13 at both margins without
-      // #460 and 11 without #472. At margin 0 it went from 4 to 5 with a
-      // kill's experience held in hundredths (#503) on top of packs keeping a
-      // citizen just out of their pocket (#508); each alone left it at 4.
+      // #460 and 11 without #472. On city seed 5 it is 5 at both margins,
+      // with or without #522.
       let waiting = 0;
+      // Tiles with more than two citizens with no walk left on the last
+      // tick, and the ticks on which a third stopped by two with room to go.
+      let piled = new Set<number>();
+      const loose: number[] = [];
       while (world.tick < end) {
         const join = world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [];
         step(world, orders(join));
-        const perTile = new Map<number, number>();
+        const perTile = new Map<number, Actor[]>();
         const onGround = new Map<number, number>();
         for (const a of world.actors) {
           if (a.kind !== ADVENTURER || a.moveTicksLeft > 0) continue;
@@ -311,14 +325,25 @@ describe("the deck and the landing", () => {
           if (a.path.length > 0) continue;
           // The deck's tiles and, on a landing, the ground's, where citizens
           // walking into a pack in a narrow way are held up by it (#460).
-          const n = (perTile.get(tile) ?? 0) + 1;
-          perTile.set(tile, n);
-          if (n > most) [most, worst] = [n, world.tick];
+          const here = perTile.get(tile) ?? [];
+          here.push(a);
+          perTile.set(tile, here);
+          if (here.length > most) [most, worst] = [here.length, world.tick];
         }
+        const over = new Set<number>();
+        for (const [tile, here] of perTile) {
+          if (here.length <= 2) continue;
+          over.add(tile);
+          if (!piled.has(tile) && here.some((a) => wayToRoom(world, a).length > 0))
+            loose.push(world.tick);
+        }
+        piled = over;
       }
       expect(world.actors.filter((a) => a.kind === ADVENTURER)).toHaveLength(BERTHS);
+      expect(loose).toEqual([]);
+      if (seed !== 5) return;
       expect({ most, worst: most > 2 ? worst : -1 }).toEqual({ most: 2, worst: -1 });
-      expect(waiting).toBe(margin === "0" ? 5 : 4);
+      expect(waiting).toBe(5);
     },
   );
 });

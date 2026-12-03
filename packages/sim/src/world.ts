@@ -2039,8 +2039,11 @@ export function addMonster(
  * each other, but one does not step onto a full tile to be held up on it, so
  * a crowd held at a monster queues PER_TILE to a tile (#460, #472).
  *
- * A citizen with an enemy's blow about to land on its own tile is never held
- * here: stepping out of the blow (`step_clear`, or any walk) comes first.
+ * A citizen with an enemy's blow about to land on its own tile is not held
+ * by a queue: stepping out of the blow (`step_clear`, or any walk) comes
+ * first. It is still held where its walk ends on the full tile or a monster
+ * stands on the step after it, where it would only wait there as a third
+ * (#522). A `step_clear` does not end its walk on such a tile (`crowded`).
  * Past HELD_LOOK full tiles the look gives out and the walker steps onto the
  * nearest of them anyway. If the queue really is that long, it is held up
  * there as a third and makes way (brain.ts, makeWay).
@@ -2051,11 +2054,11 @@ function heldAt(world: World, actor: Actor): Actor | undefined {
   if (actor.kind !== ADVENTURER || !next) return undefined;
   const there = waitingOn(world, actor, next.x, next.y);
   if (there.length < PER_TILE) return undefined;
-  if (danger(world, actor, actor.x, actor.y) > 0) return undefined;
+  const blow = danger(world, actor, actor.x, actor.y) > 0;
   for (let i = 1; i <= HELD_LOOK; i++) {
     const after = path[i];
     if (!after || blockerAt(world, after.x, after.y, actor)) return there[0];
-    if (waitingOn(world, actor, after.x, after.y).length < PER_TILE) return undefined;
+    if (blow || waitingOn(world, actor, after.x, after.y).length < PER_TILE) return undefined;
   }
   return undefined;
 }

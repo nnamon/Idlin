@@ -144,7 +144,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "action",
     args: 0,
     about:
-      "Walk to the nearest tile no enemy attack is about to land on. A citizen passes over tiles where two others stand still or are walking to stop.",
+      "Walk to the nearest tile no enemy attack is about to land on. A citizen passes over tiles where two others wait or are walking to stop.",
   },
   {
     id: 20,
@@ -168,7 +168,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "action",
     args: 2,
     about:
-      "Take the first step of the way `walk_to` would go to tile (x, y); a citizen goes on past tiles where two others stand still or are walking to stop, short of a monster's reach unless that is (x, y). On a way round people more than 8 steps longer, take the steps up to where the rest of it is not.",
+      "Take the first step of the way `walk_to` would go to tile (x, y); a citizen goes on past tiles where two others wait or are walking to stop, short of a monster's reach unless that is (x, y). On a way round people more than 8 steps longer, take the steps up to where the rest of it is not.",
   },
   {
     id: 23,

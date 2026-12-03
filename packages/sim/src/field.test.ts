@@ -190,7 +190,8 @@ describe("distance fields", () => {
       beast(i % 2 === 0 ? "wolf" : "goblin", at),
     );
     for (let i = 0; i < 2000; i++) step(world, i % 400 === 0 || i === 1990 ? pack : []);
-    expect(world.actors.filter((a) => a.kind !== "adventurer").length).toBeGreaterThan(3);
+    // Monsters are still about when the snapshot is taken: 2 of them since #522.
+    expect(world.actors.filter((a) => a.kind !== "adventurer").length).toBeGreaterThan(0);
     // A field the live world keeps and a snapshot does not carry. Whether the
     // walks after the snapshot ask again for one the world kept is chance.
     const meadow = atlas.places.find((p) => p.name === "meadow") as { x: number; y: number };

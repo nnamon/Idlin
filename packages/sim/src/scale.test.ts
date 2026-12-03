@@ -86,8 +86,12 @@ describe("a tick at scale", () => {
     // hundredths (#503): a fodder kill two residents share now gives each its
     // part in hundredths, where the one point went to whoever did more, so
     // their Melee and Hitpoints come out otherwise. Hashed without the
-    // hundredths each keeps it is 385ca757d81edf9e.
-    expect(hashWorld(world)).toBe("d30f29f70a69242a");
+    // hundredths each keeps it is 385ca757d81edf9e. It was d30f29f70a69242a
+    // until a resident on the last step of its walk, or stepping onto a tile
+    // with someone on its next one, counted there already, and one with a
+    // blow coming was held back from a full tile where its walk ends or a
+    // monster stands on the step after it (#522).
+    expect(hashWorld(world)).toBe("f378f40ba593940a");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every
@@ -103,12 +107,14 @@ describe("a tick at scale", () => {
     // asked about 18% more bodies, and the walks barely change. With walks
     // that stop short of full tiles and residents walking on from them
     // (#460), the field and search tiles are up by under 3%. With held
-    // walkers queueing and making way (#472) they are down by under 2%.
+    // walkers queueing and making way (#472) they are down by under 2%. With
+    // residents on their last step counted where they stop (#522) the field
+    // tiles are down 6% and the search tiles up 2%.
     expect(workOf(world)).toEqual({
-      fieldTiles: 910_040,
-      fields: 3_409,
-      searchTiles: 134_588,
-      actors: 1_352_481,
+      fieldTiles: 856_883,
+      fields: 3_553,
+      searchTiles: 137_593,
+      actors: 1_362_299,
     });
   });
 
