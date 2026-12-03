@@ -594,7 +594,7 @@ function expeditionRoster(L: MidLanding, seed: number): ExpeditionRoster {
 }
 
 /** The mid landing, 40 seconds from 4:30 on the cycle clock: thirteen out, two aboard. */
-export function expeditionScene(): LandingScene {
+export function expeditionScene(bare?: { x: number; y: number; r: number }): LandingScene {
   const L = expeditionLanding();
   const crowd = crowdOf(15);
   const mr = expeditionRoster(L, 362);
@@ -778,6 +778,55 @@ export function expeditionScene(): LandingScene {
   ];
   const H = deckH(1);
   const gun: [number, number] = [L.city.x + 6.85 / cs, L.city.y + 0.12 / cs];
+  // Mockup hack (#530): the map as it stands with nobody out and nothing near the clip's fight.
+  if (bare) {
+    const script: Script = {
+      seed: 3621,
+      seconds: 20.5,
+      citizens: [],
+      monsters: R.monsters.map((m) =>
+        Math.hypot(m.x - bare.x, m.y - bare.y) < bare.r ? { ...m, from: 999 } : m,
+      ),
+      groups: R.groups,
+      ramp: foot,
+    };
+    let bareFray: Fray | null = null;
+    const getBare = (): Fray => {
+      if (!bareFray) bareFray = runFray(script);
+      return bareFray;
+    };
+    const crew: Crew[] = [
+      { look: c(6), station: STATIONS[STATION.bench] as Station },
+      { look: c(8), station: STATIONS[STATION.foreGun] as Station },
+    ];
+    const edge0 = unfinishedEdge(L);
+    return landingScene({
+      land: L,
+      fray: getBare,
+      feed: scriptFeed(getBare),
+      seconds: 20,
+      sizes: MOCK ? mockSizes(MOCK.citizen) : MID_SIZES,
+      view: () => ({ T: L.T, ox: L.ox, oy: L.oy }),
+      reveal: () => edge0,
+      city: () => ({
+        gait: 0,
+        walk: 0,
+        settle: 1,
+        ramp: 1,
+        rampSide: 1,
+        detail: 0,
+        size: MOCK ? MOCK.citizen : MID_SIZES.citizen,
+        crew,
+        lantern: 0.2,
+      }),
+      black: () => null,
+      corners: (t) => {
+        const f = getBare();
+        const k = landedCorners(L, 270, t, f, crew.length, logLine(c(6), BENCH_ITEM, itemInk(2)), 214, 31);
+        return { ...k, counts: [2, crew.length, k.counts[2] ?? 0, k.counts[3] ?? 0] };
+      },
+    });
+  }
   const script: Script = {
     seed: 3621,
     seconds: 40.5,

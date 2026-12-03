@@ -36,3 +36,6 @@ export let MOCK: Mock | null = null;
 export function setMock(key: MockKey): void {
   MOCK = MOCKS[key];
 }
+
+/** Mockup hack (#530): the motion clips set the city's own clock apart from the scene's. */
+export const MOTION: { cityT: number | null } = { cityT: null };

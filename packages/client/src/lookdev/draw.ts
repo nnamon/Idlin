@@ -71,6 +71,8 @@ export class Draw {
   ground = PAPER;
   /** How far a wash sits down and right of its outline: less on a small drawing. */
   offset = OFFSET;
+  /** Mockup hack (#530): added to every stroke's seed, so a redrawn figure gets a new wobble. */
+  seedShift = 0;
   /** The halo's reach for the lettering being set, in pixels; 0 for a twelfth of its size. */
   private haloReach = 0;
   private haloSolid = false;
@@ -219,6 +221,7 @@ export class Draw {
     even = false,
   ): void {
     if (n < 2) return;
+    seed += this.seedShift;
     // How far down the stroke each station is.
     if (this.runs.length < n) this.runs = new Float64Array(n * 2);
     const runs = this.runs;

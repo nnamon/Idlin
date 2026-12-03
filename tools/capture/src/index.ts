@@ -108,8 +108,10 @@ async function open(tick: number, crowd: string | null = chat): Promise<void> {
 if (lookdev !== null) {
   const scenes = lookdev.includes("all") ? LOOKDEV_SCENES : lookdev;
   await captureLookdev(page, origin, scenes, stills, async (name, bytes) => {
+    // Mockup hack (#530): frames go in a folder per scene, and are not listed one by one.
+    if (name.includes("/")) await mkdir(join(outDir, name, ".."), { recursive: true });
     await writeFile(join(outDir, name), bytes);
-    console.log(`saved ${join(outDir, name)}`);
+    if (!name.includes("/f")) console.log(`saved ${join(outDir, name)}`);
   });
   await browser.close();
   server.close();

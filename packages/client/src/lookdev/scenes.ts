@@ -14,6 +14,7 @@ import { shieldLevelsSheet, siege150Scene, siegeScene } from "./siege.ts";
 import type { PlacedTag } from "./stage.ts";
 import { decksideScene } from "./voyage.ts";
 import { type MockKey, setMock } from "./mock.ts";
+import { motionScene } from "./motion.ts";
 
 /** Mockup hack (#523): the expedition at the new landing scale. */
 const mock = (key: MockKey) => (): Scene => {
@@ -69,6 +70,10 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   "mock-b": mock("B"),
   "mock-c": mock("C"),
   "mock-d": mock("D"),
+  "motion-grid": () => motionScene("grid"),
+  "motion-a": () => motionScene("A"),
+  "motion-b": () => motionScene("B"),
+  "motion-c": () => motionScene("C"),
 };
 
 export const SCENES = Object.keys(MAKERS);

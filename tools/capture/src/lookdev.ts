@@ -18,6 +18,8 @@ interface Plan {
   readonly bursts?: Readonly<Record<string, number>>;
   /** A clip from one moment to another, at this many frames a second. */
   readonly clip: readonly [from: number, to: number, fps: number];
+  /** Mockup hack (#530): every sixtieth of a second from one moment to another, as raw 1920 frames. */
+  readonly frames?: readonly [from: number, to: number];
 }
 
 /** What to shoot of each scene. Times are seconds into it. */
@@ -55,6 +57,11 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   "mock-b": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
   "mock-c": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
   "mock-d": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
+  // Mockup hack (#530): the motion clips, every frame at 60 for 20 seconds.
+  "motion-grid": { stills: [0], burst: 0, clip: [0, 1, 10] },
+  "motion-a": { stills: [10.15], burst: 0, clip: [0, 1, 10], frames: [0, 20] },
+  "motion-b": { stills: [10.15], burst: 0, clip: [0, 1, 10], frames: [0, 20] },
+  "motion-c": { stills: [10.15], burst: 0, clip: [0, 1, 10], frames: [0, 20] },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);
@@ -110,6 +117,18 @@ export async function captureLookdev(
     // What the scene says it has in each still: who is out and aboard, and how many monsters are alive.
     await save(`${scene}.json`, new TextEncoder().encode(`${JSON.stringify(counts, null, 2)}\n`));
     if (stillsOnly) continue;
+    if (plan.frames) {
+      const [from, to] = plan.frames;
+      const n = Math.round((to - from) * 60);
+      for (let i = 0; i < n; i++) {
+        await page.evaluate(
+          (t) => (window as unknown as { lookdev: Lookdev }).lookdev.draw(t),
+          from + i / 60,
+        );
+        await save(`${scene}/f${String(i).padStart(4, "0")}.png`, await page.screenshot());
+      }
+      continue;
+    }
     for (const [name, at] of [["", plan.burst] as const, ...Object.entries(plan.bursts ?? {})]) {
       const burst: Image[] = [];
       for (let i = 0; i < 12; i++) burst.push(half(await shot(at + i / 60)));

@@ -116,7 +116,7 @@ import {
 import { measure } from "./surface.ts";
 import { drawTopCity, type TopCity } from "./topcity.ts";
 import { type Reveal, SHOWN } from "./vale.ts";
-import { MOCK, U } from "./mock.ts";
+import { MOCK, MOTION, U } from "./mock.ts";
 
 /** Sizes on a landing at its own scale, in frame pixels. */
 export interface Sizes {
@@ -1487,7 +1487,7 @@ export function landingScene(s: Stage): LandingScene {
           ox: f.sx(s.land.city.x),
           oy: f.sy(s.land.city.y),
           T: MOCK ? T / U : T,
-          t,
+          t: MOTION.cityT ?? t,
         });
         hull = drawn.hull;
       },
