@@ -2453,7 +2453,16 @@ export function raidScene() {
         gx,
         gy,
         sz.hound,
-        beastPose({ face: b.rope % 2 ? 1 : -1, rest: 1, hurt: 0, wake: 2, ink: 0.3, stretch: 0.9 }),
+        // Dead from the frame it lands: no ring and no red eyes (docs/art.md, section 6).
+        beastPose({
+          face: b.rope % 2 ? 1 : -1,
+          rest: 1,
+          hurt: 0,
+          wake: 2,
+          ink: 0.3,
+          stretch: 0.9,
+          dead: true,
+        }),
         b.build,
         7000 + Math.round(b.start * 10),
       );

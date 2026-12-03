@@ -179,6 +179,22 @@ describe("the monsters' red ring", () => {
     }
   });
 
+  it("lays nothing red on a body lying dead, awake when it fell, for a hound, a brute and an elite", () => {
+    const dead = { wake: 2, dead: true, ink: 0.3 };
+    const kinds = [
+      (d: Draw) => drawHound(d, 200, 200, 40, beastPose({ ...dead, rest: 1 }), 0, 3),
+      (d: Draw) => drawHound(d, 200, 200, 40, beastPose(dead), 1, 3),
+      (d: Draw) => drawBrute(d, 200, 200, 60, beastPose(dead), 5),
+      (d: Draw) => drawElite(d, 200, 200, 70, beastPose(dead), 7),
+    ];
+    for (const draw of kinds) {
+      const s = boxes();
+      draw(new Draw(s));
+      expect([...s.box.keys()].filter(reddish)).toEqual([]);
+      expect(s.box.get(INK)).toBeDefined();
+    }
+  });
+
   it("lays nothing red on one at rest or in the horde", () => {
     for (const box of [...drawn(REST), ...drawn(AWAKE, true)])
       expect([...box.keys()].filter(reddish)).toEqual([]);

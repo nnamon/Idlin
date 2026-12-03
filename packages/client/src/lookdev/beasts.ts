@@ -314,7 +314,15 @@ export interface BeastPose {
   wake: number;
   /** A pack's leader: a head taller (the caller scales it) with a notched ridge in ink. */
   leader: boolean;
+  /**
+   * Lying dead: inked as `wake` gives it, but with no ring and no red eyes (docs/art.md,
+   * section 6). Its eye is shut if it lies down, and a dot of ink if not.
+   */
+  dead: boolean;
 }
+
+/** The wake a body is ringed and its eyes reddened by: none once it lies dead. */
+const redWake = (p: BeastPose): number => (p.dead ? 0 : p.wake);
 
 export const beastPose = (over: Partial<BeastPose>): BeastPose => ({
   face: 1,
@@ -330,6 +338,7 @@ export const beastPose = (over: Partial<BeastPose>): BeastPose => ({
   head: 0,
   wake: 2,
   leader: false,
+  dead: false,
   ...over,
 });
 
@@ -347,7 +356,7 @@ export function drawHound(
   build: number,
   seed: number,
 ): void {
-  inRing(d, p.wake, () => houndBody(d, x, y, size, p, build, seed));
+  inRing(d, redWake(p), () => houndBody(d, x, y, size, p, build, seed));
 }
 
 function houndBody(
@@ -519,8 +528,8 @@ function houndBody(
   // horde it is paper on the black mane, and at rest ink on the hide.
   if (p.rest > 0.5)
     d.line(X(0.94), top - 0.08 + head, X(1.08), top - 0.06 + head, FORM, seed + 31, ink.line);
-  else if (redEyes(p.wake)) d.dot(X(1.0), top - 0.1 + head, Math.max(RED_EYE, px * 0.055), RED);
-  else if (ink.black > 0.5 && !p.flash)
+  else if (redEyes(redWake(p))) d.dot(X(1.0), top - 0.1 + head, Math.max(RED_EYE, px * 0.055), RED);
+  else if (ink.black > 0.5 && !p.flash && !p.dead)
     d.dot(X(1.0), top - 0.1 + head, Math.max(1.3, px * 0.055), PAPER);
   else d.dot(X(1.0), top - 0.1 + head, Math.max(1.3, px * 0.05), INK, ink.line);
   if (jaw > 0.04) {
@@ -711,7 +720,7 @@ export function drawBrute(
   p: BeastPose,
   seed: number,
 ): void {
-  inRing(d, p.wake, () => bruteBody(d, x, y, size, p, seed));
+  inRing(d, redWake(p), () => bruteBody(d, x, y, size, p, seed));
 }
 
 function bruteBody(d: Draw, x: number, y: number, size: number, p: BeastPose, seed: number): void {
@@ -783,11 +792,11 @@ function bruteBody(d: Draw, x: number, y: number, size: number, p: BeastPose, se
   const ex = e0x - 0.1;
   const ey = e0y - 0.04;
   const eye = Math.max(1.4, px * 0.026);
-  if (redEyes(p.wake)) {
+  if (redEyes(redWake(p))) {
     d.dot(ex, ey, Math.max(RED_EYE, eye), RED);
     d.dot(ex + 0.06, ey + 0.005, Math.max(RED_EYE, eye * 0.9), RED);
   } else {
-    const lit = horde || ink.black > 0.5;
+    const lit = horde || (ink.black > 0.5 && !p.dead);
     d.dot(ex, ey, eye, lit ? PAPER : INK, Math.max(ink.line, 0.6));
     d.dot(ex + 0.06, ey + 0.005, eye * 0.9, lit ? PAPER : INK, Math.max(ink.line, 0.6));
   }
@@ -919,7 +928,7 @@ export function drawElite(
   p: BeastPose,
   seed: number,
 ): void {
-  inRing(d, p.wake, () => eliteBody(d, x, y, size, p, seed));
+  inRing(d, redWake(p), () => eliteBody(d, x, y, size, p, seed));
 }
 
 function eliteBody(d: Draw, x: number, y: number, size: number, p: BeastPose, seed: number): void {
@@ -1136,8 +1145,8 @@ function eliteBody(d: Draw, x: number, y: number, size: number, p: BeastPose, se
   });
   d.curve([hx - 0.06, hy - 0.11, hx - 0.18, hy - 0.26, hx - 0.34, hy - 0.24], CONTOUR, seed + 31);
   d.curve([hx + 0.02, hy - 0.12, hx - 0.04, hy - 0.22, hx - 0.12, hy - 0.25], CONTOUR, seed + 32);
-  if (redEyes(p.wake)) d.dot(hx + 0.09, hy - 0.04, Math.max(RED_EYE, px * 0.03), RED);
-  else d.dot(hx + 0.09, hy - 0.04, Math.max(1.4, px * 0.03), PAPER);
+  if (redEyes(redWake(p))) d.dot(hx + 0.09, hy - 0.04, Math.max(RED_EYE, px * 0.03), RED);
+  else d.dot(hx + 0.09, hy - 0.04, Math.max(1.4, px * 0.03), p.dead ? INK : PAPER);
   if (p.lunge > 0.2 || p.coil > 0.2) {
     d.fill([hx + 0.06, hy + 0.04, hx + 0.2, hy + 0.02, hx + 0.1, hy + 0.1], PAPER);
     d.line(hx + 0.04, hy + 0.03, hx + 0.2, hy + 0.01, FORM, seed + 33);

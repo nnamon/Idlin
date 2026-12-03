@@ -579,6 +579,35 @@ describe("each monster's state in the probe", () => {
   });
 });
 
+describe("a monster the feed has as dead", () => {
+  it("adds no ringed body to the frame: a hound or elite killed is not drawn as a body", () => {
+    const scene = expedition();
+    const f = scene.fray();
+    const killed = new Set<number>();
+    let frames = 0;
+    for (let t = 2; t < scene.duration; t += 2) {
+      const dead: number[] = [];
+      for (let j = 0; j < f.script.monsters.length; j++) {
+        const kind = (f.script.monsters[j] as { kind: number }).kind;
+        if (kind !== HOUND && kind !== BRUTE && kind !== ELITE) continue;
+        if (monsterAt(f, j, t).act === ACT.dead) dead.push(j);
+      }
+      if (dead.length === 0) continue;
+      scene.draw(new Draw(recorder()), t);
+      const drawn = new Set(scene.monstersDrawn());
+      expect(drawn.size, `monsters drawn at ${t} s`).toBeGreaterThan(0);
+      for (const j of dead) {
+        expect(drawn.has(j), `monster ${j}, dead at ${t} s, drawn as a body`).toBe(false);
+        killed.add((f.script.monsters[j] as { kind: number }).kind);
+      }
+      frames++;
+    }
+    // The expedition kills hounds and an elite; no brute dies in it.
+    expect(frames).toBeGreaterThan(3);
+    expect(killed.has(HOUND) && killed.has(ELITE)).toBe(true);
+  });
+});
+
 /** Every body's reach on the ground, across and down, in tiles, by rank: they lie along it. */
 const BODY: readonly (readonly [number, number])[] = [
   [0.5, 0.3],

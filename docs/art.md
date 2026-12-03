@@ -541,7 +541,8 @@ monsters show where the fights are (section 4).
   so a nearer body covers the ring of the one behind it and a citizen
   standing in front covers both. It stays through the paper frame of an
   impact (section 9) and goes in the frame the body comes apart. Nothing
-  red is left on the ground.
+  red is left on the ground. A body lying dead keeps its outline and its
+  wash. It has no ring and no red eyes.
 - A leader is a head taller than its pack and has a notched ridge down its
   back in ink. It carries no colour but its ring. The red-brown accent is
   an elite's alone.
