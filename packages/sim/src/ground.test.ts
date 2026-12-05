@@ -1,6 +1,7 @@
 // Two citizens to a tile on a landing's ground (#460, docs/decisions/0044),
 // on small maps: walking past two who stand still, a crowd at a monster that
-// shuts a corridor, and one at a monster with a way round.
+// shuts a corridor, and one at a monster with a way round. The last block
+// has a scene for each rule of docs/decisions/0048 on a step under way.
 import { describe, expect, it } from "vitest";
 import { tileAt } from "./atlas.ts";
 import { parseMap, type TileMap } from "./map.ts";
@@ -497,4 +498,181 @@ describe("two to a tile on the ground", () => {
       expect({ count, past, still }).toEqual({ count, past: by, still: 2 });
     }
   });
+});
+
+/** Citizens on (x, y), mid-step onto it or not. */
+const citizensOn = (world: World, x: number, y: number): number =>
+  world.actors.filter((a) => a.kind === ADVENTURER && a.x === x && a.y === y).length;
+
+// The rules decision 0048 added for a citizen whose step is still under way,
+// each on a scene of its own (#540).
+describe("the step under way counts", () => {
+  it("a citizen on the last step of its walk counts on the tile it is stepping onto", () => {
+    // Ash stands still on (6, 1). Birch and Carr on (5, 1) each have a walk
+    // that ends on (6, 1), and step on the same tick, Birch first. Birch's
+    // step makes two on (6, 1) though it is not done, so Carr is held on
+    // (5, 1). When a citizen counted only once its step was done, Carr walked
+    // on and three stopped on (6, 1).
+    const programs = compileBots({ stay: "otherwise -> wait(100)" });
+    const world = createWorld(CORRIDOR, 1, programs, KINDS);
+    step(world, [
+      { type: "spawn", name: "Ash", program: "stay", x: 6, y: 1 },
+      { type: "spawn", name: "Birch", program: "stay", x: 5, y: 1 },
+      { type: "spawn", name: "Carr", program: "stay", x: 4, y: 1 },
+    ]);
+    const [, birch, carr] = world.actors as [Actor, Actor, Actor];
+    Object.assign(carr, { x: 5, fromX: 5 });
+    for (const a of [birch, carr]) Object.assign(a, { wait: 1000, path: [{ x: 6, y: 1 }] });
+    step(world);
+    expect([birch.x, birch.moveTicksLeft > 0, carr.x]).toEqual([6, true, 5]);
+    for (let i = 0; i < 8; i++) {
+      step(world);
+      expect(carr.x).toBe(5);
+    }
+  });
+
+  it("a citizen held back by one standing still and one on its last step counts as stalled when it gives its walk up", () => {
+    // Ash and Dee stand still on (6, 1), and Carr on (5, 1) is held back by
+    // them with a walk that ends there. On the tick its patience runs out,
+    // Dee steps off east and Birch steps from (7, 1) onto (6, 1), the last
+    // step of its walk. Carr gives its walk up with two still on the tile it
+    // wanted, Birch's step not yet done, so it counts as stalled (see "a
+    // citizen held back by two who stand still"). When Birch counted only
+    // once its step was done, Carr did not.
+    const programs = compileBots({ stay: "otherwise -> wait(100)" });
+    const world = createWorld(CORRIDOR, 1, programs, KINDS);
+    step(world, [
+      { type: "spawn", name: "Ash", program: "stay", x: 6, y: 1 },
+      { type: "spawn", name: "Dee", program: "stay", x: 8, y: 1 },
+      { type: "spawn", name: "Birch", program: "stay", x: 7, y: 1 },
+      { type: "spawn", name: "Carr", program: "stay", x: 5, y: 1 },
+    ]);
+    const [, dee, birch, carr] = world.actors as [Actor, Actor, Actor, Actor];
+    Object.assign(dee, { x: 6, fromX: 6 });
+    for (const a of [dee, birch, carr]) a.wait = 1000;
+    carr.path = [{ x: 6, y: 1 }];
+    for (let t = 1; t < BLOCKED_PATIENCE_TICKS; t++) step(world);
+    expect([carr.x, carr.blocked, carr.path.length]).toEqual([5, BLOCKED_PATIENCE_TICKS - 1, 1]);
+    dee.path = [{ x: 7, y: 1 }];
+    birch.path = [{ x: 6, y: 1 }];
+    step(world);
+    expect([dee.x, birch.x, birch.moveTicksLeft > 0]).toEqual([7, 6, true]);
+    expect([carr.x, carr.path, carr.stalled]).toEqual([5, [], 1]);
+  });
+
+  it("a citizen stepping onto a tile whose next tile is barred counts as waiting there", () => {
+    // A boulder on (9, 1) and Hale held up on (8, 1) with its walk left.
+    // Ivy and Jay on (7, 1) step for (8, 1) on the same tick, Ivy first.
+    // Ivy will be held on (8, 1) when its step is done, so Jay is held on
+    // (7, 1). When only a citizen not mid-step counted as waiting, both
+    // stepped on and three were on (8, 1).
+    const programs = compileBots({ stay: "otherwise -> wait(100)" });
+    const world = createWorld(CORRIDOR, 1, programs, KINDS);
+    step(world, [
+      { type: "spawn", name: "Rock", program: "stay", x: 9, y: 1, kind: "boulder" },
+      { type: "spawn", name: "Hale", program: "stay", x: 8, y: 1 },
+      { type: "spawn", name: "Ivy", program: "stay", x: 7, y: 1 },
+      { type: "spawn", name: "Jay", program: "stay", x: 6, y: 1 },
+    ]);
+    const [, hale, ivy, jay] = world.actors as [Actor, Actor, Actor, Actor];
+    const walk = [9, 10, 11].map((x) => ({ x, y: 1 }));
+    Object.assign(hale, { wait: 1000, path: [...walk] });
+    step(world);
+    step(world);
+    expect([hale.x, hale.blocked > 0]).toEqual([8, true]);
+    Object.assign(jay, { x: 7, fromX: 7 });
+    for (const a of [ivy, jay]) Object.assign(a, { wait: 1000, path: [{ x: 8, y: 1 }, ...walk] });
+    step(world);
+    expect([ivy.x, ivy.moveTicksLeft > 0, jay.x]).toEqual([8, true, 7]);
+    for (let i = 0; i < 8; i++) {
+      step(world);
+      expect(citizensOn(world, 8, 1)).toBe(2);
+    }
+  });
+
+  it("a walk does not end on a tile where two held up with their walks left wait", () => {
+    // A boulder on (9, 1), and Hale and Hart held up on (8, 1) with their
+    // walks left. Walker on (5, 1) is sent past the boulder with walk_to; it
+    // cannot get there, and its walk ends on (7, 1), short of the two. When
+    // only citizens standing still counted, its walk ended on (8, 1) and it
+    // was held on (7, 1) with that walk left.
+    const programs = compileBots({ stay: "otherwise -> wait(100)", through: go("walk_to", 13, 1) });
+    const world = createWorld(CORRIDOR, 1, programs, KINDS);
+    step(world, [
+      { type: "spawn", name: "Rock", program: "stay", x: 9, y: 1, kind: "boulder" },
+      { type: "spawn", name: "Hale", program: "stay", x: 8, y: 1 },
+      { type: "spawn", name: "Hart", program: "stay", x: 7, y: 1 },
+    ]);
+    const [, hale, hart] = world.actors as [Actor, Actor, Actor];
+    const walk = [9, 10, 11].map((x) => ({ x, y: 1 }));
+    Object.assign(hale, { wait: 1000, path: [...walk] });
+    Object.assign(hart, { x: 8, fromX: 8, wait: 1000, path: [...walk] });
+    step(world);
+    step(world);
+    expect([hale.blocked > 0, hart.blocked > 0]).toEqual([true, true]);
+    step(world, [{ type: "spawn", name: "Walker", program: "through", x: 5, y: 1 }]);
+    const walker = world.actors[3] as Actor;
+    expect(walker.path.at(-1)).toEqual({ x: 7, y: 1 });
+    while ((walker.path.length > 0 || walker.moveTicksLeft > 0) && world.tick < 200) step(world);
+    expect([walker.x, citizensOn(world, 8, 1)]).toEqual([7, 2]);
+  });
+
+  it.each([
+    ["ends there", [{ x: 5, y: 3 }]],
+    [
+      "goes on into a monster",
+      [
+        { x: 5, y: 3 },
+        { x: 6, y: 3 },
+      ],
+    ],
+  ])(
+    "a walker with a blow coming is not let onto a tile where two wait when its walk %s",
+    (_, walk) => {
+      // A biter on (5, 1) bites at Walker on (5, 2), which has rock either
+      // side. Below it, on (5, 3), Hale and Hart are held up by the boulder
+      // on (6, 3) with their walks left, and (5, 3) leads nowhere else.
+      // Walker is held where it stands. When a citizen with a blow coming was
+      // never held by others waiting, it stepped onto (5, 3) as a third.
+      const tiles = map([
+        "################",
+        "#..............#",
+        "#####.##########",
+        "#####..#########",
+        "################",
+      ]);
+      const programs = compileBots({ stay: "otherwise -> wait(100)", biter: BITER });
+      const kinds = {
+        ...KINDS,
+        biter: { hp: 1000, damage: 3, windup: 6, recovery: 3, reach: 1 },
+      };
+      const world = createWorld(tiles, 1, programs, kinds);
+      step(world, [
+        { type: "spawn", name: "Rock", program: "stay", x: 6, y: 3, kind: "boulder" },
+        { type: "spawn", name: "Hale", program: "stay", x: 5, y: 3 },
+        { type: "spawn", name: "Hart", program: "stay", x: 5, y: 1 },
+        { type: "spawn", name: "Walker", program: "stay", x: 5, y: 2 },
+      ]);
+      const [, hale, hart, walker] = world.actors as [Actor, Actor, Actor, Actor];
+      Object.assign(hale, { wait: 1000, path: [{ x: 6, y: 3 }] });
+      Object.assign(hart, {
+        x: 5,
+        y: 3,
+        fromX: 5,
+        fromY: 3,
+        wait: 1000,
+        path: [{ x: 6, y: 3 }],
+      });
+      walker.wait = 1000;
+      step(world);
+      step(world, [{ type: "spawn", name: "Bite", program: "biter", x: 5, y: 1, kind: "biter" }]);
+      while (world.marks.length === 0 && world.tick < 50) step(world);
+      expect(world.marks.map((m) => [m.x, m.y])).toEqual([[5, 2]]);
+      expect([hale.blocked > 0, hart.blocked > 0]).toEqual([true, true]);
+      walker.path = walk.map((p) => ({ ...p }));
+      step(world);
+      expect([walker.x, walker.y, walker.blocked]).toEqual([5, 2, 1]);
+      expect(citizensOn(world, 5, 3)).toBe(2);
+    },
+  );
 });
