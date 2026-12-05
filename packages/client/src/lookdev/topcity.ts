@@ -155,6 +155,17 @@ export interface Foot {
 }
 
 /**
+ * Mockup hack (#530, transit; not for main): the transit clip sets each foot, the hull's ride,
+ * the crew's clock and the footfall's drawing from its own timeline in ticks.
+ */
+export const TRANSIT: {
+  foot: ((leg: number) => Foot) | null;
+  ride: { belly: number; sway: number } | null;
+  crewT: ((id: number, act: Act) => number) | null;
+  footfall: ((d: Draw, f: Foot, leg: number) => void) | null;
+} = { foot: null, ride: null, crewT: null, footfall: null };
+
+/**
  * Where a leg's foot is. `gait` counts gait cycles walked; `walk` is 1 while
  * walking and falls to 0 as the city halts; `settle` 0 to 1 is the parking,
  * over SETTLE_SECONDS, in which each leg takes one short step outward when
@@ -162,6 +173,7 @@ export interface Foot {
  * fade.
  */
 export function footAt(leg: LegDef, gait: number, walk: number, settle: number): Foot {
+  if (TRANSIT.foot) return TRANSIT.foot(LEGS.indexOf(leg));
   const out = Math.sign(leg.x) || 1;
   const rx = leg.x * 1.6 + out * 2.0;
   const ry = leg.side * leg.reach;
@@ -197,6 +209,7 @@ export function hullRide(
   walk: number,
   settle: number,
 ): { belly: number; sway: number } {
+  if (TRANSIT.ride) return TRANSIT.ride;
   let dip = 0;
   let sway = 0;
   for (const leg of LEGS) {
@@ -557,7 +570,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     d.push();
     d.move(fx, fy);
     d.scale(T / 100);
-    drawFootfallTop(d, f.planted, i * 37 + 5);
+    if (TRANSIT.footfall) TRANSIT.footfall(d, f, i);
+    else drawFootfallTop(d, f.planted, i * 37 + 5);
     d.pop();
   });
   const shadow: number[] = [];
@@ -1649,7 +1663,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   for (const member of c.crew) {
     const sp = member.station;
     const spot100: Spot = { ...sp, x: sp.x * 100, y: sp.y * 100, range: sp.range * 100 };
-    const placed = poseAt(spot100, member.look.id, t);
+    const placed = poseAt(spot100, member.look.id, TRANSIT.crewT?.(member.look.id, sp.act) ?? t);
     const p = member.pose ?? placed.p;
     const hx = placed.x / 100;
     const hy = sp.y;

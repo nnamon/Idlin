@@ -15,6 +15,7 @@ import type { PlacedTag } from "./stage.ts";
 import { decksideScene } from "./voyage.ts";
 import { type MockKey, setMock } from "./mock.ts";
 import { motionScene } from "./motion.ts";
+import { transitScene } from "./transit530.ts";
 
 /** Mockup hack (#523): the expedition at the new landing scale. */
 const mock = (key: MockKey) => (): Scene => {
@@ -74,6 +75,8 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   "motion-a": () => motionScene("A"),
   "motion-b": () => motionScene("B"),
   "motion-c": () => motionScene("C"),
+  "transit-t1": () => transitScene("T1"),
+  "transit-t2": () => transitScene("T2"),
 };
 
 export const SCENES = Object.keys(MAKERS);

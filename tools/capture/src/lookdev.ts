@@ -62,6 +62,9 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   "motion-a": { stills: [10.15], burst: 0, clip: [0, 1, 10], frames: [0, 20] },
   "motion-b": { stills: [10.15], burst: 0, clip: [0, 1, 10], frames: [0, 20] },
   "motion-c": { stills: [10.15], burst: 0, clip: [0, 1, 10], frames: [0, 20] },
+  // Mockup hack (#530): transit, every frame at 60 for 6 seconds.
+  "transit-t1": { stills: [0, 3.05], burst: 0, clip: [0, 1, 10], frames: [0, 6] },
+  "transit-t2": { stills: [0, 3.05], burst: 0, clip: [0, 1, 10], frames: [0, 6] },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);
