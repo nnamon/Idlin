@@ -431,22 +431,31 @@ interface Plan {
 }
 
 /**
- * The eight who go to the rail (6 to 14 s), in three pairs at the ropes and two between, then to
- * where they fight at 43 s: the bench at rope 1 with the crane shooting down it, the second bench
- * and the carrier either side of the boarder inboard at rope 2, the eater at rope 3, and three
- * round the wrecker's head (the smith in front of its shoulder, the navigator under its jaw,
- * pixelwitch at its head). The cook carries stores aft to the forge from 38 s, and the helm leaves
- * the wheel at 39 s to stand clear of the fight.
+ * The eight who leave their stations (6 to 14 s) to wait about the deck, then go to where they
+ * fight at 43 s: the bench astern of rope 1 with the crane shooting down it from astern of the
+ * forge, the second bench and the carrier either side of the boarder inboard
+ * at rope 2, the eater at rope 3, and three round the wrecker's head (the smith in front of its
+ * shoulder, the navigator under its jaw, pixelwitch at its head). pixelwitch waits by the forge
+ * at the back rail and the smith aft of the fore gun until they set off for the wrecker. The cook
+ * carries stores aft to the forge from 38 s, and the helm leaves the wheel at 39 s to stand clear
+ * of the fight.
+ *
+ * Where they wait and where the bench, the crane, the second bench and the carrier fight are set
+ * so that once the frame has widened every citizen has room for its tag over or beside it at
+ * least once in two turns, nobody stands over the sleeper or over another's head, and every blow
+ * that was numbered with the old spots and is still struck gets its number (#528, and the tests
+ * on names, heads and numbers in raid.test.ts).
  */
 const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.bench]: {
     keys: [
       [6.0, -0.85, -1.55],
-      [11.0, -4.7, 2.45],
-      [26.0, -4.7, 2.45],
-      [28.0, -3.9, 2.0],
+      [11.0, -5.1, 2.45],
+      [26.0, -5.1, 2.45],
+      [28.0, -6.9, 2.1],
     ],
-    face: -1,
+    // Astern of rope 1, facing forward onto it, clear of the sleeper.
+    face: 1,
     act: "swing",
     period: 1.35,
     at: 42.94,
@@ -455,9 +464,9 @@ const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.crane]: {
     keys: [
       [6.4, 1.25, 1.95],
-      [12.0, -4.0, 1.45],
-      [26.0, -4.0, 1.45],
-      [27.5, -3.0, 1.3],
+      [12.0, -0.5, 0.8],
+      [24.0, -0.5, 0.8],
+      [27.5, -4.4, -2.0],
     ],
     face: -1,
     act: "shoot",
@@ -468,9 +477,9 @@ const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.bench2]: {
     keys: [
       [6.8, 1.35, -1.75],
-      [12.4, -0.85, 2.45],
-      [26.0, -0.85, 2.45],
-      [28.5, -1.4, 1.7],
+      [12.4, 0.55, 0.8],
+      [26.0, 0.55, 0.8],
+      [28.5, -1.1, 0.7],
     ],
     face: 1,
     act: "swing",
@@ -481,9 +490,9 @@ const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.carrier]: {
     keys: [
       [7.0, -0.6, 0.85],
-      [11.6, 0.2, 1.55],
-      [26.0, 0.2, 1.55],
-      [28.5, 0.6, 2.35],
+      [11.6, 0.6, 2.45],
+      [26.0, 0.6, 2.45],
+      [28.5, 0.7, 2.6],
     ],
     face: -1,
     act: "swing",
@@ -494,8 +503,8 @@ const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.eater]: {
     keys: [
       [7.4, 3.6, -0.9],
-      [13.0, 3.2, 2.45],
-      [26.0, 3.2, 2.45],
+      [13.0, 2.6, 2.45],
+      [26.0, 2.6, 2.45],
       [28.0, 2.4, 2.45],
     ],
     face: 1,
@@ -507,8 +516,8 @@ const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.smith]: {
     keys: [
       [7.8, -2.5, -1.25],
-      [13.5, 2.5, 1.4],
-      [37.0, 2.5, 1.4],
+      [13.5, 6.2, -1.2],
+      [36.0, 6.2, -1.2],
       [39.5, 1.5, 1.2],
     ],
     face: 1,
@@ -520,8 +529,8 @@ const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.bellows]: {
     keys: [
       [8.2, -3.0, -2.0],
-      [14.0, -2.6, 1.55],
-      [36.0, -2.6, 1.55],
+      [14.0, -2.0, -2.3],
+      [35.0, -2.0, -2.3],
       [40.0, 4.7, 0.3],
     ],
     face: -1,
@@ -533,8 +542,8 @@ const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.navigator]: {
     keys: [
       [8.6, 2.6, 1.3],
-      [13.8, 2.2, 1.95],
-      [37.4, 2.2, 1.95],
+      [13.8, 5.5, 2.45],
+      [37.4, 5.5, 2.45],
       [39.8, 3.6, 1.8],
     ],
     face: -1,
@@ -1758,6 +1767,8 @@ const meets = (a: readonly number[], b: readonly number[]): boolean =>
 const BIG = { who: STATION.bellows, at: 42.9, value: 286 } as const;
 /** No tag comes within this many px of the 48 px number. */
 export const BIG_KEEP = 40;
+/** Names aboard take turns that change every five seconds (docs/art.md, section 11). */
+const TURN = 5;
 
 // ---------------------------------------------------------------- the scene
 
@@ -2215,8 +2226,9 @@ export function raidScene() {
   // ---- The tags
   /**
    * Before the frame widens everyone is named, and a tag may go up to 100 px off. From then on a
-   * tag sits over its owner's hat or beside it, or is not shown: pixelwitch's first (the log), then
-   * those in a fight or at a gun, then the rest, each rank turning every five seconds.
+   * tag sits over its owner's hat or beside it, or is not shown. pixelwitch's goes first (the
+   * log); then, for a whole turn, everyone whose tag was last seen in the first tenth of a second
+   * of the last turn or before, longest first; then those in a fight or at a gun; then the rest.
    */
   const ask = (t: number): TagAsk => {
     const c = city(t);
@@ -2257,29 +2269,64 @@ export function raidScene() {
     const wide = t >= WIDEN[0];
     const fighting = new Set<number>([STATION.aftGun, STATION.foreGun, ...MOVERS]);
     if (t >= 41) fighting.add(STATION.cook);
-    const turn = Math.floor(t / 5);
-    const wants: TagWant[] = places.map((p, i) => ({
-      key: p.look.id,
-      ...tagAnchor(p),
-      name: p.look.name,
-      rgb: p.look.cloak,
-      size: tagSize(),
-      rank: !wide
-        ? 0
-        : p.look.name === corners(t).log?.who
+    const waited = waitedAt(t);
+    const wants: TagWant[] = places.map((p, i) => {
+      const w = waited.get(p.look.id) ?? 0;
+      return {
+        key: p.look.id,
+        ...tagAnchor(p),
+        name: p.look.name,
+        rgb: p.look.cloak,
+        size: tagSize(),
+        rank: !wide
           ? 0
-          : (fighting.has(i) ? 1 : 2) + (((i + turn * 4) % 15) / 15) * 0.9,
-    }));
+          : p.look.name === corners(t).log?.who
+            ? 0
+            : w >= TURN - 0.1
+              ? 0.5 - Math.min(w, 60) / 1000
+              : fighting.has(i)
+                ? 1
+                : 2,
+      };
+    });
     return { wants, taken, must: !wide, lines, homes: true, near: wide };
   };
   const tags = new TagTimeline(ask);
+
+  // When each citizen's tag was last seen, read off the tags already laid, and kept at the start of
+  // each turn: a citizen unnamed for a turn or more goes first in the next (docs/art.md, sections 11
+  // and 12: a tag with no room waits its turn).
+  const lastSeen = new Map<number, number>();
+  const atTurn: Map<number, number>[] = [];
+  let scanned = 0;
+  function waitedAt(t: number): Map<number, number> {
+    const k = Math.floor(t / TURN + 1e-9);
+    if (k === 0) return new Map();
+    const kept = atTurn[k];
+    if (kept) return kept;
+    const end = Math.round(k * TURN * 60);
+    tags.get((end - 1) / 60);
+    for (; scanned < end; scanned++) {
+      for (const q of tags.get(scanned / 60)) if (tagSeen(q) > 0) lastSeen.set(q.key, scanned / 60);
+      if ((scanned + 1) % (TURN * 60) === 0) {
+        const b = (scanned + 1) / 60;
+        const out = new Map<number, number>();
+        for (const p of crowd) out.set(p.id, b - (lastSeen.get(p.id) ?? 0));
+        atTurn[Math.round(b / TURN)] = out;
+      }
+    }
+    return atTurn[k] as Map<number, number>;
+  }
 
   /**
    * The numbers at `t` other than the 48 px one, laid out after the tags. In each fight (one foe)
    * the largest leads at 24 px and the rest are 20. A number starts over the burst and rises along
    * its blow; it keeps off every citizen and boarder, every tag, the corners and, with 8 px
-   * between, every other number. A 20 px number steps up only, a 24 px one also to the sides and
-   * twice as far; one with nowhere free is left out.
+   * between, every other number. Where it starts is taken, it steps up, up and to either side, or
+   * to either side, half its size a step and no further than a citizen and a half from the burst,
+   * and takes the nearest free spot. A lead with nowhere free hands the lead to the largest of the
+   * rest of its fight, which is laid at 24 px but keeps its place in the order, among the 20 px
+   * numbers by when they landed; any other number with nowhere free is left out.
    */
   const numbersAt = (t: number, placed: readonly PlacedTag[]): Num[] => {
     const size = sizeAt(t);
@@ -2323,16 +2370,13 @@ export function raidScene() {
         const gap = [b[0] - 8, b[1] - 8, b[2] + 8, b[3] + 8];
         return !hard.some((o) => meets(b, o)) && !laid.some((o) => meets(gap, o));
       };
-      const dirs: [number, number][] =
-        n.size >= NUMBER.kill
-          ? [
-              [0, -1],
-              [0.7, -0.7],
-              [-0.7, -0.7],
-              [1, 0],
-              [-1, 0],
-            ]
-          : [[0, -1]];
+      const dirs: [number, number][] = [
+        [0, -1],
+        [0.7, -0.7],
+        [-0.7, -0.7],
+        [1, 0],
+        [-1, 0],
+      ];
       // Within a citizen and a half of its burst, so it reads with its fight.
       const reach = size * 1.5;
       let best: [number, number] | null = null;
@@ -2348,7 +2392,16 @@ export function raidScene() {
             break;
           }
         }
-      if (!best) continue;
+      if (!best) {
+        // A lead with nowhere free hands the lead to the largest of the rest of its fight. Those
+        // are all still to be laid, as the 24 px numbers go first.
+        if (n.size >= NUMBER.kill) {
+          const rest = nums.filter((m) => m.foe === n.foe && m.size < NUMBER.kill);
+          if (rest.length > 0)
+            rest.reduce((a, m) => (m.value > a.value ? m : a)).size = NUMBER.kill;
+        }
+        continue;
+      }
       const placedNum: Num = {
         x: best[0],
         y: best[1],
@@ -2830,6 +2883,11 @@ export function raidScene() {
             Math.round(r.pts[r.pts.length - 1] as number),
           ]),
           tagsShown: tags.get(t).filter((q) => q.alpha > 0.5).length,
+          // Whose tags are drawn at all, as the names test counts them.
+          named: tags
+            .get(t)
+            .filter((q) => tagSeen(q) > 0)
+            .map((q) => q.name),
           boarders: { deck: onDeck, ropes: onRopes, rig: rigCrewCount() },
           // The rig's crew on each wagon, stern first, in the order of `cars`.
           beds: bedCrew(t),
@@ -2848,6 +2906,8 @@ export function raidScene() {
         foes: foesAt(t),
         /** The ringed boarders' boxes, grown by the ring: for cover and for the tags' halos. */
         rings: ringsAt(t),
+        /** The blows whose marks are up: who struck, when, and the foe. */
+        blows: blowsAt(t).map((b) => ({ who: b.who, at: b.at, foe: b.foe })),
         crew: placesAt(t).map((p, i) => {
           const st = (crew[i] as Crew).station;
           const sort = st.z > 0 ? 0.3 : st.y;

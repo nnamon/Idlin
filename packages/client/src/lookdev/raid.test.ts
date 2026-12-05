@@ -30,9 +30,19 @@ import {
   WIDEN,
 } from "./raid.ts";
 import { makeScene } from "./scenes.ts";
-import { BACK, cornerBoxes, crosses, FRAME, hatBox, leaderOf, tagBox, UP } from "./stage.ts";
+import {
+  BACK,
+  cornerBoxes,
+  crosses,
+  FRAME,
+  hatBox,
+  leaderOf,
+  tagBox,
+  tagSeen,
+  UP,
+} from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
-import { footAt, LEGS, lanternAt, WALK_SPEED } from "./topcity.ts";
+import { footAt, LEGS, lanternAt, STATION, WALK_SPEED } from "./topcity.ts";
 
 const meet = (a: readonly number[], b: readonly number[]): boolean =>
   (a[0] as number) < (b[2] as number) &&
@@ -445,7 +455,10 @@ describe("the boarders' red rings (docs/art.md, sections 4 and 11)", () => {
       const shown = f.placed.filter((q) => q.alpha > 0.5);
       const box = (q: (typeof shown)[number]) => tagBox(q.cx, q.base, q.w, q.size);
       const over = shown.find((q) => f.rings.some((r) => overlap(box(q), r.box)));
-      const clear = shown.find((q) => !f.rings.some((r) => overlap(box(q), r.box)));
+      // Not the log's citizen, whose name is lettered in the corner too.
+      const clear = shown.find(
+        (q) => q.name !== raidCorners(t).log?.who && !f.rings.some((r) => overlap(box(q), r.box)),
+      );
       if (over && clear) {
         found = { t, over: over.name, clear: clear.name };
         break;
@@ -498,5 +511,155 @@ describe("the boarders' red rings (docs/art.md, sections 4 and 11)", () => {
     const [cnear, cfar] = halo(found.clear);
     expect(cnear, `${found.clear} at ${found.t.toFixed(3)} s`).toBeCloseTo(3, 6);
     expect(cfar).toBeCloseTo(3, 6);
+  });
+});
+
+describe("names and heads aboard once the frame widens (docs/art.md, sections 4, 11 and 12)", () => {
+  const scene = raidScene();
+  const frames: number[] = [];
+  for (let f = 0; f < RAID_SECONDS * 60; f++) frames.push(f / 60);
+
+  it("names every citizen at least once in any two turns and a half second (10.5 s) from 11 s to the end", () => {
+    const since = new Map<string, number>();
+    const worst = new Map<string, { gap: number; from: number }>();
+    for (const t of frames) {
+      if (t < WIDEN[1]) continue;
+      const f = scene.fight(t);
+      const shown = new Set(f.placed.filter((q) => tagSeen(q) > 0).map((q) => q.name));
+      for (const c of f.crew) {
+        const name = c.place.look.name;
+        if (shown.has(name)) {
+          since.delete(name);
+          continue;
+        }
+        const from = since.get(name) ?? t;
+        since.set(name, from);
+        // The spell's length, this frame included.
+        const gap = t - from + 1 / 60;
+        if (gap > (worst.get(name)?.gap ?? -1)) worst.set(name, { gap, from });
+      }
+    }
+    for (const [name, w] of worst)
+      expect(w.gap, `${name} unnamed from ${w.from.toFixed(2)} s`).toBeLessThanOrEqual(10.5);
+  });
+
+  it("keeps every standing citizen's head and hat clear of the others standing aboard", () => {
+    // Two walking past each other may cross for a moment; nobody stands over another's head, or
+    // on another's spot. A figure's drawing is about the middle three fifths of its box across.
+    const body = (p: Place): number[] => {
+      const b = placeBox(p);
+      return [p.x - 0.3 * p.size, b[1], p.x + 0.3 * p.size, p.y];
+    };
+    // A sleeper's head as all of it: a figure swinging leans past its box, so one standing in
+    // front of any part of the hammock's sleeper can cover its face.
+    const head = (p: Place): number[] =>
+      p.lie === 0 ? hatBox(p.x, p.y, p.size, hatTopOf(p.look) - 0.02) : placeBox(p);
+    let last = new Map<string, Place>();
+    for (const t of frames) {
+      const crew = scene.fight(t).crew;
+      const was = last;
+      last = new Map(crew.map((c) => [c.place.look.name, c.place]));
+      if (t < WIDEN[1]) continue;
+      // Standing still on the deck, which rides up and down with the walk: measured against the
+      // aft gunner, who never leaves the gun.
+      const gun = crew[STATION.aftGun]?.place as Place;
+      const gunWas = was.get(gun.look.name);
+      const still = (p: Place): boolean => {
+        const q = was.get(p.look.name);
+        if (!q || !gunWas) return false;
+        const dx = p.x - q.x - (gun.x - gunWas.x);
+        const dy = p.y - q.y - (gun.y - gunWas.y);
+        return Math.abs(dx) < 0.1 && Math.abs(dy) < 0.1;
+      };
+      for (const c of crew)
+        for (const o of crew) {
+          if (o === c || o.nest || c.nest || o.sort < c.sort) continue;
+          if (!still(o.place) || !still(c.place)) continue;
+          const on =
+            o.place.lie === 0 &&
+            c.place.lie === 0 &&
+            Math.abs(o.place.x - c.place.x) < 0.5 * o.place.size &&
+            Math.abs(o.place.y - c.place.y) < 0.15 * o.place.size;
+          expect(
+            on || meet(body(o.place), head(c.place)),
+            `${o.place.look.name} over ${c.place.look.name}'s head at ${t.toFixed(2)} s`,
+          ).toBe(false);
+        }
+    }
+  });
+});
+
+describe("the blows' numbers once the frame widens (docs/art.md, section 10)", () => {
+  // Every blow numbered with the staging before #528 (raid.ts at c216732), by who struck it and
+  // when, and how many frames it had there. Not listed: the four blows that had no number there
+  // (the bellows' and the navigator's at 45.70, the eater's at 41.10, and the bellows' 286 at
+  // 42.90, which has its own number), and the bench's at 29.44. That one the bench struck at the
+  // boarder inboard at rope 2 from where it stood on the sleeper's head; from astern of rope 1
+  // no boarder is in its reach at 29.44, so it strikes no blow then.
+  const NUMBERED: readonly (readonly [number, number, number])[] = [
+    [STATION.bench, 28.09, 42],
+    [STATION.bench, 32.14, 42],
+    [STATION.bench, 36.19, 42],
+    [STATION.bench, 42.94, 42],
+    [STATION.bench, 44.29, 42],
+    [STATION.bench, 45.64, 21],
+    [STATION.bench2, 28.5, 43],
+    [STATION.bench2, 29.7, 31],
+    [STATION.bench2, 38.1, 23],
+    [STATION.bench2, 39.3, 37],
+    [STATION.bench2, 40.5, 42],
+    [STATION.bench2, 41.7, 42],
+    [STATION.bench2, 42.9, 42],
+    [STATION.bench2, 44.1, 42],
+    [STATION.bench2, 45.3, 41],
+    [STATION.carrier, 28.5, 43],
+    [STATION.carrier, 29.95, 43],
+    [STATION.carrier, 37.2, 27],
+    [STATION.carrier, 38.65, 32],
+    [STATION.carrier, 40.1, 43],
+    [STATION.carrier, 41.55, 33],
+    [STATION.carrier, 43.0, 29],
+    [STATION.carrier, 44.45, 43],
+    [STATION.carrier, 45.9, 3],
+    [STATION.eater, 29.1, 43],
+    [STATION.eater, 30.6, 43],
+    [STATION.eater, 38.1, 32],
+    [STATION.eater, 39.6, 43],
+    [STATION.eater, 42.6, 18],
+    [STATION.eater, 44.1, 10],
+    [STATION.eater, 45.6, 18],
+    [STATION.smith, 40.15, 32],
+    [STATION.smith, 41.45, 43],
+    [STATION.smith, 42.75, 9],
+    [STATION.smith, 44.05, 41],
+    [STATION.smith, 45.35, 39],
+    [STATION.bellows, 40.1, 43],
+    [STATION.bellows, 41.5, 18],
+    [STATION.bellows, 44.3, 26],
+    [STATION.navigator, 40.7, 18],
+    [STATION.navigator, 41.95, 3],
+    [STATION.navigator, 43.2, 19],
+    [STATION.navigator, 44.45, 25],
+  ];
+
+  it("still numbers, for some frames, every blow that was numbered before the restaging", () => {
+    const scene = raidScene();
+    const shown = new Map<string, number>();
+    const struck = new Set<string>();
+    const key = (who: number, at: number): string => `${who}@${at.toFixed(2)}`;
+    for (let fr = 0; fr < RAID_SECONDS * 60; fr++) {
+      const f = scene.fight(fr / 60);
+      for (const b of f.blows) {
+        const k = key(b.who, b.at);
+        struck.add(k);
+        if (f.numbers.some((n) => Math.abs(n.at - b.at) < 1e-6 && n.foe === b.foe))
+          shown.set(k, (shown.get(k) ?? 0) + 1);
+      }
+    }
+    for (const [who, at] of NUMBERED) {
+      const k = key(who, at);
+      expect(struck.has(k), `blow ${k} struck`).toBe(true);
+      expect(shown.get(k) ?? 0, `blow ${k} numbered`).toBeGreaterThan(0);
+    }
   });
 });
