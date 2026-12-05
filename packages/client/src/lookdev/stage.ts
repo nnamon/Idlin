@@ -119,7 +119,7 @@ export interface Corners {
   /**
    * From the march to the break the clock is not drawn and the slip holds the
    * shield (docs/art.md, section 11): each post's lamp, lit or dark, in order
-   * round the foot from the far side clockwise, and the lamps lost a minute.
+   * round the foot from the far side clockwise, and the pool's loss a minute in percent.
    */
   shield?: { lit: readonly boolean[]; loss: number };
   /** The part of the cycle gone, 0 to 1; the dial's wedge. */
@@ -337,12 +337,12 @@ export function clockText(seconds: number): string {
 const LAMP_ACCENT = 0xf6cf6a;
 
 /**
- * Lamps lost a minute as the corner sets it: a negative number to one place, or 0.0. The minus is
- * an en dash: the faces have no minus sign (U+2212).
+ * The pool's loss a minute as the corner sets it: a negative whole percent of the full pool, or 0%.
+ * The minus is an en dash: the faces have no minus sign (U+2212).
  */
 export function lossText(loss: number): string {
-  const v = Math.round(Math.max(0, loss) * 10) / 10;
-  return v === 0 ? "0.0" : `–${v.toFixed(1)}`;
+  const v = Math.round(Math.max(0, loss));
+  return v === 0 ? "0%" : `–${v}%`;
 }
 
 /** The shield's slip: its size and the two numbers it sets. */

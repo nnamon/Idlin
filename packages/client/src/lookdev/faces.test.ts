@@ -38,7 +38,8 @@ describe("lettering widths without a browser", () => {
   });
 
   it("set the shield's loss in a character the face has", () => {
-    expect(lossText(12.04)).toBe("–12.0");
-    expect(glyphsOf("roman", lossText(12.04))).not.toContain(-1);
+    expect(lossText(12.4)).toBe("–12%");
+    expect(lossText(0.4)).toBe("0%");
+    expect(glyphsOf("roman", lossText(12.4))).not.toContain(-1);
   });
 });

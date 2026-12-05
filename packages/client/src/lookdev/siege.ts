@@ -298,14 +298,15 @@ export function arcStateAt(sh: Shield, t: number): ("rest" | "lit" | "dark")[] {
   return sh.posts.map((p, k) => (t < p.lightAt ? "rest" : lit[k] ? "lit" : "dark"));
 }
 
-/** Lamps lit at `t` by their conditions alone, the lighting run aside. */
-const litBySchedule = (sh: Shield, t: number): number =>
-  t >= BREAK ? 0 : sh.posts.filter((p) => p.darkAt > t).length;
-
-/** Lamps lost a minute at the rate of the last six seconds. */
-export function lossAt(sh: Shield, t: number): number {
-  if (t < LIGHT || t >= BREAK) return 0;
-  return ((litBySchedule(sh, Math.max(LIGHT, t - 6)) - litBySchedule(sh, t)) * 60) / 6;
+/**
+ * The pool's loss a minute, in percent of the full pool, at the rate of the last six seconds (of
+ * the time since the lamps were lit, before that). The lamps don't measure the pool: a post goes
+ * dark when its own condition runs out (decision 0036).
+ */
+export function lossAt(sh: Shield, places: Place[], t: number): number {
+  if (t <= LIGHT || t >= BREAK) return 0;
+  const from = Math.max(LIGHT, t - 6);
+  return ((poolAt(sh, places, from) - poolAt(sh, places, t)) * 100 * 60) / (t - from);
 }
 
 // ---------------------------------------------------------------- the horde on the shield
@@ -1837,7 +1838,7 @@ function siege(count: 15 | 150): LandingScene {
         gone: 1,
         horn: 1,
         late: false,
-        shield: { lit: litAt(sh, t), loss: lossAt(sh, t) },
+        shield: { lit: litAt(sh, t), loss: lossAt(sh, places, t) },
       };
     // From the break the clock comes back, counting to lift-off thirty seconds on, in red-brown.
     return {
@@ -1869,7 +1870,7 @@ function siege(count: 15 | 150): LandingScene {
       posts: sh.posts.length,
       lit: lit.filter(Boolean).length,
       litPosts: lit.flatMap((on, k) => (on ? [k] : [])),
-      loss: Math.round(lossAt(sh, t) * 10) / 10,
+      loss: Math.round(lossAt(sh, places, t)),
       pool: Math.round(poolAt(sh, places, t) * 1000) / 1000,
       brutes: t < BREAK + 1 ? m(mass.brutes) : [],
       elites: t < BREAK + 1 ? m(mass.elites) : [],

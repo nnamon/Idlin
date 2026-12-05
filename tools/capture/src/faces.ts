@@ -158,7 +158,7 @@ const numbers = Array.from({ length: 1000 }, (_, i) => String(i));
 // clock, the landing card's head and lines, and the labels under the clock.
 const corners = new Set<string>(["landing", "march", "lift-off", "shield"]);
 corners.add("packs ×2").add("rares +40%");
-for (let i = 0; i <= 999; i++) corners.add(lossText(i / 10));
+for (let i = 0; i <= 999; i++) corners.add(lossText(i));
 for (let s = 0; s < 600; s++) corners.add(clockText(s));
 for (const size of ["Small", "Medium", "Large"])
   for (let low = 1; low <= 90; low += 7) corners.add(`${size} ${low}–${low + 45}`);

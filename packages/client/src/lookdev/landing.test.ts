@@ -422,7 +422,7 @@ describe("what a frame letters", () => {
     /^\d+$/.test(s) ||
     /^\d+:\d\d$/.test(s) ||
     /^\d+\/\d+$/.test(s) ||
-    /^(–\d+\.\d|0\.0)$/.test(s) ||
+    /^(–\d+%|0%)$/.test(s) ||
     s.split(" ").every((w) => labels.has(w) || /^(\d+|\d+–\d+|×\d+|\+\d+%|[A-H])$/.test(w));
 
   it(
@@ -1078,7 +1078,7 @@ describe("the shield in the siege", () => {
     expect(poolAt(sh, places, BREAK)).toBe(0);
   });
 
-  it("puts the lamps lit and their loss a minute in the corner, with no clock from the march to the break", () => {
+  it("puts the lamps lit and the pool's loss a minute in the corner, with no clock from the march to the break", () => {
     const scene = siege();
     const surface = recorder();
     const d = new Draw(surface);
@@ -1086,7 +1086,10 @@ describe("the shield in the siege", () => {
     d.reset();
     scene.draw(d, 28);
     expect(surface.words.has("9/18")).toBe(true);
-    expect([...surface.words].some((w) => /^–\d+\.\d$/.test(w))).toBe(true);
+    // The pool's loss over the last six seconds, a minute, in whole percent of the full pool.
+    const loss = ((poolAt(sh, places, 22) - poolAt(sh, places, 28)) * 100 * 60) / 6;
+    expect(loss).toBeGreaterThan(1);
+    expect(surface.words.has(`–${Math.round(loss)}%`)).toBe(true);
     expect([...surface.words].some((w) => /^\d+:\d\d$/.test(w))).toBe(false);
     const before = recorder();
     scene.draw(new Draw(before), 1);
