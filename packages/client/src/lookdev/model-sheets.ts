@@ -23,6 +23,8 @@ import type { Scene } from "./scenes.ts";
 /** Sheet units drawn at a pixel each: the citizen at 200 px to the top of its head. */
 const BIG = CITIZEN_TALL;
 const LANDING = 40;
+/** The citizen's height that draws its head 9 px across, as aboard on the wide frame. */
+const ABOARD_9 = (CITIZEN_TALL * 9) / 78;
 /** The deck's moment (the deck scene's first still), its crew, and open planks by the near rail. */
 const DECK_T = 2.2;
 const DECK_CREW = 15;
@@ -141,14 +143,23 @@ function shotPage(d: Draw): void {
     label(d, `${p}, ${tool}`, xs[i] as number, 362);
     drawSheetCitizen(d, c, p, tool, xs[i] as number, 680, BIG, 1, true);
   });
-  label(d, "aboard: the head and hat alone, at 120 px and at 40 px, colour and black", 560, 746);
+  label(
+    d,
+    "aboard: head, hat and collar, at 120 px, at 40 px and with a 9 px head, colour and black",
+    560,
+    746,
+  );
   for (let h = 0; h < 4; h++) {
     const c = who(50 + h, h);
     drawAboard(d, c, 110 + h * 200, 930, 120, 1);
     drawAboard(d, c, 110 + h * 200 + 95, 930, 120, 1, true);
     drawAboard(d, c, 910 + h * 60, 930, LANDING, 1);
     drawAboard(d, c, 910 + h * 60 + 28, 930, LANDING, 1, true);
+    drawAboard(d, c, 910 + h * 60, 1010, ABOARD_9, 1);
+    drawAboard(d, c, 910 + h * 60 + 22, 1010, ABOARD_9, 1, true);
   }
+  // Six of them side by side, 12 px apart, as a row aboard on the wide frame.
+  for (let i = 0; i < 6; i++) drawAboard(d, who(56 + i), 1170 + i * 12, 1010, ABOARD_9, 1);
   label(d, "at landing size: the four shots by hat, then black", 1500, 746);
   list.forEach(([p, tool], i) => {
     const x = 1210 + i * 115;

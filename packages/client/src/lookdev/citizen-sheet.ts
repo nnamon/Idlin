@@ -134,7 +134,7 @@ const SLING_HUNG: Grip = { turn: 2.6, after: "nearArm", drawing: "carried" };
  * by its grip pointing forward and down, the pot and the sling hung from the hand.
  */
 const CARRIED: Frame["grips"] = {
-  bow: { turn: 1.95, after: "farHand" },
+  bow: { dx: 22, turn: 1.85, after: "nearArm", drawing: "carried" },
   pot: POT_HUNG,
   sling: SLING_HUNG,
 };
@@ -169,9 +169,10 @@ function pose(f: Frame): Pose {
     shape("cloak", "fill", "cloak", f.cloak, { line: true }),
     shadeShape("shade", f.shade, 1),
     shadeShape("shadeBack", f.shadeBack, -1),
+    // The near arm's top is tucked under the head, so the chin's line runs whole over it.
+    shape("nearArm", "fill", "cloak", arm(nsx, nsy, nex, ney, nhx, nhy, 18), { line: true }),
     shape("head", "fill", "skin", `c ${hx} ${hy} 39 14`, { line: true }),
     shape("eye", "spot", "ink", `c ${hx + ex} ${hy + ey} 6.5 8 8`),
-    shape("nearArm", "fill", "cloak", arm(nsx, nsy, nex, ney, nhx, nhy, 18), { line: true }),
     shape("nearHand", "fill", "skin", `c ${nhx} ${nhy} 11 10`, { line: true }),
   ];
   const anchors: Record<string, Anchor> = {
@@ -243,7 +244,9 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
     armF: [-26, -112, -56, -98, -40, -78],
     tool: [Math.PI, "nearArm"],
     // The bow leant forward, clear of the head and the brim.
-    grips: { bow: { turn: 0.55, after: "nearArm" } },
+    // The pot hung from the hand by its rim, out past the cloak, its flame well under the chin
+    // and the brim.
+    grips: { bow: { turn: 0.55, after: "nearArm" }, pot: { ...POT_HUNG, dx: 10 } },
   }),
   // The blade held behind, its point down near the ground, the head up, looking about.
   rest: pose({
@@ -263,6 +266,9 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
       ...CARRIED,
       bow: { turn: 2.25, after: "farHand" },
       pot: { ...POT_HUNG, dx: 2, dy: 54 },
+      // The sling trailed from the hand behind, as the blade is, its pouch out past the cloak's
+      // back edge.
+      sling: { turn: -2.1, after: "nearArm" },
     },
   }),
   // The walk is one step in four drawings, the body tipped 10 degrees and the blade carried low
@@ -327,7 +333,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
     shadeBack: "-46 -80, -50 -32!, -8 -29, -14 -54, -32 -78",
     near: "12 -38!, 28 -38!, 46 -12, 58 -9, 62 0!, 32 0!",
     far: "-38 -38!, -22 -38!, -34 -12, -24 -9, -20 0!, -52 0!",
-    armN: [-14, -104, -46, -118, -62, -152],
+    armN: [-14, -98, -48, -112, -62, -152],
     armF: [-24, -104, 16, -98, 50, -104],
     tool: [-0.75, "farHand"],
   }),
@@ -400,7 +406,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
     // the ground, the pot standing clear of the face.
     grips: {
       bow: { x: 104, y: -12, turn: -Math.PI / 2, after: "farHand" },
-      pot: { x: 142, y: 4, turn: 0, after: "nearHand" },
+      pot: { x: 176, y: 4, turn: 0, after: "nearHand" },
       sling: { turn: 1.79, after: "nearArm" },
     },
     shadow: [-32, 92, ...FALL],
@@ -451,7 +457,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
     shadeBack: "-38 -92, -44 -37!, -4 -33, -10 -58, -26 -88",
     near: "12 -42!, 28 -42!, 42 -12, 54 -9, 58 0!, 26 0!",
     far: "-30 -42!, -14 -42!, -28 -12, -18 -9, -14 0!, -46 0!",
-    armN: [14, -114, -20, -118, -54, -126],
+    armN: [20, -110, -18, -112, -54, -122],
     armF: [-20, -114, 40, -122, 90, -124],
     tool: [0.3, "nearArm"],
     grips: { bow: { x: 92, y: -124, turn: 0.02, after: "farHand" } },
@@ -465,11 +471,11 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
     shadeBack: "-46 -84, -40 -30!, 0 -33, -10 -56, -32 -82",
     near: "14 -40!, 30 -40!, 46 -12, 58 -9, 62 0!, 30 0!",
     far: "-32 -40!, -16 -40!, -30 -12, -20 -9, -16 0!, -48 0!",
-    armN: [0, -112, -34, -112, -66, -118],
+    armN: [0, -104, -34, -106, -66, -116],
     armF: [-26, -108, 10, -110, 42, -116],
     tool: [-1.2, "nearArm"],
     grips: {
-      pot: { turn: -0.7, after: "nearArm" },
+      pot: { turn: -0.95, after: "nearArm" },
       sling: { turn: -1.1, after: "nearArm", drawing: "whirl" },
     },
   }),
@@ -486,8 +492,8 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
     armF: [0, -104, -26, -92, -48, -80],
     tool: [0.9, "nearArm"],
     grips: {
-      pot: { turn: 0.9, after: "nearArm" },
-      sling: { turn: 1.1, after: "nearArm", drawing: "whirl" },
+      pot: { turn: 0.9, after: "eye" },
+      sling: { turn: 1.1, after: "eye", drawing: "whirl" },
     },
   }),
 };
@@ -555,6 +561,14 @@ export const TOOLS: Readonly<Record<ToolName, Readonly<Record<string, Pose>>>> =
   bow: {
     held: toolPose([
       shape("bow", "fill", "wood", "-6 -70!, 10 -60, 20 0, 10 60, -6 70!, 0 56, 8 0, 0 -56"),
+      shape("string", "form", "ink", "-3 -68, -10 0, -3 68"),
+      shape("grip", "spot", "ink", "6 -10!, 18 -10!, 18 10!, 6 10!"),
+    ]),
+    // Carried across the front: the held bow with its own line, so the limb over the cloak shows.
+    carried: toolPose([
+      shape("bow", "fill", "wood", "-6 -70!, 10 -60, 20 0, 10 60, -6 70!, 0 56, 8 0, 0 -56", {
+        line: true,
+      }),
       shape("string", "form", "ink", "-3 -68, -10 0, -3 68"),
       shape("grip", "spot", "ink", "6 -10!, 18 -10!, 18 10!, 6 10!"),
     ]),
@@ -634,12 +648,21 @@ export function citizenShapes(name: CitizenPose, hat: number, tool: ToolName | n
   return assemble(p, parts, anchors);
 }
 
+/** How deep the collar aboard shows under the chin: 4 px on a head 9 px across. */
+export const COLLAR_DEEP = (4 / 9) * 78;
+
 /**
- * A citizen aboard, seen over the rail: its head and hat alone, the bottom of the head at the
- * origin, drawn at the scale of a whole citizen.
+ * A citizen aboard, seen over the rail: its head and hat alone over a collar in the cloak's
+ * colour, the bottom of the head at the origin, drawn at the scale of a whole citizen.
  */
 export const ABOARD: Pose = {
   shapes: [
+    shape(
+      "collar",
+      "fill",
+      "cloak",
+      `-28 -24, 28 -24, 46 -4, 50 ${COLLAR_DEEP}!, -50 ${COLLAR_DEEP}!, -46 -4`,
+    ),
     shape("head", "fill", "skin", "c 0 -39 39 14", { line: true }),
     shape("eye", "spot", "ink", "c 20 -38 6.5 8 8"),
   ],
@@ -683,7 +706,10 @@ export function drawSheetCitizen(
   );
 }
 
-/** A citizen aboard: head and hat, the bottom of the head at (x, y), for a citizen `px` tall. */
+/**
+ * A citizen aboard: head, hat and collar, the bottom of the head at (x, y) and the collar below
+ * it, for a citizen `px` tall. A head 9 px across is `px` = 200 × 9 / 78, about 23.
+ */
 export function drawAboard(
   d: Draw,
   who: CitizenLook,

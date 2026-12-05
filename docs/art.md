@@ -554,12 +554,12 @@ of it shown the larger it is.
 Height is from the feet to the top of the head. The hat stands above that.
 The size goes by where a citizen is. The landing's size does not change it.
 
-| Size           | Where                                                                                           | Height at 1920                      | What is drawn                                                                                                                                                                             |
-| -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Landing (far)  | out on any landing, from the reveal to the march; the widened transit frame with over 40 aboard | 40 px                               | the sheet's ten shapes with its hat and tool, in one 2 px contour; both arms and both legs are filled shapes, and the eye is drawn                                                        |
-| Siege (mid)    | the frame closed on the shield; the deck when full; the widened frame, 40 aboard or fewer       | 54 to 80 px (59 to 68 in the siege) | adds the cloak pattern                                                                                                                                                                    |
-| Deck (near)    | the deck in ordinary transit with 40 aboard or fewer                                            | 96 to 120 px                        | adds form lines, the mark on the cloak, death patches, kit detail, an expression                                                                                                          |
-| Aboard, landed | on the deck while the frame holds the whole landing                                             | a head 9 px across                  | a paper head with its contour, the hat in its colour and a collar 4 px deep in the cloak's colour. No body, arms or weapon. It stands where the simulation has it, two to a tile at most. |
+| Size           | Where                                                                                           | Height at 1920                      | What is drawn                                                                                                                                                                                                              |
+| -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Landing (far)  | out on any landing, from the reveal to the march; the widened transit frame with over 40 aboard | 40 px                               | the sheet's ten shapes with its hat and tool, in one 2 px contour; both arms and both legs are filled shapes, and the eye is drawn                                                                                         |
+| Siege (mid)    | the frame closed on the shield; the deck when full; the widened frame, 40 aboard or fewer       | 54 to 80 px (59 to 68 in the siege) | adds the cloak pattern                                                                                                                                                                                                     |
+| Deck (near)    | the deck in ordinary transit with 40 aboard or fewer                                            | 96 to 120 px                        | adds form lines, the mark on the cloak, death patches, kit detail, an expression                                                                                                                                           |
+| Aboard, landed | on the deck while the frame holds the whole landing                                             | a head 9 px across                  | a paper head with its contour and its eye, 2 px across or more, the hat in its colour and a collar 4 px deep in the cloak's colour. No body, arms or weapon. It stands where the simulation has it, two to a tile at most. |
 
 - **A citizen's height comes from the camera** while the frame moves and
   wherever the frame is not holding a whole landing. Between two columns it
@@ -611,7 +611,7 @@ The citizen's sheet has these drawings, by name:
 - hit, stoop and down;
 - the bow's pair, draw and loose, and the thrower's pair for the pot and the
   sling, wind and throw;
-- the head and hat alone, for a citizen aboard on the wide frame.
+- the head, hat and collar, for a citizen aboard on the wide frame.
 
 The haul bundle, the cloak pattern and the hat's height and bands are parts
 on the sheet, and they are not drawn yet. The other states in the list above
@@ -1762,11 +1762,11 @@ Soft:
 
 ### What meets this today
 
-The citizen was checked by the art director on #557, 5 December 2026, at
+The citizen was checked by the art director on #557 and #578, 5 December 2026, at
 240 px and at landing size, in colour and in black: the 18 drawings of
 section 5, the four hats, and the blade, bow, pot and sling, drawn from
-`lookdev/citizen-sheet.ts`. All are signed but three carried drawings, which
-#559 redraws: the sling at rest, and the pot on stoop and on shift. At 120 px
+`lookdev/citizen-sheet.ts`. All are signed, and so is the head aboard with its
+collar, at 120 px, at 40 px and with a head 9 px across. At 120 px
 on the deck the sheet citizen is not yet finished; #560 draws that size. The
 monsters and places were checked on the model sheet test round on #543, the
 same day, and are on a mockup branch. `main` still draws bodies with
@@ -1775,24 +1775,25 @@ on the live screen draws from the citizen sheet yet. The sheet builds (#551
 monsters, #552 places, trees and rocks) redraw every drawing below that is not
 signed.
 
-| Drawing                               | 240 px            | Landing size       | What decided it                                                                                                                                         |
-| ------------------------------------- | ----------------- | ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Citizen, idle: stand, shift, rest     | signed            | signed             | Hat, head, eye, cloak and feet are separate reads at 40 px, in colour and in black. Every pose has a flat shadow falling to the lower right.            |
-| Citizen, the four walk drawings       | signed            | signed             | The blade is carried clear of the head.                                                                                                                 |
-| Citizen, coil, contact, follow, guard | signed            | signed             | The arm and blade are clear of the hat and the head in black. Contact's back leg, lean and reach read in black at 40 px.                                |
-| Citizen, hit, stoop, down             | signed            | signed             | Nothing is under the ground line on stoop or down. Stoop puts a second hand on the ground.                                                              |
-| Citizen, draw, loose, wind, throw     | signed            | signed             | The drawn bow has an arrow, a spike with a barb in black at 40 px. The loosed bow has none.                                                             |
-| The four hats                         | signed            | signed             | Every hat can be named in every pose in black. The cowl's fold and the pointed hat's band read at both sizes.                                           |
-| Bow, pot, sling carried               | signed, bar three | signed, bar three  | Carried on stand, rest, the walk, stoop and down, clear of every head and hat. Not signed: the sling at rest, and the pot on stoop and on shift (#559). |
-| Hound, stand                          | signed            | signed             | A dog at 25 px in all three inks.                                                                                                                       |
-| Hound, stalk                          | signed            | signed             | Low and long with the head down.                                                                                                                        |
-| Hound, lunge                          | no                | no                 | Four parallel sticks for legs, and ears, mane and jaw in one cluster.                                                                                   |
-| Brute, stand                          | signed            | signed             | Belly off the ground, the forearm in black, a row of teeth. It holds in rest ink.                                                                       |
-| Brute, rear                           | no                | no                 | The spine is upright and the two forelimbs are one black mass. It breaks section 6.                                                                     |
-| Swarm of nine                         | signed            | signed, as a heap  | One ring round the shared outline, and the citizen inside can be found. A single mite is not signed.                                                    |
-| Den                                   | signed, two fixes | signed, two fixes  | The mouth reads from across the plate. The tufts over the mouth and the ruled base go (section 8).                                                      |
-| Pile                                  | no                | no                 | Nothing in it says scrap to take. Redrawn as a heap of things a citizen would carry off.                                                                |
-| Pines                                 | no                | signed as a family | Each reads as a pine at landing size and stays behind a citizen at 40% ink. At 240 px they have no hand in them.                                        |
+| Drawing                               | 240 px            | Landing size                  | What decided it                                                                                                                                                                                                                                               |
+| ------------------------------------- | ----------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Citizen, idle: stand, shift, rest     | signed            | signed                        | Hat, head, eye, cloak and feet are separate reads at 40 px, in colour and in black. Every pose has a flat shadow falling to the lower right.                                                                                                                  |
+| Citizen, the four walk drawings       | signed            | signed                        | The blade is carried clear of the head.                                                                                                                                                                                                                       |
+| Citizen, coil, contact, follow, guard | signed            | signed                        | The arm and blade are clear of the hat and the head in black. Contact's back leg, lean and reach read in black at 40 px.                                                                                                                                      |
+| Citizen, hit, stoop, down             | signed            | signed                        | Nothing is under the ground line on stoop or down. Stoop puts a second hand on the ground.                                                                                                                                                                    |
+| Citizen, draw, loose, wind, throw     | signed            | signed                        | The drawn bow has an arrow, a spike with a barb in black at 40 px. The loosed bow has none.                                                                                                                                                                   |
+| The four hats                         | signed            | signed                        | Every hat can be named in every pose in black. The cowl's fold and the pointed hat's band read at both sizes.                                                                                                                                                 |
+| Bow, pot, sling carried               | signed            | signed                        | Carried on stand, shift, rest, the walk, stoop and down, clear of every head and hat. Rest's sling trails behind the body on its cord, and the pot stands ahead of the hands on stoop. In black at 40 px the carried bow is a prong ahead of the body (#579). |
+| Aboard: head, hat and collar          | signed            | signed, also with a 9 px head | The collar shows the cloak's colour 4 px deep at the shoulders. Six heads 12 px apart can each be found by hat and collar. The eye on the 9 px head is under 2 px (#579).                                                                                     |
+| Hound, stand                          | signed            | signed                        | A dog at 25 px in all three inks.                                                                                                                                                                                                                             |
+| Hound, stalk                          | signed            | signed                        | Low and long with the head down.                                                                                                                                                                                                                              |
+| Hound, lunge                          | no                | no                            | Four parallel sticks for legs, and ears, mane and jaw in one cluster.                                                                                                                                                                                         |
+| Brute, stand                          | signed            | signed                        | Belly off the ground, the forearm in black, a row of teeth. It holds in rest ink.                                                                                                                                                                             |
+| Brute, rear                           | no                | no                            | The spine is upright and the two forelimbs are one black mass. It breaks section 6.                                                                                                                                                                           |
+| Swarm of nine                         | signed            | signed, as a heap             | One ring round the shared outline, and the citizen inside can be found. A single mite is not signed.                                                                                                                                                          |
+| Den                                   | signed, two fixes | signed, two fixes             | The mouth reads from across the plate. The tufts over the mouth and the ruled base go (section 8).                                                                                                                                                            |
+| Pile                                  | no                | no                            | Nothing in it says scrap to take. Redrawn as a heap of things a citizen would carry off.                                                                                                                                                                      |
+| Pines                                 | no                | signed as a family            | Each reads as a pine at landing size and stays behind a citizen at 40% ink. At 240 px they have no hand in them.                                                                                                                                              |
 
 On the same round's still of the whole landing, the rest of the plate:
 

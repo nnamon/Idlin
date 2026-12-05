@@ -5,6 +5,7 @@ import {
   CITIZEN_POSES,
   CITIZEN_TALL,
   type CitizenPose,
+  COLLAR_DEEP,
   citizenPalette,
   citizenShapes,
   drawSheetCitizen,
@@ -43,6 +44,30 @@ describe("the citizen's sheet", () => {
       expect(across, name).toBeGreaterThanOrEqual(15);
       expect(CITIZEN_TALL / ((across / AT40) as number)).toBeCloseTo(2.5, 0);
     }
+  });
+
+  it("tucks the near arm's top under the head in every pose", () => {
+    // Laid before the head, so the chin's line runs whole over the arm and no knot of three
+    // lines closes under it; the hand is laid after, so it stays in front.
+    for (const name of CITIZEN_POSES) {
+      const order = CITIZEN[name].shapes.map((s) => s.name);
+      expect(order.indexOf("nearArm"), name).toBeLessThan(order.indexOf("head"));
+      expect(order.indexOf("nearHand"), name).toBeGreaterThan(order.indexOf("head"));
+    }
+  });
+
+  it("puts a collar aboard 4 px deep under a 9 px head, in the cloak's colour, under the head", () => {
+    const collar = ABOARD.shapes.find((s) => s.name === "collar") as Shape;
+    const head = ABOARD.shapes.find((s) => s.name === "head") as Shape;
+    expect(collar.slot).toBe("cloak");
+    expect(ABOARD.shapes.indexOf(collar)).toBeLessThan(ABOARD.shapes.indexOf(head));
+    // The head is 78 units across; drawn 9 px across, the collar's bottom is 4 px under the chin.
+    const lowest = Math.max(...collar.pts.filter((_, i) => i % 2 === 1));
+    expect(lowest * (9 / 78)).toBeCloseTo(4, 5);
+    expect(lowest).toBe(COLLAR_DEEP);
+    // Wider than the head, so it shows each side of the chin.
+    const xs = collar.pts.filter((_, i) => i % 2 === 0);
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(78);
   });
 
   it("keeps the shade inside the cloak and on its lower right in both facings", () => {
@@ -131,10 +156,11 @@ describe("the carried tools", () => {
   };
   const by = (shapes: readonly Shape[], n: string) => shapes.find((s) => s.name === n) as Shape;
 
-  it("keeps each tool 2 px clear of the head and of every hat, standing and walking", () => {
+  it("keeps each tool 2 px clear of the head and of every hat, standing, walking and stooped", () => {
     // 10 units is 2 px at 40 px: paper or cloak between the tool's contour and the head's.
     const cases: [CitizenPose, ToolName][] = CARRIED.flatMap((p) => OTHER.map((t) => [p, t]));
-    cases.push(["shift", "bow"]);
+    cases.push(["shift", "bow"], ["shift", "pot"], ["shift", "sling"]);
+    cases.push(["stoop", "pot"], ["stoop", "sling"]);
     for (const [p, tool] of cases)
       for (let hat = 0; hat < 4; hat++) {
         const [tools, body] = split(p, hat, tool);
@@ -177,6 +203,41 @@ describe("the carried tools", () => {
         // 15 units is 3 px at 40 px.
         expect(out, `${p} hat ${hat}`).toBeGreaterThanOrEqual(15);
       }
+  });
+
+  it("hangs rest's sling pouch 3 px outside the body, above the feet", () => {
+    for (let hat = 0; hat < 4; hat++) {
+      const [tools, body] = split("rest", hat, "sling");
+      const solid = body.filter((s) => s.role === "fill" || s.role === "spot");
+      const pouch = by(tools, "pouch");
+      const outside = (x: number, y: number): number =>
+        Math.min(...solid.map((s) => (inside(s.pts, x, y) ? 0 : gapTo(s.pts, x, y))));
+      let out = 0;
+      for (const [x, y] of edgePoints(pouch.pts)) out = Math.max(out, outside(x, y));
+      // 15 units is 3 px at 40 px, so the pouch is a bump on the outline, in black too.
+      expect(out, `hat ${hat}`).toBeGreaterThanOrEqual(15);
+      // And its middle is off the cloak, so its line goes most of the way round.
+      const [x0, y0, x1, y1] = box(pouch.pts);
+      expect(outside((x0 + x1) / 2, (y0 + y1) / 2), `hat ${hat}`).toBeGreaterThan(0);
+      expect(y1, `hat ${hat}`).toBeLessThan(0);
+    }
+  });
+
+  it("stands the stooped pot 5 px out from the face and every hat", () => {
+    // The paper between the face and the pot stays open to the page, so no pocket closes there.
+    for (let hat = 0; hat < 4; hat++) {
+      const [tools, body] = split("stoop", hat, "pot");
+      const head = CITIZEN.stoop.anchors.head;
+      const near = body.filter((s) => hatNames.has(s.name) || s.name === "head");
+      let gap = Infinity;
+      for (const t of tools)
+        for (const [x, y] of edgePoints(t.pts)) {
+          gap = Math.min(gap, Math.hypot(x - (head?.x ?? 0), y - (head?.y ?? 0)) - 39);
+          for (const h of near) gap = Math.min(gap, inside(h.pts, x, y) ? 0 : gapTo(h.pts, x, y));
+        }
+      // 25 units is 5 px at 40 px.
+      expect(gap, `hat ${hat}`).toBeGreaterThanOrEqual(25);
+    }
   });
 
   it("lays each tool on the ground on stoop and down, the pot clear of the body", () => {
