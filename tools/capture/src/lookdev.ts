@@ -61,6 +61,9 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   "art-c": { stills: [14], burst: 14, clip: [13, 15, 10] },
   "art-b-beasts": { stills: [1], burst: 1, clip: [0, 1, 10] },
   "art-b-figures": { stills: [1], burst: 1, clip: [0, 1, 10] },
+  // Mockup hack (#543, second round): the test sheet's three pages, and B with the sheets.
+  sheet543: { stills: [0.5, 1.5, 2.5, 3.5], burst: 0.5, clip: [0, 4, 2] },
+  "art-s": { stills: [14], burst: 14, clip: [13, 15, 10] },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);

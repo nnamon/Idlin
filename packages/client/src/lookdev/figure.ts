@@ -8,7 +8,8 @@ import { identity } from "../identity.ts";
 import { CONTOUR, type Draw, FORM, HAIR, INK, PAPER, shade } from "./draw.ts";
 import { clamp, hash, lerp } from "./geom.ts";
 import { usernameOf } from "./names.ts";
-import { ART } from "./mock.ts";
+import { ART, sheets } from "./mock.ts";
+import { sheetCitizen } from "./drawsheet543.ts";
 
 export const TOOLS = [
   "blade",
@@ -307,6 +308,11 @@ export function drawCitizen(
   size: number,
   detail: number,
 ): void {
+  // Mock (#543, second round): the citizen from its model sheet.
+  if (sheets()) {
+    sheetCitizen(d, look, p, x, y, size);
+    return;
+  }
   const mid = clamp(detail);
   const near = clamp(detail - 1);
   const u = size / 3;

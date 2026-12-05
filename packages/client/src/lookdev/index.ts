@@ -85,7 +85,8 @@ export async function runLookdev(params: URLSearchParams, frame: HTMLElement): P
 
   const paper = makePaper();
   // Mockup hack (#543): the three art stills draw on Canvas 2D, which C's pictures need.
-  const artMock = (params.get("lookdev") ?? "").startsWith("art-");
+  const artMock =
+    (params.get("lookdev") ?? "").startsWith("art-") || params.get("lookdev") === "sheet543";
   if (params.get("lookdev") === "art-c") await loadSprites();
   const held = holdSurface(canvas, params.get("renderer") ?? (artMock ? "canvas" : null), {
     gl: (c) => new GlSurface(c, paper),

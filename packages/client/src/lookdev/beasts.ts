@@ -10,7 +10,8 @@ import { clamp, lerp, mix, smooth } from "./geom.ts";
 import { coreOf } from "./heap.ts";
 import { ringed } from "./ring.ts";
 import { castShadow } from "./stage.ts";
-import { ART, MOCK } from "./mock.ts";
+import { ART, MOCK, sheets } from "./mock.ts";
+import { sheetBrute, sheetHound, sheetSwarm } from "./drawsheet543.ts";
 
 /**
  * The monsters' red (docs/art.md, section 3): the ring round a monster that has seen a citizen,
@@ -200,6 +201,16 @@ export function drawSwarm(
     const m = mites[i] as Mite;
     if (ringOf(m.wake ?? 2).weight === 0) quiet.push(m);
     else awake.push(m);
+  }
+  if (sheets()) {
+    // The quiet ones as one drawing at the wake of the most awake of them, then the awake ones in one ring.
+    let rest = 0;
+    for (const m of quiet) rest = Math.max(rest, m.wake ?? 2);
+    if (quiet.length > 0) sheetSwarm(d, quiet, size, rest, 0);
+    let wake = 0;
+    for (const m of awake) wake = Math.max(wake, m.wake ?? 2);
+    if (awake.length > 0) sheetSwarm(d, awake, size, wake, ringOf(wake).strength);
+    return;
   }
   if (outline) heapShadow(d, quiet, size);
   if (quiet.length === count) {
@@ -464,6 +475,10 @@ export function drawHound(
   build: number,
   seed: number,
 ): void {
+  if (sheets()) {
+    sheetHound(d, x, y, size, p, build, ringOf(redWake(p)).strength);
+    return;
+  }
   inRing(d, redWake(p), () => houndBody(d, x, y, size, p, build, seed));
 }
 
@@ -892,6 +907,10 @@ export function drawBrute(
   p: BeastPose,
   seed: number,
 ): void {
+  if (sheets()) {
+    sheetBrute(d, x, y, size, p, ringOf(redWake(p)).strength);
+    return;
+  }
   inRing(d, redWake(p), () => bruteBody(d, x, y, size, p, seed));
 }
 

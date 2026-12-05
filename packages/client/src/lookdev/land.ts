@@ -12,7 +12,8 @@ import { clamp, easeOutBack, hash, lerp, mix, noise1, noise2, rng, spline } from
 import { BACK, castShadow, OXIDE, SHADOW, UP } from "./stage.ts";
 import { BRASS, IRON, TIMBER } from "./topcity.ts";
 import { drawMass, drawThingAt, type Mass, type Reveal, SHOWN, VALE_COLOURS } from "./vale.ts";
-import { ART, MOCK, U } from "./mock.ts";
+import { ART, MOCK, sheets, U } from "./mock.ts";
+import { sheetDen, sheetPile } from "./drawsheet543.ts";
 import { drawMockMasses, insideMass, type MockMass, mockMasses } from "./mockground.ts";
 
 const { GROUND, GROWTH, GROWTH_DEEP, WATER, ROCK, STONE, FLOWER } = VALE_COLOURS;
@@ -1321,7 +1322,8 @@ export function drawShadows(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): vo
   }
   for (const p of L.pockets) {
     const shown = r.ink(p.x, p.y);
-    if (shown <= 0.01) continue;
+    // Mock (#543, second round): a den and a pile carry their own hard shadow.
+    if (shown <= 0.01 || sheets()) continue;
     d.strength = strength * shown;
     const sx = v.ox + p.x * v.T;
     const sy = v.oy + p.y * v.T;
@@ -1405,7 +1407,8 @@ export function standingItems(
           if (shown <= 0.01) return;
           const strength = d.strength;
           // Mock (#543): in B places sit back with the map, at about 60%.
-          d.strength = strength * clamp(shown * 2) * (ART !== "A" ? 0.6 : 1);
+          const sheet = sheets() && (p.kind === "den" || y !== p.y || x !== p.x);
+          d.strength = strength * clamp(shown * 2) * (ART !== "A" && !sheet ? 0.6 : 1);
           stand();
           d.move(x, y / UP);
           d.scale(1, rise());
@@ -1415,12 +1418,14 @@ export function standingItems(
         },
       });
     };
-    if (p.kind === "den") thing(p.x, p.y, () => drawDen(d, p.build, p.level * 13));
+    // Mock (#543, second round): a den and a pile from their model sheets, at full strength.
+    if (p.kind === "den")
+      thing(p.x, p.y, () => (sheets() ? sheetDen(d, 4.8 * v.T, p.build) : drawDen(d, p.build, p.level * 13)));
     else if (p.kind === "chest") thing(p.x, p.y, () => drawChest(d, p.n * 7, opened(p)));
     else if (p.kind === "seam") thing(p.x, p.y, () => drawThingAt(d, 9, 2.2, p.n * 31));
     else if (p.kind === "nest") thing(p.x, p.y, () => drawThingAt(d, 13, 2.4, p.n * 31));
     for (const [i, [hx, hy]] of p.heaps.entries())
-      thing(hx, hy, () => drawScrapHeap(d, p.n * 17 + i * 5, i));
+      thing(hx, hy, () => (sheets() ? sheetPile(d, 2.9 * v.T, i) : drawScrapHeap(d, p.n * 17 + i * 5, i)));
   }
   return items;
 }

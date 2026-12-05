@@ -8,6 +8,7 @@ import { hash, noise1, noise2, rng } from "./geom.ts";
 import type { Pocket } from "./land.ts";
 import { ART, MOCK, U } from "./mock.ts";
 import { SPRITES } from "./art543.ts";
+import { sheetPine } from "./drawsheet543.ts";
 
 export interface MockMass {
   kind: "wood" | "ridge";
@@ -274,6 +275,17 @@ export function insideMass(m: MockMass, x: number, y: number, pad = 0): boolean 
 
 /** The masses, in the ground layer, under a transform already scaled to units. */
 export function drawMockMasses(d: Draw, masses: readonly MockMass[]): void {
+  if (ART === "S") {
+    drawMassesB(
+      d,
+      masses.filter((m) => m.kind === "ridge"),
+    );
+    drawWoodsS(
+      d,
+      masses.filter((m) => m.kind === "wood"),
+    );
+    return;
+  }
   if (ART === "B") {
     drawMassesB(d, masses);
     return;
@@ -545,6 +557,61 @@ function drawMassesB(d: Draw, masses: readonly MockMass[]): void {
     }
   }
   d.weightScale = weight;
+  d.strength = strength;
+}
+
+/**
+ * Mock (#543, second round): a wood is its wash with pines from the model sheet standing in it:
+ * three rows along its near edge, clumps inside with about half the wash bare. No canopy outline.
+ * Units are 1.5 tiles; a pine is 36 px for the tallest build, about two and a half tiles.
+ */
+function drawWoodsS(d: Draw, masses: readonly MockMass[]): void {
+  const strength = d.strength;
+  for (const m of masses) {
+    const p = m.pts;
+    const n = p.length / 2;
+    d.strength = strength;
+    d.wash(p, GROWTH, 0.46, true);
+    const trees: [number, number, number][] = [];
+    const taken = (x: number, y: number): boolean =>
+      trees.some(([tx, ty]) => Math.abs(tx - x) < 0.62 && Math.abs(ty - y) < 0.34);
+    // The near edge: outline points with the wood above them and none below.
+    for (let i = 0; i < n; i++) {
+      const x = p[i * 2] as number;
+      const y = p[i * 2 + 1] as number;
+      if (!pointAbove(p, x, y) || pointBelow(p, x, y)) continue;
+      for (let row = 0; row < 3; row++) {
+        const jx = x + (hash(m.seed, i, row) - 0.5) * 0.3 + (row % 2) * 0.25;
+        const jy = y - 0.12 - row * 0.42 + (hash(m.seed, i, row + 7) - 0.5) * 0.12;
+        if (!insideMass(m, jx, jy) || taken(jx, jy)) continue;
+        trees.push([jx, jy, hash(m.seed, i, row + 13)]);
+      }
+    }
+    // Clumps inside.
+    let x0 = 1e9;
+    let y0 = 1e9;
+    let x1 = -1e9;
+    let y1 = -1e9;
+    for (let i = 0; i < n; i++) {
+      x0 = Math.min(x0, p[i * 2] as number);
+      x1 = Math.max(x1, p[i * 2] as number);
+      y0 = Math.min(y0, p[i * 2 + 1] as number);
+      y1 = Math.max(y1, p[i * 2 + 1] as number);
+    }
+    let row = 0;
+    for (let y = y0 + 0.5; y < y1; y += 0.4, row++)
+      for (let x = x0 + 0.3 + (row % 2) * 0.25; x < x1; x += 0.5) {
+        const jx = x + (hash(m.seed, Math.round(x * 13), Math.round(y * 17)) - 0.5) * 0.25;
+        const jy = y + (hash(m.seed + 1, Math.round(x * 13), Math.round(y * 17)) - 0.5) * 0.15;
+        if (!insideMass(m, jx, jy) || dist(p, jx, jy) < 0.35) continue;
+        if (noise2(jx * 0.55, jy * 0.55, m.seed) < 0.68) continue;
+        if (taken(jx, jy)) continue;
+        trees.push([jx, jy, hash(m.seed, Math.round(jx * 7), Math.round(jy * 5))]);
+      }
+    trees.sort((a, b) => a[1] - b[1]);
+    for (const [x, y, h] of trees)
+      sheetPine(d, x, y, 36 * (0.82 + h * 0.18), Math.floor(h * 997) % 8, h > 0.5, 0.4);
+  }
   d.strength = strength;
 }
 

@@ -42,7 +42,10 @@ export function setMock(key: MockKey): void {
  * it is, "B" the code-drawn figures and ground reworked, "C" drawn art from
  * freely licensed files where there is any.
  */
-export type ArtKey = "A" | "B" | "C";
+export type ArtKey = "A" | "B" | "C" | "S";
+
+/** Mockup hack (#543, second round): B's still with bodies, places and trees from the model sheets. */
+export const sheets = (): boolean => ART === "S";
 
 export let ART: ArtKey = "A";
 

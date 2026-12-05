@@ -14,6 +14,7 @@ import { shieldLevelsSheet, siege150Scene, siegeScene } from "./siege.ts";
 import type { PlacedTag } from "./stage.ts";
 import { decksideScene } from "./voyage.ts";
 import { type ArtKey, type MockKey, setArt, setMock } from "./mock.ts";
+import { sheet543 } from "./sheet543.ts";
 
 /** Mockup hack (#523): the expedition at the new landing scale. */
 const mock = (key: MockKey) => (): Scene => {
@@ -87,6 +88,9 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
     setArt("B");
     return figuresSheet();
   },
+  // Mockup hack (#543, second round): the model sheets, and B's still with them dropped in.
+  sheet543: sheet543,
+  "art-s": art("S"),
 };
 
 export const SCENES = Object.keys(MAKERS);
