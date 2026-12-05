@@ -36,3 +36,20 @@ export let MOCK: Mock | null = null;
 export function setMock(key: MockKey): void {
   MOCK = MOCKS[key];
 }
+
+/**
+ * Mockup hack for #543 (not for main): mockup A drawn three ways. "A" is A as
+ * it is, "B" the code-drawn figures and ground reworked, "C" drawn art from
+ * freely licensed files where there is any.
+ */
+export type ArtKey = "A" | "B" | "C";
+
+export let ART: ArtKey = "A";
+
+export function setArt(key: ArtKey): void {
+  ART = key;
+}
+
+/** Line weight by distance in B and C: thinner toward the top of the frame, heavier toward the foot. */
+export const farWeight = (y: number): number =>
+  ART === "A" ? 1 : 0.78 + 0.36 * Math.min(1, Math.max(0, (y - 60) / 960));

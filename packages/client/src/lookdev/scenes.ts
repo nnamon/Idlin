@@ -13,11 +13,18 @@ import { beastsSheet, figuresSheet, scaleSheet } from "./sheets.ts";
 import { shieldLevelsSheet, siege150Scene, siegeScene } from "./siege.ts";
 import type { PlacedTag } from "./stage.ts";
 import { decksideScene } from "./voyage.ts";
-import { type MockKey, setMock } from "./mock.ts";
+import { type ArtKey, type MockKey, setArt, setMock } from "./mock.ts";
 
 /** Mockup hack (#523): the expedition at the new landing scale. */
 const mock = (key: MockKey) => (): Scene => {
   setMock(key);
+  return expeditionScene();
+};
+
+/** Mockup hack (#543): mockup A drawn three ways. */
+const art = (key: ArtKey) => (): Scene => {
+  setMock("A");
+  setArt(key);
   return expeditionScene();
 };
 
@@ -69,6 +76,17 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   "mock-b": mock("B"),
   "mock-c": mock("C"),
   "mock-d": mock("D"),
+  "art-a": art("A"),
+  "art-b": art("B"),
+  "art-c": art("C"),
+  "art-b-beasts": () => {
+    setArt("B");
+    return beastsSheet();
+  },
+  "art-b-figures": () => {
+    setArt("B");
+    return figuresSheet();
+  },
 };
 
 export const SCENES = Object.keys(MAKERS);

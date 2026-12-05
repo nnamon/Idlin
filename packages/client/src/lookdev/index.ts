@@ -6,6 +6,7 @@
 // drawing. With `&capture` the page draws only when told to, so the capture
 // tool can take any moment of a scene.
 
+import { loadSprites } from "./art543.ts";
 import { holdSurface } from "./hold.ts";
 import { makePaper } from "./paper.ts";
 import { makeScene, type Probe, SCENES } from "./scenes.ts";
@@ -83,7 +84,10 @@ export async function runLookdev(params: URLSearchParams, frame: HTMLElement): P
   addEventListener("resize", fit);
 
   const paper = makePaper();
-  const held = holdSurface(canvas, params.get("renderer"), {
+  // Mockup hack (#543): the three art stills draw on Canvas 2D, which C's pictures need.
+  const artMock = (params.get("lookdev") ?? "").startsWith("art-");
+  if (params.get("lookdev") === "art-c") await loadSprites();
+  const held = holdSurface(canvas, params.get("renderer") ?? (artMock ? "canvas" : null), {
     gl: (c) => new GlSurface(c, paper),
     flat: (c) => new CanvasSurface(c, paper),
     fresh: (c) => {

@@ -4,9 +4,10 @@
 // Drawn in the ground layer, the line at 45% ink.
 
 import { CONTOUR, type Draw, FORM, INK } from "./draw.ts";
-import { hash, noise1, rng } from "./geom.ts";
+import { hash, noise1, noise2, rng } from "./geom.ts";
 import type { Pocket } from "./land.ts";
-import { MOCK, U } from "./mock.ts";
+import { ART, MOCK, U } from "./mock.ts";
+import { SPRITES } from "./art543.ts";
 
 export interface MockMass {
   kind: "wood" | "ridge";
@@ -216,7 +217,8 @@ function scallop(ring: number[], seed: number): number[] {
     let s = carry;
     while (s < l) {
       even.push(x0 + ((x1 - x0) * s) / l, y0 + ((y1 - y0) * s) / l);
-      s += 1.0 + hash(seed, even.length) * 0.5;
+      // Mock (#543): B and C lay the canopy's lobes about a tile across, not two.
+      s += ART === "A" ? 1.0 + hash(seed, even.length) * 0.5 : 0.5 + hash(seed, even.length) * 0.35;
     }
     carry = s - l;
   }
@@ -272,6 +274,14 @@ export function insideMass(m: MockMass, x: number, y: number, pad = 0): boolean 
 
 /** The masses, in the ground layer, under a transform already scaled to units. */
 export function drawMockMasses(d: Draw, masses: readonly MockMass[]): void {
+  if (ART === "B") {
+    drawMassesB(d, masses);
+    return;
+  }
+  if (ART === "C") {
+    drawMassesC(d, masses);
+    return;
+  }
   const toned = MOCK?.toned ?? false;
   const strength = d.strength;
   for (const m of masses) {
@@ -432,4 +442,196 @@ function shadeOf(pts: number[], k: number): number[] {
     out.push(inner[i * 2] as number, inner[i * 2 + 1] as number);
   }
   return out;
+}
+
+/**
+ * Mock (#543): B's masses. A wood is one lumpy outline with lobes about a tile across, one flat
+ * wash, crown arcs in clumps inside it with bare wash between, trunk ticks in runs along its near
+ * edge, and a copse or two of tile-sized trees outside that edge. A ridge is a crest line with
+ * hachures in runs of five to twelve and gaps between the runs. No hatching for tone.
+ */
+function drawMassesB(d: Draw, masses: readonly MockMass[]): void {
+  const strength = d.strength;
+  const weight = d.weightScale;
+  d.weightScale = 0.8;
+  for (const m of masses) {
+    const p = m.pts;
+    const n = p.length / 2;
+    if (m.kind === "wood") {
+      d.strength = strength;
+      d.wash(p, GROWTH, 0.46, true);
+      // Crowns inside, in clumps.
+      let x0 = 1e9;
+      let y0 = 1e9;
+      let x1 = -1e9;
+      let y1 = -1e9;
+      for (let i = 0; i < n; i++) {
+        x0 = Math.min(x0, p[i * 2] as number);
+        x1 = Math.max(x1, p[i * 2] as number);
+        y0 = Math.min(y0, p[i * 2 + 1] as number);
+        y1 = Math.max(y1, p[i * 2 + 1] as number);
+      }
+      d.strength = strength * 0.38;
+      let row = 0;
+      for (let y = y0 + 0.5; y < y1; y += 0.5, row++) {
+        for (let x = x0 + 0.4 + (row % 2) * 0.33; x < x1; x += 0.66) {
+          const jx = x + (hash(m.seed, Math.round(x * 13), Math.round(y * 17)) - 0.5) * 0.3;
+          const jy = y + (hash(m.seed + 1, Math.round(x * 13), Math.round(y * 17)) - 0.5) * 0.2;
+          if (!insideMass(m, jx, jy) || dist(p, jx, jy) < 0.55) continue;
+          if (noise2(jx * 0.5, jy * 0.5, m.seed) < 0.47) continue;
+          const r = 0.26 + hash(m.seed, Math.round(jx * 7), Math.round(jy * 5)) * 0.08;
+          d.curve(
+            [jx - r, jy + 0.04, jx - r * 0.7, jy - r * 0.7, jx, jy - r, jx + r * 0.75, jy - r * 0.6, jx + r, jy + 0.06],
+            FORM,
+            m.seed + Math.round(jx * 31 + jy * 7),
+          );
+        }
+      }
+      d.strength = strength * LINE;
+      d.curve(p, CONTOUR, m.seed, true);
+      // Trunk ticks in runs along the near edge, and a copse or two below it.
+      let copses = 0;
+      for (let i = 0; i < n; i += 3) {
+        const x = p[i * 2] as number;
+        const y = p[i * 2 + 1] as number;
+        if (!pointAbove(p, x, y) || pointBelow(p, x, y)) continue;
+        if (noise1(i / 7, m.seed + 3) < -0.15) continue;
+        const h = 0.28 + hash(m.seed, i) * 0.1;
+        d.strength = strength * LINE;
+        d.line(x + 0.05, y + 0.02, x + 0.07, y + h, FORM, m.seed * 7 + i);
+        if (copses < 2 && hash(m.seed, i, 9) < 0.16) {
+          copses++;
+          const k = 3 + Math.floor(hash(m.seed, i, 10) * 4);
+          for (let t = 0; t < k; t++) {
+            const tx = x + (t - k / 2) * 0.5 + (hash(m.seed, i, t) - 0.5) * 0.3;
+            const ty = y + 0.75 + (hash(m.seed, i, t + 20) - 0.3) * 0.7;
+            const r = 0.26 + hash(m.seed, i, t + 40) * 0.08;
+            d.strength = strength;
+            d.wash(d.round(tx, ty - r, r, r * 0.92, 9, m.seed + t), GROWTH, 0.5, true);
+            d.strength = strength * LINE;
+            d.curve(d.round(tx, ty - r, r, r * 0.92, 9, m.seed + t), FORM, m.seed + i * 5 + t, true);
+            d.line(tx + 0.03, ty - 0.02, tx + 0.04, ty + 0.3, FORM, m.seed + i * 9 + t);
+          }
+        }
+      }
+    } else {
+      const f = m.fall as number[];
+      d.strength = strength * LINE;
+      d.curve(p, CONTOUR, m.seed);
+      // Hachures in runs, with gaps between the runs and uneven spacing in them.
+      let s = 0.4;
+      let k = 0;
+      while (s < n - 1.4) {
+        const runLen = 5 + Math.floor(hash(m.seed, k) * 8);
+        for (let q = 0; q < runLen && s < n - 1.4; q++) {
+          const i = Math.floor(s);
+          const w = s - i;
+          const u = s / (n - 1);
+          const len =
+            (0.55 + 0.6 * Math.sin(Math.PI * u) ** 0.6) * (0.85 + hash(m.seed, Math.round(s * 9)) * 0.3);
+          const x = (p[i * 2] as number) * (1 - w) + (p[i * 2 + 2] as number) * w;
+          const y = (p[i * 2 + 1] as number) * (1 - w) + (p[i * 2 + 3] as number) * w;
+          const fan = (u - 0.5) * 0.5;
+          const f0x = f[i * 2] as number;
+          const f0y = f[i * 2 + 1] as number;
+          const fx = f0x * Math.cos(fan) - f0y * Math.sin(fan);
+          const fy = f0x * Math.sin(fan) + f0y * Math.cos(fan);
+          d.line(x + fx * 0.1, y + fy * 0.1, x + fx * len, y + fy * len, FORM, m.seed + Math.round(s * 9));
+          s += 0.28 + hash(m.seed, Math.round(s * 11)) * 0.22;
+        }
+        s += 0.9 + hash(m.seed, k, 3) * 1.2;
+        k++;
+      }
+    }
+  }
+  d.weightScale = weight;
+  d.strength = strength;
+}
+
+/**
+ * Mock (#543): C's masses, from Kenney's Cartography Pack (CC0) where it has a piece. A wood is
+ * B's wash with pine stamps over it in clumps, a ridge a chain of mountain and rock stamps along
+ * its crest, a copse a few single pines. Each stamp is the file's line art re-inked in sepia.
+ */
+function stamp(d: Draw, name: string, x: number, y: number, size: number, alpha: number, flip = false): void {
+  const img = SPRITES.get(name);
+  if (!img) return;
+  const k = size / 128;
+  const h = img.height * k;
+  d.push();
+  d.move(x, y);
+  if (flip) d.scale(-1, 1);
+  // The files stand on a foot 7 px above their bottom edge, centred.
+  d.image(img, -64 * k, -h + 7 * k, 128 * k, h, alpha);
+  d.pop();
+}
+
+const PINES = ["treePine", "treePineLarge", "treePine", "treePines", "treePinesSmall"] as const;
+const PEAKS = ["rocksMountain", "rocksA", "rocksTall", "rocksB", "rocks"] as const;
+
+function drawMassesC(d: Draw, masses: readonly MockMass[]): void {
+  const strength = d.strength;
+  for (const m of masses) {
+    const p = m.pts;
+    const n = p.length / 2;
+    if (m.kind === "wood") {
+      d.strength = strength;
+      d.wash(p, GROWTH, 0.42, true);
+      let x0 = 1e9;
+      let y0 = 1e9;
+      let x1 = -1e9;
+      let y1 = -1e9;
+      for (let i = 0; i < n; i++) {
+        x0 = Math.min(x0, p[i * 2] as number);
+        x1 = Math.max(x1, p[i * 2] as number);
+        y0 = Math.min(y0, p[i * 2 + 1] as number);
+        y1 = Math.max(y1, p[i * 2 + 1] as number);
+      }
+      // Rows top to bottom, so a nearer stamp is laid over the one behind it.
+      let row = 0;
+      for (let y = y0 + 0.9; y < y1 + 0.2; y += 0.78, row++) {
+        for (let x = x0 + 0.3 + (row % 2) * 0.55; x < x1; x += 1.1) {
+          const jx = x + (hash(m.seed, Math.round(x * 13), Math.round(y * 17)) - 0.5) * 0.35;
+          const jy = y + (hash(m.seed + 1, Math.round(x * 13), Math.round(y * 17)) - 0.5) * 0.2;
+          if (!insideMass(m, jx, jy - 0.2)) continue;
+          const edge = dist(p, jx, jy) < 0.9;
+          if (!edge && noise2(jx * 0.45, jy * 0.45, m.seed) < 0.36) continue;
+          const pick = PINES[Math.floor(hash(m.seed, Math.round(jx * 7), Math.round(jy * 5)) * PINES.length)] as string;
+          const size = (pick === "treePines" || pick === "treePinesSmall" ? 2.0 : 1.75) * (0.85 + hash(m.seed, Math.round(jx * 3), 2) * 0.3);
+          stamp(d, pick, jx, jy, size, 1, hash(m.seed, Math.round(jx * 5), 4) < 0.5);
+        }
+      }
+      // A copse or two of single pines below the near edge.
+      let copses = 0;
+      for (let i = 0; i < n && copses < 2; i += 3) {
+        const x = p[i * 2] as number;
+        const y = p[i * 2 + 1] as number;
+        if (!pointAbove(p, x, y) || pointBelow(p, x, y)) continue;
+        if (hash(m.seed, i, 9) >= 0.16) continue;
+        copses++;
+        const k = 3 + Math.floor(hash(m.seed, i, 10) * 4);
+        for (let t = 0; t < k; t++) {
+          const tx = x + (t - k / 2) * 0.5 + (hash(m.seed, i, t) - 0.5) * 0.3;
+          const ty = y + 0.9 + (hash(m.seed, i, t + 20) - 0.3) * 0.7;
+          stamp(d, t % 3 === 2 ? "bush" : "treePine", tx, ty, 1.6, 1, t % 2 === 1);
+        }
+      }
+    } else {
+      // Peaks along the crest, about one and a half units apart.
+      let s = 0.6;
+      let k = 0;
+      while (s < n - 1) {
+        const i = Math.floor(s);
+        const w = s - i;
+        const x = (p[i * 2] as number) * (1 - w) + (p[i * 2 + 2] as number) * w;
+        const y = (p[i * 2 + 1] as number) * (1 - w) + (p[i * 2 + 3] as number) * w;
+        const u = s / (n - 1);
+        const size = 2.0 + 0.9 * Math.sin(Math.PI * u) ** 0.7;
+        stamp(d, PEAKS[Math.floor(hash(m.seed, k) * PEAKS.length)] as string, x, y + 0.5, size, 0.95, hash(m.seed, k, 2) < 0.5);
+        s += 1.7 + hash(m.seed, k, 3) * 0.6;
+        k++;
+      }
+    }
+  }
+  d.strength = strength;
 }

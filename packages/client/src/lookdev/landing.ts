@@ -116,7 +116,10 @@ import {
 import { measure } from "./surface.ts";
 import { drawTopCity, type TopCity } from "./topcity.ts";
 import { type Reveal, SHOWN } from "./vale.ts";
-import { MOCK, U } from "./mock.ts";
+import { ART, farWeight, MOCK, U } from "./mock.ts";
+
+/** Mock (#543): B and C draw a citizen on the landing with its mid-size parts. */
+const detailOut = (px: number): number => (ART === "A" ? detailFor(px) : Math.max(1, detailFor(px)));
 
 /** Sizes on a landing at its own scale, in frame pixels. */
 export interface Sizes {
@@ -1521,7 +1524,7 @@ export function landingScene(s: Stage): LandingScene {
               0.3,
             );
           }
-          drawCitizen(d, plan.look, p, o.x, o.y, f.size, detailFor(f.size));
+          drawCitizen(d, plan.look, p, o.x, o.y, f.size, detailOut(f.size));
           const pen =
             s.pennants?.[o.i] ?? s.pennantsFrom?.find((q) => q.who === o.i && q.at <= t)?.rarity;
           if (pen !== undefined) {
@@ -1571,12 +1574,57 @@ export function landingScene(s: Stage): LandingScene {
       rings.push(...out);
       return out;
     };
+    // Mock (#543): in B and C a hound standing on another is drawn a body's length back from it,
+    // and a little lower, so the pack can be counted. Only the drawing moves.
+    const spread = new Map<number, [number, number]>();
+    if (ART !== "A") {
+      // What is laid: x, y, half width, half depth. Citizens first, so nothing lands on one.
+      const laid: [number, number, number, number][] = m.out.map((o) => [
+        o.x,
+        o.y,
+        f.size * 0.3,
+        f.size * 0.18,
+      ]);
+      const hs = s.sizes.hound * f.scale;
+      const FAN = [
+        [0, 0],
+        [-0.3, 1.25],
+        [-0.3, -1.25],
+        [-0.9, 2.5],
+        [-0.9, -2.5],
+        [-1.6, 1.0],
+        [-1.6, -1.0],
+        [-1.2, 3.6],
+        [-1.2, -3.6],
+      ] as const;
+      const plans = [...feed.monsters(t)]
+        .filter((q) => q.kind !== MITE && q.body.act !== ACT.hidden && q.body.act !== ACT.dead)
+        .sort((a, b) => (b.kind === BRUTE ? 1 : 0) - (a.kind === BRUTE ? 1 : 0));
+      for (const plan of plans) {
+        const w = (plan.kind === HOUND ? 1.1 : 1.3) * (plan.kind === HOUND ? hs : s.sizes.brute * f.scale * 0.6);
+        const dep = w * 0.45;
+        const x0 = f.sx(plan.body.x);
+        const y0 = f.sy(plan.body.y);
+        const face = plan.body.face || 1;
+        let x = x0;
+        let y = y0;
+        for (const [fx, fy] of FAN) {
+          x = x0 + face * fx * hs;
+          y = y0 + fy * hs;
+          if (!laid.some(([lx, ly, lw, ld]) => Math.abs(lx - x) < lw + w && Math.abs(ly - y) < ld + dep))
+            break;
+        }
+        laid.push([x, y, w, dep]);
+        spread.set(plan.id, [x - x0, y - y0]);
+      }
+    }
     feed.monsters(t).forEach((plan) => {
       const j = plan.id;
       const b = plan.body;
       if (b.act === ACT.hidden) return;
-      const sx = f.sx(b.x);
-      const sy = f.sy(b.y);
+      const [mx, my] = spread.get(j) ?? [0, 0];
+      const sx = f.sx(b.x) + mx;
+      const sy = f.sy(b.y) + my;
       const dead = b.act === ACT.dead;
       if (plan.kind === MITE) {
         if (dead) return;
@@ -1768,7 +1816,9 @@ export function landingScene(s: Stage): LandingScene {
     }
     items.sort((a, b) => a.y - b.y);
     for (const item of items) {
+      d.weightScale = Number.isNaN(item.x) ? 1 : farWeight(f.sy(item.y));
       item.draw();
+      d.weightScale = 1;
       for (const box of item.covers?.() ?? []) marks.push({ kind: "body", box, ellipse: false });
     }
 

@@ -55,6 +55,12 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   "mock-b": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
   "mock-c": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
   "mock-d": { stills: [14, 21], burst: 14, clip: [13, 15, 10] },
+  // Mockup hack (#543): mockup A drawn three ways, at the same moment.
+  "art-a": { stills: [14], burst: 14, clip: [13, 15, 10] },
+  "art-b": { stills: [14], burst: 14, clip: [13, 15, 10] },
+  "art-c": { stills: [14], burst: 14, clip: [13, 15, 10] },
+  "art-b-beasts": { stills: [1], burst: 1, clip: [0, 1, 10] },
+  "art-b-figures": { stills: [1], burst: 1, clip: [0, 1, 10] },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);

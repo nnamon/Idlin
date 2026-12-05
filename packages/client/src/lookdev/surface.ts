@@ -76,6 +76,19 @@ export interface Surface {
   keep(name: string, key: readonly number[], draw: () => void): void;
   /** Bare paper over a rectangle, covering what was drawn there. */
   paper(x0: number, y0: number, x1: number, y1: number): void;
+  /**
+   * Mockup hack (#543): a picture drawn into the rectangle (x, y, w, h) under the transform
+   * (a, b, c, d, e, f). Canvas 2D only; WebGL draws nothing.
+   */
+  image?(
+    img: CanvasImageSource,
+    m: readonly number[],
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    alpha: number,
+  ): void;
   /** Ends the frame: the paper's grain over everything, and the hour's cast. */
   end(cast: number): void;
   /** Waits for the frame to be drawn, for timing. */
@@ -1106,6 +1119,24 @@ export class GlSurface implements Surface {
 export class CanvasSurface implements Surface {
   readonly kind = "canvas";
   vertices = 0;
+
+  image(
+    img: CanvasImageSource,
+    m: readonly number[],
+    x: number,
+    y: number,
+    w: number,
+    h: number,
+    alpha: number,
+  ): void {
+    const ctx = this.ctx;
+    ctx.save();
+    ctx.setTransform(m[0] ?? 1, m[1] ?? 0, m[2] ?? 0, m[3] ?? 1, m[4] ?? 0, m[5] ?? 0);
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingQuality = "high";
+    ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+  }
   private ctx: CanvasRenderingContext2D;
   private readonly frame: CanvasRenderingContext2D;
   private readonly styles = new Map<number, string>();

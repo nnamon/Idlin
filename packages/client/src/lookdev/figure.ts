@@ -8,6 +8,7 @@ import { identity } from "../identity.ts";
 import { CONTOUR, type Draw, FORM, HAIR, INK, PAPER, shade } from "./draw.ts";
 import { clamp, hash, lerp } from "./geom.ts";
 import { usernameOf } from "./names.ts";
+import { ART } from "./mock.ts";
 
 export const TOOLS = [
   "blade",
@@ -425,10 +426,12 @@ export function drawCitizen(
   // At the far size a rim of bare paper is left round the figure, so it stands
   // clear of grass, ink and other bodies.
   const rim = (pts: number[], rounded: boolean): void => {
-    if (mid >= 1) return;
+    // Mock (#543): B keeps the rim at 40 px, where it draws the mid-size parts.
+    const keep = ART !== "A" && size * d.zoom < 54;
+    if (mid >= 1 && !keep) return;
     const ink = d.ink;
     d.ink = d.ground;
-    d.strength = strength * (1 - mid);
+    d.strength = strength * (keep ? 1 : 1 - mid);
     if (rounded) d.curve(pts, 8, seed + 99, true);
     else d.path(pts, 8, seed + 99, true);
     d.ink = ink;

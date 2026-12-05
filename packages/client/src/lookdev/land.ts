@@ -12,7 +12,7 @@ import { clamp, easeOutBack, hash, lerp, mix, noise1, noise2, rng, spline } from
 import { BACK, castShadow, OXIDE, SHADOW, UP } from "./stage.ts";
 import { BRASS, IRON, TIMBER } from "./topcity.ts";
 import { drawMass, drawThingAt, type Mass, type Reveal, SHOWN, VALE_COLOURS } from "./vale.ts";
-import { MOCK, U } from "./mock.ts";
+import { ART, MOCK, U } from "./mock.ts";
 import { drawMockMasses, insideMass, type MockMass, mockMasses } from "./mockground.ts";
 
 const { GROUND, GROWTH, GROWTH_DEEP, WATER, ROCK, STONE, FLOWER } = VALE_COLOURS;
@@ -1157,6 +1157,15 @@ export function drawGround(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): voi
   }
   // The river.
   const n = L.river.length / 2;
+  // Mock (#543): in B and C the river is narrowed to about two and a half tiles, its banks at 45%.
+  const narrow = ART !== "A";
+  const bankInk = narrow ? 0.45 : 1;
+  const banks = (side: number[]): number[] =>
+    narrow
+      ? side.map((v, k) => lerp(L.river[k] as number, v, 0.55))
+      : side;
+  const Lleft = banks(L.left);
+  const Lright = banks(L.right);
   for (let i = 0; i + 4 < n; i += 4) {
     const mx = L.river[(i + 2) * 2] as number;
     const my = L.river[(i + 2) * 2 + 1] as number;
@@ -1165,33 +1174,33 @@ export function drawGround(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): voi
     if (ink <= 0.01) continue;
     const quad: number[] = [];
     for (let j = i; j <= i + 4; j++)
-      quad.push(L.left[j * 2] as number, L.left[j * 2 + 1] as number);
+      quad.push(Lleft[j * 2] as number, Lleft[j * 2 + 1] as number);
     for (let j = i + 4; j >= i; j--)
-      quad.push(L.right[j * 2] as number, L.right[j * 2 + 1] as number);
+      quad.push(Lright[j * 2] as number, Lright[j * 2 + 1] as number);
     d.strength = strength * ink;
     d.fill(quad, d.ground, 1);
     d.strength = strength * flood;
-    d.fill(quad, WATER, 0.7);
+    d.fill(quad, WATER, narrow ? 0.55 : 0.7);
     const deep: number[] = [];
     for (let j = i; j <= i + 4; j++)
       deep.push(
-        lerp(L.left[j * 2] as number, L.right[j * 2] as number, 0.3),
-        lerp(L.left[j * 2 + 1] as number, L.right[j * 2 + 1] as number, 0.3),
+        lerp(Lleft[j * 2] as number, Lright[j * 2] as number, 0.3),
+        lerp(Lleft[j * 2 + 1] as number, Lright[j * 2 + 1] as number, 0.3),
       );
     for (let j = i + 4; j >= i; j--)
       deep.push(
-        lerp(L.left[j * 2] as number, L.right[j * 2] as number, 0.9),
-        lerp(L.left[j * 2 + 1] as number, L.right[j * 2 + 1] as number, 0.9),
+        lerp(Lleft[j * 2] as number, Lright[j * 2] as number, 0.9),
+        lerp(Lleft[j * 2 + 1] as number, Lright[j * 2 + 1] as number, 0.9),
       );
-    d.fill(deep, 0x6f97a3, 0.45);
+    d.fill(deep, 0x6f97a3, narrow ? 0.25 : 0.45);
   }
   for (let i = 0; i + 1 < n; i += 9) {
     const to = Math.min(n - 1, i + 10);
     const ink = r.ink(L.river[i * 2] as number, L.river[i * 2 + 1] as number);
     if (ink <= 0.01) continue;
-    d.strength = strength * ink;
-    d.curve(L.left.slice(i * 2, to * 2 + 2), CONTOUR, 100 + i);
-    d.curve(L.right.slice(i * 2, to * 2 + 2), FORM, 200 + i);
+    d.strength = strength * ink * bankInk;
+    d.curve(Lleft.slice(i * 2, to * 2 + 2), CONTOUR, 100 + i);
+    d.curve(Lright.slice(i * 2, to * 2 + 2), FORM, 200 + i);
   }
   for (let i = 2; i < n - 2; i += 2) {
     const x = L.river[i * 2] as number;
@@ -1200,7 +1209,7 @@ export function drawGround(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): voi
     if (ink <= 0.01) continue;
     const tx = (L.river[i * 2 + 2] as number) - x;
     const ty = (L.river[i * 2 + 3] as number) - y;
-    const side = (hash(i, 93) - 0.5) * 0.8;
+    const side = (hash(i, 93) - 0.5) * (narrow ? 0.4 : 0.8);
     d.strength = strength * 0.7 * ink;
     d.line(
       x - ty * side - tx * 0.5,
@@ -1250,7 +1259,9 @@ export function drawGround(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): voi
   for (const c of L.clumps) {
     const ink = r.ink(c.x, c.y);
     if (ink <= 0.01) continue;
-    d.strength = strength * ink;
+    // Mock (#543): B and C keep under half the ground marks, no flowers, at 45% ink.
+    if (ART !== "A" && (c.kind === 1 || hash(c.seed, 61) > 0.45)) continue;
+    d.strength = strength * ink * (ART !== "A" ? 0.45 : 1);
     if (c.kind === 0) {
       for (let b = 0; b < 3; b++) {
         const lean = (b - 1) * 0.09 + (hash(c.seed, b) - 0.5) * 0.06;
@@ -1300,7 +1311,7 @@ export function drawShadows(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): vo
     d.wash(pts, SHADOW, 0.18, true);
   }
   d.pop();
-  for (const [x, y, kind, size] of L.things) {
+  for (const [x, y, kind, size] of ART === "A" ? L.things : []) {
     const shown = r.ink(x, y);
     if (shown <= 0.01) continue;
     d.strength = strength * shown;
@@ -1365,7 +1376,8 @@ export function standingItems(
       still: () => [],
     });
   }
-  for (const [x, y, kind, size] of L.things) {
+  // Mock (#543): B and C draw no single trees at the figure's scale; B's copses are in the ground.
+  for (const [x, y, kind, size] of ART === "A" ? L.things : []) {
     items.push({
       x,
       y,
@@ -1392,7 +1404,8 @@ export function standingItems(
           const shown = r.ink(x, y);
           if (shown <= 0.01) return;
           const strength = d.strength;
-          d.strength = strength * clamp(shown * 2);
+          // Mock (#543): in B places sit back with the map, at about 60%.
+          d.strength = strength * clamp(shown * 2) * (ART !== "A" ? 0.6 : 1);
           stand();
           d.move(x, y / UP);
           d.scale(1, rise());

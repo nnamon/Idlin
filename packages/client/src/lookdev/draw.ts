@@ -65,6 +65,8 @@ export class Draw {
   f = 0;
   /** The ink in the pen. */
   ink = INK;
+  /** Mockup hack (#543): every stroke's weight is multiplied by this, for line weight by distance. */
+  weightScale = 1;
   /** Everything is drawn this strong: under 1 for things far off or still being inked. */
   strength = 1;
   /** The paper laid under bodies. */
@@ -141,6 +143,7 @@ export class Draw {
     this.e = 0;
     this.f = 0;
     this.saved.length = 0;
+    this.weightScale = 1;
     this.ink = INK;
     this.strength = 1;
     this.ground = PAPER;
@@ -189,6 +192,11 @@ export class Draw {
   }
 
   /** How many frame pixels one unit of the drawing is. */
+  /** Mockup hack (#543): a picture into the local rectangle (x, y, w, h), at this strength. */
+  image(img: CanvasImageSource, x: number, y: number, w: number, h: number, alpha = 1): void {
+    this.surface.image?.(img, [this.a, this.b, this.c, this.d, this.e, this.f], x, y, w, h, alpha * this.strength);
+  }
+
   get zoom(): number {
     return Math.sqrt(Math.abs(this.a * this.d - this.b * this.c));
   }
@@ -233,6 +241,7 @@ export class Draw {
     }
     if (length < 0.5) return;
     // Under a pixel a line breaks into dots: keep it a pixel wide and fainter.
+    weight *= this.weightScale;
     let w = weight;
     let strength = alpha * this.strength;
     if (w < 1.15) {

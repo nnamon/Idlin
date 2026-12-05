@@ -10,7 +10,7 @@ import { clamp, lerp, mix, smooth } from "./geom.ts";
 import { coreOf } from "./heap.ts";
 import { ringed } from "./ring.ts";
 import { castShadow } from "./stage.ts";
-import { MOCK } from "./mock.ts";
+import { ART, MOCK } from "./mock.ts";
 
 /**
  * The monsters' red (docs/art.md, section 3): the ring round a monster that has seen a citizen,
@@ -505,7 +505,7 @@ function houndBody(
     );
   d.scale(size * p.face * p.stretch, size / p.stretch);
   d.shear(-p.hurt * 0.5);
-  const legLen = 0.56 + lanky * 0.1;
+  const legLen = 0.56 + lanky * 0.1 + (ART !== "A" ? 0.14 : 0);
   const top = -(legLen + 0.42) + low;
   const X = (v: number): number => v * reach - p.coil * 0.15 + p.lunge * 0.2;
   // Legs: the far pair first.
@@ -534,7 +534,7 @@ function houndBody(
   leg(X(-0.62), false, true);
   // The tail, carried out behind; it whips when the beast is hit.
   const wag = Math.sin(stride * 0.5 + seed) * 0.08 - p.hurt * 0.3;
-  d.curve(
+  if (ART === "A") d.curve(
     [X(-0.86), top + 0.12, X(-1.3), top + 0.02 + wag, X(-1.62), top + 0.3 + wag * 2],
     CONTOUR,
     seed + 11,
@@ -551,7 +551,67 @@ function houndBody(
     Math.max(0, -p.head) * 0.18 +
     p.rest * 0.12;
   const jaw = p.lunge * 0.16;
-  const body = [
+  // Mock (#543): B's hound has ears, a deep chest, a tucked belly and a brush of a tail.
+  const ear = 0.2 + build * 0.05;
+  const bodyB = [
+    X(-0.95),
+    top + 0.1,
+    X(-0.35),
+    top - 0.02 - heavy * 0.04,
+    X(0.28),
+    top - 0.1 - heavy * 0.12,
+    X(0.6),
+    top - 0.26 + head,
+    X(0.7),
+    top - 0.44 + head,
+    X(0.66 - build * 0.04),
+    top - 0.44 - ear + head,
+    X(0.88),
+    top - 0.48 + head,
+    X(1.0),
+    top - 0.36 + head,
+    X(1.34 + lanky * 0.08),
+    top - 0.2 + head,
+    X(1.5 + lanky * 0.08),
+    top - 0.08 + head - jaw * 0.3,
+    X(1.32),
+    top + 0.06 + head + jaw,
+    X(0.96),
+    top + 0.14 + head + jaw * 0.5,
+    X(0.74),
+    top + 0.3 + head * 0.5,
+    X(0.6),
+    top + 0.56 + heavy * 0.04,
+    X(0.3),
+    top + 0.52,
+    X(-0.05),
+    top + 0.32 - lanky * 0.04,
+    X(-0.55),
+    top + 0.36,
+    X(-0.9),
+    top + 0.36,
+    X(-1.04),
+    top + 0.24,
+  ];
+  if (ART !== "A") {
+    const tail = [
+      X(-0.9),
+      top + 0.06,
+      X(-1.28),
+      top - 0.02 + wag,
+      X(-1.66),
+      top + 0.22 + wag * 2,
+      X(-1.72),
+      top + 0.4 + wag * 2,
+      X(-1.4),
+      top + 0.3 + wag,
+      X(-1.0),
+      top + 0.26,
+    ];
+    d.body(tail, { wash: p.flash ? PAPER : TONE.dark, washAlpha: 0.9 * ink.wash, weight: 0 });
+    d.curve(tail, CONTOUR, seed + 12, true, ink.line);
+  }
+  const body = ART !== "A" ? bodyB : [
     X(-0.92),
     top + 0.14,
     X(-0.3),
@@ -636,12 +696,14 @@ function houndBody(
   }
   // An eye, shut in sleep, and teeth when the jaws open. The eye is red once it is alert; in the
   // horde it is paper on the black mane, and at rest ink on the hide.
+  const eyeX = ART !== "A" ? X(1.08) : X(1.0);
+  const eyeY = (ART !== "A" ? top - 0.26 : top - 0.1) + head;
   if (p.rest > 0.5)
-    d.line(X(0.94), top - 0.08 + head, X(1.08), top - 0.06 + head, FORM, seed + 31, ink.line);
-  else if (redEyes(redWake(p))) d.dot(X(1.0), top - 0.1 + head, Math.max(RED_EYE, px * 0.055), RED);
+    d.line(eyeX - 0.06, eyeY + 0.02, eyeX + 0.08, eyeY + 0.04, FORM, seed + 31, ink.line);
+  else if (redEyes(redWake(p))) d.dot(eyeX, eyeY, Math.max(RED_EYE, px * 0.055), RED);
   else if (ink.black > 0.5 && !p.flash && !p.dead)
-    d.dot(X(1.0), top - 0.1 + head, Math.max(1.3, px * 0.055), PAPER);
-  else d.dot(X(1.0), top - 0.1 + head, Math.max(1.3, px * 0.05), INK, ink.line);
+    d.dot(eyeX, eyeY, Math.max(1.3, px * 0.055), PAPER);
+  else d.dot(eyeX, eyeY, Math.max(1.3, px * 0.05), INK, ink.line);
   if (jaw > 0.04) {
     d.fill(
       [X(1.14), top + 0.1 + head, X(1.36), top + 0.03 + head, X(1.2), top + 0.1 + head + jaw],
