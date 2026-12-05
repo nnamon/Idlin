@@ -5,7 +5,8 @@
 import { rng } from "./geom.ts";
 import { HEIGHT, WIDTH } from "./surface.ts";
 
-export function makePaper(): HTMLCanvasElement {
+/** `pale` is how strong the pale fibres are, 1 as the sheet has always had them. */
+export function makePaper(pale = 1): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -61,7 +62,7 @@ export function makePaper(): HTMLCanvasElement {
     const bend = (random() - 0.5) * 10;
     const light = random() < 0.4;
     ctx.strokeStyle = light
-      ? `rgba(255,251,236,${0.2 + random() * 0.25})`
+      ? `rgba(255,251,236,${(0.2 + random() * 0.25) * pale})`
       : `rgba(150,122,82,${0.05 + random() * 0.09})`;
     ctx.lineWidth = 1 + random() * 1.2;
     ctx.beginPath();

@@ -267,6 +267,12 @@ export interface Stage {
   lift?(id: number, t: number): number;
   /** A drop that has been taken by `t`, by its marker's seed: its pole is down. */
   taken?(seed: number, t: number): boolean;
+  /** The ground, drawn in place of the land's own: for a landing laid out as a country (country.ts). */
+  ground?(d: Draw, v: View): void;
+  /** The city's px a tile as a share of the view's: under 1 draws it smaller against the map. */
+  cityScale?: number;
+  /** More for the probe to report, for the capture's counts. */
+  extra?(t: number): Record<string, unknown>;
 }
 
 export interface Frame {
@@ -766,7 +772,7 @@ export function momentOf(s: Stage, t: number): Moment {
     ...c,
     ox: f.sx(s.land.city.x),
     oy: f.sy(s.land.city.y),
-    T: f.v.T,
+    T: f.v.T * (s.cityScale ?? 1),
     t,
   });
   const labels: number[] = [];
@@ -1286,7 +1292,9 @@ export function landingScene(s: Stage): LandingScene {
     const groundKey = `${idOf(s.land)} ${idOf(r ?? SHOWN)} ${v.ox} ${v.oy} ${v.T} ${strength}`;
     // The layer starts clear, so what a scene drew before the landing (the reveal's land of the
     // march) still shows through it.
-    d.surface.layer("ground", groundKey, () => drawGround(d, s.land, v, r ?? undefined));
+    d.surface.layer("ground", groundKey, () =>
+      s.ground ? s.ground(d, v) : drawGround(d, s.land, v, r ?? undefined),
+    );
 
     // Ink on the ground: stains from before, and what the fighting has spilt. Dry stains are kept
     // as a picture made again four times a second; what is still wet is drawn every frame. The wet
@@ -1493,13 +1501,13 @@ export function landingScene(s: Stage): LandingScene {
     const city = s.city(t);
     items.push({
       x: Number.NaN,
-      y: s.land.city.y + 2.5,
+      y: s.land.city.y + 2.5 * (s.cityScale ?? 1),
       draw: () => {
         const drawn = drawTopCity(d, {
           ...city,
           ox: f.sx(s.land.city.x),
           oy: f.sy(s.land.city.y),
-          T,
+          T: T * (s.cityScale ?? 1),
           t,
         });
         hull = drawn.hull;
@@ -1980,7 +1988,7 @@ export function landingScene(s: Stage): LandingScene {
         monsterPoints,
         pocketPoints: s.land.pockets.flatMap((p) => [m.f.sx(p.x), m.f.sy(p.y)]),
         hull: [m.f.sx(s.land.city.x), m.f.sy(s.land.city.y)] as [number, number],
-        ...(s.siege ? { extra: s.siege.probe(t) } : {}),
+        ...(s.siege ? { extra: s.siege.probe(t) } : s.extra ? { extra: s.extra(t) } : {}),
         numbers: numbers
           .shown(t)
           .map((n) => ({ x: n.x, y: n.y, size: n.size, tx: n.tx, ty: n.ty, value: n.value })),

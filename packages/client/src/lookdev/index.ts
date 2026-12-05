@@ -82,7 +82,8 @@ export async function runLookdev(params: URLSearchParams, frame: HTMLElement): P
   fit();
   addEventListener("resize", fit);
 
-  const paper = makePaper();
+  const scene = makeScene(params.get("lookdev") || "deck");
+  const paper = makePaper(scene.paper?.pale);
   const held = holdSurface(canvas, params.get("renderer"), {
     gl: (c) => new GlSurface(c, paper),
     flat: (c) => new CanvasSurface(c, paper),
@@ -95,7 +96,6 @@ export async function runLookdev(params: URLSearchParams, frame: HTMLElement): P
     },
   });
   document.body.dataset.renderer = held.surface.kind;
-  const scene = makeScene(params.get("lookdev") || "deck");
   const draw = (seconds: number): void => {
     // Between losing the WebGL context and getting it back there is nothing to draw on.
     if (held.lost) return;

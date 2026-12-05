@@ -114,6 +114,26 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "landing-d-x3": [8, 980, 560, 900, 480, 2],
     },
   },
+  // The country and the city with nobody out (#531), and crops of the medium at full size for its
+  // look pass: the upper ford with its path, a ridge with a gap in its hachures, a wood meeting the
+  // rim, the city, the lower ford with both its paths, a path's worn end in open ground, and the
+  // river's lower end at the rim. The corners are for the scene's seed, COUNTRY_SEED.
+  country: {
+    stills: [2],
+    burst: 2,
+    clip: [0, 4, 10],
+    crops: {
+      ford: [1, 150, 150, 640, 360, 1],
+      ridge: [1, 1240, 600, 640, 360, 1],
+      rim: [1, 700, 716, 640, 360, 1],
+      city: [1, 640, 360, 640, 360, 1],
+      "ford-lower": [1, 100, 560, 640, 360, 1],
+      "path-end": [1, 30, 266, 640, 360, 1],
+      "river-end": [1, 200, 720, 640, 360, 1],
+    },
+  },
+  "country-large": { stills: [2], burst: 2, clip: [0, 4, 10] },
+  "country-plan": { stills: [2], burst: 2, clip: [0, 4, 10] },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);

@@ -1,5 +1,6 @@
 // The scenes the look-development page can show, by name.
 
+import { countryScene } from "./countrydraw.ts";
 import { deckScene } from "./deck.ts";
 import type { Draw } from "./draw.ts";
 import {
@@ -42,6 +43,8 @@ export interface Scene {
   draw(d: Draw, t: number): void;
   /** The hour's colour over the whole plate, if not plain daylight. */
   cast?(t: number): number;
+  /** How the sheet is made for this scene: the pale fibres' strength, 1 if not said. */
+  readonly paper?: { readonly pale: number };
   probe?(t: number): Probe;
 }
 
@@ -54,6 +57,11 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   expedition: expeditionScene,
   "expedition-b": expeditionBScene,
   expedition150: expedition150Scene,
+  // The country and the city at the new scale, with nobody out (#531): the medium, the large, and
+  // the medium with its layout marked.
+  country: () => countryScene("Medium"),
+  "country-large": () => countryScene("Large"),
+  "country-plan": () => countryScene("Medium", true),
   siege: siegeScene,
   siege150: siege150Scene,
   "shield-levels": shieldLevelsSheet,

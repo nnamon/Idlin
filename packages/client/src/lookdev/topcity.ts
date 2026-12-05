@@ -40,6 +40,8 @@ export const HULL_DEEP = 1.25;
 export const BELLY_WALK = 0.9;
 export const BELLY_PARKED = 0.5;
 export const MAST_HIGH = 3.5;
+/** On the wide frame the mast stands taller, so its head is over a tile above the far knees. */
+export const WIDE_MAST = 4.6;
 export const MAST_AT = { x: 0.2, y: 0 } as const;
 /** The crow's nest stands low enough that the lookout's hat is under the lantern at the mast's head. */
 export const NEST_HIGH = 1.85;
@@ -370,6 +372,13 @@ export interface TopCity {
   lantern: number;
   /** The guns' bearing in radians in plan, fore then aft, in place of their idle turning. */
   gunAim?: readonly [number, number];
+  /**
+   * The deck on the wide frame (docs/art.md, section 7): each district's floor a tint of the
+   * timber with lines between the rooms, one landmark a district standing above the far rail, the
+   * mast's head the highest point, and no walls, furniture, planks, rail posts, stays, bunting or
+   * lantern glass. The hull's near side and the legs are drawn as always.
+   */
+  wide?: boolean;
   /** More things aboard (boarders, crates), sorted with the crew by hull y. */
   more?: (
     P: (x: number, y: number, z: number) => [number, number],
@@ -439,7 +448,7 @@ function beam(a: [number, number], b: [number, number], wa: number, wb: number):
 type Where = Pick<TopCity, "ox" | "oy" | "T" | "t" | "gait" | "walk" | "settle">;
 
 /** A leg's hip, knee and foot on screen. */
-function legJoints(
+export function legJoints(
   c: Where,
   H: number,
   def: LegDef,
@@ -531,6 +540,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   const H = ride.belly + HULL_DEEP;
   const sway = ride.sway;
   const k = clamp(c.detail);
+  const wide = c.wide === true;
+  const mastHigh = wide ? WIDE_MAST : MAST_HIGH;
   const px = T / 30;
   const P = (x: number, y: number, z: number): [number, number] => [
     c.ox + x * T,
@@ -759,7 +770,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   d.path(inner, FORM, 804, true);
   // Planks run along the hull, with butt joints staggered.
   d.strength = strength * 0.55;
-  for (let y = -2.55; y <= 2.56; y += 0.42) {
+  for (let y = -2.55; y <= 2.56 && !wide; y += 0.42) {
     const reach = Math.max(0, 7.2 - Math.abs(y) * 0.45);
     let x0 = -reach;
     while (x0 < reach) {
@@ -777,6 +788,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   interface Item {
     y: number;
     draw: () => void;
+    /** Drawn on the wide frame too: a district's landmark, or someone aboard. */
+    landmark?: boolean;
   }
   const items: Item[] = [];
   const wallH = lerp(0.35, 0.9, k);
@@ -786,21 +799,26 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     d.fill(f, d.ground, 1);
     d.wash(f, rgb, alpha);
   };
-  floor(ROOMS.engine, 0xb8ad9a, 0.7);
-  floor(ROOMS.forge, mix(OXIDE, PAPER, 0.45), 0.75);
-  floor(ROOMS.bunks, CANVAS, 0.85);
-  floor(ROOMS.galley, mix(BRASS, PAPER, 0.35), 0.7);
-  floor(ROOMS.charts, LAND, 0.6);
-  floor(ROOMS.wheel, shade(TIMBER, 0.12), 0.8);
+  if (wide) drawWideFloors(d, poly, H);
+  else {
+    floor(ROOMS.engine, 0xb8ad9a, 0.7);
+    floor(ROOMS.forge, mix(OXIDE, PAPER, 0.45), 0.75);
+    floor(ROOMS.bunks, CANVAS, 0.85);
+    floor(ROOMS.galley, mix(BRASS, PAPER, 0.35), 0.7);
+    floor(ROOMS.charts, LAND, 0.6);
+    floor(ROOMS.wheel, shade(TIMBER, 0.12), 0.8);
+  }
   // Lamplight on the floors round the fires and the lamps, in three flat steps.
-  for (const [lx, ly, r] of [
-    [-2.55, -2.1, 1.0],
-    [2.4, -1.9, 0.9],
-    [2.9, 1.65, 0.85],
-    [-5.0, 0.2, 0.9],
-    [-2.4, 1.4, 0.8],
-    [5.3, -0.6, 0.75],
-  ] as const) {
+  for (const [lx, ly, r] of wide
+    ? []
+    : ([
+        [-2.55, -2.1, 1.0],
+        [2.4, -1.9, 0.9],
+        [2.9, 1.65, 0.85],
+        [-5.0, 0.2, 0.9],
+        [-2.4, 1.4, 0.8],
+        [5.3, -0.6, 0.75],
+      ] as const)) {
     const [cx, cy] = P(lx, ly, H);
     for (const [k, a] of [
       [1, 0.22],
@@ -815,7 +833,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       );
   }
   // Brick in the forge, grating in the engine room: the floors differ as well as their washes.
-  d.strength = strength * (0.35 + 0.4 * k);
+  d.strength = strength * (0.35 + 0.4 * k) * (wide ? 0 : 1);
   for (let gx = -6.6; gx < -3.8; gx += 0.36) {
     const [ax, ay] = P(gx, -2.2, H);
     const [bx, by] = P(gx, 2.2, H);
@@ -836,6 +854,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     hung: (() => void) | null,
     open = false,
   ): void => {
+    if (wide) return;
     const [x0, y0, x1, y1] = box as [number, number, number, number];
     const farH = open ? Math.min(wallH, 0.35) : wallH;
     items.push({
@@ -1436,17 +1455,39 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   });
   items.push({
     y: 0.05,
+    landmark: true,
     draw: () => {
+      if (wide) {
+        // Face on at the prow, on a short post: a rim, eight spokes with their handles out past
+        // it, and the hub.
+        const W = WIDE_WHEEL;
+        const [wx, wy] = P(W.x, W.y, H + W.z);
+        const r = W.r * T;
+        const [px0, py0] = P(W.x, W.y, H);
+        d.line(px0, py0, wx, wy, CONTOUR, 925);
+        const turn = Math.sin(t * 0.45) * 0.6;
+        for (let i = 0; i < 4; i++) {
+          const a = turn + (i / 4) * Math.PI;
+          const ex = Math.cos(a) * (r + 2.6);
+          const ey = Math.sin(a) * (r + 2.6);
+          d.line(wx - ex, wy - ey, wx + ex, wy + ey, FORM, 921 + i);
+        }
+        d.curve(d.round(wx, wy, r, r, 16).slice(), CONTOUR, 920, true);
+        d.dot(wx, wy, Math.max(2.2, 0.16 * T));
+        return;
+      }
       const [wx, wy] = P(5.65, 0.0, H + 0.45);
       const r = 0.42 * T;
-      d.curve(d.round(wx, wy, r * 0.32, r, 12).slice(), CONTOUR, 920, true);
+      const thin = 0.32;
+      const spoke = 0.42;
+      d.curve(d.round(wx, wy, r * thin, r, 12).slice(), CONTOUR, 920, true);
       const turn = Math.sin(t * 0.45) * 0.6;
       for (let i = 0; i < 4; i++) {
         const a = turn + (i / 4) * Math.PI;
         d.line(
-          wx - Math.cos(a) * r * 0.42,
+          wx - Math.cos(a) * r * spoke,
           wy - Math.sin(a) * r * 1.25,
-          wx + Math.cos(a) * r * 0.42,
+          wx + Math.cos(a) * r * spoke,
           wy + Math.sin(a) * r * 1.25,
           FORM,
           921 + i,
@@ -1518,11 +1559,13 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   });
   items.push({
     y: 1.05,
+    landmark: true,
     draw: () => {
       const hatch = poly([0.45, 0.6, 1.5, 0.6, 1.5, 1.5, 0.45, 1.5], H + 0.05);
       d.fill(hatch, INK, 0.9);
       d.path(hatch, CONTOUR, 955, true);
-      // The crane: a post, a jib that turns, a crate on its line.
+      // The crane: a post, a jib that turns, a crate on its line. The wide frame has its own.
+      if (wide) return;
       const [cx, cy] = P(1.55, 0.55, H);
       const top = P(1.55, 0.55, H + 1.5);
       d.line(cx, cy, top[0], top[1], CONTOUR, 956);
@@ -1542,6 +1585,36 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       });
     },
   });
+  if (wide)
+    items.push({
+      y: WIDE_CRANE.y,
+      landmark: true,
+      draw: () => {
+        // The wide frame's crane (WIDE_CRANE): a post, a jib heeled on it leaning out over the far
+        // rail, a stay from the post's head to the jib's tip, and a crate on the line below it,
+        // swinging a little as the hull breathes.
+        const K = WIDE_CRANE;
+        const foot = P(K.x, K.y, H);
+        const head = P(K.x, K.y, H + K.head);
+        const heel = P(K.x, K.y, H + K.heel);
+        const tip = P(K.tip[0], K.tip[1], H + K.tip[2]);
+        d.line(foot[0], foot[1], head[0], head[1], CONTOUR, 956);
+        d.line(heel[0], heel[1], tip[0], tip[1], CONTOUR, 957);
+        d.line(head[0], head[1], tip[0], tip[1], FORM, 960);
+        const swing = sway * T * 0.3;
+        const drop = (K.drop + 0.04 * Math.sin(t * 0.9)) * UP * T;
+        d.line(tip[0], tip[1], tip[0] + swing, tip[1] + drop, FORM, 958);
+        const lx = tip[0] + swing;
+        const ly = tip[1] + drop;
+        d.body(d.box(lx - (K.load[0] / 2) * T, ly, lx + (K.load[0] / 2) * T, ly + K.load[1] * T), {
+          smooth: false,
+          wash: TIMBER,
+          washAlpha: 0.95,
+          weight: FORM,
+          seed: 959,
+        });
+      },
+    });
   const stores: [number, number, number][] = [
     [-1.0, 2.05, 0],
     [-0.55, 2.2, 1],
@@ -1643,6 +1716,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     const hy = sp.y;
     const z = H + sp.z;
     items.push({
+      landmark: true,
       y: sp.z > 0 ? 0.3 : hy,
       draw: () => {
         const [fx, fy] = P(hx, hy, z);
@@ -1692,16 +1766,17 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   // The mast: up out of the open deck, stays to the corners, the nest, the lantern at its head.
   items.push({
     y: 0.02,
+    landmark: true,
     draw: () => {
       const m0 = P(MAST_AT.x, 0, H);
-      const m1 = P(MAST_AT.x, 0, H + MAST_HIGH);
+      const m1 = P(MAST_AT.x, 0, H + mastHigh);
       d.body(d.round(m0[0], m0[1], 0.32 * T, 0.24 * T, 10), {
         wash: TIMBER,
         washAlpha: 0.9,
         weight: CONTOUR,
         seed: 1000,
       });
-      d.strength = strength * (0.6 + 0.4 * fine);
+      d.strength = strength * (0.6 + 0.4 * fine) * (wide ? 0 : 1);
       for (const [x, y] of STAY_FEET) {
         const [ax, ay] = P(x, y, H + 0.28);
         d.line(m1[0], m1[1] + 0.55 * T, ax, ay, HAIR, 1001 + Math.round(x + y));
@@ -1727,15 +1802,16 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         0.5,
       );
       // A yard across it, and the pennant streaming back.
-      const yard = P(MAST_AT.x, 0, H + MAST_HIGH * 0.82);
-      d.line(
-        yard[0] - 0.8 * T,
-        yard[1] + 0.05 * T,
-        yard[0] + 0.8 * T,
-        yard[1] - 0.05 * T,
-        CONTOUR,
-        1006,
-      );
+      const yard = P(MAST_AT.x, 0, H + mastHigh * 0.82);
+      if (!wide)
+        d.line(
+          yard[0] - 0.8 * T,
+          yard[1] + 0.05 * T,
+          yard[0] + 0.8 * T,
+          yard[1] - 0.05 * T,
+          CONTOUR,
+          1006,
+        );
       const flap = Math.sin(t * 3.2) * 0.08 * T;
       d.body(
         [
@@ -1831,29 +1907,21 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   // The stack and its smoke, drifting back as it walks.
   items.push({
     y: -0.95,
+    landmark: true,
     draw: () => {
-      const s0 = P(-5.85, -0.85, H + 0.55);
-      const s1 = P(-5.85, -0.85, H + 2.2);
-      d.body(
-        [
-          s0[0] - 0.2 * T,
-          s0[1],
-          s1[0] - 0.2 * T,
-          s1[1],
-          s1[0] + 0.2 * T,
-          s1[1],
-          s0[0] + 0.2 * T,
-          s0[1],
-        ],
-        { smooth: false, wash: IRON, washAlpha: 0.95, weight: CONTOUR, seed: 1010 },
-      );
-      d.hatch(
-        [s0[0], s0[1], s1[0], s1[1], s1[0] + 0.2 * T, s1[1], s0[0] + 0.2 * T, s0[1]],
-        2,
-        INK,
-        0.6,
-      );
-      d.fill(d.round(s1[0], s1[1], 0.2 * T, 0.08 * T, 8), INK, 1);
+      // On the wide frame the engine room's stack stands from the deck, taller and broader.
+      const s0 = P(-5.85, -0.85, H + (wide ? 0.1 : 0.55));
+      const s1 = P(-5.85, -0.85, H + (wide ? 2.8 : 2.2));
+      const sw = (wide ? 0.34 : 0.2) * T;
+      d.body([s0[0] - sw, s0[1], s1[0] - sw, s1[1], s1[0] + sw, s1[1], s0[0] + sw, s0[1]], {
+        smooth: false,
+        wash: IRON,
+        washAlpha: 0.95,
+        weight: CONTOUR,
+        seed: 1010,
+      });
+      d.hatch([s0[0], s0[1], s1[0], s1[1], s1[0] + sw, s1[1], s0[0] + sw, s0[1]], 2, INK, 0.6);
+      d.fill(d.round(s1[0], s1[1], sw, sw * 0.4, 8), INK, 1);
       // Smoke as drawn puffs: each a scalloped outline with a grey wash and hatching on its shade side,
       // held whole until late in its rise.
       for (let i = 4; i >= 0; i--) {
@@ -1942,9 +2010,10 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     },
   });
   items.push({ y: 3.2, draw: () => railHalf(1) });
-  if (c.more) items.push(...c.more(P, H));
-  items.sort((a, b) => a.y - b.y);
-  for (const item of items) item.draw();
+  if (c.more) items.push(...c.more(P, H).map((it) => ({ ...it, landmark: true })));
+  const shown = wide ? items.filter((it) => it.landmark) : items;
+  shown.sort((a, b) => a.y - b.y);
+  for (const item of shown) item.draw();
 
   // ---- A ramp on the near side comes down in front of the hull.
   if (c.rampSide > 0) drawRamp(d, c, P, H, 1);
@@ -1974,6 +2043,130 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   }
   d.strength = strength;
   return drawn;
+}
+
+/**
+ * How far the mast's head stands above the highest knee on screen, in pixels, for a city parked
+ * at `T` px a tile: on the wide frame it is the highest point of the city.
+ */
+export function mastOverKnees(T: number, wide: boolean): number {
+  const c: Where = { ox: 0, oy: 0, T, t: 0, gait: 0, walk: 0, settle: 1 };
+  const H = hullRide(0, 0, 0, 1).belly + HULL_DEEP;
+  let knee = Number.POSITIVE_INFINITY;
+  for (const leg of LEGS) knee = Math.min(knee, legJoints(c, H, leg, footAt(leg, 0, 0, 1)).knee[1]);
+  return knee + (H + (wide ? WIDE_MAST : MAST_HIGH)) * UP * T;
+}
+
+/**
+ * The crane and the wheel on the wide frame, in hull-local tiles (the look pass on #563). The
+ * crane's post stands over three tiles along the deck from the mast, in the gap between the third
+ * and fourth far legs, with its jib heeled on the post and leaning out over the far rail, held by
+ * a stay from the post's head; its line and load hang against the ground beyond the hull. The
+ * wheel stands face on at the prow on a short post, under the fourth far leg's thigh and clear of
+ * it, as the legs stand parked.
+ */
+export const WIDE_CRANE = {
+  x: 3.6,
+  y: -1.45,
+  /** The post's head and the jib's heel, above the deck. */
+  head: 2.2,
+  heel: 1.75,
+  /** The jib's tip: along, across and above the deck. */
+  tip: [5.8, -4.0, 1.4],
+  /** The line's drop below the tip, and the load's width and height. */
+  drop: 0.55,
+  load: [0.5, 0.36],
+} as const;
+export const WIDE_WHEEL = { x: 7.2, y: 0.1, z: 0.8, r: 0.93 } as const;
+
+/** Where the wide frame's crane, wheel and legs fall on screen, parked, about the city's middle. */
+export function wideLandmarks(T: number): {
+  mast: { x: number; foot: number; head: number };
+  post: [number, number, number, number];
+  jib: [number, number, number, number];
+  stay: [number, number, number, number];
+  line: [number, number, number, number];
+  load: [number, number, number, number];
+  wheel: { x: number; y: number; r: number };
+  /** Each leg's thigh and shin as hip, knee, foot, and the beam's half width at each. */
+  legs: { hip: [number, number]; knee: [number, number]; foot: [number, number] }[];
+  half: [number, number, number];
+  /** The far rail on screen at x along the hull. */
+  rail: (x: number) => number;
+} {
+  const H = hullRide(0, 0, 0, 1).belly + HULL_DEEP;
+  const c: Where = { ox: 0, oy: 0, T, t: 0, gait: 0, walk: 0, settle: 1 };
+  const P = (x: number, y: number, z: number): [number, number] => [
+    x * T,
+    y * BACK * T - z * UP * T,
+  ];
+  const K = WIDE_CRANE;
+  const foot = P(K.x, K.y, H);
+  const head = P(K.x, K.y, H + K.head);
+  const heel = P(K.x, K.y, H + K.heel);
+  const tip = P(K.tip[0], K.tip[1], H + K.tip[2]);
+  const drop = tip[1] + K.drop * UP * T;
+  const W = WIDE_WHEEL;
+  const [wx, wy] = P(W.x, W.y, H + W.z);
+  const px = T / 30;
+  return {
+    mast: {
+      x: MAST_AT.x * T,
+      foot: P(MAST_AT.x, 0, H)[1],
+      head: P(MAST_AT.x, 0, H + WIDE_MAST)[1],
+    },
+    post: [foot[0], foot[1], head[0], head[1]],
+    jib: [heel[0], heel[1], tip[0], tip[1]],
+    stay: [head[0], head[1], tip[0], tip[1]],
+    line: [tip[0], tip[1], tip[0], drop],
+    load: [tip[0] - (K.load[0] / 2) * T, drop, tip[0] + (K.load[0] / 2) * T, drop + K.load[1] * T],
+    wheel: { x: wx, y: wy, r: W.r * T },
+    legs: LEGS.map((leg) => legJoints(c, H, leg, footAt(leg, 0, 0, 1))),
+    half: [10 * px, 7 * px, 4 * px],
+    rail: (x: number) => P(x, -halfWidth(x), H)[1],
+  };
+}
+
+/**
+ * The district floors on the wide frame: each district's wash at 40% over the deck's timber, so
+ * the deck reads as one deck, and a form line round each room drawn once where two rooms meet.
+ */
+function drawWideFloors(
+  d: Draw,
+  poly: (pts: readonly number[], z: number) => number[],
+  H: number,
+): void {
+  // The rooms, with the ones that share a wall meeting on it and each corner a little off true.
+  const rooms: [readonly number[], number, readonly (0 | 1 | 2 | 3)[]][] = [
+    [ROOMS.engine, 0xb8ad9a, [0, 1, 2, 3]],
+    [[-3.5, -2.6, -1.3, 0], mix(OXIDE, PAPER, 0.45), [0, 1, 2, 3]],
+    [[-3.5, 0, -1.3, 2.6], CANVAS, [1, 2, 3]],
+    [[1.7, -2.65, 4.1, 0], mix(BRASS, PAPER, 0.35), [0, 1, 2, 3]],
+    [[1.7, 0, 4.1, 2.65], LAND, [1, 2, 3]],
+    [ROOMS.wheel, shade(TIMBER, 0.12), [0, 1, 2, 3]],
+  ];
+  const off = (x: number, y: number, k: number): number =>
+    (hash(Math.round(x * 10), Math.round(y * 10), k) - 0.5) * 0.16;
+  for (const [n, [box, rgb, sides]] of rooms.entries()) {
+    const [x0, y0, x1, y1] = box as [number, number, number, number];
+    // Corners off true by the same amount for both rooms that share them.
+    const c = [x0, y0, x1, y0, x1, y1, x0, y1].map(
+      (v, i, a) => v + off(a[i - (i % 2)] as number, a[i - (i % 2) + 1] as number, i % 2),
+    );
+    const f = poly(c, H);
+    d.wash(f, rgb, 0.4);
+    for (const side of sides) {
+      const j = (side + 1) % 4;
+      d.line(
+        f[side * 2] as number,
+        f[side * 2 + 1] as number,
+        f[j * 2] as number,
+        f[j * 2 + 1] as number,
+        FORM,
+        860 + n * 4 + side,
+      );
+    }
+  }
 }
 
 /** The ramp: timber, through a gap in the rail, folded up against it when stowed. */
