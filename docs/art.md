@@ -38,8 +38,9 @@ and 7).
 
 A landing is drawn at two scales. The country (the ground, woods, ridges,
 water and paths) is drawn at the tile's scale, and so is the city.
-Citizens, monsters and the places they fight over are pieces set on that
-map at the figure's scale. A citizen out on a landing is 40 px at every
+Citizens, monsters, the places they fight over and the trees and rocks
+standing on the country are pieces set on that map at the figure's scale.
+A citizen out on a landing is 40 px at every
 size of landing (section 5). Growth is read from the country: as the city
 and its landings grow, the frame holds more of it and the city is smaller
 against it (section 7).
@@ -61,19 +62,31 @@ Where it comes from, in spirit. None of these is to be copied.
 
 ## 2. The pen
 
-There is one pen. Citizens, monsters, the city, terrain, effects and
-lettering ornaments are all stroked by the same routine, so a figure never
-looks pasted onto the map. A shape stroked with a plain canvas `stroke()` at
-constant width is roughed in, whatever else is right about it.
+A drawing on the plate is made one of two ways, and both go through the same
+drawing calls, so a figure never looks pasted onto the map.
+
+- **Computed** with the pen, from the world's data each time it is drawn:
+  the country (washes, the river, paths, hachures, the rim), the paper, the
+  city and its legs, effects and lettering ornaments. These are generated
+  for each landing or are machinery.
+- **Composed** once on a model sheet, looked at and stored: citizens, every
+  monster, dens, chests, shrines, wrecks, piles, seams, and the trees and
+  rocks that stand on the country (Composed drawings, below).
+
+A shape stroked with a plain canvas `stroke()` at constant width is roughed
+in, whatever else is right about it. A composed drawing under 60 px is the
+one place a line is laid at a constant width, and it is laid by the sheet
+renderer, not by `stroke()`.
 
 ### Weights
 
-Four weights, and nothing in between.
+Five weights, and nothing in between.
 
 | Weight  | Width   | Used for                                                             |
 | ------- | ------- | -------------------------------------------------------------------- |
 | Heavy   | 5 px    | the city's hull and legs, a boss's contour, the horde's leading edge |
 | Contour | 3 px    | the outer silhouette of anything that acts or stands up              |
+| Body    | 2 px    | the contour of a composed drawing under 60 px                        |
 | Form    | 1.5 px  | structure inside a silhouette: folds, planks, joints, a face         |
 | Hair    | 0.75 px | hatching and texture, which read as tone                             |
 
@@ -82,11 +95,21 @@ Four weights, and nothing in between.
   reads without them.
 - Line width is set in screen pixels. It does not scale with the camera. When
   the view zooms out, drawings get smaller and their lines stay the same
-  weight, so detail has to be dropped (section 5), never thinned.
+  weight, so detail has to be dropped (section 5), never thinned. The one
+  exception is a composed drawing's contour, which goes by the drawing's
+  size: 2 px under 60 px, 3 px from 100 px, and a width between those two
+  weights between those two sizes (Composed drawings, below). No other
+  line is drawn between two weights.
+- Nothing on a body under 60 px is thinner than 2 px. A form line on a
+  composed drawing is 2 px wide under 100 px.
 - Bigger and more dangerous things get heavier lines. Nothing friendly is
   drawn heavier than the city.
+- One line an edge. Nothing is stroked twice to make it look drawn.
 
 ### How a stroke is laid
+
+The pen lays every computed line this way. A composed drawing takes its
+pressure and wobble on its contour from 100 px, and none of it under 60 px.
 
 - A stroke has pressure: it enters thin, swells to its weight within the first
   fifth of its length and leaves in a flick. It is drawn as a filled ribbon,
@@ -108,7 +131,8 @@ Three, and no others.
   from its contour by 2 to 3 px down and to the right, so a sliver of paper
   shows on the lit side and the tint runs slightly past the line on the other.
   Its lower right edge is one step darker, where the water pooled. No radial
-  gradients and no soft airbrushed edges.
+  gradients and no soft airbrushed edges. A composed drawing under 60 px lays
+  its fills exactly on their points, with no offset.
 - **Spot black.** Solid ink: the shade side of the city, the mass of a wood at
   night, a boss's mane, the horde. It is what gives a frame its darkest values,
   so it is spent on purpose (section 3).
@@ -130,12 +154,68 @@ Three, and no others.
   dot screen anywhere on the plate. The hatched marks on the ground plane
   are a ridge's hachures (section 8) and the city's shadow (section 4).
   Tone hatching is for what stands and acts: figures, monsters and the
-  city.
+  city. A composed drawing under 60 px has none: its shade is a second
+  flat shape (Composed drawings, below).
 - The red-brown hatch (`#9c3b22`) means "a blow lands here" and nothing else.
 - Paper grain is made of fibres and blotches at least 6 px across. No
   per-pixel speckle: it reads as noise.
 - Ground marks (grass, stones, reeds) are drawn at 45% ink, in clumps with
   bare paper between them. Nothing repeats on an even pitch.
+
+### Composed drawings
+
+A body is not computed from pose numbers. A rig of strokes at 40 px reads as
+a stick figure however many parts it has. Each kind of body or place has a
+model sheet: its drawings, composed once, rendered large, looked at,
+corrected and stored in the repo as vector path data.
+
+- **The sheet.** Each drawing is path data in a box 240 units tall (one unit
+  is one pixel at the sheet's 240 px), with its feet at the origin, facing
+  right. It is a short list of shapes, closed but for a `form` line, and
+  each shape has a role:
+  - `fill`: a colour slot, such as a citizen's cloak or a monster's grey;
+  - `spot`: solid ink;
+  - `eye`: ink, and the monsters' red once the monster is alert;
+  - `form`: an open line inside the silhouette;
+  - `shadow`: the one flat shadow on the ground at its feet (section 4). It
+    is no wider than the body and has no contour, it falls to the lower
+    right whichever way the body faces, and it is left out of the drawing
+    in black;
+  - `bridge`: closes a gap for the ring only (section 6).
+- **Anchors.** Hats sit on a `head` anchor and tools on a `hand` anchor, so
+  one hat or tool drawing serves every pose.
+- **One set of shapes a kind.** Every pose of a kind has the same shapes,
+  with the same roles and point counts. A pose is named (`stand`, `coil`,
+  `walkContact`), and a drawing on screen is one named drawing from its
+  sheet.
+- **No images.** The renderer draws a sheet through the same drawing calls
+  as the pen, so both renderers draw it and nothing is loaded. Raster
+  sprites are not used: three figure sizes, a zooming camera and each
+  citizen's own colours would each need their own set.
+- **Signed.** A drawing goes on screen once the art director has signed it
+  in colour and in black, at 240 px and at landing size (section 13).
+
+How a composed drawing is laid goes by its height on the frame.
+
+- **Under 60 px.** Fills first: every `fill` is grown by a 2 px contour in
+  ink before any fill is laid, then the fills are laid exactly on their
+  points. That gives one closed contour of one width round the whole
+  silhouette. No wobble, overshoot, wash offset or hatching. Shade is a
+  second flat shape a step darker, on the lower right. Nothing on the body
+  is thinner than 2 px, and no limb is a single stroke.
+- **From 100 px.** The contour is 3 px and the pen's pressure and wobble
+  return on it (How a stroke is laid), seeded by the drawing's id and its
+  pose's name, so going back to a pose gives the same drawing. Its fills
+  are washes laid off their line as any wash is (Fills), and its shade is
+  hatched as well (sections 5 and 6). How a sheet drawing laid this way
+  sits beside the hull drawn with the pen has not been shown yet. The
+  first look pass on a sheet drawing at this size settles it.
+- **Between 60 and 100 px** the contour's width, its pressure, its wobble
+  and the wash's offset go along the straight line between the two, so a
+  zoom never switches a drawing from one manner to the other in one
+  frame. Hatching comes in at 100 px as a whole part (section 5).
+- **Light** comes from the upper left whichever way a body faces. A turn
+  mirrors the whole drawing, and its shade stays on the lower right.
 
 ## 3. Palette
 
@@ -150,13 +230,13 @@ citizens' own colours and the monsters' red.
 - **Monsters own black, and one red.** Rank for rank a monster carries more
   spot black and closer hatching than a citizen. It takes its black as it
   wakes: one at rest is drawn pale (section 6). The red is `#e0142d`. A
-  monster that is awake and drawn singly has a ring of it at form weight
-  round its whole outline, outside its ink contour, and eyes of it. An
+  monster that is awake and drawn singly has a ring of it round its whole
+  outline, outside its ink contour, and eyes of it. An
   awake swarm has one ring round its shared outline, and each body in it
   keeps its red eyes. An alert one has the eyes and no ring. One at rest
   has neither, so a pack at rest shows its sentinel's eyes and no other
-  red (section 6). The ring is form weight, 1.5 px, on a swarm as on a
-  single body. The red is a line
+  red (section 6). The ring is 2 px of red with 1 px of paper inside it,
+  on a swarm as on a single body (section 6). The red is a line
   and a pair of eyes. It is never a fill, a wash, a halo, a shadow or
   hatching, and nothing else on the plate is drawn in it. A viewer tells the
   sides apart by a coloured figure against a grey one ringed in red, before
@@ -164,8 +244,9 @@ citizens' own colours and the monsters' red.
   (The horde, below).
 - **The darkest tenth.** Squint at a 1920 frame in greyscale. The darkest
   shapes should be, in order of area: the city, the horde or the monsters
-  that are awake, then lettering. If a bar, a border, a river, a route line
-  or a pack at rest is among them, the frame is wrong.
+  that are awake, then lettering. A den's black mouth may be among them. If
+  a bar, a border, a river, a route line or a pack at rest is among them,
+  the frame is wrong.
 - **Contrast.** A contour against the ground under it: at least 7:1. Lettering
   that carries information: at least 4.5:1, and never under 3:1 while a
   palette is changing. A name tag at rest is the one exception: it is set at
@@ -346,10 +427,11 @@ is up.
 - **Ground is plan.** A tile is as wide on screen as it is deep. Rivers,
   paths, washes and the black are drawn in plan.
 - **Up is 1.4.** Height is drawn at 1.4 times the plan scale: a thing one
-  tile high stands 1.4 tile-widths up the plate from its foot. Trees, den
-  mounds, masts and the city's legs get their height from this. Figures and
-  beasts are not stretched to it. They are drawn in their own proportions at
-  the sizes sections 5 and 6 give.
+  tile high stands 1.4 tile-widths up the plate from its foot. Masts and
+  the city's legs get their height from this. Figures, beasts and the other
+  composed drawings (section 2: places, trees, rocks) are not stretched to
+  it. They are drawn in their own proportions at the sizes sections 5, 6
+  and 8 give.
 - **Back is 0.8.** A flat shape lying on the ground or on top of something is
   drawn at 0.8 of its depth: a den's rim, a foot plate, a shadow, the ring of
   a telegraph, a firepot's burn, the top of a mound, the city's deck.
@@ -358,8 +440,9 @@ is up.
   face. A crag has a flat. A chest has a lid. The city has a deck.
 - **Shadows fall to the lower right.** Everything that stands throws one
   shadow: a flat, hard-edged wash of `#4a4038` at 24%, about a quarter as
-  long as the thing is tall. A wood or a crag throws its shadow at 18%. The
-  city's is at 28% with open hatching over it. No blur.
+  long as the thing is tall. A crag throws its shadow at 18%, and a wood
+  throws none. A place has its one shadow and no stain or soft patch under
+  it. The city's is at 28% with open hatching over it. No blur.
 
 The lean is the same for every thing on the plate and does not change with
 the camera.
@@ -413,15 +496,14 @@ of value, and a thing changes plane when it wakes.
   slice's landings, so a fight there is two figures with ground between
   them. On the strip at the shield and on the deck in a raid they stand
   side by side, and the rules above keep each citizen in front.
-- A citizen is never hidden. Where the hull, a leg, a post, a single tree
-  or a den's mound is drawn over its head, or over more than a third of its figure, the
+- A citizen is never hidden. Where the hull, a leg, a post or a den's
+  mound is drawn over its head, or over more than a third of its figure, the
   citizen is drawn again on top as an outline at contour weight in its
   cloak colour, with its cloak and its head in paper and its hat in its own
-  colour. A wood's near edge stands one tile, so it covers a figure to the
-  knee at most and needs no outline. A monster is not drawn again over
+  colour. Trees and rocks are drawn with the ground, before any body, so
+  they never cover one (section 8). A monster is not drawn again over
   what covers it. Its ring is part of its body: it lies over what the body
-  lies over and is covered with it. A pack half behind a wood is how an
-  ambush reads.
+  lies over and is covered with it.
 - A swarm is one drawing. Where a citizen stands among it, all of it is
   drawn behind that citizen.
 - In a press of the horde no body is drawn over a citizen's head, or over
@@ -439,27 +521,32 @@ of value, and a thing changes plane when it wakes.
 
 ## 5. Figures
 
-A citizen is drawn from the same construction at every size, with more of it
-shown the larger it is.
+A citizen is drawn from its model sheet (section 2) at every size, with more
+of it shown the larger it is.
 
 ### Construction
 
-- Three heads tall. The head is a paper disc with a contour; it is the mark
-  that says "a person" and is never smaller than 9 px across.
-- The body is a cloak hung from a spine. The spine is a curve from the feet
-  to the neck, and the pose bends it: upright standing, tipped 10 degrees
+- Two and a half heads tall. The head is a paper shape with a contour, at
+  least 15 px across at 40 px; it is the mark that says "a person". A head
+  is never smaller than 9 px across, which is its size aboard on the wide
+  frame.
+- The body is a cloak, and the pose tips it: upright standing, 10 degrees
   into a walk and 20 into a run, coiled back before a blow, thrown forward
-  after it. The cloak is drawn round the spine, and its hem trails behind the
-  body's movement.
-- Two arms, each one stroke from the shoulder ending in a mitten. The tool is
-  held in the near hand and moves with it. A figure with no arms cannot swing,
-  shoot, carry or point, and those are most of what the game shows.
-- Two legs with feet: a short tick at the end of each, pointing the way it
-  faces.
-- The hat sits on the head and leans with it. Its shape, height and bands are
-  the existing system (`looks.ts`): shape by id, height by total level, bands
-  at 20, 50, 100 and 200.
-- The cloak takes a wash in its colour, offset as any wash is, and a band of
+  after it. Its hem trails behind the body's movement.
+- Two arms and two legs, each a filled shape 3 px wide or more at 40 px. No
+  limb is a single stroke. The tool sits on the `hand` anchor and moves
+  with it. Carried and not in use, a tool is clear of the head and of every
+  hat by 2 px at 40 px, and no part of it is under the line of the feet. A
+  figure with no arms cannot swing, shoot, carry or point, and those are
+  most of what the game shows.
+- Two feet, each pointing the way the figure faces.
+- The hat sits on the `head` anchor and leans with it. Its shape is the
+  existing system (`looks.ts`), by id. Its height by total level and its
+  bands at 20, 50, 100 and 200 are parts on the sheet, and they are not
+  drawn yet.
+- The cloak and the hat are colour slots filled from the citizen's colours.
+  Under 60 px the cloak's shade is a second flat shape a step darker, on its
+  lower right in both facings. From 100 px the cloak also takes a band of
   close hatching down its shade side.
 
 ### Sizes
@@ -469,8 +556,8 @@ The size goes by where a citizen is. The landing's size does not change it.
 
 | Size           | Where                                                                                           | Height at 1920                      | What is drawn                                                                                                                                                                             |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Landing (far)  | out on any landing, from the reveal to the march; the widened transit frame with over 40 aboard | 40 px                               | contour, cloak colour, hat colour and shape, head, the weapon's silhouette, legs as two ticks, arms only while they are doing something: six shapes at most                               |
-| Siege (mid)    | the frame closed on the shield; the deck when full; the widened frame, 40 aboard or fewer       | 54 to 80 px (59 to 68 in the siege) | adds feet, the eye, the shade band, cloak pattern, both arms                                                                                                                              |
+| Landing (far)  | out on any landing, from the reveal to the march; the widened transit frame with over 40 aboard | 40 px                               | the sheet's ten shapes with its hat and tool, in one 2 px contour; both arms and both legs are filled shapes, and the eye is drawn                                                        |
+| Siege (mid)    | the frame closed on the shield; the deck when full; the widened frame, 40 aboard or fewer       | 54 to 80 px (59 to 68 in the siege) | adds the cloak pattern                                                                                                                                                                    |
 | Deck (near)    | the deck in ordinary transit with 40 aboard or fewer                                            | 96 to 120 px                        | adds form lines, the mark on the cloak, death patches, kit detail, an expression                                                                                                          |
 | Aboard, landed | on the deck while the frame holds the whole landing                                             | a head 9 px across                  | a paper head with its contour, the hat in its colour and a collar 4 px deep in the cloak's colour. No body, arms or weapon. It stands where the simulation has it, two to a tile at most. |
 
@@ -495,14 +582,16 @@ The size goes by where a citizen is. The landing's size does not change it.
   px a tile, which holds the largest to 184 by 104 tiles.
 - When the frame closes for the siege a citizen aboard gains its body, as
   any figure gains parts in a zoom (below).
-- At far size a figure is at most six shapes. Pattern, mark and patches are
-  not drawn smaller; they are left out.
+- At far size a figure is the sheet's ten shapes with its hat and tool.
+  Pattern, mark and patches are not drawn smaller than the sizes in the
+  table; they are left out.
 - A viewer finds their own citizen on a landing by its name tag, or by
   calling it when the crowd is too thick for every name (section 11), then
   by cloak colour and hat colour and shape.
 - A change of size during a zoom adds or drops whole parts, each fading over
   the part of the move where the figure is between two sizes. Lines never
-  thin.
+  thin, except the contour going from 3 px to 2 px between 100 and 60 px
+  (section 2).
 
 ### Poses
 
@@ -512,6 +601,22 @@ gathering by trade, each kind of blow in its three beats (section 9), shooting,
 hurt, downed, sitting, sleeping, and crewing a station aboard. A state shown
 only by a label, a ring or a number is roughed in.
 
+The citizen's sheet has these drawings, by name:
+
+- idle: `stand` and two more;
+- the walk: contact, down, passing and up, with the blade carried clear of
+  the head. On contact the feet are at least 8 px apart at 40 px and the
+  body tips 10 degrees;
+- a blow: coil, contact, follow-through and guard;
+- hit, stoop and down;
+- the bow's pair, draw and loose, and the thrower's pair for the pot and the
+  sling, wind and throw;
+- the head and hat alone, for a citizen aboard on the wide frame.
+
+The haul bundle, the cloak pattern and the hat's height and bands are parts
+on the sheet, and they are not drawn yet. The other states in the list above
+get drawings on the sheet as they are added.
+
 ### Crowds
 
 - No two neighbours stand in the same pose facing the same way. Idle phase,
@@ -519,9 +624,9 @@ only by a label, a ring or a number is roughed in.
 - A crowd is never drawn as a grid. Where the simulation puts citizens on
   adjacent tiles, they are drawn off-centre on their tiles and overlapped by
   up to a third, sorted by their feet.
-- In a crowd of thirty or more at far size, contour weight is kept only on
-  the outline of each figure against the ground or a different colour; where
-  two cloaks of like colour overlap, the line between them is form weight.
+- In a crowd at far size every figure keeps its own 2 px contour, whole,
+  and the nearer figure is drawn over the farther. The line between two
+  cloaks of one colour is not thinned or left out.
 
 ## 6. Monsters
 
@@ -531,10 +636,19 @@ simulation's: fodder, pack, brute, elite, boss.
 | Rank   | Height against a citizen | Line             | Tone                                    | Other                                                                            |
 | ------ | ------------------------ | ---------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
 | Fodder | a half or less           | contour only     | one grey wash                           | drawn as a swarm: overlapping bodies share one outline, with many heads and legs |
-| Pack   | about the same           | contour and form | wash and open hatching                  | each drawn singly, in three or more variants of pose and build                   |
+| Pack   | about the same           | contour and form | wash and open hatching                  | each drawn singly, from three builds on its sheet that differ in outline         |
 | Brute  | one and a half           | contour and form | close hatching, one area of spot black  | at least twice a citizen's width at the shoulder, standing on legs (see below)   |
 | Elite  | one and a half to two    | contour and form | crossed hatching, spot black, an accent | one feature no lesser monster of its kind has: a crest, a banner, a broken horn  |
 | Boss   | three or more            | heavy contour    | crossed hatching and large spot black   | its level lettered beside it; a solid ground shadow; stands on 2 tiles or more   |
+
+- **One manner at landing size.** Every kind is drawn from its model sheet
+  (section 2), and under 100 px tall in one manner: flat greys in one
+  closed contour, with spot black on the legs, the mane and the forearm,
+  and shade as a second flat shape. The contour's width goes by the body's
+  height (section 2): 2 px up to 60 px, which on a landing is fodder, a
+  pack monster and a brute, and up to 2.5 px on an elite 80 px tall. The
+  hatching in the table is drawn at 100 px and over only.
+- An elite is on its kind's sheet, with its crest as a part.
 
 - Each kind passes the silhouette test: filled solid black at 12 px tall, it
   can be told from every other kind and from a citizen. A brute and an
@@ -547,23 +661,32 @@ simulation's: fodder, pack, brute, elite, boss.
   ring and eyes (section 3), and one accent on an elite or boss.
 - A monster's drawing shows its intent: stalking is low with the head down,
   winding up is a coil away from the target, fleeing is stretched out.
-- A wounded monster loses ink: its hatching thins and breaks as its hitpoints
-  go, so a nearly dead one is visibly lighter. No ring or bar is needed for
-  that. Its ring does not thin.
+- A wounded monster loses ink, so a nearly dead one is visibly lighter. No
+  ring or bar is needed for that. From 100 px its hatching thins and breaks
+  as its hitpoints go. Under 100 px it has no hatching, so it loses whole
+  parts: its shade shape under two thirds of its hitpoints, and its spot
+  black, which is then drawn in its grey, under a third. Its contour and
+  its ring do not thin.
 
 ### At rest, alert and awake
 
 A monster's ink says how awake it is. This is what lets a map of 600
 monsters show where the fights are (section 4).
 
-| State   | When                                                             | Line                                              | Fill                         | Black                 | Red                                                                                                                                  |
-| ------- | ---------------------------------------------------------------- | ------------------------------------------------- | ---------------------------- | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| At rest | no citizen within 15 tiles                                       | 45% ink; form weight for fodder and pack monsters | its wash at half strength    | none, and no hatching | none                                                                                                                                 |
-| Alert   | a citizen within 15 tiles; heads have turned                     | 70% ink at its rank's weight                      | its wash, with open hatching | none                  | the eyes                                                                                                                             |
-| Awake   | stalking, fighting, or struck in the last two seconds; the horde | full ink at its rank's weight                     | its rank's wash and hatching | its rank's spot black | the eyes on every body; a ring at form weight and full strength round each body drawn singly, and one round a swarm's shared outline |
+| State   | When                                                             | Line     | Fill                         | Black                 | Red                                                                                                                    |
+| ------- | ---------------------------------------------------------------- | -------- | ---------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| At rest | no citizen within 15 tiles                                       | 45% ink  | its wash at half strength    | none, and no hatching | none                                                                                                                   |
+| Alert   | a citizen within 15 tiles; heads have turned                     | 70% ink  | its wash, with open hatching | none                  | the eyes                                                                                                               |
+| Awake   | stalking, fighting, or struck in the last two seconds; the horde | full ink | its rank's wash and hatching | its rank's spot black | the eyes on every body; the ring at full strength round each body drawn singly, and one round a swarm's shared outline |
 
 The distances follow [slice.md](slice.md)'s wake, 9 tiles (section 1):
 alert within 15 tiles and stalking within 9.
+
+- The three states are three poses in three inks: lying at rest, head up
+  when alert, standing when awake. Each is the same manner of drawing,
+  with its contour at the width its height gives it (section 2). There is
+  no second, paler manner for a monster at rest. Hatching in the table is
+  drawn at 100 px and over only.
 
 - A swarm at rest is one pale shape: one shared outline, one wash, heads as
   dots. It keeps to its post, three tiles across, with its bodies
@@ -571,25 +694,27 @@ alert within 15 tiles and stalking within 9.
 - One of every pack at rest is its sentinel, drawn alert, so each pack
   shows one darker head with red eyes.
 - A monster wakes in 0.3 s, darkest parts first: the black, then the
-  hatching, then the line. Its ring comes up with the black, at form weight
-  from the first frame. Going back to rest takes two seconds.
-- The ring is the body's contour laid again in red outside the ink, at form
-  weight, so it wobbles as the contour does and holds still. It is the one
-  line on a monster that is not ink, and it adds to a body whose contour
-  already carries it (section 2). It is drawn with its body,
+  hatching, then the line. Its ring comes up with the black, at its full
+  width from the first frame. Going back to rest takes two seconds.
+- The ring is its own path on the sheet. The body's shapes and its `bridge`
+  shapes are grown in red, then in paper, then the body is laid over them,
+  which leaves 2 px of red with 1 px of paper inside it. A gap in the body
+  under 6 px fills with paper, so the ring never goes into one. It is the
+  one line on a monster that is not ink, and it adds to a body whose contour
+  already carries it (section 2). It holds still. It is drawn with its body,
   so a nearer body covers the ring of the one behind it and a citizen
   standing in front covers both. It stays through the paper frame of an
   impact (section 9) and goes in the frame the body comes apart. Nothing
   red is left on the ground. A body lying dead keeps its outline and its
   wash. It has no ring and no red eyes.
-- **The ring on a swarm** is the swarm's shared outline laid again in red,
-  2 px outside the ink, following every head and leg of it. No paper wider
-  than 3 px shows between the ink and the red, and it takes in nothing
+- **The ring on a swarm** is grown the same way from the heap's own shapes
+  on its sheet: 2 px of red with 1 px of paper inside, round the shared
+  outline and following every head and leg of it. It takes in nothing
   that is not the swarm, a citizen standing in it included. A swarm that
   has split into two shapes has two rings.
 - A leader is a head taller than its pack and has a notched ridge down its
-  back in ink. It carries no colour but its ring. The red-brown accent is
-  an elite's alone.
+  back in ink, a part on its kind's sheet. It carries no colour but its
+  ring. The red-brown accent is an elite's alone.
 - The horde's monsters, scouts included, are awake from the moment they
   appear. They are drawn in the horde's ink (section 3) and take no ring.
 
@@ -644,9 +769,10 @@ flames. Flames on this plate are the lamps' and the firepot's.
   third of the sail. It is raked back 25 degrees from the head. Nothing on
   it points straight up.
 - It is a flat red-brown wash (`#9c3b22`) inside an ink contour, with four
-  to six ribs in ink at form weight running from the spine to the edge. It
-  has no highlight, and it does not flicker or change shape while the
-  elite stands.
+  to six ribs in ink running from the spine to the edge. A rib is 2 px wide
+  under 100 px, as a form line on a sheet is (section 2), and form weight
+  from there. It has no highlight, and it does not flicker or change shape
+  while the elite stands.
 - A banner or a broken horn, where a kind has one in its place, is likewise
   one shape and joined to the body's outline.
 
@@ -664,9 +790,11 @@ A landing is full of monsters, and they are in groups.
   post, and a citizen's height of open ground, three tiles, lies between
   one pack at rest and the next ([slice.md](slice.md), section 1, Posts).
 - **No two bodies of a pack are one drawing at one offset.** Each differs
-  from the others in build or pose, and the gaps between them differ. No
+  from the others in build or pose, and the gaps between them differ. A
+  pack's three builds on its sheet differ in outline: one drawing at 0.94,
+  1 and 1.07 of its size does not count, and bodies take no size jitter. No
   body of pack rank or above overlaps another of its pack by more than a
-  third.
+  third, and no body stands on another.
 - **Every pocket has its pack** (section 8), and more packs walk the ground
   between pockets. On a landing with everyone out, a viewer sees monsters
   on every side of the city before seeing any single one.
@@ -1041,30 +1169,73 @@ are pieces at the figure's scale and are given in citizens.
   a passage is a gap in the mass. Masses take a fifth to a quarter of the
   ground. On every landing at least two run 40 tiles or more, about a third
   of the picture's width.
-- **A wood** is one canopy outline of lobes a tile across, uneven, at
-  contour weight and 45% ink, over one flat wash of the biome's growth.
-  Trunk ticks 6 to 8 px long stand along its near edge in runs with gaps.
-  Inside it, crown arcs at form weight lie in clumps with bare wash between
-  them. It is 20 to 45 tiles long and 6 to 15 deep. Its near edge stands
-  one tile, and it throws the one shadow section 4 gives it.
-- **A ridge** is a curved crest line at contour weight and 45% ink, 30 to
-  60 tiles long, with hachures on its fall at form weight, 1 to 1.5 tiles
-  long, in runs of five to twelve with gaps and uneven spacing. It has no
-  wash band.
-- **Water.** A river is 2 to 3 tiles wide: one flat wash, with banks at 45%
-  ink.
-- **Single trees** are none over two tiles tall, and stand in copses of
-  three to seven at a wood's edge. No tree is drawn to the citizen's scale.
+- **A wood** is one flat wash of the biome's growth with trees standing on
+  it in elevation. It is 20 to 45 tiles long and 6 to 15 deep.
+  - It has no canopy outline, no crown arcs, no trunk ticks and no line
+    round it. Its edge is the wash's own hard dried edge, a step darker
+    along the lower right (section 2), in bays and points two to four tiles
+    across. Scallops a tile across read as a cloud.
+  - It throws no shadow.
+  - Its trees stand in clumps of three to seven over the whole wash, and no
+    row runs longer than four trees. A third to a half of the wash is bare,
+    in three or more patches, none of them over half the bare area, so the
+    bare ground is never one lawn. Trees stand on the far edge, so their
+    tops break it. A third or more of the near edge has no tree within a
+    tile of it. Neighbours differ in build, and nothing stands on an even
+    pitch.
+  - A tree is 20 to 36 px tall at landing size, from its kind's sheet of
+    eight builds, at 40% ink.
+  - Inside its wash a wood counts under 15% dark: pixels under 170 of 255
+    by luma.
+- **Trees and rocks** are part of the ground. They are drawn with it,
+  before any body, and never cover a body. Outside the woods, trees stand
+  only in copses of three to seven, up to two to a wood, within three tiles
+  of its wash, and no single tree stands anywhere else. Rocks stand at a
+  ridge's high points. One placement function places every tree and rock,
+  for the live viewer and for lookdev alike.
+- **A ridge** is a curved crest 30 to 60 tiles long at contour weight and
+  the full 45% ink, one line with no double stroke.
+  - Hachures lie on its fall at form weight and 45% ink, 1 to 1.5 tiles
+    long. Each starts on the crest and leaves in a flick. They lean with
+    the fall and fan round a bend, 3 to 7 px apart and never even, in runs
+    of five to twelve. Between runs the crest goes on alone for one to
+    three tiles.
+  - The fall is on one side for the ridge's whole length. It has no wash
+    band and no shadow.
+  - Three to six rocks from the rock sheet stand at its high points, and
+    the crest is drawn through them.
+- **A river** is 2 to 3 tiles wide, and its width changes along its length
+  by no more than half a tile in any four tiles.
+  - It is one flat wash. Its two banks are at contour weight and 45% ink,
+    each its own stroke, so one is not a copy of the other moved across.
+  - Flow marks are two to four short strokes at form weight and 45% ink, in
+    groups 4 to 10 tiles apart, unevenly. There are none in a ford.
+- **A ford** is where a passage crosses the river.
+  - It is three to four tiles of the river's length, where the river is at
+    its full three tiles.
+  - Both bank lines stop for its length, and the wash across it is at half
+    strength.
+  - Four to seven flat stones cross from bank to bank, in paper with a
+    form-weight line at 45% ink, in plan at 0.8 of their depth, uneven in
+    size and spacing.
+  - A path meets it on both banks. It has no bridge and no lettering.
 - **The rim** is the map's last two tiles. The washes end there and the
   lines trail off, and nothing else is drawn in it: no peaks, no teeth.
 - **Places stand out from scenery.** What can be taken or fought is drawn
-  with more contour than what is only terrain. Sizes are against a citizen,
-  so they hold at every size of landing: a den's mound is one and a half to
-  two citizens wide and no taller than two thirds of its width, a chest
-  sits on a rise with its lid showing, and a pile or a seam is no taller
-  than a citizen and no wider than one and a half, in five builds each,
-  standing in groups of two to four. A viewer can count the dens at a
-  glance.
+  with more contour than what is only terrain. Each is drawn from its model
+  sheet (section 2). Sizes are against a citizen, so they hold at every
+  size of landing: a den's mound is 80 to 100 px wide (two to two and a half
+  citizens) and no taller than two thirds of its width, a chest sits on a
+  rise with its lid showing, and a pile or a seam is no taller than a
+  citizen and no wider than one and a half, in five builds each that
+  differ in outline, standing in groups of two to four. A pile is a heap of
+  things a citizen would carry off, wider than it is tall. A viewer can
+  count the dens at a glance.
+- **A den** keeps its black mouth at rest. Its growth is a ragged top edge,
+  and it has no ruled base line. It has three builds that differ in
+  outline; a mirrored copy does not count.
+- **A place has one hard-edged shadow** (section 4), and no stain, soft
+  patch or clearing under it.
 - **Nothing on the ground is strongly coloured** but a citizen and loot.
   Every wash on the ground, a seam's ore included, is under 35% saturation.
 - **Ground marks** lie in clumps within four tiles of a mass's edge, a
@@ -1077,12 +1248,14 @@ are pieces at the figure's scale and are given in citizens.
 - **Edges are curves.** Banks, coasts, treelines and crest lines are fitted
   through the tile data with bends no tighter than two tiles. A staircase of
   tile edges is a hard miss at sign-off.
-- **Masses before pieces.** A wood is one canopy mass and a ridge one line,
-  never a stamp a tile. This is also what keeps a landing readable when the
-  view is at its widest.
+- **Masses before pieces.** A wood is one wash and a ridge one line, never
+  a stamp a tile. The trees and rocks on them stand in clumps and runs, not
+  one to a tile. This is also what keeps a landing readable when the view
+  is at its widest.
 - **Variation by build.** Each standing family (a kind of tree, rock, ruin)
   has at least five builds that differ in outline: height, lean, crown,
-  missing limbs. Changing only the size of one drawing does not count.
+  missing limbs. A family of trees has eight. Changing only the size of one
+  drawing does not count.
 - **Density has a shape.** Detail is thickest round the city and round the
   places worth going to, and thins toward the plate's edge. Open paper is
   allowed, as long as it is bounded by something drawn.
@@ -1094,8 +1267,10 @@ are pieces at the figure's scale and are given in citizens.
   drawn as worked out: a stump, an empty seam, a trampled bed.
 - **Paths are worn ground**: a pale band a tile and a half wide with no edge
   lines and a few stones, bending, with no straight run over ten tiles. A
-  path runs from the yard to a passage. It is never a pair of dashes or a
-  row of circles.
+  path runs from the yard to a passage. Five at most leave the yard, and
+  the others fork off eight tiles or more out. A path passes a mass only at
+  a passage and the river only at a ford, and ends on the open ground
+  round a pocket's place. It is never a pair of dashes or a row of circles.
 - **The land is not named.** No river, wood or hill carries lettering. A den
   is lettered `den`, its letter and its level (`den A 28`), and nothing
   else on the ground has a label (section 11).
@@ -1450,12 +1625,17 @@ an hour.
   ninth of the picture has part of one of them in it. The widening takes
   6 to 8 seconds from the sighting, eased at both ends, and what is
   coming enters the frame as it opens. Names aboard are then shown as
-  on a landing (section 11), and anyone in a fight aboard or at a gun
-  post counts as shooting from it, with at most 24 tags at once when
-  over 40 are aboard. In the widened frame a tag sits over its owner's
-  hat or beside the figure and takes no spot further off, so no leader
-  is drawn on the deck. A tag with no room waits its turn. When the
-  other machine has gone the
+  on a landing (section 11): in one column beside the city, outside its
+  feet, on the side away from the stowed ramp, with one leader to the
+  hull's rim. No tag sits over a hat or beside a figure on the deck.
+  Anyone in a fight aboard or at a gun post counts as shooting from the
+  rail, so they are named in the column first, and the rest take turns,
+  four at a time. With over 40 aboard the column holds at most 24 names
+  at once, and when more than 24 are fighting they take turns too,
+  changing every five seconds. A called citizen aboard has its own leader
+  to its hat. It is a whole figure here, so its ring is the called tag's,
+  round its feet and as wide as the citizen is tall (section 11).
+  When the other machine has gone the
   frame closes on the deck again in about 4 seconds. Nothing else widens
   the frame in transit.
 - **Landed** the city stands inside the map (section 4), with ground and
@@ -1504,7 +1684,8 @@ an hour.
 - **Leaving** runs the reveal backward and shorter, in about 4 seconds from
   wherever the frame is: it closes on the deck as the horde's black reaches
   the ground the city stood on.
-- **During the move** line weights hold, figures change size by adding or
+- **During the move** line weights hold (a composed drawing's contour goes
+  by its size, section 2), figures change size by adding or
   dropping parts (section 5), lettering fades out at the start and in at the
   end at its proper size and is never scaled, and no more than 5% of the
   screen changes brightness sharply between two frames.
@@ -1524,7 +1705,9 @@ Hard:
 
 1. Nothing stands in for art: no plain geometric shape where a drawing
    belongs.
-2. Every new stroke comes from the pen, at one of the four weights.
+2. Every new stroke comes from the pen or a signed sheet, at one of the
+   five weights. A sheet's contour between 60 and 100 px tall is between
+   two of them (section 2).
 3. Fills are wash, spot black or paper. No gradient or soft edge outside
    lamplight's three steps.
 4. It reads at 1920: the full frame shows at a glance what the change is
@@ -1533,7 +1716,8 @@ Hard:
 5. The palette rules hold: citizens own saturated fills, the monsters' red
    is on every alert and awake monster drawn singly and on nothing else, and
    the darkest tenth of the frame is the city, the horde or monsters that
-   are awake, and lettering. Packs at rest are drawn at rest (section 6).
+   are awake, a den's mouth, and lettering. Packs at rest are drawn at rest
+   (section 6).
 6. Lettering keeps to section 11: only what may be lettered, in the four
    corners and on the map as that section has it.
 7. No edge follows the tile grid in steps.
@@ -1552,42 +1736,64 @@ Hard:
     the squint of a peace frame (section 4) the dark knots are the city and
     the fights.
 12. No two bodies of a pack are one drawing at one offset (section 6).
+13. Every body and place in frame is drawn from a model sheet signed in
+    colour and in black, at 240 px and at landing size (section 2).
+14. Nothing on a body under 60 px is thinner than 2 px.
 
 Soft:
 
-13. The silhouette test passes for any new body, at 12 px in solid black.
+15. The silhouette test passes for any new body, at 12 px in solid black.
     No brute or elite can be taken for a den, a crag, a heap or a standing
     stone, and no crest for a flame (section 6).
-14. A new state has a pose, and a new blow has all its beats: coil, contact,
+16. A new state has a pose, and a new blow has all its beats: coil, contact,
     hit-stop, follow-through.
-15. Variation: no stamp repeated with only its size changed, and no crowd in
+17. Variation: no stamp repeated with only its size changed, and no crowd in
     step or in a grid.
-16. Ink behaves as ink: thrown along the blow, wet then spreading then dry.
-17. Night is drawn in masses with rims toward the lantern.
-18. The frame has one lead and every fight in it has a focus (section 4),
+18. Ink behaves as ink: thrown along the blow, wet then spreading then dry.
+19. Night is drawn in masses with rims toward the lantern.
+20. The frame has one lead and every fight in it has a focus (section 4),
     and a squint finds them.
-19. The capture was looked at in day and night, at 1920.
-20. Monsters are in packs and swarms, every pocket in frame has one, and
+21. The capture was looked at in day and night, at 1920.
+22. Monsters are in packs and swarms, every pocket in frame has one, and
     none stands idle facing nothing (section 6).
-21. A third of a landing's ground is quiet, in stretches 240 px wide or
+23. A third of a landing's ground is quiet, in stretches 240 px wide or
     more with no mass, place, pack or path in them, and its pockets have
     edges a viewer can point to (sections 4 and 8).
 
 ### What meets this today
 
-Checked against the captures of #330 and #333, 27 November 2026. That is the
-camp viewer, which is what `main` draws. The look target (#362) is being
-drawn to this page on a branch and nothing of it is on `main` yet.
+The drawings were checked by the art director on the model sheet test round
+on #543, 5 December 2026, at 240 px and at landing size, in colour and in
+black. They are on a mockup branch. `main` still draws bodies with
+`figure.ts` and `beasts.ts`, which are roughed in under this page. The sheet
+builds (#550 citizens, #551 monsters, #552 places, trees and rocks) redraw
+every drawing below that is not signed.
 
-| Part                         | State                                                                                                                  |
-| ---------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| Paper, ink and the Fell face | Kept. The day paper, the ink and the face are the base this page builds on. The place lettering and double rule go.    |
-| The map's pen (`pen.ts`)     | Kept and extended: it wobbles and double-strokes but has no pressure, and only the ground uses it.                     |
-| Figures                      | Roughed in. No arms, no poses beyond stand, walk and sit, plain `stroke()` contours, detail that vanishes at far size. |
-| Wolf                         | Closest to the standard: a clear silhouette. Needs the pen, rank, and tone.                                            |
-| Goblin                       | Roughed in. Drawn in a different manner from everything else.                                                          |
-| Ground, trees, rocks, river  | Roughed in. Stamps, tile-stepped banks, airbrushed washes, per-pixel grain.                                            |
-| Night and lamps              | Roughed in. An inverted outline drawing with gradient discs.                                                           |
-| Fights and effects           | Roughed in. Movement of 3 to 6 px, no swing, kills as scribbled ovals.                                                 |
-| The page                     | Roughed in. A table on separate paper, with solid bars and truncated lines.                                            |
-| The city, biomes, the zoom   | Not drawn yet.                                                                                                         |
+| Drawing         | 240 px            | Landing size       | What decided it                                                                                                   |
+| --------------- | ----------------- | ------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| Citizen, stand  | signed            | signed             | Hat, head, eye, cloak and feet are separate reads at 40 px, in colour and in black, on paper and on three washes. |
+| Citizen, walk   | no                | no                 | The blade lies across the face. Redrawn as the four walk drawings of section 5.                                   |
+| Citizen, coil   | signed            | signed             | The arm and blade are clear of the hat and the head in black.                                                     |
+| Citizen, strike | signed            | signed             | The back leg, the lean and the blade's reach read in black at 40 px. It is the sheet's contact.                   |
+| The four hats   | signed            | signed             | Every hat can be named in every pose in black.                                                                    |
+| Bow, pot, sling | not judged        | no                 | They hung on the blade's poses. The bow and the thrower get their own drawings (section 5).                       |
+| Hound, stand    | signed            | signed             | A dog at 25 px in all three inks.                                                                                 |
+| Hound, stalk    | signed            | signed             | Low and long with the head down.                                                                                  |
+| Hound, lunge    | no                | no                 | Four parallel sticks for legs, and ears, mane and jaw in one cluster.                                             |
+| Brute, stand    | signed            | signed             | Belly off the ground, the forearm in black, a row of teeth. It holds in rest ink.                                 |
+| Brute, rear     | no                | no                 | The spine is upright and the two forelimbs are one black mass. It breaks section 6.                               |
+| Swarm of nine   | signed            | signed, as a heap  | One ring round the shared outline, and the citizen inside can be found. A single mite is not signed.              |
+| Den             | signed, two fixes | signed, two fixes  | The mouth reads from across the plate. The tufts over the mouth and the ruled base go (section 8).                |
+| Pile            | no                | no                 | Nothing in it says scrap to take. Redrawn as a heap of things a citizen would carry off.                          |
+| Pines           | no                | signed as a family | Each reads as a pine at landing size and stays behind a citizen at 40% ink. At 240 px they have no hand in them.  |
+
+On the same round's still of the whole landing, the rest of the plate:
+
+| Part                                    | State                                                                                                                 |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Paper, lettering, the corners, the city | Pass. The paper's pale fibre streaks want half their strength.                                                        |
+| Ground                                  | Roughed in. Ridges are faint combs, paths are ruled dashes, the river is one width and the ford is not drawn. #531.   |
+| Woods                                   | Roughed in. A row of trees along the near edge with a lawn behind reads as a paddock. #531 and #535, to section 8.    |
+| Elites, nests, seams, chests            | Roughed in. Old pen drawings beside sheet bodies, two manners on one plate. #551 and #552.                            |
+| Fights                                  | Roughed in. The first read is names and numbers over the bodies (#538), with the old thorns and hatch patches (#530). |
+| Night, the horde, 150 citizens, motion  | Not looked at on the sheets.                                                                                          |
