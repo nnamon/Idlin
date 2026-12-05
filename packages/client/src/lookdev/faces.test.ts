@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { faceWidth, glyphsOf } from "./faces.ts";
+import { lossText } from "./stage.ts";
 import { measure } from "./surface.ts";
 
 // Widths measureText gives in headless Chromium in the capture container. The
@@ -28,7 +29,16 @@ describe("lettering widths without a browser", () => {
     expect(faceWidth("italic", 24, "xTinyWalrusx")).toBe(129);
   });
 
-  it("count a character the face lacks as half the size", () => {
+  it("count a character the face lacks as half the size, a stand-in and not the browser's width", () => {
     expect(faceWidth("roman", 20, "mossy_dan\u{1F600}")).toBe(100);
+  });
+
+  it("throw at a size the table has no advances for", () => {
+    expect(() => faceWidth("roman", 28, "mossy_dan")).toThrow(/28 px/);
+  });
+
+  it("set the shield's loss in a character the face has", () => {
+    expect(lossText(12.04)).toBe("–12.0");
+    expect(glyphsOf("roman", lossText(12.04))).not.toContain(-1);
   });
 });

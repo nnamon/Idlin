@@ -336,10 +336,13 @@ export function clockText(seconds: number): string {
 /** The lamp accent, for the shield's lit dots in the corner. */
 const LAMP_ACCENT = 0xf6cf6a;
 
-/** Lamps lost a minute as the corner sets it: a negative number to one place, or 0.0. */
+/**
+ * Lamps lost a minute as the corner sets it: a negative number to one place, or 0.0. The minus is
+ * an en dash: the faces have no minus sign (U+2212).
+ */
 export function lossText(loss: number): string {
   const v = Math.round(Math.max(0, loss) * 10) / 10;
-  return v === 0 ? "0.0" : `−${v.toFixed(1)}`;
+  return v === 0 ? "0.0" : `–${v.toFixed(1)}`;
 }
 
 /** The shield's slip: its size and the two numbers it sets. */

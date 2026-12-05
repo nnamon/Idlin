@@ -422,7 +422,7 @@ describe("what a frame letters", () => {
     /^\d+$/.test(s) ||
     /^\d+:\d\d$/.test(s) ||
     /^\d+\/\d+$/.test(s) ||
-    /^(−\d+\.\d|0\.0)$/.test(s) ||
+    /^(–\d+\.\d|0\.0)$/.test(s) ||
     s.split(" ").every((w) => labels.has(w) || /^(\d+|\d+–\d+|×\d+|\+\d+%|[A-H])$/.test(w));
 
   it(
@@ -1086,7 +1086,7 @@ describe("the shield in the siege", () => {
     d.reset();
     scene.draw(d, 28);
     expect(surface.words.has("9/18")).toBe(true);
-    expect([...surface.words].some((w) => /^−\d+\.\d$/.test(w))).toBe(true);
+    expect([...surface.words].some((w) => /^–\d+\.\d$/.test(w))).toBe(true);
     expect([...surface.words].some((w) => /^\d+:\d\d$/.test(w))).toBe(false);
     const before = recorder();
     scene.draw(new Draw(before), 1);

@@ -1541,7 +1541,7 @@ From the march to the break there is no clock. The slip holds the shield:
 a ring of the posts with the dark ones where the state has them (section
 1), the lamps lit over the posts (`9/18`), and the pool's loss a minute at
 its present rate, the loss this tick times 600 as a part of the full pool,
-in whole percent (`−12%`), which a siege swarm struck or killed brings down
+in whole percent (`–12%`), which a siege swarm struck or killed brings down
 and a post gone dark puts up. Nothing counts to lift-off before the break,
 because the break comes when the pool runs out. At the break the clock
 comes back with the time to lift-off.

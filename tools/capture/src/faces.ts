@@ -8,8 +8,9 @@
 //
 // The first checks the table: it compares the browser's measureText with
 // faceWidth (packages/client/src/lookdev/faces.ts) for every chatter in the
-// crowd files, every scripted citizen's name and the numbers 0 to 999, in
-// each face at each size the viewer letters at, and exits 1 if any width is
+// crowd files, every scripted citizen's name, the numbers 0 to 999 and the
+// strings the corners letter (the shield's loss, the clock, the landing card),
+// in each face at each size the viewer letters at, and exits 1 if any width is
 // more than 1 px out. It needs Chromium, so it runs in the capture workflow
 // rather than the gate.
 //
@@ -26,6 +27,7 @@ import { chromium } from "playwright";
 import { parseCrowd } from "../../../packages/chat/src/crowd.ts";
 import { faceWidth } from "../../../packages/client/src/lookdev/faces.ts";
 import { usernameOf } from "../../../packages/client/src/lookdev/names.ts";
+import { clockText, lossText } from "../../../packages/client/src/lookdev/stage.ts";
 import type { Face } from "../../../packages/client/src/lookdev/surface.ts";
 import { readFont } from "./font.ts";
 
@@ -152,7 +154,15 @@ for (const file of (await readdir(chatDir)).filter((f) => f.endsWith(".txt")).so
     names.add(c.login);
 for (let i = 0; i < 250; i++) names.add(usernameOf(i));
 const numbers = Array.from({ length: 1000 }, (_, i) => String(i));
-const strings = [...names, ...numbers];
+// What the corners letter besides names and numbers: the shield's loss, the
+// clock, the landing card's head and lines, and the labels under the clock.
+const corners = new Set<string>(["landing", "march", "lift-off", "shield"]);
+corners.add("packs ×2").add("rares +40%");
+for (let i = 0; i <= 999; i++) corners.add(lossText(i / 10));
+for (let s = 0; s < 600; s++) corners.add(clockText(s));
+for (const size of ["Small", "Medium", "Large"])
+  for (let low = 1; low <= 90; low += 7) corners.add(`${size} ${low}–${low + 45}`);
+const strings = [...names, ...numbers, ...corners];
 const measured = await measureAll(
   FACES.map(() => strings),
   true,
@@ -179,7 +189,7 @@ for (const [f, face] of FACES.entries())
   }
 const checked = FACES.length * SIZES.length * strings.length;
 console.log(
-  `${checked} widths: ${names.size} names and ${numbers.length} numbers, in ${FACES.join(", ")}, at ${SIZES.join(", ")} px`,
+  `${checked} widths: ${names.size} names, ${numbers.length} numbers and ${corners.size} corner strings, in ${FACES.join(", ")}, at ${SIZES.join(", ")} px`,
 );
 console.log(
   worst.gap === 0

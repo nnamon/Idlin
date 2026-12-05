@@ -7,8 +7,9 @@
 // Chromium there hints the faces, so a glyph's advance is not its width in
 // font units scaled to the size but a whole number of pixels that depends on
 // the size. The table has those advances at the sizes the viewer letters at,
-// measured once in that browser. At any other size the advance is the scaled
-// one, rounded, which is near but not exact. Kerning comes from the font's
+// measured once in that browser, and faceWidth throws at any other size: a new
+// size goes into SIZES in tools/capture/src/faces.ts and the table is made
+// again. Kerning comes from the font's
 // `kern` table. HarfBuzz gives half of each pair's kerning to each of the two
 // glyphs, and Chromium rounds each glyph's advance to a whole pixel, so a pair
 // kerned by under a pixel moves nothing and one kerned by 1.8 px moves 2.
@@ -93,14 +94,19 @@ export function glyphsOf(face: Face, s: string): number[] {
 
 /**
  * The width of a line of lettering in pixels, as Chromium measures it. A
- * character the face lacks is set by the browser in some other font, so it
- * counts half the size.
+ * character the face lacks is set by the browser in some other font; it
+ * counts half the size, a stand-in that is not the fallback's width. Throws at
+ * a size the table has no advances for.
  */
 export function faceWidth(face: Face, size: number, s: string): number {
   const t = table(face);
   const glyphs = glyphsOf(face, s);
   const scale = size / t.upm;
   const hinted = t.hinted.get(size);
+  if (!hinted)
+    throw new Error(
+      `faceWidth: no ${size} px advances for ${face}; add the size in tools/capture/src/faces.ts and run it with --write`,
+    );
   // Kerning in HarfBuzz's 16.16 fixed point, split as it splits it: the first
   // half (rounded down) to the left glyph's advance, the rest to the right's.
   const kernOf = (left: number, right: number | undefined): number =>
@@ -116,7 +122,7 @@ export function faceWidth(face: Face, size: number, s: string): number {
       carried = 0;
       continue;
     }
-    const known = hinted?.[g] ?? Number.NaN;
+    const known = hinted[g] ?? Number.NaN;
     const advance = Number.isNaN(known) ? Math.round((t.advances[g] as number) * scale) : known;
     const kern = kernOf(g, glyphs[i + 1]);
     const left = Math.floor(kern / 2);

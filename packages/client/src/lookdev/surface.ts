@@ -5,7 +5,6 @@
 // against (docs/decisions/0038-renderer-scale-and-the-siege.md) and which the
 // page falls back to where there is no WebGL 2.
 
-import { faceWidth } from "./faces.ts";
 import { type Flat, HATCH_DX, HATCH_DY, hash, hatchLines, len, lerp, triangulate } from "./geom.ts";
 
 export const WIDTH = 1920;
@@ -86,6 +85,19 @@ export interface Surface {
 }
 
 let measurer: CanvasRenderingContext2D | null = null;
+type Measure = (face: Face, size: number, s: string) => number;
+let offline: Measure = () => {
+  throw new Error("measure: no browser here, and no measureOffline set");
+};
+/**
+ * What `measure` uses where there is no browser. vitest.setup.ts sets the face
+ * table (lookdev/faces.ts) here for every test, so the viewer's bundle doesn't
+ * carry it.
+ */
+export const measureOffline = (f: Measure): void => {
+  offline = f;
+  widths.clear();
+};
 /** Widths by face and size, then by the string: a lookup with no key to build. */
 const widths = new Map<string, Map<number, Map<string, number>>>();
 
@@ -103,14 +115,14 @@ export function measure(face: Face, size: number, s: string): number {
   }
   const known = byString.get(s);
   if (known !== undefined) return known;
-  // Outside a browser (the tests) the face's own widths stand in for the browser's measure.
+  // Outside a browser (the tests) the measure set by measureOffline stands in for the browser's.
   if (!measurer && typeof document !== "undefined")
     measurer = document.createElement("canvas").getContext("2d");
   let width: number;
   if (measurer) {
     measurer.font = fontOf(face, size);
     width = measurer.measureText(s).width;
-  } else width = faceWidth(face, size, s);
+  } else width = offline(face, size, s);
   // A stream letters numbers without end: start again rather than keep every one.
   if (byString.size > 20_000) byString.clear();
   byString.set(s, width);
