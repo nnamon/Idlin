@@ -588,10 +588,9 @@ The size goes by where a citizen is. The landing's size does not change it.
 - A viewer finds their own citizen on a landing by its name tag, or by
   calling it when the crowd is too thick for every name (section 11), then
   by cloak colour and hat colour and shape.
-- A change of size during a zoom adds or drops whole parts, each fading over
-  the part of the move where the figure is between two sizes. Lines never
-  thin, except the contour going from 3 px to 2 px between 100 and 60 px
-  (section 2).
+- A change of size during a zoom adds or drops whole parts, each on a tick,
+  with no fade. Lines never thin, except the contour going from 3 px to 2 px
+  between 100 and 60 px (section 2).
 
 ### Poses
 
@@ -601,16 +600,18 @@ gathering by trade, each kind of blow in its three beats (section 9), shooting,
 hurt, downed, sitting, sleeping, and crewing a station aboard. A state shown
 only by a label, a ring or a number is roughed in.
 
-The citizen's sheet has these drawings, by name:
+The citizen's sheet has these drawings, by name (section 9 says which one is
+on screen on each tick):
 
-- idle: `stand` and two more;
-- the walk: contact, down, passing and up, with the blade carried clear of
-  the head. On contact the feet are at least 8 px apart at 40 px and the
-  body tips 10 degrees;
-- a blow: coil, contact, follow-through and guard;
-- hit, stoop and down;
-- the bow's pair, draw and loose, and the thrower's pair for the pot and the
-  sling, wind and throw;
+- idle: `stand`, `shift` and `rest`;
+- the walk: `walkContact`, `walkDown`, `walkPassing` and `walkUp`, with the
+  blade carried clear of the head. While a citizen walks or runs both legs
+  are in full ink below the hem, and they are never thinned. On contact the
+  feet are at least 8 px apart at 40 px and the body tips 10 degrees;
+- a blow: `coil`, `contact`, `follow` and `guard`;
+- `hit`, `stoop` and `down`;
+- the bow's pair, `draw` and `loose`, and the thrower's pair for the pot and
+  the sling, `wind` and `throw`;
 - the head, hat and collar, for a citizen aboard on the wide frame.
 
 The haul bundle, the cloak pattern and the hat's height and bands are parts
@@ -619,8 +620,9 @@ get drawings on the sheet as they are added.
 
 ### Crowds
 
-- No two neighbours stand in the same pose facing the same way. Idle phase,
-  facing and lean are offset by id.
+- No two neighbours stand in the same pose facing the same way. Idle
+  changes, facing, lean and the foot that leads a walk are offset by id, so
+  neighbours are not on the same drawing (section 9).
 - A crowd is never drawn as a grid. Where the simulation puts citizens on
   adjacent tiles, they are drawn off-centre on their tiles and overlapped by
   up to a third, sorted by their feet.
@@ -693,9 +695,25 @@ alert within 15 tiles and stalking within 9.
   overlapped by a third to a half.
 - One of every pack at rest is its sentinel, drawn alert, so each pack
   shows one darker head with red eyes.
-- A monster wakes in 0.3 s, darkest parts first: the black, then the
-  hatching, then the line. Its ring comes up with the black, at its full
-  width from the first frame. Going back to rest takes two seconds.
+- **Waking is three drawings.** Rest, alert and awake are the sheet's lying,
+  head-up and standing drawings (#551), each in its own ink. A monster's ink
+  is one of those three values and never between, and each change is a new
+  drawing on a tick (section 9). Its ring is whole from the tick it is
+  awake.
+- Every monster holds its alert drawing for at least 2 ticks between rest
+  and awake, in both directions, the sentinel included. None goes from
+  lying to standing, or back, in one drawing.
+- A pack wakes in order: the sentinel changes first and the others follow
+  one a tick, nearest the quarry first.
+- A pack that loses its quarry stays up for at least 20 ticks. Then it
+  lies down one every 3 ticks, each through its alert drawing, sentinel
+  last, and the sentinel stops at its alert drawing, as it is drawn at
+  rest. A pack can gain and lose its quarry several times in ten seconds
+  (pack 9 did nine times between ticks 2054 and 2160 on seed 1), and
+  without the hold its ring would blink.
+- At rest the sentinel turns its head once every 4 to 8 seconds, by its id,
+  and nothing else in the pack moves. A swarm's heap is one held drawing,
+  and its bodies leave it two a tick as it wakes.
 - The ring is its own path on the sheet. The body's shapes and its `bridge`
   shapes are grown in red, then in paper, then the body is laid over them,
   which leaves 2 px of red with 1 px of paper inside it. A gap in the body
@@ -703,9 +721,10 @@ alert within 15 tiles and stalking within 9.
   one line on a monster that is not ink, and it adds to a body whose contour
   already carries it (section 2). It holds still. It is drawn with its body,
   so a nearer body covers the ring of the one behind it and a citizen
-  standing in front covers both. It stays through the paper frame of an
-  impact (section 9) and goes in the frame the body comes apart. Nothing
-  red is left on the ground. A body lying dead keeps its outline and its
+  standing in front covers both. It stays on the hit drawing. In a kill it
+  is cut with the contour on the drawing after the hold, and it is gone on
+  the drawing where the pieces have fallen (section 10). Nothing red is left on the
+  ground. A body lying dead keeps its outline and its
   wash. It has no ring and no red eyes.
 - **The ring on a swarm** is grown the same way from the heap's own shapes
   on its sheet: 2 px of red with 1 px of paper inside, round the shared
@@ -800,8 +819,8 @@ A landing is full of monsters, and they are in groups.
   on every side of the city before seeing any single one.
 - **A monster looks like a threat.** One that is not fighting is doing
   something a viewer reads as intent: a pack asleep in a heap with one
-  awake, a pack pacing its ground or gnawing at a kill, a swarm boiling
-  round its post. When a citizen comes within 15 tiles, heads turn to it.
+  awake, a pack pacing its ground or gnawing at a kill, a swarm heaped at
+  its post. When a citizen comes within 15 tiles, heads turn to it.
   Within 9 the pack is stalking: low, facing it, closing. No monster
   stands idle facing nothing, and no two of a pack share a pose.
 
@@ -938,9 +957,13 @@ figure does (section 5).
 
 Each district aboard is told apart by three things and no label is needed:
 a far wall whose outline no other district has, one wash from the transit
-palette on its floor, and one part that moves (a bellows, a steaming pot, a
-turning crane, swinging hammocks). A district that is only a labelled box is
-roughed in.
+palette on its floor, and one working part (a bellows, a steaming pot, a
+crane, hammocks). A working part moves only for a reason the simulation
+gives. A bellows, a crane, a wheel or a winch has two or three drawings, and
+changes drawing on the ticks the citizen working it does. With nobody at it,
+it is one held drawing. A pot's steam is smoke: three drawings changed every
+5 ticks. Hammocks are hung things and swing after a footfall (section 12). A
+district that is only a labelled box is roughed in.
 
 ### Upgrades
 
@@ -1093,13 +1116,13 @@ flat wash, no glow and no blur.
   and before everything that stands, on every side. The horde on it is
   black on gold where it is lit, and a citizen beyond the far wall keeps
   its full colours. Nothing is seen through it.
-- **A blow on it** is a contact burst in the accent at that place, a
-  citizen's height across and thrown inward, and a crack: a jagged line in
-  ink at form weight that runs up the wall from the place. Each blow there
-  adds a third of the wall's height to it, and it stays until the break,
-  through its post going dark. Cracks are on the standing wall only. On
-  the near side's strip, and where the wall has narrowed to nothing, a
-  blow is the burst alone.
+- **A blow on it** is 5 to 9 drops of the accent thrown inward from that
+  place in a 60 degree fan, laid on the tick it lands, and a crack: a
+  jagged line in ink at form weight that runs up the wall from the place.
+  Each blow there adds a third of the wall's height to it, and it stays
+  until the break, through its post going dark. Cracks are on the standing
+  wall only. On the near side's strip, and where the wall has narrowed to
+  nothing, a blow is the drops alone.
 - **Before the march** the posts stand unlit and are drawn at rest, as a
   pack is (section 6): line at 45% ink and wash at half strength. The foot
   and the wall are not drawn. When the march starts the lamps light in a
@@ -1128,18 +1151,26 @@ flat wash, no glow and no blur.
 
 ### Movement
 
-- A step takes 1.5 to 2 seconds a leg. The foot lifts, reaches, plants, and
-  the hull dips toward the leg that is in the air and rises as it plants.
-- A planted foot stays on its ground while the land slides under the hull.
-  Feet do not slide. Walking, the belly rides 0.9 tile off the ground, 0.4
-  higher than parked.
-- Hung things lag the hull: lamps, washing, hammocks and pennants swing after
-  each step and settle before the next.
-- A footfall is a ring of ink strokes and a puff of dust at the foot. The
-  hull moves a few pixels. The camera does not shake.
-- Parking, the hull settles between its knees over about two seconds. Parked,
-  its chimneys keep smoking and its hung things keep swaying. It is never a
-  still image.
+Section 12 has the walk in ticks: the legs, the footfall and the land.
+
+- A leg is in the air for 17 ticks a step. The foot lifts, is carried,
+  is held over its mark and comes down. The hull answers only a footfall:
+  it drops on the tick after one and comes back over the next three. It
+  does not dip toward a leg in the air.
+- A planted foot stays on its ground and moves with the land. Feet do not
+  slide. Walking, the belly rides 0.9 tile off the ground, 0.4 higher than
+  parked.
+- Hung things (lamps, washing, hammocks and pennants) swing on the three
+  ticks after a footfall and hang still on every other tick.
+- A footfall is a ring of ink strokes and two or three puffs of dust at the
+  foot (section 12). The camera does not shake.
+- Parking, the hull settles between its knees over about two seconds.
+  Parked, the city moves by itself only its smoke, three drawings changed
+  every 5 ticks, and its pennant, two drawings changed every 7. Nothing on
+  it breathes or sways on the clock. A part a citizen is working moves
+  with that citizen (Districts, above).
+- Before the first step of a lift-off the hull sinks for 5 ticks and
+  rises.
 
 ## 8. Terrain and biomes
 
@@ -1289,38 +1320,187 @@ Each takes the day paper tinted 6% toward its ground wash.
 
 ## 9. Animation
 
-The simulation ticks ten times a second; the viewer draws every frame. Times
-below are stream time.
+The plate is redrawn on the simulation's tick, ten drawings a second, and
+only the camera moves on every frame. On a plate drawn by hand every pose is
+a separate drawing and there are few of them, so nothing on this one is
+tweened: a figure is a small set of whole drawings, and each is held until
+the next replaces it whole. Times below are stream time. A tick is 100 ms.
+
+### On the tick
+
+- Figures, monsters, tags, numbers and ink change only on the simulation's
+  tick. The camera moves on every frame: the move between deck and
+  landing, the frame widening for what runs alongside and the frame
+  closing with the horde (section 12), and a boss's blow
+  (Calm, below). Nothing else does. At 60 frames a second each drawing is
+  held for 6 frames, and on a 30 frame stream for 3.
+- Every drawing is a state the simulation was in. A body's place is where
+  the simulation has it on that tick, with nothing between two ticks. A
+  citizen walking 4 ticks a tile at 14.4 px a tile moves 3.6 px a drawing.
+  Two things are drawn behind the simulation, each as a state it was in. A
+  body in a blow's hold, knocked, in the air or in its kill's drawings is
+  where the blow left it until those drawings are done (A blow, below, and
+  section 10). A body on a held walk drawing holds its place with the
+  drawing (The walk, below).
+- Drawings change at even intervals of 100 ms. A message that arrives late
+  does not make one drawing long and the next short. How the viewer buffers
+  ticks to get that is the builder's to choose.
+- A body on screen is one named drawing from its sheet (section 2).
+  `blend()` is never called at draw time, and no pose number from the
+  simulation reaches a path. A drawing worked out from a lean or a clock is
+  a rig and a tween again.
+- The simulation's state and the tick of the blow give the pose name. The
+  walk and the blow below, section 6's three states and section 10's kills
+  are that table. Where two of its rows apply on one tick, the first of
+  these wins: a kill's or a downing's drawings, the contact drawing of the
+  body's own blow, its hit drawing on the tick it is struck, the rest of
+  its own blow, the walk, its stance.
+- An in-between may be made by blending two signed poses at a fixed share.
+  It is then corrected by hand, named, stored on the sheet and signed like
+  any other drawing. The walk's `walkDown` and `walkUp` can start that way.
+- **Nothing is redrawn that has not changed.** A figure gets a new drawing
+  when its pose, facing or place changes. Otherwise it keeps its pixels. An
+  awake monster waiting its turn is a held drawing. Under 60 px a sheet
+  drawing has no pen seed, so a pose that has not changed is the same
+  pixels. From 100 px its seed is the id and the pose's name (section 2), so
+  going back to a pose gives the same drawing.
+- What is acting changes on the tick: a citizen walking, working or
+  fighting, an awake monster, the horde's edge, the city's legs, anything in
+  the air. Everything else holds still.
+- Nothing appears or leaves by opacity, and no drawing is scaled or sheared
+  to show force. A squash is a crouched drawing.
+- Nothing loops on the clock but the city's smoke and, parked, its pennant
+  (section 7). Nothing breathes.
+
+The viewer's tests for these:
+
+- With the camera still, 5 frames in every 6 are the same pixels as the
+  frame before.
+- A figure whose pose, facing and place did not change is the same pixels
+  across a tick.
+- A citizen with nothing to do is the same pixels for 3 seconds at a time.
+- Drawings change at even intervals of 100 ms, with messages arriving late.
+
+### How a body moves
 
 - **Anticipation.** Every blow is read before it lands. The body coils away
   from the target: the spine bends back at least 15 degrees and the weapon
-  arm is drawn behind the head. A citizen's fast blow holds that for at
-  least 80 ms; a heavy monster blow for 300 to 600 ms. The harder the blow,
-  the longer and deeper the coil. A lean of a few pixels is not anticipation.
+  arm is drawn behind the head. The coil is held for as long as the blow's
+  wind-up is, in ticks (A blow, below). The harder the blow, the longer and
+  deeper the coil. A lean of a few pixels is not anticipation.
 - **Impact.** One held drawing at contact: the weapon at full reach, the
-  target bent round the point it was hit, drawn for that frame in paper fill
-  with ink line only.
-- **Hit-stop.** The two bodies in a blow hold still: 2 frames for fodder, 4
-  for anything bigger, 6 for a crit or a boss's blow. Only those two bodies
-  stop. The world never does, since a hundred others are on the same screen.
-- **Reaction.** The target is thrown along the blow's direction by a distance
-  that fits the blow, from an eighth of a citizen's height to a citizen's
-  height, squashes as it lands
-  and recovers with one overshoot. Fodder may stretch and squash by up to
-  35%, citizens by 20%.
+  target in its hit drawing, bent round the point it was hit, in its own
+  ink and wash. Nothing is filled with paper.
+- **Hit-stop.** The hold on the contact drawing: 1, 2 or 3 ticks (A blow,
+  below). Only the two bodies in the blow hold. The world never does, since
+  a hundred others are on the same screen.
+- **Reaction.** The target is thrown along the blow's direction by a
+  distance that fits the blow, from an eighth of a citizen's height to a
+  citizen's height. A body is never scaled: the landing and the overshoot
+  are each a drawing.
 - **Follow-through.** The weapon carries past the target on its arc. The
-  cloak hem, the hat's tip and anything tied to a tool arrive 60 to 100 ms
-  after the body and overshoot once.
-- **Arcs and easing.** Limbs and weapons travel on arcs. Nothing moves at
-  constant speed: blows start fast and ease out, walks ease in and out.
-- **Weight.** Big things move slowly and move other things. A city leg
-  takes two seconds; a boss turns in half a second; fodder skitters. A
-  walking figure's feet do not slide on the ground.
-- **Idle.** Everything alive breathes, and anything hung sways. No idle loop
-  is shorter than two seconds, and loops are offset by id so that a crowd
-  never moves in step.
+  cloak hem, the hat's tip and anything tied to a tool arrive one drawing
+  after the body.
+- **Spacing.** Limbs and weapons are on arcs from one drawing to the next.
+  A blow has no drawing between the coil and the contact, and holds do the
+  easing.
+- **Weight.** Big things move slowly and move other things. A city leg is
+  in the air for 1.7 seconds and the hull drops the tick after a foot lands
+  (section 12); a boss turns in half a second; fodder skitters. A walking
+  figure's feet do not slide on the ground.
+- **Idle.** A held drawing (Idle, below).
 - **Calm.** No whole-frame flash and no whole-frame shake. A boss's blow may
-  move the frame 2 px, twice. Everything else is local.
+  move the frame 2 px, twice. Everything else is local. Nothing fades and
+  nothing scales.
+
+### Idle
+
+- A standing citizen is one drawing. Every 3 to 7 seconds, by its id, it
+  changes to another of `stand`, `shift` and `rest` and holds that for a
+  second or more. Neighbours change on different ticks (section 5).
+- A pack at rest moves only its sentinel's head, and a swarm's heap is one
+  held drawing (section 6).
+- A parked city moves only its smoke and its pennant (section 7).
+
+### The walk
+
+- A walk is four drawings a step, one a tick at 4 ticks a tile:
+  `walkContact` (legs apart, the body 2 px low at 40 px), `walkDown`,
+  `walkPassing` (legs together, full height) and `walkUp`. Eight make a
+  stride of two tiles in 800 ms. Both legs are in full ink below the hem
+  (section 5).
+- The drawing comes from how far along its step the tick is. On tick k of a
+  step of n ticks it is drawing 4k/n, rounded down, where `walkContact` is
+  0 and tick 0 has the body on the tile's point. The leading foot of
+  `walkContact` is on that point. A 2 tick step shows `walkContact` and
+  `walkPassing`, and a 3 tick step leaves out `walkUp`.
+- A step longer than 4 ticks holds drawings by the same count. A 5 tick
+  step holds `walkContact` for 2 ticks, a 6 tick step holds `walkContact`
+  and `walkPassing` for 2 each, and an 8 tick step holds all four for 2.
+  A held drawing holds its place: the body moves a quarter of its step each
+  time its drawing changes and not between, so no foot slips under a held
+  drawing. On a step of 4 ticks or fewer it moves on every tick.
+- Which foot leads is offset by id, so two citizens walking side by side
+  are not on the same drawing.
+- A turn is the next drawing facing the new way. The whole drawing is
+  mirrored on a tick and its shade stays on the lower right (section 2).
+- A citizen under 30% of its life limps: two drawings, `limpContact` and
+  `limpPassing`, each held for half its step, moving half a step at each
+  change. Standing, it is on `stoop`. The limp has not been shown.
+- Monsters walk on drawings too. Anything bigger than fodder has four,
+  chosen and held the same way. Fodder has two and changes from one to the
+  other on every tick it moves, whatever its step. No body changes place
+  without changing drawing.
+- A body that covers more than its own length in one tick (a thrown body, a
+  shot, a charge) is drawn with a streak or a skid over that tick's travel.
+
+### A blow
+
+A blade's blow is 2 ticks of wind-up and 3 of recovery
+([slice.md](slice.md), section 3.1). Tick 0 is the tick it lands.
+
+| Tick      | Frames at 60 | The citizen                                                                   | The target                                                                                                       | Ink                                                            |
+| --------- | -----------: | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| -2 and -1 |           12 | `coil`: spine back 15 degrees or more, blade behind the head                  | as it was                                                                                                        | none                                                           |
+| 0         |            6 | `contact`: at full reach, the blade not drawn, since the stroke stands for it | its hit drawing, in its own ink and wash: the spine bent away from the blow and at least two feet off their line | the stroke whole, hatching across the target, drops in the air |
+| +1        |            6 | `follow`: arm low past the target, hem and hat tip a drawing behind the body  | recoiled, or a tile back with a skid line if it was knocked                                                      | the stroke broken into 3 to 5 drops, the thrown drops landed   |
+| +2        |            6 | `guard`                                                                       | its stance                                                                                                       | the hatching gone, the drops are blots                         |
+
+- **The hold on the contact drawing is the hit-stop.** It is 1 tick, 2
+  ticks (12 frames) for a crit or a kill of anything bigger than fodder,
+  and 3 for a boss's blow or the blow that drops a unique. The bodies it
+  struck hold their drawing of the contact tick for as long.
+- **A hold never costs the follow-through.** The recovery's ticks are
+  given out in this order: one to `contact`, one to `follow`, then the rest
+  of the hold, and what is left to `guard`. On screen they run `contact`
+  for its hold, `follow`, then `guard`. So a blade (2 and 3) is `contact`,
+  `follow`, `guard`, and its crit is `contact`, `contact`, `follow`. A
+  blade at Arms 30 (2 and 2) is `contact` and `follow` whatever it lands,
+  and its crit holds for 1 tick. Only a recovery of 1 tick has no `follow`,
+  and the next blow's coil comes straight after `contact`. Going from
+  `contact`, the widest drawing of the blow, straight to `guard`, the
+  narrowest, reads as a jump.
+- A kill's drawings (section 10) run on their own count, whatever the
+  recovery of the blow that made it.
+- The anticipation is held for as long as the wind-up is. A blade at Arms
+  60, with a wind-up of 1 tick, coils for 1. A maul (5 and 5) lifts for 2
+  ticks, holds at the top for 3, holds contact for 2 on every blow, follows
+  through for 1 and stands for 2. A shorter wind-up comes off its lift
+  first, and a shorter recovery off its stand. A spear (3 and 3) is drawn
+  back for its wind-up and thrusts, and its stroke is a straight line as
+  long as its reach.
+- A blade's blows alternate forehand and backhand, so two running never
+  use the same drawings and the stroke changes side. The backhand has its
+  own coil, contact and follow-through, and `guard` serves both. The maul,
+  the spear, the bow and the thrower have one set each.
+- The stroke, the hit drawing, the hatching and the number first appear in
+  the same frame.
+- The bow holds `draw` and the thrower `wind` for the wind-up, and each
+  changes to `loose` or `throw` on the tick the shot leaves.
+- A monster holds its wind-up for as many ticks as [slice.md](slice.md)
+  gives it (section 1, Packs, shares and dens): fodder 3, pack 4, brute 6,
+  elite 5. A brute holds its rear (section 6) and lands on its contact
+  drawing. A hound lands on its lunge.
 
 ### How ink moves
 
@@ -1328,17 +1508,63 @@ Ink is the game's one material for effects, and it behaves like a liquid.
 
 - It has three states. **Wet**: solid, at full strength, just laid.
   **Spreading**: its edge crawls outward and slows, and drops separate from
-  it. **Dry**: it has stopped, lightens to a brown stain at 22%, and after a
-  minute fades into the paper. A dry stain is always paler than a living
-  monster. After a fodder kill the blot is wet for 0.3 s, spreading until 1 s
-  and dry by 1.5 s.
+  it. **Dry**: it has stopped and lightens to a brown stain at 22%. At the
+  end of its minute a dry stain soaks into the paper in three steps of
+  tone, 2 seconds apart. A dry stain is always paler than a living monster.
+  After a fodder kill the blot is wet for 3 ticks, spreading until tick 10
+  and dry by tick 15.
+- A mark is laid whole, or a stroke at a time, on the tick. Each step of its
+  spreading is a new drawing on a tick. It leaves by breaking into drops and
+  drying.
 - Wet ink never fades by transparency. It runs, breaks into drops, or soaks
   in.
 - Ink is thrown along the direction of the blow that spilt it, in a fan
   about 60 degrees wide, and lands where a thrown liquid would.
-- Bodies move smoothly, on every frame. Ink marks (arcs, splashes, bursts)
-  are held drawings that change at most 12 times a second, like effects
-  drawn by hand on twos.
+
+### Not shown yet
+
+The art director picked these rules from mockup clips on #530: one citizen
+in a fight on a landing, and six seconds of transit. These have not been
+shown in any clip.
+
+- **The walk at speed.** Whether a 40 px figure stepping 3.6 px ten times
+  a second plays as a walk or as a stutter. The clips' walk drawings had
+  their legs too thin to see, so no clip showed a walk.
+- **A crowd** of 15 or 150 changing place on the same tick.
+- **Shooting.** Shots get the streak rule (The walk, above).
+- **Night.**
+- **The horde's edge.**
+- **Transit's land** at 4.4 px a tick (section 12): whether it plays as
+  travel or as a stutter.
+
+The captures that answer these:
+
+- The first build of the tick clock is captured as a clip with the
+  15-chatter crowd walking out, with a sheet of the walk, and six seconds
+  of transit are added to both. Its walkers are on the sheet's four walk
+  drawings, since a walk with no legs to see can't answer the first item.
+  The art director looks at it before more is built on it.
+- The art director looks at the first capture of shooting, of night and of
+  the horde's edge.
+
+### Drawings not on a sheet yet
+
+Each is drawn and signed on its sheet before the build that needs it shows
+it. Until then that build holds the nearest signed drawing and lists the
+stand-in on its pull request.
+
+- **The citizen's** (#559): the backhand's `backCoil`, `backContact` and
+  `backFollow`; `fall`, between `hit` and `down` (section 10); the maul's
+  `maulLift`, `maulTop`, `maulContact` and `maulFollow`; the spear's
+  `thrustCoil`, `thrustContact` and `thrustFollow`; and the limp's
+  `limpContact` and `limpPassing`.
+- **The monsters'** (#551): the hound's `crouch`, which is its wind-up and
+  the drawing it lands on when thrown; `recoil`, the drawing after `hit`,
+  for the hound and the brute; the brute's `crouch`, to land on; the mite's
+  `coil`, which it holds for its wind-up, `bite`, which it lands on, and
+  `hit`; and `headTurned`, the alert drawing with the head turned back, for
+  a hound or a brute that is its pack's sentinel. A mite has no `recoil`
+  and goes from `hit` back to its walk.
 
 ## 10. Effects, projectiles and kills
 
@@ -1346,9 +1572,16 @@ All of it is stroke, blot or wash. No glow, no blur, no additive light, no
 soft-edged particle, no drop shadow.
 
 - **Swings.** One dry-brush stroke along the weapon's path in the citizen's
-  cloak colour, wet and dark at the leading end and breaking up at the tail.
-  Its length and width fit the weapon. It is a held drawing for 2 to 3
-  frames, then it breaks into drops.
+  cloak colour, wet and dark at the leading end. It tapers from its wet end
+  to under 3 px, with paper showing through its last third. Its length and
+  width fit the weapon (Sized against the figure, below). It is laid whole
+  on the contact tick, is 3 to 5 drops on the next and is gone on the third
+  (section 9, A blow).
+- **A hit** is marked by the red-brown hatch, which means "a blow lands
+  here": 3 to 5 strokes across the struck body along the blow, as wide as
+  the body, held for 2 ticks. A struck monster also throws 5 to 9 drops of
+  its ink beyond itself in the 60 degree fan. The struck body is in its hit
+  drawing in its own colours. There is no contact star and no paper fill.
 - **Telegraphs.** The shape of the coming blow fills with red-brown hatching
   a stroke at a time, so its fullness says how soon. One shape for one blow,
   with a curved edge where the blow has one.
@@ -1358,9 +1591,9 @@ soft-edged particle, no drop shadow.
 - **Sized against the figure.** On a landing an effect's size comes from
   the citizen's height, whatever the size of the tile. A swing's stroke is
   two and a half citizens long at least and 14 px wide at its wet end: 100
-  px long out on a landing. A contact
-  burst is a citizen's height across. An elite's telegraph is two and a
-  half citizens wide. What a blow covers in the simulation is still shown
+  px long out on a landing. The mark of a hit is the hatch across the
+  struck body, as wide as the body. An elite's telegraph is two and a half
+  citizens wide. What a blow covers in the simulation is still shown
   true: a stroke may be longer than its reach, and the bodies it throws are
   the ones it hit.
 - **Arrows and spears.** A shaft at contour weight half a citizen long, with
@@ -1373,42 +1606,69 @@ soft-edged particle, no drop shadow.
   edge and burns down over its time, leaving a scorch in the burnt wash.
 - **Boulders.** A hatched round at contour weight that turns as it rolls,
   with a flattened track behind it and dust at its foot.
-- **Knockback.** A slide with two or three dust strokes at the feet and a
-  short skid line. A body thrown a tile or more leaves the ground: it is
-  drawn turning above its shadow and lands with a squash. Fodder caught in
-  one blow is thrown together, as a fan of bodies along the blow.
-- **Kills.** Fodder burst in one frame into five to nine drops along the
-  blow and a small blot. A pack monster or brute comes apart into the strokes
-  it was drawn with, which fall and pool. An elite does that over half a
-  second. A boss empties: ink runs out of it to the ground for a second and
-  a half and leaves a stain large enough to be a landmark until the city
-  leaves.
+- **Knockback.** A body knocked a tile is drawn a tile back on the tick
+  after the blow, with a skid line and two or three dust strokes at its
+  feet. The skid and the dust are half a citizen long or more, sized
+  against the figure, so they can be found beside a 55 px hound. A body
+  thrown two tiles or more leaves the ground: it is drawn above its shadow
+  for at most 3 drawings and lands on a crouched drawing. Fodder caught in
+  one blow is thrown together, as a fan of bodies along the blow. Any body
+  that travels more than its own length in a tick is drawn with a streak or
+  a skid over that tick's travel (section 9).
+- **Kills**, by rank. Each row is drawings on the tick, starting on the
+  contact tick.
+
+  | Rank   | Drawings |   Time | What they are                                                                                                                                                                                                        |
+  | ------ | -------: | -----: | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | Fodder |        2 | 200 ms | on the contact tick the bodies struck are drawn outside the swarm's ring, thrown as a fan along the blow, with streaks and their drops in the air; on the next tick they are blots where they landed                 |
+  | Pack   |        4 | 500 ms | the hit drawing held 2 ticks; the body's own contour and ring at their weight and in place, cut into 6 to 9 pieces that have started to part; the pieces fallen along the blow; one pool at least half the body long |
+  | Brute  |        5 | 700 ms | as a pack monster, with the pieces held apart for 2 ticks and falling over two drawings                                                                                                                              |
+  | Elite  |        8 |    1 s | the same at its size, a piece leaving each tick                                                                                                                                                                      |
+  | Boss   |       15 |  1.5 s | it empties: ink runs out of it to the ground and leaves a stain large enough to be a landmark until the city leaves                                                                                                  |
+  - The pieces are the sheet's contour cut at points marked on the sheet
+    (#551), so the first drawing after the hold is still the monster. A
+    handful of short strokes in its place reads as the body vanishing.
+  - A kill of fodder can be counted: each body struck is thrown clear of
+    the ring on the contact tick. Blots left beside a shrinking ring can't
+    be counted.
+  - The body stays on the plate for its kill's drawings after the tick the
+    simulation removes it.
+  - The kill that drops a unique holds its first drawing one tick longer
+    than its row has, at every rank, and its marker is planted a tick
+    later ([slice.md](slice.md), section 3.3).
 - **Stains.** They build up, so the ground shows where the fighting was.
   Stains that touch merge into one pool with one edge. Together they cover no
   more than 8% of the frame; past that the oldest dry out.
-- **A citizen downed.** It falls in the direction it was hit and lies in its
-  own colours. No ink blot: ink is what monsters are made of.
+- **A citizen downed** takes three drawings, a tick each: `hit`, `fall`,
+  which falls in the direction it was hit, and `down`, lying in its own
+  colours. `fall` is not on the sheet yet (section 9). No ink blot:
+  ink is what monsters are made of.
 - **Loot.** Drawn in colour, as citizens are: magic `#3e70a2`, rare
   `#d79a1e`, unique `#d9622b`. On a landing a drop is a marker. A rare or a
   unique stands taller than a figure, so it is found from across the map.
   Magic is a peg half a citizen
   tall with a ringed bundle. A rare is a pole one and a half citizens tall
   with a swallowtail in its colour. A unique is a pole two and a half
-  citizens tall with a slip that carries its name, drawn over a second.
+  citizens tall with a slip that carries its name.
+  A drop is planted on the tick after the last of its kill's drawings, in
+  two drawings: the peg or pole struck in at a lean with two dust ticks,
+  then upright. A rare's swallowtail opens over two more drawings, and a
+  unique's name is lettered over ten. Nothing scales in.
   Salvage is a small heap in ink at mid and
   near size and is not drawn at far size. A citizen carrying an unopened rare
   or unique has a pennant in that colour on its bundle.
 - **Numbers.** One number a blow: the damage it did to everything it hit,
   added up. It is lettered in roman at full ink, at 20 px, or 24 px for a
-  blow that kills something bigger than fodder, held for half a second and
-  gone in a fifth. A crit is 32 px italic in the red-brown with a stroke
+  blow that kills something bigger than fodder. It is set on the contact
+  tick, steps 4 px up on each of the next 3 ticks, and is lifted whole
+  after half a second. A crit is 32 px italic in the red-brown with a stroke
   under it. The largest blow in frame may be set at 48 px, one at a time.
   In each fight the largest number of the last second is set at 24 px at
   least, so a fight's numbers have one that leads (section 4). A
   number has the paper halo of its size (section 11), so the halos of its
   digits join into one paper shape that knocks out what is under it. Over the
   horde's black a number is in paper colour with no halo. A number starts
-  over what was struck and rises along its blow. It never lies over a
+  over what was struck. It never lies over a
   citizen's head, over more than a third of a figure, over a name tag at
   either ink or over another number, and that comes before showing it. The
   one 48 px number is the exception for tags: it is set first, within a
@@ -1518,10 +1778,11 @@ log, laid out one fact a line in two columns, under the same rules.
     (section 4), within a citizen's height of a drop's marker (section 10), named in
     the log, or called. Every other tag is at 60% ink, and so is its
     leader. The rule keeps its cloak colour at full strength at either
-    ink, because the colour is what ties a tag to its owner. A tag comes
-    up to full ink over a fifth of a second, holds it for two seconds
-    after the reason has gone, and eases back over half a second, so a
-    tag does not flicker as a fight moves past its owner.
+    ink, because the colour is what ties a tag to its owner. A tag goes
+    to full ink in one drawing, on the tick its reason starts, holds it
+    for two seconds after the reason has gone, and goes back to 60% in
+    one drawing, so a tag does not flicker as a fight moves past its
+    owner.
   - **A called tag.** When a chatter's command is accepted or they ask for
     their citizen ([chat.md](chat.md)), its tag is set at 24 px at full ink
     for six seconds, with its rule at contour weight and a ring at contour
@@ -1536,10 +1797,11 @@ log, laid out one fact a line in two columns, under the same rules.
     takes the nearest free spot of a fixed set, up to 100 px away, and a
     hair-line joins it to its owner once its near end is more than 10 px
     from the figure.
-  - It holds its spot. It moves with its owner, changes spot only when it
-    must and at most once a second, and slides there at no more than 4 px a
-    frame against its owner, so a move of 72 px takes 0.3 s and a longer one
-    takes longer.
+  - It holds its spot. It moves with its owner, on the same tick and by
+    the same distance. It is set and lifted whole, with no fade. It
+    changes spot only when it must and at most once a second, and steps
+    there on the tick by no more than 24 px a tick against its owner, so a
+    move of 72 px takes 3 ticks and a longer one takes longer.
   - It never lies over another tag or over a citizen, its owner included.
     A number gives way to it, whatever the tag's ink (section 10).
   - **A bunch is named in a column.** A bunch is the citizens out whose
@@ -1552,7 +1814,7 @@ log, laid out one fact a line in two columns, under the same rules.
     clear of tags, citizens, den lettering and slips. One hair-line leader
     runs from the column to the middle of the bunch. A bunch forms at 60 px
     and breaks at 90, changes no more than once a second, and its column
-    slides as a tag does. A called citizen in a bunch keeps its called tag
+    steps as a tag does. A called citizen in a bunch keeps its called tag
     and ring and is left out of the column.
   - With 40 citizens or fewer out, every one is named. With more, at most
     24 tags are shown at once. They go first to a citizen in the log, one
@@ -1604,9 +1866,55 @@ an hour.
   walls to knees along the top; and any far foot that comes down in the
   strip of land above the far walls. A slip lies over whatever leg is
   under it.
-- **The land** slides past in plan, the opposite way to the walk. It shows
-  in four places: above the far walls, beyond the stern, beyond the prow,
-  and in the hull's shadow under the keel.
+- **The land** is drawn in plan and moves the opposite way to the walk. It
+  moves on the tick, by as far as the city walked in that tick: 0.044 of a
+  tile, which is 4.4 px at 100 px a tile. Between ticks it is the same
+  pixels. In transit the frame is held on the deck and no camera move is
+  under way, so the land takes the tick like every other drawing that
+  changes place. It shows in four places: above the far walls, beyond the
+  stern, beyond the prow, and in the hull's shadow under the keel.
+- **The legs walk on the tick.** A leg's cycle is 56 ticks, 39 planted and
+  17 in the air. The eight legs follow one another 7 ticks apart, so a foot
+  comes down every 0.7 seconds and no two on the same tick. A planted foot
+  plate is on its mark and moves with the land, on the same tick and by
+  the same distance, so it never slides on its ground. In the air the plate
+  rises from its mark over 3 ticks, is carried forward for 11, is held over
+  its new mark for 2, and is down on the next. The carry's drawings are
+  close together at its two ends and far apart in the middle, where the
+  plate moves about a fifth of a tile a tick. While it is held the plate
+  moves with the land, so it stays over its mark and its shadow lies on the
+  mark. The knee and the hip are placed from the foot on each tick. A leg
+  whose foot is out of frame walks the same.
+- **The footfall.** On the tick a foot plate is down, a ring of ink strokes
+  is laid whole round it, outside its edge: 8 to 12 strokes in contour
+  weight, each at least a fifth as long as the plate is wide, with two or
+  three puffs of dust ahead of the plate. The ring and the dust lie on the
+  land and move with it. On the next tick the hull is 0.06 of a tile lower
+  as seen on the screen (6 px at 100 px a tile), with everything on the
+  deck and every tag aboard; half the ring's strokes are left, and the
+  puffs are drawn once more, further out and no larger. On the tick after
+  that the hull is 2 px low, the ring is a few dots and the puffs are gone.
+  On the third the hull is 2 px high. On the fourth it is back on its line
+  and nothing of the footfall is left. The ring does not widen and no part
+  of it fades. Every footfall moves the hull the same, whether the foot is
+  in frame or not. Hung things (the lantern's pennant, bunting, lamps,
+  washing and hammocks) swing on the three ticks after a footfall, away
+  from the foot that landed and back, by at least 4 px at the free end, and
+  hang still on every other tick. The camera does not move for a footfall.
+- These three give the second city's eight legs. The first city walks on
+  six (section 7, Growth), on a cycle of 54 ticks, 37 planted and 17 in the
+  air. Its legs follow one another 9 ticks apart, so a foot comes down
+  every 0.9 seconds. A leg in the air is drawn as the second city's is: 3
+  ticks up, 11 carried, 2 held and down on the next. The feet come down in
+  this order: near stern, far middle, near prow, far stern, near middle,
+  far prow. So footfalls change sides each time, a leg and the leg across
+  the hull from it are half a cycle apart, two legs next to each other on
+  one side are never in the air together, and four feet or more are on the
+  ground on every tick. The land moves the same 0.044 of a tile a tick,
+  which is 5.1 px at 115 px a tile.
+- With the frame held on the deck, section 9's test holds in transit as it
+  does on a landing: 5 frames in every 6 are the same pixels as the frame
+  before.
 - **When something runs alongside** (a raider rig, and later another
   city) the frame widens to hold the fight between the two machines, and
   no further. It holds the city on its legs, the other machine whole, and
@@ -1641,8 +1949,12 @@ an hour.
 - **Landed** the city stands inside the map (section 4), with ground and
   pockets on every side, and the frame holds the whole landing. Its hull is
   a tenth of the frame's width on a medium landing (section 7).
-- **The move** takes 6 to 8 seconds, eased at both ends, with no cut and no
-  cross-fade of the whole frame. It goes from 115 px a tile to 14.4 on the
+- **The move** is the camera's, so it is on every frame (section 9). It
+  takes 8 seconds for the first city and 9 for the second, which is the
+  same pace: the scale doubles in about 2.7 seconds. It is eased at both
+  ends, with no cut and no cross-fade of the whole frame, and at 60 frames
+  a second the scale changes by less than 1% from one frame to the next.
+  It goes from 115 px a tile to 14.4 on the
   first city's medium landing, eight times, and from 100 to 10.5 on the
   second city's large, nine and a half times. It starts on the deck as the legs plant.
   The land stops, the far feet in frame come down in the strip above the
@@ -1655,10 +1967,11 @@ an hour.
   everything else scales round it. The city is the same drawing at both
   ends and loses detail on the way by whole parts.
 - **The land is drawn as it is revealed.** Pulling back, the ground's
-  contours are inked outward from the city in every direction, just inside
-  the edge of the frame as it widens. Washes flood in half a second behind
-  the line. Standing things rise in order of distance, and packs with them,
-  drawn at rest (section 6). No black comes with it: a landing begins in
+  contours are inked outward from the city in every direction, on the tick,
+  just inside the edge of the frame as it widens. Each thing is laid as its
+  contour, then its form lines, then its wash, 2 ticks apart, nearest
+  first, and packs with them, drawn at rest (section 6). Nothing rises by
+  scale and nothing fades in. No black comes with it: a landing begins in
   peace, and its edge is where the drawing stops (section 3). A viewer
   watches the map being drawn.
 - **The frame closes with the horde.** From the march on, the frame holds
@@ -1683,12 +1996,13 @@ an hour.
   than about 70% of a frame.
 - **Leaving** runs the reveal backward and shorter, in about 4 seconds from
   wherever the frame is: it closes on the deck as the horde's black reaches
-  the ground the city stood on.
+  the ground the city stood on. Before the first step the hull sinks for 5
+  ticks and rises (section 7).
 - **During the move** line weights hold (a composed drawing's contour goes
-  by its size, section 2), figures change size by adding or
-  dropping parts (section 5), lettering fades out at the start and in at the
-  end at its proper size and is never scaled, and no more than 5% of the
-  screen changes brightness sharply between two frames.
+  by its size, section 2), and figures add and drop parts whole, on a tick
+  (section 5). Lettering is lifted in one drawing at the start and set in
+  one at the end, at its proper size, and is never scaled. No more than 5%
+  of the screen changes brightness sharply between two frames.
 
 ## 13. Finished, and where the screen is today
 
@@ -1805,3 +2119,4 @@ On the same round's still of the whole landing, the rest of the plate:
 | Elites, nests, seams, chests            | Roughed in. Old pen drawings beside sheet bodies, two manners on one plate. #551 and #552.                            |
 | Fights                                  | Roughed in. The first read is names and numbers over the bodies (#538), with the old thorns and hatch patches (#530). |
 | Night, the horde, 150 citizens, motion  | Not looked at on the sheets.                                                                                          |
+| Motion on `main`                        | Roughed in. Bodies, tags and numbers move on every frame and ink 12 times a second. #564 to #570.                     |

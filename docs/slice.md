@@ -71,7 +71,7 @@ minutes and never less than 3:00, so a long siege makes a long cycle.
 | ------------- | -------------: | -------------------------------------------------------------------- | ------------------------------------------ |
 | 0:00          |              0 | The cycle starts. Transit.                                           | close on the city                          |
 | 1:00          |            600 | A raider rig is sighted. Lines land at 1:20; over by 2:50.           | widens to hold both machines               |
-| 3:00          |          1,800 | Legs plant. The landing is inked outward. The shield holds from now. | one pull back, 6 to 8 s                    |
+| 3:00          |          1,800 | Legs plant. The landing is inked outward. The shield holds from now. | one pull back, 8 s, 9 on the second city   |
 | 3:20          |          2,000 | Ramp down. **1. Peace.**                                             | the whole landing                          |
 | 6:30          |          3,900 | **2. Scouts** come in at the four gaps and look for citizens.        | the same                                   |
 | 8:00          |          4,800 | **3. The sighting.** The front gathers along the rim.                | the same, black along the rim              |
@@ -302,7 +302,8 @@ cold for fen, lightning for crags, fire for ash waste (section 4).
 
 Ranks, formulas and step times are [plan.md](plan.md)'s. A monster's blow is
 wind-up plus recovery in ticks: fodder 3 + 6, pack 4 + 8, brute 6 + 14,
-elite 5 + 10.
+elite 5 + 10. On screen a monster holds its wind-up drawing for the
+wind-up's ticks (art.md, section 9).
 
 Everything a citizen fights in the peace is laid in the pockets when the
 legs plant. Nothing comes out of the ground beside a citizen, then or later:
@@ -1587,7 +1588,9 @@ The times are for Arms 1. A tick comes off the recovery at Arms 30 and one
 off the wind-up at 60, and a "faster" line takes its percent off what is
 left, from wind-up and recovery alike. Blow time is held in hundredths of a
 tick and the remainder carries into the next blow, so every percent counts;
-no blow is shorter than 2 ticks. A program reads `weapon_reach`, so one
+no blow is shorter than 2 ticks. On screen a blow's drawings come from these
+ticks (art.md, section 9): the coil is held for the wind-up, and the
+contact, the follow-through and the guard take the recovery. A program reads `weapon_reach`, so one
 preset kites with a bow and wades in with a maul. Coats carry armour (three
 times the item level). Charms are bare.
 
@@ -1861,19 +1864,24 @@ the base and rolls its lines at the bench.
 Items drop **unopened**: the family and the rarity show, the lines do not.
 A unique shows its name.
 
-| Drop      | On the ground                                                                                                                                               | Named                                             | News             |
-| --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------- |
-| Salvage   | a small heap in ink, at mid and near size only                                                                                                              | no                                                | no               |
-| Reroll    | as salvage, with a disc                                                                                                                                     | no                                                | no               |
-| Magic     | a peg half a citizen tall with a ringed bundle, in ink                                                                                                      | no                                                | no               |
-| Rare      | a marker one and a half citizens tall with a gold swallowtail, drawn in 3 ticks                                                                             | its owner's name, if present                      | if there is room |
-| Add, Acid | a pole one and a half citizens tall with a disc, black for Acid                                                                                             | Acid: its owner's name                            | Acid             |
-| Unique    | a marker two and a half citizens tall with a label naming it, drawn over a second; the killing blow holds 6 frames and citizens within 9 tiles turn to look | its name and its owner's, until picked up or lost | always           |
+| Drop      | On the ground                                                                                                                                        | Named                                             | News             |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------- |
+| Salvage   | a small heap in ink, at mid and near size only                                                                                                       | no                                                | no               |
+| Reroll    | as salvage, with a disc                                                                                                                              | no                                                | no               |
+| Magic     | a peg half a citizen tall with a ringed bundle, in ink                                                                                               | no                                                | no               |
+| Rare      | a marker one and a half citizens tall with a gold swallowtail, drawn in 4 ticks: planted in 2, the swallowtail opening over 2 more                   | its owner's name, if present                      | if there is room |
+| Add, Acid | a pole one and a half citizens tall with a disc, black for Acid                                                                                      | Acid: its owner's name                            | Acid             |
+| Unique    | a marker two and a half citizens tall with a label naming it, planted in 2 ticks and its name lettered over 10; citizens within 9 tiles turn to look | its name and its owner's, until picked up or lost | always           |
 
 A marker is taller than any figure, so it is what a viewer sees after
 the city and the horde. art.md, section 10, has the markers and their hues,
-with heights in citizens. There is no sound yet (design.md); the held blow
-and the turned heads stand in for it.
+with heights in citizens, and how a drop is planted on the tick after its
+kill's last drawing. There is no sound yet (design.md); the held blow and
+the turned heads stand in for it. The killing blow holds its contact
+drawing as art.md, section 9, has it: 1 tick, 2 for a crit or a kill
+above fodder, and 3 for the blow that drops a unique, where its recovery
+has room. The body it kills holds its first drawing a tick longer either
+way (art.md, section 10).
 
 **Whose it is.** A rare, a unique, an Add or an Acid is its owner's for the
 whole landing. Any citizen with a free slot may pick it up and carry it home
