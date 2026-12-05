@@ -19,7 +19,10 @@ simulation is built too: section 1's packs, shares, posts and dens laid at
 legs-plant from the citizens awake, the room and the map's own packs, the
 dens' clocks, pay, keeping to the pocket, 4-tick steps, and `pack_*` and
 `den_*` with Deckhand's pack and den rules (`packages/sim/src/laying.ts`
-and `packs.ts`, decision 0041); nothing of it is drawn yet. Citizens have
+and `packs.ts`, decision 0041); nothing of it is drawn yet. What is built
+there is section 1 from before #523: the room by 180 tiles, posts 3 apart,
+the wake at 6, the dens' gate at the room and 50 and the farthest free
+post, until #532 and #534 build this page's. Citizens have
 plan.md's hitpoints at their Hitpoints level. Every rate
 is arithmetic from a rule on this page; section 11 names the piece that
 tests the rule.
@@ -99,106 +102,117 @@ The city and its landings grow, and the map grows faster, so the city takes
 less of the frame as it gets bigger. There are four city sizes. A city lands
 on three sizes of landing, which the navigator rolls (section 9).
 
-| City | Hull, tiles | Legs | Its feet stand over | The bubble | Small    | Medium    | Large     | Reached after |
-| ---: | ----------- | ---: | ------------------- | ---------- | -------- | --------- | --------- | ------------- |
-|    1 | 13 by 6     |    6 | 19 by 12            | 23 by 16   | 52 by 30 | 56 by 31  | 60 by 33  | the start     |
-|    2 | 15 by 6     |    8 | 21 by 14            | 29 by 22   | 68 by 38 | 80 by 45  | 96 by 54  | 7 hours       |
-|    3 | 17 by 7     |    8 | 23 by 15            | 31 by 23   | 80 by 45 | 96 by 54  | 112 by 63 | 48 hours      |
-|    4 | 19 by 8     |   10 | 25 by 16            | 33 by 24   | 96 by 54 | 112 by 63 | 128 by 72 | 202 hours     |
+| City | Hull, tiles | Legs | Its feet stand over | The bubble | Small     | Medium    | Large     | Reached after |
+| ---: | ----------- | ---: | ------------------- | ---------- | --------- | --------- | --------- | ------------- |
+|    1 | 13 by 6     |    6 | 19 by 12            | 23 by 16   | 112 by 63 | 128 by 72 | 144 by 81 | the start     |
+|    2 | 15 by 6     |    8 | 21 by 14            | 29 by 22   | 144 by 81 | 160 by 90 | 176 by 99 | 7 hours       |
+|    3 | 17 by 7     |    8 | 23 by 15            | 31 by 23   | #418      | #418      | #418      | 48 hours      |
+|    4 | 19 by 8     |   10 | 25 by 16            | 33 by 24   | #418      | #418      | #418      | 202 hours     |
 
 Every hull berths 150 citizens, chat.md's number. art.md gives a deck two
 citizens a tile (section 7), so a hull needs 75 tiles: the first is 13 by
-6, 78 tiles, where the 11 by 5 of the last draft held 110. A hull is a
-quarter of the frame's width at most (art.md, section 7), and 13 tiles stay
-under a quarter of 1,880 px only at 36 px a tile or less. 52 by 29, at 35,
-fits that, but its rows leave too little ground north of the yard: the rim
-takes two, the bubble's 16 and the strip's two on each side leave two rows
-of pocket there, and a post needs three. So the first city's smallest
-landing is 52 by 30, at 34, with three rows of pocket north and south of
-the strip. The bubble is the planted feet and 2 tiles round them for
-the first city and 4 for the others, art.md's foot (section 7). The second
-city's small landing is 68 by 38 because its bubble of 29 by 22 on 60 by 33
-would leave three and a half tiles of ground north and south of it inside
-the rim, too few for a pocket, and art.md asks ten tiles beyond the feet
-there (section 4); 68 by 38 leaves twelve.
+6, 78 tiles. The bubble is the planted feet and 2 tiles round them for the
+first city and 4 for the others, art.md's foot (section 7).
+
+The landings are sized by the hull's share of the frame (#523): a tenth of
+the frame's width on a medium landing, on every city, with a small a step
+closer and a large a step wider. So the hull is 11.4%, 10.0% and 8.9% of
+the frame on the first city's landings and 10.2%, 9.2% and 8.4% on the
+second's, and the ground under its feet falls from 3.2% of the map to 1.7%.
+The hull keeps its tiles, its deck and its berths, and transit and the raid
+do not change: what makes the city smaller in the frame is more ground
+round it. Every landing leaves 25 tiles or more of ground beyond the feet
+on every side (art.md, section 4); the first city's small leaves 25 and a
+half north and south. No landing is drawn at under 10 px a tile, which
+holds one to 184 by 104, and at that size the third and fourth cities'
+hulls are 9% and 10% of the frame's width, so past the second city the
+share stops falling and holds at about a tenth. How their landings grow is
+#418's, after a still of each.
 
 Hours are hours of stream on untouched settings. The city is paid for from
 the **works** (section 9): ore that citizens dig from seams and wrecks on a
 landing and carry up the ramp. The streamer chooses what the works build
-next, and the default order is in section 9. The hull in the look target
-(#362) is the second city's, and its expedition is drawn on that city's
-medium landing, 80 by 45.
+next, and the default order is in section 9. The look target (#362) draws
+the second city's hull on its medium landing at the old size, 80 by 45;
+#531 redraws it on the first city's medium, 128 by 72.
 
 **One frame.** Nothing scrolls and nothing is cut to. The frame holds the
 whole landing from the pull back until the march, and from the march it
 closes with the horde, holding every citizen still out (art.md, section
 12). The picture inside the frame's rule is 1,880 by 1,040 px at 1920
 (art.md, section 11) and every landing is about 16:9, so a tile's size in
-pixels is what the landing's tile count leaves it. A citizen's height comes
-from that, by art.md's table (section 5), and monsters and things keep
-their size against the citizen.
+pixels is what the landing's tile count leaves it. A citizen out on a
+landing is 40 px on every one of them (art.md, section 5), and monsters and
+things keep their size against the citizen.
 
-| Landing   | Tiles | px a tile | Hull's width in the frame      | Stands at legs-plant | Dens wait at | The plate holds |
-| --------- | ----: | --------: | ------------------------------ | -------------------: | -----------: | --------------: |
-| 52 by 30  | 1,560 |        34 | 24% (city 1)                   |                  260 |          310 |             360 |
-| 56 by 31  | 1,736 |        33 | 23% (city 1)                   |                  289 |          339 |             389 |
-| 60 by 33  | 1,980 |        31 | 21% (city 1)                   |                  330 |          380 |             430 |
-| 68 by 38  | 2,584 |        27 | 22% (city 2)                   |                  430 |          480 |             530 |
-| 80 by 45  | 3,600 |        23 | 18% (city 2), 21% (3)          |                  600 |          650 |             700 |
-| 96 by 54  | 5,184 |        19 | 15% (city 2), 17% (3), 19% (4) |           after #418 |              |                 |
-| 112 by 63 | 7,056 |        16 | 14% (city 3), 16% (4)          |           after #418 |              |                 |
-| 128 by 72 | 9,216 |        14 | 14% (city 4)                   |           after #418 |              |                 |
+| City | Landing   |  Tiles | px a tile | Hull, px | Hull, of the frame's width | Stands at legs-plant | Dens wait at, 15 and 150 awake | The plate holds |
+| ---: | --------- | -----: | --------: | -------: | -------------------------: | -------------------: | -----------------------------: | --------------: |
+|    1 | 112 by 63 |  7,056 |      16.5 |      215 |                      11.4% |                  176 |                       226, 496 |             700 |
+|    1 | 128 by 72 |  9,216 |      14.4 |      188 |                      10.0% |                  230 |                       280, 550 |             700 |
+|    1 | 144 by 81 | 11,664 |      12.8 |      167 |                       8.9% |                  291 |                       341, 611 |             700 |
+|    2 | 144 by 81 | 11,664 |      12.8 |      193 |                      10.2% |                  291 |                       341, 611 |             700 |
+|    2 | 160 by 90 | 14,400 |      11.6 |      173 |                       9.2% |                  360 |                       410, 650 |             700 |
+|    2 | 176 by 99 | 17,424 |      10.5 |      158 |                       8.4% |                  435 |                       485, 650 |             700 |
 
-The hull's width is its tiles times the px a tile over 1,880. On its medium
-landing the hull is 23%, 18%, 17% and 16% of the frame's width for the four
-cities, and the ground under its feet is 13%, 8%, 7% and 6% of the map's
-tiles. City 4 on 128 by 72 is 14.1%, a little under art.md's seventh, and
-#418 settles it.
+The hull's width is its tiles times the px a tile over 1,880.
+art.md's Growth table (section 7) has the city on its legs and the yard as
+parts of the frame and the map.
 
-**What the slice builds.** City sizes 1 and 2, the first city's three
-landings and the second city's small and medium: five landings, up to 80 by
-45. The works, so a city left running becomes the second city in about
-seven hours. Left for after the slice (#418): the second city's large
-landing and city sizes 3 and 4. They need two things the slice does not
-have. The generator refuses a map over 4,096 tiles. And nobody has timed a
-tick past 150 citizens and 700 monsters: this page's rate would stand 864
-to 1,536 on those maps, and 150 citizens with 980 monsters ticked at 4.2 ms
-on #396's review, over plan.md's bar. Until then the second city rolls
-small and medium only (section 9).
+**What the slice builds.** City sizes 1 and 2 and their six landings, from
+112 by 63 to 176 by 99, with the generator's 4,096-tile limit gone (#532).
+The works, so a city left running becomes the second city in about seven
+hours. Left for after the slice (#418): city sizes 3 and 4. A tick has been
+timed with 150 citizens and 700 monsters on 120 by 80 (plan.md, section
+2.4), not on the new sizes, so #532 times one with the plate at its cap on
+144 by 81 and on 176 by 99 before they are rolled. If 160 by 90 or 176 by
+99 is over the roadmap's 4 ms mean or 25 ms worst tick, the second city
+rolls its small landing only until it is not, and if 144 by 81 is over,
+both cities roll nothing larger than 128 by 72 (section 9).
 
 ### What a landing holds
 
-Counts go by the landing's tiles, so a bigger map has more of everything and
-the same amount to a screen of ground.
+Counts go by the landing's tiles and by the pocket. A medium landing holds
+about what the first city's large landing held before #523 (4 or 5 dens
+with 15 awake, 18 piles, 13 seams), so on each 600 tiles there is about a
+fifth of what there was, and a screen of ground has quiet ground in it.
 
 | Landing   | Dens | Chests | Shrines | Wrecks | Scrap piles | Seams | Pockets | Posts | Longest walk from the ramp |
 | --------- | ---: | -----: | ------: | -----: | ----------: | ----: | ------: | ----: | -------------------------: |
-| 52 by 30  |    2 |      1 |       1 |      0 |          15 |    10 |       9 |    29 |                       18 s |
-| 56 by 31  |    2 |      2 |       1 |      0 |          17 |    11 |       9 |    34 |                       19 s |
-| 60 by 33  |    3 |      2 |       1 |      1 |          19 |    13 |      13 |    40 |                       21 s |
-| 68 by 38  |    4 |      2 |       1 |      1 |          25 |    17 |      18 |    45 |                       25 s |
-| 80 by 45  |    5 |      3 |       2 |      2 |          36 |    24 |      26 |    71 |                       28 s |
-| 96 by 54  |    7 |      5 |       3 |      2 |          51 |    34 |    #418 |  #418 |                       #418 |
-| 112 by 63 |   10 |      6 |       4 |      3 |          70 |    47 |    #418 |  #418 |                       #418 |
-| 128 by 72 |   13 |      8 |       5 |      5 |          92 |    61 |    #418 |  #418 |                       #418 |
+| 112 by 63 |    2 |      1 |       1 |      0 |          14 |    10 |      11 |   146 |                       48 s |
+| 128 by 72 |    3 |      2 |       1 |      1 |          18 |    13 |      13 |   199 |                       54 s |
+| 144 by 81 |    4 |      2 |       1 |      1 |          23 |    16 |      17 |   256 |                       62 s |
+| 160 by 90 |    5 |      3 |       2 |      1 |          28 |    20 |      21 |   306 |                       64 s |
+| 176 by 99 |    6 |      3 |       2 |      1 |          34 |    24 |      25 |   384 |                       68 s |
 
-Dens are one for each 700 tiles, to the nearest. Chests are one for each
-1,100 and shrines one for each 1,800, to the nearest and one at least.
-Wrecks are one for each 1,800, rounded down. Scrap piles are one for each
-100 tiles and seams one for each 150, rounded down. A landing also gets one
-den and one chest more for each 15 citizens awake, rounded up, and one den
-more again if none stands near its own level ("A den at the landing's
-level", below), which with 15 awake is nearly every landing. Pockets are
-about one for each 140 tiles (art.md, section 8), and the posts are what
-the stand-ins below have at the median with 15 awake. The walk is unloaded
-and at the median, and a full bag makes it half as long again.
+Dens are one for each 3,000 tiles, to the nearest. Chests are one for each
+5,000 and shrines one for each 9,000, to the nearest and one at least.
+Wrecks are one for each 9,000, rounded down. Scrap piles are one for each
+500 tiles and seams one for each 700, rounded down. A pocket's piles stand
+together, within 3 tiles of each other, and so do its seams. A landing also
+gets one den and one chest more for each 15 citizens awake, rounded up, and
+one den more again if none stands near its own level ("A den at the
+landing's level", below), which with 15 awake is nearly every landing.
+Pockets are about one for each 600 tiles besides the yard and the rim
+(art.md, section 8). The pockets, posts and walks are medians over 100
+stand-ins with 15 awake; on 144 by 81 they are the first city's, and the
+second city's there has 17 pockets, 251 posts and a walk of 60 s. The walk
+is unloaded, and a full bag makes it half as long again. They are estimates
+until #532 cuts the generator's maps at these sizes and prints them again
+(`plate.ts --generator`).
 
-What stands at legs-plant is the landing's **room**: 30 monsters for each
-180 tiles, rounded down, on the slice's maps: 260, 289, 330, 430 and 600 on
-80 by 45. It is the same with 15 awake and with 150. Dens let nothing out
-while the plate holds 50 over the room, and the plate holds 100 over it at
-most, 700 on 80 by 45. Maps over 80 by 45 get a room when #418 has timed a
-tick at their size.
+What stands at legs-plant is the landing's **room**: 15 monsters for each
+600 tiles, rounded down: 176, 230 and 291 on the first city's landings and
+291, 360 and 435 on the second's. It is the same with 15 awake and with
+150. That is about 28 packs standing on the first city's medium landing,
+two a pocket, which is what the art director signed on #523; the dens hold
+the rest of the shares and let them out on their clocks. Dens let nothing
+out while the plate holds its **gate**: the room and 50, two more for each
+citizen awake past 15, and 650 at most. That is 226 to 485 with 15 awake
+and 496 to 650 with 150 (496, 550 and 611 on the first city's landings,
+611, 650 and 650 on the second's). The plate holds 700 at most on every
+landing, which is what a tick has been timed at (plan.md, section 2.4);
+the cap is not tied to the room, so the siege's cap does not fall with it,
+and the gate always leaves 50 under it for scouts.
 
 **A bigger landing is a harder one.** Each city's small, medium and large
 landing sets the far level (below) 7, 10 and 15 levels over its strongest
@@ -208,12 +222,13 @@ citizen.
 landings by the rules of this section and prints every number in it. It
 builds stand-ins for every size, cut the way the generator cuts its maps,
 with the yard as the bubble and open to every pocket beside it. The
-generator (`packages/sim/src/landing.ts`) has the slice's five landings,
-cut as the stand-ins are, with the yard as the bubble's rounded footprint
-and open; it sets the pockets' levels, aims the dens and stands the chests,
-piles, seams, shrines and wrecks by the rules below, and lists the wall's
-stations. `--generator` lays its maps by the same rules. The commands are
-under the fairness table.
+generator (`packages/sim/src/landing.ts`) cuts the five landings this page
+had before #523, 52 by 30 to 80 by 45, with the yard as the bubble's
+rounded footprint and open; it sets the pockets' levels, aims the dens and
+stands the chests, piles, seams, shrines and wrecks by the rules below, and
+lists the wall's stations. #532 gives it the six landings above.
+`--generator` lays its maps by the same rules. The commands are under the
+fairness table.
 
 **Pockets.** The generator cuts the map into districts joined by passages,
 and a walk leaves a district only through one of its passages. The city
@@ -238,7 +253,8 @@ shared side, so the bubble has ground outside it all the way round. The
 generator keeps every tile within two steps of the yard open ground in no
 district, the **strip**, so on every seed 70 tiles of the bubble's edge
 have ground outside them on the first city's landings and 94 on the
-second's. The stand-ins, which are square-cornered, have 84 on 80 by 45.
+second's. The stand-ins, which are square-cornered, have 71 and 93 at the
+median.
 
 **Level and ground.** A landing has a **level**, which the navigator sets
 (section 9), and a **far level**, set in transit when the landing is chosen:
@@ -272,10 +288,10 @@ ground is within 5 of it too. A drop has the item level of its monster. So
 the roster's median fights in ring 2, a newcomer in ring 1's first pockets,
 and every citizen between has a pocket of its own level. The strongest
 citizen aboard always has ring 3's farthest pockets at 7 to 15 levels over
-its own, whatever the median is. On a level-23 medium landing of 26 pockets whose
-strongest citizen has Arms 58, ring 1's nine pockets are at 7, 8, 10, 12,
-14, 15, 17, 19 and 21, ring 2's nine at 23, and ring 3's eight at 32, 41,
-50, 59 and 68, and 68 for the last three. A pocket's level is lettered at
+its own, whatever the median is. On a level-23 medium landing of 21 pockets whose
+strongest citizen has Arms 58, ring 1's seven pockets are at 7, 9, 11, 13,
+16, 18 and 20, ring 2's seven at 23, and ring 3's seven at 32, 41, 50, 59
+and 68, and 68 for the last two. A pocket's level is lettered at
 its gate (below), so a chatter reads the level of a whole pocket before
 sending a citizen into it.
 
@@ -296,8 +312,8 @@ monsters walk in from the gaps and out of the black.
 - **Packs.** Monsters stand in packs, each with a leader: a **swarm** is 10
   fodder led by a pack monster, a **pack** is 3 pack monsters led by a
   brute, and a **brute pack** is 3 brutes, one of which leads. A pack stands
-  at its **post** until a citizen it will go for comes within 6 tiles of any
-  of it, and then the whole pack goes for that citizen. The leader's mark is
+  at its **post** until a citizen it will go for comes within 9 tiles of any
+  of it, its **wake**, and then the whole pack goes for that citizen. The leader's mark is
   art.md's (section 6); the crest is the elite's alone.
 - **Shares.** When the legs plant, each citizen awake gives the landing a
   **share** of packs: one pack for each 3 levels of its Arms, counted as 20
@@ -317,20 +333,28 @@ monsters walk in from the gaps and out of the black.
   of those eight: no den, chest, shrine, wreck, pile or seam. The posts are
   fixed at legs-plant before anything is laid: taking the tiles in order
   (row by row from the top left), a tile is a post if no post already taken
-  in its pocket is within 3 tiles of it, counting a diagonal step as one. A
-  pack stands on its post and the eight tiles round it, which hold a swarm
-  at three fodder to a tile, so two packs' squares always have a tile of
-  open ground between them. art.md asks two (section 6); with posts more
-  than 4 apart the 80 by 45 stand-ins have 59 posts at the median where they
-  have 71, and stand 509 monsters at 15 awake against a room of 600, so the
-  spec keeps one and the art director has the question.
+  in its pocket is within 5 tiles of it, counting a diagonal step as one. A
+  swarm or a pack stands on its post and the eight tiles round it, which
+  hold a swarm at three fodder to a tile, so three tiles of open ground, a
+  citizen's height at 14.4 px a tile, lie between two packs' squares, as
+  art.md asks (section 6). A brute pack's three brutes stand 3 tiles or more
+  apart, within 2 tiles of its post, and it goes only on a post with no
+  other pack's post within 8 tiles; once it stands there, no other pack goes
+  on a post within 8 of it. Posts outnumber what stands several times over
+  (146 to 384 posts at the median for rooms of 176 to 435), so the spacing
+  costs the room nothing: every stand-in stands its room, or within 13 of
+  it.
 - **Laying out.** Laying goes in two rounds. In the first, the shares take
   turns, in an order drawn from the landing's seed, to lay their next pack
   that no den could take, because no den is within 5 levels of it; in the
   second they do the same with the rest. A pack goes on the free post whose
-  ground level is nearest its own (then the one nearer the ramp by the walk,
-  then the lower tile number), if that is within 5 levels and the pack fits
-  in the room that is left, and it takes that post's ground level. A pack
+  ground level is nearest its own (then the one in the pocket with the
+  fewest packs on posts, then the one nearer the ramp by the walk, then the
+  lower tile number), if that is within 5 levels and the pack fits in the
+  room that is left, and it takes that post's ground level. With posts
+  several times the packs, the pocket comes before the ramp so that the
+  packs spread over the pockets of their level and do not all stand on the
+  ramp's side of the city. A pack
   that gets no post goes into a den within 5 levels of it whose pocket has a
   post, the one holding the fewest monsters (then the lower den number), and
   keeps its own level. A den holds 60 packs at most. A pack neither can take
@@ -341,11 +365,10 @@ monsters walk in from the gaps and out of the black.
   They come in the order of 10 from a place the seed draws, each at its
   post's ground level, on the post in the pocket with the smallest part of
   its posts taken (then the one farthest from the ramp by the walk, then the
-  lower tile number). They are nobody's share and pay as written. With 150
-  awake the shares fill the room on their own. With 15 the script lays a
-  median of 59 monsters of the map's own on 80 by 45 and none on the first
-  city's landings. With 2 awake at Arms 23 the shares are 124 monsters on
-  80 by 45 and the map lays 424 of its own.
+  lower tile number). They are nobody's share and pay as written. With 15
+  or 150 awake the shares fill the room on their own on every landing, and
+  the script lays none of the map's own. With 2 awake at Arms 23 the shares
+  are 124 monsters on 160 by 90 and the map lays 199 of its own.
 - **What a monster pays.** Every monster laid from a share pays the share's
   weight over the weight of what of it was laid, counting rank weights as
   plan.md, section 2.3, does (1, 3 and 12), and 5 at most. The pay is kept
@@ -380,10 +403,13 @@ monsters walk in from the gaps and out of the black.
   - a pack's **reach** is every post, in any pocket, whose ground is within
     5 levels of the pack and none of whose nine tiles the black holds. A
     post is **free** for it while no pack holds it and no citizen stands
-    on the post or the eight tiles round it, or beside any of them;
+    on the post or the eight tiles round it, or beside any of them; for a
+    brute pack it is free only with no held post within 8 tiles, and for
+    any pack only with no brute pack's post within 8 (Posts, above);
   - while the den owes a pack, it lets the next one out, in the order they
     were laid into it, on the first tick that a post in its reach is free
-    and the plate holds fewer than 50 over its room (650 on 80 by 45).
+    and the plate holds fewer than its gate (410 on 160 by 90 with 15
+    awake, 650 with 150).
     Until then the pack waits and stays owed. A den lets one pack out a
     tick at most, and never more than it owes, so it can fall behind its
     clock and catch up but never run ahead of it;
@@ -392,13 +418,15 @@ monsters walk in from the gaps and out of the black.
     and the plate is counted again after each, so no den waits behind the
     others every time;
   - a pack let out goes down into the den and comes up, on the same tick,
-    at the free post of its reach whose walk to the nearest citizen out on
-    the plate is longest (the walk to the ramp while nobody is out; then
-    the lower tile number). It holds that post from that tick, so the next
-    den on the tick finds it held. It keeps its own level, stands on its
-    places round the post, or the free tiles of the pocket nearest them, as
-    a pack laid there does, never on or beside a citizen, and is a laid
-    pack of that pocket from then.
+    at the free post of its reach with the shortest walk from the den's
+    mouth among those where no citizen out is within the wake, 9 tiles, of
+    any tile the pack will stand on (then the lower tile number). When no
+    free post in its reach is clear that way, it comes up at the one whose
+    walk to the nearest citizen out is longest. It holds that post from
+    that tick, so the next den on the tick finds it held. It keeps its own
+    level, stands on its places round the post, or the free tiles of the
+    pocket nearest them, as a pack laid there does, never on or beside a
+    citizen, and is a laid pack of that pocket from then.
 
   Nothing of a den's pack stands on the plate between the den and its
   post, so there is no pack on its way for a citizen to walk past, wait
@@ -411,17 +439,18 @@ monsters walk in from the gaps and out of the black.
   front marches, and what is still inside, owed or not, is lost with the
   den when the black covers it. The elite's death does not stop the clock.
   The den is cleared when it is empty and its elite is dead, and it does
-  not fill again. A den with 60 packs owes one every 62 ticks; one with 8,
-  the median at 15 awake on the second city's medium landing, one every
-  600. A den whose pocket has no post takes no packs and is its elite
+  not fill again. A den with 60 packs owes one every 62 ticks. At 15 awake
+  on the second city's medium landing the median den holds 13 and the
+  median clock owes one every 272 ticks. A den whose pocket has no post takes no packs and is its elite
   alone. With the march at 8:30 a den never owes the turns its clock had
   left, and those packs go with the den when the black covers it; with the
   march at 9:30 a den has owed everything it holds by 9:00, and lets the
   rest out as posts free until the march.
 
   So a den's packs come up away from whoever stands at the den: a post
-  with a citizen near it is not free, and the pick is the post farthest
-  from every citizen. A citizen at a den meets its elite and nothing more.
+  with a citizen near it is not free, and the pick is a post no citizen is
+  within the wake of, so a pack never comes up already going for someone.
+  A citizen at a den meets its elite and nothing more.
   `!go den b` gets a citizen den B's elite, and a den fight, in the beats
   of section 2 and the citizens of section 6, is a fight with a den's
   elite. Deckhand's den step stays as section 5 has it: a citizen with
@@ -441,7 +470,7 @@ monsters walk in from the gaps and out of the black.
   empty while it walks, and on the way it is either a pack anyone can
   fight, met at the mouth and on ground of other levels by citizens it was
   not laid for, or one nobody can touch. On the generator's 80 by 45 at 150
-  awake, dens could fill 61% of the posts at legs-plant from their own
+  awake, measured before #523 resized the landings, dens could fill 61% of the posts at legs-plant from their own
   pocket, 73% with the pockets beside it and 100% with this reach. The
   plate's lowest from 4:00 to the sighting, counted every 5 ticks, is 20%
   of the room with #455's rule and its packs walking apart (7% walking as
@@ -456,7 +485,7 @@ monsters walk in from the gaps and out of the black.
   next in ring 3's stepping pockets below it, so ring 3's levels have a
   den within 5 to take what their posts cannot. Own dens past those levels
   stand where the generator spreads them, more of them in the far rings,
-  more than 8 tiles from the ramp. The first den the roster adds stands in
+  more than 12 tiles from the ramp. The first den the roster adds stands in
   ring 1's first pocket, on its tile nearest the yard, so newcomers have
   one. An aimed den takes, in the pocket with no other den whose level is
   nearest its aim, the tile clear of everything else that stands nearest
@@ -484,15 +513,17 @@ monsters walk in from the gaps and out of the black.
 - **Keeping to the pocket.** A laid monster never leaves its pocket: the
   tiles of its district and the gates of that district's passages. When
   the citizen it chases steps out of the pocket, the pack keeps watching it
-  while it is within 6 tiles of any of the pack, and its monsters walk back
+  while it is within 9 tiles of any of the pack, and its monsters walk back
   towards their places, so they do not stand in the pocket's gates; if the
   citizen steps back in, they turn on it at once. A citizen stepping in and
   out over the edge keeps the pack on it. The pack gives up a citizen it is
-  only watching as soon as another it goes for is at the pocket within 6
+  only watching as soon as another it goes for is at the pocket within 9
   tiles of it, or strikes it. Once the watched citizen is further off, goes
   aboard or goes down, the pack breaks off and walks back to its post. A citizen is
-  at the pocket on its tiles and on the four tiles beside them, from where
-  a monster inside can strike it; the pack goes for a citizen there, and
+  at the pocket on its tiles and on the tiles up to two steps out from them
+  in a straight line along the grid, from where a monster inside can
+  strike it (3.1, a monster's reach of 2);
+  the pack goes for a citizen there, and
   its blows count there. A blow from anywhere else does it no damage, so it
   cannot be shot from across the yard or a border, and a citizen's
   `threat_*` sensors leave out a monster it cannot damage. It does not go for a citizen ten or
@@ -502,9 +533,14 @@ monsters walk in from the gaps and out of the black.
 - **The room and the cap.** The room counts everything standing on the
   plate at legs-plant: the dens' elites, the guards of chests, shrines and
   wrecks, the packs on posts and the two packs out of each den. Laying stays
-  inside it. The plate holds 100 over the room at most. Dens let nothing out
-  while it holds 50 over, which leaves 50 for scouts, and a scout pack or a
-  siege swarm that would pass the cap waits in the black.
+  inside it. The plate holds 700 at most on every landing. Dens let nothing
+  out while it holds its gate (above): the room and 50, two more for each
+  citizen awake past 15, and 650 at most, which leaves at least 50 under
+  the cap for scouts. A scout pack that would pass the cap waits at its
+  gap and a siege swarm in the black. A scout pack waiting at its gap
+  comes in as soon as kills make room for it under the cap, and a den
+  waits until the plate is under its gate, so while scouts wait the dens
+  let nothing out.
 - **Elites** are the dens', a modifier's, and the carriers of the lost list
   (section 8).
 
@@ -516,9 +552,9 @@ from legs-plant, and the peace is the time to get round them.
 
 | Thing      | Guarded by               | To take it                                        | It gives                                                                                      |
 | ---------- | ------------------------ | ------------------------------------------------- | --------------------------------------------------------------------------------------------- |
-| Den        | its elite, and its packs | kill the elite                                    | one elite roll to each citizen within 6 tiles (3.2), and its packs to fight                   |
-| Chest      | a guard pack beside it   | kill the guard, then 80 ticks of standing work    | one chest roll to each citizen within 6 tiles                                                 |
-| Shrine     | a guard pack beside it   | kill the guard, then 30 ticks of work             | its boon, for 60 seconds, to each citizen within 6 tiles when it is touched; then it is spent |
+| Den        | its elite, and its packs | kill the elite                                    | one elite roll to each citizen within 9 tiles (3.2), and its packs to fight                   |
+| Chest      | a guard pack beside it   | kill the guard, then 80 ticks of standing work    | one chest roll to each citizen within 9 tiles                                                 |
+| Shrine     | a guard pack beside it   | kill the guard, then 30 ticks of work             | its boon, for 60 seconds, to each citizen within 9 tiles when it is touched; then it is spent |
 | Wreck      | a guard pack beside it   | kill the guard, then 100 ticks of work, 4 at once | 20 ore to each citizen that does the work, once each                                          |
 | Seam       | the packs of its pocket  | five tries of 12 ticks                            | 5 ore to each citizen that works it, once each                                                |
 | Scrap pile | the packs of its pocket  | five tries of 12 ticks                            | 10 salvage to each citizen that works it, once each                                           |
@@ -543,10 +579,14 @@ from legs-plant, and the peace is the time to get round them.
   wreck is slow and takes four at a time, so at 150 awake there is a wait at
   it: 4 citizens every 10 seconds.
 - **Scrap piles** go to pockets with no den while those have room. Seams
-  are shared out by the size of a pocket. Shrines and wrecks go to a pocket
-  with no den or chest while there is one. None stands within 8 tiles of
-  the ramp. The generator stands the piles before the dens, so its piles
-  do not keep to pockets without one.
+  are shared out by the size of a pocket. A pocket's piles stand in one
+  group within 3 tiles, and its seams in another, two to four to a group
+  where the count allows (art.md, section 8). Shrines and wrecks go to a
+  pocket with no den or chest while there is one. None stands within 12
+  tiles of the ramp. The generator stands the piles before the dens, so its
+  piles do not keep to pockets without one. The stand-ins in `plate.ts` do
+  not group piles and seams yet, so they block a few more posts than the
+  generator's maps will.
 
 **What the plate shows.** As the ink reaches a pocket at legs-plant, what
 was laid in it is drawn: each pack at its post with its leader marked; each
@@ -566,18 +606,18 @@ is the one mark art.md does not list yet.
 `plate.ts` applies the rules above to 100 landings of each size. The second
 city's landings are laid at level 23 for a crowd of 15 (Arms 6 twice, 23 ten
 times, 40 twice and 58 once) and one of 150 (30 at Arms 6, 90 at 23, 20 at
-40 and 10 at 58). On its medium landing, 80 by 45, on stand-ins:
+40 and 10 at 58). On its medium landing, 160 by 90, on stand-ins:
 
 | Awake | Arms | Citizens | Share, monsters | Standing | In dens | Laid |  Pay | Paid | Walk to its packs |
 | ----: | ---: | -------: | --------------: | -------: | ------: | ---: | ---: | ---: | ----------------: |
-|    15 |    6 |        2 |              54 |       50 |       2 |  96% | 1.04 | 100% |             9.6 s |
-|    15 |   23 |       10 |              62 |       27 |      26 |  83% | 1.20 | 100% |            14.8 s |
-|    15 |   40 |        2 |             108 |       21 |      77 |  91% | 1.06 |  97% |            19.6 s |
-|    15 |   58 |        1 |             157 |       59 |      61 |  74% | 1.33 |  99% |            20.8 s |
-|   150 |    6 |       30 |              54 |        5 |      23 |  50% | 1.83 |  92% |            10.0 s |
-|   150 |   23 |       90 |              62 |        3 |      35 |  61% | 1.64 | 100% |            15.2 s |
-|   150 |   40 |       20 |             108 |        2 |      43 |  39% | 2.45 |  96% |            19.2 s |
-|   150 |   58 |       10 |             157 |        6 |      78 |  50% | 1.98 |  99% |            21.2 s |
+|    15 |    6 |        2 |              54 |       23 |      29 |  95% | 1.05 | 100% |            10.8 s |
+|    15 |   23 |       10 |              62 |       25 |      29 |  85% | 1.18 | 100% |            26.8 s |
+|    15 |   40 |        2 |             108 |        8 |     101 | 100% | 1.00 | 100% |            36.4 s |
+|    15 |   58 |        1 |             157 |       14 |     139 |  98% | 1.02 | 100% |            43.6 s |
+|   150 |    6 |       30 |              54 |        4 |      27 |  54% | 1.86 | 100% |            12.4 s |
+|   150 |   23 |       90 |              62 |        1 |      40 |  67% | 1.50 | 100% |            26.4 s |
+|   150 |   40 |       20 |             108 |        1 |      49 |  44% | 2.25 | 100% |            35.6 s |
+|   150 |   58 |       10 |             157 |        2 |      94 |  58% | 1.72 | 100% |            41.2 s |
 
 The monster columns are means for one citizen of the tier: what stood on a
 post at legs-plant (laid there or one of a den's first two) and what waited
@@ -586,36 +626,161 @@ rank weight. Laid is the part that went on a post or into a den. Pay is what
 each laid monster paid on average, with pay held at 5. Paid is Laid times
 Pay: the part of the tier's shares its laid monsters pay out if all of them
 are killed. It falls short of 100% where a share was laid under a fifth, so
-its pay was held at 5, or had nothing laid at all, which happened to 6 of
-the 200 Arms-40 shares at 15 and to 60 of the 2,000 at 150. The walk is the
-median from the ramp to the tier's packs on posts, unloaded. The commands:
+its pay was held at 5, or had nothing laid at all; on this landing that was
+28 of the 3,000 Arms-6 shares at 150 held at 5 and one with nothing laid,
+which rounds to 100%. The walk is the median from the ramp to the tier's
+packs on posts, unloaded. Everything a tier is due is laid at about full
+pay at 15; at 150 most of each share waits in the dens, as it did at the
+old sizes, and the room being smaller only moves more of it there. The
+commands:
 
 ```sh
-docker compose run --rm dev node packages/sim/scripts/plate.ts              # the slice's five landings, on stand-ins
+docker compose run --rm dev node packages/sim/scripts/plate.ts              # the slice's six landings, on stand-ins
 docker compose run --rm dev node packages/sim/scripts/plate.ts --middle 30  # the same, with the tier between the median and the strongest at Arms 30
-docker compose run --rm dev node packages/sim/scripts/plate.ts --generator  # the slice's five landings, on generateLanding's maps
+docker compose run --rm dev node packages/sim/scripts/plate.ts --generator  # the generator's maps (the old sizes until #532)
 docker compose run --rm dev node packages/sim/scripts/plate.ts --few        # a roster of two at Arms 23
-docker compose run --rm dev node packages/sim/scripts/plate.ts --growth     # every landing of every city size
+docker compose run --rm dev node packages/sim/scripts/plate.ts --growth     # the six landings, their frame and what each holds
 docker compose run --rm dev node packages/sim/scripts/plate.ts --pace       # levels, drops, the siege and the works
 docker compose run --rm dev node packages/sim/scripts/plate.ts --siege      # the growing horde, how long a shield holds, the cycle
 docker compose run --rm dev node packages/sim/scripts/plate.ts --peace --generator  # the plate from legs-plant to the march, by the dens' rules
 docker compose run --rm dev node packages/sim/scripts/plate.ts --map 2m 7   # one landing, drawn as text
 ```
 
-**The floor holds.** On that landing 583 monsters stand at legs-plant at the
-median with 15 awake (452 to 600 over the 100 landings) and 597 with 150
-(495 to 600), against a room of 600. Cut in half through the city, across
-or down, the smaller half holds 44% of them at the median at 15 and 43% at
-150, and under a fifth on none of the 200. At 15 about 460 more wait in the
-6 dens, and the dens owe them over the six minutes to 9:00. A den holds 8
-packs at the median and owes one every 60 seconds; of the dens that hold
-more than their first two, the median owes one every 28 seconds. At 150
-about 5,600 wait in 15 dens, nine tenths of what is laid: most of the
-fighting at 150 comes out of dens, a pack every 6 seconds from each. These
-stand-ins have no den at the landing's level; the generator's landings get
-one at 15 (above).
+**The floor holds.** On that landing 359 monsters stand at legs-plant at the
+median with 15 awake (347 to 360 over the 100 landings) and 359 with 150
+(357 to 360), against a room of 360. Cut in half through the city, across
+or down, the smaller half holds 37% of them at the median at 15 and at
+150, and under a fifth on 1 and 3 of the 100. At 15 about 680 more wait in
+the 6 dens, and the dens owe them over the six minutes to 9:00. A den holds
+13 packs at the median, and the median clock owes one every 27 seconds. At
+150 about 6,300 wait in 15 dens, nineteen parts in twenty of what is laid:
+most of the fighting at 150 comes out of dens, a pack every 5 seconds from
+each. These stand-ins have no den at the landing's level; the generator's
+landings get one at 15 (above).
 
-**Through the peace.** The runs from here to "To the march" chose the
+The halves test is weaker on the smaller landings at 15 awake. With a few
+dozen packs standing and each laid on ground of its own level, a ring's
+pockets often lie more on one side. The smaller half holds 30% to 34% at the
+median on the first city's landings and the second's small, and under a
+fifth on 15, 8, 8 and 10 of the 100 (112 by 63, 128 by 72, 144 by 81, and
+144 by 81 for the second city); 160 by 90 and 176 by 99 have it on 1 and 0.
+At the old sizes, with every post filled, it was under a fifth on none.
+The least over the 100 is 6% on 112 by 63 and 2% on the second city's 144
+by 81: on those stand-ins nearly everything standing at legs-plant is on
+one side of the city. #532 runs it on the generator's maps, and if it
+still falls under a fifth there, the laying breaks its next tie by the
+side of the city with less standing.
+
+**The peace at the new sizes.** `plate.ts --peace` on 20 stand-ins of each
+landing, under the dens' rules of this page, gives what each tier earns by
+the march (the weight it killed times its pay over its share's weight) and
+the plate's lowest from 4:00 to 8:00, counted every 5 ticks, as a part of
+the room. Two picks of the post a den's pack comes up at are compared,
+both with the gate at the room and 50 at every roster, as it was before
+this page took one that grows with the roster: the free post farthest from
+every citizen, which decision 0045 chose on the old sizes, and the free
+post nearest the mouth with no citizen within the wake of where the pack
+will stand, which this page now has. Tiers in the order of the crowds
+above (Arms 3, 8 and 15 on the first city, 6, 23, 40 and 58 on the
+second):
+
+| Landing, awake          | Farthest post: earned by the march |     Lowest | Nearest the mouth, clear of the wake |     Lowest |
+| ----------------------- | ---------------------------------- | ---------: | ------------------------------------ | ---------: |
+| 112 by 63, 15           | 74%, 79%, 125%                     | 187 (106%) | 78%, 99%, 148%                       |   87 (49%) |
+| 112 by 63, 150          | 47%, 49%, 58%                      | 209 (119%) | 58%, 62%, 71%                        | 207 (118%) |
+| 128 by 72, 15           | 74%, 81%, 119%                     |  219 (95%) | 78%, 104%, 135%                      |  104 (45%) |
+| 128 by 72, 150          | 44%, 46%, 77%                      | 263 (114%) | 66%, 71%, 95%                        | 258 (112%) |
+| 144 by 81, 15           | 63%, 74%, 121%                     |  239 (82%) | 71%, 94%, 145%                       |  141 (48%) |
+| 144 by 81, 150          | 40%, 45%, 57%                      | 324 (111%) | 73%, 87%, 99%                        | 317 (109%) |
+| 144 by 81, 15 (city 2)  | 93%, 90%, 93%, 59%                 |  223 (77%) | 98%, 97%, 97%, 60%                   |  183 (63%) |
+| 144 by 81, 150 (city 2) | 44%, 37%, 39%, 35%                 | 328 (113%) | 52%, 48%, 47%, 42%                   | 326 (112%) |
+| 160 by 90, 15           | 97%, 73%, 80%, 51%                 | 384 (107%) | 104%, 94%, 83%, 54%                  |  313 (87%) |
+| 160 by 90, 150          | 33%, 30%, 32%, 33%                 | 399 (111%) | 40%, 38%, 38%, 42%                   | 396 (110%) |
+| 176 by 99, 15           | 98%, 75%, 79%, 50%                 |  419 (96%) | 106%, 89%, 83%, 60%                  |  340 (78%) |
+| 176 by 99, 150          | 47%, 40%, 40%, 40%                 | 470 (108%) | 63%, 61%, 57%, 53%                   | 466 (107%) |
+
+On the old sizes with the farthest post, 80 by 45 earned 110%, 111%, 89%
+and 61% at 15 and 86%, 104%, 78% and 60% at 150 ("Through the peace",
+below). A tier's packs on posts are 11 to 44 seconds' walk from the ramp on
+the second city's medium landing, where they were 10 to 21 on 80 by 45,
+and the farthest post from every citizen is now often across the map. The
+post nearest the mouth that no citizen is within the wake of keeps a pack
+from coming up beside or on anyone, which is what the farthest post was
+for, and shortens the walk: every tier on every landing earns more by the
+march with it, at both crowds. At 15 the plate gets thinner late in the
+peace, 45% to 87% of the room at its lowest, because the crowd kills what
+was laid for it and the dens are empty by the march on every landing;
+nobody in these runs is left with nothing to fight, since a citizen with
+nothing in range waits at a den by Deckhand's rule. The dens' clocks are
+not the lever: at 15 the dens empty before the march with either pick, and
+at 150 the plate sits at the gate for the whole peace, so a faster clock
+lets out nothing more.
+
+**Pay at 150, and the gate.** With the gate at the room and 50, the median
+tier at 150 earns 38% to 61% of its share by the march on the second
+city's landings, against 104% on 80 by 45. The cause is the gate. The
+room and 50 leaves 2.3 to 3.2 monsters on the plate for each citizen on
+those landings, where 80 by 45 left 4.3 (650 for 150), and the plate sits
+at the gate all peace, so the citizens are waiting on the dens. The walk
+is not what holds it back: with the gate raised, the same walk pays the
+median tier 79% to 93% (below). So the gate grows with the roster: the
+room and 50, two more for each citizen awake past 15, and 650 at most. At
+15 it is the room and 50 as before and nothing in the table above moves.
+At 150, with this page's pick:
+
+| Landing, 150 awake | Gate | Earned by the march | Standing at 4:00, 6:00, 8:00 |     Lowest | Left in the dens at the march |
+| ------------------ | ---: | ------------------- | ---------------------------- | ---------: | ----------------------------: |
+| 112 by 63          |  496 | 87%, 104%, 120%     | 492, 375, 283                | 221 (126%) |                             0 |
+| 128 by 72          |  550 | 83%, 104%, 126%     | 547, 500, 326                | 304 (132%) |                             0 |
+| 144 by 81          |  611 | 84%, 102%, 119%     | 608, 603, 457                | 406 (140%) |                             0 |
+| 144 by 81 (city 2) |  611 | 84%, 93%, 82%, 56%  | 609, 606, 607                | 587 (202%) |                           711 |
+| 160 by 90          |  650 | 74%, 79%, 73%, 50%  | 648, 648, 649                | 630 (175%) |                         1,103 |
+| 176 by 99          |  650 | 83%, 90%, 82%, 66%  | 649, 643, 647                | 628 (144%) |                           554 |
+
+The second city's tiers earn 50% to 93% where they earned 38% to 63%. The
+strongest tier stays near its figure at 15 (50% to 66%, against 54% to
+60%), as it did on 80 by 45: the scripted crowd fights bare, and a bare
+citizen at Arms 58 needs 390 seconds to kill its share alone, against 340
+from ramp-down to 9:00, at either roster. Against 80 by 45 at 150, the
+weakest tier earns 74% to 84% where it earned 86%, the median tier 79% to
+93% where it earned 104%, and the tier at Arms 40 73% to 82% where it
+earned 78%. On the first city's landings the dens are
+empty before the march and every tier earns 83% or more. The siege pays
+the rest of a share up to its weight (below). Two other gates were run:
+one more a citizen (545 on 160 by 90) earns 59%, 61%, 59% and 48% there,
+and two more a citizen up to the cap (680 there) earns 79%, 85%, 77% and
+52% but leaves 20 under the cap for scouts where 650 leaves 50, which is
+what the old cap left over the old gate. #534 builds the gate and measures
+the pay in the simulation, where walking and fighting are not this
+estimate's flow.
+
+**What the gate puts on screen at 150.** On the second city's landings
+the plate stands at 605 to 650 monsters from 4:00 to 8:00, about 75 to 80
+packs at the order's 8.1 monsters a pack, where the room and 50 held 340
+to 485. On the first city's it stands at 490 to 610 from ramp-down to
+5:00 and falls to 280 to 460 by 8:00 as the dens empty:
+on the medium, about 67 packs at 4:00 and 40 at 8:00, against the 28 the
+art director signed at legs-plant. At 15 nothing changes. How that many
+reads on one screen is the art director's to judge, at #531's still of
+the peace with 150 out and in the look passes of the builds.
+
+**Scouts and swarms at 150.** The gate leaves 50 under the cap, room for 8
+of a wave's 26 scout packs at once. The rest wait at their gaps and come
+in as kills make room, each before any den lets a pack out (The room and
+the cap, above). At the old sizes the cap was 100 over the room and the
+gate 50, so the scouts had the same 50 to start with. `--peace` has no
+scouts; how long a wave waits at 150 is #534's to measure in the
+simulation. At 15 the gate leaves 215 to 474 under the cap and every wave
+comes in whole. The siege does not change: by the time the front is at
+the bubble the black has taken every pocket and removed what stood there
+(The march, below), so the wall's swarms have the cap of 700 its times
+were tuned at, and `plate.ts --siege` and `--pace` print the same as
+before this page.
+
+**Through the peace.** The runs from here to "The dens and the horde",
+"To the march" among them, were taken on the landings before #523, 52 by
+29 to 80 by 45, at a room of 30 monsters for each 180 tiles, with posts more
+than 3 tiles apart and body distances of 6 and 8 tiles. They chose the
 dens' reach, their owed turns and where a pack comes up (decision 0045),
 with a den owing its last pack by the sighting. "To the march" has the
 simulation's runs with the clock to 9:00 and the den at the landing's
@@ -761,17 +926,19 @@ gives 82%, 46% and 22% and walking to the pockets beside it 85%, 54% and
 29%. In the simulation, with the pack put onto its post, the plate on 60
 by 33 at 150 was fuller than #455's at every minute.
 
-The free post farthest from the citizens is the pick, over the one nearest
-the mouth. It holds the lowest higher on three of the four: 225 against
-176 on 80 by 45 at 150, 122 against 109 on 80 by 45 at 15 and 58 against
-51 on 60 by 33 at 15. On 60 by 33 at 150 the post nearest the mouth is
-ahead, 116 against 109, which is 2% of the room, over ranges of 32 to 153
-and 41 to 154. The farthest post also keeps a pack from coming up near
-anyone, which counts for more on screen than 7 monsters on the smallest
-landing. Owed turns, with the pack coming up, hold the plate's lowest on
-80 by 45 at 150 a little over lost turns (225 and 206), and the dens end
-with 659 monsters where lost turns leave 1,133; at 15 on 80 by 45 the
-lowest goes from 98 with #455's rule to 122.
+The free post farthest from the citizens was the pick at those sizes, over
+the one nearest the mouth; at the new sizes the pick is the post nearest
+the mouth clear of the wake ("The peace at the new sizes", above). It held
+the lowest higher on three of the four: 225 against 176 on 80 by 45 at
+150, 122 against 109 on 80 by 45 at 15 and 58 against 51 on 60 by 33 at
+15. On 60 by 33 at 150 the post nearest the mouth was ahead, 116 against
+109, which is 2% of the room, over ranges of 32 to 153 and 41 to 154.
+The farthest post also kept a pack from coming up near anyone, which
+counted for more on screen than 7 monsters on the smallest landing. Owed
+turns, with the pack coming up, held the plate's lowest on 80 by 45 at
+150 a little over lost turns (225 and 206), and the dens ended with 659
+monsters where lost turns left 1,133; at 15 on 80 by 45 the lowest went
+from 98 with #455's rule to 122.
 
 Life times pay, #459's second proposal, is not taken. In the estimate it
 adds 13 to the lowest on 80 by 45 at 150 and 4 on 60 by 33, and it cuts
@@ -927,14 +1094,20 @@ through the peace and 80 by 45 261 (the clock to 9:00 in both). That
 changes what a post is and the spacing art.md draws, so it is its own
 question: #498.
 
-**The dens and the horde.** No den waited on the gate in any of these
-runs, in the estimate or the simulation: the plate never reached its room
-and 50 on either landing. Scouts, which neither run has yet, come in at
-6:30 onto a plate of 268 to 279 between 6:00 and 7:00 at 150 awake in the
-estimate, where #455's rule walking apart had about 195, so with 26 packs a wave the
-first wave comes in whole and the later ones may wait at their gaps for
-room under the cap, as the horde's rules have it; while the scouts hold the
-plate over 650 the dens wait, and what they owe comes out as it falls. From
+**The dens and the horde.** At the new sizes the plate sits at the dens'
+gate, 496 to 650, through much of the peace at 150 awake, so the scouts'
+first wave of 26 packs, 156 monsters, comes in 8 packs at once and the
+rest as kills make room under the cap of 700 ("Scouts and swarms at 150",
+above); at 15 the gate is 226 to 485 and every wave comes in. The rest of
+this paragraph and the next are the runs on the old sizes. No den waited
+on the gate in any of those runs, in the estimate or the simulation: the
+plate never reached its room and 50 on either landing. Scouts, which
+neither run has yet, come in at 6:30 onto a plate of 268 to 279 between
+6:00 and 7:00 at 150 awake in the estimate, where #455's rule walking
+apart had about 195, so with 26 packs a wave the first wave comes in whole
+and the later ones may wait at their gaps for room under the cap, as the
+horde's rules have it; while the scouts hold the plate over 650 the dens
+wait, and what they owe comes out as it falls. From
 the sighting a post is in no pack's reach once the black holds any of its
 nine tiles, and a den the black covers is lost with what it still owes. A
 den's pack comes up on the tick it is let out, so the black never finds
@@ -961,56 +1134,41 @@ after the sighting can prefer the posts the march takes last.
 
 **The tiers over the median.** The crowd has one tier between the median
 and the strongest. Moved to Arms 30, 40 and 50 with nothing else changed,
-Paid for that tier and then for the strongest, at 15 awake and at 150:
+that tier and the strongest are paid 98% or more at 15 awake and at 150 on
+the second city's small and medium stand-ins; the least is the tier
+between at Arms 30 at 150 on 160 by 90, 98%. At the old sizes the least
+was 84%. Posts are no longer short, so a share that finds no post at its
+level goes into a den at its level and is paid at its whole weight. The
+same on the generator's maps is #532's to print.
 
-| The tier between | City 2, small, 68 by 38, stand-ins | City 2, medium, 80 by 45, stand-ins | 68 by 38 on the generator's maps | 80 by 45 on the generator's maps |
-| ---------------- | ---------------------------------- | ----------------------------------- | -------------------------------- | -------------------------------- |
-| Arms 30          | 92% and 93%; 96% and 92%           | 89% and 99%; 84% and 99%            | 91% and 98%; 92% and 93%         | 97% and 100%; 93% and 100%       |
-| Arms 40          | 98% and 93%; 98% and 92%           | 97% and 99%; 96% and 99%            | 100% and 98%; 97% and 93%        | 100% and 100%; 99% and 100%      |
-| Arms 50          | 95% and 91%; 93% and 88%           | 93% and 98%; 85% and 99%            | 99% and 98%; 89% and 88%         | 100% and 100%; 92% and 100%      |
+**The other landings.** Every tier is paid 100% at 15 awake and at 150 on
+the stand-ins of all six landings: the second city's laid at level 23 for
+the crowds above, and the first city's at level 8 for a young crowd, since
+the first city is built over in about seven hours, by when nobody is past
+level 20 (Arms 3, 8 and 15, as 3, 9 and 3 citizens at 15 awake and 30, 90
+and 30 at 150). Each stands its room, or within one of it, at the median:
 
-The first pair in each cell is at 15 awake and the second at 150. Every
-tier is paid 89% or more at 15 awake on 80 by 45, and 84% or more at 150 on
-stand-ins. The generator's maps have 26 pockets on 80 by 45 and 69 posts at
-the median with 15 awake, and stand 590 at 15 and 586 at 150 against the
-room of 600. On its five landings every tier is paid 91% or more at 15
-awake and 88% or more at 150; the shortest is 68 by 38's strongest tier at
-150 with the tier between at Arms 50. The first city's smallest landing stands least: 227 at
-15 and 207 at 150 of its 260 at the median; dens hold the rest. At 52 by
-29 it stood 194 and 168 of 251, since the strip round the yard left the
-pockets north of it two rows deep and with no post.
+| Landing                   | Stands at legs-plant, median, 15 and 150 |
+| ------------------------- | ---------------------------------------: |
+| City 1, small, 112 by 63  |                      175 and 176, of 176 |
+| City 1, medium, 128 by 72 |                      229 and 230, of 230 |
+| City 1, large, 144 by 81  |                      290 and 290, of 291 |
+| City 2, small, 144 by 81  |                      290 and 290, of 291 |
+| City 2, medium, 160 by 90 |                      359 and 359, of 360 |
+| City 2, large, 176 by 99  |                      434 and 434, of 435 |
 
-**The other landings.** Paid, for the four tiers in the first table's
-order, at 15 awake and then at 150, on stand-ins:
-
-| Landing                  | At 15                | At 150              | Stands at legs-plant, median |
-| ------------------------ | -------------------- | ------------------- | ---------------------------: |
-| City 2, small, 68 by 38  | 100%, 99%, 98%, 93%  | 95%, 100%, 98%, 92% |          378 and 395, of 430 |
-| City 2, medium, 80 by 45 | 100%, 100%, 97%, 99% | 92%, 100%, 96%, 99% |          583 and 597, of 600 |
-
-The first city is built over in about seven hours, by when nobody is past
-level 20, so its landings are laid at level 8 for a young crowd: Arms 3, 8
-and 15, as 3, 9 and 3 citizens at 15 awake and 30, 90 and 30 at 150. On
-stand-ins:
-
-| Landing                  | At 15           | At 150          | Stands at legs-plant, median |
-| ------------------------ | --------------- | --------------- | ---------------------------: |
-| City 1, small, 52 by 30  | 100%, 100%, 99% | 100%, 100%, 93% |          244 and 248, of 260 |
-| City 1, medium, 56 by 31 | 100%, 100%, 99% | 100%, 100%, 95% |          270 and 287, of 289 |
-| City 1, large, 60 by 33  | 100%, 100%, 99% | 100%, 100%, 94% |          326 and 328, of 330 |
-
-So every tier is paid nine parts in ten or more at 15 awake on every
-landing but one cell, Arms 30 on 80 by 45 at 89%, and the shortest at 150
-on stand-ins is 84%. A pocket of one level holds only its own posts, so what carries a
-tier between the median and the strongest is a den at its level: with the
+Paid says what the laid monsters would pay if all of them were killed;
+what a tier earns by the march is "The peace at the new sizes", above. A
+pocket of one level holds only its own posts, so what carries a tier
+between the median and the strongest is a den at its level: with the
 size's own dens aimed at ring 3's steps, every such level has one within 5.
-The first city's smallest landing has few posts, 29 at the median, and
-stands 244 of its 260. The strongest citizen's packs are where its citizen
-is: of the 21 monsters of the hour-100 citizen's share due at 65 or more,
-44 are laid at 65 or more on the medium landing at 15 awake, because its
-packs 5 over take the far pockets' level, so the T1 figures in 3.2, which
-count only the 21, are a floor. These are estimates from the rules as
-written here, and piece 5 measures them in the simulation.
+The strongest citizen's packs are where its citizen is: of the hour-100
+citizen's share, 21.3 monsters are due at 65 or more and 22.2 are laid at
+65 or more on the second city's medium landing at 15 awake, at the
+median, because its packs 5 over take the far pockets' level, so the T1
+figures in 3.2, which count only the monsters due there, are a floor.
+These are estimates from the rules as written here, on stand-ins, and #532
+and #534 measure them on the generator's maps and in the simulation.
 
 ### The horde
 
@@ -1031,7 +1189,7 @@ the city's shield. Ground it has covered is lost for the landing.
 - **How they find a citizen.** A scout pack walks toward the citizen
   outside the bubble that is nearest to it by the walk and is no other
   pack's mark, or the nearest of all if every one is marked. It chooses
-  again every 50 ticks until it is within 8 tiles of one, and that citizen
+  again every 50 ticks until it is within 12 tiles of one, and that citizen
   is its **mark**. Its level is the Arms of the citizen it first heads for,
   held as a share's level is. If its mark goes inside the bubble or goes
   down it looks for another. With nobody outside the bubble it goes back to
@@ -1056,7 +1214,7 @@ the city's shield. Ground it has covered is lost for the landing.
   march the front at 5,367. With no scouts sent, because nobody was out, the
   front marches at 9:30.
 - **Pay.** Scouts pay as written, with the horde's bonus on a kill more
-  than 8 tiles from the bubble (3.2). They always pay, whatever their
+  than 12 tiles from the bubble (3.2). They always pay, whatever their
   killer's level.
 
 **The front** (from 8:00, the sighting). The black comes in at the four
@@ -1064,7 +1222,9 @@ gaps and spreads along the rim on every side. From the sighting it holds
 the ground fewer than g tiles from the rim, or fewer than g steps' walk from
 a gap, where g is `1 + floor((G - 1) * (tick - 4,800) / (march - 4,800))`,
 with `march` the tick the calls so far would march it and G the gather
-depth: 2 on the first city's landings and 4 on the others. So it deepens
+depth: 6 on the first city's landings and 7 on the second's, so that the
+black holds about a quarter of the ground when it marches (23% to 31% on
+the stand-ins of the six landings). So it deepens
 from one tile at the sighting to G when it marches, and its depth is how a
 viewer tells how near the march is (art.md, section 3). It never takes the
 strip, and ground it holds is lost as the march's is (below). The corner
@@ -1082,16 +1242,22 @@ until the shield breaks. Ground the black has covered is gone: a citizen
 there loses a tenth of its life a second, loot there is lost, a monster
 there is removed and not counted, and a den it covers is lost with the packs
 still inside.
-On the second city's medium landing, on stand-ins, with the march at 9:00:
-the black holds 28% of the ground when it marches, all of it within 4 tiles
-of the rim or a gap, then 39% after 15 seconds, 51% after 30, 58% after 45
-and 65% after a minute. Half of the far ground (the pockets at the far
-level) is taken by 8:40, while the front gathers, and all of it by 9:15, and
-51% of it lies behind the city from the ramp. Half of the pocket ground of
-ring 3 is taken by 8:40, of ring 2 by 9:15 and of ring 1 by 9:54. Along its
-way the front moves at 22 to 125 ticks a tile, and a citizen with a full bag
-walks at 6, so anyone who turns when the black reaches them gets home ahead
-of it.
+On the second city's medium landing, 160 by 90, on stand-ins, with the
+march at 9:00: the black holds 25% of the ground when it marches, all of it
+within 7 tiles of the rim or a gap, then 47% after 15 seconds, 63% after
+30, 74% after 45 and 83% after a minute. Half of the far ground (the
+pockets at the far level) is taken by 9:00 and all of it by 9:12, and 51%
+of it lies behind the city from the ramp. Half of the pocket ground of ring
+3 is taken by 9:01, of ring 2 by 9:13 and of ring 1 by 9:52. Along its way
+the front moves at 7 to 21 ticks a tile, 10th to 90th percentile of the
+ground, where it moved at 22 to 125 on 80 by 45, since it crosses four
+times the tiles in the same 75 seconds. A citizen with a full bag walks at
+6 ticks a tile. On about 3% of this landing's ground, the far end of its
+longest walks, the front is faster than that, 4.7 at its fastest, so a
+loaded citizen that waits there for the black is caught; an empty one
+walks at 4 and is not. Deckhand does not wait for the black: it
+turns for home when the front is its walk home and `margin`, 30 seconds by
+default, away (section 5).
 
 **The shield.** The shield is one bubble with one **pool** of strength, 450
 points and 90 more for each level of shield the works have built (section
@@ -1148,16 +1314,22 @@ since then, and L the landing's level.
   heaped on the shield's wall (art.md, sections 3 and 7). The wall's
   **stations** are the tiles two steps' walk outside the bubble, the
   strip's outer row at the black's edge, in tile order, each more than a
-  tile from every station before it: 36 or 37 on the first city's landings
-  and 45 to 47 on the second's at the median of the stand-ins, and 39 and
-  51 on every seed of the generator's. A siege swarm is the part of the heap that steps out onto a
+  tile from every station before it: 38 or 39 on the first city's landings
+  and 49 or 50 on the second's at the median of the stand-ins, and 39 and
+  51 on every seed of the generator's (the bubble does not change with the
+  landing's size). A siege swarm is the part of the heap that steps out onto a
   station. A station holds one swarm for each 15 citizens counted at the
   march (below), rounded up: one at 15 and ten at 150. The wall's ground
   does not grow with the roster, so the stations take more swarms each, and
   a roster of 150 meets as many swarms a citizen at the wall as one of 15
   until the plate's cap is full. With one swarm to a station, 150 awake had
-  45 swarms out at once against 150 citizens on the stand-ins' wall, and the rest waited in the
-  black, slamming, where nobody could strike them.
+  45 swarms out at once against 150 citizens on the stand-ins' wall, and
+  the rest waited in the black, slamming, where nobody could strike them.
+  Standing off (3.1) does not hold on the strip: a citizen at the wall
+  stands beside a station to strike its swarm, as it did before #523. A
+  swarm's reach of 2 adds next to nothing here, since from a station the
+  second tile straight in is inside the bubble, where the horde does not
+  strike.
 - **Counted at the march.** The siege counts the citizens awake once, on
   the tick the front marches. That count sets the siege's weight, a
   station's room and how fast the siege is sent, for the whole siege. A
@@ -1380,9 +1552,9 @@ comes back with the time to lift-off.
 | **Raiders**      | 1:00                    | Section 7.                                                                                                                                                                                                                                                                                                                                |                                                                                                                                                                                                                                                                                            |                                                                                                                                                                                                                   |                                                                                                                                              |
 | **Legs plant**   | 3:00                    | Art.md's pull back. Packs stand at their posts in every pocket as the ink reaches them, with dens, chests, shrines, wrecks, seams and piles. The bubble holds from now and is not drawn until the march.                                                                                                                                  | `!go den b` as its letter appears, so the flag is up before the ramp is down. Decides which pocket to make for.                                                                                                                                                                            |                                                                                                                                                                                                                   |                                                                                                                                              |
 | **1. Peace**     | 3:20                    | Citizens spread over the pockets on every side, each on ground of its own level; den fights; a chest or a wreck being worked; packs still standing in pockets nobody has reached; markers where rare things fall; bundles on backs with a pennant for each unopened rare or unique.                                                       | `!go` to a den by its letter, to the nearest `chest`, `shrine`, `wreck`, `seam` or `pile`, to a citizen or a dropped unique; `!fight`, `!gather`, `!careful`; `!keep`; `!over`. Decides which pockets to work, how deep, whether to dig for the city, and what is worth one of four slots. | Goes to the nearest pack of its level, clears the pocket, takes what the pocket holds, and goes to the next. Banks when the bag is full and goes out again.                                                       | a den's elite, a chest, a shrine, a rare or unique drop, a good line when the haul opens                                                     |
-| **2. Scouts**    | 6:30                    | Scout packs running in from the four gaps along the paths, heads turning. A caller standing off its mark with its call filling.                                                                                                                                                                                                           | `!go` to a friend with a caller on them. `!careful` to keep clear. Decides whether to stop a caller or leave it.                                                                                                                                                                           | Goes for a calling caller within 12 tiles ahead of anything else it would fight, and fights the scouts that come for it.                                                                                          | a caller killed; a call finished                                                                                                             |
+| **2. Scouts**    | 6:30                    | Scout packs running in from the four gaps along the paths, heads turning. A caller standing off its mark with its call filling.                                                                                                                                                                                                           | `!go` to a friend with a caller on them. `!careful` to keep clear. Decides whether to stop a caller or leave it.                                                                                                                                                                           | Goes for a calling caller within 18 tiles ahead of anything else it would fight, and fights the scouts that come for it.                                                                                          | a caller killed; a call finished                                                                                                             |
 | **3. The front** | 8:00                    | Black in at the four gaps and along the rim on every side, deepening, with eyes in it. The time to the march drops with each call.                                                                                                                                                                                                        | `!margin`; `!go` to a pocket not yet worked. Decides how long to stay out.                                                                                                                                                                                                                 | Carries on. A citizen whose chatter is away goes home and aboard.                                                                                                                                                 |                                                                                                                                              |
-| **4. The march** | 8:30 to 9:30            | The black moves in from the rim on every side and closes on the city, the bruise wash ahead of it, and the frame closes with it. The shield's lamps light round its foot. Markers the black reaches go under. Citizens come in from every side, the loaded ones slowly.                                                                   | `!margin 0` to cut it fine; `!go` to a drop the black is closing on. Decides what to leave.                                                                                                                                                                                                | Turns for home when the front is 30 seconds plus its walk from the bubble, and sooner if the black comes within 6 tiles. Banks at the ramp.                                                                       | a drop pulled out from under the black                                                                                                       |
+| **4. The march** | 8:30 to 9:30            | The black moves in from the rim on every side and closes on the city, the bruise wash ahead of it, and the frame closes with it. The shield's lamps light round its foot. Markers the black reaches go under. Citizens come in from every side, the loaded ones slowly.                                                                   | `!margin 0` to cut it fine; `!go` to a drop the black is closing on. Decides what to leave.                                                                                                                                                                                                | Turns for home when the front is 30 seconds plus its walk from the bubble, and sooner if the black comes within 9 tiles. Banks at the ramp.                                                                       | a drop pulled out from under the black                                                                                                       |
 | **5. The siege** | 75 s after the march    | The horde heaped on the shield's wall all round the city, and siege swarms stepping out of it onto stations, each slam a burst on the wall. Citizens outside it with the bubble at their backs, in groups on every side. Lamps going out on the sides nobody covers, and the corner showing the lamps lit and the shield's loss a minute. | `!hold`, `!board` or `!guard`; `!go` round to a side that is thin; `!aid`. Decides whether to fight for the shield, and how late to stay.                                                                                                                                                  | `hold`: goes out to the wall where it last came into the bubble, fights the swarms on the darkest or weakest arcs of that side, steps back into the bubble to drink, and goes aboard 20 seconds before the break. | siege kills; a carrier killed; getting someone up                                                                                            |
 | **6. The break** | at strength 0           | Every lamp still lit goes out at once and the heap falls inward. The black takes the yard. What is left of the siege goes for the ramp, and the last citizens run in.                                                                                                                                                                     | `!guard` stands at the ramp's foot until 5 seconds before the lift. Holding it is what keeps the ramp open for everyone still coming in.                                                                                                                                                   | Already aboard.                                                                                                                                                                                                   | kills at the ramp's foot; everyone who came in after the break                                                                               |
 | **7. Lift-off**  | 30 s after the break    | Winch lines haul the stragglers up as the frame closes. The log shows the tally over 20 s.                                                                                                                                                                                                                                                |                                                                                                                                                                                                                                                                                            |                                                                                                                                                                                                                   | the tally: most brought home, most ore dug, best item opened, most got up, most siege kills, each citizen left on the winch and what it lost |
@@ -1407,7 +1579,7 @@ from item level 1, 20 and 45:
 | Family | Blow                                           | Wind-up + recovery |  Hit | Knockback |
 | ------ | ---------------------------------------------- | ------------------ | ---: | --------- |
 | Blade  | an arc three tiles wide, two deep              | 2 + 3 ticks        | 100% | a quarter |
-| Maul   | a circle of nine tiles, two tiles out          | 5 + 5              | 220% | two tiles |
+| Maul   | a square of nine tiles, two tiles out          | 5 + 5              | 220% | two tiles |
 | Spear  | a line four tiles long, through everything     | 3 + 3              | 120% | one tile  |
 | Bow    | an arrow, nine tiles, stops in the first thing | 3 + 2              | 100% | a quarter |
 
@@ -1419,7 +1591,10 @@ no blow is shorter than 2 ticks. A program reads `weapon_reach`, so one
 preset kites with a bow and wades in with a maul. Coats carry armour (three
 times the item level). Charms are bare.
 
-**The rules in full**, as `packages/sim/src/weapons.ts` and the world work them:
+**The rules in full.** `packages/sim/src/weapons.ts` and the world work
+them as written here but for a monster's reach and standing off, which
+#534 changes from what they were before #523 (a laid monster's reach of 1,
+and bodies free to stand side by side everywhere):
 
 - The ground is a flat grid seen from above. A blow faces the nearest of
   eight directions to its target, a diagonal covering from 5 in 12 off an
@@ -1429,7 +1604,33 @@ times the item level). Charms are bare.
   run straight out. Ground that cannot be walked on is not struck, and the
   spear's and the arrow's lines end at it.
 - `weapon_reach` is the farthest tile a blow reaches in steps, a diagonal
-  counting one: 2, 3, 4 and 9.
+  counting one: 2, 3, 4 and 9. A laid monster's blow and a horde monster's
+  strike the first and second tiles out in a straight line along the grid,
+  a reach of 2. A boarder keeps a reach of 1, as the raid does not change
+  (section 7).
+- **Standing off.** Out on a landing, off the strip, nothing that fights
+  stands on a tile beside an enemy. A walker going for an enemy stops two
+  steps from it, a diagonal counting one, on a tile its blow reaches the
+  enemy from: any of the sixteen for a blade or a maul, one of the eight
+  on a straight or diagonal line for a spear, and one of the four in a
+  straight line along the grid for a monster, as monsters close to a line
+  now in `packs.ts`. It does not step onto a tile beside an enemy, and a
+  body put beside one, by knockback or by an enemy that came on, steps
+  back to two steps before it does anything else. So a citizen and what it
+  strikes stand two tiles apart or more out there: 29 px at 14.4 px a tile
+  and 21 px at 10.5, where a 40 px figure at one tile would stand on its
+  target. No weapon changes for it. The blade's arc and the maul's square
+  already take in all sixteen tiles two steps off, the spear's line the
+  eight on a line, and the bow keeps its nine tiles; only the monsters'
+  reach grows, from 1 to 2.
+- **Where bodies stand side by side.** Standing off does not hold on the
+  strip or aboard. The strip is two tiles wide with the stations on its
+  outer row and no blow leaves the bubble, so a citizen at the wall stands
+  beside a station to strike, as before (the siege, section 1). On the
+  deck in a raid citizens stand two to a tile among the boarders (section
+  7). In both places a blade, a maul and a spear strike the tile beside
+  the citizen as they always have, and a monster's blow takes in the tile
+  beside it.
 - A "faster" line takes `windup * 100 * pct / 10,000` hundredths off, and
   the same for the recovery, rounding down. The carry comes first into the
   wind-up and what is left of it into the recovery. A wind-up is at least 1
@@ -1498,7 +1699,7 @@ the table under them.
 - **Bonuses multiply the rare and unique weights**, and each other. The
   product is held in hundredths, rounded down after each step, and is never
   more than 20. They are taken in this order: a brute, 2; an elite or chest
-  roll, 5; the horde's bonus, 2, for a scout killed more than 8 tiles from
+  roll, 5; the horde's bonus, 2, for a scout killed more than 12 tiles from
   the bubble and for anything of the siege; each modifier on the landing,
   1.4 to 1.6, in the order section 9 lists them; a lucky shrine's boon on
   the citizen the drop is for, 1.5; and the "+N% rare and unique drops" on
@@ -1522,7 +1723,7 @@ the table under them.
   holding the wall of a low landing gains little from it. Den elites,
   chests, boarders and scouts always pay.
 - **An elite or a chest** gives one roll, with the bonus of 5, to each
-  citizen within 6 tiles when it dies or opens. With more than 20 there, 20
+  citizen within 9 tiles when it dies or opens. With more than 20 there, 20
   are drawn by the seeded generator, those who have never had such a roll
   first. Each citizen's drop falls at its own feet and is its own. A
   citizen's first such roll is always a rare weapon of the family it holds,
@@ -1667,7 +1868,7 @@ A unique shows its name.
 | Magic     | a peg half a citizen tall with a ringed bundle, in ink                                                                                                      | no                                                | no               |
 | Rare      | a marker one and a half citizens tall with a gold swallowtail, drawn in 3 ticks                                                                             | its owner's name, if present                      | if there is room |
 | Add, Acid | a pole one and a half citizens tall with a disc, black for Acid                                                                                             | Acid: its owner's name                            | Acid             |
-| Unique    | a marker two and a half citizens tall with a label naming it, drawn over a second; the killing blow holds 6 frames and citizens within 6 tiles turn to look | its name and its owner's, until picked up or lost | always           |
+| Unique    | a marker two and a half citizens tall with a label naming it, drawn over a second; the killing blow holds 6 frames and citizens within 9 tiles turn to look | its name and its owner's, until picked up or lost | always           |
 
 A marker is taller than any figure, so it is what a viewer sees after
 the city and the horde. art.md, section 10, has the markers and their hues,
@@ -1694,7 +1895,7 @@ item.
 ### 3.4 The filter
 
 - **What a citizen picks up.** `param keep = any of any, magic, rare`. A
-  citizen walks to its own drops at or above `keep` within 10 tiles, ahead
+  citizen walks to its own drops at or above `keep` within 15 tiles, ahead
   of every rule but staying alive and turning back. `!keep rare` saves bag
   slots and trips, and gives up magic upgrades and the salvage that bench
   orders cost. Tools are always picked up.
@@ -1723,7 +1924,7 @@ item.
   drop, so a haul lost is lost unseen. The pennants in the bundle tell the
   stream who is worth walking in, and tell a stalker who to hunt.
 - **The horde's bonus is paid outside the bubble.** A scout's counts only
-  more than 8 tiles from it, where a scout outruns a loaded citizen, and
+  more than 12 tiles from it, where a scout outruns a loaded citizen, and
   the siege's at the wall.
 
 **Opening.** Crossing the ramp opens the haul, 5 ticks an item. Each rare or
@@ -1889,14 +2090,14 @@ the order.
 A unique drops at its monster's item level with its rule and one rolled line
 for its slot. Rally, Hoist and Last Call bend rules only this game has.
 
-| Unique                          | The rule it bends                                                                                                                                                                                                                                                                                                                                                                                                                                                            | How its chatter plays it                                                                                                             | The stream sees                                 | Acid's +1 tier raises       |
-| ------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- | --------------------------- |
-| **The Blot** (blade)            | A monster it kills bursts: fodder within 2 tiles die and pack monsters there lose half their hitpoints. What a burst kills bursts too, three deep.                                                                                                                                                                                                                                                                                                                           | `!fight`, and `!go` wherever fodder is thickest. It does nothing extra to a brute.                                                   | a swarm going off like a string of blots        | the depth, to four          |
-| **Heave-Ho** (maul)             | Knocks fodder and pack back three times as far and brutes as far as any maul; elites and captains are not moved. A monster knocked into another, or into a wall, takes the blow again. Over a rail or into the horde it dies, and its drop lands where it was struck.                                                                                                                                                                                                        | Works rails and hatches in a raid (`!go fore hatch`) and the horde's edge on a landing.                                              | bodies in the air                               | the second blow, by a fifth |
-| **Rally** (spear with a banner) | Its wearer, and up to ten citizens within 6 tiles whose flag is on the wearer, deal 4% more damage for each of those citizens, the wearer not counted.                                                                                                                                                                                                                                                                                                                       | The wearer needs chat to type `!go` on them each landing and stay close.                                                             | a banner with ten flag lines to it              | the 4%, to 4.8%             |
-| **Hoist** (coat)                | Gets a fallen citizen up in 1 second, not 4, and both drink a full flask. A citizen it gets up more than 8 tiles from the ramp, who then reaches the ramp, pays it a Reroll, once a landing for each citizen. Its wearer deals 30% less damage.                                                                                                                                                                                                                              | `!aid 20`. From the break it does the winch's work.                                                                                  | one figure running between the fallen           | the 30% less, to 24%        |
-| **The Rattle** (charm)          | Monsters within 8 tiles go for its wearer first, scouts sent for others and siege swarms included. A monster that has chased it for 5 seconds is rattled, 40 at a time. Whoever kills a rattled monster gets a second roll at that monster's drop chance, and a second drop if it comes up. Every 25th rattled kill pays the wearer a Reroll, six a landing at most. Its wearer's steps are a tick shorter than its bag makes them: 3, 4 with three slots full, 5 with four. | `!careful`, so it runs, and `!go` to drag the train to whoever can kill it.                                                          | a citizen with forty monsters strung out behind | the 40, to 48               |
-| **Last Call** (charm, a bell)   | From the sighting, each of its wearer's drops made outside the bubble, elite and chest rolls included, is rolled twice and the better kept: unique over rare over magic over salvage. The winch never answers its wearer, and its `ramp` is held at `guard`. It comes off at every lift and goes back to the rack.                                                                                                                                                           | `!wear last call`, typed for each landing it is worn on, with company: `!home`, and `!go` and `!aid` from friends, are its way back. | the last figure out, with a bell at its belt    | a third roll                |
+| Unique                          | The rule it bends                                                                                                                                                                                                                                                                                                                                                                                                                                                             | How its chatter plays it                                                                                                             | The stream sees                                 | Acid's +1 tier raises       |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------- | --------------------------- |
+| **The Blot** (blade)            | A monster it kills bursts: fodder within 2 tiles die and pack monsters there lose half their hitpoints. What a burst kills bursts too, three deep.                                                                                                                                                                                                                                                                                                                            | `!fight`, and `!go` wherever fodder is thickest. It does nothing extra to a brute.                                                   | a swarm going off like a string of blots        | the depth, to four          |
+| **Heave-Ho** (maul)             | Knocks fodder and pack back three times as far and brutes as far as any maul; elites and captains are not moved. A monster knocked into another, or into a wall, takes the blow again. Over a rail or into the horde it dies, and its drop lands where it was struck.                                                                                                                                                                                                         | Works rails and hatches in a raid (`!go fore hatch`) and the horde's edge on a landing.                                              | bodies in the air                               | the second blow, by a fifth |
+| **Rally** (spear with a banner) | Its wearer, and up to ten citizens within 9 tiles whose flag is on the wearer, deal 4% more damage for each of those citizens, the wearer not counted.                                                                                                                                                                                                                                                                                                                        | The wearer needs chat to type `!go` on them each landing and stay close.                                                             | a banner with ten flag lines to it              | the 4%, to 4.8%             |
+| **Hoist** (coat)                | Gets a fallen citizen up in 1 second, not 4, and both drink a full flask. A citizen it gets up more than 12 tiles from the ramp, who then reaches the ramp, pays it a Reroll, once a landing for each citizen. Its wearer deals 30% less damage.                                                                                                                                                                                                                              | `!aid 20`. From the break it does the winch's work.                                                                                  | one figure running between the fallen           | the 30% less, to 24%        |
+| **The Rattle** (charm)          | Monsters within 12 tiles go for its wearer first, scouts sent for others and siege swarms included. A monster that has chased it for 5 seconds is rattled, 40 at a time. Whoever kills a rattled monster gets a second roll at that monster's drop chance, and a second drop if it comes up. Every 25th rattled kill pays the wearer a Reroll, six a landing at most. Its wearer's steps are a tick shorter than its bag makes them: 3, 4 with three slots full, 5 with four. | `!careful`, so it runs, and `!go` to drag the train to whoever can kill it.                                                          | a citizen with forty monsters strung out behind | the 40, to 48               |
+| **Last Call** (charm, a bell)   | From the sighting, each of its wearer's drops made outside the bubble, elite and chest rolls included, is rolled twice and the better kept: unique over rare over magic over salvage. The winch never answers its wearer, and its `ramp` is held at `guard`. It comes off at every lift and goes back to the rack.                                                                                                                                                            | `!wear last call`, typed for each landing it is worn on, with company: `!home`, and `!go` and `!aid` from friends, are its way back. | the last figure out, with a bell at its belt    | a third roll                |
 
 **The Rattle's second roll, worked.** A train of 40 rattled fodder is due
 40 × 4% = 1.6 drops. Each kill rolls the 4% again, so the train gives 3.2
@@ -2088,7 +2289,7 @@ points below.
   and fight by default); `margin`, the seconds it wants to be inside the
   bubble before the front reaches it, 0 to 240 and 30 by default; `keep`;
   `over`, how many levels over its own Arms it will work ground, 0 to 30;
-  `aid`, 0 to 20 tiles it will go to get someone up, 6 by default; `ramp`,
+  `aid`, 0 to 20 tiles it will go to get someone up, 9 by default; `ramp`,
   what it does at the siege: `!board`, `!hold` or `!guard`, and hold by
   default.
 - **`ramp`.** On `board` a citizen goes aboard when it comes home and
@@ -2116,14 +2317,14 @@ points below.
   takes what the pocket holds. On `gather` it goes for seams, wrecks and
   piles first and fights only what guards them or comes at it, so it brings
   home more ore for the works and less loot of its own. On `careful` it
-  keeps 3 tiles clear of monsters and works where it is quiet.
+  keeps 4 tiles clear of monsters and works where it is quiet.
 - **Two presets.** A monster pays a citizen in full only if it is fewer
   than ten levels under it (3.2), and a citizen will not work ground more
   than `over` above it, so the packs a citizen will fight are those from its
   Arms less 9 to its Arms plus `over`. On untouched settings a citizen
   clears a pocket and then takes what it holds. In this order it goes for a
-  caller that is calling within 12 tiles; a standing pack in that range
-  within 8 tiles; a thing within 8 tiles that it can still use (a chest,
+  caller that is calling within 18 tiles; a standing pack in that range
+  within 12 tiles; a thing within 12 tiles that it can still use (a chest,
   shrine or wreck whose guard is dead, a seam, a pile); the nearest standing
   pack in that range anywhere; the nearest den in that range with packs
   still inside, to wait there until a pack in range comes up somewhere; the
@@ -2249,7 +2450,7 @@ for up to two more. plan.md, section 2.3, works the levels from its share
 each landing: 6, 23 and 58. With the siege fought as 3.2 has it they are 6,
 24 and 60, and the three citizens here are the share's.
 
-On the second city's level-23 medium landing, 80 by 45, where the hour-100 citizen is the strongest
+On the second city's level-23 medium landing, 160 by 90, where the hour-100 citizen is the strongest
 aboard, so the far level is 68. Fodder in ring 1's first pocket, level 7,
 has 17 hitpoints, and at 17 it has 49. In ring 2 a fodder monster has 80, a
 pack monster 240, and a brute 963 and a hit of 115. In ring 3's first
@@ -2329,9 +2530,11 @@ behind.
   at least and 8 at most. Each lands at a hatch named on the plate (fore
   hatch, waist hatch, keel hatch and so on). The hold door is on the lowest
   deck. Rails are open, and anything knocked over one dies.
-- **Boarders.** Four for each citizen awake: pack rank at the city's level.
-  They are split evenly over the lines and cross evenly from 1:20 to 2:40,
-  held back while 450 less the citizens are already aboard. A boarder that
+- **Boarders.** Four for each citizen awake: pack rank at the city's level,
+  with a blow that reaches 1. Standing off (3.1) does not hold aboard:
+  boarders and citizens stand side by side on the deck. They are split
+  evenly over the lines and cross evenly from 1:20 to 2:40, held back
+  while 450 less the citizens are already aboard. A boarder that
   reaches the hold door takes 5 salvage and carries the crate back to its
   line; killed on the way, the crate goes back. One in ten is a **wrecker**,
   a brute with a firepot, which goes for a part and breaks it with 5 seconds
@@ -2439,8 +2642,10 @@ present, so a city left alone settles where a fifth to a half of its
 chatters go down on a landing. When no present citizen went out, the level
 holds, and with nobody present the cap is taken from the citizens awake.
 Three landings are rolled ahead in transit: size (small 30%, medium 45%,
-large 25%, of the three its city size lands on; small 40% and medium 60%
-for the second city until its large landing is built), biome, a level
+large 25%, of the three its city size lands on; the second city rolls its
+small only while a tick on its medium and large is over the roadmap's
+bar, and both cities roll nothing larger than 128 by 72 while one on 144
+by 81 is, section 1), biome, a level
 within 2 of the city's and 1 at least, and 0, 1 or 2 modifiers (40%, 40%,
 20%). The navigator takes the first, or the smallest after a landing that
 stripped over 30% of the present.
@@ -2473,8 +2678,8 @@ and as 1 with 15 awake or fewer, held in hundredths. So a full city and a
 small one build at the same pace, and a city of five builds at a third of
 it. The works count 30 ore at most from one citizen a landing, and what it
 banks past that is not counted, so a chat on `!gather` builds at three
-times the pace below at most. A landing of 80 by 45 has 24 seams and 2
-wrecks, 160 ore a citizen, and two or three trips on `!gather` bank 80 to
+times the pace below at most. A landing of 160 by 90 has 20 seams and a
+wreck, 120 ore a citizen, and two or three trips on `!gather` bank 80 to
 120 of it. The works build one thing at a time. When it is paid for it is built in
 the next transit, where the stream sees it go on, and the works start on
 the next.
@@ -2482,7 +2687,7 @@ the next.
 | The works build | Cost                             | It gives                                                                                                                                |
 | --------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | A shield level  | 300 times the level, to level 10 | 90 points of strength, two posts and a point of condition on every post (section 1): a longer siege, and more swarms for those who hold |
-| City 2          | 4,000                            | the hull of 15 by 6 on eight legs, and landings of 68 by 38 and 80 by 45                                                                |
+| City 2          | 4,000                            | the hull of 15 by 6 on eight legs, and landings of 144 by 81, 160 by 90 and 176 by 99                                                   |
 | City 3          | 25,000                           | after the slice                                                                                                                         |
 | City 4          | 100,000                          | after the slice                                                                                                                         |
 
@@ -2590,7 +2795,7 @@ a correct roller misses on about one seed in 15,000.
 | 11  | Drops                             | 3.2: the drop chance, the weights and their bonuses, the ten-levels-under rule, personal rolls at elites, tools, weighted tiers, wearing by level, the lines in the hit.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Exact: for each rank and for bonuses of 1, 2, 5, 10 and 20, every value of the drop roll and of the kind roll, counted against the weights; both worked cases of 3.2 to the unit; a forced roll gives each unique. On a fixed seed: 1,000,000 fodder kills give 40,000 drops, give or take 784; 100,000 lines rolled at item level 65 give 1,587 at T1, give or take 158; 100,000 elite rolls give 16,839 rares, give or take 473. A newcomer's first den gives a rare weapon it can wear.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 12  | Ownership and the bag             | 3.3's ownership, carrying for another, the bag of 4 and its slowing, `keep`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      | An owner's rare cannot be kept by another before the horn; a full bag lengthens `way_home`; a carrier's strip puts the item on the lost list under its owner.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 13  | Opening, the stash and wearing    | Opening at the ramp, the swap rules, the stash with its locks and bases, the kits, the rack, `!stash`, `!wear`, `!lock`, `!scrap`, the purse and the hold. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | A haul not carried over the ramp changes nothing aboard; the swap never crosses a family; `!wear fire` puts on the fire kit. Over 10,000 seeded hauls into a full stash, the item scrapped is always the lowest by 3.6's order and never locked, a base, a kit piece or a unique; a piece pushed out of one kit goes into another it betters. A citizen left away for 100 landings still has every locked item, and each kit and base is the one it had or better.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
-| 14  | Piles, seams and chests           | `work`, the chest's guard posted beside it, the chest's rolls, seams and ore, ore carried and banked, the `pile`, `seam`, `chest`, `take` and `dig` kinds of `node_distance` with Deckhand's `take` rules and `gather`. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | A pile gives one citizen 10 salvage and then nothing, and still pays the next citizen; a seam the same with 5 ore; a chest cannot be worked while any of its guard lives, and nothing comes out of the ground when it opens; a chest pays everyone within 6 tiles, 20 at most, each at its own feet; ore takes a bag slot for each 10 and is lost in a strip. A Deckhand that has cleared a pocket works what it holds within 8 tiles before it goes to the next pack, and with nothing left goes home; on `gather` it banks more ore and has fewer kills than on `fight`, on one seed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| 14  | Piles, seams and chests           | `work`, the chest's guard posted beside it, the chest's rolls, seams and ore, ore carried and banked, the `pile`, `seam`, `chest`, `take` and `dig` kinds of `node_distance` with Deckhand's `take` rules and `gather`. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | A pile gives one citizen 10 salvage and then nothing, and still pays the next citizen; a seam the same with 5 ore; a chest cannot be worked while any of its guard lives, and nothing comes out of the ground when it opens; a chest pays everyone within 9 tiles, 20 at most, each at its own feet; ore takes a bag slot for each 10 and is lost in a strip. A Deckhand that has cleared a pocket works what it holds within 12 tiles before it goes to the next pack, and with nothing left goes home; on `gather` it banks more ore and has fewer kills than on `fight`, on one seed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | 15  | Loot on screen                    | Markers, pennants in the bundle, the filter, weapons on figures. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | A judge at 1920 points at every rare on the ground and says who carries most; a capture at 150 with the news readable.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | 16  | The front and the march           | The sighting, the black gathering along the rim and deepening to the march, the march from that black to the strip by section 1's rule, lost ground, loot and dens, `horde_distance`, away citizens going home, the black drawn. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          | Exact: on 20 landings of each size, for a march at 8:30, 9:00 and 9:30, from the sighting to the march the black holds exactly the ground fewer than g tiles from the rim or a gap, with g as section 1 gives it, so no side has more than half again another's; every tile is taken on the tick section 1's rule gives it, the strip's outer edge 750 ticks after the march, no tile of the strip or the yard before the break, and no taken tile is ever cut off from the rest of the black; a den the black covers is lost with the packs inside and gives no roll. An away citizen is aboard before the front is at the bubble on 100 landings. A present citizen on untouched settings is inside the bubble 30 seconds before the front on 100 landings, at 15 and at 150, on each size, and loses no life to the black.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | 17  | Downs and the winch               | Section 8's table, the strip, `aid`, the winch lines. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | Each row of the table; a down a tick before the break is winched and a down a tick after is not; a citizen outside at the lift loses its haul and everything it wears whatever its settings, down or standing, on a winch line or not; an away citizen is never stripped twice in one absence.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
@@ -2606,7 +2811,7 @@ a correct roller misses on about one seed in 15,000.
 | 27  | Speech and quiet chatters         | Chat C4, C8, C10, and the card on coming back. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            | chat.md's tests.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | 28  | The site and presets              | Section 9's controls with C13; Longhaul, which looks first for packs and dens 5 over, and `!run` with C12. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Each control sends its `mod` input; the two presets differ in haul on one seed.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 29  | Scouts                            | Scout packs in three waves by the citizens outside the bubble, shared over the gaps, their marks, the caller's call and what stops it or starts it again, the march's tick from the calls and the packs sent, `caller_*` and Deckhand's rule for it, the horde's bonus on scouts, the corner counting to the march. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Exact: with 13 citizens outside at each wave, 3 packs come in a wave, shared over the gaps in turn; a pack's mark is the nearest unmarked citizen outside the bubble by the walk; a scout pack never damages a citizen that is not its mark and has not struck it; a caller left alone for 100 ticks is counted and one killed at 99 is not; a stagger starts the call again; with 9 packs sent and 0, 5 and 9 calls the front marches at ticks 5,700, 5,367 and 5,100; with nobody outside no scouts come and it marches at 5,700; a pack whose citizens all step inside goes back to its gap and its caller calls there at the sighting, so the march comes as if it had found someone; a pack that would pass the cap waits and is not counted as sent. `metrics.json` has the calls made and stopped at 15 and 150 on each size. A capture of a caller found and killed, on which a judge at 1920 points at the caller before it is dead.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| 30  | Shrines and wrecks                | The guard beside each, a shrine's touch and its three boons with their marks on the figure, a wreck's work four at a time, the `shrine` and `wreck` kinds. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | A shrine cannot be touched while its guard lives; its boon reaches each citizen within 6 tiles at the touch, lasts 600 ticks and no longer, and the shrine is spent; a quick citizen's step is a tick shorter, a keen one's hit is 30% more as a "more" in 4.1's order, and a lucky one's rare weight on a fodder drop is 117 where it was 78; a wreck gives a citizen 20 ore for 100 ticks of work once, and a fifth citizen waits while four work. A capture on which a judge names the boon from the shrine.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| 30  | Shrines and wrecks                | The guard beside each, a shrine's touch and its three boons with their marks on the figure, a wreck's work four at a time, the `shrine` and `wreck` kinds. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | A shrine cannot be touched while its guard lives; its boon reaches each citizen within 9 tiles at the touch, lasts 600 ticks and no longer, and the shrine is spent; a quick citizen's step is a tick shorter, a keen one's hit is 30% more as a "more" in 4.1's order, and a lucky one's rare weight on a fodder drop is 117 where it was 78; a wreck gives a citizen 20 ore for 100 ticks of work once, and a fifth citizen waits while four work. A capture on which a judge names the boon from the shrine.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | 31  | The shield and the siege          | The bubble over the yard from legs-plant, its pool by level and its posts by level, each with its arc and its condition, lit from the march; the pool and every post's condition in the state, the snapshot and the viewer's message; the wall's stations, a swarm to a station for each 15 awake; the citizens awake counted once at the march; the siege's weight from the landing's level and that count, sent 10 ticks slower for each citizen past 15 and growing with the siege, its swarms to level 99 at most; the posts' order drawn at the sighting and swarms sent to the posts in turn; slams, and what the pool and the conditions lose a tick, three times over on a dark post's arc; whom a swarm goes for; the horde's bonus and the pay up to a share; `shield`, `lift_eta` from the sighting by the forward run, `siege_*`, `way_home` at the wall, `ramp` with `hold` and the side it holds; the lamps lit and the pool's loss a minute in the corner. `look`. | Exact: nothing of the map or the horde enters the bubble or damages a citizen in it while it holds, and no blow from inside it damages anything outside; one swarm slamming on a dark post's arc takes three times from the pool what the same swarm takes on a lit post's arc, and a lit post's condition loses what its arc takes; a post goes dark on the tick its condition runs out and is never lit again that landing; the shield breaks on the tick the pool is 0, with lit posts standing, and on no other tick; with nothing killed at 15 awake on a level-23 landing a shield of 450 breaks 399 to 408 ticks into the siege and one of 1,350 684 to 698 ticks in, as `plate.ts --siege` has it for those draws; with every swarm killed the tick it is sent the shield loses nothing and still stands 20,000 ticks into the siege; a level-23 share's weight is 135.75, and a siege of 15 awake on a level-23 landing, with W 2,036.25, is owed 2,544.67 over ticks 0 to 2,399 on top of the part drawn from the seed, which is W × (2,400 × 800 + 2,399 × 1,200) / 3,840,000 held in hundredths and rounded down; one of 150 awake is owed its W over 6,150 ticks where one of 15 is owed it over 4,800, times (800 + t) / 800 for both; a swarm sent at t has 10 + floor(t / 300) fodder and is floor(t / 60) levels over its place in the order at the landing's level, to 99 at most, whatever the levels of the citizens awake, so on a level-89 landing a swarm at the landing's own place sent 600 ticks in is at 99 and so is one sent 6,000 in, and every siege drop rolls; each post has been sent as many swarms as any other, or one more or fewer, at every tick; a station holds one swarm at 15 awake and ten at 150; 40 citizens who join a siege of 15 after the march fight at the wall and change neither W, nor what is owed a tick, nor a station's room; the posts' order is the same at the sighting and at the march; on 20 landings each, scripted on `guard` at shield 10, the strong roster of section 1's table holds longer than the median at 15 and at 150, 150 hold longer than 15 for both rosters and for Arms 99 in the best gear on a level-58 landing, and 150 at Arms 99 in the best gear on a level-1 landing lose the shield before 4,000 ticks of siege; one of 15 on untouched settings loses a level-0 shield after a roster with nobody fighting does; no siege monster pays a citizen past its share's weight; a snapshot taken mid-siege and resumed darkens the same posts with the same hash, and a viewer that joins mid-siege is sent the same conditions as one that watched; a swarm waiting in the black slams on its arc and a swarm struck does not; a swarm slams until a citizen strikes it, a citizen standing beside it outside the bubble without striking does not stop it, and a swarm going for its striker stops at the bubble's edge; a siege monster ten levels under its killer drops salvage only; during the siege `lift_eta` never reads past the real lift-off, and `way_home` at the wall is the walk to the ramp; a citizen on `hold` goes out where it came in and takes a swarm on a dark post's arc of its side before one on a lit post's arc, and on a lit post's arc the one with the least condition. A present citizen on untouched settings is aboard before the break on 100 landings, at 15 and at 150, on each size, and on every one of those landings the shield breaks only when its pool is 0. `metrics.json` has the siege's length, the swarms sent and killed for each tier, the tick each post went dark, and the strongest citizen's siege drops at 65 or more. Captures of a siege at 15 and at 150, on which a judge at 1920 reads the lamps lit and which side is going dark, and finds citizens fighting on at least three sides of the city. |
 | 32  | The works and the second city     | Ore counted into the works by the citizens awake, the costs and the default order, a shield level and the second city built in transit, the first city's hull and its three landings, the navigator rolling the city's own sizes, the works on the streamer's site. `look`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       | Exact: an ore banked with 15 awake adds 1 to the works and with 150 awake a tenth; the default order has shield 1 built at 300 paid in all and the second city at 4,900; a thing paid for during a landing is built in the next transit and not before; the streamer's choice of the other thing is what the works start next. A city left alone with 15 scripted chatters becomes the second city between 5 and 10 hours in, and `metrics.json` has the ore banked for each citizen a landing. Captures of the first city on its medium landing and of the hull growing in transit, signed off against the art bible's city sizes (#417).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | 33  | The hour                          | One hour at 15 and one at 150 scripted chatters, on the second city with a level-3 shield.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        | The watch judge's verdict from a player's seat has no "no"; the playtester's list has nothing above polish; the levels reached are within a level of plan.md's table.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -2623,41 +2828,38 @@ Known to be thin:
 - A tier with no den or posts near its level is paid more for each kill in
   place of more kills, up to 5 times, and a share with nothing laid gives
   nothing. With a level a pocket and the size's dens aimed at ring 3's
-  steps, section 1's runs pay every tier 89% or more at 15 awake and 84% or
-  more at 150 on stand-ins; the generator's maps pay every tier 91% or more
-  at 15 and 88% or more at 150. A citizen paid 89% from level 30 to 50
+  steps, section 1's runs at the new sizes pay every tier 93% or more at 15
+  awake and at 150 on stand-ins. What is short is time: by the march the
+  median tier earns 89% to 104% of its share at 15, and at 150, with the
+  dens' gate growing with the roster, 102% to 104% on the first city's
+  landings and 79% to 93% on the second city's ("Pay at 150, and the
+  gate"). A citizen paid 89% from level 30 to 50
   takes about 46 hours over a climb plan.md's table gives 41, about a level
-  short at hour 100.
+  short at hour 100; one in a full city on the second city's landings that
+  earns four fifths of its share in the peace takes longer still, and the
+  siege pays some of it back. #534 measures it in the simulation.
 - A pack takes its pocket's level, up to 5 off what its share was due. The
   hour-10 citizen's packs due at 28 and 33 stand at 32, where a pack
   monster takes it 6 blows to its 3 at 23, and the hour-100 citizen's due
   at 58 stand at 59, where fodder takes two blows.
-- The first city's smallest landing has 29 posts at the median and 22 at
-  the fewest, so it stands 244 of its room of 260 at the median and 166 on
-  its barest landing of the hundred. At 150 awake the things on it take
-  about half its posts, and it holds 43 laid monsters through the peace
-  for 150 citizens (section 1, "To the march").
-- At 15 awake the first city's plate is short of monsters, not of time.
-  With the clock and the den at the landing's level it holds 67, 77 and
-  120 laid monsters through the peace on its three landings, 26% to 36% of
-  rooms of 260, 289 and 330, and 20, 33 and 79 at the median seed's
-  lowest. Nobody is left with nothing in range, but the crowd would kill
-  more if there were more: with a share laid to twice its whole it kills
-  956 by 8:00 on 52 by 30 where it kills 605. Laying one and a half times
-  the share is the next thing to try if the hour's capture of the first
-  city's peace reads bare.
-- Posts more than 3 apart leave a tile of open ground between two packs'
-  squares, where art.md asks two (section 6). With two the 80 by 45
-  stand-ins have 59 posts where they have 71, and stand 509 monsters at 15
-  awake against the room of 600. The art director has the choice.
-- At 150 most of the fighting comes out of dens: nine tenths of what is
-  laid on the second city's medium landing waits inside one at legs-plant
-  and comes out on its clock, a pack every 6 seconds from each. Whether the
-  plate still reads as a map to explore is judged at 15, where the
-  roadmap's hour is captured.
+- At 15 awake the first city's crowd kills what was laid for it before the
+  march. With the den's pack coming up nearest the mouth, the plate's
+  lowest from 4:00 to 8:00 is 74, 93 and 142 on its three landings, 40% to
+  49% of the room, and the dens are empty by the march. Nobody is left with
+  nothing to fight in the estimate, but the plate thins late in the peace.
+  Laying one and a half times the share is the next thing to try if the
+  hour's capture of the first city's peace reads bare.
+- The halves test at 15 awake falls under a fifth on 8 to 15 stand-ins of
+  100 on the first city's landings and the second's small (section 1, "The
+  floor holds"). #532 checks it on the generator's maps.
+- At 150 most of the fighting comes out of dens: nineteen parts in twenty
+  of what is laid on the second city's medium landing waits inside one at
+  legs-plant and comes out on its clock, a pack every 5 seconds from each,
+  as the gate lets it. Whether the plate still reads as a map to explore is
+  judged at 15, where the roadmap's hour is captured.
 - A small roster fights mostly the map's own packs, which pay as written:
-  with 2 awake at Arms 23 the shares on 80 by 45 are 124 monsters and the
-  map lays 424 of its own. Each of the two has several times its share
+  with 2 awake at Arms 23 the shares on 160 by 90 are 124 monsters and the
+  map lays 199 of its own. Each of the two has several times its share
   standing at full pay, so a stream of two to five can level ahead of
   plan.md's table while the works pay it a third of the pace. Piece 5's
   `metrics.json` has the experience a citizen takes from the map's own
@@ -2679,9 +2881,9 @@ Known to be thin:
   and the rest wait in the black, slamming. What keeps 150 ahead of 15 is
   the horde sent 10 ticks slower for each citizen past 15, tuned on the
   45 stations of the second city's medium stand-ins and still enough with
-  the generator's 51 there. The smaller landings
-  have caps of 360 to 530 and 39 stations on the first city's, so the cap
-  is full sooner there, and piece 31 measures 15 against 150 on each size.
+  the generator's 51 there. The cap is 700 on every landing, and the first
+  city's have 39 stations, so the wall there takes fewer swarms at once
+  and piece 31 measures 15 against 150 on each size.
 - Under 15 awake a smaller roster can hold longer. At Arms 99 in the best
   gear on `guard` at shield 10, over 20 draws, 5 citizens hold 156 seconds
   on a level-58 landing where 15 hold 135, and 113 on a level-99 one where
@@ -2705,10 +2907,10 @@ Known to be thin:
   pool itself, which only `shield` reads. Whether a viewer can tell how
   much of the shield is left from the lamps and the rate is for the art
   director and the hour's judge.
-- The front gathers over the far ground from 8:00: on 80 by 45 the black
-  holds 28% of the ground when it marches, and the strongest citizen's
-  posts are covered at 8:20 at the median. Its packs there must be killed
-  by then or are lost.
+- The front gathers over the far ground from 8:00: on 160 by 90 the black
+  holds 25% of the ground when it marches, and the strongest citizen's
+  posts are covered at 9:01 at the median at 15 awake. Its packs there
+  must be killed by then or are lost.
 - The works' pace rests on two seams a citizen a landing. Nothing has been
   run, and the costs in section 9 are tuned when piece 32 has the count.
   The 30 ore a citizen a landing that the works count at most holds a chat
@@ -2739,11 +2941,10 @@ Known to be thin:
 
 ## 12. After the slice
 
-- City sizes 3 and 4, and the second city's large landing: maps of 96 by 54
-  to 128 by 72 and a citizen of 40 to 43 px (#418). The size table in
-  section 1 is the plan for them. Nothing in it past 80 by 45 has been
-  measured, and their rooms wait for a tick timed at their size: this page's
-  rate would stand 864 to 1,536.
+- City sizes 3 and 4 and their landings, no larger than 184 by 104 where a
+  tile is 10 px, with the hull at about a tenth of the frame (#418). Their
+  rooms wait for a tick timed at their size: this page's rate would stand
+  up to 478 on 184 by 104.
 - More to do in the peace: other activities than shrines and wrecks, bosses
   on large landings, more biomes, landing levels to 99.
 - More for the works to build than the shield and the hull.

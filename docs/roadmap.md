@@ -78,7 +78,7 @@ Planned when the slice closes, as at most twelve issues, with the plan
 recorded in `docs/decisions/`:
 
 - Transit meets other things than raiders, and then another streamer's city.
-- City sizes 3 and 4 and their landings, up to 128 by 72 tiles
+- City sizes 3 and 4 and their landings, up to 184 by 104 tiles
   ([#418](https://github.com/nnamon/Idlin/issues/418)), more to do in the
   peace, biomes, bosses, deeper landings.
 - A site for chatters once there is single sign-on.

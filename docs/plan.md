@@ -187,7 +187,7 @@ untimed (`IDLIN_LONG=1`), the range over two runs:
 The bar is a mean tick of 2 ms or less at 150 residents and 450 monsters, in
 the dev container; anyone who changes the simulation's cost checks it there
 with `IDLIN_LONG=1`, which times 3,000 ticks and also 150 and 300 actors.
-The slice's medium landing holds up to 700 monsters (slice.md, section 1),
+Every landing of the slice holds up to 700 monsters (slice.md, section 1),
 so the same crowd was timed with 700 too: `timeCrowd(150, 700, 100, 1500)`
 in the dev container, twice, gave a mean of 2.73 and 2.77 ms and a worst
 tick of 9.8 and 13.7 ms, where 450 gave 1.45 and 1.55 ms and 5.0 and 7.2 ms
@@ -219,7 +219,7 @@ people left out, grown only as far as someone has asked and kept for 10
 ticks after its last read, so everyone heading for one place shares one
 search. The field gives the rings round the target, from which the walker
 takes the nearest free tile it could reach with nobody about, and it guides
-the walker's own A* search round the people in the way. That search gives up
+the walker's own A\* search round the people in the way. That search gives up
 on ways more than 8 steps longer than going by the target itself; then the
 walker goes as near as such a way gets it, so a crowd holding a one-tile
 bridge costs a few hundred tiles and the walker waits at its edge. A walker
@@ -233,11 +233,13 @@ about 83,000 a tick off their queues. A field's arrays go to a spare list when i
 freed, so memory stays at the most fields alive at once, at 8 bytes a tile.
 That is bounded by the distinct targets read in 10 ticks: at 600 actors on
 `bigMap`, about 300 fields, or 23 MB, reached in the first 300 ticks and no
-higher over 3,000. The landing's district graph is not used for routes:
-the slice's largest landing is 80 by 45 tiles, under half of `bigMap`, so
-one field covers it. The largest landing planned for after the slice, 128
-by 72, is about `bigMap`'s size; how many monsters it stands waits for a
-tick timed there (#418). A tick has 100 ms, and the server stops a wake after 50 ms of
+higher over 3,000. The landing's district graph is not used for routes,
+and one field covers a landing. The slice's landings are 7,056 to 17,424
+tiles (slice.md, section 1), up to 1.8 times `bigMap`'s 9,600, so a field
+there takes up to 139 KB and 300 of them 42 MB; #532 times a tick with 150
+citizens and 700 monsters on 144 by 81 and 176 by 99 and puts the result
+here. The largest landing planned for after the slice is 184 by 104
+(#418). A tick has 100 ms, and the server stops a wake after 50 ms of
 work.
 
 ### 2.5 What a viewer is sent

@@ -116,3 +116,11 @@ estimate about 18 packs a landing now come up after the sighting on 80 by
 45 at 150 and are covered by the black within 30 seconds, where the row
 above gives 5. 0047 also settles #467 without laying more: a landing with
 no den within 5 of its own level gets one there.
+
+Decision 0049 (#523) changes the pick on the larger landings: a den's pack
+comes up at the free post nearest the mouth with no citizen within the wake
+of where the pack will stand, and at the farthest only when none is clear.
+On those maps the farthest post is often across the map, and in the
+estimate the new pick raises what every tier earns by the march on all six
+landings at 15 and 150. The same decision makes the dens' gate grow with
+the roster.

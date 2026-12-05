@@ -17,10 +17,10 @@
 //   docker compose run --rm dev node packages/sim/scripts/plate.ts --peace [seeds] [--landing <key>] [--generator] [--rule=<name>]
 //
 // seeds is how many landings of each size, 100 by default (20 for --peace,
-// which runs 60 by 33 and 80 by 45 without --landing, and with --rule only
+// which runs 144 by 81 and 160 by 90 without --landing, and with --rule only
 // the dens' rules whose name starts with it). A landing's key is
-// its city size and its class: 1s, 1m, 1l, 2s and so on to 4l (LANDINGS below).
-// Without --landing it lays the slice's five landings, up to 80 by 45.
+// its city size and its class: 1s, 1m, 1l, 2s, 2m and 2l (LANDINGS below).
+// Without --landing it lays the slice's six landings, 112 by 63 to 176 by 99.
 // Without --generator every landing is a stand-in: the bubble's footprint in
 // the middle as the city's ground, with the hull in it and its ramp out of any
 // side, a rim two tiles deep and a horde gap three wide on each side, cut into
@@ -29,11 +29,12 @@
 // borders a tile thick, cover stamped without cutting the ground, dens and
 // caches spread by passages), with straight borders and no river, and the
 // city's ground open to every pocket beside it. --generator runs the same
-// laying on generateLanding's maps, which have the slice's five landings with
-// the bubble's footprint as the yard, open to every pocket beside it; there
-// the pockets' levels, the dens, the chests, the piles, the seams, the
-// shrines and the wrecks are the generator's. Maps over 80 by 45 wait for
-// #418.
+// laying on generateLanding's maps, with the bubble's footprint as the yard,
+// open to every pocket beside it; there the pockets' levels, the dens, the
+// chests, the piles, the seams, the shrines and the wrecks are the
+// generator's. The generator cuts the sizes from before #523 until #532, so
+// --generator finds no map for these landings yet. The stand-ins do not
+// group a pocket's piles and seams.
 //
 // The first city is laid at level 8 for a young crowd and the others at level
 // 23 for the slice's worked crowd (CROWDS below). --middle moves the crowd's
@@ -58,7 +59,7 @@ const seedCount =
 
 // The rules, as docs/slice.md, section 1, gives them.
 const TICKS_A_STEP = 4;
-const RAMP_CLEAR = 8; // dens and chests stand more than this many tiles, in a straight line, from the ramp
+const RAMP_CLEAR = 12; // dens and chests stand more than this many tiles, in a straight line, from the ramp
 const YARD_LEVEL = 5;
 const LEGS_PLANT = 1_800;
 const SIGHTING = 4_800; // 8:00: the front gathers, and a den's clock has let its last pack out
@@ -68,7 +69,9 @@ const STRIP = 2; // the black stops this many tiles' walk short of the bubble un
 const STATION_GAP = 1; // a station has no other station within this many tiles
 const DEN_PACKS = 60;
 const NEAR = 5; // levels a pack may be off its post's ground, or off its den's level
-const POST_GAP = 3; // a post has no other post within this many tiles
+const POST_GAP = 5; // a post has no other post within this many tiles
+const BRUTE_GAP = 8; // a brute pack's post has no other pack's post within this many tiles
+const WAKE = 9; // a pack goes for a citizen that comes within this many tiles of any of it
 const PAY_CAP = 500; // pay, in hundredths
 const GUARD = 4; // a chest's, a shrine's or a wreck's guard: three pack monsters and a brute
 
@@ -102,8 +105,8 @@ interface CitySpec {
 }
 /** The four city sizes of docs/slice.md, section 1. The slice builds the first two. */
 const CITIES: readonly CitySpec[] = [
-  { hull: [13, 6], legs: 6, feet: [19, 12], clear: 2, gather: 2 },
-  { hull: [15, 6], legs: 8, feet: [21, 14], clear: 4, gather: 4 },
+  { hull: [13, 6], legs: 6, feet: [19, 12], clear: 2, gather: 6 },
+  { hull: [15, 6], legs: 8, feet: [21, 14], clear: 4, gather: 7 },
   { hull: [17, 7], legs: 8, feet: [23, 15], clear: 4, gather: 4 },
   { hull: [19, 8], legs: 10, feet: [25, 16], clear: 4, gather: 4 },
 ];
@@ -114,50 +117,56 @@ const bubbleOf = (c: CitySpec): readonly [number, number] => [
 ];
 /** Levels the far level is over the strongest citizen's Arms, by class. */
 const FAR: Record<Cls, number> = { small: 7, medium: 10, large: 15 };
-const cut52 = { block: 4, cell: 5, bands: 2, gate: 2, loops: 34, blob: [1, 2] } as const;
-const cut60 = { block: 5, cell: 3, bands: 2, gate: 2, loops: 30, blob: [1, 2] } as const;
-const cut68 = { block: 5, cell: 3, bands: 3, gate: 2, loops: 30, blob: [1, 2] } as const;
-const cut80 = { block: 5, cell: 4, bands: 3, gate: 3, loops: 30, blob: [1, 3] } as const;
-const cut96 = { block: 6, cell: 5, bands: 3, gate: 3, loops: 30, blob: [2, 4] } as const;
-const cut112 = { block: 6, cell: 6, bands: 3, gate: 3, loops: 30, blob: [2, 4] } as const;
-const cut128 = { block: 7, cell: 6, bands: 4, gate: 3, loops: 30, blob: [2, 4] } as const;
+// The stand-ins are cut into blocks of 8 tiles and about one pocket for each
+// 600 tiles of ground besides the yard and the rim (docs/art.md, section 8).
+const cut112 = { block: 8, cell: 10, bands: 3, gate: 3, loops: 30, blob: [2, 4] } as const;
+const cut128 = { block: 8, cell: 9, bands: 3, gate: 3, loops: 30, blob: [2, 4] } as const;
+const cut144 = { block: 8, cell: 9, bands: 3, gate: 3, loops: 30, blob: [2, 4] } as const;
+const cut144b = { block: 8, cell: 10, bands: 3, gate: 3, loops: 30, blob: [2, 4] } as const;
+const cut160 = { block: 8, cell: 10, bands: 3, gate: 3, loops: 30, blob: [2, 4] } as const;
+const cut176 = { block: 8, cell: 11, bands: 3, gate: 3, loops: 30, blob: [2, 4] } as const;
+/**
+ * The slice's landings (#523). The third and fourth cities' wait for #418,
+ * and no landing is larger than 184 by 104, where a tile is 10 px.
+ */
 const LANDINGS: readonly LandingSpec[] = [
-  { key: "1s", city: 1, cls: "small", width: 52, height: 30, ...cut52 },
-  { key: "1m", city: 1, cls: "medium", width: 56, height: 31, ...cut52 },
-  { key: "1l", city: 1, cls: "large", width: 60, height: 33, ...cut60 },
-  { key: "2s", city: 2, cls: "small", width: 68, height: 38, ...cut68 },
-  { key: "2m", city: 2, cls: "medium", width: 80, height: 45, ...cut80 },
-  { key: "2l", city: 2, cls: "large", width: 96, height: 54, ...cut96 },
-  { key: "3s", city: 3, cls: "small", width: 80, height: 45, ...cut80 },
-  { key: "3m", city: 3, cls: "medium", width: 96, height: 54, ...cut96 },
-  { key: "3l", city: 3, cls: "large", width: 112, height: 63, ...cut112 },
-  { key: "4s", city: 4, cls: "small", width: 96, height: 54, ...cut96 },
-  { key: "4m", city: 4, cls: "medium", width: 112, height: 63, ...cut112 },
-  { key: "4l", city: 4, cls: "large", width: 128, height: 72, ...cut128 },
+  { key: "1s", city: 1, cls: "small", width: 112, height: 63, ...cut112 },
+  { key: "1m", city: 1, cls: "medium", width: 128, height: 72, ...cut128 },
+  { key: "1l", city: 1, cls: "large", width: 144, height: 81, ...cut144 },
+  { key: "2s", city: 2, cls: "small", width: 144, height: 81, ...cut144b },
+  { key: "2m", city: 2, cls: "medium", width: 160, height: 90, ...cut160 },
+  { key: "2l", city: 2, cls: "large", width: 176, height: 99, ...cut176 },
 ];
 const tilesOf = (l: LandingSpec): number => l.width * l.height;
 const cityOf = (l: LandingSpec): CitySpec => CITIES[l.city - 1] as CitySpec;
 const nearest = (n: number, d: number): number => Math.floor((2 * n + d) / (2 * d));
-/** The slice's maps are those up to 80 by 45; the counts past that wait for #418. */
-const SLICE_TILES = 3_600;
-/** What stands on the plate at legs-plant: 30 monsters for each 180 tiles, 600 on 80 by 45. */
-const roomOf = (l: LandingSpec): number => Math.floor((tilesOf(l) * 30) / 180);
-/** Dens let nothing out while the plate holds this many, and it holds at most 50 more. */
-const gateOf = (l: LandingSpec): number => roomOf(l) + 50;
-const capOf = (l: LandingSpec): number => roomOf(l) + 100;
-const densOf = (l: LandingSpec): number => nearest(tilesOf(l), 700);
-const chestsOf = (l: LandingSpec): number => Math.max(1, nearest(tilesOf(l), 1_100));
-const shrinesOf = (l: LandingSpec): number => Math.max(1, nearest(tilesOf(l), 1_800));
-const wrecksOf = (l: LandingSpec): number => Math.floor(tilesOf(l) / 1_800);
-const pilesOf = (l: LandingSpec): number => Math.floor(tilesOf(l) / 100);
-const seamsOf = (l: LandingSpec): number => Math.floor(tilesOf(l) / 150);
+/** What stands on the plate at legs-plant: 15 monsters for each 600 tiles, 230 on 128 by 72. */
+const roomOf = (l: LandingSpec): number => Math.floor((tilesOf(l) * 15) / 600);
+/** The plate holds 700 at most on every landing, what a tick has been timed at. */
+const capOf = (_l: LandingSpec): number => 700;
+/**
+ * Dens let nothing out while the plate holds this many: the room and 50, two
+ * more for each citizen awake past 15, and 650 at most, so 50 under the cap
+ * is always left for scouts.
+ */
+const gateAt = (room: number, awake: number): number =>
+  Math.min(room + 50 + 2 * Math.max(0, awake - 15), 650);
+const gateOf = (l: LandingSpec, awake = 15): number => gateAt(roomOf(l), awake);
+const densOf = (l: LandingSpec): number => nearest(tilesOf(l), 3_000);
+const chestsOf = (l: LandingSpec): number => Math.max(1, nearest(tilesOf(l), 5_000));
+const shrinesOf = (l: LandingSpec): number => Math.max(1, nearest(tilesOf(l), 9_000));
+const wrecksOf = (l: LandingSpec): number => Math.floor(tilesOf(l) / 9_000);
+const pilesOf = (l: LandingSpec): number => Math.floor(tilesOf(l) / 500);
+const seamsOf = (l: LandingSpec): number => Math.floor(tilesOf(l) / 700);
 /** Pixels a tile at 1920 with the whole landing inside the rule. */
-const tilePx = (l: LandingSpec): number =>
-  Math.floor(Math.min(PICTURE[0] / l.width, PICTURE[1] / l.height));
-/** A citizen's height by the camera, on the straight line between docs/art.md's columns (section 5). */
+const tilePx = (l: LandingSpec): number => Math.min(PICTURE[0] / l.width, PICTURE[1] / l.height);
+/**
+ * A citizen's height by the camera, on the straight line between docs/art.md's
+ * columns (section 5). Out on a landing until the march it is 40 px at every
+ * size, which is what the table gives at 17 px a tile and under.
+ */
 const ART_HEIGHTS: readonly (readonly [number, number])[] = [
-  [14, 40],
-  [17, 42],
+  [17, 40],
   [23, 46],
   [31, 58],
   [47, 76],
@@ -1345,6 +1354,21 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
     posts.push(i);
   }
   const used = new Set<number>();
+  // A brute pack's post has no other pack's post within 8 tiles, so its three
+  // brutes, 3 tiles apart within 2 of the post, have open ground round them.
+  const brutePosts: number[] = [];
+  const spaced = (t: number, kind: Kind): boolean =>
+    kind === "B"
+      ? ![...used].some((u) => cheb(u, t) <= BRUTE_GAP)
+      : !brutePosts.some((u) => cheb(u, t) <= BRUTE_GAP);
+  // Packs on posts in each pocket, so laying spreads them over the pockets
+  // before it fills any one: posts outnumber packs several times over.
+  const packsIn: number[] = new Array(ground.pockets + 1).fill(0);
+  const take = (t: number, kind: Kind): void => {
+    used.add(t);
+    packsIn[num(district, t)] = num(packsIn, num(district, t)) + 1;
+    if (kind === "B") brutePosts.push(t);
+  };
   const denPostsOf = (n: number): number[] => posts.filter((p) => district[p] === denPocket[n]);
 
   // The room is the size's standing floor, and counts everything standing at
@@ -1363,15 +1387,19 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
     let bestKey = 0;
     if (room >= m) {
       for (const t of posts) {
-        if (used.has(t)) continue;
+        if (used.has(t) || !spaced(t, p.kind)) continue;
         const off = Math.abs(levelAt(t) - p.level);
         if (off > NEAR) continue;
-        const k = off * 1_000_000 + num(walk, t) * 10_000 + t;
+        const k =
+          off * 100_000_000_000 +
+          num(packsIn, num(district, t)) * 100_000_000 +
+          num(walk, t) * 100_000 +
+          t;
         if (best === -1 || k < bestKey) [best, bestKey] = [t, k];
       }
     }
     if (best !== -1) {
-      used.add(best);
+      take(best, p.kind);
       room -= m;
       p.where = "post";
       p.tile = best;
@@ -1394,11 +1422,11 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
     if (num(denCount, den) < 2 && room >= m) {
       let far1 = -1;
       for (const t of denPostsOf(den)) {
-        if (used.has(t)) continue;
+        if (used.has(t) || !spaced(t, p.kind)) continue;
         if (far1 === -1 || num(walk, t) > num(walk, far1)) far1 = t;
       }
       if (far1 !== -1) {
-        used.add(far1);
+        take(far1, p.kind);
         room -= m;
         p.tile = far1;
       }
@@ -1442,7 +1470,7 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
     let best = -1;
     let bestKey = 0;
     for (const t of posts) {
-      if (used.has(t)) continue;
+      if (used.has(t) || !spaced(t, kind)) continue;
       const d = num(district, t);
       const key =
         Math.floor((num(usedIn, d) * 1_000) / num(postsIn, d)) * 100_000_000 -
@@ -1450,8 +1478,10 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
         t;
       if (best === -1 || key < bestKey) [best, bestKey] = [t, key];
     }
+    // A brute pack with no post clear of 8 tiles gives its turn to the next.
+    if (best === -1 && kind === "B") continue;
     if (best === -1) break;
-    used.add(best);
+    take(best, kind);
     usedIn[num(district, best)] = num(usedIn, num(district, best)) + 1;
     room -= m;
     own.push({ kind, tile: best, level: levelAt(best) });
@@ -1998,7 +2028,7 @@ const shareXp = (level: number): number => (orderXp(level) * shareOf(level)) / 1
 // nobody is striking before one somebody is, the nearest first. With none
 // there it waits. It walks to a swarm straight across the bubble, at 4 ticks
 // a tile, on a ring of 108 tiles. The wall is the 51 stations generateLanding
-// places on the second city's medium landing, 80 by 45, put evenly round the
+// places round the second city's bubble on every seed, put evenly round the
 // foot, each on the arc of its nearest post, and the plate's cap of 700
 // counts the siege's monsters only.
 // A swarm's monsters count as alive in proportion to what is left of it.
@@ -2462,8 +2492,10 @@ const levelAtHour = (at: readonly number[], hours: number): number => {
 // the pockets whose ground is within 5 levels of it and the gates between
 // them, never the strip or the yard. Beside `own`, the post's ground is
 // within 5 levels of the pack. The pick: the free post whose walk to the
-// nearest citizen is longest (`far`), or the one nearest the mouth by the
-// walk (`mouth`). How the pack gets there: it `walks` from the mouth over
+// nearest citizen is longest (`far`), the one nearest the mouth by the
+// walk (`mouth`), or the one nearest the mouth of those with no citizen
+// within the wake, the farthest when none is clear (`clear`, section 1's).
+// How the pack gets there: it `walks` from the mouth over
 // anything but the yard, and on its way nobody takes it, and it is removed
 // if the black takes its post or its way; it walks as an `ordinary` pack,
 // which citizens take as any other, and which stops where it is when a
@@ -2486,7 +2518,7 @@ interface DenRule {
   readonly name: string;
   readonly reach: Reach;
   readonly owed: boolean;
-  readonly pick: "far" | "mouth";
+  readonly pick: "far" | "mouth" | "clear";
   readonly walkers: "walks" | "ordinary" | "up";
   readonly life: boolean;
 }
@@ -2498,7 +2530,6 @@ const OVER = 10;
 const UNDER = 9;
 /** The part of its time a citizen on a pack spends swinging; the rest is stepping, drinking and waiting for a gap. */
 const BUSY = 0.75;
-const DEN_GATE = 50;
 /** Monsters, rank weight and lives in fodder lives, as [count, rank] pairs, for each kind --peace runs. */
 const FIELD_KINDS = {
   S: {
@@ -2828,7 +2859,7 @@ function runPeace(field: Field, rule: DenRule): PeaceResult {
           d.late = true;
         }
       };
-      if (onPlate() >= field.room + DEN_GATE) {
+      if (onPlate() >= gateAt(field.room, field.citizens.length)) {
         pass("passedCap");
         continue;
       }
@@ -2853,8 +2884,29 @@ function runPeace(field: Field, rule: DenRule): PeaceResult {
       d.late = false;
       const w = waysOf(d.tile, pack.level);
       let post: number;
-      if (rule.pick === "mouth") {
-        post = free.reduce((best, p) => (num(w.dist, p) < num(w.dist, best) ? p : best));
+      // "clear": nearest the mouth of the free posts with no citizen within the
+      // wake, 9 tiles, of any tile the pack will stand on, and the farthest
+      // from the citizens when none is. A pack stands within a tile of its
+      // post and a brute pack within 2.
+      const spread = pack.kind === "B" ? 2 : 1;
+      const wakeClear =
+        rule.pick === "clear"
+          ? free.filter(
+              (p) =>
+                !citizens.some(
+                  (c) =>
+                    t >= c.start &&
+                    Math.max(
+                      Math.abs((c.at % W) - (p % W)),
+                      Math.abs(Math.floor(c.at / W) - Math.floor(p / W)),
+                    ) <=
+                      WAKE + spread,
+                ),
+            )
+          : [];
+      if (rule.pick === "mouth" || wakeClear.length > 0) {
+        const from = wakeClear.length > 0 ? wakeClear : free;
+        post = from.reduce((best, p) => (num(w.dist, p) < num(w.dist, best) ? p : best));
       } else {
         const outside = citizens.filter((c) => t >= c.start).map((c) => c.at);
         fromCitizens ??= walkFrom(
@@ -2968,7 +3020,7 @@ function runPeace(field: Field, rule: DenRule): PeaceResult {
   };
 }
 
-/** The dens' rules --peace compares; "any pocket, owed, comes up" is section 1's. */
+/** The dens' rules --peace compares; "the same, nearest the mouth clear of the wake" is section 1's. */
 const denRule = (
   name: string,
   reach: Reach,
@@ -2989,11 +3041,12 @@ const DEN_RULES: readonly DenRule[] = [
   denRule("any pocket, a turn lost, comes up", "any", false, "up"),
   denRule("any pocket, owed, comes up", "any", true, "up"),
   denRule("the same, the post nearest the mouth", "any", true, "up", { pick: "mouth" }),
+  denRule("the same, nearest the mouth clear of the wake", "any", true, "up", { pick: "clear" }),
   denRule("the same, life times pay", "any", true, "up", { life: true }),
 ];
 
 if (args.includes("--peace")) {
-  // The plate through the peace, on 60 by 33 and 80 by 45 unless --landing
+  // The plate through the peace, on 144 by 81 and 160 by 90 unless --landing
   // says otherwise, 20 landings a size unless a count is given.
   const keys = onlyLanding ? [onlyLanding] : ["1l", "2m"];
   const seeds = args.some((a) => /^\d+$/.test(a)) ? seedCount : 20;
@@ -3656,8 +3709,8 @@ if (args.includes("--pace")) {
 }
 
 if (args.includes("--growth")) {
-  // The growth table: every landing of every city size, with what the frame
-  // makes of it and what stands on it, and the medians of 20 stand-ins each.
+  // The growth table: the slice's six landings, with what the frame makes of
+  // each and what stands on it, and the medians of 20 stand-ins each.
   console.log(
     row([
       "City",
@@ -3673,7 +3726,7 @@ if (args.includes("--growth")) {
       "Bubble",
       "Beyond the feet",
       "Room",
-      "Dens wait at",
+      "Dens wait at, 15 and 150 awake",
       "Cap",
       "Dens",
       "Chests",
@@ -3702,15 +3755,15 @@ if (args.includes("--growth")) {
         `${city.feet[0]} by ${city.feet[1]}`,
         `${spec.cls} ${sizeText(spec)}`,
         tilesOf(spec),
-        tilePx(spec),
+        f(tilePx(spec), 1),
         citizenPx(spec),
-        `${city.hull[0] * tilePx(spec)} (${f((100 * city.hull[0] * tilePx(spec)) / PICTURE[0], 1)}%)`,
+        `${f(city.hull[0] * tilePx(spec), 0)} (${f((100 * city.hull[0] * tilePx(spec)) / PICTURE[0], 1)}%)`,
         2 * city.hull[0] * city.hull[1],
         `${bubbleOf(city)[0]} by ${bubbleOf(city)[1]}`,
         `${f((spec.width - city.feet[0]) / 2)}, ${f((spec.height - city.feet[1]) / 2)}`,
-        tilesOf(spec) > SLICE_TILES ? "#418" : roomOf(spec),
-        tilesOf(spec) > SLICE_TILES ? "#418" : gateOf(spec),
-        tilesOf(spec) > SLICE_TILES ? "#418" : capOf(spec),
+        roomOf(spec),
+        `${gateOf(spec)}, ${gateOf(spec, 150)}`,
+        capOf(spec),
         densOf(spec),
         chestsOf(spec),
         shrinesOf(spec),
@@ -3770,9 +3823,7 @@ if (mapArg !== -1) {
   process.exit(0);
 }
 
-const chosen = LANDINGS.filter((l) =>
-  onlyLanding ? l.key === onlyLanding : l.city <= 2 && tilesOf(l) <= SLICE_TILES,
-);
+const chosen = LANDINGS.filter((l) => !onlyLanding || l.key === onlyLanding);
 if (chosen.length === 0) landingOf(onlyLanding);
 console.log(
   `${useGenerator ? "generateLanding's maps" : "stand-in maps"}, ${seedCount} landings a size`,

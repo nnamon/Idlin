@@ -57,18 +57,19 @@ the difficulty from the frame.
 
 ### The city grows
 
-A new city is a small hull on six legs, and its landings are small maps with
-two to three hundred monsters standing on them. Citizens dig ore on a landing and
+A new city is a small hull on six legs, and its landings are maps of 112 by
+63 to 144 by 81 tiles with 176 to 291 monsters standing on them. On a
+medium landing the hull is a tenth of the frame's width. Citizens dig ore on a landing and
 carry it home, and it pays for a stronger shield and a bigger city. The
 landings grow faster than the city, so the city takes less of the frame as
 both get bigger, and the same frame holds more ground, more pockets and more
 monsters. There are four city sizes. The second, the hull the look target
 draws, comes after about seven hours of stream, and the fourth after about
-two hundred, on maps of up to 128 by 72 tiles. The second city's medium
-landing, 80 by 45, has 600 monsters standing on it. Citizens are never
-drawn under 40 pixels at 1920. [slice.md](slice.md), section 1, has the
-table. The slice builds the first two sizes, and the two after them are not
-measured yet.
+two hundred, on maps of up to 184 by 104 tiles. The second city's medium
+landing, 160 by 90, has 360 monsters standing on it. A citizen out on a
+landing is 40 pixels tall at 1920 on every size. [slice.md](slice.md),
+section 1, has the table. The slice builds the first two sizes, and the two
+after them are not measured yet.
 
 ### The cycle
 
