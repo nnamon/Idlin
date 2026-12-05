@@ -650,7 +650,9 @@ simulation's: fodder, pack, brute, elite, boss.
   height (section 2): 2 px up to 60 px, which on a landing is fodder, a
   pack monster and a brute, and up to 2.5 px on an elite 80 px tall. The
   hatching in the table is drawn at 100 px and over only.
-- An elite is on its kind's sheet, with its crest as a part.
+- An elite is on its kind's sheet. Its crest is a part built on each pose's
+  own back, so its foot follows the spine in every pose and it has its own
+  line where it meets the back.
 
 - Each kind passes the silhouette test: filled solid black at 12 px tall, it
   can be told from every other kind and from a citizen. A brute and an
@@ -716,10 +718,15 @@ alert within 15 tiles and stalking within 9.
   and its bodies leave it two a tick as it wakes.
 - The ring is its own path on the sheet. The body's shapes and its `bridge`
   shapes are grown in red, then in paper, then the body is laid over them,
-  which leaves 2 px of red with 1 px of paper inside it. A gap in the body
-  under 6 px fills with paper, so the ring never goes into one. It is the
-  one line on a monster that is not ink, and it adds to a body whose contour
-  already carries it (section 2). It holds still. It is drawn with its body,
+  which leaves 2 px of red with 1 px of paper inside it. No wash shows in a
+  gap in the body under 6 px. Between a hound's legs, which are spot black,
+  a `bridge` fills the gap with paper, so the ring never goes into it. A
+  brute's legs are wash, and its `bridge` covers only where they overlap or
+  touch, so in a gap between them the red from each side meets and closes
+  it. A `bridge` covers a gap under 6 px and nothing else. It stays inside
+  the body's shapes and the gap between them, because the paper laid over
+  it shows as a pale patch on any wash. It is the one line on a monster that is not ink, and
+  it adds to a body whose contour already carries it (section 2). It holds still. It is drawn with its body,
   so a nearer body covers the ring of the one behind it and a citizen
   standing in front covers both. It stays on the hit drawing. In a kill it
   is cut with the contour on the drawing after the hold, and it is gone on
@@ -766,9 +773,10 @@ them apart.
   underside is not a flat line: the belly is a fifth of its height off the
   ground between the limbs, and what is behind it shows through the gap.
 - **It rears to strike.** Winding up, its hind legs stay planted, its spine
-  tips back to 50 degrees or more and both forelimbs come up over its head,
-  bent. One limb held straight up beside the body is read as a standing
-  stone.
+  tips back by 50 degrees or more from where it stands, which takes it past
+  upright, and both forelimbs come up over its head, bent, with paper
+  between them and between each and the head. One limb held straight up
+  beside the body is read as a standing stone.
 - **Its teeth are a row** of four to six along an open lower jaw, in paper.
   Two tusks standing up from a flat face are read as the corners of a
   block.
@@ -781,9 +789,10 @@ them apart.
 A crest drawn as a row of separate points in red-brown is read as a row of
 flames. Flames on this plate are the lamps' and the firepot's.
 
-- **It is one shape:** a sail down the spine from the skull to the hips,
-  tallest over the shoulder at a quarter of the body's height, and two and
-  a half times as long as it is tall or longer.
+- **It is one shape:** a sail down the spine to the hips, from the skull
+  or, on a kind with a mane, from behind the mane, tallest over the
+  shoulder at a quarter of the body's height, and two and a half times as
+  long as it is tall or longer.
 - Its top edge is ragged, with three to five notches cut no deeper than a
   third of the sail. It is raked back 25 degrees from the head. Nothing on
   it points straight up.
@@ -2052,7 +2061,8 @@ Hard:
 12. No two bodies of a pack are one drawing at one offset (section 6).
 13. Every body and place in frame is drawn from a model sheet signed in
     colour and in black, at 240 px and at landing size (section 2).
-14. Nothing on a body under 60 px is thinner than 2 px.
+14. Nothing on a body under 60 px is thinner than 2 px. A swarm's heap is
+    measured on its shared outline.
 
 Soft:
 
@@ -2082,49 +2092,53 @@ section 5, the four hats, and the blade, bow, pot and sling, drawn from
 `lookdev/citizen-sheet.ts`. All are signed, and so is the head aboard with its
 collar, at 120 px, at 40 px and with a head 9 px across. At 120 px
 on the deck the sheet citizen is not yet finished; #560 draws that size. The
-monsters and places were checked on the model sheet test round on #543, the
-same day, and are on a mockup branch. `main` still draws bodies with
+monsters were checked on #583, the same day, at 240 px and at landing size,
+in colour and in black and in rest, alert and awake ink, drawn from
+`lookdev/monster-sheet.ts`. The places, trees and rocks were checked on #580,
+5 December 2026, the same way, drawn from `lookdev/place-sheet.ts` at full
+ink. A place at rest is not signed yet (#582). `main` still draws bodies with
 `figure.ts` and `beasts.ts`, which are roughed in under this page, and nothing
-on the live screen draws from the citizen sheet yet. The sheet builds (#551
-monsters, #552 places, trees and rocks) redraw every drawing below that is not
-signed. The places, trees and rocks were checked on #580, 5 December 2026, the
-same way, drawn from `lookdev/place-sheet.ts` at full ink. A place at rest is
-not signed yet (#582).
+on the live screen draws from a sheet yet.
 
-| Drawing                               | 240 px | Landing size                  | What decided it                                                                                                                                                                                                                                               |
-| ------------------------------------- | ------ | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Citizen, idle: stand, shift, rest     | signed | signed                        | Hat, head, eye, cloak and feet are separate reads at 40 px, in colour and in black. Every pose has a flat shadow falling to the lower right.                                                                                                                  |
-| Citizen, the four walk drawings       | signed | signed                        | The blade is carried clear of the head.                                                                                                                                                                                                                       |
-| Citizen, coil, contact, follow, guard | signed | signed                        | The arm and blade are clear of the hat and the head in black. Contact's back leg, lean and reach read in black at 40 px.                                                                                                                                      |
-| Citizen, hit, stoop, down             | signed | signed                        | Nothing is under the ground line on stoop or down. Stoop puts a second hand on the ground.                                                                                                                                                                    |
-| Citizen, draw, loose, wind, throw     | signed | signed                        | The drawn bow has an arrow, a spike with a barb in black at 40 px. The loosed bow has none.                                                                                                                                                                   |
-| The four hats                         | signed | signed                        | Every hat can be named in every pose in black. The cowl's fold and the pointed hat's band read at both sizes.                                                                                                                                                 |
-| Bow, pot, sling carried               | signed | signed                        | Carried on stand, shift, rest, the walk, stoop and down, clear of every head and hat. Rest's sling trails behind the body on its cord, and the pot stands ahead of the hands on stoop. In black at 40 px the carried bow is a prong ahead of the body (#579). |
-| Aboard: head, hat and collar          | signed | signed, also with a 9 px head | The collar shows the cloak's colour 4 px deep at the shoulders. Six heads 12 px apart can each be found by hat and collar. The eye on the 9 px head is under 2 px (#579).                                                                                     |
-| Hound, stand                          | signed | signed                        | A dog at 25 px in all three inks.                                                                                                                                                                                                                             |
-| Hound, stalk                          | signed | signed                        | Low and long with the head down.                                                                                                                                                                                                                              |
-| Hound, lunge                          | no     | no                            | Four parallel sticks for legs, and ears, mane and jaw in one cluster.                                                                                                                                                                                         |
-| Brute, stand                          | signed | signed                        | Belly off the ground, the forearm in black, a row of teeth. It holds in rest ink.                                                                                                                                                                             |
-| Brute, rear                           | no     | no                            | The spine is upright and the two forelimbs are one black mass. It breaks section 6.                                                                                                                                                                           |
-| Swarm of nine                         | signed | signed, as a heap             | One ring round the shared outline, and the citizen inside can be found. A single mite is not signed.                                                                                                                                                          |
-| Dens, three builds                    | signed | signed                        | Barrow, saddle and cliff differ in black. The mouth and its three pairs of eyes read on the earth wash, and stones, growth and the mouth break the foot.                                                                                                      |
-| Piles, five builds                    | signed | signed                        | A wheel, a crate, a pipe and a bent plate on rubble, each named at 60 px wide.                                                                                                                                                                                |
-| Seams, five builds                    | signed | signed                        | Ore shards break the outcrop's top, so a seam is not a ridge rock in black. The vein's ink line and the shards are #581's.                                                                                                                                    |
-| Chest, shut                           | signed | signed                        | A banded box under a domed lid on a rise.                                                                                                                                                                                                                     |
-| Chest, open                           | signed | signed                        | The shut lid stood up over a dark opening the box's width. In black it is the shut chest with a dome above the box, 38 px tall against 30. The opening is narrower than the box's outline (#581).                                                             |
-| Shrines, three builds                 | signed | signed                        | Stele, house and capped post, each with a dark niche. The bowl reads as a stone (#581).                                                                                                                                                                       |
-| Wrecks, three builds                  | signed | signed                        | Leg, cabin and drum, with torn edges and a black hole in each.                                                                                                                                                                                                |
-| Pines, eight builds                   | signed | signed, own height            | Three tiers, two that lean and one with a bare side. Each is drawn at its build's own height, 20 to 36 px, where its notches are 3 px or more.                                                                                                                |
-| Rocks, five builds                    | signed | signed                        | Boulder, slab, crag, pair and tooth at 45% ink, with the crest drawn through them.                                                                                                                                                                            |
+| Drawing                               | 240 px           | Landing size                  | What decided it                                                                                                                                                                                                                                               |
+| ------------------------------------- | ---------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Citizen, idle: stand, shift, rest     | signed           | signed                        | Hat, head, eye, cloak and feet are separate reads at 40 px, in colour and in black. Every pose has a flat shadow falling to the lower right.                                                                                                                  |
+| Citizen, the four walk drawings       | signed           | signed                        | The blade is carried clear of the head.                                                                                                                                                                                                                       |
+| Citizen, coil, contact, follow, guard | signed           | signed                        | The arm and blade are clear of the hat and the head in black. Contact's back leg, lean and reach read in black at 40 px.                                                                                                                                      |
+| Citizen, hit, stoop, down             | signed           | signed                        | Nothing is under the ground line on stoop or down. Stoop puts a second hand on the ground.                                                                                                                                                                    |
+| Citizen, draw, loose, wind, throw     | signed           | signed                        | The drawn bow has an arrow, a spike with a barb in black at 40 px. The loosed bow has none.                                                                                                                                                                   |
+| The four hats                         | signed           | signed                        | Every hat can be named in every pose in black. The cowl's fold and the pointed hat's band read at both sizes.                                                                                                                                                 |
+| Bow, pot, sling carried               | signed           | signed                        | Carried on stand, shift, rest, the walk, stoop and down, clear of every head and hat. Rest's sling trails behind the body on its cord, and the pot stands ahead of the hands on stoop. In black at 40 px the carried bow is a prong ahead of the body (#579). |
+| Aboard: head, hat and collar          | signed           | signed, also with a 9 px head | The collar shows the cloak's colour 4 px deep at the shoulders. Six heads 12 px apart can each be found by hat and collar. The eye on the 9 px head is under 2 px (#579).                                                                                     |
+| Hound: lying, head up, stand, stalk   | signed           | signed                        | A dog at 25 px in all three inks. Lying is one low shape with the head down, and stalk is low and long.                                                                                                                                                       |
+| Hound: lunge                          | signed           | signed                        | Forelegs together reaching and hind legs together trailing, with paper in the open jaw.                                                                                                                                                                       |
+| Hound: the four walk drawings, hit    | signed           | signed                        | Diagonal pairs. On hit the head is thrown up and back and one foreleg is off the ground.                                                                                                                                                                      |
+| Hound: three builds, the leader       | signed           | signed                        | At 25 px in black the tail tells the builds apart in every pose. The ridge's teeth show in black on a leader a head taller.                                                                                                                                   |
+| Brute: lying, head up, stand          | signed           | signed                        | Belly off the ground, the forearm in black, a row of teeth. Lying is a wedge with the shoulders high, and it holds in rest ink.                                                                                                                               |
+| Brute: rear, the blow's contact       | signed           | signed                        | The spine is tipped back past upright, with both arms bent over the head and paper round each. On contact both fists are on the ground ahead of the head.                                                                                                     |
+| Brute: the four walk drawings, hit    | signed           | signed                        | A knuckle walk. On hit the body is thrown back onto one foot.                                                                                                                                                                                                 |
+| Mite: two walk drawings, three builds | signed           | signed                        | A beetle at 21 px, with its shell in black when awake.                                                                                                                                                                                                        |
+| Swarm heap of nine                    | signed           | signed, as a heap             | One ring round the shared outline, and the citizen inside can be found. Its inside is not held to 2 px (item 14).                                                                                                                                             |
+| Elites: the crest on hound and brute  | signed           | signed, at 60 and 80 px       | One ribbed sail in red-brown that follows the back in every pose. At 80 px the brute elite is past the size the 2 px rule covers.                                                                                                                             |
+| The kill's cut points                 | signed, as marks | not drawn at this size        | Two cuts on a hound and three on a brute, each across the trunk, in every pose.                                                                                                                                                                               |
+| Dens, three builds                    | signed           | signed                        | Barrow, saddle and cliff differ in black. The mouth and its three pairs of eyes read on the earth wash, and stones, growth and the mouth break the foot.                                                                                                      |
+| Piles, five builds                    | signed           | signed                        | A wheel, a crate, a pipe and a bent plate on rubble, each named at 60 px wide.                                                                                                                                                                                |
+| Seams, five builds                    | signed           | signed                        | Ore shards break the outcrop's top, so a seam is not a ridge rock in black. The vein's ink line and the shards are #581's.                                                                                                                                    |
+| Chest, shut                           | signed           | signed                        | A banded box under a domed lid on a rise.                                                                                                                                                                                                                     |
+| Chest, open                           | signed           | signed                        | The shut lid stood up over a dark opening the box's width. In black it is the shut chest with a dome above the box, 38 px tall against 30. The opening is narrower than the box's outline (#581).                                                             |
+| Shrines, three builds                 | signed           | signed                        | Stele, house and capped post, each with a dark niche. The bowl reads as a stone (#581).                                                                                                                                                                       |
+| Wrecks, three builds                  | signed           | signed                        | Leg, cabin and drum, with torn edges and a black hole in each.                                                                                                                                                                                                |
+| Pines, eight builds                   | signed           | signed, own height            | Three tiers, two that lean and one with a bare side. Each is drawn at its build's own height, 20 to 36 px, where its notches are 3 px or more.                                                                                                                |
+| Rocks, five builds                    | signed           | signed                        | Boulder, slab, crag, pair and tooth at 45% ink, with the crest drawn through them.                                                                                                                                                                            |
 
 On the same round's still of the whole landing, the rest of the plate:
 
-| Part                                    | State                                                                                                                 |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Paper, lettering, the corners, the city | Pass. The paper's pale fibre streaks want half their strength.                                                        |
-| Ground                                  | Roughed in. Ridges are faint combs, paths are ruled dashes, the river is one width and the ford is not drawn. #531.   |
-| Woods                                   | Roughed in. A row of trees along the near edge with a lawn behind reads as a paddock. #531 and #535, to section 8.    |
-| Elites, nests, seams, chests            | Roughed in. Old pen drawings beside sheet bodies, two manners on one plate. #551 and #552.                            |
-| Fights                                  | Roughed in. The first read is names and numbers over the bodies (#538), with the old thorns and hatch patches (#530). |
-| Night, the horde, 150 citizens, motion  | Not looked at on the sheets.                                                                                          |
-| Motion on `main`                        | Roughed in. Bodies, tags and numbers move on every frame and ink 12 times a second. #564 to #570.                     |
+| Part                                    | State                                                                                                                                                                                |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Paper, lettering, the corners, the city | Pass. The paper's pale fibre streaks want half their strength.                                                                                                                       |
+| Ground                                  | Roughed in. Ridges are faint combs, paths are ruled dashes, the river is one width and the ford is not drawn. #531.                                                                  |
+| Woods                                   | Roughed in. A row of trees along the near edge with a lawn behind reads as a paddock. #531 and #535, to section 8.                                                                   |
+| Elites, nests, seams, chests            | Roughed in on the still. Old pen drawings beside sheet bodies, two manners on one plate. The elites are on the monster sheet now (#583), and the rest are on the place sheet (#580). |
+| Fights                                  | Roughed in. The first read is names and numbers over the bodies (#538), with the old thorns and hatch patches (#530).                                                                |
+| Night, the horde, 150 citizens, motion  | Not looked at on the sheets.                                                                                                                                                         |
+| Motion on `main`                        | Roughed in. Bodies, tags and numbers move on every frame and ink 12 times a second. #564 to #570.                                                                                    |

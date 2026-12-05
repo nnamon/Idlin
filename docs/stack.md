@@ -131,8 +131,9 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   shield siege), `deckside` (#371's side-on deck, kept for comparison until
   the look target is signed off), the `shield-levels`, `beasts`,
   `figures` and `scale` sheets, `model-sheets`, the citizen's model
-  sheet a page a second, and `place-sheets`, the places, pines and rocks
-  the same way. Each is a function of time,
+  sheet a page a second, `place-sheets`, the places, pines and rocks the
+  same way, and `monster-sheets`, the monsters' sheets the same way. Each is
+  a function of time,
   drawn with WebGL 2 through one pen, or with Canvas 2D where the browser has
   no WebGL 2 (`body[data-renderer]` says which); a lost WebGL context is
   replaced by a new surface when the browser gives it back (`hold.ts`). A
@@ -151,7 +152,10 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   gives the bow, the pot and the sling their own grip. Dens, piles, seams,
   the chest, shrines, wrecks, pines and rocks are in `lookdev/place-sheet.ts`,
   each kind in builds that share their shapes and point counts;
-  `drawPine` and `drawRock` take the build and size a placement gives.
+  `drawPine` and `drawRock` take the build and size a placement gives. The
+  monsters' sheet is `lookdev/monster-sheet.ts`: the hound with its three
+  builds, the leader's ridge and the kill's cut points, the brute, the mite
+  and its heap of nine, and each kind's elite with its crest.
   `lookdev/inbetween.ts`
   blends two poses to start an in-between and is never imported by drawing
   code. The live landing does not draw from the sheets yet.

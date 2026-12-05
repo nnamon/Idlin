@@ -134,6 +134,38 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   },
   "country-large": { stills: [2], burst: 2, clip: [0, 4, 10] },
   "country-plan": { stills: [2], burst: 2, clip: [0, 4, 10] },
+  // The monsters' model sheets: the hound's poses on two pages, the brute's on two and at
+  // landing size on a third, the mite and its heap, the hound's builds with its leader and
+  // elite, the brute's elite, the kill's cut points, and every kind on the landing's washes
+  // among citizens. The crops are the landing-size rows at three times.
+  "monster-sheets": {
+    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5],
+    burst: 9.5,
+    clip: [0, 10, 2],
+    crops: {
+      "hound-a-x3": [1, 500, 715, 480, 305, 3],
+      "hound-b-x3": [2, 500, 715, 480, 305, 3],
+      // The brute's legs at 240 px, where its ring's bridge runs: rear and contact, then the
+      // walk's four.
+      "brute-legs-a-x3": [3, 1080, 270, 820, 180, 3],
+      "brute-legs-b-x3": [4, 80, 270, 720, 180, 3],
+      "brute-legs-c-x3": [4, 790, 270, 720, 180, 3],
+      "brute-a-x3": [5, 90, 60, 820, 670, 3],
+      "brute-b-x3": [5, 910, 60, 820, 670, 3],
+      "mite-x3": [6, 200, 650, 580, 280, 3],
+      "heap-x3": [6, 1050, 690, 620, 240, 3],
+      "builds-x3": [7, 30, 640, 960, 420, 3],
+      "leader-elite-x3": [7, 1050, 630, 840, 420, 3],
+      "brute-elite-a-x3": [8, 20, 425, 940, 655, 3],
+      "brute-elite-b-x3": [8, 940, 425, 980, 655, 3],
+      "washes-wood-x3": [10, 40, 90, 960, 300, 3],
+      "washes-earth-x3": [10, 920, 420, 960, 300, 3],
+      // The awake brutes (rear, walk, contact) and the elite's contact on each wash.
+      "brutes-wood-x3": [10, 840, 90, 820, 300, 3],
+      "brutes-earth-x3": [10, 840, 420, 820, 300, 3],
+      "brutes-water-x3": [10, 840, 750, 820, 300, 3],
+    },
+  },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);

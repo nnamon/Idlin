@@ -5,7 +5,7 @@
 // take any sheet. Only tests import this.
 
 import { Draw } from "./draw.ts";
-import { drawPose, type Look, type Shape } from "./model.ts";
+import { type Body, drawBodies, type Look, type Shape } from "./model.ts";
 import { recorder } from "./recorder.ts";
 
 /** Samples a pixel each way. */
@@ -27,6 +27,14 @@ export interface Laid {
  * body.
  */
 export function laid(shapes: readonly Shape[], px: number, tall: number, look: Look): Laid {
+  return laidBodies([{ shapes, x: 0, y: 0, k: px / tall, face: 1, seed: 0 }], px, look);
+}
+
+/**
+ * Bodies as one drawing, as drawBodies lays them (a swarm's heap), `px` tall by their kind's
+ * measure. Translucent shadows are left out, as in `laid`.
+ */
+export function laidBodies(bodies: readonly Body[], px: number, look: Look): Laid {
   const polys: { xy: number[]; rgb: number }[] = [];
   const take = (xy: number[], rgb: number, alpha: number): void => {
     if (alpha >= 1) polys.push({ xy, rgb });
@@ -46,7 +54,7 @@ export function laid(shapes: readonly Shape[], px: number, tall: number, look: L
       }
     },
   };
-  drawPose(new Draw(surface), shapes, 0, 0, px, tall, 1, 0, look);
+  drawBodies(new Draw(surface), bodies, look, px);
   const all = polys.flatMap((p) => p.xy);
   const [x0, y0, x1, y1] = box(all);
   const ox = Math.floor(x0) - 2;
@@ -201,7 +209,7 @@ export function thinParts(l: Laid, sharp: readonly number[], w: number): string[
  * The squared distance in samples from each sample to the nearest sample where `grid` is `to`,
  * by the exact transform of Felzenszwalb and Huttenlocher, down the columns and then the rows.
  */
-function dist2(grid: Uint8Array, W: number, H: number, to: 0 | 1): Float64Array {
+export function dist2(grid: Uint8Array, W: number, H: number, to: 0 | 1): Float64Array {
   const FAR = 1e12;
   const d = new Float64Array(W * H);
   for (let q = 0; q < W * H; q++) d[q] = grid[q] === to ? 0 : FAR;
