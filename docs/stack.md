@@ -27,6 +27,7 @@ docker compose run --rm dev pnpm --filter @idlin/client build  # build the viewe
 docker compose run --rm capture captures/now                   # frames from the first cycle: transit, legs-plant, the peace, the siege
 docker compose run --rm capture captures/review --review       # the watch-review set (docs/watch-rubric.md)
 docker compose run --rm capture captures/look --lookdev all    # the look-development scenes, and the renderer bench
+docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # the tests' lettering widths against Chromium's
 ```
 
 - `dev` is `node:24-slim` with pnpm baked in; the repo is bind-mounted, so
@@ -146,6 +147,17 @@ docker compose run --rm capture captures/look --lookdev all    # the look-develo
   `--live <tick>` (and `--chat crowd-150`) it times the live viewer on a city
   of its own from that tick. In capture mode the page also offers
   `idlin.bench(frames)`, which times frames in the browser.
+- Lettering is laid out by its width (`measure` in `lookdev/surface.ts`). In
+  the browser that is `measureText`; in the tests, which have no browser, it
+  comes from `lookdev/face-widths.ts`, a table of the three faces' advances,
+  kerning and ligatures. `tools/capture/src/faces.ts --write` makes the table
+  from the font files, with each glyph's advance at 20, 24, 32 and 48 px
+  measured in the capture container's Chromium, which hints the faces to
+  whole pixels. Without `--write` it checks the table against Chromium for
+  every crowd chatter, every scripted name and the numbers 0 to 999, and
+  fails on a gap over 1 px; the capture workflow runs it on every push to
+  `main`. A browser on another system hints differently or not at all, so
+  widths there can differ by a pixel or two from the table.
 - Every service uses Docker's default bridge (`network_mode: bridge`), so the
   project creates no network of its own.
 

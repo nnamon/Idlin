@@ -5,6 +5,7 @@
 // against (docs/decisions/0038-renderer-scale-and-the-siege.md) and which the
 // page falls back to where there is no WebGL 2.
 
+import { faceWidth } from "./faces.ts";
 import { type Flat, HATCH_DX, HATCH_DY, hash, hatchLines, len, lerp, triangulate } from "./geom.ts";
 
 export const WIDTH = 1920;
@@ -102,12 +103,14 @@ export function measure(face: Face, size: number, s: string): number {
   }
   const known = byString.get(s);
   if (known !== undefined) return known;
-  // Outside a browser (the tests) there is nothing to measure with, so a fair guess for the face.
+  // Outside a browser (the tests) the face's own widths stand in for the browser's measure.
   if (!measurer && typeof document !== "undefined")
     measurer = document.createElement("canvas").getContext("2d");
-  if (!measurer) return s.length * size * 0.46;
-  measurer.font = fontOf(face, size);
-  const width = measurer.measureText(s).width;
+  let width: number;
+  if (measurer) {
+    measurer.font = fontOf(face, size);
+    width = measurer.measureText(s).width;
+  } else width = faceWidth(face, size, s);
   // A stream letters numbers without end: start again rather than keep every one.
   if (byString.size > 20_000) byString.clear();
   byString.set(s, width);

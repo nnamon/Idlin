@@ -479,11 +479,17 @@ describe("the boarders' red rings (docs/art.md, sections 4 and 11)", () => {
       finish() {},
     };
     scene.draw(new Draw(surface), found.t);
-    /** How near to the letters a name's halo is pressed, and how far it reaches, in px. */
+    /**
+     * How near to the letters a name's halo is pressed, and how far it reaches, in px. The name
+     * may be lettered elsewhere too (pixelwitch's in the log line), so only stamps within 50 px.
+     */
     const halo = (name: string): [number, number] => {
       const list = calls.get(name) ?? [];
       const letters = list[list.length - 1] as [number, number];
-      const d = list.slice(0, -1).map(([x, y]) => Math.hypot(x - letters[0], y - letters[1]));
+      const d = list
+        .slice(0, -1)
+        .map(([x, y]) => Math.hypot(x - letters[0], y - letters[1]))
+        .filter((v) => v < 50);
       return [Math.min(...d), Math.max(...d)];
     };
     const [near, far] = halo(found.over);
