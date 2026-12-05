@@ -237,6 +237,39 @@ describe("a landing drawn from the server's messages", () => {
     expect([...values]).toEqual([27]);
   });
 
+  // #577: goofguy strikes the same wolf twice, half a second apart. The first number has risen and
+  // is going when the second lands where it wants to, so the first gives way and the second is
+  // shown where it starts, over the wolf.
+  it("has a striker's last number give way to its next where that one wants to be", () => {
+    const { world, centre } = fight(1);
+    const citizen = world.actors.find((a) => a.name === "goofguy");
+    const wolf = world.actors.find((a) => a.kind === "wolf");
+    if (!citizen || !wolf) throw new Error("no goofguy or wolf");
+    const blow = (amount: number): Blow[] => [
+      { by: citizen.id, target: wolf.id, amount, crit: false, type: "physical" },
+    ];
+    const feed = new MessageFeed();
+    const scene = landingScene(liveStage(feed, centre));
+    const seen: { t: number; values: number[]; y: number[] }[] = [];
+    for (let k = 0; k <= 60; k++) {
+      const t = k / 60;
+      if (k % 6 === 0) {
+        const tick = k / 6;
+        const blows = tick === 0 ? blow(14) : tick === 5 ? blow(15) : [];
+        feed.take(readMessage(viewerMessage(world, blows), null, programs, monsters.kinds), t);
+      }
+      scene.draw(new Draw(recorder()), t);
+      const nums = scene.probe(t).numbers;
+      seen.push({ t, values: nums.map((n) => n.value), y: nums.map((n) => n.y) });
+    }
+    const at = (t: number) => seen.find((s) => Math.abs(s.t - t) < 1e-9) as (typeof seen)[number];
+    // The first is up until the second lands.
+    expect(at(0.4).values).toEqual([14]);
+    // From then on only the second is, from where the first started.
+    for (const s of seen.filter((q) => q.t >= 0.5 && q.t < 1.1)) expect(s.values).toEqual([15]);
+    expect(at(0.5).y[0]).toBeCloseTo(at(0).y[0] as number, 0);
+  });
+
   it("forgets what is past seeing, so a long stream keeps a few seconds of it", () => {
     const { feed, messages, blows } = fight(260);
     const t = messages.at(-1) as number;

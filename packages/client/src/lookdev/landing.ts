@@ -449,6 +449,13 @@ const NUMBER_HOLD = 0.5;
 const NUMBER_GRID = 0.05;
 /** At most this many numbers in frame. */
 const NUMBERS_IN_FRAME = 24;
+/**
+ * A striker's number this old is rising and going, and gives way to the same striker's next one
+ * where it holds the place that one wants: four ticks of the sim, or most of its hold.
+ */
+const GIVE_WAY = 0.39;
+/** Numbers within this many tiles of each other are one fight's, of which one leads. */
+const FIGHT = 4;
 
 interface Laid {
   h: Hit;
@@ -456,6 +463,8 @@ interface Laid {
   top: boolean;
   /** Left out: a 20 px number with no free place within three citizens of its own. */
   out: boolean;
+  /** When it is gone: at the end of its life, or sooner if it gave way to its striker's next. */
+  until: number;
   /** Which way it rises on screen, its rise per tile of the camera, and how far on along that it was stepped, in px. */
   dir: [number, number];
   rise: number;
@@ -553,7 +562,11 @@ export function overFigure(
  * what was struck and rises along the blow. Where that place lies over a head, more than a third
  * of a figure, a tag, a corner, a den's letters or another number at any moment of its life, it
  * steps on along the blow by half its own height, up to three citizens away. A 20 px number with
- * nowhere free is left out; a crit, a 24 and the 48 look further and in other directions. The 48
+ * nowhere free is left out; a crit, a 24, the 48 and the number that leads its fight (the largest
+ * up within four tiles when it lands) look further and in other directions. Where the place a
+ * number wants is held by its striker's last number, already rising and going, that one gives way.
+ * A number stays with its blow: within its reach of what was struck, and off the dens and loot
+ * markers of every pocket but the one it was struck in. The 48
  * starts a citizen's height or more from its striker's hat, over the bodies the blow throws.
  * Laid out in the order the blows land, so on a scripted landing a number is a function of time
  * alone. On a live one the hits come as the feed has them, what is still to come is not known,
@@ -645,13 +658,34 @@ class NumberLayout {
 
   /** Where a number goes; `step` is -1 if nowhere was free and it is not left out. */
   private place(h: Hit, top: boolean): Laid {
-    const live = this.laid.filter((q) => !q.out && h.t - q.h.t < NUMBER_LIFE);
+    const live = this.laid.filter((q) => !q.out && h.t < q.until);
+    // The striker's last number, if it is already rising and going: it gives way to this one.
+    let last: Laid | undefined;
+    for (let k = this.laid.length - 1; k >= 0 && h.who >= 0 && !last; k--) {
+      const q = this.laid[k] as Laid;
+      if (q.h.who === h.who && !q.out && q.h.t < h.t) last = q;
+    }
+    const going = last && h.t < last.until && h.t - last.h.t >= GIVE_WAY ? last : undefined;
+    const others = going ? live.filter((q) => q !== going) : live;
+    // It leads its fight if nothing larger is up within four tiles: it is set at 24 px at least
+    // when drawn, so it is placed as a 24 is, and looks further for a place.
+    const leads = !others.some(
+      (o) => o.h.value > h.value && Math.hypot(o.h.x - h.x, o.h.y - h.y) <= FIGHT,
+    );
     // A 20 px number may be set at 24 to lead its fight later, so it keeps room for that.
     const size = h.crit ? NUMBER.crit : top ? NUMBER.top : NUMBER.kill;
     const vx = h.dx * 0.8;
     const vy = h.dy * 0.4 - 0.8;
     const rise = Math.hypot(vx, vy);
-    const L: Laid = { h, top, out: false, dir: [vx / rise, vy / rise], rise, step: 0 };
+    const L: Laid = {
+      h,
+      top,
+      out: false,
+      until: h.t + NUMBER_LIFE,
+      dir: [vx / rise, vy / rise],
+      rise,
+      step: 0,
+    };
     const f0 = frameOf(this.s, h.t);
     const reach = 3 * f0.size;
     const unit = size / 2;
@@ -661,13 +695,21 @@ class NumberLayout {
     let hat: [number, number] | null = null;
     const striker = top && h.who >= 0 ? this.s.feed.citizen(h.who, h.t) : undefined;
     if (striker) hat = [f0.sx(striker.body.x), f0.sy(striker.body.y) - f0.size * HAT_TOP];
-    const free = (dir: [number, number], step: number): boolean => {
-      if (hat) {
+    // What was struck, on screen.
+    const struck: [number, number] = [f0.sx(h.ax), f0.sy(h.ay) - f0.size * h.lift];
+    const away = (b: readonly number[], p: readonly [number, number]): number =>
+      Math.hypot(
+        Math.max((b[0] as number) - p[0], 0, p[0] - (b[2] as number)),
+        Math.max((b[1] as number) - p[1], 0, p[1] - (b[3] as number)),
+      );
+    const theirs = this.elsewhere(h);
+    const free = (dir: [number, number], step: number, far: number): boolean => {
+      {
+        // It stays within its reach of what was struck.
         const [x, y] = NumberLayout.at(L, f0, h.t + NUMBER_HOLD, dir, step);
-        const [x0, y0, x1, y1] = numberBox(x, y, h.value, size, h.crit);
-        const dx = Math.max(x0 - hat[0], 0, hat[0] - x1);
-        const dy = Math.max(y0 - hat[1], 0, hat[1] - y1);
-        if (Math.hypot(dx, dy) < f0.size) return false;
+        const b = numberBox(x, y, h.value, size, h.crit);
+        if (away(b, struck) > far) return false;
+        if (hat && away(b, hat) < f0.size) return false;
       }
       for (let g = g0; g <= g1; g++) {
         const k = this.keep(g);
@@ -683,9 +725,10 @@ class NumberLayout {
           return false;
         const [x0, y0, x1, y1] = box;
         if (k.heads.meets(x0, y0, x1, y1) || k.hard.meets(x0, y0, x1, y1)) return false;
+        if (meets(box, theirs(k.f, t))) return false;
         const up: [number, number, number, number][] = [];
-        for (const o of live) {
-          if (t - o.h.t >= NUMBER_LIFE || t < o.h.t) continue;
+        for (const o of others) {
+          if (t >= o.until || t < o.h.t) continue;
           const [ox, oy] = NumberLayout.at(o, k.f, t);
           const osize = o.h.crit ? NUMBER.crit : o.top ? NUMBER.top : NUMBER.kill;
           const ob = numberBox(ox, oy, o.h.value, osize, o.h.crit);
@@ -698,24 +741,90 @@ class NumberLayout {
       return true;
     };
     const tryAlong = (dir: [number, number], far: number): number => {
-      for (let step = 0; step <= far; step += unit) if (free(dir, step)) return step;
+      for (let step = 0; step <= far; step += unit) if (free(dir, step, far)) return step;
       return -1;
     };
-    const step = tryAlong(L.dir, reach);
-    if (step >= 0) return { ...L, step };
-    if (size === NUMBER.kill && !h.big) return { ...L, out: true };
-    // Never left out: turned off the blow's line either way, near first, then further out.
-    for (const far of [reach, reach * 2])
-      for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, Math.PI]) {
-        const c = Math.cos(turn);
-        const sn = Math.sin(turn);
-        const dir: [number, number] = [L.dir[0] * c - L.dir[1] * sn, L.dir[0] * sn + L.dir[1] * c];
-        const at = tryAlong(dir, far);
-        if (at >= 0) return { ...L, dir, step: at };
+    const found = ((): Laid => {
+      const step = tryAlong(L.dir, reach);
+      if (step >= 0) return { ...L, step };
+      if (size === NUMBER.kill && !h.big && !leads) return { ...L, out: true };
+      // Never left out: turned off the blow's line either way, near first, then further out.
+      for (const far of [reach, reach * 2])
+        for (const turn of [0, 0.6, -0.6, 1.2, -1.2, 1.8, -1.8, 2.4, -2.4, Math.PI]) {
+          const c = Math.cos(turn);
+          const sn = Math.sin(turn);
+          const dir: [number, number] = [
+            L.dir[0] * c - L.dir[1] * sn,
+            L.dir[0] * sn + L.dir[1] * c,
+          ];
+          const at = tryAlong(dir, far);
+          if (at >= 0) return { ...L, dir, step: at };
+        }
+      if (top) return { ...L, step: -1 };
+      // Nowhere free anywhere near: left out after all, rather than over a head or a tag.
+      return { ...L, out: true };
+    })();
+    // The striker's last number gives way if this one is laid where it is.
+    if (going && !found.out && found.step >= 0 && this.meetsLater(found, going)) going.until = h.t;
+    return found;
+  }
+
+  /** Whether laid number `a` meets the earlier `b` at any moment both are up. */
+  private meetsLater(a: Laid, b: Laid): boolean {
+    const size = (q: Laid): number => (q.h.crit ? NUMBER.crit : q.top ? NUMBER.top : NUMBER.kill);
+    const g0 = Math.ceil(a.h.t / NUMBER_GRID - 1e-6);
+    const g1 = Math.floor((Math.min(a.until, b.until) - 1e-6) / NUMBER_GRID);
+    for (let g = g0; g <= g1; g++) {
+      const k = this.keep(g);
+      const t = g * NUMBER_GRID;
+      const [ax, ay] = NumberLayout.at(a, k.f, t);
+      const [bx, by] = NumberLayout.at(b, k.f, t);
+      const ab = numberBox(ax, ay, a.h.value, size(a), a.h.crit);
+      if (meets(ab, numberBox(bx, by, b.h.value, size(b), b.h.crit), 3)) return true;
+    }
+    return false;
+  }
+
+  /**
+   * The dens and loot markers of every pocket but the one hit `h` was struck in, as boxes on
+   * screen at a moment: a number keeps off them so it is not read as another fight's.
+   */
+  private elsewhere(h: Hit): (f: Frame, t: number) => number[] {
+    const pockets = this.s.land.pockets;
+    const nearest = (x: number, y: number): number => {
+      let best = -1;
+      let d = Number.POSITIVE_INFINITY;
+      for (const [k, p] of pockets.entries()) {
+        const e = Math.hypot(p.x - x, p.y - y);
+        if (e < d) {
+          d = e;
+          best = k;
+        }
       }
-    if (top) return { ...L, step: -1 };
-    // Nowhere free anywhere near: left out after all, rather than over a head or a tag.
-    return { ...L, out: true };
+      return best;
+    };
+    const home = nearest(h.ax, h.ay);
+    const dens = pockets.filter((p, k) => k !== home && p.kind === "den");
+    const markers = this.s.feed.markers.filter((mk) => nearest(mk.x, mk.y) !== home);
+    return (f, t) => {
+      const out: number[] = [];
+      const T = f.v.T;
+      for (const p of dens) {
+        const x = f.sx(p.x);
+        const y = f.sy(p.y);
+        out.push(x - 2.5 * T, y - 2.2 * UP * T, x + 2.5 * T, y + 0.2 * T);
+      }
+      for (const mk of markers) {
+        if (mk.t > t || this.s.taken?.(mk.seed, t)) continue;
+        const tall =
+          (mk.rarity === 3 ? this.s.sizes.unique : mk.rarity === 2 ? this.s.sizes.rare : 28) *
+          Math.min(1, f.scale);
+        const x = f.sx(mk.x);
+        const y = f.sy(mk.y);
+        out.push(x - 6, y - tall - (mk.rarity === 3 ? 44 : 4), x + 38, y + 4);
+      }
+      return out;
+    };
   }
 
   /** The numbers in frame at `t`: at most 24, the smallest left out first and a crit never. */
@@ -727,7 +836,7 @@ class NumberLayout {
       this.laid.push(this.lay(h, this.laid.length));
     }
     const f = frameOf(this.s, t);
-    const live = this.laid.filter((q) => !q.out && q.h.t <= t && t - q.h.t < NUMBER_LIFE);
+    const live = this.laid.filter((q) => !q.out && q.h.t <= t && t < q.until);
     live.sort((a, b) => Number(b.h.crit) - Number(a.h.crit) || b.h.value - a.h.value);
     const shown = live.slice(0, NUMBERS_IN_FRAME);
     // In each fight (blows within four tiles of each other) one number is set at 24 px at least,
@@ -735,7 +844,7 @@ class NumberLayout {
     // such lead within four tiles of it.
     const leads = new Set<Laid>();
     for (const q of [...shown].sort((a, b) => b.h.value - a.h.value || a.h.t - b.h.t))
-      if (![...leads].some((o) => Math.hypot(o.h.x - q.h.x, o.h.y - q.h.y) <= 4)) leads.add(q);
+      if (![...leads].some((o) => Math.hypot(o.h.x - q.h.x, o.h.y - q.h.y) <= FIGHT)) leads.add(q);
     return shown.map((q) => {
       const [x, y] = NumberLayout.at(q, f, t);
       return {
