@@ -116,7 +116,11 @@ design rounds included, gets one review (section 5), and a `look` pull
 request also gets one look pass by the art director. The look pass gives the
 comparison with `main` and with the look target, and the absolute verdict
 from a viewer's seat, in the same post as the art sign-off, so no separate
-judge looks at a pull request. The watch judge, which knows nothing of the
+judge looks at a pull request. Beside the absolute verdict, the look pass
+answers the finish question (would this frame pass in a released indie game,
+at full size?). A "no" to it is not a fix-now finding; it blocks only a pull
+request meant to bring the landing or the deck to finished quality (section
+5), and it sets the queue's item 5 (section 3). The watch judge, which knows nothing of the
 changes, plays `main` once a day and says whether it got better, stayed the
 same or got worse since the last playtest.
 
@@ -179,9 +183,16 @@ operator is not asked to choose.
    it open and take the next item on this list as that slot's issue.
 4. A `bug`, or a `watch` issue that records a hard fail or a fix-now
    finding (see [docs/watch-rubric.md](docs/watch-rubric.md)).
-5. The lowest-numbered `ready` issue in the current milestone whose
+5. While the art director's latest answer to the finish question on the
+   landing is "no", or no answer has been given yet (the newer of: the look
+   pass of the last `look` pull request merged, and the last audit of the
+   daily capture): the lowest-numbered `ready` `look` issue in the current
+   milestone, whose dependencies are closed, that redraws or rescales what
+   `main` already shows rather than adding a new piece. When none is ready,
+   the slot goes on to item 6.
+6. The lowest-numbered `ready` issue in the current milestone whose
    dependencies ("Depends on #N" in the body) are closed.
-6. Nothing left: run the milestone's exit check from
+7. Nothing left: run the milestone's exit check from
    [docs/roadmap.md](docs/roadmap.md). If it passes, close the milestone, plan
    the next one as at most twelve `ready` issues, and record the plan in
    `docs/decisions/`. If it fails, file what is missing.
@@ -194,7 +205,9 @@ stays empty until that builder's pull request merges.
 
 The conductor may file, split, reorder or close issues at any time, with a
 one-line reason in a comment, and splits an issue when that lets two builders
-work on it without colliding.
+work on it without colliding. A fix-now finding against a look that a merged
+spec has already replaced is not built: the conductor closes its issue with a
+link to the build issue that replaces that look.
 
 ## 4. One work cycle
 
@@ -218,7 +231,9 @@ it, and their numbers are not the procedure's:
    effort section 2 gives for the work, with the issue, the files it is
    likely to touch, and what the other builders are working on. A brief for
    hard work names the engineering approach. Every brief asks for a design
-   note first (step 4).
+   note first (step 4). Every brief for a child that runs code says again
+   that only `git`, `gh` and `docker` run on the host, and that every project
+   command runs through `docker compose`, never a one-off `docker run`.
 3. **Branch** (builder) from fresh `main`: `i<issue>-<slug>`.
 4. **Build** (builder) to the issue. Before writing code, post a design note
    on the issue: how the change will be built, the files and data it
@@ -241,7 +256,7 @@ it, and their numbers are not the procedure's:
    posts one comment on the pull request with its sign-off against the
    bible's checklist, the comparison with `main` and with the look target on
    [#362](https://github.com/nnamon/Idlin/issues/362), and the absolute
-   verdict.
+   verdict with its answer to the finish question.
 9. **Merge** as one commit (step 8 of the procedure) once section 5 holds.
    A builder squashes the branch to one commit when the conductor says so;
    if `main` moves after that, the conductor re-squashes it itself. The
@@ -305,9 +320,13 @@ absolute verdict from the seat of a viewer who owns one resident among 15;
 each "no" in it, and anything else a player would notice, is a fix-now
 `watch` issue that goes ahead of polish, in the change's scope or not.
 Anything else short of a hard fail or a "worse" verdict becomes a follow-up
-issue. It says ART-REDO only for a miss on one of the hard items of the
+issue. It says ART-REDO for a miss on one of the hard items of the
 checklist in [docs/art.md](docs/art.md), section 13, within what the issue
-set out to draw. A hard fail, a "worse" verdict or an ART-REDO goes back to
+set out to draw, and for a "no" to the finish question (would this frame
+pass in a released indie game, at full size?) on a pull request whose art
+brief says it is meant to bring the landing or the deck to finished quality.
+A narrow fix-now pull request is still judged only against what it set out
+to fix. A hard fail, a "worse" verdict or an ART-REDO goes back to
 a builder once, and the art director looks again at the fixed capture only.
 Every other miss becomes a follow-up `look` issue. A
 `look` pull request opened before its issue had a brief, or before the one pen

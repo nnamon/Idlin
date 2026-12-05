@@ -138,6 +138,8 @@ the look target on #362, and the newest capture folders. It posts the brief on t
 - the sections of `docs/art.md` that govern it, and any choice the bible
   leaves open, decided (a colour, a proportion, a timing);
 - what must not change;
+- whether the change is meant to bring the landing or the deck to finished
+  quality, or is a narrow fix (step 7 judges the two differently);
 - which frames the capture must contain, and what the art director will look
   for in them at sign-off.
 
@@ -158,8 +160,11 @@ change is likely to touch, what the other running builders are working on
 (so it stays out of their files), and steps 4 and 5 of this procedure, plus
 step 7 for a `look` issue. A brief for hard work also names the engineering
 approach. Every brief asks for the design note of step 4 before any code.
-The builder reports the pull request URL and head commit. It does not push
-to `main`.
+Every brief for a child that runs code (a builder, a reviewer, a mockup
+builder) says again that only `git`, `gh` and `docker` run on the host, and
+that every project command runs through `docker compose`, never a one-off
+`docker run`. The builder reports the pull request URL and head commit. It
+does not push to `main`.
 
 A builder's task ends when it reports, so a pull request waiting for review,
 a look pass or the merge holds no builder slot. Later work on it (review
@@ -270,8 +275,10 @@ says so in the brief. This review is the pull request's one code gate.
 > You are reviewing pull request #P in this repository. Your job is to refute
 > the claim that the change is correct, complete and well made. Read
 > `AGENTS.md` and the issue #N, then the diff (`gh pr diff P`). Check out the
-> branch and run `docker compose run --rm dev pnpm gate`. For each defect give
-> file and line, a concrete way to trigger it, and how serious it is. Look
+> branch and run `docker compose run --rm dev pnpm gate`. Only `git`, `gh` and
+> `docker` run on the host; every project command runs through `docker
+> compose`, never a one-off `docker run`. For each defect give file and line,
+> a concrete way to trigger it, and how serious it is. Look
 > hardest at: <the risks of this change>. Mark a finding BLOCKING only for a
 > real defect: a crash, lost data, wrong behaviour a viewer would see, broken
 > determinism or snapshots, or a security hole. List missing tests, style and
@@ -420,15 +427,22 @@ comment gives, in this order:
 - the absolute verdict from the seat of a viewer who owns one resident among
   15 (find, follow, stay: yes or no each, with the frames), and the fix-now
   findings, as `docs/watch-rubric.md` describes;
+- the answer to the finish question, for the landing and for the deck: would
+  this frame pass in a released indie game, at full size? Yes or no, with
+  the frames. This is not a fix-now finding by itself;
 - each hard item of the checklist in section 13 of `docs/art.md` as met or
   missed, a miss with the frame and the place in it;
 - the soft items it found missed, at most five, ranked by how much each hurts
   the picture;
 - a last line of `ART-OK` or `ART-REDO`.
 
-`ART-REDO` is only for a hard item missed in what the issue set out to draw.
-Something rough that the change did not touch is not a reason; the art
-director files it as its own `look` issue. A hard fail, a "worse" verdict or
+`ART-REDO` is for a hard item missed in what the issue set out to draw, and
+for a "no" to the finish question when the art brief says the change is
+meant to bring the landing or the deck to finished quality. A narrow fix-now
+pull request is judged only against what it set out to fix, and a "no" to
+the finish question there does not hold it. Something rough that the change
+did not touch is not a reason; the art director files it as its own `look`
+issue. A hard fail, a "worse" verdict or
 an `ART-REDO` sends the change back to a builder (step 4) once, and the art
 director looks again only at the fixed capture. Soft misses and anything else
 it noticed become `look` issues, filed by the art director with the frame
@@ -439,8 +453,11 @@ look pass lists as fix-now, in the change's scope or not) as a `watch` issue
 whose body links the verdict. When an open issue already covers a finding,
 it comments on that issue instead, starting `[conductor] raised again:` and
 linking the verdict. These issues go ahead of polish and new features in the
-queue. A fix-now issue with a "raised again" comment has been raised twice,
-and holds the merge of every `look` pull request until it is closed, except
+queue. A finding against a look that a merged spec has already replaced is
+not built: the conductor closes the issue that holds it with a link to the
+build issue that replaces that look, and files no new issue for it. A
+fix-now issue with a "raised again" comment has been raised twice, and
+holds the merge of every `look` pull request until it is closed, except
 a pull request that closes one such issue. The
 conductor checks for one before each `look` merge:
 
@@ -459,7 +476,9 @@ Which checks apply depends on what exists so far; see "What applies when" in
 
 When the art backlog is thin, or after a milestone closes, the conductor may
 start the art director on the daily capture alone to audit the screen and
-file what to redraw next, in order.
+file what to redraw next, in order. The audit answers the finish question
+for the landing, which sets whether look work goes ahead of new slice pieces
+(section 3 of `AGENTS.md`, item 5).
 
 ## 8. Merge
 

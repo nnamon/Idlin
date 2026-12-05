@@ -134,6 +134,15 @@ finding, whether or not `main` has the same problem and whether or not the
 change touched it. The judge also lists as fix-now anything else a player in
 that seat would notice and complain about, in or out of the change's scope.
 
+In a look pass, and in an audit of the daily capture, the art director also
+answers the finish question, for the landing and for the deck: would this
+frame pass in a released indie game, at full size? Yes or no, with the
+frames. It is not one of the three questions above, and a "no" to it is not
+a fix-now finding by itself. A "no" on a pull request meant to bring the
+landing or the deck to finished quality is `ART-REDO`, and while the latest
+answer on the landing is "no", look work goes ahead of new slice pieces in
+the queue (section 3 of [AGENTS.md](../AGENTS.md)).
+
 ## The playtest
 
 The daily digest's watch review is a playtest of `main`: the same seat, at 15
