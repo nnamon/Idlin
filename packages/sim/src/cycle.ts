@@ -129,13 +129,13 @@ export const rampDown = (cycle: Cycle, tick: number): boolean =>
 /**
  * The landing a cycle sets down on, drawn at its 0:00: a seed, a size class
  * and a biome, at level 1. The navigator (piece 25) chooses landings later;
- * until then they are drawn evenly. The second city rolls small and medium
- * only (docs/slice.md, section 1): its large landing waits for #418.
+ * until then they are drawn evenly, all three classes for both cities: a
+ * tick on the largest, 176 by 99, is inside the roadmap's bar (plan.md,
+ * section 2.4).
  */
-export function drawLanding(rng: Rng, city: CitySize): LandingInput {
+export function drawLanding(rng: Rng): LandingInput {
   const seed = nextU32(rng) | 0;
-  const sizes = city === 1 ? SIZE_CLASSES.length : SIZE_CLASSES.indexOf("large");
-  const size = SIZE_CLASSES[nextInt(rng, sizes)] as SizeClass;
+  const size = SIZE_CLASSES[nextInt(rng, SIZE_CLASSES.length)] as SizeClass;
   const biome = BIOMES[nextInt(rng, BIOMES.length)] as Biome;
   return { seed, size, biome, level: 1 };
 }
@@ -145,7 +145,7 @@ export const firstCycle = (city: CitySize, rng: Rng): Cycle => ({
   city,
   start: 0,
   count: 1,
-  landing: drawLanding(rng, city),
+  landing: drawLanding(rng),
   broke: 0,
 });
 

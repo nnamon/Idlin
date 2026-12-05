@@ -139,7 +139,9 @@ describe("the input log", () => {
     const again = await start(dir, { crowd, snapshotTicks: 4000 }, lines);
     expect(lines[1]).toBe("replayed 3600 ticks of its input log, to tick 7600");
     expect(hashWorld(again.world)).toBe(hashWorld(live.world));
-  });
+    // 11,200 ticks with 150 citizens and the dens' gate at 496 to 611 on the
+    // first city's landings: about 13 s on a usual runner, over 25 s on a slow one.
+  }, 120_000);
 
   it("ignores a torn last line, and goes on from the lines before it", async () => {
     const dir = tempDir();

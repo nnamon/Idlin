@@ -51,8 +51,8 @@
 //    first, seeded weights). Where the biome has a river, one branch of the
 //    tree away from the yard pockets is its far bank. Where every pocket is
 //    a yard pocket there is no such branch and no river, since the strip
-//    joins them all: 1 of the 800 wet landings of 52 by 30 and of 56 by 31
-//    in landing.test.ts's long sweep, and none of the larger. Of the
+//    joins them all. That happens on none of the 1,440 wet landings of
+//    landing.test.ts's long sweep. Of the
 //    neighbours left over, the ones that close the longest detours become
 //    loop passages: a set share of the districts, of which only one or two
 //    may cross the river.
@@ -102,7 +102,9 @@
 //    it. District kinds are dealt from the biome's deck. Scrap piles, then
 //    seams of ore, are shared out by the size of a district, each on the next
 //    tile in its district's fixed order with nothing within a tile of it and
-//    more than eight tiles from the ramp, and each gets a lane.
+//    more than RAMP_CLEAR tiles from the ramp, and each gets a lane. A
+//    district's piles stand within 3 tiles of its first pile, and its seams
+//    within 3 of its first seam, so each is one group.
 // 8. Levels. One walk out of the yard (the city's district), over the
 //    dressed ground with the camp closed, orders the pockets: by the walk to
 //    their nearest tile, their gate, then to their centre, then the lower
@@ -115,8 +117,8 @@
 //    level of the districts beside it, which for the strip is the yard's.
 // 9. Dens, caches, shrines and wrecks. Each stands on a clear tile: its
 //    eight neighbours walkable and in its own pocket, which is room for a
-//    guard, nothing standing within a tile of it, and more than eight tiles
-//    from the ramp. The size's own dens are aimed first, one at each level of
+//    guard, nothing standing within a tile of it, and more than RAMP_CLEAR
+//    tiles from the ramp. The size's own dens are aimed first, one at each level of
 //    ring 3's pockets from the far level down, each in the pocket with no den
 //    whose level is nearest its aim, on its clear tile nearest the yard. Own
 //    dens past those levels, and the caller's after its first, are spread:
@@ -287,9 +289,9 @@ export interface SizeSpec {
   /** The side a block aims for, in tiles. Districts are made of blocks. */
   readonly block: number;
   /**
-   * How many blocks a district aims for. With the blocks these give 9, 9 and
-   * 13 pockets on the first city's landings and 18 and 26 on the second's,
-   * on every seed: about one for each 140 tiles.
+   * How many blocks a district aims for. With the blocks, these give about
+   * one pocket for each 600 tiles of ground besides the yard and the rim,
+   * the same number on every seed.
    */
   readonly cell: number;
   /** The widest a gate is cut, in tiles. */
@@ -309,48 +311,38 @@ export interface SizeSpec {
 }
 
 /**
- * The landings of docs/slice.md, section 1, by city size and class: the first
- * city's three and the second city's small and medium. The second city's
- * large, 96 by 54, waits for #418, since the growth orders 4,096 tiles at
- * most. The blocks, cells, bands, gates and loops are the cuts of the
- * stand-ins in packages/sim/scripts/plate.ts, which give 9, 9, 13, 18 and 26
- * pockets. The dressing is light, so that the pockets keep room for section
- * 1's posts: woods between districts are not thickened (`wood` 0), and cover
- * is patches of radius 1. On 20 landings of 80 by 45, thickened woods and
- * cover of radius 1 to 3 each took 10 to 13 posts at the median.
+ * The landings of docs/slice.md, section 1, by city size and class (#523).
+ * Blocks of 8 tiles, three bands and gates up to 3 wide are the cuts of the
+ * stand-ins in packages/sim/scripts/plate.ts; `cell` is set for each size so
+ * that it has about one pocket for each 600 tiles of ground. Woods between
+ * districts are not thickened (`wood` 0), so the pockets keep room for
+ * section 1's posts.
  */
-const sized = (
-  width: number,
-  height: number,
-  cuts: Pick<SizeSpec, "bands" | "block" | "cell" | "gate" | "loops">,
-  ground: Pick<SizeSpec, "river" | "warp" | "fords">,
-): SizeSpec => ({ width, height, ...cuts, ...ground, wood: 0, blob: [1, 1] });
-const cut52 = { bands: 2, block: 4, cell: 5, gate: 2, loops: 34 } as const;
+const sized = (width: number, height: number, cell: number, fords: number): SizeSpec => ({
+  width,
+  height,
+  bands: 3,
+  block: 8,
+  cell,
+  gate: 3,
+  loops: 30,
+  wood: 0,
+  river: 1,
+  warp: 3,
+  fords,
+  blob: [2, 3],
+});
 export const SIZES: Readonly<Record<CitySize, Readonly<Partial<Record<SizeClass, SizeSpec>>>>> =
   Object.freeze({
     1: {
-      small: sized(52, 30, cut52, { river: 0, warp: 2, fords: 1 }),
-      medium: sized(56, 31, cut52, { river: 0, warp: 2, fords: 1 }),
-      large: sized(
-        60,
-        33,
-        { bands: 2, block: 5, cell: 3, gate: 2, loops: 30 },
-        { river: 1, warp: 3, fords: 1 },
-      ),
+      small: sized(112, 63, 10, 1),
+      medium: sized(128, 72, 9, 1),
+      large: sized(144, 81, 9, 1),
     },
     2: {
-      small: sized(
-        68,
-        38,
-        { bands: 3, block: 5, cell: 3, gate: 2, loops: 30 },
-        { river: 1, warp: 3, fords: 1 },
-      ),
-      medium: sized(
-        80,
-        45,
-        { bands: 3, block: 5, cell: 4, gate: 3, loops: 30 },
-        { river: 1, warp: 3, fords: 2 },
-      ),
+      small: sized(144, 81, 10, 1),
+      medium: sized(160, 90, 10, 2),
+      large: sized(176, 99, 11, 2),
     },
   });
 
@@ -361,11 +353,11 @@ export const FAR_STEP: Readonly<Record<SizeClass, number>> = Object.freeze({
   large: 15,
 });
 const nearest = (n: number, d: number): number => Math.floor((2 * n + d) / (2 * d));
-/** A size's own dens: one for each 700 tiles, to the nearest. */
-export const densOf = (spec: SizeSpec): number => nearest(spec.width * spec.height, 700);
-/** A size's own caches (the spec's chests): one for each 1,100 tiles, to the nearest, one at least. */
+/** A size's own dens: one for each 3,000 tiles, to the nearest. */
+export const densOf = (spec: SizeSpec): number => nearest(spec.width * spec.height, 3_000);
+/** A size's own caches (the spec's chests): one for each 5,000 tiles, to the nearest, one at least. */
 export const cachesOf = (spec: SizeSpec): number =>
-  Math.max(1, nearest(spec.width * spec.height, 1_100));
+  Math.max(1, nearest(spec.width * spec.height, 5_000));
 
 /** The width of the ramp, in tiles. */
 export const RAMP_WIDTH = 3;
@@ -373,7 +365,7 @@ export const RAMP_WIDTH = 3;
 export const RIM = 2;
 
 /** Nothing a pocket holds stands this many tiles from the ramp or nearer, in a straight line. */
-export const RAMP_CLEAR = 8;
+export const RAMP_CLEAR = 12;
 /** The highest level the yard may have. */
 export const YARD_LEVEL = 5;
 /**
@@ -547,15 +539,17 @@ export interface Shrine extends Stand {
 /** A wreck, worked for ore, with a guard beside it. */
 export type Wreck = Stand;
 
-/** Scrap piles: one for each 100 tiles, rounded down. */
-export const pilesOf = (spec: SizeSpec): number => Math.floor((spec.width * spec.height) / 100);
-/** Seams of ore: one for each 150 tiles, rounded down. */
-export const seamsOf = (spec: SizeSpec): number => Math.floor((spec.width * spec.height) / 150);
-/** Shrines: one for each 1,800 tiles, to the nearest, one at least. */
+/** Scrap piles: one for each 500 tiles, rounded down. */
+export const pilesOf = (spec: SizeSpec): number => Math.floor((spec.width * spec.height) / 500);
+/** Seams of ore: one for each 700 tiles, rounded down. */
+export const seamsOf = (spec: SizeSpec): number => Math.floor((spec.width * spec.height) / 700);
+/** Shrines: one for each 9,000 tiles, to the nearest, one at least. */
 export const shrinesOf = (spec: SizeSpec): number =>
-  Math.max(1, nearest(spec.width * spec.height, 1_800));
-/** Wrecks: one for each 1,800 tiles, rounded down. */
-export const wrecksOf = (spec: SizeSpec): number => Math.floor((spec.width * spec.height) / 1_800);
+  Math.max(1, nearest(spec.width * spec.height, 9_000));
+/** Wrecks: one for each 9,000 tiles, rounded down. */
+export const wrecksOf = (spec: SizeSpec): number => Math.floor((spec.width * spec.height) / 9_000);
+/** A district's piles stand within this many tiles of its first, and its seams the same. */
+export const GROUP = 3;
 
 /** How deep the strip round the yard is, in steps: the black stops at its outer edge until the break. */
 export const STRIP = 2;
@@ -708,6 +702,15 @@ const BIOME_SPECS: Readonly<Record<Biome, BiomeSpec>> = {
 const OPEN_SHARE = [0, 60, 35, 15];
 /** The least a block measures either way: room for a lane with a tile clear on each side. */
 const MIN_BLOCK = 4;
+/**
+ * The tiles a landing may have, for the growth's heap keys: 2^15, which holds
+ * 184 by 104 (19,136 tiles). A key is (order × TILE_KEYS + tile) × 64 +
+ * district, and an order under 2^17 keeps every key under 2^38, far inside
+ * the integers a double holds exactly. The order stays under 2^17 on a
+ * landing no wider than 256, where a tile's distance to a lane is under 256;
+ * every landing is.
+ */
+const TILE_KEYS = 0x8000;
 
 /** An integer in [0, bound) from one draw; bound is at most 2^20, so the product is exact. */
 const roll = (rng: Rng, bound: number): number =>
@@ -1191,9 +1194,9 @@ export function generateLanding(input: unknown): Landing {
     for (let n = 0; n < Math.max(1, wanted) && pool.length > 0; n++) seed1(pool, k);
   }
   const count = seeds.length + 1;
-  // The growth packs a district into six bits of a heap key, and a tile into twelve.
+  // The growth packs a district into six bits of a heap key, and a tile into fifteen.
   if (count > 64) throw new Error("a landing has more districts than its growth can order");
-  if (N > 4096) throw new Error("a landing has more tiles than its growth can order");
+  if (N > TILE_KEYS) throw new Error("a landing has more tiles than its growth can order");
   const each = Array.from({ length: count }, (_, d) => d);
   /** The block a block was added from; -1 for a seed and for the city's. */
   const parentBlock: number[] = new Array(B).fill(-1);
@@ -1678,25 +1681,40 @@ export function generateLanding(input: unknown): Landing {
   const pastRamp = (i: number): boolean =>
     Math.abs(xOf(i) - ramp.x) + Math.abs(yOf(i) - ramp.y) > RAMP_CLEAR;
   type Spot = { d: number; block: number; i: number };
-  const firstFree = (d: number): number =>
-    (order[d] as number[]).find((i) => !crowded[i] && pastRamp(i)) ?? -1;
-  // Scrap piles, one for each 100 tiles, then seams of ore, one for each 150,
+  // Scrap piles, one for each 500 tiles, then seams of ore, one for each 700,
   // each shared out by the number of blocks a district has: each goes to the
-  // district with the most blocks for each of its kind it holds.
+  // district with the most blocks for each of its kind it holds, on the next
+  // free tile of its order within GROUP tiles of the first of its kind there.
+  // A district with no such tile left takes no more of that kind.
   const shareOut = (n: number, what: string): Spot[] => {
     const held: number[] = each.map(() => 0);
+    const first: number[] = each.map(() => -1);
     const found: Spot[] = [];
+    const firstFree = (d: number): number => {
+      const a = first[d] as number;
+      return (
+        (order[d] as number[]).find(
+          (i) =>
+            !crowded[i] &&
+            pastRamp(i) &&
+            (a === -1 || Math.max(Math.abs(xOf(i) - xOf(a)), Math.abs(yOf(i) - yOf(a))) <= GROUP),
+        ) ?? -1
+      );
+    };
     for (let k = 0; k < n; k++) {
       let best = -1;
+      let bestAt = -1;
       for (const d of outer) {
-        if (firstFree(d) === -1) continue;
+        const i = firstFree(d);
+        if (i === -1) continue;
         const share = (d2: number): number =>
           Math.floor(((blocksOf[d2] as number[]).length * 1000) / ((held[d2] as number) + 1));
-        if (best === -1 || share(d) > share(best)) best = d;
+        if (best === -1 || share(d) > share(best)) [best, bestAt] = [d, i];
       }
       if (best === -1) throw new LandingError(`a ${size} landing has no room for its ${what}`);
       held[best] = (held[best] as number) + 1;
-      const i = firstFree(best);
+      const i = bestAt;
+      if (first[best] === -1) first[best] = i;
       crowd(i);
       found.push({ d: best, block: blockUnder[i] as number, i });
     }
@@ -1838,14 +1856,14 @@ export function generateLanding(input: unknown): Landing {
       if (done[j] || (brink[j] && !yardSide[district])) continue;
       const order =
         (land[j] === district ? 0 : LATER) + (clear[j] as number) * 256 + (rough[j] as number);
-      heap.push((order * 4096 + j) * 64 + district);
+      heap.push((order * TILE_KEYS + j) * 64 + district);
     }
   };
   for (let i = 0; i < N; i++) if (owner[i] !== -1) offer(i);
   while (heap.size > 0) {
     const key = heap.pop();
     const district = key % 64;
-    const i = ((key - district) / 64) % 4096;
+    const i = ((key - district) / 64) % TILE_KEYS;
     if (done[i]) continue;
     done[i] = true;
     let alone = true;

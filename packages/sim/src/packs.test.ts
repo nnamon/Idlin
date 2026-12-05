@@ -4,16 +4,17 @@
 // to the pocket, leaving a strong citizen alone, `pack_*` and `den_*`,
 // outrunning, what the plate letters, and saving.
 import { describe, expect, it } from "vitest";
-import { terrainOf } from "./atlas.ts";
+import { terrainOf, walkable } from "./atlas.ts";
 import { LEGS_PLANT, liftAt, MARCH, RAMP_DOWN, SIGHTING } from "./cycle.ts";
 import { deckMap, landingFor } from "./deck.ts";
 import { FULL } from "./hit.ts";
 import type { Landing } from "./landing.ts";
-import { AROUND, DEN_GATE, monstersOf, PACK_KINDS, plateGround, walkFrom } from "./laying.ts";
+import { AROUND, BRUTE_SLOTS, monstersOf, PACK_KINDS, plateGround, walkFrom } from "./laying.ts";
 import { ABOARD, type Point, placeConstants } from "./map.ts";
 import {
   capOf,
   ELITE,
+  gateOfWorld,
   inPocket,
   KEEP,
   monstersOnPlate,
@@ -23,6 +24,7 @@ import {
   plateLetters,
   pocketsAt,
   roomOfWorld,
+  SIGHT,
   struckBy,
 } from "./packs.ts";
 import { killXp, splitByDamage, XP_TABLE } from "./skills.ts";
@@ -56,6 +58,8 @@ otherwise -> wait(5)`,
   },
   placeConstants(deckMap(1)),
 );
+
+const SWARM = PACK_KINDS.indexOf("swarm");
 
 const runTo = (world: World, tick: number, events: WorldEvent[] = []): WorldEvent[] => {
   while (world.tick < tick) events.push(...step(world));
@@ -122,6 +126,8 @@ interface DenRecord {
   leastAt: number;
   /** The most turns any den owed at once. */
   mostOwed: number;
+  /** Packs let out at a post clear of every citizen's wake. */
+  clearPicks: number;
 }
 
 /**
@@ -136,6 +142,56 @@ function walkFromCitizens(world: World): readonly number[] {
     .map((c) => tileOf(landing, c))
     .filter((t) => ground.open[t]);
   return out.length === 0 ? ground.walk : walkFrom(landing.width, landing.height, ground.open, out);
+}
+
+/**
+ * Where a pack's monster `slot` stands from its post (slice.md, section 1):
+ * a brute pack's three on the post's set of BRUTE_SLOTS, anything else's
+ * leader on the post and the rest round it.
+ */
+function placeOf(world: World, pack: PackState, slot: number): readonly [number, number] {
+  if (PACK_KINDS[pack.kind] === "brutes") {
+    const landing = landingOf(world);
+    // Every brute pack's post has a set (laying.test.ts); bruteSpacing checks where they stand.
+    const set = plateGround(landing).brute.get(tileOf(landing, pack)) ?? 0;
+    return (BRUTE_SLOTS[set] as readonly (readonly [number, number])[])[slot] ?? [0, 0];
+  }
+  return slot === 0 ? [0, 0] : (AROUND[(slot - 1) % AROUND.length] as [number, number]);
+}
+
+/**
+ * What is wrong with the brute packs on the plate now: two brutes of a pack
+ * under 3 tiles apart, a diagonal counting one, or one more than 2 from its post.
+ */
+function bruteSpacing(world: World): string[] {
+  const plate = world.plate as NonNullable<World["plate"]>;
+  const problems: string[] = [];
+  for (const pack of plate.packs) {
+    if (PACK_KINDS[pack.kind] !== "brutes") continue;
+    const brutes = membersOf(world, pack);
+    for (const [k, a] of brutes.entries()) {
+      if (chebyshevOf(a, pack) > 2)
+        problems.push(
+          `tick ${world.tick}: a brute ${chebyshevOf(a, pack)} from its post ${pack.x},${pack.y}`,
+        );
+      for (const b of brutes.slice(k + 1))
+        if (chebyshevOf(a, b) < 3)
+          problems.push(
+            `tick ${world.tick}: brutes ${chebyshevOf(a, b)} apart by ${pack.x},${pack.y}`,
+          );
+    }
+  }
+  return problems;
+}
+
+const chebyshevOf = (p: Point, q: Point): number =>
+  Math.max(Math.abs(p.x - q.x), Math.abs(p.y - q.y));
+
+/** Steps from den `n`'s mouth over open ground, the yard left out. */
+function fromMouth(landing: Landing, n: number): readonly number[] {
+  const den = landing.dens[n] as Landing["dens"][number];
+  const open = plateGround(landing).open.map((o, i) => o && landing.districtAt[i] !== 0);
+  return walkFrom(landing.width, landing.height, open, [den.y * landing.width + den.x]);
 }
 
 /** 4:00, from 0:00: the bar counts the plate from here to the sighting. */
@@ -157,8 +213,7 @@ function restingGap(world: World): { gap: number; where: string } {
     if (!pack) continue;
     const kind = PACK_KINDS[pack.kind];
     if (kind === "guard" || kind === "elite") continue;
-    const slot = a.id - pack.leader;
-    const [dx, dy] = slot === 0 ? [0, 0] : (AROUND[(slot - 1) % AROUND.length] as [number, number]);
+    const [dx, dy] = placeOf(world, pack, a.id - pack.leader);
     const home = (a.x === pack.x + dx && a.y === pack.y + dy) || (a.x === pack.x && a.y === pack.y);
     if (!home || a.path.length > 0 || a.moveTicksLeft > 0) off.add(pack.id);
     members.set(pack.id, [...(members.get(pack.id) ?? []), { x: a.x, y: a.y }]);
@@ -195,6 +250,7 @@ function watchDens(world: World, until: number, then?: () => void): DenRecord {
     least: Number.POSITIVE_INFINITY,
     leastAt: 0,
     mostOwed: 0,
+    clearPicks: 0,
   };
   const { problems } = record;
   for (const e of runTo(world, LEGS_PLANT)) if (e.type === "laid") record.laid = e;
@@ -202,6 +258,7 @@ function watchDens(world: World, until: number, then?: () => void): DenRecord {
   if (!plate) throw new Error("a plate at legs-plant");
   const landing = landingOf(world);
   const ground = plateGround(landing);
+  problems.push(...bruteSpacing(world));
   record.everyAtPlant = plate.dens.map((d) => d.every);
   record.insideAtPlant = plate.dens.map((d) => d.queue.length);
   record.firstTwo = plate.dens.map(
@@ -210,14 +267,27 @@ function watchDens(world: World, until: number, then?: () => void): DenRecord {
   const seen = new Set<number>(world.actors.map((a) => a.id));
   const last = plate.dens.map(() => LEGS_PLANT);
   const outs = plate.dens.map(() => 0);
-  const gate = roomOfWorld(world) + DEN_GATE;
+  const mouths = landing.dens.map((_, n) => fromMouth(landing, n));
   while (world.tick < until) {
-    // The world as the tick will find it: the posts held, where the citizens
-    // stand, and who stands on each tile, before anyone steps.
+    // The world as the tick will find it: the gate, the posts held, where
+    // the citizens stand, and who stands on each tile, before anyone steps.
+    const gate = gateOfWorld(world);
     const before = monstersOnPlate(world);
     const alive = new Set(world.actors.filter((a) => a.pack > 0).map((a) => a.pack));
-    const held = plate.packs.filter((p) => alive.has(p.id)).map((p) => tileOf(landing, p));
+    const standing = plate.packs.filter((p) => alive.has(p.id));
+    const held = standing.map((p) => tileOf(landing, p));
+    const onPosts = standing
+      .filter((p) => PACK_KINDS[p.kind] !== "guard" && p.kind !== ELITE)
+      .map((p) => ({ x: p.x, y: p.y, brutes: PACK_KINDS[p.kind] === "brutes" }));
     const stood = citizensOf(world).map((c) => ({ x: c.x, y: c.y }));
+    const out = citizensOf(world)
+      .filter(
+        (c) =>
+          !mending(c) &&
+          !ABOARD.has(terrainOf(world.atlas, c.x, c.y) as never) &&
+          plateGround(landing).open[tileOf(landing, c)],
+      )
+      .map((c) => ({ x: c.x, y: c.y }));
     const walk = walkFromCitizens(world);
     const taken = new Set(world.actors.map((a) => `${a.x},${a.y}`));
     const known = new Set(plate.packs.map((p) => p.id));
@@ -253,36 +323,64 @@ function watchDens(world: World, until: number, then?: () => void): DenRecord {
         problems.push(`tick ${tick}: den ${e.den} let out no pack of its own`);
         return;
       }
-      // The free post of its reach farthest from the citizens: any pocket,
-      // ground within 5 of the pack, no pack on it, nobody within 2 tiles.
+      // The free posts of its reach: any pocket, ground within 5 of the
+      // pack, no pack on it, nobody within 2 tiles, and for a brute pack no
+      // pack on a post within 8 and its three places free (a set of
+      // BRUTE_SLOTS, nobody on them or beside them), for any pack no brute
+      // pack within 8. Of those with no citizen out within the wake of
+      // where it will stand, the one nearest the den's mouth; with none,
+      // the one farthest from the citizens.
       const post = tileOf(landing, pack);
-      const free = ground.posts
-        .filter(
-          (t) =>
-            Math.abs((ground.level[t] as number) - pack.level) <= 5 &&
-            !held.includes(t) &&
-            !stood.some((c) => {
-              const p = pointOf(landing, t);
-              return Math.max(Math.abs(c.x - p.x), Math.abs(c.y - p.y)) <= 2;
-            }),
-        )
-        .sort((p, q) => (walk[q] as number) - (walk[p] as number) || p - q);
-      if (free[0] !== post) problems.push(`tick ${tick}: den ${e.den} to ${post}, not ${free[0]}`);
+      const brutes = PACK_KINDS[pack.kind] === "brutes";
+      const placesFree = (t: number, p: Point): boolean => {
+        const set = ground.brute.get(t);
+        if (set === undefined) return false;
+        return (BRUTE_SLOTS[set] as readonly (readonly [number, number])[]).every(([dx, dy]) => {
+          const s = { x: p.x + dx, y: p.y + dy };
+          return !taken.has(`${s.x},${s.y}`) && !stood.some((c) => chebyshevOf(c, s) <= 1);
+        });
+      };
+      const free = ground.posts.filter((t) => {
+        const p = pointOf(landing, t);
+        return (
+          Math.abs((ground.level[t] as number) - pack.level) <= 5 &&
+          !held.includes(t) &&
+          !stood.some((c) => chebyshevOf(c, p) <= 2) &&
+          !onPosts.some((q) => (brutes || q.brutes) && chebyshevOf(q, p) <= 8) &&
+          (!brutes || placesFree(t, p))
+        );
+      });
+      const reach = SIGHT + (brutes ? 2 : 1);
+      const clear = free.filter(
+        (t) => !out.some((c) => chebyshevOf(c, pointOf(landing, t)) <= reach),
+      );
+      const mouth = mouths[e.den] as readonly number[];
+      const steps = (t: number): number =>
+        (mouth[t] as number) < 0 ? Number.MAX_SAFE_INTEGER : (mouth[t] as number);
+      const pick =
+        clear.length > 0
+          ? [...clear].sort((p, q) => steps(p) - steps(q) || p - q)[0]
+          : [...free].sort((p, q) => (walk[q] as number) - (walk[p] as number) || p - q)[0];
+      if (pick !== post) problems.push(`tick ${tick}: den ${e.den} to ${post}, not ${pick}`);
+      if (clear.length > 0) record.clearPicks++;
       if (pack.pocket !== landing.districtAt[post])
         problems.push(`tick ${tick}: den ${e.den}'s pack keeps to another pocket than its post's`);
       held.push(post);
+      onPosts.push({ x: pack.x, y: pack.y, brutes });
       // Its monsters on their places round the post, or, where a place was
       // taken, on another tile of the pocket; never on or beside a citizen.
+      // A brute pack's places are free, so its brutes are always on them.
       for (const m of membersOf(world, pack)) {
         const slot = m.id - pack.leader;
-        const [dx, dy] =
-          slot === 0 ? [0, 0] : (AROUND[(slot - 1) % 8] as readonly [number, number]);
+        const [dx, dy] = placeOf(world, pack, slot);
         const place = { x: pack.x + dx, y: pack.y + dy };
         const onPlace = m.x === place.x && m.y === place.y;
         const placeTaken =
-          taken.has(`${place.x},${place.y}`) ||
-          !inPocket(world, pack.pocket, place.x, place.y) ||
-          stood.some((c) => Math.max(Math.abs(c.x - place.x), Math.abs(c.y - place.y)) <= 1);
+          !brutes &&
+          (taken.has(`${place.x},${place.y}`) ||
+            !walkable(world.atlas, place.x, place.y) ||
+            !inPocket(world, pack.pocket, place.x, place.y) ||
+            stood.some((c) => Math.max(Math.abs(c.x - place.x), Math.abs(c.y - place.y)) <= 1));
         if (!onPlace && !placeTaken)
           problems.push(
             `tick ${tick}: a monster of den ${e.den}'s pack off its place: ${m.kind} ${slot} at ${m.x},${m.y}, not ${place.x},${place.y}, by ${pack.x},${pack.y}`,
@@ -530,11 +628,10 @@ describe("a landing of 150 awake, from legs-plant to the march", () => {
   });
 });
 
-describe("a landing of 150 awake on 80 by 45, from legs-plant to the sighting", () => {
-  // Seed 1, picked on `main` before dens reached every pocket and owed their
-  // turns: there #455's rule had its lowest at 64 laid monsters, at tick
-  // 3,549, counted every tick from 4:00 (125 at the 6:00 minute). This rule
-  // reads 135, at tick 3,993.
+describe("a landing of 150 awake on 160 by 90, from legs-plant to the sighting", () => {
+  // Seed 1. On 80 by 45, before #523 resized the landings, #455's rule had
+  // its lowest at 64 laid monsters, at tick 3,549, counted every tick from
+  // 4:00, and the dens' rule of #470 read 135.
   const world = crewCity({ seed: 1, city: 2, size: "medium", level: 23, tiers: CROWDS[2][150] });
   let resting = { gap: Number.POSITIVE_INFINITY, where: "" };
   let restingAt = 0;
@@ -546,12 +643,13 @@ describe("a landing of 150 awake on 80 by 45, from legs-plant to the sighting", 
   });
 
   it("keeps a sixth of the room on the plate every tick from 4:00 to the sighting", () => {
-    // Decision 0045 asked a quarter, 150. This landing reads 135 (#470), and
-    // seeds 1 to 10 read 92 to 165; a change that leaves the dens alone has
-    // moved one seed by 25. A sixth, 100, still fails #455's rule (64) and a
-    // reach cut to the den's own pocket (58).
+    // Decision 0045 asked a quarter of the room. On 80 by 45 this seed read
+    // 135 of 600 and seeds 1 to 10 read 92 to 165; a sixth there still failed
+    // #455's rule (64) and a reach cut to the den's own pocket (58). With 150
+    // awake the gate here is 650, so the dens refill far past the room.
     const room = roomOfWorld(world);
-    expect(room).toBe(600);
+    expect(room).toBe(360);
+    console.log(`fewest laid from 4:00 to the sighting: ${record.least} at ${record.leastAt}`);
     expect(record.least, `at tick ${record.leastAt}`).toBeGreaterThanOrEqual(room / 6);
   });
 
@@ -568,6 +666,38 @@ describe("a landing of 150 awake on 80 by 45, from legs-plant to the sighting", 
     expect(record.mostOwed).toBeGreaterThan(1);
     expect(record.problems).toEqual([]);
   });
+});
+
+describe("a brute pack's three brutes, at legs-plant", () => {
+  // Every landing, 15 and 150 awake. Two seeds of each in the gate, twenty
+  // in the long run (IDLIN_LONG=1). Before brute packs kept to posts with
+  // room for them, seeds 1 to 6 had 152 of their 247 brute packs with two
+  // brutes under 3 apart, on every landing; now they have 241 and none does.
+  const seeds = process.env.IDLIN_LONG === "1" ? 20 : 2;
+  const landings = [
+    [1, "small"],
+    [1, "medium"],
+    [1, "large"],
+    [2, "small"],
+    [2, "medium"],
+    [2, "large"],
+  ] as const;
+  for (const [city, size] of landings)
+    it(`stand 3 or more apart, each within 2 of its post, on city ${city}'s ${size} landing`, () => {
+      let packs = 0;
+      const problems: string[] = [];
+      for (const awake of [15, 150] as const)
+        for (let seed = 1; seed <= seeds; seed++) {
+          const tiers = CROWDS[city][awake];
+          const world = crewCity({ seed, city, size, level: CROWDS[city].level, tiers });
+          runTo(world, LEGS_PLANT);
+          const plate = world.plate as NonNullable<World["plate"]>;
+          packs += plate.packs.filter((p) => PACK_KINDS[p.kind] === "brutes").length;
+          problems.push(...bruteSpacing(world).map((p) => `${awake} awake, seed ${seed}: ${p}`));
+        }
+      expect(packs).toBeGreaterThan(seeds);
+      expect(problems).toEqual([]);
+    }, 120_000);
 });
 
 /** Takes every laid monster off the plate, so a test can lay out the posts itself. */
@@ -587,7 +717,13 @@ function reachOf(world: World, level: number): (Point & { tile: number })[] {
 
 describe("a den's owed turns and the post it picks", () => {
   it("lets none of three owed packs out with no post free, then one a tick as posts free, and no fourth", () => {
-    const world = landed([[23, 40]]);
+    // The citizen at Arms 58 fills the dens of ring 3, whose packs reach a
+    // pocket or two: the dens at the landing's level reach more posts than
+    // there are citizens to stand on them.
+    const world = landed([
+      [23, 40],
+      [58, 1],
+    ]);
     clearPlate(world);
     const plate = world.plate as NonNullable<World["plate"]>;
     const citizens = citizensOf(world);
@@ -610,7 +746,8 @@ describe("a den's owed turns and the post it picks", () => {
       if (i !== n) Object.assign(d, { queue: [], owed: 0 });
     });
     const den = plate.dens[n] as NonNullable<World["plate"]>["dens"][number];
-    const first = den.queue[0] as (typeof den.queue)[number];
+    // Swarms, which may come up on posts 6 apart where brute packs keep 8.
+    const first = { ...(den.queue[0] as (typeof den.queue)[number]), kind: SWARM };
     den.queue = [first, first, first, first, first];
     // Three owed, and no more until the march.
     Object.assign(den, { owed: 3, next: MARCH });
@@ -637,8 +774,11 @@ describe("a den's owed turns and the post it picks", () => {
     expect(den.queue).toHaveLength(2);
   });
 
-  it("comes up at the free post farthest from the citizens, in another pocket within 5 levels, and not at one with a citizen beside it", () => {
-    const world = landed([[23, 60]]);
+  it("comes up at the free post nearest the den's mouth with no citizen out within the wake of where it will stand, else at the one farthest from the citizens, and never with a citizen beside it", () => {
+    const world = landed([
+      [23, 60],
+      [58, 1],
+    ]);
     clearPlate(world);
     const plate = world.plate as NonNullable<World["plate"]>;
     const landing = landingOf(world);
@@ -646,47 +786,101 @@ describe("a den's owed turns and the post it picks", () => {
     const [stay, near, ...rest] = citizensOf(world) as [Actor, Actor, ...Actor[]];
     const ramp = { x: landing.ramp.x - landing.city.x, y: landing.ramp.y - landing.city.y };
     for (const c of citizensOf(world)) place(c, ramp, "still");
-    // A den whose next pack's farthest post, with one citizen waiting at the
-    // mouth as Deckhand does, is in another pocket.
+    // A swarm stands within a tile of its post, so the wake is SIGHT and one.
+    const wake = SIGHT + 1;
+    // A den whose next pack's post nearest the mouth is in the wake of a
+    // citizen waiting at the mouth, as Deckhand does, and which has posts
+    // clear of it.
     let n = -1;
     let reach: (Point & { tile: number })[] = [];
-    let farthest = -1;
     for (const [i, d] of plate.dens.entries()) {
       if (!d.queue[0]) continue;
       const r = reachOf(world, d.queue[0].level);
       if (r.length < 3 || r.length > rest.length + 2) continue;
-      place(stay, { x: d.x, y: d.y }, "still");
-      const walk = walkFromCitizens(world);
-      const f = [...r].sort(
-        (p, q) => (walk[q.tile] as number) - (walk[p.tile] as number) || p.tile - q.tile,
-      )[0]?.tile as number;
-      if (landing.districtAt[f] === d.pocket) continue;
-      [n, reach, farthest] = [i, r, f];
+      const mouth = fromMouth(landing, i);
+      const nearest = [...r].sort(
+        (p, q) => (mouth[p.tile] as number) - (mouth[q.tile] as number) || p.tile - q.tile,
+      )[0] as Point;
+      if (chebyshevOf(nearest, d) > wake || r.every((p) => chebyshevOf(p, d) <= wake)) continue;
+      [n, reach] = [i, r];
       break;
     }
     expect(n).toBeGreaterThan(-1);
-    // The citizen at the mouth counts as out on the plate.
-    expect(walkFromCitizens(world)[tileOf(landing, plate.dens[n] as Point)]).toBe(0);
     plate.dens.forEach((d, i) => {
       if (i !== n) Object.assign(d, { queue: [], owed: 0 });
     });
     const den = plate.dens[n] as NonNullable<World["plate"]>["dens"][number];
-    const first = den.queue[0] as (typeof den.queue)[number];
-    den.queue = [first, first, first];
+    const first = { ...(den.queue[0] as (typeof den.queue)[number]), kind: SWARM };
+    den.queue = [first, first, first, first];
     Object.assign(den, { owed: 1, next: MARCH });
     place(stay, { x: den.x, y: den.y }, "still");
-    const ups = (): PackState[] => plate.packs.filter((p) => p.den === n);
+    const ups = (): number[] =>
+      plate.packs.filter((p) => p.den === n).map((p) => tileOf(landing, p));
+    // Free: no pack on it and no citizen within 2. Clear: no citizen out within the wake.
+    const free = (): (Point & { tile: number })[] =>
+      reach.filter(
+        (p) => !ups().includes(p.tile) && !citizensOf(world).some((c) => chebyshevOf(c, p) <= 2),
+      );
+    const out = (): Point[] =>
+      citizensOf(world).filter(
+        (c) =>
+          !ABOARD.has(terrainOf(world.atlas, c.x, c.y) as never) && ground.open[tileOf(landing, c)],
+      );
+    // The citizen at the mouth counts as out on the plate.
+    expect(out()).toHaveLength(1);
+    const mouth = fromMouth(landing, n);
+    const clear = free().filter((p) => !out().some((c) => chebyshevOf(c, p) <= wake));
+    const nearestClear = [...clear].sort(
+      (p, q) => (mouth[p.tile] as number) - (mouth[q.tile] as number) || p.tile - q.tile,
+    )[0] as Point & { tile: number };
     runTo(world, world.tick + 1);
-    expect(ups().map((p) => tileOf(landing, p))).toEqual([farthest]);
-    expect(Math.abs((ground.level[farthest] as number) - first.level)).toBeLessThanOrEqual(5);
-    expect((ups()[0] as PackState).pocket).toBe(landing.districtAt[farthest]);
-    // Every other post of its reach has a citizen on it but one, which has a
+    expect(ups()).toEqual([nearestClear.tile]);
+    expect(Math.abs((ground.level[nearestClear.tile] as number) - first.level)).toBeLessThanOrEqual(
+      5,
+    );
+    expect((plate.packs.find((p) => p.den === n) as PackState).pocket).toBe(
+      landing.districtAt[nearestClear.tile],
+    );
+    // With a citizen three tiles from every free post, none is clear: the
+    // pack comes up at the one farthest from the citizens by the walk. Where
+    // no tile three off is clear of the other posts, a citizen stands on it.
+    const left = free();
+    const others = rest.slice();
+    let spaced = 0;
+    for (const p of left) {
+      const c = others.shift() as Actor;
+      const off = [];
+      for (let dy = -3; dy <= 3; dy++)
+        for (let dx = -3; dx <= 3; dx++)
+          if (Math.max(Math.abs(dx), Math.abs(dy)) === 3) off.push({ x: p.x + dx, y: p.y + dy });
+      const spot = off.find(
+        (q) =>
+          ground.open[tileOf(landing, q)] &&
+          reach.every((r) => r === p || chebyshevOf(r, q) > 2) &&
+          !citizensOf(world).some((o) => o.x === q.x && o.y === q.y),
+      );
+      if (spot) spaced++;
+      place(c, spot ?? p, "still");
+    }
+    expect(spaced).toBeGreaterThan(0);
+    const stillFree = free();
+    expect(stillFree.length).toBe(spaced);
+    expect(stillFree.every((p) => out().some((c) => chebyshevOf(c, p) <= wake))).toBe(true);
+    const walk = walkFromCitizens(world);
+    const farthest = [...stillFree].sort(
+      (p, q) => (walk[q.tile] as number) - (walk[p.tile] as number) || p.tile - q.tile,
+    )[0] as Point & { tile: number };
+    den.owed = 1;
+    runTo(world, world.tick + 1);
+    expect(ups()).toEqual([nearestClear.tile, farthest.tile]);
+    // Every post of its reach left has a citizen on it but one, which has a
     // citizen two tiles off, beside its nine tiles: nothing comes up.
-    const [last, ...others] = reach.filter((p) => p.tile !== farthest) as [
+    for (const c of rest) place(c, ramp, "still");
+    const [last, ...covered] = free() as [
       Point & { tile: number },
       ...(Point & { tile: number })[],
     ];
-    others.forEach((p, i) => {
+    covered.forEach((p, i) => {
       place(rest[i] as Actor, p, "still");
     });
     const beside = [
@@ -704,12 +898,12 @@ describe("a den's owed turns and the post it picks", () => {
     place(near, beside, "still");
     den.owed = 1;
     runTo(world, world.tick + 3);
-    expect(ups()).toHaveLength(1);
+    expect(ups()).toHaveLength(2);
     expect(den.owed).toBe(1);
     // The citizen steps away, and the pack comes up there.
     place(near, ramp, "still");
     runTo(world, world.tick + 1);
-    expect(ups().map((p) => tileOf(landing, p))).toEqual([farthest, last.tile]);
+    expect(ups()).toEqual([nearestClear.tile, farthest.tile, last.tile]);
     // The simulation has no front yet, so no tile is under the black and
     // the reach has nothing of it to leave out (the front is a later piece).
   });
@@ -803,13 +997,18 @@ function packAndTile(
 ): { pack: PackState; at: Point } {
   const landing = landingOf(world);
   const ground = plateGround(landing);
-  for (const pack of (world.plate as NonNullable<World["plate"]>).packs) {
+  const plate = world.plate as NonNullable<World["plate"]>;
+  for (const pack of [...plate.packs]) {
     if (!fits(pack) || pack.kind === ELITE || PACK_KINDS[pack.kind] === "guard") continue;
-    // Only this pack in its pocket, so nothing else joins in.
-    const others = (world.plate as NonNullable<World["plate"]>).packs.filter(
-      (p) => p.pocket === pack.pocket && p !== pack,
-    );
-    if (lone && others.length > 0) continue;
+    if (lone) {
+      // Every pocket has several packs, so the others in this one are taken
+      // off the plate, and nothing else joins in.
+      const others = new Set(
+        plate.packs.filter((p) => p.pocket === pack.pocket && p !== pack).map((p) => p.id),
+      );
+      world.actors = world.actors.filter((a) => !others.has(a.pack));
+      plate.packs = plate.packs.filter((p) => !others.has(p.id));
+    }
     const members = membersOf(world, pack);
     const theirWalk = Math.min(...members.map((m) => ground.walk[tileOf(landing, m)] as number));
     for (let t = 0; t < landing.width * landing.height; t++) {
@@ -944,13 +1143,15 @@ describe("keeping to the pocket", () => {
   const homes = (world: World, pack: PackState): Point[] =>
     membersOf(world, pack).map((m) => ({ x: m.x, y: m.y }));
   /**
-   * An open tile off the deck, at the pocket of no pack, where nobody else
-   * would go for a citizen, `fits` tiles from the nearest of `home`.
+   * An open tile off the deck, at the pocket of no pack (or, with `only`, not
+   * at that pack's), where nobody else would go for a citizen, `fits` tiles
+   * from the nearest of `home`.
    */
   const outside = (
     world: World,
     home: readonly Point[],
     fits: (steps: number) => boolean,
+    only?: PackState,
   ): Point | undefined => {
     const landing = landingOf(world);
     const ground = plateGround(landing);
@@ -961,7 +1162,7 @@ describe("keeping to the pocket", () => {
       const terrain = terrainOf(world.atlas, p.x, p.y);
       if (terrain === undefined || ABOARD.has(terrain)) continue;
       const at = pocketsAt(world, p.x, p.y);
-      if (packs.some((q) => at.includes(q.pocket))) continue;
+      if ((only ? [only] : packs).some((q) => at.includes(q.pocket))) continue;
       if (world.actors.some((a) => a.x === p.x && a.y === p.y)) continue;
       const near = Math.min(...home.map((m) => Math.max(Math.abs(m.x - p.x), Math.abs(m.y - p.y))));
       if (fits(near)) return p;
@@ -972,14 +1173,20 @@ describe("keeping to the pocket", () => {
   /**
    * One the citizens at Arms 23 are not too strong for, at rest on its
    * places (`home`), with a tile two to six tiles from them out of its
-   * pocket, and a tile of its pocket three tiles off.
+   * pocket, and a tile of its pocket three tiles off. Every pocket holds
+   * packs, so every other pack is then taken off the plate, and nothing
+   * else goes for the citizen.
    */
   const watcher = (world: World) => {
     const found = packAndTile(
       world,
-      (p) => p.level > 13 && p.level < 33 && outside(world, homes(world, p), watch) !== undefined,
+      (p) =>
+        p.level > 13 && p.level < 33 && outside(world, homes(world, p), watch, p) !== undefined,
       3,
     );
+    const plate = world.plate as NonNullable<World["plate"]>;
+    world.actors = world.actors.filter((a) => a.pack === 0 || a.pack === found.pack.id);
+    plate.packs = [found.pack];
     return { ...found, home: homes(world, found.pack) };
   };
 
@@ -1088,18 +1295,22 @@ describe("leaving a strong citizen alone", () => {
     expect(armsOf(citizen)).toBe(40);
     // Beside a monster of a pack of 30 or under.
     const { pack } = packAndTile(world, (p) => p.level <= 30, 1);
-    const monster = membersOf(world, pack)[0] as Actor;
-    const beside = [
-      { x: monster.x + 1, y: monster.y },
-      { x: monster.x - 1, y: monster.y },
-      { x: monster.x, y: monster.y + 1 },
-      { x: monster.x, y: monster.y - 1 },
-    ].find(
-      (p) =>
-        inPocket(world, pack.pocket, p.x, p.y) &&
-        !world.actors.some((a) => a.x === p.x && a.y === p.y) &&
-        terrainOf(world.atlas, p.x, p.y) !== undefined,
-    ) as Point;
+    // A monster of it with a free tile of the pocket beside it, in a straight line.
+    const besideOf = (monster: Actor): Point | undefined =>
+      [
+        { x: monster.x + 1, y: monster.y },
+        { x: monster.x - 1, y: monster.y },
+        { x: monster.x, y: monster.y + 1 },
+        { x: monster.x, y: monster.y - 1 },
+      ].find(
+        (p) =>
+          inPocket(world, pack.pocket, p.x, p.y) &&
+          walkable(world.atlas, p.x, p.y) &&
+          !world.actors.some((a) => a.x === p.x && a.y === p.y),
+      );
+    const beside = membersOf(world, pack)
+      .map(besideOf)
+      .find((p) => p !== undefined) as Point;
     place(citizen, beside, "late");
     let quiet = true;
     let struck = 0;

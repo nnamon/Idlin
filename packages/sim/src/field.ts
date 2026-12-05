@@ -71,6 +71,15 @@ export function workOf(world: World): Work {
   return work;
 }
 
+/**
+ * The fields a world has made, kept or spare. None is freed, so this is the
+ * most alive at once, and they take 8 bytes a tile of the atlas each.
+ */
+export function fieldsMade(world: World): number {
+  const fields = kept.get(world);
+  return fields ? fields.byGoal.size + fields.spare.length : 0;
+}
+
 /** The field of steps to box tile `goal`, which must be walkable. */
 export function fieldTo(world: World, goal: number): Field {
   let fields = kept.get(world);

@@ -236,11 +236,39 @@ That is bounded by the distinct targets read in 10 ticks: at 600 actors on
 higher over 3,000. The landing's district graph is not used for routes,
 and one field covers a landing. The slice's landings are 7,056 to 17,424
 tiles (slice.md, section 1), up to 1.8 times `bigMap`'s 9,600, so a field
-there takes up to 139 KB and 300 of them 42 MB; #532 times a tick with 150
-citizens and 700 monsters on 144 by 81 and 176 by 99 and puts the result
-here. The largest landing planned for after the slice is 184 by 104
-(#418). A tick has 100 ms, and the server stops a wake after 50 ms of
-work.
+there takes up to 139 KB.
+
+The crowd of 150 residents and 700 monsters, all of them hunting, was timed
+on `bigMap` made the size of the landings (`timeCrowd` given a size, which
+places everything at the same share of the map and counts the outcrops and
+trees by its area), 1,500 ticks after 100, twice in the dev container. The
+fields column is the most alive at once, at 8 bytes a tile each:
+
+| Map       |    Mean tick |   Worst tick | Fields | Fields' memory |
+| --------- | -----------: | -----------: | -----: | -------------: |
+| 120 by 80 | 2.57–2.74 ms |  9.8–10.2 ms |    331 |          25 MB |
+| 144 by 81 | 2.29–2.60 ms |   5.3–7.9 ms |    353 |          33 MB |
+| 160 by 90 | 2.50–2.56 ms |      10.3 ms |    371 |          43 MB |
+| 176 by 99 | 2.77–2.87 ms | 10.7–11.4 ms |    366 |          51 MB |
+
+And the landings themselves, with the slice's crowd of 150 (`CROWDS` in
+`testing.ts`) on Deckhand and the plate held at the dens' gate between
+ticks (`timeLanding` with `full`), 1,200 ticks from 50 after the ramp came
+down, twice:
+
+| Landing                   | Monsters on the plate |    Mean tick |  Worst tick | Fields' memory |
+| ------------------------- | --------------------: | -----------: | ----------: | -------------: |
+| City 1, large, 144 by 81  |            609 to 627 | 2.02–2.16 ms |  4.7–7.2 ms |         2.3 MB |
+| City 2, small, 144 by 81  |            610 to 628 | 2.76–3.22 ms | 6.6–10.8 ms |         2.1 MB |
+| City 2, medium, 160 by 90 |            649 to 668 | 2.79–3.27 ms | 6.2–10.3 ms |         2.8 MB |
+| City 2, large, 176 by 99  |            649 to 671 | 2.83–3.16 ms | 7.7–12.4 ms |         3.2 MB |
+
+Every size is inside the roadmap's 4 ms and 25 ms, so the navigator rolls
+all three of each city's landings. The hunting crowd's fields grow with the
+map and its distinct targets; citizens on Deckhand kept 23 to 25 fields
+on a landing. `IDLIN_LONG=1` times both in `scale.test.ts`. The largest
+landing planned for after the slice is 184 by 104 (#418), 1.1 times 176 by
+99. A tick has 100 ms, and the server stops a wake after 50 ms of work.
 
 ### 2.5 What a viewer is sent
 

@@ -52,6 +52,8 @@ import {
   setPath,
   stepOff,
   stepOnto,
+  tallyOf,
+  tileOf,
 } from "./grid.ts";
 import { hashInts, isInt32, show, stringInts } from "./hash.ts";
 import {
@@ -761,6 +763,11 @@ export const laidFodder = (a: Actor): boolean => a.pack > 0 && a.kind === "fodde
  */
 export function blockerAt(world: World, x: number, y: number, mover: Actor): Actor | undefined {
   const grid = gridOf(world);
+  // Nobody on the tile, by the grid's tally: the pack's search asks this of
+  // every tile it reaches, and most are empty.
+  const inBox = x >= grid.left && y >= grid.top && x < grid.left + grid.width;
+  if (inBox && y < grid.top + grid.height && tallyOf(grid).standing[tileOf(grid, x, y)] === 0)
+    return undefined;
   const other = firstAt(grid, x, y, (a) => blocks(a, mover));
   if (other || !laidFodder(mover)) return other;
   const fodder = allAt(grid, x, y, (a) => a !== mover && laidFodder(a));
@@ -1861,7 +1868,7 @@ function runCycle(world: World, events: WorldEvent[]): void {
     cycle.start = tick;
     cycle.count = Math.min(0x7fffffff, cycle.count + 1);
     cycle.broke = 0;
-    cycle.landing = drawLanding(world.rng, cycle.city);
+    cycle.landing = drawLanding(world.rng);
   }
   const now = beatOf(cycle, tick).beat;
   if (now !== before) events.push({ type: "beat", tick, beat: now });

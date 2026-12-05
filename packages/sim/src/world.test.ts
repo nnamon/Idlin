@@ -107,8 +107,14 @@ describe("world", () => {
     // monster paying over 1 pays its fraction, and a kill shared is split in
     // hundredths, so the chatters' Melee and Hitpoints differ; and by each
     // citizen's `xpRest` in what version 18 hashes. Hashed without it it is
-    // a9f306e36bfd6e2e. It was 7398adc790911d02.
-    expect(hashWorld(run(city, 4000))).toBe("0d6d4b69637ffc0c");
+    // a9f306e36bfd6e2e. It was 7398adc790911d02. Changed by the landings at
+    // #523's sizes (#532): the first landing is cut at 112 by 63 to 144 by
+    // 81 with a fifth of the dens, chests and piles a tile, its room is 15
+    // for each 600 tiles, posts are 5 apart with brute packs 8 clear and
+    // only on posts with room for their three brutes 3 apart, and a den's
+    // pack comes up at the post nearest its mouth clear of the wake.
+    // Nothing new is hashed. It was 0d6d4b69637ffc0c.
+    expect(hashWorld(run(city, 4000))).toBe("cc4e04d8ea3a8841");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

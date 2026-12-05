@@ -17,22 +17,32 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { workOf } from "./field.ts";
+import type { SizeClass } from "./landing.ts";
 import { crowd, type Timing } from "./testing.ts";
 import { hashWorld, step } from "./world.ts";
 
 const LONG = process.env.IDLIN_LONG === "1";
 const TESTING = fileURLToPath(new URL("testing.ts", import.meta.url));
 
-/** timeCrowd, run in a node process of its own. */
-function timed(residents: number, monsters: number, warm: number, ticks: number): Timing {
+/** What a run's distance fields took, in MB: 8 bytes a tile each. */
+const fieldMb = (t: Timing): string => ((t.fields * t.tiles * 8) / 1_000_000).toFixed(1);
+
+/** timeCrowd, run in a node process of its own, on bigMap or bigMap made `size`. */
+function timed(
+  residents: number,
+  monsters: number,
+  warm: number,
+  ticks: number,
+  size: readonly [number, number] = [120, 80],
+): Timing {
   const script = `import { timeCrowd } from ${JSON.stringify(TESTING)};
-console.log(JSON.stringify(timeCrowd(${residents}, ${monsters}, ${warm}, ${ticks})));`;
+console.log(JSON.stringify(timeCrowd(${residents}, ${monsters}, ${warm}, ${ticks}, ${JSON.stringify(size)})));`;
   const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
     encoding: "utf8",
   });
   const timing = JSON.parse(out) as Timing;
   console.log(
-    `${residents} residents and ${monsters} monsters: mean ${timing.mean.toFixed(2)} ms, worst ${timing.worst.toFixed(2)} ms`,
+    `${residents} residents and ${monsters} monsters on ${size[0]} by ${size[1]}: mean ${timing.mean.toFixed(2)} ms, worst ${timing.worst.toFixed(2)} ms, ${timing.fields} fields, ${fieldMb(timing)} MB`,
   );
   return timing;
 }
@@ -128,28 +138,43 @@ describe("a tick at scale", () => {
     // The long run times 9,300 ticks in all, well past the runner's 5 s default.
   }, 120_000);
 
-  it("times a tick on a full 80 by 45 landing at 150 citizens, and prints it", () => {
-    // #363's bar on the second city's medium landing (docs/slice.md, piece
-    // 5): 4 ms on average in the dev container, with the plate held at its
-    // room of 600 (see timeLanding). On a seed that lays its full room at 150
-    // awake, 1,200 ticks began with 579 to 599 monsters: 2.2 to 2.3 ms on
-    // average over three runs, 5.3 to 7.3 ms at worst. With dens that reach
-    // every pocket and owe the turns they cannot take (#470), where every den
-    // here owes a pack on every tick, three runs took 4.35 to 4.44 ms on
-    // average against 4.14 to 4.52 for the build before it, run back to back
-    // on one machine slower all round than for the figures above, and the
-    // gate's long run 3.31 ms.
-    const ticks = LONG ? 1_200 : 100;
+  /** timeLanding with the plate held full, in a node process of its own. */
+  const landingTimed = (city: 1 | 2, size: SizeClass, ticks: number) => {
     const script = `import { timeLanding } from ${JSON.stringify(TESTING)};
-console.log(JSON.stringify(timeLanding(50, ${ticks}, true)));`;
+console.log(JSON.stringify(timeLanding(50, ${ticks}, true, 2, ${city}, ${JSON.stringify(size)})));`;
     const out = execFileSync(process.execPath, ["--input-type=module", "-e", script], {
       encoding: "utf8",
     });
     const t = JSON.parse(out) as Timing & { fewest: number; most: number };
     console.log(
-      `150 citizens and ${t.fewest} to ${t.most} monsters on 80 by 45: mean ${t.mean.toFixed(2)} ms, worst ${t.worst.toFixed(2)} ms`,
+      `150 citizens and ${t.fewest} to ${t.most} monsters on city ${city}'s ${size} landing: mean ${t.mean.toFixed(2)} ms, worst ${t.worst.toFixed(2)} ms, ${t.fields} fields, ${fieldMb(t)} MB`,
     );
+    return t;
+  };
+
+  it("times a tick on a full 160 by 90 landing at 150 citizens, and prints it", () => {
+    // The roadmap's bar: 4 ms on average and 25 ms at worst in the dev
+    // container. With 150 awake the dens' gate on the second city's medium
+    // landing is 650, and with the plate held full (see timeLanding) it
+    // stays there. The long run also times the first city's large landing,
+    // 144 by 81, and the second city's large, 176 by 99, and the crowd of
+    // 150 and 700 hunting on bigMap made the size of each landing (#532).
+    const t = landingTimed(2, "medium", LONG ? 1_200 : 100);
     expect(t.fewest).toBeGreaterThanOrEqual(550);
     expect(t.most).toBeLessThanOrEqual(700);
-  }, 120_000);
+    if (!LONG) return;
+    for (const [city, size] of [
+      [1, "large"],
+      [2, "large"],
+    ] as const) {
+      const at = landingTimed(city, size, 1_200);
+      expect(at.most).toBeLessThanOrEqual(700);
+    }
+    for (const size of [
+      [144, 81],
+      [160, 90],
+      [176, 99],
+    ] as const)
+      timed(150, 700, 100, 1_500, size);
+  }, 600_000);
 });

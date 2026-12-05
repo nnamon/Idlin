@@ -56,7 +56,12 @@ export const shareOf = (arms: number): number => Math.floor((200 * Math.max(arms
 /** Levels a pack may be off its post's ground, or off its den's level. */
 export const NEAR = 5;
 /** No post has another post of its pocket within this many tiles, a diagonal counting one. */
-export const POST_GAP = 3;
+export const POST_GAP = 5;
+/**
+ * A brute pack goes only on a post with no other pack's post within this many
+ * tiles, and no other pack goes on a post this near a brute pack's.
+ */
+export const BRUTE_GAP = 8;
 /** The most packs a den holds. */
 export const DEN_PACKS = 60;
 /** The most a share's laid monsters pay, as a multiple. */
@@ -64,13 +69,19 @@ export const PAY_CAP = 5;
 /** The highest level the yard has. */
 const YARD_LEVEL = 5;
 
-/** What stands at legs-plant: 30 monsters for each 180 tiles, rounded down. */
+/** What stands at legs-plant: 15 monsters for each 600 tiles, rounded down. */
 export const roomOf = (landing: Pick<Landing, "width" | "height">): number =>
-  Math.floor((landing.width * landing.height * 30) / 180);
-/** Dens let nothing out while the plate holds this many over its room. */
-export const DEN_GATE = 50;
-/** The plate holds this many over its room at most. */
-export const CAP = 100;
+  Math.floor((landing.width * landing.height * 15) / 600);
+/** The plate holds this many at most, on every landing. */
+export const CAP = 700;
+/** The most the dens' gate is: 50 under the cap, which is left for scouts. */
+export const GATE_MOST = 650;
+/**
+ * Dens let nothing out while the plate holds this many: the room and 50, two
+ * more for each citizen awake past 15, and GATE_MOST at most.
+ */
+export const gateOf = (room: number, awake: number): number =>
+  Math.min(room + 50 + 2 * Math.max(0, awake - 15), GATE_MOST);
 
 /** A citizen awake, as laying takes it: its Arms, and where its share stands from its last landing. */
 export interface Sharer {
@@ -140,6 +151,37 @@ export const AROUND: readonly (readonly [number, number])[] = [
   [-1, -1],
 ];
 
+/**
+ * Where a brute pack's three brutes stand round its post, the leader first:
+ * within 2 tiles of it and 3 or more apart, a diagonal counting one. The
+ * first set, then it mirrored top to bottom, then turned a quarter each way.
+ * A brute pack takes only a post where one of the sets has all three tiles
+ * open in the post's pocket and clear of the tiles on or beside anything
+ * that stands there, and stands in the first such set (`PlateGround.brute`).
+ */
+export const BRUTE_SLOTS: readonly (readonly (readonly [number, number])[])[] = [
+  [
+    [0, -2],
+    [-2, 1],
+    [2, 1],
+  ],
+  [
+    [0, 2],
+    [-2, -1],
+    [2, -1],
+  ],
+  [
+    [-2, 0],
+    [1, -2],
+    [1, 2],
+  ],
+  [
+    [2, 0],
+    [-1, -2],
+    [-1, 2],
+  ],
+];
+
 /** The ground laying works over, worked out once per landing. */
 export interface PlateGround {
   readonly width: number;
@@ -153,6 +195,8 @@ export interface PlateGround {
   /** The tiles the dens, chests, piles, seams, shrines and wrecks stand on. */
   readonly things: readonly number[];
   readonly posts: readonly number[];
+  /** For each post a brute pack may take, the index of its set in BRUTE_SLOTS. */
+  readonly brute: ReadonlyMap<number, number>;
 }
 
 const grounds = new WeakMap<Landing, PlateGround>();
@@ -225,7 +269,23 @@ export function plateGround(landing: Landing): PlateGround {
     byPocket.set(d, mine);
     posts.push(i);
   }
-  const ground: PlateGround = { width: W, height: H, open, walk, level, things, posts };
+  const brute = new Map<number, number>();
+  for (const i of posts) {
+    const d = districtAt[i] as number;
+    const x = i % W;
+    const y = (i - x) / W;
+    const set = BRUTE_SLOTS.findIndex((slots) =>
+      slots.every(([dx, dy]) => {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) return false;
+        const j = ny * W + nx;
+        return onGround(j) && districtAt[j] === d && thing[j] === 0;
+      }),
+    );
+    if (set >= 0) brute.set(i, set);
+  }
+  const ground: PlateGround = { width: W, height: H, open, walk, level, things, posts, brute };
   grounds.set(landing, ground);
   return ground;
 }
@@ -289,8 +349,9 @@ const layingRng = (landing: Landing): Rng => createRng((landing.seed ^ 0x6c61792
  * order. Section 1's rules, step by step as plate.ts has them; see the file's
  * head. One thing is the simulation's own: when the map's own packs come to
  * one that does not fit what is left of the room, the next kinds of the order
- * are tried, so the plate stops short of its room only by less than the
- * smallest pack, or where no post is free.
+ * are tried, as they are for a brute pack with no post it may take (`spaced`),
+ * so the plate stops short of its room only by less than the smallest pack,
+ * or where no post is free.
  */
 export function layPlate(landing: Landing, sharers: readonly Sharer[]): Layout {
   const ground = plateGround(landing);
@@ -341,6 +402,41 @@ export function layPlate(landing: Landing, sharers: readonly Sharer[]): Layout {
   // laid on a post in the first round takes the post's level, and must not be
   // taken for the second round by it.
   const denNear = (p: Pack): boolean => denLevel.some((v) => Math.abs(v - p.due) <= NEAR);
+  // A brute pack's post has room for its three brutes (BRUTE_SLOTS) and no
+  // other pack's post within BRUTE_GAP, and no pack goes on a post that near
+  // a brute pack's.
+  const brutePosts: number[] = [];
+  const spaced = (t: number, kind: PackKind): boolean =>
+    kind === "brutes"
+      ? ground.brute.has(t) && ![...used].some((u) => chebyshev(W, u, t) <= BRUTE_GAP)
+      : !brutePosts.some((u) => chebyshev(W, u, t) <= BRUTE_GAP);
+  // Packs on posts in each pocket, so that laying spreads them over the
+  // pockets of their level before it fills any one.
+  const packsIn = new Map<number, number>();
+  // What stands on each side of the city's middle, across and down, for the
+  // tie after the pocket: a post whose two sides hold less goes first, so
+  // that a ring's pockets lying more on one side do not leave the other bare.
+  const cx = landing.city.x + (landing.city.width >> 1);
+  const cy = landing.city.y + (landing.city.height >> 1);
+  const sideStanding = [0, 0, 0, 0];
+  const sidesOf = (t: number): [number, number] => [
+    t % W < cx ? 0 : 1,
+    Math.floor(t / W) < cy ? 2 : 3,
+  ];
+  const stands = (t: number, monsters: number): void => {
+    for (const s of sidesOf(t)) sideStanding[s] = (sideStanding[s] as number) + monsters;
+  };
+  const sideKey = (t: number): number =>
+    sidesOf(t).reduce((sum, s) => sum + (sideStanding[s] as number), 0);
+  const at0 = (p: { x: number; y: number }): number => p.y * W + p.x;
+  for (const d of dens) stands(at0(d), monstersOf("elite"));
+  for (const g of guarded) stands(at0(g), monstersOf("guard"));
+  const take = (t: number, kind: PackKind): void => {
+    used.add(t);
+    packsIn.set(districtAt[t] as number, (packsIn.get(districtAt[t] as number) ?? 0) + 1);
+    if (kind === "brutes") brutePosts.push(t);
+    stands(t, monstersOf(kind));
+  };
 
   const place1 = (p: Pack): void => {
     const m = monstersOf(p.kind);
@@ -348,15 +444,24 @@ export function layPlate(landing: Landing, sharers: readonly Sharer[]): Layout {
     let bestKey = 0;
     if (left >= m) {
       for (const t of posts) {
-        if (used.has(t)) continue;
+        if (used.has(t) || !spaced(t, p.kind)) continue;
         const off = Math.abs((levelAt[t] as number) - p.level);
         if (off > NEAR) continue;
-        const key = off * 1_000_000 + (walk[t] as number) * 10_000 + t;
+        // The level, then the pocket with the fewest packs, then the sides of
+        // the city with less standing, then the walk, then the tile, each in a
+        // field of its own (a landing has fewer than 32,768 tiles).
+        const key =
+          (((off * 100 + Math.min(99, packsIn.get(districtAt[t] as number) ?? 0)) * 2_048 +
+            Math.min(2_047, sideKey(t))) *
+            32_768 +
+            (walk[t] as number)) *
+            32_768 +
+          t;
         if (best === -1 || key < bestKey) [best, bestKey] = [t, key];
       }
     }
     if (best !== -1) {
-      used.add(best);
+      take(best, p.kind);
       left -= m;
       p.where = "post";
       p.tile = best;
@@ -379,11 +484,11 @@ export function layPlate(landing: Landing, sharers: readonly Sharer[]): Layout {
     if ((denCount[den] as number) < 2 && left >= m) {
       let far1 = -1;
       for (const t of denPosts[den] as number[]) {
-        if (used.has(t)) continue;
+        if (used.has(t) || !spaced(t, p.kind)) continue;
         if (far1 === -1 || (walk[t] as number) > (walk[far1] as number)) far1 = t;
       }
       if (far1 !== -1) {
-        used.add(far1);
+        take(far1, p.kind);
         left -= m;
         p.tile = far1;
       }
@@ -423,21 +528,12 @@ export function layPlate(landing: Landing, sharers: readonly Sharer[]): Layout {
     usedIn.set(districtAt[t] as number, (usedIn.get(districtAt[t] as number) ?? 0) + 1);
   const own: LaidPack[] = [];
   const smallest = Math.min(...ORDER.map(([kind]) => monstersOf(kind)));
-  for (let k = nextInt(rng, ORDER.length); left >= smallest; k++) {
-    // The next of the order that fits what is left of the room.
-    let kind: PackKind | undefined;
-    for (let j = 0; j < ORDER.length && !kind; j++) {
-      const next = (ORDER[(k + j) % ORDER.length] as [PackKind, number])[0];
-      if (monstersOf(next) <= left) {
-        kind = next;
-        k += j;
-      }
-    }
-    if (!kind) break;
+  /** The free post a pack of `kind` takes, or -1. */
+  const ownPost = (kind: PackKind): number => {
     let best = -1;
     let bestKey = 0;
     for (const t of posts) {
-      if (used.has(t)) continue;
+      if (used.has(t) || !spaced(t, kind)) continue;
       const d = districtAt[t] as number;
       const key =
         Math.floor(((usedIn.get(d) ?? 0) * 1_000) / (postsIn.get(d) as number)) * 100_000_000 -
@@ -445,8 +541,24 @@ export function layPlate(landing: Landing, sharers: readonly Sharer[]): Layout {
         t;
       if (best === -1 || key < bestKey) [best, bestKey] = [t, key];
     }
-    if (best === -1) break;
-    used.add(best);
+    return best;
+  };
+  for (let k = nextInt(rng, ORDER.length); left >= smallest; k++) {
+    // The next of the order that fits what is left of the room and has a
+    // post: a brute pack with no post it may take gives its turn on.
+    let kind: PackKind | undefined;
+    let best = -1;
+    for (let j = 0; j < ORDER.length && !kind; j++) {
+      const next = (ORDER[(k + j) % ORDER.length] as [PackKind, number])[0];
+      if (monstersOf(next) > left) continue;
+      const t = ownPost(next);
+      if (t === -1) continue;
+      kind = next;
+      best = t;
+      k += j;
+    }
+    if (!kind) break;
+    take(best, kind);
     usedIn.set(districtAt[best] as number, (usedIn.get(districtAt[best] as number) ?? 0) + 1);
     left -= monstersOf(kind);
     own.push({

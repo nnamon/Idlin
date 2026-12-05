@@ -13,11 +13,15 @@ import {
 } from "./landing.ts";
 import {
   AROUND,
+  BRUTE_GAP,
+  BRUTE_SLOTS,
+  CAP,
   chebyshev,
   DEN_PACKS,
   DROP_CHANCE,
   dropChance,
   dropsFor,
+  gateOf,
   type LaidPack,
   layPlate,
   MEMBERS,
@@ -43,8 +47,10 @@ const SIZES: readonly (readonly [CitySize, SizeClass])[] = [
   [1, "large"],
   [2, "small"],
   [2, "medium"],
+  [2, "large"],
 ];
-const SEEDS = 20;
+// Ten landings of each size in the gate, twenty in the long run (IDLIN_LONG=1).
+const SEEDS = process.env.IDLIN_LONG === "1" ? 20 : 10;
 const smallest = Math.min(...ORDER.map(([kind]) => monstersOf(kind)));
 
 /** The crowds of the piece's test: two awake at the median's Arms, and the 15 and 150 plate.ts lays. */
@@ -118,7 +124,27 @@ describe("shares", () => {
   });
 });
 
-describe("laid on 20 landings of each size, for 2, 15 and 150 awake", () => {
+describe("the room, the dens' gate and the cap (docs/slice.md, section 1)", () => {
+  it("are 176 to 435, the room and 50 and two a citizen past 15 up to 650, and 700", () => {
+    const sizes = [
+      [112, 63],
+      [128, 72],
+      [144, 81],
+      [160, 90],
+      [176, 99],
+    ];
+    const rooms = sizes.map(([width, height]) => roomOf({ width, height } as Landing));
+    expect(rooms).toEqual([176, 230, 291, 360, 435]);
+    expect(rooms.map((r) => gateOf(r, 15))).toEqual([226, 280, 341, 410, 485]);
+    expect(rooms.map((r) => gateOf(r, 150))).toEqual([496, 550, 611, 650, 650]);
+    // Fewer than 15 awake is the room and 50; the gate leaves 50 under the cap for scouts.
+    expect(gateOf(230, 2)).toBe(280);
+    expect(gateOf(230, 16)).toBe(282);
+    expect(CAP - Math.max(...rooms.map((r) => gateOf(r, 1_000)))).toBe(50);
+  });
+});
+
+describe(`laid on ${SEEDS} landings of each size, for 2, 15 and 150 awake`, () => {
   for (const [city, size] of SIZES) {
     it(`city ${city}, ${size}`, () => {
       for (const [name, tiers] of Object.entries(crowdsOf(city))) {
@@ -141,7 +167,48 @@ describe("laid on 20 landings of each size, for 2, 15 and 150 awake", () => {
           expect(held.size, where).toBe(layout.standing.filter(onPost).length);
           for (const t of held) expect(layout.posts.includes(t), where).toBe(true);
 
-          // Posts: eight neighbours in the pocket, no other post of the pocket within 3.
+          // A brute pack's post has no other pack's post within BRUTE_GAP.
+          const onPosts = layout.standing.filter(onPost);
+          for (const b of onPosts.filter((p) => p.kind === "brutes"))
+            for (const q of onPosts)
+              if (q !== b) expect(chebyshev(W, b.tile, q.tile), where).toBeGreaterThan(BRUTE_GAP);
+          // And room for its three brutes: the first set of BRUTE_SLOTS whose
+          // tiles are open ground of the post's pocket, none on or beside a
+          // thing, within 2 of the post and 3 or more apart.
+          const thingNear = (t: number): boolean =>
+            ground.things.some((s) => chebyshev(W, s, t) <= 1);
+          const fits = (post: number, slots: readonly (readonly [number, number])[]): boolean =>
+            slots.every(([dx, dy]) => {
+              const x = (post % W) + dx;
+              const y = Math.floor(post / W) + dy;
+              const t = y * W + x;
+              return (
+                x >= 0 &&
+                y >= 0 &&
+                x < W &&
+                y < landing.height &&
+                ground.open[t] === true &&
+                (ground.walk[t] as number) >= 0 &&
+                landing.districtAt[t] === landing.districtAt[post] &&
+                !thingNear(t)
+              );
+            });
+          for (const b of onPosts.filter((p) => p.kind === "brutes")) {
+            const set = ground.brute.get(b.tile);
+            expect(set, where).toBe(BRUTE_SLOTS.findIndex((slots) => fits(b.tile, slots)));
+            const slots = BRUTE_SLOTS[set ?? 0] as readonly (readonly [number, number])[];
+            expect(fits(b.tile, slots), where).toBe(true);
+            for (const [m, [ax, ay]] of slots.entries()) {
+              expect(Math.max(Math.abs(ax), Math.abs(ay)), where).toBeLessThanOrEqual(2);
+              for (const [bx, by] of slots.slice(m + 1))
+                expect(
+                  Math.max(Math.abs(ax - bx), Math.abs(ay - by)),
+                  where,
+                ).toBeGreaterThanOrEqual(3);
+            }
+          }
+
+          // Posts: eight neighbours in the pocket, no other post of the pocket within POST_GAP.
           for (const p of layout.posts) {
             const d = landing.districtAt[p] as number;
             expect(d, where).toBeGreaterThan(0);

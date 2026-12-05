@@ -32,9 +32,7 @@
 // laying on generateLanding's maps, with the bubble's footprint as the yard,
 // open to every pocket beside it; there the pockets' levels, the dens, the
 // chests, the piles, the seams, the shrines and the wrecks are the
-// generator's. The generator cuts the sizes from before #523 until #532, so
-// --generator finds no map for these landings yet. The stand-ins do not
-// group a pocket's piles and seams.
+// generator's. The stand-ins do not group a pocket's piles and seams.
 //
 // The first city is laid at level 8 for a young crowd and the others at level
 // 23 for the slice's worked crowd (CROWDS below). --middle moves the crowd's
@@ -71,6 +69,30 @@ const DEN_PACKS = 60;
 const NEAR = 5; // levels a pack may be off its post's ground, or off its den's level
 const POST_GAP = 5; // a post has no other post within this many tiles
 const BRUTE_GAP = 8; // a brute pack's post has no other pack's post within this many tiles
+// Where a brute pack's three brutes stand round its post: 3 apart, within 2
+// of it, then mirrored and turned (laying.ts, BRUTE_SLOTS).
+const BRUTE_SLOTS: readonly (readonly (readonly [number, number])[])[] = [
+  [
+    [0, -2],
+    [-2, 1],
+    [2, 1],
+  ],
+  [
+    [0, 2],
+    [-2, -1],
+    [2, -1],
+  ],
+  [
+    [-2, 0],
+    [1, -2],
+    [1, 2],
+  ],
+  [
+    [2, 0],
+    [-1, -2],
+    [-1, 2],
+  ],
+];
 const WAKE = 9; // a pack goes for a citizen that comes within this many tiles of any of it
 const PAY_CAP = 500; // pay, in hundredths
 const GUARD = 4; // a chest's, a shrine's or a wreck's guard: three pack monsters and a brute
@@ -1070,6 +1092,8 @@ interface Field {
   /** The tick the black takes each tile, or the tick the front is at the bubble. */
   readonly takenAt: readonly number[];
   readonly posts: readonly number[];
+  /** The posts with room for a brute pack's three brutes. */
+  readonly brutable: ReadonlySet<number>;
   /** For each pocket, the pockets joined to it by a passage. */
   readonly links: readonly ReadonlySet<number>[];
   readonly standing: readonly FieldPack[];
@@ -1353,21 +1377,61 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
     if (posts.some((p) => district[p] === district[i] && cheb(p, i) <= POST_GAP)) continue;
     posts.push(i);
   }
+  // A brute pack takes only a post with room for its three brutes: one of
+  // BRUTE_SLOTS with every tile open ground of the post's pocket, none on or
+  // beside anything that stands.
+  const nearThing = new Uint8Array(N);
+  for (const t of things)
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const [x, y] = [(t % W) + dx, Math.floor(t / W) + dy];
+        if (x >= 0 && y >= 0 && x < W && y < H) nearThing[y * W + x] = 1;
+      }
+  const brutable = new Set(
+    posts.filter((t) =>
+      BRUTE_SLOTS.some((slots) =>
+        slots.every(([dx, dy]) => {
+          const [x, y] = [(t % W) + dx, Math.floor(t / W) + dy];
+          if (x < 0 || y < 0 || x >= W || y >= H) return false;
+          const j = y * W + x;
+          return onGround(j) && district[j] === district[t] && nearThing[j] === 0;
+        }),
+      ),
+    ),
+  );
   const used = new Set<number>();
   // A brute pack's post has no other pack's post within 8 tiles, so its three
   // brutes, 3 tiles apart within 2 of the post, have open ground round them.
   const brutePosts: number[] = [];
   const spaced = (t: number, kind: Kind): boolean =>
     kind === "B"
-      ? ![...used].some((u) => cheb(u, t) <= BRUTE_GAP)
+      ? brutable.has(t) && ![...used].some((u) => cheb(u, t) <= BRUTE_GAP)
       : !brutePosts.some((u) => cheb(u, t) <= BRUTE_GAP);
   // Packs on posts in each pocket, so laying spreads them over the pockets
   // before it fills any one: posts outnumber packs several times over.
   const packsIn: number[] = new Array(ground.pockets + 1).fill(0);
+  // What stands on each side of the city's middle, across and down, for the
+  // tie after the pocket: a post whose two sides hold less goes first, so the
+  // halves test holds on maps whose pockets of a level lie to one side.
+  const cx = ground.middle % W;
+  const cy = Math.floor(ground.middle / W);
+  const sideStanding = [0, 0, 0, 0]; // west, east, north, south
+  const sidesOf = (t: number): [number, number] => [
+    t % W < cx ? 0 : 1,
+    Math.floor(t / W) < cy ? 2 : 3,
+  ];
+  const stands = (t: number, monsters: number): void => {
+    for (const s of sidesOf(t)) sideStanding[s] = num(sideStanding, s) + monsters;
+  };
+  const sideKey = (t: number): number =>
+    sidesOf(t).reduce((sum, s) => sum + num(sideStanding, s), 0);
+  for (const t of dens) stands(t, 1);
+  for (const t of [...chests, ...shrines, ...wrecks]) stands(t, GUARD);
   const take = (t: number, kind: Kind): void => {
     used.add(t);
     packsIn[num(district, t)] = num(packsIn, num(district, t)) + 1;
     if (kind === "B") brutePosts.push(t);
+    stands(t, KINDS[kind].monsters);
   };
   const denPostsOf = (n: number): number[] => posts.filter((p) => district[p] === denPocket[n]);
 
@@ -1390,10 +1454,14 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
         if (used.has(t) || !spaced(t, p.kind)) continue;
         const off = Math.abs(levelAt(t) - p.level);
         if (off > NEAR) continue;
+        // The level, the pocket's packs, the sides, the walk and the tile, each
+        // in its own field of the key (a landing has under 32,768 tiles).
         const k =
-          off * 100_000_000_000 +
-          num(packsIn, num(district, t)) * 100_000_000 +
-          num(walk, t) * 100_000 +
+          (((off * 100 + Math.min(99, num(packsIn, num(district, t)))) * 2_048 +
+            Math.min(2_047, sideKey(t))) *
+            32_768 +
+            num(walk, t)) *
+            32_768 +
           t;
         if (best === -1 || k < bestKey) [best, bestKey] = [t, k];
       }
@@ -1478,7 +1546,7 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
         t;
       if (best === -1 || key < bestKey) [best, bestKey] = [t, key];
     }
-    // A brute pack with no post clear of 8 tiles gives its turn to the next.
+    // A brute pack with no post it may take gives its turn to the next.
     if (best === -1 && kind === "B") continue;
     if (best === -1) break;
     take(best, kind);
@@ -1754,6 +1822,7 @@ function lay(ground: Ground, spec: LandingSpec, crowd: Crowd, seed: number): Lan
     levelAt: Array.from({ length: N }, (_, i) => (onGround(i) ? levelAt(i) : -1)),
     takenAt: Array.from({ length: N }, (_, i) => takenAt(i)),
     posts,
+    brutable,
     links: pocketLinks(ground),
     standing: [
       ...packs.filter((p) => p.tile !== -1).map((p) => fieldPack(p, p.tile)),
@@ -2867,6 +2936,7 @@ function runPeace(field: Field, rule: DenRule): PeaceResult {
       const free = field.posts.filter(
         (post) =>
           !held.has(post) &&
+          (pack.kind !== "B" || field.brutable.has(post)) &&
           nineClear(post, t) &&
           allowed(d, pack, post, t) &&
           !citizens.some(

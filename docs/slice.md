@@ -19,10 +19,12 @@ simulation is built too: section 1's packs, shares, posts and dens laid at
 legs-plant from the citizens awake, the room and the map's own packs, the
 dens' clocks, pay, keeping to the pocket, 4-tick steps, and `pack_*` and
 `den_*` with Deckhand's pack and den rules (`packages/sim/src/laying.ts`
-and `packs.ts`, decision 0041); nothing of it is drawn yet. What is built
-there is section 1 from before #523: the room by 180 tiles, posts 3 apart,
-the wake at 6, the dens' gate at the room and 50 and the farthest free
-post, until #532 and #534 build this page's. Citizens have
+and `packs.ts`, decision 0041); nothing of it is drawn yet. The generator
+cuts section 1's six landings, and the room, the cap, the dens' gate, posts
+5 apart with brute packs 8 clear, the laying's ties and where a den's pack
+comes up are this page's (#532). The wake is still 6 tiles and a laid
+monster's reach 1, and the body distances and the gather depth are as
+before #523, until #534. Citizens have
 plan.md's hitpoints at their Hitpoints level. Every rate
 is arithmetic from a rule on this page; section 11 names the piece that
 tests the rule.
@@ -159,15 +161,17 @@ art.md's Growth table (section 7) has the city on its legs and the yard as
 parts of the frame and the map.
 
 **What the slice builds.** City sizes 1 and 2 and their six landings, from
-112 by 63 to 176 by 99, with the generator's 4,096-tile limit gone (#532).
-The works, so a city left running becomes the second city in about seven
-hours. Left for after the slice (#418): city sizes 3 and 4. A tick has been
-timed with 150 citizens and 700 monsters on 120 by 80 (plan.md, section
-2.4), not on the new sizes, so #532 times one with the plate at its cap on
-144 by 81 and on 176 by 99 before they are rolled. If 160 by 90 or 176 by
-99 is over the roadmap's 4 ms mean or 25 ms worst tick, the second city
-rolls its small landing only until it is not, and if 144 by 81 is over,
-both cities roll nothing larger than 128 by 72 (section 9).
+112 by 63 to 176 by 99; the generator cuts any size up to 184 by 104. The
+works, so a city left running becomes the second city in about seven
+hours. Left for after the slice (#418): city sizes 3 and 4. A tick with 150
+citizens and 700 monsters, all of them hunting, takes 2.3 to 2.9 ms on
+average and 11.4 ms at worst on maps of 144 by 81 to 176 by 99, and on the
+landings themselves, with 150 citizens and the plate held at its gate,
+2.0 to 3.3 ms and 12.4 ms (plan.md, section 2.4), so both cities roll all
+three of their landings against the roadmap's 4 ms mean and 25 ms worst
+tick. Were a size over that bar, the second city would roll its small
+landing only until it was not, and both cities nothing larger than 128 by
+72 were 144 by 81 over it (section 9).
 
 ### What a landing holds
 
@@ -178,27 +182,29 @@ fifth of what there was, and a screen of ground has quiet ground in it.
 
 | Landing   | Dens | Chests | Shrines | Wrecks | Scrap piles | Seams | Pockets | Posts | Longest walk from the ramp |
 | --------- | ---: | -----: | ------: | -----: | ----------: | ----: | ------: | ----: | -------------------------: |
-| 112 by 63 |    2 |      1 |       1 |      0 |          14 |    10 |      11 |   146 |                       48 s |
-| 128 by 72 |    3 |      2 |       1 |      1 |          18 |    13 |      13 |   199 |                       54 s |
-| 144 by 81 |    4 |      2 |       1 |      1 |          23 |    16 |      17 |   256 |                       62 s |
-| 160 by 90 |    5 |      3 |       2 |      1 |          28 |    20 |      21 |   306 |                       64 s |
-| 176 by 99 |    6 |      3 |       2 |      1 |          34 |    24 |      25 |   384 |                       68 s |
+| 112 by 63 |    2 |      1 |       1 |      0 |          14 |    10 |      11 |   133 |                       46 s |
+| 128 by 72 |    3 |      2 |       1 |      1 |          18 |    13 |      13 |   185 |                       51 s |
+| 144 by 81 |    4 |      2 |       1 |      1 |          23 |    16 |      17 |   235 |                       59 s |
+| 160 by 90 |    5 |      3 |       2 |      1 |          28 |    20 |      21 |   289 |                       63 s |
+| 176 by 99 |    6 |      3 |       2 |      1 |          34 |    24 |      25 |   359 |                       68 s |
 
 Dens are one for each 3,000 tiles, to the nearest. Chests are one for each
 5,000 and shrines one for each 9,000, to the nearest and one at least.
 Wrecks are one for each 9,000, rounded down. Scrap piles are one for each
 500 tiles and seams one for each 700, rounded down. A pocket's piles stand
-together, within 3 tiles of each other, and so do its seams. A landing also
-gets one den and one chest more for each 15 citizens awake, rounded up, and
-one den more again if none stands near its own level ("A den at the
-landing's level", below), which with 15 awake is nearly every landing.
+together, within 3 tiles of its first pile, and so do its seams. A landing
+also gets one den and one chest more for each 15 citizens awake, rounded
+up, and one den more again if none stands near its own level ("A den at
+the landing's level", below), which with 15 awake is every landing but
+the first city's large.
 Pockets are about one for each 600 tiles besides the yard and the rim
-(art.md, section 8). The pockets, posts and walks are medians over 100
-stand-ins with 15 awake; on 144 by 81 they are the first city's, and the
-second city's there has 17 pockets, 251 posts and a walk of 60 s. The walk
-is unloaded, and a full bag makes it half as long again. They are estimates
-until #532 cuts the generator's maps at these sizes and prints them again
-(`plate.ts --generator`).
+(art.md, section 8), and the generator cuts the same number on every seed.
+The posts and walks are medians over 100 of the generator's maps with 15
+awake (`plate.ts --generator`); on 144 by 81 they are the first city's, and
+the second city's there has 231 posts and a walk of 57 s. The stand-ins
+`plate.ts` builds without `--generator` give 146, 199, 256, 306 and 384
+posts and walks of 48, 54, 62, 64 and 68 s, within a tenth of these. The
+walk is unloaded, and a full bag makes it half as long again.
 
 What stands at legs-plant is the landing's **room**: 15 monsters for each
 600 tiles, rounded down: 176, 230 and 291 on the first city's landings and
@@ -222,13 +228,13 @@ citizen.
 landings by the rules of this section and prints every number in it. It
 builds stand-ins for every size, cut the way the generator cuts its maps,
 with the yard as the bubble and open to every pocket beside it. The
-generator (`packages/sim/src/landing.ts`) cuts the five landings this page
-had before #523, 52 by 30 to 80 by 45, with the yard as the bubble's
-rounded footprint and open; it sets the pockets' levels, aims the dens and
-stands the chests, piles, seams, shrines and wrecks by the rules below, and
-lists the wall's stations. #532 gives it the six landings above.
-`--generator` lays its maps by the same rules. The commands are under the
-fairness table.
+generator (`packages/sim/src/landing.ts`) cuts the six landings above, and
+any size up to 184 by 104, with the yard as the bubble's rounded footprint
+and open; it sets the pockets' levels, aims the dens and stands the
+chests, piles, seams, shrines and wrecks by the rules below, and lists the
+wall's stations. `--generator` lays its maps by the same rules, and
+`packages/sim/src/laying.ts` lays the simulation's by them. The commands
+are under the fairness table.
 
 **Pockets.** The generator cuts the map into districts joined by passages,
 and a walk leaves a district only through one of its passages. The city
@@ -339,9 +345,12 @@ monsters walk in from the gaps and out of the black.
   hold a swarm at three fodder to a tile, so three tiles of open ground, a
   citizen's height at 14.4 px a tile, lie between two packs' squares, as
   art.md asks (section 6). A brute pack's three brutes stand 3 tiles or more
-  apart, within 2 tiles of its post, and it goes only on a post with no
-  other pack's post within 8 tiles; once it stands there, no other pack goes
-  on a post within 8 of it. Posts outnumber what stands several times over
+  apart, within 2 tiles of its post: at (0, -2), (-2, 1) and (2, 1) from it,
+  or that set mirrored top to bottom, or turned a quarter either way, the
+  first of the four whose tiles are all open ground of the post's pocket
+  and none on or beside anything that stands. It goes only on a post with
+  such a set and no other pack's post within 8 tiles; once it stands there,
+  no other pack goes on a post within 8 of it. Posts outnumber what stands several times over
   (146 to 384 posts at the median for rooms of 176 to 435), so the spacing
   costs the room nothing: every stand-in stands its room, or within 13 of
   it.
@@ -350,12 +359,17 @@ monsters walk in from the gaps and out of the black.
   that no den could take, because no den is within 5 levels of it; in the
   second they do the same with the rest. A pack goes on the free post whose
   ground level is nearest its own (then the one in the pocket with the
-  fewest packs on posts, then the one nearer the ramp by the walk, then the
-  lower tile number), if that is within 5 levels and the pack fits in the
-  room that is left, and it takes that post's ground level. With posts
-  several times the packs, the pocket comes before the ramp so that the
-  packs spread over the pockets of their level and do not all stand on the
-  ramp's side of the city. A pack
+  fewest packs on posts, then the one whose sides of the city hold fewer
+  monsters, then the one nearer the ramp by the walk, then the lower tile
+  number), if that is within 5 levels and the pack fits in the room that is
+  left, and it takes that post's ground level. A post's sides are the half
+  of the map it is in, cut down through the middle of the hull, and the
+  half cut across; what they hold is everything standing so far, the dens'
+  elites and the guards among it. With posts several times the packs, the
+  pocket comes before the ramp so that the packs spread over the pockets of
+  their level and do not all stand on the ramp's side of the city, and the
+  sides come next so that a ring whose pockets lie more on one side does
+  not leave the other bare (the halves test, "The floor holds"). A pack
   that gets no post goes into a den within 5 levels of it whose pocket has a
   post, the one holding the fewest monsters (then the lower den number), and
   keeps its own level. A den holds 60 packs at most. A pack neither can take
@@ -405,8 +419,9 @@ monsters walk in from the gaps and out of the black.
     5 levels of the pack and none of whose nine tiles the black holds. A
     post is **free** for it while no pack holds it and no citizen stands
     on the post or the eight tiles round it, or beside any of them; for a
-    brute pack it is free only with no held post within 8 tiles, and for
-    any pack only with no brute pack's post within 8 (Posts, above);
+    brute pack it is free only with no held post within 8 tiles and its
+    brutes' three tiles empty, with no citizen beside them, and for any
+    pack only with no brute pack's post within 8 (Posts, above);
   - while the den owes a pack, it lets the next one out, in the order they
     were laid into it, on the first tick that a post in its reach is free
     and the plate holds fewer than its gate (410 on 160 by 90 with 15
@@ -499,11 +514,13 @@ monsters walk in from the gaps and out of the black.
   no den that still has a post with the den standing in it, the one whose
   level is nearest the landing's, on the clear tile nearest the yard that
   leaves the pocket a post (then the lower tile number). With 15 awake it
-  adds one on nearly every landing of the slice:
-  the second city's own dens stand at 31 and over and its near den at 7 or
-  8, and the first city's at 15 and over with its near den at 2 to 4. With
-  150 awake the roster's own dens already stand at the landing's level and
-  it adds none. Without it the median's packs that find no post are not
+  adds one on every landing of the slice but the first city's large: the
+  second city's own dens stand at 32 and over and its near den at 7, and
+  the first city's at 15 and over with its near den at 2. On 144 by 81 the
+  first city's ring 3 has three levels for its four dens, so the fourth is
+  spread to ring 2 and already stands at the landing's level. With 150
+  awake the roster's own dens already stand at the landing's level and it
+  adds none. Without it the median's packs that find no post are not
   laid at all, the laid part pays more for them, and once ring 2's posts
   are cleared the median has nothing to refill from: on 68 by 38
   at 15 the tier at Arms 23 had nothing in its range for a third of the
@@ -611,14 +628,14 @@ times, 40 twice and 58 once) and one of 150 (30 at Arms 6, 90 at 23, 20 at
 
 | Awake | Arms | Citizens | Share, monsters | Standing | In dens | Laid |  Pay | Paid | Walk to its packs |
 | ----: | ---: | -------: | --------------: | -------: | ------: | ---: | ---: | ---: | ----------------: |
-|    15 |    6 |        2 |              54 |       23 |      29 |  95% | 1.05 | 100% |            10.8 s |
-|    15 |   23 |       10 |              62 |       25 |      29 |  85% | 1.18 | 100% |            26.8 s |
-|    15 |   40 |        2 |             108 |        8 |     101 | 100% | 1.00 | 100% |            36.4 s |
-|    15 |   58 |        1 |             157 |       14 |     139 |  98% | 1.02 | 100% |            43.6 s |
-|   150 |    6 |       30 |              54 |        4 |      27 |  54% | 1.86 | 100% |            12.4 s |
-|   150 |   23 |       90 |              62 |        1 |      40 |  67% | 1.50 | 100% |            26.4 s |
-|   150 |   40 |       20 |             108 |        1 |      49 |  44% | 2.25 | 100% |            35.6 s |
-|   150 |   58 |       10 |             157 |        2 |      94 |  58% | 1.72 | 100% |            41.2 s |
+|    15 |    6 |        2 |              54 |       23 |      29 |  95% | 1.05 | 100% |            11.2 s |
+|    15 |   23 |       10 |              62 |       25 |      29 |  85% | 1.18 | 100% |            27.6 s |
+|    15 |   40 |        2 |             108 |        8 |     101 | 100% | 1.00 | 100% |            37.2 s |
+|    15 |   58 |        1 |             157 |       14 |     139 |  97% | 1.03 | 100% |            44.4 s |
+|   150 |    6 |       30 |              54 |        4 |      27 |  53% | 1.86 |  99% |            12.4 s |
+|   150 |   23 |       90 |              62 |        1 |      40 |  67% | 1.50 | 100% |            28.0 s |
+|   150 |   40 |       20 |             108 |        1 |      49 |  44% | 2.25 | 100% |            36.0 s |
+|   150 |   58 |       10 |             157 |        2 |      94 |  58% | 1.72 | 100% |            42.0 s |
 
 The monster columns are means for one citizen of the tier: what stood on a
 post at legs-plant (laid there or one of a den's first two) and what waited
@@ -628,17 +645,21 @@ each laid monster paid on average, with pay held at 5. Paid is Laid times
 Pay: the part of the tier's shares its laid monsters pay out if all of them
 are killed. It falls short of 100% where a share was laid under a fifth, so
 its pay was held at 5, or had nothing laid at all; on this landing that was
-28 of the 3,000 Arms-6 shares at 150 held at 5 and one with nothing laid,
-which rounds to 100%. The walk is the median from the ramp to the tier's
+35 of the 3,000 Arms-6 shares at 150 held at 5 and one with nothing laid,
+which takes that tier to 99%. The walk is the median from the ramp to the tier's
 packs on posts, unloaded. Everything a tier is due is laid at about full
 pay at 15; at 150 most of each share waits in the dens, as it did at the
-old sizes, and the room being smaller only moves more of it there. The
-commands:
+old sizes, and the room being smaller only moves more of it there. On the
+generator's maps (`--generator`) every tier of both crowds is paid 100% on
+all six landings, and at 15 every share is laid whole at a pay of 1.00,
+since the generator stands a den at the landing's level where these
+stand-ins have none; a tier's walk to its packs there is within 6 seconds
+of the stand-ins'. The commands:
 
 ```sh
 docker compose run --rm dev node packages/sim/scripts/plate.ts              # the slice's six landings, on stand-ins
 docker compose run --rm dev node packages/sim/scripts/plate.ts --middle 30  # the same, with the tier between the median and the strongest at Arms 30
-docker compose run --rm dev node packages/sim/scripts/plate.ts --generator  # the generator's maps (the old sizes until #532)
+docker compose run --rm dev node packages/sim/scripts/plate.ts --generator  # the same, on the generator's maps
 docker compose run --rm dev node packages/sim/scripts/plate.ts --few        # a roster of two at Arms 23
 docker compose run --rm dev node packages/sim/scripts/plate.ts --growth     # the six landings, their frame and what each holds
 docker compose run --rm dev node packages/sim/scripts/plate.ts --pace       # levels, drops, the siege and the works
@@ -648,10 +669,10 @@ docker compose run --rm dev node packages/sim/scripts/plate.ts --map 2m 7   # on
 ```
 
 **The floor holds.** On that landing 359 monsters stand at legs-plant at the
-median with 15 awake (347 to 360 over the 100 landings) and 359 with 150
+median with 15 awake (337 to 360 over the 100 landings) and 359 with 150
 (357 to 360), against a room of 360. Cut in half through the city, across
-or down, the smaller half holds 37% of them at the median at 15 and at
-150, and under a fifth on 1 and 3 of the 100. At 15 about 680 more wait in
+or down, the smaller half holds 45% of them at the median at 15 and 43% at
+150, and under a fifth on 1 and 4 of the 100. At 15 about 680 more wait in
 the 6 dens, and the dens owe them over the six minutes to 9:00. A den holds
 13 packs at the median, and the median clock owes one every 27 seconds. At
 150 about 6,300 wait in 15 dens, nineteen parts in twenty of what is laid:
@@ -659,18 +680,19 @@ most of the fighting at 150 comes out of dens, a pack every 5 seconds from
 each. These stand-ins have no den at the landing's level; the generator's
 landings get one at 15 (above).
 
-The halves test is weaker on the smaller landings at 15 awake. With a few
+The halves test is weakest on the smaller landings at 15 awake. With a few
 dozen packs standing and each laid on ground of its own level, a ring's
-pockets often lie more on one side. The smaller half holds 30% to 34% at the
-median on the first city's landings and the second's small, and under a
-fifth on 15, 8, 8 and 10 of the 100 (112 by 63, 128 by 72, 144 by 81, and
-144 by 81 for the second city); 160 by 90 and 176 by 99 have it on 1 and 0.
-At the old sizes, with every post filled, it was under a fifth on none.
-The least over the 100 is 6% on 112 by 63 and 2% on the second city's 144
-by 81: on those stand-ins nearly everything standing at legs-plant is on
-one side of the city. #532 runs it on the generator's maps, and if it
-still falls under a fifth there, the laying breaks its next tie by the
-side of the city with less standing.
+pockets often lie more on one side. Before the laying broke its ties by
+the sides of the city ("Laying out", above), the generator's maps had the
+smaller half under a fifth on 5, 12, 5 and 5 of 100 on the first city's
+landings and the second's small. With that tie, the generator's maps hold
+38% to 47% in the smaller half at the median at 15 awake and 40% to 46% at
+150, and fall under a fifth on 2, 1, 0, 1, 0 and 0 of 100 at 15 (112 by 63
+to 176 by 99, the second city's 144 by 81 fourth) and on none at 150; the
+least is 16%, on 112 by 63. On the stand-ins it is 39%
+to 45% at the median at 15 and under a fifth on 3, 1, 1, 2, 1 and 1 of
+100. At the old sizes, with every post filled, it was under a fifth on
+none.
 
 **The peace at the new sizes.** `plate.ts --peace` on 20 stand-ins of each
 landing, under the dens' rules of this page, gives what each tier earns by
@@ -683,21 +705,23 @@ every citizen, which decision 0045 chose on the old sizes, and the free
 post nearest the mouth with no citizen within the wake of where the pack
 will stand, which this page now has. Tiers in the order of the crowds
 above (Arms 3, 8 and 15 on the first city, 6, 23, 40 and 58 on the
-second):
+second). The rows at 15 are run with the laying's tie by the sides of the
+city; the rows at 150 are #539's, run with the gate at the room and 50
+before that tie, which `plate.ts` no longer lays with:
 
 | Landing, awake          | Farthest post: earned by the march |     Lowest | Nearest the mouth, clear of the wake |     Lowest |
 | ----------------------- | ---------------------------------- | ---------: | ------------------------------------ | ---------: |
-| 112 by 63, 15           | 74%, 79%, 125%                     | 187 (106%) | 78%, 99%, 148%                       |   87 (49%) |
+| 112 by 63, 15           | 74%, 82%, 117%                     | 192 (109%) | 75%, 101%, 148%                      |   71 (40%) |
 | 112 by 63, 150          | 47%, 49%, 58%                      | 209 (119%) | 58%, 62%, 71%                        | 207 (118%) |
-| 128 by 72, 15           | 74%, 81%, 119%                     |  219 (95%) | 78%, 104%, 135%                      |  104 (45%) |
+| 128 by 72, 15           | 76%, 80%, 130%                     |  212 (92%) | 85%, 103%, 137%                      |   96 (42%) |
 | 128 by 72, 150          | 44%, 46%, 77%                      | 263 (114%) | 66%, 71%, 95%                        | 258 (112%) |
-| 144 by 81, 15           | 63%, 74%, 121%                     |  239 (82%) | 71%, 94%, 145%                       |  141 (48%) |
+| 144 by 81, 15           | 67%, 75%, 121%                     |  244 (84%) | 74%, 95%, 139%                       |  159 (55%) |
 | 144 by 81, 150          | 40%, 45%, 57%                      | 324 (111%) | 73%, 87%, 99%                        | 317 (109%) |
-| 144 by 81, 15 (city 2)  | 93%, 90%, 93%, 59%                 |  223 (77%) | 98%, 97%, 97%, 60%                   |  183 (63%) |
+| 144 by 81, 15 (city 2)  | 92%, 89%, 93%, 59%                 |  214 (74%) | 98%, 95%, 97%, 60%                   |  197 (68%) |
 | 144 by 81, 150 (city 2) | 44%, 37%, 39%, 35%                 | 328 (113%) | 52%, 48%, 47%, 42%                   | 326 (112%) |
-| 160 by 90, 15           | 97%, 73%, 80%, 51%                 | 384 (107%) | 104%, 94%, 83%, 54%                  |  313 (87%) |
+| 160 by 90, 15           | 95%, 76%, 81%, 50%                 | 384 (107%) | 104%, 93%, 83%, 54%                  |  311 (86%) |
 | 160 by 90, 150          | 33%, 30%, 32%, 33%                 | 399 (111%) | 40%, 38%, 38%, 42%                   | 396 (110%) |
-| 176 by 99, 15           | 98%, 75%, 79%, 50%                 |  419 (96%) | 106%, 89%, 83%, 60%                  |  340 (78%) |
+| 176 by 99, 15           | 98%, 73%, 80%, 50%                 | 437 (100%) | 106%, 87%, 83%, 59%                  |  344 (79%) |
 | 176 by 99, 150          | 47%, 40%, 40%, 40%                 | 470 (108%) | 63%, 61%, 57%, 53%                   | 466 (107%) |
 
 On the old sizes with the farthest post, 80 by 45 earned 110%, 111%, 89%
@@ -709,7 +733,7 @@ post nearest the mouth that no citizen is within the wake of keeps a pack
 from coming up beside or on anyone, which is what the farthest post was
 for, and shortens the walk: every tier on every landing earns more by the
 march with it, at both crowds. At 15 the plate gets thinner late in the
-peace, 45% to 87% of the room at its lowest, because the crowd kills what
+peace, 40% to 86% of the room at its lowest, because the crowd kills what
 was laid for it and the dens are empty by the march on every landing;
 nobody in these runs is left with nothing to fight, since a citizen with
 nothing in range waits at a den by Deckhand's rule. The dens' clocks are
@@ -724,27 +748,34 @@ room and 50 leaves 2.3 to 3.2 monsters on the plate for each citizen on
 those landings, where 80 by 45 left 4.3 (650 for 150), and the plate sits
 at the gate all peace, so the citizens are waiting on the dens. The walk
 is not what holds it back: with the gate raised, the same walk pays the
-median tier 79% to 93% (below). So the gate grows with the roster: the
+median tier 79% to 91% (below). So the gate grows with the roster: the
 room and 50, two more for each citizen awake past 15, and 650 at most. At
 15 it is the room and 50 as before and nothing in the table above moves.
 At 150, with this page's pick:
 
 | Landing, 150 awake | Gate | Earned by the march | Standing at 4:00, 6:00, 8:00 |     Lowest | Left in the dens at the march |
 | ------------------ | ---: | ------------------- | ---------------------------- | ---------: | ----------------------------: |
-| 112 by 63          |  496 | 87%, 104%, 120%     | 492, 375, 283                | 221 (126%) |                             0 |
-| 128 by 72          |  550 | 83%, 104%, 126%     | 547, 500, 326                | 304 (132%) |                             0 |
-| 144 by 81          |  611 | 84%, 102%, 119%     | 608, 603, 457                | 406 (140%) |                             0 |
-| 144 by 81 (city 2) |  611 | 84%, 93%, 82%, 56%  | 609, 606, 607                | 587 (202%) |                           711 |
-| 160 by 90          |  650 | 74%, 79%, 73%, 50%  | 648, 648, 649                | 630 (175%) |                         1,103 |
-| 176 by 99          |  650 | 83%, 90%, 82%, 66%  | 649, 643, 647                | 628 (144%) |                           554 |
+| 112 by 63          |  496 | 88%, 104%, 122%     | 492, 423, 284                | 237 (135%) |                             0 |
+| 128 by 72          |  550 | 85%, 103%, 125%     | 547, 490, 340                | 287 (125%) |                             0 |
+| 144 by 81          |  611 | 83%, 103%, 120%     | 607, 605, 415                | 393 (135%) |                             0 |
+| 144 by 81 (city 2) |  611 | 82%, 91%, 82%, 56%  | 613, 608, 607                | 585 (201%) |                           634 |
+| 160 by 90          |  650 | 74%, 79%, 73%, 50%  | 650, 648, 647                | 629 (175%) |                         1,145 |
+| 176 by 99          |  650 | 81%, 88%, 81%, 62%  | 649, 646, 647                | 627 (144%) |                           656 |
 
-The second city's tiers earn 50% to 93% where they earned 38% to 63%. The
-strongest tier stays near its figure at 15 (50% to 66%, against 54% to
+On 20 of the generator's maps (`--peace --generator`), with this page's
+rules, 128 by 72 earns 72%, 104% and 143% at 15 and 88%, 103% and 126% at
+150, and 160 by 90 earns 111%, 87%, 86% and 55% at 15 and 74%, 80%, 79%
+and 51% at 150. That is within 7 points of the stand-ins' figures in these
+two tables but for the newcomers on 128 by 72 at 15, 13 points under; at
+150 the plate's lowest is 238 (103%) and 628 (174%).
+
+The second city's tiers earn 50% to 91% where they earned 38% to 63%. The
+strongest tier stays near its figure at 15 (50% to 62%, against 54% to
 60%), as it did on 80 by 45: the scripted crowd fights bare, and a bare
 citizen at Arms 58 needs 390 seconds to kill its share alone, against 340
 from ramp-down to 9:00, at either roster. Against 80 by 45 at 150, the
-weakest tier earns 74% to 84% where it earned 86%, the median tier 79% to
-93% where it earned 104%, and the tier at Arms 40 73% to 82% where it
+weakest tier earns 74% to 82% where it earned 86%, the median tier 79% to
+91% where it earned 104%, and the tier at Arms 40 73% to 82% where it
 earned 78%. On the first city's landings the dens are
 empty before the march and every tier earns 83% or more. The siege pays
 the rest of a share up to its weight (below). Two other gates were run:
@@ -758,9 +789,9 @@ estimate's flow.
 **What the gate puts on screen at 150.** On the second city's landings
 the plate stands at 605 to 650 monsters from 4:00 to 8:00, about 75 to 80
 packs at the order's 8.1 monsters a pack, where the room and 50 held 340
-to 485. On the first city's it stands at 490 to 610 from ramp-down to
-5:00 and falls to 280 to 460 by 8:00 as the dens empty:
-on the medium, about 67 packs at 4:00 and 40 at 8:00, against the 28 the
+to 485. On the first city's it stands at 485 to 610 from ramp-down to
+5:00 and falls to 300 to 475 by 8:00 as the dens empty:
+on the medium, about 68 packs at 4:00 and 42 at 8:00, against the 28 the
 art director signed at legs-plant. At 15 nothing changes. How that many
 reads on one screen is the art director's to judge, at #531's still of
 the peace with 150 out and in the look passes of the builds.
@@ -1139,8 +1170,11 @@ that tier and the strongest are paid 98% or more at 15 awake and at 150 on
 the second city's small and medium stand-ins; the least is the tier
 between at Arms 30 at 150 on 160 by 90, 98%. At the old sizes the least
 was 84%. Posts are no longer short, so a share that finds no post at its
-level goes into a den at its level and is paid at its whole weight. The
-same on the generator's maps is #532's to print.
+level goes into a den at its level and is paid at its whole weight. On the
+generator's maps of all three of the second city's landings (`--generator
+--middle 30` and `50`) every tier is paid 96% or more: the least is the
+tier at Arms 50 at 150 on 176 by 99, 96%, and the tier at Arms 30 at 150
+on 160 by 90 and 176 by 99 is paid 98%.
 
 **The other landings.** Every tier is paid 100% at 15 awake and at 150 on
 the stand-ins of all six landings: the second city's laid at level 23 for
@@ -1164,12 +1198,12 @@ pocket of one level holds only its own posts, so what carries a tier
 between the median and the strongest is a den at its level: with the
 size's own dens aimed at ring 3's steps, every such level has one within 5.
 The strongest citizen's packs are where its citizen is: of the hour-100
-citizen's share, 21.3 monsters are due at 65 or more and 22.2 are laid at
-65 or more on the second city's medium landing at 15 awake, at the
-median, because its packs 5 over take the far pockets' level, so the T1
-figures in 3.2, which count only the monsters due there, are a floor.
-These are estimates from the rules as written here, on stand-ins, and #532
-and #534 measure them on the generator's maps and in the simulation.
+citizen's share, 21.3 monsters are due at 65 or more and 22.1 are laid at
+65 or more on the second city's medium stand-ins at 15 awake, at the
+median, because its packs 5 over take the far pockets' level, and 21.3 on
+the generator's maps, so the T1 figures in 3.2, which count only the
+monsters due there, hold. These are estimates from the rules as written
+here, and #534 measures them in the simulation.
 
 ### The horde
 
@@ -2838,11 +2872,11 @@ Known to be thin:
   nothing. With a level a pocket and the size's dens aimed at ring 3's
   steps, section 1's runs at the new sizes pay every tier 93% or more at 15
   awake and at 150 on stand-ins. What is short is time: by the march the
-  median tier earns 89% to 104% of its share at 15, and at 150, with the
-  dens' gate growing with the roster, 102% to 104% on the first city's
-  landings and 79% to 93% on the second city's ("Pay at 150, and the
-  gate"). A citizen paid 89% from level 30 to 50
-  takes about 46 hours over a climb plan.md's table gives 41, about a level
+  median tier earns 87% to 103% of its share at 15, and at 150, with the
+  dens' gate growing with the roster, 103% to 104% on the first city's
+  landings and 79% to 91% on the second city's ("Pay at 150, and the
+  gate"). A citizen paid 88% from level 30 to 50
+  takes about 47 hours over a climb plan.md's table gives 41, about a level
   short at hour 100; one in a full city on the second city's landings that
   earns four fifths of its share in the peace takes longer still, and the
   siege pays some of it back. #534 measures it in the simulation.
@@ -2852,14 +2886,15 @@ Known to be thin:
   at 58 stand at 59, where fodder takes two blows.
 - At 15 awake the first city's crowd kills what was laid for it before the
   march. With the den's pack coming up nearest the mouth, the plate's
-  lowest from 4:00 to 8:00 is 74, 93 and 142 on its three landings, 40% to
-  49% of the room, and the dens are empty by the march. Nobody is left with
+  lowest from 4:00 to 8:00 is 89, 104 and 169 on its three landings, 45% to
+  58% of the room, and the dens are empty by the march. Nobody is left with
   nothing to fight in the estimate, but the plate thins late in the peace.
   Laying one and a half times the share is the next thing to try if the
   hour's capture of the first city's peace reads bare.
-- The halves test at 15 awake falls under a fifth on 8 to 15 stand-ins of
-  100 on the first city's landings and the second's small (section 1, "The
-  floor holds"). #532 checks it on the generator's maps.
+- The halves test at 15 awake still falls under a fifth on 1 or 2 of 100
+  of the generator's maps of the first city's small and medium landings
+  and the second's small, with the laying's tie by the sides of the city
+  (section 1, "The floor holds").
 - At 150 most of the fighting comes out of dens: nineteen parts in twenty
   of what is laid on the second city's medium landing waits inside one at
   legs-plant and comes out on its clock, a pack every 5 seconds from each,

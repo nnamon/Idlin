@@ -216,14 +216,11 @@ describe("the deck and the landing", () => {
         }
   });
 
-  it("draws the second city small and medium landings only, cut to its 15 by 6 hull", () => {
-    const drawn = (size: 1 | 2): Set<string> => {
-      const rng = createRng(7);
-      return new Set(Array.from({ length: 300 }, () => drawLanding(rng, size).size));
-    };
-    expect(drawn(1)).toEqual(new Set(SIZE_CLASSES));
-    expect(drawn(2)).toEqual(new Set(["small", "medium"]));
-    for (const size of ["small", "medium"] as const) {
+  it("draws all three classes of landing, and cuts each for the second city to its 15 by 6 hull", () => {
+    const rng = createRng(7);
+    const drawn = new Set(Array.from({ length: 300 }, () => drawLanding(rng).size));
+    expect(drawn).toEqual(new Set(SIZE_CLASSES));
+    for (const size of SIZE_CLASSES) {
       const input = { seed: 4, size, biome: "meadow" as const, level: 1 };
       expect(landingFor(2, input).city).toMatchObject({ width: 15, height: 6 });
       expect(landingFor(1, input).city).toMatchObject({ width: 13, height: 6 });
@@ -263,20 +260,21 @@ describe("the deck and the landing", () => {
 
   // At the default margin everyone is home and still well before the lift. At
   // margin 0 the crowd turns back at the last moment, so citizens are still
-  // walking about the deck when it lifts. City seed 5 lands on the first
-  // city's smallest landing. Before #522 it had three citizens with no walk
-  // left on one ground tile on 4 tile-ticks at each margin: one stepping
-  // onto a tile, or on the last step of its walk, was not counted as
-  // stopping there, so a third walked in after it. Monsters
-  // can still shut three in on one tile: one passes over a full tile with the
-  // next one clear, and a pack steps onto both before it is through (decision
-  // 0044). That happens on a few seeds in a hundred, and which ones moves
-  // with any change to who fights where; city seed 10 at the default margin
-  // has it now. Under IDLIN_LONG=1 this runs city seeds 1 to 10 and checks
-  // that a third stops by two others only where none of them can reach a
-  // tile with room.
+  // walking about the deck when it lifts. City seeds 5 and 12 land on the
+  // first city's smallest landing. Before #522 seed 5 had three citizens
+  // with no walk left on one ground tile on 4 tile-ticks at each margin: one
+  // stepping onto a tile, or on the last step of its walk, was not counted
+  // as stopping there, so a third walked in after it. Monsters can still
+  // shut three in on one tile: one passes over a full tile with the next one
+  // clear, and a pack steps onto both before it is through (decision 0044).
+  // Which seeds have it moves with any change to who fights where. Since
+  // brute packs keep to posts with room for their brutes (#532), city seeds
+  // 5 and 11 have it at both margins and 16 and 19 at the default margin, of
+  // seeds 1 to 20, so the pinned seed is 12. Under IDLIN_LONG=1 this runs
+  // city seeds 1 to 12 and checks that a third stops by two others only
+  // where none of them can reach a tile with room.
   const LONG = process.env.IDLIN_LONG === "1";
-  const seeds = LONG ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] : [5];
+  const seeds = LONG ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [12];
   it.each(seeds.flatMap((seed) => ["", "0"].map((margin) => [seed, margin] as const)))(
     "has no more than two citizens with no walk left on a tile, deck or ground, unless monsters shut them in, through a cycle with a full deck and a landing's packs (city seed %i, margin %j)",
     (seed, margin) => {
@@ -302,8 +300,8 @@ describe("the deck and the landing", () => {
       // but now and then three or four are on one tile not stepping. This
       // keeps that from getting worse unseen. On city seed 3, when the first
       // city's small landing was 52 by 29, it was 13 at both margins without
-      // #460 and 11 without #472. On city seed 5 it is 5 at both margins,
-      // with or without #522.
+      // #460 and 11 without #472. On city seed 5 it was 5 at both margins,
+      // with or without #522; on city seed 12 it is 5 at both margins.
       let waiting = 0;
       // Tiles with more than two citizens with no walk left on the last
       // tick, and the ticks on which a third stopped by two with room to go.
@@ -341,7 +339,7 @@ describe("the deck and the landing", () => {
       }
       expect(world.actors.filter((a) => a.kind === ADVENTURER)).toHaveLength(BERTHS);
       expect(loose).toEqual([]);
-      if (seed !== 5) return;
+      if (seed !== 12) return;
       expect({ most, worst: most > 2 ? worst : -1 }).toEqual({ most: 2, worst: -1 });
       expect(waiting).toBe(5);
     },
@@ -349,17 +347,22 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // City seed 2, one citizen. On the tick "turn back" first takes charge
-  // (5,484) it is on the landing's ground, and four monsters that never move
+  // City seed 16, one citizen. On the tick "turn back" first takes charge
+  // (5,510) it is on the landing's ground, and four monsters that never move
   // or strike are put on the four tiles round it, so walk_to(hold) finds no
-  // way out until it kills one. Seed 8 did this until packs kept a citizen
+  // way out until it kills one. Seed 2 did this until the landings grew to
+  // #523's sizes (#532); on its new landing only one of the four tiles round
+  // the citizen is free to put a monster on then. Seed 15 did it after that
+  // until brute packs kept to posts with room for their brutes, when a
+  // monster took one of its four tiles. Seeds 10, 16, 18, 19, 22, 32 and 39
+  // of the first 40 have all four. Seed 8 did this until packs kept a citizen
   // just out of their pocket (#508); since then "turn back" fires on it at
   // 5,500 and none of the four tiles takes a post. Seed 155 had 27 citizens at a den with its
   // pack on every way out, until dens let their packs out away from
   // citizens (#470) and nothing barred them there any more.
   const DECKHAND = botSources().deckhand as string;
   const CUT = /when lift_eta[^\n]*"cut a way home" ->\n {2}attack\(threat_x, threat_y\)\n/;
-  const walledIn = (deckhand: string) => {
+  const walledIn = (deckhand: string, seed = 16) => {
     const programs = {
       ...CONTENT,
       ...compileBots({ deckhand }, placeConstants(deckMap(1))),
@@ -368,7 +371,7 @@ describe("the walk home at the default margin", () => {
       ...BEASTS.kinds,
       post: { hp: 20, damage: 0, windup: 1, recovery: 0, reach: 1 },
     };
-    const world = createCity(2, programs, kinds);
+    const world = createCity(seed, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
@@ -412,7 +415,7 @@ describe("the walk home at the default margin", () => {
   it("gets a citizen whose way home monsters bar aboard before lift-off, by cutting through", () => {
     expect(DECKHAND).toMatch(CUT);
     expect(walledIn(DECKHAND)).toEqual({
-      walled: 5484,
+      walled: 5510,
       onGround: true,
       posts: 4,
       cut: true,
@@ -421,7 +424,7 @@ describe("the walk home at the default margin", () => {
     // Without "cut a way home" it stands there on "turn back" and is hauled
     // aboard stripped, so the four do bar its way.
     expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
-      walled: 5484,
+      walled: 5510,
       onGround: true,
       posts: 4,
       cut: false,
@@ -488,7 +491,9 @@ describe("the break and lift-off", () => {
       // The transit after a lift is 3:00 at the least.
       expect(world.tick - lift).toBeGreaterThanOrEqual(LEGS_PLANT);
     }
-  });
+    // Sixteen worlds to the next legs-plant: 16 to 20 s on a usual runner
+    // and over 35 s on a slow one.
+  }, 60_000);
 
   it("hauls aboard whoever is outside at lift-off, and leaves monsters, blows and flags behind", () => {
     const world = city(2);

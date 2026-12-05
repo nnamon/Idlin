@@ -15,7 +15,8 @@
 // only over its pocket:
 // its district and the gates of that district's passages. A den's pack comes
 // up at a free post in any pocket at its level, on the tick the den lets it
-// out, and never on or beside a citizen.
+// out: the one nearest the den's mouth with no citizen within 6 tiles of
+// where it will stand, and never on or beside a citizen.
 
 import { linked, terrainOf, tileAt, walkable } from "./atlas.ts";
 import { attackAt } from "./brain.ts";
@@ -27,16 +28,20 @@ import type { Rank } from "./hit.ts";
 import type { Landing } from "./landing.ts";
 import {
   AROUND,
+  BRUTE_GAP,
+  BRUTE_SLOTS,
   CAP,
-  DEN_GATE,
   DEN_PACKS,
+  gateOf,
   layPlate,
   MEMBERS,
   NEAR,
+  onPost,
   PACK_KINDS,
   PAY_CAP,
   type PackKind,
   plateGround,
+  roomOf,
   type Sharer,
   walkFrom,
 } from "./laying.ts";
@@ -393,8 +398,27 @@ const roomFor = (occupied: Occupied, rank: Rank, x: number, y: number): boolean 
 /** Up to three fodder share a tile (plan.md, section 2.2). */
 export const FODDER_PER_TILE = 3;
 
-/** The tile a pack's monster `slot` (0 its leader) stands on round its post. */
-function slotOf(kind: PackKind, post: Point, slot: number): Point {
+/**
+ * The set of BRUTE_SLOTS a brute pack on world tile `post` stands in. Laying
+ * and the dens put a brute pack only on a post that has one; 0 elsewhere.
+ */
+function bruteSetAt(world: World, post: Point): number {
+  const on = landingOf(world);
+  if (!on) return 0;
+  const tile = (post.y + on.oy) * on.landing.width + (post.x + on.ox);
+  return plateGround(on.landing).brute.get(tile) ?? 0;
+}
+
+/**
+ * The tile a pack's monster `slot` (0 its leader) stands on round its post;
+ * `set` is the post's set of BRUTE_SLOTS, for a brute pack.
+ */
+function slotOf(kind: PackKind, post: Point, slot: number, set: number): Point {
+  if (kind === "brutes") {
+    const slots = BRUTE_SLOTS[set] as readonly (readonly [number, number])[];
+    const [dx, dy] = slots[slot % slots.length] as readonly [number, number];
+    return { x: post.x + dx, y: post.y + dy };
+  }
   // A guard stands round the thing it guards; anything else has its leader on the post.
   const ring = kind === "guard" ? slot : slot - 1;
   if (ring < 0) return post;
@@ -461,8 +485,9 @@ function spawnPack(
   const ranks = MEMBERS[kind];
   const id = plate.nextPack++;
   const leader = world.nextActorId;
+  const set = kind === "brutes" ? bruteSetAt(world, made.post) : 0;
   ranks.forEach((rank, slot) => {
-    let spot: Point | undefined = slotOf(kind, made.post, slot);
+    let spot: Point | undefined = slotOf(kind, made.post, slot, set);
     if (
       !walkable(world.atlas, spot.x, spot.y) ||
       !inPocket(world, made.pocket, spot.x, spot.y) ||
@@ -613,10 +638,13 @@ function postsOf(on: OnLanding): readonly Post[] {
  * clock comes owes one more turn, never more than the packs inside. Then the
  * dens that owe one go in turn, the one whose last pack came out longest ago
  * first, then the lower den number, the plate counted again after each. Each
- * lets its next pack out if the plate holds fewer than its room and 50 and a
- * post in the pack's reach is free; otherwise the turn stays owed. A pack let
- * out comes up on its post on this tick and holds it, so the next den finds
- * it held.
+ * lets its next pack out if the plate holds fewer than its gate (`gateOfWorld`)
+ * and a post in the pack's reach is free; otherwise the turn stays owed. A
+ * pack let out comes up on its post on this tick and holds it, so the next
+ * den finds it held. The post is the free one with the shortest walk from
+ * the den's mouth among those with no citizen out within SIGHT of any tile
+ * the pack will stand on; when none is clear, the one farthest from the
+ * citizens.
  */
 function runDens(world: World, events: WorldEvent[]): void {
   const plate = world.plate as Plate;
@@ -634,9 +662,21 @@ function runDens(world: World, events: WorldEvent[]): void {
   if (owing.length === 0) return;
   owing.sort((p, q) => p.den.last - q.den.last || p.n - q.n);
   const on = landingOf(world) as OnLanding;
-  const gate = roomOfWorld(world) + DEN_GATE;
+  const gate = gateOfWorld(world);
   const posts = postsOf(on);
   const held = new Set(plate.packs.map((p) => key(p.x, p.y)));
+  // The posts packs stand on, and those brute packs stand on, for BRUTE_GAP.
+  const onPosts: Point[] = [];
+  const brutesOn: Point[] = [];
+  for (const p of plate.packs) {
+    const kind = PACK_KINDS[p.kind] as PackKind;
+    if (!onPost({ kind })) continue;
+    onPosts.push(p);
+    if (kind === "brutes") brutesOn.push(p);
+  }
+  const within = (list: readonly Point[], p: Point, gap: number): boolean =>
+    list.some((q) => Math.max(Math.abs(q.x - p.x), Math.abs(q.y - p.y)) <= gap);
+  let out: readonly Point[] | undefined;
   // Worked out once a tick, when first needed: citizens do not move while
   // the dens take their turns.
   let crowded: Uint8Array | undefined;
@@ -654,16 +694,50 @@ function runDens(world: World, events: WorldEvent[]): void {
       // the pack. The simulation has no front yet, so until the march, when
       // the clock stops, the black holds none of a post's nine tiles. A post
       // is free while no pack holds it and nobody stands on it, round it,
-      // or beside those.
+      // or beside those; for a brute pack, while it has a set of slots
+      // (BRUTE_SLOTS) with room for a brute on each and none on or beside a
+      // citizen, and no pack stands on a post within BRUTE_GAP of it; and
+      // for any pack while no brute pack does.
       crowded ??= nearCitizens(world, on);
       const taken = crowded;
+      const brutes = PACK_KINDS[next.kind] === "brutes";
+      const ground = plateGround(on.landing);
+      if (brutes) {
+        occupied ??= occupancy(world);
+        near ??= besideCitizens(world);
+      }
+      const slotsFree = (p: Post): boolean => {
+        const set = ground.brute.get(p.tile);
+        if (set === undefined) return false;
+        return (BRUTE_SLOTS[set] as readonly (readonly [number, number])[]).every(
+          ([dx, dy]) =>
+            !(near as Set<number>).has(key(p.x + dx, p.y + dy)) &&
+            roomFor(occupied as Occupied, "brute", p.x + dx, p.y + dy),
+        );
+      };
       const free = posts.filter(
-        (p) => Math.abs(p.ground - next.level) <= NEAR && taken[p.tile] === 0 && !held.has(p.key),
+        (p) =>
+          Math.abs(p.ground - next.level) <= NEAR &&
+          taken[p.tile] === 0 &&
+          !held.has(p.key) &&
+          !within(brutes ? onPosts : brutesOn, p, BRUTE_GAP) &&
+          (!brutes || slotsFree(p)),
       );
       if (free.length === 0) why = "post";
       else {
-        walk ??= walkFromCitizens(world, on);
-        const post = farthest(walk, free);
+        // A pack stands within a tile of its post, a brute pack within two.
+        // That holds while its places are free, which they are for a brute
+        // pack (slotsFree); a pack whose place is taken stands on the free
+        // tile nearest the post (spawnPack), which can be farther out.
+        out ??= citizensOut(world);
+        const reach = SIGHT + (brutes ? 2 : 1);
+        const clear = free.filter((p) => !within(out as Point[], p, reach));
+        let post: Post;
+        if (clear.length > 0) post = nearest(mouthWalk(on, n), clear);
+        else {
+          walk ??= walkFromCitizens(world, on);
+          post = farthest(walk, free);
+        }
         occupied ??= occupancy(world);
         near ??= besideCitizens(world);
         const before = world.actors.length;
@@ -679,6 +753,8 @@ function runDens(world: World, events: WorldEvent[]): void {
         });
         monsters += world.actors.length - before;
         held.add(post.key);
+        onPosts.push(post);
+        if (brutes) brutesOn.push(post);
         den.queue.shift();
         den.owed--;
         den.last = tick;
@@ -701,35 +777,89 @@ function runDens(world: World, events: WorldEvent[]): void {
 /** The room of the landing the world stands on. */
 export function roomOfWorld(world: World): number {
   const on = landingOf(world);
-  return on ? Math.floor((on.landing.width * on.landing.height * 30) / 180) : 0;
+  return on ? roomOf(on.landing) : 0;
 }
 
-/** The cap: the plate holds its room and this many at most. */
-export const capOf = (world: World): number => roomOfWorld(world) + CAP;
+/** The plate holds this many at most. */
+export const capOf = (_world: World): number => CAP;
 
 /**
- * Steps from each landing tile to the nearest citizen out on the plate (on
- * open ground, not aboard and not mending); while nobody is out, to the ramp.
+ * The dens' gate on the landing the world stands on: its room and 50, two
+ * more for each citizen awake past 15, and 650 at most. The citizens awake
+ * are every citizen in the world, the set laying took shares from.
+ */
+export const gateOfWorld = (world: World): number =>
+  gateOf(
+    roomOfWorld(world),
+    world.actors.reduce((n, a) => n + (a.kind === ADVENTURER ? 1 : 0), 0),
+  );
+
+/** The citizens out on the plate: on open ground, not aboard and not mending. */
+function citizensOut(world: World): Point[] {
+  const on = landingOf(world) as OnLanding;
+  const { landing, ox, oy } = on;
+  const ground = plateGround(landing);
+  const W = landing.width;
+  const found: Point[] = [];
+  for (const a of world.actors) {
+    if (a.kind !== ADVENTURER || mending(a)) continue;
+    const terrain = terrainOf(world.atlas, a.x, a.y);
+    if (terrain === undefined || ABOARD.has(terrain)) continue;
+    if (ground.open[(a.y + oy) * W + (a.x + ox)]) found.push(a);
+  }
+  return found;
+}
+
+/**
+ * Steps from each landing tile to the nearest citizen out on the plate;
+ * while nobody is out, to the ramp.
  */
 function walkFromCitizens(world: World, on: OnLanding): readonly number[] {
   const { landing, ox, oy } = on;
   const ground = plateGround(landing);
   const W = landing.width;
-  const starts: number[] = [];
-  for (const a of world.actors) {
-    if (a.kind !== ADVENTURER || mending(a)) continue;
-    const terrain = terrainOf(world.atlas, a.x, a.y);
-    if (terrain === undefined || ABOARD.has(terrain)) continue;
-    const i = (a.y + oy) * W + (a.x + ox);
-    if (ground.open[i]) starts.push(i);
-  }
+  const starts = citizensOut(world).map((a) => (a.y + oy) * W + (a.x + ox));
   return starts.length === 0 ? ground.walk : walkFrom(W, landing.height, ground.open, starts);
+}
+
+const mouthWalks = new WeakMap<Landing, (readonly number[])[]>();
+
+/**
+ * Steps from den `n`'s mouth to each landing tile over open ground, the yard
+ * left out: a den's pack goes down into the den and comes up in a pocket.
+ */
+function mouthWalk(on: OnLanding, n: number): readonly number[] {
+  const { landing } = on;
+  let walks = mouthWalks.get(landing);
+  if (!walks) {
+    walks = [];
+    mouthWalks.set(landing, walks);
+  }
+  let walk = walks[n];
+  if (!walk) {
+    const den = landing.dens[n] as Landing["dens"][number];
+    const open = plateGround(landing).open.map((o, i) => o && landing.districtAt[i] !== 0);
+    walk = walkFrom(landing.width, landing.height, open, [den.y * landing.width + den.x]);
+    walks[n] = walk;
+  }
+  return walk;
 }
 
 /** Of `posts`, in tile order, the one with the longest `walk`, then the lower tile. */
 function farthest(walk: readonly number[], posts: readonly Post[]): Post {
   let best = posts[0] as Post;
   for (const p of posts) if ((walk[p.tile] as number) > (walk[best.tile] as number)) best = p;
+  return best;
+}
+
+/** Of `posts`, in tile order, the one with the shortest `walk`, then the lower tile; one it cannot reach last. */
+function nearest(walk: readonly number[], posts: readonly Post[]): Post {
+  const steps = (p: Post): number => {
+    const s = walk[p.tile] as number;
+    return s < 0 ? Number.MAX_SAFE_INTEGER : s;
+  };
+  let best = posts[0] as Post;
+  for (const p of posts) if (steps(p) < steps(best)) best = p;
   return best;
 }
 
@@ -760,14 +890,22 @@ function watching(world: World, mine: readonly Actor[], c: Actor): boolean {
 function lookOut(world: World, members: Map<number, Actor[]>): void {
   const plate = world.plate as Plate;
   const byId = new Map<number, Actor>();
-  const out: Actor[] = [];
+  // A citizen is in a pack's reach in its pocket or on a tile beside it:
+  // the citizens standing, by the pockets they are at.
+  const at = new Map<number, number[]>();
+  const outAt = new Map<number, Actor[]>();
   for (const a of world.actors) {
     if (a.kind !== ADVENTURER) continue;
     byId.set(a.id, a);
-    if (a.hp > 0 && !mending(a)) out.push(a);
+    if (a.hp <= 0 || mending(a)) continue;
+    const pockets = pocketsAt(world, a.x, a.y);
+    at.set(a.id, pockets);
+    for (const p of new Set(pockets)) {
+      const list = outAt.get(p);
+      if (list) list.push(a);
+      else outAt.set(p, [a]);
+    }
   }
-  // A citizen is in a pack's reach in its pocket or on a tile beside it.
-  const at = new Map<number, number[]>();
   const inIt = (pack: PackState, c: Actor): boolean => {
     let pockets = at.get(c.id);
     if (!pockets) {
@@ -787,8 +925,8 @@ function lookOut(world: World, members: Map<number, Actor[]>): void {
     }
     let best: Actor | undefined;
     let bestSteps = SIGHT + 1;
-    for (const c of out) {
-      if (!goesFor(pack, c) || !inIt(pack, c)) continue;
+    for (const c of outAt.get(pack.pocket) ?? []) {
+      if (!goesFor(pack, c)) continue;
       for (const m of mine) {
         const steps = Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y));
         if (steps < bestSteps || (steps === bestSteps && best && c.id < best.id)) {
@@ -830,11 +968,21 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
     }
     // At its pocket it is closed on. Out of it no tile of the pocket is beside it, so it is watched.
     if (pocketsAt(world, target.x, target.y).includes(pack.pocket)) {
-      const way = pocketWay(world, actor, pack, (x, y) => {
-        const ex = target.x - x;
-        const ey = target.y - y;
-        return (ex === 0 || ey === 0) && Math.abs(ex) + Math.abs(ey) === 1;
+      // The search can end only on one of the four tiles beside the target
+      // that is in the pocket and that nobody in the way stands on; with no
+      // such tile there is no way, and the search would cover the pocket.
+      const open = NEIGHBOURS.some(([dx, dy]) => {
+        const x = target.x + dx;
+        const y = target.y + dy;
+        return inPocket(world, pack.pocket, x, y) && !blockerAt(world, x, y, actor);
       });
+      const way = !open
+        ? []
+        : pocketWay(world, actor, pack, (x, y) => {
+            const ex = target.x - x;
+            const ey = target.y - y;
+            return (ex === 0 || ey === 0) && Math.abs(ex) + Math.abs(ey) === 1;
+          });
       if (way.length > 0) setPath(world, actor, way.slice(0, 1));
       else actor.wait = 2;
       return;
@@ -842,7 +990,9 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
   }
   const rest = target ? 2 : POSTED_TICKS;
   const kind = PACK_KINDS[pack.kind] as PackKind;
-  let spot = slotOf(kind, { x: pack.x, y: pack.y }, actor.id - pack.leader);
+  const post = { x: pack.x, y: pack.y };
+  const set = kind === "brutes" ? bruteSetAt(world, post) : 0;
+  let spot = slotOf(kind, post, actor.id - pack.leader, set);
   if (!walkable(world.atlas, spot.x, spot.y) || !inPocket(world, pack.pocket, spot.x, spot.y))
     spot = { x: pack.x, y: pack.y };
   if (actor.x === spot.x && actor.y === spot.y) {
@@ -1059,7 +1209,7 @@ function postTilesOf(landing: Landing): PostTiles {
  * Whether a saved pack's post is one it could hold, with the pocket and den
  * that go with it: an elite at its den's mouth, a guard beside a chest,
  * shrine or wreck, and anything else on one of the landing's posts, in the
- * post's pocket; a pack out of a den within NEAR levels of the den and of
+ * post's pocket, a brute pack on one with room for its brutes; a pack out of a den within NEAR levels of the den and of
  * its post's ground.
  */
 function postFits(landing: Landing, p: PackState): boolean {
@@ -1074,6 +1224,7 @@ function postFits(landing: Landing, p: PackState): boolean {
   if (p.pocket !== landing.districtAt[tile]) return false;
   if (kind === "guard") return p.den === -1 && postTilesOf(landing).guarded.has(tile);
   if (!postTilesOf(landing).posts.has(tile)) return false;
+  if (kind === "brutes" && !plateGround(landing).brute.has(tile)) return false;
   const ground = plateGround(landing).level[tile] as number;
   return !den || (Math.abs(p.level - den.level) <= NEAR && Math.abs(p.level - ground) <= NEAR);
 }

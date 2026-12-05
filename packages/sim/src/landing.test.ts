@@ -12,6 +12,7 @@ import {
   densOf,
   EDGES,
   FAR_STEP,
+  GROUP,
   generateLanding,
   hashLanding,
   type Landing,
@@ -38,20 +39,19 @@ import {
   YARD_LEVEL,
   yardOf,
 } from "./landing.ts";
-import { plateGround } from "./laying.ts";
+import { POST_GAP, plateGround } from "./laying.ts";
 import { isWalkable, NEIGHBOURS, type Point, TERRAINS, terrainAt } from "./map.ts";
 import { CROWDS } from "./testing.ts";
 
 // The gate checks a sample of seeds per landing; the capture workflow checks
-// many more (IDLIN_LONG=1).
+// ten times as many (IDLIN_LONG=1). A landing of 176 by 99 takes about 100 ms
+// to cut, so the long sweep's 300 a size fit its job's time.
 const LONG = process.env.IDLIN_LONG === "1";
-const SEEDS = LONG ? 1000 : 100;
-// The tests over every landing of a size take about 10 s each for 80 by 45
-// under IDLIN_LONG=1 on CI.
-const SWEEP_TIMEOUT = LONG ? 180_000 : 30_000;
+const SEEDS = LONG ? 300 : 30;
+const SWEEP_TIMEOUT = LONG ? 300_000 : 30_000;
 
-/** The slice's five landings, by city size and class (docs/slice.md, section 1). */
-const KEYS = ["1s", "1m", "1l", "2s", "2m"] as const;
+/** The slice's six landings, by city size and class (docs/slice.md, section 1). */
+const KEYS = ["1s", "1m", "1l", "2s", "2m", "2l"] as const;
 type Key = (typeof KEYS)[number];
 const OF: Record<Key, { city: CitySize; size: SizeClass }> = {
   "1s": { city: 1, size: "small" },
@@ -59,10 +59,11 @@ const OF: Record<Key, { city: CitySize; size: SizeClass }> = {
   "1l": { city: 1, size: "large" },
   "2s": { city: 2, size: "small" },
   "2m": { city: 2, size: "medium" },
+  "2l": { city: 2, size: "large" },
 };
 const specOf = (key: Key): SizeSpec => SIZES[OF[key].city][OF[key].size] as SizeSpec;
 /** Pockets besides the city's district, a fact of each size (docs/slice.md, section 1). */
-const POCKETS: Record<Key, number> = { "1s": 9, "1m": 9, "1l": 13, "2s": 18, "2m": 26 };
+const POCKETS: Record<Key, number> = { "1s": 11, "1m": 13, "1l": 17, "2s": 17, "2m": 21, "2l": 25 };
 /** Section 1's worked crowds: the landing's level, and the far level its strongest citizen sets. */
 const WORKED: Record<Key, { level: number; far: number }> = {
   "1s": { level: 8, far: 22 },
@@ -70,6 +71,7 @@ const WORKED: Record<Key, { level: number; far: number }> = {
   "1l": { level: 8, far: 30 },
   "2s": { level: 23, far: 65 },
   "2m": { level: 23, far: 68 },
+  "2l": { level: 23, far: 73 },
 };
 
 /**
@@ -312,8 +314,8 @@ function levelDenRoom(
 
 /**
  * Section 1's posts on the generator's map alone: inner tiles with nothing
- * that stands on them or beside them, taken row by row, each more than 3
- * tiles from every post of its pocket before it.
+ * that stands on them or beside them, taken row by row, each more than
+ * POST_GAP tiles from every post of its pocket before it.
  */
 function posts(landing: Landing): Point[] {
   const stands = standing(landing);
@@ -322,7 +324,8 @@ function posts(landing: Landing): Point[] {
     const p = pointAt(landing, i);
     if (!inner(landing, p) || stands.some((s) => cheb(s, p) <= 1)) continue;
     const d = landing.districtAt[i];
-    if (found.some((q) => landing.districtAt[index(landing, q)] === d && cheb(q, p) <= 3)) continue;
+    if (found.some((q) => landing.districtAt[index(landing, q)] === d && cheb(q, p) <= POST_GAP))
+      continue;
     found.push(p);
   }
   return found;
@@ -540,8 +543,8 @@ describe("generateLanding: the layout graph", { timeout: SWEEP_TIMEOUT }, () => 
         expect(dry.some((steps) => steps === -1)).toBe(true);
         expect(dry.filter((steps) => steps !== -1).length).toBeGreaterThan(1);
       }
-      // On 1 of the 800 wet landings of 52 by 30 and of 56 by 31 under
-      // IDLIN_LONG, and none of the others.
+      // Every wet landing of the long run's 300 a size has its river.
+      console.log(`rivers ${key}: ${rivers} of ${wet} wet landings`);
       expect(rivers * 100).toBeGreaterThanOrEqual(wet * 99);
     });
 
@@ -622,34 +625,34 @@ describe("generateLanding: the layout graph", { timeout: SWEEP_TIMEOUT }, () => 
 describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT }, () => {
   it("has the sizes, cities and counts of the slice's spec", () => {
     expect(KEYS.map((key) => [specOf(key).width, specOf(key).height])).toEqual([
-      [52, 30],
-      [56, 31],
-      [60, 33],
-      [68, 38],
-      [80, 45],
+      [112, 63],
+      [128, 72],
+      [144, 81],
+      [144, 81],
+      [160, 90],
+      [176, 99],
     ]);
-    // The second city's large waits for #418.
-    expect(SIZES[2].large).toBeUndefined();
     expect(CITIES[1]).toEqual({ hull: [13, 6], feet: [19, 12], clear: 2 });
     expect(CITIES[2]).toEqual({ hull: [15, 6], feet: [21, 14], clear: 4 });
     expect([yardOf(CITIES[1]), yardOf(CITIES[2])]).toEqual([
       [23, 16],
       [29, 22],
     ]);
-    // Dens by 700 tiles to the nearest; caches by 1,100, one at least.
+    // Dens by 3,000 tiles to the nearest; caches by 5,000, one at least.
     expect(KEYS.map((key) => [densOf(specOf(key)), cachesOf(specOf(key))])).toEqual([
       [2, 1],
-      [2, 2],
       [3, 2],
       [4, 2],
+      [4, 2],
       [5, 3],
+      [6, 3],
     ]);
     expect([RAMP_WIDTH, RIM, RAMP_CLEAR, YARD_LEVEL, STRIP, YARD_CORNER]).toEqual([
-      3, 2, 8, 5, 2, 3,
+      3, 2, 12, 5, 2, 3,
     ]);
     expect(FAR_STEP).toEqual({ small: 7, medium: 10, large: 15 });
-    // Scrap piles by 100 tiles and seams by 150, rounded down; shrines by 1,800
-    // to the nearest, one at least, and wrecks by 1,800 rounded down.
+    // Scrap piles by 500 tiles and seams by 700, rounded down; shrines by 9,000
+    // to the nearest, one at least, and wrecks by 9,000 rounded down.
     expect(
       KEYS.map((key) => [
         pilesOf(specOf(key)),
@@ -658,11 +661,12 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
         wrecksOf(specOf(key)),
       ]),
     ).toEqual([
-      [15, 10, 1, 0],
-      [17, 11, 1, 0],
-      [19, 13, 1, 1],
-      [25, 17, 1, 1],
-      [36, 24, 2, 2],
+      [14, 10, 1, 0],
+      [18, 13, 1, 1],
+      [23, 16, 1, 1],
+      [23, 16, 1, 1],
+      [28, 20, 2, 1],
+      [34, 24, 2, 1],
     ]);
   });
 
@@ -1167,6 +1171,16 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
         expect(landing.seams).toHaveLength(seamsOf(spec));
         expect(landing.shrines, landing.name).toHaveLength(shrinesOf(spec));
         expect(landing.wrecks, landing.name).toHaveLength(wrecksOf(spec));
+        // A pocket's piles stand within GROUP tiles of its first pile, and its
+        // seams within GROUP of its first seam.
+        for (const list of [landing.piles, landing.seams]) {
+          const first = new Map<number, Point>();
+          for (const s of list) {
+            const a = first.get(s.district);
+            if (a === undefined) first.set(s.district, s);
+            else expect(cheb(a, s), `${landing.name} (${s.x}, ${s.y})`).toBeLessThanOrEqual(GROUP);
+          }
+        }
         // The first cache: at the level nearest the far level of a pocket with room.
         const room = roomIn(landing, [...landing.piles, ...landing.seams, ...landing.dens]);
         const nearest = Math.min(
@@ -1182,7 +1196,7 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
           expect(landing.districtAt[index(landing, s)], where).toBe(s.district);
           expect(s.ring).toBe(landing.districts[s.district]?.ring);
           expect([1, 2, 3]).toContain(s.ring);
-          // More than 8 tiles from the ramp, and nothing else within a tile.
+          // More than RAMP_CLEAR tiles from the ramp, and nothing else within a tile.
           expect(
             Math.abs(s.x - landing.ramp.x) + Math.abs(s.y - landing.ramp.y),
             where,
@@ -1255,11 +1269,16 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
 
   // Section 1's posts on the generator's map, at the worked levels with no
   // extra dens or caches, round everything that stands (the den at the
-  // landing's level among it): medians of 25, 31, 35, 39 and 69 over the 20
-  // landings. The strip round the yard takes the two rows nearest it from the
-  // pockets beside it, which on 52 by 30 leaves the pockets north and south
-  // of the yard three rows deep.
-  const POSTS: Record<Key, number> = { "1s": 25, "1m": 31, "1l": 35, "2s": 39, "2m": 69 };
+  // landing's level among it): medians of 134, 186, 235, 232, 290 and 357
+  // over the 20 landings. The floors are a tenth under them.
+  const POSTS: Record<Key, number> = {
+    "1s": 120,
+    "1m": 165,
+    "1l": 210,
+    "2s": 205,
+    "2m": 260,
+    "2l": 320,
+  };
   for (const key of KEYS) {
     it(`${key}: has room for ${POSTS[key]} posts or more at the median`, () => {
       const counts = worked[key].map((l) => posts(l).length);
@@ -1272,7 +1291,7 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
 
   it("1s: at 15 awake, every landing has a post north of the yard and one south, within its columns", () => {
     // 15 awake bring one den and one chest more, and a den at the landing's
-    // level. The pockets north and south of the strip are three rows deep.
+    // level.
     for (let seed = 1; seed <= 20; seed++) {
       const landing = generateLanding({
         seed,
@@ -1425,14 +1444,13 @@ describe("generateLanding: what the caller sets", () => {
   });
 
   it("matches section 1's worked levels on a level-23 medium landing of the second city", () => {
-    // Ring 1's nine pockets at 7 to 21, ring 2's nine at 23, ring 3's eight at
-    // 32, 41, 50, 59 and 68, and 68 for the last three.
+    // Ring 1's seven pockets at 7, 9, 11, 13, 16, 18 and 20, ring 2's seven at
+    // 23, ring 3's seven at 32, 41, 50, 59 and 68, and 68 for the last two.
     let exact = 0;
     for (const landing of worked["2m"]) {
       const order = walkOrder(landing, walkOut(landing));
       expect(order.map((d) => landing.districts[d]?.level)).toEqual([
-        7, 8, 10, 12, 14, 15, 17, 19, 21, 23, 23, 23, 23, 23, 23, 23, 23, 23, 32, 41, 50, 59, 68,
-        68, 68, 68,
+        7, 9, 11, 13, 16, 18, 20, 23, 23, 23, 23, 23, 23, 23, 32, 41, 50, 59, 68, 68, 68,
       ]);
       expect(landing.dens[0]?.level).toBe(68);
       exact += Number(landing.dens.map((d) => d.level).join() === "68,59,50,41,32,23");
@@ -1470,27 +1488,40 @@ describe("generateLanding: a den at the landing's level", { timeout: SWEEP_TIMEO
     );
   };
 
-  it("stands on seeds 1 to 100 of every size at 15 and at 150 awake, and at 150 moves no den", () => {
+  // The gate takes seeds 1 to 15 of each size, the long run 1 to 100.
+  const DEN_SEEDS = LONG ? 100 : 15;
+  it(`stands on seeds 1 to ${DEN_SEEDS} of every size at 15 and at 150 awake, and at 150 adds none`, () => {
     let added = 0;
+    let added150 = 0;
     const at150: number[] = [];
     for (const key of KEYS) {
-      for (let seed = 1; seed <= 100; seed++) {
+      for (let seed = 1; seed <= DEN_SEEDS; seed++) {
         const few = crowdLanding(key, 15, seed);
         expect(denAtLevel(few), few.name).toBe(true);
         if (few.dens.length > densOf(specOf(key)) + 1) added++;
         const many = crowdLanding(key, 150, seed);
         expect(denAtLevel(many), many.name).toBe(true);
+        // At 150 the roster's ten dens more stand one a pocket; the den at
+        // the landing's level would be one past them.
+        if (many.dens.length > densOf(specOf(key)) + 10) added150++;
+        if (seed > 15) continue;
         for (const d of many.dens) at150.push(d.x, d.y, d.level, d.letter.charCodeAt(0));
         at150.push(-1);
       }
     }
-    // With 15 awake it is added on nearly every landing: 471 of these 500.
-    console.log(`den at the landing's level: added on ${added} of 500 landings at 15`);
-    expect(added).toBeGreaterThanOrEqual(450);
-    // The dens at 150 awake, as the generator stood them before it had this
-    // rule: the roster's dens already stand at the landing's level there. A
-    // change meant to move the dens at 150 re-pins it.
-    expect(hashInts(at150)).toBe("dd9b96c4e0c00515");
+    // With 15 awake it is added on every landing but the first city's large:
+    // the size's own dens are aimed at ring 3 and the roster's first at ring
+    // 1, and only there does ring 3 have fewer levels than the size has dens
+    // (three against four), so the fourth is spread to ring 2, which is at
+    // the landing's level.
+    const total = KEYS.length * DEN_SEEDS;
+    console.log(`den at the landing's level: added on ${added} of ${total} landings at 15`);
+    expect(added).toBe(total - DEN_SEEDS);
+    expect(added150).toBe(0);
+    // The dens at 150 awake on seeds 1 to 15. Moved by #532: the landings are
+    // four to five times larger and have a fifth of the dens a tile. A change
+    // meant to move the dens at 150 re-pins it.
+    expect(hashInts(at150)).toBe("16eaa31b7d2db79a");
   });
 });
 
@@ -1508,14 +1539,17 @@ describe("generateLanding: determinism", () => {
   it("gives the same landings on every machine", () => {
     // Pinned. A change here without an intended reason is a determinism bug;
     // a change to the generator that is meant to move them updates them.
-    // The second has no den within 5 of its level otherwise, so it gets a den
-    // at the landing's level; the first and third have one already.
+    // The third has no den within 5 of its level otherwise, so it gets a den
+    // at the landing's level; the first and second have one already. Moved
+    // by #532: the six landings of 112 by 63 to 176 by 99 in place of 52 by
+    // 30 to 80 by 45, with their cuts, a fifth of the counts a tile, piles
+    // and seams in groups, and nothing within 12 tiles of the ramp.
     expect(
       hashLanding(generateLanding({ seed: 1, size: "small", biome: "meadow", level: 5 })),
-    ).toBe("214685d7ec05ec0a");
+    ).toBe("f996910743709496");
     expect(
       hashLanding(generateLanding({ seed: 2, size: "large", biome: "fen", level: 12, far: 30 })),
-    ).toBe("843014f5e60d02f0");
+    ).toBe("402d81866b3aed53");
     expect(
       hashLanding(
         generateLanding({
@@ -1528,7 +1562,7 @@ describe("generateLanding: determinism", () => {
           extraDens: 2,
         }),
       ),
-    ).toBe("ef38768e7f003523");
+    ).toBe("1298233c91001201");
   });
 
   it("gives different landings for different seeds", () => {
@@ -1545,18 +1579,27 @@ describe("generateLanding: determinism", () => {
   it("puts the ramp on every side of the hull across seeds", () => {
     for (const key of KEYS) {
       const sides = landings[key].map((l) => l.rampSide);
-      // Each side about a quarter of the time: 100 seeds give 15 or more of each.
+      // Each side about a quarter of the time: the gate's 30 seeds give 4 or
+      // more of each, the long run's 300 far more.
       for (const side of EDGES) {
-        expect(sides.filter((s) => s === side).length).toBeGreaterThan(SEEDS * 0.15);
+        expect(sides.filter((s) => s === side).length).toBeGreaterThan(SEEDS * 0.1);
       }
     }
   });
 });
 
-describe("generateLanding: cost", () => {
+describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
   it("takes a bounded time whatever the seed", () => {
-    const budget: Record<Key, number> = { "1s": 25, "1m": 25, "1l": 30, "2s": 40, "2m": 75 };
-    const count = LONG ? 200 : 40;
+    // About twice the means in the dev container: 25, 31, 46, 43, 56 and 103 ms.
+    const budget: Record<Key, number> = {
+      "1s": 50,
+      "1m": 65,
+      "1l": 90,
+      "2s": 90,
+      "2m": 120,
+      "2l": 200,
+    };
+    const count = LONG ? 100 : 10;
     for (const key of KEYS) {
       for (let n = 0; n < 5; n++) generateLanding(input(key, n));
       const times: number[] = [];
@@ -1597,20 +1640,38 @@ describe("generateLanding: cost", () => {
     }
   });
 
-  it("refuses a map of more tiles than the growth's heap keys can hold", () => {
-    // The growth packs a tile index into 12 bits, so 4,096 tiles at most. The
-    // sizes are fixed, so the test widens the largest one for a moment.
-    const spec = SIZES[2].medium as { width: number };
-    const width = spec.width;
-    const make = () =>
-      generateLanding({ seed: 1, city: 2, size: "medium", biome: "meadow", level: 5 });
+  it("cuts 184 by 104, the largest landing planned (#418), and refuses more tiles than the growth's heap keys hold", () => {
+    // The growth packs a tile index into 15 bits, so 32,768 tiles at most.
+    // The sizes are fixed, so the test resizes the largest one for a moment.
+    const spec = SIZES[2].large as { width: number; height: number };
+    const [width, height] = [spec.width, spec.height];
+    const make = (seed: number, biome: Biome) =>
+      generateLanding({ seed, city: 2, size: "large", biome, level: 23, far: 73 });
     try {
-      spec.width = 91; // 4,095 tiles
-      expect(make().width).toBe(91);
-      spec.width = 92; // 4,140 tiles
-      expect(make).toThrow("more tiles than its growth can order");
+      [spec.width, spec.height] = [184, 104];
+      for (let seed = 1; seed <= 10; seed++) {
+        const landing = make(seed, BIOMES[seed % BIOMES.length] as Biome);
+        expect([landing.width, landing.height]).toEqual([184, 104]);
+        // Every walkable tile can be walked to from the ramp.
+        expect(walks(landing).size, landing.name).toBe(walkableCount(landing));
+        // Pockets on all four sides of the city's ground.
+        const sides = new Set<string>();
+        for (const d of landing.districts.slice(1)) {
+          const dx = d.x - landing.ramp.x;
+          const dy = d.y - landing.ramp.y;
+          sides.add(
+            Math.abs(dx) * 104 > Math.abs(dy) * 184 ? (dx > 0 ? "e" : "w") : dy > 0 ? "s" : "n",
+          );
+        }
+        expect(sides.size, landing.name).toBe(4);
+        expect(landing.districts.length - 1, landing.name).toBeGreaterThanOrEqual(25);
+      }
+      [spec.width, spec.height] = [256, 128]; // 32,768 tiles
+      expect(make(1, "meadow").width).toBe(256);
+      [spec.width, spec.height] = [257, 128]; // 32,896 tiles
+      expect(() => make(1, "meadow")).toThrow("more tiles than its growth can order");
     } finally {
-      spec.width = width;
+      [spec.width, spec.height] = [width, height];
     }
   });
 
@@ -1685,7 +1746,6 @@ describe("generateLanding: refuses what is not an input", () => {
     ["a city the slice does not build", { ...ok, city: 3 }],
     ["a city as text", { ...ok, city: "1" }],
     ["half a city", { ...ok, city: 1.5 }],
-    ["the second city's large landing, which waits for #418", { ...ok, city: 2, size: "large" }],
     ["an unknown size", { ...ok, size: "mountain" }],
     ["a size in capitals", { ...ok, size: "MEDIUM" }],
     ["a size named after the prototype", { ...ok, size: "__proto__" }],

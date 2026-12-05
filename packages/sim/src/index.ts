@@ -141,9 +141,9 @@ export {
 export { landingLevels } from "./landing.ts";
 export {
   CAP,
-  DEN_GATE,
   dropChance,
   dropsFor,
+  gateOf,
   type LaidPack,
   type Layout,
   layPlate,

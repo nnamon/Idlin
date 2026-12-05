@@ -6,6 +6,7 @@ import { linked, tileAt, walkable } from "./atlas.ts";
 import { emptyBag, emptyBank } from "./bag.ts";
 import { type Cycle, liftAt, MARCH, RAMP_DOWN } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
+import { fieldsMade } from "./field.ts";
 import type { Rank } from "./hit.ts";
 import { type ItemTable, loadItems } from "./items.ts";
 import type { Biome, CitySize, SizeClass } from "./landing.ts";
@@ -134,12 +135,16 @@ const OPEN = new Set<string>(["grass", "path", "camp", "shore", "deep_grass", "d
  * outcrops, a river across the south with three bridges and fishing spots,
  * trees and old trees, and the camp in the middle with its fire and bank. It
  * has every place the camp's programs and monsters name, and a `hold` for the
- * Deckhand. Built in code, as the largest map file is 30 by 21.
+ * Deckhand. Built in code, as the largest map file is 30 by 21. Given another
+ * size, everything is placed at the same share of the width and height and
+ * the outcrops and trees are counted by the area, so the tick can be timed
+ * on maps the size of a landing (#532); at 120 by 80 it is the same map.
  */
-export function bigMap(): TileMap {
-  const width = BIG_WIDTH;
-  const height = BIG_HEIGHT;
+export function bigMap(width = BIG_WIDTH, height = BIG_HEIGHT): TileMap {
   const rng = createRng(1);
+  const sx = (x: number): number => Math.floor((x * width) / BIG_WIDTH);
+  const sy = (y: number): number => Math.floor((y * height) / BIG_HEIGHT);
+  const byArea = (n: number): number => Math.floor((n * width * height) / (BIG_WIDTH * BIG_HEIGHT));
   const tiles = new Array<number>(width * height).fill(terrain("grass"));
   const set = (x: number, y: number, name: Terrain): void => {
     if (x >= 0 && y >= 0 && x < width && y < height) tiles[y * width + x] = terrain(name);
@@ -155,17 +160,20 @@ export function bigMap(): TileMap {
     set(width - 1, y, "rock");
   }
   // The river, with a shore on each side and three bridges.
+  const river = sy(54);
+  const bridges = [sx(30), sx(60), sx(90)];
   for (let x = 1; x < width - 1; x++) {
-    set(x, 54, "shore");
-    for (let y = 55; y <= 57; y++) set(x, y, [30, 60, 90].includes(x) ? "bridge" : "water");
-    set(x, 58, "shore");
+    set(x, river, "shore");
+    for (let y = river + 1; y <= river + 3; y++)
+      set(x, y, bridges.includes(x) ? "bridge" : "water");
+    set(x, river + 4, "shore");
   }
-  const camp = { x: 60, y: 30 };
+  const camp = { x: sx(60), y: sy(30) };
   const nearCamp = (x: number, y: number): boolean =>
     Math.abs(x - camp.x) <= 8 && Math.abs(y - camp.y) <= 8;
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < byArea(50); i++) {
     const cx = 2 + nextInt(rng, width - 4);
-    const cy = 2 + nextInt(rng, 50);
+    const cy = 2 + nextInt(rng, sy(50));
     const r = 1 + nextInt(rng, 3);
     for (let y = cy - r; y <= cy + r; y++)
       for (let x = cx - r; x <= cx + r; x++)
@@ -176,31 +184,32 @@ export function bigMap(): TileMap {
   set(camp.x, camp.y, "campfire");
   set(camp.x + 4, camp.y - 3, "bank");
   const nodes: { kind: number; x: number; y: number }[] = [];
-  for (let x = 4; x < width - 4; x += 6) nodes.push({ kind: nodeId("fishing_spot"), x, y: 55 });
+  for (let x = 4; x < width - 4; x += 6)
+    nodes.push({ kind: nodeId("fishing_spot"), x, y: river + 1 });
   const plant = (count: number, name: Terrain, kind: number): void => {
     for (let placed = 0; placed < count; ) {
       const x = 2 + nextInt(rng, width - 4);
-      const y = 2 + nextInt(rng, 50);
+      const y = 2 + nextInt(rng, sy(50));
       if (at(x, y) !== terrain("grass") || nearCamp(x, y)) continue;
       set(x, y, name);
       nodes.push({ kind, x, y });
       placed++;
     }
   };
-  plant(80, "tree", nodeId("tree"));
-  plant(30, "dark_tree", nodeId("old_tree"));
+  plant(byArea(80), "tree", nodeId("tree"));
+  plant(byArea(30), "dark_tree", nodeId("old_tree"));
   const places = [
     { name: "bank", x: camp.x + 4, y: camp.y - 2 },
     { name: "camp", x: camp.x, y: camp.y + 2 },
-    { name: "deep_wood", x: 20, y: 20 },
-    { name: "den", x: 20, y: 45 },
+    { name: "deep_wood", x: sx(20), y: sy(20) },
+    { name: "den", x: sx(20), y: sy(45) },
     { name: "fire", x: camp.x, y: camp.y + 1 },
     { name: "hold", x: camp.x, y: camp.y + 2 },
-    { name: "lower_river", x: 60, y: 66 },
-    { name: "meadow", x: 95, y: 20 },
-    { name: "near_wood", x: 45, y: 25 },
-    { name: "pinewood", x: 100, y: 45 },
-    { name: "river", x: 61, y: 54 },
+    { name: "lower_river", x: sx(60), y: sy(66) },
+    { name: "meadow", x: sx(95), y: sy(20) },
+    { name: "near_wood", x: sx(45), y: sy(25) },
+    { name: "pinewood", x: sx(100), y: sy(45) },
+    { name: "river", x: sx(61), y: river },
   ];
   for (const p of places) if (!walk(p.y * width + p.x)) set(p.x, p.y, "grass");
   // Ground the rocks and trees close off from camp becomes rock, as a world
@@ -225,9 +234,15 @@ export function bigMap(): TileMap {
  * A world on bigMap with `residents` adventurers running the camp's programs
  * in turn and `monsters` wolves and goblins, half each, every one on a tile of
  * its own drawn from `seed`. No more come unless `refill` puts them in.
+ * `size` makes bigMap that size.
  */
-export function crowd(residents: number, monsters: number, seed = 1): World {
-  const map = bigMap();
+export function crowd(
+  residents: number,
+  monsters: number,
+  seed = 1,
+  size: readonly [number, number] = [BIG_WIDTH, BIG_HEIGHT],
+): World {
+  const map = bigMap(...size);
   const beasts = campMonsters(map);
   const programs = { ...campPrograms(map), ...beasts.programs };
   const world = createWorld(map, seed, programs, beasts.kinds);
@@ -266,24 +281,31 @@ export function refill(world: World, monsters: number, rng: Rng): void {
   }
 }
 
-/** How long a tick took, in milliseconds. */
+/**
+ * How long a tick took, in milliseconds, and what the distance fields took:
+ * the most alive at once, at 8 bytes a tile of the atlas's `tiles`.
+ */
 export interface Timing {
   readonly mean: number;
   readonly worst: number;
+  readonly fields: number;
+  readonly tiles: number;
 }
 
 /**
  * Times `ticks` ticks of a crowd of `residents` and `monsters`, after `warm`
- * untimed ones. Monsters that go down are replaced between ticks, outside the
- * timing, so the crowd stays the size it was.
+ * untimed ones, on bigMap or on bigMap made `size`. Monsters that go down are
+ * replaced between ticks, outside the timing, so the crowd stays the size it
+ * was.
  */
 export function timeCrowd(
   residents: number,
   monsters: number,
   warm: number,
   ticks: number,
+  size: readonly [number, number] = [BIG_WIDTH, BIG_HEIGHT],
 ): Timing {
-  const world = crowd(residents, monsters);
+  const world = crowd(residents, monsters, 1, size);
   const rng = createRng(99);
   let total = 0;
   let worst = 0;
@@ -296,7 +318,12 @@ export function timeCrowd(
     total += took;
     worst = Math.max(worst, took);
   }
-  return { mean: total / ticks, worst };
+  return {
+    mean: total / ticks,
+    worst,
+    fields: fieldsMade(world),
+    tiles: world.atlas.open.length,
+  };
 }
 
 /** A landing's tick timed: as Timing, with the fewest and most monsters on the plate while it ran. */
@@ -306,17 +333,24 @@ export interface LandingTiming extends Timing {
 }
 
 /**
- * Times `ticks` ticks of the second city's medium landing, 80 by 45, with the
- * 150 crowd on Deckhand, from `warm` ticks after the ramp comes down, while
- * the citizens go for the packs. 150 kill faster than the dens' clocks let
- * packs out, and a den refills only its own pocket, so with `full` the plate
- * is held as it was when the ramp came down, as timeCrowd holds its crowd:
- * between timed ticks every den with packs inside has its next turn brought
- * to the coming tick, and a laid monster killed is put back on the tile it
- * stood on then, if nobody is there and its pack still stands.
+ * Times `ticks` ticks of a landing, the second city's medium (160 by 90)
+ * unless told otherwise, with the 150 crowd of CROWDS on Deckhand, from
+ * `warm` ticks after the ramp comes down, while the citizens go for the
+ * packs. 150 kill faster than the dens' clocks let packs out, so with `full`
+ * the plate is held as it was when the ramp came down, as timeCrowd holds
+ * its crowd: between timed ticks every den with packs inside has its next
+ * turn brought to the coming tick, and a laid monster killed is put back on
+ * the tile it stood on then, if nobody is there and its pack still stands.
  */
-export function timeLanding(warm: number, ticks: number, full = false, seed = 2): LandingTiming {
-  const world = crewCity({ seed, city: 2, size: "medium", level: 23, tiers: CROWDS[2][150] });
+export function timeLanding(
+  warm: number,
+  ticks: number,
+  full = false,
+  seed = 2,
+  city: CitySize = 2,
+  size: SizeClass = "medium",
+): LandingTiming {
+  const world = crewCity({ seed, city, size, level: CROWDS[city].level, tiers: CROWDS[city][150] });
   const held = new Map<number, Actor>();
   const topUp = (): void => {
     if (!full || !world.plate) return;
@@ -366,16 +400,23 @@ export function timeLanding(warm: number, ticks: number, full = false, seed = 2)
     total += took;
     worst = Math.max(worst, took);
   }
-  return { mean: total / ticks, worst, fewest, most };
+  return {
+    mean: total / ticks,
+    worst,
+    fewest,
+    most,
+    fields: fieldsMade(world),
+    tiles: world.atlas.open.length,
+  };
 }
 
 /** A tile of bigMap a crowd may be put on, not in `taken`, drawn from `rng`; it is added to `taken`. */
 function freeTile(world: World, rng: Rng, taken: Set<number>): Point {
   const { map } = world.atlas;
   for (;;) {
-    const x = 1 + nextInt(rng, BIG_WIDTH - 2);
-    const y = 1 + nextInt(rng, BIG_HEIGHT - 2);
-    const i = y * BIG_WIDTH + x;
+    const x = 1 + nextInt(rng, map.width - 2);
+    const y = 1 + nextInt(rng, map.height - 2);
+    const i = y * map.width + x;
     const name = TERRAINS[map.tiles[i] as number] as string;
     if (taken.has(i) || !["grass", "shore", "bridge", "camp"].includes(name)) continue;
     taken.add(i);
