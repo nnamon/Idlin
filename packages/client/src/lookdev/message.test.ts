@@ -88,13 +88,13 @@ function fight(ticks: number) {
   ]);
   const feed = new MessageFeed();
   const messages: number[] = [];
-  /** When each blow the server sent landed, on the viewer's clock. */
+  /** When each blow the server sent landed, on the viewer's clock: one a striker a tick. */
   const blows: number[] = [];
   for (let i = 0; i < ticks; i++) {
     const events = step(world, i === 0 ? spawns : []);
     const text = viewerMessage(world, blowsOf(events), knocksOf(events));
     const at = i / 10;
-    for (const _ of blowsOf(events)) blows.push(at);
+    for (const _ of new Set(blowsOf(events).map((b) => b.by))) blows.push(at);
     feed.take(readMessage(text, null, programs, monsters.kinds), at);
     messages.push(at);
   }
@@ -203,6 +203,38 @@ describe("a landing drawn from the server's messages", () => {
         last = now;
       }
     expect(pairs).toBeGreaterThan(500);
+  });
+
+  it("sets one number for a blow that strikes three bodies, their damage added up", () => {
+    const { world, centre } = fight(1);
+    const citizen = world.actors.find((a) => a.name === "goofguy");
+    const wolves = world.actors.filter((a) => a.kind === "wolf").slice(0, 3);
+    if (!citizen) throw new Error("no goofguy");
+    expect(wolves.length).toBe(3);
+    const amounts = [7, 9, 11];
+    const blows: Blow[] = wolves.map((w, k) => ({
+      by: citizen.id,
+      target: w.id,
+      amount: amounts[k] as number,
+      crit: false,
+      type: "physical",
+    }));
+    const feed = new MessageFeed();
+    feed.take(readMessage(viewerMessage(world, blows), null, programs, monsters.kinds), 0);
+    expect(feed.hits.map((h) => h.value)).toEqual([27]);
+    expect(feed.blows.map((b) => [b.who, b.hits, b.value])).toEqual([[citizen.id, 3, 27]]);
+    // Wolves are all one rank, so it goes over the first struck.
+    const first = wolves[0] as (typeof wolves)[number];
+    expect(feed.hits[0]?.ax).toBe(first.x - world.atlas.left + 0.5);
+    expect(feed.hits[0]?.ay).toBe(first.y - world.atlas.top + 0.5);
+
+    const scene = landingScene(liveStage(feed, centre));
+    const values = new Set<number>();
+    for (let k = 0; k < 30; k++) {
+      scene.draw(new Draw(recorder()), k / 60);
+      for (const n of scene.probe(k / 60).numbers) values.add(n.value);
+    }
+    expect([...values]).toEqual([27]);
   });
 
   it("forgets what is past seeing, so a long stream keeps a few seconds of it", () => {

@@ -209,16 +209,38 @@ export class MessageFeed implements Feed {
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const wasById = new Map((before?.actors ?? []).map((a) => [a.id, a]));
     const find = (id: number): Actor | undefined => byId.get(id) ?? wasById.get(id);
+    // The message has an entry for each body struck. A striker deals one blow a tick, so its
+    // entries are one blow: one number, the damage to everything it hit added up, and one stroke
+    // (docs/art.md, section 10). Both go over the highest-ranked body struck, the first of those.
+    const byStriker = new Map<number, Message["blows"][number][]>();
     for (const b of message.blows) {
-      const target = find(b.target);
-      if (!target) continue;
-      const striker = find(b.by);
-      const tx = target.x - here.x + 0.5;
-      const ty = target.y - here.y + 0.5;
-      const sx = striker ? striker.x - here.x + 0.5 : tx;
-      const sy = striker ? striker.y - here.y + 0.5 : ty;
-      const far = Math.hypot(tx - sx, ty - sy);
-      const [dx, dy] = far > 0 ? [(tx - sx) / far, (ty - sy) / far] : [1, 0];
+      if (!find(b.target)) continue;
+      const group = byStriker.get(b.by);
+      if (group) group.push(b);
+      else byStriker.set(b.by, [b]);
+    }
+    /** Each body struck this tick, and the way the blow that struck it went, for its kill. */
+    const along = new Map<number, [number, number]>();
+    for (const [by, group] of byStriker) {
+      const striker = find(by);
+      let main = find((group[0] as Message["blows"][number]).target) as Actor;
+      let rank = Number.NEGATIVE_INFINITY;
+      let value = 0;
+      let crit = false;
+      for (const b of group) {
+        const target = find(b.target) as Actor;
+        const r = target.kind === ADVENTURER ? -1 : drawnAs(world, target);
+        if (r > rank) {
+          rank = r;
+          main = target;
+        }
+        value += b.amount;
+        crit ||= b.crit;
+        along.set(target.id, wayOf(striker, target));
+      }
+      const tx = main.x - here.x + 0.5;
+      const ty = main.y - here.y + 0.5;
+      const [dx, dy] = wayOf(striker, main);
       const citizen = striker?.kind === ADVENTURER;
       this.hits.push({
         t: at,
@@ -226,13 +248,13 @@ export class MessageFeed implements Feed {
         y: ty,
         dx,
         dy,
-        value: b.amount,
-        crit: b.crit,
+        value,
+        crit,
         big: false,
         who: citizen && striker ? striker.id : -1,
         ax: tx,
         ay: ty,
-        lift: target.kind === ADVENTURER ? 0.45 : 0.2,
+        lift: main.kind === ADVENTURER ? 0.45 : 0.2,
       });
       if (citizen && striker)
         this.blows.push({
@@ -240,13 +262,13 @@ export class MessageFeed implements Feed {
           weapon: weaponOf(striker),
           start: at - TICK,
           contact: at,
-          x: sx,
-          y: sy,
+          x: striker.x - here.x + 0.5,
+          y: striker.y - here.y + 0.5,
           dx,
           dy,
-          hits: 1,
-          value: b.amount,
-          crit: b.crit,
+          hits: group.length,
+          value,
+          crit,
           big: false,
         });
     }
@@ -263,12 +285,13 @@ export class MessageFeed implements Feed {
         const x = a.x - was.x + 0.5;
         const y = a.y - was.y + 0.5;
         const hit = this.hits.findLast((h) => h.x === x && h.y === y);
+        const [dx, dy] = along.get(a.id) ?? [hit?.dx ?? 1, hit?.dy ?? 0];
         this.kills.push({
           t: at,
           x,
           y,
-          dx: hit?.dx ?? 1,
-          dy: hit?.dy ?? 0,
+          dx,
+          dy,
           kind: drawnAs(before, a),
           seed: a.id,
         });
@@ -550,6 +573,14 @@ const corner = (atlas: Atlas): { x: number; y: number } => ({ x: atlas.left, y: 
 const weaponOf = (a: Actor): Weapon => (a.weapon === "" ? "none" : a.weapon);
 
 const drawnAs = (world: World, a: Actor): number => DRAWN_AS[kindOf(world, a).rank ?? "fodder"];
+
+/** The way a blow from `striker` to `target` goes, as a unit step; along x with no striker. */
+function wayOf(striker: Actor | undefined, target: Actor): [number, number] {
+  const dx = striker ? target.x - striker.x : 0;
+  const dy = striker ? target.y - striker.y : 0;
+  const far = Math.hypot(dx, dy);
+  return far > 0 ? [dx / far, dy / far] : [1, 0];
+}
 
 /** What an actor is doing as of its world's tick. */
 function actOf(a: Actor, world: World): number {
