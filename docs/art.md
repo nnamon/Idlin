@@ -132,7 +132,9 @@ Three, and no others.
   shows on the lit side and the tint runs slightly past the line on the other.
   Its lower right edge is one step darker, where the water pooled. No radial
   gradients and no soft airbrushed edges. A composed drawing under 60 px lays
-  its fills exactly on their points, with no offset.
+  its fills exactly on their points, with no offset. From 100 px a composed
+  drawing's wash stops inside its line on the lower right (Composed drawings,
+  below).
 - **Spot black.** Solid ink: the shade side of the city, the mass of a wood at
   night, a boss's mane, the horde. It is what gives a frame its darkest values,
   so it is spent on purpose (section 3).
@@ -203,13 +205,7 @@ How a composed drawing is laid goes by its height on the frame.
   silhouette. No wobble, overshoot, wash offset or hatching. Shade is a
   second flat shape a step darker, on the lower right. Nothing on the body
   is thinner than 2 px, and no limb is a single stroke.
-- **From 100 px.** The contour is 3 px and the pen's pressure and wobble
-  return on it (How a stroke is laid), seeded by the drawing's id and its
-  pose's name, so going back to a pose gives the same drawing. Its fills
-  are washes laid off their line as any wash is (Fills), and its shade is
-  hatched as well (sections 5 and 6). How a sheet drawing laid this way
-  sits beside the hull drawn with the pen has not been shown yet. The
-  first look pass on a sheet drawing at this size settles it.
+- **From 100 px.** The contour is 3 px and the pen's pressure and wobble return on it (How a stroke is laid), seeded by the drawing's id and its pose's name, so going back to a pose gives the same drawing. Its fills are washes laid off their line (Fills), and its shade is hatched as well (sections 5 and 6). Each fill is paper on its own points with its wash 2.4 px down and to the right, so paper shows along the upper left of every part. On the lower right the contour is pushed out by the wash's offset, so the wash stops inside its line there and the line keeps its width. A shape that lies on an earlier fill (a shade, a hat band, the mark) takes no paper. Laid this way a citizen at 120 px sits on the deck in the hull's manner (#590). Only the citizen is laid this way so far. Monsters and places are #592.
 - **Between 60 and 100 px** the contour's width, its pressure, its wobble
   and the wash's offset go along the straight line between the two, so a
   zoom never switches a drawing from one manner to the other in one
@@ -548,6 +544,7 @@ of it shown the larger it is.
   Under 60 px the cloak's shade is a second flat shape a step darker, on its
   lower right in both facings. From 100 px the cloak also takes a band of
   close hatching down its shade side.
+- From 96 px a citizen has a face: a brow on the eye and a mouth, in three drawings. It is calm on the idle drawings, the walk and stoop, set on a blow and a shot, and hurt on hit and down. It has a mark on its cloak, one of four shapes by id (diamond, disc, cross, chevron) in the hat's colour a step darker, and lines on its kit: the blade's fuller, the bow's bindings, the pot's hoop and the seam on the sling's pouch.
 
 ### Sizes
 
@@ -588,9 +585,7 @@ The size goes by where a citizen is. The landing's size does not change it.
 - A viewer finds their own citizen on a landing by its name tag, or by
   calling it when the crowd is too thick for every name (section 11), then
   by cloak colour and hat colour and shape.
-- A change of size during a zoom adds or drops whole parts, each on a tick,
-  with no fade. Lines never thin, except the contour going from 3 px to 2 px
-  between 100 and 60 px (section 2).
+- A change of size during a zoom adds or drops whole parts, each on a tick, with no fade: the face, the mark and the kit's lines at 96 px, and the cloak's hatching at 100 px. Lines never thin, except the contour going from 3 px to 2 px between 100 and 60 px (section 2).
 
 ### Poses
 
@@ -2090,8 +2085,7 @@ The citizen was checked by the art director on #557 and #578, 5 December 2026, a
 240 px and at landing size, in colour and in black: the 18 drawings of
 section 5, the four hats, and the blade, bow, pot and sling, drawn from
 `lookdev/citizen-sheet.ts`. All are signed, and so is the head aboard with its
-collar, at 120 px, at 40 px and with a head 9 px across. At 120 px
-on the deck the sheet citizen is not yet finished; #560 draws that size. The
+collar, at 120 px, at 40 px and with a head 9 px across. The deck size was checked on #590, the same day, at 120 px on the deck among the pen's figures, at 60 to 120 px and at 240 px. From 100 px the sheet citizen's fills are washes off their line and its cloak's shade is hatched, and from 96 px it has a face, the mark on its cloak and lines on its kit. It is signed at that size, and what it misses there is #591. The
 monsters were checked on #583, the same day, at 240 px and at landing size,
 in colour and in black and in rest, alert and awake ink, drawn from
 `lookdev/monster-sheet.ts`. The places, trees and rocks were checked on #580,
@@ -2110,6 +2104,7 @@ on the live screen draws from a sheet yet.
 | The four hats                         | signed           | signed                        | Every hat can be named in every pose in black. The cowl's fold and the pointed hat's band read at both sizes.                                                                                                                                                 |
 | Bow, pot, sling carried               | signed           | signed                        | Carried on stand, shift, rest, the walk, stoop and down, clear of every head and hat. Rest's sling trails behind the body on its cord, and the pot stands ahead of the hands on stoop. In black at 40 px the carried bow is a prong ahead of the body (#579). |
 | Aboard: head, hat and collar          | signed           | signed, also with a 9 px head | The collar shows the cloak's colour 4 px deep at the shoulders. Six heads 12 px apart can each be found by hat and collar. The eye on the 9 px head is under 2 px (#579).                                                                                     |
+| Citizen at deck size, 96 to 120 px    | signed           | signed at 120 px on the deck  | Paper along the upper left of every part and the plate's texture in the wash put it in the hull's manner. The face reads calm, set or hurt at 120 px under three hats. Under the cap the brow is hidden (#591).                                               |
 | Hound: lying, head up, stand, stalk   | signed           | signed                        | A dog at 25 px in all three inks. Lying is one low shape with the head down, and stalk is low and long.                                                                                                                                                       |
 | Hound: lunge                          | signed           | signed                        | Forelegs together reaching and hind legs together trailing, with paper in the open jaw.                                                                                                                                                                       |
 | Hound: the four walk drawings, hit    | signed           | signed                        | Diagonal pairs. On hit the head is thrown up and back and one foreleg is off the ground.                                                                                                                                                                      |

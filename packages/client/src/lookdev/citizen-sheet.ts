@@ -94,7 +94,14 @@ interface Frame {
    * far it falls right and down.
    */
   readonly shadow?: readonly [number, number, number, number];
+  /** The face from 96 px: calm unless the pose is set on a blow or a shot, or hurt. */
+  readonly mood?: "set" | "hurt";
+  /** Where the mark sits on the cloak, if not up and back from the cloak's middle. */
+  readonly mark?: readonly [number, number];
 }
+
+/** The mark's place from the cloak's middle: up on the chest and back from the near arm. */
+const MARK_AT: readonly [number, number] = [-10, -8];
 
 /** How far a standing citizen's shadow falls: a quarter of its height, to the lower right. */
 const FALL: readonly [number, number] = [42, 18];
@@ -146,10 +153,36 @@ const CARRY: Readonly<Record<Exclude<ToolName, "blade">, number>> = {
   sling: Math.PI,
 };
 
-/** A shade on the cloak for one facing. Its first point is the wedge's top, drawn as a point. */
+/**
+ * A shade on the cloak for one facing. Its first point is the wedge's top, drawn as a point. From
+ * 100 px it is a second wash over the cloak's, with close hatching over it.
+ */
 function shadeShape(name: string, src: string, face: 1 | -1): Shape {
-  const s = shape(name, "fill", "cloakShade", src, { face });
+  const s = shape(name, "fill", "cloakShade", src, { face, glaze: true, hatch: true });
   return { ...s, corners: s.corners.map((c, i) => c || i === 0) };
+}
+
+/** The smallest height at which the deck size's parts are drawn (docs/art.md, 5). */
+export const DECK_PX = 96;
+
+/** The area's middle of a path's points. */
+function middle(src: string): [number, number] {
+  const { pts } = shape("", "fill", "", src);
+  const n = pts.length / 2;
+  let a = 0;
+  let cx = 0;
+  let cy = 0;
+  for (let i = 0; i < n; i++) {
+    const x0 = pts[i * 2] as number;
+    const y0 = pts[i * 2 + 1] as number;
+    const x1 = pts[((i + 1) % n) * 2] as number;
+    const y1 = pts[((i + 1) % n) * 2 + 1] as number;
+    const c = x0 * y1 - x1 * y0;
+    a += c;
+    cx += (x0 + x1) * c;
+    cy += (y0 + y1) * c;
+  }
+  return [cx / (3 * a), cy / (3 * a)];
 }
 
 function pose(f: Frame): Pose {
@@ -175,9 +208,16 @@ function pose(f: Frame): Pose {
     shape("eye", "spot", "ink", `c ${hx + ex} ${hy + ey} 6.5 8 8`),
     shape("nearHand", "fill", "skin", `c ${nhx} ${nhy} 11 10`, { line: true }),
   ];
+  const [cx, cy] = middle(f.cloak);
+  const [mx, my] = f.mark ?? [cx + MARK_AT[0], cy + MARK_AT[1]];
   const anchors: Record<string, Anchor> = {
     head: { x: hx, y: hy, turn: f.tilt, after: "head" },
     hand: { x: nhx, y: nhy, turn: f.tool[0], after: f.tool[1] },
+    // The face's parts at the eye, turned with the head and laid before the hat, so a brim
+    // covers them.
+    face: { x: hx + ex, y: hy + ey, turn: f.tilt, after: "head", drawing: f.mood ?? "calm" },
+    // The mark on the cloak, over the shade and under the near arm.
+    mark: { x: mx, y: my, turn: f.tilt * 0.5, after: "shadeBack" },
   };
   for (const t of ["bow", "pot", "sling"] as const) {
     const { dx = 0, dy = 0, ...g }: Partial<Grip> = f.grips?.[t] ?? {};
@@ -326,6 +366,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
     grips: CARRIED,
   }),
   coil: pose({
+    mood: "set",
     head: [-4, -150],
     tilt: -0.22,
     cloak: "10 -116, 24 -108, 34 -88, 52 -34!, 6 -28, -50 -32!, -46 -80, -34 -108, -20 -118",
@@ -338,6 +379,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
     tool: [-0.75, "farHand"],
   }),
   contact: pose({
+    mood: "set",
     head: [34, -146],
     tilt: 0.3,
     cloak: "46 -112, 56 -98, 58 -76, 54 -34!, 8 -36, -66 -54!, -34 -88, -2 -114, 18 -122",
@@ -351,6 +393,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
   }),
   // After the blow: thrown on past it, the arm out low, the back foot off the ground.
   follow: pose({
+    mood: "set",
     head: [70, -122],
     tilt: 0.55,
     cloak: "64 -92, 72 -76, 68 -56, 50 -24!, 6 -28, -54 -52!, -18 -86, 18 -106, 48 -104",
@@ -364,6 +407,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
   }),
   // Knees bent and the blade held up across the front, ready to take a blow.
   guard: pose({
+    mood: "set",
     head: [2, -150],
     tilt: -0.08,
     cloak: "16 -116, 28 -106, 34 -86, 48 -30!, 4 -26, -48 -30!, -40 -82, -30 -106, -12 -117",
@@ -377,6 +421,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
   }),
   // Struck: the spine bent back, the head thrown back, the arms flung and one foot off the ground.
   hit: pose({
+    mood: "hurt",
     head: [-30, -150],
     tilt: -0.5,
     eye: [18, -10],
@@ -413,6 +458,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
   }),
   // Down: laid on its back on the ground, head to the back, the blade dropped beside it.
   down: pose({
+    mood: "hurt",
     head: [-76, -36],
     tilt: -1.45,
     eye: [2, -20],
@@ -436,6 +482,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
   }),
   // The bow drawn: side on, the bow at arm's length in the far hand, the string at the cheek.
   draw: pose({
+    mood: "set",
     head: [2, -160],
     tilt: 0,
     cloak: "18 -126, 30 -116, 36 -96, 48 -38!, 6 -32, -44 -37!, -38 -92, -30 -117, -12 -127",
@@ -450,6 +497,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
   }),
   // The arrow gone: the bow arm held, the string hand flung back past the head.
   loose: pose({
+    mood: "set",
     head: [0, -160],
     tilt: -0.04,
     cloak: "18 -126, 30 -116, 36 -96, 48 -38!, 6 -32, -44 -37!, -38 -92, -30 -117, -12 -127",
@@ -464,6 +512,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
   }),
   // The throw wound up: leaning back, the thrown thing behind the head, the far arm forward.
   wind: pose({
+    mood: "set",
     head: [-14, -156],
     tilt: -0.2,
     cloak: "2 -124, 16 -118, 26 -100, 48 -44!, 8 -32, -40 -30!, -46 -84, -44 -110, -28 -122",
@@ -481,6 +530,7 @@ export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
   }),
   // Thrown: the body over the front leg, the throwing arm out ahead, the far arm swung back.
   throw: pose({
+    mood: "set",
     head: [44, -140],
     tilt: 0.36,
     cloak: "52 -106, 60 -92, 60 -70, 52 -30!, 6 -32, -60 -48!, -28 -88, 4 -112, 28 -116",
@@ -508,7 +558,7 @@ export const HATS: readonly (readonly Shape[])[] = [
       "hat",
       "-30 -26!, 28 -32!, 18 -62, 2 -88, -26 -110, -44 -120!, -40 -108!, -22 -84, -30 -52",
     ),
-    shape("band", "fill", "hatShade", "-31 -26!, 29 -32!, 20 -53!, -30 -50!"),
+    shape("band", "fill", "hatShade", "-31 -26!, 29 -32!, 20 -53!, -30 -50!", { glaze: true }),
     shape(
       "brim",
       "fill",
@@ -529,7 +579,7 @@ export const HATS: readonly (readonly Shape[])[] = [
       "-64 -34!, -44 -41, 2 -43, 48 -41, 68 -32!, 68 -22!, 48 -19, 2 -17, -44 -19, -64 -24!",
     ),
     shape("crown", "fill", "hat", "-30 -32!, 34 -34!, 34 -70, 24 -82!, -22 -78!, -32 -66"),
-    shape("band", "fill", "hatShade", "-31 -34!, 34 -36!, 34 -48!, -31 -46!"),
+    shape("band", "fill", "hatShade", "-31 -34!, 34 -36!, 34 -48!, -31 -46!", { glaze: true }),
   ],
   [
     shape(
@@ -543,17 +593,28 @@ export const HATS: readonly (readonly Shape[])[] = [
       "fill",
       "hatShade",
       "-24 40!, -46 12, -54 -22, -76 -44!, -58 -47!, -46 -30, -36 -4, -34 22!, -16 32!, -12 38!",
+      { glaze: true },
     ),
   ],
 ];
 
 const toolPose = (shapes: Shape[]): Pose => ({ shapes, anchors: {} });
+/** A form line on the kit, drawn from the deck size up. */
+const kit = (name: string, src: string): Shape =>
+  shape(name, "form", "ink", src, { from: DECK_PX });
+/** The bindings either side of the bow's grip, the same on each of its drawings. */
+const WRAPS = [kit("wrapUp", "8 -17, 19 -16"), kit("wrapDown", "8 17, 19 16")];
 
-/** Each tool's drawings, grip at the origin, pointing up. A pose's grip picks the drawing. */
+/**
+ * Each tool's drawings, grip at the origin, pointing up. A pose's grip picks the drawing. From the
+ * deck size each has form lines: the blade's fuller, the bow's bindings, the pot's hoop and the
+ * sling pouch's seam.
+ */
 export const TOOLS: Readonly<Record<ToolName, Readonly<Record<string, Pose>>>> = {
   blade: {
     held: toolPose([
       shape("blade", "fill", "steel", "-7 -10!, 7 -10!, 7 -78, 0 -94!, -7 -78"),
+      kit("fuller", "0 -20, 0 -74"),
       shape("guard", "spot", "ink", "-17 -4!, 17 -4!, 17 -14!, -17 -14!"),
       shape("grip", "spot", "ink", "-5 14!, 5 14!, 5 -6!, -5 -6!"),
     ]),
@@ -563,6 +624,7 @@ export const TOOLS: Readonly<Record<ToolName, Readonly<Record<string, Pose>>>> =
       shape("bow", "fill", "wood", "-6 -70!, 10 -60, 20 0, 10 60, -6 70!, 0 56, 8 0, 0 -56"),
       shape("string", "form", "ink", "-3 -68, -10 0, -3 68"),
       shape("grip", "spot", "ink", "6 -10!, 18 -10!, 18 10!, 6 10!"),
+      ...WRAPS,
     ]),
     // Carried across the front: the held bow with its own line, so the limb over the cloak shows.
     carried: toolPose([
@@ -571,17 +633,20 @@ export const TOOLS: Readonly<Record<ToolName, Readonly<Record<string, Pose>>>> =
       }),
       shape("string", "form", "ink", "-3 -68, -10 0, -3 68"),
       shape("grip", "spot", "ink", "6 -10!, 18 -10!, 18 10!, 6 10!"),
+      ...WRAPS,
     ]),
     // The string drawn back 58 units and the limbs bent harder.
     drawn: toolPose([
       shape("bow", "fill", "wood", "-12 -64!, 8 -56, 20 0, 8 56, -12 64!, -2 52, 8 0, -2 -52"),
       shape("string", "form", "ink", "-9 -62, -58 0, -9 62"),
       shape("grip", "spot", "ink", "6 -10!, 18 -10!, 18 10!, 6 10!"),
+      ...WRAPS,
     ]),
   },
   pot: {
     held: toolPose([
       shape("pot", "fill", "iron", "c 0 -26 22 12"),
+      kit("hoop", "-20 -22, 0 -15, 20 -22"),
       shape("lip", "spot", "ink", "-12 -50!, 12 -50!, 10 -42!, -10 -42!"),
       shape("flame", "fill", "flame", "-6 -50!, 6 -50!, 10 -62, 0 -80!, -8 -62"),
     ]),
@@ -590,16 +655,19 @@ export const TOOLS: Readonly<Record<ToolName, Readonly<Record<string, Pose>>>> =
     held: toolPose([
       shape("cord", "form", "ink", "0 0, -6 -30, -2 -56"),
       shape("pouch", "fill", "leather", "c -2 -62 12 10"),
+      kit("seam", "-11 -64, -2 -59, 7 -64"),
     ]),
     // Carried: the cord gathered in the hand and the pouch hanging just under it.
     carried: toolPose([
       shape("cord", "form", "ink", "0 0, 3 -9, 0 -17"),
       shape("pouch", "fill", "leather", "c 0 -28 12 10"),
+      kit("seam", "-9 -30, 0 -25, 9 -30"),
     ]),
     // Whirled: the cord pulled straight by the stone.
     whirl: toolPose([
       shape("cord", "form", "ink", "0 0, -2 -40, 0 -78"),
       shape("pouch", "fill", "leather", "c 0 -88 13 10"),
+      kit("seam", "-10 -90, 0 -85, 10 -90"),
     ]),
   },
 };
@@ -612,6 +680,55 @@ for (const [name, drawings] of Object.entries(TOOLS)) checkKind(name, drawings);
 export const ARROW: readonly Shape[] = [
   shape("shaft", "fill", "wood", "-58 -5!, 34 -5!, 34 5!, -58 5!", { line: true }),
   shape("head", "fill", "steel", "30 -12!, 56 0!, 30 12!"),
+];
+
+/** A part of the deck size: drawn from DECK_PX up. */
+const deck = (name: string, role: "form" | "fill", slot: string, src: string): Shape =>
+  shape(
+    name,
+    role,
+    slot,
+    src,
+    role === "fill" ? { from: DECK_PX, glaze: true } : { from: DECK_PX },
+  );
+
+/**
+ * The face from the deck size, on the `face` anchor at the eye, facing right: a brow over the eye
+ * and a mouth below it. Calm on the idle drawings and the walk, set on a blow or a shot, hurt when
+ * struck or down.
+ */
+export const EXPRESSIONS: Readonly<Record<"calm" | "set" | "hurt", Pose>> = {
+  calm: toolPose([
+    deck("brow", "form", "ink", "-7 -10, 8 -11"),
+    deck("mouth", "form", "ink", "-1 19, 5 21, 11 18"),
+  ]),
+  set: toolPose([
+    deck("brow", "form", "ink", "-7 -13, 8 -8"),
+    deck("mouth", "form", "ink", "-1 20, 5 20, 11 19"),
+  ]),
+  hurt: toolPose([
+    deck("brow", "form", "ink", "-7 -8, 8 -13"),
+    deck("mouth", "form", "ink", "0 22, 5 18, 10 22"),
+  ]),
+};
+checkKind("expression", EXPRESSIONS);
+
+/**
+ * The mark on the cloak from the deck size, by id as the pen's figure has it: a diamond, a disc,
+ * a cross and a chevron, laid in the hat's colour a step darker.
+ */
+export const MARKS: readonly (readonly Shape[])[] = [
+  [deck("mark", "fill", "mark", "0 -11!, 8 0!, 0 11!, -8 0!")],
+  [deck("mark", "fill", "mark", "c 0 0 8 10")],
+  [
+    deck(
+      "mark",
+      "fill",
+      "mark",
+      "-3 -10!, 3 -10!, 3 -3!, 10 -3!, 10 3!, 3 3!, 3 10!, -3 10!, -3 3!, -10 3!, -10 -3!, -3 -3!",
+    ),
+  ],
+  [deck("mark", "fill", "mark", "-10 3!, 0 -8!, 10 3!, 10 10!, 0 -1!, -10 10!")],
 ];
 
 /** The colours a citizen's slots take, from its cloak and hat. */
@@ -629,15 +746,34 @@ export function citizenPalette(cloak: number, hood: number): Record<string, numb
     flame: 0xe8a23a,
     leather: 0x8a6a4a,
     shadow: 0x4a4038,
+    mark: shade(hood, 0.35),
     ink: INK,
   };
 }
 
-/** A citizen's shapes in a pose, with its hat (0 to 3) and its tool, if it holds one. */
-export function citizenShapes(name: CitizenPose, hat: number, tool: ToolName | null): Shape[] {
+/**
+ * A citizen's shapes in a pose, with its hat (0 to 3), its tool if it holds one, and its mark (0
+ * to 3). The face and the mark are drawn from the deck size only.
+ */
+export function citizenShapes(
+  name: CitizenPose,
+  hat: number,
+  tool: ToolName | null,
+  mark = 0,
+): Shape[] {
   const p = CITIZEN[name];
-  const parts: Record<string, readonly Shape[] | undefined> = { head: HATS[hat % 4] };
-  const anchors: Record<string, Anchor | undefined> = { head: p.anchors.head };
+  const mood = p.anchors.face?.drawing as keyof typeof EXPRESSIONS | undefined;
+  // The face first, so the hat laid after the same shape covers it.
+  const parts: Record<string, readonly Shape[] | undefined> = {
+    face: EXPRESSIONS[mood ?? "calm"].shapes,
+    head: HATS[hat % 4],
+    mark: MARKS[mark % 4],
+  };
+  const anchors: Record<string, Anchor | undefined> = {
+    face: p.anchors.face,
+    head: p.anchors.head,
+    mark: p.anchors.mark,
+  };
   if (tool) {
     const a = tool === "blade" ? p.anchors.hand : p.anchors[tool];
     const drawings = TOOLS[tool];
@@ -692,10 +828,10 @@ export function drawSheetCitizen(
   face: 1 | -1,
   black = false,
 ): void {
-  const look: Look = { palette: citizenPalette(who.cloak, who.hood), black };
+  const look: Look = { palette: citizenPalette(who.cloak, who.hood), black, washes: true };
   drawPose(
     d,
-    citizenShapes(name, who.hat, tool),
+    citizenShapes(name, who.hat, tool, who.id % 4),
     x,
     y,
     px,
@@ -719,7 +855,7 @@ export function drawAboard(
   face: 1 | -1,
   black = false,
 ): void {
-  const look: Look = { palette: citizenPalette(who.cloak, who.hood), black };
+  const look: Look = { palette: citizenPalette(who.cloak, who.hood), black, washes: true };
   const shapes = assemble(ABOARD, { head: HATS[who.hat % 4] });
   drawPose(d, shapes, x, y, px, CITIZEN_TALL, face, seedOf(who.id, "aboard"), look);
 }

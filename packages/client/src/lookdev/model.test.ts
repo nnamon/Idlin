@@ -1,8 +1,19 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CITIZEN, type CitizenLook, drawSheetCitizen } from "./citizen-sheet.ts";
-import { Draw, INK } from "./draw.ts";
+import {
+  CITIZEN,
+  CITIZEN_POSES,
+  CITIZEN_TALL,
+  type CitizenLook,
+  type CitizenPose,
+  citizenPalette,
+  citizenShapes,
+  drawAboard,
+  drawSheetCitizen,
+  EXPRESSIONS,
+} from "./citizen-sheet.ts";
+import { Draw, INK, PAPER, shade } from "./draw.ts";
 import { blend } from "./inbetween.ts";
 import {
   checkKind,
@@ -14,8 +25,11 @@ import {
   roughFor,
   seedOf,
   shape,
+  WASH_OFFSET,
+  washFor,
 } from "./model.ts";
 import { recorder } from "./recorder.ts";
+import { laid, S } from "./sheet-pixels.ts";
 
 const who = (id: number): CitizenLook => ({ id, cloak: 0x3a6ea5, hood: 0xc8a046, hat: 1 });
 
@@ -152,6 +166,270 @@ describe("turning", () => {
     const s = recorder();
     drawSheetCitizen(new Draw(s), who(1), "stand", "blade", 100, 300, 40, 1, true);
     expect(new Set(s.calls.map((c) => c.split(" ")[1]))).toEqual(new Set([INK.toString(16)]));
+  });
+});
+
+/** Everything a drawing asks of the surface, washes, hatching and anchors included. */
+function fullRecorder() {
+  const calls: string[] = [];
+  const r = (v: number): string => (Math.round(v * 1000) / 1000).toString();
+  const pts = (xy: ArrayLike<number>, k: number): string =>
+    Array.from(xy).slice(0, k).map(r).join(",");
+  const s = recorder();
+  return {
+    ...s,
+    calls,
+    anchor(x: number, y: number): void {
+      calls.push(`anchor ${r(x)},${r(y)}`);
+    },
+    poly(xy: ArrayLike<number>, n: number, rgb: number, alpha: number, wash = false): void {
+      calls.push(`poly ${rgb.toString(16)} ${r(alpha)} ${wash} ${pts(xy, n * 2)}`);
+    },
+    strip(xy: ArrayLike<number>, n: number, rgb: number, alpha: number, wash = false): void {
+      calls.push(`strip ${rgb.toString(16)} ${r(alpha)} ${wash} ${pts(xy, n * 4)}`);
+    },
+    hatch(
+      xy: ArrayLike<number>,
+      n: number,
+      rgb: number,
+      alpha: number,
+      spacing: number,
+      weight: number,
+      cross: boolean,
+    ): void {
+      calls.push(
+        `hatch ${rgb.toString(16)} ${r(alpha)} ${spacing} ${r(weight)} ${cross} ${pts(xy, n * 2)}`,
+      );
+    },
+  };
+}
+
+/** FNV-1a over every call, as eight hex digits. */
+function digest(calls: readonly string[]): string {
+  let h = 0x811c9dc5;
+  for (const c of calls) {
+    for (let i = 0; i < c.length; i++) h = Math.imul(h ^ c.charCodeAt(i), 0x01000193);
+    h = Math.imul(h ^ 10, 0x01000193);
+  }
+  return (h >>> 0).toString(16).padStart(8, "0");
+}
+
+describe("under 60 px", () => {
+  it("lays every pose, tool, hat, facing and the black drawing as main did before #560", () => {
+    const s = fullRecorder();
+    const d = new Draw(s);
+    const tools = ["blade", "bow", "pot", "sling", null] as const;
+    CITIZEN_POSES.forEach((p, i) => {
+      for (const tool of tools)
+        for (const px of [40, 59])
+          for (const face of [1, -1] as const)
+            for (const black of [false, true]) {
+              const c: CitizenLook = {
+                id: 1 + (i % 4),
+                cloak: 0x3a6ea5,
+                hood: 0xc8a046,
+                hat: i % 4,
+              };
+              drawSheetCitizen(d, c, p, tool, 300, 400, px, face, black);
+            }
+    });
+    for (let h = 0; h < 4; h++)
+      for (const px of [40, 23]) drawAboard(d, { ...who(h), hat: h }, 100, 200, px, 1);
+    expect(s.calls.length).toBeGreaterThan(10000);
+    // Taken from main before #560. A change here is a change under 60 px: find it.
+    expect(digest(s.calls)).toBe("aa5e0e34");
+  });
+});
+
+/** The fills of a recording: each `poly` call as its colour, whether a wash, and its points. */
+function polys(calls: readonly string[]): { rgb: string; wash: boolean; xy: number[] }[] {
+  return calls
+    .filter((c) => c.startsWith("poly "))
+    .map((c) => {
+      const [, rgb = "", , wash, xy = ""] = c.split(" ");
+      return { rgb, wash: wash === "true", xy: xy.split(",").map(Number) };
+    });
+}
+
+const citizenAt = (px: number, id = 4, pose: CitizenPose = "stand", face: 1 | -1 = 1) => {
+  const s = fullRecorder();
+  drawSheetCitizen(new Draw(s), { ...who(id), hat: 2 }, pose, "blade", 300, 400, px, face);
+  return s.calls;
+};
+
+describe("from 60 px", () => {
+  it("moves each wash off its points by none at 60 px, half at 80 and 2.4 px from 100", () => {
+    expect(washFor(59)).toBe(0);
+    expect(washFor(60)).toBe(0);
+    expect(washFor(80)).toBeCloseTo(WASH_OFFSET / 2);
+    expect(washFor(100)).toBe(WASH_OFFSET);
+    expect(washFor(240)).toBe(WASH_OFFSET);
+    expect(WASH_OFFSET).toBeGreaterThanOrEqual(2);
+    expect(WASH_OFFSET).toBeLessThanOrEqual(3);
+    // Measured on the drawing: each wash against the fill laid on its points just before it.
+    for (const [px, want] of [
+      [80, 1.2],
+      [100, 2.4],
+      [120, 2.4],
+    ] as const) {
+      const list = polys(citizenAt(px));
+      let seen = 0;
+      list.forEach((p, i) => {
+        if (!p.wash) return;
+        const before = list[i - 1] as (typeof list)[number];
+        // A glaze from 100 px has nothing laid on its points before its wash.
+        if (before.xy.length !== p.xy.length) return;
+        for (let k = 0; k < p.xy.length; k++)
+          // The recording keeps a thousandth of a px.
+          expect((p.xy[k] as number) - (before.xy[k] as number)).toBeCloseTo(want, 2);
+        seen++;
+      });
+      // The cloak, two arms, two hands, the head, the hat's brim and crown and the blade at
+      // least; the glazes too, while their flat fill fades out under 100 px.
+      expect(seen, `${px} px`).toBeGreaterThanOrEqual(9);
+    }
+    expect(polys(citizenAt(60)).some((p) => p.wash)).toBe(false);
+  });
+
+  it("lays the same drawing at 60 px as it would with flat fills", () => {
+    for (const p of ["stand", "contact", "down"] as const) {
+      const flat = fullRecorder();
+      const washed = fullRecorder();
+      const shapes = citizenShapes(p, 1, "blade", 2);
+      const palette = citizenPalette(0x3a6ea5, 0xc8a046);
+      drawPose(new Draw(flat), shapes, 300, 400, 60, CITIZEN_TALL, 1, 7, { palette });
+      drawPose(new Draw(washed), shapes, 300, 400, 60, CITIZEN_TALL, 1, 7, {
+        palette,
+        washes: true,
+      });
+      expect(washed.calls).toEqual(flat.calls);
+    }
+  });
+
+  it("leaves paper on the lit side and keeps the whole line past the wash on the shade side", () => {
+    // A box 100 px tall at 100 px: one unit is one pixel.
+    const box = [shape("box", "fill", "c", "-50 -100!, 50 -100!, 50 0!, -50 0!")];
+    const look = { palette: { c: 0x3366aa }, washes: true };
+    const L = laid(box, 100, 100, look);
+    const at = (x: number, y: number): number =>
+      L.top[Math.floor((y - L.oy) * S) * L.W + Math.floor((x - L.ox) * S)] ?? -1;
+    /** How many px of `rgb` in a row from (x, y), stepping (dx, dy) a sample at a time. */
+    const run = (x: number, y: number, dx: number, dy: number, rgb: number): number => {
+      let n = 0;
+      while (at(x + (dx * n) / S, y + (dy * n) / S) === rgb) n++;
+      return n / S;
+    };
+    const mean = (f: (t: number) => number): number => {
+      let sum = 0;
+      for (let t = -30; t <= 30; t += 2) sum += f(t);
+      return sum / 31;
+    };
+    // Down from the top edge, in from the left: the line, then the paper, then the wash.
+    const topPaper = mean((x) => run(x, -100 + 0.01, 0, 1, PAPER));
+    const leftPaper = mean((y) => run(-50 + 0.01, y - 50, 1, 0, PAPER));
+    expect(topPaper).toBeGreaterThan(2);
+    expect(topPaper).toBeLessThan(3);
+    expect(leftPaper).toBeGreaterThan(2);
+    expect(leftPaper).toBeLessThan(3);
+    // Up from the bottom edge and in from the right the wash meets the line: no paper.
+    expect(at(0, -0.2)).toBe(0x3366aa);
+    expect(at(49.8, -50)).toBe(0x3366aa);
+    // The line below the wash is as wide as the line above the paper, give or take its pressure.
+    const topInk = mean((x) => run(x, -100 - 0.01, 0, -1, INK));
+    const bottomInk = mean((x) => run(x, WASH_OFFSET + 0.01, 0, 1, INK));
+    expect(bottomInk).toBeGreaterThan(topInk * 0.75);
+    expect(bottomInk).toBeGreaterThan(2);
+  });
+});
+
+describe("hatching", () => {
+  const hatches = (calls: readonly string[]) => calls.filter((c) => c.startsWith("hatch "));
+
+  it("lays close hatching on the cloak's shade from 100 px, and none under it", () => {
+    for (const px of [40, 60, 80, 96, 99.9]) expect(hatches(citizenAt(px)), `${px} px`).toEqual([]);
+    for (const px of [100, 120, 200])
+      for (const face of [1, -1] as const) {
+        const h = hatches(citizenAt(px, 4, "walkUp", face));
+        // One shade shows a facing, and only the shade is hatched.
+        expect(h, `${px} px`).toHaveLength(1);
+        const [, rgb, , spacing, , cross] = (h[0] as string).split(" ");
+        expect(rgb).toBe(INK.toString(16));
+        expect(spacing).toBe("3");
+        expect(cross).toBe("false");
+      }
+  });
+
+  it("is left out of the black drawing", () => {
+    const s = fullRecorder();
+    drawSheetCitizen(new Draw(s), who(4), "stand", "blade", 300, 400, 120, 1, true);
+    expect(hatches(s.calls)).toEqual([]);
+    expect(polys(s.calls).some((p) => p.wash)).toBe(false);
+  });
+});
+
+describe("the deck size's parts", () => {
+  it("draws the face, the mark and the kit's lines from 96 px only", () => {
+    const shapes = citizenShapes("contact", 3, "blade", 1);
+    const parts = shapes.filter((s) => s.from !== undefined).map((s) => s.name);
+    expect(parts.sort()).toEqual(["brow", "fuller", "mark", "mouth"]);
+    const mark = shade(0xc8a046, 0.35).toString(16);
+    const drawn = (px: number) => {
+      const s = fullRecorder();
+      drawSheetCitizen(new Draw(s), { ...who(5), hat: 3 }, "contact", "blade", 300, 400, px, 1);
+      return s.calls;
+    };
+    const without = (px: number) => {
+      const s = fullRecorder();
+      drawPose(
+        new Draw(s),
+        shapes.filter((x) => x.from === undefined),
+        300,
+        400,
+        px,
+        CITIZEN_TALL,
+        1,
+        seedOf(5, "contact"),
+        { palette: citizenPalette(0x3a6ea5, 0xc8a046), washes: true },
+      );
+      return s.calls;
+    };
+    expect(drawn(40)).toEqual(without(40));
+    for (const px of [80, 95.9]) {
+      expect(drawn(px).some((c) => c.split(" ")[1] === mark)).toBe(false);
+      // The same calls in number; the pen's wobble is seeded by place in the list, so not in value.
+      expect(drawn(px).length).toBe(without(px).length);
+    }
+    for (const px of [96, 120]) {
+      expect(drawn(px).some((c) => c.split(" ")[1] === mark)).toBe(true);
+      expect(drawn(px).length).toBeGreaterThan(without(px).length);
+    }
+  });
+
+  it("gives each pose its face: set on a blow or a shot, hurt when struck or down, else calm", () => {
+    const mood = (p: CitizenPose) => CITIZEN[p].anchors.face?.drawing;
+    expect(mood("stand")).toBe("calm");
+    expect(mood("walkContact")).toBe("calm");
+    expect(mood("contact")).toBe("set");
+    expect(mood("draw")).toBe("set");
+    expect(mood("hit")).toBe("hurt");
+    expect(mood("down")).toBe("hurt");
+    expect(Object.keys(EXPRESSIONS).sort()).toEqual(["calm", "hurt", "set"]);
+  });
+});
+
+describe("the pen from 60 px", () => {
+  it("lays the same calls for the same citizen and pose, and different ones for another", () => {
+    for (const px of [80, 120]) {
+      expect(citizenAt(px, 4, "guard")).toEqual(citizenAt(px, 4, "guard"));
+      expect(citizenAt(px, 4, "guard")).not.toEqual(citizenAt(px, 5, "guard"));
+      expect(citizenAt(px, 4, "guard")).not.toEqual(citizenAt(px, 4, "coil"));
+    }
+  });
+
+  it("puts the anchor back after laying a body, so what is drawn next is pinned as before", () => {
+    const calls = citizenAt(120);
+    const anchors = calls.filter((c) => c.startsWith("anchor "));
+    expect(anchors).toEqual(["anchor 300,400", "anchor 0,0"]);
   });
 });
 

@@ -14,8 +14,15 @@
 // pen's pressure and wander, seeded by who is drawn and the pose's name, so
 // a body holding a pose is drawn the same way every frame. Between the two
 // sizes the width, the pressure and the wander go by the straight line.
+//
+// A drawing that asks for washes (the citizen, #560) also lays its fills off
+// their line from 60 px, by the same straight line up to 2.4 px at 100 px:
+// paper on the shape's points, the wash moved down and right over it with
+// its lower right edge pooled darker, and the contour pushed out on that side
+// so the wash leaves it whole. Its shade is hatched from 100 px. A shape can
+// be a part of a larger size, drawn only from a height up.
 
-import { type Draw, INK } from "./draw.ts";
+import { type Draw, HAIR, INK } from "./draw.ts";
 import { area2, clamp, hash, len, lerp, mix, noise1, smooth } from "./geom.ts";
 
 /**
@@ -38,7 +45,19 @@ export interface Shape {
   readonly line?: boolean;
   /** Drawn only in this facing, as a shade that has to stay on the lower right. */
   readonly face?: 1 | -1;
+  /**
+   * Lies wholly on an earlier fill, as a second wash over it (a shade, a hat's band): where fills
+   * are washes, no paper is laid under it first, so no paper shows between the two.
+   */
+  readonly glaze?: boolean;
+  /** Takes close hatching over its tone from LARGE px, where fills are washes: the cloak's shade. */
+  readonly hatch?: boolean;
+  /** Drawn only from this many pixels tall, as a part of a larger size (docs/art.md, 5). */
+  readonly from?: number;
 }
+
+/** What a shape may carry besides its role, slot and path. */
+export type ShapeMore = Pick<Shape, "line" | "face" | "glaze" | "hatch" | "from">;
 
 /** Where an attached part goes: a point, a turn in radians, and the shape it is drawn after. */
 export interface Anchor {
@@ -66,6 +85,15 @@ export const FORM_LINE = 2;
 export const roughFor = (px: number): number => clamp((px - SMALL) / (LARGE - SMALL));
 /** The contour's width for a drawing this many pixels tall. */
 export const contourFor = (px: number): number => lerp(2, 3, roughFor(px));
+/** How far a whole wash sits down and right of its line, in px each way, as the pen's does. */
+export const WASH_OFFSET = 2.4;
+/** How far a wash sits off its line on a drawing this many pixels tall: none under SMALL. */
+export const washFor = (px: number): number => WASH_OFFSET * roughFor(px);
+/** The pooled edge of a whole wash, in px in from its lower right. */
+const POOL = 2;
+/** Close hatching on a shade: strokes this far apart in px, as hair lines at this strength. */
+const HATCH_SPACING = 3;
+const HATCH_ALPHA = 0.62;
 
 /**
  * A path as written on a sheet: points as "x y" separated by commas, and a point ending in "!"
@@ -100,7 +128,7 @@ export function shape(
   role: Role,
   slot: string,
   src: string,
-  more: { line?: boolean; face?: 1 | -1 } = {},
+  more: ShapeMore = {},
 ): Shape {
   return { name, role, slot, ...path(src), ...more };
 }
@@ -189,6 +217,12 @@ export interface Look {
   readonly ring?: number;
   /** The ink's strength where no wake sets it: under 1 for things that sit back with the ground. */
   readonly line?: number;
+  /**
+   * From SMALL px up, fills are washes laid off their line and shapes marked `hatch` are hatched
+   * from LARGE px (docs/art.md, 2). The citizen sets it; monsters and places follow once the
+   * citizen is signed at that size.
+   */
+  readonly washes?: boolean;
 }
 
 /** How strong a shadow on the ground is laid (docs/art.md, 4). */
@@ -285,7 +319,9 @@ function dot(d: Draw, x: number, y: number, r: number, rgb: number, alpha: numbe
  * The polygon in `screen` grown all round in ink: a band `w` px out from its edge (and as far
  * in, where the fill laid after covers it). With `rough` over 0 the band is laid as the pen lays
  * a stroke: entering thin at one point, swelling to its width, leaving in a flick at the same
- * point, its width and its edge wandering by noise seeded with `seed`.
+ * point, its width and its edge wandering by noise seeded with `seed`. With `lean` over 0 the
+ * band reaches further out on the sides that face down and right, by as much as a wash laid
+ * `lean` px down and right will cover, so the wash does not eat into the line.
  */
 function grow(
   d: Draw,
@@ -295,6 +331,7 @@ function grow(
   seed: number,
   rgb: number,
   alpha: number,
+  lean = 0,
 ): void {
   if (n < 3 || w <= 0) return;
   // Outward is to the left of the way the points run when they run anticlockwise on screen.
@@ -357,12 +394,17 @@ function grow(
       width = w * lerp(1, press * (1 + 0.16 * noise1(run / swell, seed + 7)), rough);
       edge = wander * noise1(run / drift, seed);
     }
-    const reach = (width + edge) * miter;
+    const reach = (width + edge) * miter + (lean > 0 ? Math.max(0, (nx + ny) * lean) : 0);
     band[o++] = x + nx * reach;
     band[o++] = y + ny * reach;
     band[o++] = x - nx * w * miter;
     band[o++] = y - ny * w * miter;
-    if (cos < 0.62 && q < n) dot(d, x, y, Math.max(0.5, width + edge), rgb, alpha);
+    if (cos < 0.62 && q < n) {
+      dot(d, x, y, Math.max(0.5, width + edge), rgb, alpha);
+      // The corner as the wash has it, so a sharp corner the wash moves past keeps its line.
+      if (lean > 0 && nx + ny > 0)
+        dot(d, x + lean, y + lean, Math.max(0.5, width + edge), rgb, alpha);
+    }
   }
   d.surface.strip(band, n + 1, rgb, alpha);
 }
@@ -426,6 +468,59 @@ function stroke(
 }
 
 /**
+ * The shape in `screen` laid as a wash `off` px down and right of its points: paper on its points
+ * first unless it is a glaze, the flat colour on its points fading out as `rough` comes in, the
+ * wash over that with the paper's unevenness, and its lower right edge pooled a step darker.
+ * Leaves `screen` moved onto the wash.
+ */
+function layWash(
+  d: Draw,
+  n: number,
+  rgb: number,
+  alpha: number,
+  off: number,
+  rough: number,
+  glaze: boolean,
+  paper: number,
+): void {
+  if (!glaze) d.surface.poly(screen, n, paper, alpha);
+  if (rough < 1) d.surface.poly(screen, n, rgb, alpha * (1 - rough));
+  for (let i = 0; i < n * 2; i++) screen[i] = (screen[i] as number) + off;
+  d.surface.poly(screen, n, rgb, alpha, true);
+  // The pooled edge, along the sides that face down and right, as the pen's wash lays it.
+  const sign = area2(screen, n) >= 0 ? 1 : -1;
+  const depth = POOL * rough;
+  const pool = mix(rgb, INK, 0.3);
+  let stations = 0;
+  const flush = (): void => {
+    if (stations >= 2) d.surface.strip(band, stations, pool, alpha * 0.5, true);
+    stations = 0;
+  };
+  for (let k = 0; k <= n; k++) {
+    const i = k % n;
+    const h = (i + n - 1) % n;
+    const j = (i + 1) % n;
+    let nx = ((screen[j * 2 + 1] as number) - (screen[h * 2 + 1] as number)) * sign;
+    let ny = -((screen[j * 2] as number) - (screen[h * 2] as number)) * sign;
+    const nl = len(nx, ny) || 1;
+    nx /= nl;
+    ny /= nl;
+    const facing = (nx + ny) * Math.SQRT1_2;
+    if (facing > 0.15) {
+      const deep = depth * smooth(0.15, 0.6, facing);
+      const x = screen[i * 2] as number;
+      const y = screen[i * 2 + 1] as number;
+      band[stations * 4] = x;
+      band[stations * 4 + 1] = y;
+      band[stations * 4 + 2] = x - nx * deep;
+      band[stations * 4 + 3] = y - ny * deep;
+      stations++;
+    } else flush();
+  }
+  flush();
+}
+
+/**
  * Draws one or more bodies as one drawing: the ring round all of them, one contour round all of
  * them, then each body's shapes in order. `px` is how tall the drawing stands on screen by its
  * kind's measure (a citizen's feet to the top of its head), which sets the contour and how much
@@ -443,7 +538,11 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
   const C = contourFor(px);
   const colour = (slot: string): number =>
     look.black ? INK : mix(ground, look.palette[slot] ?? INK, wash);
-  const shown = (s: Shape, b: Body): boolean => s.face === undefined || s.face === b.face;
+  const shown = (s: Shape, b: Body): boolean =>
+    (s.face === undefined || s.face === b.face) && (s.from === undefined || px >= s.from);
+  // Washes off their line, from SMALL px; hatching on the shade, as a whole part from LARGE px.
+  const off = look.washes && !look.black ? washFor(px) : 0;
+  const hatched = off > 0 && px >= LARGE;
 
   // Hard-edged shadows on the ground, under everything.
   if (!look.black)
@@ -474,11 +573,12 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
       if (s.role !== "fill" || !shown(s, b)) return;
       const n = toScreen(d, s, b, true);
       d.surface.poly(screen, n, ink, alpha);
-      grow(d, n, C, rough, b.seed + i * 101, ink, alpha);
+      grow(d, n, C, rough, b.seed + i * 101, ink, alpha, off);
     });
 
-  // The shapes, in order.
-  for (const b of bodies)
+  // The shapes, in order. A wash's unevenness and the hatching go with the body's feet.
+  for (const b of bodies) {
+    if (off > 0) d.surface.anchor(d.sx(b.x, b.y), d.sy(b.x, b.y));
     b.shapes.forEach((s, i) => {
       if (s.role === "shadow" || s.role === "bridge" || !shown(s, b)) return;
       const seed = b.seed + i * 101 + 50;
@@ -499,10 +599,22 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
       }
       if (s.line) {
         d.surface.poly(screen, n, ink, alpha);
-        grow(d, n, FORM_LINE, rough, seed, ink, alpha);
+        grow(d, n, FORM_LINE, rough, seed, ink, alpha, off);
       }
-      d.surface.poly(screen, n, colour(s.slot), alpha);
+      if (off <= 0) {
+        d.surface.poly(screen, n, colour(s.slot), alpha);
+        return;
+      }
+      layWash(d, n, colour(s.slot), alpha, off, rough, s.glaze === true, ground);
+      if (hatched && s.hatch) {
+        // Hair lines: under a pixel a line breaks into dots, so a pixel wide and fainter, as the
+        // pen's hatch lays them.
+        const w = 1.15;
+        d.surface.hatch(screen, n, ink, alpha * HATCH_ALPHA * (HAIR / w), HATCH_SPACING, w, false);
+      }
     });
+  }
+  if (off > 0) d.surface.anchor(d.e, d.f);
 }
 
 /**

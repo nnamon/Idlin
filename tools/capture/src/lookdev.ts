@@ -68,12 +68,13 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   figures: { stills: [1], burst: 1, clip: [0, 1, 10] },
   scale: { stills: [1], burst: 1, clip: [0, 1, 10] },
   // The citizen's model sheet: idle and walk, the blows, the shots, every pose at landing size,
-  // the deck, and the carried tools in colour and in black. The crops are the landing-size rows
-  // at three times.
+  // the deck, the carried tools in colour and in black, and six poses from 60 to 120 px. The
+  // crops are the landing-size rows at three times, and the deck's sheet citizens and the sizes
+  // from 96 px at two.
   "model-sheets": {
-    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5],
+    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5],
     burst: 4.5,
-    clip: [0, 7, 2],
+    clip: [0, 8, 2],
     crops: {
       "idle-x3": [1, 580, 740, 720, 330, 3],
       "blows-x3": [2, 540, 740, 800, 330, 3],
@@ -85,6 +86,9 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "carried-bow-x3": [6, 10, 715, 590, 330, 3],
       "carried-pot-x3": [6, 600, 715, 590, 330, 3],
       "carried-sling-x3": [6, 1190, 715, 610, 330, 3],
+      "deck-x2": [5, 600, 560, 720, 260, 2],
+      "sizes-a-x2": [8, 270, 480, 720, 460, 2],
+      "sizes-b-x2": [8, 1040, 480, 720, 460, 2],
     },
   },
   // The place, tree and rock sheets: dens, piles, seams, the chest and shrines, wrecks, pines,

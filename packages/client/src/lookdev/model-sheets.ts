@@ -1,10 +1,11 @@
 // The model sheet pages (#550), one a second, for judging each drawing by
 // itself: every citizen pose at 240 px (1 px a sheet unit) in colour and in
 // solid black, then at landing size (40 px) with the four hats, in black,
-// facing left and on the landing's washes, then at 80 and 120 px, then one
-// citizen from the sheet at 120 px on the deck beside the hull, among the
-// crew the pen draws, and last the bow, the pot and the sling carried on
-// the ten drawings that aren't shots or blows, in colour and in black.
+// facing left and on the landing's washes, then at 80 and 120 px, then eight
+// citizens from the sheet at 120 px on the deck beside the hull, among the
+// crew the pen draws, then the bow, the pot and the sling carried on the ten
+// drawings that aren't shots or blows, in colour and in black, and last six
+// poses at each size from 60 to 120 px.
 
 import {
   CITIZEN_POSES,
@@ -28,7 +29,6 @@ const ABOARD_9 = (CITIZEN_TALL * 9) / 78;
 /** The deck's moment (the deck scene's first still), its crew, and open planks by the near rail. */
 const DECK_T = 2.2;
 const DECK_CREW = 15;
-const DECK_SPOT = { x: 975, y: 762 };
 
 const who = (id: number, hat?: number): CitizenLook => {
   const l = lookOf(id);
@@ -264,16 +264,63 @@ function carriedBlackPage(d: Draw): void {
   carriedRows(d, true);
 }
 
-/** The deck as transit draws it, with one citizen from the sheet at 120 px among the crew. */
+/**
+ * Eight citizens from the sheet at 120 px on the deck among the pen's fifteen: a pose, a tool, a
+ * hat and a facing each, on open planks.
+ */
+const DECK_SHEET: readonly [CitizenPose, ToolName, number, 1 | -1, number, number][] = [
+  ["stand", "blade", 0, 1, 975, 762],
+  ["shift", "blade", 1, -1, 340, 745],
+  ["rest", "bow", 2, 1, 1560, 765],
+  ["walkContact", "blade", 3, 1, 700, 765],
+  ["guard", "blade", 0, -1, 1250, 775],
+  ["draw", "bow", 1, 1, 480, 700],
+  ["wind", "pot", 2, -1, 1460, 700],
+  ["hit", "sling", 3, 1, 850, 770],
+];
+
+/** The deck as transit draws it, with eight citizens from the sheet at 120 px among the crew. */
 function deckPage(d: Draw, deck: Scene): void {
   deck.draw(d, DECK_T);
-  drawSheetCitizen(d, who(DECK_CREW + 1), "stand", "blade", DECK_SPOT.x, DECK_SPOT.y, 120, 1);
+  DECK_SHEET.forEach(([p, tool, hat, face, x, y], i) => {
+    drawSheetCitizen(d, who(DECK_CREW + 1 + i, hat), p, tool, x, y, 120, face);
+  });
+}
+
+/** The sizes where the wash comes off its line, the deck size's parts and the hatching come in. */
+const SIZES = [60, 70, 80, 90, 96, 100, 120] as const;
+const SIZE_FEET = [150, 250, 360, 480, 610, 745, 920] as const;
+const SIZE_POSES: readonly [CitizenPose, ToolName][] = [
+  ["stand", "blade"],
+  ["walkPassing", "blade"],
+  ["coil", "blade"],
+  ["contact", "blade"],
+  ["hit", "blade"],
+  ["throw", "pot"],
+];
+
+/** Six poses at each size from 60 to 120 px, the same six citizens on every row. */
+function sizesPage(d: Draw): void {
+  label(
+    d,
+    "six poses at 60, 70, 80, 90, 96, 100 and 120 px: the wash off its line, the face, the mark and the kit's lines from 96, hatching from 100",
+    960,
+    40,
+    TITLE,
+  );
+  SIZES.forEach((px, r) => {
+    const y = SIZE_FEET[r] as number;
+    label(d, `${px} px`, 90, y - 10);
+    SIZE_POSES.forEach(([p, tool], i) => {
+      drawSheetCitizen(d, who(300 + i, i % 4), p, tool, 330 + i * 260, y, px, 1);
+    });
+  });
 }
 
 export function modelSheetsScene(): Scene {
   const deck = deckScene(DECK_CREW);
   return {
-    duration: 7,
+    duration: 8,
     draw(d: Draw, t: number): void {
       const page = Math.floor(t);
       if (page === 0) idlePage(d);
@@ -282,7 +329,8 @@ export function modelSheetsScene(): Scene {
       else if (page === 3) landingPage(d);
       else if (page === 4) deckPage(d, deck);
       else if (page === 5) carriedPage(d);
-      else carriedBlackPage(d);
+      else if (page === 6) carriedBlackPage(d);
+      else sizesPage(d);
     },
   };
 }

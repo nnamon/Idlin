@@ -9,7 +9,9 @@ import {
   citizenPalette,
   citizenShapes,
   drawSheetCitizen,
+  EXPRESSIONS,
   HATS,
+  MARKS,
   TOOLS,
   type ToolName,
 } from "./citizen-sheet.ts";
@@ -148,10 +150,15 @@ describe("the carried tools", () => {
   const CARRIED = ["stand", "rest", "walkContact", "walkDown", "walkPassing", "walkUp"] as const;
   const OTHER = ["bow", "pot", "sling"] as const;
   const hatNames = new Set(HATS.flatMap((h) => h.map((s) => s.name)));
+  /** The face's and the mark's parts, which belong to the body. */
+  const deckNames = new Set(
+    [...Object.values(EXPRESSIONS).flatMap((e) => e.shapes), ...MARKS.flat()].map((s) => s.name),
+  );
   /** The tool's shapes and the rest of the drawing (the body and the hat), apart. */
   const split = (p: CitizenPose, hat: number, tool: ToolName): [Shape[], Shape[]] => {
     const all = citizenShapes(p, hat, tool);
-    const own = (s: Shape) => CITIZEN[p].shapes.includes(s) || hatNames.has(s.name);
+    const own = (s: Shape) =>
+      CITIZEN[p].shapes.includes(s) || hatNames.has(s.name) || deckNames.has(s.name);
     return [all.filter((s) => !own(s)), all.filter(own)];
   };
   const by = (shapes: readonly Shape[], n: string) => shapes.find((s) => s.name === n) as Shape;
