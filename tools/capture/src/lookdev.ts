@@ -87,6 +87,33 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "carried-sling-x3": [6, 1190, 715, 610, 330, 3],
     },
   },
+  // The place, tree and rock sheets: dens, piles, seams, the chest and shrines, wrecks, pines,
+  // rocks, and everything at landing size. The crops are the landing rows at three times.
+  "place-sheets": {
+    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5],
+    burst: 7.5,
+    clip: [0, 8, 2],
+    crops: {
+      "dens-x3": [1, 40, 680, 620, 300, 3],
+      "dens-washes-x3": [1, 990, 680, 910, 290, 3],
+      "piles-x3": [2, 40, 680, 620, 300, 3],
+      "piles-washes-x3": [2, 990, 680, 910, 290, 3],
+      "seams-x3": [3, 40, 680, 620, 300, 3],
+      "seams-washes-x3": [3, 990, 680, 910, 290, 3],
+      "shrines-x3": [4, 40, 680, 620, 300, 3],
+      "shrines-washes-x3": [4, 990, 680, 910, 290, 3],
+      "wrecks-x3": [5, 40, 680, 620, 300, 3],
+      "wrecks-washes-x3": [5, 990, 680, 910, 290, 3],
+      "pines-x3": [6, 40, 680, 480, 320, 3],
+      "pines-wood-x3": [6, 520, 680, 700, 330, 3],
+      "rocks-x3": [7, 30, 680, 400, 200, 3],
+      "rocks-ridge-x3": [7, 420, 760, 900, 250, 3],
+      "landing-a-x3": [8, 40, 80, 920, 460, 2],
+      "landing-b-x3": [8, 960, 80, 920, 460, 2],
+      "landing-c-x3": [8, 40, 560, 900, 480, 2],
+      "landing-d-x3": [8, 980, 560, 900, 480, 2],
+    },
+  },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);

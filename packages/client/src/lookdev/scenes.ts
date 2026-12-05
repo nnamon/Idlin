@@ -9,6 +9,7 @@ import {
   revealScene,
 } from "./expeditions.ts";
 import { modelSheetsScene } from "./model-sheets.ts";
+import { placeSheetsScene } from "./place-sheets.ts";
 import { raidScene } from "./raid.ts";
 import { beastsSheet, figuresSheet, scaleSheet } from "./sheets.ts";
 import { shieldLevelsSheet, siege150Scene, siegeScene } from "./siege.ts";
@@ -60,6 +61,7 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   figures: figuresSheet,
   scale: scaleSheet,
   "model-sheets": modelSheetsScene,
+  "place-sheets": placeSheetsScene,
 };
 
 export const SCENES = Object.keys(MAKERS);

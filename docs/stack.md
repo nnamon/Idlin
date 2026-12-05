@@ -130,8 +130,9 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   `expedition-b`, `expedition150` (landings), `siege` and `siege150` (the
   shield siege), `deckside` (#371's side-on deck, kept for comparison until
   the look target is signed off), the `shield-levels`, `beasts`,
-  `figures` and `scale` sheets, and `model-sheets`, the citizen's model
-  sheet a page a second. Each is a function of time,
+  `figures` and `scale` sheets, `model-sheets`, the citizen's model
+  sheet a page a second, and `place-sheets`, the places, pines and rocks
+  the same way. Each is a function of time,
   drawn with WebGL 2 through one pen, or with Canvas 2D where the browser has
   no WebGL 2 (`body[data-renderer]` says which); a lost WebGL context is
   replaced by a new surface when the browser gives it back (`hold.ts`). A
@@ -147,7 +148,11 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   3 px with the pen's pressure and wander, seeded by id and pose name. A
   `shadow` shape is laid first, flat at 24%, and left out of the black
   drawing. The citizen's sheet is `lookdev/citizen-sheet.ts`; each pose
-  gives the bow, the pot and the sling their own grip. `lookdev/inbetween.ts`
+  gives the bow, the pot and the sling their own grip. Dens, piles, seams,
+  the chest, shrines, wrecks, pines and rocks are in `lookdev/place-sheet.ts`,
+  each kind in builds that share their shapes and point counts;
+  `drawPine` and `drawRock` take the build and size a placement gives.
+  `lookdev/inbetween.ts`
   blends two poses to start an in-between and is never imported by drawing
   code. The live landing does not draw from the sheets yet.
   [decisions/0038](decisions/0038-renderer-scale-and-the-siege.md) has the
