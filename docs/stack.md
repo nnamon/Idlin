@@ -121,14 +121,17 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   how many monsters are alive in each still, a sheet of twelve frames a
   sixtieth of a second apart, a storyboard, and a short GIF; then, if
   `expedition150` was among them, `bench.json`, the frame times of that scene
-  on WebGL and on Canvas 2D. `--stills` leaves out everything but the stills.
+  on WebGL and on Canvas 2D. A scene's plan can also name crops of its stills,
+  saved blown up as `<scene>-<name>.png` so small drawings can be counted
+  pixel by pixel. `--stills` leaves out everything but the stills.
 - The look-development page is the viewer opened with `?lookdev=<scene>`
   (`packages/client/src/lookdev/`). It has no world behind it: `deck` and
   `deck150` (the city from above in transit), `reveal`, `expedition`,
   `expedition-b`, `expedition150` (landings), `siege` and `siege150` (the
   shield siege), `deckside` (#371's side-on deck, kept for comparison until
-  the look target is signed off), and the `shield-levels`, `beasts`,
-  `figures` and `scale` sheets. Each is a function of time,
+  the look target is signed off), the `shield-levels`, `beasts`,
+  `figures` and `scale` sheets, and `model-sheets`, the citizen's model
+  sheet a page a second. Each is a function of time,
   drawn with WebGL 2 through one pen, or with Canvas 2D where the browser has
   no WebGL 2 (`body[data-renderer]` says which); a lost WebGL context is
   replaced by a new surface when the browser gives it back (`hold.ts`). A
@@ -138,6 +141,15 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   feeds the live viewer from the world's viewer messages. The scenes are the
   target the game's drawing is built to (#362), and the live viewer draws
   with the same renderer.
+- Bodies drawn from model sheets are stored path data, not computed from pose
+  numbers. `lookdev/model.ts` is the renderer: under 60 px a drawing is its
+  fills and one 2 px contour with no roughness; from 100 px the contour is
+  3 px with the pen's pressure and wander, seeded by id and pose name. A
+  `shadow` shape is laid first, flat at 24%, and left out of the black
+  drawing. The citizen's sheet is `lookdev/citizen-sheet.ts`; each pose
+  gives the bow, the pot and the sling their own grip. `lookdev/inbetween.ts`
+  blends two poses to start an in-between and is never imported by drawing
+  code. The live landing does not draw from the sheets yet.
   [decisions/0038](decisions/0038-renderer-scale-and-the-siege.md) has the
   renderer choice, the sizes a citizen is drawn at, and how the siege draws
   the shield; [decisions/0041](decisions/0041-the-renderer-for-the-live-viewer.md)

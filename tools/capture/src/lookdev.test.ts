@@ -32,4 +32,14 @@ describe("what the capture shoots of the look-development page", () => {
       expect(plan.clip[1]).toBeLessThanOrEqual(duration);
     }
   });
+
+  it("cuts every crop from a still the plan takes, inside the frame", () => {
+    for (const plan of Object.values(PLANS))
+      for (const [still, x, y, w, h, k] of Object.values(plan.crops ?? {})) {
+        expect(still).toBeGreaterThanOrEqual(1);
+        expect(still).toBeLessThanOrEqual(plan.stills.length);
+        expect(x >= 0 && y >= 0 && x + w <= 1920 && y + h <= 1080).toBe(true);
+        expect(k).toBeGreaterThanOrEqual(1);
+      }
+  });
 });

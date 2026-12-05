@@ -7,7 +7,17 @@
 // a viewer's player does to a stream.
 
 import type { Page } from "playwright";
-import { decodePng, encodeGif, encodePng, grid, half, type Image, shrink } from "./sheet.ts";
+import {
+  crop,
+  decodePng,
+  encodeGif,
+  encodePng,
+  enlarge,
+  grid,
+  half,
+  type Image,
+  shrink,
+} from "./sheet.ts";
 
 interface Plan {
   /** Seconds into the scene of each still. */
@@ -18,6 +28,13 @@ interface Plan {
   readonly bursts?: Readonly<Record<string, number>>;
   /** A clip from one moment to another, at this many frames a second. */
   readonly clip: readonly [from: number, to: number, fps: number];
+  /**
+   * Parts of stills blown up so each pixel can be counted, saved as `<scene>-<name>.png`: the
+   * still's number (from 1), the rectangle in frame pixels and how many times each pixel.
+   */
+  readonly crops?: Readonly<
+    Record<string, readonly [still: number, x: number, y: number, w: number, h: number, k: number]>
+  >;
 }
 
 /** What to shoot of each scene. Times are seconds into it. */
@@ -50,6 +67,26 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   beasts: { stills: [1], burst: 1, clip: [0, 1, 10] },
   figures: { stills: [1], burst: 1, clip: [0, 1, 10] },
   scale: { stills: [1], burst: 1, clip: [0, 1, 10] },
+  // The citizen's model sheet: idle and walk, the blows, the shots, every pose at landing size,
+  // the deck, and the carried tools in colour and in black. The crops are the landing-size rows
+  // at three times.
+  "model-sheets": {
+    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5],
+    burst: 4.5,
+    clip: [0, 7, 2],
+    crops: {
+      "idle-x3": [1, 580, 740, 720, 330, 3],
+      "blows-x3": [2, 540, 740, 800, 330, 3],
+      "shots-x3": [3, 1160, 770, 740, 240, 3],
+      "aboard-x3": [3, 880, 870, 290, 75, 3],
+      "left-a-x3": [4, 60, 70, 920, 150, 3],
+      "left-b-x3": [4, 960, 70, 920, 150, 3],
+      "washes-x3": [4, 60, 260, 1820, 120, 2],
+      "carried-bow-x3": [6, 10, 715, 590, 330, 3],
+      "carried-pot-x3": [6, 600, 715, 590, 330, 3],
+      "carried-sling-x3": [6, 1190, 715, 610, 330, 3],
+    },
+  },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);
@@ -94,6 +131,9 @@ export async function captureLookdev(
       const frame = await shot(at);
       await save(`${scene}-${i + 1}.png`, encodePng(frame));
       await save(`${scene}-${i + 1}-640.png`, encodePng(shrink(frame, 3)));
+      for (const [name, [still, x, y, w, h, k]] of Object.entries(plan.crops ?? {}))
+        if (still === i + 1)
+          await save(`${scene}-${name}.png`, encodePng(enlarge(crop(frame, x, y, w, h), k)));
       counts[`${scene}-${i + 1}`] = {
         t: at,
         ...((await page.evaluate(
