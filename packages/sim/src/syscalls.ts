@@ -494,6 +494,21 @@ export const SYSCALLS: readonly Syscall[] = [
     args: 1,
     about: "The row of the den den_distance(n) finds, or this actor's own if there is none.",
   },
+  {
+    id: 65,
+    name: "man",
+    kind: "action",
+    args: 0,
+    about:
+      "On the deck, walk to this citizen's place aboard or stand at it for 20 ticks: its post, given the first time (the nearest free duty post, else a place off watch), or on a landing its place at the rail. The hold's post is a walk to the forge or the galley and back. Off the deck, or with no city, a pause.",
+  },
+  {
+    id: 66,
+    name: "aboard",
+    kind: "sensor",
+    args: 0,
+    about: "1 if this actor stands on the city's deck (not the ramp), else 0.",
+  },
 ];
 
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

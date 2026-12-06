@@ -65,8 +65,10 @@ describe("world", () => {
     // what version 18 hashes, each actor's `xpRest`: hashed as version 17 it
     // is 574d7392fb5c7137 still. Drops (#600) changed only what version 19
     // hashes: the ground's drops, the loot generator and each actor's
-    // `rolls`. Hashed as version 18 it is fe65a6e293b21f87 still.
-    expect(hashWorld(run(newWorld(1), 2000))).toBe("cad82dc747bde852");
+    // `rolls`. Hashed as version 18 it is fe65a6e293b21f87 still. Posts
+    // aboard (#595) changed only what version 20 hashes, each actor's `post`,
+    // `spot` and `watch`: hashed as version 19 it is cad82dc747bde852 still.
+    expect(hashWorld(run(newWorld(1), 2000))).toBe("ab7e2797701c7482");
   });
 
   it("the city reaches the pinned state after 4000 ticks from a fixed seed, with chatters aboard", () => {
@@ -128,8 +130,12 @@ describe("world", () => {
     // put beside an enemy steps back first), and Deckhand strikes from two
     // steps off with a blade, leaves a far pack or den with no time to walk
     // there and back, and goes home once the front is sighted with nothing
-    // left to go for. Nothing new is hashed. It was 9d6427942e781b1d.
-    expect(hashWorld(run(city, 4000))).toBe("390fcdd28b075feb");
+    // left to go for. Nothing new is hashed. It was 9d6427942e781b1d. Posts
+    // aboard (#595) changed only what version 20 hashes, each actor's `post`,
+    // `spot` and `watch`: the camp programs never call `man`, and none walks
+    // off the deck while the legs plant. Hashed as version 19 it is
+    // 390fcdd28b075feb still.
+    expect(hashWorld(run(city, 4000))).toBe("f46cfae299f1e77b");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

@@ -131,6 +131,9 @@ function plant(world: World, x: number, y: number, kind = "post", program = "sta
     xpRest: 0,
     dealt: [],
     rolls: 0,
+    post: -1,
+    spot: -1,
+    watch: 0,
   };
   world.actors.push(post);
   return post;

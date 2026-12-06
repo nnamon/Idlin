@@ -136,6 +136,15 @@ export interface AboardNow {
   readonly resting: boolean;
   /** 1 facing the prow, -1 the stern. */
   readonly face: number;
+  /** The seats it holds (deck.ts, `postsOf`): its post for the transit, and its spot on a landing; -1 for none. */
+  readonly post: number;
+  readonly spot: number;
+  /** The tile it stands on or is stepping onto, the tile it steps from, and how much of the step it has done, 0 to 1. */
+  readonly tileX: number;
+  readonly tileY: number;
+  readonly fromX: number;
+  readonly fromY: number;
+  readonly done: number;
 }
 
 /** The log's one line: a username in its cloak colour, then what happened. */
@@ -539,6 +548,13 @@ export class MessageFeed implements Feed {
         walking: a.moveTicksLeft > 0,
         resting: mending(a),
         face: Math.sign(a.x - a.fromX) || Math.sign(fx) || 1,
+        post: a.post,
+        spot: a.spot,
+        tileX: a.x,
+        tileY: a.y,
+        fromX: a.fromX,
+        fromY: a.fromY,
+        done: this.doneOf(world, a, t),
       });
     }
     return out;

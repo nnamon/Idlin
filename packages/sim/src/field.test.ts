@@ -94,8 +94,10 @@ describe("ways where there is only one", () => {
     // Version 18 (#503) hashes each actor's hundredths of experience, 0 here;
     // hashed as version 17 it is d63aa3e78824700a still. Version 19 (#600)
     // hashes the drops, none here, the loot generator and each actor's
-    // `rolls`; hashed as version 18 it is 9016e8b700c5e7a6 still.
-    expect(hashWorld(world)).toBe("ca15276a6951fc6f");
+    // `rolls`; hashed as version 18 it is 9016e8b700c5e7a6 still. Version 20
+    // (#595) hashes each actor's `post`, `spot` and `watch`, none and the tick
+    // it came here; hashed as version 19 it is ca15276a6951fc6f still.
+    expect(hashWorld(world)).toBe("3757d2820b7e3ae7");
   });
 });
 

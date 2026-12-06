@@ -344,6 +344,21 @@ export function crowdStations(count: number): Station[] {
 
 // ---------------------------------------------------------------- drawing
 
+/** The parts aboard that a citizen at a post works: the bellows, the wheel, the crane, the flywheel. */
+export type WorkingPart = "bellows" | "wheel" | "crane" | "engine";
+/** How many drawings each working part has. */
+export const WORK_DRAWINGS: Readonly<Record<WorkingPart, number>> = {
+  bellows: 2,
+  wheel: 3,
+  crane: 3,
+  engine: 3,
+};
+/** The bellows open and shut, the wheel's turn, the jib's swing and the flywheel's, by drawing. */
+const BELLOWS_PUMP = [0.15, 0.85] as const;
+const WHEEL_TURN = [-0.35, 0, 0.35] as const;
+const CRANE_TURN = [0.1, 0.6, 1.1] as const;
+const FLYWHEEL_TURN = [0, Math.PI / 12, Math.PI / 6] as const;
+
 export interface Crew {
   look: Look;
   station: Station;
@@ -372,6 +387,13 @@ export interface TopCity {
   lantern: number;
   /** The guns' bearing in radians in plan, fore then aft, in place of their idle turning. */
   gunAim?: readonly [number, number];
+  /**
+   * The working parts' drawings, for the live viewer (docs/art.md, section 7, Districts): which of
+   * its WORK_DRAWINGS each part is on, changed only on the ticks the citizen at its post works it,
+   * and 0, one held drawing, with nobody there. Without it the parts move on the clock, as the look
+   * target's scenes have them.
+   */
+  works?: Readonly<Record<WorkingPart, number>>;
   /**
    * The deck on the wide frame (docs/art.md, section 7): each district's floor a tint of the
    * timber with lines between the rooms, one landmark a district standing above the far rail, the
@@ -555,6 +577,14 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   };
   const strength = d.strength;
   const drawn: CityDrawn = { aboard: [], hull: [], feet: [] };
+  // A working part's drawing: from `works` where it is given, else on the clock.
+  const works = c.works;
+  const worked = <V>(part: WorkingPart, drawings: readonly V[], clock: () => V): V =>
+    works ? (drawings[works[part] % drawings.length] as V) : clock();
+  const flywheel = worked("engine", FLYWHEEL_TURN, () => t * 1.8);
+  const pump = worked("bellows", BELLOWS_PUMP, () => 0.5 + 0.5 * Math.sin(t * 3.1));
+  const wheelTurn = worked("wheel", WHEEL_TURN, () => Math.sin(t * 0.45) * 0.6);
+  const craneTurn = worked("crane", CRANE_TURN, () => 0.6 + Math.sin(t * 0.35) * 0.8);
 
   // ---- On the ground: footfalls, the hull's shadow, foot plates.
   const feet = LEGS.map((leg) => footAt(leg, c.gait, c.walk, c.settle));
@@ -1040,7 +1070,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       });
       d.strength = strength * (0.5 + 0.5 * fine);
       for (let i = 0; i < 4; i++) {
-        const a = t * 1.8 + (i / 4) * Math.PI;
+        const a = flywheel + (i / 4) * Math.PI;
         d.line(
           wx - Math.cos(a) * r * 0.3,
           wy - Math.sin(a) * r * 0.9,
@@ -1169,7 +1199,6 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     y: -1.95,
     draw: () => {
       // The bellows, pumping.
-      const pump = 0.5 + 0.5 * Math.sin(t * 3.1);
       const [bx, by] = P(-3.0, -1.75, H + 0.15);
       const w = 0.42 * T;
       const h = (0.1 + 0.12 * pump) * T;
@@ -1465,7 +1494,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         const r = W.r * T;
         const [px0, py0] = P(W.x, W.y, H);
         d.line(px0, py0, wx, wy, CONTOUR, 925);
-        const turn = Math.sin(t * 0.45) * 0.6;
+        const turn = wheelTurn;
         for (let i = 0; i < 4; i++) {
           const a = turn + (i / 4) * Math.PI;
           const ex = Math.cos(a) * (r + 2.6);
@@ -1481,7 +1510,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       const thin = 0.32;
       const spoke = 0.42;
       d.curve(d.round(wx, wy, r * thin, r, 12).slice(), CONTOUR, 920, true);
-      const turn = Math.sin(t * 0.45) * 0.6;
+      const turn = wheelTurn;
       for (let i = 0; i < 4; i++) {
         const a = turn + (i / 4) * Math.PI;
         d.line(
@@ -1569,11 +1598,11 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       const [cx, cy] = P(1.55, 0.55, H);
       const top = P(1.55, 0.55, H + 1.5);
       d.line(cx, cy, top[0], top[1], CONTOUR, 956);
-      const turn = 0.6 + Math.sin(t * 0.35) * 0.8;
+      const turn = craneTurn;
       const jx = top[0] + Math.cos(turn) * 1.1 * T;
       const jy = top[1] + Math.sin(turn) * 0.6 * BACK * T - 0.1 * T;
       d.line(top[0], top[1], jx, jy, CONTOUR, 957);
-      const hang = (0.5 + 0.2 * Math.sin(t * 0.9)) * UP * T;
+      const hang = (0.5 + (works ? 0 : 0.2 * Math.sin(t * 0.9))) * UP * T;
       const swing = sway * T * 0.6;
       d.line(jx, jy, jx + swing, jy + hang, HAIR, 958);
       d.body(d.box(jx + swing - 0.16 * T, jy + hang, jx + swing + 0.16 * T, jy + hang + 0.24 * T), {

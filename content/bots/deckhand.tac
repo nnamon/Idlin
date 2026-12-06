@@ -6,7 +6,7 @@ bot "Deckhand"
 # range, from 9 under its Arms to `over` above it, near ones first, and then
 # waits at a den of that range for the next pack out. Nothing on a landing can
 # be worked until slice piece 14, so with no pack or den left it walks about,
-# and once the front is sighted it goes home.
+# and once the front is sighted it goes home. On the deck it stands its post.
 
 # Each param is a chat command: !gather, !fight, !careful, !margin 150 and so on.
 param stance = gather of gather, fight, careful
@@ -33,6 +33,8 @@ when lift_eta < margin * 10 + way_home and stalled > 0 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach) as "cut a way home" ->
   attack(threat_x, threat_y)
+# Home and on the deck, it takes its place aboard (docs/tactics.md, `man`).
+when lift_eta < margin * 10 + way_home and aboard as "home for the march" -> man
 when lift_eta < margin * 10 + way_home as "turn back" -> walk_to(hold)
 when stance == careful and threat_distance <= 4 as "keep clear" -> flee(threat_x, threat_y)
 when threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
@@ -43,6 +45,7 @@ when stance == fight and threat_distance <= 12 as "go at it" -> step_to(threat_x
 
 # The flag rules, together under the ones allowed to hold an order. One sent
 # to a citizen keeps by them.
+when flagged == 3 and aboard as "home as called" -> man
 when flagged == 3 as "called home" -> walk_to(hold)
 when flag_down as "to them" -> walk_to(flag)
 when flagged and distance(flag) > 6 as "to the flag" -> walk_to(flag)
@@ -62,6 +65,9 @@ when stance != careful and den_distance(-9) < 9999 and
   lift_eta > margin * 10 + way_home + 8 * den_distance(-9) as "to a den" ->
   walk_to(den_x(-9), den_y(-9))
 # Once the front is sighted a wander could take it anywhere, so with nothing
-# left to go for it goes home and waits there.
-when lift_eta < 9999 as "nothing left" -> walk_to(hold)
+# left to go for it goes home and takes its place there. On the deck, in
+# transit and on a landing, it stands its post (`man`); out on a landing with
+# nothing to go for it walks about.
+when lift_eta < 9999 and not aboard as "nothing left" -> walk_to(hold)
+when aboard as "stand a post" -> man
 otherwise as "look about" -> wander; wait(20)

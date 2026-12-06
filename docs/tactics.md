@@ -153,6 +153,39 @@ A world can also be made on one fixed map with no cycle (`createWorld`),
 which the tests of fights, walks and programs use; the camp's maps are kept
 for them in `packages/sim/src/fixtures/`.
 
+## Posts aboard
+
+Every tile of a city's deck has two seats, and each seat is a place one
+citizen can hold (`packages/sim/src/deck.ts`). Fifteen seats are duty posts:
+the two guns, two citizens each, the engine, the forge and its bellows, two
+benches, the crane, the hold, the galley, the chart table, the wheel and the
+lookout. The rest are places off watch (bunks, the wall, the rail and the
+open deck), except the two tiles the carrier walks to, which nobody is given.
+
+`man` takes a citizen to its place and keeps it there. The first time a
+citizen calls it, the world gives it the nearest duty post nobody holds, or
+when all fifteen are held, the first free place off watch, bunks first. The
+post stays the citizen's through landings, so it comes back to the same one
+each transit. Standing at its place, `man` waits 20 ticks before the program
+decides again. The citizen on the hold's post walks a round instead: it
+waits at the hold, carries to the forge or the galley (in turn), waits
+there and walks back, every 12 seconds. A citizen whose post's tile is full,
+with someone standing there who is not at its own place, trades posts with
+that one.
+
+From 1:30 of the transit the watch changes, one pair every 3 seconds: the
+citizen longest off watch takes the duty post of the one longest on, and
+that one goes to a free place off watch. With 15 aboard or fewer nobody is
+off watch, and nothing changes.
+
+While the legs plant and the ramp is up, a citizen on the deck that walks
+for a tile off it (with `walk_to` or `step_to`) goes to the free seat
+nearest the head of the ramp instead and waits there. Once the ramp is down,
+a citizen that comes back up it is given a place at the rail, the ramp's
+side first, and `man` keeps it there until the city lifts. Off the deck, or
+on a world of one map, `man` is a pause like `idle`. `aboard` says whether
+the citizen stands on the deck itself.
+
 ## Sensors and actions
 
 Sensors read the world; they go in conditions and values. Actions do something;
@@ -229,6 +262,8 @@ and a program that names one does not compile.
 | `den_distance`      | sensor | 1     | Steps in a straight grid line to the mouth of the nearest den with packs still inside whose level is in the range pack_distance(n) takes. 9999 if there is none.                                                                                                                                                                            |
 | `den_x`             | sensor | 1     | The column of the den den_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                          |
 | `den_y`             | sensor | 1     | The row of the den den_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                             |
+| `man`               | action | 0     | On the deck, walk to this citizen's place aboard or stand at it for 20 ticks: its post, given the first time (the nearest free duty post, else a place off watch), or on a landing its place at the rail. The hold's post is a walk to the forge or the galley and back. Off the deck, or with no city, a pause.                            |
+| `aboard`            | sensor | 0     | 1 if this actor stands on the city's deck (not the ramp), else 0.                                                                                                                                                                                                                                                                           |
 
 <!-- end generated -->
 

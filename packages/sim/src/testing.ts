@@ -544,6 +544,9 @@ export function putMonster(world: World, kind: string, { x, y }: Point, program 
     xpRest: 0,
     dealt: [],
     rolls: 0,
+    post: -1,
+    spot: -1,
+    watch: 0,
   });
 }
 

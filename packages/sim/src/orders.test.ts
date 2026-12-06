@@ -239,7 +239,8 @@ describe("the flag", () => {
     const tim = citizen(world, "goofguy");
     run(world, 10, [go("1001", "north")]);
     expect(tim.flag).toBe(FLAG_TILE);
-    expect(labelOf(world, tim)).toBe("turn back");
+    // Home already, it stands its post under the rule beside "turn back", above the flag's.
+    expect(labelOf(world, tim)).toBe("home for the march");
     expect(tim.heed).toBe(HEED_HELD);
     const wanderers = { ...PROGRAMS, deckhand: campPrograms(ATLAS).wanderer as Program };
     const other = newWorld(["goofguy"], 0, wanderers);

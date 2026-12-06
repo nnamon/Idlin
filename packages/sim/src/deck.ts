@@ -87,6 +87,186 @@ export function deckMap(size: CitySize): TileMap {
   return map;
 }
 
+/**
+ * The work done at a duty post, one per district's station on the drawn deck
+ * (docs/art.md, section 7): the guns fore and aft, the engine, the forge and
+ * its bellows, the benches, the crane, the hold (whose citizen carries
+ * between the hold and the forge or the galley), the galley, the chart table,
+ * the wheel and the lookout.
+ */
+export const DUTIES = [
+  "aft_gun",
+  "engine",
+  "forge",
+  "bellows",
+  "bench",
+  "crane",
+  "hold",
+  "galley",
+  "chart",
+  "wheel",
+  "fore_gun",
+  "lookout",
+] as const;
+export type Duty = (typeof DUTIES)[number];
+
+/** Where a citizen off watch is: in the bunk room, along the far wall, at the rail, or on the open deck. */
+export const OFF_WATCH = ["bunk", "wall", "rail", "deck"] as const;
+export type OffWatch = (typeof OFF_WATCH)[number];
+
+/**
+ * One of the two places a deck tile has for a citizen. A citizen's post and
+ * spot (posts.ts) are indexes into its city's seats: tile (x, y) has seats
+ * `(y * width + x) * 2` and the one after it.
+ */
+export interface Seat extends Point {
+  /** 0 or 1: which of the tile's two it is. */
+  readonly k: number;
+  /** The duty done here, or what kind of place off watch it is. */
+  readonly name: Duty | OffWatch;
+  /** Whether it is a duty post. */
+  readonly duty: boolean;
+  /** For a place off watch, the order it is given out in, lowest first; 0 for a duty post. */
+  readonly rank: number;
+}
+
+/** A city's seats, and the ends of the carrier's walk. */
+export interface Posts {
+  readonly seats: readonly Seat[];
+  /** The duty posts' seats, in seat order. */
+  readonly duties: readonly number[];
+  /** The places off watch, in the order they are given out. */
+  readonly offWatch: readonly number[];
+  /** The tiles at the forge and the galley that the hold's carrier walks to and from. */
+  readonly carry: readonly [Point, Point];
+}
+
+/** What a city's seats are made from (`postsOf`). */
+interface PostTable {
+  /**
+   * The duty posts: the deck tile under the look target's station for that
+   * work, and how many of the tile's seats it takes. The guns take both.
+   */
+  readonly at: readonly (readonly [Duty, number, number, number])[];
+  /** The bunk room's tiles: x and y of its first tile, then of its last. */
+  readonly bunks: readonly [number, number, number, number];
+  /** The carrier's tiles at the forge and the galley. */
+  readonly carry: readonly [Point, Point];
+}
+
+const POSTS: Readonly<Record<CitySize, PostTable>> = {
+  1: {
+    at: [
+      ["aft_gun", 0, 3, 2],
+      ["engine", 1, 4, 1],
+      ["forge", 4, 1, 1],
+      ["bellows", 3, 0, 1],
+      ["bench", 5, 0, 1],
+      ["bench", 7, 0, 1],
+      ["crane", 7, 5, 1],
+      ["hold", 7, 4, 1],
+      ["galley", 8, 1, 1],
+      ["chart", 8, 4, 1],
+      ["wheel", 11, 3, 1],
+      ["fore_gun", 12, 3, 2],
+      ["lookout", 6, 3, 1],
+    ],
+    bunks: [3, 3, 4, 5],
+    carry: [
+      { x: 4, y: 2 },
+      { x: 9, y: 2 },
+    ],
+  },
+  2: {
+    at: [
+      ["aft_gun", 0, 3, 2],
+      ["engine", 2, 4, 1],
+      ["forge", 4, 1, 1],
+      ["bellows", 4, 0, 1],
+      ["bench", 6, 0, 1],
+      ["bench", 8, 0, 1],
+      ["crane", 8, 5, 1],
+      ["hold", 8, 4, 1],
+      ["galley", 10, 1, 1],
+      ["chart", 10, 4, 1],
+      ["wheel", 12, 3, 1],
+      ["fore_gun", 14, 3, 2],
+      ["lookout", 7, 3, 1],
+    ],
+    bunks: [4, 3, 5, 5],
+    carry: [
+      { x: 4, y: 2 },
+      { x: 10, y: 2 },
+    ],
+  },
+};
+
+/** A small fixed scatter of a tile, so places off watch fill in broken groups and not in rows. */
+const scatter = (x: number, y: number): number =>
+  (Math.imul(x * 73 + y * 151 + 17, 2654435761) >>> 8) & 0xffff;
+
+const posts = new Map<number, Posts>();
+
+/** City `size`'s seats: two to each deck tile, fifteen of them duty posts and the rest places off watch. */
+export function postsOf(size: CitySize): Posts {
+  const kept = posts.get(size);
+  if (kept) return kept;
+  const { width, height } = cityOf(size);
+  const table = POSTS[size];
+  const named = new Map<number, Duty>();
+  for (const [duty, x, y, seats] of table.at)
+    for (let k = 0; k < seats; k++) named.set((y * width + x) * 2 + k, duty);
+  const dutyTiles = new Set(table.at.map(([, x, y]) => y * width + x));
+  // The carrier's ends are kept clear, so it can always set its load down.
+  const clear = new Set(table.carry.map((p) => p.y * width + p.x));
+  const [bx0, by0, bx1, by1] = table.bunks;
+  const seats: Seat[] = [];
+  const off: { seat: number; key: number }[] = [];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      for (let k = 0; k < PER_TILE; k++) {
+        const index = seats.length;
+        const duty = named.get(index);
+        if (duty) {
+          seats.push({ x, y, k, name: duty, duty: true, rank: 0 });
+          continue;
+        }
+        const name: OffWatch =
+          x >= bx0 && x <= bx1 && y >= by0 && y <= by1
+            ? "bunk"
+            : y === 0
+              ? "wall"
+              : y === height - 1 || x === 0 || x === width - 1
+                ? "rail"
+                : "deck";
+        seats.push({ x, y, k, name, duty: false, rank: 0 });
+        if (clear.has(y * width + x)) continue;
+        // Bunks first, then the wall and the rail, then the open deck, and
+        // last the spare seat beside someone at work. Within each, tiles in a
+        // fixed scatter with both of a tile's seats together.
+        const group = dutyTiles.has(y * width + x)
+          ? 3
+          : name === "bunk"
+            ? 0
+            : name === "deck"
+              ? 2
+              : 1;
+        off.push({ seat: index, key: (group * 0x10000 + scatter(x, y)) * PER_TILE + k });
+      }
+  off.sort((a, b) => a.key - b.key || a.seat - b.seat);
+  off.forEach(({ seat }, rank) => {
+    seats[seat] = { ...(seats[seat] as Seat), rank: rank + 1 };
+  });
+  const made: Posts = {
+    seats,
+    duties: seats.flatMap((s, i) => (s.duty ? [i] : [])),
+    offWatch: off.map((o) => o.seat),
+    carry: table.carry,
+  };
+  posts.set(size, made);
+  return made;
+}
+
 /** The ground of city `size` in transit: its deck at world (0, 0). */
 export function deckGround(size: CitySize): Atlas {
   return cached(`deck:${size}`, () => groundAt(deckMap(size), 0, 0));

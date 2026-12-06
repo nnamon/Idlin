@@ -40,6 +40,7 @@ import {
   standsOff,
 } from "./packs.ts";
 import { findPath, scratchFor } from "./path.ts";
+import { man, musterAt, onDeck } from "./posts.ts";
 import { nextInt } from "./rng.ts";
 import { levelFor, SKILLS } from "./skills.ts";
 import { syscall } from "./syscalls.ts";
@@ -1038,6 +1039,8 @@ function sense(
       return (near.den(a) ?? actor).x;
     case "den_y":
       return (near.den(a) ?? actor).y;
+    case "aboard":
+      return world.cycle && onDeck(world, actor.x, actor.y) ? 1 : 0;
     default:
       return 0;
   }
@@ -1082,9 +1085,19 @@ function act(
     case "wait":
       actor.wait = Math.max(IDLE_TICKS, Math.min(MAX_WAIT_ACTION_TICKS, a));
       return;
-    case "walk_to":
-      setPath(world, actor, wayTo(world, actor, { x: a, y: b }, round));
+    case "walk_to": {
+      // While the legs plant, a walk off the deck waits at the ramp's head (posts.ts).
+      const to = { x: a, y: b };
+      setPath(world, actor, wayTo(world, actor, musterAt(world, actor, to) ?? to, round));
       break;
+    }
+    case "man": {
+      const manning = man(world, actor, IDLE_TICKS);
+      if (manning.to) setPath(world, actor, wayTo(world, actor, manning.to, round));
+      if (actor.path.length > 0) return;
+      actor.wait = Math.max(IDLE_TICKS, manning.wait);
+      return;
+    }
     case "wander": {
       // A citizen stops on the tile with room nearest the one drawn, as
       // walk_to does, so the deck keeps PER_TILE to a tile.
@@ -1105,10 +1118,12 @@ function act(
     case "flee":
       setPath(world, actor, wayFrom(world, actor, { x: a, y: b }));
       break;
-    case "step_to":
+    case "step_to": {
       // The first step of the way walk_to would take, or more of a long way round.
-      setPath(world, actor, wayTo(world, actor, { x: a, y: b }, round, true));
+      const to = { x: a, y: b };
+      setPath(world, actor, wayTo(world, actor, musterAt(world, actor, to) ?? to, round, true));
       break;
+    }
     case "deposit":
     case "withdraw": {
       const moved = (name === "deposit" ? deposit : withdraw)(world, actor, a, b);

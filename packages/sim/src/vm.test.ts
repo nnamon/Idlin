@@ -108,6 +108,8 @@ describe("the system call table", () => {
       "62 den_distance sensor 1",
       "63 den_x sensor 1",
       "64 den_y sensor 1",
+      "65 man action 0",
+      "66 aboard sensor 0",
     ]);
   });
 

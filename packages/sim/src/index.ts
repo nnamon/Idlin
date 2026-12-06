@@ -56,13 +56,20 @@ export {
   BERTHS,
   type City,
   cityOf,
+  DUTIES,
+  type Duty,
   deckGround,
   deckMap,
   deckOnLanding,
   landingFor,
   landingGround,
+  OFF_WATCH,
+  type OffWatch,
   PER_TILE,
+  type Posts,
+  postsOf,
   rampTiles,
+  type Seat,
 } from "./deck.ts";
 export {
   BOARDER_TOOL,
@@ -165,7 +172,7 @@ export {
   type Unique,
   uniqueOf,
 } from "./items.ts";
-export { landingLevels } from "./landing.ts";
+export { type CitySize, landingLevels } from "./landing.ts";
 export {
   CAP,
   dropChance,
@@ -210,6 +217,14 @@ export {
   plateLetters,
 } from "./packs.ts";
 export { findPath } from "./path.ts";
+export {
+  CARRY_BACK,
+  CARRY_OUT,
+  CARRY_ROUND,
+  MAN_TICKS,
+  WATCH_CHANGE,
+  WATCH_STEP,
+} from "./posts.ts";
 export { chance, createRng, nextInt, nextU32, type Rng } from "./rng.ts";
 export {
   gainXp,

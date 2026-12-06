@@ -15,8 +15,10 @@ import {
   type BeatSpan,
   beat,
   breakAt,
+  type CitySize,
   type Cycle,
   cityOf,
+  type Duty,
   LEGS_PLANT,
   landed,
   landingFor,
@@ -25,11 +27,14 @@ import {
   MARCH,
   type Message,
   nextStart,
+  type OffWatch,
+  postsOf,
   RAMP_DOWN,
+  rampDown,
   TICKS_PER_SECOND,
   type World,
 } from "@idlin/sim";
-import { GAIT_SECONDS } from "./city.ts";
+import { type Act, GAIT_SECONDS } from "./city.ts";
 import {
   crewPlaces,
   drawTransitPlan,
@@ -68,10 +73,14 @@ import {
   halfWidth,
   hullRide,
   lanternAt,
+  STATION,
+  STATIONS,
   type Station,
   stayLines,
   type TopCity,
   WALK_SPEED,
+  WORK_DRAWINGS,
+  type WorkingPart,
 } from "./topcity.ts";
 import type { Reveal } from "./vale.ts";
 
@@ -212,6 +221,7 @@ export class WorldScene {
           detail: 1 - e,
           size,
           crew: this.crew(t),
+          works: this.works(t),
           lantern: 0.2,
         };
       },
@@ -351,7 +361,18 @@ export class WorldScene {
   private crew(t: number): Crew[] {
     const world = this.feed.latest;
     if (!world) return [];
-    return crewOf(this.feed.aboard(t), cityOf(world.cycle?.city ?? 1), t);
+    const { cycle, tick } = world;
+    const watch: Watch =
+      cycle && landed(cycle, tick) ? (rampDown(cycle, tick) ? "landing" : "muster") : "transit";
+    return crewOf(this.feed.aboard(t), cycle?.city ?? 1, t, watch);
+  }
+
+  /** The working parts' drawings at `t`, from who works them at the sim's tick. */
+  private works(t: number): Record<WorkingPart, number> {
+    const world = this.feed.latest;
+    const none = { bellows: 0, wheel: 0, crane: 0, engine: 0 };
+    if (!world) return none;
+    return worksOf(this.feed.aboard(t), world.cycle?.city ?? 1, world.tick);
   }
 
   /**
@@ -426,6 +447,7 @@ export class WorldScene {
       detail: 1,
       size,
       crew: this.crew(t),
+      works: this.works(t),
       lantern: 0,
     };
   }
@@ -593,16 +615,90 @@ export function deckPlace(
   return [hx, clamp((y + 0.5 - city.height / 2) * across + k * 0.2, -reach, reach)];
 }
 
+/** Where the crew's places are as the cycle stands: the transit's posts, the muster at the ramp, or the rail on a landing. */
+export type Watch = "transit" | "muster" | "landing";
+
+/** The look target's station for each duty (topcity.ts), the second bench and the guns' second hands apart. */
+const DUTY_STATION: Readonly<Record<Duty, number>> = {
+  aft_gun: STATION.aftGun,
+  engine: STATION.stoker,
+  forge: STATION.smith,
+  bellows: STATION.bellows,
+  bench: STATION.bench,
+  crane: STATION.crane,
+  hold: STATION.carrier,
+  galley: STATION.cook,
+  chart: STATION.navigator,
+  wheel: STATION.helm,
+  fore_gun: STATION.foreGun,
+  lookout: STATION.lookout,
+};
+/** Where the carrier stands at the hold: beside the hatch under the crane, in hull tiles. */
+const HOLD_SPOT = { x: 0.35, y: 1.05 } as const;
+/** How a place off watch is drawn: asleep in a bunk, sitting by the wall or on the open deck, leaning on the rail. */
+const OFF_ACT: Readonly<Record<OffWatch, Act>> = {
+  bunk: "sleep",
+  wall: "sit",
+  rail: "rail",
+  deck: "sit",
+};
+
+const stationsOf = new Map<number, readonly (Station | null)[]>();
+
 /**
- * The crew as the city drawing stands them: each deck tile (`city` is the sim's hull, its top-left
- * tile at 0, 0) laid along the drawn deck, two to a tile one a little behind the other, walking
- * between tiles as the sim steps them, lying down while they rest after a down.
+ * Each seat of city `size` as the drawn deck stands its citizen: a duty post at its station in the
+ * look target, its act and facing; a place off watch on its tile, one of a tile's two a little
+ * behind the other, in the act for the place.
+ */
+function seatStations(size: CitySize): readonly (Station | null)[] {
+  const kept = stationsOf.get(size);
+  if (kept) return kept;
+  const city = cityOf(size);
+  const { seats } = postsOf(size);
+  const benches = seats.flatMap((s, i) => (s.name === "bench" ? [i] : []));
+  const out = seats.map((s, i): Station | null => {
+    if (!s.duty) {
+      if (s.rank === 0) return null;
+      const [x, y] = deckPlace(s.x, s.y, city, s.k === 0 ? -1 : 1);
+      const out = s.x < city.width / 2 ? -1 : 1;
+      const face = s.name === "rail" ? out : s.k === 0 ? 1 : -1;
+      return { x, y, act: OFF_ACT[s.name as OffWatch], face, range: 0, z: 0 };
+    }
+    const name = s.name as Duty;
+    const at =
+      name === "bench" && benches.indexOf(i) === 1
+        ? STATION.bench2
+        : (DUTY_STATION[name] as number);
+    const st = STATIONS[at] as Station;
+    if (name === "hold") return { ...st, ...HOLD_SPOT, act: "idle", range: 0 };
+    if ((name === "aft_gun" || name === "fore_gun") && s.k === 1) {
+      // The gun's second hand, behind it and a step in from the end.
+      const x = st.x - st.face * 0.5;
+      return { ...st, x, y: Math.max(-(halfWidth(x) - 0.4), st.y - 0.6) };
+    }
+    return st;
+  });
+  stationsOf.set(size, out);
+  return out;
+}
+
+/**
+ * The crew as the city drawing stands them (`size` is the sim's city, its deck's top-left tile at
+ * 0, 0). A citizen standing on the tile of the seat it holds is drawn at that seat's station in its
+ * act: its post in transit and on a landing; at the ramp's head standing for the muster, or at the
+ * rail on a landing, by its spot. Walking, it walks from tile to tile as the sim steps it, a step
+ * onto or off its seat's tile ending or starting at the station. Anywhere else it stands on its
+ * tile, two to a tile one a little behind the other, and lies down while it rests after a down.
  */
 export function crewOf(
   aboard: readonly AboardNow[],
-  city: { width: number; height: number },
+  size: CitySize,
   t: number,
+  watch: Watch = "transit",
 ): Crew[] {
+  const city = cityOf(size);
+  const { seats } = postsOf(size);
+  const stations = seatStations(size);
   const share = new Map<string, number>();
   const second = new Set<number>();
   for (const a of aboard) {
@@ -614,17 +710,90 @@ export function crewOf(
   return aboard.map((a) => {
     const pair = (share.get(`${Math.round(a.x)},${Math.round(a.y)}`) ?? 1) > 1;
     const k = pair ? (second.has(a.id) ? 1 : -1) : 0;
-    const [hx, hy] = deckPlace(a.x, a.y, city, k);
-    const station: Station = {
-      x: hx,
-      y: hy,
-      act: a.resting ? "sleep" : "idle",
+    const held = a.spot >= 0 ? a.spot : a.post;
+    const seat = seats[held];
+    let station = seat ? stations[held] : null;
+    if (station && a.spot >= 0 && seat) {
+      // A spot on a landing: standing toward the ramp at the muster, at the rail after.
+      const [x, y] = deckPlace(seat.x, seat.y, city, seat.k === 0 ? -1 : 1);
+      const out = seat.x < city.width / 2 ? -1 : 1;
+      station =
+        watch === "muster"
+          ? { x, y, act: "idle", face: -out, range: 0, z: 0 }
+          : { x, y, act: "rail", face: out, range: 0, z: 0 };
+    }
+    const onSeat = (x: number, y: number): boolean => seat?.x === x && seat.y === y;
+    const anchor = (x: number, y: number): [number, number] =>
+      station && onSeat(x, y) ? [station.x, station.y] : deckPlace(x, y, city, k);
+    const plain = (x: number, y: number, act: Station["act"] = "idle"): Station => ({
+      x,
+      y,
+      act,
       face: a.face,
       range: 0,
       z: 0,
-    };
-    if (a.resting) return { look: a.look, station };
-    const pose = a.walking ? walking((a.x + a.y) * 1.6, 1, a.face) : standing(a.id, t, a.face);
-    return { look: a.look, station, pose };
+    });
+    const carrier = seat?.name === "hold" && a.spot < 0;
+    if (a.resting) {
+      const [x, y] = deckPlace(a.x, a.y, city, k);
+      return { look: a.look, station: plain(x, y, "sleep") };
+    }
+    if (a.walking) {
+      const [fx, fy] = anchor(a.fromX, a.fromY);
+      const [tx, ty] = anchor(a.tileX, a.tileY);
+      const walk = walking((a.x + a.y) * 1.6, 1, a.face);
+      const pose = carrier ? { ...walk, haul: 0.75, tool: "none" as const } : walk;
+      return { look: a.look, station: plain(lerp(fx, tx, a.done), lerp(fy, ty, a.done)), pose };
+    }
+    if (station && onSeat(a.tileX, a.tileY)) {
+      if (carrier)
+        return {
+          look: a.look,
+          station,
+          pose: { ...standing(a.id, t, station.face), haul: 0.75, tool: "none" },
+        };
+      if (station.act === "idle")
+        return { look: a.look, station, pose: standing(a.id, t, station.face) };
+      return { look: a.look, station };
+    }
+    const [x, y] = deckPlace(a.x, a.y, city, k);
+    return { look: a.look, station: plain(x, y), pose: standing(a.id, t, a.face) };
   });
 }
+
+/**
+ * The working parts' drawings at `tick` (topcity.ts, `works`): each part whose post's citizen
+ * stands at it changes drawing every few ticks, and the rest hold their first.
+ */
+export function worksOf(
+  aboard: readonly AboardNow[],
+  size: CitySize,
+  tick: number,
+): Record<WorkingPart, number> {
+  const { seats } = postsOf(size);
+  const works: Record<WorkingPart, number> = { bellows: 0, wheel: 0, crane: 0, engine: 0 };
+  for (const a of aboard) {
+    if (a.walking || a.resting || a.spot >= 0) continue;
+    const seat = seats[a.post];
+    if (!seat || seat.x !== a.tileX || seat.y !== a.tileY) continue;
+    const part = PART_OF[seat.name];
+    if (!part) continue;
+    works[part] = Math.floor(tick / WORK_BEAT[part]) % WORK_DRAWINGS[part];
+  }
+  return works;
+}
+
+/** The working part each duty works. */
+const PART_OF: Partial<Record<Duty | OffWatch, WorkingPart>> = {
+  bellows: "bellows",
+  wheel: "wheel",
+  crane: "crane",
+  engine: "engine",
+};
+/** Ticks between a working part's drawings while its citizen works it. */
+const WORK_BEAT: Readonly<Record<WorkingPart, number>> = {
+  bellows: 5,
+  wheel: 10,
+  crane: 15,
+  engine: 3,
+};

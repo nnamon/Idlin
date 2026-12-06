@@ -119,6 +119,7 @@ import {
   standsOff,
   struckBy,
 } from "./packs.ts";
+import { changeWatch, clearSpots, postsFit, stepped } from "./posts.ts";
 import { createRng, type Rng } from "./rng.ts";
 import {
   gainXp,
@@ -501,6 +502,16 @@ export interface Actor extends Orders {
    * its first is a rare weapon it can wear. Always 0 for a monster.
    */
   rolls: number;
+  /**
+   * Where a citizen stands aboard (posts.ts): the seat of the city's deck
+   * (deck.ts, `postsOf`) it holds for the transit, a duty post or a place off
+   * watch, and the seat it holds on a landing, at the ramp's head or the
+   * rail; -1 for none. Always -1 for a monster and on a world of one map.
+   */
+  post: number;
+  spot: number;
+  /** The tick a citizen last came on or off watch, or came into the world. Always 0 for a monster. */
+  watch: number;
 }
 
 /**
@@ -1961,7 +1972,10 @@ function runCycle(world: World, events: WorldEvent[]): void {
     setGround(world);
     layLanding(world, events);
   }
-  if (tick === cycle.start + RAMP_DOWN) setGround(world);
+  if (tick === cycle.start + RAMP_DOWN) {
+    setGround(world);
+    clearSpots(world);
+  }
   if (cycle.broke === 0 && tick === breakAt(cycle)) cycle.broke = tick;
   if (cycle.broke > 0 && tick === liftAt(cycle)) liftOff(world, events);
   if (cycle.broke > 0 && tick >= liftAt(cycle) && tick === nextStart(cycle)) {
@@ -1970,6 +1984,7 @@ function runCycle(world: World, events: WorldEvent[]): void {
     cycle.broke = 0;
     cycle.landing = drawLanding(world.rng);
   }
+  changeWatch(world);
   const now = beatOf(cycle, tick).beat;
   if (now !== before) events.push({ type: "beat", tick, beat: now });
 }
@@ -2018,6 +2033,7 @@ function liftOff(world: World, events: WorldEvent[]): void {
   world.arrows = [];
   // What nobody picked up stays on the landing.
   world.drops = [];
+  clearSpots(world);
   for (const actor of world.actors) {
     if (actor.path.length > 0 || actor.moveTicksLeft > 0) walking.push(actor);
     setPath(world, actor, []);
@@ -2115,6 +2131,9 @@ function addActor(
     xpRest: 0,
     dealt: [],
     rolls: 0,
+    post: -1,
+    spot: -1,
+    watch: adventurer ? world.tick : 0,
   });
 }
 
@@ -2284,6 +2303,7 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
 
 /** Takes the first step of `actor`'s walk, onto `next`. */
 function walkOn(world: World, actor: Actor, next: Point): void {
+  stepped(world, actor, actor, next);
   stepOff(world, actor);
   stepOnto(world, actor, next.x, next.y);
   // A step of its own leaves a knocked body square on its tile again.
@@ -2450,6 +2470,9 @@ export function hashStateAs(world: World, prints: Prints): string {
       a.dealt.length,
       ...a.dealt.flat(),
       a.rolls,
+      a.post,
+      a.spot,
+      ...halves(a.watch),
     ]),
     world.marks.length,
     ...world.marks.flatMap((m) => [m.x, m.y, m.by]),
@@ -2471,10 +2494,11 @@ export function hashStateAs(world: World, prints: Prints): string {
  * turns each den owes (`owed`). 17 has the monsters killed on the landing
  * (`Plate.kills`). 18 has the hundredths of experience each citizen keeps
  * (`xpRest`). 19 has what kills dropped (`drops`, `nextDrop`), the generator
- * drops draw from (`loot`) and the elite rolls each citizen has had (`rolls`). Snapshots before 13 are of the camp
+ * drops draw from (`loot`) and the elite rolls each citizen has had (`rolls`).
+ * 20 has where each citizen stands aboard (`post`, `spot`, `watch`). Snapshots before 13 are of the camp
  * world, and are refused.
  */
-export const SNAPSHOT_VERSION = 19;
+export const SNAPSHOT_VERSION = 20;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -2620,6 +2644,9 @@ function laidUnsent(kind: string): Partial<Actor> {
     place: 0,
     xpRest: 0,
     rolls: 0,
+    post: -1,
+    spot: -1,
+    watch: 0,
   };
 }
 
@@ -2746,6 +2773,7 @@ function savedFrom(data: unknown): Saved {
     // A version 16 landing kept no count of its kills (decision 0042).
     // Version 17 citizens kept no hundredths of experience (decision 0047).
     // Version 18 citizens had no count of their elite rolls, so a first roll could not be told.
+    // Version 19 citizens held no place aboard.
     throw new SnapshotError(
       old
         ? `snapshot version ${version} is of the camp world, which this build no longer runs; a new city starts in its place`
@@ -2761,7 +2789,9 @@ function savedFrom(data: unknown): Saved {
                   ? "snapshot version 17 is of a city whose citizens kept no hundredths of experience; a new city starts in its place"
                   : version === 18
                     ? "snapshot version 18 is of a city before kills dropped anything; a new city starts in its place"
-                    : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
+                    : version === 19
+                      ? "snapshot version 19 is of a city whose citizens held no posts aboard; a new city starts in its place"
+                      : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
     );
   }
   return { version, map, programs, byProgram, kinds, hash, state };
@@ -2996,6 +3026,9 @@ export function readState(
       xpRest,
       dealt: rawDealt,
       rolls,
+      post,
+      spot,
+      watch,
     } = item as Record<string, unknown>;
     // An adventurer holds a weapon of one of the families, and a monster none.
     if (kind === ADVENTURER ? !FAMILIES.includes(weapon as Family) : weapon !== "") return null;
@@ -3040,6 +3073,11 @@ export function readState(
     // Only a citizen is given elite rolls.
     if (!isInt32(rolls) || (adventurer ? rolls < 0 || rolls > ROLLS_COUNTED : rolls !== 0))
       return null;
+    // Which seats are held, and by whom, is checked once every actor is read (`postsFit`).
+    if (!isInt32(post) || !isInt32(spot)) return null;
+    if (typeof watch !== "number" || !Number.isSafeInteger(watch) || watch < 0 || watch > tick)
+      return null;
+    if (!adventurer && watch !== 0) return null;
     // Only a monster is damaged by citizens for a kill's experience.
     const dealt = readDealt(rawDealt, nextActorId);
     if (!dealt || (adventurer && dealt.length > 0)) return null;
@@ -3144,8 +3182,12 @@ export function readState(
       xpRest,
       dealt,
       rolls,
+      post,
+      spot,
+      watch,
     });
   }
+  if (!postsFit(world)) return null;
   // A city berths no more citizens than it has room for.
   const citizens = new Set(world.actors.filter((a) => a.kind === ADVENTURER).map((a) => a.id));
   if (cycle && citizens.size > BERTHS) return null;
