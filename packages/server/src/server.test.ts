@@ -24,6 +24,7 @@ import {
   createCity,
   deckMap,
   hashWorld,
+  landed,
   placeConstants,
   readMessage,
   restore,
@@ -35,6 +36,7 @@ import {
 } from "@idlin/sim";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { WebSocket } from "ws";
+import { forgetGrounds } from "../../sim/src/deck.ts";
 import { botSources } from "../../sim/src/testing.ts";
 import { loadContent, loadCrowd } from "./content.ts";
 import { logName } from "./inputlog.ts";
@@ -568,7 +570,12 @@ describe("world server", () => {
   it(`runs ${hours} minutes at speed with a viewer attached and memory stays flat`, async () => {
     setFlagsFromString("--expose-gc");
     const gc = runInNewContext("gc") as () => void;
+    // deck.ts keeps the last 12 grounds and landings it made, and what the
+    // paths and packs hang off each one, so the heap climbs with every landing
+    // until the cache is full, four or five landings in. It is emptied before
+    // each sample so the samples weigh only what the world and the server hold.
     const heap = (): number => {
+      expect(forgetGrounds()).toBeLessThanOrEqual(12);
       gc();
       gc();
       return process.memoryUsage().heapUsed;
@@ -577,22 +584,33 @@ describe("world server", () => {
     const watcher = await viewer(server.port);
     // Only the newest world is kept, so the viewer itself holds no history.
     watcher.socket.on("message", () => watcher.worlds.splice(0, watcher.worlds.length - 1));
-    const samples: number[] = [];
+    // A large landing holds about twice the monsters of a small one, a few MB
+    // of heap, so each sample is set against the first one taken on the same
+    // ground: the deck in any cycle, or this cycle's landing. The deck's
+    // samples span the cycles, so anything a landing leaves behind after
+    // lift-off shows there.
+    const samples: { ground: string; heap: number }[] = [];
     const hour = 600;
     for (let h = 0; h < hours; h++) {
       for (let i = 0; i < hour; i += 50) {
         server.advance(50);
         await watcher.reach(server.world.tick);
       }
-      samples.push(heap());
+      const now = server.world.cycle;
+      const ground = now && landed(now, server.world.tick) ? `landing ${now.count}` : "deck";
+      samples.push({ ground, heap: heap() });
     }
     expect(server.world.tick).toBe(hours * hour);
-    // Measured from the end of the first minute, once everything is warm.
-    const [base, ...rest] = samples as [number, ...number[]];
-    const growth = Math.max(...rest) - base;
+    const first = new Map<string, number>();
+    let growth = 0;
+    for (const sample of samples) {
+      const base = first.get(sample.ground) ?? sample.heap;
+      first.set(sample.ground, base);
+      growth = Math.max(growth, sample.heap - base);
+    }
     expect(
       growth,
-      `heap after each hour: ${samples.map((s) => (s / 1e6).toFixed(1))} MB`,
+      `heap after each minute: ${samples.map((s) => `${(s.heap / 1e6).toFixed(1)} (${s.ground})`).join(", ")} MB`,
     ).toBeLessThan(4_000_000);
     watcher.close();
   }, 120_000);

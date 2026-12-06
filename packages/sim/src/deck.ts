@@ -212,3 +212,14 @@ function cached<T>(key: string, make: () => T): T {
   if (made.size > KEEP) made.delete(made.keys().next().value as string);
   return value;
 }
+
+/**
+ * Drops what is kept except the deck's ground, which a running world asks for
+ * every cycle and so keeps for good, and says how many entries were kept.
+ * Lets a test weigh the heap without the landings.
+ */
+export function forgetGrounds(): number {
+  const kept = made.size;
+  for (const key of made.keys()) if (!key.startsWith("deck:")) made.delete(key);
+  return kept;
+}
