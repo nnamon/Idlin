@@ -187,6 +187,12 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
 CI runs the same `pnpm gate` directly on the runner. The container rule exists
 to protect the development machine, and a throwaway runner needs no protection.
 
+The capture workflow's `long-tests` job runs `pnpm test` with `IDLIN_LONG=1`,
+the long sweeps at full size, and then the landing generator's time budget in
+`packages/sim/src/landing.test.ts` on its own with `IDLIN_TIMED=1`. Without
+that variable the budget test only prints its times, because the other test
+files running beside it change them by more than the budget allows for.
+
 ## Rules that follow from the stack
 
 - Simulation code never uses `Math.random`, `Date`, floating-point state or

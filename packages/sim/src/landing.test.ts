@@ -1589,7 +1589,13 @@ describe("generateLanding: determinism", () => {
 });
 
 describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
-  it("takes a bounded time whatever the seed", () => {
+  // Wall time depends on what else the machine is doing. Beside the other
+  // test files, CI's runner has given the 1s mean anywhere from 24 to 60 ms
+  // with the generator unchanged, every size moving together. So the gate and
+  // the long run only print the times, and the capture workflow checks them in
+  // a step of its own, with nothing else running (IDLIN_TIMED=1).
+  const TIMED = process.env.IDLIN_TIMED === "1";
+  it("takes a bounded time whatever the seed", { timeout: TIMED ? 300_000 : SWEEP_TIMEOUT }, () => {
     // About twice the means in the dev container: 25, 31, 46, 43, 56 and 103 ms.
     const budget: Record<Key, number> = {
       "1s": 50,
@@ -1599,7 +1605,7 @@ describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
       "2m": 120,
       "2l": 200,
     };
-    const count = LONG ? 100 : 10;
+    const count = TIMED ? 100 : 10;
     for (const key of KEYS) {
       for (let n = 0; n < 5; n++) generateLanding(input(key, n));
       const times: number[] = [];
@@ -1614,10 +1620,7 @@ describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
       console.log(
         `landing ${key}: mean ${mean.toFixed(1)} ms, median ${middle.toFixed(1)} ms, worst ${worst.toFixed(1)} ms`,
       );
-      // Wall time depends on what else the machine is doing (the gate runs the
-      // other test files beside this one), so the gate only prints it and the
-      // long run checks it, as scale.test.ts does.
-      if (!LONG) continue;
+      if (!TIMED) continue;
       expect(mean, `${key} mean ms`).toBeLessThan(budget[key]);
       // No seed is far slower than the rest. A pause for garbage collection or
       // for another process falls on one run of a seed and not the next, so the
