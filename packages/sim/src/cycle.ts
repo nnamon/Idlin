@@ -8,6 +8,7 @@ import { isInt32 } from "./hash.ts";
 import {
   BIOMES,
   type Biome,
+  CITY_SIZES,
   type CitySize,
   type LandingInput,
   MAX_EXTRA,
@@ -171,16 +172,8 @@ export const firstCycle = (city: CitySize, rng: Rng): Cycle => ({
 });
 
 /**
- * The city sizes a saved cycle may have. Only the first: nothing grows the
- * city before piece 32, which also has to give city 2's programs their deck
- * places (they are compiled against city 1's), so a snapshot asking for
- * city 2 is refused until then.
- */
-const SAVED_CITIES: readonly CitySize[] = [1];
-
-/**
  * A saved cycle read back for a world at `tick`, or null if it is not one a
- * world could hold: a city size it may have, a 0:00 not after the tick and
+ * world could hold: a city size the generator has, a 0:00 not after the tick and
  * at least a cycle's length per cycle before it, a break only in its siege
  * and not ahead of the tick, the crew's landing fields from legs-plant and
  * not before, and a tick before the next 0:00, which would have begun a new
@@ -189,7 +182,7 @@ const SAVED_CITIES: readonly CitySize[] = [1];
 export function readCycle(raw: unknown, tick: number): Cycle | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
   const { city, start, count, landing, broke, held } = raw as Record<string, unknown>;
-  if (!SAVED_CITIES.includes(city as CitySize)) return null;
+  if (!CITY_SIZES.includes(city as CitySize)) return null;
   if (held !== undefined && held !== true) return null;
   if (typeof start !== "number" || !Number.isSafeInteger(start) || start < 0 || start > tick)
     return null;

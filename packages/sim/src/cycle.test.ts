@@ -37,13 +37,13 @@ import {
   landingGround,
   rampTiles,
 } from "./deck.ts";
-import { BIOMES, SIZE_CLASSES } from "./landing.ts";
+import { BIOMES, SIZE_CLASSES, type SizeClass } from "./landing.ts";
 import { NEIGHBOURS, placeConstants } from "./map.ts";
 import { liftEta, NOT_SIGHTED } from "./orders.ts";
 import { pocketsAt } from "./packs.ts";
 import { createRng } from "./rng.ts";
 import { compileBots } from "./tactics.ts";
-import { botSources, campMonsters, shippedPrograms } from "./testing.ts";
+import { botSources, CROWDS, campMonsters, crewCity, shippedPrograms } from "./testing.ts";
 import {
   type Actor,
   ADVENTURER,
@@ -151,8 +151,9 @@ describe("the cycle's ticks", () => {
     expect(readCycle(good, s + LEGS_PLANT - 1)).toBeNull();
     expect(readCycle({ ...good, landing: at(s).landing }, s + LEGS_PLANT - 1)).not.toBeNull();
     expect(readCycle(good, s + LEGS_PLANT)).not.toBeNull();
-    // Only the first city until piece 32 grows it.
-    expect(readCycle({ ...good, city: 2 }, t)).toBeNull();
+    // The generator's two cities, and no other.
+    expect(readCycle({ ...good, city: 2 }, t)).toEqual({ ...good, city: 2 });
+    expect(readCycle({ ...good, city: 0 }, t)).toBeNull();
     expect(readCycle({ ...good, city: 3 }, t)).toBeNull();
     expect(readCycle({ ...good, start: t + 1 }, t)).toBeNull();
     expect(readCycle({ ...good, broke: s + 6000 }, s + 6900)).toBeNull();
@@ -633,6 +634,33 @@ describe("saving the city", () => {
         return hashWorld(runOn);
       };
       expect(ahead(copy)).toBe(ahead(world));
+    }
+  });
+
+  it("resumes the second city to the same hash in transit and on each of its landings", () => {
+    const resumes = (world: World): void => {
+      const copy = restore(snapshot(world), null, world.programs, world.kinds);
+      expect(hashWorld(copy)).toBe(hashWorld(world));
+      expect(copy.atlas).toBe(world.atlas);
+      const end = world.tick + 40;
+      runTo(copy, end);
+      runTo(world, end);
+      expect(hashWorld(copy)).toBe(hashWorld(world));
+    };
+    const crew = (size: SizeClass): World =>
+      crewCity({ seed: 3, city: 2, size, level: CROWDS[2].level, tiers: CROWDS[2][15] });
+    // In transit, with nothing on the ground.
+    const transit = crew("small");
+    runTo(transit, 10);
+    expect(transit.atlas).toBe(deckGround(2));
+    resumes(transit);
+    for (const size of SIZE_CLASSES) {
+      const world = crew(size);
+      runTo(world, RAMP_DOWN + 200);
+      expect(cycleOf(world).city).toBe(2);
+      expect(cycleOf(world).landing.size).toBe(size);
+      expect(world.plate).not.toBeNull();
+      resumes(world);
     }
   });
 

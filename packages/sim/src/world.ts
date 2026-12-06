@@ -643,8 +643,7 @@ function checkGround(atlas: Atlas): void {
  * citizens until chatters join. Throws a ProgramError or a KindError for bad
  * content, as `createWorld` does. `city` 2 starts as the second city, which
  * only tests and the landing metrics use until the works build it (piece
- * 32): its snapshots are refused (cycle.ts), and the programs are compiled
- * with the first city's deck places.
+ * 32); the programs are still compiled with the first city's deck places.
  */
 export function createCity(
   seed: number,

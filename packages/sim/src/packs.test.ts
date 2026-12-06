@@ -441,7 +441,7 @@ describe("a landing of 150 awake, from legs-plant to the march", () => {
   // stays under its room and 50 (279 at most, against 339), so no turn here waits on the cap.
   const world = crewCity({ seed: 5, city: 1, size: "medium", level: 8, tiers: CROWDS[1][150] });
   // A snapshot taken from 5:00 on the first tick a den owes turns, resumed
-  // beside the run. City 2's snapshots wait on piece 32 (see readCycle).
+  // beside the run.
   let saved = 0;
   let owedAtSave = 0;
   let copy: World | undefined;
