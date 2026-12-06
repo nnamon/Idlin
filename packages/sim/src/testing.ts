@@ -1,4 +1,4 @@
-// Shared by tests only: loads the shipped programs and items from content/,
+// Shared by tests only: loads the shipped programs from content/,
 // the camp world's programs, monsters and map that the older mechanics tests
 // are written on (fixtures/), and the large crowded map the tick is timed on.
 import { readdirSync, readFileSync } from "node:fs";
@@ -8,7 +8,6 @@ import { type Cycle, liftAt, MARCH, RAMP_DOWN } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
 import { fieldsMade } from "./field.ts";
 import type { Rank } from "./hit.ts";
-import { type ItemTable, loadItems } from "./items.ts";
 import type { Biome, CitySize, SizeClass } from "./landing.ts";
 import {
   NEIGHBOURS,
@@ -115,15 +114,6 @@ export const monsterSources = (): Record<string, string> => files(fixture("monst
  */
 export const campMonsters = (ground: Pick<TileMap, "places"> = { places: [] }): Monsters =>
   loadMonsters(monsterStats(), monsterSources(), ground);
-/** The three item files from content/items/, parsed but not validated. */
-export const rawItems = (): { rarities: unknown; bases: unknown; affixes: unknown } => ({
-  rarities: JSON.parse(readFileSync(content("items/rarities.json"), "utf8")),
-  bases: JSON.parse(readFileSync(content("items/bases.json"), "utf8")),
-  affixes: JSON.parse(readFileSync(content("items/affixes.json"), "utf8")),
-});
-
-export const shippedItems = (): ItemTable => loadItems(rawItems());
-
 const BIG_WIDTH = 120;
 const BIG_HEIGHT = 80;
 const terrain = (name: Terrain): number => TERRAINS.indexOf(name);
@@ -553,6 +543,7 @@ export function putMonster(world: World, kind: string, { x, y }: Point, program 
     place: 0,
     xpRest: 0,
     dealt: [],
+    rolls: 0,
   });
 }
 

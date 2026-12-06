@@ -239,6 +239,32 @@ describe("adopting a snapshot", () => {
     ).not.toThrow();
   });
 
+  it("after a citizen is removed: the drops on the ground for it go, and the rest stay", () => {
+    const d = data();
+    const ada = before.actors.find((a) => a.name === "Ada") as Actor;
+    const bram = before.actors.find((a) => a.name === "Bram") as Actor;
+    const state = d.state as Record<string, unknown>;
+    const at = (a: Actor, id: number, kind: string) => ({
+      id,
+      x: a.x,
+      y: a.y,
+      tick: before.tick,
+      owner: a.id,
+      kind,
+      item: null,
+    });
+    state.drops = [at(ada, 1, "reroll"), at(bram, 2, "acid"), at(ada, 3, "salvage")];
+    state.nextDrop = 4;
+    const { riverwalker: _, ...rest } = BOTS;
+    const content = { ...SHIPPED, programs: programsWith(rest) };
+    const { world } = adoptInto(forge(d), content);
+    expect(world.drops.map((x) => [x.id, x.owner])).toEqual([
+      [1, ada.id],
+      [3, ada.id],
+    ]);
+    expect(world.nextDrop).toBe(4);
+  });
+
   it("without the fingerprint of each program, as snapshots before it were: everyone forgets", () => {
     const data = JSON.parse(lived);
     delete data.byProgram;

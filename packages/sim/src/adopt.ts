@@ -196,6 +196,23 @@ function arrowsFor(value: unknown, kept: readonly Fitting[], world: World): unkn
   );
 }
 
+/**
+ * The saved drops still on the ground in the adopted world: those whose owner
+ * is kept and whose tile can still be stood on. readState judges the rest.
+ */
+function dropsFor(value: unknown, citizens: ReadonlySet<number>, atlas: Atlas): unknown {
+  if (!Array.isArray(value)) return value;
+  const list = plainList(value, MOST);
+  if (!list) damaged();
+  return list.filter(
+    (drop) =>
+      !isRecord(drop) ||
+      !isInt32(drop.x) ||
+      !isInt32(drop.y) ||
+      (citizens.has(drop.owner as number) && walkable(atlas, drop.x, drop.y)),
+  );
+}
+
 const sameTiles = (a: readonly Point[], b: readonly Point[]): boolean =>
   a.length === b.length && a.every((p, i) => p.x === b[i]?.x && p.y === b[i]?.y);
 
@@ -451,6 +468,7 @@ export function adopt(
     marks: marks.filter((m) => striking.has(m.by)),
     nodes: sameMap ? state.nodes : fullNodes(atlas),
     arrows: arrowsFor(state.arrows, kept, rules),
+    drops: dropsFor(state.drops, citizens, atlas),
   };
   const world = readState(fitted, atlas, table, kindTable);
   if (!world) throw new SnapshotError("snapshot could not be fitted to the new content");

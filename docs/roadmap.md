@@ -20,7 +20,7 @@ and its cycle, and the rest is built from the camp's parts.
 | The deck and the cycle                     | the first city's deck, the beats on their ticks, a generated landing at legs-plant   | piece 2: drawn in 2b; the break waits on 31 |
 | Combat                                     | telegraphed blows, 1.2 s between them, numbers that never grow; wolves hunt in packs | rewritten at tempo, with ranks and levels   |
 | Skills, the bag and the bank               | experience, gathering, cooking and eating work; levels change nothing in a fight     | rewritten as Arms, the haul and the stash   |
-| Items                                      | the item tables roll; nothing drops and nobody wears anything                        | extended and wired in                       |
+| Items                                      | section 3.1's tables; kills drop by 3.2's rules; nobody picks up or wears anything   | extended and wired in                       |
 | Viewer                                     | the look target's renderer draws the deck, the reveal, the landing and lift-off      | finished to the look target                 |
 
 ## The slice

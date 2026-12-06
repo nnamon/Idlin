@@ -100,8 +100,10 @@ describe("a tick at scale", () => {
     // until a resident on the last step of its walk, or stepping onto a tile
     // with someone on its next one, counted there already, and one with a
     // blow coming was held back from a full tile where its walk ends or a
-    // monster stands on the step after it (#522).
-    expect(hashWorld(world)).toBe("f378f40ba593940a");
+    // monster stands on the step after it (#522). Drops (#600) changed only
+    // what version 19 hashes, the drops, the loot generator and each actor's
+    // `rolls`: hashed as version 18 it is f378f40ba593940a still.
+    expect(hashWorld(world)).toBe("0aa6d92e6b5fbcab");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every

@@ -63,8 +63,10 @@ describe("world", () => {
     // version 15 hashes, each monster's `dealt`: hashed as version 14 it is
     // 0cb197421a198b37 still. Experience in hundredths (#503) changed only
     // what version 18 hashes, each actor's `xpRest`: hashed as version 17 it
-    // is 574d7392fb5c7137 still.
-    expect(hashWorld(run(newWorld(1), 2000))).toBe("fe65a6e293b21f87");
+    // is 574d7392fb5c7137 still. Drops (#600) changed only what version 19
+    // hashes: the ground's drops, the loot generator and each actor's
+    // `rolls`. Hashed as version 18 it is fe65a6e293b21f87 still.
+    expect(hashWorld(run(newWorld(1), 2000))).toBe("cad82dc747bde852");
   });
 
   it("the city reaches the pinned state after 4000 ticks from a fixed seed, with chatters aboard", () => {
@@ -113,8 +115,12 @@ describe("world", () => {
     // for each 600 tiles, posts are 5 apart with brute packs 8 clear and
     // only on posts with room for their three brutes 3 apart, and a den's
     // pack comes up at the post nearest its mouth clear of the wake.
-    // Nothing new is hashed. It was 0d6d4b69637ffc0c.
-    expect(hashWorld(run(city, 4000))).toBe("cc4e04d8ea3a8841");
+    // Nothing new is hashed. It was 0d6d4b69637ffc0c. Drops (#600) draw from
+    // a generator of their own, so the fights go as they did, and changed
+    // only what version 19 hashes: the drops on the ground, the loot
+    // generator and each actor's `rolls`. Hashed as version 18 it is
+    // cc4e04d8ea3a8841 still.
+    expect(hashWorld(run(city, 4000))).toBe("9d6427942e781b1d");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

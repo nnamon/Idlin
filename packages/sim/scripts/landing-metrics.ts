@@ -9,8 +9,9 @@
 // each landing the packs the dens let out and the turns they took late, by
 // what held the den on the tick the turn fell due (the cap, or no free post
 // in reach); the monsters on the plate each minute, and the fewest laid
-// monsters counted every tick from 4:00 to the sighting; and the far-ground
-// rolls the strongest citizen got. It is what plate.ts estimates, measured.
+// monsters counted every tick from 4:00 to the sighting; the far-ground
+// rolls the strongest citizen got; and the monsters killed and what their
+// kills dropped, by kind. It is what plate.ts estimates, measured.
 //
 //   docker compose run --rm dev node packages/sim/scripts/landing-metrics.ts [seeds] [--out <path>]
 //
@@ -25,6 +26,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { LEGS_PLANT, liftAt, SIGHTING } from "../src/cycle.ts";
 import { landingFor } from "../src/deck.ts";
+import { DROP_KINDS, type DropKind, ROLL_REACH } from "../src/drops.ts";
 import { RANKS, type Rank } from "../src/hit.ts";
 import type { CitySize, SizeClass } from "../src/landing.ts";
 import {
@@ -60,8 +62,6 @@ const SIZES: readonly (readonly [CitySize, SizeClass])[] = [
 const OVER = 10;
 /** 4:00 from 0:00, where the plate's every-tick lowest starts counting (decision 0045). */
 const FOUR = 2_400;
-/** Within this many tiles of an elite when it dies, a citizen gets its roll (docs/slice.md, section 3.2). */
-const ROLL_REACH = 6;
 
 interface Laid {
   readonly owner: number;
@@ -135,6 +135,9 @@ interface RunResult {
   strongest: { arms: number; eliteRolls: number; farKills: number; farDrops: number };
   /** For each minute of plateByMinute, the plate counted on every one of its ticks. */
   plateEveryTick: { mean: number; least: number }[];
+  /** Monsters killed from legs-plant to lift-off, and what their kills dropped, by kind. */
+  kills: number;
+  drops: Record<DropKind, number>;
 }
 
 function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): RunResult {
@@ -272,6 +275,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
   const onPlate = (): number => world.actors.filter((a) => a.kind !== ADVENTURER).length;
   plateByMinute.push(onPlate());
   const everyTick: number[] = [];
+  const drops = Object.fromEntries(DROP_KINDS.map((k) => [k, 0])) as Record<DropKind, number>;
   while (world.tick < lift - 1) {
     everyTick.push(onPlate());
     if (
@@ -288,6 +292,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       if (laid < leastFromFour) [leastFromFour, leastAt] = [laid, from];
     }
     for (const e of events) {
+      if (e.type === "drop") drops[e.kind]++;
       if (e.type === "den") {
         if (e.out) denTurns.out++;
         else heldBy[e.den] = e.why === "cap" ? "cap" : "post";
@@ -393,6 +398,8 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
     tiers: results,
     strongest,
     plateEveryTick: byMinute(everyTick, 600),
+    kills: plate.kills,
+    drops,
   };
 }
 
@@ -402,8 +409,9 @@ for (const [city, size] of SIZES)
     for (let seed = 1; seed <= seeds; seed++) {
       const result = run(city, size, awake, seed);
       runs.push(result);
+      const dropped = DROP_KINDS.map((k) => `${result.drops[k]} ${k}`).join(", ");
       console.error(
-        `${result.tiles} at ${awake}, seed ${seed}: ${result.stoodAtPlant} of ${result.room} stood`,
+        `${result.tiles} at ${awake}, seed ${seed}: ${result.stoodAtPlant} of ${result.room} stood; ${result.kills} killed, dropping ${dropped}`,
       );
     }
 
@@ -467,6 +475,10 @@ const summary = SIZES.flatMap(([city, size]) =>
         // The seeds' mean of each landing's lowest, not the lowest over seeds.
         least: round(mean(these.map((r) => r.plateEveryTick[i]?.least ?? 0))),
       })),
+      kills: round(mean(these.map((r) => r.kills)), 1),
+      drops: Object.fromEntries(
+        DROP_KINDS.map((k) => [k, round(mean(these.map((r) => r.drops[k])), 2)]),
+      ),
     };
   }),
 );

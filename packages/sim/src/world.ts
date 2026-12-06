@@ -39,6 +39,16 @@ import {
   siegeAt,
 } from "./cycle.ts";
 import { BERTHS, deckGround, landingFor, landingGround, PER_TILE } from "./deck.ts";
+import {
+  type Drop,
+  type DropKind,
+  dropLoot,
+  dropsInts,
+  fadeDrops,
+  LOOT_SEED,
+  ROLLS_COUNTED,
+  readDrops,
+} from "./drops.ts";
 import { fullNodes, type NodeState, regrowNodes } from "./gather.ts";
 import {
   addMark,
@@ -477,6 +487,11 @@ export interface Actor extends Orders {
    * (`killShares`). Always empty for a citizen.
    */
   dealt: [number, number][];
+  /**
+   * The elite and chest rolls a citizen has had, up to ROLLS_COUNTED (drops.ts):
+   * its first is a rare weapon it can wear. Always 0 for a monster.
+   */
+  rolls: number;
 }
 
 /**
@@ -525,6 +540,12 @@ export interface World {
   cycle: Cycle | null;
   /** The packs and dens laid on the landing (packs.ts), from legs-plant to lift-off; null otherwise. */
   plate: Plate | null;
+  /** What kills dropped and lies on the ground (drops.ts), in id order. */
+  drops: Drop[];
+  /** The id the next drop takes. */
+  nextDrop: number;
+  /** The generator drops draw from, apart from `rng` (drops.ts, LOOT_SEED). */
+  loot: Rng;
 }
 
 export type Input =
@@ -637,6 +658,9 @@ function newWorld(
     arrows: [],
     cycle: cycle(rng),
     plate: null,
+    drops: [],
+    nextDrop: 1,
+    loot: createRng(seed ^ LOOT_SEED),
   };
 }
 
@@ -957,6 +981,19 @@ export type WorldEvent =
       readonly flask: number;
     }
   | {
+      /** A kill dropped something at (x, y), for the citizen `actor` (drops.ts). */
+      readonly type: "drop";
+      readonly tick: number;
+      readonly actor: number;
+      /** The monster killed. */
+      readonly monster: number;
+      /** The drop's id on the ground. */
+      readonly drop: number;
+      readonly kind: DropKind;
+      readonly x: number;
+      readonly y: number;
+    }
+  | {
       /** A drink came back to the flask, for kills. */
       readonly type: "refill";
       readonly tick: number;
@@ -1044,6 +1081,7 @@ export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] 
   runCycle(world, events);
   runPlate(world, events);
   regrowNodes(world, events);
+  fadeDrops(world);
   landAttacks(world, events);
   // Nobody joins or leaves the world while the actors update, and only a step
   // moves one, so one grid of who stands where serves the whole pass.
@@ -1541,9 +1579,11 @@ function landAttacks(world: World, events: WorldEvent[]): void {
   const out = world.actors.filter((actor) => actor.hp <= 0);
   if (out.length === 0) return;
   const byId = new Map(world.actors.map((actor) => [actor.id, actor]));
-  // A kill's experience goes to those who damaged it, while its pack is still on the plate.
+  // A kill's drops and experience go to those who damaged it, while its pack is still on the
+  // plate. The drops come first, so both rules see the Arms the citizen had before the kill.
   for (const actor of out) {
     if (actor.kind === ADVENTURER) continue;
+    dropLoot(world, actor, byId, events);
     killShares(world, actor, byId, events);
     if (world.plate) world.plate.kills++;
   }
@@ -1916,6 +1956,8 @@ function liftOff(world: World, events: WorldEvent[]): void {
   world.plate = null;
   world.marks = [];
   world.arrows = [];
+  // What nobody picked up stays on the landing.
+  world.drops = [];
   for (const actor of world.actors) {
     if (actor.path.length > 0 || actor.moveTicksLeft > 0) walking.push(actor);
     setPath(world, actor, []);
@@ -2012,6 +2054,7 @@ function addActor(
     place: adventurer ? placeOf(account) : 0,
     xpRest: 0,
     dealt: [],
+    rolls: 0,
   });
 }
 
@@ -2334,6 +2377,7 @@ export function hashStateAs(world: World, prints: Prints): string {
       a.xpRest,
       a.dealt.length,
       ...a.dealt.flat(),
+      a.rolls,
     ]),
     world.marks.length,
     ...world.marks.flatMap((m) => [m.x, m.y, m.by]),
@@ -2343,6 +2387,7 @@ export function hashStateAs(world: World, prints: Prints): string {
     ...world.arrows.flatMap((r) => [r.by, r.x, r.y, r.aim, r.left, r.blow, r.crit ? 1 : 0]),
     ...(world.cycle ? [1, ...cycleInts(world.cycle)] : [0]),
     ...(world.plate ? [1, ...plateInts(world.plate)] : [0]),
+    ...dropsInts(world),
   ]);
 }
 
@@ -2353,9 +2398,11 @@ export function hashStateAs(world: World, prints: Prints): string {
  * 15 has the damage each citizen has done a monster (`dealt`). 16 has the
  * turns each den owes (`owed`). 17 has the monsters killed on the landing
  * (`Plate.kills`). 18 has the hundredths of experience each citizen keeps
- * (`xpRest`). Snapshots before 13 are of the camp world, and are refused.
+ * (`xpRest`). 19 has what kills dropped (`drops`, `nextDrop`), the generator
+ * drops draw from (`loot`) and the elite rolls each citizen has had (`rolls`). Snapshots before 13 are of the camp
+ * world, and are refused.
  */
-export const SNAPSHOT_VERSION = 18;
+export const SNAPSHOT_VERSION = 19;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -2500,6 +2547,7 @@ function laidUnsent(kind: string): Partial<Actor> {
     carry: 0,
     place: 0,
     xpRest: 0,
+    rolls: 0,
   };
 }
 
@@ -2625,6 +2673,7 @@ function savedFrom(data: unknown): Saved {
     // Version 15 dens keep no count of the turns they owe (decision 0045).
     // A version 16 landing kept no count of its kills (decision 0042).
     // Version 17 citizens kept no hundredths of experience (decision 0047).
+    // Version 18 citizens had no count of their elite rolls, so a first roll could not be told.
     throw new SnapshotError(
       old
         ? `snapshot version ${version} is of the camp world, which this build no longer runs; a new city starts in its place`
@@ -2638,7 +2687,9 @@ function savedFrom(data: unknown): Saved {
                 ? "snapshot version 16 is of a city whose landings kept no count of their kills; a new city starts in its place"
                 : version === 17
                   ? "snapshot version 17 is of a city whose citizens kept no hundredths of experience; a new city starts in its place"
-                  : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
+                  : version === 18
+                    ? "snapshot version 18 is of a city before kills dropped anything; a new city starts in its place"
+                    : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
     );
   }
   return { version, map, programs, byProgram, kinds, hash, state };
@@ -2787,6 +2838,9 @@ export function readState(
     arrows: rawArrows,
     cycle: rawCycle,
     plate: rawPlate,
+    drops: rawDrops,
+    nextDrop: rawNextDrop,
+    loot: rawLoot,
   } = raw as Record<string, unknown>;
   if (typeof tick !== "number" || !Number.isSafeInteger(tick) || tick < 0) return null;
   let cycle: Cycle | null = null;
@@ -2825,6 +2879,9 @@ export function readState(
     arrows: [],
     cycle,
     plate,
+    drops: [],
+    nextDrop: 1,
+    loot: { a: 0, b: 0, c: 0, d: 0 },
   };
   let lastId = 0;
   for (const item of actors as unknown[]) {
@@ -2866,6 +2923,7 @@ export function readState(
       place,
       xpRest,
       dealt: rawDealt,
+      rolls,
     } = item as Record<string, unknown>;
     // An adventurer holds a weapon of one of the families, and a monster none.
     if (kind === ADVENTURER ? !FAMILIES.includes(weapon as Family) : weapon !== "") return null;
@@ -2907,6 +2965,9 @@ export function readState(
       return null;
     // Only a citizen keeps hundredths of experience, and never a whole point of them.
     if (!isInt32(xpRest) || (adventurer ? xpRest < 0 || xpRest > 99 : xpRest !== 0)) return null;
+    // Only a citizen is given elite rolls.
+    if (!isInt32(rolls) || (adventurer ? rolls < 0 || rolls > ROLLS_COUNTED : rolls !== 0))
+      return null;
     // Only a monster is damaged by citizens for a kill's experience.
     const dealt = readDealt(rawDealt, nextActorId);
     if (!dealt || (adventurer && dealt.length > 0)) return null;
@@ -3010,6 +3071,7 @@ export function readState(
       place,
       xpRest,
       dealt,
+      rolls,
     });
   }
   // A city berths no more citizens than it has room for.
@@ -3064,6 +3126,15 @@ export function readState(
   const arrows = readArrows(rawArrows, world);
   if (!arrows) return null;
   world.arrows = arrows;
+  const ground = readDrops(rawDrops, rawNextDrop, rawLoot, tick, citizens, (x, y) =>
+    walkable(atlas, x, y),
+  );
+  if (!ground) return null;
+  // Lift-off leaves whatever is on the landing behind, so in transit nothing lies on the deck.
+  if (cycle && !landed(cycle, tick) && ground.drops.length > 0) return null;
+  world.drops = ground.drops;
+  world.nextDrop = ground.nextDrop;
+  world.loot = ground.loot;
   return world;
 }
 

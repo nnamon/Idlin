@@ -1,97 +1,316 @@
-// Items: base types, rarity and rolled affixes, loaded from content/items/.
-// Not part of the world yet. A roll takes the world's generator state, so the
-// same seed gives the same items; everything is whole numbers.
+// Items, as docs/slice.md section 3.1 has them: three slots, the four weapon
+// families' bases, the 19 lines in six tiers, magic, rare and the six uniques
+// of 3.9. The tables are rules, so they are code, not content. A roll takes
+// the world's generator, so the same seed gives the same items; everything is
+// whole numbers. What drops and how often is drops.ts.
 
-import { isInt32, show } from "./hash.ts";
+import { isInt32 } from "./hash.ts";
+import { type DamageType, type Modifier, weaponDamage } from "./hit.ts";
 import { nextInt, type Rng } from "./rng.ts";
-import { PROGRAM_NAME } from "./vm.ts";
+import { FAMILIES, type Family } from "./weapons.ts";
 
-export const SLOTS = ["weapon", "body", "helm", "ring"] as const;
+export const SLOTS = ["weapon", "coat", "charm"] as const;
 export type Slot = (typeof SLOTS)[number];
 
-export const RARITIES = ["normal", "magic", "rare"] as const;
+/** An item's rarity. What would be a normal item drops as salvage, which is no item. */
+export const RARITIES = ["magic", "rare", "unique"] as const;
 export type Rarity = (typeof RARITIES)[number];
 
-/**
- * Every stat an item can carry. `damage_pct` and `armour_pct` are percentage
- * increases to the item's flat damage and armour; `speed` is a percentage too.
- */
-export const STATS = [
-  "life",
-  "life_regen",
-  "damage",
-  "damage_pct",
-  "armour",
-  "armour_pct",
-  "accuracy",
-  "speed",
-] as const;
-export type Stat = (typeof STATS)[number];
-export type Stats = Readonly<Record<Stat, number>>;
-
+/** Item levels run from 1 to this. */
 export const MAX_ITEM_LEVEL = 100;
-/** Largest value any stat in content may have, so sums and percentages stay small. */
-export const MAX_STAT_VALUE = 10_000;
-const MAX_WEIGHT = 10_000;
-const MAX_ENTRIES = 100;
-const MAX_TIERS = 10;
-/** A rarity allows at most this many prefixes, and as many suffixes. */
-const MAX_PER_KIND = 3;
-/** Names shown to a viewer: letters, spaces and apostrophes, starting with a letter. */
-const DISPLAY_NAME = /^[A-Za-z][A-Za-z' ]{0,23}$/;
-
-export interface RarityRule {
-  /** Relative chance of an item rolling this rarity. */
-  readonly weight: number;
-  /** At most this many prefixes, and at most this many suffixes. */
-  readonly prefixes: number;
-  readonly suffixes: number;
-  /** The number of affixes is rolled evenly from min to max. */
-  readonly min: number;
-  readonly max: number;
-}
 
 export interface Base {
   readonly id: string;
+  /** As the card shows it: "long blade". */
   readonly name: string;
   readonly slot: Slot;
-  /** The lowest item level this base can be. */
+  /** The weapon family; null for a coat or a charm. */
+  readonly family: Family | null;
+  /** Which of its family's three bases it is, 0 to 2; 0 for a coat or a charm. */
+  readonly index: 0 | 1 | 2;
+  /** The lowest item level it can be. */
   readonly level: number;
-  /** Stats every item of this base has. */
-  readonly stats: Readonly<Partial<Record<Stat, number>>>;
 }
 
-export interface Tier {
-  /** The lowest item level this tier can roll on. */
-  readonly level: number;
-  readonly min: number;
-  readonly max: number;
+/** Each family's three bases come from item level 1, 20 and 45. */
+const BASE_LEVELS = [1, 20, 45] as const;
+
+const BASE_NAMES: Readonly<Record<Family, readonly [string, string, string]>> = {
+  blade: ["short blade", "long blade", "great blade"],
+  maul: ["mallet", "maul", "great maul"],
+  spear: ["short spear", "spear", "pike"],
+  bow: ["short bow", "long bow", "war bow"],
+};
+
+/** Every base, weapons first by family, then the coat and the charm. Append only: nothing stores an index. */
+export const BASES: readonly Base[] = Object.freeze([
+  ...FAMILIES.flatMap((family) =>
+    BASE_NAMES[family].map((name, index) =>
+      Object.freeze({
+        id: name.replace(" ", "_"),
+        name,
+        slot: "weapon" as const,
+        family,
+        index: index as 0 | 1 | 2,
+        level: BASE_LEVELS[index] as number,
+      }),
+    ),
+  ),
+  Object.freeze({
+    id: "padded_coat",
+    name: "padded coat",
+    slot: "coat" as const,
+    family: null,
+    index: 0 as const,
+    level: 1,
+  }),
+  Object.freeze({
+    id: "charm",
+    name: "charm",
+    slot: "charm" as const,
+    family: null,
+    index: 0 as const,
+    level: 1,
+  }),
+]);
+
+const BASE_BY_ID: ReadonlyMap<string, Base> = new Map(BASES.map((b) => [b.id, b]));
+export const baseOf = (id: string): Base | undefined => BASE_BY_ID.get(id);
+
+/** The best base of `family` an item of `level` can be. */
+export function familyBase(family: Family, level: number): Base {
+  let best = BASES.find((b) => b.family === family) as Base;
+  for (const b of BASES) if (b.family === family && b.level <= level) best = b;
+  return best;
 }
 
-export interface Affix {
+/** The base of a coat or a charm: each slot has one. */
+const slotBase = (slot: "coat" | "charm"): Base => BASES.find((b) => b.slot === slot) as Base;
+
+/** A coat's armour: three times its item level. */
+export const coatArmour = (level: number): number => 3 * level;
+
+/** The item level each tier needs, from T6 to T1. */
+export const TIER_LEVELS = [1, 10, 22, 36, 50, 65] as const;
+/** The worst tier's number. Tiers are named T6 to T1, and T1 is the best. */
+export const WORST_TIER = 6;
+
+export interface Line {
   readonly id: string;
-  /** "Sharp" for a prefix, "of Aim" for a suffix: how the item's name reads. */
-  readonly name: string;
+  /** Its name word, which goes into a magic item's name: "Heavy", "of Haste". */
+  readonly word: string;
+  /** How the card shows it, with N for the value. */
+  readonly shown: string;
   readonly kind: "prefix" | "suffix";
-  /** An item never has two affixes from the same group. */
-  readonly group: string;
-  readonly stat: Stat;
   readonly slots: readonly Slot[];
-  readonly weight: number;
-  /** Lowest level first. */
-  readonly tiers: readonly Tier[];
+  /** Only on a weapon of this family; null for any. */
+  readonly family: Family | null;
+  /** Each tier's range, from T6 to T1. */
+  readonly tiers: readonly (readonly [number, number])[];
 }
 
-export interface ItemTable {
-  readonly rarities: Readonly<Record<Rarity, RarityRule>>;
-  readonly bases: Readonly<Record<string, Base>>;
-  /** Sorted by id, so rolls never depend on the order of the file. */
-  readonly affixes: readonly Affix[];
+const line = (
+  id: string,
+  word: string,
+  shown: string,
+  kind: "prefix" | "suffix",
+  slots: readonly Slot[],
+  tiers: readonly (readonly [number, number])[],
+  family: Family | null = null,
+): Line => Object.freeze({ id, word, shown, kind, slots, family, tiers });
+
+const ELEMENT_TIERS = [
+  [1, 2],
+  [4, 6],
+  [10, 14],
+  [19, 29],
+  [34, 48],
+  [54, 78],
+] as const;
+const RESIST_TIERS = [
+  [6, 10],
+  [11, 15],
+  [16, 20],
+  [21, 26],
+  [27, 33],
+  [34, 40],
+] as const;
+const W: readonly Slot[] = ["weapon"];
+const WC: readonly Slot[] = ["weapon", "charm"];
+const CC: readonly Slot[] = ["coat", "charm"];
+const C: readonly Slot[] = ["coat"];
+const H: readonly Slot[] = ["charm"];
+
+/**
+ * The 19 lines of 3.1, prefixes first. Values are whole: a percent line's
+ * value is its percent, so "+14% damage" is 14. Append only.
+ */
+export const LINES: readonly Line[] = Object.freeze([
+  line("physical", "Heavy", "+N physical", "prefix", W, [
+    [1, 2],
+    [3, 5],
+    [8, 12],
+    [16, 24],
+    [28, 40],
+    [45, 65],
+  ]),
+  line("fire", "Flaming", "+N fire", "prefix", WC, ELEMENT_TIERS),
+  line("cold", "Frosted", "+N cold", "prefix", WC, ELEMENT_TIERS),
+  line("lightning", "Charged", "+N lightning", "prefix", WC, ELEMENT_TIERS),
+  line("damage", "Keen", "+N% damage", "prefix", WC, [
+    [8, 12],
+    [13, 18],
+    [19, 25],
+    [26, 34],
+    [35, 44],
+    [45, 60],
+  ]),
+  line("life", "Stout", "+N life", "prefix", CC, [
+    [5, 9],
+    [12, 20],
+    [30, 45],
+    [60, 90],
+    [110, 160],
+    [190, 260],
+  ]),
+  line("armour", "Plated", "+N% armour", "prefix", C, [
+    [10, 15],
+    [16, 24],
+    [25, 34],
+    [35, 49],
+    [50, 69],
+    [70, 100],
+  ]),
+  line("bag", "Roomy", "+N bag slots", "prefix", C, [
+    [1, 1],
+    [1, 1],
+    [1, 1],
+    [2, 2],
+    [2, 2],
+    [3, 3],
+  ]),
+  line("haste", "of Haste", "N% faster", "suffix", W, [
+    [3, 5],
+    [6, 8],
+    [9, 12],
+    [13, 16],
+    [17, 21],
+    [22, 28],
+  ]),
+  line("crit", "of Crits", "+N% crit", "suffix", WC, [
+    [2, 3],
+    [4, 5],
+    [6, 8],
+    [9, 11],
+    [12, 15],
+    [16, 20],
+  ]),
+  line("knockback", "of Knockback", "+N knockback", "suffix", W, [
+    [1, 1],
+    [1, 1],
+    [2, 2],
+    [2, 2],
+    [3, 3],
+    [4, 4],
+  ]),
+  line(
+    "pierce",
+    "of Piercing",
+    "arrows pierce N",
+    "suffix",
+    W,
+    [
+      [1, 1],
+      [1, 1],
+      [1, 1],
+      [2, 2],
+      [2, 2],
+      [3, 3],
+    ],
+    "bow",
+  ),
+  line("penetration", "of Penetration", "ignores N% resistance", "suffix", W, [
+    [5, 8],
+    [9, 12],
+    [13, 16],
+    [17, 20],
+    [21, 25],
+    [26, 30],
+  ]),
+  line("fire_res", "of Fire Resistance", "+N% fire res", "suffix", CC, RESIST_TIERS),
+  line("cold_res", "of Cold Resistance", "+N% cold res", "suffix", CC, RESIST_TIERS),
+  line("lightning_res", "of Lightning Resistance", "+N% lightning res", "suffix", CC, RESIST_TIERS),
+  line("flask", "of the Flask", "+N drinks", "suffix", C, [
+    [1, 1],
+    [1, 1],
+    [1, 1],
+    [1, 1],
+    [2, 2],
+    [2, 2],
+  ]),
+  line("leech", "of Leech", "+N life a kill", "suffix", WC, [
+    [1, 1],
+    [2, 2],
+    [4, 4],
+    [7, 7],
+    [11, 11],
+    [16, 16],
+  ]),
+  line("fortune", "of Fortune", "+N% rare and unique drops", "suffix", H, [
+    [4, 6],
+    [7, 9],
+    [10, 13],
+    [14, 18],
+    [19, 24],
+    [25, 30],
+  ]),
+]);
+
+const LINE_BY_ID: ReadonlyMap<string, Line> = new Map(LINES.map((l) => [l.id, l]));
+export const lineOf = (id: string): Line | undefined => LINE_BY_ID.get(id);
+
+export interface Unique {
+  readonly id: string;
+  readonly name: string;
+  readonly slot: Slot;
+  readonly family: Family | null;
 }
 
-export interface RolledAffix {
-  readonly affix: string;
-  /** Index into the affix's tiers; 0 is the lowest. */
+/** The six uniques of 3.9. Their rules come with later pieces; here they drop. Append only. */
+export const UNIQUES: readonly Unique[] = Object.freeze([
+  Object.freeze({
+    id: "blot",
+    name: "The Blot",
+    slot: "weapon" as const,
+    family: "blade" as const,
+  }),
+  Object.freeze({
+    id: "heave_ho",
+    name: "Heave-Ho",
+    slot: "weapon" as const,
+    family: "maul" as const,
+  }),
+  Object.freeze({ id: "rally", name: "Rally", slot: "weapon" as const, family: "spear" as const }),
+  Object.freeze({ id: "hoist", name: "Hoist", slot: "coat" as const, family: null }),
+  Object.freeze({ id: "rattle", name: "The Rattle", slot: "charm" as const, family: null }),
+  Object.freeze({ id: "last_call", name: "Last Call", slot: "charm" as const, family: null }),
+]);
+export const uniqueOf = (id: string): Unique | undefined => UNIQUES.find((u) => u.id === id);
+
+/** How many lines of each kind a rarity may have, and how many it rolls. */
+const RULES: Readonly<
+  Record<Rarity, { prefixes: number; suffixes: number; min: number; max: number }>
+> = {
+  magic: { prefixes: 1, suffixes: 1, min: 1, max: 2 },
+  rare: { prefixes: 3, suffixes: 3, min: 3, max: 4 },
+  unique: { prefixes: 1, suffixes: 1, min: 1, max: 1 },
+};
+/** The most lines any item holds: three prefixes and three suffixes, the last two from the bench. */
+export const MOST_LINES = 6;
+
+export interface ItemLine {
+  readonly line: string;
+  /** Its tier's number, 6 (T6) to 1 (T1). */
   readonly tier: number;
   readonly value: number;
 }
@@ -100,302 +319,253 @@ export interface Item {
   readonly base: string;
   readonly level: number;
   readonly rarity: Rarity;
-  readonly prefixes: readonly RolledAffix[];
-  readonly suffixes: readonly RolledAffix[];
+  /** The unique's id, or "" for a magic or rare item. */
+  readonly unique: string;
+  /** In the order they were rolled. */
+  readonly lines: readonly ItemLine[];
 }
 
-export class ItemError extends Error {
-  override name = "ItemError";
-}
-
-const isRecord = (v: unknown): v is Record<string, unknown> =>
-  typeof v === "object" && v !== null && !Array.isArray(v);
-
-const fail = (message: string): never => {
-  throw new ItemError(message);
+/** How many tiers an item of `level` is high enough for. */
+export const tiersAt = (level: number): number => {
+  let n = 0;
+  while (n < TIER_LEVELS.length && (TIER_LEVELS[n] as number) <= level) n++;
+  return n;
 };
 
-function record(raw: unknown, where: string, fields?: readonly string[]): Record<string, unknown> {
-  if (!isRecord(raw)) return fail(`${where} must be an object`);
-  if (fields) {
-    for (const key of Object.keys(raw)) {
-      if (!fields.includes(key)) fail(`${where} has an unknown field ${show(key)}`);
-    }
+/**
+ * The tier a `roll` drawn below `2^k - 1` gives on an item high enough for
+ * `k` tiers: each better tier half as likely as the one below, so the worst
+ * weighs `2^(k-1)` and the best 1. Returns the tier's number.
+ */
+export function tierFor(k: number, roll: number): number {
+  let left = roll;
+  for (let i = 0; i < k; i++) {
+    const weight = 2 ** (k - 1 - i);
+    if (left < weight) return WORST_TIER - i;
+    left -= weight;
   }
-  return raw;
+  return WORST_TIER - (k - 1);
 }
 
-function whole(value: unknown, low: number, high: number, where: string): number {
-  if (!isInt32(value) || value < low || value > high) {
-    return fail(`${where} must be a whole number from ${low} to ${high}, got ${show(value)}`);
-  }
-  // -0 passes the check above; store it as 0 so nothing downstream can tell them apart.
-  return value === 0 ? 0 : value;
+/** A tier for an item of `level`, drawn from `rng`. */
+export function rollTier(rng: Rng, level: number): number {
+  const k = tiersAt(level);
+  return tierFor(k, nextInt(rng, 2 ** k - 1));
 }
+
+/** Whether `l` can roll on a `base`. */
+const fits = (l: Line, base: Base): boolean =>
+  l.slots.includes(base.slot) && (l.family === null || l.family === base.family);
 
 /**
- * A copy of the list `raw`, with `low` to `high` entries. The length is read
- * once and checked before anything is copied, and every entry must be present,
- * so a sparse list, an absurd length or a Proxy that changes as it is read is
- * refused. Callers validate the copy, never `raw`.
+ * Rolls `count` lines onto an item of `base` at `level`, each drawn evenly
+ * from the lines that fit the base, are not on the item yet and have room in
+ * their kind under `rule`. Each takes a tier by `rollTier` and a value evenly
+ * from that tier's range.
  */
-function list(raw: unknown, low: number, high: number, what: string): unknown[] {
-  if (!Array.isArray(raw)) return fail(`${what} must be a list of ${low} to ${high} entries`);
-  const length: unknown = raw.length;
-  if (!isInt32(length) || length < low || length > high) {
-    return fail(`${what} must be a list of ${low} to ${high} entries, got ${show(length)}`);
-  }
-  return Array.from({ length }, (_, i) => {
-    if (!Object.hasOwn(raw, i)) fail(`${what} has a gap at ${i}`);
-    return raw[i] as unknown;
-  });
-}
-
-function oneOf<T extends string>(value: unknown, options: readonly T[], where: string): T {
-  if (!options.includes(value as T)) {
-    return fail(`${where} must be one of ${options.join(", ")}, got ${show(value)}`);
-  }
-  return value as T;
-}
-
-function entries(raw: unknown, what: string): [string, unknown][] {
-  const table = record(raw, what);
-  const ids = Object.keys(table).sort();
-  if (ids.length === 0) fail(`${what} is empty`);
-  if (ids.length > MAX_ENTRIES) fail(`${what} has more than ${MAX_ENTRIES} entries`);
-  return ids.map((id) => {
-    if (!PROGRAM_NAME.test(id)) {
-      fail(`${show(id.slice(0, 40))} in ${what} is not a valid id (lower-case letters, digits, _)`);
-    }
-    return [id, table[id]];
-  });
-}
-
-function displayName(value: unknown, where: string): string {
-  if (typeof value !== "string" || !DISPLAY_NAME.test(value)) {
-    return fail(`${where} needs a name of up to 24 letters and spaces, got ${show(value)}`);
-  }
-  return value;
-}
-
-function parseRarities(raw: unknown): Record<Rarity, RarityRule> {
-  const table = record(raw, "rarities", RARITIES);
-  const out = Object.create(null) as Record<Rarity, RarityRule>;
-  let total = 0;
-  for (const rarity of RARITIES) {
-    const where = `rarity "${rarity}"`;
-    const r = record(table[rarity], where, ["weight", "prefixes", "suffixes", "min", "max"]);
-    const rule: RarityRule = {
-      weight: whole(r.weight, 0, MAX_WEIGHT, `${where}: weight`),
-      prefixes: whole(r.prefixes, 0, MAX_PER_KIND, `${where}: prefixes`),
-      suffixes: whole(r.suffixes, 0, MAX_PER_KIND, `${where}: suffixes`),
-      min: whole(r.min, 0, 2 * MAX_PER_KIND, `${where}: min`),
-      max: whole(r.max, 0, 2 * MAX_PER_KIND, `${where}: max`),
-    };
-    if (rule.min > rule.max) fail(`${where}: min is more than max`);
-    if (rule.max > rule.prefixes + rule.suffixes) {
-      fail(`${where}: max is more than prefixes and suffixes together`);
-    }
-    total += rule.weight;
-    out[rarity] = Object.freeze(rule);
-  }
-  if (total === 0) fail("rarities: at least one weight must be above 0");
-  return out;
-}
-
-function parseStats(raw: unknown, where: string): Partial<Record<Stat, number>> {
-  const table = record(raw, `${where}: stats`, STATS);
-  const out: Partial<Record<Stat, number>> = {};
-  for (const stat of STATS) {
-    if (Object.hasOwn(table, stat)) {
-      out[stat] = whole(table[stat], 0, MAX_STAT_VALUE, `${where}: ${stat}`);
-    }
-  }
-  return Object.freeze(out);
-}
-
-function parseBases(raw: unknown): Record<string, Base> {
-  const out = Object.create(null) as Record<string, Base>;
-  for (const [id, value] of entries(raw, "bases")) {
-    const where = `base "${id}"`;
-    const b = record(value, where, ["name", "slot", "level", "stats"]);
-    out[id] = Object.freeze({
-      id,
-      name: displayName(b.name, where),
-      slot: oneOf(b.slot, SLOTS, `${where}: slot`),
-      level: whole(b.level, 1, MAX_ITEM_LEVEL, `${where}: level`),
-      stats: parseStats(b.stats, where),
-    });
-  }
-  return out;
-}
-
-function parseTiers(raw: unknown, where: string): Tier[] {
-  const items = list(raw, 1, MAX_TIERS, `${where}: tiers`);
-  const tiers: Tier[] = [];
-  for (let i = 0; i < items.length; i++) {
-    const at = `${where}: tier ${i}`;
-    const t = record(items[i], at, ["level", "min", "max"]);
-    const tier: Tier = {
-      level: whole(t.level, 1, MAX_ITEM_LEVEL, `${at}: level`),
-      min: whole(t.min, 0, MAX_STAT_VALUE, `${at}: min`),
-      max: whole(t.max, 0, MAX_STAT_VALUE, `${at}: max`),
-    };
-    if (tier.min > tier.max) fail(`${at}: min is more than max`);
-    const before = tiers[i - 1];
-    if (before && tier.level <= before.level) {
-      fail(`${at}: levels must go up from one tier to the next`);
-    }
-    tiers.push(Object.freeze(tier));
-  }
-  return tiers;
-}
-
-function parseAffixes(raw: unknown): Affix[] {
-  const out: Affix[] = [];
-  for (const [id, value] of entries(raw, "affixes")) {
-    const where = `affix "${id}"`;
-    const a = record(value, where, ["name", "kind", "group", "stat", "slots", "weight", "tiers"]);
-    const { group } = a;
-    if (typeof group !== "string" || !PROGRAM_NAME.test(group)) {
-      fail(`${where}: group must be an id (lower-case letters, digits, _), got ${show(group)}`);
-    }
-    const slotList = list(a.slots, 1, SLOTS.length, `${where}: slots`).map((s) =>
-      oneOf(s, SLOTS, `${where}: slot`),
-    );
-    if (new Set(slotList).size !== slotList.length) fail(`${where}: a slot is listed twice`);
-    out.push(
-      Object.freeze({
-        id,
-        name: displayName(a.name, where),
-        kind: oneOf(a.kind, ["prefix", "suffix"] as const, `${where}: kind`),
-        group: group as string,
-        stat: oneOf(a.stat, STATS, `${where}: stat`),
-        slots: Object.freeze(slotList),
-        weight: whole(a.weight, 1, MAX_WEIGHT, `${where}: weight`),
-        tiers: Object.freeze(parseTiers(a.tiers, where)),
-      }),
-    );
-  }
-  return out;
-}
-
-/**
- * Validates parsed item content (the three files in content/items/) and
- * returns a frozen table. Throws an ItemError that says what is wrong and
- * where; nothing is returned unless every part is valid.
- */
-export function loadItems(content: {
-  rarities: unknown;
-  bases: unknown;
-  affixes: unknown;
-}): ItemTable {
-  try {
-    const parts = record(content, "item content");
-    return Object.freeze({
-      rarities: Object.freeze(parseRarities(parts.rarities)),
-      bases: Object.freeze(parseBases(parts.bases)),
-      affixes: Object.freeze(parseAffixes(parts.affixes)),
-    });
-  } catch (error) {
-    // Whatever was passed in, the only thing that comes out is an ItemError.
-    if (error instanceof ItemError) throw error;
-    throw new ItemError("the item content could not be read");
-  }
-}
-
-/** One of `options`, chosen with chance in proportion to its weight; undefined if all weigh 0. */
-function pickWeighted<T>(rng: Rng, options: readonly T[], weight: (t: T) => number): T | undefined {
-  let total = 0;
-  for (const option of options) total += weight(option);
-  if (total === 0) return undefined;
-  let roll = nextInt(rng, total);
-  for (const option of options) {
-    roll -= weight(option);
-    if (roll < 0) return option;
-  }
-  return undefined;
-}
-
-/**
- * Rolls an item of `baseId` at item `level`, advancing `rng`. Picks a rarity
- * by weight, then a number of affixes for it, then each affix by weight from
- * those that fit the base's slot, have room in their kind, share no group with
- * one already on the item and have a tier at or below the item level. The tier
- * is chosen evenly from those at or below the item level, and the value evenly
- * from the tier's range. If the pool runs out the item gets fewer affixes.
- */
-export function rollItem(table: ItemTable, baseId: string, level: number, rng: Rng): Item {
-  const base = table.bases[baseId];
-  if (!base) throw new ItemError(`there is no base called ${show(baseId)}`);
-  if (!Number.isInteger(level) || level < base.level || level > MAX_ITEM_LEVEL) {
-    throw new ItemError(
-      `${base.id} needs an item level from ${base.level} to ${MAX_ITEM_LEVEL}, got ${show(level)}`,
-    );
-  }
-  const rarity = pickWeighted(rng, RARITIES, (r) => table.rarities[r].weight) as Rarity;
-  const rule = table.rarities[rarity];
-  const count = rule.min + nextInt(rng, rule.max - rule.min + 1);
-
-  const prefixes: RolledAffix[] = [];
-  const suffixes: RolledAffix[] = [];
-  const groups = new Set<string>();
+function rollLines(
+  rng: Rng,
+  base: Base,
+  level: number,
+  rule: { prefixes: number; suffixes: number },
+  count: number,
+): ItemLine[] {
+  const lines: ItemLine[] = [];
+  let prefixes = 0;
+  let suffixes = 0;
   for (let i = 0; i < count; i++) {
-    const pool = table.affixes.filter(
-      (a) =>
-        a.slots.includes(base.slot) &&
-        (a.kind === "prefix" ? prefixes.length < rule.prefixes : suffixes.length < rule.suffixes) &&
-        !groups.has(a.group) &&
-        (a.tiers[0] as Tier).level <= level,
+    const pool = LINES.filter(
+      (l) =>
+        fits(l, base) &&
+        !lines.some((r) => r.line === l.id) &&
+        (l.kind === "prefix" ? prefixes < rule.prefixes : suffixes < rule.suffixes),
     );
-    const affix = pickWeighted(rng, pool, (a) => a.weight);
-    if (!affix) break;
-    let tiers = 0;
-    while (tiers < affix.tiers.length && (affix.tiers[tiers] as Tier).level <= level) tiers++;
-    const tier = nextInt(rng, tiers);
-    const { min, max } = affix.tiers[tier] as Tier;
-    const rolled = { affix: affix.id, tier, value: min + nextInt(rng, max - min + 1) };
-    groups.add(affix.group);
-    (affix.kind === "prefix" ? prefixes : suffixes).push(rolled);
+    if (pool.length === 0) break;
+    const l = pool[nextInt(rng, pool.length)] as Line;
+    const tier = rollTier(rng, level);
+    const [min, max] = l.tiers[WORST_TIER - tier] as readonly [number, number];
+    lines.push({ line: l.id, tier, value: min + nextInt(rng, max - min + 1) });
+    if (l.kind === "prefix") prefixes++;
+    else suffixes++;
   }
-  return { base: base.id, level, rarity, prefixes, suffixes };
+  return lines;
 }
 
-function affixById(table: ItemTable, id: string): Affix {
-  const affix = table.affixes.find((a) => a.id === id);
-  if (!affix) throw new ItemError(`there is no affix called ${show(id)}`);
-  return affix;
+const clampLevel = (level: number): number => Math.min(MAX_ITEM_LEVEL, Math.max(1, level));
+
+/** A magic or rare item of `base` at `level`, with its lines rolled. */
+export function rollItem(rng: Rng, base: Base, level: number, rarity: "magic" | "rare"): Item {
+  const at = Math.max(clampLevel(level), base.level);
+  const rule = RULES[rarity];
+  const count = rule.min + nextInt(rng, rule.max - rule.min + 1);
+  return {
+    base: base.id,
+    level: at,
+    rarity,
+    unique: "",
+    lines: rollLines(rng, base, at, rule, count),
+  };
 }
 
 /**
- * The item's stats: its base's plus its affixes'. Flat damage and armour are
- * then raised by their percentage increases, rounded down.
+ * A drop's base at item `level`: the slot evenly of three; for a weapon, the
+ * family evenly of four and the best base of it the level allows.
  */
-export function itemStats(table: ItemTable, item: Item): Stats {
-  const base = table.bases[item.base];
-  if (!base) throw new ItemError(`there is no base called ${show(item.base)}`);
-  const sum = Object.fromEntries(STATS.map((s) => [s, base.stats[s] ?? 0])) as Record<Stat, number>;
-  for (const rolled of [...item.prefixes, ...item.suffixes]) {
-    sum[affixById(table, rolled.affix).stat] += rolled.value;
-  }
-  const increased = (flat: number, pct: number): number => {
-    const scaled = flat * (100 + pct);
-    return (scaled - (scaled % 100)) / 100;
-  };
-  sum.damage = increased(sum.damage, sum.damage_pct);
-  sum.armour = increased(sum.armour, sum.armour_pct);
-  return Object.freeze(sum);
+export function dropBase(rng: Rng, level: number): Base {
+  const slot = SLOTS[nextInt(rng, SLOTS.length)] as Slot;
+  if (slot !== "weapon") return slotBase(slot);
+  return familyBase(FAMILIES[nextInt(rng, FAMILIES.length)] as Family, level);
 }
 
-/** How a viewer sees the item: "Sharp Rusty Sword of Aim" for a magic one, the base's name otherwise. */
-export function itemName(table: ItemTable, item: Item): string {
-  const base = table.bases[item.base];
-  if (!base) throw new ItemError(`there is no base called ${show(item.base)}`);
-  if (item.rarity !== "magic") return base.name;
-  const words = [
-    ...item.prefixes.map((r) => affixById(table, r.affix).name),
-    base.name,
-    ...item.suffixes.map((r) => affixById(table, r.affix).name),
-  ];
-  return words.join(" ");
+/** The unique a `roll` drawn below UNIQUES.length gives. */
+export const uniqueFor = (roll: number): Unique => UNIQUES[roll] as Unique;
+
+/**
+ * A unique at item `level`, drawn evenly of the six unless `roll` forces one:
+ * on the best base of its family the level allows, or its slot's base, with
+ * one rolled line for its slot.
+ */
+export function rollUnique(rng: Rng, level: number, roll = nextInt(rng, UNIQUES.length)): Item {
+  const unique = uniqueFor(roll);
+  const at = clampLevel(level);
+  const base =
+    unique.family !== null
+      ? familyBase(unique.family, at)
+      : slotBase(unique.slot as "coat" | "charm");
+  return {
+    base: base.id,
+    level: at,
+    rarity: "unique",
+    unique: unique.id,
+    lines: rollLines(rng, base, at, { prefixes: 1, suffixes: 1 }, 1),
+  };
+}
+
+/** Whether a citizen of `arms` can wear `item`: its Arms is at least half the item level. */
+export const canWear = (arms: number, item: Pick<Item, "level">): boolean => 2 * arms >= item.level;
+
+/** What the card and the news call the item: "Heavy long blade of Haste" for a magic one. */
+export function itemName(item: Item): string {
+  const base = baseOf(item.base) as Base;
+  if (item.rarity === "unique") return (uniqueOf(item.unique) as Unique).name;
+  if (item.rarity === "rare") return base.name;
+  const words = (kind: "prefix" | "suffix"): string[] =>
+    item.lines.flatMap((r) => {
+      const l = lineOf(r.line) as Line;
+      return l.kind === kind ? [l.word] : [];
+    });
+  const name = [...words("prefix"), base.name, ...words("suffix")].join(" ");
+  return name.charAt(0).toUpperCase() + name.slice(1);
+}
+
+/** A line as the card shows it, with its tier: "+12 fire T4". */
+export const lineText = (r: ItemLine): string =>
+  `${(lineOf(r.line) as Line).shown.replace("N", String(r.value))} T${r.tier}`;
+
+const ADDED: Readonly<Record<string, DamageType>> = {
+  physical: "physical",
+  fire: "fire",
+  cold: "cold",
+  lightning: "lightning",
+};
+
+/**
+ * What the items a citizen wears put into its hit (slice.md, section 4.1): a
+ * weapon's own damage and every "+N physical" or element as added damage,
+ * every "+N% damage" as increased, "+N% crit" and "ignores N% resistance",
+ * the percents in hundredths as `hit` takes them. Lines that change no hit
+ * put nothing in.
+ */
+export function gearModifiers(items: readonly Item[]): Modifier[] {
+  const out: Modifier[] = [];
+  for (const item of items) {
+    const base = baseOf(item.base) as Base;
+    if (base.slot === "weapon") {
+      out.push({ kind: "added", type: "physical", amount: weaponDamage(item.level, base.index) });
+    }
+    for (const r of item.lines) {
+      const type = ADDED[r.line];
+      if (type !== undefined) out.push({ kind: "added", type, amount: r.value });
+      else if (r.line === "damage") out.push({ kind: "increased", pct: 100 * r.value });
+      else if (r.line === "crit") out.push({ kind: "crit", pct: 100 * r.value });
+      else if (r.line === "penetration") out.push({ kind: "penetration", pct: 100 * r.value });
+    }
+  }
+  return out;
+}
+
+/** The item as whole numbers, for the world's hash. */
+export const itemInts = (item: Item): number[] => [
+  BASES.findIndex((b) => b.id === item.base),
+  item.level,
+  RARITIES.indexOf(item.rarity),
+  UNIQUES.findIndex((u) => u.id === item.unique),
+  item.lines.length,
+  ...item.lines.flatMap((r) => [LINES.findIndex((l) => l.id === r.line), r.tier, r.value]),
+];
+
+const isPlain = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" &&
+  v !== null &&
+  !Array.isArray(v) &&
+  Object.getPrototypeOf(v) === Object.prototype;
+const ownField = (o: Record<string, unknown>, key: string): unknown =>
+  Object.hasOwn(o, key) ? o[key] : undefined;
+
+/**
+ * A copy of the item if `raw` is one a drop could hold, else null: a known
+ * base at an item level it allows, the rarity's count of lines and of each
+ * kind, each line known, once, on a slot and family it fits, at a tier the
+ * item level allows and with its value in that tier's range, and a unique's
+ * own base and single line. Snapshots are read through it, so nothing it
+ * passes can be other than what a roll makes.
+ */
+export function readItem(raw: unknown): Item | null {
+  if (!isPlain(raw)) return null;
+  const baseId = ownField(raw, "base");
+  const level = ownField(raw, "level");
+  const rarity = ownField(raw, "rarity");
+  const unique = ownField(raw, "unique");
+  const rawLines = ownField(raw, "lines");
+  if (typeof baseId !== "string" || typeof unique !== "string") return null;
+  const base = baseOf(baseId);
+  if (!base || !isInt32(level) || level < base.level || level > MAX_ITEM_LEVEL) return null;
+  // A weapon is on the best base of its family its level allows, as dropBase and firstRoll give it.
+  if (base.family !== null && familyBase(base.family, level).id !== base.id) return null;
+  if (!RARITIES.includes(rarity as Rarity)) return null;
+  const rule = RULES[rarity as Rarity];
+  if (rarity === "unique") {
+    const u = uniqueOf(unique);
+    if (!u) return null;
+    const own =
+      u.family !== null ? familyBase(u.family, level) : slotBase(u.slot as "coat" | "charm");
+    if (own.id !== base.id) return null;
+  } else if (unique !== "") return null;
+  if (!Array.isArray(rawLines) || rawLines.length < rule.min || rawLines.length > MOST_LINES)
+    return null;
+  // A magic or rare item holds what a roll gave it; the bench, which adds lines, is not built yet.
+  if (rawLines.length > rule.max) return null;
+  const k = tiersAt(level);
+  const lines: ItemLine[] = [];
+  let prefixes = 0;
+  let suffixes = 0;
+  for (let i = 0; i < rawLines.length; i++) {
+    if (!Object.hasOwn(rawLines, i)) return null;
+    const r = rawLines[i] as unknown;
+    if (!isPlain(r)) return null;
+    const id = ownField(r, "line");
+    const tier = ownField(r, "tier");
+    const value = ownField(r, "value");
+    if (typeof id !== "string") return null;
+    const l = lineOf(id);
+    if (!l || !fits(l, base) || lines.some((x) => x.line === id)) return null;
+    if (!isInt32(tier) || tier > WORST_TIER || tier < WORST_TIER - k + 1) return null;
+    const [min, max] = l.tiers[WORST_TIER - tier] as readonly [number, number];
+    if (!isInt32(value) || value < min || value > max) return null;
+    if (l.kind === "prefix") prefixes++;
+    else suffixes++;
+    lines.push({ line: id, tier, value });
+  }
+  if (prefixes > rule.prefixes || suffixes > rule.suffixes) return null;
+  return { base: base.id, level, rarity: rarity as Rarity, unique, lines };
 }
