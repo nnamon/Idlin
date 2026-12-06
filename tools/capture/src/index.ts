@@ -34,9 +34,10 @@ const REVIEW_CHAT = "crowd-15";
  * The storyboard's moments, in ticks from the first 0:00: transit, the raid
  * window, legs-plant, the ramp down, the peace, the scouts, the front, the
  * march, the siege, the stand-in break, lift-off and the next legs-plant
- * (cycle.ts). The break is the shield's stand-in until slice piece 31.
+ * (cycle.ts). The break is the shield's stand-in until slice piece 31, 520
+ * ticks into the siege; the next cycle starts at 7,800 and plants at 9,600.
  */
-const STORYBOARD = [300, 900, 1800, 2001, 3000, 3900, 4800, 5700, 6450, 8850, 9150, 10_950];
+const STORYBOARD = [300, 900, 1800, 2001, 3000, 3900, 4800, 5700, 6450, 6970, 7270, 9600];
 
 const DIST = new URL("../../../packages/client/dist/", import.meta.url).pathname;
 const TYPES: Record<string, string> = {

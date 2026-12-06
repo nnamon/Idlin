@@ -92,7 +92,7 @@ interface Seen {
 const seen = new Map<number, Seen>();
 const scene = new WorldScene();
 /** The moments looked at, in ticks from the first 0:00. */
-const AT = [1500, 1800, 1840, 1880, 3000, 5800, 8900, 9150, 9170, 9190, 10_960] as const;
+const AT = [1500, 1800, 1840, 1880, 3000, 5800, 7020, 7270, 7290, 7310, 9610] as const;
 
 /** Whether a citizen is on the ramp, or stepping onto it or off it. */
 const onRamp = (world: World, a: Actor): boolean =>
@@ -293,37 +293,38 @@ describe("the live viewer", () => {
     expect(peace?.late).toBe(false);
     expect(at(5800).probe.corners?.to).toBeNull();
     expect(at(5800).words.has("march")).toBe(false);
-    const breaking = at(8900).probe.corners;
+    const breaking = at(7020).probe.corners;
     expect(breaking?.to).toBe("lift-off");
     expect(breaking?.late).toBe(true);
-    // The stand-in breaks the shield at 14:45 and lift-off is 30 seconds on.
+    // The stand-in breaks the shield at 11:37 and lift-off is 30 seconds on.
     expect(breaking?.left).toBeCloseTo(25, 6);
-    const land = at(8900).land;
+    const land = at(7020).land;
     const head = `${land?.size} ${land?.levels[0]}–${land?.levels[1]}`;
     expect(breaking?.head).toBe(head);
-    expect(at(8900).words.has(head)).toBe(true);
+    expect(at(7020).words.has(head)).toBe(true);
   });
 
   it("closes on the deck in four seconds from lift-off, with the next landing ahead", () => {
-    expect(at(9150).probe.shot).toBe("leaving");
-    const closing = at(9170).probe;
+    expect(at(7270).probe.shot).toBe("leaving");
+    const closing = at(7290).probe;
     expect(closing.shot).toBe("leaving");
     // The landing it is leaving is the one it stood on.
-    expect(at(9170).land).toBe(at(8900).land);
-    expect(closing.view.T).toBeGreaterThan(at(9170).land?.T ?? Number.POSITIVE_INFINITY);
+    expect(at(7290).land).toBe(at(7020).land);
+    expect(closing.view.T).toBeGreaterThan(at(7290).land?.T ?? Number.POSITIVE_INFINITY);
     expect(closing.view.T).toBeLessThan(TRANSIT_TILE);
-    const after = at(9190).probe;
+    const after = at(7310).probe;
     expect(after.shot).toBe("transit");
     expect(after.view.T).toBe(TRANSIT_TILE);
     expect(after.corners?.to).toBe("landing");
-    // The next cycle began at lift-off, 15:15, and its legs plant three minutes on.
-    expect(after.corners?.left).toBeCloseTo(176, 6);
+    // The next cycle begins at 13:00, after lift-off at 12:07, and its legs
+    // plant three minutes after that.
+    expect(after.corners?.left).toBeCloseTo(229, 6);
   });
 
   it("draws a new map object for the next landing, and the same one for the same landing", () => {
-    expect(at(10_960).probe.shot).toBe("reveal");
+    expect(at(9610).probe.shot).toBe("reveal");
     const first = at(1880).land;
-    const second = at(10_960).land;
+    const second = at(9610).land;
     expect(first).not.toBeNull();
     expect(second).not.toBeNull();
     expect(second).not.toBe(first);
@@ -346,7 +347,7 @@ describe("the live viewer", () => {
   });
 
   it("counts the landing's kills as the sim has them, from legs-plant to the break", () => {
-    const moments = [1880, 3000, 5800, 8900] as const;
+    const moments = [1880, 3000, 5800, 7020] as const;
     const counted = moments.map((tick) => at(tick).probe.corners?.counts[2]);
     expect(counted).toEqual(moments.map((tick) => at(tick).kills));
     for (let i = 1; i < counted.length; i++)

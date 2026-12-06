@@ -34,6 +34,8 @@ export {
   breakAt,
   CYCLE_TICKS,
   type Cycle,
+  HELD_SIEGE,
+  hold,
   LEGS_PLANT,
   LIFT_TICKS,
   landed,

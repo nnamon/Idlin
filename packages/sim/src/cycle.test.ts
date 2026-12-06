@@ -12,6 +12,8 @@ import {
   CYCLE_TICKS,
   type Cycle,
   drawLanding,
+  HELD_SIEGE,
+  hold,
   LEGS_PLANT,
   LIFT_TICKS,
   liftAt,
@@ -124,8 +126,14 @@ describe("the cycle's ticks", () => {
     expect(nextStart(at(0, 6600))).toBe(CYCLE_TICKS);
     expect(nextStart(at(0, 7700))).toBe(8000);
     expect(nextStart(at(0, 8600))).toBe(8900);
-    // The stand-in breaks the shield 2,400 ticks into the siege, at 14:45.
-    expect(breakAt(at(0))).toBe(8850);
+    // The stand-in breaks the shield 520 ticks into the siege, at 11:37, and
+    // the cycle is 13:00 long.
+    expect(breakAt(at(0))).toBe(6970);
+    expect(liftAt(at(0))).toBe(7270);
+    expect(nextStart(at(0))).toBe(CYCLE_TICKS);
+    // A held cycle's stand-in breaks 2,400 ticks in, at 14:45.
+    expect(breakAt({ ...at(0), held: true })).toBe(8850);
+    expect(nextStart({ ...at(0), held: true })).toBe(9150);
     expect(nextStart(at(500, 7700 + 500))).toBe(8500);
   });
 
@@ -153,6 +161,14 @@ describe("the cycle's ticks", () => {
     // Past the next 0:00 a new cycle would have begun.
     expect(readCycle({ ...good, broke: s + 6600 }, s + CYCLE_TICKS)).toBeNull();
     expect(readCycle(good, s + 6450 + PLACEHOLDER_SIEGE)).toBeNull();
+    expect(readCycle({ ...good, broke: s + 6450 + PLACEHOLDER_SIEGE + 1 }, s + 7000)).toBeNull();
+    // A held cycle runs its stand-in to HELD_SIEGE, and keeps saying so.
+    const held: Cycle = { ...good, held: true };
+    expect(readCycle(held, s + 6450 + PLACEHOLDER_SIEGE)).toEqual(held);
+    expect(readCycle({ ...held, broke: s + 8000 }, s + 8100)).toEqual({ ...held, broke: s + 8000 });
+    expect(readCycle(held, s + 6450 + HELD_SIEGE)).toBeNull();
+    expect(readCycle({ ...good, held: false }, t)).toBeNull();
+    expect(readCycle({ ...good, held: 1 }, t)).toBeNull();
     // The count has to fit the 0:00: the first cycle starts at 0, and each
     // runs at least CYCLE_TICKS.
     expect(readCycle({ ...good, count: 1 }, t)).toBeNull();
@@ -291,7 +307,7 @@ describe("the deck and the landing", () => {
       step(world, orders(crowd.slice(0, 100)));
       let next = 100;
       // Through the transit, the landing, the lift and into the next landing.
-      const end = 8850 + LIFT_TICKS + LEGS_PLANT + 600;
+      const end = CYCLE_TICKS + LEGS_PLANT + 600;
       let most = 0;
       let worst = -1;
       // Citizens on a ground tile and not mid-step, walk or no walk. Those
@@ -461,14 +477,27 @@ describe("the break and lift-off", () => {
     expect(world.atlas).toBe(deckGround(1));
   });
 
-  it("breaks on the stand-in's tick with no input, and plants again 1,800 ticks after the next 0:00", () => {
+  it("breaks 520 ticks into the siege with no input, starts the next cycle 7,800 ticks on and plants 1,800 after that", () => {
     const world = city();
-    runTo(world, breakAt(cycleOf(world)));
-    expect(cycleOf(world).broke).toBe(8850);
-    runTo(world, 8850 + LIFT_TICKS);
-    expect(cycleOf(world).start).toBe(9150);
+    step(world, joins(15));
+    runTo(world, 6969);
+    expect(cycleOf(world).broke).toBe(0);
+    // Snapshot and resume on the tick before the break and run across it.
+    const copy = restore(snapshot(world), null, CONTENT, BEASTS.kinds);
+    const events = runTo(world, 6970);
+    expect(events.filter((e) => e.type === "beat").map((e) => [e.tick, e.beat])).toEqual([
+      [6970, "break"],
+    ]);
+    expect(cycleOf(world).broke).toBe(siegeAt(cycleOf(world)) + 520);
+    runTo(world, 6970 + LIFT_TICKS + 40);
+    runTo(copy, world.tick);
+    expect(hashWorld(copy)).toBe(hashWorld(world));
+    runTo(world, CYCLE_TICKS - 1);
+    expect(cycleOf(world).count).toBe(1);
+    step(world);
+    expect(cycleOf(world).start).toBe(CYCLE_TICKS);
     expect(cycleOf(world).count).toBe(2);
-    runTo(world, 9150 + LEGS_PLANT - 1);
+    runTo(world, CYCLE_TICKS + LEGS_PLANT - 1);
     expect(world.atlas).toBe(deckGround(1));
     step(world);
     expect(world.atlas).toBe(groundOf(cycleOf(world), world.tick));
@@ -476,8 +505,9 @@ describe("the break and lift-off", () => {
   });
 
   it("plants the next landing at 3:00 of the next cycle after a lift at any tick of the siege", () => {
-    for (let after = 0; after < PLACEHOLDER_SIEGE; after += 97) {
+    for (let after = 0; after < HELD_SIEGE; after += 97) {
       const world = city(after);
+      hold(cycleOf(world));
       const breakTick = siegeAt(cycleOf(world)) + after;
       runTo(world, breakTick, new Map([[breakTick - 1, [{ type: "break" }]]]));
       expect(cycleOf(world).broke).toBe(breakTick);
@@ -566,6 +596,7 @@ describe("lift_eta", () => {
 
   it("never reads past the real lift-off", () => {
     const world = city();
+    hold(cycleOf(world));
     const inputs = new Map([[7000, [{ type: "break" } as Input]]]);
     for (; world.tick < 7301; ) {
       const eta = liftEta(world);

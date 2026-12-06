@@ -6,9 +6,11 @@ milestones that were in [plan.md](plan.md). Built so far: section 1's cycle
 on the first city's deck, piece 2's simulation half (`packages/sim/src/cycle.ts`
 and `deck.ts`): its beats on their ticks, a generated landing set down at
 legs-plant and the deck again at lift-off, and the next 0:00 at 13:00 or at
-lift-off, the later, with the break a stand-in (`PLACEHOLDER_SIEGE`, 2,400
-ticks into the siege, or a test's `break` input) until piece 31 builds the
-shield; section 4.1's hit (`packages/sim/src/hit.ts`), through which the
+lift-off, the later, with the break a stand-in until piece 31 builds the
+shield: 520 ticks into the siege (`PLACEHOLDER_SIEGE`), so with the march at
+9:30 the break is at 11:37 and lift-off at 12:07, or earlier on a test's
+`break` input, which a test can put up to 2,400 ticks in by holding the
+cycle (`HELD_SIEGE`); section 4.1's hit (`packages/sim/src/hit.ts`), through which the
 world runs every blow, and section 3.1's four weapon families and the flask
 (`packages/sim/src/weapons.ts`), with no gear, ranks or armour yet; and section 5's params and the flag, with a first Deckhand that
 reads `stance`, `margin` and the flag (`packages/sim/src/orders.ts`,

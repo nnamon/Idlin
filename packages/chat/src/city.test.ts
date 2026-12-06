@@ -11,6 +11,7 @@ import {
   type Cycle,
   createCity,
   hashWorld,
+  hold,
   type Input,
   restore,
   snapshot,
@@ -31,6 +32,8 @@ const BREAKS = [6600, 7700, 8600];
 describe("three cycles of the city with the 150-chatter crowd", () => {
   it("lifts 300 ticks after each break and plants 1,800 ticks after each next 0:00", () => {
     const world = createCity(150, PROGRAMS);
+    // Held, so the stand-in breaks no cycle before its break by input.
+    hold(world.cycle as Cycle);
     const chat = new Chat({ crowd: CROWD, start: world.tick });
     const cycle = (): Cycle => world.cycle as Cycle;
     const log = new Map<number, Input[]>();
