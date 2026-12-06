@@ -172,7 +172,8 @@ export function drawCorners(d: Draw, c: Corners): number[] {
   } else if (c.to !== null) {
     // The clock: a dial 60 px across, the time left at 32 px, what it counts to under it at 20.
     const time = clockText(c.left);
-    const w = clockWidth(time, c.to);
+    const label = clockLabel(c.to);
+    const w = clockWidth(time, label);
     const h = CLOCK.h;
     const x = FRAME.x0 + inset;
     const y = FRAME.y0 + inset;
@@ -212,7 +213,7 @@ export function drawCorners(d: Draw, c: Corners): number[] {
       size: 32,
       rgb: c.late ? mix(BLOW, INK, 0.1) : INK,
     });
-    d.text(c.to, x + CLOCK.text + 1, y + CLOCK.under, { size: 20 });
+    d.text(label, x + CLOCK.text + 1, y + CLOCK.under, { size: 20 });
     taken.push(x, y, x + w, y + h);
   }
   // The landing: its size and level range at 24, its modifiers at 20, one a line.
@@ -333,6 +334,11 @@ export function clockText(seconds: number): string {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
 
+/** The label under the clock's number: what the number counts to, not the beat on screen. */
+export function clockLabel(to: NonNullable<Corners["to"]>): string {
+  return to === "march" ? "to the march" : `to ${to}`;
+}
+
 /** The lamp accent, for the shield's lit dots in the corner. */
 const LAMP_ACCENT = 0xf6cf6a;
 
@@ -383,7 +389,9 @@ export function cornerBoxes(c: Corners): number[] {
   const out: number[] = [];
   const inset = 18;
   if (c.shield || c.to !== null) {
-    const w0 = c.shield ? shieldSlip(c.shield).w : clockWidth(clockText(c.left), c.to ?? "");
+    const w0 = c.shield
+      ? shieldSlip(c.shield).w
+      : clockWidth(clockText(c.left), c.to === null ? "" : clockLabel(c.to));
     out.push(FRAME.x0 + inset, FRAME.y0 + inset, FRAME.x0 + inset + w0, FRAME.y0 + inset + CLOCK.h);
   }
   const [w1, h1] = landingSlip(c);

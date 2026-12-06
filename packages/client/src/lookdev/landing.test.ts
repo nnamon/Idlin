@@ -404,21 +404,13 @@ describe("what a frame letters", () => {
   for (let seed = 0; seed < 600; seed++)
     for (let rarity = 0; rarity < 4; rarity++)
       for (let kind = 0; kind < 4; kind++) items.add(itemName(seed, rarity, kind));
-  const labels = new Set([
-    "den",
-    "landing",
-    "march",
-    "shield",
-    "lift-off",
-    "packs",
-    "rares",
-    "down",
-    "Medium",
-    "Large",
-  ]);
+  // The clock's label is set whole: it names what the number counts to.
+  const clock = new Set(["to landing", "to the march", "to lift-off"]);
+  const labels = new Set(["den", "shield", "packs", "rares", "down", "Medium", "Large"]);
   const fits = (s: string): boolean =>
     usernames.has(s) ||
     items.has(s) ||
+    clock.has(s) ||
     /^\d+$/.test(s) ||
     /^\d+:\d\d$/.test(s) ||
     /^\d+\/\d+$/.test(s) ||
@@ -1093,10 +1085,10 @@ describe("the shield in the siege", () => {
     expect([...surface.words].some((w) => /^\d+:\d\d$/.test(w))).toBe(false);
     const before = recorder();
     scene.draw(new Draw(before), 1);
-    expect(before.words.has("march")).toBe(true);
+    expect(before.words.has("to the march")).toBe(true);
     const after = recorder();
     scene.draw(new Draw(after), 50);
-    expect(after.words.has("lift-off")).toBe(true);
+    expect(after.words.has("to lift-off")).toBe(true);
     expect(after.words.has("shield")).toBe(false);
   });
 

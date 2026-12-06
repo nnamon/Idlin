@@ -226,6 +226,9 @@ describe("the live viewer", () => {
     for (const tag of shown) expect(words.has(tag.name), tag.name).toBe(true);
     // 30 seconds to the plant at 3:00, the landing ahead in the upper right.
     expect(probe.corners?.to).toBe("landing");
+    // The label says what the clock counts to, not the beat on screen.
+    expect(words.has("to landing")).toBe(true);
+    expect(words.has("landing")).toBe(false);
     expect(probe.corners?.left).toBeCloseTo(30, 6);
     expect(probe.corners?.counts).toEqual([0, citizens.length, 0, 0]);
   });
@@ -288,13 +291,17 @@ describe("the live viewer", () => {
   it("counts to the march, holds no clock from the march, and counts to lift-off in red at the break", () => {
     const peace = at(3000).probe.corners;
     expect(peace?.to).toBe("march");
+    expect(at(3000).words.has("to the march")).toBe(true);
+    expect(at(3000).words.has("march")).toBe(false);
     // The march at 9:30 on the cycle's clock; this is 5:00.
     expect(peace?.left).toBeCloseTo(270, 6);
     expect(peace?.late).toBe(false);
     expect(at(5800).probe.corners?.to).toBeNull();
+    expect(at(5800).words.has("to the march")).toBe(false);
     expect(at(5800).words.has("march")).toBe(false);
     const breaking = at(7020).probe.corners;
     expect(breaking?.to).toBe("lift-off");
+    expect(at(7020).words.has("to lift-off")).toBe(true);
     expect(breaking?.late).toBe(true);
     // The stand-in breaks the shield at 11:37 and lift-off is 30 seconds on.
     expect(breaking?.left).toBeCloseTo(25, 6);
