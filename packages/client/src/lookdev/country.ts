@@ -92,8 +92,18 @@ export interface Border {
 
 /** Where trees stand on a wood, and what of it is bare, for the drawing that puts them there. */
 export interface WoodPlacement {
-  /** Foot of each tree in tiles, which of eight builds it is, and its height in pixels. */
-  trees: { x: number; y: number; build: number; height: number; copse: boolean }[];
+  /**
+   * Foot of each tree in tiles, which of eight builds it is, its height in pixels, whether it is
+   * in a copse outside the wash, and the number of its clump (or copse).
+   */
+  trees: {
+    x: number;
+    y: number;
+    build: number;
+    height: number;
+    copse: boolean;
+    clump: number;
+  }[];
   /** The share of the wash with no tree on it, and the bare patches' areas in tiles. */
   bare: number;
   patches: number[];
@@ -1200,10 +1210,14 @@ export function rimFlat(
 // ---------------------------------------------------------------- trees and rocks
 
 /**
- * Where the trees stand on a wood (the art brief on #531): in clumps of three to seven over the
- * whole wash with no row longer than four, a third to a half of the wash bare in three or more
- * patches none over half the bare, trees along the far edge so their tops break it, a third or
- * more of the near edge with no tree within a tile of it, and up to two copses of three to seven
+ * Where the trees stand on a wood (the art brief on #531, and #573): in clumps of three to seven
+ * that fit in a circle two and a half tiles across, 0.6 to 1.2 tiles between neighbours, with no
+ * row longer than four. The clumps make thickets two trees deep or more, cut across by bays of
+ * bare wash, so no line of trees one or two wide crosses the wash or rings a bare patch. A third
+ * to a half of the wash is bare, in three or more patches none over half the bare, half of them
+ * or more open onto the wood's edge. On the far edge trees stand on a third to a half of its
+ * length, in runs of four at most two tiles or more apart, so their tops break it. A third or more
+ * of the near edge has no tree within a tile of it. Up to two copses of three to seven stand
  * outside the wash within three tiles of its edge. Neighbours differ in build, and nothing stands
  * on an even pitch. `clear` says where any tree may stand, in the wash or out of it: not on a
  * path, water or the yard. Every tree in the wash has its foot inside the outline.
@@ -1244,8 +1258,7 @@ export function placeWood(
       edgeDist[j * gw + i] = distToLine(outline, x, y, true);
       cells++;
     }
-  // The near edge faces the viewer (down the plate) and the far edge faces away: the outline's
-  // points whose outward side is down or up.
+  // How far each point of the outline faces down the plate, toward the viewer, for the copses.
   const sign = signedArea(outline) > 0 ? 1 : -1;
   const facing: number[] = [];
   for (let i = 0; i < n; i++) {
@@ -1257,395 +1270,722 @@ export function placeWood(
     // Outward normal: on a clockwise outline (y down) it is to the left of the direction.
     facing.push((sign * -tx) / l);
   }
-  // Runs of the near edge kept clear: at least two fifths of it, in two or three runs.
-  const nearIdx: number[] = [];
-  for (let i = 0; i < n; i++) if ((facing[i] as number) > 0.45) nearIdx.push(i);
-  const clearNear = new Uint8Array(n);
-  if (nearIdx.length > 0) {
-    const runs = 2 + Math.floor(random() * 2);
-    const want = Math.ceil(nearIdx.length * 0.42);
-    const each = Math.ceil(want / runs);
-    for (let r = 0; r < runs; r++) {
-      const start = Math.floor(((r + random() * 0.5) / runs) * nearIdx.length);
-      for (let q = 0; q < each && start + q < nearIdx.length; q++)
-        clearNear[nearIdx[start + q] as number] = 1;
-    }
+  // The far and near edge as the rules read them: points of the outline with the wash below them
+  // and not above (the far edge, which the trees' tops break) or above and not below (the near
+  // edge). And how far round the outline each point is.
+  const edge = new Int8Array(n);
+  const arc = new Float64Array(n);
+  for (let i = 0; i < n; i++) {
+    const x = at(outline, i * 2);
+    const y = at(outline, i * 2 + 1);
+    const above = insidePoly(outline as number[], x, y - 0.6);
+    const below = insidePoly(outline as number[], x, y + 0.6);
+    edge[i] = below && !above ? FAR : above && !below ? NEAR : 0;
+    if (i > 0)
+      arc[i] =
+        (arc[i - 1] as number) + Math.hypot(x - at(outline, i * 2 - 2), y - at(outline, i * 2 - 1));
   }
-  const nearClearAt = (x: number, y: number): boolean => {
-    for (let i = 0; i < n; i++)
-      if (clearNear[i] && Math.hypot(x - at(outline, i * 2), y - at(outline, i * 2 + 1)) < 1.15)
-        return true;
-    return false;
-  };
-  const farAt = (x: number, y: number): boolean => {
-    for (let i = 0; i < n; i++)
-      if (
-        (facing[i] as number) < -0.45 &&
-        Math.hypot(x - at(outline, i * 2), y - at(outline, i * 2 + 1)) < 0.9
-      )
-        return true;
-    return false;
-  };
-  // Bare patches: three to five, grown from seeds spread over the wash, each to its own share
-  // of the bare and kept a tree's width apart from the others.
-  // Grown a little over the share wanted: the gaps the trees stand in come out of it.
-  const target = cells * (0.56 + 0.05 * random());
-  const owner = new Int16Array(gw * gh).fill(-1);
-  const patchCount = 4 + Math.floor(random() * 3);
-  const shares: number[] = [];
-  for (let k = 0; k < patchCount; k++) shares.push(0.6 + random() * 0.8);
-  const total = shares.reduce((a, b) => a + b, 0);
-  const budgets = shares.map((v) => Math.min(0.44, v / total) * target);
-  // Patches keep a clump's width, two and a half tiles, from each other and from the stretches
-  // of near edge kept clear, so trees stand between and no two run together.
-  const nearGap = (x: number, y: number): boolean => {
-    for (let i = 0; i < n; i++)
-      if (clearNear[i] && Math.hypot(x - at(outline, i * 2), y - at(outline, i * 2 + 1)) < 2.5)
-        return true;
-    return false;
-  };
-  const seeds: number[] = [];
-  for (let k = 0; k < patchCount; k++) {
+  const perimeter =
+    (arc[n - 1] as number) +
+    Math.hypot(at(outline, 0) - at(outline, n * 2 - 2), at(outline, 1) - at(outline, n * 2 - 1));
+  // The outline's points in buckets a tile across, to find the far point nearest a tree.
+  const bw = Math.ceil(x1 - x0) + 3;
+  const bh = Math.ceil(y1 - y0) + 3;
+  const buckets: number[][] = Array.from({ length: bw * bh }, () => []);
+  const bucketOf = (x: number, y: number): number =>
+    (Math.floor(y - y0) + 1) * bw + Math.floor(x - x0) + 1;
+  for (let i = 0; i < n; i++)
+    if (edge[i] === FAR) buckets[bucketOf(at(outline, i * 2), at(outline, i * 2 + 1))]?.push(i);
+  /** The far point within `FAR_BAND` of (x, y) nearest it, or -1. */
+  const farPoint = (x: number, y: number): number => {
+    const bx = Math.floor(x - x0) + 1;
+    const by = Math.floor(y - y0) + 1;
     let best = -1;
-    let bd = -1;
-    for (let c = 0; c < 200; c++) {
-      const i = Math.floor(random() * gw);
-      const j = Math.floor(random() * gh);
-      const idx = j * gw + i;
-      if (!inWood[idx] || (edgeDist[idx] as number) < 1.2 || farAt(cellX(i), cellY(j))) continue;
-      if (nearGap(cellX(i), cellY(j))) continue;
-      let m = 99;
-      for (const s of seeds) m = Math.min(m, Math.hypot((s % gw) - i, Math.floor(s / gw) - j) * C);
-      if (m > bd) {
-        bd = m;
-        best = idx;
-      }
-    }
-    if (best >= 0) seeds.push(best);
-  }
-  const grown = seeds.map(() => 0);
-  const fronts = seeds.map((s) => [s]);
-  for (const [k, s] of seeds.entries()) owner[s] = k;
-  const takenBy = (idx: number, k: number): boolean => {
-    const i = idx % gw;
-    const j = (idx - i) / gw;
-    if (nearGap(cellX(i), cellY(j))) return true;
-    for (let dj = -5; dj <= 5; dj++)
-      for (let di = -5; di <= 5; di++) {
-        const ni = i + di;
-        const nj = j + dj;
-        if (ni < 0 || nj < 0 || ni >= gw || nj >= gh) continue;
-        const o = owner[nj * gw + ni] as number;
-        if (o >= 0 && o !== k) return true;
-      }
-    return false;
-  };
-  for (let round = 0; round < 400; round++) {
-    let any = false;
-    for (let k = 0; k < seeds.length; k++) {
-      if ((grown[k] as number) >= (budgets[k] as number)) continue;
-      const front = fronts[k] as number[];
-      const next: number[] = [];
-      for (const idx of front) {
-        const i = idx % gw;
-        const j = (idx - i) / gw;
-        for (const [di, dj] of [
-          [1, 0],
-          [-1, 0],
-          [0, 1],
-          [0, -1],
-        ] as const) {
-          const ni = i + di;
-          const nj = j + dj;
-          if (ni < 0 || nj < 0 || ni >= gw || nj >= gh) continue;
-          const nk = nj * gw + ni;
-          if (!inWood[nk] || owner[nk] !== -1) continue;
-          // A ragged patch: some cells wait a round.
-          if (hash(nk, round, seed) < 0.35) {
-            next.push(idx);
-            continue;
+    let bd = FAR_BAND;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        if (bx + dx < 0 || by + dy < 0 || bx + dx >= bw || by + dy >= bh) continue;
+        for (const i of buckets[(by + dy) * bw + bx + dx] as number[]) {
+          const d = Math.hypot(x - at(outline, i * 2), y - at(outline, i * 2 + 1));
+          if (d < bd) {
+            bd = d;
+            best = i;
           }
-          if (farAt(cellX(ni), cellY(nj)) || takenBy(nk, k)) continue;
-          owner[nk] = k;
-          grown[k] = (grown[k] as number) + 1;
-          next.push(nk);
-          any = true;
-          if ((grown[k] as number) >= (budgets[k] as number)) break;
         }
-        if ((grown[k] as number) >= (budgets[k] as number)) break;
       }
-      fronts[k] = [...new Set(next)];
-    }
-    if (!any) break;
-  }
-  // Trees: clumps of three to seven, their middles a clump apart, on every cell that is not bare
-  // or kept clear by the near edge. The far edge is laid first so its trees stand on it.
-  const trees: WoodPlacement["trees"] = [];
-  // A tree stands back from a patch by most of the tile it would cover, so the patch stays bare.
-  const nearPatch = new Uint8Array(gw * gh);
+    return best;
+  };
+  /** How far a tree on the far edge stands in from its nearest far point. */
+  const farDepth = (t: { x: number; y: number }): number => {
+    const f = farPoint(t.x, t.y);
+    return f < 0 ? FAR_BAND : Math.hypot(t.x - at(outline, f * 2), t.y - at(outline, f * 2 + 1));
+  };
+  // For each cell of the wash: how far it is from the far and the near edge, and its nearest
+  // near point.
+  const farD = new Float32Array(gw * gh).fill(99);
+  const nearD = new Float32Array(gw * gh).fill(99);
+  const nearOf = new Int32Array(gw * gh).fill(-1);
+  const farOf = new Int32Array(gw * gh).fill(-1);
   for (let k = 0; k < gw * gh; k++) {
-    if ((owner[k] as number) < 0) continue;
-    const i = k % gw;
-    const j = (k - i) / gw;
-    for (let dj = -2; dj <= 2; dj++)
-      for (let di = -2; di <= 2; di++) {
-        const ni = i + di;
-        const nj = j + dj;
-        if (ni < 0 || nj < 0 || ni >= gw || nj >= gh || Math.hypot(di, dj) * C > 0.9) continue;
-        nearPatch[nj * gw + ni] = 1;
+    if (!inWood[k]) continue;
+    const x = cellX(k % gw);
+    const y = cellY(Math.floor(k / gw));
+    for (let i = 0; i < n; i++) {
+      if (edge[i] === 0) continue;
+      const d = Math.hypot(x - at(outline, i * 2), y - at(outline, i * 2 + 1));
+      if (edge[i] === FAR) {
+        if (d < (farD[k] as number)) {
+          farD[k] = d;
+          farOf[k] = i;
+        }
+      } else if (d < (nearD[k] as number)) {
+        nearD[k] = d;
+        nearOf[k] = i;
       }
+    }
   }
-  // Whether each cell is clear at its middle and four corners, worked out when first asked: a
-  // point in such a cell is clear, and only points in other cells are asked of `clear` itself.
+  /** The cell of the wash half a tile in from an edge point, or -1. */
+  const inward = (i: number): number => {
+    const x = at(outline, i * 2);
+    const y = at(outline, i * 2 + 1) + (edge[i] === FAR ? 0.5 : -0.5);
+    const ci = Math.floor((x - x0) / C);
+    const cj = Math.floor((y - y0) / C);
+    if (ci < 0 || cj < 0 || ci >= gw || cj >= gh) return -1;
+    return inWood[cj * gw + ci] ? cj * gw + ci : -1;
+  };
+  // How far each cell is from one end of the wood, measured through the wash, so the cuts across
+  // it follow a wood that bends. The end is the cell farthest back along the wood's long axis.
+  let mx = 0;
+  let my = 0;
+  for (let k = 0; k < gw * gh; k++)
+    if (inWood[k]) {
+      mx += cellX(k % gw);
+      my += cellY(Math.floor(k / gw));
+    }
+  mx /= Math.max(1, cells);
+  my /= Math.max(1, cells);
+  let cxx = 0;
+  let cyy = 0;
+  let cxy = 0;
+  for (let k = 0; k < gw * gh; k++)
+    if (inWood[k]) {
+      const dx = cellX(k % gw) - mx;
+      const dy = cellY(Math.floor(k / gw)) - my;
+      cxx += dx * dx;
+      cyy += dy * dy;
+      cxy += dx * dy;
+    }
+  const axis = 0.5 * Math.atan2(2 * cxy, cxx - cyy);
+  const along = (k: number): number =>
+    (cellX(k % gw) - mx) * Math.cos(axis) + (cellY(Math.floor(k / gw)) - my) * Math.sin(axis);
+  let start = -1;
+  for (let k = 0; k < gw * gh; k++)
+    if (inWood[k] && (start < 0 || along(k) < along(start))) start = k;
+  const g = new Float32Array(gw * gh).fill(Number.POSITIVE_INFINITY);
+  if (start >= 0) g[start] = 0;
+  const D = C * Math.SQRT2;
+  const relax = (k: number, i: number, j: number, w: number): boolean => {
+    if (i < 0 || j < 0 || i >= gw || j >= gh) return false;
+    const q = j * gw + i;
+    if (!inWood[q] || (g[q] as number) + w >= (g[k] as number)) return false;
+    g[k] = (g[q] as number) + w;
+    return true;
+  };
+  for (let pass = 0; pass < 64; pass++) {
+    let changed = false;
+    for (let j = 0; j < gh; j++)
+      for (let i = 0; i < gw; i++) {
+        const k = j * gw + i;
+        if (!inWood[k]) continue;
+        if (relax(k, i - 1, j, C)) changed = true;
+        if (relax(k, i - 1, j - 1, D)) changed = true;
+        if (relax(k, i, j - 1, C)) changed = true;
+        if (relax(k, i + 1, j - 1, D)) changed = true;
+      }
+    for (let j = gh - 1; j >= 0; j--)
+      for (let i = gw - 1; i >= 0; i--) {
+        const k = j * gw + i;
+        if (!inWood[k]) continue;
+        if (relax(k, i + 1, j, C)) changed = true;
+        if (relax(k, i + 1, j + 1, D)) changed = true;
+        if (relax(k, i, j + 1, C)) changed = true;
+        if (relax(k, i - 1, j + 1, D)) changed = true;
+      }
+    if (!changed) break;
+  }
+  // A piece of wash cut off from the rest on the grid takes its place along the axis.
+  let gMax = 0;
+  const lowest = start >= 0 ? along(start) : 0;
+  for (let k = 0; k < gw * gh; k++) {
+    if (!inWood[k]) continue;
+    if (!Number.isFinite(g[k] as number)) g[k] = along(k) - lowest;
+    gMax = Math.max(gMax, g[k] as number);
+  }
+  // How wide the wood is at each distance along it, and its usual width.
+  const widths = new Float64Array(Math.ceil(gMax / 0.5) + 2);
+  for (let k = 0; k < gw * gh; k++)
+    if (inWood[k]) {
+      const b = Math.floor((g[k] as number) / 0.5);
+      widths[b] = (widths[b] as number) + (C * C) / 0.5;
+    }
+  const widthAt = (s: number): number => widths[Math.floor(s / 0.5)] ?? 0;
+  const sorted = [...widths].filter((v) => v > 0).sort((a, b) => a - b);
+  const usual = sorted[Math.floor(sorted.length / 2)] ?? 1;
+  // Whether (x, y) is on ground where a tree may stand, by its cell: a cell is clear if `clear`
+  // holds at its middle and four corners, and a cell that is not is kept free of trees, so
+  // `clear` is asked five times a cell and not again for every try at a spot.
   const cellClear = new Int8Array(gw * gh).fill(-1);
+  // Corners are shared by four cells, so each is asked once.
+  const cornerClear = new Int8Array((gw + 1) * (gh + 1)).fill(-1);
+  const corner = (i: number, j: number): boolean => {
+    const k = j * (gw + 1) + i;
+    if (cornerClear[k] === -1) cornerClear[k] = clear(x0 + i * C, y0 + j * C) ? 1 : 0;
+    return cornerClear[k] === 1;
+  };
   const clearAt = (x: number, y: number): boolean => {
     const i = Math.floor((x - x0) / C);
     const j = Math.floor((y - y0) / C);
     if (i < 0 || j < 0 || i >= gw || j >= gh) return clear(x, y);
     const k = j * gw + i;
-    if (cellClear[k] === -1) {
-      const cx = x0 + i * C;
-      const cy = y0 + j * C;
+    if (cellClear[k] === -1)
       cellClear[k] =
-        clear(cx + C / 2, cy + C / 2) &&
-        clear(cx, cy) &&
-        clear(cx + C, cy) &&
-        clear(cx, cy + C) &&
-        clear(cx + C, cy + C)
+        clear(x0 + (i + 0.5) * C, y0 + (j + 0.5) * C) &&
+        corner(i, j) &&
+        corner(i + 1, j) &&
+        corner(i, j + 1) &&
+        corner(i + 1, j + 1)
           ? 1
           : 0;
-    }
-    return cellClear[k] === 1 || clear(x, y);
+    return cellClear[k] === 1;
   };
-  /** Inside the wash and on ground where a tree may stand. */
-  const inside = (x: number, y: number): boolean =>
-    insidePoly(outline as number[], x, y) && clearAt(x, y);
-  const canStand = (x: number, y: number): boolean => {
+  // A point in a cell whose middle is more than half a cell's diagonal inside is inside.
+  const inside = (x: number, y: number): boolean => {
     const i = Math.floor((x - x0) / C);
     const j = Math.floor((y - y0) / C);
-    if (i < 0 || j < 0 || i >= gw || j >= gh) return false;
-    const idx = j * gw + i;
-    return inWood[idx] === 1 && nearPatch[idx] === 0 && !nearClearAt(x, y) && inside(x, y);
+    const deep =
+      i >= 0 &&
+      j >= 0 &&
+      i < gw &&
+      j < gh &&
+      inWood[j * gw + i] === 1 &&
+      (edgeDist[j * gw + i] as number) > 0.36;
+    return (deep || insidePoly(outline as number[], x, y)) && clearAt(x, y);
   };
-  const spots: [number, number, number][] = [];
-  for (let j = 0; j < gh; j++)
-    for (let i = 0; i < gw; i++) {
-      const x = cellX(i);
-      const y = cellY(j);
-      if (!canStand(x, y)) continue;
-      spots.push([x, y, farAt(x, y) ? 0 : 1 + hash(i, j, seed + 3)]);
-    }
-  spots.sort((p, q) => p[2] - q[2]);
-  // Which clump each tree is in.
-  const clumpOf: number[] = [];
-  let clumps = 0;
-  /** Three to seven trees round (x, y); `anywhere` lets them into what was to be bare. */
-  const layClump = (x: number, y: number, anywhere: boolean): number => {
-    const count = 3 + Math.floor(random() * 5);
-    const start = trees.length;
-    for (let tries = 0; tries < 40 && trees.length - start < count; tries++) {
-      const a = random() * Math.PI * 2;
-      const r = trees.length === start ? random() * 0.3 : 0.55 + random() * 0.75;
-      const tx = x + Math.cos(a) * r;
-      const ty = y + Math.sin(a) * r * 0.8;
-      const ok = anywhere
-        ? inside(tx, ty) && !nearClearAt(tx, ty)
-        : canStand(tx, ty) || (farAt(tx, ty) && inside(tx, ty));
-      if (!ok) continue;
-      if (trees.some((t) => Math.hypot(t.x - tx, t.y - ty) < 0.62 + random() * 0.2)) continue;
-      trees.push({ x: tx, y: ty, build: 0, height: 0, copse: false });
-      clumpOf.push(clumps);
-    }
-    const laid = trees.length - start;
-    if (laid < 3) {
-      trees.splice(start, laid);
-      clumpOf.splice(start, laid);
-      return 0;
-    }
-    clumps++;
-    return laid;
-  };
-  const centres: [number, number][] = [];
-  for (const [x, y] of spots) {
-    if (centres.some(([cx, cy]) => Math.hypot(cx - x, cy - y) < 2.3)) continue;
-    centres.push([x, y]);
-    layClump(x, y, false);
-  }
-  // Then no gap is left in what was to be wooded: where a spot is a tile from every tree, a clump
-  // goes there, or a tree joins the nearest clump that has room for it.
-  const coveredAt = (x: number, y: number): boolean =>
-    trees.some((t) => Math.hypot(t.x - x, t.y - y) <= BARE_FROM);
-  for (const [x, y] of spots) {
-    if (coveredAt(x, y) || layClump(x, y, false) > 0) continue;
-    let near = -1;
-    let nd = 1.5;
-    for (const [q, t] of trees.entries()) {
-      const d = Math.hypot(t.x - x, t.y - y);
-      if (d < nd && clumpOf.filter((k) => k === clumpOf[q]).length < 7) {
-        nd = d;
-        near = q;
-      }
-    }
-    if (near < 0 || trees.some((t) => Math.hypot(t.x - x, t.y - y) < 0.6)) continue;
-    trees.push({ x, y, build: 0, height: 0, copse: false });
-    clumpOf.push(clumpOf[near] as number);
-  }
-  // Held to a third to a half bare, in three or more patches with none over half the bare: a
-  // clump goes into a patch that is too big, or out of the wood where it is too thick.
-  const farTrees = (): number => trees.filter((t) => farAt(t.x, t.y)).length;
-  const farAtStart = farTrees();
+  type Tree = WoodPlacement["trees"][number];
+
   /**
-   * Takes out a clump, deep in the wood and well clear of any bare, so that where it stood becomes
-   * a patch of its own and joins none. The far edge keeps two thirds of its trees.
+   * One layout of the wood. The wash is cut across into thickets and bare gaps along its length,
+   * with the cuts bent by noise. Some gaps are closed along the far or near edge by a band of
+   * thicket two to three tiles deep, so they are bays off one edge; some thickets have a bay cut
+   * into them from the near edge; a long gap may hold one loose clump. Clumps fill the thickets.
+   * On the far edge, trees stand only in windows a run of four long, two tiles or more apart.
    */
-  const clearClump = (bareCells: readonly number[]): boolean => {
-    const scored: [number, number, number][] = [];
-    const farNow = farTrees();
-    for (let k = 0; k < clumps; k++) {
-      const members = trees.filter((_, q) => clumpOf[q] === k);
-      if (members.length === 0) continue;
-      // The far edge keeps two thirds of the trees it started with, so their tops still break it.
-      const onFar = members.filter((t) => farAt(t.x, t.y)).length;
-      if (onFar > 0 && farNow - onFar < Math.max(3, farAtStart * 0.67)) continue;
-      let apart = 6;
-      for (const t of members)
-        for (const q of bareCells)
-          apart = Math.min(apart, Math.hypot(cellX(q % gw) - t.x, cellY(Math.floor(q / gw)) - t.y));
-      const deep = Math.min(...members.map((t) => distToLine(outline, t.x, t.y, true)));
-      scored.push([k, apart, Math.min(deep, 3) + apart + hash(seed, k, 47)]);
-    }
-    // The clearest of the bare if any clump stands well clear of it, else the clearest there is.
-    let pick = -1;
-    for (const need of [1.6, 1.1, 0]) {
-      let best = -1;
-      for (const [k, apart, score] of scored)
-        if (apart >= need && score > best) {
-          best = score;
-          pick = k;
+  const layout = (
+    variant: number,
+    gapScale: number,
+    farScale: number,
+    bridges: number,
+    shrink: ReadonlySet<number>,
+  ): Laying => {
+    // Each part draws on its own numbers, so moving the gap lengths or the windows' spacing
+    // between tries of one variant changes only what they touch.
+    const rs = rng(seed * 40503 + variant * 7919 + 11);
+    const pick = (a: number, b: number): number => hash(a, variant * 977 + b, seed);
+    const rw = rng(seed * 31337 + variant * 613 + 3);
+    const r = rng(seed * 92821 + variant * 389 + 7);
+    const spans: { a: number; b: number; mass: boolean }[] = [];
+    let mass0 = rs() >= 0.65;
+    // A gap is as long as gives it about the area of a gap 3.8 tiles long where the wood is its
+    // usual width, within 2.6 to 7 tiles, so the bare patches come out of a size.
+    for (let s = -rs() * 2; s < gMax + 1; mass0 = !mass0) {
+      const u = rs();
+      let len = 4 + u * 2.5;
+      if (!mass0) {
+        const want =
+          (0.85 + u * 0.3) * 3.8 * gapScale * usual * (shrink.has(spans.length) ? 0.65 : 1);
+        let got = 0;
+        len = 0;
+        while (len < 7 * gapScale && (got < want || len < 2.6)) {
+          got += widthAt(s + len) * 0.25;
+          len += 0.25;
         }
-      if (pick >= 0) break;
-    }
-    if (pick < 0) return false;
-    for (let q = trees.length - 1; q >= 0; q--)
-      if (clumpOf[q] === pick) {
-        trees.splice(q, 1);
-        clumpOf.splice(q, 1);
       }
-    return true;
-  };
-  // How far the wood is from the rules, so the best state reached is the one kept.
-  let bestMiss = Number.POSITIVE_INFINITY;
-  let bestTrees: WoodPlacement["trees"] = [];
-  let bestClumps: number[] = [];
-  for (let round = 0; round < 40; round++) {
-    const m = measureBare(trees, inWood, gw, gh, C, x0, y0);
-    const total = m.patches.reduce((s, p) => s + p.area, 0);
-    const largest = m.patches[0];
-    const uneven = m.patches.length < 3 || (largest !== undefined && largest.area > 0.46 * total);
-    const miss =
-      Math.max(0, 0.355 - m.bare) * 10 +
-      Math.max(0, m.bare - 0.47) * 10 +
-      Math.max(0, (largest?.area ?? 0) / Math.max(1e-6, total) - 0.46) * 5 +
-      Math.max(0, 3 - m.patches.length);
-    if (miss < bestMiss) {
-      bestMiss = miss;
-      bestTrees = trees.map((t) => ({ ...t }));
-      bestClumps = [...clumpOf];
+      spans.push({ a: s, b: s + len, mass: mass0 });
+      s += len;
     }
-    if (miss === 0) break;
-    let acted = false;
-    // A clump into the middle of the patch that is too big, splitting it; a clump out where the
-    // wood is too thick or there are too few patches; a clump in where it is too thin.
-    if (largest && uneven && (largest.area > 0.46 * total || m.bare >= 0.4))
-      acted = layClump(largest.x, largest.y, true) > 0;
-    if (!acted && (m.bare < 0.355 || uneven)) acted = clearClump(m.bareCells);
-    if (!acted && m.bare > 0.47 && largest) acted = layClump(largest.x, largest.y, true) > 0;
-    if (!acted) break;
-  }
-  trees.splice(0, trees.length, ...bestTrees);
-  clumpOf.splice(0, clumpOf.length, ...bestClumps);
-  // Last, the rules themselves are held, by search: each round tries taking out every clump that
-  // may come out, and laying a clump at cells spread over the largest patch, and keeps whichever
-  // brings the wood nearest the rules (a little inside them, so later steps keep it there). It
-  // stops when the wood meets them or nothing brings it nearer.
-  const missOf = (m: ReturnType<typeof measureBare>): number => {
-    const total = m.patches.reduce((s, p) => s + p.area, 0);
-    return (
-      Math.max(0, 0.35 - m.bare) * 10 +
-      Math.max(0, m.bare - 0.49) * 10 +
-      Math.max(0, (m.patches[0]?.area ?? 0) / Math.max(1e-6, total) - 0.47) * 5 +
-      Math.max(0, 3 - m.patches.length)
-    );
-  };
-  const hold = (adding: boolean): void => {
-    for (let round = 0; round < 40; round++) {
-      const m = measureBare(trees, inWood, gw, gh, C, x0, y0);
-      let best = missOf(m);
-      if (best === 0) return;
-      let keepTrees: WoodPlacement["trees"] | null = null;
-      let keepClumps: number[] = [];
-      let keepCount = clumps;
-      const savedTrees = trees.map((t) => ({ ...t }));
-      const savedClumps = [...clumpOf];
-      const savedCount = clumps;
-      const restore = (): void => {
-        trees.splice(0, trees.length, ...savedTrees.map((t) => ({ ...t })));
-        clumpOf.splice(0, clumpOf.length, ...savedClumps);
-        clumps = savedCount;
-      };
-      const tried = (): void => {
-        const now = missOf(measureBare(trees, inWood, gw, gh, C, x0, y0));
-        if (now < best - 1e-9) {
-          best = now;
-          keepTrees = trees.map((t) => ({ ...t }));
-          keepClumps = [...clumpOf];
-          keepCount = clumps;
-        }
-        restore();
-      };
-      // Each clump out, as long as the far edge keeps two thirds of its trees.
-      const farNow = farTrees();
-      for (let k = 0; k < savedCount; k++) {
-        const members = savedTrees.filter((_, q) => savedClumps[q] === k);
-        if (members.length === 0) continue;
-        const onFar = members.filter((t) => farAt(t.x, t.y)).length;
-        if (onFar > 0 && farNow - onFar < Math.max(3, farAtStart * 0.67)) continue;
-        for (let q = trees.length - 1; q >= 0; q--)
-          if (clumpOf[q] === k) {
-            trees.splice(q, 1);
-            clumpOf.splice(q, 1);
+    const mass = new Uint8Array(gw * gh);
+    const gapOf = new Int16Array(gw * gh).fill(-1);
+    const wobble = seed * 13 + variant * 101 + 5;
+    for (let k = 0; k < gw * gh; k++) {
+      if (!inWood[k]) continue;
+      const v =
+        (g[k] as number) +
+        (noise2(cellX(k % gw) * 0.33, cellY(Math.floor(k / gw)) * 0.33, wobble) - 0.5) * 2;
+      let q = 0;
+      while (q < spans.length - 1 && v >= (spans[q] as { b: number }).b) q++;
+      if ((spans[q] as { mass: boolean }).mass) mass[k] = 1;
+      else gapOf[k] = q;
+    }
+    // Gaps closed along the far edge (or now and then the near), so they open off one edge only.
+    // A gap long enough may hold one loose clump in its middle.
+    for (const [q, sp] of spans.entries()) {
+      if (sp.mass) continue;
+      const u = pick(q, 1);
+      const depth = 2 + pick(q, 2) * 0.8;
+      const band = u < bridges ? farD : u < bridges + 0.08 ? nearD : null;
+      if (band)
+        for (let k = 0; k < gw * gh; k++)
+          if (gapOf[k] === q && (band[k] as number) <= depth) mass[k] = 1;
+      if (sp.b - sp.a < 4.5 || pick(q, 3) >= 0.5) continue;
+      const mid = (sp.a + sp.b) / 2;
+      const room: number[] = [];
+      for (let k = 0; k < gw * gh; k++)
+        if (
+          gapOf[k] === q &&
+          mass[k] === 0 &&
+          Math.abs((g[k] as number) - mid) < 0.6 &&
+          (edgeDist[k] as number) >= 1.8
+        )
+          room.push(k);
+      const at0 = room[Math.floor(pick(q, 4) * room.length)];
+      if (at0 === undefined) continue;
+      const kx = cellX(at0 % gw);
+      const ky = cellY(Math.floor(at0 / gw));
+      for (let k = 0; k < gw * gh; k++)
+        if (inWood[k] && Math.hypot(cellX(k % gw) - kx, cellY(Math.floor(k / gw)) - ky) <= 1.15)
+          mass[k] = 1;
+    }
+    // Bays cut into a thicket from the near edge, kept off its ends.
+    const nearBay = new Uint8Array(n);
+    let from = 0;
+    while (from < n && edge[from] === NEAR) from++;
+    for (let t = 0; t < n; ) {
+      const i = (from + t) % n;
+      const k = inward(i);
+      if (edge[i] !== NEAR || k < 0 || !mass[k]) {
+        t++;
+        continue;
+      }
+      const run: number[] = [];
+      while (t < n) {
+        const q = (from + t) % n;
+        const kq = inward(q);
+        if (edge[q] !== NEAR || kq < 0 || !mass[kq]) break;
+        run.push(q);
+        t++;
+      }
+      const pos = (q: number): number =>
+        ((arc[q] as number) - (arc[run[0] as number] as number) + perimeter) % perimeter;
+      const len = pos(run[run.length - 1] as number);
+      const id = run[Math.floor(run.length / 2)] as number;
+      if (len < 4 || pick(id, 5) >= 0.75) continue;
+      const wide = Math.min(len - 2.4, Math.max(1.5, len * (0.35 + pick(id, 6) * 0.25)));
+      const s0 = 1.2 + pick(id, 7) * (len - 2.4 - wide);
+      for (const q of run) if (pos(q) >= s0 && pos(q) <= s0 + wide) nearBay[q] = 1;
+    }
+    const bayDepth = 1.3 + pick(0, 8) * 1.3;
+    for (let k = 0; k < gw * gh; k++)
+      if (mass[k] && (nearD[k] as number) <= bayDepth && nearBay[nearOf[k] as number]) mass[k] = 0;
+    // Windows on the far edge where trees may stand on it, opened where a thicket meets it.
+    const window = new Int16Array(n).fill(-1);
+    let windows = 0;
+    let first = -1;
+    let open = -1;
+    let next = rw() * 1.5;
+    let begin = 0;
+    while (begin < n && edge[begin] === FAR) begin++;
+    for (let t = 0; t < n; t++) {
+      const i = (begin + t) % n;
+      const p = ((arc[i] as number) - (arc[begin % n] as number) + perimeter) % perimeter;
+      if (p <= open) {
+        if (edge[i] === FAR) window[i] = windows - 1;
+        continue;
+      }
+      if (edge[i] !== FAR || p < next) continue;
+      const k = inward(i);
+      if (k < 0 || !mass[k]) continue;
+      const wide = (1.6 + rw() * 1.4) / Math.min(1, farScale);
+      if (first >= 0 && p + wide + 2.2 > perimeter + first) break;
+      if (first < 0) first = p;
+      open = p + wide;
+      next = open + 2.2 + rw() * 1.8 * farScale;
+      window[i] = windows++;
+    }
+    // Between the windows a thicket may be bitten back from the far edge, a bay off it.
+    const guard = new Uint8Array(n);
+    for (let i = 0; i < n; i++) {
+      if ((window[i] as number) < 0) continue;
+      for (let q = 0; q < n; q++) {
+        const d = Math.abs((arc[q] as number) - (arc[i] as number));
+        if (Math.min(d, perimeter - d) <= 0.7) guard[q] = 1;
+      }
+    }
+    const bite = new Float32Array(n);
+    for (let t = 0; t < n; ) {
+      const i = (begin + t) % n;
+      const k = inward(i);
+      if (edge[i] !== FAR || guard[i] || k < 0 || !mass[k]) {
+        t++;
+        continue;
+      }
+      const run: number[] = [];
+      while (t < n) {
+        const q = (begin + t) % n;
+        const kq = inward(q);
+        if (edge[q] !== FAR || guard[q] || kq < 0 || !mass[kq]) break;
+        run.push(q);
+        t++;
+      }
+      const id = run[Math.floor(run.length / 2)] as number;
+      const len =
+        ((arc[run[run.length - 1] as number] as number) -
+          (arc[run[0] as number] as number) +
+          perimeter) %
+        perimeter;
+      if (len < 1.2 || pick(id, 9) >= 0.55) continue;
+      for (const q of run) bite[q] = 1.6 + pick(id, 10);
+    }
+    for (let k = 0; k < gw * gh; k++) {
+      const f = farOf[k] as number;
+      if (mass[k] && f >= 0 && (farD[k] as number) <= (bite[f] as number)) mass[k] = 0;
+    }
+    const mayStand = (x: number, y: number): boolean => {
+      const ci = Math.floor((x - x0) / C);
+      const cj = Math.floor((y - y0) / C);
+      if (ci < 0 || cj < 0 || ci >= gw || cj >= gh || !mass[cj * gw + ci]) return false;
+      const f = farPoint(x, y);
+      return (f < 0 || (window[f] as number) >= 0) && inside(x, y);
+    };
+    // Clumps: centres two tiles or so apart through the thickets, then more wherever a thicket
+    // still has a hole in it.
+    const trees: Tree[] = [];
+    const centre: [number, number][] = [];
+    const near = new Map<number, number[]>();
+    const keyOf = (x: number, y: number): number => Math.floor(y + 4) * 4096 + Math.floor(x + 4);
+    /** Whether a tree stands nearer (x, y) than `min`, or than `other` if it is of another clump. */
+    const crowded = (x: number, y: number, min: number, other = min, id = -1): boolean => {
+      for (let dy = -1; dy <= 1; dy++)
+        for (let dx = -1; dx <= 1; dx++)
+          for (const q of near.get(keyOf(x, y) + dy * 4096 + dx) ?? []) {
+            const t = trees[q] as Tree;
+            if (Math.hypot(t.x - x, t.y - y) < (t.clump === id ? min : other)) return true;
           }
-        tried();
-      }
-      // A clump laid at cells spread over the largest patch.
-      const largest = m.patches[0];
-      if (adding && largest) {
-        const step = Math.max(1, Math.floor(largest.cells.length / 16));
-        const into: [number, number][] = [[largest.x, largest.y]];
-        for (
-          let q = Math.floor(hash(seed, round, 48) * step);
-          q < largest.cells.length;
-          q += step
-        ) {
-          const idx = largest.cells[q] as number;
-          into.push([cellX(idx % gw), cellY(Math.floor(idx / gw))]);
+      return false;
+    };
+    const layClump = (cx: number, cy: number): void => {
+      const count = 3 + Math.floor(r() * 5);
+      // How loose the clump is: its trees stand about this far from each other.
+      const loose = CLUMP_GAP[0] + 0.02 + r() ** 0.8 * 0.5;
+      const id = centre.length;
+      const mine: number[] = [];
+      for (let tries = 0; tries < 60 && mine.length < count; tries++) {
+        let tx: number;
+        let ty: number;
+        let d = CLUMP_GAP[0] + r() * 0.35;
+        if (mine.length === 0) {
+          const a = r() * Math.PI * 2;
+          const off = r() * 0.3;
+          tx = cx + Math.cos(a) * off;
+          ty = cy + Math.sin(a) * off;
+        } else {
+          // Each tree stands its own distance from the clump-mate it is laid by, 0.62 to 1.15,
+          // and nearer no other, so the spacing in a clump varies over the whole range.
+          const m = trees[mine[Math.floor(r() * mine.length)] as number] as Tree;
+          const a = r() * Math.PI * 2;
+          d = Math.min(
+            CLUMP_GAP[1] - 0.05,
+            Math.max(CLUMP_GAP[0] + 0.02, loose + (r() - 0.5) * 0.24),
+          );
+          tx = m.x + Math.cos(a) * d;
+          ty = m.y + Math.sin(a) * d;
         }
-        for (const [x, y] of into) {
-          if (layClump(x, y, true) > 0) tried();
-          else restore();
-        }
+        if (Math.hypot(tx - cx, ty - cy) > 1.1 || !mayStand(tx, ty)) continue;
+        // A clump stands a little apart from the next, so the clumps read as knots in a thicket.
+        if (crowded(tx, ty, d - 0.02, Math.max(0.75 + r() * 0.3, d - 0.02), id)) continue;
+        mine.push(trees.length);
+        trees.push({ x: tx, y: ty, build: 0, height: 0, copse: false, clump: id });
+        const key = keyOf(tx, ty);
+        near.set(key, [...(near.get(key) ?? []), trees.length - 1]);
       }
-      if (!keepTrees) return;
-      trees.splice(0, trees.length, ...(keepTrees as WoodPlacement["trees"]));
-      clumpOf.splice(0, clumpOf.length, ...keepClumps);
-      clumps = keepCount;
+      if (mine.length < 3) {
+        for (const q of mine) {
+          const t = trees[q] as Tree;
+          const list = near.get(keyOf(t.x, t.y)) ?? [];
+          near.set(
+            keyOf(t.x, t.y),
+            list.filter((v) => v !== q),
+          );
+        }
+        trees.splice(mine[0] ?? trees.length);
+        return;
+      }
+      centre.push([cx, cy]);
+    };
+    const order: number[] = [];
+    for (let k = 0; k < gw * gh; k++) if (mass[k]) order.push(k);
+    const rank = new Float32Array(gw * gh);
+    for (const k of order) rank[k] = hash(k, variant, seed + 7);
+    order.sort((a, b) => (rank[a] as number) - (rank[b] as number));
+    const centres: [number, number][] = [];
+    for (const k of order) {
+      const x = cellX(k % gw);
+      const y = cellY(Math.floor(k / gw));
+      const apart = 1.9 + (rank[k] as number) * 0.5;
+      if (centres.some(([cx, cy]) => Math.hypot(cx - x, cy - y) < apart)) continue;
+      centres.push([x, y]);
+      layClump(x, y);
     }
+    for (const k of order) {
+      const x = cellX(k % gw);
+      const y = cellY(Math.floor(k / gw));
+      if (!crowded(x, y, 0.95)) layClump(x, y);
+    }
+    // On the far edge, four trees at most to a window: the ones deepest in come out.
+    const inWindow = new Map<number, number[]>();
+    for (const [q, t] of trees.entries()) {
+      const f = farPoint(t.x, t.y);
+      if (f < 0) continue;
+      const w = window[f] as number;
+      inWindow.set(w, [...(inWindow.get(w) ?? []), q]);
+    }
+    const out = new Set<number>();
+    for (const list of inWindow.values()) {
+      if (list.length <= 4) continue;
+      const depth = new Map(list.map((q) => [q, farDepth(trees[q] as Tree)]));
+      const deepest = [...list].sort((a, b) => (depth.get(b) as number) - (depth.get(a) as number));
+      for (const q of deepest.slice(0, list.length - 4)) out.add(q);
+    }
+    const kept = trees.filter((_, q) => !out.has(q));
+    /** No row of five: where five stand in a line, one steps off it, staying in its clump. */
+    const tidy = (): void => {
+      settle(kept);
+      breakRows(kept, r, (k, x, y) => {
+        const t = kept[k] as Tree;
+        const [cx, cy] = centre[t.clump] as [number, number];
+        if (Math.hypot(x - cx, y - cy) > 1.25 || !mayStand(x, y)) return false;
+        let mate = Number.POSITIVE_INFINITY;
+        for (const [q, o] of kept.entries()) {
+          if (q === k) continue;
+          const d = Math.hypot(o.x - x, o.y - y);
+          if (d < CLUMP_GAP[0]) return false;
+          if (o.clump === t.clump) mate = Math.min(mate, d);
+        }
+        return mate <= CLUMP_GAP[1];
+      });
+      settle(kept);
+    };
+    tidy();
+    /** How the layout stands against the rules. */
+    const judge = () => {
+      const m = measureBare(kept, inWood, gw, gh, C, x0, y0);
+      const total = m.patches.reduce((s, p) => s + p.area, 0);
+      const bays = m.patches.filter((p) =>
+        p.cells.some((k) => {
+          const i = k % gw;
+          const j = (k - i) / gw;
+          return (
+            i === 0 ||
+            j === 0 ||
+            i === gw - 1 ||
+            j === gh - 1 ||
+            !inWood[k - 1] ||
+            !inWood[k + 1] ||
+            !inWood[k - gw] ||
+            !inWood[k + gw]
+          );
+        }),
+      ).length;
+      const sides = edgeShares(outline, edge, arc, perimeter, kept);
+      const share = (m.patches[0]?.area ?? 0) / Math.max(1e-6, total);
+      return { m, total, bays, sides, share };
+    };
+    /**
+     * Three to seven trees round (cx, cy) where `may` lets them stand, a clump of their own, kept
+     * a little apart from every other tree. Whether it was laid.
+     */
+    const addClump = (cx: number, cy: number, may: (x: number, y: number) => boolean): boolean => {
+      const count = 3 + Math.floor(r() * 5);
+      const loose = CLUMP_GAP[0] + 0.02 + r() ** 0.8 * 0.5;
+      const id = centre.length;
+      const mine: Tree[] = [];
+      for (let tries = 0; tries < 80 && mine.length < count; tries++) {
+        const m = mine[Math.floor(r() * mine.length)];
+        const a = r() * Math.PI * 2;
+        const d = m
+          ? Math.min(CLUMP_GAP[1] - 0.05, Math.max(CLUMP_GAP[0] + 0.02, loose + (r() - 0.5) * 0.24))
+          : r() * 0.3;
+        const tx = (m ? m.x : cx) + Math.cos(a) * d;
+        const ty = (m ? m.y : cy) + Math.sin(a) * d;
+        if (Math.hypot(tx - cx, ty - cy) > 1.1 || !may(tx, ty)) continue;
+        if (mine.some((t) => Math.hypot(t.x - tx, t.y - ty) < d - 0.02)) continue;
+        if (kept.some((t) => Math.hypot(t.x - tx, t.y - ty) < 0.9)) continue;
+        mine.push({ x: tx, y: ty, build: 0, height: 0, copse: false, clump: id });
+      }
+      if (mine.length < 3) return false;
+      kept.push(...mine);
+      centre.push([cx, cy]);
+      return true;
+    };
+    // Repairs, a few at most: a loose clump into a patch over its share of the bare (or when the
+    // wood is too bare); a short run onto a stretch of the far edge with none near it when too
+    // little of that edge has trees; and when too little is bare or the near edge is too full,
+    // the clump nearest the near edge (or failing that, at a thicket's edge) comes out.
+    for (let round = 0; round < 8; round++) {
+      const { m, sides, share } = judge();
+      const largest = m.patches[0];
+      let acted = false;
+      if (largest && (share > 0.46 || m.bare > 0.48)) {
+        const may = (x: number, y: number): boolean => {
+          const f = farPoint(x, y);
+          return (f < 0 || (window[f] as number) >= 0) && inside(x, y);
+        };
+        acted = addClump(largest.x, largest.y, may);
+      }
+      if (!acted && sides.far < 0.36) {
+        // The far point farthest round the outline from every tree on the far edge.
+        const marks: number[] = [];
+        for (const t of kept) {
+          const f = farPoint(t.x, t.y);
+          if (f >= 0) marks.push(arc[f] as number);
+        }
+        let pickI = -1;
+        let room = 3.2;
+        for (let i = 0; i < n; i++) {
+          if (edge[i] !== FAR || inward(i) < 0) continue;
+          let d = perimeter;
+          for (const s of marks) {
+            const e = Math.abs(s - (arc[i] as number));
+            d = Math.min(d, e, perimeter - e);
+          }
+          if (d > room) {
+            room = d;
+            pickI = i;
+          }
+        }
+        if (pickI >= 0) {
+          const s0 = arc[pickI] as number;
+          const may = (x: number, y: number): boolean => {
+            const f = farPoint(x, y);
+            if (f < 0) return inside(x, y);
+            const e = Math.abs((arc[f] as number) - s0);
+            return Math.min(e, perimeter - e) <= 0.9 && inside(x, y);
+          };
+          acted = addClump(at(outline, pickI * 2), at(outline, pickI * 2 + 1) + 0.6, may);
+          if (acted) {
+            // A window of its own, and four trees at most on it: the deepest come out.
+            const run: number[] = [];
+            for (let i = 0; i < n; i++) {
+              const e = Math.abs((arc[i] as number) - s0);
+              if (edge[i] === FAR && Math.min(e, perimeter - e) <= 0.9) window[i] = windows;
+            }
+            windows++;
+            for (const [q, t] of kept.entries()) {
+              const f = farPoint(t.x, t.y);
+              if (f < 0) continue;
+              const e = Math.abs((arc[f] as number) - s0);
+              if (Math.min(e, perimeter - e) <= 0.9) run.push(q);
+            }
+            const depth = new Map(run.map((q) => [q, farDepth(kept[q] as Tree)]));
+            run.sort((a, b) => (depth.get(b) as number) - (depth.get(a) as number));
+            const drop = new Set(run.slice(0, run.length - 4));
+            const left = kept.filter((_, q) => !drop.has(q));
+            kept.splice(0, kept.length, ...left);
+          }
+        }
+      }
+      if (!acted && (m.bare < 0.355 || sides.nearClear < 0.36)) {
+        // Score each clump with no tree on the far edge: trees within a tile of the near edge
+        // count most, then trees beside the bare.
+        const covered = new Set(m.bareCells);
+        const score = new Map<number, number>();
+        const onFar = new Set<number>();
+        for (const t of kept) {
+          if (farPoint(t.x, t.y) >= 0) onFar.add(t.clump);
+          let s = score.get(t.clump) ?? 0;
+          for (let i = 0; i < n; i++)
+            if (
+              edge[i] === NEAR &&
+              Math.hypot(t.x - at(outline, i * 2), t.y - at(outline, i * 2 + 1)) < 1
+            ) {
+              s += sides.nearClear < 0.36 ? 10 : 1;
+              break;
+            }
+          const ci = Math.floor((t.x - x0) / C);
+          const cj = Math.floor((t.y - y0) / C);
+          for (let dj = -3; dj <= 3; dj++)
+            for (let di = -3; di <= 3; di++) if (covered.has((cj + dj) * gw + ci + di)) s += 0.01;
+          score.set(t.clump, s + hash(t.clump, variant, seed + 51) * 0.001);
+        }
+        let worst = -1;
+        let ws = 0;
+        for (const [id, s] of score)
+          if (!onFar.has(id) && s > ws) {
+            ws = s;
+            worst = id;
+          }
+        if (worst >= 0) {
+          const left = kept.filter((t) => t.clump !== worst);
+          kept.splice(0, kept.length, ...left);
+          acted = true;
+        }
+      }
+      if (!acted) break;
+      tidy();
+    }
+    const { m, total, bays, sides, share } = judge();
+    const group = largestGroup(kept, 1.3);
+    const parts = [
+      Math.max(0, 0.355 - m.bare) * 10 + Math.max(0, m.bare - 0.48) * 10,
+      Math.max(0, 3 - m.patches.length) + Math.max(0, share - 0.46) * 5,
+      Math.max(0, 0.5 - bays / Math.max(1, m.patches.length)) * 3,
+      Math.max(0, 0.36 - sides.nearClear) * 5,
+      Math.max(0, 0.36 - sides.far) * 5 + Math.max(0, sides.far - 0.48) * 5,
+      Math.max(0, sides.run - 4),
+      // Short of a rule, but a thicket that holds most of the wood is a hedge network again.
+      Math.max(0, group - 0.6) * 2,
+    ];
+    const miss = parts.reduce((s, v) => s + v, 0);
+    // The gap the largest patch lies in, when it holds more than its share of the bare.
+    let big = -1;
+    const largest = m.patches[0];
+    if (largest && largest.area > 0.46 * total) {
+      const votes = new Map<number, number>();
+      for (const k of largest.cells) {
+        const q = gapOf[k] as number;
+        if (q >= 0) votes.set(q, (votes.get(q) ?? 0) + 1);
+      }
+      let most = 0;
+      for (const [q, v] of votes)
+        if (v > most) {
+          most = v;
+          big = q;
+        }
+    }
+    return { trees: kept, miss, bare: m.bare, far: sides.far, big };
   };
-  hold(true);
-  // No row of five: where five stand in a line, the middle one steps off it. That covers a little
-  // more of the wash, so clumps may come out again after.
-  breakRows(trees, random, inside, (q) => void clumpOf.splice(q, 1));
-  hold(false);
+  // Each variant is grown again with its gaps and far-edge windows moved toward the rules, until
+  // a layout meets them; the nearest of all is kept.
+  let best: Laying | null = null;
+  for (let variant = 0; variant < 6 && (best?.miss ?? 1) > 0; variant++) {
+    let gapScale = 1;
+    let farScale = 1;
+    let bridges = 0.3;
+    const shrink = new Set<number>();
+    for (let step = 0; step < 6; step++) {
+      const L = layout(variant, gapScale, farScale, bridges, shrink);
+      if (!best || L.miss < best.miss) best = L;
+      if (L.miss === 0) break;
+      if (L.big >= 0) shrink.add(L.big);
+      if (L.bare < 0.37) gapScale *= 1.2;
+      else if (L.bare > 0.47) gapScale /= 1.15;
+      if (L.far < 0.36) {
+        farScale *= 0.8;
+        bridges = Math.min(0.6, bridges + 0.12);
+      } else if (L.far > 0.48) farScale *= 1.2;
+    }
+  }
+  const trees = (best as Laying).trees;
+  let clumps = trees.reduce((most, t) => Math.max(most, t.clump + 1), 0);
   // Copses: up to two, outside the near or side edge, where the ground is clear.
   let copses = 0;
   for (let tries = 0; tries < 160 && copses < 2; tries++) {
@@ -1665,11 +2005,12 @@ export function placeWood(
       const d = distToLine(outline, tx, ty, true);
       if (insidePoly(outline as number[], tx, ty) || d < 0.6 || d > 3 || !clear(tx, ty)) continue;
       if ([...trees, ...laid].some((q) => Math.hypot(q.x - tx, q.y - ty) < 0.65)) continue;
-      laid.push({ x: tx, y: ty, build: 0, height: 0, copse: true });
+      laid.push({ x: tx, y: ty, build: 0, height: 0, copse: true, clump: clumps });
     }
     if (laid.length >= 3) {
       trees.push(...laid);
       copses++;
+      clumps++;
     }
   }
   // Builds: neighbours differ. Heights 20 to 36 px.
@@ -1851,14 +2192,212 @@ function signedArea(p: readonly number[]): number {
  */
 export const BARE_FROM = 0.85;
 
+/** An edge point's side: the far edge, whose wash lies below it, or the near, whose lies above. */
+const FAR = -1;
+const NEAR = 1;
+/** A tree within this many tiles of a far point stands on the far edge. */
+const FAR_BAND = 0.9;
+/** The nearest of its clump to each tree of a clump is this far, in tiles. */
+const CLUMP_GAP = [0.6, 1.2] as const;
+
+/** One layout of a wood's trees, and how far it is from the rules. */
+interface Laying {
+  trees: WoodPlacement["trees"];
+  miss: number;
+  bare: number;
+  far: number;
+  /** The gap the largest patch lies in, when that patch is over its share, or -1. */
+  big: number;
+}
+
+/**
+ * Holds every clump to its spacing: a tree further than a clump's gap from all the rest of its
+ * clump comes out, and so does a clump left with fewer than three. In place.
+ */
+function settle(trees: WoodPlacement["trees"]): void {
+  for (let guard = 0; guard < 50; guard++) {
+    const members = new Map<number, number[]>();
+    for (const [q, t] of trees.entries())
+      members.set(t.clump, [...(members.get(t.clump) ?? []), q]);
+    const out = new Set<number>();
+    for (const list of members.values()) {
+      if (list.length < 3) {
+        for (const q of list) out.add(q);
+        continue;
+      }
+      for (const q of list) {
+        const t = trees[q] as (typeof trees)[number];
+        let mate = Number.POSITIVE_INFINITY;
+        for (const o of list)
+          if (o !== q)
+            mate = Math.min(
+              mate,
+              Math.hypot((trees[o] as typeof t).x - t.x, (trees[o] as typeof t).y - t.y),
+            );
+        if (mate > CLUMP_GAP[1]) {
+          out.add(q);
+          break;
+        }
+      }
+    }
+    if (out.size === 0) return;
+    const kept = trees.filter((_, q) => !out.has(q));
+    trees.splice(0, trees.length, ...kept);
+  }
+}
+
+/** The share of the trees in the largest group of them joined at `link` tiles or nearer. */
+function largestGroup(trees: readonly { x: number; y: number }[], link: number): number {
+  const seen = new Uint8Array(trees.length);
+  let most = 0;
+  for (let s = 0; s < trees.length; s++) {
+    if (seen[s]) continue;
+    seen[s] = 1;
+    const stack = [s];
+    let size = 0;
+    while (stack.length > 0) {
+      const a = trees[stack.pop() as number] as { x: number; y: number };
+      size++;
+      for (let b = 0; b < trees.length; b++) {
+        const t = trees[b] as { x: number; y: number };
+        if (!seen[b] && Math.abs(t.x - a.x) <= link && Math.hypot(t.x - a.x, t.y - a.y) <= link) {
+          seen[b] = 1;
+          stack.push(b);
+        }
+      }
+    }
+    most = Math.max(most, size);
+  }
+  return trees.length > 0 ? most / trees.length : 0;
+}
+
+/**
+ * The edges a layout leaves: the share of near points with no tree within a tile; the share of
+ * the far edge with trees on it, each tree on it (within `FAR_BAND` of a far point) taken as a
+ * crown a tile wide centred on its nearest far point; and the longest run there, trees on the far
+ * edge less than two tiles apart round the outline.
+ */
+function edgeShares(
+  outline: readonly number[],
+  edge: Int8Array,
+  arc: Float64Array,
+  perimeter: number,
+  trees: readonly { x: number; y: number; copse: boolean }[],
+): { nearClear: number; far: number; run: number } {
+  const n = outline.length / 2;
+  let near = 0;
+  let nearClear = 0;
+  const marks: number[] = [];
+  for (const t of trees) {
+    if (t.copse) continue;
+    let best = -1;
+    let bd = FAR_BAND;
+    for (let i = 0; i < n; i++) {
+      if (edge[i] !== FAR) continue;
+      const d = Math.hypot(t.x - at(outline, i * 2), t.y - at(outline, i * 2 + 1));
+      if (d < bd) {
+        bd = d;
+        best = i;
+      }
+    }
+    if (best >= 0) marks.push(arc[best] as number);
+  }
+  let far = 0;
+  let farCovered = 0;
+  for (let i = 0; i < n; i++) {
+    if (edge[i] === NEAR) {
+      near++;
+      const x = at(outline, i * 2);
+      const y = at(outline, i * 2 + 1);
+      if (!trees.some((t) => !t.copse && Math.hypot(t.x - x, t.y - y) < 1)) nearClear++;
+    } else if (edge[i] === FAR) {
+      far++;
+      const s = arc[i] as number;
+      if (
+        marks.some((m) => {
+          const d = Math.abs(m - s);
+          return Math.min(d, perimeter - d) <= 0.5;
+        })
+      )
+        farCovered++;
+    }
+  }
+  marks.sort((a, b) => a - b);
+  let run = 0;
+  let longest = 0;
+  for (let q = 0; q < marks.length; q++) {
+    run = q > 0 && (marks[q] as number) - (marks[q - 1] as number) < 2 ? run + 1 : 1;
+    longest = Math.max(longest, run);
+  }
+  return {
+    nearClear: near > 0 ? nearClear / near : 1,
+    far: far > 0 ? farCovered / far : 0.4,
+    run: longest,
+  };
+}
+
 /**
  * Trees standing in a line a tree apart, as their indices: the first run of `min` or more found,
  * or the longest if none is that long.
  */
 function rowOf(trees: readonly { x: number; y: number }[], min: number): number[] {
   let best: number[] = trees.length > 0 ? [0] : [];
-  for (let a = 0; a < trees.length; a++)
-    for (let b = 0; b < trees.length; b++) {
+  const count = trees.length;
+  if (count === 0) return best;
+  // Each tree's neighbours in index order, as a search of all would meet them, but only those
+  // within 1.75 tiles across and down: a line's next tree is never further than 1.72 away. They
+  // are found through buckets 1.75 wide, filled in index order.
+  const S = 1.75;
+  let mx = Number.POSITIVE_INFINITY;
+  let my = Number.POSITIVE_INFINITY;
+  let Mx = Number.NEGATIVE_INFINITY;
+  let My = Number.NEGATIVE_INFINITY;
+  for (const t of trees) {
+    mx = Math.min(mx, t.x);
+    my = Math.min(my, t.y);
+    Mx = Math.max(Mx, t.x);
+    My = Math.max(My, t.y);
+  }
+  const bw = Math.floor((Mx - mx) / S) + 1;
+  const bh = Math.floor((My - my) / S) + 1;
+  const cell = new Int32Array(count);
+  const start = new Int32Array(bw * bh + 1);
+  for (let k = 0; k < count; k++) {
+    const t = trees[k] as { x: number; y: number };
+    const c = Math.floor((t.y - my) / S) * bw + Math.floor((t.x - mx) / S);
+    cell[k] = c;
+    start[c + 1] = (start[c + 1] as number) + 1;
+  }
+  for (let c = 0; c < bw * bh; c++) start[c + 1] = (start[c + 1] as number) + (start[c] as number);
+  const fill = start.slice(0, bw * bh);
+  const inCell = new Int32Array(count);
+  for (let k = 0; k < count; k++) {
+    const c = cell[k] as number;
+    inCell[fill[c] as number] = k;
+    fill[c] = (fill[c] as number) + 1;
+  }
+  const from = new Int32Array(count + 1);
+  const near: number[] = [];
+  for (let k = 0; k < count; k++) {
+    const t = trees[k] as { x: number; y: number };
+    const c = cell[k] as number;
+    const ci = c % bw;
+    const cj = (c - ci) / bw;
+    const mine: number[] = [];
+    for (let j = Math.max(0, cj - 1); j <= Math.min(bh - 1, cj + 1); j++)
+      for (let i = Math.max(0, ci - 1); i <= Math.min(bw - 1, ci + 1); i++)
+        for (let p = start[j * bw + i] as number; p < (start[j * bw + i + 1] as number); p++) {
+          const q = inCell[p] as number;
+          const o = trees[q] as { x: number; y: number };
+          if (Math.abs(o.x - t.x) <= S && Math.abs(o.y - t.y) <= S) mine.push(q);
+        }
+    mine.sort((p, q) => p - q);
+    near.push(...mine);
+    from[k + 1] = near.length;
+  }
+  for (let a = 0; a < count; a++)
+    for (let ia = from[a] as number; ia < (from[a + 1] as number); ia++) {
+      const b = near[ia] as number;
       if (a === b) continue;
       const A = trees[a] as { x: number; y: number };
       const B = trees[b] as { x: number; y: number };
@@ -1869,14 +2408,17 @@ function rowOf(trees: readonly { x: number; y: number }[], min: number): number[
       // Walk on along the line from B, a tree at a time.
       const run = [a, b];
       let last = B;
+      let lastIndex = b;
       for (;;) {
         let next = -1;
-        for (const [k, q] of trees.entries()) {
+        for (let ik = from[lastIndex] as number; ik < (from[lastIndex + 1] as number); ik++) {
+          const k = near[ik] as number;
+          const q = trees[k] as { x: number; y: number };
           const vx = q.x - last.x;
           const vy = q.y - last.y;
           const along = vx * ux + vy * uy;
-          const off = Math.abs(vx * uy - vy * ux);
-          if (along > 0.4 && along < 1.7 && off < 0.22 && !run.includes(k)) {
+          if (along <= 0.4 || along >= 1.7) continue;
+          if (Math.abs(vx * uy - vy * ux) < 0.22 && !run.includes(k)) {
             next = k;
             break;
           }
@@ -1884,6 +2426,7 @@ function rowOf(trees: readonly { x: number; y: number }[], min: number): number[
         if (next < 0 || run.length > 12) break;
         run.push(next);
         last = trees[next] as { x: number; y: number };
+        lastIndex = next;
       }
       if (run.length > best.length) best = run;
       if (best.length >= min) return best;
@@ -1896,12 +2439,11 @@ export function longestRow(trees: readonly { x: number; y: number }[]): number {
   return rowOf(trees, Number.POSITIVE_INFINITY).length;
 }
 
-/** Where five or more stand in a line, the middle one steps off it, to whichever side is still wood. */
+/** Where five or more stand in a line, one near the middle steps off it, where `may` lets it. */
 function breakRows(
   trees: { x: number; y: number }[],
   random: () => number,
-  inside: (x: number, y: number) => boolean,
-  removed: (index: number) => void,
+  may: (index: number, x: number, y: number) => boolean,
 ): void {
   for (let guard = 0; guard < 400; guard++) {
     const row = rowOf(trees, 5);
@@ -1917,19 +2459,17 @@ function breakRows(
     const mid = Math.floor(row.length / 2);
     let moved = false;
     for (const k of [mid, mid - 1, mid + 1]) {
-      const t = trees[row[k] as number] as { x: number; y: number };
+      const q = row[k] as number;
+      const t = trees[q] as { x: number; y: number };
       for (const s of [step, -step])
-        if (!moved && inside(t.x + nx * s, t.y + ny * s)) {
+        if (!moved && may(q, t.x + nx * s, t.y + ny * s)) {
           t.x += nx * s;
           t.y += ny * s;
           moved = true;
         }
       if (moved) break;
     }
-    if (!moved) {
-      trees.splice(row[mid] as number, 1);
-      removed(row[mid] as number);
-    }
+    if (!moved) trees.splice(row[mid] as number, 1);
   }
 }
 

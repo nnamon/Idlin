@@ -1305,8 +1305,13 @@ describe("the same seed", () => {
     () => {
       // A fresh scene's first frame is the slow one, up to seconds for the expeditions. The gate
       // leaves out the three expedition scenes; the reveal is built on the same landing and still
-      // runs. IDLIN_LONG=1 draws every scene.
-      const scenes = LONG ? SCENES : SCENES.filter((n) => !n.startsWith("expedition"));
+      // runs. It also leaves out the large plan and both crowns scenes: they grow the same two
+      // countries as `country`, `country-large` and `country-plan`, about a second each, and only
+      // mark the trees differently. IDLIN_LONG=1 draws every scene.
+      const marked = new Set(["country-large-plan", "country-crowns", "country-large-crowns"]);
+      const scenes = LONG
+        ? SCENES
+        : SCENES.filter((n) => !n.startsWith("expedition") && !marked.has(n));
       expect(scenes.length).toBeGreaterThan(8);
       for (const name of scenes) {
         // Two of the scene, each made from its seed with nothing shared, one drawn forward in

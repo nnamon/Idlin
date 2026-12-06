@@ -138,6 +138,9 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   },
   "country-large": { stills: [2], burst: 2, clip: [0, 4, 10] },
   "country-plan": { stills: [2], burst: 2, clip: [0, 4, 10] },
+  "country-large-plan": { stills: [2], burst: 2, clip: [0, 4, 10] },
+  "country-crowns": { stills: [2], burst: 2, clip: [0, 4, 10] },
+  "country-large-crowns": { stills: [2], burst: 2, clip: [0, 4, 10] },
   // The monsters' model sheets: the hound's poses on two pages, the brute's on two and at
   // landing size on a third, the mite and its heap, the hound's builds with its leader and
   // elite, the brute's elite, the kill's cut points, and every kind on the landing's washes

@@ -59,10 +59,13 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   "expedition-b": expeditionBScene,
   expedition150: expedition150Scene,
   // The country and the city at the new scale, with nobody out (#531): the medium, the large, and
-  // the medium with its layout marked.
+  // each with its layout marked, the trees as dots or as marks the size of a crown (#573).
   country: () => countryScene("Medium"),
   "country-large": () => countryScene("Large"),
-  "country-plan": () => countryScene("Medium", true),
+  "country-plan": () => countryScene("Medium", "dots"),
+  "country-large-plan": () => countryScene("Large", "dots"),
+  "country-crowns": () => countryScene("Medium", "crowns"),
+  "country-large-crowns": () => countryScene("Large", "crowns"),
   siege: siegeScene,
   siege150: siege150Scene,
   "shield-levels": shieldLevelsSheet,

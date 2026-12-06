@@ -51,6 +51,32 @@ const at = (p: ArrayLike<number>, i: number): number => p[i] as number;
 const pointsOf = (p: readonly number[]): [number, number][] =>
   Array.from({ length: p.length / 2 }, (_, i) => [at(p, i * 2), at(p, i * 2 + 1)]);
 
+/** The diameter of the smallest circle round some points: the best of every pair and triple. */
+function enclosing(p: readonly { x: number; y: number }[]): number {
+  const fits = (cx: number, cy: number, r: number): boolean =>
+    p.every((q) => Math.hypot(q.x - cx, q.y - cy) <= r + 1e-9);
+  let best = Number.POSITIVE_INFINITY;
+  for (const [a, A] of p.entries())
+    for (const [b, B] of p.entries()) {
+      if (b <= a) continue;
+      const r = Math.hypot(A.x - B.x, A.y - B.y) / 2;
+      if (2 * r < best && fits((A.x + B.x) / 2, (A.y + B.y) / 2, r)) best = 2 * r;
+      for (const [c, K] of p.entries()) {
+        if (c <= b) continue;
+        const d = 2 * (A.x * (B.y - K.y) + B.x * (K.y - A.y) + K.x * (A.y - B.y));
+        if (Math.abs(d) < 1e-12) continue;
+        const a2 = A.x ** 2 + A.y ** 2;
+        const b2 = B.x ** 2 + B.y ** 2;
+        const k2 = K.x ** 2 + K.y ** 2;
+        const ux = (a2 * (B.y - K.y) + b2 * (K.y - A.y) + k2 * (A.y - B.y)) / d;
+        const uy = (a2 * (K.x - B.x) + b2 * (A.x - K.x) + k2 * (B.x - A.x)) / d;
+        const R = Math.hypot(A.x - ux, A.y - uy);
+        if (2 * R < best && fits(ux, uy, R)) best = 2 * R;
+      }
+    }
+  return p.length < 2 ? 0 : best;
+}
+
 describe("the country's masses", () => {
   it("take a fifth to a quarter of the ground, and two or more run 40 tiles", () => {
     for (const [name, c] of countries) {
@@ -486,6 +512,93 @@ describe("where the trees stand on a wood", () => {
         }
         expect(far, name).toBeGreaterThan(0);
         expect(nearClear / Math.max(1, near), name).toBeGreaterThanOrEqual(1 / 3);
+      }
+  });
+
+  it("stands in clumps of three to seven that fit in a 2.5-tile circle, 0.6 to 1.2 apart", () => {
+    for (const [name, c] of countries)
+      for (const [k, w] of c.woods.entries()) {
+        const clumps = new Map<number, { x: number; y: number }[]>();
+        for (const t of w.place.trees) clumps.set(t.clump, [...(clumps.get(t.clump) ?? []), t]);
+        for (const [id, list] of clumps) {
+          const at = `${name} wood ${k} clump ${id}`;
+          expect(list.length, at).toBeGreaterThanOrEqual(3);
+          expect(list.length, at).toBeLessThanOrEqual(7);
+          expect(enclosing(list), at).toBeLessThanOrEqual(2.5);
+          // Each tree's nearest clump-mate is 0.6 to 1.2 tiles away.
+          for (const t of list) {
+            const mate = Math.min(
+              ...list.filter((q) => q !== t).map((q) => Math.hypot(q.x - t.x, q.y - t.y)),
+            );
+            expect(mate, at).toBeGreaterThanOrEqual(0.6);
+            expect(mate, at).toBeLessThanOrEqual(1.2);
+          }
+        }
+      }
+  });
+
+  it("stands trees on a third to a half of the far edge, in runs of four at most", () => {
+    for (const [name, c] of countries)
+      for (const [k, w] of c.woods.entries()) {
+        const at0 = `${name} wood ${k}`;
+        const o = w.outline;
+        const n = o.length / 2;
+        // How far round the outline each point is, and which points are on the far edge: the
+        // wash below them and not above.
+        const arc = [0];
+        for (let i = 1; i < n; i++)
+          arc.push(
+            (arc[i - 1] as number) +
+              Math.hypot(at(o, i * 2) - at(o, i * 2 - 2), at(o, i * 2 + 1) - at(o, i * 2 - 1)),
+          );
+        const perimeter =
+          (arc[n - 1] as number) +
+          Math.hypot(at(o, 0) - at(o, n * 2 - 2), at(o, 1) - at(o, n * 2 - 1));
+        const far: number[] = [];
+        for (let i = 0; i < n; i++) {
+          const x = at(o, i * 2);
+          const y = at(o, i * 2 + 1);
+          if (insidePoly(o, x, y + 0.6) && !insidePoly(o, x, y - 0.6)) far.push(i);
+        }
+        if (far.length === 0) continue;
+        // A tree within 0.9 tiles of a far point stands on the far edge, at its nearest one.
+        const marks: number[] = [];
+        for (const t of w.place.trees) {
+          if (t.copse) continue;
+          let best = -1;
+          let bd = 0.9;
+          for (const i of far) {
+            const d = Math.hypot(t.x - at(o, i * 2), t.y - at(o, i * 2 + 1));
+            if (d < bd) {
+              bd = d;
+              best = i;
+            }
+          }
+          if (best >= 0) marks.push(arc[best] as number);
+        }
+        const round = (a: number, b: number): number => {
+          const d = Math.abs(a - b);
+          return Math.min(d, perimeter - d);
+        };
+        // Each tree on it takes a crown's width, a tile, of its length.
+        const covered = far.filter((i) => marks.some((s) => round(s, arc[i] as number) <= 0.5));
+        expect(covered.length / far.length, at0).toBeGreaterThanOrEqual(1 / 3);
+        expect(covered.length / far.length, at0).toBeLessThanOrEqual(1 / 2);
+        // Runs: trees on the far edge less than two tiles apart round the outline.
+        marks.sort((a, b) => a - b);
+        const gaps = marks.map((s, q) =>
+          q === 0
+            ? perimeter - (marks[marks.length - 1] as number) + s
+            : s - (marks[q - 1] as number),
+        );
+        const first = gaps.findIndex((g) => g >= 2);
+        expect(first, `${at0}: the far edge's trees are one run`).toBeGreaterThanOrEqual(0);
+        let run = 0;
+        for (let q = 0; q < marks.length; q++) {
+          const g = gaps[(first + q) % marks.length] as number;
+          run = g >= 2 ? 1 : run + 1;
+          expect(run, at0).toBeLessThanOrEqual(4);
+        }
       }
   });
 

@@ -2,8 +2,9 @@
 // wash, woods as a flat wash with no line round them, ridges as a crest and runs of hachures, the
 // river with its two banks, flow marks and fords, worn paths, clumps of ground marks, and the rim
 // where the washes dry short of the edge and the lines stop. And the scenes that show it with the
-// city on the wide frame and nobody out: `country`, `country-large`, and `country-plan`, which
-// marks the districts, passages, clear ground and every tree and rock placement over it.
+// city on the wide frame and nobody out: `country`, `country-large`, and their plans, which mark
+// the districts, passages, clear ground and every tree and rock placement over it, the trees as
+// dots or as outlined marks the size of a crown.
 
 import {
   CLEAR,
@@ -505,8 +506,13 @@ function drawMarks(d: Draw, c: Country): void {
 
 // ---------------------------------------------------------------- the diagnostic
 
-/** Still 3 of the art brief: the layout under the drawing, in plain marks. It is not the target. */
-export function drawCountryPlan(d: Draw, c: Country, v: View): void {
+/**
+ * Still 3 of the art brief: the layout under the drawing, in plain marks. It is not the target.
+ * With `crowns`, each tree in a wood is an outlined mark the size of a crown standing on its foot,
+ * 14 px across and 28 tall, drawn back to front, so the pattern can be judged before the trees are
+ * drawn (#573).
+ */
+export function drawCountryPlan(d: Draw, c: Country, v: View, crowns = false): void {
   const strength = d.strength;
   const ink = d.ink;
   d.push();
@@ -555,11 +561,18 @@ export function drawCountryPlan(d: Draw, c: Country, v: View): void {
   }
   // Trees as dots, a copse's as rings; a ridge's high points as triangles.
   d.ink = 0x2f2621;
-  for (const w of c.woods)
-    for (const t of w.place.trees) {
-      if (t.copse) d.curve(d.round(t.x, t.y, 0.22, 0.22, 8), HAIR, 9, true);
-      else d.dot(t.x, t.y, 1.8);
-    }
+  if (crowns) {
+    const rx = 7 / v.T;
+    const ry = 14 / v.T;
+    const all = c.woods.flatMap((w) => w.place.trees).sort((a, b) => a.y - b.y);
+    for (const [k, t] of all.entries())
+      d.path(d.round(t.x, t.y - ry, rx, ry, 16), t.copse ? HAIR : FORM, 20 + k, true);
+  } else
+    for (const w of c.woods)
+      for (const t of w.place.trees) {
+        if (t.copse) d.curve(d.round(t.x, t.y, 0.22, 0.22, 8), HAIR, 9, true);
+        else d.dot(t.x, t.y, 1.8);
+      }
   d.ink = 0x9c3b22;
   for (const r of c.ridges)
     for (let i = 0; i < r.highs.length; i += 2) {
@@ -621,10 +634,13 @@ export function countrySpec(size: "Medium" | "Large", seed = COUNTRY_SEED): Coun
   };
 }
 
-/** The country of the first city's medium or large landing, with the city on it and nobody out. */
+/**
+ * The country of the first city's medium or large landing, with the city on it and nobody out,
+ * and with its plan marked over it if asked: the trees as dots, or as marks the size of a crown.
+ */
 export function countryScene(
   size: "Medium" | "Large",
-  plan = false,
+  plan: false | "dots" | "crowns" = false,
   seed = COUNTRY_SEED,
 ): LandingScene & { paper: { pale: number } } {
   const levels: readonly [number, number] = size === "Large" ? [31, 76] : [23, 68];
@@ -674,7 +690,7 @@ export function countryScene(
     corners,
     ground: (d, v) => {
       drawCountry(d, c, v);
-      if (plan) drawCountryPlan(d, c, v);
+      if (plan) drawCountryPlan(d, c, v, plan === "crowns");
     },
     cityScale: c.cityScale,
     extra: () => report,
