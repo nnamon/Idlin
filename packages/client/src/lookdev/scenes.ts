@@ -9,6 +9,7 @@ import {
   expeditionScene,
   revealScene,
 } from "./expeditions.ts";
+import { mockScene } from "./mockups.ts";
 import { modelSheetsScene } from "./model-sheets.ts";
 import { monsterSheetsScene } from "./monster-sheets.ts";
 import { placeSheetsScene } from "./place-sheets.ts";
@@ -72,6 +73,11 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   "model-sheets": modelSheetsScene,
   "place-sheets": placeSheetsScene,
   "monster-sheets": monsterSheetsScene,
+  // The four citizen directions mocked up for #594.
+  "mock-a": () => mockScene("a"),
+  "mock-b": () => mockScene("b"),
+  "mock-c": () => mockScene("c"),
+  "mock-d": () => mockScene("d"),
 };
 
 export const SCENES = Object.keys(MAKERS);

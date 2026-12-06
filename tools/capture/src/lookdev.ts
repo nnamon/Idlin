@@ -138,6 +138,26 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   },
   "country-large": { stills: [2], burst: 2, clip: [0, 4, 10] },
   "country-plan": { stills: [2], burst: 2, clip: [0, 4, 10] },
+  // The citizen mockups for #594: ready, action and tiers, the deck, the landing. The crops are the
+  // 40 px rows and the landing's four fights at three times.
+  ...Object.fromEntries(
+    ["a", "b", "c", "d"].map((k) => [
+      `mock-${k}`,
+      {
+        stills: [0.5, 1.5, 2.5, 3.5],
+        burst: 0.5,
+        clip: [0, 4, 1],
+        crops: {
+          "small-x3": [1, 40, 700, 960, 380, 2],
+          "small-b-x3": [1, 940, 700, 960, 380, 2],
+          "fight-ul-x3": [4, 410, 350, 420, 260, 3],
+          "fight-ur-x3": [4, 1340, 180, 420, 260, 3],
+          "fight-ll-x3": [4, 490, 650, 420, 260, 3],
+          "fight-lr-x3": [4, 1270, 680, 420, 260, 3],
+        },
+      } satisfies Plan,
+    ]),
+  ),
   // The monsters' model sheets: the hound's poses on two pages, the brute's on two and at
   // landing size on a third, the mite and its heap, the hound's builds with its leader and
   // elite, the brute's elite, the kill's cut points, and every kind on the landing's washes
