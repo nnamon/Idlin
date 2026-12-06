@@ -5,7 +5,8 @@ bot "Deckhand"
 # and `way_home` (docs/tactics.md). On a landing it goes for the packs of its
 # range, from 9 under its Arms to `over` above it, near ones first, and then
 # waits at a den of that range for the next pack out. Nothing on a landing can
-# be worked until slice piece 14, so with no pack or den left it walks about.
+# be worked until slice piece 14, so with no pack or den left it walks about,
+# and once the front is sighted it goes home.
 
 # Each param is a chat command: !gather, !fight, !careful, !margin 150 and so on.
 param stance = gather of gather, fight, careful
@@ -15,18 +16,30 @@ param margin = 120 from 0 to 240
 # No rule reads them yet.
 param keep = any of any, magic, rare
 param over = 10 from 0 to 30
-param aid = 6 from 0 to 20
+param aid = 9 from 0 to 20
 param ramp = board of board, guard
 
 when danger_here > 0 as "step out" -> step_clear
 when hp * 3 < max_hp and flask > 0 as "drink" -> drink
-# A walk home that got nowhere with a monster in reach: one blocks the way.
-when lift_eta < margin * 10 + way_home and stalled > 0 and threat_distance <= weapon_reach as "cut a way home" ->
+# A blade's or a maul's blow takes in every tile up to its reach, a diagonal
+# step counting one, so "cut a way home" and "strike" also hit a monster in
+# that square, as they must to strike from where a citizen stands off it, two
+# steps from it. `threat_distance` counts a diagonal step as two, and a
+# spear's or a bow's line reaches only along it (docs/tactics.md).
+# A walk home that got nowhere with a monster in reach: one blocks the way,
+# and out on a landing nobody passes beside it.
+when lift_eta < margin * 10 + way_home and stalled > 0 and
+  (threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
+  threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
+  threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach) as "cut a way home" ->
   attack(threat_x, threat_y)
 when lift_eta < margin * 10 + way_home as "turn back" -> walk_to(hold)
-when stance == careful and threat_distance <= 3 as "keep clear" -> flee(threat_x, threat_y)
-when threat_distance <= weapon_reach as "strike" -> attack(threat_x, threat_y)
-when stance == fight and threat_distance <= 8 as "go at it" -> step_to(threat_x, threat_y)
+when stance == careful and threat_distance <= 4 as "keep clear" -> flee(threat_x, threat_y)
+when threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
+  threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
+  threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach as "strike" ->
+  attack(threat_x, threat_y)
+when stance == fight and threat_distance <= 12 as "go at it" -> step_to(threat_x, threat_y)
 
 # The flag rules, together under the ones allowed to hold an order. One sent
 # to a citizen keeps by them.
@@ -37,11 +50,18 @@ when flagged == 2 as "stay by them" -> walk_to(flag)
 when flagged as "at the flag" -> wait(20)
 
 # The packs of its range, and the dens that hold more. A careful citizen
-# leaves them be.
-when stance != careful and pack_distance(-9) <= 8 as "a pack here" ->
+# leaves them be. A walk_to goes all the way before it decides again, so a
+# far pack or den is left alone unless its margin leaves time to walk there
+# and back, about 8 ticks a tile.
+when stance != careful and pack_distance(-9) <= 12 as "a pack here" ->
   walk_to(pack_x(-9), pack_y(-9))
-when stance != careful and pack_distance(-9) < 9999 as "to a pack" ->
+when stance != careful and pack_distance(-9) < 9999 and
+  lift_eta > margin * 10 + way_home + 8 * pack_distance(-9) as "to a pack" ->
   walk_to(pack_x(-9), pack_y(-9))
-when stance != careful and den_distance(-9) < 9999 as "to a den" ->
+when stance != careful and den_distance(-9) < 9999 and
+  lift_eta > margin * 10 + way_home + 8 * den_distance(-9) as "to a den" ->
   walk_to(den_x(-9), den_y(-9))
+# Once the front is sighted a wander could take it anywhere, so with nothing
+# left to go for it goes home and waits there.
+when lift_eta < 9999 as "nothing left" -> walk_to(hold)
 otherwise as "look about" -> wander; wait(20)

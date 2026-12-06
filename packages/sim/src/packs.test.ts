@@ -5,6 +5,7 @@
 // outrunning, what the plate letters, and saving.
 import { describe, expect, it } from "vitest";
 import { terrainOf, walkable } from "./atlas.ts";
+import { BACK_STEPS } from "./brain.ts";
 import { LEGS_PLANT, liftAt, MARCH, RAMP_DOWN, SIGHTING } from "./cycle.ts";
 import { deckMap, landingFor } from "./deck.ts";
 import { FULL } from "./hit.ts";
@@ -25,6 +26,7 @@ import {
   pocketsAt,
   roomOfWorld,
   SIGHT,
+  standsOff,
   struckBy,
 } from "./packs.ts";
 import { killXp, splitByDamage, XP_TABLE } from "./skills.ts";
@@ -34,9 +36,11 @@ import {
   type Actor,
   ADVENTURER,
   armsOf,
+  blowTiles,
   hashWorld,
   laidKind,
   mending,
+  type Programs,
   restore,
   STEP_TICKS,
   snapshot,
@@ -973,15 +977,15 @@ describe("a landing of 15 awake on 80 by 45, to lift-off", () => {
   });
 });
 
-/** A crewed city on its landing with the ramp down, citizens of `tiers` aboard, and the test programs. */
-function landed(tiers: [number, number][], seed = 3): World {
+/** A crewed city on its landing with the ramp down, citizens of `tiers` aboard, and the test programs and `more`. */
+function landed(tiers: [number, number][], seed = 3, more: Programs = {}): World {
   const world = crewCity({
     seed,
     city: 2,
     size: "medium",
     level: 23,
     tiers,
-    programs: TEST_PROGRAMS,
+    programs: { ...TEST_PROGRAMS, ...more },
   });
   for (const c of citizensOf(world)) place(c, c, "still");
   runTo(world, RAMP_DOWN + 1);
@@ -1172,7 +1176,7 @@ describe("keeping to the pocket", () => {
   const watch = (n: number): boolean => n >= 2 && n <= KEEP;
   /**
    * One the citizens at Arms 23 are not too strong for, at rest on its
-   * places (`home`), with a tile two to six tiles from them out of its
+   * places (`home`), with a tile two to nine tiles from them out of its
    * pocket, and a tile of its pocket three tiles off. Every pocket holds
    * packs, so every other pack is then taken off the plate, and nothing
    * else goes for the citizen.
@@ -1190,7 +1194,7 @@ describe("keeping to the pocket", () => {
     return { ...found, home: homes(world, found.pack) };
   };
 
-  it("keeps a citizen a few tiles out of its pocket, walking back to its places, and lets it go past 6 tiles", () => {
+  it("keeps a citizen a few tiles out of its pocket, walking back to its places, and lets it go past 9 tiles", () => {
     const world = landed([[23, 1]]);
     const [citizen] = citizensOf(world) as [Actor];
     const { pack, at, home } = watcher(world);
@@ -1200,7 +1204,7 @@ describe("keeping to the pocket", () => {
     step(world);
     expect(pack.target).toBe(citizen.id);
     while (leader.x === pack.x && leader.y === pack.y) step(world);
-    // Two to six tiles off, out of the pocket: it keeps the citizen and stays
+    // Two to nine tiles off, out of the pocket: it keeps the citizen and stays
     // in its pocket, and its monsters go back to their places meanwhile.
     place(citizen, outside(world, home, watch) as Point, "still");
     for (let t = 0; t < 100; t++) {
@@ -1217,7 +1221,7 @@ describe("keeping to the pocket", () => {
     runTo(world, world.tick + 300);
     expect(pack.target).toBe(0);
     expect({ x: leader.x, y: leader.y }).toEqual({ x: pack.x, y: pack.y });
-    expect(KEEP).toBe(6);
+    expect(KEEP).toBe(9);
   });
 
   it("gives up a citizen it only watches for one that strikes it or comes into its pocket", () => {
@@ -1253,6 +1257,302 @@ describe("keeping to the pocket", () => {
         (e) => e.type === "hit" && e.target === other.id && ids.has(e.actor),
       );
     expect(struck).toBe(true);
+  });
+});
+
+describe("body distances out on a landing (#534)", () => {
+  const PROGRAMS = compileBots(
+    {
+      // A walk at the nearest monster, all the way, and one a step at a time.
+      walker: 'otherwise as "go" -> walk_to(threat_x, threat_y)',
+      stepper: 'otherwise as "go" -> step_to(threat_x, threat_y)',
+      // Hostile ones: a walk onto the tile beside a monster, and a blow at
+      // range 1 with step_to onto the monster's own tile.
+      beside: "otherwise -> walk_to(threat_x + 1, threat_y)",
+      poke: `when threat_distance <= 1 -> attack(threat_x, threat_y)
+otherwise -> step_to(threat_x, threat_y)`,
+      // The other moves, each tried up against a pack: a flee, a step out
+      // of a blow, and a wander from one.
+      runs: `when threat_distance <= 3 -> flee(threat_x, threat_y)
+otherwise -> step_to(threat_x, threat_y)`,
+      clears: `when threat_distance <= 3 -> step_clear
+otherwise -> step_to(threat_x, threat_y)`,
+      roams: `when threat_distance <= 3 -> wander
+otherwise -> step_to(threat_x, threat_y)`,
+    },
+    placeConstants(deckMap(1)),
+  );
+  const chebyshev = (a: Point, b: Point): number =>
+    Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
+  /** The monsters within a king's move of a point. */
+  const besideOf = (world: World, at: Point): Actor[] =>
+    world.actors.filter((m) => m.kind !== ADVENTURER && m.hp > 0 && chebyshev(m, at) <= 1);
+  const fits = (p: PackState): boolean => p.level > 13 && p.level < 33;
+  /** Holds every monster of `pack` where it stands, as long as nobody comes beside it. */
+  const freeze = (world: World, pack: PackState): void => {
+    for (const m of membersOf(world, pack)) Object.assign(m, { wait: 1_000_000, path: [] });
+  };
+
+  it("wakes a pack at 9 tiles from its nearest monster and not at 10", () => {
+    expect(SIGHT).toBe(9);
+    const world = landed([[23, 1]]);
+    const [citizen] = citizensOf(world) as [Actor];
+    const far = packAndTile(world, fits, SIGHT + 1);
+    const near = packAndTile(world, (p) => p === far.pack, SIGHT, { lone: false });
+    place(citizen, far.at, "still");
+    runTo(world, world.tick + 5);
+    expect(far.pack.target).toBe(0);
+    place(citizen, near.at, "still");
+    step(world);
+    expect(far.pack.target).toBe(citizen.id);
+  });
+
+  it("has a laid monster strike two tiles along its line, and close in from three", () => {
+    expect(laidKind("fodder", 23).reach).toBe(2);
+    const world = landed([[23, 1]]);
+    const [citizen] = citizensOf(world) as [Actor];
+    const landing = landingOf(world);
+    const plate = world.plate as NonNullable<World["plate"]>;
+    // A monster with open ground three tiles east of it, all in its pocket.
+    let found: { m: Actor; pack: PackState } | undefined;
+    for (const pack of plate.packs) {
+      if (!fits(pack) || pack.kind === ELITE) continue;
+      const m = membersOf(world, pack).find((a) =>
+        [1, 2, 3].every(
+          (k) =>
+            walkable(world.atlas, a.x + k, a.y) &&
+            landing.districtAt[tileOf(landing, { x: a.x + k, y: a.y })] === pack.pocket &&
+            !world.actors.some((o) => o.x === a.x + k && o.y === a.y),
+        ),
+      );
+      if (m) {
+        found = { m, pack };
+        break;
+      }
+    }
+    const { m, pack } = found as { m: Actor; pack: PackState };
+    world.actors = world.actors.filter((a) => a.pack === 0 || a.id === m.id);
+    plate.packs = [pack];
+    const home = { x: m.x, y: m.y };
+    // Its blow east lands on the two tiles east of it.
+    expect(blowTiles(world, m, 0)).toEqual([
+      { x: home.x + 1, y: home.y },
+      { x: home.x + 2, y: home.y },
+    ]);
+    /** What the monster does first with the citizen `steps` east of it: strike, or step, and from where. */
+    const firstMove = (steps: number) => {
+      while (m.windup > 0 || m.recover > 0) step(world);
+      Object.assign(m, { x: home.x, y: home.y, fromX: home.x, fromY: home.y, wait: 0, path: [] });
+      place(citizen, { x: home.x + steps, y: home.y }, "still");
+      pack.target = citizen.id;
+      for (let t = 0; t < 20; t++) {
+        const events = step(world);
+        if (events.some((e) => e.type === "attack" && e.actor === m.id))
+          return { struck: true, from: { x: m.x, y: m.y } };
+        if (m.x !== home.x || m.y !== home.y) return { struck: false, from: { x: m.x, y: m.y } };
+      }
+      return { struck: false, from: home };
+    };
+    expect(firstMove(2)).toEqual({ struck: true, from: home });
+    expect(firstMove(3)).toEqual({ struck: false, from: { x: home.x + 1, y: home.y } });
+  });
+
+  for (const program of ["walker", "stepper"])
+    it(`stops a citizen sent at a monster with ${program === "walker" ? "walk_to" : "step_to"} two steps off it, where its blade reaches it`, () => {
+      const world = landed([[23, 1]], 3, PROGRAMS);
+      const [citizen] = citizensOf(world) as [Actor];
+      const { pack, at } = packAndTile(world, fits, 6);
+      freeze(world, pack);
+      place(citizen, at, program);
+      let stopped = 0;
+      for (let t = 0; t < 300 && stopped < 20; t++) {
+        step(world);
+        stopped = citizen.path.length === 0 && citizen.moveTicksLeft === 0 ? stopped + 1 : 0;
+      }
+      expect(stopped).toBe(20);
+      expect(standsOff(world, citizen.x, citizen.y)).toBe(true);
+      const nearest = Math.min(...membersOf(world, pack).map((m) => chebyshev(m, citizen)));
+      expect(nearest).toBe(2);
+      expect(besideOf(world, citizen)).toEqual([]);
+    });
+
+  it("steps a citizen put beside a monster back before its program decides", () => {
+    const world = landed([[23, 1]]);
+    const [citizen] = citizensOf(world) as [Actor];
+    const { pack, at } = packAndTile(world, fits, 1);
+    freeze(world, pack);
+    expect(standsOff(world, at.x, at.y)).toBe(true);
+    place(citizen, at, "still");
+    const first = step(world);
+    expect(first.some((e) => e.type === "decide" && e.actor === citizen.id)).toBe(false);
+    expect(citizen.path.length).toBeGreaterThan(0);
+    expect(citizen.path.length).toBeLessThanOrEqual(BACK_STEPS);
+    runTo(world, world.tick + 20);
+    expect(besideOf(world, citizen)).toEqual([]);
+    expect(chebyshev(citizen, at)).toBeLessThanOrEqual(BACK_STEPS);
+  });
+
+  it("keeps hostile programs from standing a citizen beside a monster, crashes nothing, and resumes to the same hash", () => {
+    // A world of the first city, the one a snapshot can be taken of.
+    const world = crewCity({
+      seed: 9,
+      city: 1,
+      size: "large",
+      level: CROWDS[1].level,
+      tiers: CROWDS[1][15],
+      programs: PROGRAMS,
+    });
+    const citizens = citizensOf(world);
+    const names = ["beside", "poke", "walker", "stepper", "runs", "clears", "roams"];
+    // Each put in a pocket five tiles from a pack of its own, as the ramp
+    // comes down. None of these programs has params, and a snapshot holds a
+    // citizen to its program's.
+    runTo(world, RAMP_DOWN + 1);
+    const used = new Set<number>();
+    citizens.forEach((c, i) => {
+      const { pack, at } = packAndTile(world, (p) => !used.has(p.id), 5, { lone: false });
+      used.add(pack.id);
+      place(c, at, names[i % names.length] as string);
+      c.params = [];
+    });
+    // Ticks each citizen has stood beside a monster out on the landing, in a
+    // row; citizen-ticks there two steps from one; and blows struck.
+    const run = new Map<number, number>();
+    let longest = 0;
+    let twoOff = 0;
+    let theirs = 0;
+    let mine = 0;
+    let text = "";
+    const ids = new Set(citizens.map((c) => c.id));
+    const SAVE = RAMP_DOWN + 1_500;
+    while (world.tick < RAMP_DOWN + 3_000) {
+      for (const e of step(world)) {
+        if (e.type !== "attack") continue;
+        if (ids.has(e.actor)) mine++;
+        else theirs++;
+      }
+      if (world.tick === SAVE) text = snapshot(world);
+      for (const c of citizens) {
+        const out = c.moveTicksLeft === 0 && !mending(c) && standsOff(world, c.x, c.y);
+        const near = out && besideOf(world, c).length > 0;
+        const monsters = world.actors.filter((m) => m.kind !== ADVENTURER);
+        if (out && !near && monsters.some((m) => chebyshev(m, c) === 2)) twoOff++;
+        const n = near ? (run.get(c.id) ?? 0) + 1 : 0;
+        run.set(c.id, n);
+        longest = Math.max(longest, n);
+      }
+    }
+    // They go at the packs and the packs strike them, two steps off. The
+    // blow at range 1 never comes, and the odd tick one is beside a monster
+    // (a monster's step and its own step back crossing) lasts one tick.
+    expect(twoOff).toBeGreaterThan(1_000);
+    expect(theirs).toBeGreaterThan(100);
+    expect(mine).toBe(0);
+    expect(longest).toBeLessThanOrEqual(1);
+    const resumed = restore(text, null, world.programs, world.kinds);
+    expect(resumed.tick).toBe(SAVE);
+    while (resumed.tick < world.tick) step(resumed);
+    expect(hashWorld(resumed)).toBe(hashWorld(world));
+  });
+
+  it("does not hold on the strip: a citizen walks up beside a monster there", () => {
+    const world = landed([[23, 1]], 3, PROGRAMS);
+    const [citizen] = citizensOf(world) as [Actor];
+    const landing = landingOf(world);
+    const plate = world.plate as NonNullable<World["plate"]>;
+    // A strip tile off the city's ground, with a walkable tile of the ground beside it.
+    let strip: Point | undefined;
+    let yard: Point | undefined;
+    for (let t = 0; t < landing.width * landing.height && !strip; t++) {
+      if (landing.districtAt[t] === 0) continue;
+      const p = pointOf(landing, t);
+      const terrain = terrainOf(world.atlas, p.x, p.y);
+      if (!walkable(world.atlas, p.x, p.y) || terrain === undefined || ABOARD.has(terrain))
+        continue;
+      if (standsOff(world, p.x, p.y) || world.actors.some((a) => a.x === p.x && a.y === p.y))
+        continue;
+      for (const [dx, dy] of [
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
+      ] as const) {
+        const q = { x: p.x + 2 * dx, y: p.y + 2 * dy };
+        const lt = tileOf(landing, q);
+        if (landing.districtAt[lt] !== 0 || !walkable(world.atlas, q.x, q.y)) continue;
+        const qt = terrainOf(world.atlas, q.x, q.y);
+        if (qt === undefined || ABOARD.has(qt)) continue;
+        if (!walkable(world.atlas, p.x + dx, p.y + dy)) continue;
+        [strip, yard] = [p, q];
+        break;
+      }
+    }
+    const s = strip as Point;
+    // Its pack taken off the plate, so the citizen's blows count on it anywhere.
+    const monster = world.actors.find((a) => a.pack > 0 && a.kind === "fodder") as Actor;
+    world.actors = world.actors.filter((a) => a.pack === 0 || a.id === monster.id);
+    plate.packs = [];
+    Object.assign(monster, { x: s.x, y: s.y, fromX: s.x, fromY: s.y, path: [], wait: 1_000_000 });
+    expect(standsOff(world, s.x, s.y)).toBe(false);
+    place(citizen, yard as Point, "walker");
+    runTo(world, world.tick + 60);
+    expect(chebyshev(citizen, monster)).toBe(1);
+  });
+
+  /**
+   * Strip tiles where a pack closing on a citizen can't stand beside it: in
+   * reach of the pack's pocket, but every walkable tile of that pocket beside
+   * it is out on the landing. Each with the pack, nearest a monster first.
+   */
+  const outerTiles = (world: World): { at: Point; pack: PackState; near: number }[] => {
+    const landing = landingOf(world);
+    const plate = world.plate as NonNullable<World["plate"]>;
+    const found: { at: Point; pack: PackState; near: number }[] = [];
+    for (let t = 0; t < landing.width * landing.height; t++) {
+      if (landing.districtAt[t] === 0) continue;
+      const at = pointOf(landing, t);
+      const terrain = terrainOf(world.atlas, at.x, at.y);
+      if (!walkable(world.atlas, at.x, at.y) || terrain === undefined || ABOARD.has(terrain))
+        continue;
+      if (standsOff(world, at.x, at.y) || world.actors.some((a) => a.x === at.x && a.y === at.y))
+        continue;
+      const pockets = pocketsAt(world, at.x, at.y);
+      for (const pack of plate.packs) {
+        if (pack.kind === ELITE || !pockets.includes(pack.pocket)) continue;
+        const lines = [
+          [1, 0],
+          [-1, 0],
+          [0, 1],
+          [0, -1],
+        ] as const;
+        const beside = lines
+          .map(([dx, dy]) => ({ x: at.x + dx, y: at.y + dy }))
+          .filter((p) => walkable(world.atlas, p.x, p.y) && inPocket(world, pack.pocket, p.x, p.y));
+        if (beside.length === 0 || beside.some((p) => !standsOff(world, p.x, p.y))) continue;
+        const near = Math.min(...membersOf(world, pack).map((m) => chebyshev(m, at)));
+        if (near <= SIGHT) found.push({ at, pack, near });
+      }
+    }
+    return found.sort((a, b) => a.near - b.near);
+  };
+
+  it("closes on a citizen on the strip's outer tile, from two out where the tile beside it is out on the landing", () => {
+    // Before packThink chose how far out to close per grid line, a still
+    // citizen on five of these nine tiles went 600 ticks without a blow.
+    for (const seed of [3, 4, 5]) {
+      const tiles = outerTiles(landed([[12, 1]], seed));
+      expect(tiles.length, `seed ${seed}`).toBeGreaterThanOrEqual(3);
+      for (const { at } of tiles.slice(0, 3)) {
+        const world = landed([[12, 1]], seed);
+        const [citizen] = citizensOf(world) as [Actor];
+        place(citizen, at, "still");
+        let struck = 0;
+        for (let t = 0; t < 600 && struck === 0; t++)
+          for (const e of step(world))
+            if (e.type === "hit" && e.target === citizen.id && struck === 0) struck = t + 1;
+        expect(struck, `seed ${seed}, ${at.x},${at.y}`).toBeGreaterThan(0);
+      }
+    }
   });
 });
 

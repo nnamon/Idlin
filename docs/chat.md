@@ -318,8 +318,8 @@ With the shipped program (section 9) a new citizen understands:
 | Command              | What it changes                                                                  | Phase where it shows            |
 | -------------------- | -------------------------------------------------------------------------------- | ------------------------------- |
 | `!gather`            | `stance`: works nodes, strikes only what comes next to it                        | landing                         |
-| `!fight`             | `stance`: goes at any monster within 8 tiles                                     | landing, and attacks in transit |
-| `!careful`           | `stance`: keeps 3 tiles clear of monsters and works where it is quiet            | landing                         |
+| `!fight`             | `stance`: goes at any monster within 12 tiles                                    | landing, and attacks in transit |
+| `!careful`           | `stance`: keeps 4 tiles clear of monsters and works where it is quiet            | landing                         |
 | `!margin 0` to `240` | the seconds it wants to be inside the shield before the horde's front reaches it | every recall                    |
 | `!go …`, `!home`     | where its sorties go; which station or post it takes                             | every phase                     |
 
@@ -334,7 +334,7 @@ The issue's starting list also had `!help ana`, `!crew guns` and
 flagged citizen and keeps beside them, chops only a tree it is standing at,
 strikes what comes next to it and gets them up when they are down. It does
 not leave them for a tree. With `!fight` as well it goes at any monster
-within 8 tiles of itself, and comes back when that takes it more than 6
+within 12 tiles of itself, and comes back when that takes it more than 6
 tiles from them. `!crew guns` is `!go guns`. `!craft` became the three bench orders of
 section 3.1, `!reroll`, `!add` and `!acid`: nothing is made from nothing, a
 tool that dropped is spent on an item the citizen already has.
@@ -642,10 +642,10 @@ section landing
 when danger_here > 0 as "step out" -> step_clear
 when hp * 3 < max_hp and carrying(cooked_fish) > 0 as "eat" -> eat
 when front_eta < margin * 10 + way_home as "turn back" -> go_home
-when stance == careful and threat_distance <= 3 as "keep clear" ->
+when stance == careful and threat_distance <= 4 as "keep clear" ->
   flee(threat_x, threat_y)
 when threat_distance <= 1 as "strike" -> attack(threat_x, threat_y)
-when stance == fight and threat_distance <= 8 as "go at it" ->
+when stance == fight and threat_distance <= 12 as "go at it" ->
   step_to(threat_x, threat_y)
 when bag_free == 0 as "bag full" -> go_home
 when flagged == 3 as "called home" -> go_home

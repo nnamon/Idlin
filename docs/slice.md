@@ -24,9 +24,9 @@ dens' clocks, pay, keeping to the pocket, 4-tick steps, and `pack_*` and
 and `packs.ts`, decision 0041); nothing of it is drawn yet. The generator
 cuts section 1's six landings, and the room, the cap, the dens' gate, posts
 5 apart with brute packs 8 clear, the laying's ties and where a den's pack
-comes up are this page's (#532). The wake is still 6 tiles and a laid
-monster's reach 1, and the body distances and the gather depth are as
-before #523, until #534. Citizens have
+comes up are this page's (#532). The wake is 9 tiles, a laid monster's
+reach 2, and out on a landing nothing that fights stands beside an enemy
+(#534); the other body distances belong to pieces not built yet. Citizens have
 plan.md's hitpoints at their Hitpoints level. Every rate
 is arithmetic from a rule on this page; section 11 names the piece that
 tests the rule.
@@ -770,6 +770,24 @@ rules, 128 by 72 earns 72%, 104% and 143% at 15 and 88%, 103% and 126% at
 and 51% at 150. That is within 7 points of the stand-ins' figures in these
 two tables but for the newcomers on 128 by 72 at 15, 13 points under; at
 150 the plate's lowest is 238 (103%) and 628 (174%).
+
+The simulation pays less than this estimate. `landing-metrics.ts` on 10
+seeds of each, with Deckhand walking and fighting, gives these earned by
+the march, before #534's distances and after them:
+
+| Landing, awake | Before #534         | After #534          | Nothing in range, 4:00 to 8:00 and 8:00 to 9:30 |
+| -------------- | ------------------- | ------------------- | ----------------------------------------------- |
+| 128 by 72, 15  | 46%, 87%, 131%      | 61%, 92%, 133%      | 0% and 7%                                       |
+| 128 by 72, 150 | 47%, 87%, 141%      | 53%, 93%, 149%      | 0% and 16%                                      |
+| 160 by 90, 15  | 107%, 73%, 23%, 11% | 108%, 74%, 33%, 16% | 3% and 10%                                      |
+| 160 by 90, 150 | 49%, 46%, 45%, 33%  | 51%, 54%, 51%, 39%  | 0% and 0%                                       |
+
+That is more than a tenth under the estimate for the newcomers and the
+median tier on 128 by 72 at 15 and the newcomers at 150, for every tier
+but the newcomers on 160 by 90 at 15, and for every tier on 160 by 90 at
+150. "Nothing in range" is the part of the citizen-ticks with no laid
+monster of the citizen's range on the plate; late in the peace on 128 by
+72 at 150 the crowd has cleared it.
 
 The second city's tiers earn 50% to 91% where they earned 38% to 63%. The
 strongest tier stays near its figure at 15 (50% to 62%, against 54% to
@@ -1631,9 +1649,9 @@ preset kites with a bow and wades in with a maul. Coats carry armour (three
 times the item level). Charms are bare.
 
 **The rules in full.** `packages/sim/src/weapons.ts` and the world work
-them as written here but for a monster's reach and standing off, which
-#534 changes from what they were before #523 (a laid monster's reach of 1,
-and bodies free to stand side by side everywhere):
+them as written here. Standing off is in `brain.ts` (the walk and the step
+back), `world.ts` (no step onto a tile beside an enemy) and `packs.ts`
+(where monsters close to):
 
 - The ground is a flat grid seen from above. A blow faces the nearest of
   eight directions to its target, a diagonal covering from 5 in 12 off an
@@ -2371,7 +2389,9 @@ points below.
   within 12 tiles; a thing within 12 tiles that it can still use (a chest,
   shrine or wreck whose guard is dead, a seam, a pile); the nearest standing
   pack in that range anywhere; the nearest den in that range with packs
-  still inside, to wait there until a pack in range comes up somewhere; the
+  still inside, to wait there until a pack in range comes up somewhere
+  (those two only while its margin leaves time to walk there and back,
+  about 8 ticks a tile, since a `walk_to` goes all the way); the
   nearest thing it can still use anywhere; and with none of those left,
   home, where it banks and waits in the yard until one of them appears
   again. Deckhand, the newcomer's, does exactly that, and its `over` is 10.
@@ -2380,16 +2400,18 @@ points below.
   rules, with `stance` at `fight`:
 
   ```
-  when caller_distance <= 12 as "the caller" ->
+  when caller_distance <= 18 as "the caller" ->
     step_to(caller_x, caller_y)
-  when pack_distance(-9) <= 8 as "a pack here" ->
+  when pack_distance(-9) <= 12 as "a pack here" ->
     walk_to(pack_x(-9), pack_y(-9))
   when node_distance(take) == 0 as "work" -> work
-  when node_distance(take) <= 8 as "what is here" ->
+  when node_distance(take) <= 12 as "what is here" ->
     walk_to(node_x(take), node_y(take))
-  when pack_distance(-9) < 9999 as "to a pack" ->
+  when pack_distance(-9) < 9999 and
+    lift_eta > margin * 10 + way_home + 8 * pack_distance(-9) as "to a pack" ->
     walk_to(pack_x(-9), pack_y(-9))
-  when den_distance(-9) < 9999 as "to a den" ->
+  when den_distance(-9) < 9999 and
+    lift_eta > margin * 10 + way_home + 8 * den_distance(-9) as "to a den" ->
     walk_to(den_x(-9), den_y(-9))
   when node_distance(take) < 9999 as "to what is left" ->
     walk_to(node_x(take), node_y(take))
@@ -2405,7 +2427,7 @@ points below.
   flask of 3 drinks, each 40% of life, one back for every 20 kills, full
   again aboard or in the bubble); go home at the sighting if the chatter is
   away; turn back when `front_eta < margin * 10 + way_home` or when
-  `horde_distance < 6`; go aboard by its `ramp`; step back from ground more
+  `horde_distance < 9`; go aboard by its `ramp`; step back from ground more
   than `over` levels above its Arms, which holds a flag planted there ("held
   by too deep"); own drops; drops to carry for others; the fallen within
   `aid`.

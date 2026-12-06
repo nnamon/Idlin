@@ -116,6 +116,7 @@ import {
   plateInts,
   readPlate,
   runPlate,
+  standsOff,
   struckBy,
 } from "./packs.ts";
 import { createRng, type Rng } from "./rng.ts";
@@ -162,6 +163,7 @@ import {
   blowShape,
   blowTimes,
   DIRECTIONS,
+  directionTo,
   FAMILIES,
   type Family,
   FLASK_DRINKS,
@@ -199,7 +201,7 @@ export interface Kind {
   readonly windup: number;
   /** Ticks after the hit before it can do anything else. */
   readonly recovery: number;
-  /** How many tiles in a line its attack reaches, 1 to 3. */
+  /** How many tiles in a line its attack reaches, 1 to 3: the first tile out and the ones beyond it. */
   readonly reach: number;
   /** Ticks it takes to walk from one tile to the next, 2 to 30. STEP_TICKS when left out. */
   readonly step?: number;
@@ -250,7 +252,14 @@ export function citizenKind(level: number): Kind {
  */
 export const LAID_KINDS: readonly Rank[] = ["fodder", "pack", "brute", "elite"];
 const laidKinds = new Map<number, Kind>();
-/** A laid monster's numbers: hit.ts's formulas at its rank and level, a reach of 1 and a 4-tick step. */
+/**
+ * A laid monster's blow takes the first and second tiles out in a straight
+ * line along the grid (docs/slice.md, section 3.1), so out on a landing it
+ * strikes a citizen standing off two tiles away.
+ */
+export const LAID_REACH = 2;
+
+/** A laid monster's numbers: hit.ts's formulas at its rank and level, a reach of LAID_REACH and a 4-tick step. */
 export function laidKind(rank: Rank, level: number): Kind {
   const key = LAID_KINDS.indexOf(rank) * 128 + level;
   let kind = laidKinds.get(key);
@@ -261,7 +270,7 @@ export function laidKind(rank: Rank, level: number): Kind {
       damage: monsterBlow(rank, level),
       windup,
       recovery,
-      reach: 1,
+      reach: LAID_REACH,
       step: STEP_TICKS,
       rank,
       level,
@@ -691,11 +700,17 @@ const HITPOINTS = SKILLS.indexOf("hitpoints");
  * The tiles an actor's attack lands on in one direction: a line out from it,
  * as long as its reach, cut short by anything that cannot be walked on.
  */
-export function lineOfAttack(world: World, actor: Actor, sx: number, sy: number): Point[] {
+export function lineOfAttack(
+  world: World,
+  actor: Actor,
+  sx: number,
+  sy: number,
+  from: Point = actor,
+): Point[] {
   const { atlas } = world;
   const tiles: Point[] = [];
   for (let k = 1; k <= kindOf(world, actor).reach; k++) {
-    const tile = { x: actor.x + sx * k, y: actor.y + sy * k };
+    const tile = { x: from.x + sx * k, y: from.y + sy * k };
     if (!walkable(atlas, tile.x, tile.y)) break;
     tiles.push(tile);
   }
@@ -703,23 +718,68 @@ export function lineOfAttack(world: World, actor: Actor, sx: number, sy: number)
 }
 
 /**
- * The tiles an actor's blow facing `aim` (an index into DIRECTIONS) lands on.
- * A monster strikes in its kind's line. An adventurer's weapon gives the
- * shape, without the tiles that cannot be walked on; a spear's or a bow's
- * line ends at the first of those.
+ * The tiles an actor's blow facing `aim` (an index into DIRECTIONS) lands on,
+ * swung from where it stands or from `from`. A monster strikes in its kind's
+ * line. An adventurer's weapon gives the shape, without the tiles that cannot
+ * be walked on; a spear's or a bow's line ends at the first of those.
  */
-export function blowTiles(world: World, actor: Actor, aim: number): Point[] {
+export function blowTiles(world: World, actor: Actor, aim: number, from: Point = actor): Point[] {
   const [sx, sy] = DIRECTIONS[aim] as readonly [number, number];
-  if (actor.weapon === "") return lineOfAttack(world, actor, sx, sy);
+  if (actor.weapon === "") return lineOfAttack(world, actor, sx, sy, from);
   const { atlas } = world;
   const tiles: Point[] = [];
   for (const offset of blowShape(actor.weapon, aim)) {
-    const tile = { x: actor.x + offset.x, y: actor.y + offset.y };
+    const tile = { x: from.x + offset.x, y: from.y + offset.y };
     if (walkable(atlas, tile.x, tile.y)) tiles.push(tile);
     else if (isLine(actor.weapon)) break;
   }
   return tiles;
 }
+
+/**
+ * The way a blow aimed (dx, dy) off faces, as an index into DIRECTIONS, or -1
+ * at the actor's own tile. An adventurer turns to the nearest of the eight
+ * directions; a monster to the nearer of up, down, left and right.
+ */
+export function aimToward(actor: Actor, dx: number, dy: number): number {
+  if (dx === 0 && dy === 0) return -1;
+  if (actor.weapon !== "") return directionTo(dx, dy);
+  return Math.abs(dx) >= Math.abs(dy) ? (dx > 0 ? 0 : 4) : dy > 0 ? 2 : 6;
+}
+
+/** Whether `actor`'s blow, swung from `from` at tile `at`, lands on it, walls as they stand. */
+export function strikesFrom(world: World, actor: Actor, from: Point, at: Point): boolean {
+  const aim = aimToward(actor, at.x - from.x, at.y - from.y);
+  return aim >= 0 && blowTiles(world, actor, aim, from).some((t) => t.x === at.x && t.y === at.y);
+}
+
+/**
+ * Whether an enemy of `actor` stands on (x, y) or on a tile beside it, a
+ * king's move away: a monster for a citizen, and a citizen for a monster.
+ */
+export function besideEnemy(world: World, actor: Actor, x: number, y: number): boolean {
+  const grid = gridOf(world);
+  const { standing, monsters } = tallyOf(grid);
+  const citizen = actor.kind === ADVENTURER;
+  const right = Math.min(grid.left + grid.width - 1, x + 1);
+  const bottom = Math.min(grid.top + grid.height - 1, y + 1);
+  for (let ty = Math.max(grid.top, y - 1); ty <= bottom; ty++)
+    for (let tx = Math.max(grid.left, x - 1); tx <= right; tx++) {
+      const tile = tileOf(grid, tx, ty);
+      const m = monsters[tile] as number;
+      if ((citizen ? m : (standing[tile] as number) - m) > 0) return true;
+    }
+  return false;
+}
+
+/**
+ * Standing off (docs/slice.md, section 3.1): whether `actor` may not stand
+ * on (x, y) because it is out on a landing (`standsOff`) and an enemy stands
+ * on it or beside it. Nobody on the strip, the city's ground, the deck or a
+ * world of one map is ever too close.
+ */
+export const tooClose = (world: World, actor: Actor, x: number, y: number): boolean =>
+  standsOff(world, x, y) && besideEnemy(world, actor, x, y);
 
 const MELEE = SKILLS.indexOf("melee");
 
@@ -2132,6 +2192,18 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   }
   const next = actor.path[0];
   if (!next) {
+    if (actor.pack > 0) packThink(world, actor, events);
+    else think(world, actor, events);
+    return;
+  }
+  // Standing off: out on a landing nobody steps onto a tile beside an enemy,
+  // whatever its walk was for, unless it stands beside one already and is
+  // stepping back (brain.ts, wayOff). Its walk ends where it stands, two
+  // steps off or more, and it decides again at once, as at the end of any
+  // walk, so one stopped where two others stand makes for room this tick.
+  if (tooClose(world, actor, next.x, next.y) && !tooClose(world, actor, actor.x, actor.y)) {
+    setPath(world, actor, []);
+    actor.blocked = 0;
     if (actor.pack > 0) packThink(world, actor, events);
     else think(world, actor, events);
     return;

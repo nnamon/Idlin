@@ -5,7 +5,11 @@
 // posts and in dens and their pay, the part of what was laid that was killed,
 // the tick the last laid monster it could fight died, the experience it took
 // from the map's own packs and from everything, what the kills it had a part
-// in were worth unrounded, and its Arms at lift-off; for
+// in were worth unrounded, its Arms at lift-off, what it earned by 9:30 (the
+// weight its citizens killed times each kill's pay, over the weight of its
+// shares, nothing rounded), and the part of its citizens, counted every tick,
+// with no laid monster on the plate in their range from 4:00 to 8:00 and from
+// 8:00 to 9:30; for
 // each landing the packs the dens let out and the turns they took late, by
 // what held the den on the tick the turn fell due (the cap, or no free post
 // in reach); the monsters on the plate each minute, and the fewest laid
@@ -13,10 +17,12 @@
 // rolls the strongest citizen got; and the monsters killed and what their
 // kills dropped, by kind. It is what plate.ts estimates, measured.
 //
-//   docker compose run --rm dev node packages/sim/scripts/landing-metrics.ts [seeds] [--out <path>]
+//   docker compose run --rm dev node packages/sim/scripts/landing-metrics.ts [seeds] [--only <keys>] [--out <path>]
 //
 // seeds is how many landings of each size and crowd, 3 by default, and the
-// file goes to captures/metrics.json unless --out says otherwise.
+// file goes to captures/metrics.json unless --out says otherwise. --only runs
+// only the sizes it names, by plate.ts's keys: `--only 1m,2m` for the two
+// cities' medium landings.
 //
 // plateByMinute samples one tick a minute, which is the tick dens' clocks fall
 // due on, so beside it plateEveryTick gives the mean and the lowest of the
@@ -24,7 +30,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { LEGS_PLANT, liftAt, SIGHTING } from "../src/cycle.ts";
+import { LEGS_PLANT, liftAt, MARCH, SIGHTING } from "../src/cycle.ts";
 import { landingFor } from "../src/deck.ts";
 import { DROP_KINDS, type DropKind, ROLL_REACH } from "../src/drops.ts";
 import { RANKS, type Rank } from "../src/hit.ts";
@@ -49,15 +55,21 @@ import { byMinute } from "./every-tick.ts";
 const args = process.argv.slice(2);
 const outArg = args.indexOf("--out");
 const out = outArg === -1 ? "captures/metrics.json" : (args[outArg + 1] as string);
-const seeds = Number(args.find((a, i) => /^\d+$/.test(a) && args[i - 1] !== "--out") ?? 3);
+const seeds = Number(
+  args.find((a, i) => /^\d+$/.test(a) && args[i - 1] !== "--out" && args[i - 1] !== "--only") ?? 3,
+);
+const onlyArg = args.indexOf("--only");
+const only = onlyArg === -1 ? undefined : (args[onlyArg + 1] ?? "").split(",");
 
-const SIZES: readonly (readonly [CitySize, SizeClass])[] = [
-  [1, "small"],
-  [1, "medium"],
-  [1, "large"],
-  [2, "small"],
-  [2, "medium"],
-];
+const SIZES: readonly (readonly [CitySize, SizeClass])[] = (
+  [
+    [1, "small"],
+    [1, "medium"],
+    [1, "large"],
+    [2, "small"],
+    [2, "medium"],
+  ] as const
+).filter(([city, size]) => !only || only.includes(`${city}${size[0]}`));
 /** Deckhand's `over`: the packs a citizen will fight are from its Arms less 9 to its Arms plus this. */
 const OVER = 10;
 /** 4:00 from 0:00, where the plate's every-tick lowest starts counting (decision 0045). */
@@ -105,6 +117,11 @@ interface TierResult {
    */
   xpWorth: number;
   armsAtLift: number;
+  /** The weight its citizens killed by 9:30, times each kill's pay, over the weight of its shares. */
+  earned: number;
+  /** The part of its citizens, counted every tick, with no laid monster in their range: 4:00 to 8:00, and 8:00 to 9:30. */
+  nothingEarly: number;
+  nothingLate: number;
 }
 
 interface RunResult {
@@ -210,6 +227,9 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       xpOwn: number;
       xp: number;
       xpWorth: number;
+      earnedW: number;
+      nothingEarly: number;
+      nothingLate: number;
     }
   >();
   for (const [arms] of tiers)
@@ -227,6 +247,9 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       xpOwn: 0,
       xp: 0,
       xpWorth: 0,
+      earnedW: 0,
+      nothingEarly: 0,
+      nothingLate: 0,
     });
   for (const c of citizens)
     (byTier.get(tierOf.get(c.id) as number) as { wholeW: number }).wholeW += whole.get(c.id) ?? 0;
@@ -291,6 +314,23 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       const laid = world.actors.reduce((n, a) => n + (a.pack > 0 ? 1 : 0), 0);
       if (laid < leastFromFour) [leastFromFour, leastAt] = [laid, from];
     }
+    if (from >= FOUR && from < MARCH) {
+      // Laid monsters on the plate by level, summed up to each level, so a
+      // citizen's range is two lookups.
+      const upTo = new Array<number>(102).fill(0);
+      for (const a of world.actors)
+        if (a.pack > 0 && a.hp > 0) upTo[a.level + 1] = (upTo[a.level + 1] as number) + 1;
+      for (let l = 1; l < upTo.length; l++) upTo[l] = (upTo[l] as number) + (upTo[l - 1] as number);
+      const at = (l: number): number => upTo[Math.max(0, Math.min(upTo.length - 1, l))] as number;
+      for (const c of citizens) {
+        const arms = armsOf(c);
+        if (at(arms + OVER + 1) - at(arms - 9) > 0) continue;
+        const t = byTier.get(tierOf.get(c.id) as number);
+        if (!t) continue;
+        if (from < SIGHTING) t.nothingEarly++;
+        else t.nothingLate++;
+      }
+    }
     for (const e of events) {
       if (e.type === "drop") drops[e.kind]++;
       if (e.type === "den") {
@@ -326,6 +366,9 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
         const laid = known.get(e.actor);
         if (!laid) continue;
         const killer = tierOf.get(e.by);
+        const byTierOf = killer === undefined ? undefined : byTier.get(killer);
+        if (byTierOf && e.tick - cycle.start <= MARCH)
+          byTierOf.earnedW += (RANKS[laid.rank].weight * laid.pay) / laid.per;
         if (laid.owner > 0) {
           const t = byTier.get(tierOf.get(laid.owner) as number);
           if (t) {
@@ -378,6 +421,9 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
       xp: t.xp / n,
       xpWorth: t.xpWorth / n,
       armsAtLift: own.reduce((s, c) => s + armsOf(c), 0) / n,
+      earned: t.wholeW === 0 ? 0 : t.earnedW / t.wholeW,
+      nothingEarly: t.nothingEarly / (n * (SIGHTING - FOUR)),
+      nothingLate: t.nothingLate / (n * (MARCH - SIGHTING)),
     };
   });
   return {
@@ -462,6 +508,9 @@ const summary = SIZES.flatMap(([city, size]) =>
           xp: of((t) => t.xp),
           xpWorth: of((t) => t.xpWorth),
           armsAtLift: of((t) => t.armsAtLift),
+          earned: of((t) => t.earned),
+          nothingEarly: of((t) => t.nothingEarly),
+          nothingLate: of((t) => t.nothingLate),
         };
       }),
       strongest: {

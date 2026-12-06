@@ -119,8 +119,17 @@ describe("world", () => {
     // a generator of their own, so the fights go as they did, and changed
     // only what version 19 hashes: the drops on the ground, the loot
     // generator and each actor's `rolls`. Hashed as version 18 it is
-    // cc4e04d8ea3a8841 still.
-    expect(hashWorld(run(city, 4000))).toBe("9d6427942e781b1d");
+    // cc4e04d8ea3a8841 still. Changed by the body distances at the landing's
+    // scale (#534): a pack wakes and keeps a citizen at 9 tiles, a laid
+    // monster strikes two tiles along its line, out on a landing nobody
+    // stands beside an enemy (a walker sent to a monster stops two steps off
+    // it, monsters close to two tiles out on a grid line, or beside a
+    // citizen on the strip where neither tile is out on the landing, and one
+    // put beside an enemy steps back first), and Deckhand strikes from two
+    // steps off with a blade, leaves a far pack or den with no time to walk
+    // there and back, and goes home once the front is sighted with nothing
+    // left to go for. Nothing new is hashed. It was 9d6427942e781b1d.
+    expect(hashWorld(run(city, 4000))).toBe("390fcdd28b075feb");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

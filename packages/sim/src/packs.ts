@@ -5,27 +5,32 @@
 //
 // A laid monster is an actor of one of the four rank kinds, at a level of its
 // own, in a pack (`actor.pack`). It runs no Tactics program: the pack decides.
-// A pack stands at its post until a citizen it will go for comes within 6
-// tiles of any of it, inside its pocket or on a tile beside it; then the
-// whole pack goes for that citizen. When the citizen goes down, goes aboard,
-// or is out of the pocket and more than 6 tiles from all of it, it breaks off
-// and walks back. While the citizen is out of the pocket but nearer, the pack
-// only watches it: its monsters walk back towards their places, and it turns
-// on any citizen it goes for that comes to the pocket or strikes it. It walks
-// only over its pocket:
+// A pack stands at its post until a citizen it will go for comes within 9
+// tiles of any of it, inside its pocket or up to two tiles out from it along
+// the grid; then the whole pack goes for that citizen. When the citizen goes
+// down, goes aboard, or is out of the pocket and more than 9 tiles from all
+// of it, it breaks off and walks back. While the citizen is out of the pocket
+// but nearer, the pack only watches it: its monsters walk back towards their
+// places, and it turns on any citizen it goes for that comes to the pocket or
+// strikes it. It walks only over its pocket:
 // its district and the gates of that district's passages. A den's pack comes
 // up at a free post in any pocket at its level, on the tick the den lets it
-// out: the one nearest the den's mouth with no citizen within 6 tiles of
+// out: the one nearest the den's mouth with no citizen within 9 tiles of
 // where it will stand, and never on or beside a citizen.
+//
+// Out on a landing, off the strip (`standsOff`), nothing that fights stands
+// beside an enemy: a monster closes to two tiles from its citizen along the
+// grid, where its blow of reach 2 lands, and the world, the citizens' walks
+// and the step back in brain.ts keep both sides to that.
 
 import { linked, terrainOf, tileAt, walkable } from "./atlas.ts";
-import { attackAt } from "./brain.ts";
+import { attackAt, wayOff } from "./brain.ts";
 import { MARCH } from "./cycle.ts";
 import { landingFor } from "./deck.ts";
 import { gridOf, setPath } from "./grid.ts";
 import { isInt32 } from "./hash.ts";
 import type { Rank } from "./hit.ts";
-import type { Landing } from "./landing.ts";
+import { type Landing, STRIP } from "./landing.ts";
 import {
   AROUND,
   BRUTE_GAP,
@@ -54,6 +59,7 @@ import {
   blockerAt,
   mending,
   reachOf,
+  tooClose,
   type World,
   type WorldEvent,
 } from "./world.ts";
@@ -127,8 +133,8 @@ export const ELITE = PACK_KINDS.indexOf("elite");
 
 /** Ticks a pack's monster stands before it looks again, at its post. */
 const POSTED_TICKS = 10;
-/** A citizen within this many tiles of any of a pack, inside its pocket, brings the pack on. */
-export const SIGHT = 6;
+/** A citizen within this many tiles of any of a pack, at its pocket, brings the pack on: its wake. */
+export const SIGHT = 9;
 /** A pack leaves alone a citizen this many levels over it or more, until struck by it. */
 export const LEAVE_ALONE = 10;
 
@@ -221,9 +227,11 @@ function findPack(plate: Plate, id: number): PackState | undefined {
 
 /**
  * The pockets a citizen on world tile (x, y) is at: those the tile is in, and
- * those of the four tiles beside it, from where a monster inside can strike
- * it. Its blows count on their monsters and their packs go for it; anywhere
- * else it is outside. In no order, perhaps with repeats; empty off the plate.
+ * those of the tiles up to two out from it in a straight line along the grid,
+ * the second only over a walkable tile, from where a monster inside can
+ * strike it with a reach of 2. Its blows count on their monsters and their
+ * packs go for it; anywhere else it is outside. In no order, perhaps with
+ * repeats; empty off the plate.
  */
 export function pocketsAt(world: World, x: number, y: number): number[] {
   const on = landingOf(world);
@@ -242,8 +250,65 @@ export function pocketsAt(world: World, x: number, y: number): number[] {
     if (q >= 0) found.push(q);
   };
   add(x, y);
-  for (const [dx, dy] of NEIGHBOURS) add(x + dx, y + dy);
+  for (const [dx, dy] of NEIGHBOURS) {
+    add(x + dx, y + dy);
+    const far = { x: x + 2 * dx, y: y + 2 * dy };
+    if (walkable(world.atlas, x + dx, y + dy) && walkable(world.atlas, far.x, far.y))
+      add(far.x, far.y);
+  }
   return found;
+}
+
+const outMasks = new WeakMap<Landing, Uint8Array>();
+
+/**
+ * Each landing tile marked 1 where it is out on the landing: more than STRIP
+ * steps from the city's ground, counted 4-connected over every tile as the
+ * generator counts the strip, so neither the yard nor the strip round it.
+ */
+function outOf(landing: Landing): Uint8Array {
+  let out = outMasks.get(landing);
+  if (out) return out;
+  const W = landing.width;
+  const H = landing.height;
+  const steps = new Int32Array(W * H).fill(-1);
+  const queue: number[] = [];
+  landing.districtAt.forEach((d, i) => {
+    if (d !== 0) return;
+    steps[i] = 0;
+    queue.push(i);
+  });
+  for (let head = 0; head < queue.length; head++) {
+    const i = queue[head] as number;
+    const x = i % W;
+    const y = (i - x) / W;
+    for (const [dx, dy] of NEIGHBOURS) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H || steps[ny * W + nx] !== -1) continue;
+      steps[ny * W + nx] = (steps[i] as number) + 1;
+      queue.push(ny * W + nx);
+    }
+  }
+  out = Uint8Array.from(steps, (s) => (s > STRIP || s === -1 ? 1 : 0));
+  outMasks.set(landing, out);
+  return out;
+}
+
+/**
+ * Whether world tile (x, y) is out on a landing, off the strip and the city's
+ * ground, where nothing that fights stands beside an enemy (docs/slice.md,
+ * section 3.1, standing off). Never on the deck, in transit or on a world of
+ * one map, nor before the plate is laid.
+ */
+export function standsOff(world: World, x: number, y: number): boolean {
+  const on = landingOf(world);
+  if (!on) return false;
+  const { landing, ox, oy } = on;
+  const lx = x + ox;
+  const ly = y + oy;
+  if (lx < 0 || ly < 0 || lx >= landing.width || ly >= landing.height) return false;
+  return outOf(landing)[ly * landing.width + lx] === 1;
 }
 
 /**
@@ -890,8 +955,8 @@ function watching(world: World, mine: readonly Actor[], c: Actor): boolean {
 function lookOut(world: World, members: Map<number, Actor[]>): void {
   const plate = world.plate as Plate;
   const byId = new Map<number, Actor>();
-  // A citizen is in a pack's reach in its pocket or on a tile beside it:
-  // the citizens standing, by the pockets they are at.
+  // A citizen is in a pack's reach at its pocket (see `pocketsAt`): the
+  // citizens standing, by the pockets they are at.
   const at = new Map<number, number[]>();
   const outAt = new Map<number, Actor[]>();
   for (const a of world.actors) {
@@ -948,6 +1013,12 @@ function lookOut(world: World, members: Map<number, Actor[]>): void {
  * gates and turns round as soon as the citizen steps back in.
  */
 export function packThink(world: World, actor: Actor, events: WorldEvent[]): void {
+  // Put beside a citizen out on the landing, it steps back before anything else.
+  const back = wayOff(world, actor);
+  if (back.length > 0) {
+    setPath(world, actor, back);
+    return;
+  }
   if (actor.wait > 0) {
     actor.wait--;
     return;
@@ -966,23 +1037,43 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
     if ((dx === 0 || dy === 0) && Math.abs(dx) + Math.abs(dy) <= reach && (dx !== 0 || dy !== 0)) {
       if (attackAt(world, actor, target.x, target.y, events)) return;
     }
-    // At its pocket it is closed on. Out of it no tile of the pocket is beside it, so it is watched.
+    // At its pocket it is closed on. Out of it no tile of the pocket is in reach of it, so it is watched.
     if (pocketsAt(world, target.x, target.y).includes(pack.pocket)) {
-      // The search can end only on one of the four tiles beside the target
-      // that is in the pocket and that nobody in the way stands on; with no
-      // such tile there is no way, and the search would cover the pocket.
+      // It closes to a tile in a straight line along the grid from the
+      // target, in the pocket and with nobody in the way on it, one per grid
+      // line: the tile beside the target where neither of them is out on the
+      // landing (standsOff), else two out over a walkable tile. Chosen per
+      // line, not from the target's tile alone: a citizen on the strip's
+      // outer tile has its tile beside it on the strip on some lines and out
+      // on the landing on others, and on those only two out will do. The
+      // search can end only on one of those four; with none there is no
+      // way, and the search would cover the pocket.
+      const near = !standsOff(world, target.x, target.y);
+      const outOn = (dx: number, dy: number): number =>
+        near && !standsOff(world, target.x + dx, target.y + dy) ? 1 : 2;
+      const closes = (x: number, y: number): boolean => {
+        const ex = x - target.x;
+        const ey = y - target.y;
+        if (ex !== 0 && ey !== 0) return false;
+        const steps = Math.abs(ex) + Math.abs(ey);
+        if (steps !== 1 && steps !== 2) return false;
+        const dx = Math.sign(ex);
+        const dy = Math.sign(ey);
+        if (steps !== outOn(dx, dy)) return false;
+        return steps === 1 || walkable(world.atlas, target.x + dx, target.y + dy);
+      };
       const open = NEIGHBOURS.some(([dx, dy]) => {
-        const x = target.x + dx;
-        const y = target.y + dy;
-        return inPocket(world, pack.pocket, x, y) && !blockerAt(world, x, y, actor);
+        const out = outOn(dx, dy);
+        const x = target.x + dx * out;
+        const y = target.y + dy * out;
+        return (
+          closes(x, y) &&
+          inPocket(world, pack.pocket, x, y) &&
+          !blockerAt(world, x, y, actor) &&
+          !tooClose(world, actor, x, y)
+        );
       });
-      const way = !open
-        ? []
-        : pocketWay(world, actor, pack, (x, y) => {
-            const ex = target.x - x;
-            const ey = target.y - y;
-            return (ex === 0 || ey === 0) && Math.abs(ex) + Math.abs(ey) === 1;
-          });
+      const way = !open ? [] : pocketWay(world, actor, pack, closes);
       if (way.length > 0) setPath(world, actor, way.slice(0, 1));
       else actor.wait = 2;
       return;
@@ -1006,9 +1097,9 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
 
 /**
  * The shortest walk from `actor` over its pack's pocket to a tile `goal`
- * accepts, round anyone in its way; `through` may be stepped onto even if
- * someone stands there, as the end of a walk back to its place. [] if there
- * is none.
+ * accepts, round anyone in its way and over no tile beside a citizen where
+ * it stands off (`tooClose`); `through` may be stepped onto even if someone
+ * stands there, as the end of a walk back to its place. [] if there is none.
  */
 function pocketWay(
   world: World,
@@ -1041,6 +1132,7 @@ function pocketWay(
       if (from.has(t) || !inPocket(world, pack.pocket, x, y)) continue;
       const end = through !== undefined && through.x === x && through.y === y;
       if (!end && blockerAt(world, x, y, actor)) continue;
+      if (tooClose(world, actor, x, y)) continue;
       from.set(t, tileAt(atlas, here.x, here.y));
       queue.push({ x, y });
     }

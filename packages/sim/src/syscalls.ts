@@ -70,7 +70,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "action",
     args: 2,
     about:
-      "Walk to tile (x, y), round anyone in the way; if it is taken or cut off, as near as possible. A way round more than 8 steps longer is taken only after a move got nowhere (`stalled` above 0).",
+      "Walk to tile (x, y), round anyone in the way; if it is taken or cut off, as near as possible. A way round more than 8 steps longer is taken only after a move got nowhere (`stalled` above 0). Out on a landing a citizen passes no tile beside a monster, and sent to a monster's tile stops two steps from it, where its blow reaches it.",
   },
   {
     id: 9,
