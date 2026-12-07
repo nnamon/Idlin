@@ -148,6 +148,10 @@ export class WorldScene {
   /** When the city last lifted off, on the sim's clock, if this scene saw it. */
   private lifted = Number.NEGATIVE_INFINITY;
   private transitTags: LiveTags | null = null;
+  private readonly transitCover = new Set<number>();
+  private outlineTick = Number.NEGATIVE_INFINITY;
+  private outlinePrevious = new Map<number, { touched: boolean; shown: boolean }>();
+  private outlineCurrent = new Map<number, { touched: boolean; shown: boolean }>();
   private lastShot: Shot = "none";
 
   constructor() {
@@ -215,11 +219,13 @@ export class WorldScene {
       city: (t) => {
         const pose = this.cityPose(t);
         const e = this.pulled(stop, t);
-        const size = lerp(this.aboardSize(), land.sizes.citizen, e);
+        const size = (this.aboardSize() * this.landingView(stop, t).T) / TRANSIT_TILE;
         return {
           ...pose,
           rampSide: land.rampSide,
           detail: 1 - e,
+          headPullback: 1 - this.pulled(stop, Math.floor(t / TICK + 1e-6) * TICK),
+          outline: (id, covered) => this.deckOutline(t, id, covered),
           size,
           crew: this.crew(t),
           works: this.works(t),
@@ -242,6 +248,12 @@ export class WorldScene {
       lettering: (t) => {
         const e = this.pulled(stop, t);
         return e <= 0.001 || e >= 0.999 ? 1 : clamp(Math.abs(e - 0.5) * 2 - 0.6) / 0.4;
+      },
+      deckNames: (t) => {
+        const e = this.pulled(stop, t);
+        if (e <= 0.001) return "deck";
+        if (e < 0.999) return "moving";
+        return Math.max(0, Math.floor((t - stop.plant - REVEALED) / 5));
       },
       corners: (t) => this.corners(t),
     };
@@ -447,6 +459,27 @@ export class WorldScene {
     };
   }
 
+  /** Decide the outline once per tick. A brief touch keeps it through the next tick. */
+  private deckOutline(t: number, id: number, covered: boolean): boolean {
+    const tick = Math.floor(t / TICK + 1e-6);
+    if (tick !== this.outlineTick) {
+      const previous = this.outlinePrevious;
+      this.outlinePrevious = this.outlineCurrent;
+      this.outlineCurrent = previous;
+      this.outlineCurrent.clear();
+      if (tick !== this.outlineTick + 1) this.outlinePrevious.clear();
+      this.outlineTick = tick;
+    }
+    const current = this.outlineCurrent.get(id);
+    if (current) {
+      current.touched ||= covered;
+      return current.shown;
+    }
+    const shown = covered || this.outlinePrevious.get(id)?.touched === true;
+    this.outlineCurrent.set(id, { touched: covered, shown });
+    return shown;
+  }
+
   /** The transit frame's city at `t`. */
   private transitCity(t: number): TopCity {
     const size = this.aboardSize();
@@ -458,6 +491,7 @@ export class WorldScene {
       ...this.cityPose(t),
       rampSide: 1,
       detail: 1,
+      outline: (id, covered) => this.deckOutline(t, id, covered),
       size,
       crew: this.crew(t),
       works: this.works(t),
@@ -467,7 +501,7 @@ export class WorldScene {
 
   /** The tags aboard in transit, laid out once a drawn frame, as deck.ts lays them. */
   private transitAsk(t: number): TagAsk {
-    return transitTagAsk(this.transitCity(t), this.corners(t));
+    return transitTagAsk(this.transitCity(t), this.corners(t), this.transitCover);
   }
 
   /** Draws the world as it is at `t`. */
@@ -482,10 +516,12 @@ export class WorldScene {
       if (this.lastShot !== "transit" || !this.transitTags)
         this.transitTags = new LiveTags((at) => this.transitAsk(at));
       const tags = this.transitTags;
-      tags.advance(t);
       const c = this.transitCity(t);
       drawTransitPlan(d, c.ox, c.oy, c.T, c.gait * GAIT_SECONDS * WALK_SPEED, 1);
-      drawTopCity(d, c);
+      const { aboard } = drawTopCity(d, c);
+      this.transitCover.clear();
+      for (const a of aboard) if (a.outlined) this.transitCover.add(a.look.id);
+      tags.advance(t);
       drawCorners(d, this.corners(t));
       drawPlacedTags(d, tags.get());
       drawFrameRule(d);

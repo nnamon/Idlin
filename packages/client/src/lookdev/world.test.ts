@@ -28,16 +28,15 @@ import { Draw } from "./draw.ts";
 import * as oldFigure from "./figure.ts";
 import * as sheetFigure from "./live-citizen.ts";
 import { type SiteLanding, siteLanding } from "./sitemap.ts";
-import { FRAME, tagSize } from "./stage.ts";
+import { FRAME, tagBox, tagSeen, tagSize } from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
 import { type WorldProbe, WorldScene } from "./world.ts";
 
-/** A surface that draws nothing and keeps the words lettered on it. */
-function recorder(): Surface & { words: Set<string> } {
-  const words = new Set<string>();
-  return {
+/** Count each run of lettering once, including names with a paper halo. */
+function recorder() {
+  const words = new Map<string, number>();
+  const surface: Surface = {
     kind: "canvas",
-    words,
     vertices: 0,
     begin() {},
     anchor() {},
@@ -47,13 +46,15 @@ function recorder(): Surface & { words: Set<string> } {
     hatch() {},
     layer: (_name: string, _key: string, paint: () => void) => paint(),
     keep: (_name: string, _key: readonly number[], draw: () => void) => draw(),
-    text(_face: Face, _size: number, s: string) {
-      words.add(s);
+    text(_face: Face, _size: number, s: string, _x, _y, _rot, rgb) {
+      if (rgb !== draw.ground) words.set(s, (words.get(s) ?? 0) + 1);
     },
     paper() {},
     end() {},
     finish() {},
   };
+  const draw = new Draw(surface);
+  return { draw, words };
 }
 
 const programs = shippedPrograms();
@@ -66,7 +67,7 @@ const crowd = readFileSync(
 interface Seen {
   tick: number;
   probe: WorldProbe;
-  words: Set<string>;
+  words: Map<string, number>;
   citizens: {
     id: number;
     name: string;
@@ -88,15 +89,48 @@ interface Seen {
   /** The swarms on the plate, by pack id, and the plate's count of kills. */
   swarms: number[];
   kills: number | null;
-  figures: { id: number; aboard: boolean; cover: boolean; x: number; y: number; size: number }[];
+  figures: {
+    id: number;
+    aboard: boolean;
+    cover: boolean;
+    x: number;
+    y: number;
+    size: number;
+    head: ReturnType<typeof sheetFigure.figureHead>;
+  }[];
   oldFigures: number;
 }
 
 const seen = new Map<number, Seen>();
 const scene = new WorldScene();
+const coverEdge: boolean[][] = [];
+const CROSSING_TICKS = [2070, 2071, 2072, 2073, 2074, 2075, 2076, 2077, 2078, 2079] as const;
 /** The moments looked at, in ticks from the first 0:00. */
 const AT = [
-  1200, 1500, 1800, 1840, 1880, 2600, 3000, 3300, 5800, 7020, 7270, 7290, 7310, 9610,
+  1200,
+  1214,
+  1216,
+  1223,
+  1423,
+  1500,
+  1800,
+  1840,
+  1841,
+  1842,
+  1856,
+  1862,
+  1880,
+  1910,
+  ...CROSSING_TICKS,
+  2600,
+  3000,
+  3300,
+  5800,
+  7020,
+  7270,
+  7290,
+  7310,
+  9610,
 ] as const;
 
 /** Whether a citizen is on the ramp, or stepping onto it or off it. */
@@ -170,13 +204,28 @@ beforeAll(() => {
         scene.take(readMessage(tickMessage(world, events), null, programs));
       if (watched) watchRamp(world, watched);
       else lastFeet = null;
-      if (world.tick > at - 10)
-        for (const k of [0, 1, 2]) scene.draw(new Draw(recorder()), (world.tick + k / 3) / 10);
+      if (world.tick >= 1421 && world.tick <= 1423) {
+        const samples: boolean[] = [];
+        const sheet = vi.spyOn(sheetFigure, "drawLiveCitizen");
+        for (let k = 0; k < 6; k++) {
+          sheet.mockClear();
+          scene.draw(recorder().draw, (world.tick + k / 6) / 10);
+          samples.push(
+            sheet.mock.calls.some(
+              ([, look, , , , , cover]) => look.name === "SirNapsAlot" && cover,
+            ),
+          );
+        }
+        sheet.mockRestore();
+        coverEdge.push(samples);
+      } else if (world.tick > at - 10) {
+        for (const k of [0, 1, 2]) scene.draw(recorder().draw, (world.tick + k / 3) / 10);
+      }
     }
     const surface = recorder();
     const old = vi.spyOn(oldFigure, "drawCitizen");
     const sheet = vi.spyOn(sheetFigure, "drawLiveCitizen");
-    scene.draw(new Draw(surface), at / 10);
+    scene.draw(surface.draw, at / 10);
     const figures = sheet.mock.calls.map(([, look, art, x, y, size, cover]) => ({
       x,
       y,
@@ -184,6 +233,7 @@ beforeAll(() => {
       id: look.id,
       aboard: art.aboard === true,
       cover: cover === true,
+      head: sheetFigure.figureHead(look, art, x, y, size),
     }));
     const oldFigures = old.mock.calls.length;
     old.mockRestore();
@@ -243,6 +293,124 @@ describe("the live viewer", () => {
       );
     expect([...seen.values()].flatMap((s) => s.figures).some((f) => f.cover)).toBe(true);
     expect([...seen.values()].every((s) => s.oldFigures === 0)).toBe(true);
+  });
+
+  it("keeps a citizen's sheet outline at the same feet through room cover", () => {
+    const named = (tick: (typeof AT)[number], name: string) => {
+      const frame = at(tick);
+      const id = frame.citizens.find((citizen) => citizen.name === name)?.id;
+      return frame.figures.filter((figure) => figure.id === id);
+    };
+    const before = named(1200, "OatmilkOtis");
+    const [ordinary, outline] = named(1214, "OatmilkOtis");
+    expect(before.map((figure) => figure.cover)).toEqual([false]);
+    expect(outline).toEqual({ ...ordinary, cover: true });
+    expect(at(1214).words.has("OatmilkOtis")).toBe(true);
+    expect(at(1216).words.has("OatmilkOtis")).toBe(true);
+    expect(at(1223).words.has("OatmilkOtis")).toBe(true);
+    expect(named(1214, "moss_and_mud").map((figure) => figure.cover)).toEqual([false, true]);
+    expect(named(1214, "quietkoala").map((figure) => figure.cover)).toEqual([false]);
+    expect(named(1500, "OatmilkOtis").map((figure) => figure.cover)).toEqual([false]);
+  });
+
+  it("hands a deck name to the wide column after the same citizen becomes a head", () => {
+    const name = "OatmilkOtis";
+    const id = at(1800).citizens.find((citizen) => citizen.name === name)?.id;
+    const figure = (tick: 1841 | 1842) => at(tick).figures.find((person) => person.id === id);
+    const head = (tick: 1841 | 1842) =>
+      at(tick).probe.landing?.citizens.find((person) => person.key === 1000 + (id ?? -1))?.box;
+    expect(at(1800).words.get(name)).toBe(1);
+    expect(at(1841).words.get(name) ?? 0).toBe(0);
+    expect(at(1842).words.get(name) ?? 0).toBe(0);
+    expect(figure(1841)?.aboard).toBe(false);
+    expect(figure(1842)?.aboard).toBe(true);
+    expect(Math.abs((head(1841)?.[1] ?? 0) - (head(1842)?.[1] ?? 0))).toBeLessThan(18);
+    const wide = at(1862);
+    const tag = wide.probe.tags.find((label) => label.name === name);
+    expect(wide.words.get(name)).toBe(1);
+    expect(at(1910).words.get(name)).toBe(1);
+    expect(tag).toMatchObject({ column: true, size: tagSize() });
+    expect(tag?.x).toBeGreaterThan((tag?.cx ?? 0) + 100);
+    const headBox = wide.figures.find((person) => person.id === id)?.head;
+    if (!headBox) throw new Error("Missing OatmilkOtis's head");
+    expect(tag?.x).toBeCloseTo((headBox[0] + headBox[2]) / 2);
+    expect(tag?.y).toBeCloseTo((headBox[1] + headBox[3]) / 2);
+  });
+
+  it("keeps the cap and crest clear of other heads during and after the pullback", () => {
+    for (const tick of [1856, 1862, 1910] as const) {
+      const { citizens, figures } = at(tick);
+      const aboard = figures.filter((figure) => figure.aboard && !figure.cover);
+      for (const name of ["OatmilkOtis", "tinytoaster"]) {
+        const id = citizens.find((citizen) => citizen.name === name)?.id;
+        const head = aboard.find((figure) => figure.id === id)?.head;
+        if (!head) throw new Error(`Missing ${name}'s head at ${tick}`);
+        for (const other of aboard) {
+          if (other.id === id) continue;
+          const [x0, y0, x1, y1] = other.head;
+          // The projected head box includes 2 px around the sheet.
+          expect(
+            head[0] + 2 < x1 - 2 &&
+              head[2] - 2 > x0 + 2 &&
+              head[1] + 2 < y1 - 2 &&
+              head[3] - 2 > y0 + 2,
+            `${name} at ${tick} next to ${citizens.find((c) => c.id === other.id)?.name}`,
+          ).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("holds the deck outline across the edge of room cover at 60 fps", () => {
+    expect(coverEdge).toHaveLength(3);
+    for (const samples of coverEdge) expect(new Set(samples).size).toBe(1);
+    expect(coverEdge[1]).toEqual(Array(6).fill(true));
+    expect(coverEdge[2]).toEqual(Array(6).fill(true));
+  });
+
+  it("keeps the returning wide column off a citizen crossing it", () => {
+    for (const tick of CROSSING_TICKS) {
+      const { probe, words } = at(tick);
+      const tag = probe.tags.find((label) => label.column && label.name === "pixel_pete");
+      expect(tag, `tick ${tick}`).toBeDefined();
+      if (!tag) continue;
+      expect(words.get(tag.name)).toBe(1);
+      const [x0, y0, x1, y1] = tagBox(tag.cx, tag.base, tag.w, tag.size);
+      for (const person of probe.landing?.citizens ?? []) {
+        if (!person.outside) continue;
+        const [a, b, c, d] = person.box as [number, number, number, number];
+        expect(x0 < c && x1 > a && y0 < d && y1 > b, `tick ${tick}`).toBe(false);
+      }
+    }
+  });
+
+  it("keeps ground names when their actor IDs start above one thousand", () => {
+    const world = createCity(1, programs);
+    world.nextActorId = 1000;
+    const chat = new Chat({ crowd: parseCrowd(crowd), start: world.tick });
+    const scene = new WorldScene();
+    const surface = recorder();
+    while (world.tick < 2600) {
+      const events = step(world, chat.take(world.tick));
+      if (world.tick < 2580) continue;
+      scene.take(readMessage(tickMessage(world, events), null, programs));
+      surface.words.clear();
+      scene.draw(surface.draw, world.tick / 10);
+    }
+    const probe = scene.probe(260);
+    expect(probe.out).toHaveLength(13);
+    const names = new Map(world.actors.map((actor) => [actor.id, actor.name]));
+    let drawn = 0;
+    for (const { id } of probe.out) {
+      const name = names.get(id) as string;
+      expect(id).toBeGreaterThanOrEqual(1000);
+      const tag = probe.tags.find((tag) => tag.key === id);
+      expect(tag?.name).toBe(name);
+      if (!tag || tagSeen(tag) <= 0.01) continue;
+      expect(surface.words.get(name), name).toBe(1);
+      drawn++;
+    }
+    expect(drawn).toBeGreaterThan(probe.out.length / 2);
   });
 
   it("outlines the fighter behind the transit mast at the same feet", () => {

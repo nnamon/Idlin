@@ -547,6 +547,10 @@ export interface TopCity {
    * lantern glass. The hull's near side and the legs are drawn as always.
    */
   wide?: boolean;
+  /** Deck detail on the simulation tick, so the head and collar take over on a tick. */
+  headPullback?: number;
+  /** Holds the live viewer's outline through a brief change at a cover edge. */
+  outline?(id: number, covered: boolean): boolean;
   /** More things aboard (boarders, crates), sorted with the crew by hull y. */
   more?: (
     P: (x: number, y: number, z: number) => [number, number],
@@ -555,21 +559,80 @@ export interface TopCity {
 }
 
 /** Shared by the deck painter and the name anchors. */
-export function crewDrawing(c: TopCity, member: Crew) {
+function crewDrawing(c: TopCity, member: Crew) {
   const sp = member.station;
   const spot100: Spot = { ...sp, x: sp.x * 100, y: sp.y * 100, range: sp.range * 100 };
   const placed = poseAt(spot100, member.look.id, c.t);
   const working = member.pose ? null : workSpot(sp.act, sp.face, c.size, c.T);
   const p = member.pose ?? (working ? workPose(sp.act, sp.face, member.look.id, c.t) : placed.p);
-  const aboard = c.detail <= 0.001 && member.look.sheetKit !== undefined;
+  const aboard =
+    (c.headPullback === undefined ? c.detail <= 0.001 : c.headPullback <= 0.25) &&
+    member.look.sheetKit !== undefined;
   const duty = sp.act !== "idle" && sp.act !== "pace";
+  const art = deckFigure(member.look, p, duty, aboard);
+  let rise = 0;
+  if (aboard && c.headPullback !== undefined && c.detail > 0.06) {
+    // Start the small head in the full figure's head and bring it down to the rail.
+    const full = figureHead(member.look, deckFigure(member.look, p, duty, false), 0, 0, c.size);
+    const small = figureHead(member.look, art, 0, 0, LANDED_HEAD_SIZE);
+    rise = ((small[1] + small[3] - full[1] - full[3]) / 2) * smooth(0.06, 0.25, c.detail);
+  }
   return {
     hx: working ? working[0] : placed.x / 100,
     hy: working ? working[1] : sp.y,
     p,
-    art: deckFigure(member.look, p, duty, aboard),
+    art,
+    rise,
     size: aboard ? LANDED_HEAD_SIZE : c.size,
   };
+}
+
+/** The painter and labels share these screen positions. As the deck gets small,
+ * separate intersecting heads locally around their projected deck places. */
+export function crewDrawings(
+  c: TopCity,
+  H = hullRide(c.t, c.gait, c.walk, c.settle).belly + HULL_DEEP,
+) {
+  const crew = c.crew.map((member) => {
+    const { hx, hy, p, art, rise, size } = crewDrawing(c, member);
+    const x = c.ox + hx * c.T;
+    const y = c.oy + hy * BACK * c.T - (H + member.station.z) * UP * c.T - rise;
+    return { member, x, y, deckY: y, hy, p, art, size };
+  });
+  const spread = (1 - smooth(0.25, 0.52, c.detail)) * (1 - smooth(0, 0.8, c.ramp));
+  if (c.headPullback === undefined || spread === 0 || crew.length > 40) return crew;
+  const onDeck = crew.filter((person) => person.member.station.z <= 0);
+  if (onDeck.length < 2) return crew;
+
+  // Give the rows nearest the closed ramp more depth within the deck. Once
+  // the ramp lowers, return to the unshifted feet used by the crossing.
+  for (const person of onDeck) {
+    const depth = clamp((person.hy * c.rampSide + 3.2) / 6.4);
+    person.y += (depth ** 3 - depth) * 6.4 * BACK * c.T * c.rampSide * spread;
+  }
+  const heads = onDeck.map((person) => {
+    const { member, art, x, y, size } = person;
+    const [x0, y0, x1, y1] = figureHead(member.look, art, x, y, size);
+    return { person, x0, y0, x1, y1, dx: 0 };
+  });
+  // Open space along a row for a cap or crest that still meets its neighbour.
+  // Order by the deck positions: sheet poses can move a head across its feet.
+  heads.sort(
+    (a, b) => a.person.x - b.person.x || a.person.member.look.id - b.person.member.look.id,
+  );
+  for (let pass = 0; pass < 18; pass++)
+    for (const [i, a] of heads.entries())
+      for (let j = i + 1; j < heads.length; j++) {
+        const b = heads[j] as (typeof heads)[number];
+        const vertical = Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0);
+        const across = a.x1 + a.dx - b.x0 - b.dx;
+        if (vertical <= -2 || across <= 0) continue;
+        const move = (across / 2) * smooth(-2, 0, vertical);
+        a.dx -= move;
+        b.dx += move;
+      }
+  for (const { person, dx } of heads) person.x += dx * spread;
+  return crew;
 }
 
 export interface CityDrawn {
@@ -1069,6 +1132,13 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     landmark?: boolean;
   }
   const items: Item[] = [];
+  const cover: number[][] = [];
+  // Use the very polygons the painter puts over the deck. Each citizen remembers
+  // how many of these had already been drawn when it was painted.
+  const solid = (points: number[], style: Parameters<Draw["body"]>[1]): void => {
+    if (!c.raidCrew) cover.push(points.slice());
+    d.body(points, style);
+  };
   const wallH = lerp(0.35, 0.9, k);
   const floor = (box: readonly number[], rgb: number, alpha: number): void => {
     const [x0, y0, x1, y1] = box as [number, number, number, number];
@@ -1142,7 +1212,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         const at = P(x1, y0, H + farH);
         const bt = P(x0, y0, H + farH);
         if (!open) {
-          d.body([a[0], a[1], b[0], b[1], at[0], at[1], bt[0], bt[1]], {
+          solid([a[0], a[1], b[0], b[1], at[0], at[1], bt[0], bt[1]], {
             smooth: false,
             wash: TIMBER,
             washAlpha: 0.85,
@@ -1175,7 +1245,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
             bt[0],
             bt[1] - 0.1 * BACK * T,
           ];
-          d.body(cap, {
+          solid(cap, {
             smooth: false,
             wash: shade(TIMBER, 0.2),
             washAlpha: 0.9,
@@ -1201,7 +1271,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
           const s1 = P(x, y1, H + 0.35);
           const s2 = P(x, y1, H);
           const s3 = P(x, y0, H);
-          d.body([s0[0], s0[1], s1[0], s1[1], s2[0], s2[1], s3[0], s3[1]], {
+          solid([s0[0], s0[1], s1[0], s1[1], s2[0], s2[1], s3[0], s3[1]], {
             smooth: false,
             wash: shade(TIMBER, 0.15),
             washAlpha: 0.8,
@@ -1218,7 +1288,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         const b = P(x1, y1, H);
         const at = P(x1, y1, H + 0.12);
         const bt = P(x0, y1, H + 0.12);
-        d.body([a[0], a[1], b[0], b[1], at[0], at[1], bt[0], bt[1]], {
+        solid([a[0], a[1], b[0], b[1], at[0], at[1], bt[0], bt[1]], {
           smooth: false,
           wash: TIMBER,
           washAlpha: 0.9,
@@ -1265,7 +1335,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         ...P(-6.35, 0.05, H),
         ...P(-6.35, 0.05, top),
       ];
-      d.body(body, { smooth: false, wash: BRASS, washAlpha: 0.85, weight: CONTOUR, seed: 822 });
+      solid(body, { smooth: false, wash: BRASS, washAlpha: 0.85, weight: CONTOUR, seed: 822 });
       const faceTop = [
         ...P(-6.35, -1.3, top),
         ...P(-4.45, -1.3, top),
@@ -1309,7 +1379,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       // The flywheel, turning, with its belt to the boiler.
       const [wx, wy] = P(-4.45, 1.25, H + 0.5);
       const r = 0.55 * T;
-      d.body(d.round(wx, wy, r * 0.35, r, 14), {
+      solid(d.round(wx, wy, r * 0.35, r, 14), {
         wash: IRON,
         washAlpha: 0.8,
         weight: CONTOUR,
@@ -1342,7 +1412,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     const b = P(hx + 0.55, y0, H + wallH * 0.55);
     const cc = P(hx + 0.22, y0, H + wallH + 0.55 * k + 0.15);
     const dd = P(hx - 0.22, y0, H + wallH + 0.55 * k + 0.15);
-    d.body([a[0], a[1], b[0], b[1], cc[0], cc[1], dd[0], dd[1]], {
+    solid([a[0], a[1], b[0], b[1], cc[0], cc[1], dd[0], dd[1]], {
       smooth: false,
       wash: OXIDE,
       washAlpha: 0.85,
@@ -1405,14 +1475,14 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       // The anvil on its block: a horn to one side, a flat face, a waist.
       const [ax, ay] = P(ANVIL.x, ANVIL.y, H + ANVIL.z);
       const u = 1.35;
-      d.body(d.box(ax - 0.16 * T, ay + 0.26 * T * u, ax + 0.16 * T, ay + 0.5 * T * u), {
+      solid(d.box(ax - 0.16 * T, ay + 0.26 * T * u, ax + 0.16 * T, ay + 0.5 * T * u), {
         smooth: false,
         wash: TIMBER,
         washAlpha: 0.95,
         weight: FORM,
         seed: 844,
       });
-      d.body(
+      solid(
         [
           ax - 0.42 * T * u,
           ay - 0.02 * T * u,
@@ -1533,7 +1603,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         const b = P(-1.45, hy - 0.15, H + 0.55);
         const m = P(-2.4, hy + swing, H + 0.22);
         if (i === 1 && k < 0.5) return;
-        d.body(
+        solid(
           [
             a[0],
             a[1],
@@ -1585,7 +1655,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     y: -1.9,
     draw: () => {
       const [gx, gy] = P(2.4, -1.95, H + 0.4);
-      d.body(d.box(gx - 0.42 * T, gy - 0.18 * T, gx + 0.42 * T, gy + 0.22 * T), {
+      solid(d.box(gx - 0.42 * T, gy - 0.18 * T, gx + 0.42 * T, gy + 0.22 * T), {
         smooth: false,
         wash: 0x6d5e52,
         washAlpha: 0.92,
@@ -1641,7 +1711,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     y: -0.75,
     draw: () => {
       const tb = poly([3.05, -1.25, 4.0, -1.25, 4.0, -0.55, 3.05, -0.55], H + 0.3);
-      d.body(tb, { smooth: false, wash: TIMBER, washAlpha: 0.95, weight: FORM, seed: 885 });
+      solid(tb, { smooth: false, wash: TIMBER, washAlpha: 0.95, weight: FORM, seed: 885 });
       d.strength = strength * fine;
       const [bx, by] = P(3.3, -0.9, H + 0.3);
       d.body(d.round(bx, by, 0.12 * T, 0.07 * T, 7), { wash: PAPER, weight: HAIR, seed: 886 });
@@ -1686,7 +1756,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     y: 1.95,
     draw: () => {
       const ct = poly([2.0, 1.1, 3.75, 1.1, 3.75, 2.2, 2.0, 2.2], H + 0.3);
-      d.body(ct, { smooth: false, wash: TIMBER, washAlpha: 0.9, weight: FORM, seed: 900 });
+      solid(ct, { smooth: false, wash: TIMBER, washAlpha: 0.9, weight: FORM, seed: 900 });
       const mp = poly([2.15, 1.22, 3.55, 1.18, 3.6, 2.08, 2.2, 2.05], H + 0.31);
       d.body(mp, { smooth: false, wash: PAPER, washAlpha: 1, weight: HAIR, seed: 901 });
       d.strength = strength * fine;
@@ -1784,7 +1854,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       y: -0.25,
       draw: () => {
         const [cx, cy] = P(gx, 0, H + 0.18);
-        d.body(d.round(cx, cy, 0.5 * T, 0.4 * T, 12), {
+        solid(d.round(cx, cy, 0.5 * T, 0.4 * T, 12), {
           wash: IRON,
           washAlpha: 0.8,
           weight: CONTOUR,
@@ -1796,7 +1866,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         const ax = Math.cos(aim);
         const ay = Math.sin(aim) * BACK;
         const len = 1.15 * T;
-        d.body(
+        solid(
           [
             cx - ay * 0.12 * T,
             cy + ax * 0.12 * T - 0.1 * T,
@@ -1818,7 +1888,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     y: -1.75,
     draw: () => {
       const bt = poly([-0.55, -2.15, 0.45, -2.15, 0.45, -1.75, -0.55, -1.75], H + 0.35);
-      d.body(bt, { smooth: false, wash: TIMBER, washAlpha: 0.95, weight: CONTOUR, seed: 950 });
+      solid(bt, { smooth: false, wash: TIMBER, washAlpha: 0.95, weight: CONTOUR, seed: 950 });
       d.strength = strength * fine;
       const [vx, vy] = P(-0.3, -1.95, H + 0.35);
       d.body(d.box(vx - 0.12 * T, vy - 0.1 * T, vx + 0.12 * T, vy + 0.04 * T), {
@@ -1852,7 +1922,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       const hang = (0.5 + (works ? 0 : 0.2 * Math.sin(t * 0.9))) * UP * T;
       const swing = sway * T * 0.6;
       d.line(jx, jy, jx + swing, jy + hang, HAIR, 958);
-      d.body(d.box(jx + swing - 0.16 * T, jy + hang, jx + swing + 0.16 * T, jy + hang + 0.24 * T), {
+      solid(d.box(jx + swing - 0.16 * T, jy + hang, jx + swing + 0.16 * T, jy + hang + 0.24 * T), {
         smooth: false,
         wash: TIMBER,
         washAlpha: 0.95,
@@ -1882,7 +1952,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         d.line(tip[0], tip[1], tip[0] + swing, tip[1] + drop, FORM, 958);
         const lx = tip[0] + swing;
         const ly = tip[1] + drop;
-        d.body(d.box(lx - (K.load[0] / 2) * T, ly, lx + (K.load[0] / 2) * T, ly + K.load[1] * T), {
+        solid(d.box(lx - (K.load[0] / 2) * T, ly, lx + (K.load[0] / 2) * T, ly + K.load[1] * T), {
           smooth: false,
           wash: TIMBER,
           washAlpha: 0.95,
@@ -1907,7 +1977,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         const [cx, cy] = P(x, y, H + 0.18);
         const s = 0.24 * T;
         if (kind === 0) {
-          d.body(d.box(cx - s, cy - s * 0.8, cx + s, cy + s * 0.8), {
+          solid(d.box(cx - s, cy - s * 0.8, cx + s, cy + s * 0.8), {
             smooth: false,
             wash: TIMBER,
             washAlpha: 0.95,
@@ -1916,7 +1986,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
           });
           d.line(cx - s, cy - s * 0.8, cx + s, cy + s * 0.8, HAIR, 961);
         } else {
-          d.body(d.round(cx, cy, s * 0.85, s * 0.75, 9), {
+          solid(d.round(cx, cy, s * 0.85, s * 0.75, 9), {
             wash: 0xa8845a,
             washAlpha: 0.95,
             weight: FORM,
@@ -1932,7 +2002,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     draw: () => {
       // The winch: a drum of rope on two cheeks.
       const [wx, wy] = P(-1.05, 0.95, H + 0.25);
-      d.body(d.box(wx - 0.3 * T, wy - 0.14 * T, wx + 0.3 * T, wy + 0.14 * T), {
+      solid(d.box(wx - 0.3 * T, wy - 0.14 * T, wx + 0.3 * T, wy + 0.14 * T), {
         smooth: false,
         wash: CANVAS,
         washAlpha: 0.95,
@@ -1980,16 +2050,14 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   items.push({ y: -3.2, draw: () => railHalf(-1) });
 
   // Citizens aboard.
-  const posed: { citizen: CityDrawn["aboard"][number]; art: LiveFigure }[] = [];
-  for (const member of c.crew) {
+  const posed: { citizen: CityDrawn["aboard"][number]; art: LiveFigure; from: number }[] = [];
+  for (const { member, x: fx, y: fy, hy, p, art, size } of crewDrawings(c, H)) {
     const sp = member.station;
-    const { hx, hy, p, art, size } = crewDrawing(c, member);
     const z = H + sp.z;
     items.push({
       landmark: true,
       y: sp.z > 0 ? 0.3 : hy,
       draw: () => {
-        const [fx, fy] = P(hx, hy, z);
         if (sp.z > 0) {
           // The crow's nest: its basket's back, the lookout, its front.
           const [nx, ny] = P(MAST_AT.x, 0, z);
@@ -2031,7 +2099,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
           outlined: false,
         };
         drawn.aboard.push(citizen);
-        if (sp.z <= 0) posed.push({ citizen, art });
+        if (sp.z <= 0) posed.push({ citizen, art, from: cover.length });
       },
     });
   }
@@ -2066,6 +2134,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         d.line(m1[0], m1[1] + 0.55 * T, ax, ay, HAIR, 1001 + Math.round(x + y));
       }
       d.strength = strength;
+      // The scripted raid checks its own mast, together with boarders and blows.
+      if (!c.raidCrew) cover.push(mast);
       d.body(mast, { smooth: false, wash: TIMBER, washAlpha: 0.9, weight: CONTOUR, seed: 1005 });
       d.hatch(
         [m0[0] + 0.02 * T, m0[1], m1[0], m1[1], m1[0] + 0.08 * T, m1[1], m0[0] + 0.12 * T, m0[1]],
@@ -2185,7 +2255,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       const s0 = P(-5.85, -0.85, H + (wide ? 0.1 : 0.55));
       const s1 = P(-5.85, -0.85, H + (wide ? 2.8 : 2.2));
       const sw = (wide ? 0.34 : 0.2) * T;
-      d.body([s0[0] - sw, s0[1], s1[0] - sw, s1[1], s1[0] + sw, s1[1], s0[0] + sw, s0[1]], {
+      solid([s0[0] - sw, s0[1], s1[0] - sw, s1[1], s1[0] + sw, s1[1], s0[0] + sw, s0[1]], {
         smooth: false,
         wash: IRON,
         washAlpha: 0.95,
@@ -2294,15 +2364,21 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   for (const [i, def] of LEGS.entries())
     if (def.side > 0) drawLeg(d, joints[i] as (typeof joints)[number], T, def.side);
   // Give a covered head or body its outline at the same feet (docs/art.md, section 4).
-  const legs = nearLegShapes(c);
-  const legsAndMast = [...legs, mast];
-  for (const { citizen, art } of posed) {
-    const { look, x, y, size, sort, pose } = citizen;
+  cover.push(...nearLegShapes(c));
+  for (const { citizen, art, from } of posed) {
+    const { look, x, y, size, pose } = citizen;
     const head = figureHead(look, art, x, y, size);
     const fig = art.aboard ? head : figureBox(x, y, size, (y - head[1]) / size);
-    const shapes = !c.raidCrew && sort <= mastDepth ? legsAndMast : legs;
-    if (!legCovers(shapes, x, y, size, c.raidCrew ? undefined : head, c.raidCrew ? undefined : fig))
-      continue;
+    const shapes = cover.slice(from);
+    const covered = legCovers(
+      shapes,
+      x,
+      y,
+      size,
+      c.raidCrew ? undefined : head,
+      c.raidCrew ? undefined : fig,
+    );
+    if (!(c.outline?.(look.id, covered) ?? covered)) continue;
     citizen.outlined = true;
     if (c.raidCrew) {
       const ink = d.ink;

@@ -716,6 +716,8 @@ export interface TagWant {
   loud?: boolean;
   /** Laid out before tags of a higher rank, after called ones; 0 if not said. */
   rank?: number;
+  /** Lift directly to a free spot if the slide there would hide the tag. */
+  keepVisible?: boolean;
 }
 
 export interface PlacedTag {
@@ -735,6 +737,8 @@ export interface PlacedTag {
   size: number;
   called: boolean;
   feet: [number, number, number] | null;
+  /** Aboard names share a leader, with an individual leader and head ring when called. */
+  column?: boolean;
 }
 
 /** A tag's box, from the middle of its baseline, the halo included. */
@@ -1344,16 +1348,26 @@ export class TagLayout {
         ox += (dx / dist) * move;
         oy += (dy / dist) * move;
       }
-      // Lifted whole off a figure to somewhere else: it holds there for TAG_HOLD.
-      const lifted =
-        covered && h && Math.hypot(tx - h.ox, ty - h.oy) > 0.01 ? t : (h?.lifted ?? -99);
-      const cx = want.x + ox;
-      const base = want.y + oy - TAG_LIFT;
-      const box = tagBox(cx, base, w, size);
-      const leader = leaderOf(cx, base, size, want.x, want.y, w, feet);
+      let cx = want.x + ox;
+      let base = want.y + oy - TAG_LIFT;
+      let box = tagBox(cx, base, w, size);
+      let leader = leaderOf(cx, base, size, want.x, want.y, w, feet);
       // A tag that lies over something on its way, or has nowhere free to go, fades until it is clear.
       home = spot === 0;
-      const clear = target >= 0 && fits(...box) && leaderFree(leader);
+      let clear = target >= 0 && fits(...box) && leaderFree(leader);
+      const lift = !clear && want.keepVisible && target >= 0 && ok(target);
+      if (lift) {
+        ox = tx;
+        oy = ty;
+        cx = want.x + tx;
+        base = want.y + ty - TAG_LIFT;
+        box = at(target);
+        leader = leaderAt(target);
+        clear = true;
+      }
+      // Lifted whole off a figure to somewhere else: it holds there for TAG_HOLD.
+      const lifted =
+        lift || (covered && h && Math.hypot(tx - h.ox, ty - h.oy) > 0.01) ? t : (h?.lifted ?? -99);
       home = false;
       alpha = clear
         ? Math.min(1, alpha + (mustShow ? 0.25 : 0.15))
@@ -1367,7 +1381,7 @@ export class TagLayout {
       placed.push(box);
       if (leader && alpha > 0.45) leaders.push(...leader);
       // The spot it is going to is kept clear for it too.
-      if (dist > 0.01) boxes.add(...at(spot));
+      if (!lift && dist > 0.01) boxes.add(...at(spot));
       out.push({
         key: want.key,
         name: want.name,
@@ -1497,7 +1511,15 @@ export function drawPlacedTags(
 ): void {
   const seen = (tag: PlacedTag): number => tagSeen(tag) * alpha;
   for (const tag of tags) {
-    if (!tag.called || !tag.feet || seen(tag) <= 0.01) continue;
+    if (!tag.called || seen(tag) <= 0.01) continue;
+    if (tag.column) {
+      const ink = d.ink;
+      d.ink = tag.rgb;
+      d.curve(d.round(tag.x, tag.y, 10, 10, 18), CONTOUR, 7, true, seen(tag));
+      d.ink = ink;
+      continue;
+    }
+    if (!tag.feet) continue;
     // A ring at contour weight round the feet, as wide as the citizen is tall.
     const [fx, fy, h] = tag.feet;
     const ink = d.ink;
@@ -1512,6 +1534,7 @@ export function drawPlacedTags(
     d.ink = ink;
   }
   tags.forEach((tag, i) => {
+    if (tag.column && !tag.called) return;
     const leader = leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w, tag.feet);
     if (leader && seen(tag) > 0.01) d.line(...leader, HAIR, i + 5, seen(tag) * tag.ink);
   });

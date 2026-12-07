@@ -21,7 +21,7 @@ import {
 } from "./beasts.ts";
 import { type Fill, fillOf, type Haul, NO_HAUL } from "./citizen-sheet.ts";
 import { crewPlaces, type Place, placeBox, tagAnchor } from "./deck.ts";
-import { CONTOUR, type Draw, FORM, INK, PAPER, shade } from "./draw.ts";
+import { CONTOUR, type Draw, FORM, HAIR, INK, PAPER, shade } from "./draw.ts";
 import {
   type CitizenNow,
   type Feed,
@@ -91,6 +91,7 @@ import {
 import { BRUTE_TALL, bruteShapes, drawMonster, HOUND_TALL, houndShapes } from "./monster-sheet.ts";
 import type { Probe } from "./scenes.ts";
 import {
+  BACK,
   Boxes,
   band,
   type Corners,
@@ -119,7 +120,7 @@ import {
   UP,
 } from "./stage.ts";
 import { measure } from "./surface.ts";
-import { drawTopCity, type TopCity } from "./topcity.ts";
+import { drawTopCity, footAt, HULL_DEEP, hullRide, LEGS, type TopCity } from "./topcity.ts";
 import { type Reveal, SHOWN } from "./vale.ts";
 
 /** Sizes on a landing at its own scale, in frame pixels. */
@@ -243,6 +244,8 @@ export interface Stage {
   uniques?: Record<number, string>;
   /** How strong the lettering on the map is: it fades out and in during the camera move. */
   lettering?(t: number): number;
+  /** The deck tag mode during the camera move, then the wide column's five-second turn. */
+  deckNames?(t: number): "deck" | "moving" | number;
   /** Who gets a tag first when there are too many, by id. */
   firstTags?(t: number): number[];
   /** A pennant on a citizen's bundle, by id. */
@@ -1324,6 +1327,102 @@ export function loudness(
 }
 
 export function landingScene(s: Stage): LandingScene {
+  const deckMode = (t: number, f: Frame) => {
+    const mode = s.deckNames?.(t);
+    return typeof mode === "number" && f.scale > 1.6 ? "deck" : mode;
+  };
+  // Start with the crew on the near side, whose heads are drawn in front.
+  // Keep those turns as the crew moves about.
+  const columnOrder = new Map<number, number>();
+  const aboardColumn = (m: Moment, t: number) => {
+    const turn = deckMode(t, m.f);
+    if (typeof turn !== "number" || m.aboard.length === 0) return null;
+    const shooters = new Set(s.shooters?.(t) ?? []);
+    const called = new Set(s.called?.(t) ?? []);
+    const log = s.corners(t).log?.who;
+    const ordered = [...m.aboard].sort(
+      (a, b) => (b.deckY ?? b.y) - (a.deckY ?? a.y) || a.x - b.x || a.look.id - b.look.id,
+    );
+    for (const { look } of ordered)
+      if (!columnOrder.has(look.id)) columnOrder.set(look.id, columnOrder.size);
+    ordered.sort((a, b) => (columnOrder.get(a.look.id) ?? 0) - (columnOrder.get(b.look.id) ?? 0));
+    const priority = (a: Place): boolean =>
+      called.has(a.look.id) || shooters.has(a.look.id) || a.look.name === log;
+    const first = ordered
+      .filter(priority)
+      .sort((a, b) => Number(called.has(b.look.id)) - Number(called.has(a.look.id)));
+    const rest = ordered.filter((a) => !priority(a));
+    const group = (turn % Math.max(1, Math.ceil(rest.length / 4))) * 4;
+    const named = [...first, ...rest.slice(group, group + 4)];
+    const { f } = m;
+    const city = s.city(t);
+    const T = f.v.T * (s.cityScale ?? 1);
+    const ox = f.sx(s.land.city.x);
+    const oy = f.sy(s.land.city.y);
+    const H = hullRide(t, city.gait, city.walk, city.settle).belly + HULL_DEEP;
+    const rimX = ox - 7.5 * T;
+    const rimY = oy - H * UP * T;
+    const railY = rimY - 3 * BACK * T;
+    // A north or south ramp leaves the west side for the names. Clear the
+    // leftmost foot plate by the same gap used for a column on the map.
+    const feetX = Math.min(...LEGS.map((leg) => footAt(leg, city.gait, city.walk, city.settle).x));
+    const right = Math.min(rimX, ox + (feetX - 0.7) * T) - 12;
+    const labels = named.slice(0, 24).map((a) => {
+      const call = called.has(a.look.id);
+      const size = tagSize(call);
+      return { a, call, size, w: measure("roman", size, a.look.name) };
+    });
+    const left = right - Math.max(...labels.map((label) => label.w));
+    const baseline = railY + tagSize() * 0.78;
+    const tags = labels.map(({ a, call, size, w }, i): PlacedTag => {
+      const head = a.head ?? placeBox(a);
+      return {
+        key: 1000 + a.look.id,
+        name: a.look.name,
+        rgb: a.look.cloak,
+        x: (head[0] + head[2]) / 2,
+        y: (head[1] + head[3]) / 2,
+        cx: left + w / 2,
+        base: baseline + i * 24,
+        w,
+        size,
+        alpha: 1,
+        ink: 1,
+        called: call,
+        feet: null,
+        column: true,
+      };
+    });
+
+    // Move the column as a block past a figure crossing it. Each pair of
+    // horizontally overlapping boxes gives a forbidden vertical offset.
+    const boxes = tags.map((tag) => tagBox(tag.cx, tag.base, tag.w, tag.size));
+    const blocked: [number, number][] = [];
+    for (const [x0, y0, x1, y1] of boxes)
+      for (const {
+        figure: [fx0, fy0, fx1, fy1],
+      } of m.out)
+        if (x0 < fx1 + 2 && x1 > fx0 - 2) blocked.push([fy0 - y1 - 2, fy1 - y0 + 2]);
+
+    let shift = 0;
+    if (blocked.some(([a, b]) => a < 0 && b > 0)) {
+      blocked.sort((a, b) => a[0] - b[0]);
+      let down = 0;
+      for (const [a, b] of blocked) if (a < down && b > down) down = b;
+      blocked.sort((a, b) => b[1] - a[1]);
+      let up = 0;
+      for (const [a, b] of blocked) if (a < up && b > up) up = a;
+      const roomAbove = (boxes[0]?.[1] ?? FRAME.y0) - FRAME.y0;
+      const roomBelow = FRAME.y1 - (boxes.at(-1)?.[3] ?? FRAME.y1);
+      if (-up <= roomAbove && (-up <= down || down > roomBelow)) shift = up;
+      else if (down <= roomBelow) shift = down;
+    }
+    const ground = m.out.flatMap((o) => o.figure);
+    const placed = tags
+      .map((tag) => ({ ...tag, base: tag.base + shift }))
+      .filter((tag) => !meets(tagBox(tag.cx, tag.base, tag.w, tag.size), ground));
+    return { tags: placed, leader: [right + 3, railY + 9 + shift, rimX, rimY] as const };
+  };
   // What a moment asks of the tags.
   const ask = (t: number): TagAsk => {
     const m = momentOf(s, t);
@@ -1333,6 +1432,8 @@ export function landingScene(s: Stage): LandingScene {
     // No tag lies over a citizen, out or aboard, its own or another's.
     for (const o of m.out) taken.push(...o.figure);
     for (const a of m.aboard) taken.push(...placeBox(a));
+    for (const tag of aboardColumn(m, t)?.tags ?? [])
+      taken.push(...tagBox(tag.cx, tag.base, tag.w, tag.size));
     // A den's mound and mouth are never under a tag.
     for (const p of s.land.pockets)
       if (p.kind === "den") {
@@ -1401,9 +1502,10 @@ export function landingScene(s: Stage): LandingScene {
     // Close on the deck, as in transit: every one named with forty aboard or fewer, and with more,
     // 24 at a time, moving on every five seconds.
     const count = m.aboard.length;
+    const mode = deckMode(t, m.f);
     const close = (k: number): number => (k + Math.floor((t + 2.5) / 5) * 47) % count;
     const named =
-      m.f.scale > 1.6
+      mode === "deck" || m.f.scale > 1.6
         ? count > 40
           ? m.aboard.filter((_, k) => close(k) < 24)
           : m.aboard
@@ -1413,7 +1515,10 @@ export function landingScene(s: Stage): LandingScene {
               (_, k) => rest.length <= 4 || Math.floor(k / 4) === turn % Math.ceil(rest.length / 4),
             ),
           ];
-    if (m.aboard.length <= 40 || m.f.scale > 1.6)
+    if (
+      (mode === undefined || mode === "deck") &&
+      (count <= 40 || mode === "deck" || m.f.scale > 1.6)
+    )
       for (const a of named)
         add(
           1000 + a.look.id,
@@ -1443,6 +1548,8 @@ export function landingScene(s: Stage): LandingScene {
     const hard = [...cornerBoxes(s.corners(t)), ...m.labels];
     for (const tag of tags.get(t))
       if (tagSeen(tag) > 0) hard.push(...tagBox(tag.cx, tag.base, tag.w, tag.size));
+    for (const tag of aboardColumn(m, t)?.tags ?? [])
+      hard.push(...tagBox(tag.cx, tag.base, tag.w, tag.size));
     return { heads, figures, hard };
   });
   let drawn: () => CitizenCover[] = () => [];
@@ -1456,6 +1563,8 @@ export function landingScene(s: Stage): LandingScene {
     drewMonsters.length = 0;
     tags.advance(t);
     const m = momentOf(s, t);
+    if (deckMode(t, m.f) === "deck") columnOrder.clear();
+    const column = aboardColumn(m, t);
     const { f } = m;
     const v = f.v;
     const r = s.reveal?.(t) ?? null;
@@ -2036,7 +2145,11 @@ export function landingScene(s: Stage): LandingScene {
     drawCorners(d, corners);
     const placed = tags.get(t);
     drawPlacedTags(d, placed, lettering, rings);
-    for (const tag of placed)
+    if (column && column.tags.length > 0) {
+      d.line(...column.leader, HAIR, 5);
+      drawPlacedTags(d, column.tags, 1, rings);
+    }
+    for (const tag of [...placed, ...(column?.tags ?? [])])
       if (tagSeen(tag) * lettering > 0.01)
         marks.push({ kind: "tag", box: tagBox(tag.cx, tag.base, tag.w, tag.size), ellipse: false });
     drawFrameRule(d);
@@ -2114,7 +2227,7 @@ export function landingScene(s: Stage): LandingScene {
         ],
         // Laid out only when asked for: a tag's place depends on every frame before it.
         get tags(): readonly PlacedTag[] {
-          return tags.get(t);
+          return [...tags.get(t), ...(aboardColumn(m, t)?.tags ?? [])];
         },
         monsterPoints,
         pocketPoints: s.land.pockets.flatMap((p) => [m.f.sx(p.x), m.f.sy(p.y)]),

@@ -30,12 +30,11 @@ import {
 import {
   BELLY_WALK,
   type Crew,
-  crewDrawing,
+  crewDrawings,
   crowdStations,
   drawTopCity,
   footAt,
   HULL_DEEP,
-  hullRide,
   LEGS,
   lanternAt,
   nearLegShapes,
@@ -323,7 +322,7 @@ export const DECK_NAMED = 40;
  * included, or over the lantern. A tag moved off its owner's hat keeps off the other owners' own
  * spots and stays nearer its owner than any other figure, so a name never reads as a neighbour's.
  */
-export function transitTagAsk(c: TopCity, corners: Corners): TagAsk {
+export function transitTagAsk(c: TopCity, corners: Corners, covered?: ReadonlySet<number>): TagAsk {
   const places = crewPlaces(c);
   const taken = cornerBoxes(corners);
   const heads: number[] = [];
@@ -353,6 +352,8 @@ export function transitTagAsk(c: TopCity, corners: Corners): TagAsk {
       name: p.look.name,
       rgb: p.look.cloak,
       size: tagSize(),
+      rank: covered?.has(p.look.id) ? -1 : 0,
+      keepVisible: covered !== undefined && count <= DECK_NAMED,
     };
   });
   return {
@@ -427,6 +428,8 @@ export interface Place {
   /** 0 standing; -1 or 1 lying asleep with its head to that side. */
   lie: number;
   head?: [number, number, number, number];
+  /** Projected position before spacing heads apart in the wide view. */
+  deckY?: number;
   aboard?: boolean;
   tagY?: number;
 }
@@ -459,18 +462,12 @@ export function tagAnchor(p: Place): { x: number; y: number; feet: [number, numb
 
 /** Where everyone aboard stands on screen, without drawing: the same sums the drawing does. */
 export function crewPlaces(c: TopCity): Place[] {
-  const ride = hullRide(c.t, c.gait, c.walk, c.settle);
-  const H = ride.belly + HULL_DEEP;
-  return c.crew.map((m) => {
-    const sp = m.station;
-    const { hx, hy, p, art, size } = crewDrawing(c, m);
-    const z = H + sp.z;
-    const x = c.ox + hx * c.T;
-    const y = c.oy + hy * BACK * c.T - z * UP * c.T;
+  return crewDrawings(c).map(({ member: m, x, y, deckY, p, art, size }) => {
     return {
       look: m.look,
       x,
       y,
+      deckY,
       size,
       lie: art.drawing === "down" ? -p.face : 0,
       ...(c.raidCrew
