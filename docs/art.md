@@ -20,9 +20,9 @@ shows the same frame scaled down, and nothing is sized for one.
 
 Idlin is one engraved plate from an expedition's account of a walking city,
 tinted by hand and still being drawn. The paper is cream. Everything on it is
-laid with one pen in sepia ink, then tinted with a few thin washes that do not
-quite meet their outlines. The city is the largest and darkest drawing on the
-plate. The citizens are the only things on it filled with strong colour. A
+laid with one pen in sepia ink, then tinted with a few thin washes that meet
+their outlines. The city is the largest and darkest drawing on the plate.
+The citizens are the only things on it filled with strong colour. A
 monster is grey and black, and from the moment it has seen a citizen it is
 ringed in a red that nothing else on the plate uses. When one dies the ink it
 was drawn with spills on the ground and stays there. What is lettered on the
@@ -108,33 +108,35 @@ Five weights, and nothing in between.
 
 ### How a stroke is laid
 
-The pen lays every computed line this way. A composed drawing takes its
-pressure and wobble on its contour from 100 px, and none of it under 60 px.
-
-- A stroke has pressure: it enters thin, swells to its weight within the first
-  fifth of its length and leaves in a flick. It is drawn as a filled ribbon,
-  not a constant-width path.
-- It wobbles by at most 0.6 of its own width. The wobble is seeded by what is
-  being drawn (its id, its tile), so a thing standing still is drawn the same
-  way every frame. Lines do not shimmer.
-- A contour is closed with a small overshoot or gap at one corner, as a hand
-  leaves it. It is not a mathematically closed path.
+- The pen lays strokes as filled ribbons. An open mark at least 24 px long
+  tapers over its final 15% where it leaves a fold, grass blade or ridge.
+  Load-bearing contours keep at least 80% of their nominal width. Closed
+  contours, joints and strokes under 24 px start at full weight.
+- Mechanical edges, frame rules, text slips and shared joints have zero
+  wander. An organic contour over 60 px long may wander by up to 0.2 of
+  its line width, capped at 0.6 px, with at least 24 px between changes
+  of direction. The seed stays fixed while the geometry holds. A sheet
+  body under 60 px tall keeps its flat 2 px contour.
+- Close a filled silhouette exactly and ink a shared edge once. An open
+  line may end early or run out by up to 1 px where the material frays.
 - Curves are drawn as curves. No run of straight segments where a bank, a
   back or a blade should bend, and nothing that follows the tile grid in
   steps.
+
+The shared pen still applies the old pressure and wander to rails and
+seams. Closed curves overrun their starts, and seam ends can pass their
+joints. The ruled paper edge still wanders. These changes are on #680.
 
 ### Fills
 
 Three, and no others.
 
-- **Wash.** A flat, transparent tint with a hard dried edge. It is offset
-  from its contour by 2 to 3 px down and to the right, so a sliver of paper
-  shows on the lit side and the tint runs slightly past the line on the other.
-  Its lower right edge is one step darker, where the water pooled. No radial
-  gradients and no soft airbrushed edges. A composed drawing under 60 px lays
-  its fills exactly on their points, with no offset. From 100 px a composed
-  drawing's wash stops inside its line on the lower right (Composed drawings,
-  below).
+- **Wash.** A flat, transparent tint with a hard dried edge. Lay it on
+  its own points, with 0 px displacement on figures and kit at every size
+  and on the city. Keep shade as a separate flat shape. A large lit plane
+  may carry one drawn highlight up to 1 px wide that ends before the
+  corner. A broad terrain wash may carry a darker pooled edge up to 1 px
+  wide along its low bank. No radial gradients or soft airbrushed edges.
 - **Spot black.** Solid ink: the shade side of the city, the mass of a wood at
   night, a boss's mane, the horde. It is what gives a frame its darkest values,
   so it is spent on purpose (section 3).
@@ -143,26 +145,33 @@ Three, and no others.
 
 ### Hatching and texture
 
-- Shade is hatched in one direction over the whole plate: strokes fall from
-  upper right to lower left at about 60 degrees. By day the light comes from
+- Shade hatch falls from upper right to lower left at about 60 degrees
+  before it bends with the form. By day the light comes from
   the upper left, so shade sits on the lower right of everything. At night
   shade sits on the side away from the city's lantern.
 - Three tones only: open (strokes 6 px apart), close (3 px), and crossed (a
-  second set at right angles). Crossed hatching is kept for the city's
-  underside, elites and bosses.
-- Hatching follows form on anything round: it bends with a trunk or a hull.
-- By day nothing on the ground is hatched for tone: no open, close or
-  crossed hatching on a wood, a ridge, a rock or the ground itself, and no
-  dot screen anywhere on the plate. The hatched marks on the ground plane
-  are a ridge's hachures (section 8) and the city's shadow (section 4).
-  Tone hatching is for what stands and acts: figures, monsters and the
-  city. A composed drawing under 60 px has none: its shade is a second
-  flat shape (Composed drawings, below).
+  second set at right angles). Crossed sets show a true underside or a
+  monster's rank.
+- Hatch where shade turns a plane. The strokes bend with a trunk or hull
+  and stop where a machine changes plane. A broad flat panel carries its
+  wash alone. A body under 60 px has flat shade and zero hatch.
+- Day terrain has zero tone hatch. Ridge hachures show the fall of the
+  ground (section 8). The only hatched cast shadow on the ground is under
+  the near hull (section 4). No dot screen anywhere on the plate.
 - The red-brown hatch (`#9c3b22`) means "a blow lands here" and nothing else.
-- Paper grain is made of fibres and blotches at least 6 px across. No
-  per-pixel speckle: it reads as noise.
-- Ground marks (grass, stones, reeds) are drawn at 45% ink, in clumps with
-  bare paper between them. Nothing repeats on an even pitch.
+- Paper grain is made of fibres and blotches at least 6 px across, with
+  blank fields between them. Use half the pale-fibre contrast and half as
+  many conspicuous foxing spots as in the #674 audit frames. At full size
+  paper marks disappear before route marks.
+- Ground marks come in clumps with bare paper between them, at most 45%
+  ink. Secondary grass is 25–35% ink. Put grass at banks, ridge feet and
+  disturbed sites, with the quiet stretches of section 4 between them.
+  Keep orange flecks off ordinary ground so loot keeps its colour read.
+
+The city still uses displaced washes, hatch across panels and broad hatch
+under the hull. The paper still uses the stronger fibres and more foxing
+seen in the audit. Those changes are on #680. The live ground still has
+field-wide scatter and orange flecks (#678, #651).
 
 ### Composed drawings
 
@@ -205,13 +214,20 @@ How a composed drawing is laid goes by its height on the frame.
   silhouette. No wobble, overshoot, wash offset or hatching. Shade is a
   second flat shape a step darker, on the lower right. Nothing on the body
   is thinner than 2 px, and no limb is a single stroke.
-- **From 100 px.** The contour is 3 px and the pen's pressure and wobble return on it (How a stroke is laid), seeded by the drawing's id and its pose's name, so going back to a pose gives the same drawing. Its fills are washes laid off their line (Fills), and its shade is hatched as well (sections 5 and 6). Each fill is paper on its own points with its wash 2.4 px down and to the right, so paper shows along the upper left of every part. On the lower right the contour is pushed out by the wash's offset, so the wash stops inside its line there and the line keeps its width. A shape that lies on an earlier fill (a shade, a helm's brass trim, the mark) takes no paper. Laid this way a citizen at 120 px sits on the deck in the hull's manner (#590). Only the citizen is laid this way so far. Monsters and places are #592.
-- **Between 60 and 100 px** the contour's width, its pressure, its wobble
-  and the wash's offset go along the straight line between the two, so a
-  zoom never switches a drawing from one manner to the other in one
-  frame. Hatching comes in at 100 px as a whole part (section 5).
+- **From 100 px.** The contour is 3 px. The pressure and wander limits
+  above apply, with a stable seed from the drawing's id and pose name.
+  Lay the flat tint and flat shade on their own points. Hatch only where
+  the shade turns a plane (sections 5 and 6).
+- **Between 60 and 100 px** the contour width and any permitted pressure
+  and wander go along the straight line between the two sizes. The wash
+  stays at 0 px displacement throughout. Hatching comes in at 100 px as a
+  whole part (section 5).
 - **Light** comes from the upper left whichever way a body faces. A turn
   mirrors the whole drawing, and its shade stays on the lower right.
+
+The citizen sheet renderer still interpolates the old wash displacement
+and leaves a paper sliver on each large part. #672 brings the sheet to the
+live viewer with the wash laid on its points.
 
 ## 3. Palette
 
@@ -308,8 +324,11 @@ Night is drawn in masses. It is not the day drawing with its colours swapped.
   drawings of trees.
 - Lamplight is a wash laid in three flat steps with visible edges, like three
   passes of a brush, warm at the centre. Inside the first step the day colours
-  show. It is not a smooth radial gradient, and it does not cut a pale disc
-  out of the night.
+  show. Draw the source and clip the wash to what it lights. A wall stops
+  the wash. Some city lamps still cast round washes across the deck or wall
+  without that clipping (#680).
+- A halo belongs to a light or a mark with a rule of its own, such as a
+  lettering knockout (section 11). Leave intact objects free of cracks.
 - The city's lantern is the one large light. A citizen's carried light
   reaches about one tile, enough to show its colours and no more. When many
   stand together their lights join into one shape with one edge.
@@ -359,9 +378,9 @@ their rules and times), and the plate is a different picture in each.
   a blow about to land. Ahead of that a bruise wash (`#5a2a3a`) lies in two
   flat steps, 12% then 9%, out to about two and a half citizens (100 px).
 - Inside the black there are eyes and teeth in paper colour, thick near the
-  edge and in clusters of five to twelve with black between them, never on
-  an even pitch. Backs drawn as a field of arcs at one spacing read as
-  scales. Anything taller than a citizen
+  edge, in unevenly spaced clusters of five to twelve with black between
+  them. Space the eyes and teeth unevenly within each cluster. Gather the
+  backs in groups with gaps as well. Anything taller than a citizen
   that the black has covered still shows the top of its outline as a paper
   line at form weight, so the map can be read under the ink.
 - It is the only large black thing on a daytime plate, which is how a viewer
@@ -438,7 +457,8 @@ is up.
   shadow: a flat, hard-edged wash of `#4a4038` at 24%, about a quarter as
   long as the thing is tall. A crag throws its shadow at 18%, and a wood
   throws none. A place has its one shadow and no stain or soft patch under
-  it. The city's is at 28% with open hatching over it. No blur.
+  it. The city's is at 28%. Under the near hull only, add open hatch with
+  shorter marks fading over the inner third of the shadow. No blur.
 
 The lean is the same for every thing on the plate and does not change with
 the camera.
@@ -473,8 +493,8 @@ of value, and a thing changes plane when it wakes.
 - **Quiet ground.** At least a third of a landing's ground is quiet, in
   stretches 240 px (six citizens) wide or more. A quiet stretch has no
   mass, place, pack or path in it, and at most one clump of ground marks
-  in any 100 px square. A map where packs stand at an even spacing from
-  edge to edge has no pockets and no fights that can be found.
+  in any 100×100 px square. The live landing still scatters marks through
+  the open ground until #678.
 - **The check.** Put a peace-phase frame in greyscale and squint at it.
   The dark knots are the city and the fights, and they can be counted. If
   the dark is spread evenly over the map, the frame is wrong.
@@ -534,7 +554,7 @@ A citizen is drawn from its model sheet (section 2) at every size, with more of 
 - **The body is the coat.** With no coat: a tunic, a belt, wrapped forearms and soft boots, with a cape to the hip. A coat under item level 20: a padded jack, one leather shoulder and bracers, with a cape to the knee. From 20 to 44: mail under a surcoat open at the front, steel shoulders and greaves, with a cape to mid-shin. From 45: plate shoulders two head widths across, gauntlets, brass vambraces, tassets and greaves under the surcoat, with a cape to the ankle. Sleeves and hose are the first colour a step and two steps darker. The shoulder plate sits below the chin. The cape hangs from the shoulders behind the body, clear of the far arm, and its hem trails behind the body's movement.
 - **The weapon is the base.** Each family's three bases are three drawings. Blade: 1.5, 2 and 2.5 heads long, with a buckler, a round shield and a tall shield on the other arm. Maul: a wooden head as big as the citizen's bound in iron straps, then a third bigger in dark wood with iron faces, then banded in brass and spiked. Spear: 1.3 times the citizen's height, then 1.5 with a pennon, then a winged head. Bow: 2, 2.5 and 3.2 heads long. The third base has brass fittings.
 - **A weapon in the hand is up.** Its point or head is above the hand that holds it, standing, walking and aboard. Ready, the blade is point up and forward with its hilt at the chest, over the shield held low and forward on the far arm, so that in black the blade and the shield are two shapes. The maul is at port across the chest with its head forward of the lead shoulder. The spear is upright, its butt on the ground standing and 4 px off it at 40 px walking or limping, and is levelled only for a blow. The bow is upright in the lead hand with an arrow nocked and a quiver over the shoulder. A weapon is clear of the head and the crest by 2 px at 40 px, and no part of it is under the line of the feet. Crewing a station, the blade is in a scabbard at the hip and the others are slung across the back, head up.
-- **Colour.** The chatter's first colour fills the cape, the tunic or surcoat, and, darker, the sleeves and hose. The second fills the bandana or crest, the shield's face, the spear's pennon, and a hem band 2 px deep at 40 px along the cape and the tunic or surcoat, so a citizen in a grey or near-black colour still reads as a coloured figure. At 40 px the two together, with their shades, fill at least 40% of the figure at every step, and grey metal (steel and iron together) at most 30%. Steel is a cool grey under 20% saturation, leather is timber a step darker, and brass is the city's (`#d2a24c`). Under 60 px the cape's shade is a second flat shape a step darker, on its lower right in both facings. From 100 px the cape and the surcoat take close hatching on their shade side, and the helm's shade and the mail take open hatching.
+- **Colour.** The chatter's first colour fills the cape, the tunic or surcoat, and, darker, the sleeves and hose. The second fills the bandana or crest, the shield's face, the spear's pennon, and a hem band 2 px deep at 40 px along the cape and the tunic or surcoat, so a citizen in a grey or near-black colour still reads as a coloured figure. At 40 px the two together, with their shades, fill at least 40% of the figure at every step, and grey metal (steel and iron together) at most 30%. Steel is a cool grey under 20% saturation, leather is timber a step darker, and brass is the city's (`#d2a24c`). The flat tint and flat shade sit on their own points at every size, including on faces, feet and grips. The cape's shade is a step darker, on its lower right in both facings. From 100 px close hatching turns the shaded folds of the cape and surcoat, and open hatching turns the shaded planes of the helm and mail (section 2).
 - **Growth shows in black.** Filled black at 40 px, the hour-1, hour-10 and hour-100 citizens of slice.md section 6 can be told apart, and each fills at least a fifth more than the one before.
 - From 96 px a citizen has a brow, a jaw line and a mouth, in three drawings: calm on the idle drawings, the walk and stoop, set on a blow and a shot, and hurt on hit and down. It has a mark, one of four shapes by id (diamond, disc, cross, chevron) in the second colour, on the blade's shield (the buckler included) and on the chest of the surcoat for the other families. Its kit has lines: the blade's fuller, the spear's ridge and the bow's bindings. Plates (the shoulders, tassets, the near greave, and from 60 px the helm's brow band and cheek guard) carry their own line at every size they are drawn.
 
@@ -543,6 +563,8 @@ A citizen is drawn from its model sheet (section 2) at every size, with more of 
 Height is from the feet to the top of the head or helm. The crest stands
 above that.
 The size goes by where a citizen is. The landing's size does not change it.
+Body and weapon take zero random scale. The weapon grows with its earned
+base, and a pose holds the weapon on its hand anchor.
 
 | Size           | Where                                                                                           | Height at 1920                      | What is drawn                                                                                                                                                                                                                                                |
 | -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -635,12 +657,12 @@ the list above get drawings on the sheet as they are added.
 
 ### Crowds
 
-- No two neighbours stand in the same pose facing the same way. Idle
-  changes, facing, lean and the foot that leads a walk are offset by id, so
-  neighbours are not on the same drawing (section 9).
-- A crowd is never drawn as a grid. Where the simulation puts citizens on
-  adjacent tiles, they are drawn off-centre on their tiles and overlapped by
-  up to a third, sorted by their feet.
+- Pick stable poses and lead feet by id. Neighbours facing the same way
+  stand in different poses (section 9).
+- Draw citizens at their footing in play and sort them by their feet.
+  Vary the spacing where their footing allows it. Bodies can overlap by
+  up to a third. A resting foot and a held weapon anchor each take 0 px
+  of random travel.
 - In a crowd at far size every figure keeps its own 2 px contour, whole,
   and the nearer figure is drawn over the farther. The line between two
   capes of one colour is not thinned or left out.
@@ -808,9 +830,9 @@ flames. Flames on this plate are the lamps' and the firepot's.
   or, on a kind with a mane, from behind the mane, tallest over the
   shoulder at a quarter of the body's height, and two and a half times as
   long as it is tall or longer.
-- Its top edge is ragged, with three to five notches cut no deeper than a
-  third of the sail. It is raked back 25 degrees from the head. Nothing on
-  it points straight up.
+- Its torn top edge is drawn on the sheet with three to five notches cut
+  no deeper than a third of the sail. It is raked back 25 degrees from the
+  head. Nothing on it points straight up.
 - It is a flat red-brown wash (`#9c3b22`) inside an ink contour, with four
   to six ribs in ink running from the spine to the edge. A rib is 2 px wide
   under 100 px, as a form line on a sheet is (section 2), and form weight
@@ -833,11 +855,12 @@ A landing is full of monsters, and they are in groups.
   post, and a citizen's height of open ground, three tiles, lies between
   one pack at rest and the next ([slice.md](slice.md), section 1, Posts).
 - **No two bodies of a pack are one drawing at one offset.** Each differs
-  from the others in build or pose, and the gaps between them differ. A
-  pack's three builds on its sheet differ in outline: one drawing at 0.94,
-  1 and 1.07 of its size does not count, and bodies take no size jitter. No
-  body of pack rank or above overlaps another of its pack by more than a
-  third, and no body stands on another.
+  from the others in build or pose, and the gaps between them differ. The
+  sheet's three builds differ in outline. Rank sets the size, with zero
+  random scale and 0 px of random travel at a resting foot. No body of
+  pack rank or above overlaps another of its pack by more than a third,
+  and no body stands on another. The live viewer still uses the legacy
+  beast drawings, which can overlap in resting pairs (#492, #537).
 - **Every pocket has its pack** (section 8), and more packs walk the ground
   between pockets. On a landing with everyone out, a viewer sees monsters
   on every side of the city before seeing any single one.
@@ -930,8 +953,9 @@ first city's and the landings of both.
   with a 55% wash and are drawn before the hull, so the pairs separate. A
   foot plate lies on the ground at 0.8 with its own shadow. A leg is drawn
   as machinery: plate seams, rivets, a piston at the knee, and hatching
-  down its shade side. In transit the knees are the part of a leg that is
-  in frame (section 12), so the knee carries the most drawing.
+  where its shade side turns. Repeated fittings and plates take zero random
+  scale. In transit the knees are the part of a leg in frame (section 12),
+  so the knee carries the most drawing.
 - **The lantern mast.** It stands three and a half tiles high from the middle
   of the deck and its head is the highest thing on the plate, with the
   lantern there, a crow's nest below it and stays to the deck's corners in
@@ -1100,7 +1124,7 @@ flat wash, no glow and no blur.
 
   A shaft is 8 px wide at contour weight. A lamp is a disc of the accent
   14 px across in an ink ring. Lit, it has one flat halo of the accent at
-  30%, 40 px across, with a hard edge.
+  30%, 40 px across, with a hard edge. Clip the light to what it reaches.
 - **A lamp for each arc.** Each post holds the stretch of the foot nearest
   it, its arc, and its lamp is lit while the post is sound. Blows on an
   arc wear its post down, and when the post gives out its lamp goes dark.
@@ -1186,8 +1210,9 @@ Section 12 has the walk in ticks: the legs, the footfall and the land.
   parked.
 - Hung things (lamps, washing, hammocks and pennants) swing on the three
   ticks after a footfall and hang still on every other tick.
-- A footfall is a ring of ink strokes and two or three puffs of dust at the
-  foot (section 12). The camera does not shake.
+- A footfall sends a ring of ink strokes and two or three puffs of dust
+  outward from the foot that struck the ground (section 12). The camera
+  stays steady.
 - Parking, the hull settles between its knees over about two seconds.
   Parked, the city moves by itself only its smoke, three drawings changed
   every 5 ticks, and its pennant, two drawings changed every 7. Nothing on
@@ -1227,17 +1252,18 @@ are pieces at the figure's scale and are given in citizens.
 - **A wood** is one flat wash of the biome's growth with trees standing on
   it in elevation. It is 20 to 45 tiles long and 6 to 15 deep.
   - It has no canopy outline, no crown arcs, no trunk ticks and no line
-    round it. Its edge is the wash's own hard dried edge, a step darker
-    along the lower right (section 2), in bays and points two to four tiles
-    across. Scallops a tile across read as a cloud.
+    round it. Its edge is the wash's own hard dried edge, in bays and
+    points two to four tiles across. Scallops a tile across read as a cloud.
+    Where wash pools along its low bank, the dark edge is at most 1 px
+    wide (section 2).
   - It throws no shadow.
   - Its trees stand in clumps of three to seven over the whole wash, and no
     row runs longer than four trees. A third to a half of the wash is bare,
     in three or more patches, none of them over half the bare area, so the
     bare ground is never one lawn. Trees stand on the far edge, so their
     tops break it. A third or more of the near edge has no tree within a
-    tile of it. Neighbours differ in build, and nothing stands on an even
-    pitch.
+    tile of it. Neighbouring trees differ in build and crown. Space them
+    unevenly within each clump and leave gaps between clumps.
   - A tree is drawn at its build's own height, 20 to 36 px at landing size,
     from its kind's sheet of eight builds, at 40% ink.
   - Inside its wash a wood counts under 15% dark: pixels under 170 of 255
@@ -1274,8 +1300,9 @@ are pieces at the figure's scale and are given in citizens.
     form-weight line at 45% ink, in plan at 0.8 of their depth, uneven in
     size and spacing.
   - A path meets it on both banks. It has no bridge and no lettering.
-- **The rim** is the map's last two tiles. The washes end there and the
-  lines trail off, and nothing else is drawn in it: no peaks, no teeth.
+- **The rim** is the map's last two tiles. Washes and lines run out into
+  bare paper there. Trees, crags and other standing shapes stop before
+  those last two tiles.
 - **Places stand out from scenery.** What can be taken or fought is drawn
   with more contour than what is only terrain. Each is drawn from its model
   sheet (section 2). Sizes are against a citizen, so they hold at every
@@ -1293,8 +1320,10 @@ are pieces at the figure's scale and are given in citizens.
   patch or clearing under it.
 - **Nothing on the ground is strongly coloured** but a citizen and loot.
   Every wash on the ground, a seam's ore included, is under 35% saturation.
-- **Ground marks** lie in clumps within four tiles of a mass's edge, a
-  place or water. Elsewhere the quiet-ground limit of section 4 holds.
+- **Ground marks** gather within four tiles of a mass's edge, a place or
+  water. Put grass at banks, ridge feet and disturbed sites. Elsewhere
+  use section 4's quiet-ground limit. Section 2 gives the ink strengths.
+  Ordinary ground carries no orange flecks.
 - **Sizes about bodies are given against the citizen.** A drawing size this
   page gives in tiles that is about bodies or effects is read as half a
   citizen's height for each tile, which is what a tile was on the look
@@ -1303,10 +1332,12 @@ are pieces at the figure's scale and are given in citizens.
 - **Edges are curves.** Banks, coasts, treelines and crest lines are fitted
   through the tile data with bends no tighter than two tiles. A staircase of
   tile edges is a hard miss at sign-off.
-- **Masses before pieces.** A wood is one wash and a ridge one line, never
-  a stamp a tile. The trees and rocks on them stand in clumps and runs, not
-  one to a tile. This is also what keeps a landing readable when the view
-  is at its widest.
+- **Masses before pieces.** A wood shares one wash and a ridge has one
+  continuous crest. Trees stand in clumps and rocks mark the high points.
+  Both river banks follow the water tiles and leave the real ford open.
+  The live viewer still draws some short masses as individual stamps and
+  draws rock along the rim (#482, #535). The live river and its crossings
+  are on #678 and #587.
 - **Variation by build.** Each standing family (a kind of tree, rock, ruin)
   has at least five builds that differ in outline: height, lean, crown,
   missing limbs. A family of trees has eight. Changing only the size of one
@@ -1366,6 +1397,11 @@ the next replaces it whole. Times below are stream time. A tick is 100 ms.
   where the blow left it until those drawings are done (A blow, below, and
   section 10). A body on a held walk drawing holds its place with the
   drawing (The walk, below).
+- A resting foot and a held weapon anchor have 0 px random travel. A foot
+  lifts on a step or when a blow moves the body. Recoil comes from a shot
+  or a hit. The live viewer still draws the old citizen's idle motion from
+  the clock (#672, #564–#566). Grounding the city's feet is on #679 and
+  #568.
 - Drawings change at even intervals of 100 ms. A message that arrives late
   does not make one drawing long and the next short. How the viewer buffers
   ticks to get that is the builder's to choose.
@@ -1597,10 +1633,10 @@ soft-edged particle, no drop shadow.
 
 - **Swings.** One dry-brush stroke along the weapon's path in the citizen's
   cloak colour, wet and dark at the leading end. It tapers from its wet end
-  to under 3 px, with paper showing through its last third. Its length and
-  width fit the weapon (Sized against the figure, below). It is laid whole
-  on the contact tick, is 3 to 5 drops on the next and is gone on the third
-  (section 9, A blow).
+  to under 3 px, drying over the last third with paper showing through.
+  Its length and width fit the weapon (Sized against the figure, below).
+  It is laid whole on the contact tick, is 3 to 5 drops on the next and is
+  gone on the third (section 9, A blow).
 - **A hit** is marked by the red-brown hatch, which means "a blow lands
   here": 3 to 5 strokes across the struck body along the blow, as wide as
   the body, held for 2 ticks. A struck monster also throws 5 to 9 drops of
@@ -2156,7 +2192,9 @@ Hard:
     taller than its figure, and labels or empty ground never take more of
     the frame than the drawing they belong to. A frame that fails this
     fails the look pass, whatever else holds.
-11. The map sits back. Terrain and places at rest are at 45% ink, and in
+11. The map sits back. Places at rest have their 45% ink outlines. Terrain
+    follows the weights and ink strengths in section 8. Ground marks stay
+    at or below 45% ink (section 2). In
     the squint of a peace frame (section 4) the dark knots are the city and
     the fights.
 12. No two bodies of a pack are one drawing at one offset (section 6).
