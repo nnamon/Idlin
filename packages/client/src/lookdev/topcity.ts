@@ -326,6 +326,17 @@ function workPose(act: Act, face: number, id: number, t: number): Pose {
   });
 }
 
+/** The helm's wheel on its post in the wheelhouse, in hull tiles (the narrow frame's). */
+const HELM_WHEEL = { x: 5.65, y: 0 } as const;
+
+/**
+ * Where on the deck the part a post's holder works at arm's length stands, in hull tiles, for
+ * keeping a visitor from standing in front of it: the helm's wheel. Null for other acts.
+ */
+export function heldAt(act: Act): readonly [number, number] | null {
+  return act === "helm" ? [HELM_WHEEL.x, HELM_WHEEL.y] : null;
+}
+
 /**
  * Where on the deck the thing a worker works stands, in hull tiles, for keeping others from
  * standing in front of it: the anvil's foot, the deck under the firebox door. Null for other acts.
@@ -1631,7 +1642,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         d.dot(wx, wy, Math.max(2.2, 0.16 * T));
         return;
       }
-      const [wx, wy] = P(5.65, 0.0, H + 0.45);
+      const [wx, wy] = P(HELM_WHEEL.x, HELM_WHEEL.y, H + 0.45);
       const r = 0.42 * T;
       const thin = 0.32;
       const spoke = 0.42;
@@ -1649,7 +1660,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         );
       }
       d.dot(wx, wy, Math.max(2, 0.06 * T));
-      const [px0, py0] = P(5.65, 0.0, H);
+      const [px0, py0] = P(HELM_WHEEL.x, HELM_WHEEL.y, H);
       d.line(px0, py0, wx, wy + r * 0.6, CONTOUR, 925);
     },
   });

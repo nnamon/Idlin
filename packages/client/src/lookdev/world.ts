@@ -38,12 +38,11 @@ import { type Act, GAIT_SECONDS } from "./city.ts";
 import {
   crewPlaces,
   drawTransitPlan,
-  placeBox,
   TRANSIT_TILE,
   TRANSIT_X,
   TRANSIT_Y,
-  tagAnchor,
   transitSize,
+  transitTagAsk,
 } from "./deck.ts";
 import type { Draw } from "./draw.ts";
 import { R_HALT, R_MOVE, revealMove, revealSettle, revealView } from "./expeditions.ts";
@@ -57,26 +56,23 @@ import { type SiteLanding, siteLanding, sizeLabel } from "./sitemap.ts";
 import {
   BACK,
   type Corners,
-  cornerBoxes,
   drawCorners,
   drawFrameRule,
   drawPlacedTags,
   LiveTags,
   type PlacedTag,
-  type TagWant,
-  tagSize,
+  type TagAsk,
 } from "./stage.ts";
 import {
   type Crew,
   drawTopCity,
   HULL_DEEP,
   halfWidth,
+  heldAt,
   hullRide,
-  lanternAt,
   STATION,
   STATIONS,
   type Station,
-  stayLines,
   type TopCity,
   WALK_SPEED,
   WORK_DRAWINGS,
@@ -95,8 +91,6 @@ const REVEALED = R_MOVE[1] - R_HALT;
 const LOWER = 2;
 /** Leaving: the reveal runs backwards and the camera closes on the deck in this long from lift-off. */
 const LEAVE = 4;
-/** With more than this many aboard in transit, at most 24 are named at once. */
-const NAMED = 40;
 
 /**
  * The second of the reveal that the city and the camera are at, `since` seconds after lift-off:
@@ -454,34 +448,8 @@ export class WorldScene {
   }
 
   /** The tags aboard in transit, laid out once a drawn frame, as deck.ts lays them. */
-  private transitAsk(t: number) {
-    const c = this.transitCity(t);
-    const places = crewPlaces(c);
-    const taken = cornerBoxes(this.corners(t));
-    // No tag lies over anyone aboard, its owner included: hat to feet.
-    for (const p of places) taken.push(...placeBox(p));
-    // The lantern is never under a tag.
-    const [lx, ly] = lanternAt(c);
-    const ls = Math.max(5, 0.26 * c.T);
-    taken.push(lx - ls * 1.3, ly - ls * 1.6, lx + ls * 1.3, ly + ls * 1.3);
-    const count = places.length;
-    // With more than forty aboard, who is named moves on every five seconds.
-    const order = places.map((_, i) => i);
-    if (count > NAMED) {
-      const turn = Math.floor((t + 2.5) / 5);
-      order.sort((a, b) => ((a + turn * 47) % count) - ((b + turn * 47) % count));
-    }
-    const wants: TagWant[] = order.slice(0, count > NAMED ? 24 : count).map((i) => {
-      const p = places[i] as (typeof places)[number];
-      return {
-        key: p.look.id,
-        ...tagAnchor(p),
-        name: p.look.name,
-        rgb: p.look.cloak,
-        size: tagSize(),
-      };
-    });
-    return { wants, taken, must: count <= NAMED, lines: stayLines(c) };
+  private transitAsk(t: number): TagAsk {
+    return transitTagAsk(this.transitCity(t), this.corners(t));
   }
 
   /** Draws the world as it is at `t`. */
@@ -742,26 +710,79 @@ export function crewOf(
     const at = workedAt(p.station.act);
     return at ? [[p.station.x, p.station.y], at] : [[p.station.x, p.station.y]];
   });
-  /** Where tile (x, y)'s spot `k` is drawn, or if that is on someone at work, beside them. */
-  const clearOf = (x: number, y: number, k: number, n: number): [number, number] | null => {
-    const spot = deckPlace(x, y, city, k);
-    if (!working.some((w) => overlap(spot, w) < 1)) return null;
-    const middle = deckPlace(x, y, city, 0);
-    const near = working.filter((w) => overlap(middle, w) < 3);
-    return besidePost(x, y, city, near, n, ([px, py]) => stepAround(px, py, working));
+  // What one standing off its post also keeps clear of, though a walker may pass in front of it: the
+  // wheel the helmsman holds at arm's length.
+  const kept = [
+    ...working,
+    ...places.flatMap((p): (readonly [number, number])[] => {
+      if (watch !== "transit" || !p.atStation || !p.station) return [];
+      const at = heldAt(p.station.act);
+      return at ? [at] : [];
+    }),
+  ];
+  // Where a place stands once stepped round those at work and held inside the rail.
+  const settle = ([px, py]: readonly [number, number]): [number, number] =>
+    stepAround(px, py, working);
+  /**
+   * Whether tile (x, y)'s spot `k`, where it settles, is in the way of any of `of`: those at work
+   * and what they work, and for one standing still, the wheel as well.
+   */
+  const inTheWay = (x: number, y: number, k: number, of = kept): boolean => {
+    const spot = settle(deckPlace(x, y, city, k));
+    return of.some((w) => overlap(spot, w) < 1);
   };
+  /** A place on tile (x, y) clear of `of` near it and of the places already `taken` on it. */
+  const placeOn = (
+    x: number,
+    y: number,
+    taken: readonly (readonly [number, number])[],
+    of = kept,
+  ): [number, number] => {
+    const middle = deckPlace(x, y, city, 0);
+    const near = of.filter((w) => overlap(middle, w) < 5);
+    return besidePost(x, y, city, near, taken, settle);
+  };
+  /**
+   * Where a walker's step onto or off tile (x, y) starts or ends: its spot `k`, or if that is on
+   * someone at work, beside them, where one standing on the tile alone would be. A walker passes in
+   * front of the wheel.
+   */
+  const clearOf = (x: number, y: number, k: number): [number, number] | null =>
+    inTheWay(x, y, k, working) ? placeOn(x, y, [], working) : null;
   // The carrier's round ends at the forge on the carry end aft, the galley's forward.
   const forgeEnd = [...postsOf(size).carry].sort((p, q) => p.x - q.x)[0];
-  // Those standing still off their station and moved clear, in turn on each tile.
-  const moved = new Map<string, number>();
-  const standOff = aboard.map((a, i) => {
-    if (a.walking || a.resting || places[i]?.atStation) return null;
+  // Those standing still off their station: first those whose own spot is clear, then those moved
+  // clear of a post, each to a place on its tile that nobody before it stands on.
+  const still = aboard.map((a, i) => {
+    if (a.walking || a.resting || places[i]?.atStation) return false;
     const carrying = places[i]?.seat?.name === "hold" && a.spot < 0;
-    if (carrying && forgeEnd?.x === a.tileX && forgeEnd.y === a.tileY) return null;
+    return !(carrying && forgeEnd?.x === a.tileX && forgeEnd.y === a.tileY);
+  });
+  const taken = new Map<string, [number, number][]>();
+  const takenOn = (a: AboardNow): [number, number][] => {
     const key = `${a.tileX},${a.tileY}`;
-    const n = moved.get(key) ?? 0;
-    const at = clearOf(a.tileX, a.tileY, kOf(a), n);
-    if (at) moved.set(key, n + 1);
+    let list = taken.get(key);
+    if (!list) {
+      list = [];
+      taken.set(key, list);
+    }
+    return list;
+  };
+  const onTop = (p: readonly [number, number], q: readonly [number, number]): boolean =>
+    Math.hypot(p[0] - q[0], (p[1] - q[1]) * BACK) < 0.3;
+  const placed = aboard.map((a, i) => {
+    if (!still[i]) return false;
+    const own = settle(deckPlace(a.tileX, a.tileY, city, kOf(a)));
+    const on = takenOn(a);
+    if (inTheWay(a.tileX, a.tileY, kOf(a)) || on.some((q) => onTop(own, q))) return true;
+    on.push(own);
+    return false;
+  });
+  const standOff = aboard.map((a, i) => {
+    if (!placed[i]) return null;
+    const on = takenOn(a);
+    const at = placeOn(a.tileX, a.tileY, on);
+    on.push(settle(at));
     return at;
   });
   return aboard.map((a, i) => {
@@ -776,7 +797,7 @@ export function crewOf(
         ? [station.x, station.y]
         : atForge(x, y)
           ? [FORGE_END.x, FORGE_END.y]
-          : (clearOf(x, y, k, 0) ?? deckPlace(x, y, city, k));
+          : (clearOf(x, y, k) ?? deckPlace(x, y, city, k));
     const plain = (x: number, y: number, act: Station["act"] = "idle"): Station => ({
       x,
       y,
@@ -868,16 +889,18 @@ function stepAround(
 /**
  * Where one standing on tile (x, y) of `city` is drawn when its own spot is on someone at their
  * station or what they work (`held`, those near the tile, hull tiles): of nine places over the
- * tile, its middle, edges and corners (the sides a little past the tile's), the one nearest the
- * middle that is in nobody's way, or if none is, the least in the way; with `nth` 1 the next that
- * is not drawn on the first once both `settle`, and so on, for a second visitor.
+ * tile, its middle, edges and corners, the one nearest the middle that is in nobody's way once it
+ * `settle`s, or if none is, the least in the way; and of those, the first that does not settle on
+ * a place already `taken` on the tile. None of the nine is half a tile or more along the deck from
+ * the middle, so one is drawn over its own tile, and the places of two tiles side by side never
+ * pass each other: a step from one to the other is never drawn going the other way.
  */
 function besidePost(
   x: number,
   y: number,
   city: { width: number; height: number },
   held: readonly (readonly [number, number])[],
-  nth: number,
+  taken: readonly (readonly [number, number])[],
   settle: (p: [number, number]) => [number, number],
 ): [number, number] {
   const along = 14 / city.width;
@@ -886,28 +909,29 @@ function besidePost(
   const places: [number, number][] = [];
   for (const j of [-1, 0, 1])
     for (const i of [-1, 0, 1]) {
-      // A little past the tile's sides: a post's holder can stand near its middle.
-      const hx = clamp(cx + i * along * 0.65, -6.9, 6.6);
+      const hx = clamp(cx + i * along * 0.49, -6.9, 6.6);
       const reach = Math.max(0.2, halfWidth(hx) - 0.4);
       places.push([hx, clamp(cy + j * across * 0.5, -reach, reach)]);
     }
   const room = (p: [number, number]): number =>
     Math.min(Number.POSITIVE_INFINITY, ...held.map((h) => overlap(p, h)));
-  // Clear of all of them and nearest the tile's middle; failing that, the least in the way.
+  // Clear of all of them where it settles and nearest the tile's middle; failing that, the least in
+  // the way.
   const ranked = places
-    .map((c, i) => ({ c, i, room: room(c), off: Math.hypot(c[0] - cx, (c[1] - cy) * BACK) }))
+    .map((c, i) => ({
+      c,
+      i,
+      room: room(settle(c)),
+      off: Math.hypot(c[0] - cx, (c[1] - cy) * BACK),
+    }))
     .sort((a, b) => {
       const clear = Number(b.room >= 1) - Number(a.room >= 1);
       if (clear !== 0) return clear;
       return (a.room >= 1 ? a.off - b.off : b.room - a.room) || a.i - b.i;
     });
-  // The nth of them that is not drawn on one taken before it, where each settles (`stepAround`).
-  const taken: [number, number][] = [];
   for (const { c } of ranked) {
     const [sx, sy] = settle(c);
-    if (taken.some(([tx, ty]) => Math.hypot(sx - tx, (sy - ty) * BACK) < 0.3)) continue;
-    if (taken.length === nth) return c;
-    taken.push([sx, sy]);
+    if (!taken.some(([tx, ty]) => Math.hypot(sx - tx, (sy - ty) * BACK) < 0.3)) return c;
   }
   return (ranked[ranked.length - 1] as (typeof ranked)[number]).c;
 }

@@ -932,6 +932,12 @@ export class TagLayout {
      * is not shown, and no leader is drawn (the widened frame, docs/art.md, section 12).
      */
     near = false,
+    /**
+     * The top of every hat nearby, x, y, … With these, a tag off its own spot goes only where it is
+     * nearer its owner's hat than any of them, unless it must be shown and has nowhere else, so a
+     * name never reads as a neighbour's (docs/art.md, section 11).
+     */
+    heads: readonly number[] = [],
   ): PlacedTag[] {
     const dt = Number.isNaN(this.last) ? 0 : clamp(t - this.last, 0, 0.25);
     this.last = t;
@@ -943,6 +949,8 @@ export class TagLayout {
         taken[k + 2] as number,
         taken[k + 3] as number,
       );
+    // What was taken before any tag was laid this step.
+    const hard = heads.length > 0 ? Boxes.of(taken) : boxes;
     const softBoxes = new Boxes();
     for (let k = 0; k < soft.length; k += 4)
       softBoxes.add(
@@ -960,8 +968,11 @@ export class TagLayout {
       x0 >= FRAME.x0 + 6 && x1 <= FRAME.x1 - 6 && y0 >= FRAME.y0 + 6 && y1 <= FRAME.y1 - 6;
     // Tier 0 keeps leaders off the plate's lines and each other; tier 1 lets them cross the plate's
     // lines; tier 2 lets them cross other leaders; tier 3, for a tag that must be shown, lets it
-    // lie over a number or a label. A tag never lies on another tag or a head.
+    // lie over a number or a label. With `heads`, tier 4 lets it sit nearer another's hat than its
+    // owner's where it has a leader to its owner, and tier 5 anywhere. A tag never lies on another
+    // tag or a head.
     let tier = 0;
+    const tiers = heads.length > 0 ? 6 : 4;
     let ignoreSoft = false;
     // A new spot must have room to spare, so a head moving a little does not send the tag on again.
     let spare = 0;
@@ -980,11 +991,51 @@ export class TagLayout {
       homes.some(
         (q) => q.key !== self && x0 < q.box[2] && x1 > q.box[0] && y0 < q.box[3] && y1 > q.box[1],
       );
+    const others = new Boxes();
+    for (let k = 0; k + 1 < heads.length; k += 2)
+      others.add(
+        heads[k] as number,
+        heads[k + 1] as number,
+        heads[k] as number,
+        heads[k + 1] as number,
+      );
+    let own: readonly [number, number] | null = null;
+    /** Whether a tag's middle is nearer its owner's hat than any other, its own spot aside. */
+    const nearestOwn = (x0: number, y0: number, x1: number, y1: number): boolean => {
+      if (!own || home || tier >= 4) return true;
+      const mx = (x0 + x1) / 2;
+      const my = (y0 + y1) / 2;
+      const mine = Math.hypot(own[0] - mx, own[1] - my);
+      const a = others.all;
+      return !others.some(
+        mx - mine,
+        my - mine,
+        mx + mine,
+        my + mine,
+        (at) => Math.hypot((a[at] as number) - mx, (a[at + 1] as number) - my) < mine - 0.5,
+      );
+    };
+    /** How far a tag's middle is from its owner's hat against the nearest other hat's: under 1 is its owner's. */
+    const blur = (x0: number, y0: number, x1: number, y1: number): number => {
+      if (!own) return 0;
+      const mx = (x0 + x1) / 2;
+      const my = (y0 + y1) / 2;
+      const mine = Math.hypot(own[0] - mx, own[1] - my);
+      let other = Number.POSITIVE_INFINITY;
+      for (let k = 0; k + 1 < heads.length; k += 2) {
+        const hx = heads[k] as number;
+        const hy = heads[k + 1] as number;
+        if (Math.abs(hx - own[0]) < 0.5 && Math.abs(hy - own[1]) < 0.5) continue;
+        other = Math.min(other, Math.hypot(hx - mx, hy - my));
+      }
+      return mine / Math.max(other, 1);
+    };
     const fits = (x0: number, y0: number, x1: number, y1: number): boolean =>
       inFrame(x0, y0, x1, y1) &&
       !boxes.meets(x0 - spare, y0 - spare, x1 + spare, y1 + spare) &&
       (ignoreSoft || tier >= 3 || !softBoxes.meets(x0, y0, x1, y1)) &&
-      (home || tier >= 2 || !onHome(x0, y0, x1, y1));
+      (home || tier >= 2 || !onHome(x0, y0, x1, y1)) &&
+      nearestOwn(x0, y0, x1, y1);
     const leaderFree = (leader: [number, number, number, number] | null): boolean => {
       if (!leader || tier >= 2) return true;
       const [ax, ay, bx, by] = leader;
@@ -1017,6 +1068,7 @@ export class TagLayout {
     for (const want of order) {
       seen.add(want.key);
       self = want.key;
+      own = heads.length > 0 ? [want.x, want.y] : null;
       ignoreSoft = false;
       tier = 0;
       const size = want.size ?? TAG_SIZE;
@@ -1025,16 +1077,24 @@ export class TagLayout {
       const feet = want.feet ?? null;
       // A spot is one of SPOTS, the tag centred on it or shifted so one end is over its owner. The
       // two beside the figure are not shifted.
-      const count = (near ? 3 : SPOTS.length) * SHIFTS.length;
+      // With `heads` and the owner's feet, one more spot: just under its feet.
+      const under = !near && own && feet ? SPOTS.length : -1;
+      const count = (near ? 3 : under >= 0 ? SPOTS.length + 1 : SPOTS.length) * SHIFTS.length;
       const spotXY = (id: number): [number, number] => {
         const k = Math.floor(id / SHIFTS.length);
         const shift = SHIFTS[id % SHIFTS.length] as number;
+        if (k === under && feet)
+          return [
+            feet[0] - want.x + shift * Math.max(0, w / 2 - 18),
+            feet[1] + 4 + HALO + size * 0.78 - want.y + TAG_LIFT,
+          ];
         if ((k === 1 || k === 2) && feet) {
           const side = k === 1 ? 1 : -1;
-          // Near end 6 px from the figure, baseline level with the head.
+          // Near end 6 px from the figure, baseline level with the head: with `heads`, a fifth of
+          // the figure under its hat's top, where the face is on the deck's figures.
           return [
             side * (feet[2] * 0.32 + 6 + w / 2) + (feet[0] - want.x),
-            feet[1] - feet[2] * 0.66 - want.y + TAG_LIFT,
+            own ? feet[2] * 0.2 + TAG_LIFT : feet[1] - feet[2] * 0.66 - want.y + TAG_LIFT,
           ];
         }
         const [ox, oy] = SPOTS[k] as readonly [number, number];
@@ -1048,7 +1108,13 @@ export class TagLayout {
         const [ox, oy] = spotXY(id);
         return leaderOf(want.x + ox, want.y + oy - TAG_LIFT, size, want.x, want.y, w, feet);
       };
-      const ok = (id: number): boolean => fits(...at(id)) && leaderFree(leaderAt(id));
+      const ok = (id: number): boolean => {
+        if (!fits(...at(id))) return false;
+        const leader = leaderAt(id);
+        // Nearer another's hat, it is tied to its owner by its leader or stands at its feet.
+        if (tier === 4 && own && !leader && Math.floor(id / SHIFTS.length) !== under) return false;
+        return leaderFree(leader);
+      };
       const must = mustShow || want.called === true;
       let target = -1;
       // A tag's own spot is 8 px over its owner's hat. It goes back there whenever that is free and
@@ -1079,7 +1145,8 @@ export class TagLayout {
       }
       // What each spot costs: worked out once for the tag, and only if it has to look.
       let costs: Float64Array | null = null;
-      for (tier = 0; tier < (must ? 4 : 3) && target < 0; tier++) {
+      let unclear: Float64Array | null = null;
+      for (tier = 0; tier < (must ? tiers : 3) && target < 0; tier++) {
         if (h && h.spot < count && ok(h.spot)) target = h.spot;
         else {
           // The spot with the shortest leader near where the tag is now, so a move is short; first
@@ -1093,17 +1160,26 @@ export class TagLayout {
               const l = leaderAt(id);
               const length = l ? Math.hypot(l[2] - l[0], l[3] - l[1]) : 0;
               const k = Math.floor(id / SHIFTS.length);
-              // Beside the figure, right then left, comes before any spot further off.
+              // Beside the figure, right then left, comes before any spot further off. With
+              // `heads`, over the hat with one end over it comes before those.
               costs[id] =
-                feet && (k === 1 || k === 2)
-                  ? k - 3
-                  : Math.hypot(ox - fromX, oy - fromY) * 0.5 + length + Math.abs(oy) * 0.2;
+                own && k === 0
+                  ? -10
+                  : feet && (k === 1 || k === 2)
+                    ? k - 3
+                    : Math.hypot(ox - fromX, oy - fromY) * 0.5 + length + Math.abs(oy) * 0.2;
             }
           }
+          // Once it may sit nearer another's hat, the spot that reads most clearly as its owner's.
+          if (tier >= 4 && own && !unclear) {
+            unclear = new Float64Array(count);
+            for (let id = 0; id < count; id++) unclear[id] = blur(...at(id));
+          }
+          const rank = tier >= 4 && unclear ? unclear : costs;
           for (spare = h ? 8 : 0; spare >= 0 && target < 0; spare -= 8) {
             let best = Number.POSITIVE_INFINITY;
             for (let id = 0; id < count; id++) {
-              const cost = costs[id] as number;
+              const cost = rank[id] as number;
               if (cost >= best) continue;
               if (ok(id)) {
                 best = cost;
@@ -1125,8 +1201,15 @@ export class TagLayout {
         spot = h ? h.spot : 0;
       }
       const [tx, ty] = spotXY(spot);
-      // A tag that has faded right out is not seen moving: it goes straight to its free spot.
-      const gone = !h || (h.alpha <= 0 && target >= 0);
+      // A tag that has faded right out is not seen moving: it goes straight to its free spot. With
+      // `heads`, so does one that a figure has come over where it stands, rather than fade while it
+      // slides out from under it.
+      const gone =
+        !h ||
+        (h.alpha <= 0 && target >= 0) ||
+        (own !== null &&
+          target >= 0 &&
+          hard.meets(...tagBox(want.x + h.ox, want.y + h.oy - TAG_LIFT, w, size)));
       let ox = gone ? tx : h.ox;
       let oy = gone ? ty : h.oy;
       const dx = tx - ox;
@@ -1190,6 +1273,8 @@ export interface TagAsk {
   homes?: boolean;
   /** Only the spot over the hat and the two beside the figure, with no leader. */
   near?: boolean;
+  /** The top of every hat, x, y, …: a tag moved off its spot stays nearer its owner's than any. */
+  heads?: number[];
 }
 
 /**
@@ -1230,8 +1315,8 @@ export class TagTimeline implements TagTrack {
     const want = Math.max(0, Math.floor(t * 60 + 1e-6));
     while (this.frames.length <= want) {
       const s = this.frames.length / 60;
-      const { wants, taken, must, lines, soft, homes, near } = this.at(s);
-      this.frames.push(this.layout.step(s, wants, taken, must, lines, soft, homes, near));
+      const { wants, taken, must, lines, soft, homes, near, heads } = this.at(s);
+      this.frames.push(this.layout.step(s, wants, taken, must, lines, soft, homes, near, heads));
     }
     return this.frames[want] as PlacedTag[];
   }
@@ -1253,8 +1338,8 @@ export class LiveTags implements TagTrack {
 
   advance(t: number): void {
     if (!(t > this.stepped)) return;
-    const { wants, taken, must, lines, soft, homes, near } = this.at(t);
-    this.placed = this.layout.step(t, wants, taken, must, lines, soft, homes, near);
+    const { wants, taken, must, lines, soft, homes, near, heads } = this.at(t);
+    this.placed = this.layout.step(t, wants, taken, must, lines, soft, homes, near, heads);
     this.stepped = t;
   }
 

@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { lookOf } from "./figure.ts";
 import type { AboardNow } from "./message.ts";
 import { BACK } from "./stage.ts";
-import { STATION, STATIONS, WORK_DRAWINGS, workedAt, workSpot } from "./topcity.ts";
+import { heldAt, STATION, STATIONS, WORK_DRAWINGS, workedAt, workSpot } from "./topcity.ts";
 import { crewOf, deckPlace, worksOf } from "./world.ts";
 
 const { seats } = postsOf(1);
@@ -149,6 +149,94 @@ describe("the crew at their posts", () => {
     ).map((c) => c.station);
     expect(inTheWay(crew[2], crew[1])).toBe(false);
     expect(inTheWay(crew[2], crew[0])).toBe(false);
+  });
+
+  /** How far along the deck `p` is drawn from the middle of tile column `x`, in tiles. */
+  const tilesFrom = (p: At, x: number): number => {
+    const city = cityOf(1);
+    const along = 14 / city.width;
+    return Math.abs(xy(p)[0] - (x + 0.5 - city.width / 2) * along) / along;
+  };
+
+  it("keeps one on the bow beside the fore gun on its own tile, clear of the wheel and the helmsman", () => {
+    // As in #637's 2:30 frame: brb_snacks beside the fore gun was moved to the free side of its
+    // tile, in front of the wheel, with the helmsman's hand on its hat.
+    const gun = seatOf("fore_gun", 0);
+    const hand = seatOf("fore_gun", 1);
+    const wheel = seatOf("wheel");
+    const s = seats[gun] as { x: number; y: number };
+    const w = seats[wheel] as { x: number; y: number };
+    for (const dy of [-1, 0, 1]) {
+      const crew = crewOf(
+        [
+          one(1, gun, s.x, s.y),
+          one(2, hand, s.x, s.y),
+          one(3, wheel, w.x, w.y),
+          one(4, seatOf("chart"), s.x, s.y + dy),
+        ],
+        1,
+        0,
+      ).map((c) => c.station);
+      const [, , helm, visitor] = crew;
+      expect(helm?.act).toBe("helm");
+      const at = `on the tile ${dy} from the gun's`;
+      expect(inTheWay(visitor, heldAt("helm") as readonly [number, number]), at).toBe(false);
+      expect(inTheWay(visitor, helm), at).toBe(false);
+      // Not aft past the wheel on the next tile (#648's review): the sim has it on the gun's.
+      expect(tilesFrom(visitor, s.x), at).toBeLessThan(0.5);
+    }
+  });
+
+  it("stands one on any tile on its own tile, clear of everyone at their post and what they work", () => {
+    // The whole crew at their posts, and one more standing on each deck tile in turn.
+    const crew = seats.flatMap((s, i) => (s.duty ? [one(i + 1, i, s.x, s.y)] : []));
+    const { width, height } = cityOf(1);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++) {
+        const all = crewOf([...crew, one(999, -1, x, y)], 1, 0).map((c) => c.station);
+        const visitor = all.pop();
+        // Nearer its own tile's middle than any other's, along the deck.
+        expect(tilesFrom(visitor, x), `on (${x}, ${y})`).toBeLessThan(0.5);
+        for (const post of all) {
+          // The lookout is up the mast.
+          if (post.z > 0) continue;
+          // At the two ends the hull is too narrow for a third beside a gun's two hands: there it
+          // stands as clear as its tile allows, which is beside one of them.
+          if ((x === 0 || x === width - 1) && post.act === "gunner") continue;
+          const at = `on (${x}, ${y}), by the ${post.act}`;
+          expect(inTheWay(visitor, post), at).toBe(false);
+          for (const part of [workedAt(post.act), heldAt(post.act)])
+            if (part) expect(inTheWay(visitor, part), at).toBe(false);
+        }
+      }
+  });
+
+  it("walks one between any two tiles over the tiles the sim steps it on, never going back", () => {
+    // The whole crew at their posts, and one more stepping from each deck tile to each beside it.
+    const crew = seats.flatMap((s, i) => (s.duty ? [one(i + 1, i, s.x, s.y)] : []));
+    const { width, height } = cityOf(1);
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++)
+        for (const [tx, ty] of [
+          [x + 1, y],
+          [x - 1, y],
+          [x, y + 1],
+          [x, y - 1],
+        ] as const) {
+          if (tx < 0 || ty < 0 || tx >= width || ty >= height) continue;
+          let last: number | undefined;
+          for (let i = 0; i <= 8; i++) {
+            const done = i / 8;
+            const step = { fromX: x, fromY: y, walking: true, done, face: tx < x ? -1 : 1 };
+            const walker = crewOf([...crew, one(999, -1, tx, ty, step)], 1, 0).pop()?.station;
+            const at = `(${x}, ${y}) to (${tx}, ${ty}) at ${done}`;
+            expect(tilesFrom(walker, x + (tx - x) * done), at).toBeLessThan(1);
+            const wx = walker?.x ?? 0;
+            if (last !== undefined)
+              expect((wx - last) * (tx - x), at).toBeGreaterThanOrEqual(-1e-9);
+            last = wx;
+          }
+        }
   });
 
   it("gives two visitors on one manned tile two places, both clear of the one at work", () => {

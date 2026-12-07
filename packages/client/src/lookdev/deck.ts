@@ -20,6 +20,7 @@ import {
   drawPlacedTags,
   FRAME,
   figureBox,
+  type TagAsk,
   TagTimeline,
   type TagWant,
   tagSize,
@@ -276,34 +277,7 @@ export function deckScene(count: number): Scene {
     crew,
     lantern: 0,
   });
-  const tags = new TagTimeline((t) => {
-    const c = city(t);
-    const places = crewPlaces(c);
-    const taken = cornerBoxes(corners(t));
-    // No tag lies over anyone aboard, its owner included: hat to feet.
-    for (const p of places) taken.push(...placeBox(p));
-    // The lantern is never under a tag.
-    const [lx, ly] = lanternAt(c);
-    const ls = Math.max(5, 0.26 * c.T);
-    taken.push(lx - ls * 1.3, ly - ls * 1.6, lx + ls * 1.3, ly + ls * 1.3);
-    // With more than forty aboard, who is named moves on every five seconds.
-    const order = places.map((_, i) => i);
-    if (count > 40) {
-      const turn = Math.floor((t + 2.5) / 5);
-      order.sort((a, b) => ((a + turn * 47) % count) - ((b + turn * 47) % count));
-    }
-    const wants: TagWant[] = order.slice(0, count > 40 ? 24 : count).map((i) => {
-      const p = places[i] as (typeof places)[number];
-      return {
-        key: p.look.id,
-        ...tagAnchor(p),
-        name: p.look.name,
-        rgb: p.look.cloak,
-        size: tagSize(),
-      };
-    });
-    return { wants, taken, must: count <= 40, lines: stayLines(c) };
-  });
+  const tags = new TagTimeline((t) => transitTagAsk(city(t), corners(t)));
   return {
     duration: GAIT_SECONDS * 4,
     draw(d: Draw, t: number): void {
@@ -337,6 +311,47 @@ export function deckScene(count: number): Scene {
       };
     },
   };
+}
+
+/** With more than this many aboard in transit, 24 at a time are named and who moves on. */
+export const DECK_NAMED = 40;
+
+/**
+ * What the tags aboard in transit ask at `c.t`, with the corners `corners`: one for everyone with
+ * forty or fewer aboard, 24 at a time with more. No tag lies over anyone aboard, its owner
+ * included, or over the lantern. A tag moved off its owner's hat keeps off the other owners' own
+ * spots and stays nearer its owner than any other figure, so a name never reads as a neighbour's.
+ */
+export function transitTagAsk(c: TopCity, corners: Corners): TagAsk {
+  const places = crewPlaces(c);
+  const taken = cornerBoxes(corners);
+  const heads: number[] = [];
+  for (const p of places) {
+    taken.push(...placeBox(p));
+    const { x, y } = tagAnchor(p);
+    heads.push(x, y);
+  }
+  const [lx, ly] = lanternAt(c);
+  const ls = Math.max(5, 0.26 * c.T);
+  taken.push(lx - ls * 1.3, ly - ls * 1.6, lx + ls * 1.3, ly + ls * 1.3);
+  const count = places.length;
+  // With more than forty aboard, who is named moves on every five seconds.
+  const order = places.map((_, i) => i);
+  if (count > DECK_NAMED) {
+    const turn = Math.floor((c.t + 2.5) / 5);
+    order.sort((a, b) => ((a + turn * 47) % count) - ((b + turn * 47) % count));
+  }
+  const wants: TagWant[] = order.slice(0, count > DECK_NAMED ? 24 : count).map((i) => {
+    const p = places[i] as Place;
+    return {
+      key: p.look.id,
+      ...tagAnchor(p),
+      name: p.look.name,
+      rgb: p.look.cloak,
+      size: tagSize(),
+    };
+  });
+  return { wants, taken, must: count <= DECK_NAMED, lines: stayLines(c), homes: true, heads };
 }
 
 /** What the capture records of a transit frame (the art brief on #439, section 2). */
