@@ -22,7 +22,7 @@
 // so the wash leaves it whole. Its shade is hatched from 100 px. A shape can
 // be a part of a larger size, drawn only from a height up.
 
-import { type Draw, HAIR, INK, PAPER } from "./draw.ts";
+import { CONTOUR, type Draw, FORM, HAIR, INK, PAPER } from "./draw.ts";
 import { area2, clamp, hash, len, lerp, mix, noise1, smooth } from "./geom.ts";
 
 /**
@@ -430,13 +430,14 @@ function stroke(
   seed: number,
   rgb: number,
   alpha: number,
+  points: readonly number[] = screen,
 ): void {
   if (n < 2) return;
   let length = 0;
   for (let i = 1; i < n; i++)
     length += len(
-      (screen[i * 2] as number) - (screen[i * 2 - 2] as number),
-      (screen[i * 2 + 1] as number) - (screen[i * 2 - 1] as number),
+      (points[i * 2] as number) - (points[i * 2 - 2] as number),
+      (points[i * 2 + 1] as number) - (points[i * 2 - 1] as number),
     );
   const enter = Math.min(0.2, 16 / Math.max(length, 1));
   const leave = Math.min(0.3, 22 / Math.max(length, 1));
@@ -447,14 +448,14 @@ function stroke(
   for (let i = 0; i < n; i++) {
     const a = Math.max(0, i - 1);
     const b = Math.min(n - 1, i + 1);
-    let tx = (screen[b * 2] as number) - (screen[a * 2] as number);
-    let ty = (screen[b * 2 + 1] as number) - (screen[a * 2 + 1] as number);
+    let tx = (points[b * 2] as number) - (points[a * 2] as number);
+    let ty = (points[b * 2 + 1] as number) - (points[a * 2 + 1] as number);
     const tl = len(tx, ty) || 1;
     tx /= tl;
     ty /= tl;
-    const x = screen[i * 2] as number;
-    const y = screen[i * 2 + 1] as number;
-    if (i > 0) run += len(x - (screen[i * 2 - 2] as number), y - (screen[i * 2 - 1] as number));
+    const x = points[i * 2] as number;
+    const y = points[i * 2 + 1] as number;
+    if (i > 0) run += len(x - (points[i * 2 - 2] as number), y - (points[i * 2 - 1] as number));
     let width = w;
     let off = 0;
     if (rough > 0) {
@@ -474,8 +475,8 @@ function stroke(
   }
   d.surface.strip(band, n, rgb, alpha);
   if (rough < 1) {
-    dot(d, screen[0] as number, screen[1] as number, first / 2, rgb, alpha);
-    dot(d, screen[n * 2 - 2] as number, screen[n * 2 - 1] as number, last / 2, rgb, alpha);
+    dot(d, points[0] as number, points[1] as number, first / 2, rgb, alpha);
+    dot(d, points[n * 2 - 2] as number, points[n * 2 - 1] as number, last / 2, rgb, alpha);
   }
 }
 
@@ -642,6 +643,110 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
 }
 
 const isHeadDye = (s: Shape): boolean => s.name === "bandana" || s.name.startsWith("crest");
+
+/** The part of a path facing the lantern. The winding may flip with the monster. */
+export function lanternEdge(
+  dx: number,
+  dy: number,
+  winding: number,
+  lightX: number,
+  lightY: number,
+): boolean {
+  return (dy * lightX - dx * lightY) * winding > 0.38 * Math.hypot(dx, dy);
+}
+
+const pressFill = (s: Shape): boolean => s.role === "fill" || s.role === "spot" || s.role === "eye";
+
+/** Bounds for each piece of the body, including the rounded contour. */
+export function pressedBodyBounds(
+  shapes: readonly Shape[],
+): (readonly [number, number, number, number])[] {
+  const bounds: (readonly [number, number, number, number])[] = [];
+  for (const s of shapes) {
+    if (s.face !== undefined || s.glaze || (!pressFill(s) && !s.name.startsWith("rib"))) continue;
+    let left = Infinity;
+    let right = -Infinity;
+    let top = Infinity;
+    let bottom = -Infinity;
+    const n = s.pts.length;
+    for (let i = 0; i < n; i += 2) {
+      const prev = (i + n - 2) % n;
+      const next = (i + 2) % n;
+      const x = s.pts[i] as number;
+      const y = s.pts[i + 1] as number;
+      // The Catmull-Rom span lies in the hull of its Bézier control points.
+      // Taking both tangents also bounds the straight ends and sharp corners.
+      const dx =
+        (Math.max(x, s.pts[next] as number, s.pts[prev] as number) -
+          Math.min(x, s.pts[next] as number, s.pts[prev] as number)) /
+        6;
+      const dy =
+        (Math.max(y, s.pts[next + 1] as number, s.pts[prev + 1] as number) -
+          Math.min(y, s.pts[next + 1] as number, s.pts[prev + 1] as number)) /
+        6;
+      left = Math.min(left, x - dx);
+      right = Math.max(right, x + dx);
+      top = Math.min(top, y - dy);
+      bottom = Math.max(bottom, y + dy);
+    }
+    bounds.push([(left + right) / 2, (top + bottom) / 2, (right - left) / 2, (bottom - top) / 2]);
+  }
+  return bounds;
+}
+
+/** A body in the press. Its near parts cover the light on any parts behind them. */
+export function drawPressedBody(
+  d: Draw,
+  body: Body,
+  px: number,
+  lightX: number,
+  lightY: number,
+  crest: number,
+  glint: number,
+  wash: number,
+): void {
+  const line = px > 42 ? CONTOUR : FORM;
+  for (const s of body.shapes) {
+    if (s.face !== undefined || s.glaze || (s.from !== undefined && px < s.from)) continue;
+    if (s.name.startsWith("rib") && crest !== INK) {
+      const n = toScreen(d, s, body, false);
+      stroke(d, n, HAIR, 0, body.seed, INK, d.strength);
+      continue;
+    }
+    if (!pressFill(s)) continue;
+    const n = toScreen(d, s, body, true);
+    const lit = s.role === "eye" || s.name === "teeth";
+    const colour = s.slot === "crest" ? crest : lit ? PAPER : INK;
+    d.surface.poly(screen, n, colour, d.strength * (lit ? glint : 1));
+    if (colour !== INK || s.name.startsWith("far")) continue;
+    const main = s.name === "torso" || s.name === "head" || s.name === "nearUpper";
+    if (wash > 0) {
+      // Keep the snout, shoulder and fist distinct in the dark between the lit strokes.
+      const strength = main ? 1 : s.name === "jaw" || s.name === "nearFore" ? 0.78 : 0.46;
+      d.surface.poly(screen, n, PAPER, d.strength * wash * strength);
+    }
+    if (!main && s.name !== "nearFore") continue;
+    const weight = main ? line : HAIR;
+    const alpha = d.strength * glint * (main ? 1 : 0.7);
+    const winding = Math.sign(area2(screen, n));
+    const run: number[] = [];
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      const x = screen[2 * i] as number;
+      const y = screen[2 * i + 1] as number;
+      const x1 = screen[2 * j] as number;
+      const y1 = screen[2 * j + 1] as number;
+      if (lanternEdge(x1 - x, y1 - y, winding, lightX, lightY)) {
+        if (run.length === 0) run.push(x, y);
+        run.push(x1, y1);
+      } else if (run.length > 0) {
+        stroke(d, run.length / 2, weight, 0, body.seed, PAPER, alpha, run);
+        run.length = 0;
+      }
+    }
+    if (run.length > 0) stroke(d, run.length / 2, weight, 0, body.seed, PAPER, alpha, run);
+  }
+}
 
 /**
  * One body, feet at (x, y) in local units, `px` tall on screen for `tall` sheet units, facing

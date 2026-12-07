@@ -28,12 +28,17 @@ import {
   beat,
   DIRECTIONS,
   type DropKind,
+  frontOf,
   itemName,
   kindOf,
+  landed,
+  landingFor,
   levelFor,
   type Message,
   mending,
+  NEVER,
   type PackState,
+  SIGHTING,
   SKILLS,
   STEP_TICKS,
   slotsOf,
@@ -273,6 +278,8 @@ export class MessageFeed implements Feed {
   readonly blows: Blow[] = [];
   readonly shots: Shot[] = [];
   readonly kills: Kill[] = [];
+  /** Monsters at the tick the black took them, at their last simulation footing. */
+  private readonly drowned: { id: number; kind: number; x: number; y: number }[] = [];
   readonly markers: Fray["markers"] = [];
   readonly burns: Fray["burns"] = [];
   readonly slams: Fray["slams"] = [];
@@ -333,6 +340,10 @@ export class MessageFeed implements Feed {
   /** When the last message came, on the viewer's clock. */
   get last(): number {
     return this.arrived;
+  }
+
+  drowning(t: number): readonly { id: number; kind: number; x: number; y: number }[] {
+    return t + 1e-6 >= this.arrived && t + 1e-6 < this.arrived + TICK ? this.drowned : [];
   }
 
   called(t: number): number[] {
@@ -430,16 +441,35 @@ export class MessageFeed implements Feed {
     }
     for (const k of message.knocks) this.thrown.set(k.target, at + THROWN);
     for (const b of message.blows) this.struck.set(b.target, world.tick);
-    // A monster there one tick and gone the next was killed: its ink spills where it stood. Lift-off
-    // leaves every monster behind, and across a gap in the messages (a reconnect) there is no
-    // telling who was killed, so neither spills anything.
+    // The front takes monsters at their footing before anyone moves or strikes. A monster
+    // gone on held ground joins the press. Other kills keep their combat stains.
     const lifted =
       before !== null && beat(before)?.beat === "break" && beat(world)?.beat === "transit";
-    if (before && world.tick === before.tick + 1 && !lifted)
+    this.drowned.length = 0;
+    if (before && world.tick === before.tick + 1 && !lifted) {
+      const cycle = world.cycle;
+      const tick = cycle ? world.tick - cycle.start : 0;
+      const landing =
+        cycle && world.plate && landed(cycle, world.tick) && tick >= SIGHTING
+          ? landingFor(cycle.city, cycle.landing)
+          : null;
+      const front = landing && frontOf(landing);
       for (const a of before.actors) {
         if (a.kind === ADVENTURER || byId.has(a.id)) continue;
         const x = a.x - was.x + 0.5;
         const y = a.y - was.y + 0.5;
+        const kind = drawnAs(before, a);
+        if (landing && front) {
+          const lx = a.x + landing.city.x;
+          const ly = a.y + landing.city.y;
+          if (lx >= 0 && ly >= 0 && lx < front.width && ly < front.height) {
+            const taken = front.taken[ly * front.width + lx] as number;
+            if (taken !== NEVER && taken <= tick) {
+              if (a.hp > 0) this.drowned.push({ id: a.id, kind, x, y });
+              continue;
+            }
+          }
+        }
         const hit = this.hits.findLast((h) => h.x === x && h.y === y);
         const [dx, dy] = along.get(a.id) ?? [hit?.dx ?? 1, hit?.dy ?? 0];
         this.kills.push({
@@ -448,10 +478,11 @@ export class MessageFeed implements Feed {
           y,
           dx,
           dy,
-          kind: drawnAs(before, a),
+          kind,
           seed: a.id,
         });
       }
+    }
     // Across a gap in the ticks, or a tick that went backwards (a restore), nothing that was
     // started is carried on: drop ids may have been used again.
     const next = before !== null && world.tick === before.tick + 1;

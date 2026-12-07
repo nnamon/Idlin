@@ -81,7 +81,7 @@ function massOutline(row: Row): { outline: number[]; tops: number[] } {
 
 const outlines = new Map<Row, { outline: number[]; tops: number[] }>();
 
-function drawRow(d: Draw, row: Row, r: Reveal): void {
+function drawRow(d: Draw, row: Row, r: Reveal, drowned: boolean): void {
   const base = row.base;
   const n = base.length / 2;
   const midX = base[Math.floor(n / 2) * 2] as number;
@@ -97,6 +97,12 @@ function drawRow(d: Draw, row: Row, r: Reveal): void {
   if (!made) {
     made = massOutline(row);
     outlines.set(row, made);
+  }
+  if (drowned) {
+    const ridge = made.outline.slice(0, n * 6);
+    if (row.kind === "wood") d.curve(ridge, FORM, row.seed);
+    else d.path(ridge, FORM, row.seed);
+    return;
   }
   const strength = d.strength;
   d.push();
@@ -197,7 +203,7 @@ function drawRow(d: Draw, row: Row, r: Reveal): void {
   d.strength = strength;
 }
 
-function drawThing(d: Draw, s: Standing, shown: number, flood: number): void {
+function drawThing(d: Draw, s: Standing, shown: number, flood: number, drowned: boolean): void {
   const strength = d.strength;
   const h = s.size;
   d.push();
@@ -213,27 +219,16 @@ function drawThing(d: Draw, s: Standing, shown: number, flood: number): void {
   };
   if (s.kind <= 4) {
     // A tree, in five builds: round, tall, twin, leaning, bare.
-    d.hatch(d.round(0.4, 0.06, h * 0.5, 0.15, 8), 2, INK, 0.55);
     const lean = s.kind === 3 ? 0.35 : 0;
-    // The trunk has a width, a flare at its foot and limbs that reach into the crown.
-    const trunk = [
-      -0.14,
-      0.03,
-      -0.06 + lean * 0.3,
-      -h * 0.26,
-      -0.05 + lean * 0.6,
-      -h * 0.52,
-      0.05 + lean * 0.6,
-      -h * 0.52,
-      0.07 + lean * 0.3,
-      -h * 0.26,
-      0.16,
-      0.03,
-    ];
-    wash(trunk, 0xb09a7c, 0.9, false);
-    d.hatch(
-      [
-        0.02 + lean * 0.6,
+    if (!drowned) {
+      d.hatch(d.round(0.4, 0.06, h * 0.5, 0.15, 8), 2, INK, 0.55);
+      // The trunk has a width, a flare at its foot and limbs that reach into the crown.
+      const trunk = [
+        -0.14,
+        0.03,
+        -0.06 + lean * 0.3,
+        -h * 0.26,
+        -0.05 + lean * 0.6,
         -h * 0.52,
         0.05 + lean * 0.6,
         -h * 0.52,
@@ -241,23 +236,36 @@ function drawThing(d: Draw, s: Standing, shown: number, flood: number): void {
         -h * 0.26,
         0.16,
         0.03,
-        0.04,
-        0.03,
-      ],
-      2,
-      INK,
-      0.7,
-    );
-    d.curve(
-      [-0.14, 0.03, -0.06 + lean * 0.3, -h * 0.26, -0.05 + lean * 0.6, -h * 0.52],
-      CONTOUR,
-      s.seed,
-    );
-    d.curve(
-      [0.16, 0.03, 0.07 + lean * 0.3, -h * 0.26, 0.05 + lean * 0.6, -h * 0.52],
-      FORM,
-      s.seed + 30,
-    );
+      ];
+      wash(trunk, 0xb09a7c, 0.9, false);
+      d.hatch(
+        [
+          0.02 + lean * 0.6,
+          -h * 0.52,
+          0.05 + lean * 0.6,
+          -h * 0.52,
+          0.07 + lean * 0.3,
+          -h * 0.26,
+          0.16,
+          0.03,
+          0.04,
+          0.03,
+        ],
+        2,
+        INK,
+        0.7,
+      );
+      d.curve(
+        [-0.14, 0.03, -0.06 + lean * 0.3, -h * 0.26, -0.05 + lean * 0.6, -h * 0.52],
+        CONTOUR,
+        s.seed,
+      );
+      d.curve(
+        [0.16, 0.03, 0.07 + lean * 0.3, -h * 0.26, 0.05 + lean * 0.6, -h * 0.52],
+        FORM,
+        s.seed + 30,
+      );
+    }
     if (s.kind === 4) {
       d.curve([lean, -h * 0.45, -0.3, -h * 0.75, -0.42, -h * 1.02], CONTOUR, s.seed + 1);
       d.curve([0, -h * 0.4, 0.3, -h * 0.7, 0.26, -h * 0.98], CONTOUR, s.seed + 2);
@@ -286,6 +294,11 @@ function drawThing(d: Draw, s: Standing, shown: number, flood: number): void {
           const out = 1.0 + hash(s.seed + k, i) * 0.14;
           crown.push(cx + Math.cos(a) * rx * out, cy + Math.sin(a) * ry * out);
           crown.push(cx + Math.cos(b) * rx * 0.93, cy + Math.sin(b) * ry * 0.93);
+        }
+        if (drowned) {
+          const quarter = Math.floor(lumps / 2) * 2;
+          d.curve([...crown.slice(-quarter), ...crown.slice(0, quarter + 2)], FORM, s.seed + k + 5);
+          return;
         }
         wash(crown, k ? GROWTH : s.seed % 3 ? GROWTH : GROWTH_DEEP, 0.72);
         d.hatch(d.round(cx + rx * 0.34, cy + ry * 0.34, rx * 0.6, ry * 0.58, 8), 2, INK, 0.6);
@@ -365,8 +378,6 @@ function drawThing(d: Draw, s: Standing, shown: number, flood: number): void {
     d.path(rock, FORM, s.seed, true);
   } else if (s.kind === 7) {
     // The Old Watch: a round tower, broken off, with a doorway, a fallen stretch of wall and its knoll.
-    d.hatch(d.round(0.5, 0.12, h * 0.62, 0.3, 10), 2, INK, 0.5);
-    d.curve([-h * 0.8, 0.1, -h * 0.4, -0.3, h * 0.3, -0.34, h * 0.86, 0.14], FORM, s.seed + 20);
     const tower = [
       -h * 0.24,
       0,
@@ -389,6 +400,14 @@ function drawThing(d: Draw, s: Standing, shown: number, flood: number): void {
       h * 0.24,
       0,
     ];
+    if (drowned) {
+      d.path(tower.slice(2, -2), FORM, s.seed);
+      d.pop();
+      d.strength = strength;
+      return;
+    }
+    d.hatch(d.round(0.5, 0.12, h * 0.62, 0.3, 10), 2, INK, 0.5);
+    d.curve([-h * 0.8, 0.1, -h * 0.4, -0.3, h * 0.3, -0.34, h * 0.86, 0.14], FORM, s.seed + 20);
     wash(tower, STONE, 0.85, false);
     d.hatch(
       [
@@ -524,9 +543,20 @@ function drawThing(d: Draw, s: Standing, shown: number, flood: number): void {
     }
   } else if (s.kind === 11) {
     // A wrecked leg of another city: thigh and shin lying where they fell, a joint, plate and ribs.
-    d.hatch(d.round(0.3, 0.1, h * 0.95, 0.3, 10), 3, INK, 0.5);
     const thigh = [-h * 0.9, -0.1, -h * 0.82, -0.5, -h * 0.1, -h * 0.5, 0, -h * 0.36];
     const shin = [0, -h * 0.5, 0.16, -h * 0.34, h * 0.86, -0.3, h * 0.8, -0.02];
+    if (drowned) {
+      d.path(thigh.slice(0, 6), FORM, s.seed + 2);
+      d.path(shin.slice(0, 6), FORM, s.seed + 1);
+      for (let k = 0; k < 4; k++) {
+        const rx = -h * 0.5 + k * 0.5;
+        d.curve([rx - 0.1, -0.7 - k * 0.12, rx + 0.3, -1.1 - k * 0.14], FORM, s.seed + 6 + k);
+      }
+      d.pop();
+      d.strength = strength;
+      return;
+    }
+    d.hatch(d.round(0.3, 0.1, h * 0.95, 0.3, 10), 3, INK, 0.5);
     for (const [beam, key] of [
       [shin, 1],
       [thigh, 2],
@@ -644,8 +674,8 @@ export type Mass = Row;
 export const VALE_COLOURS = { GROUND, GROWTH, GROWTH_DEEP, WATER, ROCK, STONE, FLOWER, ORE, IRON };
 
 /** A wood or crag mass. Keep the same object between frames. `r` says how much of it is inked yet. */
-export function drawMass(d: Draw, row: Mass, r: Reveal = SHOWN): void {
-  drawRow(d, row, r);
+export function drawMass(d: Draw, row: Mass, r: Reveal = SHOWN, drowned = false): void {
+  drawRow(d, row, r, drowned);
 }
 
 /**
@@ -660,6 +690,7 @@ export function drawThingAt(
   seed: number,
   shown = 1,
   flood = 1,
+  drowned = false,
 ): void {
-  drawThing(d, { x: 0, y: 0, kind, size, seed }, shown, flood);
+  drawThing(d, { x: 0, y: 0, kind, size, seed }, shown, flood, drowned);
 }

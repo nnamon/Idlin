@@ -3,7 +3,11 @@
 // with the black on its right, and the city's own ground stays clear.
 import { frontOf, landingFor, MARCH, MARCH_TICKS, NEVER, SIGHTING } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
+import { Draw, INK } from "./draw.ts";
 import { heldOf, PAD, type Shown, shownOf } from "./front.ts";
+import { drawPress, pressChance } from "./front-press.ts";
+import { lanternEdge } from "./model.ts";
+import { recorder } from "./recorder.ts";
 
 /** A grid of `w` by `h` tiles, black from tick 0 on the tiles `black` says and never elsewhere. */
 function grid(w: number, h: number, black: (x: number, y: number) => boolean): Shown {
@@ -17,7 +21,88 @@ function grid(w: number, h: number, black: (x: number, y: number) => boolean): S
 const blackUnder = (held: ReturnType<typeof heldOf>, w: number, x: number, y: number): boolean =>
   held.black[(Math.floor(y) + PAD) * w + Math.floor(x) + PAD] === 1;
 
+/** A straight south bank with clear ground around it, viewed at the given zoom. */
+function pressFills(T: number, size: number): number[][] {
+  const edge = Array.from({ length: 31 }, (_, x) => [x, 0]).flat();
+  edge.push(30, 20, 0, 20);
+  const ox = 540;
+  const oy = 300;
+  const sx = (x: number): number => ox + x * T;
+  const sy = (y: number): number => oy + y * T;
+  const depthAt = (x: number, y: number): number => {
+    const depth = Math.min(x, 30 - x, y, 20 - y);
+    return depth > 0 ? Math.floor(depth) + 0.55 : 0;
+  };
+  const surface = recorder();
+  drawPress(
+    new Draw(surface),
+    { v: { T, ox, oy }, size, scale: T / 14.4, sx, sy },
+    [edge],
+    depthAt,
+    sx(13),
+    sy(-8),
+    14.4,
+    13,
+  );
+  return surface.calls
+    .filter((call) => call.startsWith(`poly ${INK.toString(16)} `))
+    .map((call) =>
+      (call.split(" ")[3] as string).split(",").map((v, i) => (+v - (i % 2 ? oy : ox)) / T),
+    );
+}
+
 describe("the black's edge", () => {
+  it("keeps the press's whole body fills inside the straight south bank", () => {
+    const fills = pressFills(14.4, 40);
+    expect(fills.length).toBeGreaterThan(0);
+    for (const fill of fills)
+      for (let i = 0; i < fill.length; i += 2) {
+        expect(fill[i]).toBeGreaterThanOrEqual(0);
+        expect(fill[i]).toBeLessThanOrEqual(30);
+        expect(fill[i + 1]).toBeGreaterThanOrEqual(0);
+        expect(fill[i + 1]).toBeLessThanOrEqual(20);
+      }
+  });
+
+  it("draws the same press bodies in landing coordinates as the camera closes", () => {
+    // Each shape starts at the same point on its sheet, regardless of curve subdivision.
+    const starts = (T: number, size: number): number[][] =>
+      pressFills(T, size).map((fill) => fill.slice(0, 2).map((v) => Math.round(v * 10_000)));
+    const wide = starts(14.4, 40);
+    expect(wide.length).toBeGreaterThan(0);
+    const close = starts(20, 44);
+    expect(close.length).toBe(wide.length);
+    expect(close.findIndex(([x, y], i) => x !== wide[i]?.[0] || y !== wide[i]?.[1])).toBe(-1);
+  });
+
+  it("measures the bruise from held ground with a shorter path across a diagonal", () => {
+    const held = heldOf(
+      grid(9, 9, (x, y) => x === 4 && y === 4),
+      0,
+    );
+    expect(held.clear[4 * 9 + 4]).toBe(0);
+    expect(held.clear[4 * 9 + 5]).toBe(1);
+    expect(held.clear[5 * 9 + 5]).toBeCloseTo(Math.SQRT2);
+    expect(held.clear[6 * 9 + 4]).toBe(2);
+  });
+
+  it("packs more bodies at the edge than backs farther in", () => {
+    const candidates = Array.from({ length: 100 }, (_, i) => i / 100);
+    const count = (depth: number) => candidates.filter((r) => r < pressChance(depth)).length;
+    expect(count(15)).toBeGreaterThan(count(60));
+    expect(count(60)).toBeGreaterThan(count(110));
+    expect(count(110)).toBeGreaterThan(count(160));
+  });
+
+  it("lights the contour toward the lantern from opposite banks and in either winding", () => {
+    expect(lanternEdge(0, 10, 1, 1, 0)).toBe(true);
+    expect(lanternEdge(0, 10, 1, -1, 0)).toBe(false);
+    expect(lanternEdge(0, -10, 1, -1, 0)).toBe(true);
+    expect(lanternEdge(0, -10, -1, 1, 0)).toBe(true);
+    expect(lanternEdge(10, 0, 1, 0, -1)).toBe(true);
+    expect(lanternEdge(10, 0, 1, 0, 1)).toBe(false);
+  });
+
   it("goes round each black shape once, with the black on its right", () => {
     // A ring of black round the grid, and a 3 by 2 block in a clear middle.
     const w = 14;

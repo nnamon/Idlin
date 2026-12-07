@@ -76,6 +76,7 @@ import {
   halfWidth,
   heldAt,
   hullRide,
+  lanternAt,
   STATION,
   STATIONS,
   type Station,
@@ -267,7 +268,20 @@ export class WorldScene {
       },
       black: () => null,
       // The horde's black, as the sim has it at the latest message's tick.
-      siege: frontLayer(sim, land, (t) => this.frontTick(stop, t)),
+      siege: frontLayer(
+        sim,
+        land,
+        (t) => this.frontTick(stop, t),
+        (t) => this.feed.drowning(t),
+        (f, t) =>
+          lanternAt({
+            ...this.cityPose(t),
+            ox: f.sx(land.city.x),
+            oy: f.sy(land.city.y),
+            T: f.v.T,
+            t,
+          }),
+      ),
       heaps: true,
       lettering: (t) => {
         const e = this.pulled(stop, t);

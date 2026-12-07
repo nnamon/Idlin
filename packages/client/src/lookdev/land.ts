@@ -1492,6 +1492,44 @@ function scaledMass(m: Mass): Mass {
   return s;
 }
 
+/** The tops of covered landmarks, at the same footing as their standing drawing. */
+export function drawDrownedMap(
+  d: Draw,
+  land: Landing,
+  v: View,
+  covered: (x: number, y: number) => boolean,
+): void {
+  const ink = d.ink;
+  const strength = d.strength;
+  d.ink = PAPER;
+  d.strength *= 0.7;
+  d.push();
+  d.move(v.ox, v.oy);
+  d.scale(v.T, v.T * UP);
+  for (const mass of land.masses) {
+    const mid = Math.floor(mass.base.length / 4) * 2;
+    if (covered(mass.base[mid] as number, (mass.base[1] as number) + 0.01))
+      drawMass(d, scaledMass(mass), SHOWN, true);
+  }
+  for (const [x, y, kind, size] of land.things) {
+    if (!((kind <= 4 && size >= 1.7) || kind === 7 || kind === 11) || !covered(x, y)) continue;
+    d.push();
+    d.move(x, y / UP);
+    drawThingAt(d, kind, size, Math.round(x * 31 + y * 7), 1, 1, true);
+    d.pop();
+  }
+  for (const p of land.pockets) {
+    if (p.kind !== "den" || !covered(p.x, p.y)) continue;
+    d.push();
+    d.move(p.x, p.y / UP);
+    drawDen(d, p.build, p.level * 13, true);
+    d.pop();
+  }
+  d.pop();
+  d.ink = ink;
+  d.strength = strength;
+}
+
 // ---------------------------------------------------------------- pockets
 
 /**
@@ -1499,7 +1537,7 @@ function scaledMass(m: Mass): Mass {
  * and a black mouth in its face, in three builds that differ in rim, size
  * and mouth. Drawn in stand space with its foot at the origin.
  */
-export function drawDen(d: Draw, build: number, seed: number): void {
+export function drawDen(d: Draw, build: number, seed: number, drowned = false): void {
   const w = [2.4, 2.1, 2.7][build % 3] as number;
   const h = [2.0, 1.75, 1.6][build % 3] as number;
   const mound =
@@ -1555,6 +1593,10 @@ export function drawDen(d: Draw, build: number, seed: number): void {
             w,
             0,
           ];
+  if (drowned) {
+    d.curve(mound.slice(2, -2), FORM, seed);
+    return;
+  }
   d.fill(mound, d.ground, 1, true);
   d.wash(mound, EARTH, 0.88, true);
   d.hatch(

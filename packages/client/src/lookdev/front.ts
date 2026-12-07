@@ -12,20 +12,18 @@
 // and the frame beyond the map is black from the sighting.
 
 import { frontOf, type landingFor, MARCH, NEVER, SIGHTING } from "@idlin/sim";
-import { type Draw, FORM, HAIR, HEAVY, INK, PAPER } from "./draw.ts";
-import { clamp, hash } from "./geom.ts";
-import { drawDrowned, type Frame, type Siege } from "./landing.ts";
+import { BLOW, type Draw, HEAVY, INK } from "./draw.ts";
+import { drawDrowning, drawPress } from "./front-press.ts";
+import { hash, lerp } from "./geom.ts";
+import { drawDrownedMap } from "./land.ts";
+import type { Frame, Siege } from "./landing.ts";
 import type { SiteLanding } from "./sitemap.ts";
-import { drawBlack, FRAME, type Station } from "./stage.ts";
+import { BRUISE, FRAME } from "./stage.ts";
 
 type SimLanding = ReturnType<typeof landingFor>;
 
 /** Tiles of black laid round the map on every side, so the black runs out past the frame. */
 export const PAD = 24;
-/** How far apart the edge's stations are, in pixels. */
-const STATION = 10;
-/** The mass of heads and backs runs this far in from the edge, in pixels; beyond it, eyes. */
-const MASS = 160;
 
 /** The black's tick for each tile of the map with PAD round it, row by row: Infinity where it never comes. */
 export interface Shown {
@@ -42,6 +40,8 @@ export interface Held {
   readonly black: Uint8Array;
   /** For each tile the black holds, its steps from the nearest tile it does not, 0 elsewhere. */
   readonly deep: Uint16Array;
+  /** Distance in tiles to the ink on open ground, from the centres of the held tiles. */
+  readonly clear: Float32Array;
   /** The edge, as closed runs of points in the map's tiles, the black on the right going round. */
   readonly edges: number[][];
   /** Tiles of the map's ground it holds. */
@@ -49,6 +49,7 @@ export interface Held {
 }
 
 const shownBy = new WeakMap<SimLanding, Shown>();
+let layers = 0;
 
 /** The tick the black is drawn over each tile of the padded grid (see the head of this file). */
 export function shownOf(sim: SimLanding): Shown {
@@ -230,7 +231,110 @@ export function heldOf(shown: Shown, tick: number): Held {
     }
     if (pts.length >= 6) edges.push(pts);
   }
-  return { tick, black, deep, edges, ground };
+  const clear = Float32Array.from(black, (value) => (value ? 0 : W + H));
+  // A diagonal across a tile is shorter than two steps along its sides.
+  for (const step of [1, -1]) {
+    for (let y = step > 0 ? 0 : H - 1; y >= 0 && y < H; y += step)
+      for (let x = step > 0 ? 0 : W - 1; x >= 0 && x < W; x += step) {
+        const i = y * W + x;
+        if (black[i]) continue;
+        const side = x - step;
+        const row = y - step;
+        let dist = clear[i] as number;
+        if (side >= 0 && side < W) dist = Math.min(dist, (clear[y * W + side] as number) + 1);
+        if (row >= 0 && row < H) {
+          dist = Math.min(dist, (clear[row * W + x] as number) + 1);
+          for (const nextX of [x - 1, x + 1])
+            if (nextX >= 0 && nextX < W)
+              dist = Math.min(dist, (clear[row * W + nextX] as number) + Math.SQRT2);
+        }
+        clear[i] = dist;
+      }
+  }
+  return { tick, black, deep, clear, edges, ground };
+}
+
+type WashPoint = readonly [number, number, number];
+
+function washPath(poly: readonly WashPoint[]): number[] {
+  const path: number[] = [];
+  for (const [x, y] of poly) path.push(x, y);
+  return path;
+}
+
+function cutWash(
+  points: readonly WashPoint[],
+  limit: number,
+  inside: (z: number) => boolean,
+): WashPoint[] {
+  const piece: WashPoint[] = [];
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i] as WashPoint;
+    const b = points[(i + 1) % points.length] as WashPoint;
+    if (inside(a[2])) piece.push(a);
+    if (inside(a[2]) !== inside(b[2])) {
+      const u = (limit - a[2]) / (b[2] - a[2]);
+      piece.push([lerp(a[0], b[0], u), lerp(a[1], b[1], u), limit]);
+    }
+  }
+  return piece;
+}
+
+/** The two washes share a distance field, so nearby turns cannot darken each other. */
+function drawThreat(d: Draw, f: Frame, h: Held, W: number, H: number): void {
+  const T = f.v.T;
+  const unit = f.size / 40;
+  const reach = 102 * unit;
+  const split = 57 * unit;
+  const hatch = 34 * unit;
+  const point = (x: number, y: number): WashPoint => [
+    f.sx(x + 0.5 - PAD),
+    f.sy(y + 0.5 - PAD),
+    ((h.clear[y * W + x] as number) - 0.5) * T,
+  ];
+  d.surface.anchor(f.v.ox, f.v.oy);
+  for (let y = 0; y + 1 < H; y++) {
+    const py = f.sy(y + 0.5 - PAD);
+    if (py < FRAME.y0 - T || py > FRAME.y1) continue;
+    for (let x = 0; x + 1 < W; x++) {
+      const px = f.sx(x + 0.5 - PAD);
+      if (px < FRAME.x0 - T || px > FRAME.x1) continue;
+      const a = point(x, y);
+      const b = point(x + 1, y);
+      const c = point(x + 1, y + 1);
+      const e = point(x, y + 1);
+      if ([a, b, c, e].every((p) => p[2] < 0) || [a, b, c, e].every((p) => p[2] > reach)) continue;
+      for (const triangle of [
+        [a, b, c],
+        [a, c, e],
+      ]) {
+        const inner = cutWash(triangle, split, (z) => z <= split);
+        const outer = cutWash(
+          cutWash(triangle, split, (z) => z > split),
+          reach,
+          (z) => z <= reach,
+        );
+        const hatched = cutWash(triangle, hatch, (z) => z <= hatch);
+        for (const [poly, alpha] of [
+          [inner, 0.12],
+          [outer, 0.09],
+        ] as const)
+          if (poly.length >= 3)
+            d.surface.poly(washPath(poly), poly.length, BRUISE, alpha * d.strength);
+        if (hatched.length >= 3)
+          d.surface.hatch(
+            washPath(hatched),
+            hatched.length,
+            BLOW,
+            0.75 * d.strength,
+            5,
+            1.1,
+            false,
+          );
+      }
+    }
+  }
+  d.surface.anchor(d.e, d.f);
 }
 
 /**
@@ -241,8 +345,11 @@ export function frontLayer(
   sim: SimLanding,
   land: SiteLanding,
   now: (t: number) => number | null,
+  drowning: (t: number) => readonly { id: number; kind: number; x: number; y: number }[],
+  light: (f: Frame, t: number) => readonly [number, number],
 ): Siege {
   const shown = shownOf(sim);
+  const layer = ++layers;
   const { width: W, height: H } = shown;
   let held: Held | null = null;
   const heldAt = (t: number): Held | null => {
@@ -259,14 +366,11 @@ export function frontLayer(
     return (h.deep[gy * W + gx] as number) >= deep;
   };
 
-  const ground = (d: Draw, f: Frame, t: number): void => {
-    const h = heldAt(t);
-    if (!h) return;
+  const paint = (d: Draw, f: Frame, h: Held, lanternX: number, lanternY: number): void => {
     const T = f.v.T;
     const sx = (gx: number): number => f.sx(gx - PAD);
     const sy = (gy: number): number => f.sy(gy - PAD);
-    const onFrame = (x: number, y: number, m: number): boolean =>
-      x >= FRAME.x0 - m && x <= FRAME.x1 + m && y >= FRAME.y0 - m && y <= FRAME.y1 + m;
+    drawThreat(d, f, h, W, H);
     // ---- The black: whole cells between tile centres in runs along each row,
     // and the cells the edge crosses cut along it.
     const strip: number[] = [];
@@ -323,85 +427,40 @@ export function frontLayer(
         d.surface.poly(poly, poly.length / 2, INK, d.strength);
       }
     }
-    // ---- The edge: the bruise and the red-brown hatch ahead of it, the ink
-    // pushed out unevenly, the bodies crowded on it (stage.ts, drawBlack),
-    // and one curved line at heavy weight.
+    // The heavy line follows the held tiles. Limbs and heads interrupt it.
     for (const [k, pts] of h.edges.entries()) {
-      const stations = stationsOf(pts, f);
-      if (stations.length < 2) continue;
-      if (!stations.some((s) => onFrame(s.ix, s.iy, 160))) continue;
-      drawBlack(d, stations, t, 7 + (k % 5) * 10);
-      const line: number[] = [];
-      for (const s of stations) line.push(s.ix, s.iy);
+      const line = pts.map((p, i) => (i % 2 ? f.sy(p) : f.sx(p)));
       d.curve(line, HEAVY, 400 + k, true);
     }
-    // The drowned map, in paper line, where the black is two tiles deep.
-    drawDrowned(d, land, f, 1, (x, y) => holds(h, x, y, 3));
-    // ---- The mass: heads and backs in paper line out to MASS px from the
-    // edge, eyes beyond, at places fixed to the ground so they do not swim.
-    const ink = d.ink;
-    const massTiles = Math.max(1, MASS / T);
-    const head = clamp((T * T) / (30 * 30), 0.02, 1);
-    const eyes = clamp((T * T) / (70 * 70), 0.01, 1);
-    for (let y = 0; y < H; y++) {
-      const py = sy(y + 0.5);
-      if (py < FRAME.y0 - T || py > FRAME.y1 + T) continue;
-      for (let x = 0; x < W; x++) {
-        const deep = h.deep[y * W + x] as number;
-        if (deep < 2) continue;
-        const px = sx(x + 0.5);
-        if (px < FRAME.x0 - T || px > FRAME.x1 + T) continue;
-        const r = hash(x, y, 91);
-        const jx = (hash(x, y, 92) - 0.5) * T;
-        const jy = (hash(x, y, 93) - 0.5) * T;
-        const face = hash(x, y, 94) < 0.5 ? 1 : -1;
-        const s = (0.7 + hash(x, y, 95) * 0.5) * Math.max(14, T * 0.8);
-        const blink = Math.sin(t * 0.8 + x * 2.3 + y * 1.7) > 0.95;
-        if (deep <= massTiles) {
-          if (r >= head) continue;
-          const fade = clamp(1 - (deep * T - 60) / (MASS - 60), 0.35, 1);
-          const cx = px + jx;
-          const cy = py + jy;
-          d.ink = PAPER;
-          d.curve(
-            [
-              cx - 0.5 * s * face,
-              cy + 1,
-              cx - 0.2 * s * face,
-              cy - 0.32 * s,
-              cx + 0.25 * s * face,
-              cy - 0.3 * s,
-              cx + 0.5 * s * face,
-              cy - 0.04 * s,
-            ],
-            deep * T < 60 ? FORM : HAIR,
-            x * 131 + y,
-            false,
-            0.7 * fade,
-          );
-          d.ink = ink;
-          if (!blink && hash(x, y, 96) < 0.6) {
-            d.dot(cx + 0.4 * s * face, cy - 0.14 * s, 1.8, PAPER, 0.9 * fade);
-            d.dot(cx + 0.55 * s * face, cy - 0.12 * s, 1.6, PAPER, 0.9 * fade);
-          }
-        } else if (r < eyes && !blink) {
-          // Eyes in a cluster of two to five pairs, with black between the clusters.
-          const pairs = 2 + Math.floor(hash(x, y, 97) * 4);
-          for (let p = 0; p < pairs; p++) {
-            const ex = px + jx + (hash(x, y, 100 + p) - 0.5) * 34;
-            const ey = py + jy + (hash(x, y, 110 + p) - 0.5) * 22;
-            const e = 1.6 + hash(x, y, 120 + p) * 1.2;
-            d.dot(ex, ey, e, PAPER, 0.85);
-            d.dot(ex + e * 2.6, ey + 0.4, e * 0.9, PAPER, 0.85);
-          }
-        }
-      }
-    }
+    const depthAt = (tx: number, ty: number): number => {
+      const x = Math.floor(tx) + PAD;
+      const y = Math.floor(ty) + PAD;
+      if (x < 0 || x >= W || y < 0 || y >= H) return Number.POSITIVE_INFINITY;
+      const tiles = h.deep[y * W + x] as number;
+      return tiles > 0 ? tiles - 0.45 : 0;
+    };
+    drawPress(d, f, h.edges, depthAt, lanternX, lanternY, land.T, land.city.x);
+    drawDrownedMap(d, land, f.v, (x, y) => holds(h, x, y));
   };
 
   return {
-    ground,
-    items: () => [],
+    ground(d, f, t) {
+      const h = heldAt(t);
+      if (!h) return;
+      const [lanternX, lanternY] = light(f, t);
+      const key = [layer, h.tick, f.v.T, f.v.ox, f.v.oy, f.size, lanternX, lanternY, d.strength];
+      d.surface.keep("march ink", key, () => paint(d, f, h, lanternX, lanternY));
+    },
+    items(d, f, t) {
+      const taken = drowning(t);
+      if (taken.length === 0) return [];
+      const [lanternX, lanternY] = light(f, t);
+      return taken.map((animal) => ({
+        x: animal.x,
+        y: animal.y,
+        draw: () => drawDrowning(d, f, animal, lanternX, lanternY),
+      }));
+    },
     over: () => {},
     covered: (x, y, t) => {
       const h = heldAt(t);
@@ -420,55 +479,4 @@ export function frontLayer(
       return { front: h ? { tick: h.tick, ground: h.ground, edges: h.edges.length } : null };
     },
   };
-}
-
-/**
- * Stations along a closed run of edge points every STATION px on screen,
- * each facing away from the black, which lies on the run's right.
- */
-export function stationsOf(pts: readonly number[], f: Frame): Station[] {
-  const n = pts.length / 2;
-  const xs: number[] = [];
-  const ys: number[] = [];
-  for (let i = 0; i < n; i++) {
-    xs.push(f.sx(pts[i * 2] as number));
-    ys.push(f.sy(pts[i * 2 + 1] as number));
-  }
-  const out: Station[] = [];
-  let carry = 0;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const ax = xs[i] as number;
-    const ay = ys[i] as number;
-    const dx = (xs[j] as number) - ax;
-    const dy = (ys[j] as number) - ay;
-    const len = Math.hypot(dx, dy);
-    if (len === 0) continue;
-    // Facing out of the black: to the left going round, half from the
-    // pieces either side so the stations turn smoothly at a corner.
-    const h = (i + n - 1) % n;
-    const px = ax - (xs[h] as number);
-    const py = ay - (ys[h] as number);
-    const pl = Math.hypot(px, py) || 1;
-    let u = carry;
-    for (; u < len; u += STATION) {
-      const w = u / len;
-      let nx = dy / len;
-      let ny = -dx / len;
-      if (w < 0.5) {
-        const k = 0.5 - w;
-        nx = nx * (1 - k) + (py / pl) * k;
-        ny = ny * (1 - k) + (-px / pl) * k;
-      }
-      const nl = Math.hypot(nx, ny) || 1;
-      nx /= nl;
-      ny /= nl;
-      const ix = ax + dx * w;
-      const iy = ay + dy * w;
-      out.push({ ix, iy, ox: ix - nx * 8, oy: iy - ny * 8, nx, ny, env: 1 });
-    }
-    carry = u - len;
-  }
-  if (out.length > 1) out.push({ ...(out[0] as Station) });
-  return out;
 }

@@ -11,14 +11,17 @@ import {
   createCity,
   createRng,
   fallsOf,
+  frontOf,
   type Input,
   kindOf,
   knocksOf,
   LEGS_PLANT,
   landingFor,
+  MARCH,
   type Message,
   PACK_KINDS,
   readMessage,
+  SIGHTING,
   step,
   stepTicks,
   TERRAINS,
@@ -123,6 +126,47 @@ function fight(ticks: number, weapon: "blade" | "bow" = "blade") {
   const centre = [x0 - atlas.left + 4.5, y0 - atlas.top + 1] as const;
   return { world, feed, messages, blows, centre };
 }
+
+it("draws a pack monster going under at its footing on the sim's take tick", () => {
+  const world = createCity(1, programs, monsters.kinds);
+  const cycle = world.cycle;
+  if (!cycle) throw new Error("no cycle");
+  const land = landingFor(cycle.city, cycle.landing);
+  const { taken } = frontOf(land);
+  while (world.tick < SIGHTING - 1) step(world);
+  const caught = () =>
+    world.actors.find((a) => {
+      const x = a.x + land.city.x;
+      const y = a.y + land.city.y;
+      const take = taken[y * land.width + x];
+      return a.pack > 0 && kindOf(world, a).rank === "pack" && take === world.tick + 1;
+    });
+  let hound = caught();
+  while (!hound && world.tick < MARCH + 400) {
+    step(world);
+    hound = caught();
+  }
+  if (!hound) throw new Error("no pack monster taken by the front");
+  const { id, x, y } = hound;
+  const footing = { id, kind: HOUND, x: x - world.atlas.left + 0.5, y: y - world.atlas.top + 0.5 };
+  const feed = new MessageFeed();
+  const message = (): Message =>
+    readMessage(viewerMessage(world, []), null, programs, monsters.kinds);
+  feed.take(message(), 0);
+  expect(feed.monsters(0).some((m) => m.id === id)).toBe(true);
+  expect(feed.drowning(0)).toEqual([]);
+  step(world);
+  const contact = message();
+  feed.take(contact, 0.1);
+  expect(feed.monsters(0.1).some((m) => m.id === id)).toBe(false);
+  expect(feed.drowning(0.1)).toContainEqual(footing);
+  expect(feed.drowning(0.19)).toEqual(feed.drowning(0.1));
+  expect(feed.drowning(0.2)).toEqual([]);
+  expect(feed.kills.some((k) => k.seed === id)).toBe(false);
+  step(world);
+  feed.take(message(), 0.2);
+  expect(feed.drowning(0.2).some((m) => m.id === id)).toBe(false);
+});
 
 it("keeps a live bow drawn through wind-up and looses on the first arrow tick", () => {
   const { world, feed } = fight(1, "bow");
