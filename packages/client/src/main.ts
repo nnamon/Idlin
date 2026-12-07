@@ -15,6 +15,7 @@ import {
 import { countCitizens } from "./capture-state.ts";
 import { follow } from "./live.ts";
 import { holdSurface } from "./lookdev/hold.ts";
+import { citizenCacheStats } from "./lookdev/live-citizen.ts";
 import { makePaper } from "./lookdev/paper.ts";
 import { CanvasSurface, fontOf, GlSurface, HEIGHT, WIDTH } from "./lookdev/surface.ts";
 import { WorldScene } from "./lookdev/world.ts";
@@ -76,7 +77,13 @@ export interface CaptureApi {
    * Draws `frames` frames a sixtieth of a second apart from here, the world running on under
    * them, and times them: building each, and building it plus the wait for it to be drawn.
    */
-  bench(frames: number): { renderer: string; frames: number; build: Timing; whole: Timing };
+  bench(frames: number): {
+    renderer: string;
+    frames: number;
+    build: Timing;
+    whole: Timing;
+    citizens: ReturnType<typeof citizenCacheStats>;
+  };
 }
 
 declare global {
@@ -272,6 +279,7 @@ async function main(): Promise<void> {
       bench(frames) {
         const build: number[] = [];
         const whole: number[] = [];
+        const before = citizenCacheStats();
         for (let i = 0; i < frames; i++) {
           // A sixtieth of a second of the world first, outside the timing: that is the sim's.
           advance(TICKS_PER_SECOND / 60);
@@ -283,11 +291,17 @@ async function main(): Promise<void> {
           build.push(built - start);
           whole.push(done - start);
         }
+        const stats = citizenCacheStats();
         return {
           renderer: held.surface.kind,
           frames,
           build: summary(build),
           whole: summary(whole),
+          citizens: {
+            ...stats,
+            hits: stats.hits - before.hits,
+            lookups: stats.lookups - before.lookups,
+          },
         };
       },
     };

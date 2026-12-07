@@ -1791,6 +1791,7 @@ export function raidScene() {
       detail: lerp(1, 0.55, widened(t)),
       size: citizenFor(v.T),
       crew: crowdTiles(t),
+      raidCrew: (d, look, p, x, y, size) => drawCitizen(d, look, p, x, y, size, detailFor(size)),
       lantern: 0.2,
       gunAim: gunAim(t),
       ...(more ? { more } : {}),

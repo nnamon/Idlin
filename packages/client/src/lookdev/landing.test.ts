@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BRUTE_PARTS, eliteSail } from "./beasts.ts";
+import { kitAt } from "./citizen-sheet.ts";
 import { GAIT_SECONDS } from "./city.ts";
 import { deckCorners, TRANSIT_TILE, TRANSIT_X, TRANSIT_Y } from "./deck.ts";
 import { Draw, FORM } from "./draw.ts";
@@ -19,6 +20,7 @@ import { ACT, BRUTE, citizenAt, ELITE, HOUND, MITE, monsterAt } from "./fray.ts"
 import { numberBox } from "./fx.ts";
 import { boundedSides, growMid, type Landing } from "./land.ts";
 import { bodyBox, coverBox, type LandingScene, overFigure, shareUnder } from "./landing.ts";
+import { figureHead } from "./live-citizen.ts";
 import { itemName, usernameOf } from "./names.ts";
 import { makeScene, type Probe, SCENES, type Scene } from "./scenes.ts";
 import {
@@ -273,7 +275,7 @@ describe("a tag's ink", () => {
 describe("the name tags on the deck in transit, at 20 px", () => {
   const scene = named("deck");
   it("sit 6 px over their owners' hats when that spot is free", () => {
-    // The lift is written out here, so the test fails if TAG_LIFT or hatTopOf drifts from it.
+    // The lift is written out here so the test fails if TAG_LIFT drifts.
     const LIFT = 6;
     let home = 0;
     for (const t of [0, 2.2, 5]) {
@@ -290,8 +292,9 @@ describe("the name tags on the deck in transit, at 20 px", () => {
           continue;
         const look = lookOf(tag.key);
         expect(look.name).toBe(tag.name);
-        // The tag's owner point is the top of the hat as drawCitizen draws it.
-        expect(tag.y).toBeCloseTo(c.y - c.size * hatTopOf(look), 6);
+        // Use the standing drawing so a pose change does not jerk the tag's anchor.
+        const art = { drawing: "stand", kit: kitAt(1, null), face: 1 } as const;
+        expect(tag.y).toBeCloseTo(figureHead(look, art, c.x, c.y, c.size)[1], 6);
         expect(tag.x).toBeCloseTo(c.x, 6);
         // At its own spot, centred over the hat or shifted along it, the baseline is 6 px up.
         // The other spots are 14 px or more from there.

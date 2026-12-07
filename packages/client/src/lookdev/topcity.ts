@@ -10,8 +10,15 @@
 
 import { type Act, GAIT_SECONDS, poseAt, type Spot, SWING } from "./city.ts";
 import { BLOW, CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER, shade } from "./draw.ts";
-import { detailFor, drawCitizen, type Look, type Pose, pose } from "./figure.ts";
+import { type Look, type Pose, pose } from "./figure.ts";
 import { clamp, easeInOut, hash, lerp, mix, ring, smooth } from "./geom.ts";
+import {
+  deckFigure,
+  drawLiveCitizen,
+  figureHead,
+  LANDED_HEAD_SIZE,
+  type LiveFigure,
+} from "./live-citizen.ts";
 import { BACK, figureBox, headBox, inside, OXIDE, SHADOW, UP } from "./stage.ts";
 
 export const TIMBER = 0xc9a36b;
@@ -520,6 +527,8 @@ export interface TopCity {
   /** A citizen's height aboard, in pixels. */
   size: number;
   crew: readonly Crew[];
+  /** The authored raid keeps its original crew drawings and choreography. */
+  raidCrew?: (d: Draw, look: Look, p: Pose, x: number, y: number, size: number) => void;
   /** 0 the lantern plain, 1 at full accent. */
   lantern: number;
   /** The guns' bearing in radians in plan, fore then aft, in place of their idle turning. */
@@ -545,10 +554,28 @@ export interface TopCity {
   ) => { y: number; draw: () => void }[];
 }
 
+/** Shared by the deck painter and the name anchors. */
+export function crewDrawing(c: TopCity, member: Crew) {
+  const sp = member.station;
+  const spot100: Spot = { ...sp, x: sp.x * 100, y: sp.y * 100, range: sp.range * 100 };
+  const placed = poseAt(spot100, member.look.id, c.t);
+  const working = member.pose ? null : workSpot(sp.act, sp.face, c.size, c.T);
+  const p = member.pose ?? (working ? workPose(sp.act, sp.face, member.look.id, c.t) : placed.p);
+  const aboard = c.detail <= 0.001 && member.look.sheetKit !== undefined;
+  const duty = sp.act !== "idle" && sp.act !== "pace";
+  return {
+    hx: working ? working[0] : placed.x / 100,
+    hy: working ? working[1] : sp.y,
+    p,
+    art: deckFigure(member.look, p, duty, aboard),
+    size: aboard ? LANDED_HEAD_SIZE : c.size,
+  };
+}
+
 export interface CityDrawn {
   /**
    * Each citizen aboard: feet on screen, height, and who; the pose it was drawn in, where it sorts
-   * on the deck (hull y), and whether it was drawn again as an outline for a near leg over it.
+   * on the deck (hull y), and whether it was drawn again as an outline over cover.
    */
   aboard: {
     look: Look;
@@ -663,9 +690,10 @@ export function legCovers(
   x: number,
   y: number,
   size: number,
+  head = headBox(x, y, size),
+  fig = figureBox(x, y, size),
 ): boolean {
   // Only a shape whose bounds meet the figure can cover it, and the head is inside the figure.
-  const fig = figureBox(x, y, size);
   const near = shapes.filter((s) => {
     let x0 = Number.POSITIVE_INFINITY;
     let y0 = Number.POSITIVE_INFINITY;
@@ -690,7 +718,7 @@ export function legCovers(
       }
     return n / (cols * rows);
   };
-  return over(headBox(x, y, size), 4, 4) > 0 || over(fig, 5, 10) > 1 / 3;
+  return over(head, 4, 4) > 0 || over(fig, 5, 10) > 1 / 3;
 }
 
 export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
@@ -1870,17 +1898,10 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   items.push({ y: -3.2, draw: () => railHalf(-1) });
 
   // Citizens aboard.
-  const aboardSize = c.size;
-  const detail = detailFor(aboardSize);
-  const posed: { look: Look; p: Pose; x: number; y: number }[] = [];
+  const posed: { citizen: CityDrawn["aboard"][number]; art: LiveFigure }[] = [];
   for (const member of c.crew) {
     const sp = member.station;
-    const spot100: Spot = { ...sp, x: sp.x * 100, y: sp.y * 100, range: sp.range * 100 };
-    const placed = poseAt(spot100, member.look.id, t);
-    const working = member.pose ? null : workSpot(sp.act, sp.face, aboardSize, T);
-    const p = member.pose ?? (working ? workPose(sp.act, sp.face, member.look.id, t) : placed.p);
-    const hx = working ? working[0] : placed.x / 100;
-    const hy = working ? working[1] : sp.y;
+    const { hx, hy, p, art, size } = crewDrawing(c, member);
     const z = H + sp.z;
     items.push({
       landmark: true,
@@ -1896,7 +1917,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
             weight: CONTOUR,
             seed: 990,
           });
-          drawCitizen(d, member.look, p, fx, fy, aboardSize, detail);
+          if (c.raidCrew) c.raidCrew(d, member.look, p, fx, fy, size);
+          else drawLiveCitizen(d, member.look, art, fx, fy, size);
           const front = [
             nx - 0.45 * T,
             ny,
@@ -1914,29 +1936,42 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
             weight: CONTOUR,
             seed: 991,
           });
-        } else drawCitizen(d, member.look, p, fx, fy, aboardSize, detail);
-        drawn.aboard.push({
+        } else if (c.raidCrew) c.raidCrew(d, member.look, p, fx, fy, size);
+        else drawLiveCitizen(d, member.look, art, fx, fy, size);
+        const citizen = {
           look: member.look,
           x: fx,
           y: fy,
-          size: aboardSize,
+          size,
           pose: p,
           sort: sp.z > 0 ? 0.3 : hy,
           nest: sp.z > 0,
           outlined: false,
-        });
-        if (sp.z <= 0) posed.push({ look: member.look, p, x: fx, y: fy });
+        };
+        drawn.aboard.push(citizen);
+        if (sp.z <= 0) posed.push({ citizen, art });
       },
     });
   }
 
   // The mast: up out of the open deck, stays to the corners, the nest, the lantern at its head.
+  const mastDepth = 0.02;
+  const m0 = P(MAST_AT.x, 0, H);
+  const m1 = P(MAST_AT.x, 0, H + mastHigh);
+  const mast = [
+    m0[0] - 0.12 * T,
+    m0[1],
+    m1[0] - 0.08 * T,
+    m1[1],
+    m1[0] + 0.08 * T,
+    m1[1],
+    m0[0] + 0.12 * T,
+    m0[1],
+  ];
   items.push({
-    y: 0.02,
+    y: mastDepth,
     landmark: true,
     draw: () => {
-      const m0 = P(MAST_AT.x, 0, H);
-      const m1 = P(MAST_AT.x, 0, H + mastHigh);
       d.body(d.round(m0[0], m0[1], 0.32 * T, 0.24 * T, 10), {
         wash: TIMBER,
         washAlpha: 0.9,
@@ -1949,19 +1984,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         d.line(m1[0], m1[1] + 0.55 * T, ax, ay, HAIR, 1001 + Math.round(x + y));
       }
       d.strength = strength;
-      d.body(
-        [
-          m0[0] - 0.12 * T,
-          m0[1],
-          m1[0] - 0.08 * T,
-          m1[1],
-          m1[0] + 0.08 * T,
-          m1[1],
-          m0[0] + 0.12 * T,
-          m0[1],
-        ],
-        { smooth: false, wash: TIMBER, washAlpha: 0.9, weight: CONTOUR, seed: 1005 },
-      );
+      d.body(mast, { smooth: false, wash: TIMBER, washAlpha: 0.9, weight: CONTOUR, seed: 1005 });
       d.hatch(
         [m0[0] + 0.02 * T, m0[1], m1[0], m1[1], m1[0] + 0.08 * T, m1[1], m0[0] + 0.12 * T, m0[1]],
         2,
@@ -2187,16 +2210,23 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
 
   // ---- The near legs, in front of everything aboard.
   for (let i = 0; i < LEGS.length; i++) if ((LEGS[i] as LegDef).side > 0) leg(i);
-  // Anyone a near leg covers, its head or over a third of it, again on top as an outline in its
-  // cloak colour (docs/art.md, section 4).
-  const shapes = nearLegShapes(c);
-  for (const q of posed) {
-    if (!legCovers(shapes, q.x, q.y, aboardSize)) continue;
-    for (const a of drawn.aboard) if (a.look.id === q.look.id) a.outlined = true;
-    const ink = d.ink;
-    d.ink = shade(q.look.cloak, 0.25);
-    drawCitizen(d, q.look, { ...q.p, outline: true }, q.x, q.y, aboardSize, detail);
-    d.ink = ink;
+  // Give a covered head or body its outline at the same feet (docs/art.md, section 4).
+  const legs = nearLegShapes(c);
+  const legsAndMast = [...legs, mast];
+  for (const { citizen, art } of posed) {
+    const { look, x, y, size, sort, pose } = citizen;
+    const head = figureHead(look, art, x, y, size);
+    const fig = art.aboard ? head : figureBox(x, y, size, (y - head[1]) / size);
+    const shapes = !c.raidCrew && sort <= mastDepth ? legsAndMast : legs;
+    if (!legCovers(shapes, x, y, size, c.raidCrew ? undefined : head, c.raidCrew ? undefined : fig))
+      continue;
+    citizen.outlined = true;
+    if (c.raidCrew) {
+      const ink = d.ink;
+      d.ink = shade(look.cloak, 0.25);
+      c.raidCrew(d, look, { ...pose, outline: true }, x, y, size);
+      d.ink = ink;
+    } else drawLiveCitizen(d, look, art, x, y, size, true);
   }
 
   // The outline of deck and side together, for who is behind the hull.

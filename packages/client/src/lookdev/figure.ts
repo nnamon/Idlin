@@ -5,6 +5,7 @@
 // sizes whole parts fade in or out and no line gets thinner.
 
 import { identity } from "../identity.ts";
+import type { Kit } from "./citizen-sheet.ts";
 import { CONTOUR, type Draw, FORM, HAIR, INK, PAPER, shade } from "./draw.ts";
 import { clamp, hash, lerp } from "./geom.ts";
 import { usernameOf } from "./names.ts";
@@ -36,6 +37,8 @@ export interface Look {
   readonly rise: number;
   readonly bands: number;
   readonly tool: Tool;
+  /** Equipment available in a live viewer message. */
+  readonly sheetKit?: Kit;
 }
 
 const FIGHTING: readonly Tool[] = [
@@ -307,13 +310,15 @@ export function backOf(p: Pose): [number, number] {
  * The near hand, in heads from the feet, facing right (y up is negative), as drawCitizen places it
  * at the end of the near arm, for a citizen standing (not down or seated).
  */
-export function handOf(p: Pose): [number, number] {
+export function handOf(p: Pose, far = false): [number, number] {
   const hipY = -1.02 + p.crouch * 0.3;
   const neckH = 1.02;
   const neckX = p.crouch * 0.08 + bend(p, neckH);
   const neckY = hipY - neckH + Math.abs(p.lean) * 0.12 + Math.abs(p.coil) * 0.1;
   const shoulderY = neckY + 0.12;
-  return [neckX + 0.1 + Math.sin(p.arm) * 0.95, shoulderY + Math.cos(p.arm) * 0.95];
+  const arm = far ? p.arm2 : p.arm;
+  const length = far ? 0.92 : 0.95;
+  return [neckX + (far ? -0.06 : 0.1) + Math.sin(arm) * length, shoulderY + Math.cos(arm) * length];
 }
 
 /**

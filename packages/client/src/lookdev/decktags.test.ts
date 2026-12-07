@@ -7,7 +7,6 @@ import { blowsOf, createCity, knocksOf, readMessage, step, viewerMessage } from 
 import { describe, expect, it } from "vitest";
 import { shippedPrograms } from "../../../sim/src/testing.ts";
 import { Draw } from "./draw.ts";
-import { hatTopOf, lookOf } from "./figure.ts";
 import { tagSeen } from "./stage.ts";
 import type { Surface } from "./surface.ts";
 import { WorldScene } from "./world.ts";
@@ -67,8 +66,7 @@ describe("name tags on the deck", () => {
       expect(probe.aboard.length).toBeGreaterThan(10);
       const hats = probe.aboard.map((a) => ({
         id: a.id,
-        x: a.x,
-        y: a.y - a.size * hatTopOf(lookOf(a.id)),
+        ...(a.tagHome as { x: number; y: number }),
       }));
       for (const a of probe.aboard) {
         const tag = probe.tags.find((g) => g.key === a.id);

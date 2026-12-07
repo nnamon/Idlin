@@ -2238,9 +2238,11 @@ monsters were checked on #583, the same day, at 240 px and at landing size,
 in colour and in black and in rest, alert and awake ink, drawn from
 `lookdev/monster-sheet.ts`. The places, trees and rocks were checked on #580,
 5 December 2026, the same way, drawn from `lookdev/place-sheet.ts` at full
-ink. A place at rest is not signed yet (#582). `main` still draws bodies with
-`figure.ts` and `beasts.ts`, which are roughed in under this page, and nothing
-on the live screen draws from a sheet yet.
+ink. A place at rest is not signed yet (#582). The live deck and landing draw
+citizens from their sheet, including the heads aboard and the figures redrawn
+over cover. The live figures use registered fills. The world supplies the
+weapon family and Hitpoints level. It has no equipped item slots yet, so it
+shows the family's starting weapon and the tunic.
 
 | Drawing                                       | 240 px            | Landing size            | What decided it                                                                                                                                                                                   |
 | --------------------------------------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

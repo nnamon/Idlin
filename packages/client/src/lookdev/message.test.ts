@@ -17,10 +17,12 @@ import {
 } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { campMonsters, shippedPrograms } from "../../../sim/src/testing.ts";
+import { NO_HAUL } from "./citizen-sheet.ts";
 import { Draw } from "./draw.ts";
 import { expeditionLanding } from "./expeditions.ts";
 import { ACT, ALERT, AWAKE, HOUND, MITE, REST } from "./fray.ts";
 import { landingScene, MID_SIZES, type Stage } from "./landing.ts";
+import { groundFigure } from "./live-citizen.ts";
 import { MessageFeed } from "./message.ts";
 import { type Corners, type PlacedTag, TAG_STEP } from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
@@ -57,7 +59,7 @@ function recorder(): Surface & { words: Set<string> } {
  * The first city on its landing, five citizens on a row of grass and a wolf below each, then
  * `ticks` ticks run with each tick's viewer message read back as the page reads it.
  */
-function fight(ticks: number) {
+function fight(ticks: number, weapon: "blade" | "bow" = "blade") {
   const world = createCity(1, programs, monsters.kinds);
   while (world.tick < 2100) step(world);
   const { atlas } = world;
@@ -83,7 +85,7 @@ function fight(ticks: number) {
   if (!at) throw new Error("no grass on the landing");
   const [x0, y0] = at;
   const spawns: Input[] = NAMES.flatMap((name, k) => [
-    { type: "spawn", name, program: "deckhand", weapon: "blade", x: x0 + k * 2, y: y0 },
+    { type: "spawn", name, program: "deckhand", weapon, x: x0 + k * 2, y: y0 },
     { type: "spawn", name: "Wolf", program: "wolf", kind: "wolf", x: x0 + k * 2, y: y0 + 1 },
   ]);
   const feed = new MessageFeed();
@@ -102,6 +104,37 @@ function fight(ticks: number) {
   const centre = [x0 - atlas.left + 4.5, y0 - atlas.top + 1] as const;
   return { world, feed, messages, blows, centre };
 }
+
+it("keeps a live bow drawn through wind-up and looses on the first arrow tick", () => {
+  const { world, feed } = fight(1, "bow");
+  const archer = world.actors.find((a) => a.name === NAMES[0]);
+  if (!archer) throw new Error("no archer");
+  let sawDraw = false;
+  for (let i = 0; i < 60; i++) {
+    const at = i / 10;
+    if (i > 0) {
+      const events = step(world);
+      const text = viewerMessage(world, blowsOf(events), knocksOf(events));
+      feed.take(readMessage(text, null, programs, monsters.kinds), at);
+    }
+    if (archer.windup > 0) {
+      const citizen = feed.citizen(archer.id, at + 0.099);
+      if (!citizen) throw new Error("no archer in the feed");
+      expect(world.arrows.some((a) => a.by === archer.id)).toBe(false);
+      expect(groundFigure(citizen, NO_HAUL).drawing).toBe("draw");
+      sawDraw = true;
+    }
+    if (world.arrows.some((a) => a.by === archer.id)) {
+      const citizen = feed.citizen(archer.id, at);
+      if (!citizen) throw new Error("no archer in the feed");
+      expect(sawDraw).toBe(true);
+      expect(feed.shots.some((s) => s.who === archer.id && s.t0 === at)).toBe(true);
+      expect(groundFigure(citizen, NO_HAUL).drawing).toBe("loose");
+      return;
+    }
+  }
+  expect.fail("the archer never released an arrow");
+});
 
 /** A live landing over the feed: the lookdev's map, the camera on the fight. */
 function liveStage(feed: MessageFeed, centre: readonly [number, number]): Stage {

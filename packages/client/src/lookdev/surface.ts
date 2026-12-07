@@ -74,6 +74,8 @@ export interface Surface {
    * to hold everything `draw` depends on.
    */
   keep(name: string, key: readonly number[], draw: () => void): void;
+  /** Draws a transparent bitmap in frame pixels. Returns false if it cannot be placed. */
+  sprite?(bitmap: HTMLCanvasElement, x: number, y: number, alpha: number): boolean;
   /** Bare paper over a rectangle, covering what was drawn there. */
   paper(x0: number, y0: number, x1: number, y1: number): void;
   /** Ends the frame: the paper's grain over everything, and the hour's cast. */
@@ -198,11 +200,15 @@ uniform sampler2D u_atlas;
 uniform sampler2D u_noise;
 uniform sampler2D u_paper;
 uniform sampler2D u_layer;
+uniform sampler2D u_sprite;
 out vec4 o;
 void main() {
   int m = int(v_mat.x + 0.5);
   float a = v_col.a;
-  if (m == 6) {
+  if (m == 8) {
+    o = texture(u_sprite, v_uv) * a;
+    return;
+  } else if (m == 6) {
     // A layer, already drawn and with its alpha multiplied in.
     o = texture(u_layer, v_uv);
     return;
@@ -245,6 +251,7 @@ void main() {
 
 const STRIDE = 6;
 const ATLAS = 2048;
+const SPRITE_ATLAS = 4096;
 
 /**
  * The rows of the glyph atlas written since it was last sent to the GPU, so only that band goes
@@ -440,6 +447,10 @@ export class GlSurface implements Surface {
   private readonly shelves = new Shelves(ATLAS);
   private readonly layers = new Map<string, GlLayer>();
   private readonly samples: number;
+  private readonly spriteShelves: Shelves;
+  private spritePlaces = new WeakMap<HTMLCanvasElement, [number, number]>();
+  private spriteTex: WebGLTexture | null = null;
+  private spriteFull = false;
   /** What the frame draws, in order: runs of indices (from, to), each with the layer it puts down or null. */
   private readonly runs: [number, number, GlLayer | null][] = [];
   private runFrom = 0;
@@ -460,6 +471,8 @@ export class GlSurface implements Surface {
     });
     if (!gl) throw new Error("no WebGL 2 context");
     this.gl = gl;
+    const maxTexture = Number(gl.getParameter(gl.MAX_TEXTURE_SIZE));
+    this.spriteShelves = new Shelves(Math.min(SPRITE_ATLAS, maxTexture || SPRITE_ATLAS));
     const compile = (type: number, source: string): WebGLShader => {
       const shader = gl.createShader(type);
       if (!shader) throw new Error("no shader");
@@ -481,6 +494,7 @@ export class GlSurface implements Surface {
     gl.uniform1i(gl.getUniformLocation(program, "u_noise"), 1);
     gl.uniform1i(gl.getUniformLocation(program, "u_paper"), 2);
     gl.uniform1i(gl.getUniformLocation(program, "u_layer"), 3);
+    gl.uniform1i(gl.getUniformLocation(program, "u_sprite"), 4);
     this.samples = Math.min(4, Number(gl.getParameter(gl.MAX_SAMPLES)) || 0);
 
     this.vbo = gl.createBuffer();
@@ -531,6 +545,10 @@ export class GlSurface implements Surface {
     );
     texture(2, false);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, paper);
+    // All samplers used by the program need a complete texture, even in a frame without sprites.
+    const empty = texture(4, false);
+    this.spriteTex = empty;
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     gl.viewport(0, 0, canvas.width, canvas.height);
@@ -638,6 +656,13 @@ export class GlSurface implements Surface {
     this.runFrom = 0;
     // A fresh atlas between frames, never inside one.
     if (this.shelves.begin()) this.resetAtlas();
+    if (this.spriteFull || this.spriteShelves.begin()) {
+      this.spriteShelves.reset();
+      this.spritePlaces = new WeakMap();
+      this.spriteFull = false;
+      this.clearSpriteAtlas();
+      this.atlasGen++;
+    }
     // What has not been asked for in ten seconds is let go.
     if (++this.frame % 600 === 0)
       for (const [name, k] of this.kept) if (this.frame - k.used > 600) this.kept.delete(name);
@@ -969,6 +994,68 @@ export class GlSurface implements Surface {
     idx[this.ni++] = first + 3;
   }
 
+  private spriteAllocated = false;
+
+  private clearSpriteAtlas(): void {
+    const gl = this.gl;
+    const size = this.spriteShelves.size;
+    gl.activeTexture(gl.TEXTURE4);
+    gl.bindTexture(gl.TEXTURE_2D, this.spriteTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, size, size, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    this.spriteAllocated = true;
+  }
+
+  sprite(bitmap: HTMLCanvasElement, x: number, y: number, alpha: number): boolean {
+    if (alpha <= 0) return true;
+    const { width: w, height: h } = bitmap;
+    let place = this.spritePlaces.get(bitmap);
+    if (!place) {
+      if (!this.spriteAllocated) this.clearSpriteAtlas();
+      const next = this.spriteShelves.place(w, h);
+      if (!next) {
+        this.spriteFull = true;
+        // Any geometry kept this frame must retry the sprite in the next atlas.
+        this.skipped++;
+        return false;
+      }
+      const gl = this.gl;
+      gl.activeTexture(gl.TEXTURE4);
+      gl.bindTexture(gl.TEXTURE_2D, this.spriteTex);
+      const ctx = bitmap.getContext("2d");
+      if (!ctx) return false;
+      const { data } = ctx.getImageData(0, 0, w, h);
+      // The atlas blends premultiplied colour. Upload the small CPU bitmap directly so a new
+      // pose does not have to be rasterized and copied through Chromium's GPU canvas path.
+      for (let i = 0; i < data.length; i += 4) {
+        const alpha = data[i + 3] as number;
+        if (alpha === 0 || alpha === 255) continue;
+        for (let c = 0; c < 3; c++) data[i + c] = ((data[i + c] as number) * alpha) / 255;
+      }
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, next[0], next[1], w, h, gl.RGBA, gl.UNSIGNED_BYTE, data);
+      this.spritePlaces.set(bitmap, next);
+      place = next;
+    }
+    const [u, v] = place;
+    const s = this.spriteShelves.size;
+    this.quad(
+      x,
+      y,
+      x + w,
+      y,
+      x + w,
+      y + h,
+      x,
+      y + h,
+      u / s,
+      v / s,
+      (u + w) / s,
+      (v + h) / s,
+      GlSurface.pack(0xffffff, alpha),
+      8,
+    );
+    return true;
+  }
+
   text(
     face: Face,
     size: number,
@@ -1125,17 +1212,24 @@ export class CanvasSurface implements Surface {
   private readonly frame: CanvasRenderingContext2D;
   private readonly styles = new Map<number, string>();
   private readonly grain: CanvasPattern | null;
-  private readonly sheet: HTMLCanvasElement;
+  private readonly sheet: HTMLCanvasElement | null;
   private readonly layers = new Map<string, { key: string | null; canvas: HTMLCanvasElement }>();
   private ax = 0;
   private ay = 0;
 
-  constructor(canvas: HTMLCanvasElement, sheet: HTMLCanvasElement) {
+  constructor(canvas: HTMLCanvasElement, sheet: HTMLCanvasElement | null) {
     this.sheet = sheet;
-    const ctx = canvas.getContext("2d", { alpha: false });
+    const ctx = canvas.getContext("2d", {
+      alpha: sheet === null,
+      willReadFrequently: sheet === null,
+    });
     if (!ctx) throw new Error("no 2d context");
     this.ctx = ctx;
     this.frame = ctx;
+    if (!sheet) {
+      this.grain = null;
+      return;
+    }
     const tile = document.createElement("canvas");
     tile.width = NOISE;
     tile.height = NOISE;
@@ -1172,7 +1266,7 @@ export class CanvasSurface implements Surface {
 
   begin(): void {
     this.vertices = 0;
-    this.ctx.drawImage(this.sheet, 0, 0);
+    if (this.sheet) this.ctx.drawImage(this.sheet, 0, 0);
   }
 
   anchor(x: number, y: number): void {
@@ -1279,7 +1373,16 @@ export class CanvasSurface implements Surface {
   }
 
   paper(x0: number, y0: number, x1: number, y1: number): void {
-    this.ctx.drawImage(this.sheet, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+    if (this.sheet)
+      this.ctx.drawImage(this.sheet, x0, y0, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+  }
+
+  sprite(bitmap: HTMLCanvasElement, x: number, y: number, alpha: number): boolean {
+    if (alpha <= 0) return true;
+    this.ctx.globalAlpha = Math.min(alpha, 1);
+    this.ctx.drawImage(bitmap, x, y);
+    this.ctx.globalAlpha = 1;
+    return true;
   }
 
   end(cast: number): void {

@@ -13,9 +13,8 @@
 //   bow's quiver on `back`, and a weapon held in both hands puts a second fist
 //   on `grip`.
 //
-// The idle and walk drawings are drawn for each family's carry. The blows,
-// the shots, hit, stoop and down are on the new body with the blade's
-// drawings for every family until #613 draws each family's own.
+// Each family has its own carry and blows. The sheet also supplies the
+// pickup, hit and down drawings, and the head seen over the landed deck.
 
 import { HAUL_SLOTS } from "@idlin/sim";
 import {
@@ -652,12 +651,20 @@ interface Placed {
   readonly grip: P | null;
 }
 
+/** A worker's two grips and the direction of the tool, in sheet coordinates. */
+export interface Work {
+  readonly near: P;
+  readonly far: P;
+  readonly angle: number;
+  readonly tool: "hammer" | "pole" | "ladle" | null;
+}
+
 /** A drawing's joints, for measuring a stance. */
 export const citizenJoints = (name: CitizenPose, family: Family | null, coat: Coat): Joints =>
   placeFrame(drawingFor(name, family), family, coat).j;
 
 /** The joints of a frame for a family, the weapon's turn and the far fist's place. */
-function placeFrame(name: CitizenPose, family: Family | null, coat: Coat): Placed {
+function placeFrame(name: CitizenPose, family: Family | null, coat: Coat, work?: Work): Placed {
   const f = FRAMES[name];
   const fam = family ?? "blade";
   const c = CARRY[fam];
@@ -699,7 +706,16 @@ function placeFrame(name: CitizenPose, family: Family | null, coat: Coat): Place
     } else handF = body(c.f[0] + df[0], c.f[1] + df[1]);
   }
   const shoulderOut = (CUTS[coat].shoulder * HEAD_W) / 2;
-  const j = joints(hip, f.lean, f.tilt ?? 0, f.footN, f.footF, handN, handF, shoulderOut);
+  const j = joints(
+    hip,
+    f.lean,
+    f.tilt ?? 0,
+    f.footN,
+    f.footF,
+    work?.near ?? handN,
+    work?.far ?? handF,
+    shoulderOut,
+  );
   // A foot short of where its frame puts it floats, and a fist short of the haft holds air.
   const gap = (a: P, b: P): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
   const where = `citizen ${name}, ${family ?? "empty hands"}, coat ${coat}`;
@@ -728,9 +744,9 @@ const QUIVER_AT: P = [-16, 34];
 const PACK_AT: P = [-38, 34];
 
 /** One pose of a body: its shapes, and its anchors for the parts. */
-function makePose(name: CitizenPose, family: Family | null, coat: Coat): Pose {
+function makePose(name: CitizenPose, family: Family | null, coat: Coat, work?: Work): Pose {
   const f = FRAMES[name];
-  const { j, turn, grip } = placeFrame(name, family, coat);
+  const { j, turn, grip } = placeFrame(name, family, coat, work);
   const shapes = bodyShapes({ j, sweep: f.sweep, shadow: f.shadow, lying: f.lying }, coat);
   const eye = add(j.head, rotate(EYE_AT, j.tilt));
   const handTurn = turnOf(sub(j.handF, j.elF));
@@ -1709,7 +1725,7 @@ export function bundleShapes(h: Haul): Shape[] {
 export const NO_HAUL: Haul = { fill: 0, pennants: [] };
 
 /** A haul as a cache key: the fill, then a letter for each pennant drawn. */
-const haulKey = (h: Haul): string =>
+export const haulKey = (h: Haul): string =>
   `${h.fill}${h.pennants
     .slice(0, PENNANTS)
     .map((r) => (r === 3 ? "u" : "r"))
@@ -1879,9 +1895,11 @@ export function citizenShapes(
   crestId = 0,
   mark = 0,
   haul: Haul = NO_HAUL,
+  work?: Work,
+  stowed?: Family,
 ): Shape[] {
   const own = drawingFor(name, k.family);
-  const p = citizenPose(own, k.family, k.coat);
+  const p = work ? makePose(own, null, k.coat, work) : citizenPose(own, k.family, k.coat);
   const mood = p.anchors.face?.drawing as keyof typeof EXPRESSIONS | undefined;
   const parts: Record<string, readonly Shape[] | undefined> = {
     face: EXPRESSIONS[mood ?? "calm"].shapes,
@@ -1897,7 +1915,61 @@ export function citizenShapes(
       ...s,
       pts: s.pts.map((v, i) => (i % 2 ? v : v + 14)),
     }));
-  if (fam === "bow") parts.back = quiver(k.base);
+  if (fam === "bow" || stowed === "bow") parts.back = quiver(k.base);
+  if (stowed) {
+    const a = p.anchors.back as Anchor;
+    if (stowed === "blade") {
+      const hip = p.anchors.mark as Anchor;
+      const length = [78, 104, 130][k.base] as number;
+      parts.stowed = [
+        S("scabbard", "fill", "leatherDeep", [
+          [-5, -15, true],
+          [5, -15, true],
+          [5, length - 7, true],
+          [0, length, true],
+          [-5, length - 7, true],
+        ]),
+      ];
+      anchors.stowed = { x: hip.x - 19, y: hip.y + 34, turn: -0.62, after: "tunicHem" };
+    } else {
+      const weapon = WEAPONS[stowed][k.base];
+      parts.stowed = (weapon?.held ?? weapon?.loosed)?.shapes;
+      anchors.stowed = {
+        x: a.x - (stowed === "spear" ? 39 : 23),
+        y: a.y - (stowed === "spear" ? 32 : 0),
+        turn: -0.32,
+        after: "shadowBack",
+      };
+    }
+  }
+  if (work?.tool) {
+    const a = p.anchors.hand as Anchor;
+    const up = dirOf(work.angle);
+    const along = (work.near[0] - a.x) * up[0] + (work.near[1] - a.y) * up[1];
+    const end = Math.max(22, (work.tool === "pole" ? 120 : 78) + along);
+    const half = work.tool === "pole" ? 3 : 4;
+    parts.hand = [
+      S("workHaft", "fill", "wood", [
+        [-half, 17, true],
+        [-half, -end, true],
+        [half, -end, true],
+        [half, 17, true],
+      ]),
+    ];
+    if (work.tool === "hammer")
+      parts.hand = [
+        ...parts.hand,
+        S("workHead", "fill", "iron", [
+          [-19, -end + 12, true],
+          [-19, -end - 12, true],
+          [19, -end - 12, true],
+          [19, -end + 12, true],
+        ]),
+      ];
+    if (work.tool === "ladle")
+      parts.hand = [...parts.hand, S("workBowl", "fill", "iron", ellipse(0, -end, 10, 14, 10))];
+    anchors.hand = { ...a, turn: work.angle };
+  }
   if (fam) {
     const drawings = WEAPONS[fam][k.base] as Readonly<Record<string, Pose>>;
     const which = fam === "bow" ? bowDrawing(own) : "held";
@@ -1951,7 +2023,7 @@ function lifted(p: Pose, dy: number): Pose {
  * one re-runs `assemble`. Everything that picks the drawing is in the key.
  */
 const SHAPES = new Map<string, readonly Shape[]>();
-function cachedShapes(
+export function cachedShapes(
   name: CitizenPose,
   k: Kit,
   crestId: number,
@@ -2052,6 +2124,21 @@ export function drawAboard(
   black = false,
 ): void {
   const look: Look = { palette: citizenPalette(who.cloak, who.hood, who.id), black, washes: true };
-  const shapes = assemble(ABOARD, { head: headgear(step, who.hat) });
+  const shapes = aboardShapes(step, who.hat);
   drawPose(d, shapes, x, y, px, CITIZEN_TALL, face, seedOf(who.id, "aboard"), look);
+}
+
+export const aboardShapes = (step: Step, hat: number): Shape[] =>
+  assemble(ABOARD, { head: headgear(step, hat) });
+
+/** The head and its gear, in the same coordinates as the full drawing. */
+export function headShapes(shapes: readonly Shape[], step: Step, hat: number): Shape[] {
+  const names = new Set(headgear(step, hat).map((s) => s.name));
+  return shapes.filter((s) => s.name === "head" || names.has(s.name));
+}
+
+/** Where a carried pole is anchored in the drawing, in sheet units facing right. */
+export function poleAnchor(name: CitizenPose, kit: Kit, inHand: boolean): Anchor {
+  const p = citizenPose(name, kit.family, kit.coat);
+  return (inHand ? p.anchors.grip : p.anchors.pack) as Anchor;
 }

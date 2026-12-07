@@ -150,8 +150,10 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   fills and one 2 px contour with no roughness; from 100 px the contour is
   3 px with the pen's pressure and wander, seeded by id and pose name. A
   `shadow` shape is laid first, flat at 24%, and left out of the black
-  drawing. The citizen's sheet is `lookdev/citizen-sheet.ts`; each pose
-  gives the bow, the pot and the sling their own grip. Dens, piles, seams,
+  drawing. The citizen's sheet is `lookdev/citizen-sheet.ts`. The live viewer
+  uses its blade, maul, spear and bow poses through `lookdev/live-citizen.ts`.
+  Live citizens have flat, registered fills. The viewer caches each visible
+  drawing as a bitmap for both Canvas 2D and WebGL. Dens, piles, seams,
   the chest, shrines, wrecks, pines and rocks are in `lookdev/place-sheet.ts`,
   each kind in builds that share their shapes and point counts;
   `drawPine` and `drawRock` take the build and size a placement gives. The
@@ -160,7 +162,7 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   and its heap of nine, and each kind's elite with its crest.
   `lookdev/inbetween.ts`
   blends two poses to start an in-between and is never imported by drawing
-  code. The live landing does not draw from the sheets yet.
+  code.
   [decisions/0038](decisions/0038-renderer-scale-and-the-siege.md) has the
   renderer choice, the sizes a citizen is drawn at, and how the siege draws
   the shield; [decisions/0041](decisions/0041-the-renderer-for-the-live-viewer.md)
@@ -169,7 +171,8 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   the JavaScript that builds the bench frames, with no GPU in the way; with
   `--live <tick>` (and `--chat crowd-150`) it times the live viewer on a city
   of its own from that tick. In capture mode the page also offers
-  `idlin.bench(frames)`, which times frames in the browser.
+  `idlin.bench(frames)`, which times frames in the browser and reports the
+  citizen bitmap entries, bytes, hits and lookups.
 - Lettering is laid out by its width (`measure` in `lookdev/surface.ts`). In
   the browser that is `measureText`; in the tests, which have no browser, it
   comes from `lookdev/face-widths.ts`, a table of the three faces' advances,

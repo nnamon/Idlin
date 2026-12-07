@@ -18,36 +18,11 @@ import {
   type WakeState,
   wakeState,
 } from "./beasts.ts";
-import {
-  type CitizenLook,
-  drawBundle,
-  type Fill,
-  fillOf,
-  type Haul,
-  NO_HAUL,
-} from "./citizen-sheet.ts";
-import { crewPlaces, type Place, placeBox } from "./deck.ts";
+import { type Fill, fillOf, type Haul, NO_HAUL } from "./citizen-sheet.ts";
+import { crewPlaces, type Place, placeBox, tagAnchor } from "./deck.ts";
 import { CONTOUR, type Draw, FORM, INK, PAPER, shade } from "./draw.ts";
 import { type CitizenNow, type Feed, firstFrom } from "./feed.ts";
-import {
-  BLOW_CONTACT,
-  backOf,
-  detailFor,
-  drawCitizen,
-  HAT_TOP,
-  handOf,
-  hatTopOf,
-  hurt,
-  type Look,
-  type Pose,
-  pose,
-  shooting,
-  standing,
-  swinging,
-  type Tool,
-  thrown,
-  walking,
-} from "./figure.ts";
+import { HAT_TOP, type Look, type Pose, pose } from "./figure.ts";
 import {
   ACID,
   ACT,
@@ -65,7 +40,6 @@ import {
   REROLL,
   SALVAGE,
   type Shot,
-  type Weapon,
 } from "./fray.ts";
 import {
   BURST_HOLD,
@@ -99,6 +73,13 @@ import {
   standingItems,
   type View,
 } from "./land.ts";
+import {
+  drawLiveCitizen,
+  figureHead,
+  groundFigure,
+  type LiveFigure,
+  raisedAt,
+} from "./live-citizen.ts";
 import type { Probe } from "./scenes.ts";
 import {
   Boxes,
@@ -113,7 +94,6 @@ import {
   FRAME,
   figureBox,
   HALO,
-  hatBox,
   inside,
   LiveTags,
   NUMBER,
@@ -310,123 +290,30 @@ export const frameOf = (s: Stage, t: number): Frame => {
   return { v, sx: (x) => v.ox + x * v.T, sy: (y) => v.oy + y * v.T, size, scale };
 };
 
-/** The tool a citizen's weapon is drawn as. */
-const TOOL: Record<Weapon, Tool> = {
-  blade: "blade",
-  maul: "maul",
-  spear: "spear",
-  bow: "bow",
-  sling: "sling",
-  pot: "pot",
-  gun: "none",
-  none: "none",
-};
-
-/**
- * How a citizen out on the landing stands, from what the script says it is doing. `pace` is how
- * fast it steps against an unladen walk: a heavy bag slows the walk's cycle with its step.
- */
-export function citizenPose(
-  b: BodyAt,
-  look: Look,
-  weapon: Weapon,
-  t: number,
-  haul: number,
-  pace = 1,
-): Pose {
-  const face = b.face || 1;
-  const since = b.since;
-  let p: Pose;
-  switch (b.act) {
-    case ACT.walk:
-    case ACT.run: {
-      // Timed from when the walk started, so the legs carry on through a change of pace.
-      const run = b.act === ACT.run;
-      p = walking(since * (run ? 5.2 : 3.4) * pace + look.id, run ? 2 : 1, face);
-      break;
-    }
-    case ACT.take:
-      // The pickup's one drawing: bent a little at the waist toward the drop with the head up,
-      // the near arm out and down to it, the weapon held low.
-      p = pose({
-        face,
-        lean: 0.3,
-        crouch: 0.22,
-        nod: -0.3,
-        arm: 0.95,
-        arm2: -0.35,
-        grip: 1.3,
-        step: 0.6,
-        stride: 0.2,
-      });
-      break;
-    case ACT.swing: {
-      // A maul's coil is longer: its beats are stretched to its contact.
-      const contact = weapon === "maul" ? 0.42 : weapon === "spear" ? 0.3 : 0.23;
-      const at =
-        since < contact ? since * (BLOW_CONTACT / contact) : BLOW_CONTACT + (since - contact);
-      p = swinging(at, face);
-      if (weapon === "spear") p = { ...p, arm: lerp(p.arm, 1.6, 0.5), grip: -0.2 };
-      break;
-    }
-    case ACT.shoot: {
-      if (weapon === "pot") {
-        const k = clamp(since / 0.3);
-        p = pose({
-          face,
-          lean: lerp(-0.2, 0.3, k),
-          arm: lerp(2.8, 0.6, k),
-          arm2: -0.5,
-          step: 0.8,
-          stride: 0.25,
-          trail: -0.1,
-        });
-      } else if (weapon === "gun")
-        p = pose({ face, lean: 0.2, crouch: 0.15, arm: 1.35, arm2: 1.15 });
-      else p = shooting(clamp(since / 0.15), face, since > 0.15);
-      break;
-    }
-    case ACT.work: {
-      const beat = (t * 1.3 + look.id * 0.37) % 1;
-      if (haul >= 0) {
-        const up = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3;
-        p = pose({
-          face,
-          lean: 0.1 + (1 - up) * 0.3,
-          arm: lerp(0.9, 2.9, up),
-          arm2: 0.8,
-          grip: lerp(0.5, -0.2, up),
-          tool: "hammer",
-          crouch: (1 - up) * 0.2,
-        });
-      } else
-        p = pose({
-          face,
-          crouch: 0.7,
-          lean: 0.45,
-          arm: 1.3 + Math.sin(t * 5) * 0.2,
-          arm2: 1.0,
-          tool: "none",
-          nod: 0.2,
-        });
-      break;
-    }
-    case ACT.hurt:
-      p = hurt(clamp(since / 0.4), face);
-      break;
-    case ACT.thrown:
-      p = thrown(clamp(since / 0.7), face);
-      break;
-    case ACT.down:
-      p = pose({ face, down: -1, tool: "none" });
-      break;
-    default:
-      p = standing(look.id, t, face);
-  }
-  if (b.act !== ACT.work && b.act !== ACT.thrown && b.act !== ACT.down)
-    p.tool = p.tool ?? TOOL[weapon];
-  p.haul = Math.max(0, haul);
-  return p;
+/** The existing work motion, sampled by the sheet's arm rig. */
+function groundWork(c: CitizenNow, t: number): Pose | undefined {
+  if (c.body.act !== ACT.work) return undefined;
+  const face = c.body.face || 1;
+  if (c.chest)
+    return pose({
+      face,
+      crouch: 0.7,
+      lean: 0.45,
+      arm: 1.3 + Math.sin(t * 5) * 0.2,
+      arm2: 1.0,
+      tool: "none",
+    });
+  const beat = (t * 1.3 + c.look.id * 0.37) % 1;
+  const up = beat < 0.7 ? beat / 0.7 : 1 - (beat - 0.7) / 0.3;
+  return pose({
+    face,
+    lean: 0.1 + (1 - up) * 0.3,
+    arm: lerp(0.9, 2.9, up),
+    arm2: 0.8,
+    grip: lerp(0.5, -0.2, up),
+    tool: "hammer",
+    crouch: (1 - up) * 0.2,
+  });
 }
 
 /**
@@ -443,13 +330,6 @@ export function haulOf(s: Stage, c: CitizenNow, t: number): Haul {
   const fill: Fill = share <= 0.02 ? 0 : share >= 0.99 ? 2 : 1;
   if (fill === 0 && pen === undefined) return NO_HAUL;
   return { fill, pennants: pen === undefined ? [] : [pen] };
-}
-
-/** Where on screen the bundle's anchor is for a citizen drawn in pose `p` with its feet at (x, y). */
-export function packOf(p: Pose, x: number, y: number, size: number): [number, number] {
-  const u = size / 3;
-  const [bx, by] = backOf(p);
-  return [x + bx * u * (p.face < 0 ? -1 : 1), y + by * u * p.stretch];
 }
 
 /** Magic pegs are drawn at far size only while fewer than this many are in frame (slice.md, 3.4). */
@@ -497,34 +377,18 @@ export function drawRaised(
   d: Draw,
   s: Stage,
   f: Frame,
-  p: Pose,
+  art: LiveFigure,
   x: number,
   y: number,
   raise: NonNullable<CitizenNow["raise"]>,
   t: number,
 ): void {
-  const face = p.face < 0 ? -1 : 1;
-  let fx: number;
-  let fy: number;
-  if (raise.inHand) {
-    const u = f.size / 3;
-    const [hx, hy] = handOf(p);
-    fx = x + hx * u * face;
-    fy = y + hy * u * p.stretch;
-  } else [fx, fy] = packOf(p, x, y, f.size);
+  const [fx, fy] = raisedAt(art, x, y, f.size, raise.inHand);
   const tall = markerTall(s, f, raise.rarity);
   drawMarker(d, fx, fy, raise.rarity, tall, raise.age, t, raise.seed, raise.name, {
-    flag: face === 1 ? -1 : 1,
+    flag: art.face === 1 ? -1 : 1,
   });
 }
-
-/** The old figure's look as the sheet's parts take it. */
-const sheetLook = (look: Look): CitizenLook => ({
-  id: look.id,
-  cloak: look.cloak,
-  hood: look.hood,
-  hat: look.hat,
-});
 
 const monsterPose = (b: BodyAt, t: number, j: number, leader = false) => {
   const since = b.since;
@@ -562,7 +426,17 @@ const monsterPose = (b: BodyAt, t: number, j: number, leader = false) => {
 export interface Moment {
   f: Frame;
   /** Citizens out: their id, feet on screen, and the citizen. */
-  out: { i: number; x: number; y: number; body: BodyAt; c: CitizenNow }[];
+  out: {
+    i: number;
+    x: number;
+    y: number;
+    body: BodyAt;
+    c: CitizenNow;
+    art: LiveFigure;
+    head: Mark["box"];
+    figure: Mark["box"];
+    tagY: number;
+  }[];
   aboard: Place[];
   labels: number[];
 }
@@ -1013,7 +887,13 @@ export function momentOf(s: Stage, t: number): Moment {
     const b = c.body;
     if (b.act === ACT.aboard) continue;
     const z = b.z + (s.lift?.(c.id, t) ?? 0);
-    out.push({ i: c.id, x: f.sx(b.x), y: f.sy(b.y) - z * UP * f.v.T, body: b, c });
+    const x = f.sx(b.x);
+    const y = f.sy(b.y) - z * UP * f.v.T;
+    const art = groundFigure(c, haulOf(s, c, t), groundWork(c, t));
+    const head = figureHead(c.look, art, x, y, f.size);
+    const tagY = figureHead(c.look, { ...art, drawing: "stand" }, x, y, f.size)[1];
+    const figure = figureBox(x, y, f.size, (y - Math.min(head[1], tagY)) / f.size);
+    out.push({ i: c.id, x, y, body: b, c, art, head, figure, tagY });
   }
   const c = s.city(t);
   const aboard = crewPlaces({
@@ -1407,7 +1287,7 @@ export function landingScene(s: Stage): LandingScene {
     const corners = s.corners(t);
     const taken = cornerBoxes(corners);
     // No tag lies over a citizen, out or aboard, its own or another's.
-    for (const o of m.out) taken.push(...figureBox(o.x, o.y, m.f.size, hatTopOf(o.c.look) - 0.02));
+    for (const o of m.out) taken.push(...o.figure);
     for (const a of m.aboard) taken.push(...placeBox(a));
     // A den's mound and mouth are never under a tag.
     for (const p of s.land.pockets)
@@ -1425,22 +1305,18 @@ export function landingScene(s: Stage): LandingScene {
     const loud = loudness(s, t, m, corners.log?.who ?? null);
     const add = (
       key: number,
-      x: number,
-      y: number,
-      size: number,
+      anchor: ReturnType<typeof tagAnchor>,
       look: Look,
       call: boolean,
       isLoud: boolean,
     ): void => {
       wants.push({
         key,
-        x,
-        y: y - size * hatTopOf(look),
+        ...anchor,
         name: look.name,
         rgb: look.cloak,
         size: tagSize(call),
         called: call,
-        feet: [x, y, size],
         loud: isLoud || call,
       });
     };
@@ -1462,7 +1338,17 @@ export function landingScene(s: Stage): LandingScene {
     const byId = new Map(m.out.map((o) => [o.i, o]));
     for (const i of order) {
       const o = byId.get(i) as Moment["out"][number];
-      add(i, o.x, o.y, m.f.size, o.c.look, called.has(i), loud.out(o));
+      add(
+        i,
+        {
+          x: o.x,
+          y: o.tagY,
+          feet: [o.x, o.y, m.f.size],
+        },
+        o.c.look,
+        called.has(i),
+        loud.out(o),
+      );
     }
     // Aboard on a landing: those shooting are named, and the rest take turns, four at a time.
     const shooters = new Set(s.shooters?.(t) ?? []);
@@ -1487,9 +1373,7 @@ export function landingScene(s: Stage): LandingScene {
       for (const a of named)
         add(
           1000 + a.look.id,
-          a.x,
-          a.y,
-          a.size,
+          tagAnchor(a),
           a.look,
           false,
           loud.quiet === false || shooters.has(a.look.id) || a.look.name === loud.log,
@@ -1505,12 +1389,12 @@ export function landingScene(s: Stage): LandingScene {
     const heads: number[] = [];
     const figures: number[] = [];
     for (const o of m.out) {
-      heads.push(...hatBox(o.x, o.y, m.f.size, hatTopOf(o.c.look) - 0.02));
-      figures.push(...figureBox(o.x, o.y, m.f.size, hatTopOf(o.c.look) - 0.02));
+      heads.push(...o.head);
+      figures.push(...o.figure);
     }
     for (const a of m.aboard) {
-      heads.push(...hatBox(a.x, a.y, a.size, hatTopOf(a.look) - 0.02));
-      figures.push(...figureBox(a.x, a.y, a.size, hatTopOf(a.look) - 0.02));
+      heads.push(...(a.head ?? placeBox(a)));
+      figures.push(...placeBox(a));
     }
     const hard = [...cornerBoxes(s.corners(t)), ...m.labels];
     for (const tag of tags.get(t))
@@ -1772,18 +1656,9 @@ export function landingScene(s: Stage): LandingScene {
         y: o.body.y,
         draw: () => {
           starts.set(o.i, marks.length);
-          const haul = haulOf(s, plan, t);
-          const p = citizenPose(
-            o.body,
-            plan.look,
-            plan.weapon,
-            t,
-            o.body.act === ACT.work && plan.chest ? -1 : 0,
-            plan.pace,
-          );
           const k = shown(o.body.x, o.body.y);
           d.strength = strength * k;
-          if (o.body.z > 0.02) {
+          if (o.art.airborne) {
             // In the air above its shadow.
             d.fill(
               d.round(f.sx(o.body.x) + 4, f.sy(o.body.y) + 2, f.size * 0.3, f.size * 0.09, 8),
@@ -1794,13 +1669,8 @@ export function landingScene(s: Stage): LandingScene {
           // A pole just taken, behind the figure and its sack: on the pickup's drawing in the
           // reaching hand, tipped back over the shoulder, then upright on the pack anchor.
           const raise = plan.raise;
-          if (raise) drawRaised(d, s, f, p, o.x, o.y, raise, t);
-          drawCitizen(d, plan.look, p, o.x, o.y, f.size, detailFor(f.size));
-          // The bundle on its back, over the cloak and standing out of the back's line.
-          if (haul.fill > 0 || haul.pennants.length > 0) {
-            const [bx, by] = packOf(p, o.x, o.y, f.size);
-            drawBundle(d, sheetLook(plan.look), haul, bx, by, f.size, p.face < 0 ? -1 : 1);
-          }
+          if (raise) drawRaised(d, s, f, o.art, o.x, o.y, raise, t);
+          drawLiveCitizen(d, plan.look, o.art, o.x, o.y, f.size);
           d.strength = strength;
           if (o.body.y < s.land.city.y + 2.5) behind.push(o.i);
         },
@@ -2025,14 +1895,10 @@ export function landingScene(s: Stage): LandingScene {
     if (hull.length > 0)
       for (const i of behind) {
         const o = m.out.find((q) => q.i === i) as Moment["out"][number];
-        const headY = o.y - f.size * 0.8;
-        if (!inside(hull, o.x, headY) && !inside(hull, o.x, o.y - f.size * 0.4)) continue;
-        const plan = o.c;
-        const p = { ...citizenPose(o.body, plan.look, plan.weapon, t, 0), outline: true };
-        const ink = d.ink;
-        d.ink = shade(plan.look.cloak, 0.25);
-        drawCitizen(d, plan.look, p, o.x, o.y, f.size, detailFor(f.size));
-        d.ink = ink;
+        const headX = (o.head[0] + o.head[2]) / 2;
+        const headY = (o.head[1] + o.head[3]) / 2;
+        if (!inside(hull, headX, headY) && !inside(hull, o.x, o.y - f.size * 0.4)) continue;
+        drawLiveCitizen(d, o.c.look, o.art, o.x, o.y, f.size, true);
       }
 
     // ---- In the air: shots, and bursts where blows land.
@@ -2109,24 +1975,12 @@ export function landingScene(s: Stage): LandingScene {
     for (const o of m.out) {
       const from = starts.get(o.i);
       if (from === undefined) continue;
-      const under = shareUnder(
-        marks,
-        from,
-        "body",
-        figureBox(o.x, o.y, f.size, hatTopOf(o.c.look) - 0.02),
-        hatBox(o.x, o.y, f.size, hatTopOf(o.c.look) - 0.02),
-        bodies,
-      );
+      const under = shareUnder(marks, from, "body", o.figure, o.head, bodies);
       if (!under.head && under.share <= 1 / 3) continue;
       outlined.add(o.i);
-      const plan = o.c;
-      const p = { ...citizenPose(o.body, plan.look, plan.weapon, t, 0), outline: true };
-      const ink = d.ink;
-      d.ink = shade(plan.look.cloak, 0.25);
       d.strength = strength * shown(o.body.x, o.body.y);
-      drawCitizen(d, plan.look, p, o.x, o.y, f.size, detailFor(f.size));
+      drawLiveCitizen(d, o.c.look, o.art, o.x, o.y, f.size, true);
       d.strength = strength;
-      d.ink = ink;
     }
 
     // ---- The black at the rim.
@@ -2146,8 +2000,8 @@ export function landingScene(s: Stage): LandingScene {
       m.out.flatMap((o) => {
         const from = starts.get(o.i);
         if (from === undefined) return [];
-        const figure = figureBox(o.x, o.y, f.size, hatTopOf(o.c.look) - 0.02);
-        const head = hatBox(o.x, o.y, f.size, hatTopOf(o.c.look) - 0.02);
+        const figure = o.figure;
+        const head = o.head;
         const over = {} as CitizenCover["over"];
         for (const kind of ["body", "burst", "number", "tag"] as const)
           over[kind] = shareUnder(marks, from, kind, figure, head);
@@ -2201,7 +2055,7 @@ export function landingScene(s: Stage): LandingScene {
             y: o.y,
             size: m.f.size,
             outside: true,
-            box: figureBox(o.x, o.y, m.f.size, hatTopOf(o.c.look) - 0.02),
+            box: o.figure,
           })),
           ...m.aboard.map((a) => ({
             key: 1000 + a.look.id,

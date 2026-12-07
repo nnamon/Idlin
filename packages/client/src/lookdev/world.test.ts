@@ -21,10 +21,12 @@ import {
   tickMessage,
   type World,
 } from "@idlin/sim";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { shippedPrograms } from "../../../sim/src/testing.ts";
 import { TRANSIT_TILE } from "./deck.ts";
 import { Draw } from "./draw.ts";
+import * as oldFigure from "./figure.ts";
+import * as sheetFigure from "./live-citizen.ts";
 import { type SiteLanding, siteLanding } from "./sitemap.ts";
 import { FRAME, tagSize } from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
@@ -86,12 +88,16 @@ interface Seen {
   /** The swarms on the plate, by pack id, and the plate's count of kills. */
   swarms: number[];
   kills: number | null;
+  figures: { id: number; aboard: boolean; cover: boolean; x: number; y: number; size: number }[];
+  oldFigures: number;
 }
 
 const seen = new Map<number, Seen>();
 const scene = new WorldScene();
 /** The moments looked at, in ticks from the first 0:00. */
-const AT = [1500, 1800, 1840, 1880, 3000, 3300, 5800, 7020, 7270, 7290, 7310, 9610] as const;
+const AT = [
+  1200, 1500, 1800, 1840, 1880, 2600, 3000, 3300, 5800, 7020, 7270, 7290, 7310, 9610,
+] as const;
 
 /** Whether a citizen is on the ramp, or stepping onto it or off it. */
 const onRamp = (world: World, a: Actor): boolean =>
@@ -168,7 +174,20 @@ beforeAll(() => {
         for (const k of [0, 1, 2]) scene.draw(new Draw(recorder()), (world.tick + k / 3) / 10);
     }
     const surface = recorder();
+    const old = vi.spyOn(oldFigure, "drawCitizen");
+    const sheet = vi.spyOn(sheetFigure, "drawLiveCitizen");
     scene.draw(new Draw(surface), at / 10);
+    const figures = sheet.mock.calls.map(([, look, art, x, y, size, cover]) => ({
+      x,
+      y,
+      size,
+      id: look.id,
+      aboard: art.aboard === true,
+      cover: cover === true,
+    }));
+    const oldFigures = old.mock.calls.length;
+    old.mockRestore();
+    sheet.mockRestore();
     seen.set(at, {
       tick: at,
       probe: scene.probe(at / 10),
@@ -195,6 +214,8 @@ beforeAll(() => {
         .filter((p) => PACK_KINDS[p.kind] === "swarm")
         .map((p) => p.id),
       kills: world.plate?.kills ?? null,
+      figures,
+      oldFigures,
     });
   }
 }, 120_000);
@@ -202,6 +223,36 @@ beforeAll(() => {
 const at = (tick: (typeof AT)[number]): Seen => seen.get(tick) as Seen;
 
 describe("the live viewer", () => {
+  it("draws sheet citizens in transit, out on the landing, aboard while landed and over cover", () => {
+    const transit = at(1500);
+    const landing = at(2600);
+    expect(transit.probe.aboard.length).toBeGreaterThan(0);
+    expect(landing.probe.out.length).toBeGreaterThan(0);
+    expect(landing.probe.aboard.length).toBeGreaterThan(0);
+    for (const p of transit.probe.aboard)
+      expect(transit.figures).toContainEqual(
+        expect.objectContaining({ id: p.id, aboard: false, cover: false }),
+      );
+    for (const p of landing.probe.out)
+      expect(landing.figures).toContainEqual(
+        expect.objectContaining({ id: p.id, aboard: false, cover: false }),
+      );
+    for (const p of landing.probe.aboard)
+      expect(landing.figures).toContainEqual(
+        expect.objectContaining({ id: p.id, aboard: true, cover: false }),
+      );
+    expect([...seen.values()].flatMap((s) => s.figures).some((f) => f.cover)).toBe(true);
+    expect([...seen.values()].every((s) => s.oldFigures === 0)).toBe(true);
+  });
+
+  it("outlines the fighter behind the transit mast at the same feet", () => {
+    const { citizens, figures } = at(1200);
+    const id = citizens.find((c) => c.name === "moss_and_mud")?.id;
+    const fighter = figures.find((f) => f.id === id && !f.cover);
+    expect(fighter).toBeDefined();
+    expect(figures).toContainEqual({ ...fighter, cover: true });
+  });
+
   it("frames the deck in transit, with everyone aboard in the picture and every one named", () => {
     const { probe, citizens, words } = at(1500);
     expect(probe.shot).toBe("transit");

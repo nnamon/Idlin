@@ -30,9 +30,11 @@ import {
   type DropKind,
   itemName,
   kindOf,
+  levelFor,
   type Message,
   mending,
   type PackState,
+  SKILLS,
   STEP_TICKS,
   slotsOf,
   stepTicks,
@@ -41,6 +43,7 @@ import {
   terrainOf,
   type World,
 } from "@idlin/sim";
+import { stepsOf } from "./citizen-sheet.ts";
 import { INK } from "./draw.ts";
 import type { CitizenNow, Feed, MonsterNow } from "./feed.ts";
 import { firstFrom } from "./feed.ts";
@@ -571,11 +574,14 @@ export class MessageFeed implements Feed {
   }
 
   private lookOf(actor: Actor): Look {
-    let look = this.looks.get(actor.id);
-    if (!look) {
-      look = this.look(actor);
-      this.looks.set(actor.id, look);
-    }
+    const level = levelFor(actor.xp[HITPOINTS] ?? 0);
+    // The current message carries a weapon family. Equipped item slots are not in the sim yet.
+    const sheetKit = { family: actor.weapon || null, ...stepsOf(level, null, 0) };
+    const held = this.looks.get(actor.id);
+    if (held?.sheetKit?.head === sheetKit.head && held.sheetKit.family === sheetKit.family)
+      return held;
+    const look = { ...(held ?? this.look(actor)), sheetKit };
+    this.looks.set(actor.id, look);
     return look;
   }
 
@@ -677,6 +683,7 @@ export class MessageFeed implements Feed {
             weapon: weaponOf(a),
             body: this.bodyOf(world, a, t),
             chest: false,
+            windingUp: a.windup > 0,
             ...this.bags.get(a.id),
           }),
         );
@@ -800,6 +807,8 @@ export class MessageFeed implements Feed {
     return this.line;
   }
 }
+
+const HITPOINTS = SKILLS.indexOf("hitpoints");
 
 /** The world coordinates of a ground's top-left tile. */
 const corner = (atlas: Atlas): { x: number; y: number } => ({ x: atlas.left, y: atlas.top });

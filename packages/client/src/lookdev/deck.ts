@@ -9,6 +9,7 @@ import { type Draw, FORM, HAIR, INK, PAPER } from "./draw.ts";
 import { hatTopOf, type Look, lookOf } from "./figure.ts";
 import { RARITY } from "./fx.ts";
 import { hash, lerp, mix, noise1 } from "./geom.ts";
+import { figureHead } from "./live-citizen.ts";
 import { itemName } from "./names.ts";
 import type { Scene } from "./scenes.ts";
 import {
@@ -29,6 +30,7 @@ import {
 import {
   BELLY_WALK,
   type Crew,
+  crewDrawing,
   crowdStations,
   drawTopCity,
   footAt,
@@ -41,7 +43,6 @@ import {
   stayLines,
   type TopCity,
   WALK_SPEED,
-  workSpot,
 } from "./topcity.ts";
 
 const LAND = 0xa9b4b0;
@@ -425,6 +426,9 @@ export interface Place {
   size: number;
   /** 0 standing; -1 or 1 lying asleep with its head to that side. */
   lie: number;
+  head?: [number, number, number, number];
+  aboard?: boolean;
+  tagY?: number;
 }
 
 /**
@@ -432,6 +436,8 @@ export interface Place {
  * lies asleep: what no tag may lie over (docs/art.md, section 11).
  */
 export function placeBox(p: Place): [number, number, number, number] {
+  if (p.head && p.aboard) return [p.head[0], p.head[1], p.head[2], p.y + 2];
+  if (p.head && p.lie === 0) return figureBox(p.x, p.y, p.size, (p.y - p.head[1]) / p.size);
   if (p.lie === 0) return figureBox(p.x, p.y, p.size, hatTopOf(p.look) - 0.02);
   const s = p.size;
   return p.lie < 0
@@ -444,6 +450,7 @@ export function placeBox(p: Place): [number, number, number, number] {
  * or over the middle of it where it lies asleep, with the spots beside it at that height.
  */
 export function tagAnchor(p: Place): { x: number; y: number; feet: [number, number, number] } {
+  if (p.tagY !== undefined && p.lie === 0) return { x: p.x, y: p.tagY, feet: [p.x, p.y, p.size] };
   if (p.lie === 0) return { x: p.x, y: p.y - p.size * hatTopOf(p.look), feet: [p.x, p.y, p.size] };
   const [x0, y0, x1] = placeBox(p);
   const h = (x1 - x0) / 0.64;
@@ -456,27 +463,23 @@ export function crewPlaces(c: TopCity): Place[] {
   const H = ride.belly + HULL_DEEP;
   return c.crew.map((m) => {
     const sp = m.station;
-    // The stoker and the smith stand where their tool reaches their work, as topcity.ts draws them.
-    const working = m.pose ? null : workSpot(sp.act, sp.face, c.size, c.T);
-    let hx = working ? working[0] : sp.x;
-    const hy = working ? working[1] : sp.y;
-    if (sp.act === "pace" || sp.act === "carry") {
-      // Pacing moves a citizen along its range, as the station's pose does.
-      const beat = c.t + hash(m.look.id, 21) * 5;
-      const period = sp.act === "carry" ? 9 : 5 + hash(m.look.id, 22) * 4;
-      const u = ((beat / period) % 1) * 2;
-      const k = u < 1 ? u : 2 - u;
-      const e = sp.act === "carry" ? k : k * k * (3 - 2 * k);
-      hx = sp.x + (e - 0.5) * 2 * sp.range;
-    }
+    const { hx, hy, p, art, size } = crewDrawing(c, m);
     const z = H + sp.z;
+    const x = c.ox + hx * c.T;
+    const y = c.oy + hy * BACK * c.T - z * UP * c.T;
     return {
       look: m.look,
-      x: c.ox + hx * c.T,
-      y: c.oy + hy * 0.8 * c.T - z * UP * c.T,
-      size: c.size,
-      // Asleep it lies with its head away from where it faces (drawCitizen's turn for `down`).
-      lie: sp.act === "sleep" && !m.pose ? -sp.face : 0,
+      x,
+      y,
+      size,
+      lie: art.drawing === "down" ? -p.face : 0,
+      ...(c.raidCrew
+        ? {}
+        : {
+            head: figureHead(m.look, art, x, y, size),
+            tagY: figureHead(m.look, { ...art, drawing: "stand" }, x, y, size)[1],
+          }),
+      aboard: art.aboard === true,
     };
   });
 }

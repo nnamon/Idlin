@@ -41,6 +41,7 @@ import {
   TRANSIT_TILE,
   TRANSIT_X,
   TRANSIT_Y,
+  tagAnchor,
   transitSize,
   transitTagAsk,
 } from "./deck.ts";
@@ -112,7 +113,7 @@ export interface WorldProbe {
   shot: Shot;
   view: View;
   /** Citizens on the deck, as drawn: who, feet on screen, height. */
-  aboard: { id: number; x: number; y: number; size: number }[];
+  aboard: { id: number; x: number; y: number; size: number; tagHome?: { x: number; y: number } }[];
   /** Citizens drawn off the deck, those on the ramp among them: who, feet on screen, height. */
   out: { id: number; x: number; y: number; size: number }[];
   tags: readonly PlacedTag[];
@@ -210,7 +211,7 @@ export class WorldScene {
       seconds: Number.POSITIVE_INFINITY,
       sizes: land.sizes,
       view: (t) => this.landingView(stop, t),
-      size: (t) => lerp(this.aboardSize(), land.sizes.citizen, this.pulled(stop, t)),
+      size: (t) => lerp(this.aboardSize(), 40, this.pulled(stop, t)),
       city: (t) => {
         const pose = this.cityPose(t);
         const e = this.pulled(stop, t);
@@ -525,7 +526,13 @@ export class WorldScene {
       return {
         shot,
         view: { T: c.T, ox: c.ox, oy: c.oy },
-        aboard: crewPlaces(c).map((p) => ({ id: p.look.id, x: p.x, y: p.y, size: p.size })),
+        aboard: crewPlaces(c).map((p) => ({
+          id: p.look.id,
+          x: p.x,
+          y: p.y,
+          size: p.size,
+          tagHome: tagAnchor(p),
+        })),
         out: [],
         tags: this.transitTags?.get() ?? [],
         corners: this.corners(t),

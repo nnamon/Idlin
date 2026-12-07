@@ -22,7 +22,7 @@
 // so the wash leaves it whole. Its shade is hatched from 100 px. A shape can
 // be a part of a larger size, drawn only from a height up.
 
-import { type Draw, HAIR, INK } from "./draw.ts";
+import { type Draw, HAIR, INK, PAPER } from "./draw.ts";
 import { area2, clamp, hash, len, lerp, mix, noise1, smooth } from "./geom.ts";
 
 /**
@@ -227,6 +227,12 @@ export interface Look {
    * citizen is signed at that size.
    */
   readonly washes?: boolean;
+  /** Figures with flat, registered fills keep their detail and hatch at deck size. */
+  readonly registered?: boolean;
+  /** A covered citizen in paper, with the headgear's dye still showing. */
+  readonly cover?: number;
+  readonly flash?: boolean;
+  readonly noShadow?: boolean;
 }
 
 /** How strong a shadow on the ground is laid (docs/art.md, 4). */
@@ -536,25 +542,30 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
   const wake = clamp(look.wake ?? 2, 0, 2);
   const line = look.line ?? (wake <= 1 ? lerp(0.45, 0.7, wake) : lerp(0.7, 1, wake - 1));
   const wash = wake <= 1 ? lerp(0.5, 1, wake) : 1;
-  const ink = look.black ? INK : mix(ground, INK, line);
+  const ink = look.cover ?? (look.black ? INK : mix(ground, INK, line));
   const spotInk = look.black ? INK : mix(ink, INK, clamp((wake - 1.15) / 0.6));
-  const rough = roughFor(px);
+  const rough = look.registered ? 0 : roughFor(px);
   const C = contourFor(px);
-  const colour = (slot: string): number =>
-    look.black ? INK : mix(ground, look.palette[slot] ?? INK, wash);
+  const colour = (s: Shape): number => {
+    if (look.black) return INK;
+    if (look.flash || (look.cover !== undefined && !isHeadDye(s))) return PAPER;
+    return mix(ground, look.palette[s.slot] ?? INK, wash);
+  };
   const shown = (s: Shape, b: Body): boolean =>
     (s.face === undefined || s.face === b.face) && (s.from === undefined || px >= s.from);
   // Washes off their line, from SMALL px; hatching on the shade, as a whole part from LARGE px.
   const off = look.washes && !look.black ? washFor(px) : 0;
-  const hatched = off > 0 && px >= LARGE;
+  const hatched =
+    px >= LARGE &&
+    (off > 0 || (look.registered && !look.black && look.cover === undefined && !look.flash));
 
   // Hard-edged shadows on the ground, under everything.
-  if (!look.black)
+  if (!look.black && look.cover === undefined && !look.noShadow)
     for (const b of bodies)
       for (const s of b.shapes) {
         if (s.role !== "shadow" || !shown(s, b)) continue;
         const n = toScreen(d, s, b, true);
-        d.surface.poly(screen, n, colour(s.slot), alpha * SHADOW);
+        d.surface.poly(screen, n, colour(s), alpha * SHADOW);
       }
 
   // The ring: every body's silhouette grown in red, then in paper, before the body.
@@ -582,7 +593,7 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
 
   // The shapes, in order. A wash's unevenness and the hatching go with the body's feet.
   for (const b of bodies) {
-    if (off > 0) d.surface.anchor(d.sx(b.x, b.y), d.sy(b.x, b.y));
+    if (off > 0 || hatched) d.surface.anchor(d.sx(b.x, b.y), d.sy(b.x, b.y));
     b.shapes.forEach((s, i) => {
       if (s.role === "shadow" || s.role === "bridge" || !shown(s, b)) return;
       const seed = b.seed + i * 101 + 50;
@@ -605,11 +616,8 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
         d.surface.poly(screen, n, ink, alpha);
         grow(d, n, FORM_LINE, rough, seed, ink, alpha, off);
       }
-      if (off <= 0) {
-        d.surface.poly(screen, n, colour(s.slot), alpha);
-        return;
-      }
-      layWash(d, n, colour(s.slot), alpha, off, rough, s.glaze === true, ground);
+      if (off <= 0) d.surface.poly(screen, n, colour(s), alpha);
+      else layWash(d, n, colour(s), alpha, off, rough, s.glaze === true, ground);
       if (hatched && s.hatch) {
         // Hair lines: under a pixel a line breaks into dots, so a pixel wide and fainter, as the
         // pen's hatch lays them.
@@ -619,8 +627,10 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
       }
     });
   }
-  if (off > 0) d.surface.anchor(d.e, d.f);
+  if (off > 0 || hatched) d.surface.anchor(d.e, d.f);
 }
+
+const isHeadDye = (s: Shape): boolean => s.name === "bandana" || s.name.startsWith("crest");
 
 /**
  * One body, feet at (x, y) in local units, `px` tall on screen for `tall` sheet units, facing
