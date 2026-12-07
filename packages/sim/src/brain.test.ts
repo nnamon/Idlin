@@ -250,7 +250,7 @@ describe("actors run programs", () => {
     const map = firstLight();
     const unchecked = {
       version: BYTECODE_VERSION,
-      code: [OP.SENSE, 77, OP.ACT, IDLE],
+      code: [OP.SENSE, 200, OP.ACT, IDLE],
       rules: [],
       params: [],
     };
@@ -323,7 +323,7 @@ describe("actors run programs", () => {
     // An invalid program in the table is refused before any state is read.
     const unchecked = {
       version: BYTECODE_VERSION,
-      code: [OP.SENSE, 77, OP.ACT, IDLE],
+      code: [OP.SENSE, 200, OP.ACT, IDLE],
       rules: [],
       params: [],
     };
@@ -333,7 +333,7 @@ describe("actors run programs", () => {
     const resumed = restore(saved, map, table);
     table.rover = {
       version: BYTECODE_VERSION,
-      code: [OP.SENSE, 77, OP.ACT, IDLE],
+      code: [OP.SENSE, 200, OP.ACT, IDLE],
       rules: [],
       params: [],
     };

@@ -257,7 +257,7 @@ and a program that names one does not compile.
 | `flag_down`          | sensor | 0     | 1 if the flag is on a citizen who is down, else 0.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 | `heard`              | sensor | 0     | Ticks since this citizen's chatter last typed anything, up to 864000.                                                                                                                                                                                                                                                                                                                                                                                                                |
 | `lift_eta`           | sensor | 0     | Ticks until lift-off, or 9999 before the front is sighted. Until the shield is built (slice piece 31) it counts as if the shield broke the moment the front reached the bubble: the ticks to the siege and 300 more, and during the siege 300; from the break, the ticks to lift-off. On a world of one map, 9999.                                                                                                                                                                   |
-| `way_home`           | sensor | 0     | Ticks the walk home takes from here: to the hold on the city's deck, or to `camp` on a world of one map that has one. 9999 if there is no way.                                                                                                                                                                                                                                                                                                                                       |
+| `way_home`           | sensor | 0     | Ticks the walk home takes from here: to the hold on the city's deck, or to `camp` on a world of one map that has one. From the sighting, where the horde's black would cut that way off first, it reads `lift_eta` less the ticks left to set out, so `lift_eta < margin * 10 + way_home` comes true `margin` seconds before the way goes under. 9999 if there is no way.                                                                                                            |
 | `pack_distance`      | sensor | 1     | Steps in a straight grid line to the nearest monster of a pack laid on the landing whose level is from this citizen's Arms plus n to its Arms plus its `over` param, with n from -9 to 30. 9999 if there is none.                                                                                                                                                                                                                                                                    |
 | `pack_x`             | sensor | 1     | The column of the monster pack_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                              |
 | `pack_y`             | sensor | 1     | The row of the monster pack_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                                 |
@@ -276,6 +276,7 @@ and a program that names one does not compile.
 | `flag_pack_y`        | sensor | 1     | The row of the monster flag_pack_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                            |
 | `way_pack`           | sensor | 1     | Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way.                                                                                                                                                                                                                       |
 | `way_den`            | sensor | 1     | Ticks the walk to the den den_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.                                                                                                                                                                                                                                                                                                                                                        |
+| `horde_distance`     | sensor | 0     | Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, which is so before the sighting, off a landing and on a world of one map.                                                                                                                                                                                                                                                                                |
 
 <!-- end generated -->
 
@@ -407,6 +408,20 @@ and a blow lands on every enemy on a marked tile. A monster with no hitpoints
 left is gone. A citizen with none is carried aboard with full hitpoints and
 rests there for fifteen seconds (see Monsters, below).
 
+From the sighting the horde's black changes how a citizen walks
+(docs/slice.md, section 1). Its walk keeps off ground the black will hold
+by the time it gets there. A caught citizen steps onto open ground when it
+can, and can cross held ground to get out of a dead end. Within 9
+steps of the black (`horde_distance < 9`) a citizen passes beside monsters
+on its way, though its walk still ends off them. The citizen reconsiders at
+each step. If the new walk would turn back onto the tile it just left, it
+keeps its onward route while the steps stay open. If the short walk falls
+short on the way home, it can take a longer detour before the way closes.
+With a monster
+within two tiles and the way home still open, an incomplete walk counts in
+`stalled`. The black takes a tenth of a citizen's life on each whole
+second it has held the citizen's tile, starting at 3 seconds.
+
 `threat_recovering` says how long the nearest enemy still needs to get its
 balance back after a blow, which is the safe time to hit it. `step_to(x, y)`
 takes a single step towards a tile, so a program can close in on an enemy and
@@ -442,7 +457,10 @@ through, so that the next `step_to` goes on round instead of back.
 `deckhand` is the shipped program, which every chatter's citizen runs. Its
 `stance` picks how it fights (`gather` strikes what comes within reach,
 `fight` goes at any monster within 12 tiles, `careful` keeps 4 tiles clear),
-it turns back to the hold when `lift_eta < margin * 10 + way_home`, and its
+it turns back to the hold when `lift_eta < margin * 10 + way_home` or when
+the horde's black is within 9 steps (`horde_distance < 9`), and from the
+sighting (`lift_eta < 9999`) one whose chatter is away (`heard >= 12000`,
+20 minutes) goes home and stays aboard; its
 flag rules sit together under the ones that may hold an order. `!home` takes
 it home and `!go <citizen>` keeps it beside that citizen. A flag on a tile is
 a place to work: it goes for the packs of its range standing within 12 tiles

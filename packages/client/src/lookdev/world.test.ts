@@ -15,6 +15,7 @@ import {
   PACK_KINDS,
   RAMP_DOWN,
   readMessage,
+  SIGHTING,
   step,
   terrainOf,
   tickMessage,
@@ -98,8 +99,8 @@ const onRamp = (world: World, a: Actor): boolean =>
   (a.moveTicksLeft > 0 && terrainOf(world.atlas, a.fromX, a.fromY) === "ramp");
 
 /**
- * The ramp watched: for the first 30 seconds after it comes down, and from 40 seconds before the
- * march, as the crew comes home ahead of the horde, to 10 after it. Each citizen's drawn feet are
+ * The ramp watched: for the first 30 seconds after it comes down, and from the sighting, as the
+ * crew comes home ahead of the horde, to 10 seconds after the march. Each citizen's drawn feet are
  * taken four times a tick while anyone is on the ramp, and once a tick otherwise. `most` is the
  * largest move from one sample to the next by a citizen on the ramp or stepping onto it or off
  * it in either, as a part of its height, and `px` that move in pixels; `crossed` is who was seen
@@ -118,7 +119,7 @@ function rampWatch(world: World): keyof typeof ramp | null {
   if (!cycle || !landed(cycle, world.tick) || world.tick < cycle.start + RAMP_DOWN) return null;
   if (world.tick < cycle.start + RAMP_DOWN + 300) return "leaving";
   const march = cycle.start + MARCH;
-  return world.tick >= march - 400 && world.tick < march + 100 ? "boarding" : null;
+  return world.tick >= cycle.start + SIGHTING && world.tick < march + 100 ? "boarding" : null;
 }
 
 let crossedLast = false;

@@ -50,6 +50,7 @@ import {
   ROLLS_COUNTED,
   readDrops,
 } from "./drops.ts";
+import { blackClock, keepsOff, pressed, runFront } from "./front.ts";
 import { fullNodes, type NodeState, regrowNodes } from "./gather.ts";
 import {
   addMark,
@@ -1195,6 +1196,7 @@ export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] 
   for (const input of inputs) applyInput(world, input);
   world.tick++;
   runCycle(world, events);
+  runFront(world);
   runPlate(world, events);
   regrowNodes(world, events);
   fadeDrops(world);
@@ -2278,34 +2280,78 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     actor.recover--;
     return;
   }
+  let retreat: Point[] | undefined;
+  let previous: Point | undefined;
   if (actor.moveTicksLeft > 0) {
     actor.moveTicksLeft--;
     if (actor.moveTicksLeft > 0) return;
+    // Pressed citizens reconsider each step. If the new walk would
+    // immediately reverse, keep the onward route while it stays usable.
+    if (actor.kind === ADVENTURER && actor.path.length > 0 && pressed(world, actor)) {
+      retreat = actor.path;
+      previous = { x: actor.fromX, y: actor.fromY };
+      setPath(world, actor, []);
+      actor.blocked = 0;
+    }
     actor.fromX = actor.x;
     actor.fromY = actor.y;
   }
   // A haul is banked once its citizen is on the ramp or aboard. One walking
   // stops there and decides again, so it can turn and go out again.
-  if (actor.kind === ADVENTURER && bankHaul(world, actor, events) && actor.path.length > 0) {
-    setPath(world, actor, []);
-    actor.blocked = 0;
+  if (actor.kind === ADVENTURER && bankHaul(world, actor, events)) {
+    retreat = undefined;
+    if (actor.path.length > 0) {
+      setPath(world, actor, []);
+      actor.blocked = 0;
+    }
   }
   const next = actor.path[0];
   if (!next) {
     if (actor.pack > 0) packThink(world, actor, events);
     else think(world, actor, events);
+    const turn = actor.path[0];
+    if (retreat && previous && turn?.x === previous.x && turn.y === previous.y)
+      setPath(world, actor, retreat);
     return;
   }
   // Standing off: out on a landing nobody steps onto a tile beside an enemy,
   // whatever its walk was for, unless it stands beside one already and is
-  // stepping back (brain.ts, wayOff). Its walk ends where it stands, two
+  // stepping back (brain.ts, wayOff), or the horde's black presses it
+  // (front.ts, `pressed`) and it passes by. Its walk ends where it stands, two
   // steps off or more, and it decides again at once, as at the end of any
   // walk, so one stopped where two others stand makes for room this tick.
-  if (tooClose(world, actor, next.x, next.y) && !tooClose(world, actor, actor.x, actor.y)) {
+  const black = actor.kind === ADVENTURER ? blackClock(world) : null;
+  if (
+    tooClose(world, actor, next.x, next.y) &&
+    !tooClose(world, actor, actor.x, actor.y) &&
+    !(black && pressed(world, actor))
+  ) {
     setPath(world, actor, []);
     actor.blocked = 0;
     if (actor.pack > 0) packThink(world, actor, events);
     else think(world, actor, events);
+    return;
+  }
+  // Nor does a citizen step onto ground the horde's black will hold before
+  // the step is done unless it is already caught in the black. A barred
+  // walk ends and the citizen decides again (front.ts, `keepsOff`).
+  const by = world.tick + (black ? stepTicks(world, actor) : 0);
+  const openExit =
+    black !== null &&
+    black(actor.x, actor.y) <= world.tick &&
+    NEIGHBOURS.some(([dx, dy]) => {
+      const x = actor.x + dx;
+      const y = actor.y + dy;
+      return (
+        linked(world.atlas, actor.x, actor.y, x, y) &&
+        black(x, y) > by &&
+        !blockerAt(world, x, y, actor)
+      );
+    });
+  if (black && keepsOff(black, actor, next, world.tick, by, openExit)) {
+    setPath(world, actor, []);
+    actor.blocked = 0;
+    think(world, actor, events);
     return;
   }
   const blocker = blockerAt(world, next.x, next.y, actor);

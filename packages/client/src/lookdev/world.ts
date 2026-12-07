@@ -47,6 +47,7 @@ import {
 import type { Draw } from "./draw.ts";
 import { R_HALT, R_MOVE, revealMove, revealSettle, revealView } from "./expeditions.ts";
 import { standing, walking } from "./figure.ts";
+import { frontLayer } from "./front.ts";
 import { clamp, lerp, smooth } from "./geom.ts";
 import { unfinishedEdge, type View } from "./land.ts";
 import { type LandingProbe, type LandingScene, landingScene, type Stage } from "./landing.ts";
@@ -132,6 +133,8 @@ interface Stop {
   march: number;
   broke: number;
   liftAt: number;
+  /** The tick its cycle started, which the black's ticks count from. */
+  start: number;
   /** Tiles the city had walked when it lifted off the landing before, and when this one's legs planted. */
   base: number;
   rest: number;
@@ -168,9 +171,10 @@ export class WorldScene {
       const plant = (cycle.start + LEGS_PLANT) * TICK;
       if (!this.stop || this.stop.land !== land || this.stop.plant !== plant) {
         // A new landing is a new map object and a new scene: nothing drawn for the last carries over.
-        this.stop = this.makeStop(land, plant);
+        this.stop = this.makeStop(sim, land, plant);
       }
       const stop = this.stop;
+      stop.start = cycle.start;
       stop.rampAt = (cycle.start + RAMP_DOWN) * TICK;
       stop.march = (cycle.start + MARCH) * TICK;
       stop.broke = cycle.broke > 0 ? breakAt(cycle) * TICK : Number.POSITIVE_INFINITY;
@@ -182,7 +186,7 @@ export class WorldScene {
     }
   }
 
-  private makeStop(land: SiteLanding, plant: number): Stop {
+  private makeStop(sim: ReturnType<typeof landingFor>, land: SiteLanding, plant: number): Stop {
     // The legs keep their step from one landing to the next.
     const base = this.stop && Number.isFinite(this.stop.lift) ? this.stop.rest : 0;
     const stop: Stop = {
@@ -195,6 +199,7 @@ export class WorldScene {
       march: plant + (MARCH - LEGS_PLANT) * TICK,
       broke: Number.POSITIVE_INFINITY,
       liftAt: Number.POSITIVE_INFINITY,
+      start: plant / TICK - LEGS_PLANT,
       scene: null as unknown as LandingScene,
     };
     const edge = unfinishedEdge(land);
@@ -230,6 +235,8 @@ export class WorldScene {
         return this.inked(stop, since, edge);
       },
       black: () => null,
+      // The horde's black, as the sim has it at the latest message's tick.
+      siege: frontLayer(sim, land, (t) => this.frontTick(stop, t)),
       heaps: true,
       lettering: (t) => {
         const e = this.pulled(stop, t);
@@ -239,6 +246,16 @@ export class WorldScene {
     };
     stop.scene = landingScene(stage);
     return stop;
+  }
+
+  /**
+   * The tick of the landing's cycle the black is drawn at, at `t`: the latest message's, or the
+   * one `t` is in if that is earlier. Null with no message yet.
+   */
+  private frontTick(stop: Stop, t: number): number | null {
+    const latest = this.feed.latest;
+    if (!latest) return null;
+    return Math.min(latest.tick, Math.floor(t / TICK + 1e-6)) - stop.start;
   }
 
   /** What the frame shows at `t`. */

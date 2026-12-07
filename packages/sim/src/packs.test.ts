@@ -8,6 +8,7 @@ import { linked, terrainOf, tileAt, walkable } from "./atlas.ts";
 import { BACK_STEPS, wayToRoom } from "./brain.ts";
 import { LEGS_PLANT, liftAt, MARCH, RAMP_DOWN, SIGHTING } from "./cycle.ts";
 import { deckMap, landingFor } from "./deck.ts";
+import { blackAt, blackNear } from "./front.ts";
 import { holdGrid, putAt, releaseGrid } from "./grid.ts";
 import { FULL } from "./hit.ts";
 import type { Landing } from "./landing.ts";
@@ -281,7 +282,6 @@ function watchDens(world: World, until: number, then?: () => void): DenRecord {
     // The world as the tick will find it: the gate, the posts held, where
     // the citizens stand, and who stands on each tile, before anyone steps.
     const gate = gateOfWorld(world);
-    const before = monstersOnPlate(world);
     const alive = new Set(world.actors.filter((a) => a.pack > 0).map((a) => a.pack));
     const standing = plate.packs.filter((p) => alive.has(p.id));
     const held = standing.map((p) => tileOf(landing, p));
@@ -300,8 +300,14 @@ function watchDens(world: World, until: number, then?: () => void): DenRecord {
     const walk = walkFromCitizens(world);
     const taken = new Set(world.actors.map((a) => `${a.x},${a.y}`));
     const known = new Set(plate.packs.map((p) => p.id));
+    const monsters = world.actors
+      .filter((a) => a.kind !== ADVENTURER)
+      .map((a) => ({ x: a.x, y: a.y }));
     const events = step(world);
     const tick = world.tick;
+    // From the sighting the black takes the monsters on its ground before the
+    // dens' turns (front.ts, `runFront`), and no pack comes up beside it.
+    const before = monsters.length - monsters.filter((m) => blackAt(world, m.x, m.y)).length;
     const dens = events.flatMap((e) => (e.type === "den" ? [e] : []));
     record.turns.push(...dens);
     // The dens go in order of the longest since a pack came out, then den number.
@@ -354,6 +360,7 @@ function watchDens(world: World, until: number, then?: () => void): DenRecord {
         return (
           Math.abs((ground.level[t] as number) - pack.level) <= 5 &&
           !held.includes(t) &&
+          !blackNear(world, p.x, p.y) &&
           !stood.some((c) => chebyshevOf(c, p) <= 2) &&
           !onPosts.some((q) => (brutes || q.brutes) && chebyshevOf(q, p) <= 8) &&
           (!brutes || placesFree(t, p))
@@ -942,10 +949,15 @@ describe("a landing of 15 awake on 80 by 45, to lift-off", () => {
       restingAt++;
     }
     const hitters = new Set<number>();
-    const before = world.actors.filter((a) => a.kind !== ADVENTURER).map((a) => a.id);
+    const before = world.actors.filter((a) => a.kind !== ADVENTURER);
+    const at = new Map(before.map((a) => [a.id, { x: a.x, y: a.y }]));
     const events = step(world);
     const after = new Set(world.actors.map((a) => a.id));
-    gone += before.filter((id) => !after.has(id)).length;
+    // One the black took is not a kill (front.ts, `runFront`).
+    gone += before.filter((a) => {
+      const p = at.get(a.id) as Point;
+      return !after.has(a.id) && !blackAt(world, p.x, p.y);
+    }).length;
     kills.push(world.plate?.kills ?? -1);
     for (const e of events)
       if (e.type === "hit" && e.damage > 0) {
@@ -1631,7 +1643,7 @@ describe("a pack's hold on its target, from the ramp coming down to the march", 
     expect(at150.quick).toBeLessThan(35);
   });
 
-  it("stands down only from a citizen downed, gone aboard or more than 6 tiles off out of its pocket", () => {
+  it("stands down only from a citizen downed, gone aboard or out of reach beyond its pocket", () => {
     for (const r of [at15, at150]) {
       expect(Object.keys(r.why).sort()).toEqual(["mending", "out of the pocket"]);
       expect(r.dropsInSight).toBeLessThanOrEqual(2);

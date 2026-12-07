@@ -6,6 +6,7 @@ import { atBank, BAG_SLOTS, banked, carrying, deposit, freeSlots, GOODS, withdra
 import { PER_TILE } from "./deck.ts";
 import type { Drop } from "./drops.ts";
 import { type Field, fieldTo, nthTile, partOf, stepsTo, workOf } from "./field.ts";
+import { blackClock, cutOff, hordeDistance, keepsOff, pressed } from "./front.ts";
 import {
   atFire,
   COOK_TICKS,
@@ -71,6 +72,7 @@ import {
   MOST_REACH,
   mending,
   reachOf,
+  stepTicks,
   strikesFrom,
   tooClose,
   type World,
@@ -731,17 +733,49 @@ export function wayTo(world: World, actor: Actor, to: Point, round = false, step
   const ownEnd = own ? tileOf(grid, own.x, own.y) : -1;
   const others = (tile: number): number => (standing[tile] as number) - (tile === start ? 1 : 0);
   // Standing off: out on a landing a citizen steps onto no tile beside a
-  // monster (`tooClose`), so its way goes round them two steps off.
+  // monster (`tooClose`), so its way goes round them two steps off. One the
+  // horde's black presses (front.ts, `pressed`) passes beside them, though
+  // its walk still ends off them.
   const citizen = actor.kind === ADVENTURER;
   const near = (tile: number): boolean => {
     if (!citizen) return false;
     const at = pointOf(atlas, tile);
     return tooClose(world, actor, at.x, at.y);
   };
+  const passes = citizen && pressed(world, actor);
   // Someone on the tile gets in this actor's way (see `blocks`): anyone, for a
-  // monster; a monster, for a resident, and a monster beside it out there.
-  const barred = (tile: number): boolean =>
-    !citizen ? others(tile) > 0 : (monsters[tile] as number) > 0 || near(tile);
+  // monster; a monster, for a resident, and a monster beside it out there. A
+  // citizen's way keeps off ground the horde's black will hold by the time it
+  // steps onto it, `steps` steps from here; one the black holds already
+  // can cross ground it already holds when there is no open exit.
+  const pace = citizen ? stepTicks(world, actor) : 0;
+  const black = citizen ? blackClock(world) : null;
+  const caught = black !== null && black(actor.x, actor.y) <= world.tick;
+  // A caught citizen can cross held ground, but steps out as soon as
+  // there is an open exit. Later steps are checked again as it walks.
+  const openExit =
+    caught &&
+    NEIGHBOURS.some(([dx, dy], d) => {
+      const next = stepTile(atlas, start, d);
+      return (
+        next >= 0 &&
+        !(monsters[next] as number) &&
+        black(actor.x + dx, actor.y + dy) > world.tick + pace
+      );
+    });
+  const barred = (tile: number, steps: number): boolean => {
+    if (!citizen) return others(tile) > 0;
+    if ((monsters[tile] as number) > 0 || (!passes && near(tile))) return true;
+    if (!black) return false;
+    return keepsOff(
+      black,
+      actor,
+      pointOf(atlas, tile),
+      world.tick,
+      world.tick + steps * pace,
+      openExit && steps === 1,
+    );
+  };
   // A tile takes one, but a deck tile berths PER_TILE citizens (deck.ts).
   const room = (tile: number): number =>
     actor.kind === ADVENTURER && atlas.floor[tile] === 1 ? PER_TILE : 1;
@@ -805,6 +839,34 @@ export function wayTo(world: World, actor: Actor, to: Point, round = false, step
   let way =
     (round ? searchRound(world, field, start, goal, atlas.open.length, barred, true) : null) ??
     (searchRound(world, field, start, goal, most, barred, false) as Point[]);
+  // A closing front can force a detour beyond the ordinary allowance.
+  // Take it if it reaches the goal. Otherwise keep the ordinary partial walk.
+  const end = way[way.length - 1];
+  if (
+    deck &&
+    passes &&
+    !round &&
+    (!end || tileAt(atlas, end.x, end.y) !== goal) &&
+    (cutOff(world, actor, pace) ?? world.tick) >= world.tick
+  )
+    way = searchRound(world, field, start, goal, atlas.open.length, barred, true) ?? way;
+  // Pressed by the black, with a monster within two tiles and the way home
+  // still open ahead of the black (front.ts, `cutOff`), a walk that cannot get
+  // to its goal is no walk: the monster is what bars it, so the citizen got
+  // nowhere, `stalled` counts it and its program may cut through, rather than
+  // step aside and back. Otherwise the walk goes as near as it can, which
+  // takes a citizen the black has caught out across it.
+  const last = way[way.length - 1];
+  if (passes && last && tileAt(atlas, last.x, last.y) !== goal) {
+    const cut = cutOff(world, actor, pace);
+    const beside = world.actors.some(
+      (a) =>
+        a.kind !== ADVENTURER &&
+        a.hp > 0 &&
+        Math.max(Math.abs(a.x - actor.x), Math.abs(a.y - actor.y)) <= 2,
+    );
+    if (beside && (cut === null || cut >= world.tick)) way = [];
+  }
   if (actor.kind === ADVENTURER) {
     // A citizen's walk does not end on a tile others stop on (see `crowded`),
     // so one that cannot get to its goal waits short of it, PER_TILE to a
@@ -879,7 +941,7 @@ function searchRound(
   start: number,
   goal: number,
   most: number,
-  barred: (tile: number) => boolean,
+  barred: (tile: number, steps: number) => boolean,
   sure: boolean,
 ): Point[] | null {
   const { atlas } = world;
@@ -937,7 +999,7 @@ function searchRound(
             meeting = false;
             break;
           }
-          if (barred(next)) continue;
+          if (barred(next, 0)) continue;
           back[next] = stamp;
           out[tail++] = next;
         }
@@ -952,7 +1014,7 @@ function searchRound(
       // Pushed last, popped first: the first of NEIGHBOURS is tried first.
       for (let d = 3; d >= 0; d--) {
         const next = stepTile(atlas, at, d);
-        if (next < 0 || done[next] === stamp || barred(next)) continue;
+        if (next < 0 || done[next] === stamp || barred(next, steps)) continue;
         if (seen[next] === stamp && (cost[next] as number) <= steps) continue;
         const through = steps + guess(next);
         if (through > most) continue;
@@ -1113,6 +1175,8 @@ function sense(
       return liftEta(world);
     case "way_home":
       return wayHome(world, actor);
+    case "horde_distance":
+      return hordeDistance(world, actor);
     case "pack_distance": {
       const pack = near.pack(a);
       return pack ? steps(actor, pack) : NO_PACK;

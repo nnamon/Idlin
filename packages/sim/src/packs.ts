@@ -27,6 +27,7 @@ import { linked, stepTile, terrainOf, tileAt, walkable } from "./atlas.ts";
 import { attackAt, wayOff } from "./brain.ts";
 import { MARCH } from "./cycle.ts";
 import { landingFor } from "./deck.ts";
+import { blackNear } from "./front.ts";
 import { type Grid, gridOf, setPath, tallyOf, tileOf } from "./grid.ts";
 import { isInt32 } from "./hash.ts";
 import type { Rank } from "./hit.ts";
@@ -757,8 +758,7 @@ function runDens(world: World, events: WorldEvent[]): void {
     else {
       const next = den.queue[0] as Queued;
       // The reach: the posts of any pocket whose ground is within NEAR of
-      // the pack. The simulation has no front yet, so until the march, when
-      // the clock stops, the black holds none of a post's nine tiles. A post
+      // the pack, none of whose nine tiles the black holds. A post
       // is free while no pack holds it and nobody stands on it, round it,
       // or beside those; for a brute pack, while it has a set of slots
       // (BRUTE_SLOTS) with room for a brute on each and none on or beside a
@@ -786,6 +786,7 @@ function runDens(world: World, events: WorldEvent[]): void {
           Math.abs(p.ground - next.level) <= NEAR &&
           taken[p.tile] === 0 &&
           !held.has(p.key) &&
+          !blackNear(world, p.x, p.y) &&
           !within(brutes ? onPosts : brutesOn, p, BRUTE_GAP) &&
           (!brutes || slotsFree(p)),
       );

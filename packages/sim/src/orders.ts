@@ -7,6 +7,7 @@
 import { type Atlas, tileAt, walkable } from "./atlas.ts";
 import { LIFT_TICKS, landed, liftAt, rampDown, SIGHTING, siegeAt } from "./cycle.ts";
 import { fieldTo, stepsTo } from "./field.ts";
+import { cutOff } from "./front.ts";
 import { setPath } from "./grid.ts";
 import { isInt32, stringInts } from "./hash.ts";
 import { ACCOUNT } from "./inputs.ts";
@@ -515,9 +516,21 @@ export function wayTicks(world: World, actor: Actor, to: Point): number {
   return steps < 0 ? NO_WAY : Math.min(NO_WAY, steps * stepTicks(world, actor));
 }
 
-/** Ticks the walk home (`homeOf`) takes the actor from where it stands, as `way_home` reads it. */
+/**
+ * Ticks the walk home (`homeOf`) takes the actor from where it stands, as
+ * `way_home` reads it. From the sighting, where the horde's black will cut
+ * the actor off from the strip sooner than that walk would leave it before
+ * lift-off, it reads the ticks from that last tick it can set out to
+ * lift-off instead, so `lift_eta < margin * 10 + way_home` turns it home
+ * `margin` seconds before its way home goes under (front.ts, `cutOff`).
+ */
 export function wayHome(world: World, actor: Actor): number {
-  return wayTicks(world, actor, homeOf(world));
+  const walk = wayTicks(world, actor, homeOf(world));
+  if (walk >= NO_WAY) return NO_WAY;
+  const lift = liftEta(world);
+  const cut = lift < NOT_SIGHTED ? cutOff(world, actor, stepTicks(world, actor)) : null;
+  if (cut === null) return walk;
+  return Math.min(NO_WAY, Math.max(walk, world.tick + lift - cut));
 }
 
 /**

@@ -2,7 +2,8 @@ bot "Deckhand"
 
 # The shipped program, which every chatter's citizen runs (docs/chat.md,
 # section 9; docs/slice.md, section 5). It goes home to the hold by `lift_eta`
-# and `way_home` (docs/tactics.md). On a landing it goes for the packs of its
+# and `way_home`, or when the horde's black comes near (docs/tactics.md). On
+# a landing it goes for the packs of its
 # range, from 9 under its Arms to `over` above it, near ones first, and then
 # waits at a den of that range for the next pack out. It picks up its own
 # drops within 15 tiles before it goes on to the next pack, and with a full
@@ -43,16 +44,23 @@ when danger_here > 0 and (dodged < 2 or not (threat_distance <= weapon_reach or
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach)) as "step out" ->
   set dodged = dodged + 1; step_clear
 when hp * 3 < max_hp and flask > 0 as "drink" -> drink
+# It goes home by its margin, or sooner when the horde's black comes within 9
+# steps. From the sighting a citizen whose chatter is away (nothing typed in
+# 20 minutes, docs/chat.md) goes home and stays aboard (docs/slice.md,
+# section 5).
 # A walk home that got nowhere with a monster in reach: one blocks the way,
 # and out on a landing nobody passes beside it.
-when lift_eta < margin * 10 + way_home and stalled > 0 and
+when (lift_eta < margin * 10 + way_home or horde_distance < 9 or
+  heard >= 12000 and lift_eta < 9999) and stalled > 0 and
   (threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach) as "cut a way home" ->
   set dodged = 0; attack(threat_x, threat_y)
 # Home and on the deck, it takes its place aboard (docs/tactics.md, `man`).
-when lift_eta < margin * 10 + way_home and aboard as "home for the march" -> man
-when lift_eta < margin * 10 + way_home as "turn back" -> walk_to(hold)
+when (lift_eta < margin * 10 + way_home or horde_distance < 9 or
+  heard >= 12000 and lift_eta < 9999) and aboard as "home for the march" -> man
+when lift_eta < margin * 10 + way_home or horde_distance < 9 or
+  heard >= 12000 and lift_eta < 9999 as "turn back" -> walk_to(hold)
 when stance == careful and threat_distance <= 4 as "keep clear" -> flee(threat_x, threat_y)
 when threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and

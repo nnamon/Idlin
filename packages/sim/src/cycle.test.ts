@@ -37,7 +37,8 @@ import {
   rampTiles,
 } from "./deck.ts";
 import { BIOMES, SIZE_CLASSES, type SizeClass } from "./landing.ts";
-import { NEIGHBOURS, placeConstants } from "./map.ts";
+import { AROUND } from "./laying.ts";
+import { placeConstants } from "./map.ts";
 import { liftEta, NOT_SIGHTED } from "./orders.ts";
 import { pocketsAt } from "./packs.ts";
 import { createRng } from "./rng.ts";
@@ -278,24 +279,23 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // City seed 8, one citizen. On the tick "turn back" first takes charge
-  // (5,201) it is on the landing's ground, and four monsters that never move
-  // or strike are put on the four tiles round it, so walk_to(hold) finds no
-  // way out until it kills one. Seed 10 did this until Deckhand's changes
-  // for #631 and #646 moved its landing's fights. Seed 16 did this until
-  // citizens stood posts
-  // aboard (#595): since then it has gone home at the sighting and stands its
-  // post when "turn back" would fire. Seed 6 did it until citizens picked up
-  // drops (#601): since then only three of the four tiles take a post. Of the
-  // first 60 seeds, 8, 12, 13, 34, 35 and 60 have all four tiles and cut
-  // through; of those, 35 also gets home without the cut, so it shows
-  // nothing. Seed 155 had 27 citizens at a den with its pack on
-  // every way out, until dens let their packs out away from citizens (#470)
-  // and nothing barred them there any more.
+  // City seed 60, one citizen. On the tick "turn back" first takes charge
+  // (5,454) it is on the landing's ground, and monsters that never move or
+  // strike are put on all eight tiles round it, so walk_to(hold) finds no way
+  // out until it kills one. Until the horde's black (#599) four on the
+  // straight sides were enough, and seed 8 showed this. Since then a citizen
+  // within 9 steps of the black passes beside monsters, so it slips out
+  // between four. Also since then a citizen turns back when the black would
+  // cut its way off, which gives it time: the black takes a post's tile and
+  // lets it out. Of the first 60 seeds, with a post on each open tile round
+  // the citizen, 33 cut through, and only on seed 60 does a citizen without
+  // the cut fail to get home. Seed 155 had 27 citizens at a den with its pack on every way out,
+  // until dens let their packs out away from citizens (#470) and nothing
+  // barred them there any more.
   const DECKHAND = botSources().deckhand as string;
   const CUT =
-    /when lift_eta[^\n]*stalled > 0[^"]*"cut a way home" ->\n {2}[^\n]*attack\(threat_x, threat_y\)\n/;
-  const walledIn = (deckhand: string, seed = 8) => {
+    /when \(lift_eta[^"]*stalled > 0[^"]*"cut a way home" ->\n {2}[^\n]*attack\(threat_x, threat_y\)\n/;
+  const walledIn = (deckhand: string, seed = 60) => {
     const programs = {
       ...CONTENT,
       ...compileBots({ deckhand }, placeConstants(deckMap(1))),
@@ -330,7 +330,7 @@ describe("the walk home at the default margin", () => {
         const before = world.actors.length;
         step(
           world,
-          NEIGHBOURS.map(([dx, dy], i) => ({
+          AROUND.map(([dx, dy], i) => ({
             type: "spawn" as const,
             name: `Post${i}`,
             program: "still",
@@ -348,18 +348,18 @@ describe("the walk home at the default margin", () => {
   it("gets a citizen whose way home monsters bar aboard before lift-off, by cutting through", () => {
     expect(DECKHAND).toMatch(CUT);
     expect(walledIn(DECKHAND)).toEqual({
-      walled: 5201,
+      walled: 5454,
       onGround: true,
-      posts: 4,
+      posts: 8,
       cut: true,
       stripped: 0,
     });
     // Without "cut a way home" it stands there on "turn back" and is hauled
-    // aboard stripped, so the four do bar its way.
+    // aboard stripped, so the eight do bar its way.
     expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
-      walled: 5201,
+      walled: 5454,
       onGround: true,
-      posts: 4,
+      posts: 8,
       cut: false,
       stripped: 1,
     });

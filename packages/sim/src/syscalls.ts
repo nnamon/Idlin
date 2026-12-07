@@ -447,7 +447,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 0,
     about:
-      "Ticks the walk home takes from here: to the hold on the city's deck, or to `camp` on a world of one map that has one. 9999 if there is no way.",
+      "Ticks the walk home takes from here: to the hold on the city's deck, or to `camp` on a world of one map that has one. From the sighting, where the horde's black would cut that way off first, it reads `lift_eta` less the ticks left to set out, so `lift_eta < margin * 10 + way_home` comes true `margin` seconds before the way goes under. 9999 if there is no way.",
   },
   {
     id: 59,
@@ -586,6 +586,14 @@ export const SYSCALLS: readonly Syscall[] = [
     args: 1,
     about:
       "Ticks the walk to the den den_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.",
+  },
+  {
+    id: 77,
+    name: "horde_distance",
+    kind: "sensor",
+    args: 0,
+    about:
+      "Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, which is so before the sighting, off a landing and on a world of one map.",
   },
 ];
 

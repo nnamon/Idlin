@@ -31,6 +31,7 @@ import { MEMORY_SLOTS, type Program } from "./vm.ts";
 import {
   type Actor,
   ADVENTURER,
+  aboard,
   addMonster,
   armsOf,
   createCity,
@@ -725,6 +726,7 @@ export function packTargets(
         if (
           down &&
           c &&
+          !aboard(world.atlas, c.x, c.y) &&
           (spots.get(pack.id) ?? []).some(
             (m) => Math.max(Math.abs(m.x - c.x), Math.abs(m.y - c.y)) <= SIGHT,
           )
