@@ -52,6 +52,8 @@ export interface Grid {
   tally: Tally | null;
   /** The world's marks by box tile, each tile's in the world's order; listed the first time they are asked for. */
   marks: Map<number, Mark[]> | null;
+  /** Moves made while the grid is held: whoever stands where is as it was while this is unchanged. */
+  moves: number;
   /** Citizens standing on the ground, then monsters. */
   readonly sides: Int32Array;
   readonly world: World;
@@ -79,6 +81,7 @@ function build(world: World): Grid {
     byId,
     tally: null,
     marks: null,
+    moves: 0,
     sides: new Int32Array(2),
     world,
   };
@@ -199,6 +202,7 @@ function move(world: World, actor: Actor, x: number, y: number): void {
   actor.y = y;
   const grid = held.get(world);
   if (!grid) return;
+  grid.moves++;
   if (grid.tally) {
     count(grid, grid.tally, actor, fromX, fromY, -1);
     count(grid, grid.tally, actor, x, y, 1);

@@ -23,11 +23,11 @@
 // grid, where its blow of reach 2 lands, and the world, the citizens' walks
 // and the step back in brain.ts keep both sides to that.
 
-import { linked, terrainOf, tileAt, walkable } from "./atlas.ts";
+import { linked, stepTile, terrainOf, tileAt, walkable } from "./atlas.ts";
 import { attackAt, wayOff } from "./brain.ts";
 import { MARCH } from "./cycle.ts";
 import { landingFor } from "./deck.ts";
-import { gridOf, setPath } from "./grid.ts";
+import { type Grid, gridOf, setPath, tallyOf, tileOf } from "./grid.ts";
 import { isInt32 } from "./hash.ts";
 import type { Rank } from "./hit.ts";
 import { type Landing, STRIP } from "./landing.ts";
@@ -57,6 +57,7 @@ import {
   addMonster,
   armsOf,
   blockerAt,
+  laidFodder,
   mending,
   reachOf,
   tooClose,
@@ -1005,6 +1006,36 @@ function lookOut(world: World, members: Map<number, Actor[]>): void {
 }
 
 /**
+ * The tiles a laid monster closes on `target` from: in a straight line along
+ * the grid from it, one per grid line, the tile beside the target where
+ * neither of them is out on the landing (standsOff), else two out over a
+ * walkable tile. `outOn` gives how far out on a line. Chosen per line, not
+ * from the target's tile alone: a citizen on the strip's outer tile has its
+ * tile beside it on the strip on some lines and out on the landing on
+ * others, and on those only two out will do.
+ */
+export function closesOn(
+  world: World,
+  target: Point,
+): { outOn: (dx: number, dy: number) => number; closes: (x: number, y: number) => boolean } {
+  const near = !standsOff(world, target.x, target.y);
+  const outOn = (dx: number, dy: number): number =>
+    near && !standsOff(world, target.x + dx, target.y + dy) ? 1 : 2;
+  const closes = (x: number, y: number): boolean => {
+    const ex = x - target.x;
+    const ey = y - target.y;
+    if (ex !== 0 && ey !== 0) return false;
+    const steps = Math.abs(ex) + Math.abs(ey);
+    if (steps !== 1 && steps !== 2) return false;
+    const dx = Math.sign(ex);
+    const dy = Math.sign(ey);
+    if (steps !== outOn(dx, dy)) return false;
+    return steps === 1 || walkable(world.atlas, target.x + dx, target.y + dy);
+  };
+  return { outOn, closes };
+}
+
+/**
  * A laid monster's decision, when it has nothing left to do: strike the
  * citizen its pack goes for if it is in reach, else close on it over the
  * pocket; with nobody to go for, back to its place round the post. While its
@@ -1039,29 +1070,9 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
     }
     // At its pocket it is closed on. Out of it no tile of the pocket is in reach of it, so it is watched.
     if (pocketsAt(world, target.x, target.y).includes(pack.pocket)) {
-      // It closes to a tile in a straight line along the grid from the
-      // target, in the pocket and with nobody in the way on it, one per grid
-      // line: the tile beside the target where neither of them is out on the
-      // landing (standsOff), else two out over a walkable tile. Chosen per
-      // line, not from the target's tile alone: a citizen on the strip's
-      // outer tile has its tile beside it on the strip on some lines and out
-      // on the landing on others, and on those only two out will do. The
-      // search can end only on one of those four; with none there is no
-      // way, and the search would cover the pocket.
-      const near = !standsOff(world, target.x, target.y);
-      const outOn = (dx: number, dy: number): number =>
-        near && !standsOff(world, target.x + dx, target.y + dy) ? 1 : 2;
-      const closes = (x: number, y: number): boolean => {
-        const ex = x - target.x;
-        const ey = y - target.y;
-        if (ex !== 0 && ey !== 0) return false;
-        const steps = Math.abs(ex) + Math.abs(ey);
-        if (steps !== 1 && steps !== 2) return false;
-        const dx = Math.sign(ex);
-        const dy = Math.sign(ey);
-        if (steps !== outOn(dx, dy)) return false;
-        return steps === 1 || walkable(world.atlas, target.x + dx, target.y + dy);
-      };
+      // The search can end only on one of the four tiles `closesOn` takes;
+      // with none there is no way, and the search would cover the pocket.
+      const { outOn, closes } = closesOn(world, target);
       const open = NEIGHBOURS.some(([dx, dy]) => {
         const out = outOn(dx, dy);
         const x = target.x + dx * out;
@@ -1073,7 +1084,7 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
           !tooClose(world, actor, x, y)
         );
       });
-      const way = !open ? [] : pocketWay(world, actor, pack, closes);
+      const way = !open ? [] : pocketWay(world, actor, pack, closes, undefined, target);
       if (way.length > 0) setPath(world, actor, way.slice(0, 1));
       else actor.wait = 2;
       return;
@@ -1100,44 +1111,215 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
  * accepts, round anyone in its way and over no tile beside a citizen where
  * it stands off (`tooClose`); `through` may be stepped onto even if someone
  * stands there, as the end of a walk back to its place. [] if there is none.
+ * `target` is the citizen `goal` closes on (`closesOn`), when it does.
+ *
+ * Packs that cannot reach the citizen they go for ask this of the whole
+ * pocket every few ticks, each of their monsters in turn, so it is written
+ * for speed. Tiles go by number, `linked` as `stepTile`, and `inPocket`,
+ * `standsOff`, `blockerAt` and `besideEnemy` are worked out from the
+ * landing and the grid's tally fetched once; the scratch arrays are reused
+ * from call to call (`searchScratch`). A closing search that finds no way
+ * leaves its tiles marked for its packmates (`Miss`). With all that it
+ * returns the walk a plain breadth-first search over those tests returns.
  */
-function pocketWay(
+export function pocketWay(
   world: World,
   actor: Actor,
   pack: PackState,
   goal: (x: number, y: number) => boolean,
   through?: Point,
+  target?: Actor,
 ): Point[] {
   const { atlas } = world;
+  const on = landingOf(world);
   const start = tileAt(atlas, actor.x, actor.y);
-  const from = new Map<number, number>([[start, -1]]);
-  const queue: Point[] = [{ x: actor.x, y: actor.y }];
-  for (let head = 0; head < queue.length; head++) {
-    const here = queue[head] as Point;
-    if (head > 0 && goal(here.x, here.y)) {
+  // Off a landing no tile is in the pocket.
+  if (!on || start < 0) return [];
+  const { landing, ox, oy } = on;
+  const { a, b } = on.pockets;
+  const out = outOf(landing);
+  const LW = landing.width;
+  const LH = landing.height;
+  const { pocket } = pack;
+  const grid = gridOf(world);
+  const { standing, monsters } = tallyOf(grid);
+  const GL = grid.left;
+  const GT = grid.top;
+  const GR = grid.left + grid.width - 1;
+  const GB = grid.top + grid.height - 1;
+  const citizen = actor.kind === ADVENTURER;
+  const W = atlas.width;
+  const left = atlas.left;
+  const top = atlas.top;
+  const endTile = through === undefined ? -1 : tileAt(atlas, through.x, through.y);
+  // besideEnemy, off the tally fetched above.
+  const enemyBeside = (x: number, y: number): boolean => {
+    const right = Math.min(GR, x + 1);
+    const bottom = Math.min(GB, y + 1);
+    for (let ty = Math.max(GT, y - 1); ty <= bottom; ty++)
+      for (let tx = Math.max(GL, x - 1); tx <= right; tx++) {
+        const tile = tileOf(grid, tx, ty);
+        const m = monsters[tile] as number;
+        if ((citizen ? m : (standing[tile] as number) - m) > 0) return true;
+      }
+    return false;
+  };
+  /** Whether the search may step onto tile `t`: inPocket, blockerAt and tooClose. */
+  const enters = (t: number): boolean => {
+    const tx = t % W;
+    const x = tx + left;
+    const y = (t - tx) / W + top;
+    const lx = x + ox;
+    const ly = y + oy;
+    if (lx < 0 || ly < 0 || lx >= LW || ly >= LH) return false;
+    const li = ly * LW + lx;
+    if (a[li] !== pocket && b[li] !== pocket) return false;
+    // blockerAt, asked only of a tile the tally has someone standing on.
+    if (t !== endTile) {
+      const inBox = x >= GL && y >= GT && x <= GR && y <= GB;
+      const empty = inBox && (standing[tileOf(grid, x, y)] as number) === 0;
+      if (!empty && blockerAt(world, x, y, actor)) return false;
+    }
+    // tooClose: out on the landing (standsOff) with an enemy on the tile or beside it.
+    return !(out[li] === 1 && enemyBeside(x, y));
+  };
+  const goalAt = (t: number): boolean => {
+    const tx = t % W;
+    return goal(tx + left, (t - tx) / W + top);
+  };
+
+  // A packmate's search for the same target that found no way, with nobody
+  // moved since: its tiles are taken as seen, so they are not walked again.
+  const side = citizen ? 2 : laidFodder(actor) ? 1 : 0;
+  let missed: Map<number, Miss> | undefined;
+  let miss: Miss | undefined;
+  if (target !== undefined && through === undefined) {
+    missed = misses.get(grid);
+    if (!missed) {
+      missed = new Map();
+      misses.set(grid, missed);
+    }
+    const last = missed.get(pack.id);
+    if (
+      last !== undefined &&
+      last.moves === grid.moves &&
+      last.epoch === scratch.epoch &&
+      last.target === target.id &&
+      last.x === target.x &&
+      last.y === target.y &&
+      last.side === side &&
+      last.starts.every((s) => s === start || !enters(s) || !goalAt(s))
+    )
+      miss = last;
+  }
+  const mark = miss ? miss.mark : searchScratch(W * atlas.height);
+  const { seen, from, queue } = scratch;
+  seen[start] = mark;
+  queue[0] = start;
+  let tail = 1;
+  for (let head = 0; head < tail; head++) {
+    const here = queue[head] as number;
+    if (head > 0 && goalAt(here)) {
+      // Its tiles are no longer all ones that end no search.
+      if (miss) missed?.delete(pack.id);
       const path: Point[] = [];
-      for (let t = tileAt(atlas, here.x, here.y); t !== start; t = from.get(t) as number) {
-        path.push({
-          x: (t % atlas.width) + atlas.left,
-          y: Math.floor(t / atlas.width) + atlas.top,
-        });
+      for (let t = here; t !== start; t = from[t] as number) {
+        const cx = t % W;
+        path.push({ x: cx + left, y: (t - cx) / W + top });
       }
       return path.reverse();
     }
-    for (const [dx, dy] of NEIGHBOURS) {
-      const x = here.x + dx;
-      const y = here.y + dy;
-      if (!linked(atlas, here.x, here.y, x, y)) continue;
-      const t = tileAt(atlas, x, y);
-      if (from.has(t) || !inPocket(world, pack.pocket, x, y)) continue;
-      const end = through !== undefined && through.x === x && through.y === y;
-      if (!end && blockerAt(world, x, y, actor)) continue;
-      if (tooClose(world, actor, x, y)) continue;
-      from.set(t, tileAt(atlas, here.x, here.y));
-      queue.push({ x, y });
+    for (let d = 0; d < 4; d++) {
+      const t = stepTile(atlas, here, d);
+      if (t < 0 || seen[t] === mark || !enters(t)) continue;
+      seen[t] = mark;
+      from[t] = here;
+      queue[tail++] = t;
     }
   }
+  if (miss) miss.starts.push(start);
+  else if (missed && target)
+    missed.set(pack.id, {
+      moves: grid.moves,
+      epoch: scratch.epoch,
+      mark,
+      target: target.id,
+      x: target.x,
+      y: target.y,
+      side,
+      starts: [start],
+    });
   return [];
+}
+
+/**
+ * The tiles a pack's closing searches for one target walked and found no
+ * way from, in a grid nobody has moved in since: those holding `mark` in
+ * the scratch's `seen`, and `starts`, the tiles each search started from.
+ *
+ * A packmate's search for the same target takes them as seen, and returns
+ * the walk it would have found without them. What `pocketWay` lets a
+ * monster step onto depends on where everyone stands, and on the monster
+ * only through whether it is fodder (`side`), except on the tiles the
+ * monsters themselves stand on. Every marked tile was let in, found to be no
+ * goal, and had every tile beside it it could step onto marked too; so from
+ * a marked tile the only tiles to be reached are marked ones, and the starts
+ * of earlier searches, which were never asked whether they are goals. A
+ * search may take the marks only while no start it could step onto is a
+ * goal; then no way to a goal passes a marked tile, and the tiles it does
+ * walk come in the order they would have. A tile a later search marks
+ * again no longer holds the mark and is walked as usual, which changes
+ * nothing either. A search that took the marks and finds a way drops its
+ * pack's miss; one that did not take them leaves it as it is.
+ *
+ * Derived state: kept per held grid, so it lasts at most one tick, and
+ * neither saved nor hashed. A world resumed from a snapshot finds the same
+ * walks without it.
+ */
+interface Miss {
+  readonly moves: number;
+  readonly epoch: number;
+  readonly mark: number;
+  readonly target: number;
+  readonly x: number;
+  readonly y: number;
+  readonly side: number;
+  readonly starts: number[];
+}
+const misses = new WeakMap<Grid, Map<number, Miss>>();
+
+/**
+ * `pocketWay`'s scratch: tile marks, parents and its queue, reused while
+ * the map is no bigger. `epoch` counts the times `seen` was started afresh,
+ * which ends every `Miss` made before.
+ */
+const scratch = {
+  seen: new Int32Array(0),
+  from: new Int32Array(0),
+  queue: new Int32Array(0),
+  mark: 0,
+  epoch: 0,
+};
+
+/**
+ * A mark for a search over `tiles` tiles that no tile of `seen` holds yet:
+ * a tile is seen in the search when it holds the mark. Nothing in the
+ * scratch arrays is read before the search writes it, but for a `Miss`.
+ */
+function searchScratch(tiles: number): number {
+  if (scratch.seen.length < tiles) {
+    scratch.seen = new Int32Array(tiles);
+    scratch.from = new Int32Array(tiles);
+    scratch.queue = new Int32Array(tiles);
+    scratch.mark = 0;
+    scratch.epoch++;
+  }
+  if (scratch.mark >= 0x7fffffff) {
+    scratch.seen.fill(0);
+    scratch.mark = 0;
+    scratch.epoch++;
+  }
+  return ++scratch.mark;
 }
 
 /** What `pack_distance` and `den_distance` read when there is none. */

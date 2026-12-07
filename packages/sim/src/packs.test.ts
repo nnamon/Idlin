@@ -4,16 +4,18 @@
 // to the pocket, leaving a strong citizen alone, `pack_*` and `den_*`,
 // outrunning, what the plate letters, and saving.
 import { describe, expect, it } from "vitest";
-import { terrainOf, walkable } from "./atlas.ts";
+import { linked, terrainOf, tileAt, walkable } from "./atlas.ts";
 import { BACK_STEPS, wayToRoom } from "./brain.ts";
 import { LEGS_PLANT, liftAt, MARCH, RAMP_DOWN, SIGHTING } from "./cycle.ts";
 import { deckMap, landingFor } from "./deck.ts";
+import { holdGrid, putAt, releaseGrid } from "./grid.ts";
 import { FULL } from "./hit.ts";
 import type { Landing } from "./landing.ts";
 import { AROUND, BRUTE_SLOTS, monstersOf, PACK_KINDS, plateGround, walkFrom } from "./laying.ts";
-import { ABOARD, type Point, placeConstants } from "./map.ts";
+import { ABOARD, NEIGHBOURS, type Point, placeConstants } from "./map.ts";
 import {
   capOf,
+  closesOn,
   ELITE,
   gateOfWorld,
   inPocket,
@@ -24,6 +26,7 @@ import {
   type PackState,
   plateLetters,
   pocketsAt,
+  pocketWay,
   roomOfWorld,
   SIGHT,
   standsOff,
@@ -36,6 +39,7 @@ import {
   type Actor,
   ADVENTURER,
   armsOf,
+  blockerAt,
   blowTiles,
   hashWorld,
   laidKind,
@@ -46,6 +50,7 @@ import {
   snapshot,
   step,
   strike,
+  tooClose,
   type World,
   type WorldEvent,
 } from "./world.ts";
@@ -1982,5 +1987,122 @@ describe("saving a landing", () => {
     expect(
       forged.filter(([, from, change]) => accepted(from, resave(from, change))).map(([n]) => n),
     ).toEqual([]);
+  });
+});
+
+/**
+ * `pocketWay` as it was before it was made fast (#645): a breadth-first
+ * search over points, asking the world's own tests of each tile.
+ */
+function plainWay(
+  world: World,
+  actor: Actor,
+  pack: PackState,
+  goal: (x: number, y: number) => boolean,
+): Point[] {
+  const { atlas } = world;
+  const start = tileAt(atlas, actor.x, actor.y);
+  const from = new Map<number, number>([[start, -1]]);
+  const queue: Point[] = [{ x: actor.x, y: actor.y }];
+  for (let head = 0; head < queue.length; head++) {
+    const here = queue[head] as Point;
+    if (head > 0 && goal(here.x, here.y)) {
+      const path: Point[] = [];
+      for (let t = tileAt(atlas, here.x, here.y); t !== start; t = from.get(t) as number)
+        path.push({
+          x: (t % atlas.width) + atlas.left,
+          y: Math.floor(t / atlas.width) + atlas.top,
+        });
+      return path.reverse();
+    }
+    for (const [dx, dy] of NEIGHBOURS) {
+      const x = here.x + dx;
+      const y = here.y + dy;
+      if (!linked(atlas, here.x, here.y, x, y)) continue;
+      const t = tileAt(atlas, x, y);
+      if (from.has(t) || !inPocket(world, pack.pocket, x, y)) continue;
+      if (blockerAt(world, x, y, actor) || tooClose(world, actor, x, y)) continue;
+      from.set(t, tileAt(atlas, here.x, here.y));
+      queue.push({ x, y });
+    }
+  }
+  return [];
+}
+
+describe("a pack's search over its pocket (#645)", () => {
+  it("finds the walk a plain search finds, packmate after packmate, and after someone steps aside", () => {
+    const world = crewCity({ seed: 1, city: 2, size: "medium", level: 23, tiers: CROWDS[2][15] });
+    runTo(world, LEGS_PLANT);
+    let compared = 0;
+    let wrong = "";
+    /** Searches after a packmate's that found no way, with nobody moved since; and after a move. */
+    let afterMiss = 0;
+    let afterMissFound = 0;
+    let afterMove = 0;
+    let moves = 0;
+    while (world.tick < LEGS_PLANT + 900) {
+      step(world);
+      if (world.tick % 2 !== 0) continue;
+      holdGrid(world);
+      try {
+        for (const pack of (world.plate as NonNullable<World["plate"]>).packs) {
+          const target = world.actors.find((a) => a.id === pack.target);
+          if (!target || !pocketsAt(world, target.x, target.y).includes(pack.pocket)) continue;
+          const { closes } = closesOn(world, target);
+          let missed = false;
+          let moved = false;
+          const members = membersOf(world, pack).filter((m) => m.hp > 0);
+          for (const m of members) {
+            const plain = plainWay(world, m, pack, closes);
+            const way = pocketWay(world, m, pack, closes, undefined, target);
+            compared++;
+            if (missed && !moved) {
+              afterMiss++;
+              if (plain.length > 0) afterMissFound++;
+            }
+            if (moved) afterMove++;
+            if (!wrong && JSON.stringify(way) !== JSON.stringify(plain))
+              wrong = `tick ${world.tick}, pack ${pack.id}, monster ${m.id}: ${JSON.stringify(way)} for ${JSON.stringify(plain)}`;
+            missed = plain.length === 0;
+            moved = false;
+            // After every other miss someone who may stand in the next one's way steps aside,
+            // onto an empty tile: the pack's last monster, or the citizen nearest the one
+            // that missed. Moving the one that missed would open no way: every tile beside
+            // its own was searched.
+            if (missed && compared % 2 === 0) {
+              const last = members.at(-1) as Actor;
+              const steps = (c: Actor): number => Math.abs(c.x - m.x) + Math.abs(c.y - m.y);
+              const citizen = world.actors
+                .filter((a) => a.kind === ADVENTURER && a !== target && a.hp > 0)
+                .sort((p, q) => steps(p) - steps(q) || p.id - q.id)[0];
+              const who = compared % 4 === 0 && last !== m ? last : citizen;
+              for (const [dx, dy] of NEIGHBOURS) {
+                if (!who) break;
+                const x = who.x + dx;
+                const y = who.y + dy;
+                if (!linked(world.atlas, who.x, who.y, x, y) || tooClose(world, who, x, y))
+                  continue;
+                if (who.pack !== 0 && !inPocket(world, pack.pocket, x, y)) continue;
+                if (world.actors.some((a) => a.x === x && a.y === y)) continue;
+                putAt(world, who, x, y);
+                moved = true;
+                moves++;
+                break;
+              }
+            }
+          }
+        }
+      } finally {
+        releaseGrid(world);
+      }
+    }
+    expect(wrong).toBe("");
+    // 12,281 searches compared: 2,696 after a packmate's miss (99 of which find a way), and
+    // 2,247 after 3,023 steps aside.
+    expect(compared).toBeGreaterThan(1000);
+    expect(afterMiss).toBeGreaterThan(100);
+    expect(afterMissFound).toBeGreaterThan(0);
+    expect(moves).toBeGreaterThan(20);
+    expect(afterMove).toBeGreaterThan(20);
   });
 });
