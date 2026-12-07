@@ -421,9 +421,16 @@ export function flagDown(world: World, actor: Actor): boolean {
 }
 
 const FLAG_SENSORS = new Set(
-  ["flagged", "flag_x", "flag_y", "flag_age", "flag_down"].map(
-    (name) => SYSCALLS.find((c) => c.name === name)?.id,
-  ),
+  [
+    "flagged",
+    "flag_x",
+    "flag_y",
+    "flag_age",
+    "flag_down",
+    "flag_pack_distance",
+    "flag_pack_x",
+    "flag_pack_y",
+  ].map((name) => SYSCALLS.find((c) => c.name === name)?.id),
 );
 const flagRules = new WeakMap<Program, number>();
 

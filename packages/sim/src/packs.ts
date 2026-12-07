@@ -1154,17 +1154,23 @@ function levelRange(world: World, actor: Actor, n: number): [number, number] {
 }
 
 /**
- * The nearest laid monster in a straight grid line whose level `pack_distance(n)`
- * takes, with the lower id first if several are as near, or undefined.
+ * The laid monster nearest `from` (the actor itself unless given) in a
+ * straight grid line whose level `pack_distance(n)` takes, with the lower id
+ * first if several are as near, or undefined. `flag_pack_*` give the flag.
  */
-export function packNear(world: World, actor: Actor, n: number): Actor | undefined {
+export function packNear(
+  world: World,
+  actor: Actor,
+  n: number,
+  from: Point = actor,
+): Actor | undefined {
   if (!world.plate) return undefined;
   const [low, high] = levelRange(world, actor, n);
   let best: Actor | undefined;
   let bestSteps = 0;
   for (const a of gridOf(world).actors) {
     if (a.pack === 0 || a.hp <= 0 || a.level < low || a.level > high) continue;
-    const steps = Math.abs(a.x - actor.x) + Math.abs(a.y - actor.y);
+    const steps = Math.abs(a.x - from.x) + Math.abs(a.y - from.y);
     if (!best || steps < bestSteps) {
       best = a;
       bestSteps = steps;

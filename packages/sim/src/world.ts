@@ -110,6 +110,7 @@ import { NODE_KINDS, type NodeKind } from "./nodes.ts";
 import {
   applyOrder,
   citizenOf,
+  FLAG_CITIZEN,
   FLAG_NONE,
   flagsHold,
   freshOrders,
@@ -2014,6 +2015,19 @@ function runCycle(world: World, events: WorldEvent[]): void {
     cycle.landing = forCrew(world, cycle);
     setGround(world);
     layLanding(world, events);
+    // A flag on a tile or at home comes down as the city sets down, since the
+    // ground it was planted on is gone (docs/chat.md, section 3.2). A flag on
+    // a citizen stays up until the lift.
+    for (const actor of world.actors)
+      if (actor.flag !== FLAG_NONE && actor.flag !== FLAG_CITIZEN)
+        Object.assign(actor, {
+          flag: FLAG_NONE,
+          flagX: 0,
+          flagY: 0,
+          flagOn: 0,
+          flagAt: 0,
+          heed: 0,
+        });
   }
   if (tick === cycle.start + RAMP_DOWN) {
     setGround(world);

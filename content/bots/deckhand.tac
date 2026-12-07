@@ -6,10 +6,10 @@ bot "Deckhand"
 # range, from 9 under its Arms to `over` above it, near ones first, and then
 # waits at a den of that range for the next pack out. It picks up its own
 # drops within 15 tiles before it goes on to the next pack, and with a full
-# bag goes home over the ramp, where the bag is banked, and out again.
+# bag goes home over the ramp, where the bag is banked, and out again. A flag
+# on a tile on a landing is a place to work: it takes the packs by the flag.
 # Nothing on a landing can be worked until slice piece 14, so with no pack or
-# den left it walks about, and once the front is sighted it goes home. On the
-# deck it stands its post.
+# den left it goes home. On the deck it stands its post.
 
 # Each param is a chat command: !gather, !fight, !careful, !margin 150 and so on.
 param stance = gather of gather, fight, careful
@@ -71,13 +71,33 @@ when drop_distance(theirs) <= 15 and stalled < 2 and
   set tried_x = drop_x(theirs); set tried_y = drop_y(theirs); walk_to(drop_x(theirs), drop_y(theirs))
 
 # The flag rules, together under the ones allowed to hold an order. One sent
-# to a citizen keeps by them.
+# home takes it home, and one sent to a citizen keeps by them.
 when flagged == 3 and aboard as "home as called" -> man
 when flagged == 3 as "called home" -> walk_to(hold)
 when flag_down as "to them" -> walk_to(flag)
-when flagged and distance(flag) > 6 as "to the flag" -> walk_to(flag)
+when flagged == 2 and distance(flag) > 6 as "to the flag" -> walk_to(flag)
 when flagged == 2 as "stay by them" -> walk_to(flag)
-when flagged as "at the flag" -> wait(20)
+# A flag on a tile is a place to work (docs/chat.md, section 3.2). The
+# citizen goes for the packs of its range standing within 12 tiles of the
+# flag, the one nearest the flag first, and from each kill to the next one
+# there without going back to the flag. With none there it goes to the flag
+# and stands, and from 100 ticks after it first found none the rules below
+# have it while a pack or den of its range is left anywhere, until a pack
+# comes up by the flag. With none left anywhere, as in transit, where the
+# flag is a station or post on the deck, it keeps to the flag; so does a
+# careful citizen, which takes no pack. `quiet` is the flag's age plus 1 when
+# it first found none, 0 while it works, and `quiet_at` is where the flag
+# stood then, so a flag planted again starts the count afresh.
+when flagged == 1 and stance != careful and flag_pack_distance(-9) <= 12 as "by the flag" ->
+  set quiet = 0; walk_to(flag_pack_x(-9), flag_pack_y(-9))
+when flagged == 1 and
+  (quiet == 0 or flag_age < quiet or quiet_at != flag_x * 4096 + flag_y) as "to the flag" ->
+  set quiet = flag_age + 1; set quiet_at = flag_x * 4096 + flag_y; walk_to(flag)
+when flagged == 1 and (flag_age < quiet + 100 or stance == careful or
+  pack_distance(-9) == 9999 and den_distance(-9) == 9999) and distance(flag) > 6 as "to the flag" ->
+  walk_to(flag)
+when flagged == 1 and (flag_age < quiet + 100 or stance == careful or
+  pack_distance(-9) == 9999 and den_distance(-9) == 9999) as "at the flag" -> wait(20)
 
 # A full bag goes home. The walk crosses the ramp, where the bag is banked
 # and the walk ends, so it decides again there and goes back out.
@@ -92,13 +112,14 @@ when stance != careful and pack_distance(-9) <= 12 as "a pack here" ->
 when stance != careful and pack_distance(-9) < 9999 and
   lift_eta > margin * 10 + way_home + 8 * pack_distance(-9) as "to a pack" ->
   walk_to(pack_x(-9), pack_y(-9))
+# At a den it waits off the mouth for the next pack out, which is the one
+# stand on a landing with nothing in sight.
+when stance != careful and den_distance(-9) <= 6 as "at the den" -> wait(20)
 when stance != careful and den_distance(-9) < 9999 and
   lift_eta > margin * 10 + way_home + 8 * den_distance(-9) as "to a den" ->
   walk_to(den_x(-9), den_y(-9))
-# Once the front is sighted a wander could take it anywhere, so with nothing
-# left to go for it goes home and takes its place there. On the deck, in
-# transit and on a landing, it stands its post (`man`); out on a landing with
-# nothing to go for it walks about.
-when lift_eta < 9999 and not aboard as "nothing left" -> walk_to(hold)
-when aboard as "stand a post" -> man
-otherwise as "look about" -> wander; wait(20)
+# With nothing left to go for it goes home and takes its place aboard (`man`):
+# its post in transit, the rail on a landing. It goes out again when a pack
+# comes up. Nothing walks about.
+when not aboard as "nothing left" -> walk_to(hold)
+otherwise as "stand a post" -> man

@@ -126,7 +126,9 @@ describe("the input log", () => {
       "replayed 2000 ticks of its input log, to tick 12000",
     ]);
     expect(hashWorld(again.world)).toBe(hashWorld(live.world));
-  });
+    // 14,000 ticks with 50 citizens out after the packs through a whole landing, and the packs
+    // they wake walking their pockets: about 13 s on a usual runner, over 40 s on a slow one.
+  }, 120_000);
 
   it("replays the 150-chatter crowd file's log to the same hash", async () => {
     const dir = tempDir();

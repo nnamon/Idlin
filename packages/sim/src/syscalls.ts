@@ -547,6 +547,30 @@ export const SYSCALLS: readonly Syscall[] = [
     about:
       "Pick up a drop within a step that drop_distance would find, its own before another's and the better first. A full bag swaps its worst item of its own for a better one, which goes back on the ground. With none, nothing happens.",
   },
+  {
+    id: 72,
+    name: "flag_pack_distance",
+    kind: "sensor",
+    args: 1,
+    about:
+      "Steps in a straight grid line from this citizen's flag to the monster nearest it of those pack_distance(n) takes. 9999 with no flag, or if there is none.",
+  },
+  {
+    id: 73,
+    name: "flag_pack_x",
+    kind: "sensor",
+    args: 1,
+    about:
+      "The column of the monster flag_pack_distance(n) finds, or this actor's own if there is none.",
+  },
+  {
+    id: 74,
+    name: "flag_pack_y",
+    kind: "sensor",
+    args: 1,
+    about:
+      "The row of the monster flag_pack_distance(n) finds, or this actor's own if there is none.",
+  },
 ];
 
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

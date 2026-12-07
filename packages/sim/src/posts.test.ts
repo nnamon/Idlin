@@ -286,7 +286,9 @@ describe("aboard on a landing", () => {
 
   it("keeps the post of a citizen called home through the muster", () => {
     const world = cityAt(1, 15);
-    runTo(world, LEGS_PLANT - 50);
+    // Called home while the legs plant: a flag at home planted in transit
+    // comes down as they plant (docs/chat.md, section 3.2).
+    runTo(world, LEGS_PLANT + 50);
     const me = citizens(world)[0] as Actor;
     const post = me.post;
     step(world, [{ type: "go", account: "100000", words: "home" }]);

@@ -12,9 +12,9 @@ of a finished game. What runs today is the city's deck and its cycle: a
 13-minute loop of transit, the landing set down at 3:00, the peace, the
 horde's beats, the siege and lift-off, with a generated landing to walk on
 each time. Chatters join aboard and run the shipped script, Deckhand
-(`content/bots/`), which walks about the landing and comes home before the
-lift. The landing has no monsters, loot or shield yet, and the viewer draws
-the ground as flat tiles and the citizens as dots until the look target
+(`content/bots/`), which goes out after the landing's packs, picks up what
+they drop and comes home before the lift. There is no shield yet, and the
+viewer draws the ground as flat tiles and the citizens as dots until the look target
 ([#362](https://github.com/nnamon/Idlin/issues/362)) is drawn in.
 [docs/roadmap.md](docs/roadmap.md) has the order the rest comes in, and the
 scripting language is described in [docs/tactics.md](docs/tactics.md).

@@ -115,9 +115,17 @@ export function think(world: World, actor: Actor, events: WorldEvent[]): void {
   };
   // The packs and dens `pack_*` and `den_*` find, by their argument, looked for once each.
   const packs = new Map<number, Actor | undefined>();
+  const flagPacks = new Map<number, Actor | undefined>();
   const dens = new Map<number, Point | undefined>();
   const drops = new Map<number, Drop | undefined>();
   const near: Near = {
+    flagPack: (n) => {
+      if (!flagPacks.has(n)) {
+        const flag = flagPlace(world, actor);
+        flagPacks.set(n, flag ? packNear(world, actor, n, flag) : undefined);
+      }
+      return flagPacks.get(n);
+    },
     drop: (n) => {
       if (!drops.has(n)) drops.set(n, nearestDrop(world, actor, n));
       return drops.get(n);
@@ -934,6 +942,8 @@ function standable(atlas: Atlas): Point[] {
 /** The nearest laid monster and den in a level range, as `pack_*(n)` and `den_*(n)` read them (packs.ts). */
 interface Near {
   readonly pack: (n: number) => Actor | undefined;
+  /** The same, nearest the flag rather than the actor, as `flag_pack_*(n)` read it; none with no flag. */
+  readonly flagPack: (n: number) => Actor | undefined;
   readonly den: (n: number) => Point | undefined;
   /** The drop `drop_*(n)` finds (haul.ts). */
   readonly drop: (n: number) => Drop | undefined;
@@ -1075,6 +1085,15 @@ function sense(
       return (near.drop(a) ?? actor).x;
     case "drop_y":
       return (near.drop(a) ?? actor).y;
+    case "flag_pack_distance": {
+      const flag = flagPlace(world, actor);
+      const pack = near.flagPack(a);
+      return flag && pack ? steps(flag, pack) : NO_PACK;
+    }
+    case "flag_pack_x":
+      return (near.flagPack(a) ?? actor).x;
+    case "flag_pack_y":
+      return (near.flagPack(a) ?? actor).y;
     default:
       return 0;
   }

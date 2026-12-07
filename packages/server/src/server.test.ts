@@ -350,7 +350,10 @@ describe("world server", () => {
     });
     saveSnapshot(dir, world);
     const sources = botSources();
-    const edited = sources.deckhand?.replace("wander; wait(20)", "wander; wait(21)") as string;
+    const edited = sources.deckhand?.replace(
+      '"at the den" -> wait(20)',
+      '"at the den" -> wait(21)',
+    ) as string;
     expect(edited).not.toBe(sources.deckhand);
     const content = {
       ...CONTENT,

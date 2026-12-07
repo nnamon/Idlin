@@ -244,23 +244,25 @@ chatter for a day on one command.
 
 The program reads it through:
 
-| Name        | Kind   | What it is                                                                       |
-| ----------- | ------ | -------------------------------------------------------------------------------- |
-| `flagged`   | sensor | 0 with no flag, 1 for a tile, 2 for a citizen, 3 for home                        |
-| `flag`      | place  | where the flag is, usable wherever a place is: `walk_to(flag)`, `distance(flag)` |
-| `flag_age`  | sensor | ticks since it was planted                                                       |
-| `flag_down` | sensor | 1 if the flag is on a citizen who is down                                        |
-| `heard`     | sensor | ticks since this citizen's chatter last typed anything, up to 864,000            |
+| Name                    | Kind   | What it is                                                                                                                   |
+| ----------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| `flagged`               | sensor | 0 with no flag, 1 for a tile, 2 for a citizen, 3 for home                                                                    |
+| `flag`                  | place  | where the flag is, usable wherever a place is: `walk_to(flag)`, `distance(flag)`                                             |
+| `flag_age`              | sensor | ticks since it was planted                                                                                                   |
+| `flag_down`             | sensor | 1 if the flag is on a citizen who is down                                                                                    |
+| `flag_pack_distance(n)` | sensor | steps from the flag to the nearest monster of the range `pack_distance(n)` takes, with `flag_pack_x(n)` and `flag_pack_y(n)` |
+| `heard`                 | sensor | ticks since this citizen's chatter last typed anything, up to 864,000                                                        |
 
 `heard` is there so a program can be bolder while its chatter is watching and
 safer while they sleep.
 
 **Followed or not.** The VM keeps one bit per decision. It is set when the
-winning rule's condition or action reads `flagged`, `flag`, `flag_age` or
-`flag_down`, or when a rule above the winner read one of them and its
-condition did not hold: the program looked at its flag and found nothing to
-do, as the shipped program does once it is within 6 tiles of it and goes back
-to chopping. Either way the flag is drawn solid. It is held, drawn as an
+winning rule's condition or action reads `flagged`, `flag`, `flag_age`,
+`flag_down` or a `flag_pack_*` sensor, or when a rule above the winner read
+one of them and its condition did not hold: the program looked at its flag
+and found nothing to do, as the shipped program does when no pack of its
+range has stood by its flag for 10 seconds and it goes after packs
+elsewhere. Either way the flag is drawn solid. It is held, drawn as an
 outline with the winner's label, only when the winning rule sits above every
 rule that reads the flag. The bit is stored on the citizen and the viewer
 draws from it (section 4), so everyone can see whether a program took its

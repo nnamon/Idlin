@@ -92,7 +92,7 @@ interface Seen {
 const seen = new Map<number, Seen>();
 const scene = new WorldScene();
 /** The moments looked at, in ticks from the first 0:00. */
-const AT = [1500, 1800, 1840, 1880, 3000, 5800, 7020, 7270, 7290, 7310, 9610] as const;
+const AT = [1500, 1800, 1840, 1880, 3000, 3300, 5800, 7020, 7270, 7290, 7310, 9610] as const;
 
 /** Whether a citizen is on the ramp, or stepping onto it or off it. */
 const onRamp = (world: World, a: Actor): boolean =>
@@ -256,7 +256,9 @@ describe("the live viewer", () => {
   });
 
   it("draws each citizen out on the landing where the sim has it, and counts them", () => {
-    const { probe, citizens, left, top, land } = at(3000);
+    // A moment with citizens standing out on the landing, fighting or at a den: nobody walks
+    // about, so at some ticks every citizen out is mid-step and none can be checked.
+    const { probe, citizens, left, top, land } = at(3300);
     if (!land || !probe.landing) throw new Error("no landing");
     const out = probe.landing.citizens.filter((c) => c.outside);
     const [counted, aboard] = probe.corners?.counts ?? [0, 0];

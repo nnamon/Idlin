@@ -115,6 +115,9 @@ describe("the system call table", () => {
       "69 drop_x sensor 1",
       "70 drop_y sensor 1",
       "71 pick_up action 0",
+      "72 flag_pack_distance sensor 1",
+      "73 flag_pack_x sensor 1",
+      "74 flag_pack_y sensor 1",
     ]);
   });
 
