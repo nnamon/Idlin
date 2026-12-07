@@ -6,6 +6,7 @@
 // and carries a mass of spot black; the horde is a tide.
 
 import { CONTOUR, type Draw, FORM, HAIR, INK, PAPER } from "./draw.ts";
+import type { RestingLook } from "./feed.ts";
 import { clamp, lerp, mix, smooth } from "./geom.ts";
 import { coreOf } from "./heap.ts";
 import { ringed } from "./ring.ts";
@@ -101,6 +102,18 @@ export const redEyes = (wake: number): boolean => !TONE.horde && wake >= 0.6;
 export type WakeState = "rest" | "alert" | "awake";
 export const wakeState = (wake: number, shut = false): WakeState =>
   ringShown(wake) ? "awake" : !shut && wake >= 0.6 ? "alert" : "rest";
+
+/** The pose and facing of a live monster drawn at rest or on alert. */
+export function restingMonsterLook(
+  look: RestingLook,
+  wake: number,
+  leader: boolean,
+  quarryFace?: 1 | -1,
+) {
+  if (wakeState(wake) !== "alert") return look;
+  const pose = leader && quarryFace === undefined && look.pose === "headUp" ? "stand" : "headUp";
+  return { ...look, pose, face: quarryFace ?? look.face } as const;
+}
 
 /** The red eyes are never under 3 px across. */
 const RED_EYE = 1.5;

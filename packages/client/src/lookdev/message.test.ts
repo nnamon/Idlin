@@ -1,6 +1,8 @@
 // A landing drawn from the world server's viewer messages: a city set down,
 // citizens and wolves fighting on its grass, each tick's message read as the
 // viewer reads it and handed to the feed, and frames drawn between them.
+import { readFileSync } from "node:fs";
+import { Chat, parseCrowd } from "@idlin/chat";
 import {
   type Base,
   type Blow,
@@ -16,16 +18,18 @@ import {
   readMessage,
   step,
   TERRAINS,
+  tickMessage,
   viewerMessage,
   XP_TABLE,
 } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { familyBase, rollItem } from "../../../sim/src/items.ts";
 import { campMonsters, shippedPrograms } from "../../../sim/src/testing.ts";
+import { restingMonsterLook } from "./beasts.ts";
 import { NO_HAUL } from "./citizen-sheet.ts";
 import { Draw } from "./draw.ts";
 import { expeditionLanding } from "./expeditions.ts";
-import { ACT, ALERT, AWAKE, HOUND, MITE, REST } from "./fray.ts";
+import { ACT, ALERT, AWAKE, BRUTE, HOUND, MITE, REST } from "./fray.ts";
 import { landingScene, MID_SIZES, type Stage } from "./landing.ts";
 import { groundFigure } from "./live-citizen.ts";
 import { MessageFeed } from "./message.ts";
@@ -450,6 +454,90 @@ describe("how awake each monster is drawn, and its pack", () => {
     };
     return { world, feed, next };
   }
+
+  it("gives neighbouring brutes different sleeping drawings and holds them through a fight", () => {
+    const { world, feed, next } = setDown();
+    const x = world.atlas.left + 5;
+    const y = world.atlas.top + 5;
+    const ids = world.actors
+      .filter((a) => a.kind === "fodder")
+      .slice(0, 2)
+      .map((a) => a.id);
+    const onlyPair = (m: Message): Message => {
+      m.world.actors = m.world.actors.filter((a) => ids.includes(a.id));
+      for (const [i, a] of m.world.actors.entries())
+        Object.assign(a, {
+          kind: "brute",
+          x: x + 2 * i,
+          y,
+          fromX: x + 2 * i,
+          fromY: y,
+          moveTicksLeft: 0,
+        });
+      return m;
+    };
+    const t = next(onlyPair);
+    const [left, right] = feed.monsters(t);
+    expect(left?.body.wake).toBe(REST);
+    expect(right?.body.wake).toBe(REST);
+    expect(left?.restingLook?.pose).toBeDefined();
+    expect(left?.restingLook?.pose).not.toBe(right?.restingLook?.pose);
+    expect(left?.restingLook?.face).not.toBe(right?.restingLook?.face);
+
+    const later = next((m) => {
+      onlyPair(m);
+      const b = m.world.actors[1];
+      if (b) Object.assign(b, { x: x + 10, fromX: x + 10, windup: 2 });
+      m.world.actors.reverse();
+      return m;
+    });
+    expect(feed.monsters(later).find((a) => a.id === right?.id)?.body.act).toBe(ACT.coil);
+    const resting = feed.monsters(later + 0.05).find((a) => a.id === left?.id);
+    expect(resting?.restingLook).toEqual(left?.restingLook);
+    expect([resting?.body.x, resting?.body.y]).toEqual([left?.body.x, left?.body.y]);
+    expect(feed.monsters(later).find((a) => a.id === right?.id)?.restingLook).toEqual(
+      right?.restingLook,
+    );
+  });
+
+  it("keeps the sleeping brute still on approach and keeps the pair distinct at tick 3081", () => {
+    const crowd = readFileSync(
+      new URL("../../../../content/chat/crowd-15.txt", import.meta.url),
+      "utf8",
+    );
+    const world = createCity(1, programs, monsters.kinds);
+    const chat = new Chat({ crowd: parseCrowd(crowd), start: world.tick });
+    const feed = new MessageFeed();
+    const advance = (tick: number): void => {
+      while (world.tick < tick) {
+        const events = step(world, chat.take(world.tick));
+        if (world.tick >= LEGS_PLANT)
+          feed.take(
+            readMessage(tickMessage(world, events), null, programs, monsters.kinds),
+            world.tick / 10,
+          );
+      }
+    };
+    const drawing = (id: number) => {
+      const plan = feed.monsters(world.tick / 10).find((m) => m.id === id);
+      if (!plan?.restingLook) throw new Error(`Brute ${id} has no resting drawing`);
+      expect(plan.kind).toBe(BRUTE);
+      expect(plan.body.act).toBe(ACT.idle);
+      expect(plan.body.wake).toBeLessThanOrEqual(ALERT);
+      return restingMonsterLook(plan.restingLook, plan.body.wake, plan.leader, plan.quarryFace);
+    };
+
+    advance(2072);
+    const before = drawing(150);
+    advance(2073);
+    expect.soft(drawing(150), "asleep at tick 2073").toEqual(before);
+    expect.soft(drawing(149), "neighbours at tick 2073").not.toEqual(drawing(150));
+    advance(2074);
+    expect(drawing(150)).toEqual({ ...before, pose: "headUp", face: 1 });
+
+    advance(3081);
+    expect(drawing(270), "neighbours at tick 3081").not.toEqual(drawing(271));
+  });
 
   it("draws a swarm as its ten fodder grouped with the pack monster that leads it", () => {
     const { world, feed, next } = setDown();

@@ -857,8 +857,9 @@ A landing is full of monsters, and they are in groups.
   sheet's three builds differ in outline. Rank sets the size, with zero
   random scale and 0 px of random travel at a resting foot. No body of
   pack rank or above overlaps another of its pack by more than a third,
-  and no body stands on another. The live viewer still uses the legacy
-  beast drawings, which can overlap in resting pairs (#492, #537).
+  and no body stands on another. The live viewer draws resting and alert
+  hounds, brutes and elites from their sheets. It still uses the legacy
+  beasts for movement and combat. Resting pairs can still overlap (#492, #537).
 - **Every pocket has its pack** (section 8), and more packs walk the ground
   between pockets. On a landing with everyone out, a viewer sees monsters
   on every side of the city before seeing any single one.

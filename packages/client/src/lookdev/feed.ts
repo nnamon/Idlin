@@ -48,6 +48,12 @@ export interface CitizenNow {
   };
 }
 
+export interface RestingLook {
+  readonly face: 1 | -1;
+  readonly pose: "lying" | "headUp";
+  readonly build: number;
+}
+
 /** A monster at a moment. */
 export interface MonsterNow {
   readonly id: number;
@@ -58,6 +64,9 @@ export interface MonsterNow {
   /** Its pack, and with it a swarm's drawing. */
   readonly group: number;
   readonly body: BodyAt;
+  /** The live landing's assigned sleeping drawing and the direction of a citizen it sees. */
+  readonly restingLook?: RestingLook | undefined;
+  readonly quarryFace?: 1 | -1 | undefined;
 }
 
 export interface Feed {

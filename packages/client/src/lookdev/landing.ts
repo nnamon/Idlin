@@ -13,6 +13,7 @@ import {
   drawSwarm,
   inHorde,
   type Mite,
+  restingMonsterLook,
   restOf,
   ringOf,
   type WakeState,
@@ -21,12 +22,19 @@ import {
 import { type Fill, fillOf, type Haul, NO_HAUL } from "./citizen-sheet.ts";
 import { crewPlaces, type Place, placeBox, tagAnchor } from "./deck.ts";
 import { CONTOUR, type Draw, FORM, INK, PAPER, shade } from "./draw.ts";
-import { type CitizenNow, type Feed, firstFrom } from "./feed.ts";
+import {
+  type CitizenNow,
+  type Feed,
+  firstFrom,
+  type MonsterNow,
+  type RestingLook,
+} from "./feed.ts";
 import { HAT_TOP, type Look, type Pose, pose } from "./figure.ts";
 import {
   ACID,
   ACT,
   ADD,
+  ALERT,
   type Blow,
   type BodyAt,
   BRUTE,
@@ -80,6 +88,7 @@ import {
   type LiveFigure,
   raisedAt,
 } from "./live-citizen.ts";
+import { BRUTE_TALL, bruteShapes, drawMonster, HOUND_TALL, houndShapes } from "./monster-sheet.ts";
 import type { Probe } from "./scenes.ts";
 import {
   Boxes,
@@ -421,6 +430,41 @@ const monsterPose = (b: BodyAt, t: number, j: number, leader = false) => {
     head: b.act === ACT.gnaw || b.act === ACT.stalk ? -1 : b.act === ACT.idle ? 0.6 : 0,
   });
 };
+
+const RESTING_POSES = ["lying", "headUp", "stand"] as const;
+const RESTING_BRUTES = RESTING_POSES.map((pose) => bruteShapes(pose));
+const RESTING_ELITES = RESTING_POSES.map((pose) => bruteShapes(pose, { elite: true }));
+const RESTING_HOUNDS = RESTING_POSES.map((pose) =>
+  [false, true].map((leader) => [0, 1, 2].map((build) => houndShapes(pose, build, { leader }))),
+);
+
+function drawRestingMonster(d: Draw, size: number, plan: MonsterNow, look: RestingLook): void {
+  const {
+    kind,
+    leader,
+    id,
+    body: { wake },
+  } = plan;
+  const { pose, face } = restingMonsterLook(look, wake, leader, plan.quarryFace);
+  const key = RESTING_POSES.indexOf(pose);
+  const shapes =
+    kind === HOUND
+      ? RESTING_HOUNDS[key]?.[Number(leader)]?.[look.build]
+      : (kind === BRUTE ? RESTING_BRUTES : RESTING_ELITES)[key];
+  if (shapes)
+    drawMonster(
+      d,
+      shapes,
+      0,
+      0,
+      size * d.zoom,
+      kind === HOUND ? HOUND_TALL : BRUTE_TALL,
+      face,
+      id,
+      pose,
+      { wake },
+    );
+}
 
 /** What a landing scene needs at a moment, without drawing: who is where, for tags, probes and tests. */
 export interface Moment {
@@ -1768,7 +1812,9 @@ export function landingScene(s: Stage): LandingScene {
           d.scale(1, (r ? easeOutBack(clamp(k), 1.6) : 1) * rise);
           if (b.z > 0.02) d.turn(-0.4 * (b.face || 1));
           const body = (): void => {
-            if (plan.kind === HOUND) drawHound(d, 0, 0, size, p, plan.build, j * 11 + 3);
+            if (plan.restingLook && !s.horde && b.act === ACT.idle && b.wake <= ALERT)
+              drawRestingMonster(d, size, plan, plan.restingLook);
+            else if (plan.kind === HOUND) drawHound(d, 0, 0, size, p, plan.build, j * 11 + 3);
             else if (plan.kind === BRUTE) drawBrute(d, 0, 0, size, p, j * 11 + 3);
             else drawElite(d, 0, 0, size, p, j * 11 + 3);
           };

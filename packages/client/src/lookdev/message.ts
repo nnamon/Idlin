@@ -43,10 +43,16 @@ import {
   terrainOf,
   type World,
 } from "@idlin/sim";
+import { restingMonsterLook } from "./beasts.ts";
 import { stepsOf } from "./citizen-sheet.ts";
 import { INK } from "./draw.ts";
-import type { CitizenNow, Feed, MonsterNow } from "./feed.ts";
-import { firstFrom } from "./feed.ts";
+import {
+  type CitizenNow,
+  type Feed,
+  firstFrom,
+  type MonsterNow,
+  type RestingLook,
+} from "./feed.ts";
 import { type Look, lookOf } from "./figure.ts";
 import {
   ACID,
@@ -71,7 +77,7 @@ import {
   type Weapon,
 } from "./fray.ts";
 import { RARITY, SPILL_GONE } from "./fx.ts";
-import { mix } from "./geom.ts";
+import { hash, mix } from "./geom.ts";
 
 /** A tick, in seconds. */
 const TICK = 1 / TICKS_PER_SECOND;
@@ -113,6 +119,56 @@ const MARK: Readonly<Record<DropKind, number>> = {
 const ALERT_NEAR = 10;
 /** Ticks a blow keeps a monster awake: two seconds. */
 const STRUCK_TICKS = 2 * TICKS_PER_SECOND;
+/** Brutes six columns apart can still read as one repeated pair across open ground. */
+const REST_NEAR_X = 6;
+const REST_NEAR_Y = 4;
+
+interface RestingDrawing {
+  readonly kind: number;
+  readonly x: number;
+  readonly y: number;
+  readonly look: RestingLook;
+  readonly leader: boolean;
+}
+
+/** Start the search by id; give a neighbour a new silhouette first and a different facing too. */
+function restingLook(
+  id: number,
+  kind: number,
+  leader: boolean,
+  neighbours: readonly RestingDrawing[],
+): RestingLook {
+  const builds = kind === HOUND ? 3 : 1;
+  const count = builds * 4;
+  const first = Math.floor(hash(id) * count);
+  let best: RestingLook | undefined;
+  let bestCost = Infinity;
+  for (let i = 0; i < count; i++) {
+    const variant = (first + i) % count;
+    const look: RestingLook = {
+      face: variant % 2 === 0 ? 1 : -1,
+      pose: variant % 4 < 2 ? "lying" : "headUp",
+      build: Math.floor(variant / 4),
+    };
+    const quiet = restingMonsterLook(look, leader ? ALERT : REST, leader);
+    let cost = 0;
+    for (const other of neighbours) {
+      const sameBuild = other.look.build === look.build;
+      const sameFace = other.look.face === look.face;
+      const samePose = other.look.pose === look.pose;
+      cost += (sameBuild && samePose ? 2 : 0) + (sameFace ? 1 : 0);
+      // A sentinel's alert pose can copy a neighbour even when their assigned poses differ.
+      const otherQuiet = restingMonsterLook(other.look, other.leader ? ALERT : REST, other.leader);
+      if (sameBuild && sameFace && otherQuiet.pose === quiet.pose)
+        cost += count * neighbours.length;
+    }
+    if (cost < bestCost) {
+      best = look;
+      bestCost = cost;
+    }
+  }
+  return best as RestingLook;
+}
 
 /** How awake a monster's ink says it is, and since when it has been easing there. */
 interface Wake {
@@ -235,6 +291,8 @@ export class MessageFeed implements Feed {
   private citizensNow: CitizenNow[] = [];
   private monstersAt = Number.NaN;
   private monstersNow: MonsterNow[] = [];
+  private readonly restingDrawings = new Map<number, RestingDrawing>();
+  private readonly quarryFaces = new Map<number, 1 | -1>();
   /** The packs on the plate as of the last message, by id. */
   private packs = new Map<number, PackState>();
   /** Each monster's wake, and the tick each was last struck. */
@@ -526,14 +584,59 @@ export class MessageFeed implements Feed {
     const out = world.actors.filter(
       (a) => a.kind === ADVENTURER && a.hp > 0 && actOf(a, world) !== ACT.aboard,
     );
+    for (const id of this.restingDrawings.keys())
+      if (!byId.has(id)) this.restingDrawings.delete(id);
+    this.quarryFaces.clear();
+    const newResters: Actor[] = [];
     for (const a of world.actors) {
       if (a.kind === ADVENTURER || a.hp <= 0) continue;
       const pack = a.pack > 0 ? this.packs.get(a.pack) : undefined;
       const want = wantWake(a, pack, out, this.struck.get(a.id), world.tick);
+      if (drawnAs(world, a) !== MITE) {
+        if (!this.restingDrawings.has(a.id)) newResters.push(a);
+        if (want >= ALERT) {
+          // Use the pack's target first. An alert monster without a target looks at the closest
+          // citizen it sees. In the same column it can keep its resting facing.
+          let quarry = pack?.target ? out.find((c) => c.id === pack.target) : undefined;
+          if (!quarry) {
+            let near = ALERT_NEAR;
+            for (const c of out) {
+              const distance = Math.hypot(c.x - a.x, c.y - a.y);
+              if (distance > near) continue;
+              near = distance;
+              quarry = c;
+            }
+          }
+          if (quarry && quarry.x !== a.x) this.quarryFaces.set(a.id, quarry.x > a.x ? 1 : -1);
+        }
+      }
       const held = this.wakes.get(a.id);
       if (!held) this.wakes.set(a.id, { from: want, want, since: at });
       else if (held.want !== want)
         this.wakes.set(a.id, { from: wakeAt(held, at), want, since: at });
+    }
+    // Compare the tiles where monsters first appeared. A fight can move or wake their neighbours
+    // without changing an assigned drawing. Assign a new wave in id order before drawing it.
+    newResters.sort((a, b) => a.id - b.id);
+    for (const a of newResters) {
+      const kind = drawnAs(world, a);
+      const leader = a.pack > 0 && this.packs.get(a.pack)?.leader === a.id;
+      const neighbours: RestingDrawing[] = [];
+      for (const b of this.restingDrawings.values()) {
+        if (
+          kind === b.kind &&
+          Math.abs(a.x - b.x) <= REST_NEAR_X &&
+          Math.abs(a.y - b.y) <= REST_NEAR_Y
+        )
+          neighbours.push(b);
+      }
+      this.restingDrawings.set(a.id, {
+        kind,
+        x: a.x,
+        y: a.y,
+        leader,
+        look: restingLook(a.id, kind, leader, neighbours),
+      });
     }
     for (const id of [...this.wakes.keys()]) if (!byId.has(id)) this.wakes.delete(id);
     for (const [id, tick] of this.struck)
@@ -744,6 +847,8 @@ export class MessageFeed implements Feed {
           // pack is a group of its own, numbered below every pack's.
           group: a.pack > 0 ? a.pack : -a.id,
           body: this.bodyOf(world, a, t),
+          restingLook: this.restingDrawings.get(a.id)?.look,
+          quarryFace: this.quarryFaces.get(a.id),
         }));
       this.monstersAt = t;
     }
