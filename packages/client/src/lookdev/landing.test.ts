@@ -15,11 +15,20 @@ import {
   revealSettle,
   revealView,
 } from "./expeditions.ts";
+import type { CitizenNow } from "./feed.ts";
 import { hatTopOf, lookOf } from "./figure.ts";
-import { ACT, BRUTE, citizenAt, ELITE, HOUND, MITE, monsterAt } from "./fray.ts";
+import { ACT, BRUTE, citizenAt, ELITE, type Hit, HOUND, MITE, monsterAt } from "./fray.ts";
 import { numberBox } from "./fx.ts";
 import { boundedSides, growMid, type Landing } from "./land.ts";
-import { bodyBox, coverBox, type LandingScene, overFigure, shareUnder } from "./landing.ts";
+import {
+  bodyBox,
+  coverBox,
+  type LandingScene,
+  landingScene,
+  MID_SIZES,
+  overFigure,
+  shareUnder,
+} from "./landing.ts";
 import { figureHead } from "./live-citizen.ts";
 import { itemName, usernameOf } from "./names.ts";
 import { makeScene, type Probe, SCENES, type Scene } from "./scenes.ts";
@@ -883,6 +892,82 @@ describe("a number laid beside a citizen", () => {
     expect(overFigure(second, [first], figure, 0)).toBe(true);
     // A number over none of the figure's points is not refused for what others cover there.
     expect(overFigure([-10, 39, 70, 41], [first, second], figure, 0)).toBe(false);
+  });
+
+  it("keeps two simultaneous hits from covering more than a third of one citizen", () => {
+    const citizen: CitizenNow = {
+      id: 1,
+      look: lookOf(1),
+      weapon: "blade",
+      body: { x: 0, y: 0, z: 0, face: 1, act: ACT.idle, since: 0, ink: 1, wake: 0 },
+      chest: false,
+    };
+    const hit: Hit = {
+      t: 0,
+      x: 0,
+      y: 0,
+      dx: 1,
+      dy: 2,
+      value: 9999,
+      crit: true,
+      big: false,
+      who: -1,
+      ax: 0,
+      ay: 0.5,
+      lift: 0,
+    };
+    const scene = landingScene({
+      land: { ...expeditionLanding(), pockets: [] },
+      feed: {
+        scripted: true,
+        citizens: () => [citizen],
+        citizen: (id) => (id === citizen.id ? citizen : undefined),
+        monsters: () => [],
+        home: () => undefined,
+        // The unshifted numbers clear each other and cover separate rows of the figure.
+        hits: [hit, { ...hit, ay: 4.6, value: 9998 }],
+        blows: [],
+        shots: [],
+        kills: [],
+        markers: [],
+        burns: [],
+        slams: [],
+        thrusts: [],
+        telegraphs: [],
+        chests: [],
+      },
+      seconds: 1,
+      sizes: MID_SIZES,
+      size: () => 100,
+      view: () => ({ T: 10, ox: 960, oy: 500 }),
+      city: () => ({
+        gait: 0,
+        walk: 0,
+        settle: 1,
+        ramp: 1,
+        rampSide: 1,
+        detail: 0,
+        size: MID_SIZES.citizen,
+        crew: [],
+        lantern: 0,
+      }),
+      black: () => null,
+      corners: () => ({
+        left: 0,
+        to: null,
+        gone: 0,
+        horn: 0,
+        late: false,
+        head: "",
+        lines: [],
+        log: null,
+        counts: [1, 0, 0, 0],
+      }),
+    });
+
+    scene.draw(new Draw(recorder()), hit.t);
+    expect(scene.probe(hit.t).numbers.map((number) => number.value)).toEqual([9999, 9998]);
+    expect(scene.covers()[0]?.over.number.share).toBeLessThanOrEqual(1 / 3);
   });
 });
 
