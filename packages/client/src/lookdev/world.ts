@@ -4,12 +4,12 @@
 // everyone aboard where the sim has them. As the legs plant the walk stops,
 // the hull settles and the camera pulls back on the mast to the whole
 // landing while the map is inked outward from the city, on the reveal's
-// clock (expeditions.ts). The landing stays whole in frame until lift-off,
-// and then the reveal runs backwards and the camera closes on the deck.
+// clock (expeditions.ts). The frame closes with the horde during the march.
+// At lift-off the reveal runs backwards and the camera closes on the deck.
 //
 // Every moment is drawn at `t`, seconds on the sim's clock (its tick, plus the
-// part of a tick since), so a tick always gives the same camera and the same
-// corners, however the page came to it.
+// part of a tick since). The march camera updates on viewer messages and
+// holds while the citizens' steps are drawn between ticks.
 
 import {
   type BeatSpan,
@@ -31,6 +31,7 @@ import {
   postsOf,
   RAMP_DOWN,
   rampDown,
+  siegeAt,
   TICKS_PER_SECOND,
   type World,
 } from "@idlin/sim";
@@ -48,16 +49,19 @@ import {
 import type { Draw } from "./draw.ts";
 import { R_HALT, R_MOVE, revealMove, revealSettle, revealView } from "./expeditions.ts";
 import { standing, walking } from "./figure.ts";
+import { ACT } from "./fray.ts";
 import { frontLayer } from "./front.ts";
 import { clamp, lerp, smooth } from "./geom.ts";
 import { unfinishedEdge, type View } from "./land.ts";
 import { type LandingProbe, type LandingScene, landingScene, type Stage } from "./landing.ts";
+import { MarchCamera } from "./march-camera.ts";
 import { type AboardNow, MessageFeed } from "./message.ts";
 import type { Probe } from "./scenes.ts";
 import { type SiteLanding, siteLanding, sizeLabel } from "./sitemap.ts";
 import {
   BACK,
   type Corners,
+  citizenFor,
   drawCorners,
   drawFrameRule,
   drawPlacedTags,
@@ -126,6 +130,7 @@ export interface WorldProbe {
 interface Stop {
   land: SiteLanding;
   scene: LandingScene;
+  camera: MarchCamera;
   /** The sim's clock when its legs planted, and when it lifted off if it has. */
   plant: number;
   lift: number;
@@ -174,6 +179,7 @@ export class WorldScene {
       const sim = landingFor(cycle.city, cycle.landing);
       const land = siteLanding(sim);
       const plant = (cycle.start + LEGS_PLANT) * TICK;
+      const previousStop = this.stop;
       if (!this.stop || this.stop.land !== land || this.stop.plant !== plant) {
         // A new landing is a new map object and a new scene: nothing drawn for the last carries over.
         this.stop = this.makeStop(sim, land, plant);
@@ -185,6 +191,19 @@ export class WorldScene {
       stop.broke = cycle.broke > 0 ? breakAt(cycle) * TICK : Number.POSITIVE_INFINITY;
       stop.liftAt = liftAt(cycle) * TICK;
       stop.lift = Number.POSITIVE_INFINITY;
+      const siege = siegeAt(cycle);
+      const tick = Math.min(world.tick, siege - 1) - stop.start;
+      // A viewer joining during siege gets the end of the march as its first shot.
+      if (stop !== previousStop || (tick >= MARCH && world.tick < siege)) {
+        const out =
+          tick < MARCH
+            ? []
+            : this.feed
+                .citizens(at)
+                .filter(({ body }) => body.act !== ACT.aboard)
+                .map(({ body }) => body);
+        stop.camera.take(tick, out);
+      }
     } else if (before?.cycle && landed(before.cycle, before.tick) && this.stop) {
       this.stop.lift = at;
       this.lifted = at;
@@ -198,6 +217,7 @@ export class WorldScene {
       base,
       rest: base + walkedBy(plant, this.walkSpan().start, plant),
       land,
+      camera: new MarchCamera(sim, { T: land.T, ox: land.ox, oy: land.oy }),
       plant,
       lift: Number.POSITIVE_INFINITY,
       rampAt: plant + (RAMP_DOWN - LEGS_PLANT) * TICK,
@@ -215,7 +235,11 @@ export class WorldScene {
       seconds: Number.POSITIVE_INFINITY,
       sizes: land.sizes,
       view: (t) => this.landingView(stop, t),
-      size: (t) => lerp(this.aboardSize(), 40, this.pulled(stop, t)),
+      size: (t) => {
+        const T = stop.camera.view().T;
+        const size = t >= stop.march ? lerp(40, citizenFor(T), clamp((T - land.T) / 2)) : 40;
+        return lerp(this.aboardSize(), size, this.pulled(stop, t));
+      },
       city: (t) => {
         const pose = this.cityPose(t);
         const e = this.pulled(stop, t);
@@ -349,12 +373,19 @@ export class WorldScene {
     return pose;
   }
 
-  /** The camera on a landing at `t`: the reveal's, from the deck to the whole map and back. */
+  /** From the deck to the map, in with the horde, and back to the deck. */
   private landingView(stop: Stop, t: number): View {
     const L = stop.land;
-    // Landed, the map's own camera exactly, so what is kept for it is kept.
-    if (this.pulled(stop, t) >= 1) return { T: L.T, ox: L.ox, oy: L.oy };
-    return revealView(L, this.revealAt(stop, t));
+    const pulled = this.pulled(stop, t);
+    const wide = { T: L.T, ox: L.ox, oy: L.oy };
+    const march = t >= stop.march ? stop.camera.view() : wide;
+    if (pulled >= 1) return march;
+    const reveal = revealView(L, this.revealAt(stop, t));
+    return {
+      T: reveal.T + (march.T - wide.T) * pulled,
+      ox: reveal.ox + (march.ox - wide.ox) * pulled,
+      oy: reveal.oy + (march.oy - wide.oy) * pulled,
+    };
   }
 
   /**

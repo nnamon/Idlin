@@ -12,6 +12,7 @@ import {
   landed,
   landingFor,
   MARCH,
+  MARCH_TICKS,
   PACK_KINDS,
   RAMP_DOWN,
   readMessage,
@@ -108,6 +109,7 @@ const seen = new Map<number, Seen>();
 const scene = new WorldScene();
 const coverEdge: boolean[][] = [];
 const CROSSING_TICKS = [2070, 2071, 2072, 2073, 2074, 2075, 2076, 2077, 2078, 2079] as const;
+const SIEGE = MARCH + MARCH_TICKS;
 /** The moments looked at, in ticks from the first 0:00. */
 const AT = [
   1200,
@@ -132,6 +134,9 @@ const AT = [
   3430,
   3600,
   5800,
+  SIEGE - 1,
+  SIEGE,
+  SIEGE + 10,
   7020,
   7270,
   7290,
@@ -646,6 +651,14 @@ describe("the live viewer", () => {
     // The next cycle begins at 13:00, after lift-off at 12:07, and its legs
     // plant three minutes after that.
     expect(after.corners?.left).toBeCloseTo(229, 6);
+  });
+
+  it("holds the last march framing through siege and break until lift-off", () => {
+    const march = at(SIEGE - 1).probe.view;
+    expect(march.T).toBeGreaterThan(at(5800).probe.view.T);
+    for (const tick of [SIEGE, SIEGE + 10, 7020, 7270]) {
+      expect(at(tick).probe.view, `tick ${tick}`).toEqual(march);
+    }
   });
 
   it("draws a new map object for the next landing, and the same one for the same landing", () => {
