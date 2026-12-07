@@ -446,6 +446,7 @@ interface Plan {
  * that was numbered with the old spots and is still struck gets its number (#528, and the tests
  * on names, heads and numbers in raid.test.ts).
  */
+const SMITH_HOME = STATIONS[STATION.smith] as Station;
 const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.bench]: {
     keys: [
@@ -466,7 +467,7 @@ const PLANS: Readonly<Record<number, Plan>> = {
       [6.4, 1.25, 1.95],
       [12.0, -0.5, 0.8],
       [24.0, -0.5, 0.8],
-      [27.5, -4.4, -2.0],
+      [27.5, -5.2, -2.0],
     ],
     face: -1,
     act: "shoot",
@@ -479,7 +480,7 @@ const PLANS: Readonly<Record<number, Plan>> = {
       [6.8, 1.35, -1.75],
       [12.4, 0.55, 0.8],
       [26.0, 0.55, 0.8],
-      [28.5, -1.1, 0.7],
+      [28.5, -1.0, 0.7],
     ],
     face: 1,
     act: "swing",
@@ -515,7 +516,7 @@ const PLANS: Readonly<Record<number, Plan>> = {
   },
   [STATION.smith]: {
     keys: [
-      [7.8, -2.5, -1.25],
+      [7.8, SMITH_HOME.x, SMITH_HOME.y],
       [13.5, 6.2, -1.2],
       [36.0, 6.2, -1.2],
       [39.5, 1.5, 1.2],
@@ -529,8 +530,8 @@ const PLANS: Readonly<Record<number, Plan>> = {
   [STATION.bellows]: {
     keys: [
       [8.2, -3.0, -2.0],
-      [14.0, -2.0, -2.3],
-      [35.0, -2.0, -2.3],
+      [14.0, -1.5, -2.3],
+      [35.0, -1.5, -2.3],
       [40.0, 4.7, 0.3],
     ],
     face: -1,

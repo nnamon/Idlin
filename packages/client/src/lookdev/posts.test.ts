@@ -6,7 +6,8 @@ import { cityOf, postsOf } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { lookOf } from "./figure.ts";
 import type { AboardNow } from "./message.ts";
-import { STATION, STATIONS, WORK_DRAWINGS } from "./topcity.ts";
+import { BACK } from "./stage.ts";
+import { STATION, STATIONS, WORK_DRAWINGS, workedAt, workSpot } from "./topcity.ts";
 import { crewOf, deckPlace, worksOf } from "./world.ts";
 
 const { seats } = postsOf(1);
@@ -88,6 +89,186 @@ describe("the crew at their posts", () => {
     const [a] = crewOf([one(1, forge, s.x + 2, s.y + 2)], 1, 0);
     expect([a?.station.x, a?.station.y]).toEqual(deckPlace(s.x + 2, s.y + 2, cityOf(1), 0));
     expect(a?.station.act).toBe("idle");
+  });
+
+  type At = { x: number; y: number } | readonly [number, number] | undefined;
+  const xy = (p: At): [number, number] =>
+    Array.isArray(p) ? [p[0], p[1]] : [(p as { x: number })?.x ?? 0, (p as { y: number })?.y ?? 0];
+  /**
+   * Whether figures standing at `a` and `b` are drawn in each other's way, at the transit's 120 px
+   * figure and 100 px tile: less than a figure's width with its arms out aside, and less than two
+   * thirds of a figure's height before or behind, so the one behind is hidden below the shoulders.
+   */
+  const inTheWay = (a: At, b: At): boolean => {
+    const [ax, ay] = xy(a);
+    const [bx, by] = xy(b);
+    return Math.abs(ax - bx) < 0.55 && Math.abs((ay - by) * BACK) < 0.8;
+  };
+  const apart = (a: At, b: At): number => {
+    const [ax, ay] = xy(a);
+    const [bx, by] = xy(b);
+    return Math.hypot(ax - bx, (ay - by) * BACK);
+  };
+
+  it("stands a third citizen on a manned gun's tile clear of both its hands", () => {
+    const gun = seatOf("fore_gun", 0);
+    const hand = seatOf("fore_gun", 1);
+    const s = seats[gun] as { x: number; y: number };
+    const crew = crewOf(
+      [
+        one(1, gun, s.x, s.y),
+        one(2, hand, s.x, s.y),
+        // On a `!go` flag that stands on the gun's tile: its own post is elsewhere.
+        one(3, seatOf("chart"), s.x, s.y),
+      ],
+      1,
+      0,
+    );
+    const [layer, second, visitor] = crew.map((c) => c.station);
+    expect(layer?.act).toBe("gunner");
+    expect(second?.act).toBe("gunner");
+    expect(visitor?.act).toBe("idle");
+    expect(inTheWay(visitor, layer)).toBe(false);
+    expect(inTheWay(visitor, second)).toBe(false);
+    // And no farther than a little past its own tile's edge (a tile is 14/13 wide, 4.6/6 deep).
+    const [cx, cy] = deckPlace(s.x, s.y, cityOf(1), 0);
+    expect(Math.abs((visitor?.x ?? 0) - cx)).toBeLessThan(0.71);
+    expect(Math.abs((visitor?.y ?? 0) - cy)).toBeLessThan(0.4);
+  });
+
+  it("stands one on the tile beside a gun clear of the second hand drawn on its ground", () => {
+    // As in #623's 2:30 frame: brb_snacks on (12, 2), the fore gun's second hand on (12, 3) is
+    // drawn behind the gun, on (12, 2)'s ground.
+    const gun = seatOf("fore_gun", 0);
+    const hand = seatOf("fore_gun", 1);
+    const s = seats[gun] as { x: number; y: number };
+    const crew = crewOf(
+      [one(1, gun, s.x, s.y), one(2, hand, s.x, s.y), one(3, seatOf("chart"), s.x, s.y - 1)],
+      1,
+      0,
+    ).map((c) => c.station);
+    expect(inTheWay(crew[2], crew[1])).toBe(false);
+    expect(inTheWay(crew[2], crew[0])).toBe(false);
+  });
+
+  it("gives two visitors on one manned tile two places, both clear of the one at work", () => {
+    const chart = seatOf("chart");
+    const s = seats[chart] as { x: number; y: number };
+    const crew = crewOf(
+      [one(1, chart, s.x, s.y), one(2, -1, s.x, s.y), one(3, -1, s.x, s.y)],
+      1,
+      0,
+    ).map((c) => c.station);
+    expect(inTheWay(crew[1], crew[0])).toBe(false);
+    expect(inTheWay(crew[2], crew[0])).toBe(false);
+    expect(apart(crew[1], crew[2])).toBeGreaterThan(0.3);
+  });
+
+  it("walks the carrier through a manned tile beside the one at work, not over them", () => {
+    const chart = seatOf("chart");
+    const hold = seatOf("hold");
+    const s = seats[chart] as { x: number; y: number };
+    const navigator = one(1, chart, s.x, s.y);
+    const passing = (done: number) =>
+      crewOf(
+        [navigator, one(2, hold, s.x, s.y, { fromX: s.x - 1, fromY: s.y, walking: true, done })],
+        1,
+        0,
+      ).map((c) => c.station);
+    const [at, there] = passing(1);
+    expect(inTheWay(there, at)).toBe(false);
+    // Halfway in, it is already clear of the navigator, and the step ends where it would stand.
+    expect(inTheWay(passing(0.5)[1], at)).toBe(false);
+    const standing = crewOf([navigator, one(2, hold, s.x, s.y)], 1, 0)[1]?.station;
+    expect(there?.x).toBeCloseTo(standing?.x ?? 0);
+    expect(there?.y).toBeCloseTo(standing?.y ?? 0);
+  });
+
+  it("walks the carrier round the navigator, smoothly, coming in from the galley side", () => {
+    // As in #623's 0:30 frame: the carrier steps onto the chart's tile from the tile forward of it,
+    // and a straight line from there to its place on the tile runs through the navigator.
+    const chart = seatOf("chart");
+    const hold = seatOf("hold");
+    const s = seats[chart] as { x: number; y: number };
+    const navigator = one(1, chart, s.x, s.y);
+    let last: { x: number; y: number } | undefined;
+    for (let i = 0; i <= 20; i++) {
+      const done = i / 20;
+      const [at, walker] = crewOf(
+        [navigator, one(2, hold, s.x, s.y, { fromX: s.x + 1, fromY: s.y, walking: true, done })],
+        1,
+        0,
+      ).map((c) => c.station);
+      expect(inTheWay(walker, at), `at ${done} of the step`).toBe(false);
+      // A 20th of a step is a frame or two: never more than a fifth of a tile.
+      if (last) expect(apart(walker, last)).toBeLessThan(0.2);
+      last = walker;
+    }
+  });
+
+  it("sets the carrier's load down at the forge clear of the smith and the anvil", () => {
+    const forge = seatOf("forge");
+    const hold = seatOf("hold");
+    const f = seats[forge] as { x: number; y: number };
+    const end = [...postsOf(1).carry].sort((p, q) => p.x - q.x)[0] as { x: number; y: number };
+    const [smith, carrier] = crewOf([one(1, forge, f.x, f.y), one(2, hold, end.x, end.y)], 1, 0);
+    expect(carrier?.pose?.haul).toBeGreaterThan(0);
+    // Its face toward the forge, out of the way of the smith and the anvil.
+    expect(carrier?.station.face).toBe(1);
+    expect(inTheWay(carrier?.station, smith?.station)).toBe(false);
+    expect(inTheWay(carrier?.station, workedAt("smith") as readonly [number, number])).toBe(false);
+    // Walking up to it, the last step ends where it stands.
+    const walked = crewOf(
+      [one(2, hold, end.x, end.y, { fromX: end.x + 1, fromY: end.y, walking: true, done: 1 })],
+      1,
+      0,
+    )[0];
+    expect([walked?.station.x, walked?.station.y]).toEqual([
+      carrier?.station.x,
+      carrier?.station.y,
+    ]);
+  });
+
+  it("keeps one standing on the smith's tile out of the way of the smith and the anvil", () => {
+    const forge = seatOf("forge");
+    const f = seats[forge] as { x: number; y: number };
+    const [smith, visitor] = crewOf([one(1, forge, f.x, f.y), one(2, -1, f.x, f.y)], 1, 0);
+    const anvil = workedAt("smith") as readonly [number, number];
+    // The forge has no room clear of everyone: it may stand behind the anvil, which hides only
+    // its feet, but never in front of it.
+    const [, vy] = xy(visitor?.station);
+    expect(inTheWay(visitor?.station, anvil) && vy > anvil[1]).toBe(false);
+    expect(inTheWay(visitor?.station, smith?.station)).toBe(false);
+  });
+
+  it("leaves a tile with nobody at a station on it as it was", () => {
+    const chart = seatOf("chart");
+    const s = seats[chart] as { x: number; y: number };
+    // The chart's holder is a tile away, so the two on the chart's tile stand as a pair.
+    const crew = crewOf(
+      [one(1, chart, s.x + 1, s.y), one(2, -1, s.x, s.y), one(3, -1, s.x, s.y)],
+      1,
+      0,
+    ).map((c) => c.station);
+    expect([crew[1]?.x, crew[1]?.y]).toEqual(deckPlace(s.x, s.y, cityOf(1), -1));
+    expect([crew[2]?.x, crew[2]?.y]).toEqual(deckPlace(s.x, s.y, cityOf(1), 1));
+  });
+
+  it("puts the stoker's rod and the smith's hammer on their work at both transit sizes", () => {
+    // Just through the firebox door and the anvil's face, from topcity.ts; the tool's end is TOOL_END from the feet.
+    for (const size of [120, 76]) {
+      const stoker = workSpot("stoke", -1, size, 100) as readonly [number, number];
+      const smith = workSpot("smith", -1, size, 100) as readonly [number, number];
+      // Facing the stern, each stands toward the prow of what it works, by its tool's reach.
+      expect(stoker[0] - -5.15).toBeCloseTo((0.903 * size) / 100);
+      expect(smith[0] - -2.45).toBeCloseTo((0.723 * size) / 100);
+      // In front of the boiler, never in it.
+      expect(stoker[1]).toBeGreaterThan(0.05);
+    }
+    expect(workSpot("helm", 1, 120, 100)).toBeNull();
+    // The stations are the near size's spots, so a walk to the post ends where it is drawn.
+    const station = STATIONS[STATION.stoker] as { x: number; y: number };
+    expect([station.x, station.y]).toEqual(workSpot("stoke", -1, 120, 100));
   });
 
   it("draws a spot as waiting at the muster and at the rail on a landing", () => {

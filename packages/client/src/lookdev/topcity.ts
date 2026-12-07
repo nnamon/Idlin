@@ -10,7 +10,7 @@
 
 import { type Act, GAIT_SECONDS, poseAt, type Spot, SWING } from "./city.ts";
 import { BLOW, CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER, shade } from "./draw.ts";
-import { detailFor, drawCitizen, type Look, type Pose } from "./figure.ts";
+import { detailFor, drawCitizen, type Look, type Pose, pose } from "./figure.ts";
 import { clamp, easeInOut, hash, lerp, mix, ring, smooth } from "./geom.ts";
 import { BACK, figureBox, headBox, inside, OXIDE, SHADOW, UP } from "./stage.ts";
 
@@ -231,11 +231,125 @@ const st = (x: number, y: number, act: Act, face = 1, range = 0, z = 0): Station
   z,
 });
 
-/** The fifteen stations, one for each district's work. x and y are hull tiles; range is in hull tiles. */
+/** What a worker's tool works on, in hull tiles and height above the deck. */
+interface Worked {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+}
+/** The firebox's door on the boiler's near face. */
+const FIREBOX: Worked = { x: -5.0, y: 0.05, z: 0.25 };
+/** Where the anvil stands, at the height of its waist: clear of the bellows, toward the bench. */
+const ANVIL: Worked = { x: -2.45, y: -0.75, z: 0.42 };
+/**
+ * Where the hammer strikes: on the anvil's flat face over its waist, a twelfth of a tile toward the
+ * horn from the face's middle. Struck there, the smith with more than forty aboard stands clear of
+ * the crowd's lattice by more than a figure's width (crowdStations).
+ */
+const ANVIL_FACE: Worked = { x: ANVIL.x, y: ANVIL.y, z: ANVIL.z + 0.0675 };
+
+/**
+ * Where the end of a worker's tool is from its feet in the deck's work poses (`workPose`), facing
+ * the way it faces, in its own heights: the stoker's rod end at the middle of its thrust, and the
+ * bottom of the smith's hammer as it strikes.
+ */
+const TOOL_END: Readonly<Partial<Record<Act, readonly [number, number]>>> = {
+  stoke: [0.903, 0.446],
+  smith: [0.723, 0.327],
+};
+/** What the tool's end goes to: a sixth of a tile through the firebox door, the anvil's face. */
+const WORKS_ON: Readonly<Partial<Record<Act, Worked>>> = {
+  stoke: { ...FIREBOX, x: FIREBOX.x - 0.15 },
+  smith: ANVIL_FACE,
+};
+/** The transit's citizen height with 40 or fewer aboard (deck.ts), and its tile in pixels. */
+const NEAR_SIZE = 120;
+const NEAR_T = 100;
+/** Its citizen height with more than forty aboard (transitSize in deck.ts). */
+const CROWD_SIZE = 76;
+
+/**
+ * Where a worker stands, in hull tiles, for its tool's end to be on what it works at a citizen's
+ * height `size` and `T` pixels a tile: the stoker's rod in the firebox door, the smith's hammer
+ * on the anvil's face. Null for the other acts, which stand at their station.
+ */
+export function workSpot(
+  act: Act,
+  face: number,
+  size: number,
+  T: number,
+): readonly [number, number] | null {
+  const end = TOOL_END[act];
+  const on = WORKS_ON[act];
+  if (!end || !on) return null;
+  // No farther off than at the near size: where figures are larger against the tiles, as on the
+  // raid's frame, it keeps to its room, out of the bunks and off the bench, and its tool's end goes
+  // a little past the middle of what it works.
+  const k = Math.min(size / T, NEAR_SIZE / NEAR_T);
+  const x = on.x - face * end[0] * k;
+  const y = on.y - (on.z * UP) / BACK + (end[1] * k) / BACK;
+  // The stoker never stands inside the boiler.
+  return [x, act === "stoke" ? Math.max(y, FIREBOX.y + 0.1) : y];
+}
+
+/**
+ * The deck's stoker and smith at their work, kept to where TOOL_END says the tool's end is. The
+ * stoker holds its rod level and thrusts it into the fire by leaning, so the end stays in the door.
+ * The smith lifts its hammer straight up over the anvil, slowly, and brings it down on the face.
+ */
+function workPose(act: Act, face: number, id: number, t: number): Pose {
+  const beat = t + hash(id, 21) * 5;
+  if (act === "stoke") {
+    const k = Math.sin(beat * 2.2);
+    return pose({
+      face,
+      lean: 0.22 + k * 0.17,
+      crouch: 0.2,
+      arm: 1.15,
+      arm2: 0.95,
+      grip: 0.35,
+      tool: "pole",
+      step: 0.8,
+      stride: 0.25,
+    });
+  }
+  const k = (beat * 1.1) % 1;
+  const up = k < 0.6 ? smooth(0, 0.6, k) : 1 - smooth(0.6, 0.7, k);
+  return pose({
+    face,
+    lean: 0.12 + (1 - up) * 0.25,
+    crouch: (1 - up) * 0.2,
+    arm: lerp(1.0, 2.0, up),
+    arm2: 0.9,
+    grip: lerp(0.5, 0, up),
+    tool: "hammer",
+  });
+}
+
+/**
+ * Where on the deck the thing a worker works stands, in hull tiles, for keeping others from
+ * standing in front of it: the anvil's foot, the deck under the firebox door. Null for other acts.
+ */
+export function workedAt(act: Act): readonly [number, number] | null {
+  const on = WORKS_ON[act];
+  return on ? [on.x, act === "stoke" ? on.y + 0.2 : on.y] : null;
+}
+
+const worker = (act: Act, face: number): Station => {
+  const [x, y] = workSpot(act, face, NEAR_SIZE, NEAR_T) as readonly [number, number];
+  return st(x, y, act, face);
+};
+
+/**
+ * The fifteen stations, one for each district's work. x and y are hull tiles; range is in hull
+ * tiles. The stoker stands right of the boiler's end with its rod along the boiler's face into the
+ * firebox, and the smith on the far side of the anvil from the bellows; both where the transit's
+ * figures reach their work (`workSpot`).
+ */
 export const STATIONS: readonly Station[] = [
   st(-6.85, 0.15, "gunner", -1),
-  st(-5.0, 1.35, "stoke", -1),
-  st(-2.5, -1.25, "smith", -1),
+  worker("stoke", -1),
+  worker("smith", -1),
   st(-3.0, -2.0, "bench", 1),
   st(-2.3, 1.55, "sleep", 1),
   st(-0.85, -1.55, "bench", 1),
@@ -310,6 +424,10 @@ export function crowdStations(count: number): Station[] {
     // With a crowd the figures are smaller, so the nest goes higher to keep the lookout's head
     // above those at the far rail; its hat is still under the lantern.
     if (s.z > 0) return { ...s, z: NEST_HIGH + 0.45 };
+    // The stoker and the smith stand off the lattice, where their tools reach their work at a
+    // crowd's size.
+    const w = workSpot(s.act, s.face, CROWD_SIZE, NEAR_T);
+    if (w) return { ...s, x: w[0], y: w[1], range: 0 };
     let best = -1;
     let bd = Number.POSITIVE_INFINITY;
     spots.forEach(([x, y], k) => {
@@ -323,13 +441,21 @@ export function crowdStations(count: number): Station[] {
     const [x, y] = spots[best] as [number, number];
     return { ...s, x, y, range: 0 };
   });
+  // Being off the lattice, they could have a head behind them or a body in front: a spot within
+  // half a body and half a head across of one of them (0.38 of a tile) and to 0.85 of a tile
+  // behind or in front is taken last. With 150 aboard none is.
+  const working = out.filter((s) => WORKS_ON[s.act]);
+  const overWorker = (k: number): number => {
+    const [x, y] = spots[k] as [number, number];
+    return working.some((w) => Math.abs(x - w.x) < 0.38 && Math.abs(y - w.y) < 0.85) ? 1 : 0;
+  };
   // Fill from the middle out, so a smaller crowd stands on the open deck.
   const order = spots
     .map((_, k) => k)
     .sort((a, b) => {
       const [ax, ay] = spots[a] as [number, number];
       const [bx, by] = spots[b] as [number, number];
-      return Math.hypot(ax * 0.6, ay) - Math.hypot(bx * 0.6, by);
+      return overWorker(a) - overWorker(b) || Math.hypot(ax * 0.6, ay) - Math.hypot(bx * 0.6, by);
     });
   for (const k of order) {
     if (out.length >= count) break;
@@ -1047,7 +1173,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         d.line(b[0], b[1], cc[0], cc[1], FORM, 825 + Math.round(bx * 10));
       }
       // The firebox's door, glowing.
-      const [fx, fy] = P(-5.0, 0.05, H + 0.25);
+      const [fx, fy] = P(FIREBOX.x, FIREBOX.y, H + FIREBOX.z);
       d.body(d.box(fx - 0.18 * T, fy - 0.14 * T, fx + 0.18 * T, fy + 0.14 * T), {
         smooth: false,
         spot: true,
@@ -1153,10 +1279,10 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     d.strength = strength;
   });
   items.push({
-    y: -1.0,
+    y: ANVIL.y - 0.05,
     draw: () => {
       // The anvil on its block: a horn to one side, a flat face, a waist.
-      const [ax, ay] = P(-2.0, -0.95, H + 0.42);
+      const [ax, ay] = P(ANVIL.x, ANVIL.y, H + ANVIL.z);
       const u = 1.35;
       d.body(d.box(ax - 0.16 * T, ay + 0.26 * T * u, ax + 0.16 * T, ay + 0.5 * T * u), {
         smooth: false,
@@ -1740,9 +1866,10 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     const sp = member.station;
     const spot100: Spot = { ...sp, x: sp.x * 100, y: sp.y * 100, range: sp.range * 100 };
     const placed = poseAt(spot100, member.look.id, t);
-    const p = member.pose ?? placed.p;
-    const hx = placed.x / 100;
-    const hy = sp.y;
+    const working = member.pose ? null : workSpot(sp.act, sp.face, aboardSize, T);
+    const p = member.pose ?? (working ? workPose(sp.act, sp.face, member.look.id, t) : placed.p);
+    const hx = working ? working[0] : placed.x / 100;
+    const hy = working ? working[1] : sp.y;
     const z = H + sp.z;
     items.push({
       landmark: true,

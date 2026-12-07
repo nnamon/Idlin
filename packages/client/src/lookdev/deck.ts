@@ -40,6 +40,7 @@ import {
   stayLines,
   type TopCity,
   WALK_SPEED,
+  workSpot,
 } from "./topcity.ts";
 
 const LAND = 0xa9b4b0;
@@ -429,7 +430,10 @@ export function crewPlaces(c: TopCity): Place[] {
   const H = ride.belly + HULL_DEEP;
   return c.crew.map((m) => {
     const sp = m.station;
-    let hx = sp.x;
+    // The stoker and the smith stand where their tool reaches their work, as topcity.ts draws them.
+    const working = m.pose ? null : workSpot(sp.act, sp.face, c.size, c.T);
+    let hx = working ? working[0] : sp.x;
+    const hy = working ? working[1] : sp.y;
     if (sp.act === "pace" || sp.act === "carry") {
       // Pacing moves a citizen along its range, as the station's pose does.
       const beat = c.t + hash(m.look.id, 21) * 5;
@@ -443,7 +447,7 @@ export function crewPlaces(c: TopCity): Place[] {
     return {
       look: m.look,
       x: c.ox + hx * c.T,
-      y: c.oy + sp.y * 0.8 * c.T - z * UP * c.T,
+      y: c.oy + hy * 0.8 * c.T - z * UP * c.T,
       size: c.size,
       // Asleep it lies with its head away from where it faces (drawCitizen's turn for `down`).
       lie: sp.act === "sleep" && !m.pose ? -sp.face : 0,

@@ -81,6 +81,7 @@ import {
   WALK_SPEED,
   WORK_DRAWINGS,
   type WorkingPart,
+  workedAt,
 } from "./topcity.ts";
 import type { Reveal } from "./vale.ts";
 
@@ -635,6 +636,11 @@ const DUTY_STATION: Readonly<Record<Duty, number>> = {
 };
 /** Where the carrier stands at the hold: beside the hatch under the crane, in hull tiles. */
 const HOLD_SPOT = { x: 0.35, y: 1.05 } as const;
+/**
+ * Where the carrier sets its load down at the forge end of its round: at the front of the forge
+ * room facing the anvil, its bundle showing, clear of the anvil, the smith and the stoker.
+ */
+const FORGE_END = { x: -3.25, y: -0.45, face: 1 } as const;
 /** How a place off watch is drawn: asleep in a bunk, sitting by the wall or on the open deck, leaning on the rail. */
 const OFF_ACT: Readonly<Record<OffWatch, Act>> = {
   bunk: "sleep",
@@ -707,12 +713,10 @@ export function crewOf(
     if (n > 0) second.add(a.id);
     share.set(key, n + 1);
   }
-  return aboard.map((a) => {
-    const pair = (share.get(`${Math.round(a.x)},${Math.round(a.y)}`) ?? 1) > 1;
-    const k = pair ? (second.has(a.id) ? 1 : -1) : 0;
+  const places = aboard.map((a) => {
     const held = a.spot >= 0 ? a.spot : a.post;
     const seat = seats[held];
-    let station = seat ? stations[held] : null;
+    let station = seat ? (stations[held] ?? null) : null;
     if (station && a.spot >= 0 && seat) {
       // A spot on a landing: standing toward the ramp at the muster, at the rail after.
       const [x, y] = deckPlace(seat.x, seat.y, city, seat.k === 0 ? -1 : 1);
@@ -722,9 +726,57 @@ export function crewOf(
           ? { x, y, act: "idle", face: -out, range: 0, z: 0 }
           : { x, y, act: "rail", face: out, range: 0, z: 0 };
     }
+    const atStation =
+      !a.walking && !a.resting && station !== null && seat?.x === a.tileX && seat.y === a.tileY;
+    return { seat, station, atStation };
+  });
+  const kOf = (a: AboardNow): number =>
+    (share.get(`${Math.round(a.x)},${Math.round(a.y)}`) ?? 1) > 1 ? (second.has(a.id) ? 1 : -1) : 0;
+  // Where those at their station are drawn, and the anvil or firebox they work. A station can stand
+  // on a neighbouring tile's ground, as the gun's second hand does, so the others are kept clear of
+  // where they are drawn. Only in transit: on a landing those at the rail and the muster stand at
+  // the deck's edge, and walkers go by them to and from the ramp, which is drawn from that edge.
+  const working = places.flatMap((p): (readonly [number, number])[] => {
+    // The lookout is up in the nest, over nobody's head.
+    if (watch !== "transit" || !p.atStation || !p.station || p.station.z > 0) return [];
+    const at = workedAt(p.station.act);
+    return at ? [[p.station.x, p.station.y], at] : [[p.station.x, p.station.y]];
+  });
+  /** Where tile (x, y)'s spot `k` is drawn, or if that is on someone at work, beside them. */
+  const clearOf = (x: number, y: number, k: number, n: number): [number, number] | null => {
+    const spot = deckPlace(x, y, city, k);
+    if (!working.some((w) => overlap(spot, w) < 1)) return null;
+    const middle = deckPlace(x, y, city, 0);
+    const near = working.filter((w) => overlap(middle, w) < 3);
+    return besidePost(x, y, city, near, n, ([px, py]) => stepAround(px, py, working));
+  };
+  // The carrier's round ends at the forge on the carry end aft, the galley's forward.
+  const forgeEnd = [...postsOf(size).carry].sort((p, q) => p.x - q.x)[0];
+  // Those standing still off their station and moved clear, in turn on each tile.
+  const moved = new Map<string, number>();
+  const standOff = aboard.map((a, i) => {
+    if (a.walking || a.resting || places[i]?.atStation) return null;
+    const carrying = places[i]?.seat?.name === "hold" && a.spot < 0;
+    if (carrying && forgeEnd?.x === a.tileX && forgeEnd.y === a.tileY) return null;
+    const key = `${a.tileX},${a.tileY}`;
+    const n = moved.get(key) ?? 0;
+    const at = clearOf(a.tileX, a.tileY, kOf(a), n);
+    if (at) moved.set(key, n + 1);
+    return at;
+  });
+  return aboard.map((a, i) => {
+    const k = kOf(a);
+    const { seat, station } = places[i] as (typeof places)[number];
     const onSeat = (x: number, y: number): boolean => seat?.x === x && seat.y === y;
+    const carrier = seat?.name === "hold" && a.spot < 0;
+    const atForge = (x: number, y: number): boolean =>
+      carrier && forgeEnd?.x === x && forgeEnd.y === y;
     const anchor = (x: number, y: number): [number, number] =>
-      station && onSeat(x, y) ? [station.x, station.y] : deckPlace(x, y, city, k);
+      station && onSeat(x, y)
+        ? [station.x, station.y]
+        : atForge(x, y)
+          ? [FORGE_END.x, FORGE_END.y]
+          : (clearOf(x, y, k, 0) ?? deckPlace(x, y, city, k));
     const plain = (x: number, y: number, act: Station["act"] = "idle"): Station => ({
       x,
       y,
@@ -733,7 +785,6 @@ export function crewOf(
       range: 0,
       z: 0,
     });
-    const carrier = seat?.name === "hold" && a.spot < 0;
     if (a.resting) {
       const [x, y] = deckPlace(a.x, a.y, city, k);
       return { look: a.look, station: plain(x, y, "sleep") };
@@ -743,7 +794,13 @@ export function crewOf(
       const [tx, ty] = anchor(a.tileX, a.tileY);
       const walk = walking((a.x + a.y) * 1.6, 1, a.face);
       const pose = carrier ? { ...walk, haul: 0.75, tool: "none" as const } : walk;
-      return { look: a.look, station: plain(lerp(fx, tx, a.done), lerp(fy, ty, a.done)), pose };
+      // A post's station and the carrier's place at the forge are where it stands, as drawn.
+      const fixed = (x: number, y: number): boolean =>
+        (station !== null && onSeat(x, y)) || atForge(x, y);
+      const weight =
+        (fixed(a.fromX, a.fromY) ? a.done : 1) * (fixed(a.tileX, a.tileY) ? 1 - a.done : 1);
+      const [wx, wy] = stepAround(lerp(fx, tx, a.done), lerp(fy, ty, a.done), working, weight);
+      return { look: a.look, station: plain(wx, wy), pose };
     }
     if (station && onSeat(a.tileX, a.tileY)) {
       if (carrier)
@@ -756,9 +813,103 @@ export function crewOf(
         return { look: a.look, station, pose: standing(a.id, t, station.face) };
       return { look: a.look, station };
     }
-    const [x, y] = deckPlace(a.x, a.y, city, k);
+    if (atForge(a.tileX, a.tileY)) {
+      const { x, y, face } = FORGE_END;
+      return {
+        look: a.look,
+        station: { ...plain(x, y), face },
+        pose: { ...standing(a.id, t, face), haul: 0.75, tool: "none" },
+      };
+    }
+    const [sx, sy] = standOff[i] ?? deckPlace(a.x, a.y, city, k);
+    const [x, y] = stepAround(sx, sy, working);
     return { look: a.look, station: plain(x, y), pose: standing(a.id, t, a.face) };
   });
+}
+
+/**
+ * How far a figure standing at `a` is from `b`, someone at work or what they work, drawn, against
+ * how far it must be for neither to hide the other: a figure's width with its arms or bundle out
+ * aside, or two thirds of a figure's height before or behind, so the one behind shows its head
+ * and shoulders (the deck's depth is drawn at BACK; a tile is 100 px and a figure 120 px in
+ * transit). Under 1, one is in the other's way. The anvil counts as a figure, for the hammer
+ * that comes up over it.
+ */
+const overlap = (a: readonly [number, number], b: readonly [number, number]): number =>
+  Math.max(Math.abs(a[0] - b[0]) / 0.55, (Math.abs(a[1] - b[1]) * BACK) / 0.8);
+
+/**
+ * One off its post at (x, y), standing or walking, near someone at work or what they work
+ * (`working`): kept on the inboard side of them, toward the deck's middle line where the open deck
+ * is, far enough to be out of their way (`overlap`). It eases over from 1.4 tiles off and is all
+ * the way over within a figure's width, so a walker passing moves smoothly from frame to frame;
+ * `weight` 0 to 1 eases it in and out at a step onto or off its own post.
+ */
+function stepAround(
+  x: number,
+  y: number,
+  working: readonly (readonly [number, number])[],
+  weight = 1,
+): [number, number] {
+  let out = y;
+  for (const [wx, wy] of working) {
+    const aside = clamp((1.4 - Math.abs(x - wx)) / 0.85) * weight;
+    if (aside <= 0) continue;
+    const inboard = wy > 0 ? -1 : 1;
+    const clear = wy + (inboard * 0.8) / BACK;
+    // Already inboard of that, it is out of their way.
+    if ((out - clear) * inboard >= 0) continue;
+    out = lerp(out, clear, aside * aside * (3 - 2 * aside));
+  }
+  const reach = Math.max(0.2, halfWidth(x) - 0.4);
+  return [x, clamp(out, -reach, reach)];
+}
+
+/**
+ * Where one standing on tile (x, y) of `city` is drawn when its own spot is on someone at their
+ * station or what they work (`held`, those near the tile, hull tiles): of nine places over the
+ * tile, its middle, edges and corners (the sides a little past the tile's), the one nearest the
+ * middle that is in nobody's way, or if none is, the least in the way; with `nth` 1 the next that
+ * is not drawn on the first once both `settle`, and so on, for a second visitor.
+ */
+function besidePost(
+  x: number,
+  y: number,
+  city: { width: number; height: number },
+  held: readonly (readonly [number, number])[],
+  nth: number,
+  settle: (p: [number, number]) => [number, number],
+): [number, number] {
+  const along = 14 / city.width;
+  const across = 4.6 / city.height;
+  const [cx, cy] = deckPlace(x, y, city, 0);
+  const places: [number, number][] = [];
+  for (const j of [-1, 0, 1])
+    for (const i of [-1, 0, 1]) {
+      // A little past the tile's sides: a post's holder can stand near its middle.
+      const hx = clamp(cx + i * along * 0.65, -6.9, 6.6);
+      const reach = Math.max(0.2, halfWidth(hx) - 0.4);
+      places.push([hx, clamp(cy + j * across * 0.5, -reach, reach)]);
+    }
+  const room = (p: [number, number]): number =>
+    Math.min(Number.POSITIVE_INFINITY, ...held.map((h) => overlap(p, h)));
+  // Clear of all of them and nearest the tile's middle; failing that, the least in the way.
+  const ranked = places
+    .map((c, i) => ({ c, i, room: room(c), off: Math.hypot(c[0] - cx, (c[1] - cy) * BACK) }))
+    .sort((a, b) => {
+      const clear = Number(b.room >= 1) - Number(a.room >= 1);
+      if (clear !== 0) return clear;
+      return (a.room >= 1 ? a.off - b.off : b.room - a.room) || a.i - b.i;
+    });
+  // The nth of them that is not drawn on one taken before it, where each settles (`stepAround`).
+  const taken: [number, number][] = [];
+  for (const { c } of ranked) {
+    const [sx, sy] = settle(c);
+    if (taken.some(([tx, ty]) => Math.hypot(sx - tx, (sy - ty) * BACK) < 0.3)) continue;
+    if (taken.length === nth) return c;
+    taken.push([sx, sy]);
+  }
+  return (ranked[ranked.length - 1] as (typeof ranked)[number]).c;
 }
 
 /**
