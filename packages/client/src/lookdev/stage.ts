@@ -875,8 +875,23 @@ export class Boxes {
   }
 }
 
-/** How far a tag may move against its owner in a sixtieth of a second, in pixels. */
+/**
+ * How far a tag may move against its owner in a sixtieth of a second, in pixels: 22.8 px in a
+ * tenth of a second, however often it is stepped.
+ */
 export const TAG_STEP = 3.8;
+
+/** After a figure comes over a tag and it is lifted whole, it holds its new spot this long. */
+const TAG_HOLD = 3;
+/**
+ * A tag finding a new spot keeps off where a figure moving against its owner will be over the
+ * longest of these it can, in seconds.
+ */
+const LOOK_AHEAD = [TAG_HOLD, TAG_HOLD / 2, TAG_HOLD / 4, TAG_HOLD / 8, TAG_HOLD / 16] as const;
+/** Slower than this against a tag's owner, in pixels a second, a figure counts as standing. */
+const STILL = 12;
+/** A tag off its owner's hat keeps this far from another figure's head where it can. */
+const FLANK = 10;
 
 interface Held {
   spot: number;
@@ -887,6 +902,8 @@ interface Held {
   ink: number;
   /** When it was last loud. */
   loud: number;
+  /** When a figure last came over it and it was lifted to a new spot. */
+  lifted: number;
 }
 
 /** A tag's ink comes up over 0.2 s, holds 2 s after the reason has gone, and eases back over 0.5 s. */
@@ -902,15 +919,17 @@ export function tagInk(ink: number, loud: number, t: number, dt: number): number
 }
 
 /**
- * Name tags that hold their spots. Stepped a sixtieth of a second at a time
- * from the start of a scene: a tag keeps its spot while the spot is free,
- * takes the nearest free one of a fixed set when it is not (at most once a
- * second unless it would otherwise lie over something), and slides there
- * no faster than TAG_STEP a frame.
+ * Name tags that hold their spots. Stepped from the start of a scene, a sixtieth of a second at a
+ * time or once a drawn frame: a tag keeps its spot while the spot is free, takes the nearest free
+ * one of a fixed set when it is not, and slides there no faster than TAG_STEP a sixtieth of a
+ * second. With `heads`, a tag a figure comes over is lifted whole to its new spot and holds it for
+ * TAG_HOLD unless covered again.
  */
 export class TagLayout {
   private readonly held = new Map<number, Held>();
   private last = Number.NaN;
+  /** Each figure's middle at the last step and its velocity, x, y, vx, vy, by key. */
+  private readonly going = new Map<number, [number, number, number, number]>();
 
   /**
    * One step. `taken` is what no tag may lie over (heads, numbers, corners).
@@ -938,9 +957,38 @@ export class TagLayout {
      * name never reads as a neighbour's (docs/art.md, section 11).
      */
     heads: readonly number[] = [],
+    /**
+     * Every figure's box by its key, key, x0, y0, x1, y1, … With these, a tag finding a new spot
+     * keeps off where a moving figure is going, and a tag off its owner's hat keeps FLANK clear of
+     * another figure's head, where it can.
+     */
+    figures: readonly number[] = [],
   ): PlacedTag[] {
     const dt = Number.isNaN(this.last) ? 0 : clamp(t - this.last, 0, 0.25);
     this.last = t;
+    // How many sixtieths of a second this step is, to a millionth, so a step of 1/60 s is exactly 1.
+    const f = Math.round(dt * 60e6) / 1e6;
+    // Each figure's box, velocity and the strip by its head where another's tag does not start.
+    const figs: { key: number; box: number[]; vx: number; vy: number }[] = [];
+    const flanks = new Boxes();
+    const flankKeys: number[] = [];
+    const going = new Map<number, [number, number, number, number]>();
+    for (let k = 0; k + 4 < figures.length; k += 5) {
+      const key = figures[k] as number;
+      const box = figures.slice(k + 1, k + 5);
+      const [x0, y0, x1, y1] = box as [number, number, number, number];
+      const mx = (x0 + x1) / 2;
+      const my = (y0 + y1) / 2;
+      const was = this.going.get(key);
+      const vx = was ? (dt > 0 ? (mx - was[0]) / dt : was[2]) : 0;
+      const vy = was ? (dt > 0 ? (my - was[1]) / dt : was[3]) : 0;
+      going.set(key, [mx, my, vx, vy]);
+      figs.push({ key, box, vx, vy });
+      flanks.add(x0 - FLANK, y0, x1 + FLANK, y0 + (y1 - y0) * 0.3);
+      flankKeys.push(key);
+    }
+    this.going.clear();
+    for (const [key, v] of going) this.going.set(key, v);
     const boxes = new Boxes();
     for (let k = 0; k < taken.length; k += 4)
       boxes.add(
@@ -1030,11 +1078,63 @@ export class TagLayout {
       }
       return mine / Math.max(other, 1);
     };
+    // While a tag looks for a new spot: it keeps off other figures' heads unless over its own hat,
+    // and, with `avoid`, off where a figure moving against its owner will be over that many seconds.
+    let searching = false;
+    let avoid = 0;
+    // Each figure moving against the tag's owner: its box and its velocity against the owner.
+    let paths: number[] | null = null;
+    const onFlank = (x0: number, y0: number, x1: number, y1: number): boolean => {
+      const a = flanks.all;
+      return flanks.some(
+        x0,
+        y0,
+        x1,
+        y1,
+        (at) =>
+          flankKeys[at / 4] !== self &&
+          x0 < (a[at + 2] as number) &&
+          x1 > (a[at] as number) &&
+          y0 < (a[at + 3] as number) &&
+          y1 > (a[at + 1] as number),
+      );
+    };
+    const onPath = (x0: number, y0: number, x1: number, y1: number): boolean => {
+      if (!paths) {
+        paths = [];
+        const mine = this.going.get(self);
+        for (const g of figs) {
+          if (g.key === self) continue;
+          const vx = g.vx - (mine ? mine[2] : 0);
+          const vy = g.vy - (mine ? mine[3] : 0);
+          if (Math.hypot(vx, vy) >= STILL) paths.push(...g.box, vx, vy);
+        }
+      }
+      // The ground each sweeps over in the next `avoid` seconds, as the tag sees it.
+      for (let k = 0; k + 5 < paths.length; k += 6) {
+        const vx = (paths[k + 4] as number) * avoid;
+        const vy = (paths[k + 5] as number) * avoid;
+        const b0 = paths[k] as number;
+        const b1 = paths[k + 1] as number;
+        const b2 = paths[k + 2] as number;
+        const b3 = paths[k + 3] as number;
+        if (
+          x0 < Math.max(b2, b2 + vx) &&
+          x1 > Math.min(b0, b0 + vx) &&
+          y0 < Math.max(b3, b3 + vy) &&
+          y1 > Math.min(b1, b1 + vy)
+        )
+          return true;
+      }
+      return false;
+    };
     const fits = (x0: number, y0: number, x1: number, y1: number): boolean =>
       inFrame(x0, y0, x1, y1) &&
       !boxes.meets(x0 - spare, y0 - spare, x1 + spare, y1 + spare) &&
       (ignoreSoft || tier >= 3 || !softBoxes.meets(x0, y0, x1, y1)) &&
       (home || tier >= 2 || !onHome(x0, y0, x1, y1)) &&
+      (!searching || home || tier >= 2 || !onFlank(x0, y0, x1, y1)) &&
+      (avoid <= 0 || !onPath(x0, y0, x1, y1)) &&
       nearestOwn(x0, y0, x1, y1);
     const leaderFree = (leader: [number, number, number, number] | null): boolean => {
       if (!leader || tier >= 2) return true;
@@ -1070,6 +1170,9 @@ export class TagLayout {
       self = want.key;
       own = heads.length > 0 ? [want.x, want.y] : null;
       ignoreSoft = false;
+      searching = false;
+      avoid = 0;
+      paths = null;
       tier = 0;
       const size = want.size ?? TAG_SIZE;
       const w = measure("roman", size, want.name);
@@ -1117,11 +1220,16 @@ export class TagLayout {
       };
       const must = mustShow || want.called === true;
       let target = -1;
+      // Lifted off a figure less than TAG_HOLD ago, it keeps the spot it was lifted to while that
+      // is free, rather than go back because the spot it left came free.
+      const holding = own !== null && h !== undefined && h.spot !== 0 && t - h.lifted < TAG_HOLD;
       // A tag's own spot is 8 px over its owner's hat. It goes back there whenever that is free and
-      // the way there is clear, so it is never seen sliding over something to get home.
+      // the way there is clear, so it is never seen sliding over something to get home; with
+      // `figures`, only if no figure is on its way there.
       tier = 0;
       home = true;
-      if (ok(0)) {
+      avoid = h !== undefined && h.spot !== 0 ? (LOOK_AHEAD[1] as number) : 0;
+      if (!holding && ok(0)) {
         let clear = true;
         if (h && h.spot !== 0)
           for (let k = 1; k < 8 && clear; k++)
@@ -1136,12 +1244,17 @@ export class TagLayout {
         if (clear) target = 0;
       }
       home = false;
-      // Otherwise it keeps the spot it holds while only a label passes over it.
+      avoid = 0;
+      // Otherwise it keeps the spot it holds while only a label passes over it. Holding after a
+      // lift, it keeps it too when another owner's spot or a leader comes to cross it.
+      let keptAt = -1;
       if (target < 0 && h && h.spot < count) {
-        tier = 0;
+        tier = holding ? 2 : 0;
         ignoreSoft = true;
-        if (ok(h.spot)) target = h.spot;
-        else ignoreSoft = false;
+        if (ok(h.spot)) {
+          target = h.spot;
+          keptAt = tier;
+        } else ignoreSoft = false;
       }
       // What each spot costs: worked out once for the tag, and only if it has to look.
       let costs: Float64Array | null = null;
@@ -1176,21 +1289,30 @@ export class TagLayout {
             for (let id = 0; id < count; id++) unclear[id] = blur(...at(id));
           }
           const rank = tier >= 4 && unclear ? unclear : costs;
-          for (spare = h ? 8 : 0; spare >= 0 && target < 0; spare -= 8) {
-            let best = Number.POSITIVE_INFINITY;
-            for (let id = 0; id < count; id++) {
-              const cost = rank[id] as number;
-              if (cost >= best) continue;
-              if (ok(id)) {
-                best = cost;
-                target = id;
+          // Off where figures moving against its owner are going for as long ahead as it can,
+          // then anywhere; each first with room to spare.
+          searching = true;
+          for (const ahead of figures.length > 0 ? [...LOOK_AHEAD, 0] : [0]) {
+            avoid = ahead;
+            for (spare = h ? 8 : 0; spare >= 0 && target < 0; spare -= 8) {
+              let best = Number.POSITIVE_INFINITY;
+              for (let id = 0; id < count; id++) {
+                const cost = rank[id] as number;
+                if (cost >= best) continue;
+                if (ok(id)) {
+                  best = cost;
+                  target = id;
+                }
               }
             }
+            if (target >= 0) break;
           }
+          searching = false;
+          avoid = 0;
           spare = 0;
         }
       }
-      tier = Math.max(0, tier - 1);
+      tier = keptAt >= 0 ? keptAt : Math.max(0, tier - 1);
       let alpha = h ? h.alpha : mustShow ? 1 : 0;
       let spot = target;
       if (spot < 0) {
@@ -1204,22 +1326,27 @@ export class TagLayout {
       // A tag that has faded right out is not seen moving: it goes straight to its free spot. With
       // `heads`, so does one that a figure has come over where it stands, rather than fade while it
       // slides out from under it.
-      const gone =
-        !h ||
-        (h.alpha <= 0 && target >= 0) ||
-        (own !== null &&
-          target >= 0 &&
-          hard.meets(...tagBox(want.x + h.ox, want.y + h.oy - TAG_LIFT, w, size)));
+      const covered =
+        own !== null &&
+        h !== undefined &&
+        target >= 0 &&
+        hard.meets(...tagBox(want.x + h.ox, want.y + h.oy - TAG_LIFT, w, size));
+      const gone = !h || (h.alpha <= 0 && target >= 0) || covered;
       let ox = gone ? tx : h.ox;
       let oy = gone ? ty : h.oy;
       const dx = tx - ox;
       const dy = ty - oy;
       const dist = Math.hypot(dx, dy);
-      if (dist > 0.01) {
-        const move = Math.min(dist, TAG_STEP, Math.max(1.2, dist * 0.28));
+      if (dist > 0.01 && f > 0) {
+        // Eased in, and never more than TAG_STEP a sixtieth of a second, however long the step.
+        const ease = f === 1 ? 0.28 : 1 - 0.72 ** f;
+        const move = Math.min(dist, TAG_STEP * f, Math.max(1.2 * f, dist * ease));
         ox += (dx / dist) * move;
         oy += (dy / dist) * move;
       }
+      // Lifted whole off a figure to somewhere else: it holds there for TAG_HOLD.
+      const lifted =
+        covered && h && Math.hypot(tx - h.ox, ty - h.oy) > 0.01 ? t : (h?.lifted ?? -99);
       const cx = want.x + ox;
       const base = want.y + oy - TAG_LIFT;
       const box = tagBox(cx, base, w, size);
@@ -1235,7 +1362,7 @@ export class TagLayout {
       // A tag comes in at the ink its owner's state asks for, and changes ink only gradually after.
       const loud = (want.loud ?? true) || want.called === true ? t : (h?.loud ?? -99);
       const ink = h ? tagInk(h.ink, loud, t, dt) : t - loud <= INK_HOLD ? 1 : TAG_QUIET;
-      this.held.set(want.key, { spot, ox, oy, since, alpha, ink, loud });
+      this.held.set(want.key, { spot, ox, oy, since, alpha, ink, loud, lifted });
       boxes.add(...box);
       placed.push(box);
       if (leader && alpha > 0.45) leaders.push(...leader);
@@ -1275,6 +1402,8 @@ export interface TagAsk {
   near?: boolean;
   /** The top of every hat, x, y, …: a tag moved off its spot stays nearer its owner's than any. */
   heads?: number[];
+  /** Every figure's box by its key, key, x0, y0, x1, y1, …: see TagLayout.step. */
+  figures?: number[];
 }
 
 /**
@@ -1315,8 +1444,10 @@ export class TagTimeline implements TagTrack {
     const want = Math.max(0, Math.floor(t * 60 + 1e-6));
     while (this.frames.length <= want) {
       const s = this.frames.length / 60;
-      const { wants, taken, must, lines, soft, homes, near, heads } = this.at(s);
-      this.frames.push(this.layout.step(s, wants, taken, must, lines, soft, homes, near, heads));
+      const { wants, taken, must, lines, soft, homes, near, heads, figures } = this.at(s);
+      this.frames.push(
+        this.layout.step(s, wants, taken, must, lines, soft, homes, near, heads, figures),
+      );
     }
     return this.frames[want] as PlacedTag[];
   }
@@ -1338,8 +1469,8 @@ export class LiveTags implements TagTrack {
 
   advance(t: number): void {
     if (!(t > this.stepped)) return;
-    const { wants, taken, must, lines, soft, homes, near, heads } = this.at(t);
-    this.placed = this.layout.step(t, wants, taken, must, lines, soft, homes, near, heads);
+    const { wants, taken, must, lines, soft, homes, near, heads, figures } = this.at(t);
+    this.placed = this.layout.step(t, wants, taken, must, lines, soft, homes, near, heads, figures);
     this.stepped = t;
   }
 

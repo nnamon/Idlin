@@ -326,8 +326,11 @@ export function transitTagAsk(c: TopCity, corners: Corners): TagAsk {
   const places = crewPlaces(c);
   const taken = cornerBoxes(corners);
   const heads: number[] = [];
+  const figures: number[] = [];
   for (const p of places) {
-    taken.push(...placeBox(p));
+    const box = placeBox(p);
+    taken.push(...box);
+    figures.push(p.look.id, ...box);
     const { x, y } = tagAnchor(p);
     heads.push(x, y);
   }
@@ -351,7 +354,15 @@ export function transitTagAsk(c: TopCity, corners: Corners): TagAsk {
       size: tagSize(),
     };
   });
-  return { wants, taken, must: count <= DECK_NAMED, lines: stayLines(c), homes: true, heads };
+  return {
+    wants,
+    taken,
+    must: count <= DECK_NAMED,
+    lines: stayLines(c),
+    homes: true,
+    heads,
+    figures,
+  };
 }
 
 /** What the capture records of a transit frame (the art brief on #439, section 2). */

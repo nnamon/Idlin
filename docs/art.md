@@ -1821,11 +1821,19 @@ log, laid out one fact a line in two columns, under the same rules.
     nearer its owner's hat than any other hat. Where no such spot is free
     and every name must show, it takes the spot that reads most clearly as
     its owner's: one with a hair-line, or just under its owner's feet.
+    Away from its own spot over the hat, it keeps 10 px clear of another
+    figure's head and shoulders where it can, so its near end does not
+    start beside a neighbour.
   - It holds its spot. It moves with its owner, on the same tick and by
     the same distance. It is set and lifted whole, with no fade. It
     changes spot only when it must and at most once a second, and steps
     there on the tick by no more than 24 px a tick against its owner, so a
-    move of 72 px takes 3 ticks and a longer one takes longer.
+    move of 72 px takes 3 ticks and a longer one takes longer. On the deck
+    in transit a figure that comes over a tag lifts it whole, in one
+    drawing, to a spot that no figure moving past is heading for, where
+    there is one. It holds that spot for at least three seconds unless a
+    figure covers it again, and does not go back because the spot it left
+    came free.
   - It never lies over another tag or over a citizen, its owner included.
     A number gives way to it, whatever the tag's ink (section 10).
   - **A bunch is named in a column.** A bunch is the citizens out whose
