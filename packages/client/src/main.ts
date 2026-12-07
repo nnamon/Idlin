@@ -1,16 +1,15 @@
 import { Chat, parseCrowd } from "@idlin/chat";
 import {
   beat,
-  blowsOf,
   compileBots,
   createCity,
   deckMap,
-  knocksOf,
   type Message,
   placeConstants,
   readMessage,
   step,
   TICKS_PER_SECOND,
+  tickMessage,
   viewerMessage,
 } from "@idlin/sim";
 import { follow } from "./live.ts";
@@ -203,8 +202,7 @@ async function main(): Promise<void> {
   /** One tick of the city, and the viewer message the server would send for it. */
   const tick = (send = true): void => {
     const events = step(world, chat?.take(world.tick) ?? []);
-    if (send)
-      take(readMessage(viewerMessage(world, blowsOf(events), knocksOf(events)), null, programs));
+    if (send) take(readMessage(tickMessage(world, events), null, programs));
   };
   // `?tick=1800` runs the city on to that tick before the first frame. The scene is handed the
   // last few seconds of it, which is as far back as anything it draws remembers.

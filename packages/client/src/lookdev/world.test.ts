@@ -8,9 +8,7 @@ import {
   ABOARD,
   type Actor,
   ADVENTURER,
-  blowsOf,
   createCity,
-  knocksOf,
   landed,
   landingFor,
   MARCH,
@@ -19,7 +17,7 @@ import {
   readMessage,
   step,
   terrainOf,
-  viewerMessage,
+  tickMessage,
   type World,
 } from "@idlin/sim";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -162,9 +160,7 @@ beforeAll(() => {
       const events = step(world, chat.take(world.tick));
       const watched = rampWatch(world);
       if (world.tick > at - 40 || watched)
-        scene.take(
-          readMessage(viewerMessage(world, blowsOf(events), knocksOf(events)), null, programs),
-        );
+        scene.take(readMessage(tickMessage(world, events), null, programs));
       if (watched) watchRamp(world, watched);
       else lastFeet = null;
       if (world.tick > at - 10)

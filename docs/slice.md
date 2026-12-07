@@ -1925,14 +1925,14 @@ the base and rolls its lines at the bench.
 Items drop **unopened**: the family and the rarity show, the lines do not.
 A unique shows its name.
 
-| Drop      | On the ground                                                                                                                                        | Named                                             | News             |
-| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------- | ---------------- |
-| Salvage   | a small heap in ink, at mid and near size only                                                                                                       | no                                                | no               |
-| Reroll    | as salvage, with a disc                                                                                                                              | no                                                | no               |
-| Magic     | a peg half a citizen tall with a ringed bundle, in ink                                                                                               | no                                                | no               |
-| Rare      | a marker one and a half citizens tall with a gold swallowtail, drawn in 4 ticks: planted in 2, the swallowtail opening over 2 more                   | its owner's name, if present                      | if there is room |
-| Add, Acid | a pole one and a half citizens tall with a disc, black for Acid                                                                                      | Acid: its owner's name                            | Acid             |
-| Unique    | a marker two and a half citizens tall with a label naming it, planted in 2 ticks and its name lettered over 10; citizens within 9 tiles turn to look | its name and its owner's, until picked up or lost | always           |
+| Drop      | On the ground                                                                                                                                        | Named                                                                              | News             |
+| --------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- | ---------------- |
+| Salvage   | a small heap in ink, at mid and near size only                                                                                                       | no                                                                                 | no               |
+| Reroll    | as salvage, with a disc                                                                                                                              | no                                                                                 | no               |
+| Magic     | a peg half a citizen tall with a ringed bundle, in ink                                                                                               | no                                                                                 | no               |
+| Rare      | a marker one and a half citizens tall with a gold swallowtail, drawn in 4 ticks: planted in 2, the swallowtail opening over 2 more                   | its owner's name, if present                                                       | if there is room |
+| Add, Acid | a pole one and a half citizens tall with a disc, black for Acid                                                                                      | Acid: its owner's name                                                             | Acid             |
+| Unique    | a marker two and a half citizens tall with a label naming it, planted in 2 ticks and its name lettered over 10; citizens within 9 tiles turn to look | its name and its owner's, until picked up or lost, and for 2 s on its taker's back | always           |
 
 A marker is taller than any figure, so it is what a viewer sees after
 the city and the horde. art.md, section 10, has the markers and their hues,

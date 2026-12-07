@@ -224,7 +224,8 @@ describe("under 60 px", () => {
   it("lays every pose, family, hour, crest, facing and the black drawing as it did on #612", () => {
     const s = fullRecorder();
     const d = new Draw(s);
-    CITIZEN_POSES.forEach((p, i) => {
+    // `take` came after #612 and is left out, so the digest still says the rest have not moved.
+    CITIZEN_POSES.filter((p) => p !== "take").forEach((p, i) => {
       for (const fam of [...FAMILIES, null])
         for (const h of [1, 10, 100] as const)
           for (const px of [40, 59])

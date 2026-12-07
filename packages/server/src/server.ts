@@ -11,15 +11,13 @@ import type { AddressInfo } from "node:net";
 import { join } from "node:path";
 import { Chat, type ChatEvent, type Crowd } from "@idlin/chat";
 import {
-  type Blow,
-  blowsOf,
   createCity,
-  type Knock,
-  knocksOf,
   step,
   TICKS_PER_SECOND,
+  tickMessage,
   viewerMessage,
   type World,
+  type WorldEvent,
 } from "@idlin/sim";
 import { WebSocket, WebSocketServer } from "ws";
 import { type Content, loadContent } from "./content.ts";
@@ -333,12 +331,12 @@ export class WorldServer {
     this.inputLog?.append(this.world.tick, inputs);
     const events = step(this.world, inputs);
     if (this.world.tick - this.savedTick >= this.options.snapshotTicks) this.save();
-    this.send(blowsOf(events), knocksOf(events));
+    this.send(events);
   }
 
-  private send(blows: readonly Blow[], knocks: readonly Knock[]): void {
+  private send(events: readonly WorldEvent[]): void {
     if (this.sockets.clients.size === 0) return;
-    const text = viewerMessage(this.world, blows, knocks);
+    const text = tickMessage(this.world, events);
     for (const socket of this.sockets.clients) {
       if (socket.readyState !== WebSocket.OPEN) continue;
       if (socket.bufferedAmount > MAX_QUEUED_BYTES) {

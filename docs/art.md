@@ -599,6 +599,10 @@ on screen on each tick):
 - a blow: `coil`, `contact`, `follow` and `guard`;
 - `hit`, `stoop` and `down`;
 - the bow's pair, `draw` and `loose`;
+- `take`, the pickup: bent a little at the waist toward the drop with the
+  back straight and the head up, so it does not read as `stoop`, the near
+  arm out and down to the drop and the weapon low in the far hand
+  (section 10, Loot, rule 7);
 - the head, headgear and collar, for a citizen aboard on the wide frame.
 
 The haul bundle is a part on the sheet, on the `pack` anchor, drawn none,
@@ -1349,8 +1353,10 @@ the next replaces it whole. Times below are stream time. A tick is 100 ms.
   walk and the blow below, section 6's three states and section 10's kills
   are that table. Where two of its rows apply on one tick, the first of
   these wins: a kill's or a downing's drawings, the contact drawing of the
-  body's own blow, its hit drawing on the tick it is struck, the rest of
-  its own blow, the walk, its stance.
+  body's own blow, its hit drawing on the tick it is struck, `take` on the
+  tick it picks up a rare, a unique, an Add or an Acid (section 10, Loot,
+  rule 7), the rest of its own blow, the walk, its stance. Of a blow's
+  drawings `take` replaces `guard` only.
 - An in-between may be made by blending two signed poses at a fixed share.
   It is then corrected by hand, named, stored on the sheet and signed like
   any other drawing. The walk's `walkDown` and `walkUp` can start that way.
@@ -1647,7 +1653,7 @@ soft-edged particle, no drop shadow.
   same with a black disc. Salvage is a small heap in ink, and a Reroll the
   same with a disc; neither is drawn at far size. Magic is drawn at far
   size only while fewer than 30 pegs are in frame (slice.md, 3.4). The
-  marks follow six rules:
+  marks follow seven rules:
   1. A drop lands where the monster died, on the tick it died, as a
      planted mark by rarity: the peg or pole struck in at a lean with two
      dust ticks, then upright on the next tick. A rare's swallowtail opens
@@ -1670,11 +1676,61 @@ soft-edged particle, no drop shadow.
   4. A citizen walking home loaded reads as that, by its bundle and its
      slower step, with no label: its walk's cycle runs at the step the
      simulation gives a full bag (slice.md, 3.5).
-  5. The log names every rare and unique as it falls (`joshyboy88  Nine
-     Lives`), its owner's name and then the item's in the rarity's colour
-     (section 11). `down` no longer has the log to itself. A unique
-     waiting for the log is not bumped by a rare or a `down`.
+  5. The log names every unique, and every rare while it can keep up
+     (`joshyboy88  Nine Lives`): its owner's name and then the item's in
+     the rarity's colour (section 11). Lines wait their turn in the order
+     they came, four at most, each up for two seconds. A unique goes ahead
+     of every rare and `down` waiting. A rare or a `down` that comes while
+     four wait is not named; a unique that comes then takes the place of
+     the newest of them. `down` no longer has the log to itself.
   6. The sack in the corner counts up as hauls are banked at the ramp.
+  7. A marker stands in the ground for as long as its drop lies there and
+     no longer. On the tick a citizen takes a rare, a unique, an Add or an
+     Acid, the pole is gone from the ground, with two dust ticks where its
+     foot was for that one drawing, and it is raised: the same pole at the
+     same length, drawn on its taker. On that tick the taker is on `take`,
+     turned to the drop's tile, with the pole upright in its reaching
+     hand, in front of the face and behind the fist (tipped back over the
+     shoulder it crosses the face or is lost behind the body). `take`
+     stands in for the walk, a stance or `guard` only;
+     a citizen on any other drawing of a blow, on `hit` or going down has
+     no `take`, and the pole goes straight to its back. For the next nine
+     drawings the pole stands upright on the `pack` anchor, behind the
+     figure, its flag trailing away from the way the citizen faces, and it
+     moves with the citizen. The marker's drawings keep their count from
+     the tick the drop fell, in the ground or raised: no flag on the first
+     two, the swallowtail half on the third and whole from the fourth, and
+     a unique's name lettered over ten. On the eleventh drawing the pole
+     is gone and the bundle has its pennant (rule 3); an Add or an Acid
+     goes into the sack. A unique is raised for twenty drawings, with its
+     slip. While a pole is raised the bundle shows no pennant for that
+     item, so nothing is drawn twice. A drop taken on the tick it fell was
+     never in the ground: its place gets the dust ticks alone and the
+     raise starts on that tick. A citizen has one raised pole. A newer one
+     sends the older to its pennant at once, except that a rare never ends
+     a unique's raise and goes straight to its own pennant. The raise ends
+     early, in one drawing, when the item leaves the bag or the citizen is
+     down or thrown. Magic, salvage and Rerolls are not raised. A citizen
+     aboard is not raised yet, since the deck does not draw a pole (#659).
+     A raised
+     pole counts as a marker for a tag's ink (section 11), and a tag's
+     halo knocks the pole out where they cross.
+
+     | Tick       | Ground                                                  | The taker                                                     |
+     | ---------- | ------------------------------------------------------- | ------------------------------------------------------------- |
+     | F          | pole struck in at a lean, two dust ticks (rule 1)       | as the pose table has it                                      |
+     | F+1 to P-1 | upright at F+1, swallowtail half at F+2, whole from F+3 | as the pose table has it; walking to it if it is not in reach |
+     | P          | no pole; two dust ticks                                 | `take`, pole in hand, its flag as its count from F has it     |
+     | P+1 to P+9 | nothing                                                 | pole on the back; flag half at F+2, whole from F+3            |
+     | P+10       | nothing                                                 | pole gone, pennant in the bundle                              |
+
+     F is the tick the drop falls and P the tick it is taken; a drawing
+     is a tick. A rare taken at F+1 has no flag
+     at P, half at P+1 and whole from P+2 through P+9. A unique is on the
+     back from P+1 to P+19, with its pennant at P+20. When P = F the place
+     gets its dust ticks on F, the taker is on `take` on F and the pole is
+     on the back from F+1. The sack grows on P, since the slot is full from
+     then; only the pennant waits for the pole.
 - **Numbers.** One number a blow: the damage it did to everything it hit,
   added up. It is lettered in roman at full ink, at 20 px, or 24 px for a
   blow that kills something bigger than fodder. It is set on the contact
@@ -1778,7 +1834,7 @@ plate is boxed.
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Upper left  | The clock, then the shield. In transit, a dial 60 px across and the time to the landing at 32 px, with `to landing` under the number at 20 px. On a landing until the march, the time to the march by the calls made so far, with `to the march` under it. The label under the number always names what the number counts to, never the beat on screen. The dial's wedge is the time gone. From the march to the break the clock is not drawn, and the slip holds the shield in its place: a ring 60 px across of one dot for each post, in the order they stand round the foot with the far side at the top, the lit ones filled in the accent and the dark ones in ink; the lamps lit and the posts at 32 px (`9/18`); beside them at 24 px in red-brown, the part of its full strength the shield is losing a minute at its present rate, as a negative whole percent (`–12%`); and `shield` under that at 20 px. Nothing in the slip counts to lift-off before the break, because when that is depends on how long the shield holds. At the break the shield row goes and the clock comes back with the time to lift-off and `to lift-off` under it, the wedge and the number in red-brown. |
 | Upper right | The landing: its size and level range at 24 px (`Medium 23–68`), then its modifiers at 20 px, one a line (`packs ×2`, `rares +40%`). In transit it shows the landing ahead.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Lower left  | The log: one line at 24 px. A username ruled under in its cloak colour, a gap, then an item name in its rarity's colour or one label (`down`). A new line replaces the last, no sooner than two seconds after it. It keeps no history.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| Lower left  | The log: one line at 24 px. A username ruled under in its cloak colour, a gap, then an item name in its rarity's colour or one label (`down`). Each line is up for two seconds. Up to four wait behind it (section 10, Loot, rule 5). It keeps no history.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | Lower right | Counts at 24 px, each an icon and a number: citizens out (a cloaked figure), citizens aboard (the hull on its legs), kills (a blot), loot banked (a sack).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 A card a chatter asks for ([chat.md](chat.md)) is a fifth slip beside the

@@ -35,6 +35,7 @@ import {
   detailFor,
   drawCitizen,
   HAT_TOP,
+  handOf,
   hatTopOf,
   hurt,
   type Look,
@@ -70,6 +71,7 @@ import {
   BURST_HOLD,
   drawBurn,
   drawBurst,
+  drawDust,
   drawMarker,
   drawNumber,
   drawPot,
@@ -338,10 +340,26 @@ export function citizenPose(
   switch (b.act) {
     case ACT.walk:
     case ACT.run: {
+      // Timed from when the walk started, so the legs carry on through a change of pace.
       const run = b.act === ACT.run;
-      p = walking(t * (run ? 5.2 : 3.4) * pace + look.id, run ? 2 : 1, face);
+      p = walking(since * (run ? 5.2 : 3.4) * pace + look.id, run ? 2 : 1, face);
       break;
     }
+    case ACT.take:
+      // The pickup's one drawing: bent a little at the waist toward the drop with the head up,
+      // the near arm out and down to it, the weapon held low.
+      p = pose({
+        face,
+        lean: 0.3,
+        crouch: 0.22,
+        nod: -0.3,
+        arm: 0.95,
+        arm2: -0.35,
+        grip: 1.3,
+        step: 0.6,
+        stride: 0.2,
+      });
+      break;
     case ACT.swing: {
       // A maul's coil is longer: its beats are stretched to its contact.
       const contact = weapon === "maul" ? 0.42 : weapon === "spear" ? 0.3 : 0.23;
@@ -468,6 +486,36 @@ export function markerTall(s: Stage, f: Frame, rarity: number): number {
   if (rarity === ADD || rarity === ACID) return s.sizes.rare * k;
   if (rarity === 1) return f.size * 0.5;
   return f.size * 0.2;
+}
+
+/**
+ * A pole raised on a citizen drawn in pose `p` with its feet at (x, y) (docs/art.md, section 10,
+ * Loot, rule 7): at the length it had in the ground, its flag trailing away from the way the
+ * citizen faces.
+ */
+export function drawRaised(
+  d: Draw,
+  s: Stage,
+  f: Frame,
+  p: Pose,
+  x: number,
+  y: number,
+  raise: NonNullable<CitizenNow["raise"]>,
+  t: number,
+): void {
+  const face = p.face < 0 ? -1 : 1;
+  let fx: number;
+  let fy: number;
+  if (raise.inHand) {
+    const u = f.size / 3;
+    const [hx, hy] = handOf(p);
+    fx = x + hx * u * face;
+    fy = y + hy * u * p.stretch;
+  } else [fx, fy] = packOf(p, x, y, f.size);
+  const tall = markerTall(s, f, raise.rarity);
+  drawMarker(d, fx, fy, raise.rarity, tall, raise.age, t, raise.seed, raise.name, {
+    flag: face === 1 ? -1 : 1,
+  });
 }
 
 /** The old figure's look as the sheet's parts take it. */
@@ -1345,6 +1393,7 @@ export function loudness(
     out: (o) =>
       FIGHTING.has(o.body.act) ||
       o.c.look.name === log ||
+      o.c.raise !== undefined ||
       near(o.body.x, o.body.y) ||
       drops.some((q) => Math.hypot(q.x - o.body.x, q.y - o.body.y) <= 2),
   };
@@ -1742,6 +1791,10 @@ export function landingScene(s: Stage): LandingScene {
               0.3,
             );
           }
+          // A pole just taken, behind the figure and its sack: on the pickup's drawing in the
+          // reaching hand, tipped back over the shoulder, then upright on the pack anchor.
+          const raise = plan.raise;
+          if (raise) drawRaised(d, s, f, p, o.x, o.y, raise, t);
           drawCitizen(d, plan.look, p, o.x, o.y, f.size, detailFor(f.size));
           // The bundle on its back, over the cloak and standing out of the back's line.
           if (haul.fill > 0 || haul.pennants.length > 0) {
@@ -1956,6 +2009,11 @@ export function landingScene(s: Stage): LandingScene {
             mk.name ?? s.uniques?.[mk.seed] ?? "",
           ),
       });
+    }
+    // Where a pole was pulled out of the ground this tick: its two dust ticks, for one drawing.
+    for (const dt of feed.dusts ?? []) {
+      if (t < dt.t || t >= dt.t + 0.1) continue;
+      items.push({ x: dt.x, y: dt.y, draw: () => drawDust(d, f.sx(dt.x), f.sy(dt.y), dt.seed) });
     }
     items.sort((a, b) => a.y - b.y);
     for (const item of items) {

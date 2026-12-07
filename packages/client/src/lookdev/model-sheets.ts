@@ -4,8 +4,9 @@
 // head aboard; every family at every step at 40 px beside the monsters, on the washes, on the
 // night paper and in dull colours; the idle and walk drawings and the blows and shots at
 // 120 px; one citizen at each size from 40 to 240 px; fifteen on the deck with their names;
-// fifteen fighting on a Medium landing at 40 px; a hundred and fifty out on it; and the haul
-// bundle, empty to full with its pennants, at 240 px and at 40 px.
+// fifteen fighting on a Medium landing at 40 px; a hundred and fifty out on it; the haul
+// bundle, empty to full with its pennants, at 240 px and at 40 px; and a pole raised on its
+// taker, at 240 px and at 40 px.
 
 import {
   CARRYING,
@@ -24,6 +25,7 @@ import {
   kitAt,
   NO_HAUL,
   type Step,
+  citizenPose as sheetPose,
   stepsOf,
 } from "./citizen-sheet.ts";
 import { GAIT_SECONDS } from "./city.ts";
@@ -31,7 +33,8 @@ import { countryScene } from "./countrydraw.ts";
 import { deckCorners, drawTransitPlan, TRANSIT_TILE, TRANSIT_X, TRANSIT_Y } from "./deck.ts";
 import type { Draw } from "./draw.ts";
 import { lookOf } from "./figure.ts";
-import { drawShaft, drawSwing } from "./fx.ts";
+import { ACID, ADD } from "./fray.ts";
+import { drawMarker, drawShaft, drawSwing } from "./fx.ts";
 import { hash } from "./geom.ts";
 import {
   BRUTE_TALL,
@@ -353,6 +356,98 @@ function haulPage(d: Draw): void {
       });
 }
 
+/**
+ * What the raise page draws (docs/art.md, section 10, Loot, rule 7): the pose, the family and
+ * hour, the mark, seconds since its drop was planted (a drawing a tenth), and whether it is the
+ * pickup's drawing, with the pole in the reaching hand.
+ */
+const RAISES: readonly {
+  pose: CitizenPose;
+  fam: Family;
+  hour: Hour;
+  rarity: number;
+  age: number;
+  inHand: boolean;
+}[] = [
+  { pose: "take", fam: "blade", hour: 10, rarity: 2, age: 0.35, inHand: true },
+  { pose: "stand", fam: "maul", hour: 10, rarity: 2, age: 0.15, inHand: false },
+  { pose: "stand", fam: "bow", hour: 10, rarity: 2, age: 0.25, inHand: false },
+  { pose: "walkPassing", fam: "blade", hour: 100, rarity: 2, age: 0.5, inHand: false },
+  { pose: "stand", fam: "maul", hour: 100, rarity: 3, age: 1.3, inHand: false },
+  { pose: "walkContact", fam: "bow", hour: 1, rarity: ADD, age: 0.5, inHand: false },
+  { pose: "stand", fam: "blade", hour: 1, rarity: ACID, age: 0.5, inHand: false },
+  { pose: "stand", fam: "spear", hour: 100, rarity: 2, age: 0.5, inHand: false },
+];
+
+/** A raised pole's length, as it stood in the ground: one and a half citizens, a unique two and a half. */
+const poleTall = (rarity: number, px: number): number => px * (rarity === 3 ? 2.5 : 1.5);
+
+/** A citizen from RAISES at (x, y), `px` tall, its pole behind it, then the citizen and its sack. */
+function drawRaisedOne(
+  d: Draw,
+  r: (typeof RAISES)[number],
+  i: number,
+  x: number,
+  y: number,
+  px: number,
+  face: 1 | -1,
+  black: boolean,
+): void {
+  const kit = kitAt(r.hour, r.fam);
+  const p = sheetPose(r.pose, r.fam, kit.coat);
+  const a = (r.inHand ? p.anchors.grip : p.anchors.pack) as { x: number; y: number };
+  const k = px / CITIZEN_TALL;
+  const pole = (): void =>
+    drawMarker(
+      d,
+      x + a.x * k * face,
+      y + a.y * k,
+      r.rarity,
+      poleTall(r.rarity, px),
+      r.age,
+      r.age,
+      50 + i,
+      r.rarity === 3 ? "Nine Lives" : "",
+      { flag: face === 1 ? -1 : 1, black },
+    );
+  // Behind the figure, so the reaching fist is drawn over the pole's foot.
+  pole();
+  drawSheetCitizen(d, who(140 + i, i % 4), r.pose, kit, x, y, px, face, black, {
+    fill: 1,
+    pennants: [],
+  });
+}
+
+/**
+ * A pole raised on its taker at 240 px: `take` with the pole in hand, the pole on the back with no
+ * flag, half and whole, a unique with its slip, an Add, an Acid, and a rare on a spear carrier
+ * beside its banner. The pole is at its length in the ground; its flag and slip are drawn at their
+ * landing size, as on the landing.
+ */
+function raisePage(d: Draw): void {
+  label(
+    d,
+    "a pole raised, 240 px: take, the back with no flag, half, whole; a unique, an Add, an Acid, a spear",
+    960,
+    34,
+    TITLE,
+  );
+  RAISES.forEach((r, i) => {
+    drawRaisedOne(d, r, i, 150 + i * 232, 1000, BIG, 1, false);
+  });
+}
+
+/** The same at 40 px, in colour and in black, facing both ways. */
+function raisePageSmall(d: Draw): void {
+  label(d, "a pole raised, 40 px: colour then black, each facing both ways", 960, 34, TITLE);
+  for (const black of [false, true])
+    for (const face of [1, -1] as const)
+      RAISES.forEach((r, i) => {
+        const row = (black ? 2 : 0) + (face < 0 ? 1 : 0);
+        drawRaisedOne(d, r, i, 260 + i * 200, 330 + row * 230, LANDING, face, black);
+      });
+}
+
 /** The blows and shots at 120 px, each with the family that makes them, and at 40 px. */
 function actionPage(d: Draw): void {
   label(
@@ -669,7 +764,7 @@ export function modelSheetsScene(): Scene {
     deckDraw(d, t);
   };
   return {
-    duration: 12,
+    duration: 14,
     draw(d: Draw, t: number): void {
       const page = Math.floor(t);
       if (page === 0) readyPage(d);
@@ -683,7 +778,9 @@ export function modelSheetsScene(): Scene {
       else if (page === 8) deck(d, DECK_T);
       else if (page === 9) fightPage(d, land());
       else if (page === 10) crowdPage(d, land());
-      else haulPage(d);
+      else if (page === 11) haulPage(d);
+      else if (page === 12) raisePage(d);
+      else raisePageSmall(d);
     },
   };
 }

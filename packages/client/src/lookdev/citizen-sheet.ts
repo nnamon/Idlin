@@ -135,6 +135,7 @@ export const CITIZEN_POSES = [
   "down",
   "draw",
   "loose",
+  "take",
 ] as const;
 export type CitizenPose = (typeof CITIZEN_POSES)[number];
 
@@ -345,7 +346,22 @@ const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
     hands: [[100, -176], [-50, -204], 0],
     mood: "set",
   },
+  // A pickup (docs/art.md, section 10, Loot, rule 7): bent a little at the waist toward the drop
+  // with the back straight and the head up, so it does not read as `stoop`; the near arm out and
+  // down to the drop, the weapon held low in the far hand.
+  take: {
+    hip: [6, -98],
+    lean: 0.5,
+    tilt: -0.45,
+    footN: [56, -12, 0],
+    footF: [-34, -14, 0.3],
+    sweep: 0.3,
+    hands: [[104, -44], [-6, -84], 2.4],
+  },
 };
+
+/** On `take` the weapon is in the far hand, and the near hand is the one that reaches. */
+const REACHES: ReadonlySet<CitizenPose> = new Set(["take"]);
 
 /** The bow's drawing for each pose: drawn with an arrow on `draw`, loosed on `loose`. */
 const bowDrawing = (p: CitizenPose): "ready" | "drawn" | "loosed" =>
@@ -422,16 +438,21 @@ function makePose(name: CitizenPose, family: Family | null, coat: Coat): Pose {
   const shapes = bodyShapes({ j, sweep: f.sweep, shadow: f.shadow, lying: f.lying }, coat);
   const eye = add(j.head, rotate(EYE_AT, j.tilt));
   const handTurn = turnOf(sub(j.handF, j.elF));
+  const reach = REACHES.has(name);
   const anchors: Record<string, Anchor> = {
     head: { x: j.head[0], y: j.head[1], turn: j.tilt, after: "eye" },
     face: { x: eye[0], y: eye[1], turn: j.tilt, after: "head", drawing: f.mood ?? "calm" },
-    hand: { x: j.handN[0], y: j.handN[1], turn, after: "nearCuff" },
+    // Reaching, the weapon is in the far hand, over the body and under the near arm, and `grip`
+    // marks the near hand, where a pole picked up is held.
+    hand: reach
+      ? { x: j.handF[0], y: j.handF[1], turn, after: "eye" }
+      : { x: j.handN[0], y: j.handN[1], turn, after: "nearCuff" },
     grip: {
-      x: (grip ?? j.handF)[0],
-      y: (grip ?? j.handF)[1],
+      x: (reach ? j.handN : (grip ?? j.handF))[0],
+      y: (reach ? j.handN : (grip ?? j.handF))[1],
       turn: handTurn,
       after: "nearCuff",
-      drawing: grip ? "held" : "free",
+      drawing: grip && !reach ? "held" : "free",
     },
     // On the far arm across the chest: over the body and under the near arm and the blade, which
     // is held forward of it.

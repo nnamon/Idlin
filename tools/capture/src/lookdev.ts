@@ -81,12 +81,13 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   // from hour 1 to 100, the crests and the head aboard, every family at every step at 40 px
   // beside the monsters, idle and walk, the blows and shots, one citizen at each size, the deck
   // with fifteen named, fifteen fighting on a Medium landing, a hundred and fifty out, and the
-  // haul bundle. The crops are the 40 px rows, the fights and the bundles at three times, and
-  // the sizes, the deck and the crowd at two.
+  // haul bundle, and a pole raised on its taker at 240 px and at 40 px. The crops are the 40 px
+  // rows, the fights, the bundles and the raised poles at three times, and the sizes, the deck
+  // and the crowd at two.
   "model-sheets": {
-    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5],
+    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5],
     burst: 8.5,
-    clip: [0, 12, 2],
+    clip: [0, 14, 2],
     crops: {
       "growth-a-x3": [2, 80, 860, 900, 75, 3],
       "growth-b1-x3": [3, 50, 860, 920, 75, 3],
@@ -108,6 +109,10 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "crowd-x2": [11, 160, 140, 800, 460, 2],
       "haul-a-x3": [12, 60, 470, 900, 600, 3],
       "haul-b-x3": [12, 960, 470, 900, 600, 3],
+      "raise-a-x3": [14, 140, 130, 820, 460, 3],
+      "raise-b-x3": [14, 940, 130, 840, 460, 3],
+      "raise-c-x3": [14, 140, 590, 820, 470, 3],
+      "raise-d-x3": [14, 940, 590, 840, 470, 3],
     },
   },
   // The place, tree and rock sheets: dens, piles, seams, the chest and shrines, wrecks, pines,

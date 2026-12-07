@@ -638,6 +638,10 @@ const ACID_MARK = 6;
  * the two drawings after; a unique a taller pole and swallowtail with a slip whose name is
  * lettered over ten. An Add is a pole with a paper disc and an Acid one with a black disc. Salvage
  * is a small heap in ink, and a Reroll the same with a disc. The flags stir on the tick.
+ *
+ * A pole raised on its taker (`raised`) is the same pole with its foot at (x, y), upright, with no
+ * shadow and no dust, its flag trailing toward `flag` (1 right, -1 left), in ink for a drawing in
+ * black. Its drawings keep their count from the tick the drop fell.
  */
 export function drawMarker(
   d: Draw,
@@ -649,6 +653,7 @@ export function drawMarker(
   t: number,
   seed: number,
   name = "",
+  raised?: { readonly flag: 1 | -1; readonly black?: boolean },
 ): void {
   if (age < 0) return;
   const n = Math.floor(age / MARK_TICK + 1e-6);
@@ -680,14 +685,15 @@ export function drawMarker(
     return;
   }
   // The first drawing leans the pole from where it was struck in; the rest stand it upright.
-  const lean = n === 0 ? 0.32 * (seed % 2 === 0 ? 1 : -1) : 0;
+  const lean = !raised && n === 0 ? 0.32 * (seed % 2 === 0 ? 1 : -1) : 0;
+  const dir = raised?.flag ?? 1;
   const tq = Math.floor(t / MARK_TICK) * MARK_TICK;
   const fx = x + Math.sin(lean) * tall;
   const fy = y - Math.cos(lean) * tall;
-  d.fill(d.round(x + 4, y + 2, 10, 3.5, 8), INK, 0.35);
-  if (n === 0)
-    for (const side of [-1, 1])
-      d.line(x + side * 4, y - 1, x + side * 11, y - 5, FORM, seed + 10 + side);
+  if (!raised) {
+    d.fill(d.round(x + 4, y + 2, 10, 3.5, 8), INK, 0.35);
+    if (n === 0) drawDust(d, x, y, seed);
+  }
   d.line(x, y, fx, fy, CONTOUR, seed);
   if (n === 0) return;
   if (rarity === 1) {
@@ -712,11 +718,11 @@ export function drawMarker(
     });
     return;
   }
-  const rgb = RARITY[rarity === 3 ? 3 : 2];
+  const rgb = raised?.black ? INK : RARITY[rarity === 3 ? 3 : 2];
   // The swallowtail opens over the two drawings after the pole stands: half, then whole.
   if (n >= 2) {
     const open = n === 2 ? 0.5 : 1;
-    const fw = (rarity === 3 ? 34 : 28) * open;
+    const fw = (rarity === 3 ? 34 : 28) * open * dir;
     const fh = rarity === 3 ? 20 : 16;
     const flap = Math.sin(tq * 3.4 + seed) * 2 * open;
     d.body(
@@ -744,6 +750,12 @@ export function drawMarker(
     d.body(d.box(sx, sy, sx + w, sy + 32), { smooth: false, weight: FORM, seed: seed + 4 });
     d.text(name.slice(0, letters), sx + 10, sy + 24, { size: 24, rgb: mix(rgb, INK, 0.38) });
   }
+}
+
+/** The two dust ticks where a pole is struck into the ground or pulled out of it, at form weight. */
+export function drawDust(d: Draw, x: number, y: number, seed: number): void {
+  for (const side of [-1, 1])
+    d.line(x + side * 4, y - 1, x + side * 11, y - 5, FORM, seed + 10 + side);
 }
 
 /**

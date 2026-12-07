@@ -1,6 +1,7 @@
 // Loot on screen (slice piece 15): a drop's marker by rarity, planted on the tick it fell; what
 // the stream draws of the ground's drops; the bundle a citizen carries home; and the live feed's
-// markers, bags, log lines and sack, read from the world's drops and hauls.
+// markers, bags, log lines and sack, read from the world's drops and hauls; the pole raised on a
+// citizen that takes a rare, a unique, an Add or an Acid; and the log's queue.
 import {
   type Actor,
   bankedCount,
@@ -12,8 +13,10 @@ import {
   readMessage,
   step,
   TERRAINS,
+  tickMessage,
   viewerMessage,
   type World,
+  type WorldEvent,
 } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { familyBase, rollItem, rollUnique } from "../../../sim/src/items.ts";
@@ -242,14 +245,66 @@ function city(): { world: World; a: Actor; b: Actor } {
   return { world, a, b };
 }
 
-/** The next tick's world: the same, a tick on, with these drops and with `change` done to its actors. */
-function next(w: World, drops: Drop[], change: (a: Actor) => Actor = (a) => a): Message {
+/** The city set down on a landing, with both citizens standing on grass, a tile apart. */
+const LANDED = (() => {
+  const { world } = city();
+  while (world.tick < 2100) step(world);
+  const { atlas } = world;
+  const grass = TERRAINS.indexOf("grass");
+  const tiles = atlas.terrain.flatMap((g, i) => (g === grass ? [i] : []));
+  world.actors
+    .filter((x) => x.kind === "adventurer")
+    .forEach((c, k) => {
+      const tile = tiles[k * 3] as number;
+      c.x = c.fromX = atlas.left + (tile % atlas.width);
+      c.y = c.fromY = atlas.top + Math.floor(tile / atlas.width);
+      c.moveTicksLeft = 0;
+      // A walk begun where the citizen stood would no longer start next to it.
+      c.path = [];
+      c.blocked = 0;
+      c.windup = 0;
+      c.recover = 0;
+      c.hp = Math.max(1, c.hp);
+      c.haul = [];
+    });
+  world.drops = [];
+  const [a, b] = world.actors.filter((x) => x.kind === "adventurer") as [Actor, Actor];
+  return { world, a, b };
+})();
+
+/**
+ * The next tick's world: the same, a tick on, with these drops and with `change` done to its
+ * actors. Each drop on the ground that was not there before and is dated this tick fell this tick;
+ * `also` adds falls already taken, pickups and knockbacks.
+ */
+function next(
+  w: World,
+  drops: Drop[],
+  change: (a: Actor) => Actor = (a) => a,
+  also: Partial<Pick<Message, "falls" | "takes" | "knocks">> = {},
+): Message {
+  const tick = w.tick + 1;
+  const had = new Set(w.drops.map((d) => d.id));
+  const falls = drops
+    .filter((d) => !had.has(d.id) && d.tick === tick)
+    .map((d) => ({
+      drop: d.id,
+      x: d.x,
+      y: d.y,
+      kind: d.kind,
+      owner: d.owner,
+      name: d.item ? itemName(d.item) : "",
+    }));
   return {
-    world: { ...w, tick: w.tick + 1, drops, actors: w.actors.map((a) => change({ ...a })) },
+    world: { ...w, tick, drops, actors: w.actors.map((a) => change({ ...a })) },
     blows: [],
-    knocks: [],
+    knocks: also.knocks ?? [],
+    falls: [...falls, ...(also.falls ?? [])],
+    takes: also.takes ?? [],
   };
 }
+
+const quiet = (world: World): Message => ({ world, blows: [], knocks: [], falls: [], takes: [] });
 
 const dropOf = (id: number, owner: Actor, kind: Drop["kind"], tick: number): Drop => ({
   id,
@@ -268,7 +323,7 @@ describe("the live feed's loot", () => {
 
   it("plants each drop where it fell on the tick it came, and names a unique for its slip", () => {
     const feed = new MessageFeed();
-    feed.take({ world, blows: [], knocks: [] }, 0);
+    feed.take(quiet(world), 0);
     const m1 = next(world, [
       dropOf(1, a, "rare", world.tick + 1),
       dropOf(2, a, "unique", world.tick + 1),
@@ -299,7 +354,7 @@ describe("the live feed's loot", () => {
 
   it("logs a rare as it falls under its owner's name in the rarity's colour", () => {
     const feed = new MessageFeed();
-    feed.take({ world, blows: [], knocks: [] }, 0);
+    feed.take(quiet(world), 0);
     feed.take(next(world, [dropOf(1, b, "rare", world.tick + 1)]), 0.1);
     expect(feed.log).toEqual({
       who: b.name,
@@ -311,7 +366,7 @@ describe("the live feed's loot", () => {
 
   it("lets nothing bump a unique waiting for the log", () => {
     const feed = new MessageFeed();
-    feed.take({ world, blows: [], knocks: [] }, 0);
+    feed.take(quiet(world), 0);
     let m = next(world, [dropOf(1, a, "rare", world.tick + 1)]);
     feed.take(m, 0.1);
     m = next(m.world, [...m.world.drops, dropOf(2, b, "unique", m.world.tick + 1)]);
@@ -373,5 +428,297 @@ describe("the live feed's loot", () => {
     feed.take(readMessage(viewerMessage(w, []), null, programs, monsters.kinds), 1);
     expect(feed.markers.map((m) => m.rarity)).toEqual([2]);
     expect(feed.citizen(c.id, 1)?.bag).toEqual({ slots: 1, pennants: [3] });
+  });
+
+  it("carries the tick's falls and pickups through the message, naming a drop taken as it fell", () => {
+    const { a: c, b: other } = LANDED;
+    // A rare that fell and was taken in the one tick lies on no ground: its name is in the haul.
+    const lying = { ...dropOf(8, c, "unique", LANDED.world.tick), x: other.x, y: other.y };
+    const w: World = {
+      ...LANDED.world,
+      drops: [lying],
+      nextDrop: 9,
+      actors: LANDED.world.actors.map((x) =>
+        x.id === c.id ? { ...x, haul: [{ kind: "rare", owner: c.id, item: RARE, count: 1 }] } : x,
+      ),
+    };
+    const events: WorldEvent[] = [
+      {
+        type: "drop",
+        tick: w.tick,
+        actor: c.id,
+        monster: 50,
+        drop: 7,
+        kind: "rare",
+        x: c.x,
+        y: c.y,
+      },
+      { type: "pickup", tick: w.tick, actor: c.id, drop: 7, kind: "rare", owner: c.id },
+      {
+        type: "drop",
+        tick: w.tick,
+        actor: c.id,
+        monster: 51,
+        drop: 8,
+        kind: "unique",
+        x: lying.x,
+        y: lying.y,
+      },
+    ];
+    const read = readMessage(tickMessage(w, events), null, programs, monsters.kinds);
+    expect(read.falls).toEqual([
+      { drop: 7, x: c.x, y: c.y, kind: "rare", owner: c.id, name: itemName(RARE) },
+      { drop: 8, x: lying.x, y: lying.y, kind: "unique", owner: c.id, name: itemName(UNIQUE) },
+    ]);
+    expect(read.takes).toEqual([{ actor: c.id, drop: 7, kind: "rare", owner: c.id }]);
+    // What is not as the message writes it is left out, and a snapshot has neither.
+    const data = JSON.parse(tickMessage(w, events));
+    const bad = readMessage(
+      JSON.stringify({
+        ...data,
+        falls: [{ ...data.falls[0], kind: "gold" }, { ...data.falls[1], name: 3 }, null],
+        takes: [{ ...data.takes[0], actor: "1" }],
+      }),
+      null,
+      programs,
+      monsters.kinds,
+    );
+    expect([bad.falls, bad.takes]).toEqual([[], []]);
+    const plain = readMessage(viewerMessage(w, []), null, programs, monsters.kinds);
+    expect([plain.falls, plain.takes]).toEqual([[], []]);
+  });
+});
+
+describe("a pole raised on its taker", () => {
+  const { world, a, b } = LANDED;
+  const carrying = (who: Actor, kind: Drop["kind"]) => (x: Actor) =>
+    x.id === who.id
+      ? {
+          ...x,
+          haul: [
+            {
+              kind,
+              owner: who.id,
+              item: kind === "rare" ? RARE : kind === "unique" ? UNIQUE : null,
+              count: 1,
+            },
+          ],
+        }
+      : x;
+  /** A rare for b on the next tick, lying a tile to b's right, at 0.1. */
+  const fallen = (feed: MessageFeed, kind: Drop["kind"] = "rare") => {
+    feed.take(quiet(world), 0);
+    const drop = { ...dropOf(1, b, kind, world.tick + 1), x: b.x + 1 };
+    const m = next(world, [drop]);
+    feed.take(m, 0.1);
+    return { m, drop };
+  };
+
+  it("leaves the ground on the pickup's tick and rides its taker until its pennant at P+10", () => {
+    const feed = new MessageFeed();
+    const { m } = fallen(feed);
+    expect(feed.markers.map((k) => k.seed)).toEqual([1]);
+    let w = m.world;
+    // Taken on F+1, at 0.3: the pole is gone from the ground, its dust is there for a drawing.
+    const p = next(w, [], carrying(b, "rare"), {
+      takes: [{ actor: b.id, drop: 1, kind: "rare", owner: b.id }],
+    });
+    feed.take(p, 0.3);
+    w = p.world;
+    expect(feed.markers).toEqual([]);
+    expect(feed.dusts.map((d) => [d.t, d.x, d.seed])).toEqual([
+      [0.3, b.x + 1 - world.atlas.left + 0.5, 1],
+    ]);
+    const onP = feed.citizen(b.id, 0.3);
+    expect(onP?.raise).toMatchObject({ rarity: 2, inHand: true, seed: 1 });
+    expect(onP?.raise?.age).toBeCloseTo(0.2, 6);
+    // Standing, it reaches for the drop on its right.
+    expect(onP?.body.act).toBe(ACT.take);
+    expect(onP?.body.face).toBe(1);
+    expect(onP?.bag?.pennants).toEqual([]);
+    for (let k = 1; k <= 9; k++) {
+      const t = 0.3 + k * 0.1;
+      w = next(w, [], (x) => x).world;
+      feed.take({ ...quiet(w) }, t);
+      const c = feed.citizen(b.id, t);
+      expect(c?.raise?.inHand).toBe(false);
+      expect(c?.body.act).not.toBe(ACT.take);
+      expect(c?.bag?.pennants).toEqual([]);
+    }
+    w = next(w, []).world;
+    feed.take(quiet(w), 1.3);
+    expect(feed.citizen(b.id, 1.3)?.raise).toBeUndefined();
+    expect(feed.citizen(b.id, 1.3)?.bag?.pennants).toEqual([2]);
+  });
+
+  it("raises a drop taken on the tick it fell, logs it, and plants nothing", () => {
+    const feed = new MessageFeed();
+    feed.take(quiet(world), 0);
+    const m = next(world, [], carrying(a, "unique"), {
+      falls: [{ drop: 4, x: a.x, y: a.y, kind: "unique", owner: a.id, name: itemName(UNIQUE) }],
+      takes: [{ actor: a.id, drop: 4, kind: "unique", owner: a.id }],
+    });
+    feed.take(m, 0.1);
+    expect(feed.markers).toEqual([]);
+    expect(feed.dusts.map((d) => d.seed)).toEqual([4]);
+    expect(feed.log).toMatchObject({ who: a.name, what: itemName(UNIQUE) });
+    const c = feed.citizen(a.id, 0.1);
+    expect(c?.raise).toMatchObject({ rarity: 3, inHand: true, age: 0, name: itemName(UNIQUE) });
+    // A unique is raised twenty drawings.
+    expect(feed.citizen(a.id, 2.05)?.raise?.inHand).toBe(false);
+    expect(feed.citizen(a.id, 2.15)?.raise).toBeUndefined();
+  });
+
+  it("ends a raise when the item leaves the bag or the citizen goes down", () => {
+    const take = { takes: [{ actor: b.id, drop: 1, kind: "rare" as const, owner: b.id }] };
+    const banked = new MessageFeed();
+    let { m } = fallen(banked);
+    let p = next(m.world, [], carrying(b, "rare"), take);
+    banked.take(p, 0.2);
+    expect(banked.citizen(b.id, 0.3)?.raise).toBeDefined();
+    banked.take(
+      next(p.world, [], (x) => (x.id === b.id ? { ...x, haul: [] } : x)),
+      0.3,
+    );
+    expect(banked.citizen(b.id, 0.3)?.raise).toBeUndefined();
+    const down = new MessageFeed();
+    ({ m } = fallen(down));
+    p = next(m.world, [], carrying(b, "rare"), take);
+    down.take(p, 0.2);
+    down.take(
+      next(p.world, [], (x) => (x.id === b.id ? { ...x, hp: 0 } : x)),
+      0.3,
+    );
+    expect(down.citizen(b.id, 0.3)?.raise).toBeUndefined();
+  });
+
+  it("keeps a unique's raise when a rare is taken under it", () => {
+    const feed = new MessageFeed();
+    feed.take(quiet(world), 0);
+    const both = (x: Actor) =>
+      x.id === a.id
+        ? {
+            ...x,
+            haul: [
+              { kind: "unique" as const, owner: a.id, item: UNIQUE, count: 1 },
+              { kind: "rare" as const, owner: a.id, item: RARE, count: 1 },
+            ],
+          }
+        : x;
+    const m = next(world, [], both, {
+      falls: [{ drop: 4, x: a.x, y: a.y, kind: "unique", owner: a.id, name: itemName(UNIQUE) }],
+      takes: [{ actor: a.id, drop: 4, kind: "unique", owner: a.id }],
+    });
+    feed.take(m, 0.1);
+    feed.take(
+      next(m.world, [], both, {
+        falls: [{ drop: 5, x: a.x, y: a.y, kind: "rare", owner: a.id, name: itemName(RARE) }],
+        takes: [{ actor: a.id, drop: 5, kind: "rare", owner: a.id }],
+      }),
+      0.2,
+    );
+    const c = feed.citizen(a.id, 0.2);
+    expect(c?.raise?.seed).toBe(4);
+    // The rare goes straight to its pennant; the unique's is held back.
+    expect(c?.bag?.pennants).toEqual([2]);
+  });
+});
+
+describe("the log's queue", () => {
+  const { world, a, b } = city();
+  const rare = (id: number, who: Actor) => ({
+    ...dropOf(id, who, "rare", world.tick + 1),
+    item: RARE,
+  });
+
+  it("names three rares that fell on one tick, in order, two seconds apart, a unique ahead of them", () => {
+    const feed = new MessageFeed();
+    feed.take(quiet(world), 0);
+    let m = next(world, [
+      rare(1, a),
+      rare(2, b),
+      dropOf(3, b, "unique", world.tick + 1),
+      rare(4, a),
+    ]);
+    feed.take(m, 0.1);
+    const seen = [`${feed.log?.who} ${feed.log?.what}`];
+    for (const t of [1.0, 2.1, 3.0, 4.1, 6.1]) {
+      m = next(m.world, m.world.drops);
+      feed.take(m, t);
+      const line = `${feed.log?.who} ${feed.log?.what}`;
+      if (line !== seen.at(-1)) seen.push(line);
+    }
+    expect(seen).toEqual([
+      `${b.name} ${itemName(UNIQUE)}`,
+      `${a.name} ${itemName(RARE)}`,
+      `${b.name} ${itemName(RARE)}`,
+      `${a.name} ${itemName(RARE)}`,
+    ]);
+  });
+
+  it("holds four waiting at most: a rare past that is not named, a unique takes the newest's place", () => {
+    const feed = new MessageFeed();
+    feed.take(quiet(world), 0);
+    const named = ["one", "two", "three", "four", "five", "six", "Gift"];
+    const falls = named.map((name, k) => ({
+      drop: k + 1,
+      x: a.x,
+      y: a.y,
+      kind: k === 6 ? ("unique" as const) : ("rare" as const),
+      owner: b.id,
+      name,
+    }));
+    let m = next(world, [], (x) => x, { falls });
+    feed.take(m, 0.1);
+    // Five and six came with four waiting and are not named; the unique took four's place, and
+    // went ahead of the rest.
+    const lines: string[] = [];
+    for (let t = 0.15; t < 12; t += 2) {
+      m = next(m.world, []);
+      feed.take(m, t);
+      lines.push(`${feed.log?.what}`);
+    }
+    expect(lines).toEqual(["Gift", "one", "two", "three", "three", "three"]);
+  });
+
+  it("drops what waits, and the plant times, when the tick goes backwards", () => {
+    const feed = new MessageFeed();
+    feed.take(quiet(world), 0);
+    const m = next(world, [rare(1, a), rare(2, b)]);
+    feed.take(m, 0.1);
+    expect(feed.log?.who).toBe(a.name);
+    // A restore to an earlier tick: drop 2's id now names a drop that fell 10 ticks before.
+    const back = {
+      ...world,
+      tick: world.tick - 5,
+      drops: [{ ...rare(2, b), tick: world.tick - 15 }],
+    };
+    feed.take(quiet(back), 0.2);
+    expect(feed.markers[0]?.t).toBeCloseTo(0.2 - 1, 6);
+    feed.take(quiet({ ...back, tick: back.tick + 1 }), 2.5);
+    expect(feed.log?.who).toBe(a.name);
+  });
+});
+
+describe("the walk's cycle", () => {
+  it("keeps its phase through a change of pace", () => {
+    const { world, b } = LANDED;
+    const walking = (haul: Actor["haul"]) => (x: Actor) =>
+      x.id === b.id ? { ...x, moveTicksLeft: 2, fromX: b.x - 1, haul } : x;
+    const feed = new MessageFeed();
+    feed.take(next(world, [], walking([])), 0);
+    let w = feed.latest as World;
+    w = next(w, [], walking([])).world;
+    feed.take(quiet(w), 1);
+    const before = feed.citizen(b.id, 1) as CitizenNow;
+    expect(before.body.act).toBe(ACT.walk);
+    const heavy = [{ kind: "salvage" as const, owner: b.id, item: null, count: 40 }];
+    feed.take(next(w, [], walking(heavy)), 1);
+    const after = feed.citizen(b.id, 1) as CitizenNow;
+    expect(after.pace).toBeLessThan(1);
+    expect(after.body.since * (after.pace ?? 1)).toBeCloseTo(
+      before.body.since * (before.pace ?? 1),
+      6,
+    );
   });
 });

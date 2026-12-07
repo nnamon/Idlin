@@ -31,6 +31,8 @@ export const ACT = {
   hurt: 7,
   thrown: 8,
   down: 9,
+  /** A citizen's pickup: one drawing, reaching for the drop (docs/art.md, section 9). */
+  take: 23,
   // monsters
   sleep: 10,
   pace: 11,

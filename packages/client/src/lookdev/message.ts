@@ -11,6 +11,10 @@
 // deck's. Besides the feed it says who is aboard and where on the deck, the
 // four counts of the corners, and the log's line. The ground's drops are its
 // markers, and each citizen carries its bag and how much it slows its step.
+// The message's falls and pickups start the log's loot lines, the dust where
+// a pole leaves the ground and the pole raised on its taker's back
+// (docs/art.md, section 10, Loot, rules 5 and 7). Across a gap in the ticks
+// nothing is raised or logged, and what was waiting is dropped.
 //
 // Not here yet: burns, slams, thrusts and telegraphs, which the simulation
 // does not have.
@@ -80,8 +84,14 @@ const DRAWN_AS = { fodder: MITE, pack: HOUND, brute: BRUTE, elite: ELITE } as co
 const RAMP_STEPS = 3;
 /** How long a body knocked back is drawn thrown, in seconds. */
 const THROWN = 0.7;
-/** The log changes its line no sooner than this after the last (docs/art.md, section 11). */
+/** Each of the log's lines is up for this long, in seconds (docs/art.md, section 10, Loot, rule 5). */
 const LOG_HOLD = 2;
+/** The most lines that wait their turn behind the log's line. */
+export const LOG_WAITING = 4;
+/** Drawings a pole is raised on its taker after the pickup's: nine on the back, then its pennant. */
+const RAISE_TICKS = 10;
+/** A unique's pole is raised twice as long, with its slip. */
+const UNIQUE_RAISE_TICKS = 20;
 /** The log's ink for a label such as `down`. */
 const LABEL_INK = 0x2f2621;
 /** An item's name in the log: its rarity's colour, darkened to hold 4.5:1 on the paper (docs/art.md, section 11). */
@@ -178,6 +188,26 @@ export interface LogLine {
   readonly whatRgb: number;
 }
 
+/**
+ * A pole raised on its taker (docs/art.md, section 10, Loot, rule 7): the drop's id, its mark,
+ * when it was planted (its drawings count from there), when it was taken and when it settles into
+ * the bundle's pennant, on the viewer's clock; its kind, a unique's name, and which way the drop
+ * lay from its taker (0 for its own tile).
+ */
+interface Raise {
+  readonly seed: number;
+  readonly rarity: number;
+  readonly kind: DropKind;
+  readonly fell: number;
+  readonly from: number;
+  readonly until: number;
+  readonly name: string;
+  readonly toward: number;
+}
+
+/** The marks that are raised when taken: rares, uniques, Adds and Acids. */
+const RAISED: ReadonlySet<DropKind> = new Set(["rare", "unique", "add", "acid"]);
+
 export class MessageFeed implements Feed {
   readonly scripted = false;
   readonly hits: Hit[] = [];
@@ -209,11 +239,14 @@ export class MessageFeed implements Feed {
   private readonly struck = new Map<number, number>();
   private line: LogLine | null = null;
   private lineAt = Number.NEGATIVE_INFINITY;
-  private waiting: LogLine | null = null;
-  /** Whether the line waiting names a unique, which nothing less bumps. */
-  private waitingUnique = false;
+  /** The lines waiting their turn, oldest first, uniques ahead of the rest. */
+  private readonly waiting: { line: LogLine; unique: boolean }[] = [];
   /** When each drop on the ground was planted, on the viewer's clock, by its id. */
   private readonly planted = new Map<number, number>();
+  /** The pole raised on each citizen, by its id. */
+  private readonly raises = new Map<number, Raise>();
+  /** Where a pole left the ground, for the one drawing of its dust. */
+  readonly dusts: { t: number; x: number; y: number; seed: number }[] = [];
   /** Each citizen's bag and pace as of the last message, by id. */
   private readonly bags = new Map<number, Pick<CitizenNow, "bag" | "pace">>();
   /**
@@ -334,8 +367,17 @@ export class MessageFeed implements Feed {
           seed: a.id,
         });
       }
-    // A citizen struck down since the last message is the log's line.
-    if (before)
+    // Across a gap in the ticks, or a tick that went backwards (a restore), nothing that was
+    // started is carried on: drop ids may have been used again.
+    const next = before !== null && world.tick === before.tick + 1;
+    if (!next) {
+      this.planted.clear();
+      this.raises.clear();
+      this.dusts.length = 0;
+      this.waiting.length = 0;
+    }
+    // A citizen struck down since the last message waits for the log.
+    if (next)
       for (const a of world.actors) {
         const prior = wasById.get(a.id);
         if (a.kind === ADVENTURER && prior && a.deaths > prior.deaths) {
@@ -343,10 +385,67 @@ export class MessageFeed implements Feed {
           this.wait({ who: a.name, rgb: look.cloak, what: "down", whatRgb: LABEL_INK }, false);
         }
       }
+    if (next) {
+      const falls = new Map(message.falls.map((f) => [f.drop, f]));
+      // A rare or a unique that fell this tick waits for the log, taken already or not.
+      for (const f of message.falls) {
+        const owner = byId.get(f.owner);
+        if (!owner || !f.name || (f.kind !== "rare" && f.kind !== "unique")) continue;
+        const r = MARK[f.kind];
+        this.wait(
+          { who: owner.name, rgb: this.lookOf(owner).cloak, what: f.name, whatRgb: itemInk(r) },
+          r === 3,
+        );
+      }
+      // A pickup takes the pole out of the ground, leaving its dust for a drawing, and raises it
+      // on its taker. A drop that fell and was taken this tick was never in the ground.
+      const lay = new Map((before?.drops ?? []).map((d) => [d.id, d]));
+      for (const tk of message.takes) {
+        const fall = falls.get(tk.drop);
+        const lying = lay.get(tk.drop);
+        const place = lying ?? fall;
+        if (!place) continue;
+        const x = place.x - here.x + 0.5;
+        const y = place.y - here.y + 0.5;
+        this.dusts.push({ t: at, x, y, seed: tk.drop });
+        const taker = byId.get(tk.actor);
+        if (!taker || !RAISED.has(tk.kind)) continue;
+        const held = this.raises.get(taker.id);
+        if (held && held.until > at && held.kind === "unique" && tk.kind === "rare") continue;
+        const ticks = tk.kind === "unique" ? UNIQUE_RAISE_TICKS : RAISE_TICKS;
+        const name =
+          tk.kind === "unique"
+            ? (fall?.name ?? (lying?.item ? itemName(lying.item) : ""))
+            : (fall?.name ?? "");
+        this.raises.set(taker.id, {
+          seed: tk.drop,
+          rarity: MARK[tk.kind],
+          kind: tk.kind,
+          fell: this.planted.get(tk.drop) ?? at,
+          from: at,
+          until: at + ticks * TICK,
+          name,
+          toward: Math.sign(place.x - taker.x),
+        });
+      }
+    }
+    // A raise ends early when its citizen is gone, down or thrown, or the item has left its bag.
+    const knocked = new Set(message.knocks.map((k) => k.target));
+    for (const [id, r] of this.raises) {
+      const a = byId.get(id);
+      if (
+        !a ||
+        r.until <= at ||
+        a.hp <= 0 ||
+        knocked.has(id) ||
+        !a.haul.some((c) => c.kind === r.kind)
+      )
+        this.raises.delete(id);
+    }
+    while (this.dusts.length > 0 && (this.dusts[0] as { t: number }).t < at - 1) this.dusts.shift();
     // The ground's drops, each planted where its monster died on the tick it fell. One already
     // down when the page opens, or across a gap in the messages, is drawn planted as long ago as
-    // it fell. A rare or a unique that fell since the last message is the log's line.
-    const next = before !== null && world.tick === before.tick + 1;
+    // it fell.
     this.markers.length = 0;
     const onGround = new Set<number>();
     for (const drop of world.drops) {
@@ -355,15 +454,6 @@ export class MessageFeed implements Feed {
       if (t0 === undefined) {
         t0 = next ? at : at - Math.max(0, world.tick - drop.tick) * TICK;
         this.planted.set(drop.id, t0);
-        const owner = byId.get(drop.owner);
-        if (next && drop.item && owner && (drop.kind === "rare" || drop.kind === "unique")) {
-          const r = MARK[drop.kind];
-          const look = this.lookOf(owner);
-          this.wait(
-            { who: owner.name, rgb: look.cloak, what: itemName(drop.item), whatRgb: itemInk(r) },
-            r === 3,
-          );
-        }
       }
       this.markers.push({
         t: t0,
@@ -375,13 +465,14 @@ export class MessageFeed implements Feed {
       });
     }
     for (const id of [...this.planted.keys()]) if (!onGround.has(id)) this.planted.delete(id);
-    if (this.waiting && at - this.lineAt >= LOG_HOLD) {
-      this.line = this.waiting;
+    const first = this.waiting[0];
+    if (first && at - this.lineAt >= LOG_HOLD - 1e-6) {
+      this.line = first.line;
       this.lineAt = at;
-      this.waiting = null;
-      this.waitingUnique = false;
+      this.waiting.shift();
     }
     // What each citizen carries home, and how its step is slowed by it.
+    const paces = new Map([...this.bags].map(([id, b]) => [id, b.pace ?? 1]));
     this.bags.clear();
     for (const a of world.actors) {
       if (a.kind !== ADVENTURER) continue;
@@ -411,10 +502,18 @@ export class MessageFeed implements Feed {
       });
     }
     // What each is doing, and since when, so a swing or a step starts where it should.
+    // A walk whose pace changes keeps its place in the cycle: its start moves so that the time
+    // walked at the new pace comes to the same phase (citizenPose times the cycle from `since`).
     for (const a of world.actors) {
       const act = actOf(a, world);
       const held = this.acts.get(a.id);
       if (!held || held.act !== act) this.acts.set(a.id, { act, since: at });
+      else if (act === ACT.walk) {
+        const was = paces.get(a.id) ?? 1;
+        const now = this.bags.get(a.id)?.pace ?? 1;
+        if (was !== now && now > 0)
+          this.acts.set(a.id, { act, since: at - ((at - held.since) * was) / now });
+      }
     }
     for (const id of [...this.acts.keys()]) if (!byId.has(id)) this.acts.delete(id);
     for (const [id, until] of this.thrown) if (until < at) this.thrown.delete(id);
@@ -443,11 +542,21 @@ export class MessageFeed implements Feed {
     this.forget(at - KEEP);
   }
 
-  /** Puts a line up next for the log, unless a unique is waiting and this is not one. */
+  /**
+   * Puts a line in the log's queue (docs/art.md, section 10, Loot, rule 5): a unique ahead of
+   * every rare and `down` waiting, the rest at the back. With four waiting a rare or a `down` is
+   * not named, and a unique takes the place of the newest that is not a unique.
+   */
   private wait(line: LogLine, unique: boolean): void {
-    if (this.waiting && this.waitingUnique && !unique) return;
-    this.waiting = line;
-    this.waitingUnique = unique;
+    const q = this.waiting;
+    if (q.length >= LOG_WAITING) {
+      const newest = unique ? q.findLastIndex((w) => !w.unique) : -1;
+      if (newest < 0) return;
+      q.splice(newest, 1);
+    }
+    const ahead = unique ? q.findIndex((w) => !w.unique) : -1;
+    if (ahead < 0) q.push({ line, unique });
+    else q.splice(ahead, 0, { line, unique });
   }
 
   private forget(before: number): void {
@@ -561,17 +670,44 @@ export class MessageFeed implements Feed {
     if (t !== this.citizensAt) {
       this.citizensNow = world.actors
         .filter((a) => a.kind === ADVENTURER)
-        .map((a) => ({
-          id: a.id,
-          look: this.lookOf(a),
-          weapon: weaponOf(a),
-          body: this.bodyOf(world, a, t),
-          chest: false,
-          ...this.bags.get(a.id),
-        }));
+        .map((a) =>
+          this.withRaise(a.id, t, {
+            id: a.id,
+            look: this.lookOf(a),
+            weapon: weaponOf(a),
+            body: this.bodyOf(world, a, t),
+            chest: false,
+            ...this.bags.get(a.id),
+          }),
+        );
       this.citizensAt = t;
     }
     return this.citizensNow;
+  }
+
+  /**
+   * A citizen with its raised pole at `t`, if it has one: on the pickup's drawing in its hand, and
+   * on `take` turned to the drop if it was walking or standing; after it on its back. While the
+   * pole is raised the bundle has no pennant for it.
+   */
+  private withRaise(id: number, t: number, c: CitizenNow): CitizenNow {
+    const r = this.raises.get(id);
+    if (!r || t < r.from || t >= r.until) return c;
+    const inHand = t < r.from + TICK - 1e-6;
+    let body = c.body;
+    if (inHand && (body.act === ACT.walk || body.act === ACT.idle))
+      body = { ...body, act: ACT.take, since: t - r.from, face: r.toward || body.face };
+    let bag = c.bag;
+    if (bag && (r.rarity === 2 || r.rarity === 3)) {
+      const k = bag.pennants.indexOf(r.rarity);
+      if (k >= 0) bag = { ...bag, pennants: bag.pennants.filter((_, i) => i !== k) };
+    }
+    return {
+      ...c,
+      body,
+      ...(bag ? { bag } : {}),
+      raise: { rarity: r.rarity, age: t - r.fell, inHand, seed: r.seed, name: r.name },
+    };
   }
 
   citizen(id: number, t: number): CitizenNow | undefined {

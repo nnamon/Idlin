@@ -32,6 +32,18 @@ export interface CitizenNow {
   readonly bag?: { readonly slots: number; readonly pennants: readonly number[] };
   /** How fast it steps against an unladen walk, where the feed knows: under 1 with a heavy bag. */
   readonly pace?: number;
+  /**
+   * A pole raised on it, where the feed has one (docs/art.md, section 10, Loot, rule 7): the
+   * mark, seconds since the drop was planted, whether it is the pickup's drawing (in the hand)
+   * or after it (on the back), the drop's id and a unique's name.
+   */
+  readonly raise?: {
+    readonly rarity: number;
+    readonly age: number;
+    readonly inHand: boolean;
+    readonly seed: number;
+    readonly name: string;
+  };
 }
 
 /** A monster at a moment. */
@@ -69,6 +81,8 @@ export interface Feed {
   readonly telegraphs: Fray["telegraphs"];
   /** Chests opened, when and where. */
   readonly chests: readonly { at: number; x: number; y: number }[];
+  /** Where a pole left the ground, in time order, each drawn for one tick from `t`. */
+  readonly dusts?: readonly { t: number; x: number; y: number; seed: number }[];
   /** Whether everything still to happen is known: the scripted scenes lay numbers out by it. */
   readonly scripted: boolean;
 }

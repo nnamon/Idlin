@@ -304,6 +304,19 @@ export function backOf(p: Pose): [number, number] {
 }
 
 /**
+ * The near hand, in heads from the feet, facing right (y up is negative), as drawCitizen places it
+ * at the end of the near arm, for a citizen standing (not down or seated).
+ */
+export function handOf(p: Pose): [number, number] {
+  const hipY = -1.02 + p.crouch * 0.3;
+  const neckH = 1.02;
+  const neckX = p.crouch * 0.08 + bend(p, neckH);
+  const neckY = hipY - neckH + Math.abs(p.lean) * 0.12 + Math.abs(p.coil) * 0.1;
+  const shoulderY = neckY + 0.12;
+  return [neckX + 0.1 + Math.sin(p.arm) * 0.95, shoulderY + Math.cos(p.arm) * 0.95];
+}
+
+/**
  * Draws a citizen with its feet at (x, y), `size` frame pixels tall to the
  * top of its head.
  */

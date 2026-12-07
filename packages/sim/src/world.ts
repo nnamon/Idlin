@@ -40,6 +40,7 @@ import {
 } from "./cycle.ts";
 import { BERTHS, deckGround, landingFor, landingGround, PER_TILE } from "./deck.ts";
 import {
+  DROP_KINDS,
   type Drop,
   type DropKind,
   dropLoot,
@@ -104,6 +105,7 @@ import {
   rollCrit,
 } from "./hit.ts";
 import { ACCOUNT, type ChatInput, NEWCOMER_PROGRAM, ROLES, USERNAME } from "./inputs.ts";
+import { itemName } from "./items.ts";
 import { type CitySize, FAR_STEP } from "./landing.ts";
 import { ABOARD, MapError, NEIGHBOURS, type Point, type TileMap } from "./map.ts";
 import { NODE_KINDS, type NodeKind } from "./nodes.ts";
@@ -2667,8 +2669,67 @@ export const knocksOf = (events: readonly WorldEvent[]): Knock[] =>
   );
 
 /**
+ * A drop that fell this tick, as a viewer is sent it: where, what kind, whose,
+ * and the item's name ("" for a stack). A drop taken on the tick it fell is
+ * on no ground the viewer is sent, so this is all it ever learns of it.
+ */
+export interface Fall {
+  readonly drop: number;
+  readonly x: number;
+  readonly y: number;
+  readonly kind: DropKind;
+  readonly owner: number;
+  readonly name: string;
+}
+
+/** A drop picked up this tick, as a viewer is sent it: by whom, and for whom. */
+export interface Take {
+  readonly actor: number;
+  readonly drop: number;
+  readonly kind: DropKind;
+  readonly owner: number;
+}
+
+/**
+ * The drops that fell among a tick's events, read against the world after the
+ * tick. One still on the ground has its item there; one already picked up has
+ * it in its taker's haul, as the newest entry of its kind and owner.
+ */
+export function fallsOf(events: readonly WorldEvent[], world: World): Fall[] {
+  const takers = new Map<number, number>();
+  for (const e of events) if (e.type === "pickup") takers.set(e.drop, e.actor);
+  return events.flatMap((e) => {
+    if (e.type !== "drop") return [];
+    let item = world.drops.find((d) => d.id === e.drop)?.item ?? null;
+    const taker = takers.get(e.drop);
+    if (!item && taker !== undefined) {
+      const haul = world.actors.find((a) => a.id === taker)?.haul ?? [];
+      item =
+        haul.findLast((c) => c.item !== null && c.kind === e.kind && c.owner === e.actor)?.item ??
+        null;
+    }
+    return [
+      {
+        drop: e.drop,
+        x: e.x,
+        y: e.y,
+        kind: e.kind,
+        owner: e.actor,
+        name: item ? itemName(item) : "",
+      },
+    ];
+  });
+}
+
+/** The pickups among a tick's events, in the order they happened. */
+export const takesOf = (events: readonly WorldEvent[]): Take[] =>
+  events.flatMap((e) =>
+    e.type === "pickup" ? [{ actor: e.actor, drop: e.drop, kind: e.kind, owner: e.owner }] : [],
+  );
+
+/**
  * What the world server sends a viewer after each tick: the snapshot, with the
- * tick's blows and knockbacks beside it, and the beat the city is in (null
+ * tick's blows, knockbacks, falls and pickups beside it, and the beat the city is in (null
  * on a world of one map). The state holds the cycle: the city's size, the
  * landing it sets down on and the ticks of its beats, from which `readMessage`
  * works out the deck or the landing the world stands on. Arrows in flight are
@@ -2682,6 +2743,8 @@ export function viewerMessage(
   world: World,
   blows: readonly Blow[],
   knocks: readonly Knock[] = [],
+  falls: readonly Fall[] = [],
+  takes: readonly Take[] = [],
 ): string {
   const unsent = world.actors.map((a) => ({
     ...unsentOrders(a.kind === ADVENTURER, a.flag !== FLAG_NONE, world.programs[a.program]),
@@ -2702,8 +2765,14 @@ export function viewerMessage(
     beat: beat(world),
     blows,
     knocks,
+    falls,
+    takes,
   });
 }
+
+/** The viewer message for a tick that gave `events`: `viewerMessage` with everything from them. */
+export const tickMessage = (world: World, events: readonly WorldEvent[]): string =>
+  viewerMessage(world, blowsOf(events), knocksOf(events), fallsOf(events, world), takesOf(events));
 
 /**
  * The fields of a laid monster that never change from what `addMonster`
@@ -2761,11 +2830,13 @@ function withUnsent(saved: Saved, programs: Programs): Saved {
   return { ...saved, state: { ...state, actors: filled } };
 }
 
-/** A viewer message read: the world, and the blows and knockbacks of the tick that made it. */
+/** A viewer message read: the world, and the blows, knockbacks, falls and pickups of the tick that made it. */
 export interface Message {
   readonly world: World;
   readonly blows: readonly Blow[];
   readonly knocks: readonly Knock[];
+  readonly falls: readonly Fall[];
+  readonly takes: readonly Take[];
 }
 
 /**
@@ -2784,13 +2855,32 @@ export function readMessage(
   const data = parseJson(text);
   const saved = withUnsent(savedFrom(data), programs);
   const world = restoreSaved(saved, ground, programs, kinds, true);
-  const { blows, knocks } = data as Record<string, unknown>;
+  const { blows, knocks, falls, takes } = data as Record<string, unknown>;
   return {
     world,
     blows: Array.isArray(blows) ? blows.filter(isBlow) : [],
     knocks: Array.isArray(knocks) ? knocks.filter(isKnock) : [],
+    falls: Array.isArray(falls) ? falls.filter(isFall) : [],
+    takes: Array.isArray(takes) ? takes.filter(isTake) : [],
   };
 }
+
+const isDropKind = (raw: unknown): raw is DropKind => DROP_KINDS.includes(raw as DropKind);
+const isFall = (raw: unknown): raw is Fall => {
+  if (typeof raw !== "object" || raw === null) return false;
+  const { drop, x, y, kind, owner, name } = raw as Record<string, unknown>;
+  return (
+    [drop, x, y, owner].every(isInt32) &&
+    isDropKind(kind) &&
+    typeof name === "string" &&
+    name.length <= 200
+  );
+};
+const isTake = (raw: unknown): raw is Take => {
+  if (typeof raw !== "object" || raw === null) return false;
+  const { actor, drop, kind, owner } = raw as Record<string, unknown>;
+  return [actor, drop, owner].every(isInt32) && isDropKind(kind);
+};
 
 const isKnock = (raw: unknown): raw is Knock => {
   if (typeof raw !== "object" || raw === null) return false;
