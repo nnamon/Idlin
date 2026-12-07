@@ -525,36 +525,37 @@ describe("aboard", () => {
 });
 
 describe("thickness at landing size", () => {
-  // What is drawn at 40 px: the standing and walking drawings of every family at every hour, in
-  // the padded jack (which no hour of slice.md section 6 wears) under a bandana and under a helm,
-  // and the head aboard at each step with each crest.
-  const cases: [string, Shape[]][] = [];
-  for (const p of CARRYING)
-    for (const fam of [...FAMILIES, null]) {
-      for (const h of HOUR_LIST)
-        cases.push([`${p}, ${fam}, hour ${h}`, citizenShapes(p, kitAt(h, fam), h % 4)]);
-      for (const [level, weapon] of [
-        [10, 12],
-        [23, 25],
-      ] as const)
-        cases.push([
-          `${p}, ${fam}, jack at level ${level}`,
-          citizenShapes(p, { family: fam, ...stepsOf(level, 10, weapon) }, level % 4),
-        ]);
+  const long = process.env.IDLIN_LONG === "1";
+  const cases: [string, () => Shape[]][] = [];
+  for (const fam of [...FAMILIES, null]) {
+    for (const [index, p] of drawingsOf(fam).entries()) {
+      // Keep every family and pose in the gate, cycling through kits on poses other than stand.
+      for (const [hourIndex, h] of HOUR_LIST.entries()) {
+        if (long || p === "stand" || hourIndex === index % HOUR_LIST.length)
+          cases.push([`${p}, ${fam}, hour ${h}`, () => citizenShapes(p, kitAt(h, fam), h % 4)]);
+      }
+      // The hour kits omit the padded jack. Check it under a bandana and under a helm.
+      if (p === "stand" || (long && CARRYING.includes(p))) {
+        for (const [level, weapon] of [
+          [10, 12],
+          [23, 25],
+        ] as const)
+          cases.push([
+            `${p}, ${fam}, jack at level ${level}`,
+            () => citizenShapes(p, { family: fam, ...stepsOf(level, 10, weapon) }, level % 4),
+          ]);
+      }
     }
-  // Each family's blows and its hurt drawings at the three hours.
-  for (const fam of [...FAMILIES, null])
-    for (const p of drawingsOf(fam).filter((n) => !CARRYING.includes(n)))
-      for (const h of HOUR_LIST)
-        cases.push([`${p}, ${fam}, hour ${h}`, citizenShapes(p, kitAt(h, fam), h % 4)]);
+  }
   for (let step = 0; step < 3; step++)
     for (let crest = 0; crest < 4; crest++)
       cases.push([
         `aboard, step ${step}, crest ${crest}`,
-        assemble(ABOARD, { head: headgear(step as Step, crest) }),
+        () => assemble(ABOARD, { head: headgear(step as Step, crest) }),
       ]);
 
-  it.each(cases)("%s shows no colour under 2 px across", (_name, shapes) => {
+  it.each(cases)("%s shows no colour under 2 px across", (_name, buildShapes) => {
+    const shapes = buildShapes();
     const look = { palette: PALETTE };
     const thin = thinParts(
       laid(shapes, 40, CITIZEN_TALL, look),
