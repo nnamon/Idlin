@@ -79,15 +79,16 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   scale: { stills: [1], burst: 1, clip: [0, 1, 10] },
   // The citizen's model sheet (docs/art.md, section 5): the four families ready, each growing
   // from hour 1 to 100, the crests and the head aboard, every family at every step at 40 px
-  // beside the monsters, idle and walk, the blows and shots, one citizen at each size, the deck
-  // with fifteen named, fifteen fighting on a Medium landing, a hundred and fifty out, and the
-  // haul bundle, and a pole raised on its taker at 240 px and at 40 px. The crops are the 40 px
-  // rows, the fights, the bundles and the raised poles at three times, and the sizes, the deck
-  // and the crowd at two.
+  // beside the monsters, idle, walk and limp, each family's blow, one citizen at each size, the
+  // deck with fifteen named, fifteen fighting on a Medium landing, a hundred and fifty out, the
+  // haul bundle, a pole raised on its taker at 240 px and at 40 px, then twelve pages of each
+  // family's blows, walk and limp, and hurt drawings with `take`. The crops are the 40 px rows, the fights,
+  // the bundles and the raised poles at three times, and the sizes, the deck and the crowd at
+  // two.
   "model-sheets": {
-    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5, 12.5, 13.5],
+    stills: Array.from({ length: 26 }, (_, i) => i + 0.5),
     burst: 8.5,
-    clip: [0, 14, 2],
+    clip: [0, 26, 2],
     crops: {
       "growth-a-x3": [2, 80, 860, 900, 75, 3],
       "growth-b1-x3": [3, 50, 860, 920, 75, 3],
@@ -100,8 +101,10 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "rows-b-x3": [5, 950, 90, 950, 400, 3],
       "dull-a-x3": [5, 30, 590, 920, 300, 3],
       "dull-b-x3": [5, 950, 590, 950, 300, 3],
-      "blows-a-x3": [7, 60, 760, 920, 90, 3],
-      "blows-b-x3": [7, 960, 760, 920, 90, 3],
+      "blows-blade-x3": [7, 50, 350, 900, 75, 3],
+      "blows-maul-x3": [7, 1010, 350, 900, 75, 3],
+      "blows-spear-x3": [7, 50, 810, 900, 75, 3],
+      "blows-bow-x3": [7, 1010, 810, 900, 75, 3],
       "sizes-x2": [8, 60, 160, 1180, 420, 2],
       "deck-x2": [9, 560, 470, 800, 350, 2],
       "fight-left-x3": [10, 480, 370, 340, 520, 3],
@@ -113,6 +116,15 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "raise-b-x3": [14, 940, 130, 840, 460, 3],
       "raise-c-x3": [14, 140, 590, 820, 470, 3],
       "raise-d-x3": [14, 940, 590, 840, 470, 3],
+      // The 40 px row of each family page, in two halves, tall enough for the spear upright.
+      ...Object.fromEntries(
+        ["blows", "moving", "hurt"].flatMap((page, p) =>
+          ["blade", "maul", "spear", "bow"].flatMap((fam, f) => [
+            [`${page}-${fam}-a-x3`, [15 + p * 4 + f, 20, 920, 940, 95, 3] as const],
+            [`${page}-${fam}-b-x3`, [15 + p * 4 + f, 960, 920, 940, 95, 3] as const],
+          ]),
+        ),
+      ),
     },
   },
   // The place, tree and rock sheets: dens, piles, seams, the chest and shrines, wrecks, pines,

@@ -31,6 +31,7 @@ import {
   EYE_AT,
   EYE_R,
   ellipse,
+  FIST,
   type Foot,
   fist,
   HEAD,
@@ -126,20 +127,33 @@ export const CITIZEN_POSES = [
   "walkDown",
   "walkPassing",
   "walkUp",
+  "limpContact",
+  "limpPassing",
   "coil",
   "contact",
   "follow",
-  "guard",
-  "hit",
-  "stoop",
-  "down",
+  "backCoil",
+  "backContact",
+  "backFollow",
+  "maulLift",
+  "maulTop",
+  "maulContact",
+  "maulFollow",
+  "thrustCoil",
+  "thrustContact",
+  "thrustFollow",
   "draw",
   "loose",
+  "guard",
+  "hit",
+  "fall",
+  "stoop",
+  "down",
   "take",
 ] as const;
 export type CitizenPose = (typeof CITIZEN_POSES)[number];
 
-/** The idle and walk drawings, drawn for each family's carry. The rest take explicit hands. */
+/** The idle, walk and limp drawings: the weapon carried up, as each family carries it. */
 export const CARRYING: readonly CitizenPose[] = [
   "stand",
   "shift",
@@ -148,7 +162,82 @@ export const CARRYING: readonly CitizenPose[] = [
   "walkDown",
   "walkPassing",
   "walkUp",
+  "limpContact",
+  "limpPassing",
 ];
+
+/**
+ * Drawings every family has: the above, guard and the hurt ones drawn from its own carry, and
+ * `take`, the pickup, with the weapon low in the far hand.
+ */
+const SHARED: readonly CitizenPose[] = [
+  ...CARRYING,
+  "guard",
+  "hit",
+  "fall",
+  "stoop",
+  "down",
+  "take",
+];
+
+/** A blow's beats: the wind-up held, the drawing it lands on, the follow-through. */
+type Beat = "wind" | "strike" | "after";
+const BEAT: Partial<Record<CitizenPose, Beat>> = {
+  coil: "wind",
+  backCoil: "wind",
+  maulLift: "wind",
+  maulTop: "wind",
+  thrustCoil: "wind",
+  draw: "wind",
+  contact: "strike",
+  backContact: "strike",
+  maulContact: "strike",
+  thrustContact: "strike",
+  loose: "strike",
+  follow: "after",
+  backFollow: "after",
+  maulFollow: "after",
+  thrustFollow: "after",
+};
+
+/**
+ * Each family's own blow drawings (art.md, section 9): the blade's forehand and backhand, the
+ * maul's lift, top, contact and follow-through, the spear's thrust, the bow's draw and loose.
+ * Empty hands throw the blade's blows.
+ */
+const BLOWS: Readonly<Record<Family, readonly CitizenPose[]>> = {
+  blade: ["coil", "contact", "follow", "backCoil", "backContact", "backFollow"],
+  maul: ["maulLift", "maulTop", "maulContact", "maulFollow"],
+  spear: ["thrustCoil", "thrustContact", "thrustFollow"],
+  bow: ["draw", "loose"],
+};
+
+/** For each family, its drawing for each beat of a blow. */
+const BEATS: Readonly<Record<Family, Readonly<Record<Beat, CitizenPose>>>> = {
+  blade: { wind: "coil", strike: "contact", after: "follow" },
+  maul: { wind: "maulTop", strike: "maulContact", after: "maulFollow" },
+  spear: { wind: "thrustCoil", strike: "thrustContact", after: "thrustFollow" },
+  bow: { wind: "draw", strike: "loose", after: "loose" },
+};
+
+/** The drawings a family has on the sheet. */
+export const drawingsOf = (family: Family | null): readonly CitizenPose[] => [
+  ...SHARED,
+  ...BLOWS[family ?? "blade"],
+];
+
+/**
+ * The drawing a family shows for a pose name: its own, or for another family's blow, its own
+ * drawing of the same beat, so a maul asked for `contact` lands on `maulContact` and never on
+ * the blade's arc.
+ */
+export function drawingFor(name: CitizenPose, family: Family | null): CitizenPose {
+  const fam = family ?? "blade";
+  if (SHARED.includes(name) || BLOWS[fam].includes(name)) return name;
+  const beat = BEAT[name];
+  if (!beat) throw new Error(`citizen ${name}: neither a drawing every family has nor a blow`);
+  return BEATS[fam][beat];
+}
 
 /** Where a family's hands and weapon go, in the body's frame from the shoulder line's middle. */
 interface Carry {
@@ -188,10 +277,16 @@ interface Frame {
   readonly footF: Foot;
   /** The cape's sweep back, 0 hanging. */
   readonly sweep: number;
-  /** For a carrying drawing, how it moves the family's carry. */
+  /** For a drawing from the family's carry, how it moves the carry. */
   readonly nudge?: Nudge;
-  /** For the others: the hands, absolutely, and the weapon's turn. */
+  /** The same for one family, where it differs. */
+  readonly by?: Partial<Record<Family, Nudge>>;
+  /** For a blow: the near hand, absolutely, the far hand, and the weapon's turn. */
   readonly hands?: readonly [handN: P, handF: P, turn: number];
+  /** The weapon's turn for one family, where it differs from the one in `hands`. */
+  readonly turnBy?: Partial<Record<Family, number>>;
+  /** Two-handed: the far hand on the haft this far down from the near one, instead of handF. */
+  readonly grip?: number;
   readonly mood?: "set" | "hurt";
   readonly shadow?: readonly [number, number, number, number];
   readonly lying?: boolean;
@@ -200,6 +295,8 @@ interface Frame {
 /** The walk tips the body 10 degrees. */
 const WALK = (10 * Math.PI) / 180;
 
+// The hips are given for a crotch at 108 (placeFrame moves them to 110). A planted foot's ankle
+// is 12 off the ground; building the sheet throws if a foot can't reach where its frame puts it.
 const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
   // Upright, knees all but straight, feet a head apart with the lead foot forward.
   stand: { hip: [0, -108], lean: 0, footN: [33, -12, 0], footF: [-27, -12, 0], sweep: 0 },
@@ -223,118 +320,221 @@ const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
     sweep: 0,
     nudge: [[2, 7], [2, -2], 0.1],
   },
-  // One step in four drawings, the body tipped 10 degrees, both legs in full below the hem. On
-  // contact the feet are 8 px apart at 40 px.
+  // One stride in four drawings, the body tipped 10 degrees. Contact: both legs long, the heel
+  // down a stride ahead (16 px at 40 px) and the rear foot pushing off its toe, the body 2 px
+  // low.
   walkContact: {
-    hip: [6, -102],
-    lean: WALK,
-    footN: [52, -12, -0.25],
-    footF: [-38, -15, 0.35],
+    hip: [4, -99],
+    lean: 0.2,
+    footN: [62, -12, -0.35],
+    footF: [-41, -14, 0.51],
     sweep: 0.35,
-    nudge: [[0, 0], [0, 0], 0],
+    nudge: [[-3, 3], [-12, -1], 0.05],
   },
+  // Down: the front foot flat and its knee taking the weight, the rear heel coming up.
   walkDown: {
-    hip: [6, -97],
-    lean: WALK,
-    footN: [26, -12, 0],
-    footF: [-24, -22, 0.6],
+    hip: [4, -95],
+    lean: 0.15,
+    footN: [34, -12, -0.05],
+    footF: [-29, -20, 0.69],
     sweep: 0.42,
-    nudge: [[0, 3], [-2, 2], 0],
+    nudge: [[-2, 2], [-6, 1], 0.02],
   },
+  // Passing: the body at full height over the planted foot, the swing knee lifted.
   walkPassing: {
-    hip: [6, -106],
+    hip: [10, -106],
     lean: WALK,
     footN: [12, -12, 0],
-    footF: [8, -36, 0.5],
+    footF: [2, -40, 0.5],
     sweep: 0.3,
-    nudge: [[0, -1], [6, 0], 0],
+    nudge: [[0, -1], [4, 0], 0],
   },
+  // Up: high off the rear toe, the swing foot reaching forward.
   walkUp: {
-    hip: [8, -109],
-    lean: WALK,
-    footN: [-8, -14, 0.25],
-    footF: [40, -18, -0.1],
+    hip: [14, -105],
+    lean: 0.19,
+    footN: [-12, -22, 0.48],
+    footF: [43, -23, -0.27],
     sweep: 0.36,
-    nudge: [[0, -3], [4, -2], 0],
+    nudge: [[-2, -3], [5, -1], -0.01],
   },
-  coil: {
-    hip: [-6, -100],
-    lean: -0.25,
-    tilt: 0.08,
-    footN: [40, -12, 0],
-    footF: [-40, -12, 0],
-    sweep: 0.15,
-    hands: [[-36, -214], [34, -150], -0.85],
-    mood: "set",
-  },
-  contact: {
-    hip: [16, -96],
-    lean: 0.42,
-    tilt: -0.1,
-    footN: [66, -12, 0],
-    footF: [-46, -14, 0.3],
-    sweep: 0.5,
-    hands: [[96, -132], [-18, -122], 1.6],
-    mood: "set",
-  },
-  follow: {
-    hip: [28, -92],
-    lean: 0.6,
-    tilt: -0.2,
-    footN: [70, -12, 0],
-    footF: [-44, -32, 0.6],
-    sweep: 0.6,
-    hands: [[100, -76], [-26, -132], 2.3],
-    mood: "set",
-  },
-  guard: {
-    hip: [0, -101],
-    lean: -0.05,
-    footN: [38, -12, 0],
-    footF: [-36, -12, 0],
-    sweep: 0.05,
-    hands: [[46, -150], [28, -138], 0.95],
-    mood: "set",
-  },
-  hit: {
-    hip: [-18, -104],
-    lean: -0.42,
-    tilt: -0.3,
-    footN: [30, -30, -0.3],
-    footF: [-30, -12, 0],
+  // The limp under 30% of life: a short step onto the good leg, hunched over the hurt side with
+  // the head up and the weapon still up; then the bad leg dragged through on its toe.
+  limpContact: {
+    hip: [9, -102],
+    lean: 0.2,
+    tilt: -0.19,
+    footN: [48, -12, -0.11],
+    footF: [-32, -17, 0.5],
     sweep: 0.2,
-    hands: [[40, -186], [-86, -176], 2.6],
-    mood: "hurt",
+    nudge: [[-1, 10], [-10, 2], 0.05],
   },
-  stoop: {
-    hip: [-8, -84],
-    lean: 1.0,
-    tilt: -0.15,
-    footN: [30, -12, 0],
-    footF: [-30, -12, 0],
+  limpPassing: {
+    hip: [17, -97],
+    lean: 0.19,
+    tilt: -0.25,
+    footN: [36, -12, -0.09],
+    footF: [-25, -25, 0.73],
+    sweep: 0.15,
+    nudge: [[-2, 2], [1, -1], 0.1],
+  },
+
+  // The blade's forehand. Coil: the spine back 16 degrees, the blade raised over the head from
+  // a hand in front of the brow, the shield up in front.
+  coil: {
+    hip: [-11, -101],
+    lean: -0.28,
+    tilt: 0.04,
+    footN: [39, -12, 0.08],
+    footF: [-40, -12, 0.17],
+    sweep: 0.15,
+    hands: [[29, -251], [44, -155], -0.2],
+    mood: "set",
+  },
+  // Contact: a lunge, the rear leg straight, the chest thrown forward, the head up and the
+  // blade at full reach.
+  contact: {
+    hip: [20, -102],
+    lean: 0.3,
+    tilt: -0.23,
+    footN: [65, -12, -0.03],
+    footF: [-24, -13, 0.29],
+    sweep: 0.5,
+    hands: [[130, -166], [-10, -147], 1.53],
+    mood: "set",
+  },
+  // Follow: the blade carried down past the target, the rear foot dragged onto its toe.
+  follow: {
+    hip: [20, -102],
+    lean: 0.38,
+    tilt: -0.37,
+    footN: [73, -12, 0],
+    footF: [-33, -18, 0.5],
+    sweep: 0.6,
+    hands: [[99, -106], [-23, -130], 1.9],
+    mood: "set",
+  },
+  // The backhand: the blade drawn across to the far hip under the raised shield, swung out
+  // level, and carried on up.
+  backCoil: {
+    hip: [0, -102],
+    lean: -0.28,
+    tilt: -0.01,
+    footN: [34, -12, 0.07],
+    footF: [-39, -12, 0.01],
     sweep: 0.1,
-    hands: [[70, -30], [94, -24], 1.72],
-    shadow: [-50, 120, 52, 20],
+    hands: [[-34, -120], [21, -173], -2.25],
+    mood: "set",
   },
-  down: {
-    hip: [10, -22],
-    lean: -1.52,
-    tilt: -0.1,
-    footN: [112, -14, -1.45],
-    footF: [104, -24, -1.4],
-    sweep: 0,
-    hands: [[-28, -18], [-56, -26], 1.6],
-    mood: "hurt",
-    shadow: [-140, 132, 36, 12],
-    lying: true,
+  backContact: {
+    hip: [22, -100],
+    lean: 0.28,
+    tilt: -0.2,
+    footN: [72, -12, 0],
+    footF: [-32, -14, 0.2],
+    sweep: 0.45,
+    hands: [[120, -176], [-20, -128], 1.2],
+    mood: "set",
   },
-  draw: {
-    hip: [0, -106],
-    lean: -0.02,
+  backFollow: {
+    hip: [20, -101],
+    lean: 0.21,
+    tilt: -0.36,
+    footN: [79, -12, 0.07],
+    footF: [-33, -15, 0.51],
+    sweep: 0.55,
+    hands: [[93, -230], [-32, -131], 0.52],
+    mood: "set",
+  },
+
+  // The maul in both hands: swung low to the rear with the spine back, raised over the head in
+  // front, brought down, and carried on toward the ground.
+  maulLift: {
+    hip: [-6, -101],
+    lean: -0.28,
     footN: [40, -12, 0],
-    footF: [-30, -12, 0],
+    footF: [-40, -12, 0.05],
+    sweep: 0.1,
+    hands: [[-36, -128], [0, 0], -2.1],
+    grip: 30,
+    mood: "set",
+  },
+  maulTop: {
+    hip: [-4, -101],
+    lean: 0.13,
+    tilt: -0.07,
+    footN: [39, -12, -0.03],
+    footF: [-34, -12, 0.04],
+    sweep: 0.15,
+    hands: [[67, -182], [6, -8], 0.66],
+    grip: 20,
+    mood: "set",
+  },
+  maulContact: {
+    hip: [15, -104],
+    lean: 0.28,
+    tilt: -0.33,
+    footN: [65, -12, 0.07],
+    footF: [-16, -12, 0.36],
+    sweep: 0.5,
+    hands: [[95, -137], [9, 0], 1.8],
+    grip: 34,
+    mood: "set",
+  },
+  maulFollow: {
+    hip: [24, -101],
+    lean: 0.35,
+    tilt: -0.26,
+    footN: [76, -12, 0.09],
+    footF: [-33, -19, 0.5],
+    sweep: 0.6,
+    hands: [[78, -105], [-11, -10], 2.02],
+    grip: 34,
+    mood: "set",
+  },
+
+  // The spear in both hands: drawn back level, thrust at full reach off a lunge, recovered.
+  thrustCoil: {
+    hip: [-12, -101],
+    lean: -0.27,
+    footN: [37, -12, -0.08],
+    footF: [-38, -12, 0.09],
+    sweep: 0.1,
+    hands: [[-3, -126], [16, 9], 1.54],
+    grip: 54,
+    mood: "set",
+  },
+  thrustContact: {
+    hip: [22, -101],
+    lean: 0.29,
+    tilt: -0.23,
+    footN: [77, -12, -0.06],
+    footF: [-33, -17, 0.21],
+    sweep: 0.5,
+    hands: [[137, -148], [-2, -6], 1.58],
+    grip: 70,
+    mood: "set",
+  },
+  thrustFollow: {
+    hip: [15, -96],
+    lean: 0.21,
+    tilt: 0.1,
+    footN: [77, -12, 0.02],
+    footF: [-43, -12, 0.47],
+    sweep: 0.4,
+    hands: [[110, -136], [1, -14], 1.63],
+    grip: 66,
+    mood: "set",
+  },
+
+  // The bow: drawn to the cheek, and loosed.
+  draw: {
+    hip: [-4, -106],
+    lean: 0.03,
+    footN: [29, -12, -0.15],
+    footF: [-35, -12, 0.11],
     sweep: 0.05,
-    hands: [[100, -176], [18, -188], 0],
+    hands: [[126, -164], [15, -172], 0.1],
     mood: "set",
   },
   loose: {
@@ -346,26 +546,97 @@ const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
     hands: [[100, -176], [-50, -204], 0],
     mood: "set",
   },
+
+  // Guard, after any blow: the family's carry from a wider stance, the weapon a little forward.
+  guard: {
+    hip: [-2, -99],
+    lean: 0.07,
+    footN: [45, -12, -0.01],
+    footF: [-35, -12, -0.01],
+    sweep: 0.05,
+    nudge: [[6, -5], [8, -11], 0.09],
+    mood: "set",
+  },
+  // Struck: thrown back off the lead foot, the arms flung, the weapon still held.
+  hit: {
+    hip: [-21, -99],
+    lean: -0.29,
+    tilt: -0.37,
+    footN: [32, -25, -0.41],
+    footF: [-34, -12, -0.04],
+    sweep: 0.18,
+    nudge: [[0, -19], [-29, -33], -0.35],
+    by: { spear: [[10, -12], [-22, -32], 0.89], bow: [[-1, 8], [9, -5], 0.32] },
+    mood: "hurt",
+  },
+  // Falling the way it was struck, between hit and down.
+  fall: {
+    hip: [-40, -74],
+    lean: -0.92,
+    tilt: -0.31,
+    footN: [43, -31, -0.55],
+    footF: [-17, -12, 0.1],
+    sweep: 0.1,
+    nudge: [[-2, -28], [-4, -34], -0.32],
+    mood: "hurt",
+    shadow: [-120, 70, 44, 16],
+  },
+  // Hurt and standing: bent over the wound with the far hand at its side, the head up and the
+  // weapon still forward, never leant on.
+  stoop: {
+    hip: [-1, -101],
+    lean: 0.2,
+    tilt: -0.34,
+    footN: [35, -12, 0.06],
+    footF: [-30, -12, 0.17],
+    sweep: 0.1,
+    nudge: [[10, 21], [-20, -11], 0.48],
+    by: { spear: [[9, 7], [-19, -10], 1.12], bow: [[-1, 6], [1, 7], 0.2] },
+  },
+  // Lying on its back, the weapon on the ground by it. Lifted onto the ground as drawn.
+  down: {
+    hip: [5, -30],
+    lean: -1.54,
+    tilt: -0.3,
+    footN: [103, -44, -1.44],
+    footF: [92, -36, -1.43],
+    sweep: 0,
+    nudge: [[-43, 0], [4, 0], -0.38],
+    by: {
+      maul: [[-10, 6], [10, 6], -1],
+      spear: [[-74, 6], [10, 6], 0],
+      bow: [[-63, 6], [10, 6], 0],
+    },
+    mood: "hurt",
+    shadow: [-140, 132, 36, 12],
+    lying: true,
+  },
   // A pickup (docs/art.md, section 10, Loot, rule 7): bent a little at the waist toward the drop
   // with the back straight and the head up, so it does not read as `stoop`; the near arm out and
-  // down to the drop, the weapon held low in the far hand.
+  // down to the drop, the weapon held low in the far hand. The blade and the bow hang point down;
+  // the maul and the spear are too long for that and trail up behind, the spear's butt clear of
+  // the ground.
   take: {
-    hip: [6, -98],
+    hip: [8, -102],
     lean: 0.5,
     tilt: -0.45,
-    footN: [56, -12, 0],
-    footF: [-34, -14, 0.3],
-    sweep: 0.3,
+    footN: [52, -12, 0],
+    footF: [-36, -14, 0.3],
+    sweep: 0.2,
     hands: [[104, -44], [-6, -84], 2.4],
+    turnBy: { maul: -0.7, spear: -0.7, bow: 2.6 },
   },
 };
 
 /** On `take` the weapon is in the far hand, and the near hand is the one that reaches. */
 const REACHES: ReadonlySet<CitizenPose> = new Set(["take"]);
 
-/** The bow's drawing for each pose: drawn with an arrow on `draw`, loosed on `loose`. */
+/**
+ * The bow's drawing for each pose: drawn with an arrow on `draw`, loosed on `loose`, and loosed
+ * too when dropped on `down`, its arrow gone.
+ */
 const bowDrawing = (p: CitizenPose): "ready" | "drawn" | "loosed" =>
-  p === "draw" ? "drawn" : p === "loose" ? "loosed" : "ready";
+  p === "draw" ? "drawn" : p === "loose" || p === "down" ? "loosed" : "ready";
 
 /** The nock, where the string hand holds the arrow, in the bow's units for each drawing. */
 const NOCK: Readonly<Record<"ready" | "drawn" | "loosed", P>> = {
@@ -380,6 +651,10 @@ interface Placed {
   /** Where the far fist goes on a weapon held in both hands or on the bow's string. */
   readonly grip: P | null;
 }
+
+/** A drawing's joints, for measuring a stance. */
+export const citizenJoints = (name: CitizenPose, family: Family | null, coat: Coat): Joints =>
+  placeFrame(drawingFor(name, family), family, coat).j;
 
 /** The joints of a frame for a family, the weapon's turn and the far fist's place. */
 function placeFrame(name: CitizenPose, family: Family | null, coat: Coat): Placed {
@@ -398,13 +673,20 @@ function placeFrame(name: CitizenPose, family: Family | null, coat: Coat): Place
   let grip: P | null = null;
   if (f.hands) {
     [handN, handF, turn] = f.hands;
+    turn = f.turnBy?.[fam] ?? turn;
     if (family === "bow" && (name === "draw" || name === "loose"))
       grip = name === "draw" ? handF : null;
+    else if (family && f.grip) {
+      handF = sub(handN, mul(dirOf(turn), f.grip));
+      grip = handF;
+    }
   } else {
-    const [dn, df, dt] = f.nudge ?? [[0, 0], [0, 0], 0];
+    const [dn, df, dt] = f.by?.[fam] ?? f.nudge ?? [[0, 0], [0, 0], 0];
     handN = body(c.n[0] + dn[0], c.n[1] + dn[1]);
     turn = c.turn + c.follows * f.lean + dt;
-    if (family && c.both) {
+    // Lying, the far hand has let go and lies by its side.
+    if (f.lying) handF = body(c.f[0] + df[0], c.f[1] + df[1]);
+    else if (family && c.both) {
       handF = sub(handN, mul(dirOf(turn), c.both));
       grip = handF;
     } else if (family === "bow") {
@@ -418,9 +700,23 @@ function placeFrame(name: CitizenPose, family: Family | null, coat: Coat): Place
   }
   const shoulderOut = (CUTS[coat].shoulder * HEAD_W) / 2;
   const j = joints(hip, f.lean, f.tilt ?? 0, f.footN, f.footF, handN, handF, shoulderOut);
+  // A foot short of where its frame puts it floats, and a fist short of the haft holds air.
+  const gap = (a: P, b: P): number => Math.hypot(a[0] - b[0], a[1] - b[1]);
+  const where = `citizen ${name}, ${family ?? "empty hands"}, coat ${coat}`;
+  const nearShort = gap(j.ankleN, [f.footN[0], f.footN[1]]);
+  const farShort = gap(j.ankleF, [f.footF[0], f.footF[1]]);
+  if (nearShort > 1) unreachable(`${where}: the near foot stops ${nearShort.toFixed(1)} short`);
+  if (farShort > 1) unreachable(`${where}: the far foot stops ${farShort.toFixed(1)} short`);
+  // A fist within most of its own width of the haft or string still closes on it.
+  if (grip && gap(j.handF, grip) > FIST * 0.8)
+    unreachable(`${where}: the far hand stops ${gap(j.handF, grip).toFixed(1)} short of the grip`);
   // The hands as the arms reach them.
   if (grip) grip = j.handF;
   return { j, turn, grip };
+}
+
+function unreachable(m: string): never {
+  throw new Error(m);
 }
 
 /** Where the mark sits on the surcoat's chest, in the body's frame from the hips. */
@@ -460,12 +756,17 @@ function makePose(name: CitizenPose, family: Family | null, coat: Coat): Pose {
     mark: { ...at(inBody(j, j.hip, MARK_AT[0], MARK_AT[1])), turn: f.lean, after: "belt" },
     back: {
       ...at(inBody(j, j.sC, QUIVER_AT[0], QUIVER_AT[1])),
-      turn: f.lean - 0.4,
+      // Falling, it lies along the back rather than standing off it.
+      turn: f.lean - (name === "fall" ? 0 : 0.4),
       after: "capeShadeBack",
     },
     // Over the tunic's back and under the far shoulder, the head and the near arm, so the bundle
     // stands out of the back's line.
-    pack: { ...at(inBody(j, j.sC, PACK_AT[0], PACK_AT[1])), turn: f.lean, after: "tunicHem" },
+    pack: f.lying
+      ? // Lying, the bundle is set down beyond its head, upright; citizenShapes stands it on the
+        // ground by the sack's own foot, at any fill.
+        { x: j.head[0] - 40, y: 0, turn: 0, after: "shadowBack" }
+      : { ...at(inBody(j, j.sC, PACK_AT[0], PACK_AT[1])), turn: f.lean, after: "tunicHem" },
   };
   return { shapes, anchors };
 }
@@ -481,21 +782,21 @@ type Sheet = Readonly<Record<Coat, Readonly<Record<string, Pose>>>>;
 
 const key = (name: CitizenPose, family: Family | null): string => `${name}:${family ?? ""}`;
 
-/** Every drawing on the sheet: each coat is one kind, holding every pose for every family. */
+/** Every drawing on the sheet: each coat is one kind, holding each family's drawings. */
 export const CITIZEN: Sheet = Object.fromEntries(
   COATS.map((coat) => {
     const poses: Record<string, Pose> = {};
-    for (const name of CITIZEN_POSES)
-      for (const family of [...FAMILIES, null])
+    for (const family of [...FAMILIES, null])
+      for (const name of drawingsOf(family))
         poses[key(name, family)] = makePose(name, family, coat);
     checkKind(`citizen in coat ${coat}`, poses);
     return [coat, poses];
   }),
 ) as unknown as Sheet;
 
-/** A body's pose. */
+/** A body's pose: the family's own drawing for the name (drawingFor). */
 export function citizenPose(name: CitizenPose, family: Family | null, coat: Coat): Pose {
-  return CITIZEN[coat][key(name, family)] as Pose;
+  return CITIZEN[coat][key(drawingFor(name, family), family)] as Pose;
 }
 
 // ---------------------------------------------------------------- the head
@@ -1579,12 +1880,12 @@ export function citizenShapes(
   mark = 0,
   haul: Haul = NO_HAUL,
 ): Shape[] {
-  const p = citizenPose(name, k.family, k.coat);
+  const own = drawingFor(name, k.family);
+  const p = citizenPose(own, k.family, k.coat);
   const mood = p.anchors.face?.drawing as keyof typeof EXPRESSIONS | undefined;
   const parts: Record<string, readonly Shape[] | undefined> = {
     face: EXPRESSIONS[mood ?? "calm"].shapes,
     head: headgear(k.head, crestId),
-    pack: bundleShapes(haul),
   };
   const anchors: Record<string, Anchor | undefined> = { ...p.anchors };
   const fam = k.family;
@@ -1599,19 +1900,50 @@ export function citizenShapes(
   if (fam === "bow") parts.back = quiver(k.base);
   if (fam) {
     const drawings = WEAPONS[fam][k.base] as Readonly<Record<string, Pose>>;
-    const which = fam === "bow" ? bowDrawing(name) : "held";
+    const which = fam === "bow" ? bowDrawing(own) : "held";
     parts.hand = (drawings[which] ?? drawings.held)?.shapes;
     if (fam === "spear") {
-      // The spear slides in the hand so its butt, corners and all, is never under the feet.
+      // The spear slides in the hand so its butt, corners and all, is never under the feet. On
+      // the move it is carried with the butt 4 px off the ground at 40 px, not planted like a staff.
       const a = p.anchors.hand as Anchor;
       const d = dirOf(a.turn);
       const butt = a.y - d[1] * SPEAR_BUTT + 6 * Math.abs(d[0]);
-      const lift = Math.max(0, butt) / Math.max(0.2, -d[1]);
+      const clear = own.startsWith("walk") || own.startsWith("limp") ? 24 : 0;
+      const lift = Math.max(0, butt + clear) / Math.max(0.2, -d[1]);
       anchors.hand = { ...a, x: a.x + d[0] * lift, y: a.y + d[1] * lift };
     }
     if (p.anchors.grip?.drawing === "held") parts.grip = farFist(k.coat);
   }
-  return assemble(p, parts, anchors);
+  // Lying, the drawing with its kit is lifted until nothing is under the line of the feet: what
+  // lies on the ground is its back, its cape and its weapon.
+  const lift = own === "down" ? lowest(assemble(p, parts, anchors)) : 0;
+  const pose = lift > 0 ? lifted(p, lift) : p;
+  if (lift > 0)
+    for (const [n, a] of Object.entries(anchors))
+      if (a && n !== "pack") anchors[n] = { ...a, y: a.y - lift };
+  // Set down, the bundle stands on the ground whatever its size.
+  const pack = bundleShapes(haul);
+  if (own === "down" && anchors.pack) anchors.pack = { ...anchors.pack, y: -lowest(pack) };
+  return assemble(pose, { ...parts, pack }, anchors);
+}
+
+/** How far below the line of the feet a drawing reaches, its shadow aside. */
+function lowest(shapes: readonly Shape[]): number {
+  let y = 0;
+  for (const s of shapes)
+    if (s.role !== "shadow")
+      for (let i = 1; i < s.pts.length; i += 2) y = Math.max(y, s.pts[i] as number);
+  return y;
+}
+
+/** A pose's body raised by `dy`, its shadow left on the ground. */
+function lifted(p: Pose, dy: number): Pose {
+  return {
+    anchors: p.anchors,
+    shapes: p.shapes.map((s) =>
+      s.role === "shadow" ? s : { ...s, pts: s.pts.map((v, i) => (i % 2 ? v - dy : v)) },
+    ),
+  };
 }
 
 /**
@@ -1665,15 +1997,17 @@ export function drawSheetCitizen(
   haul: Haul = NO_HAUL,
 ): void {
   const look: Look = { palette: citizenPalette(who.cloak, who.hood, who.id), black, washes: true };
+  // Two names for one drawing are one drawing: the same shapes and the same pen.
+  const own = drawingFor(name, k.family);
   drawPose(
     d,
-    cachedShapes(name, k, who.hat, who.id % 4, haul),
+    cachedShapes(own, k, who.hat, who.id % 4, haul),
     x,
     y,
     px,
     CITIZEN_TALL,
     face,
-    seedOf(who.id, name),
+    seedOf(who.id, own),
     look,
   );
 }

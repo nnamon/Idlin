@@ -9,9 +9,12 @@ import {
   type CitizenPose,
   COATS,
   COLLAR_DEEP,
+  citizenJoints,
   citizenPalette,
   citizenPose,
   citizenShapes,
+  drawingFor,
+  drawingsOf,
   drawSheetCitizen,
   FAMILIES,
   type Family,
@@ -41,11 +44,18 @@ const UNIT40 = CITIZEN_TALL / 40;
 const PALETTE = citizenPalette(0x3a6ea8, 0xb0503a, 1);
 
 /** The weapon's drawing a pose holds, as citizenShapes picks it. */
-function weaponOf(name: CitizenPose, k: Kit): readonly Shape[] {
+function weaponOf(asked: CitizenPose, k: Kit): readonly Shape[] {
   if (!k.family) return [];
+  const name = drawingFor(asked, k.family);
   const d = WEAPONS[k.family][k.base] as Readonly<Record<string, { shapes: readonly Shape[] }>>;
   const which =
-    k.family !== "bow" ? "held" : name === "draw" ? "drawn" : name === "loose" ? "loosed" : "ready";
+    k.family !== "bow"
+      ? "held"
+      : name === "draw"
+        ? "drawn"
+        : name === "loose" || name === "down"
+          ? "loosed"
+          : "ready";
   return (d[which] ?? d.held)?.shapes ?? [];
 }
 
@@ -66,10 +76,79 @@ function split(name: CitizenPose, k: Kit, crest = 0) {
 const ys = (s: Shape): number[] => s.pts.filter((_, i) => i % 2 === 1);
 
 describe("the citizen's sheet", () => {
-  it("holds every pose for every family in each coat, with the same shapes and point counts", () => {
+  it("holds each family's drawings in each coat, with the same shapes and point counts", () => {
+    const all = [...FAMILIES, null].reduce((n, f) => n + drawingsOf(f).length, 0);
     for (const coat of COATS) {
-      expect(Object.keys(CITIZEN[coat]).length).toBe(CITIZEN_POSES.length * (FAMILIES.length + 1));
+      expect(Object.keys(CITIZEN[coat]).length).toBe(all);
       expect(() => checkKind(`citizen coat ${coat}`, CITIZEN[coat])).not.toThrow();
+    }
+  });
+
+  it("gives each family its own blow, and its own drawing for another family's", () => {
+    expect(drawingFor("contact", "maul")).toBe("maulContact");
+    expect(drawingFor("coil", "spear")).toBe("thrustCoil");
+    expect(drawingFor("coil", "bow")).toBe("draw");
+    expect(drawingFor("maulTop", "blade")).toBe("coil");
+    expect(drawingFor("backFollow", "spear")).toBe("thrustFollow");
+    expect(drawingFor("contact", null)).toBe("contact");
+    for (const fam of [...FAMILIES, null]) expect(drawingFor("take", fam)).toBe("take");
+    // A name that is neither shared nor a blow names itself in the error.
+    expect(() => drawingFor("wave" as CitizenPose, "maul")).toThrow(/citizen wave/);
+    for (const p of CITIZEN_POSES)
+      for (const fam of [...FAMILIES, null])
+        expect(drawingsOf(fam), `${p} ${fam}`).toContain(drawingFor(p, fam));
+    // The maul and the spear land with both hands on the haft; the blade's far hand is free.
+    const blade = citizenPose("contact", "blade", 2).anchors;
+    expect(blade.grip?.drawing).not.toBe("held");
+    for (const fam of ["maul", "spear"] as const) {
+      const own = citizenPose("contact", fam, 2).anchors;
+      expect(own.grip?.drawing, fam).toBe("held");
+    }
+    // The maul comes down well below where the blade's swing lands.
+    const maul = citizenPose("contact", "maul", 2).anchors;
+    expect((maul.hand?.y ?? 0) - (blade.hand?.y ?? 0)).toBeGreaterThan(20);
+  });
+
+  it("coils back 15 degrees or more before a blade, maul or spear blow", () => {
+    for (const p of ["coil", "backCoil", "maulLift", "thrustCoil"] as const) {
+      const fam = p === "maulLift" ? "maul" : p === "thrustCoil" ? "spear" : "blade";
+      expect(citizenJoints(p, fam, 2).lean, p).toBeLessThanOrEqual((-15 * Math.PI) / 180);
+    }
+  });
+
+  it("lunges into a blow: the rear leg straight, the crotch high, the chest thrown 25 degrees at most", () => {
+    const angle = (a: readonly number[], b: readonly number[], c: readonly number[]): number => {
+      const u = [(a[0] as number) - (b[0] as number), (a[1] as number) - (b[1] as number)];
+      const v = [(c[0] as number) - (b[0] as number), (c[1] as number) - (b[1] as number)];
+      const cos =
+        ((u[0] as number) * (v[0] as number) + (u[1] as number) * (v[1] as number)) /
+        (Math.hypot(u[0] as number, u[1] as number) * Math.hypot(v[0] as number, v[1] as number));
+      return (Math.acos(Math.max(-1, Math.min(1, cos))) * 180) / Math.PI;
+    };
+    const strikes = ["contact", "follow", "backContact", "backFollow"] as const;
+    for (const fam of FAMILIES)
+      for (const p of strikes) {
+        const name = drawingFor(p, fam);
+        if (name === "loose") continue;
+        const j = citizenJoints(name, fam, 2);
+        const rear = j.ankleF[0] < j.ankleN[0] ? "F" : "N";
+        const knee =
+          rear === "F" ? angle(j.hipF, j.kneeF, j.ankleF) : angle(j.hipN, j.kneeN, j.ankleN);
+        expect(knee, `${name} ${fam}: rear knee`).toBeGreaterThanOrEqual(155);
+        expect(-j.hip[1], `${name} ${fam}: crotch`).toBeGreaterThanOrEqual(96);
+        expect((j.lean * 180) / Math.PI, `${name} ${fam}: lean`).toBeLessThanOrEqual(25);
+      }
+  });
+
+  it("strides on the walk: the feet a stride apart on contact, the swing knee lifted on passing", () => {
+    for (const coat of COATS) {
+      const c = citizenJoints("walkContact", "blade", coat);
+      expect(Math.abs(c.ankleN[0] - c.ankleF[0]), `coat ${coat}`).toBeGreaterThanOrEqual(
+        15 * UNIT40,
+      );
+      const p = citizenJoints("walkPassing", "blade", coat);
+      expect(-p.ankleF[1], `coat ${coat}`).toBeGreaterThanOrEqual(36);
+      expect(p.kneeF[0], `coat ${coat}`).toBeGreaterThan(p.hipF[0]);
     }
   });
 
@@ -120,9 +199,15 @@ describe("the citizen's sheet", () => {
     }
   });
 
-  it("tips 10 degrees into the walk", () => {
-    for (const p of ["walkContact", "walkDown", "walkPassing", "walkUp"] as const)
-      expect(citizenPose(p, "blade", 0).anchors.mark?.turn).toBeCloseTo((10 * Math.PI) / 180, 5);
+  it("tips 10 degrees into the walk, rocking a degree or two through the stride", () => {
+    const deg = (["walkContact", "walkDown", "walkPassing", "walkUp"] as const).map(
+      (p) => ((citizenPose(p, "blade", 0).anchors.mark?.turn ?? 0) * 180) / Math.PI,
+    );
+    for (const d of deg) {
+      expect(d).toBeGreaterThanOrEqual(8);
+      expect(d).toBeLessThanOrEqual(12);
+    }
+    expect(Math.abs(deg.reduce((a, b) => a + b, 0) / deg.length - 10)).toBeLessThan(1);
     expect(citizenPose("stand", "blade", 0).anchors.mark?.turn).toBe(0);
   });
 
@@ -139,13 +224,30 @@ describe("the citizen's sheet", () => {
     }
   });
 
-  it("draws nothing under the line of the feet but the shadow, standing and walking", () => {
-    for (const p of CARRYING)
-      for (const fam of [...FAMILIES, null])
+  it("draws nothing under the line of the feet but the shadow, in any drawing, kit or haul", () => {
+    const under: string[] = [];
+    for (const fam of [...FAMILIES, null])
+      for (const p of drawingsOf(fam))
         for (const h of HOUR_LIST)
-          for (const s of citizenShapes(p, kitAt(h, fam)))
-            if (s.role !== "shadow")
-              expect(Math.max(...ys(s)), `${p} ${fam} ${h} ${s.name}`).toBeLessThanOrEqual(0.5);
+          for (const crest of [0, 2])
+            for (const haul of [NO_HAUL, { fill: 2, pennants: [2, 3] } as Haul])
+              for (const s of citizenShapes(p, kitAt(h, fam), crest, 0, haul))
+                if (s.role !== "shadow" && Math.max(...ys(s)) > 0.5)
+                  under.push(
+                    `${p} ${fam} ${h} crest ${crest} ${s.name}: ${Math.max(...ys(s)).toFixed(1)}`,
+                  );
+    expect(under).toEqual([]);
+  });
+
+  it("lies on the ground when down, its bundle set down beside it", () => {
+    for (const fam of [...FAMILIES, null])
+      for (const h of HOUR_LIST) {
+        const shapes = citizenShapes("down", kitAt(h, fam), 2, 0, { fill: 2, pennants: [] });
+        const low = Math.max(...shapes.filter((s) => s.role !== "shadow").flatMap(ys));
+        expect(low, `${fam} ${h}`).toBeGreaterThan(-1);
+        const sack = shapes.find((s) => s.name === "sack") as Shape;
+        expect(Math.max(...ys(sack)), `${fam} ${h}`).toBeGreaterThan(-4);
+      }
   });
 });
 
@@ -187,10 +289,20 @@ describe("the weapon in the hand", () => {
         }
   });
 
-  it("is clear of the head and the crest by 2 px at 40 px, standing and walking", () => {
+  it("carries the spear clear of the ground on the walk and the limp, never as a staff", () => {
+    for (const p of CARRYING.filter((n) => n.startsWith("walk") || n.startsWith("limp")))
+      for (const h of HOUR_LIST) {
+        const { weapon } = split(p, kitAt(h, "spear"));
+        const butt = Math.max(...weapon.flatMap(ys));
+        // 4 px at 40 px off the line of the feet.
+        expect(butt, `${p} ${h}`).toBeLessThan(-4 * UNIT40 + 0.01);
+      }
+  });
+
+  it("is clear of the head and the crest by 2 px at 40 px, on its feet in any drawing", () => {
     const close: string[] = [];
-    for (const p of CARRYING)
-      for (const fam of FAMILIES)
+    for (const fam of FAMILIES)
+      for (const p of drawingsOf(fam).filter((n) => n !== "down" && n !== "fall"))
         for (const h of HOUR_LIST)
           for (let crest = 0; crest < 4; crest++) {
             const { weapon, gear, head } = split(p, kitAt(h, fam), crest);
@@ -430,6 +542,11 @@ describe("thickness at landing size", () => {
           citizenShapes(p, { family: fam, ...stepsOf(level, 10, weapon) }, level % 4),
         ]);
     }
+  // Each family's blows and its hurt drawings at the three hours.
+  for (const fam of [...FAMILIES, null])
+    for (const p of drawingsOf(fam).filter((n) => !CARRYING.includes(n)))
+      for (const h of HOUR_LIST)
+        cases.push([`${p}, ${fam}, hour ${h}`, citizenShapes(p, kitAt(h, fam), h % 4)]);
   for (let step = 0; step < 3; step++)
     for (let crest = 0; crest < 4; crest++)
       cases.push([

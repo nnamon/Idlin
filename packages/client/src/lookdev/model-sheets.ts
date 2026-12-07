@@ -1,20 +1,23 @@
-// The model sheet pages (#550, redrawn on #612), one a second, for judging each drawing by
-// itself, as docs/art.md section 5 sets them: the four families standing ready at 240 px; each
-// family at hours 1, 10 and 100, with two mixed citizens; the four crests on both helms and the
-// head aboard; every family at every step at 40 px beside the monsters, on the washes, on the
-// night paper and in dull colours; the idle and walk drawings and the blows and shots at
-// 120 px; one citizen at each size from 40 to 240 px; fifteen on the deck with their names;
-// fifteen fighting on a Medium landing at 40 px; a hundred and fifty out on it; the haul
-// bundle, empty to full with its pennants, at 240 px and at 40 px; and a pole raised on its
-// taker, at 240 px and at 40 px.
+// The model sheet pages (#550, redrawn on #612 and #613), one a second, for judging each drawing
+// by itself, as docs/art.md section 5 sets them: the four families standing ready at 240 px;
+// each family at hours 1, 10 and 100, with two mixed citizens; the four crests on both helms and
+// the head aboard; every family at every step at 40 px beside the monsters, on the washes, on the
+// night paper and in dull colours; the idle, walk and limp drawings at 120 px; each family's
+// blow at 120 px and 40 px; one citizen at each size from 40 to 240 px; fifteen on the deck with
+// their names; fifteen fighting on a Medium landing at 40 px; a hundred and fifty out on it; the
+// haul bundle, empty to full with its pennants, at 240 px and at 40 px; a pole raised on its
+// taker, at 240 px and at 40 px; then for each family its blows, its walk and limp, and its hurt
+// drawings with `take`, at 240 px, 120 px and 40 px.
 
 import {
   CARRYING,
-  CITIZEN_POSES,
   CITIZEN_TALL,
   type CitizenLook,
   type CitizenPose,
+  citizenShapes,
   drawAboard,
+  drawingFor,
+  drawingsOf,
   drawSheetCitizen,
   FAMILIES,
   type Family,
@@ -74,16 +77,13 @@ const who = (id: number, crest?: number, cloak?: number): CitizenLook => {
   return { id, cloak: cloak ?? l.cloak, hood: l.hood, hat: crest ?? l.hat };
 };
 
-/** The pose a family strikes or shoots in, for the fights. */
+/** The drawing a family lands its blow on, or shoots from, for the fights. */
 const ACTION: Readonly<Record<Family, CitizenPose>> = {
   blade: "contact",
-  maul: "coil",
-  spear: "contact",
+  maul: "maulContact",
+  spear: "thrustContact",
   bow: "draw",
 };
-
-/** The family a pose is drawn with when the sheet shows one pose for all: the bow's own, else the blade. */
-const familyOf = (p: CitizenPose): Family => (p === "draw" || p === "loose" ? "bow" : "blade");
 
 /** Lettering sizes the face table has (lookdev/faces.ts). */
 const TITLE = 24;
@@ -276,11 +276,11 @@ function landingPage(d: Draw): void {
   label(d, "the same rows in a brown, a grey and a near-black chatter colour", 960, 1000);
 }
 
-/** The idle and walk drawings for each family at 120 px, hour 10 and 100 on alternate rows. */
+/** The idle, walk and limp drawings for each family at 120 px, hour 10 and 100 on alternate rows. */
 function walkPage(d: Draw): void {
   label(
     d,
-    "stand, two more idle drawings and the walk's four, each family at 120 px",
+    "stand, two more idle drawings, the walk's four and the limp's two, each family at 120 px",
     960,
     34,
     TITLE,
@@ -289,10 +289,127 @@ function walkPage(d: Draw): void {
     const h: Hour = f % 2 ? 100 : 10;
     label(d, `${fam}, hour ${h}`, 80, 200 + f * 250);
     CARRYING.forEach((p, i) => {
-      drawSheetCitizen(d, who(80 + f, f), p, kitAt(h, fam), 260 + i * 240, 250 + f * 250, 120, 1);
+      drawSheetCitizen(d, who(80 + f, f), p, kitAt(h, fam), 240 + i * 186, 250 + f * 250, 120, 1);
     });
   });
 }
+
+/**
+ * The drawings a family's pages show: its blows with guard, its walk and limp, and its hurt with
+ * the pickup.
+ */
+const BLOW_PAGE = (fam: Family): CitizenPose[] => [
+  ...drawingsOf(fam).filter((p) => !CARRYING.includes(p) && !HURT.includes(p) && p !== "guard"),
+  "guard",
+];
+const MOVING: readonly CitizenPose[] = [
+  "walkContact",
+  "walkDown",
+  "walkPassing",
+  "walkUp",
+  "limpContact",
+  "limpPassing",
+];
+const HURT: readonly CitizenPose[] = ["hit", "fall", "stoop", "down", "take"];
+
+/** How far a drawing reaches behind and in front of its feet, drawn `px` tall. */
+function reach(p: CitizenPose, k: Kit, px: number): readonly [number, number] {
+  const s = px / CITIZEN_TALL;
+  let x0 = Infinity;
+  let x1 = -Infinity;
+  for (const sh of citizenShapes(p, k, 0))
+    if (sh.role !== "shadow")
+      for (let i = 0; i < sh.pts.length; i += 2) {
+        x0 = Math.min(x0, sh.pts[i] as number);
+        x1 = Math.max(x1, sh.pts[i] as number);
+      }
+  return [x0 * s, x1 * s];
+}
+
+/** How far the tallest of these drawings reaches above its feet, with any crest, drawn `px` tall. */
+function rise(poses: readonly CitizenPose[], k: Kit, px: number): number {
+  let y0 = 0;
+  for (const p of poses)
+    for (const crest of [0, 1, 2, 3])
+      for (const sh of citizenShapes(p, k, crest))
+        for (let i = 1; i < sh.pts.length; i += 2) y0 = Math.min(y0, sh.pts[i] as number);
+  return (-y0 * px) / CITIZEN_TALL;
+}
+
+/** Where each drawing's feet go across the page so the drawings, `px` tall, sit apart evenly. */
+function columns(poses: readonly CitizenPose[], k: Kit, px: number): number[] {
+  const boxes = poses.map((p) => reach(p, k, px));
+  const used = boxes.reduce((a, [x0, x1]) => a + x1 - x0, 0);
+  const gap = (1840 - used) / (poses.length + 1);
+  // Too wide to sit apart (a maul's head reaches over the next one's cape, which is lower down):
+  // the first and last on the page's edges, the rest evenly between.
+  if (gap < 10) {
+    const first = 40 - (boxes[0]?.[0] ?? 0);
+    const last = 1880 - (boxes[boxes.length - 1]?.[1] ?? 0);
+    return boxes.map((_, i) => first + ((last - first) * i) / Math.max(1, boxes.length - 1));
+  }
+  let at = 40 + gap;
+  return boxes.map(([x0, x1]) => {
+    const x = at - x0;
+    at += x1 - x0 + gap;
+    return x;
+  });
+}
+
+/**
+ * A family's drawings: at 240 px in colour and in black, at the deck's 120 px at another hour,
+ * and at 40 px in colour and black, each column one drawing with its name under it. A page whose
+ * drawings stand too tall for that (the spear upright, its haft half again the citizen's height)
+ * draws its two big rows smaller, at the size that fits, and says so in its title.
+ */
+function familyPage(d: Draw, fam: Family, what: string, poses: readonly CitizenPose[]): void {
+  const f = FAMILIES.indexOf(fam);
+  const h: Hour = f % 2 ? 100 : 10;
+  const other: Hour = f % 2 ? 10 : 100;
+  const c = who(140 + f, f);
+  const k = kitAt(h, fam);
+  const deck = kitAt(other, fam);
+  // Rows by the tallest drawing: the title above to 46, a gap of 14 under each row's feet for
+  // its shadow, and the deck row's feet by 930 to clear the 40 px row at 1000.
+  const tall = rise(poses, k, BIG);
+  const deckTall = rise(poses, deck, DECK_PX);
+  const fits = 46 + tall <= 385 && 385 + 14 + tall <= 722 && 722 + 14 + deckTall <= 890;
+  const px = fits
+    ? BIG
+    : Math.min(BIG, Math.floor((BIG * (930 - 46 - 28 - deckTall)) / (2 * tall)));
+  const big = (tall * px) / BIG;
+  const rows = fits ? [385, 722, 890] : [46 + big, 60 + 2 * big, 74 + 2 * big + deckTall];
+  const [colour, black, small] = rows as [number, number, number];
+  label(
+    d,
+    `${fam}: ${what} at ${px} px in colour and black, hour ${h}; at 120 px, hour ${other}; at 40 px in colour and black`,
+    960,
+    34,
+    TITLE,
+  );
+  const xs = columns(poses, k, px);
+  poses.forEach((p, i) => {
+    const x = xs[i] as number;
+    drawSheetCitizen(d, c, p, k, x, colour, px, 1);
+    drawSheetCitizen(d, c, p, k, x, black, px, 1, true);
+    drawSheetCitizen(d, c, p, deck, x, small, DECK_PX, 1);
+    // At 40 px the colour drawing and the black one side by side under the column.
+    const [x0, x1] = reach(p, k, LANDING);
+    const left = x - (x1 - x0) / 2 - 6;
+    drawSheetCitizen(d, c, p, k, left, 1000, LANDING, 1);
+    drawSheetCitizen(d, c, p, k, left + (x1 - x0) + 12, 1000, LANDING, 1, true);
+    label(d, p, x, 1050);
+  });
+}
+
+type FamilyPage = readonly [Family, string, readonly CitizenPose[]];
+
+/** The family pages after the haul and the raised pole: each family's blows, then each one's walk and limp, then its hurt and `take`. */
+const FAMILY_PAGES: readonly FamilyPage[] = [
+  ...FAMILIES.map((f): FamilyPage => [f, "its blow and guard", BLOW_PAGE(f)]),
+  ...FAMILIES.map((f): FamilyPage => [f, "the walk and the limp, carried", MOVING]),
+  ...FAMILIES.map((f): FamilyPage => [f, "hit, fall, stoop, down and take", HURT]),
+];
 
 /** What each haul page column carries: empty, part full, part with a rare, full with a rare and a unique, full with four. */
 const HAULS: readonly Haul[] = [
@@ -313,7 +430,8 @@ function haulPage(d: Draw): void {
     d,
     "the haul: empty, part full, a rare, full with a rare and a unique, full with four",
     960,
-    34,
+    // Under the rows: the spear at 240 px reaches the top of the page.
+    1030,
     TITLE,
   );
   HAULS.forEach((h, i) => {
@@ -325,7 +443,7 @@ function haulPage(d: Draw): void {
       "walkPassing",
       kitAt(hour, fam),
       230 + i * 370,
-      380,
+      410,
       BIG,
       1,
       false,
@@ -448,35 +566,32 @@ function raisePageSmall(d: Draw): void {
       });
 }
 
-/** The blows and shots at 120 px, each with the family that makes them, and at 40 px. */
+/**
+ * Each family's blow side by side: its wind-up, the drawing it lands on and its follow-through,
+ * at 120 px and at 40 px in colour and black, the blade and the maul over the spear and the bow.
+ */
 function actionPage(d: Draw): void {
   label(
     d,
-    "the blow's four, hit, stoop and down with the blade; the bow's draw and loose, at 120 px",
+    "each family's own blow: wound up, landed and followed through, at 120 px and at 40 px",
     960,
     34,
     TITLE,
   );
-  const poses = CITIZEN_POSES.filter((p) => !CARRYING.includes(p));
-  poses.forEach((p, i) => {
-    // Room after down for its length.
-    const x = 110 + i * 190 + (p === "draw" || p === "loose" ? 170 : 0);
-    ([10, 100] as const).forEach((h, k) => {
-      drawSheetCitizen(d, who(90 + i, i % 4), p, kitAt(h, familyOf(p)), x, 220 + k * 200, 120, 1);
-    });
-    label(d, p, x, 450);
-  });
-  label(d, "each family's blow or shot, coiled and struck, at 120 px and at 40 px", 960, 520);
   FAMILIES.forEach((fam, f) => {
-    const blow: readonly CitizenPose[] = fam === "bow" ? ["draw", "loose"] : ["coil", "contact"];
     const k = kitAt(f % 2 ? 100 : 10, fam);
-    blow.forEach((p, n) => {
-      const x = 140 + f * 460 + n * 200;
-      drawSheetCitizen(d, who(100 + f, f), p, k, x, 720, 120, 1);
-      drawSheetCitizen(d, who(100 + f, f), p, k, x, 820, LANDING, 1);
-      drawSheetCitizen(d, who(100 + f, f), p, k, x + 50, 820, LANDING, 1, true);
+    const row = Math.floor(f / 2);
+    const beats = (["coil", "contact", "follow"] as const).map((p) => drawingFor(p, fam));
+    // The bow has no follow-through of its own: it stands to guard after the loose.
+    if (beats[2] === beats[1]) beats[2] = "guard";
+    beats.forEach((p, n) => {
+      const x = 120 + (f % 2) * 960 + n * 300;
+      const y = 300 + row * 460;
+      drawSheetCitizen(d, who(100 + f, f), p, k, x, y, DECK_PX, 1);
+      drawSheetCitizen(d, who(100 + f, f), p, k, x, y + 110, LANDING, 1);
+      drawSheetCitizen(d, who(100 + f, f), p, k, x + 90, y + 110, LANDING, 1, true);
+      label(d, p, x + 40, y + 150);
     });
-    label(d, fam, 240 + f * 460, 860);
   });
 }
 
@@ -764,7 +879,7 @@ export function modelSheetsScene(): Scene {
     deckDraw(d, t);
   };
   return {
-    duration: 14,
+    duration: 14 + FAMILY_PAGES.length,
     draw(d: Draw, t: number): void {
       const page = Math.floor(t);
       if (page === 0) readyPage(d);
@@ -780,7 +895,11 @@ export function modelSheetsScene(): Scene {
       else if (page === 10) crowdPage(d, land());
       else if (page === 11) haulPage(d);
       else if (page === 12) raisePage(d);
-      else raisePageSmall(d);
+      else if (page === 13) raisePageSmall(d);
+      else {
+        const [fam, what, poses] = FAMILY_PAGES[page - 14] ?? (FAMILY_PAGES[0] as FamilyPage);
+        familyPage(d, fam, what, poses);
+      }
     },
   };
 }

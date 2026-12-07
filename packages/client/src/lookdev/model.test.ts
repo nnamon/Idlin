@@ -221,11 +221,10 @@ function digest(calls: readonly string[]): string {
 }
 
 describe("under 60 px", () => {
-  it("lays every pose, family, hour, crest, facing and the black drawing as it did on #612", () => {
+  it("lays every pose, family, hour, crest, facing and the black drawing as it did on #613", () => {
     const s = fullRecorder();
     const d = new Draw(s);
-    // `take` came after #612 and is left out, so the digest still says the rest have not moved.
-    CITIZEN_POSES.filter((p) => p !== "take").forEach((p, i) => {
+    CITIZEN_POSES.forEach((p, i) => {
       for (const fam of [...FAMILIES, null])
         for (const h of [1, 10, 100] as const)
           for (const px of [40, 59])
@@ -244,8 +243,9 @@ describe("under 60 px", () => {
       for (const step of [0, 1, 2] as const)
         for (const px of [40, 23]) drawAboard(d, { ...who(h), hat: h }, step, 100, 200, px, 1);
     expect(s.calls.length).toBeGreaterThan(10000);
-    // Retaken on #612 for the redraw at 4.5 heads. A change here is a change under 60 px: find it.
-    expect(digest(s.calls)).toBe("94a33de4");
+    // Retaken on #613 for the action drawings, with `take` (#658) now in the loop. A change here
+    // is a change under 60 px: find it.
+    expect(digest(s.calls)).toBe("b320f762");
   });
 });
 
