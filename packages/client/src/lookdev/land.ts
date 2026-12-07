@@ -50,13 +50,42 @@ export interface Landing {
   right: number[];
   /** Stepping stones where a path crosses the river. */
   fords: [number, number][];
+  /** Live water traced from the sim's tiles. The staged maps use the river above. */
+  water?: LiveWater;
   paths: number[][];
-  clumps: { x: number; y: number; kind: number; seed: number }[];
+  clumps: { x: number; y: number; kind: number; seed: number; ink?: number }[];
   masses: Mass[];
   /** Standing things: x, y, kind (as vale.ts numbers them), size. */
   things: [number, number, number, number][];
   pockets: Pocket[];
 }
+
+export interface LiveWater {
+  bodies: {
+    bank: number[];
+    island: boolean;
+    gaps: boolean[];
+    x: number;
+    y: number;
+  }[];
+  shallows: number[][];
+  flow: number[][];
+  crossings: Crossing[];
+}
+
+export type Crossing = {
+  /** First and last bank, with one drawn approach on each. */
+  span: [number, number, number, number];
+  approaches: [number[], number[]];
+  seed: number;
+} & (
+  | { kind: "ford" }
+  | {
+      kind: "bridge";
+      /** The four corners, starting at the first bank and going along the span. */
+      deck: [number, number, number, number, number, number, number, number];
+    }
+);
 
 // ---------------------------------------------------------------- shared building
 
@@ -1091,7 +1120,52 @@ export function drawGround(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): voi
     d.strength = strength * shown;
     d.wash(pts, p.rgb, p.alpha, true);
   }
-  // The river.
+  if (!L.water) drawStagedRiver(d, L, r, strength);
+  drawPaths(d, L.paths, r, strength);
+  if (L.water) drawLiveWater(d, L.water, r, strength);
+  for (const c of L.clumps) {
+    const ink = r.ink(c.x, c.y);
+    if (ink <= 0.01) continue;
+    d.strength = strength * ink * (c.ink ?? 1);
+    if (c.ink !== undefined) {
+      const blades = 2 + Math.floor(hash(c.seed, 1) * 3);
+      const tilt = (hash(c.seed, 2) - 0.5) * 0.35;
+      for (let b = 0; b < blades; b++) {
+        const root = (b - (blades - 1) / 2) * 0.13;
+        const h = 0.23 + 0.34 * hash(c.seed, b + 3);
+        d.curve(
+          [c.x + root, c.y, c.x + root * 1.25, c.y - h * 0.62, c.x + root * 1.7 + tilt, c.y - h],
+          HAIR,
+          c.seed + b,
+        );
+      }
+    } else if (c.kind === 0) {
+      for (let b = 0; b < 3; b++) {
+        const lean = (b - 1) * 0.09 + (hash(c.seed, b) - 0.5) * 0.06;
+        d.line(
+          c.x + b * 0.07,
+          c.y,
+          c.x + b * 0.07 + lean,
+          c.y - (0.2 + hash(c.seed, b + 4) * 0.14) * UP,
+          FORM,
+          c.seed + b,
+        );
+      }
+    } else if (c.kind === 1) {
+      d.dot(c.x, c.y - 0.08, 2.1, FLOWER);
+      d.dot(c.x + 0.22, c.y + 0.05, 1.7, FLOWER);
+    } else
+      d.curve(
+        [c.x - 0.14, c.y, c.x - 0.08, c.y - 0.12 * UP, c.x + 0.1, c.y - 0.13 * UP, c.x + 0.16, c.y],
+        FORM,
+        c.seed,
+      );
+  }
+  d.pop();
+  d.strength = strength;
+}
+
+function drawStagedRiver(d: Draw, L: Landing, r: Reveal, strength: number): void {
   const n = L.river.length / 2;
   for (let i = 0; i + 4 < n; i += 4) {
     const mx = L.river[(i + 2) * 2] as number;
@@ -1158,8 +1232,10 @@ export function drawGround(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): voi
       seed: j + 400,
     });
   }
-  // Worn paths.
-  for (const path of L.paths) {
+}
+
+function drawPaths(d: Draw, paths: number[][], r: Reveal, strength: number): void {
+  for (const path of paths) {
     const pn = path.length / 2;
     for (let i = 0; i + 3 < pn; i += 3) {
       const ink = r.ink(path[i * 2] as number, path[i * 2 + 1] as number);
@@ -1183,34 +1259,93 @@ export function drawGround(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): voi
       if (hash(i, 98) < 0.25) d.dot(x + 0.2, y + (hash(i, 99) - 0.5) * 0.4, 1.6);
     }
   }
-  for (const c of L.clumps) {
-    const ink = r.ink(c.x, c.y);
-    if (ink <= 0.01) continue;
-    d.strength = strength * ink;
-    if (c.kind === 0) {
-      for (let b = 0; b < 3; b++) {
-        const lean = (b - 1) * 0.09 + (hash(c.seed, b) - 0.5) * 0.06;
-        d.line(
-          c.x + b * 0.07,
-          c.y,
-          c.x + b * 0.07 + lean,
-          c.y - (0.2 + hash(c.seed, b + 4) * 0.14) * UP,
-          FORM,
-          c.seed + b,
-        );
-      }
-    } else if (c.kind === 1) {
-      d.dot(c.x, c.y - 0.08, 2.1, FLOWER);
-      d.dot(c.x + 0.22, c.y + 0.05, 1.7, FLOWER);
-    } else
-      d.curve(
-        [c.x - 0.14, c.y, c.x - 0.08, c.y - 0.12 * UP, c.x + 0.1, c.y - 0.13 * UP, c.x + 0.16, c.y],
-        FORM,
-        c.seed,
-      );
+}
+
+function drawLiveWater(d: Draw, water: LiveWater, r: Reveal, strength: number): void {
+  for (const crossing of water.crossings)
+    for (const approach of crossing.approaches) {
+      d.strength = strength * r.flood(approach[0] as number, approach[1] as number);
+      d.fill(approach, 0xb5a383, 0.27, true);
+    }
+  for (const { bank, island, x, y } of water.bodies) {
+    d.strength = strength * r.flood(x, y);
+    d.fill(bank, island ? d.ground : mix(d.ground, WATER, 0.65), 1, true);
   }
-  d.pop();
-  d.strength = strength;
+  for (const ford of water.shallows) {
+    d.strength = strength * r.flood(ford[0] as number, ford[1] as number);
+    d.fill(ford, mix(d.ground, WATER, 0.325), 1, true);
+  }
+  for (const { bank, gaps, x, y } of water.bodies) {
+    if (!gaps.includes(true)) {
+      d.strength = strength * r.ink(x, y);
+      d.curve(bank, CONTOUR, 79, true, 0.45);
+      continue;
+    }
+    const start = gaps.indexOf(true);
+    let run: number[] = [];
+    for (let step = 1; step <= gaps.length; step++) {
+      const i = (start + step) % gaps.length;
+      const j = (i + 1) % gaps.length;
+      if (gaps[i]) {
+        if (run.length > 0) {
+          d.strength = strength * r.ink(x, y);
+          d.curve(run, CONTOUR, 79 + i, false, 0.45);
+          run = [];
+        }
+      } else {
+        if (run.length === 0) run.push(bank[i * 2] as number, bank[i * 2 + 1] as number);
+        run.push(bank[j * 2] as number, bank[j * 2 + 1] as number);
+      }
+    }
+  }
+  for (const [i, stroke] of water.flow.entries()) {
+    d.strength = strength * r.ink(stroke[0] as number, stroke[1] as number);
+    d.curve(stroke, FORM, i + 301, false, 0.45);
+  }
+  for (const crossing of water.crossings) drawCrossing(d, crossing, r, strength);
+}
+
+function drawCrossing(d: Draw, crossing: Crossing, r: Reveal, strength: number): void {
+  const [x0, y0, x1, y1] = crossing.span;
+  const { seed } = crossing;
+  const ink = r.ink((x0 + x1) / 2, (y0 + y1) / 2);
+  if (ink <= 0.01) return;
+  d.strength = strength * ink;
+  if (crossing.kind === "bridge") {
+    const { deck } = crossing;
+    d.fill(deck, mix(TIMBER, d.ground, 0.48));
+    d.path(deck, CONTOUR, seed, true, 0.45);
+    const [ax, ay, bx, by, cx, cy, dx, dy] = deck;
+    const boards = Math.ceil(Math.hypot(bx - ax, by - ay) / 0.27);
+    for (let i = 1; i < boards; i++) {
+      const t = i / boards;
+      d.line(
+        lerp(ax, bx, t),
+        lerp(ay, by, t),
+        lerp(dx, cx, t),
+        lerp(dy, cy, t),
+        HAIR,
+        seed + i,
+        0.38,
+      );
+    }
+    return;
+  }
+
+  const length = Math.hypot(x1 - x0, y1 - y0);
+  const dx = (x1 - x0) / length;
+  const dy = (y1 - y0) / length;
+  const x = (u: number, v: number): number => x0 + dx * u - dy * v;
+  const y = (u: number, v: number): number => y0 + dy * u + dx * v;
+  const count = 4 + Math.floor(hash(seed, 1) * 4);
+  for (let i = 0; i < count; i++) {
+    const u = ((i + 0.5 + (hash(seed, i, 3) - 0.5) * 0.45) / count) * length;
+    const v = (hash(seed, i, 5) - 0.5) * 0.57;
+    const w = 0.12 + hash(seed, i, 7) * 0.11;
+    const stone = d.round(x(u, v), y(u, v), w, w * 0.8, 7, seed + i);
+    d.fill(stone, STONE, 0.84, true);
+    d.curve(stone, FORM, seed + i, true, 0.45);
+  }
 }
 
 /** Shadows of masses and things, on the ground under everything that stands. */

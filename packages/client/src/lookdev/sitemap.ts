@@ -11,8 +11,16 @@
 // the same object, and a new map a new one.
 
 import { type landingFor, TERRAINS, type Terrain } from "@idlin/sim";
-import { clamp, hash, lerp, noise1, rng, spline } from "./geom.ts";
-import { cragRow, EARTH, groundMarks, type Landing, type Pocket, woodRow } from "./land.ts";
+import { hash, lerp, noise1, rng, spline } from "./geom.ts";
+import {
+  type Crossing,
+  cragRow,
+  EARTH,
+  type Landing,
+  type LiveWater,
+  type Pocket,
+  woodRow,
+} from "./land.ts";
 import type { Sizes } from "./landing.ts";
 import { MID_SIZES } from "./landing.ts";
 import { FRAME } from "./stage.ts";
@@ -47,12 +55,14 @@ const DARK_TREE = T_OF("dark_tree");
 const ROCK = T_OF("rock");
 const WATER = T_OF("water");
 const SHORE = T_OF("shore");
+const GRASS = T_OF("grass");
 const DEEP_GRASS = T_OF("deep_grass");
 const PATH = T_OF("path");
 const BRIDGE = T_OF("bridge");
 
 /** What the drawing adds to a landing: its camera, and the sim's landing it came from. */
 export interface SiteLanding extends Landing {
+  water: LiveWater;
   /** Sizes on this landing at its own camera. */
   sizes: Sizes;
   /** The ramp's foot, in tiles from the map's corner. */
@@ -129,41 +139,8 @@ function build(sim: SimLanding): SiteLanding {
   const random = rng(sim.seed * 7919 + 31);
   const [groundWash, growthWash] = BIOME_WASH[sim.biome];
 
-  // ---- Water: the largest body is the river, the rest are ponds.
-  const bodies = components(cols, rows, (x, y) => terrain(x, y) === WATER);
-  bodies.sort((a, b) => b.length - a.length);
-  const riverTiles = bodies[0] ?? [];
-  const {
-    river: riverLine,
-    left,
-    right,
-  } = riverTiles.length >= 6 ? riverOf(riverTiles, cols, rows, terrain) : NO_RIVER;
+  const water = waterOf(sim, terrain);
   const patches: Landing["patches"] = [];
-  const river = new Set(riverTiles.length >= 6 ? riverTiles.map(([x, y]) => at(x, y)) : []);
-  for (const [x, y] of blocks(
-    cols,
-    rows,
-    (x, y) => terrain(x, y) === WATER && !river.has(at(x, y)),
-  ))
-    patches.push({
-      x,
-      y,
-      r: 1.5,
-      rgb: VALE_COLOURS.WATER,
-      alpha: 0.6,
-      seed: Math.round(x * 7 + y),
-    });
-
-  // ---- Crossings: stepping stones on each ford and bridge tile.
-  const fords: [number, number][] = [];
-  for (const p of sim.passages) {
-    if (p.kind !== "ford" && p.kind !== "bridge") continue;
-    for (const t of p.tiles) {
-      const k = terrain(t.x, t.y);
-      if (k !== WATER && k !== SHORE && k !== BRIDGE) continue;
-      fords.push([t.x + 0.3, t.y + 0.4], [t.x + 0.75, t.y + 0.65]);
-    }
-  }
 
   // ---- Woods and crags along the runs of tree and rock tiles; lone ones stand on their own.
   const masses: Mass[] = [];
@@ -296,19 +273,16 @@ function build(sim: SimLanding): SiteLanding {
   for (const s of sim.shrines) things.push([s.x + 0.5, s.y + 0.7, 8, 1.3]);
   for (const w of sim.wrecks) things.push([w.x + 0.5, w.y + 0.7, 11, 2.6]);
 
-  // ---- Washes: the biome's ground, its growth on deep grass, worn ground, earth round dens.
-  for (let i = 0; i < Math.round((cols * rows) / 36); i++)
+  // The ground tints in broad shallow washes. The stronger tints belong to places.
+  for (let i = 0; i < 6; i++)
     patches.push({
-      x: lerp(-2, cols + 2, random()),
-      y: lerp(-1, rows + 1, random()),
-      r: 4 + random() * 4,
+      x: lerp(2, cols - 2, random()),
+      y: lerp(2, rows - 2, random()),
+      r: rows * lerp(0.12, 0.26, random()),
       rgb: groundWash,
-      alpha: 0.24,
+      alpha: 0.2,
       seed: i * 7 + 1,
     });
-  // Deep grass by blocks of three tiles square: one wash for each block that is mostly grass.
-  for (const [x, y] of blocks(cols, rows, (x, y) => terrain(x, y) === DEEP_GRASS))
-    patches.push({ x, y, r: 1.9, rgb: growthWash, alpha: 0.2, seed: Math.round(x * 11 + y * 3) });
   for (const c of sim.caches)
     patches.push({
       x: c.x + 0.5,
@@ -322,6 +296,7 @@ function build(sim: SimLanding): SiteLanding {
     if (p.kind === "den")
       patches.push({ x: p.x, y: p.y + 0.2, r: 2.2, rgb: EARTH, alpha: 0.3, seed: p.n * 17 });
   patches.push({ x: city.x, y: city.y + 0.8, r: 8, rgb: WORN, alpha: 0.4, seed: 909 });
+  const clumps = grassOf(sim, terrain, masses, water, T);
 
   return {
     size: sizeLabel(sim.size),
@@ -334,52 +309,19 @@ function build(sim: SimLanding): SiteLanding {
     rampSide: sim.rampSide === "north" ? -1 : 1,
     levels: levelsOf(sim),
     patches,
-    river: riverLine,
-    left,
-    right,
-    fords,
+    river: [],
+    left: [],
+    right: [],
+    fords: [],
+    water,
     paths: pathsOf(sim, cols, rows, terrain),
-    clumps: groundMarks(
-      random,
-      cols,
-      rows,
-      riverLine.length > 0 ? riverLine : [-99, -99],
-      city,
-      Math.round(cols * rows * 1.4),
-    ).filter((c) => {
-      const k = terrain(Math.floor(c.x), Math.floor(c.y));
-      return k !== WATER && k !== TREE && k !== DARK_TREE && k !== ROCK && k !== PATH;
-    }),
+    clumps,
     masses,
     things,
     pockets,
     sizes: sizesFor(citizenAt(T)),
     ramp: [sim.ramp.x + 0.5, sim.ramp.y + 0.5],
   };
-}
-
-/** The middle of each block of three tiles square that `is` picks three or more tiles of. */
-function blocks(
-  cols: number,
-  rows: number,
-  is: (x: number, y: number) => boolean,
-): [number, number][] {
-  const out: [number, number][] = [];
-  for (let by = 0; by < rows; by += 3)
-    for (let bx = 0; bx < cols; bx += 3) {
-      let n = 0;
-      let sx = 0;
-      let sy = 0;
-      for (let y = by; y < Math.min(rows, by + 3); y++)
-        for (let x = bx; x < Math.min(cols, bx + 3); x++)
-          if (is(x, y)) {
-            n++;
-            sx += x + 0.5;
-            sy += y + 0.5;
-          }
-      if (n >= 3) out.push([sx / n, sy / n]);
-    }
-  return out;
 }
 
 /** A size class as the corners name it. */
@@ -391,8 +333,6 @@ function levelsOf(sim: SimLanding): readonly [number, number] {
   const levels = sim.districts.map((d) => d.level);
   return [Math.min(...levels), Math.max(...levels)];
 }
-
-const NO_RIVER = { river: [] as number[], left: [] as number[], right: [] as number[] };
 
 /** The tiles of each 4-connected group `is` picks, in the order they were reached. */
 function components(
@@ -460,82 +400,334 @@ function walk(
   return dist;
 }
 
-/**
- * The river through the water tiles: its middle walked from one end to the other, one point for
- * each step along it, and its banks as wide as the water there with the shore beside it.
- */
-function riverOf(
-  water: [number, number][],
+type Tile = [number, number];
+type TerrainAt = (x: number, y: number) => number;
+
+const openGround = (k: number): boolean =>
+  k !== -1 && k !== TREE && k !== DARK_TREE && k !== ROCK && k !== WATER;
+
+function waterOf(sim: SimLanding, terrain: TerrainAt): LiveWater {
+  const { width: cols, height: rows } = sim;
+  const crossings: Crossing[] = [];
+  const crossingTiles = new Set<number>();
+  const fordTiles = new Set<number>();
+  const fords: Tile[][] = [];
+  for (const pass of sim.passages) {
+    if (pass.kind !== "ford" && pass.kind !== "bridge") continue;
+    const kind = pass.kind;
+    const wet = pass.tiles.filter(({ x, y }) => {
+      const tile = terrain(x, y);
+      // Path tiles laid later still belong to the ford.
+      return kind === "ford" ? tile === SHORE || tile === PATH : tile === BRIDGE;
+    });
+    for (const { x, y } of wet) crossingTiles.add(y * cols + x);
+    if (kind === "ford") {
+      for (const { x, y } of wet) fordTiles.add(y * cols + x);
+      fords.push(wet.map(({ x, y }) => [x, y]));
+    }
+    const crossing = crossingOf(sim, pass, kind, wet, terrain);
+    if (crossing) crossings.push(crossing);
+  }
+  const wet = (x: number, y: number): boolean =>
+    terrain(x, y) === WATER ||
+    (x >= 0 && x < cols && y >= 0 && y < rows && crossingTiles.has(y * cols + x));
+  const groups = components(cols, rows, wet);
+  const river = groups.reduce<Tile[]>(
+    (a, b) => (a.length < b.length && b.some(([x, y]) => crossingTiles.has(y * cols + x)) ? b : a),
+    [],
+  );
+  const bodies: LiveWater["bodies"] = [];
+  const shorePoints = new Map<number, Tile>();
+  for (const group of groups) {
+    const [x, y] = group[Math.floor(group.length / 2)] as Tile;
+    for (const { corners, tiles, island } of shorelines(group, cols, wet)) {
+      const bank: number[] = [];
+      for (let i = 0; i < corners.length; i++) {
+        const point = smoothShore(corners, i);
+        const [cx, cy] = corners[i] as Tile;
+        shorePoints.set(cy * (cols + 1) + cx, point);
+        bank.push(...point);
+      }
+      bodies.push({
+        bank,
+        // Fords open the banks. Bridges cover the ink where the deck passes over.
+        gaps: tiles.map((i) => fordTiles.has(i)),
+        island,
+        x: x + 0.5,
+        y: y + 0.5,
+      });
+    }
+  }
+  const shallows = fords.flatMap((ford) => {
+    const set = new Set(ford.map(([x, y]) => y * cols + x));
+    const isFord = (x: number, y: number): boolean =>
+      x >= 0 && x < cols && y >= 0 && y < rows && set.has(y * cols + x);
+    return shorelines(ford, cols, isFord).map(({ corners }) =>
+      corners.flatMap(([x, y]) => shorePoints.get(y * (cols + 1) + x) ?? [x, y]),
+    );
+  });
+  return { bodies, shallows, flow: flowOf(river, cols, rows, wet, terrain, sim.seed), crossings };
+}
+
+/** Walk the exposed edges clockwise, keeping water on the right, including round islands. */
+function shorelines(group: Tile[], cols: number, wet: (x: number, y: number) => boolean) {
+  const cornersOfTile: Tile[] = [
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+  ];
+  const along: Tile[] = [
+    [1, 0],
+    [0, 1],
+    [-1, 0],
+    [0, -1],
+  ];
+  const key = (x: number, y: number, dir: number): number => (y * (cols + 1) + x) * 4 + dir;
+  const edges = new Map<number, [number, number, number, number]>();
+  for (const [x, y] of group)
+    STEPS.forEach(([dx, dy], dir) => {
+      if (wet(x + dx, y + dy)) return;
+      const [u, v] = cornersOfTile[dir] as Tile;
+      edges.set(key(x + u, y + v, dir), [x + u, y + v, dir, y * cols + x]);
+    });
+  const outlines: { corners: Tile[]; tiles: number[]; island: boolean }[] = [];
+  for (const first of edges.keys()) {
+    const corners: Tile[] = [];
+    const tiles: number[] = [];
+    let cursor = first;
+    let area = 0;
+    while (edges.has(cursor)) {
+      const [x, y, dir, tile] = edges.get(cursor) as [number, number, number, number];
+      edges.delete(cursor);
+      corners.push([x, y]);
+      tiles.push(tile);
+      const [dx, dy] = along[dir] as Tile;
+      const nx = x + dx;
+      const ny = y + dy;
+      area += x * ny - nx * y;
+      // A right turn at a corner where two wet tiles only touch diagonally.
+      const next = [1, 0, 3].map((turn) => key(nx, ny, (dir + turn) % 4));
+      const nextKey = next.find((k) => k === first || edges.has(k));
+      if (nextKey === undefined) break;
+      cursor = nextKey;
+    }
+    outlines.push({ corners, tiles, island: area < 0 });
+  }
+  return outlines.sort((a, b) => Number(a.island) - Number(b.island));
+}
+
+/** Soften each bank on its own, within half a tile of the traced edge. */
+function smoothShore(points: Tile[], i: number): Tile {
+  const weights = [0.04, 0.22, 0.48, 0.22, 0.04];
+  const p: Tile = [0, 0];
+  for (const [k, weight] of weights.entries()) {
+    const [x, y] = points[(i + k - 2 + points.length) % points.length] as Tile;
+    p[0] += x * weight;
+    p[1] += y * weight;
+  }
+  return p;
+}
+
+function crossingOf(
+  sim: SimLanding,
+  pass: SimLanding["passages"][number],
+  kind: Crossing["kind"],
+  tiles: readonly { x: number; y: number }[],
+  terrain: TerrainAt,
+): Crossing | undefined {
+  const gate = (x: number, y: number): boolean => tiles.some((t) => t.x === x && t.y === y);
+  const district = (x: number, y: number): number =>
+    openGround(terrain(x, y)) ? (sim.districtAt[y * sim.width + x] as number) : -1;
+  let best: Omit<Crossing, "kind"> | undefined;
+  let bestScore = -Infinity;
+  for (const { x, y } of tiles)
+    for (const [dx, dy] of [
+      [1, 0],
+      [0, 1],
+    ] as const) {
+      if (gate(x - dx, y - dy)) continue;
+      let u = x + dx;
+      let v = y + dy;
+      while (gate(u, v)) {
+        u += dx;
+        v += dy;
+      }
+      const a = district(x - dx, y - dy);
+      const b = district(u, v);
+      if (!((a === pass.a && b === pass.b) || (a === pass.b && b === pass.a))) continue;
+      const x0 = x + 0.5 - dx / 2;
+      const y0 = y + 0.5 - dy / 2;
+      const x1 = u + 0.5 - dx / 2;
+      const y1 = v + 0.5 - dy / 2;
+      const path = Number(terrain(x - dx, y - dy) === PATH) + Number(terrain(u, v) === PATH);
+      const score =
+        path * 2 - Math.hypot((x0 + x1) / 2 - pass.x - 0.5, (y0 + y1) / 2 - pass.y - 0.5);
+      if (score <= bestScore) continue;
+      bestScore = score;
+      const approach = (cx: number, cy: number, ax: number, ay: number, side: number): number[] => {
+        const points: Tile[] = [
+          [cx, cy],
+          [cx + ax * 0.5, cy + ay * 0.5],
+        ];
+        for (let step = 0; step < 3; step++) {
+          const [px, py] = points[points.length - 1] as Tile;
+          const next = STEPS.map(([dx, dy]): Tile => [px + dx, py + dy]).find(
+            ([x, y]) =>
+              terrain(Math.floor(x), Math.floor(y)) === PATH &&
+              district(Math.floor(x), Math.floor(y)) === side &&
+              !points.some(([a, b]) => a === x && b === y),
+          );
+          if (!next) break;
+          points.push(next);
+        }
+        if (points.length === 2) {
+          const reach =
+            district(Math.floor(cx + 1.5 * ax), Math.floor(cy + 1.5 * ay)) === side ? 1.65 : 0.85;
+          points.push([cx + ax * reach, cy + ay * reach]);
+        }
+        const left: Tile[] = [];
+        const right: Tile[] = [];
+        for (const [i, [x, y]] of points.entries()) {
+          const [a, b] = points[Math.max(0, i - 1)] as Tile;
+          const [c, d] = points[Math.min(i + 1, points.length - 1)] as Tile;
+          const width = (i === points.length - 1 ? 0.03 : 0.42) / Math.hypot(c - a, d - b);
+          left.push([x + (d - b) * width, y - (c - a) * width]);
+          right.push([x - (d - b) * width, y + (c - a) * width]);
+        }
+        return [...left, ...right.reverse()].flat();
+      };
+      best = {
+        span: [x0, y0, x1, y1],
+        approaches: [approach(x0, y0, -dx, -dy, a), approach(x1, y1, dx, dy, b)],
+        seed: Math.floor(hash(sim.seed, sim.width, pass.id) * 0x7fffffff),
+      };
+    }
+  if (!best) return;
+  if (kind === "ford") return { ...best, kind };
+
+  // The span follows the path approaches. The deck covers the full rectangular gate,
+  // with a short overhang onto each bank.
+  const horizontal = best.span[0] !== best.span[2];
+  const xOverhang = horizontal ? 0.16 : 0;
+  const yOverhang = horizontal ? 0 : 0.16;
+  const left = Math.min(...tiles.map(({ x }) => x)) - xOverhang;
+  const right = Math.max(...tiles.map(({ x }) => x)) + 1 + xOverhang;
+  const top = Math.min(...tiles.map(({ y }) => y)) - yOverhang;
+  const bottom = Math.max(...tiles.map(({ y }) => y)) + 1 + yOverhang;
+  const deck: Extract<Crossing, { kind: "bridge" }>["deck"] = horizontal
+    ? [left, top, right, top, right, bottom, left, bottom]
+    : [right, top, right, bottom, left, bottom, left, top];
+  return { ...best, kind, deck };
+}
+
+/** A few unequal groups that follow the channel's direction. Ponds have no flow. */
+function flowOf(
+  river: Tile[],
   cols: number,
   rows: number,
-  terrain: (x: number, y: number) => number,
-): typeof NO_RIVER {
-  const isWater = (x: number, y: number): boolean => terrain(x, y) === WATER;
-  // From any tile to the farthest, and from there to the farthest again: the two ends.
-  const far = (dist: Int32Array): [number, number] => {
-    let best = 0;
-    for (let i = 1; i < dist.length; i++)
-      if ((dist[i] as number) > (dist[best] as number)) best = i;
-    return [best % cols, Math.floor(best / cols)];
-  };
-  const a = far(walk(cols, rows, [water[0] as [number, number]], isWater));
-  const along = walk(cols, rows, [a], isWater);
-  // The water at each step along, averaged: the middle, and how many tiles across it is.
-  const sums = new Map<number, { x: number; y: number; n: number }>();
-  for (const [x, y] of water) {
-    const s = Math.floor((along[y * cols + x] as number) / 2);
-    const cell = sums.get(s) ?? { x: 0, y: 0, n: 0 };
-    cell.x += x + 0.5;
-    cell.y += y + 0.5;
-    cell.n++;
-    sums.set(s, cell);
+  wet: (x: number, y: number) => boolean,
+  terrain: TerrainAt,
+  seed: number,
+): number[][] {
+  const start = river[0];
+  if (!start || river.length < 30) return [];
+  const from = walk(cols, rows, [start], wet);
+  const end = river.reduce(([ax, ay], [bx, by]) =>
+    (from[by * cols + bx] as number) > (from[ay * cols + ax] as number) ? [bx, by] : [ax, ay],
+  );
+  const distance = walk(cols, rows, [end], wet);
+  const sections: Tile[][] = [];
+  for (const [x, y] of river) {
+    const step = distance[y * cols + x] as number;
+    const section = sections[step] ?? [];
+    section.push([x + 0.5, y + 0.5]);
+    sections[step] = section;
   }
-  const steps = [...sums.keys()].sort((p, q) => p - q);
-  const centre: number[] = [];
-  const widths: number[] = [];
-  for (const s of steps) {
-    const cell = sums.get(s) as { x: number; y: number; n: number };
-    centre.push(cell.x / cell.n, cell.y / cell.n);
-    widths.push(cell.n / 2);
+  const centres = sections.map((tiles) => {
+    const [x, y] = tiles.reduce(([ax, ay], [bx, by]) => [ax + bx, ay + by]);
+    return [x / tiles.length, y / tiles.length] as Tile;
+  });
+  const flow: number[][] = [];
+  for (let i = 4; i < centres.length - 4; i += 4 + Math.floor(hash(seed, i) * 7)) {
+    const [x, y] = centres[i] as Tile;
+    const [ax, ay] = centres[i - 2] as Tile;
+    const [bx, by] = centres[i + 2] as Tile;
+    const len = Math.hypot(bx - ax, by - ay) || 1;
+    const dx = (bx - ax) / len;
+    const dy = (by - ay) / len;
+    const count = 2 + Math.floor(hash(seed, i, 1) * 3);
+    const group: number[][] = [];
+    for (let j = 0; j < count; j++) {
+      const u = (hash(seed, i, 2 + j) - 0.5) * 1.2;
+      const v = (j - (count - 1) / 2) * 0.31;
+      const half = 0.2 + hash(seed, i, 6 + j) * 0.32;
+      const cx = x + dx * u - dy * v;
+      const cy = y + dy * u + dx * v;
+      const stroke = [
+        cx - dx * half,
+        cy - dy * half,
+        cx - dy * 0.08,
+        cy + dx * 0.08,
+        cx + dx * half,
+        cy + dy * half,
+      ];
+      if (
+        [0, 2, 4].every(
+          (k) =>
+            terrain(Math.floor(stroke[k] as number), Math.floor(stroke[k + 1] as number)) === WATER,
+        )
+      )
+        group.push(stroke);
+    }
+    if (group.length >= 2) flow.push(...group);
   }
-  // A river that reaches the map's edge runs on past it.
-  const n = centre.length / 2;
-  if (n >= 2) {
-    const reach = (i: number, j: number): void => {
-      const x = centre[i * 2] as number;
-      const y = centre[i * 2 + 1] as number;
-      if (Math.min(x, y, cols - x, rows - y) > 2.5) return;
-      const dx = x - (centre[j * 2] as number);
-      const dy = y - (centre[j * 2 + 1] as number);
-      const l = Math.hypot(dx, dy) || 1;
-      centre[i * 2] = x + (dx / l) * 2;
-      centre[i * 2 + 1] = y + (dy / l) * 2;
-    };
-    reach(0, 1);
-    reach(n - 1, n - 2);
-  }
-  const river: number[] = [];
-  spline(centre, n, 0.6, false, river);
-  const left: number[] = [];
-  const right: number[] = [];
-  const m = river.length / 2;
-  for (let i = 0; i < m; i++) {
-    const ia = Math.max(0, i - 1);
-    const ib = Math.min(m - 1, i + 1);
-    const tx = (river[ib * 2] as number) - (river[ia * 2] as number);
-    const ty = (river[ib * 2 + 1] as number) - (river[ia * 2 + 1] as number);
-    const tl = Math.hypot(tx, ty) || 1;
-    const k = clamp((i / Math.max(1, m - 1)) * (widths.length - 1), 0, widths.length - 1);
-    const w0 = widths[Math.floor(k)] as number;
-    const w1 = widths[Math.ceil(k)] as number;
-    const w =
-      clamp(lerp(w0, w1, k - Math.floor(k)), 0.5, 2.6) * 0.5 + 0.3 + 0.12 * noise1(i / 5, 71);
-    const x = river[i * 2] as number;
-    const y = river[i * 2 + 1] as number;
-    left.push(x + (ty / tl) * w, y - (tx / tl) * w);
-    right.push(x - (ty / tl) * w, y + (tx / tl) * w);
-  }
-  return { river, left, right };
+  return flow;
+}
+
+function grassOf(
+  sim: SimLanding,
+  terrain: TerrainAt,
+  masses: Mass[],
+  water: LiveWater,
+  tilePx: number,
+): Landing["clumps"] {
+  const clear: Tile[] = [];
+  for (const { bank, gaps } of water.bodies)
+    gaps.forEach((gap, i) => {
+      if (gap !== gaps[(i + gaps.length - 1) % gaps.length])
+        clear.push([bank[i * 2] as number, bank[i * 2 + 1] as number]);
+    });
+  for (const m of masses)
+    if (m.kind === "crag")
+      clear.push(
+        [m.base[0] as number, m.base[1] as number],
+        [m.base[m.base.length - 2] as number, m.base[m.base.length - 1] as number],
+      );
+  const disturbed = [...sim.piles, ...sim.wrecks, ...sim.seams];
+  const candidates: Landing["clumps"] = [];
+  for (let y = 2; y < sim.height - 2; y++)
+    for (let x = 2; x < sim.width - 2; x++) {
+      const k = terrain(x, y);
+      if (k !== GRASS && k !== DEEP_GRASS && k !== SHORE) continue;
+      const seed = Math.floor(hash(x, y, sim.seed) * 0x7fffffff);
+      const bank = STEPS.some(([dx, dy]) => terrain(x + dx, y + dy) === WATER);
+      const foot = terrain(x, y - 1) === ROCK && y > 2;
+      const site = disturbed.some((p) => Math.abs(p.x - x) + Math.abs(p.y - y) <= 2);
+      const density = noise1(x * 0.17 + y * 0.51, sim.seed) * 0.28;
+      if ((!bank && !foot && !site) || hash(seed) > density + (bank ? 0.39 : 0.23)) continue;
+      const cx = x + 0.28 + hash(seed, 1) * 0.44;
+      const cy = y + 0.56 + hash(seed, 2) * 0.28;
+      if (clear.some(([a, b]) => Math.hypot(a - cx, b - cy) < 1.25)) continue;
+      candidates.push({ x: cx, y: cy, kind: 0, seed, ink: 0.25 + hash(seed, 3) * 0.1 });
+    }
+  // Even at the edge of a quiet stretch, no 100 px square should catch two clumps.
+  // Visit the candidates in seed order so this does not pick a row of marks along a bank.
+  const clumps: Landing["clumps"] = [];
+  for (const c of candidates.sort((a, b) => a.seed - b.seed))
+    if (!clumps.some(({ x, y }) => Math.max(Math.abs(x - c.x), Math.abs(y - c.y)) * tilePx < 100))
+      clumps.push(c);
+  return clumps;
 }
 
 /**
@@ -548,10 +740,7 @@ function pathsOf(
   rows: number,
   terrain: (x: number, y: number) => number,
 ): number[][] {
-  const open = (x: number, y: number): boolean => {
-    const k = terrain(x, y);
-    return k !== -1 && k !== TREE && k !== DARK_TREE && k !== ROCK && k !== WATER;
-  };
+  const open = (x: number, y: number): boolean => openGround(terrain(x, y));
   const fromRamp = walk(cols, rows, [[sim.ramp.x, sim.ramp.y]], open);
   const paths: number[][] = [];
   // Where an earlier path already runs: a later one joins it there and stops.

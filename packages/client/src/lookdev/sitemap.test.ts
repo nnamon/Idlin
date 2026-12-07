@@ -1,19 +1,26 @@
 // The sim's generated landings as the renderer's map: every place the sim
 // puts on a landing is drawn where it is, and the drawing keeps to the tiles.
-import { type landingFor as LandingFor, landingFor, TERRAINS } from "@idlin/sim";
+import { isWalkable, type landingFor as LandingFor, landingFor, TERRAINS } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { BIOMES } from "../../../sim/src/landing.ts";
+import { Draw, PAPER } from "./draw.ts";
+import { mix } from "./geom.ts";
+import { drawGround, viewOf } from "./land.ts";
 import { citizenAt, type SimLanding, siteLanding } from "./sitemap.ts";
-import { FRAME } from "./stage.ts";
+import { FRAME, inside } from "./stage.ts";
+import type { Surface } from "./surface.ts";
+import { TIMBER } from "./topcity.ts";
+import { VALE_COLOURS } from "./vale.ts";
 
-/** Every size of landing the slice's cities have, in each biome, on two seeds. */
-const LANDINGS: SimLanding[] = [];
+const SMALL_MEADOW = landingFor(1, { seed: 1, size: "small", biome: "meadow", level: 1 });
+const LANDINGS: SimLanding[] = [SMALL_MEADOW];
 const sizes: [1 | 2, Parameters<typeof LandingFor>[1]["size"]][] = [
   [1, "small"],
   [1, "medium"],
   [1, "large"],
   [2, "small"],
   [2, "medium"],
+  [2, "large"],
 ];
 for (const [city, size] of sizes)
   for (const [k, biome] of BIOMES.entries())
@@ -22,6 +29,39 @@ for (const [city, size] of sizes)
 
 const terrainOf = (sim: SimLanding, x: number, y: number): string =>
   TERRAINS[sim.tiles[Math.floor(y) * sim.width + Math.floor(x)] as number] as string;
+
+/** Record the fill polygons the pen actually sends to the viewer's surface. */
+function groundFills(sim: SimLanding): Map<number, number[][]> {
+  const fills = new Map<number, number[][]>();
+  const surface: Surface = {
+    kind: "canvas",
+    vertices: 0,
+    begin() {},
+    anchor() {},
+    poly(xy, n, rgb, alpha) {
+      if (alpha !== 1) return;
+      const polys = fills.get(rgb) ?? [];
+      polys.push(Array.from(xy).slice(0, n * 2));
+      fills.set(rgb, polys);
+    },
+    strip() {},
+    brush() {},
+    hatch() {},
+    text() {},
+    layer(_name, _key, paint) {
+      paint();
+    },
+    keep(_name, _key, paint) {
+      paint();
+    },
+    paper() {},
+    end() {},
+    finish() {},
+  };
+  const L = siteLanding(sim);
+  drawGround(new Draw(surface), L, viewOf(L));
+  return fills;
+}
 
 describe("a landing drawn from the sim's", () => {
   it("has a pocket on the tile of every den, cache, scrap pile and seam, and the dens' letters and levels", () => {
@@ -77,7 +117,7 @@ describe("a landing drawn from the sim's", () => {
     }
   });
 
-  it("lays woods and crags along the sim's walls, and the river over its water", () => {
+  it("lays woods and crags along the sim's walls", () => {
     for (const sim of LANDINGS) {
       const L = siteLanding(sim);
       const wall = (x: number, y: number): boolean =>
@@ -97,33 +137,68 @@ describe("a landing drawn from the sim's", () => {
         const mid = Math.floor(m.base.length / 4) * 2;
         expect(nearWall(m.base[mid] as number, (m.base[mid + 1] as number) - 0.5)).toBe(true);
       }
-      const water = sim.tiles.filter((t) => TERRAINS[t] === "water").length;
-      if (water < 6) continue;
-      // Its middle runs over water, apart from where it runs on past the map's edge.
-      const n = L.river.length / 2;
-      expect(n).toBeGreaterThan(4);
-      let wet = 0;
-      let inside = 0;
-      for (let i = 0; i < n; i++) {
-        const x = L.river[i * 2] as number;
-        const y = L.river[i * 2 + 1] as number;
-        if (x < 0 || y < 0 || x >= sim.width || y >= sim.height) continue;
-        inside++;
-        let found = false;
-        for (let dy = -1; dy <= 1 && !found; dy++)
-          for (let dx = -1; dx <= 1 && !found; dx++) {
-            const tx = Math.floor(x) + dx;
-            const ty = Math.floor(y) + dy;
-            found =
-              tx >= 0 &&
-              ty >= 0 &&
-              tx < sim.width &&
-              ty < sim.height &&
-              terrainOf(sim, tx, ty) === "water";
-          }
-        if (found) wet++;
+    }
+  });
+
+  it("covers water and real crossings with the wash and leaves dry tiles outside it", () => {
+    for (const sim of LANDINGS) {
+      const { water } = siteLanding(sim);
+      const passages = sim.passages.filter(({ kind }) => kind === "ford" || kind === "bridge");
+      const gates = new Set(
+        passages.flatMap(({ tiles }) => tiles.map(({ x, y }) => y * sim.width + x)),
+      );
+      const wet = (x: number, y: number): boolean =>
+        water.bodies.reduce(
+          (covered, { bank }) => (inside(bank, x, y) ? !covered : covered),
+          false,
+        );
+      const mismatch: [number, string][] = [];
+      for (const [i, terrain] of sim.tiles.entries()) {
+        const expected = TERRAINS[terrain] === "water" || gates.has(i);
+        if (wet((i % sim.width) + 0.5, Math.floor(i / sim.width) + 0.5) !== expected)
+          mismatch.push([i, TERRAINS[terrain] as string]);
       }
-      expect(wet / inside).toBeGreaterThan(0.9);
+      expect(mismatch, `${sim.size} ${sim.biome} ${sim.seed}`).toEqual([]);
+      expect(water.crossings.map(({ kind }) => kind)).toEqual(passages.map(({ kind }) => kind));
+      for (const [i, { span, kind }] of water.crossings.entries()) {
+        const { tiles } = passages[i] as (typeof passages)[number];
+        const [x0, y0, x1, y1] = span;
+        const dx = Math.sign(x1 - x0);
+        const dy = Math.sign(y1 - y0);
+        expect(wet(x0 - dx / 2, y0 - dy / 2)).toBe(false);
+        expect(wet(x1 + dx / 2, y1 + dy / 2)).toBe(false);
+        expect(
+          tiles.some(({ x, y }) => x === Math.floor(x0 + dx / 2) && y === Math.floor(y0 + dy / 2)),
+        ).toBe(true);
+        expect(water.shallows.some((bank) => inside(bank, (x0 + x1) / 2, (y0 + y1) / 2))).toBe(
+          kind === "ford",
+        );
+      }
+    }
+  });
+
+  it.each([
+    ["bridge", mix(TIMBER, PAPER, 0.48)],
+    ["ford", mix(PAPER, VALE_COLOURS.WATER, 0.325)],
+  ] as const)("draws the %s fill over every walkable passage tile centre", (kind, colour) => {
+    expect(SMALL_MEADOW.passages.some((pass) => pass.kind === kind)).toBe(true);
+    for (const sim of LANDINGS) {
+      const L = siteLanding(sim);
+      const polygons = groundFills(sim).get(colour) ?? [];
+      const expected = new Set(
+        sim.passages
+          .filter((pass) => pass.kind === kind)
+          .flatMap(({ tiles }) =>
+            tiles.filter(({ x, y }) => isWalkable(sim, x, y)).map(({ x, y }) => y * sim.width + x),
+          ),
+      );
+      const covered = new Set<number>();
+      for (let i = 0; i < sim.tiles.length; i++) {
+        const x = L.ox + ((i % sim.width) + 0.5) * L.T;
+        const y = L.oy + (Math.floor(i / sim.width) + 0.5) * L.T;
+        if (polygons.some((poly) => inside(poly, x, y))) covered.add(i);
+      }
+      expect(covered, `${sim.citySize} ${sim.size} ${sim.biome} ${sim.seed}`).toEqual(expected);
     }
   });
 
@@ -131,5 +206,19 @@ describe("a landing drawn from the sim's", () => {
     const [first, second] = LANDINGS as [SimLanding, SimLanding];
     expect(siteLanding(first)).toBe(siteLanding(first));
     expect(siteLanding(first)).not.toBe(siteLanding(second));
+  });
+
+  it("keeps grass out of groups that would fill a quiet 100 px square", () => {
+    for (const sim of LANDINGS) {
+      const map = siteLanding(sim);
+      for (const [i, c] of map.clumps.entries()) {
+        expect(c.ink).toBeGreaterThanOrEqual(0.25);
+        expect(c.ink).toBeLessThanOrEqual(0.35);
+        const neighbours = map.clumps
+          .slice(i + 1)
+          .some(({ x, y }) => Math.max(Math.abs(x - c.x), Math.abs(y - c.y)) * map.T < 100);
+        expect(neighbours).toBe(false);
+      }
+    }
   });
 });

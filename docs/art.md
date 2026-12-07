@@ -170,8 +170,7 @@ Three, and no others.
 
 The city still uses displaced washes, hatch across panels and broad hatch
 under the hull. The paper still uses the stronger fibres and more foxing
-seen in the audit. Those changes are on #680. The live ground still has
-field-wide scatter and orange flecks (#678, #651).
+seen in the audit. Those changes are on #680.
 
 ### Composed drawings
 
@@ -493,8 +492,7 @@ of value, and a thing changes plane when it wakes.
 - **Quiet ground.** At least a third of a landing's ground is quiet, in
   stretches 240 px (six citizens) wide or more. A quiet stretch has no
   mass, place, pack or path in it, and at most one clump of ground marks
-  in any 100×100 px square. The live landing still scatters marks through
-  the open ground until #678.
+  in any 100×100 px square.
 - **The check.** Put a peace-phase frame in greyscale and squint at it.
   The dark knots are the city and the fights, and they can be counted. If
   the dark is spread evenly over the map, the frame is wrong.
@@ -1336,8 +1334,8 @@ are pieces at the figure's scale and are given in citizens.
   continuous crest. Trees stand in clumps and rocks mark the high points.
   Both river banks follow the water tiles and leave the real ford open.
   The live viewer still draws some short masses as individual stamps and
-  draws rock along the rim (#482, #535). The live river and its crossings
-  are on #678 and #587.
+  draws rock along the rim (#482, #535). A bridge passage carries a short
+  plank deck between its two path approaches.
 - **Variation by build.** Each standing family (a kind of tree, rock, ruin)
   has at least five builds that differ in outline: height, lean, crown,
   missing limbs. A family of trees has eight. Changing only the size of one
