@@ -385,8 +385,13 @@ export function settle(world: World, actor: Actor): boolean {
  * The way to the nearest tile with room, for a citizen standing on a full
  * one: a tile nobody else stands on or is walking to (PER_TILE of them on a
  * deck tile, as `wayTo` counts room), with no enemy's blow about to land on
- * it, walking where this citizen can and round monsters. A citizen on the
- * deck stays on it. [] if monsters hem it in with no such tile.
+ * it, walking where this citizen can and round monsters, and out on a
+ * landing over no tile beside one (`tooClose`). A citizen on the deck stays
+ * on it. Where every tile it can walk to that way has someone on it, as when
+ * monsters stand two off a few tiles all round, the nearest that fewer than
+ * PER_TILE others stop on (see `crowded`) with no blow about to land on it;
+ * with none, and a blow about to land where it stands, the nearest such tile
+ * that a blow is about to land on too (#617). [] if there is none of these.
  */
 export function wayToRoom(world: World, actor: Actor): Point[] {
   const { atlas } = world;
@@ -396,26 +401,37 @@ export function wayToRoom(world: World, actor: Actor): Point[] {
   const ownEnd = own ? tileOf(grid, own.x, own.y) : -1;
   const start = tileAt(atlas, actor.x, actor.y);
   const deck = atlas.floor[start] === 1;
+  const inBlow = danger(world, actor, actor.x, actor.y) > 0;
   const cameFrom = new Map<number, number>([[start, start]]);
   const queue: Point[] = [{ x: actor.x, y: actor.y }];
+  const wayBack = (tile: number): Point[] => {
+    const path: Point[] = [];
+    for (let k = tile; k !== start; k = cameFrom.get(k) as number) path.push(pointOf(atlas, k));
+    return path.reverse();
+  };
+  // For when no tile it can reach has room: the first tile found that fewer
+  // than PER_TILE others stop on, out of any blow, and the first in a blow.
+  let fewer = -1;
+  let fewerInBlow = -1;
   for (let head = 0; head < queue.length; head++) {
     const at = queue[head] as Point;
     const tile = tileAt(atlas, at.x, at.y);
-    if (
-      tile !== start &&
-      (!deck || atlas.floor[tile] === 1) &&
-      danger(world, actor, at.x, at.y) === 0
-    ) {
+    if (tile !== start && (!deck || atlas.floor[tile] === 1)) {
+      const blow = danger(world, actor, at.x, at.y) > 0;
       const room = atlas.floor[tile] === 1 ? PER_TILE : 1;
       const people =
         (standing[tile] as number) -
         (monsters[tile] as number) +
         (ending[tile] as number) -
         (tile === ownEnd ? 1 : 0);
-      if (people < room) {
-        const path: Point[] = [];
-        for (let k = tile; k !== start; k = cameFrom.get(k) as number) path.push(pointOf(atlas, k));
-        return path.reverse();
+      if (!blow && people < room) return wayBack(tile);
+      if (
+        fewer < 0 &&
+        (!blow || (inBlow && fewerInBlow < 0)) &&
+        !crowded(world, actor, at.x, at.y)
+      ) {
+        if (blow) fewerInBlow = tile;
+        else fewer = tile;
       }
     }
     for (const [dx, dy] of NEIGHBOURS) {
@@ -429,7 +445,8 @@ export function wayToRoom(world: World, actor: Actor): Point[] {
       queue.push({ x, y });
     }
   }
-  return [];
+  if (fewer >= 0) return wayBack(fewer);
+  return fewerInBlow >= 0 ? wayBack(fewerInBlow) : [];
 }
 
 /**

@@ -5,7 +5,7 @@
 // outrunning, what the plate letters, and saving.
 import { describe, expect, it } from "vitest";
 import { terrainOf, walkable } from "./atlas.ts";
-import { BACK_STEPS } from "./brain.ts";
+import { BACK_STEPS, wayToRoom } from "./brain.ts";
 import { LEGS_PLANT, liftAt, MARCH, RAMP_DOWN, SIGHTING } from "./cycle.ts";
 import { deckMap, landingFor } from "./deck.ts";
 import { FULL } from "./hit.ts";
@@ -1390,6 +1390,57 @@ otherwise -> step_to(threat_x, threat_y)`,
     runTo(world, world.tick + 20);
     expect(besideOf(world, citizen)).toEqual([]);
     expect(chebyshev(citizen, at)).toBeLessThanOrEqual(BACK_STEPS);
+  });
+
+  it("lets a third on a tile shut in by monsters go to one that a single citizen stands on (#617)", () => {
+    const world = landed([[23, 5]]);
+    const [a, b, c, d, e] = citizensOf(world) as [Actor, Actor, Actor, Actor, Actor];
+    const landing = landingOf(world);
+    // Open ground out on the landing, three tiles round a pair of tiles T and
+    // E (E east of T), with nobody on it.
+    const box = (t: Point): boolean => {
+      for (let dy = -3; dy <= 3; dy++)
+        for (let dx = -3; dx <= 4; dx++) {
+          const x = t.x + dx;
+          const y = t.y + dy;
+          if (!walkable(world.atlas, x, y) || !standsOff(world, x, y)) return false;
+          if (world.actors.some((o) => o.x === x && o.y === y)) return false;
+        }
+      return true;
+    };
+    let T: Point | undefined;
+    for (let t = 0; t < landing.width * landing.height && !T; t++)
+      if (box(pointOf(landing, t))) T = pointOf(landing, t);
+    if (!T) throw new Error("no open ground");
+    const E = { x: T.x + 1, y: T.y };
+    // Six monsters two off the pair, so every tile beside T or E is beside
+    // one of them and T and E are not. Every other monster leaves the plate.
+    const ring = [
+      [-2, 0],
+      [3, 0],
+      [0, -2],
+      [1, -2],
+      [0, 2],
+      [1, 2],
+    ] as const;
+    const monsters = world.actors.filter((m) => m.pack > 0).slice(0, ring.length);
+    expect(monsters).toHaveLength(ring.length);
+    world.actors = world.actors.filter((m) => m.pack === 0 || monsters.includes(m));
+    monsters.forEach((m, i) => {
+      const [dx, dy] = ring[i] as readonly [number, number];
+      Object.assign(m, { x: T.x + dx, y: T.y + dy, fromX: T.x + dx, fromY: T.y + dy, path: [] });
+    });
+    for (const p of [a, b, c]) place(p, T, "still");
+    place(d, E, "still");
+    place(e, { x: T.x - 3, y: T.y - 3 }, "still");
+    expect(besideOf(world, T)).toEqual([]);
+    expect(besideOf(world, E)).toEqual([]);
+    // E has one on it, so it is not a tile nobody stands on, but fewer than
+    // two stop there: the third goes there.
+    expect(wayToRoom(world, a)).toEqual([E]);
+    // With two on E there is nowhere it may stand.
+    place(e, E, "still");
+    expect(wayToRoom(world, a)).toEqual([]);
   });
 
   it("keeps hostile programs from standing a citizen beside a monster, crashes nothing, and resumes to the same hash", () => {

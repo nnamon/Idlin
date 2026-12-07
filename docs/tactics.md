@@ -372,7 +372,13 @@ Adventurers walk through each other, so nobody can hold a narrow way against
 the rest; monsters and adventurers cannot pass through each other. No more
 than two citizens with no walk left stand on one tile: one that stops where
 two others have stopped walks on to the nearest tile with room before its
-program decides again, unless monsters hem it in. A citizen's walk does not
+program decides again. Out on a landing, where it may not pass beside a
+monster, monsters two off a few tiles all round can leave it no empty tile
+to walk to; then it walks to the nearest one fewer than two have stopped
+on and no blow is about to land on (or, if a blow is about to land where
+it stands, the nearest such tile even in a blow), and only if there is none
+of those either does it stay where it is. A
+citizen's walk does not
 end on a tile where two others have stopped, are held up or are walking to
 stop, and
 `step_to` goes on past such a tile, so two who stand still in a narrow way
