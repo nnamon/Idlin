@@ -206,8 +206,9 @@ every tick, so actions take time and the picture stays calm.
 - A server runs the world in real time, saves snapshots so it survives
   restarts, and streams the world to viewers. The viewer only draws. (For
   captures it still runs the simulation itself, from a seed.)
-- Content (maps, monsters, items, affixes, skills, programs) is data in the
-  repo and is validated when loaded.
+- Content (maps, monsters, skills, programs) is data in the repo and is
+  validated when loaded. Items and their lines are rules the tests check to
+  the unit, so they are code, in `packages/sim/src/items.ts`.
 
 ## Look
 

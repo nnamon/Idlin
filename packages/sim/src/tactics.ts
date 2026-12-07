@@ -952,13 +952,16 @@ class Generator {
 /**
  * Names every program knows: each skill stands for its position in SKILLS,
  * for `level` and `xp`, each good for its id, for the bag and bank calls, and
- * each kind of node for its id, for the node sensors.
+ * each kind of node for its id, for the node sensors, and `mine` and
+ * `theirs` for the drop sensors (MINE and THEIRS in haul.ts).
  */
 const BUILT_IN: Constants = Object.freeze(
   Object.fromEntries([
     ...SKILLS.map((skill, index) => [skill, index] as const),
     ...GOODS.map((good) => [good, goodId(good)] as const),
     ...NODE_KINDS.map((kind, index) => [kind.name, index + 1] as const),
+    ["mine", 0],
+    ["theirs", 1],
   ]),
 );
 
@@ -980,7 +983,7 @@ function checkParams(
     if (other === undefined && SYSCALLS.some((c) => c.name === name))
       other = "a sensor or an action";
     if (other === undefined && Object.hasOwn(named, name))
-      other = "a place, a skill, a good or a kind of node";
+      other = "a place, or a name every program knows";
     if (other === undefined && name === FLAG) other = "the flag's place";
     if (other !== undefined) {
       errors.push(

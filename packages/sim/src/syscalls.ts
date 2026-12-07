@@ -509,6 +509,44 @@ export const SYSCALLS: readonly Syscall[] = [
     args: 0,
     about: "1 if this actor stands on the city's deck (not the ramp), else 0.",
   },
+  {
+    id: 67,
+    name: "haul",
+    kind: "sensor",
+    args: 0,
+    about:
+      "How many of the bag's 4 slots this citizen's haul fills, 0 to 4: an item takes one, tools stack 5 to a slot and salvage 10. 0 for a monster.",
+  },
+  {
+    id: 68,
+    name: "drop_distance",
+    kind: "sensor",
+    args: 1,
+    about:
+      "Steps in a straight grid line to the nearest drop this citizen would pick up, has room for and can get within a step of: of its own at or above its `keep` param (tools always) with `mine`, or of another's it may carry home for them or keep with `theirs`. Out on a landing a drop with a monster beside every tile within a step of it is left out until the monster moves or dies. 0 when it is within a step, diagonals too, where `pick_up` takes it; 9999 if there is none.",
+  },
+  {
+    id: 69,
+    name: "drop_x",
+    kind: "sensor",
+    args: 1,
+    about: "The column of the drop drop_distance(n) finds, or this actor's own if there is none.",
+  },
+  {
+    id: 70,
+    name: "drop_y",
+    kind: "sensor",
+    args: 1,
+    about: "The row of the drop drop_distance(n) finds, or this actor's own if there is none.",
+  },
+  {
+    id: 71,
+    name: "pick_up",
+    kind: "action",
+    args: 0,
+    about:
+      "Pick up a drop within a step that drop_distance would find, its own before another's and the better first. A full bag swaps its worst item of its own for a better one, which goes back on the ground. With none, nothing happens.",
+  },
 ];
 
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

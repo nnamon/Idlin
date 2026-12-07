@@ -4,17 +4,22 @@ bot "Deckhand"
 # section 9; docs/slice.md, section 5). It goes home to the hold by `lift_eta`
 # and `way_home` (docs/tactics.md). On a landing it goes for the packs of its
 # range, from 9 under its Arms to `over` above it, near ones first, and then
-# waits at a den of that range for the next pack out. Nothing on a landing can
-# be worked until slice piece 14, so with no pack or den left it walks about,
-# and once the front is sighted it goes home. On the deck it stands its post.
+# waits at a den of that range for the next pack out. It picks up its own
+# drops within 15 tiles before it goes on to the next pack, and with a full
+# bag goes home over the ramp, where the bag is banked, and out again.
+# Nothing on a landing can be worked until slice piece 14, so with no pack or
+# den left it walks about, and once the front is sighted it goes home. On the
+# deck it stands its post.
 
 # Each param is a chat command: !gather, !fight, !careful, !margin 150 and so on.
 param stance = gather of gather, fight, careful
 # Seconds it wants to be home before the horde reaches the hull.
 param margin = 120 from 0 to 240
-# Kept for the pieces that read them (drops, ground levels, downs, the ramp).
-# No rule reads them yet.
+# The least of its own drops it walks to and keeps: the drop sensors read it,
+# and tools are always kept (docs/tactics.md).
 param keep = any of any, magic, rare
+# Kept for the pieces that read them (ground levels, downs, the ramp). No
+# rule reads them yet.
 param over = 10 from 0 to 30
 param aid = 9 from 0 to 20
 param ramp = board of board, guard
@@ -40,8 +45,30 @@ when stance == careful and threat_distance <= 4 as "keep clear" -> flee(threat_x
 when threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach as "strike" ->
-  attack(threat_x, threat_y)
+  set tries = 0; attack(threat_x, threat_y)
 when stance == fight and threat_distance <= 12 as "go at it" -> step_to(threat_x, threat_y)
+
+# Drops come ahead of everything but staying alive, turning back and the
+# fight in hand (docs/slice.md, section 3.4): one within a step is picked up,
+# and it walks to one of its own within 15 tiles, then to one it may carry
+# home for another or keep. A walk that got nowhere twice leaves the drop to
+# the rules below for a while. So does a third walk to the same drop with no
+# pick-up and no blow struck since the first. A drop beside a monster is one
+# such: the walk ends in its reach, "step out" takes the citizen back before
+# it can strike or pick up, and each walk moves, so `stalled` never counts.
+# Given up, the drop waits for the citizen's next blow or pick-up, and the
+# pack rules below send it at the monster. `tries` counts the walks, to the
+# drop at `tried_x`, `tried_y`.
+when drop_distance(mine) == 0 or drop_distance(theirs) == 0 as "pick up" ->
+  set tries = 0; pick_up
+when drop_distance(mine) <= 15 and stalled < 2 and
+  (tries < 3 or drop_x(mine) != tried_x or drop_y(mine) != tried_y) as "a drop of its own" ->
+  set tries = tries * (drop_x(mine) == tried_x and drop_y(mine) == tried_y) + 1;
+  set tried_x = drop_x(mine); set tried_y = drop_y(mine); walk_to(drop_x(mine), drop_y(mine))
+when drop_distance(theirs) <= 15 and stalled < 2 and
+  (tries < 3 or drop_x(theirs) != tried_x or drop_y(theirs) != tried_y) as "another's drop" ->
+  set tries = tries * (drop_x(theirs) == tried_x and drop_y(theirs) == tried_y) + 1;
+  set tried_x = drop_x(theirs); set tried_y = drop_y(theirs); walk_to(drop_x(theirs), drop_y(theirs))
 
 # The flag rules, together under the ones allowed to hold an order. One sent
 # to a citizen keeps by them.
@@ -51,6 +78,10 @@ when flag_down as "to them" -> walk_to(flag)
 when flagged and distance(flag) > 6 as "to the flag" -> walk_to(flag)
 when flagged == 2 as "stay by them" -> walk_to(flag)
 when flagged as "at the flag" -> wait(20)
+
+# A full bag goes home. The walk crosses the ramp, where the bag is banked
+# and the walk ends, so it decides again there and goes back out.
+when haul >= 4 as "bank" -> walk_to(hold)
 
 # The packs of its range, and the dens that hold more. A careful citizen
 # leaves them be. A walk_to goes all the way before it decides again, so a

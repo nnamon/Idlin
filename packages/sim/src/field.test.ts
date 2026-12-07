@@ -97,7 +97,10 @@ describe("ways where there is only one", () => {
     // `rolls`; hashed as version 18 it is 9016e8b700c5e7a6 still. Version 20
     // (#595) hashes each actor's `post`, `spot` and `watch`, none and the tick
     // it came here; hashed as version 19 it is ca15276a6951fc6f still.
-    expect(hashWorld(world)).toBe("3757d2820b7e3ae7");
+    // Version 21 (#601) hashes each actor's bag, `banked` and `paid`, and the
+    // lost list, all empty here; hashed as version 20 it is 3757d2820b7e3ae7
+    // still.
+    expect(hashWorld(world)).toBe("f82af1b2448dc357");
   });
 });
 

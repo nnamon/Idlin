@@ -750,7 +750,10 @@ describe("params", () => {
       '1:1 the param "hp" cannot be used: it is already a sensor or an action',
     ]);
     expect(refused("param camp = 3")).toEqual([
-      '1:1 the param "camp" cannot be used: it is already a place, a skill, a good or a kind of node',
+      '1:1 the param "camp" cannot be used: it is already a place, or a name every program knows',
+    ]);
+    expect(refused("param n = mine of mine, yours")).toEqual([
+      '1:19 the value "mine" cannot be used: it is already a place, or a name every program knows',
     ]);
     expect(refused("param a = x of x, y\nparam b = y of y, z")).toEqual([
       '2:16 the value "y" cannot be used: it is already a value of "a"',

@@ -1784,7 +1784,10 @@ the table under them.
   are drawn by the seeded generator, those who have never had such a roll
   first. Each citizen's drop falls at its own feet and is its own. A
   citizen's first such roll is always a rare weapon of the family it holds,
-  at an item level no more than twice its Arms, so it can wear it.
+  at an item level no more than twice its Arms, so it can wear it. A
+  citizen that is down or mending when the elite dies or the chest opens
+  gets no roll, and its first roll is not spent: it comes at the next elite
+  or chest it stands by.
 - **Tools** roll apart from the drop: fodder 0.5%, pack 2%, brute 6%, each
   elite or chest roll 20%, a boarder 4%. The first three are multiplied by
   the monster's pay as the drop chance is. Of tools, 80% are Rerolls, 17%
@@ -1980,7 +1983,15 @@ item.
   `margin` turns a loaded citizen sooner. The hour-10 landing's pickings are
   about 4 slots and the hour-100 one's about 8, so a citizen banks in the
   middle or chooses what to leave. A full bag swaps its worst item for a
-  better drop.
+  better drop: a magic item before a rare, then the lower item level. A
+  unique and an item carried for another are never swapped out, and the
+  item let go goes back on the ground as its owner's. A stack holds one
+  owner's tools or salvage, and a salvage drop is 3 salvage.
+- **Banking.** A citizen banks its whole haul the tick it stands on the
+  ramp, and a walk that took it there ends there, so it can turn and go out
+  again. Its own goes to what it has banked; an item it carried for another
+  goes to that citizen's. What is banked waits unopened for opening, and
+  the corner's sack counts it.
 - **The haul is unopened and it shows.** A chatter knows they carry two
   rares and does not know what is on them. The lines were rolled at the
   drop, so a haul lost is lost unseen. The pennants in the bundle tell the

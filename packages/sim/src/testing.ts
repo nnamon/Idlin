@@ -7,6 +7,7 @@ import { emptyBag, emptyBank } from "./bag.ts";
 import { type Cycle, liftAt, MARCH, RAMP_DOWN } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
 import { fieldsMade } from "./field.ts";
+import { emptyBanked } from "./haul.ts";
 import type { Rank } from "./hit.ts";
 import type { Biome, CitySize, SizeClass } from "./landing.ts";
 import {
@@ -544,6 +545,9 @@ export function putMonster(world: World, kind: string, { x, y }: Point, program 
     xpRest: 0,
     dealt: [],
     rolls: 0,
+    haul: [],
+    banked: emptyBanked(),
+    paid: 0,
     post: -1,
     spot: -1,
     watch: 0,

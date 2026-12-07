@@ -110,6 +110,15 @@ export {
 } from "./gather.ts";
 export { hashInts } from "./hash.ts";
 export {
+  type Banked,
+  bankedCount,
+  type Carried,
+  HAUL_SLOTS,
+  LOST_MOST,
+  type Lost,
+  slotsOf,
+} from "./haul.ts";
+export {
   type Attacker,
   BARE_CRIT,
   blow,

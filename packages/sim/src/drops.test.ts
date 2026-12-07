@@ -6,6 +6,8 @@
 // message, hostile ones refused.
 
 import { describe, expect, it } from "vitest";
+import { tileAt } from "./atlas.ts";
+import { RAMP_DOWN } from "./cycle.ts";
 import {
   DROP_TICKS,
   type Drop,
@@ -25,20 +27,26 @@ import {
   toolChance,
   toolFor,
 } from "./drops.ts";
+import { putAt } from "./grid.ts";
 import type { Rank } from "./hit.ts";
 import { baseOf, canWear, rollUnique, UNIQUES } from "./items.ts";
 import { DROP_CHANCE, dropChance, dropsFor, PACK_KINDS } from "./laying.ts";
 import { parseMap, type TileMap } from "./map.ts";
+import { packOf, pocketsAt } from "./packs.ts";
 import { createRng, nextInt } from "./rng.ts";
 import { SKILLS, XP_TABLE } from "./skills.ts";
 import { compileBots } from "./tactics.ts";
-import { putMonster } from "./testing.ts";
+import { putMonster, shippedPrograms } from "./testing.ts";
 import {
   type Actor,
+  aboard,
   addMonster,
   armsOf,
+  createCity,
   createWorld,
   hashWorld,
+  levelOf,
+  rankOf,
   readMessage,
   restore,
   SnapshotError,
@@ -222,6 +230,7 @@ describe("whose a drop is, and too far under (3.2)", () => {
 const PROGRAMS = compileBots({
   still: "otherwise -> wait(100)",
   bite: "when threat_distance <= 1 -> attack(threat_x, threat_y)\notherwise -> wait(1)",
+  reach: "when threat_distance <= weapon_reach -> attack(threat_x, threat_y)\notherwise -> wait(1)",
 });
 const KINDS = {
   elite: { hp: 1, damage: 0, windup: 30, recovery: 5, reach: 1, rank: "elite", level: 27 },
@@ -356,6 +365,91 @@ describe("a kill's drops in the world", () => {
     expect(Math.abs(tools - 75)).toBeLessThanOrEqual(32);
   });
 
+  it("measures ten levels under from the drop's owner, not from the citizen whose blow killed", () => {
+    // Real fights on the first landing of a city at seed 1. The owner, aboard,
+    // did nearly all the damage; the striker, beside a laid monster and in its
+    // pocket, lands the killing blow. Each monster is ten levels under one of
+    // the two and not under the other.
+    const kinds = (ownerUnder: boolean): Map<string, number> => {
+      const world = createCity(1, { ...shippedPrograms(), ...PROGRAMS }, {});
+      while (world.tick < RAMP_DOWN + 10) step(world);
+      const hold = world.atlas.places.find((p) => p.name === "hold") as { x: number; y: number };
+      const free = (x: number, y: number): boolean =>
+        world.atlas.open[tileAt(world.atlas, x, y)] === true &&
+        !world.actors.some((a) => a.x === x && a.y === y);
+      const nearHold = (ok: (x: number, y: number) => boolean): { x: number; y: number } => {
+        let at = { x: 0, y: 0 };
+        let best = Number.MAX_SAFE_INTEGER;
+        for (let y = world.atlas.top; y < world.atlas.top + world.atlas.height; y++)
+          for (let x = world.atlas.left; x < world.atlas.left + world.atlas.width; x++) {
+            const d = Math.abs(x - hold.x) + Math.abs(y - hold.y);
+            if (d < best && ok(x, y)) {
+              at = { x, y };
+              best = d;
+            }
+          }
+        return at;
+      };
+      const deck = nearHold((x, y) => free(x, y) && aboard(world.atlas, x, y));
+      // Two tiles apart in a row, as a citizen stands off a monster on a
+      // landing, both out on it and the striker in a pocket.
+      const spot = nearHold(
+        (x, y) =>
+          [0, 1, 2].every((dx) => free(x + dx, y) && !aboard(world.atlas, x + dx, y)) &&
+          pocketsAt(world, x, y).length > 0,
+      );
+      step(world, [
+        { type: "spawn", name: "owner", program: "still", x: deck.x, y: deck.y },
+        { type: "spawn", name: "striker", program: "reach", x: spot.x, y: spot.y },
+      ]);
+      const owner = world.actors.find((a) => a.name === "owner") as Actor;
+      const striker = world.actors.find((a) => a.name === "striker") as Actor;
+      const pocket = pocketsAt(world, spot.x, spot.y)[0] as number;
+      const got = new Map<string, number>();
+      let kills = 0;
+      for (let k = 0; k < 30; k++) {
+        const monster = world.actors.find(
+          (a) => a.pack > 0 && a.hp > 0 && rankOf(world, a) !== "elite",
+        );
+        if (!monster) break;
+        // Its pack is moved to the striker's pocket, and paid well enough to
+        // drop on every kill. It is held where it is put.
+        Object.assign(packOf(world, monster) as object, { pocket, pay: 40, per: 1 });
+        putAt(world, monster, spot.x + 2, spot.y);
+        monster.path = [];
+        monster.moveTicksLeft = 0;
+        monster.wait = 60;
+        if (striker.x !== spot.x || striker.y !== spot.y) putAt(world, striker, spot.x, spot.y);
+        monster.hp = 1;
+        monster.dealt = [[owner.id, 500]];
+        const level = levelOf(world, monster);
+        setArms(owner, ownerUnder ? level + 10 : 1);
+        setArms(striker, ownerUnder ? 1 : level + 10);
+        owner.hp = 100_000;
+        striker.hp = 100_000;
+        for (let i = 0; i < 60 && monster.hp > 0; i++)
+          for (const d of dropsIn(step(world)))
+            if (d.monster === monster.id) {
+              const key = d.actor === owner.id ? d.kind : `striker's ${d.kind}`;
+              got.set(key, (got.get(key) ?? 0) + 1);
+            }
+        if (monster.hp <= 0) kills++;
+      }
+      expect(kills).toBe(30);
+      return got;
+    };
+    const ITEMS_AND_TOOLS = ["magic", "rare", "unique", "reroll", "add", "acid"];
+    // Owned by Arms 1, struck down ten levels over: real drops.
+    const fair = kinds(false);
+    const owned = ["salvage", ...ITEMS_AND_TOOLS].reduce((n, k) => n + (fair.get(k) ?? 0), 0);
+    expect(owned).toBeGreaterThanOrEqual(30);
+    expect(ITEMS_AND_TOOLS.reduce((n, k) => n + (fair.get(k) ?? 0), 0)).toBeGreaterThan(0);
+    // Owned ten levels over, struck down by Arms 1: salvage only, and no tool.
+    const under = kinds(true);
+    expect(under.get("salvage") ?? 0).toBeGreaterThanOrEqual(30);
+    for (const k of ITEMS_AND_TOOLS) expect(under.get(k)).toBeUndefined();
+  });
+
   it("puts a drop at the monster's tile, for the citizen that damaged it, with its item rolled", () => {
     const world = withCitizens([
       { x: 5, y: 4 },
@@ -424,6 +518,30 @@ describe("an elite's personal rolls (3.2)", () => {
     // A 20% tool on each roll: 400, with a standard deviation of 17.9.
     expect(Math.abs(tools - 400)).toBeLessThanOrEqual(72);
     for (const d of world.drops) if (d.item) expect(d.item.level).toBe(27);
+  });
+
+  it("gives no roll to a citizen mending after a down, and keeps its first for the next elite", () => {
+    const world = withCitizens([
+      { x: 5, y: 4 },
+      { x: 7, y: 4 },
+    ]);
+    const [ash, bo] = world.actors as [Actor, Actor];
+    // Bo lies mending: waiting out a down, with no rule in charge and no fault.
+    bo.wait = 100;
+    bo.rule = -1;
+    bo.fault = 0;
+    const first = dropsIn(kill(world, put(world, "elite", 6, 4), [[ash.id, 1]]));
+    expect(first.length).toBeGreaterThan(0);
+    expect(first.every((d) => d.actor === ash.id)).toBe(true);
+    expect(bo.rolls).toBe(0);
+    clearDead(world);
+    // Up again: the next elite gives it the first roll it never spent.
+    bo.wait = 0;
+    bo.rule = 0;
+    const second = dropsIn(kill(world, put(world, "elite", 6, 4), [[ash.id, 1]]));
+    const its = second.filter((d) => d.actor === bo.id);
+    expect(its[0]?.kind).toBe("rare");
+    expect(bo.rolls).toBe(1);
   });
 
   it("always pays, however far under the citizen the elite is", () => {

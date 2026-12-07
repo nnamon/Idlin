@@ -10,6 +10,7 @@
 import { type Atlas, hashAtlas, pointOf, walkable } from "./atlas.ts";
 import { fullNodes } from "./gather.ts";
 import { isInt32 } from "./hash.ts";
+import { looseHaul } from "./haul.ts";
 import type { Point, TileMap } from "./map.ts";
 import { fitOrders, NO_PROGRAM } from "./orders.ts";
 import { SKILLS } from "./skills.ts";
@@ -346,7 +347,10 @@ export function adopt(
     a.windup = Math.min(a.windup, chilled(longest.windup));
     a.recover = Math.min(a.recover, chilled(longest.recovery));
     // A kind that walks faster now would have this actor further into its step than one takes.
-    a.moveTicksLeft = Math.min(a.moveTicksLeft, stepTicks(rules, a as unknown as Actor));
+    a.moveTicksLeft = Math.min(
+      a.moveTicksLeft,
+      stepTicks(rules, { ...a, haul: looseHaul(a.item.haul) } as unknown as Actor),
+    );
 
     const actor = a as unknown as Actor;
     if (!walkableFor(rules, actor, a.x, a.y)) {
@@ -442,6 +446,34 @@ export function adopt(
     Array.isArray(item.dealt)
       ? item.dealt.filter((p: unknown) => !Array.isArray(p) || citizens.has(p[0] as number))
       : item.dealt;
+  // An item carried for a citizen removed is its carrier's now; readState judges the rest of a bag.
+  // A stack it takes over joins its own stack of that kind.
+  const haulOf = (item: Record<string, unknown>): unknown => {
+    if (!Array.isArray(item.haul)) return item.haul;
+    const orphan = (c: unknown): c is Record<string, unknown> =>
+      isRecord(c) && isInt32(c.owner) && !citizens.has(c.owner);
+    const haul = (item.haul as unknown[]).map((c) => (isRecord(c) ? { ...c } : c));
+    const kept = haul.filter((c) => !orphan(c));
+    for (const c of haul.filter(orphan)) {
+      const own = kept.find(
+        (h) =>
+          isRecord(h) &&
+          c.item === null &&
+          h.item === null &&
+          h.kind === c.kind &&
+          h.owner === item.id,
+      ) as Record<string, unknown> | undefined;
+      if (own && isInt32(own.count) && isInt32(c.count)) own.count = own.count + c.count;
+      else kept.push({ ...c, owner: item.id });
+    }
+    return kept;
+  };
+  // So is a removed citizen's place on the lost list.
+  const lost = Array.isArray(state.lost)
+    ? state.lost.filter((l: unknown) => !isRecord(l) || !isInt32(l.owner) || citizens.has(l.owner))
+    : state.lost;
+
+  const hauls = kept.map((a) => haulOf(a.item));
 
   const fitted = {
     ...state,
@@ -452,7 +484,12 @@ export function adopt(
       y: a.y,
       fromX: a.fromX,
       fromY: a.fromY,
-      moveTicksLeft: a.moveTicksLeft,
+      // A stack taken over from a citizen removed may join its own and free a
+      // slot, so the step is timed again with the bag it keeps.
+      moveTicksLeft: Math.min(
+        a.moveTicksLeft,
+        stepTicks(rules, { ...a, haul: looseHaul(hauls[i]) } as unknown as Actor),
+      ),
       path: a.path,
       wait: a.wait,
       blocked: a.blocked,
@@ -464,11 +501,13 @@ export function adopt(
       recover: a.recover,
       status: a.status,
       dealt: dealtOf(a.item),
+      haul: hauls[i],
     })),
     marks: marks.filter((m) => striking.has(m.by)),
     nodes: sameMap ? state.nodes : fullNodes(atlas),
     arrows: arrowsFor(state.arrows, kept, rules),
     drops: dropsFor(state.drops, citizens, atlas),
+    lost,
   };
   const world = readState(fitted, atlas, table, kindTable);
   if (!world) throw new SnapshotError("snapshot could not be fitted to the new content");

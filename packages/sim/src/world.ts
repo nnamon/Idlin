@@ -67,6 +67,22 @@ import {
 } from "./grid.ts";
 import { hashInts, isInt32, show, stringInts } from "./hash.ts";
 import {
+  type Banked,
+  bankedCount,
+  bankHaul,
+  type Carried,
+  emptyBanked,
+  haulInts,
+  type Lost,
+  ladenStep,
+  lostInts,
+  readBanked,
+  readHaul,
+  readLost,
+  slotsOf,
+  stripHaul,
+} from "./haul.ts";
+import {
   type Attacker,
   blow,
   DAMAGE_TYPES,
@@ -502,6 +518,12 @@ export interface Actor extends Orders {
    * its first is a rare weapon it can wear. Always 0 for a monster.
    */
   rolls: number;
+  /** A citizen's bag (haul.ts): what it carries and has not banked. Always empty for a monster. */
+  haul: Carried[];
+  /** What a citizen has banked on the ramp and nobody has opened yet (haul.ts). */
+  banked: Banked;
+  /** 1 once a citizen has been paid its Reroll for carrying for another this landing, else 0. */
+  paid: number;
   /**
    * Where a citizen stands aboard (posts.ts): the seat of the city's deck
    * (deck.ts, `postsOf`) it holds for the transit, a duty post or a place off
@@ -566,6 +588,8 @@ export interface World {
   nextDrop: number;
   /** The generator drops draw from, apart from `rng` (drops.ts, LOOT_SEED). */
   loot: Rng;
+  /** The horde's lost list (haul.ts): the best rares and uniques lost at lift-off, best first. */
+  lost: Lost[];
 }
 
 export type Input =
@@ -680,6 +704,7 @@ function newWorld(
     drops: [],
     nextDrop: 1,
     loot: createRng(seed ^ LOOT_SEED),
+    lost: [],
   };
 }
 
@@ -1138,6 +1163,24 @@ export type WorldEvent =
       readonly tick: number;
       readonly actor: number;
       readonly stripped: boolean;
+    }
+  | {
+      /** A citizen picked up a drop (haul.ts), for `owner`: itself, or the one it carries it for. */
+      readonly type: "pickup";
+      readonly tick: number;
+      readonly actor: number;
+      readonly drop: number;
+      readonly kind: DropKind;
+      readonly owner: number;
+    }
+  | {
+      /** A citizen on the ramp or aboard banked an entry of its haul (haul.ts), for `owner`. */
+      readonly type: "bank";
+      readonly tick: number;
+      readonly actor: number;
+      readonly owner: number;
+      readonly kind: DropKind;
+      readonly count: number;
     };
 
 /**
@@ -1702,7 +1745,8 @@ function landAttacks(world: World, events: WorldEvent[]): void {
       pack: actor.pack,
     });
     if (actor.kind !== ADVENTURER) continue;
-    // A citizen is carried aboard and rests there. What it loses by this is piece 17's.
+    // A citizen is carried aboard and rests there, with its haul, which is
+    // banked there. What a down costs, the haul included, is piece 17's.
     const bed = bedFor(world, actor);
     putAt(world, actor, bed.x, bed.y);
     actor.moveTicksLeft = 0;
@@ -2065,14 +2109,19 @@ function liftOff(world: World, events: WorldEvent[]): void {
     if (!ramp) strip(world, actor);
     events.push({ type: "winch", tick: world.tick, actor: actor.id, stripped: !ramp });
   }
+  // A carrier is paid once a landing.
+  for (const actor of world.actors) actor.paid = 0;
 }
 
 /**
  * What a citizen outside at lift-off loses: its haul and everything it wears
- * (docs/slice.md, section 8). Nothing yet: the haul and worn gear come with
- * pieces 12 and 13, and piece 17 strips them here.
+ * (docs/slice.md, section 8). The haul goes, its rares and uniques onto the
+ * lost list (`stripHaul`); nothing is worn yet, and piece 17 strips worn gear
+ * here.
  */
-function strip(_world: World, _actor: Actor): void {}
+function strip(world: World, actor: Actor): void {
+  stripHaul(world, actor);
+}
 
 function addActor(
   world: World,
@@ -2130,6 +2179,9 @@ function addActor(
     xpRest: 0,
     dealt: [],
     rolls: 0,
+    haul: [],
+    banked: emptyBanked(),
+    paid: 0,
     post: -1,
     spot: -1,
     watch: adventurer ? world.tick : 0,
@@ -2207,6 +2259,12 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     if (actor.moveTicksLeft > 0) return;
     actor.fromX = actor.x;
     actor.fromY = actor.y;
+  }
+  // A haul is banked once its citizen is on the ramp or aboard. One walking
+  // stops there and decides again, so it can turn and go out again.
+  if (actor.kind === ADVENTURER && bankHaul(world, actor, events) && actor.path.length > 0) {
+    setPath(world, actor, []);
+    actor.blocked = 0;
   }
   const next = actor.path[0];
   if (!next) {
@@ -2311,9 +2369,13 @@ function walkOn(world: World, actor: Actor, next: Point): void {
   actor.moveTicksLeft = stepTicks(world, actor);
 }
 
-/** Ticks `actor` takes to walk from one tile to the next, half as long again while it is chilled. */
+/**
+ * Ticks `actor` takes to walk from one tile to the next: longer with the
+ * last two slots of its bag full (haul.ts), and half as long again while it
+ * is chilled.
+ */
 export function stepTicks(world: World, actor: Actor): number {
-  const ticks = kindOf(world, actor).step ?? STEP_TICKS;
+  const ticks = ladenStep(kindOf(world, actor).step ?? STEP_TICKS, slotsOf(actor.haul));
   return actor.status.chill > 0 ? slowed(ticks) : ticks;
 }
 
@@ -2472,6 +2534,7 @@ export function hashStateAs(world: World, prints: Prints): string {
       a.post,
       a.spot,
       ...halves(a.watch),
+      ...haulInts(a),
     ]),
     world.marks.length,
     ...world.marks.flatMap((m) => [m.x, m.y, m.by]),
@@ -2482,6 +2545,7 @@ export function hashStateAs(world: World, prints: Prints): string {
     ...(world.cycle ? [1, ...cycleInts(world.cycle)] : [0]),
     ...(world.plate ? [1, ...plateInts(world.plate)] : [0]),
     ...dropsInts(world),
+    ...lostInts(world),
   ]);
 }
 
@@ -2494,10 +2558,12 @@ export function hashStateAs(world: World, prints: Prints): string {
  * (`Plate.kills`). 18 has the hundredths of experience each citizen keeps
  * (`xpRest`). 19 has what kills dropped (`drops`, `nextDrop`), the generator
  * drops draw from (`loot`) and the elite rolls each citizen has had (`rolls`).
- * 20 has where each citizen stands aboard (`post`, `spot`, `watch`). Snapshots before 13 are of the camp
- * world, and are refused.
+ * 20 has where each citizen stands aboard (`post`, `spot`, `watch`). 21 has
+ * each citizen's bag, banked loot and pay for carrying (`haul`, `banked`,
+ * `paid`) and the horde's lost list (`lost`). Snapshots before 13 are of the
+ * camp world, and are refused.
  */
-export const SNAPSHOT_VERSION = 20;
+export const SNAPSHOT_VERSION = 21;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -2643,6 +2709,9 @@ function laidUnsent(kind: string): Partial<Actor> {
     place: 0,
     xpRest: 0,
     rolls: 0,
+    haul: [],
+    banked: emptyBanked(),
+    paid: 0,
     post: -1,
     spot: -1,
     watch: 0,
@@ -2773,6 +2842,7 @@ function savedFrom(data: unknown): Saved {
     // Version 17 citizens kept no hundredths of experience (decision 0047).
     // Version 18 citizens had no count of their elite rolls, so a first roll could not be told.
     // Version 19 citizens held no place aboard.
+    // Version 20 citizens carried nothing, so drops on the ground had nobody to take them home.
     throw new SnapshotError(
       old
         ? `snapshot version ${version} is of the camp world, which this build no longer runs; a new city starts in its place`
@@ -2790,7 +2860,9 @@ function savedFrom(data: unknown): Saved {
                     ? "snapshot version 18 is of a city before kills dropped anything; a new city starts in its place"
                     : version === 19
                       ? "snapshot version 19 is of a city whose citizens held no posts aboard; a new city starts in its place"
-                      : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
+                      : version === 20
+                        ? "snapshot version 20 is of a city whose citizens carried nothing home; a new city starts in its place"
+                        : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
     );
   }
   return { version, map, programs, byProgram, kinds, hash, state };
@@ -2942,6 +3014,7 @@ export function readState(
     drops: rawDrops,
     nextDrop: rawNextDrop,
     loot: rawLoot,
+    lost: rawLost,
   } = raw as Record<string, unknown>;
   if (typeof tick !== "number" || !Number.isSafeInteger(tick) || tick < 0) return null;
   let cycle: Cycle | null = null;
@@ -2983,6 +3056,7 @@ export function readState(
     drops: [],
     nextDrop: 1,
     loot: { a: 0, b: 0, c: 0, d: 0 },
+    lost: [],
   };
   let lastId = 0;
   for (const item of actors as unknown[]) {
@@ -3025,6 +3099,9 @@ export function readState(
       xpRest,
       dealt: rawDealt,
       rolls,
+      haul: rawHaul,
+      banked: rawBanked,
+      paid,
       post,
       spot,
       watch,
@@ -3072,6 +3149,13 @@ export function readState(
     // Only a citizen is given elite rolls.
     if (!isInt32(rolls) || (adventurer ? rolls < 0 || rolls > ROLLS_COUNTED : rolls !== 0))
       return null;
+    // Only a citizen carries, banks and is paid for carrying.
+    if (!isInt32(id)) return null;
+    const haul = readHaul(rawHaul, id);
+    const banked = readBanked(rawBanked);
+    if (!haul || !banked || (paid !== 0 && paid !== 1)) return null;
+    const keepsNothing = haul.length === 0 && paid === 0 && bankedCount({ banked }) === 0;
+    if (!adventurer && !keepsNothing) return null;
     // Which seats are held, and by whom, is checked once every actor is read (`postsFit`).
     if (!isInt32(post) || !isInt32(spot)) return null;
     if (typeof watch !== "number" || !Number.isSafeInteger(watch) || watch < 0 || watch > tick)
@@ -3099,7 +3183,7 @@ export function readState(
     if (typeof name !== "string" || name.length < 1 || name.length > MAX_NAME_LENGTH) return null;
     if (!isInt32(x) || !isInt32(y) || !isInt32(fromX) || !isInt32(fromY)) return null;
     if (!ground(x, y) || !ground(fromX, fromY)) return null;
-    const stepLength = slowed(numbers.step ?? STEP_TICKS);
+    const stepLength = slowed(ladenStep(numbers.step ?? STEP_TICKS, slotsOf(haul)));
     if (!isInt32(moveTicksLeft) || moveTicksLeft < 0 || moveTicksLeft > stepLength) return null;
     const here = { x, y };
     const from = { x: fromX, y: fromY };
@@ -3181,6 +3265,9 @@ export function readState(
       xpRest,
       dealt,
       rolls,
+      haul,
+      banked,
+      paid: paid as number,
       post,
       spot,
       watch,
@@ -3192,6 +3279,10 @@ export function readState(
   if (cycle && citizens.size > BERTHS) return null;
   // Only `adopt` takes a citizen out of the world, and it drops that citizen's parts first.
   if (world.actors.some((a) => a.dealt.some(([id]) => !citizens.has(id)))) return null;
+  if (world.actors.some((a) => a.haul.some((c) => !citizens.has(c.owner)))) return null;
+  const lost = readLost(rawLost, citizens);
+  if (!lost) return null;
+  world.lost = lost;
   if (plate && !plateFits(plate, world.actors)) return null;
   // In transit the ground is the deck alone: lift-off leaves every monster
   // behind, and none is put on the city's own ground.

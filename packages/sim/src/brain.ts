@@ -4,6 +4,7 @@
 import { type Atlas, pointOf, stepTile, tileAt, walkable } from "./atlas.ts";
 import { atBank, BAG_SLOTS, banked, carrying, deposit, freeSlots, GOODS, withdraw } from "./bag.ts";
 import { PER_TILE } from "./deck.ts";
+import type { Drop } from "./drops.ts";
 import { type Field, fieldTo, nthTile, partOf, stepsTo, workOf } from "./field.ts";
 import {
   atFire,
@@ -28,6 +29,7 @@ import {
   tallyOf,
   tileOf,
 } from "./grid.ts";
+import { dropSteps, nearestDrop, pickUp, slotsOf } from "./haul.ts";
 import { NEIGHBOURS, type Point } from "./map.ts";
 import { FLAG_NONE, flagDown, flagPlace, HEARD_MOST, heedOf, liftEta, wayHome } from "./orders.ts";
 import {
@@ -114,7 +116,12 @@ export function think(world: World, actor: Actor, events: WorldEvent[]): void {
   // The packs and dens `pack_*` and `den_*` find, by their argument, looked for once each.
   const packs = new Map<number, Actor | undefined>();
   const dens = new Map<number, Point | undefined>();
+  const drops = new Map<number, Drop | undefined>();
   const near: Near = {
+    drop: (n) => {
+      if (!drops.has(n)) drops.set(n, nearestDrop(world, actor, n));
+      return drops.get(n);
+    },
     pack: (n) => {
       if (!packs.has(n)) packs.set(n, packNear(world, actor, n));
       return packs.get(n);
@@ -911,6 +918,8 @@ function standable(atlas: Atlas): Point[] {
 interface Near {
   readonly pack: (n: number) => Actor | undefined;
   readonly den: (n: number) => Point | undefined;
+  /** The drop `drop_*(n)` finds (haul.ts). */
+  readonly drop: (n: number) => Drop | undefined;
 }
 
 /**
@@ -1041,6 +1050,14 @@ function sense(
       return (near.den(a) ?? actor).y;
     case "aboard":
       return world.cycle && onDeck(world, actor.x, actor.y) ? 1 : 0;
+    case "haul":
+      return slotsOf(actor.haul);
+    case "drop_distance":
+      return dropSteps(actor, near.drop(a));
+    case "drop_x":
+      return (near.drop(a) ?? actor).x;
+    case "drop_y":
+      return (near.drop(a) ?? actor).y;
     default:
       return 0;
   }
@@ -1170,6 +1187,9 @@ function act(
       break;
     case "drink":
       drink(world, actor, events);
+      break;
+    case "pick_up":
+      pickUp(world, actor, events);
       break;
     default:
       // `idle`, and any action this build does not know.

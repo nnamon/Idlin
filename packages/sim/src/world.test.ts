@@ -68,7 +68,10 @@ describe("world", () => {
     // `rolls`. Hashed as version 18 it is fe65a6e293b21f87 still. Posts
     // aboard (#595) changed only what version 20 hashes, each actor's `post`,
     // `spot` and `watch`: hashed as version 19 it is cad82dc747bde852 still.
-    expect(hashWorld(run(newWorld(1), 2000))).toBe("ab7e2797701c7482");
+    // The bag (#601) changed only what version 21 hashes, each actor's bag,
+    // `banked` and `paid`, and the lost list: hashed as version 20 it is
+    // ab7e2797701c7482 still.
+    expect(hashWorld(run(newWorld(1), 2000))).toBe("9b793f977f70613e");
   });
 
   it("the city reaches the pinned state after 4000 ticks from a fixed seed, with chatters aboard", () => {
@@ -134,8 +137,10 @@ describe("world", () => {
     // aboard (#595) changed only what version 20 hashes, each actor's `post`,
     // `spot` and `watch`: the camp programs never call `man`, and none walks
     // off the deck while the legs plant. Hashed as version 19 it is
-    // 390fcdd28b075feb still.
-    expect(hashWorld(run(city, 4000))).toBe("f46cfae299f1e77b");
+    // 390fcdd28b075feb still. The bag (#601) changed only what version 21
+    // hashes, each actor's bag, `banked` and `paid`, and the lost list:
+    // hashed as version 20 it is f46cfae299f1e77b still.
+    expect(hashWorld(run(city, 4000))).toBe("e80b72b2cebee2df");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

@@ -3,8 +3,10 @@
 import { describe, expect, it } from "vitest";
 import { adopt } from "./adopt.ts";
 import { type Atlas, atlasOf, walkable } from "./atlas.ts";
+import { familyBase, rollItem } from "./items.ts";
 import { MapError, parseMap, placeConstants } from "./map.ts";
 import { NODE_KINDS } from "./nodes.ts";
+import { createRng } from "./rng.ts";
 import { compileBots } from "./tactics.ts";
 import {
   botSources,
@@ -263,6 +265,83 @@ describe("adopting a snapshot", () => {
       [3, ada.id],
     ]);
     expect(world.nextDrop).toBe(4);
+  });
+
+  it("after a citizen is removed: what another carried for it is the carrier's, and its place on the lost list goes", () => {
+    const d = data();
+    const ada = before.actors.find((a) => a.name === "Ada") as Actor;
+    const bram = before.actors.find((a) => a.name === "Bram") as Actor;
+    const cole = before.actors.find((a) => a.name === "Cole") as Actor;
+    const rare = (seed: number, level: number) =>
+      rollItem(createRng(seed), familyBase("blade", level), level, "rare");
+    const carried = rare(1, 20);
+    const one = (owner: Actor, kind: string, count: number) => ({
+      kind,
+      owner: owner.id,
+      item: null,
+      count,
+    });
+    const saved = actors(d).find((a) => a.id === ada.id) as Record<string, unknown>;
+    saved.haul = [
+      { kind: "rare", owner: bram.id, item: carried, count: 1 },
+      one(ada, "salvage", 4),
+      one(bram, "salvage", 3),
+      one(bram, "add", 1),
+    ];
+    const state = d.state as Record<string, unknown>;
+    state.lost = [
+      { owner: bram.id, item: rare(2, 30) },
+      { owner: cole.id, item: rare(3, 25) },
+    ];
+    const { riverwalker: _, ...rest } = BOTS;
+    const content = { ...SHIPPED, programs: programsWith(rest) };
+    const world = continues(forge(d), content);
+    const carrier = world.actors.find((a) => a.id === ada.id) as Actor;
+    // Bram's salvage joins Ada's own stack; the rare and the Add are hers.
+    expect(carrier.haul).toEqual([
+      { kind: "salvage", owner: ada.id, item: null, count: 7 },
+      { kind: "rare", owner: ada.id, item: carried, count: 1 },
+      { kind: "add", owner: ada.id, item: null, count: 1 },
+    ]);
+    expect(world.lost.map((l) => l.owner)).toEqual([cole.id]);
+  });
+
+  it("times a chilled carrier's step again when a removed citizen's stack joins its own and frees a slot", () => {
+    const d = data();
+    const ada = before.actors.find((a) => a.name === "Ada") as Actor;
+    const bram = before.actors.find((a) => a.name === "Bram") as Actor;
+    const rare = (seed: number) => rollItem(createRng(seed), familyBase("blade", 20), 20, "rare");
+    const saved = actors(d).find((a) => a.id === ada.id) as Record<string, unknown>;
+    // Four slots full, so a step takes 6 ticks, and 9 chilled.
+    saved.haul = [
+      { kind: "add", owner: ada.id, item: null, count: 1 },
+      { kind: "add", owner: bram.id, item: null, count: 1 },
+      { kind: "rare", owner: ada.id, item: rare(1), count: 1 },
+      { kind: "rare", owner: ada.id, item: rare(2), count: 1 },
+    ];
+    saved.status = { ...(saved.status as Record<string, unknown>), chill: 20 };
+    // The first tick of a step from a tile beside it.
+    const from = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]
+      .map(([dx, dy]) => ({ x: ada.x + (dx as number), y: ada.y + (dy as number) }))
+      .find((p) => walkable(before.atlas, p.x, p.y)) as { x: number; y: number };
+    saved.fromX = from.x;
+    saved.fromY = from.y;
+    saved.moveTicksLeft = 9;
+    saved.path = [];
+    // As saved, a world could hold it.
+    expect(() => restore(forge(d), SHIPPED.atlas, SHIPPED.programs, SHIPPED.kinds)).not.toThrow();
+    const { riverwalker: _, ...rest } = BOTS;
+    const content = { ...SHIPPED, programs: programsWith(rest) };
+    const world = continues(forge(d), content);
+    const carrier = world.actors.find((a) => a.id === ada.id) as Actor;
+    // The two Adds are one stack now: three slots, a step of 5, and 7 chilled.
+    expect(carrier.haul).toHaveLength(3);
+    expect(carrier.moveTicksLeft).toBe(7);
   });
 
   it("without the fingerprint of each program, as snapshots before it were: everyone forgets", () => {

@@ -110,6 +110,11 @@ describe("the system call table", () => {
       "64 den_y sensor 1",
       "65 man action 0",
       "66 aboard sensor 0",
+      "67 haul sensor 0",
+      "68 drop_distance sensor 1",
+      "69 drop_x sensor 1",
+      "70 drop_y sensor 1",
+      "71 pick_up action 0",
     ]);
   });
 

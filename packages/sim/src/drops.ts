@@ -326,7 +326,7 @@ export function dropLoot(
 }
 
 /** Past MOST_DROPS, the oldest salvage goes, then the oldest magic, until the ground holds that many or none of either is left. */
-function trim(world: World): void {
+export function trim(world: World): void {
   let over = world.drops.length - MOST_DROPS;
   if (over <= 0) return;
   const gone = new Set<number>();

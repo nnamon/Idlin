@@ -19,6 +19,7 @@ import {
   type Actor,
   ADVENTURER,
   type Atlas,
+  bankedCount,
   beat,
   DIRECTIONS,
   kindOf,
@@ -571,7 +572,7 @@ export class MessageFeed implements Feed {
       if (a.kind !== ADVENTURER) continue;
       if (actOf(a, world) === ACT.aboard) aboard++;
       else out++;
-      for (const n of a.bank) banked += n;
+      banked += bankedCount(a);
     }
     // Kills are the sim's count since legs-plant, so a page opened mid-landing counts them all.
     return [out, aboard, world.plate?.kills ?? 0, banked];

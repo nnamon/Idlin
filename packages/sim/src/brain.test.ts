@@ -202,6 +202,7 @@ describe("actors run programs", () => {
       "drops",
       "kinds",
       "loot",
+      "lost",
       "marks",
       "nextActorId",
       "nextDrop",
