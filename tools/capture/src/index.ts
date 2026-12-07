@@ -2,13 +2,12 @@
 // headless Chromium in capture mode (the page draws only when told to), runs
 // the city to each requested tick and saves a frame.
 //
-//   node tools/capture/src/index.ts <out-dir> [--chat <crowd>] [name:tick[:width[:height]]]...
+//   node tools/capture/src/index.ts <out-dir> [--chat <crowd|none>] [name:tick[:width[:height]]]...
 //   node tools/capture/src/index.ts <out-dir> --review [--baseline <dir>]
 //
 // The first form saves the named frames: `tick` is how far the city is run
-// from its first 0:00 before the page draws. With `--chat crowd-15` the page
-// reads content/chat/crowd-15.txt as its chat (`?chat=crowd-15`), and the
-// crowd's chatters are the citizens.
+// from its first 0:00 before the page draws. The city uses crowd-15 by
+// default. Pass `--chat none` to capture a city without chatters.
 //
 // `--review` writes storyboard.png, a frame from each beat of the first cycle
 // and the next legs-plant; storyboard-640.png, the same as a 640-wide window
@@ -93,16 +92,24 @@ type Idlin = {
   advance(ticks: number): void;
   brightness(): number[];
   pixels(scale: number): { width: number; height: number; rgba: string };
-  state(): { tick: number; beat: string; actors: { id: number; name: string }[] };
+  state(): { tick: number; beat: string; citizens: number };
 };
 
 /** Opens the viewer in capture mode with the city run on to `tick`, and waits for its first frame. */
-async function open(tick: number, crowd: string | null = chat): Promise<void> {
+async function open(
+  tick: number,
+  crowd: string | null = chat,
+): Promise<ReturnType<Idlin["state"]>> {
   const people = crowd === null ? "" : `&chat=${crowd}`;
   await page.goto(`${origin}/?capture&seed=1&tick=${tick}${people}`);
   await page.waitForSelector("body[data-ready], body[data-error]", { timeout: 60_000 });
   const failure = await page.evaluate(() => document.body.dataset.error ?? null);
   if (failure !== null) throw new Error(`the viewer failed to start: ${failure}`);
+  const state = await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.state());
+  if (crowd !== null && state.citizens === 0) {
+    throw new Error(`crowd ${crowd} has zero citizens at tick ${state.tick}`);
+  }
+  return state;
 }
 
 // The look-development scenes have no world behind them, so they are a run of their own.
@@ -178,9 +185,8 @@ if (review) {
   const beats: { tick: number; beat: string; citizens: number }[] = [];
   let worst = { index: 0, tick: 0 };
   for (const tick of STORYBOARD) {
-    await open(tick, REVIEW_CHAT);
-    const state = await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.state());
-    beats.push({ tick: state.tick, beat: state.beat, citizens: state.actors.length });
+    const state = await open(tick, REVIEW_CHAT);
+    beats.push({ tick: state.tick, beat: state.beat, citizens: state.citizens });
     frames.push(await frame(1));
     // How much of the frame changes brightness sharply between frames a sixth of a tick apart.
     const index = flickerIndex(await grids());

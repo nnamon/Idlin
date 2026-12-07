@@ -24,7 +24,7 @@ docker compose run --rm dev pnpm install                       # install depende
 docker compose run --rm dev pnpm gate                          # lint + typecheck + test (same as CI)
 docker compose up server client                                # the world server and the viewer, at http://localhost:4310
 docker compose run --rm dev pnpm --filter @idlin/client build  # build the viewer for captures
-docker compose run --rm capture captures/now                   # frames from the first cycle: transit, legs-plant, the peace, the siege
+docker compose run --rm capture captures/now                   # transit, legs-plant, the peace and the siege with crowd-15
 docker compose run --rm capture captures/review --review       # the watch-review set (docs/watch-rubric.md)
 docker compose run --rm capture captures/look --lookdev all    # the look-development scenes, and the renderer bench
 docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # the tests' lettering widths against Chromium's
@@ -111,9 +111,11 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   capture mode (`?capture`: the page draws only when told to, so a frame is a
   pure function of seed and tick) and saves frames. Arguments after the output
   folder are `name:tick[:width[:height]]`, the tick of the city's first cycles
-  to draw, and `--chat crowd-15` opens the page with `?chat=crowd-15` for
-  them. The `--review` set is a frame from each beat of the first cycle with
-  the 15-chatter crowd aboard (`tools/capture/src/index.ts` lists it), and
+  to draw. These frames use `crowd-15` by default. Pass `--chat <crowd>` to
+  choose another crowd file or `--chat none` for an empty city. The command
+  stops before saving a crowd frame if the viewer reports zero citizens.
+  The `--review` set takes a frame from each beat of the first cycle with the
+  15-chatter crowd aboard (`tools/capture/src/index.ts` lists them), and
   prints a flicker index.
   With `--lookdev <scenes>` (`all`, or names separated by commas) it shoots the
   look-development page instead: for each scene, stills at 1920 and the same

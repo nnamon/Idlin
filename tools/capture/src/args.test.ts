@@ -11,18 +11,21 @@ describe("the capture command's arguments", () => {
       review: false,
       baseline: null,
       ...NONE,
+      chat: "crowd-15",
     });
     expect(parseArgs(["captures/now", "dawn:6"])).toMatchObject({ shots: ["dawn:6"] });
   });
 
-  it("falls back to four shots across the first cycle, and a default folder", () => {
+  it("falls back to four shots with crowd-15, and a default folder", () => {
     expect(parseArgs([])).toMatchObject({
       outDir: "captures/manual",
       shots: ["transit:300", "legs:1800", "peace:3000", "siege:6600"],
+      chat: "crowd-15",
     });
     expect(parseArgs(["out"])).toMatchObject({
       outDir: "out",
       shots: ["transit:300", "legs:1800", "peace:3000", "siege:6600"],
+      chat: "crowd-15",
     });
   });
 
@@ -43,18 +46,25 @@ describe("the capture command's arguments", () => {
     });
   });
 
-  it("takes --chat with a crowd file's name for shots, and refuses it with --review", () => {
-    expect(parseArgs(["out", "--chat", "crowd-15", "noon:12"])).toEqual({
+  it("takes --chat with a crowd file's name or none for shots", () => {
+    expect(parseArgs(["out", "--chat", "crowd-150", "noon:12"])).toEqual({
       outDir: "out",
       shots: ["noon:12"],
       review: false,
       baseline: null,
       ...NONE,
-      chat: "crowd-15",
+      chat: "crowd-150",
+    });
+    expect(parseArgs(["out", "--chat", "none", "empty:0"])).toMatchObject({
+      shots: ["empty:0"],
+      chat: null,
     });
     expect(parseArgs(["out", "--chat"])).toBe("--chat needs a crowd file's name");
     expect(parseArgs(["out", "--chat", "../secrets"])).toBe("--chat needs a crowd file's name");
     expect(parseArgs(["out", "--review", "--chat", "crowd-15"])).toBe(
+      "--chat works with shots, not with --review",
+    );
+    expect(parseArgs(["out", "--review", "--chat", "none"])).toBe(
       "--chat works with shots, not with --review",
     );
   });

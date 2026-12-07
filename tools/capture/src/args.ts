@@ -58,7 +58,7 @@ export function parseArgs(argv: readonly string[]): Args | string {
     shots: shots.length > 0 || review || lookdev !== null ? shots : DEFAULT_SHOTS,
     review,
     baseline,
-    chat,
+    chat: review || lookdev !== null || chat === "none" ? null : (chat ?? "crowd-15"),
     lookdev,
     stills,
   };

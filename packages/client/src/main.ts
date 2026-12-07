@@ -12,6 +12,7 @@ import {
   tickMessage,
   viewerMessage,
 } from "@idlin/sim";
+import { countCitizens } from "./capture-state.ts";
 import { follow } from "./live.ts";
 import { holdSurface } from "./lookdev/hold.ts";
 import { makePaper } from "./lookdev/paper.ts";
@@ -68,6 +69,7 @@ export interface CaptureApi {
     tick: number;
     beat: string;
     shot: string;
+    citizens: number;
     actors: { id: number; name: string }[];
   };
   /**
@@ -264,6 +266,7 @@ async function main(): Promise<void> {
         tick: world.tick,
         beat: beat(world)?.beat ?? "",
         shot: scene.shotAt((world.tick + fraction) / TICKS_PER_SECOND),
+        citizens: countCitizens(world.actors),
         actors: world.actors.map(({ id, name }) => ({ id, name })),
       }),
       bench(frames) {
