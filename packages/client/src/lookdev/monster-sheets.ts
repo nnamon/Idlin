@@ -5,7 +5,7 @@
 // leader and elite, the brute's elite, the kill's cut points, and every kind
 // at landing size beside citizens on the landing's washes.
 
-import { type CitizenPose, drawSheetCitizen } from "./citizen-sheet.ts";
+import { type CitizenPose, drawSheetCitizen, kitAt } from "./citizen-sheet.ts";
 import type { Draw } from "./draw.ts";
 import { PAPER } from "./draw.ts";
 import { lookOf } from "./figure.ts";
@@ -185,7 +185,7 @@ function citizen(d: Draw, id: number, pose: CitizenPose, x: number, y: number, f
     d,
     { id, cloak: l.cloak, hood: l.hood, hat: l.hat },
     pose,
-    "blade",
+    kitAt(10, "blade"),
     x,
     y,
     CITIZEN_PX,

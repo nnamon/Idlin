@@ -4,7 +4,7 @@
 // beside a citizen, then on the washes it will stand on. The last page has
 // everything at landing size together.
 
-import { drawSheetCitizen } from "./citizen-sheet.ts";
+import { drawSheetCitizen, kitAt } from "./citizen-sheet.ts";
 import type { Draw } from "./draw.ts";
 import { lookOf } from "./figure.ts";
 import {
@@ -39,7 +39,7 @@ function citizen(d: Draw, id: number, x: number, y: number, face: 1 | -1 = 1): v
     d,
     { id, cloak: l.cloak, hood: l.hood, hat: l.hat },
     "stand",
-    "blade",
+    kitAt(10, "blade"),
     x,
     y,
     LANDING,

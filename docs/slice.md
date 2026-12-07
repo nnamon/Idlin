@@ -1622,8 +1622,9 @@ An item is a **base**, an **item level**, a **rarity** and **lines** in
 tiers. `rollItem` in `packages/sim/src/items.ts` already rolls this. The
 changes: three slots, tiers weighted, uniques, and no normal items.
 
-**Slots:** weapon, coat, charm. The helm goes, because the hat is the
-citizen's level. A citizen can wear an item when its Arms is at least half
+**Slots:** weapon, coat, charm. The helm goes, because the head is the
+citizen's level: a bandana under 15, an iron helm from 15, a helm trimmed in
+brass from 45 ([art.md](art.md), section 5). A citizen can wear an item when its Arms is at least half
 the item level. A new citizen holds a level-1 blade and nothing else, and
 any citizen left with an empty weapon slot, by a strip or by acid, takes the
 best weapon it can wear from its stash or is issued that blade again.
@@ -2551,10 +2552,10 @@ On the far ground, level 68, a fodder monster has 719, a pack monster
 | Its drops      | item level 7 to 17: T6 and T5 lines                  | item level 23 to 33: T4 at best                                            | item level 58 to 68, and 68 from its den's elite and the far chest: T1 lines only at 65+ |
 | A rare, a T1   | a rare in 32 minutes                                 | a rare in 20 minutes                                                       | a rare in 12 minutes; one with a T1 line in 10.5 hours from drops, 2 at the bench        |
 | The siege adds | 6 monsters at shield 1                               | 11 monsters at shield 3, a twentieth more rares                            | 33 monsters at shield 8, a ninth more rares                                              |
-| On screen      | a swarm just past the yard, then the next pocket out | swarms cut down across ring 2, a den fight, the bundle full once a landing | alone in the deep pockets with a brute pack on it, a taller hat, the unique's effect     |
+| On screen      | a swarm just past the yard, then the next pocket out | swarms cut down across ring 2, a den fight, the bundle full once a landing | alone in the deep pockets with a brute pack on it, a brass helm, the unique's effect     |
 
-The hat's height is the level and the weapon's silhouette is the base, so
-the three can be told apart standing still. The hour-10 citizen's blade is a
+The headgear is the level, the body is the coat and the weapon's silhouette
+is the base, so the three can be told apart standing still. The hour-10 citizen's blade is a
 long blade of item level 25, the lowest that gives 10. The hour-10 column is
 on a cliff that makes a drop matter: its 75 physical is under a ring-2 fodder monster's
 80 hitpoints, and the "+14% damage" line makes it 85 and one blow. Without that line it is two blows and half the

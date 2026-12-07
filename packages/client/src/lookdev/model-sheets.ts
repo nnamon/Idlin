@@ -1,43 +1,83 @@
-// The model sheet pages (#550), one a second, for judging each drawing by
-// itself: every citizen pose at 240 px (1 px a sheet unit) in colour and in
-// solid black, then at landing size (40 px) with the four hats, in black,
-// facing left and on the landing's washes, then at 80 and 120 px, then eight
-// citizens from the sheet at 120 px on the deck beside the hull, among the
-// crew the pen draws, then the bow, the pot and the sling carried on the ten
-// drawings that aren't shots or blows, in colour and in black, and last six
-// poses at each size from 60 to 120 px.
+// The model sheet pages (#550, redrawn on #612), one a second, for judging each drawing by
+// itself, as docs/art.md section 5 sets them: the four families standing ready at 240 px; each
+// family at hours 1, 10 and 100, with two mixed citizens; the four crests on both helms and the
+// head aboard; every family at every step at 40 px beside the monsters, on the washes, on the
+// night paper and in dull colours; the idle and walk drawings and the blows and shots at
+// 120 px; one citizen at each size from 40 to 240 px; fifteen on the deck with their names;
+// fifteen fighting on a Medium landing at 40 px; and a hundred and fifty out on it.
 
 import {
+  CARRYING,
   CITIZEN_POSES,
   CITIZEN_TALL,
   type CitizenLook,
   type CitizenPose,
   drawAboard,
   drawSheetCitizen,
-  type ToolName,
+  FAMILIES,
+  type Family,
+  HEAD_ACROSS,
+  type Hour,
+  type Kit,
+  kitAt,
+  type Step,
+  stepsOf,
 } from "./citizen-sheet.ts";
-import { deckScene } from "./deck.ts";
+import { GAIT_SECONDS } from "./city.ts";
+import { countryScene } from "./countrydraw.ts";
+import { deckCorners, drawTransitPlan, TRANSIT_TILE, TRANSIT_X, TRANSIT_Y } from "./deck.ts";
 import type { Draw } from "./draw.ts";
 import { lookOf } from "./figure.ts";
+import { drawShaft, drawSwing } from "./fx.ts";
+import { hash } from "./geom.ts";
+import {
+  BRUTE_TALL,
+  bruteShapes,
+  drawHeap,
+  drawMonster,
+  HOUND_TALL,
+  houndShapes,
+} from "./monster-sheet.ts";
+import { BRUTE_ELITE_PX, BRUTE_PX, HOUND_PX, LEADER, MITE_PX } from "./monster-sheets.ts";
 import type { Scene } from "./scenes.ts";
+import {
+  cornerBoxes,
+  drawCorners,
+  drawFrameRule,
+  drawPlacedTags,
+  TagTimeline,
+  type TagWant,
+  tagSize,
+} from "./stage.ts";
+import { drawTopCity, STATIONS, WALK_SPEED } from "./topcity.ts";
 
-/** Sheet units drawn at a pixel each: the citizen at 200 px to the top of its head. */
+/** Sheet units drawn at a pixel each. */
 const BIG = CITIZEN_TALL;
 const LANDING = 40;
 /** The citizen's height that draws its head 9 px across, as aboard on the wide frame. */
-const ABOARD_9 = (CITIZEN_TALL * 9) / 78;
-/** The deck's moment (the deck scene's first still), its crew, and open planks by the near rail. */
+const ABOARD_9 = (CITIZEN_TALL * 9) / HEAD_ACROSS;
+/** The deck's moment: the deck scene's first still. */
 const DECK_T = 2.2;
-const DECK_CREW = 15;
+/** A citizen's height on the deck in transit with fifteen aboard. */
+const DECK_PX = 120;
+const HOURS: readonly Hour[] = [1, 10, 100];
+const NIGHT_PAPER = 0x1d2742;
 
-const who = (id: number, hat?: number): CitizenLook => {
+const who = (id: number, crest?: number, cloak?: number): CitizenLook => {
   const l = lookOf(id);
-  return { id, cloak: l.cloak, hood: l.hood, hat: hat ?? l.hat };
+  return { id, cloak: cloak ?? l.cloak, hood: l.hood, hat: crest ?? l.hat };
 };
 
-/** The tool each pose is drawn with on the sheet: the bow's two and the thrower's two, else the blade. */
-export const toolOf = (p: CitizenPose): ToolName =>
-  p === "draw" || p === "loose" ? "bow" : p === "wind" || p === "throw" ? "pot" : "blade";
+/** The pose a family strikes or shoots in, for the fights. */
+const ACTION: Readonly<Record<Family, CitizenPose>> = {
+  blade: "contact",
+  maul: "coil",
+  spear: "contact",
+  bow: "draw",
+};
+
+/** The family a pose is drawn with when the sheet shows one pose for all: the bow's own, else the blade. */
+const familyOf = (p: CitizenPose): Family => (p === "draw" || p === "loose" ? "bow" : "blade");
 
 /** Lettering sizes the face table has (lookdev/faces.ts). */
 const TITLE = 24;
@@ -46,291 +86,538 @@ function label(d: Draw, s: string, x: number, y: number, size = 20): void {
   d.text(s, x, y, { face: "italic", size, align: 0.5, alpha: 0.7 });
 }
 
-/** Poses at 240 px: colour on the upper row, black on the lower, each with its name. */
-function bigRows(
-  d: Draw,
-  poses: readonly CitizenPose[],
-  xs: readonly number[],
-  title: string,
-): void {
-  label(d, title, 960, 44, TITLE);
-  poses.forEach((p, i) => {
-    const x = xs[i] as number;
-    const c = who(3 + i * 5);
-    drawSheetCitizen(d, c, p, toolOf(p), x, 330, BIG, 1);
-    label(d, p, x, 362);
-    drawSheetCitizen(d, c, p, toolOf(p), x, 680, BIG, 1, true);
-  });
-}
-
-/** The poses at landing size: a row for each hat, then black, then facing left. */
-function landingRows(
-  d: Draw,
-  poses: readonly CitizenPose[],
-  x0: number,
-  step: number,
-  y0: number,
-): void {
-  poses.forEach((p, i) => {
-    const x = x0 + i * step;
-    for (let h = 0; h < 4; h++)
-      drawSheetCitizen(d, who(1 + h * 4 + (i % 4), h), p, toolOf(p), x, y0 + h * 62, LANDING, 1);
-    drawSheetCitizen(d, who(20 + i), p, toolOf(p), x, y0 + 4 * 62, LANDING, 1, true);
-  });
-}
-
-const IDLE_WALK: readonly CitizenPose[] = [
-  "stand",
-  "shift",
-  "rest",
-  "walkContact",
-  "walkDown",
-  "walkPassing",
-  "walkUp",
-];
-const BLOWS: readonly CitizenPose[] = [
-  "coil",
-  "contact",
-  "follow",
-  "guard",
-  "hit",
-  "stoop",
-  "down",
-];
-
-function idlePage(d: Draw): void {
-  bigRows(
-    d,
-    IDLE_WALK,
-    [130, 380, 640, 900, 1170, 1430, 1700],
-    "citizen at 240 px: stand, two more idle drawings, the walk's four",
-  );
-  label(d, "at landing size, 40 px: the four hats, then black", 960, 716);
-  landingRows(d, IDLE_WALK, 640, 100, 800);
-}
-
-function blowPage(d: Draw): void {
-  bigRows(
-    d,
-    BLOWS,
-    [150, 360, 640, 920, 1170, 1360, 1765],
-    "citizen at 240 px: the blow's four, hit, stoop, down",
-  );
-  label(d, "at landing size, 40 px: the four hats, then black", 960, 716);
-  landingRows(d, BLOWS, 600, 110, 800);
-}
-
-function shotPage(d: Draw): void {
+/** The four families ready at hour 10, 240 px, colour over black. */
+function readyPage(d: Draw): void {
   label(
     d,
-    "citizen at 240 px: the bow's draw and loose, the thrower's wind and throw with a pot and a sling",
+    "standing ready at hour 10, 240 px: blade, maul, spear and bow, then black",
     960,
     44,
     TITLE,
   );
-  const xs = [130, 420, 760, 1040, 1380, 1650];
-  const list: [CitizenPose, ToolName][] = [
-    ["draw", "bow"],
-    ["loose", "bow"],
-    ["wind", "pot"],
-    ["throw", "pot"],
-    ["wind", "sling"],
-    ["throw", "sling"],
-  ];
-  list.forEach(([p, tool], i) => {
-    const c = who(40 + i * 3);
-    drawSheetCitizen(d, c, p, tool, xs[i] as number, 330, BIG, 1);
-    label(d, `${p}, ${tool}`, xs[i] as number, 362);
-    drawSheetCitizen(d, c, p, tool, xs[i] as number, 680, BIG, 1, true);
+  FAMILIES.forEach((fam, i) => {
+    const x = 200 + i * 460;
+    const c = who(3 + i * 5, i);
+    drawSheetCitizen(d, c, "stand", kitAt(10, fam), x, 440, BIG, 1);
+    label(d, fam, x, 472);
+    drawSheetCitizen(d, c, "stand", kitAt(10, fam), x, 860, BIG, 1, true);
   });
-  label(
-    d,
-    "aboard: head, hat and collar, at 120 px, at 40 px and with a 9 px head, colour and black",
-    560,
-    746,
-  );
-  for (let h = 0; h < 4; h++) {
-    const c = who(50 + h, h);
-    drawAboard(d, c, 110 + h * 200, 930, 120, 1);
-    drawAboard(d, c, 110 + h * 200 + 95, 930, 120, 1, true);
-    drawAboard(d, c, 910 + h * 60, 930, LANDING, 1);
-    drawAboard(d, c, 910 + h * 60 + 28, 930, LANDING, 1, true);
-    drawAboard(d, c, 910 + h * 60, 1010, ABOARD_9, 1);
-    drawAboard(d, c, 910 + h * 60 + 22, 1010, ABOARD_9, 1, true);
-  }
-  // Six of them side by side, 12 px apart, as a row aboard on the wide frame.
-  for (let i = 0; i < 6; i++) drawAboard(d, who(56 + i), 1170 + i * 12, 1010, ABOARD_9, 1);
-  label(d, "at landing size: the four shots by hat, then black", 1500, 746);
-  list.forEach(([p, tool], i) => {
-    const x = 1210 + i * 115;
-    for (let h = 0; h < 2; h++)
-      drawSheetCitizen(d, who(60 + i + h, h * 2 + (i % 2)), p, tool, x, 830 + h * 62, LANDING, 1);
-    drawSheetCitizen(d, who(70 + i), p, tool, x, 830 + 2 * 62, LANDING, 1, true);
+  label(d, "held: the same drawing on two frames is the same pixels", 960, 930);
+  for (let i = 0; i < 6; i++)
+    drawSheetCitizen(d, who(7), "stand", kitAt(10, "spear"), 700 + i * 90, 1030, LANDING, 1);
+}
+
+/** Citizens at 240 px in colour over black, then at 40 px in colour and black, a column each. */
+function growthRows(
+  d: Draw,
+  cast: readonly [CitizenLook, Kit, string][],
+  step: number,
+  x0: number,
+): void {
+  cast.forEach(([c, k, name], i) => {
+    const x = x0 + i * step;
+    drawSheetCitizen(d, c, "stand", k, x, 400, BIG, 1);
+    drawSheetCitizen(d, c, "stand", k, x, 790, BIG, 1, true);
+    label(d, name, x + 10, 822);
+    drawSheetCitizen(d, c, "stand", k, x - 14, 920, LANDING, 1);
+    drawSheetCitizen(d, c, "stand", k, x + 36, 920, LANDING, 1, true);
   });
 }
 
+/** The blade and the maul at hours 1, 10 and 100. */
+function growthPageA(d: Draw): void {
+  label(
+    d,
+    "growing: the blade and the maul at hours 1, 10 and 100, at 240 px and 40 px, colour and black",
+    960,
+    1030,
+    TITLE,
+  );
+  const cast = (["blade", "maul"] as const).flatMap((fam, f) =>
+    HOURS.map((h): [CitizenLook, Kit, string] => [
+      who(40 + f * 7, f),
+      kitAt(h, fam),
+      `${fam}, hour ${h}`,
+    ]),
+  );
+  growthRows(d, cast, 300, 140);
+}
+
+/** The spear and the bow at hours 1, 10 and 100, and two mixed citizens. */
+function growthPageB(d: Draw): void {
+  label(
+    d,
+    "growing: the spear and the bow at hours 1, 10 and 100; level 58 with no coat, level 6 with a third-base blade",
+    960,
+    1030,
+    TITLE,
+  );
+  const cast: [CitizenLook, Kit, string][] = (["spear", "bow"] as const).flatMap((fam, f) =>
+    HOURS.map((h): [CitizenLook, Kit, string] => [
+      who(54 + f * 7, 2 + f),
+      kitAt(h, fam),
+      `${fam}, hour ${h}`,
+    ]),
+  );
+  cast.push([who(68, 1), { family: "maul", ...stepsOf(58, null, 25) }, "level 58, no coat"]);
+  cast.push([who(69, 3), { family: "blade", ...stepsOf(6, null, 60) }, "level 6, base 3 blade"]);
+  growthRows(d, cast, 232, 110);
+}
+
+/** The four crests on each helm at 240 px and 40 px, colour and black; then the head aboard. */
+function crestPage(d: Draw): void {
+  const kits: Kit[] = [kitAt(10, null), kitAt(100, null)];
+  for (let crest = 0; crest < 4; crest++)
+    kits.forEach((k, s) => {
+      const x = 130 + (crest * 2 + s) * 236;
+      const c = who(60 + crest, crest);
+      drawSheetCitizen(d, c, "stand", k, x, 355, BIG, 1);
+      drawSheetCitizen(d, c, "stand", k, x, 700, BIG, 1, true);
+      label(d, `crest ${crest}, ${s ? "brass" : "iron"}`, x, 728);
+      drawSheetCitizen(d, c, "stand", k, x - 30, 805, LANDING, 1);
+      drawSheetCitizen(d, c, "stand", k, x + 30, 805, LANDING, 1, true);
+    });
+  label(
+    d,
+    "the four crests on the iron helm and the brass one at 240 px and 40 px, colour and black; under them the head aboard at 9 px across and at 40 px, each step with each crest",
+    960,
+    862,
+  );
+  for (let step = 0; step < 3; step++)
+    for (let crest = 0; crest < 4; crest++) {
+      const c = who(70 + step * 4 + crest, crest);
+      const x = 120 + (step * 4 + crest) * 145;
+      drawAboard(d, c, step as Step, x, 940, ABOARD_9, 1);
+      drawAboard(d, c, step as Step, x + 22, 940, ABOARD_9, 1, true);
+      drawAboard(d, c, step as Step, x + 5, 1050, LANDING, 1);
+      drawAboard(d, c, step as Step, x + 45, 1050, LANDING, 1, true);
+    }
+  // Six side by side, 12 px apart, as a row aboard on the wide frame.
+  for (let i = 0; i < 6; i++)
+    drawAboard(d, who(90 + i), (i % 3) as Step, 1830 + (i - 3) * 12, 940, ABOARD_9, 1);
+}
+
+/** Every family at every step at 40 px: x of each column, and its family and hour. */
+const ROW: readonly [number, Family, Hour][] = FAMILIES.flatMap((fam, f) =>
+  HOURS.map((h, k): [number, Family, Hour] => [90 + (f * 3 + k) * 118, fam, h]),
+);
+
+/** A hound, a brute and an elite awake at the end of a row, at their landing sizes. */
+function monsters(d: Draw, y: number, black = false, face: 1 | -1 = -1): void {
+  const w = { wake: 2, black };
+  drawMonster(d, houndShapes("stand", 1), 1560, y, HOUND_PX, HOUND_TALL, face, 301, "stand", w);
+  drawMonster(d, bruteShapes("stand"), 1680, y, BRUTE_PX, BRUTE_TALL, face, 302, "stand", w);
+  drawMonster(
+    d,
+    bruteShapes("stand", { elite: true }),
+    1820,
+    y,
+    BRUTE_ELITE_PX,
+    BRUTE_TALL,
+    face,
+    303,
+    "stand",
+    w,
+  );
+}
+
+/** The landing-size rows: colour, black, facing left on a wood, on the night paper, in dull colours. */
 function landingPage(d: Draw): void {
-  label(d, "every pose at landing size, 40 px, facing left: colour and black", 960, 44, TITLE);
-  const step = 100;
-  CITIZEN_POSES.forEach((p, i) => {
-    const x = 90 + (i % 18) * step;
-    drawSheetCitizen(d, who(80 + i), p, toolOf(p), x + 10, 130, LANDING, -1);
-    drawSheetCitizen(d, who(80 + i), p, toolOf(p), x + 10, 200, LANDING, -1, true);
-  });
-  label(d, "on a wood's wash, on earth and on water", 960, 250);
-  const grounds = [0x98b47e, 0x9c7b58, 0xa8c3c9];
-  grounds.forEach((g, k) => {
-    d.fill(d.box(70 + k * 600, 270, 650 + k * 600 - 20, 370), g, 0.45);
-    for (let i = 0; i < 9; i++) {
-      const p = CITIZEN_POSES[(i * 2 + k) % CITIZEN_POSES.length] as CitizenPose;
+  label(
+    d,
+    "every family at hours 1, 10 and 100 at 40 px, beside a hound, a brute and an elite",
+    960,
+    34,
+    TITLE,
+  );
+  const row = (y: number, black: boolean, face: 1 | -1, cloak?: number): void =>
+    ROW.forEach(([x, fam, h], i) => {
       drawSheetCitizen(
         d,
-        who(100 + k * 9 + i),
-        p,
-        toolOf(p),
-        110 + k * 600 + i * 60,
-        350,
+        who(110 + i, i % 4, cloak),
+        "stand",
+        kitAt(h, fam),
+        x,
+        y,
         LANDING,
-        i % 3 ? 1 : -1,
+        face,
+        black,
       );
-    }
-  });
-  label(d, "at 80 px, where the pen's roughness is half on", 960, 410);
-  CITIZEN_POSES.forEach((p, i) => {
-    if (i % 2) return;
-    drawSheetCitizen(d, who(130 + i), p, toolOf(p), 110 + (i / 2) * 200, 540, 80, 1);
-  });
-  label(d, "at 120 px, with the pen's pressure and wander", 960, 600);
-  CITIZEN_POSES.forEach((p, i) => {
-    if (i % 2 === 0) return;
-    drawSheetCitizen(
-      d,
-      who(150 + i),
-      p,
-      toolOf(p),
-      120 + ((i - 1) / 2) * 200,
-      790,
-      120,
-      i % 4 === 1 ? 1 : -1,
-    );
-  });
-  label(d, "held: the same drawing on two frames is the same pixels", 960, 850);
-  for (let i = 0; i < 6; i++)
-    drawSheetCitizen(d, who(7), "stand", "blade", 700 + i * 90, 960, LANDING, 1);
-}
-
-/** The ten drawings that aren't shots or blows, which a citizen may make carrying any tool. */
-const CARRYING: readonly CitizenPose[] = [...IDLE_WALK, "hit", "stoop", "down"];
-const CARRIED: readonly ToolName[] = ["bow", "pot", "sling"];
-/** Where each of the ten goes in a row, `step` apart, with room for down's length at the end. */
-const carryX = (i: number, step: number, extra: number): number =>
-  i * step + (i === CARRYING.length - 1 ? extra : 0);
-
-/** The bow, the pot and the sling on each of the ten at 120 px, a row a tool. */
-function carriedRows(d: Draw, black: boolean): void {
-  CARRIED.forEach((tool, r) => {
-    const y = 240 + r * 200;
-    label(d, tool, 70, y - 60);
-    CARRYING.forEach((p, i) => {
-      const c = who(170 + r * 10 + i, i % 4);
-      drawSheetCitizen(d, c, p, tool, 170 + carryX(i, 165, 70), y, 120, 1, black);
     });
+  label(d, "colour", 50, 110);
+  row(150, false, 1);
+  monsters(d, 150);
+  label(d, "black", 50, 210);
+  row(250, true, 1);
+  monsters(d, 250, true);
+  d.fill(d.box(30, 280, 1890, 370), 0x6f8f78, 0.45);
+  row(350, false, -1);
+  monsters(d, 350, false, 1);
+  d.fill(d.box(30, 390, 1890, 480), NIGHT_PAPER, 1);
+  row(460, false, 1);
+  monsters(d, 460);
+  label(d, "facing left on a wood's wash, then on the night paper", 960, 520);
+  const dull: readonly [number, string][] = [
+    [0x6b4f33, "brown"],
+    [0x7b7e80, "grey"],
+    [0x2a292d, "near black"],
+  ];
+  dull.forEach(([cloak, name], r) => {
+    label(d, name, 960, 560 + r * 110);
+    row(650 + r * 110, false, 1, cloak);
+    monsters(d, 650 + r * 110);
   });
+  label(d, "the same rows in a brown, a grey and a near-black chatter colour", 960, 1000);
 }
 
-/** The carried tools at 120 px in colour, and at landing size with the four hats and in black. */
-function carriedPage(d: Draw): void {
+/** The idle and walk drawings for each family at 120 px, hour 10 and 100 on alternate rows. */
+function walkPage(d: Draw): void {
   label(
     d,
-    "carried: the bow, the pot and the sling on the ten drawings, at 120 px",
+    "stand, two more idle drawings and the walk's four, each family at 120 px",
     960,
-    44,
+    34,
     TITLE,
   );
-  carriedRows(d, false);
-  label(d, "at landing size, 40 px: the four hats, then black", 960, 700);
-  CARRIED.forEach((tool, r) => {
+  FAMILIES.forEach((fam, f) => {
+    const h: Hour = f % 2 ? 100 : 10;
+    label(d, `${fam}, hour ${h}`, 80, 200 + f * 250);
     CARRYING.forEach((p, i) => {
-      const x = 50 + r * 590 + carryX(i, 50, 40);
-      for (let h = 0; h < 4; h++)
-        drawSheetCitizen(d, who(200 + h * 10 + i, h), p, tool, x, 780 + h * 62, LANDING, 1);
-      drawSheetCitizen(d, who(240 + i), p, tool, x, 780 + 4 * 62, LANDING, 1, true);
+      drawSheetCitizen(d, who(80 + f, f), p, kitAt(h, fam), 260 + i * 240, 250 + f * 250, 120, 1);
     });
   });
 }
 
-function carriedBlackPage(d: Draw): void {
-  label(d, "carried, in black at 120 px", 960, 44, TITLE);
-  carriedRows(d, true);
-}
-
-/**
- * Eight citizens from the sheet at 120 px on the deck among the pen's fifteen: a pose, a tool, a
- * hat and a facing each, on open planks.
- */
-const DECK_SHEET: readonly [CitizenPose, ToolName, number, 1 | -1, number, number][] = [
-  ["stand", "blade", 0, 1, 975, 762],
-  ["shift", "blade", 1, -1, 340, 745],
-  ["rest", "bow", 2, 1, 1560, 765],
-  ["walkContact", "blade", 3, 1, 700, 765],
-  ["guard", "blade", 0, -1, 1250, 775],
-  ["draw", "bow", 1, 1, 480, 700],
-  ["wind", "pot", 2, -1, 1460, 700],
-  ["hit", "sling", 3, 1, 850, 770],
-];
-
-/** The deck as transit draws it, with eight citizens from the sheet at 120 px among the crew. */
-function deckPage(d: Draw, deck: Scene): void {
-  deck.draw(d, DECK_T);
-  DECK_SHEET.forEach(([p, tool, hat, face, x, y], i) => {
-    drawSheetCitizen(d, who(DECK_CREW + 1 + i, hat), p, tool, x, y, 120, face);
+/** The blows and shots at 120 px, each with the family that makes them, and at 40 px. */
+function actionPage(d: Draw): void {
+  label(
+    d,
+    "the blow's four, hit, stoop and down with the blade; the bow's draw and loose, at 120 px",
+    960,
+    34,
+    TITLE,
+  );
+  const poses = CITIZEN_POSES.filter((p) => !CARRYING.includes(p));
+  poses.forEach((p, i) => {
+    // Room after down for its length.
+    const x = 110 + i * 190 + (p === "draw" || p === "loose" ? 170 : 0);
+    ([10, 100] as const).forEach((h, k) => {
+      drawSheetCitizen(d, who(90 + i, i % 4), p, kitAt(h, familyOf(p)), x, 220 + k * 200, 120, 1);
+    });
+    label(d, p, x, 450);
+  });
+  label(d, "each family's blow or shot, coiled and struck, at 120 px and at 40 px", 960, 520);
+  FAMILIES.forEach((fam, f) => {
+    const blow: readonly CitizenPose[] = fam === "bow" ? ["draw", "loose"] : ["coil", "contact"];
+    const k = kitAt(f % 2 ? 100 : 10, fam);
+    blow.forEach((p, n) => {
+      const x = 140 + f * 460 + n * 200;
+      drawSheetCitizen(d, who(100 + f, f), p, k, x, 720, 120, 1);
+      drawSheetCitizen(d, who(100 + f, f), p, k, x, 820, LANDING, 1);
+      drawSheetCitizen(d, who(100 + f, f), p, k, x + 50, 820, LANDING, 1, true);
+    });
+    label(d, fam, 240 + f * 460, 860);
   });
 }
 
-/** The sizes where the wash comes off its line, the deck size's parts and the hatching come in. */
-const SIZES = [60, 70, 80, 90, 96, 100, 120] as const;
-const SIZE_FEET = [150, 250, 360, 480, 610, 745, 920] as const;
-const SIZE_POSES: readonly [CitizenPose, ToolName][] = [
-  ["stand", "blade"],
-  ["walkPassing", "blade"],
-  ["coil", "blade"],
-  ["contact", "blade"],
-  ["hit", "blade"],
-  ["throw", "pot"],
-];
+/** The sizes from landing to sheet: where the wash comes off its line, the deck's parts, hatching. */
+const SIZES = [40, 60, 80, 96, 120, 240] as const;
 
-/** Six poses at each size from 60 to 120 px, the same six citizens on every row. */
+/** One citizen at each size from 40 to 240 px, and the hour-1, 10 and 100 blade at 120. */
 function sizesPage(d: Draw): void {
   label(
     d,
-    "six poses at 60, 70, 80, 90, 96, 100 and 120 px: the wash off its line, the face, the mark and the kit's lines from 96, hatching from 100",
+    "one citizen at 40, 60, 80, 96, 120 and 240 px: the wash off its line from 60, the face, the mark and the kit's lines from 96, hatching from 100",
     960,
-    40,
+    34,
     TITLE,
   );
-  SIZES.forEach((px, r) => {
-    const y = SIZE_FEET[r] as number;
-    label(d, `${px} px`, 90, y - 10);
-    SIZE_POSES.forEach(([p, tool], i) => {
-      drawSheetCitizen(d, who(300 + i, i % 4), p, tool, 330 + i * 260, y, px, 1);
+  let x = 120;
+  SIZES.forEach((px) => {
+    drawSheetCitizen(d, who(200, 0), "stand", kitAt(100, "blade"), x, 520, px, 1);
+    label(d, `${px} px`, x, 552);
+    x += Math.max(90, px * 0.9 + 70);
+  });
+  label(d, "hour 1, 10 and 100 for each family at 96 px, the deck's size", 960, 640);
+  FAMILIES.forEach((fam, f) => {
+    HOURS.forEach((h, k) => {
+      drawSheetCitizen(
+        d,
+        who(210 + f, f),
+        "stand",
+        kitAt(h, fam),
+        110 + (f * 3 + k) * 150,
+        900,
+        96,
+        1,
+      );
     });
   });
 }
 
+/** Fifteen aboard: who, family, hour, and whether they are in action. */
+const CREW: readonly [number, Family, Hour, boolean][] = [
+  [1, "spear", 10, false],
+  [2, "maul", 100, false],
+  [3, "blade", 10, false],
+  [4, "bow", 1, false],
+  [5, "spear", 10, false],
+  [6, "blade", 1, false],
+  [7, "blade", 100, false],
+  [8, "bow", 10, true],
+  [9, "maul", 1, false],
+  [10, "spear", 100, false],
+  [11, "blade", 10, false],
+  [12, "maul", 10, false],
+  [13, "bow", 100, false],
+  [14, "spear", 1, false],
+  [15, "blade", 10, true],
+];
+
+/**
+ * The deck in transit as deck.ts lays it out, with the fifteen drawn from the sheet at deck size
+ * and named. Where each stands is kept from the drawing for the tags.
+ */
+function deckScene(): (d: Draw, t: number) => void {
+  const crowd = CREW.map(([id]) => lookOf(id));
+  const feet = new Map<number, [number, number]>();
+  const corners = deckCorners(crowd, 15, DECK_T);
+  const tags = new TagTimeline(() => {
+    const taken = cornerBoxes(corners);
+    const wants: TagWant[] = [];
+    for (const [id, [x, y]] of feet) {
+      taken.push(x - DECK_PX * 0.45, y - DECK_PX * 1.25, x + DECK_PX * 0.55, y);
+      const look = lookOf(id);
+      wants.push({
+        key: id,
+        x,
+        y: y - DECK_PX * 1.25,
+        name: look.name,
+        rgb: look.cloak,
+        size: tagSize(),
+        feet: [x, y, DECK_PX],
+      });
+    }
+    return { wants, taken, must: true };
+  });
+  return (d: Draw, t: number): void => {
+    const city = {
+      ox: TRANSIT_X,
+      oy: TRANSIT_Y,
+      T: TRANSIT_TILE,
+      t,
+      gait: t / GAIT_SECONDS,
+      walk: 1,
+      settle: 0,
+      ramp: 0,
+      rampSide: 1 as const,
+      detail: 1,
+      size: DECK_PX,
+      crew: [],
+      lantern: 0,
+      more: (P: (x: number, y: number, z: number) => [number, number], H: number) =>
+        CREW.map(([id, fam, hour, acting], i) => {
+          const s = STATIONS[i];
+          const spot = s && s.z <= 0 ? s : { x: 3.9, y: 1.6, face: -1 };
+          // The gunners stand clear of their guns, inboard.
+          const x = spot.x < -6 ? -6.0 : spot.x > 6 ? 6.0 : spot.x;
+          return {
+            y: spot.y,
+            draw: () => {
+              const [fx, fy] = P(x, spot.y, H);
+              feet.set(id, [fx, fy]);
+              const pose: CitizenPose = acting ? ACTION[fam] : "stand";
+              drawSheetCitizen(
+                d,
+                who(id),
+                pose,
+                kitAt(hour, fam),
+                fx,
+                fy,
+                DECK_PX,
+                spot.face >= 0 ? 1 : -1,
+              );
+            },
+          };
+        }),
+    };
+    drawTransitPlan(d, city.ox, city.oy, city.T, t * WALK_SPEED, 1);
+    drawTopCity(d, city);
+    drawCorners(d, deckCorners(crowd, 15, t));
+    drawPlacedTags(d, tags.get(t));
+    drawFrameRule(d);
+  };
+}
+
+/** A citizen out on the landing. */
+interface Fighter {
+  readonly id: number;
+  readonly fam: Family;
+  readonly hour: Hour;
+  readonly act: boolean;
+  readonly x: number;
+  readonly y: number;
+  readonly face: 1 | -1;
+}
+
+/** Fifteen out on the landing in four fights, on four sides of the city. */
+const FIGHTERS: readonly Fighter[] = [
+  // Upper left: three hounds and their leader.
+  { id: 1, fam: "blade", hour: 10, act: true, x: 570, y: 475, face: 1 },
+  { id: 2, fam: "spear", hour: 1, act: false, x: 535, y: 520, face: 1 },
+  { id: 3, fam: "bow", hour: 10, act: true, x: 537, y: 425, face: 1 },
+  { id: 4, fam: "maul", hour: 100, act: false, x: 645, y: 555, face: 1 },
+  // Upper right: a brute.
+  { id: 5, fam: "maul", hour: 10, act: true, x: 1500, y: 300, face: -1 },
+  { id: 6, fam: "bow", hour: 1, act: true, x: 1590, y: 250, face: -1 },
+  { id: 7, fam: "blade", hour: 100, act: false, x: 1545, y: 360, face: -1 },
+  // Lower left: the mites' heap and a hound.
+  { id: 8, fam: "spear", hour: 10, act: true, x: 605, y: 780, face: 1 },
+  { id: 9, fam: "blade", hour: 1, act: false, x: 685, y: 820, face: 1 },
+  { id: 10, fam: "spear", hour: 100, act: true, x: 670, y: 750, face: 1 },
+  { id: 11, fam: "bow", hour: 1, act: false, x: 575, y: 835, face: 1 },
+  // Lower right: the brute's elite and two hounds.
+  { id: 12, fam: "blade", hour: 10, act: true, x: 1420, y: 800, face: 1 },
+  { id: 13, fam: "bow", hour: 100, act: true, x: 1340, y: 760, face: 1 },
+  { id: 14, fam: "maul", hour: 100, act: false, x: 1375, y: 860, face: 1 },
+  { id: 15, fam: "spear", hour: 1, act: false, x: 1440, y: 880, face: 1 },
+];
+
+/** The fights' monsters, the blows and shots in the air, then the citizens over them. */
+function fightPage(d: Draw, land: Scene): void {
+  land.draw(d, 2);
+  const awake = { wake: 2 };
+  const c = (id: number): number => lookOf(id).cloak;
+  const hound = (
+    pose: Parameters<typeof houndShapes>[0],
+    build: number,
+    x: number,
+    y: number,
+    id: number,
+    leader = false,
+  ): void =>
+    drawMonster(
+      d,
+      houndShapes(pose, build, leader ? { leader: true } : {}),
+      x,
+      y,
+      HOUND_PX * (leader ? LEADER : 1),
+      HOUND_TALL,
+      -1,
+      id,
+      pose,
+      awake,
+    );
+  hound("lunge", 0, 625, 475, 201);
+  hound("stalk", 1, 695, 510, 202);
+  hound("stand", 2, 735, 460, 203, true);
+  hound("walkContact", 1, 695, 570, 204);
+  drawMonster(d, bruteShapes("rear"), 1440, 320, BRUTE_PX, BRUTE_TALL, 1, 205, "rear", awake);
+  drawHeap(d, 745, 795, MITE_PX, awake);
+  hound("lunge", 2, 735, 850, 206);
+  drawMonster(
+    d,
+    bruteShapes("contact", { elite: true }),
+    1520,
+    830,
+    BRUTE_ELITE_PX,
+    BRUTE_TALL,
+    -1,
+    207,
+    "contact",
+    awake,
+  );
+  hound("stalk", 0, 1490, 760, 208);
+  hound("walkUp", 2, 1500, 900, 209);
+  drawSwing(d, 593, 457, 22, -0.3, 2.2, 0.05, c(1), 11);
+  drawShaft(d, 575, 437, 24, 1, 0.12, c(3), false, 14);
+  drawSwing(d, 1478, 288, 24, Math.PI + 0.4, -2.2, 0.08, c(5), 12);
+  drawShaft(d, 1560, 240, 24, -1, 0.1, c(6), false, 16);
+  drawSwing(d, 1444, 790, 22, -0.4, 2.1, 0.04, c(12), 13);
+  drawShaft(d, 1420, 762, 26, 1, 0.05, c(13), false, 15);
+  for (const f of FIGHTERS) {
+    const pose: CitizenPose = f.act ? ACTION[f.fam] : "stand";
+    drawSheetCitizen(d, who(f.id), pose, kitAt(f.hour, f.fam), f.x, f.y, LANDING, f.face);
+  }
+}
+
+/** Where the packs of the hundred and fifty stand: round the city, clear of the hull. */
+const PACKS: readonly [number, number][] = [
+  [330, 300],
+  [560, 230],
+  [800, 190],
+  [1120, 190],
+  [1370, 230],
+  [1600, 300],
+  [1700, 520],
+  [1600, 760],
+  [1370, 880],
+  [1120, 930],
+  [800, 930],
+  [560, 880],
+  [330, 760],
+  [230, 520],
+  [450, 520],
+  [1480, 520],
+];
+
+/** A hundred and fifty out at 40 px, in packs round the city, a third of them in action. */
+function crowdPage(d: Draw, land: Scene): void {
+  land.draw(d, 2);
+  const placed: [number, number, number][] = [];
+  for (let i = 0; i < 150; i++) {
+    const [px, py] = PACKS[i % PACKS.length] as [number, number];
+    const k = Math.floor(i / PACKS.length);
+    const a = k * 2.4 + hash(i, 3) * 0.6;
+    const r = 18 + k * 9;
+    placed.push([px + Math.cos(a) * r * 1.4, py + Math.sin(a) * r * 0.7, i]);
+  }
+  placed.sort((a, b) => a[1] - b[1]);
+  for (const [x, y, i] of placed) {
+    const fam = FAMILIES[i % 4] as Family;
+    const hour = HOURS[Math.floor(i / 4) % 3] as Hour;
+    const act = i % 3 === 0;
+    drawSheetCitizen(
+      d,
+      who(400 + i),
+      act ? ACTION[fam] : "stand",
+      kitAt(hour, fam),
+      x,
+      y,
+      LANDING,
+      x < 960 ? 1 : -1,
+    );
+  }
+}
+
 export function modelSheetsScene(): Scene {
-  const deck = deckScene(DECK_CREW);
+  // The landing takes a second or two to grow, so it and the deck are made on the first page that
+  // draws them.
+  let landing: Scene | undefined;
+  let deckDraw: ((d: Draw, t: number) => void) | undefined;
+  const land = (): Scene => {
+    landing ??= countryScene("Medium");
+    return landing;
+  };
+  const deck = (d: Draw, t: number): void => {
+    deckDraw ??= deckScene();
+    deckDraw(d, t);
+  };
   return {
-    duration: 8,
+    duration: 11,
     draw(d: Draw, t: number): void {
       const page = Math.floor(t);
-      if (page === 0) idlePage(d);
-      else if (page === 1) blowPage(d);
-      else if (page === 2) shotPage(d);
-      else if (page === 3) landingPage(d);
-      else if (page === 4) deckPage(d, deck);
-      else if (page === 5) carriedPage(d);
-      else if (page === 6) carriedBlackPage(d);
-      else sizesPage(d);
+      if (page === 0) readyPage(d);
+      else if (page === 1) growthPageA(d);
+      else if (page === 2) growthPageB(d);
+      else if (page === 3) crestPage(d);
+      else if (page === 4) landingPage(d);
+      else if (page === 5) walkPage(d);
+      else if (page === 6) actionPage(d);
+      else if (page === 7) sizesPage(d);
+      else if (page === 8) deck(d, DECK_T);
+      else if (page === 9) fightPage(d, land());
+      else crowdPage(d, land());
     },
   };
 }

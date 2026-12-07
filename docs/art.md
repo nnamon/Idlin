@@ -184,8 +184,8 @@ corrected and stored in the repo as vector path data.
     right whichever way the body faces, and it is left out of the drawing
     in black;
   - `bridge`: closes a gap for the ring only (section 6).
-- **Anchors.** Hats sit on a `head` anchor and tools on a `hand` anchor, so
-  one hat or tool drawing serves every pose.
+- **Anchors.** Headgear sits on a `head` anchor and weapons on a `hand`
+  anchor, so one headgear or weapon drawing serves every pose.
 - **One set of shapes a kind.** Every pose of a kind has the same shapes,
   with the same roles and point counts. A pose is named (`stand`, `coil`,
   `walkContact`), and a drawing on screen is one named drawing from its
@@ -205,7 +205,7 @@ How a composed drawing is laid goes by its height on the frame.
   silhouette. No wobble, overshoot, wash offset or hatching. Shade is a
   second flat shape a step darker, on the lower right. Nothing on the body
   is thinner than 2 px, and no limb is a single stroke.
-- **From 100 px.** The contour is 3 px and the pen's pressure and wobble return on it (How a stroke is laid), seeded by the drawing's id and its pose's name, so going back to a pose gives the same drawing. Its fills are washes laid off their line (Fills), and its shade is hatched as well (sections 5 and 6). Each fill is paper on its own points with its wash 2.4 px down and to the right, so paper shows along the upper left of every part. On the lower right the contour is pushed out by the wash's offset, so the wash stops inside its line there and the line keeps its width. A shape that lies on an earlier fill (a shade, a hat band, the mark) takes no paper. Laid this way a citizen at 120 px sits on the deck in the hull's manner (#590). Only the citizen is laid this way so far. Monsters and places are #592.
+- **From 100 px.** The contour is 3 px and the pen's pressure and wobble return on it (How a stroke is laid), seeded by the drawing's id and its pose's name, so going back to a pose gives the same drawing. Its fills are washes laid off their line (Fills), and its shade is hatched as well (sections 5 and 6). Each fill is paper on its own points with its wash 2.4 px down and to the right, so paper shows along the upper left of every part. On the lower right the contour is pushed out by the wash's offset, so the wash stops inside its line there and the line keeps its width. A shape that lies on an earlier fill (a shade, a helm's brass trim, the mark) takes no paper. Laid this way a citizen at 120 px sits on the deck in the hull's manner (#590). Only the citizen is laid this way so far. Monsters and places are #592.
 - **Between 60 and 100 px** the contour's width, its pressure, its wobble
   and the wash's offset go along the straight line between the two, so a
   zoom never switches a drawing from one manner to the other in one
@@ -220,7 +220,7 @@ citizens' own colours and the monsters' red.
 
 ### Standing rules
 
-- **Citizens own saturated fills.** Cloak and hat colours are the only fills
+- **Citizens own saturated fills.** A citizen's two colours are the only fills
   above 45% saturation on the plate, with two exceptions: lamp flame and loot.
   Terrain washes stay under 35%, monster washes under 20%.
 - **Monsters own black, and one red.** Rank for rank a monster carries more
@@ -495,7 +495,7 @@ of value, and a thing changes plane when it wakes.
 - A citizen is never hidden. Where the hull, a leg, a post or a den's
   mound is drawn over its head, or over more than a third of its figure, the
   citizen is drawn again on top as an outline at contour weight in its
-  cloak colour, with its cloak and its head in paper and its hat in its own
+  cloak colour, with its cape and its head in paper and its crest in its own
   colour. Trees and rocks are drawn with the ground, before any body, so
   they never cover one (section 8). A monster is not drawn again over
   what covers it. Its ring is part of its body: it lies over what the body
@@ -508,7 +508,7 @@ of value, and a thing changes plane when it wakes.
   viewer.
 - The shield's wall is sorted behind everything that stands (section 7).
 - A figure may cover up to a third of its neighbour. At 1920 no citizen's
-  head or hat is covered by another citizen, except heads aboard on the
+  head or headgear is covered by another citizen, except heads aboard on the
   wide frame (section 5): two 9 px heads to a tile of 10.5 to 16.5 px
   overlap, the nearer drawn over the farther, and #531's still of 150
   aboard is where that is judged.
@@ -517,46 +517,39 @@ of value, and a thing changes plane when it wakes.
 
 ## 5. Figures
 
-A citizen is drawn from its model sheet (section 2) at every size, with more
-of it shown the larger it is.
+A citizen is an armed fighter in its chatter's colours. It stands upright with its weapon up. What it wears is what it has earned: its helm is its level, its armour is its coat and its weapon is the one it holds ([slice.md](slice.md), 3.1). A look pass checks a citizen against this paragraph first, from the seat of a viewer who owns one, and against the measurements below second. A citizen that meets every measurement and still reads as a toy, a child or an old man has failed.
+
+A citizen is drawn from its model sheet (section 2) at every size, with more of it shown the larger it is.
 
 ### Construction
 
-- Two and a half heads tall. The head is a paper shape with a contour, at
-  least 15 px across at 40 px; it is the mark that says "a person". A head
-  is never smaller than 9 px across, which is its size aboard on the wide
-  frame.
-- The body is a cloak, and the pose tips it: upright standing, 10 degrees
-  into a walk and 20 into a run, coiled back before a blow, thrown forward
-  after it. Its hem trails behind the body's movement.
-- Two arms and two legs, each a filled shape 3 px wide or more at 40 px. No
-  limb is a single stroke. The tool sits on the `hand` anchor and moves
-  with it. Carried and not in use, a tool is clear of the head and of every
-  hat by 2 px at 40 px, and no part of it is under the line of the feet. A
-  figure with no arms cannot swing, shoot, carry or point, and those are
-  most of what the game shows.
-- Two feet, each pointing the way the figure faces.
-- The hat sits on the `head` anchor and leans with it. Its shape is the
-  existing system (`looks.ts`), by id. Its height by total level and its
-  bands at 20, 50, 100 and 200 are parts on the sheet, and they are not
-  drawn yet.
-- The cloak and the hat are colour slots filled from the citizen's colours.
-  Under 60 px the cloak's shade is a second flat shape a step darker, on its
-  lower right in both facings. From 100 px the cloak also takes a band of
-  close hatching down its shade side.
-- From 96 px a citizen has a face: a brow on the eye and a mouth, in three drawings. It is calm on the idle drawings, the walk and stoop, set on a blow and a shot, and hurt on hit and down. It has a mark on its cloak, one of four shapes by id (diamond, disc, cross, chevron) in the hat's colour a step darker, and lines on its kit: the blade's fuller, the bow's bindings, the pot's hoop and the seam on the sling's pouch.
+- 4.5 heads tall, from the feet to the top of the head. On the sheet the head is 53 units of the 240, the shoulders are at 180 and the crotch is at 110. A helm stands about 7 units over the 240 and the crest above that. At 40 px the head is 9 px.
+- The head is no wider than it is tall. A helm, crest aside, is at most 1.15 times as wide as it is tall.
+- Shoulder joint to shoulder joint is 1.6 head widths with no coat, 1.7 in the jack, 1.8 in mail and 2 in plate. The tunic or surcoat is as broad as the joints at the shoulder and narrows to the waist.
+- Standing ready it is upright: knees bent 15 degrees at most, chest over the hips, feet a head apart with the lead foot toward what it faces, and daylight between the legs from the hem down. It tips 10 degrees into a walk and 20 into a run, coils back before a blow and is thrown forward after it.
+- At every step 30% of the height or more shows as leg under the hem, up the lead leg on the black. The surcoat opens at the front from the belt, so the lead leg shows to mid-thigh with its greave and tasset. The cape hangs behind the rear leg and never fills the space between the legs.
+- Two arms and two legs, each a filled shape 3 px wide or more at 40 px. A limb tapers by a quarter from joint to joint and breaks at the elbow or the knee. A hand is a fist or a gauntlet closed round what it holds. A boot has a toe, a heel and a cuff. No limb is a single stroke or a tube of one width.
+- The face is paper with an ink eye no taller than a sixth of the face, and its profile has a nose and a chin at every size. On a bare head the eye is drawn from 40 px. A helm is open at the face, and its opening is a paper shape 3 px wide or more at 40 px. No helm is closed, and no face is a dark shape with eyes in it. Nothing on a citizen reads as old: no beard, no bald head, no stoop.
+- **The head is the level.** Under 15: a bare head with hair and a bandana knotted at the back. From 15 to 44: an iron helm with a lip standing out over the brow, a neck guard that flares at the nape and a cheek guard down to the jaw, and a crest half a head tall. From 45: the same helm trimmed in brass, with a crest a head tall. Nothing hangs down the helm's back but crest 2's own tail, so no helm reads as a bonnet. The crest is one of four shapes by id: 0 a comb fore and aft standing off the helm on a short post, 1 a comb across seen edge on (a narrow upright brush, the tallest), 2 a horsehair tail swept back and down past the neck guard, and 3 a pair of feathers. Each can be told from the others in black at 40 px. Headgear sits on the `head` anchor and leans with it.
+- **The body is the coat.** With no coat: a tunic, a belt, wrapped forearms and soft boots, with a cape to the hip. A coat under item level 20: a padded jack, one leather shoulder and bracers, with a cape to the knee. From 20 to 44: mail under a surcoat open at the front, steel shoulders and greaves, with a cape to mid-shin. From 45: plate shoulders two head widths across, gauntlets, brass vambraces, tassets and greaves under the surcoat, with a cape to the ankle. Sleeves and hose are the first colour a step and two steps darker. The shoulder plate sits below the chin. The cape hangs from the shoulders behind the body, clear of the far arm, and its hem trails behind the body's movement.
+- **The weapon is the base.** Each family's three bases are three drawings. Blade: 1.5, 2 and 2.5 heads long, with a buckler, a round shield and a tall shield on the other arm. Maul: a wooden head as big as the citizen's bound in iron straps, then a third bigger in dark wood with iron faces, then banded in brass and spiked. Spear: 1.3 times the citizen's height, then 1.5 with a pennon, then a winged head. Bow: 2, 2.5 and 3.2 heads long. The third base has brass fittings.
+- **A weapon in the hand is up.** Its point or head is above the hand that holds it, standing, walking and aboard. Ready, the blade is point up and forward with its hilt at the chest, over the shield held low and forward on the far arm, so that in black the blade and the shield are two shapes. The maul is at port across the chest with its head forward of the lead shoulder. The spear is upright with its butt on the ground, and is levelled only for a blow. The bow is upright in the lead hand with an arrow nocked and a quiver over the shoulder. A weapon is clear of the head and the crest by 2 px at 40 px, and no part of it is under the line of the feet. Crewing a station, the blade is in a scabbard at the hip and the others are slung across the back, head up.
+- **Colour.** The chatter's first colour fills the cape, the tunic or surcoat, and, darker, the sleeves and hose. The second fills the bandana or crest, the shield's face, the spear's pennon, and a hem band 2 px deep at 40 px along the cape and the tunic or surcoat, so a citizen in a grey or near-black colour still reads as a coloured figure. At 40 px the two together, with their shades, fill at least 40% of the figure at every step, and grey metal (steel and iron together) at most 30%. Steel is a cool grey under 20% saturation, leather is timber a step darker, and brass is the city's (`#d2a24c`). Under 60 px the cape's shade is a second flat shape a step darker, on its lower right in both facings. From 100 px the cape and the surcoat take close hatching on their shade side, and the helm's shade and the mail take open hatching.
+- **Growth shows in black.** Filled black at 40 px, the hour-1, hour-10 and hour-100 citizens of slice.md section 6 can be told apart, and each fills at least a fifth more than the one before.
+- From 96 px a citizen has a brow, a jaw line and a mouth, in three drawings: calm on the idle drawings, the walk and stoop, set on a blow and a shot, and hurt on hit and down. It has a mark, one of four shapes by id (diamond, disc, cross, chevron) in the second colour, on the blade's shield (the buckler included) and on the chest of the surcoat for the other families. Its kit has lines: the blade's fuller, the spear's ridge and the bow's bindings. Plates (the shoulders, tassets, the near greave, and from 60 px the helm's brow band and cheek guard) carry their own line at every size they are drawn.
 
 ### Sizes
 
-Height is from the feet to the top of the head. The hat stands above that.
+Height is from the feet to the top of the head or helm. The crest stands
+above that.
 The size goes by where a citizen is. The landing's size does not change it.
 
-| Size           | Where                                                                                           | Height at 1920                      | What is drawn                                                                                                                                                                                                              |
-| -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Landing (far)  | out on any landing, from the reveal to the march; the widened transit frame with over 40 aboard | 40 px                               | the sheet's ten shapes with its hat and tool, in one 2 px contour; both arms and both legs are filled shapes, and the eye is drawn                                                                                         |
-| Siege (mid)    | the frame closed on the shield; the deck when full; the widened frame, 40 aboard or fewer       | 54 to 80 px (59 to 68 in the siege) | adds the cloak pattern                                                                                                                                                                                                     |
-| Deck (near)    | the deck in ordinary transit with 40 aboard or fewer                                            | 96 to 120 px                        | adds form lines, the mark on the cloak, death patches, kit detail, an expression                                                                                                                                           |
-| Aboard, landed | on the deck while the frame holds the whole landing                                             | a head 9 px across                  | a paper head with its contour and its eye, 2 px across or more, the hat in its colour and a collar 4 px deep in the cloak's colour. No body, arms or weapon. It stands where the simulation has it, two to a tile at most. |
+| Size           | Where                                                                                           | Height at 1920                      | What is drawn                                                                                                                                                                                                                                                |
+| -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Landing (far)  | out on any landing, from the reveal to the march; the widened transit frame with over 40 aboard | 40 px                               | the body, the cape, the headgear with its crest, the coat's shoulders and surcoat as flat shapes, the weapon and the shield, in one 2 px contour. Both arms and both legs are filled shapes. The eye is drawn on a bare head and the face opening on a helm. |
+| Siege (mid)    | the frame closed on the shield; the deck when full; the widened frame, 40 aboard or fewer       | 54 to 80 px (59 to 68 in the siege) | adds the surcoat's pattern and the weapon's fittings.                                                                                                                                                                                                        |
+| Deck (near)    | the deck in ordinary transit with 40 aboard or fewer                                            | 96 to 120 px                        | adds form lines, the mark, death patches, kit detail, an expression.                                                                                                                                                                                         |
+| Aboard, landed | on the deck while the frame holds the whole landing                                             | a head 9 px across                  | a paper head 9 px across with its contour, its eye or face opening, its bandana or helm with the crest in its colour, and a collar 4 px deep in the cape's colour. No body, arms or weapon. It stands where the simulation has it, two to a tile at most.    |
 
 - **A citizen's height comes from the camera** while the frame moves and
   wherever the frame is not holding a whole landing. Between two columns it
@@ -579,13 +572,13 @@ The size goes by where a citizen is. The landing's size does not change it.
   px a tile, which holds the largest to 184 by 104 tiles.
 - When the frame closes for the siege a citizen aboard gains its body, as
   any figure gains parts in a zoom (below).
-- At far size a figure is the sheet's ten shapes with its hat and tool.
+- At far size a figure is its body, cape, headgear, coat and weapon.
   Pattern, mark and patches are not drawn smaller than the sizes in the
   table; they are left out.
 - A viewer finds their own citizen on a landing by its name tag, or by
   calling it when the crowd is too thick for every name (section 11), then
-  by cloak colour and hat colour and shape.
-- A change of size during a zoom adds or drops whole parts, each on a tick, with no fade: the face, the mark and the kit's lines at 96 px, and the cloak's hatching at 100 px. Lines never thin, except the contour going from 3 px to 2 px between 100 and 60 px (section 2).
+  by cape colour, and by its crest's colour and shape.
+- A change of size during a zoom adds or drops whole parts, each on a tick, with no fade: the face, the mark and the kit's lines at 96 px, and the cape's hatching at 100 px. Lines never thin, except the contour going from 3 px to 2 px between 100 and 60 px (section 2).
 
 ### Poses
 
@@ -600,18 +593,16 @@ on screen on each tick):
 
 - idle: `stand`, `shift` and `rest`;
 - the walk: `walkContact`, `walkDown`, `walkPassing` and `walkUp`, with the
-  blade carried clear of the head. While a citizen walks or runs both legs
+  weapon carried up, as Construction has it for its family. While a citizen walks or runs both legs
   are in full ink below the hem, and they are never thinned. On contact the
   feet are at least 8 px apart at 40 px and the body tips 10 degrees;
 - a blow: `coil`, `contact`, `follow` and `guard`;
 - `hit`, `stoop` and `down`;
-- the bow's pair, `draw` and `loose`, and the thrower's pair for the pot and
-  the sling, `wind` and `throw`;
-- the head, hat and collar, for a citizen aboard on the wide frame.
+- the bow's pair, `draw` and `loose`;
+- the head, headgear and collar, for a citizen aboard on the wide frame.
 
-The haul bundle, the cloak pattern and the hat's height and bands are parts
-on the sheet, and they are not drawn yet. The other states in the list above
-get drawings on the sheet as they are added.
+The haul bundle is a part on the sheet, and it is not drawn yet. The other
+states in the list above get drawings on the sheet as they are added.
 
 ### Crowds
 
@@ -623,7 +614,7 @@ get drawings on the sheet as they are added.
   up to a third, sorted by their feet.
 - In a crowd at far size every figure keeps its own 2 px contour, whole,
   and the nearer figure is drawn over the farther. The line between two
-  cloaks of one colour is not thinned or left out.
+  capes of one colour is not thinned or left out.
 
 ## 6. Monsters
 
@@ -937,7 +928,7 @@ first city's and the landings of both.
   more on a small one and a step less on a large one (Growth, below).
 - Parked, the belly is half a tile off the ground. Its shadow under the hull
   is what lifts it off the map.
-- Citizens aboard are heads and hats (section 5), standing where the
+- Citizens aboard are heads and headgear (section 5), standing where the
   simulation has them on the deck, and are named in the column beside the
   city (section 11). Whether anyone aboard may shoot on a landing is
   [slice.md](slice.md)'s rule. Where they may, they shoot from the rail
@@ -1403,7 +1394,7 @@ The viewer's tests for these:
   citizen's height. A body is never scaled: the landing and the overshoot
   are each a drawing.
 - **Follow-through.** The weapon carries past the target on its arc. The
-  cloak hem, the hat's tip and anything tied to a tool arrive one drawing
+  cape's hem, the crest's tip and anything tied to a tool arrive one drawing
   after the body.
 - **Spacing.** Limbs and weapons are on arcs from one drawing to the next.
   A blow has no drawing between the coil and the contact, and holds do the
@@ -1467,7 +1458,7 @@ A blade's blow is 2 ticks of wind-up and 3 of recovery
 | --------- | -----------: | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | -2 and -1 |           12 | `coil`: spine back 15 degrees or more, blade behind the head                  | as it was                                                                                                        | none                                                           |
 | 0         |            6 | `contact`: at full reach, the blade not drawn, since the stroke stands for it | its hit drawing, in its own ink and wash: the spine bent away from the blow and at least two feet off their line | the stroke whole, hatching across the target, drops in the air |
-| +1        |            6 | `follow`: arm low past the target, hem and hat tip a drawing behind the body  | recoiled, or a tile back with a skid line if it was knocked                                                      | the stroke broken into 3 to 5 drops, the thrown drops landed   |
+| +1        |            6 | `follow`: arm low past the target, hem and crest a drawing behind the body    | recoiled, or a tile back with a skid line if it was knocked                                                      | the stroke broken into 3 to 5 drops, the thrown drops landed   |
 | +2        |            6 | `guard`                                                                       | its stance                                                                                                       | the hatching gone, the drops are blots                         |
 
 - **The hold on the contact drawing is the hit-stop.** It is 1 tick, 2
@@ -1796,7 +1787,7 @@ log, laid out one fact a line in two columns, under the same rules.
     tall. That holds wherever it is and however many are out. At most six
     tags are called at once; a seventh waits at its usual size. This is
     how a chatter spots their own citizen in a crowd.
-  - **Where it sits.** Centred over the hat, 6 px above it. When that spot
+  - **Where it sits.** Centred over the headgear, 6 px above it. When that spot
     is taken by another tag, a head or a corner, it goes beside its owner,
     to the right and then the left, with its near end 6 px from the figure
     and its baseline level with the head. When those are taken too it
@@ -1812,7 +1803,7 @@ log, laid out one fact a line in two columns, under the same rules.
     A number gives way to it, whatever the tag's ink (section 10).
   - **A bunch is named in a column.** A bunch is the citizens out whose
     figures are within 60 px of another's, chained. A bunch of three or
-    more is named in one column beside it, not by a tag over each hat. The
+    more is named in one column beside it, not by a tag over each head. The
     names are left-aligned on lines 24 px apart, in the order the figures
     stand from the top of the plate down, each with its rule in its cloak's
     colour. The column's near edge is 12 px from the bunch's outline, on
@@ -1836,7 +1827,7 @@ log, laid out one fact a line in two columns, under the same rules.
     the log or shooting from the rail or a gun post, and the rest take
     turns, four at a time, changing every five seconds. The column has one
     leader to the hull's rim. A called citizen aboard has its own leader to
-    its hat and a ring 20 px across round the hat, at contour weight in its
+    its head and a ring 20 px across round the head, at contour weight in its
     cloak colour. The count in the lower right says how many are aboard.
     Once the frame has closed for the siege, citizens aboard are figures
     again and are named as citizens out are.
@@ -1941,13 +1932,13 @@ an hour.
   coming enters the frame as it opens. Names aboard are then shown as
   on a landing (section 11): in one column beside the city, outside its
   feet, on the side away from the stowed ramp, with one leader to the
-  hull's rim. No tag sits over a hat or beside a figure on the deck.
+  hull's rim. No tag sits over a head or beside a figure on the deck.
   Anyone in a fight aboard or at a gun post counts as shooting from the
   rail, so they are named in the column first, and the rest take turns,
   four at a time. With over 40 aboard the column holds at most 24 names
   at once, and when more than 24 are fighting they take turns too,
   changing every five seconds. A called citizen aboard has its own leader
-  to its hat. It is a whole figure here, so its ring is the called tag's,
+  to its head. It is a whole figure here, so its ring is the called tag's,
   round its feet and as wide as the citizen is tall (section 11).
   When the other machine has gone the
   frame closes on the deck again in about 4 seconds. Nothing else widens
@@ -2060,34 +2051,37 @@ Hard:
     colour and in black, at 240 px and at landing size (section 2).
 14. Nothing on a body under 60 px is thinner than 2 px. A swarm's heap is
     measured on its shared outline.
+15. A citizen reads as an armed fighter its owner would be glad to have, at
+    40 px and at 240 px.
 
 Soft:
 
-15. The silhouette test passes for any new body, at 12 px in solid black.
+16. The silhouette test passes for any new body, at 12 px in solid black.
     No brute or elite can be taken for a den, a crag, a heap or a standing
     stone, and no crest for a flame (section 6).
-16. A new state has a pose, and a new blow has all its beats: coil, contact,
+17. A new state has a pose, and a new blow has all its beats: coil, contact,
     hit-stop, follow-through.
-17. Variation: no stamp repeated with only its size changed, and no crowd in
+18. Variation: no stamp repeated with only its size changed, and no crowd in
     step or in a grid.
-18. Ink behaves as ink: thrown along the blow, wet then spreading then dry.
-19. Night is drawn in masses with rims toward the lantern.
-20. The frame has one lead and every fight in it has a focus (section 4),
+19. Ink behaves as ink: thrown along the blow, wet then spreading then dry.
+20. Night is drawn in masses with rims toward the lantern.
+21. The frame has one lead and every fight in it has a focus (section 4),
     and a squint finds them.
-21. The capture was looked at in day and night, at 1920.
-22. Monsters are in packs and swarms, every pocket in frame has one, and
+22. The capture was looked at in day and night, at 1920.
+23. Monsters are in packs and swarms, every pocket in frame has one, and
     none stands idle facing nothing (section 6).
-23. A third of a landing's ground is quiet, in stretches 240 px wide or
+24. A third of a landing's ground is quiet, in stretches 240 px wide or
     more with no mass, place, pack or path in them, and its pockets have
     edges a viewer can point to (sections 4 and 8).
 
 ### What meets this today
 
-The citizen was checked by the art director on #557 and #578, 5 December 2026, at
-240 px and at landing size, in colour and in black: the 18 drawings of
-section 5, the four hats, and the blade, bow, pot and sling, drawn from
-`lookdev/citizen-sheet.ts`. All are signed, and so is the head aboard with its
-collar, at 120 px, at 40 px and with a head 9 px across. The deck size was checked on #590, the same day, at 120 px on the deck among the pen's figures, at 60 to 120 px and at 240 px. From 100 px the sheet citizen's fills are washes off their line and its cloak's shade is hatched, and from 96 px it has a face, the mark on its cloak and lines on its kit. It is signed at that size, and what it misses there is #591. The
+The citizen was redrawn on #612 to section 5 as it now reads: 4.5 heads tall,
+its head, coat and weapon in three steps each, four families and four crests,
+in the 16 drawings of section 5, drawn from `lookdev/citizen-sheet.ts` and
+`lookdev/citizen-rig.ts`. The redraw is not signed yet; its look pass is on
+#612's pull request. The citizen it replaced, with a cloak and four hats, was
+signed on #557, #578 and #590, and that signing does not carry over. The
 monsters were checked on #583, the same day, at 240 px and at landing size,
 in colour and in black and in rest, alert and awake ink, drawn from
 `lookdev/monster-sheet.ts`. The places, trees and rocks were checked on #580,
@@ -2096,37 +2090,32 @@ ink. A place at rest is not signed yet (#582). `main` still draws bodies with
 `figure.ts` and `beasts.ts`, which are roughed in under this page, and nothing
 on the live screen draws from a sheet yet.
 
-| Drawing                               | 240 px           | Landing size                  | What decided it                                                                                                                                                                                                                                               |
-| ------------------------------------- | ---------------- | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Citizen, idle: stand, shift, rest     | signed           | signed                        | Hat, head, eye, cloak and feet are separate reads at 40 px, in colour and in black. Every pose has a flat shadow falling to the lower right.                                                                                                                  |
-| Citizen, the four walk drawings       | signed           | signed                        | The blade is carried clear of the head.                                                                                                                                                                                                                       |
-| Citizen, coil, contact, follow, guard | signed           | signed                        | The arm and blade are clear of the hat and the head in black. Contact's back leg, lean and reach read in black at 40 px.                                                                                                                                      |
-| Citizen, hit, stoop, down             | signed           | signed                        | Nothing is under the ground line on stoop or down. Stoop puts a second hand on the ground.                                                                                                                                                                    |
-| Citizen, draw, loose, wind, throw     | signed           | signed                        | The drawn bow has an arrow, a spike with a barb in black at 40 px. The loosed bow has none.                                                                                                                                                                   |
-| The four hats                         | signed           | signed                        | Every hat can be named in every pose in black. The cowl's fold and the pointed hat's band read at both sizes.                                                                                                                                                 |
-| Bow, pot, sling carried               | signed           | signed                        | Carried on stand, shift, rest, the walk, stoop and down, clear of every head and hat. Rest's sling trails behind the body on its cord, and the pot stands ahead of the hands on stoop. In black at 40 px the carried bow is a prong ahead of the body (#579). |
-| Aboard: head, hat and collar          | signed           | signed, also with a 9 px head | The collar shows the cloak's colour 4 px deep at the shoulders. Six heads 12 px apart can each be found by hat and collar. The eye on the 9 px head is under 2 px (#579).                                                                                     |
-| Citizen at deck size, 96 to 120 px    | signed           | signed at 120 px on the deck  | Paper along the upper left of every part and the plate's texture in the wash put it in the hull's manner. The face reads calm, set or hurt at 120 px under three hats. Under the cap the brow is hidden (#591).                                               |
-| Hound: lying, head up, stand, stalk   | signed           | signed                        | A dog at 25 px in all three inks. Lying is one low shape with the head down, and stalk is low and long.                                                                                                                                                       |
-| Hound: lunge                          | signed           | signed                        | Forelegs together reaching and hind legs together trailing, with paper in the open jaw.                                                                                                                                                                       |
-| Hound: the four walk drawings, hit    | signed           | signed                        | Diagonal pairs. On hit the head is thrown up and back and one foreleg is off the ground.                                                                                                                                                                      |
-| Hound: three builds, the leader       | signed           | signed                        | At 25 px in black the tail tells the builds apart in every pose. The ridge's teeth show in black on a leader a head taller.                                                                                                                                   |
-| Brute: lying, head up, stand          | signed           | signed                        | Belly off the ground, the forearm in black, a row of teeth. Lying is a wedge with the shoulders high, and it holds in rest ink.                                                                                                                               |
-| Brute: rear, the blow's contact       | signed           | signed                        | The spine is tipped back past upright, with both arms bent over the head and paper round each. On contact both fists are on the ground ahead of the head.                                                                                                     |
-| Brute: the four walk drawings, hit    | signed           | signed                        | A knuckle walk. On hit the body is thrown back onto one foot.                                                                                                                                                                                                 |
-| Mite: two walk drawings, three builds | signed           | signed                        | A beetle at 21 px, with its shell in black when awake.                                                                                                                                                                                                        |
-| Swarm heap of nine                    | signed           | signed, as a heap             | One ring round the shared outline, and the citizen inside can be found. Its inside is not held to 2 px (item 14).                                                                                                                                             |
-| Elites: the crest on hound and brute  | signed           | signed, at 60 and 80 px       | One ribbed sail in red-brown that follows the back in every pose. At 80 px the brute elite is past the size the 2 px rule covers.                                                                                                                             |
-| The kill's cut points                 | signed, as marks | not drawn at this size        | Two cuts on a hound and three on a brute, each across the trunk, in every pose.                                                                                                                                                                               |
-| Dens, three builds                    | signed           | signed                        | Barrow, saddle and cliff differ in black. The mouth and its three pairs of eyes read on the earth wash, and stones, growth and the mouth break the foot.                                                                                                      |
-| Piles, five builds                    | signed           | signed                        | A wheel, a crate, a pipe and a bent plate on rubble, each named at 60 px wide.                                                                                                                                                                                |
-| Seams, five builds                    | signed           | signed                        | Ore shards break the outcrop's top, so a seam is not a ridge rock in black. The vein's ink line and the shards are #581's.                                                                                                                                    |
-| Chest, shut                           | signed           | signed                        | A banded box under a domed lid on a rise.                                                                                                                                                                                                                     |
-| Chest, open                           | signed           | signed                        | The shut lid stood up over a dark opening the box's width. In black it is the shut chest with a dome above the box, 38 px tall against 30. The opening is narrower than the box's outline (#581).                                                             |
-| Shrines, three builds                 | signed           | signed                        | Stele, house and capped post, each with a dark niche. The bowl reads as a stone (#581).                                                                                                                                                                       |
-| Wrecks, three builds                  | signed           | signed                        | Leg, cabin and drum, with torn edges and a black hole in each.                                                                                                                                                                                                |
-| Pines, eight builds                   | signed           | signed, own height            | Three tiers, two that lean and one with a bare side. Each is drawn at its build's own height, 20 to 36 px, where its notches are 3 px or more.                                                                                                                |
-| Rocks, five builds                    | signed           | signed                        | Boulder, slab, crag, pair and tooth at 45% ink, with the crest drawn through them.                                                                                                                                                                            |
+| Drawing                                              | 240 px            | Landing size            | What decided it                                                                                                                                                                                   |
+| ---------------------------------------------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Citizen, the 16 drawings, four families, three steps | not signed (#612) | not signed (#612)       | Redrawn on #612; the look pass on its pull request decides.                                                                                                                                       |
+| The four crests, at both helm steps                  | not signed (#612) | not signed (#612)       | Redrawn on #612.                                                                                                                                                                                  |
+| Aboard: head, headgear and collar                    | not signed (#612) | not signed (#612)       | Redrawn on #612, at all three head steps.                                                                                                                                                         |
+| Citizen at deck size, 96 to 120 px                   | not signed (#612) | not signed (#612)       | Redrawn on #612, with the brow and mouth on the helmed face and the mark on the shield or the surcoat.                                                                                            |
+| Hound: lying, head up, stand, stalk                  | signed            | signed                  | A dog at 25 px in all three inks. Lying is one low shape with the head down, and stalk is low and long.                                                                                           |
+| Hound: lunge                                         | signed            | signed                  | Forelegs together reaching and hind legs together trailing, with paper in the open jaw.                                                                                                           |
+| Hound: the four walk drawings, hit                   | signed            | signed                  | Diagonal pairs. On hit the head is thrown up and back and one foreleg is off the ground.                                                                                                          |
+| Hound: three builds, the leader                      | signed            | signed                  | At 25 px in black the tail tells the builds apart in every pose. The ridge's teeth show in black on a leader a head taller.                                                                       |
+| Brute: lying, head up, stand                         | signed            | signed                  | Belly off the ground, the forearm in black, a row of teeth. Lying is a wedge with the shoulders high, and it holds in rest ink.                                                                   |
+| Brute: rear, the blow's contact                      | signed            | signed                  | The spine is tipped back past upright, with both arms bent over the head and paper round each. On contact both fists are on the ground ahead of the head.                                         |
+| Brute: the four walk drawings, hit                   | signed            | signed                  | A knuckle walk. On hit the body is thrown back onto one foot.                                                                                                                                     |
+| Mite: two walk drawings, three builds                | signed            | signed                  | A beetle at 21 px, with its shell in black when awake.                                                                                                                                            |
+| Swarm heap of nine                                   | signed            | signed, as a heap       | One ring round the shared outline, and the citizen inside can be found. Its inside is not held to 2 px (item 14).                                                                                 |
+| Elites: the crest on hound and brute                 | signed            | signed, at 60 and 80 px | One ribbed sail in red-brown that follows the back in every pose. At 80 px the brute elite is past the size the 2 px rule covers.                                                                 |
+| The kill's cut points                                | signed, as marks  | not drawn at this size  | Two cuts on a hound and three on a brute, each across the trunk, in every pose.                                                                                                                   |
+| Dens, three builds                                   | signed            | signed                  | Barrow, saddle and cliff differ in black. The mouth and its three pairs of eyes read on the earth wash, and stones, growth and the mouth break the foot.                                          |
+| Piles, five builds                                   | signed            | signed                  | A wheel, a crate, a pipe and a bent plate on rubble, each named at 60 px wide.                                                                                                                    |
+| Seams, five builds                                   | signed            | signed                  | Ore shards break the outcrop's top, so a seam is not a ridge rock in black. The vein's ink line and the shards are #581's.                                                                        |
+| Chest, shut                                          | signed            | signed                  | A banded box under a domed lid on a rise.                                                                                                                                                         |
+| Chest, open                                          | signed            | signed                  | The shut lid stood up over a dark opening the box's width. In black it is the shut chest with a dome above the box, 38 px tall against 30. The opening is narrower than the box's outline (#581). |
+| Shrines, three builds                                | signed            | signed                  | Stele, house and capped post, each with a dark niche. The bowl reads as a stone (#581).                                                                                                           |
+| Wrecks, three builds                                 | signed            | signed                  | Leg, cabin and drum, with torn edges and a black hole in each.                                                                                                                                    |
+| Pines, eight builds                                  | signed            | signed, own height      | Three tiers, two that lean and one with a bare side. Each is drawn at its build's own height, 20 to 36 px, where its notches are 3 px or more.                                                    |
+| Rocks, five builds                                   | signed            | signed                  | Boulder, slab, crag, pair and tooth at 45% ink, with the crest drawn through them.                                                                                                                |
 
 On the same round's still of the whole landing, the rest of the plate:
 

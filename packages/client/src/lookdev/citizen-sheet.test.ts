@@ -1,304 +1,306 @@
 import { describe, expect, it } from "vitest";
 import {
   ABOARD,
+  CARRYING,
   CITIZEN,
   CITIZEN_POSES,
   CITIZEN_TALL,
   type CitizenPose,
+  COATS,
   COLLAR_DEEP,
   citizenPalette,
+  citizenPose,
   citizenShapes,
   drawSheetCitizen,
-  EXPRESSIONS,
-  HATS,
-  MARKS,
-  TOOLS,
-  type ToolName,
+  FAMILIES,
+  type Family,
+  HEAD_ACROSS,
+  HOURS,
+  headgear,
+  type Kit,
+  kitAt,
+  type Step,
+  stepsOf,
+  WEAPONS,
 } from "./citizen-sheet.ts";
 import { Draw } from "./draw.ts";
-import { assemble, checkKind, drawPose, SHADOW, type Shape, shape } from "./model.ts";
+import { assemble, checkKind, SHADOW, type Shape, shape } from "./model.ts";
 import { recorder } from "./recorder.ts";
+import { box, corners, laid, thinParts } from "./sheet-pixels.ts";
 
-/** Sheet units to px for a citizen at landing size, 40 px to the top of the head. */
-const AT40 = 40 / CITIZEN_TALL;
+const HOUR_LIST = [1, 10, 100] as const;
+/** Sheet units in a pixel at landing size, 40 px to the top of the head. */
+const UNIT40 = CITIZEN_TALL / 40;
+/** A cape and a crest colour that differ from each other and from every fixed colour. */
+const PALETTE = citizenPalette(0x3a6ea8, 0xb0503a, 1);
+
+/** The weapon's drawing a pose holds, as citizenShapes picks it. */
+function weaponOf(name: CitizenPose, k: Kit): readonly Shape[] {
+  if (!k.family) return [];
+  const d = WEAPONS[k.family][k.base] as Readonly<Record<string, { shapes: readonly Shape[] }>>;
+  const which =
+    k.family !== "bow" ? "held" : name === "draw" ? "drawn" : name === "loose" ? "loosed" : "ready";
+  return (d[which] ?? d.held)?.shapes ?? [];
+}
+
+/**
+ * A citizen's shapes split into its weapon as held, its head and headgear, and the rest. The
+ * weapon is laid straight after the near cuff and the headgear straight after the eye.
+ */
+function split(name: CitizenPose, k: Kit, crest = 0) {
+  const all = citizenShapes(name, k, crest);
+  const cuff = all.findIndex((s) => s.name === "nearCuff");
+  const weapon = all.slice(cuff + 1, cuff + 1 + weaponOf(name, k).length);
+  const eye = all.findIndex((s) => s.name === "eye");
+  const gear = all.slice(eye + 1, eye + 1 + headgear(k.head, crest).length);
+  const head = all.find((s) => s.name === "head" && s.slot === "skin") as Shape;
+  return { all, weapon, gear, head };
+}
+
+const ys = (s: Shape): number[] => s.pts.filter((_, i) => i % 2 === 1);
 
 describe("the citizen's sheet", () => {
-  it("has every pose by name, with the same shapes and point counts", () => {
-    expect(Object.keys(CITIZEN).sort()).toEqual([...CITIZEN_POSES].sort());
-    expect(() => checkKind("citizen", CITIZEN)).not.toThrow();
-    const first = CITIZEN.stand;
-    for (const name of CITIZEN_POSES) {
-      const p = CITIZEN[name];
-      expect(p.shapes.map((s) => `${s.name}:${s.role}:${s.pts.length}`)).toEqual(
-        first.shapes.map((s) => `${s.name}:${s.role}:${s.pts.length}`),
+  it("holds every pose for every family in each coat, with the same shapes and point counts", () => {
+    for (const coat of COATS) {
+      expect(Object.keys(CITIZEN[coat]).length).toBe(CITIZEN_POSES.length * (FAMILIES.length + 1));
+      expect(() => checkKind(`citizen coat ${coat}`, CITIZEN[coat])).not.toThrow();
+    }
+  });
+
+  it("stands 4.5 heads tall: a head of 53 units, no wider than tall, its top at the 240", () => {
+    for (const fam of [...FAMILIES, null])
+      for (const h of HOUR_LIST) {
+        const { head, all } = split("stand", kitAt(h, fam));
+        const [x0, y0, x1, y1] = box(head.pts);
+        expect(y1 - y0, `${fam} ${h}`).toBeGreaterThan(52);
+        expect(y1 - y0, `${fam} ${h}`).toBeLessThan(54);
+        expect(x1 - x0, `${fam} ${h}`).toBeLessThanOrEqual(y1 - y0);
+        expect(-y0, `${fam} ${h}`).toBeGreaterThan(CITIZEN_TALL - 3);
+        expect(-y0, `${fam} ${h}`).toBeLessThan(CITIZEN_TALL + 3);
+        expect((y1 - y0) / UNIT40, `${fam} ${h}`).toBeCloseTo(9, 0);
+        // The helm, crest aside, at most 1.15 times as wide as it is tall.
+        const helm = all.find((s) => s.name === "helm");
+        expect(helm === undefined, `${fam} ${h}`).toBe(h === 1);
+        if (helm) {
+          const [hx0, hy0, hx1, hy1] = box(helm.pts);
+          expect((hx1 - hx0) / (hy1 - hy0), `${fam} ${h}`).toBeLessThanOrEqual(1.15);
+        }
+      }
+  });
+
+  it("shows 30 percent of its height in leg under the hem, with the feet a head apart", () => {
+    // Up the lead leg's middle from the ground, on the colour drawing at 40 px, to the first
+    // colour of the skirt, its hem or the cape.
+    const skirt = new Set([PALETTE.cloak, PALETTE.cloakShade, PALETTE.crest, PALETTE.crestShade]);
+    for (const h of HOUR_LIST) {
+      const shapes = citizenShapes("stand", kitAt(h, null));
+      const l = laid(shapes, 40, CITIZEN_TALL, { palette: PALETTE });
+      const [lx0, , lx1] = box((shapes.find((s) => s.name === "nearLeg") as Shape).pts);
+      const i = Math.floor(((lx0 + lx1) / 2 / UNIT40 - l.ox) * 8);
+      let leg = 0;
+      for (let y = -0.5; y > -40; y -= 1 / 8) {
+        const c = l.top[Math.floor((y - l.oy) * 8) * l.W + i] ?? -1;
+        if (skirt.has(c)) break;
+        leg = -y;
+      }
+      expect(leg / 40, `hour ${h}`).toBeGreaterThanOrEqual(0.3);
+      const mid = (n: string): number => {
+        const [x0, , x1] = box((shapes.find((s) => s.name === n) as Shape).pts);
+        return (x0 + x1) / 2;
+      };
+      expect(Math.abs(mid("nearBoot") - mid("farBoot")), `hour ${h}`).toBeGreaterThanOrEqual(
+        HEAD_ACROSS,
       );
-      expect(Object.keys(p.anchors).sort()).toEqual(Object.keys(first.anchors).sort());
-    }
-    for (const drawings of Object.values(TOOLS))
-      expect(() => checkKind("tool", drawings)).not.toThrow();
-  });
-
-  it("is two and a half heads, with a head at least 15 px across at 40 px", () => {
-    for (const name of CITIZEN_POSES) {
-      const head = CITIZEN[name].shapes.find((s) => s.name === "head") as Shape;
-      const xs = head.pts.filter((_, i) => i % 2 === 0);
-      const across = (Math.max(...xs) - Math.min(...xs)) * AT40;
-      expect(across, name).toBeGreaterThanOrEqual(15);
-      expect(CITIZEN_TALL / ((across / AT40) as number)).toBeCloseTo(2.5, 0);
     }
   });
 
-  it("tucks the near arm's top under the head in every pose", () => {
-    // Laid before the head, so the chin's line runs whole over the arm and no knot of three
-    // lines closes under it; the hand is laid after, so it stays in front.
-    for (const name of CITIZEN_POSES) {
-      const order = CITIZEN[name].shapes.map((s) => s.name);
-      expect(order.indexOf("nearArm"), name).toBeLessThan(order.indexOf("head"));
-      expect(order.indexOf("nearHand"), name).toBeGreaterThan(order.indexOf("head"));
+  it("tips 10 degrees into the walk", () => {
+    for (const p of ["walkContact", "walkDown", "walkPassing", "walkUp"] as const)
+      expect(citizenPose(p, "blade", 0).anchors.mark?.turn).toBeCloseTo((10 * Math.PI) / 180, 5);
+    expect(citizenPose("stand", "blade", 0).anchors.mark?.turn).toBe(0);
+  });
+
+  it("opens the feet 8 px apart at 40 px on the walk's contact", () => {
+    for (const coat of COATS) {
+      const shapes = citizenPose("walkContact", "blade", coat).shapes;
+      const mid = (n: string): number => {
+        const [x0, , x1] = box((shapes.find((s) => s.name === n) as Shape).pts);
+        return (x0 + x1) / 2;
+      };
+      expect(Math.abs(mid("nearBoot") - mid("farBoot")), `coat ${coat}`).toBeGreaterThanOrEqual(
+        8 * UNIT40,
+      );
     }
   });
 
-  it("puts a collar aboard 4 px deep under a 9 px head, in the cloak's colour, under the head", () => {
-    const collar = ABOARD.shapes.find((s) => s.name === "collar") as Shape;
-    const head = ABOARD.shapes.find((s) => s.name === "head") as Shape;
-    expect(collar.slot).toBe("cloak");
-    expect(ABOARD.shapes.indexOf(collar)).toBeLessThan(ABOARD.shapes.indexOf(head));
-    // The head is 78 units across; drawn 9 px across, the collar's bottom is 4 px under the chin.
-    const lowest = Math.max(...collar.pts.filter((_, i) => i % 2 === 1));
-    expect(lowest * (9 / 78)).toBeCloseTo(4, 5);
-    expect(lowest).toBe(COLLAR_DEEP);
-    // Wider than the head, so it shows each side of the chin.
-    const xs = collar.pts.filter((_, i) => i % 2 === 0);
-    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThan(78);
-  });
-
-  it("keeps the shade inside the cloak and on its lower right in both facings", () => {
-    const mid = (pts: readonly number[]): [number, number] => {
-      let x = 0;
-      let y = 0;
-      for (let i = 0; i < pts.length; i += 2) {
-        x += pts[i] as number;
-        y += pts[i + 1] as number;
-      }
-      return [x / (pts.length / 2), y / (pts.length / 2)];
-    };
-    for (const name of CITIZEN_POSES) {
-      const by = (n: string) => CITIZEN[name].shapes.find((s) => s.name === n) as Shape;
-      const cloak = by("cloak");
-      const [cx, cy] = mid(cloak.pts);
-      for (const [n, face] of [
-        ["shade", 1],
-        ["shadeBack", -1],
-      ] as const) {
-        const s = by(n);
-        expect(s.face).toBe(face);
-        const [sx, sy] = mid(s.pts);
-        // Pulled a twentieth toward its middle, every point lies inside the cloak.
-        for (let i = 0; i < s.pts.length; i += 2) {
-          const x = (s.pts[i] as number) + (sx - (s.pts[i] as number)) * 0.05;
-          const y = (s.pts[i + 1] as number) + (sy - (s.pts[i + 1] as number)) * 0.05;
-          expect(inside(cloak.pts, x, y), `${name}.${n} point ${i / 2}`).toBe(true);
-        }
-        // On screen, after the turn, right of and below the cloak's middle.
-        expect(face * (sx - cx), `${name}.${n}`).toBeGreaterThan(0);
-        expect(sy - cy, `${name}.${n}`).toBeGreaterThan(0);
-      }
-    }
-  });
-});
-
-describe("the walk", () => {
-  const WALK = ["walkContact", "walkDown", "walkPassing", "walkUp"] as const;
-  const by = (p: CitizenPose, n: string) => CITIZEN[p].shapes.find((s) => s.name === n) as Shape;
-
-  it("keeps the feet at least 8 px apart on contact at 40 px", () => {
-    // The foot is the leg below 12 units (2.4 px at 40 px) off the ground.
-    const near = spanBelow(by("walkContact", "nearLeg").pts, -12);
-    const far = spanBelow(by("walkContact", "farLeg").pts, -12);
-    expect((near[0] - far[1]) * AT40).toBeGreaterThanOrEqual(8);
-  });
-
-  it("tips the body 10 degrees forward of the stand", () => {
-    const lean = (p: CitizenPose): number => {
-      const cloak = by(p, "cloak").pts;
-      const head = CITIZEN[p].anchors.head;
-      // The middle of the hem, between its two sharp corners.
-      const hx = ((cloak[6] as number) + (cloak[10] as number)) / 2;
-      const hy = ((cloak[7] as number) + (cloak[11] as number)) / 2;
-      return (Math.atan2((head?.x ?? 0) - hx, hy - (head?.y ?? 0)) * 180) / Math.PI;
-    };
-    for (const p of WALK) expect(Math.abs(lean(p) - lean("stand") - 10), p).toBeLessThan(1.5);
-  });
-
-  it("carries the blade clear of the head and the hat", () => {
-    for (const p of WALK)
-      for (let hat = 0; hat < 4; hat++) {
-        const shapes = citizenShapes(p, hat, "blade");
-        const blade = shapes.find((s) => s.name === "blade") as Shape;
-        const head = CITIZEN[p].anchors.head;
-        // 10 units is 2 px at 40 px: paper between the blade's contour and the head's.
-        for (const [x, y] of edgePoints(blade.pts))
-          expect(Math.hypot(x - (head?.x ?? 0), y - (head?.y ?? 0)), p).toBeGreaterThan(39 + 10);
-        const hatBox = box(HATS[hat]?.flatMap((s) => [...onHead(s, p)]) ?? []);
-        const bladeBox = box(blade.pts);
-        expect(overlaps(hatBox, bladeBox), `${p} hat ${hat}`).toBe(false);
-      }
-  });
-});
-
-describe("the carried tools", () => {
-  const CARRIED = ["stand", "rest", "walkContact", "walkDown", "walkPassing", "walkUp"] as const;
-  const OTHER = ["bow", "pot", "sling"] as const;
-  const hatNames = new Set(HATS.flatMap((h) => h.map((s) => s.name)));
-  /** The face's and the mark's parts, which belong to the body. */
-  const deckNames = new Set(
-    [...Object.values(EXPRESSIONS).flatMap((e) => e.shapes), ...MARKS.flat()].map((s) => s.name),
-  );
-  /** The tool's shapes and the rest of the drawing (the body and the hat), apart. */
-  const split = (p: CitizenPose, hat: number, tool: ToolName): [Shape[], Shape[]] => {
-    const all = citizenShapes(p, hat, tool);
-    const own = (s: Shape) =>
-      CITIZEN[p].shapes.includes(s) || hatNames.has(s.name) || deckNames.has(s.name);
-    return [all.filter((s) => !own(s)), all.filter(own)];
-  };
-  const by = (shapes: readonly Shape[], n: string) => shapes.find((s) => s.name === n) as Shape;
-
-  it("keeps each tool 2 px clear of the head and of every hat, standing, walking and stooped", () => {
-    // 10 units is 2 px at 40 px: paper or cloak between the tool's contour and the head's.
-    const cases: [CitizenPose, ToolName][] = CARRIED.flatMap((p) => OTHER.map((t) => [p, t]));
-    cases.push(["shift", "bow"], ["shift", "pot"], ["shift", "sling"]);
-    cases.push(["stoop", "pot"], ["stoop", "sling"]);
-    for (const [p, tool] of cases)
-      for (let hat = 0; hat < 4; hat++) {
-        const [tools, body] = split(p, hat, tool);
-        const head = CITIZEN[p].anchors.head;
-        const hats = body.filter((s) => hatNames.has(s.name));
-        for (const t of tools)
-          for (const [x, y] of edgePoints(t.pts)) {
-            const name = `${p} ${tool}.${t.name} hat ${hat}`;
-            expect(Math.hypot(x - (head?.x ?? 0), y - (head?.y ?? 0)), name).toBeGreaterThan(
-              39 + 10,
-            );
-            for (const h of hats)
-              expect(gapTo(h.pts, x, y), `${name} to ${h.name}`).toBeGreaterThan(10);
-          }
-      }
-  });
-
-  it("carries nothing at the feet: the bow's tips and the sling's pouch at the hem or higher", () => {
-    for (const p of CARRIED)
-      for (const tool of OTHER) {
-        const [tools, body] = split(p, 0, tool);
-        const hem = Math.max(...by(body, "cloak").pts.filter((_, i) => i % 2 === 1));
-        const lowest = Math.max(...tools.flatMap((s) => s.pts.filter((_, i) => i % 2 === 1)));
-        expect(lowest, `${p} ${tool}`).toBeLessThan(0);
-        if (tool !== "pot") expect(lowest, `${p} ${tool}`).toBeLessThanOrEqual(hem);
-      }
-  });
-
-  it("puts one limb of a carried bow 3 px outside the body, so it shows in black", () => {
-    for (const p of CARRIED)
-      for (let hat = 0; hat < 4; hat++) {
-        const [tools, body] = split(p, hat, "bow");
-        const solid = body.filter((s) => s.role === "fill" || s.role === "spot");
-        let out = 0;
-        for (const [x, y] of edgePoints(by(tools, "bow").pts))
-          out = Math.max(
-            out,
-            Math.min(...solid.map((s) => (inside(s.pts, x, y) ? 0 : gapTo(s.pts, x, y)))),
-          );
-        // 15 units is 3 px at 40 px.
-        expect(out, `${p} hat ${hat}`).toBeGreaterThanOrEqual(15);
-      }
-  });
-
-  it("hangs rest's sling pouch 3 px outside the body, above the feet", () => {
-    for (let hat = 0; hat < 4; hat++) {
-      const [tools, body] = split("rest", hat, "sling");
-      const solid = body.filter((s) => s.role === "fill" || s.role === "spot");
-      const pouch = by(tools, "pouch");
-      const outside = (x: number, y: number): number =>
-        Math.min(...solid.map((s) => (inside(s.pts, x, y) ? 0 : gapTo(s.pts, x, y))));
-      let out = 0;
-      for (const [x, y] of edgePoints(pouch.pts)) out = Math.max(out, outside(x, y));
-      // 15 units is 3 px at 40 px, so the pouch is a bump on the outline, in black too.
-      expect(out, `hat ${hat}`).toBeGreaterThanOrEqual(15);
-      // And its middle is off the cloak, so its line goes most of the way round.
-      const [x0, y0, x1, y1] = box(pouch.pts);
-      expect(outside((x0 + x1) / 2, (y0 + y1) / 2), `hat ${hat}`).toBeGreaterThan(0);
-      expect(y1, `hat ${hat}`).toBeLessThan(0);
-    }
-  });
-
-  it("stands the stooped pot 5 px out from the face and every hat", () => {
-    // The paper between the face and the pot stays open to the page, so no pocket closes there.
-    for (let hat = 0; hat < 4; hat++) {
-      const [tools, body] = split("stoop", hat, "pot");
-      const head = CITIZEN.stoop.anchors.head;
-      const near = body.filter((s) => hatNames.has(s.name) || s.name === "head");
-      let gap = Infinity;
-      for (const t of tools)
-        for (const [x, y] of edgePoints(t.pts)) {
-          gap = Math.min(gap, Math.hypot(x - (head?.x ?? 0), y - (head?.y ?? 0)) - 39);
-          for (const h of near) gap = Math.min(gap, inside(h.pts, x, y) ? 0 : gapTo(h.pts, x, y));
-        }
-      // 25 units is 5 px at 40 px.
-      expect(gap, `hat ${hat}`).toBeGreaterThanOrEqual(25);
-    }
-  });
-
-  it("lays each tool on the ground on stoop and down, the pot clear of the body", () => {
-    for (const p of ["stoop", "down"] as const)
-      for (const tool of OTHER)
-        for (let hat = 0; hat < 4; hat++) {
-          const [tools, body] = split(p, hat, tool);
-          const ys = tools.flatMap((s) => s.pts.filter((_, i) => i % 2 === 1));
-          expect(Math.max(...ys), `${p} ${tool}`).toBeLessThanOrEqual(0);
-          // Lying along the ground: no higher than the pot stands.
-          expect(Math.min(...ys), `${p} ${tool}`).toBeGreaterThan(-90);
-          if (tool !== "pot") continue;
-          const pot = box(tools.flatMap((s) => [...s.pts]));
-          for (const s of body)
+  it("draws nothing under the line of the feet but the shadow, standing and walking", () => {
+    for (const p of CARRYING)
+      for (const fam of [...FAMILIES, null])
+        for (const h of HOUR_LIST)
+          for (const s of citizenShapes(p, kitAt(h, fam)))
             if (s.role !== "shadow")
-              expect(overlaps(pot, box(s.pts)), `${p} pot on ${s.name} hat ${hat}`).toBe(false);
+              expect(Math.max(...ys(s)), `${p} ${fam} ${h} ${s.name}`).toBeLessThanOrEqual(0.5);
+  });
+});
+
+describe("the kit's steps", () => {
+  it("steps the head at levels 15 and 45, the coat at item levels 20 and 45, the weapon at 20 and 45", () => {
+    expect(stepsOf(14, null, 19)).toEqual({ head: 0, coat: 0, base: 0 });
+    expect(stepsOf(15, 19, 20)).toEqual({ head: 1, coat: 1, base: 1 });
+    expect(stepsOf(44, 20, 44)).toEqual({ head: 1, coat: 2, base: 1 });
+    expect(stepsOf(45, 44, 45)).toEqual({ head: 2, coat: 2, base: 2 });
+    expect(stepsOf(80, 45, 80)).toEqual({ head: 2, coat: 3, base: 2 });
+  });
+
+  it("draws no coat for a coat that is missing or not a number", () => {
+    expect(stepsOf(30, undefined, 30).coat).toBe(0);
+    expect(stepsOf(30, Number.NaN, 30).coat).toBe(0);
+    expect(stepsOf(30, null, 30).coat).toBe(0);
+  });
+
+  it("draws slice.md's hour 1, 10 and 100 citizens at the first, middle and last steps", () => {
+    expect(HOURS[1]).toEqual({ level: 6, coat: null, weapon: 12 });
+    expect(kitAt(1, "blade")).toEqual({ family: "blade", head: 0, coat: 0, base: 0 });
+    expect(kitAt(10, "blade")).toEqual({ family: "blade", head: 1, coat: 2, base: 1 });
+    expect(kitAt(100, "blade")).toEqual({ family: "blade", head: 2, coat: 3, base: 2 });
+  });
+});
+
+describe("the weapon in the hand", () => {
+  it("is up: its point or head above the hand, standing and walking", () => {
+    for (const p of CARRYING)
+      for (const fam of FAMILIES)
+        for (const h of HOUR_LIST) {
+          const k = kitAt(h, fam);
+          const { weapon } = split(p, k);
+          const hand = citizenPose(p, fam, k.coat).anchors.hand?.y ?? 0;
+          const top = Math.min(...weapon.flatMap(ys));
+          // Above the fist by half a head at least: the hour-1 bow, two heads long, is held at
+          // its middle.
+          expect(top, `${p} ${fam} ${h}`).toBeLessThan(hand - 30);
         }
   });
 
-  it("puts an arrow on the drawn bow and none on the loosed bow", () => {
-    const names = (p: CitizenPose) => citizenShapes(p, 0, "bow").map((s) => s.name);
-    expect(names("draw")).toEqual(expect.arrayContaining(["shaft", "head"]));
-    expect(names("loose")).not.toContain("shaft");
-    for (const p of CARRYING) expect(names(p), p).not.toContain("shaft");
+  it("is clear of the head and the crest by 2 px at 40 px, standing and walking", () => {
+    const close: string[] = [];
+    for (const p of CARRYING)
+      for (const fam of FAMILIES)
+        for (const h of HOUR_LIST)
+          for (let crest = 0; crest < 4; crest++) {
+            const { weapon, gear, head } = split(p, kitAt(h, fam), crest);
+            let gap = Infinity;
+            for (const w of weapon)
+              for (const [x, y] of edgePoints(w.pts))
+                for (const g of [head, ...gear])
+                  gap = Math.min(gap, inside(g.pts, x, y) ? 0 : gapTo(g.pts, x, y));
+            if (gap < 2 * UNIT40)
+              close.push(`${p} ${fam} hour ${h} crest ${crest}: ${(gap / UNIT40).toFixed(2)} px`);
+          }
+    expect(close).toEqual([]);
   });
+
+  it("grows with the base: each drawing of a family taller or wider than the one before", () => {
+    for (const fam of FAMILIES) {
+      const size = (b: Step): number => {
+        const d = WEAPONS[fam][b] as Readonly<Record<string, { shapes: readonly Shape[] }>>;
+        const [x0, y0, x1, y1] = box((d.held ?? d.ready)?.shapes.flatMap((s) => [...s.pts]) ?? []);
+        return (x1 - x0) * (y1 - y0);
+      };
+      expect(size(1), fam).toBeGreaterThan(size(0) * 1.15);
+      expect(size(2), fam).toBeGreaterThan(size(1) * 1.05);
+    }
+  });
+});
+
+/** The share of a drawing's fills at 40 px in the chatter's two colours and in steel. */
+function shares(k: Kit): { colour: number; metal: number } {
+  const slotOf = new Map<number, string>();
+  for (const [slot, rgb] of Object.entries(PALETTE)) if (!slotOf.has(rgb)) slotOf.set(rgb, slot);
+  const l = laid(citizenShapes("stand", k, 0, 1), 40, CITIZEN_TALL, { palette: PALETTE });
+  const n = new Map<string, number>();
+  for (const c of l.top)
+    if (c >= 0) n.set(slotOf.get(c) ?? "?", (n.get(slotOf.get(c) ?? "?") ?? 0) + 1);
+  const sum = (slots: string[]): number => slots.reduce((a, s) => a + (n.get(s) ?? 0), 0);
+  // The contour and the lines inside it are ink on every figure alike: the shares are of what
+  // is inside them.
+  const fills = [...n.values()].reduce((a, b) => a + b, 0) - sum(["ink"]);
+  return {
+    colour:
+      sum(["cloak", "cloakShade", "cloakDeep", "cloakDarker", "crest", "crestShade", "mark"]) /
+      fills,
+    // Iron is grey metal like steel, so it counts with it.
+    metal: sum(["steel", "steelShade", "steelDeep", "iron", "ironShade"]) / fills,
+  };
+}
+
+/** The area a drawing fills in black at 40 px, in square px. */
+function blackArea(k: Kit): number {
+  const l = laid(citizenShapes("stand", k), 40, CITIZEN_TALL, { palette: PALETTE, black: true });
+  let n = 0;
+  for (const c of l.top) if (c >= 0) n++;
+  return n / 64;
+}
+
+describe("colour and growth at 40 px", () => {
+  const palette = Object.entries(PALETTE);
+  it("uses a test palette with no two slots alike that matter here", () => {
+    const counted = [
+      "cloak",
+      "cloakShade",
+      "cloakDeep",
+      "cloakDarker",
+      "crest",
+      "crestShade",
+      "mark",
+      "steel",
+      "steelShade",
+      "steelDeep",
+      "iron",
+      "ironShade",
+      "ink",
+    ];
+    const rgbs = palette.filter(([s]) => counted.includes(s)).map(([, v]) => v);
+    expect(new Set(rgbs).size).toBe(rgbs.length);
+  });
+
+  it.each(FAMILIES.flatMap((f) => HOUR_LIST.map((h) => [f, h] as const)))(
+    "%s at hour %i fills 40 percent or more in the chatter's colours and 30 percent or less in metal",
+    (fam, h) => {
+      const s = shares(kitAt(h, fam));
+      expect(s.colour).toBeGreaterThanOrEqual(0.4);
+      expect(s.metal).toBeLessThanOrEqual(0.3);
+    },
+  );
+
+  it.each(FAMILIES)(
+    "%s fills a fifth more in black at each hour than at the one before",
+    (fam: Family) => {
+      const [a, b, c] = HOUR_LIST.map((h) => blackArea(kitAt(h, fam))) as [number, number, number];
+      expect(b).toBeGreaterThanOrEqual(a * 1.2);
+      expect(c).toBeGreaterThanOrEqual(b * 1.2);
+    },
+  );
 });
 
 describe("the shadow", () => {
+  const who = { id: 1, cloak: 0x3a6ea8, hood: 0xb0503a, hat: 0 };
   it("is laid under every pose at 24%, falling to the lower right in both facings", () => {
     for (const p of CITIZEN_POSES)
       for (const face of [1, -1] as const) {
         const s = recorder();
-        drawSheetCitizen(
-          new Draw(s),
-          { id: 1, cloak: 0x3a6ea8, hood: 0xb0503a, hat: 0 },
-          p,
-          null,
-          0,
-          0,
-          40,
-          face,
-        );
+        drawSheetCitizen(new Draw(s), who, p, kitAt(10, "blade"), 0, 0, 40, face);
         const shadows = s.calls.filter((c) => c.split(" ")[2] === String(SHADOW));
         expect(shadows.length, `${p} ${face}`).toBe(1);
         const [kind, rgb, , xy = ""] = (shadows[0] as string).split(" ");
         expect([kind, rgb]).toEqual(["poly", (0x4a4038).toString(16)]);
         const pts = xy.split(",").map(Number);
         const xs = pts.filter((_, i) => i % 2 === 0);
-        const ys = pts.filter((_, i) => i % 2 === 1);
+        const yv = pts.filter((_, i) => i % 2 === 1);
         const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
         // Its lower half lies right of its upper half on screen, and it is mostly below the feet.
-        const my = mean(ys);
-        const low = mean(xs.filter((_, i) => (ys[i] as number) > my));
-        const high = mean(xs.filter((_, i) => (ys[i] as number) <= my));
+        const my = mean(yv);
+        const low = mean(xs.filter((_, i) => (yv[i] as number) > my));
+        const high = mean(xs.filter((_, i) => (yv[i] as number) <= my));
         expect(low - high, `${p} ${face}`).toBeGreaterThan(1);
         expect(my, `${p} ${face}`).toBeGreaterThan(0);
       }
@@ -306,90 +308,71 @@ describe("the shadow", () => {
 
   it("is left out of the black drawing", () => {
     const s = recorder();
-    drawSheetCitizen(
-      new Draw(s),
-      { id: 1, cloak: 0x3a6ea8, hood: 0xb0503a, hat: 0 },
-      "stand",
-      null,
-      0,
-      0,
-      40,
-      1,
-      true,
-    );
+    drawSheetCitizen(new Draw(s), who, "stand", kitAt(10, "blade"), 0, 0, 40, 1, true);
     expect(s.calls.some((c) => c.split(" ")[2] === String(SHADOW))).toBe(false);
   });
 });
 
-describe("thickness at landing size", () => {
-  // What is drawn at 40 px, every pose with every hat and each tool it is drawn with, and the
-  // aboard head with every hat: each colour as it shows once the shapes laid later have covered
-  // the earlier ones.
-  const cases: [string, Shape[]][] = [];
-  for (const name of CITIZEN_POSES)
-    for (let hat = 0; hat < 4; hat++)
-      for (const tool of toolsOf(name))
-        cases.push([`${name}, hat ${hat}, ${tool}`, citizenShapes(name, hat, tool)]);
-  HATS.forEach((h, i) => {
-    cases.push([`aboard, hat ${i}`, assemble(ABOARD, { head: h })]);
+describe("aboard", () => {
+  it("is a head 57 units across over a collar 4 px deep at a 9 px head", () => {
+    const head = ABOARD.shapes.find((s) => s.name === "head") as Shape;
+    const [x0, , x1] = box(head.pts);
+    expect(x1 - x0).toBeCloseTo(HEAD_ACROSS, 0);
+    const collar = ABOARD.shapes.find((s) => s.name === "collar") as Shape;
+    const [, , , cy1] = box(collar.pts);
+    const [, , , hy1] = box(head.pts);
+    expect(cy1 - hy1).toBeGreaterThan(COLLAR_DEEP * 0.8);
+    expect((COLLAR_DEEP / HEAD_ACROSS) * 9).toBeCloseTo(4, 5);
   });
+});
 
-  it("covers the whole sheet", () => {
-    // Ten drawings with all four tools, the four blows with the blade, draw and loose with the
-    // bow, wind and throw with the pot and the sling.
-    expect(cases.length).toBe((10 * 4 + 4 + 2 + 4) * 4 + 4);
-  });
+describe("thickness at landing size", () => {
+  // What is drawn at 40 px: the standing and walking drawings of every family at every hour, in
+  // the padded jack (which no hour of slice.md section 6 wears) under a bandana and under a helm,
+  // and the head aboard at each step with each crest.
+  const cases: [string, Shape[]][] = [];
+  for (const p of CARRYING)
+    for (const fam of [...FAMILIES, null]) {
+      for (const h of HOUR_LIST)
+        cases.push([`${p}, ${fam}, hour ${h}`, citizenShapes(p, kitAt(h, fam), h % 4)]);
+      for (const [level, weapon] of [
+        [10, 12],
+        [23, 25],
+      ] as const)
+        cases.push([
+          `${p}, ${fam}, jack at level ${level}`,
+          citizenShapes(p, { family: fam, ...stepsOf(level, 10, weapon) }, level % 4),
+        ]);
+    }
+  for (let step = 0; step < 3; step++)
+    for (let crest = 0; crest < 4; crest++)
+      cases.push([
+        `aboard, step ${step}, crest ${crest}`,
+        assemble(ABOARD, { head: headgear(step as Step, crest) }),
+      ]);
 
   it.each(cases)("%s shows no colour under 2 px across", (_name, shapes) => {
-    const thin = thinParts(laid(shapes, LANDING_PX), corners(shapes, LANDING_PX), 2);
+    const look = { palette: PALETTE };
+    const thin = thinParts(
+      laid(shapes, 40, CITIZEN_TALL, look),
+      corners(shapes, 40, CITIZEN_TALL),
+      2,
+    );
     expect(thin).toEqual([]);
   });
 
   it("finds a limb 1.5 px wide, and a part covered down to 1.5 px", () => {
-    const k = LANDING_UNIT;
+    const k = UNIT40;
+    const look = { palette: PALETTE };
     const thin = (shapes: Shape[]): string[] =>
-      thinParts(laid(shapes, LANDING_PX), corners(shapes, LANDING_PX), 2);
-    const box = (name: string, slot: string, w: number): Shape =>
+      thinParts(laid(shapes, 40, CITIZEN_TALL, look), corners(shapes, 40, CITIZEN_TALL), 2);
+    const bar = (name: string, slot: string, w: number): Shape =>
       shape(name, "fill", slot, `0 0!, ${w * k} 0!, ${w * k} ${8 * k}!, 0 ${8 * k}!`);
-    // A leg 1.5 px wide and 8 px long, sharp only at its ends.
-    expect(thin([box("leg", "cloak", 1.5)])).not.toEqual([]);
-    expect(thin([box("leg", "cloak", 3)])).toEqual([]);
-    // The 3 px leg with a 1.5 px band of another colour laid over its left side.
-    expect(thin([box("leg", "cloak", 3), box("band", "skin", 1.5)])).not.toEqual([]);
+    expect(thin([bar("leg", "cloak", 1.5)])).not.toEqual([]);
+    expect(thin([bar("leg", "cloak", 3)])).toEqual([]);
+    expect(thin([bar("leg", "cloak", 3), bar("band", "skin", 1.5)])).not.toEqual([]);
   });
 });
-
-/** The hat's shapes where a pose puts them, as citizenShapes does. */
-function onHead(s: Shape, p: CitizenPose): number[] {
-  const a = CITIZEN[p].anchors.head;
-  if (!a) return [];
-  const c = Math.cos(a.turn);
-  const sn = Math.sin(a.turn);
-  const out: number[] = [];
-  for (let i = 0; i < s.pts.length; i += 2) {
-    const x = s.pts[i] as number;
-    const y = s.pts[i + 1] as number;
-    out.push(a.x + x * c - y * sn, a.y + x * sn + y * c);
-  }
-  return out;
-}
-
-function box(pts: readonly number[]): [number, number, number, number] {
-  const b: [number, number, number, number] = [Infinity, Infinity, -Infinity, -Infinity];
-  for (let i = 0; i < pts.length; i += 2) {
-    b[0] = Math.min(b[0], pts[i] as number);
-    b[1] = Math.min(b[1], pts[i + 1] as number);
-    b[2] = Math.max(b[2], pts[i] as number);
-    b[3] = Math.max(b[3], pts[i + 1] as number);
-  }
-  return b;
-}
-
-const overlaps = (a: readonly number[], b: readonly number[]): boolean =>
-  (a[0] as number) < (b[2] as number) &&
-  (b[0] as number) < (a[2] as number) &&
-  (a[1] as number) < (b[3] as number) &&
-  (b[1] as number) < (a[3] as number);
 
 /** How far (x, y) is from the nearest edge of a closed polygon. */
 function gapTo(pts: readonly number[], x: number, y: number): number {
@@ -424,30 +407,6 @@ function edgePoints(pts: readonly number[]): [number, number][] {
   return out;
 }
 
-/** The polygon's extent in x below the line y = `cut` (nearer the ground). */
-function spanBelow(pts: readonly number[], cut: number): [number, number] {
-  let lo = Infinity;
-  let hi = -Infinity;
-  const n = pts.length / 2;
-  for (let i = 0; i < n; i++) {
-    const j = (i + 1) % n;
-    const x0 = pts[i * 2] as number;
-    const y0 = pts[i * 2 + 1] as number;
-    const x1 = pts[j * 2] as number;
-    const y1 = pts[j * 2 + 1] as number;
-    if (y0 >= cut) {
-      lo = Math.min(lo, x0);
-      hi = Math.max(hi, x0);
-    }
-    if ((y0 - cut) * (y1 - cut) < 0) {
-      const x = x0 + ((cut - y0) / (y1 - y0)) * (x1 - x0);
-      lo = Math.min(lo, x);
-      hi = Math.max(hi, x);
-    }
-  }
-  return [lo, hi];
-}
-
 /** Whether (x, y) is inside the polygon, by crossings. */
 function inside(pts: readonly number[], x: number, y: number): boolean {
   let hit = false;
@@ -460,258 +419,4 @@ function inside(pts: readonly number[], x: number, y: number): boolean {
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
   }
   return hit;
-}
-
-/** The drawings that aren't shots or blows, which a citizen may make holding any tool. */
-const CARRYING: readonly CitizenPose[] = [
-  "stand",
-  "shift",
-  "rest",
-  "walkContact",
-  "walkDown",
-  "walkPassing",
-  "walkUp",
-  "hit",
-  "stoop",
-  "down",
-];
-
-/** The tools a pose is drawn with. */
-function toolsOf(p: CitizenPose): readonly ToolName[] {
-  if (CARRYING.includes(p)) return ["blade", "bow", "pot", "sling"];
-  if (p === "draw" || p === "loose") return ["bow"];
-  if (p === "wind" || p === "throw") return ["pot", "sling"];
-  return ["blade"];
-}
-
-const LANDING_PX = 40;
-/** Sheet units in a pixel at landing size. */
-const LANDING_UNIT = CITIZEN_TALL / LANDING_PX;
-/** Samples a pixel each way. */
-const S = 8;
-/** A cloak and a hat that differ from each other and from every fixed colour. */
-const PALETTE = citizenPalette(0x3a6ea8, 0xb0503a);
-
-/** The colour on top at each sample of what a drawing lays, -1 where nothing is laid. */
-interface Laid {
-  readonly top: Int32Array;
-  readonly W: number;
-  readonly H: number;
-  /** The pixel the first sample is in. */
-  readonly ox: number;
-  readonly oy: number;
-}
-
-/**
- * A drawing as drawSheetCitizen lays it, feet at (0, 0), facing right, `px` tall. What is laid
- * translucent (the shadow on the ground) is left out: it is not part of the body.
- */
-function laid(shapes: readonly Shape[], px: number): Laid {
-  const polys: { xy: number[]; rgb: number }[] = [];
-  const take = (xy: number[], rgb: number, alpha: number): void => {
-    if (alpha >= 1) polys.push({ xy, rgb });
-  };
-  const surface = {
-    ...recorder(),
-    poly(xy: ArrayLike<number>, n: number, rgb: number, alpha: number): void {
-      take(Array.from(xy).slice(0, n * 2), rgb, alpha);
-    },
-    strip(xy: ArrayLike<number>, n: number, rgb: number, alpha: number): void {
-      // Each step of the ribbon is a quad.
-      for (let i = 0; i + 1 < n; i++) {
-        const a = i * 4;
-        const b = a + 4;
-        const q = [xy[a], xy[a + 1], xy[b], xy[b + 1], xy[b + 2], xy[b + 3], xy[a + 2], xy[a + 3]];
-        take(q as number[], rgb, alpha);
-      }
-    },
-  };
-  drawPose(new Draw(surface), shapes, 0, 0, px, CITIZEN_TALL, 1, 0, { palette: PALETTE });
-  const all = polys.flatMap((p) => p.xy);
-  const [x0, y0, x1, y1] = box(all);
-  const ox = Math.floor(x0) - 2;
-  const oy = Math.floor(y0) - 2;
-  const W = (Math.ceil(x1) + 2 - ox) * S;
-  const H = (Math.ceil(y1) + 2 - oy) * S;
-  const top = new Int32Array(W * H).fill(-1);
-  for (const { xy, rgb } of polys) {
-    const [bx0, by0, bx1, by1] = box(xy);
-    const n = xy.length / 2;
-    for (let j = Math.max(0, Math.floor((by0 - oy) * S)); j < Math.min(H, (by1 - oy) * S); j++) {
-      const y = oy + (j + 0.5) / S;
-      for (let i = Math.max(0, Math.floor((bx0 - ox) * S)); i < Math.min(W, (bx1 - ox) * S); i++)
-        if (winding(xy, n, ox + (i + 0.5) / S, y) !== 0) top[j * W + i] = rgb;
-    }
-  }
-  return { top, W, H, ox, oy };
-}
-
-/** The winding number of a closed polygon round (x, y): canvas's nonzero rule. */
-function winding(xy: readonly number[], n: number, x: number, y: number): number {
-  let w = 0;
-  for (let a = 0, c = n - 1; a < n; c = a++) {
-    const xa = xy[a * 2] as number;
-    const ya = xy[a * 2 + 1] as number;
-    const xc = xy[c * 2] as number;
-    const yc = xy[c * 2 + 1] as number;
-    const side = (xa - xc) * (y - yc) - (x - xc) * (ya - yc);
-    if (yc <= y) {
-      if (ya > y && side > 0) w++;
-    } else if (ya <= y && side < 0) w--;
-  }
-  return w;
-}
-
-/** The sharp corners of a drawing's filled and spot shapes on screen, as `laid` places them. */
-function corners(shapes: readonly Shape[], px: number): number[] {
-  const k = px / CITIZEN_TALL;
-  const out: number[] = [];
-  for (const s of shapes)
-    if (s.role === "fill" || s.role === "spot")
-      s.corners.forEach((c, i) => {
-        if (c) out.push((s.pts[i * 2] as number) * k, (s.pts[i * 2 + 1] as number) * k);
-      });
-  return out;
-}
-
-/**
- * Thin parts larger than this, in square px, count. Smaller ones are where two edges meet at a
- * slant, as an eye under a brim or an arm across a cloak; the largest of those on the sheet is
- * 2.2 px². The cowl's and the pointed hat's band's slivers that this was written for were 2.8 to
- * 5.8 px².
- */
-const THIN_PART = 2.5;
-
-/**
- * Each colour's parts thinner than `w` px: what a disc `w` across, inside the colour, cannot
- * reach. Within 2.5 px of a sharp corner (a blade's point, a hat's tip) nothing counts. Returns
- * the connected thin parts over THIN_PART, as "colour, area, where".
- */
-function thinParts(l: Laid, sharp: readonly number[], w: number): string[] {
-  const r2 = ((w / 2) * S - 0.5) ** 2;
-  const pad = Math.ceil(w * S);
-  const found: string[] = [];
-  for (const rgb of new Set(l.top)) {
-    if (rgb < 0) continue;
-    let i0 = l.W;
-    let j0 = l.H;
-    let i1 = -1;
-    let j1 = -1;
-    for (let j = 0; j < l.H; j++)
-      for (let i = 0; i < l.W; i++)
-        if (l.top[j * l.W + i] === rgb) {
-          i0 = Math.min(i0, i);
-          j0 = Math.min(j0, j);
-          i1 = Math.max(i1, i);
-          j1 = Math.max(j1, j);
-        }
-    // The colour's box, with a margin of nothing round it.
-    const W = i1 - i0 + 1 + pad * 2;
-    const H = j1 - j0 + 1 + pad * 2;
-    const mask = new Uint8Array(W * H);
-    for (let j = j0; j <= j1; j++)
-      for (let i = i0; i <= i1; i++)
-        if (l.top[j * l.W + i] === rgb) mask[(j - j0 + pad) * W + (i - i0 + pad)] = 1;
-    const out = dist2(mask, W, H, 0);
-    const core = new Uint8Array(W * H);
-    for (let q = 0; q < W * H; q++) if (mask[q] && (out[q] as number) > r2) core[q] = 1;
-    const toCore = dist2(core, W, H, 1);
-    const thin = new Uint8Array(W * H);
-    for (let j = 0; j < H; j++)
-      for (let i = 0; i < W; i++) {
-        const q = j * W + i;
-        if (!mask[q] || (toCore[q] as number) <= r2) continue;
-        const x = l.ox + (i - pad + i0 + 0.5) / S;
-        const y = l.oy + (j - pad + j0 + 0.5) / S;
-        let near = false;
-        for (let c = 0; c < sharp.length && !near; c += 2)
-          near = Math.hypot(x - (sharp[c] as number), y - (sharp[c + 1] as number)) <= 2.5;
-        if (!near) thin[q] = 1;
-      }
-    // Connected thin parts, eight ways.
-    const stack: number[] = [];
-    for (let q0 = 0; q0 < W * H; q0++) {
-      if (!thin[q0]) continue;
-      thin[q0] = 0;
-      stack.push(q0);
-      let count = 0;
-      let sx = 0;
-      let sy = 0;
-      while (stack.length) {
-        const q = stack.pop() as number;
-        count++;
-        sx += q % W;
-        sy += Math.floor(q / W);
-        for (let v = -1; v <= 1; v++)
-          for (let u = -1; u <= 1; u++) {
-            const p = q + v * W + u;
-            if (p >= 0 && p < W * H && thin[p]) {
-              thin[p] = 0;
-              stack.push(p);
-            }
-          }
-      }
-      const area = count / (S * S);
-      if (area > THIN_PART) {
-        const x = l.ox + (sx / count - pad + i0) / S;
-        const y = l.oy + (sy / count - pad + j0) / S;
-        found.push(
-          `${rgb.toString(16)} ${area.toFixed(1)} px² at ${x.toFixed(1)}, ${y.toFixed(1)}`,
-        );
-      }
-    }
-  }
-  return found;
-}
-
-/**
- * The squared distance in samples from each sample to the nearest sample where `grid` is `to`,
- * by the exact transform of Felzenszwalb and Huttenlocher, down the columns and then the rows.
- */
-function dist2(grid: Uint8Array, W: number, H: number, to: 0 | 1): Float64Array {
-  const FAR = 1e12;
-  const d = new Float64Array(W * H);
-  for (let q = 0; q < W * H; q++) d[q] = grid[q] === to ? 0 : FAR;
-  const n = Math.max(W, H);
-  const f = new Float64Array(n);
-  const g = new Float64Array(n);
-  const v = new Int32Array(n);
-  const z = new Float64Array(n + 1);
-  const line = (len: number): void => {
-    let k = 0;
-    v[0] = 0;
-    z[0] = -Infinity;
-    z[1] = Infinity;
-    const meet = (q: number, p: number): number =>
-      ((f[q] as number) + q * q - ((f[p] as number) + p * p)) / (2 * q - 2 * p);
-    for (let q = 1; q < len; q++) {
-      let s = meet(q, v[k] as number);
-      // z[0] is minus infinity, so this stops at k = 0.
-      while (s <= (z[k] as number)) {
-        k--;
-        s = meet(q, v[k] as number);
-      }
-      k++;
-      v[k] = q;
-      z[k] = s;
-      z[k + 1] = Infinity;
-    }
-    k = 0;
-    for (let q = 0; q < len; q++) {
-      while ((z[k + 1] as number) < q) k++;
-      const p = v[k] as number;
-      g[q] = (q - p) * (q - p) + (f[p] as number);
-    }
-  };
-  for (let i = 0; i < W; i++) {
-    for (let j = 0; j < H; j++) f[j] = d[j * W + i] as number;
-    line(H);
-    for (let j = 0; j < H; j++) d[j * W + i] = g[j] as number;
-  }
-  for (let j = 0; j < H; j++) {
-    for (let i = 0; i < W; i++) f[i] = d[j * W + i] as number;
-    line(W);
-    for (let i = 0; i < W; i++) d[j * W + i] = g[i] as number;
-  }
-  return d;
 }

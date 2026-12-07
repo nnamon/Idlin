@@ -26,3 +26,7 @@ aboard in the widened transit frame are shown as on a landing, which since
 The column holds, and no tag sits over a hat on the deck. Names aboard then
 follow one rule wherever the frame holds the whole city, and anyone
 fighting aboard is named in the column first.
+
+The citizen's proportions in the table above were replaced on #612: it is
+now 4.5 heads tall, and [0058](0058-the-citizen-as-a-fighter.md) records
+the redraw.

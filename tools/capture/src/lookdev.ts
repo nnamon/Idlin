@@ -67,28 +67,35 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   beasts: { stills: [1], burst: 1, clip: [0, 1, 10] },
   figures: { stills: [1], burst: 1, clip: [0, 1, 10] },
   scale: { stills: [1], burst: 1, clip: [0, 1, 10] },
-  // The citizen's model sheet: idle and walk, the blows, the shots, every pose at landing size,
-  // the deck, the carried tools in colour and in black, and six poses from 60 to 120 px. The
-  // crops are the landing-size rows at three times, and the deck's sheet citizens and the sizes
-  // from 96 px at two.
+  // The citizen's model sheet (docs/art.md, section 5): the four families ready, each growing
+  // from hour 1 to 100, the crests and the head aboard, every family at every step at 40 px
+  // beside the monsters, idle and walk, the blows and shots, one citizen at each size, the deck
+  // with fifteen named, fifteen fighting on a Medium landing and a hundred and fifty out. The
+  // crops are the 40 px rows and the fights at three times, and the sizes, the deck and the
+  // crowd at two.
   "model-sheets": {
-    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5],
-    burst: 4.5,
-    clip: [0, 8, 2],
+    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5],
+    burst: 8.5,
+    clip: [0, 11, 2],
     crops: {
-      "idle-x3": [1, 580, 740, 720, 330, 3],
-      "blows-x3": [2, 540, 740, 800, 330, 3],
-      "shots-x3": [3, 1160, 770, 740, 240, 3],
-      "aboard-x3": [3, 880, 870, 290, 75, 3],
-      "left-a-x3": [4, 60, 70, 920, 150, 3],
-      "left-b-x3": [4, 960, 70, 920, 150, 3],
-      "washes-x3": [4, 60, 260, 1820, 120, 2],
-      "carried-bow-x3": [6, 10, 715, 590, 330, 3],
-      "carried-pot-x3": [6, 600, 715, 590, 330, 3],
-      "carried-sling-x3": [6, 1190, 715, 610, 330, 3],
-      "deck-x2": [5, 600, 560, 720, 260, 2],
-      "sizes-a-x2": [8, 270, 480, 720, 460, 2],
-      "sizes-b-x2": [8, 1040, 480, 720, 460, 2],
+      "growth-a-x3": [2, 80, 860, 900, 75, 3],
+      "growth-b1-x3": [3, 50, 860, 920, 75, 3],
+      "growth-b2-x3": [3, 970, 860, 920, 75, 3],
+      "crests-a-x3": [4, 60, 745, 920, 75, 3],
+      "crests-b-x3": [4, 980, 745, 920, 75, 3],
+      "aboard-a-x3": [4, 80, 895, 920, 170, 3],
+      "aboard-b-x3": [4, 980, 895, 920, 170, 3],
+      "rows-a-x3": [5, 30, 90, 920, 400, 3],
+      "rows-b-x3": [5, 950, 90, 950, 400, 3],
+      "dull-a-x3": [5, 30, 590, 920, 300, 3],
+      "dull-b-x3": [5, 950, 590, 950, 300, 3],
+      "blows-a-x3": [7, 60, 760, 920, 90, 3],
+      "blows-b-x3": [7, 960, 760, 920, 90, 3],
+      "sizes-x2": [8, 60, 160, 1180, 420, 2],
+      "deck-x2": [9, 560, 470, 800, 350, 2],
+      "fight-left-x3": [10, 480, 370, 340, 520, 3],
+      "fight-right-x3": [10, 1280, 180, 380, 740, 3],
+      "crowd-x2": [11, 160, 140, 800, 460, 2],
     },
   },
   // The place, tree and rock sheets: dens, piles, seams, the chest and shrines, wrecks, pines,

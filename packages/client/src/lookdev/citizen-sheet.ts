@@ -1,13 +1,52 @@
-// The citizen's model sheet (#550). Feet at the origin, facing right, 200
-// units from the feet to the top of the head: two and a half heads, so a
-// 40 px citizen has a head 15.6 px across. Hats sit on the `head` anchor at
-// the head's middle. Tools sit on the `hand` anchor, grip at the origin and
-// pointing up, unless the pose gives a tool its own grip.
+// The citizen's model sheet (#612, to the art director's pick on #594). An
+// armed fighter in its chatter's colours, 4.5 heads tall: feet at the origin,
+// facing right, 240 units to the top of the head (citizen-rig.ts has the
+// measures). What it wears is what it has earned, in three parts that
+// change on their own (docs/art.md, section 5):
 //
-// Every pose has the same ten shapes and the shade for each facing, with the
-// same point counts. stand, coil and contact are the drawings signed on #543;
-// the rest were drawn for #550.
+// - the head is the citizen's level: bare with a bandana, an iron helm, a
+//   helm trimmed in brass, on the `head` anchor, with one of four crests;
+// - the body and cape are the coat: four bodies, each its own kind with the
+//   same shapes and point counts in every pose;
+// - the weapon is its base, three drawings for each of the four families, in
+//   the near hand on the `hand` anchor. The blade's shield is on `shield`, a
+//   bow's quiver on `back`, and a weapon held in both hands puts a second fist
+//   on `grip`.
+//
+// The idle and walk drawings are drawn for each family's carry. The blows,
+// the shots, hit, stoop and down are on the new body with the blade's
+// drawings for every family until #613 draws each family's own.
 
+import {
+  add,
+  bodyShapes,
+  CITIZEN_TALL,
+  COATS,
+  type Coat,
+  CROTCH,
+  CUTS,
+  cw,
+  dirOf,
+  EYE_AT,
+  EYE_R,
+  ellipse,
+  type Foot,
+  fist,
+  HEAD,
+  HEAD_PTS,
+  HEAD_W,
+  inBody,
+  type Joints,
+  joints,
+  moved,
+  mul,
+  type P,
+  type Q,
+  S,
+  SHOULDERS,
+  sub,
+  turnOf,
+} from "./citizen-rig.ts";
 import { type Draw, INK, shade } from "./draw.ts";
 import {
   type Anchor,
@@ -17,220 +56,66 @@ import {
   type Look,
   type Pose,
   type Shape,
+  SMALL,
   seedOf,
   shape,
 } from "./model.ts";
 
-/** Sheet units from the feet to the top of the head. */
-export const CITIZEN_TALL = 200;
+export { CITIZEN_TALL, COATS, type Coat, HEAD };
 
-export type ToolName = "blade" | "bow" | "pot" | "sling";
+/** The four weapon families the simulation issues (packages/sim/src/weapons.ts). */
+export const FAMILIES = ["blade", "maul", "spear", "bow"] as const;
+export type Family = (typeof FAMILIES)[number];
+/** A step of the head or of the weapon: 0, 1 or 2. */
+export type Step = 0 | 1 | 2;
 
-/** An arm from shoulder to wrist through the elbow, `w` across, as a closed path. */
-function arm(
-  sx: number,
-  sy: number,
-  ex: number,
-  ey: number,
-  hx: number,
-  hy: number,
-  w: number,
-): string {
-  const n = (ax: number, ay: number, bx: number, by: number): [number, number] => {
-    const l = Math.hypot(bx - ax, by - ay) || 1;
-    return [-(by - ay) / l, (bx - ax) / l];
-  };
-  const [ux, uy] = n(sx, sy, ex, ey);
-  const [lx, ly] = n(ex, ey, hx, hy);
-  // The elbow's width follows the bend, but never under 0.7 of the arm's, however sharp the fold.
-  const bend = Math.hypot(ux + lx, uy + ly) / 2;
-  const keep = bend < 0.7 ? 0.7 / Math.max(bend, 1e-6) : 1;
-  const mx = ((ux + lx) / 2) * keep;
-  const my = ((uy + ly) / 2) * keep;
-  const h = w / 2;
-  const p = (x: number, y: number, c = false): string =>
-    `${x.toFixed(1)} ${y.toFixed(1)}${c ? "!" : ""}`;
-  return [
-    p(sx + ux * h, sy + uy * h),
-    p(ex + mx * h, ey + my * h),
-    p(hx + lx * h, hy + ly * h, true),
-    p(hx - lx * h, hy - ly * h, true),
-    p(ex - mx * h, ey - my * h),
-    p(sx - ux * h, sy - uy * h),
-    p(sx - (ey - sy) * 0.12, sy - 10),
-  ].join(",");
+/** What a citizen is drawn wearing and holding: one step of each part. */
+export interface Kit {
+  /** The weapon's family, or null for empty hands. */
+  readonly family: Family | null;
+  /** The head by the citizen's level. */
+  readonly head: Step;
+  /** The body and cape by the coat. */
+  readonly coat: Coat;
+  /** The weapon by its base. */
+  readonly base: Step;
 }
-
-type Joints = readonly [number, number, number, number, number, number];
-/** Where a tool goes: a point, or the near hand moved by (dx, dy), or the near hand itself. */
-type Grip = Omit<Anchor, "x" | "y"> & {
-  readonly x?: number;
-  readonly y?: number;
-  readonly dx?: number;
-  readonly dy?: number;
-};
-
-interface Frame {
-  readonly head: readonly [number, number];
-  readonly tilt: number;
-  /** Where the eye sits from the head's middle, if not looking ahead. */
-  readonly eye?: readonly [number, number];
-  readonly cloak: string;
-  /** The shade facing right, on the cloak's lower right. */
-  readonly shade: string;
-  /** The shade facing left: drawn on the cloak's lower left, which the turn puts lower right. */
-  readonly shadeBack: string;
-  readonly near: string;
-  readonly far: string;
-  /** Shoulder, elbow and hand of the near arm and the far arm. */
-  readonly armN: Joints;
-  readonly armF: Joints;
-  /** The blade's turn in the near hand, and the shape it is drawn after. */
-  readonly tool: readonly [number, string];
-  /** Where another tool goes, where it is not simply in the near hand. */
-  readonly grips?: Partial<Record<Exclude<ToolName, "blade">, Grip>>;
-  /**
-   * The shadow's left and right ends along the ground, where they are not the feet's, and how
-   * far it falls right and down.
-   */
-  readonly shadow?: readonly [number, number, number, number];
-  /** The face from 96 px: calm unless the pose is set on a blow or a shot, or hurt. */
-  readonly mood?: "set" | "hurt";
-  /** Where the mark sits on the cloak, if not up and back from the cloak's middle. */
-  readonly mark?: readonly [number, number];
-}
-
-/** The mark's place from the cloak's middle: up on the chest and back from the near arm. */
-const MARK_AT: readonly [number, number] = [-10, -8];
-
-/** How far a standing citizen's shadow falls: a quarter of its height, to the lower right. */
-const FALL: readonly [number, number] = [42, 18];
-
-/** The shadow on the ground, `x0` to `x1` at the feet and falling (dx, dy), drawn without a line. */
-function shadowPath(x0: number, x1: number, dx: number, dy: number): string {
-  return [
-    [x0 - 2, -2],
-    [x1, -3],
-    [x1 + dx, dy - 2],
-    [x0 + dx, dy],
-  ]
-    .map(([x, y]) => `${x} ${y}`)
-    .join(", ");
-}
-
-/** The left and right of what of a body's legs is on the ground (within 12 units of it). */
-function feetSpan(...legs: string[]): [number, number] {
-  let lo = Infinity;
-  let hi = -Infinity;
-  for (const src of legs)
-    for (const p of src.split(",")) {
-      const [x = 0, y = 0] = p.replace("!", "").trim().split(/\s+/).map(Number);
-      if (y < -12) continue;
-      lo = Math.min(lo, x);
-      hi = Math.max(hi, x);
-    }
-  return [lo, hi];
-}
-
-/** The pot hung from the near hand by its rim, low and forward, its flame under the chin. */
-const POT_HUNG: Grip = { dx: 8, dy: 48, turn: 0, after: "nearArm" };
-/** The sling hung short from the near hand, the pouch swung a little forward. */
-const SLING_HUNG: Grip = { turn: 2.6, after: "nearArm", drawing: "carried" };
-/**
- * Each tool as it is carried standing and walking, low and forward like the walk's blade: the bow
- * by its grip pointing forward and down, the pot and the sling hung from the hand.
- */
-const CARRIED: Frame["grips"] = {
-  bow: { dx: 22, turn: 1.85, after: "nearArm", drawing: "carried" },
-  pot: POT_HUNG,
-  sling: SLING_HUNG,
-};
-
-/** How each tool sits in the near hand when the pose says nothing about it. */
-const CARRY: Readonly<Record<Exclude<ToolName, "blade">, number>> = {
-  bow: 0.12,
-  pot: 0.2,
-  sling: Math.PI,
-};
 
 /**
- * A shade on the cloak for one facing. Its first point is the wedge's top, drawn as a point. From
- * 100 px it is a second wash over the cloak's, with close hatching over it.
+ * The steps a citizen is drawn at from its level, its coat's item level (null with no coat) and
+ * its weapon's item level (docs/art.md, section 5; slice.md 3.1).
  */
-function shadeShape(name: string, src: string, face: 1 | -1): Shape {
-  const s = shape(name, "fill", "cloakShade", src, { face, glaze: true, hatch: true });
-  return { ...s, corners: s.corners.map((c, i) => c || i === 0) };
+export function stepsOf(
+  level: number,
+  coatLevel: number | null | undefined,
+  weaponLevel: number,
+): Pick<Kit, "head" | "coat" | "base"> {
+  const head: Step = level >= 45 ? 2 : level >= 15 ? 1 : 0;
+  // A coat slot that is missing in any form (null, undefined, NaN) draws no coat.
+  const none = coatLevel == null || Number.isNaN(coatLevel);
+  const coat: Coat = none ? 0 : coatLevel >= 45 ? 3 : coatLevel >= 20 ? 2 : 1;
+  const base: Step = weaponLevel >= 45 ? 2 : weaponLevel >= 20 ? 1 : 0;
+  return { head, coat, base };
 }
 
-/** The smallest height at which the deck size's parts are drawn (docs/art.md, 5). */
-export const DECK_PX = 96;
+/**
+ * The citizens of slice.md section 6: level, coat item level and weapon item level at hour 1, 10
+ * and 100. The hour-1 citizen has its first den's blade and no coat.
+ */
+export const HOURS = {
+  1: { level: 6, coat: null, weapon: 12 },
+  10: { level: 23, coat: 25, weapon: 25 },
+  100: { level: 58, coat: 60, weapon: 60 },
+} as const;
+export type Hour = keyof typeof HOURS;
 
-/** The area's middle of a path's points. */
-function middle(src: string): [number, number] {
-  const { pts } = shape("", "fill", "", src);
-  const n = pts.length / 2;
-  let a = 0;
-  let cx = 0;
-  let cy = 0;
-  for (let i = 0; i < n; i++) {
-    const x0 = pts[i * 2] as number;
-    const y0 = pts[i * 2 + 1] as number;
-    const x1 = pts[((i + 1) % n) * 2] as number;
-    const y1 = pts[((i + 1) % n) * 2 + 1] as number;
-    const c = x0 * y1 - x1 * y0;
-    a += c;
-    cx += (x0 + x1) * c;
-    cy += (y0 + y1) * c;
-  }
-  return [cx / (3 * a), cy / (3 * a)];
+/** The kit of the hour-1, hour-10 or hour-100 citizen, with a weapon of `family`. */
+export function kitAt(hour: Hour, family: Family | null): Kit {
+  const h = HOURS[hour];
+  return { family, ...stepsOf(h.level, h.coat, h.weapon) };
 }
 
-function pose(f: Frame): Pose {
-  const [hx, hy] = f.head;
-  const [nsx, nsy, nex, ney, nhx, nhy] = f.armN;
-  const [fsx, fsy, fex, fey, fhx, fhy] = f.armF;
-  const [ex, ey] = f.eye ?? [20, 1];
-  const [gx0, gx1, fx, fy] = f.shadow ?? [...feetSpan(f.near, f.far), ...FALL];
-  const shapes: Shape[] = [
-    // The shadow for each facing, so that it falls to the lower right after the turn too.
-    shape("shadow", "shadow", "shadow", shadowPath(gx0, gx1, fx, fy), { face: 1 }),
-    shape("shadowBack", "shadow", "shadow", shadowPath(gx0, gx1, -fx, fy), { face: -1 }),
-    shape("farArm", "fill", "farSleeve", arm(fsx, fsy, fex, fey, fhx, fhy, 17)),
-    shape("farHand", "fill", "skin", `c ${fhx} ${fhy} 10 10`),
-    shape("farLeg", "spot", "ink", f.far),
-    shape("nearLeg", "spot", "ink", f.near),
-    shape("cloak", "fill", "cloak", f.cloak, { line: true }),
-    shadeShape("shade", f.shade, 1),
-    shadeShape("shadeBack", f.shadeBack, -1),
-    // The near arm's top is tucked under the head, so the chin's line runs whole over it.
-    shape("nearArm", "fill", "cloak", arm(nsx, nsy, nex, ney, nhx, nhy, 18), { line: true }),
-    shape("head", "fill", "skin", `c ${hx} ${hy} 39 14`, { line: true }),
-    shape("eye", "spot", "ink", `c ${hx + ex} ${hy + ey} 6.5 8 8`),
-    shape("nearHand", "fill", "skin", `c ${nhx} ${nhy} 11 10`, { line: true }),
-  ];
-  const [cx, cy] = middle(f.cloak);
-  const [mx, my] = f.mark ?? [cx + MARK_AT[0], cy + MARK_AT[1]];
-  const anchors: Record<string, Anchor> = {
-    head: { x: hx, y: hy, turn: f.tilt, after: "head" },
-    hand: { x: nhx, y: nhy, turn: f.tool[0], after: f.tool[1] },
-    // The face's parts at the eye, turned with the head and laid before the hat, so a brim
-    // covers them.
-    face: { x: hx + ex, y: hy + ey, turn: f.tilt, after: "head", drawing: f.mood ?? "calm" },
-    // The mark on the cloak, over the shade and under the near arm.
-    mark: { x: mx, y: my, turn: f.tilt * 0.5, after: "shadeBack" },
-  };
-  for (const t of ["bow", "pot", "sling"] as const) {
-    const { dx = 0, dy = 0, ...g }: Partial<Grip> = f.grips?.[t] ?? {};
-    anchors[t] = {
-      after: "nearArm",
-      turn: CARRY[t],
-      ...g,
-      x: g.x ?? nhx + dx,
-      y: g.y ?? nhy + dy,
-    };
-  }
-  return { shapes, anchors };
-}
+// ---------------------------------------------------------------- poses
 
 export const CITIZEN_POSES = [
   "stand",
@@ -249,438 +134,1131 @@ export const CITIZEN_POSES = [
   "down",
   "draw",
   "loose",
-  "wind",
-  "throw",
 ] as const;
 export type CitizenPose = (typeof CITIZEN_POSES)[number];
 
-const STAND: Frame = {
-  head: [6, -160],
-  tilt: 0,
-  cloak: "20 -126, 32 -116, 38 -96, 48 -38!, 6 -32, -42 -37!, -36 -92, -28 -117, -10 -127",
-  shade: "38 -96, 48 -38!, 6 -32, 12 -58, 28 -90",
-  shadeBack: "-36 -92, -42 -37!, -2 -33, -8 -58, -24 -88",
-  near: "6 -42!, 22 -42!, 22 -12, 34 -9, 38 0!, 6 0!",
-  far: "-34 -42!, -18 -42!, -18 -12, -8 -9, -5 0!, -34 0!",
-  armN: [20, -112, 36, -92, 44, -74],
-  armF: [-22, -112, -34, -92, -36, -72],
-  tool: [0.32, "nearArm"],
-  grips: CARRIED,
-};
-
-export const CITIZEN: Readonly<Record<CitizenPose, Pose>> = {
-  stand: pose(STAND),
-  // Weight on the back leg, the blade's point on the ground and a hand on the pommel, the other
-  // hand on the hip.
-  shift: pose({
-    head: [0, -161],
-    tilt: -0.06,
-    cloak: "14 -127, 26 -118, 34 -98, 44 -38!, 2 -33, -44 -36!, -40 -92, -32 -118, -14 -128",
-    shade: "34 -98, 44 -38!, 2 -33, 8 -60, 24 -92",
-    shadeBack: "-40 -92, -44 -36!, -4 -34, -10 -58, -26 -90",
-    near: "8 -42!, 24 -42!, 32 -12, 44 -9, 48 0!, 14 0!",
-    far: "-32 -42!, -16 -42!, -18 -12, -8 -9, -4 0!, -34 0!",
-    armN: [20, -113, 44, -100, 66, -106],
-    armF: [-26, -112, -56, -98, -40, -78],
-    tool: [Math.PI, "nearArm"],
-    // The bow leant forward, clear of the head and the brim.
-    // The pot hung from the hand by its rim, out past the cloak, its flame well under the chin
-    // and the brim.
-    grips: { bow: { turn: 0.55, after: "nearArm" }, pot: { ...POT_HUNG, dx: 10 } },
-  }),
-  // The blade held behind, its point down near the ground, the head up, looking about.
-  rest: pose({
-    head: [8, -159],
-    tilt: -0.14,
-    eye: [19, -5],
-    cloak: "22 -125, 34 -115, 40 -95, 50 -36!, 8 -32, -40 -38!, -34 -92, -26 -116, -8 -126",
-    shade: "40 -95, 50 -36!, 8 -32, 14 -58, 30 -88",
-    shadeBack: "-34 -92, -40 -38!, 0 -33, -6 -58, -22 -88",
-    near: "8 -42!, 24 -42!, 22 -12, 34 -9, 38 0!, 6 0!",
-    far: "-30 -42!, -14 -42!, -20 -12, -10 -9, -7 0!, -36 0!",
-    armN: [16, -112, -2, -96, -26, -82],
-    armF: [-20, -112, -6, -94, 6, -80],
-    tool: [-2.45, "nearArm"],
-    // The bow across the body from the hand behind, its front tip down at the hem.
-    grips: {
-      ...CARRIED,
-      bow: { turn: 2.25, after: "farHand" },
-      pot: { ...POT_HUNG, dx: 2, dy: 54 },
-      // The sling trailed from the hand behind, as the blade is, its pouch out past the cloak's
-      // back edge.
-      sling: { turn: -2.1, after: "nearArm" },
-    },
-  }),
-  // The walk is one step in four drawings, the body tipped 10 degrees and the blade carried low
-  // and forward. Both legs are ink, so the next step uses the same four.
-  walkContact: pose({
-    head: [26, -157],
-    tilt: 0.12,
-    cloak: "34 -121, 44 -109, 46 -89, 52 -34!, 4 -31, -50 -42!, -30 -96, -15 -121, 5 -127",
-    shade: "46 -89, 52 -34!, 4 -31, 14 -56, 36 -84",
-    shadeBack: "-30 -96, -50 -42!, -6 -33, -8 -60, -20 -90",
-    near: "10 -40!, 28 -40!, 54 -12, 64 -8, 68 0!, 38 0!",
-    far: "-24 -42!, -4 -42!, -22 -14, -14 -6, -14 0!, -44 -8!",
-    armN: [32, -107, 40, -90, 48, -76],
-    armF: [-10, -115, -30, -98, -46, -84],
-    tool: [2.3, "nearArm"],
-    grips: CARRIED,
-  }),
-  walkDown: pose({
-    head: [26, -151],
-    tilt: 0.12,
-    cloak: "34 -115, 44 -103, 46 -83, 50 -26!, 4 -25, -52 -36!, -30 -90, -15 -115, 5 -121",
-    shade: "46 -83, 50 -26!, 4 -25, 14 -50, 36 -78",
-    shadeBack: "-30 -90, -52 -36!, -6 -27, -8 -54, -20 -84",
-    near: "8 -34!, 26 -34!, 40 -12, 52 -8, 56 0!, 24 0!",
-    far: "-22 -36!, -4 -36!, -24 -22, -16 -14, -16 -8!, -46 -16!",
-    armN: [32, -101, 40, -84, 48, -70],
-    armF: [-10, -109, -28, -92, -42, -78],
-    tool: [2.3, "nearArm"],
-    grips: CARRIED,
-  }),
-  walkPassing: pose({
-    head: [26, -159],
-    tilt: 0.12,
-    cloak: "34 -123, 44 -111, 46 -91, 48 -34!, 4 -33, -46 -46!, -28 -100, -15 -123, 5 -129",
-    shade: "46 -91, 48 -34!, 4 -33, 14 -58, 36 -86",
-    shadeBack: "-28 -100, -46 -46!, -6 -35, -8 -62, -18 -92",
-    near: "0 -42!, 18 -42!, 18 -12, 30 -9, 34 0!, 2 0!",
-    far: "-14 -42!, 4 -42!, 4 -26, 16 -24, 20 -12!, -14 -10!",
-    armN: [32, -109, 42, -92, 50, -78],
-    armF: [-10, -117, -20, -98, -26, -80],
-    tool: [2.3, "nearArm"],
-    grips: CARRIED,
-  }),
-  walkUp: pose({
-    head: [26, -163],
-    tilt: 0.12,
-    cloak: "34 -127, 44 -115, 46 -95, 50 -38!, 4 -37, -52 -50!, -30 -104, -15 -127, 5 -133",
-    shade: "46 -95, 50 -38!, 4 -37, 14 -62, 36 -90",
-    shadeBack: "-30 -104, -52 -50!, -6 -39, -8 -66, -20 -96",
-    near: "-6 -46!, 12 -46!, -8 -14, 0 -6, 4 0!, -28 -8!",
-    far: "-2 -46!, 16 -46!, 38 -22, 48 -20, 52 -12!, 22 -8!",
-    armN: [32, -113, 42, -96, 48, -82],
-    armF: [-10, -121, -26, -104, -38, -90],
-    tool: [2.3, "nearArm"],
-    grips: CARRIED,
-  }),
-  coil: pose({
-    mood: "set",
-    head: [-4, -150],
-    tilt: -0.22,
-    cloak: "10 -116, 24 -108, 34 -88, 52 -34!, 6 -28, -50 -32!, -46 -80, -34 -108, -20 -118",
-    shade: "34 -88, 52 -34!, 6 -28, 14 -54, 26 -82",
-    shadeBack: "-46 -80, -50 -32!, -8 -29, -14 -54, -32 -78",
-    near: "12 -38!, 28 -38!, 46 -12, 58 -9, 62 0!, 32 0!",
-    far: "-38 -38!, -22 -38!, -34 -12, -24 -9, -20 0!, -52 0!",
-    armN: [-14, -98, -48, -112, -62, -152],
-    armF: [-24, -104, 16, -98, 50, -104],
-    tool: [-0.75, "farHand"],
-  }),
-  contact: pose({
-    mood: "set",
-    head: [34, -146],
-    tilt: 0.3,
-    cloak: "46 -112, 56 -98, 58 -76, 54 -34!, 8 -36, -66 -54!, -34 -88, -2 -114, 18 -122",
-    shade: "58 -76, 54 -34!, 8 -36, 18 -58, 40 -76",
-    shadeBack: "-34 -88, -66 -54!, -12 -40, -14 -62, -30 -84",
-    near: "16 -40!, 32 -40!, 62 -14, 74 -10, 78 0!, 48 0!",
-    far: "-16 -42!, 0 -42!, -36 -10, -28 -5, -26 0!, -58 -2!",
-    armN: [42, -104, 66, -92, 90, -80],
-    armF: [-2, -108, -14, -92, -22, -78],
-    tool: [1.85, "nearArm"],
-  }),
-  // After the blow: thrown on past it, the arm out low, the back foot off the ground.
-  follow: pose({
-    mood: "set",
-    head: [70, -122],
-    tilt: 0.55,
-    cloak: "64 -92, 72 -76, 68 -56, 50 -24!, 6 -28, -54 -52!, -18 -86, 18 -106, 48 -104",
-    shade: "68 -56, 50 -24!, 6 -28, 22 -46, 54 -58",
-    shadeBack: "-18 -86, -54 -52!, -10 -37, -6 -58, -12 -80",
-    near: "18 -34!, 36 -34!, 60 -12, 72 -9, 76 0!, 44 0!",
-    far: "-8 -47!, 2 -34!, -34 -14, -36 -10, -38 -4!, -52 -24!",
-    armN: [54, -90, 76, -74, 90, -62],
-    armF: [20, -98, -10, -88, -40, -76],
-    tool: [2.25, "nearArm"],
-  }),
-  // Knees bent and the blade held up across the front, ready to take a blow.
-  guard: pose({
-    mood: "set",
-    head: [2, -150],
-    tilt: -0.08,
-    cloak: "16 -116, 28 -106, 34 -86, 48 -30!, 4 -26, -48 -30!, -40 -82, -30 -106, -12 -117",
-    shade: "34 -86, 48 -30!, 4 -26, 10 -52, 26 -80",
-    shadeBack: "-40 -82, -48 -30!, -4 -27, -10 -52, -28 -80",
-    near: "10 -34!, 26 -34!, 44 -12, 56 -9, 60 0!, 30 0!",
-    far: "-36 -34!, -20 -34!, -38 -12, -28 -9, -24 0!, -56 0!",
-    armN: [18, -102, 40, -96, 54, -106],
-    armF: [-20, -102, 0, -96, 30, -104],
-    tool: [0.9, "nearArm"],
-  }),
-  // Struck: the spine bent back, the head thrown back, the arms flung and one foot off the ground.
-  hit: pose({
-    mood: "hurt",
-    head: [-30, -150],
-    tilt: -0.5,
-    eye: [18, -10],
-    cloak: "-12 -120, 2 -112, 8 -94, 30 -36!, -8 -30, -50 -42!, -54 -88, -48 -112, -30 -122",
-    shade: "8 -94, 30 -36!, -8 -30, -4 -58, 2 -88",
-    shadeBack: "-54 -88, -50 -42!, -14 -31, -22 -56, -44 -86",
-    near: "-2 -40!, 16 -40!, 34 -24, 46 -24, 52 -16!, 22 -10!",
-    far: "-34 -40!, -18 -40!, -26 -12, -16 -9, -12 0!, -42 0!",
-    armN: [-2, -112, 22, -108, 44, -118],
-    armF: [-34, -110, -58, -118, -76, -108],
-    tool: [2.7, "nearArm"],
-  }),
-  // Bent over to pick something up: both hands at the ground ahead, the blade laid along it.
-  stoop: pose({
-    head: [58, -106],
-    tilt: 0.45,
-    eye: [18, 8],
-    cloak: "62 -66, 64 -50, 54 -34, 28 -20!, -4 -30, -38 -42!, -30 -82, 8 -102, 40 -90",
-    shade: "64 -50, 54 -34, 28 -20!, 14 -30, 40 -48",
-    shadeBack: "-30 -82, -38 -42!, -6 -31, -2 -52, -12 -76",
-    near: "10 -32!, 28 -32!, 40 -12, 52 -9, 56 0!, 24 0!",
-    far: "-28 -36!, -10 -36!, -18 -12, -8 -9, -4 0!, -32 0!",
-    armN: [30, -84, 46, -54, 62, -26],
-    armF: [44, -78, 73, -50, 95, -18],
-    tool: [1.72, "nearArm"],
-    // Each tool laid on the ground ahead of the hands: the bow on its side, the sling's cord along
-    // the ground, the pot standing clear of the face.
-    grips: {
-      bow: { x: 104, y: -12, turn: -Math.PI / 2, after: "farHand" },
-      pot: { x: 176, y: 4, turn: 0, after: "nearHand" },
-      sling: { turn: 1.79, after: "nearArm" },
-    },
-    shadow: [-32, 92, ...FALL],
-  }),
-  // Down: laid on its back on the ground, head to the back, the blade dropped beside it.
-  down: pose({
-    mood: "hurt",
-    head: [-76, -36],
-    tilt: -1.45,
-    eye: [2, -20],
-    cloak: "-42 -58, -26 -64, 4 -60, 62 -48!, 66 -6, 10 -2, -44 -6!, -54 -28, -50 -48",
-    shade: "4 -60, 62 -48!, 66 -6, 40 -18, 14 -40",
-    shadeBack: "-50 -48, -54 -28, -44 -6!, 4 -10, -20 -36",
-    near: "60 -6!, 60 -22!, 90 -22, 93 -34, 102 -38!, 102 -6!",
-    far: "54 -18!, 54 -34!, 84 -34, 87 -44, 96 -47!, 96 -18!",
-    armN: [-26, -50, 0, -42, 20, -16],
-    armF: [-28, -40, -8, -36, 12, -34],
-    tool: [1.65, "nearHand"],
-    // The sling dropped by the hand along the ground, the bow on its side behind the legs and
-    // past the feet, and the pot standing past the feet.
-    grips: {
-      bow: { x: 126, y: -12, turn: -Math.PI / 2, after: "" },
-      pot: { x: 132, y: 4, turn: 0, after: "nearHand" },
-      sling: { turn: 1.64, after: "nearHand" },
-    },
-    // Under the whole length of the body, falling a quarter of its height lying down.
-    shadow: [-114, 102, 16, 12],
-  }),
-  // The bow drawn: side on, the bow at arm's length in the far hand, the string at the cheek.
-  draw: pose({
-    mood: "set",
-    head: [2, -160],
-    tilt: 0,
-    cloak: "18 -126, 30 -116, 36 -96, 48 -38!, 6 -32, -44 -37!, -38 -92, -30 -117, -12 -127",
-    shade: "36 -96, 48 -38!, 6 -32, 12 -58, 26 -90",
-    shadeBack: "-38 -92, -44 -37!, -4 -33, -10 -58, -26 -88",
-    near: "12 -42!, 28 -42!, 42 -12, 54 -9, 58 0!, 26 0!",
-    far: "-30 -42!, -14 -42!, -28 -12, -18 -9, -14 0!, -46 0!",
-    armN: [14, -110, 26, -96, 36, -120],
-    armF: [-20, -114, 40, -122, 90, -124],
-    tool: [0.3, "nearArm"],
-    grips: { bow: { x: 92, y: -124, turn: 0.02, after: "farHand", drawing: "drawn" } },
-  }),
-  // The arrow gone: the bow arm held, the string hand flung back past the head.
-  loose: pose({
-    mood: "set",
-    head: [0, -160],
-    tilt: -0.04,
-    cloak: "18 -126, 30 -116, 36 -96, 48 -38!, 6 -32, -44 -37!, -38 -92, -30 -117, -12 -127",
-    shade: "36 -96, 48 -38!, 6 -32, 12 -58, 26 -90",
-    shadeBack: "-38 -92, -44 -37!, -4 -33, -10 -58, -26 -88",
-    near: "12 -42!, 28 -42!, 42 -12, 54 -9, 58 0!, 26 0!",
-    far: "-30 -42!, -14 -42!, -28 -12, -18 -9, -14 0!, -46 0!",
-    armN: [20, -110, -18, -112, -54, -122],
-    armF: [-20, -114, 40, -122, 90, -124],
-    tool: [0.3, "nearArm"],
-    grips: { bow: { x: 92, y: -124, turn: 0.02, after: "farHand" } },
-  }),
-  // The throw wound up: leaning back, the thrown thing behind the head, the far arm forward.
-  wind: pose({
-    mood: "set",
-    head: [-14, -156],
-    tilt: -0.2,
-    cloak: "2 -124, 16 -118, 26 -100, 48 -44!, 8 -32, -40 -30!, -46 -84, -44 -110, -28 -122",
-    shade: "26 -100, 48 -44!, 8 -32, 10 -60, 18 -92",
-    shadeBack: "-46 -84, -40 -30!, 0 -33, -10 -56, -32 -82",
-    near: "14 -40!, 30 -40!, 46 -12, 58 -9, 62 0!, 30 0!",
-    far: "-32 -40!, -16 -40!, -30 -12, -20 -9, -16 0!, -48 0!",
-    armN: [0, -104, -34, -106, -66, -116],
-    armF: [-26, -108, 10, -110, 42, -116],
-    tool: [-1.2, "nearArm"],
-    grips: {
-      pot: { turn: -0.95, after: "nearArm" },
-      sling: { turn: -1.1, after: "nearArm", drawing: "whirl" },
-    },
-  }),
-  // Thrown: the body over the front leg, the throwing arm out ahead, the far arm swung back.
-  throw: pose({
-    mood: "set",
-    head: [44, -140],
-    tilt: 0.36,
-    cloak: "52 -106, 60 -92, 60 -70, 52 -30!, 6 -32, -60 -48!, -28 -88, 4 -112, 28 -116",
-    shade: "60 -70, 52 -30!, 6 -32, 18 -54, 44 -72",
-    shadeBack: "-28 -88, -60 -48!, -10 -35, -10 -60, -22 -84",
-    near: "16 -38!, 32 -38!, 58 -12, 70 -9, 74 0!, 44 0!",
-    far: "-18 -40!, 0 -40!, -36 -10, -28 -5, -26 0!, -60 -4!",
-    armN: [44, -100, 72, -112, 98, -128],
-    armF: [0, -104, -26, -92, -48, -80],
-    tool: [0.9, "nearArm"],
-    grips: {
-      pot: { turn: 0.9, after: "eye" },
-      sling: { turn: 1.1, after: "eye", drawing: "whirl" },
-    },
-  }),
-};
-checkKind("citizen", CITIZEN);
-
-/** The four hats on the head's middle, for a head 78 across: pointed, cap, brimmed, cowl. */
-export const HATS: readonly (readonly Shape[])[] = [
-  [
-    shape(
-      "crown",
-      "fill",
-      "hat",
-      "-30 -26!, 28 -32!, 18 -62, 2 -88, -26 -110, -44 -120!, -40 -108!, -22 -84, -30 -52",
-    ),
-    shape("band", "fill", "hatShade", "-31 -26!, 29 -32!, 20 -53!, -30 -50!", { glaze: true }),
-    shape(
-      "brim",
-      "fill",
-      "hat",
-      "-54 -32!, -36 -38, 2 -40, 40 -38, 58 -30!, 58 -20!, 40 -18, 2 -16, -36 -18, -54 -22!",
-    ),
-  ],
-  [
-    shape("cap", "fill", "hat", "-42 -12!, 44 -14!, 42 -42, 14 -60, -24 -54, -42 -32"),
-    shape("peak", "fill", "hatShade", "30 -22!, 74 -16!, 70 -6!, 30 -8!"),
-    shape("bob", "fill", "hatShade", "c 6 -64 10 10"),
-  ],
-  [
-    shape(
-      "hatBrim",
-      "fill",
-      "hat",
-      "-64 -34!, -44 -41, 2 -43, 48 -41, 68 -32!, 68 -22!, 48 -19, 2 -17, -44 -19, -64 -24!",
-    ),
-    shape("crown", "fill", "hat", "-30 -32!, 34 -34!, 34 -70, 24 -82!, -22 -78!, -32 -66"),
-    shape("band", "fill", "hatShade", "-31 -34!, 34 -36!, 34 -48!, -31 -46!", { glaze: true }),
-  ],
-  [
-    shape(
-      "cowl",
-      "fill",
-      "hat",
-      "-24 40!, -46 12, -54 -22, -76 -44!, -42 -48, -8 -54, 28 -46, 46 -22!, 22 -30, 2 -34, -16 -24, -22 2, -12 38!",
-    ),
-    shape(
-      "fold",
-      "fill",
-      "hatShade",
-      "-24 40!, -46 12, -54 -22, -76 -44!, -58 -47!, -46 -30, -36 -4, -34 22!, -16 32!, -12 38!",
-      { glaze: true },
-    ),
-  ],
+/** The idle and walk drawings, drawn for each family's carry. The rest take explicit hands. */
+export const CARRYING: readonly CitizenPose[] = [
+  "stand",
+  "shift",
+  "rest",
+  "walkContact",
+  "walkDown",
+  "walkPassing",
+  "walkUp",
 ];
+
+/** Where a family's hands and weapon go, in the body's frame from the shoulder line's middle. */
+interface Carry {
+  /** The near hand: forward and down from the shoulders' middle. */
+  readonly n: P;
+  /** The far hand, where it is not on the weapon. */
+  readonly f: P;
+  /** The weapon's turn in the near hand, on top of the body's lean times `follows`. */
+  readonly turn: number;
+  readonly follows: number;
+  /** Two-handed: the far hand this far down the haft from the near one. */
+  readonly both?: number;
+}
+
+/** How each family carries its weapon standing ready and walking (docs/art.md, 5). */
+const CARRY: Readonly<Record<Family, Carry>> = {
+  // Point up and forward with the hilt at the chest, over the shield held low and forward on the
+  // far arm, so the blade and the shield are two shapes in black.
+  blade: { n: [64, 24], f: [30, 70], turn: 0.6, follows: 1 },
+  // At port: both hands on the haft across the chest, the head up and forward of the lead
+  // shoulder.
+  maul: { n: [42, 34], f: [0, 0], turn: 0.98, follows: 1, both: 80 },
+  // Upright in the near hand, the butt on the ground, the far arm down.
+  spear: { n: [58, 44], f: [-10, 84], turn: 0.02, follows: 1 },
+  // Upright in the lead hand with an arrow nocked, the string hand at the nock.
+  bow: { n: [67, 45], f: [0, 0], turn: 0, follows: 1 },
+};
+
+/** What a pose moves a carry by: the near hand, the far hand and the weapon's turn. */
+type Nudge = readonly [dn: P, df: P, turn: number];
+
+interface Frame {
+  readonly hip: P;
+  readonly lean: number;
+  readonly tilt?: number;
+  readonly footN: Foot;
+  readonly footF: Foot;
+  /** The cape's sweep back, 0 hanging. */
+  readonly sweep: number;
+  /** For a carrying drawing, how it moves the family's carry. */
+  readonly nudge?: Nudge;
+  /** For the others: the hands, absolutely, and the weapon's turn. */
+  readonly hands?: readonly [handN: P, handF: P, turn: number];
+  readonly mood?: "set" | "hurt";
+  readonly shadow?: readonly [number, number, number, number];
+  readonly lying?: boolean;
+}
+
+/** The walk tips the body 10 degrees. */
+const WALK = (10 * Math.PI) / 180;
+
+const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
+  // Upright, knees all but straight, feet a head apart with the lead foot forward.
+  stand: { hip: [0, -108], lean: 0, footN: [33, -12, 0], footF: [-27, -12, 0], sweep: 0 },
+  // The weight on the back leg, the weapon tipped back a little and still up.
+  shift: {
+    hip: [-6, -107],
+    lean: -0.04,
+    tilt: -0.06,
+    footN: [24, -12, 0],
+    footF: [-20, -12, 0],
+    sweep: 0.05,
+    nudge: [[3, 0], [-2, 2], -0.04],
+  },
+  // Looking about, the head up.
+  rest: {
+    hip: [2, -108],
+    lean: 0.02,
+    tilt: -0.16,
+    footN: [20, -12, 0],
+    footF: [-24, -12, 0],
+    sweep: 0,
+    nudge: [[2, 7], [2, -2], 0.1],
+  },
+  // One step in four drawings, the body tipped 10 degrees, both legs in full below the hem. On
+  // contact the feet are 8 px apart at 40 px.
+  walkContact: {
+    hip: [6, -102],
+    lean: WALK,
+    footN: [52, -12, -0.25],
+    footF: [-38, -15, 0.35],
+    sweep: 0.35,
+    nudge: [[0, 0], [0, 0], 0],
+  },
+  walkDown: {
+    hip: [6, -97],
+    lean: WALK,
+    footN: [26, -12, 0],
+    footF: [-24, -22, 0.6],
+    sweep: 0.42,
+    nudge: [[0, 3], [-2, 2], 0],
+  },
+  walkPassing: {
+    hip: [6, -106],
+    lean: WALK,
+    footN: [12, -12, 0],
+    footF: [8, -36, 0.5],
+    sweep: 0.3,
+    nudge: [[0, -1], [6, 0], 0],
+  },
+  walkUp: {
+    hip: [8, -109],
+    lean: WALK,
+    footN: [-8, -14, 0.25],
+    footF: [40, -18, -0.1],
+    sweep: 0.36,
+    nudge: [[0, -3], [4, -2], 0],
+  },
+  coil: {
+    hip: [-6, -100],
+    lean: -0.25,
+    tilt: 0.08,
+    footN: [40, -12, 0],
+    footF: [-40, -12, 0],
+    sweep: 0.15,
+    hands: [[-36, -214], [34, -150], -0.85],
+    mood: "set",
+  },
+  contact: {
+    hip: [16, -96],
+    lean: 0.42,
+    tilt: -0.1,
+    footN: [66, -12, 0],
+    footF: [-46, -14, 0.3],
+    sweep: 0.5,
+    hands: [[96, -132], [-18, -122], 1.6],
+    mood: "set",
+  },
+  follow: {
+    hip: [28, -92],
+    lean: 0.6,
+    tilt: -0.2,
+    footN: [70, -12, 0],
+    footF: [-44, -32, 0.6],
+    sweep: 0.6,
+    hands: [[100, -76], [-26, -132], 2.3],
+    mood: "set",
+  },
+  guard: {
+    hip: [0, -101],
+    lean: -0.05,
+    footN: [38, -12, 0],
+    footF: [-36, -12, 0],
+    sweep: 0.05,
+    hands: [[46, -150], [28, -138], 0.95],
+    mood: "set",
+  },
+  hit: {
+    hip: [-18, -104],
+    lean: -0.42,
+    tilt: -0.3,
+    footN: [30, -30, -0.3],
+    footF: [-30, -12, 0],
+    sweep: 0.2,
+    hands: [[40, -186], [-86, -176], 2.6],
+    mood: "hurt",
+  },
+  stoop: {
+    hip: [-8, -84],
+    lean: 1.0,
+    tilt: -0.15,
+    footN: [30, -12, 0],
+    footF: [-30, -12, 0],
+    sweep: 0.1,
+    hands: [[70, -30], [94, -24], 1.72],
+    shadow: [-50, 120, 52, 20],
+  },
+  down: {
+    hip: [10, -22],
+    lean: -1.52,
+    tilt: -0.1,
+    footN: [112, -14, -1.45],
+    footF: [104, -24, -1.4],
+    sweep: 0,
+    hands: [[-28, -18], [-56, -26], 1.6],
+    mood: "hurt",
+    shadow: [-140, 132, 36, 12],
+    lying: true,
+  },
+  draw: {
+    hip: [0, -106],
+    lean: -0.02,
+    footN: [40, -12, 0],
+    footF: [-30, -12, 0],
+    sweep: 0.05,
+    hands: [[100, -176], [18, -188], 0],
+    mood: "set",
+  },
+  loose: {
+    hip: [0, -106],
+    lean: -0.04,
+    footN: [40, -12, 0],
+    footF: [-30, -12, 0],
+    sweep: 0.08,
+    hands: [[100, -176], [-50, -204], 0],
+    mood: "set",
+  },
+};
+
+/** The bow's drawing for each pose: drawn with an arrow on `draw`, loosed on `loose`. */
+const bowDrawing = (p: CitizenPose): "ready" | "drawn" | "loosed" =>
+  p === "draw" ? "drawn" : p === "loose" ? "loosed" : "ready";
+
+/** The nock, where the string hand holds the arrow, in the bow's units for each drawing. */
+const NOCK: Readonly<Record<"ready" | "drawn" | "loosed", P>> = {
+  ready: [-24, -2],
+  drawn: [-82, -2],
+  loosed: [-12, 0],
+};
+
+interface Placed {
+  readonly j: Joints;
+  readonly turn: number;
+  /** Where the far fist goes on a weapon held in both hands or on the bow's string. */
+  readonly grip: P | null;
+}
+
+/** The joints of a frame for a family, the weapon's turn and the far fist's place. */
+function placeFrame(name: CitizenPose, family: Family | null, coat: Coat): Placed {
+  const f = FRAMES[name];
+  const fam = family ?? "blade";
+  const c = CARRY[fam];
+  const up = dirOf(f.lean);
+  const fwd = cw(up);
+  // The frames are given for a crotch at 108; it is at 110.
+  const hip: P = [f.hip[0], f.hip[1] - (CROTCH - 108)];
+  const sC = add(hip, mul(up, SHOULDERS - CROTCH));
+  const body = (x: number, y: number): P => add(add(sC, mul(fwd, x)), mul(up, -y));
+  let handN: P;
+  let handF: P;
+  let turn: number;
+  let grip: P | null = null;
+  if (f.hands) {
+    [handN, handF, turn] = f.hands;
+    if (family === "bow" && (name === "draw" || name === "loose"))
+      grip = name === "draw" ? handF : null;
+  } else {
+    const [dn, df, dt] = f.nudge ?? [[0, 0], [0, 0], 0];
+    handN = body(c.n[0] + dn[0], c.n[1] + dn[1]);
+    turn = c.turn + c.follows * f.lean + dt;
+    if (family && c.both) {
+      handF = sub(handN, mul(dirOf(turn), c.both));
+      grip = handF;
+    } else if (family === "bow") {
+      const [kx, ky] = NOCK.ready;
+      handF = add(handN, [
+        kx * Math.cos(turn) - ky * Math.sin(turn),
+        kx * Math.sin(turn) + ky * Math.cos(turn),
+      ]);
+      grip = handF;
+    } else handF = body(c.f[0] + df[0], c.f[1] + df[1]);
+  }
+  const shoulderOut = (CUTS[coat].shoulder * HEAD_W) / 2;
+  const j = joints(hip, f.lean, f.tilt ?? 0, f.footN, f.footF, handN, handF, shoulderOut);
+  // The hands as the arms reach them.
+  if (grip) grip = j.handF;
+  return { j, turn, grip };
+}
+
+/** Where the mark sits on the surcoat's chest, in the body's frame from the hips. */
+const MARK_AT: P = [10, -44];
+/** Where the quiver hangs on the back, from the shoulder line's middle. */
+const QUIVER_AT: P = [-16, 34];
+
+/** One pose of a body: its shapes, and its anchors for the parts. */
+function makePose(name: CitizenPose, family: Family | null, coat: Coat): Pose {
+  const f = FRAMES[name];
+  const { j, turn, grip } = placeFrame(name, family, coat);
+  const shapes = bodyShapes({ j, sweep: f.sweep, shadow: f.shadow, lying: f.lying }, coat);
+  const eye = add(j.head, rotate(EYE_AT, j.tilt));
+  const handTurn = turnOf(sub(j.handF, j.elF));
+  const anchors: Record<string, Anchor> = {
+    head: { x: j.head[0], y: j.head[1], turn: j.tilt, after: "eye" },
+    face: { x: eye[0], y: eye[1], turn: j.tilt, after: "head", drawing: f.mood ?? "calm" },
+    hand: { x: j.handN[0], y: j.handN[1], turn, after: "nearCuff" },
+    grip: {
+      x: (grip ?? j.handF)[0],
+      y: (grip ?? j.handF)[1],
+      turn: handTurn,
+      after: "nearCuff",
+      drawing: grip ? "held" : "free",
+    },
+    // On the far arm across the chest: over the body and under the near arm and the blade, which
+    // is held forward of it.
+    shield: { x: j.handF[0], y: j.handF[1], turn: f.lean * 0.6, after: "eye" },
+    mark: { ...at(inBody(j, j.hip, MARK_AT[0], MARK_AT[1])), turn: f.lean, after: "belt" },
+    back: {
+      ...at(inBody(j, j.sC, QUIVER_AT[0], QUIVER_AT[1])),
+      turn: f.lean - 0.4,
+      after: "capeShadeBack",
+    },
+  };
+  return { shapes, anchors };
+}
+
+const at = (p: P): { x: number; y: number } => ({ x: p[0], y: p[1] });
+const rotate = (p: P, t: number): P => [
+  p[0] * Math.cos(t) - p[1] * Math.sin(t),
+  p[0] * Math.sin(t) + p[1] * Math.cos(t),
+];
+
+/** The poses a body has, by coat, pose and family ("" for empty hands). */
+type Sheet = Readonly<Record<Coat, Readonly<Record<string, Pose>>>>;
+
+const key = (name: CitizenPose, family: Family | null): string => `${name}:${family ?? ""}`;
+
+/** Every drawing on the sheet: each coat is one kind, holding every pose for every family. */
+export const CITIZEN: Sheet = Object.fromEntries(
+  COATS.map((coat) => {
+    const poses: Record<string, Pose> = {};
+    for (const name of CITIZEN_POSES)
+      for (const family of [...FAMILIES, null])
+        poses[key(name, family)] = makePose(name, family, coat);
+    checkKind(`citizen in coat ${coat}`, poses);
+    return [coat, poses];
+  }),
+) as unknown as Sheet;
+
+/** A body's pose. */
+export function citizenPose(name: CitizenPose, family: Family | null, coat: Coat): Pose {
+  return CITIZEN[coat][key(name, family)] as Pose;
+}
+
+// ---------------------------------------------------------------- the head
+
+/** The helm's top in the head's units. */
+const HELM_TOP = -33.5;
+
+/**
+ * The four crests by id, for a crest `h` units tall standing on the helm: a comb fore and aft
+ * standing off the helm on a short post, a comb across seen edge on, a horsehair tail, a pair of
+ * feathers. Each is a different shape in black at 40 px: the comb a broad fan held up above the
+ * helm, the comb across a narrow upright brush, the tail swept back and down past the nape, the
+ * feathers two points.
+ */
+function crest(id: number, h: number): Shape[] {
+  const top = HELM_TOP + 1;
+  const y = (k: number): number => top - h * k;
+  if (id === 0) {
+    // A fan on a post 2 px wide at landing size, widening from the post to a long arched top,
+    // raked a little forward: it stands off the helm instead of sitting on it.
+    const lift = top - 6;
+    const up = (k: number): number => lift - h * k;
+    return [
+      S("crest", "fill", "crest", [
+        [7, top + 2, true],
+        [-7, top + 2, true],
+        [-8, lift],
+        [-20, up(0.7)],
+        [-17, up(1.18)],
+        [-3, up(1.36)],
+        [12, up(1.26)],
+        [20, up(0.8)],
+        [9, lift],
+      ]),
+      S(
+        "crestShade",
+        "fill",
+        "crestShade",
+        [
+          [-8, lift],
+          [-20, up(0.7)],
+          [-17, up(1.18)],
+          [-9, up(1.3)],
+          [-3, up(0.4)],
+        ],
+        {
+          glaze: true,
+        },
+      ),
+    ];
+  }
+  if (id === 1)
+    return [
+      // A brush across the helm, seen edge on: narrow, upright and the tallest of the four.
+      S("crest", "fill", "crest", [
+        [-8, top + 2, true],
+        [8, top + 2, true],
+        [9, y(0.6)],
+        [12, y(1.2)],
+        [2, y(1.42), true],
+        [-10, y(1.2)],
+        [-10, y(0.6)],
+      ]),
+      S(
+        "crestShade",
+        "fill",
+        "crestShade",
+        [
+          [1, top + 2, true],
+          [8, top + 2, true],
+          [9, y(0.6)],
+          [12, y(1.2)],
+          [2, y(1.42), true],
+          [2, y(0.6)],
+        ],
+        {
+          glaze: true,
+        },
+      ),
+    ];
+  if (id === 2) {
+    // A tail of horsehair 2 px thick at landing size, from a socket on the crown up, back and
+    // down past the neck guard, standing clear of the helm's back: longer on the brass helm.
+    const fall = h > 40 ? 40 : 22;
+    return [
+      S("crest", "fill", "crest", [
+        [12, top + 2, true],
+        [8, y(0.85)],
+        [-12, y(1.02)],
+        [-34, y(0.66)],
+        [-49, y(0.12)],
+        [-55, 8],
+        [-53, fall, true],
+        [-41, fall - 10],
+        [-42, 2],
+        [-36, y(0.02)],
+        [-26, y(0.36)],
+        [-13, y(0.46)],
+        [-5, top + 2, true],
+      ]),
+      S(
+        "crestShade",
+        "fill",
+        "crestShade",
+        [
+          [-53, fall, true],
+          [-41, fall - 10],
+          [-42, 2],
+          [-36, y(0.02)],
+          [-44, y(0.2)],
+          [-50, 4],
+        ],
+        {
+          glaze: true,
+        },
+      ),
+    ];
+  }
+  return [
+    // Two feathers from one socket, one raked forward and one back.
+    S("crest", "fill", "crest", [
+      [2, top + 2, true],
+      [14, top + 1, true],
+      [22, y(0.5)],
+      [27, y(1.16), true],
+      [15, y(0.88)],
+      [6, y(0.52)],
+      [1, y(0.64)],
+      [-12, y(1.24), true],
+      [-17, y(0.86)],
+      [-6, y(0.4)],
+    ]),
+    S(
+      "crestShade",
+      "fill",
+      "crestShade",
+      [
+        [6, y(0.52)],
+        [15, y(0.88)],
+        [27, y(1.16), true],
+        [22, y(0.5)],
+        [14, top + 1, true],
+      ],
+      {
+        glaze: true,
+      },
+    ),
+  ];
+}
+
+/**
+ * The helm's outline, which is all of it drawn at landing size: a bowl with a lip standing out
+ * over the brow, a neck guard flaring out at the nape and a cheek guard down to the jaw. It is
+ * open at the face 3 px across at landing size, from the cheek guard's front edge to the nose,
+ * and the lip sits on the eye. 69 units across by 61.5 tall.
+ */
+const BOWL: readonly Q[] = [
+  [31, -11, true],
+  [26, -19],
+  [21, -27],
+  [9, HELM_TOP],
+  [-6, HELM_TOP],
+  [-19, -28],
+  [-26, -16],
+  [-28, -1],
+  [-31, 10],
+  [-38, 20, true],
+  [-27, 24],
+  [-14, 28, true],
+  [1, 27, true],
+  [0, 8],
+  [3, -6, true],
+  [24, -6, true],
+];
+
+/**
+ * The helm's plates from the siege's size, each with its own line: the brow band under the lip,
+ * and the cheek guard.
+ */
+const helmPlates = (): Shape[] => [
+  S(
+    "helmBrow",
+    "fill",
+    "steel",
+    [
+      [31, -11, true],
+      [27, -18],
+      [-25, -15],
+      [-27, -7],
+      [24, -6, true],
+    ],
+    { line: true, from: SMALL },
+  ),
+  S(
+    "cheekGuard",
+    "fill",
+    "steel",
+    [
+      [3, -6, true],
+      [0, 8],
+      [1, 27, true],
+      [-14, 28, true],
+      [-19, -7, true],
+    ],
+    { line: true, from: SMALL },
+  ),
+];
+
+/**
+ * The helm's shade for each facing, on its lower right: down the cheek guard's front, or under
+ * the neck guard. Both are narrower than 2 px at landing size, so they are drawn from 60 px.
+ */
+const helmShade = (): Shape[] => [
+  S(
+    "helmShade",
+    "fill",
+    "steelShade",
+    [
+      [1, 27, true],
+      [0, 8],
+      [-7, 9],
+      [-8, 27.5, true],
+    ],
+    {
+      face: 1,
+      glaze: true,
+      hatch: "open",
+      from: SMALL,
+    },
+  ),
+  S(
+    "helmShadeBack",
+    "fill",
+    "steelShade",
+    [
+      [-28, -1],
+      [-31, 10],
+      [-38, 20, true],
+      [-27, 24],
+      [-23, 6],
+    ],
+    {
+      face: -1,
+      glaze: true,
+      hatch: "open",
+      from: SMALL,
+    },
+  ),
+];
+
+/** The brass helm's trim: along the lip and down the cheek guard's front edge. */
+const TRIM: readonly Q[] = [
+  [31, -11, true],
+  [24, -6, true],
+  [3, -6, true],
+  [0, 8],
+  [1, 27, true],
+  [-6, 27.5, true],
+  [-7, 8],
+  [-4, -12],
+  [25, -13, true],
+];
+
+/** The hair under the bandana: tufts on top, down the back to the nape. */
+const HAIR: readonly Q[] = [
+  [17, -14],
+  [20, -23],
+  [23, -32, true],
+  [11, -29],
+  [6, -38, true],
+  [-3, -31],
+  [-12, -36, true],
+  [-17, -27],
+  [-23, -17],
+  [-25, -3],
+  [-21, 11, true],
+  [-14, 9],
+  [-11, -3],
+  [-4, -10],
+];
+
+/**
+ * The bandana round the brow, knotted at the back with its two tails hanging behind the neck, so
+ * the head with it is no wider than it is tall.
+ */
+const BANDANA: readonly Q[] = [
+  [16, -26, true],
+  [23.5, -8, true],
+  [8, -8],
+  [-9, -8],
+  [-22, -5],
+  [-29, 4],
+  [-33, 17, true],
+  [-34, 2],
+  [-40, -4, true],
+  [-33, -19],
+  [-23, -28],
+  [-7, -30],
+  [7, -29],
+];
+
+/**
+ * The headgear for a level's step and a crest's id, on the head's middle: hair and a bandana, an
+ * iron helm with a crest half a head tall, or a helm trimmed in brass with a crest a head tall.
+ * Nothing hangs down the helm's back but crest 2's own tail, so the helm keeps its neck guard's
+ * flare and never reads as a bonnet.
+ */
+export function headgear(step: Step, id: number): Shape[] {
+  const c = ((id % 4) + 4) % 4;
+  if (step === 0) return [S("hair", "fill", "hair", HAIR), S("bandana", "fill", "crest", BANDANA)];
+  // No line of its own: at landing size a line would close the face's opening, and the steel
+  // against the face's paper reads without one. Its plates get their lines from 60 px.
+  const bowl = S("helm", "fill", "steel", BOWL);
+  // The crest's shade and the brass trim are under 2 px at landing size: drawn from 60 px.
+  const crestOf = (h: number): Shape[] =>
+    crest(c, h).map((s) => (s.name === "crestShade" ? { ...s, from: SMALL } : s));
+  if (step === 1) return [bowl, ...helmPlates(), ...helmShade(), ...crestOf(HEAD / 2)];
+  return [
+    bowl,
+    ...helmPlates(),
+    ...helmShade(),
+    S("trim", "fill", "brass", TRIM, { glaze: true, from: SMALL }),
+    ...crestOf(HEAD),
+  ];
+}
+
+// ---------------------------------------------------------------- weapons
+
+/** The smallest height at which the deck size's parts are drawn (docs/art.md, 5). */
+export const DECK_PX = 96;
+/** The siege's size, from which the surcoat's pattern and the weapon's fittings are drawn. */
+export const MID_PX = 54;
 
 const toolPose = (shapes: Shape[]): Pose => ({ shapes, anchors: {} });
 /** A form line on the kit, drawn from the deck size up. */
-const kit = (name: string, src: string): Shape =>
-  shape(name, "form", "ink", src, { from: DECK_PX });
-/** The bindings either side of the bow's grip, the same on each of its drawings. */
-const WRAPS = [kit("wrapUp", "8 -17, 19 -16"), kit("wrapDown", "8 17, 19 16")];
+const kit = (name: string, pts: readonly Q[]): Shape =>
+  S(name, "form", "ink", pts, { from: DECK_PX });
+
+/** A rectangle from (x0, y0) to (x1, y1), sharp at its corners. */
+const box = (x0: number, y0: number, x1: number, y1: number): Q[] => [
+  [x0, y0, true],
+  [x1, y0, true],
+  [x1, y1, true],
+  [x0, y1, true],
+];
+
+/** The blade, grip at the origin pointing up: 1.5, 2 and 2.5 heads long, pommel to point. */
+function blade(base: Step): Shape[] {
+  const L = HEAD * ([1.5, 2, 2.5] as const)[base];
+  const w = ([16, 19, 21] as const)[base];
+  const g = ([28, 36, 46] as const)[base];
+  const tip = -(L - 20);
+  const metal = base === 2 ? "brass" : "iron";
+  const shapes: Shape[] = [
+    S(
+      "blade",
+      "fill",
+      "steel",
+      [
+        [-w / 2, -14, true],
+        [w / 2, -14, true],
+        [w / 2 + (base === 0 ? 1 : 0), tip * 0.72],
+        [w / 2 - 1, tip + w * 1.2],
+        [0, tip, true],
+        [-w / 2 + 1, tip + w * 1.2],
+        [-w / 2, tip * 0.6],
+      ],
+      { line: true },
+    ),
+    kit("fuller", [
+      [0, -24],
+      [0, tip * 0.74],
+    ]),
+    S(
+      "guard",
+      "fill",
+      metal,
+      base === 2
+        ? [
+            [-g / 2 - 3, -22, true],
+            [-g / 2 + 4, -14],
+            [g / 2 - 4, -14],
+            [g / 2 + 3, -22, true],
+            [g / 2 + 1, -7],
+            [-g / 2 - 1, -7],
+          ]
+        : box(-g / 2, -16, g / 2, -6),
+      { line: true },
+    ),
+    S("grip", "fill", "leather", box(-5, -8, 5, 13)),
+    S("pommel", "fill", metal, ellipse(0, 18, 7.5, 7, 8), { line: true }),
+  ];
+  return shapes;
+}
+
+/** The blade's shield on the far hand: a buckler, a round shield, a tall shield. */
+function shield(base: Step, mark: number): Shape[] {
+  const markShapes = MARKS[mark % 4] ?? [];
+  if (base === 0)
+    return [
+      // Hung low on the fist, so the short blade shows above it.
+      S("shield", "fill", "crest", ellipse(0, 16, 19, 19, 14), { line: true }),
+      // The shade and the boss are under 2 px at landing size: drawn from 60 px.
+      S(
+        "shieldShade",
+        "fill",
+        "crestShade",
+        [
+          [17, 22],
+          [9, 33],
+          [-4, 34],
+          [6, 20],
+        ],
+        { glaze: true, from: SMALL },
+      ),
+      S("boss", "fill", "iron", ellipse(0, 16, 6, 6, 8), { line: true, from: SMALL }),
+      // From the deck size the mark is on the buckler's face, over the boss.
+      ...markShapes.map((s) => ({
+        ...s,
+        pts: s.pts.map((v, i) => (i % 2 ? v * 0.8 + 16 : v * 0.8)),
+      })),
+    ];
+  if (base === 1)
+    // The iron rim is 2 px wide at landing size.
+    return [
+      S("rim", "fill", "iron", ellipse(0, 0, 34, 35, 16), { line: true }),
+      S("shield", "fill", "crest", ellipse(0, 0, 21, 22, 16), { glaze: true }),
+      ...markShapes.map((s) => ({ ...s, pts: s.pts.map((v, i) => v + (i % 2 ? -12 : 0)) })),
+      S("boss", "fill", "iron", ellipse(0, 3, 8, 8, 8), { line: true, from: SMALL }),
+    ];
+  // A tall heater, hung low on the arm so its top stays under the chin.
+  const heater: Q[] = (
+    [
+      [-24, -38, true],
+      [24, -38, true],
+      [23, 2],
+      [12, 26],
+      [0, 40, true],
+      [-12, 26],
+      [-23, 2],
+    ] as Q[]
+  ).map(([x, y, k]) => [x * 1.2, y * 1.2 + 12, k] as Q);
+  return [
+    S("rim", "fill", "brass", heater, { line: true }),
+    S(
+      "shield",
+      "fill",
+      "crest",
+      // Inside a brass rim 2 px wide at landing size.
+      heater.map(([x, y, k]) => [x * 0.5, (y - 10) * 0.62 + 10, k] as Q),
+      { glaze: true },
+    ),
+    S(
+      "shieldShade",
+      "fill",
+      "crestShade",
+      (
+        [
+          [18, 0],
+          [10, 20],
+          [0, 32, true],
+          [6, 6],
+          [10, -30, true],
+          [19, -31, true],
+        ] as Q[]
+      ).map(([x, y, k]) => [x * 0.7, y * 0.84 + 13, k] as Q),
+      { glaze: true, from: SMALL },
+    ),
+    ...markShapes,
+    S("boss", "fill", "brass", ellipse(0, 24, 7, 7, 8), { line: true, from: SMALL }),
+  ];
+}
+
+/** Where the maul's head sits up the haft from the near hand, by base. */
+const MAUL_UP = [80, 90, 96] as const;
 
 /**
- * Each tool's drawings, grip at the origin, pointing up. A pose's grip picks the drawing. From the
- * deck size each has form lines: the blade's fuller, the bow's bindings, the pot's hoop and the
- * sling pouch's seam.
+ * The maul, the near hand at the origin, the haft up through the head and down past the far hand:
+ * a head as big as the citizen's, then a third bigger, then banded and spiked.
  */
-export const TOOLS: Readonly<Record<ToolName, Readonly<Record<string, Pose>>>> = {
-  blade: {
-    held: toolPose([
-      shape("blade", "fill", "steel", "-7 -10!, 7 -10!, 7 -78, 0 -94!, -7 -78"),
-      kit("fuller", "0 -20, 0 -74"),
-      shape("guard", "spot", "ink", "-17 -4!, 17 -4!, 17 -14!, -17 -14!"),
-      shape("grip", "spot", "ink", "-5 14!, 5 14!, 5 -6!, -5 -6!"),
-    ]),
-  },
-  bow: {
-    held: toolPose([
-      shape("bow", "fill", "wood", "-6 -70!, 10 -60, 20 0, 10 60, -6 70!, 0 56, 8 0, 0 -56"),
-      shape("string", "form", "ink", "-3 -68, -10 0, -3 68"),
-      shape("grip", "spot", "ink", "6 -10!, 18 -10!, 18 10!, 6 10!"),
-      ...WRAPS,
-    ]),
-    // Carried across the front: the held bow with its own line, so the limb over the cloak shows.
-    carried: toolPose([
-      shape("bow", "fill", "wood", "-6 -70!, 10 -60, 20 0, 10 60, -6 70!, 0 56, 8 0, 0 -56", {
+function maul(base: Step): Shape[] {
+  const across = ([60, 80, 82] as const)[base];
+  const deep = ([44, 58, 60] as const)[base];
+  const c = -MAUL_UP[base];
+  // Wood bound in iron straps, then dark wood with iron faces, then that banded in brass and
+  // spiked: the iron is on the faces, so the steel and iron stay under the chatter's colour.
+  const head = base === 0 ? "wood" : "woodDark";
+  const shapes: Shape[] = [
+    S("haft", "fill", "wood", box(-6.5, 92, 6.5, c), { line: true }),
+    S(
+      "head",
+      "fill",
+      head,
+      [
+        [-across / 2, c + deep / 2, true],
+        [across / 2, c + deep / 2, true],
+        [across / 2 + 4, c, true],
+        [across / 2, c - deep / 2, true],
+        [-across / 2, c - deep / 2, true],
+        [-across / 2 - 4, c, true],
+      ],
+      { line: true },
+    ),
+    S(
+      "headShade",
+      "fill",
+      base === 0 ? "woodShade" : "woodDarkShade",
+      [
+        [across / 2 + 4, c, true],
+        [across / 2, c + deep / 2, true],
+        [-across / 2, c + deep / 2, true],
+        [-across / 2 + 4, c + deep * 0.2],
+      ],
+      { glaze: true },
+    ),
+  ];
+  if (base === 0)
+    shapes.push(
+      S(
+        "strap",
+        "fill",
+        "iron",
+        box(-across / 2 + 9, c - deep / 2, -across / 2 + 17, c + deep / 2),
+        { glaze: true },
+      ),
+      S(
+        "strap2",
+        "fill",
+        "iron",
+        box(across / 2 - 17, c - deep / 2, across / 2 - 9, c + deep / 2),
+        { glaze: true },
+      ),
+    );
+  if (base > 0)
+    shapes.push(
+      S("face", "fill", "iron", box(across / 2 - 12, c - deep / 2, across / 2 + 4, c + deep / 2), {
         line: true,
       }),
-      shape("string", "form", "ink", "-3 -68, -10 0, -3 68"),
-      shape("grip", "spot", "ink", "6 -10!, 18 -10!, 18 10!, 6 10!"),
-      ...WRAPS,
-    ]),
-    // The string drawn back 58 units and the limbs bent harder.
-    drawn: toolPose([
-      shape("bow", "fill", "wood", "-12 -64!, 8 -56, 20 0, 8 56, -12 64!, -2 52, 8 0, -2 -52"),
-      shape("string", "form", "ink", "-9 -62, -58 0, -9 62"),
-      shape("grip", "spot", "ink", "6 -10!, 18 -10!, 18 10!, 6 10!"),
-      ...WRAPS,
-    ]),
-  },
-  pot: {
-    held: toolPose([
-      shape("pot", "fill", "iron", "c 0 -26 22 12"),
-      kit("hoop", "-20 -22, 0 -15, 20 -22"),
-      shape("lip", "spot", "ink", "-12 -50!, 12 -50!, 10 -42!, -10 -42!"),
-      shape("flame", "fill", "flame", "-6 -50!, 6 -50!, 10 -62, 0 -80!, -8 -62"),
-    ]),
-  },
-  sling: {
-    held: toolPose([
-      shape("cord", "form", "ink", "0 0, -6 -30, -2 -56"),
-      shape("pouch", "fill", "leather", "c -2 -62 12 10"),
-      kit("seam", "-11 -64, -2 -59, 7 -64"),
-    ]),
-    // Carried: the cord gathered in the hand and the pouch hanging just under it.
-    carried: toolPose([
-      shape("cord", "form", "ink", "0 0, 3 -9, 0 -17"),
-      shape("pouch", "fill", "leather", "c 0 -28 12 10"),
-      kit("seam", "-9 -30, 0 -25, 9 -30"),
-    ]),
-    // Whirled: the cord pulled straight by the stone.
-    whirl: toolPose([
-      shape("cord", "form", "ink", "0 0, -2 -40, 0 -78"),
-      shape("pouch", "fill", "leather", "c 0 -88 13 10"),
-      kit("seam", "-10 -90, 0 -85, 10 -90"),
-    ]),
-  },
-};
-for (const [name, drawings] of Object.entries(TOOLS)) checkKind(name, drawings);
+      S(
+        "face2",
+        "fill",
+        "iron",
+        box(-across / 2 - 4, c - deep / 2, -across / 2 + 12, c + deep / 2),
+        { line: true },
+      ),
+    );
+  if (base === 2) {
+    shapes.push(
+      S(
+        "band",
+        "fill",
+        "brass",
+        box(-across / 2 + 17, c - deep / 2, -across / 2 + 27, c + deep / 2),
+        { glaze: true, from: SMALL },
+      ),
+      S(
+        "band2",
+        "fill",
+        "brass",
+        box(across / 2 - 27, c - deep / 2, across / 2 - 17, c + deep / 2),
+        { glaze: true, from: SMALL },
+      ),
+      S(
+        "spike",
+        "fill",
+        "iron",
+        [
+          [-9, c - deep / 2 + 1, true],
+          [9, c - deep / 2 + 1, true],
+          [0, c - deep / 2 - 26, true],
+        ],
+        { line: true },
+      ),
+      S(
+        "spikes",
+        "fill",
+        "iron",
+        [
+          [across / 2 + 3, c - 9, true],
+          [across / 2 + 22, c, true],
+          [across / 2 + 3, c + 9, true],
+        ],
+        { line: true },
+      ),
+    );
+  }
+  shapes.push(S("wrap", "fill", "leather", box(-7.5, 54, 7.5, 84), { from: MID_PX }));
+  return shapes;
+}
+
+/** How far below the near hand the spear's butt is: the hand's height in the stand. */
+export const SPEAR_BUTT = 128;
 
 /**
- * The arrow on the drawn bow, in the bow's units: from the string drawn back to the string hand,
- * past the grip, with its head. The loosed bow has none.
+ * The spear, the near hand at the origin, the butt down at SPEAR_BUTT: 1.3 of the citizen's
+ * height, then 1.5 with a pennon, then a winged head in brass.
  */
-export const ARROW: readonly Shape[] = [
-  shape("shaft", "fill", "wood", "-58 -5!, 34 -5!, 34 5!, -58 5!", { line: true }),
-  shape("head", "fill", "steel", "30 -12!, 56 0!, 30 12!"),
+function spear(base: Step): Shape[] {
+  const T = CITIZEN_TALL * (base === 0 ? 1.3 : 1.5);
+  const hl = ([44, 52, 56] as const)[base];
+  const hw = ([20, 22, 24] as const)[base];
+  const top = SPEAR_BUTT - T + hl;
+  const shapes: Shape[] = [S("shaft", "fill", "wood", box(-6, SPEAR_BUTT, 6, top), { line: true })];
+  if (base > 0) {
+    // The pennon flies forward off the shaft below the head, away from the crest: a long banner
+    // on the third base.
+    const k = base === 2 ? 1.45 : 1;
+    const pennon: Q[] = [
+      [5, 4, true],
+      [44, 10],
+      [62, 6, true],
+      [48, 18],
+      [60, 30, true],
+      [42, 30],
+      [5, 34, true],
+    ];
+    shapes.push(
+      S(
+        "pennon",
+        "fill",
+        "crest",
+        pennon.map((q) => moved(q, q[0] === 5 ? 5 : q[0] * k, top + q[1] * k)),
+        { line: true },
+      ),
+    );
+  }
+  shapes.push(
+    S(
+      "point",
+      "fill",
+      "steel",
+      base === 2
+        ? [
+            [-6, top + 2, true],
+            [-hw / 2 - 8, top - 6, true],
+            [-7, top - 12],
+            [-hw / 2, top - hl * 0.45],
+            [0, top - hl, true],
+            [hw / 2, top - hl * 0.45],
+            [7, top - 12],
+            [hw / 2 + 8, top - 6, true],
+            [6, top + 2, true],
+          ]
+        : [
+            [-6, top + 2, true],
+            [6, top + 2, true],
+            [hw / 2, top - hl * 0.4],
+            [0, top - hl, true],
+            [-hw / 2, top - hl * 0.4],
+          ],
+      { line: true },
+    ),
+    kit("ridge", [
+      [0, top - 8],
+      [0, top - hl * 0.8],
+    ]),
+  );
+  if (base === 2)
+    shapes.push(S("socket", "fill", "brass", box(-8, top + 14, 8, top - 2), { line: true }));
+  shapes.push(S("wrap", "fill", "leather", box(-7.5, -14, 7.5, 14), { from: MID_PX }));
+  return shapes;
+}
+
+/**
+ * The bow, its grip at the origin, belly forward and limbs up and down: 2, 2.5 and 3.2 heads long.
+ * `pull` draws the string back that far from its rest; `arrow` lays one nocked on it.
+ */
+function bow(base: Step, pull: number, arrow: boolean): Shape[] {
+  const h = (HEAD * ([2, 2.5, 3.2] as const)[base]) / 2;
+  const b = 16;
+  const bend = pull > 30 ? 8 : 0;
+  const curl = base === 0 ? 0 : 9;
+  const wood = base === 2 ? "woodDark" : "wood";
+  const tipX = -12 - bend;
+  const shapes: Shape[] = [
+    S(
+      "bow",
+      "fill",
+      wood,
+      [
+        [tipX + curl, -h, true],
+        [tipX + 8, -h + 6],
+        [b - 2 - bend * 0.3, -h * 0.55],
+        [b + 3, 0],
+        [b - 2 - bend * 0.3, h * 0.55],
+        [tipX + 8, h - 6],
+        [tipX + curl, h, true],
+        [tipX - 5, h - 10],
+        [b - 15 - bend * 0.3, h * 0.5],
+        [b - 10, 0],
+        [b - 15 - bend * 0.3, -h * 0.5],
+        [tipX - 5, -h + 10],
+      ],
+      { line: true },
+    ),
+    S("string", "form", "ink", [
+      [tipX + 1, -h + 6],
+      [-12 - pull, 0],
+      [tipX + 1, h - 6],
+    ]),
+    S("grip", "fill", base === 2 ? "brass" : "leather", box(b - 12, -12, b + 4, 12), {
+      line: true,
+    }),
+  ];
+  if (base === 2)
+    shapes.push(
+      S("nockUp", "fill", "brass", ellipse(tipX + curl, -h + 2, 6, 6, 8), { line: true }),
+      S("nockDown", "fill", "brass", ellipse(tipX + curl, h - 2, 6, 6, 8), { line: true }),
+    );
+  shapes.push(
+    kit("wrapUp", [
+      [b - 12, -20],
+      [b + 2, -20],
+    ]),
+    kit("wrapDown", [
+      [b - 12, 20],
+      [b + 2, 20],
+    ]),
+  );
+  if (arrow) {
+    const from = -12 - pull;
+    shapes.push(
+      S("shaft", "fill", "wood", box(from, -8, b + 34, 4), { line: true }),
+      S("fletch", "fill", "crest", [
+        [from - 4, -14, true],
+        [from + 20, -7, true],
+        [from + 20, 3, true],
+        [from - 4, 10, true],
+      ]),
+      S(
+        "arrowhead",
+        "fill",
+        "steel",
+        [
+          [b + 30, -13, true],
+          [b + 54, -2, true],
+          [b + 30, 9, true],
+        ],
+        { line: true },
+      ),
+    );
+  }
+  return shapes;
+}
+
+/** The quiver over the shoulder: a leather tube with the fletchings out of its mouth. */
+const QUIVER: readonly Shape[] = [
+  S(
+    "fletchings",
+    "fill",
+    "crest",
+    [
+      [-14, -62, true],
+      [-11, -82, true],
+      [-2, -76, true],
+      [9, -88, true],
+      [14, -64, true],
+    ],
+    { line: true },
+  ),
+  S("quiver", "fill", "leather", box(-13, 30, 13, -62), { line: true }),
+  S("quiverBand", "fill", "leatherDeep", box(-13, -52, 13, -44), { glaze: true }),
 ];
+
+/** The quiver by the bow's base: a short one with a few arrows, then fuller and longer. */
+const quiver = (base: Step): Shape[] => {
+  const k = ([0.6, 1.3, 1.55] as const)[base];
+  return QUIVER.map((s) => ({ ...s, pts: s.pts.map((v) => v * k) }));
+};
+
+/**
+ * Each family's drawings by base, the grip at the origin pointing up. A pose's anchor picks the
+ * bow's drawing: ready with an arrow nocked, drawn, or loosed.
+ */
+export const WEAPONS: Readonly<Record<Family, readonly Readonly<Record<string, Pose>>[]>> = {
+  blade: ([0, 1, 2] as const).map((b) => ({ held: toolPose(blade(b)) })),
+  maul: ([0, 1, 2] as const).map((b) => ({ held: toolPose(maul(b)) })),
+  spear: ([0, 1, 2] as const).map((b) => ({ held: toolPose(spear(b)) })),
+  bow: ([0, 1, 2] as const).map((b) => ({
+    ready: toolPose(bow(b, 12, true)),
+    drawn: toolPose(bow(b, 70, true)),
+    loosed: toolPose(bow(b, 0, false)),
+  })),
+};
+
+/** The far fist on a weapon held in both hands or on the bow's string, by coat. */
+function farFist(coat: Coat): Shape[] {
+  return [S("farGrip", "fill", CUTS[coat].handSlot, fist([0, 0], [0, -1]), { line: true })];
+}
+
+// ---------------------------------------------------------------- the face and the mark
 
 /** A part of the deck size: drawn from DECK_PX up. */
 const deck = (name: string, role: "form" | "fill", slot: string, src: string): Shape =>
@@ -693,30 +1271,32 @@ const deck = (name: string, role: "form" | "fill", slot: string, src: string): S
   );
 
 /**
- * The face from the deck size, on the `face` anchor at the eye, facing right: a brow over the eye
- * and a mouth below it. Calm on the idle drawings and the walk, set on a blow or a shot, hurt when
- * struck or down.
+ * The face from the deck size, on the `face` anchor at the eye, facing right: a brow sitting on
+ * the eye, a mouth under the nose and the line of the jaw from under the ear to the chin (the
+ * nose and the chin are the head's own outline). Calm on the idle drawings and the walk, set on a
+ * blow or a shot, hurt when struck or down.
  */
+const JAW = "-27 4, -25 15, -16 22";
 export const EXPRESSIONS: Readonly<Record<"calm" | "set" | "hurt", Pose>> = {
   calm: toolPose([
-    deck("brow", "form", "ink", "-7 -10, 8 -11"),
-    deck("mouth", "form", "ink", "-1 19, 5 21, 11 18"),
+    deck("brow", "form", "ink", "-7 -6.5, 3 -7.5"),
+    deck("mouth", "form", "ink", "-5 15, -1 15.5, 2 14.5"),
+    deck("jaw", "form", "ink", JAW),
   ]),
   set: toolPose([
-    deck("brow", "form", "ink", "-7 -13, 8 -8"),
-    deck("mouth", "form", "ink", "-1 20, 5 20, 11 19"),
+    deck("brow", "form", "ink", "-7 -8.5, 3 -5.5"),
+    deck("mouth", "form", "ink", "-5 15.5, -1 15.5, 2 15"),
+    deck("jaw", "form", "ink", JAW),
   ]),
   hurt: toolPose([
-    deck("brow", "form", "ink", "-7 -8, 8 -13"),
-    deck("mouth", "form", "ink", "0 22, 5 18, 10 22"),
+    deck("brow", "form", "ink", "-7 -5.5, 3 -8.5"),
+    deck("mouth", "form", "ink", "-4.5 16.5, -1 14, 2 16.5"),
+    deck("jaw", "form", "ink", JAW),
   ]),
 };
 checkKind("expression", EXPRESSIONS);
 
-/**
- * The mark on the cloak from the deck size, by id as the pen's figure has it: a diamond, a disc,
- * a cross and a chevron, laid in the hat's colour a step darker.
- */
+/** The mark from the deck size, by id: a diamond, a disc, a cross and a chevron, in the second colour. */
 export const MARKS: readonly (readonly Shape[])[] = [
   [deck("mark", "fill", "mark", "0 -11!, 8 0!, 0 11!, -8 0!")],
   [deck("mark", "fill", "mark", "c 0 0 8 10")],
@@ -731,85 +1311,116 @@ export const MARKS: readonly (readonly Shape[])[] = [
   [deck("mark", "fill", "mark", "-10 3!, 0 -8!, 10 3!, 10 10!, 0 -1!, -10 10!")],
 ];
 
-/** The colours a citizen's slots take, from its cloak and hat. */
-export function citizenPalette(cloak: number, hood: number): Record<string, number> {
+// ---------------------------------------------------------------- colours
+
+/** Hair, by id: dark brown, black, auburn, fair. */
+const HAIRS = [0x4a3324, 0x2c2522, 0x8a4a2a, 0xb08a52] as const;
+
+/** Steel: a cool grey under 20% saturation, dark enough that the chatter's colour wins over it. */
+export const STEEL = 0xa9aeb1;
+/** Leather: the city's timber (#c9a36b) a step darker. */
+export const LEATHER = shade(0xc9a36b, 0.3);
+/** Brass: the city's. */
+export const BRASS = 0xd2a24c;
+
+/** The colours a citizen's slots take, from its two colours and its id. */
+export function citizenPalette(cloak: number, crestColour: number, id = 0): Record<string, number> {
   return {
     cloak,
     cloakShade: shade(cloak, 0.22),
-    farSleeve: shade(cloak, 0.38),
-    skin: 0xf6e7cc,
-    hat: hood,
-    hatShade: shade(hood, 0.3),
-    steel: 0xdedad0,
+    cloakDeep: shade(cloak, 0.36),
+    cloakDarker: shade(cloak, 0.5),
+    crest: crestColour,
+    crestShade: shade(crestColour, 0.28),
+    mark: shade(crestColour, 0.35),
+    skin: 0xf3e2c6,
+    hair: HAIRS[((id % 4) + 4) % 4] as number,
+    legs: 0x7a6a5c,
+    legsDeep: shade(0x7a6a5c, 0.3),
+    wrap: 0xe2d6bb,
+    leather: LEATHER,
+    leatherDeep: shade(LEATHER, 0.3),
+    steel: STEEL,
+    steelShade: shade(STEEL, 0.22),
+    steelDeep: shade(STEEL, 0.3),
+    iron: 0x6f6862,
+    ironShade: shade(0x6f6862, 0.3),
+    brass: BRASS,
     wood: 0x9c7048,
-    iron: 0x6a5e54,
-    flame: 0xe8a23a,
-    leather: 0x8a6a4a,
+    woodShade: shade(0x9c7048, 0.28),
+    woodDark: 0x5e4330,
+    woodDarkShade: shade(0x5e4330, 0.3),
     shadow: 0x4a4038,
-    mark: shade(hood, 0.35),
     ink: INK,
   };
 }
 
+// ---------------------------------------------------------------- assembling and drawing
+
 /**
- * A citizen's shapes in a pose, with its hat (0 to 3), its tool if it holds one, and its mark (0
- * to 3). The face and the mark are drawn from the deck size only.
+ * A citizen's shapes in a pose with its kit, its crest (0 to 3) and its mark (0 to 3). The face
+ * and the mark are drawn from the deck size only.
  */
-export function citizenShapes(
-  name: CitizenPose,
-  hat: number,
-  tool: ToolName | null,
-  mark = 0,
-): Shape[] {
-  const p = CITIZEN[name];
+export function citizenShapes(name: CitizenPose, k: Kit, crestId = 0, mark = 0): Shape[] {
+  const p = citizenPose(name, k.family, k.coat);
   const mood = p.anchors.face?.drawing as keyof typeof EXPRESSIONS | undefined;
-  // The face first, so the hat laid after the same shape covers it.
   const parts: Record<string, readonly Shape[] | undefined> = {
     face: EXPRESSIONS[mood ?? "calm"].shapes,
-    head: HATS[hat % 4],
-    mark: MARKS[mark % 4],
+    head: headgear(k.head, crestId),
   };
-  const anchors: Record<string, Anchor | undefined> = {
-    face: p.anchors.face,
-    head: p.anchors.head,
-    mark: p.anchors.mark,
-  };
-  if (tool) {
-    const a = tool === "blade" ? p.anchors.hand : p.anchors[tool];
-    const drawings = TOOLS[tool];
-    const held = (drawings[a?.drawing ?? "held"] ?? drawings.held)?.shapes ?? [];
-    parts.hand = tool === "bow" && a?.drawing === "drawn" ? [...held, ...ARROW] : held;
-    anchors.hand = a;
+  const anchors: Record<string, Anchor | undefined> = { ...p.anchors };
+  const fam = k.family;
+  // The mark on the surcoat's chest, unless it is on the blade's shield.
+  if (fam !== "blade") parts.mark = MARKS[mark % 4];
+  // Strapped on the forearm, so its middle is forward of the fist.
+  if (fam === "blade")
+    parts.shield = shield(k.base, mark).map((s) => ({
+      ...s,
+      pts: s.pts.map((v, i) => (i % 2 ? v : v + 14)),
+    }));
+  if (fam === "bow") parts.back = quiver(k.base);
+  if (fam) {
+    const drawings = WEAPONS[fam][k.base] as Readonly<Record<string, Pose>>;
+    const which = fam === "bow" ? bowDrawing(name) : "held";
+    parts.hand = (drawings[which] ?? drawings.held)?.shapes;
+    if (fam === "spear") {
+      // The spear slides in the hand so its butt, corners and all, is never under the feet.
+      const a = p.anchors.hand as Anchor;
+      const d = dirOf(a.turn);
+      const butt = a.y - d[1] * SPEAR_BUTT + 6 * Math.abs(d[0]);
+      const lift = Math.max(0, butt) / Math.max(0.2, -d[1]);
+      anchors.hand = { ...a, x: a.x + d[0] * lift, y: a.y + d[1] * lift };
+    }
+    if (p.anchors.grip?.drawing === "held") parts.grip = farFist(k.coat);
   }
   return assemble(p, parts, anchors);
 }
 
-/** How deep the collar aboard shows under the chin: 4 px on a head 9 px across. */
-export const COLLAR_DEEP = (4 / 9) * 78;
-
 /**
- * A citizen aboard, seen over the rail: its head and hat alone over a collar in the cloak's
- * colour, the bottom of the head at the origin, drawn at the scale of a whole citizen.
+ * citizenShapes, kept: a crowd draws the same few hundred drawings over and over, and building
+ * one re-runs `assemble`. Everything that picks the drawing is in the key.
  */
-export const ABOARD: Pose = {
-  shapes: [
-    shape(
-      "collar",
-      "fill",
-      "cloak",
-      `-28 -24, 28 -24, 46 -4, 50 ${COLLAR_DEEP}!, -50 ${COLLAR_DEEP}!, -46 -4`,
-    ),
-    shape("head", "fill", "skin", "c 0 -39 39 14", { line: true }),
-    shape("eye", "spot", "ink", "c 20 -38 6.5 8 8"),
-  ],
-  anchors: { head: { x: 0, y: -39, turn: 0, after: "head" } },
-};
+const SHAPES = new Map<string, readonly Shape[]>();
+function cachedShapes(name: CitizenPose, k: Kit, crestId: number, mark: number): readonly Shape[] {
+  const c = ((crestId % 4) + 4) % 4;
+  const m = ((mark % 4) + 4) % 4;
+  const key = `${name} ${k.family} ${k.head} ${k.coat} ${k.base} ${c} ${m}`;
+  let s = SHAPES.get(key);
+  if (!s) {
+    s = citizenShapes(name, k, c, m);
+    SHAPES.set(key, s);
+  }
+  return s;
+}
 
 /** Who a citizen is, as far as its drawing goes. */
 export interface CitizenLook {
   readonly id: number;
+  /** The chatter's first colour: the cape and the tunic or surcoat. */
   readonly cloak: number;
+  /** The chatter's second colour: the bandana or crest, the shield's face, the pennon. */
   readonly hood: number;
+  /** The crest's shape, 0 to 3. */
   readonly hat: number;
 }
 
@@ -821,17 +1432,17 @@ export function drawSheetCitizen(
   d: Draw,
   who: CitizenLook,
   name: CitizenPose,
-  tool: ToolName | null,
+  k: Kit,
   x: number,
   y: number,
   px: number,
   face: 1 | -1,
   black = false,
 ): void {
-  const look: Look = { palette: citizenPalette(who.cloak, who.hood), black, washes: true };
+  const look: Look = { palette: citizenPalette(who.cloak, who.hood, who.id), black, washes: true };
   drawPose(
     d,
-    citizenShapes(name, who.hat, tool, who.id % 4),
+    cachedShapes(name, k, who.hat, who.id % 4),
     x,
     y,
     px,
@@ -842,20 +1453,46 @@ export function drawSheetCitizen(
   );
 }
 
+/** The head is this many units across, for the head aboard. */
+export const HEAD_ACROSS = HEAD_W;
+/** How deep the collar aboard shows under the chin: 4 px on a head 9 px across. */
+export const COLLAR_DEEP = (4 / 9) * HEAD_ACROSS;
+
 /**
- * A citizen aboard: head, hat and collar, the bottom of the head at (x, y) and the collar below
- * it, for a citizen `px` tall. A head 9 px across is `px` = 200 × 9 / 78, about 23.
+ * A citizen aboard, seen over the rail: its head and headgear over a collar in the cape's colour,
+ * the head's middle at (0, -30), drawn at the scale of a whole citizen.
+ */
+export const ABOARD: Pose = {
+  shapes: [
+    S("collar", "fill", "cloak", [
+      [-21, 22],
+      [19, 22],
+      [33, 31],
+      [39, 31 + COLLAR_DEEP, true],
+      [-39, 31 + COLLAR_DEEP, true],
+      [-33, 31],
+    ]),
+    S("head", "fill", "skin", HEAD_PTS, { line: true }),
+    S("eye", "spot", "ink", ellipse(...EYE_AT, ...EYE_R, 8)),
+  ].map((s) => ({ ...s, pts: s.pts.map((v, i) => (i % 2 ? v - 30 : v)) })),
+  anchors: { head: { x: 0, y: -30, turn: 0, after: "eye" } },
+};
+
+/**
+ * A citizen aboard: head, headgear and collar, the head's middle 30 units over (x, y), for a
+ * citizen `px` tall. A head 9 px across is `px` = 240 × 9 / HEAD_ACROSS.
  */
 export function drawAboard(
   d: Draw,
   who: CitizenLook,
+  step: Step,
   x: number,
   y: number,
   px: number,
   face: 1 | -1,
   black = false,
 ): void {
-  const look: Look = { palette: citizenPalette(who.cloak, who.hood), black, washes: true };
-  const shapes = assemble(ABOARD, { head: HATS[who.hat % 4] });
+  const look: Look = { palette: citizenPalette(who.cloak, who.hood, who.id), black, washes: true };
+  const shapes = assemble(ABOARD, { head: headgear(step, who.hat) });
   drawPose(d, shapes, x, y, px, CITIZEN_TALL, face, seedOf(who.id, "aboard"), look);
 }

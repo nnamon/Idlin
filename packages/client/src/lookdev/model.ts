@@ -50,8 +50,11 @@ export interface Shape {
    * are washes, no paper is laid under it first, so no paper shows between the two.
    */
   readonly glaze?: boolean;
-  /** Takes close hatching over its tone from LARGE px, where fills are washes: the cloak's shade. */
-  readonly hatch?: boolean;
+  /**
+   * Takes hatching over its tone from LARGE px, where fills are washes: close on a cloak's shade
+   * (true), open on steel's ("open").
+   */
+  readonly hatch?: boolean | "open";
   /** Drawn only from this many pixels tall, as a part of a larger size (docs/art.md, 5). */
   readonly from?: number;
 }
@@ -91,8 +94,9 @@ export const WASH_OFFSET = 2.4;
 export const washFor = (px: number): number => WASH_OFFSET * roughFor(px);
 /** The pooled edge of a whole wash, in px in from its lower right. */
 const POOL = 2;
-/** Close hatching on a shade: strokes this far apart in px, as hair lines at this strength. */
+/** Hatching on a shade: close and open strokes this far apart in px, as hair lines at this strength. */
 const HATCH_SPACING = 3;
+const OPEN_SPACING = 6;
 const HATCH_ALPHA = 0.62;
 
 /**
@@ -610,7 +614,8 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
         // Hair lines: under a pixel a line breaks into dots, so a pixel wide and fainter, as the
         // pen's hatch lays them.
         const w = 1.15;
-        d.surface.hatch(screen, n, ink, alpha * HATCH_ALPHA * (HAIR / w), HATCH_SPACING, w, false);
+        const spacing = s.hatch === "open" ? OPEN_SPACING : HATCH_SPACING;
+        d.surface.hatch(screen, n, ink, alpha * HATCH_ALPHA * (HAIR / w), spacing, w, false);
       }
     });
   }

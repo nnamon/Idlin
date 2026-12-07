@@ -2,16 +2,19 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  CITIZEN,
   CITIZEN_POSES,
   CITIZEN_TALL,
   type CitizenLook,
   type CitizenPose,
   citizenPalette,
+  citizenPose,
   citizenShapes,
+  DECK_PX,
   drawAboard,
   drawSheetCitizen,
   EXPRESSIONS,
+  FAMILIES,
+  kitAt,
 } from "./citizen-sheet.ts";
 import { Draw, INK, PAPER, shade } from "./draw.ts";
 import { blend } from "./inbetween.ts";
@@ -32,6 +35,9 @@ import { recorder } from "./recorder.ts";
 import { laid, S } from "./sheet-pixels.ts";
 
 const who = (id: number): CitizenLook => ({ id, cloak: 0x3a6ea5, hood: 0xc8a046, hat: 1 });
+/** The hour-10 citizen with a blade, and with a bow. */
+const BLADE = kitAt(10, "blade");
+const BOW = kitAt(10, "bow");
 
 function record(fn: (d: Draw) => void): string[] {
   const s = recorder();
@@ -82,11 +88,11 @@ describe("sizes", () => {
 
 describe("held drawings", () => {
   it("draws an unchanged pose the same under 60 px, whoever it is and however often", () => {
-    const one = record((d) => drawSheetCitizen(d, who(1), "walkDown", "blade", 300, 400, 40, 1));
+    const one = record((d) => drawSheetCitizen(d, who(1), "walkDown", BLADE, 300, 400, 40, 1));
     const again = record((d) => {
-      drawSheetCitizen(d, who(1), "walkDown", "blade", 300, 400, 40, 1);
+      drawSheetCitizen(d, who(1), "walkDown", BLADE, 300, 400, 40, 1);
     });
-    const other = record((d) => drawSheetCitizen(d, who(9), "walkDown", "blade", 300, 400, 40, 1));
+    const other = record((d) => drawSheetCitizen(d, who(9), "walkDown", BLADE, 300, 400, 40, 1));
     expect(one.length).toBeGreaterThan(10);
     expect(again).toEqual(one);
     expect(other).toEqual(one);
@@ -94,7 +100,7 @@ describe("held drawings", () => {
 
   it("seeds the pen from who it is and the pose's name from 100 px", () => {
     const at = (id: number, pose: "stand" | "coil") =>
-      record((d) => drawSheetCitizen(d, who(id), pose, "blade", 300, 400, 120, 1));
+      record((d) => drawSheetCitizen(d, who(id), pose, BLADE, 300, 400, 120, 1));
     expect(at(4, "stand")).toEqual(at(4, "stand"));
     expect(at(4, "stand")).not.toEqual(at(5, "stand"));
     expect(seedOf(4, "stand")).not.toBe(seedOf(4, "coil"));
@@ -104,11 +110,11 @@ describe("held drawings", () => {
   it("draws each frame of a held pose the same between other drawing", () => {
     const s = recorder();
     const d = new Draw(s);
-    drawSheetCitizen(d, who(2), "guard", "blade", 200, 300, 120, -1);
+    drawSheetCitizen(d, who(2), "guard", BLADE, 200, 300, 120, -1);
     const first = s.calls.splice(0);
-    drawSheetCitizen(d, who(3), "coil", "bow", 600, 300, 40, 1);
+    drawSheetCitizen(d, who(3), "coil", BOW, 600, 300, 40, 1);
     s.calls.length = 0;
-    drawSheetCitizen(d, who(2), "guard", "blade", 200, 300, 120, -1);
+    drawSheetCitizen(d, who(2), "guard", BLADE, 200, 300, 120, -1);
     expect(s.calls).toEqual(first);
   });
 });
@@ -118,7 +124,7 @@ describe("turning", () => {
     const box = (face: 1 | -1) => {
       const s = recorder();
       const d = new Draw(s);
-      drawSheetCitizen(d, who(1), "contact", "blade", 500, 400, 40, face);
+      drawSheetCitizen(d, who(1), "contact", BLADE, 500, 400, 40, face);
       let x0 = Infinity;
       let x1 = -Infinity;
       for (const c of s.calls) {
@@ -164,7 +170,7 @@ describe("turning", () => {
 
   it("draws everything in ink for the silhouette test", () => {
     const s = recorder();
-    drawSheetCitizen(new Draw(s), who(1), "stand", "blade", 100, 300, 40, 1, true);
+    drawSheetCitizen(new Draw(s), who(1), "stand", BLADE, 100, 300, 40, 1, true);
     expect(new Set(s.calls.map((c) => c.split(" ")[1]))).toEqual(new Set([INK.toString(16)]));
   });
 });
@@ -215,29 +221,30 @@ function digest(calls: readonly string[]): string {
 }
 
 describe("under 60 px", () => {
-  it("lays every pose, tool, hat, facing and the black drawing as main did before #560", () => {
+  it("lays every pose, family, hour, crest, facing and the black drawing as it did on #612", () => {
     const s = fullRecorder();
     const d = new Draw(s);
-    const tools = ["blade", "bow", "pot", "sling", null] as const;
     CITIZEN_POSES.forEach((p, i) => {
-      for (const tool of tools)
-        for (const px of [40, 59])
-          for (const face of [1, -1] as const)
-            for (const black of [false, true]) {
-              const c: CitizenLook = {
-                id: 1 + (i % 4),
-                cloak: 0x3a6ea5,
-                hood: 0xc8a046,
-                hat: i % 4,
-              };
-              drawSheetCitizen(d, c, p, tool, 300, 400, px, face, black);
-            }
+      for (const fam of [...FAMILIES, null])
+        for (const h of [1, 10, 100] as const)
+          for (const px of [40, 59])
+            for (const face of [1, -1] as const)
+              for (const black of [false, true]) {
+                const c: CitizenLook = {
+                  id: 1 + (i % 4),
+                  cloak: 0x3a6ea5,
+                  hood: 0xc8a046,
+                  hat: i % 4,
+                };
+                drawSheetCitizen(d, c, p, kitAt(h, fam), 300, 400, px, face, black);
+              }
     });
     for (let h = 0; h < 4; h++)
-      for (const px of [40, 23]) drawAboard(d, { ...who(h), hat: h }, 100, 200, px, 1);
+      for (const step of [0, 1, 2] as const)
+        for (const px of [40, 23]) drawAboard(d, { ...who(h), hat: h }, step, 100, 200, px, 1);
     expect(s.calls.length).toBeGreaterThan(10000);
-    // Taken from main before #560. A change here is a change under 60 px: find it.
-    expect(digest(s.calls)).toBe("aa5e0e34");
+    // Retaken on #612 for the redraw at 4.5 heads. A change here is a change under 60 px: find it.
+    expect(digest(s.calls)).toBe("94a33de4");
   });
 });
 
@@ -253,7 +260,7 @@ function polys(calls: readonly string[]): { rgb: string; wash: boolean; xy: numb
 
 const citizenAt = (px: number, id = 4, pose: CitizenPose = "stand", face: 1 | -1 = 1) => {
   const s = fullRecorder();
-  drawSheetCitizen(new Draw(s), { ...who(id), hat: 2 }, pose, "blade", 300, 400, px, face);
+  drawSheetCitizen(new Draw(s), { ...who(id), hat: 2 }, pose, BLADE, 300, 400, px, face);
   return s.calls;
 };
 
@@ -295,7 +302,7 @@ describe("from 60 px", () => {
     for (const p of ["stand", "contact", "down"] as const) {
       const flat = fullRecorder();
       const washed = fullRecorder();
-      const shapes = citizenShapes(p, 1, "blade", 2);
+      const shapes = citizenShapes(p, BLADE, 1, 2);
       const palette = citizenPalette(0x3a6ea5, 0xc8a046);
       drawPose(new Draw(flat), shapes, 300, 400, 60, CITIZEN_TALL, 1, 7, { palette });
       drawPose(new Draw(washed), shapes, 300, 400, 60, CITIZEN_TALL, 1, 7, {
@@ -345,23 +352,28 @@ describe("from 60 px", () => {
 describe("hatching", () => {
   const hatches = (calls: readonly string[]) => calls.filter((c) => c.startsWith("hatch "));
 
-  it("lays close hatching on the cloak's shade from 100 px, and none under it", () => {
+  it("lays close hatching on cloth's shade and open hatching on steel's from 100 px, none under it", () => {
     for (const px of [40, 60, 80, 96, 99.9]) expect(hatches(citizenAt(px)), `${px} px`).toEqual([]);
     for (const px of [100, 120, 200])
       for (const face of [1, -1] as const) {
-        const h = hatches(citizenAt(px, 4, "walkUp", face));
-        // One shade shows a facing, and only the shade is hatched.
-        expect(h, `${px} px`).toHaveLength(1);
-        const [, rgb, , spacing, , cross] = (h[0] as string).split(" ");
-        expect(rgb).toBe(INK.toString(16));
-        expect(spacing).toBe("3");
-        expect(cross).toBe("false");
+        const h = hatches(citizenAt(px, 4, "walkUp", face)).map((c) => c.split(" "));
+        for (const [, rgb, , , , cross] of h) {
+          expect(rgb).toBe(INK.toString(16));
+          expect(cross).toBe("false");
+        }
+        // The cape's and the surcoat's shade for the facing are close hatched; the steel is open.
+        expect(
+          h.filter((c) => c[3] === "3"),
+          `${px} px`,
+        ).toHaveLength(2);
+        expect(h.filter((c) => c[3] === "6").length, `${px} px`).toBeGreaterThan(0);
+        expect(h.length).toBe(h.filter((c) => c[3] === "3" || c[3] === "6").length);
       }
   });
 
   it("is left out of the black drawing", () => {
     const s = fullRecorder();
-    drawSheetCitizen(new Draw(s), who(4), "stand", "blade", 300, 400, 120, 1, true);
+    drawSheetCitizen(new Draw(s), who(4), "stand", BLADE, 300, 400, 120, 1, true);
     expect(hatches(s.calls)).toEqual([]);
     expect(polys(s.calls).some((p) => p.wash)).toBe(false);
   });
@@ -369,20 +381,20 @@ describe("hatching", () => {
 
 describe("the deck size's parts", () => {
   it("draws the face, the mark and the kit's lines from 96 px only", () => {
-    const shapes = citizenShapes("contact", 3, "blade", 1);
-    const parts = shapes.filter((s) => s.from !== undefined).map((s) => s.name);
-    expect(parts.sort()).toEqual(["brow", "fuller", "mark", "mouth"]);
+    const shapes = citizenShapes("contact", BLADE, 3, 1);
+    const parts = shapes.filter((s) => s.from === DECK_PX).map((s) => s.name);
+    expect(parts.sort()).toEqual(["brow", "fuller", "jaw", "mark", "mouth"]);
     const mark = shade(0xc8a046, 0.35).toString(16);
     const drawn = (px: number) => {
       const s = fullRecorder();
-      drawSheetCitizen(new Draw(s), { ...who(5), hat: 3 }, "contact", "blade", 300, 400, px, 1);
+      drawSheetCitizen(new Draw(s), { ...who(5), hat: 3 }, "contact", BLADE, 300, 400, px, 1);
       return s.calls;
     };
     const without = (px: number) => {
       const s = fullRecorder();
       drawPose(
         new Draw(s),
-        shapes.filter((x) => x.from === undefined),
+        shapes.filter((x) => x.from !== DECK_PX),
         300,
         400,
         px,
@@ -406,7 +418,7 @@ describe("the deck size's parts", () => {
   });
 
   it("gives each pose its face: set on a blow or a shot, hurt when struck or down, else calm", () => {
-    const mood = (p: CitizenPose) => CITIZEN[p].anchors.face?.drawing;
+    const mood = (p: CitizenPose) => citizenPose(p, "blade", 0).anchors.face?.drawing;
     expect(mood("stand")).toBe("calm");
     expect(mood("walkContact")).toBe("calm");
     expect(mood("contact")).toBe("set");
@@ -435,10 +447,14 @@ describe("the pen from 60 px", () => {
 
 describe("in-betweens", () => {
   it("blends two poses of a kind point by point", () => {
-    const mid = blend(CITIZEN.stand, CITIZEN.coil, 0.5);
-    const head = mid.shapes.find((s) => s.name === "head");
-    expect(head?.pts[0]).toBeCloseTo((6 + -4) / 2);
-    expect(mid.anchors.head?.turn).toBeCloseTo(-0.11);
+    const stand = citizenPose("stand", "blade", 0);
+    const coil = citizenPose("coil", "blade", 0);
+    const mid = blend(stand, coil, 0.5);
+    const headX = (p: Pose): number => p.shapes.find((s) => s.name === "head")?.pts[0] as number;
+    expect(headX(stand)).not.toBeCloseTo(headX(coil));
+    expect(headX(mid)).toBeCloseTo((headX(stand) + headX(coil)) / 2);
+    const turn = (p: Pose): number => p.anchors.head?.turn as number;
+    expect(turn(mid)).toBeCloseTo((turn(stand) + turn(coil)) / 2);
   });
 
   it("is never imported by anything that draws a frame", () => {
