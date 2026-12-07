@@ -10,6 +10,7 @@ import {
   blowsOf,
   createCity,
   createRng,
+  fallsOf,
   type Input,
   knocksOf,
   LEGS_PLANT,
@@ -18,6 +19,7 @@ import {
   readMessage,
   step,
   TERRAINS,
+  takesOf,
   tickMessage,
   viewerMessage,
   XP_TABLE,
@@ -511,11 +513,25 @@ describe("how awake each monster is drawn, and its pack", () => {
     const advance = (tick: number): void => {
       while (world.tick < tick) {
         const events = step(world, chat.take(world.tick));
-        if (world.tick >= LEGS_PLANT)
-          feed.take(
-            readMessage(tickMessage(world, events), null, programs, monsters.kinds),
-            world.tick / 10,
-          );
+        if (world.tick < LEGS_PLANT) continue;
+        const at = world.tick / 10;
+        if (world.tick === tick) {
+          feed.take(readMessage(tickMessage(world, events), null, programs, monsters.kinds), at);
+          continue;
+        }
+        // Keep the feed's history between assertions. Copy the mutable state because
+        // the next step would otherwise also change the feed's previous tick.
+        const { atlas, programs: compiledPrograms, kinds, ...state } = world;
+        feed.take(
+          {
+            world: { atlas, programs: compiledPrograms, kinds, ...structuredClone(state) },
+            blows: blowsOf(events),
+            knocks: knocksOf(events),
+            falls: fallsOf(events, world),
+            takes: takesOf(events),
+          },
+          at,
+        );
       }
     };
     const drawing = (id: number) => {
