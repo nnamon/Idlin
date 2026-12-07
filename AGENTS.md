@@ -91,25 +91,27 @@ merged until it is brought back, the same as work with a blocking bug.
 | Role             | Who                                                                              | Owns                                                                                                                                                                                                                                                                                                                                                                                            |
 | ---------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Conductor**    | Opus 5.5 (effort `medium`), in one long-running session                          | The queue and the merge. Splits and orders issues so that builders don't collide, writes each builder's brief, starts the reviewers and judges, triages their findings, merges, and keeps `main` green. Plans the next milestone when the queue empties. May apply a reviewer's `suggestion` blocks and re-squash or rebase a branch for merge (section 4, steps 7 and 9). Builds nothing else. |
-| **Builder**      | Opus 5.5, a child task in its own worktree; the effort is set by the table below | One `ready` issue, from branch to an open pull request with the gate green, the fixes the review sends back, the captures for the look pass, and the squash to one commit before the merge. Up to three run at once, each on an issue independent of the others.                                                                                                                                |
-| **Reviewer**     | a fresh child task; the model is set by the table below                          | An adversarial read of each pull request's diff, by a child that did not build it. Codex `gpt-6.2-sol` (reasoning effort `high`) may review instead while its usage limits allow. The pull request says which model reviewed.                                                                                                                                                                   |
-| **Watch judge**  | Mythos 5.2, a fresh child task                                                   | The daily playtest of `main` and a milestone's closing review, scored against [docs/watch-rubric.md](docs/watch-rubric.md). Gets the captures and the rubric, and nothing about the changes that led to them.                                                                                                                                                                                   |
-| **Art director** | Mythos 5.2, a fresh child task                                                   | The look. Owns [docs/art.md](docs/art.md), the art bible. Picks between mockups of a new look direction, writes the art brief on every `look` issue before it is claimed, gives each `look` pull request its one look pass (the sign-off against the bible's checklist and the viewer's verdict), and files `look` issues for what is rough, in the order to redraw it. Does not build.         |
+| **Builder**      | A child task in its own worktree, with the model and effort from the table below | One `ready` issue, from branch to an open pull request with the gate green, the fixes the review sends back, the captures for the look pass, and the squash to one commit before the merge. Up to three run at once, each on an issue independent of the others.                                                                                                                                |
+| **Reviewer**     | A fresh child task, with the model and effort from the table below               | An adversarial read of each pull request's diff, by a child that did not build it. The pull request says which model reviewed.                                                                                                                                                                                                                                                                  |
+| **Watch judge**  | A fresh child task, with the model and effort from the table below               | The daily playtest of `main` and a milestone's closing review, scored against [docs/watch-rubric.md](docs/watch-rubric.md). Gets the captures and the rubric, and nothing about the changes that led to them.                                                                                                                                                                                   |
+| **Art director** | A fresh child task, with the model and effort from the table below               | The look. Owns [docs/art.md](docs/art.md), the art bible. Picks between mockups of a new look direction, writes the art brief on every `look` issue before it is claimed, gives each `look` pull request its one look pass (the sign-off against the bible's checklist and the viewer's verdict), and files `look` issues for what is rough, in the order to redraw it. Does not build.         |
 
-Which model does what:
+Use Claude until the operator names a set. When the operator names a set,
+record the choice as a signed comment on the Operator log issue (#201). Read
+the latest recorded choice before starting a cycle. When the selected set
+runs out of usage, its child tasks fall back to the other set.
 
-| Work                                                                                                                                                                              | Model                     |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------- |
-| Direction, once per artifact: the slice spec, the art bible, the look target, what is fun                                                                                         | Mythos 5.2                |
-| The art director's mockup pick, briefs and look passes                                                                                                                            | Mythos 5.2                |
-| The daily playtest and a milestone's closing review                                                                                                                               | Mythos 5.2                |
-| Review of determinism, saving and large simulation changes                                                                                                                        | Mythos 5.2                |
-| Building hard simulation or renderer work, from a brief that names the approach; design rounds once the direction is set                                                          | Opus 5.5, effort `high`   |
-| Everything else: building to an existing look target, content tables, the capture tool, small bugs, fix rounds, rebases, docs, process changes, reviews of docs and ordinary code | Opus 5.5, effort `medium` |
+| Work                                                                                                      | Claude                    | Codex                                              |
+| --------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------------------------------- |
+| Direction, art direction, the watch judge, and review of determinism, saving and large simulation changes | Mythos 5.2                | `gpt-6.2-astra`, effort `high`                     |
+| Hard simulation or renderer builds, and design rounds once the direction is set                           | Opus 5.5, effort `high`   | `gpt-6.2-sol`, effort `high`                       |
+| Everything else, including reviews of docs and ordinary code                                              | Opus 5.5, effort `medium` | `gpt-6.2-sol`, effort `medium` (reviews at `high`) |
 
-Sonnet and Haiku are never used. Mythos 5.2 does not build. When Mythos
-cannot be reached, Codex does its work, or a fresh Opus 5.5 child at effort
-`high`.
+Sonnet and Haiku are never used. Mythos 5.2 does not build. Codex children
+start in auto mode. If the sandbox blocks the Docker socket or network, they
+request escalation and Codex's automatic approval reviewer grants it without
+a person. If a child still waits for a person, the conductor runs that task
+on the other set and leaves the recorded choice in place.
 
 Each piece of work gets one strong gate. Every pull request, specs and
 design rounds included, gets one review (section 5), and a `look` pull
@@ -164,12 +166,17 @@ An issue is `ready` only if it states what to build, how it will be shown to
 work (tests, and captures if it is visible), and what it leaves out. A `look`
 issue gets the art director's brief as a comment before its builder starts:
 what to draw, by which sections of [docs/art.md](docs/art.md), and what the
-capture must show. Look work is drawn to [docs/art.md](docs/art.md) and to
+capture must show. The issue names the live scene that shows the change and
+asks for a capture of the landing or deck from a real run. Lookdev pages
+and model sheets can supplement that capture. A sheet-only step says so in
+its first line and names the `ready` issue that puts the change live. That
+issue declares a dependency on the sheet-only step and comes first among
+items 5 and 6 once the sheet-only issue closes. Look work is drawn to [docs/art.md](docs/art.md) and to
 the art director's brief on the look target,
 [#362](https://github.com/nnamon/Idlin/issues/362).
 
 A new look direction, or one the bible and the look target leave open, starts
-with mockups. A builder at effort `medium` makes three or four cheap stills by hacking the look
+with mockups. A builder makes three or four cheap stills by hacking the look
 target's lookdev scenes, with no tests and no pull request, and the art
 director picks one before any brief is written or build started. The
 operator is not asked to choose.
@@ -302,6 +309,9 @@ A pull request is merged only when all of these hold:
 - new core logic (simulation rules, saving, the server) has a test that would
   fail without it; viewer code has a test where there is something to compute,
   not for every visual detail;
+- for a `look` change: the conductor checks the branch's live capture before
+  merging and confirms the change shows in the named scene, or that the issue
+  meets the sheet-only rule in section 3;
 - for a `look` change: a look pass with no hard fail, no "worse" verdict and
   ART-OK, and, unless it closes one of them, no open fix-now `watch` issue
   that has been raised twice;
@@ -320,7 +330,9 @@ absolute verdict from the seat of a viewer who owns one resident among 15;
 each "no" in it, and anything else a player would notice, is a fix-now
 `watch` issue that goes ahead of polish, in the change's scope or not.
 Anything else short of a hard fail or a "worse" verdict becomes a follow-up
-issue. It says ART-REDO for a miss on one of the hard items of the
+issue. The look pass judges the live captures and says ART-REDO if the change
+is missing from the live viewer, unless the issue meets the sheet-only rule
+in section 3. It also says ART-REDO for a miss on one of the hard items of the
 checklist in [docs/art.md](docs/art.md), section 13, within what the issue
 set out to draw, and for a "no" to the finish question (would this frame
 pass in a released indie game, at full size?) on a pull request whose art
@@ -398,7 +410,9 @@ Anyone can open an issue, comment or pull request on a public repo.
 
 - **Work-cycle thread** in T3 Code: one short line per merge (the issue, the
   pull request, what merged), a line when a pull request is stuck and why,
-  and a fuller report when a milestone closes.
+  and a fuller report when a milestone closes. For a `look` merge, the line
+  says what changed in the live viewer or names the sheet-only step and its
+  follow-up.
 - **Daily digest thread**, every morning: what merged in the last day, the
   latest storyboard, watch scores, decisions open to veto, anything stuck.
 - **The README showcase:** real captures of the game at the top of

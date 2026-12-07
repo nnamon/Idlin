@@ -93,8 +93,15 @@ gh issue list --state open --limit 50 --json number,title,labels,milestone
 gh pr list --state open
 ```
 
-Read `AGENTS.md`. Then, for each free builder slot, choose the work by the
-order in its section 3, skipping anything that depends on a running builder's
+Read `AGENTS.md`. Before starting any child, read the latest signed model
+choice on the Operator log issue (#201). Use Claude if no choice is recorded.
+Start Codex children in auto mode. If the sandbox blocks the Docker socket
+or network, the child requests escalation for automatic approval. If it
+still waits for a person, run that task on the other set and leave the
+recorded choice in place.
+
+For each free builder slot, choose the work by the order in section 3 of
+`AGENTS.md`, skipping anything that depends on a running builder's
 branch or is likely to change the same files. An open pull request from an
 earlier cycle belongs to an `in-progress` issue and takes its place in that
 order (item 3), behind a red `main` and operator input. To resume it, brief a
@@ -119,17 +126,21 @@ section 1 of `AGENTS.md`. If it drifts from the picture, rewrite the issue
 first and say why in a comment.
 
 A `look` issue needs the art director's brief before a builder is started on
-it. If the issue sets a new look direction, or one that `docs/art.md` and the
-look target on #362 leave open, it needs mockups before the brief. A builder
-at effort `medium` makes three or four stills by hacking the look target's
-lookdev scenes in its own worktree, with no tests and no pull request, and
-reports the image files. The art director picks one in a comment on the
+it. Check that the issue names the live scene where the change will show. A
+sheet-only step says so in its first line and names the `ready` issue that
+puts it live. Check that the follow-up depends on the sheet-only issue and
+comes first among queue items 5 and 6 once that issue closes. If the issue
+sets a new look direction, or
+one that `docs/art.md` and the look target on #362 leave open, it needs
+mockups before the brief. A builder makes three or four stills in the look
+target's lookdev scenes in its own worktree and reports the image files.
+This step needs no tests or pull request. The art director picks one in a comment on the
 issue, and its brief follows from that pick. The operator is not asked to
 choose.
 
 If the issue has no comment signed `[art director]`, start the art
-director: a Mythos 5.2 child (`delegate_task`, role `design`, effort
-`medium`, no worktree: it only reads) with the issue number, `docs/art.md`,
+director (`delegate_task`, role `design`, no worktree) using the model table
+in section 2 of `AGENTS.md`, with the issue number, `docs/art.md`,
 the look target on #362, and the newest capture folders. It posts the brief on the issue
 (`gh issue comment <N> -R nnamon/Idlin --body-file -`), signed
 `[art director] <model>`, and reports the comment's URL. A brief says:
@@ -140,22 +151,20 @@ the look target on #362, and the newest capture folders. It posts the brief on t
 - what must not change;
 - whether the change is meant to bring the landing or the deck to finished
   quality, or is a narrow fix (step 7 judges the two differently);
-- which frames the capture must contain, and what the art director will look
-  for in them at sign-off.
+- which live frames the capture must contain, and what the art director will
+  look for in them at sign-off.
 
 It is short: a builder should be able to hold it in mind while drawing. If the
 issue needs something the bible does not cover, the art director says so in
 the brief and opens a pull request against `docs/art.md`; the builder works
 to the brief meanwhile. The art director counts as one of the three reviewers
-or judges. If Mythos cannot be reached, Codex `gpt-6.2-sol` or a fresh Opus
-5.5 child at effort `high` writes the brief from `docs/art.md`; if none can
-be reached, the issue waits and the slot takes other work.
+or judges. If neither model set can supply the brief, the issue waits and
+the slot takes other work.
 
-Start the builder: one `delegate_task` child on Opus 5.5 with
-`isolation: "worktree"`, at effort `high` for hard simulation or renderer
-work and `medium` for everything else, as the table in section 2 of
-`AGENTS.md` says. The builder's brief gives the issue number, the docs to
-read (`docs/art.md` and the art brief for a `look` issue), the files the
+Start the builder with `delegate_task` and `isolation: "worktree"`. Use the
+model and effort from section 2 of `AGENTS.md`. Give the builder the issue
+number, the docs to read (`docs/art.md` and the art brief for a `look` issue),
+the files the
 change is likely to touch, what the other running builders are working on
 (so it stays out of their files), and steps 4 and 5 of this procedure, plus
 step 7 for a `look` issue. A brief for hard work also names the engineering
@@ -228,7 +237,9 @@ builder: on the existing branch if it has commits, or from a clean
   size under `IDLIN_LONG=1`, as section 6 says.
 - For a visible change, run the capture, open the frames and look at them. Fix
   what looks wrong before anyone else sees it. Check for a running capture
-  first, as section 1 of `AGENTS.md` says.
+  first, as section 1 of `AGENTS.md` says. For a `look` issue, capture the
+  named landing or deck scene from a real run. Add sheets or lookdev frames
+  if they help show the work.
 
 ## 5. Pull request (builder)
 
@@ -266,11 +277,9 @@ left alone; if `main` moves under it, step 8 says what happens.
 
 Start the reviewer (`delegate_task`, role `review`, `isolation: "worktree"`
 so that it never switches the shared checkout) with this brief, filled in. The
-reviewer is a fresh child that did not build the change: Opus 5.5 at effort
-`medium` for docs and ordinary code, or Codex `gpt-6.2-sol` (reasoning
-effort `high`) while its usage limits allow. For a change to determinism or
-saving, or a large simulation change, the conductor picks Mythos 5.2 and
-says so in the brief. This review is the pull request's one code gate.
+reviewer is a fresh child that did not build the change. Use the model and
+effort from section 2 of `AGENTS.md` for the kind of change and name the
+model in the brief. This review is the pull request's one code gate.
 
 > You are reviewing pull request #P in this repository. Your job is to refute
 > the claim that the change is correct, complete and well made. Read
@@ -370,21 +379,23 @@ new review of the fix. If the same kind of finding keeps returning, have the
 cause fixed in one place.
 
 If the chosen reviewer is out of quota or cannot be reached, give the same
-brief to another of the three (a fresh Opus 5.5 child, Codex or Mythos). Note
-in the triage comment which model reviewed. If none of them can be reached,
-follow section 5 of `AGENTS.md`: leave the pull request open and say why.
+brief to a fresh child from the other model set. Note in the triage comment
+which model reviewed. If neither set can supply a reviewer, follow section 5
+of `AGENTS.md`: leave the pull request open and say why.
 
 A reviewer with no activity for 90 minutes (no comment, and nothing visible
 happening in its thread: no message, no command run) is stopped with
-`task_cancel`, and the review goes to another of the three with the same
-brief. When all three have stalled or are out, no reviewer is reachable.
+`task_cancel`, and the review goes to the other model set with the same
+brief if that set has yet to be tried.
 
 ## 7. Look pass (visible changes)
 
-The builder takes both captures with the same seed, one at a time and each
-after the check in section 1 of `AGENTS.md`. The branch capture comes from its
-own worktree. The baseline comes from a clean worktree of `origin/main`, so
-that nothing from the branch is in it. From the builder's worktree:
+The builder captures the live scene named in the issue from a real run on
+both branches, even for a sheet-only step. Use the same seed for both, one
+capture at a time, after the check in section 1 of `AGENTS.md`. Use the
+builder's worktree for the branch and a clean worktree of `origin/main` for
+the baseline. Add live frames if the standard review set misses the scene.
+From the builder's worktree:
 
 ```sh
 git fetch origin
@@ -401,25 +412,26 @@ docker compose run --rm capture captures/branch --review --baseline captures/bas
 ```
 
 The builder reports the two capture folders, `captures/base` and
-`captures/branch` in its worktree, to the conductor. That worktree stays until
-the look pass is posted (step 3).
+`captures/branch` in its worktree, to the conductor, with the frames that
+show the change and any supporting sheets. For a sheet-only step, give the
+art director the sheet as well as the live captures. That worktree stays
+until the look pass is posted (step 3).
 
-The conductor starts the art director (`delegate_task`, role `design`,
-Mythos 5.2 at effort `medium`; if Mythos cannot be reached, Codex
-`gpt-6.2-sol` or a fresh Opus 5.5 child at effort `high`; no worktree, since
-it reads the capture folders, which are not committed) with the two capture
-folders, `docs/watch-rubric.md`, `docs/art.md`, the issue number and the pull
-request number. It reads the issue and its own brief there. It need not read
-the diff. An art director with no activity for 60 minutes is stopped with
-`task_cancel` and the pass goes to the next of those with the same folders;
-when all three have stalled or are out, no art director is reachable.
+The conductor starts the art director (`delegate_task`, role `design`, no
+worktree) using the model table in section 2 of `AGENTS.md`. Give it the two
+capture folders, `docs/watch-rubric.md`, `docs/art.md`, the issue number and
+the pull request number. It reads the issue and its own brief there. It
+need not read the diff. If the art director has no activity for 60 minutes,
+stop it with `task_cancel` and try the other set with the same folders if
+that set has yet to be tried.
 
 It looks once per pull request and posts one comment on it
 (`gh pr comment <P> -R nnamon/Idlin --body-file -`), signed
 `[art director] <model>`, and reports the comment's URL. It opens the
-branch's frames at full size, 1920 wide, by day and at night, and the
+live viewer frames at full size, 1920 wide, by day and at night, and the
 comment gives, in this order:
 
+- where the change shows in the live scene, or that it is absent there;
 - any hard fail from `docs/watch-rubric.md`;
 - the comparison with `main`: better, the same or worse, and where;
 - the comparison with the look target on #362: for what the change draws
@@ -436,9 +448,12 @@ comment gives, in this order:
   the picture;
 - a last line of `ART-OK` or `ART-REDO`.
 
-`ART-REDO` is for a hard item missed in what the issue set out to draw, and
-for a "no" to the finish question when the art brief says the change is
-meant to bring the landing or the deck to finished quality. A narrow fix-now
+Use `ART-REDO` if the change is absent from the live viewer, unless the
+issue meets the sheet-only rule in step 3. For a sheet-only step, judge the
+sheet for the work it set out to draw and name the follow-up that puts it
+live. Also use `ART-REDO` for a hard item missed in what the issue set out
+to draw, or for a "no" to the finish question when the art brief says the
+change is meant to bring the landing or the deck to finished quality. A narrow fix-now
 pull request is judged only against what it set out to fix, and a "no" to
 the finish question there does not hold it. Something rough that the change
 did not touch is not a reason; the art director files it as its own `look`
@@ -481,6 +496,13 @@ for the landing, which sets whether look work goes ahead of new slice pieces
 (section 3 of `AGENTS.md`, item 5).
 
 ## 8. Merge
+
+Before merging a `look` pull request, the conductor opens the branch's live
+capture and checks that the change shows in the scene the operator would
+see in the live viewer. For a sheet-only step, check the first line of the
+issue and confirm the named follow-up is `ready`, depends on the sheet-only
+issue and comes first among queue items 5 and 6 once the sheet-only issue
+closes.
 
 When every gate in section 5 of `AGENTS.md` holds, merge the branch as one
 commit. GitHub's squash and rebase methods rewrite the commit and stamp one of
@@ -606,8 +628,10 @@ anything else in the queue.
 ## 10. Report
 
 The work-cycle thread gets one short line per merge: the issue, the pull
-request link and what merged. A pull request that is stuck gets one line
-saying why, when it gets stuck. Nothing else is reported per cycle.
+request link and what merged. For a `look` merge, say what changed in the
+live viewer. For a sheet-only step, name the sheet and the issue that puts
+it live. A pull request that is stuck gets one line saying why, when it gets
+stuck. Nothing else is reported per cycle.
 
 When a milestone closes, the conductor posts a fuller report, in at most
 twenty lines: what the milestone shipped, its exit check and the closing

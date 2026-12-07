@@ -169,8 +169,8 @@ A check applies once the thing it measures exists.
 
 ## The judge
 
-- A fresh Mythos 5.2 agent (if Mythos cannot be reached, Codex `gpt-6.2-sol`
-  or a fresh Opus 5.5 at effort `high`) that did not build what it judges.
+- Use a fresh child from the model table in section 2 of
+  [AGENTS.md](../AGENTS.md). It must have had no part in the build.
   The watch judge gets the captures, the metrics and this page, and nothing
   about the changes. The art director, judging a pull request, also has the
   issue and its own brief.
@@ -186,11 +186,10 @@ A check applies once the thing it measures exists.
   target on [#362](https://github.com/nnamon/Idlin/issues/362) for what the
   target shows. All of it goes in its look pass on the pull request, signed
   `[art director] <model>`.
-- A milestone's closing review adds a second judge from another model family
-  (Codex `gpt-6.2-sol`). For each dimension the lower of the two scores
-  stands, and a hard fail from either stands. If Codex already judged because
-  Mythos was out, or the second judge cannot be reached, the review goes ahead
-  with one judge and the closing comment says so.
+- A milestone's closing review adds a second watch judge from the other
+  model set. For each dimension the lower of the two scores stands, and a
+  hard fail from either stands. If only one set can supply a judge, the
+  review goes ahead with one judge and the closing comment says so.
 
 ## How the verdict is used
 
