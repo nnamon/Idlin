@@ -68,6 +68,8 @@ const BEASTS = campMonsters();
 const STILL = compileBots({ still: 'otherwise as "stand" -> wait(100)' });
 const CONTENT = { ...PROGRAMS, ...BEASTS.programs, ...STILL };
 const city = (seed = 1): World => createCity(seed, CONTENT, BEASTS.kinds);
+// The long sweep: more seeds and more ticks than the gate has time for.
+const LONG = process.env.IDLIN_LONG === "1";
 
 /** Steps the world until its tick is `tick`, applying `inputs` at the tick each is keyed by. */
 function runTo(
@@ -298,76 +300,141 @@ describe("the deck and the landing", () => {
   // margin 0; 9 and 19 have four. The pinned seed was 5; it is 12.
   // Under IDLIN_LONG=1 this runs city seeds 1 to 12 and checks that a third
   // stops by two others only where none of them can reach a tile with room.
-  const LONG = process.env.IDLIN_LONG === "1";
   const PINNED = 12;
   const seeds = LONG ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [PINNED];
-  it.each(seeds.flatMap((seed) => ["", "0"].map((margin) => [seed, margin] as const)))(
-    "has no more than two citizens with no walk left on a tile, deck or ground, unless monsters shut them in, through a cycle with a full deck and a landing's packs (city seed %i, margin %j)",
-    (seed, margin) => {
-      const world = city(seed);
-      // 100 come aboard at once, and the other 50 one every 7 ticks while the
-      // first are walking about the deck.
-      const crowd = joins(BERTHS);
-      const orders = (people: Input[]): Input[] =>
-        people.flatMap((p) =>
-          margin === "" || p.type !== "join"
-            ? [p]
-            : [p, { type: "param" as const, account: p.account, name: "margin", value: margin }],
-        );
-      step(world, orders(crowd.slice(0, 100)));
-      let next = 100;
-      // Through the transit, the landing, the lift and into the next landing.
-      const end = CYCLE_TICKS + LEGS_PLANT + 600;
-      let most = 0;
-      let worst = -1;
-      // Citizens on a ground tile and not mid-step, walk or no walk. Those
-      // held up with a walk left, most of them behind a monster on their
-      // next tile, queue two to a tile and make way for each other (#472),
-      // but now and then three or four are on one tile not stepping. This
-      // keeps that from getting worse unseen. On city seed 3, when the first
-      // city's small landing was 52 by 29, it was 13 at both margins without
-      // #460 and 11 without #472. On city seed 5 it was 5 at both margins,
-      // with or without #522. On city seed 12 it is 5 at both margins.
-      let waiting = 0;
-      // Tiles with more than two citizens with no walk left on the last
-      // tick, and the ticks on which a third stopped by two with room to go.
-      let piled = new Set<number>();
-      const loose: number[] = [];
-      while (world.tick < end) {
-        const join = world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [];
-        step(world, orders(join));
-        const perTile = new Map<number, Actor[]>();
-        const onGround = new Map<number, number>();
-        for (const a of world.actors) {
-          if (a.kind !== ADVENTURER || a.moveTicksLeft > 0) continue;
-          const tile = tileAt(world.atlas, a.x, a.y);
-          if (world.atlas.floor[tile] !== 1) {
-            const n = (onGround.get(tile) ?? 0) + 1;
-            onGround.set(tile, n);
-            waiting = Math.max(waiting, n);
-          }
-          if (a.path.length > 0) continue;
-          // The deck's tiles and, on a landing, the ground's, where citizens
-          // walking into a pack in a narrow way are held up by it (#460).
-          const here = perTile.get(tile) ?? [];
-          here.push(a);
-          perTile.set(tile, here);
-          if (here.length > most) [most, worst] = [here.length, world.tick];
+  // Through the transit, the landing, the lift and 600 ticks into the next
+  // landing.
+  const END = CYCLE_TICKS + LEGS_PLANT + 600;
+  // Before the sighting lift_eta reads 9999, and Deckhand compares it with
+  // margin * 10 + way_home (+ 8 tiles' walk to a pack or den). That comes out
+  // the same at either margin unless a citizen has no way home (way_home
+  // 9999) or one over 8,800 ticks long. On city seeds 1 to 12 none has, so
+  // the citizens make the same moves at either margin until then. One run at
+  // the default margin goes to the sighting, in parts so that no one test
+  // holds the whole landing, and each margin carries on from a snapshot of it
+  // there, margin 0 by setting the param on every citizen.
+  // On city seeds 1 to 12, that makes the same moves on every tick to the
+  // end as a run whose citizens were given !margin 0 as they joined; the two
+  // differ only in the token the command cost.
+  const PARTS = [2400, 3600, SIGHTING];
+  const crowd = joins(BERTHS);
+
+  interface Crowd {
+    world: World;
+    /** The next of `crowd` to join. */
+    next: number;
+    most: number;
+    worst: number;
+    // Citizens on a ground tile and not mid-step, walk or no walk. Those held
+    // up with a walk left, most of them behind a monster on their next tile,
+    // queue two to a tile and make way for each other (#472), but now and
+    // then three or four are on one tile not stepping. This keeps that from
+    // getting worse unseen. On city seed 3, when the first city's small
+    // landing was 52 by 29, it was 13 at both margins without #460 and 11
+    // without #472. On city seed 5 it was 5 at both margins, with or without
+    // #522. On city seed 12 it is 5 at both margins.
+    waiting: number;
+    /** Tiles with more than two citizens with no walk left on the last tick. */
+    piled: Set<number>;
+    /** The ticks on which a third stopped by two with room to go. */
+    loose: number[];
+  }
+
+  /** Runs `c` to `tick`, counting as it goes. */
+  function crowdTo(c: Crowd, tick: number): void {
+    const { world } = c;
+    while (world.tick < tick) {
+      // The other 50 join one every 7 ticks while the first are walking
+      // about the deck.
+      step(world, world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(c.next, ++c.next) : []);
+      const perTile = new Map<number, Actor[]>();
+      const onGround = new Map<number, number>();
+      for (const a of world.actors) {
+        if (a.kind !== ADVENTURER || a.moveTicksLeft > 0) continue;
+        const tile = tileAt(world.atlas, a.x, a.y);
+        if (world.atlas.floor[tile] !== 1) {
+          const n = (onGround.get(tile) ?? 0) + 1;
+          onGround.set(tile, n);
+          c.waiting = Math.max(c.waiting, n);
         }
-        const over = new Set<number>();
-        for (const [tile, here] of perTile) {
-          if (here.length <= 2) continue;
-          over.add(tile);
-          if (!piled.has(tile) && here.some((a) => wayToRoom(world, a).length > 0))
-            loose.push(world.tick);
-        }
-        piled = over;
+        if (a.path.length > 0) continue;
+        // The deck's tiles and, on a landing, the ground's, where citizens
+        // walking into a pack in a narrow way are held up by it (#460).
+        const here = perTile.get(tile) ?? [];
+        here.push(a);
+        perTile.set(tile, here);
+        if (here.length > c.most) [c.most, c.worst] = [here.length, world.tick];
       }
-      expect(world.actors.filter((a) => a.kind === ADVENTURER)).toHaveLength(BERTHS);
-      expect(loose).toEqual([]);
-      if (seed !== PINNED) return;
-      expect({ most, worst: most > 2 ? worst : -1 }).toEqual({ most: 2, worst: -1 });
-      expect(waiting).toBe(5);
+      const over = new Set<number>();
+      for (const [tile, here] of perTile) {
+        if (here.length <= 2) continue;
+        over.add(tile);
+        if (!c.piled.has(tile) && here.some((a) => wayToRoom(world, a).length > 0))
+          c.loose.push(world.tick);
+      }
+      c.piled = over;
+    }
+  }
+
+  // The run both margins share, for one seed at a time.
+  let shared: { seed: number; crowd: Crowd } | undefined;
+  const ends = new Map<string, string>();
+  function sharedTo(seed: number, tick: number): Crowd {
+    if (shared?.seed !== seed) {
+      const world = city(seed);
+      // 100 come aboard at once.
+      step(world, crowd.slice(0, 100));
+      const fresh = { world, next: 100, most: 0, worst: -1, waiting: 0, piled: new Set<number>() };
+      shared = { seed, crowd: { ...fresh, loose: [] } };
+    }
+    crowdTo(shared.crowd, tick);
+    return shared.crowd;
+  }
+
+  describe.each(seeds)(
+    "through a cycle with a full deck and a landing's packs (city seed %i)",
+    (seed) => {
+      it.each(PARTS)(
+        "has no more than two citizens with no walk left on a tile, deck or ground, unless monsters shut them in, to tick %i at either margin",
+        (tick) => {
+          expect(sharedTo(seed, tick).loose).toEqual([]);
+        },
+      );
+
+      it.each(["", "0"])(
+        "has no more than two citizens with no walk left on a tile, deck or ground, unless monsters shut them in, from the sighting on (margin %j)",
+        (margin) => {
+          const at = sharedTo(seed, SIGHTING);
+          const c: Crowd = {
+            ...at,
+            world: restore(snapshot(at.world), null, CONTENT, BEASTS.kinds),
+            piled: new Set(at.piled),
+            loose: [...at.loose],
+          };
+          if (margin !== "") {
+            const params = c.world.programs.deckhand?.params ?? [];
+            const index = params.findIndex((p) => p.name === "margin");
+            expect(index).toBeGreaterThanOrEqual(0);
+            for (const a of c.world.actors)
+              if (a.kind === ADVENTURER) a.params[index] = Number(margin);
+          }
+          crowdTo(c, END);
+          // The margins part after the sighting on every seed checked, so the
+          // same world at the end would mean margin 0 never took.
+          const hash = hashWorld(c.world);
+          const other = ends.get(`${seed}/${margin === "" ? "0" : ""}`);
+          if (other !== undefined) expect(hash).not.toBe(other);
+          ends.set(`${seed}/${margin}`, hash);
+          expect(c.world.actors.filter((a) => a.kind === ADVENTURER)).toHaveLength(BERTHS);
+          expect(c.loose).toEqual([]);
+          if (seed !== PINNED) return;
+          expect({ most: c.most, worst: c.most > 2 ? c.worst : -1 }).toEqual({
+            most: 2,
+            worst: -1,
+          });
+          expect(c.waiting).toBe(5);
+        },
+      );
     },
   );
 });
@@ -514,10 +581,22 @@ describe("the break and lift-off", () => {
   });
 
   it("plants the next landing at 3:00 of the next cycle after a lift at any tick of the siege", () => {
-    for (let after = 0; after < HELD_SIEGE; after += 97) {
-      const world = city(after);
-      hold(cycleOf(world));
-      const breakTick = siegeAt(cycleOf(world)) + after;
+    // One held city runs to the tick before the siege, and each lift is run
+    // from a snapshot of it there. The gate takes the siege's first and last
+    // ticks and the three round a lift at 13:00; IDLIN_LONG=1 takes every
+    // 97th tick of the siege.
+    const held = city();
+    hold(cycleOf(held));
+    const siege = siegeAt(cycleOf(held));
+    runTo(held, siege - 1);
+    const saved = snapshot(held);
+    const atThirteen = CYCLE_TICKS - LIFT_TICKS - siege;
+    const afters = LONG
+      ? Array.from({ length: Math.ceil(HELD_SIEGE / 97) }, (_, i) => i * 97)
+      : [0, atThirteen - 1, atThirteen, atThirteen + 1, HELD_SIEGE - 1];
+    for (const after of afters) {
+      const world = restore(saved, null, CONTENT, BEASTS.kinds);
+      const breakTick = siege + after;
       runTo(world, breakTick, new Map([[breakTick - 1, [{ type: "break" }]]]));
       expect(cycleOf(world).broke).toBe(breakTick);
       const lift = breakTick + LIFT_TICKS;
@@ -530,8 +609,8 @@ describe("the break and lift-off", () => {
       // The transit after a lift is 3:00 at the least.
       expect(world.tick - lift).toBeGreaterThanOrEqual(LEGS_PLANT);
     }
-    // Sixteen worlds to the next legs-plant: 16 to 20 s on a usual runner
-    // and over 35 s on a slow one.
+    // The 25 lifts of IDLIN_LONG=1 take about four times as long as the
+    // gate's five.
   }, 60_000);
 
   it("hauls aboard whoever is outside at lift-off, and leaves monsters, blows and flags behind", () => {
