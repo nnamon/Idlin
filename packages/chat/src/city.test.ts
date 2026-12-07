@@ -13,11 +13,15 @@ import {
   hashWorld,
   hold,
   type Input,
+  RAMP_DOWN,
   restore,
+  SCOUTS,
   snapshot,
   step,
 } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
+import { terrainOf } from "../../sim/src/atlas.ts";
+import { onDeck } from "../../sim/src/posts.ts";
 import { shippedPrograms } from "../../sim/src/testing.ts";
 import { Chat } from "./chat.ts";
 import { parseCrowd } from "./crowd.ts";
@@ -28,6 +32,39 @@ const CROWD = parseCrowd(
 );
 /** Where each cycle's break is put, in ticks from its 0:00: 11:00, 12:50 and 14:20. */
 const BREAKS = [6600, 7700, 8600];
+
+it("keeps admitting citizens through the ramp in the seed 1 crowd-150 replay", () => {
+  const world = createCity(1, PROGRAMS);
+  const chat = new Chat({ crowd: CROWD, start: world.tick });
+  const firstDeparture = new Map<number, number>();
+  let mostSharing = 0;
+  let mostLeaving = 0;
+  while (world.tick < SCOUTS) {
+    step(world, chat.take(world.tick));
+    if (world.tick < RAMP_DOWN) continue;
+    const steps = new Map<string, number>();
+    let leaving = 0;
+    for (const actor of world.actors) {
+      if (actor.kind !== ADVENTURER || actor.moveTicksLeft === 0) continue;
+      const { x, y, fromX, fromY, moveTicksLeft, id } = actor;
+      const from = terrainOf(world.atlas, fromX, fromY);
+      const to = terrainOf(world.atlas, x, y);
+      if (from !== "ramp" && to !== "ramp") continue;
+      if (onDeck(world, fromX, fromY) && !firstDeparture.has(id)) {
+        firstDeparture.set(id, world.tick);
+        leaving++;
+      }
+      const key = `${fromX},${fromY}:${x},${y}:${moveTicksLeft}`;
+      const count = (steps.get(key) ?? 0) + 1;
+      steps.set(key, count);
+      mostSharing = Math.max(mostSharing, count);
+    }
+    mostLeaving = Math.max(mostLeaving, leaving);
+  }
+  expect(mostSharing).toBeLessThanOrEqual(2);
+  expect(mostLeaving).toBeLessThanOrEqual(3);
+  expect(firstDeparture.size).toBeGreaterThanOrEqual(125);
+}, 30_000);
 
 describe("three cycles of the city with the 150-chatter crowd", () => {
   it("lifts 300 ticks after each break and plants 1,800 ticks after each next 0:00", () => {

@@ -371,15 +371,16 @@ describe("the live viewer", () => {
   it("keeps the returning wide column off a citizen crossing it", () => {
     for (const tick of CROSSING_TICKS) {
       const { probe, words } = at(tick);
-      const tag = probe.tags.find((label) => label.column && label.name === "pixel_pete");
-      expect(tag, `tick ${tick}`).toBeDefined();
-      if (!tag) continue;
-      expect(words.get(tag.name)).toBe(1);
-      const [x0, y0, x1, y1] = tagBox(tag.cx, tag.base, tag.w, tag.size);
-      for (const person of probe.landing?.citizens ?? []) {
-        if (!person.outside) continue;
-        const [a, b, c, d] = person.box as [number, number, number, number];
-        expect(x0 < c && x1 > a && y0 < d && y1 > b, `tick ${tick}`).toBe(false);
+      const column = probe.tags.filter((label) => label.column);
+      expect(column.length, `tick ${tick}`).toBeGreaterThan(0);
+      for (const tag of column) {
+        expect(words.get(tag.name)).toBe(1);
+        const [x0, y0, x1, y1] = tagBox(tag.cx, tag.base, tag.w, tag.size);
+        for (const person of probe.landing?.citizens ?? []) {
+          if (!person.outside) continue;
+          const [a, b, c, d] = person.box as [number, number, number, number];
+          expect(x0 < c && x1 > a && y0 < d && y1 > b, `${tag.name} at tick ${tick}`).toBe(false);
+        }
       }
     }
   });

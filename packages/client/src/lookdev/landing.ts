@@ -1771,10 +1771,16 @@ export function landingScene(s: Stage): LandingScene {
     // ---- Everything that stands, sorted by its feet.
     // What stands on the map does not move: each is drawn once for a camera and kept.
     const mapKey = [idOf(s.land), idOf(r ?? SHOWN), v.ox, v.oy, v.T, strength];
-    const items = standingItems(d, s.land, v, r ?? undefined, (p) => {
-      const ch = feed.chests.find((c) => Math.hypot(c.x - p.x, c.y - p.y) < 2);
-      return ch ? clamp((t - ch.at) / 0.4) : 0;
-    })
+    const items: (Standing & { clearingRamp?: boolean })[] = standingItems(
+      d,
+      s.land,
+      v,
+      r ?? undefined,
+      (p) => {
+        const ch = feed.chests.find((c) => Math.hypot(c.x - p.x, c.y - p.y) < 2);
+        return ch ? clamp((t - ch.at) / 0.4) : 0;
+      },
+    )
       .map((it, k) => {
         const still = it.still;
         if (!still) return it;
@@ -1785,9 +1791,10 @@ export function landingScene(s: Stage): LandingScene {
     if (s.siege) items.push(...s.siege.items(d, f, t));
     let hull: number[] = [];
     const city = s.city(t);
+    const cityDepth = s.land.city.y + 2.5 * (s.cityScale ?? 1);
     items.push({
       x: Number.NaN,
-      y: s.land.city.y + 2.5 * (s.cityScale ?? 1),
+      y: cityDepth,
       draw: () => {
         const drawn = drawTopCity(d, {
           ...city,
@@ -1804,9 +1811,13 @@ export function landingScene(s: Stage): LandingScene {
     const starts = new Map<number, number>();
     for (const o of m.out) {
       const plan = o.c;
+      // Keep the descent and the first step away from the ramp above the deck crowd.
+      const { descendingRamp, clearingRamp } = o.body;
+      const depth = descendingRamp || clearingRamp ? Math.max(cityDepth, o.body.y) : o.body.y;
       items.push({
         x: o.body.x,
-        y: o.body.y,
+        y: depth,
+        clearingRamp: clearingRamp === true,
         draw: () => {
           starts.set(o.i, marks.length);
           const k = shown(o.body.x, o.body.y);
@@ -1825,7 +1836,7 @@ export function landingScene(s: Stage): LandingScene {
           if (raise) drawRaised(d, s, f, o.art, o.x, o.y, raise, t);
           drawLiveCitizen(d, plan.look, o.art, o.x, o.y, f.size);
           d.strength = strength;
-          if (o.body.y < s.land.city.y + 2.5) behind.push(o.i);
+          if (depth < cityDepth) behind.push(o.i);
         },
       });
     }
@@ -2040,7 +2051,8 @@ export function landingScene(s: Stage): LandingScene {
       if (t < dt.t || t >= dt.t + 0.1) continue;
       items.push({ x: dt.x, y: dt.y, draw: () => drawDust(d, f.sx(dt.x), f.sy(dt.y), dt.seed) });
     }
-    items.sort((a, b) => a.y - b.y);
+    // At the ramp, draw a citizen clearing the foot over one still descending.
+    items.sort((a, b) => a.y - b.y || Number(!!a.clearingRamp) - Number(!!b.clearingRamp));
     for (const item of items) {
       item.draw();
       for (const box of item.covers?.() ?? []) marks.push({ kind: "body", box, ellipse: false });

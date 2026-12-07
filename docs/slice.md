@@ -1617,6 +1617,12 @@ comes back with the time to lift-off.
 | **6. The break** | at strength 0           | Every lamp still lit goes out at once and the heap falls inward. The black takes the yard. What is left of the siege goes for the ramp, and the last citizens run in.                                                                                                                                                                     | `!guard` stands at the ramp's foot until 5 seconds before the lift. Holding it is what keeps the ramp open for everyone still coming in.                                                                                                                                                   | Already aboard, at the rail.                                                                                                                                                                                      | kills at the ramp's foot; everyone who came in after the break                                                                               |
 | **7. Lift-off**  | 30 s after the break    | Winch lines haul the stragglers up as the frame closes. The log shows the tally over 20 s.                                                                                                                                                                                                                                                |                                                                                                                                                                                                                                                                                            |                                                                                                                                                                                                                   | the tally: most brought home, most ore dug, best item opened, most got up, most siege kills, each citizen left on the winch and what it lost |
 
+On the first walk out, a departure gives the walker time to cross the ramp
+and take the step onto the ground. After that, citizens use the lanes that
+have room, even if others are still moving at the foot. Beyond the ramp,
+citizens can take a short way round to give each other room. At the sighting,
+they go back to the ordinary passing rules.
+
 ## 3. The loot loop
 
 ### 3.1 Items

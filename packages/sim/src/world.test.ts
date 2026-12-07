@@ -147,10 +147,11 @@ describe("world", () => {
     // with none of its own, its walk to a pack or den is counted round walls
     // and water (two new calls in the program table), and a full bag goes
     // home ahead of a flag's work. Blows that land in one tick all landing
-    // before anyone is knocked back leaves this run as it was.
-    // Equipped loot (#688) adds the three slot fields to the hash. Hashed
-    // without them it is 3cf323802c9be91d still.
-    expect(hashWorld(run(city, 4000))).toBe("35ea0db0dc5f376d");
+    // before anyone is knocked back leaves this run as it was. Equipped loot
+    // (#688) adds three slot fields to the hash, making it 35ea0db0dc5f376d.
+    // At tick 2022 Birch waits at the ramp while Fen steps onto open ground
+    // (#685). The cycle also hashes the most recent departure until the sighting.
+    expect(hashWorld(run(city, 4000))).toBe("d62dbb36def1ddb7");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

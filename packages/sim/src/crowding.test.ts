@@ -48,13 +48,10 @@ describe("a full deck through a cycle and a landing's packs", () => {
   // there as a third. Where it can still walk somewhere without passing beside
   // a monster, it goes to the nearest tile with room, or failing that to the
   // nearest that fewer than two stop on (#617). Where it cannot, it waits there
-  // until a monster falls or moves. On city seeds 1 to 20 at both margins that
-  // is 11 of the 40 runs. The longest such pile is on seed 16, 23 ticks from
-  // tick 4,517 at both margins; on seed 8 at the default margin it is four on
-  // one tile.
+  // until a monster falls or moves. On seed 16 nobody stops as a third at
+  // either margin after the walk out began leaving gaps (#685).
   //
-  // The gate runs city seeds 8 and 16, which have such piles. Under
-  // IDLIN_LONG=1 it runs seeds 1 to 20.
+  // The gate runs city seeds 8 and 16. Under IDLIN_LONG=1 it runs seeds 1 to 20.
   const PINNED = 16;
   const seeds = LONG ? Array.from({ length: 20 }, (_, i) => i + 1) : [8, PINNED];
   // Through the transit, the landing, the lift and 600 ticks into the next
@@ -188,9 +185,9 @@ describe("a full deck through a cycle and a landing's packs", () => {
         expect(c.most).toBeLessThanOrEqual(4);
         if (seed !== PINNED) return;
         expect({ most: c.most, worst: c.worst, longest: c.longest }).toEqual({
-          most: 3,
-          worst: 4517,
-          longest: 23,
+          most: 2,
+          worst: 2,
+          longest: 0,
         });
         expect(c.waiting).toBeLessThanOrEqual(margin === "" ? 5 : 6);
       },

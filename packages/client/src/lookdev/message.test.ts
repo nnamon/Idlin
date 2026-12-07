@@ -16,8 +16,10 @@ import {
   LEGS_PLANT,
   type Message,
   PACK_KINDS,
+  RAMP_DOWN,
   readMessage,
   step,
+  stepTicks,
   TERRAINS,
   takesOf,
   tickMessage,
@@ -431,6 +433,35 @@ describe("what the feed says besides the fight", () => {
   });
 });
 
+it("draws a departing citizen as a walker at the start of the ramp step", () => {
+  const world = createCity(1, programs, monsters.kinds);
+  step(world, [{ type: "spawn", name: "goofguy", program: "deckhand", x: 6, y: 0 }]);
+  while (world.tick < RAMP_DOWN) step(world);
+  const citizen = world.actors.find((a) => a.name === "goofguy");
+  if (!citizen) throw new Error("citizen needed");
+  Object.assign(citizen, {
+    x: 6,
+    y: -1,
+    fromX: 6,
+    fromY: 0,
+    moveTicksLeft: stepTicks(world, citizen),
+  });
+
+  const feed = new MessageFeed();
+  feed.deckSpot = () => [2, 3, 4];
+  const time = world.tick / 10;
+  feed.take(readMessage(viewerMessage(world, []), null, programs, monsters.kinds), time);
+
+  expect(feed.aboard(time).some((a) => a.id === citizen.id)).toBe(false);
+  expect(feed.citizen(citizen.id, time)?.body).toMatchObject({
+    x: 2,
+    y: 3,
+    z: 4,
+    descendingRamp: true,
+    act: ACT.walk,
+  });
+});
+
 describe("how awake each monster is drawn, and its pack", () => {
   /** The first city set down with three citizens aboard, its ramp not down yet. */
   function setDown() {
@@ -548,11 +579,14 @@ describe("how awake each monster is drawn, and its pack", () => {
     advance(2073);
     expect.soft(drawing(150), "asleep at tick 2073").toEqual(before);
     expect.soft(drawing(149), "neighbours at tick 2073").not.toEqual(drawing(150));
-    advance(2074);
+    // With room at the ramp, the first citizen reaches this brute later.
+    advance(2186);
+    expect(drawing(150), "asleep at tick 2186").toEqual(before);
+    advance(2187);
     expect(drawing(150)).toEqual({ ...before, pose: "headUp", face: 1 });
 
     advance(3081);
-    expect(drawing(270), "neighbours at tick 3081").not.toEqual(drawing(271));
+    expect(drawing(394), "neighbours at tick 3081").not.toEqual(drawing(395));
   });
 
   it("draws a swarm as its ten fodder grouped with the pack monster that leads it", () => {

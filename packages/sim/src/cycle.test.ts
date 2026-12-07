@@ -41,6 +41,7 @@ import { AROUND } from "./laying.ts";
 import { placeConstants } from "./map.ts";
 import { liftEta, NOT_SIGHTED } from "./orders.ts";
 import { pocketsAt } from "./packs.ts";
+import { headOf, onDeck } from "./posts.ts";
 import { createRng } from "./rng.ts";
 import { compileBots } from "./tactics.ts";
 import { botSources, CROWDS, campMonsters, crewCity, shippedPrograms } from "./testing.ts";
@@ -223,6 +224,138 @@ describe("the deck and the landing", () => {
     expect(joined(landing, hold)).toBe(false);
     expect(joined(world.atlas, hold)).toBe(true);
     expect(beat(world)?.beat).toBe("peace");
+  });
+
+  it("gives two citizens leaving the same deck tile separate footing through the ramp", () => {
+    const programs = {
+      ...CONTENT,
+      ...compileBots({
+        west: "when distance(5, -6) > 0 -> walk_to(5, -6)\notherwise -> wait(100)",
+        east: "when distance(7, -6) > 0 -> walk_to(7, -6)\notherwise -> wait(100)",
+      }),
+    };
+    const world = createCity(1, programs, BEASTS.kinds);
+    const head = headOf(cycleOf(world));
+    step(world, [
+      { type: "spawn", name: "West", program: "west", ...head },
+      { type: "spawn", name: "East", program: "east", x: head.x - 1, y: head.y },
+    ]);
+    const [west, east] = world.actors;
+    if (!west || !east) throw new Error("Two walkers needed");
+    runTo(world, RAMP_DOWN - 1);
+    // Two seats share this tile on the deck. Both citizens are ready for the ramp.
+    for (const actor of [west, east]) {
+      Object.assign(actor, head, {
+        fromX: head.x,
+        fromY: head.y,
+        path: [],
+        moveTicksLeft: 0,
+        wait: 0,
+      });
+    }
+    let resumed: World | undefined;
+    let crossing = false;
+    while (world.tick < RAMP_DOWN + 60) {
+      step(world);
+      if (resumed) {
+        step(resumed);
+        expect(hashWorld(resumed)).toBe(hashWorld(world));
+      }
+      if (onDeck(world, west.x, west.y) && onDeck(world, east.x, east.y)) continue;
+      expect([west.x, west.y]).not.toEqual([east.x, east.y]);
+      if (west.moveTicksLeft > 0 && east.moveTicksLeft > 0) {
+        expect([west.fromX, west.fromY, west.x, west.y]).not.toEqual([
+          east.x,
+          east.y,
+          east.fromX,
+          east.fromY,
+        ]);
+      }
+      if (
+        !crossing &&
+        west.moveTicksLeft > 0 &&
+        terrainOf(world.atlas, west.x, west.y) === "ramp"
+      ) {
+        crossing = true;
+        resumed = restore(snapshot(world), null, programs, BEASTS.kinds);
+      }
+    }
+    expect(crossing).toBe(true);
+    expect([west.x, west.y, east.x, east.y]).toEqual([5, -6, 7, -6]);
+  });
+
+  it("walks past two stationary citizens on a ramp tile with room beyond", () => {
+    const programs = {
+      ...CONTENT,
+      ...compileBots({ stay: "otherwise -> wait(100)" }),
+    };
+    const world = createCity(1, programs, BEASTS.kinds);
+    step(world, [
+      { type: "spawn", name: "Walker", program: "stay", x: 6, y: 0 },
+      { type: "spawn", name: "West", program: "stay", x: 5, y: 0 },
+      { type: "spawn", name: "East", program: "stay", x: 7, y: 0 },
+    ]);
+    runTo(world, RAMP_DOWN + 1);
+    const [walker, west, east] = world.actors;
+    if (!walker || !west || !east) throw new Error("Three citizens needed");
+    for (const actor of [west, east])
+      Object.assign(actor, { x: 6, y: -1, fromX: 6, fromY: -1, moveTicksLeft: 0, path: [] });
+    Object.assign(walker, {
+      x: 6,
+      y: 0,
+      fromX: 6,
+      fromY: 0,
+      moveTicksLeft: 0,
+      path: [1, 2, 3, 4].map((y) => ({ x: 6, y: -y })),
+    });
+
+    runTo(world, RAMP_DOWN + 31);
+    expect([walker.x, walker.y]).toEqual([6, -4]);
+  });
+
+  it("leaves through a clear centre lane while citizens patrol both sides of the ramp", () => {
+    const world = city();
+    step(world, [
+      { type: "spawn", name: "Walker", program: "still", x: 6, y: 0 },
+      { type: "spawn", name: "West", program: "still", x: 5, y: 0 },
+      { type: "spawn", name: "East", program: "still", x: 7, y: 0 },
+    ]);
+    runTo(world, RAMP_DOWN + 1);
+    const [walker, west, east] = world.actors;
+    if (!walker || !west || !east) throw new Error("Three citizens needed");
+    Object.assign(walker, {
+      x: 6,
+      y: 0,
+      fromX: 6,
+      fromY: 0,
+      moveTicksLeft: 0,
+      path: [1, 2, 3, 4, 5].map((y) => ({ x: 6, y: -y })),
+    });
+    // Keep both patrols moving for the whole check, two ticks out of phase.
+    for (const [actor, x, delay] of [
+      [west, 5, 0],
+      [east, 7, 2],
+    ] as const) {
+      Object.assign(actor, {
+        x,
+        y: -2,
+        fromX: x,
+        fromY: delay ? -3 : -2,
+        moveTicksLeft: delay,
+        path: Array.from({ length: 12 }, (_, i) => ({ x, y: i % 2 === 0 ? -3 : -2 })),
+      });
+    }
+
+    let firstStep = 0;
+    while (world.tick < RAMP_DOWN + 35) {
+      step(world);
+      expect([west.x, east.x]).toEqual([5, 7]);
+      if (!firstStep && walker.y < 0) firstStep = world.tick;
+    }
+    expect(west.path.length).toBeLessThan(6);
+    expect(east.path.length).toBeLessThan(6);
+    expect(firstStep).toBe(RAMP_DOWN + 2);
+    expect([walker.x, walker.y]).toEqual([6, -5]);
   });
 
   it("joins every walkable tile to the hold with the ramp down, on every size and biome", () => {

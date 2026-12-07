@@ -711,26 +711,27 @@ export class MessageFeed implements Feed {
     return Math.min(1, (length - a.moveTicksLeft + into) / length);
   }
 
-  /**
-   * How far down from the deck a citizen is at `t`, in steps: 0 on the deck, RAMP_STEPS on the
-   * ground, and between those on the ramp or stepping onto it or off it.
-   */
-  private downOf(world: World, a: Actor, t: number): number {
-    const depth = (x: number, y: number): number => {
-      const ground = (dx: number, dy: number) => terrainOf(world.atlas, x + dx, y + dy) as Terrain;
-      const here = ground(0, 0);
-      if (here !== "ramp") return ABOARD.has(here) ? 0 : RAMP_STEPS;
-      // The ramp's first tile is the one against the deck's edge.
-      const deck = (dx: number, dy: number): boolean => {
-        const there = ground(dx, dy);
-        return there !== "ramp" && ABOARD.has(there);
-      };
-      return deck(1, 0) || deck(-1, 0) || deck(0, 1) || deck(0, -1) ? 1 : 2;
+  /** Steps down from the deck: 0 aboard, 1 and 2 on the ramp, and 3 on open ground. */
+  private rampDepth(world: World, x: number, y: number): number {
+    const ground = (dx: number, dy: number) => terrainOf(world.atlas, x + dx, y + dy) as Terrain;
+    const here = ground(0, 0);
+    if (here !== "ramp") return ABOARD.has(here) ? 0 : RAMP_STEPS;
+    const deck = (dx: number, dy: number): boolean => {
+      const there = ground(dx, dy);
+      return there !== "ramp" && ABOARD.has(there);
     };
-    const to = depth(a.x, a.y);
-    if (a.moveTicksLeft <= 0) return to;
-    const from = depth(a.fromX, a.fromY);
-    return from + (to - from) * this.doneOf(world, a, t);
+    return deck(1, 0) || deck(-1, 0) || deck(0, 1) || deck(0, -1) ? 1 : 2;
+  }
+
+  /** Interpolates the height of a foot between its two tiles. */
+  private downOf(
+    world: World,
+    a: Actor,
+    t: number,
+    to = this.rampDepth(world, a.x, a.y),
+    from = a.moveTicksLeft > 0 ? this.rampDepth(world, a.fromX, a.fromY) : to,
+  ): number {
+    return from === to ? to : from + (to - from) * this.doneOf(world, a, t);
   }
 
   /** Where an actor is at `t`, in tiles of the ground's map, and the body drawn there. */
@@ -752,8 +753,21 @@ export class MessageFeed implements Feed {
     let z = 0;
     // On the ramp, or stepping onto it or off it: out on the landing, drawn between its place on
     // the deck and its place on the ground by how far down it has come.
-    const down = kind === null ? this.downOf(world, a, t) : RAMP_STEPS;
-    if (down > 0 && down < RAMP_STEPS) {
+    const to = kind === null ? this.rampDepth(world, a.x, a.y) : RAMP_STEPS;
+    const from =
+      kind === null && a.moveTicksLeft > 0 ? this.rampDepth(world, a.fromX, a.fromY) : to;
+    const down = this.downOf(world, a, t, to, from);
+    const descendingRamp = to > from && down < RAMP_STEPS;
+    const clearingRamp =
+      kind === null &&
+      a.moveTicksLeft > 0 &&
+      from === RAMP_STEPS &&
+      to === RAMP_STEPS &&
+      DIRECTIONS.some(
+        ([dx, dy]) =>
+          (dx === 0 || dy === 0) && terrainOf(world.atlas, a.fromX + dx, a.fromY + dy) === "ramp",
+      );
+    if (descendingRamp || (down > 0 && down < RAMP_STEPS)) {
       if (act === ACT.aboard) act = a.moveTicksLeft > 0 ? ACT.walk : ACT.idle;
       const spot = this.deckSpot?.(x, y, t);
       if (spot) {
@@ -767,6 +781,8 @@ export class MessageFeed implements Feed {
       x: bx,
       y: by,
       z,
+      descendingRamp,
+      clearingRamp,
       face: Math.sign(a.x - a.fromX) || Math.sign(fx) || 1,
       act,
       since: Math.max(0, since),
@@ -875,7 +891,7 @@ export class MessageFeed implements Feed {
     const out: AboardNow[] = [];
     for (const a of world.actors) {
       if (a.kind !== ADVENTURER || actOf(a, world) !== ACT.aboard) continue;
-      if (this.downOf(world, a, t) > 0) continue;
+      if (terrainOf(world.atlas, a.x, a.y) === "ramp" || this.downOf(world, a, t) > 0) continue;
       const [x, y] = this.placeOf(world, a, t);
       const [fx] = DIRECTIONS[a.aim] ?? [1, 0];
       out.push({

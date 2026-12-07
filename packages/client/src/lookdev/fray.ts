@@ -1544,6 +1544,10 @@ export interface BodyAt {
   face: number;
   act: number;
   since: number;
+  /** A live citizen moving down the ramp, between the deck and open ground. */
+  descendingRamp?: boolean;
+  /** Taking the first step along open ground from the foot of the ramp. */
+  clearingRamp?: boolean;
   /** Ink left, for a monster. */
   ink: number;
   /** How awake a monster is, 0 at rest to 2 awake. */
