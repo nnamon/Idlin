@@ -617,8 +617,9 @@ on screen on each tick):
   are in full ink below the hem, and they are never thinned. On contact the
   feet are at least 8 px apart at 40 px. The body tips 10 degrees on
   average, rocking between 8 and 12 through the stride;
-- the limp: `limpContact` and `limpPassing`, hunched forward with the head
-  up and the weapon still carried up;
+- the limp: `limpContact` and `limpPassing`, with the shoulder dropped over
+  the planted boot and the other boot dragging on its toe. The head and
+  the weapon stay up;
 - each family's own blow, never another family's arc with its weapon in
   the hand: the blade's forehand `coil`, `contact` and `follow` and its
   backhand `backCoil`, `backContact` and `backFollow`; the maul's
@@ -1509,8 +1510,9 @@ The viewer's tests for these:
 - A turn is the next drawing facing the new way. The whole drawing is
   mirrored on a tick and its shade stays on the lower right (section 2).
 - A citizen under 30% of its life limps: two drawings, `limpContact` and
-  `limpPassing`, each held for half its step, moving half a step at each
-  change. Standing, it is on `stoop`. The limp has not been shown.
+  `limpPassing`, each held for half its step. Its position follows the
+  current tile step as the drawings change. Standing, it is on `stoop`.
+  Other actions keep their own drawings.
 - Monsters walk on drawings too. Anything bigger than fodder has four,
   chosen and held the same way. Fodder has two and changes from one to the
   other on every tick it moves, whatever its step. No body changes place
@@ -2247,7 +2249,9 @@ weapon slot draws the family's starting weapon.
 | Drawing                                       | 240 px            | Landing size            | What decided it                                                                                                                                                                                   |
 | --------------------------------------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Citizen standing, four families, three steps  | signed (#612)     | signed (#612)           | The second look pass on #612's pull request, for the standing sheets and the growth steps.                                                                                                        |
-| Citizen's blows, walk, limp and hurt drawings | not signed (#613) | not signed (#613)       | Redrawn on #613; the look pass on its pull request decides. `take` (#658) is with them: its frame moved on #613 so it passes the same checks, and the maul and spear trail up behind on it.       |
+| Citizen's walk, blows, hit, fall and down set | not signed (#613) | not signed (#613)       | Redrawn on #613; the look pass on its pull request decides. `take` (#658) is with them: its frame moved on #613 so it passes the same checks, and the maul and spear trail up behind on it.       |
+| Citizen's limp                                | not signed (#665) | not signed (#665)       | Two drawings with the weight on the near boot and the far boot trailing. Drawn on the live landing below 30% life while stepping.                                                                 |
+| Citizen's stoop                               | not signed (#665) | not signed (#665)       | The citizen bends at the waist with its weapon forward. Drawn on the live landing below 30% life while idle.                                                                                      |
 | The four crests, at both helm steps           | not signed (#612) | not signed (#612)       | Redrawn on #612.                                                                                                                                                                                  |
 | Aboard: head, headgear and collar             | not signed (#612) | not signed (#612)       | Redrawn on #612, at all three head steps.                                                                                                                                                         |
 | Citizen at deck size, 96 to 120 px            | not signed (#612) | not signed (#612)       | Redrawn on #612, with the brow and mouth on the helmed face and the mark on the shield or the surcoat.                                                                                            |

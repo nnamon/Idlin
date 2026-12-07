@@ -7,7 +7,8 @@
 // their names; fifteen fighting on a Medium landing at 40 px; a hundred and fifty out on it; the
 // haul bundle, empty to full with its pennants, at 240 px and at 40 px; a pole raised on its
 // taker, at 240 px and at 40 px; then for each family its blows, its walk and limp, and its hurt
-// drawings with `take`, at 240 px, 120 px and 40 px.
+// drawings with `take`, at 240 px, 120 px and 40 px. The last pages compare
+// the limp and stoop with the corresponding healthy drawings at those sizes.
 
 import {
   CARRYING,
@@ -410,6 +411,44 @@ const FAMILY_PAGES: readonly FamilyPage[] = [
   ...FAMILIES.map((f): FamilyPage => [f, "the walk and the limp, carried", MOVING]),
   ...FAMILIES.map((f): FamilyPage => [f, "hit, fall, stoop, down and take", HURT]),
 ];
+
+const INJURY_PAGES: readonly FamilyPage[] = [
+  ...FAMILIES.map(
+    (f): FamilyPage => [
+      f,
+      "walk and limp",
+      ["walkContact", "limpContact", "walkPassing", "limpPassing"],
+    ],
+  ),
+  ...FAMILIES.map((f): FamilyPage => [f, "guard and stoop", ["guard", "stoop"]]),
+];
+
+/** The same kit in each drawing, in colour and solid black at all three sizes. */
+function injuryPage(d: Draw, fam: Family, what: string, poses: readonly CitizenPose[]): void {
+  const f = FAMILIES.indexOf(fam);
+  const c = who(140 + f, f);
+  const kit = kitAt(10, fam);
+  // The upright spear reaches above the head even on the 240 px drawings.
+  const [colourY, blackY, deckY, landingY, labelY] =
+    fam === "spear" ? [420, 767, 961, 1036, 1066] : [355, 710, 907, 1000, 1050];
+  const blackOffset = fam === "spear" ? 26 : 0;
+  label(d, `${fam} ${what} at 240 px, 120 px and 40 px`, 960, 34, TITLE);
+  const xs = columns(poses, kit, BIG);
+  poses.forEach((p, i) => {
+    const x = xs[i] as number;
+    drawSheetCitizen(d, c, p, kit, x, colourY, BIG, 1);
+    drawSheetCitizen(d, c, p, kit, x + blackOffset, blackY, BIG, 1, true);
+    for (const [px, y] of [
+      [DECK_PX, deckY],
+      [LANDING, landingY],
+    ] as const) {
+      const [left, right] = reach(p, kit, px);
+      drawSheetCitizen(d, c, p, kit, x - right - 6, y, px, 1);
+      drawSheetCitizen(d, c, p, kit, x - left + 6, y, px, 1, true);
+    }
+    label(d, p, x, labelY);
+  });
+}
 
 /** What each haul page column carries: empty, part full, part with a rare, full with a rare and a unique, full with four. */
 const HAULS: readonly Haul[] = [
@@ -879,7 +918,7 @@ export function modelSheetsScene(): Scene {
     deckDraw(d, t);
   };
   return {
-    duration: 14 + FAMILY_PAGES.length,
+    duration: 14 + FAMILY_PAGES.length + INJURY_PAGES.length,
     draw(d: Draw, t: number): void {
       const page = Math.floor(t);
       if (page === 0) readyPage(d);
@@ -897,8 +936,10 @@ export function modelSheetsScene(): Scene {
       else if (page === 12) raisePage(d);
       else if (page === 13) raisePageSmall(d);
       else {
-        const [fam, what, poses] = FAMILY_PAGES[page - 14] ?? (FAMILY_PAGES[0] as FamilyPage);
-        familyPage(d, fam, what, poses);
+        const family = FAMILY_PAGES[page - 14];
+        const injury = INJURY_PAGES[page - 14 - FAMILY_PAGES.length];
+        if (family) familyPage(d, ...family);
+        else if (injury) injuryPage(d, ...injury);
       }
     },
   };

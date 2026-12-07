@@ -53,7 +53,7 @@ function weaponOf(asked: CitizenPose, k: Kit): readonly Shape[] {
       ? "held"
       : name === "draw"
         ? "drawn"
-        : name === "loose" || name === "down"
+        : name === "loose" || name === "down" || name === "stoop"
           ? "loosed"
           : "ready";
   return (d[which] ?? d.held)?.shapes ?? [];
@@ -149,6 +149,24 @@ describe("the citizen's sheet", () => {
       const p = citizenJoints("walkPassing", "blade", coat);
       expect(-p.ankleF[1], `coat ${coat}`).toBeGreaterThanOrEqual(36);
       expect(p.kneeF[0], `coat ${coat}`).toBeGreaterThan(p.hipF[0]);
+    }
+  });
+
+  it("drops the body over the same flat boot as the limp closes", () => {
+    for (const coat of COATS) {
+      const contact = citizenJoints("limpContact", "blade", coat);
+      const passing = citizenJoints("limpPassing", "blade", coat);
+      expect(passing.ankleN[0]).toBeCloseTo(contact.ankleN[0]);
+      expect(passing.ankleN[1]).toBeCloseTo(contact.ankleN[1]);
+      expect(passing.ankleF[0]).toBeGreaterThan(contact.ankleF[0]);
+      expect(passing.sC[0] - contact.sC[0]).toBeGreaterThanOrEqual(2 * UNIT40);
+      expect(passing.sC[1] - contact.sC[1]).toBeGreaterThanOrEqual(2 * UNIT40);
+      expect(Math.abs(passing.hip[0] - passing.ankleN[0])).toBeLessThan(UNIT40);
+      for (const j of [contact, passing]) {
+        expect(j.toeN).toBe(0);
+        expect(j.toeF).toBeGreaterThan(Math.PI / 6);
+        expect(j.ankleN[0] - j.ankleF[0]).toBeGreaterThanOrEqual(12 * UNIT40);
+      }
     }
   });
 

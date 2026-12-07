@@ -12,12 +12,14 @@ import {
   createRng,
   fallsOf,
   type Input,
+  kindOf,
   knocksOf,
   LEGS_PLANT,
   type Message,
   PACK_KINDS,
   readMessage,
   step,
+  stepTicks,
   TERRAINS,
   takesOf,
   tickMessage,
@@ -145,6 +147,121 @@ it("keeps a live bow drawn through wind-up and looses on the first arrow tick", 
     }
   }
   expect.fail("the archer never released an arrow");
+});
+
+it("limps for both halves of a live step and stoops until life reaches 30 percent", () => {
+  const { world, feed } = fight(1);
+  const actor = world.actors.find((a) => a.name === NAMES[0]);
+  if (!actor) throw new Error("no citizen");
+  actor.windup = 0;
+  actor.recover = 0;
+  // Check a citizen above starting life so the cutoff must use its own maximum.
+  actor.xp[1] = XP_TABLE[20] as number;
+  const life = kindOf(world, actor).hp;
+  const citizenAt = (at: number) => {
+    const citizen = feed.citizen(actor.id, at);
+    if (!citizen) throw new Error("no citizen in the feed");
+    return citizen;
+  };
+  const drawingAt = (at: number) => {
+    feed.take(readMessage(viewerMessage(world, []), null, programs, monsters.kinds), at);
+    return groundFigure(citizenAt(at), NO_HAUL).drawing;
+  };
+
+  actor.hp = life * 0.3 - 1;
+  const length = stepTicks(world, actor);
+  actor.fromX = actor.x + 1;
+  actor.moveTicksLeft = length;
+  expect(drawingAt(0)).toBe("limpContact");
+  const start = citizenAt(0).body.x;
+  expect(citizenAt(0.05).body.x).toBeCloseTo(start - 0.5 / length, 8);
+  actor.moveTicksLeft = Math.floor(length / 2);
+  expect(drawingAt(0.1)).toBe("limpPassing");
+  expect(citizenAt(0.15).body.x).toBeCloseTo(
+    start - (length - actor.moveTicksLeft + 0.5) / length,
+    8,
+  );
+  actor.moveTicksLeft = 0;
+  actor.fromX = actor.x;
+  expect(drawingAt(0.2)).toBe("stoop");
+  actor.hp += 1;
+  expect(drawingAt(0.3)).toBe("stand");
+  actor.fromX = actor.x + 1;
+  actor.moveTicksLeft = length;
+  expect(drawingAt(0.4)).toMatch(/^walk/);
+});
+
+it("keeps a chilled limp moving forward when chill expires mid-step", () => {
+  const { world, feed } = fight(1);
+  const actor = world.actors.find((a) => a.name === NAMES[0]);
+  if (!actor) throw new Error("no citizen");
+  Object.assign(actor, { hp: 8, windup: 0, recover: 0, fromX: actor.x + 1 });
+  actor.haul = (["add", "acid", "salvage"] as const).map((kind) => ({
+    kind,
+    count: 1,
+    owner: actor.id,
+    item: null,
+  }));
+  actor.status.chill = 4;
+  actor.moveTicksLeft = stepTicks(world, actor);
+  expect(actor.moveTicksLeft).toBe(7);
+  const send = (at: number) =>
+    feed.take(readMessage(viewerMessage(world, []), null, programs, monsters.kinds), at);
+  const citizenAt = (at: number) => {
+    const citizen = feed.citizen(actor.id, at);
+    if (!citizen) throw new Error("no citizen in the feed");
+    return citizen;
+  };
+
+  send(0);
+  const start = citizenAt(0).body.x;
+  for (let tick = 1; tick <= 3; tick++) {
+    world.tick++;
+    actor.moveTicksLeft--;
+    actor.status.chill--;
+    send(tick / 10);
+  }
+  const chilled = citizenAt(0.375);
+  expect(groundFigure(chilled, NO_HAUL).drawing).toBe("limpPassing");
+
+  world.tick++;
+  actor.moveTicksLeft--;
+  actor.status.chill = 0;
+  expect(stepTicks(world, actor)).toBe(5);
+  send(0.4);
+  const thawed = citizenAt(0.4);
+  expect(groundFigure(thawed, NO_HAUL).drawing).toBe("limpPassing");
+  expect(thawed.body.x).toBeLessThan(chilled.body.x);
+  expect(thawed.body.x).toBeCloseTo(start - 4 / 7, 8);
+});
+
+it("keeps the drawn distance when a hit starts a limp mid-step", () => {
+  const { world, feed } = fight(1);
+  const actor = world.actors.find((a) => a.name === NAMES[0]);
+  const wolf = world.actors.find((a) => a.kind === "wolf");
+  if (!actor || !wolf) throw new Error("no citizen or wolf");
+  Object.assign(actor, { hp: 16, windup: 0, recover: 0, fromX: actor.x + 1 });
+  actor.moveTicksLeft = stepTicks(world, actor);
+  expect(actor.moveTicksLeft).toBe(4);
+  const citizenAt = (at: number) => {
+    const citizen = feed.citizen(actor.id, at);
+    if (!citizen) throw new Error("no citizen in the feed");
+    return citizen;
+  };
+  feed.take(readMessage(viewerMessage(world, []), null, programs, monsters.kinds), 0);
+  const start = citizenAt(0).body.x;
+  const before = citizenAt(0.09);
+  expect(before.body.x).toBeCloseTo(start - 0.225, 8);
+
+  world.tick++;
+  actor.moveTicksLeft--;
+  actor.hp = 14;
+  const hit: Blow = { by: wolf.id, target: actor.id, amount: 2, crit: false, type: "physical" };
+  feed.take(readMessage(viewerMessage(world, [hit]), null, programs, monsters.kinds), 0.1);
+  const hurt = citizenAt(0.1);
+  expect(groundFigure(hurt, NO_HAUL).drawing).toBe("limpContact");
+  expect(hurt.body.x).toBeLessThan(before.body.x);
+  expect(hurt.body.x).toBeCloseTo(start - 0.25, 8);
 });
 
 it("updates a citizen's coat and weapon drawing when its kit changes at the same level", () => {

@@ -82,13 +82,14 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   // beside the monsters, idle, walk and limp, each family's blow, one citizen at each size, the
   // deck with fifteen named, fifteen fighting on a Medium landing, a hundred and fifty out, the
   // haul bundle, a pole raised on its taker at 240 px and at 40 px, then twelve pages of each
-  // family's blows, walk and limp, and hurt drawings with `take`. The crops are the 40 px rows, the fights,
+  // family's blows, walk and limp, and hurt drawings with `take`, followed by eight pages
+  // comparing the limp and stoop with the healthy drawings. The crops are the 40 px rows, the fights,
   // the bundles and the raised poles at three times, and the sizes, the deck and the crowd at
   // two.
   "model-sheets": {
-    stills: Array.from({ length: 26 }, (_, i) => i + 0.5),
+    stills: Array.from({ length: 34 }, (_, i) => i + 0.5),
     burst: 8.5,
-    clip: [0, 26, 2],
+    clip: [0, 34, 2],
     crops: {
       "growth-a-x3": [2, 80, 860, 900, 75, 3],
       "growth-b1-x3": [3, 50, 860, 920, 75, 3],

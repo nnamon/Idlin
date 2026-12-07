@@ -221,7 +221,7 @@ function digest(calls: readonly string[]): string {
 }
 
 describe("under 60 px", () => {
-  it("lays every pose, family, hour, crest, facing and the black drawing as it did on #613", () => {
+  it("lays the recorded drawings for every pose, family, hour, crest and facing", () => {
     const s = fullRecorder();
     const d = new Draw(s);
     CITIZEN_POSES.forEach((p, i) => {
@@ -243,9 +243,8 @@ describe("under 60 px", () => {
       for (const step of [0, 1, 2] as const)
         for (const px of [40, 23]) drawAboard(d, { ...who(h), hat: h }, step, 100, 200, px, 1);
     expect(s.calls.length).toBeGreaterThan(10000);
-    // Retaken on #613 for the action drawings, with `take` (#658) now in the loop. A change here
-    // is a change under 60 px: find it.
-    expect(digest(s.calls)).toBe("b320f762");
+    // Retaken on #665 for the redrawn limp and stoop.
+    expect(digest(s.calls)).toBe("96b584c0");
   });
 });
 

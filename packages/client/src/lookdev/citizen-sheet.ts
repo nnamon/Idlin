@@ -357,25 +357,37 @@ const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
     sweep: 0.36,
     nudge: [[-2, -3], [5, -1], -0.01],
   },
-  // The limp under 30% of life: a short step onto the good leg, hunched over the hurt side with
-  // the head up and the weapon still up; then the bad leg dragged through on its toe.
+  // The limp lands on the near boot. The hips and shoulder drop over that same sole as the
+  // far leg drags partway through on its toe.
   limpContact: {
-    hip: [9, -102],
-    lean: 0.2,
-    tilt: -0.19,
-    footN: [48, -12, -0.11],
-    footF: [-32, -17, 0.5],
-    sweep: 0.2,
-    nudge: [[-1, 10], [-10, 2], 0.05],
+    hip: [16, -90],
+    lean: 0.4,
+    tilt: -0.33,
+    footN: [50, -12, 0],
+    footF: [-61, -26, 0.69],
+    sweep: 0.48,
+    nudge: [[10, -3], [-11, -10], -0.14],
+    by: {
+      blade: [[10, -3], [-23, -10], -0.14],
+      maul: [[45, -27], [0, 0], -0.2],
+      spear: [[18, -8], [7, -3], 0.02],
+      bow: [[-14, -28], [0, 0], 0.04],
+    },
   },
   limpPassing: {
-    hip: [17, -97],
-    lean: 0.19,
-    tilt: -0.25,
-    footN: [36, -12, -0.09],
-    footF: [-25, -25, 0.73],
-    sweep: 0.15,
-    nudge: [[-2, 2], [1, -1], 0.1],
+    hip: [46, -74],
+    lean: 0.42,
+    tilt: -0.46,
+    footN: [50, -12, 0],
+    footF: [-48, -29, 0.89],
+    sweep: 0.4,
+    nudge: [[10, -3], [-11, -10], -0.22],
+    by: {
+      blade: [[10, -3], [-28, -10], -0.22],
+      maul: [[22, 10], [0, 0], -0.06],
+      spear: [[8, -12], [-37, -32], -0.34],
+      bow: [[-17, -36], [0, 0], 0.02],
+    },
   },
 
   // The blade's forehand. Coil: the spine back 16 degrees, the blade raised over the head from
@@ -583,14 +595,18 @@ const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
   // Hurt and standing: bent over the wound with the far hand at its side, the head up and the
   // weapon still forward, never leant on.
   stoop: {
-    hip: [-1, -101],
-    lean: 0.2,
-    tilt: -0.34,
-    footN: [35, -12, 0.06],
-    footF: [-30, -12, 0.17],
-    sweep: 0.1,
-    nudge: [[10, 21], [-20, -11], 0.48],
-    by: { spear: [[9, 7], [-19, -10], 1.12], bow: [[-1, 6], [1, 7], 0.2] },
+    hip: [-6, -82],
+    lean: 1.2,
+    tilt: -0.65,
+    footN: [37, -12, 0],
+    footF: [-27, -12, 0],
+    sweep: 0.02,
+    nudge: [[-27, -75], [7, -30], -0.69],
+    by: {
+      maul: [[-8, -96], [0, 0], -0.99],
+      spear: [[-26, -108], [47, -46], 0.1],
+      bow: [[-23, -118], [33, 50], -0.44],
+    },
   },
   // Lying on its back, the weapon on the ground by it. Lifted onto the ground as drawn.
   down: {
@@ -631,11 +647,14 @@ const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
 const REACHES: ReadonlySet<CitizenPose> = new Set(["take"]);
 
 /**
- * The bow's drawing for each pose: drawn with an arrow on `draw`, loosed on `loose`, and loosed
- * too when dropped on `down`, its arrow gone.
+ * The bow's drawing for each pose. The archer holding a wound or lying down has let go of the
+ * string.
  */
-const bowDrawing = (p: CitizenPose): "ready" | "drawn" | "loosed" =>
-  p === "draw" ? "drawn" : p === "loose" || p === "down" ? "loosed" : "ready";
+function bowDrawing(p: CitizenPose): "ready" | "drawn" | "loosed" {
+  if (p === "draw") return "drawn";
+  if (p === "loose" || p === "down" || p === "stoop") return "loosed";
+  return "ready";
+}
 
 /** The nock, where the string hand holds the arrow, in the bow's units for each drawing. */
 const NOCK: Readonly<Record<"ready" | "drawn" | "loosed", P>> = {
@@ -688,7 +707,8 @@ function placeFrame(name: CitizenPose, family: Family | null, coat: Coat, work?:
       grip = handF;
     }
   } else {
-    const [dn, df, dt] = f.by?.[fam] ?? f.nudge ?? [[0, 0], [0, 0], 0];
+    const carryNudge = family === null ? undefined : f.by?.[family];
+    const [dn, df, dt] = carryNudge ?? f.nudge ?? [[0, 0], [0, 0], 0];
     handN = body(c.n[0] + dn[0], c.n[1] + dn[1]);
     turn = c.turn + c.follows * f.lean + dt;
     // Lying, the far hand has let go and lies by its side.
@@ -696,7 +716,7 @@ function placeFrame(name: CitizenPose, family: Family | null, coat: Coat, work?:
     else if (family && c.both) {
       handF = sub(handN, mul(dirOf(turn), c.both));
       grip = handF;
-    } else if (family === "bow") {
+    } else if (family === "bow" && name !== "stoop") {
       const [kx, ky] = NOCK.ready;
       handF = add(handN, [
         kx * Math.cos(turn) - ky * Math.sin(turn),

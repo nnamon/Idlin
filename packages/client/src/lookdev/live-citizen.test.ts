@@ -11,7 +11,7 @@ afterEach(() => vi.unstubAllGlobals());
 it("selects the family's contact drawing and keeps the pickup, hit and down distinct", () => {
   const look = lookOf(9);
   const body = { x: 0, y: 0, z: 0, face: -1, since: 0, act: ACT.idle as number, ink: 1, wake: 0 };
-  const c = { look, body, id: look.id, chest: false, weapon: "blade" as const };
+  const c = { look, body, id: look.id, chest: false, weapon: "blade" as const, life: 0.16 };
   for (const [weapon, since, drawing] of [
     ["blade", 0.24, "contact"],
     ["maul", 0.43, "maulContact"],
@@ -24,6 +24,7 @@ it("selects the family's contact drawing and keeps the pickup, hit and down dist
   for (const [act, drawing] of [
     [ACT.take, "take"],
     [ACT.hurt, "hit"],
+    [ACT.thrown, "fall"],
     [ACT.down, "down"],
   ] as const)
     expect(groundFigure({ ...c, body: { ...body, act } }, NO_HAUL).drawing).toBe(drawing);

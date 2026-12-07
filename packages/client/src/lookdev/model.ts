@@ -231,6 +231,8 @@ export interface Look {
   readonly registered?: boolean;
   /** A covered citizen in paper, with the headgear's dye still showing. */
   readonly cover?: number;
+  /** Parts whose contour needs a paper edge to separate it from another figure's ink. */
+  readonly paperEdge?: readonly string[];
   readonly flash?: boolean;
   readonly noShadow?: boolean;
 }
@@ -581,6 +583,15 @@ export function drawBodies(d: Draw, bodies: readonly Body[], look: Look, px: num
           d.surface.poly(screen, n, pass === 0 ? mix(ground, RED, ring) : ground, alpha);
           grow(d, n, reach, 0, 0, pass === 0 ? mix(ground, RED, ring) : ground, alpha);
         }
+
+  const paperEdge = look.paperEdge;
+  if (paperEdge && !look.black)
+    for (const b of bodies)
+      for (const s of b.shapes) {
+        if (s.role !== "fill" || !shown(s, b) || !paperEdge.includes(s.name)) continue;
+        const n = toScreen(d, s, b, true);
+        grow(d, n, C + FORM_LINE, 0, 0, ground, alpha);
+      }
 
   // One contour round everything.
   for (const b of bodies)

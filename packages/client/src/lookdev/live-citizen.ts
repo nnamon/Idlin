@@ -18,7 +18,7 @@ import {
   type Work,
 } from "./citizen-sheet.ts";
 import { Draw, shade } from "./draw.ts";
-import type { CitizenNow } from "./feed.ts";
+import { type CitizenNow, lowLife } from "./feed.ts";
 import { BLOW, BLOW_CONTACT, handOf, type Look, type Pose } from "./figure.ts";
 import { ACT } from "./fray.ts";
 import { lerp } from "./geom.ts";
@@ -73,11 +73,15 @@ export function groundFigure(c: CitizenNow, haul: Haul, workPose?: Pose): LiveFi
   const { act, since } = c.body;
   const kit = kitOf(c.look, c.weapon);
   const face = faceOf(c.body.face);
+  const wounded = lowLife(c.life);
   let drawing = STILL[act] ?? "stand";
   let flash = false;
-  if (act === ACT.walk || act === ACT.run) {
+  if (act === ACT.idle && wounded) drawing = "stoop";
+  else if (act === ACT.walk || act === ACT.run) {
     const run = act === ACT.run;
-    drawing = stride((since * (run ? 5.2 : 3.4) * (c.pace ?? 1) + c.look.id) / (run ? 3.4 : 2.1));
+    if (wounded) drawing = (c.stepProgress ?? 0) < 0.5 ? "limpContact" : "limpPassing";
+    else
+      drawing = stride((since * (run ? 5.2 : 3.4) * (c.pace ?? 1) + c.look.id) / (run ? 3.4 : 2.1));
   }
   if (act === ACT.swing || act === ACT.shoot) {
     const family = kit.family ?? "blade";
@@ -261,12 +265,21 @@ let hits = 0;
 let lookups = 0;
 export const citizenCacheStats = () => ({ entries: bitmaps.size, bytes, hits, lookups });
 
+const STOOP_EDGE = ["head", "bandana", "helm", "tunic", "nearArm", "nearPauldron"];
+const LIMP_EDGE = ["nearBoot", "farBoot"];
+
 function penOf(look: Look, f: LiveFigure, cover: boolean): Pen {
+  const limp = f.drawing === "limpContact" || f.drawing === "limpPassing";
   return {
     palette: citizenPalette(look.cloak, look.hood, look.id),
     registered: true,
     noShadow: f.airborne === true,
     ...(cover ? { cover: shade(look.cloak, 0.25) } : { flash: f.flash === true }),
+    ...(f.drawing === "stoop"
+      ? { paperEdge: STOOP_EDGE }
+      : cover && limp
+        ? { paperEdge: LIMP_EDGE }
+        : {}),
   };
 }
 

@@ -310,6 +310,8 @@ export class MessageFeed implements Feed {
   readonly dusts: { t: number; x: number; y: number; seed: number }[] = [];
   /** Each citizen's bag and pace as of the last message, by id. */
   private readonly bags = new Map<number, Pick<CitizenNow, "bag" | "pace">>();
+  /** How many ticks each citizen's ongoing step was given when it began. */
+  private readonly stepLengths = new Map<number, number>();
   /**
    * Where the drawing of the city puts a citizen standing at (x, y) on the deck at `t` (world
    * tiles, as `aboard` gives them): the ground under it in tiles of the ground's map, and the
@@ -535,16 +537,35 @@ export class MessageFeed implements Feed {
     // What each citizen carries home, and how its step is slowed by it.
     const paces = new Map([...this.bags].map(([id, b]) => [id, b.pace ?? 1]));
     this.bags.clear();
+    if (!next) this.stepLengths.clear();
     for (const a of world.actors) {
       if (a.kind !== ADVENTURER) continue;
+      const paceTicks = stepTicks(world, a);
+      const prior = wasById.get(a.id);
+      if (a.moveTicksLeft === 0) this.stepLengths.delete(a.id);
+      else if (
+        !this.stepLengths.has(a.id) ||
+        !prior ||
+        a.moveTicksLeft > prior.moveTicksLeft ||
+        a.fromX !== prior.fromX ||
+        a.fromY !== prior.fromY ||
+        a.x !== prior.x ||
+        a.y !== prior.y
+      ) {
+        // A new step's countdown gives its full length. After a reconnect the viewer may
+        // first see a step already in progress, so fall back to its current pace.
+        const length = next && prior ? a.moveTicksLeft : Math.max(a.moveTicksLeft, paceTicks);
+        this.stepLengths.set(a.id, length);
+      }
       const pennants = a.haul.flatMap((c) =>
         c.kind === "rare" || c.kind === "unique" ? [MARK[c.kind]] : [],
       );
       this.bags.set(a.id, {
         bag: { slots: slotsOf(a.haul), pennants },
-        pace: (kindOf(world, a).step ?? STEP_TICKS) / stepTicks(world, a),
+        pace: (kindOf(world, a).step ?? STEP_TICKS) / paceTicks,
       });
     }
+    for (const id of this.stepLengths.keys()) if (!this.bags.has(id)) this.stepLengths.delete(id);
     // Arrows in flight, each across the tile it is over toward the next, over the tick.
     for (const arrow of world.arrows) {
       const [ax, ay] = DIRECTIONS[arrow.aim] ?? [1, 0];
@@ -697,16 +718,16 @@ export class MessageFeed implements Feed {
   }
 
   /** Where an actor stands at `t`, in world tiles from a tile's corner: along its step if it walks. */
-  private placeOf(world: World, a: Actor, t: number): [number, number] {
+  private placeOf(world: World, a: Actor, t: number, progress?: number): [number, number] {
     if (a.moveTicksLeft <= 0) return [a.x, a.y];
-    const done = this.doneOf(world, a, t);
+    const done = progress ?? this.doneOf(world, a, t);
     return [a.fromX + (a.x - a.fromX) * done, a.fromY + (a.y - a.fromY) * done];
   }
 
   /** How much of its step an actor walking has done at `t`, 0 to 1; 1 if it stands. */
   private doneOf(world: World, a: Actor, t: number): number {
     if (a.moveTicksLeft <= 0) return 1;
-    const length = stepTicks(world, a);
+    const length = this.stepLengths.get(a.id) ?? stepTicks(world, a);
     const into = Math.min(0.99, Math.max(0, (t - this.arrived) / TICK));
     return Math.min(1, (length - a.moveTicksLeft + into) / length);
   }
@@ -734,8 +755,8 @@ export class MessageFeed implements Feed {
   }
 
   /** Where an actor is at `t`, in tiles of the ground's map, and the body drawn there. */
-  private bodyOf(world: World, a: Actor, t: number): BodyAt {
-    const [x, y] = this.placeOf(world, a, t);
+  private bodyOf(world: World, a: Actor, t: number, progress?: number): BodyAt {
+    const [x, y] = this.placeOf(world, a, t, progress);
     const origin = corner(world.atlas);
     const thrown = this.thrown.get(a.id);
     const held = this.acts.get(a.id);
@@ -747,12 +768,12 @@ export class MessageFeed implements Feed {
     }
     const [fx] = DIRECTIONS[a.aim] ?? [1, 0];
     const kind = a.kind === ADVENTURER ? null : kindOf(world, a);
+    const down = kind === null ? this.downOf(world, a, t) : RAMP_STEPS;
     let bx = x - origin.x + 0.5;
     let by = y - origin.y + 0.5;
     let z = 0;
     // On the ramp, or stepping onto it or off it: out on the landing, drawn between its place on
     // the deck and its place on the ground by how far down it has come.
-    const down = kind === null ? this.downOf(world, a, t) : RAMP_STEPS;
     if (down > 0 && down < RAMP_STEPS) {
       if (act === ACT.aboard) act = a.moveTicksLeft > 0 ? ACT.walk : ACT.idle;
       const spot = this.deckSpot?.(x, y, t);
@@ -787,17 +808,20 @@ export class MessageFeed implements Feed {
     if (t !== this.citizensAt) {
       this.citizensNow = world.actors
         .filter((a) => a.kind === ADVENTURER)
-        .map((a) =>
-          this.withRaise(a.id, t, {
+        .map((a) => {
+          const stepProgress = this.doneOf(world, a, t);
+          return this.withRaise(a.id, t, {
             id: a.id,
             look: this.lookOf(a),
             weapon: weaponOf(a),
-            body: this.bodyOf(world, a, t),
+            body: this.bodyOf(world, a, t, stepProgress),
             chest: false,
             windingUp: a.windup > 0,
+            life: a.hp / kindOf(world, a).hp,
+            stepProgress,
             ...this.bags.get(a.id),
-          }),
-        );
+          });
+        });
       this.citizensAt = t;
     }
     return this.citizensNow;

@@ -30,6 +30,10 @@ export interface CitizenNow {
   readonly chest: boolean;
   /** The simulation's wind-up state, where the feed has a live actor. */
   readonly windingUp?: boolean;
+  /** The citizen's current fraction of full life, where the feed has a live actor. */
+  readonly life?: number;
+  /** The fraction of the current tile step already travelled. */
+  readonly stepProgress?: number;
   /** What it carries home, where the feed knows: the bag's slots full, and a pennant for each unopened rare (2) or unique (3). */
   readonly bag?: { readonly slots: number; readonly pennants: readonly number[] };
   /** How fast it steps against an unladen walk, where the feed knows: under 1 with a heavy bag. */
@@ -47,6 +51,8 @@ export interface CitizenNow {
     readonly name: string;
   };
 }
+
+export const lowLife = (life = 1): boolean => life > 0 && life < 0.3;
 
 export interface RestingLook {
   readonly face: 1 | -1;
