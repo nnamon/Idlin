@@ -25,7 +25,7 @@ import {
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { shippedPrograms } from "../../../sim/src/testing.ts";
 import { TRANSIT_TILE } from "./deck.ts";
-import { Draw } from "./draw.ts";
+import { Draw, HAIR } from "./draw.ts";
 import * as oldFigure from "./figure.ts";
 import { numberBox } from "./fx.ts";
 import * as sheetFigure from "./live-citizen.ts";
@@ -72,6 +72,7 @@ interface Seen {
   tick: number;
   probe: WorldProbe;
   words: Map<string, number>;
+  nameInk: Map<string, number>;
   citizens: {
     id: number;
     name: string;
@@ -140,6 +141,7 @@ const AT = [
   7020,
   7270,
   7290,
+  7308,
   7310,
   9610,
 ] as const;
@@ -236,7 +238,13 @@ beforeAll(() => {
     const surface = recorder();
     const old = vi.spyOn(oldFigure, "drawCitizen");
     const sheet = vi.spyOn(sheetFigure, "drawLiveCitizen");
-    scene.draw(surface.draw, at / 10);
+    const lettering = vi.spyOn(surface.draw, "text");
+    // The crew names have faded back in by this frame, just before the transit handoff.
+    const t = (at + (at === 7308 ? 1 / 3 : 0)) / 10;
+    scene.draw(surface.draw, t);
+    const nameInk = new Map(
+      lettering.mock.calls.map(([name, , , options]) => [name, options?.alpha ?? 1]),
+    );
     const figures = sheet.mock.calls.map(([, look, art, x, y, size, cover]) => ({
       x,
       y,
@@ -249,10 +257,12 @@ beforeAll(() => {
     const oldFigures = old.mock.calls.length;
     old.mockRestore();
     sheet.mockRestore();
+    lettering.mockRestore();
     seen.set(at, {
       tick: at,
-      probe: scene.probe(at / 10),
+      probe: scene.probe(t),
       words: surface.words,
+      nameInk,
       citizens: world.actors
         .filter((a) => a.kind === ADVENTURER)
         .map((a) => ({
@@ -409,6 +419,64 @@ describe("the live viewer", () => {
       expect(words.get(tag.name)).toBe(1);
       expect(pack.meets(...nameBox(tag)), tag.name).toBe(false);
     }
+  });
+
+  it("keeps the parked crew's leaders quiet when an aboard name is called", () => {
+    const world = createCity(1, programs);
+    const name = "OatmilkOtis";
+    const chat = new Chat({
+      crowd: parseCrowd(`${crowd}\n03:06 ${name}: !me\n`),
+      start: world.tick,
+    });
+    const scene = new WorldScene();
+    const { draw } = recorder();
+    while (world.tick < 1865) {
+      const events = step(world, chat.take(world.tick));
+      if (world.tick >= 1665) scene.take(readMessage(tickMessage(world, events), null, programs));
+      if (world.tick > 1855 && world.tick < 1865)
+        for (const k of [0, 1, 2]) scene.draw(draw, (world.tick + k / 3) / 10);
+    }
+    const text = vi.spyOn(draw, "text");
+    const line = vi.spyOn(draw, "line");
+    scene.draw(draw, 186.5);
+    const rows = scene.probe(186.5).tags.filter((tag) => tag.column);
+    const called = rows.find((tag) => tag.name === name);
+    const ordinary = rows.filter((tag) => !tag.called);
+    expect(called?.called).toBe(true);
+    expect(ordinary.length).toBeGreaterThan(0);
+    if (!called) throw new Error("Missing the called crew row");
+    for (const row of rows) {
+      expect(text).toHaveBeenCalledWith(
+        row.name,
+        row.cx,
+        row.base,
+        expect.objectContaining({
+          size: row.called ? 24 : 20,
+          reach: 3,
+          alpha: row.called ? 1 : 0.6,
+        }),
+      );
+    }
+    const leaders = line.mock.calls.filter(
+      ([, , , , weight, seed]) => weight === HAIR && seed === 5,
+    );
+    expect(leaders).toContainEqual([
+      expect.any(Number),
+      called.base - called.size * 0.27,
+      called.x,
+      called.y,
+      HAIR,
+      5,
+      0.6,
+    ]);
+    const right = Math.max(...rows.map((row) => nameBox(row)[2]));
+    const top = Math.min(...rows.map((row) => nameBox(row)[1]));
+    const bottom = Math.max(...rows.map((row) => nameBox(row)[3]));
+    const hullLeaders = leaders.filter(
+      ([x0, y0, x1, y1]) =>
+        x0 >= right && x1 > x0 && y0 >= top && y0 <= bottom && (x1 !== called.x || y1 !== called.y),
+    );
+    expect(hullLeaders.map((line) => line[6])).toEqual([0.6]);
   });
 
   it("keeps live numbers and their halos off the den lettering", () => {
@@ -650,6 +718,21 @@ describe("the live viewer", () => {
     // The next cycle begins at 13:00, after lift-off at 12:07, and its legs
     // plant three minutes after that.
     expect(after.corners?.left).toBeCloseTo(229, 6);
+  });
+
+  it("draws ordinary crew names at full ink after lift-off and at the transit handoff", () => {
+    expect(at(7308).probe.shot).toBe("leaving");
+    expect(at(7310).probe.shot).toBe("transit");
+    for (const tick of [7308, 7310] as const) {
+      const { probe, nameInk, citizens } = at(tick);
+      const crew = new Set(citizens.map((citizen) => citizen.name));
+      const visible = probe.tags.filter(
+        (tag) => crew.has(tag.name) && !tag.called && tagSeen(tag) > 0.99,
+      );
+      expect(visible.length).toBeGreaterThan(0);
+      for (const tag of visible)
+        expect(nameInk.get(tag.name), `${tag.name} at tick ${tick}`).toBeCloseTo(1, 2);
+    }
   });
 
   it("holds the last march framing through siege and break until lift-off", () => {

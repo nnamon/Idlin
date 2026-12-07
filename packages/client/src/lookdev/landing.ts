@@ -269,6 +269,8 @@ export interface Stage {
   lettering?(t: number): number;
   /** The deck tag mode during the camera move, then the wide column's five-second turn. */
   deckNames?(t: number): "deck" | "moving" | number;
+  /** Whether the city is still parked, for the crew names' resting ink. */
+  parked?(t: number): boolean;
   /** Who gets a tag first when there are too many, by id. */
   firstTags?(t: number): number[];
   /** A pennant on a citizen's bundle, by id. */
@@ -2567,11 +2569,16 @@ export function landingScene(s: Stage): LandingScene {
 
     const corners = s.corners(t);
     drawCorners(d, corners);
-    drawPlacedTags(d, placed, lettering, rings);
+    const crew = s.parked?.(t)
+      ? new Map(m.aboard.map(({ look }) => [1000 + look.id, look.name]))
+      : undefined;
+    drawPlacedTags(d, placed, lettering, rings, crew);
     for (const column of columns) {
-      const ink = Math.max(...column.tags.map((tag) => tag.ink));
+      const ink = column.tags.some((tag) => crew?.get(tag.key) === tag.name)
+        ? TAG_QUIET
+        : Math.max(...column.tags.map((tag) => tag.ink));
       d.line(...column.leader, HAIR, 5, lettering * ink);
-      drawPlacedTags(d, column.tags, lettering, rings);
+      drawPlacedTags(d, column.tags, lettering, rings, crew);
     }
     for (const tag of [...placed, ...columns.flatMap((column) => column.tags)])
       if (tagSeen(tag) * lettering > 0.01)

@@ -279,6 +279,7 @@ export class WorldScene {
         if (e < 0.999) return "moving";
         return Math.max(0, Math.floor((t - stop.plant - REVEALED) / 5));
       },
+      parked: (t) => t < stop.lift,
       called: (t) => this.feed.called(t),
       route: (id) => this.feed.route(id),
       shooters: (t) =>

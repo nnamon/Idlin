@@ -658,7 +658,7 @@ export const TAG_SIZE = 20;
 export const TAG_CALLED = 24;
 /** The paper halo round a tag and a den's letters, in pixels. */
 export const HALO = 3;
-/** A tag at rest, with more than 20 out, is set at this much ink, and so is its leader. */
+/** Resting ink for ordinary crew rows and quiet ground tags. */
 export const TAG_QUIET = 0.6;
 /** How far over its owner's hat a tag's own spot is, to its baseline (docs/art.md, section 11). */
 export const TAG_LIFT = 6;
@@ -1539,14 +1539,17 @@ export const tagSeen = (tag: PlacedTag): number => clamp((tag.alpha - 0.45) / 0.
  * tag's ink; the halo and the rule at full strength, since the colour ties a tag to its owner.
  * `rings` are boxes, four numbers each, round the monsters' red rings drawn under the tags. A tag
  * over one has its halo laid solid and reaching a ring's weight further, so no red shows in it.
+ * On the parked deck, `crew` names use resting ink except during a call. Their leaders stay quiet.
  */
 export function drawPlacedTags(
   d: Draw,
   tags: readonly PlacedTag[],
   alpha = 1,
   rings: readonly number[] = [],
+  crew?: ReadonlyMap<number, string>,
 ): void {
   const seen = (tag: PlacedTag): number => tagSeen(tag) * alpha;
+  const aboard = (tag: PlacedTag): boolean => crew?.get(tag.key) === tag.name;
   for (const tag of tags) {
     if (!tag.called || seen(tag) <= 0.01) continue;
     if (tag.column && !tag.feet) {
@@ -1571,7 +1574,7 @@ export function drawPlacedTags(
     d.ink = ink;
   }
   tags.forEach((tag, i) => {
-    const a = seen(tag) * tag.ink;
+    const a = seen(tag) * (aboard(tag) ? TAG_QUIET : tag.ink);
     if (a <= 0.01) return;
     if (tag.column) {
       if (tag.called) {
@@ -1587,6 +1590,7 @@ export function drawPlacedTags(
     const a = seen(tag);
     if (a <= 0.01) continue;
     const { cx, base, w, size } = tag;
+    const ink = aboard(tag) ? (tag.called ? 1 : TAG_QUIET) : tag.ink;
     // The rule: form weight, or contour weight for a called tag, with a sliver of paper round it.
     const rule = tag.called ? CONTOUR : FORM;
     const top = base + 4;
@@ -1603,9 +1607,9 @@ export function drawPlacedTags(
     d.text(tag.name, cx, base, {
       size,
       align: 0.5,
-      halo: 1 / tag.ink,
+      halo: 1 / ink,
       reach: solid ? HALO + FORM : HALO,
-      alpha: a * tag.ink,
+      alpha: a * ink,
       solid,
     });
   }
