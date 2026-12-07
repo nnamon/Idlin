@@ -143,11 +143,12 @@ export function deckFigure(look: Look, p: Pose, duty: boolean, aboard: boolean):
 /** The collar starts under the 9 px head, above the deck point. */
 export const LANDED_HEAD_SIZE = (9 * CITIZEN_TALL) / HEAD_ACROSS;
 
-function shapesOf(look: Look, f: LiveFigure): readonly Shape[] {
+function shapesOf(look: Look, f: LiveFigure, px = 0): readonly Shape[] {
   if (f.aboard) return aboardShapes(f.kit.head, look.hat);
+  const drawing = drawingFor(f.drawing, f.kit.family, px);
   if (f.work || f.stowed)
-    return citizenShapes(f.drawing, f.kit, look.hat, look.id % 4, f.haul, f.work, f.stowed);
-  return cachedShapes(f.drawing, f.kit, look.hat, look.id % 4, f.haul ?? NO_HAUL);
+    return citizenShapes(drawing, f.kit, look.hat, look.id % 4, f.haul, f.work, f.stowed);
+  return cachedShapes(drawing, f.kit, look.hat, look.id % 4, f.haul ?? NO_HAUL);
 }
 
 type Box = [number, number, number, number];
@@ -183,7 +184,13 @@ export function figureHead(look: Look, f: LiveFigure, x: number, y: number, px: 
   if (!b) {
     const shapes = f.aboard
       ? aboardShapes(f.kit.head, look.hat)
-      : cachedShapes(f.drawing, f.kit, look.hat, look.id % 4, NO_HAUL);
+      : cachedShapes(
+          drawingFor(f.drawing, f.kit.family, size),
+          f.kit,
+          look.hat,
+          look.id % 4,
+          NO_HAUL,
+        );
     b = bounds(headShapes(shapes, f.kit.head, look.hat), size, f.face);
     if (headBounds.size >= 4096) headBounds.clear();
     headBounds.set(k, b);
@@ -295,9 +302,19 @@ export function drawLiveCitizen(
 ): void {
   const size = sizeOf(px);
   y = yOf(f, y, size);
-  const drawing = f.aboard ? "aboard" : drawingFor(f.drawing, f.kit.family);
+  const drawing = f.aboard ? "aboard" : drawingFor(f.drawing, f.kit.family, size);
   const paint = (dest: Draw, x: number, y: number): void =>
-    drawPose(dest, shapesOf(look, f), x, y, size, CITIZEN_TALL, f.face, 0, penOf(look, f, cover));
+    drawPose(
+      dest,
+      shapesOf(look, f, size),
+      x,
+      y,
+      size,
+      CITIZEN_TALL,
+      f.face,
+      0,
+      penOf(look, f, cover),
+    );
   if (
     !d.surface.sprite ||
     typeof document === "undefined" ||
@@ -317,7 +334,7 @@ export function drawLiveCitizen(
     hits++;
     bitmaps.delete(key);
   } else {
-    const b = bounds(shapesOf(look, f), size, f.face);
+    const b = bounds(shapesOf(look, f, size), size, f.face);
     // Clear space for the contour, rounded corners and the sampler's transparent border.
     const pad = 4 + Math.ceil(size * 0.06);
     const left = Math.floor(b[0]) - pad;

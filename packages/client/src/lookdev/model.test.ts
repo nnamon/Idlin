@@ -243,8 +243,8 @@ describe("under 60 px", () => {
       for (const step of [0, 1, 2] as const)
         for (const px of [40, 23]) drawAboard(d, { ...who(h), hat: h }, step, 100, 200, px, 1);
     expect(s.calls.length).toBeGreaterThan(10000);
-    // Retaken on #665 for the redrawn limp and stoop.
-    expect(digest(s.calls)).toBe("96b584c0");
+    // The stride and blows were redrawn in #666, and the maul and spear limp contact in #708.
+    expect(digest(s.calls)).toBe("eda6ceb4");
   });
 });
 

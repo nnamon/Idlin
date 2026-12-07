@@ -53,7 +53,7 @@ function weaponOf(asked: CitizenPose, k: Kit): readonly Shape[] {
       ? "held"
       : name === "draw"
         ? "drawn"
-        : name === "loose" || name === "down" || name === "stoop"
+        : name === "loose" || name === "down" || name === "deckDown" || name === "stoop"
           ? "loosed"
           : "ready";
   return (d[which] ?? d.held)?.shapes ?? [];
@@ -150,6 +150,46 @@ describe("the citizen's sheet", () => {
       expect(-p.ankleF[1], `coat ${coat}`).toBeGreaterThanOrEqual(36);
       expect(p.kneeF[0], `coat ${coat}`).toBeGreaterThan(p.hipF[0]);
     }
+  });
+
+  it("dips on walkDown and rises over a nearly straight support leg for passing and up", () => {
+    const stand = citizenJoints("stand", "maul", 3);
+    const down = citizenJoints("walkDown", "maul", 3);
+    const passing = citizenJoints("walkPassing", "maul", 3);
+    const up = citizenJoints("walkUp", "maul", 3);
+    expect((down.hip[1] - stand.hip[1]) / UNIT40).toBeCloseTo(2, 0);
+    expect(passing.hip[1]).toBe(stand.hip[1]);
+    expect(up.hip[1]).toBe(stand.hip[1]);
+    expect(Math.abs(passing.hip[0] - passing.ankleN[0])).toBeLessThan(2 * UNIT40);
+    expect(
+      Math.hypot(passing.hipN[0] - passing.ankleN[0], passing.hipN[1] - passing.ankleN[1]),
+    ).toBeGreaterThan(103);
+  });
+
+  it("puts the maul head below the hip on impact and closer to the ground on follow-through", () => {
+    for (const hour of HOUR_LIST) {
+      const k = kitAt(hour, "maul");
+      const headBox = (name: CitizenPose) =>
+        box((split(name, k).weapon.find((s) => s.name === "head") as Shape).pts);
+      const lift = headBox("maulLift");
+      const top = headBox("maulTop");
+      const contact = headBox("maulContact");
+      const follow = headBox("maulFollow");
+      const joints = citizenJoints("maulContact", "maul", k.coat);
+      expect(lift[2]).toBeLessThan(citizenJoints("maulLift", "maul", k.coat).shF[0] - UNIT40);
+      expect(top[1]).toBeLessThan(citizenJoints("maulTop", "maul", k.coat).head[1] - HEAD_ACROSS);
+      expect((contact[1] + contact[3]) / 2).toBeGreaterThan(joints.hip[1]);
+      expect(follow[3]).toBeGreaterThan(contact[3] + UNIT40);
+    }
+  });
+
+  it("draws the spear halfway back to its coil with the rear hand at the hip", () => {
+    const tip = (name: CitizenPose) =>
+      box(split(name, kitAt(10, "spear")).weapon.flatMap((s) => s.pts))[2];
+    const travel = tip("thrustContact") - tip("thrustCoil");
+    expect((tip("thrustContact") - tip("thrustFollow")) / travel).toBeCloseTo(0.5, 1);
+    const { handF, hip } = citizenJoints("thrustFollow", "spear", 2);
+    expect(Math.hypot(handF[0] - hip[0], handF[1] - hip[1])).toBeLessThan(UNIT40);
   });
 
   it("drops the body over the same flat boot as the limp closes", () => {
@@ -267,6 +307,52 @@ describe("the citizen's sheet", () => {
         expect(Math.max(...ys(sack)), `${fam} ${h}`).toBeGreaterThan(-4);
       }
   });
+
+  it("sets the part-full and full bundles clear of the down figure at deck size", () => {
+    for (const family of FAMILIES) {
+      expect(drawingFor("down", family, 40)).toBe("down");
+      const drawing = drawingFor("down", family, 96);
+      expect(drawing).toBe("deckDown");
+      const k = kitAt(100, family);
+      const joints = citizenJoints(drawing, family, k.coat);
+      expect(joints.kneeN[1]).toBeLessThan(joints.kneeF[1] - 2 * UNIT40);
+      expect(joints.handN[0]).toBeGreaterThan(joints.head[0] + HEAD_ACROSS);
+      const [bodyLeft] = box(
+        citizenShapes(drawing, k)
+          .filter((s) => s.role !== "shadow")
+          .flatMap((s) => s.pts),
+      );
+      for (const haul of [
+        { fill: 1, pennants: [] },
+        { fill: 2, pennants: [2, 3] },
+      ] as const) {
+        const bundleNames = new Set(bundleShapes(haul).map((s) => s.name));
+        const bundle = citizenShapes(drawing, k, 0, 0, haul).filter((s) => bundleNames.has(s.name));
+        const [, , right, low] = box(bundle.flatMap((s) => s.pts));
+        expect(right, family).toBeLessThan(bodyLeft - UNIT40);
+        expect(low, family).toBeCloseTo(0);
+      }
+    }
+  });
+
+  it("grounds the deck-size down pose on its coat and near boot with the spear behind it", () => {
+    for (const family of FAMILIES)
+      for (const hour of HOUR_LIST)
+        for (const crest of [0, 1, 2, 3]) {
+          const shapes = citizenShapes("deckDown", kitAt(hour, family), crest);
+          const part = (name: string) => shapes.find((s) => s.name === name) as Shape;
+          expect(Math.max(...ys(part("tunic"))), family).toBeGreaterThanOrEqual(-UNIT40);
+          expect(Math.max(...ys(part("nearBoot"))), family).toBeCloseTo(0);
+          if (family === "spear") {
+            const shaft = part("shaft");
+            const point = part("point");
+            const [headLeft] = box(part("head").pts);
+            expect(box(point.pts)[2]).toBeLessThan(headLeft);
+            expect(Math.max(...ys(shaft))).toBeCloseTo(0);
+            expect(shapes.indexOf(shaft)).toBeLessThan(shapes.indexOf(part("tunic")));
+          }
+        }
+  });
 });
 
 describe("the kit's steps", () => {
@@ -320,7 +406,9 @@ describe("the weapon in the hand", () => {
   it("is clear of the head and the crest by 2 px at 40 px, on its feet in any drawing", () => {
     const close: string[] = [];
     for (const fam of FAMILIES)
-      for (const p of drawingsOf(fam).filter((n) => n !== "down" && n !== "fall"))
+      for (const p of drawingsOf(fam).filter(
+        (n) => n !== "down" && n !== "deckDown" && n !== "fall",
+      ))
         for (const h of HOUR_LIST)
           for (let crest = 0; crest < 4; crest++) {
             const { weapon, gear, head } = split(p, kitAt(h, fam), crest);
@@ -546,14 +634,15 @@ describe("thickness at landing size", () => {
   const long = process.env.IDLIN_LONG === "1";
   const cases: [string, () => Shape[]][] = [];
   for (const fam of [...FAMILIES, null]) {
-    for (const [index, p] of drawingsOf(fam).entries()) {
-      // Keep every family and pose in the gate, cycling through kits on poses other than stand.
-      for (const [hourIndex, h] of HOUR_LIST.entries()) {
-        if (long || p === "stand" || hourIndex === index % HOUR_LIST.length)
-          cases.push([`${p}, ${fam}, hour ${h}`, () => citizenShapes(p, kitAt(h, fam), h % 4)]);
-      }
+    for (const p of drawingsOf(fam)) {
+      if (p === "deckDown") continue;
+      // Check every landing drawing in its starting kit. The limp needs all coats because
+      // a grip can shave a sliver off one sleeve and sit clear of another.
+      const allKits = p === "stand" || p.startsWith("limp");
+      for (const h of long || allKits ? HOUR_LIST : ([1] as const))
+        cases.push([`${p}, ${fam}, hour ${h}`, () => citizenShapes(p, kitAt(h, fam), h % 4)]);
       // The hour kits omit the padded jack. Check it under a bandana and under a helm.
-      if (p === "stand" || (long && CARRYING.includes(p))) {
+      if (allKits || (long && CARRYING.includes(p))) {
         for (const [level, weapon] of [
           [10, 12],
           [23, 25],
@@ -571,6 +660,13 @@ describe("thickness at landing size", () => {
         `aboard, step ${step}, crest ${crest}`,
         () => assemble(ABOARD, { head: headgear(step as Step, crest) }),
       ]);
+
+  it("includes a starting-kit check for every landing pose in every weapon family", () => {
+    const labels = new Set(cases.map(([label]) => label));
+    for (const family of [...FAMILIES, null])
+      for (const pose of CITIZEN_POSES)
+        expect(labels.has(`${drawingFor(pose, family, 40)}, ${family}, hour 1`)).toBe(true);
+  });
 
   it.each(cases)("%s shows no colour under 2 px across", (_name, buildShapes) => {
     const shapes = buildShapes();

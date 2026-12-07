@@ -300,7 +300,9 @@ function walkPage(d: Draw): void {
  * the pickup.
  */
 const BLOW_PAGE = (fam: Family): CitizenPose[] => [
-  ...drawingsOf(fam).filter((p) => !CARRYING.includes(p) && !HURT.includes(p) && p !== "guard"),
+  ...drawingsOf(fam).filter(
+    (p) => !CARRYING.includes(p) && !HURT.includes(p) && p !== "deckDown" && p !== "guard",
+  ),
   "guard",
 ];
 const MOVING: readonly CitizenPose[] = [
@@ -318,7 +320,7 @@ function reach(p: CitizenPose, k: Kit, px: number): readonly [number, number] {
   const s = px / CITIZEN_TALL;
   let x0 = Infinity;
   let x1 = -Infinity;
-  for (const sh of citizenShapes(p, k, 0))
+  for (const sh of citizenShapes(drawingFor(p, k.family, px), k, 0))
     if (sh.role !== "shadow")
       for (let i = 0; i < sh.pts.length; i += 2) {
         x0 = Math.min(x0, sh.pts[i] as number);
@@ -332,7 +334,7 @@ function rise(poses: readonly CitizenPose[], k: Kit, px: number): number {
   let y0 = 0;
   for (const p of poses)
     for (const crest of [0, 1, 2, 3])
-      for (const sh of citizenShapes(p, k, crest))
+      for (const sh of citizenShapes(drawingFor(p, k.family, px), k, crest))
         for (let i = 1; i < sh.pts.length; i += 2) y0 = Math.min(y0, sh.pts[i] as number);
   return (-y0 * px) / CITIZEN_TALL;
 }
@@ -370,16 +372,16 @@ function familyPage(d: Draw, fam: Family, what: string, poses: readonly CitizenP
   const c = who(140 + f, f);
   const k = kitAt(h, fam);
   const deck = kitAt(other, fam);
-  // Rows by the tallest drawing: the title above to 46, a gap of 14 under each row's feet for
-  // its shadow, and the deck row's feet by 930 to clear the 40 px row at 1000.
+  // Leave room below the black row for its shadow and extra paper above the deck spear point.
   const tall = rise(poses, k, BIG);
   const deckTall = rise(poses, deck, DECK_PX);
-  const fits = 46 + tall <= 385 && 385 + 14 + tall <= 722 && 722 + 14 + deckTall <= 890;
+  const deckGap = fam === "spear" ? 32 : 14;
+  const fits = 46 + tall <= 385 && 385 + 14 + tall <= 722 && 722 + deckGap + deckTall <= 890;
   const px = fits
     ? BIG
-    : Math.min(BIG, Math.floor((BIG * (930 - 46 - 28 - deckTall)) / (2 * tall)));
+    : Math.min(BIG, Math.floor((BIG * (930 - 60 - deckGap - deckTall)) / (2 * tall)));
   const big = (tall * px) / BIG;
-  const rows = fits ? [385, 722, 890] : [46 + big, 60 + 2 * big, 74 + 2 * big + deckTall];
+  const rows = fits ? [385, 722, 890] : [46 + big, 60 + 2 * big, 60 + 2 * big + deckGap + deckTall];
   const [colour, black, small] = rows as [number, number, number];
   label(
     d,
@@ -470,7 +472,7 @@ function haulPage(d: Draw): void {
     "the haul: empty, part full, a rare, full with a rare and a unique, full with four",
     960,
     // Under the rows: the spear at 240 px reaches the top of the page.
-    1030,
+    1060,
     TITLE,
   );
   HAULS.forEach((h, i) => {
@@ -489,12 +491,20 @@ function haulPage(d: Draw): void {
       h,
     );
   });
+  const fallen = who(120, 0);
+  const fallenKit = kitAt(10, "blade");
+  const partial: Haul = { fill: 1, pennants: [] };
+  const full: Haul = { fill: 2, pennants: [2, 3] };
+  drawSheetCitizen(d, fallen, "down", fallenKit, 545, 582, BIG, 1, false, partial);
+  drawSheetCitizen(d, fallen, "down", fallenKit, 1325, 582, BIG, 1, false, full);
+  label(d, "down, part full", 455, 615);
+  label(d, "down, full", 1235, 615);
   for (const black of [false, true])
     for (const face of [1, -1] as const)
       FAMILIES.forEach((fam, f) => {
         HAULS.forEach((h, i) => {
           const x = 120 + f * 450 + i * 80;
-          const y = 560 + (black ? 260 : 0) + (face < 0 ? 120 : 0);
+          const y = 702 + (black ? 200 : 0) + (face < 0 ? 100 : 0);
           const hour: Hour = HOURS[(f + i) % 3] as Hour;
           const pose: CitizenPose = i % 2 ? "walkContact" : "stand";
           drawSheetCitizen(

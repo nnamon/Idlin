@@ -633,7 +633,8 @@ on screen on each tick):
 - `hit`, `fall`, `stoop` and `down`, each with the family's own weapon
   where its carry has it: `stoop` is a hurt fighter bent over the wound
   with the weapon still forward, never leant on, and `down` lies on its
-  back on the ground with its weapon beside it;
+  back on the ground with its weapon beside it. At 96 px and up,
+  `deckDown` bends one knee, lowers the near arm and turns the cheek down;
 - `take`, the pickup, one drawing for every family: bent a little at the
   waist toward the drop with the back straight and the head up, so it does
   not read as `stoop`, the near arm out and down to the drop and the weapon
