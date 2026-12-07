@@ -11,7 +11,7 @@
 import { type Act, GAIT_SECONDS, poseAt, type Spot, SWING } from "./city.ts";
 import { BLOW, CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER, shade } from "./draw.ts";
 import { type Look, type Pose, pose } from "./figure.ts";
-import { clamp, easeInOut, hash, lerp, mix, ring, smooth } from "./geom.ts";
+import { area2, clamp, easeInOut, hash, lerp, mix, ring, smooth } from "./geom.ts";
 import {
   deckFigure,
   drawLiveCitizen,
@@ -613,7 +613,12 @@ const ROOMS = {
 } as const;
 
 /** A beam from a to b, `wa` and `wb` either side of its middle line at its ends, as points. */
-function beam(a: [number, number], b: [number, number], wa: number, wb: number): number[] {
+function beam(
+  a: [number, number],
+  b: [number, number],
+  wa: number,
+  wb: number,
+): [number, number, number, number, number, number, number, number] {
   const dx = b[0] - a[0];
   const dy = b[1] - a[1];
   const len = Math.hypot(dx, dy) || 1;
@@ -629,6 +634,200 @@ function beam(a: [number, number], b: [number, number], wa: number, wb: number):
     a[0] - nx * wa,
     a[1] - ny * wa,
   ];
+}
+
+function legPlate(at: [number, number], scale: number, points: readonly number[]): number[] {
+  return points.map((value, i) => (at[i % 2] as number) + value * scale);
+}
+
+const HIP_PLATE = [-15, -7, -9, -13, 9, -13, 15, -7, 15, 9, 9, 15, -10, 15, -15, 10];
+const HIP_CHEEK = [
+  -13, -4, -10, -10, -4, -12, 5, -12, 11, -8, 13, -2, 12, 7, 7, 12, -7, 12, -12, 7,
+];
+const KNEE_CAP = [
+  -11, -5, -8, -9, -4, -11, 5, -11, 10, -8, 12, -4, 12, 5, 7, 10, -6, 10, -10, 7, -12, 3,
+];
+const SOLE = [
+  -14,
+  -2 * BACK,
+  -9,
+  -6 * BACK,
+  9,
+  -6 * BACK,
+  14,
+  -2 * BACK,
+  14,
+  3 * BACK,
+  9,
+  6 * BACK,
+  -10,
+  6 * BACK,
+  -14,
+  3 * BACK,
+];
+const FOOT_SHADOW = [-13, 1 * BACK, 9, 1 * BACK, 21, 8 * BACK, 8, 10 * BACK, -10, 7 * BACK];
+
+/** A closed ribbon centred on the metal edge, with a mitre at each corner. */
+function legOutline(d: Draw, points: number[], weight: number): void {
+  const count = points.length / 2;
+  const reach = (Math.sign(area2(points, count)) * weight) / (2 * d.zoom);
+  const outline: number[] = [];
+  for (let i = 0; i < count; i++) {
+    const prev = ((i + count - 1) % count) * 2;
+    const next = ((i + 1) % count) * 2;
+    const x = points[i * 2] as number;
+    const y = points[i * 2 + 1] as number;
+    const ax = x - (points[prev] as number);
+    const ay = y - (points[prev + 1] as number);
+    const bx = (points[next] as number) - x;
+    const by = (points[next + 1] as number) - y;
+    const a = Math.hypot(ax, ay);
+    const b = Math.hypot(bx, by);
+    const miter = reach / (1 + (ax * bx + ay * by) / (a * b));
+    const dx = (ay / a + by / b) * miter;
+    const dy = (ax / a + bx / b) * miter;
+    outline.push(
+      d.sx(x + dx, y - dy),
+      d.sy(x + dx, y - dy),
+      d.sx(x - dx, y + dy),
+      d.sy(x - dx, y + dy),
+    );
+  }
+  outline.push(...outline.slice(0, 4));
+  d.surface.strip(outline, count + 1, d.ink, d.strength);
+}
+
+function legMetal(d: Draw, points: number[], rgb: number, wash: number, weight: number): void {
+  d.fill(points, mix(d.ground, rgb, wash));
+  legOutline(d, points, weight);
+}
+
+function legSeam(d: Draw, a: [number, number], b: [number, number]): void {
+  const half = FORM / (2 * d.zoom);
+  d.fill(beam(a, b, half, half), d.ink);
+}
+
+function drawLegBeam(
+  d: Draw,
+  a: [number, number],
+  b: [number, number],
+  wa: number,
+  wb: number,
+  T: number,
+  wash: number,
+  weight: number,
+): void {
+  const plate = beam(a, b, wa, wb);
+  d.fill(plate, mix(d.ground, IRON, wash));
+  const [lx, ly, rx, ry, sx, sy, tx, ty] = plate;
+  const light = (lx - a[0] + ly - a[1]) / wa;
+  const edgeInk = wash * smooth(0, 0.25, Math.abs(light));
+  const [ax, ay, bx, by] = light < 0 ? [tx, ty, sx, sy] : [lx, ly, rx, ry];
+  const shadeSide = [
+    lerp(a[0], ax, 0.46),
+    lerp(a[1], ay, 0.46),
+    lerp(b[0], bx, 0.46),
+    lerp(b[1], by, 0.46),
+    bx,
+    by,
+    ax,
+    ay,
+  ];
+  d.fill(shadeSide, shade(IRON, 0.34), edgeInk * 0.72);
+  if (T >= 30) {
+    d.hatch(shadeSide, 1, INK, edgeInk * 0.65);
+    for (const u of [0.31, 0.69]) {
+      const x = lerp(a[0], b[0], u);
+      const y = lerp(a[1], b[1], u);
+      const edgeX = lerp(ax, bx, u) - x;
+      const edgeY = lerp(ay, by, u) - y;
+      legSeam(d, [x - edgeX, y - edgeY], [x + edgeX, y + edgeY]);
+      d.dot(x - edgeX * 0.65, y - edgeY * 0.65, 1.5, PAPER, edgeInk);
+      d.dot(x + edgeX * 0.65, y + edgeY * 0.65, 1.5, INK, edgeInk);
+    }
+  }
+  legOutline(d, plate, weight);
+}
+
+function drawPiston(
+  d: Draw,
+  hip: [number, number],
+  knee: [number, number],
+  foot: [number, number],
+  size: number,
+  wash: number,
+): void {
+  const cylinder: [number, number] = [
+    lerp(hip[0], knee[0], 0.56),
+    lerp(hip[1], knee[1], 0.56) - 6 * size,
+  ];
+  const rod: [number, number] = [
+    lerp(knee[0], foot[0], 0.38),
+    lerp(knee[1], foot[1], 0.38) - 4 * size,
+  ];
+  const collar: [number, number] = [
+    lerp(cylinder[0], rod[0], 0.49),
+    lerp(cylinder[1], rod[1], 0.49),
+  ];
+  legMetal(d, beam(collar, rod, 1.5 * size, 1.5 * size), mix(IRON, CANVAS, 0.55), wash, FORM);
+  legMetal(d, beam(cylinder, collar, 3.8 * size, 3.2 * size), IRON, wash, FORM);
+  for (const eye of [cylinder, rod]) {
+    legMetal(d, d.round(...eye, 3.8 * size, 3.8 * size, 12), IRON, wash, FORM);
+    d.dot(...eye, 1.5, BRASS, wash);
+  }
+}
+
+function drawLeg(
+  d: Draw,
+  { hip, knee, foot }: ReturnType<typeof legJoints>,
+  T: number,
+  side: 1 | -1,
+): void {
+  const size = T / 30;
+  const wash = side < 0 ? 0.55 : 0.88;
+  const weight = side < 0 ? CONTOUR : HEAVY;
+  legMetal(d, legPlate(hip, size, HIP_PLATE), shade(IRON, 0.2), wash, weight);
+  drawLegBeam(d, knee, foot, 7 * size, 4 * size, T, wash, weight);
+  drawLegBeam(d, hip, knee, 10 * size, 7 * size, T, wash, weight);
+  // The outer cheek is fixed to the hull and hides the heel of the moving beam.
+  legMetal(d, legPlate(hip, size, HIP_CHEEK), IRON, wash, weight);
+  if (T >= 30) {
+    const bevel = legPlate(hip, size, [-10, 4, -5, 7, 5, 7, 10, 4, 6, 10, -6, 10]);
+    d.fill(bevel, shade(IRON, 0.4), wash);
+    d.hatch(bevel, 1, INK, wash * 0.65);
+    d.dot(hip[0] - 7 * size, hip[1] + 1 * size, 1.8, PAPER, wash);
+    d.dot(hip[0] + 7 * size, hip[1] + 1 * size, 1.8, PAPER, wash);
+    drawPiston(d, hip, knee, foot, size, wash);
+  }
+  legMetal(d, legPlate(knee, size, KNEE_CAP), IRON, wash, weight);
+  if (T >= 24) {
+    const bevel = legPlate(knee, size, [-9, 5, -5, 6, 5, 6, 10, 3, 7, 8, 5, 9, -5, 9]);
+    d.fill(bevel, shade(IRON, 0.4), wash);
+    d.hatch(bevel, 1, INK, wash * 0.55);
+    legMetal(d, d.round(...knee, 3.1 * size, 3.1 * size, 16), BRASS, wash, FORM);
+    d.dot(...knee, 1.3, INK);
+  } else {
+    d.dot(...knee, Math.max(1.2, 2.6 * size * d.zoom), BRASS, wash);
+  }
+  // Only the horizontal dimensions take BACK. The low iron edge is the sole's thickness.
+  const top: [number, number] = [foot[0], foot[1] - 3.2 * size];
+  const tread = legPlate(top, size, SOLE);
+  const base = legPlate(foot, size, SOLE);
+  const outline = [...tread.slice(0, 8), ...base.slice(8)];
+  d.fill(outline, mix(d.ground, shade(IRON, 0.45), wash));
+  d.fill(tread, mix(d.ground, IRON, wash));
+  for (let i = 6; i < 14; i += 2) {
+    legSeam(
+      d,
+      [tread[i] as number, tread[i + 1] as number],
+      [tread[i + 2] as number, tread[i + 3] as number],
+    );
+  }
+  legSeam(d, [tread[14] as number, tread[15] as number], [tread[0] as number, tread[1] as number]);
+  if (T >= 24) {
+    for (const x of [-7, 7]) d.dot(top[0] + x * size, top[1] + 1.7 * size, 1.7, PAPER, wash);
+  }
+  legOutline(d, outline, weight);
 }
 
 type Where = Pick<TopCity, "ox" | "oy" | "T" | "t" | "gait" | "walk" | "settle">;
@@ -657,8 +856,7 @@ export function legJoints(
 }
 
 /**
- * The near legs' thighs and shins on screen, each as a polygon, with the knee's brass disc as a
- * box: what a citizen aboard may stand behind.
+ * The near legs' plates on screen: what a citizen aboard may stand behind.
  */
 export function nearLegShapes(c: Where): number[][] {
   const ride = hullRide(c.t, c.gait, c.walk, c.settle);
@@ -668,18 +866,12 @@ export function nearLegShapes(c: Where): number[][] {
   for (const def of LEGS) {
     if (def.side < 0) continue;
     const { hip, knee, foot } = legJoints(c, H, def, footAt(def, c.gait, c.walk, c.settle));
-    out.push(beam(hip, knee, 10 * px, 7 * px), beam(knee, foot, 7 * px, 4 * px));
-    const r = 9 * px;
-    out.push([
-      knee[0] - r,
-      knee[1] - r,
-      knee[0] + r,
-      knee[1] - r,
-      knee[0] + r,
-      knee[1] + r,
-      knee[0] - r,
-      knee[1] + r,
-    ]);
+    out.push(
+      beam(hip, knee, 10 * px, 7 * px),
+      beam(knee, foot, 7 * px, 4 * px),
+      legPlate(knee, px, KNEE_CAP),
+      legPlate(hip, px, HIP_PLATE),
+    );
   }
   return out;
 }
@@ -754,7 +946,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   // ---- On the ground: footfalls, the hull's shadow, foot plates.
   const feet = LEGS.map((leg) => footAt(leg, c.gait, c.walk, c.settle));
   feet.forEach((f, i) => {
-    if (f.planted > 1.6) return;
+    if (f.planted > 1.6 || f.lift > 1e-6) return;
     const [fx, fy] = P(f.x, f.y, 0);
     d.push();
     d.move(fx, fy);
@@ -773,127 +965,17 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     );
   d.wash(shadow, SHADOW, 0.28, true);
   d.hatch(shadow, 1, INK, 0.45, true);
+  const joints = LEGS.map((def, i) => legJoints(c, H, def, feet[i] as Foot));
   feet.forEach((f, i) => {
-    const [fx, fy] = P(f.x, f.y, 0);
-    const lifted = P(f.x, f.y, f.lift);
-    d.wash(
-      d.round(fx + 0.35 * T, fy + 0.12 * T, 0.42 * T, 0.16 * T, 9, i + 3).slice(),
-      SHADOW,
-      0.24,
-      true,
-    );
-    drawn.feet.push([lifted[0], lifted[1]]);
+    const ground = P(f.x, f.y, 0);
+    // The shadow touches the sole at rest and stays on the map while the plate rises.
+    d.fill(legPlate(ground, px, FOOT_SHADOW), SHADOW, 0.24);
+    drawn.feet.push((joints[i] as (typeof joints)[number]).foot);
   });
 
   // ---- Legs: the far ones before the hull.
-  const leg = (i: number): void => {
-    const def = LEGS[i] as LegDef;
-    const f = feet[i] as Foot;
-    const far = def.side < 0;
-    const { hip, knee: kneeAt, foot } = legJoints(c, H, def, f);
-    const wash = far ? 0.55 : 0.88;
-    const weight = far ? CONTOUR : HEAVY;
-    // A bone of plate: its outline, hatching down the side away from the light (lower right),
-    // plate seams across it and rivets along both edges.
-    const bone = (
-      a: [number, number],
-      b: [number, number],
-      wa: number,
-      wb: number,
-      seed: number,
-    ): void => {
-      d.body(beam(a, b, wa, wb), {
-        smooth: false,
-        wash: IRON,
-        washAlpha: wash,
-        weight,
-        seed,
-      });
-      const dx = b[0] - a[0];
-      const dy = b[1] - a[1];
-      const len = Math.hypot(dx, dy) || 1;
-      let nx = -dy / len;
-      let ny = dx / len;
-      if (nx + ny < 0) {
-        nx = -nx;
-        ny = -ny;
-      }
-      // The shade side: from the middle line to the edge facing down and right.
-      d.hatch(
-        [
-          a[0] + nx * wa * 0.15,
-          a[1] + ny * wa * 0.15,
-          b[0] + nx * wb * 0.15,
-          b[1] + ny * wb * 0.15,
-          b[0] + nx * wb,
-          b[1] + ny * wb,
-          a[0] + nx * wa,
-          a[1] + ny * wa,
-        ],
-        far ? 1 : 3,
-        INK,
-        far ? 0.45 : 0.65,
-      );
-      if (T < 14) return;
-      d.strength = strength * (far ? 0.6 : 1) * smooth(8, 20, T);
-      for (const u of [0.3, 0.68]) {
-        const cx = lerp(a[0], b[0], u);
-        const cy = lerp(a[1], b[1], u);
-        const w = lerp(wa, wb, u);
-        d.line(cx - nx * w, cy - ny * w, cx + nx * w, cy + ny * w, FORM, seed + Math.round(u * 50));
-      }
-      if (T >= 40)
-        for (let u = 0.1; u < 0.95; u += 0.1) {
-          const cx = lerp(a[0], b[0], u);
-          const cy = lerp(a[1], b[1], u);
-          const w = lerp(wa, wb, u) * 0.62;
-          d.dot(cx - nx * w, cy - ny * w, 1.4, PAPER, 0.9);
-          d.dot(cx + nx * w, cy + ny * w, 1.4, INK, 0.7);
-        }
-      d.strength = strength;
-    };
-    bone(kneeAt, foot, 7 * px, 4 * px, 700 + i * 10);
-    bone(hip, kneeAt, 10 * px, 7 * px, 701 + i * 10);
-    // The piston at the knee: a cylinder on the upper bone, its rod into the lower one.
-    if (T >= 14) {
-      const along = (p: [number, number], q: [number, number], u: number): [number, number] => [
-        lerp(p[0], q[0], u),
-        lerp(p[1], q[1], u),
-      ];
-      const up = along(hip, kneeAt, 0.42);
-      const low = along(kneeAt, foot, 0.32);
-      const off = -9 * px;
-      const c0: [number, number] = [up[0], up[1] + off * 0.6];
-      const c1: [number, number] = along(c0, [low[0], low[1] + off * 0.3], 0.55);
-      const r0: [number, number] = [low[0], low[1] + off * 0.3];
-      d.strength = strength * (far ? 0.7 : 1);
-      d.line(c1[0], c1[1], r0[0], r0[1], CONTOUR, 760 + i);
-      d.body(beam(c0, c1, 3.4 * px, 3.4 * px), {
-        smooth: false,
-        wash: shade(IRON, 0.2),
-        washAlpha: 0.95,
-        weight: FORM,
-        seed: 765 + i,
-      });
-      d.dot(r0[0], r0[1], Math.max(1.4, 1.6 * px), BRASS);
-      d.strength = strength;
-    }
-    d.body(d.round(kneeAt[0], kneeAt[1], 9 * px, 9 * px, 10), {
-      wash: BRASS,
-      washAlpha: 0.9,
-      weight: CONTOUR,
-      seed: 702 + i * 10,
-    });
-    d.dot(kneeAt[0], kneeAt[1], 2.6 * Math.min(1.6, px));
-    // The foot plate, at BACK on the ground.
-    d.body(d.round(foot[0], foot[1] + 2 * px, 13 * px, 5.5 * px, 9), {
-      wash: IRON,
-      washAlpha: 0.85,
-      weight: CONTOUR,
-      seed: 703 + i * 10,
-    });
-  };
-  for (let i = 0; i < LEGS.length; i++) if ((LEGS[i] as LegDef).side < 0) leg(i);
+  for (const [i, def] of LEGS.entries())
+    if (def.side < 0) drawLeg(d, joints[i] as (typeof joints)[number], T, def.side);
 
   // ---- A ramp on the far side comes down behind the hull.
   if (c.rampSide < 0) drawRamp(d, c, P, H, -1);
@@ -2209,7 +2291,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   if (c.rampSide > 0) drawRamp(d, c, P, H, 1);
 
   // ---- The near legs, in front of everything aboard.
-  for (let i = 0; i < LEGS.length; i++) if ((LEGS[i] as LegDef).side > 0) leg(i);
+  for (const [i, def] of LEGS.entries())
+    if (def.side > 0) drawLeg(d, joints[i] as (typeof joints)[number], T, def.side);
   // Give a covered head or body its outline at the same feet (docs/art.md, section 4).
   const legs = nearLegShapes(c);
   const legsAndMast = [...legs, mast];
