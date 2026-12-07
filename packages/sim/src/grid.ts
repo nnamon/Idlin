@@ -183,6 +183,7 @@ export function setPath(world: World, actor: Actor, path: Point[]): void {
     if (end) (ending[tileOf(grid, end.x, end.y)] as number)++;
   }
   actor.path = path;
+  if (path.length === 0) delete actor.rampWaitSince;
 }
 
 /** Takes the first tile off `actor`'s walk and returns it. */

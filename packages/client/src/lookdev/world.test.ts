@@ -108,7 +108,7 @@ interface Seen {
 const seen = new Map<number, Seen>();
 const scene = new WorldScene();
 const coverEdge: boolean[][] = [];
-const CROSSING_TICKS = [2070, 2071, 2072, 2073, 2074, 2075, 2076, 2077, 2078, 2079] as const;
+const CROSSING_TICKS = [2173, 2174, 2175, 2176, 2177, 2178, 2179, 2180, 2181, 2182] as const;
 const SIEGE = MARCH + MARCH_TICKS;
 /** The moments looked at, in ticks from the first 0:00. */
 const AT = [
@@ -379,18 +379,17 @@ describe("the live viewer", () => {
     expect(coverEdge[2]).toEqual(Array(6).fill(true));
   });
 
-  it("keeps the returning wide column off a citizen crossing it", () => {
-    for (const tick of CROSSING_TICKS) {
-      const { probe, words } = at(tick);
-      const tag = probe.tags.find((label) => label.column && label.name === "pixel_pete");
-      expect(tag, `tick ${tick}`).toBeDefined();
-      if (!tag) continue;
+  it.each(CROSSING_TICKS)("keeps the wide column clear at tick %i", (tick) => {
+    const { probe, words } = at(tick);
+    const column = probe.tags.filter((label) => label.column);
+    expect(column.map((label) => label.name)).toContain("pixel_pete");
+    for (const tag of column) {
       expect(words.get(tag.name)).toBe(1);
       const [x0, y0, x1, y1] = tagBox(tag.cx, tag.base, tag.w, tag.size);
       for (const person of probe.landing?.citizens ?? []) {
         if (!person.outside) continue;
         const [a, b, c, d] = person.box as [number, number, number, number];
-        expect(x0 < c && x1 > a && y0 < d && y1 > b, `tick ${tick}`).toBe(false);
+        expect(x0 < c && x1 > a && y0 < d && y1 > b, tag.name).toBe(false);
       }
     }
   });

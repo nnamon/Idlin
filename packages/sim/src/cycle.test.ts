@@ -38,9 +38,10 @@ import {
 } from "./deck.ts";
 import { BIOMES, SIZE_CLASSES, type SizeClass } from "./landing.ts";
 import { AROUND } from "./laying.ts";
-import { placeConstants } from "./map.ts";
+import { NEIGHBOURS, type Point, placeConstants } from "./map.ts";
 import { liftEta, NOT_SIGHTED } from "./orders.ts";
 import { pocketsAt } from "./packs.ts";
+import { headOf, onDeck } from "./posts.ts";
 import { createRng } from "./rng.ts";
 import { compileBots } from "./tactics.ts";
 import { botSources, CROWDS, campMonsters, crewCity, shippedPrograms } from "./testing.ts";
@@ -57,6 +58,7 @@ import {
   restore,
   SNAPSHOT_VERSION,
   SnapshotError,
+  STEP_TICKS,
   snapshot,
   step,
   type World,
@@ -91,6 +93,166 @@ const joins = (count: number): Input[] =>
   }));
 
 const cycleOf = (world: World): Cycle => world.cycle as Cycle;
+
+const PATROL_PHASES = {
+  standing: [0, 0],
+  foot: [0, 2],
+  turning: [1, 4],
+  ground: [0, 0],
+} as const;
+type RampTraffic = keyof typeof PATROL_PHASES;
+
+/** Two busy lanes and a clear one, with the rest of the crowd away from the lip. */
+function rampPatrols(seed: number, count: number) {
+  const cycle = cycleOf(city(seed));
+  const head = headOf(cycle);
+  const atlas = landingGround(cycle.city, cycle.landing, true);
+  const outward = NEIGHBOURS.find(
+    ([dx, dy]) => terrainOf(atlas, head.x + dx, head.y + dy) === "ramp",
+  );
+  if (!outward) throw new Error("Ramp needs a connection to the deck");
+  const [dx, dy] = outward;
+  const at = (lane: number, depth: number): Point => ({
+    x: head.x + depth * dx + lane * dy,
+    y: head.y + depth * dy - lane * dx,
+  });
+  const { width, height } = cityOf(cycle.city);
+  const berths: Point[] = [];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++)
+      if (terrainOf(atlas, x + dx, y + dy) !== "ramp") berths.push({ x, y });
+
+  const place = (actor: Actor, point: Point, program: string, wait: number): void => {
+    delete actor.rampWaitSince;
+    Object.assign(actor, point, {
+      fromX: point.x,
+      fromY: point.y,
+      path: [],
+      moveTicksLeft: 0,
+      blocked: 0,
+      program,
+      params: [],
+      rule: -1,
+      wait,
+    });
+  };
+  const patrol = (lane: number, depth: number): string => {
+    const inner = at(lane, 0);
+    const outer = at(lane, depth);
+    return `when distance(${inner.x}, ${inner.y}) == 0 -> walk_to(${outer.x}, ${outer.y})\notherwise -> walk_to(${inner.x}, ${inner.y})`;
+  };
+  const goal = at(1, 5);
+  const centreGoal = at(0, 5);
+  const walk = ({ x, y }: Point): string =>
+    `when distance(${x}, ${y}) > 0 -> walk_to(${x}, ${y})\notherwise -> wait(100)`;
+  const programs = {
+    ...CONTENT,
+    ...compileBots({
+      west: patrol(1, 1),
+      west_ground: patrol(1, 3),
+      centre: patrol(0, 1),
+      walker: walk(goal),
+      centre_walker: walk(centreGoal),
+      west_far: walk(at(1, 6)),
+      centre_far: walk(at(0, 7)),
+    }),
+  };
+  const initial = createCity(seed, programs, BEASTS.kinds);
+  step(initial, joins(count));
+  runTo(initial, RAMP_DOWN + 1);
+  const saved = snapshot(initial);
+  const start = (
+    traffic: RampTraffic,
+    delays: readonly [number, number] = PATROL_PHASES[traffic],
+  ) => {
+    const world = restore(saved, null, programs, BEASTS.kinds);
+    const [west, centre, walker, ...crowd] = world.actors.filter((a) => a.kind === ADVENTURER);
+    if (!west || !centre || !walker || crowd.length !== count - 3)
+      throw new Error("Incomplete crowd");
+    place(walker, at(1, 0), "walker", 0);
+    switch (traffic) {
+      case "standing":
+        place(west, at(0, 1), "still", 100);
+        place(centre, at(0, 1), "still", 100);
+        place(walker, at(0, 0), "centre_walker", 0);
+        walker.path = Array.from({ length: 5 }, (_, i) => at(0, i + 1));
+        break;
+      case "foot":
+        place(walker, at(0, 0), "centre_walker", 0);
+        walker.path = Array.from({ length: 5 }, (_, i) => at(0, i + 1));
+        for (const [actor, lane, delay] of [
+          [west, 1, delays[0]],
+          [centre, -1, delays[1]],
+        ] as const) {
+          place(actor, at(lane, 2), "still", 0);
+          const from = at(lane, delay ? 3 : 2);
+          Object.assign(actor, {
+            fromX: from.x,
+            fromY: from.y,
+            moveTicksLeft: delay,
+            path: Array.from({ length: 16 }, (_, i) => at(lane, i % 2 === 0 ? 3 : 2)),
+          });
+        }
+        break;
+      case "turning":
+        place(west, at(1, 1), "west", delays[0]);
+        place(centre, at(0, 0), "centre", delays[1]);
+        break;
+      case "ground":
+        place(west, at(1, 0), "west_ground", delays[0]);
+        place(centre, at(0, 0), "centre", delays[1]);
+        break;
+    }
+    for (const [i, actor] of crowd.entries()) place(actor, berths[i >> 1] as Point, "still", 100);
+    const clearLane = Array.from({ length: 4 }, (_, depth) =>
+      at(traffic === "foot" ? 0 : -1, depth),
+    );
+    return { world, west, centre, walker, clearLane };
+  };
+  const wave = ([third, fourth]: readonly [number, number] = [0, 0]) => {
+    const fixture = start("ground");
+    const walkers = fixture.world.actors.filter((actor) => actor.kind === ADVENTURER).slice(0, 4);
+    const orders = [
+      [0, "centre_walker", 0],
+      [1, "west_far", 0],
+      [0, "centre_far", third],
+      [1, "walker", fourth],
+    ] as const;
+    for (const [i, actor] of walkers.entries()) {
+      const [lane, program, wait] = orders[i] as (typeof orders)[number];
+      place(actor, at(lane, 0), program, wait);
+    }
+    const walker = walkers[3];
+    if (!walker) throw new Error("Four walkers needed");
+    return { ...fixture, walker, walkers };
+  };
+  return { start, wave, at, goal, programs };
+}
+
+function rampDeparture(
+  { world, walker, clearLane }: ReturnType<ReturnType<typeof rampPatrols>["start"]>,
+  until: number,
+  scenario: string,
+  afterStep?: () => void,
+): number {
+  while (world.tick < until) {
+    const occupied = world.actors.some(
+      (other) =>
+        other !== walker &&
+        other.kind === ADVENTURER &&
+        clearLane.some(
+          ({ x, y }) =>
+            (other.x === x && other.y === y) ||
+            (other.moveTicksLeft > 0 && other.fromX === x && other.fromY === y),
+        ),
+    );
+    expect(occupied, `${scenario}, tick ${world.tick}`).toBe(false);
+    step(world);
+    afterStep?.();
+    if (!onDeck(world, walker.x, walker.y)) return world.tick;
+  }
+  return Infinity;
+}
 
 describe("the cycle's ticks", () => {
   const at = (start: number, broke = 0): Cycle => ({
@@ -223,6 +385,317 @@ describe("the deck and the landing", () => {
     expect(joined(landing, hold)).toBe(false);
     expect(joined(world.atlas, hold)).toBe(true);
     expect(beat(world)?.beat).toBe("peace");
+  });
+
+  it("gives two citizens leaving the same deck tile separate footing through the ramp", () => {
+    const programs = {
+      ...CONTENT,
+      ...compileBots({
+        west: "when distance(5, -6) > 0 -> walk_to(5, -6)\notherwise -> wait(100)",
+        east: "when distance(7, -6) > 0 -> walk_to(7, -6)\notherwise -> wait(100)",
+      }),
+    };
+    const world = createCity(1, programs, BEASTS.kinds);
+    const head = headOf(cycleOf(world));
+    step(world, [
+      { type: "spawn", name: "West", program: "west", ...head },
+      { type: "spawn", name: "East", program: "east", x: head.x - 1, y: head.y },
+    ]);
+    const [west, east] = world.actors;
+    if (!west || !east) throw new Error("Two walkers needed");
+    runTo(world, RAMP_DOWN - 1);
+    // Two seats share this tile on the deck. Both citizens are ready for the ramp.
+    for (const actor of [west, east]) {
+      Object.assign(actor, head, {
+        fromX: head.x,
+        fromY: head.y,
+        path: [],
+        moveTicksLeft: 0,
+        wait: 0,
+      });
+    }
+    let resumed: World | undefined;
+    let crossing = false;
+    while (world.tick < RAMP_DOWN + 60) {
+      step(world);
+      if (resumed) {
+        step(resumed);
+        expect(hashWorld(resumed)).toBe(hashWorld(world));
+      }
+      if (onDeck(world, west.x, west.y) && onDeck(world, east.x, east.y)) continue;
+      expect([west.x, west.y]).not.toEqual([east.x, east.y]);
+      if (west.moveTicksLeft > 0 && east.moveTicksLeft > 0) {
+        expect([west.fromX, west.fromY, west.x, west.y]).not.toEqual([
+          east.x,
+          east.y,
+          east.fromX,
+          east.fromY,
+        ]);
+      }
+      if (
+        !crossing &&
+        west.moveTicksLeft > 0 &&
+        terrainOf(world.atlas, west.x, west.y) === "ramp"
+      ) {
+        crossing = true;
+        resumed = restore(snapshot(world), null, programs, BEASTS.kinds);
+      }
+    }
+    expect(crossing).toBe(true);
+    expect([west.x, west.y, east.x, east.y]).toEqual([5, -6, 7, -6]);
+  });
+
+  it("walks past two stationary citizens on a ramp tile with room beyond", () => {
+    const programs = {
+      ...CONTENT,
+      ...compileBots({ stay: "otherwise -> wait(100)" }),
+    };
+    const world = createCity(1, programs, BEASTS.kinds);
+    step(world, [
+      { type: "spawn", name: "Walker", program: "stay", x: 6, y: 0 },
+      { type: "spawn", name: "West", program: "stay", x: 5, y: 0 },
+      { type: "spawn", name: "East", program: "stay", x: 7, y: 0 },
+    ]);
+    runTo(world, RAMP_DOWN + 1);
+    const [walker, west, east] = world.actors;
+    if (!walker || !west || !east) throw new Error("Three citizens needed");
+    for (const actor of [west, east])
+      Object.assign(actor, { x: 6, y: -1, fromX: 6, fromY: -1, moveTicksLeft: 0, path: [] });
+    Object.assign(walker, {
+      x: 6,
+      y: 0,
+      fromX: 6,
+      fromY: 0,
+      moveTicksLeft: 0,
+      path: [1, 2, 3, 4].map((y) => ({ x: 6, y: -y })),
+    });
+
+    runTo(world, RAMP_DOWN + 31);
+    expect([walker.x, walker.y]).toEqual([6, -4]);
+  });
+
+  it("leaves through a clear centre lane while citizens patrol both sides of the ramp", () => {
+    const world = city();
+    step(world, [
+      { type: "spawn", name: "Walker", program: "still", x: 6, y: 0 },
+      { type: "spawn", name: "West", program: "still", x: 5, y: 0 },
+      { type: "spawn", name: "East", program: "still", x: 7, y: 0 },
+    ]);
+    runTo(world, RAMP_DOWN + 1);
+    const [walker, west, east] = world.actors;
+    if (!walker || !west || !east) throw new Error("Three citizens needed");
+    Object.assign(walker, {
+      x: 6,
+      y: 0,
+      fromX: 6,
+      fromY: 0,
+      moveTicksLeft: 0,
+      path: [1, 2, 3, 4, 5].map((y) => ({ x: 6, y: -y })),
+    });
+    // Keep both patrols moving for the whole check, two ticks out of phase.
+    for (const [actor, x, delay] of [
+      [west, 5, 0],
+      [east, 7, 2],
+    ] as const) {
+      Object.assign(actor, {
+        x,
+        y: -2,
+        fromX: x,
+        fromY: delay ? -3 : -2,
+        moveTicksLeft: delay,
+        path: Array.from({ length: 12 }, (_, i) => ({ x, y: i % 2 === 0 ? -3 : -2 })),
+      });
+    }
+
+    let firstStep = 0;
+    while (world.tick < RAMP_DOWN + 35) {
+      step(world);
+      expect([west.x, east.x]).toEqual([5, 7]);
+      if (!firstStep && walker.y < 0) firstStep = world.tick;
+    }
+    expect(west.path.length).toBeLessThan(6);
+    expect(east.path.length).toBeLessThan(6);
+    expect(firstStep).toBe(RAMP_DOWN + 2);
+    expect([walker.x, walker.y]).toEqual([6, -5]);
+  });
+
+  it.each([15, 150])("finds the open lane past two turning patrols with %i citizens", (count) => {
+    const { start, at, goal, programs } = rampPatrols(1, count);
+    const { world, west, centre, walker } = start("turning");
+    const patrolTiles = [new Set<number>(), new Set<number>()] as const;
+    let departure = 0;
+    let resumed: World | undefined;
+    while (world.tick < RAMP_DOWN + 60) {
+      step(world);
+      if (resumed) {
+        step(resumed);
+        expect(hashWorld(resumed)).toBe(hashWorld(world));
+      } else if (world.tick === RAMP_DOWN + 4) {
+        resumed = restore(snapshot(world), null, programs, BEASTS.kinds);
+      }
+      for (const [i, patrol, lane] of [
+        [0, west, 1],
+        [1, centre, 0],
+      ] as const) {
+        const deck = at(lane, 0);
+        const lip = at(lane, 1);
+        expect([deck, lip]).toContainEqual({ x: patrol.x, y: patrol.y });
+        if (world.tick > RAMP_DOWN + 25) patrolTiles[i].add(patrol.y);
+      }
+      if (!departure && !onDeck(world, walker.x, walker.y)) departure = world.tick;
+    }
+    expect(patrolTiles.map((tiles) => tiles.size)).toEqual([2, 2]);
+    expect(departure).toBeGreaterThan(RAMP_DOWN);
+    expect(departure).toBeLessThanOrEqual(RAMP_DOWN + 25);
+    expect(walker).toMatchObject(goal);
+  });
+
+  it.each([15, 150])(
+    "a patrol reaching open ground cannot hold the free lane with %i citizens",
+    (count) => {
+      const { start, at, goal } = rampPatrols(1, count);
+      const fixture = start("ground");
+      const { world, west, walker } = fixture;
+      const departure = rampDeparture(fixture, RAMP_DOWN + 60, `${count} citizens, ground patrol`);
+      expect(departure).toBe(RAMP_DOWN + 23);
+      const ground = at(1, 3);
+      let groundVisits = Number(west.x === ground.x && west.y === ground.y);
+      while (world.tick < RAMP_DOWN + 85) {
+        step(world);
+        if (west.x === ground.x && west.y === ground.y && west.moveTicksLeft === STEP_TICKS)
+          groundVisits++;
+      }
+      expect(groundVisits).toBeGreaterThanOrEqual(2);
+      expect(walker).toMatchObject(goal);
+    },
+  );
+
+  it.each([15, 150])("admits the fourth of four walkers with %i citizens", (count) => {
+    const { wave, programs } = rampPatrols(1, count);
+    const fixture = wave();
+    const { world, walkers } = fixture;
+    const departed: number[] = [];
+    let resumed: World | undefined;
+    const deadline = RAMP_DOWN + 3 + 24;
+    const departure = rampDeparture(fixture, deadline, `${count} citizens, four walkers`, () => {
+      for (const [i, walker] of walkers.entries()) {
+        if (!onDeck(world, walker.x, walker.y)) departed[i] ??= world.tick;
+      }
+      if (resumed) {
+        step(resumed);
+        expect(hashWorld(resumed)).toBe(hashWorld(world));
+      } else if (world.tick === RAMP_DOWN + 20) {
+        resumed = restore(snapshot(world), null, programs, BEASTS.kinds);
+      }
+    });
+    expect(departure).toBeLessThanOrEqual(deadline);
+    expect(departed).toEqual([2003, 2015, 2027, 2027]);
+  });
+
+  it.each([15, 150])(
+    "starts the sideways approach while a chilled patrol clears with %i citizens",
+    (count) => {
+      const fixture = rampPatrols(1, count).start("ground");
+      fixture.west.status.chill = 90;
+      const deadline = RAMP_DOWN + 3 + 24;
+      const departure = rampDeparture(fixture, deadline, `${count} citizens, chilled patrol`);
+      expect(departure).toBeLessThanOrEqual(deadline);
+    },
+  );
+
+  const sweepSeeds = LONG ? Array.from({ length: 12 }, (_, i) => i + 1) : [1, 8];
+  it.each(sweepSeeds)(
+    "admits waiting walkers while a ramp lane stays clear, seed %i",
+    (seed) => {
+      const counts = LONG ? [3, 15, 75, 150] : [15, 150];
+      const phases = Array.from({ length: 25 }, (_, i) => [Math.floor(i / 5), i % 5] as const);
+      const patterns = Object.keys(PATROL_PHASES) as RampTraffic[];
+      for (const count of counts) {
+        const { start, wave } = rampPatrols(seed, count);
+        for (const pattern of patterns) {
+          for (const phase of LONG && pattern !== "standing" ? phases : [PATROL_PHASES[pattern]]) {
+            const scenario = `seed ${seed}, ${count} citizens, ${pattern}, waits ${phase}`;
+            const departure = rampDeparture(start(pattern, phase), RAMP_DOWN + 25, scenario);
+            expect(departure, scenario).toBeLessThanOrEqual(RAMP_DOWN + 25);
+          }
+        }
+        if (count < 4) continue;
+        for (const phase of LONG ? phases : [[0, 4] as const]) {
+          const { world, walkers } = wave(phase);
+          const waits = [0, 0, ...phase];
+          const departed: number[] = [];
+          // The latest walker is ready four ticks after the others.
+          while (world.tick < RAMP_DOWN + 31) {
+            step(world);
+            for (const [i, walker] of walkers.entries()) {
+              if (!onDeck(world, walker.x, walker.y)) departed[i] ??= world.tick;
+            }
+          }
+          for (const [i, wait] of waits.entries()) {
+            const scenario = `seed ${seed}, ${count} citizens, waits ${phase}, walker ${i + 1}`;
+            expect(departed[i] ?? Infinity, scenario).toBeLessThanOrEqual(
+              RAMP_DOWN + 3 + wait + 24,
+            );
+          }
+        }
+      }
+    },
+    LONG ? 120_000 : 10_000,
+  );
+
+  it("keeps the wait on a clear lane through a second departure and a snapshot", () => {
+    const { start, at, programs } = rampPatrols(1, 15);
+    const fixture = start("ground");
+    const { world, west, centre, walker } = fixture;
+    for (const [actor, lane] of [
+      [west, 1],
+      [centre, 0],
+      [walker, -1],
+    ] as const) {
+      const lip = at(lane, 0);
+      Object.assign(actor, lip, {
+        fromX: lip.x,
+        fromY: lip.y,
+        path: Array.from({ length: 5 }, (_, i) => at(lane, i + 1)),
+      });
+    }
+    centre.status.chill = 50;
+    runTo(world, RAMP_DOWN + 19);
+    expect(onDeck(world, centre.x, centre.y)).toBe(false);
+    expect(onDeck(world, walker.x, walker.y)).toBe(true);
+    expect(cycleOf(world).rampDeparture).toBeGreaterThan(RAMP_DOWN + 2);
+    const resumed = restore(snapshot(world), null, programs, BEASTS.kinds);
+    const departure = rampDeparture(fixture, RAMP_DOWN + 40, "staggered departures");
+    expect(departure).toBe(RAMP_DOWN + 26);
+    // Resuming a wait must preserve the original departure deadline.
+    runTo(resumed, departure);
+    expect(hashWorld(resumed)).toBe(hashWorld(world));
+  });
+
+  it("keeps a full deck leaving in separate ramp steps through the scouts", () => {
+    const world = city();
+    step(world, joins(150));
+    runTo(world, RAMP_DOWN - 1);
+    const departed = new Set<number>();
+    let mostSharing = 0;
+    while (world.tick < SCOUTS) {
+      step(world);
+      const moving = new Map<string, number>();
+      for (const actor of world.actors) {
+        if (actor.kind !== ADVENTURER || actor.moveTicksLeft === 0) continue;
+        const { x, y, fromX, fromY, moveTicksLeft, id } = actor;
+        const from = terrainOf(world.atlas, fromX, fromY);
+        const to = terrainOf(world.atlas, x, y);
+        if (to === "ramp" && onDeck(world, fromX, fromY)) departed.add(id);
+        if (from !== "ramp" && to !== "ramp") continue;
+        const edge = `${fromX},${fromY}:${x},${y}:${moveTicksLeft}`;
+        const sharing = (moving.get(edge) ?? 0) + 1;
+        moving.set(edge, sharing);
+        mostSharing = Math.max(mostSharing, sharing);
+      }
+    }
+    expect(mostSharing).toBe(1);
+    expect(departed.size).toBe(150);
   });
 
   it("joins every walkable tile to the hold with the ramp down, on every size and biome", () => {

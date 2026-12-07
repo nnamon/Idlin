@@ -36,6 +36,7 @@ import {
   RAMP_DOWN,
   rampDown,
   readCycle,
+  SIGHTING,
   siegeAt,
 } from "./cycle.ts";
 import { BERTHS, deckGround, landingFor, landingGround, PER_TILE } from "./deck.ts";
@@ -57,6 +58,7 @@ import {
   allAt,
   dropMarks,
   firstAt,
+  type Grid,
   gridOf,
   holdGrid,
   putAt,
@@ -112,7 +114,7 @@ import {
 } from "./hit.ts";
 import { ACCOUNT, type ChatInput, NEWCOMER_PROGRAM, ROLES, USERNAME } from "./inputs.ts";
 import { itemName } from "./items.ts";
-import { type CitySize, FAR_STEP } from "./landing.ts";
+import { type CitySize, FAR_STEP, RAMP_CLEAR, RAMP_WIDTH } from "./landing.ts";
 import { ABOARD, MapError, NEIGHBOURS, type Point, type TileMap } from "./map.ts";
 import { NODE_KINDS, type NodeKind } from "./nodes.ts";
 import {
@@ -144,7 +146,7 @@ import {
   standsOff,
   struckBy,
 } from "./packs.ts";
-import { changeWatch, clearSpots, postsFit, stepped } from "./posts.ts";
+import { changeWatch, clearSpots, headOf, onDeck, postsFit, stepped } from "./posts.ts";
 import { createRng, type Rng } from "./rng.ts";
 import {
   gainXp,
@@ -432,7 +434,7 @@ export interface Actor extends Orders {
   /** The tile the actor occupies. While it walks, this is already the tile it is stepping onto. */
   x: number;
   y: number;
-  /** The tile it is stepping from; equal to (x, y) when standing. For drawing only. */
+  /** The tile it is stepping from, equal to (x, y) when standing still. */
   fromX: number;
   fromY: number;
   /** Ticks left in the current step; 0 when standing. */
@@ -447,6 +449,8 @@ export interface Actor extends Orders {
    * twice that, it has, and the next hold-up ends the walk. A decision resets it.
    */
   blocked: number;
+  /** Tick within the cycle when traffic first held this walker beside a clear ramp lane. */
+  rampWaitSince?: number;
   /** Name of the program that decides for this actor; one of the world's. */
   readonly program: string;
   /** The program's memory slots, kept between decisions. */
@@ -876,8 +880,9 @@ export const actorAt = (world: World, x: number, y: number): Actor | undefined =
 
 /**
  * Whether `a` and `b` get in each other's way. Adventurers walk through each
- * other, so no one can hold a narrow way against the rest; anything involving
- * a monster blocks, but fodder, up to three of which share a tile
+ * other, so no one can hold a narrow way against the rest. The outbound
+ * ramp traffic keeps gaps during the first walk out (see `waitOffRamp`). Anything
+ * involving a monster blocks, but fodder, up to three of which share a tile
  * (`blockerAt`), does not block fodder.
  */
 export const blocks = (a: Actor, b: Actor): boolean =>
@@ -2053,6 +2058,10 @@ function runCycle(world: World, events: WorldEvent[]): void {
     setGround(world);
     clearSpots(world);
   }
+  if (tick === cycle.start + SIGHTING) {
+    delete cycle.rampDeparture;
+    for (const actor of world.actors) delete actor.rampWaitSince;
+  }
   if (cycle.broke === 0 && tick === breakAt(cycle)) cycle.broke = tick;
   if (cycle.broke > 0 && tick === liftAt(cycle)) liftOff(world, events);
   if (cycle.broke > 0 && tick >= liftAt(cycle) && tick === nextStart(cycle)) {
@@ -2270,6 +2279,330 @@ function heldAt(world: World, actor: Actor): Actor | undefined {
 /** How many full tiles on a citizen looks for what holds the walk up (see heldAt). */
 const HELD_LOOK = 8;
 
+/** Twice the usual three-step descent, for traffic in other lanes to clear the foot. */
+const RAMP_CLEAR_TICKS = 6 * STEP_TICKS;
+
+const rampHeads = new WeakMap<Atlas, Point>();
+
+function rampHead(world: World, cycle: Cycle): Point {
+  let head = rampHeads.get(world.atlas);
+  if (!head) {
+    head = headOf(cycle);
+    rampHeads.set(world.atlas, head);
+  }
+  return head;
+}
+
+/** Skip the cell scan when the movement tally already shows no citizen here. */
+function rampCitizenAt(
+  grid: Grid,
+  x: number,
+  y: number,
+  test: (other: Actor) => boolean,
+): Actor | undefined {
+  const tally = grid.tally;
+  if (tally) {
+    const tile = tileOf(grid, x, y);
+    if (tally.standing[tile] === tally.monsters[tile]) return undefined;
+  }
+  return firstAt(grid, x, y, test);
+}
+
+/** A walker stepping out of this tile still occupies it until it is far enough along. */
+function crossingFrom(
+  world: World,
+  grid: Grid,
+  actor: Actor,
+  to: Point,
+  dx: number,
+  dy: number,
+  from: Point = actor,
+): boolean {
+  return (
+    rampCitizenAt(
+      grid,
+      to.x + dx,
+      to.y + dy,
+      (other) =>
+        other !== actor &&
+        other.kind === ADVENTURER &&
+        other.fromX === to.x &&
+        other.fromY === to.y &&
+        other.moveTicksLeft > 0 &&
+        // A walker ahead in the same direction leaves room in the second half of its step.
+        (dx !== to.x - from.x ||
+          dy !== to.y - from.y ||
+          2 * other.moveTicksLeft > stepTicks(world, other)),
+    ) !== undefined
+  );
+}
+
+/** An outbound step leaves the destination and any step through it to the citizen already using it. */
+function rampTraffic(
+  world: World,
+  actor: Actor,
+  to: Point,
+): "clear" | "near" | "crossing" | "standing" {
+  const grid = gridOf(world);
+  const citizen = (other: Actor): boolean => other !== actor && other.kind === ADVENTURER;
+  const occupants = allAt(grid, to.x, to.y, citizen);
+  if (occupants.some((other) => other.moveTicksLeft > 0)) return "crossing";
+  const onward = occupants.length === 1 ? occupants[0]?.path[0] : undefined;
+  if (
+    onward &&
+    terrainOf(world.atlas, to.x, to.y) === "ramp" &&
+    (onward.x !== actor.x || onward.y !== actor.y)
+  )
+    return "crossing";
+  const leavingDeck = onDeck(world, actor.x, actor.y);
+  let near = false;
+  for (const [dx, dy] of NEIGHBOURS) {
+    const x = to.x + dx;
+    const y = to.y + dy;
+    if (crossingFrom(world, grid, actor, to, dx, dy)) return "crossing";
+    if (
+      !onDeck(world, x, y) &&
+      rampCitizenAt(
+        grid,
+        x,
+        y,
+        (other) => citizen(other) && (!leavingDeck || other.moveTicksLeft > 0),
+      )
+    )
+      near = true;
+  }
+  if (occupants.length > 0) return "standing";
+  if (leavingDeck && !near) {
+    // Also leave room for a walker clearing the foot to either side.
+    near = rampInUse(world, to, to.x - actor.x, to.y - actor.y, RAMP_WIDTH - 1);
+  }
+  return near ? "near" : "clear";
+}
+
+/** Movement across the ramp and its foot can hold a lane while a departure is clearing. */
+function rampInUse(world: World, lip: Point, dx: number, dy: number, half: number): boolean {
+  const { cycle, tick } = world;
+  // Allow twice the usual three-step descent for a walker to clear the foot.
+  // After that, only traffic at the next step can hold a walker.
+  if (
+    !cycle ||
+    cycle.rampDeparture === undefined ||
+    tick - cycle.start - cycle.rampDeparture >= RAMP_CLEAR_TICKS
+  )
+    return false;
+  return outboundOnRamp(world, lip, dx, dy, half);
+}
+
+/** Outbound motion can leave a gap for the descent. Returning to the deck clears that hold. */
+function outboundOnRamp(world: World, lip: Point, dx: number, dy: number, half: number): boolean {
+  const grid = gridOf(world);
+  const walking = (other: Actor): boolean => {
+    const goal = other.path.at(-1) ?? other;
+    return (
+      other.kind === ADVENTURER && other.moveTicksLeft > 0 && !aboard(world.atlas, goal.x, goal.y)
+    );
+  };
+  for (let ahead = 0; ahead < 3; ahead++) {
+    for (let side = -half; side <= half; side++) {
+      const x = lip.x + ahead * dx + side * dy;
+      const y = lip.y + ahead * dy - side * dx;
+      if (rampCitizenAt(grid, x, y, walking)) return true;
+    }
+  }
+  return false;
+}
+
+/** Lanes with room through the first ground tile, including those with an empty deck lip. */
+function rampLanes(world: World, actor: Actor, head: Point, next: Point) {
+  const grid = gridOf(world);
+  const dx = next.x - actor.x;
+  const dy = next.y - actor.y;
+  const citizen = (other: Actor): boolean => other !== actor && other.kind === ADVENTURER;
+  const lane = (at: Point): number => (at.x - head.x) * dy - (at.y - head.y) * dx;
+  const free: number[] = [];
+  const emptyLip: number[] = [];
+  const half = RAMP_WIDTH >> 1;
+  for (let side = -half; side <= half; side++) {
+    const deck = { x: head.x + side * dy, y: head.y - side * dx };
+    let from = deck;
+    for (let depth = 1; depth <= 3; depth++) {
+      const to = { x: from.x + dx, y: from.y + dy };
+      if (!linked(world.atlas, from.x, from.y, to.x, to.y)) break;
+      // Check only this lane's tiles and the steps leaving them. Nearby traffic
+      // can space departures, but only a citizen in the lane can close it.
+      if (
+        rampCitizenAt(grid, to.x, to.y, citizen) ||
+        NEIGHBOURS.some(([sx, sy]) => crossingFrom(world, grid, actor, to, sx, sy, from))
+      )
+        break;
+      if (depth === 3) {
+        free.push(side);
+        if (!firstAt(grid, deck.x, deck.y, (other) => other !== actor)) emptyLip.push(side);
+      }
+      from = to;
+    }
+  }
+  return { free, emptyLip, lane };
+}
+
+/** A walker already moving across the lip gets to finish its approach. */
+function approachingLane(world: World, actor: Actor, next: Point, offset: number): boolean {
+  const dx = next.x - actor.x;
+  const dy = next.y - actor.y;
+  const x = actor.x + offset * dy;
+  const y = actor.y - offset * dx;
+  const grid = gridOf(world);
+  const approaching = (other: Actor): boolean =>
+    other !== actor &&
+    other.kind === ADVENTURER &&
+    other.moveTicksLeft > 0 &&
+    other.path[0]?.x === x &&
+    other.path[0].y === y &&
+    other.path[1]?.x === x + dx &&
+    other.path[1].y === y + dy;
+  return !!(
+    rampCitizenAt(grid, x - dy, y + dx, approaching) ||
+    rampCitizenAt(grid, x + dy, y - dx, approaching)
+  );
+}
+
+/** Keep the chosen lane through the whole ramp after a sideways step on deck. */
+function rampRoute(
+  world: World,
+  actor: Actor,
+  next: Point,
+  goal: Point,
+  lanes: number[],
+  lane: (at: Point) => number,
+): Point[] {
+  if (lanes.length === 0) return [];
+  if (lanes.includes(lane(next))) return actor.path;
+  return wayTo(
+    world,
+    actor,
+    goal,
+    false,
+    false,
+    (at) => terrainOf(world.atlas, at.x, at.y) !== "ramp" || lanes.includes(lane(at)),
+  );
+}
+
+function usableRampRoute(actor: Actor, route: Point[], goal: Point, extra: number): boolean {
+  const end = route.at(-1);
+  return end?.x === goal.x && end.y === goal.y && route.length <= actor.path.length + extra;
+}
+
+/** Give the crowd room during the walk out. The ordinary passing rule takes over at the sighting. */
+function waitOffRamp(world: World, actor: Actor, next: Point): boolean {
+  const { cycle, tick } = world;
+  if (!cycle || actor.kind !== ADVENTURER) return false;
+  const now = tick - cycle.start;
+  if (now < RAMP_DOWN || now >= SIGHTING || onDeck(world, next.x, next.y)) return false;
+  const head = rampHead(world, cycle);
+  const distance = (at: Point): number => Math.abs(at.x - head.x) + Math.abs(at.y - head.y);
+  const goal = actor.path[actor.path.length - 1] as Point;
+  if (
+    distance(next) > RAMP_CLEAR ||
+    onDeck(world, goal.x, goal.y) ||
+    distance(goal) < distance(actor)
+  )
+    return false;
+  const onBoard = onDeck(world, actor.x, actor.y);
+  const extra = onBoard ? 2 * (RAMP_WIDTH - 1) : 2;
+  let lanes: ReturnType<typeof rampLanes> | undefined;
+  if (onBoard) {
+    const dx = next.x - actor.x;
+    const dy = next.y - actor.y;
+    const lip = { x: head.x + dx, y: head.y + dy };
+    const clearing =
+      rampInUse(world, lip, dx, dy, RAMP_WIDTH >> 1) &&
+      !rampCitizenAt(
+        gridOf(world),
+        next.x,
+        next.y,
+        (a) => a.kind === ADVENTURER && a.moveTicksLeft === 0,
+      );
+    if (clearing || actor.rampWaitSince !== undefined) {
+      lanes = rampLanes(world, actor, head, next);
+      if (lanes.emptyLip.length === 0) {
+        delete actor.rampWaitSince;
+      } else {
+        actor.rampWaitSince ??= now;
+        const waited = now - actor.rampWaitSince;
+        const current = lanes.lane(next);
+        if (waited >= RAMP_CLEAR_TICKS) {
+          // The walker can enter its own clear lane even from a shared deck tile.
+          if (lanes.free.includes(current)) return false;
+          const route = rampRoute(world, actor, next, goal, lanes.emptyLip, lanes.lane);
+          if (usableRampRoute(actor, route, goal, extra)) {
+            if (route !== actor.path) setPath(world, actor, route);
+            return false;
+          }
+        } else if (!lanes.free.includes(current)) {
+          // Start the sideways steps early enough to reach the ramp by the deadline.
+          const pace = stepTicks(world, actor);
+          for (const side of lanes.emptyLip) {
+            const offset = side - current;
+            const steps = Math.abs(offset);
+            if (waited + steps * pace < RAMP_CLEAR_TICKS) continue;
+            if (approachingLane(world, actor, next, offset)) continue;
+            const route = rampRoute(world, actor, next, goal, [side], lanes.lane);
+            const entry = route[steps];
+            if (
+              usableRampRoute(actor, route, goal, extra) &&
+              entry &&
+              terrainOf(world.atlas, entry.x, entry.y) === "ramp"
+            ) {
+              setPath(world, actor, route);
+              return false;
+            }
+          }
+        }
+      }
+    }
+    if (clearing) return true;
+  }
+  const traffic = rampTraffic(world, actor, next);
+  if (traffic === "clear") return false;
+
+  // A deck detour keeps the chosen lane in the path, including when it takes
+  // two sideways steps to reach it. On the ground, only the first step needs room.
+  let detour: Point[] = [];
+  if (onBoard) {
+    if (!aboard(world.atlas, goal.x, goal.y)) {
+      const { free, emptyLip, lane } = lanes ?? rampLanes(world, actor, head, next);
+      // Keep the current lane while it has room. When going round, prefer an
+      // empty lip over one where a patrol can turn and step back onto the ramp.
+      if (!free.includes(lane(next)))
+        detour = rampRoute(world, actor, next, goal, emptyLip.length > 0 ? emptyLip : free, lane);
+    }
+  } else {
+    const onward = (at: Point): boolean =>
+      !onDeck(world, at.x, at.y) &&
+      distance(at) >= distance(actor) &&
+      rampTraffic(world, actor, at) === "clear";
+    if (
+      NEIGHBOURS.some(([dx, dy]) => {
+        const at = { x: actor.x + dx, y: actor.y + dy };
+        return linked(world.atlas, actor.x, actor.y, at.x, at.y) && onward(at);
+      })
+    )
+      detour = wayTo(world, actor, goal, false, false, (at, steps) => steps !== 1 || onward(at));
+  }
+  if (usableRampRoute(actor, detour, goal, extra)) {
+    setPath(world, actor, detour);
+    actor.blocked = 0;
+    return false;
+  }
+  // An occupied step has to clear. Give nearby or standing citizens time
+  // to move, then let the ordinary passing rule keep the exit open.
+  if (traffic === "crossing") return true;
+  if (traffic === "near" && !onBoard) return false;
+  if (actor.blocked >= BLOCKED_PATIENCE_TICKS - 1) return false;
+  actor.blocked++;
+  return true;
+}
+
 function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   // Frozen stock still: nothing it was doing goes on.
   if (actor.status.freeze > 0) return;
@@ -2307,8 +2640,8 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   // A carrier can bank gear for a citizen who reaches the ramp later.
   if (actor.banked.items.length > 0 && !mending(actor) && aboard(world.atlas, actor.x, actor.y))
     equipBanked(actor);
-  const next = actor.path[0];
-  if (!next) {
+  const asked = actor.path[0];
+  if (!asked) {
     if (actor.pack > 0) packThink(world, actor, events);
     else think(world, actor, events);
     const turn = actor.path[0];
@@ -2316,6 +2649,8 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
       setPath(world, actor, retreat);
     return;
   }
+  if (waitOffRamp(world, actor, asked)) return;
+  const next = actor.path[0] as Point;
   // Standing off: out on a landing nobody steps onto a tile beside an enemy,
   // whatever its walk was for, unless it stands beside one already and is
   // stepping back (brain.ts, wayOff), or the horde's black presses it
@@ -2432,8 +2767,29 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
 
 /** Takes the first step of `actor`'s walk, onto `next`. */
 function walkOn(world: World, actor: Actor, next: Point): void {
+  const { cycle, tick } = world;
+  if (
+    cycle &&
+    actor.kind === ADVENTURER &&
+    tick < cycle.start + SIGHTING &&
+    onDeck(world, actor.x, actor.y) &&
+    terrainOf(world.atlas, next.x, next.y) === "ramp"
+  ) {
+    delete actor.rampWaitSince;
+    const goal = actor.path.at(-1);
+    if (goal && !aboard(world.atlas, goal.x, goal.y)) {
+      const dx = next.x - actor.x;
+      const dy = next.y - actor.y;
+      const head = rampHead(world, cycle);
+      const lip = { x: head.x + dx, y: head.y + dy };
+      // Overlapping departures share the first walker's window, even after it expires.
+      if (cycle.rampDeparture === undefined || !outboundOnRamp(world, lip, dx, dy, RAMP_WIDTH >> 1))
+        cycle.rampDeparture = tick - cycle.start;
+    }
+  }
   stepped(world, actor, actor, next);
   stepOff(world, actor);
+  if (actor.path.length === 0) delete actor.rampWaitSince;
   stepOnto(world, actor, next.x, next.y);
   // A step of its own leaves a knocked body square on its tile again.
   actor.knockX = 0;
@@ -2608,6 +2964,7 @@ export function hashStateAs(world: World, prints: Prints): string {
       ...halves(a.watch),
       ...haulInts(a),
       ...(a.kind === ADVENTURER ? equippedInts(a.equipped) : []),
+      ...(a.rampWaitSince === undefined ? [] : [-1, a.rampWaitSince]),
     ]),
     world.marks.length,
     ...world.marks.flatMap((m) => [m.x, m.y, m.by]),
@@ -3248,6 +3605,7 @@ export function readState(
       path,
       wait,
       blocked,
+      rampWaitSince,
       program,
       memory,
       rule,
@@ -3387,6 +3745,18 @@ export function readState(
     }
     // The blocked count only runs while there is a path to wait on.
     if (steps.length === 0 && blocked !== 0) return null;
+    if (
+      rampWaitSince !== undefined &&
+      (!adventurer ||
+        !cycle ||
+        !isInt32(rampWaitSince) ||
+        rampWaitSince < RAMP_DOWN ||
+        rampWaitSince > tick - cycle.start ||
+        tick - cycle.start >= SIGHTING ||
+        steps.length === 0 ||
+        !onDeck(world, x, y))
+    )
+      return null;
     // An attack is only begun standing still with nowhere to go.
     if (windup > 0 && (steps.length > 0 || moveTicksLeft > 0)) return null;
     // A laid monster runs no program: its pack decides for it.
@@ -3420,6 +3790,7 @@ export function readState(
       path: steps,
       wait,
       blocked,
+      ...(rampWaitSince === undefined ? {} : { rampWaitSince }),
       program,
       memory: [...memory],
       rule,

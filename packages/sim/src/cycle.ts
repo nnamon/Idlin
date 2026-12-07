@@ -81,6 +81,8 @@ export interface Cycle {
   landing: LandingInput;
   /** The tick the shield broke, or 0 while it has not. */
   broke: number;
+  /** Tick within the cycle when the current wave of outbound crossings began. */
+  rampDeparture?: number;
   /**
    * Set only by tests, which need a break by input later than the stand-in's
    * own: the stand-in then breaks HELD_SIEGE into the siege, every cycle.
@@ -181,7 +183,10 @@ export const firstCycle = (city: CitySize, rng: Rng): Cycle => ({
  */
 export function readCycle(raw: unknown, tick: number): Cycle | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { city, start, count, landing, broke, held } = raw as Record<string, unknown>;
+  const { city, start, count, landing, broke, held, rampDeparture } = raw as Record<
+    string,
+    unknown
+  >;
   if (!CITY_SIZES.includes(city as CitySize)) return null;
   if (held !== undefined && held !== true) return null;
   if (typeof start !== "number" || !Number.isSafeInteger(start) || start < 0 || start > tick)
@@ -197,6 +202,16 @@ export function readCycle(raw: unknown, tick: number): Cycle | null {
   if ((input.far !== undefined) !== tick >= start + LEGS_PLANT) return null;
   const cycle: Cycle = { city: city as CitySize, start, count, landing: input, broke };
   if (held) cycle.held = true;
+  if (rampDeparture !== undefined) {
+    if (
+      !isInt32(rampDeparture) ||
+      rampDeparture < RAMP_DOWN ||
+      rampDeparture > tick - start ||
+      tick - start >= SIGHTING
+    )
+      return null;
+    cycle.rampDeparture = rampDeparture;
+  }
   const siege = siegeAt(cycle);
   const most = standInSiege(cycle);
   if (broke > 0 && (broke < siege || broke > siege + most)) return null;
@@ -239,6 +254,7 @@ export const cycleInts = (cycle: Cycle): number[] => [
     ? []
     : [-1, cycle.landing.far, cycle.landing.extraDens ?? 0, cycle.landing.extraCaches ?? 0]),
   ...(cycle.held ? [-2] : []),
+  ...(cycle.rampDeparture === undefined ? [] : [-3, cycle.rampDeparture]),
 ];
 
 /** Both 32-bit halves of a whole number that may outgrow 32 bits. */

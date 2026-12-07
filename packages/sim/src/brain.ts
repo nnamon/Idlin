@@ -720,8 +720,16 @@ const aimAt = (actor: Actor, x: number, y: number): number =>
  * Everyone sent to `to` reads one distance field (see field.ts), so a crowd
  * going one way is searched once, and each actor's own search looks at
  * little more than its way.
+ * `allowsStep` lets an outbound walker keep the search to an open route through the ramp.
  */
-export function wayTo(world: World, actor: Actor, to: Point, round = false, step = false): Point[] {
+export function wayTo(
+  world: World,
+  actor: Actor,
+  to: Point,
+  round = false,
+  step = false,
+  allowsStep?: (at: Point, steps: number) => boolean,
+): Point[] {
   const { atlas } = world;
   if (!walkable(atlas, to.x, to.y)) return [];
   const start = tileAt(atlas, actor.x, actor.y);
@@ -764,6 +772,7 @@ export function wayTo(world: World, actor: Actor, to: Point, round = false, step
       );
     });
   const barred = (tile: number, steps: number): boolean => {
+    if (allowsStep && !allowsStep(pointOf(atlas, tile), steps)) return true;
     if (!citizen) return others(tile) > 0;
     if ((monsters[tile] as number) > 0 || (!passes && near(tile))) return true;
     if (!black) return false;
