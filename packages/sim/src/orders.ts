@@ -541,19 +541,24 @@ export function wayHome(world: World, actor: Actor): number {
  * repeat of what already stands costs nothing and does nothing. `fields` are
  * the input's own, read once.
  */
-export function applyOrder(world: World, fields: Readonly<Record<string, unknown>>): void {
+export function applyOrder(
+  world: World,
+  fields: Readonly<Record<string, unknown>>,
+): number | undefined {
   const { type, account } = fields;
   if (typeof account !== "string") return;
   const actor = citizenOf(world, account);
   if (!actor) return;
   const { tick } = world;
   actor.heard = tick;
+  if (type === "me") return actor.id;
   if (type === "free") {
     if (actor.flag === FLAG_NONE || !hasToken(actor, tick)) return;
     spend(actor, tick);
     Object.assign(actor, { flag: FLAG_NONE, flagX: 0, flagY: 0, flagOn: 0, flagAt: 0 });
     actor.heed = HEED_NONE;
     interruptForFlag(world, actor);
+    return actor.id;
   } else if (type === "go") {
     const { words } = fields;
     if (typeof words !== "string" || words.length > 64 || !hasToken(actor, tick)) return;
@@ -572,6 +577,7 @@ export function applyOrder(world: World, fields: Readonly<Record<string, unknown
     Object.assign(actor, { flag: target.flag, flagX, flagY, flagOn, flagAt: tick });
     actor.heed = HEED_NONE;
     interruptForFlag(world, actor);
+    return actor.id;
   } else if (type === "param") {
     const { name, value } = fields;
     if (typeof name !== "string" || typeof value !== "string") return;
@@ -591,5 +597,7 @@ export function applyOrder(world: World, fields: Readonly<Record<string, unknown
     actor.params[index] = set;
     // A param no instruction reads cannot change what the program decides.
     if (paramsRead(program).has(index)) interrupt(world, actor);
+    return actor.id;
   }
+  return undefined;
 }

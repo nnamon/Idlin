@@ -322,7 +322,12 @@ export const DECK_NAMED = 40;
  * included, or over the lantern. A tag moved off its owner's hat keeps off the other owners' own
  * spots and stays nearer its owner than any other figure, so a name never reads as a neighbour's.
  */
-export function transitTagAsk(c: TopCity, corners: Corners, covered?: ReadonlySet<number>): TagAsk {
+export function transitTagAsk(
+  c: TopCity,
+  corners: Corners,
+  covered?: ReadonlySet<number>,
+  called: readonly number[] = [],
+): TagAsk {
   const places = crewPlaces(c);
   const taken = cornerBoxes(corners);
   const heads: number[] = [];
@@ -342,7 +347,12 @@ export function transitTagAsk(c: TopCity, corners: Corners, covered?: ReadonlySe
   const order = places.map((_, i) => i);
   if (count > DECK_NAMED) {
     const turn = Math.floor((c.t + 2.5) / 5);
-    order.sort((a, b) => ((a + turn * 47) % count) - ((b + turn * 47) % count));
+    order.sort(
+      (a, b) =>
+        Number(called.includes(places[b]?.look.id ?? -1)) -
+          Number(called.includes(places[a]?.look.id ?? -1)) ||
+        ((a + turn * 47) % count) - ((b + turn * 47) % count),
+    );
   }
   const wants: TagWant[] = order.slice(0, count > DECK_NAMED ? 24 : count).map((i) => {
     const p = places[i] as Place;
@@ -351,7 +361,8 @@ export function transitTagAsk(c: TopCity, corners: Corners, covered?: ReadonlySe
       ...tagAnchor(p),
       name: p.look.name,
       rgb: p.look.cloak,
-      size: tagSize(),
+      size: tagSize(called.includes(p.look.id)),
+      called: called.includes(p.look.id),
       rank: covered?.has(p.look.id) ? -1 : 0,
       keepVisible: covered !== undefined && count <= DECK_NAMED,
     };

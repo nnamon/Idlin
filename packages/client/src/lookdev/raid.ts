@@ -46,10 +46,12 @@ import {
   swingAt,
 } from "./fx.ts";
 import { clamp, hash, lerp, smooth, smoother } from "./geom.ts";
+import { columnRows, crewSides } from "./name-columns.ts";
 import { itemName } from "./names.ts";
 import type { Probe } from "./scenes.ts";
 import {
   BACK,
+  Boxes,
   type Corners,
   citizenFor,
   cornerBoxes,
@@ -405,18 +407,6 @@ export const killsBy = (t: number): number =>
 
 // ---------------------------------------------------------------- the city's crew
 
-/** Who leaves their station for the near rail, and when they set off. */
-const MOVERS = [
-  STATION.bench,
-  STATION.crane,
-  STATION.bench2,
-  STATION.carrier,
-  STATION.eater,
-  STATION.smith,
-  STATION.bellows,
-  STATION.navigator,
-] as const;
-
 interface Plan {
   /** Times and places in hull tiles; the citizen walks between them. */
   keys: readonly (readonly [number, number, number])[];
@@ -440,11 +430,7 @@ interface Plan {
  * carries stores aft to the forge from 38 s, and the helm leaves the wheel at 39 s to stand clear
  * of the fight.
  *
- * Where they wait and where the bench, the crane, the second bench and the carrier fight are set
- * so that once the frame has widened every citizen has room for its tag over or beside it at
- * least once in two turns, nobody stands over the sleeper or over another's head, and every blow
- * that was numbered with the old spots and is still struck gets its number (#528, and the tests
- * on names, heads and numbers in raid.test.ts).
+ * The waiting and fighting spots keep heads apart and leave room for the numbers (#528).
  */
 const SMITH_HOME = STATIONS[STATION.smith] as Station;
 const PLANS: Readonly<Record<number, Plan>> = {
@@ -2225,100 +2211,89 @@ export function raidScene() {
 
   const corners = raidCorners;
 
-  // ---- The tags
-  /**
-   * Before the frame widens everyone is named, and a tag may go up to 100 px off. From then on a
-   * tag sits over its owner's hat or beside it, or is not shown. pixelwitch's goes first (the
-   * log); then, for a whole turn, everyone whose tag was last seen in the first tenth of a second
-   * of the last turn or before, longest first; then those in a fight or at a gun; then the rest.
-   */
-  const ask = (t: number): TagAsk => {
+  const tags = new TagTimeline((t): TagAsk => {
     const c = city(t);
+    // Once the camera has widened the outside column owns the lettering.
+    if (t >= WIDEN[1]) return { wants: [], taken: [], must: false };
     const places = crewPlaces(c);
     const taken = cornerBoxes(corners(t));
-    // No tag over anyone aboard, its owner included, hat to feet.
     for (const p of places) taken.push(...placeBox(p));
     const [lx, ly] = lanternAt(c);
     const ls = Math.max(5, 0.26 * c.T);
     taken.push(lx - ls * 1.3, ly - ls * 1.6, lx + ls * 1.3, ly + ls * 1.3);
-    // No tag over a rope or a boarder.
-    const ropes = ropesAt(t);
-    const lines = [...stayLines(c)];
-    for (const r of ropes)
-      for (let i = 0; i + 3 < r.pts.length; i += 2) {
-        const x0 = r.pts[i] as number;
-        const y0 = r.pts[i + 1] as number;
-        lines.push(x0, y0, r.pts[i + 2] as number, r.pts[i + 3] as number);
-        taken.push(x0 - 8, y0 - 8, x0 + 8, y0 + 8);
-      }
-    const sz = sizesFor(c.size);
-    for (const b of BOARDERS) {
-      const s = boarderScreen(b, t, ropes);
-      if (!s || s.w.at === "ground" || s.w.at === "falling" || s.w.at === "dead-deck") continue;
-      const brute = b.brute === true && s.w.at === "deck";
-      taken.push(
-        ...bodyBox(
-          s.x,
-          s.y,
-          brute ? sz.brute : sz.hound,
-          brute,
-          s.w.at === "rope" ? 1 : faceOf(b, s.w),
-        ),
-      );
-    }
-    // A stroke is up for a third of a second; a tag holds its place over it rather than blink.
-    taken.push(...bigKeep(t));
-    const wide = t >= WIDEN[0];
-    const fighting = new Set<number>([STATION.aftGun, STATION.foreGun, ...MOVERS]);
-    if (t >= 41) fighting.add(STATION.cook);
-    const waited = waitedAt(t);
-    const wants: TagWant[] = places.map((p, i) => {
-      const w = waited.get(p.look.id) ?? 0;
-      return {
-        key: p.look.id,
-        ...tagAnchor(p),
-        name: p.look.name,
-        rgb: p.look.cloak,
-        size: tagSize(),
-        rank: !wide
-          ? 0
-          : p.look.name === corners(t).log?.who
-            ? 0
-            : w >= TURN - 0.1
-              ? 0.5 - Math.min(w, 60) / 1000
-              : fighting.has(i)
-                ? 1
-                : 2,
-      };
-    });
-    return { wants, taken, must: !wide, lines, homes: true, near: wide };
-  };
-  const tags = new TagTimeline(ask);
+    const wants: TagWant[] = places.map((p) => ({
+      key: p.look.id,
+      ...tagAnchor(p),
+      name: p.look.name,
+      rgb: p.look.cloak,
+    }));
+    const moving = t >= WIDEN[0];
+    return { wants, taken, must: !moving, lines: stayLines(c), homes: true, near: moving };
+  });
 
-  // When each citizen's tag was last seen, read off the tags already laid, and kept at the start of
-  // each turn: a citizen unnamed for a turn or more goes first in the next (docs/art.md, sections 11
-  // and 12: a tag with no room waits its turn).
-  const lastSeen = new Map<number, number>();
-  const atTurn: Map<number, number>[] = [];
-  let scanned = 0;
-  function waitedAt(t: number): Map<number, number> {
-    const k = Math.floor(t / TURN + 1e-9);
-    if (k === 0) return new Map();
-    const kept = atTurn[k];
-    if (kept) return kept;
-    const end = Math.round(k * TURN * 60);
-    tags.get((end - 1) / 60);
-    for (; scanned < end; scanned++) {
-      for (const q of tags.get(scanned / 60)) if (tagSeen(q) > 0) lastSeen.set(q.key, scanned / 60);
-      if ((scanned + 1) % (TURN * 60) === 0) {
-        const b = (scanned + 1) / 60;
-        const out = new Map<number, number>();
-        for (const p of crowd) out.set(p.id, b - (lastSeen.get(p.id) ?? 0));
-        atTurn[Math.round(b / TURN)] = out;
-      }
+  const wideNames = (t: number) => {
+    const c = city(t);
+    const places = crewPlaces(c);
+    const log = corners(t).log?.who;
+    const turn = Math.floor((t - WIDEN[1]) / TURN);
+    const start = WIDEN[1] + turn * TURN;
+    const called = t >= 38 && t < 44 ? BIG.who : -1;
+    const first: number[] = [];
+    const ordinary: number[] = [];
+    for (const [i, p] of places.entries()) {
+      const plan = PLANS[i];
+      const fighting =
+        plan &&
+        (plan.act === "swing" || plan.act === "shoot") &&
+        plan.window[0] < start + TURN &&
+        plan.window[1] > start;
+      if (
+        p.look.name === log ||
+        i === BIG.who ||
+        fighting ||
+        i === STATION.aftGun ||
+        i === STATION.foreGun
+      )
+        first.push(i);
+      else ordinary.push(i);
     }
-    return atTurn[k] as Map<number, number>;
-  }
+    const begin = (turn % Math.max(1, Math.ceil(ordinary.length / 4))) * 4;
+    const rows = columnRows(
+      [...first, ...ordinary.slice(begin, begin + 4)].map((i): PlacedTag => {
+        const p = places[i] as Place;
+        const anchor = tagAnchor(p);
+        const call = i === called;
+        const size = tagSize(call);
+        return {
+          key: p.look.id,
+          name: p.look.name,
+          rgb: p.look.cloak,
+          x: anchor.x,
+          y: anchor.y,
+          cx: 0,
+          base: 0,
+          size,
+          w: measure("roman", size, p.look.name),
+          alpha: 1,
+          ink: 1,
+          called: call,
+          feet: call ? anchor.feet : null,
+          column: true,
+        };
+      }),
+    );
+    const obstacles = Boxes.of([
+      ...cornerBoxes(corners(t)),
+      ...carBoxes(t).flat(),
+      ...places.flatMap(placeBox),
+      ...ringsAt(t).flatMap((ring) => ring.box),
+      ...bigKeep(t),
+    ]);
+    return crewSides(c, rows, obstacles);
+  };
+
+  const placedAt = (t: number): PlacedTag[] =>
+    t < WIDEN[1] ? tags.get(t) : (wideNames(t)?.tags ?? []);
 
   /**
    * The numbers at `t` other than the 48 px one, laid out after the tags. In each fight (one foe)
@@ -2515,12 +2490,13 @@ export function raidScene() {
 
   /** Everything the fight puts on the frame at `t`, as the drawing lays it out. */
   const fightAt = (t: number) => {
-    const placed = tags.get(t);
+    const column = t < WIDEN[1] ? null : wideNames(t);
+    const placed = t < WIDEN[1] ? tags.get(t) : (column?.tags ?? []);
     const strokes = strokesAt(t);
     const bursts = burstsAt(t);
     const big = bigAt(t);
     const numbers = numbersAt(t, placed);
-    return { placed, strokes, bursts, big, numbers };
+    return { column, placed, strokes, bursts, big, numbers };
   };
 
   const draw = (d: Draw, t: number): void => {
@@ -2821,6 +2797,7 @@ export function raidScene() {
     for (const n of fight.numbers)
       drawNumber(d, n.x, n.y, n.value, n.size, false, 1 - clamp((t - n.at - 0.5) / 0.2));
     drawCorners(d, corners(t));
+    if (fight.column) d.line(...fight.column.leader, HAIR, 5);
     drawPlacedTags(
       d,
       fight.placed,
@@ -2868,7 +2845,7 @@ export function raidScene() {
           box: placeBox(p),
         })),
         get tags() {
-          return tags.get(t);
+          return placedAt(t);
         },
         extra: {
           tile: Math.round(c.T * 10) / 10,
@@ -2884,10 +2861,9 @@ export function raidScene() {
             Math.round(r.pts[r.pts.length - 2] as number),
             Math.round(r.pts[r.pts.length - 1] as number),
           ]),
-          tagsShown: tags.get(t).filter((q) => q.alpha > 0.5).length,
+          tagsShown: placedAt(t).filter((q) => q.alpha > 0.5).length,
           // Whose tags are drawn at all, as the names test counts them.
-          named: tags
-            .get(t)
+          named: placedAt(t)
             .filter((q) => tagSeen(q) > 0)
             .map((q) => q.name),
           boarders: { deck: onDeck, ropes: onRopes, rig: rigCrewCount() },
@@ -2916,7 +2892,6 @@ export function raidScene() {
           return { place: p, sort, nest: st.z > 0, cover: cover(p, sort) };
         }),
         lantern: lanternAt(city(t)),
-        ask: ask(t),
       };
     },
   };

@@ -306,6 +306,7 @@ export class MessageFeed implements Feed {
   private readonly planted = new Map<number, number>();
   /** The pole raised on each citizen, by its id. */
   private readonly raises = new Map<number, Raise>();
+  private readonly calls = new Map<number, number>();
   /** Where a pole left the ground, for the one drawing of its dust. */
   readonly dusts: { t: number; x: number; y: number; seed: number }[] = [];
   /** Each citizen's bag and pace as of the last message, by id. */
@@ -334,6 +335,23 @@ export class MessageFeed implements Feed {
     return this.arrived;
   }
 
+  called(t: number): number[] {
+    return [...this.calls]
+      .filter(([, since]) => t >= since && t < since + 6)
+      .slice(0, 6)
+      .map(([id]) => id);
+  }
+
+  /** The step's destination, then the tiles still in the simulation's path. */
+  route(id: number): [number, number][] {
+    const world = this.world;
+    const actor = world?.actors.find((a) => a.id === id);
+    if (!world || !actor || (actor.moveTicksLeft === 0 && actor.path.length === 0)) return [];
+    const origin = corner(world.atlas);
+    const path = actor.moveTicksLeft > 0 ? [actor, ...actor.path] : actor.path;
+    return path.map(({ x, y }) => [x - origin.x + 0.5, y - origin.y + 0.5]);
+  }
+
   /** Takes a message that came `at` seconds into the viewer's clock, which never runs backwards. */
   take(message: Message, at: number): void {
     const before = this.world;
@@ -341,6 +359,10 @@ export class MessageFeed implements Feed {
     const here = corner(world.atlas);
     const was = before ? corner(before.atlas) : here;
     const byId = new Map(world.actors.map((a) => [a.id, a]));
+    for (const [id, since] of this.calls)
+      if (at >= since + 6 || byId.get(id)?.kind !== ADVENTURER) this.calls.delete(id);
+    for (const id of message.calls ?? [])
+      if (byId.get(id)?.kind === ADVENTURER) this.calls.set(id, at);
     const wasById = new Map((before?.actors ?? []).map((a) => [a.id, a]));
     const find = (id: number): Actor | undefined => byId.get(id) ?? wasById.get(id);
     // The message has an entry for each body struck. A striker deals one blow a tick, so its

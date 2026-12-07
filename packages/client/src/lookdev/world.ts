@@ -255,6 +255,10 @@ export class WorldScene {
         if (e < 0.999) return "moving";
         return Math.max(0, Math.floor((t - stop.plant - REVEALED) / 5));
       },
+      called: (t) => this.feed.called(t),
+      route: (id) => this.feed.route(id),
+      shooters: (t) =>
+        this.feed.shots.filter((shot) => shot.t0 <= t && t < shot.t1).map((shot) => shot.who),
       corners: (t) => this.corners(t),
     };
     stop.scene = landingScene(stage);
@@ -501,7 +505,12 @@ export class WorldScene {
 
   /** The tags aboard in transit, laid out once a drawn frame, as deck.ts lays them. */
   private transitAsk(t: number): TagAsk {
-    return transitTagAsk(this.transitCity(t), this.corners(t), this.transitCover);
+    return transitTagAsk(
+      this.transitCity(t),
+      this.corners(t),
+      this.transitCover,
+      this.feed.called(t),
+    );
   }
 
   /** Draws the world as it is at `t`. */

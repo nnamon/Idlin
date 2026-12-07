@@ -695,6 +695,15 @@ for (const [ox, oy] of [
 ] as const)
   SPOTS.push([ox, oy]);
 
+// Leave a route to clear paper when the deck or a pack fills the spots by a ground citizen.
+const GROUND_SPOTS = [...SPOTS];
+for (const r of [115, 145, 180, 220]) {
+  GROUND_SPOTS.push([0, r], [0, -r], [r, 0], [-r, 0]);
+  const diagonal = Math.round(r * Math.SQRT1_2);
+  for (const x of [-diagonal, diagonal])
+    for (const y of [-diagonal, diagonal]) GROUND_SPOTS.push([x, y]);
+}
+
 export interface TagWant {
   /** Who it belongs to; a tag keeps its spot by this. */
   key: number;
@@ -718,6 +727,10 @@ export interface TagWant {
   rank?: number;
   /** Lift directly to a free spot if the slide there would hide the tag. */
   keepVisible?: boolean;
+  /** The citizen was just named in a column. Keep its ink visible at the first free spot. */
+  fromColumn?: boolean;
+  /** Ground names keep their entire lettering and rule outside these bounds. */
+  clearance?: Boxes;
 }
 
 export interface PlacedTag {
@@ -753,6 +766,12 @@ export const tagBox = (
   cx + w / 2 + HALO,
   base + size * 0.12 + HALO,
 ];
+
+export function nameBox(tag: Pick<PlacedTag, "cx" | "base" | "w" | "size" | "called">) {
+  const box = tagBox(tag.cx, tag.base, tag.w, tag.size);
+  box[3] = Math.max(box[3], tag.base + (tag.called ? 8 : 6.5));
+  return box;
+}
 
 /** Whether two segments cross. */
 export function crosses(
@@ -1178,11 +1197,18 @@ export class TagLayout {
       const w = measure("roman", size, want.name);
       const h = this.held.get(want.key);
       const feet = want.feet ?? null;
+      const boxAt = (cx: number, base: number): ReturnType<typeof tagBox> =>
+        want.clearance
+          ? nameBox({ cx, base, w, size, called: want.called ?? false })
+          : tagBox(cx, base, w, size);
+      const clearOfGround = (box: ReturnType<typeof tagBox>): boolean =>
+        !want.clearance?.meets(...box);
       // A spot is one of SPOTS, the tag centred on it or shifted so one end is over its owner. The
       // two beside the figure are not shifted.
       // With `heads` and the owner's feet, one more spot: just under its feet.
-      const under = !near && own && feet ? SPOTS.length : -1;
-      const count = (near ? 3 : under >= 0 ? SPOTS.length + 1 : SPOTS.length) * SHIFTS.length;
+      const spots = want.clearance ? GROUND_SPOTS : SPOTS;
+      const under = !near && own && feet ? spots.length : -1;
+      const count = (near ? 3 : under >= 0 ? spots.length + 1 : spots.length) * SHIFTS.length;
       const spotXY = (id: number): [number, number] => {
         const k = Math.floor(id / SHIFTS.length);
         const shift = SHIFTS[id % SHIFTS.length] as number;
@@ -1200,19 +1226,20 @@ export class TagLayout {
             own ? feet[2] * 0.2 + TAG_LIFT : feet[1] - feet[2] * 0.66 - want.y + TAG_LIFT,
           ];
         }
-        const [ox, oy] = SPOTS[k] as readonly [number, number];
+        const [ox, oy] = spots[k] as readonly [number, number];
         return [ox + (k === 1 || k === 2 ? 0 : shift * Math.max(0, w / 2 - 18)), oy];
       };
       const at = (id: number): [number, number, number, number] => {
         const [ox, oy] = spotXY(id);
-        return tagBox(want.x + ox, want.y + oy - TAG_LIFT, w, size);
+        return boxAt(want.x + ox, want.y + oy - TAG_LIFT);
       };
       const leaderAt = (id: number): [number, number, number, number] | null => {
         const [ox, oy] = spotXY(id);
         return leaderOf(want.x + ox, want.y + oy - TAG_LIFT, size, want.x, want.y, w, feet);
       };
       const ok = (id: number): boolean => {
-        if (!fits(...at(id))) return false;
+        const box = at(id);
+        if (!fits(...box) || !clearOfGround(box)) return false;
         const leader = leaderAt(id);
         // Nearer another's hat, it is tied to its owner by its leader or stands at its feet.
         if (tier === 4 && own && !leader && Math.floor(id / SHIFTS.length) !== under) return false;
@@ -1313,7 +1340,7 @@ export class TagLayout {
         }
       }
       tier = keptAt >= 0 ? keptAt : Math.max(0, tier - 1);
-      let alpha = h ? h.alpha : mustShow ? 1 : 0;
+      let alpha = h ? h.alpha : mustShow || want.fromColumn ? 1 : 0;
       let spot = target;
       if (spot < 0) {
         if (!mustShow && (!h || alpha <= 1 / 12)) {
@@ -1345,11 +1372,11 @@ export class TagLayout {
       }
       let cx = want.x + ox;
       let base = want.y + oy - TAG_LIFT;
-      let box = tagBox(cx, base, w, size);
+      let box = boxAt(cx, base);
       let leader = leaderOf(cx, base, size, want.x, want.y, w, feet);
       // A tag that lies over something on its way, or has nowhere free to go, fades until it is clear.
       home = spot === 0;
-      let clear = target >= 0 && fits(...box) && leaderFree(leader);
+      let clear = target >= 0 && clearOfGround(box) && fits(...box) && leaderFree(leader);
       const lift = !clear && want.keepVisible && target >= 0 && ok(target);
       if (lift) {
         ox = tx;
@@ -1522,7 +1549,7 @@ export function drawPlacedTags(
   const seen = (tag: PlacedTag): number => tagSeen(tag) * alpha;
   for (const tag of tags) {
     if (!tag.called || seen(tag) <= 0.01) continue;
-    if (tag.column) {
+    if (tag.column && !tag.feet) {
       const ink = d.ink;
       d.ink = tag.rgb;
       d.curve(d.round(tag.x, tag.y, 10, 10, 18), CONTOUR, 7, true, seen(tag));
@@ -1544,9 +1571,17 @@ export function drawPlacedTags(
     d.ink = ink;
   }
   tags.forEach((tag, i) => {
-    if (tag.column && !tag.called) return;
+    const a = seen(tag) * tag.ink;
+    if (a <= 0.01) return;
+    if (tag.column) {
+      if (tag.called) {
+        const x = tag.cx + Math.sign(tag.x - tag.cx) * (tag.w / 2 + HALO + 2);
+        d.line(x, tag.base - tag.size * 0.27, tag.x, tag.y, HAIR, i + 5, a);
+      }
+      return;
+    }
     const leader = leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w, tag.feet);
-    if (leader && seen(tag) > 0.01) d.line(...leader, HAIR, i + 5, seen(tag) * tag.ink);
+    if (leader) d.line(...leader, HAIR, i + 5, a);
   });
   for (const tag of tags) {
     const a = seen(tag);

@@ -910,6 +910,7 @@ export function blockerAt(world: World, x: number, y: number, mover: Actor): Act
  * world's state; nothing in the simulation reads them back.
  */
 export type WorldEvent =
+  | { readonly type: "call"; readonly tick: number; readonly actor: number }
   | {
       readonly type: "decide";
       readonly tick: number;
@@ -1200,7 +1201,7 @@ export type WorldEvent =
  */
 export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] {
   const events: WorldEvent[] = [];
-  for (const input of inputs) applyInput(world, input);
+  for (const input of inputs) applyInput(world, input, events);
   world.tick++;
   runCycle(world, events);
   runFront(world);
@@ -1862,7 +1863,7 @@ const HEARD_FROM = new Set<string>([
   "say",
 ] satisfies ChatInput["type"][]);
 
-function applyInput(world: World, input: Input): void {
+function applyInput(world: World, input: Input, events: WorldEvent[]): void {
   // An input that cannot be honoured is dropped; it never throws and never half-applies.
   // Inputs come from outside the simulation, so nothing about their shape is assumed.
   const raw: unknown = input;
@@ -1887,10 +1888,10 @@ function applyInput(world: World, input: Input): void {
     breakShield(world);
     return;
   }
-  // Every other input from a chat account says its chatter was heard; `go`,
-  // `free` and `param` act on its citizen, and the rest have no effect yet (see inputs.ts).
+  // Accepted orders and !me also call attention to their citizen in the viewer.
   if (typeof type === "string" && HEARD_FROM.has(type)) {
-    applyOrder(world, fields);
+    const actor = applyOrder(world, fields);
+    if (actor !== undefined) events.push({ type: "call", tick: world.tick, actor });
     return;
   }
   if (type !== "spawn") return;
@@ -2793,6 +2794,7 @@ export function viewerMessage(
   knocks: readonly Knock[] = [],
   falls: readonly Fall[] = [],
   takes: readonly Take[] = [],
+  calls: readonly number[] = [],
 ): string {
   const unsent = world.actors.map((a) => ({
     ...unsentOrders(a.kind === ADVENTURER, a.flag !== FLAG_NONE, world.programs[a.program]),
@@ -2815,12 +2817,20 @@ export function viewerMessage(
     knocks,
     falls,
     takes,
+    ...(calls.length === 0 ? {} : { calls }),
   });
 }
 
 /** The viewer message for a tick that gave `events`: `viewerMessage` with everything from them. */
 export const tickMessage = (world: World, events: readonly WorldEvent[]): string =>
-  viewerMessage(world, blowsOf(events), knocksOf(events), fallsOf(events, world), takesOf(events));
+  viewerMessage(
+    world,
+    blowsOf(events),
+    knocksOf(events),
+    fallsOf(events, world),
+    takesOf(events),
+    events.flatMap((event) => (event.type === "call" ? [event.actor] : [])),
+  );
 
 /**
  * The fields of a laid monster that never change from what `addMonster`
@@ -2886,6 +2896,8 @@ export interface Message {
   readonly knocks: readonly Knock[];
   readonly falls: readonly Fall[];
   readonly takes: readonly Take[];
+  /** Citizens whose chatter asked for them or whose order was accepted on this tick. */
+  readonly calls?: readonly number[];
 }
 
 /**
@@ -2904,13 +2916,14 @@ export function readMessage(
   const data = parseJson(text);
   const saved = withUnsent(savedFrom(data), programs);
   const world = restoreSaved(saved, ground, programs, kinds, true);
-  const { blows, knocks, falls, takes } = data as Record<string, unknown>;
+  const { blows, knocks, falls, takes, calls } = data as Record<string, unknown>;
   return {
     world,
     blows: Array.isArray(blows) ? blows.filter(isBlow) : [],
     knocks: Array.isArray(knocks) ? knocks.filter(isKnock) : [],
     falls: Array.isArray(falls) ? falls.filter(isFall) : [],
     takes: Array.isArray(takes) ? takes.filter(isTake) : [],
+    ...(Array.isArray(calls) ? { calls: calls.filter((id) => isInt32(id) && id >= 0) } : {}),
   };
 }
 

@@ -26,10 +26,13 @@ import { shippedPrograms } from "../../../sim/src/testing.ts";
 import { TRANSIT_TILE } from "./deck.ts";
 import { Draw } from "./draw.ts";
 import * as oldFigure from "./figure.ts";
+import { numberBox } from "./fx.ts";
 import * as sheetFigure from "./live-citizen.ts";
+import { nameBox } from "./name-columns.ts";
 import { type SiteLanding, siteLanding } from "./sitemap.ts";
-import { FRAME, tagBox, tagSeen, tagSize } from "./stage.ts";
+import { BACK, Boxes, FRAME, type PlacedTag, tagBox, tagSeen, tagSize, UP } from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
+import { BELLY_PARKED, HULL, HULL_DEEP } from "./topcity.ts";
 import { type WorldProbe, WorldScene } from "./world.ts";
 
 /** Count each run of lettering once, including names with a paper halo. */
@@ -119,12 +122,15 @@ const AT = [
   1842,
   1856,
   1862,
+  1865,
   1880,
   1910,
   ...CROSSING_TICKS,
   2600,
   3000,
   3300,
+  3430,
+  3600,
   5800,
   7020,
   7270,
@@ -218,7 +224,7 @@ beforeAll(() => {
         }
         sheet.mockRestore();
         coverEdge.push(samples);
-      } else if (world.tick > at - 10) {
+      } else if (world.tick > at - 10 && world.tick < at) {
         for (const k of [0, 1, 2]) scene.draw(recorder().draw, (world.tick + k / 3) / 10);
       }
     }
@@ -381,6 +387,102 @@ describe("the live viewer", () => {
         const [a, b, c, d] = person.box as [number, number, number, number];
         expect(x0 < c && x1 > a && y0 < d && y1 > b, `tick ${tick}`).toBe(false);
       }
+    }
+  });
+
+  it("letters all four crew rows clear of the western pack on the first wide landing", () => {
+    const { probe, words } = at(1865);
+    const beasts = probe.landing?.monsterWake.filter(
+      ([x, y]) => x > 620 && x < 810 && y > 500 && y < 560,
+    );
+    expect(beasts?.length).toBeGreaterThanOrEqual(2);
+    // The two bodies beside the hull in the seed 1 replay, including their contours.
+    const pack = Boxes.of([623, 492, 797, 542]);
+    const tags = probe.tags.filter((tag) => tag.column);
+    expect(tags).toHaveLength(4);
+    expect(tags.map((tag) => tag.name)).toContain("OatmilkOtis");
+    for (const tag of tags) {
+      expect(words.get(tag.name)).toBe(1);
+      expect(pack.meets(...nameBox(tag)), tag.name).toBe(false);
+    }
+  });
+
+  it("keeps live numbers and their halos off the den lettering", () => {
+    let found = 0;
+    for (const tick of [2600, 3000, 3300] as const) {
+      const landing = at(tick).probe.landing;
+      if (!landing) throw new Error(`Expected the landing at ${tick}`);
+      const labels = Boxes.of(landing.denLabels);
+      for (const n of landing.numbers) {
+        expect(labels.meets(...numberBox(n.x, n.y, n.value, n.size, n.crit))).toBe(false);
+        found++;
+      }
+    }
+    expect(found).toBeGreaterThan(0);
+  });
+
+  it("names a called walker once and hides the route after the six-second call", () => {
+    const world = createCity(1, programs);
+    const replay = `${crowd}\n03:20 * 100% !go den a\n03:45 OatmilkOtis: !go den b\n03:45 SirNapsAlot: !me\n`;
+    const chat = new Chat({ crowd: parseCrowd(replay), start: world.tick });
+    const scene = new WorldScene();
+    const surface = recorder();
+    let raven: PlacedTag | undefined;
+    while (world.tick < 2311) {
+      const events = step(world, chat.take(world.tick));
+      if (world.tick < 2240) continue;
+      const t = world.tick / 10;
+      scene.take(readMessage(tickMessage(world, events), null, programs));
+      scene.draw(surface.draw, t);
+      const name = "OatmilkOtis";
+      const owner = world.actors.find((actor) => actor.name === name);
+      if (!owner) throw new Error(`Missing ${name}`);
+      if (world.tick === 2309 || world.tick === 2310) {
+        const row = scene.probe(t).tags.find((tag) => tag.name === "Ravenclaw_Rae");
+        expect(row?.column).toBe(true);
+        if (row && raven)
+          expect(Math.hypot(row.cx - raven.cx, row.base - raven.base)).toBeLessThan(28);
+        raven = row;
+      }
+      if (world.tick === 2260) {
+        const { tags, landing } = scene.probe(t);
+        expect(tags.filter((tag) => tag.name === name)).toMatchObject([{ called: true, size: 24 }]);
+        expect(tags.find((tag) => tag.name === "SirNapsAlot")?.called).toBe(true);
+        const end = owner.path.at(-1);
+        if (!end) throw new Error("Expected the remaining route");
+        expect(landing?.routes).toContainEqual({
+          who: owner.id,
+          end: [end.x - world.atlas.left + 0.5, end.y - world.atlas.top + 0.5],
+        });
+      }
+      if (world.tick === 2311) {
+        expect(owner.path.length).toBeGreaterThan(0);
+        expect(scene.probe(t).landing?.routes.some((route) => route.who === owner.id)).toBe(false);
+      }
+      for (const fraction of [1 / 3, 2 / 3]) scene.draw(surface.draw, t + fraction / 10);
+    }
+  });
+
+  it("draws pixel_pete's ground tag clear of the deck in the den D replay", () => {
+    for (const tick of [3430, 3600] as const) {
+      const { probe, citizens } = at(tick);
+      const citizen = citizens.find((a) => a.name === "pixel_pete");
+      const tag = probe.tags.find((row) => row.name === "pixel_pete");
+      if (!tag || !citizen || !probe.landing) throw new Error(`Missing pixel_pete at ${tick}`);
+      expect(citizen.aboard).toBe(false);
+      expect(tagSeen(tag)).toBeGreaterThan(0.5);
+      const [x, y] = probe.landing.hull;
+      const T = probe.view.T;
+      const xs = HULL.filter((_, i) => i % 2 === 0);
+      const ys = HULL.filter((_, i) => i % 2 === 1);
+      const top = y - (BELLY_PARKED + HULL_DEEP) * UP * T;
+      const deck = Boxes.of([
+        x + Math.min(...xs) * T,
+        top + Math.min(...ys) * BACK * T,
+        x + Math.max(...xs) * T,
+        top + Math.max(...ys) * BACK * T,
+      ]);
+      expect(deck.meets(...nameBox(tag)), `at ${tick}`).toBe(false);
     }
   });
 

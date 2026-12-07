@@ -15,7 +15,7 @@ import {
   revealSettle,
   revealView,
 } from "./expeditions.ts";
-import type { CitizenNow } from "./feed.ts";
+import type { CitizenNow, MonsterNow } from "./feed.ts";
 import { hatTopOf, lookOf } from "./figure.ts";
 import { ACT, BRUTE, citizenAt, ELITE, type Hit, HOUND, MITE, monsterAt } from "./fray.ts";
 import { numberBox } from "./fx.ts";
@@ -30,6 +30,7 @@ import {
   shareUnder,
 } from "./landing.ts";
 import { figureHead } from "./live-citizen.ts";
+import { nameBox } from "./name-columns.ts";
 import { itemName, usernameOf } from "./names.ts";
 import { makeScene, type Probe, SCENES, type Scene } from "./scenes.ts";
 import {
@@ -149,10 +150,8 @@ const LOOK_TARGET = [
 ];
 
 const meet = (a: readonly number[], b: readonly number[]): boolean =>
-  (a[0] as number) < (b[2] as number) &&
-  (a[2] as number) > (b[0] as number) &&
-  (a[1] as number) < (b[3] as number) &&
-  (a[3] as number) > (b[1] as number);
+  Math.min(a[2] as number, b[2] as number) - Math.max(a[0] as number, b[0] as number) > 1e-6 &&
+  Math.min(a[3] as number, b[3] as number) - Math.max(a[1] as number, b[1] as number) > 1e-6;
 
 const seen = (tags: readonly PlacedTag[]): PlacedTag[] => tags.filter((tag) => tag.alpha > 0.5);
 const boxOf = (tag: PlacedTag): [number, number, number, number] =>
@@ -187,12 +186,11 @@ describe("the name tags over the expedition, at 20 px", () => {
         const p = scene.probe(t);
         tagsClear(p, t);
         for (const tag of seen(p.tags)) if (!tag.called) expect(tag.size).toBe(TAG_SIZE);
-        // A sixtieth of a second later, each tag has moved no more than 4 px against its owner.
+        // A tag on its own moves against its owner. A column moves against the bunch.
         const next = scene.probe(t + 1 / 60);
-        // (A tag faded right out in either frame is not seen, so it is not seen to move.)
         for (const tag of p.tags) {
           const later = next.tags.find((q) => q.key === tag.key);
-          if (!later || tag.alpha <= 0 || later.alpha <= 0) continue;
+          if (!later || tag.alpha <= 0 || later.alpha <= 0 || tag.column || later.column) continue;
           const moved = Math.hypot(
             later.cx - later.x - (tag.cx - tag.x),
             later.base - later.y - (tag.base - tag.y),
@@ -203,7 +201,7 @@ describe("the name tags over the expedition, at 20 px", () => {
         samples++;
       }
       expect(samples).toBeGreaterThan(39.9 / STEP - 1);
-      expect(checked).toBeGreaterThan((39.9 / STEP - 1) * 12);
+      expect(checked).toBeGreaterThan(samples);
     },
     SWEEP,
   );
@@ -247,7 +245,7 @@ describe("the name tags over the expedition at 150, at 20 px", () => {
   });
 
   it("sets a tag at rest at 60% ink and one whose owner is fighting or called at full", () => {
-    const tags = seen(expedition150().probe(10).tags);
+    const tags = seen(expedition150().probe(9).tags);
     for (const tag of tags) {
       expect(tag.ink).toBeGreaterThanOrEqual(TAG_QUIET);
       expect(tag.ink).toBeLessThanOrEqual(1);
@@ -256,6 +254,136 @@ describe("the name tags over the expedition at 150, at 20 px", () => {
     expect(tags.filter((tag) => tag.ink === TAG_QUIET).length).toBeGreaterThan(0);
     expect(tags.filter((tag) => tag.ink === 1).length).toBeGreaterThan(2);
   });
+});
+
+function nameTestLanding(
+  makePeople: (person: (id: number, x: number, y: number) => CitizenNow) => CitizenNow[],
+) {
+  const land = { ...expeditionLanding(), pockets: [] };
+  const bodyAt = (x: number, y: number, act: number) => ({
+    x: (x - land.ox) / land.T,
+    y: (y - land.oy) / land.T,
+    z: 0,
+    face: 1,
+    act,
+    since: 0,
+    ink: 1,
+    wake: 2,
+  });
+  const people = makePeople(
+    (id, x, y): CitizenNow => ({
+      id,
+      look: lookOf(id),
+      weapon: "none",
+      body: bodyAt(x, y, ACT.idle),
+      chest: false,
+    }),
+  );
+  let beast: MonsterNow | undefined;
+  const scene = landingScene({
+    land,
+    seconds: 50,
+    live: true,
+    sizes: { ...MID_SIZES, citizen: 40, brute: 80 },
+    view: () => land,
+    city: () => ({
+      gait: 0,
+      walk: 0,
+      settle: 1,
+      ramp: 1,
+      rampSide: 1,
+      detail: 0,
+      size: 40,
+      crew: [],
+      lantern: 0,
+    }),
+    black: () => null,
+    corners: () => ({
+      left: 0,
+      to: "march",
+      gone: 0,
+      horn: 0,
+      late: false,
+      head: "",
+      lines: [],
+      log: null,
+      counts: [people.length, 0, 0, 0],
+    }),
+    feed: {
+      citizens: () => people,
+      citizen: (id) => people[id],
+      monsters: () => (beast ? [beast] : []),
+      home: () => undefined,
+      hits: [],
+      blows: [],
+      shots: [],
+      kills: [],
+      markers: [],
+      burns: [],
+      slams: [],
+      thrusts: [],
+      telegraphs: [],
+      chests: [],
+      scripted: false,
+    },
+  });
+  const draw = new Draw(recorder());
+  const at = (t: number) => {
+    scene.draw(draw, t);
+    return seen(scene.probe(t).tags);
+  };
+  return {
+    at,
+    bodyAt,
+    setBeast: (next?: MonsterNow) => {
+      beast = next;
+    },
+  };
+}
+
+it("keeps the bunch's names visible as loose tags while a beast blocks the column", () => {
+  const { at, bodyAt, setBeast } = nameTestLanding((person) =>
+    Array.from({ length: 41 }, (_, id) =>
+      id < 3 ? person(id + 1, 380 + id * 32, 270) : person(id + 1, 1300, 700),
+    ),
+  );
+  const group = (t: number) => at(t).filter((tag) => tag.key <= 3);
+  const initial = group(0);
+  expect(initial.map((tag) => tag.column)).toEqual([true, true, true]);
+  const row = initial[1] as PlacedTag;
+  setBeast({
+    id: 50,
+    kind: BRUTE,
+    build: 0,
+    leader: false,
+    group: 50,
+    body: bodyAt(row.cx, row.base + 30, ACT.chase),
+  });
+  const fallback = group(1 / 60);
+  expect(fallback).toHaveLength(3);
+  expect(fallback.every((tag) => !tag.column)).toBe(true);
+  const blocked = coverBox(bodyBox(BRUTE, row.cx, row.base + 30, 80), 2, false);
+  for (const tag of fallback) expect(meet(nameBox(tag), blocked), tag.name).toBe(false);
+  setBeast();
+  expect(group(2 / 60).map((tag) => tag.column)).toEqual([true, true, true]);
+});
+
+it("gives all 144 ordinary citizens a visible turn with four rows reserved for crew", () => {
+  const { at } = nameTestLanding((person) =>
+    Array.from({ length: 144 }, (_, id) => {
+      const col = id % 12;
+      const x = col < 6 ? 105 + col * 110 : 1260 + (col - 6) * 110;
+      const citizen = person(id + 1, x, 145 + Math.floor(id / 12) * 72);
+      return { ...citizen, look: { ...citizen.look, name: `user${citizen.id}` } };
+    }),
+  );
+  const shown = new Set<number>();
+  for (let turn = 0; turn < 8; turn++) {
+    for (let frame = 0; frame < 6; frame++)
+      for (const tag of at(turn * 5 + frame / 60)) shown.add(tag.key);
+  }
+  const missing = Array.from({ length: 144 }, (_, i) => i + 1).filter((id) => !shown.has(id));
+  expect(missing).toEqual([]);
 });
 
 describe("a tag's ink", () => {

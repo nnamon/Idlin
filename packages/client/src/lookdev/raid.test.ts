@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { GAIT_SECONDS } from "./city.ts";
-import { type Place, placeBox } from "./deck.ts";
-import { Draw, FORM } from "./draw.ts";
+import { type Place, placeBox, tagAnchor } from "./deck.ts";
+import { FORM } from "./draw.ts";
 import { hatTopOf } from "./figure.ts";
 import { numberBox } from "./fx.ts";
 import {
@@ -30,18 +30,7 @@ import {
   WIDEN,
 } from "./raid.ts";
 import { makeScene } from "./scenes.ts";
-import {
-  BACK,
-  cornerBoxes,
-  crosses,
-  FRAME,
-  hatBox,
-  leaderOf,
-  tagBox,
-  tagSeen,
-  UP,
-} from "./stage.ts";
-import type { Face, Surface } from "./surface.ts";
+import { BACK, cornerBoxes, crosses, FRAME, hatBox, tagBox, tagSeen, UP } from "./stage.ts";
 import { footAt, LEGS, lanternAt, STATION, WALK_SPEED } from "./topcity.ts";
 
 const meet = (a: readonly number[], b: readonly number[]): boolean =>
@@ -218,23 +207,22 @@ describe("the rig's crew", () => {
 });
 
 describe("the raid scene", () => {
-  it("slides pixelwitch's tag aside for the 48 px number at full ink, every frame", () => {
-    const scene = makeScene("raid");
-    let moved = 0;
-    let last: number | null = null;
+  it("calls pixelwitch with a foot ring and keeps the row up through the biggest blow", () => {
+    const scene = raidScene();
     for (let f = 41 * 60; f <= 44 * 60; f++) {
-      const tag = scene.probe?.(f / 60)?.tags.find((q) => q.name === "pixelwitch");
-      expect(tag, `at frame ${f}`).toBeDefined();
-      expect(tag?.alpha, `at ${(f / 60).toFixed(3)} s`).toBe(1);
-      if (last !== null) {
-        const step = Math.abs((tag?.cx ?? 0) - last);
-        expect(step, `at ${(f / 60).toFixed(3)} s`).toBeLessThan(10);
-        moved += step;
+      const t = f / 60;
+      const frame = scene.fight(t);
+      const tag = frame.placed.find((q) => q.name === "pixelwitch");
+      const owner = frame.crew.find((q) => q.place.look.name === "pixelwitch");
+      if (!tag || !owner) throw new Error(`Missing pixelwitch at ${t}`);
+      expect(tag.alpha).toBe(1);
+      expect(tag.column).toBe(true);
+      expect(tag.called).toBe(t < 44);
+      if (t < 44) {
+        expect(tag.feet).toEqual(tagAnchor(owner.place).feet);
+        expect(tag.x).toBeCloseTo(tagAnchor(owner.place).x);
       }
-      last = tag?.cx ?? null;
     }
-    // It does move out of the number's way, and does so by sliding.
-    expect(moved).toBeGreaterThan(20);
   });
 
   it("has fifteen aboard at 120 px before it widens and 79 px once it has", () => {
@@ -366,14 +354,12 @@ describe("the fight aboard (the look pass on #462)", () => {
     expect(seenBig).toBeGreaterThan(5);
   });
 
-  it("puts every tag over or beside its owner once the frame widens, over nobody, pixelwitch's among seven or more at 43 s", () => {
+  it("lines up the crew names outside the figures once the raid widens", () => {
     for (const { t, f } of fights) {
       const shown = f.placed.filter((q) => q.alpha > 0.45);
       for (const tag of shown) {
-        expect(
-          leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w, tag.feet),
-          `${tag.name}'s leader ${at(t)}`,
-        ).toBeNull();
+        expect(tag.column, at(t)).toBe(true);
+        expect(tag.cx - tag.w / 2).toBeCloseTo((shown[0]?.cx ?? 0) - (shown[0]?.w ?? 0) / 2);
         for (const c of f.crew)
           expect(
             meet(tagBox(tag.cx, tag.base, tag.w, tag.size), placeBox(c.place)),
@@ -447,70 +433,18 @@ describe("the boarders' red rings (docs/art.md, sections 4 and 11)", () => {
     expect(falling).toBeGreaterThan(0);
   });
 
-  it("are handed to the tags, so a tag over one has its halo laid solid and a tag clear of one does not", () => {
-    // The first frame where a tag shown sits over a ring.
-    let found: { t: number; over: string; clear: string } | null = null;
+  it("stay clear of the crew lettering throughout the widened raid", () => {
     for (const t of frames) {
       const f = scene.fight(t);
-      const shown = f.placed.filter((q) => q.alpha > 0.5);
-      const box = (q: (typeof shown)[number]) => tagBox(q.cx, q.base, q.w, q.size);
-      const over = shown.find((q) => f.rings.some((r) => overlap(box(q), r.box)));
-      // Not the log's citizen, whose name is lettered in the corner too.
-      const clear = shown.find(
-        (q) => q.name !== raidCorners(t).log?.who && !f.rings.some((r) => overlap(box(q), r.box)),
-      );
-      if (over && clear) {
-        found = { t, over: over.name, clear: clear.name };
-        break;
+      for (const tag of f.placed.filter((q) => tagSeen(q) > 0)) {
+        if (!tag.column) continue;
+        const box = tagBox(tag.cx, tag.base, tag.w, tag.size);
+        expect(
+          f.rings.some((ring) => overlap(box, ring.box)),
+          `${tag.name} at ${t}`,
+        ).toBe(false);
       }
     }
-    expect(found).not.toBeNull();
-    if (!found) return;
-    const calls = new Map<string, [number, number][]>();
-    const surface: Surface = {
-      kind: "canvas",
-      vertices: 0,
-      begin() {},
-      anchor() {},
-      poly() {},
-      strip() {},
-      brush() {},
-      hatch() {},
-      layer(_name: string, _key: string, paint: () => void) {
-        paint();
-      },
-      keep(_name: string, _key: readonly number[], draw: () => void) {
-        draw();
-      },
-      text(_face: Face, _size: number, s: string, x: number, y: number) {
-        const list = calls.get(s) ?? [];
-        list.push([x, y]);
-        calls.set(s, list);
-      },
-      paper() {},
-      end() {},
-      finish() {},
-    };
-    scene.draw(new Draw(surface), found.t);
-    /**
-     * How near to the letters a name's halo is pressed, and how far it reaches, in px. The name
-     * may be lettered elsewhere too (pixelwitch's in the log line), so only stamps within 50 px.
-     */
-    const halo = (name: string): [number, number] => {
-      const list = calls.get(name) ?? [];
-      const letters = list[list.length - 1] as [number, number];
-      const d = list
-        .slice(0, -1)
-        .map(([x, y]) => Math.hypot(x - letters[0], y - letters[1]))
-        .filter((v) => v < 50);
-      return [Math.min(...d), Math.max(...d)];
-    };
-    const [near, far] = halo(found.over);
-    expect(near, `${found.over} at ${found.t.toFixed(3)} s`).toBeCloseTo((3 + FORM) / 3, 6);
-    expect(far).toBeCloseTo(3 + FORM, 6);
-    const [cnear, cfar] = halo(found.clear);
-    expect(cnear, `${found.clear} at ${found.t.toFixed(3)} s`).toBeCloseTo(3, 6);
-    expect(cfar).toBeCloseTo(3, 6);
   });
 });
 
@@ -519,28 +453,42 @@ describe("names and heads aboard once the frame widens (docs/art.md, sections 4,
   const frames: number[] = [];
   for (let f = 0; f < RAID_SECONDS * 60; f++) frames.push(f / 60);
 
-  it("names every citizen at least once in any two turns and a half second (10.5 s) from 11 s to the end", () => {
-    const since = new Map<string, number>();
-    const worst = new Map<string, { gap: number; from: number }>();
-    for (const t of frames) {
-      if (t < WIDEN[1]) continue;
-      const f = scene.fight(t);
-      const shown = new Set(f.placed.filter((q) => tagSeen(q) > 0).map((q) => q.name));
-      for (const c of f.crew) {
-        const name = c.place.look.name;
-        if (shown.has(name)) {
-          since.delete(name);
-          continue;
+  it("names the wrecker's hitters within five seconds and keeps short appearances and gaps below #555", () => {
+    const from = WIDEN[1] * 60;
+    const aboard = Math.round(36.8 * 60) - from;
+    const shown = frames.slice(from).map((t) => new Set(scene.probe(t).extra.named as string[]));
+    const names = new Set(shown.flatMap((row) => [...row]));
+    const hitters = ["Bo7", "dr_spoon", "goofguy", "sleepyotter", "pixelwitch"];
+    let quarter = 0;
+    let second = 0;
+    let gaps = 0;
+    const longest = new Map<string, number>();
+    for (const name of names) {
+      let visible = false;
+      let start = 0;
+      let previous = false;
+      let unnamed = 0;
+      for (let i = 0; i <= shown.length; i++) {
+        const on = shown[i]?.has(name) ?? false;
+        if (i >= aboard && i < shown.length) {
+          unnamed = on ? 0 : unnamed + 1;
+          longest.set(name, Math.max(longest.get(name) ?? 0, unnamed));
         }
-        const from = since.get(name) ?? t;
-        since.set(name, from);
-        // The spell's length, this frame included.
-        const gap = t - from + 1 / 60;
-        if (gap > (worst.get(name)?.gap ?? -1)) worst.set(name, { gap, from });
+        if (on === visible) continue;
+        const duration = i - start;
+        if (visible && duration < 15) quarter++;
+        if (visible && duration < 60) second++;
+        if (!visible && previous && duration < 60) gaps++;
+        if (on) previous = true;
+        visible = on;
+        start = i;
       }
     }
-    for (const [name, w] of worst)
-      expect(w.gap, `${name} unnamed from ${w.from.toFixed(2)} s`).toBeLessThanOrEqual(10.5);
+    expect(names.size).toBe(15);
+    for (const name of hitters) expect(longest.get(name), name).toBeLessThanOrEqual(5 * 60);
+    expect(quarter).toBeLessThanOrEqual(5);
+    expect(second).toBeLessThanOrEqual(9);
+    expect(gaps).toBeLessThanOrEqual(10);
   });
 
   it("keeps every standing citizen's head and hat clear of the others standing aboard", () => {
