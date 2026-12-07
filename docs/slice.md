@@ -2019,6 +2019,11 @@ unique, and never in a worn slot its chatter set with `!wear`. Half of
 banked salvage goes to the citizen's purse while it has room, and the rest
 to the hold.
 
+The simulation equips eligible gear from the bank as soon as a citizen can
+act aboard. It uses rarity and item level until the preset weights are built.
+Spare and replaced items stay in the bank. Opening times and pennants, the
+stash and the kit commands are still to come.
+
 ### 3.6 The stash, the kits and the rack
 
 An item that is not put on goes to one of three places. Nothing outside the

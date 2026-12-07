@@ -100,7 +100,9 @@ describe("ways where there is only one", () => {
     // Version 21 (#601) hashes each actor's bag, `banked` and `paid`, and the
     // lost list, all empty here; hashed as version 20 it is 3757d2820b7e3ae7
     // still.
-    expect(hashWorld(world)).toBe("f82af1b2448dc357");
+    // Equipped loot (#688) adds the three slot fields to the hash. Hashed
+    // without them it is f82af1b2448dc357 still.
+    expect(hashWorld(world)).toBe("1be4ac422fb5412b");
   });
 });
 

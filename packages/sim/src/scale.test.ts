@@ -112,7 +112,9 @@ describe("a tick at scale", () => {
     // program table it hashes (893fb381d02d59fc with that alone, as no camp
     // program calls them), and every blow that lands in a tick now lands
     // before anyone is knocked back, which changes the camp's fights.
-    expect(hashWorld(world)).toBe("a2ecb86b2c0b4a5e");
+    // Equipped loot (#688) adds the three slot fields to the hash. Hashed
+    // without them it is a2ecb86b2c0b4a5e still.
+    expect(hashWorld(world)).toBe("dea3f9ab660b07ee");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every

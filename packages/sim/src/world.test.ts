@@ -71,7 +71,9 @@ describe("world", () => {
     // The bag (#601) changed only what version 21 hashes, each actor's bag,
     // `banked` and `paid`, and the lost list: hashed as version 20 it is
     // ab7e2797701c7482 still.
-    expect(hashWorld(run(newWorld(1), 2000))).toBe("9b793f977f70613e");
+    // Equipped loot (#688) adds the three slot fields to the hash. Hashed
+    // without them it is 9b793f977f70613e still.
+    expect(hashWorld(run(newWorld(1), 2000))).toBe("5667d2a7b65de1ae");
   });
 
   it("the city reaches the pinned state after 4000 ticks from a fixed seed, with chatters aboard", () => {
@@ -146,7 +148,9 @@ describe("world", () => {
     // and water (two new calls in the program table), and a full bag goes
     // home ahead of a flag's work. Blows that land in one tick all landing
     // before anyone is knocked back leaves this run as it was.
-    expect(hashWorld(run(city, 4000))).toBe("3cf323802c9be91d");
+    // Equipped loot (#688) adds the three slot fields to the hash. Hashed
+    // without them it is 3cf323802c9be91d still.
+    expect(hashWorld(run(city, 4000))).toBe("35ea0db0dc5f376d");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {
@@ -186,6 +190,13 @@ describe("world", () => {
         PROGRAMS,
       ),
     ).toThrow(/version 999/);
+    expect(() =>
+      restore(
+        edit((d) => (d.version = 21)),
+        map,
+        PROGRAMS,
+      ),
+    ).toThrow(/version 21/);
     expect(() =>
       restore(
         edit((d) => (d.map = "0000000000000000")),

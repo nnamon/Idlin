@@ -2239,8 +2239,9 @@ in colour and in black and in rest, alert and awake ink, drawn from
 ink. A place at rest is not signed yet (#582). The live deck and landing draw
 citizens from their sheet, including the heads aboard and the figures redrawn
 over cover. The live figures use registered fills. The world supplies the
-weapon family and Hitpoints level. It has no equipped item slots yet, so it
-shows the family's starting weapon and the tunic.
+weapon family and the levels of the worn coat and weapon. The headgear
+follows Hitpoints level. An empty coat slot draws the tunic, and an empty
+weapon slot draws the family's starting weapon.
 
 | Drawing                                       | 240 px            | Landing size            | What decided it                                                                                                                                                                                   |
 | --------------------------------------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

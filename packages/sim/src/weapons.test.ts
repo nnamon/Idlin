@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { emptyBag, emptyBank } from "./bag.ts";
-import { emptyBanked } from "./haul.ts";
+import { emptyBanked, emptyEquipped } from "./haul.ts";
 import { blow, rollCrit } from "./hit.ts";
 import { isWalkable, type Point, placeConstants } from "./map.ts";
 import { freshOrders } from "./orders.ts";
@@ -134,6 +134,7 @@ function plant(world: World, x: number, y: number, kind = "post", program = "sta
     rolls: 0,
     haul: [],
     banked: emptyBanked(),
+    equipped: emptyEquipped(),
     paid: 0,
     post: -1,
     spot: -1,

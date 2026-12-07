@@ -2,9 +2,12 @@
 // citizens and wolves fighting on its grass, each tick's message read as the
 // viewer reads it and handed to the feed, and frames drawn between them.
 import {
+  type Base,
   type Blow,
+  baseOf,
   blowsOf,
   createCity,
+  createRng,
   type Input,
   knocksOf,
   LEGS_PLANT,
@@ -14,8 +17,10 @@ import {
   step,
   TERRAINS,
   viewerMessage,
+  XP_TABLE,
 } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
+import { familyBase, rollItem } from "../../../sim/src/items.ts";
 import { campMonsters, shippedPrograms } from "../../../sim/src/testing.ts";
 import { NO_HAUL } from "./citizen-sheet.ts";
 import { Draw } from "./draw.ts";
@@ -134,6 +139,29 @@ it("keeps a live bow drawn through wind-up and looses on the first arrow tick", 
     }
   }
   expect.fail("the archer never released an arrow");
+});
+
+it("updates a citizen's coat and weapon drawing when its kit changes at the same level", () => {
+  const { world, feed } = fight(1);
+  const actor = world.actors.find((a) => a.name === NAMES[0]);
+  if (!actor) throw new Error("no citizen");
+  actor.xp[0] = XP_TABLE[23] as number;
+  actor.xp[1] = XP_TABLE[23] as number;
+  const rng = createRng(1);
+  const kitAt = (at: number) => {
+    feed.take(readMessage(viewerMessage(world, []), null, programs, monsters.kinds), at);
+    const citizen = feed.citizen(actor.id, at);
+    if (!citizen) throw new Error("no citizen in the feed");
+    return groundFigure(citizen, NO_HAUL).kit;
+  };
+
+  expect(kitAt(0)).toEqual({ family: "blade", head: 1, coat: 0, base: 0 });
+  actor.equipped.coat = rollItem(rng, baseOf("padded_coat") as Base, 20, "magic");
+  actor.equipped.weapon = rollItem(rng, familyBase("blade", 45), 45, "rare");
+  expect(kitAt(0.1)).toEqual({ family: "blade", head: 1, coat: 2, base: 2 });
+  actor.equipped.coat = null;
+  actor.equipped.weapon = null;
+  expect(kitAt(0.2)).toEqual({ family: "blade", head: 1, coat: 0, base: 0 });
 });
 
 /** A live landing over the feed: the lookdev's map, the camera on the fight. */

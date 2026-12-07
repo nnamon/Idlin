@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { atlasOf } from "./atlas.ts";
 import { NO_THREAT } from "./brain.ts";
 import { blow } from "./hit.ts";
+import { familyBase, rollItem } from "./items.ts";
 import { isWalkable, placeConstants } from "./map.ts";
+import { createRng } from "./rng.ts";
 import { XP_TABLE } from "./skills.ts";
 import { compileBots } from "./tactics.ts";
 import { firstLight } from "./testing.ts";
@@ -196,6 +198,8 @@ describe("fights", () => {
     const before = named(world, "Ash") as World["actors"][number];
     before.xp[1] = XP_TABLE[2] as number;
     before.hp = 60;
+    const weapon = rollItem(createRng(1), familyBase("blade", 2), 2, "rare");
+    before.equipped.weapon = weapon;
     const log = run(world, 12);
     expect(log.find((e) => e.type === "down")).toMatchObject({
       actor: 2,
@@ -210,6 +214,7 @@ describe("fights", () => {
     const life = kindOf(world, ash as NonNullable<typeof ash>).hp;
     expect([life, ADVENTURER_KIND.hp]).toEqual([60, 50]);
     expect(ash).toMatchObject({ x: 14, y: 9, hp: life, path: [], windup: 0 });
+    expect(ash?.equipped.weapon).toEqual(weapon);
     expect(ash?.wait).toBeGreaterThan(DOWN_TICKS - 5);
     // It does nothing until the rest is over.
     const resting = run(world, DOWN_TICKS - 10);

@@ -1,17 +1,19 @@
 // What a citizen carries home and who may pick up what, as docs/slice.md
 // sections 3.3 and 3.5 have it: the bag of HAUL_SLOTS slots and its slowing,
-// ownership and carrying for another, `keep`, banking on the ramp, and the
-// horde's lost list that a strip at lift-off adds to (section 8). Integers
-// only; nothing here draws from a generator.
+// ownership and carrying for another, `keep`, banking and equipping on the
+// ramp, and the horde's lost list that a strip at lift-off adds to (section 8).
+// Integers only; nothing here draws from a generator.
 
 import { walkable } from "./atlas.ts";
 import { DROP_KINDS, type Drop, type DropKind, trim } from "./drops.ts";
 import { isInt32 } from "./hash.ts";
-import { type Item, itemInts, readItem } from "./items.ts";
+import { baseOf, canWear, type Item, itemInts, readItem, SLOTS, type Slot } from "./items.ts";
+import type { Family } from "./weapons.ts";
 import {
   type Actor,
   ADVENTURER,
   aboard,
+  armsOf,
   mending,
   tooClose,
   type World,
@@ -32,7 +34,7 @@ export const CARRY_REACH = 10;
 export const OWNED_TICKS = 300;
 /** The horde's lost list holds this many: the best rares and uniques lost at lift-off. */
 export const LOST_MOST = 12;
-/** Banked items kept unopened until opening (piece 13) takes them; past this the oldest magic goes, then rare. */
+/** Banked items kept on hand; past this the oldest magic goes, then rare. */
 export const BANKED_ITEMS = 64;
 /** No banked count goes past this. */
 export const BANKED_MOST = 1_000_000_000;
@@ -59,7 +61,7 @@ export interface Carried {
   count: number;
 }
 
-/** What a citizen has banked and nobody has opened yet. */
+/** What a citizen has banked and has not equipped or spent. */
 export interface Banked {
   salvage: number;
   reroll: number;
@@ -76,6 +78,10 @@ export interface Lost {
 }
 
 export const emptyBanked = (): Banked => ({ salvage: 0, reroll: 0, add: 0, acid: 0, items: [] });
+
+/** Loot in the worn slots. An empty weapon slot uses the issued level-1 weapon. */
+export type Equipped = Record<Slot, Item | null>;
+export const emptyEquipped = (): Equipped => ({ weapon: null, coat: null, charm: null });
 
 const isItemKind = (kind: DropKind): boolean =>
   kind === "magic" || kind === "rare" || kind === "unique";
@@ -332,7 +338,7 @@ export function pickUp(world: World, actor: Actor, events: WorldEvent[]): boolea
   return true;
 }
 
-/** Adds `entry` to `banked`: a stack to its count, an item to the list, the oldest magic then rare going past BANKED_ITEMS. */
+/** Adds an entry to the bank: a stack to its count, an item to the list. */
 function addBanked(banked: Banked, entry: Carried): void {
   if (entry.item === null) {
     const k = entry.kind as "salvage" | "reroll" | "add" | "acid";
@@ -340,12 +346,15 @@ function addBanked(banked: Banked, entry: Carried): void {
     return;
   }
   banked.items.push(entry.item);
-  if (banked.items.length <= BANKED_ITEMS) return;
+}
+
+/** Keeps the bank within its cap, dropping the oldest item of the lowest rarity first. */
+function trimBanked(banked: Banked): void {
   for (const rarity of ["magic", "rare", "unique"] as const) {
-    const i = banked.items.findIndex((item) => item.rarity === rarity);
-    if (i >= 0) {
+    while (banked.items.length > BANKED_ITEMS) {
+      const i = banked.items.findIndex((item) => item.rarity === rarity);
+      if (i < 0) break;
       banked.items.splice(i, 1);
-      return;
     }
   }
 }
@@ -359,11 +368,13 @@ function addBanked(banked: Banked, entry: Carried): void {
 export function bankHaul(world: World, actor: Actor, events: WorldEvent[]): boolean {
   if (actor.haul.length === 0 || !aboard(world.atlas, actor.x, actor.y)) return false;
   let carried = false;
+  const overflowing = new Set<Actor>();
   for (const entry of actor.haul) {
     const owner = entry.owner === actor.id ? actor : world.actors.find((a) => a.id === entry.owner);
     const to = owner ?? actor;
     if (to !== actor) carried = true;
     addBanked(to.banked, entry);
+    if (to.banked.items.length > BANKED_ITEMS) overflowing.add(to);
     events.push({
       type: "bank",
       tick: world.tick,
@@ -373,12 +384,51 @@ export function bankHaul(world: World, actor: Actor, events: WorldEvent[]): bool
       count: entry.count,
     });
   }
+  // A wearer can make room before any spares have to go. Check the owner
+  // here too: a carrier may bank after the owner's turn this tick.
+  for (const owner of overflowing) {
+    if (
+      owner.kind === ADVENTURER &&
+      !mending(owner) &&
+      aboard(world.atlas, owner.x, owner.y) &&
+      owner.status.freeze === 0 &&
+      owner.windup === 0 &&
+      owner.recover === 0 &&
+      owner.moveTicksLeft <= 1
+    )
+      equipBanked(owner);
+    trimBanked(owner.banked);
+  }
   actor.haul = [];
   if (carried && actor.paid === 0) {
     actor.paid = 1;
     addBanked(actor.banked, { kind: "reroll", owner: actor.id, item: null, count: 1 });
   }
   return true;
+}
+
+/**
+ * Equips improvements from the bank, leaving uniques, spare items and
+ * replaced gear there. Until presets score item lines, use the bag's order
+ * of rarity and item level. A tie keeps the item already worn.
+ */
+export function equipBanked(actor: Actor): void {
+  const arms = armsOf(actor);
+  const { items } = actor.banked;
+  for (let i = 0; i < items.length; i++) {
+    const item = items[i] as Item;
+    if (item.rarity === "unique" || !canWear(arms, item)) continue;
+    const base = baseOf(item.base);
+    if (!base || (base.slot === "weapon" && base.family !== actor.weapon)) continue;
+    const worn = actor.equipped[base.slot];
+    if (worn && worth(worn) >= worth(item)) continue;
+    actor.equipped[base.slot] = item;
+    if (worn) items[i] = worn;
+    else {
+      items.splice(i, 1);
+      i--;
+    }
+  }
 }
 
 /** Whether `a` ranks above `b` on the lost list: a unique before a rare, then the higher item level. */
@@ -398,17 +448,23 @@ export function addLost(world: World, owner: number, item: Item): void {
 }
 
 /**
- * A strip's loss of the haul: everything in the bag is gone, and each rare
- * or unique goes on the lost list under the citizen it was for, the
- * carrier's own or the owner it carried it for.
+ * A strip takes the haul and all worn gear. Rares and uniques go on the
+ * lost list under the citizen they belonged to. Banked items can replace
+ * the kit that was lost.
  */
-export function stripHaul(world: World, actor: Actor): void {
+export function strip(world: World, actor: Actor): void {
   for (const entry of actor.haul)
     if (entry.item && entry.item.rarity !== "magic") addLost(world, entry.owner, entry.item);
   actor.haul = [];
+  for (const slot of SLOTS) {
+    const item = actor.equipped[slot];
+    if (item && item.rarity !== "magic") addLost(world, actor.id, item);
+  }
+  actor.equipped = emptyEquipped();
+  equipBanked(actor);
 }
 
-/** How much loot `actor` has banked and not opened, as the corner's sack counts it: each item, tool and salvage. */
+/** How much loot `actor` has banked, as the corner's sack counts it: each item, tool and salvage. */
 export const bankedCount = (actor: Pick<Actor, "banked">): number =>
   actor.banked.items.length +
   actor.banked.salvage +
@@ -434,6 +490,13 @@ export const haulInts = (actor: Actor): number[] => [
   actor.paid,
 ];
 
+/** Worn loot in slot order, with a presence flag before each item. */
+export const equippedInts = (equipped: Equipped): number[] =>
+  SLOTS.flatMap((slot) => {
+    const item = equipped[slot];
+    return item ? [1, ...itemInts(item)] : [0];
+  });
+
 /** The lost list as whole numbers, for the world's hash. */
 export const lostInts = (world: World): number[] => [
   world.lost.length,
@@ -447,6 +510,22 @@ const isPlain = (v: unknown): v is Record<string, unknown> =>
   Object.getPrototypeOf(v) === Object.prototype;
 const field = (o: Record<string, unknown>, key: string): unknown =>
   Object.hasOwn(o, key) ? o[key] : undefined;
+
+/** Reads the worn items, checking the slots, the weapon family and the Arms requirement. */
+export function readEquipped(raw: unknown, family: Family | "", arms: number): Equipped | null {
+  if (!isPlain(raw)) return null;
+  const equipped = emptyEquipped();
+  for (const slot of SLOTS) {
+    const value = field(raw, slot);
+    if (value === null) continue;
+    const item = readItem(value);
+    if (!family || !item || item.rarity === "unique" || !canWear(arms, item)) return null;
+    const base = baseOf(item.base);
+    if (base?.slot !== slot || (slot === "weapon" && base.family !== family)) return null;
+    equipped[slot] = item;
+  }
+  return equipped;
+}
 
 /** A list read whole, or null if it is not a plain array of at most `most`. */
 function list(raw: unknown, most: number): unknown[] | null {

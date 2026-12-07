@@ -575,10 +575,18 @@ export class MessageFeed implements Feed {
 
   private lookOf(actor: Actor): Look {
     const level = levelFor(actor.xp[HITPOINTS] ?? 0);
-    // The current message carries a weapon family. Equipped item slots are not in the sim yet.
-    const sheetKit = { family: actor.weapon || null, ...stepsOf(level, null, 0) };
+    const { coat, weapon } = actor.equipped;
+    const sheetKit = {
+      family: actor.weapon || null,
+      ...stepsOf(level, coat?.level, weapon?.level ?? 1),
+    };
     const held = this.looks.get(actor.id);
-    if (held?.sheetKit?.head === sheetKit.head && held.sheetKit.family === sheetKit.family)
+    if (
+      held?.sheetKit?.head === sheetKit.head &&
+      held.sheetKit.family === sheetKit.family &&
+      held.sheetKit.coat === sheetKit.coat &&
+      held.sheetKit.base === sheetKit.base
+    )
       return held;
     const look = { ...(held ?? this.look(actor)), sheetKit };
     this.looks.set(actor.id, look);

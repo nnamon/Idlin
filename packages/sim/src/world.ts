@@ -73,16 +73,21 @@ import {
   bankedCount,
   bankHaul,
   type Carried,
+  type Equipped,
   emptyBanked,
+  emptyEquipped,
+  equipBanked,
+  equippedInts,
   haulInts,
   type Lost,
   ladenStep,
   lostInts,
   readBanked,
+  readEquipped,
   readHaul,
   readLost,
   slotsOf,
-  stripHaul,
+  strip,
 } from "./haul.ts";
 import {
   type Attacker,
@@ -524,8 +529,10 @@ export interface Actor extends Orders {
   rolls: number;
   /** A citizen's bag (haul.ts): what it carries and has not banked. Always empty for a monster. */
   haul: Carried[];
-  /** What a citizen has banked on the ramp and nobody has opened yet (haul.ts). */
+  /** What a citizen has banked on the ramp and has not equipped or spent (haul.ts). */
   banked: Banked;
+  /** The loot a citizen is wearing. Always empty for a monster. */
+  equipped: Equipped;
   /** 1 once a citizen has been paid its Reroll for carrying for another this landing, else 0. */
   paid: number;
   /**
@@ -1212,7 +1219,7 @@ export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] 
   return events;
 }
 
-/** No gear is worn yet, so no blow carries a line. */
+/** Combat modifiers from worn gear are still to come. */
 const NO_LINES: readonly Modifier[] = [];
 const UNARMOURED: Defender = { armour: 0 };
 /** What a shocked target takes from every hit. */
@@ -2139,16 +2146,6 @@ function liftOff(world: World, events: WorldEvent[]): void {
   for (const actor of world.actors) actor.paid = 0;
 }
 
-/**
- * What a citizen outside at lift-off loses: its haul and everything it wears
- * (docs/slice.md, section 8). The haul goes, its rares and uniques onto the
- * lost list (`stripHaul`); nothing is worn yet, and piece 17 strips worn gear
- * here.
- */
-function strip(world: World, actor: Actor): void {
-  stripHaul(world, actor);
-}
-
 function addActor(
   world: World,
   name: string,
@@ -2207,6 +2204,7 @@ function addActor(
     rolls: 0,
     haul: [],
     banked: emptyBanked(),
+    equipped: emptyEquipped(),
     paid: 0,
     post: -1,
     spot: -1,
@@ -2305,6 +2303,9 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
       actor.blocked = 0;
     }
   }
+  // A carrier can bank gear for a citizen who reaches the ramp later.
+  if (actor.banked.items.length > 0 && !mending(actor) && aboard(world.atlas, actor.x, actor.y))
+    equipBanked(actor);
   const next = actor.path[0];
   if (!next) {
     if (actor.pack > 0) packThink(world, actor, events);
@@ -2605,6 +2606,7 @@ export function hashStateAs(world: World, prints: Prints): string {
       a.spot,
       ...halves(a.watch),
       ...haulInts(a),
+      ...(a.kind === ADVENTURER ? equippedInts(a.equipped) : []),
     ]),
     world.marks.length,
     ...world.marks.flatMap((m) => [m.x, m.y, m.by]),
@@ -2630,10 +2632,10 @@ export function hashStateAs(world: World, prints: Prints): string {
  * drops draw from (`loot`) and the elite rolls each citizen has had (`rolls`).
  * 20 has where each citizen stands aboard (`post`, `spot`, `watch`). 21 has
  * each citizen's bag, banked loot and pay for carrying (`haul`, `banked`,
- * `paid`) and the horde's lost list (`lost`). Snapshots before 13 are of the
- * camp world, and are refused.
+ * `paid`) and the horde's lost list (`lost`). 22 has each citizen's worn
+ * items (`equipped`). Snapshots before 13 are of the camp world, and are refused.
  */
-export const SNAPSHOT_VERSION = 21;
+export const SNAPSHOT_VERSION = 22;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -2848,6 +2850,7 @@ function laidUnsent(kind: string): Partial<Actor> {
     rolls: 0,
     haul: [],
     banked: emptyBanked(),
+    equipped: emptyEquipped(),
     paid: 0,
     post: -1,
     spot: -1,
@@ -3020,7 +3023,9 @@ function savedFrom(data: unknown): Saved {
                       ? "snapshot version 19 is of a city whose citizens held no posts aboard; a new city starts in its place"
                       : version === 20
                         ? "snapshot version 20 is of a city whose citizens carried nothing home; a new city starts in its place"
-                        : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
+                        : version === 21
+                          ? "snapshot version 21 is of a city whose citizens wore none of their loot; a new city starts in its place"
+                          : `snapshot version ${show(version)} is not ${SNAPSHOT_VERSION}`,
     );
   }
   return { version, map, programs, byProgram, kinds, hash, state };
@@ -3259,6 +3264,7 @@ export function readState(
       rolls,
       haul: rawHaul,
       banked: rawBanked,
+      equipped: rawEquipped,
       paid,
       post,
       spot,
@@ -3307,11 +3313,16 @@ export function readState(
     // Only a citizen is given elite rolls.
     if (!isInt32(rolls) || (adventurer ? rolls < 0 || rolls > ROLLS_COUNTED : rolls !== 0))
       return null;
-    // Only a citizen carries, banks and is paid for carrying.
+    // Only a citizen carries, wears or banks gear and is paid for carrying.
     if (!isInt32(id)) return null;
     const haul = readHaul(rawHaul, id);
     const banked = readBanked(rawBanked);
-    if (!haul || !banked || (paid !== 0 && paid !== 1)) return null;
+    const equipped = readEquipped(
+      rawEquipped,
+      weapon as Family | "",
+      levelFor(xp[MELEE] as number),
+    );
+    if (!haul || !banked || !equipped || (paid !== 0 && paid !== 1)) return null;
     const keepsNothing = haul.length === 0 && paid === 0 && bankedCount({ banked }) === 0;
     if (!adventurer && !keepsNothing) return null;
     // Which seats are held, and by whom, is checked once every actor is read (`postsFit`).
@@ -3425,6 +3436,7 @@ export function readState(
       rolls,
       haul,
       banked,
+      equipped,
       paid: paid as number,
       post,
       spot,

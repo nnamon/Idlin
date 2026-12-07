@@ -11,6 +11,7 @@ import { type Cycle, liftAt, RAMP_DOWN } from "./cycle.ts";
 import { type Drop, type DropKind, MOST_DROPS } from "./drops.ts";
 import { putAt } from "./grid.ts";
 import {
+  BANKED_ITEMS,
   type Carried,
   dropSteps,
   HAUL_SLOTS,
@@ -26,7 +27,7 @@ import {
   roomFor,
   slotsOf,
 } from "./haul.ts";
-import { familyBase, type Item, rollItem, rollUnique } from "./items.ts";
+import { type Base, baseOf, familyBase, type Item, rollItem, rollUnique } from "./items.ts";
 import { parseMap, type TileMap } from "./map.ts";
 import { wayHome } from "./orders.ts";
 import { standsOff } from "./packs.ts";
@@ -40,12 +41,14 @@ import {
   createCity,
   createWorld,
   hashWorld,
+  readMessage,
   readState,
   restore,
   SnapshotError,
   snapshot,
   step,
   stepTicks,
+  tickMessage,
   type World,
   type WorldEvent,
 } from "./world.ts";
@@ -406,7 +409,7 @@ describe("banking on the ramp (3.5)", () => {
     const owner = citizen(world, 1);
     const carrier = citizen(world, 2);
     const mine = magic();
-    const theirs = rare();
+    const theirs = rare(2);
     carrier.haul = [entry(2, mine), entry(1, theirs), stack(2, "salvage", 6)];
     // It runs `still`, so it is walked home by hand, along row 4 to the camp's column.
     carrier.path = Array.from({ length: 13 }, (_, i) => ({ x: 14 - i, y: 4 }));
@@ -429,11 +432,124 @@ describe("banking on the ramp (3.5)", () => {
     expect(carrier.banked.reroll).toBe(1);
     expect(carrier.paid).toBe(1);
     expect(owner.banked.items).toEqual([theirs]);
+    expect(owner.equipped.weapon).toBeNull();
     // A second carry the same landing pays nothing more.
     carrier.haul = [entry(1, rare())];
     steps(world, 5);
     expect(carrier.banked.reroll).toBe(1);
     expect(owner.banked.items).toHaveLength(2);
+    move(world, owner, 2, 6);
+    step(world);
+    expect(owner.equipped.weapon).toEqual(theirs);
+    expect(carrier.equipped.weapon).toBeNull();
+    expect(owner.banked.items).toHaveLength(1);
+  });
+});
+
+describe("equipped items", () => {
+  it.each([
+    ["magic", "rare"],
+    ["rare", "magic"],
+  ] as const)("equips a %s coat from the haul and keeps all 64 spares", (rarity, spareRarity) => {
+    const world = withCitizens([{ x: 2, y: 4 }]);
+    const me = citizen(world, 1);
+    const coat = rollItem(createRng(1), baseOf("padded_coat") as Base, 1, rarity);
+    const spares = Array.from({ length: BANKED_ITEMS }, (_, i) => rare(i + 3));
+    spares[0] = rollItem(createRng(2), familyBase("bow", 1), 1, spareRarity);
+    me.banked.items = [...spares];
+    me.haul = [entry(me.id, coat)];
+
+    step(world);
+
+    expect(me.haul).toEqual([]);
+    expect(me.equipped.coat).toEqual(coat);
+    expect(me.banked.items).toEqual(spares);
+  });
+
+  it.each([true, false])(
+    "handles a rare coat delivered to a full bank (owner aboard: %s)",
+    (aboard) => {
+      const world = withCitizens([
+        { x: aboard ? 2 : 8, y: 4 },
+        { x: 2, y: 5 },
+      ]);
+      const owner = citizen(world, 1);
+      const carrier = citizen(world, 2);
+      const coat = rollItem(createRng(1), baseOf("padded_coat") as Base, 1, "rare");
+      const spares = [magic(3), ...Array.from({ length: BANKED_ITEMS - 1 }, (_, i) => rare(i + 3))];
+      owner.banked.items = [...spares];
+      carrier.haul = [entry(owner.id, coat)];
+
+      expect(step(world)).toContainEqual(
+        expect.objectContaining({ type: "bank", actor: carrier.id, owner: owner.id }),
+      );
+
+      expect(carrier.equipped.coat).toBeNull();
+      expect(carrier.banked.items).toEqual([]);
+      expect(owner.equipped.coat).toEqual(aboard ? coat : null);
+      expect(owner.banked.items).toEqual(aboard ? spares : [...spares.slice(1), coat]);
+    },
+  );
+
+  it("wears what it took and banked, and keeps that kit through the viewer message and a resume", () => {
+    const world = withCitizens([{ x: 8, y: 4, program: "picker" }]);
+    const me = citizen(world, 1);
+    const weapon = rare(2);
+    const coat = rollItem(createRng(3), baseOf("padded_coat") as Base, 2, "magic");
+    const charm = rollItem(createRng(4), baseOf("charm") as Base, 2, "rare");
+    for (const item of [weapon, coat, charm]) layItem(world, me.x, me.y, me.id, item);
+    expect(steps(world, 25).filter((e) => e.type === "pickup")).toHaveLength(3);
+    expect(me.equipped).toEqual({ weapon: null, coat: null, charm: null });
+    expect(me.haul).toHaveLength(3);
+
+    move(world, me, 2, 4);
+    const events = step(world);
+    expect(events.filter((e) => e.type === "bank")).toHaveLength(3);
+    expect(me.haul).toEqual([]);
+    expect(me.banked.items).toEqual([]);
+    expect(me.equipped).toEqual({ weapon, coat, charm });
+
+    const { world: seen } = readMessage(tickMessage(world, events), field(), PROGRAMS);
+    expect(citizen(seen, 1).equipped).toEqual({ weapon, coat, charm });
+    const back = restore(snapshot(world), field(), PROGRAMS);
+    expect(citizen(back, 1).equipped).toEqual({ weapon, coat, charm });
+    expect(hashWorld(back)).toBe(hashWorld(world));
+    const hash = hashWorld(world);
+    me.equipped.coat = null;
+    expect(hashWorld(world)).not.toBe(hash);
+    me.equipped.coat = coat;
+    steps(back, 40);
+    steps(world, 40);
+    expect(hashWorld(back)).toBe(hashWorld(world));
+  });
+
+  it("keeps its weapon family, leaves uniques and unusable items banked, and banks replaced gear", () => {
+    const world = withCitizens([{ x: 2, y: 4 }]);
+    const me = citizen(world, 1);
+    const first = magic(2);
+    me.haul = [entry(me.id, first)];
+    step(world);
+    expect(me.equipped.weapon).toEqual(first);
+
+    const upgrade = rare(1);
+    const wrongFamily = rollItem(createRng(1), familyBase("bow", 1), 1, "rare");
+    const tooHigh = rare(3);
+    const named = rollUnique(createRng(2), 2, 0);
+    me.haul = [upgrade, wrongFamily, tooHigh, named].map((item) => entry(me.id, item));
+    step(world);
+    expect(me.equipped.weapon).toEqual(upgrade);
+    expect(me.banked.items).toEqual([first, wrongFamily, tooHigh, named]);
+  });
+
+  it("refuses a save with an item in the wrong slot or above the Arms requirement", () => {
+    const world = withCitizens([{ x: 2, y: 4 }]);
+    const data = JSON.parse(snapshot(world)) as { state: { actors: Actor[] } };
+    const actor = data.state.actors[0] as Actor;
+    actor.equipped.coat = rare(2);
+    expect(() => restore(JSON.stringify(data), field(), PROGRAMS)).toThrow(/contents are damaged/);
+    actor.equipped.coat = null;
+    actor.equipped.weapon = rare(3);
+    expect(() => restore(JSON.stringify(data), field(), PROGRAMS)).toThrow(/contents are damaged/);
   });
 });
 
@@ -475,6 +591,22 @@ describe("lift-off (section 8)", () => {
       { owner: carrier.id, item: mine },
     ]);
     expect(carrier.banked.items).toEqual([]);
+  });
+
+  it("strips worn gear outside at lift-off and dresses from the bank", () => {
+    const { world, carrier } = lastTicks();
+    const worn = rare(2);
+    const spare = magic(1);
+    carrier.equipped.weapon = worn;
+    carrier.equipped.coat = rollItem(createRng(3), baseOf("padded_coat") as Base, 2, "magic");
+    carrier.banked.items = [spare];
+    expect(steps(world, 40)).toContainEqual(
+      expect.objectContaining({ type: "winch", actor: carrier.id, stripped: true }),
+    );
+    expect(carrier.equipped).toEqual({ weapon: spare, coat: null, charm: null });
+    expect(carrier.banked.items).toEqual([]);
+    expect(world.lost).toContainEqual({ owner: carrier.id, item: worn });
+    expect(world.lost.every(({ item }) => item.rarity !== "magic")).toBe(true);
   });
 
   it("leaves a drop on the ground behind at lift-off", () => {
