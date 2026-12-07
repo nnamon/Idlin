@@ -21,7 +21,7 @@ import {
 } from "./beasts.ts";
 import { type Fill, fillOf, type Haul, NO_HAUL } from "./citizen-sheet.ts";
 import { crewPlaces, type Place, placeBox, tagAnchor } from "./deck.ts";
-import { CONTOUR, type Draw, FORM, HAIR, INK, PAPER, shade } from "./draw.ts";
+import { CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER, shade } from "./draw.ts";
 import {
   type CitizenNow,
   type Feed,
@@ -64,6 +64,9 @@ import {
   drawSwing,
   drawTelegraph,
   drawUnmade,
+  flagHeight,
+  flagOpening,
+  flagWidth,
   numberBox,
   onTwos,
   SPILL_DRY,
@@ -83,10 +86,12 @@ import {
 } from "./land.ts";
 import {
   drawLiveCitizen,
+  drawRaisedSack,
   figureHead,
   groundFigure,
   type LiveFigure,
   raisedAt,
+  raisedPackStrap,
 } from "./live-citizen.ts";
 import { BRUTE_TALL, bruteShapes, drawMonster, HOUND_TALL, houndShapes } from "./monster-sheet.ts";
 import type { Probe } from "./scenes.ts";
@@ -394,11 +399,14 @@ export function drawRaised(
   y: number,
   raise: NonNullable<CitizenNow["raise"]>,
   t: number,
+  flagStep = 0,
+  poleX?: number,
 ): void {
   const [fx, fy] = raisedAt(art, x, y, f.size, raise.inHand);
   const tall = markerTall(s, f, raise.rarity);
-  drawMarker(d, fx, fy, raise.rarity, tall, raise.age, t, raise.seed, raise.name, {
+  drawMarker(d, poleX ?? fx, fy, raise.rarity, tall, raise.age, t, raise.seed, raise.name, {
     flag: art.face === 1 ? -1 : 1,
+    flagStep,
   });
 }
 
@@ -477,12 +485,16 @@ export interface Moment {
     i: number;
     x: number;
     y: number;
+    groundX: number;
+    groundY: number;
     body: BodyAt;
     c: CitizenNow;
     art: LiveFigure;
     head: Mark["box"];
     figure: Mark["box"];
     tagY: number;
+    flagStep: number;
+    pole?: RaisedPole;
   }[];
   aboard: Place[];
   labels: number[];
@@ -927,21 +939,213 @@ class NumberLayout {
   }
 }
 
+type Ground = readonly [number, number];
+
+const tileOf = (x: number, y: number): string => `${Math.floor(x)},${Math.floor(y)}`;
+
+// The two steps of a low-discrepancy sequence, in unsigned 32-bit fractions. Nearby ids
+// scatter across the tile, and a citizen's place doesn't depend on who else is there.
+const footSlot = (id: number, step: number, start: number): number =>
+  (((Math.imul(id, step) + start) >>> 0) / 0x100000000 - 0.5) * 0.94;
+const footAcross = (id: number): number => footSlot(id, 3242174889, 0x80000000);
+const footDepth = (id: number): number => footSlot(id, 2447445413, 0x64000000);
+const edgeRoom = (x: number): number => Math.min(x - Math.floor(x), Math.ceil(x) - x);
+
+function spreadFeet(citizens: readonly CitizenNow[]): Map<number, Ground> {
+  const tiles = new Map<string, { c: CitizenNow; room: number }[]>();
+  for (const c of citizens) {
+    const { x, y, z, act } = c.body;
+    if (act === ACT.aboard) continue;
+    const room = Math.min(2 * Math.min(edgeRoom(x), edgeRoom(y)), clamp(1 - Math.abs(z)));
+    const tile = tileOf(x, y);
+    const group = tiles.get(tile);
+    if (group) group.push({ c, room });
+    else tiles.set(tile, [{ c, room }]);
+  }
+  const feet = new Map<number, Ground>();
+  for (const group of tiles.values()) {
+    if (group.length < 2) continue;
+    let most = 0;
+    let next = 0;
+    for (const { room } of group) {
+      if (room > most) [most, next] = [room, most];
+      else next = Math.max(next, room);
+    }
+    for (const { c, room } of group) {
+      const { x, y, z } = c.body;
+      // A single taper gives both the moving foot and its neighbours up as it leaves.
+      // Along a step the offset changes by less than the available room.
+      const share = Math.min(room === most ? next : most, clamp(1 - Math.abs(z)));
+      feet.set(c.id, [
+        x + footAcross(c.id) * Math.min(share, 2 * edgeRoom(x)),
+        y + footDepth(c.id) * Math.min(share, 2 * edgeRoom(y)),
+      ]);
+    }
+  }
+  return feet;
+}
+
+interface RaisedPole {
+  x: number;
+  y: number;
+  anchorX: number;
+  tall: number;
+  foreground: boolean;
+  strap?: ReturnType<typeof raisedPackStrap>;
+}
+
+type Flag = { owner: Moment["out"][number]; pole: RaisedPole; width: number; height: number };
+
+/** Give close shafts room without moving the group sideways. Each foot is still tied to its anchor. */
+function spaceShafts(flags: readonly Flag[]): void {
+  const poles = flags.map(({ pole }) => pole).sort((a, b) => a.anchorX - b.anchorX);
+  const gap = 4;
+  const blocks: { first: number; count: number; sum: number }[] = [];
+  poles.forEach((p, i) => {
+    let block = { first: i, count: 1, sum: p.anchorX - i * gap };
+    for (let prev = blocks.at(-1); prev; prev = blocks.at(-1)) {
+      if (prev.sum / prev.count <= block.sum / block.count) break;
+      blocks.pop();
+      block = { first: prev.first, count: prev.count + block.count, sum: prev.sum + block.sum };
+    }
+    blocks.push(block);
+  });
+  for (const { first, count, sum } of blocks)
+    for (const [index, pole] of poles.slice(first, first + count).entries())
+      pole.x = sum / count + (first + index) * gap;
+}
+
+function layoutRaisedPoles(s: Stage, f: Frame, out: Moment["out"]): void {
+  const groups: Flag[][] = [];
+  for (const o of out) {
+    const raise = o.c.raise;
+    if (!raise) continue;
+    const [anchorX, y] = raisedAt(o.art, o.x, o.y, f.size, raise.inHand);
+    const tall = markerTall(s, f, raise.rarity);
+    const foreground = out.some(
+      (other) =>
+        other !== o &&
+        other.figure[0] < anchorX + 2 &&
+        other.figure[2] > anchorX - 2 &&
+        other.figure[1] < y &&
+        other.figure[3] > y - 8,
+    );
+    const pole = { x: anchorX, y, anchorX, tall, foreground };
+    o.pole = pole;
+    if ((raise.rarity !== 2 && raise.rarity !== 3) || flagOpening(raise.age) === 0) continue;
+    const width = flagWidth(raise.rarity);
+    const height = flagHeight(raise.rarity);
+    const group: Flag[] = [{ owner: o, pole, width, height }];
+    // Group by the reach from the feet, including both ends of the hand-to-pack move.
+    // Sorting the instantaneous cloth rectangles would change the group at the pose change.
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const other = groups[i] as Flag[];
+      if (
+        other.some(
+          (flag) =>
+            Math.abs(o.x - flag.owner.x) < f.size * 0.65 + Math.max(width, flag.width) &&
+            Math.abs(o.y - flag.owner.y) < f.size * 0.5 + Math.max(height, flag.height),
+        )
+      ) {
+        group.push(...other);
+        groups.splice(i, 1);
+      }
+    }
+    groups.push(group);
+  }
+  const depth = (o: Moment["out"][number]): number => Math.floor(o.body.y) + footDepth(o.i);
+  for (const flags of groups) {
+    if (flags.length < 2) continue;
+    flags.sort((a, b) => depth(a.owner) - depth(b.owner) || a.owner.i - b.owner.i);
+    spaceShafts(flags);
+
+    // Share the height the shafts have in this drawing. Capping individual steps after
+    // laying out the cloth would pile up the last flags at the bottom.
+    const spans = flags.map(({ pole, height }) => ({
+      top: pole.y - pole.tall,
+      end: pole.y - Math.min(pole.tall, height + 8),
+    }));
+    let gap = 10.4;
+    for (const [i, { top }] of spans.entries())
+      for (let j = i + 1; j < spans.length; j++) {
+        const { end } = spans[j] as (typeof spans)[number];
+        gap = Math.min(gap, (end - top) / (j - i));
+      }
+    gap = Math.max(0, gap);
+    let last = -Infinity;
+    flags.forEach(({ owner, pole }, i) => {
+      const { top, end } = spans[i] as (typeof spans)[number];
+      const placed = Math.min(end, Math.max(top, last + gap));
+      owner.flagStep = placed - top;
+      pole.foreground = true;
+      last = placed;
+    });
+  }
+  for (const o of out) {
+    const { pole, c } = o;
+    if (
+      pole?.foreground &&
+      c.raise &&
+      !c.raise.inHand &&
+      (c.raise.rarity === 2 || c.raise.rarity === 3)
+    )
+      pole.strap = raisedPackStrap(c.look, o.art, o.x, o.y, f.size);
+  }
+}
+
+function raisedBoxes(out: Moment["out"], boxes: number[]): void {
+  for (const o of out) {
+    const pole = o.pole;
+    const raise = o.c.raise;
+    if (!pole || !raise) continue;
+    const { x, y, tall, strap } = pole;
+    const top = y - tall;
+    boxes.push(x - 3, top - 3, x + 3, y + 3);
+    if (strap) {
+      const [nx, ny, fx, fy] = strap;
+      boxes.push(
+        Math.min(x, nx, fx) - 3,
+        Math.min(y - 4, ny, fy) - 3,
+        Math.max(x, nx, fx) + 3,
+        Math.max(y - 4, ny, fy) + 3,
+      );
+    }
+    const open = flagOpening(raise.age);
+    if ((raise.rarity !== 2 && raise.rarity !== 3) || open === 0) continue;
+    const tip = x - flagWidth(raise.rarity) * open * o.art.face;
+    const cloth = top + o.flagStep;
+    boxes.push(
+      Math.min(x, tip) - 3,
+      cloth - 3,
+      Math.max(x, tip) + 3,
+      cloth + flagHeight(raise.rarity) + 4,
+    );
+    if (raise.rarity === 3 && raise.name) {
+      const w = measure("roman", 24, raise.name) + 20;
+      boxes.push(x + 8 - w / 2, top - 42, x + 8 + w / 2, top - 10);
+    }
+  }
+}
+
 export function momentOf(s: Stage, t: number): Moment {
   const f = frameOf(s, t);
   const out: Moment["out"] = [];
-  for (const c of s.feed.citizens(t)) {
+  const citizens = s.feed.citizens(t);
+  const feet = spreadFeet(citizens);
+  for (const c of citizens) {
     const b = c.body;
     if (b.act === ACT.aboard) continue;
     const z = b.z + (s.lift?.(c.id, t) ?? 0);
-    const x = f.sx(b.x);
-    const y = f.sy(b.y) - z * UP * f.v.T;
+    const [groundX, groundY] = feet.get(c.id) ?? [b.x, b.y];
+    const x = f.sx(groundX);
+    const y = f.sy(groundY) - z * UP * f.v.T;
     const art = groundFigure(c, haulOf(s, c, t), groundWork(c, t));
     const head = figureHead(c.look, art, x, y, f.size);
     const tagY = figureHead(c.look, { ...art, drawing: "stand" }, x, y, f.size)[1];
     const figure = figureBox(x, y, f.size, (y - Math.min(head[1], tagY)) / f.size);
-    out.push({ i: c.id, x, y, body: b, c, art, head, figure, tagY });
+    out.push({ i: c.id, x, y, groundX, groundY, body: b, c, art, head, figure, tagY, flagStep: 0 });
   }
+  layoutRaisedPoles(s, f, out);
   const c = s.city(t);
   const aboard = crewPlaces({
     ...c,
@@ -1434,6 +1638,8 @@ export function landingScene(s: Stage): LandingScene {
     for (const a of m.aboard) taken.push(...placeBox(a));
     for (const tag of aboardColumn(m, t)?.tags ?? [])
       taken.push(...tagBox(tag.cx, tag.base, tag.w, tag.size));
+    const poles: number[] = [];
+    raisedBoxes(m.out, poles);
     // A den's mound and mouth are never under a tag.
     for (const p of s.land.pockets)
       if (p.kind === "den") {
@@ -1454,6 +1660,7 @@ export function landingScene(s: Stage): LandingScene {
       look: Look,
       call: boolean,
       isLoud: boolean,
+      rank = 0,
     ): void => {
       wants.push({
         key,
@@ -1463,6 +1670,7 @@ export function landingScene(s: Stage): LandingScene {
         size: tagSize(call),
         called: call,
         loud: isLoud || call,
+        rank,
       });
     };
     let order = m.out.map((o) => o.i);
@@ -1493,6 +1701,7 @@ export function landingScene(s: Stage): LandingScene {
         o.c.look,
         called.has(i),
         loud.out(o),
+        o.pole ? -1 : 0,
       );
     }
     // Aboard on a landing: those shooting are named, and the rest take turns, four at a time.
@@ -1527,7 +1736,7 @@ export function landingScene(s: Stage): LandingScene {
           false,
           loud.quiet === false || shooters.has(a.look.id) || a.look.name === loud.log,
         );
-    return { wants, taken, must: !out40, soft, homes: true };
+    return { wants, taken, must: !out40, soft, homes: true, poles };
   };
   const tags: TagTrack = s.live ? new LiveTags(ask) : new TagTimeline(ask);
 
@@ -1805,27 +2014,22 @@ export function landingScene(s: Stage): LandingScene {
     for (const o of m.out) {
       const plan = o.c;
       items.push({
-        x: o.body.x,
-        y: o.body.y,
+        x: o.groundX,
+        y: o.groundY,
         draw: () => {
           starts.set(o.i, marks.length);
           const k = shown(o.body.x, o.body.y);
           d.strength = strength * k;
           if (o.art.airborne) {
             // In the air above its shadow.
-            d.fill(
-              d.round(f.sx(o.body.x) + 4, f.sy(o.body.y) + 2, f.size * 0.3, f.size * 0.09, 8),
-              INK,
-              0.3,
-            );
+            d.fill(d.round(o.x + 4, f.sy(o.groundY) + 2, f.size * 0.3, f.size * 0.09, 8), INK, 0.3);
           }
-          // A pole just taken, behind the figure and its sack: on the pickup's drawing in the
-          // reaching hand, tipped back over the shoulder, then upright on the pack anchor.
+          // Behind the figure and its sack: upright in the reaching hand, then on the pack.
           const raise = plan.raise;
-          if (raise) drawRaised(d, s, f, o.art, o.x, o.y, raise, t);
+          if (raise && !o.pole?.foreground) drawRaised(d, s, f, o.art, o.x, o.y, raise, t);
           drawLiveCitizen(d, plan.look, o.art, o.x, o.y, f.size);
           d.strength = strength;
-          if (o.body.y < s.land.city.y + 2.5) behind.push(o.i);
+          if (o.groundY < s.land.city.y + 2.5) behind.push(o.i);
         },
       });
     }
@@ -2137,6 +2341,56 @@ export function landingScene(s: Stage): LandingScene {
       drawLiveCitizen(d, o.c.look, o.art, o.x, o.y, f.size, true);
       d.strength = strength;
     }
+
+    // Keep the cloth and its attachment over covering shoulders.
+    const raised = m.out.flatMap((o) =>
+      o.pole?.foreground && o.c.raise ? [{ ...o, pole: o.pole, raise: o.c.raise }] : [],
+    );
+    raised.sort(
+      (a, b) => b.pole.y - b.pole.tall + b.flagStep - (a.pole.y - a.pole.tall + a.flagStep),
+    );
+    for (const o of raised) {
+      const { x, y, tall } = o.pole;
+      d.strength = strength * shown(o.body.x, o.body.y);
+      const ink = d.ink;
+      d.ink = d.ground;
+      d.line(x, y - 17, x, y, HEAVY, o.raise.seed);
+      d.ink = ink;
+      drawRaised(d, s, f, o.art, o.x, o.y, o.raise, t, o.flagStep, x);
+      // The narrow strip along the wood joins the cloth's lashing to the lower binding.
+      if ((o.raise.rarity === 2 || o.raise.rarity === 3) && flagOpening(o.raise.age) > 0) {
+        const cloth = y - tall + o.flagStep;
+        d.ink = o.c.look.cloak;
+        d.line(x + 0.5, cloth + 5, x + 0.5, y - 4, FORM, o.i);
+        d.line(x - 2.5, cloth + 5, x + 2.5, cloth + 5, CONTOUR, o.i);
+        d.ink = ink;
+      }
+    }
+    // A lowered swallowtail can cover a neighbour's sack as well as its shaft.
+    const packed = raised.filter((o) => o.pole.strap).sort((a, b) => a.groundY - b.groundY);
+    for (const o of packed) {
+      d.strength = strength * shown(o.body.x, o.body.y);
+      drawRaisedSack(d, o.c.look, o.art, o.x, o.y, f.size);
+    }
+    for (const o of raised) {
+      const { x, y, anchorX, strap } = o.pole;
+      d.strength = strength * shown(o.body.x, o.body.y);
+      const ink = d.ink;
+      if (strap) {
+        const binding = [x, y - 10, x, y - 4, ...strap];
+        d.ink = d.ground;
+        d.path(binding, HEAVY, o.i);
+        d.ink = o.c.look.cloak;
+        d.path(binding, CONTOUR, o.i);
+      } else {
+        d.ink = d.ground;
+        d.line(x, y - 4, anchorX, y, HEAVY, o.i);
+        d.ink = o.c.look.cloak;
+        d.line(x, y - 4, anchorX, y, CONTOUR, o.i);
+      }
+      d.ink = ink;
+    }
+    d.strength = strength;
 
     // ---- The black at the rim.
     if (black?.kind === "edges") drawTheBlack(d, s, f, black, t);

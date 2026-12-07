@@ -29,8 +29,18 @@ import { lookOf } from "./figure.ts";
 import { ACID, ACT, ADD, type BodyAt, type Marker, REROLL } from "./fray.ts";
 import { drawMarker, RARITY } from "./fx.ts";
 import { mix } from "./geom.ts";
-import { type Frame, haulOf, MAGIC_IN_FRAME, markersShown, type Stage } from "./landing.ts";
+import {
+  drawRaised,
+  type Frame,
+  haulOf,
+  MAGIC_IN_FRAME,
+  markersShown,
+  momentOf,
+  type Stage,
+} from "./landing.ts";
+import { figureHead, raisedAt } from "./live-citizen.ts";
 import { MessageFeed } from "./message.ts";
+import { Boxes, TagLayout, tagBox, tagSeen } from "./stage.ts";
 import type { Surface } from "./surface.ts";
 
 /** A surface that keeps every polygon and ribbon's points and colour, and every word lettered. */
@@ -621,6 +631,194 @@ describe("a pole raised on its taker", () => {
     expect(c?.raise?.seed).toBe(4);
     // The rare goes straight to its pennant; the unique's is held back.
     expect(c?.bag?.pennants).toEqual([2]);
+  });
+});
+
+describe("citizens sharing a landing tile", () => {
+  const citizen = (id: number, x = 0.5, y = 0.5): CitizenNow => ({
+    id,
+    look: lookOf(id),
+    weapon: "blade",
+    chest: false,
+    body: { x, y, z: 0, face: 1, act: ACT.idle, since: 0, ink: 1, wake: 2 },
+  });
+  const stage = (citizens: Feed["citizens"]): Stage =>
+    ({
+      feed: { citizens },
+      land: { T: 16, city: { x: 8, y: 8 }, pockets: [] },
+      sizes: { citizen: 40, rare: 60 },
+      view: () => ({ ox: 400, oy: 400, T: 16 }),
+      city: () => ({ crew: [], gait: 0, walk: 0, settle: 1 }),
+    }) as unknown as Stage;
+
+  it("draws distinct feet and head anchors inside the tile with stable places across ticks", () => {
+    const residents = Array.from({ length: 11 }, (_, i) => citizen(i + 1));
+    const joining = citizen(12);
+    const elsewhere = citizen(13, 1.5, 0.5);
+    const s = stage((t) => (t === 0 ? residents : [joining, elsewhere, ...residents.slice(1)]));
+    const { f, out } = momentOf(s, 0);
+    expect(new Set(out.map(({ x, y }) => `${x},${y}`)).size).toBe(11);
+    expect(new Set(out.map(({ head }) => head[1])).size).toBe(11);
+    const later = momentOf(s, 0.1).out;
+    for (const { i, c, art, x, y, head } of out) {
+      expect(x).toBeGreaterThan(f.sx(0));
+      expect(x).toBeLessThan(f.sx(1));
+      expect(y).toBeGreaterThan(f.sy(0));
+      expect(y).toBeLessThan(f.sy(1));
+      expect(head).toEqual(figureHead(c.look, art, x, y, f.size));
+      if (i !== 1) expect(later.find((o) => o.i === i)).toMatchObject({ x, y, head });
+    }
+    expect(later.find((o) => o.i === elsewhere.id)).toMatchObject({ x: f.sx(1.5), y: f.sy(0.5) });
+  });
+
+  it("tapers the spread as a step leaves a map-edge tile", () => {
+    const s = stage((t) => [citizen(1), citizen(3, t, 0.5)]);
+    const shared = momentOf(s, 0.25);
+    const leaving = momentOf(s, 0.01);
+    const gone = momentOf(s, -0.01);
+    const center = shared.f.sx(0.5);
+    const shift = ({ out }: ReturnType<typeof momentOf>): number =>
+      Math.abs((out[0]?.x ?? NaN) - center);
+    expect(shift(shared)).toBeGreaterThan(1);
+    expect(shift(leaving)).toBeLessThan(shift(shared) / 20);
+    expect(shift(gone)).toBe(0);
+    expect(leaving.out[1]?.x).toBeGreaterThan(leaving.f.sx(0));
+  });
+
+  it("eases a stationary citizen back to the centre as its neighbour rises", () => {
+    const neighbour = citizen(52);
+    const s = stage((z) => [citizen(51), { ...neighbour, body: { ...neighbour.body, z } }]);
+    const x = (z: number): number => momentOf(s, z).out[0]?.groundX ?? NaN;
+    expect(Math.abs(x(0.000001) - x(0))).toBeLessThan(0.00001);
+    expect(Math.abs(x(0.5) - 0.5)).toBeLessThan(Math.abs(x(0) - 0.5));
+    expect(x(1)).toBe(0.5);
+  });
+
+  it("keeps a step moving forward as the citizen leaves a shared tile", () => {
+    for (const following of [false, true]) {
+      const s = stage((x) => [citizen(51, x), citizen(52, following ? x : 0.5)]);
+      const foot = (x: number): number => momentOf(s, x).out[0]?.groundX ?? NaN;
+      for (let i = 0; i < 100; i++) expect(foot((i + 1) / 100)).toBeGreaterThan(foot(i / 100));
+    }
+  });
+
+  const rare = (id: number, inHand = false, age = 0.4): CitizenNow => {
+    const c = citizen(id);
+    return {
+      ...c,
+      body: { ...c.body, act: inHand ? ACT.take : ACT.idle },
+      raise: { rarity: 2, age, inHand, seed: id, name: "" },
+    };
+  };
+  const clothTop = (f: Frame, o: ReturnType<typeof momentOf>["out"][number]): number =>
+    raisedAt(o.art, o.x, o.y, f.size, o.c.raise?.inHand ?? false)[1] - 60 + o.flagStep;
+
+  it("keeps the cloth order when one taker packs its pole after its neighbour", () => {
+    const s = stage((t) => [rare(3), rare(10, t === 0)]);
+    const order = (t: number): number[] => {
+      const { f, out } = momentOf(s, t);
+      return out.sort((a, b) => clothTop(f, a) - clothTop(f, b)).map((o) => o.i);
+    };
+    expect(order(0.1)).toEqual(order(0));
+  });
+
+  it("runs each crowded pack pole across its owner's sack strap after the handoff", () => {
+    const packed = (id: number, face: 1 | -1, inHand = false): CitizenNow => {
+      const c = rare(id, inHand);
+      return { ...c, body: { ...c.body, face }, bag: { slots: 1, pennants: [] } };
+    };
+    const s = stage((t) => [packed(10, 1), packed(15, 1, t === 0)]);
+    expect(momentOf(s, 0).out[1]?.pole?.strap).toBeUndefined();
+    const { out } = momentOf(s, 0.1);
+    for (const { pole } of out) {
+      if (!pole?.strap) throw new Error("each crowded pack needs a visible strap");
+      const [nearX, nearY, endX, endY] = pole.strap;
+      expect(endX).toBeLessThan(nearX);
+      expect(nearX).toBeLessThan(pole.anchorX);
+      expect(endY).toBeCloseTo(nearY, 0);
+    }
+    const [first, second] = out;
+    expect((second?.pole?.strap?.[2] ?? NaN) - (first?.pole?.strap?.[2] ?? NaN)).toBeGreaterThan(6);
+    expect((second?.pole?.strap?.[3] ?? NaN) - (first?.pole?.strap?.[3] ?? NaN)).toBeGreaterThan(6);
+
+    const flipped = momentOf(
+      stage(() => [packed(10, -1), packed(15, 1)]),
+      0.1,
+    ).out[0];
+    const endX = (first?.pole?.strap?.[2] ?? NaN) - (first?.x ?? NaN);
+    expect((flipped?.pole?.strap?.[2] ?? NaN) - (flipped?.x ?? NaN)).toBeCloseTo(-endX, 6);
+  });
+
+  it("gives eleven open swallowtails distinct heights all the way to the bottom of the shafts", () => {
+    const { f, out } = momentOf(
+      stage(() => Array.from({ length: 11 }, (_, i) => rare(i + 1))),
+      0,
+    );
+    const tops = out.map((o) => clothTop(f, o)).sort((a, b) => a - b);
+    const shafts = out.map((o) => o.pole?.x ?? NaN).sort((a, b) => a - b);
+    for (let i = 1; i < tops.length; i++) {
+      expect((tops[i] as number) - (tops[i - 1] as number)).toBeGreaterThanOrEqual(3);
+      expect((shafts[i] as number) - (shafts[i - 1] as number)).toBeGreaterThanOrEqual(3.9);
+    }
+    for (const o of out) {
+      const [x, y] = raisedAt(o.art, o.x, o.y, f.size, false);
+      expect(o.pole).toMatchObject({ anchorX: x, y, tall: 60 });
+      expect(clothTop(f, o) + 16).toBeLessThanOrEqual(y - 6);
+    }
+  });
+
+  it("leaves an open flag in place until its neighbour has cloth to show", () => {
+    const s = stage((age) => [rare(1), rare(2, false, age)]);
+    const before = momentOf(s, 0);
+    const alone = momentOf(
+      stage(() => [rare(1), citizen(2)]),
+      0,
+    );
+    expect(before.out[0]?.flagStep).toBe(alone.out[0]?.flagStep);
+    expect(momentOf(s, 0.1).out[0]?.flagStep).toBe(alone.out[0]?.flagStep);
+  });
+
+  it("lifts a name clear of a shaft at once with its paper halo still visible", () => {
+    const tags = new TagLayout();
+    const wants = [{ key: 1, x: 400, y: 400, name: "bearer", rgb: INK }];
+    const [before] = tags.step(0, wants, [], true);
+    if (!before) throw new Error("the bearer needs a name");
+    const pole = [399, before.base - 24, 401, before.base + 10];
+    const [after] = tags.step(1 / 60, wants, [], true, [], [], false, false, [], [], pole);
+    if (!after) throw new Error("the bearer lost its name");
+    const box = tagBox(after.cx, after.base, after.w, after.size);
+    expect(tagSeen(after)).toBe(1);
+    expect(Boxes.of(pole).meets(...box)).toBe(false);
+  });
+
+  it("steps overlapping cloth in the same order in hand and on the pack, at full shaft length", () => {
+    const s = stage((t) =>
+      [2, 3, 4].map((id) => ({
+        ...citizen(id),
+        raise: { rarity: 2, age: 0.4 + t, inHand: t === 0, seed: id, name: "" },
+      })),
+    );
+    const flags = (t: number) => {
+      const { f, out } = momentOf(s, t);
+      const tops = out.map(({ i, c, art, x, y, flagStep }) => {
+        const raise = c.raise as NonNullable<CitizenNow["raise"]>;
+        const drawn = recorder();
+        const plain = recorder();
+        drawRaised(new Draw(drawn), s, f, art, x, y, raise, t, flagStep);
+        drawRaised(new Draw(plain), s, f, art, x, y, raise, t);
+        // The first stroke is the shaft from the same hand or pack point, at its full height.
+        expect(drawn.marks[0]).toEqual(plain.marks[0]);
+        const topOf = (surface: typeof drawn): number =>
+          extent(surface.marks.filter((mark) => mark.rgb === RARITY[2]))[1];
+        expect(topOf(drawn)).toBeCloseTo(topOf(plain) + flagStep, 5);
+        return { i, top: raisedAt(art, x, y, f.size, raise.inHand)[1] - 60 + flagStep };
+      });
+      tops.sort((a, b) => a.top - b.top);
+      for (const [i, previous] of tops.slice(0, -1).entries())
+        expect((tops[i + 1]?.top ?? NaN) - previous.top).toBeGreaterThanOrEqual(10);
+      return tops.map(({ i }) => i);
+    };
+    expect(flags(0)).toEqual(flags(0.1));
   });
 });
 

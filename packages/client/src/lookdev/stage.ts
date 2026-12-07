@@ -967,6 +967,8 @@ export class TagLayout {
      * another figure's head, where it can.
      */
     figures: readonly number[] = [],
+    /** A crossing pole lifts a tag to its next free spot in one drawing. */
+    poles: readonly number[] = [],
   ): PlacedTag[] {
     const dt = Number.isNaN(this.last) ? 0 : clamp(t - this.last, 0, 0.25);
     this.last = t;
@@ -993,14 +995,8 @@ export class TagLayout {
     }
     this.going.clear();
     for (const [key, v] of going) this.going.set(key, v);
-    const boxes = new Boxes();
-    for (let k = 0; k < taken.length; k += 4)
-      boxes.add(
-        taken[k] as number,
-        taken[k + 1] as number,
-        taken[k + 2] as number,
-        taken[k + 3] as number,
-      );
+    const poleBoxes = poles.length > 0 ? Boxes.of(poles) : null;
+    const boxes = Boxes.of(poleBoxes ? [...taken, ...poles] : taken);
     // What was taken before any tag was laid this step.
     const hard = heads.length > 0 ? Boxes.of(taken) : boxes;
     const softBoxes = new Boxes();
@@ -1330,11 +1326,10 @@ export class TagLayout {
       // A tag that has faded right out is not seen moving: it goes straight to its free spot. With
       // `heads`, so does one that a figure has come over where it stands, rather than fade while it
       // slides out from under it.
-      const covered =
-        own !== null &&
-        h !== undefined &&
-        target >= 0 &&
-        hard.meets(...tagBox(want.x + h.ox, want.y + h.oy - TAG_LIFT, w, size));
+      const previous =
+        h && target >= 0 ? tagBox(want.x + h.ox, want.y + h.oy - TAG_LIFT, w, size) : null;
+      const crossedPole = previous !== null && poleBoxes?.meets(...previous);
+      const covered = crossedPole || (own !== null && previous !== null && hard.meets(...previous));
       const gone = !h || (h.alpha <= 0 && target >= 0) || covered;
       let ox = gone ? tx : h.ox;
       let oy = gone ? ty : h.oy;
@@ -1370,7 +1365,9 @@ export class TagLayout {
         lift || (covered && h && Math.hypot(tx - h.ox, ty - h.oy) > 0.01) ? t : (h?.lifted ?? -99);
       home = false;
       alpha = clear
-        ? Math.min(1, alpha + (mustShow ? 0.25 : 0.15))
+        ? crossedPole && must
+          ? 1
+          : Math.min(1, alpha + (mustShow ? 0.25 : 0.15))
         : Math.max(0, Math.min(alpha - 0.25, 0.45));
       const since = !h || h.spot !== spot ? t : h.since;
       // A tag comes in at the ink its owner's state asks for, and changes ink only gradually after.
@@ -1418,6 +1415,7 @@ export interface TagAsk {
   heads?: number[];
   /** Every figure's box by its key, key, x0, y0, x1, y1, …: see TagLayout.step. */
   figures?: number[];
+  poles?: number[];
 }
 
 /**
@@ -1458,9 +1456,9 @@ export class TagTimeline implements TagTrack {
     const want = Math.max(0, Math.floor(t * 60 + 1e-6));
     while (this.frames.length <= want) {
       const s = this.frames.length / 60;
-      const { wants, taken, must, lines, soft, homes, near, heads, figures } = this.at(s);
+      const { wants, taken, must, lines, soft, homes, near, heads, figures, poles } = this.at(s);
       this.frames.push(
-        this.layout.step(s, wants, taken, must, lines, soft, homes, near, heads, figures),
+        this.layout.step(s, wants, taken, must, lines, soft, homes, near, heads, figures, poles),
       );
     }
     return this.frames[want] as PlacedTag[];
@@ -1483,8 +1481,20 @@ export class LiveTags implements TagTrack {
 
   advance(t: number): void {
     if (!(t > this.stepped)) return;
-    const { wants, taken, must, lines, soft, homes, near, heads, figures } = this.at(t);
-    this.placed = this.layout.step(t, wants, taken, must, lines, soft, homes, near, heads, figures);
+    const { wants, taken, must, lines, soft, homes, near, heads, figures, poles } = this.at(t);
+    this.placed = this.layout.step(
+      t,
+      wants,
+      taken,
+      must,
+      lines,
+      soft,
+      homes,
+      near,
+      heads,
+      figures,
+      poles,
+    );
     this.stepped = t;
   }
 

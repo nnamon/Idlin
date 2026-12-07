@@ -21,6 +21,7 @@ import { Draw, shade } from "./draw.ts";
 import type { CitizenNow } from "./feed.ts";
 import { BLOW, BLOW_CONTACT, handOf, type Look, type Pose } from "./figure.ts";
 import { ACT } from "./fray.ts";
+import { lerp } from "./geom.ts";
 import { drawPose, type Look as Pen, type Shape } from "./model.ts";
 import { CanvasSurface } from "./surface.ts";
 
@@ -197,6 +198,54 @@ export function raisedAt(
   const a = poleAnchor(f.drawing, f.kit, inHand);
   const k = sizeOf(px) / CITIZEN_TALL;
   return [x + a.x * k * f.face, y + a.y * k];
+}
+
+/** The visible span of the sack's strap, from the shoulder side out across the sack. */
+export function raisedPackStrap(
+  look: Look,
+  f: LiveFigure,
+  x: number,
+  y: number,
+  px: number,
+): [number, number, number, number] | undefined {
+  const strap = shapesOf(look, f).find((s) => s.name === "sackStrap");
+  if (!strap) return undefined;
+  const [ax, ay, bx, by, cx, cy, dx, dy] = strap.pts as readonly [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const nearX = (bx + cx) / 2;
+  const nearY = (by + cy) / 2;
+  const farX = (ax + dx) / 2;
+  const farY = (ay + dy) / 2;
+  const k = sizeOf(px) / CITIZEN_TALL;
+  return [
+    x + lerp(nearX, farX, 0.2) * k * f.face,
+    y + lerp(nearY, farY, 0.2) * k,
+    x + lerp(nearX, farX, 0.75) * k * f.face,
+    y + lerp(nearY, farY, 0.75) * k,
+  ];
+}
+
+/** Recover the sack under a raised pole where the crowd hides its attachment. */
+export function drawRaisedSack(
+  d: Draw,
+  look: Look,
+  f: LiveFigure,
+  x: number,
+  y: number,
+  px: number,
+): void {
+  const sack = shapesOf(look, f).filter(
+    (s) => s.name === "sack" || s.name === "sackShade" || s.name === "sackStrap",
+  );
+  drawPose(d, sack, x, y, sizeOf(px), CITIZEN_TALL, f.face, 0, penOf(look, f, false));
 }
 
 interface Bitmap {

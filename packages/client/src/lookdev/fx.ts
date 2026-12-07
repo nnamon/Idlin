@@ -631,6 +631,14 @@ const REROLL_MARK = 4;
 const ADD_MARK = 5;
 const ACID_MARK = 6;
 
+export const flagWidth = (rarity: number): number => (rarity === 3 ? 34 : 28);
+export const flagHeight = (rarity: number): number => (rarity === 3 ? 20 : 16);
+const markerDrawing = (age: number): number => Math.floor(age / MARK_TICK + 1e-6);
+export function flagOpening(age: number): number {
+  const n = markerDrawing(age);
+  return n < 2 ? 0 : n === 2 ? 0.5 : 1;
+}
+
 /**
  * A drop's marker on a landing, `tall` px high from its foot at (x, y), planted on the tick it
  * fell (`age` 0) a drawing a tick: struck in at a lean with two dust ticks, then upright. Nothing
@@ -641,7 +649,8 @@ const ACID_MARK = 6;
  *
  * A pole raised on its taker (`raised`) is the same pole with its foot at (x, y), upright, with no
  * shadow and no dust, its flag trailing toward `flag` (1 right, -1 left), in ink for a drawing in
- * black. Its drawings keep their count from the tick the drop fell.
+ * black. Its drawings keep their count from the tick the drop fell. In a crowd the swallowtail
+ * can sit lower on its shaft.
  */
 export function drawMarker(
   d: Draw,
@@ -653,10 +662,10 @@ export function drawMarker(
   t: number,
   seed: number,
   name = "",
-  raised?: { readonly flag: 1 | -1; readonly black?: boolean },
+  raised?: { readonly flag: 1 | -1; readonly black?: boolean; readonly flagStep?: number },
 ): void {
   if (age < 0) return;
-  const n = Math.floor(age / MARK_TICK + 1e-6);
+  const n = markerDrawing(age);
   if (rarity === 0 || rarity === REROLL_MARK) {
     // A heap on the ground: ground level and quiet.
     const w = Math.max(6, tall * 0.9);
@@ -689,12 +698,12 @@ export function drawMarker(
   const dir = raised?.flag ?? 1;
   const tq = Math.floor(t / MARK_TICK) * MARK_TICK;
   const fx = x + Math.sin(lean) * tall;
-  const fy = y - Math.cos(lean) * tall;
+  const top = y - Math.cos(lean) * tall;
   if (!raised) {
     d.fill(d.round(x + 4, y + 2, 10, 3.5, 8), INK, 0.35);
     if (n === 0) drawDust(d, x, y, seed);
   }
-  d.line(x, y, fx, fy, CONTOUR, seed);
+  d.line(x, y, fx, top, CONTOUR, seed);
   if (n === 0) return;
   if (rarity === 1) {
     const by = y - tall * 0.62;
@@ -710,7 +719,7 @@ export function drawMarker(
   }
   if (rarity === ADD_MARK || rarity === ACID_MARK) {
     const r = 8;
-    d.body(d.round(fx, fy + r, r, r, 10, seed), {
+    d.body(d.round(fx, top + r, r, r, 10, seed), {
       wash: rarity === ACID_MARK ? INK : PAPER,
       washAlpha: 1,
       weight: CONTOUR,
@@ -720,10 +729,11 @@ export function drawMarker(
   }
   const rgb = raised?.black ? INK : RARITY[rarity === 3 ? 3 : 2];
   // The swallowtail opens over the two drawings after the pole stands: half, then whole.
-  if (n >= 2) {
-    const open = n === 2 ? 0.5 : 1;
-    const fw = (rarity === 3 ? 34 : 28) * open * dir;
-    const fh = rarity === 3 ? 20 : 16;
+  const open = flagOpening(age);
+  if (open > 0) {
+    const fy = top + (raised?.flagStep ?? 0);
+    const fw = flagWidth(rarity) * open * dir;
+    const fh = flagHeight(rarity);
     const flap = Math.sin(tq * 3.4 + seed) * 2 * open;
     d.body(
       [
@@ -746,7 +756,7 @@ export function drawMarker(
     const letters = Math.min(name.length, Math.ceil((name.length * (n - 1)) / 10));
     const w = measure("roman", 24, name) + 20;
     const sx = fx - w / 2 + 8;
-    const sy = fy - 42;
+    const sy = top - 42;
     d.body(d.box(sx, sy, sx + w, sy + 32), { smooth: false, weight: FORM, seed: seed + 4 });
     d.text(name.slice(0, letters), sx + 10, sy + 24, { size: 24, rgb: mix(rgb, INK, 0.38) });
   }
