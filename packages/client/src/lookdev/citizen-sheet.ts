@@ -17,6 +17,7 @@
 // the shots, hit, stoop and down are on the new body with the blade's
 // drawings for every family until #613 draws each family's own.
 
+import { HAUL_SLOTS } from "@idlin/sim";
 import {
   add,
   bodyShapes,
@@ -411,6 +412,9 @@ const MARK_AT: P = [10, -44];
 /** Where the quiver hangs on the back, from the shoulder line's middle. */
 const QUIVER_AT: P = [-16, 34];
 
+/** Where the haul bundle hangs, between the shoulder blades, from the shoulder line's middle. */
+const PACK_AT: P = [-38, 34];
+
 /** One pose of a body: its shapes, and its anchors for the parts. */
 function makePose(name: CitizenPose, family: Family | null, coat: Coat): Pose {
   const f = FRAMES[name];
@@ -438,6 +442,9 @@ function makePose(name: CitizenPose, family: Family | null, coat: Coat): Pose {
       turn: f.lean - 0.4,
       after: "capeShadeBack",
     },
+    // Over the tunic's back and under the far shoulder, the head and the near arm, so the bundle
+    // stands out of the back's line.
+    pack: { ...at(inBody(j, j.sC, PACK_AT[0], PACK_AT[1])), turn: f.lean, after: "tunicHem" },
   };
   return { shapes, anchors };
 }
@@ -1238,6 +1245,181 @@ const quiver = (base: Step): Shape[] => {
   return QUIVER.map((s) => ({ ...s, pts: s.pts.map((v) => v * k) }));
 };
 
+// ---------------------------------------------------------------- the haul bundle
+
+/** How full the haul bundle is drawn: 0 none, 1 part full, 2 full. */
+export type Fill = 0 | 1 | 2;
+
+/** The bundle's fill for a bag with `slots` full: none, part full from 1, full from HAUL_SLOTS. */
+export const fillOf = (slots: number): Fill => (slots <= 0 ? 0 : slots < HAUL_SLOTS ? 1 : 2);
+
+/** What a citizen carries, as far as its drawing goes. */
+export interface Haul {
+  readonly fill: Fill;
+  /** A pennant for each unopened rare (2) or unique (3) in the bag, at most PENNANTS drawn. */
+  readonly pennants: readonly number[];
+}
+
+/** The most pennants a bundle shows: one for each of the bag's slots. */
+export const PENNANTS = 4;
+
+/**
+ * The haul bundle on the `pack` anchor, facing right with the back to the left: a sack tied with
+ * a strap, part full or full, and a pennant on a short staff for each unopened rare or unique,
+ * swallowtail streaming back, in its rarity's colour. The full sack is twice the part one's area
+ * with a bedroll across its top, standing over the shoulder line and out behind the cape, so the
+ * silhouette is a loaded one. The staffs stand up out of the sack's mouth, the flags at helm
+ * height and clear behind the head.
+ */
+export function bundleShapes(h: Haul): Shape[] {
+  const n = Math.min(PENNANTS, h.pennants.length);
+  if (h.fill === 0 && n === 0) return [];
+  const full = h.fill === 2;
+  const out: Shape[] = [];
+  // The sack's middle and size, behind the anchor; a pennant on an empty bag rides a small roll.
+  const [cx, cy, rx, ry] = full
+    ? [-38, -24, 34, 44]
+    : h.fill === 1
+      ? [-22, 6, 25, 30]
+      : [-14, 12, 14, 12];
+  const mouth = cy - ry * 0.8;
+  for (let i = 0; i < n; i++) {
+    const r = h.pennants[i] === 3 ? 3 : 2;
+    // Fanned back from the sack's mouth, the first upright-most.
+    const foot: P = [cx + rx * 0.35 - i * 9, mouth + 6];
+    const lean = -0.1 - i * 0.14;
+    const tall = 112 - i * 6;
+    const top: P = [foot[0] + Math.sin(lean) * tall, foot[1] - Math.cos(lean) * tall];
+    const w = 3.5;
+    out.push(
+      S(`pennantStaff${i}`, "fill", "wood", [
+        [foot[0] - w, foot[1], true],
+        [top[0] - w, top[1], true],
+        [top[0] + w, top[1], true],
+        [foot[0] + w, foot[1], true],
+      ]),
+    );
+    // A swallowtail 40 units long and 26 deep, so it is 7 px by 4 at 40 px.
+    const [tx, ty] = top;
+    out.push(
+      S(
+        `pennant${i}`,
+        "fill",
+        r === 3 ? "unique" : "rare",
+        [
+          [tx, ty, true],
+          [tx - 42, ty + 3, true],
+          [tx - 28, ty + 13, true],
+          [tx - 42, ty + 25, true],
+          [tx, ty + 26, true],
+        ],
+        { line: true },
+      ),
+    );
+  }
+  if (h.fill === 0) {
+    out.push(S("sack", "fill", "sack", ellipse(cx, cy, rx, ry, 10), { line: true }));
+    return out;
+  }
+  // A sack, wide at the bottom and drawn in to a tied neck at the top.
+  out.push(
+    S(
+      "sack",
+      "fill",
+      "sack",
+      [
+        [cx - rx * 0.28, cy - ry, true],
+        [cx + rx * 0.28, cy - ry, true],
+        [cx + rx * 0.8, cy - ry * 0.45],
+        [cx + rx, cy + ry * 0.25],
+        [cx + rx * 0.7, cy + ry * 0.88],
+        [cx, cy + ry],
+        [cx - rx * 0.75, cy + ry * 0.88],
+        [cx - rx, cy + ry * 0.25],
+        [cx - rx * 0.8, cy - ry * 0.45],
+      ],
+      { line: true },
+    ),
+  );
+  // The shade on its lower right, then the strap round its middle and the neck tied off.
+  out.push(
+    S(
+      "sackShade",
+      "fill",
+      "sackShade",
+      [
+        [cx + rx * 0.95, cy + ry * 0.1],
+        [cx + rx * 0.6, cy + ry * 0.8],
+        [cx - rx * 0.1, cy + ry * 0.98],
+        [cx + rx * 0.2, cy + ry * 0.55],
+      ],
+      { glaze: true },
+    ),
+  );
+  out.push(
+    S("sackStrap", "fill", "leather", [
+      [cx - rx * 0.98, cy - 4, true],
+      [cx + rx * 0.98, cy - 9, true],
+      [cx + rx * 0.98, cy - 1, true],
+      [cx - rx * 0.98, cy + 4, true],
+    ]),
+  );
+  if (full)
+    // The bedroll across the top, longer than the sack is wide: the loaded silhouette.
+    out.push(
+      S(
+        "bedroll",
+        "fill",
+        "cloakDeep",
+        [
+          [cx - rx * 1.35, mouth - 6, true],
+          [cx + rx * 0.95, mouth - 12],
+          [cx + rx * 1.05, mouth + 4],
+          [cx - rx * 1.3, mouth + 12, true],
+        ],
+        { line: true },
+      ),
+    );
+  return out;
+}
+
+/** Nothing carried. */
+export const NO_HAUL: Haul = { fill: 0, pennants: [] };
+
+/** A haul as a cache key: the fill, then a letter for each pennant drawn. */
+const haulKey = (h: Haul): string =>
+  `${h.fill}${h.pennants
+    .slice(0, PENNANTS)
+    .map((r) => (r === 3 ? "u" : "r"))
+    .join("")}`;
+
+const BUNDLES = new Map<string, readonly Shape[]>();
+
+/**
+ * The haul bundle alone, with its anchor at (x, y) on screen, for a citizen `px` tall: for a
+ * figure that is not drawn from the sheet, which hangs the bundle on its own back.
+ */
+export function drawBundle(
+  d: Draw,
+  who: CitizenLook,
+  haul: Haul,
+  x: number,
+  y: number,
+  px: number,
+  face: 1 | -1,
+  black = false,
+): void {
+  const key = haulKey(haul);
+  let shapes = BUNDLES.get(key);
+  if (!shapes) {
+    shapes = bundleShapes(haul);
+    BUNDLES.set(key, shapes);
+  }
+  if (shapes.length === 0) return;
+  const look: Look = { palette: citizenPalette(who.cloak, who.hood, who.id), black, washes: true };
+  drawPose(d, shapes, x, y, px, CITIZEN_TALL, face, seedOf(who.id, "bundle"), look);
+}
+
 /**
  * Each family's drawings by base, the grip at the origin pointing up. A pose's anchor picks the
  * bow's drawing: ready with an arrow nocked, drawn, or loosed.
@@ -1351,22 +1533,37 @@ export function citizenPalette(cloak: number, crestColour: number, id = 0): Reco
     woodDark: 0x5e4330,
     woodDarkShade: shade(0x5e4330, 0.3),
     shadow: 0x4a4038,
+    sack: SACK,
+    sackShade: shade(SACK, 0.25),
+    // The rarities' colours, as fx.ts's RARITY has them.
+    rare: 0xd79a1e,
+    unique: 0xd9622b,
     ink: INK,
   };
 }
+
+/** The haul bundle's canvas. */
+const SACK = 0xc9a36b;
 
 // ---------------------------------------------------------------- assembling and drawing
 
 /**
  * A citizen's shapes in a pose with its kit, its crest (0 to 3) and its mark (0 to 3). The face
- * and the mark are drawn from the deck size only.
+ * and the mark are drawn from the deck size only. A haul puts the bundle on its back.
  */
-export function citizenShapes(name: CitizenPose, k: Kit, crestId = 0, mark = 0): Shape[] {
+export function citizenShapes(
+  name: CitizenPose,
+  k: Kit,
+  crestId = 0,
+  mark = 0,
+  haul: Haul = NO_HAUL,
+): Shape[] {
   const p = citizenPose(name, k.family, k.coat);
   const mood = p.anchors.face?.drawing as keyof typeof EXPRESSIONS | undefined;
   const parts: Record<string, readonly Shape[] | undefined> = {
     face: EXPRESSIONS[mood ?? "calm"].shapes,
     head: headgear(k.head, crestId),
+    pack: bundleShapes(haul),
   };
   const anchors: Record<string, Anchor | undefined> = { ...p.anchors };
   const fam = k.family;
@@ -1401,13 +1598,19 @@ export function citizenShapes(name: CitizenPose, k: Kit, crestId = 0, mark = 0):
  * one re-runs `assemble`. Everything that picks the drawing is in the key.
  */
 const SHAPES = new Map<string, readonly Shape[]>();
-function cachedShapes(name: CitizenPose, k: Kit, crestId: number, mark: number): readonly Shape[] {
+function cachedShapes(
+  name: CitizenPose,
+  k: Kit,
+  crestId: number,
+  mark: number,
+  haul: Haul,
+): readonly Shape[] {
   const c = ((crestId % 4) + 4) % 4;
   const m = ((mark % 4) + 4) % 4;
-  const key = `${name} ${k.family} ${k.head} ${k.coat} ${k.base} ${c} ${m}`;
+  const key = `${name} ${k.family} ${k.head} ${k.coat} ${k.base} ${c} ${m} ${haulKey(haul)}`;
   let s = SHAPES.get(key);
   if (!s) {
-    s = citizenShapes(name, k, c, m);
+    s = citizenShapes(name, k, c, m, haul);
     SHAPES.set(key, s);
   }
   return s;
@@ -1438,11 +1641,12 @@ export function drawSheetCitizen(
   px: number,
   face: 1 | -1,
   black = false,
+  haul: Haul = NO_HAUL,
 ): void {
   const look: Look = { palette: citizenPalette(who.cloak, who.hood, who.id), black, washes: true };
   drawPose(
     d,
-    cachedShapes(name, k, who.hat, who.id % 4),
+    cachedShapes(name, k, who.hat, who.id % 4, haul),
     x,
     y,
     px,

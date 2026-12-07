@@ -219,12 +219,22 @@ export interface Kill {
   seed: number;
 }
 
+/** A drop's mark by kind: Marker's `rarity`, past the four rarities. */
+export const SALVAGE = 0;
+export const REROLL = 4;
+export const ADD = 5;
+export const ACID = 6;
+
+/** A drop on the ground, from when it is planted. */
 export interface Marker {
   t: number;
   x: number;
   y: number;
+  /** 0 salvage, 1 magic, 2 rare, 3 unique; REROLL, ADD and ACID for the tools. */
   rarity: number;
   seed: number;
+  /** A unique's name, for its slip. */
+  name?: string;
 }
 
 export interface Hit {

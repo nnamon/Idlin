@@ -4,7 +4,8 @@
 // head aboard; every family at every step at 40 px beside the monsters, on the washes, on the
 // night paper and in dull colours; the idle and walk drawings and the blows and shots at
 // 120 px; one citizen at each size from 40 to 240 px; fifteen on the deck with their names;
-// fifteen fighting on a Medium landing at 40 px; and a hundred and fifty out on it.
+// fifteen fighting on a Medium landing at 40 px; a hundred and fifty out on it; and the haul
+// bundle, empty to full with its pennants, at 240 px and at 40 px.
 
 import {
   CARRYING,
@@ -16,10 +17,12 @@ import {
   drawSheetCitizen,
   FAMILIES,
   type Family,
+  type Haul,
   HEAD_ACROSS,
   type Hour,
   type Kit,
   kitAt,
+  NO_HAUL,
   type Step,
   stepsOf,
 } from "./citizen-sheet.ts";
@@ -286,6 +289,68 @@ function walkPage(d: Draw): void {
       drawSheetCitizen(d, who(80 + f, f), p, kitAt(h, fam), 260 + i * 240, 250 + f * 250, 120, 1);
     });
   });
+}
+
+/** What each haul page column carries: empty, part full, part with a rare, full with a rare and a unique, full with four. */
+const HAULS: readonly Haul[] = [
+  NO_HAUL,
+  { fill: 1, pennants: [] },
+  { fill: 1, pennants: [2] },
+  { fill: 2, pennants: [2, 3] },
+  { fill: 2, pennants: [2, 2, 3, 2] },
+];
+
+/**
+ * The haul bundle on its back: each family walking at 240 px with nothing, part full, part full
+ * with a rare, full with a rare and a unique, and full with four pennants; then the same at 40
+ * px in colour and in black, facing both ways.
+ */
+function haulPage(d: Draw): void {
+  label(
+    d,
+    "the haul: empty, part full, a rare, full with a rare and a unique, full with four",
+    960,
+    34,
+    TITLE,
+  );
+  HAULS.forEach((h, i) => {
+    const fam = FAMILIES[i % 4] as Family;
+    const hour: Hour = i % 2 ? 100 : 10;
+    drawSheetCitizen(
+      d,
+      who(120 + i, i % 4),
+      "walkPassing",
+      kitAt(hour, fam),
+      230 + i * 370,
+      380,
+      BIG,
+      1,
+      false,
+      h,
+    );
+  });
+  for (const black of [false, true])
+    for (const face of [1, -1] as const)
+      FAMILIES.forEach((fam, f) => {
+        HAULS.forEach((h, i) => {
+          const x = 120 + f * 450 + i * 80;
+          const y = 560 + (black ? 260 : 0) + (face < 0 ? 120 : 0);
+          const hour: Hour = HOURS[(f + i) % 3] as Hour;
+          const pose: CitizenPose = i % 2 ? "walkContact" : "stand";
+          drawSheetCitizen(
+            d,
+            who(130 + f * 5 + i, f),
+            pose,
+            kitAt(hour, fam),
+            x,
+            y,
+            LANDING,
+            face,
+            black,
+            h,
+          );
+        });
+      });
 }
 
 /** The blows and shots at 120 px, each with the family that makes them, and at 40 px. */
@@ -604,7 +669,7 @@ export function modelSheetsScene(): Scene {
     deckDraw(d, t);
   };
   return {
-    duration: 11,
+    duration: 12,
     draw(d: Draw, t: number): void {
       const page = Math.floor(t);
       if (page === 0) readyPage(d);
@@ -617,7 +682,8 @@ export function modelSheetsScene(): Scene {
       else if (page === 7) sizesPage(d);
       else if (page === 8) deck(d, DECK_T);
       else if (page === 9) fightPage(d, land());
-      else crowdPage(d, land());
+      else if (page === 10) crowdPage(d, land());
+      else haulPage(d);
     },
   };
 }

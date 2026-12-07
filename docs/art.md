@@ -601,8 +601,9 @@ on screen on each tick):
 - the bow's pair, `draw` and `loose`;
 - the head, headgear and collar, for a citizen aboard on the wide frame.
 
-The haul bundle is a part on the sheet, and it is not drawn yet. The other
-states in the list above get drawings on the sheet as they are added.
+The haul bundle is a part on the sheet, on the `pack` anchor, drawn none,
+part full or full with its pennants (section 10, Loot). The other states in
+the list above get drawings on the sheet as they are added.
 
 ### Crowds
 
@@ -1629,8 +1630,7 @@ soft-edged particle, no drop shadow.
   - The body stays on the plate for its kill's drawings after the tick the
     simulation removes it.
   - The kill that drops a unique holds its first drawing one tick longer
-    than its row has, at every rank, and its marker is planted a tick
-    later ([slice.md](slice.md), section 3.3).
+    than its row has, at every rank ([slice.md](slice.md), section 3.3).
 - **Stains.** They build up, so the ground shows where the fighting was.
   Stains that touch merge into one pool with one edge. Together they cover no
   more than 8% of the frame; past that the oldest dry out.
@@ -1639,19 +1639,42 @@ soft-edged particle, no drop shadow.
   colours. `fall` is not on the sheet yet (section 9). No ink blot:
   ink is what monsters are made of.
 - **Loot.** Drawn in colour, as citizens are: magic `#3e70a2`, rare
-  `#d79a1e`, unique `#d9622b`. On a landing a drop is a marker. A rare or a
-  unique stands taller than a figure, so it is found from across the map.
-  Magic is a peg half a citizen
-  tall with a ringed bundle. A rare is a pole one and a half citizens tall
-  with a swallowtail in its colour. A unique is a pole two and a half
-  citizens tall with a slip that carries its name.
-  A drop is planted on the tick after the last of its kill's drawings, in
-  two drawings: the peg or pole struck in at a lean with two dust ticks,
-  then upright. A rare's swallowtail opens over two more drawings, and a
-  unique's name is lettered over ten. Nothing scales in.
-  Salvage is a small heap in ink at mid and
-  near size and is not drawn at far size. A citizen carrying an unopened rare
-  or unique has a pennant in that colour on its bundle.
+  `#d79a1e`, unique `#d9622b`. On a landing a drop is a marker. Magic is a
+  peg half a citizen tall with a ringed bundle. A rare is a pole one and a
+  half citizens tall with a swallowtail in its colour. A unique is a pole
+  two and a half citizens tall with a slip that carries its name. An Add is
+  a pole one and a half citizens tall with a paper disc, and an Acid the
+  same with a black disc. Salvage is a small heap in ink, and a Reroll the
+  same with a disc; neither is drawn at far size. Magic is drawn at far
+  size only while fewer than 30 pegs are in frame (slice.md, 3.4). The
+  marks follow six rules:
+  1. A drop lands where the monster died, on the tick it died, as a
+     planted mark by rarity: the peg or pole struck in at a lean with two
+     dust ticks, then upright on the next tick. A rare's swallowtail opens
+     over the two drawings after that, half then whole, and a unique's name
+     is lettered over ten. Nothing scales in. A rare or a unique has a
+     marker that reads from the whole frame, taller than any figure; a
+     common drop is ground level and quiet.
+  2. A citizen going for its drop is the one case of a walk with a visible
+     end on open ground: the marker is the end. Nothing else is added for
+     it, and no route line (section 11: routes are for a called citizen
+     only).
+  3. The bundle on a citizen's back shows how much it carries at 40 px:
+     none with an empty bag, a tied sack for 1 to 3 slots, and for 4 or
+     more a sack twice that size with a bedroll across its top, standing
+     over the shoulder line and out behind the cape. It has a pennant on a
+     short staff for each unopened rare or unique, four at most, in the
+     rarity's colour, its flag at helm height behind the head. A full
+     bundle changes the silhouette. The bundle is a part of the citizen's
+     sheet on its `pack` anchor, over the tunic's back.
+  4. A citizen walking home loaded reads as that, by its bundle and its
+     slower step, with no label: its walk's cycle runs at the step the
+     simulation gives a full bag (slice.md, 3.5).
+  5. The log names every rare and unique as it falls (`joshyboy88  Nine
+     Lives`), its owner's name and then the item's in the rarity's colour
+     (section 11). `down` no longer has the log to itself. A unique
+     waiting for the log is not bumped by a rare or a `down`.
+  6. The sack in the corner counts up as hauls are banked at the ramp.
 - **Numbers.** One number a blow: the damage it did to everything it hit,
   added up. It is lettered in roman at full ink, at 20 px, or 24 px for a
   blow that kills something bigger than fodder. It is set on the contact

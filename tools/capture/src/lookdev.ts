@@ -51,7 +51,17 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   reveal: { stills: [2, 4.4, 6.5, 11, 16, 28], burst: 6.4, clip: [0, 30, 6] },
   // The burst is round the elite's blow at 14 s.
   // The second burst is the mow at the nest, as the firepot lands at 5 s.
-  expedition: { stills: [4, 14, 21, 34], burst: 13.8, bursts: { mow: 4.9 }, clip: [3, 15, 10] },
+  // The crops are a loaded citizen with a rare's pennant and the ground round a kill, at three times.
+  expedition: {
+    stills: [4, 14, 21, 34],
+    burst: 13.8,
+    bursts: { mow: 4.9 },
+    clip: [3, 15, 10],
+    crops: {
+      "pennant-x3": [2, 1180, 180, 420, 260, 3],
+      "south-x3": [2, 620, 680, 520, 260, 3],
+    },
+  },
   "expedition-b": { stills: [14], burst: 13.8, clip: [12, 15, 10] },
   expedition150: { stills: [10, 25], burst: 10, clip: [9, 12, 10] },
   // The shield at full, half and near break, the break and the run, the ramp going up. The
@@ -70,13 +80,13 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   // The citizen's model sheet (docs/art.md, section 5): the four families ready, each growing
   // from hour 1 to 100, the crests and the head aboard, every family at every step at 40 px
   // beside the monsters, idle and walk, the blows and shots, one citizen at each size, the deck
-  // with fifteen named, fifteen fighting on a Medium landing and a hundred and fifty out. The
-  // crops are the 40 px rows and the fights at three times, and the sizes, the deck and the
-  // crowd at two.
+  // with fifteen named, fifteen fighting on a Medium landing, a hundred and fifty out, and the
+  // haul bundle. The crops are the 40 px rows, the fights and the bundles at three times, and
+  // the sizes, the deck and the crowd at two.
   "model-sheets": {
-    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5],
+    stills: [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5, 8.5, 9.5, 10.5, 11.5],
     burst: 8.5,
-    clip: [0, 11, 2],
+    clip: [0, 12, 2],
     crops: {
       "growth-a-x3": [2, 80, 860, 900, 75, 3],
       "growth-b1-x3": [3, 50, 860, 920, 75, 3],
@@ -96,6 +106,8 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "fight-left-x3": [10, 480, 370, 340, 520, 3],
       "fight-right-x3": [10, 1280, 180, 380, 740, 3],
       "crowd-x2": [11, 160, 140, 800, 460, 2],
+      "haul-a-x3": [12, 60, 470, 900, 600, 3],
+      "haul-b-x3": [12, 960, 470, 900, 600, 3],
     },
   },
   // The place, tree and rock sheets: dens, piles, seams, the chest and shrines, wrecks, pines,

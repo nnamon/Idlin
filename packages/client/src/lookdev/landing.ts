@@ -18,11 +18,20 @@ import {
   type WakeState,
   wakeState,
 } from "./beasts.ts";
+import {
+  type CitizenLook,
+  drawBundle,
+  type Fill,
+  fillOf,
+  type Haul,
+  NO_HAUL,
+} from "./citizen-sheet.ts";
 import { crewPlaces, type Place, placeBox } from "./deck.ts";
 import { CONTOUR, type Draw, FORM, INK, PAPER, shade } from "./draw.ts";
 import { type CitizenNow, type Feed, firstFrom } from "./feed.ts";
 import {
   BLOW_CONTACT,
+  backOf,
   detailFor,
   drawCitizen,
   HAT_TOP,
@@ -39,7 +48,9 @@ import {
   walking,
 } from "./figure.ts";
 import {
+  ACID,
   ACT,
+  ADD,
   type Blow,
   type BodyAt,
   BRUTE,
@@ -48,7 +59,10 @@ import {
   type Hit,
   HOUND,
   type Kill,
+  type Marker,
   MITE,
+  REROLL,
+  SALVAGE,
   type Shot,
   type Weapon,
 } from "./fray.ts";
@@ -306,8 +320,18 @@ const TOOL: Record<Weapon, Tool> = {
   none: "none",
 };
 
-/** How a citizen out on the landing stands, from what the script says it is doing. */
-export function citizenPose(b: BodyAt, look: Look, weapon: Weapon, t: number, haul: number): Pose {
+/**
+ * How a citizen out on the landing stands, from what the script says it is doing. `pace` is how
+ * fast it steps against an unladen walk: a heavy bag slows the walk's cycle with its step.
+ */
+export function citizenPose(
+  b: BodyAt,
+  look: Look,
+  weapon: Weapon,
+  t: number,
+  haul: number,
+  pace = 1,
+): Pose {
   const face = b.face || 1;
   const since = b.since;
   let p: Pose;
@@ -315,7 +339,7 @@ export function citizenPose(b: BodyAt, look: Look, weapon: Weapon, t: number, ha
     case ACT.walk:
     case ACT.run: {
       const run = b.act === ACT.run;
-      p = walking(t * (run ? 5.2 : 3.4) + look.id, run ? 2 : 1, face);
+      p = walking(t * (run ? 5.2 : 3.4) * pace + look.id, run ? 2 : 1, face);
       break;
     }
     case ACT.swing: {
@@ -386,6 +410,73 @@ export function citizenPose(b: BodyAt, look: Look, weapon: Weapon, t: number, ha
   p.haul = Math.max(0, haul);
   return p;
 }
+
+/**
+ * What a citizen out carries home at `t`: from the feed's bag where it has one (a live landing),
+ * else from the scene's hauls (0 to 1) and pennants. A citizen down or thrown shows no bundle.
+ */
+export function haulOf(s: Stage, c: CitizenNow, t: number): Haul {
+  const b = c.body;
+  if (b.act === ACT.down || b.act === ACT.thrown) return NO_HAUL;
+  if (c.bag) return { fill: fillOf(c.bag.slots), pennants: c.bag.pennants };
+  const share = s.hauls?.[c.id] ?? 0;
+  const pen =
+    s.pennants?.[c.id] ?? s.pennantsFrom?.find((q) => q.who === c.id && q.at <= t)?.rarity;
+  const fill: Fill = share <= 0.02 ? 0 : share >= 0.99 ? 2 : 1;
+  if (fill === 0 && pen === undefined) return NO_HAUL;
+  return { fill, pennants: pen === undefined ? [] : [pen] };
+}
+
+/** Where on screen the bundle's anchor is for a citizen drawn in pose `p` with its feet at (x, y). */
+export function packOf(p: Pose, x: number, y: number, size: number): [number, number] {
+  const u = size / 3;
+  const [bx, by] = backOf(p);
+  return [x + bx * u * (p.face < 0 ? -1 : 1), y + by * u * p.stretch];
+}
+
+/** Magic pegs are drawn at far size only while fewer than this many are in frame (slice.md, 3.4). */
+export const MAGIC_IN_FRAME = 30;
+
+/**
+ * The markers drawn at `t`, as slice.md 3.4 filters them: rares, uniques, Adds and Acids always;
+ * magic at far size only while fewer than MAGIC_IN_FRAME are in frame; salvage and Rerolls at
+ * mid and near size only. A drop taken or gone under the black is not drawn.
+ */
+export function markersShown(s: Stage, f: Frame, t: number): Marker[] {
+  const far = f.size < 54;
+  const out: Marker[] = [];
+  let magic = 0;
+  const inFrame = (mk: Marker): boolean => {
+    const x = f.sx(mk.x);
+    const y = f.sy(mk.y);
+    return x >= FRAME.x0 && x <= FRAME.x1 && y >= FRAME.y0 && y <= FRAME.y1;
+  };
+  for (const mk of s.feed.markers) {
+    if (mk.t > t || s.taken?.(mk.seed, t) || s.siege?.under(mk.x, mk.y, t)) continue;
+    if (far && (mk.rarity === SALVAGE || mk.rarity === REROLL)) continue;
+    if (mk.rarity === 1 && inFrame(mk)) magic++;
+    out.push(mk);
+  }
+  return far && magic >= MAGIC_IN_FRAME ? out.filter((mk) => mk.rarity !== 1) : out;
+}
+
+/** A marker's height in frame pixels, from the citizen's (docs/art.md, section 10). */
+export function markerTall(s: Stage, f: Frame, rarity: number): number {
+  const k = Math.min(1, f.scale);
+  if (rarity === 3) return s.sizes.unique * k;
+  if (rarity === 2) return s.sizes.rare * k;
+  if (rarity === ADD || rarity === ACID) return s.sizes.rare * k;
+  if (rarity === 1) return f.size * 0.5;
+  return f.size * 0.2;
+}
+
+/** The old figure's look as the sheet's parts take it. */
+const sheetLook = (look: Look): CitizenLook => ({
+  id: look.id,
+  cloak: look.cloak,
+  hood: look.hood,
+  hat: look.hat,
+});
 
 const monsterPose = (b: BodyAt, t: number, j: number, leader = false) => {
   const since = b.since;
@@ -1632,14 +1723,14 @@ export function landingScene(s: Stage): LandingScene {
         y: o.body.y,
         draw: () => {
           starts.set(o.i, marks.length);
-          const haul =
-            s.hauls?.[o.i] ?? (o.body.act === ACT.work && plan.weapon !== "none" ? 0 : 0);
+          const haul = haulOf(s, plan, t);
           const p = citizenPose(
             o.body,
             plan.look,
             plan.weapon,
             t,
-            o.body.act === ACT.work && plan.chest ? -1 : haul,
+            o.body.act === ACT.work && plan.chest ? -1 : 0,
+            plan.pace,
           );
           const k = shown(o.body.x, o.body.y);
           d.strength = strength * k;
@@ -1652,34 +1743,10 @@ export function landingScene(s: Stage): LandingScene {
             );
           }
           drawCitizen(d, plan.look, p, o.x, o.y, f.size, detailFor(f.size));
-          const pen =
-            s.pennants?.[o.i] ?? s.pennantsFrom?.find((q) => q.who === o.i && q.at <= t)?.rarity;
-          if (pen !== undefined) {
-            const u = f.size / 3;
-            const bx = o.x - u * 0.9 * (o.body.face || 1);
-            const by = o.y - u * 2.6;
-            d.line(bx, by + u * 0.5, bx, by - u * 1.2, FORM, 77);
-            d.body(
-              [
-                bx,
-                by - u * 1.2,
-                bx - u * 1.1 * (o.body.face || 1),
-                by - u * 0.95,
-                bx - u * 0.8 * (o.body.face || 1),
-                by - u * 0.8,
-                bx - u * 1.1 * (o.body.face || 1),
-                by - u * 0.6,
-                bx,
-                by - u * 0.65,
-              ],
-              {
-                smooth: false,
-                wash: [0, 0x3e70a2, 0xd79a1e, 0xd9622b][pen] as number,
-                washAlpha: 1,
-                weight: FORM,
-                seed: 78,
-              },
-            );
+          // The bundle on its back, over the cloak and standing out of the back's line.
+          if (haul.fill > 0 || haul.pennants.length > 0) {
+            const [bx, by] = packOf(p, o.x, o.y, f.size);
+            drawBundle(d, sheetLook(plan.look), haul, bx, by, f.size, p.face < 0 ? -1 : 1);
           }
           d.strength = strength;
           if (o.body.y < s.land.city.y + 2.5) behind.push(o.i);
@@ -1871,26 +1938,23 @@ export function landingScene(s: Stage): LandingScene {
         },
       });
     }
-    // Markers stand taller than a figure.
-    for (const mk of feed.markers) {
-      if (mk.t > t || s.taken?.(mk.seed, t) || s.siege?.under(mk.x, mk.y, t)) continue;
+    // Markers stand taller than a figure: what the stream draws of the ground's drops.
+    for (const mk of markersShown(s, f, t)) {
       items.push({
         x: mk.x,
         y: mk.y,
-        draw: () => {
-          const tall = mk.rarity === 3 ? s.sizes.unique : mk.rarity === 2 ? s.sizes.rare : 28;
+        draw: () =>
           drawMarker(
             d,
             f.sx(mk.x),
             f.sy(mk.y),
             mk.rarity,
-            tall * Math.min(1, f.scale),
+            markerTall(s, f, mk.rarity),
             t - mk.t,
             t,
             mk.seed,
-            s.uniques?.[mk.seed] ?? "",
-          );
-        },
+            mk.name ?? s.uniques?.[mk.seed] ?? "",
+          ),
       });
     }
     items.sort((a, b) => a.y - b.y);

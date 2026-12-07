@@ -9,10 +9,11 @@
 // Places are in tiles from the corner of the ground the world stands on (its
 // atlas), so on a landing they are the landing map's own and in transit the
 // deck's. Besides the feed it says who is aboard and where on the deck, the
-// four counts of the corners, and the log's line.
+// four counts of the corners, and the log's line. The ground's drops are its
+// markers, and each citizen carries its bag and how much it slows its step.
 //
-// Not here yet: markers, burns, slams, thrusts and telegraphs, which the
-// simulation does not have.
+// Not here yet: burns, slams, thrusts and telegraphs, which the simulation
+// does not have.
 
 import {
   ABOARD,
@@ -22,21 +23,28 @@ import {
   bankedCount,
   beat,
   DIRECTIONS,
+  type DropKind,
+  itemName,
   kindOf,
   type Message,
   mending,
   type PackState,
+  STEP_TICKS,
+  slotsOf,
   stepTicks,
   type Terrain,
   TICKS_PER_SECOND,
   terrainOf,
   type World,
 } from "@idlin/sim";
+import { INK } from "./draw.ts";
 import type { CitizenNow, Feed, MonsterNow } from "./feed.ts";
 import { firstFrom } from "./feed.ts";
 import { type Look, lookOf } from "./figure.ts";
 import {
+  ACID,
   ACT,
+  ADD,
   ALERT,
   AWAKE,
   type Blow,
@@ -48,13 +56,15 @@ import {
   HOUND,
   type Kill,
   MITE,
+  REROLL,
   REST,
   type Shot,
   WAKE_DOWN,
   WAKE_UP,
   type Weapon,
 } from "./fray.ts";
-import { SPILL_GONE } from "./fx.ts";
+import { RARITY, SPILL_GONE } from "./fx.ts";
+import { mix } from "./geom.ts";
 
 /** A tick, in seconds. */
 const TICK = 1 / TICKS_PER_SECOND;
@@ -74,6 +84,18 @@ const THROWN = 0.7;
 const LOG_HOLD = 2;
 /** The log's ink for a label such as `down`. */
 const LABEL_INK = 0x2f2621;
+/** An item's name in the log: its rarity's colour, darkened to hold 4.5:1 on the paper (docs/art.md, section 11). */
+const itemInk = (rarity: number): number => mix(RARITY[rarity] as number, INK, 0.38);
+/** A drop's mark by its kind (fray.ts's Marker). */
+const MARK: Readonly<Record<DropKind, number>> = {
+  salvage: 0,
+  magic: 1,
+  rare: 2,
+  unique: 3,
+  reroll: REROLL,
+  add: ADD,
+  acid: ACID,
+};
 /** A monster with a citizen out this near, in tiles, is alert (docs/art.md, section 6). */
 const ALERT_NEAR = 10;
 /** Ticks a blow keeps a monster awake: two seconds. */
@@ -188,6 +210,12 @@ export class MessageFeed implements Feed {
   private line: LogLine | null = null;
   private lineAt = Number.NEGATIVE_INFINITY;
   private waiting: LogLine | null = null;
+  /** Whether the line waiting names a unique, which nothing less bumps. */
+  private waitingUnique = false;
+  /** When each drop on the ground was planted, on the viewer's clock, by its id. */
+  private readonly planted = new Map<number, number>();
+  /** Each citizen's bag and pace as of the last message, by id. */
+  private readonly bags = new Map<number, Pick<CitizenNow, "bag" | "pace">>();
   /**
    * Where the drawing of the city puts a citizen standing at (x, y) on the deck at `t` (world
    * tiles, as `aboard` gives them): the ground under it in tiles of the ground's map, and the
@@ -312,13 +340,58 @@ export class MessageFeed implements Feed {
         const prior = wasById.get(a.id);
         if (a.kind === ADVENTURER && prior && a.deaths > prior.deaths) {
           const look = this.lookOf(a);
-          this.waiting = { who: a.name, rgb: look.cloak, what: "down", whatRgb: LABEL_INK };
+          this.wait({ who: a.name, rgb: look.cloak, what: "down", whatRgb: LABEL_INK }, false);
         }
       }
+    // The ground's drops, each planted where its monster died on the tick it fell. One already
+    // down when the page opens, or across a gap in the messages, is drawn planted as long ago as
+    // it fell. A rare or a unique that fell since the last message is the log's line.
+    const next = before !== null && world.tick === before.tick + 1;
+    this.markers.length = 0;
+    const onGround = new Set<number>();
+    for (const drop of world.drops) {
+      onGround.add(drop.id);
+      let t0 = this.planted.get(drop.id);
+      if (t0 === undefined) {
+        t0 = next ? at : at - Math.max(0, world.tick - drop.tick) * TICK;
+        this.planted.set(drop.id, t0);
+        const owner = byId.get(drop.owner);
+        if (next && drop.item && owner && (drop.kind === "rare" || drop.kind === "unique")) {
+          const r = MARK[drop.kind];
+          const look = this.lookOf(owner);
+          this.wait(
+            { who: owner.name, rgb: look.cloak, what: itemName(drop.item), whatRgb: itemInk(r) },
+            r === 3,
+          );
+        }
+      }
+      this.markers.push({
+        t: t0,
+        x: drop.x - here.x + 0.5,
+        y: drop.y - here.y + 0.5,
+        rarity: MARK[drop.kind],
+        seed: drop.id,
+        ...(drop.kind === "unique" && drop.item ? { name: itemName(drop.item) } : {}),
+      });
+    }
+    for (const id of [...this.planted.keys()]) if (!onGround.has(id)) this.planted.delete(id);
     if (this.waiting && at - this.lineAt >= LOG_HOLD) {
       this.line = this.waiting;
       this.lineAt = at;
       this.waiting = null;
+      this.waitingUnique = false;
+    }
+    // What each citizen carries home, and how its step is slowed by it.
+    this.bags.clear();
+    for (const a of world.actors) {
+      if (a.kind !== ADVENTURER) continue;
+      const pennants = a.haul.flatMap((c) =>
+        c.kind === "rare" || c.kind === "unique" ? [MARK[c.kind]] : [],
+      );
+      this.bags.set(a.id, {
+        bag: { slots: slotsOf(a.haul), pennants },
+        pace: (kindOf(world, a).step ?? STEP_TICKS) / stepTicks(world, a),
+      });
     }
     // Arrows in flight, each across the tile it is over toward the next, over the tick.
     for (const arrow of world.arrows) {
@@ -368,6 +441,13 @@ export class MessageFeed implements Feed {
     this.citizensAt = Number.NaN;
     this.monstersAt = Number.NaN;
     this.forget(at - KEEP);
+  }
+
+  /** Puts a line up next for the log, unless a unique is waiting and this is not one. */
+  private wait(line: LogLine, unique: boolean): void {
+    if (this.waiting && this.waitingUnique && !unique) return;
+    this.waiting = line;
+    this.waitingUnique = unique;
   }
 
   private forget(before: number): void {
@@ -487,6 +567,7 @@ export class MessageFeed implements Feed {
           weapon: weaponOf(a),
           body: this.bodyOf(world, a, t),
           chest: false,
+          ...this.bags.get(a.id),
         }));
       this.citizensAt = t;
     }

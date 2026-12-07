@@ -1933,8 +1933,8 @@ A unique shows its name.
 
 A marker is taller than any figure, so it is what a viewer sees after
 the city and the horde. art.md, section 10, has the markers and their hues,
-with heights in citizens, and how a drop is planted on the tick after its
-kill's last drawing. There is no sound yet (design.md); the held blow and
+with heights in citizens, and how a drop is planted where its monster died
+on the tick it died. There is no sound yet (design.md); the held blow and
 the turned heads stand in for it. The killing blow holds its contact
 drawing as art.md, section 9, has it: 1 tick, 2 for a crit or a kill
 above fodder, and 3 for the blow that drops a unique, where its recovery

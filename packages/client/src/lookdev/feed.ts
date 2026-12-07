@@ -28,6 +28,10 @@ export interface CitizenNow {
   readonly body: BodyAt;
   /** At work on a chest, rather than on scrap or a seam. */
   readonly chest: boolean;
+  /** What it carries home, where the feed knows: the bag's slots full, and a pennant for each unopened rare (2) or unique (3). */
+  readonly bag?: { readonly slots: number; readonly pennants: readonly number[] };
+  /** How fast it steps against an unladen walk, where the feed knows: under 1 with a heavy bag. */
+  readonly pace?: number;
 }
 
 /** A monster at a moment. */

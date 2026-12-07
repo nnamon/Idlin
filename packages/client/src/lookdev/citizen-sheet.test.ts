@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ABOARD,
+  bundleShapes,
   CARRYING,
   CITIZEN,
   CITIZEN_POSES,
@@ -14,19 +15,24 @@ import {
   drawSheetCitizen,
   FAMILIES,
   type Family,
+  fillOf,
+  type Haul,
   HEAD_ACROSS,
   HOURS,
   headgear,
   type Kit,
   kitAt,
+  NO_HAUL,
+  PENNANTS,
   type Step,
   stepsOf,
   WEAPONS,
 } from "./citizen-sheet.ts";
 import { Draw } from "./draw.ts";
+import { RARITY } from "./fx.ts";
 import { assemble, checkKind, SHADOW, type Shape, shape } from "./model.ts";
 import { recorder } from "./recorder.ts";
-import { box, corners, laid, thinParts } from "./sheet-pixels.ts";
+import { box, corners, type Laid, laid, thinParts } from "./sheet-pixels.ts";
 
 const HOUR_LIST = [1, 10, 100] as const;
 /** Sheet units in a pixel at landing size, 40 px to the top of the head. */
@@ -310,6 +316,86 @@ describe("the shadow", () => {
     const s = recorder();
     drawSheetCitizen(new Draw(s), who, "stand", kitAt(10, "blade"), 0, 0, 40, 1, true);
     expect(s.calls.some((c) => c.split(" ")[2] === String(SHADOW))).toBe(false);
+  });
+});
+
+describe("the haul bundle", () => {
+  const who = { id: 1, cloak: 0x3a6ea8, hood: 0xb0503a, hat: 0 };
+  const PART: Haul = { fill: 1, pennants: [] };
+  const FULL: Haul = { fill: 2, pennants: [] };
+
+  it("is none for an empty bag, part full from 1 slot to 3, and full from 4", () => {
+    expect([0, 1, 2, 3, 4, 5, 8].map(fillOf)).toEqual([0, 1, 1, 1, 2, 2, 2]);
+  });
+
+  it("draws nothing for 0 slots, a tied sack for 1 to 3 and a bigger sack with a bedroll for 4", () => {
+    expect(bundleShapes(NO_HAUL)).toEqual([]);
+    const part = bundleShapes(PART);
+    const full = bundleShapes(FULL);
+    expect(part.map((s) => s.name)).toEqual(["sack", "sackShade", "sackStrap"]);
+    expect(full.map((s) => s.name)).toEqual(["sack", "sackShade", "sackStrap", "bedroll"]);
+    const area = (s: Shape) => {
+      const [x0, y0, x1, y1] = box(s.pts);
+      return (x1 - x0) * (y1 - y0);
+    };
+    const sack = (l: Shape[]) => l.find((s) => s.name === "sack") as Shape;
+    expect(area(sack(full))).toBeGreaterThan(area(sack(part)) * 1.8);
+  });
+
+  it("shows how much it carries in black at 40 px, and a full one stands over the shoulders", () => {
+    const black = (h: Haul) =>
+      laid(citizenShapes("walkPassing", kitAt(10, "blade"), 0, 0, h), 40, CITIZEN_TALL, {
+        palette: PALETTE,
+        black: true,
+      });
+    const area = (l: Laid) => l.top.filter((c) => c >= 0).length / 64;
+    const none = black(NO_HAUL);
+    const part = black(PART);
+    const full = black(FULL);
+    expect(area(part)).toBeGreaterThan(area(none));
+    expect(area(full)).toBeGreaterThanOrEqual(area(none) * 1.1);
+    // Behind the back, above the shoulders' height: the loaded silhouette.
+    const behind = (l: Laid) => {
+      let n = 0;
+      for (let i = 0; i < l.top.length; i++) {
+        const x = l.ox + ((i % l.W) + 0.5) / 8;
+        const y = l.oy + (Math.floor(i / l.W) + 0.5) / 8;
+        if ((l.top[i] as number) >= 0 && x < -2 && y < -30 && y > -40) n++;
+      }
+      return n / 64;
+    };
+    expect(behind(full)).toBeGreaterThan(behind(none) + 6);
+  });
+
+  it("has a pennant for each unopened rare or unique, four at most, in its rarity's colour", () => {
+    const flags = (pennants: number[]) =>
+      bundleShapes({ fill: 1, pennants }).filter((s) => /^pennant\d$/.test(s.name));
+    expect(flags([])).toEqual([]);
+    expect(flags([2]).map((s) => s.slot)).toEqual(["rare"]);
+    expect(flags([2, 3]).map((s) => s.slot)).toEqual(["rare", "unique"]);
+    expect(flags([2, 2, 3, 2, 2, 3])).toHaveLength(PENNANTS);
+    // A pennant rides an empty bag too: an item carried with nothing else.
+    expect(bundleShapes({ fill: 0, pennants: [3] }).map((s) => s.slot)).toContain("unique");
+    expect([PALETTE.rare, PALETTE.unique]).toEqual([RARITY[2], RARITY[3]]);
+  });
+
+  it("is drawn on the back, behind the body's middle, in both facings", () => {
+    for (const face of [1, -1] as const) {
+      const s = recorder();
+      const plain = recorder();
+      drawSheetCitizen(new Draw(s), who, "stand", kitAt(10, "spear"), 0, 0, 40, face, false, FULL);
+      drawSheetCitizen(new Draw(plain), who, "stand", kitAt(10, "spear"), 0, 0, 40, face);
+      const sacks = s.calls.filter((c) => c.split(" ")[1] === (0xc9a36b).toString(16));
+      expect(sacks.length, `${face}`).toBeGreaterThan(0);
+      expect(plain.calls.some((c) => c.split(" ")[1] === (0xc9a36b).toString(16))).toBe(false);
+      const xs = (sacks[0] as string)
+        .split(" ")[3]
+        ?.split(",")
+        .map(Number)
+        .filter((_, i) => i % 2 === 0) as number[];
+      const mid = xs.reduce((a, b) => a + b, 0) / xs.length;
+      expect(mid * face, `${face}`).toBeLessThan(-3);
+    }
   });
 });
 

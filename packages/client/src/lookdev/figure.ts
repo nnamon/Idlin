@@ -294,6 +294,16 @@ export function thrown(k: number, face: number): Pose {
 const bend = (p: Pose, h: number): number => Math.tan(p.lean) * h - p.coil * h * h * 0.42;
 
 /**
+ * The middle of the back between the shoulder blades, in heads from the feet, facing right (y up
+ * is negative): where a bundle carried on the back hangs, as drawCitizen bends the spine.
+ */
+export function backOf(p: Pose): [number, number] {
+  const hipY = -1.02 + p.crouch * 0.3;
+  const h = 0.62;
+  return [p.crouch * 0.08 + bend(p, h) - 0.5, hipY - h + Math.abs(p.lean) * 0.07];
+}
+
+/**
  * Draws a citizen with its feet at (x, y), `size` frame pixels tall to the
  * top of its head.
  */

@@ -624,10 +624,20 @@ export function drawSlam(
   d.strength = strength;
 }
 
+/** A simulation tick, in seconds: a drop is planted a drawing a tick (docs/art.md, section 10). */
+const MARK_TICK = 0.1;
+/** The marks past the four rarities, as fray.ts's Marker numbers them. */
+const REROLL_MARK = 4;
+const ADD_MARK = 5;
+const ACID_MARK = 6;
+
 /**
- * A drop's marker on a landing, `tall` px high from its foot at (x, y):
- * magic is a peg with a ringed bundle, a rare a pole with a swallowtail, a
- * unique a taller pole drawn over a second, with a slip that carries its name.
+ * A drop's marker on a landing, `tall` px high from its foot at (x, y), planted on the tick it
+ * fell (`age` 0) a drawing a tick: struck in at a lean with two dust ticks, then upright. Nothing
+ * scales in. Magic is a peg with a ringed bundle; a rare a pole with a swallowtail that opens over
+ * the two drawings after; a unique a taller pole and swallowtail with a slip whose name is
+ * lettered over ten. An Add is a pole with a paper disc and an Acid one with a black disc. Salvage
+ * is a small heap in ink, and a Reroll the same with a disc. The flags stir on the tick.
  */
 export function drawMarker(
   d: Draw,
@@ -641,61 +651,98 @@ export function drawMarker(
   name = "",
 ): void {
   if (age < 0) return;
-  const rgb = RARITY[rarity] as number;
-  const grow = rarity === 3 ? easeOut(clamp(age / 1)) : easeOut(clamp(age / 0.3));
-  const h = tall * grow;
+  const n = Math.floor(age / MARK_TICK + 1e-6);
+  if (rarity === 0 || rarity === REROLL_MARK) {
+    // A heap on the ground: ground level and quiet.
+    const w = Math.max(6, tall * 0.9);
+    d.body(
+      [
+        x - w,
+        y,
+        x - w * 0.5,
+        y - w * 0.45,
+        x + w * 0.1,
+        y - w * 0.6,
+        x + w * 0.7,
+        y - w * 0.3,
+        x + w,
+        y,
+      ],
+      { wash: RARITY[0], washAlpha: 0.8, weight: FORM, seed },
+    );
+    if (rarity === REROLL_MARK)
+      d.body(d.round(x + w * 0.2, y - w * 0.75, w * 0.35, w * 0.35, 8, seed), {
+        wash: PAPER,
+        washAlpha: 1,
+        weight: FORM,
+        seed: seed + 1,
+      });
+    return;
+  }
+  // The first drawing leans the pole from where it was struck in; the rest stand it upright.
+  const lean = n === 0 ? 0.32 * (seed % 2 === 0 ? 1 : -1) : 0;
+  const tq = Math.floor(t / MARK_TICK) * MARK_TICK;
+  const fx = x + Math.sin(lean) * tall;
+  const fy = y - Math.cos(lean) * tall;
   d.fill(d.round(x + 4, y + 2, 10, 3.5, 8), INK, 0.35);
+  if (n === 0)
+    for (const side of [-1, 1])
+      d.line(x + side * 4, y - 1, x + side * 11, y - 5, FORM, seed + 10 + side);
+  d.line(x, y, fx, fy, CONTOUR, seed);
+  if (n === 0) return;
   if (rarity === 1) {
-    d.line(x, y, x, y - h, CONTOUR, seed);
-    const by = y - h * 0.62;
-    d.body(d.round(x + 1, by, 7, 6, 8, seed), {
-      wash: rgb,
+    const by = y - tall * 0.62;
+    const r = Math.max(5, tall * 0.3);
+    d.body(d.round(x + 1, by, r, r * 0.86, 8, seed), {
+      wash: RARITY[1],
       washAlpha: 1,
       weight: FORM,
       seed: seed + 1,
     });
-    d.curve(d.round(x + 1, by, 9.5, 8.5, 10).slice(), FORM, seed + 2, true);
+    d.curve(d.round(x + 1, by, r * 1.35, r * 1.2, 10).slice(), FORM, seed + 2, true);
     return;
   }
-  const sway = Math.sin(t * 1.6 + seed) * 2;
-  d.line(x, y, x + sway * 0.3, y - h, CONTOUR, seed);
-  const fy = y - h;
-  const fx = x + sway * 0.3;
-  const fw = rarity === 3 ? 34 : 28;
-  const fh = rarity === 3 ? 20 : 16;
-  const flap = Math.sin(t * 3.4 + seed) * 2;
-  d.body(
-    [
-      fx,
-      fy,
-      fx + fw,
-      fy + 3 + flap,
-      fx + fw * 0.72,
-      fy + fh * 0.55 + flap,
-      fx + fw,
-      fy + fh + flap,
-      fx,
-      fy + fh,
-    ],
-    {
-      smooth: false,
-      wash: rgb,
+  if (rarity === ADD_MARK || rarity === ACID_MARK) {
+    const r = 8;
+    d.body(d.round(fx, fy + r, r, r, 10, seed), {
+      wash: rarity === ACID_MARK ? INK : PAPER,
       washAlpha: 1,
-      weight: FORM,
+      weight: CONTOUR,
       seed: seed + 3,
-    },
-  );
-  if (rarity === 3 && name && age > 0.6) {
-    // The slip with its name, lettered once the pole is up.
-    const a = clamp((age - 0.6) / 0.4);
+    });
+    return;
+  }
+  const rgb = RARITY[rarity === 3 ? 3 : 2];
+  // The swallowtail opens over the two drawings after the pole stands: half, then whole.
+  if (n >= 2) {
+    const open = n === 2 ? 0.5 : 1;
+    const fw = (rarity === 3 ? 34 : 28) * open;
+    const fh = rarity === 3 ? 20 : 16;
+    const flap = Math.sin(tq * 3.4 + seed) * 2 * open;
+    d.body(
+      [
+        fx,
+        fy,
+        fx + fw,
+        fy + 3 + flap,
+        fx + fw * 0.72,
+        fy + fh * 0.55 + flap,
+        fx + fw,
+        fy + fh + flap,
+        fx,
+        fy + fh,
+      ],
+      { smooth: false, wash: rgb, washAlpha: 1, weight: FORM, seed: seed + 3 },
+    );
+  }
+  if (rarity === 3 && name && n >= 2) {
+    // The slip, set whole, with its name lettered over ten drawings.
+    const letters = Math.min(name.length, Math.ceil((name.length * (n - 1)) / 10));
     const w = measure("roman", 24, name) + 20;
     const sx = fx - w / 2 + 8;
     const sy = fy - 42;
-    const strength = d.strength;
-    d.strength = strength * a;
     d.body(d.box(sx, sy, sx + w, sy + 32), { smooth: false, weight: FORM, seed: seed + 4 });
-    d.text(name, sx + 10, sy + 24, { size: 24, rgb: mix(rgb, INK, 0.38) });
-    d.strength = strength;
+    d.text(name.slice(0, letters), sx + 10, sy + 24, { size: 24, rgb: mix(rgb, INK, 0.38) });
   }
 }
 
