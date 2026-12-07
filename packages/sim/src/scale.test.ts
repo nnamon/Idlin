@@ -107,8 +107,12 @@ describe("a tick at scale", () => {
     // and `watch`: hashed as version 19 it is 0aa6d92e6b5fbcab still. The bag
     // (#601) changed only what version 21 hashes, each actor's bag, `banked`
     // and `paid`, and the lost list: hashed as version 20 it is
-    // 210044cafaa69f2f still.
-    expect(hashWorld(world)).toBe("e4f179cab0764913");
+    // 210044cafaa69f2f still. It was e4f179cab0764913 until #631 and #646:
+    // Deckhand's new rules and the `way_pack` and `way_den` calls are in the
+    // program table it hashes (893fb381d02d59fc with that alone, as no camp
+    // program calls them), and every blow that lands in a tick now lands
+    // before anyone is knocked back, which changes the camp's fights.
+    expect(hashWorld(world)).toBe("a2ecb86b2c0b4a5e");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every
@@ -126,12 +130,16 @@ describe("a tick at scale", () => {
     // (#460), the field and search tiles are up by under 3%. With held
     // walkers queueing and making way (#472) they are down by under 2%. With
     // residents on their last step counted where they stop (#522) the field
-    // tiles are down 6% and the search tiles up 2%.
+    // tiles are down 6% and the search tiles up 2%. With every blow of a
+    // tick landing before anyone is knocked back (#631) the fights go
+    // otherwise (3,354 hits and 2,469 knockbacks over the 300 ticks, where
+    // there were 3,450 and 2,539): field tiles up 11%, search tiles up 3.5%
+    // and fields up 2%.
     expect(workOf(world)).toEqual({
-      fieldTiles: 856_883,
-      fields: 3_553,
-      searchTiles: 137_593,
-      actors: 1_362_299,
+      fieldTiles: 947_703,
+      fields: 3_633,
+      searchTiles: 142_353,
+      actors: 1_390_441,
     });
   });
 

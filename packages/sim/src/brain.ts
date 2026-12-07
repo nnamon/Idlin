@@ -31,7 +31,17 @@ import {
 } from "./grid.ts";
 import { dropSteps, nearestDrop, pickUp, slotsOf } from "./haul.ts";
 import { NEIGHBOURS, type Point } from "./map.ts";
-import { FLAG_NONE, flagDown, flagPlace, HEARD_MOST, heedOf, liftEta, wayHome } from "./orders.ts";
+import {
+  FLAG_NONE,
+  flagDown,
+  flagPlace,
+  HEARD_MOST,
+  heedOf,
+  liftEta,
+  NO_WAY,
+  wayHome,
+  wayTicks,
+} from "./orders.ts";
 import {
   blowCountsAt,
   denNear,
@@ -458,10 +468,32 @@ export function wayToRoom(world: World, actor: Actor): Point[] {
 }
 
 /**
+ * The enemies whose blows are about to land on tile (x, y) where `actor`
+ * stands, in the order their marks were made.
+ */
+function attackersOn(world: World, actor: Actor, x: number, y: number): Actor[] {
+  const grid = gridOf(world);
+  const found: Actor[] = [];
+  for (const mark of marksOn(grid, tileOf(grid, x, y))) {
+    if (mark.x !== x || mark.y !== y) continue;
+    const attacker = grid.byId.get(mark.by);
+    if (attacker && enemies(actor, attacker) && !found.includes(attacker)) found.push(attacker);
+  }
+  return found;
+}
+
+/**
  * The way to the nearest tile no enemy's blow is about to land on and nothing
  * blocks, walking only where this actor can walk, or [] if this one is already
  * safe or nowhere safe can be reached. A citizen passes over safe tiles that
  * PER_TILE others already stop on (see `crowded`).
+ *
+ * Of the safe tiles as near as each other, the first in the search's order
+ * from which the actor's blow at one of the enemies whose blows it steps out
+ * of lands and counts comes first (#631). Stepping out of a blow, an actor
+ * keeps within reach of its striker while it gets its balance back, rather
+ * than step back out of reach, walk in again, and meet the next blow on the
+ * way in.
  */
 function wayClear(world: World, actor: Actor): Point[] {
   const { atlas } = world;
@@ -469,18 +501,39 @@ function wayClear(world: World, actor: Actor): Point[] {
   const cameFrom = new Map<number, number>([[start, start]]);
   const queue: Point[] = [{ x: actor.x, y: actor.y }];
   const citizen = actor.kind === ADVENTURER;
+  const strikers = attackersOn(world, actor, actor.x, actor.y);
+  const strikesBack = (at: Point): boolean =>
+    strikers.some(
+      (foe) =>
+        strikesFrom(world, actor, at, foe) &&
+        (!citizen || blowCountsAt(world, pocketsAt(world, at.x, at.y), foe)),
+    );
+  const wayBack = (at: Point): Point[] => {
+    const path: Point[] = [];
+    for (let k = tileAt(atlas, at.x, at.y); k !== start; k = cameFrom.get(k) as number) {
+      path.push(pointOf(atlas, k));
+    }
+    return path.reverse();
+  };
+  // The steps from the start to each tile on the queue, and the first safe
+  // tile found, whose ring is then looked through for one to strike back from.
+  const depth: number[] = [0];
+  let safe: Point | null = null;
+  let safeDepth = 0;
   for (let head = 0; head < queue.length; head++) {
     const at = queue[head] as Point;
+    if (safe && (depth[head] as number) > safeDepth) break;
     if (
       danger(world, actor, at.x, at.y) === 0 &&
       (head === 0 || !citizen || !crowded(world, actor, at.x, at.y))
     ) {
-      const path: Point[] = [];
-      for (let k = tileAt(atlas, at.x, at.y); k !== start; k = cameFrom.get(k) as number) {
-        path.push(pointOf(atlas, k));
+      if (head === 0 || strikesBack(at)) return wayBack(at);
+      if (!safe) {
+        safe = at;
+        safeDepth = depth[head] as number;
       }
-      return path.reverse();
     }
+    if (safe) continue;
     for (const [dx, dy] of NEIGHBOURS) {
       const x = at.x + dx;
       const y = at.y + dy;
@@ -490,9 +543,10 @@ function wayClear(world: World, actor: Actor): Point[] {
       if (cameFrom.has(index)) continue;
       cameFrom.set(index, tileAt(atlas, at.x, at.y));
       queue.push({ x, y });
+      depth.push((depth[head] as number) + 1);
     }
   }
-  return [];
+  return safe ? wayBack(safe) : [];
 }
 
 /**
@@ -1070,6 +1124,14 @@ function sense(
     case "den_distance": {
       const den = near.den(a);
       return den ? steps(actor, den) : NO_PACK;
+    }
+    case "way_pack": {
+      const pack = near.pack(a);
+      return pack ? wayTicks(world, actor, pack) : NO_WAY;
+    }
+    case "way_den": {
+      const den = near.den(a);
+      return den ? wayTicks(world, actor, den) : NO_WAY;
     }
     case "den_x":
       return (near.den(a) ?? actor).x;

@@ -139,8 +139,14 @@ describe("world", () => {
     // off the deck while the legs plant. Hashed as version 19 it is
     // 390fcdd28b075feb still. The bag (#601) changed only what version 21
     // hashes, each actor's bag, `banked` and `paid`, and the lost list:
-    // hashed as version 20 it is f46cfae299f1e77b still.
-    expect(hashWorld(run(city, 4000))).toBe("e80b72b2cebee2df");
+    // hashed as version 20 it is f46cfae299f1e77b still. It was
+    // e80b72b2cebee2df until #631 and #646 changed Deckhand, which the six
+    // chatters run: it strikes back from a blow's reach after two steps out
+    // with none of its own, its walk to a pack or den is counted round walls
+    // and water (two new calls in the program table), and a full bag goes
+    // home ahead of a flag's work. Blows that land in one tick all landing
+    // before anyone is knocked back leaves this run as it was.
+    expect(hashWorld(run(city, 4000))).toBe("3cf323802c9be91d");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

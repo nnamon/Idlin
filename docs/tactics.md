@@ -274,6 +274,8 @@ and a program that names one does not compile.
 | `flag_pack_distance` | sensor | 1     | Steps in a straight grid line from this citizen's flag to the monster nearest it of those pack_distance(n) takes. 9999 with no flag, or if there is none.                                                                                                                                                                                                                                                                                                                            |
 | `flag_pack_x`        | sensor | 1     | The column of the monster flag_pack_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                         |
 | `flag_pack_y`        | sensor | 1     | The row of the monster flag_pack_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                            |
+| `way_pack`           | sensor | 1     | Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way.                                                                                                                                                                                                                       |
+| `way_den`            | sensor | 1     | Ticks the walk to the den den_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.                                                                                                                                                                                                                                                                                                                                                        |
 
 <!-- end generated -->
 
@@ -445,11 +447,12 @@ flag rules sit together under the ones that may hold an order. `!home` takes
 it home and `!go <citizen>` keeps it beside that citizen. A flag on a tile is
 a place to work: it goes for the packs of its range standing within 12 tiles
 of the flag (`flag_pack_distance(-9)`), the one nearest the flag first and
-from each kill straight to the next. With none there it walks to the flag and
-stands, and 100 ticks after it first found none it goes on by the rules
-below, while a pack or den of its range is left anywhere, until a pack comes
-up by the flag; it keeps that count in memory (`quiet`, and `quiet_at` for
-where the flag stood). With nothing of its range left anywhere, as in
+from each kill straight to the next. With none there it walks to the flag,
+going on whatever ends a walk on the way, and stands. 100 ticks after it got
+within 6 tiles of the flag, or as near as two walks that got nowhere took
+it, it goes on by the rules below, while a pack or den of its range is left
+anywhere, until a pack comes up by the flag; it keeps that count in memory
+(`quiet`, and `quiet_at` for where the flag stood). With nothing of its range left anywhere, as in
 transit, where the flag is a station or post on the deck (`!go guns`), it
 keeps to the flag, and so does a careful citizen, which takes no pack. On the way
 home it strikes nothing unless a walk home got nowhere (`stalled` above 0)
@@ -458,7 +461,13 @@ with a monster in reach: then the monster is in the way, and it strikes it
 through before the lift. Otherwise it goes for a pack of its range within 12
 tiles, then for a farther pack or a den only while its margin leaves time to
 walk there and back, since a `walk_to` goes all the way before the program
-decides again. Ahead of the packs, and behind only staying alive, turning
+decides again. It counts the walk round walls and water (`way_pack` and
+`way_den`), twice, on top of `way_home`. It steps out of a blow coming, but
+not out of a third in a row with no blow of its own between them while a
+monster is in reach: then it stands and strikes, so a pack whose monsters
+take turns at it, or one that keeps its tile while the citizen steps out of
+reach and back, is fought rather than danced at (`dodged` in its memory).
+Ahead of the packs, and behind only staying alive, turning
 back and the fight in hand, it picks up a drop within a step, walks to one of
 its own within 15 tiles, then to one of another's it may carry home or keep.
 Two walks in a row that got nowhere (`stalled`) leave the drop to the rules
@@ -466,8 +475,10 @@ below for a while. So does a third walk to the same drop with no pick-up and
 no blow struck since the first, as when a monster beside the drop strikes
 each time it gets close and it steps out: it counts those walks in its
 memory (`tries`, at `tried_x` and `tried_y`) and goes back for the drop
-after its next blow or pick-up. With a full bag (`haul >= 4`) it walks home;
-the walk ends on the ramp, where the bag is banked, and it goes out again.
+after its next blow or pick-up. With a full bag (`haul >= 4`) it walks home,
+ahead of the work by a flag on a tile, which has no room for its drops; the
+walk ends on the ramp, where the bag is banked, and it goes out again, back
+to its flag if it has one, where the 100 ticks start again.
 Within 6 tiles of a den it is waiting for, it stands. With no pack or den of
 its range left it walks home and stands its place at the rail (`man`), and
 goes out again when one comes up. It never walks about. Nothing on a landing

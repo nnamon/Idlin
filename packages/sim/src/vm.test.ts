@@ -118,6 +118,8 @@ describe("the system call table", () => {
       "72 flag_pack_distance sensor 1",
       "73 flag_pack_x sensor 1",
       "74 flag_pack_y sensor 1",
+      "75 way_pack sensor 1",
+      "76 way_den sensor 1",
     ]);
   });
 

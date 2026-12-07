@@ -278,22 +278,24 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // City seed 10, one citizen. On the tick "turn back" first takes charge
-  // (5,437) it is on the landing's ground, and four monsters that never move
+  // City seed 8, one citizen. On the tick "turn back" first takes charge
+  // (5,201) it is on the landing's ground, and four monsters that never move
   // or strike are put on the four tiles round it, so walk_to(hold) finds no
-  // way out until it kills one. Seed 16 did this until citizens stood posts
+  // way out until it kills one. Seed 10 did this until Deckhand's changes
+  // for #631 and #646 moved its landing's fights. Seed 16 did this until
+  // citizens stood posts
   // aboard (#595): since then it has gone home at the sighting and stands its
   // post when "turn back" would fire. Seed 6 did it until citizens picked up
   // drops (#601): since then only three of the four tiles take a post. Of the
-  // first 60 seeds, 7, 10, 12, 15, 20, 21, 23, 30, 32, 38, 43 and 45 have all
-  // four tiles and cut through; of those, 15, 20, 21 and 45 also get home
-  // without the cut, so they show nothing. Seed 155 had 27 citizens at a den with its pack on
+  // first 60 seeds, 8, 12, 13, 34, 35 and 60 have all four tiles and cut
+  // through; of those, 35 also gets home without the cut, so it shows
+  // nothing. Seed 155 had 27 citizens at a den with its pack on
   // every way out, until dens let their packs out away from citizens (#470)
   // and nothing barred them there any more.
   const DECKHAND = botSources().deckhand as string;
   const CUT =
-    /when lift_eta[^\n]*stalled > 0[^"]*"cut a way home" ->\n {2}attack\(threat_x, threat_y\)\n/;
-  const walledIn = (deckhand: string, seed = 10) => {
+    /when lift_eta[^\n]*stalled > 0[^"]*"cut a way home" ->\n {2}[^\n]*attack\(threat_x, threat_y\)\n/;
+  const walledIn = (deckhand: string, seed = 8) => {
     const programs = {
       ...CONTENT,
       ...compileBots({ deckhand }, placeConstants(deckMap(1))),
@@ -346,7 +348,7 @@ describe("the walk home at the default margin", () => {
   it("gets a citizen whose way home monsters bar aboard before lift-off, by cutting through", () => {
     expect(DECKHAND).toMatch(CUT);
     expect(walledIn(DECKHAND)).toEqual({
-      walled: 5437,
+      walled: 5201,
       onGround: true,
       posts: 4,
       cut: true,
@@ -355,7 +357,7 @@ describe("the walk home at the default margin", () => {
     // Without "cut a way home" it stands there on "turn back" and is hauled
     // aboard stripped, so the four do bar its way.
     expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
-      walled: 5437,
+      walled: 5201,
       onGround: true,
       posts: 4,
       cut: false,

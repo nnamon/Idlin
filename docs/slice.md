@@ -1703,9 +1703,12 @@ back), `world.ts` (no step onto a tile beside an enemy) and `packs.ts`
   cannot stand on, someone in its way, or a diagonal past a wall's corner
   stops it there and loses the rest. A body that moves stops walking; one
   winding up takes its blow with it, aimed the same way from where it lands.
-  Its own next step puts what is under a tile back to 0. A blow's targets
-  are all hit before any is knocked back, so nobody is hit twice by one
-  blow.
+  Its own next step puts what is under a tile back to 0. Every blow that
+  lands in a tick lands before anyone is knocked back, so nobody is hit
+  twice by one blow and none slides out from under another blow of the
+  same tick, its own included; the pushes follow in the order the blows
+  were struck. An arrow is the exception: arrows fly before the blows
+  land, and one that hits pushes its target there and then.
 - The flask's drink gives back `life * 40 / 100`, rounded down, up to full,
   and is refused at full life. A drink comes back at the 20th kill counted
   while one is missing; a kill with the flask full counts for nothing.
@@ -2403,7 +2406,8 @@ points below.
   pack in that range anywhere; the nearest den in that range with packs
   still inside, to wait there until a pack in range comes up somewhere
   (those two only while its margin leaves time to walk there and back,
-  about 8 ticks a tile, since a `walk_to` goes all the way); the
+  the walk round walls and water counted twice, since a `walk_to` goes all
+  the way); the
   nearest thing it can still use anywhere; and with none of those left,
   home, where it banks and waits in the yard until one of them appears
   again. Deckhand, the newcomer's, does exactly that, and its `over` is 10.
@@ -2420,10 +2424,10 @@ points below.
   when node_distance(take) <= 12 as "what is here" ->
     walk_to(node_x(take), node_y(take))
   when pack_distance(-9) < 9999 and
-    lift_eta > margin * 10 + way_home + 8 * pack_distance(-9) as "to a pack" ->
+    lift_eta > margin * 10 + way_home + 2 * way_pack(-9) as "to a pack" ->
     walk_to(pack_x(-9), pack_y(-9))
   when den_distance(-9) < 9999 and
-    lift_eta > margin * 10 + way_home + 8 * den_distance(-9) as "to a den" ->
+    lift_eta > margin * 10 + way_home + 2 * way_den(-9) as "to a den" ->
     walk_to(den_x(-9), den_y(-9))
   when node_distance(take) < 9999 as "to what is left" ->
     walk_to(node_x(take), node_y(take))
@@ -2435,7 +2439,9 @@ points below.
   siege a rule above the pack rules takes the swarm `siege_distance` finds
   (below), so a citizen at the wall goes to the darkest or weakest arc of
   its side.
-- **Rules every preset has above its own:** step out of a blow; drink (a
+- **Rules every preset has above its own:** step out of a blow, but not
+  of a third in a row with none of its own struck while a monster is in
+  reach; drink (a
   flask of 3 drinks, each 40% of life, one back for every 20 kills, full
   again aboard or in the bubble); go home at the sighting if the chatter is
   away; turn back when `front_eta < margin * 10 + way_home` or when

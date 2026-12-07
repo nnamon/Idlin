@@ -571,6 +571,22 @@ export const SYSCALLS: readonly Syscall[] = [
     about:
       "The row of the monster flag_pack_distance(n) finds, or this actor's own if there is none.",
   },
+  {
+    id: 75,
+    name: "way_pack",
+    kind: "sensor",
+    args: 1,
+    about:
+      "Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way.",
+  },
+  {
+    id: 76,
+    name: "way_den",
+    kind: "sensor",
+    args: 1,
+    about:
+      "Ticks the walk to the den den_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.",
+  },
 ];
 
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

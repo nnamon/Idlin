@@ -623,17 +623,18 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
   });
 
   it("gives a drop up after three walks to it with no pick-up and no blow struck", () => {
-    // City seed 152, one chatter: from tick 2,324 its drop lies at (-11,-8).
-    // The walk there stops at (-11,-11), two tiles in a line from a monster
-    // at (-13,-11), whose blow is already coming; "step out" takes it back to
-    // (-10,-11) and the walk starts again. Each walk moves, so `stalled` never
-    // counts. Without the `tries` limit on the drop rules it went back and
-    // forth for 870 ticks, 88 walks. (Seed 20 did this until posts aboard
-    // (#595) moved its landing's timings.) A chase is a run of drop-walk
-    // decisions, each within 50 ticks of the last, with no pick-up between.
-    // The chatter joins as scripts/chase-count.ts joins its first, since the
-    // name changes the run.
-    const world = createCity(152, shippedPrograms(), {});
+    // City seed 87, one chatter: from tick 3,736 its drop lies at (21,-10),
+    // and an elite three rows up at (15,-10) keeps pace with it a tile at a
+    // time. Each walk to the drop ends after one step; the third starts at
+    // tick 3,746, and at 3,751 it gives the drop up. Each walk moves,
+    // so `stalled` never counts. (Seed 152, where a citizen stepped out of a
+    // blow and walked back for 870 ticks, stopped doing it once `step_clear`
+    // took a tile it can strike back from (#631); seed 20 did it until posts
+    // aboard (#595) moved its landing's timings.) A chase is a run of
+    // drop-walk decisions, each within 50 ticks of the last, with no pick-up
+    // between. The chatter joins as scripts/chase-count.ts joins its first,
+    // since the name changes the run.
+    const world = createCity(87, shippedPrograms(), {});
     step(world, [{ type: "join", account: "1000", name: "chatter_0", role: "viewer" }]);
     const me = world.actors[0] as Actor;
     const rules = world.programs.deckhand?.rules ?? [];

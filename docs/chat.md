@@ -261,7 +261,7 @@ winning rule's condition or action reads `flagged`, `flag`, `flag_age`,
 `flag_down` or a `flag_pack_*` sensor, or when a rule above the winner read
 one of them and its condition did not hold: the program looked at its flag
 and found nothing to do, as the shipped program does when no pack of its
-range has stood by its flag for 10 seconds and it goes after packs
+range has stood by its flag for 10 seconds after it got there and it goes after packs
 elsewhere. Either way the flag is drawn solid. It is held, drawn as an
 outline with the winner's label, only when the winning rule sits above every
 rule that reads the flag. The bit is stored on the citizen and the viewer

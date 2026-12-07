@@ -5,12 +5,13 @@
 // tick the order is applied, so a replay of the log resolves them the same way.
 
 import { type Atlas, tileAt, walkable } from "./atlas.ts";
-import { LIFT_TICKS, landed, liftAt, SIGHTING, siegeAt } from "./cycle.ts";
+import { LIFT_TICKS, landed, liftAt, rampDown, SIGHTING, siegeAt } from "./cycle.ts";
 import { fieldTo, stepsTo } from "./field.ts";
 import { setPath } from "./grid.ts";
 import { isInt32, stringInts } from "./hash.ts";
 import { ACCOUNT } from "./inputs.ts";
 import type { Point } from "./map.ts";
+import { headOf, onDeck } from "./posts.ts";
 import { SYSCALLS } from "./syscalls.ts";
 import { OP, operandsOf, type Program } from "./vm.ts";
 import { type Actor, ADVENTURER, homeOf, mending, stepTicks, type World } from "./world.ts";
@@ -479,16 +480,44 @@ export function liftEta(world: World): number {
   return Math.min(NOT_SIGHTED - 1, left);
 }
 
-/** Ticks the walk home (`homeOf`) takes the actor from where it stands, as `way_home` reads it. */
-export function wayHome(world: World, actor: Actor): number {
-  const { atlas } = world;
-  const home = homeOf(world);
+/**
+ * Ticks the walk to `to` takes the actor from where it stands, over the
+ * ground with people left out, at its own step: NO_WAY if there is no way.
+ */
+export function wayTicks(world: World, actor: Actor, to: Point): number {
+  const { atlas, cycle } = world;
+  // While the legs plant and the ramp is up there is no way off the deck
+  // yet. A walk from the deck to the ground goes by the muster at the ramp's
+  // head (posts.ts, `musterAt`), so it counts the walk there and the straight
+  // line on from the head.
+  if (
+    cycle &&
+    landed(cycle, world.tick) &&
+    !rampDown(cycle, world.tick) &&
+    onDeck(world, actor.x, actor.y) &&
+    !onDeck(world, to.x, to.y)
+  ) {
+    const head = headOf(cycle);
+    const toHead = stepsTo(
+      world,
+      fieldTo(world, tileAt(atlas, head.x, head.y)),
+      tileAt(atlas, actor.x, actor.y),
+    );
+    if (toHead < 0) return NO_WAY;
+    const line = Math.max(Math.abs(to.x - head.x), Math.abs(to.y - head.y));
+    return Math.min(NO_WAY, (toHead + line) * stepTicks(world, actor));
+  }
   const steps = stepsTo(
     world,
-    fieldTo(world, tileAt(atlas, home.x, home.y)),
+    fieldTo(world, tileAt(atlas, to.x, to.y)),
     tileAt(atlas, actor.x, actor.y),
   );
   return steps < 0 ? NO_WAY : Math.min(NO_WAY, steps * stepTicks(world, actor));
+}
+
+/** Ticks the walk home (`homeOf`) takes the actor from where it stands, as `way_home` reads it. */
+export function wayHome(world: World, actor: Actor): number {
+  return wayTicks(world, actor, homeOf(world));
 }
 
 /**

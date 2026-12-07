@@ -24,20 +24,32 @@ param over = 10 from 0 to 30
 param aid = 9 from 0 to 20
 param ramp = board of board, guard
 
-when danger_here > 0 as "step out" -> step_clear
-when hp * 3 < max_hp and flask > 0 as "drink" -> drink
 # A blade's or a maul's blow takes in every tile up to its reach, a diagonal
-# step counting one, so "cut a way home" and "strike" also hit a monster in
-# that square, as they must to strike from where a citizen stands off it, two
-# steps from it. `threat_distance` counts a diagonal step as two, and a
-# spear's or a bow's line reaches only along it (docs/tactics.md).
+# step counting one, so "step out", "cut a way home" and "strike" also count
+# a monster in that square, as they must to strike from where a citizen
+# stands off it, two steps from it. `threat_distance` counts a diagonal step
+# as two, and a spear's or a bow's line reaches only along it
+# (docs/tactics.md).
+# It steps out of a blow coming, but not of a third in a row with no blow of
+# its own between them and a monster in reach: then it stands and strikes,
+# below. A pack whose monsters take turns at a citizen, or one that keeps its
+# tile while the citizen steps out of reach and back, has a blow coming
+# every time the citizen could strike, and it would go back and forth at
+# them and never strike (#631). `dodged` counts the blows stepped out of
+# since its last.
+when danger_here > 0 and (dodged < 2 or not (threat_distance <= weapon_reach or
+  weapon_reach < 4 and threat_distance < 9999 and
+  threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
+  threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach)) as "step out" ->
+  set dodged = dodged + 1; step_clear
+when hp * 3 < max_hp and flask > 0 as "drink" -> drink
 # A walk home that got nowhere with a monster in reach: one blocks the way,
 # and out on a landing nobody passes beside it.
 when lift_eta < margin * 10 + way_home and stalled > 0 and
   (threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach) as "cut a way home" ->
-  attack(threat_x, threat_y)
+  set dodged = 0; attack(threat_x, threat_y)
 # Home and on the deck, it takes its place aboard (docs/tactics.md, `man`).
 when lift_eta < margin * 10 + way_home and aboard as "home for the march" -> man
 when lift_eta < margin * 10 + way_home as "turn back" -> walk_to(hold)
@@ -45,7 +57,7 @@ when stance == careful and threat_distance <= 4 as "keep clear" -> flee(threat_x
 when threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach as "strike" ->
-  set tries = 0; attack(threat_x, threat_y)
+  set tries = 0; set dodged = 0; attack(threat_x, threat_y)
 when stance == fight and threat_distance <= 12 as "go at it" -> step_to(threat_x, threat_y)
 
 # Drops come ahead of everything but staying alive, turning back and the
@@ -77,46 +89,55 @@ when flagged == 3 as "called home" -> walk_to(hold)
 when flag_down as "to them" -> walk_to(flag)
 when flagged == 2 and distance(flag) > 6 as "to the flag" -> walk_to(flag)
 when flagged == 2 as "stay by them" -> walk_to(flag)
+# A full bag goes home, ahead of the work by a flag on a tile, which has no
+# room for its drops. The walk crosses the ramp, where the bag is banked and
+# the walk ends, so it decides again there and goes back out, to its flag if
+# it has one (`quiet` below).
+when haul >= 4 as "bank" -> set quiet = 0; walk_to(hold)
 # A flag on a tile is a place to work (docs/chat.md, section 3.2). The
 # citizen goes for the packs of its range standing within 12 tiles of the
 # flag, the one nearest the flag first, and from each kill to the next one
-# there without going back to the flag. With none there it goes to the flag
-# and stands, and from 100 ticks after it first found none the rules below
-# have it while a pack or den of its range is left anywhere, until a pack
-# comes up by the flag. With none left anywhere, as in transit, where the
-# flag is a station or post on the deck, it keeps to the flag; so does a
-# careful citizen, which takes no pack. `quiet` is the flag's age plus 1 when
-# it first found none, 0 while it works, and `quiet_at` is where the flag
-# stood then, so a flag planted again starts the count afresh.
+# there without going back to the flag. With none there it goes to the flag,
+# whatever ends a walk on the way, and stands. From 100 ticks after it got
+# there the rules below have it while a pack or den of its range is left
+# anywhere, until a pack comes up by the flag. With none left anywhere, as
+# in transit, where the flag is a station or post on the deck, it keeps to
+# the flag; so does a careful citizen, which takes no pack. `quiet` is the
+# flag's age plus 1 when it got within 6 tiles of the flag with none there,
+# or as near as two walks that got nowhere took it, and 0 while it works or
+# is on its way. `quiet_at` is where the flag stood then, so a flag planted
+# again starts the count afresh.
 when flagged == 1 and stance != careful and flag_pack_distance(-9) <= 12 as "by the flag" ->
   set quiet = 0; walk_to(flag_pack_x(-9), flag_pack_y(-9))
-when flagged == 1 and
+when flagged == 1 and distance(flag) > 6 and stalled < 2 and
   (quiet == 0 or flag_age < quiet or quiet_at != flag_x * 4096 + flag_y) as "to the flag" ->
-  set quiet = flag_age + 1; set quiet_at = flag_x * 4096 + flag_y; walk_to(flag)
+  set quiet = 0; walk_to(flag)
+when flagged == 1 and
+  (quiet == 0 or flag_age < quiet or quiet_at != flag_x * 4096 + flag_y) as "at the flag" ->
+  set quiet = flag_age + 1; set quiet_at = flag_x * 4096 + flag_y; wait(20)
 when flagged == 1 and (flag_age < quiet + 100 or stance == careful or
-  pack_distance(-9) == 9999 and den_distance(-9) == 9999) and distance(flag) > 6 as "to the flag" ->
+  pack_distance(-9) == 9999 and den_distance(-9) == 9999) and distance(flag) > 6 and
+  stalled < 2 as "to the flag" ->
   walk_to(flag)
 when flagged == 1 and (flag_age < quiet + 100 or stance == careful or
   pack_distance(-9) == 9999 and den_distance(-9) == 9999) as "at the flag" -> wait(20)
 
-# A full bag goes home. The walk crosses the ramp, where the bag is banked
-# and the walk ends, so it decides again there and goes back out.
-when haul >= 4 as "bank" -> walk_to(hold)
-
 # The packs of its range, and the dens that hold more. A careful citizen
 # leaves them be. A walk_to goes all the way before it decides again, so a
 # far pack or den is left alone unless its margin leaves time to walk there
-# and back, about 8 ticks a tile.
+# and back: the walk there round walls and water (`way_pack`, `way_den`) and
+# the way home from there, which is no longer than the walk back and
+# `way_home` from here.
 when stance != careful and pack_distance(-9) <= 12 as "a pack here" ->
   walk_to(pack_x(-9), pack_y(-9))
 when stance != careful and pack_distance(-9) < 9999 and
-  lift_eta > margin * 10 + way_home + 8 * pack_distance(-9) as "to a pack" ->
+  lift_eta > margin * 10 + way_home + 2 * way_pack(-9) as "to a pack" ->
   walk_to(pack_x(-9), pack_y(-9))
 # At a den it waits off the mouth for the next pack out, which is the one
 # stand on a landing with nothing in sight.
 when stance != careful and den_distance(-9) <= 6 as "at the den" -> wait(20)
 when stance != careful and den_distance(-9) < 9999 and
-  lift_eta > margin * 10 + way_home + 8 * den_distance(-9) as "to a den" ->
+  lift_eta > margin * 10 + way_home + 2 * way_den(-9) as "to a den" ->
   walk_to(den_x(-9), den_y(-9))
 # With nothing left to go for it goes home and takes its place aboard (`man`):
 # its post in transit, the rail on a landing. It goes out again when a pack

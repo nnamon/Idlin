@@ -49,23 +49,25 @@ describe("a full deck through a cycle and a landing's packs", () => {
   // a monster, it goes to the nearest tile with room, or failing that to the
   // nearest that fewer than two stop on (#617). Where it cannot, it waits there
   // until a monster falls or moves. On city seeds 1 to 20 at both margins that
-  // is 10 of the 40 runs. The longest such pile is on seed 12, 36 ticks from
-  // tick 3,325 at both margins; on seed 13 at margin 0 it is four on one tile.
+  // is 11 of the 40 runs. The longest such pile is on seed 16, 23 ticks from
+  // tick 4,517 at both margins; on seed 8 at the default margin it is four on
+  // one tile.
   //
-  // The gate runs city seeds 4 and 12, which have such piles. Under
+  // The gate runs city seeds 8 and 16, which have such piles. Under
   // IDLIN_LONG=1 it runs seeds 1 to 20.
-  const PINNED = 12;
-  const seeds = LONG ? Array.from({ length: 20 }, (_, i) => i + 1) : [4, PINNED];
+  const PINNED = 16;
+  const seeds = LONG ? Array.from({ length: 20 }, (_, i) => i + 1) : [8, PINNED];
   // Through the transit, the landing, the lift and 600 ticks into the next
   // landing.
   const END = CYCLE_TICKS + LEGS_PLANT + 600;
   // The most ticks three or more may stand on one tile with no walk left.
   const LONGEST = 40;
   // Before the sighting lift_eta reads 9999, and Deckhand compares it with
-  // margin * 10 + way_home (+ 8 tiles' walk to a pack or den). That comes out
-  // the same at either margin unless a citizen has no way home (way_home
-  // 9999) or one over 8,800 ticks long. On city seeds 1 to 20 none has, so
-  // the citizens make the same moves at either margin until then. One run at
+  // margin * 10 + way_home (+ twice the walk to a pack or den). That comes out
+  // the same at either margin unless those walks come to over 8,800 ticks
+  // without being 9999 (no way), which would take walks of hundreds of tiles
+  // on a landing of 80 by 45, so the citizens make the same moves at either
+  // margin until then. One run at
   // the default margin goes to the sighting, in parts so that no one test
   // holds the whole landing, and each margin carries on from a snapshot of it
   // there, margin 0 by setting the param on every citizen.
@@ -81,7 +83,8 @@ describe("a full deck through a cycle and a landing's packs", () => {
     // up with a walk left, most of them behind a monster on their next tile,
     // queue two to a tile and make way for each other (#472), but now and
     // then three or four are on one tile not stepping. This keeps that from
-    // getting worse unseen. On city seed 12 it is 5 at both margins.
+    // getting worse unseen. On city seed 16 it is 5 at the default
+    // margin and 4 at margin 0.
     waiting: number;
     /** Tiles with more than two citizens with no walk left on the last tick, and the tick each began. */
     piled: Map<number, number>;
@@ -185,10 +188,10 @@ describe("a full deck through a cycle and a landing's packs", () => {
         if (seed !== PINNED) return;
         expect({ most: c.most, worst: c.worst, longest: c.longest }).toEqual({
           most: 3,
-          worst: 3325,
-          longest: 36,
+          worst: 4517,
+          longest: 23,
         });
-        expect(c.waiting).toBe(5);
+        expect(c.waiting).toBe(margin === "" ? 5 : 4);
       },
     );
   });

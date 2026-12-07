@@ -9,9 +9,20 @@ import { walkable } from "./atlas.ts";
 import { LEGS_PLANT, RAMP_DOWN } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
 import { putAt } from "./grid.ts";
+import { slotsOf } from "./haul.ts";
 import { type Point, placeConstants } from "./map.ts";
-import { FLAG_CITIZEN, FLAG_NONE, FLAG_TILE, firstFlagRule } from "./orders.ts";
-import { inPocket, NO_PACK } from "./packs.ts";
+import {
+  FLAG_CITIZEN,
+  FLAG_NONE,
+  FLAG_TILE,
+  firstFlagRule,
+  liftEta,
+  NO_WAY,
+  NOT_SIGHTED,
+  wayHome,
+  wayTicks,
+} from "./orders.ts";
+import { blowCountsAt, inPocket, NO_PACK, packNear, pocketsAt, standsOff } from "./packs.ts";
 import { compileBots } from "./tactics.ts";
 import { botSources, shippedPrograms } from "./testing.ts";
 import type { Program } from "./vm.ts";
@@ -22,6 +33,8 @@ import {
   armsOf,
   createCity,
   step,
+  strikesFrom,
+  tooClose,
   type World,
   type WorldEvent,
 } from "./world.ts";
@@ -73,7 +86,7 @@ function keepOnly(world: World, packs: readonly number[]): void {
 /** Stands the citizen at `at` with nothing under way and its memory clear, as a test may. */
 function standAt(world: World, me: Actor, at: Point, program = me.program): void {
   putAt(world, me, at.x, at.y);
-  Object.assign(me, { path: [], moveTicksLeft: 0, wait: 0, rule: -1, program });
+  Object.assign(me, { path: [], moveTicksLeft: 0, wait: 0, rule: -1, stalled: 0, program });
   me.memory = me.memory.map(() => 0);
 }
 
@@ -249,7 +262,8 @@ describe("Deckhand at a flag on a tile (#597)", () => {
     const made = decisions(world, me, run(world, 300, leaves));
     const start = made[0]?.tick as number;
     const left = made.find((d) => !FLAG_RETURNS.has(d.rule));
-    expect(made[0]?.rule).toBe("to the flag");
+    // It stands at the flag already, so the count starts at once.
+    expect(made[0]?.rule).toBe("at the flag");
     expect(left?.rule).toBe("to a pack");
     // Stood at the flag 100 ticks from the first decision, and a wait more at most.
     expect((left?.tick as number) - start).toBeGreaterThanOrEqual(100);
@@ -356,6 +370,189 @@ describe("flag_pack_distance, flag_pack_x and flag_pack_y", () => {
     const events = run(world, 20);
     expect(events.filter((e) => e.type === "fault" && e.actor === me.id)).toEqual([]);
     expect(decisions(world, me, events).every((d) => d.rule === "calm")).toBe(true);
+  });
+});
+
+/** The rules that send a citizen after packs and dens away from its flag. */
+const PACK_RULES = new Set(["a pack here", "to a pack", "at the den", "to a den", "nothing left"]);
+
+/** A full bag: 40 salvage of its own, four stacks of 10. */
+const fill = (me: Actor): void => {
+  me.haul = [0, 1, 2, 3].map(() => ({ kind: "salvage", owner: me.id, item: null, count: 10 }));
+};
+
+describe("Deckhand on its way to a far flag, and with a full bag by it (#646)", () => {
+  it("walks on to a far flag after something ends its walk there more than 100 ticks on", () => {
+    const { world, me } = landing();
+    // The pack nearest the citizen, and a flag 50 or more steps off with none of that pack within 25.
+    const near = [...packsOf(world)].sort(
+      (p, q) => nearest(p[1], me) - nearest(q[1], me) || p[0] - q[0],
+    )[0] as [number, Actor[]];
+    keepOnly(world, [near[0]]);
+    const { atlas } = world;
+    let flag: Point | undefined;
+    for (let y = atlas.top; y < atlas.top + atlas.height && !flag; y++)
+      for (let x = atlas.left; x < atlas.left + atlas.width && !flag; x++) {
+        const at = { x, y };
+        if (!walkable(atlas, x, y) || aboard(atlas, x, y) || steps(me, at) < 50) continue;
+        if (nearest(near[1], at) < 25 || wayTicks(world, me, at) >= NO_WAY) continue;
+        flag = at;
+      }
+    expect(flag).toBeDefined();
+    const at = flag as Point;
+    standAt(world, me, me);
+    plant(world, me, at);
+    const first = decisions(world, me, run(world, 150));
+    expect(first[0]?.rule).toBe("to the flag");
+    expect(steps(me, at)).toBeGreaterThan(6);
+    // Something ends the walk, as a blow or a drop would.
+    me.path = [];
+    const made = decisions(
+      world,
+      me,
+      run(world, 3000, () => steps(me, at) <= 6),
+    );
+    expect(made[0]?.rule).toBe("to the flag");
+    expect(made.filter((d) => PACK_RULES.has(d.rule))).toEqual([]);
+    expect(steps(me, at)).toBeLessThanOrEqual(6);
+  });
+
+  it("banks a full bag ahead of the pack by its flag", () => {
+    const { world, me } = landing();
+    const { mouth, pack } = denWithPackAt(world, 10);
+    keepOnly(world, [pack]);
+    standAt(world, me, mouth);
+    plant(world, me, mouth);
+    fill(me);
+    const events = run(world, 3000, () => slotsOf(me.haul) === 0);
+    expect(slotsOf(me.haul)).toBe(0);
+    const banked = events.find((e) => e.type === "bank" && e.actor === me.id)?.tick as number;
+    const made = decisions(world, me, events).filter((d) => d.tick < banked);
+    expect(made[0]?.rule).toBe("bank");
+    expect(made.some((d) => d.rule === "by the flag")).toBe(false);
+  });
+
+  it("banks a full bag at its flag, and comes back to the flag after", () => {
+    const { world, me } = landing();
+    const { mouth } = denWithPackAt(world, 10);
+    keepOnly(world, [farPack(world, mouth)]);
+    standAt(world, me, mouth);
+    plant(world, me, mouth);
+    // There, with nothing by the flag: the count has started.
+    const there = decisions(world, me, run(world, 30));
+    expect(there[0]?.rule).toBe("at the flag");
+    fill(me);
+    const trip = run(world, 3000, () => slotsOf(me.haul) === 0);
+    expect(slotsOf(me.haul)).toBe(0);
+    expect(decisions(world, me, trip)[0]?.rule).toBe("bank");
+    const banked = trip.find((e) => e.type === "bank" && e.actor === me.id)?.tick as number;
+    // However long the trip took, it goes back to the flag, and the flag's 100 ticks start again there.
+    const back = decisions(world, me, [
+      ...trip,
+      ...run(world, 3000, () => steps(me, mouth) <= 6),
+    ]).filter((d) => d.tick >= banked);
+    expect(back[0]?.rule).toBe("to the flag");
+    expect(back.filter((d) => PACK_RULES.has(d.rule))).toEqual([]);
+    expect(steps(me, mouth)).toBeLessThanOrEqual(6);
+  });
+});
+
+/** The packs of the citizen's range, from its Arms less 9 to its Arms plus its `over` of 10. */
+const ofRange = (world: World, me: Actor): [number, Actor[]][] =>
+  [...packsOf(world)].filter(([, ms]) =>
+    ms.every((m) => m.level >= armsOf(me) - 9 && m.level <= armsOf(me) + 10),
+  );
+
+/** Where the citizen stands off one of a pack's monsters on its line, two steps out, striking it from there. */
+function onTheLine(world: World, me: Actor): { pack: number; at: Point } {
+  for (const [pack, members] of ofRange(world, me))
+    for (const m of members)
+      for (const [dx, dy] of [
+        [2, 0],
+        [-2, 0],
+        [0, 2],
+        [0, -2],
+      ] as const) {
+        const at = { x: m.x + dx, y: m.y + dy };
+        const { atlas } = world;
+        if (!walkable(atlas, at.x, at.y) || !walkable(atlas, m.x + dx / 2, m.y + dy / 2)) continue;
+        if (aboard(atlas, at.x, at.y) || !standsOff(world, at.x, at.y)) continue;
+        if (members.some((o) => o !== m && wakeOf([o], at) <= 2)) continue;
+        if (tooClose(world, me, at.x, at.y) || !strikesFrom(world, me, at, m)) continue;
+        if (!blowCountsAt(world, pocketsAt(world, at.x, at.y), m)) continue;
+        return { pack, at };
+      }
+  throw new Error("no tile on a monster's line");
+}
+
+/** Memory slots are numbered in the order Deckhand's rules first set them: `dodged` first. */
+const DODGED = 0;
+
+/**
+ * Stands the citizen on a monster's line and holds it there until that
+ * pack's blow is coming at it, then lets it decide once, having stepped out
+ * of `dodged` blows since its last. Returns that decision's rule.
+ */
+function decideUnderBlow(dodged: number): string {
+  const { world, me } = landing();
+  const { pack, at } = onTheLine(world, me);
+  keepOnly(world, [pack]);
+  standAt(world, me, at);
+  // Held by a long wait under a rule, which is not mending, so the pack goes for it.
+  Object.assign(me, { wait: 10_000, rule: 0 });
+  run(world, 200, () => world.marks.some((m) => m.x === me.x && m.y === me.y));
+  expect(world.marks.some((m) => m.x === me.x && m.y === me.y)).toBe(true);
+  me.memory[DODGED] = dodged;
+  me.wait = 0;
+  return decisions(world, me, run(world, 1))[0]?.rule ?? "";
+}
+
+describe("Deckhand under a pack's blows (#631)", () => {
+  it("steps out of a blow, but stands and strikes at the third in a row with none of its own", () => {
+    expect(decideUnderBlow(0)).toBe("step out");
+    expect(decideUnderBlow(1)).toBe("step out");
+    expect(decideUnderBlow(2)).toBe("strike");
+  });
+});
+
+describe("Deckhand's walk to a far pack (#631)", () => {
+  it("leaves alone a pack whose straight line its margin has time for but whose walk it has not", () => {
+    // Of the packs of its range more than 12 steps off, the one whose walk
+    // goes furthest past its straight line, from where the citizen stands.
+    const base = landing();
+    const from = { x: base.me.x, y: base.me.y };
+    standAt(base.world, base.me, from);
+    const picked = ofRange(base.world, base.me)
+      .map(([id, ms]) => {
+        const m = [...ms].sort(
+          (p, q) => steps(p, from) - steps(q, from) || p.id - q.id,
+        )[0] as Actor;
+        const walk = wayTicks(base.world, base.me, m) / 4;
+        return { id, d: steps(m, from), extra: walk - steps(m, from) };
+      })
+      .filter((p) => p.d > 12 && p.extra < NO_WAY / 4)
+      .sort((p, q) => q.extra - p.extra || p.id - q.id)[0];
+    expect(picked?.extra).toBeGreaterThanOrEqual(5);
+    const pack = picked?.id as number;
+    // A decision after the sighting, with `margin` set so the straight line fits and the walk does not.
+    const decide = (margin: (eta: number, home: number, line: number) => number): string => {
+      const { world, me } = landing();
+      keepOnly(world, [pack]);
+      standAt(world, me, from);
+      me.wait = 100_000;
+      while (liftEta(world) >= NOT_SIGHTED) step(world);
+      expect([me.x, me.y]).toEqual([from.x, from.y]);
+      const m = packNear(world, me, -9) as Actor;
+      const eta = liftEta(world) - 1;
+      const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
+      me.params[index] = margin(eta, wayHome(world, me), 8 * steps(me, m));
+      Object.assign(me, { wait: 0, rule: -1, path: [] });
+      return decisions(world, me, run(world, 1))[0]?.rule ?? "";
+    };
+    expect(decide(() => 0)).toBe("to a pack");
+    expect(decide((eta, home, line) => Math.floor((eta - home - line - 1) / 10))).not.toBe(
+      "to a pack",
+    );
   });
 });
 

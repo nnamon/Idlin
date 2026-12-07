@@ -1628,6 +1628,7 @@ function landAttacks(world: World, events: WorldEvent[]): void {
       marksBy.set(body.id, reaim(world, body));
   };
   const landed = new Set<number>();
+  const pushes: { target: Actor; aim: number; quarters: number; by: number }[] = [];
   // Bodies are knocked back while blows land, so the grid is kept in step with them.
   holdGrid(world);
   try {
@@ -1684,8 +1685,15 @@ function landAttacks(world: World, events: WorldEvent[]): void {
       const along = (t: Actor): number => (t.x - attacker.x) * ax + (t.y - attacker.y) * ay;
       const order = pushed.map((target, i) => ({ target, i, far: along(target) }));
       order.sort((p, q) => q.far - p.far || p.i - q.i);
-      for (const { target } of order) push(target, attacker.aim, quarters, attacker.id);
+      for (const { target } of order)
+        pushes.push({ target, aim: attacker.aim, quarters, by: attacker.id });
     }
+    // Blows that land in one tick all land where their targets stood, and
+    // the knockbacks follow in the order the blows were struck. Pushed one
+    // by one, a body knocked by a blow earlier in the actor list slid out
+    // from under every later blow of the same tick, and with several blades
+    // on one monster the same citizen missed it on every swing.
+    for (const p of pushes) push(p.target, p.aim, p.quarters, p.by);
   } finally {
     releaseGrid(world);
   }

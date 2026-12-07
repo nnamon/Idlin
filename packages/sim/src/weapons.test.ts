@@ -537,11 +537,28 @@ describe("knockback", () => {
     expect(log.some((e) => e.type === "attack" && e.actor === brute.id)).toBe(true);
     expect(world.marks.filter((m) => m.by === brute.id)).toEqual([{ x: 16, y: 13, by: brute.id }]);
     // The brute's wind-up (2, from tick 2) and the spear's (3, from tick 1) end
-    // in tick 4; the spear, first in the update order, lands first and pushes
-    // the brute a tile east, so the brute's blow falls on the empty tile in front of it.
+    // in tick 4. Blows of one tick all land before anyone is pushed, so the
+    // brute's lands on Ash too, and then the spear pushes the brute a tile east.
     log = run(world, 2);
     expect(log.find((e) => e.type === "knock")).toMatchObject({ actor: brute.id, x: 18 });
-    expect(log.some((e) => e.type === "hit" && e.actor === brute.id)).toBe(false);
+    expect(log.some((e) => e.type === "hit" && e.actor === brute.id)).toBe(true);
+  });
+
+  it("a body pushed by one blow is still hit by another that lands in the same tick", () => {
+    // Two spears wind up together on a post at the far end of their reach,
+    // one from the west and one from the northwest. The first in the update
+    // order pushes it a tile east, off the second's line; the second still
+    // hits it where it stood when the blows fell.
+    const world = createWorld(MAP, 1, PROGRAMS, KINDS);
+    step(world, [
+      spawn("Ash", "east", { x: 14, y: 13 }, "spear"),
+      spawn("Bo", "southeast", { x: 14, y: 9 }, "spear"),
+    ]);
+    const [ash, bo] = world.actors as [Actor, Actor];
+    const post = plant(world, 18, 13);
+    const log = run(world, 4);
+    const hitters = log.flatMap((e) => (e.type === "hit" && e.target === post.id ? [e.actor] : []));
+    expect(hitters.sort()).toEqual([ash.id, bo.id].sort());
   });
 
   it("marks of a knocked body's wind-up move with it", () => {
