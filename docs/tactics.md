@@ -295,6 +295,7 @@ and a program that names one does not compile.
 | `boarder_in_reach`   | sensor | 0     | 1 if a blow aimed at the raid target reaches its tile.                                                                                                                                                                                                                                                                                                                                                                                                                               |
 | `down_distance`      | sensor | 0     | Steps to a fallen citizen within aid range (9 tiles if undeclared), the flag first, else the nearest. 9999 with nobody to help.                                                                                                                                                                                                                                                                                                                                                      |
 | `revive`             | action | 0     | Go to clear footing beside the citizen found by down_distance. Kneel there for 40 ticks to get it up. A citizen on the edge of the black can be helped from a clear tile.                                                                                                                                                                                                                                                                                                            |
+| `way_node`           | sensor | 1     | Ticks the walk to the work tile node_distance(kind) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.                                                                                                                                                                                                                                                                                                                                              |
 
 <!-- end generated -->
 
@@ -521,7 +522,8 @@ walk ends on the ramp, where the bag is banked, and it goes out again, back
 to its flag if it has one, where the 100 ticks start again.
 On `fight` it works a pile, seam or unguarded chest within 12 tiles before
 going to a farther pack. Within 6 tiles of a den it is waiting for, it stands.
-With no pack or den to go to, it tries farther work. With nothing left it
+With no pack or den to go to, it tries farther work, again only while its
+margin leaves time to walk there and back (`way_node`). With nothing left it
 walks home and stands at the rail (`man`), then goes out again when there is
 work or a pack to fight.
 

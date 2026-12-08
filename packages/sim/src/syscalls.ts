@@ -653,5 +653,13 @@ export const SYSCALLS: readonly Syscall[] = [
     about:
       "Go to clear footing beside the citizen found by down_distance. Kneel there for 40 ticks to get it up. A citizen on the edge of the black can be helped from a clear tile.",
   },
+  {
+    id: 86,
+    name: "way_node",
+    kind: "sensor",
+    args: 1,
+    about:
+      "Ticks the walk to the work tile node_distance(kind) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.",
+  },
 ];
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

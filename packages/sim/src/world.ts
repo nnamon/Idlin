@@ -2263,7 +2263,21 @@ function runCycle(world: World, events: WorldEvent[]): void {
   }
   if (tick === cycle.start + SIGHTING) {
     delete cycle.rampDeparture;
-    for (const actor of world.actors) delete actor.rampWaitSince;
+    for (const actor of world.actors) {
+      delete actor.rampWaitSince;
+      if (
+        actor.kind !== ADVENTURER ||
+        actor.program !== "deckhand" ||
+        tick - actor.heard < 12_000 ||
+        mending(actor)
+      )
+        continue;
+      // Let an away Deckhand choose a way home as soon as its current step or blow ends.
+      setPath(world, actor, []);
+      actor.blocked = 0;
+      actor.wait = 0;
+      actor.work = null;
+    }
   }
   if (cycle.broke === 0 && tick === breakAt(cycle)) cycle.broke = tick;
   if (cycle.broke > 0 && tick === liftAt(cycle)) liftOff(world, events);

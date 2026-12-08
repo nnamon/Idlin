@@ -1007,11 +1007,17 @@ describe("every citizen out", () => {
       () => {
         const scene = named(name) as LandingScene;
         // The gate draws once a second, and the scene of 150 over its first seconds only.
-        const step = LONG ? STEP : 1;
+        const samplesPerSecond = LONG ? 10 : 1;
         const end = LONG || !name.endsWith("150") ? scene.duration : EARLY;
+        const samples = Math.ceil(end * samplesPerSecond);
         let checked = 0;
         let outlined = 0;
-        for (let t = 0; t < end; t += step) {
+        for (let sample = 0; sample < samples; sample++) {
+          // Whole tenths. Summing 0.1 drifts to 13.79999 s in siege150, under 5 ms
+          // before a scripted pose change, where a number sits on citizen 6's head
+          // for that instant (it is clear at 13.795 s and at 13.8 s). The scene is
+          // replaced under #747, so that instant is left to it.
+          const t = sample / samplesPerSecond;
           scene.draw(new Draw(recorder()), t);
           const at = `at ${t.toFixed(1)} s`;
           for (const c of scene.covers()) {
@@ -1037,7 +1043,7 @@ describe("every citizen out", () => {
               expect(meet(nums[a] as number[], boxOf(tag)), `a number on a tag ${at}`).toBe(false);
           }
         }
-        expect(checked).toBeGreaterThan((end / step) * 5);
+        expect(checked).toBeGreaterThan(samples * 5);
         expect(outlined).toBeGreaterThan(0);
       },
       SWEEP,

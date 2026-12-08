@@ -221,7 +221,8 @@ it.each([15, 150])(
     expect(scene.probe(world.tick / 10).view.T).toBe(TRANSIT_TILE);
     expect(scene.probe(world.tick / 10).raid).toBeUndefined();
   },
-  25000,
+  // The long run draws every tick of the raid, not every fourth.
+  LONG ? 120_000 : 25000,
 );
 
 function idleGunCrew(count: number): World {

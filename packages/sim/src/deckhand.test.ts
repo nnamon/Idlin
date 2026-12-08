@@ -570,6 +570,43 @@ describe("Deckhand's walk to a far pack (#631)", () => {
   });
 });
 
+describe("Deckhand's walk to far work (#738)", () => {
+  it("leaves a far pile or seam alone when its margin has no time to walk there and back", () => {
+    // No packs, and every work site done but one pile or seam more than 12
+    // steps from the deck, so the citizen standing aboard has only that to
+    // go out for.
+    const decide = (margin: (eta: number, home: number) => number): string => {
+      const { world, me } = landing();
+      keepOnly(world, []);
+      const on = landingOf(world);
+      if (!on || !world.plate) throw new Error("missing landing");
+      const sites = workSites(on.landing);
+      const far = sites
+        .map((s, i) => ({ s, i }))
+        // Within its range: Arms plus `over`, 10.
+        .filter(({ s }) => s.kind !== "chest" && s.level <= armsOf(me) + 10 && steps(s, me) > 14)
+        .sort((a, b) => steps(a.s, me) - steps(b.s, me) || a.i - b.i)[0];
+      if (!far) throw new Error("no far pile or seam");
+      me.worked = sites.flatMap((s, i) =>
+        s.kind === "chest" || i === far.i ? [] : [[i, WORK_TRIES]],
+      );
+      world.plate.opened = sites.filter((s) => s.kind === "chest").map((s) => s.chest);
+      expect(aboard(world.atlas, me.x, me.y)).toBe(true);
+      const from = { x: me.x, y: me.y };
+      me.wait = 100_000;
+      while (liftEta(world) >= NOT_SIGHTED) step(world);
+      expect([me.x, me.y]).toEqual([from.x, from.y]);
+      const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
+      me.params[index] = margin(liftEta(world) - 1, wayHome(world, me));
+      Object.assign(me, { wait: 0, rule: -1, path: [], stalled: 0 });
+      return decisions(world, me, run(world, 1))[0]?.rule ?? "";
+    };
+    expect(decide(() => 0)).toBe("to what is left");
+    // Not yet time to go home, but no time for the walk out and back.
+    expect(decide((eta, home) => Math.floor((eta - home - 1) / 10))).toBe("stand a post");
+  });
+});
+
 describe("flags as the city sets down (docs/chat.md, section 3.2)", () => {
   it("a flag on a tile or at home comes down at legs-plant, and one on a citizen stays", () => {
     const world = createCity(1, shippedPrograms(), {});

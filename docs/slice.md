@@ -2438,7 +2438,8 @@ points below.
   when den_distance(-9) < 9999 and
     lift_eta > margin * 10 + way_home + 2 * way_den(-9) as "to a den" ->
     walk_to(den_x(-9), den_y(-9))
-  when node_distance(take) < 9999 as "to what is left" ->
+  when node_distance(take) < 9999 and
+    lift_eta > margin * 10 + way_home + 2 * way_node(take) as "to what is left" ->
     walk_to(node_x(take), node_y(take))
   otherwise as "nothing left" -> go_home
   ```

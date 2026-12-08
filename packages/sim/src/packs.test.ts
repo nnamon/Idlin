@@ -692,6 +692,8 @@ describe("a brute pack's three brutes, at legs-plant", () => {
   // room for them, seeds 1 to 6 had 152 of their 247 brute packs with two
   // brutes under 3 apart, on every landing; now they have 241 and none does.
   const seeds = process.env.IDLIN_LONG === "1" ? 20 : 1;
+  // Twenty seeds of a larger landing take over two minutes on CI.
+  const timeout = seeds > 1 ? 300_000 : 120_000;
   const landings = [
     [1, "small"],
     [1, "medium"],
@@ -701,21 +703,25 @@ describe("a brute pack's three brutes, at legs-plant", () => {
     [2, "large"],
   ] as const;
   for (const [city, size] of landings)
-    it(`stand 3 or more apart, each within 2 of its post, on city ${city}'s ${size} landing`, () => {
-      let packs = 0;
-      const problems: string[] = [];
-      for (const awake of [15, 150] as const)
-        for (let seed = 1; seed <= seeds; seed++) {
-          const tiers = CROWDS[city][awake];
-          const world = crewCity({ seed, city, size, level: CROWDS[city].level, tiers });
-          runTo(world, LEGS_PLANT);
-          const plate = world.plate as NonNullable<World["plate"]>;
-          packs += plate.packs.filter((p) => PACK_KINDS[p.kind] === "brutes").length;
-          problems.push(...bruteSpacing(world).map((p) => `${awake} awake, seed ${seed}: ${p}`));
-        }
-      expect(packs).toBeGreaterThan(seeds);
-      expect(problems).toEqual([]);
-    }, 120_000);
+    it(
+      `stand 3 or more apart, each within 2 of its post, on city ${city}'s ${size} landing`,
+      () => {
+        let packs = 0;
+        const problems: string[] = [];
+        for (const awake of [15, 150] as const)
+          for (let seed = 1; seed <= seeds; seed++) {
+            const tiers = CROWDS[city][awake];
+            const world = crewCity({ seed, city, size, level: CROWDS[city].level, tiers });
+            runTo(world, LEGS_PLANT);
+            const plate = world.plate as NonNullable<World["plate"]>;
+            packs += plate.packs.filter((p) => PACK_KINDS[p.kind] === "brutes").length;
+            problems.push(...bruteSpacing(world).map((p) => `${awake} awake, seed ${seed}: ${p}`));
+          }
+        expect(packs).toBeGreaterThan(seeds);
+        expect(problems).toEqual([]);
+      },
+      timeout,
+    );
 });
 
 /** Takes every laid monster off the plate, so a test can lay out the posts itself. */

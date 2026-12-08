@@ -1290,6 +1290,10 @@ function sense(
       const den = near.den(a);
       return den ? wayTicks(world, actor, den) : NO_WAY;
     }
+    case "way_node": {
+      const side = node(a);
+      return side ? wayTicks(world, actor, side) : NO_WAY;
+    }
     case "den_x":
       return (near.den(a) ?? actor).x;
     case "den_y":

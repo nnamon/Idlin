@@ -11,12 +11,11 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: capture
-  cancel-in-progress: true
-
 jobs:
   capture:
+    concurrency:
+      group: capture-frames
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container: mcr.microsoft.com/playwright:v1.63.0-noble
@@ -38,6 +37,9 @@ jobs:
   # The widths the gate's lettering tests use (lookdev/face-widths.ts), against
   # Chromium's own measureText. The gate has no browser to check them in.
   faces:
+    concurrency:
+      group: capture-faces
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 10
     container: mcr.microsoft.com/playwright:v1.63.0-noble
@@ -52,8 +54,11 @@ jobs:
   # The gate runs a sample of each long sweep (many seeds, a whole game day);
   # this runs them at full size.
   long-tests:
+    concurrency:
+      group: capture-long-tests
+      cancel-in-progress: false
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
         with:

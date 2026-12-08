@@ -148,12 +148,14 @@ when aboard and not flagged and boarder_distance < 9999 as "to a boarder" ->
 
 # The packs of its range, and the dens that hold more. A careful citizen
 # leaves them be. A walk_to goes all the way before it decides again, so a
-# far pack or den is left alone unless its margin leaves time to walk there
-# and back: the walk there round walls and water (`way_pack`, `way_den`) and
+# far pack, den or work tile is left alone unless its margin leaves time to
+# walk there and back: the walk there round walls and water (`way_pack`,
+# `way_den`, `way_node`) and
 # the way home from there, which is no longer than the walk back and
 # `way_home` from here.
 when stance == gather and node_distance(dig) == 0 as "dig" -> work
-when stance == gather and node_distance(dig) < 9999 and stalled < 2 as "to a seam or pile" ->
+when stance == gather and node_distance(dig) < 9999 and stalled < 2 and
+  lift_eta > margin * 10 + way_home + 2 * way_node(dig) as "to a seam or pile" ->
   walk_to(node_x(dig), node_y(dig))
 when stance == fight and pack_distance(-9) <= 12 as "a pack here" ->
   walk_to(pack_x(-9), pack_y(-9))
@@ -169,7 +171,8 @@ when stance == fight and den_distance(-9) <= 6 as "at the den" -> wait(20)
 when stance == fight and den_distance(-9) < 9999 and
   lift_eta > margin * 10 + way_home + 2 * way_den(-9) as "to a den" ->
   walk_to(den_x(-9), den_y(-9))
-when stance != gather and node_distance(take) < 9999 and stalled < 2 as "to what is left" ->
+when stance != gather and node_distance(take) < 9999 and stalled < 2 and
+  lift_eta > margin * 10 + way_home + 2 * way_node(take) as "to what is left" ->
   walk_to(node_x(take), node_y(take))
 # With nothing left to go for it goes home and takes its place aboard (`man`):
 # its post in transit, the rail on a landing. It goes out again when a pack
