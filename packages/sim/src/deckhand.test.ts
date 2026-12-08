@@ -10,6 +10,7 @@ import { LEGS_PLANT, RAMP_DOWN } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
 import { putAt } from "./grid.ts";
 import { slotsOf } from "./haul.ts";
+import { WORK_TRIES, workSites } from "./landing-work.ts";
 import { type Point, placeConstants } from "./map.ts";
 import {
   FLAG_CITIZEN,
@@ -22,7 +23,15 @@ import {
   wayHome,
   wayTicks,
 } from "./orders.ts";
-import { blowCountsAt, inPocket, NO_PACK, packNear, pocketsAt, standsOff } from "./packs.ts";
+import {
+  blowCountsAt,
+  inPocket,
+  landingOf,
+  NO_PACK,
+  packNear,
+  pocketsAt,
+  standsOff,
+} from "./packs.ts";
 import { compileBots } from "./tactics.ts";
 import { botSources, shippedPrograms } from "./testing.ts";
 import type { Program } from "./vm.ts";
@@ -323,6 +332,11 @@ describe("Deckhand with nothing left on a landing (#597)", () => {
   it("walks home and stands its post there, and no decision is a wander", () => {
     const { world, me } = landing();
     keepOnly(world, []);
+    const on = landingOf(world);
+    if (!on || !world.plate) throw new Error("missing landing");
+    const sites = workSites(on.landing);
+    me.worked = sites.flatMap((s, i) => (s.kind === "chest" ? [] : [[i, WORK_TRIES]]));
+    world.plate.opened = sites.filter((s) => s.kind === "chest").map((s) => s.chest);
     // A walkable tile out on the landing, 20 rows up from the deck or the first one along from there.
     const out = { x: me.x, y: me.y - 20 };
     const open = (p: Point): boolean =>

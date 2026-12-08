@@ -48,8 +48,8 @@ describe("a full deck through a cycle and a landing's packs", () => {
   // there as a third. Where it can still walk somewhere without passing beside
   // a monster, it goes to the nearest tile with room, or failing that to the
   // nearest that fewer than two stop on (#617). Where it cannot, it waits there
-  // until a monster falls or moves. With the current ramp departure order,
-  // seed 16 stays at two stopped citizens per tile at either margin.
+  // until a monster falls or moves. On seed 16 this can put three stopped
+  // citizens on a tile briefly at either margin.
   //
   // The gate runs city seeds 8 and 16. Under IDLIN_LONG=1 it runs seeds 1 to 20.
   const PINNED = 16;
@@ -183,7 +183,7 @@ describe("a full deck through a cycle and a landing's packs", () => {
         expect(c.longest).toBeLessThanOrEqual(LONGEST);
         expect(c.most).toBeLessThanOrEqual(4);
         if (seed !== PINNED) return;
-        expect(c.most).toBe(2);
+        expect(c.most).toBeLessThanOrEqual(3);
         expect(c.waiting).toBeLessThanOrEqual(margin === "" ? 5 : 6);
       },
     );

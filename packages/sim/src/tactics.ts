@@ -6,7 +6,7 @@
 
 import { GOODS, goodId } from "./bag.ts";
 import { isInt32 } from "./hash.ts";
-import { NODE_KINDS } from "./nodes.ts";
+import { FIRST_LANDING_NODE, LANDING_NODE_NAMES, NODE_KINDS } from "./nodes.ts";
 import { SKILLS } from "./skills.ts";
 import { SYSCALLS, type Syscall } from "./syscalls.ts";
 import {
@@ -960,6 +960,7 @@ const BUILT_IN: Constants = Object.freeze(
     ...SKILLS.map((skill, index) => [skill, index] as const),
     ...GOODS.map((good) => [good, goodId(good)] as const),
     ...NODE_KINDS.map((kind, index) => [kind.name, index + 1] as const),
+    ...LANDING_NODE_NAMES.map((name, index) => [name, FIRST_LANDING_NODE + index] as const),
     ["mine", 0],
     ["theirs", 1],
   ]),

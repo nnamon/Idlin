@@ -28,6 +28,7 @@ import {
   beat,
   DIRECTIONS,
   type DropKind,
+  type Fall,
   frontOf,
   itemName,
   kindOf,
@@ -46,7 +47,10 @@ import {
   type Terrain,
   TICKS_PER_SECOND,
   terrainOf,
+  WORK_TRIES,
+  type WorkSite,
   type World,
+  workSites,
 } from "@idlin/sim";
 import { restingMonsterLook } from "./beasts.ts";
 import { stepsOf } from "./citizen-sheet.ts";
@@ -271,6 +275,16 @@ interface Raise {
 
 /** The marks that are raised when taken: rares, uniques, Adds and Acids. */
 const RAISED: ReadonlySet<DropKind> = new Set(["rare", "unique", "add", "acid"]);
+const LOOT_ORDER: readonly DropKind[] = [
+  "salvage",
+  "reroll",
+  "magic",
+  "add",
+  "acid",
+  "rare",
+  "unique",
+];
+const STACK_NAME = { salvage: "Salvage", reroll: "Reroll", add: "Add", acid: "Acid" } as const;
 
 export class MessageFeed implements Feed {
   readonly scripted = false;
@@ -286,6 +300,8 @@ export class MessageFeed implements Feed {
   readonly thrusts: Fray["thrusts"] = [];
   readonly telegraphs: Fray["telegraphs"] = [];
   readonly chests: Feed["chests"] = [];
+  worked: number[] = [];
+  private sites: readonly WorkSite[] = [];
   private world: World | null = null;
   /** When the last message came, on the viewer's clock in seconds. */
   private arrived = 0;
@@ -310,7 +326,7 @@ export class MessageFeed implements Feed {
   /** The lines waiting their turn, oldest first, uniques ahead of the rest. */
   private readonly waiting: { line: LogLine; unique: boolean }[] = [];
   /** When each drop on the ground was planted, on the viewer's clock, by its id. */
-  private readonly planted = new Map<number, number>();
+  private readonly planted = new Map<number, { t: number; share?: 1 | -1 }>();
   /** The pole raised on each citizen, by its id. */
   private readonly raises = new Map<number, Raise>();
   private readonly calls = new Map<number, number>();
@@ -369,6 +385,10 @@ export class MessageFeed implements Feed {
     const world = message.world;
     const here = corner(world.atlas);
     const was = before ? corner(before.atlas) : here;
+    const cycle = world.cycle;
+    this.sites = world.plate && cycle ? workSites(landingFor(cycle.city, cycle.landing)) : [];
+    const opened = new Set(world.plate?.opened);
+    this.worked = this.sites.map((site) => Number(site.kind === "chest" && opened.has(site.chest)));
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     for (const [id, since] of this.calls)
       if (at >= since + 6 || byId.get(id)?.kind !== ADVENTURER) this.calls.delete(id);
@@ -501,10 +521,33 @@ export class MessageFeed implements Feed {
           this.wait({ who: a.name, rgb: look.cloak, what: "down", whatRgb: LABEL_INK }, false);
         }
       }
+    const falls = new Map(message.falls.map((f) => [f.drop, f]));
     if (next) {
-      const falls = new Map(message.falls.map((f) => [f.drop, f]));
-      // A rare or a unique that fell this tick waits for the log, taken already or not.
+      // A chest gets one line for its best share. Other rares and uniques queue as they fall.
+      const best = new Map<number, Fall>();
       for (const f of message.falls) {
+        if (f.chest === undefined) continue;
+        const held = best.get(f.chest);
+        if (!held || LOOT_ORDER.indexOf(f.kind) > LOOT_ORDER.indexOf(held.kind))
+          best.set(f.chest, f);
+      }
+      for (const f of best.values()) {
+        const owner = byId.get(f.owner);
+        if (!owner) continue;
+        const what = f.name || STACK_NAME[f.kind as keyof typeof STACK_NAME];
+        if (what)
+          this.wait(
+            {
+              who: owner.name,
+              rgb: this.lookOf(owner).cloak,
+              what,
+              whatRgb: itemInk(MARK[f.kind]),
+            },
+            f.kind === "unique",
+          );
+      }
+      for (const f of message.falls) {
+        if (f.chest !== undefined) continue;
         const owner = byId.get(f.owner);
         if (!owner || !f.name || (f.kind !== "rare" && f.kind !== "unique")) continue;
         const r = MARK[f.kind];
@@ -537,7 +580,7 @@ export class MessageFeed implements Feed {
           seed: tk.drop,
           rarity: MARK[tk.kind],
           kind: tk.kind,
-          fell: this.planted.get(tk.drop) ?? at,
+          fell: this.planted.get(tk.drop)?.t ?? at,
           from: at,
           until: at + ticks * TICK,
           name,
@@ -566,15 +609,23 @@ export class MessageFeed implements Feed {
     const onGround = new Set<number>();
     for (const drop of world.drops) {
       onGround.add(drop.id);
-      let t0 = this.planted.get(drop.id);
-      if (t0 === undefined) {
-        t0 = next ? at : at - Math.max(0, world.tick - drop.tick) * TICK;
-        this.planted.set(drop.id, t0);
+      let planted = this.planted.get(drop.id);
+      if (!planted) {
+        const chest = falls.get(drop.id)?.chest;
+        const site =
+          chest === undefined
+            ? undefined
+            : this.sites.find((s) => s.kind === "chest" && s.chest === chest);
+        planted = {
+          t: next ? at : at - Math.max(0, world.tick - drop.tick) * TICK,
+          ...(site ? { share: drop.x < site.x ? -1 : 1 } : {}),
+        };
+        this.planted.set(drop.id, planted);
       }
       this.markers.push({
-        t: t0,
-        x: drop.x - here.x + 0.5,
-        y: drop.y - here.y + 0.5,
+        ...planted,
+        x: drop.x - here.x + 0.5 + (planted.share ?? 0) * 0.75,
+        y: drop.y - here.y + (planted.share ? 0.9 : 0.5),
         rarity: MARK[drop.kind],
         seed: drop.id,
         ...(drop.kind === "unique" && drop.item ? { name: itemName(drop.item) } : {}),
@@ -613,8 +664,14 @@ export class MessageFeed implements Feed {
       const pennants = a.haul.flatMap((c) =>
         c.kind === "rare" || c.kind === "unique" ? [MARK[c.kind]] : [],
       );
+      for (const [site, tries] of a.worked)
+        this.worked[site] = Math.max(this.worked[site] ?? 0, tries / WORK_TRIES);
       this.bags.set(a.id, {
-        bag: { slots: slotsOf(a.haul), pennants },
+        bag: {
+          slots: slotsOf(a.haul),
+          pennants,
+          ...(a.haul.some((c) => c.kind === "ore") ? { ore: true } : {}),
+        },
         pace: (kindOf(world, a).step ?? STEP_TICKS) / paceTicks,
       });
     }
@@ -820,6 +877,8 @@ export class MessageFeed implements Feed {
       since = t - (thrown - THROWN);
     }
     const [fx] = DIRECTIONS[a.aim] ?? [1, 0];
+    const site = a.work && this.sites[a.work[0]];
+    const workFace = site ? Math.sign(site.x - a.x) || 1 : 0;
     const kind = a.kind === ADVENTURER ? null : kindOf(world, a);
     const down = kind === null ? this.downOf(world, a, t) : RAMP_STEPS;
     let bx = x - origin.x + 0.5;
@@ -843,7 +902,7 @@ export class MessageFeed implements Feed {
       y: by,
       z,
       ...(ramp ? { ramp } : {}),
-      face: Math.sign(a.x - a.fromX) || Math.sign(fx) || 1,
+      face: workFace || Math.sign(a.x - a.fromX) || Math.sign(fx) || 1,
       act,
       since: Math.max(0, since),
       ink: kind ? Math.max(0, Math.min(1, a.hp / kind.hp)) : 1,
@@ -865,12 +924,18 @@ export class MessageFeed implements Feed {
         .filter((a) => a.kind === ADVENTURER)
         .map((a) => {
           const stepProgress = this.doneOf(world, a, t);
+          const site = a.work && this.sites[a.work[0]];
+          const work =
+            a.work && site
+              ? { kind: site.kind, left: a.work[1], dy: site.y - a.y, site: a.work[0] }
+              : null;
           return this.withRaise(a.id, t, {
             id: a.id,
             look: this.lookOf(a),
             weapon: weaponOf(a),
             body: this.bodyOf(world, a, t, stepProgress),
             chest: false,
+            ...(work ? { work } : {}),
             windingUp: a.windup > 0,
             life: a.hp / kindOf(world, a).hp,
             stepProgress,
@@ -1027,5 +1092,6 @@ function actOf(a: Actor, world: World): number {
   if (a.windup > 0) return citizen ? ACT.swing : ACT.coil;
   if (a.recover > 0) return citizen ? ACT.swing : ACT.lunge;
   if (a.moveTicksLeft > 0) return citizen ? ACT.walk : ACT.chase;
+  if (a.work) return ACT.work;
   return ACT.idle;
 }

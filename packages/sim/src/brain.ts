@@ -31,7 +31,9 @@ import {
   tileOf,
 } from "./grid.ts";
 import { dropSteps, nearestDrop, pickUp, slotsOf } from "./haul.ts";
+import { continueWork, nearestWork, startWork } from "./landing-work.ts";
 import { NEIGHBOURS, type Point } from "./map.ts";
+import { FIRST_LANDING_NODE } from "./nodes.ts";
 import {
   FLAG_NONE,
   flagDown,
@@ -104,11 +106,20 @@ export function think(world: World, actor: Actor, events: WorldEvent[]): void {
     setPath(world, actor, back);
     return;
   }
+  const program = world.programs[actor.program] as Program;
+  const stance =
+    actor.program === "deckhand" ? program.params.findIndex((p) => p.name === "stance") : -1;
+  const careful = program?.params[stance]?.values[actor.params[stance] as number] === "careful";
+  const workThreat = careful && world.plate !== null && onGround(gridOf(world), true) > 0;
+  if (actor.work) {
+    if (danger(world, actor, actor.x, actor.y) || (workThreat && nearWorkThreat(world, actor)))
+      actor.work = null;
+    else if (continueWork(world, actor, events)) return;
+  }
   if (actor.wait > 0) {
     actor.wait--;
     return;
   }
-  const program = world.programs[actor.program] as Program;
   // Nothing changes while the program decides, so the nearest enemy, and the
   // nearest node of each kind, are looked for once, the first time a sensor asks.
   let enemy: Actor | undefined | null = null;
@@ -120,7 +131,15 @@ export function think(world: World, actor: Actor, events: WorldEvent[]): void {
   const node = (kind: number): Point | null => {
     let side = nodes.get(kind);
     if (side === undefined) {
-      side = nearestNode(world, actor, kind);
+      side =
+        kind >= FIRST_LANDING_NODE
+          ? nearestWork(
+              world,
+              actor,
+              kind,
+              workThreat ? (at) => quietApproach(world, actor, at) : undefined,
+            )
+          : nearestNode(world, actor, kind);
       nodes.set(kind, side);
     }
     return side;
@@ -196,6 +215,31 @@ function threat(world: World, actor: Actor): Actor | undefined {
     (other) =>
       enemies(actor, other) && !mending(other) && (at === null || blowCountsAt(world, at, other)),
   );
+}
+
+/** The same threats and four-step reach as Deckhand's "keep clear" rule. */
+function nearWorkThreat(world: World, at: Point): boolean {
+  const pockets = pocketsAt(world, at.x, at.y);
+  return (
+    countWithin(
+      gridOf(world),
+      at.x,
+      at.y,
+      4,
+      world.atlas,
+      (other) =>
+        other.kind !== ADVENTURER && !mending(other) && blowCountsAt(world, pockets, other),
+    ) > 0
+  );
+}
+
+/** Check the route a work walk would take, including detours around water or crowds. */
+function quietApproach(world: World, actor: Actor, to: Point): boolean {
+  if (nearWorkThreat(world, to)) return false;
+  if (steps(actor, to) === 0) return true;
+  const way = wayTo(world, actor, to, actor.stalled > 0);
+  const end = way[way.length - 1];
+  return end?.x === to.x && end.y === to.y && way.every((at) => !nearWorkThreat(world, at));
 }
 
 /** How near, in steps, someone stands to count as one of the nearest enemy's friends for `threat_friends`. */
@@ -1337,6 +1381,9 @@ function act(
             count: moved,
           });
       }
+      break;
+    case "work":
+      if (startWork(world, actor)) return;
       break;
     case "chop":
     case "fish":

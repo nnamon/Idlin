@@ -203,7 +203,14 @@ function drawRow(d: Draw, row: Row, r: Reveal, drowned: boolean): void {
   d.strength = strength;
 }
 
-function drawThing(d: Draw, s: Standing, shown: number, flood: number, drowned: boolean): void {
+function drawThing(
+  d: Draw,
+  s: Standing,
+  shown: number,
+  flood: number,
+  drowned: boolean,
+  shards: number,
+): void {
   const strength = d.strength;
   const h = s.size;
   d.push();
@@ -514,7 +521,7 @@ function drawThing(d: Draw, s: Standing, shown: number, flood: number, drowned: 
       true,
     );
     // More of the seam, standing out of the rock.
-    for (let k = 0; k < 3; k++) {
+    for (let k = 0; k < shards; k++) {
       const cx = -h * 0.4 + k * h * 0.36;
       const top = -h * (0.74 + (k % 2) * 0.3);
       const crystal = [
@@ -691,6 +698,7 @@ export function drawThingAt(
   shown = 1,
   flood = 1,
   drowned = false,
+  shards = 3,
 ): void {
-  drawThing(d, { x: 0, y: 0, kind, size, seed }, shown, flood, drowned);
+  drawThing(d, { x: 0, y: 0, kind, size, seed }, shown, flood, drowned, shards);
 }

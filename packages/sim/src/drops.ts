@@ -192,6 +192,7 @@ function put(
   monster: number,
   kind: DropKind,
   item: Item | null,
+  chest?: number,
 ): void {
   const drop: Drop = {
     id: world.nextDrop++,
@@ -208,6 +209,7 @@ function put(
     tick: world.tick,
     actor: owner,
     monster,
+    ...(chest === undefined ? {} : { chest }),
     drop: drop.id,
     kind,
     x: at.x,
@@ -223,10 +225,11 @@ function tools(
   owner: number,
   monster: number,
   chance: number,
+  chest?: number,
 ): void {
   const n = dropsFor(chance, nextInt(world.loot, FULL));
   for (let i = 0; i < n; i++)
-    put(world, events, at, owner, monster, toolFor(nextInt(world.loot, 100)), null);
+    put(world, events, at, owner, monster, toolFor(nextInt(world.loot, 100)), null, chest);
 }
 
 /** The citizen a `roll` drawn below the sum of `[id, damage]` pairs gives, each by its damage. */
@@ -260,13 +263,13 @@ export const salvageOnly = (laid: boolean, level: number, arms: number): boolean
  * it, up and not mending; with more than MOST_ROLLS there, that many drawn
  * from `rng`, those who have never had a roll first. In id order.
  */
-function rollersOf(world: World, elite: Actor): Actor[] {
+function rollersOf(world: World, at: { x: number; y: number }): Actor[] {
   const near = world.actors.filter(
     (a) =>
       a.kind === ADVENTURER &&
       a.hp > 0 &&
       !mending(a) &&
-      Math.max(Math.abs(a.x - elite.x), Math.abs(a.y - elite.y)) <= ROLL_REACH,
+      Math.max(Math.abs(a.x - at.x), Math.abs(a.y - at.y)) <= ROLL_REACH,
   );
   if (near.length <= MOST_ROLLS) return near;
   const chosen: Actor[] = [];
@@ -276,6 +279,28 @@ function rollersOf(world: World, elite: Actor): Actor[] {
     }
   }
   return chosen.sort((a, b) => a.id - b.id);
+}
+
+/** One elite or chest roll at each recipient's feet. Chest shares have no monster id. */
+export function shareLoot(
+  world: World,
+  at: { x: number; y: number },
+  level: number,
+  monster: number,
+  events: WorldEvent[],
+  chest?: number,
+): void {
+  for (const citizen of rollersOf(world, at)) {
+    const first = citizen.rolls === 0;
+    const kind = first ? "rare" : rollKind(world.loot, dropBonus({ roll: true }));
+    const item = first
+      ? firstRoll(world.loot, citizen, level)
+      : rollDropItem(world.loot, kind, level);
+    citizen.rolls = Math.min(ROLLS_COUNTED, citizen.rolls + 1);
+    put(world, events, citizen, citizen.id, monster, kind, item, chest);
+    tools(world, events, citizen, citizen.id, monster, ROLL_TOOL, chest);
+  }
+  trim(world);
 }
 
 /**
@@ -297,17 +322,7 @@ export function dropLoot(
   const rank = rankOf(world, monster);
   const level = levelOf(world, monster);
   if (rank === "elite") {
-    for (const citizen of rollersOf(world, monster)) {
-      const kind = citizen.rolls === 0 ? "rare" : rollKind(world.loot, dropBonus({ roll: true }));
-      const item =
-        citizen.rolls === 0
-          ? firstRoll(world.loot, citizen, level)
-          : rollDropItem(world.loot, kind, level);
-      citizen.rolls = Math.min(ROLLS_COUNTED, citizen.rolls + 1);
-      put(world, events, citizen, citizen.id, monster.id, kind, item);
-      tools(world, events, citizen, citizen.id, monster.id, ROLL_TOOL);
-    }
-    trim(world);
+    shareLoot(world, monster, level, monster.id, events);
     return;
   }
   const owner = ownerOf(world, sharers);

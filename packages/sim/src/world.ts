@@ -50,6 +50,7 @@ import {
   LOOT_SEED,
   ROLLS_COUNTED,
   readDrops,
+  shareLoot,
 } from "./drops.ts";
 import { blackClock, keepsOff, pressed, runFront } from "./front.ts";
 import { fullNodes, type NodeState, regrowNodes } from "./gather.ts";
@@ -75,6 +76,7 @@ import {
   bankedCount,
   bankHaul,
   type Carried,
+  type CarriedKind,
   type Equipped,
   emptyBanked,
   emptyEquipped,
@@ -115,6 +117,7 @@ import {
 import { ACCOUNT, type ChatInput, NEWCOMER_PROGRAM, ROLES, USERNAME } from "./inputs.ts";
 import { itemName } from "./items.ts";
 import { type CitySize, FAR_STEP, RAMP_CLEAR, RAMP_WIDTH } from "./landing.ts";
+import { readWork, readWorked, type WorkedSite, type WorkJob, workSites } from "./landing-work.ts";
 import { ABOARD, MapError, NEIGHBOURS, type Point, type TileMap } from "./map.ts";
 import { NODE_KINDS, type NodeKind } from "./nodes.ts";
 import {
@@ -533,6 +536,9 @@ export interface Actor extends Orders {
   rolls: number;
   /** A citizen's bag (haul.ts): what it carries and has not banked. Always empty for a monster. */
   haul: Carried[];
+  /** A try or a chest opening in progress, and completed tries on this landing. */
+  work: WorkJob | null;
+  worked: WorkedSite[];
   /** What a citizen has banked on the ramp and has not equipped or spent (haul.ts). */
   banked: Banked;
   /** The loot a citizen is wearing. Always empty for a monster. */
@@ -1093,17 +1099,26 @@ export type WorldEvent =
       readonly flask: number;
     }
   | {
-      /** A kill dropped something at (x, y), for the citizen `actor` (drops.ts). */
+      /** A kill or chest dropped something at (x, y), for the citizen `actor` (drops.ts). */
       readonly type: "drop";
       readonly tick: number;
       readonly actor: number;
-      /** The monster killed. */
+      /** The monster killed, or 0 for a chest. */
       readonly monster: number;
+      readonly chest?: number;
       /** The drop's id on the ground. */
       readonly drop: number;
       readonly kind: DropKind;
       readonly x: number;
       readonly y: number;
+    }
+  | {
+      readonly type: "chest";
+      readonly tick: number;
+      readonly chest: number;
+      readonly x: number;
+      readonly y: number;
+      readonly level: number;
     }
   | {
       /** A drink came back to the flask, for kills. */
@@ -1196,7 +1211,7 @@ export type WorldEvent =
       readonly tick: number;
       readonly actor: number;
       readonly owner: number;
-      readonly kind: DropKind;
+      readonly kind: CarriedKind;
       readonly count: number;
     };
 
@@ -1222,6 +1237,9 @@ export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] 
   } finally {
     releaseGrid(world);
   }
+  // Give each share at its recipient's final footing and leave it on the ground for this tick.
+  for (const event of events)
+    if (event.type === "chest") shareLoot(world, event, event.level, 0, events, event.chest);
   return events;
 }
 
@@ -1783,6 +1801,7 @@ function landAttacks(world: World, events: WorldEvent[]): void {
     actor.knockX = 0;
     actor.knockY = 0;
     actor.wait = DOWN_TICKS;
+    actor.work = null;
     // No rule is in charge while it mends; see `mending`.
     actor.rule = -1;
     actor.fault = 0;
@@ -2152,8 +2171,11 @@ function liftOff(world: World, events: WorldEvent[]): void {
     if (!ramp) strip(world, actor);
     events.push({ type: "winch", tick: world.tick, actor: actor.id, stripped: !ramp });
   }
-  // A carrier is paid once a landing.
-  for (const actor of world.actors) actor.paid = 0;
+  for (const actor of world.actors) {
+    actor.paid = 0;
+    actor.work = null;
+    actor.worked = [];
+  }
 }
 
 function addActor(
@@ -2213,6 +2235,8 @@ function addActor(
     dealt: [],
     rolls: 0,
     haul: [],
+    work: null,
+    worked: [],
     banked: emptyBanked(),
     equipped: emptyEquipped(),
     paid: 0,
@@ -2965,6 +2989,8 @@ export function hashStateAs(world: World, prints: Prints): string {
       ...haulInts(a),
       ...(a.kind === ADVENTURER ? equippedInts(a.equipped) : []),
       ...(a.rampWaitSince === undefined ? [] : [-1, a.rampWaitSince]),
+      ...(a.work ? [-2, ...a.work] : []),
+      ...(a.worked.length ? [-3, a.worked.length, ...a.worked.flat()] : []),
     ]),
     world.marks.length,
     ...world.marks.flatMap((m) => [m.x, m.y, m.by]),
@@ -2991,9 +3017,10 @@ export function hashStateAs(world: World, prints: Prints): string {
  * 20 has where each citizen stands aboard (`post`, `spot`, `watch`). 21 has
  * each citizen's bag, banked loot and pay for carrying (`haul`, `banked`,
  * `paid`) and the horde's lost list (`lost`). 22 has each citizen's worn
- * items (`equipped`). Snapshots before 13 are of the camp world, and are refused.
+ * items (`equipped`). 23 adds landing work, opened chests and banked ore.
+ * Snapshots before 13 are of the camp world, and are refused.
  */
-export const SNAPSHOT_VERSION = 22;
+export const SNAPSHOT_VERSION = 23;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -3086,6 +3113,7 @@ export interface Fall {
   readonly kind: DropKind;
   readonly owner: number;
   readonly name: string;
+  readonly chest?: number;
 }
 
 /** A drop picked up this tick, as a viewer is sent it: by whom, and for whom. */
@@ -3122,6 +3150,7 @@ export function fallsOf(events: readonly WorldEvent[], world: World): Fall[] {
         kind: e.kind,
         owner: e.actor,
         name: item ? itemName(item) : "",
+        ...(e.chest === undefined ? {} : { chest: e.chest }),
       },
     ];
   });
@@ -3216,6 +3245,8 @@ function laidUnsent(kind: string): Partial<Actor> {
     xpRest: 0,
     rolls: 0,
     haul: [],
+    work: null,
+    worked: [],
     banked: emptyBanked(),
     equipped: emptyEquipped(),
     paid: 0,
@@ -3287,12 +3318,13 @@ export function readMessage(
 const isDropKind = (raw: unknown): raw is DropKind => DROP_KINDS.includes(raw as DropKind);
 const isFall = (raw: unknown): raw is Fall => {
   if (typeof raw !== "object" || raw === null) return false;
-  const { drop, x, y, kind, owner, name } = raw as Record<string, unknown>;
+  const { drop, x, y, kind, owner, name, chest } = raw as Record<string, unknown>;
   return (
     [drop, x, y, owner].every(isInt32) &&
     isDropKind(kind) &&
     typeof name === "string" &&
-    name.length <= 200
+    name.length <= 200 &&
+    (chest === undefined || (isInt32(chest) && chest >= 0))
   );
 };
 const isTake = (raw: unknown): raw is Take => {
@@ -3363,6 +3395,16 @@ function savedFrom(data: unknown): Saved {
     throw new SnapshotError("snapshot is not an object");
   }
   const { version, map, programs, byProgram, kinds, hash, state } = data as Record<string, unknown>;
+  if (version === 22)
+    return {
+      version: SNAPSHOT_VERSION,
+      map,
+      programs,
+      byProgram,
+      kinds,
+      hash,
+      state: addLandingWork(state),
+    };
   if (version !== SNAPSHOT_VERSION) {
     const old =
       typeof version === "number" && Number.isInteger(version) && version >= 1 && version < 13;
@@ -3399,6 +3441,22 @@ function savedFrom(data: unknown): Saved {
     );
   }
   return { version, map, programs, byProgram, kinds, hash, state };
+}
+
+/** A version-22 landing has yet to be worked. The added empty fields leave its hash intact. */
+function addLandingWork(raw: unknown): unknown {
+  const record = (value: unknown): value is Record<string, unknown> =>
+    typeof value === "object" && value !== null && !Array.isArray(value);
+  if (!record(raw) || !Array.isArray(raw.actors)) return raw;
+  return {
+    ...raw,
+    plate: record(raw.plate) ? { ...raw.plate, opened: [] } : raw.plate,
+    actors: raw.actors.map((actor: unknown) =>
+      record(actor) && record(actor.banked)
+        ? { ...actor, work: null, worked: [], banked: { ...actor.banked, ore: 0 } }
+        : actor,
+    ),
+  };
 }
 
 /**
@@ -3565,12 +3623,14 @@ export function readState(
   if (!isInt32(a) || !isInt32(b) || !isInt32(c) || !isInt32(d)) return null;
   // A plate stands on a landing from legs-plant to lift-off, and only then.
   let plate: Plate | null = null;
+  let sites: ReturnType<typeof workSites> = [];
   const onLanding = cycle !== null && landed(cycle, tick);
   if (onLanding !== (rawPlate !== null)) return null;
   if (cycle && onLanding) {
     const landing = landingFor(cycle.city, cycle.landing);
     plate = readPlate(rawPlate, landing, nextActorId, tick, cycle.start + LEGS_PLANT);
     if (!plate) return null;
+    sites = workSites(landing);
   }
 
   const world: World = {
@@ -3634,6 +3694,8 @@ export function readState(
       dealt: rawDealt,
       rolls,
       haul: rawHaul,
+      work: rawWork,
+      worked: rawWorked,
       banked: rawBanked,
       equipped: rawEquipped,
       paid,
@@ -3726,12 +3788,16 @@ export function readState(
     const stepLength = slowed(ladenStep(numbers.step ?? STEP_TICKS, slotsOf(haul)));
     if (!isInt32(moveTicksLeft) || moveTicksLeft < 0 || moveTicksLeft > stepLength) return null;
     const here = { x, y };
+    const worked = readWorked(rawWorked, adventurer ? sites : []);
+    const work = adventurer ? readWork(rawWork, sites, world, here) : null;
+    if (!worked || (rawWork !== null && !work)) return null;
     const from = { x: fromX, y: fromY };
     if (moveTicksLeft === 0 ? fromX !== x || fromY !== y : !stepped(from, here)) return null;
     if (!isInt32(wait) || wait < 0 || wait > MAX_WAIT_TICKS) return null;
     if (!isInt32(blocked) || blocked < 0 || blocked >= 2 * BLOCKED_PATIENCE_TICKS) return null;
     if (!isInt32(stalled) || stalled < 0 || stalled > MAX_STALLED) return null;
     if (!Array.isArray(path) || path.length > atlas.open.length) return null;
+    if (work && (path.length || moveTicksLeft || windup || recover || wait)) return null;
     const steps: Point[] = [];
     let at: Point = here;
     for (const stepTo of path as unknown[]) {
@@ -3819,6 +3885,8 @@ export function readState(
       dealt,
       rolls,
       haul,
+      work,
+      worked,
       banked,
       equipped,
       paid: paid as number,

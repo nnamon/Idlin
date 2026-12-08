@@ -9,6 +9,7 @@
 
 import { CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER } from "./draw.ts";
 import { clamp, easeOutBack, hash, lerp, mix, noise1, noise2, rng, spline } from "./geom.ts";
+import { drawPlace } from "./place-sheet.ts";
 import { BACK, castShadow, OXIDE, SHADOW, UP } from "./stage.ts";
 import { BRASS, IRON, TIMBER } from "./topcity.ts";
 import { drawMass, drawThingAt, type Mass, type Reveal, SHOWN, VALE_COLOURS } from "./vale.ts";
@@ -30,6 +31,8 @@ export interface Pocket {
   heaps: [number, number][];
   /** A den's letter, what a chatter types to send a citizen there. */
   letter?: string;
+  /** The simulation's work site index, on a live landing. */
+  workSite?: number;
 }
 
 export interface Landing {
@@ -1411,7 +1414,7 @@ export function standingItems(
   L: Landing,
   v: View,
   r: Reveal = SHOWN,
-  opened: (p: Pocket) => number = () => 0,
+  worked: (p: Pocket) => number = () => 0,
 ): Standing[] {
   const items: Standing[] = [];
   const stand = (): void => {
@@ -1452,17 +1455,42 @@ export function standingItems(
   }
   for (const p of L.pockets) {
     const rise = (): number => easeOutBack(clamp(r.ink(p.x, p.y)), 1.6);
+    const used = worked(p);
+    const quiet = used >= 1 ? 0.65 : 1;
+    if (p.kind === "chest" && p.workSite !== undefined) {
+      items.push({
+        x: p.x,
+        y: p.y,
+        still: () => [used],
+        draw: () => {
+          const shown = r.ink(p.x, p.y);
+          if (shown <= 0.01) return;
+          const strength = d.strength;
+          d.strength = strength * clamp(shown * 2) * quiet;
+          drawPlace(
+            d,
+            "chest",
+            used >= 1 ? "open" : "shut",
+            v.ox + p.x * v.T,
+            v.oy + p.y * v.T,
+            Math.max(1, v.T / 16) * rise(),
+            { id: p.n },
+          );
+          d.strength = strength;
+        },
+      });
+      continue;
+    }
     const thing = (x: number, y: number, fn: () => void): void => {
       items.push({
         x,
         y,
-        // A chest's lid opens with time; the rest stand as they are.
-        still: () => (p.kind === "chest" ? [opened(p)] : []),
+        still: () => [used],
         draw: () => {
           const shown = r.ink(x, y);
           if (shown <= 0.01) return;
           const strength = d.strength;
-          d.strength = strength * clamp(shown * 2);
+          d.strength = strength * clamp(shown * 2) * quiet;
           stand();
           d.move(x, y / UP);
           d.scale(1, rise());
@@ -1473,11 +1501,17 @@ export function standingItems(
       });
     };
     if (p.kind === "den") thing(p.x, p.y, () => drawDen(d, p.build, p.level * 13));
-    else if (p.kind === "chest") thing(p.x, p.y, () => drawChest(d, p.n * 7, opened(p)));
-    else if (p.kind === "seam") thing(p.x, p.y, () => drawThingAt(d, 9, 2.2, p.n * 31));
+    else if (p.kind === "chest") thing(p.x, p.y, () => drawChest(d, p.n * 7, used));
+    else if (p.kind === "seam")
+      thing(p.x, p.y, () =>
+        drawThingAt(d, 9, 2.2, p.n * 31, 1, 1, false, Math.ceil(3 * (1 - used))),
+      );
     else if (p.kind === "nest") thing(p.x, p.y, () => drawThingAt(d, 13, 2.4, p.n * 31));
     for (const [i, [hx, hy]] of p.heaps.entries())
-      thing(hx, hy, () => drawScrapHeap(d, p.n * 17 + i * 5, i));
+      thing(hx, hy, () => {
+        d.scale(1 - used * 0.48, 1 - used * 0.64);
+        drawScrapHeap(d, p.n * 17 + i * 5, i);
+      });
   }
   return items;
 }

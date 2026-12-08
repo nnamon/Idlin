@@ -141,6 +141,15 @@ describe("a drop's marker", () => {
     expect(width(0.9)).toBeCloseTo(width(0.3), 0);
   });
 
+  it("shows a chest share's coloured flag on the opening tick, pointing away from its owner", () => {
+    expect(marker(2, 0).marks.some((m) => m.rgb === RARITY[2])).toBe(false);
+    const s = recorder();
+    drawMarker(new Draw(s), 500, 500, 2, 60, 0, 10, 2, "", undefined, -1);
+    const [left, , right] = extent(s.marks.filter((m) => m.rgb === RARITY[2]));
+    expect(left).toBeLessThan(490);
+    expect(right).toBeLessThan(503);
+  });
+
   it("letters a unique's name on its slip over ten ticks", () => {
     const name = "Nine Lives";
     const said = (age: number) => marker(3, age, 100, 2, name).words.join("");
@@ -408,7 +417,7 @@ describe("the live feed's loot", () => {
 
   it("counts what is banked in the corner's sack", () => {
     const feed = new MessageFeed();
-    const banked = { salvage: 6, reroll: 1, add: 0, acid: 0, items: [RARE, UNIQUE] };
+    const banked = { salvage: 6, ore: 0, reroll: 1, add: 0, acid: 0, items: [RARE, UNIQUE] };
     feed.take(
       next(world, [], (x) => (x.id === a.id ? { ...x, banked } : x)),
       0.1,

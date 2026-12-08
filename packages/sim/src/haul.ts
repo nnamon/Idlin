@@ -50,9 +50,13 @@ export const KEEP_RARE = 2;
 export const MINE = 0;
 export const THEIRS = 1;
 
-/** One entry in a bag: an item, or a stack of salvage or of one tool, for its owner. */
+export type CarriedKind = DropKind | "ore";
+const isCarriedKind = (kind: unknown): kind is CarriedKind =>
+  kind === "ore" || DROP_KINDS.includes(kind as DropKind);
+
+/** One entry in a bag: an item, or a stack of ore, salvage or tools, for its owner. */
 export interface Carried {
-  readonly kind: DropKind;
+  readonly kind: CarriedKind;
   /** The citizen it is for: the carrier's own id, or the owner it is carried for. */
   readonly owner: number;
   /** The item a magic, rare or unique entry is; null for a stack. */
@@ -64,6 +68,7 @@ export interface Carried {
 /** What a citizen has banked and has not equipped or spent. */
 export interface Banked {
   salvage: number;
+  ore: number;
   reroll: number;
   add: number;
   acid: number;
@@ -77,22 +82,30 @@ export interface Lost {
   readonly item: Item;
 }
 
-export const emptyBanked = (): Banked => ({ salvage: 0, reroll: 0, add: 0, acid: 0, items: [] });
+export const emptyBanked = (): Banked => ({
+  salvage: 0,
+  ore: 0,
+  reroll: 0,
+  add: 0,
+  acid: 0,
+  items: [],
+});
 
 /** Loot in the worn slots. An empty weapon slot uses the issued level-1 weapon. */
 export type Equipped = Record<Slot, Item | null>;
 export const emptyEquipped = (): Equipped => ({ weapon: null, coat: null, charm: null });
 
-const isItemKind = (kind: DropKind): boolean =>
+const isItemKind = (kind: CarriedKind): boolean =>
   kind === "magic" || kind === "rare" || kind === "unique";
-const isTool = (kind: DropKind): boolean => kind === "reroll" || kind === "add" || kind === "acid";
+const isTool = (kind: CarriedKind): boolean =>
+  kind === "reroll" || kind === "add" || kind === "acid";
 /** The kinds that are their owner's for the whole landing, and may be carried for it. */
-const isNamed = (kind: DropKind): boolean =>
+const isNamed = (kind: CarriedKind): boolean =>
   kind === "rare" || kind === "unique" || kind === "add" || kind === "acid";
 
 /** How many of a kind one slot holds. */
-export const stackOf = (kind: DropKind): number =>
-  kind === "salvage" ? SALVAGE_STACK : isTool(kind) ? TOOL_STACK : 1;
+export const stackOf = (kind: CarriedKind): number =>
+  kind === "salvage" || kind === "ore" ? SALVAGE_STACK : isTool(kind) ? TOOL_STACK : 1;
 
 /** How many a drop of `kind` puts in the bag. */
 export const countOf = (kind: DropKind): number => (kind === "salvage" ? SALVAGE_PER_DROP : 1);
@@ -122,8 +135,8 @@ export function looseHaul(raw: unknown): Carried[] {
   for (const c of raw as unknown[]) {
     if (typeof c !== "object" || c === null) continue;
     const { kind, count } = c as Record<string, unknown>;
-    if (!DROP_KINDS.includes(kind as DropKind) || !isInt32(count) || count < 1) continue;
-    const entry = { kind: kind as DropKind, owner: 0, item: null, count };
+    if (!isCarriedKind(kind) || !isInt32(count) || count < 1) continue;
+    const entry = { kind, owner: 0, item: null, count };
     if (slotsOf([...haul, entry]) > HAUL_SLOTS) break;
     haul.push(entry);
   }
@@ -308,25 +321,21 @@ export function pickUp(world: World, actor: Actor, events: WorldEvent[]): boolea
   const room = roomFor(actor.haul, entry, actor.id);
   world.drops = world.drops.filter((d) => d !== drop);
   if (typeof room === "number") {
-    const out = actor.haul.splice(room, 1)[0] as Carried;
+    const item = (actor.haul.splice(room, 1)[0] as Carried).item as Item;
     world.drops.push({
       id: world.nextDrop++,
       x: actor.x,
       y: actor.y,
       tick: world.tick,
-      owner: out.owner,
-      kind: out.kind,
-      item: out.item,
+      owner: actor.id,
+      kind: item.rarity,
+      item,
     });
     // A ground over MOST_DROPS holds no salvage or magic, so a magic let go
     // there goes the way a kill's would.
     trim(world);
   }
-  const stack = actor.haul.find(
-    (c) => c.item === null && c.kind === entry.kind && c.owner === entry.owner,
-  );
-  if (entry.item === null && stack) stack.count += entry.count;
-  else actor.haul.push(entry);
+  addToHaul(actor, entry);
   events.push({
     type: "pickup",
     tick: world.tick,
@@ -338,10 +347,19 @@ export function pickUp(world: World, actor: Actor, events: WorldEvent[]): boolea
   return true;
 }
 
+/** Adds an entry already checked with roomFor. */
+export function addToHaul(actor: Actor, entry: Carried): void {
+  const stack = actor.haul.find(
+    (c) => c.item === null && c.kind === entry.kind && c.owner === entry.owner,
+  );
+  if (entry.item === null && stack) stack.count += entry.count;
+  else actor.haul.push(entry);
+}
+
 /** Adds an entry to the bank: a stack to its count, an item to the list. */
 function addBanked(banked: Banked, entry: Carried): void {
   if (entry.item === null) {
-    const k = entry.kind as "salvage" | "reroll" | "add" | "acid";
+    const k = entry.kind as "salvage" | "ore" | "reroll" | "add" | "acid";
     banked[k] = Math.min(BANKED_MOST, banked[k] + entry.count);
     return;
   }
@@ -468,6 +486,7 @@ export function strip(world: World, actor: Actor): void {
 export const bankedCount = (actor: Pick<Actor, "banked">): number =>
   actor.banked.items.length +
   actor.banked.salvage +
+  actor.banked.ore +
   actor.banked.reroll +
   actor.banked.add +
   actor.banked.acid;
@@ -476,7 +495,7 @@ export const bankedCount = (actor: Pick<Actor, "banked">): number =>
 export const haulInts = (actor: Actor): number[] => [
   actor.haul.length,
   ...actor.haul.flatMap((c) => [
-    DROP_KINDS.indexOf(c.kind),
+    c.kind === "ore" ? DROP_KINDS.length : DROP_KINDS.indexOf(c.kind),
     c.owner,
     c.count,
     ...(c.item ? [1, ...itemInts(c.item)] : [0]),
@@ -488,6 +507,7 @@ export const haulInts = (actor: Actor): number[] => [
   actor.banked.items.length,
   ...actor.banked.items.flatMap(itemInts),
   actor.paid,
+  ...(actor.banked.ore ? [-1, actor.banked.ore] : []),
 ];
 
 /** Worn loot in slot order, with a presence flag before each item. */
@@ -552,8 +572,8 @@ export function readHaul(raw: unknown, self: number): Carried[] | null {
     const owner = field(c, "owner");
     const count = field(c, "count");
     const held = field(c, "item");
-    if (!DROP_KINDS.includes(kind as DropKind)) return null;
-    const k = kind as DropKind;
+    if (!isCarriedKind(kind)) return null;
+    const k = kind;
     if (!isInt32(owner) || owner < 1 || !isInt32(count) || count < 1) return null;
     if (owner !== self && !isNamed(k)) return null;
     let item: Item | null = null;
@@ -572,7 +592,7 @@ export function readHaul(raw: unknown, self: number): Carried[] | null {
 /** A copy of a citizen's banked loot if `raw` is one, else null. */
 export function readBanked(raw: unknown): Banked | null {
   if (!isPlain(raw)) return null;
-  const counts = (["salvage", "reroll", "add", "acid"] as const).map((k) => field(raw, k));
+  const counts = (["salvage", "reroll", "add", "acid", "ore"] as const).map((k) => field(raw, k));
   if (!counts.every((n) => isInt32(n) && n >= 0 && n <= BANKED_MOST)) return null;
   const rawItems = list(field(raw, "items"), BANKED_ITEMS);
   if (!rawItems) return null;
@@ -582,9 +602,10 @@ export function readBanked(raw: unknown): Banked | null {
     if (!item) return null;
     items.push(item);
   }
-  const [salvage, reroll, add, acid] = counts as number[];
+  const [salvage, reroll, add, acid, ore] = counts as number[];
   return {
     salvage: salvage as number,
+    ore: ore as number,
     reroll: reroll as number,
     add: add as number,
     acid: acid as number,

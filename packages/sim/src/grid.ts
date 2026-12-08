@@ -167,6 +167,7 @@ export function stepOnto(world: World, actor: Actor, x: number, y: number): void
 
 /** Puts `actor` on (x, y), standing still there. */
 export function putAt(world: World, actor: Actor, x: number, y: number): void {
+  if (x !== actor.x || y !== actor.y) actor.work = null;
   move(world, actor, x, y);
   actor.fromX = x;
   actor.fromY = y;
@@ -174,6 +175,7 @@ export function putAt(world: World, actor: Actor, x: number, y: number): void {
 
 /** Gives `actor` a new walk. */
 export function setPath(world: World, actor: Actor, path: Point[]): void {
+  if (path.length > 0) actor.work = null;
   const grid = held.get(world);
   if (grid?.tally) {
     const { ending } = grid.tally;

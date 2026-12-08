@@ -258,9 +258,24 @@ function build(sim: SimLanding): SiteLanding {
       letter: d.letter,
     });
   for (const [k, c] of sim.caches.entries())
-    pocket({ x: c.x + 0.5, y: c.y + 0.6, kind: "chest", level: c.level, build: k % 3 });
-  for (const s of sim.seams)
-    pocket({ x: s.x + 0.5, y: s.y + 0.7, kind: "seam", level: 0, build: 0 });
+    pocket({
+      x: c.x + 0.5,
+      // Set the rise just behind someone kneeling beside the lid.
+      y: c.y + 0.35,
+      kind: "chest",
+      level: c.level,
+      build: k % 3,
+      workSite: sim.piles.length + sim.seams.length + k,
+    });
+  for (const [k, s] of sim.seams.entries())
+    pocket({
+      x: s.x + 0.85,
+      y: s.y + 0.7,
+      kind: "seam",
+      level: 0,
+      build: 0,
+      workSite: sim.piles.length + k,
+    });
   for (const [k, p] of sim.piles.entries())
     pocket({
       x: p.x + 0.5,
@@ -268,7 +283,8 @@ function build(sim: SimLanding): SiteLanding {
       kind: "scrap",
       level: 0,
       build: k % 3,
-      heaps: [[p.x + 0.5, p.y + 0.7]],
+      workSite: k,
+      heaps: [[p.x + 0.85, p.y + 0.7]],
     });
   for (const s of sim.shrines) things.push([s.x + 0.5, s.y + 0.7, 8, 1.3]);
   for (const w of sim.wrecks) things.push([w.x + 0.5, w.y + 0.7, 11, 2.6]);

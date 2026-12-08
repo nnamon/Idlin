@@ -95,6 +95,36 @@ export function groundFigure(c: CitizenNow, haul: Haul, workPose?: Pose): LiveFi
       flash = family !== "bow";
     } else if (since < at + BLOW.follow) drawing = poses[2];
   }
+  if (act === ACT.work && c.work) {
+    const { kind, left, dy } = c.work;
+    const held = { face, haul, kit: { ...kit, family: null }, stowed: kit.family ?? undefined };
+    if (kind === "chest")
+      return {
+        ...held,
+        drawing: "workChest",
+        work: { near: [72, -38], far: [86, -47], angle: 0, tool: null },
+      };
+    if (kind === "pile") {
+      const reach = left > 6;
+      return {
+        ...held,
+        drawing: "workPile",
+        work: {
+          near: [80, reach ? -22 : -48],
+          far: [104, reach ? -26 : -52],
+          angle: 0,
+          tool: reach ? null : "scrap",
+        },
+      };
+    }
+    const work: Work =
+      left > 6
+        ? { near: [68, -150], far: [38, -122], angle: 0.65, tool: "pick" }
+        : dy < 0
+          ? { near: [72, -108], far: [41, -114], angle: 1.4, tool: "pick" }
+          : { near: [78, -65], far: [50, -87], angle: 2.1, tool: "pick" };
+    return { ...held, drawing: "workSeam", work };
+  }
   if (act === ACT.work && workPose) return worker(workPose, c.chest ? "take" : "stand", kit, haul);
   return { drawing, face, kit, haul, flash, airborne: act === ACT.thrown && c.body.z > 0.02 };
 }

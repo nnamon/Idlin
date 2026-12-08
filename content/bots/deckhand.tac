@@ -9,21 +9,25 @@ bot "Deckhand"
 # drops within 15 tiles before it goes on to the next pack, and with a full
 # bag goes home over the ramp, where the bag is banked, and out again. A flag
 # on a tile on a landing is a place to work: it takes the packs by the flag.
-# Nothing on a landing can be worked until slice piece 14, so with no pack or
-# den left it goes home. On the deck it stands its post.
+# After a fight it works the pocket's piles, seams and unlocked chests.
+# On gather it goes for seams and piles first. With nothing left it goes home.
 
 # Each param is a chat command: !gather, !fight, !careful, !margin 150 and so on.
-param stance = gather of gather, fight, careful
+param stance = fight of gather, fight, careful
 # Seconds it wants to be home before the horde reaches the hull.
 param margin = 120 from 0 to 240
 # The least of its own drops it walks to and keeps: the drop sensors read it,
 # and tools are always kept (docs/tactics.md).
 param keep = any of any, magic, rare
-# Kept for the pieces that read them (ground levels, downs, the ramp). No
-# rule reads them yet.
+# The work sensors and pack rules read over. The other two are for downs and the ramp.
 param over = 10 from 0 to 30
 param aid = 9 from 0 to 20
 param ramp = board of board, guard
+
+# An away citizen pressed by the front takes its next step home before dodging again.
+when heard >= 12000 and lift_eta < 9999 and horde_distance < 9 and not aboard and
+  stalled == 0 and (hp * 3 >= max_hp or flask == 0) as "head home when pressed" ->
+  step_to(hold)
 
 # A blade's or a maul's blow takes in every tile up to its reach, a diagonal
 # step counting one, so "step out", "cut a way home" and "strike" also count
@@ -59,15 +63,14 @@ when (lift_eta < margin * 10 + way_home or horde_distance < 9 or
 # Home and on the deck, it takes its place aboard (docs/tactics.md, `man`).
 when (lift_eta < margin * 10 + way_home or horde_distance < 9 or
   heard >= 12000 and lift_eta < 9999) and aboard as "home for the march" -> man
-when lift_eta < margin * 10 + way_home or horde_distance < 9 or
-  heard >= 12000 and lift_eta < 9999 as "turn back" -> walk_to(hold)
+# Away citizens reassess each step on the way back as packs and the front move.
+when heard >= 12000 and lift_eta < 9999 as "head home" -> step_to(hold)
+when lift_eta < margin * 10 + way_home or horde_distance < 9 as "turn back" -> walk_to(hold)
 when stance == careful and threat_distance <= 4 as "keep clear" -> flee(threat_x, threat_y)
 when threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach as "strike" ->
   set tries = 0; set dodged = 0; attack(threat_x, threat_y)
-when stance == fight and threat_distance <= 12 as "go at it" -> step_to(threat_x, threat_y)
-
 # Drops come ahead of everything but staying alive, turning back and the
 # fight in hand (docs/slice.md, section 3.4): one within a step is picked up,
 # and it walks to one of its own within 15 tiles, then to one it may carry
@@ -136,17 +139,25 @@ when flagged == 1 and (flag_age < quiet + 100 or stance == careful or
 # and back: the walk there round walls and water (`way_pack`, `way_den`) and
 # the way home from there, which is no longer than the walk back and
 # `way_home` from here.
-when stance != careful and pack_distance(-9) <= 12 as "a pack here" ->
+when stance == gather and node_distance(dig) == 0 as "dig" -> work
+when stance == gather and node_distance(dig) < 9999 and stalled < 2 as "to a seam or pile" ->
+  walk_to(node_x(dig), node_y(dig))
+when stance == fight and pack_distance(-9) <= 12 as "a pack here" ->
   walk_to(pack_x(-9), pack_y(-9))
-when stance != careful and pack_distance(-9) < 9999 and
+when stance != gather and node_distance(take) == 0 as "work" -> work
+when stance != gather and node_distance(take) <= 12 and stalled < 2 as "what is here" ->
+  walk_to(node_x(take), node_y(take))
+when stance == fight and pack_distance(-9) < 9999 and
   lift_eta > margin * 10 + way_home + 2 * way_pack(-9) as "to a pack" ->
   walk_to(pack_x(-9), pack_y(-9))
 # At a den it waits off the mouth for the next pack out, which is the one
 # stand on a landing with nothing in sight.
-when stance != careful and den_distance(-9) <= 6 as "at the den" -> wait(20)
-when stance != careful and den_distance(-9) < 9999 and
+when stance == fight and den_distance(-9) <= 6 as "at the den" -> wait(20)
+when stance == fight and den_distance(-9) < 9999 and
   lift_eta > margin * 10 + way_home + 2 * way_den(-9) as "to a den" ->
   walk_to(den_x(-9), den_y(-9))
+when stance != gather and node_distance(take) < 9999 and stalled < 2 as "to what is left" ->
+  walk_to(node_x(take), node_y(take))
 # With nothing left to go for it goes home and takes its place aboard (`man`):
 # its post in transit, the rail on a landing. It goes out again when a pack
 # comes up. Nothing walks about.

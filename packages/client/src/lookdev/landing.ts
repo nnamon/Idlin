@@ -362,7 +362,12 @@ function groundWork(c: CitizenNow, t: number): Pose | undefined {
 export function haulOf(s: Stage, c: CitizenNow, t: number): Haul {
   const b = c.body;
   if (b.act === ACT.down || b.act === ACT.thrown) return NO_HAUL;
-  if (c.bag) return { fill: fillOf(c.bag.slots), pennants: c.bag.pennants };
+  if (c.bag)
+    return {
+      fill: fillOf(c.bag.slots),
+      pennants: c.bag.pennants,
+      ...(c.bag.ore ? { ore: true } : {}),
+    };
   const share = s.hauls?.[c.id] ?? 0;
   const pen =
     s.pennants?.[c.id] ?? s.pennantsFrom?.find((q) => q.who === c.id && q.at <= t)?.rarity;
@@ -1166,12 +1171,18 @@ export function momentOf(s: Stage, t: number): Moment {
     if (b.act === ACT.aboard) continue;
     const z = b.z + (s.lift?.(c.id, t) ?? 0);
     const [groundX, groundY] = feet.get(c.id) ?? [b.x, b.y];
-    const x = f.sx(groundX);
+    const x = f.sx(groundX - (c.work?.kind === "seam" && c.work.dy ? 0.35 : 0));
     const y = f.sy(groundY) - z * UP * f.v.T;
     const art = groundFigure(c, haulOf(s, c, t), groundWork(c, t));
     const head = figureHead(c.look, art, x, y, f.size);
     const tagY = figureHead(c.look, { ...art, drawing: "stand" }, x, y, f.size)[1];
     const figure = figureBox(x, y, f.size, (y - Math.min(head[1], tagY)) / f.size);
+    // Keep lettering clear of the whole swing in both pick poses.
+    if (art.drawing === "workSeam") {
+      figure[1] = Math.min(figure[1], y - f.size);
+      if (art.face > 0) figure[2] = Math.max(figure[2], x + f.size * 0.72);
+      else figure[0] = Math.min(figure[0], x - f.size * 0.72);
+    }
     out.push({ i: c.id, x, y, groundX, groundY, body: b, c, art, head, figure, tagY, flagStep: 0 });
   }
   layoutRaisedPoles(s, f, out);
@@ -2141,6 +2152,7 @@ export function landingScene(s: Stage): LandingScene {
     // What stands on the map does not move: each is drawn once for a camera and kept.
     const mapKey = [idOf(s.land), idOf(r ?? SHOWN), v.ox, v.oy, v.T, strength];
     const items = standingItems(d, s.land, v, r ?? undefined, (p) => {
+      if (p.workSite !== undefined) return feed.worked?.[p.workSite] ?? 0;
       const ch = feed.chests.find((c) => Math.hypot(c.x - p.x, c.y - p.y) < 2);
       return ch ? clamp((t - ch.at) / 0.4) : 0;
     })
@@ -2175,7 +2187,12 @@ export function landingScene(s: Stage): LandingScene {
     for (const o of m.out) {
       const plan = o.c;
       // Use the same simulated footing as the ramp's height reaches zero at touchdown.
-      const footing = s.live ? o.body.y - o.body.z * UP : o.groundY;
+      // The arms and pick cross the seam's visible edge even from the back of the outcrop.
+      const work = plan.work;
+      const seam =
+        work?.kind === "seam" ? s.land.pockets.find((p) => p.workSite === work.site) : null;
+      const ground = o.body.y - o.body.z * UP;
+      const footing = s.live ? Math.max(ground, seam?.y ?? ground) : o.groundY;
       // The hull can cover the far ramp. The near ramp stays in front of it all the
       // way up to the deck, even where its projected footing is above the hull's sort row.
       const behindHull = o.body.ramp ? city.rampSide < 0 : o.groundY < hullDepth;
@@ -2406,6 +2423,8 @@ export function landingScene(s: Stage): LandingScene {
             t,
             mk.seed,
             mk.name ?? s.uniques?.[mk.seed] ?? "",
+            undefined,
+            mk.share,
           ),
       });
     }

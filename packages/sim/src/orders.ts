@@ -286,6 +286,7 @@ function interrupt(world: World, actor: Actor): void {
   setPath(world, actor, []);
   actor.blocked = 0;
   actor.wait = 0;
+  actor.work = null;
 }
 
 /** A flag planted or taken down interrupts a citizen whose program reads the flag. */

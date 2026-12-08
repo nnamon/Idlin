@@ -151,7 +151,8 @@ export const CITIZEN_POSES = [
   "down",
   "take",
 ] as const;
-export type CitizenPose = (typeof CITIZEN_POSES)[number] | "deckDown";
+const WORK_POSES = ["workPile", "workSeam", "workChest"] as const;
+export type CitizenPose = (typeof CITIZEN_POSES)[number] | "deckDown" | (typeof WORK_POSES)[number];
 
 /** The idle, walk and limp drawings: the weapon carried up, as each family carries it. */
 export const CARRYING: readonly CitizenPose[] = [
@@ -224,6 +225,7 @@ const BEATS: Readonly<Record<Family, Readonly<Record<Beat, CitizenPose>>>> = {
 /** The drawings a family has on the sheet. */
 export const drawingsOf = (family: Family | null): readonly CitizenPose[] => [
   ...SHARED,
+  ...(family === null ? WORK_POSES : []),
   ...BLOWS[family ?? "blade"],
 ];
 
@@ -234,6 +236,7 @@ export const drawingsOf = (family: Family | null): readonly CitizenPose[] => [
  */
 export function drawingFor(name: CitizenPose, family: Family | null, px = 0): CitizenPose {
   if (name === "down" && px >= DECK_PX) return "deckDown";
+  if (family === null && WORK_POSES.some((work) => work === name)) return name;
   const fam = family ?? "blade";
   if (SHARED.includes(name) || BLOWS[fam].includes(name)) return name;
   const beat = BEAT[name];
@@ -662,6 +665,32 @@ const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
     hands: [[104, -44], [-6, -84], 2.4],
     turnBy: { maul: -0.7, spear: -0.7, bow: 2.6 },
   },
+  workPile: {
+    hip: [-12, -91],
+    lean: 0.62,
+    tilt: -0.64,
+    footN: [32, -12, 0],
+    footF: [-45, -12, 0.12],
+    sweep: 0.24,
+    hands: [[76, -30], [98, -37], 0],
+  },
+  workSeam: {
+    hip: [1, -103],
+    lean: 0.24,
+    footN: [39, -12, 0],
+    footF: [-43, -12, 0.2],
+    sweep: 0.36,
+    hands: [[61, -131], [83, -106], 0],
+  },
+  workChest: {
+    hip: [-7, -56],
+    lean: 0.34,
+    tilt: -0.28,
+    footN: [62, -12, 0],
+    footF: [-56, -19, 1.31],
+    sweep: 0.05,
+    hands: [[72, -38], [89, -46], 0],
+  },
 };
 
 /** On `take` the weapon is in the far hand, and the near hand is the one that reaches. */
@@ -696,7 +725,7 @@ export interface Work {
   readonly near: P;
   readonly far: P;
   readonly angle: number;
-  readonly tool: "hammer" | "pole" | "ladle" | null;
+  readonly tool: "hammer" | "pole" | "ladle" | "pick" | "scrap" | null;
 }
 
 /** A drawing's joints, for measuring a stance. */
@@ -1638,6 +1667,7 @@ export interface Haul {
   readonly fill: Fill;
   /** A pennant for each unopened rare (2) or unique (3) in the bag, at most PENNANTS drawn. */
   readonly pennants: readonly number[];
+  readonly ore?: boolean;
 }
 
 /** The most pennants a bundle shows: one for each of the bag's slots. */
@@ -1744,7 +1774,43 @@ export function bundleShapes(h: Haul): Shape[] {
       [cx - rx * 0.98, cy + 4, true],
     ]),
   );
-  if (full)
+  if (h.ore) {
+    // The cut faces break the sack's round outline, above the strap.
+    out.push(
+      S(
+        "oreBack",
+        "fill",
+        "oreShade",
+        [
+          [cx - 40, mouth + 15, true],
+          [cx - 46, mouth - 17, true],
+          [cx - 28, mouth - 40, true],
+          [cx - 9, mouth - 24, true],
+          [cx - 9, mouth + 12, true],
+        ],
+        { line: true },
+      ),
+      S(
+        "oreFront",
+        "fill",
+        "ore",
+        [
+          [cx - 21, mouth + 12, true],
+          [cx - 16, mouth - 18, true],
+          [cx + 3, mouth - 35, true],
+          [cx + 22, mouth - 19, true],
+          [cx + 12, mouth + 12, true],
+        ],
+        { line: true },
+      ),
+      S("oreFace", "fill", "oreShade", [
+        [cx + 3, mouth - 35, true],
+        [cx + 22, mouth - 19, true],
+        [cx + 12, mouth + 12, true],
+        [cx - 1, mouth + 12, true],
+      ]),
+    );
+  } else if (full)
     // The bedroll across the top, longer than the sack is wide: the loaded silhouette.
     out.push(
       S(
@@ -1771,7 +1837,7 @@ export const haulKey = (h: Haul): string =>
   `${h.fill}${h.pennants
     .slice(0, PENNANTS)
     .map((r) => (r === 3 ? "u" : "r"))
-    .join("")}`;
+    .join("")}${h.ore ? "o" : ""}`;
 
 const BUNDLES = new Map<string, readonly Shape[]>();
 
@@ -1915,6 +1981,8 @@ export function citizenPalette(cloak: number, crestColour: number, id = 0): Reco
     shadow: 0x4a4038,
     sack: SACK,
     sackShade: shade(SACK, 0.25),
+    ore: 0x9ebdc3,
+    oreShade: 0x628995,
     // The rarities' colours, as fx.ts's RARITY has them.
     rare: 0xd79a1e,
     unique: 0xd9622b,
@@ -1984,7 +2052,23 @@ export function citizenShapes(
       };
     }
   }
-  if (work?.tool) {
+  if (work?.tool === "scrap") {
+    parts.hand = [
+      S(
+        "scrap",
+        "fill",
+        "iron",
+        [
+          [-19, -5, true],
+          [12, -15, true],
+          [28, -3, true],
+          [18, 8, true],
+          [-16, 9, true],
+        ],
+        { line: true },
+      ),
+    ];
+  } else if (work?.tool) {
     const a = p.anchors.hand as Anchor;
     const up = dirOf(work.angle);
     const along = (work.near[0] - a.x) * up[0] + (work.near[1] - a.y) * up[1];
@@ -2007,6 +2091,24 @@ export function citizenShapes(
           [19, -end - 12, true],
           [19, -end + 12, true],
         ]),
+      ];
+    if (work.tool === "pick")
+      parts.hand = [
+        ...parts.hand,
+        S(
+          "pickHead",
+          "fill",
+          "iron",
+          [
+            [-36, -end + 14, true],
+            [-14, -end - 5, true],
+            [14, -end - 7, true],
+            [34, -end + 10, true],
+            [10, -end + 3, true],
+            [-12, -end + 5, true],
+          ],
+          { line: true },
+        ),
       ];
     if (work.tool === "ladle")
       parts.hand = [...parts.hand, S("workBowl", "fill", "iron", ellipse(0, -end, 10, 14, 10))];

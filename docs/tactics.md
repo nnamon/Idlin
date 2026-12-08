@@ -232,7 +232,7 @@ and a program that names one does not compile.
 | `deposit`            | action | 2     | At the bank, put up to the given number of a good from the bag into the bank: deposit(logs, 5). Away from it, nothing happens.                                                                                                                                                                                                                                                                                                                                                       |
 | `withdraw`           | action | 2     | At the bank, take up to the given number of a good out of the bank, as many as there are empty slots for.                                                                                                                                                                                                                                                                                                                                                                            |
 | `bank_all`           | action | 0     | At the bank, put everything in the bag into the bank.                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `node_distance`      | sensor | 1     | Steps in a straight grid line to the nearest free tile beside a node of a kind (`tree`, `old_tree`, `fishing_spot` or `deep_pool`) that stands and that its level allows: 0 when it is standing on one. 9999 if there is none.                                                                                                                                                                                                                                                       |
+| `node_distance`      | sensor | 1     | Steps in a straight grid line to the nearest free work tile of a node of that kind: 0 when already there, 9999 if there is none. Landing kinds are pile, seam, chest, take (any) and dig (pile or seam).                                                                                                                                                                                                                                                                             |
 | `node_x`             | sensor | 1     | The column of the tile `node_distance` measures to, or this actor's own if none.                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `node_y`             | sensor | 1     | The row of the tile `node_distance` measures to, or this actor's own if none.                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `chop`               | action | 0     | Beside a tree this adventurer may cut, try for a log, then stand for 12 ticks. Without one, or with a full bag, nothing happens.                                                                                                                                                                                                                                                                                                                                                     |
@@ -277,6 +277,7 @@ and a program that names one does not compile.
 | `way_pack`           | sensor | 1     | Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way.                                                                                                                                                                                                                       |
 | `way_den`            | sensor | 1     | Ticks the walk to the den den_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.                                                                                                                                                                                                                                                                                                                                                        |
 | `horde_distance`     | sensor | 0     | Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, which is so before the sighting, off a landing and on a world of one map.                                                                                                                                                                                                                                                                                |
+| `work`               | action | 0     | Work a pile, seam or unguarded chest from its work tile.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 
 <!-- end generated -->
 
@@ -455,12 +456,14 @@ tile from which the rest is no more than 8 steps longer than the way
 through, so that the next `step_to` goes on round instead of back.
 
 `deckhand` is the shipped program, which every chatter's citizen runs. Its
-`stance` picks how it fights (`gather` strikes what comes within reach,
-`fight` goes at any monster within 12 tiles, `careful` keeps 4 tiles clear),
+`stance` starts at `fight`. It clears nearby packs before working a pocket.
+On `gather` it goes to piles and seams first and strikes what comes within
+reach. On `careful` it keeps 4 tiles clear of monsters and works where it
+can. In each stance,
 it turns back to the hold when `lift_eta < margin * 10 + way_home` or when
 the horde's black is within 9 steps (`horde_distance < 9`), and from the
 sighting (`lift_eta < 9999`) one whose chatter is away (`heard >= 12000`,
-20 minutes) goes home and stays aboard; its
+20 minutes) heads home one step at a time and stays aboard; its
 flag rules sit together under the ones that may hold an order. `!home` takes
 it home and `!go <citizen>` keeps it beside that citizen. A flag on a tile is
 a place to work: it goes for the packs of its range standing within 12 tiles
@@ -497,10 +500,11 @@ after its next blow or pick-up. With a full bag (`haul >= 4`) it walks home,
 ahead of the work by a flag on a tile, which has no room for its drops; the
 walk ends on the ramp, where the bag is banked, and it goes out again, back
 to its flag if it has one, where the 100 ticks start again.
-Within 6 tiles of a den it is waiting for, it stands. With no pack or den of
-its range left it walks home and stands its place at the rail (`man`), and
-goes out again when one comes up. It never walks about. Nothing on a landing
-can be worked until slice piece 14.
+On `fight` it works a pile, seam or unguarded chest within 12 tiles before
+going to a farther pack. Within 6 tiles of a den it is waiting for, it stands.
+With no pack or den to go to, it tries farther work. With nothing left it
+walks home and stands at the rail (`man`), then goes out again when there is
+work or a pack to fight.
 
 The camp's three programs, kept as test fixtures in
 `packages/sim/src/fixtures/bots/` with the Deckhand as the camp ran it, fight
@@ -614,10 +618,20 @@ when node_distance(tree) == 0 as "chop" -> chop
 when node_distance(tree) < 9999 as "to a tree" -> walk_to(node_x(tree), node_y(tree))
 ```
 
-The camp's map has twelve trees in the near wood and round the camp, three
-old trees in the deep wood, and five fishing spots on the river. The deck
-and the landings have none: slice piece 14 brings piles, seams and chests in
-place of trees and fishing.
+The camp has twelve trees in the near wood and round the camp, three old
+trees in the deep wood, and five fishing spots on the river.
+
+On a landing, `node_distance` also reads `pile`, `seam` and `chest`. Use
+`take` for any of them with its guard cleared, or `dig` for piles and seams
+only. The sensors look for a linked tile beside the site, skipping tiles
+already taken and ground above Arms plus `over`. On `careful`, Deckhand
+chooses work it can reach while keeping more than four steps from a threat.
+When the distance is 0, `work` starts a try. Five 12-tick tries at a
+pile give 10 salvage and five at a seam give 5 ore, once per citizen per
+site. A chest can be opened once after its guard is dead and 80 ticks of
+standing work have finished. Up to 20 citizens within 9 tiles receive a roll
+at their feet. Banked ore counts in the sack and stacks ten to a slot on
+the way home.
 
 `cook`, within two steps of a campfire tile (`at_fire`; the camp's map has
 one, with the `fire` place beside it), cooks the bag's first raw fish over its first log. The log burns

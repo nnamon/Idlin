@@ -321,6 +321,7 @@ function laid(world: World, rank: Rank, level: number, pay: number, per: number)
     ],
     dens: [],
     nextPack: 2,
+    opened: [],
     kills: 0,
   };
   addMonster(world, rank, level, 1, 10, 4);

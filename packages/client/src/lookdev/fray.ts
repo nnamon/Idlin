@@ -237,6 +237,8 @@ export interface Marker {
   seed: number;
   /** A unique's name, for its slip. */
   name?: string;
+  /** Which side of the recipient's boots a chest share lies on. */
+  share?: 1 | -1;
 }
 
 export interface Hit {

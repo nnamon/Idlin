@@ -183,6 +183,7 @@ export {
   uniqueOf,
 } from "./items.ts";
 export { type CitySize, landingLevels } from "./landing.ts";
+export { WORK_TRIES, type WorkSite, workSites } from "./landing-work.ts";
 export {
   CAP,
   dropChance,

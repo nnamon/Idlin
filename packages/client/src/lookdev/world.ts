@@ -171,7 +171,8 @@ export class WorldScene {
   take(message: Message): void {
     const before = this.feed.latest;
     const world = message.world;
-    const at = world.tick * TICK;
+    // Match the frame clock so new drops are visible at fraction zero of their tick.
+    const at = world.tick / TICKS_PER_SECOND;
     this.feed.take(message, at);
     const cycle = world.cycle;
     if (!cycle) return;

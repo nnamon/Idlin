@@ -133,6 +133,8 @@ function plant(world: World, x: number, y: number, kind = "post", program = "sta
     dealt: [],
     rolls: 0,
     haul: [],
+    work: null,
+    worked: [],
     banked: emptyBanked(),
     equipped: emptyEquipped(),
     paid: 0,

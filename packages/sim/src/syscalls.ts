@@ -252,7 +252,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 1,
     about:
-      "Steps in a straight grid line to the nearest free tile beside a node of a kind (`tree`, `old_tree`, `fishing_spot` or `deep_pool`) that stands and that its level allows: 0 when it is standing on one. 9999 if there is none.",
+      "Steps in a straight grid line to the nearest free work tile of a node of that kind: 0 when already there, 9999 if there is none. Landing kinds are pile, seam, chest, take (any) and dig (pile or seam).",
   },
   {
     id: 34,
@@ -595,6 +595,12 @@ export const SYSCALLS: readonly Syscall[] = [
     about:
       "Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, which is so before the sighting, off a landing and on a world of one map.",
   },
+  {
+    id: 78,
+    name: "work",
+    kind: "action",
+    args: 0,
+    about: "Work a pile, seam or unguarded chest from its work tile.",
+  },
 ];
-
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

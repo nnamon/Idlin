@@ -121,6 +121,7 @@ describe("the system call table", () => {
       "75 way_pack sensor 1",
       "76 way_den sensor 1",
       "77 horde_distance sensor 0",
+      "78 work action 0",
     ]);
   });
 

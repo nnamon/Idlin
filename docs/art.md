@@ -640,6 +640,8 @@ on screen on each tick):
   not read as `stoop`, the near arm out and down to the drop and the weapon
   low in the far hand, the blade and bow hanging point down and the maul
   and spear trailing up behind (section 10, Loot, rule 7);
+- `workPile` bends to lift scrap, `workSeam` swings a pick, and `workChest`
+  kneels at the lid. The weapon is stowed while both hands work;
 - the head, headgear and collar, for a citizen aboard on the wide frame.
 
 A blow is a lunge. On the drawing it lands on and on the follow-through the
@@ -652,7 +654,8 @@ anything under the line of the feet but its shadow, and every planted foot
 reaches the ground: building the sheet fails on a frame whose foot can't.
 
 The haul bundle is a part on the sheet, on the `pack` anchor, drawn none,
-part full or full with its pennants (section 10, Loot). The other states in
+part full or full with its pennants (section 10, Loot). Ore breaks its
+outline with blue-grey facets like those on the seam. The other states in
 the list above get drawings on the sheet as they are added.
 
 ### Crowds
@@ -1721,6 +1724,8 @@ soft-edged particle, no drop shadow.
      is lettered over ten. Nothing scales in. A rare or a unique has a
      marker that reads from the whole frame, taller than any figure; a
      common drop is ground level and quiet.
+     A chest share stands beside its owner's boots on the opening tick.
+     Its swallowtail starts half open and points away from the owner.
   2. A citizen going for its drop is the one case of a walk with a visible
      end on open ground: the marker is the end. Nothing else is added for
      it, and no route line (section 11: routes are for a called citizen

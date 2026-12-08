@@ -28,6 +28,13 @@ export interface CitizenNow {
   readonly body: BodyAt;
   /** At work on a chest, rather than on scrap or a seam. */
   readonly chest: boolean;
+  /** The landing job on the simulation tick, and ticks left in its current try. */
+  readonly work?: {
+    readonly kind: "pile" | "seam" | "chest";
+    readonly left: number;
+    readonly dy: number;
+    readonly site: number;
+  };
   /** The simulation's wind-up state, where the feed has a live actor. */
   readonly windingUp?: boolean;
   /** The citizen's current fraction of full life, where the feed has a live actor. */
@@ -35,7 +42,11 @@ export interface CitizenNow {
   /** The fraction of the current tile step already travelled. */
   readonly stepProgress?: number;
   /** What it carries home, where the feed knows: the bag's slots full, and a pennant for each unopened rare (2) or unique (3). */
-  readonly bag?: { readonly slots: number; readonly pennants: readonly number[] };
+  readonly bag?: {
+    readonly slots: number;
+    readonly pennants: readonly number[];
+    readonly ore?: boolean;
+  };
   /** How fast it steps against an unladen walk, where the feed knows: under 1 with a heavy bag. */
   readonly pace?: number;
   /**
@@ -98,6 +109,8 @@ export interface Feed {
   readonly telegraphs: Fray["telegraphs"];
   /** Chests opened, when and where. */
   readonly chests: readonly { at: number; x: number; y: number }[];
+  /** Progress at each live work site, from 0 to 1. */
+  readonly worked?: readonly number[];
   /** Where a pole left the ground, in time order, each drawn for one tick from `t`. */
   readonly dusts?: readonly { t: number; x: number; y: number; seed: number }[];
   /** Whether everything still to happen is known: the scripted scenes lay numbers out by it. */

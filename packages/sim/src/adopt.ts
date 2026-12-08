@@ -502,6 +502,9 @@ export function adopt(
       status: a.status,
       dealt: dealtOf(a.item),
       haul: hauls[i],
+      work:
+        sameMap && !a.programChanged && a.x === a.item.x && a.y === a.item.y ? a.item.work : null,
+      worked: sameMap ? a.item.worked : [],
     })),
     marks: marks.filter((m) => striking.has(m.by)),
     nodes: sameMap ? state.nodes : fullNodes(atlas),

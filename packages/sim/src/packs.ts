@@ -128,6 +128,8 @@ export interface Plate {
   nextPack: number;
   /** Monsters killed on the landing since legs-plant. */
   kills: number;
+  /** The indices of chests already opened, in opening order. */
+  opened: number[];
 }
 
 /** The kind of a den's elite, as PackState holds it. */
@@ -411,6 +413,7 @@ export function layLanding(world: World, events: WorldEvent[]): void {
     }),
     nextPack: 1,
     kills: 0,
+    opened: [],
   };
   world.plate = plate;
   const occupied = occupancy(world);
@@ -1418,6 +1421,7 @@ export function plateLetters(landing: Landing): Letter[] {
 export const plateInts = (plate: Plate): number[] => [
   plate.nextPack,
   plate.kills,
+  ...(plate.opened.length ? [-1, plate.opened.length, ...plate.opened] : []),
   plate.packs.length,
   ...plate.packs.flatMap((p) => [
     p.id,
@@ -1558,7 +1562,10 @@ export function readPlate(
   plant: number,
 ): Plate | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { packs, dens, nextPack, kills } = raw as Record<string, unknown>;
+  const { packs, dens, nextPack, kills, opened } = raw as Record<string, unknown>;
+  if (!Array.isArray(opened) || opened.length > landing.caches.length) return null;
+  for (const n of opened) if (!isInt32(n) || n < 0 || n >= landing.caches.length) return null;
+  if (new Set(opened).size !== opened.length) return null;
   if (!isInt32(nextPack) || nextPack < 1) return null;
   // Every monster killed had an id of its own, so the count stays under the next one.
   if (!isInt32(kills) || kills < 0 || kills >= nextActorId) return null;
@@ -1568,7 +1575,7 @@ export function readPlate(
   const oy = landing.city.y;
   const level = (n: unknown): n is number => isInt32(n) && n >= 1 && n <= 99;
   const id = (n: unknown): n is number => isInt32(n) && n >= 0 && n < nextActorId;
-  const plate: Plate = { packs: [], dens: [], nextPack, kills };
+  const plate: Plate = { packs: [], dens: [], nextPack, kills, opened: [...opened] };
   const held = new Set<number>();
   let lastId = 0;
   for (const item of packs as unknown[]) {

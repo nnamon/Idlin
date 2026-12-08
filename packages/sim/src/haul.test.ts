@@ -755,18 +755,10 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
   });
 
   it("gives a drop up after three walks to it with no pick-up and no blow struck", () => {
-    // City seed 87, one chatter: from tick 3,736 its drop lies at (21,-10),
-    // and an elite three rows up at (15,-10) keeps pace with it a tile at a
-    // time. Each walk to the drop ends after one step; the third starts at
-    // tick 3,746, and at 3,751 it gives the drop up. Each walk moves,
-    // so `stalled` never counts. (Seed 152, where a citizen stepped out of a
-    // blow and walked back for 870 ticks, stopped doing it once `step_clear`
-    // took a tile it can strike back from (#631); seed 20 did it until posts
-    // aboard (#595) moved its landing's timings.) A chase is a run of
-    // drop-walk decisions, each within 50 ticks of the last, with no pick-up
-    // between. The chatter joins as scripts/chase-count.ts joins its first,
-    // since the name changes the run.
-    const world = createCity(87, shippedPrograms(), {});
+    // On city seed 118 the citizen walks to the same drop three times.
+    // Each walk moves, so stalled does not count them. A chase is a run
+    // of drop walks within 50 ticks of one another with no pickup between.
+    const world = createCity(118, shippedPrograms(), {});
     step(world, [{ type: "join", account: "1000", name: "chatter_0", role: "viewer" }]);
     const me = world.actors[0] as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
@@ -796,8 +788,7 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
           most = Math.max(most, tried.n);
         }
       }
-    expect(most).toBeGreaterThan(1);
-    expect(most).toBeLessThanOrEqual(3);
+    expect(most).toBe(3);
     expect(longest).toBeLessThan(100);
   });
 });
@@ -854,7 +845,7 @@ describe("the bag through a snapshot", () => {
     ]);
     const [a, b] = world.actors as [Actor, Actor];
     a.haul = [entry(a.id, magic()), entry(b.id, rare()), stack(a.id, "salvage", 13)];
-    b.banked = { salvage: 4, reroll: 2, add: 1, acid: 0, items: [rare(), unique()] };
+    b.banked = { salvage: 4, ore: 0, reroll: 2, add: 1, acid: 0, items: [rare(), unique()] };
     b.paid = 1;
     world.lost = [
       { owner: a.id, item: unique(3) },

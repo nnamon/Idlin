@@ -70,7 +70,11 @@ export const NODE_KINDS: readonly NodeKind[] = Object.freeze([
   },
 ]);
 
-/** The id of a node kind, as programs know it: its position in NODE_KINDS plus 1. */
+/** Landing kinds share the sensor's namespace with camp nodes. */
+export const LANDING_NODE_NAMES = ["pile", "seam", "chest", "take", "dig"] as const;
+export const FIRST_LANDING_NODE = NODE_KINDS.length + 1;
+
+/** The id of a camp node kind, as programs know it: its position in NODE_KINDS plus 1. */
 export const nodeKindId = (name: string): number =>
   NODE_KINDS.findIndex((kind) => kind.name === name) + 1;
 

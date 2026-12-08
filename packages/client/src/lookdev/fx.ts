@@ -651,6 +651,7 @@ export function flagOpening(age: number): number {
  * shadow and no dust, its flag trailing toward `flag` (1 right, -1 left), in ink for a drawing in
  * black. Its drawings keep their count from the tick the drop fell. In a crowd the swallowtail
  * can sit lower on its shaft.
+ * A chest share's flag is already half open on the opening tick and points away from the owner.
  */
 export function drawMarker(
   d: Draw,
@@ -663,6 +664,7 @@ export function drawMarker(
   seed: number,
   name = "",
   raised?: { readonly flag: 1 | -1; readonly black?: boolean; readonly flagStep?: number },
+  share?: 1 | -1,
 ): void {
   if (age < 0) return;
   const n = markerDrawing(age);
@@ -694,8 +696,8 @@ export function drawMarker(
     return;
   }
   // The first drawing leans the pole from where it was struck in; the rest stand it upright.
-  const lean = !raised && n === 0 ? 0.32 * (seed % 2 === 0 ? 1 : -1) : 0;
-  const dir = raised?.flag ?? 1;
+  const lean = !raised && !share && n === 0 ? 0.32 * (seed % 2 === 0 ? 1 : -1) : 0;
+  const dir = raised?.flag ?? share ?? 1;
   const tq = Math.floor(t / MARK_TICK) * MARK_TICK;
   const fx = x + Math.sin(lean) * tall;
   const top = y - Math.cos(lean) * tall;
@@ -704,7 +706,7 @@ export function drawMarker(
     if (n === 0) drawDust(d, x, y, seed);
   }
   d.line(x, y, fx, top, CONTOUR, seed);
-  if (n === 0) return;
+  if (n === 0 && !share) return;
   if (rarity === 1) {
     const by = y - tall * 0.62;
     const r = Math.max(5, tall * 0.3);
@@ -729,7 +731,7 @@ export function drawMarker(
   }
   const rgb = raised?.black ? INK : RARITY[rarity === 3 ? 3 : 2];
   // The swallowtail opens over the two drawings after the pole stands: half, then whole.
-  const open = flagOpening(age);
+  const open = Math.max(share ? 0.5 : 0, flagOpening(age));
   if (open > 0) {
     const fy = top + (raised?.flagStep ?? 0);
     const fw = flagWidth(rarity) * open * dir;

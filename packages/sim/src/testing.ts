@@ -547,6 +547,8 @@ export function putMonster(world: World, kind: string, { x, y }: Point, program 
     dealt: [],
     rolls: 0,
     haul: [],
+    work: null,
+    worked: [],
     banked: emptyBanked(),
     equipped: emptyEquipped(),
     paid: 0,
