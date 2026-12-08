@@ -99,7 +99,7 @@ describe("a full deck through a cycle and a landing's packs", () => {
       const perTile = new Map<number, Actor[]>();
       const onGround = new Map<number, number>();
       for (const a of world.actors) {
-        if (a.kind !== ADVENTURER || a.moveTicksLeft > 0) continue;
+        if (a.kind !== ADVENTURER || a.down || a.moveTicksLeft > 0) continue;
         const tile = tileAt(world.atlas, a.x, a.y);
         if (world.atlas.floor[tile] !== 1) {
           const n = (onGround.get(tile) ?? 0) + 1;

@@ -83,6 +83,8 @@ export interface Cycle {
   broke: number;
   /** Tick within the cycle when the current wave of outbound crossings began. */
   rampDeparture?: number;
+  /** Set if the winch cannot answer downs on this landing. */
+  noWinch?: true;
   /**
    * Set only by tests, which need a break by input later than the stand-in's
    * own: the stand-in then breaks HELD_SIEGE into the siege, every cycle.
@@ -183,7 +185,7 @@ export const firstCycle = (city: CitySize, rng: Rng): Cycle => ({
  */
 export function readCycle(raw: unknown, tick: number): Cycle | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { city, start, count, landing, broke, held, rampDeparture } = raw as Record<
+  const { city, start, count, landing, broke, held, rampDeparture, noWinch } = raw as Record<
     string,
     unknown
   >;
@@ -202,6 +204,8 @@ export function readCycle(raw: unknown, tick: number): Cycle | null {
   if ((input.far !== undefined) !== tick >= start + LEGS_PLANT) return null;
   const cycle: Cycle = { city: city as CitySize, start, count, landing: input, broke };
   if (held) cycle.held = true;
+  if (noWinch !== undefined && noWinch !== true) return null;
+  if (noWinch) cycle.noWinch = true;
   if (rampDeparture !== undefined) {
     if (
       !isInt32(rampDeparture) ||
@@ -255,6 +259,7 @@ export const cycleInts = (cycle: Cycle): number[] => [
     : [-1, cycle.landing.far, cycle.landing.extraDens ?? 0, cycle.landing.extraCaches ?? 0]),
   ...(cycle.held ? [-2] : []),
   ...(cycle.rampDeparture === undefined ? [] : [-3, cycle.rampDeparture]),
+  ...(cycle.noWinch ? [-4] : []),
 ];
 
 /** Both 32-bit halves of a whole number that may outgrow 32 bits. */

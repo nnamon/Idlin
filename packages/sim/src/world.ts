@@ -49,6 +49,24 @@ import {
   raidHatches,
 } from "./deck.ts";
 import {
+  AID_GRACE,
+  AID_TICKS,
+  type Aid,
+  AWAY_TICKS,
+  aiding,
+  type Down,
+  getUp,
+  LIFT_TALLY,
+  onLine,
+  readRescue,
+  rescueInts,
+  SELF_UP,
+  WINCH_REST,
+  WINCH_WAIT,
+  type Winch,
+  winchFrom,
+} from "./downs.ts";
+import {
   DROP_KINDS,
   type Drop,
   type DropKind,
@@ -60,7 +78,7 @@ import {
   readDrops,
   shareLoot,
 } from "./drops.ts";
-import { blackClock, keepsOff, pressed, runFront } from "./front.ts";
+import { blackAt, blackClock, keepsOff, pressed, runFront } from "./front.ts";
 import { fullNodes, type NodeState, regrowNodes } from "./gather.ts";
 import {
   addMark,
@@ -95,6 +113,8 @@ import {
   haulInts,
   type Lost,
   ladenStep,
+  leaveBundle,
+  lossOf,
   lostInts,
   readBanked,
   readEquipped,
@@ -475,6 +495,14 @@ export interface Actor extends Orders {
   blocked: number;
   /** Tick within the cycle when traffic first held this walker beside a clear ramp lane. */
   rampWaitSince?: number;
+  /** A landed casualty, its helper's work, or a haul by the winch. */
+  down?: Down;
+  aid?: Aid;
+  winch?: Winch;
+  /** Last tick before a citizen just got up can be hurt again. */
+  safeUntil?: number;
+  /** Keeps an away citizen aboard until its chatter speaks again. */
+  strippedAt?: number;
   /** Name of the program that decides for this actor; one of the world's. */
   readonly program: string;
   /** The program's memory slots, kept between decisions. */
@@ -917,7 +945,8 @@ export const enemies = (a: Actor, b: Actor): boolean =>
  * sensors leave it out.
  */
 export const mending = (actor: Actor): boolean =>
-  actor.kind === ADVENTURER && actor.wait > 0 && actor.rule === -1 && actor.fault === 0;
+  actor.down !== undefined ||
+  (actor.kind === ADVENTURER && actor.wait > 0 && actor.rule === -1 && actor.fault === 0);
 
 export const actorAt = (world: World, x: number, y: number): Actor | undefined =>
   firstAt(gridOf(world), x, y, () => true);
@@ -1253,12 +1282,24 @@ export type WorldEvent =
       readonly stripped: boolean;
     }
   | {
+      readonly type: "revive";
+      readonly tick: number;
+      readonly actor: number;
+      readonly target: number;
+    }
+  | {
+      /** The winch sent a line to bring aboard a citizen downed on the landing. */
+      readonly type: "rescue";
+      readonly tick: number;
+      readonly actor: number;
+    }
+  | {
       /** A citizen picked up a drop (haul.ts), for `owner`: itself, or the one it carries it for. */
       readonly type: "pickup";
       readonly tick: number;
       readonly actor: number;
       readonly drop: number;
-      readonly kind: DropKind;
+      readonly kind: CarriedKind;
       readonly owner: number;
     }
   | {
@@ -1285,6 +1326,7 @@ export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] 
   regrowNodes(world, events);
   fadeDrops(world);
   landAttacks(world, events);
+  runRescues(world, events);
   const hadRaid = world.raid !== null;
   runRaid(world, events);
   if (!hadRaid && world.raid) {
@@ -1467,7 +1509,7 @@ export function strike(
   arcFrom = 0,
 ): Hit {
   // A citizen's blow on a laid monster from outside its pocket does nothing at all.
-  if (!blowCounts(world, attacker, target)) {
+  if ((target.safeUntil ?? 0) > world.tick || !blowCounts(world, attacker, target)) {
     events.push({ type: "miss", tick: world.tick, actor: attacker.id, x: target.x, y: target.y });
     return NO_HIT;
   }
@@ -1736,7 +1778,7 @@ function landAttacks(world: World, events: WorldEvent[]): void {
     if (knock(world, body, aim, quarters, by, events) && body.windup > 0)
       marksBy.set(body.id, reaim(world, body));
   };
-  const landed = new Set<number>();
+  const swung = new Set<number>();
   const pushes: { target: Actor; aim: number; quarters: number; by: number }[] = [];
   // Bodies are knocked back while blows land, so the grid is kept in step with them.
   holdGrid(world);
@@ -1751,7 +1793,7 @@ function landAttacks(world: World, events: WorldEvent[]): void {
       if (attacker.windup > 0 || attacker.hp <= 0) continue;
       const kind = kindOf(world, attacker);
       attacker.recover = blowTimesOf(world, attacker).recovery;
-      landed.add(attacker.id);
+      swung.add(attacker.id);
       const citizen = attacker.kind === ADVENTURER;
       const swinger = swingerOf(world, attacker, kind);
       // One roll a swing, however many it lands on; monsters do not crit.
@@ -1806,8 +1848,8 @@ function landAttacks(world: World, events: WorldEvent[]): void {
   } finally {
     releaseGrid(world);
   }
-  if (landed.size > 0) world.marks = world.marks.filter((mark) => !landed.has(mark.by));
-  const out = world.actors.filter((actor) => actor.hp <= 0);
+  if (swung.size > 0) world.marks = world.marks.filter((mark) => !swung.has(mark.by));
+  const out = world.actors.filter((actor) => actor.hp <= 0 && !actor.down);
   if (out.length === 0) return;
   const byId = new Map(world.actors.map((actor) => [actor.id, actor]));
   // A kill's drops and experience go to those who damaged it, while its pack is still on the
@@ -1864,10 +1906,7 @@ function landAttacks(world: World, events: WorldEvent[]): void {
       pack: actor.pack,
     });
     if (actor.kind !== ADVENTURER) continue;
-    // A citizen is carried aboard and rests there, with its haul, which is
-    // banked there. What a down costs, the haul included, is piece 17's.
-    const bed = bedFor(world, actor);
-    putAt(world, actor, bed.x, bed.y);
+    putAt(world, actor, actor.x, actor.y);
     actor.moveTicksLeft = 0;
     setPath(world, actor, []);
     actor.blocked = 0;
@@ -1875,20 +1914,88 @@ function landAttacks(world: World, events: WorldEvent[]): void {
     actor.recover = 0;
     actor.knockX = 0;
     actor.knockY = 0;
-    const onRaid = world.raid?.end === 0;
-    actor.wait = onRaid ? 100 : DOWN_TICKS;
     actor.work = null;
+    delete actor.aid;
+    delete actor.safeUntil;
     // No rule is in charge while it mends; see `mending`.
     actor.rule = -1;
     actor.fault = 0;
-    // Mended, at the life its Hitpoints level gives.
-    const full = kindOf(world, actor).hp;
-    actor.hp = onRaid ? Math.max(1, Math.floor((full * 3) / 10)) : full;
     actor.deaths = Math.min(MAX_DEATHS, actor.deaths + 1);
+    const { cycle, tick } = world;
+    if (cycle && landed(cycle, tick) && !aboard(world.atlas, actor.x, actor.y)) {
+      actor.down = { at: tick, beforeBreak: cycle.broke === 0 };
+      actor.hp = 0;
+      actor.wait = 0;
+      actor.status = noStatus();
+      continue;
+    }
+    if ((cycle && landed(cycle, tick)) || world.raid?.end === 0) {
+      getUp(world, actor);
+      actor.wait = 100;
+    } else {
+      if (!cycle) {
+        const bed = bedFor(world, actor);
+        putAt(world, actor, bed.x, bed.y);
+      }
+      actor.hp = kindOf(world, actor).hp;
+      actor.wait = DOWN_TICKS;
+    }
     // Aboard, a flask fills again.
     actor.flask = FLASK_DRINKS;
     actor.kills = 0;
     actor.status = noStatus();
+  }
+}
+
+/** Aid completes before the winch is called. A line underway takes its citizen all the way up. */
+function runRescues(world: World, events: WorldEvent[]): void {
+  const { cycle, tick } = world;
+  if (!cycle) return;
+  const tended = new Set<number>();
+  const byId = world.actors.some((actor) => actor.aid) ? gridOf(world).byId : undefined;
+  for (const actor of world.actors) {
+    if (actor.safeUntil !== undefined && actor.safeUntil <= tick) delete actor.safeUntil;
+    if (actor.strippedAt !== undefined && actor.heard >= actor.strippedAt) delete actor.strippedAt;
+    if (actor.winch?.loss !== undefined && tick >= actor.winch.at + LIFT_TALLY) delete actor.winch;
+    if (!actor.aid) continue;
+    const body = byId?.get(actor.aid.target);
+    if (!body || !aiding(world, actor, body)) {
+      delete actor.aid;
+      continue;
+    }
+    if (tick < actor.aid.at + AID_TICKS) {
+      tended.add(body.id);
+      continue;
+    }
+    getUp(world, body);
+    body.safeUntil = tick + AID_GRACE;
+    delete actor.aid;
+    events.push({ type: "revive", tick, actor: actor.id, target: body.id });
+  }
+  for (const actor of world.actors) {
+    const down = actor.down;
+    if (!down?.beforeBreak || tended.has(actor.id)) continue;
+    if (actor.winch) {
+      if (onLine(actor.winch, tick)) continue;
+      const bed = bedFor(world, actor);
+      putAt(world, actor, bed.x, bed.y);
+      delete actor.winch;
+      actor.hp = kindOf(world, actor).hp;
+      delete actor.down;
+      actor.wait = WINCH_REST;
+      actor.flask = FLASK_DRINKS;
+      actor.kills = 0;
+      continue;
+    }
+    const noWinch = cycle.noWinch || actor.equipped.charm?.unique === "last_call";
+    if (tick < down.at + (noWinch ? SELF_UP : WINCH_WAIT)) continue;
+    if (!blackAt(world, actor.x, actor.y)) leaveBundle(world, actor);
+    else actor.haul = [];
+    if (noWinch) getUp(world, actor);
+    else {
+      actor.winch = winchFrom(world, actor);
+      events.push({ type: "rescue", tick, actor: actor.id });
+    }
   }
 }
 
@@ -2164,6 +2271,7 @@ function runCycle(world: World, events: WorldEvent[]): void {
     cycle.start = tick;
     cycle.count = Math.min(0x7fffffff, cycle.count + 1);
     cycle.broke = 0;
+    delete cycle.noWinch;
     cycle.landing = drawLanding(world.rng);
   }
   changeWatch(world);
@@ -2226,6 +2334,7 @@ function liftOff(world: World, events: WorldEvent[]): void {
     actor.windup = 0;
     actor.knockX = 0;
     actor.knockY = 0;
+    delete actor.aid;
     Object.assign(actor, { flag: FLAG_NONE, flagX: 0, flagY: 0, flagOn: 0, flagAt: 0, heed: 0 });
     const terrain = terrainOf(atlas, actor.x, actor.y);
     if (terrain !== "deck" && terrain !== "hatch")
@@ -2245,8 +2354,20 @@ function liftOff(world: World, events: WorldEvent[]): void {
     // Somewhere to stand, the hold itself if the deck is full: tiles hold two
     // citizens and the city berths no more than it has room for.
     const berth = berthNear(world, hold, actor) ?? hold;
+    if (!ramp) {
+      actor.winch = winchFrom(world, actor, lossOf(actor));
+      strip(world, actor);
+      if (world.tick - actor.heard >= AWAY_TICKS) actor.strippedAt = world.tick;
+      if (actor.down) getUp(world, actor);
+      actor.wait = 1;
+      actor.rule = -1;
+      actor.fault = 0;
+      actor.recover = 0;
+      actor.status = noStatus();
+      actor.flask = FLASK_DRINKS;
+      actor.kills = 0;
+    }
     putAt(world, actor, berth.x, berth.y);
-    if (!ramp) strip(world, actor);
     events.push({ type: "winch", tick: world.tick, actor: actor.id, stripped: !ramp });
   }
   for (const actor of world.actors) {
@@ -2659,21 +2780,41 @@ function crossingRampFoot(world: World, actor: Actor, next: Point, until: number
   });
 }
 
-/** Give the crowd room during the walk out. The ordinary passing rule takes over at the sighting. */
-function waitOffRamp(world: World, actor: Actor, next: Point): boolean {
+/** Hold a departure or find the inbound walker in the way. */
+function rampHold(world: World, actor: Actor, next: Point): boolean | Actor {
   const { cycle, tick } = world;
-  if (!cycle || actor.kind !== ADVENTURER) return false;
+  if (!cycle || actor.kind !== ADVENTURER || !rampDown(cycle, tick)) return false;
   const now = tick - cycle.start;
-  if (now < RAMP_DOWN || now >= SIGHTING || onDeck(world, next.x, next.y)) return false;
   const head = rampHead(world, cycle);
   const distance = (at: Point): number => Math.abs(at.x - head.x) + Math.abs(at.y - head.y);
   const goal = actor.path[actor.path.length - 1] as Point;
+  if (distance(next) > RAMP_CLEAR) return false;
   if (
-    distance(next) > RAMP_CLEAR ||
+    onDeck(world, next.x, next.y) ||
     onDeck(world, goal.x, goal.y) ||
     distance(goal) < distance(actor)
-  )
-    return false;
+  ) {
+    if (
+      terrainOf(world.atlas, next.x, next.y) !== "ramp" &&
+      terrainOf(world.atlas, actor.x, actor.y) !== "ramp"
+    )
+      return false;
+    const walker = rampCitizenAt(
+      gridOf(world),
+      next.x,
+      next.y,
+      (other) =>
+        other.kind === ADVENTURER &&
+        other.fromX === actor.x &&
+        other.fromY === actor.y &&
+        other.moveTicksLeft > 0 &&
+        (now < SIGHTING || other.moveTicksLeft >= stepTicks(world, other)),
+    );
+    // On the return, stagger starts on the same edge and let the ordinary queue make room.
+    if (!walker) return false;
+    return now < SIGHTING ? true : walker;
+  }
+  if (now >= SIGHTING) return false;
   const onBoard = onDeck(world, actor.x, actor.y);
   const extra = onBoard ? 2 * (RAMP_WIDTH - 1) : 2;
   let lanes: ReturnType<typeof rampLanes> | undefined;
@@ -2793,6 +2934,8 @@ function waitOffRamp(world: World, actor: Actor, next: Point): boolean {
 }
 
 function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
+  if (actor.down || actor.aid || actor.strippedAt !== undefined || onLine(actor.winch, world.tick))
+    return;
   // Frozen stock still: nothing it was doing goes on.
   if (actor.status.freeze > 0) return;
   // Committed to an attack, or getting its balance back after one.
@@ -2839,7 +2982,8 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
       setPath(world, actor, retreat);
     return;
   }
-  if (waitOffRamp(world, actor, asked)) return;
+  const ramp = rampHold(world, actor, asked);
+  if (ramp === true) return;
   const next = actor.path[0] as Point;
   // Standing off: out on a landing nobody steps onto a tile beside an enemy,
   // whatever its walk was for, unless it stands beside one already and is
@@ -2882,7 +3026,7 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     return;
   }
   const blocker = blockerAt(world, next.x, next.y, actor);
-  const ahead = blocker ?? heldAt(world, actor);
+  const ahead = blocker ?? (ramp || heldAt(world, actor));
   // A laid monster never steps out of its pocket, and one held up decides again.
   if ((actor.pack > 0 || isBoarder(actor)) && (ahead || !mayStand(world, actor, next.x, next.y))) {
     setPath(world, actor, []);
@@ -2907,7 +3051,7 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     // is held on that tile and its patience runs on. Made way further, its
     // next step there is an ordinary one, which sets `blocked` back to 0, so
     // its patience starts again where it is held.
-    const aside = makeWay(world, actor);
+    const aside = makeWay(world, actor, ramp ? next : undefined);
     if (aside.length > 0) {
       const back = aside.slice(0, -1).reverse();
       setPath(world, actor, [...aside, ...back, { x: actor.x, y: actor.y }, ...actor.path]);
@@ -3157,6 +3301,7 @@ export function hashStateAs(world: World, prints: Prints): string {
       ...(a.rampWaitSince === undefined ? [] : [-1, a.rampWaitSince]),
       ...(a.work ? [-2, ...a.work] : []),
       ...(a.worked.length ? [-3, a.worked.length, ...a.worked.flat()] : []),
+      ...rescueInts(a),
     ]),
     world.marks.length,
     ...world.marks.flatMap((m) => [m.x, m.y, m.by]),
@@ -3187,10 +3332,11 @@ export function hashStateAs(world: World, prints: Prints): string {
  * each citizen's bag, banked loot and pay for carrying (`haul`, `banked`,
  * `paid`) and the horde's lost list (`lost`). 22 has each citizen's worn
  * items (`equipped`). 23 adds landing work, opened chests and banked ore.
- * 24 has the transit raid and the city hold. Snapshots
- * before 13 are of the camp world, and are refused.
+ * 24 has the transit raid and the city hold.
+ * 25 records downs, aid, winch lines and their bundles.
+ * Snapshots before 13 are of the camp world, and are refused.
  */
-export const SNAPSHOT_VERSION = 24;
+export const SNAPSHOT_VERSION = 25;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -3290,7 +3436,7 @@ export interface Fall {
 export interface Take {
   readonly actor: number;
   readonly drop: number;
-  readonly kind: DropKind;
+  readonly kind: CarriedKind;
   readonly owner: number;
 }
 
@@ -3337,6 +3483,7 @@ export function viewerMessage(
   falls: readonly Fall[] = [],
   takes: readonly Take[] = [],
   calls: readonly number[] = [],
+  aidWalks: readonly number[] = [],
 ): string {
   const unsent = world.actors.map((a) => ({
     ...unsentOrders(a.kind === ADVENTURER, a.flag !== FLAG_NONE, world.programs[a.program]),
@@ -3361,6 +3508,7 @@ export function viewerMessage(
     takes,
     ...(world.raid ? { raidCrews: raidCrews(world) } : {}),
     ...(calls.length === 0 ? {} : { calls }),
+    ...(aidWalks.length === 0 ? {} : { aidWalks }),
   });
 }
 
@@ -3373,6 +3521,9 @@ export const tickMessage = (world: World, events: readonly WorldEvent[]): string
     fallsOf(events),
     takesOf(events),
     events.flatMap((event) => (event.type === "call" ? [event.actor] : [])),
+    events.flatMap((event) =>
+      event.type === "decide" && event.action === "revive" ? [event.actor] : [],
+    ),
   );
 
 /**
@@ -3444,6 +3595,8 @@ export interface Message {
   readonly raidCrews?: readonly (readonly number[])[];
   /** Citizens whose chatter asked for them or whose order was accepted on this tick. */
   readonly calls?: readonly number[];
+  /** Citizens whose program tried to go to or help a fallen neighbour on this tick. */
+  readonly aidWalks?: readonly number[];
 }
 
 /**
@@ -3462,7 +3615,7 @@ export function readMessage(
   const data = parseJson(text);
   const saved = withUnsent(savedFrom(data), programs);
   const world = restoreSaved(saved, ground, programs, kinds, true);
-  const { blows, knocks, falls, takes, calls } = data as Record<string, unknown>;
+  const { blows, knocks, falls, takes, calls, aidWalks } = data as Record<string, unknown>;
   return {
     world,
     blows: Array.isArray(blows) ? blows.filter(isBlow) : [],
@@ -3471,6 +3624,9 @@ export function readMessage(
     takes: Array.isArray(takes) ? takes.filter(isTake) : [],
     ...(world.raid ? { raidCrews: raidCrews(world) } : {}),
     ...(Array.isArray(calls) ? { calls: calls.filter((id) => isInt32(id) && id >= 0) } : {}),
+    ...(Array.isArray(aidWalks)
+      ? { aidWalks: aidWalks.filter((id) => isInt32(id) && id > 0) }
+      : {}),
   };
 }
 
@@ -3489,7 +3645,7 @@ const isFall = (raw: unknown): raw is Fall => {
 const isTake = (raw: unknown): raw is Take => {
   if (typeof raw !== "object" || raw === null) return false;
   const { actor, drop, kind, owner } = raw as Record<string, unknown>;
-  return [actor, drop, owner].every(isInt32) && isDropKind(kind);
+  return [actor, drop, owner].every(isInt32) && (kind === "ore" || isDropKind(kind));
 };
 
 const isKnock = (raw: unknown): raw is Knock => {
@@ -3566,7 +3722,8 @@ function savedFrom(data: unknown): Saved {
       state: snapshotRecord(previous) ? { ...previous, raid: null, holdSalvage: 0 } : previous,
     };
   }
-  if (version !== SNAPSHOT_VERSION) {
+  // The optional rescue fields make no change to a version 24 state's hash.
+  if (version !== SNAPSHOT_VERSION && version !== 24) {
     const old =
       typeof version === "number" && Number.isInteger(version) && version >= 1 && version < 13;
     // Version 13 cities have no laid monsters, and none may be laid mid-landing (decision 0041).
@@ -3972,7 +4129,7 @@ export function readState(
     if (!status) return null;
     // A blow takes longest at Arms 1, and half as long again begun chilled.
     const longest = kind === ADVENTURER ? WEAPONS[weapon as Family] : numbers;
-    if (!isInt32(hp) || hp < 1 || hp > numbers.hp) return null;
+    if (!isInt32(hp) || hp < 0 || hp > numbers.hp) return null;
     if (!isInt32(windup) || windup < 0 || windup > slowed(longest.windup)) return null;
     if (!isInt32(recover) || recover < 0 || recover > slowed(longest.recovery)) return null;
     if (windup > 0 && recover > 0) return null;
@@ -4038,7 +4195,7 @@ export function readState(
       seen,
     );
     if (!orders) return null;
-    world.actors.push({
+    const actor: Actor = {
       ...orders,
       id,
       name,
@@ -4087,7 +4244,9 @@ export function readState(
       post,
       spot,
       watch,
-    });
+    };
+    if (!readRescue(world, actor, item as Record<string, unknown>)) return null;
+    world.actors.push(actor);
   }
   if (!postsFit(world)) return null;
   // A city berths no more citizens than it has room for.
@@ -4096,6 +4255,13 @@ export function readState(
   // Only `adopt` takes a citizen out of the world, and it drops that citizen's parts first.
   if (world.actors.some((a) => a.dealt.some(([id]) => !citizens.has(id)))) return null;
   if (world.actors.some((a) => a.haul.some((c) => !citizens.has(c.owner)))) return null;
+  const helping = new Set<number>();
+  for (const helper of world.actors) {
+    if (!helper.aid) continue;
+    const body = world.actors.find((a) => a.id === helper.aid?.target);
+    if (!body || !aiding(world, helper, body) || helping.has(body.id)) return null;
+    helping.add(body.id);
+  }
   const lost = readLost(rawLost, citizens);
   if (!lost) return null;
   world.lost = lost;

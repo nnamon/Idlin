@@ -1647,7 +1647,7 @@ describe("a pack's hold on its target, from the ramp coming down to the march", 
 
   it("stands down only from a citizen downed, gone aboard or out of reach beyond its pocket", () => {
     for (const r of [at15, at150]) {
-      expect(Object.keys(r.why).sort()).toEqual(["mending", "out of the pocket"]);
+      expect(Object.keys(r.why).sort()).toEqual(["down", "out of the pocket"]);
       expect(r.dropsInSight).toBeLessThanOrEqual(2);
     }
   });

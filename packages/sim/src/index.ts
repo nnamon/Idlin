@@ -71,6 +71,7 @@ export {
   rampTiles,
   type Seat,
 } from "./deck.ts";
+export { LIFT_LINE, LIFT_TALLY, LINE_SCALE, onLine } from "./downs.ts";
 export {
   BOARDER_TOOL,
   type BonusFrom,

@@ -508,6 +508,22 @@ describe("the deck and the landing", () => {
     expect([walker.x, walker.y]).toEqual([6, -4]);
   });
 
+  it("spaces returning citizens who share a ground-to-ramp edge after the sighting", () => {
+    const world = crewCity({ seed: 1, city: 1, size: "small", level: 8, tiers: [[8, 15]] });
+    runTo(world, 5007);
+    expect(cycleOf(world).rampDeparture).toBeUndefined();
+    const returning = world.actors.filter(
+      (a) => a.fromX === 4 && a.fromY === -1 && a.x === 5 && a.y === -1 && a.moveTicksLeft > 0,
+    );
+    expect(terrainOf(world.atlas, 5, -1)).toBe("ramp");
+    expect(returning.map((a) => a.id)).toEqual([3]);
+    const following = world.actors.find((a) => a.id === 8);
+    expect(following).toMatchObject({ x: 4, y: -1, moveTicksLeft: 0 });
+    expect(following?.path[0]).toEqual({ x: 5, y: -1 });
+    step(world);
+    expect(following).toMatchObject({ x: 5, y: -1, fromX: 4, fromY: -1, moveTicksLeft: 4 });
+  });
+
   it("leaves through a clear centre lane while citizens patrol both sides of the ramp", () => {
     const world = city();
     step(world, [
@@ -846,13 +862,12 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // On seed 36 the first "turn back" is on a ground tile with seven open
-  // neighbours. Stationary monsters fill them. A citizen that cuts through
-  // gets home, and one that waits for the front to clear a post misses lift-off.
+  // On seed 4 stationary monsters fill the three open tiles around the
+  // citizen as it turns back. It cuts through, or the front gets there first.
   const DECKHAND = botSources().deckhand as string;
   const CUT =
     /when \(lift_eta[^"]*stalled > 0[^"]*"cut a way home" ->\n {2}[^\n]*attack\(threat_x, threat_y\)\n/;
-  const walledIn = (deckhand: string, seed = 36) => {
+  const walledIn = (deckhand: string) => {
     const programs = {
       ...CONTENT,
       ...compileBots({ deckhand }, placeConstants(deckMap(1))),
@@ -861,7 +876,7 @@ describe("the walk home at the default margin", () => {
       ...BEASTS.kinds,
       post: { hp: 20, damage: 0, windup: 1, recovery: 0, reach: 1 },
     };
-    const world = createCity(seed, programs, kinds);
+    const world = createCity(4, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
@@ -871,6 +886,7 @@ describe("the walk home at the default margin", () => {
     let onGround = false;
     let posts = 0;
     let cuts = 0;
+    let downs = 0;
     const winched: boolean[] = [];
     // Through the landing and lift-off, to two ticks into the next cycle.
     let lifted = -1;
@@ -878,6 +894,7 @@ describe("the walk home at the default margin", () => {
       if (lifted < 0 && cycleOf(world).count > 1) lifted = world.tick;
       for (const e of step(world)) {
         if (e.type === "winch") winched.push(e.stripped);
+        if (e.type === "down" && e.actor === me.id && walled >= 0) downs++;
         if (e.type !== "decide" || e.actor !== me.id) continue;
         if (e.rule === cut) cuts++;
         if (e.rule !== back || walled >= 0) continue;
@@ -899,19 +916,27 @@ describe("the walk home at the default margin", () => {
         posts = world.actors.length - before;
       }
     }
-    return { walled, onGround, posts, cut: cuts > 0, stripped: winched.filter(Boolean).length };
+    return {
+      walled,
+      onGround,
+      posts,
+      cut: cuts > 0,
+      downs,
+      stripped: winched.filter(Boolean).length,
+    };
   };
 
   it("gets a citizen whose way home monsters bar aboard before lift-off, by cutting through", () => {
     expect(DECKHAND).toMatch(CUT);
     const withCut = walledIn(DECKHAND);
-    expect(withCut).toMatchObject({ onGround: true, cut: true, stripped: 0 });
+    expect(withCut).toMatchObject({ onGround: true, cut: true, downs: 0, stripped: 0 });
     expect(withCut.posts).toBeGreaterThan(0);
     // Both runs reach the same trap; the number of posts depends on which neighbours are open.
     expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
       ...withCut,
       cut: false,
-      stripped: 1,
+      downs: 1,
+      stripped: 0,
     });
   });
 });
@@ -1048,12 +1073,12 @@ describe("the break and lift-off", () => {
       // It may have set off again in the tick of the lift, but only over the deck.
       for (const p of x.path) expect(aboard(world.atlas, p.x, p.y)).toBe(true);
     }
-    const winched = events.filter((e) => e.type === "winch");
+    const winched = events.filter((e) => e.type === "winch" && e.tick === 6900);
     expect(winched).toEqual([
       { type: "winch", tick: 6900, actor: out.id, stripped: true },
       { type: "winch", tick: 6900, actor: onRamp.id, stripped: false },
     ]);
-    // Snapshot and resume right after the lift: nothing of the landing is left in the state.
+    // Snapshot and resume with the lift-off lines out.
     expect(hashWorld(restore(snapshot(world), null, CONTENT, BEASTS.kinds))).toBe(hashWorld(world));
   });
 });

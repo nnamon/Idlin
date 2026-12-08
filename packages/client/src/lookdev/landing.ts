@@ -19,7 +19,7 @@ import {
   type WakeState,
   wakeState,
 } from "./beasts.ts";
-import { type Fill, fillOf, type Haul, NO_HAUL } from "./citizen-sheet.ts";
+import { drawBundle, type Fill, fillOf, type Haul, NO_HAUL } from "./citizen-sheet.ts";
 import { crewPlaces, type Place, placeBox, tagAnchor } from "./deck.ts";
 import { CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER } from "./draw.ts";
 import {
@@ -145,7 +145,7 @@ import {
   UP,
 } from "./stage.ts";
 import { measure } from "./surface.ts";
-import { drawTopCity, legCovers, mastLantern, type TopCity } from "./topcity.ts";
+import { drawTopCity, legCovers, mastLantern, type TopCity, winchMouth } from "./topcity.ts";
 import { type Reveal, SHOWN } from "./vale.ts";
 
 /** Sizes on a landing at its own scale, in frame pixels. */
@@ -302,6 +302,8 @@ export interface Stage {
   pennantsFrom?: { who: number; at: number; rarity: number }[];
   /** How far a citizen out (by id) is lifted off the ground at `t`, in tiles: one hauled up on a line. */
   lift?(id: number, t: number): number;
+  /** Add this offset to world tiles to place a rope's ground end on this map. */
+  winchOrigin?: { readonly x: number; readonly y: number };
   /** A drop that has been taken by `t`, by its marker's seed: its pole is down. */
   taken?(seed: number, t: number): boolean;
   /** The ground, drawn in place of the land's own: for a landing laid out as a country (country.ts). */
@@ -526,6 +528,13 @@ export interface Moment {
     pole?: RaisedPole;
   }[];
   aboard: Place[];
+  bundles: {
+    bundle: NonNullable<Feed["bundles"]>[number];
+    x: number;
+    y: number;
+    box: Mark["box"];
+  }[];
+  denLabels: { pocket: Pocket; x: number; y: number; box: Mark["box"] }[];
   labels: number[];
 }
 
@@ -929,7 +938,7 @@ class NumberLayout {
   }
 
   /** The numbers in frame at `t`: at most 24, the smallest left out first and a crit never. */
-  shown(t: number): ShownNumber[] {
+  shown(t: number, labels: readonly number[]): ShownNumber[] {
     this.take(t);
     while (this.laid.length < this.hits.length) {
       const h = this.hits[this.laid.length] as Hit;
@@ -946,7 +955,6 @@ class NumberLayout {
     const leads = new Set<Laid>();
     for (const q of [...shown].sort((a, b) => b.h.value - a.h.value || a.h.t - b.h.t))
       if (![...leads].some((o) => Math.hypot(o.h.x - q.h.x, o.h.y - q.h.y) <= FIGHT)) leads.add(q);
-    const labels = denBoxes(this.s.land.pockets, f);
     return shown.flatMap((q) => {
       const [x, y] = NumberLayout.at(q, f, t);
       const number = {
@@ -1163,22 +1171,81 @@ function raisedBoxes(out: Moment["out"], boxes: number[]): void {
   }
 }
 
+function bundlesAt(s: Stage, f: Frame, t: number): Moment["bundles"] {
+  const tiles = new Map<string, NonNullable<Feed["bundles"]>[number][]>();
+  for (const b of s.feed.bundles ?? []) {
+    if (s.siege?.covered(b.x, b.y, t)) continue;
+    const tile = tileOf(b.x, b.y);
+    const others = tiles.get(tile);
+    if (others) others.push(b);
+    else tiles.set(tile, [b]);
+  }
+  return [...tiles.values()].flatMap((group) =>
+    group
+      .sort((a, b) => a.id - b.id)
+      .map((bundle, i) => {
+        const row = Math.floor(i / 3);
+        const columns = Math.min(3, group.length - row * 3);
+        const x = f.sx(bundle.x) + ((i % 3) - (columns - 1) / 2) * f.size * 0.92;
+        const y = f.sy(bundle.y) + row * f.size * 0.86;
+        const h = f.size * (bundle.haul.pennants.length ? 0.82 : 0.31);
+        return { bundle, x, y, box: [x - f.size * 0.42, y - h, x + f.size * 0.32, y + 3] };
+      }),
+  );
+}
+
 export function momentOf(s: Stage, t: number): Moment {
   const f = frameOf(s, t);
+  const city = {
+    ...s.city(t),
+    ox: f.sx(s.land.city.x),
+    oy: f.sy(s.land.city.y),
+    T: f.v.T * (s.cityScale ?? 1),
+    t,
+  };
+  let mouth: [number, number] | undefined;
   const out: Moment["out"] = [];
   const citizens = s.feed.citizens(t);
+  const byId = new Map(citizens.map((c) => [c.id, c]));
   const feet = spreadFeet(citizens);
   for (const c of citizens) {
     const b = c.body;
     if (b.act === ACT.aboard) continue;
     const z = b.z + (s.lift?.(c.id, t) ?? 0);
-    const [groundX, groundY] = feet.get(c.id) ?? [b.x, b.y];
-    const x = f.sx(groundX - (c.work?.kind === "seam" && c.work.dy ? 0.35 : 0));
-    const y = f.sy(groundY) - z * UP * f.v.T;
-    const art = groundFigure(c, haulOf(s, c, t), groundWork(c, t));
+    let [groundX, groundY] = feet.get(c.id) ?? [b.x, b.y];
+    let x = f.sx(groundX - (c.work?.kind === "seam" && c.work.dy ? 0.35 : 0));
+    let y = f.sy(groundY) - z * UP * f.v.T;
+    if (c.line && s.winchOrigin) {
+      mouth ??= winchMouth(city);
+      const fromX = c.line.x + s.winchOrigin.x + 0.5;
+      const fromY = c.line.y + s.winchOrigin.y + 0.5;
+      const done = c.line.done;
+      groundX = lerp(fromX, s.land.city.x, done);
+      groundY = lerp(fromY, s.land.city.y, done);
+      x = lerp(f.sx(fromX), mouth[0], done);
+      y = lerp(f.sy(fromY), mouth[1] + 0.12 * f.size, done);
+    }
+    let art = groundFigure(c, haulOf(s, c, t), groundWork(c, t));
+    const casualty = c.aidTarget === undefined ? undefined : byId.get(c.aidTarget);
+    if (casualty && !b.ramp) {
+      const [tx, ty] = feet.get(casualty.id) ?? [casualty.body.x, casualty.body.y];
+      const dx = x - f.sx(tx);
+      const dy = y - f.sy(ty);
+      // Leave the head and the planted knee clear when the helper kneels across the body.
+      const side = Math.sign(dx) || casualty.body.face || 1;
+      if (Math.abs(dy) < f.size * 0.65 && Math.abs(dx) < f.size * 0.68)
+        x = f.sx(tx) + side * f.size * 0.68;
+      art = { ...art, face: side < 0 ? 1 : -1 };
+    }
     const head = figureHead(c.look, art, x, y, f.size);
-    const tagY = figureHead(c.look, { ...art, drawing: "stand" }, x, y, f.size)[1];
-    const figure = figureBox(x, y, f.size, (y - Math.min(head[1], tagY)) / f.size);
+    const tagY =
+      c.rescue || c.line
+        ? head[1]
+        : figureHead(c.look, { ...art, drawing: "stand" }, x, y, f.size)[1];
+    const figure =
+      b.act === ACT.down
+        ? ([x - f.size * 0.65, head[1] - 1, x + f.size * 0.65, y + 3] as Mark["box"])
+        : figureBox(x, y, f.size, (y - Math.min(head[1], tagY)) / f.size);
     // Keep lettering clear of the whole swing in both pick poses.
     if (art.drawing === "workSeam") {
       figure[1] = Math.min(figure[1], y - f.size);
@@ -1188,38 +1255,38 @@ export function momentOf(s: Stage, t: number): Moment {
     out.push({ i: c.id, x, y, groundX, groundY, body: b, c, art, head, figure, tagY, flagStep: 0 });
   }
   layoutRaisedPoles(s, f, out);
-  const c = s.city(t);
-  const aboard = crewPlaces({
-    ...c,
-    ox: f.sx(s.land.city.x),
-    oy: f.sy(s.land.city.y),
-    T: f.v.T * (s.cityScale ?? 1),
-    t,
-  });
-  return { f, out, aboard, labels: denBoxes(s.land.pockets, f) };
+  const aboard = crewPlaces(city);
+  const bundles = bundlesAt(s, f, t);
+  const denLabels = denLabelsAt(s.land.pockets, f, bundles);
+  return { f, out, aboard, bundles, denLabels, labels: denLabels.flatMap((label) => label.box) };
 }
 
 /** A den is lettered with its letter and level, `den A 28`, at 24 px under its mouth. */
 const DEN_SIZE = 24;
 const denLabel = (p: Pocket): string =>
   p.letter ? `den ${p.letter} ${p.level}` : `den ${p.level}`;
-const denLabelAt = (f: Frame, p: Pocket): [number, number] => [
-  f.sx(p.x),
-  f.sy(p.y) + 22 + 14 * Math.min(1, f.scale),
-];
 
-function denBoxes(pockets: readonly Pocket[], f: Frame): number[] {
-  return pockets.flatMap((p) => {
-    if (p.kind !== "den") return [];
-    const [x, y] = denLabelAt(f, p);
-    const width = measure("roman", DEN_SIZE, denLabel(p));
-    // Allow for ascenders, descenders and the full paper knockout.
-    return [
-      x - width / 2 - HALO,
-      y - DEN_SIZE - HALO,
-      x + width / 2 + HALO,
-      y + DEN_SIZE / 4 + HALO,
-    ];
+function denLabelsAt(
+  pockets: readonly Pocket[],
+  f: Frame,
+  bundles: Moment["bundles"],
+): Moment["denLabels"] {
+  const sacks = bundles.map(({ box }) => box).sort((a, b) => a[1] - b[1]);
+  return pockets.flatMap((pocket) => {
+    if (pocket.kind !== "den") return [];
+    const x = f.sx(pocket.x);
+    let y = f.sy(pocket.y) + 22 + 14 * Math.min(1, f.scale);
+    const half = measure("roman", DEN_SIZE, denLabel(pocket)) / 2 + HALO;
+    // Leave the whole letter and its paper halo below any sack it would cover.
+    const box: Mark["box"] = [x - half, y - DEN_SIZE - HALO, x + half, y + DEN_SIZE / 4 + HALO];
+    for (const sack of sacks) {
+      if (!meets(box, sack, HALO)) continue;
+      const shift = sack[3] + HALO - box[1];
+      y += shift;
+      box[1] += shift;
+      box[3] += shift;
+    }
+    return [{ pocket, x, y, box }];
   });
 }
 
@@ -1727,6 +1794,7 @@ export function landingScene(s: Stage): LandingScene {
     // No tag lies over a citizen, out or aboard, its own or another's.
     for (const o of m.out) taken.push(...o.figure);
     for (const a of m.aboard) taken.push(...placeBox(a));
+    for (const { box } of m.bundles) taken.push(...box);
     const poles: number[] = [];
     raisedBoxes(m.out, poles);
     // A den's mound and mouth are never under a tag.
@@ -1783,6 +1851,7 @@ export function landingScene(s: Stage): LandingScene {
       isLoud: boolean,
       rank = 0,
       groundName = false,
+      keepVisible = false,
     ): void => {
       wants.push({
         key,
@@ -1793,9 +1862,22 @@ export function landingScene(s: Stage): LandingScene {
         called: call,
         loud: isLoud || call,
         rank,
+        keepVisible,
         ...(groundName ? { clearance, fromColumn: priorGrouped.has(key) } : {}),
       });
     };
+    for (const { bundle, x, y, box } of m.bundles) {
+      add(
+        -bundle.id,
+        { x, y: box[1], feet: [x, y, m.f.size * 0.4] },
+        bundle.look,
+        false,
+        true,
+        -2,
+        true,
+        true,
+      );
+    }
     let order = m.out.map((o) => o.i);
     if (out40) {
       // More than forty out: at most 24 tags. Called ones, then the log, a pennant, a down, a
@@ -1841,7 +1923,7 @@ export function landingScene(s: Stage): LandingScene {
       if (people.length < 3) continue;
       const rows = columnRows(
         people
-          .filter(({ i }) => eligible.has(i) && !called.has(i))
+          .filter(({ i, c }) => eligible.has(i) && !called.has(i) && !c.rescue && !c.line)
           .map(
             ({ i, x, y, c }): PlacedTag => ({
               key: i,
@@ -1902,18 +1984,20 @@ export function landingScene(s: Stage): LandingScene {
     for (const i of order) {
       if (grouped.has(i)) continue;
       const o = byId.get(i) as Moment["out"][number];
+      const following = o.c.rescue || o.c.line;
       add(
         i,
         {
-          x: o.x,
+          x: following ? (o.head[0] + o.head[2]) / 2 : o.x,
           y: o.tagY,
           feet: [o.x, o.y, m.f.size],
         },
         o.c.look,
         called.has(i),
-        loud.out(o),
-        o.pole ? -1 : 0,
+        Boolean(following) || loud.out(o),
+        following ? -3 : o.pole ? -1 : 0,
         true,
+        Boolean(following),
       );
     }
     // Aboard on a landing: those shooting are named, and the rest take turns, four at a time.
@@ -1989,6 +2073,7 @@ export function landingScene(s: Stage): LandingScene {
     const m = momentOf(s, t);
     const placed = tags.get(t);
     const columns = columnsAt(t);
+    const onRope = new Set(m.out.filter((o) => o.c.line).map((o) => o.i));
     const { f } = m;
     const v = f.v;
     const r = s.reveal?.(t) ?? null;
@@ -2214,10 +2299,12 @@ export function landingScene(s: Stage): LandingScene {
       },
     });
     const behind: number[] = [];
+    const rescues: Moment["out"] = [];
     // Where each citizen out comes in the marks, as it is drawn.
     const starts = new Map<number, number>();
     for (const o of m.out) {
       const plan = o.c;
+      const rescuing = !plan.line && (plan.rescue || o.body.act === ACT.kneel);
       // Use the same simulated footing as the ramp's height reaches zero at touchdown.
       // The arms and pick cross the seam's visible edge even from the back of the outcrop.
       const work = plan.work;
@@ -2230,7 +2317,7 @@ export function landingScene(s: Stage): LandingScene {
       const behindHull = o.body.ramp ? city.rampSide < 0 : o.groundY < hullDepth;
       const y = behindHull ? Math.min(footing, hullDepth) : Math.max(footing, hullDepth);
       let lampLayer: ReturnType<typeof rampLanternLayer>;
-      if (lantern && behindHull) {
+      if (lantern && behindHull && !plan.line) {
         // Measure cover in the passing pose so a swinging boot or bobbing head
         // cannot toggle it while the walker is at the same place by the mast.
         const walking = o.body.act === ACT.walk || o.body.act === ACT.run;
@@ -2256,34 +2343,37 @@ export function landingScene(s: Stage): LandingScene {
         citizenId: o.i,
         draw: () => {
           starts.set(o.i, marks.length);
-          const k = shown(o.body.x, o.body.y);
+          const k = o.c.line ? 1 : shown(o.body.x, o.body.y);
           d.strength = strength * k;
-          if (o.art.airborne) {
+          if (o.art.airborne && !plan.line) {
             // In the air above its shadow.
             d.fill(d.round(o.x + 4, f.sy(o.groundY) + 2, f.size * 0.3, f.size * 0.09, 8), INK, 0.3);
           }
           // Behind the figure and its sack: upright in the reaching hand, then on the pack.
           const raise = plan.raise;
           if (raise && !o.pole?.foreground) drawRaised(d, s, f, o.art, o.x, o.y, raise, t);
-          const paint = (cover = false) =>
-            drawLiveCitizen(d, plan.look, o.art, o.x, o.y, f.size, cover);
-          const box =
-            behindHull && (lampLayer || atLantern.length > 0)
-              ? figureInkBounds(plan.look, o.art, o.x, o.y, f.size)
-              : undefined;
-          // The items are already in footing order. Carry a nearer walker
-          // through this pass if a deferred figure would paint across it.
-          if (box && (lampLayer || atLantern.some((walker) => overShare(walker.box, box) > 0))) {
-            if (lampLayer === "outline") paint();
-            atLantern.push({
-              box,
-              draw: () => {
-                d.strength = strength * k;
-                d.registered(() => paint(lampLayer === "outline"), false);
-                d.strength = strength;
-              },
-            });
-          } else paint();
+          if (!plan.line) {
+            const paint = (cover = false) =>
+              drawLiveCitizen(d, plan.look, o.art, o.x, o.y, f.size, cover);
+            const box =
+              behindHull && (lampLayer || atLantern.length > 0)
+                ? figureInkBounds(plan.look, o.art, o.x, o.y, f.size)
+                : undefined;
+            // The items are already in footing order. Carry a nearer walker
+            // through this pass if a deferred figure would paint across it.
+            if (box && (lampLayer || atLantern.some((walker) => overShare(walker.box, box) > 0))) {
+              if (lampLayer === "outline") paint();
+              atLantern.push({
+                box,
+                draw: () => {
+                  d.strength = strength * k;
+                  d.registered(() => paint(lampLayer === "outline"), false);
+                  d.strength = strength;
+                },
+              });
+            } else if (rescuing) rescues.push(o);
+            else paint();
+          }
           d.strength = strength;
           if (behindHull) behind.push(o.i);
         },
@@ -2477,6 +2567,15 @@ export function landingScene(s: Stage): LandingScene {
       });
     }
     // Markers stand taller than a figure: what the stream draws of the ground's drops.
+    for (const { bundle, x, y } of m.bundles) {
+      items.push({
+        x: bundle.x,
+        y: bundle.y,
+        draw: () => {
+          drawBundle(d, bundle.look, bundle.haul, x + f.size * 0.12, y - f.size * 0.08, f.size, 1);
+        },
+      });
+    }
     for (const mk of markersShown(s, f, t)) {
       items.push({
         x: mk.x,
@@ -2513,11 +2612,36 @@ export function landingScene(s: Stage): LandingScene {
       item.draw();
       for (const box of item.covers?.() ?? []) marks.push({ kind: "body", box, ellipse: false });
     }
+    // Paint the pair over the fight, with the helper's planted knee in front of the coat.
+    rescues.sort((a, b) => Number(a.body.act === ACT.kneel) - Number(b.body.act === ACT.kneel));
+    for (const o of rescues) {
+      starts.set(o.i, marks.length);
+      const headX = (o.head[0] + o.head[2]) / 2;
+      const headY = (o.head[1] + o.head[3]) / 2;
+      const underHull =
+        behind.includes(o.i) &&
+        (inside(hull, headX, headY) || inside(hull, o.x, o.y - f.size * 0.4));
+      if (underHull) continue;
+      d.strength = strength * shown(o.body.x, o.body.y);
+      drawLiveCitizen(d, o.c.look, o.art, o.x, o.y, f.size);
+    }
+    d.strength = strength;
+    let mouth: [number, number] | undefined;
+    for (const o of m.out) {
+      if (!o.c.line) continue;
+      mouth ??= winchMouth(cityAt(t, f));
+      const [wx, wy] = mouth;
+      const waist = o.y - 0.12 * f.size;
+      const sag = Math.min(12, Math.hypot(o.x - wx, waist - wy) * 0.035);
+      d.curve([wx, wy, (wx + o.x) / 2, (wy + waist) / 2 + sag, o.x, waist], CONTOUR, o.i);
+      drawLiveCitizen(d, o.c.look, o.art, o.x, o.y, f.size);
+    }
 
     // Anyone the hull covers, again on top as an outline in its cloak colour.
     if (hull.length > 0)
       for (const i of behind) {
         const o = m.out.find((q) => q.i === i) as Moment["out"][number];
+        if (o.c.line) continue;
         const headX = (o.head[0] + o.head[2]) / 2;
         const headY = (o.head[1] + o.head[3]) / 2;
         if (!inside(hull, headX, headY) && !inside(hull, o.x, o.y - f.size * 0.4)) continue;
@@ -2572,7 +2696,7 @@ export function landingScene(s: Stage): LandingScene {
     }
 
     // ---- Numbers, laid out off heads, figures, tags and each other; over the black in paper.
-    for (const n of numbers.shown(t)) {
+    for (const n of numbers.shown(t, m.labels)) {
       const onBlack =
         (s.siege?.dark(f, n.x, n.y, t) ?? false) ||
         (black?.kind === "edges" &&
@@ -2590,12 +2714,11 @@ export function landingScene(s: Stage): LandingScene {
     }
 
     // ---- Den labels, as the ink reaches them; lettering is never scaled.
-    for (const p of s.land.pockets) {
-      if (p.kind !== "den" || covered(p.x, p.y)) continue;
+    for (const { pocket: p, x, y } of m.denLabels) {
+      if (covered(p.x, p.y)) continue;
       const a = lettering * clamp((shown(p.x, p.y) - 0.6) / 0.4);
       if (a <= 0.01) continue;
-      const [lx, ly] = denLabelAt(f, p);
-      d.text(denLabel(p), lx, ly, { size: DEN_SIZE, align: 0.5, halo: 1, reach: HALO, alpha: a });
+      d.text(denLabel(p), x, y, { size: DEN_SIZE, align: 0.5, halo: 1, reach: HALO, alpha: a });
     }
 
     // ---- Anyone a body in front covers, its head or over a third of it, again on top as an
@@ -2676,7 +2799,7 @@ export function landingScene(s: Stage): LandingScene {
     const crew = s.parked?.(t)
       ? new Map(m.aboard.map(({ look }) => [1000 + look.id, look.name]))
       : undefined;
-    drawPlacedTags(d, placed, lettering, rings, crew);
+    drawPlacedTags(d, placed, lettering, rings, crew, onRope);
     for (const column of columns) {
       const ink = column.tags.some((tag) => crew?.get(tag.key) === tag.name)
         ? TAG_QUIET
@@ -2685,7 +2808,7 @@ export function landingScene(s: Stage): LandingScene {
       drawPlacedTags(d, column.tags, lettering, rings, crew);
     }
     for (const tag of [...placed, ...columns.flatMap((column) => column.tags)])
-      if (tagSeen(tag) * lettering > 0.01)
+      if (tagSeen(tag) * (onRope.has(tag.key) ? 1 : lettering) > 0.01)
         marks.push({ kind: "tag", box: tagBox(tag.cx, tag.base, tag.w, tag.size), ellipse: false });
     drawFrameRule(d);
 
@@ -2774,7 +2897,7 @@ export function landingScene(s: Stage): LandingScene {
         hull: [m.f.sx(s.land.city.x), m.f.sy(s.land.city.y)] as [number, number],
         ...(s.siege ? { extra: s.siege.probe(t) } : s.extra ? { extra: s.extra(t) } : {}),
         numbers: numbers
-          .shown(t)
+          .shown(t, m.labels)
           .map(({ x, y, size, tx, ty, value, crit }) => ({ x, y, size, tx, ty, value, crit })),
         shots: s.feed.shots.filter((sh) => sh.t0 <= t && sh.t1 > t).length,
         airborne:

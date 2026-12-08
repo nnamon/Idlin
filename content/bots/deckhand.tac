@@ -27,9 +27,9 @@ param ramp = board of board, guard
 
 when raid_gun as "work the gun" -> man
 
-# An away citizen pressed by the front takes its next step home before dodging again.
-when heard >= 12000 and lift_eta < 9999 and horde_distance < 9 and not aboard and
-  stalled == 0 and (hp * 3 >= max_hp or flask == 0) as "head home when pressed" ->
+# At the sighting, an away citizen tries the next step home before dodging again.
+when heard >= 12000 and lift_eta < 9999 and not aboard and
+  stalled == 0 and (hp * 3 >= max_hp or flask == 0) as "head home first" ->
   step_to(hold)
 
 # A blade's or a maul's blow takes in every tile up to its reach, a diagonal
@@ -100,6 +100,8 @@ when drop_distance(theirs) <= 15 and stalled < 2 and
   (tries < 3 or drop_x(theirs) != tried_x or drop_y(theirs) != tried_y) as "another's drop" ->
   set tries = tries * (drop_x(theirs) == tried_x and drop_y(theirs) == tried_y) + 1;
   set tried_x = drop_x(theirs); set tried_y = drop_y(theirs); walk_to(drop_x(theirs), drop_y(theirs))
+
+when aid > 0 and down_distance < 9999 and stalled < 2 as "get them up" -> revive
 
 # The flag rules, together under the ones allowed to hold an order. One sent
 # home takes it home, and one sent to a citizen keeps by them.

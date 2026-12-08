@@ -8,6 +8,7 @@ import {
   type Blow,
   baseOf,
   blowsOf,
+  compileBots,
   createCity,
   createRng,
   fallsOf,
@@ -17,6 +18,7 @@ import {
   knocksOf,
   LEGS_PLANT,
   landingFor,
+  linked,
   MARCH,
   type Message,
   PACK_KINDS,
@@ -26,12 +28,14 @@ import {
   stepTicks,
   TERRAINS,
   takesOf,
+  terrainOf,
   tickMessage,
   viewerMessage,
   XP_TABLE,
 } from "@idlin/sim";
 import { describe, expect, it, vi } from "vitest";
 import { familyBase, rollItem } from "../../../sim/src/items.ts";
+import { NEIGHBOURS } from "../../../sim/src/map.ts";
 import { campMonsters, shippedPrograms, stepWithoutRaid } from "../../../sim/src/testing.ts";
 import { restingMonsterLook } from "./beasts.ts";
 import { NO_HAUL } from "./citizen-sheet.ts";
@@ -40,7 +44,7 @@ import { expeditionLanding } from "./expeditions.ts";
 import type { CitizenNow } from "./feed.ts";
 import { lookOf } from "./figure.ts";
 import { ACT, ALERT, AWAKE, BRUTE, HOUND, MITE, REST } from "./fray.ts";
-import { landingScene, MID_SIZES, type Stage } from "./landing.ts";
+import { landingScene, MID_SIZES, momentOf, type Stage } from "./landing.ts";
 import * as sheetFigure from "./live-citizen.ts";
 import { groundFigure } from "./live-citizen.ts";
 import { MessageFeed } from "./message.ts";
@@ -126,6 +130,45 @@ function fight(ticks: number, weapon: "blade" | "bow" = "blade") {
   const centre = [x0 - atlas.left + 4.5, y0 - atlas.top + 1] as const;
   return { world, feed, messages, blows, centre };
 }
+
+it("keeps a ramp helper kneeling in the tick message", () => {
+  const programs = {
+    ...shippedPrograms(),
+    ...monsters.programs,
+    ...compileBots({
+      stay: "otherwise -> wait(100)",
+    }),
+  };
+  const world = createCity(1, programs, monsters.kinds);
+  while (world.tick < 2100) step(world);
+  const { atlas } = world;
+  const ramp = atlas.open.flatMap((open, i) => {
+    const x = atlas.left + (i % atlas.width);
+    const y = atlas.top + Math.floor(i / atlas.width);
+    if (!open || terrainOf(atlas, x, y) !== "ramp") return [];
+    return NEIGHBOURS.flatMap(([dx, dy]) => {
+      const tx = x + dx;
+      const ty = y + dy;
+      return linked(atlas, x, y, tx, ty) && terrainOf(atlas, tx, ty) === "grass"
+        ? [{ x, y, tx, ty }]
+        : [];
+    });
+  })[0];
+  if (!ramp) throw new Error("no ramp linking to clear ground");
+  step(world, [
+    { type: "spawn", name: "helper", program: "stay", x: ramp.x, y: ramp.y },
+    { type: "spawn", name: "fallen", program: "stay", x: ramp.tx, y: ramp.ty },
+  ]);
+  const helper = world.actors.find((a) => a.name === "helper");
+  const fallen = world.actors.find((a) => a.name === "fallen");
+  if (!helper || !fallen) throw new Error("could not spawn the rescue pair");
+  fallen.hp = 0;
+  step(world);
+  helper.aid = { target: fallen.id, at: world.tick };
+  const feed = new MessageFeed();
+  feed.take(readMessage(tickMessage(world, []), null, programs, monsters.kinds), 0);
+  expect(feed.citizen(helper.id, 0)).toMatchObject({ body: { act: ACT.kneel, ramp: true } });
+});
 
 it("draws a pack monster going under at its footing on the sim's take tick", () => {
   const world = createCity(1, programs, monsters.kinds);
@@ -472,9 +515,61 @@ describe("a live far-ramp crossing", () => {
       citizens.mockRestore();
     }
   });
+
+  it("paints a citizen on the winch line once in a live far-ramp scene", () => {
+    const { feed, scene, walker } = crossing();
+    const out = walker(21, 0, -4);
+    const { ramp: _ramp, ...ground } = out.body;
+    const hauled: CitizenNow = {
+      ...out,
+      body: { ...ground, act: ACT.down },
+      line: { x: -1, y: -4, done: 0 },
+    };
+    const citizens = vi.spyOn(feed, "citizens").mockReturnValue([hauled]);
+    const paint = vi.spyOn(sheetFigure, "drawLiveCitizen");
+    try {
+      scene.draw(new Draw(recorder()), 0);
+      expect(paint.mock.calls.map(([, look]) => look.id)).toEqual([hauled.id]);
+    } finally {
+      paint.mockRestore();
+      citizens.mockRestore();
+    }
+  });
 });
 
 describe("a landing drawn from the server's messages", () => {
+  it("gives two bundles on the same tile room for both sacks and both names", () => {
+    const feed = new MessageFeed();
+    const tile = { x: 30.5, y: 30.5 };
+    const haul = { fill: 2 as const, pennants: [2] };
+    feed.bundles = [
+      { id: 7, ...tile, look: { ...lookOf(7), name: "left_sack" }, haul },
+      { id: 8, ...tile, look: { ...lookOf(8), name: "right_sack" }, haul },
+    ];
+    const stage = liveStage(feed, [30.5, 30.5]);
+    const den = stage.land.pockets.find((pocket) => pocket.kind === "den");
+    if (!den) throw new Error("expected a den in the landing");
+    stage.land = { ...stage.land, pockets: [{ ...den, x: tile.x, y: tile.y - 0.65 }] };
+    const { f, bundles, denLabels } = momentOf(stage, 0);
+    const [left, right] = bundles;
+    if (!left || !right) throw new Error("expected both bundles in the frame");
+    expect(left.box[2]).toBeLessThan(right.box[0]);
+    expect((left.x + right.x) / 2).toBe(f.sx(tile.x));
+    expect(left.y).toBe(f.sy(tile.y));
+    expect(right.y).toBe(left.y);
+    expect(denLabels[0]?.box[1]).toBeGreaterThan(Math.max(left.box[3], right.box[3]));
+    expect(feed.bundles.map(({ x, y }) => ({ x, y }))).toEqual([tile, tile]);
+    const scene = landingScene(stage);
+    scene.draw(new Draw(recorder()), 0);
+    const tags = scene.probe(0).tags.filter((tag) => tag.key < 0);
+    expect(tags).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ key: -7, x: left.x, name: "left_sack" }),
+        expect.objectContaining({ key: -8, x: right.x, name: "right_sack" }),
+      ]),
+    );
+  });
+
   it("paints fighters sharing a ramp step by footing in either feed order", () => {
     const feed = new MessageFeed();
     const stage = liveStage(feed, [0, 0]);

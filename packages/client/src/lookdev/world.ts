@@ -19,6 +19,7 @@ import {
   type Cycle,
   cityOf,
   type Duty,
+  deckOnLanding,
   LEGS_PLANT,
   landed,
   landingFor,
@@ -180,7 +181,10 @@ export class WorldScene {
     const cycle = world.cycle;
     if (!cycle) return;
     const down = landed(cycle, world.tick);
-    if (down) {
+    const liftTick = liftAt(cycle);
+    const justLifted =
+      cycle.broke > 0 && world.tick >= liftTick && world.tick < liftTick + LEAVE / TICK;
+    if (down || justLifted) {
       const sim = landingFor(cycle.city, cycle.landing);
       const land = siteLanding(sim);
       const plant = (cycle.start + LEGS_PLANT) * TICK;
@@ -195,7 +199,8 @@ export class WorldScene {
       stop.march = (cycle.start + MARCH) * TICK;
       stop.broke = cycle.broke > 0 ? breakAt(cycle) * TICK : Number.POSITIVE_INFINITY;
       stop.liftAt = liftAt(cycle) * TICK;
-      stop.lift = Number.POSITIVE_INFINITY;
+      stop.lift = justLifted ? liftTick * TICK : Number.POSITIVE_INFINITY;
+      if (justLifted) this.lifted = stop.lift;
       const siege = siegeAt(cycle);
       const tick = Math.min(world.tick, siege - 1) - stop.start;
       // A viewer joining during siege gets the end of the march as its first shot.
@@ -207,7 +212,7 @@ export class WorldScene {
                 .citizens(at)
                 .filter(({ body }) => body.act !== ACT.aboard)
                 .map(({ body }) => body);
-        stop.camera.take(tick, out);
+        stop.camera.take(tick, justLifted ? [] : out);
       }
     } else if (before?.cycle && landed(before.cycle, before.tick) && this.stop) {
       this.stop.lift = at;
@@ -300,6 +305,7 @@ export class WorldScene {
       parked: (t) => t < stop.lift,
       called: (t) => this.feed.called(t),
       route: (id) => this.feed.route(id),
+      winchOrigin: deckOnLanding(sim),
       shooters: (t) =>
         this.feed.shots.filter((shot) => shot.t0 <= t && t < shot.t1).map((shot) => shot.who),
       corners: (t) => this.corners(t),
@@ -443,7 +449,9 @@ export class WorldScene {
     const { cycle, tick } = world;
     const watch: Watch =
       cycle && landed(cycle, tick) ? (rampDown(cycle, tick) ? "landing" : "muster") : "transit";
-    return crewOf(this.feed.aboard(t), cycle?.city ?? 1, t, watch);
+    // A connection made after a late lift can start in a new cycle with no
+    // view of the previous landing. Show the line's berth on the transit shot.
+    return crewOf(this.feed.aboard(t, this.shotAt(t) === "transit"), cycle?.city ?? 1, t, watch);
   }
 
   /** The working parts' drawings at `t`, from who works them at the sim's tick. */
@@ -476,7 +484,7 @@ export class WorldScene {
     const span = beat(world) as BeatSpan;
     const stop = this.stop;
     const counts = this.feed.counts();
-    const log = this.feed.log;
+    const log = this.feed.liftLog(t) ?? this.feed.log;
     const stand = stop && t < stop.lift && landed(cycle, world.tick) ? stop : null;
     // The landing ahead or underfoot, named by its input: no map is made for a corner.
     const [low, high] = landingLevels(cycle.landing);

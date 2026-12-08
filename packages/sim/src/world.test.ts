@@ -155,7 +155,8 @@ describe("world", () => {
     // across the deck toward the clear east lane while Dara is crossing (#702).
     // The raid changes the actor IDs and what the crew brings to the landing.
     // Deckhand also works the landing, and the hash covers work and the city hold.
-    expect(hashWorld(run(city, 4000))).toBe("0c2d1ffe20d5231f");
+    // The city now keeps a casualty where it fell until it is helped or winched.
+    expect(hashWorld(run(city, 4000))).toBe("d7ad7ca61dacbecb");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

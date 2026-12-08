@@ -150,6 +150,7 @@ export const CITIZEN_POSES = [
   "stoop",
   "down",
   "take",
+  "kneel",
 ] as const;
 const WORK_POSES = ["workPile", "workSeam", "workChest"] as const;
 export type CitizenPose = (typeof CITIZEN_POSES)[number] | "deckDown" | (typeof WORK_POSES)[number];
@@ -180,6 +181,7 @@ const SHARED: readonly CitizenPose[] = [
   "down",
   "deckDown",
   "take",
+  "kneel",
 ];
 
 /** A blow's beats: the wind-up held, the drawing it lands on, the follow-through. */
@@ -691,6 +693,16 @@ const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
     sweep: 0.05,
     hands: [[72, -38], [89, -46], 0],
   },
+  // One boot flat out front, the rear knee and toe on the ground.
+  kneel: {
+    hip: [-12, -57],
+    lean: 0.6,
+    tilt: -0.18,
+    footN: [43, -12, 0],
+    footF: [-72, -20, 1.1],
+    sweep: 0,
+    hands: [[101, -35], [89, -46], 0],
+  },
 };
 
 /** On `take` the weapon is in the far hand, and the near hand is the one that reaches. */
@@ -702,7 +714,7 @@ const REACHES: ReadonlySet<CitizenPose> = new Set(["take"]);
  */
 function bowDrawing(p: CitizenPose): "ready" | "drawn" | "loosed" {
   if (p === "draw") return "drawn";
-  if (p === "loose" || FRAMES[p].lying || p === "stoop") return "loosed";
+  if (p === "loose" || FRAMES[p].lying || p === "stoop" || p === "kneel") return "loosed";
   return "ready";
 }
 
@@ -2118,7 +2130,15 @@ export function citizenShapes(
     const drawings = WEAPONS[fam][k.base] as Readonly<Record<string, Pose>>;
     const which = fam === "bow" ? bowDrawing(own) : "held";
     parts.hand = (drawings[which] ?? drawings.held)?.shapes;
-    if (own === "deckDown" && parts.hand) {
+    if (own === "kneel" && parts.hand) {
+      const weapon = {
+        x: fam === "spear" ? -124 : -88,
+        y: 0,
+        turn: -Math.PI / 2,
+        after: "shadowBack",
+      };
+      anchors.hand = { ...weapon, y: -lowest(onAnchor(parts.hand, weapon)) };
+    } else if (own === "deckDown" && parts.hand) {
       // The spear lies along the far side, with its head and pennon clear of the helm.
       const weapon =
         fam === "spear"

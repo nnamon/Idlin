@@ -7,7 +7,16 @@
 import { walkable } from "./atlas.ts";
 import { DROP_KINDS, type Drop, type DropKind, trim } from "./drops.ts";
 import { isInt32 } from "./hash.ts";
-import { baseOf, canWear, type Item, itemInts, readItem, SLOTS, type Slot } from "./items.ts";
+import {
+  baseOf,
+  canWear,
+  type Item,
+  itemInts,
+  itemName,
+  readItem,
+  SLOTS,
+  type Slot,
+} from "./items.ts";
 import type { Family } from "./weapons.ts";
 import {
   type Actor,
@@ -109,7 +118,7 @@ export const stackOf = (kind: CarriedKind): number =>
   kind === "salvage" || kind === "ore" ? SALVAGE_STACK : isTool(kind) ? TOOL_STACK : 1;
 
 /** How many a drop of `kind` puts in the bag. */
-export const countOf = (kind: DropKind): number => (kind === "salvage" ? SALVAGE_PER_DROP : 1);
+export const countOf = (kind: CarriedKind): number => (kind === "salvage" ? SALVAGE_PER_DROP : 1);
 
 /** The slots a bag's entries fill. */
 export const slotsOf = (haul: readonly Carried[]): number => {
@@ -156,8 +165,8 @@ export function keepOf(world: World, actor: Actor): number {
 }
 
 /** Whether a citizen with `keep` walks to and keeps a drop of `kind`: at or above it, and tools always. */
-export const wanted = (kind: DropKind, keep: number): boolean =>
-  isTool(kind) || keepRank(kind) >= keep;
+export const wanted = (kind: CarriedKind, keep: number): boolean =>
+  kind === "ore" || isTool(kind) || keepRank(kind) >= keep;
 
 /** An item's worth for a swap: its rarity, then its item level. */
 const worth = (item: Item): number =>
@@ -181,6 +190,10 @@ function ownerAway(world: World, owner: number, drop: Drop): boolean {
  * once OWNED_TICKS old.
  */
 export function mayTake(world: World, actor: Actor, drop: Drop): "keep" | "carry" | null {
+  if (drop.bundle) {
+    if (drop.bundle.by !== actor.id) return null;
+    return drop.owner === actor.id ? "keep" : "carry";
+  }
   if (drop.owner === actor.id || broken(world)) return "keep";
   if (isNamed(drop.kind)) return ownerAway(world, drop.owner, drop) ? "carry" : null;
   return world.tick - drop.tick >= OWNED_TICKS ? "keep" : null;
@@ -191,8 +204,10 @@ const entryOf = (actor: Actor, drop: Drop, how: "keep" | "carry"): Carried => ({
   kind: drop.kind,
   owner: how === "keep" ? actor.id : drop.owner,
   item: drop.item,
-  count: countOf(drop.kind),
+  count: drop.bundle?.count ?? countOf(drop.kind),
 });
+
+const ownDrop = (drop: Drop, actor: Actor): boolean => (drop.bundle?.by ?? drop.owner) === actor.id;
 
 /**
  * Where `entry` would go in `haul`: "add" when it fits, the index of the
@@ -265,7 +280,7 @@ export function nearestDrop(world: World, actor: Actor, n: number): Drop | undef
   let best: Drop | undefined;
   let bestSteps = 0;
   for (const drop of world.drops) {
-    if ((drop.owner === actor.id) !== (n === MINE)) continue;
+    if (ownDrop(drop, actor) !== (n === MINE)) continue;
     const s = Math.abs(actor.x - drop.x) + Math.abs(actor.y - drop.y);
     if (best && s >= bestSteps) continue;
     if (takes(world, actor, drop, keep) === null || !inReachOf(world, actor, drop)) continue;
@@ -284,7 +299,8 @@ export const dropSteps = (actor: Actor, drop: Drop | undefined): number =>
       : Math.abs(actor.x - drop.x) + Math.abs(actor.y - drop.y);
 
 /** `pick_up`'s order among several drops within reach, worst first. */
-const PICK_ORDER: readonly DropKind[] = [
+const PICK_ORDER: readonly CarriedKind[] = [
+  "ore",
   "salvage",
   "reroll",
   "magic",
@@ -310,8 +326,8 @@ export function pickUp(world: World, actor: Actor, events: WorldEvent[]): boolea
     const how = takes(world, actor, drop, keep);
     if (how === null) continue;
     if (best) {
-      const mineNow = drop.owner === actor.id;
-      const mineBest = best.drop.owner === actor.id;
+      const mineNow = ownDrop(drop, actor);
+      const mineBest = ownDrop(best.drop, actor);
       if (mineNow !== mineBest ? !mineNow : pickRank(drop) <= pickRank(best.drop)) continue;
     }
     best = { drop, how };
@@ -517,6 +533,38 @@ export function strip(world: World, actor: Actor): void {
   }
   actor.equipped = emptyEquipped();
   equipBanked(actor);
+}
+
+/** A fallen citizen's bag lies where it fell, with each stack and its owner intact. */
+export function leaveBundle(world: World, actor: Actor): void {
+  const first = world.nextDrop;
+  for (const entry of actor.haul) {
+    const { count, kind, item, owner } = entry;
+    world.drops.push({
+      id: world.nextDrop++,
+      x: actor.x,
+      y: actor.y,
+      tick: world.tick,
+      owner,
+      kind,
+      item,
+      bundle: { id: first, by: actor.id, count },
+    });
+  }
+  actor.haul = [];
+  trim(world);
+}
+
+/** The lift's tally names what was in the bag and what was being worn. */
+export function lossOf(actor: Actor): string {
+  const items = actor.haul.map((entry) =>
+    entry.item ? itemName(entry.item) : `${entry.count} ${entry.kind}`,
+  );
+  for (const slot of SLOTS) {
+    const worn = actor.equipped[slot];
+    if (worn) items.push(itemName(worn));
+  }
+  return items.length === 0 ? "nothing lost" : `lost ${items.join(", ")}`;
 }
 
 /** How much loot `actor` has banked, as the corner's sack counts it: each item, tool and salvage. */

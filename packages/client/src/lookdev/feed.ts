@@ -4,6 +4,7 @@
 // server's viewer messages (`MessageFeed`, in message.ts). The drawing reads
 // nothing else of either.
 
+import type { Haul } from "./citizen-sheet.ts";
 import type { Look } from "./figure.ts";
 import {
   ACT,
@@ -41,6 +42,12 @@ export interface CitizenNow {
   readonly life?: number;
   /** The fraction of the current tile step already travelled. */
   readonly stepProgress?: number;
+  /** The casualty a kneeling helper is reaching toward. */
+  readonly aidTarget?: number;
+  /** Keep an individual name through the end of a rescue. */
+  readonly rescue?: boolean;
+  /** The rope's starting tile in world coordinates and how far it has wound in. */
+  readonly line?: { readonly x: number; readonly y: number; readonly done: number };
   /** What it carries home, where the feed knows: the bag's slots full, and a pennant for each unopened rare (2) or unique (3). */
   readonly bag?: {
     readonly slots: number;
@@ -103,6 +110,7 @@ export interface Feed {
   readonly shots: readonly Shot[];
   readonly kills: readonly Kill[];
   readonly markers: readonly Marker[];
+  readonly bundles?: readonly { id: number; x: number; y: number; look: Look; haul: Haul }[];
   readonly burns: Fray["burns"];
   readonly slams: Fray["slams"];
   readonly thrusts: Fray["thrusts"];

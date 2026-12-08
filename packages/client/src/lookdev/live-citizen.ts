@@ -32,6 +32,7 @@ const STILL: Readonly<Partial<Record<number, CitizenPose>>> = {
   [ACT.hurt]: "hit",
   [ACT.thrown]: "fall",
   [ACT.down]: "down",
+  [ACT.kneel]: "kneel",
 };
 const STROKES: Readonly<
   Record<
@@ -76,6 +77,7 @@ export function groundFigure(c: CitizenNow, haul: Haul, workPose?: Pose): LiveFi
   const wounded = lowLife(c.life);
   let drawing = STILL[act] ?? "stand";
   let flash = false;
+  if (act === ACT.down && c.rescue && !c.line && since < 0.2) drawing = "fall";
   if (act === ACT.idle && wounded) drawing = "stoop";
   else if (act === ACT.walk || act === ACT.run) {
     const run = act === ACT.run;
@@ -126,6 +128,15 @@ export function groundFigure(c: CitizenNow, haul: Haul, workPose?: Pose): LiveFi
     return { ...held, drawing: "workSeam", work };
   }
   if (act === ACT.work && workPose) return worker(workPose, c.chest ? "take" : "stand", kit, haul);
+  if (c.line && c.line.done > 0)
+    return {
+      drawing,
+      face,
+      kit: { ...kit, family: null },
+      haul,
+      stowed: kit.family ?? undefined,
+      airborne: c.line !== undefined,
+    };
   return { drawing, face, kit, haul, flash, airborne: act === ACT.thrown && c.body.z > 0.02 };
 }
 

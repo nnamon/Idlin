@@ -1,0 +1,135 @@
+{
+  "version": 22,
+  "map": "8fc636dfa8d123ae",
+  "programs": "de92d53556c7a88c",
+  "byProgram": {
+    "deckhand": "68a4af5b65f394fe",
+    "goblin": "2cab01189c22aa71",
+    "wolf": "f13cf88230db7a57"
+  },
+  "kinds": "f7c92a59c0b909a0",
+  "hash": "3ea6fa7f73b41b6e",
+  "state": {
+    "tick": 601,
+    "rng": {
+      "a": -637087593,
+      "b": 1788128680,
+      "c": 1454038267,
+      "d": 16
+    },
+    "nextActorId": 2,
+    "actors": [
+      {
+        "account": "500",
+        "params": [0, 120, 0, 10, 9, 0],
+        "heard": 600,
+        "tokens": 2,
+        "tokenAt": 0,
+        "flag": 0,
+        "flagX": 0,
+        "flagY": 0,
+        "flagOn": 0,
+        "flagAt": 0,
+        "heed": 0,
+        "id": 1,
+        "name": "legacy",
+        "x": 2,
+        "y": 3,
+        "fromX": 2,
+        "fromY": 3,
+        "moveTicksLeft": 0,
+        "path": [
+          {
+            "x": 1,
+            "y": 3
+          },
+          {
+            "x": 0,
+            "y": 3
+          }
+        ],
+        "wait": 0,
+        "blocked": 0,
+        "program": "deckhand",
+        "memory": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "rule": 27,
+        "fault": 0,
+        "kind": "adventurer",
+        "hp": 50,
+        "windup": 0,
+        "recover": 0,
+        "stalled": 0,
+        "xp": [0, 0, 0, 0, 0],
+        "bag": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+        "bank": [0, 0, 0, 0],
+        "deaths": 0,
+        "weapon": "blade",
+        "aim": 0,
+        "knockX": 0,
+        "knockY": 0,
+        "flask": 3,
+        "kills": 0,
+        "status": {
+          "burn": 0,
+          "burnDamage": 0,
+          "burnBy": 0,
+          "burnJumps": 0,
+          "chill": 0,
+          "freeze": 0,
+          "shock": 0,
+          "staggerLock": 0,
+          "freezeLock": 0
+        },
+        "level": 0,
+        "pack": 0,
+        "carry": 0,
+        "place": 9,
+        "xpRest": 0,
+        "dealt": [],
+        "rolls": 0,
+        "haul": [],
+        "banked": {
+          "salvage": 0,
+          "reroll": 0,
+          "add": 0,
+          "acid": 0,
+          "items": []
+        },
+        "equipped": {
+          "weapon": null,
+          "coat": null,
+          "charm": null
+        },
+        "paid": 0,
+        "post": 78,
+        "spot": -1,
+        "watch": 601
+      }
+    ],
+    "marks": [],
+    "nodes": [],
+    "arrows": [],
+    "cycle": {
+      "city": 1,
+      "start": 0,
+      "count": 1,
+      "landing": {
+        "seed": 792534090,
+        "size": "large",
+        "biome": "crags",
+        "level": 1
+      },
+      "broke": 0
+    },
+    "plate": null,
+    "drops": [],
+    "nextDrop": 1,
+    "loot": {
+      "a": -517215127,
+      "b": -647333352,
+      "c": -750378569,
+      "d": 13
+    },
+    "lost": []
+  }
+}

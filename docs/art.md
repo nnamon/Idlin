@@ -1012,6 +1012,13 @@ it is one held drawing. A pot's steam is smoke: three drawings changed every
 5 ticks. Hammocks are hung things and swing after a footfall (section 12). A
 district that is only a labelled box is roughed in.
 
+### The winch
+
+The rope runs from the drum on the hull to the citizen's waist, with a
+little sag. Draw it end to end in the city's ink at contour weight. It
+can cross pockets. The body travels up the line to the hull. At lift-off
+each citizen left out has its own line as the camera closes on the deck.
+
 ### Upgrades
 
 An upgrade always adds or replaces something drawn. It is never only a
@@ -1698,10 +1705,20 @@ soft-edged particle, no drop shadow.
 - **Stains.** They build up, so the ground shows where the fighting was.
   Stains that touch merge into one pool with one edge. Together they cover no
   more than 8% of the frame; past that the oldest dry out.
-- **A citizen downed** takes three drawings, a tick each: `hit`, `fall`,
-  which falls in the direction it was hit, and `down`, lying in its own
-  colours, its weapon on the ground beside it and its haul bundle set down
-  beyond its head. No ink blot: ink is what monsters are made of.
+- **A citizen downed** takes `hit`, `fall` and then `down`. It lies in
+  its own colours with its weapon beside it, on the tile where it fell.
+  A helper walks there and holds the `kneel` drawing beside the body for
+  four seconds, with its rear knee on the ground. Draw the pair in front
+  of the fight and keep their names on their own figures through the rise.
+  The body stands when the helper gets it up, or stays down as the rope
+  draws it to the hull (section 7). When the haul is left behind, draw its
+  sack where the citizen fell, with its rare and unique pennants and the
+  owner's name at 20 px. Sacks on one tile stand apart around the drop
+  point. Den lettering drops below any sack or pennant it would cover.
+  A sack goes when the last of its haul is taken, the black covers it, or
+  the city lifts.
+- At lift-off each straggler keeps its name at full ink on its line.
+  The log gives its name and what it lost.
 - **Loot.** Drawn in colour, as citizens are: magic `#3e70a2`, rare
   `#d79a1e`, unique `#d9622b`. On a landing a drop is a marker. Magic is a
   peg half a citizen tall with a ringed bundle. A rare is a pole one and a

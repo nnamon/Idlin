@@ -5,6 +5,7 @@
 // own upkeep (3.4) is here too. Integers only, the world's generator only.
 
 import { isInt32 } from "./hash.ts";
+import type { CarriedKind } from "./haul.ts";
 import { FULL, type Rank } from "./hit.ts";
 import {
   dropBase,
@@ -160,9 +161,11 @@ export interface Drop {
   readonly tick: number;
   /** The citizen it is for. */
   readonly owner: number;
-  readonly kind: DropKind;
+  readonly kind: CarriedKind;
   /** What a magic, rare or unique drop holds, its lines rolled at the drop; null for the rest. */
   readonly item: Item | null;
+  /** Entries of a fallen citizen's bundle share its first drop id and their carrier's id. */
+  readonly bundle?: { readonly id: number; readonly by: number; readonly count: number };
 }
 
 /** Salvage and magic are gone from the ground after this long: 90 seconds of TICKS_PER_SECOND. */
@@ -184,7 +187,8 @@ export const ROLLS_COUNTED = 9_999;
 /** A laid monster this many levels or more under the citizen its drop is for drops salvage only. */
 export const TOO_FAR_UNDER = 10;
 
-const fades = (kind: DropKind): boolean => kind === "salvage" || kind === "magic";
+const fades = (kind: CarriedKind): boolean => kind === "salvage" || kind === "magic";
+const loose = (drop: Drop): boolean => !drop.bundle && fades(drop.kind);
 
 function put(
   world: World,
@@ -364,7 +368,7 @@ export function trim(world: World): void {
   for (const kind of ["salvage", "magic"] as const) {
     for (const drop of world.drops) {
       if (over === 0) break;
-      if (drop.kind !== kind) continue;
+      if (drop.bundle || drop.kind !== kind) continue;
       gone.add(drop.id);
       over--;
     }
@@ -374,8 +378,8 @@ export function trim(world: World): void {
 
 /** Salvage and magic DROP_TICKS old are gone from the ground. */
 export function fadeDrops(world: World): void {
-  if (!world.drops.some((d) => fades(d.kind) && world.tick - d.tick >= DROP_TICKS)) return;
-  world.drops = world.drops.filter((d) => !fades(d.kind) || world.tick - d.tick < DROP_TICKS);
+  if (!world.drops.some((d) => loose(d) && world.tick - d.tick >= DROP_TICKS)) return;
+  world.drops = world.drops.filter((d) => !loose(d) || world.tick - d.tick < DROP_TICKS);
 }
 
 /** The ground's drops as whole numbers, for the world's hash. */
@@ -392,8 +396,9 @@ export const dropsInts = (world: World): number[] => [
     d.y,
     d.tick,
     d.owner,
-    DROP_KINDS.indexOf(d.kind),
+    d.kind === "ore" ? DROP_KINDS.length : DROP_KINDS.indexOf(d.kind),
     ...(d.item ? [1, ...itemInts(d.item)] : [0]),
+    ...(d.bundle ? [-1, d.bundle.id, d.bundle.by, d.bundle.count] : []),
   ]),
 ];
 
@@ -436,6 +441,7 @@ export function readDrops(
   if (!isInt(loot.a) || !isInt(loot.b) || !isInt(loot.c) || !isInt(loot.d)) return null;
   if (!Array.isArray(raw) || raw.length > MOST_READ) return null;
   const drops: Drop[] = [];
+  const bundles = new Map<number, Drop>();
   let last = 0;
   for (let i = 0; i < raw.length; i++) {
     if (!Object.hasOwn(raw, i)) return null;
@@ -453,16 +459,41 @@ export function readDrops(
     if (!isInt(x) || !isInt(y) || !walkable(x, y)) return null;
     if (typeof at !== "number" || !Number.isSafeInteger(at) || at < 0 || at > tick) return null;
     if (!isInt(owner) || !citizens.has(owner)) return null;
-    if (!DROP_KINDS.includes(kind as DropKind)) return null;
-    const k = kind as DropKind;
-    if (fades(k) && tick - at >= DROP_TICKS) return null;
+    if (kind !== "ore" && !DROP_KINDS.includes(kind as DropKind)) return null;
+    const k = kind as CarriedKind;
     let read: Item | null = null;
     if (k === "magic" || k === "rare" || k === "unique") {
       read = readItem(held);
       if (!read || read.rarity !== k) return null;
     } else if (held !== null) return null;
-    drops.push({ id, x, y, tick: at, owner, kind: k, item: read });
+    const rawBundle = field(item, "bundle");
+    let bundle: Drop["bundle"];
+    if (rawBundle !== undefined) {
+      if (!isPlain(rawBundle)) return null;
+      const { id: first, by, count } = rawBundle;
+      if (
+        !isInt(first) ||
+        first < 1 ||
+        first > id ||
+        !isInt(by) ||
+        !citizens.has(by) ||
+        !isInt(count) ||
+        count < 1 ||
+        count > (read ? 1 : k === "salvage" || k === "ore" ? 40 : 20)
+      )
+        return null;
+      const earlier = bundles.get(first);
+      if (
+        earlier &&
+        (earlier.x !== x || earlier.y !== y || earlier.tick !== at || earlier.bundle?.by !== by)
+      )
+        return null;
+      bundle = { id: first, by, count };
+    } else if (k === "ore" || (fades(k) && tick - at >= DROP_TICKS)) return null;
+    const drop = { id, x, y, tick: at, owner, kind: k, item: read, ...(bundle ? { bundle } : {}) };
+    if (bundle) bundles.set(bundle.id, drop);
+    drops.push(drop);
   }
-  if (drops.length > MOST_DROPS && drops.some((d) => fades(d.kind))) return null;
+  if (drops.length > MOST_DROPS && drops.some(loose)) return null;
   return { drops, nextDrop, loot: { a: loot.a, b: loot.b, c: loot.c, d: loot.d } };
 }

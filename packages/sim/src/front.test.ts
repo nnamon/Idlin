@@ -227,14 +227,14 @@ describe("the front", () => {
 const STILL = compileBots({ still: 'otherwise as "stand" -> wait(100)' });
 
 /** A city of the first city's 15 crowd on a small landing, `tick` into its first cycle. */
-function cityAt(seed: number, tick: number): World {
+function cityAt(seed: number, tick: number, programs = STILL): World {
   const world = crewCity({
     seed,
     city: 1,
     size: "small",
     level: CROWDS[1].level,
     tiers: CROWDS[1][15],
-    programs: STILL,
+    programs,
   });
   const cycle = world.cycle as NonNullable<World["cycle"]>;
   while (world.tick < cycle.start + tick) step(world);
@@ -258,7 +258,11 @@ function tileTakenAt(world: World, pick: (taken: number) => boolean): Point {
 
 describe("what the black takes", () => {
   it("a monster on it is removed and not counted, a drop there is lost, and a citizen loses a tenth of its life a second from the third", () => {
-    const world = cityAt(1, SIGHTING - 1);
+    const world = cityAt(
+      1,
+      SIGHTING - 1,
+      compileBots({ deckhand: "otherwise -> wait(100)", still: "otherwise -> wait(100)" }),
+    );
     const plate = world.plate as NonNullable<World["plate"]>;
     const monster = world.actors.find((a) => a.kind !== ADVENTURER) as Actor;
     const citizen = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
@@ -339,9 +343,9 @@ describe("horde_distance", () => {
     expect(hordeDistance(world, citizen)).toBe(NO_HORDE);
     const on = landingOf(world);
     if (!on) throw new Error("not on a landing");
-    const { taken, width, height } = frontOf(on.landing, MARCH);
+    const { taken, width, height, out } = frontOf(on.landing, MARCH);
     const cycle = world.cycle as NonNullable<World["cycle"]>;
-    for (const t of [SIGHTING, SIGHTING + 333, MARCH, MARCH + 400]) {
+    for (const t of [SIGHTING, SIGHTING + 333, MARCH, MARCH + 400, MARCH + MARCH_TICKS]) {
       while (world.tick < cycle.start + t) step(world);
       for (let n = 0; n < 400; n++) {
         const lx = (n * 7919) % width;
@@ -353,7 +357,8 @@ describe("horde_distance", () => {
           if (d <= HORDE_SIGHT && d < best) best = d;
         }
         const p = { x: lx - on.ox, y: ly - on.oy };
-        expect(hordeDistance(world, p), `(${lx}, ${ly}) at ${t}`).toBe(best);
+        const safe = t >= MARCH + MARCH_TICKS && out[ly * width + lx] === 0;
+        expect(hordeDistance(world, p), `(${lx}, ${ly}) at ${t}`).toBe(safe ? NO_HORDE : best);
         expect(blackAt(world, p.x, p.y)).toBe(best === 0);
       }
     }

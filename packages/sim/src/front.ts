@@ -422,9 +422,12 @@ export function hordeDistance(world: World, p: Point): number {
   const lx = p.x + ox;
   const ly = p.y + oy;
   if (lx < 0 || ly < 0 || lx >= front.width || ly >= front.height) return NO_HORDE;
-  const near = nearOf(front);
   const N = front.width * front.height;
   const i = ly * front.width + lx;
+  // The front has come to the strip. On its safe side the siege and ramp
+  // rules decide when to leave.
+  if (t >= MARCH + MARCH_TICKS && front.out[i] === 0) return NO_HORDE;
+  const near = nearOf(front);
   for (let d = 0; d <= HORDE_SIGHT; d++) if ((near[d * N + i] as number) <= t) return d;
   return NO_HORDE;
 }
@@ -448,7 +451,13 @@ export function runFront(world: World): void {
     if (actor.kind !== ADVENTURER) {
       gone ??= new Set();
       gone.add(actor.id);
-    } else if (held >= BLACK_GRACE && held % SECOND === 0 && !mending(actor) && actor.hp > 0) {
+    } else if (
+      held >= BLACK_GRACE &&
+      held % SECOND === 0 &&
+      !mending(actor) &&
+      actor.hp > 0 &&
+      (actor.safeUntil ?? 0) <= world.tick
+    ) {
       actor.hp -= Math.max(1, Math.floor(kindOf(world, actor).hp / BLACK_SHARE));
     }
   }

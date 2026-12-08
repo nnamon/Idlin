@@ -127,6 +127,8 @@ describe("the system call table", () => {
       "81 boarder_x sensor 0",
       "82 boarder_y sensor 0",
       "83 boarder_in_reach sensor 0",
+      "84 down_distance sensor 0",
+      "85 revive action 0",
     ]);
   });
 

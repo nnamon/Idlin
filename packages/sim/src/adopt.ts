@@ -212,7 +212,9 @@ function dropsFor(value: unknown, citizens: ReadonlySet<number>, atlas: Atlas): 
       !isRecord(drop) ||
       !isInt32(drop.x) ||
       !isInt32(drop.y) ||
-      (citizens.has(drop.owner as number) && walkable(atlas, drop.x, drop.y)),
+      (citizens.has(drop.owner as number) &&
+        (!isRecord(drop.bundle) || citizens.has(drop.bundle.by as number)) &&
+        walkable(atlas, drop.x, drop.y)),
   );
 }
 
@@ -224,7 +226,7 @@ const sameTiles = (a: readonly Point[], b: readonly Point[]): boolean =>
  * and says what it changed to fit. With the same content it is `restore`.
  * Otherwise the snapshot is checked against the content fingerprints it
  * carries, so damage or a forged hash is still refused with a SnapshotError, as
- * is another version than SNAPSHOT_VERSION. A city's ground is worked out from
+ * is an unsupported snapshot version. A city's ground is worked out from
  * its saved cycle, as `restore` does, so it differs only when the deck or the
  * landing generator has changed. Then:
  *
@@ -482,6 +484,13 @@ export function adopt(
     actors: kept.map((a, i) => ({
       ...a.item,
       ...orders[i],
+      ...(isRecord(a.item.aid) &&
+      (a.programChanged || !sameMap || !citizens.has(a.item.aid.target as number))
+        ? { aid: undefined }
+        : {}),
+      ...(isRecord(a.item.down) && isRecord(a.item.winch) && (a.x !== a.item.x || a.y !== a.item.y)
+        ? { winch: { ...a.item.winch, x: a.x, y: a.y } }
+        : {}),
       x: a.x,
       y: a.y,
       fromX: a.fromX,

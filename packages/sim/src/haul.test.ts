@@ -755,10 +755,10 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
   });
 
   it("gives a drop up after three walks to it with no pick-up and no blow struck", () => {
-    // On city seed 118 the citizen walks to the same drop three times.
+    // On city seed 90 the citizen walks to the same drop three times.
     // Each walk moves, so stalled does not count them. A chase is a run
     // of drop walks within 50 ticks of one another with no pickup between.
-    const world = createCity(118, shippedPrograms(), {});
+    const world = createCity(90, shippedPrograms(), {});
     step(world, [{ type: "join", account: "1000", name: "chatter_0", role: "viewer" }]);
     const me = world.actors[0] as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
@@ -872,10 +872,10 @@ describe("the bag through a snapshot", () => {
   });
 
   it("resumes a landing of Deckhand chatters partway to the same hash at lift-off", () => {
-    // Five chatters out on the first landing of city seed 1, picking up,
+    // Five chatters out on the first landing of city seed 8, picking up,
     // carrying and banking. Saved once a bag holds something and banking has
     // begun, restored, and both run to lift-off.
-    const world = createCity(1, shippedPrograms(), {});
+    const world = createCity(8, shippedPrograms(), {});
     step(
       world,
       Array.from({ length: 5 }, (_, i) => ({

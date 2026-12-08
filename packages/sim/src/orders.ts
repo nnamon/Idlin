@@ -283,6 +283,7 @@ function spend(actor: Actor, tick: number): void {
  */
 function interrupt(world: World, actor: Actor): void {
   if (mending(actor)) return;
+  delete actor.aid;
   setPath(world, actor, []);
   actor.blocked = 0;
   actor.wait = 0;

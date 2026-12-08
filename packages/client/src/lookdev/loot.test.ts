@@ -306,14 +306,20 @@ function next(
   const had = new Set(w.drops.map((d) => d.id));
   const falls = drops
     .filter((d) => !had.has(d.id) && d.tick === tick)
-    .map((d) => ({
-      drop: d.id,
-      x: d.x,
-      y: d.y,
-      kind: d.kind,
-      owner: d.owner,
-      name: d.item ? itemName(d.item) : "",
-    }));
+    .flatMap((d) =>
+      d.kind === "ore" || d.bundle
+        ? []
+        : [
+            {
+              drop: d.id,
+              x: d.x,
+              y: d.y,
+              kind: d.kind,
+              owner: d.owner,
+              name: d.item ? itemName(d.item) : "",
+            },
+          ],
+    );
   return {
     world: { ...w, tick, drops, actors: w.actors.map((a) => change({ ...a })) },
     blows: [],

@@ -1547,8 +1547,9 @@ export function drawPlacedTags(
   alpha = 1,
   rings: readonly number[] = [],
   crew?: ReadonlyMap<number, string>,
+  onRope?: ReadonlySet<number>,
 ): void {
-  const seen = (tag: PlacedTag): number => tagSeen(tag) * alpha;
+  const seen = (tag: PlacedTag): number => tagSeen(tag) * (onRope?.has(tag.key) ? 1 : alpha);
   const aboard = (tag: PlacedTag): boolean => crew?.get(tag.key) === tag.name;
   for (const tag of tags) {
     if (!tag.called || seen(tag) <= 0.01) continue;
@@ -1584,7 +1585,15 @@ export function drawPlacedTags(
       return;
     }
     const leader = leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w, tag.feet);
-    if (leader) d.line(...leader, HAIR, i + 5, a);
+    if (leader) {
+      if (onRope?.has(tag.key)) {
+        const ink = d.ink;
+        d.ink = d.ground;
+        d.line(...leader, FORM, i + 5, a);
+        d.ink = ink;
+      }
+      d.line(...leader, HAIR, i + 5, a);
+    }
   });
   for (const tag of tags) {
     const a = seen(tag);
@@ -1597,7 +1606,7 @@ export function drawPlacedTags(
     d.fill(d.box(cx - w / 2 - 1, top - 1, cx + w / 2 + 1, top + rule + 1), d.ground, a);
     d.fill(d.box(cx - w / 2, top, cx + w / 2, top + rule), tag.rgb, a);
     const [x0, y0, x1, y1] = tagBox(cx, base, w, size);
-    let solid = false;
+    let solid = onRope?.has(tag.key) ?? false;
     for (let k = 0; k + 3 < rings.length && !solid; k += 4)
       solid =
         (rings[k] as number) < x1 &&

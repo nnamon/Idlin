@@ -286,13 +286,15 @@ and a program that names one does not compile.
 | `flag_pack_y`        | sensor | 1     | The row of the monster flag_pack_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                            |
 | `way_pack`           | sensor | 1     | Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way.                                                                                                                                                                                                                       |
 | `way_den`            | sensor | 1     | Ticks the walk to the den den_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.                                                                                                                                                                                                                                                                                                                                                        |
-| `horde_distance`     | sensor | 0     | Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, which is so before the sighting, off a landing and on a world of one map.                                                                                                                                                                                                                                                                                |
+| `horde_distance`     | sensor | 0     | Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, or on the strip and yard from the siege on.                                                                                                                                                                                                                                                                                                              |
 | `work`               | action | 0     | Work a pile, seam or unguarded chest from its work tile.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `raid_gun`           | sensor | 0     | 1 if this citizen is assigned to a gun during a live raid and has no flag.                                                                                                                                                                                                                                                                                                                                                                                                           |
 | `boarder_distance`   | sensor | 0     | Grid steps to the raid target, or 9999 if there is none.                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | `boarder_x`          | sensor | 0     | The raid target's column, or the citizen's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | `boarder_y`          | sensor | 0     | The raid target's row, or the citizen's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                                                        |
 | `boarder_in_reach`   | sensor | 0     | 1 if a blow aimed at the raid target reaches its tile.                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `down_distance`      | sensor | 0     | Steps to a fallen citizen within aid range (9 tiles if undeclared), the flag first, else the nearest. 9999 with nobody to help.                                                                                                                                                                                                                                                                                                                                                      |
+| `revive`             | action | 0     | Go to clear footing beside the citizen found by down_distance. Kneel there for 40 ticks to get it up. A citizen on the edge of the black can be helped from a clear tile.                                                                                                                                                                                                                                                                                                            |
 
 <!-- end generated -->
 
@@ -478,9 +480,11 @@ can. In each stance,
 it turns back to the hold when `lift_eta < margin * 10 + way_home` or when
 the horde's black is within 9 steps (`horde_distance < 9`), and from the
 sighting (`lift_eta < 9999`) one whose chatter is away (`heard >= 12000`,
-20 minutes) heads home one step at a time and stays aboard; its
-flag rules sit together under the ones that may hold an order. `!home` takes
-it home and `!go <citizen>` keeps it beside that citizen. A flag on a tile is
+20 minutes) heads home one step at a time and stays aboard. Its flag rules
+sit together under the ones that may hold an order. After loot it looks
+for a fallen citizen within `aid` tiles. `!aid 0` leaves rescue to others.
+`!home` takes it home and `!go <citizen>` keeps it beside that citizen.
+A flag on a tile is
 a place to work: it goes for the packs of its range standing within 12 tiles
 of the flag (`flag_pack_distance(-9)`), the one nearest the flag first and
 from each kill straight to the next. With none there it walks to the flag,
@@ -724,11 +728,14 @@ that tile is on the strip too. Anyone left beside an enemy, by knockback or by a
 that came on, steps back first, before its program decides. On the strip
 and the deck bodies stand side by side as before.
 
-A citizen struck down is carried aboard, to the deck tile with room nearest
-the hold, and mends there for 15 seconds (`DOWN_TICKS`) before its program
-runs again; on a world of one map it is carried to the map's `camp`. While it
-mends, blows pass it by and monsters' sensors leave it out: it is nobody's
-`threat`, and `friends_near` and `threat_friends` don't count it.
+A citizen down on a landing stays on the tile where it fell. `revive`
+gets it up after four seconds beside it, with three seconds clear of blows.
+The winch answers a pre-break down after 15 seconds without help. It leaves
+the haul at the fall and brings the citizen to a berth by the hold, where
+it mends for 20 seconds. One downed aboard mends for ten seconds. On a
+world of one map a down still takes the citizen to `camp` for 15 seconds.
+Blows pass a fallen or mending citizen by and the sensors leave it out of
+`threat`, `friends_near` and `threat_friends`.
 
 The camp's wolves walk a tile in 4 ticks, as citizens do, so one behind a
 citizen that keeps walking does not close on it. A wolf counts as its pack itself

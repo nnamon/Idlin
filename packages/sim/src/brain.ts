@@ -4,6 +4,7 @@
 import { type Atlas, pointOf, stepTile, tileAt, walkable } from "./atlas.ts";
 import { atBank, BAG_SLOTS, banked, carrying, deposit, freeSlots, GOODS, withdraw } from "./bag.ts";
 import { PER_TILE } from "./deck.ts";
+import { aidRadius, aidTiles, canKneel, NO_DOWN, nearestDown, startAid } from "./downs.ts";
 import type { Drop } from "./drops.ts";
 import { type Field, fieldTo, nthTile, partOf, stepsTo, workOf } from "./field.ts";
 import { blackClock, cutOff, hordeDistance, keepsOff, pressed } from "./front.ts";
@@ -290,7 +291,8 @@ function stillOn(world: World, actor: Actor, x: number, y: number): number {
     gridOf(world),
     x,
     y,
-    (other) => other !== actor && other.kind === ADVENTURER && other.path.length === 0,
+    (other) =>
+      other !== actor && other.kind === ADVENTURER && !other.down && other.path.length === 0,
   ).length;
 }
 
@@ -313,7 +315,7 @@ export function full(world: World, actor: Actor, x: number, y: number): boolean 
  */
 export function waitingOn(world: World, actor: Actor, x: number, y: number): Actor[] {
   return allAt(gridOf(world), x, y, (other) => {
-    if (other === actor || other.kind !== ADVENTURER) return false;
+    if (other === actor || other.kind !== ADVENTURER || other.down) return false;
     const next = other.path[0];
     if (!next) return true;
     if (other.moveTicksLeft === 0) return other.blocked > 0;
@@ -336,9 +338,9 @@ export const MAKE_WAY_STEPS = 3;
  * same way and goes on as before, so it is held where it stands until there
  * is room ahead, and a crowd held at a monster spreads round the front and
  * queues back from it. The way there, or [] if it stays: it is not a third,
- * or nowhere near has room.
+ * or nowhere near has room. A busy ramp edge is barred on the first step.
  */
-export function makeWay(world: World, actor: Actor): Point[] {
+export function makeWay(world: World, actor: Actor, busyEdge?: Point): Point[] {
   const [next] = actor.path;
   const end = actor.path[actor.path.length - 1];
   if (actor.kind !== ADVENTURER || !next || !end) return [];
@@ -359,6 +361,7 @@ export function makeWay(world: World, actor: Actor): Point[] {
       for (const [dx, dy] of NEIGHBOURS) {
         const x = at.x + dx;
         const y = at.y + dy;
+        if (steps === 1 && busyEdge?.x === x && busyEdge.y === y) continue;
         if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
         if (tooClose(world, actor, x, y)) continue;
         const tile = tileAt(atlas, x, y);
@@ -1263,6 +1266,10 @@ function sense(
       return wayHome(world, actor);
     case "horde_distance":
       return hordeDistance(world, actor);
+    case "down_distance": {
+      const body = nearestDown(world, actor, aidRadius(world, actor));
+      return body ? steps(actor, body) : NO_DOWN;
+    }
     case "pack_distance": {
       const pack = near.pack(a);
       return pack ? steps(actor, pack) : NO_PACK;
@@ -1458,6 +1465,23 @@ function act(
     case "pick_up":
       pickUp(world, actor, events);
       break;
+    case "revive": {
+      const body = nearestDown(world, actor, aidRadius(world, actor));
+      if (!body) break;
+      if (canKneel(world, actor, body)) {
+        startAid(world, actor, body);
+        return;
+      }
+      let best: Point[] = [];
+      for (const tile of aidTiles(world, body)) {
+        const way = wayTo(world, actor, tile, round);
+        const end = way.at(-1);
+        if (end?.x === tile.x && end.y === tile.y && (!best.length || way.length < best.length))
+          best = way;
+      }
+      setPath(world, actor, best.slice(0, 1));
+      break;
+    }
     default:
       // `idle`, and any action this build does not know.
       break;
@@ -1494,4 +1518,4 @@ export function attackAt(
 }
 
 /** The actions that walk somewhere, which `stalled` counts when they find nowhere to go. */
-const MOVES = new Set(["walk_to", "wander", "step_clear", "flee", "step_to"]);
+const MOVES = new Set(["walk_to", "wander", "step_clear", "flee", "step_to", "revive"]);

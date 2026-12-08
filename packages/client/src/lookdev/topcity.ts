@@ -198,6 +198,16 @@ export const LEGS: readonly LegDef[] = [
   { x: 4.4, side: -1, phase: 0.375, reach: 7, plant: [0.75, 1.2] },
 ];
 
+const WINCH_AT = { x: -1.05, y: 0.95, rise: 0.25 };
+
+/** The mouth of the winch, on the same projection as its drum. */
+export function winchMouth(
+  c: Pick<TopCity, "ox" | "oy" | "T" | "t" | "gait" | "walk" | "settle">,
+): [number, number] {
+  const H = hullRide(c.t, c.gait, c.walk, c.settle).belly + HULL_DEEP;
+  return [c.ox + WINCH_AT.x * c.T, c.oy + (WINCH_AT.y * BACK - (H + WINCH_AT.rise) * UP) * c.T];
+}
+
 /** How far a foot travels in a step, in tiles, and the city's walking speed in tiles a second. */
 export const STEP_TILES = 1.7;
 export const WALK_SPEED = STEP_TILES / (GAIT_SECONDS * (1 - SWING));
@@ -2140,7 +2150,7 @@ function paintTopCity(d: Draw, c: TopCity): CityDrawn {
     y: 0.9,
     draw: () => {
       // The winch: a drum of rope on two cheeks.
-      const [wx, wy] = P(-1.05, 0.95, H + 0.25);
+      const [wx, wy] = winchMouth(c);
       solid(d.box(wx - 0.3 * T, wy - 0.14 * T, wx + 0.3 * T, wy + 0.14 * T), {
         smooth: false,
         wash: CANVAS,

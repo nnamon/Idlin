@@ -593,7 +593,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 0,
     about:
-      "Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, which is so before the sighting, off a landing and on a world of one map.",
+      "Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, or on the strip and yard from the siege on.",
   },
   {
     id: 78,
@@ -636,6 +636,22 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 0,
     about: "1 if a blow aimed at the raid target reaches its tile.",
+  },
+  {
+    id: 84,
+    name: "down_distance",
+    kind: "sensor",
+    args: 0,
+    about:
+      "Steps to a fallen citizen within aid range (9 tiles if undeclared), the flag first, else the nearest. 9999 with nobody to help.",
+  },
+  {
+    id: 85,
+    name: "revive",
+    kind: "action",
+    args: 0,
+    about:
+      "Go to clear footing beside the citizen found by down_distance. Kneel there for 40 ticks to get it up. A citizen on the edge of the black can be helped from a clear tile.",
   },
 ];
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

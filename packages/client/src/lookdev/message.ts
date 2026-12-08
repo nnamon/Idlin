@@ -27,17 +27,21 @@ import {
   bankedCount,
   beat,
   DIRECTIONS,
+  type Drop,
   type DropKind,
   type Fall,
   frontOf,
   itemName,
   kindOf,
+  LIFT_TALLY,
+  LINE_SCALE,
   landed,
   landingFor,
   levelFor,
   type Message,
   mending,
   NEVER,
+  onLine,
   type PackState,
   SIGHTING,
   SKILLS,
@@ -53,7 +57,7 @@ import {
   workSites,
 } from "@idlin/sim";
 import { restingMonsterLook } from "./beasts.ts";
-import { stepsOf } from "./citizen-sheet.ts";
+import { fillOf, stepsOf } from "./citizen-sheet.ts";
 import { INK } from "./draw.ts";
 import {
   type CitizenNow,
@@ -86,7 +90,7 @@ import {
   type Weapon,
 } from "./fray.ts";
 import { RARITY, SPILL_GONE } from "./fx.ts";
-import { hash, mix } from "./geom.ts";
+import { clamp, hash, lerp, mix } from "./geom.ts";
 
 /** A tick, in seconds. */
 const TICK = 1 / TICKS_PER_SECOND;
@@ -295,6 +299,7 @@ export class MessageFeed implements Feed {
   /** Monsters at the tick the black took them, at their last simulation footing. */
   private readonly drowned: { id: number; kind: number; x: number; y: number }[] = [];
   readonly markers: Fray["markers"] = [];
+  bundles: NonNullable<Feed["bundles"]> = [];
   readonly burns: Fray["burns"] = [];
   readonly slams: Fray["slams"] = [];
   readonly thrusts: Fray["thrusts"] = [];
@@ -307,6 +312,7 @@ export class MessageFeed implements Feed {
   private arrived = 0;
   /** Each actor's act as of the last message, and since when. */
   private readonly acts = new Map<number, { act: number; since: number }>();
+  private readonly aidNames = new Map<number, number>();
   private readonly thrown = new Map<number, number>();
   private readonly looks = new Map<number, Look>();
   private readonly look: (actor: Actor) => Look;
@@ -390,6 +396,11 @@ export class MessageFeed implements Feed {
     const opened = new Set(world.plate?.opened);
     this.worked = this.sites.map((site) => Number(site.kind === "chest" && opened.has(site.chest)));
     const byId = new Map(world.actors.map((a) => [a.id, a]));
+    for (const id of message.aidWalks ?? []) {
+      const helper = byId.get(id);
+      if (helper?.kind === ADVENTURER && (helper.path.length || helper.moveTicksLeft))
+        this.aidNames.set(id, at + 2);
+    }
     for (const [id, since] of this.calls)
       if (at >= since + 6 || byId.get(id)?.kind !== ADVENTURER) this.calls.delete(id);
     for (const id of message.calls ?? [])
@@ -519,6 +530,16 @@ export class MessageFeed implements Feed {
         if (a.kind === ADVENTURER && prior && a.deaths > prior.deaths) {
           const look = this.lookOf(a);
           this.wait({ who: a.name, rgb: look.cloak, what: "down", whatRgb: LABEL_INK }, false);
+        } else if (a.down && a.winch && !prior?.winch) {
+          this.wait(
+            { who: a.name, rgb: this.lookOf(a).cloak, what: "on the winch", whatRgb: LABEL_INK },
+            false,
+          );
+        } else if (prior?.down && !a.down && !prior.winch && !a.winch) {
+          this.wait(
+            { who: a.name, rgb: this.lookOf(a).cloak, what: "back up", whatRgb: LABEL_INK },
+            false,
+          );
         }
       }
     const falls = new Map(message.falls.map((f) => [f.drop, f]));
@@ -560,10 +581,11 @@ export class MessageFeed implements Feed {
       // on its taker. A drop that fell and was taken this tick was never in the ground.
       const lay = new Map((before?.drops ?? []).map((d) => [d.id, d]));
       for (const tk of message.takes) {
+        if (tk.kind === "ore") continue;
         const fall = falls.get(tk.drop);
         const lying = lay.get(tk.drop);
         const place = lying ?? fall;
-        if (!place) continue;
+        if (!place || lying?.bundle) continue;
         const x = place.x - here.x + 0.5;
         const y = place.y - here.y + 0.5;
         this.dusts.push({ t: at, x, y, seed: tk.drop });
@@ -607,7 +629,16 @@ export class MessageFeed implements Feed {
     // it fell.
     this.markers.length = 0;
     const onGround = new Set<number>();
+    const bundles = new Map<number, Drop[]>();
     for (const drop of world.drops) {
+      if (drop.bundle) {
+        const id = drop.bundle.id;
+        const entries = bundles.get(id);
+        if (entries) entries.push(drop);
+        else bundles.set(id, [drop]);
+        continue;
+      }
+      if (drop.kind === "ore") continue;
       onGround.add(drop.id);
       let planted = this.planted.get(drop.id);
       if (!planted) {
@@ -631,6 +662,25 @@ export class MessageFeed implements Feed {
         ...(drop.kind === "unique" && drop.item ? { name: itemName(drop.item) } : {}),
       });
     }
+    this.bundles = [...bundles].flatMap(([id, entries]) => {
+      const first = entries[0] as Drop;
+      const owner = byId.get(first.bundle?.by ?? 0);
+      if (!owner) return [];
+      return [
+        {
+          id,
+          x: first.x - here.x + 0.5,
+          y: first.y - here.y + 0.5,
+          look: this.lookOf(owner),
+          haul: {
+            fill: fillOf(slotsOf(entries.map((e) => ({ ...e, count: e.bundle?.count ?? 1 })))),
+            pennants: entries.flatMap((e) =>
+              e.kind === "rare" || e.kind === "unique" ? [MARK[e.kind]] : [],
+            ),
+          },
+        },
+      ];
+    });
     for (const id of [...this.planted.keys()]) if (!onGround.has(id)) this.planted.delete(id);
     const first = this.waiting[0];
     if (first && at - this.lineAt >= LOG_HOLD - 1e-6) {
@@ -699,6 +749,7 @@ export class MessageFeed implements Feed {
     for (const a of world.actors) {
       const act = actOf(a, world);
       const held = this.acts.get(a.id);
+      if (a.aid) this.aidNames.set(a.id, at + 2);
       if (!held || held.act !== act) this.acts.set(a.id, { act, since: at });
       else if (act === ACT.walk) {
         const was = paces.get(a.id) ?? 1;
@@ -708,6 +759,8 @@ export class MessageFeed implements Feed {
       }
     }
     for (const id of [...this.acts.keys()]) if (!byId.has(id)) this.acts.delete(id);
+    for (const [id, until] of this.aidNames)
+      if (until <= at || !byId.has(id)) this.aidNames.delete(id);
     for (const [id, until] of this.thrown) if (until < at) this.thrown.delete(id);
     for (const id of [...this.looks.keys()]) if (!byId.has(id)) this.looks.delete(id);
     // How awake each monster is, from the world as it now is; one first seen starts there.
@@ -872,7 +925,8 @@ export class MessageFeed implements Feed {
     const held = this.acts.get(a.id);
     let act = held?.act ?? actOf(a, world);
     let since = t - (held?.since ?? this.arrived);
-    if (thrown !== undefined && t < thrown) {
+    if (act === ACT.down && a.down) since = (world.tick - a.down.at) * TICK + t - this.arrived;
+    if (thrown !== undefined && t < thrown && act !== ACT.down && act !== ACT.kneel) {
       act = ACT.thrown;
       since = t - (thrown - THROWN);
     }
@@ -902,7 +956,7 @@ export class MessageFeed implements Feed {
       y: by,
       z,
       ...(ramp ? { ramp } : {}),
-      face: workFace || Math.sign(a.x - a.fromX) || Math.sign(fx) || 1,
+      face: workFace || (act === ACT.kneel ? 0 : Math.sign(a.x - a.fromX)) || Math.sign(fx) || 1,
       act,
       since: Math.max(0, since),
       ink: kind ? Math.max(0, Math.min(1, a.hp / kind.hp)) : 1,
@@ -939,6 +993,21 @@ export class MessageFeed implements Feed {
             windingUp: a.windup > 0,
             life: a.hp / kindOf(world, a).hp,
             stepProgress,
+            ...(a.aid ? { aidTarget: a.aid.target } : {}),
+            ...(a.down || a.safeUntil || this.aidNames.has(a.id) ? { rescue: true } : {}),
+            ...(a.winch && onLine(a.winch, world.tick)
+              ? {
+                  line: {
+                    x: a.winch.x,
+                    y: a.winch.y,
+                    done: lerp(
+                      (a.winch.wound ?? 0) / LINE_SCALE,
+                      1,
+                      clamp((world.tick - a.winch.at) / a.winch.ticks),
+                    ),
+                  },
+                }
+              : {}),
             ...this.bags.get(a.id),
           });
         });
@@ -1013,12 +1082,13 @@ export class MessageFeed implements Feed {
    * world coordinates in transit and on a landing, with its top-left tile at (0, 0). Those on the
    * ramp, or stepping onto it or off it, are aboard but drawn with those out (`citizens`).
    */
-  aboard(t: number): AboardNow[] {
+  aboard(t: number, afterLift = false): AboardNow[] {
     const world = this.world;
     if (!world) return [];
     const out: AboardNow[] = [];
     for (const a of world.actors) {
-      if (a.kind !== ADVENTURER || actOf(a, world) !== ACT.aboard) continue;
+      if (a.kind !== ADVENTURER) continue;
+      if (actOf(a, world) !== ACT.aboard && !(afterLift && a.winch?.loss !== undefined)) continue;
       if (this.downOf(world, a, t) > 0) continue;
       const [x, y] = this.placeOf(world, a, t);
       const [fx] = DIRECTIONS[a.aim] ?? [1, 0];
@@ -1063,6 +1133,23 @@ export class MessageFeed implements Feed {
   get log(): LogLine | null {
     return this.line;
   }
+
+  /** The lift's losses take turns in the log for twenty seconds. */
+  liftLog(t: number): LogLine | null {
+    const losses = this.world?.actors.filter((a) => a.winch?.loss !== undefined) ?? [];
+    const at = losses[0]?.winch?.at;
+    if (at === undefined) return null;
+    const elapsed = t / TICK - at;
+    if (elapsed < 0 || elapsed >= LIFT_TALLY) return null;
+    const actor = losses[Math.floor((elapsed * losses.length) / LIFT_TALLY)];
+    if (!actor?.winch?.loss) return null;
+    return {
+      who: actor.name,
+      rgb: this.lookOf(actor).cloak,
+      what: actor.winch.loss,
+      whatRgb: LABEL_INK,
+    };
+  }
 }
 
 const HITPOINTS = SKILLS.indexOf("hitpoints");
@@ -1085,6 +1172,8 @@ function wayOf(striker: Actor | undefined, target: Actor): [number, number] {
 /** What an actor is doing as of its world's tick. */
 function actOf(a: Actor, world: World): number {
   const citizen = a.kind === ADVENTURER;
+  if (onLine(a.winch, world.tick)) return ACT.down;
+  if (a.aid) return ACT.kneel;
   if (citizen && ABOARD.has(terrainOf(world.atlas, a.x, a.y) as Terrain)) return ACT.aboard;
   if (a.hp <= 0) return citizen ? ACT.down : ACT.dead;
   // A citizen's swing runs on through its recovery, so the stroke follows through; a monster
