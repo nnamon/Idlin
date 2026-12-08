@@ -2614,6 +2614,51 @@ function usableRampRoute(actor: Actor, route: Point[], goal: Point, extra: numbe
   return end?.x === goal.x && end.y === goal.y && route.length <= actor.path.length + extra;
 }
 
+/** A clear lane still has a queue when an earlier walker on its lip is held for it. */
+function waitingAhead(world: World, actor: Actor, next: Point): boolean {
+  const since = actor.rampWaitSince;
+  if (since === undefined) return false;
+  return !!rampCitizenAt(
+    gridOf(world),
+    actor.x,
+    actor.y,
+    (other) =>
+      other.rampWaitSince !== undefined &&
+      (other.rampWaitSince < since || (other.rampWaitSince === since && other.id < actor.id)) &&
+      other.path[0]?.x === next.x &&
+      other.path[0].y === next.y,
+  );
+}
+
+/** A walker in the next lane can turn across the foot as this walker starts down. */
+function crossingRampFoot(world: World, actor: Actor, next: Point, until: number): boolean {
+  const dx = next.x - actor.x;
+  const dy = next.y - actor.y;
+  const foot = { x: next.x + 2 * dx, y: next.y + 2 * dy };
+  const grid = gridOf(world);
+  const descent = until + 2 * stepTicks(world, actor);
+  const crossing = (other: Actor): boolean => {
+    if (other.kind !== ADVENTURER || other.moveTicksLeft === 0) return false;
+    const pace = stepTicks(world, other);
+    let enter = other.moveTicksLeft - Number(other.id > actor.id);
+    for (const to of other.path) {
+      if (enter > descent) return false;
+      // Leave space for a turn just beyond the foot as well. A blocked
+      // ground step there can send the walker sideways at the foot itself.
+      const side = (to.x - foot.x) * dy - (to.y - foot.y) * dx;
+      const depth = (to.x - foot.x) * dx + (to.y - foot.y) * dy;
+      if (side === 0 && depth >= 0 && depth <= 2 && enter + pace > until) return true;
+      enter += pace;
+    }
+    return false;
+  };
+  return [-1, 1].some((side) => {
+    const x = foot.x + side * dy;
+    const y = foot.y - side * dx;
+    return rampCitizenAt(grid, x, y, crossing) || rampCitizenAt(grid, x - dx, y - dy, crossing);
+  });
+}
+
 /** Give the crowd room during the walk out. The ordinary passing rule takes over at the sighting. */
 function waitOffRamp(world: World, actor: Actor, next: Point): boolean {
   const { cycle, tick } = world;
@@ -2660,24 +2705,46 @@ function waitOffRamp(world: World, actor: Actor, next: Point): boolean {
             if (route !== actor.path) setPath(world, actor, route);
             return false;
           }
-        } else if (!lanes.free.includes(current)) {
+        } else {
           // Start the sideways steps early enough to reach the ramp by the deadline.
           const pace = stepTicks(world, actor);
+          const remaining = RAMP_CLEAR_TICKS - waited;
+          const open = lanes.free.includes(current);
+          // Once ordinary passing has started, use only a detour around a
+          // blocked lane that keeps the same destination.
+          const clearingHold = actor.blocked === 0;
           for (const side of lanes.emptyLip) {
             const offset = side - current;
             const steps = Math.abs(offset);
-            if (waited + steps * pace < RAMP_CLEAR_TICKS) continue;
+            if (steps * pace < remaining) continue;
             if (approachingLane(world, actor, next, offset)) continue;
+            if (
+              open &&
+              (!clearingHold ||
+                (!waitingAhead(world, actor, next) &&
+                  !crossingRampFoot(world, actor, next, remaining)))
+            )
+              continue;
             const route = rampRoute(world, actor, next, goal, [side], lanes.lane);
             const entry = route[steps];
-            if (
-              usableRampRoute(actor, route, goal, extra) &&
-              entry &&
-              terrainOf(world.atlas, entry.x, entry.y) === "ramp"
-            ) {
-              setPath(world, actor, route);
-              return false;
+            const end = route.at(-1);
+            if (!end || !entry || terrainOf(world.atlas, entry.x, entry.y) !== "ramp") continue;
+            if (end.x !== goal.x || end.y !== goal.y) {
+              // A taken goal near the ramp can make wayTo stop one tile short.
+              // Keep the last step for the ordinary passing rule on the ground.
+              if (
+                !clearingHold ||
+                aboard(world.atlas, goal.x, goal.y) ||
+                aboard(world.atlas, end.x, end.y) ||
+                distance(goal) > RAMP_CLEAR ||
+                !linked(world.atlas, end.x, end.y, goal.x, goal.y)
+              )
+                continue;
+              route.push(goal);
             }
+            if (route.length > actor.path.length + extra) continue;
+            setPath(world, actor, route);
+            return false;
           }
         }
       }

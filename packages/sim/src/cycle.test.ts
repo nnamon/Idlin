@@ -102,6 +102,37 @@ const PATROL_PHASES = {
 } as const;
 type RampTraffic = keyof typeof PATROL_PHASES;
 
+const WALK_OUT_ORDERS = [
+  [
+    [0, "centre_walker"],
+    [1, "west_far"],
+    [0, "centre_far"],
+    [1, "walker"],
+  ],
+  [
+    [1, "centre_far"],
+    [0, "centre_walker"],
+    [0, "west_far"],
+  ],
+  [
+    [1, "centre_walker"],
+    [1, "walker"],
+    [0, "walker"],
+    [0, "walker"],
+  ],
+  [
+    [0, "west_far"],
+    [1, "walker"],
+    [1, "centre_far"],
+    [0, "centre_walker"],
+  ],
+  [
+    [0, "centre_walker"],
+    [0, "walker"],
+    [1, "west_far"],
+  ],
+] as const;
+
 /** Two busy lanes and a clear one, with the rest of the crowd away from the lip. */
 function rampPatrols(seed: number, count: number) {
   const cycle = cycleOf(city(seed));
@@ -209,22 +240,25 @@ function rampPatrols(seed: number, count: number) {
     );
     return { world, west, centre, walker, clearLane };
   };
-  const wave = ([third, fourth]: readonly [number, number] = [0, 0]) => {
+  const wave = (
+    orders: (typeof WALK_OUT_ORDERS)[number] = WALK_OUT_ORDERS[0],
+    delays: readonly number[] = [],
+    direction = 1,
+  ) => {
     const fixture = start("ground");
-    const walkers = fixture.world.actors.filter((actor) => actor.kind === ADVENTURER).slice(0, 4);
-    const orders = [
-      [0, "centre_walker", 0],
-      [1, "west_far", 0],
-      [0, "centre_far", third],
-      [1, "walker", fourth],
-    ] as const;
-    for (const [i, actor] of walkers.entries()) {
-      const [lane, program, wait] = orders[i] as (typeof orders)[number];
-      place(actor, at(lane, 0), program, wait);
-    }
-    const walker = walkers[3];
-    if (!walker) throw new Error("Four walkers needed");
-    return { ...fixture, walker, walkers };
+    const citizens = fixture.world.actors.filter((actor) => actor.kind === ADVENTURER);
+    const walkers = orders.map(([lane, program], i) => {
+      const actor = citizens[i];
+      if (!actor) throw new Error("Incomplete wave");
+      place(actor, at(direction * lane, 0), program, delays[i] ?? 0);
+      return actor;
+    });
+    return {
+      ...fixture,
+      walker: walkers[walkers.length - 1] as Actor,
+      walkers,
+      clearLane: Array.from({ length: 4 }, (_, depth) => at(-direction, depth)),
+    };
   };
   return { start, wave, at, goal, programs };
 }
@@ -592,6 +626,57 @@ describe("the deck and the landing", () => {
     expect(departed).toEqual([2003, 2015, 2027, 2027]);
   });
 
+  it.each([
+    [15, 1, [2003, 2015, 2027]],
+    [150, 1, [2003, 2015, 2027]],
+    [15, 2, [2003, 2015, 2027, 2027]],
+    [150, 2, [2003, 2015, 2027, 2027]],
+    [15, 4, [2003, 2015, 2027]],
+    [150, 4, [2003, 2015, 2027]],
+  ] as const)("admits the last walker from %i citizens in order %i", (count, order, entries) => {
+    const { wave, programs, at } = rampPatrols(1, count);
+    const { world, walkers, walker, clearLane } = wave(WALK_OUT_ORDERS[order]);
+    let firstHold: number | undefined;
+    let destination: Point | undefined;
+    const departed = new Map<number, number>();
+    const lipSteps: Point[] = [];
+    let resumed: World | undefined;
+    while (world.tick < RAMP_DOWN + 62) {
+      step(world);
+      if (firstHold === undefined && walker.rampWaitSince !== undefined) {
+        firstHold = walker.rampWaitSince;
+        destination = walker.path.at(-1);
+      }
+      if (resumed) {
+        step(resumed);
+        expect(hashWorld(resumed)).toBe(hashWorld(world));
+      } else if (world.tick === RAMP_DOWN + 24) {
+        resumed = restore(snapshot(world), null, programs, BEASTS.kinds);
+      }
+      const ramp = new Set<string>();
+      for (const citizen of walkers) {
+        const { id, x, y, fromX, fromY, moveTicksLeft } = citizen;
+        if (onDeck(world, x, y)) {
+          if (citizen === walker && moveTicksLeft === STEP_TICKS && onDeck(world, fromX, fromY)) {
+            lipSteps.push({ x, y });
+            expect(walker.path.at(-1)).toEqual(destination);
+          }
+          continue;
+        }
+        if (!departed.has(id)) departed.set(id, world.tick);
+        if (terrainOf(world.atlas, x, y) !== "ramp") continue;
+        const tile = `${x},${y}`;
+        expect(ramp.has(tile), `tick ${world.tick}, ramp tile ${tile}`).toBe(false);
+        ramp.add(tile);
+      }
+    }
+    expect(firstHold).toBe(RAMP_DOWN + 3);
+    expect((departed.get(walker.id) ?? Infinity) - (firstHold ?? 0)).toBeLessThanOrEqual(24);
+    expect(walkers.map(({ id }) => departed.get(id))).toEqual(entries);
+    expect(lipSteps).toEqual(order === 4 ? [at(0, 0), clearLane[0]] : [clearLane[0]]);
+    expect(walkers.every(({ x, y }) => !aboard(world.atlas, x, y))).toBe(true);
+  });
+
   it.each([15, 150])(
     "starts the sideways approach while a chilled patrol clears with %i citizens",
     (count) => {
@@ -619,22 +704,31 @@ describe("the deck and the landing", () => {
             expect(departure, scenario).toBeLessThanOrEqual(RAMP_DOWN + 25);
           }
         }
-        if (count < 4) continue;
-        for (const phase of LONG ? phases : [[0, 4] as const]) {
-          const { world, walkers } = wave(phase);
+        for (const [index, phase] of (LONG
+          ? phases
+          : [[0, 4] as const, [0, 0] as const]
+        ).entries()) {
+          const orders =
+            count < 4
+              ? WALK_OUT_ORDERS[1]
+              : (WALK_OUT_ORDERS[index % WALK_OUT_ORDERS.length] ?? WALK_OUT_ORDERS[0]);
           const waits = [0, 0, ...phase];
+          const { world, walkers } = wave(orders, waits, index % 2 === 0 ? 1 : -1);
           const departed: number[] = [];
-          // The latest walker is ready four ticks after the others.
-          while (world.tick < RAMP_DOWN + 31) {
+          const held: number[] = [];
+          // A walker can reach the lip after its first decision. Time its
+          // first hold there and let the sweep observe the resulting deadline.
+          while (world.tick < RAMP_DOWN + 62 && departed.filter(Boolean).length < walkers.length) {
             step(world);
             for (const [i, walker] of walkers.entries()) {
+              if (walker.rampWaitSince !== undefined) held[i] ??= walker.rampWaitSince;
               if (!onDeck(world, walker.x, walker.y)) departed[i] ??= world.tick;
             }
           }
-          for (const [i, wait] of waits.entries()) {
-            const scenario = `seed ${seed}, ${count} citizens, waits ${phase}, walker ${i + 1}`;
+          for (const [i] of walkers.entries()) {
+            const scenario = `seed ${seed}, ${count} citizens, group ${index}, waits ${phase}, walker ${i + 1}`;
             expect(departed[i] ?? Infinity, scenario).toBeLessThanOrEqual(
-              RAMP_DOWN + 3 + wait + 24,
+              (held[i] ?? RAMP_DOWN + 3 + (waits[i] ?? 0)) + 24,
             );
           }
         }
