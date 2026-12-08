@@ -71,6 +71,54 @@ export function lanternAt(c: {
   ];
 }
 
+/** The fitting and its light in screen space, ordered from the mast's foot on the deck. */
+export function mastLantern(c: Where) {
+  const [x, y] = lanternAt(c);
+  const size = Math.max(5, 0.26 * c.T);
+  const footY = c.oy - (hullRide(c.t, c.gait, c.walk, c.settle).belly + HULL_DEEP) * UP * c.T;
+  const mastX = c.ox + MAST_AT.x * c.T;
+  const topY = y - 0.1 * c.T;
+  const mast: [number, number, number, number, number, number, number, number] = [
+    mastX - 0.12 * c.T,
+    footY,
+    mastX - 0.08 * c.T,
+    topY,
+    mastX + 0.08 * c.T,
+    topY,
+    mastX + 0.12 * c.T,
+    footY,
+  ];
+  const glass = [
+    x - size * 0.7,
+    y - size * 0.75,
+    x + size * 0.7,
+    y - size * 0.75,
+    x + size * 0.6,
+    y + size * 0.75,
+    x - size * 0.6,
+    y + size * 0.75,
+  ];
+  const cap = [
+    x - size * 0.85,
+    y - size * 0.75,
+    x,
+    y - size * 1.15,
+    x + size * 0.85,
+    y - size * 0.75,
+  ];
+  const base = [
+    x - size * 0.75,
+    y + size * 0.72,
+    x + size * 0.75,
+    y + size * 0.72,
+    x + size * 0.75,
+    y + size * 0.95,
+    x - size * 0.75,
+    y + size * 0.95,
+  ];
+  return { x, y, size, footY, mast, glass, cap, base };
+}
+
 /** The mast's stays on screen as segments (x0, y0, x1, y1, …), which no tag's leader may cross. */
 export function stayLines(c: {
   ox: number;
@@ -552,6 +600,8 @@ export interface TopCity {
   headPullback?: number;
   /** Holds the live viewer's outline through a brief change at a cover edge. */
   outline?(id: number, covered: boolean): boolean;
+  /** Walkers painted at the lantern during the live far-ramp crossing. */
+  afterLantern?(): void;
   /** More things aboard (boarders, crates), sorted with the crew by hull y. */
   more?: (
     P: (x: number, y: number, z: number) => [number, number],
@@ -2290,43 +2340,30 @@ function paintTopCity(d: Draw, c: TopCity): CityDrawn {
     },
   });
   // The lantern at the mast's head, after everyone aboard so the lookout never covers it.
+  const lantern = mastLantern(c);
   items.push({
     y: 0.5,
     draw: () => {
       const m1 = P(MAST_AT.x, 0, H + MAST_HIGH);
-      const lx = m1[0] + sway * 0.4 * T;
-      const ly = m1[1] + 0.1 * T;
-      const s = Math.max(5, 0.26 * T);
+      const { x: lx, y: ly, size: s } = lantern;
       // The brass cap and base stop the light. The three tones sit inside the glass.
       d.line(m1[0], m1[1] - 0.2 * T, lx, ly - s * 1.1, FORM, 1012);
       d.curve(d.round(lx, ly - s * 1.25, s * 0.28, s * 0.22, 8).slice(), FORM, 1013, true);
-      d.body(
-        [
-          lx - s * 0.7,
-          ly - s * 0.75,
-          lx + s * 0.7,
-          ly - s * 0.75,
-          lx + s * 0.6,
-          ly + s * 0.75,
-          lx - s * 0.6,
-          ly + s * 0.75,
-        ],
-        {
-          smooth: false,
-          wash: mix(BRASS, LAMP, 0.45),
-          washAlpha: 1,
-          weight: CONTOUR,
-          seed: 1008,
-        },
-      );
-      d.body([lx - s * 0.85, ly - s * 0.75, lx, ly - s * 1.15, lx + s * 0.85, ly - s * 0.75], {
+      d.body(lantern.glass, {
+        smooth: false,
+        wash: mix(BRASS, LAMP, 0.45),
+        washAlpha: 1,
+        weight: CONTOUR,
+        seed: 1008,
+      });
+      d.body(lantern.cap, {
         smooth: false,
         wash: BRASS,
         washAlpha: 0.95,
         weight: FORM,
         seed: 1009,
       });
-      d.body(d.box(lx - s * 0.75, ly + s * 0.72, lx + s * 0.75, ly + s * 0.95), {
+      d.body(lantern.base, {
         smooth: false,
         wash: BRASS,
         washAlpha: 0.95,
@@ -2339,6 +2376,7 @@ function paintTopCity(d: Draw, c: TopCity): CityDrawn {
         mix(LAMP, 0xe0702c, 0.4 + 0.6 * c.lantern),
       );
       d.line(lx, ly - s * 0.72, lx, ly + s * 0.72, HAIR, 1014);
+      c.afterLantern?.();
     },
   });
 

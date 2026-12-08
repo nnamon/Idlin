@@ -87,7 +87,9 @@ import {
 import {
   drawLiveCitizen,
   drawRaisedSack,
+  figureBootSpan,
   figureHead,
+  figureInkBounds,
   groundFigure,
   type LiveFigure,
   raisedAt,
@@ -143,7 +145,7 @@ import {
   UP,
 } from "./stage.ts";
 import { measure } from "./surface.ts";
-import { drawTopCity, type TopCity } from "./topcity.ts";
+import { drawTopCity, legCovers, mastLantern, type TopCity } from "./topcity.ts";
 import { type Reveal, SHOWN } from "./vale.ts";
 
 /** Sizes on a landing at its own scale, in frame pixels. */
@@ -1250,6 +1252,34 @@ export interface CitizenCover {
 
 export type MarkKind = "body" | "burst" | "number" | "tag";
 
+/** Order the walker against the mast's projected footing, and keep covered steps legible. */
+export function rampLanternLayer(
+  lantern: ReturnType<typeof mastLantern>,
+  walker: Pick<Moment["out"][number], "x" | "y" | "head" | "figure">,
+  size: number,
+  bootSpan: () => ReturnType<typeof figureBootSpan>,
+): "front" | "outline" | undefined {
+  const { x, y, size: lampSize, footY, mast, glass, cap, base } = lantern;
+  const [left, top, right, bottom] = walker.figure;
+  const atLamp =
+    left < x + lampSize + 2 &&
+    right > x - lampSize - 2 &&
+    top < y + lampSize + 2 &&
+    bottom > y - lampSize * 1.5 - 2;
+  const solids = [mast, glass, cap, base];
+  const covered = legCovers(solids, walker.x, walker.y, size, walker.head, walker.figure);
+  if (walker.y >= footY) return atLamp || covered ? "front" : undefined;
+  if (covered) return "outline";
+  const boots = atLamp ? bootSpan() : undefined;
+  if (!boots) return undefined;
+  const [bootLeft, bootTop, bootRight, bootBottom] = boots;
+  // Keep the step readable across the mast. A boot brushing the lamp above it
+  // leaves the exposed walker in colour.
+  const crossesMast =
+    bootLeft < mast[6] && bootRight > mast[0] && bootTop < footY && bootBottom > mast[3];
+  return crossesMast ? "outline" : undefined;
+}
+
 /** Something drawn that may lie over a citizen: a box, or with `ellipse` the ellipse inside it. */
 export interface Mark {
   kind: MarkKind;
@@ -2165,7 +2195,10 @@ export function landingScene(s: Stage): LandingScene {
       .filter((it) => !covered(it.x, it.y));
     if (s.siege) items.push(...s.siege.items(d, f, t));
     let hull: number[] = [];
-    const city = s.city(t);
+    const city = cityAt(t, f);
+    const lantern =
+      s.live && !city.wide && city.rampSide < 0 && city.ramp > 0.98 ? mastLantern(city) : null;
+    const atLantern: { box: ReturnType<typeof figureInkBounds>; draw: () => void }[] = [];
     const hullDepth = s.land.city.y + 2.5 * (s.cityScale ?? 1);
     items.push({
       x: Number.NaN,
@@ -2173,10 +2206,9 @@ export function landingScene(s: Stage): LandingScene {
       draw: () => {
         const drawn = drawTopCity(d, {
           ...city,
-          ox: f.sx(s.land.city.x),
-          oy: f.sy(s.land.city.y),
-          T: T * (s.cityScale ?? 1),
-          t,
+          afterLantern: () => {
+            for (const walker of atLantern) walker.draw();
+          },
         });
         hull = drawn.hull;
       },
@@ -2197,6 +2229,25 @@ export function landingScene(s: Stage): LandingScene {
       // way up to the deck, even where its projected footing is above the hull's sort row.
       const behindHull = o.body.ramp ? city.rampSide < 0 : o.groundY < hullDepth;
       const y = behindHull ? Math.min(footing, hullDepth) : Math.max(footing, hullDepth);
+      let lampLayer: ReturnType<typeof rampLanternLayer>;
+      if (lantern && behindHull) {
+        // Measure cover in the passing pose so a swinging boot or bobbing head
+        // cannot toggle it while the walker is at the same place by the mast.
+        const walking = o.body.act === ACT.walk || o.body.act === ACT.run;
+        const stance: LiveFigure = walking
+          ? {
+              ...o.art,
+              drawing:
+                o.art.drawing === "limpContact" || o.art.drawing === "limpPassing"
+                  ? "limpPassing"
+                  : "walkPassing",
+            }
+          : o.art;
+        const head = walking ? figureHead(plan.look, stance, o.x, o.y, f.size) : o.head;
+        lampLayer = rampLanternLayer(lantern, { ...o, head }, f.size, () =>
+          figureBootSpan(plan.look, stance, o.x, o.y, f.size),
+        );
+      }
       items.push({
         x: o.groundX,
         y,
@@ -2214,7 +2265,25 @@ export function landingScene(s: Stage): LandingScene {
           // Behind the figure and its sack: upright in the reaching hand, then on the pack.
           const raise = plan.raise;
           if (raise && !o.pole?.foreground) drawRaised(d, s, f, o.art, o.x, o.y, raise, t);
-          drawLiveCitizen(d, plan.look, o.art, o.x, o.y, f.size);
+          const paint = (cover = false) =>
+            drawLiveCitizen(d, plan.look, o.art, o.x, o.y, f.size, cover);
+          const box =
+            behindHull && (lampLayer || atLantern.length > 0)
+              ? figureInkBounds(plan.look, o.art, o.x, o.y, f.size)
+              : undefined;
+          // The items are already in footing order. Carry a nearer walker
+          // through this pass if a deferred figure would paint across it.
+          if (box && (lampLayer || atLantern.some((walker) => overShare(walker.box, box) > 0))) {
+            if (lampLayer === "outline") paint();
+            atLantern.push({
+              box,
+              draw: () => {
+                d.strength = strength * k;
+                d.registered(() => paint(lampLayer === "outline"), false);
+                d.strength = strength;
+              },
+            });
+          } else paint();
           d.strength = strength;
           if (behindHull) behind.push(o.i);
         },

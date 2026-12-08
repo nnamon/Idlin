@@ -27,6 +27,7 @@ import {
   landingScene,
   MID_SIZES,
   overFigure,
+  rampLanternLayer,
   shareUnder,
 } from "./landing.ts";
 import { figureHead } from "./live-citizen.ts";
@@ -72,6 +73,7 @@ import {
   LEGS,
   lanternAt,
   legCovers,
+  mastLantern,
   nearLegShapes,
   rampFoot,
   WALK_SPEED,
@@ -87,6 +89,49 @@ const STEP = LONG ? 0.1 : 0.5;
 const EARLY = 11;
 /** The time limit for a sweep, sized for its full run. */
 const SWEEP = LONG ? 600_000 : undefined;
+
+describe("far ramp lantern", () => {
+  const lantern = mastLantern({ ox: 0, oy: 0, T: 20, t: 0, gait: 0, walk: 0, settle: 1 });
+  const walker = (x: number, y: number, size: number) => ({
+    x,
+    y,
+    head: headBox(x, y, size),
+    figure: figureBox(x, y, size),
+  });
+  const noBoots = () => undefined;
+
+  it("puts a nearer walker in front of the light by the mast's deck footing", () => {
+    const size = 100;
+    const at = walker(lantern.x, lantern.footY + 1, size);
+    expect(rampLanternLayer(lantern, at, size, noBoots)).toBe("front");
+    expect(
+      rampLanternLayer(lantern, walker(lantern.x + 100, at.y, size), size, noBoots),
+    ).toBeUndefined();
+  });
+
+  it("outlines a farther walker whose head is covered by the solid lamp", () => {
+    const size = 40;
+    const y = lantern.y + size * 0.75;
+    expect(y).toBeLessThan(lantern.footY);
+    expect(rampLanternLayer(lantern, walker(lantern.x, y, size), size, noBoots)).toBe("outline");
+    expect(
+      rampLanternLayer(lantern, walker(lantern.x + 15, y, size), size, noBoots),
+    ).toBeUndefined();
+  });
+
+  it("keeps the outline when the mast falls between the boots below an uncovered head", () => {
+    const { x, y } = lantern;
+    const size = 40;
+    const at = walker(x, y + 14, size);
+    expect(rampLanternLayer(lantern, at, size, noBoots)).toBeUndefined();
+    expect(rampLanternLayer(lantern, at, size, () => [x - 9, y + 8, x + 9, y + 14])).toBe(
+      "outline",
+    );
+    expect(
+      rampLanternLayer(lantern, at, size, () => [x + 4, y + 8, x + 12, y + 14]),
+    ).toBeUndefined();
+  });
+});
 
 // One of each scene for the whole file: a scene lays its tags out frame by frame from the start,
 // and keeps what it has laid out.

@@ -229,6 +229,31 @@ export function figureHead(look: Look, f: LiveFigure, x: number, y: number, px: 
   return [x + b[0] - 2, base + b[1] - 2, x + b[2] + 2, base + b[3] + 2];
 }
 
+/** Screen span of both boots, including the gap that opens between them during a step. */
+export function figureBootSpan(
+  look: Look,
+  f: LiveFigure,
+  x: number,
+  y: number,
+  px: number,
+): Box | undefined {
+  const size = sizeOf(px);
+  const boots = shapesOf(look, f, size).filter(
+    (shape) => shape.name === "nearBoot" || shape.name === "farBoot",
+  );
+  if (boots.length === 0) return undefined;
+  const [left, top, right, bottom] = bounds(boots, size, f.face);
+  return [x + left, y + top, x + right, y + bottom];
+}
+
+/** The figure's painted extent, including what sticks out past the lettering box. */
+export function figureInkBounds(look: Look, f: LiveFigure, x: number, y: number, px: number): Box {
+  const size = sizeOf(px);
+  const [left, top, right, bottom] = bounds(shapesOf(look, f, size), size, f.face);
+  const pad = 2;
+  return [x + left - pad, y + top - pad, x + right + pad, y + bottom + pad];
+}
+
 export function raisedAt(
   f: LiveFigure,
   x: number,

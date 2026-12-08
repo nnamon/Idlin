@@ -45,7 +45,7 @@ import * as sheetFigure from "./live-citizen.ts";
 import { groundFigure } from "./live-citizen.ts";
 import { MessageFeed } from "./message.ts";
 import { siteLanding } from "./sitemap.ts";
-import { type Corners, type PlacedTag, TAG_STEP } from "./stage.ts";
+import { type Corners, type PlacedTag, TAG_STEP, UP } from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
 import * as topCity from "./topcity.ts";
 
@@ -376,6 +376,103 @@ function liveStage(
     corners: () => corners,
   };
 }
+
+describe("a live far-ramp crossing", () => {
+  function crossing() {
+    const feed = new MessageFeed();
+    const stage = liveStage(feed, [0, 0]);
+    const { ox, oy, T } = stage.view(0);
+    const city = { ...stage.city(0), rampSide: -1 as const };
+    const lamp = topCity.mastLantern({
+      ...city,
+      ox: ox + stage.land.city.x * T,
+      oy: oy + stage.land.city.y * T,
+      T,
+      t: 0,
+    });
+    const scene = landingScene({ ...stage, city: () => city, size: () => 40 });
+    const walker = (id: number, dx: number, dy: number, since = 0.7): CitizenNow => ({
+      id,
+      look: lookOf(id),
+      weapon: "blade",
+      chest: false,
+      body: {
+        x: (lamp.x + dx - ox) / T,
+        y: (lamp.y + dy - oy) / T + 0.5 * UP,
+        z: 0.5,
+        ramp: true,
+        face: 1,
+        act: ACT.walk,
+        since,
+        ink: 1,
+        wake: 2,
+      },
+    });
+    return { feed, scene, walker };
+  }
+
+  it("paints a nearer walker who clears the fitting after the farther outline", () => {
+    const { feed, scene, walker } = crossing();
+    const far = walker(21, -8, 17);
+    const near = walker(42, -21, 40);
+    const citizens = vi.spyOn(feed, "citizens").mockReturnValue([near, far]);
+    const paint = vi.spyOn(sheetFigure, "drawLiveCitizen");
+    try {
+      scene.draw(new Draw(recorder()), 0);
+      const bodies = paint.mock.calls.map(([, look, , , , , cover]) => [look.id, !!cover]);
+      expect(bodies).toEqual([
+        [far.id, false],
+        [far.id, true],
+        [near.id, false],
+      ]);
+    } finally {
+      paint.mockRestore();
+      citizens.mockRestore();
+    }
+  });
+
+  it("keeps a grazing walk solid through the contact pose and outlines a covered step", () => {
+    const { feed, scene, walker } = crossing();
+    const citizens = vi.spyOn(feed, "citizens");
+    const paint = vi.spyOn(sheetFigure, "drawLiveCitizen");
+    try {
+      const frames = [
+        { dx: -17.5, dy: 19.4, since: 0.6, drawing: "walkUp", covered: false },
+        { dx: -17.5, dy: 16.1, since: 0.7, drawing: "walkContact", covered: false },
+        { dx: -17.5, dy: 12.9, since: 0.8, drawing: "walkDown", covered: false },
+        { dx: -8, dy: 10, since: 0.9, drawing: "walkDown", covered: true },
+      ];
+      for (const [i, frame] of frames.entries()) {
+        citizens.mockReturnValue([walker(21, frame.dx, frame.dy, frame.since)]);
+        paint.mockClear();
+        scene.draw(new Draw(recorder()), i / 10);
+        expect(paint.mock.calls.at(-1)?.[2].drawing).toBe(frame.drawing);
+        expect(
+          paint.mock.calls.some(([, , , , , , cover]) => cover),
+          frame.drawing,
+        ).toBe(frame.covered);
+      }
+    } finally {
+      paint.mockRestore();
+      citizens.mockRestore();
+    }
+  });
+
+  it("paints the exposed coat in colour when a boot brushes the lantern cap", () => {
+    const { feed, scene, walker } = crossing();
+    const gold = walker(21, 0, -4);
+    const citizens = vi.spyOn(feed, "citizens").mockReturnValue([gold]);
+    const paint = vi.spyOn(sheetFigure, "drawLiveCitizen");
+    try {
+      scene.draw(new Draw(recorder()), 0);
+      const bodies = paint.mock.calls.map(([, look, , , , , cover]) => [look.id, !!cover]);
+      expect(bodies).toEqual([[gold.id, false]]);
+    } finally {
+      paint.mockRestore();
+      citizens.mockRestore();
+    }
+  });
+});
 
 describe("a landing drawn from the server's messages", () => {
   it("paints fighters sharing a ramp step by footing in either feed order", () => {
