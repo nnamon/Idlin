@@ -1697,26 +1697,39 @@ function paintTopCity(d: Draw, c: TopCity): CityDrawn {
     });
   }
 
-  // The galley: shelves of pots on the far wall, the stove with a pot steaming, the table.
+  // The galley: pans on the far wall, the stove with a pot steaming, the table.
   wall(ROOMS.galley, 870, () => {
     const [x0, y0, x1] = ROOMS.galley;
-    const a = P(x0 + 1.2, y0, H + wallH * 0.62);
-    const b = P(x1 - 0.15, y0, H + wallH * 0.62);
-    d.line(a[0], a[1], b[0], b[1], CONTOUR, 871);
     d.strength = strength * fine;
+    const rackZ = H + wallH * 0.95;
+    const [left, railY] = P(x0 + 0.89, y0, rackZ);
+    const [right] = P(x1 - 0.1, y0, rackZ);
+    const railHalf = 0.035 * T;
+    d.body(d.box(left, railY - railHalf, right, railY + railHalf), {
+      smooth: false,
+      wash: IRON,
+      weight: FORM,
+    });
+    for (const x of [left + 0.06 * T, right - 0.06 * T]) {
+      d.dot(x, railY, 0.022 * T, BRASS);
+    }
     for (let i = 0; i < 4; i++) {
-      const [px0, py0] = P(x0 + 1.4 + i * 0.6, y0, H + wallH * 0.62);
-      d.body(d.round(px0, py0 - 0.12 * T, 0.13 * T, 0.11 * T, 8, 872 + i), {
+      const [x] = P(x0 + 1.07 + i * 0.335, y0, rackZ);
+      const handleY = railY + 0.098 * T;
+      const panY = railY + 0.24 * T;
+      const panRy = 0.11 * T;
+      const hookX = x - 0.052 * T;
+      d.curve(
+        [hookX, railY + railHalf, hookX, handleY, x - 0.027 * T, handleY + 0.02 * T, x, handleY],
+        CONTOUR,
+      );
+      d.line(x, handleY, x, panY - panRy, CONTOUR);
+      d.body(d.round(x, panY, 0.13 * T, panRy, 8, 872 + i), {
         wash: i % 2 ? BRASS : IRON,
         washAlpha: 0.85,
         weight: FORM,
         seed: 872 + i,
       });
-    }
-    for (let i = 0; i < 3; i++) {
-      const [lx, ly] = P(x0 + 1.55 + i * 0.5, y0, H + wallH * 0.9);
-      d.line(lx, ly, lx, ly + 0.28 * T, FORM, 877 + i);
-      d.dot(lx, ly + 0.3 * T, Math.max(1.6, 0.05 * T));
     }
     d.strength = strength;
   });
