@@ -3,6 +3,7 @@
 // compared tile by tile, what the black does to what stands on it,
 // `horde_distance`, a snapshot taken mid-march, and the citizens of the
 // shipped program going home ahead of it.
+import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
 import { walkable } from "./atlas.ts";
 import { wayTo } from "./brain.ts";
@@ -35,7 +36,7 @@ import { plateGround } from "./laying.ts";
 import { NEIGHBOURS, type Point } from "./map.ts";
 import { landingOf } from "./packs.ts";
 import { compileBots } from "./tactics.ts";
-import { CROWDS, crewCity, shippedPrograms } from "./testing.ts";
+import { CROWDS, crewCity, frontCrowd, markFrontAway, shippedPrograms } from "./testing.ts";
 import {
   type Actor,
   ADVENTURER,
@@ -388,26 +389,13 @@ function inside(world: World, a: Actor): boolean {
  * present citizens out of the bubble 30 seconds before the front, those
  * that reached damaging black, and the away citizens not aboard at the front.
  */
-function homeAhead(
-  seed: number,
-  city: CitySize,
-  size: SizeClass,
-  crowd: 15 | 150,
-  inspect?: (world: World) => void,
-) {
-  const world = crewCity({
-    seed,
-    city,
-    size,
-    level: CROWDS[city].level,
-    tiers: CROWDS[city][crowd],
-  });
+function homeAhead(world: World, inspect?: (world: World) => void) {
   const cycle = world.cycle as NonNullable<World["cycle"]>;
   const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
-  // Everyone joined at tick 1, which counts as typing. The away ones last
-  // typed 20 minutes before the sighting instead; nobody types after.
-  const away = new Set(citizens.filter((_, i) => i % 3 === 2).map((a) => a.id));
-  for (const a of citizens) if (away.has(a.id)) a.heard = cycle.start + SIGHTING - 12_000;
+  const away = new Set(
+    citizens.filter((a) => cycle.start + SIGHTING - a.heard >= 12_000).map((a) => a.id),
+  );
+  expect(away.size).toBe(Math.floor(citizens.length / 3));
   // Citizens the black could harm: on ground it has held for BLACK_GRACE or more.
   const blackLoss = new Set<string>();
   const awayOnBlack = new Set<string>();
@@ -431,6 +419,18 @@ function homeAhead(
     awayOnBlack: [...awayOnBlack],
     awayOut: awayOut.map((a) => a.name),
   };
+}
+
+function pressedCrowd(seed: number, size: SizeClass): World {
+  if (LONG) return frontCrowd(seed, 2, size, 150);
+  // The snapshots stop one tick before the first possible exposure to the black.
+  // Refresh with: docker compose run --rm dev node packages/sim/scripts/front-fixtures.ts
+  const fixture = new URL(`./fixtures/front-${seed}.snapshot`, import.meta.url);
+  const world = restore(readFileSync(fixture, "utf8"), null, shippedPrograms(), {});
+  expect(world.tick).toBe(SIGHTING - 1);
+  expect(world.actors.filter((a) => a.kind === ADVENTURER)).toHaveLength(150);
+  markFrontAway(world);
+  return world;
 }
 
 describe("pressed citizens", () => {
@@ -471,30 +471,39 @@ describe("pressed citizens", () => {
     expect({ x: citizen.x, y: citizen.y }).toEqual(exit);
   });
 
-  it("brings Minnow_Max out without retracing the retreat on city 2 large, seed 53", () => {
-    const trail: Point[] = [];
-    const { blackLoss } = homeAhead(53, 2, "large", 150, (world) => {
-      const tick = world.tick - (world.cycle?.start ?? 0);
-      if (tick < 5589 || tick > 5808) return;
-      const citizen = world.actors.find((a) => a.name === "Minnow_Max");
-      if (!citizen) throw new Error("Minnow_Max is missing");
-      const last = trail.at(-1);
-      if (last?.x !== citizen.x || last.y !== citizen.y) trail.push({ x: citizen.x, y: citizen.y });
-    });
-    const bouncing = trail.some((p, i) => {
-      const back = trail[i + 2];
-      const again = trail[i + 4];
-      return back?.x === p.x && back.y === p.y && again?.x === p.x && again.y === p.y;
-    });
-    expect(bouncing).toBe(false);
-    expect(blackLoss).not.toContain("Minnow_Max");
-  });
+  it(
+    "brings Minnow_Max out without retracing the retreat on city 2 large, seed 53",
+    () => {
+      const trail: Point[] = [];
+      const { blackLoss } = homeAhead(pressedCrowd(53, "large"), (world) => {
+        const tick = world.tick - (world.cycle?.start ?? 0);
+        if (tick < 5589 || tick > 5808) return;
+        const citizen = world.actors.find((a) => a.name === "Minnow_Max");
+        if (!citizen) throw new Error("Minnow_Max is missing");
+        const last = trail.at(-1);
+        if (last?.x !== citizen.x || last.y !== citizen.y)
+          trail.push({ x: citizen.x, y: citizen.y });
+      });
+      const bouncing = trail.some((p, i) => {
+        const back = trail[i + 2];
+        const again = trail[i + 4];
+        return back?.x === p.x && back.y === p.y && again?.x === p.x && again.y === p.y;
+      });
+      expect(bouncing).toBe(false);
+      expect(blackLoss).not.toContain("Minnow_Max");
+    },
+    LONG ? 300_000 : undefined,
+  );
 
-  it("gets the away crowd home on city 2 small, seed 81", () => {
-    const { awayOnBlack, awayOut } = homeAhead(81, 2, "small", 150);
-    expect(awayOnBlack).toEqual([]);
-    expect(awayOut).toEqual([]);
-  });
+  it(
+    "gets the away crowd home on city 2 small, seed 81",
+    () => {
+      const { awayOnBlack, awayOut } = homeAhead(pressedCrowd(81, "small"));
+      expect(awayOnBlack).toEqual([]);
+      expect(awayOut).toEqual([]);
+    },
+    LONG ? 300_000 : undefined,
+  );
 });
 
 describe("home ahead of the front", () => {
@@ -520,7 +529,9 @@ describe("home ahead of the front", () => {
   for (const [city, size, crowd, seeds] of sets)
     it(`present citizens on untouched settings are inside 30 s before the front and lose no life to the black, and away ones are aboard: city ${city} ${size}, ${crowd}, ${seeds.length} landings`, () => {
       for (const seed of seeds) {
-        const { outLate, blackLoss, awayOnBlack, awayOut } = homeAhead(seed, city, size, crowd);
+        const { outLate, blackLoss, awayOnBlack, awayOut } = homeAhead(
+          frontCrowd(seed, city, size, crowd),
+        );
         const misses: string[] = [];
         for (const [what, names] of [
           ["out late", outLate],

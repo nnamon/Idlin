@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { linked, tileAt, walkable } from "./atlas.ts";
 import { emptyBag, emptyBank } from "./bag.ts";
-import { type Cycle, liftAt, MARCH, RAID, RAMP_DOWN } from "./cycle.ts";
+import { type Cycle, liftAt, MARCH, RAID, RAMP_DOWN, SIGHTING } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
 import { fieldsMade } from "./field.ts";
 import { emptyBanked, emptyEquipped } from "./haul.ts";
@@ -508,6 +508,29 @@ export function crewCity(options: {
     c.hp = kindOf(world, c).hp;
   });
   return world;
+}
+
+/** A crowd with every third citizen already away when the horde comes into sight. */
+export function frontCrowd(seed: number, city: CitySize, size: SizeClass, crowd: 15 | 150): World {
+  const world = crewCity({
+    seed,
+    city,
+    size,
+    level: CROWDS[city].level,
+    tiers: CROWDS[city][crowd],
+  });
+  markFrontAway(world);
+  return world;
+}
+
+/** Nobody types after joining. These citizens last typed 20 minutes before the sighting. */
+export function markFrontAway(world: World): void {
+  const cycle = world.cycle as Cycle;
+  const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
+  for (let i = 2; i < citizens.length; i += 3) {
+    const citizen = citizens[i] as Actor;
+    citizen.heard = cycle.start + SIGHTING - 12_000;
+  }
 }
 
 /**
