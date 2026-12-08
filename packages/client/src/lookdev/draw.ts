@@ -226,6 +226,7 @@ export class Draw {
     seed: number,
     rgb: number,
     alpha: number,
+    visibility?: (x: number, y: number) => number,
   ): void {
     if (n < 2) return;
     // How far down the stroke each station is.
@@ -277,7 +278,50 @@ export class Draw {
       rib[i * 4 + 2] = cx + ty * half;
       rib[i * 4 + 3] = cy - tx * half;
     }
-    this.surface.strip(rib, n, rgb, strength);
+    if (visibility) this.revealRibbon(rib, n, rgb, strength, visibility);
+    else this.surface.strip(rib, n, rgb, strength);
+  }
+
+  private revealRibbon(
+    rib: Float64Array,
+    n: number,
+    rgb: number,
+    strength: number,
+    visibility: (x: number, y: number) => number,
+  ): void {
+    const { a, b, c, d, e, f } = this;
+    const determinant = a * d - b * c;
+    if (determinant === 0) return;
+    const at = (i: number): number => {
+      const x = (rib[i] as number) - e;
+      const y = (rib[i + 1] as number) - f;
+      return visibility((d * x - c * y) / determinant, (a * y - b * x) / determinant);
+    };
+    // Both edges of each ribbon section must be inside the ink front.
+    let previous = Math.min(at(0), at(2));
+    let from = 0;
+    let shown = 0;
+    const flush = (end: number): void => {
+      if (shown > 0) {
+        this.surface.strip(
+          rib.subarray(from * 4, (end + 1) * 4),
+          end + 1 - from,
+          rgb,
+          strength * shown,
+        );
+      }
+    };
+    for (let i = 1; i < n; i++) {
+      const next = Math.min(at(i * 4), at(i * 4 + 2));
+      const section = Math.min(previous, next);
+      if (section !== shown) {
+        flush(i - 1);
+        from = i - 1;
+        shown = section;
+      }
+      previous = next;
+    }
+    flush(n - 1);
   }
 
   /** A ribbon with butt ends and joined corners. A closed ribbon meets its first station once. */
@@ -419,6 +463,19 @@ export class Draw {
       count += 2;
     }
     this.lay(p, count, weight, seed, this.ink, alpha);
+  }
+
+  /** An open ink curve whose ribbon fades with visibility in drawing coordinates. */
+  revealedCurve(
+    pts: Flat,
+    weight: number,
+    seed: number,
+    visibility: (x: number, y: number) => number,
+  ): void {
+    const n = pts.length / 2;
+    this.toScreen(pts, n, this.screen);
+    const count = spline(this.screen, n, clamp(weight * 3, 4, 11), false, this.track, 0);
+    this.lay(this.track, count, weight, seed, this.ink, 1, visibility);
   }
 
   /** A stroke of even width with no flick: a ruled line. */

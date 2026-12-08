@@ -6,6 +6,7 @@ import { BIOMES } from "../../../sim/src/landing.ts";
 import { Draw, PAPER } from "./draw.ts";
 import { mix } from "./geom.ts";
 import { drawGround, viewOf } from "./land.ts";
+import { drawRidgeInk, type RidgeInk } from "./ridge.ts";
 import { citizenAt, type SimLanding, siteLanding } from "./sitemap.ts";
 import { FRAME, inside } from "./stage.ts";
 import type { Surface } from "./surface.ts";
@@ -30,20 +31,13 @@ for (const [city, size] of sizes)
 const terrainOf = (sim: SimLanding, x: number, y: number): string =>
   TERRAINS[sim.tiles[Math.floor(y) * sim.width + Math.floor(x)] as number] as string;
 
-/** Record the fill polygons the pen actually sends to the viewer's surface. */
-function groundFills(sim: SimLanding): Map<number, number[][]> {
-  const fills = new Map<number, number[][]>();
-  const surface: Surface = {
+function recordingSurface(overrides: Partial<Surface>): Surface {
+  return {
     kind: "canvas",
     vertices: 0,
     begin() {},
     anchor() {},
-    poly(xy, n, rgb, alpha) {
-      if (alpha !== 1) return;
-      const polys = fills.get(rgb) ?? [];
-      polys.push(Array.from(xy).slice(0, n * 2));
-      fills.set(rgb, polys);
-    },
+    poly() {},
     strip() {},
     brush() {},
     hatch() {},
@@ -57,13 +51,119 @@ function groundFills(sim: SimLanding): Map<number, number[][]> {
     paper() {},
     end() {},
     finish() {},
+    ...overrides,
   };
+}
+
+/** Record the fill polygons the pen actually sends to the viewer's surface. */
+function groundFills(sim: SimLanding): Map<number, number[][]> {
+  const fills = new Map<number, number[][]>();
+  const surface = recordingSurface({
+    poly(xy, n, rgb, alpha) {
+      if (alpha !== 1) return;
+      const polys = fills.get(rgb) ?? [];
+      polys.push(Array.from(xy).slice(0, n * 2));
+      fills.set(rgb, polys);
+    },
+  });
   const L = siteLanding(sim);
   drawGround(new Draw(surface), L, viewOf(L));
   return fills;
 }
 
 describe("a landing drawn from the sim's", () => {
+  it("lays the same broken runs of ridge flicks each time the landing is built", () => {
+    const land = siteLanding(SMALL_MEADOW);
+    const strips = (landing: typeof land): number[][] => {
+      const drawn: number[][] = [];
+      const surface = recordingSurface({
+        strip(xy, n, _rgb, alpha, wash) {
+          if (!wash && alpha === 0.45) drawn.push(Array.from(xy).slice(0, n * 4));
+        },
+      });
+      drawGround(new Draw(surface), landing, viewOf(landing));
+      return drawn;
+    };
+    expect(land.ridges.length).toBeGreaterThan(0);
+    expect(land.masses.some(({ kind }) => kind === "crag")).toBe(false);
+    const drawn = strips(land);
+    const ridgeStrokes = land.ridges.reduce(
+      (count, ridge) => count + 1 + ridge.runs.reduce((flicks, run) => flicks + run.length, 0),
+      0,
+    );
+    expect(drawn.length - strips({ ...land, ridges: [] }).length).toBe(ridgeStrokes);
+    expect(strips(siteLanding({ ...SMALL_MEADOW }))).toEqual(drawn);
+
+    const spacings = new Set<number>();
+    let gaps = 0;
+    for (const { runs } of land.ridges) {
+      let end: number | undefined;
+      for (const run of runs) {
+        expect(run.length).toBeGreaterThanOrEqual(5);
+        expect(run.length).toBeLessThanOrEqual(12);
+        const start = run[0]?.distance as number;
+        if (end !== undefined) {
+          expect(start - end).toBeGreaterThanOrEqual(1);
+          expect(start - end).toBeLessThanOrEqual(3);
+          gaps++;
+        }
+        end = start;
+        for (const [i, { distance, stroke }] of run.entries()) {
+          const [x, y, , , tipX, tipY] = stroke;
+          const length = Math.hypot(tipX - x, tipY - y);
+          expect(length).toBeGreaterThanOrEqual(1);
+          expect(length).toBeLessThanOrEqual(1.5);
+          if (i > 0) {
+            const spacing = (distance - end) * land.T;
+            expect(spacing).toBeGreaterThanOrEqual(3);
+            expect(spacing).toBeLessThanOrEqual(7);
+            spacings.add(Math.round(spacing));
+          }
+          end = distance;
+        }
+      }
+    }
+    expect(gaps).toBeGreaterThan(0);
+    expect(spacings.size).toBeGreaterThan(1);
+  });
+
+  it("draws the revealed crest and flicks without inking ahead of the reveal", () => {
+    const ridge: RidgeInk = {
+      crest: [0, 0, 8, 0, 20, 0],
+      runs: [
+        [
+          { distance: 3, stroke: [3, 0, 3, 1, 3, 2] },
+          { distance: 9, stroke: [9, 0, 10, 1, 11, 2] },
+          { distance: 12, stroke: [12, 0, 12, 1, 12, 2] },
+        ],
+      ],
+      seed: 1,
+    };
+    const strips: { xy: number[]; alpha: number }[] = [];
+    const d = new Draw(
+      recordingSurface({
+        strip(xy, n, _rgb, alpha) {
+          strips.push({ xy: Array.from(xy).slice(0, n * 4), alpha });
+        },
+      }),
+    );
+    d.move(20, 30).scale(20);
+    const ink = (x: number): number => Math.max(0, Math.min(1, (10 - x) / 4));
+    drawRidgeInk(d, ridge, { ink, flood: () => 0 }, 1);
+    expect(
+      strips.some(({ alpha, xy }) => alpha === 0.45 && xy.some((x, i) => i % 2 === 0 && x < 60)),
+    ).toBe(true);
+    expect(strips.some(({ xy }) => xy.some((y, i) => i % 2 === 1 && y > 60))).toBe(true);
+    expect(strips.some(({ alpha }) => alpha > 0 && alpha < 0.45)).toBe(true);
+    for (const { xy, alpha } of strips) {
+      for (let i = 0; i < xy.length; i += 2) {
+        const visible = ink(((xy[i] as number) - 20) / 20);
+        expect(visible).toBeGreaterThan(0);
+        expect(alpha).toBeLessThanOrEqual(0.45 * visible + 1e-9);
+      }
+    }
+  });
+
   it("has a pocket on the tile of every den, cache, scrap pile and seam, and the dens' letters and levels", () => {
     for (const sim of LANDINGS) {
       const L = siteLanding(sim);

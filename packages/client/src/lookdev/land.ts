@@ -10,6 +10,7 @@
 import { CONTOUR, type Draw, FORM, HAIR, HEAVY, INK, PAPER } from "./draw.ts";
 import { clamp, easeOutBack, hash, lerp, mix, noise1, noise2, rng, spline } from "./geom.ts";
 import { drawPlace } from "./place-sheet.ts";
+import { drawRidgeInk, type RidgeInk } from "./ridge.ts";
 import { BACK, castShadow, OXIDE, SHADOW, UP } from "./stage.ts";
 import { BRASS, IRON, TIMBER } from "./topcity.ts";
 import { drawMass, drawThingAt, type Mass, type Reveal, SHOWN, VALE_COLOURS } from "./vale.ts";
@@ -55,6 +56,7 @@ export interface Landing {
   fords: [number, number][];
   /** Live water traced from the sim's tiles. The staged maps use the river above. */
   water?: LiveWater;
+  ridges?: RidgeInk[];
   paths: number[][];
   clumps: { x: number; y: number; kind: number; seed: number; ink?: number }[];
   masses: Mass[];
@@ -1125,6 +1127,7 @@ export function drawGround(d: Draw, L: Landing, v: View, r: Reveal = SHOWN): voi
   }
   if (!L.water) drawStagedRiver(d, L, r, strength);
   drawPaths(d, L.paths, r, strength);
+  for (const ridge of L.ridges ?? []) drawRidgeInk(d, ridge, r, strength);
   if (L.water) drawLiveWater(d, L.water, r, strength);
   for (const c of L.clumps) {
     const ink = r.ink(c.x, c.y);

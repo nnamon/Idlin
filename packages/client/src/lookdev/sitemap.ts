@@ -23,6 +23,7 @@ import {
 } from "./land.ts";
 import type { Sizes } from "./landing.ts";
 import { MID_SIZES } from "./landing.ts";
+import { type RidgeInk, ridgeInk } from "./ridge.ts";
 import { FRAME } from "./stage.ts";
 import { type Mass, VALE_COLOURS } from "./vale.ts";
 
@@ -63,6 +64,7 @@ const BRIDGE = T_OF("bridge");
 /** What the drawing adds to a landing: its camera, and the sim's landing it came from. */
 export interface SiteLanding extends Landing {
   water: LiveWater;
+  ridges: RidgeInk[];
   /** Sizes on this landing at its own camera. */
   sizes: Sizes;
   /** The ramp's foot, in tiles from the map's corner. */
@@ -144,6 +146,16 @@ function build(sim: SimLanding): SiteLanding {
 
   // ---- Woods and crags along the runs of tree and rock tiles; lone ones stand on their own.
   const masses: Mass[] = [];
+  const ridges: RidgeInk[] = [];
+  const rowRidge = (x0: number, x1: number, y: number, seed: number): void => {
+    const crest: number[] = [];
+    const spans = Math.ceil((x1 - x0) / 2);
+    for (let i = 0; i <= spans; i++) {
+      const x = lerp(x0, x1, i / spans);
+      crest.push(x, y + (noise1(x * 0.31, seed) - 0.5) * 0.8);
+    }
+    ridges.push(ridgeInk(crest, y < rows / 2 ? 1 : -1, T, seed));
+  };
   const things: Landing["things"] = [];
   const wood = (k: number): boolean => k === TREE || k === DARK_TREE;
   const seamNear = (x: number, y: number): boolean =>
@@ -175,6 +187,7 @@ function build(sim: SimLanding): SiteLanding {
           seed++;
           const foot = y + 0.85;
           const dark = !crag && terrain(Math.round((x0 + x1) / 2), y) === DARK_TREE;
+          if (crag) rowRidge(x0 + 0.2, x1 + 0.8, y + 0.5, sim.seed + seed);
           masses.push(
             crag
               ? cragRow(x0 + 0.2, x1 + 0.8, foot, CRAG + random() * 0.3, seed)
@@ -209,6 +222,17 @@ function build(sim: SimLanding): SiteLanding {
       }
       const y0 = (column[0] as (typeof column)[number]).y;
       const y1 = (column[column.length - 1] as (typeof column)[number]).y + 1;
+      if (crag) {
+        const penSeed = sim.seed + seed + 1;
+        if (column.length === 1) rowRidge(s.x0 + 0.2, s.x1 + 0.8, s.y + 0.5, penSeed);
+        else {
+          const crest = column.flatMap(({ x0, x1, y }) => [
+            (x0 + x1 + 1) / 2 + (noise1(y * 0.31, penSeed) - 0.5) * 0.8,
+            y + 0.5,
+          ]);
+          ridges.push(ridgeInk(crest, (s.x0 + s.x1) / 2 < cols / 2 ? -1 : 1, T, penSeed));
+        }
+      }
       const pieces = Math.max(1, Math.round((y1 - y0) / 1.7));
       for (let p = 0; p < pieces; p++) {
         const y = lerp(y0, y1, (p + 0.5) / pieces);
@@ -330,9 +354,11 @@ function build(sim: SimLanding): SiteLanding {
     right: [],
     fords: [],
     water,
+    ridges,
     paths: pathsOf(sim, cols, rows, terrain),
     clumps,
-    masses,
+    // The crag bases still give the grass its clearings. Only woods stand above the ground ink.
+    masses: masses.filter((m) => m.kind !== "crag"),
     things,
     pockets,
     sizes: sizesFor(citizenAt(T)),
