@@ -421,18 +421,19 @@ function liveStage(
 }
 
 describe("a live far-ramp crossing", () => {
-  function crossing() {
+  function crossing(crew: topCity.Crew[] = []) {
     const feed = new MessageFeed();
     const stage = liveStage(feed, [0, 0]);
     const { ox, oy, T } = stage.view(0);
-    const city = { ...stage.city(0), rampSide: -1 as const };
-    const lamp = topCity.mastLantern({
+    const city = { ...stage.city(0), crew, rampSide: -1 as const };
+    const placed = {
       ...city,
       ox: ox + stage.land.city.x * T,
       oy: oy + stage.land.city.y * T,
       T,
       t: 0,
-    });
+    };
+    const lamp = topCity.mastLantern(placed);
     const scene = landingScene({ ...stage, city: () => city, size: () => 40 });
     const walker = (id: number, dx: number, dy: number, since = 0.7): CitizenNow => ({
       id,
@@ -451,8 +452,32 @@ describe("a live far-ramp crossing", () => {
         wake: 2,
       },
     });
-    return { feed, scene, walker };
+    return { feed, scene, walker, lamp, placed };
   }
+
+  it("keeps a first ramp step readable over the heads still aboard", () => {
+    const member = {
+      look: { ...lookOf(10), sheetKit: { family: "blade", head: 0, coat: 0, base: 0 } },
+      station: { x: 4, y: -2.5, z: 0, act: "idle", face: 1, range: 0 },
+    } satisfies topCity.Crew;
+    const { feed, scene, walker, lamp, placed } = crossing([member]);
+    const [head] = topCity.crewDrawings(placed);
+    if (!head) throw new Error("the fixture has no deck head");
+    const leaver = walker(21, head.x - lamp.x, head.y - lamp.y);
+    const citizens = vi.spyOn(feed, "citizens").mockReturnValue([leaver]);
+    const paint = vi.spyOn(sheetFigure, "drawLiveCitizen");
+    try {
+      scene.draw(new Draw(recorder()), 0);
+      const aboard = paint.mock.calls.findLastIndex(([, look]) => look.id === member.look.id);
+      const step = paint.mock.calls.findLastIndex(([, look]) => look.id === leaver.id);
+      expect(aboard).toBeGreaterThanOrEqual(0);
+      expect(step).toBeGreaterThan(aboard);
+      expect(paint.mock.calls[step]?.slice(3, 6)).toEqual([head.x, head.y, 40]);
+    } finally {
+      paint.mockRestore();
+      citizens.mockRestore();
+    }
+  });
 
   it("paints a nearer walker who clears the fitting after the farther outline", () => {
     const { feed, scene, walker } = crossing();

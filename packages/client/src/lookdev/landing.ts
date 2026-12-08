@@ -145,7 +145,15 @@ import {
   UP,
 } from "./stage.ts";
 import { measure } from "./surface.ts";
-import { drawTopCity, legCovers, mastLantern, type TopCity, winchMouth } from "./topcity.ts";
+import {
+  crewDrawings,
+  drawTopCity,
+  legCovers,
+  mastLantern,
+  nearLegShapes,
+  type TopCity,
+  winchMouth,
+} from "./topcity.ts";
 import { type Reveal, SHOWN } from "./vale.ts";
 
 /** Sizes on a landing at its own scale, in frame pixels. */
@@ -2283,7 +2291,18 @@ export function landingScene(s: Stage): LandingScene {
     const city = cityAt(t, f);
     const lantern =
       s.live && !city.wide && city.rampSide < 0 && city.ramp > 0.98 ? mastLantern(city) : null;
-    const atLantern: { box: ReturnType<typeof figureInkBounds>; draw: () => void }[] = [];
+    const deckHeads =
+      lantern && m.out.some((o) => o.body.ramp)
+        ? crewDrawings(city).flatMap(({ member, x, y, size, art }) =>
+            art.aboard && member.station.z <= 0 ? [figureHead(member.look, art, x, y, size)] : [],
+          )
+        : [];
+    const crossing: {
+      box: ReturnType<typeof figureInkBounds>;
+      deck: boolean;
+      draw: (solids?: readonly number[][]) => void;
+    }[] = [];
+    const afterDeck = () => crossing.some((walker) => walker.deck);
     const hullDepth = s.land.city.y + 2.5 * (s.cityScale ?? 1);
     items.push({
       x: Number.NaN,
@@ -2292,10 +2311,15 @@ export function landingScene(s: Stage): LandingScene {
         const drawn = drawTopCity(d, {
           ...city,
           afterLantern: () => {
-            for (const walker of atLantern) walker.draw();
+            if (!afterDeck()) for (const walker of crossing) walker.draw();
           },
         });
         hull = drawn.hull;
+        if (afterDeck()) {
+          // Deck heads (including their cover outlines) are down. The hull and legs still count as cover.
+          const solids = [hull, ...nearLegShapes(city)];
+          for (const walker of crossing) walker.draw(solids);
+        }
       },
     });
     const behind: number[] = [];
@@ -2317,6 +2341,8 @@ export function landingScene(s: Stage): LandingScene {
       const behindHull = o.body.ramp ? city.rampSide < 0 : o.groundY < hullDepth;
       const y = behindHull ? Math.min(footing, hullDepth) : Math.max(footing, hullDepth);
       let lampLayer: ReturnType<typeof rampLanternLayer>;
+      let deck = false;
+      let coverHead = o.head;
       if (lantern && behindHull && !plan.line) {
         // Measure cover in the passing pose so a swinging boot or bobbing head
         // cannot toggle it while the walker is at the same place by the mast.
@@ -2330,10 +2356,17 @@ export function landingScene(s: Stage): LandingScene {
                   : "walkPassing",
             }
           : o.art;
-        const head = walking ? figureHead(plan.look, stance, o.x, o.y, f.size) : o.head;
-        lampLayer = rampLanternLayer(lantern, { ...o, head }, f.size, () =>
+        coverHead = walking ? figureHead(plan.look, stance, o.x, o.y, f.size) : o.head;
+        lampLayer = rampLanternLayer(lantern, { ...o, head: coverHead }, f.size, () =>
           figureBootSpan(plan.look, stance, o.x, o.y, f.size),
         );
+        if (o.body.ramp && deckHeads.length > 0) {
+          // The heads can hide the first boot even when the coat is clear.
+          const boots = figureBootSpan(plan.look, stance, o.x, o.y, f.size);
+          deck = deckHeads.some(
+            (head) => overShare(head, o.figure) > 0 || (boots && overShare(head, boots) > 0),
+          );
+        }
       }
       items.push({
         x: o.groundX,
@@ -2356,18 +2389,26 @@ export function landingScene(s: Stage): LandingScene {
             const paint = (cover = false) =>
               drawLiveCitizen(d, plan.look, o.art, o.x, o.y, f.size, cover);
             const box =
-              behindHull && (lampLayer || atLantern.length > 0)
+              behindHull && (deck || lampLayer || crossing.length > 0)
                 ? figureInkBounds(plan.look, o.art, o.x, o.y, f.size)
                 : undefined;
             // The items are already in footing order. Carry a nearer walker
             // through this pass if a deferred figure would paint across it.
-            if (box && (lampLayer || atLantern.some((walker) => overShare(walker.box, box) > 0))) {
-              if (lampLayer === "outline") paint();
-              atLantern.push({
+            if (
+              box &&
+              (deck || lampLayer || crossing.some((walker) => overShare(walker.box, box) > 0))
+            ) {
+              if (deck || lampLayer === "outline") paint();
+              crossing.push({
                 box,
-                draw: () => {
+                deck,
+                draw: (solids) => {
+                  const cover =
+                    lampLayer === "outline" ||
+                    (solids !== undefined &&
+                      legCovers(solids, o.x, o.y, f.size, coverHead, o.figure));
                   d.strength = strength * k;
-                  d.registered(() => paint(lampLayer === "outline"), false);
+                  d.registered(() => paint(cover), false);
                   d.strength = strength;
                 },
               });
@@ -2375,7 +2416,7 @@ export function landingScene(s: Stage): LandingScene {
             else paint();
           }
           d.strength = strength;
-          if (behindHull) behind.push(o.i);
+          if (behindHull && !deck) behind.push(o.i);
         },
       });
     }
