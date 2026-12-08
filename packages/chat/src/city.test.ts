@@ -1,4 +1,4 @@
-// The walking city run with the 150-chatter crowd for three cycles, the break
+// The walking city run with a crowd for three cycles, the break
 // put by input at 11:00, 12:50 and 14:20 of each (slice piece 2): lift-off
 // comes 300 ticks after each break, the next cycle's 0:00 at 13:00 or at
 // lift-off, the later, and its legs plant 1,800 ticks after that. Snapshot and
@@ -23,13 +23,14 @@ import { Chat } from "./chat.ts";
 import { parseCrowd } from "./crowd.ts";
 
 const PROGRAMS = shippedPrograms();
+const CROWD_SIZE = process.env.IDLIN_LONG === "1" ? 150 : 15;
 const CROWD = parseCrowd(
-  readFileSync(new URL("../../../content/chat/crowd-150.txt", import.meta.url), "utf8"),
+  readFileSync(new URL(`../../../content/chat/crowd-${CROWD_SIZE}.txt`, import.meta.url), "utf8"),
 );
 /** Where each cycle's break is put, in ticks from its 0:00: 11:00, 12:50 and 14:20. */
 const BREAKS = [6600, 7700, 8600];
 
-describe("three cycles of the city with the 150-chatter crowd", () => {
+describe(`three cycles of the city with the ${CROWD_SIZE}-chatter crowd`, () => {
   it("lifts 300 ticks after each break and plants 1,800 ticks after each next 0:00", () => {
     const world = createCity(150, PROGRAMS);
     // Held, so the stand-in breaks no cycle before its break by input.
@@ -81,15 +82,15 @@ describe("three cycles of the city with the 150-chatter crowd", () => {
       starts.map((t) => t + 1800),
     );
     const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
-    expect(citizens).toHaveLength(150);
+    expect(citizens).toHaveLength(CROWD_SIZE);
     // They went out in the peace of each landing, and were home by each lift
     // but for a few whose chatters set `!margin 0`, which cuts it as fine as
     // it can be cut. In the second peace the crowd has 43 called home and
     // some 36 at a flag on the deck, and 49 to 61 of the rest are out, as
     // the walks happen to fall.
     expect(peace).toHaveLength(3);
-    expect(peace.every((n) => n > 40)).toBe(true);
-    expect(winched.length).toBeLessThan(15);
+    expect(peace.every((n) => n > (40 * CROWD_SIZE) / 150)).toBe(true);
+    expect(winched.length).toBeLessThan(CROWD_SIZE / 10);
     expect(winched.every((margin) => margin === 0)).toBe(true);
     // Aboard as the fourth landing is set down, its ramp still up.
     expect(world.tick).toBe(26500 + AHEAD);

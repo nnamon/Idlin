@@ -62,6 +62,7 @@ function recorder() {
 }
 
 const programs = shippedPrograms();
+const LONG = process.env.IDLIN_LONG === "1";
 const crowd = readFileSync(
   new URL("../../../../content/chat/crowd-15.txt", import.meta.url),
   "utf8",
@@ -220,8 +221,8 @@ beforeAll(() => {
   const world = createCity(1, programs);
   const chat = new Chat({ crowd: parseCrowd(crowd), start: world.tick });
   for (const at of AT) {
-    // The scene is handed the ticks before each moment, and draws the last second of them as a
-    // page would, three frames a tick; and every tick while the ramp is watched.
+    // The scene reads every tick in the lead-up and through each ramp crossing. Draw one
+    // lead-up frame per tick in the gate and three in the long run.
     while (world.tick < at) {
       const events = stepWithoutRaid(world, chat.take(world.tick));
       const watched = rampWatch(world);
@@ -244,7 +245,8 @@ beforeAll(() => {
         sheet.mockRestore();
         coverEdge.push(samples);
       } else if (world.tick > at - 10 && world.tick < at) {
-        for (const k of [0, 1, 2]) scene.draw(recorder().draw, (world.tick + k / 3) / 10);
+        for (const k of LONG ? [0, 1, 2] : [0])
+          scene.draw(recorder().draw, (world.tick + k / 3) / 10);
       }
     }
     const surface = recorder();

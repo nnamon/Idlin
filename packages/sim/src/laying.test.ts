@@ -49,8 +49,8 @@ const SIZES: readonly (readonly [CitySize, SizeClass])[] = [
   [2, "medium"],
   [2, "large"],
 ];
-// Ten landings of each size in the gate, twenty in the long run (IDLIN_LONG=1).
-const SEEDS = process.env.IDLIN_LONG === "1" ? 20 : 10;
+// The gate checks two landings at each size and crowd count. The long run checks twenty.
+const SEEDS = process.env.IDLIN_LONG === "1" ? 20 : 2;
 const smallest = Math.min(...ORDER.map(([kind]) => monstersOf(kind)));
 
 /** The crowds of the piece's test: two awake at the median's Arms, and the 15 and 150 plate.ts lays. */

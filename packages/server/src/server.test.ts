@@ -428,7 +428,7 @@ describe("world server", () => {
     const ticks = 1_000;
     for (let done = 0; done < ticks; done += 4) {
       server.advance(4);
-      await vi.waitFor(() => expect(sent).toHaveLength(done + 5));
+      await vi.waitFor(() => expect(sent).toHaveLength(done + 5), { interval: 2 });
     }
     expect(sent[0]).toEqual([]);
     // The same world stepped without a server makes the same blows on each tick.
@@ -568,9 +568,9 @@ describe("world server", () => {
     expect(server.world.tick - from).toBeLessThanOrEqual(13);
   });
 
-  // The capture workflow runs 24 minutes of the city, two cycles; the gate runs six.
-  const hours = process.env.IDLIN_LONG === "1" ? 24 : 6;
-  it(`runs ${hours} minutes at speed with a viewer attached and memory stays flat`, async () => {
+  // The gate samples the deck and the first landing. The long run reaches the second landing.
+  const minutes = process.env.IDLIN_LONG === "1" ? 24 : 5;
+  it(`runs ${minutes} minutes at speed with a viewer attached and memory stays flat`, async () => {
     setFlagsFromString("--expose-gc");
     const gc = runInNewContext("gc") as () => void;
     // deck.ts keeps the last 12 grounds and landings it made, and what the
@@ -593,9 +593,9 @@ describe("world server", () => {
     // samples span the cycles, so anything a landing leaves behind after
     // lift-off shows there.
     const samples: { ground: string; heap: number }[] = [];
-    const hour = 600;
-    for (let h = 0; h < hours; h++) {
-      for (let i = 0; i < hour; i += 50) {
+    const minute = 600;
+    for (let m = 0; m < minutes; m++) {
+      for (let i = 0; i < minute; i += 50) {
         server.advance(50);
         await watcher.reach(server.world.tick);
       }
@@ -603,7 +603,7 @@ describe("world server", () => {
       const ground = now && landed(now, server.world.tick) ? `landing ${now.count}` : "deck";
       samples.push({ ground, heap: heap() });
     }
-    expect(server.world.tick).toBe(hours * hour);
+    expect(server.world.tick).toBe(minutes * minute);
     const first = new Map<string, number>();
     let growth = 0;
     for (const sample of samples) {

@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Crowd, parseCrowd } from "@idlin/chat";
-import { ADVENTURER, hashWorld } from "@idlin/sim";
+import { ADVENTURER, deckGround, hashWorld } from "@idlin/sim";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadContent, loadCrowd } from "./content.ts";
 import { InputLog, logName, replayLog } from "./inputlog.ts";
@@ -81,6 +81,8 @@ const start = async (dataDir: string, extra: Partial<ServerOptions> = {}, lines:
   return server;
 };
 
+const LONG = process.env.IDLIN_LONG === "1";
+
 /** Fifty chatters from the 150-chatter file's names, who join and give orders. */
 const FIFTY: Crowd = (() => {
   const names = loadCrowd("crowd-150")
@@ -96,7 +98,7 @@ const FIFTY: Crowd = (() => {
       "01:00 +9 lurkers over 1m",
       "02:00 +1 spammers",
       "05:00 * 50% !home",
-      "15:00 * 30% !go river",
+      `${LONG ? "15:00" : "05:10"} * 30% !go river`,
     ].join("\n"),
   );
 })();
@@ -107,42 +109,66 @@ const logs = (dir: string): string[] =>
     .sort();
 
 describe("the input log", () => {
-  it("brings a snapshot to the live hash after a crowd of 50 has joined and ordered for 12,000 ticks", async () => {
+  it("brings a snapshot to the live hash after a crowd of 50 has joined and ordered", async () => {
+    // The gate replays the orders just after 5:00. The long replay starts on the next landing.
+    const snapshotTicks = LONG ? 5_000 : 3_000;
+    const ticks = LONG ? 12_000 : 3_200;
+    const saved = Math.floor(ticks / snapshotTicks) * snapshotTicks;
     const dir = tempDir();
-    const live = await start(dir, { crowd: FIFTY, snapshotTicks: 5000 });
-    live.advance(12_000);
-    expect(live.world.tick).toBe(12_000);
+    const live = await start(dir, { crowd: FIFTY, snapshotTicks });
+    live.advance(ticks);
+    expect(live.world.tick).toBe(ticks);
     expect(live.world.actors.filter((actor) => actor.kind === ADVENTURER)).toHaveLength(50);
-    // The last snapshot is at 10,001, and its log holds every tick since.
-    const text = readFileSync(join(dir, logName(10_000)), "utf8");
-    expect(text.split("\n")).toHaveLength(2001);
+    const text = readFileSync(join(dir, logName(saved)), "utf8");
+    expect(text.split("\n")).toHaveLength(ticks - saved + 1);
     expect(text).toContain('"type":"go"');
 
     // Started again on the same folder, as after a kill: no save on the way down.
     const lines: string[] = [];
-    const again = await start(dir, { crowd: FIFTY, snapshotTicks: 5000 }, lines);
+    const again = await start(dir, { crowd: FIFTY, snapshotTicks }, lines);
     expect(lines).toEqual([
-      "resumed world-0000000000010000.json at tick 10000",
-      "replayed 2000 ticks of its input log, to tick 12000",
+      `resumed ${snapshotName(saved)} at tick ${saved}`,
+      `replayed ${ticks - saved} ticks of its input log, to tick ${ticks}`,
     ]);
     expect(hashWorld(again.world)).toBe(hashWorld(live.world));
-    // 14,000 ticks with 50 citizens out after the packs through a whole landing, and the packs
-    // they wake walking their pockets: about 13 s on a usual runner, over 40 s on a slow one.
   }, 120_000);
 
   it("replays the 150-chatter crowd file's log to the same hash", async () => {
     const dir = tempDir();
     const crowd = loadCrowd("crowd-150");
-    // Past the 60% `!home` at 12:05.
-    const live = await start(dir, { crowd, snapshotTicks: 4000 });
-    live.advance(7600);
+    // The gate replays the end of the lurkers' arrivals. The long run passes the 12:05 `!home`.
+    const snapshotTicks = LONG ? 4_000 : 3_500;
+    const ticks = LONG ? 7_600 : 3_700;
+    const live = await start(dir, { crowd, snapshotTicks });
+    live.advance(ticks);
     expect(live.world.actors.filter((actor) => actor.kind === ADVENTURER)).toHaveLength(150);
     const lines: string[] = [];
-    const again = await start(dir, { crowd, snapshotTicks: 4000 }, lines);
-    expect(lines[1]).toBe("replayed 3600 ticks of its input log, to tick 7600");
+    const again = await start(dir, { crowd, snapshotTicks }, lines);
+    expect(lines[1]).toBe(
+      `replayed ${ticks - snapshotTicks} ticks of its input log, to tick ${ticks}`,
+    );
     expect(hashWorld(again.world)).toBe(hashWorld(live.world));
-    // 11,200 ticks with 150 citizens and the dens' gate at 496 to 611 on the
-    // first city's landings: about 13 s on a usual runner, over 25 s on a slow one.
+  }, 120_000);
+
+  it("replays from a landing snapshot across lift-off to the live transit hash", async () => {
+    const dir = tempDir();
+    const saved = 7_260;
+    const replayTicks = 20;
+    const live = await start(dir, { crowd: loadCrowd("crowd-15"), snapshotTicks: saved });
+    live.advance(saved);
+    expect(live.world.atlas).not.toBe(deckGround(1));
+    live.advance(replayTicks);
+    expect(live.world.atlas).toBe(deckGround(1));
+    await live.stop({ save: false });
+    servers.splice(servers.indexOf(live), 1);
+
+    const lines: string[] = [];
+    const again = await start(dir, {}, lines);
+    expect(lines).toEqual([
+      `resumed ${snapshotName(saved)} at tick ${saved}`,
+      `replayed ${replayTicks} ticks of its input log, to tick ${saved + replayTicks}`,
+    ]);
+    expect(hashWorld(again.world)).toBe(hashWorld(live.world));
   }, 120_000);
 
   it("ignores a torn last line, and goes on from the lines before it", async () => {

@@ -687,11 +687,11 @@ describe("a landing of 150 awake on 160 by 90, from legs-plant to the sighting",
 });
 
 describe("a brute pack's three brutes, at legs-plant", () => {
-  // Every landing, 15 and 150 awake. Two seeds of each in the gate, twenty
+  // Every landing, 15 and 150 awake. One seed of each in the gate, twenty
   // in the long run (IDLIN_LONG=1). Before brute packs kept to posts with
   // room for them, seeds 1 to 6 had 152 of their 247 brute packs with two
   // brutes under 3 apart, on every landing; now they have 241 and none does.
-  const seeds = process.env.IDLIN_LONG === "1" ? 20 : 2;
+  const seeds = process.env.IDLIN_LONG === "1" ? 20 : 1;
   const landings = [
     [1, "small"],
     [1, "medium"],

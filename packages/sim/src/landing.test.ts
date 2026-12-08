@@ -43,11 +43,9 @@ import { POST_GAP, plateGround } from "./laying.ts";
 import { isWalkable, NEIGHBOURS, type Point, TERRAINS, terrainAt } from "./map.ts";
 import { CROWDS } from "./testing.ts";
 
-// The gate checks a sample of seeds per landing; the capture workflow checks
-// ten times as many (IDLIN_LONG=1). A landing of 176 by 99 takes about 100 ms
-// to cut, so the long sweep's 300 a size fit its job's time.
+// The gate checks three seeds of each biome per size. The long sweep checks 300 seeds per size.
 const LONG = process.env.IDLIN_LONG === "1";
-const SEEDS = LONG ? 300 : 30;
+const SEEDS = LONG ? 300 : 15;
 const SWEEP_TIMEOUT = LONG ? 300_000 : 30_000;
 
 /** The slice's six landings, by city size and class (docs/slice.md, section 1). */
@@ -98,11 +96,11 @@ const extraOf = (key: Key, n: number): { dens: number; caches: number } => {
 const sweep = (key: Key): Landing[] =>
   Array.from({ length: SEEDS }, (_, n) => generateLanding(input(key, n)));
 const landings = Object.fromEntries(KEYS.map((key) => [key, sweep(key)])) as Record<Key, Landing[]>;
-/** Twenty landings of each size at section 1's worked level and far level. */
+/** Landings at section 1's worked levels. The den counts use all twenty on 2m. */
 const worked = Object.fromEntries(
   KEYS.map((key) => [
     key,
-    Array.from({ length: 20 }, (_, n) =>
+    Array.from({ length: LONG || key === "2m" ? 20 : BIOMES.length }, (_, n) =>
       generateLanding({
         seed: n + 1,
         ...OF[key],
@@ -1292,7 +1290,7 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
   it("1s: at 15 awake, every landing has a post north of the yard and one south, within its columns", () => {
     // 15 awake bring one den and one chest more, and a den at the landing's
     // level.
-    for (let seed = 1; seed <= 20; seed++) {
+    for (let seed = 1; seed <= (LONG ? 20 : BIOMES.length); seed++) {
       const landing = generateLanding({
         seed,
         ...OF["1s"],
@@ -1579,8 +1577,6 @@ describe("generateLanding: determinism", () => {
   it("puts the ramp on every side of the hull across seeds", () => {
     for (const key of KEYS) {
       const sides = landings[key].map((l) => l.rampSide);
-      // Each side about a quarter of the time: the gate's 30 seeds give 4 or
-      // more of each, the long run's 300 far more.
       for (const side of EDGES) {
         expect(sides.filter((s) => s === side).length).toBeGreaterThan(SEEDS * 0.1);
       }
@@ -1605,9 +1601,10 @@ describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
       "2m": 120,
       "2l": 200,
     };
-    const count = TIMED ? 100 : 10;
+    const count = TIMED ? 100 : LONG ? 10 : 2;
+    const warmup = TIMED || LONG ? 5 : 1;
     for (const key of KEYS) {
-      for (let n = 0; n < 5; n++) generateLanding(input(key, n));
+      for (let n = 0; n < warmup; n++) generateLanding(input(key, n));
       const times: number[] = [];
       for (let n = 0; n < count; n++) {
         const before = performance.now();

@@ -51,9 +51,9 @@ describe("a full deck through a cycle and a landing's packs", () => {
   // until a monster falls or moves. On seed 16 this can put three stopped
   // citizens on a tile briefly at either margin.
   //
-  // The gate runs city seeds 8 and 16. Under IDLIN_LONG=1 it runs seeds 1 to 20.
+  // The gate keeps the pinned seed at both margins. The long run takes seeds 1 to 20.
   const PINNED = 16;
-  const seeds = LONG ? Array.from({ length: 20 }, (_, i) => i + 1) : [8, PINNED];
+  const seeds = LONG ? Array.from({ length: 20 }, (_, i) => i + 1) : [PINNED];
   // Through the transit, the landing, the lift and 600 ticks into the next
   // landing.
   const END = CYCLE_TICKS + LEGS_PLANT + 600;

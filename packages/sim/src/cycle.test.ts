@@ -380,6 +380,16 @@ describe("the cycle's ticks", () => {
 });
 
 describe("the deck and the landing", () => {
+  const patrolFixtures = new Map<number, ReturnType<typeof rampPatrols>>();
+  // The focused tests use the same run up to ramp-down. Each start or wave restores it afresh.
+  const patrolFixture = (count: number) => {
+    const cached = patrolFixtures.get(count);
+    if (cached) return cached;
+    const fixture = rampPatrols(1, count);
+    patrolFixtures.set(count, fixture);
+    return fixture;
+  };
+
   it("is the first city's 13 by 6 deck in transit, with two hatches", () => {
     const world = city();
     expect(world.atlas).toBe(deckGround(1));
@@ -587,7 +597,7 @@ describe("the deck and the landing", () => {
   });
 
   it.each([15, 150])("finds the open lane past two turning patrols with %i citizens", (count) => {
-    const { start, at, goal, programs } = rampPatrols(1, count);
+    const { start, at, goal, programs } = patrolFixture(count);
     const { world, west, centre, walker } = start("turning");
     const patrolTiles = [new Set<number>(), new Set<number>()] as const;
     let departure = 0;
@@ -620,7 +630,7 @@ describe("the deck and the landing", () => {
   it.each([15, 150])(
     "a patrol reaching open ground cannot hold the free lane with %i citizens",
     (count) => {
-      const { start, at, goal } = rampPatrols(1, count);
+      const { start, at, goal } = patrolFixture(count);
       const fixture = start("ground");
       const { world, west, walker } = fixture;
       const departure = rampDeparture(fixture, RAMP_DOWN + 60, `${count} citizens, ground patrol`);
@@ -638,7 +648,7 @@ describe("the deck and the landing", () => {
   );
 
   it.each([15, 150])("admits the fourth of four walkers with %i citizens", (count) => {
-    const { wave, programs } = rampPatrols(1, count);
+    const { wave, programs } = patrolFixture(count);
     const fixture = wave();
     const { world, walkers } = fixture;
     const departed: number[] = [];
@@ -667,7 +677,7 @@ describe("the deck and the landing", () => {
     [15, 4, [2003, 2015, 2027]],
     [150, 4, [2003, 2015, 2027]],
   ] as const)("admits the last walker from %i citizens in order %i", (count, order, entries) => {
-    const { wave, programs, at } = rampPatrols(1, count);
+    const { wave, programs, at } = patrolFixture(count);
     const { world, walkers, walker, clearLane } = wave(WALK_OUT_ORDERS[order]);
     let firstHold: number | undefined;
     let destination: Point | undefined;
@@ -713,7 +723,7 @@ describe("the deck and the landing", () => {
   it.each([15, 150])(
     "starts the sideways approach while a chilled patrol clears with %i citizens",
     (count) => {
-      const fixture = rampPatrols(1, count).start("ground");
+      const fixture = patrolFixture(count).start("ground");
       fixture.west.status.chill = 90;
       const deadline = RAMP_DOWN + 3 + 24;
       const departure = rampDeparture(fixture, deadline, `${count} citizens, chilled patrol`);
@@ -729,7 +739,7 @@ describe("the deck and the landing", () => {
       const phases = Array.from({ length: 25 }, (_, i) => [Math.floor(i / 5), i % 5] as const);
       const patterns = Object.keys(PATROL_PHASES) as RampTraffic[];
       for (const count of counts) {
-        const { start, wave } = rampPatrols(seed, count);
+        const { start, wave } = seed === 1 ? patrolFixture(count) : rampPatrols(seed, count);
         for (const pattern of patterns) {
           for (const phase of LONG && pattern !== "standing" ? phases : [PATROL_PHASES[pattern]]) {
             const scenario = `seed ${seed}, ${count} citizens, ${pattern}, waits ${phase}`;
@@ -771,7 +781,7 @@ describe("the deck and the landing", () => {
   );
 
   it("keeps the wait on a clear lane through a second departure and a snapshot", () => {
-    const { start, at, programs } = rampPatrols(1, 15);
+    const { start, at, programs } = patrolFixture(15);
     const fixture = start("ground");
     const { world, west, centre, walker } = fixture;
     for (const [actor, lane] of [
