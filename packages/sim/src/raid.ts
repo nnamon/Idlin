@@ -9,9 +9,12 @@ import { dropLoot } from "./drops.ts";
 import { gridOf, setPath } from "./grid.ts";
 import { isInt32 } from "./hash.ts";
 import type { Point } from "./map.ts";
+import { FLAG_TILE } from "./orders.ts";
+import { DIRECTIONS } from "./weapons.ts";
 import {
   type Actor,
   ADVENTURER,
+  type Arrow,
   addBoarder,
   homeOf,
   killShares,
@@ -235,6 +238,22 @@ function castOff(world: World, raid: Raid, end: number, events: WorldEvent[]): v
   events.push({ type: "raidEnd", tick: world.tick, credit: raid.credit, stolen: raid.stolen });
 }
 
+function fliesToward(world: World, arrow: Arrow, target: Point): boolean {
+  const [dx, dy] = DIRECTIONS[arrow.aim] as readonly [number, number];
+  const distance = Math.max(Math.abs(target.x - arrow.x), Math.abs(target.y - arrow.y));
+  if (
+    distance > arrow.left ||
+    arrow.x + distance * dx !== target.x ||
+    arrow.y + distance * dy !== target.y
+  ) {
+    return false;
+  }
+  for (let i = 1; i <= distance; i++) {
+    if (!walkable(world.atlas, arrow.x + i * dx, arrow.y + i * dy)) return false;
+  }
+  return true;
+}
+
 function runGuns(
   world: World,
   raid: Raid,
@@ -244,20 +263,45 @@ function runGuns(
   time: number,
   events: WorldEvent[],
 ): void {
-  if (crew.length !== 2) return;
+  if (crew.length !== 2 || !world.cycle) return;
+  const { seats } = postsOf(world.cycle.city);
   const available = raid.lines.filter((line) => line.gun === gun && line.cut < CUT_TICKS);
+  const canCut = (line: Line): boolean => {
+    const nearbyCitizens: Actor[] = [];
+    const nearbyBoarders: Actor[] = [];
+    for (const actor of world.actors) {
+      if (steps(line, actor) > HATCH_REACH || mending(actor) || gunners.has(actor)) continue;
+      if (actor.kind === ADVENTURER) nearbyCitizens.push(actor);
+      else nearbyBoarders.push(actor);
+    }
+    let defenders = 0;
+    for (const actor of nearbyCitizens) {
+      const seat = seats[actor.post];
+      const atFlag =
+        actor.flag === FLAG_TILE &&
+        actor.flagX === line.x &&
+        actor.flagY === line.y &&
+        steps(line, actor) === 0;
+      const atPost = seat !== undefined && steps(line, seat) <= 1 && steps(seat, actor) === 0;
+      const posted = actor.moveTicksLeft === 0 && (atFlag || atPost);
+      const fighting =
+        actor.windup > 0 ||
+        actor.recover > 0 ||
+        nearbyBoarders.some(
+          (boarder) =>
+            (boarder.dealt.some(([id]) => id === actor.id) &&
+              strikesFrom(world, actor, actor, boarder)) ||
+            world.arrows.some(
+              (arrow) => arrow.by === actor.id && fliesToward(world, arrow, boarder),
+            ),
+        );
+      if (posted || fighting) defenders++;
+    }
+    return defenders === 0 || nearbyBoarders.length > defenders;
+  };
   const cutting =
-    available.find((line) => line.cut > 0) ??
-    available.find((line) => {
-      let attackers = 0;
-      let defenders = 0;
-      for (const actor of world.actors) {
-        if (steps(line, actor) > HATCH_REACH || mending(actor) || gunners.has(actor)) continue;
-        if (actor.kind === ADVENTURER) defenders++;
-        else attackers++;
-      }
-      return defenders === 0 || attackers > defenders;
-    });
+    available.find((line) => line.cut > 0 && canCut(line)) ??
+    available.find((line) => line.cut === 0 && canCut(line));
   if (cutting) {
     const rate = raid.awake > LIGHT_GRAPPLES_ABOVE ? 3 : 1;
     cutting.cut = Math.min(CUT_TICKS, cutting.cut + rate);

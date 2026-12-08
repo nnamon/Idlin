@@ -509,19 +509,36 @@ describe("the deck and the landing", () => {
   });
 
   it("spaces returning citizens who share a ground-to-ramp edge after the sighting", () => {
-    const world = crewCity({ seed: 1, city: 1, size: "small", level: 8, tiers: [[8, 15]] });
-    runTo(world, 5007);
+    const world = crewCity({
+      seed: 1,
+      city: 1,
+      size: "small",
+      level: 8,
+      tiers: [[8, 2]],
+      programs: compileBots({ deckhand: "otherwise -> idle" }),
+    });
+    runTo(world, SIGHTING);
+    const [leading, following] = world.actors;
+    if (!leading || !following) throw new Error("Two citizens needed");
+    const next = { x: 5, y: -1 };
+    for (const actor of [leading, following]) {
+      Object.assign(actor, {
+        x: 4,
+        y: -1,
+        fromX: 4,
+        fromY: -1,
+        moveTicksLeft: 0,
+        path: [next],
+      });
+    }
     expect(cycleOf(world).rampDeparture).toBeUndefined();
-    const returning = world.actors.filter(
-      (a) => a.fromX === 4 && a.fromY === -1 && a.x === 5 && a.y === -1 && a.moveTicksLeft > 0,
-    );
     expect(terrainOf(world.atlas, 5, -1)).toBe("ramp");
-    expect(returning.map((a) => a.id)).toEqual([3]);
-    const following = world.actors.find((a) => a.id === 8);
-    expect(following).toMatchObject({ x: 4, y: -1, moveTicksLeft: 0 });
-    expect(following?.path[0]).toEqual({ x: 5, y: -1 });
     step(world);
-    expect(following).toMatchObject({ x: 5, y: -1, fromX: 4, fromY: -1, moveTicksLeft: 4 });
+    expect(leading).toMatchObject({ ...next, fromX: 4, fromY: -1, moveTicksLeft: STEP_TICKS });
+    expect(following).toMatchObject({ x: 4, y: -1, moveTicksLeft: 0 });
+    expect(following.path[0]).toEqual(next);
+    step(world);
+    expect(following).toMatchObject({ ...next, fromX: 4, fromY: -1, moveTicksLeft: STEP_TICKS });
   });
 
   it("leaves through a clear centre lane while citizens patrol both sides of the ramp", () => {

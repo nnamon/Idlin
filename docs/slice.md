@@ -2636,12 +2636,17 @@ behind.
   to it through `man` (docs/tactics.md, Posts aboard). The fore and aft guns
   divide the lines between them. A gun shoots a boarder off a line every
   6 seconds; the crew shares kill experience and the drop lands at the hatch.
-  A gun can cut a line if its hatch has no defenders within 4 tiles, or if
-  boarders outnumber defenders there. Gun crews at their posts do not count
-  as hatch defenders. Each gun cuts one line at a time. Rigs attacking a city
-  with more than 40 citizens awake use lighter grapples that take 5 seconds
-  to cut. The rest take 15 seconds. Everything on a cut line falls and the
-  hatch shuts.
+  A gun can cut a line if its hatch has no defenders, or if boarders within
+  4 tiles outnumber the defenders. A citizen holds a hatch by standing on a
+  flag planted there, taking their assigned seat on or beside the hatch, or
+  fighting within 4 tiles of it. Between blows, a citizen still counts while
+  their arrow flies toward a boarder within 4 tiles of the hatch, or while a
+  boarder they wounded stays within striking reach and within 4 tiles of the
+  hatch. Gun crews at their posts do not count as hatch defenders.
+  Each gun cuts one line at a time and pauses a cut when defenders hold the
+  hatch. Rigs attacking a city with more than 40
+  citizens awake use lighter grapples that take 5 seconds to cut. The rest
+  take 15 seconds. Everything on a cut line falls and the hatch shuts.
 - **It ends** when every captain is dead, when every line is cut, or at
   2:50. The rig casts off with what it has, and boarders still aboard go
   over the rail.
