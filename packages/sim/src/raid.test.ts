@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { adopt } from "./adopt.ts";
 import { attackAt } from "./brain.ts";
 import { RAID_OVER } from "./cycle.ts";
 import { postsOf } from "./deck.ts";
@@ -79,6 +81,70 @@ function checkCutDeadline(world: World, lines: number, roster: string): number {
   return world.tick;
 }
 
+describe("version-24 raid saves from main", () => {
+  // Main wrote the v24 saves. Current main supplies the reference hashes for
+  // fresh runs and for running the old saves forward with its current rules.
+  const [header, ...records] = readFileSync(
+    new URL("fixtures/raid-v24.jsonl", import.meta.url),
+    "utf8",
+  )
+    .trim()
+    .split("\n");
+  const { uninterrupted } = JSON.parse(header as string) as {
+    uninterrupted: Record<"crewed" | "uncrewed", { tick: number; hash: string }[]>;
+  };
+  const saves = records.map(
+    (line) =>
+      JSON.parse(line) as {
+        crewed: boolean;
+        admission?: string;
+        adopted?: string;
+        resumed: string;
+        saved: { version: number; hash: string; state: { tick: number } };
+      },
+  );
+  const programs = { ...shippedPrograms(), ...idle };
+
+  it.each([false, true])("matches main through an uninterrupted raid (crewed: %s)", (crewed) => {
+    const world = passive(15, crewed ? 4 : 0);
+    if (crewed) {
+      seatGunners(world, 1);
+      for (const actor of world.actors.slice(4)) putAt(world, actor, 6, 5);
+    }
+    for (const { tick, hash } of uninterrupted[crewed ? "crewed" : "uncrewed"]) {
+      to(world, tick);
+      expect(hashWorld(world), `at tick ${tick}`).toBe(hash);
+    }
+  });
+
+  it.each(saves)(
+    "restores the saved hash and resumes $saved.state.tick to main's hash",
+    ({ admission, crewed, resumed, saved }) => {
+      expect(saved.version).toBe(24);
+      const world = restore(JSON.stringify(saved), null, programs);
+      expect(hashWorld(world)).toBe(saved.hash);
+      if (admission) {
+        to(world, 1200);
+        expect(world.raid?.lines[0]?.captain).toBe(2);
+        expect(hashWorld(world)).toBe(admission);
+      }
+      to(world, crewed ? 1800 : 1801);
+      expect(hashWorld(world)).toBe(resumed);
+    },
+  );
+
+  it.each(saves.filter(({ adopted }) => adopted))(
+    "adopts the save at $saved.state.tick with a changed program fingerprint",
+    ({ saved, adopted }) => {
+      const extra = compileBots({ extra: 'bot "Extra"\notherwise -> idle' });
+      const { world, changes } = adopt(JSON.stringify(saved), null, { ...programs, ...extra });
+      expect(changes).toContain("the programs have changed");
+      to(world, 1801);
+      expect(hashWorld(world)).toBe(adopted);
+    },
+  );
+});
+
 describe("raiders on the deck", () => {
   it("passes an empty city and casts off at 2:50 if nobody stops it", () => {
     const empty = createCity(1, shippedPrograms(), {});
@@ -93,6 +159,8 @@ describe("raiders on the deck", () => {
       expect.objectContaining({ type: "raidEnd", tick: RAID_OVER }),
     );
     expect(world.raid?.end).toBe(3);
+    expect(world.raid?.endedAt).toBe(RAID_OVER);
+    expect(world.raid?.departed.length).toBeGreaterThan(0);
     expect(world.actors.every((a) => a.kind === ADVENTURER)).toBe(true);
   });
 
@@ -111,6 +179,11 @@ describe("raiders on the deck", () => {
         for (const actor of world.actors.slice(4)) putAt(world, actor, 6, city === 1 ? 5 : 0);
         const lines = Math.max(3, Math.ceil(awake / 20));
         const tick = checkCutDeadline(world, lines, `city ${city}, ${awake} awake`);
+        if (awake === 15) {
+          const raid = world.raid;
+          expect(raid?.lines.some((line) => line.cutAt > 0 && line.riders.length > 0)).toBe(true);
+          expect(restore(snapshot(world), null, world.programs).raid).toEqual(raid);
+        }
         latestCastOff = Math.max(latestCastOff, tick);
         linesCut += lines;
       }
@@ -361,5 +434,16 @@ describe("raiders on the deck", () => {
     to(saved, RAID_OVER);
     expect(hashWorld(saved)).toBe(hashWorld(world));
     expect(hashWorld(again)).toBe(hashWorld(world));
+  });
+
+  it("admits riders only during the boarding window", () => {
+    const world = passive(15);
+    to(world, BOARDING - 1);
+    expect(world.raid?.lines.every((line) => line.riders.length === 0)).toBe(true);
+    step(world);
+    expect(world.raid?.lines.every((line) => line.riders[0] === 0)).toBe(true);
+    expect(world.raid?.boarders).toHaveLength(3);
+    to(world, 1601);
+    expect(world.raid?.lines.every((line) => line.riders.length === 0)).toBe(true);
   });
 });

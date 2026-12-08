@@ -36,7 +36,6 @@ import {
   TICKS_PER_SECOND,
   type World,
 } from "@idlin/sim";
-import { beastPose, drawElite, drawHound } from "./beasts.ts";
 import { type Act, GAIT_SECONDS } from "./city.ts";
 import {
   crewPlaces,
@@ -48,14 +47,15 @@ import {
   transitSize,
   transitTagAsk,
 } from "./deck.ts";
-import { CONTOUR, type Draw, FORM, INK, PAPER } from "./draw.ts";
+import { type Draw, FORM, INK } from "./draw.ts";
 import { R_HALT, R_MOVE, revealMove, revealSettle, revealView } from "./expeditions.ts";
 import { standing, walking } from "./figure.ts";
-import { ACT, ELITE } from "./fray.ts";
+import { ACT } from "./fray.ts";
 import { frontLayer } from "./front.ts";
 import { clamp, lerp, smooth } from "./geom.ts";
 import { unfinishedEdge, type View } from "./land.ts";
 import { type LandingProbe, type LandingScene, landingScene, type Stage } from "./landing.ts";
+import { LiveRaid } from "./live-raid.ts";
 import { MarchCamera } from "./march-camera.ts";
 import { type AboardNow, MessageFeed } from "./message.ts";
 import type { Probe } from "./scenes.ts";
@@ -70,7 +70,6 @@ import {
   LiveTags,
   type PlacedTag,
   type TagAsk,
-  UP,
 } from "./stage.ts";
 import {
   type Crew,
@@ -126,6 +125,12 @@ export interface WorldProbe {
   out: { id: number; x: number; y: number; size: number }[];
   tags: readonly PlacedTag[];
   corners: Corners | null;
+  raid?: {
+    full: boolean;
+    gunBoxes: number[][];
+    leaders: number[];
+    contacts: { landed: number; drawn: number };
+  };
   /** On a landing: what landing.ts says of the moment. */
   landing?: Probe & LandingProbe;
 }
@@ -162,7 +167,7 @@ export class WorldScene {
   private outlinePrevious = new Map<number, { touched: boolean; shown: boolean }>();
   private outlineCurrent = new Map<number, { touched: boolean; shown: boolean }>();
   private lastShot: Shot = "none";
-  private deckRaidDrawn: number[] = [];
+  private readonly raid = new LiveRaid();
 
   constructor() {
     this.feed.deckSpot = (x, y, t) => this.deckSpot(x, y, t);
@@ -178,6 +183,7 @@ export class WorldScene {
     // Match the frame clock so new drops are visible at fraction zero of their tick.
     const at = world.tick / TICKS_PER_SECOND;
     this.feed.take(message, at);
+    this.raid.take(before, message, at);
     const cycle = world.cycle;
     if (!cycle) return;
     const down = landed(cycle, world.tick);
@@ -503,16 +509,14 @@ export class WorldScene {
               `${raid.stolen} salvage stolen`,
             ]
           : base.lines,
-        log:
-          log ??
-          (ended
-            ? {
-                who: "Raid over",
-                rgb: INK,
-                what: `${raid.credit.reduce((sum, c) => sum + c.hatchKills, 0)} at the hatches · ${raid.credit.reduce((sum, c) => sum + c.shots, 0) / 2} shot · ${raid.credit.reduce((sum, c) => sum + c.crates, 0)} crates back · ${raid.credit.reduce((sum, c) => sum + c.captains, 0)} captains`,
-                whatRgb: INK,
-              }
-            : null),
+        log: ended
+          ? {
+              who: "Raid over",
+              rgb: INK,
+              what: `${raid.credit.reduce((sum, c) => sum + c.hatchKills, 0)} at the hatches · ${raid.credit.reduce((sum, c) => sum + c.shots, 0) / 2} shot · ${raid.credit.reduce((sum, c) => sum + c.crates, 0)} crates back · ${raid.credit.reduce((sum, c) => sum + c.captains, 0)} captains`,
+              whatRgb: INK,
+            }
+          : log,
         left: plant - t,
         to: "landing",
         gone: clamp((t - from) / (plant - from)),
@@ -589,61 +593,6 @@ export class WorldScene {
     );
   }
 
-  /** The live rig and its fighters use the transit camera until the raid gets its own. */
-  private drawRaid(d: Draw, c: TopCity): void {
-    this.deckRaidDrawn = [];
-    const world = this.feed.latest;
-    const raid = world?.raid;
-    if (!world?.cycle || !raid || raid.end !== 0) return;
-    const size = cityOf(world.cycle.city);
-    const height = hullRide(c.t, c.gait, c.walk, c.settle).belly + HULL_DEEP;
-    const at = (x: number, y: number): [number, number] => {
-      const [hx, hy] = deckPlace(x, y, size, 0);
-      return [c.ox + hx * c.T, c.oy + (hy * BACK - height * UP) * c.T];
-    };
-    const [center, deck] = at(size.width / 2 - 0.5, size.height - 1);
-    const rigY = deck + c.T * 2.45;
-    const rigLeft = center - 2.9 * c.T;
-    const rigRight = center + 2.9 * c.T;
-    for (const [i, line] of raid.lines.entries()) {
-      if (line.cut >= 150) continue;
-      const [x, y] = at(line.x, line.y);
-      const root = clamp((x - rigLeft) / (rigRight - rigLeft));
-      const end = lerp(rigLeft + 15, rigRight - 15, root);
-      d.curve([x, y, lerp(x, end, 0.6), lerp(y, rigY, 0.6) + 8, end, rigY], CONTOUR, 630 + i);
-      d.path([x - 4, y, x, y - 4, x + 4, y, x, y + 4], FORM, 680 + i, true);
-    }
-    const hull = [rigLeft, rigY, rigLeft + 35, rigY + 36, rigRight - 45, rigY + 36, rigRight, rigY];
-    d.fill(hull, PAPER, 1);
-    d.wash(hull, 0xb4937d, 0.75);
-    d.hatch(hull, 2, INK, 0.35);
-    d.path(hull, CONTOUR, 661, true);
-    const carriers = new Set(raid.boarders.filter((a) => a.crate).map((a) => a.id));
-    for (const a of this.feed.monsters(c.t)) {
-      const b = a.body;
-      const [x, y] = at(b.x - 0.5, b.y - 0.5);
-      // A tile can hold fighters side by side. Offset their feet within it.
-      const foot = x + ((a.id % 5) - 2) * 5;
-      const pose = beastPose({
-        face: b.face,
-        stride: (c.t * 1.5 + a.id * 0.37) % 1,
-        wake: b.wake,
-        ink: b.ink,
-        speed: b.act === ACT.chase ? 1 : 0,
-        coil: b.act === ACT.coil ? clamp(b.since / 0.5) : 0,
-        lunge: b.act === ACT.lunge ? 1 - clamp(b.since / 0.5) : 0,
-      });
-      if (a.kind === ELITE) drawElite(d, foot, y, c.size, pose, a.id);
-      else drawHound(d, foot, y, c.size * 0.6, pose, a.build, a.id);
-      if (carriers.has(a.id)) {
-        const crate = [foot - 6, y - 19, foot + 6, y - 19, foot + 6, y - 8, foot - 6, y - 8];
-        d.fill(crate, PAPER, 1);
-        d.path(crate, FORM, a.id, true);
-      }
-      this.deckRaidDrawn.push(a.id);
-    }
-  }
-
   /** Draws the world as it is at `t`. */
   draw(d: Draw, t: number): void {
     const shot = this.shotAt(t);
@@ -653,17 +602,35 @@ export class WorldScene {
       return;
     }
     if (shot === "transit") {
+      const corners = this.corners(t);
+      const base = this.transitCity(t);
+      const raid = this.raid.frame(base, this.feed, corners, t);
+      const c = raid?.city ?? base;
+      drawTransitPlan(d, c.ox, c.oy, c.T, c.gait * GAIT_SECONDS * WALK_SPEED, 1);
+      if (raid) {
+        raid.ground(d);
+        drawTopCity(d, c);
+        raid.draw(d);
+        drawCorners(d, corners);
+        if (raid.names) {
+          const [x0, y0, x1, y1] = raid.names.leader;
+          d.line(x0, y0, x1, y1, FORM, 7201);
+          drawPlacedTags(d, raid.names.tags);
+        }
+        this.transitTags = null;
+        drawFrameRule(d);
+        this.lastShot = shot;
+        return;
+      }
+      this.raid.drawn = [];
       if (this.lastShot !== "transit" || !this.transitTags)
         this.transitTags = new LiveTags((at) => this.transitAsk(at));
       const tags = this.transitTags;
-      const c = this.transitCity(t);
-      drawTransitPlan(d, c.ox, c.oy, c.T, c.gait * GAIT_SECONDS * WALK_SPEED, 1);
       const { aboard } = drawTopCity(d, c);
-      this.drawRaid(d, c);
       this.transitCover.clear();
       for (const a of aboard) if (a.outlined) this.transitCover.add(a.look.id);
       tags.advance(t);
-      drawCorners(d, this.corners(t));
+      drawCorners(d, corners);
       drawPlacedTags(d, tags.get());
       drawFrameRule(d);
       this.lastShot = shot;
@@ -699,11 +666,14 @@ export class WorldScene {
     if (shot === "none")
       return { shot, view: { T: 0, ox: 0, oy: 0 }, aboard: [], out: [], tags: [], corners: null };
     if (shot === "transit") {
-      const c = this.transitCity(t);
+      const corners = this.corners(t);
+      const base = this.transitCity(t);
+      const raid = this.raid.frame(base, this.feed, corners, t);
+      const c = raid?.city ?? base;
       return {
         shot,
         view: { T: c.T, ox: c.ox, oy: c.oy },
-        aboard: crewPlaces(c).map((p) => ({
+        aboard: (raid?.places ?? crewPlaces(c)).map((p) => ({
           id: p.look.id,
           x: p.x,
           y: p.y,
@@ -711,8 +681,18 @@ export class WorldScene {
           tagHome: tagAnchor(p),
         })),
         out: [],
-        tags: this.transitTags?.get() ?? [],
-        corners: this.corners(t),
+        tags: raid ? (raid.names?.tags ?? []) : (this.transitTags?.get() ?? []),
+        corners,
+        ...(raid
+          ? {
+              raid: {
+                full: raid.full,
+                gunBoxes: raid.gunBoxes,
+                leaders: raid.leaders,
+                contacts: this.raid.contacts,
+              },
+            }
+          : {}),
       };
     }
     const stop = this.stop as Stop;
@@ -735,7 +715,7 @@ export class WorldScene {
 
   /** The monsters drawn in the most recent frame, by id. */
   monstersDrawn(): readonly number[] {
-    if (this.lastShot === "transit") return this.deckRaidDrawn;
+    if (this.lastShot === "transit") return this.raid.drawn;
     return this.lastShot === "none" ? [] : (this.stop?.scene.monstersDrawn() ?? []);
   }
 

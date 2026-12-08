@@ -8,12 +8,16 @@ import {
   ABOARD,
   type Actor,
   ADVENTURER,
+  compileBots,
   createCity,
   landed,
   landingFor,
   MARCH,
   MARCH_TICKS,
   PACK_KINDS,
+  postsOf,
+  RAID,
+  RAID_OVER,
   RAMP_DOWN,
   readMessage,
   SIGHTING,
@@ -23,10 +27,11 @@ import {
   type World,
 } from "@idlin/sim";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { shippedPrograms, stepWithoutRaid } from "../../../sim/src/testing.ts";
+import { crewCity, shippedPrograms, stepWithoutRaid } from "../../../sim/src/testing.ts";
 import { TRANSIT_TILE } from "./deck.ts";
 import { Draw, HAIR } from "./draw.ts";
 import * as oldFigure from "./figure.ts";
+import * as effects from "./fx.ts";
 import { numberBox } from "./fx.ts";
 import * as sheetFigure from "./live-citizen.ts";
 import { nameBox } from "./name-columns.ts";
@@ -157,6 +162,118 @@ it("draws the raiders sent by the live transit simulation", () => {
   expect(world.raid?.boarders.length).toBeGreaterThan(0);
   expect(raid.monstersDrawn()).toEqual(world.raid?.boarders.map((member) => member.id));
   expect(raid.probe(world.tick / 10).aboard).toHaveLength(15);
+});
+
+it.each([15, 150])(
+  "frames the live raid and keeps names off the guns with %i aboard",
+  (count) => {
+    const world =
+      count === 15
+        ? createCity(1, programs)
+        : crewCity({ seed: 1, city: 1, size: "small", level: 1, tiers: [[1, count]] });
+    const chat = count === 15 ? new Chat({ crowd: parseCrowd(crowd), start: world.tick }) : null;
+    const scene = new WorldScene();
+    const every = count === 15 || process.env.IDLIN_LONG === "1" ? 1 : 4;
+    let framed = 0;
+    let named = 0;
+    while (world.tick < RAID_OVER + 40) {
+      const events = step(world, chat?.take(world.tick));
+      if (world.tick < RAID || (world.tick % every !== 0 && world.tick !== RAID)) continue;
+      const message = readMessage(tickMessage(world, events), null, programs);
+      scene.take(message);
+      const t = world.tick / 10;
+      const { raid, tags, view } = scene.probe(t);
+      if (world.tick === RAID) {
+        expect(world.raid?.lines).toHaveLength(count === 150 ? 8 : 3);
+        if (count === 150) expect(world.raid?.awake).toBe(150);
+      }
+      if (world.raid?.end === 0 && world.tick >= RAID + 70) {
+        expect(raid?.full, `camera at tick ${world.tick}`).toBe(true);
+        framed++;
+      }
+      if (raid && raid.gunBoxes.length > 0 && tags.length > 0) {
+        const occupied = Boxes.of(raid.gunBoxes.flat());
+        for (const tag of tags) expect(occupied.meets(...nameBox(tag))).toBe(false);
+        named++;
+      }
+      if (world.raid?.endedAt === world.tick) {
+        expect(view.T).toBeLessThan(TRANSIT_TILE);
+        expect(raid?.full).toBe(true);
+        const joined = new WorldScene();
+        joined.take(message);
+        expect(joined.probe(t).view).toEqual(view);
+        expect(joined.probe(t + 1).view).toEqual(scene.probe(t + 1).view);
+        if (message.world.raid?.end === 3) {
+          const legacy = new WorldScene();
+          legacy.take({
+            ...message,
+            world: { ...message.world, raid: { ...message.world.raid, endedAt: 0, departed: [] } },
+          });
+          expect(legacy.probe(t + 1).view).toEqual(scene.probe(t + 1).view);
+        }
+      }
+    }
+    expect(framed).toBeGreaterThan(900 / every);
+    expect(named).toBeGreaterThan(100 / every);
+    expect(world.raid?.endedAt).toBe(RAID_OVER);
+    expect(scene.probe(world.tick / 10).view.T).toBe(TRANSIT_TILE);
+    expect(scene.probe(world.tick / 10).raid).toBeUndefined();
+  },
+  25000,
+);
+
+it("stops rope sparks after the gun loses its loader", () => {
+  const idle = compileBots({ deckhand: 'bot "Idle"\notherwise -> idle' });
+  const world = crewCity({
+    seed: 1,
+    city: 1,
+    size: "small",
+    level: 1,
+    tiers: [
+      [99, 4],
+      [1, 11],
+    ],
+    programs: idle,
+  });
+  while (world.tick < 4) step(world);
+  const { duties, seats } = postsOf(1);
+  const guns = duties.filter((i) => seats[i]?.name.endsWith("_gun"));
+  world.actors.forEach((actor, i) => {
+    const post = guns[i] ?? -1;
+    const { x, y } = seats[post] ?? { x: 6, y: 5 };
+    Object.assign(actor, { post, x, y, fromX: x, fromY: y });
+  });
+  while (world.tick < 799) step(world);
+  const scene = new WorldScene();
+  const surface = recorder();
+  const feed = () => {
+    const events = step(world);
+    const message = readMessage(tickMessage(world, events), null, world.programs);
+    scene.take(message);
+    return message;
+  };
+  scene.take(readMessage(tickMessage(world, []), null, world.programs));
+  let message = feed();
+  while (world.tick < 1185 && world.raid?.lines.every(({ cut }) => cut === 0)) message = feed();
+  const line = world.raid?.lines.findIndex(({ cut }) => cut > 0) ?? -1;
+  const cutter = world.raid?.lines[line];
+  if (!cutter) throw new Error("Expected a gun to start cutting");
+  const loader = world.actors.find(({ id }) => id === message.raidCrews?.[cutter.gun]?.[1]);
+  if (!loader) throw new Error("Expected a loader at the cutting gun");
+  const cut = cutter.cut;
+  const bursts = vi.spyOn(effects, "drawBurst");
+  try {
+    scene.draw(surface.draw, world.tick / 10);
+    expect(bursts.mock.calls.some((call) => call[5] === 7770 + line)).toBe(true);
+    loader.post = -1;
+    for (let i = 0; i < 4; i++) feed();
+    expect(cutter.cut).toBe(cut);
+    bursts.mockClear();
+    scene.draw(surface.draw, world.tick / 10);
+    expect(bursts.mock.calls.some((call) => call[5] === 7770 + line)).toBe(false);
+  } finally {
+    bursts.mockRestore();
+  }
 });
 
 /** Whether a citizen is on the ramp, or stepping onto it or off it. */

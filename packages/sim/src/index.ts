@@ -237,6 +237,13 @@ export {
   WATCH_CHANGE,
   WATCH_STEP,
 } from "./posts.ts";
+export {
+  BOARDING,
+  CUT_TICKS,
+  RAID_CAPTAIN_START,
+  RAID_CAPTAIN_TICKS,
+  raidCrossings,
+} from "./raid.ts";
 export { chance, createRng, nextInt, nextU32, type Rng } from "./rng.ts";
 export {
   gainXp,

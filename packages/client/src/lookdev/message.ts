@@ -329,8 +329,11 @@ export class MessageFeed implements Feed {
   private readonly struck = new Map<number, number>();
   private line: LogLine | null = null;
   private lineAt = Number.NEGATIVE_INFINITY;
+  private raidLine = false;
+  private lastOrdinaryLine: LogLine | null = null;
+  private raidDrop: Fall | undefined;
   /** The lines waiting their turn, oldest first, uniques ahead of the rest. */
-  private readonly waiting: { line: LogLine; unique: boolean }[] = [];
+  private readonly waiting: { line: LogLine; unique: boolean; raid: boolean; drop?: Fall }[] = [];
   /** When each drop on the ground was planted, on the viewer's clock, by its id. */
   private readonly planted = new Map<number, { t: number; share?: 1 | -1 }>();
   /** The pole raised on each citizen, by its id. */
@@ -523,6 +526,15 @@ export class MessageFeed implements Feed {
       this.dusts.length = 0;
       this.waiting.length = 0;
     }
+    if (world.raid?.end !== 0 && before?.raid?.end === 0) {
+      this.raidDrop = undefined;
+      for (let i = this.waiting.length - 1; i >= 0; i--)
+        if (this.waiting[i]?.raid) this.waiting.splice(i, 1);
+      if (this.raidLine) {
+        this.line = this.lastOrdinaryLine;
+        this.raidLine = false;
+      }
+    }
     // A citizen struck down since the last message waits for the log.
     if (next)
       for (const a of world.actors) {
@@ -570,11 +582,16 @@ export class MessageFeed implements Feed {
       for (const f of message.falls) {
         if (f.chest !== undefined) continue;
         const owner = byId.get(f.owner);
-        if (!owner || !f.name || (f.kind !== "rare" && f.kind !== "unique")) continue;
+        const raid = f.kind !== "rare" && f.kind !== "unique";
+        if (!owner || (world.raid?.end !== 0 && raid)) continue;
+        const name = f.name || STACK_NAME[f.kind as keyof typeof STACK_NAME];
+        if (!name) continue;
         const r = MARK[f.kind];
         this.wait(
-          { who: owner.name, rgb: this.lookOf(owner).cloak, what: f.name, whatRgb: itemInk(r) },
+          { who: owner.name, rgb: this.lookOf(owner).cloak, what: name, whatRgb: itemInk(r) },
           r === 3,
+          raid,
+          world.raid?.end === 0 ? f : undefined,
         );
       }
       // A pickup takes the pole out of the ground, leaving its dust for a drawing, and raises it
@@ -686,6 +703,9 @@ export class MessageFeed implements Feed {
     if (first && at - this.lineAt >= LOG_HOLD - 1e-6) {
       this.line = first.line;
       this.lineAt = at;
+      this.raidDrop = world.raid?.end === 0 ? first.drop : undefined;
+      this.raidLine = first.raid;
+      if (!first.raid) this.lastOrdinaryLine = first.line;
       this.waiting.shift();
     }
     // What each citizen carries home, and how its step is slowed by it.
@@ -837,7 +857,7 @@ export class MessageFeed implements Feed {
    * every rare and `down` waiting, the rest at the back. With four waiting a rare or a `down` is
    * not named, and a unique takes the place of the newest that is not a unique.
    */
-  private wait(line: LogLine, unique: boolean): void {
+  private wait(line: LogLine, unique: boolean, raid = false, drop?: Fall): void {
     const q = this.waiting;
     if (q.length >= LOG_WAITING) {
       const newest = unique ? q.findLastIndex((w) => !w.unique) : -1;
@@ -845,8 +865,9 @@ export class MessageFeed implements Feed {
       q.splice(newest, 1);
     }
     const ahead = unique ? q.findIndex((w) => !w.unique) : -1;
-    if (ahead < 0) q.push({ line, unique });
-    else q.splice(ahead, 0, { line, unique });
+    const entry = { line, unique, raid, ...(drop ? { drop } : {}) };
+    if (ahead < 0) q.push(entry);
+    else q.splice(ahead, 0, entry);
   }
 
   private forget(before: number): void {
@@ -1149,6 +1170,15 @@ export class MessageFeed implements Feed {
       what: actor.winch.loss,
       whatRgb: LABEL_INK,
     };
+  }
+
+  /** The item whose credit is on screen, starting at the frame that names it. */
+  raidLoot(t: number) {
+    const drop = this.raidDrop;
+    const age = t - this.lineAt;
+    return drop && age >= 0 && age < LOG_HOLD
+      ? { owner: drop.owner, rarity: MARK[drop.kind], seed: drop.drop, age }
+      : null;
   }
 }
 

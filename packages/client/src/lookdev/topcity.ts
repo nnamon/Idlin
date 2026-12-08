@@ -567,6 +567,8 @@ export interface Crew {
   station: Station;
   /** In place of the station's own pose, as for one shooting from the rail. */
   pose?: Pose;
+  /** A live combat pose from the citizen's sheet. */
+  art?: LiveFigure;
 }
 
 export interface TopCity {
@@ -592,6 +594,8 @@ export interface TopCity {
   lantern: number;
   /** The guns' bearing in radians in plan, fore then aft, in place of their idle turning. */
   gunAim?: readonly [number, number];
+  /** Raid marks and boarders on the floor, underneath the crew and fittings. */
+  raidDeck?: (d: Draw) => void;
   /**
    * The working parts' drawings, for the live viewer (docs/art.md, section 7, Districts): which of
    * its WORK_DRAWINGS each part is on, changed only on the ticks the citizen at its post works it,
@@ -630,7 +634,7 @@ function crewDrawing(c: TopCity, member: Crew) {
     (c.headPullback === undefined ? c.detail <= 0.001 : c.headPullback <= 0.25) &&
     member.look.sheetKit !== undefined;
   const duty = sp.act !== "idle" && sp.act !== "pace";
-  const art = deckFigure(member.look, p, duty, aboard);
+  const art = member.art ?? deckFigure(member.look, p, duty, aboard);
   let rise = 0;
   if (aboard && c.headPullback !== undefined && c.detail > 0.06) {
     // Start the small head in the full figure's head and bring it down to the rail.
@@ -1275,6 +1279,7 @@ function paintTopCity(d: Draw, c: TopCity): CityDrawn {
     landmark?: boolean;
   }
   const items: Item[] = [];
+  if (c.raidDeck) items.push({ y: -Infinity, draw: () => c.raidDeck?.(d) });
   const cover: number[][] = [];
   // Use the very polygons the painter puts over the deck. Each citizen remembers
   // how many of these had already been drawn when it was painted.

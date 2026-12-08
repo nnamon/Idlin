@@ -193,9 +193,15 @@ const yawOf = (w: Wagon, t: number): number =>
 type Proj = (x: number, y: number, z: number) => [number, number];
 
 /** The rig's projection at `t`, and a wagon's: its own tiles turned about its middle by its yaw. */
-function rigProj(t: number): { P: Proj; car: (w: Wagon) => Proj; T: number } {
-  const v = raidView(t);
-  const [a, c] = rigPlace(t);
+function rigProj(
+  t: number,
+  v = raidView(t),
+  [a, c] = rigPlace(t),
+): {
+  P: Proj;
+  car: (w: Wagon) => Proj;
+  T: number;
+} {
   const T = v.T;
   const P: Proj = (x, y, z) => [v.ox + (a + x) * T, v.oy + (c + y) * BACK * T - z * UP * T];
   const car =
@@ -215,8 +221,8 @@ function rigProj(t: number): { P: Proj; car: (w: Wagon) => Proj; T: number } {
 }
 
 /** The tip of tower `i`'s arm on screen, where its rope leaves from. */
-export function armTip(t: number, i: number): [number, number] {
-  const { car, T } = rigProj(t);
+export function armTip(t: number, i: number, rig = rigProj(t)): [number, number] {
+  const { car, T } = rig;
   const w = WAGONS[i] as Wagon;
   const [hx, hy] = car(w)(w.x + TOWER.x, TOWER.y, TOWER.z);
   // The head lags its wagon's yaw and swings a little.
@@ -236,7 +242,7 @@ export function railPoint(t: number, i: number): [number, number] {
 }
 
 /** A rope's points from the arm's tip to the rail, `sag` px under the straight line at its middle. */
-function ropePoints(
+export function ropePoints(
   a: readonly [number, number],
   b: readonly [number, number],
   sag: number,
@@ -250,7 +256,7 @@ function ropePoints(
 }
 
 /** A point along a rope at `u`, 0 at the arm and 1 at the rail, with the rope's angle there. */
-function along(pts: readonly number[], u: number): [number, number, number] {
+export function along(pts: readonly number[], u: number): [number, number, number] {
   const n = pts.length / 2 - 1;
   const f = clamp(u) * n;
   const i = Math.min(n - 1, Math.floor(f));
@@ -709,7 +715,7 @@ function wheel(
 }
 
 /** A crate the rig has taken: timber, with its braces. */
-function crate(d: Draw, x: number, y: number, s: number, seed: number): void {
+export function crate(d: Draw, x: number, y: number, s: number, seed: number): void {
   const top = [
     x - s,
     y - s * 1.1,
@@ -833,9 +839,14 @@ function puffs(d: Draw, x: number, y: number, t: number, T: number, seed: number
 }
 
 /** The rig's track and shadows: churned ground behind each row of wheels, a flat shadow to each car's lower right. */
-function drawRigGround(d: Draw, t: number): void {
-  const { P, T } = rigProj(t);
-  const travel = rolled(t);
+function drawRigGround(
+  d: Draw,
+  t: number,
+  rig = rigProj(t),
+  travel = rolled(t),
+  churn = false,
+): void {
+  const { P } = rig;
   const strength = d.strength;
   for (const row of [-2.0, 2.0]) {
     // In stretches of two to three tiles, so no line in it runs unbroken over three.
@@ -847,7 +858,13 @@ function drawRigGround(d: Draw, t: number): void {
       const [ax, ay] = P(wx, row - 0.38 + wander, 0);
       const [bx, by] = P(wx + 0.5, row - 0.38 + wander, 0);
       d.strength = strength * 0.4;
-      if (k > 0.25) d.line(ax, ay, bx, by, HAIR, g * 7 + (row > 0 ? 1 : 0));
+      if (k > 0.25) {
+        if (churn) {
+          const [mx, my] = P(wx + 0.25, row + wander * 0.4, 0);
+          d.wash([ax, ay, bx, by, mx + 9, my + 15, mx - 13, my + 9], SOOT, 0.32);
+        }
+        d.line(ax, ay, bx, by, HAIR, g * 7 + (row > 0 ? 1 : 0));
+      }
       const [cx, cy] = P(wx, row + 0.38 - wander, 0);
       const [ex, ey] = P(wx + 0.5, row + 0.38 - wander, 0);
       if (hash(g, 5, 832) > 0.25) d.line(cx, cy, ex, ey, HAIR, g * 11 + (row > 0 ? 1 : 0));
@@ -875,7 +892,6 @@ function drawRigGround(d: Draw, t: number): void {
     ...P(HEAD.x0 + 0.5, HEAD.w + 0.9, 0),
   ];
   d.wash(hs, SHADOW, 0.24, true);
-  void T;
 }
 
 /** The rig's crew on one wagon: hounds pressed at the ladder's foot, two on the ladder, the loose ones. */
@@ -1007,9 +1023,16 @@ const sizesFor = (citizen: number): { hound: number; brute: number; elite: numbe
 });
 
 /** The rig: couplings, the three wagons with their towers and crews, then the head. */
-function drawRig(d: Draw, t: number, citizen: number): void {
-  const { P, car, T } = rigProj(t);
-  const travel = rolled(t);
+function drawRig(
+  d: Draw,
+  t: number,
+  citizen: number,
+  rig = rigProj(t),
+  travel = rolled(t),
+  handsFor = wagonHands,
+  stores = true,
+): void {
+  const { P, car, T } = rig;
   const sz = sizesFor(citizen);
   const cars = WAGONS.map((w) => car(w));
   // Couplings: two chains from each bed's front corners to a ring on the back of the one ahead.
@@ -1095,12 +1118,12 @@ function drawRig(d: Draw, t: number, citizen: number): void {
       );
     drawTower(d, C, w, i, t, T);
     // Its crew, sorted by how near they stand; a crate on the middle wagon's bed.
-    const hands = wagonHands(i, t);
+    const hands = handsFor(i, t);
     const items: { y: number; draw: () => void }[] = hands.map((h) => ({
       y: h.ladder !== undefined ? 0.15 : h.y,
       draw: () => drawHand(d, C, h, t, sz, w),
     }));
-    if (i === 1)
+    if (i === 1 && stores)
       items.push({
         y: 1.3,
         draw: () => {
@@ -1584,7 +1607,13 @@ function drawHead(d: Draw, P: Proj, t: number, T: number, travel: number): void 
 }
 
 /** A rope: canvas between two lines at contour weight, twist marks every 14 px, a grapnel at the rail. */
-function drawRope(d: Draw, pts: readonly number[], hooked: boolean, seed: number): void {
+export function drawRope(
+  d: Draw,
+  pts: readonly number[],
+  hooked: boolean,
+  seed: number,
+  grapnel = true,
+): void {
   const left: number[] = [];
   const right: number[] = [];
   const n = pts.length / 2;
@@ -1629,6 +1658,7 @@ function drawRope(d: Draw, pts: readonly number[], hooked: boolean, seed: number
     run = (run + l) % 14;
   }
   // The grapnel: three prongs at contour weight.
+  if (!grapnel) return;
   const gx = pts[pts.length - 2] as number;
   const gy = pts[pts.length - 1] as number;
   const px = pts[pts.length - 4] as number;
@@ -2919,8 +2949,8 @@ export const bedCrew = (
   });
 
 /** Each car's box on screen (x0, y0, x1, y1): the three wagons with their towers, then the head with its horns. */
-export function carBoxes(t: number): number[][] {
-  const { P, car, T } = rigProj(t);
+export function carBoxes(t: number, rig = rigProj(t)): number[][] {
+  const { P, car, T } = rig;
   const out: number[][] = [];
   for (const w of WAGONS) {
     const C = car(w);
@@ -2948,6 +2978,79 @@ export function carBoxes(t: number): number[][] {
   const ys = head.map((p) => p[1]);
   out.push([Math.min(...xs), Math.min(...ys) - 2 * T, Math.max(...xs) + 1.6 * T, Math.max(...ys)]);
   return out;
+}
+
+/** The lookdev rig's drawing at a live position, with only the crew still waiting to cross. */
+export function liveRig(
+  t: number,
+  view: ReturnType<typeof raidView>,
+  place: [number, number],
+  waiting: readonly { count: number; captain: boolean }[],
+) {
+  const rig = rigProj(t, view, place);
+  const travel = t * WALK_SPEED + place[0];
+  return {
+    boxes: carBoxes(t, rig),
+    arm: (wagon: number) => armTip(t, wagon, rig),
+    ground(d: Draw) {
+      drawRigGround(d, t, rig, travel, true);
+      for (const [i, wagon] of WAGONS.entries())
+        for (const [wheel, dx] of [-1.5, 1.5].entries()) {
+          const [x, y] = rig.car(wagon)(wagon.x + dx, BED_W + 0.2, 0);
+          puffs(d, x, y, t, rig.T, 6830 + i * 7 + wheel);
+        }
+    },
+    draw(d: Draw, citizen: number) {
+      drawRig(
+        d,
+        t,
+        citizen,
+        rig,
+        travel,
+        (i) => {
+          const load = waiting[i];
+          if (!load) return [];
+          const w = WAGONS[i] as Wagon;
+          const hands = wagonHands(i, t).filter((hand) => hand.kind === "hound");
+          // Leave plate between the groups, with three or four approaching the ladder from each side.
+          const slots = [
+            [-1.55, 0.55],
+            [1.36, 0.51],
+            [-1.32, 0.94],
+            [1.59, 0.97],
+            [-1.15, 1.32],
+            [1.75, 1.33],
+            [-1.03, 0.38],
+            [1.18, 1.55],
+            [-0.25, -0.25],
+            [0.5, 1.75],
+          ] as const;
+          const crew = hands.slice(0, Math.min(14, load.count));
+          for (const [j, hand] of crew.entries()) {
+            const slot = slots[j];
+            if (slot) {
+              hand.x = w.x + slot[0];
+              hand.y = slot[1];
+              hand.face = slot[0] < 0 ? 1 : -1;
+            }
+          }
+          if (load.captain)
+            crew.push({
+              x: w.x - 0.5,
+              y: 1.1,
+              z: FLOOR + 0.5,
+              face: -1,
+              kind: "elite",
+              build: 0,
+              head: 1,
+              seed: 5650 + i,
+            });
+          return crew;
+        },
+        false,
+      );
+    },
+  };
 }
 
 /** The whole rig's box on screen. */

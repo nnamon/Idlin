@@ -1,9 +1,8 @@
-// A transit raid (slice.md, section 7). A line keeps the number of crossings
-// used. Only boarders that make it onto the deck need actors.
+// A transit raid (slice.md, section 7). Riders become actors at the hatch.
 
 import { walkable } from "./atlas.ts";
 import { attackAt, wayTo } from "./brain.ts";
-import { RAID, RAID_OVER } from "./cycle.ts";
+import { LEGS_PLANT, RAID, RAID_OVER } from "./cycle.ts";
 import { BERTHS, postsOf, raidHatches } from "./deck.ts";
 import { dropLoot } from "./drops.ts";
 import { gridOf, setPath } from "./grid.ts";
@@ -29,6 +28,10 @@ import {
 export const BOARDING = 800;
 const BOARDING_LAST = 1600;
 const CAPTAINS = 1200;
+const CROSS_TICKS = 60;
+export const RAID_CAPTAIN_TICKS = 30;
+export const RAID_CAPTAIN_START = CAPTAINS - RAID_CAPTAIN_TICKS;
+const RIDERS_PER_LINE = 4;
 const ABOARD_LIMIT = 450;
 export const BOARDERS_PER_TILE = 3;
 const SHOT_TICKS = 60;
@@ -50,7 +53,13 @@ interface Line {
   readonly gun: Gun;
   sent: number;
   cut: number;
-  /** 0 before the captain's crossing, 1 pending, 2 aboard, 3 lost. */
+  /** Thousandths along the line, from the hatch back. Frozen when the line parts. */
+  riders: number[];
+  /** Cycle tick at which the line parted, freezing the riders' positions. */
+  cutAt: number;
+  captainFell: boolean;
+  shot: { tick: number; progress: number; rider: number } | null;
+  /** 0 before admission, 1 pending, 2 aboard, 3 lost. */
   captain: number;
 }
 
@@ -78,6 +87,9 @@ export interface Raid {
   stolen: number;
   /** 0 while alongside, 1 for cut lines, 2 for slain captains, 3 at cast-off. */
   end: number;
+  endedAt: number;
+  /** The boarders thrown off the deck at cast-off. */
+  departed: { id: number; x: number; y: number; captain: boolean }[];
 }
 
 const steps = (a: Point, b: Point): number => Math.abs(a.x - b.x) + Math.abs(a.y - b.y);
@@ -117,6 +129,10 @@ function newRaid(awake: number, city: 1 | 2): Raid {
       gun: LINE_GUNS[i] as Gun,
       sent: 0,
       cut: 0,
+      riders: [],
+      cutAt: 0,
+      captainFell: false,
+      shot: null,
       captain: 0,
     })),
     boarders: [],
@@ -124,6 +140,8 @@ function newRaid(awake: number, city: 1 | 2): Raid {
     credit: [],
     stolen: 0,
     end: 0,
+    endedAt: 0,
+    departed: [],
   };
 }
 
@@ -137,15 +155,36 @@ function tally(raid: Raid, id: number, field: Exclude<keyof RaidCredit, "id">): 
 }
 
 /** The total crossings on this line, before shots or a cut. */
-function crossings(raid: Raid, index: number): number {
+export function raidCrossings(raid: Raid, index: number): number {
   return Math.floor((raid.awake * 4 + raid.lines.length - 1 - index) / raid.lines.length);
 }
 
-const due = (raid: Raid, line: Line, index: number): number => {
-  const total = crossings(raid, index);
-  if (line.sent >= total) return Number.POSITIVE_INFINITY;
-  return BOARDING + Math.floor((line.sent * (BOARDING_LAST - BOARDING)) / Math.max(1, total - 1));
+const due = (raid: Raid, index: number, rider: number): number => {
+  const total = raidCrossings(raid, index);
+  if (rider >= total) return Number.POSITIVE_INFINITY;
+  return BOARDING + Math.floor((rider * (BOARDING_LAST - BOARDING)) / Math.max(1, total - 1));
 };
+
+const riderStart = (arrival: number): number => Math.max(BOARDING, arrival - CROSS_TICKS);
+
+/** Riders held at the hatch leave space in file. */
+function riderProgress(time: number, arrival: number, place: number): number {
+  const start = riderStart(arrival);
+  const progress = time >= arrival ? 1000 : Math.floor(((time - start) * 1000) / (arrival - start));
+  return Math.max(0, Math.min(960 - place * 170, progress));
+}
+
+function readyRiders(raid: Raid, i: number, time: number): number[] {
+  if (time > BOARDING_LAST) return [];
+  const line = raid.lines[i] as Line;
+  const riders: number[] = [];
+  for (let n = line.sent; n < line.sent + RIDERS_PER_LINE; n++) {
+    const arrival = due(raid, i, n);
+    if (riderStart(arrival) > time) break;
+    riders.push(riderProgress(time, arrival, n - line.sent));
+  }
+  return riders;
+}
 
 /** On deck: contest a hatch first, but stop a crate ahead of other boarders. */
 export function raidTarget(world: World, actor: Actor): Actor | undefined {
@@ -216,8 +255,11 @@ export function raidKill(world: World, monster: Actor, killer: number): void {
 
 function castOff(world: World, raid: Raid, end: number, events: WorldEvent[]): void {
   raid.end = end;
+  raid.endedAt = world.tick - (world.cycle?.start as number);
+  const byId = new Map(world.actors.map((actor) => [actor.id, actor]));
   for (const boarder of raid.boarders) {
-    const actor = world.actors.find((a) => a.id === boarder.id) as Actor;
+    const actor = byId.get(boarder.id) as Actor;
+    raid.departed.push({ id: actor.id, x: actor.x, y: actor.y, captain: actor.kind === "elite" });
     events.push({
       type: "down",
       tick: world.tick,
@@ -305,14 +347,24 @@ function runGuns(
   if (cutting) {
     const rate = raid.awake > LIGHT_GRAPPLES_ABOVE ? 3 : 1;
     cutting.cut = Math.min(CUT_TICKS, cutting.cut + rate);
-    if (cutting.cut === CUT_TICKS) for (const actor of crew) tally(raid, actor.id, "cuts");
+    if (cutting.cut === CUT_TICKS) {
+      const i = raid.lines.indexOf(cutting);
+      cutting.riders = readyRiders(raid, i, time - 1);
+      cutting.cutAt = time;
+      cutting.captainFell =
+        cutting.captain === 1 ||
+        (time > RAID_CAPTAIN_START && time <= CAPTAINS && i % 3 === 0 && i + 2 < raid.lines.length);
+      for (const actor of crew) tally(raid, actor.id, "cuts");
+    }
     return;
   }
   if (time < raid.guns[gun]) return;
   const line = available.find(
-    (each) => due(raid, each, raid.lines.indexOf(each)) <= time + SHOT_TICKS,
+    (each) => due(raid, raid.lines.indexOf(each), each.sent) <= time + SHOT_TICKS,
   );
-  if (!line || time < BOARDING) return;
+  if (!line) return;
+  const arrival = due(raid, raid.lines.indexOf(line), line.sent);
+  line.shot = { tick: time, progress: riderProgress(time, arrival, 0), rider: line.sent };
   line.sent++;
   raid.guns[gun] = time + SHOT_TICKS;
   for (const actor of crew) tally(raid, actor.id, "shots");
@@ -337,6 +389,16 @@ export function runRaid(world: World, events: WorldEvent[]): void {
     if (awake > 0) world.raid = newRaid(awake, cycle.city);
   }
   const { raid } = world;
+  if (raid && time === LEGS_PLANT) {
+    raid.endedAt = 0;
+    raid.departed = [];
+    for (const line of raid.lines) {
+      line.riders = [];
+      line.cutAt = 0;
+      line.captainFell = false;
+      line.shot = null;
+    }
+  }
   if (raid?.end !== 0) return;
   if (time >= RAID_OVER) {
     castOff(world, raid, 3, events);
@@ -407,7 +469,7 @@ export function runRaid(world: World, events: WorldEvent[]): void {
       continue;
     }
     const captain = line.captain === 1;
-    if (!captain && (time > BOARDING_LAST || due(raid, line, i) > time)) continue;
+    if (!captain && (time > BOARDING_LAST || due(raid, i, line.sent) > time)) continue;
     if (world.actors.length >= ABOARD_LIMIT || world.nextActorId >= MAX_ACTOR_ID) continue;
     const at = [
       line,
@@ -428,8 +490,11 @@ export function runRaid(world: World, events: WorldEvent[]): void {
     raid.boarders.push({ id: actor.id, line: i, crate: false });
     crowd.set(tile(at), (crowd.get(tile(at)) ?? 0) + 1);
   }
+  for (const [i, line] of raid.lines.entries())
+    if (line.cut < CUT_TICKS) line.riders = readyRiders(raid, i, time);
 }
 
+/** The raid's simulation state. Drawing state can be absent in an older save. */
 export const raidInts = (raid: Raid): number[] => [
   raid.awake,
   raid.end,
@@ -465,22 +530,87 @@ export function readRaid(raw: unknown, world: World): Raid | null {
   raid.guns = [cooldowns[0], cooldowns[1]];
   raid.end = end;
   raid.stolen = stolen;
+  const { endedAt = 0, departed = [] } = raw as Record<string, unknown>;
+  const bodies = plainList(departed, ABOARD_LIMIT);
+  if (
+    !count(endedAt, age) ||
+    (endedAt !== 0 && (end === 0 || endedAt < BOARDING || endedAt > RAID_OVER)) ||
+    !bodies ||
+    (bodies.length > 0 && endedAt === 0)
+  )
+    return null;
+  raid.endedAt = endedAt;
+  const departedIds = new Set<number>();
+  for (const body of bodies) {
+    if (typeof body !== "object" || body === null) return null;
+    const { id, x, y, captain } = body as Record<string, unknown>;
+    if (
+      !count(id, world.nextActorId - 1) ||
+      id === 0 ||
+      departedIds.has(id) ||
+      !count(x, world.atlas.width - 1) ||
+      !count(y, world.atlas.height - 1) ||
+      typeof captain !== "boolean"
+    )
+      return null;
+    departedIds.add(id);
+    raid.departed.push({ id, x, y, captain });
+  }
   for (const [i, line] of raid.lines.entries()) {
     const entry = incoming[i];
     if (typeof entry !== "object" || entry === null) return null;
-    const { x, y, name, gun, sent, cut, captain } = entry as Record<string, unknown>;
+    const {
+      x,
+      y,
+      name,
+      gun,
+      sent,
+      cut,
+      captain,
+      riders = [],
+      cutAt = 0,
+      captainFell = false,
+      shot = null,
+    } = entry as Record<string, unknown>;
     if (
       x !== line.x ||
       y !== line.y ||
       name !== line.name ||
       gun !== line.gun ||
-      !count(sent, crossings(raid, i)) ||
+      !count(sent, raidCrossings(raid, i)) ||
       !count(cut, CUT_TICKS) ||
-      !count(captain, 3)
+      !count(captain, 3) ||
+      !count(cutAt, age) ||
+      (cutAt !== 0 && (cut !== CUT_TICKS || cutAt < BOARDING)) ||
+      typeof captainFell !== "boolean" ||
+      (captainFell && (cutAt <= RAID_CAPTAIN_START || i % 3 !== 0 || i + 2 >= raid.lines.length))
     )
       return null;
     if (captain !== 0 && (age < CAPTAINS || i % 3 !== 0 || i + 2 >= raid.lines.length)) return null;
-    Object.assign(line, { sent, cut, captain });
+    const active = plainList(riders, Math.min(RIDERS_PER_LINE, raidCrossings(raid, i) - sent));
+    if (!active) return null;
+    for (const [j, progress] of active.entries()) {
+      if (
+        !count(progress, 960 - j * 170) ||
+        progress > (line.riders.at(-1) ?? 960) ||
+        age < BOARDING
+      )
+        return null;
+      line.riders.push(progress);
+    }
+    if (shot !== null) {
+      if (typeof shot !== "object") return null;
+      const { tick, progress, rider } = shot as Record<string, unknown>;
+      if (
+        !count(tick, Math.min(cutAt || age, RAID_OVER - 1)) ||
+        tick < BOARDING ||
+        !count(progress, 960) ||
+        !count(rider, sent - 1)
+      )
+        return null;
+      line.shot = { tick, progress, rider };
+    }
+    Object.assign(line, { sent, cut, captain, cutAt, captainFell });
   }
   if (end !== 0 && members.length !== 0) return null;
   const actors = world.actors.filter(isBoarder);
