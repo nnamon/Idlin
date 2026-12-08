@@ -894,6 +894,7 @@ export function crewOf(
           ? { x, y, act: "idle", face: -out, range: 0, z: 0 }
           : { x, y, act: "rail", face: out, range: 0, z: 0 };
     }
+    if (station?.act === "cook" && !a.manning) station = { ...station, act: "idle", face: a.face };
     const atStation =
       !a.walking && !a.resting && station !== null && seat?.x === a.tileX && seat.y === a.tileY;
     return { seat, station, atStation };

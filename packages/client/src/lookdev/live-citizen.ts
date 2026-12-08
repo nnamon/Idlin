@@ -1,3 +1,4 @@
+import { TICKS_PER_SECOND } from "@idlin/sim";
 import {
   aboardShapes,
   CITIZEN_TALL,
@@ -179,6 +180,25 @@ export function deckFigure(look: Look, p: Pose, duty: boolean, aboard: boolean):
   if (duty || p.haul > 0 || drawing === "rest")
     return { drawing, face, kit: { ...kit, family: null }, haul, stowed: kit.family ?? undefined };
   return { drawing, face, kit, haul };
+}
+
+/** The ladle turns in the cook's near hand while the weapon hangs behind the shoulder. */
+export function galleyFigure(look: Look, p: Pose, t: number): LiveFigure {
+  const kit = kitOf(look, look.tool);
+  const beat = Math.floor(((t + 1e-6) * TICKS_PER_SECOND) / 4) % 4;
+  const lift = beat === 0 ? 2 : beat === 2 ? 0 : 1;
+  return {
+    drawing: "workGalley",
+    face: faceOf(p.face),
+    kit: { ...kit, family: null },
+    stowed: kit.family ?? undefined,
+    work: {
+      near: [66 - 3 * lift, -136 - 3 * lift],
+      far: [12, -102],
+      angle: Math.PI / 2 + 0.19 - 0.1 * lift,
+      tool: "ladle",
+    },
+  };
 }
 
 /** The collar starts under the 9 px head, above the deck point. */

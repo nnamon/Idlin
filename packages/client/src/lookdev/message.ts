@@ -37,15 +37,18 @@ import {
   LINE_SCALE,
   landed,
   landingFor,
+  lastTacticsAction,
   levelFor,
   type Message,
   mending,
   NEVER,
   onLine,
   type PackState,
+  postsOf,
   SIGHTING,
   SKILLS,
   STEP_TICKS,
+  SYSCALLS,
   slotsOf,
   stepTicks,
   type Terrain,
@@ -94,6 +97,7 @@ import { clamp, hash, lerp, mix } from "./geom.ts";
 
 /** A tick, in seconds. */
 const TICK = 1 / TICKS_PER_SECOND;
+const MAN = SYSCALLS.find((call) => call.name === "man")?.id;
 /** How long what has happened is kept: past the life of a kill's stain. */
 const KEEP = SPILL_GONE + 2;
 /** How a monster's rank is drawn. */
@@ -239,6 +243,8 @@ export interface AboardNow {
   readonly walking: boolean;
   /** Lying aboard after a down, not up yet. */
   readonly resting: boolean;
+  /** Standing at the galley after the program chose `man`. */
+  readonly manning: boolean;
   /** 1 facing the prow, -1 the stern. */
   readonly face: number;
   /** The seats it holds (deck.ts, `postsOf`): its post for the transit, and its spot on a landing; -1 for none. */
@@ -1085,6 +1091,7 @@ export class MessageFeed implements Feed {
   aboard(t: number, afterLift = false): AboardNow[] {
     const world = this.world;
     if (!world) return [];
+    const seats = world.cycle ? postsOf(world.cycle.city).seats : [];
     const out: AboardNow[] = [];
     for (const a of world.actors) {
       if (a.kind !== ADVENTURER) continue;
@@ -1092,6 +1099,7 @@ export class MessageFeed implements Feed {
       if (this.downOf(world, a, t) > 0) continue;
       const [x, y] = this.placeOf(world, a, t);
       const [fx] = DIRECTIONS[a.aim] ?? [1, 0];
+      const program = world.programs[a.program];
       out.push({
         id: a.id,
         look: this.lookOf(a),
@@ -1099,6 +1107,16 @@ export class MessageFeed implements Feed {
         y,
         walking: a.moveTicksLeft > 0,
         resting: mending(a),
+        manning:
+          seats[a.post]?.name === "galley" &&
+          a.spot < 0 &&
+          a.path.length === 0 &&
+          a.fault === 0 &&
+          a.windup === 0 &&
+          a.recover === 0 &&
+          program !== undefined &&
+          MAN !== undefined &&
+          lastTacticsAction(program, a.rule, a.memory) === MAN,
         face: Math.sign(a.x - a.fromX) || Math.sign(fx) || 1,
         post: a.post,
         spot: a.spot,

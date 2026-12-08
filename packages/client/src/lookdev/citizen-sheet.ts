@@ -152,7 +152,7 @@ export const CITIZEN_POSES = [
   "take",
   "kneel",
 ] as const;
-const WORK_POSES = ["workPile", "workSeam", "workChest"] as const;
+const WORK_POSES = ["workPile", "workSeam", "workChest", "workGalley"] as const;
 export type CitizenPose = (typeof CITIZEN_POSES)[number] | "deckDown" | (typeof WORK_POSES)[number];
 
 /** The idle, walk and limp drawings: the weapon carried up, as each family carries it. */
@@ -702,6 +702,15 @@ const FRAMES: Readonly<Record<CitizenPose, Frame>> = {
     footF: [-72, -20, 1.1],
     sweep: 0,
     hands: [[101, -35], [89, -46], 0],
+  },
+  workGalley: {
+    hip: [0, -107],
+    lean: 0.16,
+    tilt: 0.12,
+    footN: [39, -12, 0],
+    footF: [-35, -12, 0.12],
+    sweep: 0.1,
+    hands: [[66, -139], [12, -102], 0],
   },
 };
 
@@ -2084,7 +2093,8 @@ export function citizenShapes(
     const a = p.anchors.hand as Anchor;
     const up = dirOf(work.angle);
     const along = (work.near[0] - a.x) * up[0] + (work.near[1] - a.y) * up[1];
-    const end = Math.max(22, (work.tool === "pole" ? 120 : 78) + along);
+    const end =
+      work.tool === "ladle" ? 65 : Math.max(22, (work.tool === "pole" ? 120 : 78) + along);
     const half = work.tool === "pole" ? 3 : 4;
     parts.hand = [
       S("workHaft", "fill", "wood", [
@@ -2123,7 +2133,23 @@ export function citizenShapes(
         ),
       ];
     if (work.tool === "ladle")
-      parts.hand = [...parts.hand, S("workBowl", "fill", "iron", ellipse(0, -end, 10, 14, 10))];
+      parts.hand = [
+        ...parts.hand,
+        S(
+          "workBowl",
+          "fill",
+          "iron",
+          [
+            [-8, -end + 6],
+            [-13, -end - 5],
+            [-7, -end - 13],
+            [5, -end - 15],
+            [12, -end - 7],
+            [10, -end + 3],
+          ],
+          { line: true },
+        ),
+      ];
     anchors.hand = { ...a, turn: work.angle };
   }
   if (fam) {

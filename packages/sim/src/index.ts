@@ -264,6 +264,7 @@ export {
   type Constants,
   compileBots,
   compileTactics,
+  lastTacticsAction,
   type TacticsError,
 } from "./tactics.ts";
 export {

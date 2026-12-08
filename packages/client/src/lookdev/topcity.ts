@@ -16,6 +16,7 @@ import {
   deckFigure,
   drawLiveCitizen,
   figureHead,
+  galleyFigure,
   LANDED_HEAD_SIZE,
   type LiveFigure,
 } from "./live-citizen.ts";
@@ -313,6 +314,8 @@ const ANVIL: Worked = { x: -2.45, y: -0.75, z: 0.42 };
  * the crowd's lattice by more than a figure's width (crowdStations).
  */
 const ANVIL_FACE: Worked = { x: ANVIL.x, y: ANVIL.y, z: ANVIL.z + 0.0675 };
+const STOVE: Worked = { x: 2.4, y: -1.95, z: 0.4 };
+const POT_OPENING: Worked = { ...STOVE, x: STOVE.x + 0.1, z: STOVE.z + 0.34 / UP };
 
 /**
  * Where the end of a worker's tool is from its feet in the deck's work poses (`workPose`), facing
@@ -322,11 +325,13 @@ const ANVIL_FACE: Worked = { x: ANVIL.x, y: ANVIL.y, z: ANVIL.z + 0.0675 };
 const TOOL_END: Readonly<Partial<Record<Act, readonly [number, number]>>> = {
   stoke: [0.903, 0.446],
   smith: [0.723, 0.327],
+  cook: [0.62, 0.56],
 };
 /** What the tool's end goes to: a sixth of a tile through the firebox door, the anvil's face. */
 const WORKS_ON: Readonly<Partial<Record<Act, Worked>>> = {
   stoke: { ...FIREBOX, x: FIREBOX.x - 0.15 },
   smith: ANVIL_FACE,
+  cook: POT_OPENING,
 };
 /** The transit's citizen height with 40 or fewer aboard (deck.ts), and its tile in pixels. */
 const NEAR_SIZE = 120;
@@ -353,7 +358,9 @@ export function workSpot(
   // a little past the middle of what it works.
   const k = Math.min(size / T, NEAR_SIZE / NEAR_T);
   const x = on.x - face * end[0] * k;
-  const y = on.y - (on.z * UP) / BACK + (end[1] * k) / BACK;
+  // On the crowded deck the cook stands farther back, clear of the next row.
+  const reach = act === "cook" ? lerp(0.47, end[1], smooth(CROWD_SIZE, NEAR_SIZE, size)) : end[1];
+  const y = on.y - (on.z * UP) / BACK + (reach * k) / BACK;
   // The stoker never stands inside the boiler.
   return [x, act === "stoke" ? Math.max(y, FIREBOX.y + 0.1) : y];
 }
@@ -434,7 +441,7 @@ export const STATIONS: readonly Station[] = [
   st(1.35, -1.75, "bench", -1),
   st(1.25, 1.95, "rail", 1),
   st(-0.6, 0.85, "carry", 1, 0.9),
-  st(2.35, -1.25, "cook", 1),
+  worker("cook", -1),
   st(3.6, -0.9, "sit", -1),
   st(2.6, 1.3, "map", 1),
   st(5.0, 0.3, "helm", 1),
@@ -625,16 +632,25 @@ function crewDrawing(c: TopCity, member: Crew) {
   const spot100: Spot = { ...sp, x: sp.x * 100, y: sp.y * 100, range: sp.range * 100 };
   const placed = poseAt(spot100, member.look.id, c.t);
   const working = member.pose ? null : workSpot(sp.act, sp.face, c.size, c.T);
-  const p = member.pose ?? (working ? workPose(sp.act, sp.face, member.look.id, c.t) : placed.p);
+  const p =
+    member.pose ??
+    (working && sp.act !== "cook" ? workPose(sp.act, sp.face, member.look.id, c.t) : placed.p);
   const aboard =
     (c.headPullback === undefined ? c.detail <= 0.001 : c.headPullback <= 0.25) &&
     member.look.sheetKit !== undefined;
   const duty = sp.act !== "idle" && sp.act !== "pace";
-  const art = deckFigure(member.look, p, duty, aboard);
+  const art =
+    sp.act === "cook" && !aboard
+      ? galleyFigure(member.look, p, c.t)
+      : deckFigure(member.look, p, duty, aboard);
   let rise = 0;
   if (aboard && c.headPullback !== undefined && c.detail > 0.06) {
     // Start the small head in the full figure's head and bring it down to the rail.
-    const full = figureHead(member.look, deckFigure(member.look, p, duty, false), 0, 0, c.size);
+    const fullArt =
+      sp.act === "cook"
+        ? galleyFigure(member.look, p, c.t)
+        : deckFigure(member.look, p, duty, false);
+    const full = figureHead(member.look, fullArt, 0, 0, c.size);
     const small = figureHead(member.look, art, 0, 0, LANDED_HEAD_SIZE);
     rise = ((small[1] + small[3] - full[1] - full[3]) / 2) * smooth(0.06, 0.25, c.detail);
   }
@@ -668,6 +684,7 @@ export function crewDrawings(
   // Give the rows nearest the closed ramp more depth within the deck. Once
   // the ramp lowers, return to the unshifted feet used by the crossing.
   for (const person of onDeck) {
+    if (person.art.drawing === "workGalley") continue;
     const depth = clamp((person.hy * c.rampSide + 3.2) / 6.4);
     person.y += (depth ** 3 - depth) * 6.4 * BACK * c.T * c.rampSide * spread;
   }
@@ -689,8 +706,10 @@ export function crewDrawings(
         const across = a.x1 + a.dx - b.x0 - b.dx;
         if (vertical <= -2 || across <= 0) continue;
         const move = (across / 2) * smooth(-2, 0, vertical);
-        a.dx -= move;
-        b.dx += move;
+        const fixedA = a.person.art.drawing === "workGalley";
+        const fixedB = b.person.art.drawing === "workGalley";
+        if (!fixedA) a.dx -= move * (fixedB ? 2 : 1);
+        if (!fixedB) b.dx += move * (fixedA ? 2 : 1);
       }
   for (const { person, dx } of heads) person.x += dx * spread;
   return crew;
@@ -1796,7 +1815,7 @@ function paintTopCity(d: Draw, c: TopCity): CityDrawn {
   items.push({
     y: -1.9,
     draw: () => {
-      const [gx, gy] = P(2.4, -1.95, H + 0.4);
+      const [gx, gy] = P(STOVE.x, STOVE.y, H + STOVE.z);
       solid(d.box(gx - 0.42 * T, gy - 0.18 * T, gx + 0.42 * T, gy + 0.22 * T), {
         smooth: false,
         wash: 0x6d5e52,
@@ -1811,8 +1830,9 @@ function paintTopCity(d: Draw, c: TopCity): CityDrawn {
         seed: 881,
       });
       d.dot(gx - 0.2 * T, gy + 0.06 * T, Math.max(1.6, 0.06 * T), 0xe0702c);
-      // The pot itself: a fat iron belly with a lid and a ladle in it, on the stove's top.
-      const [ox0, oy0] = [gx + 0.1 * T, gy - 0.22 * T];
+      // The pot's opening is where the cook's stroke ends.
+      const [rimX, rimY] = P(POT_OPENING.x, POT_OPENING.y, H + POT_OPENING.z);
+      const [ox0, oy0] = [rimX, rimY + 0.12 * T];
       d.body(
         [
           ox0 - 0.26 * T,
@@ -1830,8 +1850,9 @@ function paintTopCity(d: Draw, c: TopCity): CityDrawn {
         ],
         { wash: IRON, washAlpha: 0.95, weight: CONTOUR, seed: 883 },
       );
-      d.fill(d.round(ox0, oy0 - 0.12 * T, 0.26 * T, 0.08 * T, 10), mix(0xc98a4a, PAPER, 0.2), 1);
-      d.line(ox0 + 0.05 * T, oy0 - 0.14 * T, ox0 + 0.3 * T, oy0 - 0.42 * T, FORM, 884);
+      d.fill(d.round(rimX, rimY, 0.26 * T, 0.08 * T, 10), mix(0xc98a4a, PAPER, 0.2), 1);
+      if (!c.crew.some((member) => member.station.act === "cook"))
+        d.line(ox0 + 0.05 * T, oy0 - 0.14 * T, ox0 + 0.3 * T, oy0 - 0.42 * T, FORM, 884);
       // Steam off it, in drawn puffs.
       for (let i = 0; i < 4; i++) {
         const rise = (t * 0.5 + i / 4) % 1;

@@ -20,6 +20,7 @@ import {
   MAX_RULES,
   MEMORY_SLOTS,
   OP,
+  operandsOf,
   PARAM_NAME,
   type Param,
   PROGRAM_NAME,
@@ -54,6 +55,31 @@ export const MAX_RULE_SIZE = 600;
 export const MAX_ACTIONS_PER_RULE = 32;
 /** The last memory slot remembers how far a rule has got through a sequence of actions. */
 const SEQUENCE_SLOT = MEMORY_SLOTS - 1;
+
+/** The committed action in a compiled rule, read from the actor's rule and sequence cursor. */
+export function lastTacticsAction(
+  program: Program,
+  rule: number,
+  memory: readonly number[],
+): number | undefined {
+  if (rule < 0) return undefined;
+  const actions: number[] = [];
+  let inRule = false;
+  for (let pc = 0; pc < program.code.length; ) {
+    const op = program.code[pc] as number;
+    if (op === OP.RULE) {
+      if (inRule) break;
+      inRule = program.code[pc + 1] === rule;
+    }
+    if (inRule && op === OP.ACT) actions.push(program.code[pc + 1] as number);
+    pc += 1 + operandsOf(op);
+  }
+  // The compiler emits the stages in reverse order. A cleared cursor means
+  // the final stage just ran, while a nonzero cursor points to the next one.
+  const next = memory[SEQUENCE_SLOT] ?? 0;
+  const stage = Math.floor(next / 256) === rule + 1 ? next % 256 : 0;
+  return actions[stage === 0 ? 0 : actions.length - stage];
+}
 const MAX_NAMED_SLOTS = MEMORY_SLOTS - 1;
 const MAX_ERRORS = 10;
 const MAX_BOT_NAME_LENGTH = 32;

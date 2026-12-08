@@ -2,10 +2,18 @@
 // post is drawn at its station in the look target, one walking walks from
 // tile to tile as the sim steps it, and a working part only works while its
 // citizen stands at it.
-import { cityOf, postsOf } from "@idlin/sim";
+import {
+  cityOf,
+  compileBots,
+  createCity,
+  postsOf,
+  readMessage,
+  step,
+  tickMessage,
+} from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { lookOf } from "./figure.ts";
-import type { AboardNow } from "./message.ts";
+import { type AboardNow, MessageFeed } from "./message.ts";
 import { BACK } from "./stage.ts";
 import { heldAt, STATION, STATIONS, WORK_DRAWINGS, workedAt, workSpot } from "./topcity.ts";
 import { crewOf, deckPlace, worksOf } from "./world.ts";
@@ -29,6 +37,7 @@ function one(
     y,
     walking: false,
     resting: false,
+    manning: false,
     face: 1,
     post,
     spot: -1,
@@ -42,6 +51,51 @@ function one(
 }
 
 describe("the crew at their posts", () => {
+  it("stirs only while manning the galley post on its tile", () => {
+    const galley = seatOf("galley");
+    const { x, y } = seats[galley] as { x: number; y: number };
+    const tending = one(1, galley, x, y, { manning: true });
+    expect(crewOf([tending], 1, 0)[0]?.station.act).toBe("cook");
+    for (const changes of [
+      { manning: false },
+      { post: -1 },
+      { walking: true },
+      { tileX: x - 1, x: x - 1 },
+      { spot: galley },
+    ]) {
+      expect(crewOf([{ ...tending, ...changes }], 1, 0)[0]?.station.act).not.toBe("cook");
+    }
+  });
+
+  it("reads the committed action even when the same rule alternates man and wait", () => {
+    const programs = compileBots({ deckhand: 'bot "Cook"\notherwise -> man; wait(20); man' });
+    const world = createCity(1, programs);
+    step(world, [{ type: "join", account: "1", name: "Cook", role: "viewer" }]);
+    const [cook] = world.actors;
+    if (!cook) throw new Error("the cook did not join");
+    const post = seatOf("galley");
+    const { x, y } = seats[post] as { x: number; y: number };
+    Object.assign(cook, {
+      post,
+      x,
+      y,
+      fromX: x,
+      fromY: y,
+      path: [],
+      wait: 0,
+      moveTicksLeft: 0,
+      memory: cook.memory.map(() => 0),
+    });
+    const feed = new MessageFeed();
+    const poses = [];
+    for (let i = 0; i < 3; i++) {
+      const events = step(world);
+      feed.take(readMessage(tickMessage(world, events), null, programs), i * 3);
+      poses.push(crewOf(feed.aboard(i * 3), 1, i * 3)[0]?.station.act);
+      while (cook.wait > 0) step(world);
+    }
+    expect(poses).toEqual(["cook", "idle", "cook"]);
+  });
   it("draws a citizen on its post's tile at the look target's station for it", () => {
     const bellows = seatOf("bellows");
     const wheel = seatOf("wheel");
