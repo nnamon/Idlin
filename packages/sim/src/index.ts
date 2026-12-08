@@ -98,7 +98,7 @@ export {
   toolChance,
   toolFor,
 } from "./drops.ts";
-export { type Front, frontOf, GATHER, NEVER } from "./front.ts";
+export { type Front, frontOf, GATHER, NEVER, takenAt } from "./front.ts";
 export {
   atFire,
   burnOdds,
@@ -273,6 +273,7 @@ export {
   compileTactics,
   type TacticsError,
 } from "./tactics.ts";
+export { type LiftTally, liftTally } from "./tally.ts";
 export {
   BYTECODE_VERSION,
   countInstructions,
@@ -354,6 +355,7 @@ export {
   mending,
   type Programs,
   plainList,
+  type RampView,
   reachOf,
   readMessage,
   restore,

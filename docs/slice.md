@@ -14,9 +14,13 @@ cycle (`HELD_SIEGE`); section 4.1's hit (`packages/sim/src/hit.ts`), through whi
 world runs every blow, and section 3.1's four weapon families and the flask
 (`packages/sim/src/weapons.ts`), with no gear, ranks or armour yet; and section 5's params and the flag, with a first Deckhand that
 reads `stance`, `margin` and the flag (`packages/sim/src/orders.ts`,
-`content/bots/deckhand.tac`). That Deckhand has the defaults from before
-the siege was specified: a margin of 120, `stance` at gather, and `ramp` as
-board or guard. Pieces 14 and 31 move them to section 5's. Piece 5's
+`content/bots/deckhand.tac`). Deckhand defaults to `fight`, a margin of
+120 seconds and `board`. Guards take the ramp's foot and the ground round it
+during the siege, give ground to the black as it closes, and board five
+seconds before lift-off. At zero pool the horn sounds and the black
+takes the strip and yard over 300 ticks. A living monster on the ramp
+blocks boarding from the ground. At lift-off the log shows the tally for
+20 seconds. Piece 31 supplies the shield and its siege monsters. Piece 5's
 simulation is built too: section 1's packs, shares, posts and dens laid at
 legs-plant from the citizens awake, the room and the map's own packs, the
 dens' clocks, pay, keeping to the pocket, 4-tick steps, and `pack_*` and

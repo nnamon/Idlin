@@ -11,7 +11,7 @@
 // so the black closes over them only once it holds everything beside them,
 // and the frame beyond the map is black from the sighting.
 
-import { frontOf, type landingFor, MARCH, NEVER, SIGHTING } from "@idlin/sim";
+import { frontOf, type landingFor, MARCH, SIGHTING, takenAt } from "@idlin/sim";
 import { BLOW, type Draw, HEAVY, INK } from "./draw.ts";
 import { type BankCut, drawDrowning, drawPress } from "./front-press.ts";
 import { hash, lerp } from "./geom.ts";
@@ -52,8 +52,8 @@ const shownBy = new WeakMap<SimLanding, Shown>();
 let layers = 0;
 
 /** The tick the black is drawn over each tile of the padded grid (see the head of this file). */
-export function shownOf(sim: SimLanding): Shown {
-  const known = shownBy.get(sim);
+export function shownOf(sim: SimLanding, broke = 0): Shown {
+  const known = broke === 0 ? shownBy.get(sim) : undefined;
   if (known) return known;
   const front = frontOf(sim, MARCH);
   const W = sim.width + 2 * PAD;
@@ -69,8 +69,8 @@ export function shownOf(sim: SimLanding): Shown {
         continue;
       }
       const j = my * sim.width + mx;
-      const taken = front.taken[j] as number;
-      if (taken !== NEVER) at[i] = taken;
+      const taken = takenAt(front, j, broke);
+      if (Number.isFinite(taken)) at[i] = taken;
       else if (front.out[j] === 0) at[i] = Number.POSITIVE_INFINITY;
     }
   // What is neither ground the black takes nor the city's own takes the
@@ -98,7 +98,7 @@ export function shownOf(sim: SimLanding): Shown {
     ring = [...next];
   }
   const shown = { width: W, height: H, at };
-  shownBy.set(sim, shown);
+  if (broke === 0) shownBy.set(sim, shown);
   return shown;
 }
 
@@ -397,14 +397,22 @@ export function frontLayer(
   now: (t: number) => number | null,
   drowning: (t: number) => readonly { id: number; kind: number; x: number; y: number }[],
   light: (f: Frame, t: number) => readonly [number, number],
+  breakTick: () => number = () => 0,
 ): Siege {
-  const shown = shownOf(sim);
+  let shown = shownOf(sim);
+  let wasBroken = 0;
   const layer = ++layers;
   const { width: W, height: H } = shown;
   let held: Held | null = null;
   const heldAt = (t: number): Held | null => {
     const tick = now(t);
     if (tick === null || tick < SIGHTING) return null;
+    const broke = breakTick();
+    if (broke !== wasBroken) {
+      wasBroken = broke;
+      shown = shownOf(sim, broke);
+      held = null;
+    }
     if (!held || held.tick !== tick) held = heldOf(shown, tick);
     return held;
   };

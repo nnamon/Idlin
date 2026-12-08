@@ -262,7 +262,7 @@ describe("downs and the winch", () => {
     expect(body.winch).toBeUndefined();
   });
 
-  it("rescues a citizen downed by the black after the break from clear footing", () => {
+  it("interrupts a rescue when the black reaches the helper after the break", () => {
     const { world } = city();
     const body = spawn(world, "fallen");
     const helper = spawn(world, "helper", "help");
@@ -282,15 +282,10 @@ describe("downs and the winch", () => {
     while (!helper.aid && world.tick < 6982 + 20) step(world);
     expect(helper.aid?.target).toBe(body.id);
     const end = world.tick + AID_TICKS;
-    to(world, end - 1);
-    expect(step(world)).toContainEqual({
-      type: "revive",
-      tick: end,
-      actor: helper.id,
-      target: body.id,
-    });
-    expect(helper).toMatchObject({ x: -4, y: -7, hp: 50 });
-    expect(body).toMatchObject({ x: -4, y: -8, hp: 15, haul: [ore], safeUntil: end + AID_GRACE });
+    to(world, end);
+    expect(blackAt(world, helper.x, helper.y)).toBe(true);
+    expect(helper.aid).toBeUndefined();
+    expect(body).toMatchObject({ x: -4, y: -8, hp: 0, haul: [ore] });
     expect(body.winch).toBeUndefined();
   });
 

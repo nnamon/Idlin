@@ -38,6 +38,10 @@ export const MARCH = 5700;
 export const MARCH_TICKS = 750;
 /** Lift-off is this long after the break. */
 export const LIFT_TICKS = 300;
+/** Guards leave the foot of the ramp this many ticks before lift-off. */
+export const GUARD_LAST = 50;
+/** The lift-off tally stays in the log this long. */
+export const LIFT_TALLY = 200;
 /**
  * A stand-in until piece 31 builds the shield, which alone decides the
  * break: with no shield, the break comes this long after the siege begins,
@@ -81,6 +85,8 @@ export interface Cycle {
   landing: LandingInput;
   /** The tick the shield broke, or 0 while it has not. */
   broke: number;
+  /** Tick of the last lift-off while its tally is on screen. */
+  lastLift?: number;
   /** Tick within the cycle when the current wave of outbound crossings began. */
   rampDeparture?: number;
   /** Set if the winch cannot answer downs on this landing. */
@@ -103,6 +109,13 @@ export const siegeAt = (cycle: Cycle): number => cycle.start + MARCH + MARCH_TIC
 
 /** How long the stand-in's siege runs on this cycle. */
 export const standInSiege = (cycle: Cycle): number => (cycle.held ? HELD_SIEGE : PLACEHOLDER_SIEGE);
+
+/** The stand-in loses one point per siege tick. A test input can empty it during the siege. */
+export function standInPool(cycle: Cycle, tick: number, empty = false): number {
+  if (cycle.broke > 0) return 0;
+  const siege = siegeAt(cycle);
+  return empty && tick >= siege ? 0 : Math.max(0, breakAt(cycle) - Math.max(tick, siege));
+}
 
 /** The tick the shield breaks: when it did, or when the stand-in has it break. */
 export const breakAt = (cycle: Cycle): number =>
@@ -185,10 +198,8 @@ export const firstCycle = (city: CitySize, rng: Rng): Cycle => ({
  */
 export function readCycle(raw: unknown, tick: number): Cycle | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { city, start, count, landing, broke, held, rampDeparture, noWinch } = raw as Record<
-    string,
-    unknown
-  >;
+  const { city, start, count, landing, broke, held, rampDeparture, noWinch, lastLift } =
+    raw as Record<string, unknown>;
   if (!CITY_SIZES.includes(city as CitySize)) return null;
   if (held !== undefined && held !== true) return null;
   if (typeof start !== "number" || !Number.isSafeInteger(start) || start < 0 || start > tick)
@@ -204,6 +215,19 @@ export function readCycle(raw: unknown, tick: number): Cycle | null {
   if ((input.far !== undefined) !== tick >= start + LEGS_PLANT) return null;
   const cycle: Cycle = { city: city as CitySize, start, count, landing: input, broke };
   if (held) cycle.held = true;
+  if (lastLift !== undefined) {
+    if (
+      typeof lastLift !== "number" ||
+      !Number.isSafeInteger(lastLift) ||
+      lastLift < LEGS_PLANT ||
+      lastLift > tick ||
+      tick >= lastLift + LIFT_TALLY ||
+      // The tally outlives its cycle when the next 0:00 comes inside its 200 ticks.
+      (broke > 0 ? lastLift !== liftAt(cycle) : lastLift > start)
+    )
+      return null;
+    cycle.lastLift = lastLift;
+  }
   if (noWinch !== undefined && noWinch !== true) return null;
   if (noWinch) cycle.noWinch = true;
   if (rampDeparture !== undefined) {
@@ -260,6 +284,7 @@ export const cycleInts = (cycle: Cycle): number[] => [
   ...(cycle.held ? [-2] : []),
   ...(cycle.rampDeparture === undefined ? [] : [-3, cycle.rampDeparture]),
   ...(cycle.noWinch ? [-4] : []),
+  ...(cycle.lastLift === undefined ? [] : [-5, ...halves(cycle.lastLift)]),
 ];
 
 /** Both 32-bit halves of a whole number that may outgrow 32 bits. */

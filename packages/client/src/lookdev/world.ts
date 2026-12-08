@@ -296,6 +296,7 @@ export class WorldScene {
             T: f.v.T,
             t,
           }),
+        () => (Number.isFinite(stop.broke) ? Math.round(stop.broke / TICK) - stop.start : 0),
       ),
       heaps: true,
       lettering: (t) => {
@@ -526,6 +527,10 @@ export class WorldScene {
     if (span.beat === "break")
       return {
         ...base,
+        lines: [
+          ...(t - stand.broke < 1 ? ["Horn"] : []),
+          ...(this.feed.ramp?.blocker ? ["Ramp blocked"] : []),
+        ],
         left: stand.liftAt - t,
         to: "lift-off",
         gone: clamp((t - stand.broke) / (stand.liftAt - stand.broke)),

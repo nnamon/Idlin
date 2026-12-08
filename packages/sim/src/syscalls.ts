@@ -661,5 +661,21 @@ export const SYSCALLS: readonly Syscall[] = [
     about:
       "Ticks the walk to the work tile node_distance(kind) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.",
   },
+  {
+    id: 87,
+    name: "ramp_phase",
+    kind: "sensor",
+    args: 0,
+    about:
+      "1 from the siege to five seconds before lift-off, 2 for the last five seconds, 0 otherwise.",
+  },
+  {
+    id: 88,
+    name: "guard_ramp",
+    kind: "action",
+    args: 0,
+    about:
+      "Take free ground at the ramp's foot, or near it but clear of the way in, and strike enemies in reach. With no ground left, go aboard.",
+  },
 ];
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

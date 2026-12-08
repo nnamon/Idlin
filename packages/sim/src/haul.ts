@@ -17,6 +17,7 @@ import {
   SLOTS,
   type Slot,
 } from "./items.ts";
+import { recordBank } from "./tally.ts";
 import type { Family } from "./weapons.ts";
 import {
   type Actor,
@@ -445,6 +446,7 @@ export function bankHaul(world: World, actor: Actor, events: WorldEvent[]): bool
     const to = owner ?? actor;
     if (to !== actor) carried = true;
     bankEntry(world, to, entry);
+    if (world.plate) recordBank(actor, to, entry);
     if (to.banked.items.length > BANKED_ITEMS) overflowing.add(to);
     events.push({
       type: "bank",

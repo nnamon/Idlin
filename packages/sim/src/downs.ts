@@ -1,5 +1,5 @@
 import { linked, walkable } from "./atlas.ts";
-import { halves, landed } from "./cycle.ts";
+import { halves, LIFT_TALLY, landed } from "./cycle.ts";
 import { blackAt } from "./front.ts";
 import { isInt32, stringInts } from "./hash.ts";
 import { NEIGHBOURS, type Point } from "./map.ts";
@@ -11,7 +11,7 @@ export const WINCH_WAIT = 150;
 export const SELF_UP = 300;
 export const WINCH_REST = 200;
 export const LIFT_LINE = 40;
-export const LIFT_TALLY = 200;
+export { LIFT_TALLY };
 export const LINE_SCALE = 10_000;
 export const AWAY_TICKS = 12_000;
 export const NO_DOWN = 9999;

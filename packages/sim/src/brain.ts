@@ -33,7 +33,7 @@ import {
 } from "./grid.ts";
 import { dropSteps, nearestDrop, pickUp, slotsOf } from "./haul.ts";
 import { continueWork, nearestWork, startWork } from "./landing-work.ts";
-import { NEIGHBOURS, type Point } from "./map.ts";
+import { NEIGHBOURS, type Point, TERRAINS } from "./map.ts";
 import { FIRST_LANDING_NODE } from "./nodes.ts";
 import {
   FLAG_NONE,
@@ -58,6 +58,7 @@ import {
 import { findPath, scratchFor } from "./path.ts";
 import { man, musterAt, onDeck } from "./posts.ts";
 import { BOARDERS_PER_TILE, gunPost, isBoarder, raidTarget } from "./raid.ts";
+import { cannotBoard, guardGround, rampBlocker, rampFoot, rampPhase } from "./ramp.ts";
 import { nextInt } from "./rng.ts";
 import { levelFor, SKILLS } from "./skills.ts";
 import { syscall } from "./syscalls.ts";
@@ -96,6 +97,11 @@ export const FLEE_STEPS = 3;
 export const FLEE_SIGHT = 8;
 /** Where `stalled` stops counting. */
 export const MAX_STALLED = 1000;
+const RAMP_TERRAIN = TERRAINS.indexOf("ramp");
+/** How many ways to free ground a guard tries in one decision. */
+const GUARD_TRIES = 3;
+/** How many steps ahead of the black a guard gives up its ground. */
+const GUARD_GIVE = 3;
 
 export function think(world: World, actor: Actor, events: WorldEvent[]): void {
   // Even while it waits: the first of three on a tile to be updated is the one
@@ -333,7 +339,9 @@ export const MAKE_WAY_STEPS = 3;
  * no more than MAKE_WAY_STEPS off, round monsters: a tile with fewer than
  * PER_TILE citizens on it or walking to it, and no blow about to land on it
  * (its next tile never has room: a monster or PER_TILE waiting citizens hold
- * it there); one on the deck stays on it. Of the nearest, the one
+ * it there); one on the deck stays on it, and from the horn one on the ramp
+ * keeps to the ramp and the deck, so it does not step off and board again on
+ * its way home. Of the nearest, the one
  * nearest its walk's end, then the first found. Its walk then comes back the
  * same way and goes on as before, so it is held where it stands until there
  * is room ahead, and a crowd held at a monster spreads round the front and
@@ -350,6 +358,8 @@ export function makeWay(world: World, actor: Actor, busyEdge?: Point): Point[] {
   const { standing, monsters, ending } = tallyOf(grid);
   const start = tileAt(atlas, actor.x, actor.y);
   const deck = atlas.floor[start] === 1;
+  const blockedRamp = cannotBoard(world, actor);
+  const homeward = !!world.cycle?.broke && atlas.map.tiles[start] === RAMP_TERRAIN;
   const cameFrom = new Map<number, number>([[start, start]]);
   let ring: Point[] = [{ x: actor.x, y: actor.y }];
   for (let steps = 1; steps <= MAKE_WAY_STEPS && ring.length > 0; steps++) {
@@ -365,7 +375,9 @@ export function makeWay(world: World, actor: Actor, busyEdge?: Point): Point[] {
         if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
         if (tooClose(world, actor, x, y)) continue;
         const tile = tileAt(atlas, x, y);
+        if (blockedRamp && atlas.map.tiles[tile] === RAMP_TERRAIN) continue;
         if (cameFrom.has(tile) || (deck && atlas.floor[tile] !== 1)) continue;
+        if (homeward && atlas.map.tiles[tile] !== RAMP_TERRAIN && atlas.floor[tile] !== 1) continue;
         cameFrom.set(tile, from);
         out.push({ x, y });
         const people =
@@ -826,6 +838,7 @@ export function wayTo(
     });
   const raiding = isBoarder(actor);
   const deckFight = citizen && world.raid?.end === 0;
+  const blockedRamp = cannotBoard(world, actor);
   const sideOn = (tile: number): number =>
     raiding
       ? (monsters[tile] as number) - (tile === start ? 1 : 0)
@@ -833,6 +846,7 @@ export function wayTo(
   const barred = (tile: number, steps: number): boolean => {
     if (allowsStep && !allowsStep(pointOf(atlas, tile), steps)) return true;
     if (!citizen) return raiding ? sideOn(tile) >= BOARDERS_PER_TILE : others(tile) > 0;
+    if (blockedRamp && atlas.map.tiles[tile] === RAMP_TERRAIN) return true;
     if ((!deckFight && (monsters[tile] as number) > 0) || (!passes && near(tile))) return true;
     if (!black) return false;
     return keepsOff(
@@ -1262,6 +1276,8 @@ function sense(
       return Math.min(HEARD_MOST, world.tick - actor.heard);
     case "lift_eta":
       return liftEta(world);
+    case "ramp_phase":
+      return rampPhase(world);
     case "way_home":
       return wayHome(world, actor);
     case "horde_distance":
@@ -1365,6 +1381,99 @@ function act(
       // While the legs plant, a walk off the deck waits at the ramp's head (posts.ts).
       const to = { x: a, y: b };
       setPath(world, actor, wayTo(world, actor, musterAt(world, actor, to) ?? to, round));
+      break;
+    }
+    case "guard_ramp": {
+      const foot = rampFoot(world);
+      if (!foot || actor.kind !== ADVENTURER || rampPhase(world) !== 1) break;
+      // Guards give up ground a few steps before the black takes it, so the
+      // line draws in to the foot as the black closes.
+      const black = blackClock(world);
+      const soon = world.tick + GUARD_GIVE * stepTicks(world, actor);
+      const ground = guardGround(world).filter((p) => !black || black(p.x, p.y) > soon);
+      const isGround = (p: Point): boolean => ground.some((g) => g.x === p.x && g.y === p.y);
+      const grid = gridOf(world);
+      // A tile of guard ground holds one guard: of two standing on it, the
+      // lower id keeps it and the other moves on.
+      const atPost =
+        isGround(actor) &&
+        allAt(
+          grid,
+          actor.x,
+          actor.y,
+          (o) => o !== actor && o.kind === ADVENTURER && o.path.length === 0 && o.id < actor.id,
+        ).length === 0;
+      if (atPost || !onDeck(world, actor.x, actor.y)) {
+        const blocker = rampBlocker(world);
+        const enemy =
+          blocker && strikesFrom(world, actor, actor, blocker) ? blocker : threat(world, actor);
+        if (
+          enemy &&
+          strikesFrom(world, actor, actor, enemy) &&
+          attackAt(world, actor, enemy.x, enemy.y, events)
+        )
+          return;
+      }
+      if (atPost) {
+        actor.aim = aimToward(actor, foot.dx, foot.dy);
+        break;
+      }
+      // The nearest free ground to the foot. wayTo may end a walk on other
+      // free ground when the tile asked for fills, which is as good. A walk
+      // that gets only part of the way is kept if nothing better is found,
+      // unless it stops on the ramp or on ground another guard holds.
+      const { standing, ending } = tallyOf(grid);
+      const own = actor.path.at(-1);
+      const free = (p: Point): boolean => {
+        if (p.x < grid.left || p.y < grid.top) return false;
+        if (p.x >= grid.left + grid.width || p.y >= grid.top + grid.height) return false;
+        const tile = tileOf(grid, p.x, p.y);
+        const mine = own && own.x === p.x && own.y === p.y ? 1 : 0;
+        return (standing[tile] as number) + (ending[tile] as number) - mine === 0;
+      };
+      // A guard out on the ground keeps off the ramp. Ground on the far side
+      // is often nearest over the ramp's bottom row, and that walk would
+      // board it and put it off again, with the log saying it went aboard.
+      const onRamp = (p: Point): boolean =>
+        world.atlas.map.tiles[tileAt(world.atlas, p.x, p.y)] === RAMP_TERRAIN;
+      const outside = !onDeck(world, actor.x, actor.y) && !onRamp(actor);
+      // From the horn on, a guard that has gone aboard stays aboard, and one
+      // on the ramp walks on up it.
+      const hold = world.atlas.places.find((p) => p.name === "hold");
+      const toHold = (): Point[] =>
+        hold ? wayTo(world, actor, musterAt(world, actor, hold) ?? hold, round) : [];
+      if (!outside && world.cycle?.broke) {
+        if (onRamp(actor)) setPath(world, actor, toHold());
+        break;
+      }
+      let partial: Point[] = [];
+      let tries = 0;
+      let crossed = 0;
+      let found = false;
+      for (const spot of ground) {
+        if (!free(spot)) continue;
+        const path = wayTo(world, actor, spot, round);
+        if (outside && path.some(onRamp)) {
+          if (++crossed === GUARD_TRIES) break;
+          continue;
+        }
+        const end = path.at(-1);
+        if (end && isGround(end) && free(end)) {
+          setPath(world, actor, path);
+          found = true;
+          break;
+        }
+        if (partial.length === 0 && end && !isGround(end) && !onRamp(end)) partial = path;
+        if (++tries === GUARD_TRIES) break;
+      }
+      if (found) break;
+      if (partial.length > 0) {
+        setPath(world, actor, partial);
+        break;
+      }
+      // With no free ground left, or the nearest only over the ramp, it goes
+      // home to the hold.
+      if (tries === 0 && !onDeck(world, actor.x, actor.y)) setPath(world, actor, toHold());
       break;
     }
     case "man": {

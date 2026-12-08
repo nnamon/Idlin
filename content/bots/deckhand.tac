@@ -55,24 +55,27 @@ when aboard and boarder_in_reach as "strike a boarder" ->
   set dodged = 0; attack(boarder_x, boarder_y)
 when aboard and boarder_distance == 0 as "step back from a boarder" ->
   step_to(boarder_x, boarder_y)
+when ramp_phase == 1 and ramp == guard and heard < 12000 as "guard the ramp" ->
+  guard_ramp
 # It goes home by its margin, or sooner when the horde's black comes within 9
 # steps. From the sighting a citizen whose chatter is away (nothing typed in
 # 20 minutes, docs/chat.md) goes home and stays aboard (docs/slice.md,
 # section 5).
 # A walk home that got nowhere with a monster in reach: one blocks the way,
 # and out on a landing nobody passes beside it.
-when (lift_eta < margin * 10 + way_home or horde_distance < 9 or
+when (ramp_phase > 0 or lift_eta < margin * 10 + way_home or horde_distance < 9 or
   heard >= 12000 and lift_eta < 9999) and stalled > 0 and
   (threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach) as "cut a way home" ->
   set dodged = 0; attack(threat_x, threat_y)
 # Home and on the deck, it takes its place aboard (docs/tactics.md, `man`).
-when (lift_eta < margin * 10 + way_home or horde_distance < 9 or
+when (ramp_phase > 0 or lift_eta < margin * 10 + way_home or horde_distance < 9 or
   heard >= 12000 and lift_eta < 9999) and aboard as "home for the march" -> man
 # Away citizens reassess each step on the way back as packs and the front move.
 when heard >= 12000 and lift_eta < 9999 as "head home" -> step_to(hold)
-when lift_eta < margin * 10 + way_home or horde_distance < 9 as "turn back" -> walk_to(hold)
+when ramp_phase > 0 or lift_eta < margin * 10 + way_home or horde_distance < 9 as "turn back" ->
+  walk_to(hold)
 when stance == careful and threat_distance <= 4 as "keep clear" -> flee(threat_x, threat_y)
 when boarder_distance == 9999 and (threat_distance <= weapon_reach or
   weapon_reach < 4 and threat_distance < 9999 and

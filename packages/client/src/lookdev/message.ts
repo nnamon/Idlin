@@ -40,7 +40,6 @@ import {
   levelFor,
   type Message,
   mending,
-  NEVER,
   onLine,
   type PackState,
   SIGHTING,
@@ -50,6 +49,7 @@ import {
   stepTicks,
   type Terrain,
   TICKS_PER_SECOND,
+  takenAt,
   terrainOf,
   WORK_TRIES,
   type WorkSite,
@@ -308,6 +308,8 @@ export class MessageFeed implements Feed {
   worked: number[] = [];
   private sites: readonly WorkSite[] = [];
   private world: World | null = null;
+  ramp: Message["ramp"];
+  private tally: Message["tally"];
   /** When the last message came, on the viewer's clock in seconds. */
   private arrived = 0;
   /** Each actor's act as of the last message, and since when. */
@@ -395,6 +397,8 @@ export class MessageFeed implements Feed {
     const here = corner(world.atlas);
     const was = before ? corner(before.atlas) : here;
     const cycle = world.cycle;
+    this.ramp = message.ramp;
+    this.tally = message.tally;
     this.sites = world.plate && cycle ? workSites(landingFor(cycle.city, cycle.landing)) : [];
     const opened = new Set(world.plate?.opened);
     this.worked = this.sites.map((site) => Number(site.kind === "chest" && opened.has(site.chest)));
@@ -493,12 +497,12 @@ export class MessageFeed implements Feed {
         const x = a.x - was.x + 0.5;
         const y = a.y - was.y + 0.5;
         const kind = drawnAs(before, a);
-        if (landing && front) {
+        if (landing && front && !a.siege) {
           const lx = a.x + landing.city.x;
           const ly = a.y + landing.city.y;
           if (lx >= 0 && ly >= 0 && lx < front.width && ly < front.height) {
-            const taken = front.taken[ly * front.width + lx] as number;
-            if (taken !== NEVER && taken <= tick) {
+            const broke = cycle?.broke ? cycle.broke - cycle.start : 0;
+            if (takenAt(front, ly * front.width + lx, broke) <= tick) {
               if (a.hp > 0) this.drowned.push({ id: a.id, kind, x, y });
               continue;
             }
@@ -534,6 +538,14 @@ export class MessageFeed implements Feed {
         this.line = this.lastOrdinaryLine;
         this.raidLine = false;
       }
+    }
+    for (const id of message.boarded ?? []) {
+      const actor = byId.get(id);
+      if (actor)
+        this.wait(
+          { who: actor.name, rgb: this.lookOf(actor).cloak, what: "aboard", whatRgb: LABEL_INK },
+          false,
+        );
     }
     // A citizen struck down since the last message waits for the log.
     if (next)
@@ -1155,19 +1167,25 @@ export class MessageFeed implements Feed {
     return this.line;
   }
 
-  /** The lift's losses take turns in the log for twenty seconds. */
+  /** The lift's tally takes turns in the log for twenty seconds. */
   liftLog(t: number): LogLine | null {
-    const losses = this.world?.actors.filter((a) => a.winch?.loss !== undefined) ?? [];
-    const at = losses[0]?.winch?.at;
-    if (at === undefined) return null;
-    const elapsed = t / TICK - at;
+    const tally = this.tally;
+    if (!tally) return null;
+    const elapsed = t / TICK - tally.at;
     if (elapsed < 0 || elapsed >= LIFT_TALLY) return null;
-    const actor = losses[Math.floor((elapsed * losses.length) / LIFT_TALLY)];
-    if (!actor?.winch?.loss) return null;
+    const line = tally.lines[Math.floor((elapsed * tally.lines.length) / LIFT_TALLY)];
+    const actor = this.world?.actors.find((a) => a.id === line?.actor);
+    if (!actor || !line) return null;
+    const labels = {
+      brought: "brought home",
+      ore: "ore",
+      revived: "revived",
+      kills: "siege kills",
+    };
     return {
       who: actor.name,
       rgb: this.lookOf(actor).cloak,
-      what: actor.winch.loss,
+      what: "item" in line ? line.item : `${line.count} ${labels[line.kind]}`,
       whatRgb: LABEL_INK,
     };
   }

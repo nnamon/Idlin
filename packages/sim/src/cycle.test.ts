@@ -893,7 +893,7 @@ describe("the walk home at the default margin", () => {
   // citizen as it turns back. It cuts through, or the front gets there first.
   const DECKHAND = botSources().deckhand as string;
   const CUT =
-    /when \(lift_eta[^"]*stalled > 0[^"]*"cut a way home" ->\n {2}[^\n]*attack\(threat_x, threat_y\)\n/;
+    /when [^"]*stalled > 0[^"]*"cut a way home" ->\n {2}[^\n]*attack\(threat_x, threat_y\)\n/;
   const walledIn = (deckhand: string) => {
     const programs = {
       ...CONTENT,

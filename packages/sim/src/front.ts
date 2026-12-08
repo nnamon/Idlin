@@ -17,10 +17,10 @@
 // covers. What the black does to the world (the monsters, drops and dens it
 // takes, the life it costs) is ordinary state.
 
-import { MARCH, MARCH_TICKS, SIGHTING } from "./cycle.ts";
+import { LIFT_TICKS, MARCH, MARCH_TICKS, SIGHTING } from "./cycle.ts";
 import { type CitySize, type Landing, RIM, STRIP } from "./landing.ts";
 import { plateGround } from "./laying.ts";
-import { NEIGHBOURS, type Point } from "./map.ts";
+import { NEIGHBOURS, type Point, TERRAINS } from "./map.ts";
 import { landingOf } from "./packs.ts";
 import { ADVENTURER, kindOf, mending, type World } from "./world.ts";
 
@@ -53,6 +53,8 @@ export interface Front {
   readonly march: number;
   /** The tick the black takes each tile, row by row; NEVER for ground it does not take. */
   readonly taken: Uint16Array;
+  /** Ticks since the break for the strip and yard. NEVER where the advance does not reach. */
+  readonly advance: Uint16Array;
   /** Whether each tile is out on the landing: more than STRIP steps from the yard, counted over every tile. */
   readonly out: Uint8Array;
 }
@@ -199,20 +201,74 @@ export function frontOf(landing: Landing, march: number = MARCH): Front {
   // Ground the march's walk does not reach from the black is taken as the front reaches the bubble.
   for (let i = 0; i < N; i++)
     if (gather[i] !== -1 && taken[i] === NEVER) taken[i] = march + MARCH_TICKS;
-  const front: Front = { width: W, height: H, march, taken, out };
+  const front: Front = {
+    width: W,
+    height: H,
+    march,
+    taken,
+    advance: breakAdvance(landing, out, taken),
+    out,
+  };
   byMarch.set(march, front);
   return front;
+}
+
+/** The march's walk rule from its old edge to the hull, over the strip and yard. */
+function breakAdvance(landing: Landing, out: Uint8Array, taken: Uint16Array): Uint16Array {
+  const { width: W, height: H } = landing;
+  const { open } = plateGround(landing);
+  const camp = TERRAINS.indexOf("camp");
+  const isYard = (i: number): boolean => open[i] === true && out[i] === 0;
+  const edge: number[] = [];
+  const hull: number[] = [];
+  const neighbours = (i: number): number[] => {
+    const x = i % W;
+    const y = (i - x) / W;
+    return NEIGHBOURS.flatMap(([dx, dy]) => {
+      const nx = x + dx;
+      const ny = y + dy;
+      return nx >= 0 && ny >= 0 && nx < W && ny < H ? [ny * W + nx] : [];
+    });
+  };
+  for (let i = 0; i < W * H; i++) {
+    if (taken[i] !== NEVER && neighbours(i).some(isYard)) edge.push(i);
+    if (isYard(i) && neighbours(i).some((j) => landing.tiles[j] === camp)) hull.push(i);
+  }
+  const fromBlack = walk(W, H, isYard, edge);
+  const toHull = walk(W, H, isYard, hull).dist;
+  const at = new Uint16Array(W * H).fill(NEVER);
+  for (const i of fromBlack.order) {
+    const h = fromBlack.dist[i] as number;
+    if (h === 0) continue;
+    const d = Math.max(0, toHull[i] as number);
+    let back = LIFT_TICKS;
+    for (const j of neighbours(i)) {
+      if (fromBlack.dist[j] !== h - 1) continue;
+      back = Math.min(back, h === 1 ? 0 : (at[j] as number));
+    }
+    at[i] = Math.max(Math.ceil((LIFT_TICKS * h) / (h + d)), back);
+  }
+  for (let i = 0; i < at.length; i++) if (isYard(i) && at[i] === NEVER) at[i] = LIFT_TICKS;
+  return at;
+}
+
+/** When the black takes a tile, measured from the start of the cycle. */
+export function takenAt(front: Front, tile: number, broke: number): number {
+  const taken = front.taken[tile] as number;
+  if (taken !== NEVER) return taken;
+  const advance = front.advance[tile] as number;
+  return broke > 0 && advance !== NEVER ? broke + advance : Number.POSITIVE_INFINITY;
 }
 
 /**
  * For each tile and each d from 0 to HORDE_SIGHT, the first tick the black
  * holds a tile within d steps of it in a straight grid line: `near[d * N + i]`.
  */
-const nears = new WeakMap<Front, Uint16Array>();
-function nearOf(front: Front): Uint16Array {
-  const known = nears.get(front);
+const nears = new WeakMap<Uint16Array, Uint16Array>();
+function nearOf(front: Front, taken: Uint16Array): Uint16Array {
+  const known = nears.get(taken);
   if (known) return known;
-  const { width: W, height: H, taken } = front;
+  const { width: W, height: H } = front;
   const N = W * H;
   const near = new Uint16Array(N * (HORDE_SIGHT + 1));
   near.set(taken, 0);
@@ -230,7 +286,7 @@ function nearOf(front: Front): Uint16Array {
         near[to + i] = m;
       }
   }
-  nears.set(front, near);
+  nears.set(taken, near);
   return near;
 }
 
@@ -305,7 +361,7 @@ function cutOf(front: Front, open: readonly boolean[], pace: number): Int32Array
  */
 export function cutOff(world: World, p: Point, pace: number): number | null {
   const on = onFront(world);
-  if (!on) return null;
+  if (!on || on.broke > 0) return null;
   const { front, ox, oy } = on;
   const lx = p.x + ox;
   const ly = p.y + oy;
@@ -337,15 +393,14 @@ export function blackBy(world: World, x: number, y: number, by: number): boolean
 export function blackClock(world: World): ((x: number, y: number) => number) | null {
   const on = onFront(world);
   if (!on) return null;
-  const { front, ox, oy } = on;
-  const { width: W, height: H, taken } = front;
+  const { front, ox, oy, broke } = on;
+  const { width: W, height: H } = front;
   const start = (world.cycle as NonNullable<World["cycle"]>).start;
   return (x, y) => {
     const lx = x + ox;
     const ly = y + oy;
     if (lx < 0 || ly < 0 || lx >= W || ly >= H) return Number.POSITIVE_INFINITY;
-    const t = taken[ly * W + lx] as number;
-    return t === NEVER ? Number.POSITIVE_INFINITY : start + t;
+    return start + takenAt(front, ly * W + lx, broke);
   };
 }
 
@@ -376,14 +431,22 @@ export function keepsOff(
 }
 
 /** The world's front and where its landing sits, from the sighting until lift-off; null otherwise. */
-function onFront(world: World): { front: Front; ox: number; oy: number; t: number } | null {
+function onFront(
+  world: World,
+): { front: Front; ox: number; oy: number; t: number; broke: number } | null {
   const { cycle } = world;
   if (!cycle) return null;
   const t = world.tick - cycle.start;
   if (t < SIGHTING) return null;
   const on = landingOf(world);
   if (!on) return null;
-  return { front: frontOf(on.landing, MARCH), ox: on.ox, oy: on.oy, t };
+  return {
+    front: frontOf(on.landing, MARCH),
+    ox: on.ox,
+    oy: on.oy,
+    t,
+    broke: cycle.broke === 0 ? 0 : cycle.broke - cycle.start,
+  };
 }
 
 /** Whether the black holds world tile (x, y) now. */
@@ -397,11 +460,11 @@ const heldAt = (on: NonNullable<ReturnType<typeof onFront>>, x: number, y: numbe
 
 /** How many ticks the black has held world tile (x, y), 0 on the tick it takes it; -1 while it does not. */
 function heldFor(on: NonNullable<ReturnType<typeof onFront>>, x: number, y: number): number {
-  const { front, ox, oy, t } = on;
+  const { front, ox, oy, t, broke } = on;
   const lx = x + ox;
   const ly = y + oy;
   if (lx < 0 || ly < 0 || lx >= front.width || ly >= front.height) return -1;
-  const taken = front.taken[ly * front.width + lx] as number;
+  const taken = takenAt(front, ly * front.width + lx, broke);
   return taken <= t ? t - taken : -1;
 }
 
@@ -418,7 +481,7 @@ export function blackNear(world: World, x: number, y: number): boolean {
 export function hordeDistance(world: World, p: Point): number {
   const on = onFront(world);
   if (!on) return NO_HORDE;
-  const { front, ox, oy, t } = on;
+  const { front, ox, oy, t, broke } = on;
   const lx = p.x + ox;
   const ly = p.y + oy;
   if (lx < 0 || ly < 0 || lx >= front.width || ly >= front.height) return NO_HORDE;
@@ -426,9 +489,14 @@ export function hordeDistance(world: World, p: Point): number {
   const i = ly * front.width + lx;
   // The front has come to the strip. On its safe side the siege and ramp
   // rules decide when to leave.
-  if (t >= MARCH + MARCH_TICKS && front.out[i] === 0) return NO_HORDE;
-  const near = nearOf(front);
-  for (let d = 0; d <= HORDE_SIGHT; d++) if ((near[d * N + i] as number) <= t) return d;
+  if (broke === 0 && t >= MARCH + MARCH_TICKS && front.out[i] === 0) return NO_HORDE;
+  const near = nearOf(front, front.taken);
+  const advance = broke > 0 ? nearOf(front, front.advance) : null;
+  for (let d = 0; d <= HORDE_SIGHT; d++) {
+    const tile = d * N + i;
+    if ((near[tile] as number) <= t || (advance && (advance[tile] as number) <= t - broke))
+      return d;
+  }
   return NO_HORDE;
 }
 
@@ -448,6 +516,7 @@ export function runFront(world: World): void {
   for (const actor of world.actors) {
     const held = heldFor(on, actor.x, actor.y);
     if (held < 0) continue;
+    if (actor.siege) continue;
     if (actor.kind !== ADVENTURER) {
       gone ??= new Set();
       gone.add(actor.id);

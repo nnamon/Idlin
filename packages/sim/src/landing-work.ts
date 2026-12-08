@@ -10,6 +10,7 @@ import { PACK_KINDS } from "./laying.ts";
 import { NEIGHBOURS, type Point } from "./map.ts";
 import { FIRST_LANDING_NODE, LANDING_NODE_NAMES } from "./nodes.ts";
 import { landingOf } from "./packs.ts";
+import { recordDug } from "./tally.ts";
 import { type Actor, ADVENTURER, armsOf, tooClose, type World, type WorldEvent } from "./world.ts";
 
 export const WORK_TRIES = 5;
@@ -175,7 +176,11 @@ export function continueWork(world: World, actor: Actor, events: WorldEvent[]): 
     const tries = (work?.[1] ?? 0) + 1;
     if (work) work[1] = tries;
     else actor.worked.push([index, tries]);
-    if (tries === WORK_TRIES) addToHaul(actor, reward(site, actor));
+    if (tries === WORK_TRIES) {
+      const got = reward(site, actor);
+      addToHaul(actor, got);
+      if (got.kind === "ore") recordDug(actor, got.count);
+    }
   }
   return true;
 }

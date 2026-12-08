@@ -130,6 +130,8 @@ describe("the system call table", () => {
       "84 down_distance sensor 0",
       "85 revive action 0",
       "86 way_node sensor 1",
+      "87 ramp_phase sensor 0",
+      "88 guard_ramp action 0",
     ]);
   });
 

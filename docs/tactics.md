@@ -296,6 +296,8 @@ and a program that names one does not compile.
 | `down_distance`      | sensor | 0     | Steps to a fallen citizen within aid range (9 tiles if undeclared), the flag first, else the nearest. 9999 with nobody to help.                                                                                                                                                                                                                                                                                                                                                      |
 | `revive`             | action | 0     | Go to clear footing beside the citizen found by down_distance. Kneel there for 40 ticks to get it up. A citizen on the edge of the black can be helped from a clear tile.                                                                                                                                                                                                                                                                                                            |
 | `way_node`           | sensor | 1     | Ticks the walk to the work tile node_distance(kind) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.                                                                                                                                                                                                                                                                                                                                              |
+| `ramp_phase`         | sensor | 0     | 1 from the siege to five seconds before lift-off, 2 for the last five seconds, 0 otherwise.                                                                                                                                                                                                                                                                                                                                                                                          |
+| `guard_ramp`         | action | 0     | Take free ground at the ramp's foot, or near it but clear of the way in, and strike enemies in reach. With no ground left, go aboard.                                                                                                                                                                                                                                                                                                                                                |
 
 <!-- end generated -->
 
@@ -481,7 +483,24 @@ can. In each stance,
 it turns back to the hold when `lift_eta < margin * 10 + way_home` or when
 the horde's black is within 9 steps (`horde_distance < 9`), and from the
 sighting (`lift_eta < 9999`) one whose chatter is away (`heard >= 12000`,
-20 minutes) heads home one step at a time and stays aboard. Its flag rules
+20 minutes) heads home one step at a time and stays aboard. During the
+siege and the first 25 seconds after the break, `ramp_phase` is 1. A
+Deckhand on `!guard` uses `guard_ramp` to take a place at the ramp's foot
+and strike enemies in reach. The first five guards take the row across the
+foot. The rest take free ground beside the ramp and out from it, up to six
+tiles from that row, leaving the three lanes straight out from the ramp
+open. Where the ramp is on a short side of the deck, the ground along the
+hull past the ramp's top row is not guard ground: guards there would come
+home in single file to the ramp's side and the last of them would miss the
+lift. A tile is meant for one guard; when two end up on one, one of them
+moves on as soon as it finds free ground it can reach. A guard gives up its
+tile three steps before the
+black takes it and moves to free ground nearer the foot by a walk that keeps
+off the ramp. With none it can reach that way, it goes aboard, and from the
+horn on a guard that is aboard stays there. In the final five seconds `ramp_phase` is 2
+and guards board too. From the horn, a citizen on the ramp that makes way
+for others keeps to the ramp and the deck. The sensor is 0 outside those beats. A living
+monster on the ramp stops citizens coming in from the ground. Its flag rules
 sit together under the ones that may hold an order. After loot it looks
 for a fallen citizen within `aid` tiles. `!aid 0` leaves rescue to others.
 `!home` takes it home and `!go <citizen>` keeps it beside that citizen.

@@ -1,0 +1,31 @@
+{
+  "version": 25,
+  "map": "ce2917974caa2746",
+  "programs": "811c9dc59747b28c",
+  "byProgram": {},
+  "kinds": "811c9dc59747b28c",
+  "hash": "a312591335cb76d6",
+  "state": {
+    "tick": 1,
+    "rng": { "a": -637087593, "b": 1788128680, "c": 1454038267, "d": 16 },
+    "nextActorId": 1,
+    "actors": [],
+    "marks": [],
+    "nodes": [],
+    "arrows": [],
+    "cycle": {
+      "city": 1,
+      "start": 0,
+      "count": 1,
+      "landing": { "seed": 792534090, "size": "large", "biome": "crags", "level": 1 },
+      "broke": 0
+    },
+    "plate": null,
+    "raid": null,
+    "holdSalvage": 0,
+    "drops": [],
+    "nextDrop": 1,
+    "loot": { "a": -517215127, "b": -647333352, "c": -750378569, "d": 13 },
+    "lost": []
+  }
+}
