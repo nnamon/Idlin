@@ -64,8 +64,10 @@ picture of the game, which the operator set.
 [docs/design.md](docs/design.md), [docs/slice.md](docs/slice.md) and
 [docs/art.md](docs/art.md) work it out in detail.
 
-- One streamer is one walking machine city on spider legs, drawn in a
-  hand-drawn adventure-map style. It is not an isometric projection.
+- One streamer is one walking machine city on spider legs, drawn as a
+  painted cutaway in one parallel cabinet projection on a fixed bearing.
+  It is not an isometric projection. Every citizen is one full figure at
+  one scale, aboard and ashore.
 - Every chatter is a citizen named by their chat username. There is no
   claiming, and no citizen is invented to fill the city.
 - Everyone is always on one screen.

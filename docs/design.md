@@ -47,9 +47,10 @@ have weight and the slog you go through is rewarding is key."
 
 One streamer is one city. Every citizen of it is on screen all the time, and
 the camera never cuts from one place to another. What changes is the zoom.
-In transit the frame is close on the city, drawn from above with its deck
-open so that everyone aboard shows. When the legs plant, the frame pulls
-back in one move and the land is drawn outward from the hull. The frame
+In transit the frame is close on the city, drawn with the hull on the
+camera's side cut away at deck level so that everyone aboard shows. When
+the legs plant, the frame pulls back in one move and the land is drawn
+outward from the hull. The frame
 holds the whole landing until the horde marches, and then closes in with it,
 keeping every citizen still out in frame. A small landing keeps the city
 large and is easy. A large one makes the city small and is hard, so a viewer can read
