@@ -2144,7 +2144,7 @@ export function landingScene(s: Stage): LandingScene {
       const ch = feed.chests.find((c) => Math.hypot(c.x - p.x, c.y - p.y) < 2);
       return ch ? clamp((t - ch.at) / 0.4) : 0;
     })
-      .map((it, k) => {
+      .map<Standing & { footing?: number; hullOrder?: number; citizenId?: number }>((it, k) => {
         const still = it.still;
         if (!still) return it;
         const draw = it.draw;
@@ -2154,9 +2154,10 @@ export function landingScene(s: Stage): LandingScene {
     if (s.siege) items.push(...s.siege.items(d, f, t));
     let hull: number[] = [];
     const city = s.city(t);
+    const hullDepth = s.land.city.y + 2.5 * (s.cityScale ?? 1);
     items.push({
       x: Number.NaN,
-      y: s.land.city.y + 2.5 * (s.cityScale ?? 1),
+      y: hullDepth,
       draw: () => {
         const drawn = drawTopCity(d, {
           ...city,
@@ -2173,9 +2174,18 @@ export function landingScene(s: Stage): LandingScene {
     const starts = new Map<number, number>();
     for (const o of m.out) {
       const plan = o.c;
+      // Use the same simulated footing as the ramp's height reaches zero at touchdown.
+      const footing = s.live ? o.body.y - o.body.z * UP : o.groundY;
+      // The hull can cover the far ramp. The near ramp stays in front of it all the
+      // way up to the deck, even where its projected footing is above the hull's sort row.
+      const behindHull = o.body.ramp ? city.rampSide < 0 : o.groundY < hullDepth;
+      const y = behindHull ? Math.min(footing, hullDepth) : Math.max(footing, hullDepth);
       items.push({
         x: o.groundX,
-        y: o.groundY,
+        y,
+        footing,
+        hullOrder: y === hullDepth ? (behindHull ? -1 : 1) : 0,
+        citizenId: o.i,
         draw: () => {
           starts.set(o.i, marks.length);
           const k = shown(o.body.x, o.body.y);
@@ -2189,7 +2199,7 @@ export function landingScene(s: Stage): LandingScene {
           if (raise && !o.pole?.foreground) drawRaised(d, s, f, o.art, o.x, o.y, raise, t);
           drawLiveCitizen(d, plan.look, o.art, o.x, o.y, f.size);
           d.strength = strength;
-          if (o.groundY < s.land.city.y + 2.5) behind.push(o.i);
+          if (behindHull) behind.push(o.i);
         },
       });
     }
@@ -2404,7 +2414,13 @@ export function landingScene(s: Stage): LandingScene {
       if (t < dt.t || t >= dt.t + 0.1) continue;
       items.push({ x: dt.x, y: dt.y, draw: () => drawDust(d, f.sx(dt.x), f.sy(dt.y), dt.seed) });
     }
-    items.sort((a, b) => a.y - b.y);
+    items.sort(
+      (a, b) =>
+        a.y - b.y ||
+        (a.hullOrder ?? 0) - (b.hullOrder ?? 0) ||
+        (a.footing ?? a.y) - (b.footing ?? b.y) ||
+        (a.citizenId ?? -1) - (b.citizenId ?? -1),
+    );
     for (const item of items) {
       item.draw();
       for (const box of item.covers?.() ?? []) marks.push({ kind: "body", box, ellipse: false });

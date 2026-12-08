@@ -796,7 +796,8 @@ export class MessageFeed implements Feed {
     let z = 0;
     // On the ramp, or stepping onto it or off it: out on the landing, drawn between its place on
     // the deck and its place on the ground by how far down it has come.
-    if (down > 0 && down < RAMP_STEPS) {
+    const ramp = down > 0 && down < RAMP_STEPS;
+    if (ramp) {
       if (act === ACT.aboard) act = a.moveTicksLeft > 0 ? ACT.walk : ACT.idle;
       const spot = this.deckSpot?.(x, y, t);
       if (spot) {
@@ -810,6 +811,7 @@ export class MessageFeed implements Feed {
       x: bx,
       y: by,
       z,
+      ...(ramp ? { ramp } : {}),
       face: Math.sign(a.x - a.fromX) || Math.sign(fx) || 1,
       act,
       since: Math.max(0, since),

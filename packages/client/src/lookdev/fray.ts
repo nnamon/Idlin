@@ -1541,6 +1541,8 @@ export interface BodyAt {
   x: number;
   y: number;
   z: number;
+  /** On the ramp or partway through a step onto or off it. */
+  ramp?: true;
   face: number;
   act: number;
   since: number;

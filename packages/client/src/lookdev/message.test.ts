@@ -15,6 +15,7 @@ import {
   kindOf,
   knocksOf,
   LEGS_PLANT,
+  landingFor,
   type Message,
   PACK_KINDS,
   readMessage,
@@ -26,19 +27,24 @@ import {
   viewerMessage,
   XP_TABLE,
 } from "@idlin/sim";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { familyBase, rollItem } from "../../../sim/src/items.ts";
 import { campMonsters, shippedPrograms } from "../../../sim/src/testing.ts";
 import { restingMonsterLook } from "./beasts.ts";
 import { NO_HAUL } from "./citizen-sheet.ts";
 import { Draw } from "./draw.ts";
 import { expeditionLanding } from "./expeditions.ts";
+import type { CitizenNow } from "./feed.ts";
+import { lookOf } from "./figure.ts";
 import { ACT, ALERT, AWAKE, BRUTE, HOUND, MITE, REST } from "./fray.ts";
 import { landingScene, MID_SIZES, type Stage } from "./landing.ts";
+import * as sheetFigure from "./live-citizen.ts";
 import { groundFigure } from "./live-citizen.ts";
 import { MessageFeed } from "./message.ts";
+import { siteLanding } from "./sitemap.ts";
 import { type Corners, type PlacedTag, TAG_STEP } from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
+import * as topCity from "./topcity.ts";
 
 const monsters = campMonsters();
 const programs = { ...shippedPrograms(), ...monsters.programs };
@@ -288,8 +294,11 @@ it("updates a citizen's coat and weapon drawing when its kit changes at the same
 });
 
 /** A live landing over the feed: the lookdev's map, the camera on the fight. */
-function liveStage(feed: MessageFeed, centre: readonly [number, number]): Stage {
-  const L = expeditionLanding();
+function liveStage(
+  feed: MessageFeed,
+  centre: readonly [number, number],
+  L: Stage["land"] = expeditionLanding(),
+): Stage {
   const corners: Corners = {
     left: 600,
     to: "lift-off",
@@ -313,7 +322,7 @@ function liveStage(feed: MessageFeed, centre: readonly [number, number]): Stage 
       walk: 0,
       settle: 1,
       ramp: 1,
-      rampSide: 1,
+      rampSide: L.rampSide,
       detail: 0,
       size: MID_SIZES.citizen,
       crew: [],
@@ -325,6 +334,145 @@ function liveStage(feed: MessageFeed, centre: readonly [number, number]): Stage 
 }
 
 describe("a landing drawn from the server's messages", () => {
+  it("paints fighters sharing a ramp step by footing in either feed order", () => {
+    const feed = new MessageFeed();
+    const stage = liveStage(feed, [0, 0]);
+    const x = Math.floor(stage.land.city.x) + 5.5;
+    const y = Math.floor(stage.land.city.y) + 3.5;
+    const fighter = (id: number, x: number, y: number, z: number): CitizenNow => ({
+      id,
+      look: lookOf(id),
+      weapon: "blade",
+      chest: false,
+      body: { x, y, z, ramp: true, face: 1, act: ACT.walk, since: 0, ink: 1, wake: 2 },
+    });
+    const citizens = vi.spyOn(feed, "citizens");
+    const paint = vi.spyOn(sheetFigure, "drawLiveCitizen");
+    try {
+      // The shared-tile spread puts citizen 3 higher in the picture even when its footing
+      // is nearer. At an exact tie, citizen 6 goes last because it has the higher ID.
+      const far = fighter(6, x, y, 0.5);
+      const cases = [
+        { near: fighter(3, x, y + 0.01, 0.5), expected: [6, 3] },
+        { near: fighter(3, x + 0.01, y, 0.49), expected: [6, 3] },
+        { near: fighter(3, x, y, 0.5), expected: [3, 6] },
+      ];
+      for (const { near, expected } of cases) {
+        const pair = [far, near];
+        for (const order of [pair, [...pair].reverse()]) {
+          citizens.mockReturnValue(order);
+          paint.mockClear();
+          landingScene(stage).draw(new Draw(recorder()), 0);
+          const bodies = paint.mock.calls.filter(([, , , , , , cover]) => !cover);
+          expect(bodies.map(([, look]) => look.id)).toEqual(expected);
+          const footY = (id: number) => bodies.find(([, look]) => look.id === id)?.[4] ?? NaN;
+          expect(footY(6)).toBeGreaterThan(footY(3));
+        }
+      }
+    } finally {
+      paint.mockRestore();
+      citizens.mockRestore();
+    }
+  });
+
+  it("paints a near-ramp fighter over the hull and a far-ramp fighter behind it", () => {
+    const feed = new MessageFeed();
+    const stage = liveStage(feed, [0, 0]);
+    const city = stage.city(0);
+    const citizens = vi.spyOn(feed, "citizens");
+    const paint = vi.spyOn(sheetFigure, "drawLiveCitizen");
+    const hull = vi.spyOn(topCity, "drawTopCity");
+    try {
+      for (const side of [1, -1] as const) {
+        citizens.mockReturnValue([
+          {
+            id: 3,
+            look: lookOf(3),
+            weapon: "blade",
+            chest: false,
+            body: {
+              x: stage.land.city.x + 0.5,
+              y: stage.land.city.y + side * 3,
+              z: 0.88,
+              ramp: true,
+              face: 1,
+              act: ACT.walk,
+              since: 0,
+              ink: 1,
+              wake: 2,
+            },
+          },
+        ]);
+        paint.mockClear();
+        hull.mockClear();
+        landingScene({ ...stage, city: () => ({ ...city, rampSide: side }) }).draw(
+          new Draw(recorder()),
+          0,
+        );
+        const body = paint.mock.calls.findIndex(([, , , , , , cover]) => !cover);
+        const bodyOrder = paint.mock.invocationCallOrder[body] ?? NaN;
+        const hullOrder = hull.mock.invocationCallOrder[0] ?? NaN;
+        expect(Math.sign(bodyOrder - hullOrder)).toBe(side);
+      }
+    } finally {
+      hull.mockRestore();
+      paint.mockRestore();
+      citizens.mockRestore();
+    }
+  });
+
+  it("keeps fighter order at touchdown on a shared tile until the simulated footings cross", () => {
+    const { world } = fight(1);
+    const cycle = world.cycle;
+    const [first, second] = world.actors.filter((a) => a.kind === "adventurer");
+    if (!cycle || !first || !second) throw new Error("no city or fighters");
+    const sim = landingFor(cycle.city, cycle.landing);
+    expect(sim.rampSide).toBe("north");
+    const land = siteLanding(sim);
+    const x = world.atlas.left + sim.ramp.x;
+    const y = world.atlas.top + sim.ramp.y - 1;
+    const onGround = { x, y, fromX: x, fromY: y, moveTicksLeft: 0, windup: 0, recover: 0 };
+    const walker = { ...first, ...onGround, id: 10, fromY: y + 1, moveTicksLeft: 1 };
+    const standing = { ...second, ...onGround, id: 5 };
+
+    const feed = new MessageFeed();
+    feed.deckSpot = () => [land.ramp[0], land.city.y - 2, 2.64];
+    const scene = landingScene(liveStage(feed, land.ramp, land));
+    const paint = vi.spyOn(sheetFigure, "drawLiveCitizen");
+    const send = (at: number) => {
+      world.tick++;
+      const message = readMessage(viewerMessage(world, []), null, programs, monsters.kinds);
+      message.world.actors = [{ ...walker }, { ...standing }];
+      feed.take(message, at);
+    };
+    const orderAt = (at: number) => {
+      paint.mockClear();
+      scene.draw(new Draw(recorder()), at);
+      return paint.mock.calls.filter(([, , , , , , cover]) => !cover).map(([, look]) => look.id);
+    };
+    try {
+      send(0);
+      const before = 0.099;
+      expect(feed.citizen(walker.id, before)?.body.ramp).toBe(true);
+      const approaching = orderAt(before);
+
+      walker.moveTicksLeft = 0;
+      send(0.1);
+      expect(feed.citizen(walker.id, 0.1)?.body).toMatchObject({ y: land.ramp[1] - 1, z: 0 });
+      expect(feed.citizen(walker.id, 0.1)?.body.ramp).toBeUndefined();
+      expect(orderAt(0.1)).toEqual(approaching);
+      expect(approaching).toEqual([5, 10]);
+
+      walker.fromY = y;
+      walker.y = y - 1;
+      walker.moveTicksLeft = stepTicks(world, walker);
+      send(0.2);
+      expect(orderAt(0.25)).toEqual([10, 5]);
+    } finally {
+      paint.mockRestore();
+    }
+  });
+
   it("keys everyone by actor id, letters each by its chat username, and draws the blows", () => {
     const { world, feed, messages, centre } = fight(60);
     const citizens = world.actors.filter((a) => a.kind === "adventurer");
