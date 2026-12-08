@@ -5,8 +5,8 @@
 import { rng } from "./geom.ts";
 import { HEIGHT, WIDTH } from "./surface.ts";
 
-/** `pale` is how strong the pale fibres are, 1 as the sheet has always had them. */
-export function makePaper(pale = 1): HTMLCanvasElement {
+/** `pale` is the pale fibres' contrast relative to the original stock. */
+export function makePaper(pale = 0.5): HTMLCanvasElement {
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
@@ -87,11 +87,17 @@ export function makePaper(pale = 1): HTMLCanvasElement {
           : HEIGHT - random() * 160
         : random() * HEIGHT;
     const r = 3 + random() * 8;
-    ctx.fillStyle = `rgba(150,96,50,${0.04 + random() * 0.07})`;
+    const alpha = 0.04 + random() * 0.07;
+    const ry = Math.max(3, r * (0.6 + random() * 0.5));
+    const turn = random() * 3;
+    const centre = random() < 0.4;
+    // Thin the spots in place, so the random sequence for the edges stays the same.
+    if (i % 2 !== 0) continue;
+    ctx.fillStyle = `rgba(150,96,50,${alpha})`;
     ctx.beginPath();
-    ctx.ellipse(x, y, r, r * (0.6 + random() * 0.5), random() * 3, 0, Math.PI * 2);
+    ctx.ellipse(x, y, r, ry, turn, 0, Math.PI * 2);
     ctx.fill();
-    if (random() < 0.4) {
+    if (centre && r * 0.35 >= 3) {
       ctx.fillStyle = "rgba(130,80,40,0.08)";
       ctx.beginPath();
       ctx.arc(x + 1, y, r * 0.35, 0, Math.PI * 2);

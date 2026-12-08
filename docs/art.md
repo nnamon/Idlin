@@ -123,9 +123,9 @@ Five weights, and nothing in between.
   back or a blade should bend, and nothing that follows the tile grid in
   steps.
 
-The shared pen still applies the old pressure and wander to rails and
-seams. Closed curves overrun their starts, and seam ends can pass their
-joints. The ruled paper edge still wanders. These changes are on #680.
+The city uses registered pen strokes. Its rails and seams meet their
+joints at full width, and its closed curves share their points with the
+wash. The paper frame uses straight rules.
 
 ### Fills
 
@@ -167,10 +167,6 @@ Three, and no others.
   ink. Secondary grass is 25–35% ink. Put grass at banks, ridge feet and
   disturbed sites, with the quiet stretches of section 4 between them.
   Keep orange flecks off ordinary ground so loot keeps its colour read.
-
-The city still uses displaced washes, hatch across panels and broad hatch
-under the hull. The paper still uses the stronger fibres and more foxing
-seen in the audit. Those changes are on #680.
 
 ### Composed drawings
 
@@ -324,8 +320,7 @@ Night is drawn in masses. It is not the day drawing with its colours swapped.
 - Lamplight is a wash laid in three flat steps with visible edges, like three
   passes of a brush, warm at the centre. Inside the first step the day colours
   show. Draw the source and clip the wash to what it lights. A wall stops
-  the wash. Some city lamps still cast round washes across the deck or wall
-  without that clipping (#680).
+  the wash.
 - A halo belongs to a light or a mark with a rule of its own, such as a
   lettering knockout (section 11). Leave intact objects free of cracks.
 - The city's lantern is the one large light. A citizen's carried light

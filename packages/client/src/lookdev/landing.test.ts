@@ -67,6 +67,7 @@ import {
 } from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
 import {
+  drawTopCity,
   footAt,
   LEGS,
   lanternAt,
@@ -1373,6 +1374,64 @@ describe("an elite's sail", () => {
     expect(length / tall).toBeGreaterThanOrEqual(2.5);
     expect(s.ribs.length / 4).toBeGreaterThanOrEqual(4);
     expect(s.ribs.length / 4).toBeLessThanOrEqual(6);
+  });
+});
+
+describe("the city's lamps", () => {
+  it("fades each wash with its fixture as the camera pulls back", () => {
+    class LampDraw extends Draw {
+      readonly washes: number[] = [];
+      firebox = -1;
+      bunk = -1;
+      chart = -1;
+
+      override wash(...args: Parameters<Draw["wash"]>): void {
+        if (args[1] === 0xf3d9a0) this.washes.push(this.strength);
+        super.wash(...args);
+      }
+
+      override dot(...args: Parameters<Draw["dot"]>): void {
+        if (args[3] === 0xe0702c) this.firebox = this.strength;
+        super.dot(...args);
+      }
+
+      override body(...args: Parameters<Draw["body"]>): void {
+        if (args[1]?.seed === 870) this.bunk = this.strength;
+        if (args[1]?.seed === 904) this.chart = this.strength;
+        super.body(...args);
+      }
+    }
+
+    for (const detail of [1, 0.5, 0]) {
+      const d = new LampDraw(recorder());
+      drawTopCity(d, {
+        ox: 0,
+        oy: 0,
+        T: 35,
+        t: 0,
+        gait: 0,
+        walk: 0,
+        settle: 1,
+        ramp: 1,
+        rampSide: 1,
+        detail,
+        size: 40,
+        crew: [],
+        lantern: 0,
+      });
+      expect(d.firebox).toBeGreaterThanOrEqual(0);
+      expect(d.bunk).toBe(d.firebox);
+      expect(d.chart).toBe(d.firebox);
+      expect(d.washes).toEqual(
+        // Engine, forge, galley and bunk floors, then forge wall, chart wall and table.
+        [d.firebox, 1, 1, d.bunk, 1, d.chart, d.chart].flatMap((strength) => [
+          strength,
+          strength,
+          strength,
+        ]),
+      );
+      if (detail === 0) expect(d.firebox).toBe(0);
+    }
   });
 });
 

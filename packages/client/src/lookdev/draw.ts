@@ -1,8 +1,6 @@
 // The one pen (docs/art.md, section 2). Everything in the look-development
-// scenes is laid through this: pressure strokes at four weights, washes that
-// sit off their outlines with a pooled edge, spot black, and hatching that
-// falls one way across the plate. Widths are in frame pixels whatever the
-// drawing's scale, so a thing drawn smaller keeps its line.
+// scenes is laid through this: ink ribbons, washes, spot black and hatching.
+// Widths are in frame pixels, so a thing drawn smaller keeps its line.
 
 import { area2, clamp, type Flat, hash, len, mix, noise1, smooth, spline } from "./geom.ts";
 import { type Face, measure, type Surface } from "./surface.ts";
@@ -71,6 +69,7 @@ export class Draw {
   ground = PAPER;
   /** How far a wash sits down and right of its outline: less on a small drawing. */
   offset = OFFSET;
+  private registeredInk = false;
   /** The halo's reach for the lettering being set, in pixels; 0 for a twelfth of its size. */
   private haloReach = 0;
   private haloSolid = false;
@@ -98,6 +97,17 @@ export class Draw {
 
   get surface(): Surface {
     return this.out;
+  }
+
+  /** Use exact joints and registered washes for a mechanical drawing. */
+  registered<T>(paint: () => T, enabled = true): T {
+    const was = this.registeredInk;
+    this.registeredInk = enabled;
+    try {
+      return paint();
+    } finally {
+      this.registeredInk = was;
+    }
   }
 
   /**
@@ -216,7 +226,6 @@ export class Draw {
     seed: number,
     rgb: number,
     alpha: number,
-    even = false,
   ): void {
     if (n < 2) return;
     // How far down the stroke each station is.
@@ -258,9 +267,7 @@ export class Draw {
       ty /= tl;
       const run = runs[i] as number;
       const u = run / length;
-      const press = even
-        ? 1
-        : (0.4 + 0.6 * smooth(0, enter, u)) * (0.16 + 0.84 * smooth(1, 1 - leave, u));
+      const press = (0.4 + 0.6 * smooth(0, enter, u)) * (0.16 + 0.84 * smooth(1, 1 - leave, u));
       const half = (w * press * (1 + 0.16 * noise1(run / swell, seed + 7))) / 2;
       const off = wander * noise1(run / drift, seed);
       const cx = x - ty * off;
@@ -271,6 +278,64 @@ export class Draw {
       rib[i * 4 + 3] = cy - tx * half;
     }
     this.surface.strip(rib, n, rgb, strength);
+  }
+
+  /** A ribbon with butt ends and joined corners. A closed ribbon meets its first station once. */
+  private jointed(
+    p: number[],
+    n: number,
+    weight: number,
+    alpha: number,
+    closed: boolean,
+    organic = false,
+  ): void {
+    if (n < 2) return;
+    const count = n + Number(closed);
+    if (this.ribs.length < count * 4) this.ribs = new Float64Array(count * 8);
+    const rib = this.ribs;
+    const half = Math.max(weight, 1.15) / 2;
+    let length = 0;
+    const step = (i: number): number =>
+      len(
+        (p[i * 2] as number) - (p[i * 2 - 2] as number),
+        (p[i * 2 + 1] as number) - (p[i * 2 - 1] as number),
+      );
+    if (organic && !closed) for (let i = 1; i < n; i++) length += step(i);
+    let run = 0;
+    for (let i = 0; i < n; i++) {
+      const prev = ((i + n - 1) % n) * 2;
+      const next = ((i + 1) % n) * 2;
+      const x = p[i * 2] as number;
+      const y = p[i * 2 + 1] as number;
+      const ax = x - (p[prev] as number);
+      const ay = y - (p[prev + 1] as number);
+      const bx = (p[next] as number) - x;
+      const by = (p[next + 1] as number) - y;
+      const a = len(ax, ay);
+      const b = len(bx, by);
+      let nx: number;
+      let ny: number;
+      if ((!closed && i === 0) || !a) {
+        nx = -by / (b || 1);
+        ny = bx / (b || 1);
+      } else if ((!closed && i === n - 1) || !b) {
+        nx = -ay / a;
+        ny = ax / a;
+      } else {
+        // Limit the miter at tight corners.
+        const miter = 1 / Math.max(0.5, 1 + (ax * bx + ay * by) / (a * b));
+        nx = (-ay / a - by / b) * miter;
+        ny = (ax / a + bx / b) * miter;
+      }
+      if (length >= 24 && i > 0) run += a;
+      const width = length >= 24 ? half * (1 - 0.84 * smooth(0.85, 1, run / length)) : half;
+      rib[i * 4] = x + nx * width;
+      rib[i * 4 + 1] = y + ny * width;
+      rib[i * 4 + 2] = x - nx * width;
+      rib[i * 4 + 3] = y - ny * width;
+    }
+    if (closed) rib.copyWithin(n * 4, 0, 4);
+    this.surface.strip(rib, count, this.ink, alpha * this.strength * Math.min(1, weight / 1.15));
   }
 
   /** Resamples a screen polyline so a stroke along it has room to wander. */
@@ -299,6 +364,10 @@ export class Draw {
     p[1] = this.sy(x0, y0);
     p[2] = this.sx(x1, y1);
     p[3] = this.sy(x1, y1);
+    if (this.registeredInk) {
+      this.jointed(p, 2, weight, alpha, false);
+      return;
+    }
     const n = this.densify(p, 2, clamp(weight * 3, 5, 12), this.track);
     this.lay(this.track, n, weight, seed || hash(x0 * 7 + x1, y0 * 5 + y1) * 9999, this.ink, alpha);
   }
@@ -306,6 +375,11 @@ export class Draw {
   /** A stroke through the points with its corners kept, each side a stroke of its own. */
   path(pts: Flat, weight = FORM, seed = 0, closed = false, alpha = 1): void {
     const n = pts.length / 2;
+    if (this.registeredInk) {
+      this.toScreen(pts, n, this.screen);
+      this.jointed(this.screen, n, weight, alpha, closed);
+      return;
+    }
     const sides = closed ? n : n - 1;
     for (let i = 0; i < sides; i++) {
       const j = (i + 1) % n;
@@ -322,12 +396,21 @@ export class Draw {
   }
 
   /** A stroke along a smooth curve through the points. A closed one overruns its start a little. */
-  curve(pts: Flat, weight = FORM, seed = 1, closed = false, alpha = 1): void {
+  curve(pts: Flat, weight = FORM, seed = 1, closed = false, alpha = 1, organic = false): void {
+    if (this.registeredInk && closed) {
+      const count = this.outline(pts, true);
+      this.jointed(this.dense, count, weight, alpha, true);
+      return;
+    }
     const n = pts.length / 2;
     this.toScreen(pts, n, this.screen);
-    const step = clamp(weight * 3, 4, 11);
+    const step = organic ? 4 : clamp(weight * 3, 4, 11);
     const p = this.track;
     let count = spline(this.screen, n, step, closed, p, 0);
+    if (this.registeredInk) {
+      this.jointed(p, count, weight, alpha, false, organic);
+      return;
+    }
     if (closed && count > 3) {
       p[count * 2] = p[0] as number;
       p[count * 2 + 1] = p[1] as number;
@@ -339,14 +422,13 @@ export class Draw {
   }
 
   /** A stroke of even width with no flick: a ruled line. */
-  rule(x0: number, y0: number, x1: number, y1: number, weight: number, seed = 3, alpha = 1): void {
+  rule(x0: number, y0: number, x1: number, y1: number, weight: number, _seed = 3, alpha = 1): void {
     const p = this.screen;
     p[0] = this.sx(x0, y0);
     p[1] = this.sy(x0, y0);
     p[2] = this.sx(x1, y1);
     p[3] = this.sy(x1, y1);
-    const n = this.densify(p, 2, 14, this.track);
-    this.lay(this.track, n, weight, seed, this.ink, alpha, true);
+    this.jointed(p, 2, weight, alpha, false);
   }
 
   /**
@@ -399,6 +481,10 @@ export class Draw {
    */
   wash(pts: Flat, rgb: number, alpha = 0.78, rounded = false): void {
     const n = this.outline(pts, rounded);
+    if (this.registeredInk) {
+      this.surface.poly(this.dense, n, rgb, alpha * this.strength, true);
+      return;
+    }
     this.washScreen(this.dense, n, rgb, alpha);
   }
 

@@ -89,15 +89,16 @@ export function stayLines(c: {
   ];
   const m1 = P(MAST_AT.x, 0, H + MAST_HIGH);
   const out: number[] = [];
-  for (const [x, y] of STAY_FEET) out.push(m1[0], m1[1] + 0.55 * c.T, ...P(x, y, H + 0.28));
+  for (const [x, y] of STAY_FEET)
+    out.push(m1[0], m1[1] + 0.55 * c.T, ...P(x, y * halfWidth(x) * 0.97, H + 0.28));
   return out;
 }
 
 const STAY_FEET = [
-  [-6.2, -2.8],
-  [3.8, -2.9],
-  [-6.2, 2.8],
-  [3.8, 2.9],
+  [-7.17, -1],
+  [6.45, -1],
+  [-6.2, 1],
+  [3.8, 1],
 ] as const;
 
 /** Half the hull's width at `x` along it. */
@@ -770,6 +771,48 @@ function legSeam(d: Draw, a: [number, number], b: [number, number]): void {
   d.fill(beam(a, b, half, half), d.ink);
 }
 
+/** Three steps of light, cut to the rectangular face receiving them. */
+function lampWash(
+  d: Draw,
+  [x, y]: readonly [number, number],
+  rx: number,
+  ry: number,
+  [left, top, right, bottom]: readonly [number, number, number, number],
+): void {
+  const edges = [
+    [0, left, 1],
+    [0, right, -1],
+    [1, top, 1],
+    [1, bottom, -1],
+  ] as const;
+  for (const [scale, alpha] of [
+    [1, 0.14],
+    [0.68, 0.21],
+    [0.36, 0.3],
+  ] as const) {
+    let points = d.round(x, y, rx * scale, ry * scale, 14);
+    for (const [axis, edge, sign] of edges) {
+      const clipped: number[] = [];
+      for (let i = 0; i < points.length; i += 2) {
+        const j = (i + 2) % points.length;
+        const a = points[i + axis] as number;
+        const b = points[j + axis] as number;
+        const here = (a - edge) * sign >= 0;
+        const next = (b - edge) * sign >= 0;
+        if (here) clipped.push(points[i] as number, points[i + 1] as number);
+        if (here !== next) {
+          const u = (edge - a) / (b - a);
+          const other = lerp(points[i + 1 - axis] as number, points[j + 1 - axis] as number, u);
+          if (axis === 0) clipped.push(edge, other);
+          else clipped.push(other, edge);
+        }
+      }
+      points = clipped;
+    }
+    if (points.length >= 6) d.wash(points, 0xf3d9a0, alpha);
+  }
+}
+
 function drawLegBeam(
   d: Draw,
   a: [number, number],
@@ -977,11 +1020,16 @@ export function legCovers(
 }
 
 export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
+  return d.registered(() => paintTopCity(d, c));
+}
+
+function paintTopCity(d: Draw, c: TopCity): CityDrawn {
   const { T, t } = c;
   const ride = hullRide(t, c.gait, c.walk, c.settle);
   const H = ride.belly + HULL_DEEP;
   const sway = ride.sway;
   const k = clamp(c.detail);
+  const fine = smooth(0.25, 0.8, k);
   const wide = c.wide === true;
   const mastHigh = wide ? WIDE_MAST : MAST_HIGH;
   const px = T / 30;
@@ -1027,7 +1075,27 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       ),
     );
   d.wash(shadow, SHADOW, 0.28, true);
-  d.hatch(shadow, 1, INK, 0.45, true);
+  // Short hatch under the lip. Leave the rest of the cast shadow a flat wash.
+  const shadowHatch = (depth: number): number[] => {
+    const inner: number[] = [];
+    const outer: number[] = [];
+    for (const [x, reach] of [
+      [-5.4, 0.25],
+      [-4.9, 1],
+      [3.8, 1],
+      [5.3, 0.25],
+    ] as const) {
+      const foot = P(x, halfWidth(x / 0.97) * 0.9, H - HULL_DEEP);
+      // Find the shadow's near edge directly below this point on the hull.
+      const castX = (x - 0.5 - H * 0.5) / 1.04;
+      const edge = P(x, halfWidth(castX) * 1.08 + 0.4 + H * 0.35, 0);
+      inner.push(...foot);
+      outer.unshift(foot[0], lerp(foot[1], edge[1], depth * reach));
+    }
+    return inner.concat(outer);
+  };
+  d.hatch(shadowHatch(1 / 3), 1, INK, 0.21);
+  d.hatch(shadowHatch(1 / 6), 1, INK, 0.19);
   const joints = LEGS.map((def, i) => legJoints(c, H, def, feet[i] as Foot));
   feet.forEach((f, i) => {
     const ground = P(f.x, f.y, 0);
@@ -1050,16 +1118,20 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     const [x, y] = NEAR_SIDE[i] as readonly [number, number];
     near.push(...P(x * 0.97, y * 0.9, H - HULL_DEEP));
   }
-  d.body(near, { smooth: false, wash: IRON, washAlpha: 0.9, weight: HEAVY, seed: 801 });
-  d.hatch(near, 2, INK, 0.6);
+  d.body(near, { smooth: false, wash: IRON, washAlpha: 0.9, weight: 0 });
   // Spot black where the plate turns under.
   const under: number[] = [];
   for (let i = NEAR_SIDE.length - 1; i >= 0; i--) {
     const [x, y] = NEAR_SIDE[i] as readonly [number, number];
     under.push(...P(x * 0.97, y * 0.9, H - HULL_DEEP));
   }
-  for (const [x, y] of NEAR_SIDE) under.push(...P(x * 0.975, y * 0.93, H - HULL_DEEP + 0.28));
-  d.fill(under, INK, 0.95);
+  const underEdge = NEAR_SIDE.flatMap(([x, y]) => P(x * 0.975, y * 0.93, H - HULL_DEEP + 0.28));
+  d.fill(under.concat(underEdge), INK, 0.95);
+  // The plate rolls into the underside here. Keep the broad face in wash.
+  const bevel = [...NEAR_SIDE]
+    .reverse()
+    .flatMap(([x, y]) => P(x * 0.982, y * 0.946, H - HULL_DEEP + 0.46));
+  d.hatch(bevel.concat(underEdge), 1, INK, 0.55);
   // The oxide strake under the rim, and rivets.
   const strake: number[] = [];
   for (const [x, y] of NEAR_SIDE) strake.push(...P(x, y, H));
@@ -1068,7 +1140,9 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     strake.push(...P(x * 0.995, y * 0.985, H - 0.3));
   }
   d.fill(strake, OXIDE, 0.9);
-  d.path(strake, FORM, 802, true);
+  d.path(strake.slice(NEAR_SIDE.length * 2 - 2).concat(strake.slice(0, 2)), FORM);
+  // The deck inks the upper edge, which it shares with the side.
+  d.path(near.slice(NEAR_SIDE.length * 2 - 2).concat(near.slice(0, 2)), HEAVY);
   d.strength = strength * smooth(0.15, 0.6, T / 66);
   for (let x = -6.6; x <= 6; x += 0.55) {
     const yy = halfWidth(x) * 0.97;
@@ -1095,8 +1169,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   // Plate seams down the side.
   for (let x = -5.6; x < 6; x += 1.8) {
     const yy = halfWidth(x);
-    const [ax, ay] = P(x, yy, H - 0.3);
-    const [bx, by] = P(x * 0.97, yy * 0.9, H - HULL_DEEP + 0.28);
+    const [ax, ay] = P(x * 0.995, yy * 0.985, H - 0.3);
+    const [bx, by] = P(x * 0.975, yy * 0.93, H - HULL_DEEP + 0.28);
     d.line(ax, ay, bx, by, FORM, 803 + Math.round(x * 3));
   }
   d.strength = strength;
@@ -1104,23 +1178,32 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   // ---- The deck: planking, the rim, then everything aboard sorted by its feet.
   const deck = poly(HULL, H);
   d.body(deck, { smooth: false, wash: TIMBER, washAlpha: 0.72, weight: HEAVY, seed: 803 });
-  const inner: number[] = [];
-  for (let i = 0; i < HULL.length; i += 2)
-    inner.push(...P((HULL[i] as number) * 0.96, (HULL[i + 1] as number) * 0.88, H));
-  d.path(inner, FORM, 804, true);
+  const inner = HULL.map((v, i) => v * (i % 2 === 0 ? 0.96 : 0.88));
+  d.path(poly(inner, H), FORM, 804, true);
   // Planks run along the hull, with butt joints staggered.
   d.strength = strength * 0.55;
-  for (let y = -2.55; y <= 2.56 && !wide; y += 0.42) {
-    const reach = Math.max(0, 7.2 - Math.abs(y) * 0.45);
-    let x0 = -reach;
-    while (x0 < reach) {
-      const len = 1.6 + hash(Math.round(y * 10), Math.round(x0 * 10), 9) * 2.2;
-      const x1 = Math.min(reach, x0 + len);
-      const [ax, ay] = P(x0, y, H);
-      const [bx, by] = P(x1 - 0.06, y, H);
-      if (Math.abs(y) < halfWidth((x0 + x1) / 2) - 0.12)
-        d.line(ax, ay, bx, by, HAIR, 805 + Math.round((y + x0) * 10));
-      x0 = x1;
+  if (!wide) {
+    let previous: readonly number[] = [];
+    for (let row = -6; row <= 6; row++) {
+      const y = row * 0.42;
+      const ends: number[] = [];
+      for (let i = 0; i < inner.length; i += 2) {
+        const j = (i + 2) % inner.length;
+        const a = inner[i + 1] as number;
+        const b = inner[j + 1] as number;
+        if (a > y !== b > y)
+          ends.push(lerp(inner[i] as number, inner[j] as number, (y - a) / (b - a)));
+      }
+      const left = Math.min(...ends);
+      const right = Math.max(...ends);
+      d.line(...P(left, y, H), ...P(right, y, H), HAIR);
+      if (previous.length === 2) {
+        const start = Math.max(left, previous[0] as number) + 0.5;
+        const end = Math.min(right, previous[1] as number) - 0.5;
+        for (let x = start + hash(row, 8) * 1.7; x < end; x += 2.6)
+          d.line(...P(x, (row - 1) * 0.42, H), ...P(x, y, H), HAIR);
+      }
+      previous = [left, right];
     }
   }
   d.strength = strength;
@@ -1155,29 +1238,16 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     floor(ROOMS.charts, LAND, 0.6);
     floor(ROOMS.wheel, shade(TIMBER, 0.12), 0.8);
   }
-  // Lamplight on the floors round the fires and the lamps, in three flat steps.
-  for (const [lx, ly, r] of wide
-    ? []
-    : ([
-        [-2.55, -2.1, 1.0],
-        [2.4, -1.9, 0.9],
-        [2.9, 1.65, 0.85],
-        [-5.0, 0.2, 0.9],
-        [-2.4, 1.4, 0.8],
-        [5.3, -0.6, 0.75],
-      ] as const)) {
-    const [cx, cy] = P(lx, ly, H);
-    for (const [k, a] of [
-      [1, 0.22],
-      [0.66, 0.26],
-      [0.36, 0.32],
-    ] as const)
-      d.wash(
-        d.round(cx, cy, r * k * T, r * k * BACK * T, 12, Math.round(lx * 7 + k * 10)).slice(),
-        0xf3d9a0,
-        a,
-        true,
-      );
+  if (!wide) {
+    for (const [[x0, y0, x1, y1], lx, ly, r, fade] of [
+      [ROOMS.engine, FIREBOX.x, FIREBOX.y, 0.85, fine],
+      [ROOMS.forge, ROOMS.forge[0] + 0.95, ROOMS.forge[1] + 0.35, 0.9, 1],
+      [ROOMS.galley, 2.2, -1.95, 0.65, 1],
+      [ROOMS.bunks, (ROOMS.bunks[0] + ROOMS.bunks[2]) / 2, ROOMS.bunks[1], 0.55, fine],
+    ] as const) {
+      d.strength = strength * fade;
+      lampWash(d, P(lx, ly, H), r * T, r * BACK * T, [...P(x0, y0, H), ...P(x1, y1, H)]);
+    }
   }
   // Brick in the forge, grating in the engine room: the floors differ as well as their washes.
   d.strength = strength * (0.35 + 0.4 * k) * (wide ? 0 : 1);
@@ -1216,9 +1286,9 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
             smooth: false,
             wash: TIMBER,
             washAlpha: 0.85,
-            weight: CONTOUR,
-            seed: key,
+            weight: 0,
           });
+          d.path([...bt, ...a, ...b, ...at], CONTOUR);
           d.hatch(
             [
               a[0],
@@ -1226,9 +1296,9 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
               b[0],
               b[1],
               at[0],
-              at[1] + (a[1] - bt[1]) * 0.55,
+              at[1] + (a[1] - bt[1]) * 0.78,
               bt[0],
-              bt[1] + (a[1] - bt[1]) * 0.55,
+              bt[1] + (a[1] - bt[1]) * 0.78,
             ],
             1,
             INK,
@@ -1249,9 +1319,9 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
             smooth: false,
             wash: shade(TIMBER, 0.2),
             washAlpha: 0.9,
-            weight: FORM,
-            seed: key + 7,
+            weight: 0,
           });
+          d.path(cap, FORM, key + 7, true);
           d.strength = strength * fine * 0.6;
           for (let u = 0.25; u < 1; u += 0.25)
             d.line(
@@ -1265,20 +1335,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
           d.strength = strength;
         }
         if (hung) hung();
-        // Side walls: low.
-        for (const x of [x0, x1]) {
-          const s0 = P(x, y0, H + 0.35);
-          const s1 = P(x, y1, H + 0.35);
-          const s2 = P(x, y1, H);
-          const s3 = P(x, y0, H);
-          solid([s0[0], s0[1], s1[0], s1[1], s2[0], s2[1], s3[0], s3[1]], {
-            smooth: false,
-            wash: shade(TIMBER, 0.15),
-            washAlpha: 0.8,
-            weight: FORM,
-            seed: key + (x === x0 ? 1 : 2),
-          });
-        }
+        // The side walls are edge-on in this projection.
+        for (const x of [x0, x1]) d.line(...P(x, y0, H + (open ? 0.35 : 0)), ...P(x, y1, H), FORM);
       },
     });
     items.push({
@@ -1298,8 +1356,6 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       },
     });
   };
-  const fine = smooth(0.25, 0.8, k);
-
   // The engine room: pipes and gauges on the far wall, the boiler and its stack, the flywheel.
   wall(ROOMS.engine, 810, () => {
     const [x0, y0, x1] = ROOMS.engine;
@@ -1335,7 +1391,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         ...P(-6.35, 0.05, H),
         ...P(-6.35, 0.05, top),
       ];
-      solid(body, { smooth: false, wash: BRASS, washAlpha: 0.85, weight: CONTOUR, seed: 822 });
+      solid(body, { smooth: false, wash: BRASS, washAlpha: 0.85, weight: 0 });
       const faceTop = [
         ...P(-6.35, -1.3, top),
         ...P(-4.45, -1.3, top),
@@ -1343,11 +1399,12 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         ...P(-6.35, 0.05, top),
       ];
       d.fill(faceTop, mix(BRASS, PAPER, 0.35), 0.9);
-      d.path(faceTop, FORM, 823, true);
+      d.path(body, CONTOUR, 822, true);
+      d.line(...P(-6.35, 0.05, top), ...P(-4.45, 0.05, top), FORM);
       d.hatch(
         [
-          ...P(-6.35, 0.05, top),
-          ...P(-4.45, 0.05, top),
+          ...P(-6.35, 0.05, H + 0.15),
+          ...P(-4.45, 0.05, H + 0.15),
           ...P(-4.45, 0.05, H),
           ...P(-6.35, 0.05, H),
         ],
@@ -1406,8 +1463,9 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
 
   // The forge: the hood over the hearth on the far wall, tongs and hammers hung, the anvil, the bellows.
   wall(ROOMS.forge, 840, () => {
-    const [x0, y0] = ROOMS.forge;
+    const [x0, y0, x1] = ROOMS.forge;
     const hx = x0 + 0.95;
+    lampWash(d, P(hx, y0, H + 0.2), 0.68 * T, 0.62 * T, [...P(x0, y0, H + wallH), ...P(x1, y0, H)]);
     const a = P(hx - 0.55, y0, H + wallH * 0.55);
     const b = P(hx + 0.55, y0, H + wallH * 0.55);
     const cc = P(hx + 0.22, y0, H + wallH + 0.55 * k + 0.15);
@@ -1419,7 +1477,19 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       weight: CONTOUR,
       seed: 841,
     });
-    d.hatch([a[0], a[1], b[0], b[1], cc[0], cc[1], dd[0], dd[1]], 2, INK, 0.55);
+    d.hatch(
+      [
+        ...a,
+        ...b,
+        lerp(b[0], cc[0], 0.18),
+        lerp(b[1], cc[1], 0.18),
+        lerp(a[0], dd[0], 0.18),
+        lerp(a[1], dd[1], 0.18),
+      ],
+      2,
+      INK,
+      0.55,
+    );
     // The hearth under it, glowing.
     const [gx, gy] = P(hx, y0 + 0.35, H + 0.2);
     d.body(d.round(gx, gy, 0.5 * T, 0.22 * T, 10), {
@@ -1454,7 +1524,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
           1,
           true,
         );
-        d.curve(flame, HAIR, 848 + f);
+        d.curve(flame, HAIR, 848 + f, false, 1, true);
       }
     d.strength = strength * fine;
     for (let i = 0; i < 3; i++) {
@@ -1582,7 +1652,6 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         });
       }
       const [lx, ly] = P((x0 + x1) / 2, y0, H + wallH * 0.7);
-      d.wash(d.round(lx, ly, 0.38 * T, 0.32 * T, 10, 3).slice(), LAMP, 0.45, true);
       d.body(d.round(lx, ly, 0.07 * T, 0.09 * T, 7), {
         wash: LAMP,
         washAlpha: 1,
@@ -1720,8 +1789,14 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   });
 
   // The chart room: a rack of rolled charts and a pinned map on the far wall, the table, a lamp swinging.
+  const chartSwing = Math.sin(t * 1.5) * 0.12 + sway;
+  const chartLampTop = P(2.9, 1.65, H + 1.2);
+  const chartLamp = [chartLampTop[0] + chartSwing * T, chartLampTop[1] + 0.35 * T] as const;
   wall(ROOMS.charts, 890, () => {
     const [x0, y0, x1] = ROOMS.charts;
+    d.strength = strength * fine;
+    lampWash(d, chartLamp, 0.54 * T, 0.49 * T, [...P(x0, y0, H + wallH), ...P(x1, y0, H)]);
+    d.strength = strength;
     const a = P(x0 + 0.25, y0, H + wallH * 0.2);
     const b = P(x0 + 1.25, y0, H + wallH * 0.2);
     const cc = P(x0 + 1.25, y0, H + wallH * 0.95);
@@ -1760,6 +1835,10 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       const mp = poly([2.15, 1.22, 3.55, 1.18, 3.6, 2.08, 2.2, 2.05], H + 0.31);
       d.body(mp, { smooth: false, wash: PAPER, washAlpha: 1, weight: HAIR, seed: 901 });
       d.strength = strength * fine;
+      lampWash(d, P(2.9 + chartSwing, 1.65, H + 0.31), 0.48 * T, 0.3 * T, [
+        ...P(2.2, 1.23, H + 0.31),
+        ...P(3.54, 2.04, H + 0.31),
+      ]);
       const [mx, my] = P(2.8, 1.6, H + 0.31);
       d.curve(
         [mx - 0.4 * T, my, mx - 0.1 * T, my - 0.15 * T, mx + 0.3 * T, my + 0.05 * T],
@@ -1768,11 +1847,8 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       );
       d.dot(mx + 0.3 * T, my + 0.05 * T, Math.max(1.3, 0.04 * T), BLOW);
       // The lamp over it, swinging on its chain.
-      const swing = Math.sin(t * 1.5) * 0.12 + sway;
-      const [hx, hy] = P(2.9, 1.65, H + 1.2);
-      const lx = hx + swing * T;
-      const ly = hy + 0.35 * T;
-      d.line(hx, hy, lx, ly, HAIR, 903);
+      const [lx, ly] = chartLamp;
+      d.line(...chartLampTop, lx, ly, HAIR, 903);
       d.body(d.round(lx, ly, 0.08 * T, 0.1 * T, 7), {
         wash: LAMP,
         washAlpha: 0.9,
@@ -2025,31 +2101,25 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
 
   // The rail: posts and a top rail round the deck; the far half now, the near half in front of everyone.
   const railHalf = (sign: 1 | -1): void => {
-    const pts: number[] = [];
-    const tops: number[] = [];
-    for (let i = 0; i <= 30; i++) {
-      const x = lerp(-7.3, 7.4, i / 30);
-      const y = sign * halfWidth(x) * 0.97;
-      pts.push(...P(x, y, H));
-      tops.push(...P(x, y, H + 0.28));
+    const railY = (x: number): number => sign * halfWidth(x) * 0.97;
+    const anchors = STAY_FEET.filter(([, side]) => side === sign).map(([x]) => x);
+    const posts = Array.from({ length: 16 }, (_, i) => lerp(-7.3, 7.4, i / 15)).filter((x) =>
+      anchors.every((anchor) => Math.abs(x - anchor) >= 0.11),
+    );
+    for (const x of [...posts, ...anchors]) {
+      const y = railY(x);
+      d.line(...P(x, y, H), ...P(x, y, H + 0.28), FORM);
     }
-    d.curve(tops, CONTOUR, sign > 0 ? 970 : 975);
-    for (let i = 0; i <= 30; i += 2) {
-      const b = [pts[i * 2] as number, pts[i * 2 + 1] as number];
-      const a = [tops[i * 2] as number, tops[i * 2 + 1] as number];
-      d.line(
-        b[0] as number,
-        b[1] as number,
-        a[0] as number,
-        a[1] as number,
-        FORM,
-        980 + i + (sign > 0 ? 40 : 0),
-      );
-    }
+    const corners = [-7.3, -7.2, -6.2, 3.8, 6.4, 7.4];
+    d.path(
+      corners.flatMap((x) => P(x, railY(x), H + 0.28)),
+      CONTOUR,
+    );
   };
   items.push({ y: -3.2, draw: () => railHalf(-1) });
 
   // Citizens aboard.
+  const raidCrew = c.raidCrew;
   const posed: { citizen: CityDrawn["aboard"][number]; art: LiveFigure; from: number }[] = [];
   for (const { member, x: fx, y: fy, hy, p, art, size } of crewDrawings(c, H)) {
     const sp = member.station;
@@ -2067,7 +2137,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
             weight: CONTOUR,
             seed: 990,
           });
-          if (c.raidCrew) c.raidCrew(d, member.look, p, fx, fy, size);
+          if (raidCrew) d.registered(() => raidCrew(d, member.look, p, fx, fy, size), false);
           else drawLiveCitizen(d, member.look, art, fx, fy, size);
           const front = [
             nx - 0.45 * T,
@@ -2086,7 +2156,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
             weight: CONTOUR,
             seed: 991,
           });
-        } else if (c.raidCrew) c.raidCrew(d, member.look, p, fx, fy, size);
+        } else if (raidCrew) d.registered(() => raidCrew(d, member.look, p, fx, fy, size), false);
         else drawLiveCitizen(d, member.look, art, fx, fy, size);
         const citizen = {
           look: member.look,
@@ -2108,6 +2178,24 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   const mastDepth = 0.02;
   const m0 = P(MAST_AT.x, 0, H);
   const m1 = P(MAST_AT.x, 0, H + mastHigh);
+  if (!wide)
+    for (const sign of [-1, 1]) {
+      items.push({
+        // The far stays pass behind the wall fittings and chimney. The near
+        // pair leaves the mast on the crew's side.
+        y: sign < 0 ? -3.1 : mastDepth - 0.001,
+        draw: () => {
+          d.strength = strength * (0.65 + 0.35 * fine);
+          for (const [x, side] of STAY_FEET) {
+            if (side !== sign) continue;
+            const [ax, ay] = P(x, side * halfWidth(x) * 0.97, H + 0.28);
+            d.line(m1[0], m1[1] + 0.55 * T, ax, ay, HAIR);
+            d.dot(ax, ay, 1.35);
+          }
+          d.strength = strength;
+        },
+      });
+    }
   const mast = [
     m0[0] - 0.12 * T,
     m0[1],
@@ -2128,12 +2216,6 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         weight: CONTOUR,
         seed: 1000,
       });
-      d.strength = strength * (0.6 + 0.4 * fine) * (wide ? 0 : 1);
-      for (const [x, y] of STAY_FEET) {
-        const [ax, ay] = P(x, y, H + 0.28);
-        d.line(m1[0], m1[1] + 0.55 * T, ax, ay, HAIR, 1001 + Math.round(x + y));
-      }
-      d.strength = strength;
       // The scripted raid checks its own mast, together with boarders and blows.
       if (!c.raidCrew) cover.push(mast);
       d.body(mast, { smooth: false, wash: TIMBER, washAlpha: 0.9, weight: CONTOUR, seed: 1005 });
@@ -2202,10 +2284,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
       const lx = m1[0] + sway * 0.4 * T;
       const ly = m1[1] + 0.1 * T;
       const s = Math.max(5, 0.26 * T);
-      const glow = lerp(0.35, 0.8, c.lantern);
-      // Its light in two flat steps, then the lamp: a brass cap and base, glass between, a ring to hang by.
-      d.wash(d.round(lx, ly, s * 2.6, s * 2.3, 12, 7).slice(), LAMP, glow * 0.45, true);
-      d.wash(d.round(lx, ly, s * 1.6, s * 1.45, 12, 8).slice(), LAMP, glow * 0.8, true);
+      // The brass cap and base stop the light. The three tones sit inside the glass.
       d.line(m1[0], m1[1] - 0.2 * T, lx, ly - s * 1.1, FORM, 1012);
       d.curve(d.round(lx, ly - s * 1.25, s * 0.28, s * 0.22, 8).slice(), FORM, 1013, true);
       d.body(
@@ -2221,7 +2300,7 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         ],
         {
           smooth: false,
-          wash: LAMP,
+          wash: mix(BRASS, LAMP, 0.45),
           washAlpha: 1,
           weight: CONTOUR,
           seed: 1008,
@@ -2241,8 +2320,12 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
         weight: FORM,
         seed: 1010,
       });
+      d.fill(d.round(lx, ly + s * 0.1, s * 0.52, s * 0.52, 8), LAMP);
+      d.fill(
+        d.round(lx, ly + s * 0.1, s * 0.26, s * 0.29, 8),
+        mix(LAMP, 0xe0702c, 0.4 + 0.6 * c.lantern),
+      );
       d.line(lx, ly - s * 0.72, lx, ly + s * 0.72, HAIR, 1014);
-      d.dot(lx, ly + s * 0.1, Math.max(1.6, s * 0.28), mix(LAMP, 0xe0702c, 0.4 + 0.6 * c.lantern));
     },
   });
 
@@ -2293,23 +2376,22 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
   });
 
   // Bunting from the mast's head to the stern and the prow, swaying after each step.
-  items.push({
-    y: 0.03,
-    draw: () => {
-      const top = P(MAST_AT.x, 0, H + MAST_HIGH * 0.95);
-      for (const [ex, ey] of [
-        [-7.2, -0.6],
-        [7.4, 0.2],
-      ] as const) {
-        const end = P(ex, ey, H + 0.6);
+  for (const [depth, end] of [
+    [-3.05, P(-7.25, 0, H + 0.6)],
+    [mastDepth - 0.001, P(7.4, halfWidth(7.4) * 0.97, H + 0.28)],
+  ] as const)
+    items.push({
+      y: depth,
+      draw: () => {
+        const top = P(MAST_AT.x, 0, H + MAST_HIGH * 0.95);
         const sag = (0.35 + sway * 0.6) * T;
         const line: number[] = [];
         for (let k = 0; k <= 10; k++) {
           const u = k / 10;
           line.push(lerp(top[0], end[0], u), lerp(top[1], end[1], u) + Math.sin(u * Math.PI) * sag);
         }
-        d.curve(line, HAIR, 1030 + Math.round(ex));
-        if (k < 0.3) continue;
+        d.curve(line, HAIR, 1030);
+        if (k < 0.3) return;
         d.strength = strength * smooth(0.3, 0.8, k);
         for (let f = 1; f < 10; f++) {
           const u = f / 10;
@@ -2330,7 +2412,11 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
           );
         }
         d.strength = strength;
-      }
+      },
+    });
+  items.push({
+    y: 0.03,
+    draw: () => {
       // The flag at the stern.
       const pole = P(-7.25, 0, H + 0.2);
       const head = P(-7.25, 0, H + 1.6);
@@ -2352,7 +2438,9 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     },
   });
   items.push({ y: 3.2, draw: () => railHalf(1) });
-  if (c.more) items.push(...c.more(P, H).map((it) => ({ ...it, landmark: true })));
+  if (c.more)
+    for (const { y, draw } of c.more(P, H))
+      items.push({ y, draw: () => d.registered(draw, false), landmark: true });
   const shown = wide ? items.filter((it) => it.landmark) : items;
   shown.sort((a, b) => a.y - b.y);
   for (const item of shown) item.draw();
@@ -2380,10 +2468,10 @@ export function drawTopCity(d: Draw, c: TopCity): CityDrawn {
     );
     if (!(c.outline?.(look.id, covered) ?? covered)) continue;
     citizen.outlined = true;
-    if (c.raidCrew) {
+    if (raidCrew) {
       const ink = d.ink;
       d.ink = shade(look.cloak, 0.25);
-      c.raidCrew(d, look, { ...pose, outline: true }, x, y, size);
+      d.registered(() => raidCrew(d, look, { ...pose, outline: true }, x, y, size), false);
       d.ink = ink;
     } else drawLiveCitizen(d, look, art, x, y, size, true);
   }
