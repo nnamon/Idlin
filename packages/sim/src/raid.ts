@@ -83,6 +83,8 @@ export interface Raid {
   lines: Line[];
   boarders: Boarder[];
   guns: [number, number];
+  /** Line index advanced this tick by the aft and fore guns, or null. */
+  cuttingLines: [number | null, number | null];
   credit: RaidCredit[];
   stolen: number;
   /** 0 while alongside, 1 for cut lines, 2 for slain captains, 3 at cast-off. */
@@ -137,6 +139,7 @@ function newRaid(awake: number, city: 1 | 2): Raid {
     })),
     boarders: [],
     guns: [0, 0],
+    cuttingLines: [null, null],
     credit: [],
     stolen: 0,
     end: 0,
@@ -255,6 +258,7 @@ export function raidKill(world: World, monster: Actor, killer: number): void {
 
 function castOff(world: World, raid: Raid, end: number, events: WorldEvent[]): void {
   raid.end = end;
+  raid.cuttingLines = [null, null];
   raid.endedAt = world.tick - (world.cycle?.start as number);
   const byId = new Map(world.actors.map((actor) => [actor.id, actor]));
   for (const boarder of raid.boarders) {
@@ -305,6 +309,7 @@ function runGuns(
   time: number,
   events: WorldEvent[],
 ): void {
+  raid.cuttingLines[gun] = null;
   if (crew.length !== 2 || !world.cycle) return;
   const { seats } = postsOf(world.cycle.city);
   const available = raid.lines.filter((line) => line.gun === gun && line.cut < CUT_TICKS);
@@ -345,10 +350,11 @@ function runGuns(
     available.find((line) => line.cut > 0 && canCut(line)) ??
     available.find((line) => line.cut === 0 && canCut(line));
   if (cutting) {
+    const i = raid.lines.indexOf(cutting);
+    raid.cuttingLines[gun] = i;
     const rate = raid.awake > LIGHT_GRAPPLES_ABOVE ? 3 : 1;
     cutting.cut = Math.min(CUT_TICKS, cutting.cut + rate);
     if (cutting.cut === CUT_TICKS) {
-      const i = raid.lines.indexOf(cutting);
       cutting.riders = readyRiders(raid, i, time - 1);
       cutting.cutAt = time;
       cutting.captainFell =
@@ -530,7 +536,11 @@ export function readRaid(raw: unknown, world: World): Raid | null {
   raid.guns = [cooldowns[0], cooldowns[1]];
   raid.end = end;
   raid.stolen = stolen;
-  const { endedAt = 0, departed = [] } = raw as Record<string, unknown>;
+  const {
+    endedAt = 0,
+    departed = [],
+    cuttingLines = [null, null],
+  } = raw as Record<string, unknown>;
   const bodies = plainList(departed, ABOARD_LIMIT);
   if (
     !count(endedAt, age) ||
@@ -611,6 +621,23 @@ export function readRaid(raw: unknown, world: World): Raid | null {
       line.shot = { tick, progress, rider };
     }
     Object.assign(line, { sent, cut, captain, cutAt, captainFell });
+  }
+  const cutting = plainList(cuttingLines, 2);
+  if (cutting?.length !== 2) return null;
+  for (const gun of [0, 1] as const) {
+    const index = cutting[gun];
+    if (index === null) continue;
+    if (!count(index, raid.lines.length - 1)) return null;
+    const line = raid.lines[index] as Line;
+    if (
+      end !== 0 ||
+      age < BOARDING ||
+      line.gun !== gun ||
+      line.cut === 0 ||
+      (line.cut === CUT_TICKS && line.cutAt !== age)
+    )
+      return null;
+    raid.cuttingLines[gun] = index;
   }
   if (end !== 0 && members.length !== 0) return null;
   const actors = world.actors.filter(isBoarder);

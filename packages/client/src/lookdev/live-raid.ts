@@ -247,20 +247,21 @@ export class LiveRaid {
       };
     });
 
+    const bearingTo = (gun: 0 | 1, [x, y]: Point | ReturnType<typeof along>): number => {
+      const [gx, gy] = project(GUN_X[gun], 0, 0.18);
+      return Math.atan2((y - gy) / BACK, x - gx);
+    };
     const aim = ([0, 1] as const).map((gun) => {
+      const cutting = ropes.find((r) => r.i === raid.cuttingLines[gun]);
+      if (cutting) return bearingTo(gun, along(cutting.pts, 0.57));
       const fire = ropes.find(
         (r) => r.line.gun === gun && r.line.shot && since(r.line.shot.tick) < 0.45,
       );
-      const target =
-        fire ??
-        ropes.find((r) => r.line.gun === gun && r.line.cut > 0 && r.line.cut < CUT) ??
-        ropes.find((r) => r.line.gun === gun && r.line.cutAt === tick) ??
-        ropes.find((r) => r.line.gun === gun && r.line.cut < CUT);
-      const [x, y] = target
+      const target = fire ?? ropes.find((r) => r.line.gun === gun && r.line.cut < CUT);
+      const point: Point | ReturnType<typeof along> = target
         ? along(target.pts, fire?.line.shot ? fire.line.shot.progress / 1000 : 0.57)
         : [view.ox + place[0] * view.T, view.oy + place[1] * BACK * view.T];
-      const [gx, gy] = project(GUN_X[gun], 0, 0.18);
-      return Math.atan2((y - gy) / BACK, x - gx);
+      return bearingTo(gun, point);
     });
     const hits = feed.hits
       .filter((hit) => t >= hit.t && t - hit.t < 0.6)
@@ -584,7 +585,7 @@ export class LiveRaid {
             const u = line.shot.progress / 1000;
             if (age >= 0 && age < 0.45) {
               const [x, y] = along(pts, u);
-              const bearing = aim[line.gun] as number;
+              const bearing = bearingTo(line.gun, [x, y]);
               const [gx, gy] = project(GUN_X[line.gun], 0, 0.18);
               const mx = gx + Math.cos(bearing) * view.T * 1.15;
               const my = gy + Math.sin(bearing) * BACK * view.T * 1.15 - view.T * 0.06;

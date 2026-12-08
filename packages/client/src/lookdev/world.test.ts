@@ -8,6 +8,7 @@ import {
   ABOARD,
   type Actor,
   ADVENTURER,
+  BOARDING,
   compileBots,
   createCity,
   landed,
@@ -27,6 +28,7 @@ import {
   type World,
 } from "@idlin/sim";
 import { beforeAll, describe, expect, it, vi } from "vitest";
+import { putAt } from "../../../sim/src/grid.ts";
 import { crewCity, shippedPrograms, stepWithoutRaid } from "../../../sim/src/testing.ts";
 import { TRANSIT_TILE } from "./deck.ts";
 import { Draw, HAIR } from "./draw.ts";
@@ -222,7 +224,7 @@ it.each([15, 150])(
   25000,
 );
 
-it("stops rope sparks after the gun loses its loader", () => {
+function idleGunCrew(count: number): World {
   const idle = compileBots({ deckhand: 'bot "Idle"\notherwise -> idle' });
   const world = crewCity({
     seed: 1,
@@ -231,7 +233,7 @@ it("stops rope sparks after the gun loses its loader", () => {
     level: 1,
     tiers: [
       [99, 4],
-      [1, 11],
+      [1, count - 4],
     ],
     programs: idle,
   });
@@ -241,8 +243,54 @@ it("stops rope sparks after the gun loses its loader", () => {
   world.actors.forEach((actor, i) => {
     const post = guns[i] ?? -1;
     const { x, y } = seats[post] ?? { x: 6, y: 5 };
-    Object.assign(actor, { post, x, y, fromX: x, fromY: y });
+    putAt(world, actor, x, y);
+    actor.post = post;
   });
+  return world;
+}
+
+it("aims the aft barrel at the rope still cutting on a fresh join", () => {
+  const world = idleGunCrew(6);
+  while (world.tick < BOARDING) step(world);
+  const aft = world.raid?.lines[0];
+  if (!aft) throw new Error("Expected the aft hatch");
+  expect(world.raid?.lines.map(({ cut }) => cut)).toEqual([1, 0, 1]);
+  const flags = world.actors.slice(4, 6).map((defender) => {
+    putAt(world, defender, aft.x, aft.y);
+    return { type: "go", account: defender.account, words: "aft hatch" } as const;
+  });
+  step(world, flags);
+  expect(world.raid?.lines.map(({ cut }) => cut)).toEqual([1, 1, 2]);
+  while (world.tick < BOARDING + 5) step(world);
+  const message = readMessage(tickMessage(world, []), null, world.programs);
+  expect(message.world.raid?.lines.map(({ cut }) => cut)).toEqual([1, 5, 6]);
+  expect(message.world.raid?.cuttingLines).toEqual([1, 2]);
+
+  const joined = new WorldScene();
+  joined.take(message);
+  const { draw } = recorder();
+  const bodies = vi.spyOn(draw, "body");
+  const t = world.tick / 10;
+  joined.draw(draw, t);
+  const barrel = bodies.mock.calls.find(([, style]) => style?.seed === 941)?.[0];
+  if (!barrel) throw new Error("Expected the aft barrel");
+  const [x0, y0, x1, y1, x2, y2, x3, y3] = Array.from(barrel) as [
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+    number,
+  ];
+  const dx = (x1 + x2 - x0 - x3) / 2;
+  const dy = (y1 + y2 - y0 - y3) / 2 + 0.02 * joined.probe(t).view.T;
+  expect(Math.atan2(dy / BACK, dx)).toBeCloseTo(0.75, 3);
+});
+
+it("stops rope sparks after the gun loses its loader", () => {
+  const world = idleGunCrew(15);
   while (world.tick < 799) step(world);
   const scene = new WorldScene();
   const surface = recorder();
@@ -268,6 +316,7 @@ it("stops rope sparks after the gun loses its loader", () => {
     loader.post = -1;
     for (let i = 0; i < 4; i++) feed();
     expect(cutter.cut).toBe(cut);
+    expect(world.raid?.cuttingLines[cutter.gun]).toBeNull();
     bursts.mockClear();
     scene.draw(surface.draw, world.tick / 10);
     expect(bursts.mock.calls.some((call) => call[5] === 7770 + line)).toBe(false);

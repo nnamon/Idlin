@@ -17,6 +17,7 @@ import {
   homeOf,
   readMessage,
   restore,
+  SNAPSHOT_VERSION,
   snapshot,
   step,
   tickMessage,
@@ -434,6 +435,24 @@ describe("raiders on the deck", () => {
     to(saved, RAID_OVER);
     expect(hashWorld(saved)).toBe(hashWorld(world));
     expect(hashWorld(again)).toBe(hashWorld(world));
+  });
+
+  it("restores working lines and resumes an older raid save without them", () => {
+    const world = passive(6, 4);
+    seatGunners(world, 1);
+    to(world, BOARDING);
+    const current = snapshot(world);
+    expect(restore(current, null, world.programs).raid?.cuttingLines).toEqual([0, 2]);
+
+    const previous = JSON.parse(current);
+    previous.version = SNAPSHOT_VERSION - 1;
+    delete previous.state.raid.cuttingLines;
+    const loaded = restore(JSON.stringify(previous), null, world.programs);
+    expect(loaded.raid?.cuttingLines).toEqual([null, null]);
+    step(loaded);
+    step(world);
+    expect(loaded.raid?.cuttingLines).toEqual(world.raid?.cuttingLines);
+    expect(hashWorld(loaded)).toBe(hashWorld(world));
   });
 
   it("admits riders only during the boarding window", () => {
