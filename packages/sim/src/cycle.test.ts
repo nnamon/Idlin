@@ -744,7 +744,7 @@ describe("the deck and the landing", () => {
     }
     expect(Math.max(...perTile.values())).toBe(2);
     // The first two came up at the two hatches.
-    const hatches = world.atlas.places.filter((p) => p.name.endsWith("hatch"));
+    const hatches = world.atlas.places.filter((p) => terrainOf(world.atlas, p.x, p.y) === "hatch");
     expect(citizens.slice(0, 2).map((a) => ({ x: a.x, y: a.y }))).toEqual(
       expect.arrayContaining(hatches.map((h) => ({ x: h.x, y: h.y }))),
     );

@@ -200,6 +200,7 @@ describe("actors run programs", () => {
       "atlas",
       "cycle",
       "drops",
+      "holdSalvage",
       "kinds",
       "loot",
       "lost",
@@ -209,6 +210,7 @@ describe("actors run programs", () => {
       "nodes",
       "plate",
       "programs",
+      "raid",
       "rng",
       "tick",
     ]);

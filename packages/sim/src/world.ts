@@ -39,7 +39,15 @@ import {
   SIGHTING,
   siegeAt,
 } from "./cycle.ts";
-import { BERTHS, deckGround, landingFor, landingGround, PER_TILE } from "./deck.ts";
+import {
+  BERTHS,
+  cityOf,
+  deckGround,
+  landingFor,
+  landingGround,
+  PER_TILE,
+  raidHatches,
+} from "./deck.ts";
 import {
   DROP_KINDS,
   type Drop,
@@ -72,7 +80,9 @@ import {
 } from "./grid.ts";
 import { hashInts, isInt32, show, stringInts } from "./hash.ts";
 import {
+  BANKED_MOST,
   type Banked,
+  bankDeckDrops,
   bankedCount,
   bankHaul,
   type Carried,
@@ -115,7 +125,6 @@ import {
   rollCrit,
 } from "./hit.ts";
 import { ACCOUNT, type ChatInput, NEWCOMER_PROGRAM, ROLES, USERNAME } from "./inputs.ts";
-import { itemName } from "./items.ts";
 import { type CitySize, FAR_STEP, RAMP_CLEAR, RAMP_WIDTH } from "./landing.ts";
 import { readWork, readWorked, type WorkedSite, type WorkJob, workSites } from "./landing-work.ts";
 import { ABOARD, MapError, NEIGHBOURS, type Point, type TileMap } from "./map.ts";
@@ -150,6 +159,18 @@ import {
   struckBy,
 } from "./packs.ts";
 import { changeWatch, clearSpots, headOf, onDeck, postsFit, stepped } from "./posts.ts";
+import {
+  BOARDERS_PER_TILE,
+  boarderThink,
+  isBoarder,
+  type Raid,
+  type RaidCredit,
+  raidCrews,
+  raidInts,
+  raidKill,
+  readRaid,
+  runRaid,
+} from "./raid.ts";
 import { createRng, type Rng } from "./rng.ts";
 import {
   gainXp,
@@ -603,6 +624,10 @@ export interface World {
   cycle: Cycle | null;
   /** The packs and dens laid on the landing (packs.ts), from legs-plant to lift-off; null otherwise. */
   plate: Plate | null;
+  /** The transit encounter, with its tally kept until lift-off. */
+  raid: Raid | null;
+  /** The city's salvage, available to the hold door. */
+  holdSalvage: number;
   /** What kills dropped and lies on the ground (drops.ts), in id order. */
   drops: Drop[];
   /** The id the next drop takes. */
@@ -722,6 +747,8 @@ function newWorld(
     arrows: [],
     cycle: cycle(rng),
     plate: null,
+    raid: null,
+    holdSalvage: 0,
     drops: [],
     nextDrop: 1,
     loot: createRng(seed ^ LOOT_SEED),
@@ -749,7 +776,9 @@ export const kindOf = (world: World, actor: Actor): Kind =>
     ? citizenKind(levelFor(actor.xp[HITPOINTS] as number))
     : actor.pack > 0
       ? laidKind(actor.kind as Rank, actor.level)
-      : (world.kinds[actor.kind] as Kind);
+      : isBoarder(actor)
+        ? boarderKind(actor.kind as "pack" | "elite", actor.level)
+        : (world.kinds[actor.kind] as Kind);
 const HITPOINTS = SKILLS.indexOf("hitpoints");
 
 /**
@@ -781,9 +810,17 @@ export function lineOfAttack(
  */
 export function blowTiles(world: World, actor: Actor, aim: number, from: Point = actor): Point[] {
   const [sx, sy] = DIRECTIONS[aim] as readonly [number, number];
-  if (actor.weapon === "") return lineOfAttack(world, actor, sx, sy, from);
+  const close =
+    isBoarder(actor) ||
+    (world.raid &&
+      actor.weapon !== "" &&
+      !isLine(actor.weapon) &&
+      aboard(world.atlas, from.x, from.y))
+      ? [{ x: from.x, y: from.y }]
+      : [];
+  if (actor.weapon === "") return [...close, ...lineOfAttack(world, actor, sx, sy, from)];
   const { atlas } = world;
-  const tiles: Point[] = [];
+  const tiles: Point[] = close;
   for (const offset of blowShape(actor.weapon, aim)) {
     const tile = { x: from.x + offset.x, y: from.y + offset.y };
     if (walkable(atlas, tile.x, tile.y)) tiles.push(tile);
@@ -805,7 +842,8 @@ export function aimToward(actor: Actor, dx: number, dy: number): number {
 
 /** Whether `actor`'s blow, swung from `from` at tile `at`, lands on it, walls as they stand. */
 export function strikesFrom(world: World, actor: Actor, from: Point, at: Point): boolean {
-  const aim = aimToward(actor, at.x - from.x, at.y - from.y);
+  const aim =
+    from.x === at.x && from.y === at.y ? actor.aim : aimToward(actor, at.x - from.x, at.y - from.y);
   return aim >= 0 && blowTiles(world, actor, aim, from).some((t) => t.x === at.x && t.y === at.y);
 }
 
@@ -892,7 +930,11 @@ export const actorAt = (world: World, x: number, y: number): Actor | undefined =
  * (`blockerAt`), does not block fodder.
  */
 export const blocks = (a: Actor, b: Actor): boolean =>
-  a !== b && (a.kind !== ADVENTURER || b.kind !== ADVENTURER) && !(laidFodder(a) && laidFodder(b));
+  a !== b &&
+  !isBoarder(a) &&
+  !isBoarder(b) &&
+  (a.kind !== ADVENTURER || b.kind !== ADVENTURER) &&
+  !(laidFodder(a) && laidFodder(b));
 
 /** A laid monster of fodder rank, which shares its tile with up to two more. */
 export const laidFodder = (a: Actor): boolean => a.pack > 0 && a.kind === "fodder";
@@ -910,9 +952,16 @@ export function blockerAt(world: World, x: number, y: number, mover: Actor): Act
   if (inBox && y < grid.top + grid.height && tallyOf(grid).standing[tileOf(grid, x, y)] === 0)
     return undefined;
   const other = firstAt(grid, x, y, (a) => blocks(a, mover));
-  if (other || !laidFodder(mover)) return other;
-  const fodder = allAt(grid, x, y, (a) => a !== mover && laidFodder(a));
-  return fodder.length >= FODDER_PER_TILE ? fodder[0] : undefined;
+  if (other || !(laidFodder(mover) || isBoarder(mover))) return other;
+  const fodder = allAt(
+    grid,
+    x,
+    y,
+    (a) => a !== mover && (isBoarder(mover) ? isBoarder(a) : laidFodder(a)),
+  );
+  return fodder.length >= (isBoarder(mover) ? BOARDERS_PER_TILE : FODDER_PER_TILE)
+    ? fodder[0]
+    : undefined;
 }
 
 /**
@@ -921,6 +970,12 @@ export function blockerAt(world: World, x: number, y: number, mover: Actor): Act
  * world's state; nothing in the simulation reads them back.
  */
 export type WorldEvent =
+  | {
+      readonly type: "raidEnd";
+      readonly tick: number;
+      readonly credit: readonly RaidCredit[];
+      readonly stolen: number;
+    }
   | { readonly type: "call"; readonly tick: number; readonly actor: number }
   | {
       readonly type: "decide";
@@ -1109,6 +1164,7 @@ export type WorldEvent =
       /** The drop's id on the ground. */
       readonly drop: number;
       readonly kind: DropKind;
+      readonly name: string;
       readonly x: number;
       readonly y: number;
     }
@@ -1229,6 +1285,12 @@ export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] 
   regrowNodes(world, events);
   fadeDrops(world);
   landAttacks(world, events);
+  const hadRaid = world.raid !== null;
+  runRaid(world, events);
+  if (!hadRaid && world.raid) {
+    for (const actor of world.actors) if (actor.windup > 0) reaim(world, actor);
+  }
+  if (world.raid && !world.plate) bankDeckDrops(world, events);
   // Nobody joins or leaves the world while the actors update, and only a step
   // moves one, so one grid of who stands where serves the whole pass.
   holdGrid(world);
@@ -1239,7 +1301,8 @@ export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] 
   }
   // Give each share at its recipient's final footing and leave it on the ground for this tick.
   for (const event of events)
-    if (event.type === "chest") shareLoot(world, event, event.level, 0, events, event.chest);
+    if (event.type === "chest")
+      shareLoot(world, event, event.level, 0, events, { chest: event.chest });
   return events;
 }
 
@@ -1278,7 +1341,7 @@ function addDealt(monster: Actor, by: number, amount: number): void {
  * every whole hundred of that is a point gained in Melee and again in
  * Hitpoints. A citizen no longer in the world has no part.
  */
-function killShares(
+export function killShares(
   world: World,
   monster: Actor,
   byId: ReadonlyMap<number, Actor>,
@@ -1553,6 +1616,17 @@ function knock(
     const mx = whole(kx);
     const my = whole(ky);
     if (mx === 0 && my === 0) break;
+    if (
+      quarters >= QUARTERS_PER_TILE &&
+      isBoarder(body) &&
+      body.kind !== "elite" &&
+      !walkable(world.atlas, body.x + mx, body.y + my)
+    ) {
+      body.hp = 0;
+      kx = 0;
+      ky = 0;
+      break;
+    }
     if (!knockable(world, body, mx, my)) {
       kx = 0;
       ky = 0;
@@ -1742,6 +1816,7 @@ function landAttacks(world: World, events: WorldEvent[]): void {
     if (actor.kind === ADVENTURER) continue;
     dropLoot(world, actor, byId, events);
     killShares(world, actor, byId, events);
+    if (isBoarder(actor)) raidKill(world, actor, struck.get(actor.id) ?? 0);
     if (world.plate) world.plate.kills++;
   }
   // A kill brings a drink back to a flask that is missing one, every KILLS_PER_DRINK kills.
@@ -1800,13 +1875,15 @@ function landAttacks(world: World, events: WorldEvent[]): void {
     actor.recover = 0;
     actor.knockX = 0;
     actor.knockY = 0;
-    actor.wait = DOWN_TICKS;
+    const onRaid = world.raid?.end === 0;
+    actor.wait = onRaid ? 100 : DOWN_TICKS;
     actor.work = null;
     // No rule is in charge while it mends; see `mending`.
     actor.rule = -1;
     actor.fault = 0;
     // Mended, at the life its Hitpoints level gives.
-    actor.hp = kindOf(world, actor).hp;
+    const full = kindOf(world, actor).hp;
+    actor.hp = onRaid ? Math.max(1, Math.floor((full * 3) / 10)) : full;
     actor.deaths = Math.min(MAX_DEATHS, actor.deaths + 1);
     // Aboard, a flask fills again.
     actor.flask = FLASK_DRINKS;
@@ -2134,6 +2211,7 @@ function liftOff(world: World, events: WorldEvent[]): void {
   const walking: Actor[] = [];
   world.actors = world.actors.filter((actor) => actor.kind === ADVENTURER);
   world.plate = null;
+  world.raid = null;
   world.marks = [];
   world.arrows = [];
   // What nobody picked up stays on the landing.
@@ -2194,7 +2272,9 @@ function addActor(
     ? ADVENTURER_KIND
     : laid.pack > 0
       ? laidKind(kind as Rank, laid.level)
-      : (world.kinds[kind] as Kind);
+      : laid.level > 0
+        ? boarderKind(kind as "pack" | "elite", laid.level)
+        : (world.kinds[kind] as Kind);
   world.actors.push({
     ...freshOrders(world.programs[program] ?? NO_PROGRAM, account, world.tick),
     id: world.nextActorId++,
@@ -2266,6 +2346,24 @@ export function addMonster(
   y: number,
 ): void {
   addActor(world, rank, x, y, "", rank, "blade", "", { level, pack });
+}
+
+const boarderKind = (rank: "pack" | "elite", level: number): Kind => {
+  const kind = laidKind(rank, level);
+  return {
+    ...kind,
+    hp: kind.hp * (rank === "elite" ? 64 : 18),
+    damage: Math.max(1, Math.floor(kind.damage / 2)),
+    reach: 1,
+  };
+};
+
+export function addBoarder(world: World, rank: "pack" | "elite", level: number, at: Point): Actor {
+  addActor(world, rank === "elite" ? "Captain" : "Boarder", at.x, at.y, "", rank, "blade", "", {
+    level,
+    pack: 0,
+  });
+  return world.actors[world.actors.length - 1] as Actor;
 }
 
 /**
@@ -2667,6 +2765,7 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   const asked = actor.path[0];
   if (!asked) {
     if (actor.pack > 0) packThink(world, actor, events);
+    else if (isBoarder(actor)) boarderThink(world, actor, events);
     else think(world, actor, events);
     const turn = actor.path[0];
     if (retreat && previous && turn?.x === previous.x && turn.y === previous.y)
@@ -2718,7 +2817,7 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   const blocker = blockerAt(world, next.x, next.y, actor);
   const ahead = blocker ?? heldAt(world, actor);
   // A laid monster never steps out of its pocket, and one held up decides again.
-  if (actor.pack > 0 && (ahead || !mayStand(world, actor, next.x, next.y))) {
+  if ((actor.pack > 0 || isBoarder(actor)) && (ahead || !mayStand(world, actor, next.x, next.y))) {
     setPath(world, actor, []);
     actor.blocked = 0;
     actor.wait = ahead ? 2 : 0;
@@ -3002,6 +3101,9 @@ export function hashStateAs(world: World, prints: Prints): string {
     ...(world.plate ? [1, ...plateInts(world.plate)] : [0]),
     ...dropsInts(world),
     ...lostInts(world),
+    // An empty hold leaves the hash of an older save intact.
+    ...(world.holdSalvage === 0 ? [] : [-1, world.holdSalvage]),
+    ...(world.raid ? raidInts(world.raid) : []),
   ]);
 }
 
@@ -3018,9 +3120,10 @@ export function hashStateAs(world: World, prints: Prints): string {
  * each citizen's bag, banked loot and pay for carrying (`haul`, `banked`,
  * `paid`) and the horde's lost list (`lost`). 22 has each citizen's worn
  * items (`equipped`). 23 adds landing work, opened chests and banked ore.
- * Snapshots before 13 are of the camp world, and are refused.
+ * 24 has the transit raid and the city hold. Snapshots
+ * before 13 are of the camp world, and are refused.
  */
-export const SNAPSHOT_VERSION = 23;
+export const SNAPSHOT_VERSION = 24;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -3124,37 +3227,23 @@ export interface Take {
   readonly owner: number;
 }
 
-/**
- * The drops that fell among a tick's events, read against the world after the
- * tick. One still on the ground has its item there; one already picked up has
- * it in its taker's haul, as the newest entry of its kind and owner.
- */
-export function fallsOf(events: readonly WorldEvent[], world: World): Fall[] {
-  const takers = new Map<number, number>();
-  for (const e of events) if (e.type === "pickup") takers.set(e.drop, e.actor);
-  return events.flatMap((e) => {
-    if (e.type !== "drop") return [];
-    let item = world.drops.find((d) => d.id === e.drop)?.item ?? null;
-    const taker = takers.get(e.drop);
-    if (!item && taker !== undefined) {
-      const haul = world.actors.find((a) => a.id === taker)?.haul ?? [];
-      item =
-        haul.findLast((c) => c.item !== null && c.kind === e.kind && c.owner === e.actor)?.item ??
-        null;
-    }
-    return [
-      {
-        drop: e.drop,
-        x: e.x,
-        y: e.y,
-        kind: e.kind,
-        owner: e.actor,
-        name: item ? itemName(item) : "",
-        ...(e.chest === undefined ? {} : { chest: e.chest }),
-      },
-    ];
-  });
-}
+/** The drops that fell this tick, including items already picked up or banked. */
+export const fallsOf = (events: readonly WorldEvent[]): Fall[] =>
+  events.flatMap((e) =>
+    e.type === "drop"
+      ? [
+          {
+            drop: e.drop,
+            x: e.x,
+            y: e.y,
+            kind: e.kind,
+            owner: e.actor,
+            name: e.name,
+            ...(e.chest === undefined ? {} : { chest: e.chest }),
+          },
+        ]
+      : [],
+  );
 
 /** The pickups among a tick's events, in the order they happened. */
 export const takesOf = (events: readonly WorldEvent[]): Take[] =>
@@ -3203,6 +3292,7 @@ export function viewerMessage(
     knocks,
     falls,
     takes,
+    ...(world.raid ? { raidCrews: raidCrews(world) } : {}),
     ...(calls.length === 0 ? {} : { calls }),
   });
 }
@@ -3213,7 +3303,7 @@ export const tickMessage = (world: World, events: readonly WorldEvent[]): string
     world,
     blowsOf(events),
     knocksOf(events),
-    fallsOf(events, world),
+    fallsOf(events),
     takesOf(events),
     events.flatMap((event) => (event.type === "call" ? [event.actor] : [])),
   );
@@ -3284,6 +3374,7 @@ export interface Message {
   readonly knocks: readonly Knock[];
   readonly falls: readonly Fall[];
   readonly takes: readonly Take[];
+  readonly raidCrews?: readonly (readonly number[])[];
   /** Citizens whose chatter asked for them or whose order was accepted on this tick. */
   readonly calls?: readonly number[];
 }
@@ -3311,6 +3402,7 @@ export function readMessage(
     knocks: Array.isArray(knocks) ? knocks.filter(isKnock) : [],
     falls: Array.isArray(falls) ? falls.filter(isFall) : [],
     takes: Array.isArray(takes) ? takes.filter(isTake) : [],
+    ...(world.raid ? { raidCrews: raidCrews(world) } : {}),
     ...(Array.isArray(calls) ? { calls: calls.filter((id) => isInt32(id) && id >= 0) } : {}),
   };
 }
@@ -3395,16 +3487,18 @@ function savedFrom(data: unknown): Saved {
     throw new SnapshotError("snapshot is not an object");
   }
   const { version, map, programs, byProgram, kinds, hash, state } = data as Record<string, unknown>;
-  if (version === 22)
+  if (version === 22 || version === 23) {
+    const previous = version === 22 ? addLandingWork(state) : state;
     return {
-      version: SNAPSHOT_VERSION,
+      version,
       map,
       programs,
       byProgram,
       kinds,
       hash,
-      state: addLandingWork(state),
+      state: snapshotRecord(previous) ? { ...previous, raid: null, holdSalvage: 0 } : previous,
     };
+  }
   if (version !== SNAPSHOT_VERSION) {
     const old =
       typeof version === "number" && Number.isInteger(version) && version >= 1 && version < 13;
@@ -3443,16 +3537,17 @@ function savedFrom(data: unknown): Saved {
   return { version, map, programs, byProgram, kinds, hash, state };
 }
 
+const snapshotRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 /** A version-22 landing has yet to be worked. The added empty fields leave its hash intact. */
 function addLandingWork(raw: unknown): unknown {
-  const record = (value: unknown): value is Record<string, unknown> =>
-    typeof value === "object" && value !== null && !Array.isArray(value);
-  if (!record(raw) || !Array.isArray(raw.actors)) return raw;
+  if (!snapshotRecord(raw) || !Array.isArray(raw.actors)) return raw;
   return {
     ...raw,
-    plate: record(raw.plate) ? { ...raw.plate, opened: [] } : raw.plate,
+    plate: snapshotRecord(raw.plate) ? { ...raw.plate, opened: [] } : raw.plate,
     actors: raw.actors.map((actor: unknown) =>
-      record(actor) && record(actor.banked)
+      snapshotRecord(actor) && snapshotRecord(actor.banked)
         ? { ...actor, work: null, worked: [], banked: { ...actor.banked, ore: 0 } }
         : actor,
     ),
@@ -3478,6 +3573,23 @@ export function savedGround(state: unknown, ground: TileMap | Atlas | null): Atl
   const read = readCycle(cycle, tick);
   if (!read) throw new SnapshotError("snapshot contents are damaged");
   return groundOf(read, tick);
+}
+
+/** Versions 22 and 23 had the same tiles without the extra raid hatch names. */
+export function savedMapMatches(saved: Saved, atlas: Atlas): boolean {
+  if (saved.map === hashAtlas(atlas)) return true;
+  if (saved.version !== 22 && saved.version !== 23) return false;
+  if (!snapshotRecord(saved.state) || !snapshotRecord(saved.state.cycle)) return false;
+  const { city } = saved.state.cycle;
+  if (city !== 1 && city !== 2) return false;
+  const hatches = cityOf(city).hatches;
+  const added = raidHatches(city).filter(
+    (hatch) => !hatches.some((old) => old.name === hatch.name),
+  );
+  const places = atlas.map.places.filter(
+    (place) => !added.some((hatch) => hatch.name === place.name),
+  );
+  return saved.map === hashAtlas({ ...atlas, map: { ...atlas.map, places } });
 }
 
 /**
@@ -3515,10 +3627,14 @@ function restoreSaved(
     throw new SnapshotError("snapshot was taken with different monster kinds");
   }
   const atlas = savedGround(state, ground);
-  if (mapHash !== hashAtlas(atlas))
+  if (typeof mapHash !== "string" || !savedMapMatches(saved, atlas))
     throw new SnapshotError("snapshot was taken on a different map");
   const world = readState(state, atlas, table, kindTable, seen);
-  if (!world || hashWorld(world) !== hash) throw new SnapshotError("snapshot contents are damaged");
+  if (
+    !world ||
+    hashStateAs(world, { map: mapHash, programs: programsHash, kinds: kindsHash }) !== hash
+  )
+    throw new SnapshotError("snapshot contents are damaged");
   return world;
 }
 
@@ -3602,6 +3718,8 @@ export function readState(
     arrows: rawArrows,
     cycle: rawCycle,
     plate: rawPlate,
+    raid: rawRaid,
+    holdSalvage,
     drops: rawDrops,
     nextDrop: rawNextDrop,
     loot: rawLoot,
@@ -3613,6 +3731,8 @@ export function readState(
     cycle = readCycle(rawCycle, tick);
     if (!cycle || hashAtlas(groundOf(cycle, tick)) !== hashAtlas(atlas)) return null;
   }
+  if (!isInt32(holdSalvage) || holdSalvage < 0 || holdSalvage > (cycle ? BANKED_MOST : 0))
+    return null;
   const nodes = readNodes(rawNodes, atlas, tick);
   if (!nodes) return null;
   // Ids are handed out in order and monsters leave, so ids rise and stay below the next one.
@@ -3646,6 +3766,8 @@ export function readState(
     arrows: [],
     cycle,
     plate,
+    raid: null,
+    holdSalvage,
     drops: [],
     nextDrop: 1,
     loot: { a: 0, b: 0, c: 0, d: 0 },
@@ -3729,9 +3851,12 @@ export function readState(
     if (!isInt32(level) || !isInt32(pack) || pack < 0) return null;
     // A laid monster is of a rank's kind, at a level of its own, in a pack on the plate.
     const laidOne = pack > 0;
+    const boarder = isBoarder({ kind, pack, level });
     if (laidOne) {
       if (!isLaid(kind) || level < 1 || level > MOST_KIND_LEVEL) return null;
       if (!plate?.packs.some((p) => p.id === pack)) return null;
+    } else if (boarder) {
+      if (!cycle || landed(cycle, tick) || level > MOST_KIND_LEVEL) return null;
     } else {
       if (level !== 0) return null;
       if (kind !== ADVENTURER && !Object.hasOwn(kinds, kind)) return null;
@@ -3772,7 +3897,9 @@ export function readState(
       ? citizenKind(levelFor(xp[HITPOINTS] as number))
       : laidOne
         ? laidKind(kind as Rank, level)
-        : (kinds[kind] as Kind);
+        : boarder
+          ? boarderKind(kind as "pack" | "elite", level)
+          : (kinds[kind] as Kind);
     const lasts = statusTicksFor(adventurer, numbers.rank);
     const status = readStatus(rawStatus, nextActorId, lasts, adventurer);
     if (!status) return null;
@@ -3827,8 +3954,8 @@ export function readState(
     if (windup > 0 && (steps.length > 0 || moveTicksLeft > 0)) return null;
     // A laid monster runs no program: its pack decides for it.
     if (typeof program !== "string") return null;
-    if (laidOne ? program !== "" : !Object.hasOwn(programs, program)) return null;
-    const table = laidOne ? NO_PROGRAM : (programs[program] as Program);
+    if (laidOne || boarder ? program !== "" : !Object.hasOwn(programs, program)) return null;
+    const table = laidOne || boarder ? NO_PROGRAM : (programs[program] as Program);
     if (!Array.isArray(memory) || memory.length !== MEMORY_SLOTS || !memory.every(isInt32))
       return null;
     if (!isInt32(rule) || rule < -1 || rule >= table.rules.length) {
@@ -3906,9 +4033,16 @@ export function readState(
   if (!lost) return null;
   world.lost = lost;
   if (plate && !plateFits(plate, world.actors)) return null;
-  // In transit the ground is the deck alone: lift-off leaves every monster
-  // behind, and none is put on the city's own ground.
-  if (cycle && !landed(cycle, tick) && world.actors.some((a) => a.kind !== ADVENTURER)) return null;
+  if (rawRaid !== null) {
+    world.raid = readRaid(rawRaid, world);
+    if (!world.raid) return null;
+  } else if (world.actors.some(isBoarder)) return null;
+  if (
+    cycle &&
+    !landed(cycle, tick) &&
+    world.actors.some((a) => a.kind !== ADVENTURER && !isBoarder(a))
+  )
+    return null;
   // Only adventurers share a tile, and up to three fodder; a laid monster stands in its pocket.
   const onTile = new Map<number, Actor[]>();
   for (const actor of world.actors) {
@@ -3919,7 +4053,11 @@ export function readState(
     else onTile.set(key, [actor]);
   }
   for (const here of onTile.values()) {
-    if (here.filter(laidFodder).length > FODDER_PER_TILE) return null;
+    if (
+      here.filter(laidFodder).length > FODDER_PER_TILE ||
+      here.filter(isBoarder).length > BOARDERS_PER_TILE
+    )
+      return null;
     if (here.some((a) => here.some((b) => blocks(a, b)))) return null;
   }
   // Every mark belongs to an actor in wind-up, and an actor in wind-up has

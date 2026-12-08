@@ -11,6 +11,7 @@ import {
   familyBase,
   type Item,
   itemInts,
+  itemName,
   MAX_ITEM_LEVEL,
   readItem,
   rollItem,
@@ -18,6 +19,7 @@ import {
 } from "./items.ts";
 import { dropChance, dropsFor } from "./laying.ts";
 import { packOf } from "./packs.ts";
+import { isBoarder } from "./raid.ts";
 import { nextInt, type Rng } from "./rng.ts";
 import {
   type Actor,
@@ -212,6 +214,7 @@ function put(
     ...(chest === undefined ? {} : { chest }),
     drop: drop.id,
     kind,
+    name: item ? itemName(item) : "",
     x: at.x,
     y: at.y,
   });
@@ -288,7 +291,10 @@ export function shareLoot(
   level: number,
   monster: number,
   events: WorldEvent[],
-  chest?: number,
+  {
+    chest,
+    captainShares,
+  }: { chest?: number; captainShares?: readonly (readonly [number, number])[] } = {},
 ): void {
   for (const citizen of rollersOf(world, at)) {
     const first = citizen.rolls === 0;
@@ -298,8 +304,9 @@ export function shareLoot(
       : rollDropItem(world.loot, kind, level);
     citizen.rolls = Math.min(ROLLS_COUNTED, citizen.rolls + 1);
     put(world, events, citizen, citizen.id, monster, kind, item, chest);
-    tools(world, events, citizen, citizen.id, monster, ROLL_TOOL, chest);
+    if (!captainShares) tools(world, events, citizen, citizen.id, monster, ROLL_TOOL, chest);
   }
+  if (captainShares) put(world, events, at, ownerOf(world, captainShares), monster, "add", null);
   trim(world);
 }
 
@@ -321,8 +328,9 @@ export function dropLoot(
   if (sharers.length === 0) return;
   const rank = rankOf(world, monster);
   const level = levelOf(world, monster);
+  const boarder = isBoarder(monster);
   if (rank === "elite") {
-    shareLoot(world, monster, level, monster.id, events);
+    shareLoot(world, monster, level, monster.id, events, boarder ? { captainShares: sharers } : {});
     return;
   }
   const owner = ownerOf(world, sharers);
@@ -336,7 +344,15 @@ export function dropLoot(
     const kind = under ? "salvage" : rollKind(world.loot, bonus);
     put(world, events, monster, owner, monster.id, kind, rollDropItem(world.loot, kind, level));
   }
-  if (!under) tools(world, events, monster, owner, monster.id, toolChance(rank, pay, per));
+  if (!under)
+    tools(
+      world,
+      events,
+      monster,
+      owner,
+      monster.id,
+      boarder ? BOARDER_TOOL : toolChance(rank, pay, per),
+    );
   trim(world);
 }
 

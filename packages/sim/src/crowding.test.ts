@@ -79,9 +79,7 @@ describe("a full deck through a cycle and a landing's packs", () => {
     // up with a walk left, most of them behind a monster on their next tile,
     // queue two to a tile and make way for each other (#472), but now and
     // then three or four are on one tile not stepping. This keeps that from
-    // getting worse unseen. On city seed 16 it is 5 at the default
-    // margin and 6 at margin 0, where citizens the black presses stop while
-    // one cuts through a monster in the way (brain.ts, `wayTo`).
+    // getting worse unseen. On city seed 16 it reaches 7 after the raid.
     waiting: number;
     /** Tiles with more than two citizens with no walk left on the last tick, and the tick each began. */
     piled: Map<number, number>;

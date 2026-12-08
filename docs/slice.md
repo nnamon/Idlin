@@ -2019,8 +2019,9 @@ unique, and never in a worn slot its chatter set with `!wear`. Half of
 banked salvage goes to the citizen's purse while it has room, and the rest
 to the hold.
 
-The simulation equips eligible gear from the bank as soon as a citizen can
-act aboard. It uses rarity and item level until the preset weights are built.
+The simulation rounds the purse's half down and sends the rest to the city
+hold. It equips eligible gear from the bank as soon as a citizen can act
+aboard, using rarity and item level until the preset weights are built.
 Spare and replaced items stay in the bank. Opening times and pennants, the
 stash and the kit commands are still to come.
 
@@ -2617,26 +2618,30 @@ behind.
 
 ## 7. The raider encounter
 
-- **The decks.** The cut-away has three decks joined by two stairs. The rig
-  comes alongside and throws one grapple line for each 20 citizens awake, 3
-  at least and 8 at most. Each lands at a hatch named on the plate (fore
-  hatch, waist hatch, keel hatch and so on). The hold door is on the lowest
-  deck. Rails are open, and anything knocked over one dies.
+- **The deck.** The raid uses the city's one deck, with the hold door on it.
+  The rig throws one grapple line for each 20 citizens awake, rounded up,
+  with 3 at least and 8 at most. Each lands at a named hatch. The cut-away
+  with three decks and stairs comes later. A boarder knocked over the rail
+  by a blow that pushes a tile or more dies. Captains stop at the rail.
 - **Boarders.** Four for each citizen awake: pack rank at the city's level,
   with a blow that reaches 1. Standing off (3.1) does not hold aboard:
   boarders and citizens stand side by side on the deck. They are split
   evenly over the lines and cross evenly from 1:20 to 2:40, held back
   while 450 less the citizens are already aboard. A boarder that
-  reaches the hold door takes 5 salvage and carries the crate back to its
-  line; killed on the way, the crate goes back. One in ten is a **wrecker**,
+  reaches the hold door takes 5 salvage from the city hold and carries the
+  crate back to its line; killed on the way, the crate goes back. One in ten is a **wrecker**,
   a brute with a firepot, which goes for a part and breaks it with 5 seconds
   of work. One **captain** (elite) for each three lines crosses at 2:00.
-- **Guns.** One at each end of the deck, worked by the two citizens whose
-  duty post it is (the gun posts, docs/tactics.md, Posts aboard). It shoots a boarder
-  off its line every 6 seconds; the kill and its drop are the crew's, and
-  the drop lands at the hatch. When more boarders than citizens stand within
-  4 tiles of its hatch, it turns on the line and cuts it in 15 seconds:
-  everything on it falls and the hatch is shut.
+- **Guns.** One at each end of the deck, worked by the two citizens assigned
+  to it through `man` (docs/tactics.md, Posts aboard). The fore and aft guns
+  divide the lines between them. A gun shoots a boarder off a line every
+  6 seconds; the crew shares kill experience and the drop lands at the hatch.
+  A gun can cut a line if its hatch has no defenders within 4 tiles, or if
+  boarders outnumber defenders there. Gun crews at their posts do not count
+  as hatch defenders. Each gun cuts one line at a time. Rigs attacking a city
+  with more than 40 citizens awake use lighter grapples that take 5 seconds
+  to cut. The rest take 15 seconds. Everything on a cut line falls and the
+  hatch shuts.
 - **It ends** when every captain is dead, when every line is cut, or at
   2:50. The rig casts off with what it has, and boarders still aboard go
   over the rail.

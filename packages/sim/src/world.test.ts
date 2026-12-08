@@ -153,7 +153,9 @@ describe("world", () => {
     // (#685). The cycle also hashes the most recent departure until the sighting.
     // With that spacing the hash was d62dbb36def1ddb7. At tick 2054 Elm starts
     // across the deck toward the clear east lane while Dara is crossing (#702).
-    expect(hashWorld(run(city, 4000))).toBe("99614e8cc6816475");
+    // The raid changes the actor IDs and what the crew brings to the landing.
+    // Deckhand also works the landing, and the hash covers work and the city hold.
+    expect(hashWorld(run(city, 4000))).toBe("0c2d1ffe20d5231f");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

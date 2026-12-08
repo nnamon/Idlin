@@ -281,7 +281,7 @@ describe("what the black takes", () => {
     expect(plate.kills).toBe(kills);
     expect(world.drops.some((d) => d.x === rim.x && d.y === rim.y)).toBe(false);
     // The citizen, made to stand still on ground the black took at the sighting.
-    Object.assign(citizen, { program: "still", path: [], moveTicksLeft: 0, rule: -1 });
+    Object.assign(citizen, { program: "still", path: [], moveTicksLeft: 0, wait: 0, rule: -1 });
     const other = tileTakenAt(world, (t) => t === SIGHTING);
     putAt(world, citizen, other.x, other.y);
     citizen.hp = kindOf(world, citizen).hp;

@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { adopt } from "./adopt.ts";
 import { linked, terrainOf, walkable } from "./atlas.ts";
 import { wayTo } from "./brain.ts";
 import { RAMP_DOWN } from "./cycle.ts";
@@ -12,12 +13,14 @@ import { NEIGHBOURS, type Point, placeConstants } from "./map.ts";
 import { FIRST_LANDING_NODE, LANDING_NODE_NAMES } from "./nodes.ts";
 import { landingOf } from "./packs.ts";
 import { compileBots, compileTactics } from "./tactics.ts";
-import { crewCity } from "./testing.ts";
+import { crewCity, stepWithoutRaid } from "./testing.ts";
 import {
   type Actor,
   ADVENTURER,
   fallsOf,
+  hashStateAs,
   hashWorld,
+  printsOf,
   restore,
   snapshot,
   step,
@@ -47,7 +50,7 @@ function landing(citizens = 2): World {
     programs,
   });
   for (const actor of world.actors) stand(world, actor, actor, "still");
-  advance(world, RAMP_DOWN - world.tick + 1);
+  while (world.tick <= RAMP_DOWN) stepWithoutRaid(world);
   return world;
 }
 
@@ -186,7 +189,7 @@ describe("work on a landing", () => {
         tick: world.tick,
       });
     expect(
-      fallsOf(events, world).filter((f) => f.chest === chest.chest && f.kind === "rare"),
+      fallsOf(events).filter((f) => f.chest === chest.chest && f.kind === "rare"),
     ).toHaveLength(20);
   });
 
@@ -222,13 +225,18 @@ describe("work on a landing", () => {
     expect(world.lost).toEqual([]);
   });
 
-  it("keeps the same hash and resumes the same in-progress work after a snapshot", () => {
+  it.each([23, 24])("keeps the same hash and resumes in-progress work from v%i", (version) => {
     function begun(): World {
       const world = landing(1);
       clear(world);
+      const citizen = required(citizensOf(world)[0]);
+      citizen.banked.ore = 5;
+      required(world.plate).opened = [
+        required(sitesOf(world).find((s) => s.kind === "chest")).chest,
+      ];
       stand(
         world,
-        required(citizensOf(world)[0]),
+        citizen,
         workSide(world, required(sitesOf(world).find((s) => s.kind === "seam"))),
         "maker",
       );
@@ -239,7 +247,30 @@ describe("work on a landing", () => {
     const b = begun();
     expect(a.actors[0]?.work).not.toBeNull();
     expect(hashWorld(a)).toBe(hashWorld(b));
-    const resumed = restore(snapshot(a), null, a.programs, a.kinds);
+    let saved = snapshot(a);
+    if (version === 23) {
+      const prior = JSON.parse(saved) as {
+        version: number;
+        map: string;
+        hash: string;
+        state: { raid?: unknown; holdSalvage?: number };
+      };
+      prior.version = 23;
+      // The fingerprint of this landing as built by v23, before the raid hatch names.
+      prior.map = "09cd750f5f376dfa";
+      prior.hash = hashStateAs(a, { ...printsOf(a), map: prior.map });
+      delete prior.state.raid;
+      delete prior.state.holdSalvage;
+      saved = JSON.stringify(prior);
+    }
+    const resumed = restore(saved, null, a.programs, a.kinds);
+    const adopted = adopt(saved, null, a.programs, a.kinds);
+    expect(adopted.changes).toEqual([]);
+    expect(hashWorld(adopted.world)).toBe(hashWorld(a));
+    expect(resumed.raid).toBeNull();
+    expect(resumed.holdSalvage).toBe(0);
+    expect(resumed.actors[0]?.banked.ore).toBe(5);
+    expect(resumed.plate?.opened).toEqual(a.plate?.opened);
     expect(resumed.actors[0]?.work).toEqual(a.actors[0]?.work);
     expect(resumed.actors[0]?.worked).toEqual(a.actors[0]?.worked);
     advance(a, 100);
@@ -249,12 +280,14 @@ describe("work on a landing", () => {
     expect(hashWorld(a)).toBe(hashWorld(resumed));
   });
 
-  it("loads version 22 with its original hash and an unworked landing", () => {
+  it("verifies a version 22 hash and loads an unworked landing", () => {
     // Written by main at 3bf43f6, with a citizen on the first landing at tick 2400.
     const old = readFileSync(new URL("fixtures/landing-v22.json", import.meta.url), "utf8");
     const upgraded = restore(old, null, compileBots({ deckhand: "otherwise -> wait(600)" }));
     expect(upgraded.tick).toBe(2400);
-    expect(hashWorld(upgraded)).toBe("b3b3c91fa8ddc70a");
+    const { map } = JSON.parse(old) as { map: string };
+    expect(hashStateAs(upgraded, { ...printsOf(upgraded), map })).toBe("b3b3c91fa8ddc70a");
+    expect(upgraded.atlas.places.some((place) => place.name === "waist_hatch")).toBe(true);
     expect(upgraded.plate?.opened).toEqual([]);
     expect(upgraded.actors[0]).toMatchObject({ work: null, worked: [], banked: { ore: 0 } });
   });
@@ -310,7 +343,8 @@ describe("Deckhand works a landing", () => {
   it("finishes the quiet pile when the nearer pile's approach crosses a fight", () => {
     const world = landing(1);
     const one = required(citizensOf(world)[0]);
-    const guard = { ...required(world.actors.find((a) => a.kind !== ADVENTURER)), pack: 0 };
+    const original = required(world.actors.find((a) => a.kind !== ADVENTURER));
+    const guard = { ...original, pack: 0, level: 0 };
     clear(world);
     stand(world, guard, { x: 1, y: 17 }, "still");
     world.actors.push(guard);

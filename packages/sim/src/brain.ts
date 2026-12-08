@@ -56,11 +56,12 @@ import {
 } from "./packs.ts";
 import { findPath, scratchFor } from "./path.ts";
 import { man, musterAt, onDeck } from "./posts.ts";
+import { BOARDERS_PER_TILE, gunPost, isBoarder, raidTarget } from "./raid.ts";
 import { nextInt } from "./rng.ts";
 import { levelFor, SKILLS } from "./skills.ts";
 import { syscall } from "./syscalls.ts";
 import { FAULTS, type Program, runDecision } from "./vm.ts";
-import { drinkOf } from "./weapons.ts";
+import { drinkOf, isLine } from "./weapons.ts";
 import {
   type Actor,
   ADVENTURER,
@@ -149,7 +150,12 @@ export function think(world: World, actor: Actor, events: WorldEvent[]): void {
   const flagPacks = new Map<number, Actor | undefined>();
   const dens = new Map<number, Point | undefined>();
   const drops = new Map<number, Drop | undefined>();
+  let boarder: Actor | undefined | null = null;
   const near: Near = {
+    boarder: () => {
+      if (boarder === null) boarder = raidTarget(world, actor);
+      return boarder;
+    },
     flagPack: (n) => {
       if (!flagPacks.has(n)) {
         const flag = flagPlace(world, actor);
@@ -815,10 +821,16 @@ export function wayTo(
         black(actor.x + dx, actor.y + dy) > world.tick + pace
       );
     });
+  const raiding = isBoarder(actor);
+  const deckFight = citizen && world.raid?.end === 0;
+  const sideOn = (tile: number): number =>
+    raiding
+      ? (monsters[tile] as number) - (tile === start ? 1 : 0)
+      : others(tile) - (deckFight ? (monsters[tile] as number) : 0);
   const barred = (tile: number, steps: number): boolean => {
     if (allowsStep && !allowsStep(pointOf(atlas, tile), steps)) return true;
-    if (!citizen) return others(tile) > 0;
-    if ((monsters[tile] as number) > 0 || (!passes && near(tile))) return true;
+    if (!citizen) return raiding ? sideOn(tile) >= BOARDERS_PER_TILE : others(tile) > 0;
+    if ((!deckFight && (monsters[tile] as number) > 0) || (!passes && near(tile))) return true;
     if (!black) return false;
     return keepsOff(
       black,
@@ -831,10 +843,12 @@ export function wayTo(
   };
   // A tile takes one, but a deck tile berths PER_TILE citizens (deck.ts).
   const room = (tile: number): number =>
-    actor.kind === ADVENTURER && atlas.floor[tile] === 1 ? PER_TILE : 1;
+    raiding ? BOARDERS_PER_TILE : citizen && atlas.floor[tile] === 1 ? PER_TILE : 1;
   // Others stand on it or are already walking to it, as many as it has room for.
   const taken = (tile: number): boolean =>
-    others(tile) + (ending[tile] as number) - (tile === ownEnd ? 1 : 0) >= room(tile);
+    sideOn(tile) +
+      (raiding || deckFight ? 0 : (ending[tile] as number) - (tile === ownEnd ? 1 : 0)) >=
+    room(tile);
   // Where as many others as it has room for have stopped on this tile too, the
   // one deciding walk_to moves off. The one that arrived later often decides
   // again as soon as its walk ends, while the other is still resting, so it is
@@ -845,7 +859,11 @@ export function wayTo(
       grid,
       actor.x,
       actor.y,
-      (other) => other !== actor && other.path.length === 0 && other.moveTicksLeft === 0,
+      (other) =>
+        other !== actor &&
+        other.path.length === 0 &&
+        other.moveTicksLeft === 0 &&
+        (!(deckFight || raiding) || !enemies(actor, other)),
     ).length >= room(start);
   const free = (tile: number): boolean => (tile === start ? !sharing : !taken(tile));
   const field = fieldTo(world, tileAt(atlas, to.x, to.y));
@@ -1110,6 +1128,7 @@ function standable(atlas: Atlas): Point[] {
 
 /** The nearest laid monster and den in a level range, as `pack_*(n)` and `den_*(n)` read them (packs.ts). */
 interface Near {
+  readonly boarder: () => Actor | undefined;
   readonly pack: (n: number) => Actor | undefined;
   /** The same, nearest the flag rather than the actor, as `flag_pack_*(n)` read it; none with no flag. */
   readonly flagPack: (n: number) => Actor | undefined;
@@ -1158,6 +1177,20 @@ function sense(
     }
     case "threat_hp":
       return foe()?.hp ?? 0;
+    case "raid_gun":
+      return world.raid?.end === 0 && gunPost(world, actor) && !flagPlace(world, actor) ? 1 : 0;
+    case "boarder_distance": {
+      const boarder = near.boarder();
+      return boarder ? steps(actor, boarder) : NO_THREAT;
+    }
+    case "boarder_x":
+      return (near.boarder() ?? actor).x;
+    case "boarder_y":
+      return (near.boarder() ?? actor).y;
+    case "boarder_in_reach": {
+      const boarder = near.boarder();
+      return boarder && strikesFrom(world, actor, actor, boarder) ? 1 : 0;
+    }
     case "threat_recovering": {
       // What the enemy has left once this tick is over. One that comes later in
       // the update order has not counted this tick off yet, so it is counted here.
@@ -1353,6 +1386,22 @@ function act(
     case "step_to": {
       // The first step of the way walk_to would take, or more of a long way round.
       const to = { x: a, y: b };
+      if (
+        a === actor.x &&
+        b === actor.y &&
+        world.raid?.end === 0 &&
+        actor.weapon !== "" &&
+        isLine(actor.weapon) &&
+        firstAt(gridOf(world), a, b, isBoarder)
+      ) {
+        // A line weapon needs a tile of separation. A step gives it a
+        // straight shot at the boarder if it holds the tile.
+        const at = NEIGHBOURS.map(([dx, dy]) => ({ x: a + dx, y: b + dy })).find(
+          ({ x, y }) => canStep(world, actor, a, b, x, y) && !crowded(world, actor, x, y),
+        );
+        setPath(world, actor, at ? [at] : []);
+        break;
+      }
       setPath(world, actor, wayTo(world, actor, musterAt(world, actor, to) ?? to, round, true));
       break;
     }
@@ -1432,7 +1481,9 @@ export function attackAt(
   y: number,
   events: WorldEvent[],
 ): boolean {
-  const aim = aimAt(actor, x, y);
+  const sameTile = x === actor.x && y === actor.y && world.raid?.end === 0;
+  const aim = sameTile ? actor.aim : aimAt(actor, x, y);
+  if (sameTile && !strikesFrom(world, actor, actor, { x, y })) return false;
   const tiles = aim < 0 ? [] : blowTiles(world, actor, aim);
   if (tiles.length === 0) return false;
   actor.aim = aim;

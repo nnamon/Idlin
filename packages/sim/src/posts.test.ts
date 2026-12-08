@@ -3,11 +3,12 @@
 // the legs plant, and lines the rail on a landing.
 
 import { describe, expect, it } from "vitest";
-import { type Cycle, LEGS_PLANT, liftAt, MARCH, RAMP_DOWN } from "./cycle.ts";
+import { type Cycle, LEGS_PLANT, liftAt, MARCH, RAID, RAMP_DOWN } from "./cycle.ts";
 import { BERTHS, cityOf, deckMap, PER_TILE, postsOf } from "./deck.ts";
 import type { CitySize } from "./landing.ts";
 import { type Point, placeConstants } from "./map.ts";
 import { headOf, onDeck, WATCH_CHANGE, WATCH_STEP } from "./posts.ts";
+import { BOARDING } from "./raid.ts";
 import { compileBots } from "./tactics.ts";
 import { CROWDS, crewCity, firstLight } from "./testing.ts";
 import {
@@ -101,7 +102,7 @@ describe("the deck's seats", () => {
 
 describe("standing posts in transit", () => {
   for (const size of [1, 2] as const) {
-    it(`puts 15 aboard city ${size} on duty posts of their own by 0:20, and keeps them there to 2:59`, () => {
+    it(`puts 15 aboard city ${size} on duty posts of their own by 0:20, and keeps them there until boarders arrive`, () => {
       const world = cityAt(size, 15);
       const posts = postsOf(size);
       const check = (): void => {
@@ -128,7 +129,7 @@ describe("standing posts in transit", () => {
       runTo(world, 200);
       check();
       const first = citizens(world).map((a) => a.post);
-      runTo(world, LEGS_PLANT - 10);
+      runTo(world, BOARDING - 1);
       check();
       expect(citizens(world).map((a) => a.post)).toEqual(first);
     });
@@ -169,7 +170,7 @@ describe("standing posts in transit", () => {
         let most = 0;
         let total = 0;
         let stops = 0;
-        for (let t = 300; t < LEGS_PLANT; t++) {
+        for (let t = 300; t < BOARDING - 1; t++) {
           step(world);
           const crew = citizens(world);
           const walkers = crew.filter(walking).length;
@@ -187,7 +188,7 @@ describe("standing posts in transit", () => {
           }
         }
         console.log(
-          `city ${size}, ${count} aboard: walking at most ${(most * 100).toFixed(1)}% of a tick's crew, ${((total / (LEGS_PLANT - 300)) * 100).toFixed(2)}% on average, ${stops} walks stopped, each at its place`,
+          `city ${size}, ${count} aboard: walking at most ${(most * 100).toFixed(1)}% of a tick's crew, ${((total / (BOARDING - 301)) * 100).toFixed(2)}% on average, ${stops} walks stopped, each at its place`,
         );
         expect(most).toBeLessThan(0.1);
         expect(stops).toBeGreaterThan(0);
@@ -198,6 +199,9 @@ describe("standing posts in transit", () => {
     const world = cityAt(1, 150);
     const posts = postsOf(1);
     const start = (world.cycle as Cycle).start;
+    // Run the change of watch with the crew at their stations.
+    runTo(world, start + RAID);
+    world.raid = null;
     // A step takes the world to its next tick and runs it.
     runTo(world, start + WATCH_CHANGE - 1);
     const before = new Map(citizens(world).map((a) => [a.id, a.post]));

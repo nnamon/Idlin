@@ -32,7 +32,7 @@ import {
 } from "@idlin/sim";
 import { describe, expect, it, vi } from "vitest";
 import { familyBase, rollItem } from "../../../sim/src/items.ts";
-import { campMonsters, shippedPrograms } from "../../../sim/src/testing.ts";
+import { campMonsters, shippedPrograms, stepWithoutRaid } from "../../../sim/src/testing.ts";
 import { restingMonsterLook } from "./beasts.ts";
 import { NO_HAUL } from "./citizen-sheet.ts";
 import { Draw } from "./draw.ts";
@@ -821,7 +821,7 @@ describe("how awake each monster is drawn, and its pack", () => {
     const feed = new MessageFeed();
     const advance = (tick: number): void => {
       while (world.tick < tick) {
-        const events = step(world, chat.take(world.tick));
+        const events = stepWithoutRaid(world, chat.take(world.tick));
         if (world.tick < LEGS_PLANT) continue;
         const at = world.tick / 10;
         if (world.tick === tick) {
@@ -836,7 +836,7 @@ describe("how awake each monster is drawn, and its pack", () => {
             world: { atlas, programs: compiledPrograms, kinds, ...structuredClone(state) },
             blows: blowsOf(events),
             knocks: knocksOf(events),
-            falls: fallsOf(events, world),
+            falls: fallsOf(events),
             takes: takesOf(events),
           },
           at,

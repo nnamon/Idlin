@@ -47,8 +47,10 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   differently, is adopted: the world goes on with the new content,
   and the log lists what that changed (actors removed or moved, memory
   cleared; see `docs/decisions/0021-keeping-the-world-through-content-changes.md`).
+  Version 22 and 23 snapshots load with an empty hold and no raid in progress.
+  Version 22 also starts with no landing work or banked ore.
   A snapshot it cannot use is skipped with the reason in the
-  log. One the simulation refuses (cut short, damaged, or of another version)
+  log. One the simulation refuses (cut short, damaged, or of an unsupported version)
   is also renamed to end in `.bad` (`.1.bad`, `.2.bad` and so on if that name is
   taken, so nothing set aside is replaced). The new name is a hard link, or a
   copy where links are refused, and the old name is removed only after that

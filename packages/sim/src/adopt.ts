@@ -7,12 +7,13 @@
 // content could hold, and it runs on deterministically from there.
 // docs/decisions/0021-keeping-the-world-through-content-changes.md has the reasons.
 
-import { type Atlas, hashAtlas, pointOf, walkable } from "./atlas.ts";
+import { type Atlas, pointOf, walkable } from "./atlas.ts";
 import { fullNodes } from "./gather.ts";
 import { isInt32 } from "./hash.ts";
 import { looseHaul } from "./haul.ts";
 import type { Point, TileMap } from "./map.ts";
 import { fitOrders, NO_PROGRAM } from "./orders.ts";
+import { isBoarder } from "./raid.ts";
 import { SKILLS } from "./skills.ts";
 import { cutStatus, type Status, slowed, statusTicksFor } from "./status.ts";
 import { MEMORY_SLOTS, type Program } from "./vm.ts";
@@ -39,6 +40,7 @@ import {
   restore,
   SnapshotError,
   savedGround,
+  savedMapMatches,
   stepTicks,
   type World,
   walkableFor,
@@ -259,7 +261,7 @@ export function adopt(
   const saved = parseSnapshot(text);
   const { map, programs: programsPrint, kinds: kindsPrint } = saved;
   const atlas = savedGround(saved.state, ground);
-  const sameMap = map === hashAtlas(atlas);
+  const sameMap = savedMapMatches(saved, atlas);
   const samePrograms = programsPrint === hashPrograms(table);
   const sameKinds = kindsPrint === hashKinds(kindTable);
   if (sameMap && samePrograms && sameKinds)
@@ -295,7 +297,7 @@ export function adopt(
     );
 
   // Enough of a world for the rules on where actors stand, step and strike.
-  const rules = { atlas, programs: table, kinds: kindTable } as unknown as World;
+  const rules = { atlas, programs: table, kinds: kindTable, raid: state.raid } as unknown as World;
   const who = (a: Fitting): string => `${a.name} (#${a.id})`;
   const cleared = new Map<string, number>();
   let stopped = 0;
@@ -307,7 +309,7 @@ export function adopt(
     const a = readActor(item);
     if (a.windup > 0) wasStriking.add(a.id);
     // A laid monster is of a kind and program of the simulation's own, which content does not change.
-    const laid = a.pack > 0;
+    const laid = a.pack > 0 || isBoarder(a);
     if (!laid && a.kind !== ADVENTURER && !Object.hasOwn(kindTable, a.kind)) {
       changes.push(`removed ${who(a)}: there is no monster kind "${a.kind}" now`);
       continue;

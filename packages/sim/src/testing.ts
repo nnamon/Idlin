@@ -4,7 +4,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { linked, tileAt, walkable } from "./atlas.ts";
 import { emptyBag, emptyBank } from "./bag.ts";
-import { type Cycle, liftAt, MARCH, RAMP_DOWN } from "./cycle.ts";
+import { type Cycle, liftAt, MARCH, RAID, RAMP_DOWN } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
 import { fieldsMade } from "./field.ts";
 import { emptyBanked, emptyEquipped } from "./haul.ts";
@@ -43,6 +43,7 @@ import {
   step,
   TICKS_PER_SECOND,
   type World,
+  type WorldEvent,
 } from "./world.ts";
 
 const content = (path: string): URL => new URL(`../../../content/${path}`, import.meta.url);
@@ -92,6 +93,13 @@ export const campBotSources = (): Record<string, string> => files(fixture("bots/
 /** The shipped programs, compiled with the places of `ground`: the first city's deck unless told otherwise. */
 export const shippedPrograms = (ground: Pick<TileMap, "places"> = deckMap(1)): Programs =>
   compileBots(botSources(), placeConstants(ground));
+
+/** Drives fixtures that pin a quiet crossing or exact landing actors and positions. */
+export function stepWithoutRaid(world: World, inputs: readonly Input[] = []): WorldEvent[] {
+  const events = step(world, inputs);
+  if (world.cycle && world.tick === world.cycle.start + RAID) world.raid = null;
+  return events;
+}
 
 /** The camp world's programs, its Deckhand in place of the shipped one, compiled with the places of `ground`. */
 export const campPrograms = (ground: Pick<TileMap, "places">): Programs =>

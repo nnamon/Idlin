@@ -122,7 +122,17 @@ describe("the system call table", () => {
       "76 way_den sensor 1",
       "77 horde_distance sensor 0",
       "78 work action 0",
+      "79 raid_gun sensor 0",
+      "80 boarder_distance sensor 0",
+      "81 boarder_x sensor 0",
+      "82 boarder_y sensor 0",
+      "83 boarder_in_reach sensor 0",
     ]);
+  });
+
+  it("rejects calling a raid sensor as an action", () => {
+    for (const id of [79, 80, 81, 82, 83])
+      expect(() => program([OP.ACT, id])).toThrow(ProgramError);
   });
 
   it("pins the opcode numbers", () => {

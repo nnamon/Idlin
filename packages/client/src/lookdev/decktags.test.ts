@@ -3,9 +3,9 @@
 // else's, so it never reads as a neighbour's.
 import { readFileSync } from "node:fs";
 import { Chat, parseCrowd } from "@idlin/chat";
-import { blowsOf, createCity, knocksOf, readMessage, step, viewerMessage } from "@idlin/sim";
+import { blowsOf, createCity, knocksOf, readMessage, viewerMessage } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
-import { shippedPrograms } from "../../../sim/src/testing.ts";
+import { shippedPrograms, stepWithoutRaid } from "../../../sim/src/testing.ts";
 import { Draw } from "./draw.ts";
 import { tagSeen } from "./stage.ts";
 import type { Surface } from "./surface.ts";
@@ -44,7 +44,7 @@ function deckAt(tick: number) {
   const chat = new Chat({ crowd: parseCrowd(crowd), start: world.tick });
   const scene = new WorldScene();
   while (world.tick < tick) {
-    const events = step(world, chat.take(world.tick));
+    const events = stepWithoutRaid(world, chat.take(world.tick));
     if (world.tick + 1 >= tick - 200)
       scene.take(
         readMessage(viewerMessage(world, blowsOf(events), knocksOf(events)), null, programs),

@@ -11,6 +11,7 @@ bot "Deckhand"
 # on a tile on a landing is a place to work: it takes the packs by the flag.
 # After a fight it works the pocket's piles, seams and unlocked chests.
 # On gather it goes for seams and piles first. With nothing left it goes home.
+# On the deck it stands its post and fights raiders.
 
 # Each param is a chat command: !gather, !fight, !careful, !margin 150 and so on.
 param stance = fight of gather, fight, careful
@@ -23,6 +24,8 @@ param keep = any of any, magic, rare
 param over = 10 from 0 to 30
 param aid = 9 from 0 to 20
 param ramp = board of board, guard
+
+when raid_gun as "work the gun" -> man
 
 # An away citizen pressed by the front takes its next step home before dodging again.
 when heard >= 12000 and lift_eta < 9999 and horde_distance < 9 and not aboard and
@@ -48,6 +51,10 @@ when danger_here > 0 and (dodged < 2 or not (threat_distance <= weapon_reach or
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach)) as "step out" ->
   set dodged = dodged + 1; step_clear
 when hp * 3 < max_hp and flask > 0 as "drink" -> drink
+when aboard and boarder_in_reach as "strike a boarder" ->
+  set dodged = 0; attack(boarder_x, boarder_y)
+when aboard and boarder_distance == 0 as "step back from a boarder" ->
+  step_to(boarder_x, boarder_y)
 # It goes home by its margin, or sooner when the horde's black comes within 9
 # steps. From the sighting a citizen whose chatter is away (nothing typed in
 # 20 minutes, docs/chat.md) goes home and stays aboard (docs/slice.md,
@@ -67,9 +74,10 @@ when (lift_eta < margin * 10 + way_home or horde_distance < 9 or
 when heard >= 12000 and lift_eta < 9999 as "head home" -> step_to(hold)
 when lift_eta < margin * 10 + way_home or horde_distance < 9 as "turn back" -> walk_to(hold)
 when stance == careful and threat_distance <= 4 as "keep clear" -> flee(threat_x, threat_y)
-when threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
+when boarder_distance == 9999 and (threat_distance <= weapon_reach or
+  weapon_reach < 4 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
-  threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach as "strike" ->
+  threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach) as "strike" ->
   set tries = 0; set dodged = 0; attack(threat_x, threat_y)
 # Drops come ahead of everything but staying alive, turning back and the
 # fight in hand (docs/slice.md, section 3.4): one within a step is picked up,
@@ -132,6 +140,9 @@ when flagged == 1 and (flag_age < quiet + 100 or stance == careful or
   walk_to(flag)
 when flagged == 1 and (flag_age < quiet + 100 or stance == careful or
   pack_distance(-9) == 9999 and den_distance(-9) == 9999) as "at the flag" -> wait(20)
+
+when aboard and not flagged and boarder_distance < 9999 as "to a boarder" ->
+  step_to(boarder_x, boarder_y)
 
 # The packs of its range, and the dens that hold more. A careful citizen
 # leaves them be. A walk_to goes all the way before it decides again, so a

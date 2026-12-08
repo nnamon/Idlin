@@ -23,7 +23,7 @@ import {
   type World,
 } from "@idlin/sim";
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import { shippedPrograms } from "../../../sim/src/testing.ts";
+import { shippedPrograms, stepWithoutRaid } from "../../../sim/src/testing.ts";
 import { TRANSIT_TILE } from "./deck.ts";
 import { Draw, HAIR } from "./draw.ts";
 import * as oldFigure from "./figure.ts";
@@ -146,6 +146,18 @@ const AT = [
   9610,
 ] as const;
 
+it("draws the raiders sent by the live transit simulation", () => {
+  const world = createCity(1, programs);
+  const chat = new Chat({ crowd: parseCrowd(crowd), start: world.tick });
+  while (world.tick < 940) step(world, chat.take(world.tick));
+  const raid = new WorldScene();
+  raid.take(readMessage(tickMessage(world, []), null, programs));
+  raid.draw(recorder().draw, world.tick / 10);
+  expect(world.raid?.boarders.length).toBeGreaterThan(0);
+  expect(raid.monstersDrawn()).toEqual(world.raid?.boarders.map((member) => member.id));
+  expect(raid.probe(world.tick / 10).aboard).toHaveLength(15);
+});
+
 /** Whether a citizen is on the ramp, or stepping onto it or off it. */
 const onRamp = (world: World, a: Actor): boolean =>
   terrainOf(world.atlas, a.x, a.y) === "ramp" ||
@@ -211,7 +223,7 @@ beforeAll(() => {
     // The scene is handed the ticks before each moment, and draws the last second of them as a
     // page would, three frames a tick; and every tick while the ramp is watched.
     while (world.tick < at) {
-      const events = step(world, chat.take(world.tick));
+      const events = stepWithoutRaid(world, chat.take(world.tick));
       const watched = rampWatch(world);
       if (world.tick > at - 40 || watched)
         scene.take(readMessage(tickMessage(world, events), null, programs));
@@ -501,7 +513,7 @@ describe("the live viewer", () => {
     const surface = recorder();
     let raven: PlacedTag | undefined;
     while (world.tick < 2311) {
-      const events = step(world, chat.take(world.tick));
+      const events = stepWithoutRaid(world, chat.take(world.tick));
       if (world.tick < 2240) continue;
       const t = world.tick / 10;
       scene.take(readMessage(tickMessage(world, events), null, programs));
@@ -565,7 +577,7 @@ describe("the live viewer", () => {
     const scene = new WorldScene();
     const surface = recorder();
     while (world.tick < 2600) {
-      const events = step(world, chat.take(world.tick));
+      const events = stepWithoutRaid(world, chat.take(world.tick));
       if (world.tick < 2580) continue;
       scene.take(readMessage(tickMessage(world, events), null, programs));
       surface.words.clear();

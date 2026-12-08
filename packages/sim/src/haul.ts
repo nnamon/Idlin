@@ -38,6 +38,7 @@ export const LOST_MOST = 12;
 export const BANKED_ITEMS = 64;
 /** No banked count goes past this. */
 export const BANKED_MOST = 1_000_000_000;
+const PURSE_MOST = 40;
 /** What `drop_distance` reads when there is none. */
 export const NO_DROP = 9999;
 
@@ -366,6 +367,42 @@ function addBanked(banked: Banked, entry: Carried): void {
   banked.items.push(entry.item);
 }
 
+function bankEntry(world: World, owner: Actor, entry: Carried): void {
+  if (world.cycle && entry.kind === "salvage") {
+    const purse = Math.min(
+      Math.floor(entry.count / 2),
+      Math.max(0, PURSE_MOST - owner.banked.salvage),
+    );
+    owner.banked.salvage += purse;
+    world.holdSalvage = Math.min(BANKED_MOST, world.holdSalvage + entry.count - purse);
+  } else {
+    addBanked(owner.banked, entry);
+  }
+}
+
+/** Raid drops land on the deck and go straight to the owner's stash. */
+export function bankDeckDrops(world: World, events: WorldEvent[]): void {
+  if (world.drops.length === 0) return;
+  const owners = new Map(world.actors.map((a) => [a.id, a]));
+  for (const drop of world.drops) {
+    const owner = owners.get(drop.owner);
+    if (!owner) continue;
+    const count = countOf(drop.kind);
+    bankEntry(world, owner, { kind: drop.kind, count, owner: owner.id, item: drop.item });
+    equipBanked(owner);
+    trimBanked(owner.banked);
+    events.push({
+      type: "bank",
+      tick: world.tick,
+      actor: owner.id,
+      owner: owner.id,
+      kind: drop.kind,
+      count,
+    });
+  }
+  world.drops = [];
+}
+
 /** Keeps the bank within its cap, dropping the oldest item of the lowest rarity first. */
 function trimBanked(banked: Banked): void {
   for (const rarity of ["magic", "rare", "unique"] as const) {
@@ -391,7 +428,7 @@ export function bankHaul(world: World, actor: Actor, events: WorldEvent[]): bool
     const owner = entry.owner === actor.id ? actor : world.actors.find((a) => a.id === entry.owner);
     const to = owner ?? actor;
     if (to !== actor) carried = true;
-    addBanked(to.banked, entry);
+    bankEntry(world, to, entry);
     if (to.banked.items.length > BANKED_ITEMS) overflowing.add(to);
     events.push({
       type: "bank",

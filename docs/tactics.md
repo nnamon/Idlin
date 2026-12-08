@@ -180,6 +180,16 @@ citizen longest off watch takes the duty post of the one longest on, and
 that one goes to a free place off watch. With 15 aboard or fewer nobody is
 off watch, and nothing changes.
 
+During a live raid `raid_gun` reads 1 for a citizen with a gun assigned
+through `man`. Both assigned citizens work the gun by standing at their
+posts. `boarder_distance` gives grid steps to the raid target or 9999 when
+none is aboard. `boarder_x` and `boarder_y` give its tile, or the citizen's
+tile when there is no target. `boarder_in_reach` reads 1 when a blow aimed
+at the target reaches its tile. Deckhand works its assigned gun unless
+called away. It fights boarders in reach and walks to the next one, taking
+a boarder with a crate first, then one at a hatch. For a spear or bow user
+sharing a boarder's tile, `step_to` that tile takes a step to get a clear shot.
+
 While the legs plant and the ramp is up, a citizen on the deck that walks
 for a tile off it (with `walk_to` or `step_to`) goes to the free seat
 nearest the head of the ramp instead and waits there. Once the ramp is down,
@@ -278,6 +288,11 @@ and a program that names one does not compile.
 | `way_den`            | sensor | 1     | Ticks the walk to the den den_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.                                                                                                                                                                                                                                                                                                                                                        |
 | `horde_distance`     | sensor | 0     | Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, which is so before the sighting, off a landing and on a world of one map.                                                                                                                                                                                                                                                                                |
 | `work`               | action | 0     | Work a pile, seam or unguarded chest from its work tile.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `raid_gun`           | sensor | 0     | 1 if this citizen is assigned to a gun during a live raid and has no flag.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `boarder_distance`   | sensor | 0     | Grid steps to the raid target, or 9999 if there is none.                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `boarder_x`          | sensor | 0     | The raid target's column, or the citizen's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `boarder_y`          | sensor | 0     | The raid target's row, or the citizen's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `boarder_in_reach`   | sensor | 0     | 1 if a blow aimed at the raid target reaches its tile.                                                                                                                                                                                                                                                                                                                                                                                                                               |
 
 <!-- end generated -->
 

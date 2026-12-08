@@ -602,5 +602,40 @@ export const SYSCALLS: readonly Syscall[] = [
     args: 0,
     about: "Work a pile, seam or unguarded chest from its work tile.",
   },
+  {
+    id: 79,
+    name: "raid_gun",
+    kind: "sensor",
+    args: 0,
+    about: "1 if this citizen is assigned to a gun during a live raid and has no flag.",
+  },
+  {
+    id: 80,
+    name: "boarder_distance",
+    kind: "sensor",
+    args: 0,
+    about: "Grid steps to the raid target, or 9999 if there is none.",
+  },
+  {
+    id: 81,
+    name: "boarder_x",
+    kind: "sensor",
+    args: 0,
+    about: "The raid target's column, or the citizen's own if there is none.",
+  },
+  {
+    id: 82,
+    name: "boarder_y",
+    kind: "sensor",
+    args: 0,
+    about: "The raid target's row, or the citizen's own if there is none.",
+  },
+  {
+    id: 83,
+    name: "boarder_in_reach",
+    kind: "sensor",
+    args: 0,
+    about: "1 if a blow aimed at the raid target reaches its tile.",
+  },
 ];
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

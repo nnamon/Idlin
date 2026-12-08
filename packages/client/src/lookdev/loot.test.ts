@@ -451,7 +451,7 @@ describe("the live feed's loot", () => {
 
   it("carries the tick's falls and pickups through the message, naming a drop taken as it fell", () => {
     const { a: c, b: other } = LANDED;
-    // A rare that fell and was taken in the one tick lies on no ground: its name is in the haul.
+    // A rare that was taken on the tick it fell keeps its name in the fall.
     const lying = { ...dropOf(8, c, "unique", LANDED.world.tick), x: other.x, y: other.y };
     const w: World = {
       ...LANDED.world,
@@ -469,6 +469,7 @@ describe("the live feed's loot", () => {
         monster: 50,
         drop: 7,
         kind: "rare",
+        name: itemName(RARE),
         x: c.x,
         y: c.y,
       },
@@ -480,6 +481,7 @@ describe("the live feed's loot", () => {
         monster: 51,
         drop: 8,
         kind: "unique",
+        name: itemName(UNIQUE),
         x: lying.x,
         y: lying.y,
       },

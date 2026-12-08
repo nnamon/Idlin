@@ -60,6 +60,26 @@ export const cityOf = (size: CitySize): City => {
   return { width, height, ...DECKS[size] };
 };
 
+/** The raid takes these hatches in order as the rig puts out more lines. */
+export function raidHatches(size: CitySize): City["hatches"] {
+  const { width, height, hatches } = cityOf(size);
+  const middle = width >> 1;
+  return [
+    hatches[0] as City["hatches"][number],
+    hatches.find((hatch) => hatch.name === "waist_hatch") ?? {
+      name: "waist_hatch",
+      x: middle,
+      y: 0,
+    },
+    hatches[hatches.length - 1] as City["hatches"][number],
+    { name: "keel_hatch", x: middle, y: height - 1 },
+    { name: "aft_port_hatch", x: 1, y: 0 },
+    { name: "fore_port_hatch", x: width - 2, y: 0 },
+    { name: "aft_starboard_hatch", x: 1, y: height - 1 },
+    { name: "fore_starboard_hatch", x: width - 2, y: height - 1 },
+  ];
+}
+
 const T = (terrain: Terrain): number => TERRAINS.indexOf(terrain);
 
 const decks = new Map<number, TileMap>();
@@ -78,7 +98,7 @@ export function deckMap(size: CitySize): TileMap {
   for (const hatch of city.hatches) tiles[hatch.y * width + hatch.x] = T("hatch");
   const middle = width >> 1;
   const places = [
-    ...city.hatches,
+    ...raidHatches(size),
     { name: "hold", x: middle, y: 2 },
     { name: "guns", x: width - 1, y: 2 },
   ].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
