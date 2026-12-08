@@ -3,7 +3,7 @@
 import { CREST } from "./beasts.ts";
 import { type Draw, FORM, HAIR, INK, PAPER } from "./draw.ts";
 import { BRUTE, ELITE, HOUND, MITE } from "./fray.ts";
-import { clamp, hash, lerp } from "./geom.ts";
+import { clamp, hash, lerp, smooth } from "./geom.ts";
 import type { Frame } from "./landing.ts";
 import { drawPressedBody, pressedBodyBounds, type Shape } from "./model.ts";
 import {
@@ -88,20 +88,74 @@ interface Segment {
   ay: number;
   dx: number;
   dy: number;
+  hound?: PressAnimal;
 }
 
-function edgeSegments(edges: readonly (readonly number[])[]): Segment[] {
-  const segments: Segment[] = [];
-  for (const edge of edges)
+/** The south bank's fill recedes from the original edge to the new one. */
+export interface BankCut {
+  readonly x0: number;
+  readonly x1: number;
+  readonly y0: number;
+  readonly y1: number;
+  readonly inset0: number;
+  readonly inset1: number;
+}
+
+function southBank(
+  edges: readonly (readonly number[])[],
+  contours: readonly Segment[][],
+  tile: number,
+  city: { x: number; y: number },
+): { cuts: BankCut[]; edges: number[][] } {
+  const cuts: BankCut[] = [];
+  const painted = edges.map((edge, k) => {
+    const segments = contours[k] as Segment[];
+    const line = edge.slice();
+    for (const [i, next] of segments.entries()) {
+      const { ax: x, ay: y } = next;
+      const south = smooth(0, 3, y - city.y - Math.abs(x - city.x) * 0.68);
+      if (south === 0) continue;
+      const prev = segments[(i + segments.length - 1) % segments.length] as Segment;
+      if (prev.dx <= 0 || next.dx <= 0) continue;
+      // Only the animals placed by the two pieces at this join can move it.
+      // A hound can fit well to one side of its piece on a steep turn.
+      const inset = ({ hound, dx, dy }: Segment): number => {
+        if (!hound) return 0;
+        const height = pressSize(HOUND, hound.id) / tile;
+        const facing = smooth(0.65, 0.9, dx / Math.hypot(dx, dy));
+        const along = 1 - smooth(0.7, 2, Math.abs(hound.x - x));
+        const near = 1 - smooth(0.8, 1.8, Math.abs(hound.y - height - y));
+        return clamp(hound.y - height * 0.32 - y, 0, 1.8) * facing * along * near;
+      };
+      line[i * 2 + 1] = y + south * Math.max(inset(prev), inset(next));
+    }
+    for (let i = 0; i < edge.length; i += 2) {
+      const j = (i + 2) % edge.length;
+      const y0 = edge[i + 1] as number;
+      const y1 = edge[j + 1] as number;
+      const inset0 = (line[i + 1] as number) - y0;
+      const inset1 = (line[j + 1] as number) - y1;
+      if (inset0 > 0 || inset1 > 0)
+        cuts.push({ x0: edge[i] as number, x1: edge[j] as number, y0, y1, inset0, inset1 });
+    }
+    return line;
+  });
+  return { cuts, edges: painted };
+}
+
+function edgeSegments(edges: readonly (readonly number[])[]): Segment[][] {
+  return edges.map((edge) => {
+    const segments: Segment[] = [];
     for (let i = 0; i < edge.length; i += 2) {
       const j = (i + 2) % edge.length;
       const ax = edge[i] as number;
       const ay = edge[i + 1] as number;
       const dx = (edge[j] as number) - ax;
       const dy = (edge[j + 1] as number) - ay;
-      if (dx !== 0 || dy !== 0) segments.push({ ax, ay, dx, dy });
+      segments.push({ ax, ay, dx, dy });
     }
-  return segments;
+    return segments;
+  });
 }
 
 /** Check a body box against the same edge segments used for the black fill. */
@@ -168,20 +222,28 @@ export function drawPress(
   lanternX: number,
   lanternY: number,
   wholeTile: number,
-  cityX: number,
+  city: { x: number; y: number },
+  ground: (cuts: readonly BankCut[], edges: readonly (readonly number[])[]) => void,
 ): void {
   // Use a fixed march drawing scale on wide landings so the press does not
   // grow out of proportion as the camera closes. Smaller landings keep theirs.
   const layoutTile = Math.max(17, wholeTile);
   const unit = f.v.T / layoutTile;
-  const segments = edgeSegments(edges);
+  const contours = edgeSegments(edges);
+  const segments = contours.flat();
   const fits = bodyFit(segments, depthAt);
   const bodies: PressAnimal[] = [];
-  const put = (x: number, y: number, id: number, inwardX = 0, inwardY = 0): void => {
+  const put = (
+    x: number,
+    y: number,
+    id: number,
+    inwardX = 0,
+    inwardY = 0,
+  ): PressAnimal | undefined => {
     const rank = hash(id, 59);
     const kind = rank < 0.009 ? ELITE : rank < 0.044 ? BRUTE : rank < 0.21 ? MITE : HOUND;
     const lead = inwardX !== 0 || inwardY !== 0;
-    const towardCity = x < cityX + lerp(-1, 1, hash(id, 21));
+    const towardCity = x < city.x + lerp(-1, 1, hash(id, 21));
     const acrossBank = kind === HOUND && Math.abs(inwardY) > 0.85;
     const face = towardCity !== (acrossBank && hash(id, 36) < 0.28) ? 1 : -1;
     const { bounds } = pressPose(kind, id);
@@ -198,13 +260,16 @@ export function drawPress(
           fits(bx + mx * k * face, by + my * k, rx * k + rim, ry * k + rim),
         )
       ) {
-        bodies.push({ id, x: bx, y: by, kind, face, lead });
-        return;
+        const body: PressAnimal = { id, x: bx, y: by, kind, face, lead };
+        bodies.push(body);
+        return body;
       }
     }
   };
-  for (const { ax, ay, dx, dy } of segments) {
+  for (const segment of segments) {
+    const { ax, ay, dx, dy } = segment;
     const length = Math.hypot(dx, dy);
+    if (length === 0) continue;
     // Unchanged pieces of the edge keep their animals when nearby tiles are taken.
     const id = Math.floor(
       hash(Math.round((ax + dx / 2) * 8), Math.round((ay + dy / 2) * 8), 181) * 1_000_000,
@@ -215,8 +280,17 @@ export function drawPress(
     const back = lerp(1, 6, hash(id, 17)) / layoutTile;
     const inwardX = -dy / length;
     const inwardY = dx / length;
-    put(ax + dx * along + inwardX * back, ay + dy * along + inwardY * back, id, inwardX, inwardY);
+    const body = put(
+      ax + dx * along + inwardX * back,
+      ay + dy * along + inwardY * back,
+      id,
+      inwardX,
+      inwardY,
+    );
+    if (body?.kind === HOUND) segment.hound = body;
   }
+  const painted = southBank(edges, contours, layoutTile, city);
+  ground(painted.cuts, painted.edges);
 
   const fit = (
     sx: (x: number) => number,

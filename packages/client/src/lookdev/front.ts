@@ -13,7 +13,7 @@
 
 import { frontOf, type landingFor, MARCH, NEVER, SIGHTING } from "@idlin/sim";
 import { BLOW, type Draw, HEAVY, INK } from "./draw.ts";
-import { drawDrowning, drawPress } from "./front-press.ts";
+import { type BankCut, drawDrowning, drawPress } from "./front-press.ts";
 import { hash, lerp } from "./geom.ts";
 import { drawDrownedMap } from "./land.ts";
 import type { Frame, Siege } from "./landing.ts";
@@ -280,8 +280,52 @@ function cutWash(
   return piece;
 }
 
+/** Take the part of a convex black cell outside the south bank's cut. */
+function cutBank(poly: number[], cut: BankCut): number[][] {
+  const { x0, x1, y0, y1, inset0, inset1 } = cut;
+  let left = Infinity;
+  let right = -Infinity;
+  for (let i = 0; i < poly.length; i += 2) {
+    const x = poly[i] as number;
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+  }
+  if (right <= x0 || left >= x1) return [poly];
+
+  const points: [number, number][] = [];
+  for (let i = 0; i < poly.length; i += 2) points.push([poly[i] as number, poly[i + 1] as number]);
+
+  const run = x1 - x0;
+  const planes = [
+    (x: number) => x - x0,
+    (x: number) => x1 - x,
+    (x: number, y: number) => y - lerp(y0, y1, (x - x0) / run),
+    (x: number, y: number) => lerp(y0 + inset0, y1 + inset1, (x - x0) / run) - y,
+  ];
+  const kept: number[][] = [];
+  let inside = points;
+  for (const plane of planes) {
+    const rated = inside.map(([x, y]): WashPoint => [x, y, plane(x, y)]);
+    if (rated.every((p) => p[2] <= 1e-9)) {
+      kept.push(washPath(rated));
+      break;
+    }
+    const outside = cutWash(rated, 0, (distance) => distance <= 0);
+    if (outside.length >= 3) kept.push(washPath(outside));
+    inside = cutWash(rated, 0, (distance) => distance > 0).map(([x, y]) => [x, y]);
+  }
+  return kept;
+}
+
 /** The two washes share a distance field, so nearby turns cannot darken each other. */
-function drawThreat(d: Draw, f: Frame, h: Held, W: number, H: number): void {
+function drawThreat(
+  d: Draw,
+  f: Frame,
+  h: Held,
+  W: number,
+  H: number,
+  bank: ReadonlyMap<number, readonly BankCut[]>,
+): void {
   const T = f.v.T;
   const unit = f.size / 40;
   const reach = 102 * unit;
@@ -303,7 +347,13 @@ function drawThreat(d: Draw, f: Frame, h: Held, W: number, H: number): void {
       const b = point(x + 1, y);
       const c = point(x + 1, y + 1);
       const e = point(x, y + 1);
-      if ([a, b, c, e].every((p) => p[2] < 0) || [a, b, c, e].every((p) => p[2] > reach)) continue;
+      if ([a, b, c, e].every((p) => p[2] > reach)) continue;
+      // A cut can expose ground beyond the original edge's last hatched cell.
+      if (
+        [a, b, c, e].every((p) => p[2] < 0) &&
+        !bank.get(y)?.some((cut) => cut.x0 < x + 1.5 - PAD && cut.x1 > x + 0.5 - PAD)
+      )
+        continue;
       for (const triangle of [
         [a, b, c],
         [a, c, e],
@@ -370,68 +420,95 @@ export function frontLayer(
     const T = f.v.T;
     const sx = (gx: number): number => f.sx(gx - PAD);
     const sy = (gy: number): number => f.sy(gy - PAD);
-    drawThreat(d, f, h, W, H);
-    // ---- The black: whole cells between tile centres in runs along each row,
-    // and the cells the edge crosses cut along it.
-    const strip: number[] = [];
-    for (let y = 0; y + 1 < H; y++) {
-      const y0 = sy(y + 0.5);
-      const y1 = sy(y + 1.5);
-      if (y1 < FRAME.y0 - T || y0 > FRAME.y1 + T) continue;
-      let x = 0;
-      while (x + 1 < W) {
-        const full = (cx: number): boolean =>
-          h.black[y * W + cx] === 1 &&
-          h.black[y * W + cx + 1] === 1 &&
-          h.black[(y + 1) * W + cx] === 1 &&
-          h.black[(y + 1) * W + cx + 1] === 1;
-        if (!full(x)) {
-          x++;
-          continue;
+    const ground = (cuts: readonly BankCut[], edges: readonly (readonly number[])[]): void => {
+      const cutsByRow = new Map<number, BankCut[]>();
+      for (const cut of cuts) {
+        const from = Math.floor(Math.min(cut.y0, cut.y1) + PAD - 0.5);
+        const to = Math.floor(Math.max(cut.y0 + cut.inset0, cut.y1 + cut.inset1) + PAD - 0.5);
+        for (let row = from; row <= to; row++) {
+          const here = cutsByRow.get(row);
+          if (here) here.push(cut);
+          else cutsByRow.set(row, [cut]);
         }
-        const from = x;
-        while (x + 1 < W && full(x)) x++;
-        const x0 = sx(from + 0.5);
-        const x1 = sx(x + 0.5);
-        strip.length = 0;
-        strip.push(x0, y0, x0, y1, x1, y0, x1, y1);
-        d.surface.strip(strip, 2, INK, d.strength);
       }
-    }
-    const N = W * H;
-    const poly: number[] = [];
-    for (let y = 0; y + 1 < H; y++) {
-      if (sy(y + 1.5) < FRAME.y0 - T || sy(y + 0.5) > FRAME.y1 + T) continue;
-      for (let x = 0; x + 1 < W; x++) {
-        const corners = [y * W + x, y * W + x + 1, (y + 1) * W + x + 1, (y + 1) * W + x];
-        const lit = corners.map((c) => h.black[c] === 1);
-        if (lit.every(Boolean) || !lit.some(Boolean)) continue;
-        const sides = [y * W + x, N + y * W + x + 1, (y + 1) * W + x, N + y * W + x];
-        const at = [
-          [x, y],
-          [x + 1, y],
-          [x + 1, y + 1],
-          [x, y + 1],
-        ] as const;
-        poly.length = 0;
-        for (let k = 0; k < 4; k++) {
-          if (lit[k]) {
-            const [cx, cy] = at[k] as readonly [number, number];
-            poly.push(sx(cx + 0.5), sy(cy + 0.5));
-          }
-          if (lit[k] !== lit[(k + 1) % 4]) {
-            const [cx, cy] = crossing(W, H, sides[k] as number);
-            poly.push(sx(cx + 0.5), sy(cy + 0.5));
-          }
+      const fill = (poly: number[], row: number): void => {
+        let pieces = [poly];
+        for (const cut of cutsByRow.get(row) ?? []) pieces = pieces.flatMap((p) => cutBank(p, cut));
+        for (const piece of pieces) {
+          const screen = piece.map((p, i) => (i % 2 ? f.sy(p) : f.sx(p)));
+          d.surface.poly(screen, screen.length / 2, INK, d.strength);
         }
-        d.surface.poly(poly, poly.length / 2, INK, d.strength);
+      };
+      drawThreat(d, f, h, W, H, cutsByRow);
+      // ---- The black: whole cells between tile centres in runs along each row,
+      // and the cells the edge crosses cut along it.
+      const strip: number[] = [];
+      for (let y = 0; y + 1 < H; y++) {
+        const y0 = sy(y + 0.5);
+        const y1 = sy(y + 1.5);
+        if (y1 < FRAME.y0 - T || y0 > FRAME.y1 + T) continue;
+        let x = 0;
+        while (x + 1 < W) {
+          const full = (cx: number): boolean =>
+            h.black[y * W + cx] === 1 &&
+            h.black[y * W + cx + 1] === 1 &&
+            h.black[(y + 1) * W + cx] === 1 &&
+            h.black[(y + 1) * W + cx + 1] === 1;
+          if (!full(x)) {
+            x++;
+            continue;
+          }
+          const from = x;
+          while (x + 1 < W && full(x)) x++;
+          if (cutsByRow.has(y)) {
+            const left = from + 0.5 - PAD;
+            const right = x + 0.5 - PAD;
+            const top = y + 0.5 - PAD;
+            fill([left, top, right, top, right, top + 1, left, top + 1], y);
+            continue;
+          }
+          const x0 = sx(from + 0.5);
+          const x1 = sx(x + 0.5);
+          strip.length = 0;
+          strip.push(x0, y0, x0, y1, x1, y0, x1, y1);
+          d.surface.strip(strip, 2, INK, d.strength);
+        }
       }
-    }
-    // The heavy line follows the held tiles. Limbs and heads interrupt it.
-    for (const [k, pts] of h.edges.entries()) {
-      const line = pts.map((p, i) => (i % 2 ? f.sy(p) : f.sx(p)));
-      d.curve(line, HEAVY, 400 + k, true);
-    }
+      const N = W * H;
+      const poly: number[] = [];
+      for (let y = 0; y + 1 < H; y++) {
+        if (sy(y + 1.5) < FRAME.y0 - T || sy(y + 0.5) > FRAME.y1 + T) continue;
+        for (let x = 0; x + 1 < W; x++) {
+          const corners = [y * W + x, y * W + x + 1, (y + 1) * W + x + 1, (y + 1) * W + x];
+          const lit = corners.map((c) => h.black[c] === 1);
+          if (lit.every(Boolean) || !lit.some(Boolean)) continue;
+          const sides = [y * W + x, N + y * W + x + 1, (y + 1) * W + x, N + y * W + x];
+          const at = [
+            [x, y],
+            [x + 1, y],
+            [x + 1, y + 1],
+            [x, y + 1],
+          ] as const;
+          poly.length = 0;
+          for (let k = 0; k < 4; k++) {
+            if (lit[k]) {
+              const [cx, cy] = at[k] as readonly [number, number];
+              poly.push(cx + 0.5 - PAD, cy + 0.5 - PAD);
+            }
+            if (lit[k] !== lit[(k + 1) % 4]) {
+              const [cx, cy] = crossing(W, H, sides[k] as number);
+              poly.push(cx + 0.5 - PAD, cy + 0.5 - PAD);
+            }
+          }
+          fill(poly, y);
+        }
+      }
+      // The hounds stand over the recessed edge.
+      for (const [k, pts] of edges.entries()) {
+        const line = pts.map((p, i) => (i % 2 ? f.sy(p) : f.sx(p)));
+        d.curve(line, HEAVY, 400 + k, true);
+      }
+    };
     const depthAt = (tx: number, ty: number): number => {
       const x = Math.floor(tx) + PAD;
       const y = Math.floor(ty) + PAD;
@@ -439,7 +516,7 @@ export function frontLayer(
       const tiles = h.deep[y * W + x] as number;
       return tiles > 0 ? tiles - 0.45 : 0;
     };
-    drawPress(d, f, h.edges, depthAt, lanternX, lanternY, land.T, land.city.x);
+    drawPress(d, f, h.edges, depthAt, lanternX, lanternY, land.T, land.city, ground);
     drawDrownedMap(d, land, f.v, (x, y) => holds(h, x, y));
   };
 
