@@ -365,6 +365,7 @@ export function transitTagAsk(
       called: called.includes(p.look.id),
       rank: covered?.has(p.look.id) ? -1 : 0,
       keepVisible: covered !== undefined && count <= DECK_NAMED,
+      deck: { coveredHead: covered?.has(p.look.id) ? p.head : undefined },
     };
   });
   return {

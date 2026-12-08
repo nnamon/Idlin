@@ -675,6 +675,7 @@ export const haloFor = (size: number): number => (size >= 48 ? 6 : size >= 32 ? 
  */
 const BESIDE_RIGHT = [96, 14] as const;
 const BESIDE_LEFT = [-96, 14] as const;
+const DECK_NAME_GAP = 40;
 
 /**
  * Where a tag may go, as offsets from its spot over the hat: over it first, then beside its owner
@@ -704,6 +705,9 @@ for (const r of [115, 145, 180, 220]) {
     for (const y of [-diagonal, diagonal]) GROUND_SPOTS.push([x, y]);
 }
 
+// A half-line step above the hat and a pair of last-resort spots for the crowded deck.
+const DECK_SPOTS: (readonly [number, number])[] = [...SPOTS, [0, -12], [0, -110], [0, 110]];
+
 export interface TagWant {
   /** Who it belongs to; a tag keeps its spot by this. */
   key: number;
@@ -718,6 +722,8 @@ export interface TagWant {
   called?: boolean;
   /** The owner's feet and height, for the ring and the spots beside the figure. */
   feet?: [number, number, number];
+  /** In transit, the visible head box if the figure is behind cover. */
+  deck?: { coveredHead: readonly [number, number, number, number] | undefined };
   /**
    * Whether the tag is at full ink now: its owner is in a fight, near a drop, in the log or called,
    * or 20 or fewer are out. A tag not loud eases to TAG_QUIET. Loud if not said.
@@ -750,6 +756,7 @@ export interface PlacedTag {
   size: number;
   called: boolean;
   feet: [number, number, number] | null;
+  deck?: TagWant["deck"];
   /** Aboard names share a leader, with an individual leader and head ring when called. */
   column?: boolean;
 }
@@ -821,8 +828,16 @@ export const leaderOf = (
   y: number,
   w: number,
   feet: readonly [number, number, number] | null = null,
+  coveredHead?: NonNullable<TagWant["deck"]>["coveredHead"],
 ): [number, number, number, number] | null => {
   const sx = clamp(x, cx - w / 2 + 6, cx + w / 2 - 6);
+  if (coveredHead && base - size * 0.78 >= coveredHead[3]) {
+    const hx = (coveredHead[0] + coveredHead[2]) / 2;
+    const hy = (coveredHead[1] + coveredHead[3]) / 2;
+    const nearEnd = cx + (hx < cx ? -1 : 1) * Math.max(0, w / 2 - 3);
+    const cheek = lerp(coveredHead[0], coveredHead[2], nearEnd < hx ? 0.25 : 0.75);
+    return [nearEnd, base - size * 0.78 - HALO, cheek, hy];
+  }
   let off: number;
   if (feet) {
     // The figure from its hat to its feet, and the letters without their halo.
@@ -1203,27 +1218,41 @@ export class TagLayout {
           : tagBox(cx, base, w, size);
       const clearOfGround = (box: ReturnType<typeof tagBox>): boolean =>
         !want.clearance?.meets(...box);
+      const spaced = ([left, top, right]: ReturnType<typeof tagBox>): boolean => {
+        if (!want.deck) return true;
+        const cx = (left + right) / 2;
+        const base = top + size * 0.78 + HALO;
+        return out.every(
+          (tag) =>
+            Math.abs(tag.base - base) >= Math.max(size, tag.size) / 2 ||
+            Math.abs(tag.cx - cx) - (tag.w + w) / 2 >= DECK_NAME_GAP,
+        );
+      };
       // A spot is one of SPOTS, the tag centred on it or shifted so one end is over its owner. The
       // two beside the figure are not shifted.
       // With `heads` and the owner's feet, one more spot: just under its feet.
-      const spots = want.clearance ? GROUND_SPOTS : SPOTS;
+      const spots = want.deck ? DECK_SPOTS : want.clearance ? GROUND_SPOTS : SPOTS;
       const under = !near && own && feet ? spots.length : -1;
       const count = (near ? 3 : under >= 0 ? spots.length + 1 : spots.length) * SHIFTS.length;
       const spotXY = (id: number): [number, number] => {
         const k = Math.floor(id / SHIFTS.length);
         const shift = SHIFTS[id % SHIFTS.length] as number;
-        if (k === under && feet)
-          return [
-            feet[0] - want.x + shift * Math.max(0, w / 2 - 18),
-            feet[1] + 4 + HALO + size * 0.78 - want.y + TAG_LIFT,
-          ];
+        const head = want.deck?.coveredHead;
+        if (k === under && feet) {
+          // With boots behind furniture, leave room to see the leader alongside the figure.
+          const offset = head
+            ? (shift || -1) * (w / 2 + feet[2] * 0.32)
+            : shift * Math.max(0, w / 2 - 18);
+          return [feet[0] - want.x + offset, feet[1] + 4 + HALO + size * 0.78 - want.y + TAG_LIFT];
+        }
         if ((k === 1 || k === 2) && feet) {
           const side = k === 1 ? 1 : -1;
           // Near end 6 px from the figure, baseline level with the head: with `heads`, a fifth of
           // the figure under its hat's top, where the face is on the deck's figures.
+          const headBase = head ? (head[1] + head[3]) / 2 + size * 0.27 - want.y : feet[2] * 0.2;
           return [
             side * (feet[2] * 0.32 + 6 + w / 2) + (feet[0] - want.x),
-            own ? feet[2] * 0.2 + TAG_LIFT : feet[1] - feet[2] * 0.66 - want.y + TAG_LIFT,
+            (own ? headBase : feet[1] - feet[2] * 0.66 - want.y) + TAG_LIFT,
           ];
         }
         const [ox, oy] = spots[k] as readonly [number, number];
@@ -1233,13 +1262,15 @@ export class TagLayout {
         const [ox, oy] = spotXY(id);
         return boxAt(want.x + ox, want.y + oy - TAG_LIFT);
       };
-      const leaderAt = (id: number): [number, number, number, number] | null => {
+      const leaderFor = (cx: number, base: number) =>
+        leaderOf(cx, base, size, want.x, want.y, w, feet, want.deck?.coveredHead);
+      const leaderAt = (id: number) => {
         const [ox, oy] = spotXY(id);
-        return leaderOf(want.x + ox, want.y + oy - TAG_LIFT, size, want.x, want.y, w, feet);
+        return leaderFor(want.x + ox, want.y + oy - TAG_LIFT);
       };
       const ok = (id: number): boolean => {
         const box = at(id);
-        if (!fits(...box) || !clearOfGround(box)) return false;
+        if (!fits(...box) || !clearOfGround(box) || !spaced(box)) return false;
         const leader = leaderAt(id);
         // Nearer another's hat, it is tied to its owner by its leader or stands at its feet.
         if (tier === 4 && own && !leader && Math.floor(id / SHIFTS.length) !== under) return false;
@@ -1259,15 +1290,15 @@ export class TagLayout {
       if (!holding && ok(0)) {
         let clear = true;
         if (h && h.spot !== 0)
-          for (let k = 1; k < 8 && clear; k++)
-            clear = fits(
-              ...tagBox(
-                want.x + h.ox * (1 - k / 8),
-                want.y + h.oy * (1 - k / 8) - TAG_LIFT,
-                w,
-                size,
-              ),
+          for (let k = 1; k < 8 && clear; k++) {
+            const box = tagBox(
+              want.x + h.ox * (1 - k / 8),
+              want.y + h.oy * (1 - k / 8) - TAG_LIFT,
+              w,
+              size,
             );
+            clear = fits(...box) && spaced(box);
+          }
         if (clear) target = 0;
       }
       home = false;
@@ -1373,10 +1404,11 @@ export class TagLayout {
       let cx = want.x + ox;
       let base = want.y + oy - TAG_LIFT;
       let box = boxAt(cx, base);
-      let leader = leaderOf(cx, base, size, want.x, want.y, w, feet);
+      let leader = leaderFor(cx, base);
       // A tag that lies over something on its way, or has nowhere free to go, fades until it is clear.
       home = spot === 0;
-      let clear = target >= 0 && clearOfGround(box) && fits(...box) && leaderFree(leader);
+      let clear =
+        target >= 0 && clearOfGround(box) && fits(...box) && spaced(box) && leaderFree(leader);
       const lift = !clear && want.keepVisible && target >= 0 && ok(target);
       if (lift) {
         ox = tx;
@@ -1420,6 +1452,7 @@ export class TagLayout {
         size,
         called: want.called ?? false,
         feet,
+        deck: want.deck,
       });
     }
     for (const key of [...this.held.keys()]) if (!seen.has(key)) this.held.delete(key);
@@ -1583,7 +1616,16 @@ export function drawPlacedTags(
       }
       return;
     }
-    const leader = leaderOf(tag.cx, tag.base, tag.size, tag.x, tag.y, tag.w, tag.feet);
+    const leader = leaderOf(
+      tag.cx,
+      tag.base,
+      tag.size,
+      tag.x,
+      tag.y,
+      tag.w,
+      tag.feet,
+      tag.deck?.coveredHead,
+    );
     if (leader) d.line(...leader, HAIR, i + 5, a);
   });
   for (const tag of tags) {

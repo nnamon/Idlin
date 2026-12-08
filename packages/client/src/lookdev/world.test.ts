@@ -158,6 +158,58 @@ it("draws the raiders sent by the live transit simulation", () => {
   expect(raid.probe(world.tick / 10).aboard).toHaveLength(15);
 });
 
+it("keeps transit names apart and joins the chart-table name to its owner", () => {
+  const world = createCity(1, programs);
+  const chat = new Chat({ crowd: parseCrowd(crowd), start: world.tick });
+  for (const tick of [300, 900, 1200, 1500]) {
+    const deck = new WorldScene();
+    const surface = recorder();
+    while (world.tick < tick) {
+      const events = step(world, chat.take(world.tick));
+      if (world.tick >= tick - 200)
+        deck.take(readMessage(tickMessage(world, events), null, programs));
+      if (world.tick > tick - 10 && world.tick < tick)
+        for (const frame of [0, 1 / 3, 2 / 3]) deck.draw(surface.draw, (world.tick + frame) / 10);
+    }
+    const strokes = vi.spyOn(surface.draw, "line");
+    deck.draw(surface.draw, tick / 10);
+    const { aboard, tags } = deck.probe(tick / 10);
+    const shown = tags.filter((tag) => tagSeen(tag) > 0.01);
+    expect(shown.map((tag) => tag.key).sort(), `tick ${tick}`).toEqual(
+      aboard.map((a) => a.id).sort(),
+    );
+    for (const [i, a] of shown.entries())
+      for (const b of shown.slice(i + 1)) {
+        const gap = Math.abs(a.cx - b.cx) - (a.w + b.w) / 2;
+        const stagger = Math.abs(a.base - b.base);
+        expect(
+          gap >= 40 || stagger >= Math.max(a.size, b.size) / 2,
+          `tick ${tick}, ${a.name} and ${b.name}: gap ${gap.toFixed(1)}, stagger ${stagger.toFixed(1)}`,
+        ).toBe(true);
+      }
+    if (tick === 300) {
+      const tag = shown.find((row) => row.name === "tinytoaster");
+      const head = tag?.deck?.coveredHead;
+      if (!tag || !head) throw new Error("Expected the chart-table navigator behind cover");
+      if (tagBox(tag.cx, tag.base, tag.w, tag.size)[1] > head[3]) {
+        const joined = strokes.mock.calls.some(
+          ([x0, y0, x1, y1, width]) =>
+            width === HAIR &&
+            Math.abs(Math.abs(x0 - tag.cx) - tag.w / 2) <= 6 &&
+            y0 === tagBox(tag.cx, tag.base, tag.w, tag.size)[1] &&
+            x1 > head[0] &&
+            x1 < head[2] &&
+            y1 > head[1] &&
+            y1 < head[3],
+        );
+        expect(joined).toBe(true);
+      } else {
+        expect(tag.base).toBeLessThanOrEqual(head[3] + tag.size / 2);
+      }
+    }
+  }
+});
+
 /** Whether a citizen is on the ramp, or stepping onto it or off it. */
 const onRamp = (world: World, a: Actor): boolean =>
   terrainOf(world.atlas, a.x, a.y) === "ramp" ||
