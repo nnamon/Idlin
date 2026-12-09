@@ -738,7 +738,97 @@ describe("the C monster sheet", () => {
         expect((Math.acos(cos) * 180) / Math.PI, `${family} ${facing}`).toBeGreaterThanOrEqual(55);
       }
   });
+
+  it("turns every face of the far upper arm out of the arm, its caps too, in every awake frame", () => {
+    // Its top cap faced into the arm, so where it rose past the back and faced the viewer it
+    // was culled: the brute showed a sliver of paper inside the shoulder facing S and SE.
+    const bad: string[] = [];
+    for (const family of FAMILIES)
+      for (const pose of awakePoses(family))
+        for (const facing of FACINGS) {
+          const upper = `fore${nearSide(facing) === "L" ? "R" : "L"}-upper`;
+          const faces = facesOf(family, pose, facing).filter((f) => f.group === upper);
+          const mid = meanOf(faces.flatMap((f) => f.pts));
+          for (const f of faces) {
+            const c = meanOf(f.pts);
+            const out =
+              f.n[0] * (c[0] - mid[0]) + f.n[1] * (c[1] - mid[1]) + f.n[2] * (c[2] - mid[2]);
+            if (out <= 0) bad.push(`${family} ${pose} ${facing}: ${f.tag} faces in`);
+          }
+        }
+    expect(bad).toEqual([]);
+  });
+
+  it("shows the brute's tusked jaw facing S with ground between its fists in flat black", () => {
+    // Holding its head up so ground shows between the fists, the brute showed the front of
+    // a square head and the jaw went from view: 5 to 10 rows of jaw in a head 14 to 24 tall.
+    // The gap between the fists came from 9 px at 40 and 13 at 65 before it held the head up.
+    const bad: string[] = [];
+    for (const pose of ["stand", "walk0", "walk1", "walk2", "walk3"] as const)
+      for (const [px, gap] of [
+        [40, 11],
+        [65, 20],
+      ] as const) {
+        const f = monsterFrame("brute", pose, "S", px) as Frame;
+        const head = headRows(f);
+        if (head.jaw < head.all * 0.45)
+          bad.push(`${pose} @${px}: ${head.jaw} rows of jaw in ${head.all}`);
+        const arch = groundBetweenFists(f);
+        if (arch < gap) bad.push(`${pose} @${px}: ${arch} px of ground between the fists`);
+      }
+    expect(bad).toEqual([]);
+  });
 });
+
+/** The mean of some points. */
+function meanOf(pts: readonly V3[]): V3 {
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  for (const p of pts) {
+    x += p[0];
+    y += p[1];
+    z += p[2];
+  }
+  return [x / pts.length, y / pts.length, z / pts.length];
+}
+
+/** How many pixel rows show the lower jaw, and how many the whole head spans. */
+function headRows(f: Frame): { jaw: number; all: number } {
+  const r = raster({
+    ...f,
+    paints: f.paints.map((p) => ({
+      ...p,
+      rgb: p.tag.startsWith("jaw") ? 1 : HEAD_TAGS.has(p.tag) ? 2 : 0,
+    })),
+  });
+  const jaw = new Set<number>();
+  let top = Number.POSITIVE_INFINITY;
+  let bottom = -1;
+  for (let i = 0; i < r.px.length; i++) {
+    const c = r.px[i] as number;
+    if (c < 1) continue;
+    const y = Math.floor(i / r.w);
+    if (c === 1) jaw.add(y);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  }
+  return { jaw: jaw.size, all: bottom - top + 1 };
+}
+
+/** The tallest run of bare ground up from the drawing's lowest row, in its middle two fifths. */
+function groundBetweenFists(f: Frame): number {
+  const r = raster(f);
+  let low = 0;
+  for (let i = 0; i < r.px.length; i++) if ((r.px[i] as number) >= 0) low = Math.floor(i / r.w);
+  let best = 0;
+  for (let x = Math.floor(r.w * 0.3); x < Math.ceil(r.w * 0.7); x++) {
+    let run = 0;
+    for (let y = low; y >= 0 && r.px[y * r.w + x] === -1; y--) run++;
+    best = Math.max(best, run);
+  }
+  return best;
+}
 
 /** A family's drawing scaled until it is 12 px tall, as the silhouettes page does it. */
 function at12(family: Family, pose: Pose, facing: Facing): Frame {

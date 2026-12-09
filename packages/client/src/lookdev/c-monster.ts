@@ -1366,6 +1366,14 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
   } else {
     turn = (spec.turn ?? 0) * (spec.turnOut ? towards : 1);
   }
+  // Seen from the front the brute's hung head comes down the screen into the gap between
+  // its fists and closes it, so standing or walking towards the viewer it holds the head
+  // up on its neck. Facing S it then tips the head down again at the skull, so the snout
+  // points at the ground and the tusked jaw shows under the brow instead of the head
+  // reading as a square block from the front. Facing SE the raised head also breaks the
+  // top of its outline at 12 px, where it was a block like the hunter's.
+  const headUp = b.knuckles && (p === "stand" || isWalk(p));
+  const headPitch = spec.head + (headUp && facing === "S" ? -0.3 : 0);
   // On a curled body the head turns far round, so the neck dips it after the turn, about
   // the head's own crosswise line, rather than rolling the turned head onto its side.
   const headFor = (angle: number): Xf =>
@@ -1375,15 +1383,11 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
         spec.curl
           ? compose(yawAbout(turn, neckBase), pitchAbout(angle, neckBase))
           : compose(pitchAbout(angle, neckBase), yawAbout(turn, neckBase)),
-        pitchAbout(spec.head, headRoot),
+        pitchAbout(headPitch, headRoot),
       ),
     );
   let neckAngle = typeof spec.neck === "number" ? spec.neck : 0;
-  // Seen from the front the brute's hung head comes down the screen into the gap between
-  // its fists and closes it, so standing or walking towards the viewer it holds the head
-  // up. Facing SE the raised head also breaks the top of its outline at 12 px, where it
-  // was a block like the hunter's.
-  if (b.knuckles && (p === "stand" || isWalk(p))) {
+  if (headUp) {
     if (facing === "S") neckAngle += 0.5;
     else if (facing === "SE") neckAngle += 0.7;
   }
@@ -2395,7 +2399,10 @@ function build(posed: Posed, facing: Facing): Group[] {
             Math.PI / UPPER_SIDES,
           )
         : awake
-          ? // The far arm's dome is lower, so less of it rises past the back.
+          ? // The far arm's dome is lower, so less of it rises past the back. Where it shows
+            // past the back its cap faces the viewer, and a loft's caps face into the tube, so
+            // the cap is turned outward here; culled, it left a sliver of paper inside the
+            // arm's outline facing S and SE.
             tube(
               [sub(sh, mul(upDir, a0 * 0.3)), sub(sh, mul(upDir, a0 * 0.12)), sh, ...below],
               [a0 * 0.6, a0 * 0.9, a0 * 0.97, a1, a2, a3],
@@ -2405,7 +2412,7 @@ function build(posed: Posed, facing: Facing): Group[] {
               UPPER_SIDES,
               1,
               Math.PI / UPPER_SIDES,
-            )
+            ).map((f) => (f.tag.endsWith("-cap") ? { ...f, n: mul(f.n, -1) } : f))
           : tube(
               [add(sh, mul(left, -limb.side * a0 * 0.6)), sh, ...below],
               [a0, a0 * 0.97, a1, a2, a3],
@@ -3223,13 +3230,14 @@ export function jointsOf(
 
 /**
  * Every face of a frame in world units (east, north, up), before painting, with its part
- * and tag, for the tests to measure: the torso's top and belly, the head, the fists.
+ * and tag, for the tests to measure: the torso's top and belly, the head, the fists. `n` is
+ * the side a face is drawn from.
  */
 export function facesOf(
   family: Family,
   p: Pose,
   facing: Facing,
-): { kind: string; group: string; tag: string; pts: V3[]; lined: boolean }[] {
+): { kind: string; group: string; tag: string; pts: V3[]; n: V3; lined: boolean }[] {
   const groups = build(pose(BUILDS[family], p, facing), facing);
   return groups.flatMap((g) =>
     g.faces.map((f) => ({
@@ -3237,6 +3245,7 @@ export function facesOf(
       group: g.tag,
       tag: f.tag,
       pts: [...f.pts],
+      n: f.n,
       lined: !f.bare && !f.unlined,
     })),
   );
