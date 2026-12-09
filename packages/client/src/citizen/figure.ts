@@ -46,12 +46,24 @@ import {
   BLADE_LONG,
   bladeTip,
   type Facing,
+  FILE_HANDLE,
+  FILE_LONG,
   GATHER_POSES,
   HAFT_LONG,
+  HAMMER_HAFT,
+  HAMMER_HEAD,
+  HAMMER_THICK,
+  hammerHead,
+  isDuty,
+  LADLE_LONG,
   type Limb,
+  LOAD_TALL,
   PICK_HALF,
+  PIECE_LONG,
   type Pose,
   pickHead,
+  ROD_HOOK,
+  ROD_LONG,
   SCRAP_TALL,
   SCRAP_WIDE,
   SHEATH_LONG,
@@ -967,6 +979,12 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
           "blade.grip",
           "sheath.grip",
           ...(sk.tool ? ["tool.haft*", "tool.bar*", "tool.plate"] : []),
+          // The duty posts' rods, handles and the forge's piece; a fist on the far side of the
+          // standing bundle stays behind it.
+          ...(sk.tool && DUTY_HELD.includes(sk.tool.kind)
+            ? ["tool.rod*", "tool.handle*", "tool.file*", "tool.ladle*"]
+            : []),
+          ...(sk.piece ? ["tool.piece*"] : []),
         ],
       },
     );
@@ -1153,8 +1171,12 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
     });
   }
   if (sk.tool) parts.push(...toolParts(sk.tool));
+  if (sk.piece) parts.push(...toolParts(sk.piece));
   return parts;
 }
+
+/** The duty tools a fist closes round. */
+const DUTY_HELD: readonly Tool["kind"][] = ["rod", "hammer", "file", "ladle"];
 
 /**
  * Half the haft's and the bar's thickness at landing size: 8 units is 1.3 px at 40 px, so 2 px
@@ -1168,6 +1190,8 @@ const TOOL_SMALL_HALF = 4;
  * along its middle.
  */
 function toolParts(t: Tool): Part3[] {
+  const duty = dutyToolParts(t);
+  if (duty) return duty;
   if (t.kind === "scrap") {
     const up = norm(t.up);
     // Bent 24° each side of the fold, the ends away from the body.
@@ -1220,6 +1244,108 @@ function toolParts(t: Tool): Part3[] {
   ];
 }
 
+/** A rod-like part at full size, and the thicker copy drawn at landing size. */
+function rodParts(id: string, tones: Tones, a: V, b: V, ra: number, rb: number): Part3[] {
+  return [
+    { id, tones, mesh: segment(a, b, ra, rb, 8), fine: true },
+    {
+      id: `${id}.small`,
+      tones,
+      mesh: segment(a, b, TOOL_SMALL_HALF, TOOL_SMALL_HALF, 8),
+      coarse: true,
+    },
+  ];
+}
+
+/** The standing bundle `hold` lifts: #751's bundle on its end, tied twice. */
+const LOAD_LEVELS: readonly Level[] = [
+  [0, 19, 11],
+  [7, 22, 14],
+  [LOAD_TALL - 13, 22, 14],
+  [LOAD_TALL - 4, 19, 11],
+  [LOAD_TALL, 12, 7],
+];
+
+/** The duty posts' tools (#771), in the iron and the grip; null for a gather tool. */
+function dutyToolParts(t: Tool): Part3[] | null {
+  switch (t.kind) {
+    case "rod": {
+      // Iron, hooked down at the far end.
+      const tip = add(t.at, mul(t.toward, ROD_LONG));
+      const hook = add(add(tip, mul(t.up, ROD_HOOK)), mul(t.toward, 4));
+      return [
+        ...rodParts("tool.rod", IRON, t.at, tip, 3, 2.6),
+        ...rodParts("tool.hook", IRON, sub(tip, t.toward), hook, 2.6, 2.2),
+      ];
+    }
+    case "hammer": {
+      const head = hammerHead(t);
+      const half = mul(t.up, HAMMER_HEAD / 2 - HAMMER_THICK / 2);
+      return [
+        ...rodParts("tool.haft", GRIP, t.at, add(t.at, mul(t.toward, HAMMER_HAFT)), 3.5, 3.5),
+        {
+          id: "tool.head",
+          tones: IRON,
+          mesh: segment(sub(head, half), add(head, half), HAMMER_THICK / 2, HAMMER_THICK / 2, 8),
+          over: ["tool.haft", "tool.haft.small"],
+          flecks: true,
+        },
+      ];
+    }
+    case "file": {
+      const grip = add(t.at, mul(t.toward, FILE_HANDLE));
+      return [
+        ...rodParts("tool.handle", GRIP, t.at, grip, 3.4, 3),
+        ...rodParts("tool.file", IRON, grip, add(t.at, mul(t.toward, FILE_LONG)), 2.6, 1.6),
+      ];
+    }
+    case "ladle": {
+      const bowl = add(t.at, mul(t.toward, LADLE_LONG));
+      return [
+        ...rodParts("tool.ladle", IRON, t.at, bowl, 3.2, 3.2),
+        {
+          id: "tool.bowl",
+          tones: IRON,
+          mesh: ellipsoid(along(bowl, add(bowl, [0, 0, 1])), 10, 10, 8, -1, 0.3, 4, 10),
+          flecks: true,
+        },
+      ];
+    }
+    case "piece": {
+      const half = mul(t.toward, PIECE_LONG / 2);
+      return rodParts("tool.piece", IRON, sub(t.at, half), add(t.at, half), 3, 3);
+    }
+    case "load": {
+      const z = norm(t.up);
+      const x = norm(t.toward);
+      const b: Basis = { o: t.at, x, y: cross3(z, x), z };
+      return [
+        { id: "tool.load", tones: CANVAS, mesh: loft(b, LOAD_LEVELS, 14, 3.2) },
+        {
+          id: "tool.load.tie",
+          tones: LEATHER,
+          mesh: meshes(
+            ...[16, 40].map((h) =>
+              loft(
+                b,
+                [
+                  [h, 22.8, 14.8],
+                  [h + 5, 22.8, 14.8],
+                ],
+                14,
+                3.2,
+              ),
+            ),
+          ),
+          over: ["tool.load"],
+        },
+      ];
+    }
+    default:
+      return null;
+  }
+}
+
 /**
  * The shadow under a body lying on the ground: an ellipse round its trunk, from the knees to the
  * helm, on the ground below it.
@@ -1240,6 +1366,7 @@ function lyingShadow(sk: Skeleton): [number, number, number, number] {
 
 /** The work anchor of a pose in a facing, in the world: see Frame.work. */
 export function workPoint(pose: Pose, facing: Facing): V | null {
+  if (isDuty(pose)) return turn(skeletonOf(pose, facing), facing).anchor;
   if (!(GATHER_POSES as readonly string[]).includes(pose)) return null;
   const m = /^(carry-)?(seam|pile|chest)-[ab]$/.exec(pose);
   if (!m) return null;

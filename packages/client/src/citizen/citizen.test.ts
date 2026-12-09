@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { DUTIES } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { extent } from "./atlas.ts";
 import { type Frame, frameOf, partsOf, workPoint } from "./figure.ts";
@@ -12,6 +13,7 @@ import {
   HELMS,
   IRON,
   IRON_EDGE,
+  LEATHER,
   type Look,
   lookOf,
   SHADOW,
@@ -24,7 +26,11 @@ import {
   apart,
   BAR_LONG,
   bladeTip,
+  CHART_TOP,
   DIAGONALS,
+  DUTY_DRAWINGS,
+  DUTY_POSES,
+  type DutyPose,
   FACINGS,
   type Facing,
   facingsOf,
@@ -46,6 +52,8 @@ import {
   SCRAP_WIDE,
   SHEATH_LONG,
   SITE_DRAWINGS,
+  type Skeleton,
+  STAND_INS,
   scabbardOf,
   skeletonOf,
   TALL,
@@ -310,11 +318,13 @@ describe("citizen sheet frames", () => {
     // The hurt poses: hit in eight facings, fall, down and rise in four, kneel in four, each
     // also with the bundle. Gathering: six work drawings in four facings and the pickup in
     // eight, each also with the bundle.
+    // The other nine duty posts: fifteen drawings in E and W.
     expect(frames).toHaveLength(
       POSES.length * FACINGS.length +
         WORK_POSES.length * WORK_FACINGS.length +
         2 * (8 + 4 * 4) +
-        2 * (6 * 4 + 8),
+        2 * (6 * 4 + 8) +
+        DUTY_POSES.length * WORK_FACINGS.length,
     );
     for (const [pose, facing] of frames) {
       const frame = frameOf(JEN, pose, facing);
@@ -335,7 +345,7 @@ describe("citizen sheet frames", () => {
 
   it("never draws a frame as the flip of the same pose's opposite facing", () => {
     let least = 1;
-    for (const pose of [...POSES, ...WORK_POSES, ...HURT_POSES] as Pose[]) {
+    for (const pose of [...POSES, ...WORK_POSES, ...HURT_POSES, ...DUTY_POSES] as Pose[]) {
       for (const [facing, opposite] of Object.entries(MIRROR) as [Facing, Facing][]) {
         if (!facingsOf(pose).includes(facing) || !facingsOf(pose).includes(opposite)) continue;
         const share = unlikeFlipped(
@@ -1147,6 +1157,273 @@ describe("citizen gathering and the pickup (#772)", () => {
     }
   });
 });
+
+/** A duty drawing's two drawings, or its one. */
+const PAIRS: readonly (readonly [DutyPose, DutyPose])[] = (
+  ["engine", "forge", "bellows", "bench", "crane", "galley"] as const
+).map((post) => [`${post}-a`, `${post}-b`] as [DutyPose, DutyPose]);
+/** The hips' height of a skeleton above the ground. */
+const hips = (sk: Skeleton): number => sk.pelvis.o[2];
+const armBend = (arm: Limb): number =>
+  (Math.acos(dot(norm(sub(arm.joint, arm.root)), norm(sub(arm.end, arm.joint)))) * 180) / Math.PI;
+
+describe("citizen duty posts (#771)", () => {
+  it("maps every duty in the sim to drawings with a frame in E and W, a gun's two seats to traverse and lever", () => {
+    const frames = allFrames();
+    const has = (pose: Pose, facing: Facing): boolean =>
+      frames.some(([p, f]) => p === pose && f === facing);
+    expect(Object.keys(DUTY_DRAWINGS).sort()).toEqual([...DUTIES].sort());
+    const used = new Set<Pose>();
+    for (const duty of DUTIES) {
+      const seats = DUTY_DRAWINGS[duty];
+      expect(seats.length, duty).toBeGreaterThan(0);
+      for (const seat of seats) {
+        expect(seat.length, duty).toBeGreaterThan(0);
+        for (const pose of seat) {
+          used.add(pose);
+          // Side-on only: nobody works facing the viewer or with their back to them.
+          expect([...facingsOf(pose)], `${duty} ${pose}`).toEqual([...WORK_FACINGS]);
+          for (const facing of FACINGS)
+            expect(has(pose, facing), `${duty} ${pose} ${facing}`).toBe(
+              (WORK_FACINGS as readonly string[]).includes(facing),
+            );
+        }
+      }
+    }
+    expect(DUTY_DRAWINGS.aft_gun).toEqual([["traverse"], ["lever"]]);
+    expect(DUTY_DRAWINGS.fore_gun).toEqual([["traverse"], ["lever"]]);
+    expect(DUTY_DRAWINGS.wheel).toEqual([["wheel"]]);
+    // Every new drawing belongs to a duty, and a post with a stroke has its two drawings in order.
+    for (const pose of DUTY_POSES) expect(used.has(pose), pose).toBe(true);
+    for (const [a, b] of PAIRS) expect(DUTY_DRAWINGS[a.slice(0, -2) as "engine"]).toEqual([[a, b]]);
+  });
+
+  it("keeps both hands on the work: fists within 3 units of the tool, handle or bundle they hold", () => {
+    for (const pose of DUTY_POSES) {
+      for (const facing of WORK_FACINGS) {
+        const sk = skeletonOf(pose, facing);
+        const [left, right] = sk.fists;
+        const where = `${pose} ${facing}`;
+        expect(sk.blade.held, where).toBe(false);
+        expect(sk.blade.loose, where).toBe(false);
+        if (sk.tool) {
+          const grips = gripsOf(sk.tool);
+          expect(apart(right.at, grips.R), `${where} right`).toBeLessThan(3);
+          // Two-handed: the rod and the bundle. Otherwise the left is on the piece, the bench,
+          // or the belt (the galley's free hand).
+          if (sk.tool.kind === "rod" || sk.tool.kind === "load")
+            expect(apart(left.at, grips.L), `${where} left`).toBeLessThan(3);
+        }
+        if (sk.piece) expect(apart(left.at, gripsOf(sk.piece).L), where).toBeLessThan(3);
+        // Hands on a handle or a rim: on one of the stand-in's bars.
+        const bars = STAND_INS[pose].flatMap((s) =>
+          s.kind === "bar" ? [[s.from, s.to] as const] : [],
+        );
+        const onBar = (p: V): number => Math.min(...bars.map(([a, b]) => offSegment(p, a, b)));
+        if (pose.startsWith("bellows") || pose.startsWith("crane")) {
+          expect(onBar(left.at), `${where} left`).toBeLessThan(3);
+          expect(onBar(right.at), `${where} right`).toBeLessThan(3);
+        }
+        if (pose === "lookout") expect(onBar(left.at), where).toBeLessThan(3);
+      }
+    }
+    // Flat hands on the bench top and the chart table, the right fist on the chart.
+    expect(skeletonOf("bench-a").fists[0].at[2] - 105).toBeCloseTo(5, 0);
+    expect(skeletonOf("bench-a").open).toEqual(["L"]);
+    const chart = skeletonOf("chart");
+    expect(chart.fists[0].at[2] - CHART_TOP).toBeCloseTo(5, 0);
+    expect(chart.fists[1].at[2] - CHART_TOP).toBeCloseTo(10, 0);
+    expect(chart.open).toEqual(["L"]);
+    expect(skeletonOf("lookout").open).toEqual(["R"]);
+  });
+
+  it("records one work anchor for both drawings of a pair, over feet that stay put", () => {
+    for (const facing of WORK_FACINGS) {
+      for (const pose of DUTY_POSES) {
+        const frame = frameOf(JEN, pose, facing);
+        const p = workPoint(pose, facing);
+        if (!p) throw new Error(`${pose} has no anchor`);
+        expect(frame.work, `${pose} ${facing}`).toEqual(project(p));
+      }
+      for (const [a, b] of PAIRS) {
+        expect(frameOf(JEN, a, facing).work, `${a} ${facing}`).toEqual(
+          frameOf(JEN, b, facing).work,
+        );
+        const [sa, sb] = [skeletonOf(a, facing), skeletonOf(b, facing)];
+        for (const i of [0, 1] as const)
+          expect(apart(sa.feet[i].frame.o, sb.feet[i].frame.o), `${a} ${i}`).toBeLessThan(0.01);
+      }
+    }
+    // The points the brief names: the rod's tip and the hammer's face in -b, the pot's middle, the
+    // right fist on the chart, the bundle's base on the deck.
+    expect(
+      apart(
+        workPoint("engine-a", "E") as V,
+        toolEnd(frameOf(JEN, "engine-b", "E").skeleton.tool as Tool) as V,
+      ),
+    ).toBeLessThan(0.01);
+    expect(
+      apart(
+        workPoint("forge-a", "W") as V,
+        toolEnd(frameOf(JEN, "forge-b", "W").skeleton.tool as Tool) as V,
+      ),
+    ).toBeLessThan(0.01);
+    expect(
+      apart(workPoint("chart", "E") as V, frameOf(JEN, "chart", "E").skeleton.fists[1].at),
+    ).toBeLessThan(0.5);
+    expect(skeletonOf("hold").anchor?.[2]).toBe(0);
+    expect(skeletonOf("galley-a").anchor?.[2]).toBe(110);
+    expect(frameOf(JEN, "wheel", "E").work).toBeNull();
+  });
+
+  it("moves the hands or the tool's end 6 px or more at 65 px between the two drawings of a pair", () => {
+    const k = 65 / TALL;
+    for (const [a, b] of PAIRS) {
+      for (const facing of WORK_FACINGS) {
+        const points = (pose: Pose): V[] => {
+          const sk = frameOf(JEN, pose, facing).skeleton;
+          const end = sk.tool ? toolEnd(sk.tool) : null;
+          return [...sk.fists.map((f) => f.at), ...(end ? [end] : [])];
+        };
+        const [pa, pb] = [points(a), points(b)];
+        const moved = Math.max(
+          ...pa.map((p, i) => {
+            const [x0, y0] = project(p);
+            const [x1, y1] = project(pb[i] as V);
+            return Math.hypot(x1 - x0, y1 - y0) * k;
+          }),
+        );
+        expect(moved, `${a} ${facing}`).toBeGreaterThanOrEqual(6);
+      }
+    }
+  });
+
+  it("draws the tools in the palette's iron, grip, canvas and leather, 2 px or more across at 40 px", () => {
+    for (const pose of DUTY_POSES) {
+      for (const facing of WORK_FACINGS) {
+        const sk = skeletonOf(pose, facing);
+        const parts = partsOf(sk, JEN).filter((p) => p.id.startsWith("tool."));
+        expect(parts.length > 0, pose).toBe(sk.tool !== null);
+        for (const part of parts)
+          expect([IRON, GRIP, CANVAS, LEATHER], `${pose} ${part.id}`).toContain(part.tones);
+        // Every rod-like part has a copy at landing size at least 2 px across with its outline.
+        for (const part of parts.filter((p) => p.id.endsWith(".small"))) {
+          const full = parts.find((p) => p.id === part.id.slice(0, -6));
+          if (!full) throw new Error(`${pose} ${part.id} has no full-size part`);
+          // A segment's rings of eight: the third is its full radius at one end, the fourth at the
+          // other, and their middles are the ends of its axis.
+          const ring = (i: number): V[] => part.mesh.verts.slice(i * 8, i * 8 + 8) as V[];
+          const middle = (r: V[]): V =>
+            mul(
+              r.reduce((s, v) => add(s, v)),
+              1 / r.length,
+            );
+          const [a, b] = [middle(ring(2)), middle(ring(3))];
+          const radius = Math.min(...[...ring(2), ...ring(3)].map((v) => offSegment(v, a, b)));
+          expect(
+            radius * 2 * (40 / TALL) + inkWidth(40),
+            `${pose} ${part.id}`,
+          ).toBeGreaterThanOrEqual(2);
+        }
+      }
+    }
+  });
+
+  it("plants the boots and puts nothing below the ground, in every frame", () => {
+    for (const pose of DUTY_POSES) {
+      for (const facing of WORK_FACINGS) {
+        const sk = skeletonOf(pose, facing);
+        for (const foot of sk.feet) {
+          const heel = at(foot.frame, [0, -HEEL_BACK + 3, -ANKLE_UP])[2];
+          const toe = at(foot.frame, [0, TOE_OUT - 4, -ANKLE_UP])[2];
+          expect(Math.min(heel, toe), `${pose} ${facing} ${foot.side}`).toBeCloseTo(0, 0);
+          expect(Math.max(heel, toe), `${pose} ${facing} ${foot.side}`).toBeLessThan(0.5);
+        }
+        for (const helm of HELMS) {
+          for (const cut of CUTS) {
+            for (const part of partsOf(sk, { ...JEN, helm, cut })) {
+              const lowest = Math.min(...part.mesh.verts.map((v) => v[2]));
+              expect(lowest, `${pose} ${facing} ${helm} ${cut} ${part.id}`).toBeGreaterThanOrEqual(
+                -0.5,
+              );
+            }
+          }
+        }
+      }
+    }
+  });
+
+  it("stokes, hammers, pumps, files, winds, lifts, stirs, leans and looks out as the brief measures them", () => {
+    const stand = skeletonOf("stand");
+    const pairOf = (post: string): [Skeleton, Skeleton] => [
+      skeletonOf(`${post}-a` as Pose),
+      skeletonOf(`${post}-b` as Pose),
+    ];
+    // Engine: the rod level at hip height, driven 60 further in, a lunge with the chest forward 20.
+    const [ea, eb] = pairOf("engine");
+    for (const sk of [ea, eb]) {
+      const rod = sk.tool as Tool;
+      expect(Math.abs(rod.toward[2])).toBeLessThan(0.01);
+      expect(Math.abs(rod.at[2] - hips(sk))).toBeLessThan(15);
+    }
+    expect(dot(sub((eb.tool as Tool).at, (ea.tool as Tool).at), [0, 1, 0])).toBeCloseTo(60, 0);
+    expect(lean(eb.chest)).toBeCloseTo(20, 0);
+    expect(eb.legs[0].joint[1]).toBeGreaterThan(ea.legs[0].joint[1]);
+    // Forge: the right fist over the crown, then the face down on the piece, chest 15, hips 8 lower.
+    const [fa, fb] = pairOf("forge");
+    expect(fa.fists[1].at[2]).toBeGreaterThan(crownOf("forge-a"));
+    expect(armBend(fa.arms[1])).toBeGreaterThan(30);
+    expect(lean(fb.chest)).toBeCloseTo(15, 0);
+    expect(hips(fa) - hips(fb)).toBeCloseTo(8, 0);
+    const face = toolEnd(fb.tool as Tool) as V;
+    expect(offSegment(face, ...pieceEnds(fb.piece as Tool))).toBeLessThanOrEqual(3.5);
+    // Bellows: the handle at 190, then at 85 with the hips 30 lower, the chest 25, the arms straight.
+    const [ba, bb] = pairOf("bellows");
+    for (const fist of ba.fists) expect(fist.at[2]).toBeCloseTo(190, 0);
+    for (const fist of bb.fists) expect(fist.at[2]).toBeCloseTo(86, 0);
+    expect(hips(ba) - hips(bb)).toBeGreaterThanOrEqual(28);
+    expect(hips(ba) - hips(bb)).toBeLessThanOrEqual(32);
+    expect(lean(bb.chest)).toBeCloseTo(25, 0);
+    expect(Math.min(...bb.arms.map(armBend))).toBeLessThan(10);
+    expect(Math.min(...ba.arms.map(armBend))).toBeGreaterThan(30);
+    // Bench: chest 20, the file pushed 45 across the piece.
+    const [na, nb] = pairOf("bench");
+    expect(lean(na.chest)).toBeCloseTo(20, 0);
+    expect(apart(na.fists[1].at, nb.fists[1].at)).toBeCloseTo(45, 0);
+    // Crane: the handle at the top of its throw, then the bottom, chest 20 and hips 10 lower.
+    const [ca, cb] = pairOf("crane");
+    expect(ca.fists[1].at[2] - cb.fists[1].at[2]).toBeCloseTo(56, 0);
+    expect(lean(cb.chest)).toBeCloseTo(20, 0);
+    expect(hips(ca) - hips(cb)).toBeGreaterThanOrEqual(9);
+    expect(hips(ca) - hips(cb)).toBeLessThanOrEqual(11);
+    // Hold: the hips 45 lower than standing, the back pitched 25, the bundle 45 ahead on the deck.
+    const hold = skeletonOf("hold");
+    expect(hips(stand) - hips(hold)).toBeGreaterThanOrEqual(42);
+    expect(hips(stand) - hips(hold)).toBeLessThanOrEqual(48);
+    expect(lean(hold.chest)).toBeCloseTo(25, 0);
+    expect((hold.tool as Tool).at).toEqual([0, 45, 0]);
+    // Galley: upright at the near rim, then forward 10 at the far rim, the bowl below the rim.
+    const [ga, gb] = pairOf("galley");
+    expect(Math.abs(lean(ga.chest))).toBeLessThanOrEqual(5);
+    expect(lean(gb.chest)).toBeCloseTo(10, 0);
+    expect(gb.fists[1].at[1] - ga.fists[1].at[1]).toBeGreaterThanOrEqual(30);
+    for (const sk of [ga, gb]) expect((toolEnd(sk.tool as Tool) as V)[2]).toBeLessThan(110);
+    // Chart: chest 30, the left arm near straight, the right fist further out.
+    const chart = skeletonOf("chart");
+    expect(lean(chart.chest)).toBeCloseTo(30, 0);
+    expect(armBend(chart.arms[0])).toBeLessThan(30);
+    expect(chart.fists[1].at[1] - chart.fists[0].at[1]).toBeGreaterThanOrEqual(15);
+    // Lookout: the left hand on the rim 115 high and 35 ahead, the right at the brow, helm level.
+    const look = skeletonOf("lookout");
+    expect(look.fists[0].at[2]).toBeCloseTo(115, 0);
+    expect(look.fists[0].at[1]).toBeCloseTo(35, 0);
+    expect(look.fists[1].at[2]).toBeGreaterThan(at(look.head, [0, 0, 20])[2]);
+    expect(Math.abs(look.head.y[2])).toBeLessThan(0.1);
+  });
+});
+
+/** The forge's piece, end to end. */
+const pieceEnds = (t: Tool): [V, V] => [sub(t.at, mul(t.toward, 20)), add(t.at, mul(t.toward, 20))];
 
 describe("citizen looks", () => {
   it("uses the crowd-15 file's names", () => {

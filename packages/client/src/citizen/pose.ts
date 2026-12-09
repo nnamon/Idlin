@@ -4,10 +4,11 @@
 // flipped, so the right hand is the guard hand and the scabbard is on the left
 // hip whichever way the citizen faces.
 
-import type { WorkSite } from "@idlin/sim";
+import type { Duty, WorkSite } from "@idlin/sim";
 import {
   add,
   type Basis,
+  cross,
   dir,
   len,
   mul,
@@ -113,9 +114,60 @@ export const GATHER_POSES = [
   "carry-take",
 ] as const;
 
+/**
+ * The other nine deck posts (#771), drawn in E and W like `wheel`, `traverse` and `lever`. A post
+ * with a stroke in it has two drawings, `-a` and `-b`, that alternate on the ticks its citizen
+ * works it; `hold`, `chart` and `lookout` have one.
+ */
+export const DUTY_POSES = [
+  "engine-a",
+  "engine-b",
+  "forge-a",
+  "forge-b",
+  "bellows-a",
+  "bellows-b",
+  "bench-a",
+  "bench-b",
+  "crane-a",
+  "crane-b",
+  "hold",
+  "galley-a",
+  "galley-b",
+  "chart",
+  "lookout",
+] as const;
+
 export type HurtPose = (typeof HURT_POSES)[number];
 export type GatherPose = (typeof GATHER_POSES)[number];
-export type Pose = (typeof POSES)[number] | (typeof WORK_POSES)[number] | HurtPose | GatherPose;
+export type DutyPose = (typeof DUTY_POSES)[number];
+export type Pose =
+  | (typeof POSES)[number]
+  | (typeof WORK_POSES)[number]
+  | HurtPose
+  | GatherPose
+  | DutyPose;
+
+/**
+ * The drawings of each duty in the sim's `DUTIES`, seat by seat: a gun's two seats are `traverse`
+ * and `lever`, and every other post has one seat, with its stroke's drawings in order.
+ */
+export const DUTY_DRAWINGS: Readonly<Record<Duty, readonly (readonly Pose[])[]>> = {
+  aft_gun: [["traverse"], ["lever"]],
+  engine: [["engine-a", "engine-b"]],
+  forge: [["forge-a", "forge-b"]],
+  bellows: [["bellows-a", "bellows-b"]],
+  bench: [["bench-a", "bench-b"]],
+  crane: [["crane-a", "crane-b"]],
+  hold: [["hold"]],
+  galley: [["galley-a", "galley-b"]],
+  chart: [["chart"]],
+  wheel: [["wheel"]],
+  fore_gun: [["traverse"], ["lever"]],
+  lookout: [["lookout"]],
+};
+
+export const isDuty = (pose: string): pose is DutyPose =>
+  (DUTY_POSES as readonly string[]).includes(pose);
 
 /** The two drawings of `work` at each kind of site, without the bundle. */
 export const SITE_DRAWINGS: Readonly<Record<WorkSite["kind"], readonly [GatherPose, GatherPose]>> =
@@ -134,7 +186,7 @@ const isGather = (pose: string): boolean => (GATHER_POSES as readonly string[]).
 
 /** The facings a pose is drawn in. */
 export function facingsOf(pose: Pose): readonly Facing[] {
-  if ((WORK_POSES as readonly string[]).includes(pose)) return WORK_FACINGS;
+  if ((WORK_POSES as readonly string[]).includes(pose) || isDuty(pose)) return WORK_FACINGS;
   const bare = pose.replace(/^carry-/, "");
   if (bare === "fall" || bare === "down" || bare === "rise") return DIAGONALS;
   if (bare === "kneel") return GRID;
@@ -145,7 +197,13 @@ export function facingsOf(pose: Pose): readonly Facing[] {
 /** Every frame the sheet holds, as [pose, facing]. */
 export function allFrames(): [Pose, Facing][] {
   const out: [Pose, Facing][] = [];
-  for (const pose of [...POSES, ...WORK_POSES, ...HURT_POSES, ...GATHER_POSES] as Pose[])
+  for (const pose of [
+    ...POSES,
+    ...WORK_POSES,
+    ...HURT_POSES,
+    ...GATHER_POSES,
+    ...DUTY_POSES,
+  ] as Pose[])
     for (const facing of facingsOf(pose)) out.push([pose, facing]);
   return out;
 }
@@ -228,6 +286,10 @@ interface PoseSpec {
   readonly bar?: readonly [V, V];
   /** The tool a gather pose works with; hands not given are put on its grips (gripsOf). */
   readonly tool?: Tool;
+  /** What the left hand holds while the right holds the tool: the forge's piece on the anvil. */
+  readonly piece?: Tool;
+  /** A duty drawing's work anchor (Frame.work), the same in both drawings of a pair. */
+  readonly anchor?: V;
   /**
    * The right hand, its elbow and the blade's guard are given as in `stand` and keep that place
    * on the chest, so a pose that bends forward carries the shouldered blade or the hand on the
@@ -290,6 +352,8 @@ export interface Skeleton {
   readonly open: readonly Side[];
   readonly bar: readonly [V, V] | null;
   readonly tool: Tool | null;
+  readonly piece: Tool | null;
+  readonly anchor: V | null;
 }
 
 /**
@@ -299,7 +363,7 @@ export interface Skeleton {
  * the plate's top edge.
  */
 export interface Tool {
-  readonly kind: "pick" | "bar" | "scrap";
+  readonly kind: "pick" | "bar" | "scrap" | DutyTool;
   readonly at: V;
   readonly toward: V;
   readonly up: V;
@@ -335,8 +399,59 @@ const prybar = (end: V, toward: V): Tool => ({
   up: [0, 0, 1],
 });
 
+/**
+ * The duty posts' tools (#771). `at` is the rod's butt, the hammer's or the ladle's end in the
+ * hand, the file's handle end, the piece's middle, or the bundle's base; `toward` runs along it to
+ * the working end, or across the piece or the bundle from left to right; `up` is the side the
+ * rod's hook bends to, the hammer's striking face, the ladle bowl's open side, or straight up for
+ * the bundle.
+ */
+export type DutyTool = "rod" | "hammer" | "file" | "ladle" | "piece" | "load";
+
+export const ROD_LONG = 190;
+export const ROD_HOOK = 14;
+export const HAMMER_HAFT = 55;
+/** The hammer's head: from face to face, and across. */
+export const HAMMER_HEAD = 22;
+export const HAMMER_THICK = 12;
+export const FILE_LONG = 45;
+export const FILE_HANDLE = 13;
+export const LADLE_LONG = 70;
+export const PIECE_LONG = 40;
+/** The bundle standing on the deck: front to back, and its height. */
+export const LOAD_DEEP = 28;
+export const LOAD_TALL = 65;
+/** Where a hand closes on a duty tool, from `at` along `toward`: left, then right. */
+const DUTY_GRIP: Readonly<Record<Exclude<DutyTool, "load" | "piece">, readonly [number, number]>> =
+  {
+    rod: [32, 6],
+    hammer: [22, 8],
+    file: [14, 6],
+    ladle: [16, 6],
+  };
+
+/** The hammer's head, where the haft passes through it. */
+export const hammerHead = (t: Tool): V => add(t.at, mul(t.toward, HAMMER_HAFT - HAMMER_THICK / 2));
+
 /** Where the left and the right fist hold a tool. */
 export function gripsOf(t: Tool): Readonly<Record<Side, V>> {
+  if (t.kind === "load") {
+    // On the top edge of the face toward the worker, a shoulder's width apart, so from the side
+    // the hands leave the bundle's flank in sight.
+    const near = mul(norm(cross(t.up, t.toward)), -(LOAD_DEEP / 2 + 6));
+    const side = mul(t.toward, 14);
+    const up = mul(t.up, LOAD_TALL - 8);
+    return { L: add(add(t.at, near), sub(up, side)), R: add(add(t.at, near), add(up, side)) };
+  }
+  if (t.kind === "piece") {
+    // The left hand on the end that hangs off the anvil.
+    const end = mul(t.toward, PIECE_LONG / 2 - 5);
+    return { L: sub(t.at, end), R: add(t.at, end) };
+  }
+  if (t.kind in DUTY_GRIP) {
+    const [l, r] = DUTY_GRIP[t.kind as keyof typeof DUTY_GRIP];
+    return { L: add(t.at, mul(t.toward, l)), R: add(t.at, mul(t.toward, r)) };
+  }
   if (t.kind === "scrap") {
     // At its top corners, so the plate hangs below the fists and its face shows under them.
     const half = SCRAP_WIDE / 2 - 5;
@@ -357,6 +472,10 @@ export const pickHead = (t: Tool): V => add(t.at, mul(t.toward, HAFT_LONG - 2));
 export function toolEnd(t: Tool): V | null {
   if (t.kind === "pick") return add(pickHead(t), mul(t.up, PICK_HALF));
   if (t.kind === "bar") return add(t.at, mul(t.toward, BAR_LONG));
+  if (t.kind === "rod") return add(t.at, mul(t.toward, ROD_LONG));
+  if (t.kind === "hammer") return add(hammerHead(t), mul(t.up, HAMMER_HEAD / 2));
+  if (t.kind === "file") return add(t.at, mul(t.toward, FILE_LONG));
+  if (t.kind === "ladle") return add(t.at, mul(t.toward, LADLE_LONG));
   return null;
 }
 
@@ -425,6 +544,8 @@ function turnUpper(spec: PoseSpec): PoseSpec {
     elbows,
     ...(spec.scabbard ? { scabbard: D(spec.scabbard) } : {}),
     ...(spec.tool ? { tool: turnTool(spec.tool, P, D) } : {}),
+    ...(spec.piece ? { piece: turnTool(spec.piece, P, D) } : {}),
+    ...(spec.anchor ? { anchor: P(spec.anchor) } : {}),
     blade:
       b.kind === "sheathed"
         ? b
@@ -477,6 +598,8 @@ function turnWhole(spec: PoseSpec): PoseSpec {
     ...(spec.scabbard ? { scabbard: D(spec.scabbard) } : {}),
     ...(spec.bar ? { bar: [P(spec.bar[0]), P(spec.bar[1])] as const } : {}),
     ...(spec.tool ? { tool: turnTool(spec.tool, P, D) } : {}),
+    ...(spec.piece ? { piece: turnTool(spec.piece, P, D) } : {}),
+    ...(spec.anchor ? { anchor: P(spec.anchor) } : {}),
     blade:
       b.kind === "sheathed"
         ? b
@@ -545,7 +668,8 @@ export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
 
   // The blade, and the fists it puts on the hilt.
   // The gather poses bend at the hips as the hurt ones do, so their scabbard hangs from the belt.
-  const hurt = (HURT_POSES as readonly string[]).includes(pose) || isGather(pose);
+  // So do the duty drawings (#771), which bend and crouch to their work.
+  const hurt = (HURT_POSES as readonly string[]).includes(pose) || isGather(pose) || isDuty(pose);
   const hang = spec.scabbard ?? null;
   let blade: Skeleton["blade"];
   const fistAt: Partial<Record<Side, V>> = {};
@@ -633,6 +757,8 @@ export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
     open: spec.open ?? [],
     bar: spec.bar ?? null,
     tool: spec.tool ?? null,
+    piece: spec.piece ?? null,
+    anchor: spec.anchor ?? null,
   };
 }
 
@@ -748,6 +874,8 @@ export function turn(s: Skeleton, facing: Facing): Skeleton {
     open: s.open,
     bar: s.bar ? [P(s.bar[0]), P(s.bar[1])] : null,
     tool: s.tool ? turnTool(s.tool, P, D) : null,
+    piece: s.piece ? turnTool(s.piece, P, D) : null,
+    anchor: s.anchor ? P(s.anchor) : null,
   };
 }
 
@@ -1170,7 +1298,323 @@ const TAKE: PoseSpec = {
 /** A work drawing with the bundle on the back; the hands stay on the tool. */
 const loaded = (spec: PoseSpec): PoseSpec => ({ ...spec, carry: true });
 
+// The duty posts (#771). Every drawing is side-on, E or W, with the blade in its scabbard and
+// both hands on the work. Both drawings of a pair keep the feet where they are and record the
+// same work anchor, so a worker stays put while they alternate.
+
+/** A plain shape standing in for a post's fixture, in the body's frame: #754 draws the real one. */
+export type StandIn =
+  | { readonly kind: "box"; readonly min: V; readonly max: V }
+  | { readonly kind: "ring"; readonly at: V; readonly r: number }
+  | { readonly kind: "bar"; readonly from: V; readonly to: V };
+
+const box = (min: V, max: V): StandIn => ({ kind: "box", min, max });
+const rail = (from: V, to: V): StandIn => ({ kind: "bar", from, to });
+
+const tool = (kind: DutyTool, at: V, toward: V, up: V = [0, 0, 1]): Tool => ({
+  kind,
+  at,
+  toward: norm(toward),
+  up: norm(up),
+});
+/** A tool placed by where its right-hand grip is. */
+function held(kind: Exclude<DutyTool, "load" | "piece">, right: V, toward: V, up?: V): Tool {
+  const t = tool(kind, [0, 0, 0], toward, up);
+  return { ...t, at: sub(right, mul(t.toward, DUTY_GRIP[kind][1])) };
+}
+
+/** Stoking: a split stance, the left foot ahead, the rod level at hip height. */
+const ENGINE_FEET: PoseSpec["feet"] = {
+  L: { at: [-14, 34], yaw: 8 },
+  R: { at: [16, -36], yaw: -22 },
+};
+const ROD_ALONG: V = [-0.05, 1, 0];
+const ROD_A = held("rod", [13, -4, 106], ROD_ALONG, [0, 0, -1]);
+/** Driven 60 further in, held lower with the hips in the lunge. */
+const ROD_B = held("rod", add(gripsOf(ROD_A).R, [0, 60, -14]), ROD_ALONG, [0, 0, -1]);
+const ROD_TIP = toolEnd(ROD_B) as V;
+
+const ENGINE_A: PoseSpec = {
+  pelvis: { y: -10, drop: 5 },
+  chest: { pitch: 2, yaw: 6 },
+  feet: ENGINE_FEET,
+  hands: {},
+  elbows: { R: [1, -0.8, -0.4], L: [-1, -0.2, -0.8] },
+  blade: { kind: "sheathed" },
+  tool: ROD_A,
+  anchor: ROD_TIP,
+};
+const ENGINE_B: PoseSpec = {
+  pelvis: { y: 14, drop: 20 },
+  chest: { pitch: 20, yaw: 4 },
+  feet: ENGINE_FEET,
+  hands: {},
+  elbows: { R: [1, -0.6, -0.6], L: [-1, -0.2, -0.8] },
+  blade: { kind: "sheathed" },
+  tool: ROD_B,
+  anchor: ROD_TIP,
+};
+
+/** The anvil: 95 high, its face 50 ahead; the piece's left end hangs off it for the hand. */
+const ANVIL_TOP = 95;
+const PIECE = tool("piece", [2, 50, ANVIL_TOP + 3], [1, 0, 0]);
+const FORGE_FEET: PoseSpec["feet"] = {
+  L: { at: [-20, 0], yaw: 8 },
+  R: { at: [20, 0], yaw: -8 },
+};
+const PIECE_HAND = { at: gripsOf(PIECE).L, elbow: [-1, -0.3, -0.6] as V };
+/** Down on the piece: the haft near level, the face flat on the piece's top. */
+const STRIKE: V = [12, 50, ANVIL_TOP + 6];
+const HAMMER_B = ((): Tool => {
+  const toward = norm([0, 1, -0.2]);
+  const up = norm([0, -0.2, -1]);
+  const head = sub(STRIKE, mul(up, HAMMER_HEAD / 2));
+  return tool("hammer", sub(head, mul(toward, HAMMER_HAFT - HAMMER_THICK / 2)), toward, up);
+})();
+/** Raised: the haft back over the shoulder, the face turned forward and up, the fist over the crown. */
+const HAMMER_A = held("hammer", [26, 2, 258], [0, -0.45, 0.89], [0, 0.89, 0.45]);
+
+const FORGE_A: PoseSpec = {
+  pelvis: { drop: 4 },
+  chest: { pitch: 4, yaw: -6 },
+  head: { pitch: 18 },
+  feet: FORGE_FEET,
+  hands: { L: PIECE_HAND },
+  elbows: { R: [1, 0.2, -0.4] },
+  blade: { kind: "sheathed" },
+  tool: HAMMER_A,
+  piece: PIECE,
+  anchor: STRIKE,
+};
+const FORGE_B: PoseSpec = {
+  pelvis: { drop: 12 },
+  chest: { pitch: 15 },
+  head: { pitch: 20 },
+  feet: FORGE_FEET,
+  hands: { L: PIECE_HAND },
+  elbows: { R: [1, -0.4, -0.6] },
+  blade: { kind: "sheathed" },
+  tool: HAMMER_B,
+  piece: PIECE,
+  anchor: STRIKE,
+};
+
+/** The bellows' pole runs level away from the worker; both hands on its end, the left ahead. */
+const BELLOWS_FEET: PoseSpec["feet"] = {
+  L: { at: [-16, 22], yaw: 8 },
+  R: { at: [16, -22], yaw: -18 },
+};
+const bellowsHands = (y: number, z: number): PoseSpec["hands"] => ({
+  L: { at: [0, y + 16, z], elbow: [-1, -0.2, -0.7] },
+  R: { at: [2, y, z], elbow: [1, -0.2, -0.7] },
+});
+const BELLOWS_HIGH: readonly [number, number] = [44, 190];
+const BELLOWS_LOW: readonly [number, number] = [72, 86];
+const BELLOWS_A: PoseSpec = {
+  pelvis: { y: -6, drop: 2 },
+  chest: { pitch: -4 },
+  head: { pitch: -10 },
+  feet: BELLOWS_FEET,
+  hands: bellowsHands(...BELLOWS_HIGH),
+  blade: { kind: "sheathed" },
+  anchor: [1, BELLOWS_HIGH[0] + 8, BELLOWS_HIGH[1]],
+};
+const BELLOWS_B: PoseSpec = {
+  pelvis: { y: 4, drop: 32 },
+  chest: { pitch: 25 },
+  head: { pitch: -10 },
+  feet: BELLOWS_FEET,
+  hands: bellowsHands(...BELLOWS_LOW),
+  blade: { kind: "sheathed" },
+  anchor: BELLOWS_A.anchor as V,
+};
+
+/** The bench: its top 105 high, its edge 25 ahead of the leading boot's toes. */
+const BENCH_TOP = 105;
+const BENCH_FEET: PoseSpec["feet"] = {
+  L: { at: [-16, 8], yaw: 8 },
+  R: { at: [16, -12], yaw: -16 },
+};
+const BENCH_EDGE = 8 + TOE_OUT + 25;
+/** The left hand flat on the piece, palm down. */
+const BENCH_HAND = { at: [-30, 72, BENCH_TOP + 5] as V, elbow: [-1, -0.3, -0.4] as V };
+const FILE_ALONG: V = [-0.4, 0.92, 0];
+const FILE_A = held("file", [18, 28, BENCH_TOP + 8], FILE_ALONG);
+const FILE_B = held("file", add(gripsOf(FILE_A).R, mul(norm(FILE_ALONG), 45)), FILE_ALONG);
+const benchSpec = (file: Tool, elbow: V): PoseSpec => ({
+  pelvis: { y: -4, drop: 8 },
+  chest: { pitch: 20 },
+  head: { pitch: 26 },
+  feet: BENCH_FEET,
+  hands: { L: BENCH_HAND },
+  elbows: { R: elbow },
+  open: ["L"],
+  blade: { kind: "sheathed" },
+  tool: file,
+  anchor: [BENCH_HAND.at[0], BENCH_HAND.at[1], BENCH_TOP],
+});
+
+/** The crank: the axle 120 high and 50 ahead, a throw of 28, the handle across the body. */
+const AXLE: V = [20, 50, 120];
+const THROW = 28;
+const CRANE_FEET: PoseSpec["feet"] = {
+  L: { at: [-16, 18], yaw: 8 },
+  R: { at: [16, -18], yaw: -18 },
+};
+const crankHands = (z: number): PoseSpec["hands"] => ({
+  L: { at: [-9, AXLE[1], z], elbow: [-1, -0.3, -0.6] },
+  R: { at: [8, AXLE[1], z], elbow: [1, -0.3, -0.6] },
+});
+const CRANE_A: PoseSpec = {
+  pelvis: { drop: 3 },
+  chest: { pitch: 2 },
+  feet: CRANE_FEET,
+  hands: crankHands(AXLE[2] + THROW),
+  blade: { kind: "sheathed" },
+  anchor: AXLE,
+};
+const CRANE_B: PoseSpec = {
+  pelvis: { y: -2, drop: 13 },
+  chest: { pitch: 20 },
+  feet: CRANE_FEET,
+  hands: crankHands(AXLE[2] - THROW),
+  blade: { kind: "sheathed" },
+  anchor: AXLE,
+};
+
+/**
+ * The load stands on the deck 45 ahead. The hips sit back behind the heels, so the knees stay
+ * short of it and it shows beside them from the side; the hands take it by its near top edge.
+ */
+const LOAD = tool("load", [0, 45, 0], [1, 0, 0]);
+const HOLD: PoseSpec = {
+  pelvis: { y: -44, z: 65, pitch: 12 },
+  chest: { pitch: 13 },
+  head: { pitch: -25 },
+  feet: {
+    L: { at: [-24, -28], yaw: 20, knee: [-0.4, 1, 0] },
+    R: { at: [24, -34], yaw: -20, knee: [0.4, 1, 0] },
+  },
+  hands: {},
+  elbows: { L: [-1, -0.2, 0], R: [1, -0.2, 0] },
+  blade: { kind: "sheathed" },
+  tool: LOAD,
+  anchor: LOAD.at,
+};
+
+/** The pot: its rim 110 high, its middle 45 ahead. */
+export const POT_RIM = 110;
+const POT: V = [6, 45, POT_RIM];
+const POT_R = 24;
+const LADLE_DOWN: V = [0, 0.06, -1];
+const GALLEY_FEET: PoseSpec["feet"] = {
+  L: { at: [-16, 10], yaw: 8 },
+  R: { at: [16, -10], yaw: -16 },
+};
+const GALLEY_A: PoseSpec = {
+  pelvis: { drop: 3 },
+  chest: { pitch: 2 },
+  feet: GALLEY_FEET,
+  hands: { L: BELT_HAND },
+  elbows: { R: [0.5, -0.8, -1] },
+  blade: { kind: "sheathed" },
+  tool: held("ladle", [10, POT[1] - POT_R + 6, 150], LADLE_DOWN, [0, 1, 0]),
+  anchor: POT,
+};
+const GALLEY_B: PoseSpec = {
+  pelvis: { drop: 5 },
+  chest: { pitch: 10 },
+  feet: GALLEY_FEET,
+  hands: { L: BELT_HAND },
+  elbows: { R: [1, -0.3, -0.7] },
+  blade: { kind: "sheathed" },
+  tool: held("ladle", [8, POT[1] + POT_R - 6, 146], LADLE_DOWN, [0, -1, 0]),
+  anchor: POT,
+};
+
+/** The chart table, 105 high: the left arm straight onto it, the right fist further out. */
+export const CHART_TOP = 105;
+const CHART_FIST: V = [12, 96, CHART_TOP + 10];
+/** The shoulders turn to bring the right one forward, so the right hand reaches past the left. */
+const CHART: PoseSpec = {
+  pelvis: { y: 0, drop: 2 },
+  chest: { pitch: 30, yaw: 15 },
+  head: { pitch: 20 },
+  feet: {
+    L: { at: [-16, 6], yaw: 8 },
+    R: { at: [16, -16], yaw: -16 },
+  },
+  hands: {
+    L: { at: [-30, 76, CHART_TOP + 5], elbow: [-1, -0.2, -0.2] },
+    R: { at: CHART_FIST, elbow: [1, -0.3, -0.5] },
+  },
+  open: ["L"],
+  blade: { kind: "sheathed" },
+  anchor: CHART_FIST,
+};
+
+/** In the nest: the left hand on a rim 115 high and 35 ahead, the right shading the eyes. */
+const RIM: V = [-24, 35, 115];
+const LOOKOUT: PoseSpec = {
+  pelvis: { drop: 0 },
+  chest: { pitch: -2 },
+  head: { pitch: 0 },
+  feet: {
+    L: { at: [-20, 2], yaw: 10 },
+    R: { at: [20, -2], yaw: -10 },
+  },
+  hands: {
+    L: { at: RIM, elbow: [-1, -0.4, -0.6] },
+    R: { at: [8, 30, 232], elbow: [1, 0, 0.1] },
+  },
+  open: ["R"],
+  blade: { kind: "sheathed" },
+  anchor: [RIM[0], RIM[1], RIM[2] - 4],
+};
+
+/** Each duty drawing's stand-ins, for the sheet; the gun seats and the wheel have their bar. */
+export const STAND_INS: Readonly<Record<DutyPose, readonly StandIn[]>> = {
+  "engine-a": [box([-40, ROD_TIP[1] - 18, 40], [40, ROD_TIP[1] + 40, 170])],
+  "engine-b": [box([-40, ROD_TIP[1] - 18, 40], [40, ROD_TIP[1] + 40, 170])],
+  "forge-a": [box([-5, 30, 0], [40, 70, ANVIL_TOP])],
+  "forge-b": [box([-5, 30, 0], [40, 70, ANVIL_TOP])],
+  "bellows-a": [rail([1, BELLOWS_HIGH[0] - 8, BELLOWS_HIGH[1]], [1, 170, BELLOWS_HIGH[1]])],
+  "bellows-b": [rail([1, BELLOWS_LOW[0] - 8, BELLOWS_LOW[1]], [1, 170, BELLOWS_LOW[1]])],
+  "bench-a": [box([-70, BENCH_EDGE, 0], [50, BENCH_EDGE + 60, BENCH_TOP])],
+  "bench-b": [box([-70, BENCH_EDGE, 0], [50, BENCH_EDGE + 60, BENCH_TOP])],
+  "crane-a": [
+    rail(AXLE, add(AXLE, [0, 0, THROW])),
+    rail(add(AXLE, [0, 0, THROW]), add(AXLE, [-32, 0, THROW])),
+    rail(AXLE, add(AXLE, [30, 0, 0])),
+  ],
+  "crane-b": [
+    rail(AXLE, add(AXLE, [0, 0, -THROW])),
+    rail(add(AXLE, [0, 0, -THROW]), add(AXLE, [-32, 0, -THROW])),
+    rail(AXLE, add(AXLE, [30, 0, 0])),
+  ],
+  hold: [],
+  "galley-a": [{ kind: "ring", at: POT, r: POT_R }],
+  "galley-b": [{ kind: "ring", at: POT, r: POT_R }],
+  chart: [box([-70, 50, 0], [60, 150, CHART_TOP])],
+  lookout: [rail([-60, RIM[1], RIM[2]], [30, RIM[1], RIM[2]])],
+};
+
 const SPECS: Readonly<Record<Pose, PoseSpec>> = {
+  "engine-a": ENGINE_A,
+  "engine-b": ENGINE_B,
+  "forge-a": FORGE_A,
+  "forge-b": FORGE_B,
+  "bellows-a": BELLOWS_A,
+  "bellows-b": BELLOWS_B,
+  "bench-a": benchSpec(FILE_A, [1, -0.6, -0.5]),
+  "bench-b": benchSpec(FILE_B, [1, -0.3, -0.5]),
+  "crane-a": CRANE_A,
+  "crane-b": CRANE_B,
+  hold: HOLD,
+  "galley-a": GALLEY_A,
+  "galley-b": GALLEY_B,
+  chart: CHART,
+  lookout: LOOKOUT,
   "seam-a": SEAM_A,
   "seam-b": SEAM_B,
   "pile-a": PILE_A,

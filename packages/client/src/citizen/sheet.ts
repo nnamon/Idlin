@@ -3,6 +3,7 @@
 // crown. The pages are the ones the art brief on #751 asks for. Nothing in
 // the live viewer draws from here.
 
+import { DUTIES } from "@idlin/sim";
 import { type Frame as MonsterFrame, monsterFrame } from "../lookdev/c-monster.ts";
 import { blit, extent } from "./atlas.ts";
 import { type Frame, frameOf, workPoint } from "./figure.ts";
@@ -12,6 +13,9 @@ import { coloursOf, context2d, inkWidth, nearest, paintFrame, rgbOf } from "./pa
 import {
   allFrames,
   DIAGONALS,
+  DUTY_DRAWINGS,
+  DUTY_POSES,
+  type DutyPose,
   FACINGS,
   type Facing,
   facingBasis,
@@ -20,7 +24,9 @@ import {
   GRID,
   HURT_POSES,
   type HurtPose,
+  isDuty,
   type Pose,
+  STAND_INS,
   TALL,
   WALK,
   WORK_FACINGS,
@@ -317,9 +323,13 @@ function walk270(g: CanvasRenderingContext2D): void {
   });
 }
 
-/** The frames #751 drew; the hurt poses (#758) and gathering (#772) have pages of their own. */
+/**
+ * The frames #751 drew; the hurt poses (#758), gathering (#772) and the other duty posts (#771)
+ * have pages of their own.
+ */
 const ALL = allFrames().filter(
-  ([pose]) => !([...HURT_POSES, ...GATHER_POSES] as readonly string[]).includes(pose),
+  ([pose]) =>
+    !([...HURT_POSES, ...GATHER_POSES, ...DUTY_POSES] as readonly string[]).includes(pose),
 );
 
 function smallAt(px: number, colour: string, name: string): Page {
@@ -1074,7 +1084,7 @@ function hurt40x4(g: CanvasRenderingContext2D): void {
 function hurtBlack(g: CanvasRenderingContext2D): void {
   title(
     g,
-    "Flat black at 40 px, at three times and 1:1: stand, wind-up, recovery and hit in E, SE and NW; then down, lever and fall; then rise, kneel and the pickup (take)",
+    "Flat black at 40 px, at three times and 1:1: stand, wind-up, recovery and hit in E, SE and NW; then down, fall, lever and hold; then kneel, rise and the pickup (take)",
   );
   const row = (frames: Frame[], y: number): void => {
     const tiles = frames.map((f) => fitted(f, 40, GROUND, BLACK).tile);
@@ -1098,20 +1108,20 @@ function hurtBlack(g: CanvasRenderingContext2D): void {
   row(
     [
       ...DIAGONALS.map((facing) => frameOf(JEN, "down", facing)),
-      ...WORK_FACINGS.map((facing) => frameOf(JEN, "lever", facing)),
       ...DIAGONALS.map((facing) => frameOf(JEN, "fall", facing)),
+      ...WORK_FACINGS.map((facing) => frameOf(JEN, "lever", facing)),
+      ...WORK_FACINGS.map((facing) => frameOf(JEN, "hold", facing)),
     ],
     370,
   );
   row(
     [
-      ...DIAGONALS.map((facing) => frameOf(JEN, "rise", facing)),
       ...GRID.map((facing) => frameOf(JEN, "kneel", facing)),
+      ...DIAGONALS.map((facing) => frameOf(JEN, "rise", facing)),
       ...GRID.map((facing) => frameOf(JEN, "take", facing)),
     ],
     720,
   );
-  text(g, "hold is drawn with the other duty posts (#771).", 24, 1066, 14);
 }
 
 const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
@@ -1654,6 +1664,209 @@ function gatherCutsN(g: CanvasRenderingContext2D): void {
   });
 }
 
+// The other nine deck posts (#771).
+
+/** A duty drawing's stand-in shapes as screen polygons and bars, from its ground anchor. */
+type Pt = [number, number];
+
+function dutyShapes(f: Frame): { polys: Pt[][]; bars: [Pt, Pt][] } {
+  const polys: Pt[][] = [];
+  const bars: [Pt, Pt][] = [];
+  if (!isDuty(f.pose)) return { polys, bars };
+  const b = facingBasis(f.facing);
+  const P = (v: readonly [number, number, number]): [number, number] =>
+    project([b.x[0] * v[0] + b.y[0] * v[1], b.x[1] * v[0] + b.y[1] * v[1], v[2]] as const);
+  for (const s of STAND_INS[f.pose as DutyPose]) {
+    if (s.kind === "bar") bars.push([P(s.from), P(s.to)]);
+    else if (s.kind === "ring") {
+      const pts: [number, number][] = [];
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 2;
+        pts.push(P([s.at[0] + Math.cos(a) * s.r, s.at[1] + Math.sin(a) * s.r, s.at[2]]));
+      }
+      polys.push(pts);
+    } else {
+      const [x0, y0, z0] = s.min;
+      const [x1, y1, z1] = s.max;
+      const c = (x: number, y: number, z: number): [number, number] => P([x, y, z]);
+      for (const face of [
+        [c(x0, y0, z0), c(x1, y0, z0), c(x1, y1, z0), c(x0, y1, z0)],
+        [c(x0, y0, z0), c(x1, y0, z0), c(x1, y0, z1), c(x0, y0, z1)],
+        [c(x1, y0, z0), c(x1, y1, z0), c(x1, y1, z1), c(x1, y0, z1)],
+        [c(x1, y1, z0), c(x0, y1, z0), c(x0, y1, z1), c(x1, y1, z1)],
+        [c(x0, y1, z0), c(x0, y0, z0), c(x0, y0, z1), c(x0, y1, z1)],
+        [c(x0, y0, z1), c(x1, y0, z1), c(x1, y1, z1), c(x0, y1, z1)],
+      ])
+        polys.push(face);
+    }
+  }
+  return { polys, bars };
+}
+
+/** Draws a duty drawing's stand-ins with its ground anchor at (x, y), labelled at 150 px and up. */
+function dutyStandIn(
+  g: CanvasRenderingContext2D,
+  f: Frame,
+  x: number,
+  y: number,
+  px: number,
+): void {
+  const k = px / TALL;
+  const { polys, bars } = dutyShapes(f);
+  const S = ([u, v]: [number, number]): [number, number] => [x + u * k, y + v * k];
+  g.save();
+  g.globalAlpha = 0.9;
+  g.fillStyle = STAND_IN;
+  g.strokeStyle = INK;
+  g.lineWidth = 1;
+  for (const poly of polys) {
+    g.beginPath();
+    poly.map(S).forEach(([px2, py2], n) => {
+      if (n === 0) g.moveTo(px2, py2);
+      else g.lineTo(px2, py2);
+    });
+    g.closePath();
+    g.fill();
+    g.stroke();
+  }
+  g.lineCap = "round";
+  for (const [a, b] of bars) {
+    const [p, q] = [S(a), S(b)];
+    for (const [colour, width] of [
+      [INK, 9 * k + 2],
+      [STAND_IN, 9 * k],
+    ] as const) {
+      g.strokeStyle = colour;
+      g.lineWidth = Math.max(1, width);
+      g.beginPath();
+      g.moveTo(p[0], p[1]);
+      g.lineTo(q[0], q[1]);
+      g.stroke();
+    }
+  }
+  g.restore();
+  if (px >= 150 && (polys.length > 0 || bars.length > 0)) {
+    const pts = [...polys.flat(), ...bars.flat()].map(S);
+    const top = pts.reduce((a, p) => (p[1] < a[1] ? p : a));
+    text(g, "stand-in", top[0], top[1] - 6, 12, "center");
+  }
+}
+
+/** A duty drawing in a cell `w` wide, centred on the figure and its stand-ins, anchor ringed. */
+function dutyCell(
+  g: CanvasRenderingContext2D,
+  f: Frame,
+  x: number,
+  y: number,
+  w: number,
+  px: number,
+): void {
+  const k = px / TALL;
+  const [fx0, fx1] = extent(f);
+  const { polys, bars } = dutyShapes(f);
+  const xs = [fx0, fx1, ...[...polys.flat(), ...bars.flat()].map((p) => p[0])];
+  const ax = Math.round(x + w / 2 - ((Math.min(...xs) + Math.max(...xs)) / 2) * k);
+  dutyStandIn(g, f, ax, y, px);
+  if (px <= 65) blit(g, f.look, f.pose, f.facing, ax, Math.round(y), px);
+  else paintFrame(g, f, ax, Math.round(y), px);
+  if (px >= 150) ring(g, f.work, ax, y, px);
+}
+
+function postsPage(poses: readonly DutyPose[], heading: string): Page {
+  return (g) => {
+    title(g, heading);
+    const w = W / poses.length;
+    (["E", "W"] as const).forEach((facing, r) => {
+      const y = 470 + r * 530;
+      poses.forEach((pose, i) => {
+        dutyCell(g, frameOf(JEN, pose, facing), i * w, y, w, 270);
+        text(g, `${pose} ${facing}`, i * w + w / 2, y + 36, 18, "center");
+      });
+    });
+  };
+}
+
+const dutyFrames = (): Frame[] =>
+  allFrames()
+    .filter(([pose]) => isDuty(pose))
+    .map(([pose, facing]) => frameOf(JEN, pose, facing));
+
+function postsSmall(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Every duty drawing at 65 px and 40 px, 1:1, on the ground, the deck plank and the deck pad, each in E then W",
+  );
+  const frames = dutyFrames();
+  const w = W / frames.length;
+  (
+    [
+      [GROUND, "ground"],
+      [PLANK, "deck plank"],
+      [PAD, "deck pad"],
+    ] as const
+  ).forEach(([colour, name], r) => {
+    const top = 50 + r * 340;
+    band(g, colour, top, 330);
+    text(g, name, 24, top + 22, 15);
+    frames.forEach((f, i) => {
+      cell(g, f, i * w, top + 150, w, 65);
+      cell(g, f, i * w, top + 280, w, 40);
+    });
+  });
+  frames.forEach((f, i) => {
+    if (i % 2 === 0) text(g, f.pose, i * w + w, 1066, 11, "center");
+  });
+}
+
+function posts40x4(g: CanvasRenderingContext2D): void {
+  title(g, "Every duty drawing at 40 px, at four times, unsmoothed, on the ground");
+  tileGrid(g, dutyFrames(), 60, 4);
+}
+
+/** The drawing the line-up shows for each duty: a gun's first seat aft, its second fore. */
+const LINEUP_DRAWING: Readonly<Record<(typeof DUTIES)[number], Pose>> = Object.fromEntries(
+  DUTIES.map((duty) => {
+    const seats = DUTY_DRAWINGS[duty];
+    const seat = (duty === "fore_gun" ? seats[1] : seats[0]) as readonly Pose[];
+    return [duty, seat[seat.length - 1] as Pose];
+  }),
+) as Record<(typeof DUTIES)[number], Pose>;
+/** The black row's fixed shuffle of the twelve duties. */
+const DUTY_SHUFFLE = [7, 2, 10, 5, 0, 8, 3, 11, 1, 6, 9, 4];
+
+function postsLineup(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "The twelve duties in DUTIES order at 65 px facing E, a post with two drawings in -b; below, the same twelve in flat black in a fixed shuffle (the key is on posts-lineup-key)",
+  );
+  const w = W / DUTIES.length;
+  DUTIES.forEach((duty, i) => {
+    const f = frameOf(JEN, LINEUP_DRAWING[duty], "E");
+    dutyCell(g, f, i * w, 300, w, 65);
+    text(g, duty, i * w + w / 2, 340, 15, "center");
+    text(g, f.pose, i * w + w / 2, 360, 12, "center");
+  });
+  const shuffled = DUTY_SHUFFLE.map((i) =>
+    frameOf(JEN, LINEUP_DRAWING[DUTIES[i] as (typeof DUTIES)[number]], "E"),
+  );
+  shuffled.forEach((f, i) => {
+    const { tile } = fitted(f, 65, GROUND, BLACK);
+    g.drawImage(tile, Math.round(i * w + w / 2 - tile.width / 2), 560 - tile.height);
+  });
+  tileGrid(g, shuffled, 640, 3, BLACK, false);
+}
+
+function postsLineupKey(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "The duty line-up key: the black rows left to right (65 px above, 40 px at three times below)",
+  );
+  DUTY_SHUFFLE.forEach((n, i) => {
+    const duty = DUTIES[n] as (typeof DUTIES)[number];
+    text(g, `${i + 1}. ${duty} (${LINEUP_DRAWING[duty]})`, 60, 120 + i * 44, 22);
+  });
+}
+
 export const PAGES: Readonly<Record<string, Page>> = {
   turnaround,
   "strike-a": strikePage(
@@ -1724,6 +1937,26 @@ export const PAGES: Readonly<Record<string, Page>> = {
   "gather-lineup": gatherLineup,
   "gather-lineup-key": gatherLineupKey,
   "gather-cuts-n": gatherCutsN,
+  "posts-a": postsPage(
+    ["engine-a", "engine-b", "forge-a", "forge-b"],
+    "The engine and the forge at 270 px, E above and W below: each pair side by side, the ring the work anchor, the grey shapes stand-ins for the fixtures (#754)",
+  ),
+  "posts-b": postsPage(
+    ["bellows-a", "bellows-b", "bench-a", "bench-b"],
+    "The bellows and the bench at 270 px, E above and W below: each pair side by side, the ring the work anchor (the bellows' is its grip in -a), the grey shapes stand-ins for the fixtures (#754)",
+  ),
+  "posts-c": postsPage(
+    ["crane-a", "crane-b", "galley-a", "galley-b"],
+    "The crane and the galley at 270 px, E above and W below: each pair side by side, the ring the work anchor, the grey shapes stand-ins for the fixtures (#754)",
+  ),
+  "posts-d": postsPage(
+    ["hold", "chart", "lookout"],
+    "The hold, the chart table and the lookout at 270 px, E above and W below: the ring the work anchor, the grey shapes stand-ins for the fixtures (#754)",
+  ),
+  "posts-small": postsSmall,
+  "posts-40x4": posts40x4,
+  "posts-lineup": postsLineup,
+  "posts-lineup-key": postsLineupKey,
 };
 
 declare global {
