@@ -7,7 +7,7 @@ the look pass (step 7), and squashing its branch before the merge (the
 first block of step 8). The conductor does everything else. Its only edits
 to a branch are applying a reviewer's `suggestion` blocks (step 6) and
 re-squashing or rebasing a branch for merge (step 8); it builds nothing
-else. The conductor keeps up to two cycles going at once, one per
+else. The conductor keeps up to three cycles going at once, one per
 builder, and starts a new one as soon as a builder finishes. The "Idlin work
 cycle" schedule does the conductor's job too, if nobody else holds the lock.
 All state is in the repo and the tracker, so a cycle can start knowing nothing
@@ -279,7 +279,9 @@ Start the reviewer (`delegate_task`, role `review`, `isolation: "worktree"`
 so that it never switches the shared checkout) with this brief, filled in. The
 reviewer is a fresh child that did not build the change. Use the model and
 effort from section 2 of `AGENTS.md` for the kind of change and name the
-model in the brief. This review is the pull request's one code gate.
+model in the brief. This review is the pull request's one code gate. For a
+sheet-only `look` step it is the only gate: add to the brief that the reviewer
+opens the sheet pages as well and says whether they do what the issue asked.
 
 > You are reviewing pull request #P in this repository. Your job is to refute
 > the claim that the change is correct, complete and well made. Read
@@ -333,8 +335,10 @@ Each pull request gets one review. Check each finding against the code. Send
 the real blocking ones to a builder on the branch, as step 3 says, to fix
 once on the same branch. Answer the rest in one pull request comment,
 `[conductor] review triage`, which links to the review and gives each finding
-a line (fix, follow-up #N, or why not) without restating it. File an issue
-for any worth doing later.
+a line (fix, follow-up, or why not) without restating it. Non-blocking
+findings never hold the merge. Batch the ones worth doing into one follow-up
+issue per piece, built only after the piece shows in the live viewer and only
+for what the live capture shows.
 
 The builder fixing findings replies to each inline comment it was sent, with
 the commit that fixed it or why it did not, and resolves that thread:
@@ -373,9 +377,9 @@ It then replies to and resolves each thread as a builder would, signed
 that commit as the reviewed head, so the squash needs no builder either. It
 removes the worktree once the squashed commit is pushed.
 
-After the fix the pull request goes on to merge without
-another full review, unless the fix itself was large or risky; then start a
-new review of the fix. If the same kind of finding keeps returning, have the
+After the fix the conductor checks the fixed diff against the blocking
+findings and merges, with no second review, unless the fix itself was large
+or risky; then start a new review of the fix. If the same kind of finding keeps returning, have the
 cause fixed in one place.
 
 If the chosen reviewer is out of quota or cannot be reached, give the same
@@ -388,10 +392,14 @@ happening in its thread: no message, no command run) is stopped with
 `task_cancel`, and the review goes to the other model set with the same
 brief if that set has yet to be tried.
 
-## 7. Look pass (visible changes)
+## 7. Look pass (changes to the live viewer)
+
+A sheet-only `look` step gets no look pass; its review (step 6) covers the
+pages. Everything below applies to a pull request that changes the live
+viewer.
 
 The builder captures the live scene named in the issue from a real run on
-both branches, even for a sheet-only step. Use the same seed for both, one
+both branches. Use the same seed for both, one
 capture at a time, after the check in section 1 of `AGENTS.md`. Use the
 builder's worktree for the branch and a clean worktree of `origin/main` for
 the baseline. Add live frames if the standard review set misses the scene.
@@ -413,8 +421,8 @@ docker compose run --rm capture captures/branch --review --baseline captures/bas
 
 The builder reports the two capture folders, `captures/base` and
 `captures/branch` in its worktree, to the conductor, with the frames that
-show the change and any supporting sheets. For a sheet-only step, give the
-art director the sheet as well as the live captures. That worktree stays
+show the change and any supporting sheets. A sheet-only step needs no
+captures. That worktree stays
 until the look pass is posted (step 3).
 
 The conductor starts the art director (`delegate_task`, role `design`, no
@@ -449,19 +457,20 @@ comment gives, in this order:
 - a last line of `ART-OK` or `ART-REDO`.
 
 Use `ART-REDO` if the change is absent from the live viewer, unless the
-issue meets the sheet-only rule in step 3. For a sheet-only step, judge the
-sheet for the work it set out to draw and name the follow-up that puts it
-live. Also use `ART-REDO` for a hard item missed in what the issue set out
+issue meets the sheet-only rule in step 3 (such a step has no look pass at
+all). Also use `ART-REDO` for a hard item missed in what the issue set out
 to draw, or for a "no" to the finish question when the art brief says the
 change is meant to bring the landing or the deck to finished quality. A narrow fix-now
 pull request is judged only against what it set out to fix, and a "no" to
 the finish question there does not hold it. Something rough that the change
-did not touch is not a reason; the art director files it as its own `look`
-issue. A hard fail, a "worse" verdict or
-an `ART-REDO` sends the change back to a builder (step 4) once, and the art
-director looks again only at the fixed capture. Soft misses and anything else
-it noticed become `look` issues, filed by the art director with the frame
-they were seen in and added to the board by the conductor.
+did not touch is not a reason; it goes into the batched follow-up issue for
+its piece. A hard fail, a "worse" verdict or
+an `ART-REDO` sends the change back to a builder (step 4) once. There is no
+second look: the conductor checks the fixed capture against the items the
+look pass named and merges. Soft misses and anything else it noticed are
+batched into one `look` issue per piece, with the frame each was seen in,
+and built only after the piece shows in the live viewer and only for what
+the live capture shows.
 
 The conductor files each fix-now finding (every "no", and anything else the
 look pass lists as fix-now, in the change's scope or not) as a `watch` issue
@@ -482,8 +491,8 @@ gh issue list --label watch --state open --limit 1000 --json number,title,commen
         | "\(.number) \(.title)"'
 ```
 
-Anything else the look pass finds becomes a follow-up issue and does not
-hold the merge. The conductor takes no captures for a look pass; it only
+Anything else the look pass finds goes into the batched follow-up issue and
+does not hold the merge. The conductor takes no captures for a look pass; it only
 runs the daily one in `process/daily.md`.
 
 Which checks apply depends on what exists so far; see "What applies when" in
@@ -503,6 +512,10 @@ see in the live viewer. For a sheet-only step, check the first line of the
 issue and confirm the named follow-up is `ready`, depends on the sheet-only
 issue and comes first among queue items 5 and 6 once the sheet-only issue
 closes.
+
+Merge as soon as the review says MERGE-OK and CI is green, and the look pass
+says ART-OK where one is required. When `main` has moved, the conductor
+rebases the branch itself rather than sending it to a builder.
 
 When every gate in section 5 of `AGENTS.md` holds, merge the branch as one
 commit. GitHub's squash and rebase methods rewrite the commit and stamp one of
@@ -653,7 +666,7 @@ chore that blocks a builder or a merge is done at once.
   session fills a builder slot as soon as one frees up. A scheduled run fills
   the slots once and stops when each of its pull requests has merged or waits
   on something it cannot get this run.
-- At most two builders at a time, and at most three reviewers or judges at
+- At most three builders at a time, and at most three reviewers or judges at
   a time, as section 1 of `AGENTS.md` says; the art director is one of those
   three whenever it runs. The conductor may apply a reviewer's `suggestion`
   blocks (step 6) and may re-squash or rebase a branch for merge (step 8).

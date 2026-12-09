@@ -2,8 +2,8 @@
 
 Tests can't tell you whether a stream is worth watching. So it is judged from
 captures of the running game, by a judge who didn't build the change, using
-the rubric below. On a `look` pull request the judge is the art director, in
-its one look pass (step 7 of [process/cycle.md](../process/cycle.md)). The
+the rubric below. On a `look` pull request that changes the live viewer the judge is the art
+director, in its one look pass (step 7 of [process/cycle.md](../process/cycle.md)). The
 daily playtest and a milestone's closing review are judged by a watch judge
 that knows nothing of the changes.
 

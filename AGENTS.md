@@ -21,7 +21,7 @@ Read first: [docs/design.md](docs/design.md), [docs/stack.md](docs/stack.md),
   work, and changes to this agreement need no sign-off from them (section 10).
   Only deployment and hosting are the operator's to decide.
 - No deployment, no hosting, no publishing anywhere beyond this GitHub repo.
-- Everything runs locally: at most two builders at once, and at most three
+- Everything runs locally: at most three builders at once, and at most three
   reviewers or judges at once. The art director and the daily playtest's
   watch judge count among those three.
 - Capture runs are heavy, so only one runs at a time across the whole team.
@@ -90,13 +90,13 @@ merged until it is brought back, the same as work with a blocking bug.
 
 ## 2. Roles
 
-| Role             | Who                                                                              | Owns                                                                                                                                                                                                                                                                                                                                                                                            |
-| ---------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Conductor**    | Opus 5.5 (effort `medium`), in one long-running session                          | The queue and the merge. Splits and orders issues so that builders don't collide, writes each builder's brief, starts the reviewers and judges, triages their findings, merges, and keeps `main` green. Plans the next milestone when the queue empties. May apply a reviewer's `suggestion` blocks and re-squash or rebase a branch for merge (section 4, steps 7 and 9). Builds nothing else. |
-| **Builder**      | A child task in its own worktree, with the model and effort from the table below | One `ready` issue, from branch to an open pull request with the gate green, the fixes the review sends back, the captures for the look pass, and the squash to one commit before the merge. Up to two run at once, each on an issue independent of the others.                                                                                                                                  |
-| **Reviewer**     | A fresh child task, with the model and effort from the table below               | An adversarial read of each pull request's diff, by a child that did not build it. The pull request says which model reviewed.                                                                                                                                                                                                                                                                  |
-| **Watch judge**  | A fresh child task, with the model and effort from the table below               | The daily playtest of `main` and a milestone's closing review, scored against [docs/watch-rubric.md](docs/watch-rubric.md). Gets the captures and the rubric, and nothing about the changes that led to them.                                                                                                                                                                                   |
-| **Art director** | A fresh child task, with the model and effort from the table below               | The look. Owns [docs/art.md](docs/art.md), the art bible. Picks between mockups of a new look direction, writes the art brief on every `look` issue before it is claimed, gives each `look` pull request its one look pass (the sign-off against the bible's checklist and the viewer's verdict), and files `look` issues for what is rough, in the order to redraw it. Does not build.         |
+| Role             | Who                                                                              | Owns                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| ---------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Conductor**    | Opus 5.5 (effort `medium`), in one long-running session                          | The queue and the merge. Splits and orders issues so that builders don't collide, writes each builder's brief, starts the reviewers and judges, triages their findings, merges, and keeps `main` green. Plans the next milestone when the queue empties. May apply a reviewer's `suggestion` blocks and re-squash or rebase a branch for merge (section 4, steps 7 and 9). Builds nothing else.                      |
+| **Builder**      | A child task in its own worktree, with the model and effort from the table below | One `ready` issue, from branch to an open pull request with the gate green, the fixes the review sends back, the captures for the look pass, and the squash to one commit before the merge. Up to three run at once, each on an issue independent of the others.                                                                                                                                                     |
+| **Reviewer**     | A fresh child task, with the model and effort from the table below               | An adversarial read of each pull request's diff, by a child that did not build it. The pull request says which model reviewed.                                                                                                                                                                                                                                                                                       |
+| **Watch judge**  | A fresh child task, with the model and effort from the table below               | The daily playtest of `main` and a milestone's closing review, scored against [docs/watch-rubric.md](docs/watch-rubric.md). Gets the captures and the rubric, and nothing about the changes that led to them.                                                                                                                                                                                                        |
+| **Art director** | A fresh child task, with the model and effort from the table below               | The look. Owns [docs/art.md](docs/art.md), the art bible. Picks between mockups of a new look direction, writes the art brief on every `look` issue before it is claimed, gives each `look` pull request that changes the live viewer its one look pass (the sign-off against the bible's checklist and the viewer's verdict), and files `look` issues for what is rough, in the order to redraw it. Does not build. |
 
 Use Claude until the operator names a set. When the operator names a set,
 record the choice as a signed comment on the Operator log issue (#201). Read
@@ -107,7 +107,7 @@ runs out of usage, its child tasks fall back to the other set.
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | -------------------------------------------------- |
 | A new look direction, review of determinism, saving and large simulation changes, and a milestone's closing watch review                                     | Mythos 5.2                  | `gpt-6.2-astra`, effort `high`                     |
 | Hard simulation or renderer builds, design rounds once the direction is set, the art director's briefs and look passes, and the daily playtest's watch judge | Opus 5.5, effort `high`     | `gpt-6.2-sol`, effort `high`                       |
-| Other builds, fix rounds, reviews, and second looks after an ART-REDO                                                                                        | Opus 5.5, effort `medium`   | `gpt-6.2-sol`, effort `medium` (reviews at `high`) |
+| Other builds, fix rounds, and reviews                                                                                                                        | Opus 5.5, effort `medium`   | `gpt-6.2-sol`, effort `medium` (reviews at `high`) |
 | Doc and process edits, filing follow-ups, capture runs, and fix rounds that apply review comments as written                                                 | Sonnet 5.5, effort `medium` | `gpt-6.2-sol`, effort `medium`                     |
 
 Haiku is never used. Mythos 5.2 does not build. Codex children
@@ -116,9 +116,11 @@ request escalation and Codex's automatic approval reviewer grants it without
 a person. If a child still waits for a person, the conductor runs that task
 on the other set and leaves the recorded choice in place.
 
-Each piece of work gets one strong gate. Every pull request, specs and
-design rounds included, gets one review (section 5), and a `look` pull
-request also gets one look pass by the art director. The look pass gives the
+Each pull request gets one gate. Every pull request, specs and design
+rounds included, gets one review (section 5). A `look` pull request that
+changes the live viewer also gets one look pass by the art director. A
+sheet-only `look` step gets the review only, and the reviewer also looks at
+its pages and says whether they do what the issue asked. The look pass gives the
 comparison with `main` and with the look target, and the absolute verdict
 from a viewer's seat, in the same post as the art sign-off, so no separate
 judge looks at a pull request. Beside the absolute verdict, the look pass
@@ -138,7 +140,7 @@ reviewer or watch judge, because it knows what the change was meant to do,
 nor as art director, because the look needs one owner who does nothing else.
 Its edits to a branch are two: it may apply a reviewer's `suggestion` blocks,
 and it may re-squash or rebase a branch for merge. It builds nothing else:
-its time goes on keeping two builders busy on work that won't collide, and
+its time goes on keeping three builders busy on work that won't collide, and
 on getting their pull requests reviewed and merged. Its own small chores
 (board moves, labels, triage and close-out comments, follow-up issues, branch
 and worktree clean-up) it does in batches, between starting and checking on
@@ -198,10 +200,12 @@ operator is not asked to choose.
    pass of the last `look` pull request merged, and the last audit of the
    daily capture): the lowest-numbered `ready` `look` issue in the current
    milestone, whose dependencies are closed, that redraws or rescales what
-   `main` already shows rather than adding a new piece. When none is ready,
-   the slot goes on to item 6.
+   `main` already shows rather than adding a new piece. A `look` issue whose
+   change shows in the live viewer goes ahead of one that changes only a
+   sheet or lookdev page. When none is ready, the slot goes on to item 6.
 6. The lowest-numbered `ready` issue in the current milestone whose
-   dependencies ("Depends on #N" in the body) are closed.
+   dependencies ("Depends on #N" in the body) are closed. Work that changes
+   what the live viewer shows goes ahead of sheet or lookdev polish.
 7. Nothing left: run the milestone's exit check from
    [docs/roadmap.md](docs/roadmap.md). If it passes, close the milestone, plan
    the next one as at most twelve `ready` issues, and record the plan in
@@ -221,7 +225,7 @@ link to the build issue that replaces that look.
 
 ## 4. One work cycle
 
-The conductor works in one long session and keeps up to two builders
+The conductor works in one long session and keeps up to three builders
 running at once, each on one independent `ready` issue in its own worktree,
 each opening its own pull request. When a builder finishes, the conductor gives
 its slot to the next independent issue straight away, while that builder's
@@ -256,18 +260,23 @@ it, and their numbers are not the procedure's:
 7. **Review** (conductor). One reviewer tries to refute the diff and posts
    its review on the pull request. The conductor checks every finding
    against the code, sends the blocking ones to a new builder on the
-   branch, and answers the others in a PR comment that links to the
-   review. Re-review only when a fix was large or risky. When the fixes
+   branch once, and answers the others in a PR comment that links to the
+   review. It checks the fixed diff against the blocking findings and
+   merges; there is no second review unless the fix was large or risky.
+   When the fixes
    are the reviewer's own `suggestion` blocks, the conductor may apply
    them itself, run the gate on the result, and re-squash, instead of
    starting a builder. Anything beyond those blocks goes to a builder.
-8. **Look pass**, for `look` changes: the builder captures `main` and the
+8. **Look pass**, for `look` changes that change the live viewer: the builder captures `main` and the
    branch, and the conductor starts the art director on the two folders. It
    posts one comment on the pull request with its sign-off against the
    bible's checklist, the comparison with `main` and with the look target on
    [#362](https://github.com/nnamon/Idlin/issues/362), and the absolute
    verdict with its answer to the finish question.
-9. **Merge** as one commit (step 8 of the procedure) once section 5 holds.
+9. **Merge** as one commit (step 8 of the procedure) as soon as section 5
+   holds, with no further wait once the review says MERGE-OK, CI is green
+   and any look pass says ART-OK. When `main` has moved, the conductor
+   rebases the branch itself.
    A builder squashes the branch to one commit when the conductor says so;
    if `main` moves after that, the conductor re-squashes it itself. The
    conductor pushes that commit to `main` as a fast-forward, then
@@ -315,9 +324,11 @@ A pull request is merged only when all of these hold:
 - for a `look` change: the conductor checks the branch's live capture before
   merging and confirms the change shows in the named scene, or that the issue
   meets the sheet-only rule in section 3;
-- for a `look` change: a look pass with no hard fail, no "worse" verdict and
-  ART-OK, and, unless it closes one of them, no open fix-now `watch` issue
-  that has been raised twice;
+- for a `look` change to the live viewer: a look pass with no hard fail, no
+  "worse" verdict and ART-OK, and, unless it closes one of them, no open
+  fix-now `watch` issue that has been raised twice;
+- for a sheet-only `look` step: the review says the pages do what the issue
+  asked;
 - for a spec or a `look` change: nothing in it drifts from the operator's
   picture (section 1);
 - docs describe the repo as it now is.
@@ -327,13 +338,19 @@ defect: a crash, lost data, wrong behaviour a viewer would see, broken
 determinism or snapshots, or a security hole. Missing tests and style are
 listed and do not block, except for determinism and saving. Blocking findings
 are fixed once and the pull request merges without another full review,
-unless the fix itself was large or risky. The art director gives each `look`
-pull request one look pass. Beside the comparison with `main` it gives an
+unless the fix itself was large or risky; the conductor checks the fixed diff
+against the blocking findings. For a sheet-only `look` step the reviewer
+also opens the pages and says whether they do what the issue asked. The art
+director gives each `look` pull request that changes the live viewer one
+look pass; a sheet-only step gets none. Beside the comparison with `main` it gives an
 absolute verdict from the seat of a viewer who owns one resident among 15;
 each "no" in it, and anything else a player would notice, is a fix-now
 `watch` issue that goes ahead of polish, in the change's scope or not.
-Anything else short of a hard fail or a "worse" verdict becomes a follow-up
-issue. The look pass judges the live captures and says ART-REDO if the change
+Anything else short of a hard fail or a "worse" verdict, and every
+non-blocking review finding, is a follow-up that never holds a merge. The
+conductor batches follow-ups into one issue per piece, and that issue is
+built only after the piece shows in the live viewer, and only for what the
+live capture shows. The look pass judges the live captures and says ART-REDO if the change
 is missing from the live viewer, unless the issue meets the sheet-only rule
 in section 3. It also says ART-REDO for a miss on one of the hard items of the
 checklist in [docs/art.md](docs/art.md), section 13, within what the issue
@@ -342,8 +359,9 @@ pass in a released indie game, at full size?) on a pull request whose art
 brief says it is meant to bring the landing or the deck to finished quality.
 A narrow fix-now pull request is still judged only against what it set out
 to fix. A hard fail, a "worse" verdict or an ART-REDO goes back to
-a builder once, and the art director looks again at the fixed capture only.
-Every other miss becomes a follow-up `look` issue. A
+a builder once; there is no second look, and the conductor checks the fixed
+capture against the named items and merges. Every other miss goes into the
+batched follow-up issue for the piece. A
 `look` pull request opened before its issue had a brief, or before the one pen
 of the art backlog has landed, is signed off only against what it set out to
 draw; everything else it falls short of in the bible becomes a follow-up.
@@ -351,7 +369,7 @@ draw; everything else it falls short of in the bible becomes a follow-up.
 If no reviewer can be reached, or for a `look` change no art director or its
 fallback, the pull request stays open with a comment saying so. The conductor
 gives the builder slots other work and retries later. Nothing merges
-unreviewed or, for a `look` change, without its look pass.
+unreviewed or, for a `look` change to the live viewer, without its look pass.
 
 Never force-push `main` or rewrite its history. A bad merge is undone with a
 revert pull request.
