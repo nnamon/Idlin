@@ -82,6 +82,10 @@ export const REST_POSES: readonly LyingPose[] = ["rest", "rest-up", "rest-low"];
 
 export const isLying = (pose: Pose): pose is LyingPose =>
   (LYING_POSES as readonly string[]).includes(pose);
+type WalkPose = "walk0" | "walk1" | "walk2" | "walk3";
+/** The awake drawings that aren't walk drawings. */
+type StillPose = Exclude<AwakePose, WalkPose>;
+const isWalk = (pose: Pose): pose is WalkPose => pose.startsWith("walk");
 
 /** Every (pose, facing) a family has a frame for. */
 export function framesOf(family: Family): { pose: Pose; facing: Facing }[] {
@@ -244,8 +248,24 @@ interface Build {
   /** Tail radii from root to tip, and its segment length. */
   readonly tail: readonly number[];
   readonly tailSeg: number;
-  /** Knuckle-walking forefeet. */
+  /** The wrist carried high over a hooked forefoot (the elite). */
+  readonly highWrist: boolean;
+  /**
+   * Knuckle-walking: a forefoot on the ground, or carried as it walks, is a fist turned
+   * under, its claws folded back beneath it. The hand opens in a rear, a blow and death.
+   */
   readonly knuckles: boolean;
+  /** Legs splayed out to the sides, each knee bent up above the back beside it. */
+  readonly splay: boolean;
+  /** The upper arm drawn as its own outlined part rather than under the body's outline. */
+  readonly ownUpperArm: boolean;
+  /** The rump's end closed without an outline of its own, so it can't read as a hole. */
+  readonly bareRump: boolean;
+  /**
+   * How deep the torso is lying belly down, as a share of its standing depth: the fodder's
+   * body flattens onto the ground when it curls up.
+   */
+  readonly settle?: number;
 }
 
 const S = (x: number, z: number, h: number, w: number): Station => ({ x, z, h, w });
@@ -352,40 +372,68 @@ const ELITE: Build = {
   plates: [44, 40, 34, 28, 22, 16],
   tail: [24, 16, 9, 3],
   tailSeg: 58,
-  knuckles: true,
+  highWrist: true,
+  knuckles: false,
+  splay: false,
+  ownUpperArm: false,
+  bareRump: false,
 };
 
+/**
+ * The brute: a wedge, the hump over the shoulders and the back falling steeply to low
+ * hips, on long forelimbs that stand on their fists, with short bent hind legs. The
+ * head hangs below the shoulders and forward of the fists.
+ */
 const BRUTE: Build = {
-  ...ELITE,
   family: "brute",
   back: 237,
   stations: [
-    S(-180, 125, 6, 6),
-    S(-170, 125, 30, 32),
-    S(-154, 126, 44, 46),
-    S(-124, 128, 50, 54),
-    S(-80, 132, 54, 60),
-    S(-32, 142, 62, 68),
-    S(14, 160, 78, 76),
-    S(58, 164, 74, 78),
-    S(100, 152, 58, 64),
-    S(126, 144, 42, 46),
+    S(-150, 118, 6, 6),
+    S(-142, 118, 28, 34),
+    S(-128, 120, 32, 44),
+    S(-100, 124, 36, 52),
+    S(-70, 130, 42, 58),
+    S(-35, 142, 50, 66),
+    S(0, 158, 58, 74),
+    S(38, 172, 65, 78),
+    S(72, 172, 60, 74),
+    S(100, 160, 48, 60),
+    S(118, 150, 36, 46),
   ],
-  ...headOf(168, 134, 96, 60, 33),
+  neck: [32, 34],
+  ...headOf(130, 148, 88, 58, 33),
+  teeth: 5,
+  eye: 8,
   fore: {
-    ...ELITE.fore,
-    socket: v(76, 62, 160),
-    foot: v(100, 92, 0),
-    upper: 94,
-    lower: 64,
-    r: [40, 36, 26, 21, 22],
+    socket: v(60, 62, 188),
+    foot: v(36, 80, 0),
+    upper: 72,
+    lower: 92,
+    r: [40, 36, 22, 27, 27],
+    paw: 44,
+    claws: 3,
+    hock: 0,
   },
-  hind: { ...ELITE.hind, socket: v(-110, 46, 120), foot: v(-104, 52, 0), upper: 64, lower: 54 },
+  hind: {
+    socket: v(-95, 46, 105),
+    foot: v(-92, 52, 0),
+    upper: 50,
+    lower: 44,
+    r: [38, 30, 19, 15, 16],
+    paw: 26,
+    claws: 2,
+    hock: 32,
+  },
   gill: [52, 48],
   openGill: [71, 65],
   plates: [],
   tail: [],
   tailSeg: 0,
+  highWrist: false,
+  knuckles: true,
+  splay: false,
+  ownUpperArm: true,
+  bareRump: true,
 };
 
 const HUNTER: Build = {
@@ -432,52 +480,68 @@ const HUNTER: Build = {
   plates: [],
   tail: [],
   tailSeg: 0,
+  highWrist: false,
   knuckles: false,
+  splay: false,
+  ownUpperArm: false,
+  bareRump: false,
 };
 
+/**
+ * The fodder: a crawler, low and wide, the back highest over the shoulders and falling to
+ * the hips, the belly just off the ground. Its legs go out sideways and up to knees that
+ * stand over the back, then down to feet well out from the body. A wide flat skull and a
+ * jaw a third of its length.
+ */
 const FODDER: Build = {
   family: "fodder",
-  back: 87,
+  back: 87.5,
   stations: [
-    S(-95, 44, 8, 9),
-    S(-90, 45, 17, 20),
-    S(-80, 45, 23, 28),
-    S(-62, 46, 27, 32),
-    S(-32, 48, 30, 36),
-    S(-2, 51, 32, 38),
-    S(22, 52, 31, 38),
-    S(40, 50, 24, 30),
+    S(-80, 26, 5, 7),
+    S(-75, 26, 13, 18),
+    S(-64, 27, 18, 25),
+    S(-48, 30, 22, 30),
+    S(-30, 36, 27, 37),
+    S(-12, 46, 34, 45),
+    S(2, 54, 33.5, 46),
+    S(14, 53, 28, 40),
+    S(22, 51, 21, 32),
   ],
-  neck: [21, 18],
-  ...headOf(48, 50, 52, 34, 25),
+  neck: [24, 20],
+  ...headOf(28, 46, 58, 30, 26),
   teeth: 4,
   eye: 5,
   fore: {
-    socket: v(24, 30, 44),
-    foot: v(42, 66, 0),
-    upper: 37,
-    lower: 29,
-    r: [15, 14, 10, 9, 10],
+    socket: v(2, 36, 56),
+    foot: v(54, 92, 0),
+    upper: 60,
+    lower: 92,
+    r: [13, 12, 10, 7.5, 8],
     paw: 15,
     claws: 3,
     hock: 0,
   },
   hind: {
-    socket: v(-58, 26, 42),
-    foot: v(-62, 62, 0),
-    upper: 32,
-    lower: 26,
-    r: [15, 13, 9, 8, 9],
+    socket: v(-48, 26, 32),
+    foot: v(-104, 70, 0),
+    upper: 46,
+    lower: 64,
+    r: [12, 10, 8.5, 7.5, 7.5],
     paw: 14,
     claws: 2,
     hock: 10,
   },
-  gill: [24, 22],
-  openGill: [34, 31],
+  gill: [27, 25],
+  openGill: [48, 43],
   plates: [],
   tail: [],
   tailSeg: 0,
+  highWrist: false,
   knuckles: false,
+  splay: true,
+  ownUpperArm: true,
+  bareRump: true,
+  settle: 0.7,
 };
 
 export const BUILDS: Readonly<Record<Family, Build>> = {
@@ -610,6 +674,14 @@ const headRestZ = (b: Build): number => b.skull.z - b.jaw.z0 + b.fore.r[4] * 0.6
 const chinDownZ = (b: Build): number => b.skull.z - b.jaw.fz0 + 2;
 /** How far a resting body curls round, rump to chest, radians. */
 const CURL = 3.8;
+/**
+ * The brute's short body and the fodder's big head leave them long when curled as far as
+ * the others, so they curl further to come to two thirds of their standing length.
+ */
+const curlOf = (b: Build): number =>
+  b.family === "brute" ? CURL_BRUTE : b.family === "fodder" ? CURL_FODDER : CURL;
+const CURL_BRUTE = 4.9;
+const CURL_FODDER = 5.6;
 /** How far the head turns off the body's line facing N or S, radians (25 degrees). */
 const HEAD_OFF_AXIS = 0.42;
 /**
@@ -622,10 +694,17 @@ const FROM_BEHIND: readonly Facing[] = ["N", "NE", "NW"];
 const GILL_THICK = 0.22;
 
 function poseSpec(b: Build, pose: Pose): PoseSpec {
+  if (!isLying(pose) && !isWalk(pose)) {
+    if (b.family === "brute") return bruteSpec(b, pose);
+    if (b.family === "fodder") return fodderSpec(b, pose);
+  }
   const big = b.family === "brute" || b.family === "elite";
   const fodder = b.family === "fodder";
   const reach = b.fore.upper + b.fore.lower;
   const hu = b.hind.upper;
+  // The brute's long arms and the fodder's splayed legs fold in close at rest, so the curled
+  // body comes to two thirds of its standing length.
+  const tuck = b.knuckles || b.splay ? 0 : 1;
   switch (pose) {
     case "stand":
       return {
@@ -634,8 +713,16 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
         neck: big ? -0.12 : -0.06,
         head: 0.08,
         jaw: 0.16,
-        fore: [{ dx: reach * 0.2, lift: reach * 0.04 }, { dx: -reach * 0.05 }],
-        hind: [{ dx: -hu * 0.12 }, { dx: hu * 0.2 }],
+        // The hunter stands open, forefeet forward and hind feet back, so ground shows under
+        // its belly even at 12 px.
+        fore:
+          b.family === "hunter"
+            ? [{ dx: reach * 0.36, lift: reach * 0.04 }, { dx: reach * 0.16 }]
+            : [{ dx: reach * 0.2, lift: reach * 0.04 }, { dx: -reach * 0.05 }],
+        hind:
+          b.family === "hunter"
+            ? [{ dx: -hu * 0.45 }, { dx: -hu * 0.2 }]
+            : [{ dx: -hu * 0.12 }, { dx: hu * 0.2 }],
         gills: "open",
         eye: true,
         tail: 0.1,
@@ -751,7 +838,11 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
         // sits behind the head and only its claws show, under the jaw.
         foreNear: true,
         fore: [
-          { dx: reach * (fodder ? 0.4 : 0.16), lift: reach * (fodder ? 0.1 : 0.32) },
+          b.family === "hunter"
+            ? // The hunter's paw comes up with the wrist over the elbow, as the brute's and
+              // the elite's do, so it doesn't read as a crouch or as two feet together.
+              { air: v(30, 26, -46), elbow: v(-0.5, 0.3, -1) }
+            : { dx: reach * (fodder ? 0.4 : 0.16), lift: reach * (fodder ? 0.1 : 0.32) },
           { dx: -reach * (fodder ? 0.4 : 0.28) },
         ],
         hind: [{ dx: hu * 0.05 }, { dx: -hu * 0.12 }],
@@ -763,16 +854,19 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
       return {
         // Curled: the spine bent round so the head comes back to lie on the forefeet beside
         // the flank, the hind legs tucked under, the tail wrapped round towards the nose.
-        pitch: 0,
+        // The brute rests with its chest a little up on its folded arms, so a curled brute
+        // still stands well above a curled hunter.
+        pitch: b.knuckles ? 0.03 : 0,
         shift: [0, 0],
-        curl: CURL,
+        curl: curlOf(b),
         neck: { headZ: headRestZ(b) },
         head: 0.1,
         jaw: 0,
-        turn: 1.6,
+        // The fodder's long head turns further, into the crook of the curl.
+        turn: b.splay ? 1.8 : 1.6,
         fore: [
-          { folded: true, dx: reach * 0.25 },
-          { folded: true, dx: reach * 0.19 },
+          { folded: true, dx: reach * 0.25 * tuck },
+          { folded: true, dx: reach * 0.19 * tuck },
         ],
         hind: [{ folded: true }, { folded: true, dx: -8 }],
         gills: "shut",
@@ -786,7 +880,7 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
         // The same curled body with the neck raised and the head along the facing.
         pitch: 0,
         shift: [0, 0],
-        curl: CURL,
+        curl: curlOf(b),
         neck: { headZ: craniumMid(b)[2] * 1.25 },
         head: 0.02,
         jaw: 0.04,
@@ -862,16 +956,179 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
   }
 }
 
-/** A walk drawing: four a step (two for fodder), lateral sequence, feet planted. */
+/**
+ * The brute's awake drawings. It stands on its fists, one half a fist ahead of the other;
+ * stalks with the elbows bent, the chin near the ground and one fist reaching; rears; slams
+ * both fists down either side of the bite; and takes a blow with one hand thrown up.
+ */
+function bruteSpec(b: Build, pose: StillPose): PoseSpec {
+  const hu = b.hind.upper;
+  const halfFist = b.fore.paw * 0.5;
+  switch (pose) {
+    case "stand":
+      return {
+        pitch: 0,
+        shift: [0, 0],
+        neck: -0.12,
+        head: 0.08,
+        jaw: 0.16,
+        fore: [{ dx: halfFist * 0.45 }, { dx: -halfFist * 0.55 }],
+        hind: [{ dx: -hu * 0.12 }, { dx: hu * 0.2 }],
+        gills: "open",
+        eye: true,
+      };
+    case "stalk":
+      return {
+        pitch: -0.12,
+        shift: [-6, -40],
+        neck: -0.18,
+        head: 0.2,
+        jaw: 0.1,
+        fore: [{ dx: 46, lift: 16 }, { dx: -14 }],
+        hind: [{ dx: -hu * 0.3 }, { dx: hu * 0.1 }],
+        gills: "open",
+        eye: true,
+      };
+    case "windup":
+      return {
+        // Rearing back as the elite does, the elbows kept bent.
+        pitch: 1.72,
+        shift: [-10, -20],
+        neck: -0.14,
+        head: -0.46,
+        jaw: 0.72,
+        // The far hand is lower, so seen side on it falls below the head rather than behind it.
+        foreNear: true,
+        fore: [
+          { air: v(30, 84, -148), elbow: v(-1, 0.5, -0.6) },
+          { air: v(-10, 45, -120), elbow: v(-1, 0.2, -0.8) },
+        ],
+        hind: [
+          { dx: hu * 1.6, dy: 12 },
+          { dx: hu * 0.3, dy: 4 },
+        ],
+        gills: "open",
+        eye: true,
+      };
+    case "contact":
+      return {
+        // Both fists slammed down either side of the bite, the head down between them.
+        pitch: -0.1,
+        shift: [30, 0],
+        neck: -0.3,
+        head: -0.85,
+        jaw: 0.02,
+        fore: [
+          { dx: 118, dy: 20 },
+          { dx: 112, dy: 14 },
+        ],
+        hind: [{ dx: hu * 0.6 }, { dx: hu * 0.2 }],
+        gills: "open",
+        gillsUp: 0.8,
+        eye: true,
+      };
+    case "hit":
+      return {
+        // The shoulder and head thrown back, one hand flung up and out, open.
+        pitch: 0.3,
+        shift: [-hu * 0.4, -26],
+        neck: 0.34,
+        head: -0.42,
+        jaw: 0.62,
+        turn: 0.25,
+        foreNear: true,
+        fore: [{ air: v(34, 44, -70), elbow: v(-1, 0.6, -0.4) }, { dx: -30 }],
+        hind: [{ dx: hu * 0.05 }, { dx: -hu * 0.12 }],
+        gills: "open",
+        eye: true,
+      };
+  }
+}
+
+/**
+ * The fodder's awake drawings: it stands with one forefoot ahead; sits back on its hips with
+ * the forelegs straight, chest and head up and the jaw wide; lunges flat; and is thrown up
+ * and back with one forefoot off the ground.
+ */
+function fodderSpec(_b: Build, pose: StillPose): PoseSpec {
+  switch (pose) {
+    case "stand":
+    case "stalk":
+      return {
+        pitch: 0,
+        shift: [0, 0],
+        neck: -0.04,
+        head: 0.06,
+        jaw: 0.2,
+        // The right forefoot reaches out ahead of the nose and the left hind foot back past
+        // the rump, so side on a leg sticks out at each end of the body.
+        fore: [{ dx: 12 }, { dx: 32 }],
+        hind: [{ dx: -30 }, { dx: -8 }],
+        gills: "open",
+        eye: true,
+      };
+    case "windup":
+      return {
+        pitch: 0.95,
+        shift: [-22, 4],
+        neck: 0.2,
+        head: -0.45,
+        jaw: 0.8,
+        fore: [{ dx: -14 }, { dx: 12 }],
+        hind: [{ dx: -10 }, { dx: -2 }],
+        gills: "open",
+        eye: true,
+      };
+    case "contact":
+      return {
+        pitch: -0.06,
+        shift: [32, -6],
+        neck: -0.04,
+        head: 0.04,
+        jaw: 0.02,
+        fore: [{ dx: 44 }, { dx: 26 }],
+        hind: [{ dx: 4 }, { dx: 22 }],
+        gills: "open",
+        eye: true,
+      };
+    case "hit":
+      return {
+        pitch: 0.34,
+        shift: [-14, 0],
+        neck: 0.3,
+        head: -0.36,
+        jaw: 0.6,
+        foreNear: true,
+        // The raised forefoot goes up and out to the side, clear of the head.
+        // The far one is set back, out from under the head.
+        fore: [
+          { dx: 30, dy: 36, lift: 26 },
+          { dx: -36, dy: 16 },
+        ],
+        hind: [{ dx: 2 }, { dx: -8 }],
+        gills: "open",
+        eye: true,
+      };
+  }
+}
+
+/**
+ * A walk drawing: four a step (two for fodder). The hunter and the elite walk in lateral
+ * sequence; the brute knuckle-walks and the fodder crawls in diagonal pairs. Planted feet
+ * move back at the body's speed, so they don't slide.
+ */
 function walkSpec(b: Build, frame: number): PoseSpec {
   const fodder = b.family === "fodder";
+  const pairs = fodder || b.family === "brute";
   const n = fodder ? 2 : 4;
-  const stride = (b.fore.upper + b.fore.lower) * (fodder ? 0.3 : 0.42);
+  const stride = fodder ? 34 : (b.fore.upper + b.fore.lower) * 0.42;
   // Each leg's phase offset: left hind, left fore, right hind, right fore.
-  const offsets = fodder ? [0, 0.5, 0.5, 0] : [0, 0.25, 0.5, 0.75];
-  const swing = fodder ? 0.5 : 0.3;
+  const offsets = pairs ? [0, 0.5, 0.5, 0] : [0, 0.25, 0.5, 0.75];
+  const swing = fodder ? 0.5 : pairs ? 0.5 : 0.3;
+  // The brute's drawings fall a quarter of the swing in, so each shows one pair lifted.
+  const phase = b.family === "brute" ? 0.125 : 0;
   const foot = (off: number, scale: number): FootSpec => {
-    const p = (frame / n + off) % 1;
+    const p = (frame / n + off + phase) % 1;
     if (p < 1 - swing) {
       const t = p / (1 - swing);
       return { dx: (0.5 - t) * stride * scale };
@@ -887,6 +1144,8 @@ function walkSpec(b: Build, frame: number): PoseSpec {
     head: 0.08,
     jaw: 0.16,
     turn: fodder ? (frame ? 0.18 : -0.18) : 0,
+    // The brute's head hangs below its hump, so walking away its covers tip up to show.
+    ...(b.family === "brute" ? { gillsUp: 0.5 } : {}),
     fore: [foot(offsets[1] as number, 1), foot(offsets[3] as number, 1)],
     hind: [foot(offsets[0] as number, 0.9), foot(offsets[2] as number, 0.9)],
     gills: "open",
@@ -970,6 +1229,8 @@ interface LimbPose {
   readonly claws: number;
   /** Folded under a lying body. */
   readonly folded: boolean;
+  /** A forefoot closed into a fist turned under: from the wrist (pts[3]) down to its knuckles (pts[4]). */
+  readonly fist: boolean;
 }
 
 interface Posed {
@@ -1036,7 +1297,11 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
   }
   const bend = bender(b, (spec.curl ?? 0) * towards);
   const frameAt = (x: number): Xf => compose(torso, bend(x));
-  const body = (q: V3): V3 => apply(frameAt(q[0]), q);
+  // Curled up, a body that settles keeps its belly where it is and brings everything above
+  // it down: the back, the shoulders and the hips.
+  const settle = spec.belly && spec.curl ? (b.settle ?? 1) : 1;
+  const body = (q: V3): V3 =>
+    apply(frameAt(q[0]), settle === 1 ? q : v(q[0], q[1], low + (q[2] - low) * settle));
   /** A point on the ground in the body's frame at x, carried round by the curl only. */
   const onCurl = (q: V3): V3 => apply(bend(q[0]), q);
 
@@ -1048,9 +1313,11 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
   let turn: number;
   if (spec.curl) {
     // On a curled body the head turns on round towards the curl, or back along the facing
-    // and 0.45 radians out towards the viewer, so facing SE and SW it isn't end-on.
+    // and 0.45 radians out towards the viewer. Facing SE and SW that would point it at the
+    // viewer, so there it turns the other way, across the picture, and shows in profile.
     const along = Math.atan2(neckFrame.m[1][0], neckFrame.m[0][0]);
-    turn = spec.headAlong ? -along + 0.45 * towards : (spec.turn ?? 0) * towards;
+    const across = facing === "SE" || facing === "SW" ? -0.45 : 0.45;
+    turn = spec.headAlong ? -along + across * towards : (spec.turn ?? 0) * towards;
   } else if (spec.gills === "shut" && (facing === "NW" || facing === "SE")) {
     // A resting head turns out from behind the body. Facing NW or SE the projection's shear
     // slides the head back over the body, so those two turn it a full radian to the left.
@@ -1103,7 +1370,14 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
     const fwd = rotOnly(at, v(1, 0, 0));
     for (const side of [1, -1] as const) {
       const first = !hind && spec.foreNear ? towards : 1;
-      const fs = (hind ? spec.hind : spec.fore)[side === first ? 0 : 1] ?? still;
+      let fs = (hind ? spec.hind : spec.fore)[side === first ? 0 : 1] ?? still;
+      // Taking a blow seen from behind, the big families' raised forefoot swings out past
+      // the flank, so it breaks the outline rather than lying on the side as a dark lump.
+      if (p === "hit" && facing === "N" && !hind && side === first && b.fore.claws > 0) {
+        if (b.family === "brute" && fs.air) fs = { ...fs, air: add(fs.air, v(10, 44, 10)) };
+        else if (b.family === "elite")
+          fs = { ...fs, dy: (fs.dy ?? 0) + 70, lift: (fs.lift ?? 0) + 30 };
+      }
       const mirror = (q: V3): V3 => v(q[0], q[1] * side, q[2]);
       const socket = body(mirror(L.socket));
       const ground = v(L.foot[0] + (fs.dx ?? 0), (L.foot[1] + (fs.dy ?? 0)) * side, fs.lift ?? 0);
@@ -1117,13 +1391,35 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
         // Foreleg: shoulder, elbow (bent back), wrist, then the paw.
         let wrist: V3;
         let toe: V3;
-        if (fs.air) {
+        const fist = b.knuckles && !fs.air && !fs.lie && !fs.folded;
+        if (fist) {
+          // On the knuckles: the wrist stands a fist's height over the ground and the
+          // knuckles are under it, a little ahead.
+          wrist = v(ground[0] - L.paw * 0.08, ground[1], ground[2] + fistHeight(L));
+          toe = v(ground[0] + L.paw * 0.1, ground[1], ground[2]);
+        } else if (fs.air) {
           wrist = apply(at, add(mirror(L.socket), mirror(fs.air)));
           toe = add(wrist, mul(norm(add(fwd, mul(up, -0.7))), L.paw));
         } else if (fs.lie) {
           // Out ahead on the ground, the forearm flat and the paw beyond it.
           wrist = lying(fs.lie.dx - L.paw * 0.5, fs.lie.out, r[3] * 0.9);
           toe = add(wrist, add(mul(fwd, L.paw * 0.9), v(0, 0, -r[3] * 0.3)));
+        } else if (fs.folded && b.splay) {
+          // A splayed leg folds flat along the flank: the knee on the ground beside the
+          // chest, the lower leg lying back along the side, the foot turned forward.
+          const y = (L.socket[1] + r[3] * 0.8) * side;
+          const x = L.socket[0] + L.upper * 0.5 - L.lower * 0.5 + (fs.dx ?? 0);
+          wrist = onCurl(v(x, y, r[3] * 0.9));
+          toe = onCurl(v(x + L.paw * 0.9, y, r[3] * 0.6));
+        } else if (fs.folded && b.knuckles) {
+          // The brute's long arm folds flat beside the chest: the elbow low behind the
+          // shoulder, the forearm forward on the ground, the hand open. On the outside of the
+          // curl it lies in under the chest.
+          const outside = spec.curl !== undefined && side !== towards;
+          const y = (outside ? L.socket[1] * 0.3 : L.socket[1] + r[3] * 0.4) * side;
+          const x = L.socket[0] + 20 + (fs.dx ?? 0);
+          wrist = onCurl(v(x, y, r[3] * 0.9));
+          toe = onCurl(v(x + L.paw * 0.8, y, r[3] * 0.5));
         } else if (fs.folded) {
           const q = v(
             L.socket[0] + (fs.dx ?? 0),
@@ -1133,17 +1429,37 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
           wrist = onCurl(v(q[0] - L.paw * 0.7, q[1], r[4] * 0.8));
           toe = onCurl(add(q, v(L.paw * 0.35, 0, -r[4] * 0.1)));
         } else {
-          const ankle = b.knuckles ? r[4] * 1.7 : r[4] * 1.1;
-          wrist = v(ground[0] - L.paw * (b.knuckles ? 0.1 : 0.4), ground[1], ground[2] + ankle);
+          const ankle = b.highWrist ? r[4] * 1.7 : r[4] * 1.1;
+          wrist = v(ground[0] - L.paw * (b.highWrist ? 0.1 : 0.4), ground[1], ground[2] + ankle);
           toe = v(ground[0] + L.paw * 0.6, ground[1], ground[2] + r[4] * 0.6);
         }
+        const outward = mul(rotOnly(at, v(0, 1, 0)), side);
         const hint = fs.elbow
           ? rotOnly(at, mirror(fs.elbow))
           : fs.lie
-            ? add(add(mul(fwd, -0.3), mul(up, 0.6)), mul(rotOnly(at, v(0, 1, 0)), side * 0.8))
-            : add(mul(fwd, -1), mul(up, fs.folded ? 0.6 : 0.1));
+            ? add(add(mul(fwd, -0.3), mul(up, 0.6)), mul(outward, 0.8))
+            : b.splay && !fs.folded
+              ? // The knee goes up and out, over the back beside it.
+                add(mul(up, 1), mul(outward, 0.7))
+              : add(mul(fwd, -1), mul(up, fs.folded ? 0.6 : 0.1));
         // A foreleg never reaches its full length, so the elbow always shows.
-        const { joint, end } = reach(socket, wrist, L.upper, L.lower, hint, 0.975);
+        let { joint, end } = reach(socket, wrist, L.upper, L.lower, hint, 0.975);
+        if (fs.folded && b.splay) {
+          joint = onCurl(
+            v(L.socket[0] + L.upper * 0.5, (L.socket[1] + r[2] * 0.7) * side, r[2] * 1.1),
+          );
+          end = wrist;
+        } else if (fs.folded && b.knuckles) {
+          const outside = spec.curl !== undefined && side !== towards;
+          joint = onCurl(
+            v(
+              L.socket[0] - 30,
+              (outside ? L.socket[1] * 0.6 : L.socket[1] + r[2] * 0.8) * side,
+              r[2] * 1.3,
+            ),
+          );
+          end = wrist;
+        }
         const shift = sub(end, wrist);
         const midUpper = lerp3(socket, joint, 0.5);
         // A raised paw hooks on from the forearm, its claws turned down.
@@ -1157,6 +1473,7 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
           radii: [r[0], r[1], r[2], r[3], r[4] * 0.8],
           claws: L.claws,
           folded: fs.folded === true,
+          fist,
         });
       } else {
         // Hind leg: hip, knee (forward), hock (back), foot.
@@ -1173,6 +1490,14 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
           const outward = norm(sub(v(hock[0], hock[1], 0), v(socket[0], socket[1], 0)));
           foot = add(hock, add(mul(outward, L.hock * 0.9), v(0, 0, r[4] * 0.85 - r[3])));
           toe = add(foot, add(mul(outward, L.paw * 0.8), v(0, 0, -r[4] * 0.2)));
+        } else if (fs.folded && b.splay) {
+          // A splayed leg folds flat along the flank: the knee on the ground ahead of the
+          // hip, the lower leg lying back beside the rump, the foot turned back.
+          const y = (L.socket[1] + r[3] * 0.8) * side;
+          const x = L.socket[0] + L.upper * 0.6 - L.lower * 0.6 + (fs.dx ?? 0);
+          hock = onCurl(v(x, y, r[3]));
+          foot = onCurl(v(x - L.hock * 0.8, y, r[4] * 0.7));
+          toe = onCurl(v(x - L.hock * 0.8 - L.paw * 0.7, y, r[4] * 0.6));
         } else if (fs.folded) {
           // Tucked: the heel on the ground beside the hip, the foot along the belly ahead of it.
           // On the outside of a curl the leg lies under the belly, out of the outline.
@@ -1194,8 +1519,17 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
         const left = rotOnly(at, v(0, 1, 0));
         const hint = fs.lie
           ? add(mul(up, 0.7), mul(fwd, 0.6))
-          : add(add(fwd, mul(up, fs.folded ? 0.5 : 0)), mul(left, side * (fs.folded ? 0.9 : 0.1)));
-        const { joint, end } = reach(socket, hock, L.upper, L.lower, hint);
+          : b.splay && !fs.folded
+            ? add(mul(up, 1), mul(left, side * 0.7))
+            : add(
+                add(fwd, mul(up, fs.folded ? 0.5 : 0)),
+                mul(left, side * (fs.folded ? 0.9 : 0.1)),
+              );
+        let { joint, end } = reach(socket, hock, L.upper, L.lower, hint);
+        if (fs.folded && b.splay)
+          joint = onCurl(
+            v(L.socket[0] + L.upper * 0.6, (L.socket[1] + r[2] * 0.7) * side, r[2] * 1.1),
+          );
         // A tucked leg's hock stays on the ground where it was put; the reach only finds the knee.
         const shift = fs.folded ? v(0, 0, 0) : sub(end, hock);
         const midUpper = lerp3(socket, joint, 0.5);
@@ -1206,6 +1540,7 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
           radii: [r[0], r[1], r[2], r[3], r[4] * 0.85, r[4] * 0.7],
           claws: L.claws,
           folded: fs.folded === true,
+          fist: false,
         });
       }
     }
@@ -1426,12 +1761,72 @@ function boxFaces(cs: readonly V3[], ramp: Ramp, tag: string, more: Partial<Face
  * from under the elbow, where it swells, to the wrist and the paw.
  */
 type Radii4 = [number, number, number, number];
-function armRadii(r: readonly number[]): { upper: Radii4; lower: Radii4 } {
+function armRadii(b: Build, r: readonly number[]): { upper: Radii4; lower: Radii4 } {
   const [r0, r1, r2, r3, r4] = r as [number, number, number, number, number];
+  if (b.knuckles)
+    // A knuckle-walker's forearm doesn't taper: it is as thick at the wrist as anywhere,
+    // and the elbow between the two parts is narrower than either.
+    return {
+      upper: [r0 * 0.9, r1 * 0.9, r2 * 0.7, r2 * 0.7],
+      lower: [r2 * 0.8, r3 * 0.95, r3, r4],
+    };
   return {
     upper: [r0 * 0.9, r1 * 0.82, r2 * 0.75, r2 * 0.75],
     lower: [r2 * 0.85, r2 * 1.0, r3, r4],
   };
+}
+
+/** A fist's height from the ground to the wrist, and its half width: wider than the wrist. */
+const fistHeight = (L: Limb): number => L.r[3] * 1.3;
+const fistHalfWidth = (L: Limb): number => L.r[3] * 1.35;
+
+/**
+ * A fist turned under: a blunt block from the knuckles on the ground up to the wrist, its
+ * long side across the forearm, with the claws folded back under its heel. `along` is the
+ * way the knuckles face, flat on the ground.
+ */
+function fistFaces(
+  wrist: V3,
+  knuckles: V3,
+  along: V3,
+  L: Limb,
+  claws: number,
+  tag: string,
+): Face[] {
+  const a = norm(v(along[0], along[1], 0));
+  const s = cross(v(0, 0, 1), a);
+  const hw = fistHalfWidth(L);
+  const len = L.paw;
+  const z0 = knuckles[2];
+  const z1 = wrist[2] + L.r[3] * 0.25;
+  // The knuckles' end is a little narrower and lower than the heel, so it reads as a fist.
+  const front = add(v(knuckles[0], knuckles[1], 0), mul(a, len * 0.3));
+  const back = add(v(knuckles[0], knuckles[1], 0), mul(a, -len * 0.7));
+  const at = (p: V3, side: number, w: number, z: number): V3 =>
+    add(add(p, mul(s, side * w)), v(0, 0, z));
+  const cs = [
+    at(back, -1, hw, z0),
+    at(front, -1, hw * 0.9, z0),
+    at(front, 1, hw * 0.9, z0),
+    at(back, 1, hw, z0),
+    at(back, -1, hw * 0.85, z1),
+    at(front, -1, hw * 0.75, z1 - (z1 - z0) * 0.25),
+    at(front, 1, hw * 0.75, z1 - (z1 - z0) * 0.25),
+    at(back, 1, hw * 0.85, z1),
+  ];
+  const faces = boxFaces(cs, LIMB, tag);
+  // The claws lie folded back along the ground under the heel, their tips at its back edge.
+  const rr = L.r[4] * 0.8;
+  for (let i = 0; i < claws; i++) {
+    const off = claws === 1 ? 0 : (i / (claws - 1) - 0.5) * hw * 1.1;
+    const base = add(at(back, 0, 0, z0 + rr * 0.15), add(mul(s, off), mul(a, len * 0.25)));
+    const tip = add(base, add(mul(a, -len * 0.3), v(0, 0, -rr * 0.12)));
+    const w = mul(s, rr * 0.26);
+    faces.push(
+      ...wedge([sub(base, w), add(base, w), add(base, v(0, 0, rr * 0.3))], tip, CLAW, "claw"),
+    );
+  }
+  return faces;
 }
 
 /** A small wedge: a triangle base and a tip, for claws and teeth. */
@@ -1468,7 +1863,12 @@ function build(posed: Posed, facing: Facing): Group[] {
     rings.push(ringOffsets(st.w, st.h).map(([y, z]) => bodyW(v(st.x, y, st.z + z))));
     centres.push(bodyW(v(st.x, 0, st.z)));
   }
-  const torsoFaces = loft(rings, centres, TORSO, "torso", [true, false], true);
+  // The rump's end cap comes out of the loft facing into the body, so it drops out when the
+  // rump faces the viewer and the outlines round it show through as a dark hole. Turned the
+  // right way, without an outline of its own, it closes the rump in hide tones.
+  const torsoFaces = loft(rings, centres, TORSO, "torso", [true, false], true).map((f) =>
+    b.bareRump && f.tag === "torso-cap" ? { ...f, n: mul(f.n, -1), bare: true } : f,
+  );
   // The neck: from the last ring to a ring round the back of the head.
   const lastRing = rings[rings.length - 1] as V3[];
   const lastC = centres[centres.length - 1] as V3;
@@ -1591,39 +1991,41 @@ function build(posed: Posed, facing: Facing): Group[] {
       faces = tube(pts, limb.radii, left, LIMB, tag, 6, 0.62);
     } else {
       const [sh, , el, wr, paw] = pts as [V3, V3, V3, V3, V3];
-      const arm = armRadii(limb.radii);
+      const arm = armRadii(b, limb.radii);
       const upDir = norm(sub(el, sh));
       const foreDir = norm(sub(wr, el));
       // The upper arm goes under the body's outline, so the shoulder's mass runs down
-      // into it; the forearm's own outline crosses it at the elbow.
-      torsoGroup.faces.push(
-        ...tube(
-          // The top starts inside the body, so the shoulder doesn't stand off its side.
-          [
-            add(sh, mul(left, -limb.side * arm.upper[0] * 0.6)),
-            lerp3(sh, el, 0.35),
-            el,
-            add(el, mul(upDir, arm.upper[2] * 0.7)),
-          ],
-          arm.upper,
-          left,
-          LIMB,
-          `${tag}-upper`,
-          6,
-          1,
-          0,
-        ),
-      );
-      faces = tube(
-        [sub(el, mul(foreDir, arm.lower[0] * 0.3)), lerp3(el, wr, 0.3), wr, paw],
-        arm.lower,
+      // into it; the forearm's own outline crosses it at the elbow. On the brute and the
+      // fodder it is a part of its own, outlined where it crosses the chest.
+      const upperFaces = tube(
+        // The top starts inside the body, so the shoulder doesn't stand off its side.
+        [
+          add(sh, mul(left, -limb.side * arm.upper[0] * 0.6)),
+          lerp3(sh, el, 0.35),
+          el,
+          add(el, mul(upDir, arm.upper[2] * 0.7)),
+        ],
+        arm.upper,
         left,
         LIMB,
-        tag,
+        `${tag}-upper`,
         6,
-        0.62,
+        1,
         0,
       );
+      if (b.ownUpperArm) group("limb", `${tag}-upper`, upperFaces, 1);
+      else torsoGroup.faces.push(...upperFaces);
+      const lowerPts = [sub(el, mul(foreDir, arm.lower[0] * 0.3)), lerp3(el, wr, 0.3), wr];
+      if (limb.fist) {
+        // The forearm runs down into the fist, which carries the folded claws.
+        faces = [
+          ...tube(lowerPts, arm.lower.slice(0, 3), left, LIMB, tag, 6, 1, 0),
+          ...fistFaces(wr, paw, rotOnly(torsoW, v(1, 0, 0)), b.fore, limb.claws, `${tag}-fist`),
+        ];
+        group("limb", tag, faces);
+        continue;
+      }
+      faces = tube([...lowerPts, paw], arm.lower, left, LIMB, tag, 6, 0.62, 0);
     }
     const toe = pts[pts.length - 1] as V3;
     const heel = pts[pts.length - 2] as V3;
@@ -2217,7 +2619,7 @@ export function monsterFrame(
 export function limbWidthPx(family: Family, citizenPx: number): number {
   const b = BUILDS[family];
   const k = citizenPx / 250;
-  const arm = armRadii(b.fore.r);
+  const arm = armRadii(b, b.fore.r);
   const least = Math.min(...arm.upper, ...arm.lower.slice(0, 3), ...b.hind.r.slice(0, 4));
   // A six-sided tube is at least cos(30 degrees) of its diameter across.
   return 2 * least * Math.cos(Math.PI / 6) * k;
@@ -2248,10 +2650,18 @@ export function jointsOf(
   shoulders: V3[];
   elbows: V3[];
   wrists: V3[];
+  /** Each forefoot's end: the knuckles under a fist, else the paw. */
+  forePaws: V3[];
+  /** Whether each forefoot is a fist. */
+  fists: boolean[];
+  hips: V3[];
+  knees: V3[];
   hindFeet: V3[];
   skull: V3;
   /** The way the snout points. */
   snout: V3;
+  /** The torso's forward direction. */
+  forward: V3;
 } {
   const b = BUILDS[family];
   const posed = pose(b, p, facing);
@@ -2263,9 +2673,54 @@ export function jointsOf(
     shoulders: fore.map((l) => W(l.pts[0] as V3)),
     elbows: fore.map((l) => W(l.pts[2] as V3)),
     wrists: fore.map((l) => W(l.pts[3] as V3)),
+    forePaws: fore.map((l) => W(l.pts[4] as V3)),
+    fists: fore.map((l) => l.fist),
+    hips: hind.map((l) => W(l.pts[0] as V3)),
+    knees: hind.map((l) => W(l.pts[2] as V3)),
     hindFeet: hind.map((l) => W(l.pts[4] as V3)),
     skull: W(apply(posed.head, craniumMid(b))),
     snout: rotOnly(compose(yaw, posed.head), v(1, 0, 0)),
+    forward: rotOnly(compose(yaw, posed.torso), v(1, 0, 0)),
+  };
+}
+
+/**
+ * Every face of a frame in world units (east, north, up), before painting, with its part
+ * and tag, for the tests to measure: the torso's top and belly, the head, the fists.
+ */
+export function facesOf(
+  family: Family,
+  p: Pose,
+  facing: Facing,
+): { kind: string; group: string; tag: string; pts: V3[] }[] {
+  const groups = build(pose(BUILDS[family], p, facing), facing);
+  return groups.flatMap((g) =>
+    g.faces.map((f) => ({ kind: g.kind, group: g.tag, tag: f.tag, pts: [...f.pts] })),
+  );
+}
+
+/** The top of the torso's back over a point along the body, standing, units. */
+export const backAt = (family: Family, x: number): number => backTop(BUILDS[family], x);
+
+/** A build's numbers the tests check against the brief. */
+export function buildOf(family: Family): {
+  stations: readonly { x: number; z: number; h: number; w: number }[];
+  fore: { socket: V3; upper: number; lower: number; wrist: number };
+  hind: { socket: V3; upper: number; lower: number };
+  skull: { x: number; z: number; len: number; ht: number; wd: number };
+  /** From the hinge to the chin, and from the rump to the jaw's tip, units. */
+  jaw: number;
+  length: number;
+} {
+  const b = BUILDS[family];
+  const arm = armRadii(b, b.fore.r);
+  return {
+    stations: b.stations,
+    fore: { socket: b.fore.socket, upper: b.fore.upper, lower: b.fore.lower, wrist: arm.lower[2] },
+    hind: { socket: b.hind.socket, upper: b.hind.upper, lower: b.hind.lower },
+    skull: b.skull,
+    jaw: b.jaw.x1 - b.hinge[0],
+    length: b.jaw.x1 - (b.stations[0] as Station).x,
   };
 }
 
@@ -2319,7 +2774,7 @@ export function pawsAndHead(
   const headAt = groups.findIndex((g) => g.kind === "head");
   const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
   const paws = groups.flatMap((g, i) => {
-    if (g.kind !== "limb" || !g.tag.startsWith("fore")) return [];
+    if (g.kind !== "limb" || (g.tag !== "foreL" && g.tag !== "foreR")) return [];
     const limb = posed.limbs.find((l) => !l.hind && (l.side === 1 ? "foreL" : "foreR") === g.tag);
     const wrist = S2(apply(yaw, limb?.pts[3] as V3));
     const faces = g.faces.filter((f) => f.tag === "claw");

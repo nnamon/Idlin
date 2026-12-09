@@ -512,39 +512,134 @@ const groupsPage: Page = (d) => {
   }
 };
 
-/** 7. Silhouettes: each family's stand in E and SE flat dark, at landing scale and at 12 px tall. */
+/** The citizen size at which a family's stand in a facing is 12 px tall. */
+function px12(fam: Family, facing: Facing): number {
+  const f0 = frame(fam, "stand", facing, LANDING);
+  return Math.round((LANDING * 12) / (f0.box[3] - f0.box[1] - 4)) || LANDING;
+}
+
+/** The 12 px row's drawings: each family's stand E and SE, and its curled rest at the SE size. */
+const TWELVE: readonly { fam: Family; pose: Pose; facing: Facing }[] = FAMILIES.flatMap((fam) => [
+  { fam, pose: "stand" as Pose, facing: "E" as Facing },
+  { fam, pose: "stand" as Pose, facing: "SE" as Facing },
+  { fam, pose: "rest" as Pose, facing: "SE" as Facing },
+]);
+
+/** The unlabelled row's order: a fixed shuffle of `TWELVE`. Its key is on the last page. */
+export const BLIND = [3, 8, 0, 11, 6, 1, 9, 4, 2, 10, 7, 5] as const;
+
+function twelve(d: Draw, i: number, x: number, y: number): void {
+  const t = TWELVE[i];
+  if (!t) return;
+  const px = px12(t.fam, t.pose === "stand" ? t.facing : "SE");
+  drawFrame(d, frame(t.fam, t.pose, t.facing, px), x, y, OUTLINE);
+}
+
+/** 7. Silhouettes in flat dark: landing scale, 12 px tall with labels, and 12 px tall unlabelled. */
 const silhouettes: Page = (d) => {
   backdrop(d);
-  title(d, "Silhouettes: stand E and SE in one flat colour, at landing scale and at 12 px tall");
+  title(d, "Silhouettes in one flat colour: landing scale, 12 px tall, and 12 px tall unlabelled");
   const dark = OUTLINE;
-  for (const [row, mode] of [
-    [0, "landing"],
-    [1, "12px"],
-  ] as const) {
-    const y = row === 0 ? 360 : 760;
-    let x = 200;
-    label(d, mode === "landing" ? "landing scale" : "12 px tall", 100, y - 80, 20, 0);
-    for (const fam of FAMILIES) {
-      for (const facing of ["E", "SE"] as const) {
-        let px = LANDING;
-        if (mode === "12px") {
-          const f0 = frame(fam, "stand", facing, LANDING);
-          px = Math.round((LANDING * 12) / (f0.box[3] - f0.box[1] - 4)) || LANDING;
-        }
-        const f = monsterFrame(fam, "stand", facing, px);
-        if (f) drawFrame(d, f, x, y, dark);
-        label(d, `${fam} ${facing}`, x, y + 40, 20);
-        x += 150;
-      }
+  // Landing scale: each family's stand E and SE.
+  let y = 300;
+  let x = 200;
+  label(d, "landing scale", 100, y - 80, 20, 0);
+  for (const fam of FAMILIES)
+    for (const facing of ["E", "SE"] as const) {
+      drawFrame(d, frame(fam, "stand", facing, LANDING), x, y, dark);
+      label(d, `${fam} ${facing}`, x, y + 40, 20);
+      x += 150;
     }
+  const props = (x0: number, y0: number, small: boolean): void => {
     // A citizen, a rock and a den in the same colour.
-    standIn(d, x + 20, y, mode === "12px" ? 12 : LANDING, dark);
-    label(d, "citizen stand-in", x + 20, y + 40, 20);
-    rock(d, x + 150, y, mode === "12px" ? 0.6 : 2, 3, dark);
-    label(d, "rock", x + 150, y + 40, 20);
-    den(d, x + 290, y, mode === "12px" ? 0.5 : 1.6, dark);
-    label(d, "den", x + 290, y + 40, 20);
-  }
+    standIn(d, x0 + 20, y0, small ? 12 : LANDING, dark);
+    label(d, "citizen stand-in", x0 + 20, y0 + 40, 20);
+    rock(d, x0 + 150, y0, small ? 0.6 : 2, 3, dark);
+    label(d, "rock", x0 + 150, y0 + 40, 20);
+    den(d, x0 + 280, y0, small ? 0.5 : 1.6, dark);
+    label(d, "den", x0 + 280, y0 + 40, 20);
+  };
+  props(x, y, false);
+  // 12 px tall, labelled: stand E, stand SE and the curled rest SE for each family.
+  y = 600;
+  label(d, "12 px tall: stand E, stand SE, rest SE", 100, y - 80, 20, 0);
+  TWELVE.forEach((t, i) => {
+    const xi = 160 + i * 110;
+    twelve(d, i, xi, y);
+    label(d, t.fam, xi, y + 34, 18);
+    label(d, t.pose === "rest" ? "rest SE" : t.facing, xi, y + 56, 18);
+  });
+  props(1500, y, true);
+  // The same twelve unlabelled, in a fixed shuffled order, numbered for the key.
+  y = 880;
+  label(d, "12 px tall, unlabelled (key on the last page)", 100, y - 80, 20, 0);
+  BLIND.forEach((i, n) => {
+    const xi = 160 + n * 110;
+    twelve(d, i, xi, y);
+    label(d, `${n + 1}`, xi, y + 34, 18);
+  });
+};
+
+/**
+ * 25 and 26. Two families side by side: stand, stalk where the family has it, and a walk
+ * drawing, in E, SE, S and NW, in colour and flat dark, at deck scale above and landing below.
+ */
+function compare(pair: readonly [Family, Family]): Page {
+  return (d) => {
+    backdrop(d);
+    const cap = NAMES[pair[0]].charAt(0).toUpperCase() + NAMES[pair[0]].slice(1);
+    title(d, `${cap} beside ${NAMES[pair[1]]}: stand, stalk and walk, colour and flat`);
+    const rows: { fam: Family; pose: Pose }[] = [];
+    for (const pose of ["stand", "stalk", "walk1"] as const)
+      for (const fam of pair) if (awakePoses(fam).includes(pose)) rows.push({ fam, pose });
+    const facings = ["E", "SE", "S", "NW"] as const;
+    facings.forEach((facing, i) => {
+      label(d, facing, 430 + i * 400, 110, 22);
+      label(d, "colour", 330 + i * 400, 136, 18);
+      label(d, "flat", 530 + i * 400, 136, 18);
+    });
+    for (const [px, top, step, name] of [
+      [DECK, 250, 100, `deck scale (citizen ${DECK} px)`],
+      [LANDING, 790, 60, `landing scale (citizen ${LANDING} px)`],
+    ] as const) {
+      label(d, name, 40, top - 70, 20, 0);
+      rows.forEach(({ fam, pose }, r) => {
+        const y = top + r * step;
+        label(d, `${fam} ${pose}`, 40, y - 6, 18, 0);
+        facings.forEach((facing, i) => {
+          const f = frame(fam, pose, facing, px);
+          drawFrame(d, f, 330 + i * 400, y);
+          drawFrame(d, f, 530 + i * 400, y, OUTLINE);
+        });
+      });
+    }
+  };
+}
+
+/** 27. The fodder's stand, walk and wind-up in E and SE at landing scale, and the key to page 21. */
+const fodderLanding: Page = (d) => {
+  backdrop(d);
+  title(d, `Fodder at landing scale (citizen ${LANDING} px), for the crop at four times`);
+  const shown = [
+    ["stand", "E"],
+    ["walk0", "E"],
+    ["windup", "E"],
+    ["stand", "SE"],
+    ["walk0", "SE"],
+    ["windup", "SE"],
+  ] as const;
+  shown.forEach(([pose, facing], i) => {
+    const x = 100 + i * 70;
+    drawFrame(d, frame("fodder", pose, facing, LANDING), x, 220);
+    label(d, `${pose} ${facing}`, x, 262, 14);
+  });
+  label(d, "Key to the unlabelled 12 px row on page 21", 40, 400, 22, 0);
+  BLIND.forEach((i, n) => {
+    const t = TWELVE[i];
+    if (!t) return;
+    const what = t.pose === "rest" ? "rest SE" : `stand ${t.facing}`;
+    label(d, `${n + 1}: ${t.fam} ${what}`, 60 + Math.floor(n / 6) * 420, 450 + (n % 6) * 34, 20, 0);
+  });
 };
 
 /** 8. Lying drawings in four facings at deck scale, two poses a page. */
@@ -614,6 +709,9 @@ export const PAGES: readonly Page[] = [
   lyingDeck(["rest", "rest-up"]),
   lyingDeck(["fall", "dead"]),
   lyingLanding,
+  compare(["brute", "elite"]),
+  compare(["fodder", "hunter"]),
+  fodderLanding,
 ];
 
 /** The sheet as a lookdev scene: page n is drawn from n to n + 1 seconds in. */

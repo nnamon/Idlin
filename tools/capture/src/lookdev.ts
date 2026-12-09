@@ -215,9 +215,9 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   // crops are the elite's four rest frames at landing scale and the 12 px silhouettes, at four
   // times, and the brute's and the elite's contact and hit rows at deck and landing scale.
   "c-monsters": {
-    stills: Array.from({ length: 24 }, (_, i) => i + 0.5),
+    stills: Array.from({ length: 27 }, (_, i) => i + 0.5),
     burst: 0.5,
-    clip: [0, 24, 2],
+    clip: [0, 27, 2],
     crops: {
       "elite-rest-x4": [18, 1480, 770, 360, 220, 4],
       "hunter-rests-x4": [16, 1240, 130, 400, 280, 4],
@@ -229,8 +229,10 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "elite-blow-deck-x2": [14, 270, 725, 1540, 270, 2],
       "brute-blow-x3": [17, 260, 830, 740, 175, 3],
       "elite-blow-x3": [18, 260, 730, 740, 185, 3],
-      "silhouettes-a-x4": [21, 120, 730, 860, 60, 4],
-      "silhouettes-b-x4": [21, 980, 730, 860, 60, 4],
+      "silhouettes-a-x4": [21, 105, 570, 660, 60, 4],
+      "silhouettes-b-x4": [21, 765, 570, 1100, 60, 4],
+      "silhouettes-unlabelled-x4": [21, 105, 850, 1320, 95, 4],
+      "fodder-landing-x4": [27, 60, 175, 420, 60, 4],
     },
   },
 };

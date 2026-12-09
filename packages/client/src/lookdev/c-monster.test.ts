@@ -2,11 +2,15 @@ import { MEMBERS } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import {
   awakePoses,
+  backAt,
+  buildOf,
   EYE,
   FACINGS,
   FAMILIES,
+  type Facing,
   type Family,
   type Frame,
+  facesOf,
   forwardOf,
   framesOf,
   GILL,
@@ -20,8 +24,10 @@ import {
   limbWidthPx,
   monsterFrame,
   PALETTE,
+  type Pose,
   pawsAndHead,
   REST_POSES,
+  SHEAR,
   SIZE,
   standingHeight,
   tailOf,
@@ -195,10 +201,16 @@ describe("the C monster sheet", () => {
         }
   });
 
-  it("stands each family as tall as the brief's table, against a 250-unit citizen", () => {
+  it("stands each family within 2 px of the brief's table at close scale, against a 250-unit citizen", () => {
     for (const family of FAMILIES) {
+      // The elite's drawing is topped by its plates, at 1.1 citizens.
       const back = family === "elite" ? 1.1 : SIZE[family].back;
-      expect(standingHeight(family) / 250).toBeCloseTo(back, 1);
+      const off = Math.abs(standingHeight(family) - back * 250) * (270 / 250);
+      expect(off, family).toBeLessThanOrEqual(2);
+    }
+    for (const family of ["fodder", "brute"] as const) {
+      const want = SIZE[family].long * 250;
+      expect(Math.abs(buildOf(family).length - want), family).toBeLessThanOrEqual(want / 10);
     }
     // The elite at the three scales: 295, 71 and 44 px, give or take a pixel and a half.
     for (const [px, want] of [
@@ -358,16 +370,16 @@ describe("the C monster sheet", () => {
     expect(close).toEqual([]);
   });
 
-  it("curls the hunter's and the elite's rest drawing to two thirds of the standing body's length", () => {
-    // The standing length is the side-on drawing's width. The brute's and the
-    // fodder's builds are redrawn in #774, which takes their curl with them.
+  it("curls every family's rest drawing to two thirds of the standing body's length", () => {
+    // The standing length is the side-on drawing's width, and the curled length the rest
+    // drawing's width. Its height is held by the test after this one.
     const long: string[] = [];
-    for (const family of ["hunter", "elite"] as const)
+    for (const family of FAMILIES)
       for (const px of [40, 65]) {
         const e = monsterFrame(family, "stand", "E", px) as Frame;
         const length = e.box[2] - e.box[0];
         for (const facing of LYING_FACINGS) {
-          const rest = span(monsterFrame(family, "rest", facing, px) as Frame);
+          const [rest] = drawnSize(monsterFrame(family, "rest", facing, px) as Frame);
           if (rest > (length * 2) / 3)
             long.push(
               `${family} ${facing} @${px}: ${rest.toFixed(1)} > 2/3 of ${length.toFixed(1)}`,
@@ -375,6 +387,18 @@ describe("the C monster sheet", () => {
         }
       }
     expect(long).toEqual([]);
+  });
+
+  it("stands a curled brute at least 1.2 times as tall as a curled hunter, at deck and landing scale", () => {
+    const short: string[] = [];
+    for (const px of [40, 65])
+      for (const facing of LYING_FACINGS) {
+        const [, brute] = drawnSize(monsterFrame("brute", "rest", facing, px) as Frame);
+        const [, hunter] = drawnSize(monsterFrame("hunter", "rest", facing, px) as Frame);
+        if (brute < hunter * 1.2)
+          short.push(`${facing} @${px}: ${brute.toFixed(1)} < 1.2 x ${hunter.toFixed(1)}`);
+      }
+    expect(short).toEqual([]);
   });
 
   it("hangs no claw off the head in a wind-up or a hit, and shows ground between paw and head in the big rear side on", () => {
@@ -449,7 +473,176 @@ describe("the C monster sheet", () => {
       for (const q of tail) expect(along(q), facing).toBeLessThan(Math.max(...feet.map(along)));
     }
   });
+
+  it("builds the brute front-heavy: long forelimbs, a high shoulder, and a back that falls to the hips", () => {
+    const b = buildOf("brute");
+    expect((b.fore.upper + b.fore.lower) / (b.hind.upper + b.hind.lower)).toBeGreaterThanOrEqual(
+      1.5,
+    );
+    expect(b.fore.socket[2] / b.hind.socket[2]).toBeGreaterThanOrEqual(1.5);
+    const tops = b.stations.map((s) => ({ x: s.x, z: s.z + s.h }));
+    const hump = tops.reduce((a, c) => (c.z > a.z ? c : a));
+    expect(hump.z).toBeCloseTo(237, 0);
+    expect(hump.x).toBeGreaterThanOrEqual(20);
+    expect(hump.x).toBeLessThanOrEqual(70);
+    const hips = backAt("brute", b.hind.socket[0]);
+    expect(hips).toBeLessThanOrEqual(Math.min(166, hump.z * 0.7));
+    const fall = (Math.atan2(hump.z - hips, hump.x - b.hind.socket[0]) * 180) / Math.PI;
+    expect(fall).toBeGreaterThanOrEqual(20);
+    for (const t of tops) if (t.x < hump.x) expect(t.z).toBeLessThanOrEqual(hump.z);
+  });
+
+  it("stands the brute on fists wider than its wrists and shoulders, with the claws folded back and the skull hung low", () => {
+    const b = buildOf("brute");
+    for (const pose of ["stand", "contact"] as const) {
+      const j = jointsOf("brute", pose, "E");
+      expect(j.fists, pose).toEqual([true, true]);
+      for (const p of j.forePaws) expect(Math.abs(p[2]), pose).toBeLessThanOrEqual(1);
+    }
+    const stand = facesOf("brute", "stand", "E");
+    const fists = stand.filter((f) => f.tag.endsWith("-fist"));
+    for (const side of ["foreL", "foreR"]) {
+      const block = fists.filter((f) => f.tag.startsWith(side));
+      expect(block.length, side).toBeGreaterThan(0);
+      // Facing E the body's width runs north and south.
+      const ys = block.flatMap((f) => f.pts.map((p) => p[1]));
+      expect(Math.max(...ys) - Math.min(...ys), side).toBeGreaterThanOrEqual(
+        b.fore.wrist * 2 * 1.3,
+      );
+      const front = Math.max(...block.flatMap((f) => f.pts.map((p) => p[0])));
+      const claws = stand.filter((f) => f.group.startsWith(side) && f.tag === "claw");
+      for (const c of claws) for (const p of c.pts) expect(p[0], side).toBeLessThan(front);
+    }
+    // From the front: 192 or more across the fists' outsides, and wider than the shoulders.
+    const s = facesOf("brute", "stand", "S").filter((f) => f.tag.endsWith("-fist"));
+    const xs = s.flatMap((f) => f.pts.map((p) => p[0]));
+    expect(Math.max(...xs) - Math.min(...xs)).toBeGreaterThanOrEqual(192);
+    const shoulders = jointsOf("brute", "stand", "S").shoulders.map((p) => p[0]);
+    expect(Math.min(...xs)).toBeLessThan(Math.min(...shoulders));
+    expect(Math.max(...xs)).toBeGreaterThan(Math.max(...shoulders));
+    // The skull's top under 200, forward of the fists; each forearm within 15° of upright.
+    const head = stand.filter((f) => f.kind === "head").flatMap((f) => f.pts.map((p) => p[2]));
+    expect(Math.max(...head)).toBeLessThanOrEqual(200);
+    const j = jointsOf("brute", "stand", "E");
+    for (const p of j.forePaws) expect(j.skull[0]).toBeGreaterThan(p[0]);
+    j.elbows.forEach((e, i) => {
+      const w = j.wrists[i] as V3;
+      const deg = (Math.atan2(Math.abs(w[0] - e[0]), e[2] - w[2]) * 180) / Math.PI;
+      expect(deg, `forearm ${i}`).toBeLessThanOrEqual(15);
+    });
+    // A half fist between the two in `stand`.
+    const along = j.forePaws.map((p) => p[0]);
+    expect(Math.abs((along[0] as number) - (along[1] as number))).toBeGreaterThanOrEqual(10);
+  });
+
+  it("drops the brute's hump in the stalk, lifts a fist in the walk and the hit, and keeps the rear under two citizens", () => {
+    const top = (pose: Pose, kind: string, low = false): number => {
+      const z = facesOf("brute", pose, "E")
+        .filter((f) => f.kind === kind)
+        .flatMap((f) => f.pts.map((p) => p[2]));
+      return low ? Math.min(...z) : Math.max(...z);
+    };
+    expect(top("stalk", "torso")).toBeLessThanOrEqual(top("stand", "torso") * 0.8);
+    expect(top("stalk", "head", true)).toBeLessThanOrEqual(30);
+    const lifted = (pose: Pose): number =>
+      Math.max(...jointsOf("brute", pose, "E").forePaws.map((p) => p[2]));
+    expect(lifted("stalk")).toBeGreaterThanOrEqual(12);
+    for (const pose of ["walk0", "walk1", "walk2", "walk3"] as const)
+      expect(lifted(pose), pose).toBeGreaterThanOrEqual(12);
+    expect(lifted("hit")).toBeGreaterThanOrEqual(40);
+    for (const facing of FACINGS) {
+      const f = monsterFrame("brute", "windup", facing, 250) as Frame;
+      expect(-f.box[1], facing).toBeLessThanOrEqual(500);
+    }
+    // The fists come down either side of the bite anchor.
+    const bite = jawTipWorld("brute", "E");
+    const ys = jointsOf("brute", "contact", "E").forePaws.map((p) => p[1] - bite[1]);
+    expect(Math.min(...ys)).toBeLessThan(0);
+    expect(Math.max(...ys)).toBeGreaterThan(0);
+  });
+
+  it("builds the fodder as a crawler: low, wide, legs splayed with knees above the back, a big jaw", () => {
+    const b = buildOf("fodder");
+    const halfWidth = Math.max(...b.stations.map((s) => s.w));
+    for (const s of b.stations) expect(s.w, `ring at ${s.x}`).toBeGreaterThanOrEqual(s.h * 1.3);
+    expect(backAt("fodder", b.hind.socket[0])).toBeLessThanOrEqual(55);
+    expect((2 * b.skull.wd) / b.skull.ht).toBeGreaterThanOrEqual(1.5);
+    expect(b.jaw).toBeGreaterThanOrEqual(b.length / 3);
+    for (const pose of ["stand", "walk0", "walk1"] as const) {
+      const torso = facesOf("fodder", pose, "E")
+        .filter((f) => f.kind === "torso")
+        .flatMap((f) => f.pts.map((p) => p[2]));
+      expect(Math.min(...torso), `${pose} belly`).toBeLessThanOrEqual(12);
+      const j = jointsOf("fodder", pose, "E");
+      // A knee out past the chest or the rump is held to the back at that end of the body.
+      const front = (b.stations[b.stations.length - 1] as { x: number }).x;
+      const rump = (b.stations[0] as { x: number }).x;
+      for (const k of [...j.elbows, ...j.knees]) {
+        const beside = backAt("fodder", Math.min(front, Math.max(rump, k[0])));
+        expect(k[2] - beside, `${pose} knee`).toBeGreaterThanOrEqual(8);
+      }
+      for (const p of [...j.forePaws, ...j.hindFeet])
+        expect(Math.abs(p[1]), `${pose} foot out`).toBeGreaterThanOrEqual(halfWidth * 1.5);
+    }
+    // The wind-up raises the chest to 1.3 times its standing height.
+    const chest = (pose: Pose): number =>
+      Math.max(
+        ...facesOf("fodder", pose, "E")
+          .filter((f) => f.kind === "torso")
+          .flatMap((f) => f.pts.map((p) => p[2])),
+      );
+    expect(chest("windup")).toBeGreaterThanOrEqual(chest("stand") * 1.3);
+  });
+
+  it("tells fodder, hunter and brute apart in flat black at 12 px tall, facing E and SE", () => {
+    // On main's builds the closest pair scored 0.325 facing E and 0.259 facing SE. Fodder
+    // against brute facing E was the pair taken for each other on the unlabelled row at
+    // 0.399, so it has a floor of its own.
+    const least = { E: 0.38, SE: 0.3 } as const;
+    const pair: Partial<Record<string, number>> = { "E fodder/brute": 0.5 };
+    const fams = ["fodder", "hunter", "brute"] as const;
+    const close: string[] = [];
+    for (const facing of ["E", "SE"] as const) {
+      const masks = fams.map((fam) => blackMask(at12(fam, "stand", facing)));
+      for (let i = 0; i < 3; i++)
+        for (let j = i + 1; j < 3; j++) {
+          const a = masks[i] as Set<string>;
+          const c = masks[j] as Set<string>;
+          let both = 0;
+          for (const k of a) if (c.has(k)) both++;
+          const union = a.size + c.size - both;
+          const apart = (union - both) / union;
+          const name = `${facing} ${fams[i]}/${fams[j]}`;
+          if (apart < (pair[name] ?? least[facing])) close.push(`${name}: ${apart.toFixed(3)}`);
+        }
+    }
+    expect(close).toEqual([]);
+  });
+
+  it("raises the hunter's struck paw above its elbow, and turns every rest-up head across the line of sight", () => {
+    for (const facing of ["E", "SE"] as const) {
+      const j = jointsOf("hunter", "hit", facing);
+      const i = (j.wrists[0] as V3)[2] > (j.wrists[1] as V3)[2] ? 0 : 1;
+      expect((j.wrists[i] as V3)[2], facing).toBeGreaterThan((j.elbows[i] as V3)[2]);
+    }
+    // Towards the viewer on the ground is (SHEAR, -1).
+    const vx = SHEAR / Math.hypot(SHEAR, 1);
+    const vy = -1 / Math.hypot(SHEAR, 1);
+    for (const family of FAMILIES)
+      for (const facing of LYING_FACINGS) {
+        const s = jointsOf(family, "rest-up", facing).snout;
+        const cos = Math.abs(s[0] * vx + s[1] * vy) / Math.hypot(s[0], s[1]);
+        expect((Math.acos(cos) * 180) / Math.PI, `${family} ${facing}`).toBeGreaterThanOrEqual(55);
+      }
+  });
 });
+
+/** A family's drawing scaled until it is 12 px tall, as the silhouettes page does it. */
+function at12(family: Family, pose: Pose, facing: Facing): Frame {
+  const f0 = monsterFrame(family, pose, facing, 40) as Frame;
+  const px = Math.round((40 * 12) / (f0.box[3] - f0.box[1] - 4)) || 40;
+  return monsterFrame(family, pose, facing, px) as Frame;
+}
 
 /** The pixels a frame covers in flat black, without its shadow, keyed from the anchor. */
 function blackMask(f: Frame): Set<string> {
@@ -461,22 +654,18 @@ function blackMask(f: Frame): Set<string> {
   return out;
 }
 
-/** The longest distance across a frame's drawing, pixels, its shadow left out. */
-function span(f: Frame): number {
-  const pts: [number, number][] = [];
+/** The width and height of a frame's drawing, pixels, its shadow left out. */
+function drawnSize(f: Frame): [number, number] {
+  const xs: number[] = [];
+  const ys: number[] = [];
   for (const p of f.paints) {
     if (p.tag === "shadow") continue;
-    for (let i = 0; i < p.pts.length; i += 2)
-      pts.push([p.pts[i] as number, p.pts[i + 1] as number]);
-  }
-  let most = 0;
-  for (let i = 0; i < pts.length; i++)
-    for (let j = i + 1; j < pts.length; j++) {
-      const a = pts[i] as [number, number];
-      const b = pts[j] as [number, number];
-      most = Math.max(most, Math.hypot(a[0] - b[0], a[1] - b[1]));
+    for (let i = 0; i < p.pts.length; i += 2) {
+      xs.push(p.pts[i] as number);
+      ys.push(p.pts[i + 1] as number);
     }
-  return most;
+  }
+  return [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)];
 }
 
 /** A point's distance from a convex polygon's edge: positive outside, negative inside. */
