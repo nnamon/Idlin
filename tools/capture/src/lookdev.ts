@@ -213,8 +213,9 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   // The C monster sheet (#752): thirty pages, close stands, turnarounds, the blow, every frame
   // at landing scale, shut and open gills, the groups at rest, silhouettes, death, and stand and
   // hit at half close scale. The crops are the elite's four rest frames at landing scale and the
-  // 12 px silhouettes, at four times, and the brute's and the elite's contact and hit rows at
-  // deck and landing scale.
+  // 12 px silhouettes, at four times, the brute's and the elite's contact and hit rows at
+  // deck and landing scale, the brute's landing-scale contact row and its stand, stalk and walk
+  // beside the elite in colour and flat, and the swarm's heap at landing scale.
   "c-monsters": {
     stills: Array.from({ length: 30 }, (_, i) => i + 0.5),
     burst: 0.5,
@@ -234,6 +235,9 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "silhouettes-b-x4": [21, 765, 570, 1100, 60, 4],
       "silhouettes-unlabelled-x4": [21, 105, 850, 1320, 95, 4],
       "fodder-landing-x4": [27, 60, 175, 420, 60, 4],
+      "brute-contact-landing-x4": [17, 260, 830, 740, 80, 4],
+      "brute-landing-x3": [25, 680, 740, 700, 300, 3],
+      "swarm-x4": [20, 60, 250, 230, 80, 4],
     },
   },
 };

@@ -738,11 +738,11 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
         // its belly even at 12 px.
         fore:
           b.family === "hunter"
-            ? [{ dx: reach * 0.36, lift: reach * 0.04 }, { dx: reach * 0.16 }]
+            ? [{ dx: reach * 0.5, lift: reach * 0.04 }, { dx: reach * 0.3 }]
             : [{ dx: reach * 0.2, lift: reach * 0.04 }, { dx: -reach * 0.05 }],
         hind:
           b.family === "hunter"
-            ? [{ dx: -hu * 0.45 }, { dx: -hu * 0.2 }]
+            ? [{ dx: -hu * 0.6 }, { dx: -hu * 0.35 }]
             : [{ dx: -hu * 0.12 }, { dx: hu * 0.2 }],
         gills: "open",
         eye: true,
@@ -876,8 +876,8 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
         // Curled: the spine bent round so the head comes back to lie on the forefeet beside
         // the flank, the hind legs tucked under, the tail wrapped round towards the nose.
         // The brute rests with its chest a little up on its folded arms, so a curled brute
-        // still stands well above a curled hunter.
-        pitch: b.knuckles ? 0.03 : 0,
+        // stands 1.2 times as tall as a curled hunter in any facing.
+        pitch: b.knuckles ? 0.12 : 0,
         shift: [0, 0],
         curl: curlOf(b),
         neck: { headZ: headRestZ(b) },
@@ -898,8 +898,9 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
       };
     case "rest-up":
       return {
-        // The same curled body with the neck raised and the head along the facing.
-        pitch: 0,
+        // The same curled body with the neck raised and the head along the facing. The brute's
+        // head hangs below its hump, so it props its chest up on its folded arms to lift it.
+        pitch: b.knuckles ? 0.3 : 0,
         shift: [0, 0],
         curl: curlOf(b),
         neck: { headZ: craniumMid(b)[2] * 1.25 },
@@ -926,11 +927,20 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
         neck: { headZ: chinDownZ(b) },
         head: 0.12,
         jaw: 0,
-        fore: [{ lie: { dx: reach * 0.95, out: 0 } }, { lie: { dx: reach * 0.85, out: 0 } }],
-        hind: [
-          { lie: { dx: -hu * 0.55, out: (hu + b.hind.lower) * 0.85 } },
-          { lie: { dx: -hu * 1.25, out: (hu + b.hind.lower) * 0.45 } },
-        ],
+        // The fodder's splayed legs fold flat against its sides instead, so a heap of them
+        // doesn't tangle.
+        fore: b.splay
+          ? [
+              { folded: true, dx: 10 },
+              { folded: true, dx: 4 },
+            ]
+          : [{ lie: { dx: reach * 0.95, out: 0 } }, { lie: { dx: reach * 0.85, out: 0 } }],
+        hind: b.splay
+          ? [{ folded: true }, { folded: true, dx: -6 }]
+          : [
+              { lie: { dx: -hu * 0.55, out: (hu + b.hind.lower) * 0.85 } },
+              { lie: { dx: -hu * 1.25, out: (hu + b.hind.lower) * 0.45 } },
+            ],
         gills: "shut",
         eye: false,
         belly: true,
@@ -1033,15 +1043,17 @@ function bruteSpec(b: Build, pose: StillPose): PoseSpec {
       };
     case "contact":
       return {
-        // Both fists slammed down either side of the bite, the head down between them.
+        // Both fists slammed down either side of the bite's line, the head lunging low past them.
         pitch: -0.1,
         shift: [30, 0],
-        neck: -0.3,
-        head: -0.85,
+        neck: -0.2,
+        head: -0.5,
         jaw: 0.02,
+        // The fists land behind the jaws, so side on the head lunges out past the near
+        // forearm rather than behind it.
         fore: [
-          { dx: 118, dy: 20 },
-          { dx: 112, dy: 14 },
+          { dx: 60, dy: 20 },
+          { dx: 54, dy: 14 },
         ],
         hind: [{ dx: hu * 0.6 }, { dx: hu * 0.2 }],
         gills: "open",
@@ -1367,6 +1379,14 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
       ),
     );
   let neckAngle = typeof spec.neck === "number" ? spec.neck : 0;
+  // Seen from the front the brute's hung head comes down the screen into the gap between
+  // its fists and closes it, so standing or walking towards the viewer it holds the head
+  // up. Facing SE the raised head also breaks the top of its outline at 12 px, where it
+  // was a block like the hunter's.
+  if (b.knuckles && (p === "stand" || isWalk(p))) {
+    if (facing === "S") neckAngle += 0.5;
+    else if (facing === "SE") neckAngle += 0.7;
+  }
   if (typeof spec.neck !== "number") {
     // The neck pitch that sets the head's centre at the asked height.
     const want = spec.neck.headZ;
@@ -1700,6 +1720,12 @@ interface Lattice {
   readonly lj: number;
   readonly u0: number;
   readonly top: number;
+  /**
+   * How unevenly the two sets of lines are spaced along the loft, in cells. Zero spaces them
+   * evenly; above it, cells grow and shrink along the body, each set out of step with the
+   * other, so a long level flank doesn't read as a row of matching diamonds.
+   */
+  readonly warp?: number;
 }
 
 type Q2 = readonly [number, number];
@@ -1754,8 +1780,14 @@ function latticeLoft(
 ): Face[] {
   const n = (rings[0] as readonly V3[]).length;
   const half = n / 2;
-  const P = (q: Q2): number => (q[0] - lat.u0) / lat.lu + q[1] / lat.lj;
-  const Qf = (q: Q2): number => (q[0] - lat.u0) / lat.lu - q[1] / lat.lj;
+  // Each warp stays monotonic along the loft: its slope never drops below a third of even.
+  const wp = lat.warp ?? 0;
+  const along = (u: number, period: number, phase: number): number => {
+    const s = (u - lat.u0) / lat.lu;
+    return s + wp * Math.sin((2 * Math.PI * s) / period + phase);
+  };
+  const P = (q: Q2): number => along(q[0], 2.7, 0) + q[1] / lat.lj;
+  const Qf = (q: Q2): number => along(q[0], 1.9, 1.3) - q[1] / lat.lj;
   const key = (u: number, a: number): string => `${u.toFixed(3)}|${a.toFixed(3)}`;
   const pieces: { pts: V3[]; n: V3; cell: string; w: number }[] = [];
   const cells = new Map<string, V3>();
@@ -1846,7 +1878,14 @@ const RING = 14;
 function latticeOf(b: Build): Lattice {
   const x0 = (b.stations[0] as Station).x;
   const x1 = (b.stations[b.stations.length - 1] as Station).x;
-  return { lu: (x1 - x0) / 2.2, lj: RING / 3, u0: x0, top: 3 };
+  // The hunter's long level flank showed its cells as a row of matching light diamonds.
+  return {
+    lu: (x1 - x0) / 2.2,
+    lj: RING / 3,
+    u0: x0,
+    top: 3,
+    warp: b.family === "hunter" ? 0.2 : 0,
+  };
 }
 /** A torso ring's offsets (y, z) for half width w and height h: a squared-off oval. */
 function ringOffsets(w: number, h: number, n = RING, p = 2.6): [number, number][] {
@@ -1998,6 +2037,9 @@ function armRadii(b: Build, r: readonly number[]): { upper: Radii4; lower: Radii
   };
 }
 
+/** Sides round the upper arm. */
+const UPPER_SIDES = 8;
+
 /** A fist's height from the ground to the wrist, and its half width: wider than the wrist. */
 const fistHeight = (L: Limb): number => L.r[3] * 1.3;
 const fistHalfWidth = (L: Limb): number => L.r[3] * 1.35;
@@ -2105,7 +2147,13 @@ function jawFaces(x: Xf, jw: Box): Face[] {
     );
     centres.push(apply(x, v(j.x, 0, (j.top + j.bottom) / 2)));
   }
-  return loft(rings, centres, HEAD, "jaw", [true, true]);
+  // The chin's faces past the chin ring are twisted, so one seen nearly edge-on can test as
+  // facing away while part of it shows, and the hole it leaves shows the outline round it as
+  // a small box. Drawn from either side, they close the chin.
+  const chin = JAW_RINGS.indexOf(CHIN) * 4;
+  return loft(rings, centres, HEAD, "jaw", [true, true]).map((f, i) =>
+    i >= chin ? { ...f, twoSided: true } : f,
+  );
 }
 
 /** The lower jaw's chin and hinge half widths, and its bow at the middle, for the tests. */
@@ -2323,35 +2371,56 @@ function build(posed: Posed, facing: Facing): Group[] {
       const foreDir = norm(sub(wr, el));
       // The upper arm is a part of its own, outlined where it crosses the chest from the
       // shoulder down to the elbow, and lit in the body's values so it doesn't read as one
-      // flat dark. Its top starts inside the body and has no outline, so at the shoulder
+      // flat dark. On the near arm the dome at its top has no outline, so at the shoulder
       // arm and back are one surface and no line crosses the top of the shoulder.
       const [a0, a1, a2, a3] = arm.upper;
-      const upperFaces = tube(
-        [
-          add(sh, mul(left, -limb.side * a0 * 0.6)),
-          sh,
-          lerp3(sh, el, 0.42),
-          el,
-          add(el, mul(upDir, a2 * 0.4)),
-        ],
-        [a0, a0 * 0.97, a1, a2, a3],
-        left,
-        TORSO,
-        `${tag}-upper`,
-        6,
-        1,
-        0,
-      );
       // An awake animal's arm on the viewer's side is drawn over the chest, the upper arm
       // first and the forearm over it at the elbow. The far one is drawn behind the body
       // with its outline all round, so the body's outline crosses it and any part of it
       // that shows past the back is lined.
       const awake = !limb.folded && !spec.belly && !spec.side;
       const near = awake && limb.side === posed.towards;
+      const below = [lerp3(sh, el, 0.42), el, add(el, mul(upDir, a2 * 0.4))];
+      const upperFaces = near
+        ? // The near arm's top is a low dome over the shoulder, its rings square to the arm,
+          // so it rounds into the shoulder rather than coming to a point.
+          tube(
+            [sub(sh, mul(upDir, a0 * 0.55)), sub(sh, mul(upDir, a0 * 0.3)), sh, ...below],
+            [a0 * 0.55, a0 * 0.88, a0 * 0.97, a1, a2, a3],
+            left,
+            TORSO,
+            `${tag}-upper`,
+            UPPER_SIDES,
+            1,
+            Math.PI / UPPER_SIDES,
+          )
+        : awake
+          ? // The far arm's dome is lower, so less of it rises past the back.
+            tube(
+              [sub(sh, mul(upDir, a0 * 0.3)), sub(sh, mul(upDir, a0 * 0.12)), sh, ...below],
+              [a0 * 0.6, a0 * 0.9, a0 * 0.97, a1, a2, a3],
+              left,
+              TORSO,
+              `${tag}-upper`,
+              UPPER_SIDES,
+              1,
+              Math.PI / UPPER_SIDES,
+            )
+          : tube(
+              [add(sh, mul(left, -limb.side * a0 * 0.6)), sh, ...below],
+              [a0, a0 * 0.97, a1, a2, a3],
+              left,
+              TORSO,
+              `${tag}-upper`,
+              6,
+              1,
+              0,
+            );
       let nearDepth = 0;
       if (near) {
+        // The dome's two bands and the cap over it lie on the body, unlined.
         const open = upperFaces.map((f, i, all) =>
-          i < 6 || i === all.length - 2 ? { ...f, unlined: true } : f,
+          i < UPPER_SIDES * 2 || i === all.length - 2 ? { ...f, unlined: true } : f,
         );
         const upper = group("limb", `${tag}-upper`, open, 1);
         nearDepth = Math.min(upper.depth, torsoGroup.depth - 0.5);
@@ -2751,6 +2820,15 @@ function build(posed: Posed, facing: Facing): Group[] {
     const upper = groups.find((u) => u.tag === `fore${side === 1 ? "L" : "R"}-upper`);
     if (awayN && upper && upper.depth < torsoGroup.depth)
       groups[groups.indexOf(g)] = { ...g, depth: Math.min(g.depth, upper.depth - 0.5) };
+    // The fodder's near cover stands out past the shoulder its splayed foreleg leaves from,
+    // so it goes over that leg: a leg swung up in the walk hid it side on.
+    if (open && b.splay && side === posed.towards) {
+      const legs = groups.filter((u) => u.tag.startsWith(`fore${side === 1 ? "L" : "R"}`));
+      const least = Math.min(...legs.map((u) => u.depth));
+      const at = groups.findIndex((u) => u.tag === `gill${side}`);
+      const cur = groups[at] as Group;
+      if (legs.length > 0 && cur.depth > least - 0.5) groups[at] = { ...cur, depth: least - 0.5 };
+    }
   }
 
   // A curled body bends towards the viewer, so its middle comes nearer than the head lying

@@ -392,14 +392,49 @@ describe("the C monster sheet", () => {
     expect(long).toEqual([]);
   });
 
-  it("stands a curled brute at least 1.2 times as tall as a curled hunter, at deck and landing scale", () => {
+  it("stands a curled or head-up brute at least 1.2 times as tall as the tallest hunter in the same pose, in any facing", () => {
+    // A pack lies in mixed facings, so the brute's shortest facing is held to the hunter's
+    // tallest.
+    const short: string[] = [];
+    for (const pose of ["rest", "rest-up"] as const)
+      for (const px of [40, 65]) {
+        const tall = (family: Family): number[] =>
+          LYING_FACINGS.map(
+            (facing) => drawnSize(monsterFrame(family, pose, facing, px) as Frame)[1],
+          );
+        const brute = Math.min(...tall("brute"));
+        const hunter = Math.max(...tall("hunter"));
+        if (brute < hunter * 1.2)
+          short.push(`${pose} @${px}: ${brute.toFixed(1)} < 1.2 x ${hunter.toFixed(1)}`);
+      }
+    expect(short).toEqual([]);
+  });
+
+  it("folds the fodder's legs against its sides in rest-low", () => {
+    // Spread out, its legs crossed the bodies beside it in a heap.
+    const b = buildOf("fodder");
+    const half = Math.max(...b.stations.map((s) => s.w));
+    const out: string[] = [];
+    for (const facing of LYING_FACINGS) {
+      const [fx, fy] = forwardOf("fodder", "rest-low", facing);
+      const mid = torsoCentre("fodder", "rest-low", facing);
+      const j = jointsOf("fodder", "rest-low", facing);
+      for (const p of [...j.forePaws, ...j.hindFeet]) {
+        const across = Math.abs((p[0] - mid[0]) * -fy + (p[1] - mid[1]) * fx);
+        if (across > half * 1.25) out.push(`${facing}: a foot ${across.toFixed(0)} out`);
+      }
+    }
+    expect(out).toEqual([]);
+  });
+
+  it("keeps the brute's head clear of its near forearm in contact, side on", () => {
+    // Behind the forearm, facing W the head all but vanished at landing scale.
     const short: string[] = [];
     for (const px of [40, 65])
-      for (const facing of LYING_FACINGS) {
-        const [, brute] = drawnSize(monsterFrame("brute", "rest", facing, px) as Frame);
-        const [, hunter] = drawnSize(monsterFrame("hunter", "rest", facing, px) as Frame);
-        if (brute < hunter * 1.2)
-          short.push(`${facing} @${px}: ${brute.toFixed(1)} < 1.2 x ${hunter.toFixed(1)}`);
+      for (const facing of ["E", "W"] as const) {
+        const contact = headPixels(monsterFrame("brute", "contact", facing, px) as Frame);
+        const stand = headPixels(monsterFrame("brute", "stand", facing, px) as Frame);
+        if (contact < stand * 0.75) short.push(`${facing} @${px}: ${contact} of ${stand}`);
       }
     expect(short).toEqual([]);
   });
@@ -598,11 +633,17 @@ describe("the C monster sheet", () => {
   });
 
   it("tells fodder, hunter and brute apart in flat black at 12 px tall, facing E and SE", () => {
-    // On main's builds the closest pair scored 0.325 facing E and 0.259 facing SE. Fodder
-    // against brute facing E was the pair taken for each other on the unlabelled row at
-    // 0.399, so it has a floor of its own.
-    const least = { E: 0.38, SE: 0.3 } as const;
-    const pair: Partial<Record<string, number>> = { "E fodder/brute": 0.5 };
+    // A floor for each pair. Before the brute and the fodder had builds of their own the
+    // pairs scored 0.434, 0.325 and 0.424 facing E, and 0.363, 0.410 and 0.259 facing SE.
+    // Hunter against brute facing SE was the weakest pair at 0.335 and is held above that.
+    const pair: Record<string, number> = {
+      "E fodder/hunter": 0.64,
+      "E fodder/brute": 0.51,
+      "E hunter/brute": 0.61,
+      "SE fodder/hunter": 0.54,
+      "SE fodder/brute": 0.5,
+      "SE hunter/brute": 0.36,
+    };
     const fams = ["fodder", "hunter", "brute"] as const;
     const close: string[] = [];
     for (const facing of ["E", "SE"] as const) {
@@ -616,7 +657,7 @@ describe("the C monster sheet", () => {
           const union = a.size + c.size - both;
           const apart = (union - both) / union;
           const name = `${facing} ${fams[i]}/${fams[j]}`;
-          if (apart < (pair[name] ?? least[facing])) close.push(`${name}: ${apart.toFixed(3)}`);
+          if (apart < (pair[name] as number)) close.push(`${name}: ${apart.toFixed(3)}`);
         }
     }
     expect(close).toEqual([]);
@@ -714,6 +755,30 @@ function blackMask(f: Frame): Set<string> {
     for (let x = 0; x < r.w; x++)
       if ((r.px[y * r.w + x] as number) >= 0) out.add(`${x + r.x0},${y + r.y0}`);
   return out;
+}
+
+const HEAD_TAGS = new Set([
+  "skull",
+  "skull-cap",
+  "jaw",
+  "jaw-cap",
+  "tooth",
+  "mouth",
+  "eye",
+  "pupil",
+]);
+
+/** How many of a frame's pixels show the head on top, the eye socket and brow aside. */
+function headPixels(f: Frame): number {
+  // Rastered with the head's paints as 1 and every other paint as 0.
+  const tagged: Frame = {
+    ...f,
+    paints: f.paints.map((p) => ({ ...p, rgb: HEAD_TAGS.has(p.tag) ? 1 : 0 })),
+  };
+  const r = raster(tagged);
+  let n = 0;
+  for (const c of r.px) if (c === 1) n++;
+  return n;
 }
 
 /** The width and height of a frame's drawing, pixels, its shadow left out. */
