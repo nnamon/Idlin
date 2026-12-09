@@ -210,6 +210,20 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "brutes-water-x3": [10, 840, 750, 820, 300, 3],
     },
   },
+  // The C monster sheet (#752): twenty-four pages, close stands, turnarounds, the blow, every
+  // frame at landing scale, shut and open gills, the groups at rest, silhouettes and death. The
+  // crops are the elite's four rest frames at landing scale and the 12 px silhouettes, at four
+  // times.
+  "c-monsters": {
+    stills: Array.from({ length: 24 }, (_, i) => i + 0.5),
+    burst: 0.5,
+    clip: [0, 24, 2],
+    crops: {
+      "elite-rest-x4": [18, 1480, 770, 360, 220, 4],
+      "silhouettes-a-x4": [21, 120, 730, 860, 60, 4],
+      "silhouettes-b-x4": [21, 980, 730, 860, 60, 4],
+    },
+  },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);

@@ -1,5 +1,6 @@
 // The scenes the look-development page can show, by name.
 
+import { cMonstersScene } from "./c-monster-pages.ts";
 import { countryScene } from "./countrydraw.ts";
 import { deckScene } from "./deck.ts";
 import type { Draw } from "./draw.ts";
@@ -75,6 +76,7 @@ const MAKERS: Readonly<Record<string, () => Scene>> = {
   "model-sheets": modelSheetsScene,
   "place-sheets": placeSheetsScene,
   "monster-sheets": monsterSheetsScene,
+  "c-monsters": cMonstersScene,
 };
 
 export const SCENES = Object.keys(MAKERS);

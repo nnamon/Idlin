@@ -1,0 +1,2081 @@
+// The monsters in direction C (#752, art brief on the issue): one kind of
+// animal in four sizes, one family for each of the sim's ranks. Each family is
+// a small posed model in body space, measured as the citizen sheet is, a
+// citizen standing 250 units: a torso lofted through rings from rump to chest,
+// a neck, a head built from boxes with a square lower jaw on a hinge, legs of
+// two tapered parts that bend at a joint and end in a clawed foot, the elite's
+// back plates and tail, and a red gill cover standing off each side of the neck.
+//
+// A pose sets the joints. A facing turns the model about the vertical and the
+// round-3 cabinet projection puts it on screen: east-west true, north up and
+// right at 69 degrees at half depth, verticals upright. Every surface is a set
+// of flat faces, and each face takes one of its part's three hide values from
+// how squarely it faces a light at the upper left of the screen, so the planes
+// come out hard-edged and the light is right in every facing. Parts and faces
+// are drawn far to near along the projection's line of sight. No frame is
+// another one flipped.
+//
+// Frames are built in screen pixels for a scale (the height of a citizen in
+// pixels: 40 on the landing, 65 on the deck, 270 close), as a list of filled
+// convex polygons with the ground anchor at (0, 0). The live viewer doesn't
+// draw from this sheet yet; #753 does that.
+
+import { MEMBERS, RANKS, type Rank } from "@idlin/sim";
+
+// ---------------------------------------------------------------------------
+// Families, poses and facings
+
+export const FAMILIES = ["fodder", "hunter", "brute", "elite"] as const;
+export type Family = (typeof FAMILIES)[number];
+
+/** Each family's rank in the sim (`RANKS` in packages/sim/src/hit.ts). */
+export const RANK_OF: Readonly<Record<Family, Rank>> = {
+  fodder: "fodder",
+  hunter: "pack",
+  brute: "brute",
+  elite: "elite",
+};
+
+/** The family drawn for a rank. */
+export function familyOf(rank: Rank): Family {
+  const f = FAMILIES.find((x) => RANK_OF[x] === rank);
+  if (!f) throw new Error(`no family for rank ${rank}`);
+  return f;
+}
+
+export const FACINGS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
+export type Facing = (typeof FACINGS)[number];
+/** Lying drawings come in the four diagonal facings. */
+export const LYING_FACINGS = ["NE", "SE", "SW", "NW"] as const satisfies readonly Facing[];
+
+/** A facing's heading, counter-clockwise from east, in radians. */
+export const headingOf = (f: Facing): number => Math.PI / 2 - (FACINGS.indexOf(f) * Math.PI) / 4;
+
+export type AwakePose =
+  | "stand"
+  | "stalk"
+  | "walk0"
+  | "walk1"
+  | "walk2"
+  | "walk3"
+  | "windup"
+  | "contact"
+  | "hit";
+export type LyingPose = "rest" | "rest-up" | "rest-low" | "fall" | "dead";
+export type Pose = AwakePose | LyingPose;
+
+/** The awake drawings a family has, each in all eight facings. */
+export function awakePoses(family: Family): readonly AwakePose[] {
+  const walk: AwakePose[] =
+    family === "fodder" ? ["walk0", "walk1"] : ["walk0", "walk1", "walk2", "walk3"];
+  const stalk: AwakePose[] = family === "hunter" || family === "brute" ? ["stalk"] : [];
+  return ["stand", ...stalk, ...walk, "windup", "contact", "hit"];
+}
+
+/**
+ * The lying drawings, each in the four diagonal facings: three at rest (curled,
+ * head up, head laid aside), so ten fodder in a heap need no drawing twice,
+ * then the fall and the dead body.
+ */
+export const LYING_POSES: readonly LyingPose[] = ["rest", "rest-up", "rest-low", "fall", "dead"];
+export const REST_POSES: readonly LyingPose[] = ["rest", "rest-up", "rest-low"];
+
+export const isLying = (pose: Pose): pose is LyingPose =>
+  (LYING_POSES as readonly string[]).includes(pose);
+
+/** Every (pose, facing) a family has a frame for. */
+export function framesOf(family: Family): { pose: Pose; facing: Facing }[] {
+  const out: { pose: Pose; facing: Facing }[] = [];
+  for (const pose of awakePoses(family)) for (const facing of FACINGS) out.push({ pose, facing });
+  for (const pose of LYING_POSES) for (const facing of LYING_FACINGS) out.push({ pose, facing });
+  return out;
+}
+
+/** The wind-up is held for the rank's ticks (docs/art.md, section 9). */
+export const windupTicks = (family: Family): number => RANKS[RANK_OF[family]].windup;
+
+/** The families that make up each kind of pack the sim lays, the leader first. */
+export const groupFamilies = (kind: keyof typeof MEMBERS): Family[] =>
+  MEMBERS[kind].map((rank) => familyOf(rank));
+
+// ---------------------------------------------------------------------------
+// Palette (the brief's limits, from the close elite on the round-3 page)
+
+export const HIDE = {
+  darkest: 0x353a33,
+  shade: 0x48493c,
+  base: 0x595b4a,
+  light: 0x8f8566,
+  top: 0xb3a581,
+} as const;
+export const CLAW = 0xc3ac81;
+export const TOOTH = 0xe5d0a0;
+export const EYE = 0xf1ca83;
+export const MOUTH = 0x252829;
+export const OUTLINE = 0x242930;
+export const GILL = { dark: 0x633a34, mid: 0xa54437, light: 0xd17151, top: 0xe29267 } as const;
+export const GILL_REDS: readonly number[] = [GILL.dark, GILL.mid, GILL.light, GILL.top];
+export const SHADOW = 0x463a35;
+export const SHADOW_ALPHA = 0.63;
+/** Every colour a monster frame may use. */
+export const PALETTE: readonly number[] = [
+  ...Object.values(HIDE),
+  CLAW,
+  TOOTH,
+  EYE,
+  MOUTH,
+  OUTLINE,
+  ...GILL_REDS,
+  SHADOW,
+];
+
+/** Three hide values a part: shade, base, light. */
+type Ramp = readonly [number, number, number];
+const TORSO: Ramp = [HIDE.shade, HIDE.base, HIDE.light];
+const HEAD: Ramp = [HIDE.shade, HIDE.base, HIDE.light];
+const LIMB: Ramp = [HIDE.darkest, HIDE.shade, HIDE.light];
+const PLATE: Ramp = [HIDE.base, HIDE.light, HIDE.top];
+
+// ---------------------------------------------------------------------------
+// Vectors and the projection
+
+type V3 = readonly [number, number, number];
+const v = (x: number, y: number, z: number): V3 => [x, y, z];
+const add = (a: V3, b: V3): V3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+const sub = (a: V3, b: V3): V3 => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const mul = (a: V3, k: number): V3 => [a[0] * k, a[1] * k, a[2] * k];
+const dot = (a: V3, b: V3): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross = (a: V3, b: V3): V3 => [
+  a[1] * b[2] - a[2] * b[1],
+  a[2] * b[0] - a[0] * b[2],
+  a[0] * b[1] - a[1] * b[0],
+];
+const len3 = (a: V3): number => Math.hypot(a[0], a[1], a[2]);
+const norm = (a: V3): V3 => {
+  const l = len3(a) || 1;
+  return [a[0] / l, a[1] / l, a[2] / l];
+};
+const lerp3 = (a: V3, b: V3, t: number): V3 => add(a, mul(sub(b, a), t));
+
+/** North at 69 degrees, at half depth: one unit north is SHEAR right and DEPTH up. */
+export const NORTH = (69 * Math.PI) / 180;
+export const SHEAR = Math.cos(NORTH) / 2;
+export const DEPTH = Math.sin(NORTH) / 2;
+
+/** World (east, north, up) to screen units, y down. */
+export const projectUnits = (p: V3): [number, number] => [
+  p[0] + SHEAR * p[1],
+  -DEPTH * p[1] - p[2],
+];
+/** The line of sight into the picture: points along it project to one place. */
+const INTO = norm(v(-SHEAR, 1, -DEPTH));
+/** Towards the viewer, south, a little east and about 25 degrees up. */
+const VIEW = mul(INTO, -1);
+/** Towards the light: from the upper left of the screen. */
+const LIGHT = norm(v(-0.6, 0.25, 0.76));
+const depthOf = (p: V3): number => dot(p, INTO);
+
+// ---------------------------------------------------------------------------
+// Builds: each family's body in its own space (x forward, y left, z up from
+// the ground, standing), in units of a 250-unit citizen.
+
+/** A ring of the torso: its centre (x, 0, z), half height and half width. */
+interface Station {
+  readonly x: number;
+  readonly z: number;
+  readonly h: number;
+  readonly w: number;
+}
+
+interface Box {
+  /** Back and front along x. */
+  readonly x0: number;
+  readonly x1: number;
+  /** Half widths at the back and front, at the bottom; the top is narrower by `taper`. */
+  readonly w0: number;
+  readonly w1: number;
+  /** Bottom and top at the back, and at the front. */
+  readonly z0: number;
+  readonly z1: number;
+  readonly fz0: number;
+  readonly fz1: number;
+  readonly taper: number;
+}
+
+interface Limb {
+  /** The socket inside the torso, on the left side; the right is its mirror. */
+  readonly socket: V3;
+  /** Where the foot stands, on the left side. */
+  readonly foot: V3;
+  readonly upper: number;
+  readonly lower: number;
+  /** Radii at the socket, the upper part's middle, the joint, the bottom joint, and the foot. */
+  readonly r: readonly [number, number, number, number, number];
+  readonly paw: number;
+  readonly claws: number;
+  /** A hind leg's hock height; zero for a foreleg. */
+  readonly hock: number;
+}
+
+interface Build {
+  readonly family: Family;
+  /** Top of the back standing, units. */
+  readonly back: number;
+  readonly stations: readonly Station[];
+  /** The neck's half width and height where it meets the head. */
+  readonly neck: readonly [number, number];
+  readonly skull: Skull;
+  /** The jaw's hinge, and the jaw closed as a box in the head's space. */
+  readonly hinge: V3;
+  readonly jaw: Box;
+  readonly teeth: number;
+  readonly eye: number;
+  readonly fore: Limb;
+  readonly hind: Limb;
+  /** Open gill cover: length and height. */
+  readonly gill: readonly [number, number];
+  /** Plate heights, shoulder to hip. */
+  readonly plates: readonly number[];
+  /** Tail radii from root to tip, and its segment length. */
+  readonly tail: readonly number[];
+  readonly tailSeg: number;
+  /** Knuckle-walking forefeet. */
+  readonly knuckles: boolean;
+}
+
+const S = (x: number, z: number, h: number, w: number): Station => ({ x, z, h, w });
+const B = (
+  x0: number,
+  x1: number,
+  w0: number,
+  w1: number,
+  z0: number,
+  z1: number,
+  fz0: number,
+  fz1: number,
+  taper = 0.8,
+): Box => ({ x0, x1, w0, w1, z0, z1, fz0, fz1, taper });
+
+/**
+ * The head, in the head's space: the back of the skull at (x, z), its length to the
+ * snout's tip, its height and half width at the back. The upper head is lofted
+ * through rings from the back of the skull, over the brow, down the stop and along
+ * the muzzle to the snout, so it narrows and drops towards the nose.
+ */
+interface Skull {
+  readonly x: number;
+  readonly z: number;
+  readonly len: number;
+  readonly ht: number;
+  readonly wd: number;
+}
+
+/**
+ * The rings of the upper head, as fractions: along the length, the centre's
+ * height, half height and half width. The third ring is the brow, where the
+ * skull is highest; the fourth is the stop, where it drops to the muzzle.
+ */
+const SKULL_RINGS: readonly (readonly [number, number, number, number])[] = [
+  [0.0, 0.0, 0.4, 0.8],
+  [0.16, 0.05, 0.5, 1.0],
+  [0.4, 0.1, 0.46, 1.0],
+  [0.54, -0.01, 0.35, 0.8],
+  [0.8, -0.07, 0.27, 0.64],
+  [1.0, -0.11, 0.21, 0.52],
+];
+const BROW_RING = 2;
+
+/** A head from its skull: the jaw hinges under the back of the skull and juts past the snout. */
+function headOf(
+  x: number,
+  z: number,
+  len: number,
+  ht: number,
+  wd: number,
+): { skull: Skull; hinge: V3; jaw: Box } {
+  const X = (u: number): number => x + len * u;
+  const Z = (f: number): number => z + ht * f;
+  return {
+    skull: { x, z, len, ht, wd },
+    hinge: v(X(0.14), 0, Z(-0.4)),
+    // Shallow at the hinge, deep and square at the chin, a sixth longer than the snout.
+    jaw: B(X(0.06), X(1.17), wd * 0.84, wd * 0.6, Z(-0.6), Z(-0.38), Z(-0.74), Z(-0.33), 0.88),
+  };
+}
+
+const ELITE: Build = {
+  family: "elite",
+  back: 250,
+  stations: [
+    S(-190, 133, 6, 6),
+    S(-180, 133, 32, 32),
+    S(-164, 134, 46, 46),
+    S(-132, 136, 52, 54),
+    S(-86, 140, 57, 60),
+    S(-36, 150, 66, 66),
+    S(14, 166, 77, 72),
+    S(58, 170, 76, 74),
+    S(102, 158, 60, 62),
+    S(130, 150, 44, 46),
+  ],
+  neck: [31, 32],
+  ...headOf(176, 142, 100, 62, 33),
+  teeth: 5,
+  eye: 8,
+  fore: {
+    socket: v(80, 56, 168),
+    foot: v(104, 82, 0),
+    upper: 98,
+    lower: 68,
+    r: [38, 34, 25, 20, 21],
+    paw: 30,
+    claws: 3,
+    hock: 0,
+  },
+  hind: {
+    socket: v(-118, 46, 128),
+    foot: v(-112, 52, 0),
+    upper: 68,
+    lower: 58,
+    r: [40, 30, 19, 15, 16],
+    paw: 26,
+    claws: 2,
+    hock: 38,
+  },
+  gill: [66, 62],
+  plates: [44, 40, 34, 28, 22, 16],
+  tail: [24, 16, 9, 3],
+  tailSeg: 58,
+  knuckles: true,
+};
+
+const BRUTE: Build = {
+  ...ELITE,
+  family: "brute",
+  back: 237,
+  stations: [
+    S(-180, 125, 6, 6),
+    S(-170, 125, 30, 32),
+    S(-154, 126, 44, 46),
+    S(-124, 128, 50, 54),
+    S(-80, 132, 54, 60),
+    S(-32, 142, 62, 68),
+    S(14, 160, 78, 76),
+    S(58, 164, 74, 78),
+    S(100, 152, 58, 64),
+    S(126, 144, 42, 46),
+  ],
+  ...headOf(168, 134, 96, 60, 33),
+  fore: {
+    ...ELITE.fore,
+    socket: v(76, 62, 160),
+    foot: v(100, 92, 0),
+    upper: 94,
+    lower: 64,
+    r: [40, 36, 26, 21, 22],
+  },
+  hind: { ...ELITE.hind, socket: v(-110, 46, 120), foot: v(-104, 52, 0), upper: 64, lower: 54 },
+  gill: [52, 48],
+  plates: [],
+  tail: [],
+  tailSeg: 0,
+};
+
+const HUNTER: Build = {
+  family: "hunter",
+  back: 187,
+  stations: [
+    S(-156, 125, 10, 10),
+    S(-150, 125, 24, 22),
+    S(-140, 126, 33, 28),
+    S(-106, 127, 40, 33),
+    S(-60, 128, 37, 30),
+    S(-14, 130, 39, 32),
+    S(30, 136, 48, 38),
+    S(70, 138, 48, 39),
+    S(100, 133, 37, 32),
+    S(118, 130, 27, 26),
+  ],
+  neck: [22, 22],
+  ...headOf(144, 118, 80, 46, 23),
+  teeth: 4,
+  eye: 6,
+  fore: {
+    socket: v(60, 30, 128),
+    foot: v(72, 36, 0),
+    upper: 80,
+    lower: 56,
+    r: [24, 21, 15, 12, 13],
+    paw: 22,
+    claws: 3,
+    hock: 0,
+  },
+  hind: {
+    socket: v(-102, 28, 124),
+    foot: v(-106, 32, 0),
+    upper: 60,
+    lower: 54,
+    r: [26, 20, 13, 11, 11],
+    paw: 20,
+    claws: 2,
+    hock: 30,
+  },
+  gill: [46, 42],
+  plates: [],
+  tail: [],
+  tailSeg: 0,
+  knuckles: false,
+};
+
+const FODDER: Build = {
+  family: "fodder",
+  back: 87,
+  stations: [
+    S(-95, 44, 8, 9),
+    S(-90, 45, 17, 20),
+    S(-80, 45, 23, 28),
+    S(-62, 46, 27, 32),
+    S(-32, 48, 30, 36),
+    S(-2, 51, 32, 38),
+    S(22, 52, 31, 38),
+    S(40, 50, 24, 30),
+  ],
+  neck: [21, 18],
+  ...headOf(48, 50, 52, 34, 25),
+  teeth: 4,
+  eye: 5,
+  fore: {
+    socket: v(24, 30, 44),
+    foot: v(42, 66, 0),
+    upper: 37,
+    lower: 29,
+    r: [15, 14, 10, 9, 10],
+    paw: 15,
+    claws: 3,
+    hock: 0,
+  },
+  hind: {
+    socket: v(-58, 26, 42),
+    foot: v(-62, 62, 0),
+    upper: 32,
+    lower: 26,
+    r: [15, 13, 9, 8, 9],
+    paw: 14,
+    claws: 2,
+    hock: 10,
+  },
+  gill: [24, 22],
+  plates: [],
+  tail: [],
+  tailSeg: 0,
+  knuckles: false,
+};
+
+export const BUILDS: Readonly<Record<Family, Build>> = {
+  fodder: FODDER,
+  hunter: HUNTER,
+  brute: BRUTE,
+  elite: ELITE,
+};
+
+/** Top of the back standing, in citizens, and the length in citizens (the brief's table). */
+export const SIZE: Readonly<Record<Family, { back: number; long: number }>> = {
+  fodder: { back: 0.35, long: 0.7 },
+  hunter: { back: 0.75, long: 1.3 },
+  brute: { back: 0.95, long: 1.5 },
+  elite: { back: 1.0, long: 1.6 },
+};
+
+/** The top of the back at x along the body, standing. */
+function backTop(b: Build, x: number): number {
+  const st = b.stations;
+  for (let i = 0; i + 1 < st.length; i++) {
+    const a = st[i] as Station;
+    const c = st[i + 1] as Station;
+    if (x >= a.x && x <= c.x) {
+      const t = (x - a.x) / (c.x - a.x);
+      return a.z + a.h + (c.z + c.h - a.z - a.h) * t;
+    }
+  }
+  return 0;
+}
+
+/** Where a station list's back is highest, and the head's top: the drawing's height, units. */
+export function standingHeight(family: Family): number {
+  const b = BUILDS[family];
+  const back = Math.max(...b.stations.map((s) => s.z + s.h));
+  if (b.plates.length === 0) return back;
+  return platesTop(b);
+}
+
+function platesTop(b: Build): number {
+  let top = 0;
+  for (const p of platePlaces(b)) top = Math.max(top, p.zb + p.h * 0.95);
+  return top;
+}
+
+function platePlaces(b: Build): { x: number; zb: number; h: number; half: number }[] {
+  const n = b.plates.length;
+  if (n === 0) return [];
+  const x0 = 70;
+  const x1 = b.hind.socket[0] - 4;
+  const half = ((x0 - x1) / (n - 1)) * 0.62;
+  return b.plates.map((h, i) => {
+    const x = x0 + ((x1 - x0) * i) / (n - 1);
+    return { x, zb: backTop(b, x) - 9, h, half };
+  });
+}
+
+// ---------------------------------------------------------------------------
+// Poses
+
+type Gills = "open" | "shut" | "dead";
+
+interface FootSpec {
+  /** Forward of the standing spot, units. */
+  readonly dx?: number;
+  /** Out from the standing spot, units. */
+  readonly dy?: number;
+  /** Lift off the ground, units. */
+  readonly lift?: number;
+  /** In the air, relative to the socket in the torso's own frame, instead of on the ground. */
+  readonly air?: V3;
+  /** Folded on the ground under the body (lying). */
+  readonly folded?: boolean;
+  /** Which way a foreleg's elbow bends, in the torso's frame, instead of back. */
+  readonly elbow?: V3;
+}
+
+interface PoseSpec {
+  /** Torso pitch about the hip, radians, nose up positive. */
+  readonly pitch: number;
+  /** The torso moved forward and up, units. */
+  readonly shift: readonly [number, number];
+  /** Neck pitch, radians, up positive; or a target height for the head's centre. */
+  readonly neck: number | { readonly headZ: number };
+  /** Head pitch relative to the neck, radians. */
+  readonly head: number;
+  readonly jaw: number;
+  /** Head turned to the left about the neck, radians. */
+  readonly turn?: number;
+  readonly fore: readonly [FootSpec, FootSpec];
+  readonly hind: readonly [FootSpec, FootSpec];
+  readonly gills: Gills;
+  readonly eye: boolean;
+  /** Lying with the belly on the ground. */
+  readonly belly?: boolean;
+  /** On its side, legs out. */
+  readonly side?: boolean;
+  /** The tail's lift, radians. */
+  readonly tail?: number;
+}
+
+const still: FootSpec = {};
+
+const craniumMid = (b: Build): V3 => v(b.skull.x + b.skull.len * 0.3, 0, b.skull.z);
+
+/** Where the head's centre sits when it lies on the forefeet. */
+const headRestZ = (b: Build): number => b.skull.z - b.jaw.z0 + b.fore.r[4] * 0.6;
+
+function poseSpec(b: Build, pose: Pose): PoseSpec {
+  const big = b.family === "brute" || b.family === "elite";
+  const fodder = b.family === "fodder";
+  const reach = b.fore.upper + b.fore.lower;
+  const hu = b.hind.upper;
+  switch (pose) {
+    case "stand":
+      return {
+        pitch: 0,
+        shift: [0, 0],
+        neck: big ? -0.12 : -0.06,
+        head: 0.08,
+        jaw: 0.16,
+        fore: [{ dx: reach * 0.2, lift: reach * 0.04 }, { dx: -reach * 0.05 }],
+        hind: [{ dx: -hu * 0.12 }, { dx: hu * 0.2 }],
+        gills: "open",
+        eye: true,
+        tail: 0.1,
+      };
+    case "stalk":
+      return {
+        pitch: -0.1,
+        shift: [-8, -b.back * 0.12],
+        neck: -0.45,
+        head: 0.32,
+        jaw: 0.1,
+        fore: [{ dx: reach * 0.4, lift: reach * 0.1 }, { dx: -reach * 0.1 }],
+        hind: [{ dx: -hu * 0.25 }, { dx: hu * 0.1 }],
+        gills: "open",
+        eye: true,
+      };
+    case "walk0":
+    case "walk1":
+    case "walk2":
+    case "walk3":
+      return walkSpec(b, Number(pose.slice(4)));
+    case "windup":
+      if (big)
+        return {
+          // Rearing back, away from the target: the weight sunk onto bent hind legs,
+          // the spine tipped back past upright so the head is behind the hind feet,
+          // the head thrown back with the jaw wide, and both forelimbs raised above the
+          // shoulder and bent, reaching out in front with ground between them and the head.
+          pitch: 1.72,
+          shift: [-10, -36],
+          neck: -0.14,
+          head: -0.46,
+          jaw: 0.72,
+          // In the tipped torso's frame (x up the spine, z out of the back): the upper arms
+          // drop forward from the chest to elbows bent out below and in front, and the
+          // forearms rise to wrists above the shoulder, well out in front of the jaw, the
+          // claws hooked towards the target. The far arm is lower and nearer the body.
+          fore: [
+            { air: v(28, 46, -132), elbow: v(-1, 0.5, -0.6) },
+            { air: v(23, 30, -107), elbow: v(-1, 0.4, -0.6) },
+          ],
+          // One hind foot braced forward under where the chest stood, so the animal
+          // rears over its own foothold rather than leaving it.
+          hind: [
+            { dx: hu * 1.35, dy: 12 },
+            { dx: hu * 0.2, dy: 4 },
+          ],
+          gills: "open",
+          eye: true,
+          tail: -0.5,
+        };
+      return {
+        // Crouched back on the haunches, the jaw open.
+        pitch: 0.2,
+        shift: [-hu * 0.55, -b.back * 0.2],
+        neck: 0.32,
+        head: -0.24,
+        jaw: 0.8,
+        fore: [{ dx: reach * 0.08 }, { dx: reach * -0.02 }],
+        hind: [{ dx: hu * 0.05 }, { dx: -hu * 0.2 }],
+        gills: "open",
+        eye: true,
+      };
+    case "contact":
+      if (big)
+        return {
+          // Down forelimbs first, the jaws on the point the forefeet straddle.
+          pitch: -0.15,
+          shift: [50, -18],
+          neck: -0.06,
+          head: 0.0,
+          jaw: 0.02,
+          fore: [
+            { dx: reach * 0.95, dy: 34 },
+            { dx: reach * 0.9, dy: 26 },
+          ],
+          hind: [{ dx: hu * 0.5 }, { dx: hu * 0.15 }],
+          gills: "open",
+          eye: true,
+          tail: 0.2,
+        };
+      return {
+        // At full stretch along the facing.
+        pitch: fodder ? -0.02 : -0.08,
+        shift: [hu * 0.75, fodder ? 0 : -b.back * 0.04],
+        neck: fodder ? 0 : -0.12,
+        head: 0.06,
+        jaw: 0.02,
+        fore: [{ dx: reach * 0.75 }, { dx: reach * 0.35, lift: reach * 0.12 }],
+        hind: [{ dx: -hu * 0.05 }, { dx: hu * 0.45 }],
+        gills: "open",
+        eye: true,
+      };
+    case "hit":
+      return {
+        // The hips over the planted hind feet, the shoulder and head thrown back, the body
+        // sunk a little so the braced forelimb stays bent at the elbow.
+        pitch: big ? 0.3 : 0.26,
+        shift: [-hu * 0.35, -b.back * (big ? 0.17 : 0.2)],
+        neck: 0.34,
+        head: -0.42,
+        jaw: 0.62,
+        turn: 0.25,
+        fore: [{ dx: reach * 0.16, lift: reach * 0.32 }, { dx: -reach * 0.16 }],
+        hind: [{ dx: hu * 0.05 }, { dx: -hu * 0.12 }],
+        gills: "open",
+        eye: true,
+        tail: 0.45,
+      };
+    case "rest":
+      return {
+        pitch: 0,
+        shift: [0, 0],
+        neck: { headZ: headRestZ(b) },
+        head: 0.1,
+        jaw: 0,
+        turn: -0.25,
+        fore: [
+          { folded: true, dx: reach * 0.5 },
+          { folded: true, dx: reach * 0.44 },
+        ],
+        hind: [{ folded: true }, { folded: true }],
+        gills: "shut",
+        eye: false,
+        belly: true,
+        tail: -0.3,
+      };
+    case "rest-up":
+      return {
+        pitch: 0,
+        shift: [0, 0],
+        neck: { headZ: craniumMid(b)[2] * 0.95 },
+        head: 0.02,
+        jaw: 0.04,
+        turn: -0.3,
+        fore: [
+          { folded: true, dx: reach * 0.48 },
+          { folded: true, dx: reach * 0.56 },
+        ],
+        hind: [{ folded: true }, { folded: true }],
+        gills: "shut",
+        eye: true,
+        belly: true,
+        tail: -0.2,
+      };
+    case "rest-low":
+      return {
+        pitch: 0,
+        shift: [0, 0],
+        neck: { headZ: headRestZ(b) * 0.9 },
+        head: 0.06,
+        jaw: 0,
+        turn: -0.45,
+        fore: [
+          { folded: true, dx: reach * 0.2 },
+          { folded: true, dx: reach * 0.55, dy: 18 },
+        ],
+        hind: [
+          { folded: true, dx: 10 },
+          { folded: true, dx: -10 },
+        ],
+        gills: "shut",
+        eye: false,
+        belly: true,
+        tail: -0.3,
+      };
+    case "fall":
+      return {
+        // The forelegs buckle and the head drops.
+        pitch: -0.5,
+        shift: [hu * 0.15, -b.back * 0.12],
+        neck: -0.25,
+        head: 0.15,
+        jaw: 0.4,
+        fore: [
+          { folded: true, dx: reach * 0.36 },
+          { folded: true, dx: reach * 0.2 },
+        ],
+        hind: [{ dx: hu * 0.3 }, { dx: hu * 0.05 }],
+        gills: "shut",
+        eye: false,
+        tail: -0.2,
+      };
+    case "dead":
+      return {
+        // On its side with the legs out and the jaw slack.
+        pitch: 0,
+        shift: [0, 0],
+        neck: -0.1,
+        head: 0.12,
+        jaw: 0.42,
+        fore: [
+          { air: v(reach * 0.45, 10, -reach * 0.8) },
+          { air: v(reach * 0.2, 2, -reach * 0.88) },
+        ],
+        hind: [
+          { air: v(-hu * 0.9, 10, -(hu + b.hind.lower) * 0.78) },
+          { air: v(-hu * 0.4, 2, -(hu + b.hind.lower) * 0.86) },
+        ],
+        gills: "dead",
+        eye: false,
+        side: true,
+        tail: 0,
+      };
+  }
+}
+
+/** A walk drawing: four a step (two for fodder), lateral sequence, feet planted. */
+function walkSpec(b: Build, frame: number): PoseSpec {
+  const fodder = b.family === "fodder";
+  const n = fodder ? 2 : 4;
+  const stride = (b.fore.upper + b.fore.lower) * (fodder ? 0.3 : 0.42);
+  // Each leg's phase offset: left hind, left fore, right hind, right fore.
+  const offsets = fodder ? [0, 0.5, 0.5, 0] : [0, 0.25, 0.5, 0.75];
+  const swing = fodder ? 0.5 : 0.3;
+  const foot = (off: number, scale: number): FootSpec => {
+    const p = (frame / n + off) % 1;
+    if (p < 1 - swing) {
+      const t = p / (1 - swing);
+      return { dx: (0.5 - t) * stride * scale };
+    }
+    const t = (p - (1 - swing)) / swing;
+    return { dx: (t - 0.5) * stride * scale, lift: Math.sin(Math.PI * t) * stride * 0.32 };
+  };
+  const bob = Math.cos((frame / n) * Math.PI * 4) * b.back * 0.012;
+  return {
+    pitch: 0,
+    shift: [0, bob],
+    neck: -0.12 + 0.04 * Math.sin((frame / n) * Math.PI * 2),
+    head: 0.08,
+    jaw: 0.16,
+    turn: fodder ? (frame ? 0.18 : -0.18) : 0,
+    fore: [foot(offsets[1] as number, 1), foot(offsets[3] as number, 1)],
+    hind: [foot(offsets[0] as number, 0.9), foot(offsets[2] as number, 0.9)],
+    gills: "open",
+    eye: true,
+    tail: 0.1 * Math.sin((frame / n) * Math.PI * 2),
+  };
+}
+
+// ---------------------------------------------------------------------------
+// Posing: torso transform, legs by two-bone reach, the neck and head.
+
+/** A rigid transform: a 3x3 rotation (rows) and a translation. */
+interface Xf {
+  readonly m: readonly [V3, V3, V3];
+  readonly t: V3;
+}
+const apply = (x: Xf, p: V3): V3 => add(v(dot(x.m[0], p), dot(x.m[1], p), dot(x.m[2], p)), x.t);
+const rotOnly = (x: Xf, p: V3): V3 => v(dot(x.m[0], p), dot(x.m[1], p), dot(x.m[2], p));
+/** `a` after `b`. */
+const compose = (a: Xf, b: Xf): Xf => {
+  const col = (j: 0 | 1 | 2): V3 => v(b.m[0][j], b.m[1][j], b.m[2][j]);
+  const m: [V3, V3, V3] = [
+    v(dot(a.m[0], col(0)), dot(a.m[0], col(1)), dot(a.m[0], col(2))),
+    v(dot(a.m[1], col(0)), dot(a.m[1], col(1)), dot(a.m[1], col(2))),
+    v(dot(a.m[2], col(0)), dot(a.m[2], col(1)), dot(a.m[2], col(2))),
+  ];
+  return { m, t: apply(a, b.t) };
+};
+const ID: Xf = { m: [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)], t: v(0, 0, 0) };
+const about = (m: [V3, V3, V3], pivot: V3): Xf => ({
+  m,
+  t: sub(pivot, v(dot(m[0], pivot), dot(m[1], pivot), dot(m[2], pivot))),
+});
+/** Rotation about the y axis through `pivot`, nose up positive. */
+function pitchAbout(angle: number, pivot: V3): Xf {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return about([v(c, 0, -s), v(0, 1, 0), v(s, 0, c)], pivot);
+}
+/** Rotation about the x axis through `pivot`; positive lifts the left side. */
+function rollAbout(angle: number, pivot: V3): Xf {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return about([v(1, 0, 0), v(0, c, -s), v(0, s, c)], pivot);
+}
+/** Rotation about the vertical through `pivot`; positive turns left. */
+function yawAbout(angle: number, pivot: V3): Xf {
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return about([v(c, -s, 0), v(s, c, 0), v(0, 0, 1)], pivot);
+}
+const translate = (t: V3): Xf => ({ m: ID.m, t });
+
+/** The bending joint of a two-part limb from `a` towards `target`, bent towards `hint`. */
+function reach(
+  a: V3,
+  target: V3,
+  l1: number,
+  l2: number,
+  hint: V3,
+  most = 1,
+): { joint: V3; end: V3 } {
+  const d = sub(target, a);
+  const dist = len3(d);
+  const dir = norm(d);
+  const dd = Math.min((l1 + l2) * most - 0.5, Math.max(Math.abs(l1 - l2) + 1, dist));
+  const end = add(a, mul(dir, dd));
+  const h0 = sub(hint, mul(dir, dot(hint, dir)));
+  const h = norm(len3(h0) < 1e-6 ? v(0, 0, 1) : h0);
+  const x = (l1 * l1 - l2 * l2 + dd * dd) / (2 * dd);
+  const y = Math.sqrt(Math.max(0, l1 * l1 - x * x));
+  return { joint: add(add(a, mul(dir, x)), mul(h, y)), end };
+}
+
+/** One limb posed: its chain of points from the socket down to the toe, with radii. */
+interface LimbPose {
+  readonly side: 1 | -1;
+  readonly hind: boolean;
+  readonly pts: readonly V3[];
+  readonly radii: readonly number[];
+  readonly claws: number;
+  /** Folded under a lying body. */
+  readonly folded: boolean;
+}
+
+interface Posed {
+  readonly b: Build;
+  readonly spec: PoseSpec;
+  readonly torso: Xf;
+  readonly head: Xf;
+  readonly limbs: readonly LimbPose[];
+  readonly tail: readonly V3[];
+}
+
+function pose(b: Build, p: Pose, facing: Facing): Posed {
+  const spec = poseSpec(b, p);
+  const hipPivot = v(b.hind.socket[0], 0, b.hind.socket[2]);
+  let torso = compose(
+    translate(v(spec.shift[0], 0, spec.shift[1])),
+    pitchAbout(spec.pitch, hipPivot),
+  );
+  const low = Math.min(...b.stations.map((s) => s.z - s.h));
+  if (spec.belly) {
+    // Let the belly down onto the ground.
+    torso = compose(translate(v(0, 0, -low + b.back * 0.03)), torso);
+  }
+  if (spec.side) {
+    // Rolled so the legs point at the viewer's side, then let down onto the ground.
+    const mid = b.stations.reduce((s, st) => s + st.z, 0) / b.stations.length;
+    const roll = Math.cos(headingOf(facing)) > 0 ? -Math.PI / 2 : Math.PI / 2;
+    torso = compose(rollAbout(roll, v(0, 0, mid)), torso);
+    const bottom = Math.min(...b.stations.map((s) => apply(torso, v(s.x, 0, s.z))[2] - s.w));
+    torso = compose(translate(v(0, 0, -bottom + 2)), torso);
+  }
+
+  // Neck and head.
+  const last = b.stations[b.stations.length - 1] as Station;
+  const neckBase = v(last.x - 20, 0, last.z);
+  const headRoot = v(b.skull.x + 10, 0, b.skull.z);
+  // A resting head turns out from behind the body. Facing NW or SE the projection's shear
+  // slides the head back over the body, so those two turn it a full radian to the left.
+  const swing = spec.gills === "shut" && (facing === "NW" || facing === "SE");
+  const turn = swing ? 1 : (spec.turn ?? 0);
+  const headFor = (angle: number): Xf =>
+    compose(
+      torso,
+      compose(
+        compose(pitchAbout(angle, neckBase), yawAbout(turn, neckBase)),
+        pitchAbout(spec.head, headRoot),
+      ),
+    );
+  let neckAngle = typeof spec.neck === "number" ? spec.neck : 0;
+  if (typeof spec.neck !== "number") {
+    // The neck pitch that sets the head's centre at the asked height.
+    const want = spec.neck.headZ;
+    let err = Number.POSITIVE_INFINITY;
+    for (let a = -1.4; a <= 0.6; a += 0.02) {
+      const z = apply(headFor(a), craniumMid(b))[2];
+      if (Math.abs(z - want) < err) {
+        err = Math.abs(z - want);
+        neckAngle = a;
+      }
+    }
+  }
+  const head = headFor(neckAngle);
+
+  // Legs.
+  const limbs: LimbPose[] = [];
+  const up = rotOnly(torso, v(0, 0, 1));
+  const fwd = rotOnly(torso, v(1, 0, 0));
+  for (const hind of [false, true]) {
+    const L = hind ? b.hind : b.fore;
+    const r = L.r;
+    for (const side of [1, -1] as const) {
+      const fs = (hind ? spec.hind : spec.fore)[side === 1 ? 0 : 1] ?? still;
+      const mirror = (q: V3): V3 => v(q[0], q[1] * side, q[2]);
+      const socket = apply(torso, mirror(L.socket));
+      const ground = v(L.foot[0] + (fs.dx ?? 0), (L.foot[1] + (fs.dy ?? 0)) * side, fs.lift ?? 0);
+      if (!hind) {
+        // Foreleg: shoulder, elbow (bent back), wrist, then the paw.
+        let wrist: V3;
+        let toe: V3;
+        if (fs.air) {
+          wrist = apply(torso, add(mirror(L.socket), mirror(fs.air)));
+          toe = add(wrist, mul(norm(add(fwd, mul(up, -0.7))), L.paw));
+        } else if (fs.folded) {
+          const at = v(
+            L.socket[0] + (fs.dx ?? 0),
+            (L.foot[1] * 0.72 + (fs.dy ?? 0)) * side,
+            r[4] * 0.7,
+          );
+          wrist = v(at[0] - L.paw * 0.7, at[1], r[4] * 0.8);
+          toe = add(at, v(L.paw * 0.35, 0, -r[4] * 0.1));
+        } else {
+          const ankle = b.knuckles ? r[4] * 1.7 : r[4] * 1.1;
+          wrist = v(ground[0] - L.paw * (b.knuckles ? 0.1 : 0.4), ground[1], ground[2] + ankle);
+          toe = v(ground[0] + L.paw * 0.6, ground[1], ground[2] + r[4] * 0.6);
+        }
+        const hint = fs.elbow
+          ? rotOnly(torso, mirror(fs.elbow))
+          : add(mul(fwd, -1), mul(up, fs.folded ? 0.6 : 0.1));
+        // A foreleg never reaches its full length, so the elbow always shows.
+        const { joint, end } = reach(socket, wrist, L.upper, L.lower, hint, 0.975);
+        const shift = sub(end, wrist);
+        const midUpper = lerp3(socket, joint, 0.5);
+        // A raised paw hooks on from the forearm, its claws turned down.
+        const paw = fs.elbow
+          ? add(end, mul(norm(add(norm(sub(end, joint)), v(0, 0, -0.9))), L.paw))
+          : add(toe, shift);
+        limbs.push({
+          side,
+          hind,
+          pts: [socket, midUpper, joint, end, paw],
+          radii: [r[0], r[1], r[2], r[3], r[4] * 0.8],
+          claws: L.claws,
+          folded: fs.folded === true,
+        });
+      } else {
+        // Hind leg: hip, knee (forward), hock (back), foot.
+        let hock: V3;
+        let foot: V3;
+        let toe: V3;
+        if (fs.air) {
+          hock = apply(torso, add(mirror(L.socket), mirror(fs.air)));
+          foot = add(hock, mul(norm(add(mul(up, -1), mul(fwd, 0.5))), L.hock));
+          toe = add(foot, mul(fwd, L.paw * 0.8));
+        } else if (fs.folded) {
+          foot = v(L.socket[0] + 16 + (fs.dx ?? 0), (L.foot[1] + 14) * side, r[4] * 0.7);
+          hock = v(foot[0] - L.hock * 1.1, foot[1], r[4] * 0.8);
+          toe = add(foot, v(L.paw * 0.7, 0, -r[4] * 0.1));
+        } else {
+          foot = v(ground[0], ground[1], ground[2] + r[4] * 0.7);
+          hock = v(ground[0] - L.hock * 0.3, ground[1], ground[2] + L.hock);
+          toe = v(ground[0] + L.paw * 0.8, ground[1], ground[2] + r[4] * 0.5);
+        }
+        const hint = add(
+          add(fwd, mul(up, fs.folded ? 0.5 : 0)),
+          v(0, side * (fs.folded ? 0.9 : 0.1), 0),
+        );
+        const { joint, end } = reach(socket, hock, L.upper, L.lower, hint);
+        const shift = sub(end, hock);
+        const midUpper = lerp3(socket, joint, 0.5);
+        limbs.push({
+          side,
+          hind,
+          pts: [socket, midUpper, joint, end, add(foot, shift), add(toe, shift)],
+          radii: [r[0], r[1], r[2], r[3], r[4] * 0.85, r[4] * 0.7],
+          claws: L.claws,
+          folded: fs.folded === true,
+        });
+      }
+    }
+  }
+
+  // The elite's tail hangs back and down from the rump, whatever the torso does.
+  const tail: V3[] = [];
+  if (b.tail.length > 0) {
+    const rump = b.stations[1] as Station;
+    const root = apply(torso, v(rump.x - 6, 0, rump.z + rump.h * 0.15));
+    tail.push(root);
+    const lift = spec.tail ?? 0;
+    const angles = [-0.45 + lift, -0.7 + lift * 0.6, -0.35 + lift * 0.3];
+    const flat = yawOf(torso);
+    let at = root;
+    for (const [i, a] of angles.entries()) {
+      const dirLocal = v(-Math.cos(a), (i - 1) * 0.15, Math.sin(a));
+      const dir = spec.side ? rotOnly(torso, dirLocal) : rotOnly(flat, dirLocal);
+      at = add(at, mul(norm(dir), b.tailSeg));
+      if (at[2] < 8) at = v(at[0], at[1], 8);
+      tail.push(at);
+    }
+  }
+  return { b, spec, torso, head, limbs, tail };
+}
+
+/** A transform's turn about the vertical only. */
+const yawOf = (x: Xf): Xf => {
+  const f = rotOnly(x, v(1, 0, 0));
+  return yawAbout(Math.atan2(f[1], f[0]), v(0, 0, 0));
+};
+
+// ---------------------------------------------------------------------------
+// Faces: what a posed animal is made of, in world space, before painting.
+
+type Kind = "torso" | "head" | "limb" | "plate" | "tail" | "gill";
+
+interface Face {
+  readonly pts: readonly V3[];
+  /** Outward normal. */
+  readonly n: V3;
+  readonly ramp: Ramp;
+  /** One colour, whatever the light. */
+  readonly flat?: number;
+  /** Drawn from either side. */
+  readonly twoSided?: boolean;
+  /** No outline of its own: it lies on another face. */
+  readonly bare?: boolean;
+  /** Added to its depth for drawing order. */
+  readonly bias?: number;
+  /** Takes flecks of the light value along its edges, close up. */
+  readonly flecks?: boolean;
+  readonly tag: string;
+}
+
+/** A stroke drawn over a group: plate edges. */
+interface Stroke {
+  readonly pts: readonly V3[];
+  readonly width: number;
+  readonly rgb: number;
+}
+
+/** Faces drawn together under one outline. */
+interface Group {
+  readonly kind: Kind;
+  readonly faces: Face[];
+  readonly strokes: Stroke[];
+  readonly depth: number;
+  readonly tag: string;
+}
+
+function centre(pts: readonly V3[]): V3 {
+  let s = v(0, 0, 0);
+  for (const p of pts) s = add(s, p);
+  return mul(s, 1 / Math.max(1, pts.length));
+}
+
+/** A face with its normal turned away from `inside`. */
+function face(
+  pts: readonly V3[],
+  inside: V3,
+  ramp: Ramp,
+  tag: string,
+  more: Partial<Face> = {},
+): Face {
+  const a = pts[0] as V3;
+  let n = v(0, 0, 0);
+  for (let i = 1; i + 1 < pts.length; i++)
+    n = add(n, cross(sub(pts[i] as V3, a), sub(pts[i + 1] as V3, a)));
+  n = norm(n);
+  if (dot(n, sub(centre(pts), inside)) < 0) n = mul(n, -1);
+  return { pts, n, ramp, tag, ...more };
+}
+
+/** Faces between rings of equal size, each ring with its centre; caps on the ends if asked. */
+function loft(
+  rings: readonly (readonly V3[])[],
+  centres: readonly V3[],
+  ramp: Ramp,
+  tag: string,
+  caps: readonly [boolean, boolean],
+  flecks = false,
+): Face[] {
+  const out: Face[] = [];
+  for (let i = 0; i + 1 < rings.length; i++) {
+    const a = rings[i] as readonly V3[];
+    const b = rings[i + 1] as readonly V3[];
+    const inside = lerp3(centres[i] as V3, centres[i + 1] as V3, 0.5);
+    const m = a.length;
+    for (let j = 0; j < m; j++) {
+      const k = (j + 1) % m;
+      out.push(
+        face([a[j] as V3, b[j] as V3, b[k] as V3, a[k] as V3], inside, ramp, tag, { flecks }),
+      );
+    }
+  }
+  if (caps[0]) {
+    const r = rings[0] as readonly V3[];
+    const c = centres[0] as V3;
+    out.push(face(r, add(c, sub(c, centres[1] as V3)), ramp, `${tag}-cap`));
+  }
+  if (caps[1]) {
+    const r = rings[rings.length - 1] as readonly V3[];
+    const c = centres[centres.length - 1] as V3;
+    out.push(face(r, add(c, sub(c, centres[centres.length - 2] as V3)), ramp, `${tag}-cap`));
+  }
+  return out;
+}
+
+const RING = 14;
+/** A torso ring's offsets (y, z) for half width w and height h: a squared-off oval. */
+function ringOffsets(w: number, h: number, n = RING, p = 2.6): [number, number][] {
+  const out: [number, number][] = [];
+  for (let j = 0; j < n; j++) {
+    const a = (j / n) * Math.PI * 2 + Math.PI / n;
+    const c = Math.cos(a);
+    const s = Math.sin(a);
+    out.push([
+      w * Math.sign(c) * Math.abs(c) ** (2 / p),
+      h * Math.sign(s) * Math.abs(s) ** (2 / p),
+    ]);
+  }
+  return out;
+}
+
+/** A tube along a chain of points with these radii, six-sided, mitred at the joints. */
+function tube(
+  pts: readonly V3[],
+  radii: readonly number[],
+  sideRef: V3,
+  ramp: Ramp,
+  tag: string,
+  sides = 6,
+  flatLast = 1,
+  /** Where the first corner sits round the ring; zero puts an edge, not a face, to the side. */
+  phase = Math.PI / sides,
+): Face[] {
+  const rings: V3[][] = [];
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const p = pts[i] as V3;
+    const prev = pts[Math.max(0, i - 1)] as V3;
+    const next = pts[Math.min(n - 1, i + 1)] as V3;
+    let d = norm(sub(next, prev));
+    if (len3(d) < 1e-6) d = v(0, 0, -1);
+    let s0 = sub(sideRef, mul(d, dot(sideRef, d)));
+    if (len3(s0) < 0.2) s0 = sub(v(1, 0, 0), mul(d, d[0]));
+    const s = norm(s0);
+    const t = cross(d, s);
+    const r = radii[i] as number;
+    const squash = i === n - 1 ? flatLast : 1;
+    const ring: V3[] = [];
+    for (let j = 0; j < sides; j++) {
+      const a = (j / sides) * Math.PI * 2 + phase;
+      ring.push(
+        add(add(p, mul(s, Math.cos(a) * r * (2 - squash))), mul(t, Math.sin(a) * r * squash)),
+      );
+    }
+    rings.push(ring);
+  }
+  return loft(rings, pts, ramp, tag, [true, true]);
+}
+
+/** The eight corners of a box in a frame: bottom back right, front right, front left, back left, then the top. */
+function boxCorners(x: Xf, bx: Box): V3[] {
+  const c = (px: number, py: number, pz: number): V3 => apply(x, v(px, py, pz));
+  const t0 = bx.w0 * bx.taper;
+  const t1 = bx.w1 * bx.taper;
+  return [
+    c(bx.x0, -bx.w0, bx.z0),
+    c(bx.x1, -bx.w1, bx.fz0),
+    c(bx.x1, bx.w1, bx.fz0),
+    c(bx.x0, bx.w0, bx.z0),
+    c(bx.x0, -t0, bx.z1),
+    c(bx.x1, -t1, bx.fz1),
+    c(bx.x1, t1, bx.fz1),
+    c(bx.x0, t0, bx.z1),
+  ];
+}
+
+const BOX_FACES: readonly (readonly number[])[] = [
+  [0, 1, 2, 3],
+  [4, 7, 6, 5],
+  [0, 4, 5, 1],
+  [3, 2, 6, 7],
+  [1, 5, 6, 2],
+  [0, 3, 7, 4],
+];
+
+/** A box's faces, with the side faces split along the middle so a chamfer shows. */
+function boxFaces(cs: readonly V3[], ramp: Ramp, tag: string, more: Partial<Face> = {}): Face[] {
+  const inside = centre(cs);
+  return BOX_FACES.map((f) =>
+    face(
+      f.map((i) => cs[i] as V3),
+      inside,
+      ramp,
+      tag,
+      more,
+    ),
+  );
+}
+
+/**
+ * A foreleg's two parts from its radii (shoulder, upper arm, elbow, wrist, paw): the upper
+ * arm from the shoulder to a narrow elbow and the blunt point past it, and the forearm
+ * from under the elbow, where it swells, to the wrist and the paw.
+ */
+type Radii4 = [number, number, number, number];
+function armRadii(r: readonly number[]): { upper: Radii4; lower: Radii4 } {
+  const [r0, r1, r2, r3, r4] = r as [number, number, number, number, number];
+  return {
+    upper: [r0 * 0.9, r1 * 0.82, r2 * 0.75, r2 * 0.75],
+    lower: [r2 * 0.85, r2 * 1.0, r3, r4],
+  };
+}
+
+/** A small wedge: a triangle base and a tip, for claws and teeth. */
+function wedge(base: readonly V3[], tip: V3, rgb: number, tag: string, bare = false): Face[] {
+  const inside = centre([...base, tip]);
+  const [a, b, c] = base as [V3, V3, V3];
+  return [
+    face([a, b, tip], inside, LIMB, tag, { flat: rgb, bare }),
+    face([b, c, tip], inside, LIMB, tag, { flat: rgb, bare }),
+    face([c, a, tip], inside, LIMB, tag, { flat: rgb, bare }),
+  ];
+}
+
+function build(posed: Posed, facing: Facing): Group[] {
+  const { b, spec, torso, head } = posed;
+  const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
+  const W = (p: V3): V3 => apply(yaw, p);
+  const torsoW = compose(yaw, torso);
+  const headW = compose(yaw, head);
+  const left = rotOnly(torsoW, v(0, 1, 0));
+  const groups: Group[] = [];
+  const group = (
+    kind: Kind,
+    tag: string,
+    faces: Face[],
+    bias = 0,
+    strokes: Stroke[] = [],
+  ): Group => {
+    const d = faces.reduce((s, f) => s + depthOf(centre(f.pts)), 0) / Math.max(1, faces.length);
+    const g = { kind, faces, strokes, depth: d + bias, tag };
+    groups.push(g);
+    return g;
+  };
+
+  // Torso and neck under one outline.
+  const rings: V3[][] = [];
+  const centres: V3[] = [];
+  for (const st of b.stations) {
+    rings.push(ringOffsets(st.w, st.h).map(([y, z]) => apply(torsoW, v(st.x, y, st.z + z))));
+    centres.push(apply(torsoW, v(st.x, 0, st.z)));
+  }
+  const torsoFaces = loft(rings, centres, TORSO, "torso", [true, false], true);
+  // The neck: from the last ring to a ring round the back of the head.
+  const lastRing = rings[rings.length - 1] as V3[];
+  const lastC = centres[centres.length - 1] as V3;
+  const sk = b.skull;
+  const headEnd = v(sk.x + 6, 0, sk.z - 3);
+  const endRing = ringOffsets(b.neck[0], b.neck[1]).map(([y, z]) =>
+    apply(headW, add(headEnd, v(0, y, z))),
+  );
+  const endC = apply(headW, headEnd);
+  const midRing = lastRing.map((p, j) =>
+    mul(add(lerp3(p, endRing[j] as V3, 0.5), lerp3(lastC, endC, 0.5)), 0.5),
+  );
+  const midFix = midRing.map((p, j) => {
+    const q = lerp3(lastRing[j] as V3, endRing[j] as V3, 0.5);
+    return lerp3(q, p, -0.1);
+  });
+  const neckFaces = loft(
+    [lastRing, midFix, endRing],
+    [lastC, lerp3(lastC, endC, 0.5), endC],
+    TORSO,
+    "neck",
+    [false, true],
+    true,
+  );
+  const torsoGroup = group("torso", "torso", [...torsoFaces, ...neckFaces]);
+
+  // Plates down the elite's back, shoulder to hip, tallest over the shoulder.
+  if (b.plates.length > 0) {
+    const faces: Face[] = [];
+    const strokes: Stroke[] = [];
+    for (const [i, pl] of platePlaces(b).entries()) {
+      const { x, zb, h, half } = pl;
+      const w = 15 - i;
+      const c = (px: number, py: number, pz: number): V3 => apply(torsoW, v(px, py, pz));
+      // A wedge on the back, raked back to its tip.
+      const cs = [
+        c(x + half, -w, zb),
+        c(x - half, -w, zb),
+        c(x - half, w, zb),
+        c(x + half, w, zb),
+        c(x - half * 0.45, 0, zb + h),
+        c(x + half * 0.2, 0, zb + h * 0.8),
+      ];
+      const inside = c(x, 0, zb + h * 0.3);
+      for (const f of [
+        [0, 1, 4, 5],
+        [3, 5, 4, 2],
+        [1, 2, 4],
+        [0, 5, 3],
+      ])
+        faces.push(
+          face(
+            f.map((k) => cs[k] as V3),
+            inside,
+            PLATE,
+            `plate${i}`,
+          ),
+        );
+      strokes.push({
+        pts: [c(x + half * 0.92, 0, zb + 6), cs[5] as V3, cs[4] as V3],
+        width: 0.55,
+        rgb: CLAW,
+      });
+    }
+    groups.push({ kind: "plate", faces, strokes, depth: torsoGroup.depth - 1, tag: "plates" });
+  }
+
+  // Tail.
+  if (posed.tail.length > 1) {
+    const pts = posed.tail.map(W);
+    group("tail", "tail", tube(pts, b.tail, left, LIMB, "tail"));
+  }
+
+  // Legs, with claws. A foreleg the animal stands or strikes on is two parts, so it
+  // breaks at the elbow in every pose: the upper arm tapers from the shoulder to a blunt
+  // elbow that stands out behind the joint, and the forearm swells under the elbow and
+  // narrows to the wrist. Their tubes put an edge to the side, so a side view shows a lit
+  // plane and a shaded one rather than one flat slab. A leg folded under a lying body is
+  // one tube.
+  for (const limb of posed.limbs) {
+    const pts = limb.pts.map(W);
+    const tag = `${limb.hind ? "hind" : "fore"}${limb.side === 1 ? "L" : "R"}`;
+    let faces: Face[];
+    if (limb.hind || limb.folded) {
+      faces = tube(pts, limb.radii, left, LIMB, tag, 6, 0.62);
+    } else {
+      const [sh, , el, wr, paw] = pts as [V3, V3, V3, V3, V3];
+      const arm = armRadii(limb.radii);
+      const upDir = norm(sub(el, sh));
+      const foreDir = norm(sub(wr, el));
+      // The upper arm goes under the body's outline, so the shoulder's mass runs down
+      // into it; the forearm's own outline crosses it at the elbow.
+      torsoGroup.faces.push(
+        ...tube(
+          // The top starts inside the body, so the shoulder doesn't stand off its side.
+          [
+            add(sh, mul(left, -limb.side * arm.upper[0] * 0.6)),
+            lerp3(sh, el, 0.35),
+            el,
+            add(el, mul(upDir, arm.upper[2] * 0.7)),
+          ],
+          arm.upper,
+          left,
+          LIMB,
+          `${tag}-upper`,
+          6,
+          1,
+          0,
+        ),
+      );
+      faces = tube(
+        [sub(el, mul(foreDir, arm.lower[0] * 0.3)), lerp3(el, wr, 0.3), wr, paw],
+        arm.lower,
+        left,
+        LIMB,
+        tag,
+        6,
+        0.62,
+        0,
+      );
+    }
+    const toe = pts[pts.length - 1] as V3;
+    const heel = pts[pts.length - 2] as V3;
+    const along = norm(sub(toe, heel));
+    let sideways = cross(v(0, 0, 1), along);
+    sideways = len3(sideways) < 0.2 ? left : norm(sideways);
+    const rr = limb.radii[limb.radii.length - 1] as number;
+    for (let i = 0; i < limb.claws; i++) {
+      const off = limb.claws === 1 ? 0 : (i / (limb.claws - 1) - 0.5) * rr * 1.5;
+      const base = add(add(toe, mul(sideways, off)), mul(along, rr * 0.5));
+      const tip = add(add(base, mul(along, rr * 0.95)), v(0, 0, -rr * 0.7));
+      const w = mul(sideways, rr * 0.26);
+      faces.push(
+        ...wedge([sub(base, w), add(base, w), add(base, v(0, 0, rr * 0.45))], tip, CLAW, "claw"),
+      );
+    }
+    group("limb", tag, faces);
+  }
+
+  // Head: the upper head lofted from the back of the skull to the snout, the mouth,
+  // the lower jaw, teeth, nostrils and eyes.
+  const hf: Face[] = [];
+  /** The upper head's ring at a fraction along it: centre height, half height, half width. */
+  const skullAt = (u: number): [number, number, number] => {
+    const rs = SKULL_RINGS;
+    let i = 0;
+    while (i + 2 < rs.length && (rs[i + 1] as (typeof rs)[number])[0] < u) i++;
+    const a = rs[i] as (typeof rs)[number];
+    const c = rs[i + 1] as (typeof rs)[number];
+    const t = Math.min(1, Math.max(0, (u - a[0]) / (c[0] - a[0])));
+    const m = (k: 1 | 2 | 3): number => a[k] + (c[k] - a[k]) * t;
+    return [sk.z + m(1) * sk.ht, m(2) * sk.ht, m(3) * sk.wd];
+  };
+  const skullRings: V3[][] = [];
+  const skullCentres: V3[] = [];
+  for (const [i, [u, zc, hh, ww]] of SKULL_RINGS.entries()) {
+    const x = sk.x + sk.len * u;
+    const z = sk.z + sk.ht * zc;
+    const w = ww * sk.wd;
+    skullRings.push(
+      ringOffsets(w, hh * sk.ht, 8, 3).map(([y, dz]) => {
+        // The brow ring's upper corners stand out over the eyes.
+        const ridge = i === BROW_RING && dz > 0 && Math.abs(y) > w * 0.6;
+        return apply(
+          headW,
+          v(x, ridge ? y * 1.16 : y, z + (i === BROW_RING && dz > 0 ? dz * 1.05 : dz)),
+        );
+      }),
+    );
+    skullCentres.push(apply(headW, v(x, 0, z)));
+  }
+  hf.push(...loft(skullRings, skullCentres, HEAD, "skull", [true, true], true));
+  const jawX = compose(headW, pitchAbout(-spec.jaw, b.hinge));
+  const jw = b.jaw;
+  if (spec.jaw > 0.08) {
+    // The mouth's dark between the snout's underside and the jaw's top.
+    const [tz, th, tw] = skullAt(0.96);
+    const tx = sk.x + sk.len * 0.96;
+    const mouth = [
+      apply(headW, v(b.hinge[0], -sk.wd * 0.7, b.hinge[2] + 2)),
+      apply(headW, v(tx, -tw * 0.6, tz - th * 0.8)),
+      apply(headW, v(tx, tw * 0.6, tz - th * 0.8)),
+      apply(headW, v(b.hinge[0], sk.wd * 0.7, b.hinge[2] + 2)),
+      apply(jawX, v(jw.x1 - 4, jw.w1 * 0.8, jw.fz1)),
+      apply(jawX, v(jw.x1 - 4, -jw.w1 * 0.8, jw.fz1)),
+    ];
+    hf.push(
+      face(mouth, add(centre(mouth), v(0, 0, 1)), HEAD, "mouth", {
+        flat: MOUTH,
+        twoSided: true,
+        bias: 40,
+      }),
+    );
+  }
+  hf.push(...boxFaces(boxCorners(jawX, jw), HEAD, "jaw"));
+  // Teeth stand up from the jaw's two top edges: a tusk at each corner of the chin,
+  // ahead of the snout, then shorter ones back along the edge.
+  const jawHalf = (t: number): number => (jw.w0 + (jw.w1 - jw.w0) * t) * jw.taper * 0.9;
+  for (const side of [1, -1]) {
+    for (let i = 0; i < b.teeth; i++) {
+      const t = 0.96 - i * 0.12;
+      const x = jw.x0 + (jw.x1 - jw.x0) * t;
+      const hw = sk.len * (i === 0 ? 0.05 : 0.036);
+      const ht = sk.ht * (i === 0 ? 0.36 : i === 1 ? 0.25 : 0.17);
+      const y = side * jawHalf(t);
+      const z = jw.z1 + (jw.fz1 - jw.z1) * t - 0.5;
+      hf.push(
+        ...wedge(
+          [
+            apply(jawX, v(x - hw, y, z)),
+            apply(jawX, v(x + hw, y, z)),
+            apply(jawX, v(x, y * 0.8, z)),
+          ],
+          apply(jawX, v(x + hw * 0.5, y * 0.97, z + ht)),
+          TOOTH,
+          "tooth",
+        ),
+      );
+    }
+    // Three short teeth hang from the upper jaw.
+    for (const u of [0.93, 0.8, 0.67]) {
+      const [zc, hh, w] = skullAt(u);
+      const x = sk.x + sk.len * u;
+      const y = side * w * 0.78;
+      const z = zc - hh * 0.82;
+      const hw = sk.len * 0.03;
+      hf.push(
+        ...wedge(
+          [
+            apply(headW, v(x - hw, y, z)),
+            apply(headW, v(x + hw, y, z)),
+            apply(headW, v(x, y * 0.8, z)),
+          ],
+          apply(headW, v(x + hw * 0.3, y * 0.98, z - sk.ht * 0.13)),
+          TOOTH,
+          "tooth",
+        ),
+      );
+    }
+    // A nostril on top of the snout.
+    {
+      const [zc, hh, w] = skullAt(0.94);
+      const x = sk.x + sk.len * 0.94;
+      const z = zc + hh * 0.97 + 0.5;
+      const y = side * w * 0.32;
+      const n = sk.len * 0.045;
+      const pts = [
+        apply(headW, v(x - n, y - side * n * 0.3, z)),
+        apply(headW, v(x + n * 0.6, y, z)),
+        apply(headW, v(x + n * 0.3, y + side * n * 0.5, z)),
+        apply(headW, v(x - n * 0.8, y + side * n * 0.3, z)),
+      ];
+      hf.push(
+        face(pts, apply(headW, v(x, y, zc)), HEAD, "nostril", {
+          flat: MOUTH,
+          bare: true,
+          bias: -150,
+        }),
+      );
+    }
+  }
+  // A small pale eye under each brow, in a dark socket, with the brow's ledge over it.
+  // An eye is only drawn on a side of the head that faces the viewer, and then always on top
+  // of the head's other faces, so the brow can't swallow it.
+  for (const side of [1, -1]) {
+    const sideN = rotOnly(headW, v(0, side, 0));
+    if (dot(sideN, VIEW) < 0.12) continue;
+    const u = 0.47;
+    const [zc, hh, w] = skullAt(u);
+    const ex = sk.x + sk.len * u;
+    const ez = zc + hh * 0.3;
+    const e = b.eye;
+    const ey = side * (w * 0.95 + 1);
+    const at = (dx: number, dz: number, out = 0): V3 =>
+      apply(headW, v(ex + dx * e, ey + side * out * e, ez + dz * e));
+    const inside = apply(headW, v(ex, 0, ez));
+    const flatFace = (pts: V3[], rgb: number, tag: string, bias: number): Face =>
+      face(pts, inside, HEAD, tag, { flat: rgb, bare: true, bias });
+    // The socket, slanting down towards the snout.
+    hf.push(
+      flatFace(
+        [at(-1.5, 0.75), at(1.4, 0.35), at(1.0, -0.6), at(-1.1, -0.5)],
+        MOUTH,
+        "eye-socket",
+        -200,
+      ),
+    );
+    if (spec.eye) {
+      hf.push(
+        flatFace([at(-0.9, 0.3), at(0.9, 0.05), at(0.6, -0.32), at(-0.7, -0.22)], EYE, "eye", -201),
+      );
+      hf.push(
+        flatFace(
+          [at(0.05, 0.2), at(0.32, 0.14), at(0.3, -0.26), at(0.04, -0.22)],
+          MOUTH,
+          "pupil",
+          -202,
+        ),
+      );
+    }
+    // The brow's ledge: a plane over the socket that leans out, so it takes the light.
+    hf.push(
+      face(
+        [at(-1.7, 0.75, 0), at(1.5, 0.35, 0), at(1.4, 0.9, 0.45), at(-1.6, 1.35, 0.45)],
+        inside,
+        HEAD,
+        "brow",
+        { bare: true, bias: -203 },
+      ),
+    );
+  }
+  // The head is drawn over the neck unless it is clearly farther away.
+  group("head", "head", hf, -b.back * 0.3);
+
+  // Gill covers, behind the jaw's hinge on each side of the neck.
+  const [gl0, gh0] = b.gill;
+  for (const side of [1, -1] as const) {
+    const open = spec.gills === "open";
+    const len = open ? gl0 : gl0 * 0.86;
+    const ht = open ? gh0 : gh0 * 0.62;
+    const flare = open ? 0.95 : 0.36;
+    // Hinged behind the skull, so an open cover lies back along the neck with a strip of
+    // neck showing in front of it. A shut one lies just behind the skull, where it shows
+    // past the body in every rest facing.
+    const hx0 = sk.x - sk.len * (open ? 0.16 : 0.04);
+    // A shut cover lies on the neck's skin rather than inside it.
+    const hy = side * b.neck[0] * (open ? 0.95 : 1.15);
+    const hz0 = sk.z - sk.ht * 0.1;
+    const out = v(-Math.cos(flare), side * Math.sin(flare), 0);
+    const upv = v(0, 0, 1);
+    const at = (s: number, t: number): V3 =>
+      apply(headW, add(add(v(hx0, hy, hz0), mul(out, s * len)), mul(upv, t * ht)));
+    // Points on the cover by angle from its hinge (degrees, up positive) and reach (0 to 1).
+    const arc = (deg: number, r: number): [number, number] => {
+      const a = (deg * Math.PI) / 180;
+      return [Math.cos(a) * r, Math.sin(a) * r * 0.62];
+    };
+    const rim = open ? [72, 50, 28, 6, -16, -38, -60, -76] : [66, 34, 0, -34, -66];
+    const outlinePts = [[0, 0.5], ...rim.map((d) => arc(d, 1)), [0, -0.5]].map(([s, t]) =>
+      at(s as number, t as number),
+    );
+    // Which face shows: the outer one, or the inner one from across the neck.
+    const n = rotOnly(headW, mul(norm(cross(out, upv)), side));
+    const outer = dot(n, VIEW) > 0;
+    const color = spec.gills === "dead" ? GILL.dark : GILL.mid;
+    const inside = apply(headW, v(hx0, 0, hz0));
+    const faces: Face[] = [
+      face(outlinePts, inside, HEAD, `gill${side}`, { flat: color, twoSided: true }),
+    ];
+    const bare = (pts: number[][], rgb: number, tag: string): Face =>
+      face(
+        pts.map(([s, t]) => at(s as number, t as number)),
+        inside,
+        HEAD,
+        tag,
+        { flat: rgb, twoSided: true, bare: true, bias: -1 },
+      );
+    // The outer face gets the lit upper rim in the two lighter reds.
+    if (open && outer) {
+      faces.push(
+        bare(
+          [arc(74, 0.97), arc(52, 0.97), arc(30, 0.95), arc(22, 0.74), arc(46, 0.72), arc(70, 0.7)],
+          GILL.light,
+          "gill-light",
+        ),
+      );
+      faces.push(
+        bare([arc(72, 0.95), arc(54, 0.94), arc(50, 0.8), arc(68, 0.78)], GILL.top, "gill-top"),
+      );
+    }
+    // Three dark slits round the hinge, seen from either side of an open cover.
+    if (open) {
+      for (const r of [0.4, 0.6, 0.8]) {
+        const steps = [44, 18, -8, -34, -54];
+        for (let i = 0; i + 1 < steps.length; i++) {
+          const a = steps[i] as number;
+          const c = steps[i + 1] as number;
+          faces.push(
+            bare(
+              [arc(a, r + 0.03), arc(c, r + 0.03), arc(c, r - 0.03), arc(a, r - 0.03)],
+              GILL.dark,
+              "gill-slit",
+            ),
+          );
+        }
+      }
+    }
+    group("gill", `gill${side}`, faces, -b.back * 0.32);
+  }
+
+  groups.sort((a, c) => c.depth - a.depth);
+  return groups;
+}
+
+// ---------------------------------------------------------------------------
+// Painting: groups to flat convex polygons in screen pixels.
+
+/** One filled polygon, in pixels from the ground anchor. */
+export interface Paint {
+  readonly pts: readonly number[];
+  readonly rgb: number;
+  readonly alpha: number;
+  /** What it belongs to, for the tests: outline, shadow, or the face's tag. */
+  readonly tag: string;
+}
+
+type P2 = readonly [number, number];
+
+function hull(points: readonly P2[]): P2[] {
+  const pts = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (pts.length < 3) return pts;
+  const turn = (o: P2, a: P2, b: P2): number =>
+    (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: P2[] = [];
+  for (const p of pts) {
+    while (
+      lower.length >= 2 &&
+      turn(lower[lower.length - 2] as P2, lower[lower.length - 1] as P2, p) <= 0
+    )
+      lower.pop();
+    lower.push(p);
+  }
+  const upper: P2[] = [];
+  for (let i = pts.length - 1; i >= 0; i--) {
+    const p = pts[i] as P2;
+    while (
+      upper.length >= 2 &&
+      turn(upper[upper.length - 2] as P2, upper[upper.length - 1] as P2, p) <= 0
+    )
+      upper.pop();
+    upper.push(p);
+  }
+  lower.pop();
+  upper.pop();
+  return lower.concat(upper);
+}
+
+const ROUND = Array.from({ length: 8 }, (_, i) => [
+  Math.cos((i / 8) * Math.PI * 2 + Math.PI / 8),
+  Math.sin((i / 8) * Math.PI * 2 + Math.PI / 8),
+]) as P2[];
+
+/** A convex polygon grown by `w` all round. */
+function grow(poly: readonly P2[], w: number): P2[] {
+  if (w <= 0) return [...poly];
+  const out: P2[] = [];
+  for (const p of poly) for (const r of ROUND) out.push([p[0] + r[0] * w, p[1] + r[1] * w]);
+  return hull(out);
+}
+
+/** Two discs and the band between them, as one convex polygon. */
+function capsule2(a: P2, ra: number, b: P2, rb: number): P2[] {
+  const pts: P2[] = [];
+  for (const r of ROUND) {
+    pts.push([a[0] + r[0] * ra, a[1] + r[1] * ra]);
+    pts.push([b[0] + r[0] * rb, b[1] + r[1] * rb]);
+  }
+  return hull(pts);
+}
+
+const flat = (poly: readonly P2[]): number[] => poly.flatMap((p) => [p[0], p[1]]);
+
+export interface PaintOptions {
+  /** Pixels a unit. */
+  readonly k: number;
+  /** 0 at landing scale (two values a part), 1 on the deck, 2 close (flecks). */
+  readonly detail: 0 | 1 | 2;
+  /** Outline width in pixels. */
+  readonly line: number;
+}
+
+/** The paint options for a scale: a citizen this many pixels tall. */
+export function optionsFor(citizenPx: number): PaintOptions {
+  return {
+    k: citizenPx / 250,
+    detail: citizenPx < 50 ? 0 : citizenPx < 120 ? 1 : 2,
+    line: Math.max(1, citizenPx * 0.013),
+  };
+}
+
+/** Which of its ramp's values a face takes from the light. */
+function lit(f: Face, detail: 0 | 1 | 2): number {
+  if (f.flat !== undefined) return f.flat;
+  const l = dot(f.n, LIGHT);
+  if (detail === 0) return l > 0.42 ? f.ramp[2] : f.ramp[1];
+  return l > 0.6 ? f.ramp[2] : l > 0.08 ? f.ramp[1] : f.ramp[0];
+}
+
+function paintGroup(g: Group, o: PaintOptions, out: Paint[]): void {
+  const S2 = (p: V3): P2 => {
+    const [x, y] = projectUnits(p);
+    return [x * o.k, y * o.k];
+  };
+  const shown = g.faces.filter((f) => f.twoSided || dot(f.n, VIEW) > 0.0);
+  const polys = new Map<Face, P2[]>();
+  for (const f of shown) polys.set(f, hull(f.pts.map(S2)));
+  // One outline round the whole group, then the faces far to near.
+  for (const f of shown) {
+    if (f.bare) continue;
+    const p = polys.get(f) as P2[];
+    if (p.length >= 3)
+      out.push({ pts: flat(grow(p, o.line)), rgb: OUTLINE, alpha: 1, tag: "outline" });
+  }
+  const order = [...shown].sort(
+    (a, b) => depthOf(centre(b.pts)) + (b.bias ?? 0) - depthOf(centre(a.pts)) - (a.bias ?? 0),
+  );
+  const colour = new Map<Face, number>();
+  for (const f of order) {
+    const p = polys.get(f) as P2[];
+    if (p.length < 3) continue;
+    const rgb = lit(f, o.detail);
+    colour.set(f, rgb);
+    // Grown a third of a pixel so faces of one value meet without a seam.
+    out.push({ pts: flat(grow(p, f.bare ? 0 : 0.35)), rgb, alpha: 1, tag: f.tag });
+  }
+  for (const s of g.strokes) {
+    const pts = s.pts.map(S2);
+    const w = Math.max(0.6, s.width * o.line);
+    for (let i = 0; i + 1 < pts.length; i++)
+      out.push({
+        pts: flat(capsule2(pts[i] as P2, w, pts[i + 1] as P2, w)),
+        rgb: s.rgb,
+        alpha: 1,
+        tag: "plate-edge",
+      });
+  }
+  if (o.detail === 2) flecks(order, colour, polys, o, out);
+}
+
+/**
+ * Flecks of the light value close up: a short stroke inside a base-value face
+ * along the edge it shares with a light-value face, on the faces marked for it.
+ */
+function flecks(
+  faces: readonly Face[],
+  colour: Map<Face, number>,
+  polys: Map<Face, P2[]>,
+  o: PaintOptions,
+  out: Paint[],
+): void {
+  const marked = faces.filter((f) => f.flecks);
+  const byPoint = new Map<V3, Face[]>();
+  for (const f of marked) for (const p of f.pts) byPoint.set(p, [...(byPoint.get(p) ?? []), f]);
+  let n = 0;
+  for (const f of marked) {
+    const c = colour.get(f);
+    if (c !== f.ramp[1]) continue;
+    for (let i = 0; i < f.pts.length; i++) {
+      const a = f.pts[i] as V3;
+      const b = f.pts[(i + 1) % f.pts.length] as V3;
+      const other = (byPoint.get(a) ?? []).find(
+        (g) => g !== f && g.pts.includes(b) && colour.get(g) === g.ramp[2],
+      );
+      if (!other) continue;
+      n++;
+      if (n % 3 === 0) continue;
+      const poly = polys.get(f) as P2[];
+      const cx = poly.reduce((s, q) => s + q[0], 0) / poly.length;
+      const cy = poly.reduce((s, q) => s + q[1], 0) / poly.length;
+      const [ax, ay] = projectUnits(a);
+      const [bx, by] = projectUnits(b);
+      const pa: P2 = [ax * o.k, ay * o.k];
+      const pb: P2 = [bx * o.k, by * o.k];
+      const into = (q: P2, t: number): P2 => [q[0] + (cx - q[0]) * t, q[1] + (cy - q[1]) * t];
+      const t0 = n % 2 ? 0.2 : 0.35;
+      const p0 = into([pa[0] + (pb[0] - pa[0]) * t0, pa[1] + (pb[1] - pa[1]) * t0], 0.3);
+      const p1 = into(
+        [pa[0] + (pb[0] - pa[0]) * (t0 + 0.4), pa[1] + (pb[1] - pa[1]) * (t0 + 0.4)],
+        0.3,
+      );
+      const w = Math.max(0.8, o.line * 0.32);
+      out.push({ pts: flat(capsule2(p0, w, p1, w)), rgb: f.ramp[2], alpha: 1, tag: "fleck" });
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Frames
+
+export interface Frame {
+  readonly family: Family;
+  readonly pose: Pose;
+  readonly facing: Facing;
+  /** Every filled polygon, back to front, in pixels from the ground anchor at (0, 0). */
+  readonly paints: readonly Paint[];
+  /** The bounds of the drawing, pixels from the anchor: x0, y0, x1, y1. */
+  readonly box: readonly [number, number, number, number];
+  /** On a contact frame, where the jaws close, pixels from the anchor. */
+  readonly bite: readonly [number, number] | null;
+  /** The ground anchor, always (0, 0): the point that sits on the monster's foothold. */
+  readonly anchor: readonly [number, number];
+}
+
+const cache = new Map<string, Frame>();
+
+export const frameKey = (family: Family, pose: Pose, facing: Facing): string =>
+  `${family}:${pose}:${facing}`;
+
+/** Whether a family has a drawing for this pose in this facing. */
+export function hasFrame(family: Family, p: Pose, facing: Facing): boolean {
+  return isLying(p)
+    ? (LYING_FACINGS as readonly string[]).includes(facing)
+    : awakePoses(family).includes(p);
+}
+
+/** Where a contact frame's jaws close, in world units from the anchor. */
+function jawTip(posed: Posed, facing: Facing): V3 {
+  const { b } = posed;
+  const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
+  const jawX = compose(compose(yaw, posed.head), pitchAbout(-posed.spec.jaw, b.hinge));
+  return apply(jawX, v(b.jaw.x1, 0, b.jaw.fz1));
+}
+
+/** A frame of the sheet at a scale (a citizen `citizenPx` tall), or null where there is none. */
+export function monsterFrame(
+  family: Family,
+  p: Pose,
+  facing: Facing,
+  citizenPx: number,
+): Frame | null {
+  if (!hasFrame(family, p, facing)) return null;
+  const key = `${frameKey(family, p, facing)}@${citizenPx}`;
+  const hit = cache.get(key);
+  if (hit) return hit;
+  const b = BUILDS[family];
+  const posed = pose(b, p, facing);
+  const groups = build(posed, facing);
+  const o = optionsFor(citizenPx);
+  const paints: Paint[] = [];
+  // One flat ground shadow at a fixed strength, under the body and the feet.
+  const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
+  const torsoW = compose(yaw, posed.torso);
+  const ground: P2[] = [];
+  const onGround = (q: V3): void => {
+    const [x, y] = projectUnits(v(q[0], q[1], 0));
+    ground.push([x * o.k, y * o.k]);
+  };
+  for (const st of b.stations) {
+    for (const [y, z] of ringOffsets(st.w * 1.12, st.h * 1.05, 10)) {
+      const q = apply(torsoW, v(st.x, y, st.z + z));
+      if (q[2] < b.back * 1.2) onGround(q);
+    }
+  }
+  for (const limb of posed.limbs) {
+    const f = apply(yaw, limb.pts[limb.pts.length - 1] as V3);
+    if (f[2] > b.back * 0.25) continue;
+    const r = (limb.radii[limb.radii.length - 1] as number) * 1.7;
+    for (const q of ROUND) onGround(v(f[0] + q[0] * r, f[1] + q[1] * r, 0));
+  }
+  paints.push({ pts: flat(hull(ground)), rgb: SHADOW, alpha: SHADOW_ALPHA, tag: "shadow" });
+  for (const g of groups) paintGroup(g, o, paints);
+
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const pt of paints) {
+    for (let i = 0; i < pt.pts.length; i += 2) {
+      const x = pt.pts[i] as number;
+      const y = pt.pts[i + 1] as number;
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+    }
+  }
+  let bite: [number, number] | null = null;
+  if (p === "contact") {
+    const [x, y] = projectUnits(jawTip(posed, facing));
+    bite = [x * o.k, y * o.k];
+  }
+  const frame: Frame = {
+    family,
+    pose: p,
+    facing,
+    paints,
+    box: [x0, y0, x1, y1],
+    bite,
+    anchor: [0, 0],
+  };
+  cache.set(key, frame);
+  return frame;
+}
+
+/** The narrowest a limb is drawn at a scale, in pixels across its fill, for the tests. */
+export function limbWidthPx(family: Family, citizenPx: number): number {
+  const b = BUILDS[family];
+  const k = citizenPx / 250;
+  const arm = armRadii(b.fore.r);
+  const least = Math.min(...arm.upper, ...arm.lower.slice(0, 3), ...b.hind.r.slice(0, 4));
+  // A six-sided tube is at least cos(30 degrees) of its diameter across.
+  return 2 * least * Math.cos(Math.PI / 6) * k;
+}
+
+/** The torso's forward direction in the ground plane for a pose and facing, as (east, north). */
+export function forwardOf(family: Family, p: Pose, facing: Facing): readonly [number, number] {
+  const posed = pose(BUILDS[family], p, facing);
+  const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
+  const f = rotOnly(compose(yaw, posed.torso), v(1, 0, 0));
+  return [f[0], f[1]];
+}
+
+/** The torso's middle over the ground for a pose and facing, units (east, north, up). */
+export function torsoCentre(family: Family, p: Pose, facing: Facing): V3 {
+  const b = BUILDS[family];
+  const posed = pose(b, p, facing);
+  const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
+  const torsoW = compose(yaw, posed.torso);
+  return centre(b.stations.map((s) => apply(torsoW, v(s.x, 0, s.z))));
+}
+
+/** A posed frame's joints in world units (east, north, up), for the tests. */
+export function jointsOf(
+  family: Family,
+  p: Pose,
+  facing: Facing,
+): {
+  shoulders: V3[];
+  elbows: V3[];
+  wrists: V3[];
+  hindFeet: V3[];
+  skull: V3;
+} {
+  const b = BUILDS[family];
+  const posed = pose(b, p, facing);
+  const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
+  const W = (q: V3): V3 => apply(yaw, q);
+  const fore = posed.limbs.filter((l) => !l.hind);
+  const hind = posed.limbs.filter((l) => l.hind);
+  return {
+    shoulders: fore.map((l) => W(l.pts[0] as V3)),
+    elbows: fore.map((l) => W(l.pts[2] as V3)),
+    wrists: fore.map((l) => W(l.pts[3] as V3)),
+    hindFeet: hind.map((l) => W(l.pts[4] as V3)),
+    skull: W(apply(posed.head, craniumMid(b))),
+  };
+}
+
+/** The angle at a joint between the parts either side of it, degrees: 180 is a straight post. */
+export function jointAngle(a: V3, joint: V3, c: V3): number {
+  const u = norm(sub(a, joint));
+  const w = norm(sub(c, joint));
+  return (Math.acos(Math.max(-1, Math.min(1, dot(u, w)))) * 180) / Math.PI;
+}
+
+/** A contact frame's jaw tip in world units, for checking it leads the body along the facing. */
+export function jawTipWorld(family: Family, facing: Facing): V3 {
+  return jawTip(pose(BUILDS[family], "contact", facing), facing);
+}
