@@ -39,8 +39,8 @@ the den's and of the post it comes up at ([slice.md](slice.md), section 1).
   for fodder, 3 for pack, 12 for a brute, 40 for an elite and `300 + 7*M` for
   a boss.
 - A monster's blow is a share of `hp(M) * (100 + M)/100`, where `hp` is the
-  citizen's hitpoints formula above taken at the monster's level: 1% for fodder, 4%
-  for pack, 25% for a brute, 40% for an elite, and never less than 1. Boss
+  citizen's hitpoints formula above taken at the monster's level: 1% for fodder, 1.6%
+  for pack, 10% for a brute, 16% for an elite, and never less than 1. Boss
   blows are set per boss.
 
 The monster formulas include the gear factors. Without them a geared citizen
@@ -49,19 +49,20 @@ out would show nothing.
 
 | Level | Base blow | Hitpoints | Blow with ordinary gear | Fodder hp / hit | Pack hp / hit | Brute hp / hit | Elite hp |
 | ----: | --------: | --------: | ----------------------: | --------------- | ------------- | -------------- | -------: |
-|     5 |        12 |        95 |                      13 | 13 / 1          | 39 / 3        | 158 / 24       |      528 |
-|    18 |        40 |       284 |                      54 | 54 / 3          | 163 / 13      | 652 / 83       |    2,176 |
-|    38 |       116 |       708 |                     204 | 204 / 9         | 612 / 39      | 2,449 / 244    |    8,166 |
-|    58 |       232 |     1,292 |                     501 | 501 / 20        | 1,503 / 81    | 6,013 / 510    |   20,044 |
-|    78 |       388 |     2,036 |                     993 | 993 / 36        | 2,979 / 144   | 11,919 / 906   |   39,731 |
-|    95 |       552 |     2,795 |                   1,600 | 1,600 / 54      | 4,802 / 218   | 19,209 / 1,362 |   64,032 |
+|     5 |        12 |        95 |                      13 | 13 / 1          | 39 / 1        | 158 / 9        |      528 |
+|    18 |        40 |       284 |                      54 | 54 / 3          | 163 / 5       | 652 / 33       |    2,176 |
+|    38 |       116 |       708 |                     204 | 204 / 9         | 612 / 15      | 2,449 / 97     |    8,166 |
+|    58 |       232 |     1,292 |                     501 | 501 / 20        | 1,503 / 32    | 6,013 / 204    |   20,044 |
+|    78 |       388 |     2,036 |                     993 | 993 / 36        | 2,979 / 57    | 11,919 / 362   |   39,731 |
+|    95 |       552 |     2,795 |                   1,600 | 1,600 / 54      | 4,802 / 87    | 19,209 / 545   |   64,032 |
 
 Against monsters 20 levels over its own, a citizen of level 15 or more in
 ordinary gear needs 2 to 5 blows for a fodder monster, and a brute's hit
-takes 38% to 83% of what it can stand. Below level 15 the gap is wider: a
-level-5 citizen needs 8 blows for a level-25 fodder monster and is downed by
-one hit from a brute there. At 40 levels over, one or two brute hits put
-anyone down. That gap is what the ground levels of a landing are made of. Content allows a
+takes 28% to 36% of what it can stand, so the third or fourth puts it down.
+Below level 15 the gap is wider: a level-5 citizen needs 8 blows for a
+level-25 fodder monster and is downed by two hits from a brute there. At 40
+levels over, one to three brute hits put anyone down. Decision 0065 has
+why the pack, brute and elite shares are where they are. That gap is what the ground levels of a landing are made of. Content allows a
 monster 4,000,000 hitpoints, and everything stays inside 32 bits.
 
 ### 2.2 Time

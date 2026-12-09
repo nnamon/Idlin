@@ -1527,15 +1527,17 @@ The viewer's tests for these:
 
 ### A blow
 
-A blade's blow is 2 ticks of wind-up and 3 of recovery
-([slice.md](slice.md), section 3.1). Tick 0 is the tick it lands.
+A blade's blow is 2 ticks of wind-up and 2 of recovery
+([slice.md](slice.md), section 3.1). Tick 0 is the tick it lands. The
+recovery is ticks 0 and +1, so +2 is the next blow's `coil` when it swings
+again.
 
 | Tick      | Frames at 60 | The citizen                                                                   | The target                                                                                                       | Ink                                                            |
 | --------- | -----------: | ----------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
 | -2 and -1 |           12 | `coil`: spine back 15 degrees or more, blade raised overhead                  | as it was                                                                                                        | none                                                           |
 | 0         |            6 | `contact`: at full reach, the blade not drawn, since the stroke stands for it | its hit drawing, in its own ink and wash: the spine bent away from the blow and at least two feet off their line | the stroke whole, hatching across the target, drops in the air |
 | +1        |            6 | `follow`: arm low past the target, hem and crest a drawing behind the body    | recoiled, or a tile back with a skid line if it was knocked                                                      | the stroke broken into 3 to 5 drops, the thrown drops landed   |
-| +2        |            6 | `guard`                                                                       | its stance                                                                                                       | the hatching gone, the drops are blots                         |
+| +2        |            6 | `guard`, or the next blow's `coil`                                            | its stance                                                                                                       | the hatching gone, the drops are blots                         |
 
 - **The hold on the contact drawing is the hit-stop.** It is 1 tick, 2
   ticks (12 frames) for a crit or a kill of anything bigger than fodder,
@@ -1544,20 +1546,19 @@ A blade's blow is 2 ticks of wind-up and 3 of recovery
 - **A hold never costs the follow-through.** The recovery's ticks are
   given out in this order: one to `contact`, one to `follow`, then the rest
   of the hold, and what is left to `guard`. On screen they run `contact`
-  for its hold, `follow`, then `guard`. So a blade (2 and 3) is `contact`,
-  `follow`, `guard`, and its crit is `contact`, `contact`, `follow`. A
-  blade at Arms 30 (2 and 2) is `contact` and `follow` whatever it lands,
-  and its crit holds for 1 tick. Only a recovery of 1 tick has no `follow`,
+  for its hold, `follow`, then `guard`. So a blade (2 and 2) is `contact` and
+  `follow` whatever it lands, and its crit holds for 1 tick. A blade at
+  Arms 30 (2 and 1) is `contact` alone. Only a recovery of 1 tick has no `follow`,
   and the next blow's coil comes straight after `contact`. Going from
   `contact`, the widest drawing of the blow, straight to `guard`, the
   narrowest, reads as a jump.
 - A kill's drawings (section 10) run on their own count, whatever the
   recovery of the blow that made it.
 - The anticipation is held for as long as the wind-up is. A blade at Arms
-  60, with a wind-up of 1 tick, coils for 1. A maul (5 and 5) lifts for 2
-  ticks, holds at the top for 3, holds contact for 2 on every blow, follows
-  through for 1 and stands for 2. A shorter wind-up comes off its lift
-  first, and a shorter recovery off its stand. A spear (3 and 3) is drawn
+  60, with a wind-up of 1 tick, coils for 1. A maul (4 and 4) lifts for 1
+  tick, holds at the top for 3, holds contact for 2 on every blow, follows
+  through for 1 and stands for 1. A shorter wind-up comes off its lift
+  first, and a shorter recovery off its stand. A spear (2 and 2) is drawn
   back for its wind-up and thrusts, and its stroke is a straight line as
   long as its reach.
 - A blade's blows alternate forehand and backhand, so two running never

@@ -5,8 +5,9 @@ Date: 2026-12-09. Decided on #820, open to veto. With melee at reach 1
 cutting monster blows. On top of the retune the long home-ahead sweep
 missed 20 landings and 25 citizens, against ceilings that sum to 1 and 1.
 These rules come from traced misses, each fixed at the tick where it went
-wrong. Without the retune the sweep now misses none. With it, it misses one,
-and that one is the landing's fault (below).
+wrong. With these rules the sweep misses none, with the retune or without
+it, once the landing lays no packs where the way home crosses the
+sighting's band (#832).
 
 | Decision                                                                                                                                                                                                                                                                                                                        | Rejected                                                                       | Why                                                                                                                                                                                                                                               |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -41,12 +42,11 @@ rows marked #794 were measured there, on 33 landings and an older `main`):
 | Rounds 2 and 3 (from #794) | 2, 3 (#794)        | 1, 2 (#794)        |
 | All the rules              | 0, 0               | 0, 0               |
 
-The one miss left with the retune is spoonfedsam on city 1 small, seed 90.
-It is fighting at (0,-25) when the front is sighted, and at that tick its
-tile is already cut off from home: the pocket's only way out runs along
-the band the black takes at the sighting. Nothing it does after the
-sighting can get it home, so it counts as the landing's fault. #830 asks
-the generator not to lay packs in such pockets.
+The one miss with the retune in the first table, before #832, was
+spoonfedsam on city 1 small, seed 90, in a pocket whose only way out runs
+along the band the black takes at the sighting. #832 lays no packs there,
+and with it and the retune the full sweep misses 0 landings and 0
+citizens. Every `home-ahead-*.test.ts` file has a ceiling of none.
 
 The `home-ahead-2s.test.ts` ceiling of one landing and one citizen
 (Huckleberry_H, 0065) is back to none.

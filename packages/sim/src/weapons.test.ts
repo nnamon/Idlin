@@ -302,29 +302,48 @@ describe("the blow shapes", () => {
   });
 });
 
+describe("one target", () => {
+  it("takes more from a spear than from a blade or a maul in the same time", () => {
+    // The post can't be knocked back, with another behind it. A spear's 120%
+    // every 4 ticks is 30 hundredths of a blow a tick at Arms 1, against a
+    // maul's 27.5 (220% every 8) and a blade's 25 (100% every 4) (decision 0065).
+    const dealt = (weapon: Family): number => {
+      const world = armed(weapon, "east");
+      const post = plant(world, 17, 13);
+      plant(world, 18, 13);
+      return run(world, 300)
+        .filter((e) => e.type === "hit" && e.target === post.id)
+        .reduce((sum, e) => sum + (e.type === "hit" ? e.damage : 0), 0);
+    };
+    const [blade, maul, spear] = [dealt("blade"), dealt("maul"), dealt("spear")];
+    expect(spear, JSON.stringify({ blade, maul, spear })).toBeGreaterThan(maul);
+    expect(maul, JSON.stringify({ blade, maul, spear })).toBeGreaterThan(blade);
+  });
+});
+
 describe("blow times", () => {
   it("are slice.md's at Arms 1, a tick off the recovery at 30 and one off the wind-up at 60", () => {
     const at = (arms: number) => FAMILIES.map((f) => [f, blowTimes(f, arms)]);
     const times = (w: number, r: number) => ({ windup: w, recovery: r, carry: 0 });
     expect(Object.fromEntries(at(1))).toEqual({
-      blade: times(2, 3),
-      maul: times(5, 5),
-      spear: times(3, 3),
+      blade: times(2, 2),
+      maul: times(4, 4),
+      spear: times(2, 2),
       bow: times(3, 2),
     });
-    expect(blowTimes("maul", 29)).toEqual(times(5, 5));
-    expect(blowTimes("maul", 30)).toEqual(times(5, 4));
-    expect(blowTimes("maul", 59)).toEqual(times(5, 4));
-    expect(blowTimes("maul", 60)).toEqual(times(4, 4));
-    expect(blowTimes("blade", 99)).toEqual(times(1, 2));
+    expect(blowTimes("maul", 29)).toEqual(times(4, 4));
+    expect(blowTimes("maul", 30)).toEqual(times(4, 3));
+    expect(blowTimes("maul", 59)).toEqual(times(4, 3));
+    expect(blowTimes("maul", 60)).toEqual(times(3, 3));
+    expect(blowTimes("blade", 99)).toEqual(times(1, 1));
   });
 
   it("take a faster line's share off both, and carry what is under a tick into the next blow", () => {
-    // 10% off a blade's 2 + 3 is 180 + 270 hundredths. The first blow is 1 + 3
-    // with 50 left over; the next starts from those 50 and is 2 + 3.
-    expect(blowTimes("blade", 1, 1_000)).toEqual({ windup: 1, recovery: 3, carry: 50 });
-    expect(blowTimes("blade", 1, 1_000, 50)).toEqual({ windup: 2, recovery: 3, carry: 0 });
-    // So ten blows take 45 ticks, where rounding each down would make them 40.
+    // 10% off a blade's 2 + 2 is 180 + 180 hundredths. The first blow is 1 + 2
+    // with 60 left over; the next starts from those 60 and is 2 + 2, with 20.
+    expect(blowTimes("blade", 1, 1_000)).toEqual({ windup: 1, recovery: 2, carry: 60 });
+    expect(blowTimes("blade", 1, 1_000, 60)).toEqual({ windup: 2, recovery: 2, carry: 20 });
+    // So ten blows take 36 ticks, where rounding each down would make them 20.
     let carry = 0;
     let ticks = 0;
     for (let i = 0; i < 10; i++) {
@@ -332,8 +351,8 @@ describe("blow times", () => {
       ticks += t.windup + t.recovery;
       carry = t.carry;
     }
-    expect([ticks, carry]).toEqual([45, 0]);
-    // One percent counts: 1% off a maul is 990 hundredths a blow, so a tick is gone by the tenth.
+    expect([ticks, carry]).toEqual([36, 0]);
+    // One percent counts: 1% off a maul is 792 hundredths a blow, so a tick is gone by the tenth.
     carry = 0;
     ticks = 0;
     for (let i = 0; i < 10; i++) {
@@ -341,7 +360,7 @@ describe("blow times", () => {
       ticks += t.windup + t.recovery;
       carry = t.carry;
     }
-    expect([ticks, carry]).toEqual([99, 0]);
+    expect([ticks, carry]).toEqual([79, 20]);
   });
 
   it("no blow is shorter than 2 ticks, and no wind-up shorter than 1", () => {
@@ -539,12 +558,14 @@ describe("knockback", () => {
     let log = run(world, 1);
     expect(log.some((e) => e.type === "attack" && e.actor === brute.id)).toBe(true);
     expect(world.marks.filter((m) => m.by === brute.id)).toEqual([{ x: 16, y: 13, by: brute.id }]);
-    // The brute's wind-up (2, from tick 2) and the spear's (3, from tick 1) end
-    // in tick 4. Blows of one tick all land before anyone is pushed, so the
-    // brute's lands on Ash too, and then the spear pushes the brute a tile east.
-    log = run(world, 2);
+    // The spear's wind-up (2, from tick 1) ends in tick 3 and pushes the brute
+    // a tile east, a tick before the brute's (2, from tick 2) ends. Its blow
+    // goes with it and lands on the empty tile it stood on, short of Ash.
+    log = run(world, 1);
     expect(log.find((e) => e.type === "knock")).toMatchObject({ actor: brute.id, x: 18 });
-    expect(log.some((e) => e.type === "hit" && e.actor === brute.id)).toBe(true);
+    log = run(world, 1);
+    expect(log.find((e) => e.type === "miss" && e.actor === brute.id)).toMatchObject({ x: 17 });
+    expect(log.some((e) => e.type === "hit" && e.actor === brute.id)).toBe(false);
   });
 
   it("a body pushed by one blow is still hit by another that lands in the same tick", () => {
@@ -572,8 +593,8 @@ describe("knockback", () => {
     const world = createWorld(MAP, 1, PROGRAMS, kinds);
     step(world, [spawn("Ash", "east", ASH, "spear")]);
     const brute = plant(world, 17, 13, "brute", "biter");
-    // The brute starts its wind-up in tick 2; the spear lands in tick 4.
-    run(world, 2);
+    // The brute starts its wind-up in tick 2; the spear lands in tick 3.
+    run(world, 1);
     expect(brute.windup).toBeGreaterThan(0);
     expect(world.marks.filter((m) => m.by === brute.id)).toEqual([{ x: 16, y: 13, by: brute.id }]);
     run(world, 1);
@@ -756,8 +777,8 @@ describe("weapons in the world's state", () => {
       ],
       ["arrows that are not a list", (s) => Object.assign(s, { arrows: { 0: arrowOf(s) } })],
       [
-        "a blade's wind-up longer than a blade's",
-        (s) => Object.assign(actorOf(s, 1), { windup: 3 }),
+        "a blade's wind-up longer than a blade's begun chilled",
+        (s) => Object.assign(actorOf(s, 1), { windup: 4, recover: 0 }),
       ],
     ];
     // Each forged state gets the hash it would need, so it is readState that
@@ -789,6 +810,53 @@ describe("weapons in the world's state", () => {
     ).toBe(hashWorld(busy()));
     for (const [what, change] of forged) {
       expect(() => restore(forge(change), MAP, PROGRAMS, KINDS), what).toThrow(SnapshotError);
+    }
+  });
+
+  it("a save from before #794 holding a chilled blow at the old times restores", () => {
+    const world = createWorld(MAP, 4, PROGRAMS, KINDS);
+    step(world, [
+      spawn("Ash", "stander", { x: 18, y: 11 }, "blade"),
+      spawn("Bryn", "stander", { x: 18, y: 13 }, "spear"),
+      spawn("Cai", "stander", { x: 20, y: 11 }, "maul"),
+    ]);
+    run(world, 3);
+    expect(world.actors.map((a) => a.weapon)).toEqual(["blade", "spear", "maul"]);
+    const text = snapshot(world);
+    // The first tick of a chilled blow at the old Arms 1 times, each a tick
+    // past what the times since #794 allow.
+    const before794: [string, number, Record<string, number>][] = [
+      ["a blade's recovery", 0, { windup: 0, recover: 4 }],
+      ["a spear's wind-up", 1, { windup: 4, recover: 0 }],
+      ["a spear's recovery", 1, { windup: 0, recover: 4 }],
+      ["a maul's wind-up", 2, { windup: 7, recover: 0 }],
+      ["a maul's recovery", 2, { windup: 0, recover: 7 }],
+    ];
+    for (const [what, i, fields] of before794) {
+      const data = JSON.parse(text);
+      const actor = actorOf(data.state, i);
+      Object.assign(actor, fields, { status: { ...(actor.status as object), chill: 5 } });
+      // A blow in its wind-up has marked the tiles it will strike.
+      if (fields.windup) {
+        const { x, y, id, weapon, aim } = actor as {
+          x: number;
+          y: number;
+          id: number;
+          weapon: Family;
+          aim: number;
+        };
+        data.state.marks = blowShape(weapon, aim)
+          .map((p) => ({ x: x + p.x, y: y + p.y, by: id }))
+          .filter((m) => isWalkable(MAP, m.x, m.y));
+        expect(data.state.marks.length, what).toBeGreaterThan(0);
+      }
+      data.hash = hashStateAs(data.state as World, {
+        map: data.map,
+        programs: data.programs,
+        kinds: data.kinds,
+      });
+      const resumed = restore(JSON.stringify(data), MAP, PROGRAMS, KINDS);
+      expect(resumed.actors[i], what).toMatchObject(fields);
     }
   });
 

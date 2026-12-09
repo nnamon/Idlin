@@ -1658,9 +1658,9 @@ from item level 1, 20 and 45:
 
 | Family | Blow                                                      | Wind-up + recovery |  Hit | Knockback |
 | ------ | --------------------------------------------------------- | ------------------ | ---: | --------- |
-| Blade  | an arc: the three tiles facing it                         | 2 + 3 ticks        | 100% | a quarter |
-| Maul   | a half ring: the three tiles facing it and the two beside | 5 + 5              | 220% | two tiles |
-| Spear  | a thrust at the one tile it faces                         | 3 + 3              | 120% | one tile  |
+| Blade  | an arc: the three tiles facing it                         | 2 + 2 ticks        | 100% | a quarter |
+| Maul   | a half ring: the three tiles facing it and the two beside | 4 + 4              | 220% | two tiles |
+| Spear  | a thrust at the one tile it faces                         | 2 + 2              | 120% | one tile  |
 | Bow    | an arrow, nine tiles, stops in the first thing            | 3 + 2              | 100% | a quarter |
 
 The times are for Arms 1. A tick comes off the recovery at Arms 30 and one
@@ -2341,8 +2341,8 @@ does a fifth of that part each second, and never jumps between citizens.
 - **Life** is from the Hitpoints level, plus "+N life". Hitpoints gets the
   same experience from a kill as Arms does.
 - **Armour** is on the coat. It takes most off small hits and little off
-  big ones: at armour 72, a level-27 pack monster's 23 becomes 15 and a
-  brute's 144 becomes 131. Brutes and elites have armour of four times
+  big ones: at armour 72, a level-27 pack monster's 9 becomes 4 and a
+  brute's 57 becomes 46. Brutes and elites have armour of four times
   their level and fodder and pack monsters none, so against a level-27 brute
   a blade's blows lose 16% and a maul's 8%.
 - **Resistance** to each element is capped at 75%.
@@ -2350,18 +2350,18 @@ does a fifth of that part each second, and never jumps between citizens.
   lands and a program steps out of it or does not.
 
 **Monsters and elements.** A landing's monsters do half their damage as its
-element and resist that element by 40%. A level-27 brute's 144 on an ash
-waste is 72 physical and 72 fire. `goofguy`, with armour 72 and 455 life:
+element and resist that element by 40%. A level-27 brute's 57 on an ash
+waste is 29 physical and 28 fire. `goofguy`, with armour 72 and 455 life:
 
-| Fire resistance                  | Takes         | Burns        |
-| -------------------------------- | ------------- | ------------ |
-| none                             | 60 + 72 = 132 | yes          |
-| 18%, the coat on the card        | 60 + 60 = 120 | yes          |
-| 38%, with a second T4 on a charm | 60 + 45 = 105 | yes          |
-| 75%, the cap                     | 60 + 18 = 78  | no: under 22 |
+| Fire resistance                  | Takes        | Burns        |
+| -------------------------------- | ------------ | ------------ |
+| none                             | 20 + 28 = 48 | yes          |
+| 18%, the coat on the card        | 20 + 23 = 43 | yes          |
+| 38%, with a second T4 on a charm | 20 + 18 = 38 | no: under 22 |
+| 75%, the cap                     | 20 + 7 = 27  | no           |
 
-On an All fire landing (section 9) the same hit is 144 of fire: all of it
-with no resistance, 36 at the cap, and armour does nothing. So a landing's
+On an All fire landing (section 9) the same hit is 57 of fire: all of it
+with no resistance, 15 at the cap, and armour does nothing. So a landing's
 element matters most to what a citizen takes. On the attack it matters less: an element
 is about a tenth of a hit until a citizen stacks it, so a fire blade on an
 ash waste loses a few percent and its burns. That is what the three kits are
@@ -2572,28 +2572,28 @@ each landing: 6, 23 and 58. With the siege fought as 3.2 has it they are 6,
 On the second city's level-23 medium landing, 160 by 90, where the hour-100 citizen is the strongest
 aboard, so the far level is 68. Fodder in ring 1's first pocket, level 7,
 has 17 hitpoints, and at 17 it has 49. In ring 2 a fodder monster has 80, a
-pack monster 240, and a brute 963 and a hit of 115. In ring 3's first
+pack monster 240, and a brute 963 and a hit of 46. In ring 3's first
 pocket, at 32, a fodder monster has 145 and a pack monster 437. At level 58
 a fodder monster has 501, a pack monster 1,503, and a brute 6,013 and a hit
-of 510; at 59, 521, 1,563 and a hit of 527.
+of 204; at 59, 521, 1,563 and a hit of 210.
 On the far ground, level 68, a fodder monster has 719, a pack monster
-2,159, and a brute 8,637 and a hit of 690.
+2,159, and a brute 8,637 and a hit of 276.
 
-|                | Hour 1                                               | Hour 10                                                                    | Hour 100                                                                                 |
-| -------------- | ---------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
-| Arms, life     | 6, 107                                               | 23, 375                                                                    | 58, 1,292                                                                                |
-| Wears          | the rare blade of its first den, item level 12       | three rares, T4 and T5 lines                                               | rares with T2 lines, a unique, a fifth line from an Add                                  |
-| A blow         | about 20 (13 with the blade it joined with)          | 85: 55 and 10 from the blade, +10 physical, +14%                           | about 501 by plan.md's gear factor, every 0.4 s to the hour-10 citizen's 0.5             |
-| Its share      | 6.67 packs: 40 fodder, 10 pack, 4 brutes             | 7.67 packs: 46 fodder, 11.5 pack, 4.6 brutes                               | 19.33 packs: 116 fodder, 29 pack, 11.6 brutes                                            |
-| Works          | ring 1's pockets at 7, 12 and 17                     | ring 2 at 23, and ring 3's first pocket at 32                              | ring 3's pockets at 59 and 68, until the horde takes them                                |
-| Fodder there   | 1 blow at 7, 3 at 17                                 | 1 blow at 23, 2 at 32                                                      | 2 blows at 59 and 68, or one swing of a maul                                             |
-| A pack monster | 3 blows at 7, 5 at 12                                | 3 blows at 23, 6 at 32                                                     | 4 blows at 59, 5 at 68                                                                   |
-| A brute's hit  | 31, over a quarter of its life                       | 115, or 103 through armour 72: over a quarter                              | 527 at 59 and 690 at 68: 41% and 53% of its bare life                                    |
-| Ring 2         | fodder 4 blows, a brute's hit a down; it keeps out   | its ground                                                                 | walks through it; what stands there does not go for it                                   |
-| Its drops      | item level 7 to 17: T6 and T5 lines                  | item level 23 to 33: T4 at best                                            | item level 58 to 68, and 68 from its den's elite and the far chest: T1 lines only at 65+ |
-| A rare, a T1   | a rare in 32 minutes                                 | a rare in 20 minutes                                                       | a rare in 12 minutes; one with a T1 line in 10.5 hours from drops, 2 at the bench        |
-| The siege adds | 6 monsters at shield 1                               | 11 monsters at shield 3, a twentieth more rares                            | 33 monsters at shield 8, a ninth more rares                                              |
-| On screen      | a swarm just past the yard, then the next pocket out | swarms cut down across ring 2, a den fight, the bundle full once a landing | alone in the deep pockets with a brute pack on it, a brass helm, the unique's effect     |
+|                | Hour 1                                                | Hour 10                                                                    | Hour 100                                                                                 |
+| -------------- | ----------------------------------------------------- | -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| Arms, life     | 6, 107                                                | 23, 375                                                                    | 58, 1,292                                                                                |
+| Wears          | the rare blade of its first den, item level 12        | three rares, T4 and T5 lines                                               | rares with T2 lines, a unique, a fifth line from an Add                                  |
+| A blow         | about 20 (13 with the blade it joined with)           | 85: 55 and 10 from the blade, +10 physical, +14%                           | about 501 by plan.md's gear factor, every 0.4 s to the hour-10 citizen's 0.5             |
+| Its share      | 6.67 packs: 40 fodder, 10 pack, 4 brutes              | 7.67 packs: 46 fodder, 11.5 pack, 4.6 brutes                               | 19.33 packs: 116 fodder, 29 pack, 11.6 brutes                                            |
+| Works          | ring 1's pockets at 7, 12 and 17                      | ring 2 at 23, and ring 3's first pocket at 32                              | ring 3's pockets at 59 and 68, until the horde takes them                                |
+| Fodder there   | 1 blow at 7, 3 at 17                                  | 1 blow at 23, 2 at 32                                                      | 2 blows at 59 and 68, or one swing of a maul                                             |
+| A pack monster | 3 blows at 7, 5 at 12                                 | 3 blows at 23, 6 at 32                                                     | 4 blows at 59, 5 at 68                                                                   |
+| A brute's hit  | 12, a ninth of its life                               | 46, or 36 through armour 72: about a tenth                                 | 210 at 59 and 276 at 68: 16% and 21% of its bare life                                    |
+| Ring 2         | fodder 4 blows, three brute hits a down; it keeps out | its ground                                                                 | walks through it; what stands there does not go for it                                   |
+| Its drops      | item level 7 to 17: T6 and T5 lines                   | item level 23 to 33: T4 at best                                            | item level 58 to 68, and 68 from its den's elite and the far chest: T1 lines only at 65+ |
+| A rare, a T1   | a rare in 32 minutes                                  | a rare in 20 minutes                                                       | a rare in 12 minutes; one with a T1 line in 10.5 hours from drops, 2 at the bench        |
+| The siege adds | 6 monsters at shield 1                                | 11 monsters at shield 3, a twentieth more rares                            | 33 monsters at shield 8, a ninth more rares                                              |
+| On screen      | a swarm just past the yard, then the next pocket out  | swarms cut down across ring 2, a den fight, the bundle full once a landing | alone in the deep pockets with a brute pack on it, a brass helm, the unique's effect     |
 
 The headgear is the level, the body is the coat and the weapon's silhouette
 is the base, so the three can be told apart standing still. The hour-10 citizen's blade is a

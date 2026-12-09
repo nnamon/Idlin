@@ -115,8 +115,10 @@ describe("a tick at scale", () => {
     // Equipped loot (#688) adds the three slot fields to the hash. Hashed
     // without them it is a2ecb86b2c0b4a5e still. It was dea3f9ab660b07ee
     // until melee blows reached only the tiles beside the one who swings
-    // (#760), which changes which tiles the camp's blows land on.
-    expect(hashWorld(world)).toBe("14dce6bdb17d6fb4");
+    // (#760), which changes which tiles the camp's blows land on, and
+    // 14dce6bdb17d6fb4 until melee blows were made quicker for fights side by
+    // side (#794), which changes when the camp's blows land.
+    expect(hashWorld(world)).toBe("fd12bc1b8517c2fe");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every
@@ -140,12 +142,14 @@ describe("a tick at scale", () => {
     // there were 3,450 and 2,539): field tiles up 11%, search tiles up 3.5%
     // and fields up 2%. With melee reaching only the tiles beside (#760)
     // residents walk up beside what they strike: field tiles up 6%, search
-    // tiles up 13% and the bodies the grid is asked about up 10%.
+    // tiles up 13% and the bodies the grid is asked about up 10%. With
+    // quicker melee blows (#794) field tiles and fields are up 1%, search
+    // tiles down 7% and the bodies asked about down 5%.
     expect(workOf(world)).toEqual({
-      fieldTiles: 1_003_864,
-      fields: 3_623,
-      searchTiles: 161_232,
-      actors: 1_534_092,
+      fieldTiles: 1_014_671,
+      fields: 3_664,
+      searchTiles: 150_515,
+      actors: 1_461_044,
     });
   });
 

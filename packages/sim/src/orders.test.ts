@@ -6,6 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { adopt } from "./adopt.ts";
+import { SIGHTING } from "./cycle.ts";
 import { GATHER_TICKS } from "./gather.ts";
 import { parseMap, place, placeConstants } from "./map.ts";
 import {
@@ -204,12 +205,15 @@ describe("params from chat", () => {
     };
     const early = home("240");
     const late = home("0");
-    // 240 seconds turns back at the sighting, which `lift_eta` reads as 1,950
-    // ticks before the lift could be; 0 cuts it to the walk home. The two are
-    // some 1,900 ticks apart, less the walks. The last tick out is counted, not
-    // the ticks out, which the rests after a down take from too.
+    // From the sighting `way_home` counts against when the black cuts the way
+    // home off, not against the lift. 240 seconds is more than that leaves, so
+    // the citizen turns back at the sighting and is home within its walk; 0
+    // keeps it out until the black is about to cut its way off, some 1,000 to
+    // 1,500 ticks later. The last tick out is counted, not the ticks out, which
+    // the rests after a down take from too.
     expect(early).toBeGreaterThan(0);
-    expect(late - early).toBeGreaterThan(1200);
+    expect(early).toBeLessThan(SIGHTING + 400);
+    expect(late - early).toBeGreaterThan(1000);
   });
 });
 

@@ -330,9 +330,9 @@ give it another family.
 
 | Weapon  | Tiles it strikes                                          | Wind-up + recovery | Hit  | Knockback | `weapon_reach` |
 | ------- | --------------------------------------------------------- | ------------------ | ---- | --------- | -------------- |
-| `blade` | an arc: the three tiles facing it                         | 2 + 3 ticks        | 100% | a quarter | 1              |
-| `maul`  | a half ring: the three tiles facing it and the two beside | 5 + 5              | 220% | two tiles | 1              |
-| `spear` | the one tile it faces                                     | 3 + 3              | 120% | one tile  | 1              |
+| `blade` | an arc: the three tiles facing it                         | 2 + 2 ticks        | 100% | a quarter | 1              |
+| `maul`  | a half ring: the three tiles facing it and the two beside | 4 + 4              | 220% | two tiles | 1              |
+| `spear` | the one tile it faces                                     | 2 + 2              | 120% | one tile  | 1              |
 | `bow`   | an arrow's line, nine tiles; the arrow stops in the first | 3 + 2              | 100% | a quarter | 9              |
 
 The times are at Melee 1. A tick comes off the recovery at Melee 30 and one

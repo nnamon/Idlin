@@ -45,10 +45,24 @@ export interface Weapon {
 export const MELEE_REACH = 1;
 
 export const WEAPONS: Readonly<Record<Family, Weapon>> = Object.freeze({
-  blade: Object.freeze({ windup: 2, recovery: 3, knockback: 1, reach: MELEE_REACH }),
-  maul: Object.freeze({ windup: 5, recovery: 5, knockback: 8, reach: MELEE_REACH }),
-  spear: Object.freeze({ windup: 3, recovery: 3, knockback: 4, reach: MELEE_REACH }),
+  blade: Object.freeze({ windup: 2, recovery: 2, knockback: 1, reach: MELEE_REACH }),
+  maul: Object.freeze({ windup: 4, recovery: 4, knockback: 8, reach: MELEE_REACH }),
+  spear: Object.freeze({ windup: 2, recovery: 2, knockback: 4, reach: MELEE_REACH }),
   bow: Object.freeze({ windup: 3, recovery: 2, knockback: 1, reach: ARROW_RANGE }),
+});
+
+/**
+ * The wind-up and recovery at Arms 1 before #794 shortened them. A save made
+ * before then can hold a blow begun at these times, so restoring a save
+ * bounds a citizen's counts by the longer of these and WEAPONS.
+ */
+export const BLOW_TIMES_BEFORE_794: Readonly<
+  Record<Family, { readonly windup: number; readonly recovery: number }>
+> = Object.freeze({
+  blade: Object.freeze({ windup: 2, recovery: 3 }),
+  maul: Object.freeze({ windup: 5, recovery: 5 }),
+  spear: Object.freeze({ windup: 3, recovery: 3 }),
+  bow: Object.freeze({ windup: 3, recovery: 2 }),
 });
 
 /** Arms from which a tick comes off the recovery, and from which one comes off the wind-up. */

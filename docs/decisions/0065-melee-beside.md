@@ -68,3 +68,61 @@ way home. Not stepping out of blows while the black is within 9 steps was
 tried and got it downed sooner. The fights at reach 1 are slower, and the
 retune left to a follow-up above is where this one belongs. The rules in
 0069 (#820) get it home, and the ceiling is back to none.
+
+## Retune for side-by-side fights (#794)
+
+Monster blows are cut and melee blows made quicker. Pack, brute and elite
+shares in `RANKS` go from 4%, 25% and 40% to 1.6%, 10% and 16% (two
+fifths), with fodder at 1% and every monster's timing unchanged. The blade
+goes from 2 + 3 ticks to 2 + 2, the maul from 5 + 5 to 4 + 4 and the spear
+from 3 + 3 to 2 + 2. Damage per blow and reach are unchanged.
+
+Measured on `main` with 0069's rules for getting home (4965e19a), with and
+without the retune. The raid is the transit raid of a home-ahead crew of
+150 on city 2 small. The full deck is 150 level-1 chatters joining ten a
+tick on city seeds 1, 2, 3, 5, 9 and 16, run to the sighting, with raid
+downs counted to the ramp coming down. Tiers earned are from
+`landing-metrics.ts 10 --only 1m,2m`.
+
+| Measure                                         | Before #760            | `main`                       | Retune                 |
+| ----------------------------------------------- | ---------------------- | ---------------------------- | ---------------------- |
+| Raid downs at 150, city 2 small, seeds 1 to 6   | 27, 32, 40, 29, 27, 34 | 249, 210, 177, 208, 228, 176 | 23, 50, 30, 65, 50, 58 |
+| Citizens downed at least once in that raid      | 11 to 17               | 65 to 91                     | 14 to 28               |
+| Most downs for one citizen in that raid         | 5 to 7                 | 7 to 8                       | 4 to 6                 |
+| Salvage stolen in that raid                     | 0 to 20                | 65 to 100                    | 20 to 100              |
+| Full deck, raid downs                           | not measured           | 350                          | 298                    |
+| Full deck, landing downs                        | not measured           | 1,511                        | 722                    |
+| Full deck, landing kills                        | not measured           | 18,362                       | 21,740                 |
+| Median tier earned, 128 by 72 at 150 (10 seeds) | 73%                    | 48%                          | 63%                    |
+| Tiers earned, 128 by 72 at 15                   | 40, 75, 108%           | 32, 61, 110%                 | 43, 73, 118%           |
+| Tiers earned, 160 by 90 at 150                  | 33, 32, 29, 19%        | 28, 24, 18, 10%              | 34, 29, 29, 19%        |
+| Tiers earned, 160 by 90 at 15                   | not measured           | 77, 40, 16, 4%               | 96, 53, 37, 13%        |
+
+The first table in this decision counts the full deck another way (610
+landing downs before #760, 1,443 after), so its numbers are not set beside
+these. The raid's level-1 chatters on a full deck go down to a boarder's
+blow even at two fifths of it, which is why raid downs there fall by a
+seventh where the home-ahead crew's fall by four fifths.
+
+Against one target a spear now deals the most: 120% every 4 ticks is 30
+hundredths of a blow a tick at Arms 1, against the maul's 27.5 and the
+blade's 25 (`weapons.test.ts`, "one target"). At Arms 23 against level-20
+to 26 packs on 24 seeds, a spear kills a lone brute in 161 ticks losing 102
+life, against the blade's 197 and 148 and the maul's 240 and 261. The blade
+still wins against elites and the maul against swarms.
+
+| Tried                                           | Why not                                                                                                                                               |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Melee hit up by half, monsters unchanged        | Similar numbers (median 66%, raid downs 21 to 47, landing downs 553), but every worked example of a citizen's blow and the stagger thresholds change. |
+| Monster recovery only, or shares only           | Neither alone brings raid downs under 100.                                                                                                            |
+| Timing only (slower monsters, quicker citizens) | Raid downs stay near 100 and a brute swings once in 48 ticks.                                                                                         |
+
+With fewer downs, fewer struggling citizens were carried home before the
+sighting, and those still standing were caught by the black. Alone the
+retune missed 20 landings and 25 citizens over the long home-ahead sweep's
+200 landings. 0069 (#820) changed how Deckhand gets home ahead of the black,
+and on top of it the retune missed one landing and one citizen: spoonfedsam
+on city 1 small at 150, seed 90, in a pocket whose only way out runs along
+the sighting's band and is cut off before the sighting. That was the
+landing's doing (#830). With #832 the generator lays no packs there, and
+the retune misses none over the 200 landings.

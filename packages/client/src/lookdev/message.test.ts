@@ -1090,11 +1090,10 @@ describe("how awake each monster is drawn, and its pack", () => {
     advance(2073);
     expect.soft(drawing(150), "asleep at tick 2073").toEqual(before);
     expect.soft(drawing(149), "neighbours at tick 2073").not.toEqual(drawing(150));
-    // The walk out leaves room on the ramp, and citizens stop beside the
-    // packs on the way, so this brute is reached later.
-    advance(2510);
-    expect(drawing(150), "asleep at tick 2510").toEqual(before);
-    advance(2511);
+    // It lies still until a citizen walking out comes into its sight.
+    advance(2256);
+    expect(drawing(150), "asleep at tick 2256").toEqual(before);
+    advance(2257);
     expect(drawing(150)).toEqual({ ...before, pose: "headUp", face: 1 });
 
     advance(3081);

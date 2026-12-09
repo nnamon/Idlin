@@ -263,6 +263,7 @@ import {
 } from "./vm.ts";
 import {
   ARROW_RANGE,
+  BLOW_TIMES_BEFORE_794,
   type BlowTimes,
   blowShape,
   blowTimes,
@@ -4357,8 +4358,21 @@ export function readState(
     const lasts = statusTicksFor(adventurer, numbers.rank);
     const status = readStatus(rawStatus, nextActorId, lasts, adventurer);
     if (!status) return null;
-    // A blow takes longest at Arms 1, and half as long again begun chilled.
-    const longest = kind === ADVENTURER ? WEAPONS[weapon as Family] : numbers;
+    // A blow takes longest at Arms 1, and half as long again begun chilled. A
+    // citizen's save may hold a blow begun at the times before #794.
+    const longest =
+      kind === ADVENTURER
+        ? {
+            windup: Math.max(
+              WEAPONS[weapon as Family].windup,
+              BLOW_TIMES_BEFORE_794[weapon as Family].windup,
+            ),
+            recovery: Math.max(
+              WEAPONS[weapon as Family].recovery,
+              BLOW_TIMES_BEFORE_794[weapon as Family].recovery,
+            ),
+          }
+        : numbers;
     if (!isInt32(hp) || hp < 0 || hp > numbers.hp) return null;
     if (!isInt32(windup) || windup < 0 || windup > slowed(longest.windup)) return null;
     if (!isInt32(recover) || recover < 0 || recover > slowed(longest.recovery)) return null;

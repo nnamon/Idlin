@@ -259,19 +259,19 @@ describe("chill", () => {
   });
 });
 
-describe("the table in 4.3: a level-27 brute's 144 on an ash waste, on goofguy (armour 72, 455 life)", () => {
+describe("the table in 4.3: a level-27 brute's 57 on an ash waste, on goofguy (armour 72, 455 life)", () => {
   const brute = { blow: monsterBlow("brute", 27), family: 10_000, element: "fire" as const };
   const rows = [
-    { resist: 0, takes: [60, 72], total: 132, burns: true },
-    { resist: 1_800, takes: [60, 60], total: 120, burns: true },
-    { resist: 3_800, takes: [60, 45], total: 105, burns: true },
-    { resist: 7_500, takes: [60, 18], total: 78, burns: false },
+    { resist: 0, takes: [20, 28], total: 48, burns: true },
+    { resist: 1_800, takes: [20, 23], total: 43, burns: true },
+    { resist: 3_800, takes: [20, 18], total: 38, burns: false },
+    { resist: 7_500, takes: [20, 7], total: 27, burns: false },
   ];
 
-  it("starts from a blow of 144, half of it fire", () => {
+  it("starts from a blow of 57, the rounded-down half of it fire", () => {
     expect(life(27)).toBe(455);
-    expect(brute.blow).toBe(144);
-    expect(hit(brute, { armour: 0 }, [], false).parts).toEqual([72, 72, 0, 0]);
+    expect(brute.blow).toBe(57);
+    expect(hit(brute, { armour: 0 }, [], false).parts).toEqual([29, 28, 0, 0]);
   });
 
   for (const row of rows) {
@@ -285,14 +285,14 @@ describe("the table in 4.3: a level-27 brute's 144 on an ash waste, on goofguy (
 
   it("resistance stops at 75%: 90% takes what 75% does", () => {
     const capped = hit(brute, { armour: 72, resist: { fire: 9_000 } }, [], false);
-    expect(capped.parts).toEqual([60, 18, 0, 0]);
+    expect(capped.parts).toEqual([20, 7, 0, 0]);
   });
 
-  it("armour 72 makes a level-27 pack monster's 23 into 15 and a brute's 144 into 131", () => {
+  it("armour 72 makes a level-27 pack monster's 9 into 4 and a brute's 57 into 46", () => {
     const physical = (n: number): number =>
       hit({ blow: n, family: 10_000 }, { armour: 72 }, [], false).amount;
-    expect(monsterBlow("pack", 27)).toBe(23);
-    expect(physical(23)).toBe(15);
-    expect(physical(144)).toBe(131);
+    expect(monsterBlow("pack", 27)).toBe(9);
+    expect(physical(9)).toBe(4);
+    expect(physical(57)).toBe(46);
   });
 });

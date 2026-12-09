@@ -43,12 +43,12 @@ describe("the levels a hit starts from (plan.md, section 2.1)", () => {
   // Every row of plan.md's table, to the unit.
   const TABLE = [
     // level, base blow, hitpoints, blow with ordinary gear, fodder hp/hit, pack hp/hit, brute hp/hit, elite hp
-    [5, 12, 95, 13, 13, 1, 39, 3, 158, 24, 528],
-    [18, 40, 284, 54, 54, 3, 163, 13, 652, 83, 2_176],
-    [38, 116, 708, 204, 204, 9, 612, 39, 2_449, 244, 8_166],
-    [58, 232, 1_292, 501, 501, 20, 1_503, 81, 6_013, 510, 20_044],
-    [78, 388, 2_036, 993, 993, 36, 2_979, 144, 11_919, 906, 39_731],
-    [95, 552, 2_795, 1_600, 1_600, 54, 4_802, 218, 19_209, 1_362, 64_032],
+    [5, 12, 95, 13, 13, 1, 39, 1, 158, 9, 528],
+    [18, 40, 284, 54, 54, 3, 163, 5, 652, 33, 2_176],
+    [38, 116, 708, 204, 204, 9, 612, 15, 2_449, 97, 8_166],
+    [58, 232, 1_292, 501, 501, 20, 1_503, 32, 6_013, 204, 20_044],
+    [78, 388, 2_036, 993, 993, 36, 2_979, 57, 11_919, 362, 39_731],
+    [95, 552, 2_795, 1_600, 1_600, 54, 4_802, 87, 19_209, 545, 64_032],
   ] as const;
   for (const [
     L,
@@ -185,10 +185,10 @@ describe("slice.md 4.3, armour and a monster's element", () => {
   const armour72 = { armour: 72 };
 
   it("takes most off small hits and little off big ones", () => {
-    expect(monsterBlow("pack", 27)).toBe(23);
-    expect(monsterBlow("brute", 27)).toBe(144);
-    expect(only({ blow: 23, family: FULL }, armour72, [])).toBe(15);
-    expect(only({ blow: 144, family: FULL }, armour72, [])).toBe(131);
+    expect(monsterBlow("pack", 27)).toBe(9);
+    expect(monsterBlow("brute", 27)).toBe(57);
+    expect(only({ blow: 9, family: FULL }, armour72, [])).toBe(4);
+    expect(only({ blow: 57, family: FULL }, armour72, [])).toBe(46);
   });
 
   it("costs a blade 16% and a maul 8% against a level-27 brute", () => {
@@ -202,13 +202,13 @@ describe("slice.md 4.3, armour and a monster's element", () => {
     expect(Math.floor(((233 - maulHit) * 100) / 233)).toBe(8);
   });
 
-  // A level-27 brute's 144 on an ash waste, on goofguy with armour 72.
+  // A level-27 brute's 57 on an ash waste, on goofguy with armour 72.
   const brute = { blow: monsterBlow("brute", 27), family: FULL, element: "fire" } as const;
   const rows = [
-    [0, 60, 72, 132],
-    [18, 60, 60, 120],
-    [38, 60, 45, 105],
-    [75, 60, 18, 78],
+    [0, 20, 28, 48],
+    [18, 20, 23, 43],
+    [38, 20, 18, 38],
+    [75, 20, 7, 27],
   ] as const;
   for (const [res, phys, fireLeft, total] of rows) {
     it(`gives ${total} through ${res}% fire resistance`, () => {
@@ -220,14 +220,14 @@ describe("slice.md 4.3, armour and a monster's element", () => {
 
   it("holds resistance at 75%", () => {
     const capped = hit(brute, { armour: 72, resist: { fire: pct(90) } }, [], false);
-    expect(capped.amount).toBe(78);
+    expect(capped.amount).toBe(27);
   });
 
   it("is all fire on an All fire landing, and armour does nothing to it", () => {
     const allFire = { blow: 0, family: FULL };
-    expect(only(allFire, { armour: 72 }, [fire(144)])).toBe(144);
-    expect(hit(allFire, { armour: 72, resist: { fire: pct(75) } }, [fire(144)], false).amount).toBe(
-      36,
+    expect(only(allFire, { armour: 72 }, [fire(57)])).toBe(57);
+    expect(hit(allFire, { armour: 72, resist: { fire: pct(75) } }, [fire(57)], false).amount).toBe(
+      15,
     );
   });
 
@@ -247,7 +247,7 @@ describe("slice.md section 6: a citizen at hour 1, 10 and 100", () => {
     expect(monsterLife("fodder", 7)).toBe(17);
     expect(Math.ceil(monsterLife("fodder", 5) / joined)).toBe(1);
     expect(Math.ceil(monsterLife("pack", 5) / joined)).toBe(3);
-    expect(monsterBlow("brute", 7)).toBe(31);
+    expect(monsterBlow("brute", 7)).toBe(12);
   });
 
   it("hour 10: Arms 23, life 375, 85 from 55, 10 from the blade, +10 physical and +14%", () => {
@@ -259,15 +259,15 @@ describe("slice.md section 6: a citizen at hour 1, 10 and 100", () => {
     const without = only(blade(23), bare, lines);
     expect(withLine).toBe(85);
     expect(without).toBe(75);
-    // Ring 2 is level 23: fodder 80, pack 240, a brute 963 with a hit of 115.
+    // Ring 2 is level 23: fodder 80, pack 240, a brute 963 with a hit of 46.
     expect(monsterLife("fodder", 23)).toBe(80);
     expect(monsterLife("pack", 23)).toBe(240);
     expect(monsterLife("brute", 23)).toBe(963);
     expect(Math.ceil(80 / withLine)).toBe(1);
     expect(Math.ceil(80 / without)).toBe(2);
     expect(Math.ceil(240 / withLine)).toBe(3);
-    expect(monsterBlow("brute", 23)).toBe(115);
-    expect(only({ blow: 115, family: FULL }, { armour: 72 }, [])).toBe(103);
+    expect(monsterBlow("brute", 23)).toBe(46);
+    expect(only({ blow: 46, family: FULL }, { armour: 72 }, [])).toBe(36);
   });
 
   it("hour 100: Arms 58, life 1,292, about 501 a blow against the far ground at level 68", () => {
@@ -277,7 +277,7 @@ describe("slice.md section 6: a citizen at hour 1, 10 and 100", () => {
     expect(monsterLife("fodder", 68)).toBe(719);
     expect(monsterLife("pack", 68)).toBe(2_159);
     expect(monsterLife("brute", 68)).toBe(8_637);
-    expect(monsterBlow("brute", 68)).toBe(690);
+    expect(monsterBlow("brute", 68)).toBe(276);
     expect(Math.ceil(719 / geared)).toBe(2);
     expect(Math.ceil(2_159 / geared)).toBe(5);
     // A tenth of a level-68 fodder monster is the status line there.
