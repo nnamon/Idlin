@@ -66,4 +66,5 @@ fodder and two brutes, when the front is sighted. It cuts its way out
 ("cut a way home") but takes 220 ticks, and the black catches it on the
 way home. Not stepping out of blows while the black is within 9 steps was
 tried and got it downed sooner. The fights at reach 1 are slower, and the
-retune left to a follow-up above is where this one belongs.
+retune left to a follow-up above is where this one belongs. The rules in
+0069 (#820) get it home, and the ceiling is back to none.

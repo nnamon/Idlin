@@ -89,7 +89,16 @@ import {
   readDrops,
   shareLoot,
 } from "./drops.ts";
-import { blackAt, blackClock, keepsOff, nearerHome, pressed, runFront, wayOut } from "./front.ts";
+import {
+  BLACK_GRACE,
+  blackAt,
+  blackClock,
+  cutOff,
+  keepsOff,
+  pressed,
+  runFront,
+  wayOut,
+} from "./front.ts";
 import { fullNodes, type NodeState, regrowNodes } from "./gather.ts";
 import {
   addMark,
@@ -1656,6 +1665,10 @@ function knockable(world: World, body: Actor, mx: number, my: number): boolean {
   if (!mayStand(world, body, x, y)) return false;
   if (mx !== 0 && my !== 0 && !(walkable(atlas, x, body.y) && walkable(atlas, body.x, y)))
     return false;
+  // A citizen off the horde's black is not knocked onto it: the edge of the
+  // black stops it as a wall does.
+  if (body.kind === ADVENTURER && blackAt(world, x, y) && !blackAt(world, body.x, body.y))
+    return false;
   return blockerAt(world, x, y, body) === undefined;
 }
 
@@ -2333,12 +2346,13 @@ function runCycle(world: World, events: WorldEvent[], emptyPool: boolean): void 
       delete actor.rampWaitSince;
       if (actor.kind !== ADVENTURER || actor.program !== "deckhand" || mending(actor)) continue;
       // An away Deckhand chooses a way home as soon as its current step or
-      // blow ends. One whose chatter is here and that is walking out decides
-      // again then too, now that `lift_eta` counts: a walk_to chosen before
-      // the sighting can run far out, and does not decide again until it ends.
+      // blow ends. One whose chatter is here and that is walking decides
+      // again then too, now that `lift_eta` and the black count: a walk_to
+      // chosen before the sighting can run far out, or home by ground the
+      // black cuts off first, and does not decide again until it ends.
       const away = tick - actor.heard >= AWAY_TICKS;
       const end = actor.path[actor.path.length - 1];
-      if (!away && (!end || nearerHome(world, actor, end))) continue;
+      if (!away && !end) continue;
       setPath(world, actor, []);
       actor.blocked = 0;
       actor.wait = 0;
@@ -3077,7 +3091,7 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   // A carrier can bank gear for a citizen who reaches the ramp later.
   if (actor.banked.unopened.length > 0 && !mending(actor) && aboard(world.atlas, actor.x, actor.y))
     openBanked(world, actor, events);
-  const asked = actor.path[0];
+  let asked = actor.path[0];
   if (!asked) {
     if (actor.siege && world.cycle?.broke) siegeRetreat(world, actor, events);
     else if (actor.pack > 0) packThink(world, actor, events);
@@ -3096,7 +3110,16 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
       !(onward && black && black(onward.x, onward.y) <= world.tick + stepTicks(world, actor))
     )
       setPath(world, actor, retreat);
-    return;
+    // From the sighting a citizen takes the first step of a walk it decided
+    // on in the same tick. Pressed and away citizens decide again at every
+    // step, and a tick lost to each decision walked them a tick a step slower
+    // than the pace `cutOff` and `way_home` count: over 40 steps along a rim
+    // that was 40 ticks, and the black took the corridor's end first (city 2
+    // medium, seed 22). From the siege the ramp's guards and boarders keep
+    // their own timing.
+    asked = actor.path[0];
+    if (!asked || actor.kind !== ADVENTURER || blackClock(world) === null || rampPhase(world) > 0)
+      return;
   }
   if (terrainOf(world.atlas, asked.x, asked.y) === "ramp" && cannotBoard(world, actor)) {
     setPath(world, actor, []);
@@ -3124,7 +3147,14 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
         !blockerAt(world, x, y, actor)
       );
     });
-  if (black && keepsOff(black, actor, next, world.tick, by, openExit)) {
+  // One cut off from home but not yet on the black may step onto ground the
+  // black took lately, which is the way `wayTo` gives it (brain.ts).
+  const dash =
+    black !== null &&
+    black(actor.x, actor.y) > world.tick &&
+    by + stepTicks(world, actor) - black(next.x, next.y) < BLACK_GRACE &&
+    (cutOff(world, actor, stepTicks(world, actor)) ?? world.tick) < world.tick;
+  if (black && !dash && keepsOff(black, actor, next, world.tick, by, openExit)) {
     setPath(world, actor, []);
     actor.blocked = 0;
     think(world, actor, events);

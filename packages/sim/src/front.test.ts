@@ -13,6 +13,7 @@ import {
   BLACK_SHARE,
   blackAt,
   blackClock,
+  cutOff,
   frontOf,
   GATHER,
   gatherOf,
@@ -440,6 +441,45 @@ describe("pressed citizens", () => {
     expect({ x: citizen.x, y: citizen.y }).toEqual(exit);
   });
 
+  // A pocket whose mouth the sighting took: the citizen in it is cut off but
+  // not on the black, and its way out crosses ground the black took less
+  // than BLACK_GRACE before. `wayTo` gives that way and the step check lets
+  // it walk it (world.ts, `dash`), so it is off the black before the black
+  // has held any tile it stands on for BLACK_GRACE (#831).
+  it("dashes out of a pocket whose mouth the black took lately, across the black", () => {
+    // City 1 large, seed 8, with the 15 crowd: at (-62, 39) five ticks after
+    // the sighting the way home is four steps, three of them over band tiles
+    // the sighting took, and the tile itself stays open until 4980.
+    const world = frontCrowd(8, 1, "large", 15);
+    const cycle = world.cycle as NonNullable<World["cycle"]>;
+    while (world.tick < cycle.start + SIGHTING + 5) step(world);
+    const clock = blackClock(world) as (x: number, y: number) => number;
+    const citizen = world.actors.find(
+      (a) => a.kind === ADVENTURER && !mending(a) && world.tick - a.heard < 12_000,
+    ) as Actor;
+    const from = { x: -62, y: 39 };
+    putAt(world, citizen, from.x, from.y);
+    Object.assign(citizen, { path: [], moveTicksLeft: 0, recover: 0, windup: 0, wait: 0 });
+    Object.assign(citizen, { rule: -1, stalled: 0, heard: world.tick });
+    expect(clock(from.x, from.y)).toBeGreaterThan(world.tick + 100);
+    expect(cutOff(world, from, stepTicks(world, citizen))).toBeLessThan(world.tick);
+    let crossed = false;
+    let longest = 0;
+    while (world.tick < cycle.start + SIGHTING + 60) {
+      step(world);
+      if (blackAt(world, citizen.x, citizen.y)) {
+        crossed = true;
+        longest = Math.max(longest, world.tick - clock(citizen.x, citizen.y));
+      }
+    }
+    // It took the way across the black, rather than standing until the black
+    // took its own tile, and is off the black with none of it held long
+    // enough to cost it life.
+    expect(crossed).toBe(true);
+    expect(clock(citizen.x, citizen.y)).toBeGreaterThan(world.tick);
+    expect(longest).toBeLessThan(BLACK_GRACE);
+  });
+
   it("leaves the black by the shortest way out when no tile beside it is one, whatever its walk is for", () => {
     const world = cityAt(5, SIGHTING);
     const on = landingOf(world);
@@ -492,7 +532,11 @@ describe("pressed citizens", () => {
     expect(checked).toBeGreaterThan(5);
   });
 
-  it("at the sighting, a Deckhand walking out decides again, and one walking home walks on", () => {
+  // Every Deckhand with a walk decides again at the sighting, the one walking
+  // home too: a walk home chosen before it, such as a "bank" walk, can run by
+  // ground the black then cuts off first (honk_honk_, city 2 large, seed 47,
+  // on #794). One whose way home is still open keeps walking home.
+  it("at the sighting, a Deckhand walking out decides again, and one walking home still walks home", () => {
     const world = cityAt(7, SIGHTING - 1);
     const [out, back] = world.actors.filter((a) => a.kind === ADVENTURER && !mending(a)) as [
       Actor,
@@ -530,7 +574,8 @@ describe("pressed citizens", () => {
     expect(aboard(world.atlas, homeEnd.x, homeEnd.y)).toBe(true);
     step(world);
     expect(out.path.at(-1)).not.toEqual(outEnd);
-    expect(back.path.at(-1)).toEqual(homeEnd);
+    const backEnd = back.path.at(-1) as Point;
+    expect(aboard(world.atlas, backEnd.x, backEnd.y)).toBe(true);
   });
 
   it(

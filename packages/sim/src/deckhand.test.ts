@@ -644,6 +644,54 @@ describe("Deckhand's walk to a pack the black takes first (#760)", () => {
   });
 });
 
+describe("Deckhand's walk to a drop (#820)", () => {
+  it("after the sighting, leaves a drop of its own alone when its margin has no time to walk there and back", () => {
+    // Aboard just after the sighting, with no monsters left, and a drop of
+    // its own on ground 8 to 15 steps off that the black takes long after.
+    const sighted = (): { world: World; me: Actor } => {
+      const { world, me } = landing();
+      keepOnly(world, []);
+      me.wait = 100_000;
+      while (liftEta(world) >= NOT_SIGHTED) step(world);
+      Object.assign(me, { wait: 0, rule: -1, path: [], stalled: 0 });
+      return { world, me };
+    };
+    const base = sighted();
+    const black = blackClock(base.world) as (x: number, y: number) => number;
+    let at: Point | undefined;
+    for (let dy = -15; dy <= 15 && !at; dy++)
+      for (let dx = -15; dx <= 15 && !at; dx++) {
+        const p = { x: base.me.x + dx, y: base.me.y + dy };
+        const d = steps(base.me, p);
+        if (d < 8 || d > 15 || !walkable(base.world.atlas, p.x, p.y)) continue;
+        if (aboard(base.world.atlas, p.x, p.y)) continue;
+        const walk = wayTicks(base.world, base.me, p);
+        if (walk >= NO_WAY || black(p.x, p.y) <= base.world.tick + 4 * walk) continue;
+        at = p;
+      }
+    if (!at) throw new Error("no ground near the deck for a drop");
+    const drop = at;
+    const decide = (margin: (eta: number, home: number) => number): string => {
+      const { world, me } = sighted();
+      world.drops.push({
+        id: world.nextDrop++,
+        x: drop.x,
+        y: drop.y,
+        tick: world.tick,
+        owner: me.id,
+        kind: "salvage",
+        item: null,
+      });
+      const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
+      me.params[index] = margin(liftEta(world) - 1, wayHome(world, me));
+      return decisions(world, me, run(world, 1))[0]?.rule ?? "";
+    };
+    expect(decide(() => 0)).toBe("a drop of its own");
+    // Not yet time to go home, but no time for the walk there and back.
+    expect(decide((eta, home) => Math.floor((eta - home - 1) / 10))).not.toBe("a drop of its own");
+  });
+});
+
 describe("Deckhand's walk to a near pack (#669)", () => {
   it("leaves a pack within 12 steps alone when its margin has no time to walk there and back", () => {
     // A tile 10 to 12 steps from the nearest monster of one pack of its

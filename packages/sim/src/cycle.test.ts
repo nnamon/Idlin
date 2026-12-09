@@ -890,7 +890,7 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // On seed 12, as the citizen turns back with no monster within 5 tiles and
+  // On seed 52, as the citizen turns back with no monster within 5 tiles and
   // the black more than 9 away, stationary monsters fill the eight tiles
   // around it. It cuts through, or waits until the black takes the ground
   // under them and walks home across the black.
@@ -906,7 +906,7 @@ describe("the walk home at the default margin", () => {
       ...BEASTS.kinds,
       post: { hp: 20, damage: 0, windup: 1, recovery: 0, reach: 1 },
     };
-    const world = createCity(12, programs, kinds);
+    const world = createCity(52, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
@@ -937,8 +937,9 @@ describe("the walk home at the default margin", () => {
         );
         if (near) continue;
         walled = world.tick;
-        onGround =
-          me.moveTicksLeft === 0 && world.atlas.floor[tileAt(world.atlas, me.x, me.y)] !== 1;
+        // It takes its first step home on the tick it turns back, so it may
+        // be partway into a step; its tile is already the one it steps onto.
+        onGround = world.atlas.floor[tileAt(world.atlas, me.x, me.y)] !== 1;
         const before = world.actors.length;
         step(
           world,

@@ -27,6 +27,12 @@ param ramp = board of board, guard
 
 when raid_gun as "work the gun" -> man
 
+# Standing on the black, most often the rim it takes at the sighting, it
+# steps off towards home before it dodges, drinks or strikes: from 3 seconds
+# on the black takes a tenth of its life each second.
+when horde_distance == 0 and not aboard and stalled < 2 as "off the black" ->
+  step_to(hold)
+
 # At the sighting, an away citizen tries the next step home before dodging again.
 when heard >= 12000 and lift_eta < 9999 and not aboard and
   stalled == 0 and (hp * 3 >= max_hp or flask == 0) as "head home first" ->
@@ -61,12 +67,17 @@ when ramp_phase == 1 and ramp == guard and heard < 12000 as "guard the ramp" ->
 # 20 minutes, docs/chat.md) goes home and stays aboard (docs/slice.md,
 # section 5).
 # A walk home that got nowhere with a monster in reach: one blocks the way.
+# A blow struck here leaves `dodged` as it was, so once it has stepped out
+# of two blows on the way home it stands and cuts through. Each step out
+# took it off its way and the next walk home back beside the monster, one
+# blow struck for every two stepped out of: one spent 400 ticks so at a brute
+# by the rim until the black came (city 2 small, seed 69).
 when (ramp_phase > 0 or lift_eta < margin * 10 + way_home or horde_distance < 9 or
   heard >= 12000 and lift_eta < 9999) and stalled > 0 and
   (threat_distance <= weapon_reach or weapon_reach == 1 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach) as "cut a way home" ->
-  set dodged = 0; attack(threat_x, threat_y)
+  attack(threat_x, threat_y)
 # Home and on the deck, it takes its place aboard (docs/tactics.md, `man`).
 when (ramp_phase > 0 or lift_eta < margin * 10 + way_home or horde_distance < 9 or
   heard >= 12000 and lift_eta < 9999) and aboard as "home for the march" -> man
@@ -90,15 +101,19 @@ when boarder_distance == 9999 and (threat_distance <= weapon_reach or
 # it can strike or pick up, and each walk moves, so `stalled` never counts.
 # Given up, the drop waits for the citizen's next blow or pick-up, and the
 # pack rules below send it at the monster. `tries` counts the walks, to the
-# drop at `tried_x`, `tried_y`.
+# drop at `tried_x`, `tried_y`. A drop 15 tiles off can be a walk of a
+# hundred steps round walls, so, as with a pack, the walk there and back
+# (`way_drop`) has to fit inside the margin.
 when drop_distance(mine) == 0 or drop_distance(theirs) == 0 as "pick up" ->
   set tries = 0; pick_up
 when drop_distance(mine) <= 15 and stalled < 2 and
-  (tries < 3 or drop_x(mine) != tried_x or drop_y(mine) != tried_y) as "a drop of its own" ->
+  (tries < 3 or drop_x(mine) != tried_x or drop_y(mine) != tried_y) and
+  lift_eta > margin * 10 + way_home + 2 * way_drop(mine) as "a drop of its own" ->
   set tries = tries * (drop_x(mine) == tried_x and drop_y(mine) == tried_y) + 1;
   set tried_x = drop_x(mine); set tried_y = drop_y(mine); walk_to(drop_x(mine), drop_y(mine))
 when drop_distance(theirs) <= 15 and stalled < 2 and
-  (tries < 3 or drop_x(theirs) != tried_x or drop_y(theirs) != tried_y) as "another's drop" ->
+  (tries < 3 or drop_x(theirs) != tried_x or drop_y(theirs) != tried_y) and
+  lift_eta > margin * 10 + way_home + 2 * way_drop(theirs) as "another's drop" ->
   set tries = tries * (drop_x(theirs) == tried_x and drop_y(theirs) == tried_y) + 1;
   set tried_x = drop_x(theirs); set tried_y = drop_y(theirs); walk_to(drop_x(theirs), drop_y(theirs))
 

@@ -1,7 +1,7 @@
 import { linked, tileAt } from "./atlas.ts";
 
 import { partOf } from "./field.ts";
-import { blackClock } from "./front.ts";
+import { blackAt, blackClock } from "./front.ts";
 import { gridOf, tallyOf } from "./grid.ts";
 import { isInt32 } from "./hash.ts";
 import { addToHaul, type Carried, roomFor } from "./haul.ts";
@@ -146,13 +146,22 @@ export function startWork(world: World, actor: Actor): boolean {
   return true;
 }
 
-/** A try counts only when its last tick finishes on the work tile. */
+/**
+ * A try counts only when its last tick finishes on the work tile. It stops
+ * when the horde's black takes the citizen's tile, so that it decides again
+ * and steps off: a try is up to 80 ticks long, and the black harms from 30.
+ */
 export function continueWork(world: World, actor: Actor, events: WorldEvent[]): boolean {
   if (!actor.work) return false;
   const [index, left] = actor.work;
   const on = landingOf(world);
   const site = on && workSites(on.landing)[index];
-  if (!site || !atSite(world, actor, site) || !canWork(world, actor, site, index, false)) {
+  if (
+    !site ||
+    !atSite(world, actor, site) ||
+    !canWork(world, actor, site, index, false) ||
+    blackAt(world, actor.x, actor.y)
+  ) {
     actor.work = null;
     return false;
   }

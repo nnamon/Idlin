@@ -362,19 +362,57 @@ function cutOf(front: Front, open: readonly boolean[], pace: number): Int32Array
  * deck and the ramp among it), and on the strip and the yard.
  */
 export function cutOff(world: World, p: Point, pace: number): number | null {
+  return cutClock(world, pace)?.(p.x, p.y) ?? null;
+}
+
+/**
+ * Whether the black takes world tile (x, y) at the sighting itself: the rim
+ * and the row inside it, and the ways in at its gaps. A citizen fighting by
+ * the rim keeps off it when it can (brain.ts, `strikeTileAt` and
+ * `wayClear`), so that the sighting takes the monster rather than the
+ * citizen. Null off a landing.
+ */
+export function sightingBand(world: World): ((x: number, y: number) => boolean) | null {
+  const on = landingOf(world);
+  if (!on) return null;
+  const { landing, ox, oy } = on;
+  const gather = gatherOf(landing);
+  const { width: W, height: H } = landing;
+  return (x, y) => {
+    const lx = x + ox;
+    const ly = y + oy;
+    return lx >= 0 && ly >= 0 && lx < W && ly < H && gather[ly * W + lx] === 0;
+  };
+}
+
+/**
+ * `cutOff` for many tiles at one pace, with the front looked up once: for a
+ * search that asks of many tiles. Null where there is no front to cut a
+ * citizen off: before the sighting and from the break. The deck and the ramp
+ * stand over ground the plate leaves out, and read null too.
+ */
+export function cutClock(
+  world: World,
+  pace: number,
+): ((x: number, y: number) => number | null) | null {
   const on = onFront(world);
   if (!on || on.broke > 0) return null;
   const { front, ox, oy } = on;
-  const lx = p.x + ox;
-  const ly = p.y + oy;
-  if (lx < 0 || ly < 0 || lx >= front.width || ly >= front.height) return null;
+  const { width: W, height: H } = front;
   const landing = (landingOf(world) as NonNullable<ReturnType<typeof landingOf>>).landing;
   const { open } = plateGround(landing);
-  // The deck and the ramp stand over ground the plate leaves out.
-  if (!open[ly * front.width + lx]) return null;
-  const by = cutOf(front, open, pace)[ly * front.width + lx] as number;
-  if (by === OPEN_WAY) return null;
-  return by < 0 ? -1 : (world.cycle as NonNullable<World["cycle"]>).start + by;
+  const cut = cutOf(front, open, pace);
+  const start = (world.cycle as NonNullable<World["cycle"]>).start;
+  return (x, y) => {
+    const lx = x + ox;
+    const ly = y + oy;
+    if (lx < 0 || ly < 0 || lx >= W || ly >= H) return null;
+    const i = ly * W + lx;
+    if (!open[i]) return null;
+    const by = cut[i] as number;
+    if (by === OPEN_WAY) return null;
+    return by < 0 ? -1 : start + by;
+  };
 }
 
 /**

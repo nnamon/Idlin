@@ -1968,7 +1968,8 @@ item.
 
 - **What a citizen picks up.** `param keep = any of any, magic, rare`. A
   citizen walks to its own drops at or above `keep` within 15 tiles, ahead
-  of every rule but staying alive and turning back. `!keep rare` saves bag
+  of every rule but staying alive and turning back, while its margin leaves
+  time to walk there and back (`way_drop`). `!keep rare` saves bag
   slots and trips, and gives up magic upgrades and the salvage that bench
   orders cost. Tools are always picked up.
 - **What the stream draws.** Salvage and Rerolls have no mark at far size.
@@ -2469,7 +2470,7 @@ points below.
   its side.
 - **Rules every preset has above its own:** step out of a blow, but not
   of a third in a row with none of its own struck while a monster is in
-  reach; drink (a
+  reach, a blow struck to cut a way home not counting; drink (a
   flask of 3 drinks, each 40% of life, one back for every 20 kills, full
   again aboard or in the bubble); go home at the sighting if the chatter is
   away; turn back when `front_eta < margin * 10 + way_home` or when
