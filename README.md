@@ -6,7 +6,7 @@ landing to landing. Every chatter is a citizen of it, named by their chat
 username, and each citizen runs a small script in a sandboxed VM. Chat steers
 a citizen by changing the numbers its script reads.
 
-The current version is 0.1.0 ([CHANGELOG.md](CHANGELOG.md)). The work now is
+The current version is 0.2.0 ([CHANGELOG.md](CHANGELOG.md)). The work now is
 the slice ([#361](https://github.com/nnamon/Idlin/issues/361),
 [docs/slice.md](docs/slice.md)): one 13-minute cycle of the city, finished to
 the standard of a released game, before anything wider is built.
@@ -36,19 +36,25 @@ What isn't there yet:
 
 - The shield. The siege ends at a stand-in break 520 ticks after it starts,
   not at a shield the citizens hold (#608).
-- Opening loot at the ramp, the stash, the bench, uniques and the city's
-  growth into its second size.
+- Worn gear in a fight. Citizens wear what beats what they have on, but it
+  doesn't change a blow or a hit taken yet (#818).
+- The bench, the uniques' own rules (they drop but do nothing special yet)
+  and the city's growth into its second size.
 - A real chat. Chatters come from the crowd files in `content/chat/`.
 
-The live viewer draws all of this with the older painted-map renderer you see
-above. It is being replaced by the look the art director picked on
-[#747](https://github.com/nnamon/Idlin/issues/747) (direction C,
-[decision 0063](docs/decisions/0063-painted-oblique-cutaway.md)): one cabinet
-projection from the deck to the widest landing, citizens as painted figures in
-eight facings, on a WebGL 2 renderer. The citizen and monster sheets for it are
-drawn (`?citizen=<page>`, and the `c-monsters` lookdev scene), and the landing
-is being put live on [#753](https://github.com/nnamon/Idlin/issues/753).
-Nothing in the live viewer draws from them yet.
+Citizens put what they bring home in a stash of 12, three resist kits and a
+rack of uniques, and chat can look after it with `!stash`, `!wear`, `!lock`,
+`!unlock` and `!scrap`.
+
+The landing, from the reveal through the march, is drawn in the look the art
+director picked on [#747](https://github.com/nnamon/Idlin/issues/747)
+(direction C, [decision 0063](docs/decisions/0063-painted-oblique-cutaway.md)):
+one cabinet projection, citizens and monsters as painted figures in eight
+facings, on a WebGL 2 renderer. Transit and lift-off still use the older
+painted-map renderer (the transit frame above), and the landing's rough edges
+are listed on [#828](https://github.com/nnamon/Idlin/issues/828). The sheets
+behind the figures are in the viewer too (`?citizen=<page>`, and the
+`c-monsters` lookdev scene).
 
 ## Running it
 

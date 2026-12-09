@@ -4,6 +4,63 @@ Newest first, one section per release. Versions are `0.MINOR.PATCH` until the
 slice ([#361](https://github.com/nnamon/Idlin/issues/361)) is done, which will
 be 1.0.0. [process/release.md](process/release.md) says when a release is cut.
 
+## 0.2.0 (2026-12-09)
+
+The live landing is now drawn in direction C. Citizens keep a stash, and get
+home ahead of the black when fights run long. Everything merged since 0.1.0 is
+here; the commit log has the detail.
+
+### Simulation
+
+- The bank is replaced by the stash, the kits and the rack (#821, slice.md
+  3.6). Banked items wait unopened (64 at most) and are opened when the citizen
+  can act aboard. What isn't worn goes to a 12-slot stash, one of three resist
+  kits or the rack of uniques; a full stash scraps the lowest of the 12 and the
+  new item for salvage.
+- Chat's gear commands now do something: `!stash`, `!wear`, `!lock`, `!unlock`
+  and `!scrap`. A refused command changes nothing and costs no token.
+- Citizens get home ahead of the black when fights run long (#831, decision
+  0069). From the sighting a walk keeps off ground the citizen couldn't leave
+  in time, Deckhand steps off the black before it dodges or strikes, and a new
+  `way_drop` sensor lets it walk to a drop only while its margin covers the
+  trip there and back. The long home-ahead sweep misses no landing; one pocket
+  whose only way out the sighting takes is open as #830.
+- Snapshot version 27. Banks from versions 22 to 26 are read as before and
+  opened once restored. Snapshots and viewer messages leave out empty bank
+  places, which takes a snapshot on city 2's medium landing at 150 awake from
+  1,087 KB to 858 KB.
+
+### Live viewer
+
+- The landing, from the reveal through the march, is drawn in direction C
+  (#824, closing #753): the round-3 ground with banks, paths and the country
+  past the map's edge, the city on its legs, citizens and monsters as painted
+  figures in their poses, the black and the horde, drop markers, winch lines,
+  numbers, name plates, den letters and the corners. It draws through a WebGL 2
+  batcher with a Canvas 2D fallback.
+- Transit and lift-off are still drawn by the older renderer. Open follow-ups
+  from the landing's look pass are in #828.
+- Name plates sit beside their own figures, and the corners and plates are set
+  in IBM Plex Sans Medium (SIL OFL, licence beside the font).
+
+### Tooling
+
+- The capture tool takes `--no-names` and `--bench`.
+
+### Docs
+
+- The roadmap's table of what exists, and the den clock docs, were brought
+  up to date (#816, #823).
+
+### Still missing
+
+- Worn gear does nothing in a fight yet (#818).
+- The shield; the siege still ends at a stand-in break (#608).
+- The live landing's open items in #828: lettering, ground and scenery, and
+  the figures and horde.
+- A real chat adapter, the bench, the uniques' own rules (they drop but
+  do nothing special yet), and the city's growth into its second size.
+
 ## 0.1.0 (2026-12-09)
 
 The first release of the current codebase, started on 26 November 2026. It
