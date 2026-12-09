@@ -1,13 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { extent } from "./atlas.ts";
-import { type Frame, frameOf, partsOf } from "./figure.ts";
+import { type Frame, frameOf, partsOf, workPoint } from "./figure.ts";
 import {
   BLADE,
   CANVAS,
   CUTS,
   DYE_TONES,
   DYES,
+  GRIP,
   HELMS,
   IRON,
   IRON_EDGE,
@@ -20,23 +21,37 @@ import { coloursOf, inkOf, inkWidth, isSmall, nearest, rgbOf } from "./paint.ts"
 import {
   ANKLE_UP,
   allFrames,
+  apart,
+  BAR_LONG,
   bladeTip,
   DIAGONALS,
   FACINGS,
   type Facing,
   facingsOf,
+  GATHER_POSES,
   GRID,
+  gripsOf,
+  HAFT_LONG,
   HEEL_BACK,
   HILT_LONG,
   HURT_POSES,
   type HurtPose,
+  type Limb,
+  PICK_HALF,
+  PICKUP,
   POSES,
   type Pose,
+  pickHead,
+  SCRAP_TALL,
+  SCRAP_WIDE,
   SHEATH_LONG,
+  SITE_DRAWINGS,
   scabbardOf,
   skeletonOf,
   TALL,
   TOE_OUT,
+  type Tool,
+  toolEnd,
   turn,
   WORK_FACINGS,
   WORK_POSES,
@@ -293,9 +308,13 @@ describe("citizen sheet frames", () => {
   it("has a frame for every pose in every facing and every work pose in E and W", () => {
     const frames = allFrames();
     // The hurt poses: hit in eight facings, fall, down and rise in four, kneel in four, each
-    // also with the bundle.
+    // also with the bundle. Gathering: six work drawings in four facings and the pickup in
+    // eight, each also with the bundle.
     expect(frames).toHaveLength(
-      POSES.length * FACINGS.length + WORK_POSES.length * WORK_FACINGS.length + 2 * (8 + 4 * 4),
+      POSES.length * FACINGS.length +
+        WORK_POSES.length * WORK_FACINGS.length +
+        2 * (8 + 4 * 4) +
+        2 * (6 * 4 + 8),
     );
     for (const [pose, facing] of frames) {
       const frame = frameOf(JEN, pose, facing);
@@ -385,7 +404,7 @@ describe("citizen sheet frames", () => {
     }
   });
 
-  it("covers 8 to 30 per cent of the figure with the dye in every frame, for every cut (6 with the bundle or in the windup, hurt poses 4.5 to 35)", () => {
+  it("covers 8 to 30 per cent of the figure with the dye in every frame, for every cut (6 with the bundle or in the windup, hurt poses 4.5 to 35, gathering up to 35)", () => {
     for (const cut of CUTS) {
       for (const [pose, facing] of allFrames()) {
         const cells = [
@@ -402,7 +421,10 @@ describe("citizen sheet frames", () => {
         const carry = pose.startsWith("carry");
         const least = turned ? (carry ? 0.045 : 0.06) : carry || pose === "windup" ? 0.06 : 0.08;
         // Kneeling or fallen forward, a tabard's back panel fills most of the drawing from behind.
-        const most = (HURT_POSES as readonly string[]).includes(pose) ? 0.35 : 0.3;
+        // With the pick raised, nothing crosses a tabard's front panel from the front.
+        const most = ([...HURT_POSES, ...GATHER_POSES] as readonly string[]).includes(pose)
+          ? 0.35
+          : 0.3;
         expect(share, `${cut} ${pose} ${facing}`).toBeGreaterThanOrEqual(least);
         expect(share, `${cut} ${pose} ${facing}`).toBeLessThanOrEqual(most);
       }
@@ -681,6 +703,372 @@ describe("citizen hurt frames (#758)", () => {
             }
           }
         }
+      }
+    }
+  });
+});
+
+/** The chest's lean from upright, forward positive, in degrees. */
+const lean = (b: { y: V }): number => (Math.asin(-b.y[2]) * 180) / Math.PI;
+/** How far a point is from a segment. */
+const offSegment = (p: V, a: V, b: V): number => {
+  const d = sub(b, a);
+  const t = Math.max(0, Math.min(1, dot(sub(p, a), d) / dot(d, d)));
+  return len(sub(p, add(a, mul(d, t))));
+};
+const WORK_DRAWINGS = GATHER_POSES.filter((p) => !p.endsWith("take"));
+const crownOf = (pose: Pose, facing?: Facing): number =>
+  at(skeletonOf(pose, facing).head, [0, 0, 57])[2];
+
+describe("citizen gathering and the pickup (#772)", () => {
+  it("maps work at every kind of site and the pickup to drawings with a frame in each of their facings, with and without the bundle", () => {
+    const frames = allFrames();
+    const has = (pose: Pose, facing: Facing): boolean =>
+      frames.some(([p, f]) => p === pose && f === facing);
+    const wanted: [Pose, readonly Facing[]][] = [
+      ...Object.values(SITE_DRAWINGS).flatMap((pair) =>
+        pair.map((pose): [Pose, readonly Facing[]] => [pose, GRID]),
+      ),
+      [PICKUP, FACINGS],
+    ];
+    expect(Object.keys(SITE_DRAWINGS).sort()).toEqual(["chest", "pile", "seam"]);
+    expect(wanted).toHaveLength(7);
+    for (const [pose, facings] of wanted) {
+      for (const drawn of [pose, `carry-${pose}` as Pose]) {
+        expect([...facingsOf(drawn)], drawn).toEqual([...facings]);
+        for (const facing of FACINGS)
+          expect(has(drawn, facing), `${drawn} ${facing}`).toBe(facings.includes(facing));
+        for (const facing of facings) {
+          const sk = frameOf(JEN, drawn, facing).skeleton;
+          const ids = new Set(partsOf(sk, JEN).map((p) => p.id));
+          const carry = drawn.startsWith("carry-");
+          expect(ids.has("bundle"), `${drawn} ${facing} bundle`).toBe(carry);
+          expect(ids.has("strap"), `${drawn} ${facing} strap`).toBe(carry);
+          // The blade is in the right hand only in the pickup without the bundle.
+          expect(sk.blade.held, `${drawn} ${facing} blade`).toBe(drawn === "take");
+          expect(sk.blade.loose).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("keeps both fists on the tool in the seam and chest drawings, the right one nearer the working end", () => {
+    for (const pose of WORK_DRAWINGS.filter((p) => !p.includes("pile"))) {
+      for (const facing of GRID) {
+        const sk = frameOf(JEN, pose, facing).skeleton;
+        const tool = sk.tool;
+        if (!tool) throw new Error(`${pose} has no tool`);
+        const long = tool.kind === "pick" ? HAFT_LONG : BAR_LONG;
+        const end = add(tool.at, mul(tool.toward, long));
+        const [left, right] = sk.fists;
+        expect(offSegment(left.at, tool.at, end), `${pose} ${facing} left`).toBeLessThan(3);
+        expect(offSegment(right.at, tool.at, end), `${pose} ${facing} right`).toBeLessThan(3);
+        expect(dot(sub(right.at, left.at), tool.toward), `${pose} ${facing}`).toBeGreaterThan(5);
+      }
+    }
+    // The plate is held at its two ends, in both hands.
+    for (const pose of ["pile-b", "carry-pile-b"] as const) {
+      for (const facing of GRID) {
+        const sk = frameOf(JEN, pose, facing).skeleton;
+        const tool = sk.tool;
+        if (!tool) throw new Error(`${pose} has no plate`);
+        for (const fist of sk.fists) {
+          const across = dot(sub(fist.at, tool.at), tool.toward) * (fist.side === "L" ? -1 : 1);
+          expect(across, `${pose} ${facing} ${fist.side}`).toBeGreaterThan(SCRAP_WIDE / 2 - 7);
+          expect(len(sub(fist.at, gripsOf(tool)[fist.side])), `${pose} ${facing}`).toBeLessThan(3);
+        }
+      }
+    }
+  });
+
+  it("puts the work anchor on the pick's point, between the fists at the heap and on the bar's tip, the same in both drawings of a pair", () => {
+    for (const carry of ["", "carry-"]) {
+      for (const facing of GRID) {
+        const anchor = (pose: string): V => {
+          const p = workPoint(`${carry}${pose}` as Pose, facing);
+          if (!p) throw new Error(`no anchor on ${pose}`);
+          return p;
+        };
+        const seam = turn(skeletonOf(`${carry}seam-b` as Pose, facing), facing);
+        expect(apart(anchor("seam-b"), toolEnd(seam.tool as Tool) as V)).toBeLessThan(0.01);
+        const pile = turn(skeletonOf(`${carry}pile-a` as Pose, facing), facing);
+        const between = mul(add(pile.fists[0].at, pile.fists[1].at), 0.5);
+        expect(apart(anchor("pile-a"), between)).toBeLessThan(0.01);
+        // The chest's tip stays under the lid as the bar comes down: within 2 units in both.
+        for (const pose of ["chest-a", "chest-b"]) {
+          const sk = turn(skeletonOf(`${carry}${pose}` as Pose, facing), facing);
+          expect(apart(anchor(pose), toolEnd(sk.tool as Tool) as V), pose).toBeLessThanOrEqual(2);
+        }
+        for (const site of ["seam", "pile", "chest"]) {
+          const a = frameOf(JEN, `${carry}${site}-a` as Pose, facing).work;
+          const b = frameOf(JEN, `${carry}${site}-b` as Pose, facing).work;
+          expect(a, `${site} ${facing}`).not.toBeNull();
+          expect(a).toEqual(b);
+          expect(a).toEqual(project(anchor(`${site}-a`)));
+        }
+      }
+    }
+    expect(frameOf(JEN, "take", "E").work).toBeNull();
+    expect(frameOf(JEN, "stand", "E").work).toBeNull();
+  });
+
+  it("raises the pick over the helm and strikes it low ahead, as the brief measures them", () => {
+    const a = skeletonOf("seam-a");
+    const b = skeletonOf("seam-b");
+    const pickA = a.tool as Tool;
+    const pickB = b.tool as Tool;
+    // Raised: chest back 8 to 12 degrees, the right fist above the crown, the head over the helm.
+    expect(-lean(a.chest)).toBeGreaterThanOrEqual(8);
+    expect(-lean(a.chest)).toBeLessThanOrEqual(12);
+    expect(a.fists[1].at[2]).toBeGreaterThan(crownOf("seam-a"));
+    const helmTop = at(a.head, [0, 0, 57]);
+    const head = pickHead(pickA);
+    expect(head[1]).toBeLessThan(helmTop[1]);
+    const clear = Math.min(
+      ...[-1, -0.5, 0, 0.5, 1].map((s) => apart(add(head, mul(pickA.up, s * PICK_HALF)), a.head.o)),
+    );
+    // The helm's widest radius is 27.5, its crown 57 above the head's origin.
+    expect(clear - 57).toBeGreaterThanOrEqual(10);
+    // Struck: feet where they were, hips 10 to 15 lower, chest forward 30 to 38 degrees.
+    for (const i of [0, 1] as const)
+      expect(apart(a.feet[i].frame.o, b.feet[i].frame.o)).toBeLessThan(0.01);
+    const lower = a.pelvis.o[2] - b.pelvis.o[2];
+    expect(lower).toBeGreaterThanOrEqual(10);
+    expect(lower).toBeLessThanOrEqual(15);
+    expect(lean(b.chest)).toBeGreaterThanOrEqual(30);
+    expect(lean(b.chest)).toBeLessThanOrEqual(38);
+    expect(b.fists[0].at[2]).toBeGreaterThanOrEqual(100);
+    expect(b.fists[0].at[2]).toBeLessThanOrEqual(120);
+    expect((Math.asin(-pickB.toward[2]) * 180) / Math.PI).toBeGreaterThan(45);
+    const point = toolEnd(pickB) as V;
+    expect(point[1] - b.pelvis.o[1]).toBeGreaterThanOrEqual(95);
+    expect(point[1] - b.pelvis.o[1]).toBeLessThanOrEqual(120);
+    expect(point[2]).toBeGreaterThanOrEqual(35);
+    expect(point[2]).toBeLessThanOrEqual(60);
+    // The rear leg stays bent, so it isn't the strike's straight pushing leg.
+    const bend = (leg: Limb): number =>
+      (Math.acos(dot(norm(sub(leg.joint, leg.root)), norm(sub(leg.end, leg.joint)))) * 180) /
+      Math.PI;
+    expect(bend(b.legs[1])).toBeGreaterThan(40);
+  });
+
+  it("bends double to the heap and hauls the plate up to the chest", () => {
+    const stand = skeletonOf("stand");
+    const a = skeletonOf("pile-a");
+    const lower = stand.pelvis.o[2] - a.pelvis.o[2];
+    expect(lower).toBeGreaterThanOrEqual(40);
+    expect(lower).toBeLessThanOrEqual(50);
+    expect(lean(a.chest)).toBeGreaterThanOrEqual(50);
+    expect(lean(a.chest)).toBeLessThanOrEqual(60);
+    expect(crownOf("pile-a")).toBeGreaterThanOrEqual(150);
+    expect(crownOf("pile-a")).toBeLessThanOrEqual(170);
+    for (const fist of a.fists) {
+      expect(fist.at[1] - a.pelvis.o[1], fist.side).toBeGreaterThanOrEqual(60);
+      expect(fist.at[1] - a.pelvis.o[1], fist.side).toBeLessThanOrEqual(80);
+      expect(fist.at[2], fist.side).toBeGreaterThanOrEqual(30);
+      expect(fist.at[2], fist.side).toBeLessThanOrEqual(50);
+    }
+    const width = Math.abs(a.fists[0].at[0] - a.fists[1].at[0]);
+    expect(width).toBeGreaterThanOrEqual(30);
+    expect(width).toBeLessThanOrEqual(50);
+    const b = skeletonOf("pile-b");
+    expect(stand.pelvis.o[2] - b.pelvis.o[2]).toBeLessThanOrEqual(10);
+    expect(-lean(b.chest)).toBeGreaterThanOrEqual(5);
+    expect(-lean(b.chest)).toBeLessThanOrEqual(10);
+    const belt = at(b.pelvis, [0, 0, 20])[2];
+    const collar = at(b.chest, [0, 0, 58])[2];
+    for (const fist of b.fists) {
+      expect(fist.at[1] - b.chest.o[1], fist.side).toBeGreaterThanOrEqual(35);
+      expect(fist.at[1] - b.chest.o[1], fist.side).toBeLessThanOrEqual(50);
+      expect(fist.at[2], fist.side).toBeGreaterThan(belt);
+      expect(fist.at[2], fist.side).toBeLessThan(collar);
+    }
+  });
+
+  it("sets the bar under the lid standing, then heaves it down about its tip", () => {
+    const a = skeletonOf("chest-a");
+    const b = skeletonOf("chest-b");
+    const barA = a.tool as Tool;
+    const barB = b.tool as Tool;
+    for (const fist of a.fists) {
+      expect(fist.at[2], fist.side).toBeGreaterThanOrEqual(150);
+      expect(fist.at[2], fist.side).toBeLessThanOrEqual(165);
+      expect(fist.at[1] - a.pelvis.o[1], fist.side).toBeGreaterThanOrEqual(35);
+      expect(fist.at[1] - a.pelvis.o[1], fist.side).toBeLessThanOrEqual(45);
+    }
+    const tip = toolEnd(barA) as V;
+    expect(tip[2]).toBeGreaterThanOrEqual(60);
+    expect(tip[2]).toBeLessThanOrEqual(75);
+    expect(tip[1] - a.pelvis.o[1]).toBeGreaterThanOrEqual(105);
+    expect(tip[1] - a.pelvis.o[1]).toBeLessThanOrEqual(120);
+    const rise = (t: Tool): number => (Math.asin(-t.toward[2]) * 180) / Math.PI;
+    expect(Math.abs(rise(barA) - 50)).toBeLessThanOrEqual(5);
+    expect(apart(toolEnd(barB) as V, tip)).toBeLessThanOrEqual(2);
+    expect(rise(barB)).toBeLessThanOrEqual(20);
+    for (const fist of b.fists) {
+      expect(fist.at[2], fist.side).toBeGreaterThanOrEqual(85);
+      expect(fist.at[2], fist.side).toBeLessThanOrEqual(100);
+      // About over where the hips were.
+      expect(Math.abs(fist.at[1] - a.pelvis.o[1]), fist.side).toBeLessThanOrEqual(12);
+    }
+    const back = a.pelvis.o[1] - b.pelvis.o[1];
+    const lower = a.pelvis.o[2] - b.pelvis.o[2];
+    expect(back).toBeGreaterThanOrEqual(20);
+    expect(back).toBeLessThanOrEqual(30);
+    expect(lower).toBeGreaterThanOrEqual(15);
+    expect(lower).toBeLessThanOrEqual(20);
+    expect(lean(b.chest)).toBeGreaterThanOrEqual(30);
+    expect(lean(b.chest)).toBeLessThanOrEqual(35);
+    expect(Math.abs(lean(a.chest))).toBeLessThanOrEqual(5);
+  });
+
+  it("dips to the pickup with the left arm straight to the drop, the crown well above the heap's", () => {
+    const stand = skeletonOf("stand");
+    for (const pose of ["take", "carry-take"] as const) {
+      const sk = skeletonOf(pose);
+      const lower = stand.pelvis.o[2] - sk.pelvis.o[2];
+      expect(lower, pose).toBeGreaterThanOrEqual(30);
+      expect(lower, pose).toBeLessThanOrEqual(40);
+      expect(lean(sk.chest), pose).toBeGreaterThanOrEqual(35);
+      expect(lean(sk.chest), pose).toBeLessThanOrEqual(45);
+      expect(lean(sk.chest) - lean(sk.head), pose).toBeCloseTo(15, 0);
+      expect(crownOf(pose), pose).toBeGreaterThanOrEqual(175);
+      expect(crownOf(pose), pose).toBeLessThanOrEqual(195);
+      expect(crownOf(pose) - crownOf("pile-a"), pose).toBeGreaterThanOrEqual(20);
+      const [left] = sk.fists;
+      expect(left.at[1] - sk.pelvis.o[1], pose).toBeGreaterThanOrEqual(60);
+      expect(left.at[1] - sk.pelvis.o[1], pose).toBeLessThanOrEqual(80);
+      expect(left.at[2], pose).toBeGreaterThanOrEqual(40);
+      expect(left.at[2], pose).toBeLessThanOrEqual(60);
+      const arm = sk.arms[0];
+      const bend =
+        (Math.acos(dot(norm(sub(arm.joint, arm.root)), norm(sub(arm.end, arm.joint)))) * 180) /
+        Math.PI;
+      expect(bend, pose).toBeLessThan(10);
+    }
+    // The blade stays shouldered, point up, and takes no weight.
+    const take = skeletonOf("take");
+    expect(take.blade.held).toBe(true);
+    expect(bladeTip(take)[2]).toBeGreaterThan(take.blade.guard[2]);
+    // With the bundle, the right hand is on the strap at the right shoulder.
+    const carry = skeletonOf("carry-take");
+    const shoulder = carry.arms[1].root;
+    expect(apart(carry.fists[1].at, shoulder)).toBeLessThan(45);
+    for (const facing of FACINGS) {
+      const frame = frameOf(JEN, "take", facing);
+      expect(frame.hand).toEqual(project(frame.skeleton.fists[0].at));
+    }
+  });
+
+  it("plants the boots, keeps every knee off the ground and nothing below it, in every frame", () => {
+    for (const pose of GATHER_POSES) {
+      for (const facing of facingsOf(pose)) {
+        const sk = skeletonOf(pose, facing);
+        for (const foot of sk.feet) {
+          const heel = at(foot.frame, [0, -HEEL_BACK + 3, -ANKLE_UP])[2];
+          const toe = at(foot.frame, [0, TOE_OUT - 4, -ANKLE_UP])[2];
+          expect(Math.min(heel, toe), `${pose} ${facing} ${foot.side}`).toBeCloseTo(0, 0);
+        }
+        for (const leg of sk.legs)
+          expect(leg.joint[2], `${pose} ${facing} ${leg.side} knee`).toBeGreaterThan(18);
+        for (const helm of HELMS) {
+          for (const cut of CUTS) {
+            for (const part of partsOf(sk, { ...JEN, helm, cut })) {
+              const lowest = Math.min(...part.mesh.verts.map((v) => v[2]));
+              expect(lowest, `${pose} ${facing} ${helm} ${cut} ${part.id}`).toBeGreaterThanOrEqual(
+                -0.5,
+              );
+            }
+          }
+        }
+      }
+    }
+    // Flat boots where the brief has them, both heels down in the heave.
+    for (const pose of ["seam-a", "seam-b", "pile-a", "chest-a", "chest-b"] as const) {
+      for (const foot of skeletonOf(pose).feet) {
+        const heel = at(foot.frame, [0, -HEEL_BACK + 3, -ANKLE_UP])[2];
+        const toe = at(foot.frame, [0, TOE_OUT - 4, -ANKLE_UP])[2];
+        expect(Math.max(heel, toe), `${pose} ${foot.side}`).toBeLessThan(0.5);
+      }
+    }
+  });
+
+  it("draws the tools in the iron and the grip only, 2 px or more across at 40 px", () => {
+    for (const pose of WORK_DRAWINGS) {
+      for (const facing of GRID) {
+        const frame = frameOf(JEN, pose, facing);
+        const parts = frame.parts.filter((p) => p.id.startsWith("tool."));
+        // Hands in the heap hold nothing.
+        expect(parts.length > 0, `${pose} ${facing}`).toBe(!pose.endsWith("pile-a"));
+        for (const part of parts)
+          expect([IRON, GRIP], `${pose} ${facing} ${part.id}`).toContain(part.tones);
+      }
+    }
+    // The haft and the bar drawn at landing size: their width with a 1 px outline.
+    for (const [pose, id, long] of [
+      ["seam-a", "tool.haft.small", HAFT_LONG],
+      ["chest-a", "tool.bar.small", BAR_LONG],
+    ] as const) {
+      const sk = skeletonOf(pose);
+      const tool = sk.tool as Tool;
+      const part = partsOf(sk, JEN).find((p) => p.id === id);
+      if (!part) throw new Error(`${pose} has no ${id}`);
+      const end = add(tool.at, mul(tool.toward, long));
+      const radius = Math.max(...part.mesh.verts.map((v) => offSegment(v, tool.at, end)));
+      expect(radius * 2 * (40 / TALL) + inkWidth(40), id).toBeGreaterThanOrEqual(2);
+    }
+    // The pick's head is 6 px across or more at 40 px, the plate 5 by 3.
+    expect(PICK_HALF * 2 * (40 / TALL)).toBeGreaterThanOrEqual(6);
+    expect(SCRAP_WIDE * (40 / TALL)).toBeGreaterThanOrEqual(5);
+    expect(SCRAP_TALL * (40 / TALL)).toBeGreaterThanOrEqual(3);
+  });
+
+  it("moves the working end or the hands 6 px or more at 40 px between the two drawings of a pair", () => {
+    const k = 40 / TALL;
+    const ends = (pose: Pose, facing: Facing): [number, number][] => {
+      const sk = frameOf(JEN, pose, facing).skeleton;
+      const end = sk.tool ? toolEnd(sk.tool) : null;
+      return [...(end ? [end] : []), ...sk.fists.map((f) => f.at)].map((p) => project(p));
+    };
+    for (const carry of ["", "carry-"]) {
+      for (const site of ["seam", "pile", "chest"]) {
+        for (const facing of GRID) {
+          const a = ends(`${carry}${site}-a` as Pose, facing);
+          const b = ends(`${carry}${site}-b` as Pose, facing);
+          // Fist by fist (the last two points of each), and the working end where both have one.
+          const shifts = [1, 2, ...(a.length === 3 && b.length === 3 ? [3] : [])].map((i) => {
+            const p = a[a.length - i] as [number, number];
+            const q = b[b.length - i] as [number, number];
+            return Math.hypot(p[0] - q[0], p[1] - q[1]) * k;
+          });
+          const moved = Math.max(...shifts);
+          expect(moved, `${carry}${site} ${facing}`).toBeGreaterThanOrEqual(6);
+        }
+      }
+    }
+  });
+
+  it("shows the working end beside the body in every work frame, from behind too", () => {
+    // A point just inside the working end (the pick's point, the bar's tip, the plate's middle,
+    // or the left fist at the heap) is painted by the tool or a fist.
+    for (const pose of WORK_DRAWINGS) {
+      for (const facing of GRID) {
+        const frame = frameOf(JEN, pose, facing);
+        const sk = frame.skeleton;
+        const tool = sk.tool;
+        const target = !tool
+          ? sk.fists[0].at
+          : tool.kind === "pick"
+            ? // On the head's middle line, which bows back toward the haft (toolParts).
+              add(add(pickHead(tool), mul(tool.up, 0.7 * PICK_HALF)), mul(tool.toward, -6 * 0.49))
+            : tool.kind === "bar"
+              ? add(tool.at, mul(tool.toward, BAR_LONG - 5))
+              : tool.at;
+        const [x, y] = project(target);
+        let owner = "";
+        for (const part of frame.parts)
+          for (const poly of part.polys) if (inside(poly.pts, x, y)) owner = part.id;
+        expect(owner, `${pose} ${facing}`).toMatch(/^(tool\.|fist\.)/);
       }
     }
   });

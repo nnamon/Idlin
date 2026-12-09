@@ -38,8 +38,10 @@ export interface Baked {
   readonly ax: number;
   readonly ay: number;
   readonly tip: readonly [number, number] | null;
-  /** Where the hands meet the body on the aid's kneel. */
+  /** Where the hands meet the body on the aid's kneel, or the left hand on the pickup. */
   readonly hand: readonly [number, number] | null;
+  /** The point that goes on the site, on a work drawing. */
+  readonly work: readonly [number, number] | null;
 }
 
 const baked = new Map<string, Baked>();
@@ -61,7 +63,8 @@ export function bake(look: Look, pose: Pose, facing: Facing, px: number): Baked 
   paintFrame(context2d(canvas), f, ax, ay, px);
   const tip = f.tip ? ([ax + f.tip[0] * k, ay + f.tip[1] * k] as const) : null;
   const hand = f.hand ? ([ax + f.hand[0] * k, ay + f.hand[1] * k] as const) : null;
-  const out = { canvas, ax, ay, tip, hand };
+  const work = f.work ? ([ax + f.work[0] * k, ay + f.work[1] * k] as const) : null;
+  const out = { canvas, ax, ay, tip, hand, work };
   baked.set(key, out);
   return out;
 }
@@ -90,8 +93,10 @@ export interface Cell {
   readonly ay: number;
   /** The blade's tip from the cell's top left, on the strike's contact frame. */
   readonly tip: readonly [number, number] | null;
-  /** Where the hands meet the body from the cell's top left, on the aid's kneel. */
+  /** Where the hands meet the body from the cell's top left, on the aid's kneel or the pickup. */
   readonly hand: readonly [number, number] | null;
+  /** The point that goes on the site from the cell's top left, on a work drawing. */
+  readonly work: readonly [number, number] | null;
 }
 
 export interface Atlas {
@@ -127,6 +132,7 @@ export function bakeAtlas(look: Look, px: number, width = 2048): Atlas {
       ay: b.ay,
       tip: b.tip,
       hand: b.hand,
+      work: b.work,
     });
     x += b.canvas.width;
     row = Math.max(row, b.canvas.height);

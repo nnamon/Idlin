@@ -4,6 +4,7 @@
 // flipped, so the right hand is the guard hand and the scabbard is on the left
 // hip whichever way the citizen faces.
 
+import type { WorkSite } from "@idlin/sim";
 import {
   add,
   type Basis,
@@ -90,11 +91,46 @@ export const HURT_POSES = [
 export const DIAGONALS = ["NE", "SE", "SW", "NW"] as const;
 export const GRID = ["N", "E", "S", "W"] as const;
 
+/**
+ * Gathering and the pickup (#772), each also with the haul's bundle on the back. The sim's one
+ * gather action, `work`, is drawn by the kind of site: two drawings a kind, in the four
+ * directions a worker can stand from its site. `take` is `pick_up`, in all eight facings.
+ */
+export const GATHER_POSES = [
+  "seam-a",
+  "seam-b",
+  "pile-a",
+  "pile-b",
+  "chest-a",
+  "chest-b",
+  "take",
+  "carry-seam-a",
+  "carry-seam-b",
+  "carry-pile-a",
+  "carry-pile-b",
+  "carry-chest-a",
+  "carry-chest-b",
+  "carry-take",
+] as const;
+
 export type HurtPose = (typeof HURT_POSES)[number];
-export type Pose = (typeof POSES)[number] | (typeof WORK_POSES)[number] | HurtPose;
+export type GatherPose = (typeof GATHER_POSES)[number];
+export type Pose = (typeof POSES)[number] | (typeof WORK_POSES)[number] | HurtPose | GatherPose;
+
+/** The two drawings of `work` at each kind of site, without the bundle. */
+export const SITE_DRAWINGS: Readonly<Record<WorkSite["kind"], readonly [GatherPose, GatherPose]>> =
+  {
+    seam: ["seam-a", "seam-b"],
+    pile: ["pile-a", "pile-b"],
+    chest: ["chest-a", "chest-b"],
+  };
+/** The drawing of `pick_up`, without the bundle. */
+export const PICKUP: GatherPose = "take";
 
 export const WALK = POSES.filter((p) => p.startsWith("walk-"));
 export const CARRY = POSES.filter((p) => p.startsWith("carry-"));
+
+const isGather = (pose: string): boolean => (GATHER_POSES as readonly string[]).includes(pose);
 
 /** The facings a pose is drawn in. */
 export function facingsOf(pose: Pose): readonly Facing[] {
@@ -102,13 +138,14 @@ export function facingsOf(pose: Pose): readonly Facing[] {
   const bare = pose.replace(/^carry-/, "");
   if (bare === "fall" || bare === "down" || bare === "rise") return DIAGONALS;
   if (bare === "kneel") return GRID;
+  if (isGather(pose) && bare !== "take") return GRID;
   return FACINGS;
 }
 
 /** Every frame the sheet holds, as [pose, facing]. */
 export function allFrames(): [Pose, Facing][] {
   const out: [Pose, Facing][] = [];
-  for (const pose of [...POSES, ...WORK_POSES, ...HURT_POSES] as Pose[])
+  for (const pose of [...POSES, ...WORK_POSES, ...HURT_POSES, ...GATHER_POSES] as Pose[])
     for (const facing of facingsOf(pose)) out.push([pose, facing]);
   return out;
 }
@@ -189,6 +226,14 @@ interface PoseSpec {
   readonly open?: readonly Side[];
   /** A stand-in for the fixture a work pose holds, from one end to the other. */
   readonly bar?: readonly [V, V];
+  /** The tool a gather pose works with; hands not given are put on its grips (gripsOf). */
+  readonly tool?: Tool;
+  /**
+   * The right hand, its elbow and the blade's guard are given as in `stand` and keep that place
+   * on the chest, so a pose that bends forward carries the shouldered blade or the hand on the
+   * strap with it. Not combined with `upper` or `pivot`.
+   */
+  readonly shouldered?: boolean;
   /**
    * Turns the hips and everything above them, the blade and hands included, by this many
    * degrees over feet that stay put.
@@ -244,6 +289,71 @@ export interface Skeleton {
   readonly carry: boolean;
   readonly open: readonly Side[];
   readonly bar: readonly [V, V] | null;
+  readonly tool: Tool | null;
+}
+
+/**
+ * A tool in a gather pose. `at` is the butt of the pick's haft, the pry bar's end in the hands,
+ * or the middle of the scrap plate; `toward` runs along the haft or bar to the working end, or
+ * across the plate from the left hand to the right; `up` is the side the pick's point is on, or
+ * the plate's top edge.
+ */
+export interface Tool {
+  readonly kind: "pick" | "bar" | "scrap";
+  readonly at: V;
+  readonly toward: V;
+  readonly up: V;
+}
+
+/** The pick: haft from butt to head, and the head's half-width from the haft to the point. */
+export const HAFT_LONG = 85;
+export const PICK_HALF = 23;
+export const BAR_LONG = 120;
+/** The scrap plate: across, and from its bottom edge to its top. */
+export const SCRAP_WIDE = 40;
+export const SCRAP_TALL = 22;
+/** Where the fists sit on the haft or bar, from the butt: left, then right. */
+const PICK_GRIP: readonly [number, number] = [10, 34];
+const BAR_GRIP: readonly [number, number] = [4, 14];
+
+/** The pick from where the right fist holds it, the haft's direction and a hint for the point. */
+function pick(right: V, toward: V, point: V): Tool {
+  const u = norm(toward);
+  return {
+    kind: "pick",
+    at: sub(right, mul(u, PICK_GRIP[1])),
+    toward: u,
+    up: norm(sub(point, mul(u, dotV(point, u)))),
+  };
+}
+
+/** The pry bar from its end and its direction toward the tip. */
+const prybar = (end: V, toward: V): Tool => ({
+  kind: "bar",
+  at: end,
+  toward: norm(toward),
+  up: [0, 0, 1],
+});
+
+/** Where the left and the right fist hold a tool. */
+export function gripsOf(t: Tool): Readonly<Record<Side, V>> {
+  if (t.kind === "scrap") {
+    // Near its ends, leaving the middle of the plate clear of the fists.
+    const half = SCRAP_WIDE / 2 - 5;
+    return { L: sub(t.at, mul(t.toward, half)), R: add(t.at, mul(t.toward, half)) };
+  }
+  const [l, r] = t.kind === "pick" ? PICK_GRIP : BAR_GRIP;
+  return { L: add(t.at, mul(t.toward, l)), R: add(t.at, mul(t.toward, r)) };
+}
+
+/** The pick's head at the top of the haft. */
+export const pickHead = (t: Tool): V => add(t.at, mul(t.toward, HAFT_LONG - 2));
+
+/** The tool's working end: the pick's point or the bar's tip; the plate has none. */
+export function toolEnd(t: Tool): V | null {
+  if (t.kind === "pick") return add(pickHead(t), mul(t.up, PICK_HALF));
+  if (t.kind === "bar") return add(t.at, mul(t.toward, BAR_LONG));
+  return null;
 }
 
 export interface Fist {
@@ -272,6 +382,13 @@ function footFrame(spec: FootSpec): Basis {
 
 const hipOf = (pelvis: Basis, side: Side): V =>
   within(pelvis, [side === "L" ? -HIP_APART : HIP_APART, 0, 0]);
+
+const turnTool = (t: Tool, P: (v: V) => V, D: (v: V) => V): Tool => ({
+  ...t,
+  at: P(t.at),
+  toward: D(t.toward),
+  up: D(t.up),
+});
 
 /** Applies a spec's `upper` turn to the hips and everything they carry, leaving the feet. */
 function turnUpper(spec: PoseSpec): PoseSpec {
@@ -303,6 +420,7 @@ function turnUpper(spec: PoseSpec): PoseSpec {
     hands,
     elbows,
     ...(spec.scabbard ? { scabbard: D(spec.scabbard) } : {}),
+    ...(spec.tool ? { tool: turnTool(spec.tool, P, D) } : {}),
     blade:
       b.kind === "sheathed"
         ? b
@@ -354,6 +472,7 @@ function turnWhole(spec: PoseSpec): PoseSpec {
     elbows,
     ...(spec.scabbard ? { scabbard: D(spec.scabbard) } : {}),
     ...(spec.bar ? { bar: [P(spec.bar[0]), P(spec.bar[1])] as const } : {}),
+    ...(spec.tool ? { tool: turnTool(spec.tool, P, D) } : {}),
     blade:
       b.kind === "sheathed"
         ? b
@@ -421,11 +540,22 @@ export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
   }) as unknown as [Foot, Foot];
 
   // The blade, and the fists it puts on the hilt.
-  const hurt = (HURT_POSES as readonly string[]).includes(pose);
+  // The gather poses bend at the hips as the hurt ones do, so their scabbard hangs from the belt.
+  const hurt = (HURT_POSES as readonly string[]).includes(pose) || isGather(pose);
   const hang = spec.scabbard ?? null;
   let blade: Skeleton["blade"];
   const fistAt: Partial<Record<Side, V>> = {};
-  const b = spec.blade;
+  // A shouldered right side is moved from where `stand` has the chest to where this chest is.
+  const fromStand = spec.shouldered ? standChest() : null;
+  const onChest = (v: V): V => (fromStand ? within(chest, local(fromStand, v)) : v);
+  const onChestDir = (d: V): V => (fromStand ? dir(chest, localDir(fromStand, d)) : d);
+  const b0 = spec.blade;
+  // The blade's guard goes with the chest; the blade keeps the slant it has in `stand`, so it
+  // still stands up over the shoulder when the chest bends forward.
+  const b: BladeSpec =
+    fromStand && (b0.kind === "right" || b0.kind === "both")
+      ? { ...b0, guard: onChest(b0.guard) }
+      : b0;
   if (b.kind === "sheathed") {
     blade = {
       ...sheath(pelvis, hurt ? belted(pelvis) : pelvis, hang ?? undefined),
@@ -450,9 +580,12 @@ export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
     fistAt.R = sub(b.guard, mul(toward, GUARD_FIST));
     if (b.kind === "both") fistAt.L = sub(b.guard, mul(toward, POMMEL_FIST));
   }
+  const grips = spec.tool ? gripsOf(spec.tool) : null;
+  const moved = (side: Side): boolean => fromStand !== null && side === "R";
   for (const side of ["L", "R"] as const) {
     const free = spec.hands[side];
-    if (free) fistAt[side] = free.at;
+    if (free) fistAt[side] = moved(side) ? onChest(free.at) : free.at;
+    else if (grips) fistAt[side] = grips[side];
   }
 
   const arms = (["L", "R"] as const).map((side): Limb => {
@@ -462,9 +595,9 @@ export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
       SHOULDER_UP - 6,
     ]);
     const fist = fistAt[side] ?? within(pelvis, [side === "L" ? -30 : 30, 0, 18]);
+    const given = spec.hands[side]?.elbow ?? spec.elbows?.[side];
     const elbow =
-      spec.hands[side]?.elbow ??
-      spec.elbows?.[side] ??
+      (given && moved(side) ? onChestDir(given) : given) ??
       ([side === "L" ? -0.6 : 0.6, -0.3, -1] as V);
     // The arm reaches for the wrist, which sits behind the fist's middle along the forearm.
     let wrist = fist;
@@ -495,10 +628,22 @@ export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
     carry: spec.carry ?? false,
     open: spec.open ?? [],
     bar: spec.bar ?? null,
+    tool: spec.tool ?? null,
   };
 }
 
 const dotV = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** A point, and a direction, in a frame's own coordinates. */
+const local = (b: Basis, p: V): V => localDir(b, sub(p, b.o));
+const localDir = (b: Basis, d: V): V => [dotV(d, b.x), dotV(d, b.y), dotV(d, b.z)];
+
+let standChestCache: Basis | null = null;
+/** The chest in `stand`, which a shouldered pose's right side is given against. */
+function standChest(): Basis {
+  standChestCache ??= skeletonOf("stand").chest;
+  return standChestCache;
+}
 
 /** The scabbard from its throat to the end of its chape. */
 export const SHEATH_LONG = BLADE_LONG + 6;
@@ -598,6 +743,7 @@ export function turn(s: Skeleton, facing: Facing): Skeleton {
     carry: s.carry,
     open: s.open,
     bar: s.bar ? [P(s.bar[0]), P(s.bar[1])] : null,
+    tool: s.tool ? turnTool(s.tool, P, D) : null,
   };
 }
 
@@ -833,7 +979,191 @@ const withBundle = (spec: PoseSpec, right?: { at: V; elbow: V }): PoseSpec => ({
   carry: true,
 });
 
+// Gathering (#772). In every work drawing the blade is in its scabbard and both hands are on
+// the tool, the right one nearer the working end. Seen from behind, a body bent over its work
+// hides the tool, so in N everything above the hips turns toward NE and the working end shows
+// beside the body; the pick raised over the helm shows without it.
+
+/**
+ * From behind, a scabbard hanging straight back runs down the screen past the boots like a
+ * staff, so it lies back across toward the trailing right leg, as in `hit`.
+ */
+const ACROSS_BACK: V = [0.55, -0.45, -0.7];
+/** The view from behind for a work drawing whose tool the body covers. */
+const FROM_BEHIND: PoseSpec["views"] = { N: { upper: -35, scabbard: ACROSS_BACK } };
+
+/** The seam: the left foot a head and a half ahead, the same in both drawings. */
+const SEAM_FEET: PoseSpec["feet"] = {
+  L: { at: [-13, 28], yaw: 8 },
+  R: { at: [15, -26], yaw: -22 },
+};
+
+/** The pick raised: weight back, chest back, both hands on the haft over the right shoulder. */
+const SEAM_A: PoseSpec = {
+  pelvis: { y: -8, drop: 4, pitch: -3 },
+  chest: { pitch: -7 },
+  feet: SEAM_FEET,
+  hands: {},
+  elbows: { R: [1, 0.3, -0.2], L: [-1, 0.5, -0.3] },
+  blade: { kind: "sheathed" },
+  tool: pick([16, 4, 254], [0.12, -0.75, 0.65], [0, 0.6, 0.8]),
+  views: { N: { scabbard: ACROSS_BACK } },
+};
+
+/** The pick struck: folded at the hips over feet that stay put, the rear knee still bent. */
+const SEAM_B: PoseSpec = {
+  pelvis: { y: -8, drop: 17, pitch: 6 },
+  chest: { pitch: 31 },
+  feet: SEAM_FEET,
+  hands: {},
+  elbows: { R: [1, -0.4, -0.3], L: [-1, -0.4, -0.3] },
+  blade: { kind: "sheathed" },
+  tool: pick([6, 91, 95], [0.04, 0.67, -0.74], [0, -0.74, -0.67]),
+  views: FROM_BEHIND,
+};
+
+const SCRAP_ACROSS: V = [Math.cos(rad(22)), -Math.sin(rad(22)), 0];
+
+const PILE_FEET: PoseSpec["feet"] = {
+  L: { at: [-15, 17], yaw: 10 },
+  R: { at: [15, -16], yaw: -16 },
+};
+
+/** Bent double to the heap, both knees bent and both boots flat, both hands down in it. */
+const PILE_A: PoseSpec = {
+  pelvis: { y: -12, drop: 46, pitch: 25 },
+  chest: { pitch: 30 },
+  head: { pitch: -20 },
+  feet: PILE_FEET,
+  hands: {
+    L: { at: [-21, 58, 40], elbow: [-1, -0.4, 0] },
+    R: { at: [21, 58, 40], elbow: [1, -0.4, 0] },
+  },
+  blade: { kind: "sheathed" },
+  views: FROM_BEHIND,
+};
+
+/** A bent plate hauled free and held up before the chest, weight on the rear foot. */
+const PILE_B: PoseSpec = {
+  pelvis: { y: -8, drop: 8, pitch: -2 },
+  chest: { pitch: -6 },
+  feet: PILE_FEET,
+  hands: {},
+  elbows: { R: [1, -0.6, -0.5], L: [-1, -0.6, -0.5] },
+  blade: { kind: "sheathed" },
+  // Turned 22° from square, so its face shows from the side as well as from the front.
+  tool: { kind: "scrap", at: [1, 35, 156], toward: SCRAP_ACROSS, up: [0, -0.15, 1] },
+  views: {
+    // From behind, held before the chest it was hidden even with the shoulders turned, so it is
+    // held out to the right and a little lower.
+    N: {
+      upper: -35,
+      scabbard: ACROSS_BACK,
+      tool: { kind: "scrap", at: [14, 41, 142], toward: SCRAP_ACROSS, up: [0, -0.15, 1] },
+    },
+  },
+};
+
+const CHEST_FEET: PoseSpec["feet"] = {
+  L: { at: [-12, 26], yaw: 8 },
+  R: { at: [14, -25], yaw: -20 },
+};
+/** The pry bar's tip under the lid, the same point in both drawings. */
+const LID: V = [6, 102, 70];
+
+/** The bar set under the lid, standing upright with the weight back, hands on the bar's end. */
+const CHEST_A: PoseSpec = {
+  pelvis: { y: -6, drop: 6 },
+  chest: { pitch: -2 },
+  feet: CHEST_FEET,
+  hands: {},
+  elbows: { R: [1, -0.5, -0.6], L: [-1, -0.5, -0.6] },
+  blade: { kind: "sheathed" },
+  tool: prybar(sub(LID, mul(norm([0, 0.6, -0.8]), BAR_LONG)), [0, 0.6, -0.8]),
+  views: FROM_BEHIND,
+};
+
+/** A point on the ground plan turned about (x, y) by `deg`, as `upper` turns it. */
+function about(p: V, [x, y]: readonly [number, number], deg: number): V {
+  const [c, s] = [Math.cos(rad(deg)), Math.sin(rad(deg))];
+  const [dx, dy] = [p[0] - x, p[1] - y];
+  return [x + dx * c - dy * s, y + dx * s + dy * c, p[2]];
+}
+
+const HEAVE: V = [0, Math.cos(rad(12)), -Math.sin(rad(12))];
+const CHEST_B_HIPS: readonly [number, number] = [0, -31];
+/**
+ * From behind both drawings turn above the hips, and chest-b's hips are further back than
+ * chest-a's, so its bar is set where turning it brings the tip to where chest-a's tip went.
+ */
+const LID_FROM_BEHIND = about(about(LID, [0, -6], -35), CHEST_B_HIPS, 35);
+
+/** The heave: the bar brought down near level about its tip, hips back and down over it. */
+const CHEST_B: PoseSpec = {
+  pelvis: { y: CHEST_B_HIPS[1], z: 85, pitch: 6 },
+  chest: { pitch: 27 },
+  feet: CHEST_FEET,
+  hands: {},
+  elbows: { R: [1, -0.3, 0.1], L: [-1, -0.3, 0.1] },
+  blade: { kind: "sheathed" },
+  tool: prybar(sub(LID, mul(HEAVE, BAR_LONG)), HEAVE),
+  views: {
+    N: {
+      upper: -35,
+      scabbard: ACROSS_BACK,
+      tool: prybar(sub(LID_FROM_BEHIND, mul(HEAVE, BAR_LONG)), HEAVE),
+    },
+  },
+};
+
+/**
+ * The pickup: a dip from `stand` with the left arm straight down to the drop, the back straight
+ * and the helm tipped up to look at it. The right side keeps its place on the chest from `stand`.
+ */
+const TAKE: PoseSpec = {
+  pelvis: { y: -4, drop: 32, pitch: 6 },
+  chest: { pitch: 34 },
+  head: { pitch: -15 },
+  views: {
+    // Bent toward the viewer and turned from them, the chest hid the cape's band across it, so
+    // the shoulders turn a little toward the viewer over the hips.
+    SE: { chest: { yaw: -35, pitch: 34 } },
+    N: { scabbard: ACROSS_BACK },
+  },
+  feet: {
+    L: { at: [-15, 36], yaw: 8 },
+    R: { at: [16, -18], yaw: -18 },
+  },
+  hands: { L: { at: [-28, 72, 44], elbow: [-0.6, -0.6, -0.4] } },
+  elbows: { R: SHOULDER_ELBOW },
+  blade: SHOULDERED,
+  shouldered: true,
+};
+
+/** A work drawing with the bundle on the back; the hands stay on the tool. */
+const loaded = (spec: PoseSpec): PoseSpec => ({ ...spec, carry: true });
+
 const SPECS: Readonly<Record<Pose, PoseSpec>> = {
+  "seam-a": SEAM_A,
+  "seam-b": SEAM_B,
+  "pile-a": PILE_A,
+  "pile-b": PILE_B,
+  "chest-a": CHEST_A,
+  "chest-b": CHEST_B,
+  take: TAKE,
+  "carry-seam-a": loaded(SEAM_A),
+  "carry-seam-b": loaded(SEAM_B),
+  "carry-pile-a": loaded(PILE_A),
+  "carry-pile-b": loaded(PILE_B),
+  "carry-chest-a": loaded(CHEST_A),
+  "carry-chest-b": loaded(CHEST_B),
+  "carry-take": {
+    ...TAKE,
+    hands: { ...TAKE.hands, R: STRAP_HAND },
+    elbows: {},
+    blade: { kind: "sheathed" },
+    carry: true,
+  },
   hit: HIT,
   fall: FALL,
   down: DOWN,

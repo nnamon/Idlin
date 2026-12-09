@@ -42,18 +42,27 @@ import {
   VIEW,
 } from "./mesh.ts";
 import {
+  BAR_LONG,
   BLADE_LONG,
   bladeTip,
   type Facing,
+  GATHER_POSES,
+  HAFT_LONG,
   type Limb,
+  PICK_HALF,
   type Pose,
+  pickHead,
+  SCRAP_TALL,
+  SCRAP_WIDE,
   SHEATH_LONG,
   type Skeleton,
   scabbardOf,
   skeletonOf,
+  type Tool,
+  toolEnd,
   turn,
 } from "./pose.ts";
-import { add, type Basis, dot, len, mul, norm, sub, type V, at as within } from "./vec.ts";
+import { add, type Basis, dot, len, mul, norm, rad, sub, type V, at as within } from "./vec.ts";
 
 export interface Frame {
   readonly look: Look;
@@ -62,8 +71,17 @@ export interface Frame {
   readonly parts: readonly Part2[];
   /** The blade's tip on screen, for the strike's contact frame. */
   readonly tip: readonly [number, number] | null;
-  /** Midway between the fists on screen, on the aid's kneel: where the hands meet the body. */
+  /**
+   * Midway between the fists on screen, on the aid's kneel: where the hands meet the body. On the
+   * pickup, the left hand reaching for the drop.
+   */
   readonly hand: readonly [number, number] | null;
+  /**
+   * On a work drawing, the point on screen that goes on the site: the pick's point in `seam-b`,
+   * midway between the fists in `pile-a` and the bar's tip in `chest-a`. Each pair shares its
+   * point, so a worker stays put while the drawings alternate.
+   */
+  readonly work: readonly [number, number] | null;
   /** The ground shadow under the feet: middle and radii. */
   readonly shadow: readonly [number, number, number, number];
   /** The skeleton in world coordinates, for the construction drawing and the tests. */
@@ -943,7 +961,13 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
         tones: GAUNTLET,
         mesh: hand,
         bias: 8,
-        over: [`fore.${s}`, "blade.grip", "sheath.grip"],
+        // The hands close round a tool's haft or bar from every side.
+        over: [
+          `fore.${s}`,
+          "blade.grip",
+          "sheath.grip",
+          ...(sk.tool ? ["tool.haft*", "tool.bar*", "tool.plate"] : []),
+        ],
       },
     );
     const up = norm(add(mul(chest.x, s === "L" ? -0.56 : 0.56), mul(chest.z, 0.83)));
@@ -1128,7 +1152,72 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
       mesh: segment(sk.bar[0], sk.bar[1], 4.5, 4.5, 8),
     });
   }
+  if (sk.tool) parts.push(...toolParts(sk.tool));
   return parts;
+}
+
+/**
+ * Half the haft's and the bar's thickness at landing size: 8 units is 1.3 px at 40 px, so 2 px
+ * or more with its outline. At full size they are drawn as the brief gives them, 7 and 6 thick.
+ */
+const TOOL_SMALL_HALF = 4;
+
+/**
+ * The gather poses' tools, in the iron and the grip's colours. The pick's head runs from a
+ * blunt poll to the point, bowed a little back toward the haft at both ends; the plate is bent
+ * along its middle.
+ */
+function toolParts(t: Tool): Part3[] {
+  if (t.kind === "scrap") {
+    const up = norm(t.up);
+    // Bent 24° each side of the fold, the ends away from the body.
+    const back = norm(cross3(up, t.toward));
+    const half = (side: 1 | -1): Mesh => {
+      const out = norm(add(mul(t.toward, side * Math.cos(rad(24))), mul(back, Math.sin(rad(24)))));
+      const far = add(t.at, mul(out, SCRAP_WIDE / 2));
+      const h = mul(up, SCRAP_TALL / 2);
+      return slab([sub(t.at, h), sub(far, h), add(far, h), add(t.at, h)], cross3(out, up), 3);
+    };
+    return [{ id: "tool.plate", tones: IRON, mesh: meshes(half(-1), half(1)), flecks: true }];
+  }
+  if (t.kind === "bar") {
+    const tip = add(t.at, mul(t.toward, BAR_LONG));
+    return [
+      { id: "tool.bar", tones: IRON, mesh: segment(t.at, tip, 3, 2.6, 8), fine: true },
+      {
+        id: "tool.bar.small",
+        tones: IRON,
+        mesh: segment(t.at, tip, TOOL_SMALL_HALF, TOOL_SMALL_HALF, 8),
+        coarse: true,
+      },
+    ];
+  }
+  const head = pickHead(t);
+  const top = add(t.at, mul(t.toward, HAFT_LONG));
+  // From the poll (-1) to the point (+1): its middle, its bow back toward the haft, its radius.
+  const path: V[] = [];
+  const radii: number[] = [];
+  for (const s of [-1, -0.7, -0.3, 0, 0.35, 0.7, 1]) {
+    const bow = -6 * s * s;
+    path.push(add(add(head, mul(t.up, s * PICK_HALF)), mul(t.toward, bow)));
+    radii.push(s < 0 ? 5.5 : 5.5 - 4.3 * s);
+  }
+  return [
+    { id: "tool.haft", tones: GRIP, mesh: segment(t.at, top, 3.5, 3.5, 8), fine: true },
+    {
+      id: "tool.haft.small",
+      tones: GRIP,
+      mesh: segment(t.at, top, TOOL_SMALL_HALF, TOOL_SMALL_HALF, 8),
+      coarse: true,
+    },
+    {
+      id: "tool.head",
+      tones: IRON,
+      mesh: tube(path, radii, false, 8),
+      over: ["tool.haft", "tool.haft.small"],
+      flecks: true,
+    },
+  ];
 }
 
 /**
@@ -1148,6 +1237,23 @@ function lyingShadow(sk: Skeleton): [number, number, number, number] {
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
   return [(x0 + x1) / 2, (y0 + y1) / 2 + 2, (x1 - x0) / 2 + 30, (y1 - y0) / 2 + 14];
 }
+
+/** The work anchor of a pose in a facing, in the world: see Frame.work. */
+export function workPoint(pose: Pose, facing: Facing): V | null {
+  if (!(GATHER_POSES as readonly string[]).includes(pose)) return null;
+  const m = /^(carry-)?(seam|pile|chest)-[ab]$/.exec(pose);
+  if (!m) return null;
+  const site = m[2] as "seam" | "pile" | "chest";
+  const by = `${m[1] ?? ""}${site}-${site === "seam" ? "b" : "a"}` as Pose;
+  const sk = turn(skeletonOf(by, facing), facing);
+  if (site === "pile") return mul(add(sk.fists[0].at, sk.fists[1].at), 0.5);
+  return sk.tool ? toolEnd(sk.tool) : null;
+}
+
+const workAnchor = (pose: Pose, facing: Facing): [number, number] | null => {
+  const p = workPoint(pose, facing);
+  return p ? project(p) : null;
+};
 
 const cache = new Map<string, Frame>();
 
@@ -1170,7 +1276,12 @@ export function frameOf(look: Look, pose: Pose, facing: Facing): Frame {
     parts,
     tip: pose === "contact" ? project(bladeTip(sk)) : null,
     hand:
-      pose === "kneel" || pose === "carry-kneel" ? [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2] : null,
+      pose === "kneel" || pose === "carry-kneel"
+        ? [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2]
+        : pose === "take" || pose === "carry-take"
+          ? l
+          : null,
+    work: workAnchor(pose, facing),
     shadow:
       pose === "down" || pose === "carry-down"
         ? lyingShadow(sk)

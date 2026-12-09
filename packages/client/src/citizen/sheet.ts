@@ -5,7 +5,7 @@
 
 import { type Frame as MonsterFrame, monsterFrame } from "../lookdev/c-monster.ts";
 import { blit, extent } from "./atlas.ts";
-import { type Frame, frameOf } from "./figure.ts";
+import { type Frame, frameOf, workPoint } from "./figure.ts";
 import { CUTS, DYE_TONES, DYES, HELMS, INK, IRON, type Look, lookOf, SHADOW } from "./look.ts";
 import { project } from "./mesh.ts";
 import { coloursOf, context2d, inkWidth, nearest, paintFrame, rgbOf } from "./paint.ts";
@@ -14,7 +14,9 @@ import {
   DIAGONALS,
   FACINGS,
   type Facing,
+  facingBasis,
   facingsOf,
+  GATHER_POSES,
   GRID,
   HURT_POSES,
   type HurtPose,
@@ -315,8 +317,10 @@ function walk270(g: CanvasRenderingContext2D): void {
   });
 }
 
-/** The frames #751 drew; the hurt poses (#758) have pages of their own. */
-const ALL = allFrames().filter(([pose]) => !(HURT_POSES as readonly string[]).includes(pose));
+/** The frames #751 drew; the hurt poses (#758) and gathering (#772) have pages of their own. */
+const ALL = allFrames().filter(
+  ([pose]) => !([...HURT_POSES, ...GATHER_POSES] as readonly string[]).includes(pose),
+);
 
 function smallAt(px: number, colour: string, name: string): Page {
   return (g) => {
@@ -1070,7 +1074,7 @@ function hurt40x4(g: CanvasRenderingContext2D): void {
 function hurtBlack(g: CanvasRenderingContext2D): void {
   title(
     g,
-    "Flat black at 40 px, at three times and 1:1: stand, wind-up, recovery and hit in E, SE and NW; then fall, down, rise, kneel and lever",
+    "Flat black at 40 px, at three times and 1:1: stand, wind-up, recovery and hit in E, SE and NW; then down, lever and fall; then rise, kneel and the pickup (take)",
   );
   const row = (frames: Frame[], y: number): void => {
     const tiles = frames.map((f) => fitted(f, 40, GROUND, BLACK).tile);
@@ -1095,14 +1099,15 @@ function hurtBlack(g: CanvasRenderingContext2D): void {
     [
       ...DIAGONALS.map((facing) => frameOf(JEN, "down", facing)),
       ...WORK_FACINGS.map((facing) => frameOf(JEN, "lever", facing)),
+      ...DIAGONALS.map((facing) => frameOf(JEN, "fall", facing)),
     ],
     370,
   );
   row(
     [
-      ...DIAGONALS.map((facing) => frameOf(JEN, "fall", facing)),
       ...DIAGONALS.map((facing) => frameOf(JEN, "rise", facing)),
       ...GRID.map((facing) => frameOf(JEN, "kneel", facing)),
+      ...GRID.map((facing) => frameOf(JEN, "take", facing)),
     ],
     720,
   );
@@ -1290,6 +1295,365 @@ function hurtCuts(g: CanvasRenderingContext2D): void {
   );
 }
 
+// Gathering and the pickup (#772).
+
+const WORK_SIX = ["seam-a", "seam-b", "pile-a", "pile-b", "chest-a", "chest-b"] as const;
+const STAND_IN = "#8a8172";
+
+/**
+ * The plain block standing in for a site, #753's to draw: across the facing, how far it runs
+ * away from the worker, how tall it is, and where its near face is from the work anchor along
+ * the facing (positive is away from the worker).
+ */
+const SITES: Readonly<Record<string, { wide: number; deep: number; tall: number; near: number }>> =
+  {
+    seam: { wide: 100, deep: 40, tall: 110, near: 0 },
+    pile: { wide: 180, deep: 90, tall: 70, near: -18 },
+    chest: { wide: 90, deep: 60, tall: 60, near: -10 },
+  };
+
+const siteOf = (pose: Pose): string | null =>
+  /^(?:carry-)?(seam|pile|chest)-[ab]$/.exec(pose)?.[1] ?? null;
+
+/** The stand-in's corners in the world, bottom four then top four; null for the pickup. */
+function standInCorners(f: Frame): [number, number, number][] | null {
+  const site = siteOf(f.pose);
+  const anchor = workPoint(f.pose, f.facing);
+  if (!site || !anchor) return null;
+  const s = SITES[site] as (typeof SITES)[string];
+  const b = facingBasis(f.facing);
+  const along = anchor[0] * b.y[0] + anchor[1] * b.y[1];
+  const across = anchor[0] * b.x[0] + anchor[1] * b.x[1];
+  const out: [number, number, number][] = [];
+  for (const z of [0, s.tall])
+    for (const [u, v] of [
+      [-1, 0],
+      [1, 0],
+      [1, 1],
+      [-1, 1],
+    ] as const) {
+      const a = across + (u * s.wide) / 2;
+      const d = along + s.near + v * s.deep;
+      out.push([b.x[0] * a + b.y[0] * d, b.x[1] * a + b.y[1] * d, z]);
+    }
+  return out;
+}
+
+/** Draws the stand-in block with its ground anchor at (x, y), see-through when it is in front. */
+function standIn(g: CanvasRenderingContext2D, f: Frame, x: number, y: number, px: number): void {
+  const corners = standInCorners(f);
+  if (!corners) return;
+  const k = px / TALL;
+  const pts = corners.map((c) => {
+    const [u, v] = project(c);
+    return [x + u * k, y + v * k] as const;
+  });
+  const faces = [
+    [0, 1, 2, 3],
+    [0, 1, 5, 4],
+    [1, 2, 6, 5],
+    [2, 3, 7, 6],
+    [3, 0, 4, 7],
+    [4, 5, 6, 7],
+  ];
+  g.save();
+  g.globalAlpha = f.facing === "S" ? 0.45 : 0.9;
+  g.fillStyle = STAND_IN;
+  g.strokeStyle = INK;
+  g.lineWidth = 1;
+  for (const face of faces) {
+    g.beginPath();
+    face.forEach((i, n) => {
+      const [px2, py2] = pts[i] as readonly [number, number];
+      if (n === 0) g.moveTo(px2, py2);
+      else g.lineTo(px2, py2);
+    });
+    g.closePath();
+    g.fill();
+    g.stroke();
+  }
+  g.restore();
+  if (px >= 150) {
+    const top = pts.slice(4).reduce((a, p) => (p[1] < a[1] ? p : a));
+    text(g, "stand-in", top[0], top[1] - 6, 12, "center");
+  }
+}
+
+/** A ring on an anchor of a frame drawn with its ground anchor at (x, y). */
+function ring(
+  g: CanvasRenderingContext2D,
+  at: readonly [number, number] | null,
+  x: number,
+  y: number,
+  px: number,
+): void {
+  if (!at) return;
+  const k = px / TALL;
+  g.strokeStyle = MARK;
+  g.lineWidth = 2;
+  g.beginPath();
+  g.arc(x + at[0] * k, y + at[1] * k, 6, 0, Math.PI * 2);
+  g.stroke();
+}
+
+/**
+ * A work drawing at 270 px in a cell `w` wide whose ground line is at `y`, centred on the figure
+ * and its stand-in, the block drawn behind it or, when it stands south of the worker, in front.
+ * The ring is the work anchor, or the hand anchor on the pickup.
+ */
+function workCell(
+  g: CanvasRenderingContext2D,
+  f: Frame,
+  x: number,
+  y: number,
+  w: number,
+  hood?: string,
+): void {
+  const px = 270;
+  const k = px / TALL;
+  const [fx0, fx1] = extent(f);
+  const xs = [fx0, fx1, ...(standInCorners(f) ?? []).map((c) => project(c)[0])];
+  const ax = Math.round(x + w / 2 - ((Math.min(...xs) + Math.max(...xs)) / 2) * k);
+  const front = f.facing === "S";
+  if (!front) standIn(g, f, ax, y, px);
+  paintFrame(g, f, ax, Math.round(y), px, hood ? { hood } : {});
+  if (front) standIn(g, f, ax, y, px);
+  ring(g, f.work ?? f.hand, ax, y, px);
+}
+
+function gatherEW(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Work at a seam, a heap and a chest, E above and W below, at 270 px: each pair side by side, the ring the work anchor, the blocks stand-ins for the sites (#753)",
+  );
+  (["E", "W"] as const).forEach((facing, r) => {
+    const y = 450 + r * 540;
+    WORK_SIX.forEach((pose, i) => {
+      workCell(g, frameOf(JEN, pose, facing), i * 320, y, 320);
+      text(g, `${pose} ${facing}`, i * 320 + 160, y + 36, 18, "center");
+    });
+  });
+}
+
+function gatherNS(poses: readonly Pose[], heading: string): Page {
+  return (g) => {
+    title(g, heading);
+    poses.forEach((pose, i) => {
+      const row = Math.floor(i / 2);
+      const col = (i % 2) * 960;
+      const y = 470 + row * 540;
+      const n = frameOf(JEN, pose, "N");
+      workCell(g, n, col, y, 320);
+      workCell(g, n, col + 320, y, 320, HOOD);
+      workCell(g, frameOf(JEN, pose, "S"), col + 640, y, 320);
+      text(g, `${pose} N`, col + 160, y + 36, 18, "center");
+      text(g, `${pose} N, above the collar covered`, col + 480, y + 36, 16, "center");
+      text(g, `${pose} S`, col + 800, y + 36, 18, "center");
+    });
+  };
+}
+
+function gatherTake(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "The pickup in the eight facings at 270 px, the ring the hand anchor; below, the same with the bundle at 65 px",
+  );
+  FACINGS.forEach((facing, i) => {
+    workCell(g, frameOf(JEN, "take", facing), i * 240, 560, 240);
+    text(g, `take ${facing}`, i * 240 + 120, 596, 18, "center");
+    cell(g, frameOf(JEN, "carry-take", facing), i * 240, 860, 240, 65);
+    text(g, `carry-take ${facing}`, i * 240 + 120, 892, 15, "center");
+  });
+}
+
+/** Every gather frame, without the bundle then with it, each pose in its facings. */
+const gatherFrames = (carry: boolean): [Pose, Facing][] =>
+  allFrames().filter(
+    ([pose]) =>
+      (GATHER_POSES as readonly string[]).includes(pose) && pose.startsWith("carry-") === carry,
+  );
+
+function gatherSmall(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Every gather frame at 65 px (above) and 40 px (below), 1:1, on the ground: without the bundle, then with it",
+  );
+  [false, true].forEach((carry, half) => {
+    const frames = gatherFrames(carry);
+    const per = 16;
+    frames.forEach(([pose, facing], i) => {
+      const x = (i % per) * 120;
+      const y = 170 + (half * 2 + Math.floor(i / per)) * 108;
+      cell(g, frameOf(JEN, pose, facing), x, y, 120, 65);
+      text(g, `${pose.replace("carry-", "c-")} ${facing}`, x + 60, y + 16, 11, "center");
+    });
+    frames.forEach(([pose, facing], i) => {
+      cell(g, frameOf(JEN, pose, facing), i * 60, 680 + half * 150, 60, 40);
+    });
+  });
+  text(
+    g,
+    "40 px rows: without the bundle, then with it, in the order of the 65 px rows.",
+    24,
+    1060,
+    15,
+  );
+}
+
+/** Tiles at `times` and unsmoothed, wrapping onto new rows, labelled under. */
+function tileGrid(
+  g: CanvasRenderingContext2D,
+  frames: readonly Frame[],
+  top: number,
+  times: number,
+  solid?: string,
+  labels = true,
+): number {
+  const tiles = frames.map((f) => fitted(f, 40, GROUND, solid).tile);
+  const tall = Math.max(...tiles.map((t) => t.height)) * times;
+  let x = 10;
+  let y = top;
+  tiles.forEach((tile, i) => {
+    const w = tile.width * times;
+    if (x + w > W - 10) {
+      x = 10;
+      y += tall + 30;
+    }
+    scaled(g, tile, x, y + tall - tile.height * times, times);
+    const f = frames[i] as Frame;
+    if (labels) text(g, `${f.pose} ${f.facing}`, x + w / 2, y + tall + 18, 13, "center");
+    x += w + 14;
+  });
+  return y + tall + 30 - top;
+}
+
+function gather40x4(carry: boolean): Page {
+  return (g) => {
+    title(
+      g,
+      `Every gather frame ${carry ? "with" : "without"} the bundle at 40 px, at four times, unsmoothed, on the ground`,
+    );
+    tileGrid(
+      g,
+      gatherFrames(carry).map(([pose, facing]) => frameOf(JEN, pose, facing)),
+      50,
+      4,
+    );
+  };
+}
+
+/** Tiles in flat black side by side at four times, each with its 1:1 copy under it. */
+function blackStrip(
+  g: CanvasRenderingContext2D,
+  frames: readonly Frame[],
+  x0: number,
+  y: number,
+  labels = true,
+): number {
+  const tiles = frames.map((f) => fitted(f, 40, GROUND, BLACK).tile);
+  const tall = Math.max(...tiles.map((t) => t.height));
+  let x = x0;
+  tiles.forEach((tile, i) => {
+    const f = frames[i] as Frame;
+    scaled(g, tile, x, y + (tall - tile.height) * 4, 4);
+    g.drawImage(tile, x, y + tall * 4 + 8 + tall - tile.height);
+    if (labels)
+      text(g, `${f.pose} ${f.facing}`, x + (tile.width * 4) / 2, y + tall * 5 + 26, 12, "center");
+    x += tile.width * 4 + 12;
+  });
+  return x;
+}
+
+/** `rise` is drawn on the diagonals only: the one beside each of E, S and W. */
+const RISE_NEAR: Readonly<Record<"E" | "S" | "W", Facing>> = { E: "SE", S: "SW", W: "NW" };
+
+function gatherBlackA(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Flat black at 40 px, at four times and 1:1: stand, take, pile-a, kneel, rise and hit in E, S and W (rise in the diagonal beside each); then seam-b beside the strike's contact",
+  );
+  const six = (facing: "E" | "S" | "W"): Frame[] => [
+    frameOf(JEN, "stand", facing),
+    frameOf(JEN, "take", facing),
+    frameOf(JEN, "pile-a", facing),
+    frameOf(JEN, "kneel", facing),
+    frameOf(JEN, "rise", RISE_NEAR[facing]),
+    frameOf(JEN, "hit", facing),
+  ];
+  blackStrip(g, [...six("E"), ...six("S")], 10, 60);
+  const after = blackStrip(g, six("W"), 10, 420);
+  blackStrip(
+    g,
+    (["E", "W"] as const).flatMap((facing) => [
+      frameOf(JEN, "seam-b", facing),
+      frameOf(JEN, "contact", facing),
+    ]),
+    after + 60,
+    420,
+  );
+}
+
+function gatherBlackB(g: CanvasRenderingContext2D): void {
+  title(g, "The six work drawings in flat black at 40 px in N, E, S and W, at four times and 1:1");
+  const frames = (facings: readonly Facing[]): Frame[] =>
+    WORK_SIX.flatMap((pose) => facings.map((facing) => frameOf(JEN, pose, facing)));
+  blackStrip(g, frames(["N", "E"]), 10, 60);
+  blackStrip(g, frames(["S", "W"]), 10, 560);
+}
+
+/** The work line-up's fixed shuffle of the six work drawings and the pickup. */
+const WORK_LINEUP: readonly Pose[] = [
+  "pile-b",
+  "take",
+  "chest-b",
+  "seam-a",
+  "pile-a",
+  "seam-b",
+  "chest-a",
+];
+
+function gatherLineup(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "The work line-up: seven drawings facing E in flat black at 40 px, at four times and 1:1 (the key is on gather-lineup-key)",
+  );
+  blackStrip(
+    g,
+    WORK_LINEUP.map((pose) => frameOf(JEN, pose, "E")),
+    60,
+    200,
+    false,
+  );
+}
+
+function gatherLineupKey(g: CanvasRenderingContext2D): void {
+  title(g, "The work line-up key: the drawings left to right");
+  WORK_LINEUP.forEach((pose, i) => {
+    text(g, `${i + 1}. ${pose}`, 60, 120 + i * 44, 22);
+  });
+}
+
+function gatherCutsN(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Each gather drawing with the bundle facing N in the four cuts, at 65 px (left) and 40 px (right)",
+  );
+  const poses = [...WORK_SIX, "take"] as const;
+  poses.forEach((pose, i) => {
+    text(g, pose, 110 + i * 120 + 60, 80, 15, "center");
+    text(g, pose, 1000 + i * 120 + 60, 80, 15, "center");
+  });
+  CUTS.forEach((cut, r) => {
+    const y = 230 + r * 220;
+    text(g, cut, 20, y - 60, 18);
+    poses.forEach((pose, i) => {
+      const f = frameOf({ ...JEN, cut }, `carry-${pose}` as Pose, "N");
+      cell(g, f, 110 + i * 120, y, 120, 65);
+      cell(g, f, 1000 + i * 120, y, 120, 40);
+    });
+  });
+}
+
 export const PAGES: Readonly<Record<string, Page>> = {
   turnaround,
   "strike-a": strikePage(
@@ -1342,6 +1706,24 @@ export const PAGES: Readonly<Record<string, Page>> = {
   "down-cuts": downCuts,
   "down-bundle": downBundle,
   "hurt-cuts": hurtCuts,
+  "gather-ew": gatherEW,
+  "gather-ns-a": gatherNS(
+    ["seam-a", "seam-b", "pile-a", "pile-b"],
+    "Work at a seam and a heap in N and S at 270 px, each N beside a copy with everything above the collar covered",
+  ),
+  "gather-ns-b": gatherNS(
+    ["chest-a", "chest-b"],
+    "Work at a chest in N and S at 270 px, each N beside a copy with everything above the collar covered",
+  ),
+  "gather-take": gatherTake,
+  "gather-small": gatherSmall,
+  "gather-40x4": gather40x4(false),
+  "gather-40x4-carry": gather40x4(true),
+  "gather-black-a": gatherBlackA,
+  "gather-black-b": gatherBlackB,
+  "gather-lineup": gatherLineup,
+  "gather-lineup-key": gatherLineupKey,
+  "gather-cuts-n": gatherCutsN,
 };
 
 declare global {
