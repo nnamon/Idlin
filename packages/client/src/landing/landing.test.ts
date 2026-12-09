@@ -156,7 +156,18 @@ describe("the landing set", () => {
       }
     }
     // The landings do lay these; a generator change that drops one should be looked at here.
-    for (const t of ["grass", "path", "water", "rock", "tree", "dark_tree", "den", "deck", "ramp"])
+    for (const t of [
+      "grass",
+      "path",
+      "water",
+      "rock",
+      "tree",
+      "dark_tree",
+      "den",
+      "deck",
+      "ramp",
+      "lee",
+    ])
       expect(seen.has(t), t).toBe(true);
   });
 

@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { linked, walkable } from "./atlas.ts";
 import { breakAt, type Cycle, liftAt, RAMP_DOWN } from "./cycle.ts";
 import { AID_GRACE, AID_TICKS, LIFT_LINE, SELF_UP, WINCH_REST, WINCH_WAIT } from "./downs.ts";
-import { blackAt } from "./front.ts";
+import { BLACK_GRACE, blackAt, blackClock } from "./front.ts";
 import { putAt } from "./grid.ts";
 import { mayTake, pickUp } from "./haul.ts";
 import { FULL } from "./hit.ts";
 import { familyBase, rollItem } from "./items.ts";
-import { NEIGHBOURS } from "./map.ts";
+import { NEIGHBOURS, type Point } from "./map.ts";
 import { createRng } from "./rng.ts";
 import { compileBots, compileTactics } from "./tactics.ts";
 import {
@@ -267,8 +267,27 @@ describe("downs and the winch", () => {
     const body = spawn(world, "fallen");
     const helper = spawn(world, "helper", "help");
     to(world, 6981);
-    putAt(world, body, -4, -8);
-    putAt(world, helper, -4, -7);
+    // A tile the black has held long enough to harm a citizen there on the
+    // next tick, beside one it takes while the helper is at work.
+    const black = blackClock(world) as (x: number, y: number) => number;
+    const { atlas } = world;
+    let pair: { at: Point; by: Point } | undefined;
+    for (let i = 0; i < atlas.open.length && !pair; i++) {
+      const at = { x: atlas.left + (i % atlas.width), y: atlas.top + Math.floor(i / atlas.width) };
+      if (!atlas.open[i] || aboard(atlas, at.x, at.y) || !blackAt(world, at.x, at.y)) continue;
+      const held = 6982 - black(at.x, at.y);
+      if (held < BLACK_GRACE || held % 10 !== 0) continue;
+      for (const [dx, dy] of NEIGHBOURS) {
+        const by = { x: at.x + dx, y: at.y + dy };
+        const takes = black(by.x, by.y);
+        if (!linked(atlas, at.x, at.y, by.x, by.y) || aboard(atlas, by.x, by.y)) continue;
+        if (takes > 6995 && takes < 6982 + AID_TICKS) pair = { at, by };
+      }
+    }
+    if (!pair) throw new Error("no tile beside the black's edge");
+    const { at, by } = pair;
+    putAt(world, body, at.x, at.y);
+    putAt(world, helper, by.x, by.y);
     body.hp = 1;
     const ore = { kind: "ore" as const, owner: body.id, count: 5, item: null };
     body.haul = [ore];
@@ -285,7 +304,7 @@ describe("downs and the winch", () => {
     to(world, end);
     expect(blackAt(world, helper.x, helper.y)).toBe(true);
     expect(helper.aid).toBeUndefined();
-    expect(body).toMatchObject({ x: -4, y: -8, hp: 0, haul: [ore] });
+    expect(body).toMatchObject({ ...at, hp: 0, haul: [ore] });
     expect(body.winch).toBeUndefined();
   });
 

@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { adopt } from "./adopt.ts";
 import { attackAt } from "./brain.ts";
@@ -15,7 +14,6 @@ import {
   ADVENTURER,
   createCity,
   hashWorld,
-  homeOf,
   readMessage,
   restore,
   snapshot,
@@ -82,66 +80,69 @@ function checkCutDeadline(world: World, lines: number, roster: string): number {
   return world.tick;
 }
 
-describe("version-24 raid saves from main", () => {
-  // Main wrote the v24 saves. Current main supplies the reference hashes for
-  // fresh runs and for running the old saves forward with its current rules.
-  const [header, ...records] = readFileSync(
-    new URL("fixtures/raid-v24.jsonl", import.meta.url),
-    "utf8",
-  )
-    .trim()
-    .split("\n");
-  const { uninterrupted } = JSON.parse(header as string) as {
-    uninterrupted: Record<"crewed" | "uncrewed", { tick: number; hash: string }[]>;
-  };
-  const saves = records.map(
-    (line) =>
-      JSON.parse(line) as {
-        crewed: boolean;
-        admission?: string;
-        adopted?: string;
-        resumed: string;
-        saved: { version: number; hash: string; state: { tick: number } };
-      },
-  );
+describe("saving through a raid", () => {
   const programs = { ...shippedPrograms(), ...idle };
-
-  it.each([false, true])("matches main through an uninterrupted raid (crewed: %s)", (crewed) => {
+  const TICKS = {
+    uncrewed: [600, 1170, 1190, 1199, 1200, 1700, 1740, 1799, 1800, 1801],
+    crewed: [1170, 1185, 1800],
+  };
+  // Pinned so that a change to how a raid runs shows up here. Re-pin only for
+  // a change to the raid, the deck or the fights that is meant.
+  const PINNED = {
+    uncrewed: [
+      "8cdd27c184644eb0",
+      "e26b6e7e96938dc7",
+      "dbeeea1926810280",
+      "f8d2229f04b9c7be",
+      "dc2ebeda407f0b27",
+      "122d1c8ddf389014",
+      "036904e1b07a47c8",
+      "7c099b800e01ea1d",
+      "ba604b21a521548c",
+      "3293b0aeca59bc4b",
+    ],
+    crewed: ["451fd2e3b9c485d2", "5894447f84887486", "1b348d84c35caca9"],
+  };
+  function raided(crewed: boolean): World {
     const world = passive(15, crewed ? 4 : 0);
     if (crewed) {
       seatGunners(world, 1);
       for (const actor of world.actors.slice(4)) putAt(world, actor, 6, 5);
     }
-    for (const { tick, hash } of uninterrupted[crewed ? "crewed" : "uncrewed"]) {
+    return world;
+  }
+
+  it.each([false, true])("runs the same raid every time (crewed: %s)", (crewed) => {
+    const world = raided(crewed);
+    const key = crewed ? "crewed" : "uncrewed";
+    const hashes = TICKS[key].map((tick) => {
       to(world, tick);
-      expect(hashWorld(world), `at tick ${tick}`).toBe(hash);
-    }
+      return hashWorld(world);
+    });
+    expect(hashes).toEqual(PINNED[key]);
   });
 
-  it.each(saves)(
-    "restores the saved hash and resumes $saved.state.tick to main's hash",
-    ({ admission, crewed, resumed, saved }) => {
-      expect(saved.version).toBe(24);
-      const world = restore(JSON.stringify(saved), null, programs);
-      expect(hashWorld(world)).toBe(saved.hash);
-      if (admission) {
-        to(world, 1200);
-        expect(world.raid?.lines[0]?.captain).toBe(2);
-        expect(hashWorld(world)).toBe(admission);
-      }
-      to(world, crewed ? 1800 : 1801);
-      expect(hashWorld(world)).toBe(resumed);
-    },
-  );
-
-  it.each(saves.filter(({ adopted }) => adopted))(
-    "adopts the save at $saved.state.tick with a changed program fingerprint",
-    ({ saved, adopted }) => {
+  it.each([false, true])(
+    "resumes a raid saved at any of its ticks to the same end (crewed: %s)",
+    (crewed) => {
+      const key = crewed ? "crewed" : "uncrewed";
+      const end = crewed ? 1800 : 1801;
+      const straight = raided(crewed);
+      to(straight, end);
+      const world = raided(crewed);
       const extra = compileBots({ extra: 'bot "Extra"\notherwise -> idle' });
-      const { world, changes } = adopt(JSON.stringify(saved), null, { ...programs, ...extra });
-      expect(changes).toContain("the programs have changed");
-      to(world, 1801);
-      expect(hashWorld(world)).toBe(adopted);
+      for (const tick of TICKS[key].filter((t) => t < end)) {
+        to(world, tick);
+        const saved = snapshot(world);
+        const resumed = restore(saved, null, programs);
+        expect(hashWorld(resumed), `at tick ${tick}`).toBe(hashWorld(world));
+        to(resumed, end);
+        expect(hashWorld(resumed), `from tick ${tick}`).toBe(hashWorld(straight));
+        const { world: adopted, changes } = adopt(saved, null, { ...programs, ...extra });
+        expect(changes).toContain("the programs have changed");
+        to(adopted, end);
+        expect(adopted.raid?.end, `adopted at tick ${tick}`).toBe(straight.raid?.end);
+      }
     },
   );
 });
@@ -327,7 +328,8 @@ describe("raiders on the deck", () => {
       to(world, BOARDING);
       const citizen = world.actors[0] as Actor;
       const target = world.actors.find((a) => a.kind !== ADVENTURER) as Actor;
-      const { x, y } = homeOf(world);
+      // The boarder's own tile at its line, which it keeps to.
+      const { x, y } = target;
       const raid = world.raid;
       if (!raid) throw new Error("expected a live raid");
       world.actors = [citizen, target];
@@ -437,23 +439,12 @@ describe("raiders on the deck", () => {
     expect(hashWorld(again)).toBe(hashWorld(world));
   });
 
-  it("restores working lines and resumes an older raid save without them", () => {
+  it("restores working lines", () => {
     const world = passive(6, 4);
     seatGunners(world, 1);
     to(world, BOARDING);
-    const current = snapshot(world);
-    expect(restore(current, null, world.programs).raid?.cuttingLines).toEqual([0, 2]);
-
-    const previous = JSON.parse(current);
-    previous.version = 26;
-    delete previous.state.raid.cuttingLines;
-    // Version 26 banked a list of items; nobody has stashed anything yet at boarding.
-    for (const actor of previous.state.actors) {
-      const { salvage, ore, reroll, add, acid, unopened = [] } = actor.banked;
-      actor.banked = { salvage, ore, reroll, add, acid, items: unopened };
-    }
-    const loaded = restore(JSON.stringify(previous), null, world.programs);
-    expect(loaded.raid?.cuttingLines).toEqual([null, null]);
+    const loaded = restore(snapshot(world), null, world.programs);
+    expect(loaded.raid?.cuttingLines).toEqual([0, 2]);
     step(loaded);
     step(world);
     expect(loaded.raid?.cuttingLines).toEqual(world.raid?.cuttingLines);

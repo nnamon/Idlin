@@ -177,13 +177,14 @@ console.log(JSON.stringify(timeLanding(50, ${ticks}, true, 2, ${city}, ${JSON.st
     return t;
   };
 
-  it("times a tick on a full 160 by 90 landing at 150 citizens, and prints it", () => {
+  it("times a tick on the second city's full medium landing at 150 citizens, and prints it", () => {
     // The roadmap's bar: 4 ms on average and 25 ms at worst in the dev
     // container. With 150 awake the dens' gate on the second city's medium
-    // landing is 650, and with the plate held full (see timeLanding) it
-    // stays there. The long run also times the first city's large landing,
-    // 144 by 81, and the second city's large, 176 by 99, and the crowd of
-    // 150 and 700 hunting on bigMap made the size of each landing (#532).
+    // landing, 176 by 99, is 650, and with the plate held full (see
+    // timeLanding) it stays there. The long run also times the first city's
+    // large landing, 176 by 99, and the second city's large, 184 by 104, and
+    // the crowd of 150 and 700 hunting on bigMap made the size of each
+    // landing (#532).
     const t = landingTimed(2, "medium", LONG ? 1_200 : 100);
     expect(t.fewest).toBeGreaterThanOrEqual(550);
     expect(t.most).toBeLessThanOrEqual(700);
@@ -196,10 +197,11 @@ console.log(JSON.stringify(timeLanding(50, ${ticks}, true, 2, ${city}, ${JSON.st
       expect(at.most).toBeLessThanOrEqual(700);
     }
     for (const size of [
-      [144, 81],
+      [148, 83],
       [160, 90],
       [176, 99],
+      [184, 104],
     ] as const)
       timed(150, 700, 100, 1_500, size);
-  }, 600_000);
+  }, 900_000);
 });

@@ -42,35 +42,25 @@ const WORLD = atlasOf(campMap());
 const MONSTERS = campMonsters(WORLD);
 const BOTS = campBotSources();
 
-it.each([
-  [22, 0],
-  [23, 3],
-])("adopts a version %i save with the new Deckhand and checks its hash", (version, ore) => {
-  const text = readFileSync(new URL(`./fixtures/city-v${version}.json`, import.meta.url), "utf8");
-  const monsters = campMonsters();
-  const programs = { ...shippedPrograms(), ...monsters.programs };
-  const { world } = adopt(text, null, programs, monsters.kinds);
-  expect(world.tick).toBe(601);
-  expect(world.actors).toMatchObject([{ name: "legacy", banked: { ore } }]);
-  expect(JSON.parse(snapshot(world)).version).toBe(SNAPSHOT_VERSION);
-  const damaged = { ...JSON.parse(text), hash: "0000000000000000" };
-  expect(() => adopt(JSON.stringify(damaged), null, programs, monsters.kinds)).toThrow(
-    SnapshotError,
-  );
-});
+it.each([22, 23, 24, 25])(
+  "refuses a version %i city on the smaller hull, by restore and by adopt",
+  (version) => {
+    const text = readFileSync(new URL(`./fixtures/city-v${version}.json`, import.meta.url), "utf8");
+    const monsters = campMonsters();
+    const programs = { ...shippedPrograms(), ...monsters.programs };
+    const refusal = `snapshot version ${version} is of a city on the smaller hull; a new city starts in its place`;
+    expect(() => restore(text, null, programs, monsters.kinds)).toThrow(new SnapshotError(refusal));
+    expect(() => adopt(text, null, programs, monsters.kinds)).toThrow(new SnapshotError(refusal));
+  },
+);
 
-it("adopts a version 24 save during a transit raid with its boarders and hold intact", () => {
-  const text = readFileSync(new URL("./fixtures/city-v24.json", import.meta.url), "utf8");
-  const monsters = campMonsters();
-  const programs = { ...shippedPrograms(), ...monsters.programs };
-  const { world } = adopt(text, null, programs, monsters.kinds);
-  expect(world.tick).toBe(870);
-  expect(world.holdSalvage).toBe(9);
-  expect(world.raid?.end).toBe(0);
-  expect(world.actors.some((a) => a.kind !== ADVENTURER)).toBe(true);
-  expect(hashWorld(restore(snapshot(world), null, programs, monsters.kinds))).toBe(
-    hashWorld(world),
+it.each([26, 27])("refuses a city saved as version %i", (version) => {
+  const world = createCity(1, shippedPrograms(), {});
+  const data = { ...JSON.parse(snapshot(world)), version };
+  expect(() => adopt(JSON.stringify(data), null, shippedPrograms(), {})).toThrow(
+    `snapshot version ${version} is of a city on the smaller hull`,
   );
+  expect(JSON.parse(snapshot(world)).version).toBe(SNAPSHOT_VERSION);
 });
 
 const programsWith = (sources: Record<string, string>, atlas: Atlas = WORLD): Programs => ({

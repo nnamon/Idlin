@@ -472,7 +472,7 @@ function cityFigures(size: CitySize, side: Edge | null): Figure[] {
 
 function cityPage(p: Page): void {
   p.title(
-    "City 1 (13 by 6, six legs, ramp south) and city 2 (15 by 6, eight legs, ramp east) at 30 px a tile, citizens at 40 px; city 1 at 16 px a tile below",
+    "City 1 (26 by 8, six legs, ramp south) and city 2 (30 by 8, eight legs, ramp east) at 30 px a tile, citizens at 40 px; city 1 at 16 px a tile below",
   );
   cityShot(p, 1, "south", 30, LANDING, 150, 210, cityFigures(1, "south"));
   cityShot(p, 2, "east", 30, LANDING, 1050, 210, cityFigures(2, "east"));

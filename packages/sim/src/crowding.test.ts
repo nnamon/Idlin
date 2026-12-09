@@ -6,6 +6,8 @@ import { tileAt } from "./atlas.ts";
 import { wayToRoom } from "./brain.ts";
 import { CYCLE_TICKS, LEGS_PLANT, SIGHTING } from "./cycle.ts";
 import { BERTHS } from "./deck.ts";
+import { putAt, setPath } from "./grid.ts";
+import { BOARDING } from "./raid.ts";
 import { compileBots } from "./tactics.ts";
 import { campMonsters, shippedPrograms } from "./testing.ts";
 import {
@@ -142,37 +144,43 @@ describe("a full deck through a cycle and a landing's packs", () => {
     return shared.crowd;
   }
 
-  it("lays a citizen downed in a raid as it steps onto a full deck tile on the tile it was leaving", () => {
-    // In city seed 3's raid citizens go down among the boarders on the deck
-    // and mend where they lie. One downed as it stepped onto a tile two
-    // others stood still on lay a third there.
-    const world = city(3);
-    step(world, crowd.slice(0, 100));
-    let next = 100;
-    const standing = (x: number, y: number): number =>
-      world.actors.filter(
-        (a) => a.kind === ADVENTURER && !a.down && a.path.length === 0 && a.x === x && a.y === y,
-      ).length;
-    let downs = 0;
-    let fellBack = 0;
-    while (world.tick < 2000) {
-      const events = step(
-        world,
-        world.tick >= 200 && world.tick % 7 === 0 ? crowd.slice(next, ++next) : [],
-      );
-      for (const e of events) {
-        if (e.type !== "down" || e.kind !== ADVENTURER) continue;
-        const me = world.actors.find((a) => a.id === e.actor) as Actor;
-        if (world.atlas.floor[tileAt(world.atlas, me.x, me.y)] !== 1) continue;
-        downs++;
-        expect(mending(me)).toBe(true);
-        expect(standing(me.x, me.y), `${me.name} at tick ${e.tick}`).toBeLessThanOrEqual(2);
-        if (me.x !== e.x || me.y !== e.y) fellBack++;
+  it.each([false, true])(
+    "lays a citizen downed in a raid as it steps onto a full deck tile on the tile it was leaving, if there is room (leaving a full tile: %s)",
+    (leavingFull) => {
+      // 150 citizens spread over the 26 by 8 deck without filling a tile, so
+      // the full tile is set up by hand: two stand still on (x, y), and a
+      // third goes down mid-step onto it from the tile to the west.
+      const world = city(3);
+      step(world, crowd.slice(0, 5));
+      while (world.tick < BOARDING) step(world);
+      expect(world.raid?.end).toBe(0);
+      const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
+      const [one, two, four, five, me] = citizens as Actor[];
+      if (!one || !two || !four || !five || !me) throw new Error("expected five");
+      const x = 12;
+      const y = 5;
+      expect(world.actors.some((a) => Math.abs(a.x - x) + Math.abs(a.y - y) <= 1)).toBe(false);
+      const still = (a: Actor, at: number) => {
+        putAt(world, a, at, y);
+        setPath(world, a, []);
+        Object.assign(a, { wait: 100, moveTicksLeft: 0, post: -1 });
+      };
+      still(one, x);
+      still(two, x);
+      if (leavingFull) {
+        still(four, x - 1);
+        still(five, x - 1);
       }
-    }
-    expect(downs).toBeGreaterThan(fellBack);
-    expect(fellBack).toBeGreaterThan(0);
-  });
+      putAt(world, me, x, y);
+      setPath(world, me, []);
+      Object.assign(me, { fromX: x - 1, fromY: y, moveTicksLeft: 3, hp: 0, post: -1 });
+      const events = step(world);
+      expect(events).toContainEqual(expect.objectContaining({ type: "down", actor: me.id, x, y }));
+      expect(mending(me)).toBe(true);
+      expect(world.atlas.floor[tileAt(world.atlas, me.x, me.y)]).toBe(1);
+      expect({ x: me.x, y: me.y }).toEqual(leavingFull ? { x, y } : { x: x - 1, y });
+    },
+  );
 
   describe.each(seeds)("city seed %i", (seed) => {
     it.each(PARTS)(

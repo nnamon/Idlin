@@ -27,6 +27,9 @@ export const TERRAINS = [
   "hatch",
   "ramp",
   "hull",
+  // The ground behind a parked city that its drawing covers (landing.ts,
+  // `leeAt`), and the ground the generator closes with it. Nobody walks on it.
+  "lee",
 ] as const;
 
 export type Terrain = (typeof TERRAINS)[number];

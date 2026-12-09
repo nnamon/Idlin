@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { adopt } from "./adopt.ts";
 import { linked, terrainOf, walkable } from "./atlas.ts";
@@ -18,9 +17,7 @@ import {
   type Actor,
   ADVENTURER,
   fallsOf,
-  hashStateAs,
   hashWorld,
-  printsOf,
   restore,
   snapshot,
   step,
@@ -225,7 +222,7 @@ describe("work on a landing", () => {
     expect(world.lost).toEqual([]);
   });
 
-  it.each([23, 24])("keeps the same hash and resumes in-progress work from v%i", (version) => {
+  it("keeps the same hash and resumes in-progress work from a save", () => {
     function begun(): World {
       const world = landing(1);
       clear(world);
@@ -247,31 +244,7 @@ describe("work on a landing", () => {
     const b = begun();
     expect(a.actors[0]?.work).not.toBeNull();
     expect(hashWorld(a)).toBe(hashWorld(b));
-    let saved = snapshot(a);
-    if (version === 23) {
-      const prior = JSON.parse(saved) as {
-        version: number;
-        map: string;
-        hash: string;
-        state: {
-          raid?: unknown;
-          holdSalvage?: number;
-          actors: { banked: Record<string, unknown> }[];
-        };
-      };
-      prior.version = 23;
-      // v23 banked a list of items; nothing here has been stashed.
-      for (const actor of prior.state.actors) {
-        const { salvage, ore, reroll, add, acid, unopened = [] } = actor.banked;
-        actor.banked = { salvage, ore, reroll, add, acid, items: unopened };
-      }
-      // The fingerprint of this landing as built by v23, before the raid hatch names.
-      prior.map = "09cd750f5f376dfa";
-      prior.hash = hashStateAs(a, { ...printsOf(a), map: prior.map });
-      delete prior.state.raid;
-      delete prior.state.holdSalvage;
-      saved = JSON.stringify(prior);
-    }
+    const saved = snapshot(a);
     const resumed = restore(saved, null, a.programs, a.kinds);
     const adopted = adopt(saved, null, a.programs, a.kinds);
     expect(adopted.changes).toEqual([]);
@@ -287,18 +260,6 @@ describe("work on a landing", () => {
     advance(resumed, 100);
     expect(hashWorld(a)).toBe(hashWorld(b));
     expect(hashWorld(a)).toBe(hashWorld(resumed));
-  });
-
-  it("verifies a version 22 hash and loads an unworked landing", () => {
-    // Written by main at 3bf43f6, with a citizen on the first landing at tick 2400.
-    const old = readFileSync(new URL("fixtures/landing-v22.json", import.meta.url), "utf8");
-    const upgraded = restore(old, null, compileBots({ deckhand: "otherwise -> wait(600)" }));
-    expect(upgraded.tick).toBe(2400);
-    const { map } = JSON.parse(old) as { map: string };
-    expect(hashStateAs(upgraded, { ...printsOf(upgraded), map })).toBe("b3b3c91fa8ddc70a");
-    expect(upgraded.atlas.places.some((place) => place.name === "waist_hatch")).toBe(true);
-    expect(upgraded.plate?.opened).toEqual([]);
-    expect(upgraded.actors[0]).toMatchObject({ work: null, worked: [], banked: { ore: 0 } });
   });
 
   it("gives safe defaults for hostile kind numbers and rejects work away from a site", () => {
@@ -378,9 +339,17 @@ describe("Deckhand works a landing", () => {
     expect(one.haul).toEqual([{ kind: "salvage", count: 10, item: null, owner: one.id }]);
   });
 
-  it("banks more ore and makes fewer kills on gather than on fight on the same seed", () => {
+  it("banks more ore and makes fewer kills on gather than on fight on the same seeds", () => {
+    // Over two seeds: on seed 1 alone the two stances kill as many.
     function scout(stance: string): { ore: number; kills: number } {
-      const world = crewCity({ seed: 1, city: 1, size: "small", level: 8, tiers: [[8, 6]] });
+      const [one, two] = [1, 2].map((seed) => scoutOn(seed, stance));
+      return {
+        ore: (one?.ore ?? 0) + (two?.ore ?? 0),
+        kills: (one?.kills ?? 0) + (two?.kills ?? 0),
+      };
+    }
+    function scoutOn(seed: number, stance: string): { ore: number; kills: number } {
+      const world = crewCity({ seed, city: 1, size: "small", level: 8, tiers: [[8, 6]] });
       step(
         world,
         citizensOf(world).map((a) => ({

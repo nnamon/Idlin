@@ -751,10 +751,24 @@ const walkedBy = (t: number, from: number, plant: number): number =>
   walkedFrom(Math.min(t, plant - HALT) - from - WALK_OFF) + walkedTo(Math.min(t - plant, 0));
 
 /**
+ * The deck as the city drawing has it: the 13 by 6 and 15 by 6 decks it was drawn for. The sim's
+ * 26 by 8 and 30 by 8 decks are laid over it two tiles along and four rows in three to a drawn
+ * tile, so everyone aboard is drawn where they stood on the smaller deck, until the city is redrawn
+ * at its size.
+ */
+export const drawnDeck = (city: {
+  width: number;
+  height: number;
+}): { width: number; height: number } => ({
+  width: city.width >= 26 ? city.width >> 1 : city.width,
+  height: Math.min(city.height, 6),
+});
+
+/**
  * Where a deck place (world tiles, `city`'s top-left deck tile at 0, 0) is on the drawn deck, in
- * hull tiles: the sim's tiles laid along the drawn deck, and with `k` of -1 or 1 one of two on a
- * tile a little behind or ahead of the other. A place off the deck, on the ramp, is held to the
- * deck's edge.
+ * hull tiles: the sim's tiles laid along the drawn deck (`drawnDeck`), and with `k` of -1 or 1 one
+ * of two on a tile a little behind or ahead of the other. A place off the deck, on the ramp, is
+ * held to the deck's edge.
  */
 export function deckPlace(
   x: number,
@@ -762,11 +776,14 @@ export function deckPlace(
   city: { width: number; height: number },
   k: number,
 ): [number, number] {
-  const along = 14 / city.width;
-  const across = 4.6 / city.height;
-  const hx = clamp((x + 0.5 - city.width / 2) * along + k * 0.26, -6.9, 6.6);
+  const drawn = drawnDeck(city);
+  const dx = Math.floor((x * drawn.width) / city.width);
+  const dy = Math.floor((y * drawn.height) / city.height);
+  const along = 14 / drawn.width;
+  const across = 4.6 / drawn.height;
+  const hx = clamp((dx + 0.5 - drawn.width / 2) * along + k * 0.26, -6.9, 6.6);
   const reach = Math.max(0.2, halfWidth(hx) - 0.4);
-  return [hx, clamp((y + 0.5 - city.height / 2) * across + k * 0.2, -reach, reach)];
+  return [hx, clamp((dy + 0.5 - drawn.height / 2) * across + k * 0.2, -reach, reach)];
 }
 
 /** Where the crew's places are as the cycle stands: the transit's posts, the muster at the ramp, or the rail on a landing. */
@@ -1088,8 +1105,9 @@ function besidePost(
   taken: readonly (readonly [number, number])[],
   settle: (p: [number, number]) => [number, number],
 ): [number, number] {
-  const along = 14 / city.width;
-  const across = 4.6 / city.height;
+  const drawn = drawnDeck(city);
+  const along = 14 / drawn.width;
+  const across = 4.6 / drawn.height;
   const [cx, cy] = deckPlace(x, y, city, 0);
   const places: [number, number][] = [];
   for (const j of [-1, 0, 1])

@@ -12,10 +12,12 @@
 // 0. The frame. The map is about 16:9, the shape of the stream's frame. The
 //    rim, its outer two rings of tiles, is the biome's barrier and in no block
 //    and no district. In the middle is the box of the bubble's footprint of
-//    docs/slice.md, section 1: the ground the city's feet stand on (19 by 12
-//    for the first city, 21 by 14 for the second) and 2 or 4 tiles round it,
-//    with the hull's footprint (13 by 6 or 15 by 6) in its middle and the
-//    ramp on whichever side of the hull the seed draws. The yard, the city's
+//    docs/slice.md, section 1: the hull's footprint (26 by 8 or 30 by 8),
+//    the 16 rows of the lee north of it (`leeAt`), the ground the city's feet
+//    stand on (34 by 18 or 38 by 18, centred on the hull) and 2 or 4 tiles
+//    round them, with the ramp on the east, south or west side of the hull,
+//    whichever the seed draws. The lee's columns behind the tall things run
+//    on north of the box in blocks of their own, closed. The yard, the city's
 //    district, is that box with its corners rounded on a radius of 3 tiles (a
 //    tile is in it when its centre is), which takes one tile off each corner.
 //    The strip is every tile within two steps of the yard: open ground in no
@@ -219,15 +221,16 @@
 //
 // Why nothing stands under the legs
 //
-// The legs' ground reaches three tiles past each end of the hull and three or
-// four past each long side. The bubble's footprint is two or four tiles round
-// it, so the legs' ground lies inside the box less its outermost tiles, which
-// are the city's lane tiles. A lane tile is in the city's district from the
-// start and is kept: the growth never gives it to another district, and no
-// barrier or obstacle takes it. Dens, caches, shrines, wrecks, piles and
-// seams stand only in other districts, and a gap only in a block on the rim.
-// So under the legs there is the city's open ground, its camp and its ramp,
-// and nothing else.
+// The legs' ground reaches four tiles past each end of the hull and five past
+// each long side, and on the north it lies inside the lee's 16 rows. The
+// bubble's footprint is two or four tiles round both, so the legs' ground
+// lies inside the box less its outermost tiles, which are the city's lane
+// tiles. A lane tile is in the city's district from the start and is kept:
+// the growth never gives it to another district, and no barrier or obstacle
+// takes it. Dens, caches, shrines, wrecks, piles and seams stand only in
+// other districts, and a gap only in a block on the rim. So under the legs
+// there is the city's open ground, its camp, its ramp and the lee, and
+// nothing else.
 //
 // The graph is also exact. Two districts never touch (step 5). A gate's
 // 4-neighbours are its two districts' lane ends, its own tiles and its jambs;
@@ -266,18 +269,125 @@ export interface CitySpec {
   readonly hull: readonly [number, number];
   /** The ground its feet stand on, centred on the hull. */
   readonly feet: readonly [number, number];
-  /** How far the bubble's footprint stands clear of the feet, on every side. */
+  /** How far the bubble's footprint stands clear of the feet and the lee, on every side. */
   readonly clear: number;
+  /** Rows of the lee behind the whole hull: what its houses cover (`leeAt`). */
+  readonly lee: number;
+  /** The tall things, the stacks and the lantern tower: the hull column each starts at, and its width. */
+  readonly tall: readonly (readonly [number, number])[];
+  /** Rows of the lee behind the tall things. */
+  readonly tallRows: number;
 }
 export const CITIES: Readonly<Record<CitySize, CitySpec>> = Object.freeze({
-  1: { hull: [13, 6], feet: [19, 12], clear: 2 },
-  2: { hull: [15, 6], feet: [21, 14], clear: 4 },
+  1: {
+    hull: [26, 8],
+    feet: [34, 18],
+    clear: 2,
+    lee: 16,
+    tall: [
+      [0, 3],
+      [12, 3],
+    ],
+    tallRows: 30,
+  },
+  2: {
+    hull: [30, 8],
+    feet: [38, 18],
+    clear: 4,
+    lee: 16,
+    tall: [
+      [0, 3],
+      [14, 3],
+    ],
+    tallRows: 30,
+  },
 });
-/** The bubble's footprint, which is the city's district here: the feet and the clearance round them. */
-export const yardOf = (city: CitySpec): readonly [number, number] => [
-  city.feet[0] + 2 * city.clear,
-  city.feet[1] + 2 * city.clear,
+
+/**
+ * How far west row `k` north of the hull (from 1) is drawn behind the hull,
+ * in whole tiles: the landing's projection puts a tile north 0.1792 of a tile
+ * right (cos 69° / 2, client/src/citizen/mesh.ts), so ground k rows north is
+ * behind what stands that much to its east. Taken at the row's centre,
+ * k − 0.5, and rounded.
+ */
+export const leeShift = (k: number): number => Math.floor(((2 * k - 1) * 1792 + 10_000) / 20_000);
+
+/**
+ * A solid the parked city draws (docs/art.md, section 7): hull columns `a`
+ * to `a + w`, rows 0 to `rows` south of the hull's north face, and `z0` to
+ * `z1` half tiles above the ground.
+ */
+interface Solid {
+  readonly a: number;
+  readonly w: number;
+  readonly rows: number;
+  readonly z0: number;
+  readonly z1: number;
+}
+/** The hull from its belly (1.5) to the deck (4), the houses to 3.5 above the deck on its far half, and the tall things to 14 on 3 rows of it. */
+const solidsOf = (city: CitySpec): readonly Solid[] => [
+  { a: 0, w: city.hull[0], rows: city.hull[1], z0: 3, z1: 8 },
+  { a: 0, w: city.hull[0], rows: city.hull[1] >> 1, z0: 8, z1: 15 },
+  ...city.tall.map(([a, w]) => ({ a, w, rows: 3, z0: 8, z1: 28 })),
 ];
+
+/**
+ * Whether a solid covers the centre of the tile `dx` across and `k` rows
+ * north of the hull. A point of the solid d tiles south of that centre and
+ * 0.4668 d high (sin 69° / 2) is drawn over it if it is 0.1792 d east of it
+ * (cos 69° / 2). The point is in the solid for d between the centre's
+ * distance to the north face and that plus the solid's rows, and between
+ * its low and high edges over 0.4668. In whole numbers d is counted in
+ * 9336ths of a tile and the east-west sums in 186,720,000ths.
+ */
+function covers(s: Solid, dx: number, k: number): boolean {
+  const lo = Math.max((2 * k - 1) * 4668, s.z0 * 10_000);
+  const hi = Math.min((2 * k - 1 + 2 * s.rows) * 4668, s.z1 * 10_000);
+  if (lo > hi) return false;
+  const centre = (2 * dx + 1) * 93_360_000;
+  return centre + 3584 * hi >= s.a * 186_720_000 && centre + 3584 * lo <= (s.a + s.w) * 186_720_000;
+}
+
+/**
+ * Whether the tile `dx`, `dy` from the hull's north-west corner is in the lee:
+ * ground north of the hull that the drawn city covers (docs/art.md, section
+ * 4). That is the hull's width for `lee` rows and each tall thing's columns
+ * on to `tallRows`, each row shifted west by `leeShift`, and any tile whose
+ * centre the hull, the houses or a tall thing is drawn over (`covers`),
+ * which reaches a tile further west on some rows. A thing h tiles high
+ * covers h / 0.467 rows north of its foot, so the houses' 7.5 cover 16 rows
+ * and the tall things' 14 cover 30.
+ */
+export function leeAt(city: CitySpec, dx: number, dy: number): boolean {
+  const k = -dy;
+  if (k < 1 || k > Math.max(city.lee, city.tallRows)) return false;
+  const u = dx + leeShift(k);
+  if (k <= city.lee && u >= 0 && u < city.hull[0]) return true;
+  if (k <= city.tallRows && city.tall.some(([a, w]) => u >= a && u < a + w)) return true;
+  return solidsOf(city).some((s) => covers(s, dx, k));
+}
+
+/** How far the feet stand out from the hull, east and west, then north and south. */
+const feetOut = (city: CitySpec): readonly [number, number] => [
+  (city.feet[0] - city.hull[0]) >> 1,
+  (city.feet[1] - city.hull[1]) >> 1,
+];
+/**
+ * The bubble's footprint, which is the city's district here: the hull, the
+ * lee north of it and the feet, and the clearance round them.
+ */
+export const yardOf = (city: CitySpec): readonly [number, number] => {
+  const [, outY] = feetOut(city);
+  return [
+    city.feet[0] + 2 * city.clear,
+    city.hull[1] + Math.max(city.lee, outY) + outY + 2 * city.clear,
+  ];
+};
+/** Where the hull's north-west corner is in the yard's box. */
+export const hullInYard = (city: CitySpec): readonly [number, number] => {
+  const [outX, outY] = feetOut(city);
+  return [outX + city.clear, Math.max(city.lee, outY) + city.clear];
+};
 
 /** How a landing of one city size and class is cut. Size is difficulty (docs/slice.md, section 1). */
 export interface SizeSpec {
@@ -335,14 +445,14 @@ const sized = (width: number, height: number, cell: number, fords: number): Size
 export const SIZES: Readonly<Record<CitySize, Readonly<Partial<Record<SizeClass, SizeSpec>>>>> =
   Object.freeze({
     1: {
-      small: sized(112, 63, 10, 1),
-      medium: sized(128, 72, 9, 1),
-      large: sized(144, 81, 9, 1),
+      small: sized(148, 83, 10, 1),
+      medium: sized(160, 90, 9, 2),
+      large: sized(176, 99, 10, 2),
     },
     2: {
-      small: sized(144, 81, 10, 1),
-      medium: sized(160, 90, 10, 2),
-      large: sized(176, 99, 11, 2),
+      small: sized(160, 90, 10, 2),
+      medium: sized(176, 99, 9, 2),
+      large: sized(184, 104, 9, 2),
     },
   });
 
@@ -642,6 +752,7 @@ const TREE = T("tree");
 const DARK_TREE = T("dark_tree");
 const WATER = T("water");
 const ROCK = T("rock");
+const LEE = T("lee");
 /** The walkable terrains, as map.ts has them. */
 const WALK = new Set([GRASS, PATH, CAMP, SHORE, DEEP_GRASS, DEN, BRIDGE]);
 
@@ -990,12 +1101,20 @@ export function generateLanding(input: unknown): Landing {
   // The strips on the far sides are as deep as these or a tile deeper.
   if (Math.min(home.x0, home.y0) - RIM < MIN_BLOCK)
     throw new Error(`a ${size} landing has no room for blocks on every side of the city`);
+  const [hullX, hullY] = hullInYard(shape);
   const city: Rect = {
-    x: home.x0 + ((yardW - hullW) >> 1),
-    y: home.y0 + ((yardH - hullH) >> 1),
+    x: home.x0 + hullX,
+    y: home.y0 + hullY,
     width: hullW,
     height: hullH,
   };
+  // The tall things' lee runs on past the yard, through the strip, into the
+  // blocks north of it, as far as tallTop.
+  const tallTop = city.y - shape.tallRows;
+  if (tallTop - RIM < MIN_BLOCK || home.y0 - tallTop < MIN_BLOCK)
+    throw new Error(`a ${size} landing has no room for blocks round the lee`);
+  if (leeShift(shape.lee) > (feetW - hullW) >> 1)
+    throw new Error(`city ${citySize}'s lee leans past its feet`);
   const legs: Rect = {
     x: city.x - ((feetW - hullW) >> 1),
     y: city.y - ((feetH - hullH) >> 1),
@@ -1038,11 +1157,48 @@ export function generateLanding(input: unknown): Landing {
       rings.push(at(x, y));
     }
   }
+  // The lee, and the ground closed with it. North of the yard each tall thing's
+  // lee stands in blocks of its own, cut from tallTop to the yard's edge; a
+  // gap under MIN_BLOCK between one and the box's side or the next is closed
+  // too. Between the tall things the yard's band north of the lee and the
+  // strip in front of it are closed, since with the lee south of them and a
+  // column each side they could be reached only through a pocket.
+  const tall = [...shape.tall].sort((p, q) => p[0] - q[0]);
+  const columns: { x0: number; x1: number }[] = [];
+  for (const [a, w] of tall) {
+    const x0 = city.x + a - leeShift(shape.tallRows);
+    const x1 = city.x + a + w - leeShift(hullY + 1);
+    const last = columns[columns.length - 1];
+    if (last && x0 - last.x1 < MIN_BLOCK) last.x1 = x1;
+    else columns.push({ x0: x0 - home.x0 < MIN_BLOCK ? home.x0 : x0, x1 });
+  }
+  const lastColumn = columns[columns.length - 1];
+  if (lastColumn && home.x1 - lastColumn.x1 < MIN_BLOCK) lastColumn.x1 = home.x1;
+  if (columns.some((c) => c.x0 < home.x0 || c.x1 > home.x1))
+    throw new Error(`city ${citySize}'s tall things lean past its yard`);
+  const [westmost, eastmost] = [tall[0], tall[tall.length - 1]];
+  const closed: boolean[] = Array.from({ length: N }, (_, i) => {
+    const [x, y] = [xOf(i), yOf(i)];
+    if (leeAt(shape, x - city.x, y - city.y)) return true;
+    if (y >= tallTop && y < home.y0 && columns.some((c) => x >= c.x0 && x < c.x1)) return true;
+    if (!westmost || !eastmost || y < home.y0 - STRIP || y >= city.y - shape.lee) return false;
+    const shift = leeShift(city.y - y);
+    return x >= city.x + westmost[0] - shift && x < city.x + eastmost[0] + eastmost[1] - shift;
+  });
   /** The strip: open ground in no district, one and two steps from the yard. */
-  const strip: boolean[] = fromYard.map((s) => s >= 1 && s <= STRIP);
+  const strip: boolean[] = fromYard.map((s, i) => s >= 1 && s <= STRIP && !closed[i]);
   /** Tiles beside the strip, which only a yard pocket may have. */
-  const brink: boolean[] = fromYard.map((s) => s === STRIP + 1);
-  const rampIndex = roll(layoutRng, 4);
+  const brink: boolean[] = fromYard.map(
+    (s, i) =>
+      s === STRIP + 1 &&
+      !closed[i] &&
+      NEIGHBOURS.some(([dx, dy]) => {
+        const [x, y] = [xOf(i) + dx, yOf(i) + dy];
+        return inside(x, y) && strip[at(x, y)] === true;
+      }),
+  );
+  // The ramp comes down on the east, south or west: the north is behind the city.
+  const rampIndex = 1 + roll(layoutRng, 3);
   const rampSide = EDGES[rampIndex] as Edge;
   const [rx, ry] = TOWARD[rampIndex] as [number, number];
   const cx = city.x + (hullW >> 1);
@@ -1091,8 +1247,27 @@ export function generateLanding(input: unknown): Landing {
     ends.push(to);
     return ends;
   };
-  const xs = [RIM, ...cut(RIM, home.x0), ...cut(home.x0, home.x1), ...cut(home.x1, W - RIM)];
-  const ys = [RIM, ...cut(RIM, home.y0), ...cut(home.y0, home.y1), ...cut(home.y1, H - RIM)];
+  // Along the box, cut at the sides of the tall things' blocks too, and north of
+  // it at their top, so that their lee is whole blocks.
+  const across = [home.x0, ...columns.flatMap((c) => [c.x0, c.x1]), home.x1].filter(
+    (x, n, all) => n === 0 || x !== all[n - 1],
+  );
+  const xs = [
+    RIM,
+    ...cut(RIM, home.x0),
+    ...across.slice(1).flatMap((x, n) => cut(across[n] as number, x)),
+    ...cut(home.x1, W - RIM),
+  ];
+  const ys = [
+    RIM,
+    ...cut(RIM, tallTop),
+    ...cut(tallTop, home.y0),
+    ...cut(home.y0, home.y1),
+    ...cut(home.y1, H - RIM),
+  ];
+  /** Whether a block is in a tall thing's lee: the city's, closed, and holding nothing. */
+  const shut = (box: Box): boolean =>
+    box.y0 >= tallTop && box.y1 <= home.y0 && columns.some((c) => box.x0 >= c.x0 && box.x1 <= c.x1);
   const gw = xs.length - 1;
   const gh = ys.length - 1;
   const B = gw * gh;
@@ -1135,10 +1310,37 @@ export function generateLanding(input: unknown): Landing {
     }
     return out;
   };
-  /** The district each block belongs to; the city's is 0. */
-  const districtOf: number[] = boxes.map((box) =>
-    box.x0 >= home.x0 && box.x1 <= home.x1 && box.y0 >= home.y0 && box.y1 <= home.y1 ? 0 : -1,
+  /** The blocks in a tall thing's lee. */
+  const shutBlock: boolean[] = boxes.map(shut);
+  /** The district each block belongs to; the city's is 0, and so is a block in the lee. */
+  const districtOf: number[] = boxes.map((box, b) =>
+    shutBlock[b] ||
+    (box.x0 >= home.x0 && box.x1 <= home.x1 && box.y0 >= home.y0 && box.y1 <= home.y1)
+      ? 0
+      : -1,
   );
+  /**
+   * Whether blocks `b` and `c`, side by side, are a pocket's block and one of
+   * the box's with open strip between them: a strip tile in the pocket's
+   * block beside a tile of the box's. Only such a side joins a pocket to the
+   * yard; a side on the lee or on the closed strip between the tall things
+   * joins nothing.
+   */
+  const facesYard = (b: number, c: number): boolean => {
+    const [pocket, own] = districtOf[b] === 0 ? [c, b] : [b, c];
+    if (districtOf[pocket] === 0 || districtOf[own] !== 0 || shutBlock[own]) return false;
+    const [p, o] = [boxes[pocket] as Box, boxes[own] as Box];
+    for (let y = p.y0; y < p.y1; y++) {
+      for (let x = p.x0; x < p.x1; x++) {
+        if (!strip[at(x, y)]) continue;
+        for (const [dx, dy] of NEIGHBOURS) {
+          const [u, v] = [x + dx, y + dy];
+          if (u >= o.x0 && u < o.x1 && v >= o.y0 && v < o.y1) return true;
+        }
+      }
+    }
+    return false;
+  };
   const free = districtOf.flatMap((d, b) => (d === -1 ? [b] : []));
   if (free.length === 0) throw new Error(`a ${size} landing has no room for a district`);
   // How far out a block is: blocks from the city, counting diagonals as one.
@@ -1226,11 +1428,11 @@ export function generateLanding(input: unknown): Landing {
     }
   }
   if (districtOf.includes(-1)) throw new Error("a block of a landing was left to no district");
-  /** The yard pockets: districts with a block that shares a side with one of the city's. */
+  /** The yard pockets: districts with a block that faces the yard across open strip. */
   const yardSide: boolean[] = each.map(() => false);
   for (let b = 0; b < B; b++) {
     if (districtOf[b] === 0) continue;
-    if (beside(b, NEIGHBOURS).some((c) => districtOf[c] === 0))
+    if (beside(b, NEIGHBOURS).some((c) => facesYard(b, c)))
       yardSide[districtOf[b] as number] = true;
   }
 
@@ -1275,6 +1477,7 @@ export function generateLanding(input: unknown): Landing {
       const at0 = upright ? box.x1 : box.y1;
       const [lo, hi] = upright ? [box.y0, box.y1] : [box.x0, box.x1];
       const toYard = da === 0 || db === 0;
+      if (toYard && !facesYard(b, c)) continue;
       // Steps from the yard of the tile `across` tiles over the side, `along` it.
       const near = (across: number, along: number): number =>
         fromYard[upright ? at(at0 + across, along) : at(along, at0 + across)] as number;
@@ -1297,6 +1500,16 @@ export function generateLanding(input: unknown): Landing {
         while (from <= to && !roomy(to)) to--;
         if (from <= to && !jamb(from - 1)) from++;
         if (from <= to && !jamb(to + 1)) to--;
+      } else {
+        // A yard passage's lane ends and gate are open ground: off the lee and
+        // the closed band, which lie at one end of a side if at all.
+        const across = da === 0 ? [-2, 0, 1, 2] : [-3, -2, -1, 1];
+        const clear = (v: number): boolean =>
+          across.every((u) => !closed[upright ? at(at0 + u, v) : at(v, at0 + u)]);
+        while (from <= to && !clear(from)) from++;
+        while (from <= to && !clear(to)) to--;
+        for (let v = from; v <= to; v++)
+          if (!clear(v)) throw new Error("the lee cuts a yard passage's side in two");
       }
       // No room for a gate: only between two blocks that both touch the box,
       // whose districts are both joined to the city's.
@@ -1412,14 +1625,22 @@ export function generateLanding(input: unknown): Landing {
   // 3. The skeleton. The city first: its footprint, its ramp and its ground round
   // them, all but the outermost tile, whose neighbours are not all the city's.
   for (let y = home.y0 + 1; y < home.y1 - 1; y++) {
-    for (let x = home.x0 + 1; x < home.x1 - 1; x++) claim(at(x, y), 0);
+    for (let x = home.x0 + 1; x < home.x1 - 1; x++) if (!closed[at(x, y)]) claim(at(x, y), 0);
   }
   // The yard's outermost tiles are the city's too, and kept: the strip is
   // between them and every other district's ground.
   for (let i = 0; i < N; i++) {
-    if (!yard[i] || owner[i] === 0) continue;
+    if (!yard[i] || owner[i] === 0 || closed[i]) continue;
     owner[i] = 0;
     kept[i] = true;
+  }
+  // The lee and the ground closed with it are the city's, and nothing is ever
+  // grown, stood or worn on them. Being the city's keeps every pocket's ground
+  // a tile off them, as off the yard.
+  for (let i = 0; i < N; i++) {
+    if (!closed[i]) continue;
+    owner[i] = 0;
+    tiles[i] = LEE;
   }
   for (let y = city.y; y <= cityBottom; y++) {
     for (let x = city.x; x <= cityRight; x++) tiles[at(x, y)] = CAMP;
@@ -1427,44 +1648,30 @@ export function generateLanding(input: unknown): Landing {
   for (let dy = 0; dy < rampBase.height; dy++) {
     for (let dx = 0; dx < rampBase.width; dx++) tiles[at(rampBase.x + dx, rampBase.y + dy)] = CAMP;
   }
-  // A lane out of the city goes from the ramp along the road round the footprint
-  // and the ramp, then straight to where it is going.
-  const road: Box = {
-    x0: Math.min(city.x, rampBase.x) - 1,
-    y0: Math.min(city.y, rampBase.y) - 1,
-    x1: Math.max(cityRight, rampBase.x + rampBase.width - 1) + 1,
-    y1: Math.max(cityBottom, rampBase.y + rampBase.height - 1) + 1,
-  };
-  const loop: [number, number][] = [];
-  for (let x = road.x0; x < road.x1; x++) loop.push([x, road.y0]);
-  for (let y = road.y0; y < road.y1; y++) loop.push([road.x1, y]);
-  for (let x = road.x1; x > road.x0; x--) loop.push([x, road.y1]);
-  for (let y = road.y1; y > road.y0; y--) loop.push([road.x0, y]);
-  const onLoop = (x: number, y: number): number => loop.findIndex((p) => p[0] === x && p[1] === y);
-  const foot = onLoop(ramp.x + rx, ramp.y + ry);
+  // A lane out of the city goes from the ramp onto the ground in front of it,
+  // then by the shortest walk over the yard's open ground inside its outermost
+  // tiles, off the camp and the lee, to where it is going. The neighbours are
+  // taken in a fixed order, so the walk is the same on every machine.
+  const foot = at(ramp.x + rx, ramp.y + ry);
+  const roadFrom: number[] = new Array(N).fill(-2);
+  roadFrom[foot] = -1;
+  const roadQueue = [foot];
+  for (let head = 0; head < roadQueue.length; head++) {
+    const i = roadQueue[head] as number;
+    for (const [dx, dy] of NEIGHBOURS) {
+      const [x, y] = [xOf(i) + dx, yOf(i) + dy];
+      if (x <= home.x0 || y <= home.y0 || x >= home.x1 - 1 || y >= home.y1 - 1) continue;
+      const j = at(x, y);
+      if (roadFrom[j] !== -2 || closed[j] || tiles[j] === CAMP) continue;
+      roadFrom[j] = i;
+      roadQueue.push(j);
+    }
+  }
   const cityLane = (to: number): number[] => {
-    let qx = Math.max(road.x0, Math.min(road.x1, xOf(to)));
-    let qy = Math.max(road.y0, Math.min(road.y1, yOf(to)));
-    if (qx > road.x0 && qx < road.x1 && qy > road.y0 && qy < road.y1) {
-      // Inside the road, which only a tile of the apron can be: out by the nearest side.
-      const gaps = [qy - road.y0, road.x1 - qx, road.y1 - qy, qx - road.x0];
-      const side = gaps.indexOf(Math.min(...gaps));
-      if (side === 0) qy = road.y0;
-      else if (side === 1) qx = road.x1;
-      else if (side === 2) qy = road.y1;
-      else qx = road.x0;
-    }
-    const target = onLoop(qx, qy);
-    const ahead = (target - foot + loop.length) % loop.length;
-    const step = ahead <= loop.length - ahead ? 1 : loop.length - 1;
-    const lane = [at(ramp.x, ramp.y)];
-    for (let i = foot, n = 0; n <= loop.length; i = (i + step) % loop.length, n++) {
-      const [x, y] = loop[i] as [number, number];
-      lane.push(at(x, y));
-      if (i === target) break;
-    }
-    for (const [x, y] of line(qx, qy, xOf(to), yOf(to)).slice(1)) lane.push(at(x, y));
-    return lane;
+    if (roadFrom[to] === -2) throw new Error("a city lane has no way from the ramp");
+    const back: number[] = [];
+    for (let i = to; i !== -1; i = roadFrom[i] as number) back.push(i);
+    return [at(ramp.x, ramp.y), ...back.reverse()];
   };
 
   // Each block of a district has a hub, a tile inside it, and a lane to the hub
@@ -1859,7 +2066,7 @@ export function generateLanding(input: unknown): Landing {
       heap.push((order * TILE_KEYS + j) * 64 + district);
     }
   };
-  for (let i = 0; i < N; i++) if (owner[i] !== -1) offer(i);
+  for (let i = 0; i < N; i++) if (owner[i] !== -1 && !closed[i]) offer(i);
   while (heap.size > 0) {
     const key = heap.pop();
     const district = key % 64;
@@ -2196,6 +2403,7 @@ export function generateLanding(input: unknown): Landing {
     levelOf[d] = k < climb ? level + Math.floor(((farLevel - level) * (k + 1)) / climb) : farLevel;
   });
   const ground: number[] = owner.map((d, i) => {
+    if (closed[i]) return -1;
     if (d !== -1) return levelOf[d] as number;
     // The strip lies between the yard and its pockets, which are all over it.
     if (strip[i]) return levelOf[0] as number;
@@ -2489,7 +2697,7 @@ export function generateLanding(input: unknown): Landing {
   // The wall's stations: two steps' walk outside the yard, in tile order, each
   // more than a tile from every station before it. The strip is open ground,
   // so these are its outer tiles.
-  const fromYardWalk = walkFrom(owner.flatMap((d, i) => (d === 0 ? [i] : [])));
+  const fromYardWalk = walkFrom(owner.flatMap((d, i) => (d === 0 && !closed[i] ? [i] : [])));
   const stations: number[] = [];
   for (let i = 0; i < N; i++) {
     if (fromYardWalk[i] !== STRIP) continue;
@@ -2575,7 +2783,8 @@ export function generateLanding(input: unknown): Landing {
     rampSide,
     districts,
     passages,
-    districtAt: owner,
+    // The lee is the city's where it is in the yard, and in no district past it.
+    districtAt: owner.map((d, i) => (closed[i] && !yard[i] ? -1 : d)),
     entries,
     dens,
     caches,
@@ -2701,6 +2910,7 @@ const SYMBOL: Readonly<Record<Terrain, string>> = {
   hatch: "h",
   ramp: "r",
   hull: "H",
+  lee: "x",
 };
 const LETTERS = "0abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ";
 

@@ -39,9 +39,19 @@ describe("the march camera", () => {
       if (tick === MARCH) expect(camera.view()).toEqual(wide);
       if (tick === 5900 || tick === 6300) expect(blackShare(tick, camera.view())).toBeLessThan(0.7);
     }
-    expect(blackShare(6300, wide)).toBeGreaterThan(0.85);
-    expect(camera.view().T).toBeGreaterThan(37.5);
-    expect(camera.view().T).toBeLessThanOrEqual(40);
+    // The wide view is mostly horde by then; the city's yard and lee, which the black never
+    // takes, are about a fifth of it.
+    expect(blackShare(6300, wide)).toBeGreaterThan(0.75);
+    // Closed in from the wide view, with the whole yard still inside the rule.
+    const end = camera.view();
+    expect(end.T).toBeGreaterThan(wide.T * 1.4);
+    expect(end.T).toBeLessThanOrEqual(40);
+    const yard = sim.districts[0]?.bounds;
+    if (!yard) throw new Error("the landing has no yard");
+    expect(end.ox + yard.x * end.T).toBeGreaterThanOrEqual(FRAME.x0);
+    expect(end.oy + yard.y * end.T).toBeGreaterThanOrEqual(FRAME.y0);
+    expect(end.ox + (yard.x + yard.width) * end.T).toBeLessThanOrEqual(FRAME.x1);
+    expect(end.oy + (yard.y + yard.height) * end.T).toBeLessThanOrEqual(FRAME.y1);
   });
 
   it("eases away from the wide view and limits every sliding second of the close", () => {

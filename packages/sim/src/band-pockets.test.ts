@@ -90,21 +90,15 @@ function offTheWalk(city: CitySize, size: SizeClass, seed: number): string[] {
 }
 
 describe("packs off the sighting's band", () => {
-  it("leaves out the posts in seed 90's pocket whose way out runs along row -26", () => {
-    const landing = landingOfSeed(1, "small", 90);
-    const W = landing.width;
-    const posts = new Set(
-      plateGround(landing).posts.map(
-        (t) => `${(t % W) - landing.city.x},${Math.floor(t / W) - landing.city.y}`,
-      ),
-    );
-    expect(posts.has("0,-25")).toBe(false);
-    expect(posts.has("6,-25")).toBe(false);
-    // The pocket's tiles really are cut off by the band.
+  it("leaves out the posts on seed 89's ground whose way out crosses the band", () => {
+    const landing = landingOfSeed(1, "small", 89);
+    const ground = plateGround(landing);
+    const band = gatherOf(landing);
     const seen = reached(landing);
-    const at = (x: number, y: number) => (y + landing.city.y) * W + x + landing.city.x;
-    expect(seen[at(0, -25)]).toBe(0);
-    expect(plateGround(landing).open[at(0, -25)]).toBe(true);
+    // Open ground off the band that the walk from the yard cannot reach.
+    const cut = ground.open.flatMap((open, t) => (open && band[t] !== 0 && !seen[t] ? [t] : []));
+    expect(cut.length).toBe(10);
+    expect(ground.posts.filter((t) => cut.includes(t))).toEqual([]);
   });
 
   // The landings whose posts stood in shut pockets before #830, and one of

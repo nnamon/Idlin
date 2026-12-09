@@ -165,8 +165,9 @@ describe("world", () => {
     // It was d7ad7ca61dacbecb until melee reached one tile and standing off
     // went (#760): fighters on the landing now stand side by side. It was
     // e0264c4150880a08 until monsters' blows were cut and melee blows made
-    // quicker for those fights (#794).
-    expect(hashWorld(run(city, 4000))).toBe("64ad4a45a0f7c34c");
+    // quicker for those fights (#794). It was 64ad4a45a0f7c34c until the
+    // hull grew to 26 by 8 with its lee and the landings grew with it (#840).
+    expect(hashWorld(run(city, 4000))).toBe("e490009f8c1b0376");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

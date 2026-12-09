@@ -643,7 +643,7 @@ describe("a landing of 150 awake, from legs-plant to the march", () => {
   });
 });
 
-describe("a landing of 150 awake on 160 by 90, from legs-plant to the sighting", () => {
+describe("a landing of 150 awake on 176 by 99, from legs-plant to the sighting", () => {
   // Seed 1. On 80 by 45, before #523 resized the landings, #455's rule had
   // its lowest at 64 laid monsters, at tick 3,549, counted every tick from
   // 4:00, and the dens' rule of #470 read 135.
@@ -663,7 +663,7 @@ describe("a landing of 150 awake on 160 by 90, from legs-plant to the sighting",
     // #455's rule (64) and a reach cut to the den's own pocket (58). With 150
     // awake the gate here is 650, so the dens refill far past the room.
     const room = roomOfWorld(world);
-    expect(room).toBe(360);
+    expect(room).toBe(435);
     console.log(`fewest laid from 4:00 to the sighting: ${record.least} at ${record.leastAt}`);
     expect(record.least, `at tick ${record.leastAt}`).toBeGreaterThanOrEqual(room / 6);
   });

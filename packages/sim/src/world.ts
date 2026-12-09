@@ -50,15 +50,7 @@ import {
   siegeAt,
   standInPool,
 } from "./cycle.ts";
-import {
-  BERTHS,
-  cityOf,
-  deckGround,
-  landingFor,
-  landingGround,
-  PER_TILE,
-  raidHatches,
-} from "./deck.ts";
+import { BERTHS, deckGround, landingFor, landingGround, PER_TILE } from "./deck.ts";
 import {
   AID_GRACE,
   AID_TICKS,
@@ -3516,9 +3508,12 @@ export function hashStateAs(world: World, prints: Prints): string {
  * the stash, the kits, the rack and the worn kit (haul.ts), each left out
  * while empty (`bankedOut`). An older bank's items are read as unopened, and
  * opened when the citizen can next act aboard.
+ * 28 has the larger hull (26 by 8, 30 by 8), its lee and the larger landings
+ * (landing.ts). A city saved by 22 to 27 is refused; a world of one map from
+ * those versions is read as before.
  * Snapshots before 13 are of the camp world, and are refused.
  */
-export const SNAPSHOT_VERSION = 27;
+export const SNAPSHOT_VERSION = 28;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -3931,6 +3926,19 @@ function savedFrom(data: unknown): Saved {
     throw new SnapshotError("snapshot is not an object");
   }
   const { version, map, programs, byProgram, kinds, hash, state } = data as Record<string, unknown>;
+  // A city before 28 stood on the 13 by 6 or 15 by 6 hull, whose deck posts
+  // and landings no longer exist (decision 0072). A world of one map is read
+  // as before.
+  if (
+    typeof version === "number" &&
+    version >= 22 &&
+    version < SNAPSHOT_VERSION &&
+    snapshotRecord(state) &&
+    state.cycle !== null
+  )
+    throw new SnapshotError(
+      `snapshot version ${version} is of a city on the smaller hull; a new city starts in its place`,
+    );
   if (version === 22 || version === 23) {
     const previous = addPlaces(version === 22 ? addLandingWork(state) : state);
     return {
@@ -3946,6 +3954,7 @@ function savedFrom(data: unknown): Saved {
   // Fields added after v24 are optional and leave older hashes intact.
   if (version === 24 || version === 25 || version === 26)
     return { version, map, programs, byProgram, kinds, hash, state: addPlaces(state) };
+  if (version === 27) return { version, map, programs, byProgram, kinds, hash, state };
   if (version !== SNAPSHOT_VERSION) {
     const old =
       typeof version === "number" && Number.isInteger(version) && version >= 1 && version < 13;
@@ -4033,22 +4042,9 @@ export function savedGround(state: unknown, ground: TileMap | Atlas | null): Atl
   return groundOf(read, tick);
 }
 
-/** Versions 22 and 23 had the same tiles without the extra raid hatch names. */
-export function savedMapMatches(saved: Saved, atlas: Atlas): boolean {
-  if (saved.map === hashAtlas(atlas)) return true;
-  if (saved.version !== 22 && saved.version !== 23) return false;
-  if (!snapshotRecord(saved.state) || !snapshotRecord(saved.state.cycle)) return false;
-  const { city } = saved.state.cycle;
-  if (city !== 1 && city !== 2) return false;
-  const hatches = cityOf(city).hatches;
-  const added = raidHatches(city).filter(
-    (hatch) => !hatches.some((old) => old.name === hatch.name),
-  );
-  const places = atlas.map.places.filter(
-    (place) => !added.some((hatch) => hatch.name === place.name),
-  );
-  return saved.map === hashAtlas({ ...atlas, map: { ...atlas.map, places } });
-}
+/** Whether a snapshot was taken on this ground. */
+export const savedMapMatches = (saved: Saved, atlas: Atlas): boolean =>
+  saved.map === hashAtlas(atlas);
 
 /**
  * Rebuilds a world from a snapshot and the content it was taken with.

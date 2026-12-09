@@ -110,32 +110,44 @@ The city and its landings grow, and the map grows faster, so the city takes
 less of the frame as it gets bigger. There are four city sizes. A city lands
 on three sizes of landing, which the navigator rolls (section 9).
 
-| City | Hull, tiles | Legs | Its feet stand over | The bubble | Small     | Medium    | Large     | Reached after |
-| ---: | ----------- | ---: | ------------------- | ---------- | --------- | --------- | --------- | ------------- |
-|    1 | 13 by 6     |    6 | 19 by 12            | 23 by 16   | 112 by 63 | 128 by 72 | 144 by 81 | the start     |
-|    2 | 15 by 6     |    8 | 21 by 14            | 29 by 22   | 144 by 81 | 160 by 90 | 176 by 99 | 7 hours       |
-|    3 | 17 by 7     |    8 | 23 by 15            | 31 by 23   | #418      | #418      | #418      | 48 hours      |
-|    4 | 19 by 8     |   10 | 25 by 16            | 33 by 24   | #418      | #418      | #418      | 202 hours     |
+| City | Hull, tiles | Legs | Its feet stand over | The bubble | Small     | Medium    | Large      | Reached after |
+| ---: | ----------- | ---: | ------------------- | ---------- | --------- | --------- | ---------- | ------------- |
+|    1 | 26 by 8     |    6 | 34 by 18            | 38 by 33   | 148 by 83 | 160 by 90 | 176 by 99  | the start     |
+|    2 | 30 by 8     |    8 | 38 by 18            | 46 by 37   | 160 by 90 | 176 by 99 | 184 by 104 | 7 hours       |
+|    3 | #418        |    8 | #418                | #418       | #418      | #418      | #418       | 48 hours      |
+|    4 | #418        |   10 | #418                | #418       | #418      | #418      | #418       | 202 hours     |
 
-Every hull berths 150 citizens, chat.md's number. art.md gives a deck two
-citizens a tile (section 7), so a hull needs 75 tiles: the first is 13 by
-6, 78 tiles. The bubble is the planted feet and 2 tiles round them for the
-first city and 4 for the others, art.md's foot (section 7).
+The hull is the city as art.md draws it (section 7). Every hull berths 150
+citizens, chat.md's number, at two to a deck tile (art.md, section 7); the
+first hull's 208 tiles hold that with room to spare.
 
-The landings are sized by the hull's share of the frame (#523): a tenth of
-the frame's width on a medium landing, on every city, with a small a step
-closer and a large a step wider. So the hull is 11.4%, 10.0% and 8.9% of
-the frame on the first city's landings and 10.2%, 9.2% and 8.4% on the
-second's, and the ground under its feet falls from 3.2% of the map to 1.7%.
-The hull keeps its tiles, its deck and its berths, and transit and the raid
-do not change: what makes the city smaller in the frame is more ground
-round it. Every landing leaves 25 tiles or more of ground beyond the feet
-on every side (art.md, section 4); the first city's small leaves 25 and a
-half north and south. No landing is drawn at under 10 px a tile, which
-holds one to 184 by 104, and at that size the third and fourth cities'
-hulls are 9% and 10% of the frame's width, so past the second city the
-share stops falling and holds at about a tenth. How their landings grow is
-#418's, after a still of each.
+**The lee.** The drawn city stands tall, and on the landing's bearing a
+thing h tiles high covers the ground h / 0.467 rows north of its foot, each
+row a little further west (art.md, section 4). That ground is the **lee**:
+it belongs to the city, nobody walks on it, the generator lays nothing on
+it, and the ramp never comes down on the north side. It is the ground whose
+centre the hull (from its belly at 1.5 to the deck at 4), the houses (to
+7.5) or the lantern tower and the stacks (to 14, 3 tiles wide on three rows
+of the deck's far half) are drawn over. For the first city that is 16 rows
+of about the hull's width, reaching two tiles past its stern, and a column
+3 or 4 tiles wide behind each tall thing on to row 30, each row further
+west than the last by 0.1792 of a tile (`leeAt` in
+packages/sim/src/landing.ts).
+
+**The bubble** is the city's yard: the hull, the 16 rows of the lee behind
+it and the planted feet, with 2 tiles round them for the first city and 4
+for the second. The tall things' columns stand north out of the yard as
+closed ground, and citizens go round them.
+
+The landings are sized to keep 25 tiles or more of ground beyond the yard
+on every side (art.md, section 4), measured on the north from the end of
+the lee behind the houses. The first city's small landing leaves 25 north
+and south. So the hull is 17.3%, 16.0% and 14.5% of the frame on the first
+city's landings and 18.4%, 16.8% and 16.0% on the second's, and the ground
+under its feet falls from 5.0% of the map to 3.6%. No landing is drawn at
+under 10 px a tile, which holds one to 184 by 104, the second city's large.
+How the third and fourth cities and their landings grow is #418's, after a
+still of each.
 
 Hours are hours of stream on untouched settings. The city is paid for from
 the **works** (section 9): ore that citizens dig from seams and wrecks on a
@@ -153,31 +165,31 @@ pixels is what the landing's tile count leaves it. A citizen out on a
 landing is 40 px on every one of them (art.md, section 5), and monsters and
 things keep their size against the citizen.
 
-| City | Landing   |  Tiles | px a tile | Hull, px | Hull, of the frame's width | Stands at legs-plant | Dens wait at, 15 and 150 awake | The plate holds |
-| ---: | --------- | -----: | --------: | -------: | -------------------------: | -------------------: | -----------------------------: | --------------: |
-|    1 | 112 by 63 |  7,056 |      16.5 |      215 |                      11.4% |                  176 |                       226, 496 |             700 |
-|    1 | 128 by 72 |  9,216 |      14.4 |      188 |                      10.0% |                  230 |                       280, 550 |             700 |
-|    1 | 144 by 81 | 11,664 |      12.8 |      167 |                       8.9% |                  291 |                       341, 611 |             700 |
-|    2 | 144 by 81 | 11,664 |      12.8 |      193 |                      10.2% |                  291 |                       341, 611 |             700 |
-|    2 | 160 by 90 | 14,400 |      11.6 |      173 |                       9.2% |                  360 |                       410, 650 |             700 |
-|    2 | 176 by 99 | 17,424 |      10.5 |      158 |                       8.4% |                  435 |                       485, 650 |             700 |
+| City | Landing    |  Tiles | px a tile | Hull, px | Hull, of the frame's width | Stands at legs-plant | Dens wait at, 15 and 150 awake | The plate holds |
+| ---: | ---------- | -----: | --------: | -------: | -------------------------: | -------------------: | -----------------------------: | --------------: |
+|    1 | 148 by 83  | 12,284 |      12.5 |      326 |                      17.3% |                  307 |                       357, 627 |             700 |
+|    1 | 160 by 90  | 14,400 |      11.6 |      300 |                      16.0% |                  360 |                       410, 650 |             700 |
+|    1 | 176 by 99  | 17,424 |      10.5 |      273 |                      14.5% |                  435 |                       485, 650 |             700 |
+|    2 | 160 by 90  | 14,400 |      11.6 |      347 |                      18.4% |                  360 |                       410, 650 |             700 |
+|    2 | 176 by 99  | 17,424 |      10.5 |      315 |                      16.8% |                  435 |                       485, 650 |             700 |
+|    2 | 184 by 104 | 19,136 |      10.0 |      300 |                      16.0% |                  478 |                       528, 650 |             700 |
 
 The hull's width is its tiles times the px a tile over 1,880.
 art.md's Growth table (section 7) has the city on its legs and the yard as
 parts of the frame and the map.
 
 **What the slice builds.** City sizes 1 and 2 and their six landings, from
-112 by 63 to 176 by 99; the generator cuts any size up to 184 by 104. The
+148 by 83 to 184 by 104, the largest the generator cuts. The
 works, so a city left running becomes the second city in about seven
 hours. Left for after the slice (#418): city sizes 3 and 4. A tick with 150
-citizens and 700 monsters, all of them hunting, takes 2.3 to 2.9 ms on
-average and 11.4 ms at worst on maps of 144 by 81 to 176 by 99, and on the
-landings themselves, with 150 citizens and the plate held at its gate,
-2.0 to 3.3 ms and 12.4 ms (plan.md, section 2.4), so both cities roll all
-three of their landings against the roadmap's 4 ms mean and 25 ms worst
-tick. Were a size over that bar, the second city would roll its small
-landing only until it was not, and both cities nothing larger than 128 by
-72 were 144 by 81 over it (section 9).
+citizens and 700 monsters, all of them hunting, takes 2.9 to 3.7 ms on
+average and 12 to 19 ms at worst on maps of 148 by 83 to 184 by 104 (one run
+of two had a 37 ms tick on 184 by 104), and on the landings themselves, with 150 citizens and the
+plate held at its gate, 2.0 to 2.7 ms and 21.3 ms (plan.md, section 2.4),
+so both cities roll all three of their landings against the roadmap's
+4 ms mean and 25 ms worst tick. Were a size over that bar, the second city
+would roll its small landing only until it was not, and both cities
+nothing larger than 148 by 83 were 160 by 90 over it (section 9).
 
 ### What a landing holds
 
@@ -213,15 +225,15 @@ posts and walks of 48, 54, 62, 64 and 68 s, within a tenth of these. The
 walk is unloaded, and a full bag makes it half as long again.
 
 What stands at legs-plant is the landing's **room**: 15 monsters for each
-600 tiles, rounded down: 176, 230 and 291 on the first city's landings and
-291, 360 and 435 on the second's. It is the same with 15 awake and with
+600 tiles, rounded down: 307, 360 and 435 on the first city's landings and
+360, 435 and 478 on the second's. It is the same with 15 awake and with
 150. That is about 28 packs standing on the first city's medium landing,
 two a pocket, which is what the art director signed on #523; the dens hold
 the rest of the shares and let them out on their clocks. Dens let nothing
 out while the plate holds its **gate**: the room and 50, two more for each
-citizen awake past 15, and 650 at most. That is 226 to 485 with 15 awake
-and 496 to 650 with 150 (496, 550 and 611 on the first city's landings,
-611, 650 and 650 on the second's). The plate holds 700 at most on every
+citizen awake past 15, and 650 at most. That is 357 to 528 with 15 awake
+and 627 to 650 with 150 (627, 650 and 650 on the first city's landings,
+and 650 on all three of the second's). The plate holds 700 at most on every
 landing, which is what a tick has been timed at (plan.md, section 2.4);
 the cap is not tied to the room, so the siege's cap does not fall with it,
 and the gate always leaves 50 under it for scouts.
@@ -252,11 +264,13 @@ all 100 stand-ins of every size the slice builds. The rim of the map is
 broken by one gap on each side, and the horde comes in at all four.
 
 **The yard and the bubble.** The **yard** is the city's own district, and
-its ground is the bubble's footprint: a rectangle round the ground the feet
-stand on, 2 tiles clear of it on every side for the first city and 4 for
-the others, with its corners rounded on a radius of 3 tiles (a tile is in
-it when its centre is). That is 23 by 16 for the first city and 29 by 22
-for the second, and it is the foot art.md draws (section 7). The shield's
+its ground is the bubble's footprint: a rectangle round the hull, the 16
+rows of the lee behind it and the ground the feet stand on, 2 tiles clear
+of them on every side for the first city and 4 for the others, with its
+corners rounded on a radius of 3 tiles (a tile is in it when its centre
+is). That is 38 by 33 for the first city and 46 by 37 for the second, and
+it is the foot art.md draws (section 7). The lee is the yard's but closed,
+and the tall things' columns of it run north out of the yard. The shield's
 **bubble** covers the yard from legs-plant until the shield breaks, and is
 drawn from the march. Nothing of the map or the horde enters it or strikes
 into it, and no blow or shot leaves it, the rail's and the gun posts'
@@ -2817,7 +2831,7 @@ the next.
 | The works build | Cost                             | It gives                                                                                                                                |
 | --------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | A shield level  | 300 times the level, to level 10 | 90 points of strength, two posts and a point of condition on every post (section 1): a longer siege, and more swarms for those who hold |
-| City 2          | 4,000                            | the hull of 15 by 6 on eight legs, and landings of 144 by 81, 160 by 90 and 176 by 99                                                   |
+| City 2          | 4,000                            | the hull of 30 by 8 on eight legs, and landings of 160 by 90, 176 by 99 and 184 by 104                                                  |
 | City 3          | 25,000                           | after the slice                                                                                                                         |
 | City 4          | 100,000                          | after the slice                                                                                                                         |
 

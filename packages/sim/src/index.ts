@@ -194,6 +194,7 @@ export {
   type Landing,
   type LandingInput,
   landingLevels,
+  leeAt,
   RAMP_WIDTH,
   SIZE_CLASSES,
   SIZES,

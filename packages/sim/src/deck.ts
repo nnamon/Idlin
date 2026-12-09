@@ -31,21 +31,26 @@ export interface City {
   readonly hatches: readonly (Point & { readonly name: string })[];
 }
 
-/** The deck's own numbers for section 1's first two cities, by city size. */
+/**
+ * The deck's own numbers for section 1's first two cities, by city size. The
+ * hatches, like the posts below, stand where they stood on the 13 by 6 and
+ * 15 by 6 decks, scaled to the length and breadth of the 26 by 8 and 30 by 8
+ * ones (#840).
+ */
 const DECKS: Readonly<Record<CitySize, Omit<City, "width" | "height">>> = {
   1: {
     legs: 6,
     hatches: [
-      { name: "aft_hatch", x: 2, y: 3 },
-      { name: "fore_hatch", x: 10, y: 3 },
+      { name: "aft_hatch", x: 4, y: 4 },
+      { name: "fore_hatch", x: 21, y: 4 },
     ],
   },
   2: {
     legs: 8,
     hatches: [
-      { name: "aft_hatch", x: 2, y: 3 },
-      { name: "waist_hatch", x: 7, y: 4 },
-      { name: "fore_hatch", x: 12, y: 3 },
+      { name: "aft_hatch", x: 4, y: 4 },
+      { name: "waist_hatch", x: 15, y: 6 },
+      { name: "fore_hatch", x: 25, y: 4 },
     ],
   },
 };
@@ -177,46 +182,46 @@ interface PostTable {
 const POSTS: Readonly<Record<CitySize, PostTable>> = {
   1: {
     at: [
-      ["aft_gun", 0, 3, 2],
-      ["engine", 1, 4, 1],
-      ["forge", 4, 1, 1],
-      ["bellows", 3, 0, 1],
-      ["bench", 5, 0, 1],
-      ["bench", 7, 0, 1],
-      ["crane", 7, 5, 1],
-      ["hold", 7, 4, 1],
-      ["galley", 8, 1, 1],
-      ["chart", 8, 4, 1],
-      ["wheel", 11, 3, 1],
-      ["fore_gun", 12, 3, 2],
-      ["lookout", 6, 3, 1],
+      ["aft_gun", 0, 4, 2],
+      ["engine", 2, 6, 1],
+      ["forge", 8, 1, 1],
+      ["bellows", 6, 0, 1],
+      ["bench", 10, 0, 1],
+      ["bench", 15, 0, 1],
+      ["crane", 15, 7, 1],
+      ["hold", 15, 6, 1],
+      ["galley", 17, 1, 1],
+      ["chart", 17, 6, 1],
+      ["wheel", 23, 4, 1],
+      ["fore_gun", 25, 4, 2],
+      ["lookout", 13, 4, 1],
     ],
-    bunks: [3, 3, 4, 5],
+    bunks: [6, 4, 8, 7],
     carry: [
-      { x: 4, y: 2 },
-      { x: 9, y: 2 },
+      { x: 8, y: 3 },
+      { x: 19, y: 3 },
     ],
   },
   2: {
     at: [
-      ["aft_gun", 0, 3, 2],
-      ["engine", 2, 4, 1],
-      ["forge", 4, 1, 1],
-      ["bellows", 4, 0, 1],
-      ["bench", 6, 0, 1],
-      ["bench", 8, 0, 1],
-      ["crane", 8, 5, 1],
-      ["hold", 8, 4, 1],
-      ["galley", 10, 1, 1],
-      ["chart", 10, 4, 1],
-      ["wheel", 12, 3, 1],
-      ["fore_gun", 14, 3, 2],
-      ["lookout", 7, 3, 1],
+      ["aft_gun", 0, 4, 2],
+      ["engine", 4, 6, 1],
+      ["forge", 8, 1, 1],
+      ["bellows", 8, 0, 1],
+      ["bench", 12, 0, 1],
+      ["bench", 17, 0, 1],
+      ["crane", 17, 7, 1],
+      ["hold", 17, 6, 1],
+      ["galley", 21, 1, 1],
+      ["chart", 21, 6, 1],
+      ["wheel", 25, 4, 1],
+      ["fore_gun", 29, 4, 2],
+      ["lookout", 15, 4, 1],
     ],
-    bunks: [4, 3, 5, 5],
+    bunks: [8, 4, 10, 7],
     carry: [
-      { x: 4, y: 2 },
-      { x: 10, y: 2 },
+      { x: 8, y: 3 },
+      { x: 21, y: 3 },
     ],
   },
 };

@@ -91,6 +91,10 @@ interface Seen {
     ramp: boolean;
     /** On a tile the sim counts aboard: the deck or the ramp. */
     aboard: boolean;
+    /** Down and being winched home: drawn along the line, not where it fell. */
+    winched: boolean;
+    /** Kneeling over a casualty, drawn at its side. */
+    kneeling: boolean;
   }[];
   left: number;
   top: number;
@@ -125,7 +129,7 @@ const AT = [
   1214,
   1216,
   1223,
-  1423,
+  1491,
   1500,
   1800,
   1840,
@@ -140,8 +144,8 @@ const AT = [
   2600,
   3000,
   3300,
-  3430,
-  3600,
+  4810,
+  4900,
   5800,
   SIEGE - 1,
   SIEGE,
@@ -397,7 +401,7 @@ beforeAll(() => {
         scene.take(readMessage(tickMessage(world, events), null, programs));
       if (watched) watchRamp(world, watched);
       else lastFeet = null;
-      if (world.tick >= 1421 && world.tick <= 1423) {
+      if (world.tick >= 1489 && world.tick <= 1491) {
         const samples: boolean[] = [];
         const sheet = vi.spyOn(sheetFigure, "drawLiveCitizen");
         for (let k = 0; k < 6; k++) {
@@ -454,6 +458,8 @@ beforeAll(() => {
           moving: a.moveTicksLeft > 0,
           ramp: onRamp(world, a),
           aboard: ABOARD.has(terrainOf(world.atlas, a.x, a.y) ?? "grass"),
+          winched: a.winch !== undefined,
+          kneeling: a.aid !== undefined,
         })),
       left: world.atlas.left,
       top: world.atlas.top,
@@ -503,20 +509,25 @@ describe("the live viewer", () => {
       const id = frame.citizens.find((citizen) => citizen.name === name)?.id;
       return frame.figures.filter((figure) => figure.id === id);
     };
-    const before = named(1200, "OatmilkOtis");
-    const [ordinary, outline] = named(1214, "OatmilkOtis");
+    // moss_and_mud shares its tile with OatmilkOtis at 1200, in front of the mast; once
+    // OatmilkOtis has walked off, it stands alone on the tile, behind it.
+    const before = named(1200, "moss_and_mud");
+    const [ordinary, outline] = named(1214, "moss_and_mud");
     expect(before.map((figure) => figure.cover)).toEqual([false]);
     expect(outline).toEqual({ ...ordinary, cover: true });
-    expect(at(1214).words.has("OatmilkOtis")).toBe(true);
-    expect(at(1216).words.has("OatmilkOtis")).toBe(true);
-    expect(at(1223).words.has("OatmilkOtis")).toBe(true);
-    expect(named(1214, "moss_and_mud").map((figure) => figure.cover)).toEqual([false, true]);
+    expect(at(1214).words.has("moss_and_mud")).toBe(true);
+    expect(at(1216).words.has("moss_and_mud")).toBe(true);
+    expect(at(1223).words.has("moss_and_mud")).toBe(true);
+    expect(named(1214, "tinytoaster").map((figure) => figure.cover)).toEqual([false, true]);
     expect(named(1214, "quietkoala").map((figure) => figure.cover)).toEqual([false]);
+    // OatmilkOtis, behind the mast at 1200, is clear of it once it has walked on.
+    expect(named(1200, "OatmilkOtis").map((figure) => figure.cover)).toEqual([false, true]);
+    expect(named(1214, "OatmilkOtis").map((figure) => figure.cover)).toEqual([false]);
     expect(named(1500, "OatmilkOtis").map((figure) => figure.cover)).toEqual([false]);
   });
 
   it("hands a deck name to the wide column after the same citizen becomes a head", () => {
-    const name = "OatmilkOtis";
+    const name = "tinytoaster";
     const id = at(1800).citizens.find((citizen) => citizen.name === name)?.id;
     const figure = (tick: 1841 | 1842) => at(tick).figures.find((person) => person.id === id);
     const head = (tick: 1841 | 1842) =>
@@ -534,7 +545,7 @@ describe("the live viewer", () => {
     expect(tag).toMatchObject({ column: true, size: tagSize() });
     expect(tag?.x).toBeGreaterThan((tag?.cx ?? 0) + 100);
     const headBox = wide.figures.find((person) => person.id === id)?.head;
-    if (!headBox) throw new Error("Missing OatmilkOtis's head");
+    if (!headBox) throw new Error("Missing tinytoaster's head");
     expect(tag?.x).toBeCloseTo((headBox[0] + headBox[2]) / 2);
     expect(tag?.y).toBeCloseTo((headBox[1] + headBox[3]) / 2);
   });
@@ -543,7 +554,7 @@ describe("the live viewer", () => {
     for (const tick of [1856, 1862, 1910] as const) {
       const { citizens, figures } = at(tick);
       const aboard = figures.filter((figure) => figure.aboard && !figure.cover);
-      for (const name of ["OatmilkOtis", "tinytoaster"]) {
+      for (const name of ["Ravenclaw_Rae", "tinytoaster"]) {
         const id = citizens.find((citizen) => citizen.name === name)?.id;
         const head = aboard.find((figure) => figure.id === id)?.head;
         if (!head) throw new Error(`Missing ${name}'s head at ${tick}`);
@@ -573,7 +584,7 @@ describe("the live viewer", () => {
   it.each(CROSSING_TICKS)("keeps the wide column clear at tick %i", (tick) => {
     const { probe, words } = at(tick);
     const column = probe.tags.filter((label) => label.column);
-    expect(column.map((label) => label.name)).toContain("pixel_pete");
+    expect(column.map((label) => label.name)).toContain("brb_snacks");
     for (const tag of column) {
       expect(words.get(tag.name)).toBe(1);
       const [x0, y0, x1, y1] = tagBox(tag.cx, tag.base, tag.w, tag.size);
@@ -595,7 +606,7 @@ describe("the live viewer", () => {
     const pack = Boxes.of([623, 492, 797, 542]);
     const tags = probe.tags.filter((tag) => tag.column);
     expect(tags).toHaveLength(4);
-    expect(tags.map((tag) => tag.name)).toContain("OatmilkOtis");
+    expect(tags.map((tag) => tag.name)).toContain("moss_and_mud");
     for (const tag of tags) {
       expect(words.get(tag.name)).toBe(1);
       expect(pack.meets(...nameBox(tag)), tag.name).toBe(false);
@@ -725,11 +736,11 @@ describe("the live viewer", () => {
   });
 
   it("draws pixel_pete's ground tag clear of the deck in the den D replay", () => {
-    // pixel_pete stands by the hull at both moments. Others walk past it, so its tag may be
+    // pixel_pete stands by the hull's west end at both moments. Others walk past it, so its tag may be
     // fading while it slides to a new spot at one of them; it must be shown at one at least, and
     // clear of the deck at both.
     let shown = 0;
-    for (const tick of [3430, 3600] as const) {
+    for (const tick of [4810, 4900] as const) {
       const { probe, citizens } = at(tick);
       const citizen = citizens.find((a) => a.name === "pixel_pete");
       const tag = probe.tags.find((row) => row.name === "pixel_pete");
@@ -785,7 +796,7 @@ describe("the live viewer", () => {
 
   it("outlines the fighter behind the transit mast at the same feet", () => {
     const { citizens, figures } = at(1200);
-    const id = citizens.find((c) => c.name === "moss_and_mud")?.id;
+    const id = citizens.find((c) => c.name === "OatmilkOtis")?.id;
     const fighter = figures.find((f) => f.id === id && !f.cover);
     expect(fighter).toBeDefined();
     expect(figures).toContainEqual({ ...fighter, cover: true });
@@ -843,8 +854,9 @@ describe("the live viewer", () => {
 
   it("draws each citizen out on the landing where the sim has it, and counts them", () => {
     // A moment with citizens standing out on the landing, fighting or at a den: nobody walks
-    // about, so at some ticks every citizen out is mid-step and none can be checked.
-    const { probe, citizens, left, top, land } = at(3300);
+    // about, so at some ticks every citizen out is mid-step or being winched home, and none can
+    // be checked.
+    const { probe, citizens, left, top, land } = at(3000);
     if (!land || !probe.landing) throw new Error("no landing");
     const out = probe.landing.citizens.filter((c) => c.outside);
     const [counted, aboard] = probe.corners?.counts ?? [0, 0];
@@ -856,10 +868,14 @@ describe("the live viewer", () => {
     let checked = 0;
     for (const c of citizens) {
       const drawn = out.find((o) => o.key === c.id);
-      if (!drawn || c.moving || c.ramp) continue;
+      if (!drawn || c.moving || c.ramp || c.winched || c.kneeling) continue;
       // A shared stance or a mining pose can put the drawn feet off centre within the tile.
-      expect(Math.abs(drawn.x - (land.ox + (c.x - left + 0.5) * land.T))).toBeLessThan(land.T / 2);
-      expect(Math.abs(drawn.y - (land.oy + (c.y - top + 0.5) * land.T))).toBeLessThan(land.T / 2);
+      expect(Math.abs(drawn.x - (land.ox + (c.x - left + 0.5) * land.T)), c.name).toBeLessThan(
+        land.T / 2,
+      );
+      expect(Math.abs(drawn.y - (land.oy + (c.y - top + 0.5) * land.T)), c.name).toBeLessThan(
+        land.T / 2,
+      );
       checked++;
     }
     expect(checked).toBeGreaterThan(0);

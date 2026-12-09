@@ -9,7 +9,7 @@ import { describe, expect, it } from "vitest";
 import { atlasOf, terrainOf, tileAt } from "./atlas.ts";
 import { type Cycle, liftAt, RAMP_DOWN } from "./cycle.ts";
 import { type Drop, type DropKind, MOST_DROPS } from "./drops.ts";
-import { putAt } from "./grid.ts";
+import { putAt, setPath } from "./grid.ts";
 import {
   type Carried,
   dropSteps,
@@ -706,9 +706,8 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
 
   it("walks home with a full bag, banks at the ramp, and goes out again", () => {
     const { world, me } = outOnTheLanding();
-    // It finishes the fight it is in first. A down would carry it aboard
-    // before it walked home, so it is given the life to win that fight.
-    me.hp = 100_000;
+    // The landing cleared of monsters, so no fight holds it out there.
+    world.actors = world.actors.filter((a) => a.kind === ADVENTURER);
     // Rares too good for a drop on this landing to be swapped in.
     const items = [rare(90), rare(91), rare(92), rare(93)];
     me.haul = items.map((it) => entry(me.id, it));
@@ -761,6 +760,9 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
     const spot = at as { x: number; y: number };
     const item = magic();
     const drop = layItem(world, spot.x, spot.y, me.id, item);
+    // Whatever walk it was on is dropped, so it decides again now.
+    setPath(world, me, []);
+    me.wait = 0;
     let picked = false;
     for (let i = 0; i < 400 && !picked; i++)
       for (const e of step(world)) if (e.type === "pickup" && e.drop === drop.id) picked = true;
@@ -817,52 +819,51 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
     expect(dropSteps(me, drop)).toBe(0);
   });
 
-  const chases = (seed: number) => {
-    const world = createCity(seed, shippedPrograms(), {});
-    step(world, [{ type: "join", account: "1000", name: "chatter_0", role: "viewer" }]);
-    const me = world.actors[0] as Actor;
-    const rules = world.programs.deckhand?.rules ?? [];
-    const walks = new Set(["a drop of its own", "another's drop"]);
-    const lift = liftAt(world.cycle as Cycle);
-    let chase: { from: number; to: number } | null = null;
-    let longest = 0;
-    // Walks to one tile with no blow and no pick-up since the first.
-    let tried = { x: 0, y: 0, n: 0 };
-    let most = 0;
-    while (world.tick <= lift)
-      for (const e of step(world)) {
-        if (e.type === "pickup" && e.actor === me.id) {
-          chase = null;
-          tried = { x: 0, y: 0, n: 0 };
-        } else if (e.type === "decide" && e.actor === me.id && e.action === "attack") {
-          tried = { x: 0, y: 0, n: 0 };
-        } else if (e.type === "decide" && e.actor === me.id && walks.has(rules[e.rule] ?? "")) {
-          if (chase && e.tick - chase.to <= 50) chase.to = e.tick;
-          else chase = { from: e.tick, to: e.tick };
-          longest = Math.max(longest, chase.to - chase.from);
-          const to = me.path[me.path.length - 1] ?? me;
-          // The walk's end is beside the drop, not on it, so tiles within a
-          // step of the last count as the same drop.
-          const same = Math.abs(to.x - tried.x) <= 2 && Math.abs(to.y - tried.y) <= 2;
-          tried = { x: to.x, y: to.y, n: same ? tried.n + 1 : 1 };
-          most = Math.max(most, tried.n);
+  it("gives a drop up after three walks to it with no pick-up and no blow struck", () => {
+    // Each time the citizen gets within a step of its drop it is put back
+    // where it started, as "step out" puts back one whose drop lies beside
+    // a monster. Each walk moves, so stalled does not count them, and the
+    // third leaves the drop to the rules below.
+    const { world, me } = outOnTheLanding();
+    world.actors = world.actors.filter((a) => a.kind === ADVENTURER);
+    const start = { x: me.x, y: me.y };
+    let spot: { x: number; y: number } | undefined;
+    for (let d = 6; d <= 15 && !spot; d++)
+      for (const [dx, dy] of [
+        [d, 0],
+        [-d, 0],
+        [0, d],
+        [0, -d],
+      ] as const) {
+        const x = me.x + dx;
+        const y = me.y + dy;
+        const t = tileAt(world.atlas, x, y);
+        if (t >= 0 && world.atlas.open[t] && !aboard(world.atlas, x, y)) {
+          spot = { x, y };
+          break;
         }
       }
-    return { most, longest };
-  };
-
-  it("gives a drop up after three walks to it with no pick-up and no blow struck", () => {
-    // On city seed 40 the citizen walks to the same drop three times.
-    // Each walk moves, so stalled does not count them. A chase is a run
-    // of drop walks within 50 ticks of one another with no pickup between.
-    // Here it strikes the monsters beside the drop between walks, which
-    // starts its count again, and picks the drop up 134 ticks after its
-    // first walk. Of seeds 1 to 240 it is the only one that walks to one
-    // drop three times since monsters' blows were cut for side-by-side
-    // fights (decision 0065).
-    const { most, longest } = chases(40);
-    expect(most).toBe(3);
-    expect(longest).toBeLessThan(150);
+    const at = spot as { x: number; y: number };
+    const drop = layItem(world, at.x, at.y, me.id, magic());
+    setPath(world, me, []);
+    me.wait = 0;
+    const rules = world.programs.deckhand?.rules ?? [];
+    const made: string[] = [];
+    let picked = false;
+    for (let i = 0; i < 600; i++) {
+      for (const e of step(world)) {
+        if (e.type === "pickup" && e.drop === drop.id) picked = true;
+        if (e.type === "decide" && e.actor === me.id) made.push(rules[e.rule] ?? "");
+      }
+      if (Math.abs(me.x - at.x) + Math.abs(me.y - at.y) <= 2) {
+        putAt(world, me, start.x, start.y);
+        setPath(world, me, []);
+        me.wait = 0;
+      }
+    }
+    expect(picked).toBe(false);
+    expect(made.filter((r) => r === "a drop of its own")).toHaveLength(3);
+    expect(made.slice(made.lastIndexOf("a drop of its own") + 1).length).toBeGreaterThan(0);
   });
 });
 

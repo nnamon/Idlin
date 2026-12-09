@@ -43,9 +43,11 @@ import { POST_GAP, plateGround } from "./laying.ts";
 import { isWalkable, NEIGHBOURS, type Point, TERRAINS, terrainAt } from "./map.ts";
 import { CROWDS } from "./testing.ts";
 
-// The gate checks three seeds of each biome per size. The long sweep checks 300 seeds per size.
+// The gate checks three seeds of each biome per size. The long sweep checks 200 seeds per size:
+// every landing of the sweep is held at once, and 200 of each of the six is what fits in the
+// dev container's 2 GB.
 const LONG = process.env.IDLIN_LONG === "1";
-const SEEDS = LONG ? 300 : 15;
+const SEEDS = LONG ? 200 : 15;
 const SWEEP_TIMEOUT = LONG ? 300_000 : 30_000;
 
 /** The slice's six landings, by city size and class (docs/slice.md, section 1). */
@@ -61,7 +63,7 @@ const OF: Record<Key, { city: CitySize; size: SizeClass }> = {
 };
 const specOf = (key: Key): SizeSpec => SIZES[OF[key].city][OF[key].size] as SizeSpec;
 /** Pockets besides the city's district, a fact of each size (docs/slice.md, section 1). */
-const POCKETS: Record<Key, number> = { "1s": 11, "1m": 13, "1l": 17, "2s": 17, "2m": 21, "2l": 25 };
+const POCKETS: Record<Key, number> = { "1s": 17, "1m": 21, "1l": 24, "2s": 18, "2m": 25, "2l": 28 };
 /** Section 1's worked crowds: the landing's level, and the far level its strongest citizen sets. */
 const WORKED: Record<Key, { level: number; far: number }> = {
   "1s": { level: 8, far: 22 },
@@ -469,8 +471,11 @@ describe("generateLanding: the layout graph", { timeout: SWEEP_TIMEOUT }, () => 
         const strip = groups.filter((g) => g.touches.includes(0));
         expect(strip, landing.name).toHaveLength(1);
         const { tiles: stripTiles, touches: stripTouches } = strip[0] as (typeof groups)[0];
+        // Less the strip closed with the lee, between the tall things.
         const inRing = (i: number): boolean =>
-          (near[i] as number) >= 1 && (near[i] as number) <= STRIP;
+          (near[i] as number) >= 1 &&
+          (near[i] as number) <= STRIP &&
+          TERRAINS[landing.tiles[i] as number] !== "lee";
         expect(
           stripTiles.filter((i) => !inRing(i)),
           landing.name,
@@ -623,27 +628,47 @@ describe("generateLanding: the layout graph", { timeout: SWEEP_TIMEOUT }, () => 
 describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT }, () => {
   it("has the sizes, cities and counts of the slice's spec", () => {
     expect(KEYS.map((key) => [specOf(key).width, specOf(key).height])).toEqual([
-      [112, 63],
-      [128, 72],
-      [144, 81],
-      [144, 81],
+      [148, 83],
       [160, 90],
       [176, 99],
+      [160, 90],
+      [176, 99],
+      [184, 104],
     ]);
-    expect(CITIES[1]).toEqual({ hull: [13, 6], feet: [19, 12], clear: 2 });
-    expect(CITIES[2]).toEqual({ hull: [15, 6], feet: [21, 14], clear: 4 });
+    expect(CITIES[1]).toEqual({
+      hull: [26, 8],
+      feet: [34, 18],
+      clear: 2,
+      lee: 16,
+      tall: [
+        [0, 3],
+        [12, 3],
+      ],
+      tallRows: 30,
+    });
+    expect(CITIES[2]).toEqual({
+      hull: [30, 8],
+      feet: [38, 18],
+      clear: 4,
+      lee: 16,
+      tall: [
+        [0, 3],
+        [14, 3],
+      ],
+      tallRows: 30,
+    });
     expect([yardOf(CITIES[1]), yardOf(CITIES[2])]).toEqual([
-      [23, 16],
-      [29, 22],
+      [38, 33],
+      [46, 37],
     ]);
     // Dens by 3,000 tiles to the nearest; caches by 5,000, one at least.
     expect(KEYS.map((key) => [densOf(specOf(key)), cachesOf(specOf(key))])).toEqual([
-      [2, 1],
-      [3, 2],
-      [4, 2],
       [4, 2],
       [5, 3],
       [6, 3],
+      [5, 3],
+      [6, 3],
+      [6, 4],
     ]);
     expect([RAMP_WIDTH, RIM, RAMP_CLEAR, YARD_LEVEL, STRIP, YARD_CORNER]).toEqual([
       3, 2, 12, 5, 2, 3,
@@ -659,12 +684,12 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
         wrecksOf(specOf(key)),
       ]),
     ).toEqual([
-      [14, 10, 1, 0],
-      [18, 13, 1, 1],
-      [23, 16, 1, 1],
-      [23, 16, 1, 1],
+      [24, 17, 1, 1],
       [28, 20, 2, 1],
       [34, 24, 2, 1],
+      [28, 20, 2, 1],
+      [34, 24, 2, 1],
+      [38, 27, 2, 2],
     ]);
   });
 
@@ -739,23 +764,26 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
           [0, 1],
           [-1, 0],
         ][side] as [number, number];
-        // The city's district is the feet and 2 or 4 tiles round them, 23 by 16 or 29 by 22.
+        // The city's district is the hull, the lee and the feet, and 2 or 4
+        // tiles round them: 38 by 33 or 46 by 37.
         const home = (landing.districts[0] as Landing["districts"][0]).bounds;
         expect([home.width, home.height]).toEqual([yardW, yardH]);
-        // It is centred on the map, and the hull is centred in it; to half a
-        // tile where one of the two lengths is odd and the other even.
+        // It is centred on the map; to half a tile where one of the two lengths
+        // is odd and the other even. The hull is centred across it, with the
+        // lee's 16 rows and the clearance north of it and the feet's 5 south.
         const centred = (x: number, y: number, w: number, h: number): void => {
           expect(Math.abs(2 * x + w - width), landing.name).toBeLessThanOrEqual((width + w) % 2);
           expect(Math.abs(2 * y + h - height), landing.name).toBeLessThanOrEqual((height + h) % 2);
         };
         centred(home.x, home.y, home.width, home.height);
         expect(2 * (city.x - home.x) + city.width).toBe(home.width);
-        expect(2 * (city.y - home.y) + city.height).toBe(home.height);
-        // All of it but its outermost tiles is the city's own and open.
+        expect(city.y - home.y).toBe(shape.lee + shape.clear);
+        expect(home.y + home.height - city.y - city.height).toBe(5 + shape.clear);
+        // All of it but its outermost tiles is the city's own, and open but for the lee.
         for (let y = home.y + 1; y < home.y + home.height - 1; y++) {
           for (let x = home.x + 1; x < home.x + home.width - 1; x++) {
             expect(landing.districtAt[index(landing, { x, y })]).toBe(0);
-            expect(isWalkable(landing, x, y)).toBe(true);
+            expect(isWalkable(landing, x, y) || terrainAt(landing, x, y) === "lee").toBe(true);
           }
         }
         // Two tiles out from the middle of its side of the hull.
@@ -775,7 +803,9 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
         }
         // Open ground of the city's in front of the ramp, short of the city's
         // outermost tile: two tiles at the least.
-        const apron = toX !== 0 ? (yardW - city.width) >> 1 : (yardH - city.height) >> 1;
+        expect(landing.rampSide).not.toBe("north");
+        const apron =
+          toX !== 0 ? (yardW - city.width) >> 1 : home.y + home.height - city.y - city.height;
         expect(apron - 3).toBeGreaterThanOrEqual(2);
         for (let k = 1; k <= apron - 3; k++) {
           const [x, y] = [ramp.x + k * toX, ramp.y + k * toY];
@@ -816,10 +846,18 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
         const yardLevel = landing.districts[0]?.level;
         const beside = new Set(yardPockets(landing));
         const touching = new Set<number>();
+        const lee = (i: number): boolean => TERRAINS[landing.tiles[i] as number] === "lee";
         for (let i = 0; i < landing.tiles.length; i++) {
           const { x, y } = pointAt(landing, i);
           const steps = near[i] as number;
           const d = landing.districtAt[i] as number;
+          // The strip between the tall things is closed with the lee, and what
+          // lies beside it there is no yard pocket's.
+          const besideOpen = NEIGHBOURS.some(([dx, dy]) => {
+            const j = index(landing, { x: x + dx, y: y + dy });
+            return near[j] === STRIP && !lee(j);
+          });
+          if (lee(i)) continue;
           if (steps >= 1 && steps <= STRIP) {
             // Walkable, off the camp, in no district, at the yard's level.
             if (
@@ -829,7 +867,7 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
               landing.ground[i] !== yardLevel
             )
               throw new Error(`${landing.name}: strip tile (${x}, ${y}) is not open ground`);
-          } else if (steps === STRIP + 1 && d !== -1) {
+          } else if (steps === STRIP + 1 && d !== -1 && besideOpen) {
             // Beside the strip: a border, or ground of a pocket with a passage to the yard.
             if (!beside.has(d))
               throw new Error(`${landing.name}: pocket ${d} reaches the strip at (${x}, ${y})`);
@@ -843,18 +881,19 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
           expect(p.tree).toBe(true);
           for (const t of p.tiles) expect(near[index(landing, t)]).toBeLessThanOrEqual(STRIP);
         }
-        // The bubble's edge: every tile of the yard beside ground that is not
-        // the yard's has walkable ground outside it.
+        // The bubble's edge: every open tile of the yard beside ground that is
+        // not the yard's has walkable ground outside it, or the lee.
         let edge = 0;
         for (let i = 0; i < landing.tiles.length; i++) {
-          if (landing.districtAt[i] !== 0) continue;
+          if (landing.districtAt[i] !== 0 || lee(i)) continue;
           const { x, y } = pointAt(landing, i);
           const out = NEIGHBOURS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).filter(
             (q) => landing.districtAt[index(landing, q)] !== 0,
           );
           if (out.length === 0) continue;
-          for (const q of out) expect(isWalkable(landing, q.x, q.y)).toBe(true);
-          edge++;
+          for (const q of out)
+            expect(isWalkable(landing, q.x, q.y) || lee(index(landing, q))).toBe(true);
+          if (out.some((q) => isWalkable(landing, q.x, q.y))) edge++;
         }
         edges.push(edge);
       }
@@ -867,7 +906,9 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
       for (const landing of landings[key]) {
         const walk = walksFrom(
           landing,
-          landing.districtAt.flatMap((d, i) => (d === 0 ? [pointAt(landing, i)] : [])),
+          landing.districtAt.flatMap((d, i) =>
+            d === 0 && TERRAINS[landing.tiles[i] as number] !== "lee" ? [pointAt(landing, i)] : [],
+          ),
           false,
         );
         const near = fromYard(landing);
@@ -956,11 +997,14 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
         });
         const under = (p: Point): boolean =>
           p.x >= legs.x && p.y >= legs.y && p.x < legs.x + legs.width && p.y < legs.y + legs.height;
+        // The far feet stand in the lee.
         for (let y = legs.y; y < legs.y + legs.height; y++) {
           for (let x = legs.x; x < legs.x + legs.width; x++) {
             const where = `${landing.name} (${x}, ${y})`;
             expect(landing.districtAt[index(landing, { x, y })], where).toBe(0);
-            expect(isWalkable(landing, x, y), where).toBe(true);
+            expect(isWalkable(landing, x, y) || terrainAt(landing, x, y) === "lee", where).toBe(
+              true,
+            );
           }
         }
         const things = [
@@ -1009,11 +1053,12 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
         const levelOf = landing.districts.map((d) => d.level);
         // The yard is a third of the level, and 5 at most.
         expect(levelOf[0]).toBe(Math.min(YARD_LEVEL, third));
-        // Every tile of a district has its level; a barrier has none.
+        // Every tile of a district has its level; a barrier and the lee have none.
         landing.ground.forEach((g, i) => {
           const d = landing.districtAt[i] as number;
           const { x, y } = pointAt(landing, i);
-          if (d !== -1) expect(g).toBe(levelOf[d]);
+          if (TERRAINS[landing.tiles[i] as number] === "lee") expect(g).toBe(-1);
+          else if (d !== -1) expect(g).toBe(levelOf[d]);
           else if (!isWalkable(landing, x, y)) expect(g).toBe(-1);
         });
         // A gate or an opened border has the lower level of the districts beside it.
@@ -1407,12 +1452,12 @@ describe("generateLanding: what the caller sets", () => {
         extraDens: MAX_EXTRA,
         extraCaches: MAX_EXTRA,
       });
-      // One in every pocket with room for one: all nine, or eight on 4 of
-      // these 20, where a pile or a seam takes the last pocket's room.
+      // One in every pocket with room for one, or all but one where a pile or
+      // a seam takes the last pocket's room.
       const room = roomIn(landing, [...landing.piles, ...landing.seams]).size;
       expect(room).toBeGreaterThanOrEqual(landing.districts.length - 2);
       expect(landing.dens).toHaveLength(room);
-      expect(landing.caches).toHaveLength(1 + MAX_EXTRA);
+      expect(landing.caches).toHaveLength(cachesOf(SIZES[1].small as SizeSpec) + MAX_EXTRA);
       const stands = standing(landing).map((s) => index(landing, s));
       expect(new Set(stands).size).toBe(stands.length);
     }
@@ -1442,20 +1487,23 @@ describe("generateLanding: what the caller sets", () => {
   });
 
   it("matches section 1's worked levels on a level-23 medium landing of the second city", () => {
-    // Ring 1's seven pockets at 7, 9, 11, 13, 16, 18 and 20, ring 2's seven at
-    // 23, ring 3's seven at 32, 41, 50, 59 and 68, and 68 for the last two.
+    // Ring 1's nine pockets at 7, 8, 10, 12, 14, 15, 17, 19 and 21, ring 2's
+    // eight at 23, ring 3's eight at 32, 41, 50, 59 and 68, and 68 for the
+    // last three.
     let exact = 0;
     for (const landing of worked["2m"]) {
       const order = walkOrder(landing, walkOut(landing));
       expect(order.map((d) => landing.districts[d]?.level)).toEqual([
-        7, 9, 11, 13, 16, 18, 20, 23, 23, 23, 23, 23, 23, 23, 32, 41, 50, 59, 68, 68, 68,
+        7, 8, 10, 12, 14, 15, 17, 19, 21, 23, 23, 23, 23, 23, 23, 23, 23, 32, 41, 50, 59, 68, 68,
+        68, 68,
       ]);
       expect(landing.dens[0]?.level).toBe(68);
-      exact += Number(landing.dens.map((d) => d.level).join() === "68,59,50,41,32,23");
+      exact += Number(landing.dens.map((d) => d.level).join() === "68,59,50,41,32,68,23");
     }
-    // The five dens at 68, 59, 50, 41 and 32 unless a pocket at one of them has
-    // no room (the sweep checks the nearest is taken then), and none within 5
-    // of 23, so one more at the landing's level.
+    // Five of the six dens at 68, 59, 50, 41 and 32 unless a pocket at one of
+    // them has no room (the sweep checks the nearest is taken then), the sixth
+    // spread to ring 3, and none within 5 of 23, so one more at the
+    // landing's level.
     expect(exact).toBeGreaterThanOrEqual(18);
   });
 });
@@ -1509,19 +1557,22 @@ describe("generateLanding: a den at the landing's level", { timeout: SWEEP_TIMEO
         at150.push(-1);
       }
     }
-    // With 15 awake it is added on every landing but the first city's large:
-    // the size's own dens are aimed at ring 3 and the roster's first at ring
-    // 1, and only there does ring 3 have fewer levels than the size has dens
-    // (three against four), so the fourth is spread to ring 2, which is at
-    // the landing's level.
+    // With 15 awake it is added on the second city's landings and none of the
+    // first's: the size's own dens are aimed at ring 3 and the roster's first
+    // at ring 1. On the first city, at level 8, ring 3 has three or four
+    // levels against four to six dens, so the rest are spread to ring 2,
+    // which is at the landing's level, and ring 1, whose last pockets are
+    // within 5 of it. On the second, ring 3 has five levels against five or
+    // six dens, and a sixth goes back to ring 3.
     const total = KEYS.length * DEN_SEEDS;
     console.log(`den at the landing's level: added on ${added} of ${total} landings at 15`);
-    expect(added).toBe(total - DEN_SEEDS);
+    expect(added).toBe(3 * DEN_SEEDS);
     expect(added150).toBe(0);
     // The dens at 150 awake on seeds 1 to 3 (gate) or 1 to 15 (long). Moved by
     // #532: the landings are four to five times larger and have a fifth of the
-    // dens a tile. A change meant to move the dens at 150 re-pins both.
-    expect(hashInts(at150)).toBe(LONG ? "16eaa31b7d2db79a" : "f07f7724152a251d");
+    // dens a tile, and again by #840's larger landings. A change meant to
+    // move the dens at 150 re-pins both.
+    expect(hashInts(at150)).toBe(LONG ? "0a7d745c34faaae5" : "fe3384ed90fbbb04");
   });
 });
 
@@ -1543,13 +1594,15 @@ describe("generateLanding: determinism", () => {
     // at the landing's level; the first and second have one already. Moved
     // by #532: the six landings of 112 by 63 to 176 by 99 in place of 52 by
     // 30 to 80 by 45, with their cuts, a fifth of the counts a tile, piles
-    // and seams in groups, and nothing within 12 tiles of the ramp.
+    // and seams in groups, and nothing within 12 tiles of the ramp. Moved
+    // by #840: the 26 by 8 and 30 by 8 hulls with their lee, the landings
+    // of 148 by 83 to 184 by 104, and no ramp on the north.
     expect(
       hashLanding(generateLanding({ seed: 1, size: "small", biome: "meadow", level: 5 })),
-    ).toBe("f996910743709496");
+    ).toBe("55314d1956ea5980");
     expect(
       hashLanding(generateLanding({ seed: 2, size: "large", biome: "fen", level: 12, far: 30 })),
-    ).toBe("402d81866b3aed53");
+    ).toBe("6551ee949e69d559");
     expect(
       hashLanding(
         generateLanding({
@@ -1562,7 +1615,7 @@ describe("generateLanding: determinism", () => {
           extraDens: 2,
         }),
       ),
-    ).toBe("1298233c91001201");
+    ).toBe("237a274e5654cccf");
   });
 
   it("gives different landings for different seeds", () => {
@@ -1576,11 +1629,13 @@ describe("generateLanding: determinism", () => {
     }
   });
 
-  it("puts the ramp on every side of the hull across seeds", () => {
+  it("puts the ramp on the east, south and west of the hull across seeds, and never the north", () => {
     for (const key of KEYS) {
       const sides = landings[key].map((l) => l.rampSide);
       for (const side of EDGES) {
-        expect(sides.filter((s) => s === side).length).toBeGreaterThan(SEEDS * 0.1);
+        const count = sides.filter((s) => s === side).length;
+        if (side === "north") expect(count).toBe(0);
+        else expect(count).toBeGreaterThan(SEEDS * 0.1);
       }
     }
   });
@@ -1678,14 +1733,18 @@ describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
   });
 
   it("refuses a size with no room for a strip of blocks on every side of the city, on every seed or none", () => {
-    // The least room each way: rim, block, the bubble's footprint, block, rim.
-    // For the first city's 23 by 16 that is 35 by 28. One tile less either way
-    // leaves a strip three deep on that axis.
+    // The least room across: rim, block, the bubble's footprint, block, rim.
+    // Up and down, the tall things' lee runs 12 rows past the yard, and a
+    // block more lies between it and the rim, and the yard is centred. For the
+    // first city's 38 by 33 that is 50 by 69. One tile less either way leaves
+    // a strip three deep on that axis.
     const spec = SIZES[1].small as { width: number; height: number };
     const [width, height] = [spec.width, spec.height];
-    const [yardW, yardH] = yardOf(CITIES[1]);
-    const [w, h] = [2 * RIM + 2 * 4 + yardW, 2 * RIM + 2 * 4 + yardH];
-    expect([w, h]).toEqual([35, 28]);
+    const shape = CITIES[1];
+    const [yardW, yardH] = yardOf(shape);
+    const past = shape.tallRows - shape.lee - shape.clear;
+    const [w, h] = [2 * RIM + 2 * 4 + yardW, 2 * (RIM + 4 + past) + yardH];
+    expect([w, h]).toEqual([50, 69]);
     /** The ramp sides of 40 seeds on a map this size, or the refusals. */
     const sides = (x: number, y: number): string[] => {
       [spec.width, spec.height] = [x, y];
@@ -1693,14 +1752,16 @@ describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
         try {
           return generateLanding({ seed, size: "small", biome: "meadow", level: 5 }).rampSide;
         } catch (error) {
-          expect(String(error)).toContain("no room for blocks on every side of the city");
+          expect(String(error)).toMatch(
+            /no room for blocks (on every side of the city|round the lee)/,
+          );
           return "refused";
         }
       });
     };
     try {
-      // At the least, every seed fits, with the ramp on each of the four sides.
-      expect(new Set(sides(w, h))).toEqual(new Set(EDGES));
+      // At the least, every seed fits, with the ramp on each side but the north.
+      expect(new Set(sides(w, h))).toEqual(new Set(["east", "south", "west"]));
       // A column short, or a row short, every seed is refused.
       expect(new Set(sides(w - 1, h))).toEqual(new Set(["refused"]));
       expect(new Set(sides(w, h - 1))).toEqual(new Set(["refused"]));

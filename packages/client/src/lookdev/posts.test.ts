@@ -8,7 +8,7 @@ import { lookOf } from "./figure.ts";
 import type { AboardNow } from "./message.ts";
 import { BACK } from "./stage.ts";
 import { heldAt, STATION, STATIONS, WORK_DRAWINGS, workedAt, workSpot } from "./topcity.ts";
-import { crewOf, deckPlace, worksOf } from "./world.ts";
+import { crewOf, deckPlace, drawnDeck, worksOf } from "./world.ts";
 
 const { seats } = postsOf(1);
 const seatOf = (name: string, k = 0): number =>
@@ -151,12 +151,17 @@ describe("the crew at their posts", () => {
     expect(inTheWay(crew[2], crew[0])).toBe(false);
   });
 
-  /** How far along the deck `p` is drawn from the middle of tile column `x`, in tiles. */
-  const tilesFrom = (p: At, x: number): number => {
+  /** The middle of the drawn tile column (`drawnDeck`) that the sim's column `x` is drawn in. */
+  const middleOf = (x: number): number => {
     const city = cityOf(1);
-    const along = 14 / city.width;
-    return Math.abs(xy(p)[0] - (x + 0.5 - city.width / 2) * along) / along;
+    const drawn = drawnDeck(city);
+    return (
+      (Math.floor((x * drawn.width) / city.width) + 0.5 - drawn.width / 2) * (14 / drawn.width)
+    );
   };
+  /** How far along the deck `p` is drawn from `middle`, in drawn tiles. */
+  const tilesFrom = (p: At, middle: number): number =>
+    Math.abs(xy(p)[0] - middle) / (14 / drawnDeck(cityOf(1)).width);
 
   it("keeps one on the bow beside the fore gun on its own tile, clear of the wheel and the helmsman", () => {
     // As in #637's 2:30 frame: brb_snacks beside the fore gun was moved to the free side of its
@@ -183,7 +188,7 @@ describe("the crew at their posts", () => {
       expect(inTheWay(visitor, heldAt("helm") as readonly [number, number]), at).toBe(false);
       expect(inTheWay(visitor, helm), at).toBe(false);
       // Not aft past the wheel on the next tile (#648's review): the sim has it on the gun's.
-      expect(tilesFrom(visitor, s.x), at).toBeLessThan(0.5);
+      expect(tilesFrom(visitor, middleOf(s.x)), at).toBeLessThan(0.5);
     }
   });
 
@@ -196,13 +201,14 @@ describe("the crew at their posts", () => {
         const all = crewOf([...crew, one(999, -1, x, y)], 1, 0).map((c) => c.station);
         const visitor = all.pop();
         // Nearer its own tile's middle than any other's, along the deck.
-        expect(tilesFrom(visitor, x), `on (${x}, ${y})`).toBeLessThan(0.5);
+        expect(tilesFrom(visitor, middleOf(x)), `on (${x}, ${y})`).toBeLessThan(0.5);
         for (const post of all) {
           // The lookout is up the mast.
           if (post.z > 0) continue;
           // At the two ends the hull is too narrow for a third beside a gun's two hands: there it
-          // stands as clear as its tile allows, which is beside one of them.
-          if ((x === 0 || x === width - 1) && post.act === "gunner") continue;
+          // stands as clear as its drawn tile allows, which is beside one of them.
+          const end = middleOf(x) === middleOf(0) || middleOf(x) === middleOf(width - 1);
+          if (end && post.act === "gunner") continue;
           const at = `on (${x}, ${y}), by the ${post.act}`;
           expect(inTheWay(visitor, post), at).toBe(false);
           for (const part of [workedAt(post.act), heldAt(post.act)])
@@ -230,7 +236,10 @@ describe("the crew at their posts", () => {
             const step = { fromX: x, fromY: y, walking: true, done, face: tx < x ? -1 : 1 };
             const walker = crewOf([...crew, one(999, -1, tx, ty, step)], 1, 0).pop()?.station;
             const at = `(${x}, ${y}) to (${tx}, ${ty}) at ${done}`;
-            expect(tilesFrom(walker, x + (tx - x) * done), at).toBeLessThan(1);
+            expect(
+              tilesFrom(walker, middleOf(x) + (middleOf(tx) - middleOf(x)) * done),
+              at,
+            ).toBeLessThan(1);
             const wx = walker?.x ?? 0;
             if (last !== undefined)
               expect((wx - last) * (tx - x), at).toBeGreaterThanOrEqual(-1e-9);

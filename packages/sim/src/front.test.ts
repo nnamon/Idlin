@@ -331,10 +331,10 @@ describe("what the black takes", () => {
     if (!den) throw new Error("no den");
     const at = takenAt(den);
     expect(at).toBeLessThan(MARCH + MARCH_TICKS);
-    // Packs still inside, whatever the den let out before.
-    den.queue = [{ kind: 0, level: den.level, pay: 1, per: 1, owner: 0 }, ...den.queue];
+    expect(at).toBeGreaterThan(world.tick - cycle.start + 1);
     while (world.tick < cycle.start + at - 1) step(world);
-    expect(den.queue.length).toBeGreaterThan(0);
+    // Packs still inside on the tick before, whatever the den let out before.
+    den.queue = [{ kind: 0, level: den.level, pay: 1, per: 1, owner: 0 }, ...den.queue];
     const nextPack = plate.nextPack;
     const nextDrop = world.nextDrop;
     step(world);
@@ -449,21 +449,21 @@ describe("pressed citizens", () => {
   // it walk it (world.ts, `dash`), so it is off the black before the black
   // has held any tile it stands on for BLACK_GRACE (#831).
   it("dashes out of a pocket whose mouth the black took lately, across the black", () => {
-    // City 1 large, seed 8, with the 15 crowd: at (-62, 39) five ticks after
-    // the sighting the way home is four steps, three of them over band tiles
-    // the sighting took, and the tile itself stays open until 4980. The
-    // citizen walks it with an empty bag and no status, at the unladen
-    // pace: which citizen the fights leave carrying what by then is not
-    // what this tests, and at a laden 6 ticks a step three band tiles take
-    // longer than BLACK_GRACE to cross.
-    const world = frontCrowd(8, 1, "large", 15);
+    // City 1 large, seed 23, with the 15 crowd: at (-72, 22) five ticks
+    // after the sighting the way home is four steps, three of them over
+    // band tiles the sighting took, and the tile itself stays open for 100
+    // ticks more. The citizen walks it with an empty bag and no status, at
+    // the unladen pace: which citizen the fights leave carrying what by then
+    // is not what this tests, and at a laden 6 ticks a step three band tiles
+    // take longer than BLACK_GRACE to cross.
+    const world = frontCrowd(23, 1, "large", 15);
     const cycle = world.cycle as NonNullable<World["cycle"]>;
     while (world.tick < cycle.start + SIGHTING + 5) step(world);
     const clock = blackClock(world) as (x: number, y: number) => number;
     const citizen = world.actors.find(
       (a) => a.kind === ADVENTURER && !mending(a) && world.tick - a.heard < 12_000,
     ) as Actor;
-    const from = { x: -62, y: 39 };
+    const from = { x: -72, y: 22 };
     putAt(world, citizen, from.x, from.y);
     Object.assign(citizen, { path: [], moveTicksLeft: 0, recover: 0, windup: 0, wait: 0 });
     Object.assign(citizen, { rule: -1, stalled: 0, heard: world.tick });

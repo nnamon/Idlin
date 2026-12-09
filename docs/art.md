@@ -524,9 +524,9 @@ of value, and a thing changes plane when it wakes.
 - **Nobody stands behind the city.** The ground north of the hull that the
   drawn city covers on this bearing is the **lee**. It is closed ground and
   belongs to the city: nobody walks there and nothing is laid on it
-  ([slice.md](slice.md), section 1, once #840 lands). A thing h tiles high
+  ([slice.md](slice.md), section 1). A thing h tiles high
   covers h / 0.47 rows north of its foot, so the lee is 16 rows deep behind
-  the houses and runs on to 30 rows in two columns 3 tiles wide, behind
+  the houses and runs on to 30 rows in two columns 3 or 4 tiles wide, behind
   the lantern tower and behind the stacks. Pockets north
   of the lee show above the skyline.
 - On the one ground row behind the deck's far rim, and behind a room's wall
@@ -1046,29 +1046,29 @@ The city grows over many hours of play and its landings grow with it.
 [slice.md](slice.md) section 1 has the simulation's sizes. A citizen is
 40 px at every size (section 5).
 
-| City | Hull, tiles | Legs | Lee, rows                          | Ground it needs | Landings                          |
-| ---: | ----------- | ---: | ---------------------------------- | --------------- | --------------------------------- |
-|    1 | 26 by 8     |    6 | 16, and 30 at the tower and stacks | 84 by 79        | 144 by 81, 160 by 90, 176 by 99   |
-|    2 | 30 by 8     |    8 | 16, and 30 at the tower and stacks | 88 by 79        | set on #840, none over 184 by 104 |
+| City | Hull, tiles | Legs | Lee, rows                          | Ground it needs | Landings                         |
+| ---: | ----------- | ---: | ---------------------------------- | --------------- | -------------------------------- |
+|    1 | 26 by 8     |    6 | 16, and 30 at the tower and stacks | 88 by 83        | 148 by 83, 160 by 90, 176 by 99  |
+|    2 | 30 by 8     |    8 | 16, and 30 at the tower and stacks | 96 by 87        | 160 by 90, 176 by 99, 184 by 104 |
 
-The simulation and slice.md hold the first city at 13 by 6 on landings from
-112 by 63 until #840 lands. The third and fourth cities are #418's.
+The third and fourth cities are #418's.
 
-- **The ground it needs** is section 4's margin round the city. The feet
-  stand 4 tiles out east and west of the hull and 5 out south, and the far
-  feet stand inside the lee. East to west the first city needs 25 + 4 +
-  26 + 4 + 25 = 84 tiles. North to south it needs 25 + 16 + 8 + 5 + 25 =
-  79 rows: the margin, the houses' lee, the hull, the feet south of it and
-  the margin. The yard's 2 clear tiles lie inside the margin. A 144 by 81
-  landing has two rows to spare, so there the city stands within a row of
-  the middle north to south. The tower's and the stacks' columns end 30
-  rows north of the hull, so 11 rows or more of open ground lie north of
+- **The ground it needs** is 25 tiles round the city's yard, which is 2
+  or 4 tiles more than section 4's margin from the planted feet and the
+  lee. The yard is the hull, the houses' lee and the planted feet,
+  with 2 tiles clear round them for the first city and 4 for the second:
+  38 by 33 and 46 by 37 ([slice.md](slice.md), section 1). The feet stand
+  4 tiles out east and west of the hull and 5 out south, and the far feet
+  stand inside the lee. So the first city needs 25 + 38 + 25 = 88 tiles
+  east to west and 25 + 33 + 25 = 83 rows north to south, and its small
+  landing is exactly 83 rows. The tower's and the stacks' columns end 30
+  rows north of the hull, outside the yard, so packs and paths go round
   them.
 
 - **On a landing** the camera holds every citizen out and the whole city.
   With 15 awake it is usually near its closest, 32 px a tile, where the
-  hull is about 830 px long. With the whole of a 144 by 81 landing in frame
-  a tile is 13 px and the hull about 340 px.
+  hull is about 830 px long. With the whole of a 148 by 83 landing in frame
+  a tile is 12.5 px and the hull about 325 px.
 - **In transit** the hull fills about four fifths of the picture's width
   and the legs run out of the frame (section 12).
 - **A deck and its rooms hold two citizens a tile and level** at most.
@@ -1235,8 +1235,8 @@ are pieces at the figure's scale and are given in citizens.
   something to take that can be seen from the city (a den, a chest, a group
   of piles or seams, a wreck) and packs that hold it (section 6). A landing
   has about one pocket for every 600 tiles besides the yard and the rim, on
-  every side of the city: about 16, 20 and 25 on the first city's three
-  landings, and the second city's follow its landings once #840 sets them.
+  every side of the city: 17, 21 and 24 on the first city's three
+  landings and 18, 25 and 28 on the second's (medians over 100 seeds).
   The lee's columns count with the yard. A pocket with nothing in it
   is a mistake unless it is only a way through.
 - **A pocket has edges a viewer can see.** Each is bounded on two sides or

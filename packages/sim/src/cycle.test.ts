@@ -134,9 +134,11 @@ const WALK_OUT_ORDERS = [
   ],
 ] as const;
 
-/** Two busy lanes and a clear one, with the rest of the crowd away from the lip. */
-function rampPatrols(seed: number, count: number) {
-  const cycle = cycleOf(city(seed));
+/**
+ * Tiles about the ramp's head on the deck: `depth` steps out along the ramp
+ * and `lane` steps across it, lane 1 on the left looking out.
+ */
+function rampFrame(cycle: Cycle) {
   const head = headOf(cycle);
   const atlas = landingGround(cycle.city, cycle.landing, true);
   const outward = NEIGHBOURS.find(
@@ -148,6 +150,13 @@ function rampPatrols(seed: number, count: number) {
     x: head.x + depth * dx + lane * dy,
     y: head.y + depth * dy - lane * dx,
   });
+  return { head, atlas, dx, dy, at };
+}
+
+/** Two busy lanes and a clear one, with the rest of the crowd away from the lip. */
+function rampPatrols(seed: number, count: number) {
+  const cycle = cycleOf(city(seed));
+  const { atlas, dx, dy, at } = rampFrame(cycle);
   const { width, height } = cityOf(cycle.city);
   const berths: Point[] = [];
   for (let y = 0; y < height; y++)
@@ -391,14 +400,14 @@ describe("the deck and the landing", () => {
     return fixture;
   };
 
-  it("is the first city's 13 by 6 deck in transit, with two hatches", () => {
+  it("is the first city's 26 by 8 deck in transit, with two hatches", () => {
     const world = city();
     expect(world.atlas).toBe(deckGround(1));
-    expect([world.atlas.width, world.atlas.height]).toEqual([13, 6]);
-    expect(world.atlas.walkable).toBe(78);
-    const hatches = deckMap(1).tiles.filter((t) => t === deckMap(1).tiles[3 * 13 + 2]);
+    expect([world.atlas.width, world.atlas.height]).toEqual([26, 8]);
+    expect(world.atlas.walkable).toBe(208);
+    const hatches = deckMap(1).tiles.filter((t) => t === deckMap(1).tiles[4 * 26 + 4]);
     expect(hatches).toHaveLength(2);
-    expect(cityOf(2).width).toBe(15);
+    expect([cityOf(2).width, cityOf(2).height]).toEqual([30, 8]);
   });
 
   it("sets the landing down at legs-plant with every deck tile where it was, the ramp up until 3:20", () => {
@@ -409,8 +418,8 @@ describe("the deck and the landing", () => {
     const landing = world.atlas;
     expect(landing).not.toBe(deck);
     expect(landing.width * landing.height).toBeGreaterThan(1000);
-    for (let y = 0; y < 6; y++)
-      for (let x = 0; x < 13; x++) {
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 26; x++) {
         expect(aboard(landing, x, y)).toBe(true);
         expect(walkable(landing, x, y)).toBe(true);
       }
@@ -433,12 +442,14 @@ describe("the deck and the landing", () => {
   });
 
   it("gives two citizens leaving the same deck tile separate footing through the ramp", () => {
+    const { at } = rampFrame(cycleOf(city(1)));
+    const left = at(1, 6);
+    const right = at(-1, 6);
+    const walk = ({ x, y }: Point) =>
+      `when distance(${x}, ${y}) > 0 -> walk_to(${x}, ${y})\notherwise -> wait(100)`;
     const programs = {
       ...CONTENT,
-      ...compileBots({
-        west: "when distance(5, -6) > 0 -> walk_to(5, -6)\notherwise -> wait(100)",
-        east: "when distance(7, -6) > 0 -> walk_to(7, -6)\notherwise -> wait(100)",
-      }),
+      ...compileBots({ west: walk(left), east: walk(right) }),
     };
     const world = createCity(1, programs, BEASTS.kinds);
     const head = headOf(cycleOf(world));
@@ -487,7 +498,7 @@ describe("the deck and the landing", () => {
       }
     }
     expect(crossing).toBe(true);
-    expect([west.x, west.y, east.x, east.y]).toEqual([5, -6, 7, -6]);
+    expect([west.x, west.y, east.x, east.y]).toEqual([left.x, left.y, right.x, right.y]);
   });
 
   it("walks past two stationary citizens on a ramp tile with room beyond", () => {
@@ -496,27 +507,36 @@ describe("the deck and the landing", () => {
       ...compileBots({ stay: "otherwise -> wait(100)" }),
     };
     const world = createCity(1, programs, BEASTS.kinds);
+    const { at } = rampFrame(cycleOf(world));
     step(world, [
-      { type: "spawn", name: "Walker", program: "stay", x: 6, y: 0 },
-      { type: "spawn", name: "West", program: "stay", x: 5, y: 0 },
-      { type: "spawn", name: "East", program: "stay", x: 7, y: 0 },
+      { type: "spawn", name: "Walker", program: "stay", ...at(0, 0) },
+      { type: "spawn", name: "West", program: "stay", ...at(1, 0) },
+      { type: "spawn", name: "East", program: "stay", ...at(-1, 0) },
     ]);
     runTo(world, RAMP_DOWN + 1);
     const [walker, west, east] = world.actors;
     if (!walker || !west || !east) throw new Error("Three citizens needed");
+    const first = at(0, 1);
+    expect(terrainOf(world.atlas, first.x, first.y)).toBe("ramp");
     for (const actor of [west, east])
-      Object.assign(actor, { x: 6, y: -1, fromX: 6, fromY: -1, moveTicksLeft: 0, path: [] });
+      Object.assign(actor, {
+        ...first,
+        fromX: first.x,
+        fromY: first.y,
+        moveTicksLeft: 0,
+        path: [],
+      });
+    const start = at(0, 0);
     Object.assign(walker, {
-      x: 6,
-      y: 0,
-      fromX: 6,
-      fromY: 0,
+      ...start,
+      fromX: start.x,
+      fromY: start.y,
       moveTicksLeft: 0,
-      path: [1, 2, 3, 4].map((y) => ({ x: 6, y: -y })),
+      path: [1, 2, 3, 4].map((depth) => at(0, depth)),
     });
 
     runTo(world, RAMP_DOWN + 31);
-    expect([walker.x, walker.y]).toEqual([6, -4]);
+    expect({ x: walker.x, y: walker.y }).toEqual(at(0, 4));
   });
 
   it("spaces returning citizens who share a ground-to-ramp edge after the sighting", () => {
@@ -531,76 +551,86 @@ describe("the deck and the landing", () => {
     runTo(world, SIGHTING);
     const [leading, following] = world.actors;
     if (!leading || !following) throw new Error("Two citizens needed");
-    const next = { x: 5, y: -1 };
+    // Ground beside the ramp's first tile, and that tile.
+    const { at } = rampFrame(cycleOf(world));
+    const from = at(2, 1);
+    const next = at(1, 1);
     for (const actor of [leading, following]) {
       Object.assign(actor, {
-        x: 4,
-        y: -1,
-        fromX: 4,
-        fromY: -1,
+        ...from,
+        fromX: from.x,
+        fromY: from.y,
         moveTicksLeft: 0,
         path: [next],
       });
     }
     expect(cycleOf(world).rampDeparture).toBeUndefined();
-    expect(terrainOf(world.atlas, 5, -1)).toBe("ramp");
+    expect(walkable(world.atlas, from.x, from.y)).toBe(true);
+    expect(onDeck(world, from.x, from.y)).toBe(false);
+    expect(terrainOf(world.atlas, from.x, from.y)).not.toBe("ramp");
+    expect(terrainOf(world.atlas, next.x, next.y)).toBe("ramp");
     step(world);
-    expect(leading).toMatchObject({ ...next, fromX: 4, fromY: -1, moveTicksLeft: STEP_TICKS });
-    expect(following).toMatchObject({ x: 4, y: -1, moveTicksLeft: 0 });
+    const stepped = { ...next, fromX: from.x, fromY: from.y, moveTicksLeft: STEP_TICKS };
+    expect(leading).toMatchObject(stepped);
+    expect(following).toMatchObject({ ...from, moveTicksLeft: 0 });
     expect(following.path[0]).toEqual(next);
     step(world);
-    expect(following).toMatchObject({ ...next, fromX: 4, fromY: -1, moveTicksLeft: STEP_TICKS });
+    expect(following).toMatchObject(stepped);
   });
 
   it("leaves through a clear centre lane while citizens patrol both sides of the ramp", () => {
     const world = city();
+    const { at } = rampFrame(cycleOf(world));
     step(world, [
-      { type: "spawn", name: "Walker", program: "still", x: 6, y: 0 },
-      { type: "spawn", name: "West", program: "still", x: 5, y: 0 },
-      { type: "spawn", name: "East", program: "still", x: 7, y: 0 },
+      { type: "spawn", name: "Walker", program: "still", ...at(0, 0) },
+      { type: "spawn", name: "West", program: "still", ...at(1, 0) },
+      { type: "spawn", name: "East", program: "still", ...at(-1, 0) },
     ]);
     runTo(world, RAMP_DOWN + 1);
     const [walker, west, east] = world.actors;
     if (!walker || !west || !east) throw new Error("Three citizens needed");
+    const start = at(0, 0);
     Object.assign(walker, {
-      x: 6,
-      y: 0,
-      fromX: 6,
-      fromY: 0,
+      ...start,
+      fromX: start.x,
+      fromY: start.y,
       moveTicksLeft: 0,
-      path: [1, 2, 3, 4, 5].map((y) => ({ x: 6, y: -y })),
+      path: [1, 2, 3, 4, 5].map((depth) => at(0, depth)),
     });
-    // Keep both patrols moving for the whole check, two ticks out of phase.
-    for (const [actor, x, delay] of [
-      [west, 5, 0],
-      [east, 7, 2],
+    // Keep both patrols moving for the whole check, two ticks out of phase,
+    // between the ramp's far tile and the ground past it.
+    for (const [actor, lane, delay] of [
+      [west, 1, 0],
+      [east, -1, 2],
     ] as const) {
+      const from = at(lane, delay ? 3 : 2);
       Object.assign(actor, {
-        x,
-        y: -2,
-        fromX: x,
-        fromY: delay ? -3 : -2,
+        ...at(lane, 2),
+        fromX: from.x,
+        fromY: from.y,
         moveTicksLeft: delay,
-        path: Array.from({ length: 12 }, (_, i) => ({ x, y: i % 2 === 0 ? -3 : -2 })),
+        path: Array.from({ length: 12 }, (_, i) => at(lane, i % 2 === 0 ? 3 : 2)),
       });
     }
+    const lane = (actor: Actor, n: number) =>
+      [at(n, 2), at(n, 3)].some((p) => p.x === actor.x && p.y === actor.y);
 
     let firstStep = 0;
     while (world.tick < RAMP_DOWN + 35) {
       step(world);
-      expect([west.x, east.x]).toEqual([5, 7]);
-      if (!firstStep && walker.y < 0) firstStep = world.tick;
+      expect([lane(west, 1), lane(east, -1)]).toEqual([true, true]);
+      if (!firstStep && (walker.x !== start.x || walker.y !== start.y)) firstStep = world.tick;
     }
     expect(west.path.length).toBeLessThan(6);
     expect(east.path.length).toBeLessThan(6);
     expect(firstStep).toBe(RAMP_DOWN + 2);
-    expect([walker.x, walker.y]).toEqual([6, -5]);
+    expect({ x: walker.x, y: walker.y }).toEqual(at(0, 5));
   });
 
   it.each([15, 150])("finds the open lane past two turning patrols with %i citizens", (count) => {
     const { start, at, goal, programs } = patrolFixture(count);
     const { world, west, centre, walker } = start("turning");
-    const patrolTiles = [new Set<number>(), new Set<number>()] as const;
+    const patrolTiles = [new Set<string>(), new Set<string>()] as const;
     let departure = 0;
     let resumed: World | undefined;
     while (world.tick < RAMP_DOWN + 60) {
@@ -618,7 +648,7 @@ describe("the deck and the landing", () => {
         const deck = at(lane, 0);
         const lip = at(lane, 1);
         expect([deck, lip]).toContainEqual({ x: patrol.x, y: patrol.y });
-        if (world.tick > RAMP_DOWN + 25) patrolTiles[i].add(patrol.y);
+        if (world.tick > RAMP_DOWN + 25) patrolTiles[i].add(`${patrol.x},${patrol.y}`);
       }
       if (!departure && !onDeck(world, walker.x, walker.y)) departure = world.tick;
     }
@@ -670,56 +700,65 @@ describe("the deck and the landing", () => {
     expect(departed).toEqual([2003, 2015, 2027, 2027]);
   });
 
+  // In orders 1 and 2 the last walker's way to its goal crosses the lip into
+  // lane 1 before the ramp, so it is held once it gets there; in order 4 it
+  // is held where it starts and steps across to the clear lane.
   it.each([
-    [15, 1, [2003, 2015, 2027]],
-    [150, 1, [2003, 2015, 2027]],
-    [15, 2, [2003, 2015, 2027, 2027]],
-    [150, 2, [2003, 2015, 2027, 2027]],
-    [15, 4, [2003, 2015, 2027]],
-    [150, 4, [2003, 2015, 2027]],
-  ] as const)("admits the last walker from %i citizens in order %i", (count, order, entries) => {
-    const { wave, programs, at } = patrolFixture(count);
-    const { world, walkers, walker, clearLane } = wave(WALK_OUT_ORDERS[order]);
-    let firstHold: number | undefined;
-    let destination: Point | undefined;
-    const departed = new Map<number, number>();
-    const lipSteps: Point[] = [];
-    let resumed: World | undefined;
-    while (world.tick < RAMP_DOWN + 62) {
-      step(world);
-      if (firstHold === undefined && walker.rampWaitSince !== undefined) {
-        firstHold = walker.rampWaitSince;
-        destination = walker.path.at(-1);
-      }
-      if (resumed) {
-        step(resumed);
-        expect(hashWorld(resumed)).toBe(hashWorld(world));
-      } else if (world.tick === RAMP_DOWN + 24) {
-        resumed = restore(snapshot(world), null, programs, BEASTS.kinds);
-      }
-      const ramp = new Set<string>();
-      for (const citizen of walkers) {
-        const { id, x, y, fromX, fromY, moveTicksLeft } = citizen;
-        if (onDeck(world, x, y)) {
-          if (citizen === walker && moveTicksLeft === STEP_TICKS && onDeck(world, fromX, fromY)) {
-            lipSteps.push({ x, y });
-            expect(walker.path.at(-1)).toEqual(destination);
-          }
-          continue;
+    [15, 1, 7, [2003, 2015, 2027], [1]],
+    [150, 1, 7, [2003, 2015, 2027], [1]],
+    [15, 2, 7, [2003, 2015, 2031, 2031], [1, 0]],
+    [150, 2, 7, [2003, 2015, 2031, 2031], [1, 0]],
+    [15, 4, 3, [2003, 2015, 2027], [0, -1]],
+    [150, 4, 3, [2003, 2015, 2027], [0, -1]],
+  ] as const)(
+    "admits the last walker from %i citizens in order %i",
+    (count, order, hold, entries, lips) => {
+      const { wave, programs, at } = patrolFixture(count);
+      const { world, walkers, walker, clearLane } = wave(WALK_OUT_ORDERS[order]);
+      let firstHold: number | undefined;
+      let destination: Point | undefined;
+      const departed = new Map<number, number>();
+      const lipSteps: Point[] = [];
+      let resumed: World | undefined;
+      while (world.tick < RAMP_DOWN + 62) {
+        step(world);
+        if (firstHold === undefined && walker.rampWaitSince !== undefined) {
+          firstHold = walker.rampWaitSince;
+          destination = walker.path.at(-1);
         }
-        if (!departed.has(id)) departed.set(id, world.tick);
-        if (terrainOf(world.atlas, x, y) !== "ramp") continue;
-        const tile = `${x},${y}`;
-        expect(ramp.has(tile), `tick ${world.tick}, ramp tile ${tile}`).toBe(false);
-        ramp.add(tile);
+        if (resumed) {
+          step(resumed);
+          expect(hashWorld(resumed)).toBe(hashWorld(world));
+        } else if (world.tick === RAMP_DOWN + 24) {
+          resumed = restore(snapshot(world), null, programs, BEASTS.kinds);
+        }
+        const ramp = new Set<string>();
+        for (const citizen of walkers) {
+          const { id, x, y, fromX, fromY, moveTicksLeft } = citizen;
+          if (onDeck(world, x, y)) {
+            if (citizen === walker && moveTicksLeft === STEP_TICKS && onDeck(world, fromX, fromY)) {
+              lipSteps.push({ x, y });
+              // A step across the lip keeps the walk's end.
+              destination ??= walker.path.at(-1);
+              expect(walker.path.at(-1)).toEqual(destination);
+            }
+            continue;
+          }
+          if (!departed.has(id)) departed.set(id, world.tick);
+          if (terrainOf(world.atlas, x, y) !== "ramp") continue;
+          const tile = `${x},${y}`;
+          expect(ramp.has(tile), `tick ${world.tick}, ramp tile ${tile}`).toBe(false);
+          ramp.add(tile);
+        }
       }
-    }
-    expect(firstHold).toBe(RAMP_DOWN + 3);
-    expect((departed.get(walker.id) ?? Infinity) - (firstHold ?? 0)).toBeLessThanOrEqual(24);
-    expect(walkers.map(({ id }) => departed.get(id))).toEqual(entries);
-    expect(lipSteps).toEqual(order === 4 ? [at(0, 0), clearLane[0]] : [clearLane[0]]);
-    expect(walkers.every(({ x, y }) => !aboard(world.atlas, x, y))).toBe(true);
-  });
+      expect(firstHold).toBe(RAMP_DOWN + hold);
+      expect((departed.get(walker.id) ?? Infinity) - (firstHold ?? 0)).toBeLessThanOrEqual(24);
+      expect(walkers.map(({ id }) => departed.get(id))).toEqual(entries);
+      expect(lipSteps).toEqual(lips.map((lane) => at(lane, 0)));
+      expect(clearLane[0]).toEqual(at(-1, 0));
+      expect(walkers.every(({ x, y }) => !aboard(world.atlas, x, y))).toBe(true);
+    },
+  );
 
   it.each([15, 150])(
     "starts the sideways approach while a chilled patrol clears with %i citizens",
@@ -846,17 +885,17 @@ describe("the deck and the landing", () => {
         }
   });
 
-  it("draws all three classes of landing, and cuts each for the second city to its 15 by 6 hull", () => {
+  it("draws all three classes of landing, and cuts each for the second city to its 30 by 8 hull", () => {
     const rng = createRng(7);
     const drawn = new Set(Array.from({ length: 300 }, () => drawLanding(rng).size));
     expect(drawn).toEqual(new Set(SIZE_CLASSES));
     for (const size of SIZE_CLASSES) {
       const input = { seed: 4, size, biome: "meadow" as const, level: 1 };
-      expect(landingFor(2, input).city).toMatchObject({ width: 15, height: 6 });
-      expect(landingFor(1, input).city).toMatchObject({ width: 13, height: 6 });
+      expect(landingFor(2, input).city).toMatchObject({ width: 30, height: 8 });
+      expect(landingFor(1, input).city).toMatchObject({ width: 26, height: 8 });
       const ground = landingGround(2, input, true);
-      for (let y = 0; y < 6; y++)
-        for (let x = 0; x < 15; x++) expect([x, y, aboard(ground, x, y)]).toEqual([x, y, true]);
+      for (let y = 0; y < 8; y++)
+        for (let x = 0; x < 30; x++) expect([x, y, aboard(ground, x, y)]).toEqual([x, y, true]);
     }
   });
 
@@ -890,7 +929,7 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // On seed 52, as the citizen turns back with no monster within 5 tiles and
+  // On seed 10, as the citizen turns back with no monster within 5 tiles and
   // the black more than 9 away, stationary monsters fill the eight tiles
   // around it. It cuts through, or waits until the black takes the ground
   // under them and walks home across the black.
@@ -906,7 +945,7 @@ describe("the walk home at the default margin", () => {
       ...BEASTS.kinds,
       post: { hp: 20, damage: 0, windup: 1, recovery: 0, reach: 1 },
     };
-    const world = createCity(52, programs, kinds);
+    const world = createCity(10, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];

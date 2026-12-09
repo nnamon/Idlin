@@ -138,6 +138,9 @@ export const TERRAIN_DRAWN: Readonly<Partial<Record<(typeof TERRAINS)[number], s
   hatch: "city:deck",
   ramp: "city:ramp",
   hull: "city:hull",
+  // The ground north of the hull that the drawn city stands in front of; the
+  // city covers it, and the ground under it is laid as open ground.
+  lee: "ground:open",
 };
 
 /** The layers the ground painter draws, in order. */

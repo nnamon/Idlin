@@ -129,20 +129,28 @@ const hitOn = (events: readonly WorldEvent[], me: Actor, members: readonly Actor
     (e) => e.type === "hit" && e.actor === me.id && members.some((m) => m.id === e.target),
   )?.tick ?? -1;
 
-/** The den whose mouth is walkable with a pack whose nearest monster is exactly `d` steps from it. */
+/** Laid monsters an Arms 1 citizen's `flag_pack_*(-9)` and `pack_distance(-9)` take, at the default over of 10. */
+const IN_RANGE = 11;
+
+/**
+ * The den whose mouth is walkable with a pack of the citizen's range whose
+ * nearest monster is exactly `d` steps from it.
+ */
 function denWithPackAt(world: World, d: number): { mouth: Point; pack: number } {
   const plate = world.plate as NonNullable<World["plate"]>;
   for (const den of plate.dens) {
     if (!walkable(world.atlas, den.x, den.y) || aboard(world.atlas, den.x, den.y)) continue;
     for (const [id, members] of packsOf(world))
-      if (nearest(members, den) === d) return { mouth: { x: den.x, y: den.y }, pack: id };
+      if (nearest(members, den) === d && members.every((m) => m.level <= IN_RANGE))
+        return { mouth: { x: den.x, y: den.y }, pack: id };
   }
   throw new Error(`no den with a pack ${d} steps from its mouth`);
 }
 
-/** The pack nearest `p` of those whose nearest monster is more than 20 steps from it. */
+/** The pack of the citizen's range nearest `p` of those whose nearest monster is more than 20 steps from it. */
 function farPack(world: World, p: Point): number {
   const far = [...packsOf(world)]
+    .filter(([, ms]) => ms.every((m) => m.level <= IN_RANGE))
     .map(([id, ms]) => [id, nearest(ms, p)] as const)
     .filter(([, d]) => d > 20)
     .sort((a, b) => a[1] - b[1] || a[0] - b[0]);
@@ -589,11 +597,14 @@ describe("Deckhand's walk to far work (#738)", () => {
         s.kind === "chest" || i === far.i ? [] : [[i, WORK_TRIES]],
       );
       world.plate.opened = sites.filter((s) => s.kind === "chest").map((s) => s.chest);
-      expect(aboard(world.atlas, me.x, me.y)).toBe(true);
+      // On the deck by the hold, with no walk under way.
+      const hold = world.atlas.places.find((p) => p.name === "hold") as Point;
+      standAt(world, me, hold);
       const from = { x: me.x, y: me.y };
       me.wait = 100_000;
       while (liftEta(world) >= NOT_SIGHTED) step(world);
       expect([me.x, me.y]).toEqual([from.x, from.y]);
+      expect(aboard(world.atlas, me.x, me.y)).toBe(true);
       const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
       me.params[index] = margin(liftEta(world) - 1, wayHome(world, me));
       Object.assign(me, { wait: 0, rule: -1, path: [], stalled: 0 });
@@ -698,7 +709,11 @@ describe("Deckhand's walk to a near pack (#669)", () => {
     // range: within "a pack here", out of any weapon's reach.
     const base = landing();
     let found: { pack: number; at: Point } | undefined;
-    for (const [pack, members] of ofRange(base.world, base.me)) {
+    // The pack nearest the deck first, so that the way home is short.
+    const packs = ofRange(base.world, base.me).sort(
+      ([a, am], [b, bm]) => nearest(am, base.me) - nearest(bm, base.me) || a - b,
+    );
+    for (const [pack, members] of packs) {
       for (const m of members)
         for (let dy = -12; dy <= 12 && !found; dy++)
           for (let dx = -12; dx <= 12 && !found; dx++) {

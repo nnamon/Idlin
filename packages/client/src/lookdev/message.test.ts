@@ -9,6 +9,7 @@ import {
   type Blow,
   baseOf,
   blowsOf,
+  CITIES,
   compileBots,
   createCity,
   createRng,
@@ -694,19 +695,20 @@ describe("a landing drawn from the server's messages", () => {
       citizens.mockRestore();
     }
   });
-
   it("keeps fighter order at touchdown on a shared tile until the simulated footings cross", () => {
+    // Seed 1's ramp comes down on the east: the walker steps east off its foot
+    // onto the tile where the other stands, then walks north past it.
     const { world } = fight(1);
     const cycle = world.cycle;
     const [first, second] = world.actors.filter((a) => a.kind === "adventurer");
     if (!cycle || !first || !second) throw new Error("no city or fighters");
     const sim = landingFor(cycle.city, cycle.landing);
-    expect(sim.rampSide).toBe("north");
+    expect(sim.rampSide).toBe("east");
     const land = siteLanding(sim);
-    const x = world.atlas.left + sim.ramp.x;
-    const y = world.atlas.top + sim.ramp.y - 1;
+    const x = world.atlas.left + sim.ramp.x + 1;
+    const y = world.atlas.top + sim.ramp.y;
     const onGround = { x, y, fromX: x, fromY: y, moveTicksLeft: 0, windup: 0, recover: 0 };
-    const walker = { ...first, ...onGround, id: 10, fromY: y + 1, moveTicksLeft: 1 };
+    const walker = { ...first, ...onGround, id: 10, fromX: x - 1, moveTicksLeft: 1 };
     const standing = { ...second, ...onGround, id: 5 };
 
     const feed = new MessageFeed();
@@ -732,11 +734,16 @@ describe("a landing drawn from the server's messages", () => {
 
       walker.moveTicksLeft = 0;
       send(0.1);
-      expect(feed.citizen(walker.id, 0.1)?.body).toMatchObject({ y: land.ramp[1] - 1, z: 0 });
+      expect(feed.citizen(walker.id, 0.1)?.body).toMatchObject({
+        x: land.ramp[0] + 1,
+        y: land.ramp[1],
+        z: 0,
+      });
       expect(feed.citizen(walker.id, 0.1)?.body.ramp).toBeUndefined();
       expect(orderAt(0.1)).toEqual(approaching);
       expect(approaching).toEqual([5, 10]);
 
+      walker.fromX = x;
       walker.fromY = y;
       walker.y = y - 1;
       walker.moveTicksLeft = stepTicks(world, walker);
@@ -933,9 +940,9 @@ describe("what the feed says besides the fight", () => {
       const actor = world.actors.find((w) => w.id === a.id);
       if (actor && actor.moveTicksLeft === 0) expect([a.x, a.y]).toEqual([actor.x, actor.y]);
       expect(a.x).toBeGreaterThanOrEqual(0);
-      expect(a.x).toBeLessThan(13);
+      expect(a.x).toBeLessThan(CITIES[1].hull[0]);
       expect(a.y).toBeGreaterThanOrEqual(0);
-      expect(a.y).toBeLessThan(6);
+      expect(a.y).toBeLessThan(CITIES[1].hull[1]);
       expect(a.resting).toBe(false);
     }
     expect(feed.counts()).toEqual([0, 3, 0, 0]);
@@ -1086,15 +1093,15 @@ describe("how awake each monster is drawn, and its pack", () => {
     };
 
     advance(2072);
-    const before = drawing(150);
+    const before = drawing(115);
     advance(2073);
-    expect.soft(drawing(150), "asleep at tick 2073").toEqual(before);
-    expect.soft(drawing(149), "neighbours at tick 2073").not.toEqual(drawing(150));
+    expect.soft(drawing(115), "asleep at tick 2073").toEqual(before);
+    expect.soft(drawing(114), "neighbours at tick 2073").not.toEqual(drawing(115));
     // It lies still until a citizen walking out comes into its sight.
-    advance(2256);
-    expect(drawing(150), "asleep at tick 2256").toEqual(before);
-    advance(2257);
-    expect(drawing(150)).toEqual({ ...before, pose: "headUp", face: 1 });
+    advance(2262);
+    expect(drawing(115), "asleep at tick 2262").toEqual(before);
+    advance(2263);
+    expect(drawing(115)).toEqual({ ...before, pose: "headUp", face: 1 });
 
     advance(3081);
     expect(drawing(394), "neighbours at tick 3081").not.toEqual(drawing(395));

@@ -252,12 +252,14 @@ describe("standing posts in transit", () => {
     runTo(world, 600);
     // Two neighbours off watch, each put on the other's tile.
     const crew = citizens(world);
-    const a = crew.find((c) => posts.seats[c.post]?.name === "deck") as Actor;
-    const b = crew.find((c) => {
-      const s = posts.seats[c.post];
-      const at = posts.seats[a.post] as { x: number; y: number };
-      return c !== a && s?.name === "deck" && Math.abs(s.x - at.x) + Math.abs(s.y - at.y) === 1;
-    }) as Actor;
+    const neighbour = (a: Actor): Actor | undefined =>
+      crew.find((c) => {
+        const s = posts.seats[c.post];
+        const at = posts.seats[a.post] as { x: number; y: number };
+        return c !== a && s?.duty === false && Math.abs(s.x - at.x) + Math.abs(s.y - at.y) === 1;
+      });
+    const a = crew.find((c) => posts.seats[c.post]?.duty === false && neighbour(c)) as Actor;
+    const b = neighbour(a) as Actor;
     const seatA = posts.seats[a.post] as { x: number; y: number };
     const seatB = posts.seats[b.post] as { x: number; y: number };
     Object.assign(a, { x: seatB.x, y: seatB.y, fromX: seatB.x, fromY: seatB.y, path: [], wait: 0 });
