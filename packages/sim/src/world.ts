@@ -119,20 +119,23 @@ import {
   type Equipped,
   emptyBanked,
   emptyEquipped,
-  equipBanked,
   equippedInts,
   haulInts,
+  type Kit,
   type Lost,
   ladenStep,
   leaveBundle,
   lossOf,
   lostInts,
+  openBanked,
+  placeUnopened,
   readBanked,
   readEquipped,
   readHaul,
   readLost,
   slotsOf,
   strip,
+  withPlaces,
 } from "./haul.ts";
 import {
   type Attacker,
@@ -156,6 +159,7 @@ import {
   rollCrit,
 } from "./hit.ts";
 import { ACCOUNT, type ChatInput, NEWCOMER_PROGRAM, ROLES, USERNAME } from "./inputs.ts";
+import type { Item } from "./items.ts";
 import { type CitySize, FAR_STEP, RAMP_CLEAR, RAMP_WIDTH } from "./landing.ts";
 import { readWork, readWorked, type WorkedSite, type WorkJob, workSites } from "./landing-work.ts";
 import { ABOARD, MapError, NEIGHBOURS, type Point, type TileMap } from "./map.ts";
@@ -1306,6 +1310,31 @@ export type WorldEvent =
       readonly owner: number;
       readonly kind: CarriedKind;
       readonly count: number;
+    }
+  | {
+      /**
+       * An item was scrapped for salvage: by `!scrap` (`hand`), or as the
+       * lowest of a full stash and the item coming in (`full`).
+       */
+      readonly type: "scrap";
+      readonly tick: number;
+      readonly actor: number;
+      readonly item: Item;
+      readonly salvage: number;
+      readonly by: "full" | "hand";
+    }
+  | {
+      /**
+       * `!stash` or `!stash n` asked for the stash card: the stash's rows in
+       * slot order, the kits and the rack, and the slot asked for or null.
+       */
+      readonly type: "stash";
+      readonly tick: number;
+      readonly actor: number;
+      readonly slot: number | null;
+      readonly stash: readonly ({ readonly item: Item; readonly locked: boolean } | null)[];
+      readonly kits: Readonly<Record<Element, Kit>>;
+      readonly rack: readonly Item[];
     };
 
 /**
@@ -2089,9 +2118,38 @@ function applyInput(world: World, input: Input, events: WorldEvent[]): true | un
   let fields: Record<string, unknown>;
   try {
     // Read every field once, before anything changes, so a property that throws changes nothing.
-    const { type, name, x, y, program, kind, weapon, account, role, words, value, siege } =
-      raw as Record<string, unknown>;
-    fields = { type, name, x, y, program, kind, weapon, account, role, words, value, siege };
+    const {
+      type,
+      name,
+      x,
+      y,
+      program,
+      kind,
+      weapon,
+      account,
+      role,
+      words,
+      value,
+      siege,
+      slot,
+      on,
+    } = raw as Record<string, unknown>;
+    fields = {
+      type,
+      name,
+      x,
+      y,
+      program,
+      kind,
+      weapon,
+      account,
+      role,
+      words,
+      value,
+      siege,
+      slot,
+      on,
+    };
   } catch {
     return;
   }
@@ -2103,7 +2161,7 @@ function applyInput(world: World, input: Input, events: WorldEvent[]): true | un
   }
   // Accepted orders and !me also call attention to their citizen in the viewer.
   if (typeof type === "string" && HEARD_FROM.has(type)) {
-    const actor = applyOrder(world, fields);
+    const actor = applyOrder(world, fields, events);
     if (actor !== undefined) events.push({ type: "call", tick: world.tick, actor });
     return;
   }
@@ -3017,8 +3075,8 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     }
   }
   // A carrier can bank gear for a citizen who reaches the ramp later.
-  if (actor.banked.items.length > 0 && !mending(actor) && aboard(world.atlas, actor.x, actor.y))
-    equipBanked(actor);
+  if (actor.banked.unopened.length > 0 && !mending(actor) && aboard(world.atlas, actor.x, actor.y))
+    openBanked(world, actor, events);
   const asked = actor.path[0];
   if (!asked) {
     if (actor.siege && world.cycle?.broke) siegeRetreat(world, actor, events);
@@ -3414,9 +3472,14 @@ export function hashStateAs(world: World, prints: Prints): string {
  * 24 has the transit raid and the city hold.
  * 25 records downs, aid, winch lines and their bundles.
  * 26 adds siege survivors and the landing's lift-off tally.
+ * 27 replaces each citizen's banked item list with what is still unopened,
+ * the stash, the kits, the rack and the worn kit (haul.ts). An older bank's
+ * items are put away by the placement rules once its world is read.
  * Snapshots before 13 are of the camp world, and are refused.
  */
-export const SNAPSHOT_VERSION = 26;
+export const SNAPSHOT_VERSION = 27;
+/** The first version that keeps the stash, the kits and the rack. */
+const PLACES_VERSION = 27;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -3829,7 +3892,7 @@ function savedFrom(data: unknown): Saved {
   }
   const { version, map, programs, byProgram, kinds, hash, state } = data as Record<string, unknown>;
   if (version === 22 || version === 23) {
-    const previous = version === 22 ? addLandingWork(state) : state;
+    const previous = addPlaces(version === 22 ? addLandingWork(state) : state);
     return {
       version,
       map,
@@ -3841,7 +3904,9 @@ function savedFrom(data: unknown): Saved {
     };
   }
   // Fields added after v24 are optional and leave older hashes intact.
-  if (version !== SNAPSHOT_VERSION && version !== 25 && version !== 24) {
+  if (version === 24 || version === 25 || version === 26)
+    return { version, map, programs, byProgram, kinds, hash, state: addPlaces(state) };
+  if (version !== SNAPSHOT_VERSION) {
     const old =
       typeof version === "number" && Number.isInteger(version) && version >= 1 && version < 13;
     // Version 13 cities have no laid monsters, and none may be laid mid-landing (decision 0041).
@@ -3881,6 +3946,23 @@ function savedFrom(data: unknown): Saved {
 
 const snapshotRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
+
+/** A bank from before version 27 has its items as unopened and empty places (`withPlaces`), which leaves its hash intact. */
+function addPlaces(raw: unknown): unknown {
+  if (!snapshotRecord(raw) || !Array.isArray(raw.actors)) return raw;
+  return {
+    ...raw,
+    actors: raw.actors.map((actor: unknown) =>
+      snapshotRecord(actor) ? { ...actor, banked: withPlaces(actor.banked) } : actor,
+    ),
+  };
+}
+
+/** Puts an older snapshot's banked items away by the placement rules once its world is read and its hash checked. */
+export function settleBanks(saved: Saved, world: World): World {
+  if (typeof saved.version === "number" && saved.version < PLACES_VERSION) placeUnopened(world);
+  return world;
+}
 
 /** A version-22 landing has yet to be worked. The added empty fields leave its hash intact. */
 function addLandingWork(raw: unknown): unknown {
@@ -3977,7 +4059,7 @@ function restoreSaved(
     hashStateAs(world, { map: mapHash, programs: programsHash, kinds: kindsHash }) !== hash
   )
     throw new SnapshotError("snapshot contents are damaged");
-  return world;
+  return settleBanks(saved, world);
 }
 
 /** A copy of `value` if it is a list of `length` whole numbers from 0 to `most`, else null. */
@@ -4218,14 +4300,16 @@ export function readState(
     // Only a citizen carries, wears or banks gear and is paid for carrying.
     if (!isInt32(id)) return null;
     const haul = readHaul(rawHaul, id);
-    const banked = readBanked(rawBanked);
-    const equipped = readEquipped(
-      rawEquipped,
-      weapon as Family | "",
-      levelFor(xp[MELEE] as number),
-    );
+    const arms = levelFor(xp[MELEE] as number);
+    const equipped = readEquipped(rawEquipped, weapon as Family | "", arms);
+    const banked = equipped ? readBanked(rawBanked, equipped, arms) : null;
     if (!haul || !banked || !equipped || (paid !== 0 && paid !== 1)) return null;
-    const keepsNothing = haul.length === 0 && paid === 0 && bankedCount({ banked }) === 0;
+    const keepsNothing =
+      haul.length === 0 &&
+      paid === 0 &&
+      bankedCount({ banked }) === 0 &&
+      banked.next === 0 &&
+      banked.chosen === 0;
     if (!adventurer && !keepsNothing) return null;
     // Which seats are held, and by whom, is checked once every actor is read (`postsFit`).
     if (!isInt32(post) || !isInt32(spot)) return null;

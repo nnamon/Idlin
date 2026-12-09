@@ -115,6 +115,7 @@ export {
   type Banked,
   bankedCount,
   type Carried,
+  emptyBanked,
   HAUL_SLOTS,
   LOST_MOST,
   type Lost,

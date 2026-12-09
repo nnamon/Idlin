@@ -299,7 +299,8 @@ describe("downs and the winch", () => {
     for (const actor of [standing, fallen, line]) {
       actor.equipped.weapon = blade(1, "rare");
       actor.haul = haul(actor);
-      actor.banked.items = [spare];
+      actor.banked.stash[0] = { item: spare, at: 0, locked: false };
+      actor.banked.next = 1;
     }
     to(world, breakAt(cycle) - 2);
     down(world, line);

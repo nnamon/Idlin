@@ -11,10 +11,11 @@ import { type Cycle, liftAt, RAMP_DOWN } from "./cycle.ts";
 import { type Drop, type DropKind, MOST_DROPS } from "./drops.ts";
 import { putAt } from "./grid.ts";
 import {
-  BANKED_ITEMS,
   type Carried,
   dropSteps,
+  emptyBanked,
   HAUL_SLOTS,
+  keptItems,
   LOST_MOST,
   ladenStep,
   MINE,
@@ -25,7 +26,9 @@ import {
   readHaul,
   readLost,
   roomFor,
+  STASH_SLOTS,
   slotsOf,
+  UNOPENED_MOST,
 } from "./haul.ts";
 import { type Base, baseOf, familyBase, type Item, rollItem, rollUnique } from "./items.ts";
 import { parseMap, type TileMap } from "./map.ts";
@@ -426,22 +429,26 @@ describe("banking on the ramp (3.5)", () => {
     expect([carrier.x, carrier.y]).toEqual([2, 4]);
     expect(aboard(world.atlas, carrier.x, carrier.y)).toBe(true);
     expect(carrier.haul).toEqual([]);
-    expect(carrier.banked.items).toEqual([mine]);
+    // Aboard, the carrier opens its own at once: a blade above its Arms, so stashed.
+    expect(keptItems(carrier.banked)).toEqual([mine]);
+    expect(carrier.banked.stash[0]?.item).toBe(mine);
     expect(carrier.banked.salvage).toBe(6);
     expect(carrier.banked.reroll).toBe(1);
     expect(carrier.paid).toBe(1);
-    expect(owner.banked.items).toEqual([theirs]);
+    // The owner is out, so what was carried for it waits unopened.
+    expect(owner.banked.unopened).toEqual([theirs]);
     expect(owner.equipped.weapon).toBeNull();
     // A second carry the same landing pays nothing more.
     carrier.haul = [entry(1, rare())];
     steps(world, 5);
     expect(carrier.banked.reroll).toBe(1);
-    expect(owner.banked.items).toHaveLength(2);
+    expect(owner.banked.unopened).toHaveLength(2);
     move(world, owner, 2, 6);
     step(world);
     expect(owner.equipped.weapon).toEqual(theirs);
     expect(carrier.equipped.weapon).toBeNull();
-    expect(owner.banked.items).toHaveLength(1);
+    expect(owner.banked.unopened).toEqual([]);
+    expect(keptItems(owner.banked)).toHaveLength(1);
   });
 });
 
@@ -449,21 +456,32 @@ describe("equipped items", () => {
   it.each([
     ["magic", "rare"],
     ["rare", "magic"],
-  ] as const)("equips a %s coat from the haul and keeps all 64 spares", (rarity, spareRarity) => {
-    const world = withCitizens([{ x: 2, y: 4 }]);
-    const me = citizen(world, 1);
-    const coat = rollItem(createRng(1), baseOf("padded_coat") as Base, 1, rarity);
-    const spares = Array.from({ length: BANKED_ITEMS }, (_, i) => rare(i + 3));
-    spares[0] = rollItem(createRng(2), familyBase("bow", 1), 1, spareRarity);
-    me.banked.items = [...spares];
-    me.haul = [entry(me.id, coat)];
+  ] as const)(
+    "wears a %s coat from the haul behind 64 unopened spares, and stashes or scraps the rest",
+    (rarity, spareRarity) => {
+      const world = withCitizens([{ x: 2, y: 4 }]);
+      const me = citizen(world, 1);
+      const coat = rollItem(createRng(1), baseOf("padded_coat") as Base, 1, rarity);
+      const spares = Array.from({ length: UNOPENED_MOST }, (_, i) => rare(i + 3));
+      spares[0] = rollItem(createRng(2), familyBase("bow", 1), 1, spareRarity);
+      me.banked.unopened = [...spares];
+      me.haul = [entry(me.id, coat)];
 
-    step(world);
+      const events = step(world);
 
-    expect(me.haul).toEqual([]);
-    expect(me.equipped.coat).toEqual(coat);
-    expect(me.banked.items).toEqual(spares);
-  });
+      expect(me.haul).toEqual([]);
+      expect(me.equipped.coat).toEqual(coat);
+      expect(me.banked.unopened).toEqual([]);
+      // Twelve kept in the stash, the other 52 scrapped as they came.
+      expect(me.banked.stash.every((s) => s !== null)).toBe(true);
+      expect(events.filter((e) => e.type === "scrap")).toHaveLength(UNOPENED_MOST - STASH_SLOTS);
+      // The bow is the lowest and the base of nothing (the citizen holds a blade), so it goes.
+      const kept = keptItems(me.banked);
+      expect(kept).not.toContain(spares[0]);
+      // The highest blade is a base and is kept whatever its worth.
+      expect(kept).toContain(spares[UNOPENED_MOST - 1]);
+    },
+  );
 
   it.each([true, false])(
     "handles a rare coat delivered to a full bank (owner aboard: %s)",
@@ -475,8 +493,11 @@ describe("equipped items", () => {
       const owner = citizen(world, 1);
       const carrier = citizen(world, 2);
       const coat = rollItem(createRng(1), baseOf("padded_coat") as Base, 1, "rare");
-      const spares = [magic(3), ...Array.from({ length: BANKED_ITEMS - 1 }, (_, i) => rare(i + 3))];
-      owner.banked.items = [...spares];
+      const spares = [
+        magic(3),
+        ...Array.from({ length: UNOPENED_MOST - 1 }, (_, i) => rare(i + 3)),
+      ];
+      owner.banked.unopened = [...spares];
       carrier.haul = [entry(owner.id, coat)];
 
       expect(step(world)).toContainEqual(
@@ -484,11 +505,42 @@ describe("equipped items", () => {
       );
 
       expect(carrier.equipped.coat).toBeNull();
-      expect(carrier.banked.items).toEqual([]);
-      expect(owner.equipped.coat).toEqual(aboard ? coat : null);
-      expect(owner.banked.items).toEqual(aboard ? spares : [...spares.slice(1), coat]);
+      expect(keptItems(carrier.banked)).toEqual([]);
+      if (aboard) {
+        // Aboard, the owner opened its 64 on its own turn, before the carrier
+        // banked; the coat waits a tick and is worn on the next.
+        expect(owner.banked.unopened).toEqual([coat]);
+        step(world);
+        expect(owner.equipped.coat).toEqual(coat);
+        expect(owner.banked.unopened).toEqual([]);
+      } else {
+        // Out on the ground, the oldest is put away unopened to make room.
+        expect(owner.equipped.coat).toBeNull();
+        expect(owner.banked.unopened).toEqual([...spares.slice(1), coat]);
+        expect(owner.banked.stash[0]?.item).toBe(spares[0]);
+      }
     },
   );
+
+  it("opens a full bank the moment a busy owner aboard has more than 64 waiting", () => {
+    const world = withCitizens([
+      { x: 2, y: 4 },
+      { x: 2, y: 5 },
+    ]);
+    const owner = citizen(world, 1);
+    const carrier = citizen(world, 2);
+    const coat = rollItem(createRng(1), baseOf("padded_coat") as Base, 1, "rare");
+    // Mending, the owner opens nothing on its own turn.
+    owner.banked.unopened = Array.from({ length: UNOPENED_MOST }, (_, i) => rare(i + 3));
+    owner.wait = 50;
+    owner.rule = -1;
+    carrier.haul = [entry(owner.id, coat)];
+    step(world);
+    // Too many waiting, and the owner cannot open them: the oldest is put away unworn.
+    expect(owner.banked.unopened).toHaveLength(UNOPENED_MOST);
+    expect(owner.banked.unopened.at(-1)).toBe(coat);
+    expect(owner.banked.stash[0]).not.toBeNull();
+  });
 
   it("wears what it took and banked, and keeps that kit through the viewer message and a resume", () => {
     const world = withCitizens([{ x: 8, y: 4, program: "picker" }]);
@@ -505,7 +557,7 @@ describe("equipped items", () => {
     const events = step(world);
     expect(events.filter((e) => e.type === "bank")).toHaveLength(3);
     expect(me.haul).toEqual([]);
-    expect(me.banked.items).toEqual([]);
+    expect(keptItems(me.banked)).toEqual([]);
     expect(me.equipped).toEqual({ weapon, coat, charm });
 
     const { world: seen } = readMessage(tickMessage(world, events), field(), PROGRAMS);
@@ -522,7 +574,7 @@ describe("equipped items", () => {
     expect(hashWorld(back)).toBe(hashWorld(world));
   });
 
-  it("keeps its weapon family, leaves uniques and unusable items banked, and banks replaced gear", () => {
+  it("keeps its weapon family, racks uniques, and stashes unusable items and replaced gear", () => {
     const world = withCitizens([{ x: 2, y: 4 }]);
     const me = citizen(world, 1);
     const first = magic(2);
@@ -537,7 +589,14 @@ describe("equipped items", () => {
     me.haul = [upgrade, wrongFamily, tooHigh, named].map((item) => entry(me.id, item));
     step(world);
     expect(me.equipped.weapon).toEqual(upgrade);
-    expect(me.banked.items).toEqual([first, wrongFamily, tooHigh, named]);
+    // In the order opened: the upgrade goes on and puts `first` away first.
+    expect(me.banked.stash.slice(0, 4).map((s) => s?.item ?? null)).toEqual([
+      first,
+      wrongFamily,
+      tooHigh,
+      null,
+    ]);
+    expect(me.banked.rack).toEqual([named]);
   });
 
   it("refuses a save with an item in the wrong slot or above the Arms requirement", () => {
@@ -589,21 +648,22 @@ describe("lift-off (section 8)", () => {
       { owner: owner.id, item: theirs },
       { owner: carrier.id, item: mine },
     ]);
-    expect(carrier.banked.items).toEqual([]);
+    expect(keptItems(carrier.banked)).toEqual([]);
   });
 
-  it("strips worn gear outside at lift-off and dresses from the bank", () => {
+  it("strips worn gear outside at lift-off and dresses from the stash", () => {
     const { world, carrier } = lastTicks();
     const worn = rare(2);
     const spare = magic(1);
     carrier.equipped.weapon = worn;
     carrier.equipped.coat = rollItem(createRng(3), baseOf("padded_coat") as Base, 2, "magic");
-    carrier.banked.items = [spare];
+    carrier.banked.stash[4] = { item: spare, at: 0, locked: false };
+    carrier.banked.next = 1;
     expect(steps(world, 40)).toContainEqual(
       expect.objectContaining({ type: "winch", actor: carrier.id, stripped: true }),
     );
     expect(carrier.equipped).toEqual({ weapon: spare, coat: null, charm: null });
-    expect(carrier.banked.items).toEqual([]);
+    expect(keptItems(carrier.banked)).toEqual([]);
     expect(world.lost).toContainEqual({ owner: carrier.id, item: worn });
     expect(world.lost.every(({ item }) => item.rarity !== "magic")).toBe(true);
   });
@@ -670,7 +730,7 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
     expect(bankRule).toBe(true);
     expect(banked).toBeGreaterThan(0);
     expect(me.haul).toEqual([]);
-    expect(me.banked.items).toEqual(items);
+    expect(keptItems(me.banked)).toEqual(items);
     // Out on the landing again within half a minute of banking.
     expect(out - banked).toBeGreaterThan(0);
     expect(out - banked).toBeLessThan(300);
@@ -848,7 +908,16 @@ describe("the bag through a snapshot", () => {
     ]);
     const [a, b] = world.actors as [Actor, Actor];
     a.haul = [entry(a.id, magic()), entry(b.id, rare()), stack(a.id, "salvage", 13)];
-    b.banked = { salvage: 4, ore: 0, reroll: 2, add: 1, acid: 0, items: [rare(), unique()] };
+    b.banked = {
+      ...emptyBanked(),
+      salvage: 4,
+      reroll: 2,
+      add: 1,
+      unopened: [rare(), unique()],
+    };
+    b.banked.stash[2] = { item: rare(20), at: 0, locked: true };
+    b.banked.next = 1;
+    b.banked.rack = [unique(4)];
     b.paid = 1;
     world.lost = [
       { owner: a.id, item: unique(3) },
@@ -993,22 +1062,20 @@ describe("the bag through a snapshot", () => {
       },
       // Banked loot below 0, a count that is not one, too many items, a missing field.
       (s) => {
-        actor(s, 1).banked = { salvage: -1, reroll: 0, add: 0, acid: 0, items: [] };
+        actor(s, 1).banked = { ...emptyBanked(), salvage: -1 };
       },
       (s) => {
-        actor(s, 1).banked = { salvage: 1.5, reroll: 0, add: 0, acid: 0, items: [] };
+        actor(s, 1).banked = { ...emptyBanked(), salvage: 1.5 };
       },
       (s) => {
         actor(s, 1).banked = {
-          salvage: 0,
-          reroll: 0,
-          add: 0,
-          acid: 0,
-          items: Array.from({ length: 65 }, () => rare()),
+          ...emptyBanked(),
+          unopened: Array.from({ length: 65 }, () => rare()),
         };
       },
       (s) => {
-        actor(s, 1).banked = { salvage: 0, reroll: 0, add: 0, items: [] };
+        const { acid: _, ...rest } = emptyBanked();
+        actor(s, 1).banked = rest;
       },
       // Pay that is not 0 or 1.
       (s) => {
@@ -1047,7 +1114,10 @@ describe("the bag through a snapshot", () => {
         post(s).haul = [{ kind: "reroll", owner: post(s).id, item: null, count: 1 }];
       },
       (s: Record<string, unknown>) => {
-        post(s).banked = { salvage: 1, reroll: 0, add: 0, acid: 0, items: [] };
+        post(s).banked = { ...emptyBanked(), salvage: 1 };
+      },
+      (s: Record<string, unknown>) => {
+        post(s).banked = { ...emptyBanked(), next: 1 };
       },
       (s: Record<string, unknown>) => {
         post(s).paid = 1;

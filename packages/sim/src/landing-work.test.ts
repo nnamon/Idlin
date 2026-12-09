@@ -253,9 +253,18 @@ describe("work on a landing", () => {
         version: number;
         map: string;
         hash: string;
-        state: { raid?: unknown; holdSalvage?: number };
+        state: {
+          raid?: unknown;
+          holdSalvage?: number;
+          actors: { banked: Record<string, unknown> }[];
+        };
       };
       prior.version = 23;
+      // v23 banked a list of items; nothing here has been stashed.
+      for (const actor of prior.state.actors) {
+        const { salvage, ore, reroll, add, acid, unopened } = actor.banked;
+        actor.banked = { salvage, ore, reroll, add, acid, items: unopened };
+      }
       // The fingerprint of this landing as built by v23, before the raid hatch names.
       prior.map = "09cd750f5f376dfa";
       prior.hash = hashStateAs(a, { ...printsOf(a), map: prior.map });

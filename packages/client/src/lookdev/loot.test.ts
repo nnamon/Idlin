@@ -7,6 +7,7 @@ import {
   bankedCount,
   createCity,
   type Drop,
+  emptyBanked,
   type Input,
   itemName,
   type Message,
@@ -423,7 +424,7 @@ describe("the live feed's loot", () => {
 
   it("counts what is banked in the corner's sack", () => {
     const feed = new MessageFeed();
-    const banked = { salvage: 6, ore: 0, reroll: 1, add: 0, acid: 0, items: [RARE, UNIQUE] };
+    const banked = { ...emptyBanked(), salvage: 6, reroll: 1, unopened: [RARE, UNIQUE] };
     feed.take(
       next(world, [], (x) => (x.id === a.id ? { ...x, banked } : x)),
       0.1,

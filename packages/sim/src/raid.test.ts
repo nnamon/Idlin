@@ -5,6 +5,7 @@ import { attackAt } from "./brain.ts";
 import { RAID_OVER } from "./cycle.ts";
 import { postsOf } from "./deck.ts";
 import { putAt, setPath } from "./grid.ts";
+import { keptItems } from "./haul.ts";
 import { itemName } from "./items.ts";
 import { BOARDING, CUT_TICKS, raidCrews, raidTarget } from "./raid.ts";
 import { compileBots } from "./tactics.ts";
@@ -17,7 +18,6 @@ import {
   homeOf,
   readMessage,
   restore,
-  SNAPSHOT_VERSION,
   snapshot,
   step,
   tickMessage,
@@ -371,7 +371,7 @@ describe("raiders on the deck", () => {
       const { falls } = readMessage(tickMessage(world, events), null, world.programs);
       for (const rare of rares) {
         const owner = world.actors.find((a) => a.id === rare.actor) as Actor;
-        const items = [...owner.banked.items, ...Object.values(owner.equipped)];
+        const items = [...keptItems(owner.banked), ...Object.values(owner.equipped)];
         expect(world.drops.some((drop) => drop.id === rare.drop)).toBe(false);
         const fall = falls.find((each) => each.drop === rare.drop);
         expect(fall?.name).toBeTruthy();
@@ -445,8 +445,13 @@ describe("raiders on the deck", () => {
     expect(restore(current, null, world.programs).raid?.cuttingLines).toEqual([0, 2]);
 
     const previous = JSON.parse(current);
-    previous.version = SNAPSHOT_VERSION - 1;
+    previous.version = 26;
     delete previous.state.raid.cuttingLines;
+    // Version 26 banked a list of items; nobody has stashed anything yet at boarding.
+    for (const actor of previous.state.actors) {
+      const { salvage, ore, reroll, add, acid, unopened } = actor.banked;
+      actor.banked = { salvage, ore, reroll, add, acid, items: unopened };
+    }
     const loaded = restore(JSON.stringify(previous), null, world.programs);
     expect(loaded.raid?.cuttingLines).toEqual([null, null]);
     step(loaded);

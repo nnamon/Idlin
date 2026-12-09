@@ -10,12 +10,21 @@ import { fieldTo, stepsTo } from "./field.ts";
 import { cutOff } from "./front.ts";
 import { setPath } from "./grid.ts";
 import { isInt32, stringInts } from "./hash.ts";
+import { lockOrder, scrapOrder, stashCard, wearOrder } from "./haul.ts";
 import { ACCOUNT } from "./inputs.ts";
 import type { Point } from "./map.ts";
 import { headOf, onDeck } from "./posts.ts";
 import { SYSCALLS } from "./syscalls.ts";
 import { OP, operandsOf, type Program } from "./vm.ts";
-import { type Actor, ADVENTURER, homeOf, mending, stepTicks, type World } from "./world.ts";
+import {
+  type Actor,
+  ADVENTURER,
+  homeOf,
+  mending,
+  stepTicks,
+  type World,
+  type WorldEvent,
+} from "./world.ts";
 
 /** Orders and param changes a citizen can hold at once, and the ticks one takes to come back (section 8). */
 export const MAX_TOKENS = 2;
@@ -537,15 +546,17 @@ export function wayHome(world: World, actor: Actor): number {
 
 /**
  * Applies a chat input to the citizen of its account: every one says its
- * chatter was heard, and `go`, `free` and `param` change the flag or a param
- * when they can. Anything that cannot be honoured is dropped whole: a word
- * that names nothing, a value the param does not allow, no token left. A
- * repeat of what already stands costs nothing and does nothing. `fields` are
- * the input's own, read once.
+ * chatter was heard, `go`, `free` and `param` change the flag or a param
+ * when they can, and the gear commands work the stash, kits and rack
+ * (haul.ts). Anything that cannot be honoured is dropped whole: a word that
+ * names nothing, a value the param does not allow, a slot out of range, no
+ * token left. A repeat of what already stands costs nothing and does
+ * nothing. `fields` are the input's own, read once.
  */
 export function applyOrder(
   world: World,
   fields: Readonly<Record<string, unknown>>,
+  events: WorldEvent[],
 ): number | undefined {
   const { type, account } = fields;
   if (typeof account !== "string") return;
@@ -554,6 +565,19 @@ export function applyOrder(
   const { tick } = world;
   actor.heard = tick;
   if (type === "me") return actor.id;
+  if (type === "stash") return stashCard(world, actor, fields.slot, events) ? actor.id : undefined;
+  if (type === "wear" || type === "lock" || type === "scrap") {
+    const order =
+      type === "wear"
+        ? wearOrder(world, actor, fields.words, events)
+        : type === "lock"
+          ? lockOrder(actor, fields.slot, fields.on)
+          : scrapOrder(world, actor, fields.slot, events);
+    if (!order || !hasToken(actor, tick)) return;
+    spend(actor, tick);
+    order();
+    return actor.id;
+  }
   if (type === "free") {
     if (actor.flag === FLAG_NONE || !hasToken(actor, tick)) return;
     spend(actor, tick);

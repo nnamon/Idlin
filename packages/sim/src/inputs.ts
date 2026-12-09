@@ -1,9 +1,10 @@
 // The inputs chat and the streamer's site send the world (docs/chat.md,
 // section 10). The gate in packages/chat makes them; the world server logs
 // them a tick at a time and `step` applies them. `join`, `heard`, `go`,
-// `free` and `param` have their effects (orders.ts), and every input from a
-// chatter's own messages marks them heard. The rest are dropped by `step`
-// until the pieces that give them one are built.
+// `free`, `param`, `stash`, `wear`, `lock` and `scrap` have their effects
+// (orders.ts and haul.ts), and every input from a chatter's own messages
+// marks them heard. The rest are dropped by `step` until the pieces that give
+// them one are built.
 
 /** A chat username as the platform gives it: 3 to 25 letters, digits and underscores. */
 export const USERNAME = /^[A-Za-z0-9_]{3,25}$/;

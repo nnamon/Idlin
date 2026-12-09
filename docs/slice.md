@@ -2005,10 +2005,12 @@ banked salvage goes to the citizen's purse while it has room, and the rest
 to the hold.
 
 The simulation rounds the purse's half down and sends the rest to the city
-hold. It equips eligible gear from the bank as soon as a citizen can act
-aboard, using rarity and item level until the preset weights are built.
-Spare and replaced items stay in the bank. Opening times and pennants, the
-stash and the kit commands are still to come.
+hold. Banked items wait unopened, 64 at most; past that the oldest is put
+away without being worn. They are opened as soon as the citizen can act
+aboard, the swap scoring by rarity and item level until the preset weights
+are built, and what is not worn goes to the stash, a kit or the rack by
+3.6's rules (`packages/sim/src/haul.ts`). Opening times and pennants are
+still to come.
 
 ### 3.6 The stash, the kits and the rack
 
@@ -2055,6 +2057,20 @@ on its `scrapped` line (3.7).
 
 **Tools** are kept with the purse, 20 of each at most. One more is banked as
 the salvage its order costs.
+
+The simulation works the stash, kits and rack as written here, with the
+score of rarity and item level until the preset weights are built, and
+these details. A worn kit's pieces stay in the kit and are worn as well; a
+better piece placed in a worn kit goes on in its place, or takes the kit off
+that slot if the citizen cannot wear it. Nothing automatic takes from a
+locked slot, and a slot that empties loses its lock. A scrapped item's
+salvage goes to the purse while it has room and the rest to the hold. After
+a strip, the worn kit's pieces are gone from it, what it set aside goes back
+on, and an empty slot takes the best item it can from an unlocked stash
+slot. `!wear` is taken only aboard, since the stash is in the city; `!wear 3`
+swaps the worn item into slot 3, and a unique on the rack is found by its
+name or a prefix of three letters or more, a leading "The" left off. The
+30-second limit on `!stash` and the bench's locks are not built.
 
 ### 3.7 Seeing your own gear without a site
 
