@@ -53,8 +53,8 @@ one cabinet projection, citizens and monsters as painted figures in eight
 facings, on a WebGL 2 renderer. Transit and lift-off still use the older
 painted-map renderer (the transit frame above), and the landing's rough edges
 are listed on [#828](https://github.com/nnamon/Idlin/issues/828). The sheets
-behind the figures are in the viewer too (`?citizen=<page>`, and the
-`c-monsters` lookdev scene).
+behind the figures are in the viewer too (`?citizen=<page>` for citizens,
+`?landing=monsters` and the pages after it for monsters).
 
 ## Running it
 

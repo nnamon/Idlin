@@ -23,6 +23,7 @@ import { bakeAtlas, type Drawing } from "./draw.ts";
 import { MARKED, markerDrawing } from "./drops.ts";
 import { drawSprites } from "./gl.ts";
 import { PAD } from "./ground.ts";
+import { MONSTER_PAGES } from "./monster-sheet.ts";
 import { H, Page, W } from "./page.ts";
 import { BUILDS, PLACE_KINDS, type PlaceKind, placeDrawing } from "./places.ts";
 import { toScreen } from "./project.ts";
@@ -685,6 +686,7 @@ export const PAGES: Readonly<Record<string, PageFn>> = {
   "black-edge": blackEdgePage,
   drops: dropsPage,
   atlas: atlasPage,
+  ...MONSTER_PAGES,
 };
 
 declare global {

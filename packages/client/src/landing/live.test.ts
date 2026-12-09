@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { frameOf, loadOf } from "../citizen/figure.ts";
 import type { Look } from "../citizen/look.ts";
-import { EYE, GILL_REDS, HIDE, OUTLINE } from "../lookdev/c-monster.ts";
+import { CLUB, EYE, HIDE, OUTLINE, RED, SAIL, TOOTH } from "../lookdev/c-monster.ts";
 import { Group, type Page } from "./batch.ts";
 import { CLOSE, fit, follow, LEAST_TILE, MARGIN, STEP, viewOf } from "./camera.ts";
 import { FAR_SEATS, Footholds, SEATS } from "./footholds.ts";
-import { restDrawing } from "./live.ts";
+import { restDrawing, swarmEdge } from "./live.ts";
 import { inked } from "./page.ts";
-import { BLACK, HIDE_TONES } from "./palette.ts";
 import {
   type Box,
   crosses,
@@ -178,6 +177,7 @@ describe("the monster's pose table", () => {
     expect(pose({ wake: 2, near: false })?.pose).toBe("stand");
     expect(pose({ wake: 1 })?.pose).toBe("rest-up");
     expect(pose({ sentinel: true })?.pose).toBe("rest-up");
+    expect(pose({ family: "fodder", sentinel: true, id: 2 })?.pose).toBe("rest");
     expect(pose({ id: 2 })?.pose).toBe("rest");
     expect(pose({ id: 3 })?.pose).toBe("rest-low");
   });
@@ -700,6 +700,25 @@ describe("monsters at rest", () => {
     }
   });
 
+  it("draws a resting swarm's leader on the edge of its heap, not in the middle", () => {
+    // The sim lays the leader on the post with its spiders round it.
+    const spiders: [number, number][] = [];
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      spiders.push([10 + 1.2 * Math.cos(a), 6 + 0.9 * Math.sin(a)]);
+    }
+    for (const side of [1, -1] as const) {
+      const [x, y] = swarmEdge([10, 6], spiders, side);
+      const far = Math.hypot(x - 10, y - 6);
+      // Out at the farthest spider's distance from the middle, and no further.
+      expect(far).toBeCloseTo(1.2, 5);
+      // To the side asked for, and a little toward the viewer (south is +y).
+      expect(Math.sign(x - 10)).toBe(side);
+      expect(y).toBeGreaterThan(6);
+    }
+    expect(swarmEdge([3, 4], [], 1)).toEqual([3, 4]);
+  });
+
   it("lays packs out in orders of their own", () => {
     const firsts = new Set<string>();
     for (let pack = 1; pack <= 40; pack++) firsts.add(restDrawing(pack, 0, 1).join("/"));
@@ -708,19 +727,19 @@ describe("monsters at rest", () => {
 });
 
 describe("the horde's ink", () => {
-  it("draws monsters and the horde in the violet hide: no red in the horde, paper eyes, no shadow", () => {
-    const num = (hex: string): number => Number.parseInt(hex.slice(1), 16);
-    const hide = HIDE_TONES.map(num);
-    expect(inked(OUTLINE, 1, "outline", "awake")).toEqual({ rgb: num(BLACK), alpha: 1 });
-    expect(inked(HIDE.base, 1, "", "awake")).toEqual({ rgb: num(HIDE_TONES[2]), alpha: 1 });
-    expect(inked(HIDE.base, 1, "", "horde")).toEqual({ rgb: num(HIDE_TONES[2]), alpha: 1 });
-    expect(inked(HIDE.top, 1, "", "horde")).toEqual({ rgb: num(HIDE_TONES[4]), alpha: 1 });
+  it("draws monsters and the horde in the violet hide: no red or wood in the horde, paper eyes, no shadow", () => {
+    expect(inked(OUTLINE, 1, "outline", "awake")).toEqual({ rgb: OUTLINE, alpha: 1 });
+    expect(inked(HIDE.base, 1, "hide", "awake")).toEqual({ rgb: HIDE.base, alpha: 1 });
+    expect(inked(RED, 1, "red", "awake")).toEqual({ rgb: RED, alpha: 1 });
+    // The horde's hide is a step lighter, tone for tone.
+    expect(inked(HIDE.darkest, 1, "hide", "horde")?.rgb).toBe(HIDE.shade);
+    expect(inked(HIDE.base, 1, "hide", "horde")?.rgb).toBe(HIDE.light);
     expect(inked(HIDE.base, 0.4, "shadow", "awake")).toBeNull();
-    for (const red of GILL_REDS) {
-      const r = (inked(red, 1, "", "horde") as { rgb: number }).rgb;
-      expect(hide).toContain(r);
-    }
-    expect(inked(EYE, 1, "", "horde")?.rgb).toBe(0xefe3c6);
+    for (const c of [EYE, RED, TOOTH]) expect(inked(c, 1, "eye", "horde")?.rgb).toBe(0xefe3c6);
+    const hide: number[] = Object.values(HIDE);
+    for (const wood of Object.values(CLUB))
+      expect(hide).toContain((inked(wood, 1, "club", "horde") as { rgb: number }).rgb);
+    expect(inked(SAIL, 1, "sail", "horde")?.rgb).toBe(SAIL);
     expect(inked(OUTLINE, 0.4, "shadow", "horde")).toBeNull();
   });
 });

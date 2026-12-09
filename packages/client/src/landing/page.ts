@@ -6,14 +6,14 @@ import { bake } from "../citizen/atlas.ts";
 import type { Look } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import {
+  CLUB,
   EYE,
   type Family,
-  GILL_REDS,
   HIDE,
   type Facing as MFacing,
   type Pose as MPose,
   monsterFrame,
-  OUTLINE,
+  RED,
   TOOTH,
 } from "../lookdev/c-monster.ts";
 import { bakeDrawing, context2d, type Drawing } from "./draw.ts";
@@ -116,8 +116,10 @@ export class Page {
     x: number,
     y: number,
     s = 1,
+    ink: Ink = "awake",
+    build = 0,
   ): void {
-    const b = bakeMonster(family, pose, facing, px);
+    const b = bakeMonster(family, pose, facing, px, ink, build);
     this.sprites.push({
       img: b.canvas,
       x: Math.round(x) - b.ax * s,
@@ -128,30 +130,32 @@ export class Page {
 }
 
 /**
- * The ink a monster is drawn in on the landing (art.md, section 3): its sheet's drawing in the
- * violet hide, or the horde's, the same hide with a light rim along the back, paper eyes and
- * teeth, and no red, so a body in the band reads against the hazed ground (#847). Neither
- * carries the sheet's shadow: the landing casts its own from the bitmap.
+ * The ink a monster is drawn in on the landing (art.md, sections 3 and 6): its sheet's drawing,
+ * or the horde's, the same hide with a light rim along the back, paper eyes and teeth, no red and
+ * no wood, so a body in the band reads against the hazed ground (#847). Neither carries the
+ * sheet's shadow: the landing casts its own from the bitmap.
  */
 export type Ink = "awake" | "horde";
 
 /** The paper of the horde's eyes and teeth. */
 const PAPER = 0xefe3c6;
 const num = (hex: string): number => Number.parseInt(hex.slice(1), 16);
-/** The violet hide, by the sheet's hide tone it stands for. */
-const VIOLET = new Map<number, number>([
-  [HIDE.darkest, num(HIDE_TONES[0])],
-  [HIDE.shade, num(HIDE_TONES[1])],
-  [HIDE.base, num(HIDE_TONES[2])],
-  [HIDE.light, num(HIDE_TONES[3])],
-  [HIDE.top, num(HIDE_TONES[4])],
-  [OUTLINE, num(BLACK)],
-]);
 /** The rim along a horde body's back, and the outline under it. */
 const HORDE_RIM = num(HIDE_TONES[4]);
 const HORDE_OUTLINE = num(BLACK);
-/** What the sheet's gill reds take in the horde: the hide's base. */
-const HORDE_GILL = num(HIDE_TONES[2]);
+/**
+ * The horde's hide, a step lighter than the sheet's, tone for tone, so the band reads as bodies
+ * against the dark haze rather than a dark wall of legs; the club's wood takes the hide too.
+ */
+const HORDE_HIDE = new Map<number, number>([
+  [HIDE.darkest, HIDE.shade],
+  [HIDE.shade, HIDE.base],
+  [HIDE.base, HIDE.light],
+  [HIDE.light, HIDE.top],
+  [CLUB.shade, HIDE.shade],
+  [CLUB.base, HIDE.base],
+  [CLUB.light, HIDE.light],
+]);
 
 const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
 
@@ -163,24 +167,24 @@ export function inked(
   ink: Ink,
 ): { rgb: number; alpha: number } | null {
   if (tag === "shadow") return null;
-  if (ink === "awake") return { rgb: VIOLET.get(rgb) ?? rgb, alpha };
-  if (rgb === EYE || rgb === TOOTH) return { rgb: PAPER, alpha };
-  if (GILL_REDS.includes(rgb)) return { rgb: HORDE_GILL, alpha };
-  return { rgb: VIOLET.get(rgb) ?? rgb, alpha };
+  if (ink !== "horde") return { rgb, alpha };
+  if (rgb === EYE || rgb === RED || rgb === TOOTH) return { rgb: PAPER, alpha };
+  return { rgb: HORDE_HIDE.get(rgb) ?? rgb, alpha };
 }
 
-/** A monster frame painted into a bitmap once, in an ink. */
+/** A monster frame painted into a bitmap once, in an ink and one of its family's builds. */
 export function bakeMonster(
   family: Family,
   pose: MPose,
   facing: MFacing,
   px: number,
   ink: Ink = "awake",
+  build = 0,
 ): { canvas: HTMLCanvasElement; ax: number; ay: number } {
-  const key = `${family}/${pose}/${facing}/${px}/${ink}`;
+  const key = `${family}/${pose}/${facing}/${px}/${ink}/${build}`;
   const hit = monsters.get(key);
   if (hit) return hit;
-  const f = monsterFrame(family, pose, facing, px);
+  const f = monsterFrame(family, pose, facing, px, build);
   if (!f) throw new Error(`no monster frame ${key}`);
   const [x0, y0, x1, y1] = f.box;
   const pad = 2;

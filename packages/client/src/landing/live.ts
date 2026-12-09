@@ -52,6 +52,8 @@ import { type Load, loadOf } from "../citizen/figure.ts";
 import { INK, lookOf } from "../citizen/look.ts";
 import { type Facing, facingsOf, type Pose } from "../citizen/pose.ts";
 import {
+  BUILDS_OF,
+  buildFor,
   type Family,
   familyOf,
   hasFrame,
@@ -140,6 +142,8 @@ const CALLED_TICKS = 6 * TICKS_PER_SECOND;
 const MOST_DEAD = 60;
 /** How far a killed monster's body lies back from its killer, in tiles. */
 const KNOCK_BACK = 0.35;
+/** Ticks a swarm's leader takes to slide between its place and the edge of its resting heap. */
+const EDGE_TICKS = 8;
 /** Numbers on screen at most, and ticks each stands. */
 const MOST_NUMBERS = 24;
 const NUMBER_TICKS = 8;
@@ -223,6 +227,8 @@ interface Body {
   readonly y: number;
   readonly facing: MFacing;
   readonly at: number;
+  /** The build it was drawn in standing, so a pack's leader stays the leader drawing dead. */
+  readonly build: number;
 }
 
 /** A blow's number over what it struck: anchored there, set off by (dx, dy) pixels. */
@@ -375,6 +381,8 @@ export class LiveLanding {
   private strikes = new Map<number, number>();
   private took = new Map<number, number>();
   private prevDrawn = new Map<number, [number, number]>();
+  /** Each swarm leader's share of the way out to its heap's edge, and when it was last eased. */
+  private readonly edges = new Map<number, { w: number; t: number }>();
   readonly stats: LiveStats = {
     renderer: "",
     plateMs: [],
@@ -515,6 +523,9 @@ export class LiveLanding {
     if (prev) {
       const ct = tick - cycle.start;
       const front = ct >= SIGHTING ? frontOf(stand.landing) : null;
+      // The last message's leaders: a leader killed with the rest of its pack is gone from this
+      // one's packs.
+      const leaders = new Set((prev.plate?.packs ?? []).map((pk) => pk.leader));
       for (const a of prev.actors) {
         if (a.kind === ADVENTURER || byId.has(a.id)) continue;
         const lx = a.x - left;
@@ -544,6 +555,7 @@ export class LiveLanding {
           y: by,
           facing: nearestDiagonal(m?.facing ?? "S") as MFacing,
           at: tick,
+          build: buildFor(fam, a.id, leaders.has(a.id)),
         });
       }
     } else {
@@ -1422,7 +1434,9 @@ export class LiveLanding {
         "rest-low",
         "contact",
       ] as const)
-        for (const facing of facingsFor(fam, pose)) this.frames.monster(fam, pose, facing, PX);
+        for (const facing of facingsFor(fam, pose))
+          for (let b = 0; b < BUILDS_OF[fam]; b++)
+            this.frames.monster(fam, pose, facing, PX, "awake", b);
     for (const fam of ["fodder", "hunter", "brute"] as const)
       for (const pose of ["stand", "stalk", "walk0", "walk1", "walk2", "walk3"] as const)
         if (hasFrame(fam, pose, "N"))
@@ -1887,7 +1901,7 @@ export class LiveLanding {
         near: false,
       });
       if (!pose) continue;
-      const s = frames.monster(b.family, pose.pose, b.facing, PX);
+      const s = frames.monster(b.family, pose.pose, b.facing, PX, "awake", b.build);
       const [sx, sy] = toScreen(v, b.x, b.y);
       lying.push({ key: sy, s, x: sx, y: sy });
     }
@@ -1984,16 +1998,74 @@ export class LiveLanding {
       stand.ground.width * stand.ground.height * 4;
   }
 
+  /**
+   * Where each swarm's leader is drawn while its swarm rests: the sim has the leader on the post
+   * in the middle of its spiders, so it is drawn moved out to the edge of the heap, facing out,
+   * and slides back to its own place over a few ticks when it wakes. Only the drawing moves.
+   */
+  private swarmEdges(
+    world: World,
+    f: number,
+  ): Map<number, { x: number; y: number; facing: MFacing }> {
+    const out = new Map<number, { x: number; y: number; facing: MFacing }>();
+    const now = world.tick + f;
+    const byPack = new Map<number, Actor[]>();
+    for (const a of world.actors)
+      if (a.kind !== ADVENTURER && a.pack > 0)
+        byPack.set(a.pack, [...(byPack.get(a.pack) ?? []), a]);
+    const seen = new Set<number>();
+    for (const pk of world.plate?.packs ?? []) {
+      const members = byPack.get(pk.id) ?? [];
+      const leader = members.find((a) => a.id === pk.leader);
+      if (!leader || familyOf((kindOf(world, leader).rank ?? "fodder") as Rank) !== "hunter")
+        continue;
+      const spiders = members.filter(
+        (a) => familyOf((kindOf(world, a).rank ?? "fodder") as Rank) === "fodder",
+      );
+      if (spiders.length < 3) continue;
+      const m = this.mem.get(leader.id);
+      if (!m) continue;
+      seen.add(leader.id);
+      const resting = m.pose === "rest" || m.pose === "rest-up" || m.pose === "rest-low";
+      const was = this.edges.get(leader.id) ?? { w: resting ? 1 : 0, t: now };
+      const dt = Math.max(0, Math.min(EDGE_TICKS, now - was.t));
+      const w = resting
+        ? Math.min(1, was.w + dt / EDGE_TICKS)
+        : Math.max(0, was.w - dt / EDGE_TICKS);
+      this.edges.set(leader.id, { w, t: now });
+      if (w <= 0) continue;
+      const [lx, ly] = this.placeOf(leader, f);
+      const side = pk.id % 2 === 0 ? 1 : -1;
+      const [ex, ey] = swarmEdge(
+        [lx, ly],
+        spiders.map((s) => this.placeOf(s, f)),
+        side,
+      );
+      out.set(leader.id, {
+        x: lx + (ex - lx) * w,
+        y: ly + (ey - ly) * w,
+        facing: w >= 0.5 ? (side > 0 ? "SE" : "SW") : (nearestDiagonal(m.facing) as MFacing),
+      });
+    }
+    for (const id of this.edges.keys()) if (!seen.has(id)) this.edges.delete(id);
+    return out;
+  }
+
   /** Every actor as drawn this frame, its sprite and where. */
   private figures(world: World, f: number, v: View): Drawn[] {
     const stand = this.stand as Stand;
     const side = world.cycle && rampDown(world.cycle, world.tick) ? stand.landing.rampSide : null;
     const out: Drawn[] = [];
+    // Each pack's leader, drawn in the hound's leader build.
+    const leaders = new Set((world.plate?.packs ?? []).map((pk) => pk.leader));
+    const edge = this.swarmEdges(world, f);
     let off = 0;
     for (const a of world.actors) {
       const m = this.mem.get(a.id);
       if (!m) continue;
-      const [x, y, z] = this.placeOf(a, f);
+      const placed = this.placeOf(a, f);
+      const lead = edge.get(a.id);
+      const [x, y, z] = lead ? [lead.x, lead.y, this.zAt(lead.x, lead.y)] : placed;
       const [sx, sy] = toScreen(v, x, y, z);
       if (a.kind === ADVENTURER && (sx < 12 || sx > W - 12 || sy - PX < 0 || sy > H)) off++;
       // How far it moved since the last frame, outside relocations, in tiles.
@@ -2038,8 +2110,10 @@ export class LiveLanding {
         const fam = familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
         const pose = m.pose as Parameters<FramesT["monster"]>[1];
         const lyingPose = pose === "rest" || pose === "rest-up" || pose === "rest-low";
-        const facing = (lyingPose ? nearestDiagonal(m.facing) : m.facing) as MFacing;
-        const s = this.frames.monster(fam, pose, facing, PX);
+        const facing = (lead?.facing ??
+          (lyingPose ? nearestDiagonal(m.facing) : m.facing)) as MFacing;
+        const build = buildFor(fam, a.id, leaders.has(a.id));
+        const s = this.frames.monster(fam, pose, facing, PX, "awake", build);
         out.push({ id: a.id, citizen: false, s, sx, sy, key: sy, lying: false, shade });
       }
     }
@@ -2268,6 +2342,31 @@ function line(p: Painter, x0: number, y0: number, x1: number, y1: number, w: num
 }
 
 /** The facing a pose is drawn in nearest to the one wanted. */
+/**
+ * Where a resting swarm's leader is drawn: on the edge of its spiders' heap, out to the east
+ * (`side` 1) or west (-1) and a little toward the viewer, as far from the heap's middle as its
+ * farthest spider, so it stays within the swarm's footprint. Positions in tiles.
+ */
+export function swarmEdge(
+  leader: readonly [number, number],
+  spiders: readonly (readonly [number, number, ...number[]])[],
+  side: 1 | -1,
+): [number, number] {
+  if (spiders.length === 0) return [leader[0], leader[1]];
+  let cx = 0;
+  let cy = 0;
+  for (const s of spiders) {
+    cx += s[0];
+    cy += s[1];
+  }
+  cx /= spiders.length;
+  cy /= spiders.length;
+  let r = 0;
+  for (const s of spiders) r = Math.max(r, Math.hypot(s[0] - cx, s[1] - cy));
+  // 32 degrees toward the viewer from straight east or west.
+  return [cx + side * Math.cos(0.56) * r, cy + Math.sin(0.56) * r];
+}
+
 export function available(pose: Pose, want: Facing): Facing {
   const list = facingsOf(pose);
   if (list.includes(want)) return want;

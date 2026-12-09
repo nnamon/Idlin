@@ -183,7 +183,8 @@ corrected and stored in the repo as vector path data.
     is no wider than the body and has no contour, it falls to the lower
     right whichever way the body faces, and it is left out of the drawing
     in black;
-  - `bridge`: closes a gap for the ring only (section 6).
+  - `bridge`: closes a gap for a ring grown round the body. The monsters
+    of section 6 have no ring, so none of them carries one.
 - **Anchors.** Headgear sits on a `head` anchor and weapons on a `hand`
   anchor, so one headgear or weapon drawing serves every pose.
 - **One set of shapes a kind.** Every pose of a kind has the same shapes,
@@ -298,8 +299,8 @@ it, violet and darker than the hide's base (the meadow's open ground comes
 out `#472954`, its paths `#662c7a`, its water `#232098`). A plain wash over
 the green came out grey-olive. A light line of `#d6c8ee`, 2.5 px wide, runs
 along its front where it meets the lit ground. The horde's bodies are the hide
-with a rim of its top tone along the back, an outline of `#1c1626`, paper
-eyes and no red. The lookdev scenes keep an opaque black of `#1c1626`
+a step lighter, tone for tone, with a rim of its top tone along the back, an
+outline of `#1c1626`, paper eyes and no red. The lookdev scenes keep an opaque black of `#1c1626`
 ([decision 0071](decisions/0071-black-as-haze.md)).
 
 ### The city
@@ -493,7 +494,7 @@ of value, and a thing changes plane when it wakes.
   mouth and its lettering.
 - **The city stands.** It is at full strength in every phase.
 - **A fight comes forward.** Citizens in their colours, the monsters they
-  have woken in full ink, with their black and their red ring, strokes,
+  have woken, standing with their red eyes open, strokes,
   shots, thrown bodies,
   spilt ink and numbers. On a daytime plate before the horde moves, these
   and the city are the only dark things.
@@ -681,75 +682,124 @@ the list above get drawings on the sheet as they are added.
 ## 6. Monsters
 
 Rank is the first thing a monster's drawing says. The ranks are the
-simulation's: fodder, pack, brute, elite, boss.
+simulation's: fodder, pack, brute, elite, boss. Each rank below boss is its
+own animal, picked on #848 from the mockups for #847, and none is another
+drawn at a different size.
 
-| Rank   | Height against a citizen | Line             | Tone                                    | Other                                                                            |
-| ------ | ------------------------ | ---------------- | --------------------------------------- | -------------------------------------------------------------------------------- |
-| Fodder | a half or less           | contour only     | one grey wash                           | drawn as a swarm: overlapping bodies share one outline, with many heads and legs |
-| Pack   | about the same           | contour and form | wash and open hatching                  | each drawn singly, from three builds on its sheet that differ in outline         |
-| Brute  | one and a half           | contour and form | close hatching, one area of spot black  | at least twice a citizen's width at the shoulder, standing on legs (see below)   |
-| Elite  | one and a half to two    | contour and form | crossed hatching, spot black, an accent | one feature no lesser monster of its kind has: a crest, a banner, a broken horn  |
-| Boss   | three or more            | heavy contour    | crossed hatching and large spot black   | its level lettered beside it; a solid ground shadow; stands on 2 tiles or more   |
+| Rank   | Drawing                | Height on a landing (citizen 40 px)                 | Other                                                                                |
+| ------ | ---------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| Fodder | a one-eyed spider      | 20 px at most                                       | drawn as a swarm of 10 to 50, overlapping; the eye is what a viewer counts           |
+| Pack   | a big-skulled hound    | about a citizen at the head, the ears a little over | three builds that differ in outline; a leader a head taller with a notched ridge     |
+| Brute  | an upright horned hulk | 60 px to the skull, the horns curving up from it    | at least twice a citizen's width at the shoulder, a club in one hand                 |
+| Elite  | the hound's elite      | 60 to 80 px                                         | its own drawing, heavier in the skull and shoulder, with the sail (An elite's crest) |
+| Boss   | not drawn yet          | three or more citizens                              | its level lettered beside it; a solid ground shadow; stands on 2 tiles or more       |
 
-- **One manner at landing size.** Every kind is drawn from its model sheet
-  (section 2), and under 100 px tall in one manner: flat greys in one
-  closed contour, with spot black on the legs, the mane and the forearm,
-  and shade as a second flat shape. The contour's width goes by the body's
-  height (section 2): 2 px up to 60 px, which on a landing is fodder, a
-  pack monster and a brute, and up to 2.5 px on an elite 80 px tall. The
-  hatching in the table is drawn at 100 px and over only.
-- An elite is on its kind's sheet. Its crest is a part built on each pose's
-  own back, so its foot follows the spine in every pose and it has its own
-  line where it meets the back.
+The drawings are built in `lookdev/c-monster.ts` and baked for the live
+landing by `landing/frames.ts` and `landing/page.ts`. The monster sheet is
+in the viewer at `?landing=monsters` and the pages after it: every family
+standing in eight facings, every drawing the live viewer uses, the groups,
+the horde's ink and the silhouette row.
 
-- Each kind passes the silhouette test: filled solid black at 12 px tall, it
-  can be told from every other kind and from a citizen. A brute and an
-  elite can also be told from a den, a crag, a scrap heap and a standing
-  stone.
-- Monsters are drawn in the same manner as each other and as the citizens:
-  side or three-quarter view, facing what they are after. No kind is drawn
-  front-on like a mascot.
-- Washes are greys and earths. The colour on a monster is the red of its
-  ring and eyes (section 3), and one accent on an elite or boss.
-- A monster's drawing shows its intent: stalking is low with the head down,
-  winding up is a coil away from the target, fleeing is stretched out.
-- A wounded monster loses ink, so a nearly dead one is visibly lighter. No
-  ring or bar is needed for that. From 100 px its hatching thins and breaks
-  as its hitpoints go. Under 100 px it has no hatching, so it loses whole
-  parts: its shade shape under two thirds of its hitpoints, and its spot
-  black, which is then drawn in its grey, under a third. Its contour and
-  its ring do not thin.
+- **One manner at every size.** Flat hide in the violet ramp of section 3,
+  three tones a material lit from the west: shade `#433452`, base
+  `#5c4872`, lit `#8a72a6`. The darkest, `#2a2036`, is the spot black, and
+  `#b7a2cf` is the lit edge of a top plane only. Each body has one dark
+  contour (`#1c1626`) round it, 2 px on a landing, and a 1 px inner line
+  where a near limb crosses the body. The spider's legs are the one
+  exception: on a landing each is a bare 2 px stroke, the near legs in the
+  base and the far ones in the shade, left out of the contour, because a
+  contour round every leg of a swarm turns it into one dark mass. A body is lit as one shape: its
+  torso, neck and haunch share one lit edge, so no seam shows between them.
+  There is no hatching, no grey wash and no second, paler manner.
+- **Colour is the hide and four things more:** the eyes, teeth in paper
+  (`#efe3c6`) in a dark mouth (`#2a1220`), the brute's club in wood
+  (`#3e2c22`, `#5e4230`, `#7e5a40`), and the elite's sail (`#9c3b22`). There
+  are no gill flaps, no ring round a body, and no wounds drawn on it.
+- **Eyes are red `#e0142d` inside a pale rim**, `#fbf6ee`, 1 px round the
+  red at landing size. They are set on whole pixels there, so the red never
+  blurs into the rim: a hound's, brute's and elite's eye is 4 px across with
+  2 px of red, and the spider's is 5 px across with 3 px of red, its pale
+  disc the rim. Nothing else on a monster is as pale but its teeth. Every
+  awake drawing turned toward the viewer shows its eyes, which is what lets
+  a viewer find a monster from across the map, on meadow and on sand. The
+  eyes are the only red on a monster.
+- Each kind passes the silhouette test: filled solid black at 12 px tall,
+  the spider, the hound, the brute and the elite can be told from each
+  other, from a citizen, and from a den, a crag, a scrap heap and a
+  standing stone. `lookdev/c-monster.test.ts` checks this facing east and
+  south-east, and `?landing=monsters-black` shows the row on meadow and on
+  sand.
+- Monsters are drawn side-on or three-quarter, facing what they are after.
+  Straight north is drawn turned 41 degrees toward north-east and straight
+  south 41 degrees toward south-west, the two diagonals that lie flattest
+  in this projection. No face is drawn front-on like a mascot, and no
+  hound's body runs up the screen like a post.
+- A monster's drawing shows its intent: stalking is low with the head
+  forward, winding up is a coil away from the target, and contact is the
+  whole body thrown at it.
+- Rank sets the size and build sets the outline. There is no random scale.
+
+### The four animals
+
+- **The spider** has a round body 10 to 12 px across and one big eye that
+  fills most of its front. Six jointed legs show, spread wider than the
+  body. Awake, its body is in base, lit and top and its legs in base and
+  shade, so a swarm reads as violet bodies and eyes. Asleep, its eye is shut, a
+  pale lid with no red, its legs tuck in, and body and legs take lit and
+  top, so a swarm at rest is one pale shape. Waking reads as the eyes
+  opening.
+  Dead, it lies on its back with its legs curled up. It has two walk
+  drawings.
+- **The hound** carries its head forward and low, the skull as big as its
+  chest, with an open jaw, a row of paper teeth, pointed ears, two eyes and
+  a tail. Its legs carry the spot black. Its three builds are lean (a
+  narrow chest on longer legs), heavy in the shoulder (a deep chest, a
+  bigger skull, a small rump), and long in the back (chest and rump far
+  apart, low, with a long tail). The leader is the heavy build a head
+  taller, with a notched ridge down its back. A pack's bodies take their
+  builds by id, and the pack's leader takes the leader's drawing.
+- **The brute** stands on two legs mid-stride, one foot forward, with ground
+  and its own shadow between them. It is widest at the shoulder, twice a
+  citizen across or more. Horns curve up and out from the skull, and the
+  head hangs forward of the shoulders on a thick neck, below their line,
+  the spine leaning 29 degrees standing. Its wide lower jaw is open, with
+  five paper teeth round its rim, each 2 by 4 px on a landing and set on
+  whole pixels like the eyes. Its arms reach its knees, and its right hand
+  holds a club resting on the ground. Its black is on top, on the shoulders
+  and forearms. Seen from behind it turns its head a little to the side the
+  viewer sees, so the face shows past the shoulders. At rest it sits
+  hunched with the club stood upright in its hand (rest and rest-up) or
+  slumped with the club laid beside it (rest-low), the head out where the
+  eyes and teeth show.
+- **The elite** is the hound's elite, drawn on its own: heavier in the skull
+  and the shoulder, standing half again a hound's height, with the sail.
 
 ### At rest, alert and awake
 
-A monster's ink says how awake it is. This is what lets a map of 600
+A monster's drawing says how awake it is. This is what lets a map of 600
 monsters show where the fights are (section 4).
 
-| State   | When                                                             | Line     | Fill                         | Black                 | Red                                                                                                                    |
-| ------- | ---------------------------------------------------------------- | -------- | ---------------------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------- |
-| At rest | no citizen within 15 tiles                                       | 45% ink  | its wash at half strength    | none, and no hatching | none                                                                                                                   |
-| Alert   | a citizen within 15 tiles; heads have turned                     | 70% ink  | its wash, with open hatching | none                  | the eyes                                                                                                               |
-| Awake   | stalking, fighting, or struck in the last two seconds; the horde | full ink | its rank's wash and hatching | its rank's spot black | the eyes on every body; the ring at full strength round each body drawn singly, and one round a swarm's shared outline |
+| State   | When                                                             | Drawing                                 | Eyes             |
+| ------- | ---------------------------------------------------------------- | --------------------------------------- | ---------------- |
+| At rest | no citizen within 15 tiles                                       | lying, in one of the four diagonals     | shut (none show) |
+| Alert   | a citizen within 15 tiles; heads have turned                     | lying with the head up                  | open             |
+| Awake   | stalking, fighting, or struck in the last two seconds; the horde | standing, walking, stalking or striking | open             |
 
 The distances follow [slice.md](slice.md)'s wake, 9 tiles (section 1):
 alert within 15 tiles and stalking within 9.
 
-- The three states are three poses in three inks: lying at rest, head up
-  when alert, standing when awake. Each is the same manner of drawing,
-  with its contour at the width its height gives it (section 2). There is
-  no second, paler manner for a monster at rest. Hatching in the table is
-  drawn at 100 px and over only.
-
-- A swarm at rest is one pale shape: one shared outline, one wash, heads as
-  dots. It keeps to its post, three tiles across, with its bodies
-  overlapped by a third to a half.
+- The three states are three poses in one manner. A resting spider is
+  drawn pale with its eye shut; every other body keeps its hide.
+- A swarm at rest is one pale shape: its spiders heaped, each lying its own
+  way, overlapped by a third to a half. It keeps to its post, three tiles
+  across. The sim keeps a swarm's leader on the post in the middle of its
+  spiders; while the swarm rests the leader is drawn at the heap's edge,
+  to the east or west and a little toward the viewer, facing out, and it
+  slides back to its own place over 8 ticks as it wakes.
 - One of every pack at rest is its sentinel, drawn alert, so each pack
-  shows one darker head with red eyes.
-- **Waking is three drawings.** Rest, alert and awake are the sheet's lying,
-  head-up and standing drawings (#551), each in its own ink. A monster's ink
-  is one of those three values and never between, and each change is a new
-  drawing on a tick (section 9). Its ring is whole from the tick it is
-  awake.
+  shows one raised head with red eyes. A swarm has no sentinel up.
+- **Waking is three drawings**, and each change is a new drawing on a tick
+  (section 9). A monster's drawing is one of the three and never between.
 - Every monster holds its alert drawing for at least 2 ticks between rest
   and awake, in both directions, the sentinel included. None goes from
   lying to standing, or back, in one drawing.
@@ -760,95 +810,61 @@ alert within 15 tiles and stalking within 9.
   last, and the sentinel stops at its alert drawing, as it is drawn at
   rest. A pack can gain and lose its quarry several times in ten seconds
   (pack 9 did nine times between ticks 2054 and 2160 on seed 1), and
-  without the hold its ring would blink.
-- At rest the sentinel turns its head once every 4 to 8 seconds, by its id,
-  and nothing else in the pack moves. A swarm's heap is one held drawing,
-  and its bodies leave it two a tick as it wakes.
-- The ring is its own path on the sheet. The body's shapes and its `bridge`
-  shapes are grown in red, then in paper, then the body is laid over them,
-  which leaves 2 px of red with 1 px of paper inside it. No wash shows in a
-  gap in the body under 6 px. Between a hound's legs, which are spot black,
-  a `bridge` fills the gap with paper, so the ring never goes into it. A
-  brute's legs are wash, and its `bridge` covers only where they overlap or
-  touch, so in a gap between them the red from each side meets and closes
-  it. A `bridge` covers a gap under 6 px and nothing else. It stays inside
-  the body's shapes and the gap between them, because the paper laid over
-  it shows as a pale patch on any wash. It is the one line on a monster that is not ink, and
-  it adds to a body whose contour already carries it (section 2). It holds still. It is drawn with its body,
-  so a nearer body covers the ring of the one behind it and a citizen
-  standing in front covers both. It stays on the hit drawing. In a kill it
-  is cut with the contour on the drawing after the hold, and it is gone on
-  the drawing where the pieces have fallen (section 10). Nothing red is left on the
-  ground. A body lying dead keeps its outline and its
-  wash. It has no ring and no red eyes.
-- **The ring on a swarm** is grown the same way from the heap's own shapes
-  on its sheet: 2 px of red with 1 px of paper inside, round the shared
-  outline and following every head and leg of it. It takes in nothing
-  that is not the swarm, a citizen standing in it included. A swarm that
-  has split into two shapes has two rings.
-- A leader is a head taller than its pack and has a notched ridge down its
-  back in ink, a part on its kind's sheet. It carries no colour but its
-  ring. The red-brown accent is an elite's alone.
+  without the hold its bodies would blink between drawings.
+- At rest nothing in a pack moves. A swarm's heap is
+  one held drawing, and its bodies leave it as it wakes.
+- A body lying dead keeps its outline and its hide, and shows no eyes.
 - The horde's monsters, scouts included, are awake from the moment they
-  appear. They are drawn in the horde's ink (section 3) and take no ring.
+  appear. They are the same three animals drawn in the horde's ink
+  (section 3): the hide a step lighter, with a rim of its top tone along the
+  back, paper eyes and teeth, the club in hide tones, and no red, so the
+  band reads as bodies against the haze rather than a dark wall of legs.
 
 ### Brutes and places
 
-A brute and a den are both grey shapes a few tiles wide, and a brute drawn
-as a slab with a dark cap is read as a den or a standing stone. These keep
-them apart.
+A brute and a den are both shapes a few tiles wide, and a brute drawn as a
+slab with a dark cap is read as a den or a standing stone. These keep them
+apart.
 
-- **A brute stands on legs.** Ground and its own shadow show under its
-  belly, between forelimbs that reach the ground. A den, a crag and a heap
-  sit on the ground with nothing under them.
+- **A brute stands on legs.** Ground and its own shadow show between its
+  feet and under its hips. A den, a crag and a heap sit on the ground with
+  nothing under them.
 - **It is widest at the shoulder** and narrower at the feet. A mound is
   widest at its foot.
-- **It is taller than it is wide**, or as tall. A den is no taller than
-  two thirds of its width.
-- **Its head is carried forward of its body**, low, with a jaw and two eyes
-  that show against the ground. It is never drawn square-on, and its spine
-  leans 15 degrees or more.
-- **Its black is on top**: the mane and the forearms. It has no round or
-  arched black shape inside its outline. An arch of black with eyes in it
-  is a den's mouth and nothing else.
-- **It has company.** A brute leads a pack or has fodder at its feet, and
-  they lie round what it guards. A den has a letter and a level under its
-  mouth (section 11), an earth wash and growth on top. A brute has grey
-  and nothing lettered.
-- **No part of it is a slab.** Its forelimbs are longer than its hind legs
-  and it walks on its knuckles. A forelimb bends at the elbow and narrows
-  from the shoulder to the wrist by half, with the fist wider again. Its
-  underside is not a flat line: the belly is a fifth of its height off the
-  ground between the limbs, and what is behind it shows through the gap.
-- **It rears to strike.** Winding up, its hind legs stay planted, its spine
-  tips back by 50 degrees or more from where it stands, which takes it past
-  upright, and both forelimbs come up over its head, bent, with paper
-  between them and between each and the head. One limb held straight up
-  beside the body is read as a standing stone.
-- **Its teeth are a row** of four to six along an open lower jaw, in paper.
-  Two tusks standing up from a flat face are read as the corners of a
-  block.
-- **It is never square.** Standing, one forelimb is off the ground or it is
-  turned in mid-stride. In the horde it is drawn in the horde's black
-  (section 3).
+- **It is taller than it is wide.** A den is no taller than two thirds of
+  its width.
+- **Its head is carried forward of its shoulders**, low, with an open jaw
+  and two eyes that show against the ground. It is never drawn square-on,
+  and its spine leans 15 degrees or more.
+- **Its black is on top**: the shoulders and the forearms. It has no round
+  or arched black shape inside its outline. An arch of black with eyes in
+  it is a den's mouth and nothing else.
+- **It has company.** A brute leads a pack, and they lie round what it
+  guards. A den has a letter and a level under its mouth (section 11), an
+  earth wash and growth on top. A brute is violet and nothing lettered.
+- **It raises the club to strike.** Winding up, its feet stay planted, its
+  spine tips back past upright, and it holds the club overhead in both
+  hands. On contact the club comes down to the ground ahead of it, the body
+  bent over it.
+- **Its teeth are a row** of five round an open lower jaw, in paper. Two
+  tusks standing up from a flat face are read as the corners of a block.
+- **It is never square.** Standing, it is mid-stride with one foot forward.
+  In the horde it is drawn in the horde's ink (section 3).
 
 ### An elite's crest
 
 A crest drawn as a row of separate points in red-brown is read as a row of
 flames. Flames on this plate are the lamps' and the firepot's.
 
-- **It is one shape:** a sail down the spine to the hips, from the skull
-  or, on a kind with a mane, from behind the mane, tallest over the
-  shoulder at a quarter of the body's height, and two and a half times as
-  long as it is tall or longer.
-- Its torn top edge is drawn on the sheet with three to five notches cut
-  no deeper than a third of the sail. It is raked back 25 degrees from the
-  head. Nothing on it points straight up.
-- It is a flat red-brown wash (`#9c3b22`) inside an ink contour, with four
-  to six ribs in ink running from the spine to the edge. A rib is 2 px wide
-  under 100 px, as a form line on a sheet is (section 2), and form weight
-  from there. It has no highlight, and it does not flicker or change shape
-  while the elite stands.
+- **It is one shape:** a sail down the spine to the hips from behind the
+  skull, tallest over the shoulder at about a third of the body's height,
+  and two and a half times as long as it is tall or longer.
+- Its torn top edge has three notches cut no deeper than a third of the
+  sail. It is raked back 25 degrees from the head. Nothing on it points
+  straight up.
+- It is a flat red-brown (`#9c3b22`) inside the body's contour, with five
+  ribs in ink running from the spine to the edge. It has no highlight, and
+  it does not flicker or change shape while the elite stands.
 - A banner or a broken horn, where a kind has one in its place, is likewise
   one shape and joined to the body's outline.
 
@@ -856,32 +872,27 @@ flames. Flames on this plate are the lamps' and the firepot's.
 
 A landing is full of monsters, and they are in groups.
 
-- **Fodder is a swarm** of 10 to 50, drawn as one crawling shape wider than
-  the citizen it is after. It flows round what is in its way and closes as
-  one mass.
+- **Fodder is a swarm** of 10 to 50, drawn as one crawling heap wider than
+  the citizen it is after. Each spider is drawn whole, far to near, with
+  every eye that faces the viewer left showing.
 - **Pack monsters come in packs** of three to six with a leader a head
-  taller than the rest. A brute has fodder round its feet. A den's elite has
-  its pack at the mouth.
+  taller than the rest. A den's elite has its pack at the mouth.
 - **Two packs never touch.** A pack at rest keeps within 2 tiles of its
   post, and a citizen's height of open ground, three tiles, lies between
   one pack at rest and the next ([slice.md](slice.md), section 1, Posts).
 - **No two bodies of a pack are one drawing at one offset.** Each differs
-  from the others in build or pose, and the gaps between them differ. The
-  sheet's three builds differ in outline. Rank sets the size, with zero
-  random scale and 0 px of random travel at a resting foot. No body of
-  pack rank or above overlaps another of its pack by more than a third,
-  and no body stands on another. The live viewer draws resting and alert
-  hounds, brutes and elites from their sheets. It still uses the legacy
-  beasts for movement and combat. Resting pairs can still overlap (#492, #537).
+  from the others in build or pose, and the gaps between them differ. No
+  body of pack rank or above overlaps another of its pack by more than a
+  third, and no body stands on another.
 - **Every pocket has its pack** (section 8), and more packs walk the ground
   between pockets. On a landing with everyone out, a viewer sees monsters
   on every side of the city before seeing any single one.
 - **A monster looks like a threat.** One that is not fighting is doing
-  something a viewer reads as intent: a pack asleep in a heap with one
-  awake, a pack pacing its ground or gnawing at a kill, a swarm heaped at
-  its post. When a citizen comes within 15 tiles, heads turn to it.
-  Within 9 the pack is stalking: low, facing it, closing. No monster
-  stands idle facing nothing, and no two of a pack share a pose.
+  something a viewer reads as intent: a pack asleep with one head up, a
+  pack pacing its ground, a swarm heaped at its post. When a citizen comes
+  within 15 tiles, heads turn to it. Within 9 the pack is stalking: low,
+  facing it, closing. No monster stands idle facing nothing, and no two of
+  a pack share a pose.
 
 ### The raider rig
 
@@ -2268,10 +2279,9 @@ in the drawings section 5 lists, drawn from `lookdev/citizen-sheet.ts` and
 request. Its blows, walk, limp and hurt drawings were redrawn on #613, and
 the look pass on that pull request decides them. The citizen it replaced, with a cloak and four hats, was
 signed on #557, #578 and #590, and that signing does not carry over. The
-monsters were checked on #583, the same day, at 240 px and at landing size,
-in colour and in black and in rest, alert and awake ink, drawn from
-`lookdev/monster-sheet.ts`. The places, trees and rocks were checked on #580,
-5 December 2026, the same way, drawn from `lookdev/place-sheet.ts` at full
+monsters were redrawn on #854 as four animals (section 6), and the signing
+of the engraved plate's monsters on #583 does not carry over. The places, trees and rocks were checked on #580,
+5 December 2026, at 240 px and at landing size, in colour and in black, drawn from `lookdev/place-sheet.ts` at full
 ink. A place at rest is not signed yet (#582). The live deck and landing draw
 citizens from their sheet, including the heads aboard and the figures redrawn
 over cover. The live figures use registered fills. The world supplies the
@@ -2288,16 +2298,10 @@ weapon slot draws the family's starting weapon.
 | The four crests, at both helm steps           | not signed (#612) | not signed (#612)       | Redrawn on #612.                                                                                                                                                                                  |
 | Aboard: head, headgear and collar             | not signed (#612) | not signed (#612)       | Redrawn on #612, at all three head steps.                                                                                                                                                         |
 | Citizen at deck size, 96 to 120 px            | not signed (#612) | not signed (#612)       | Redrawn on #612, with the brow and mouth on the helmed face and the mark on the shield or the surcoat.                                                                                            |
-| Hound: lying, head up, stand, stalk           | signed            | signed                  | A dog at 25 px in all three inks. Lying is one low shape with the head down, and stalk is low and long.                                                                                           |
-| Hound: lunge                                  | signed            | signed                  | Forelegs together reaching and hind legs together trailing, with paper in the open jaw.                                                                                                           |
-| Hound: the four walk drawings, hit            | signed            | signed                  | Diagonal pairs. On hit the head is thrown up and back and one foreleg is off the ground.                                                                                                          |
-| Hound: three builds, the leader               | signed            | signed                  | At 25 px in black the tail tells the builds apart in every pose. The ridge's teeth show in black on a leader a head taller.                                                                       |
-| Brute: lying, head up, stand                  | signed            | signed                  | Belly off the ground, the forearm in black, a row of teeth. Lying is a wedge with the shoulders high, and it holds in rest ink.                                                                   |
-| Brute: rear, the blow's contact               | signed            | signed                  | The spine is tipped back past upright, with both arms bent over the head and paper round each. On contact both fists are on the ground ahead of the head.                                         |
-| Brute: the four walk drawings, hit            | signed            | signed                  | A knuckle walk. On hit the body is thrown back onto one foot.                                                                                                                                     |
-| Mite: two walk drawings, three builds         | signed            | signed                  | A beetle at 21 px, with its shell in black when awake.                                                                                                                                            |
-| Swarm heap of nine                            | signed            | signed, as a heap       | One ring round the shared outline, and the citizen inside can be found. Its inside is not held to 2 px (item 14).                                                                                 |
-| Elites: the crest on hound and brute          | signed            | signed, at 60 and 80 px | One ribbed sail in red-brown that follows the back in every pose. At 80 px the brute elite is past the size the 2 px rule covers.                                                                 |
+| Spider: every drawing, the swarm              | not signed (#854) | not signed (#854)       | Redrawn on #854 to section 6; the look pass on its pull request decides. Drawn from `lookdev/c-monster.ts` on the `?landing=monsters` pages.                                                      |
+| Hound: every drawing, three builds, leader    | not signed (#854) | not signed (#854)       | Redrawn on #854.                                                                                                                                                                                  |
+| Brute: every drawing                          | not signed (#854) | not signed (#854)       | Redrawn on #854, upright with a club.                                                                                                                                                             |
+| Elite: every drawing, the sail                | not signed (#854) | not signed, 60 to 80 px | Redrawn on #854 as the hound's elite.                                                                                                                                                             |
 | The kill's cut points                         | signed, as marks  | not drawn at this size  | Two cuts on a hound and three on a brute, each across the trunk, in every pose.                                                                                                                   |
 | Dens, three builds                            | signed            | signed                  | Barrow, saddle and cliff differ in black. The mouth and its three pairs of eyes read on the earth wash, and stones, growth and the mouth break the foot.                                          |
 | Piles, five builds                            | signed            | signed                  | A wheel, a crate, a pipe and a bent plate on rubble, each named at 60 px wide.                                                                                                                    |

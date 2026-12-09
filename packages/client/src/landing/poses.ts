@@ -189,7 +189,9 @@ export function monsterPose(m: MonsterTick): { pose: MPose; row: MonsterRow } | 
       return { pose: "stalk", row: "stalk" };
     return { pose: "stand", row: "stand" };
   }
-  if (m.wake === 1 || m.sentinel) return { pose: "rest-up", row: "rest-up" };
+  // A swarm keeps no sentinel up: at rest every eye is shut, so the swarm reads as one pale shape.
+  if (m.wake === 1 || (m.sentinel && m.family !== "fodder"))
+    return { pose: "rest-up", row: "rest-up" };
   return { pose: m.id % 2 === 0 ? "rest" : "rest-low", row: "rest" };
 }
 

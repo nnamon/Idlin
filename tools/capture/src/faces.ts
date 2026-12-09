@@ -33,7 +33,7 @@ import { readFont } from "./font.ts";
 
 /**
  * Tags at 20 and 24 px, numbers at 20, 24, 32 and 48 (tagSize and NUMBER in lookdev/stage.ts),
- * and the monster sheet's smaller labels at 14, 18 and 22 (c-monster-pages.ts).
+ * and smaller labels at 14, 18 and 22.
  */
 const SIZES = [14, 18, 20, 22, 24, 32, 48];
 const FACES: Face[] = ["roman", "italic", "sc"];

@@ -210,36 +210,6 @@ export const PLANS: Readonly<Record<string, Plan>> = {
       "brutes-water-x3": [10, 840, 750, 820, 300, 3],
     },
   },
-  // The C monster sheet (#752): thirty pages, close stands, turnarounds, the blow, every frame
-  // at landing scale, shut and open gills, the groups at rest, silhouettes, death, and stand and
-  // hit at half close scale. The crops are the elite's four rest frames at landing scale and the
-  // 12 px silhouettes, at four times, the brute's and the elite's contact and hit rows at
-  // deck and landing scale, the brute's landing-scale contact row and its stand, stalk and walk
-  // beside the elite in colour and flat, and the swarm's heap at landing scale.
-  "c-monsters": {
-    stills: Array.from({ length: 30 }, (_, i) => i + 0.5),
-    burst: 0.5,
-    clip: [0, 30, 2],
-    crops: {
-      "elite-rest-x4": [18, 1480, 770, 360, 220, 4],
-      "hunter-rests-x4": [16, 1240, 130, 400, 280, 4],
-      "hunter-gills-x4": [16, 260, 130, 730, 85, 4],
-      "elite-gills-x4": [18, 260, 125, 740, 100, 4],
-      "brute-windup-x4": [17, 420, 695, 490, 125, 4],
-      "elite-windup-x4": [18, 420, 600, 490, 130, 4],
-      "brute-blow-deck-x2": [14, 270, 285, 1540, 250, 2],
-      "elite-blow-deck-x2": [14, 270, 725, 1540, 270, 2],
-      "brute-blow-x3": [17, 260, 830, 740, 175, 3],
-      "elite-blow-x3": [18, 260, 730, 740, 185, 3],
-      "silhouettes-a-x4": [21, 105, 570, 660, 60, 4],
-      "silhouettes-b-x4": [21, 765, 570, 1100, 60, 4],
-      "silhouettes-unlabelled-x4": [21, 105, 850, 1320, 95, 4],
-      "fodder-landing-x4": [27, 60, 175, 420, 60, 4],
-      "brute-contact-landing-x4": [17, 260, 830, 740, 80, 4],
-      "brute-landing-x3": [25, 680, 740, 700, 300, 3],
-      "swarm-x4": [20, 60, 250, 230, 80, 4],
-    },
-  },
 };
 
 export const LOOKDEV_SCENES = Object.keys(PLANS);

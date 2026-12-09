@@ -139,12 +139,19 @@ export class Frames {
     });
   }
 
-  /** A monster frame for a citizen `px` tall. */
-  monster(family: Family, pose: MPose, facing: MFacing, px: number, ink: Ink = "awake"): Sprite {
-    const key = `m/${family}/${pose}/${facing}/${px}/${ink}`;
+  /** A monster frame for a citizen `px` tall, in an ink and one of its family's builds. */
+  monster(
+    family: Family,
+    pose: MPose,
+    facing: MFacing,
+    px: number,
+    ink: Ink = "awake",
+    build = 0,
+  ): Sprite {
+    const key = `m/${family}/${pose}/${facing}/${px}/${ink}/${build}`;
     const hit = this.live(key);
     if (hit) return hit;
-    const b = bakeMonster(family, pose, facing, px, ink);
+    const b = bakeMonster(family, pose, facing, px, ink, build);
     return this.put(key, this.things, b.canvas, {
       ax: b.ax,
       ay: b.ay,
