@@ -213,13 +213,22 @@ export const PLANS: Readonly<Record<string, Plan>> = {
   // The C monster sheet (#752): twenty-four pages, close stands, turnarounds, the blow, every
   // frame at landing scale, shut and open gills, the groups at rest, silhouettes and death. The
   // crops are the elite's four rest frames at landing scale and the 12 px silhouettes, at four
-  // times.
+  // times, and the brute's and the elite's contact and hit rows at deck and landing scale.
   "c-monsters": {
     stills: Array.from({ length: 24 }, (_, i) => i + 0.5),
     burst: 0.5,
     clip: [0, 24, 2],
     crops: {
       "elite-rest-x4": [18, 1480, 770, 360, 220, 4],
+      "hunter-rests-x4": [16, 1240, 130, 400, 280, 4],
+      "hunter-gills-x4": [16, 260, 130, 730, 85, 4],
+      "elite-gills-x4": [18, 260, 125, 740, 100, 4],
+      "brute-windup-x4": [17, 420, 695, 490, 125, 4],
+      "elite-windup-x4": [18, 420, 600, 490, 130, 4],
+      "brute-blow-deck-x2": [14, 270, 285, 1540, 250, 2],
+      "elite-blow-deck-x2": [14, 270, 725, 1540, 270, 2],
+      "brute-blow-x3": [17, 260, 830, 740, 175, 3],
+      "elite-blow-x3": [18, 260, 730, 740, 185, 3],
       "silhouettes-a-x4": [21, 120, 730, 860, 60, 4],
       "silhouettes-b-x4": [21, 980, 730, 860, 60, 4],
     },

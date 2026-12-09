@@ -134,7 +134,7 @@ type Ramp = readonly [number, number, number];
 const TORSO: Ramp = [HIDE.shade, HIDE.base, HIDE.light];
 const HEAD: Ramp = [HIDE.shade, HIDE.base, HIDE.light];
 const LIMB: Ramp = [HIDE.darkest, HIDE.shade, HIDE.light];
-const PLATE: Ramp = [HIDE.base, HIDE.light, HIDE.top];
+const PLATE: Ramp = [HIDE.shade, HIDE.base, HIDE.light];
 
 // ---------------------------------------------------------------------------
 // Vectors and the projection
@@ -232,8 +232,13 @@ interface Build {
   readonly eye: number;
   readonly fore: Limb;
   readonly hind: Limb;
-  /** Open gill cover: length and height. */
+  /** The gill cover's length and height, which the shut cover is drawn from. */
   readonly gill: readonly [number, number];
+  /**
+   * The open cover's length and height: long enough to stand out past the shoulders from
+   * behind, and the elite's still the largest.
+   */
+  readonly openGill: readonly [number, number];
   /** Plate heights, shoulder to hip. */
   readonly plates: readonly number[];
   /** Tail radii from root to tip, and its segment length. */
@@ -343,6 +348,7 @@ const ELITE: Build = {
     hock: 38,
   },
   gill: [66, 62],
+  openGill: [73, 68],
   plates: [44, 40, 34, 28, 22, 16],
   tail: [24, 16, 9, 3],
   tailSeg: 58,
@@ -376,6 +382,7 @@ const BRUTE: Build = {
   },
   hind: { ...ELITE.hind, socket: v(-110, 46, 120), foot: v(-104, 52, 0), upper: 64, lower: 54 },
   gill: [52, 48],
+  openGill: [71, 65],
   plates: [],
   tail: [],
   tailSeg: 0,
@@ -421,6 +428,7 @@ const HUNTER: Build = {
     hock: 30,
   },
   gill: [46, 42],
+  openGill: [51, 46],
   plates: [],
   tail: [],
   tailSeg: 0,
@@ -465,6 +473,7 @@ const FODDER: Build = {
     hock: 10,
   },
   gill: [24, 22],
+  openGill: [34, 31],
   plates: [],
   tail: [],
   tailSeg: 0,
@@ -544,6 +553,12 @@ interface FootSpec {
   readonly folded?: boolean;
   /** Which way a foreleg's elbow bends, in the torso's frame, instead of back. */
   readonly elbow?: V3;
+  /**
+   * Lying out on the ground (a sprawl): where the foot lies, forward of the socket and out
+   * to the side, in the body's frame. `out` is towards the side the body turns to the
+   * viewer, whichever leg it is, so both hind legs can lie out to one side.
+   */
+  readonly lie?: { readonly dx: number; readonly out: number };
 }
 
 interface PoseSpec {
@@ -556,8 +571,23 @@ interface PoseSpec {
   /** Head pitch relative to the neck, radians. */
   readonly head: number;
   readonly jaw: number;
-  /** Head turned to the left about the neck, radians. */
+  /** Head turned to the left about the neck, radians; on a curled body, towards the curl. */
   readonly turn?: number;
+  /** The first forefoot is the one on the viewer's side rather than the left. */
+  readonly foreNear?: boolean;
+  /** The turn goes towards the viewer's side rather than to the left. */
+  readonly turnOut?: boolean;
+  /** Facing N, how far the open gill covers tip up about their hinges, radians. */
+  readonly gillsUp?: number;
+  /**
+   * Curled: the spine bent round in the ground plane by this many radians from rump to
+   * chest, towards the side that faces the viewer, so the head comes round in front.
+   */
+  readonly curl?: number;
+  /** On a curled body, the head turned back to look along the facing. */
+  readonly headAlong?: boolean;
+  /** The tail's turn at each joint towards the curl, radians, so it wraps round to the nose. */
+  readonly tailWrap?: number;
   readonly fore: readonly [FootSpec, FootSpec];
   readonly hind: readonly [FootSpec, FootSpec];
   readonly gills: Gills;
@@ -576,6 +606,20 @@ const craniumMid = (b: Build): V3 => v(b.skull.x + b.skull.len * 0.3, 0, b.skull
 
 /** Where the head's centre sits when it lies on the forefeet. */
 const headRestZ = (b: Build): number => b.skull.z - b.jaw.z0 + b.fore.r[4] * 0.6;
+/** Where the head's centre sits with the chin on the ground. */
+const chinDownZ = (b: Build): number => b.skull.z - b.jaw.fz0 + 2;
+/** How far a resting body curls round, rump to chest, radians. */
+const CURL = 3.8;
+/** How far the head turns off the body's line facing N or S, radians (25 degrees). */
+const HEAD_OFF_AXIS = 0.42;
+/**
+ * How far the head turns towards the viewer facing NE or NW, radians (34 degrees), so it
+ * and a gill cover come out from behind the shoulders. Facing N it turns HEAD_OFF_AXIS.
+ */
+const HEAD_BEHIND = 0.6;
+const FROM_BEHIND: readonly Facing[] = ["N", "NE", "NW"];
+/** An open gill cover's thickness, as a share of its height. */
+const GILL_THICK = 0.22;
 
 function poseSpec(b: Build, pose: Pose): PoseSpec {
   const big = b.family === "brute" || b.family === "elite";
@@ -630,8 +674,8 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
           // forearms rise to wrists above the shoulder, well out in front of the jaw, the
           // claws hooked towards the target. The far arm is lower and nearer the body.
           fore: [
-            { air: v(28, 46, -132), elbow: v(-1, 0.5, -0.6) },
-            { air: v(23, 30, -107), elbow: v(-1, 0.4, -0.6) },
+            { air: v(22, 62, -146), elbow: v(-1, 0.5, -0.6) },
+            { air: v(8, 30, -136), elbow: v(-1, 0.4, -0.6) },
           ],
           // One hind foot braced forward under where the chest stood, so the animal
           // rears over its own foothold rather than leaving it.
@@ -647,10 +691,15 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
         // Crouched back on the haunches, the jaw open.
         pitch: 0.2,
         shift: [-hu * 0.55, -b.back * 0.2],
-        neck: 0.32,
-        head: -0.24,
-        jaw: 0.8,
-        fore: [{ dx: reach * 0.08 }, { dx: reach * -0.02 }],
+        neck: fodder ? 0.55 : 0.32,
+        head: fodder ? -0.1 : -0.24,
+        // The fodder's short neck holds its head over the forefeet. Its jaw opens less and
+        // the head turns a little away from the viewer, which carries it up the screen, so
+        // no paw sits hidden behind the head with its claws showing under the jaw.
+        jaw: fodder ? 0.5 : 0.8,
+        turn: fodder ? -0.3 : 0,
+        turnOut: fodder,
+        fore: [{ dx: reach * -0.04 }, { dx: reach * -0.28 }],
         hind: [{ dx: hu * 0.05 }, { dx: -hu * 0.2 }],
         gills: "open",
         eye: true,
@@ -670,6 +719,8 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
           ],
           hind: [{ dx: hu * 0.5 }, { dx: hu * 0.15 }],
           gills: "open",
+          // Lunging away, the head is down behind the shoulders, so the covers tip up.
+          gillsUp: 0.8,
           eye: true,
           tail: 0.2,
         };
@@ -694,8 +745,15 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
         neck: 0.34,
         head: -0.42,
         jaw: 0.62,
-        turn: 0.25,
-        fore: [{ dx: reach * 0.16, lift: reach * 0.32 }, { dx: -reach * 0.16 }],
+        // The fodder's head turns to the right, off the forefoot below its jaw.
+        turn: fodder ? -0.3 : 0.25,
+        // The raised forefoot is the near one. Raised on the far side, facing E or SE, it
+        // sits behind the head and only its claws show, under the jaw.
+        foreNear: true,
+        fore: [
+          { dx: reach * (fodder ? 0.4 : 0.16), lift: reach * (fodder ? 0.1 : 0.32) },
+          { dx: -reach * (fodder ? 0.4 : 0.28) },
+        ],
         hind: [{ dx: hu * 0.05 }, { dx: -hu * 0.12 }],
         gills: "open",
         eye: true,
@@ -703,55 +761,60 @@ function poseSpec(b: Build, pose: Pose): PoseSpec {
       };
     case "rest":
       return {
+        // Curled: the spine bent round so the head comes back to lie on the forefeet beside
+        // the flank, the hind legs tucked under, the tail wrapped round towards the nose.
         pitch: 0,
         shift: [0, 0],
+        curl: CURL,
         neck: { headZ: headRestZ(b) },
         head: 0.1,
         jaw: 0,
-        turn: -0.25,
+        turn: 1.6,
         fore: [
-          { folded: true, dx: reach * 0.5 },
-          { folded: true, dx: reach * 0.44 },
+          { folded: true, dx: reach * 0.25 },
+          { folded: true, dx: reach * 0.19 },
         ],
-        hind: [{ folded: true }, { folded: true }],
+        hind: [{ folded: true }, { folded: true, dx: -8 }],
         gills: "shut",
         eye: false,
         belly: true,
         tail: -0.3,
+        tailWrap: 0.75,
       };
     case "rest-up":
       return {
+        // The same curled body with the neck raised and the head along the facing.
         pitch: 0,
         shift: [0, 0],
-        neck: { headZ: craniumMid(b)[2] * 0.95 },
+        curl: CURL,
+        neck: { headZ: craniumMid(b)[2] * 1.25 },
         head: 0.02,
         jaw: 0.04,
-        turn: -0.3,
+        headAlong: true,
         fore: [
           { folded: true, dx: reach * 0.48 },
           { folded: true, dx: reach * 0.56 },
         ],
-        hind: [{ folded: true }, { folded: true }],
+        hind: [{ folded: true }, { folded: true, dx: -8 }],
         gills: "shut",
         eye: true,
         belly: true,
-        tail: -0.2,
+        tail: -0.3,
+        tailWrap: 0.75,
       };
     case "rest-low":
       return {
+        // Sprawled: belly down at full length, the forelegs out ahead with the chin on the
+        // ground between the paws, the hind legs out to one side.
         pitch: 0,
         shift: [0, 0],
-        neck: { headZ: headRestZ(b) * 0.9 },
-        head: 0.06,
+        neck: { headZ: chinDownZ(b) },
+        head: 0.12,
         jaw: 0,
-        turn: -0.45,
-        fore: [
-          { folded: true, dx: reach * 0.2 },
-          { folded: true, dx: reach * 0.55, dy: 18 },
-        ],
+        fore: [{ lie: { dx: reach * 0.95, out: 0 } }, { lie: { dx: reach * 0.85, out: 0 } }],
         hind: [
-          { folded: true, dx: 10 },
-          { folded: true, dx: -10 },
+          { lie: { dx: -hu * 0.55, out: (hu + b.hind.lower) * 0.85 } },
+          { lie: { dx: -hu * 1.25, out: (hu + b.hind.lower) * 0.45 } },
         ],
         gills: "shut",
         eye: false,
@@ -913,13 +976,46 @@ interface Posed {
   readonly b: Build;
   readonly spec: PoseSpec;
   readonly torso: Xf;
+  /** A point of the body's own frame to where the pose puts it: the torso's move after the curl. */
+  readonly body: (p: V3) => V3;
+  /** The rigid frame of the body at a point along the spine, curl included. */
+  readonly frameAt: (x: number) => Xf;
   readonly head: Xf;
   readonly limbs: readonly LimbPose[];
   readonly tail: readonly V3[];
+  /** Which side a curl turns to, and a sprawl lays its legs: 1 left, -1 right. */
+  readonly towards: 1 | -1;
+}
+
+/** The side of a body facing the viewer in a facing: 1 for its left, -1 for its right. */
+function viewerSide(facing: Facing): 1 | -1 {
+  const h = headingOf(facing);
+  return -Math.sin(h) * VIEW[0] + Math.cos(h) * VIEW[1] > 0 ? 1 : -1;
+}
+
+/**
+ * The spine bent round in the ground plane, `angle` radians from the first station to the
+ * last, centred halfway: a point of the body at x is carried by the rigid frame of the
+ * bent spine there. Ahead of the chest and behind the rump the body runs on straight.
+ */
+function bender(b: Build, angle: number): (x: number) => Xf {
+  const xa = (b.stations[0] as Station).x;
+  const xb = (b.stations[b.stations.length - 1] as Station).x;
+  if (Math.abs(angle) < 1e-6) return () => ID;
+  const x0 = (xa + xb) / 2;
+  const k = angle / (xb - xa);
+  return (x) => {
+    const xc = Math.min(xb, Math.max(xa, x));
+    const th = k * (xc - x0);
+    const at = v(x0 + Math.sin(th) / k, (1 - Math.cos(th)) / k, 0);
+    const m = yawAbout(th, v(0, 0, 0)).m;
+    return { m, t: sub(at, v(m[0][0] * xc, m[1][0] * xc, 0)) };
+  };
 }
 
 function pose(b: Build, p: Pose, facing: Facing): Posed {
   const spec = poseSpec(b, p);
+  const towards = viewerSide(facing);
   const hipPivot = v(b.hind.socket[0], 0, b.hind.socket[2]);
   let torso = compose(
     translate(v(spec.shift[0], 0, spec.shift[1])),
@@ -938,20 +1034,47 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
     const bottom = Math.min(...b.stations.map((s) => apply(torso, v(s.x, 0, s.z))[2] - s.w));
     torso = compose(translate(v(0, 0, -bottom + 2)), torso);
   }
+  const bend = bender(b, (spec.curl ?? 0) * towards);
+  const frameAt = (x: number): Xf => compose(torso, bend(x));
+  const body = (q: V3): V3 => apply(frameAt(q[0]), q);
+  /** A point on the ground in the body's frame at x, carried round by the curl only. */
+  const onCurl = (q: V3): V3 => apply(bend(q[0]), q);
 
   // Neck and head.
   const last = b.stations[b.stations.length - 1] as Station;
   const neckBase = v(last.x - 20, 0, last.z);
   const headRoot = v(b.skull.x + 10, 0, b.skull.z);
-  // A resting head turns out from behind the body. Facing NW or SE the projection's shear
-  // slides the head back over the body, so those two turn it a full radian to the left.
-  const swing = spec.gills === "shut" && (facing === "NW" || facing === "SE");
-  const turn = swing ? 1 : (spec.turn ?? 0);
+  const neckFrame = frameAt(neckBase[0]);
+  let turn: number;
+  if (spec.curl) {
+    // On a curled body the head turns on round towards the curl, or back along the facing
+    // and 0.45 radians out towards the viewer, so facing SE and SW it isn't end-on.
+    const along = Math.atan2(neckFrame.m[1][0], neckFrame.m[0][0]);
+    turn = spec.headAlong ? -along + 0.45 * towards : (spec.turn ?? 0) * towards;
+  } else if (spec.gills === "shut" && (facing === "NW" || facing === "SE")) {
+    // A resting head turns out from behind the body. Facing NW or SE the projection's shear
+    // slides the head back over the body, so those two turn it a full radian to the left.
+    turn = 1;
+  } else if (!isLying(p) && FROM_BEHIND.includes(facing) && Math.abs(spec.turn ?? 0) < 0.35) {
+    // Walking away, the head turns towards the viewer's side, so it and a gill cover come
+    // out from behind the shoulders.
+    turn = (facing === "N" ? HEAD_OFF_AXIS : HEAD_BEHIND) * towards;
+  } else if (facing === "S" && !isLying(p) && Math.abs(spec.turn ?? 0) < 0.35) {
+    // Seen from the front the head turns off the body's line, so the two gill covers and
+    // the two sides of the head differ.
+    turn = HEAD_OFF_AXIS * towards;
+  } else {
+    turn = (spec.turn ?? 0) * (spec.turnOut ? towards : 1);
+  }
+  // On a curled body the head turns far round, so the neck dips it after the turn, about
+  // the head's own crosswise line, rather than rolling the turned head onto its side.
   const headFor = (angle: number): Xf =>
     compose(
-      torso,
+      neckFrame,
       compose(
-        compose(pitchAbout(angle, neckBase), yawAbout(turn, neckBase)),
+        spec.curl
+          ? compose(yawAbout(turn, neckBase), pitchAbout(angle, neckBase))
+          : compose(pitchAbout(angle, neckBase), yawAbout(turn, neckBase)),
         pitchAbout(spec.head, headRoot),
       ),
     );
@@ -972,39 +1095,53 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
 
   // Legs.
   const limbs: LimbPose[] = [];
-  const up = rotOnly(torso, v(0, 0, 1));
-  const fwd = rotOnly(torso, v(1, 0, 0));
   for (const hind of [false, true]) {
     const L = hind ? b.hind : b.fore;
     const r = L.r;
+    const at = frameAt(L.socket[0]);
+    const up = rotOnly(at, v(0, 0, 1));
+    const fwd = rotOnly(at, v(1, 0, 0));
     for (const side of [1, -1] as const) {
-      const fs = (hind ? spec.hind : spec.fore)[side === 1 ? 0 : 1] ?? still;
+      const first = !hind && spec.foreNear ? towards : 1;
+      const fs = (hind ? spec.hind : spec.fore)[side === first ? 0 : 1] ?? still;
       const mirror = (q: V3): V3 => v(q[0], q[1] * side, q[2]);
-      const socket = apply(torso, mirror(L.socket));
+      const socket = body(mirror(L.socket));
       const ground = v(L.foot[0] + (fs.dx ?? 0), (L.foot[1] + (fs.dy ?? 0)) * side, fs.lift ?? 0);
+      // A leg lying out: where its foot lies, in the body's frame, carried by the torso's move.
+      const lying = (dx: number, out: number, z: number): V3 => {
+        const y = out !== 0 ? towards * (L.foot[1] + out) : L.foot[1] * side;
+        const q = apply(torso, v(L.socket[0] + dx, y, 0));
+        return v(q[0], q[1], z);
+      };
       if (!hind) {
         // Foreleg: shoulder, elbow (bent back), wrist, then the paw.
         let wrist: V3;
         let toe: V3;
         if (fs.air) {
-          wrist = apply(torso, add(mirror(L.socket), mirror(fs.air)));
+          wrist = apply(at, add(mirror(L.socket), mirror(fs.air)));
           toe = add(wrist, mul(norm(add(fwd, mul(up, -0.7))), L.paw));
+        } else if (fs.lie) {
+          // Out ahead on the ground, the forearm flat and the paw beyond it.
+          wrist = lying(fs.lie.dx - L.paw * 0.5, fs.lie.out, r[3] * 0.9);
+          toe = add(wrist, add(mul(fwd, L.paw * 0.9), v(0, 0, -r[3] * 0.3)));
         } else if (fs.folded) {
-          const at = v(
+          const q = v(
             L.socket[0] + (fs.dx ?? 0),
             (L.foot[1] * 0.72 + (fs.dy ?? 0)) * side,
             r[4] * 0.7,
           );
-          wrist = v(at[0] - L.paw * 0.7, at[1], r[4] * 0.8);
-          toe = add(at, v(L.paw * 0.35, 0, -r[4] * 0.1));
+          wrist = onCurl(v(q[0] - L.paw * 0.7, q[1], r[4] * 0.8));
+          toe = onCurl(add(q, v(L.paw * 0.35, 0, -r[4] * 0.1)));
         } else {
           const ankle = b.knuckles ? r[4] * 1.7 : r[4] * 1.1;
           wrist = v(ground[0] - L.paw * (b.knuckles ? 0.1 : 0.4), ground[1], ground[2] + ankle);
           toe = v(ground[0] + L.paw * 0.6, ground[1], ground[2] + r[4] * 0.6);
         }
         const hint = fs.elbow
-          ? rotOnly(torso, mirror(fs.elbow))
-          : add(mul(fwd, -1), mul(up, fs.folded ? 0.6 : 0.1));
+          ? rotOnly(at, mirror(fs.elbow))
+          : fs.lie
+            ? add(add(mul(fwd, -0.3), mul(up, 0.6)), mul(rotOnly(at, v(0, 1, 0)), side * 0.8))
+            : add(mul(fwd, -1), mul(up, fs.folded ? 0.6 : 0.1));
         // A foreleg never reaches its full length, so the elbow always shows.
         const { joint, end } = reach(socket, wrist, L.upper, L.lower, hint, 0.975);
         const shift = sub(end, wrist);
@@ -1027,29 +1164,45 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
         let foot: V3;
         let toe: V3;
         if (fs.air) {
-          hock = apply(torso, add(mirror(L.socket), mirror(fs.air)));
+          hock = apply(at, add(mirror(L.socket), mirror(fs.air)));
           foot = add(hock, mul(norm(add(mul(up, -1), mul(fwd, 0.5))), L.hock));
           toe = add(foot, mul(fwd, L.paw * 0.8));
+        } else if (fs.lie) {
+          // Out to the side on the ground: the hock down, the foot turned back and out.
+          hock = lying(fs.lie.dx, fs.lie.out, r[3]);
+          const outward = norm(sub(v(hock[0], hock[1], 0), v(socket[0], socket[1], 0)));
+          foot = add(hock, add(mul(outward, L.hock * 0.9), v(0, 0, r[4] * 0.85 - r[3])));
+          toe = add(foot, add(mul(outward, L.paw * 0.8), v(0, 0, -r[4] * 0.2)));
         } else if (fs.folded) {
-          foot = v(L.socket[0] + 16 + (fs.dx ?? 0), (L.foot[1] + 14) * side, r[4] * 0.7);
-          hock = v(foot[0] - L.hock * 1.1, foot[1], r[4] * 0.8);
-          toe = add(foot, v(L.paw * 0.7, 0, -r[4] * 0.1));
+          // Tucked: the heel on the ground beside the hip, the foot along the belly ahead of it.
+          // On the outside of a curl the leg lies under the belly, out of the outline.
+          const outside = spec.curl !== undefined && side !== towards;
+          const heel = v(
+            L.socket[0] - L.hock * 0.3 + (fs.dx ?? 0),
+            (outside ? L.foot[1] * 0.55 : L.foot[1] + r[3]) * side,
+            r[3],
+          );
+          const c = onCurl;
+          hock = c(heel);
+          foot = c(v(heel[0] + L.hock * 1.1, heel[1] + side * 2, r[4] * 0.7));
+          toe = c(v(heel[0] + L.hock * 1.1 + L.paw * 0.7, heel[1] + side * 2, r[4] * 0.6));
         } else {
           foot = v(ground[0], ground[1], ground[2] + r[4] * 0.7);
           hock = v(ground[0] - L.hock * 0.3, ground[1], ground[2] + L.hock);
           toe = v(ground[0] + L.paw * 0.8, ground[1], ground[2] + r[4] * 0.5);
         }
-        const hint = add(
-          add(fwd, mul(up, fs.folded ? 0.5 : 0)),
-          v(0, side * (fs.folded ? 0.9 : 0.1), 0),
-        );
+        const left = rotOnly(at, v(0, 1, 0));
+        const hint = fs.lie
+          ? add(mul(up, 0.7), mul(fwd, 0.6))
+          : add(add(fwd, mul(up, fs.folded ? 0.5 : 0)), mul(left, side * (fs.folded ? 0.9 : 0.1)));
         const { joint, end } = reach(socket, hock, L.upper, L.lower, hint);
-        const shift = sub(end, hock);
+        // A tucked leg's hock stays on the ground where it was put; the reach only finds the knee.
+        const shift = fs.folded ? v(0, 0, 0) : sub(end, hock);
         const midUpper = lerp3(socket, joint, 0.5);
         limbs.push({
           side,
           hind,
-          pts: [socket, midUpper, joint, end, add(foot, shift), add(toe, shift)],
+          pts: [socket, midUpper, joint, fs.folded ? hock : end, add(foot, shift), add(toe, shift)],
           radii: [r[0], r[1], r[2], r[3], r[4] * 0.85, r[4] * 0.7],
           claws: L.claws,
           folded: fs.folded === true,
@@ -1058,32 +1211,31 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
     }
   }
 
-  // The elite's tail hangs back and down from the rump, whatever the torso does.
+  // The elite's tail runs back and down from the rump to the ground behind it, whatever
+  // the torso does: in a rear it is the third point the animal leans on. On a curled body
+  // it wraps round towards the nose.
   const tail: V3[] = [];
   if (b.tail.length > 0) {
     const rump = b.stations[1] as Station;
-    const root = apply(torso, v(rump.x - 6, 0, rump.z + rump.h * 0.15));
+    const root = body(v(rump.x - 6, 0, rump.z + rump.h * 0.15));
     tail.push(root);
     const lift = spec.tail ?? 0;
     const angles = [-0.45 + lift, -0.7 + lift * 0.6, -0.35 + lift * 0.3];
-    const flat = yawOf(torso);
+    const flat = bend(rump.x);
+    const wrap = (spec.tailWrap ?? 0) * towards;
     let at = root;
     for (const [i, a] of angles.entries()) {
       const dirLocal = v(-Math.cos(a), (i - 1) * 0.15, Math.sin(a));
-      const dir = spec.side ? rotOnly(torso, dirLocal) : rotOnly(flat, dirLocal);
+      const dir = spec.side
+        ? rotOnly(torso, dirLocal)
+        : rotOnly(compose(flat, yawAbout(-wrap * (i + 1), v(0, 0, 0))), dirLocal);
       at = add(at, mul(norm(dir), b.tailSeg));
       if (at[2] < 8) at = v(at[0], at[1], 8);
       tail.push(at);
     }
   }
-  return { b, spec, torso, head, limbs, tail };
+  return { b, spec, torso, body, frameAt, head, limbs, tail, towards };
 }
-
-/** A transform's turn about the vertical only. */
-const yawOf = (x: Xf): Xf => {
-  const f = rotOnly(x, v(1, 0, 0));
-  return yawAbout(Math.atan2(f[1], f[0]), v(0, 0, 0));
-};
 
 // ---------------------------------------------------------------------------
 // Faces: what a posed animal is made of, in world space, before painting.
@@ -1108,18 +1260,10 @@ interface Face {
   readonly tag: string;
 }
 
-/** A stroke drawn over a group: plate edges. */
-interface Stroke {
-  readonly pts: readonly V3[];
-  readonly width: number;
-  readonly rgb: number;
-}
-
 /** Faces drawn together under one outline. */
 interface Group {
   readonly kind: Kind;
   readonly faces: Face[];
-  readonly strokes: Stroke[];
   readonly depth: number;
   readonly tag: string;
 }
@@ -1306,18 +1450,13 @@ function build(posed: Posed, facing: Facing): Group[] {
   const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
   const W = (p: V3): V3 => apply(yaw, p);
   const torsoW = compose(yaw, torso);
+  const bodyW = (p: V3): V3 => apply(yaw, posed.body(p));
   const headW = compose(yaw, head);
   const left = rotOnly(torsoW, v(0, 1, 0));
   const groups: Group[] = [];
-  const group = (
-    kind: Kind,
-    tag: string,
-    faces: Face[],
-    bias = 0,
-    strokes: Stroke[] = [],
-  ): Group => {
+  const group = (kind: Kind, tag: string, faces: Face[], bias = 0): Group => {
     const d = faces.reduce((s, f) => s + depthOf(centre(f.pts)), 0) / Math.max(1, faces.length);
-    const g = { kind, faces, strokes, depth: d + bias, tag };
+    const g = { kind, faces, depth: d + bias, tag };
     groups.push(g);
     return g;
   };
@@ -1326,8 +1465,8 @@ function build(posed: Posed, facing: Facing): Group[] {
   const rings: V3[][] = [];
   const centres: V3[] = [];
   for (const st of b.stations) {
-    rings.push(ringOffsets(st.w, st.h).map(([y, z]) => apply(torsoW, v(st.x, y, st.z + z))));
-    centres.push(apply(torsoW, v(st.x, 0, st.z)));
+    rings.push(ringOffsets(st.w, st.h).map(([y, z]) => bodyW(v(st.x, y, st.z + z))));
+    centres.push(bodyW(v(st.x, 0, st.z)));
   }
   const torsoFaces = loft(rings, centres, TORSO, "torso", [true, false], true);
   // The neck: from the last ring to a ring round the back of the head.
@@ -1359,26 +1498,30 @@ function build(posed: Posed, facing: Facing): Group[] {
   // Plates down the elite's back, shoulder to hip, tallest over the shoulder.
   if (b.plates.length > 0) {
     const faces: Face[] = [];
-    const strokes: Stroke[] = [];
     for (const [i, pl] of platePlaces(b).entries()) {
       const { x, zb, h, half } = pl;
       const w = 15 - i;
-      const c = (px: number, py: number, pz: number): V3 => apply(torsoW, v(px, py, pz));
-      // A wedge on the back, raked back to its tip.
+      const c = (px: number, py: number, pz: number): V3 => bodyW(v(px, py, pz));
+      // A wedge on the back, raked back to its top, 2w thick at the base and still
+      // 2tw thick at the top, so end-on it is a face and not a line. The top is a strip
+      // in the lightest hide value.
+      const tw = w * 0.4;
       const cs = [
         c(x + half, -w, zb),
         c(x - half, -w, zb),
         c(x - half, w, zb),
         c(x + half, w, zb),
-        c(x - half * 0.45, 0, zb + h),
-        c(x + half * 0.2, 0, zb + h * 0.8),
+        c(x - half * 0.45, -tw, zb + h),
+        c(x + half * 0.2, -tw, zb + h * 0.8),
+        c(x - half * 0.45, tw, zb + h),
+        c(x + half * 0.2, tw, zb + h * 0.8),
       ];
       const inside = c(x, 0, zb + h * 0.3);
       for (const f of [
         [0, 1, 4, 5],
-        [3, 5, 4, 2],
-        [1, 2, 4],
-        [0, 5, 3],
+        [3, 2, 6, 7],
+        [1, 2, 6, 4],
+        [0, 3, 7, 5],
       ])
         faces.push(
           face(
@@ -1388,13 +1531,19 @@ function build(posed: Posed, facing: Facing): Group[] {
             `plate${i}`,
           ),
         );
-      strokes.push({
-        pts: [c(x + half * 0.92, 0, zb + 6), cs[5] as V3, cs[4] as V3],
-        width: 0.55,
-        rgb: CLAW,
-      });
+      faces.push(
+        face(
+          [5, 4, 6, 7].map((k) => cs[k] as V3),
+          inside,
+          PLATE,
+          `plate${i}`,
+          {
+            flat: HIDE.top,
+          },
+        ),
+      );
     }
-    groups.push({ kind: "plate", faces, strokes, depth: torsoGroup.depth - 1, tag: "plates" });
+    groups.push({ kind: "plate", faces, depth: torsoGroup.depth - 1, tag: "plates" });
   }
 
   // Tail.
@@ -1407,13 +1556,38 @@ function build(posed: Posed, facing: Facing): Group[] {
   // breaks at the elbow in every pose: the upper arm tapers from the shoulder to a blunt
   // elbow that stands out behind the joint, and the forearm swells under the elbow and
   // narrows to the wrist. Their tubes put an edge to the side, so a side view shows a lit
-  // plane and a shaded one rather than one flat slab. A leg folded under a lying body is
-  // one tube.
+  // plane and a shaded one rather than one flat slab. A hind leg tucked under a lying body
+  // is a thigh with the shin and foot lying over it under their own outline.
   for (const limb of posed.limbs) {
     const pts = limb.pts.map(W);
     const tag = `${limb.hind ? "hind" : "fore"}${limb.side === 1 ? "L" : "R"}`;
     let faces: Face[];
-    if (limb.hind || limb.folded) {
+    if (limb.hind && limb.folded) {
+      const [hip, mid, knee, hock, foot, toe] = pts as [V3, V3, V3, V3, V3, V3];
+      const r = limb.radii;
+      const thigh = group(
+        "limb",
+        `${tag}-thigh`,
+        tube([hip, mid, knee], [r[0], r[1], r[2]] as number[], left, LIMB, `${tag}-thigh`, 6),
+      );
+      faces = tube(
+        [knee, hock, foot, toe],
+        [(r[2] as number) * 0.9, r[3], r[4], r[5]] as number[],
+        left,
+        LIMB,
+        tag,
+        6,
+        0.62,
+      );
+      // Over the thigh it lies on, whatever their middles' depths say. The claws go on below.
+      const d = faces.reduce((s, f) => s + depthOf(centre(f.pts)), 0) / faces.length;
+      groups.push({
+        kind: "limb",
+        faces,
+        depth: Math.min(d, thigh.depth - 1),
+        tag,
+      });
+    } else if (limb.hind) {
       faces = tube(pts, limb.radii, left, LIMB, tag, 6, 0.62);
     } else {
       const [sh, , el, wr, paw] = pts as [V3, V3, V3, V3, V3];
@@ -1466,7 +1640,7 @@ function build(posed: Posed, facing: Facing): Group[] {
         ...wedge([sub(base, w), add(base, w), add(base, v(0, 0, rr * 0.45))], tip, CLAW, "claw"),
       );
     }
-    group("limb", tag, faces);
+    if (!(limb.hind && limb.folded)) group("limb", tag, faces);
   }
 
   // Head: the upper head lofted from the back of the skull to the snout, the mouth,
@@ -1646,20 +1820,28 @@ function build(posed: Posed, facing: Facing): Group[] {
 
   // Gill covers, behind the jaw's hinge on each side of the neck.
   const [gl0, gh0] = b.gill;
+  // Rearing, the neck stands upright and the covers show from behind at the usual flare.
+  const awayN = facing === "N" && posed.spec.pitch < 1;
   for (const side of [1, -1] as const) {
     const open = spec.gills === "open";
-    const len = open ? gl0 : gl0 * 0.86;
-    const ht = open ? gh0 : gh0 * 0.62;
-    const flare = open ? 0.95 : 0.36;
+    const len = open ? b.openGill[0] : gl0 * 0.86;
+    const ht = open ? b.openGill[1] : gh0 * 0.62;
+    // Walking straight away, the shoulders hide the neck, so the covers flare straight out
+    // from a hinge beside the cheek and stand clear of the shoulders.
+    const flare = open ? (awayN ? Math.PI / 2 : 0.95) : 0.36;
     // Hinged behind the skull, so an open cover lies back along the neck with a strip of
     // neck showing in front of it. A shut one lies just behind the skull, where it shows
     // past the body in every rest facing.
-    const hx0 = sk.x - sk.len * (open ? 0.16 : 0.04);
+    const hx0 = sk.x - sk.len * (open ? (awayN ? -0.1 : 0.16) : 0.04);
     // A shut cover lies on the neck's skin rather than inside it.
     const hy = side * b.neck[0] * (open ? 0.95 : 1.15);
     const hz0 = sk.z - sk.ht * 0.1;
-    const out = v(-Math.cos(flare), side * Math.sin(flare), 0);
-    const upv = v(0, 0, 1);
+    // With the head down behind the shoulders, the covers also tip up about the hinge so
+    // they stand above the shoulder line.
+    const tip = open && awayN ? (spec.gillsUp ?? 0) : 0;
+    const flat = v(-Math.cos(flare), side * Math.sin(flare), 0);
+    const out = add(mul(flat, Math.cos(tip)), v(0, 0, Math.sin(tip)));
+    const upv = sub(v(0, 0, Math.cos(tip)), mul(flat, Math.sin(tip)));
     const at = (s: number, t: number): V3 =>
       apply(headW, add(add(v(hx0, hy, hz0), mul(out, s * len)), mul(upv, t * ht)));
     // Points on the cover by angle from its hinge (degrees, up positive) and reach (0 to 1).
@@ -1679,6 +1861,27 @@ function build(posed: Posed, facing: Facing): Group[] {
     const faces: Face[] = [
       face(outlinePts, inside, HEAD, `gill${side}`, { flat: color, twoSided: true }),
     ];
+    if (open) {
+      // An open cover is a flap with thickness: its back face stands behind the front one,
+      // and the free edge between them is the lightest red, so seen edge-on it is still a
+      // red band rather than a line.
+      const thick = mul(rotOnly(headW, mul(norm(cross(out, upv)), side)), -ht * GILL_THICK);
+      const back = outlinePts.map((q) => add(q, thick));
+      faces.push(face(back, inside, HEAD, `gill${side}`, { flat: color, twoSided: true }));
+      // The edge strips face out from the flap's middle, so only the near ones are drawn.
+      const mid = add(at(0.45, 0), mul(thick, 0.5));
+      const edge = rim.map((d) => arc(d, 1)).map(([s, t]) => at(s, t));
+      for (let i = 0; i + 1 < edge.length; i++) {
+        const a = edge[i] as V3;
+        const c = edge[i + 1] as V3;
+        faces.push(
+          face([a, c, add(c, thick), add(a, thick)], mid, HEAD, "gill-edge", {
+            flat: GILL.top,
+            bare: true,
+          }),
+        );
+      }
+    }
     const bare = (pts: number[][], rgb: number, tag: string): Face =>
       face(
         pts.map(([s, t]) => at(s as number, t as number)),
@@ -1718,6 +1921,14 @@ function build(posed: Posed, facing: Facing): Group[] {
       }
     }
     group("gill", `gill${side}`, faces, -b.back * 0.32);
+  }
+
+  // A curled body bends towards the viewer, so its middle comes nearer than the head lying
+  // in the crook of it. The head and the gill covers are drawn over the torso, in their order.
+  if (spec.curl) {
+    const over = groups.filter((g) => g.kind === "head" || g.kind === "gill");
+    const ahead = Math.max(0, ...over.map((g) => g.depth - torsoGroup.depth + 1));
+    for (const g of over) groups[groups.indexOf(g)] = { ...g, depth: g.depth - ahead };
   }
 
   groups.sort((a, c) => c.depth - a.depth);
@@ -1845,17 +2056,6 @@ function paintGroup(g: Group, o: PaintOptions, out: Paint[]): void {
     // Grown a third of a pixel so faces of one value meet without a seam.
     out.push({ pts: flat(grow(p, f.bare ? 0 : 0.35)), rgb, alpha: 1, tag: f.tag });
   }
-  for (const s of g.strokes) {
-    const pts = s.pts.map(S2);
-    const w = Math.max(0.6, s.width * o.line);
-    for (let i = 0; i + 1 < pts.length; i++)
-      out.push({
-        pts: flat(capsule2(pts[i] as P2, w, pts[i + 1] as P2, w)),
-        rgb: s.rgb,
-        alpha: 1,
-        tag: "plate-edge",
-      });
-  }
   if (o.detail === 2) flecks(order, colour, polys, o, out);
 }
 
@@ -1961,7 +2161,6 @@ export function monsterFrame(
   const paints: Paint[] = [];
   // One flat ground shadow at a fixed strength, under the body and the feet.
   const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
-  const torsoW = compose(yaw, posed.torso);
   const ground: P2[] = [];
   const onGround = (q: V3): void => {
     const [x, y] = projectUnits(v(q[0], q[1], 0));
@@ -1969,7 +2168,7 @@ export function monsterFrame(
   };
   for (const st of b.stations) {
     for (const [y, z] of ringOffsets(st.w * 1.12, st.h * 1.05, 10)) {
-      const q = apply(torsoW, v(st.x, y, st.z + z));
+      const q = apply(yaw, posed.body(v(st.x, y, st.z + z)));
       if (q[2] < b.back * 1.2) onGround(q);
     }
   }
@@ -2037,8 +2236,7 @@ export function torsoCentre(family: Family, p: Pose, facing: Facing): V3 {
   const b = BUILDS[family];
   const posed = pose(b, p, facing);
   const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
-  const torsoW = compose(yaw, posed.torso);
-  return centre(b.stations.map((s) => apply(torsoW, v(s.x, 0, s.z))));
+  return centre(b.stations.map((s) => apply(yaw, posed.body(v(s.x, 0, s.z)))));
 }
 
 /** A posed frame's joints in world units (east, north, up), for the tests. */
@@ -2052,6 +2250,8 @@ export function jointsOf(
   wrists: V3[];
   hindFeet: V3[];
   skull: V3;
+  /** The way the snout points. */
+  snout: V3;
 } {
   const b = BUILDS[family];
   const posed = pose(b, p, facing);
@@ -2065,6 +2265,7 @@ export function jointsOf(
     wrists: fore.map((l) => W(l.pts[3] as V3)),
     hindFeet: hind.map((l) => W(l.pts[4] as V3)),
     skull: W(apply(posed.head, craniumMid(b))),
+    snout: rotOnly(compose(yaw, posed.head), v(1, 0, 0)),
   };
 }
 
@@ -2078,4 +2279,82 @@ export function jointAngle(a: V3, joint: V3, c: V3): number {
 /** A contact frame's jaw tip in world units, for checking it leads the body along the facing. */
 export function jawTipWorld(family: Family, facing: Facing): V3 {
   return jawTip(pose(BUILDS[family], "contact", facing), facing);
+}
+
+/**
+ * Where a frame's forefeet and head fall on screen, pixels from the anchor, for the tests:
+ * each foreleg's claws (root, tip, whether the tip shows and whether the head is drawn over
+ * the paw) and its toes (every point of its claws), and the head's outline (skull, jaw and
+ * teeth) as a convex polygon.
+ */
+export function pawsAndHead(
+  family: Family,
+  p: Pose,
+  facing: Facing,
+  citizenPx: number,
+): {
+  paws: {
+    claws: { root: [number, number]; tip: [number, number]; shows: boolean; under: boolean }[];
+    wrist: [number, number];
+    toes: [number, number][];
+  }[];
+  head: [number, number][];
+} {
+  const posed = pose(BUILDS[family], p, facing);
+  const k = citizenPx / 250;
+  const S2 = (q: V3): [number, number] => {
+    const [x, y] = projectUnits(q);
+    return [x * k, y * k];
+  };
+  const groups = build(posed, facing);
+  // A claw tip a nearer group paints over is not on screen.
+  const covered = (q: [number, number], from: number): boolean =>
+    groups.slice(from + 1).some((g) =>
+      g.faces.some((f) => {
+        if (!f.twoSided && dot(f.n, VIEW) <= 0) return false;
+        const poly = hull(f.pts.map(S2));
+        return poly.length >= 3 && insidePoly(q, poly);
+      }),
+    );
+  const headAt = groups.findIndex((g) => g.kind === "head");
+  const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
+  const paws = groups.flatMap((g, i) => {
+    if (g.kind !== "limb" || !g.tag.startsWith("fore")) return [];
+    const limb = posed.limbs.find((l) => !l.hind && (l.side === 1 ? "foreL" : "foreR") === g.tag);
+    const wrist = S2(apply(yaw, limb?.pts[3] as V3));
+    const faces = g.faces.filter((f) => f.tag === "claw");
+    // Each claw is a wedge of three faces, [a, b, tip], [b, c, tip], [c, a, tip].
+    const claws = [];
+    for (let j = 0; j + 2 < faces.length; j += 3) {
+      const f0 = faces[j] as Face;
+      const f1 = faces[j + 1] as Face;
+      const root = S2(centre([f0.pts[0] as V3, f0.pts[1] as V3, f1.pts[1] as V3]));
+      const tip = S2(f0.pts[2] as V3);
+      claws.push({ root, tip, shows: !covered(tip, i), under: headAt > i });
+    }
+    return [{ claws, wrist, toes: faces.flatMap((f) => f.pts.map(S2)) }];
+  });
+  const headGroup = groups.find((g) => g.kind === "head") as Group;
+  const head = hull(
+    headGroup.faces.filter((f) => !f.bare && f.tag !== "mouth").flatMap((f) => f.pts.map(S2)),
+  ) as [number, number][];
+  return { paws, head };
+}
+
+function insidePoly(q: readonly [number, number], poly: readonly P2[]): boolean {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i] as P2;
+    const [xj, yj] = poly[j] as P2;
+    if (yi > q[1] !== yj > q[1] && q[0] < ((xj - xi) * (q[1] - yi)) / (yj - yi) + xi)
+      inside = !inside;
+  }
+  return inside;
+}
+
+/** The elite's tail and hind feet in a frame, world units (east, north, up), for the tests. */
+export function tailOf(family: Family, p: Pose, facing: Facing): V3[] {
+  const posed = pose(BUILDS[family], p, facing);
+  const yaw = yawAbout(headingOf(facing), v(0, 0, 0));
+  return posed.tail.map((q) => apply(yaw, q));
 }

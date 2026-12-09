@@ -468,10 +468,26 @@ const groupsPage: Page = (d) => {
     [1, DECK],
   ] as const) {
     const tile = px === LANDING ? 44 : 64;
-    const y0 = row === 0 ? 300 : 760;
-    const xs = row === 0 ? [180, 520, 860, 1200, 1500] : [200, 560, 930, 1310, 1660];
+    // Five groups fit one row at landing scale. At deck scale they take two, so
+    // no group runs into the next.
+    const at: readonly (readonly [number, number])[] =
+      row === 0
+        ? [
+            [180, 300],
+            [520, 300],
+            [860, 300],
+            [1200, 300],
+            [1500, 300],
+          ]
+        : [
+            [220, 630],
+            [700, 630],
+            [1200, 630],
+            [500, 900],
+            [1060, 900],
+          ];
     kinds.forEach((kind, i) => {
-      const x0 = xs[i] as number;
+      const [x0, y0] = at[i] as readonly [number, number];
       const bodies = groupBodies(kind)
         .map((b) => ({
           ...b,
@@ -480,12 +496,19 @@ const groupsPage: Page = (d) => {
         }))
         .sort((a, b) => a.sy - b.sy);
       for (const b of bodies) drawFrame(d, frame(b.fam, b.pose, b.facing, px), b.sx, b.sy);
-      label(d, `${kind}: ${groupLabel(kind)}`, x0 + tile * 0.4, y0 + (row === 0 ? 70 : 120), 20);
+      const below = row === 0 ? 70 : i < 3 ? 90 : 120;
+      label(d, `${kind}: ${groupLabel(kind)}`, x0 + tile * 0.4, y0 + below, 20);
     });
     const k = px / 40;
-    den(d, row === 0 ? 1760 : 1500, y0 - (row === 0 ? 120 : 200), k * 2.2);
-    rock(d, row === 0 ? 1650 : 1260, y0 - (row === 0 ? 150 : 260), k * 1.4, 3);
-    rock(d, row === 0 ? 1840 : 1700, y0 - (row === 0 ? 40 : 120), k * 1.2, 4);
+    if (row === 0) {
+      den(d, 1760, 180, k * 2.2);
+      rock(d, 1650, 150, k * 1.4, 3);
+      rock(d, 1840, 260, k * 1.2, 4);
+    } else {
+      den(d, 1660, 700, k * 2.2);
+      rock(d, 1480, 900, k * 1.4, 3);
+      rock(d, 1820, 900, k * 1.2, 4);
+    }
   }
 };
 

@@ -20,9 +20,11 @@ import {
   limbWidthPx,
   monsterFrame,
   PALETTE,
+  pawsAndHead,
   REST_POSES,
   SIZE,
   standingHeight,
+  tailOf,
   torsoCentre,
 } from "./c-monster.ts";
 import { packAtlas } from "./c-monster-atlas.ts";
@@ -306,4 +308,199 @@ describe("the C monster sheet", () => {
       expect(seen.size).toBe(bodies.length);
     }
   });
+
+  it("shows more red awake, from every side, than the family's smallest shut gill cover", () => {
+    const short: string[] = [];
+    for (const px of [40, 65])
+      for (const family of FAMILIES) {
+        const shut = Math.min(
+          ...LYING_FACINGS.flatMap((facing) =>
+            REST_POSES.map(
+              (pose) => visibleRed(monsterFrame(family, pose, facing, px) as Frame).count,
+            ),
+          ),
+        );
+        for (const pose of awakePoses(family))
+          for (const facing of FACINGS) {
+            // Lunging straight away, the brute's and the elite's shoulders hide the neck,
+            // so this one frame is held to the shut cover's area rather than half again.
+            const big = family === "brute" || family === "elite";
+            const least = big && pose === "contact" && facing === "N" ? 1 : 1.5;
+            const red = visibleRed(monsterFrame(family, pose, facing, px) as Frame).count;
+            if (red < shut * least)
+              short.push(`${family} ${pose} ${facing} @${px}: ${red} < ${least} x ${shut}`);
+          }
+      }
+    expect(short).toEqual([]);
+  });
+
+  it("gives each of the three rest drawings its own outline at landing scale", () => {
+    const close: string[] = [];
+    for (const family of FAMILIES)
+      for (const facing of LYING_FACINGS) {
+        const masks = REST_POSES.map((pose) =>
+          blackMask(monsterFrame(family, pose, facing, 40) as Frame),
+        );
+        for (let i = 0; i < masks.length; i++)
+          for (let j = i + 1; j < masks.length; j++) {
+            const a = masks[i] as Set<string>;
+            const b = masks[j] as Set<string>;
+            let both = 0;
+            for (const k of a) if (b.has(k)) both++;
+            const union = a.size + b.size - both;
+            const apart = (union - both) / union;
+            if (apart < 0.1)
+              close.push(
+                `${family} ${facing} ${REST_POSES[i]}/${REST_POSES[j]}: ${apart.toFixed(3)}`,
+              );
+          }
+      }
+    expect(close).toEqual([]);
+  });
+
+  it("curls the hunter's and the elite's rest drawing to two thirds of the standing body's length", () => {
+    // The standing length is the side-on drawing's width. The brute's and the
+    // fodder's builds are redrawn in #774, which takes their curl with them.
+    const long: string[] = [];
+    for (const family of ["hunter", "elite"] as const)
+      for (const px of [40, 65]) {
+        const e = monsterFrame(family, "stand", "E", px) as Frame;
+        const length = e.box[2] - e.box[0];
+        for (const facing of LYING_FACINGS) {
+          const rest = span(monsterFrame(family, "rest", facing, px) as Frame);
+          if (rest > (length * 2) / 3)
+            long.push(
+              `${family} ${facing} @${px}: ${rest.toFixed(1)} > 2/3 of ${length.toFixed(1)}`,
+            );
+        }
+      }
+    expect(long).toEqual([]);
+  });
+
+  it("hangs no claw off the head in a wind-up or a hit, and shows ground between paw and head in the big rear side on", () => {
+    const bad: string[] = [];
+    for (const family of FAMILIES)
+      for (const pose of ["windup", "hit"] as const)
+        for (const facing of FACINGS) {
+          const { paws, head } = pawsAndHead(family, pose, facing, 65);
+          paws.forEach((paw, i) => {
+            for (const claw of paw.claws) {
+              if (!claw.shows) continue;
+              // A tip ending on the outline reads as a tooth.
+              const d = signedDistance(claw.tip, head);
+              if (d > -3 && d < 1.5)
+                bad.push(
+                  `${family} ${pose} ${facing} paw ${i}: claw ${d.toFixed(1)} px from the head`,
+                );
+              // So does a claw coming out from under the head: the head drawn over the paw,
+              // the tip showing, and the claw's root on or inside the head's outline, or
+              // the wrist it hangs from inside it.
+              const r = signedDistance(claw.root, head);
+              const w = signedDistance(paw.wrist, head);
+              if (claw.under && (r < 1.5 || w < 0))
+                bad.push(
+                  `${family} ${pose} ${facing} paw ${i}: claw root ${r.toFixed(1)} px and wrist ${w.toFixed(1)} px from the head, under it`,
+                );
+            }
+            const sideOn = facing === "E" || facing === "W";
+            if (pose === "windup" && sideOn && (family === "brute" || family === "elite")) {
+              const least = Math.min(...paw.toes.map((q) => signedDistance(q, head)));
+              if (least < 1.5)
+                bad.push(`${family} ${pose} ${facing} paw ${i}: ${least.toFixed(1)} px of ground`);
+            }
+          });
+        }
+    expect(bad).toEqual([]);
+  });
+
+  it("turns the head off the body's line and sets one forefoot ahead, facing S and N", () => {
+    const off: string[] = [];
+    for (const family of FAMILIES)
+      for (const pose of ["stand", "walk1", "windup", "hit"] as const)
+        for (const facing of ["S", "N"] as const) {
+          // The big families rear in the wind-up, the snout to the sky and both
+          // forefeet in the air, so neither measure means anything there.
+          const big = family === "brute" || family === "elite";
+          if (pose === "windup" && big) continue;
+          const [fx, fy] = forwardOf(family, "stand", facing);
+          const { snout, wrists } = jointsOf(family, pose, facing);
+          const deg = Math.abs(
+            (Math.atan2(snout[1] * fx - snout[0] * fy, snout[0] * fx + snout[1] * fy) * 180) /
+              Math.PI,
+          );
+          if (deg < 20 || deg > 30)
+            off.push(`${family} ${pose} ${facing}: head ${deg.toFixed(1)}°`);
+          const along = wrists.map((q) => q[0] * fx + q[1] * fy);
+          const gap = Math.abs((along[0] as number) - (along[1] as number));
+          if (gap < 15) off.push(`${family} ${pose} ${facing}: forefeet ${gap.toFixed(0)} apart`);
+        }
+    expect(off).toEqual([]);
+  });
+
+  it("keeps the elite's tail behind it on the ground in the wind-up", () => {
+    for (const facing of FACINGS) {
+      const [fx, fy] = forwardOf("elite", "stand", facing);
+      const along = (p: V3): number => p[0] * fx + p[1] * fy;
+      const tail = tailOf("elite", "windup", facing);
+      const tip = tail[tail.length - 1] as V3;
+      const feet = jointsOf("elite", "windup", facing).hindFeet;
+      expect(along(tip), facing).toBeLessThan(Math.min(...feet.map(along)) - 40);
+      expect(tip[2], facing).toBeLessThanOrEqual(10);
+      for (const q of tail) expect(along(q), facing).toBeLessThan(Math.max(...feet.map(along)));
+    }
+  });
 });
+
+/** The pixels a frame covers in flat black, without its shadow, keyed from the anchor. */
+function blackMask(f: Frame): Set<string> {
+  const r = raster(f);
+  const out = new Set<string>();
+  for (let y = 0; y < r.h; y++)
+    for (let x = 0; x < r.w; x++)
+      if ((r.px[y * r.w + x] as number) >= 0) out.add(`${x + r.x0},${y + r.y0}`);
+  return out;
+}
+
+/** The longest distance across a frame's drawing, pixels, its shadow left out. */
+function span(f: Frame): number {
+  const pts: [number, number][] = [];
+  for (const p of f.paints) {
+    if (p.tag === "shadow") continue;
+    for (let i = 0; i < p.pts.length; i += 2)
+      pts.push([p.pts[i] as number, p.pts[i + 1] as number]);
+  }
+  let most = 0;
+  for (let i = 0; i < pts.length; i++)
+    for (let j = i + 1; j < pts.length; j++) {
+      const a = pts[i] as [number, number];
+      const b = pts[j] as [number, number];
+      most = Math.max(most, Math.hypot(a[0] - b[0], a[1] - b[1]));
+    }
+  return most;
+}
+
+/** A point's distance from a convex polygon's edge: positive outside, negative inside. */
+function signedDistance(
+  q: readonly [number, number],
+  poly: readonly (readonly [number, number])[],
+): number {
+  let edge = Number.POSITIVE_INFINITY;
+  let inside = true;
+  let turn = 0;
+  const n = poly.length;
+  for (let i = 0; i < n; i++) {
+    const a = poly[i] as readonly [number, number];
+    const b = poly[(i + 1) % n] as readonly [number, number];
+    const ex = b[0] - a[0];
+    const ey = b[1] - a[1];
+    const t = Math.max(
+      0,
+      Math.min(1, ((q[0] - a[0]) * ex + (q[1] - a[1]) * ey) / (ex * ex + ey * ey || 1)),
+    );
+    edge = Math.min(edge, Math.hypot(q[0] - a[0] - ex * t, q[1] - a[1] - ey * t));
+    const c = ex * (q[1] - a[1]) - ey * (q[0] - a[0]);
+    if (turn === 0 && c !== 0) turn = Math.sign(c);
+    else if (c !== 0 && Math.sign(c) !== turn) inside = false;
+  }
+  return inside ? -edge : edge;
+}
