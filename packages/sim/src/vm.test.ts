@@ -133,6 +133,9 @@ describe("the system call table", () => {
       "87 ramp_phase sensor 0",
       "88 guard_ramp action 0",
       "89 way_drop sensor 1",
+      "90 bar_distance sensor 0",
+      "91 bar_x sensor 0",
+      "92 bar_y sensor 0",
     ]);
   });
 

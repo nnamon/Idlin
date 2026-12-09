@@ -2492,7 +2492,9 @@ points below.
   of a third in a row with none of its own struck while a monster is in
   reach, a blow struck to cut a way home not counting; drink (a
   flask of 3 drinks, each 40% of life, one back for every 20 kills, full
-  again aboard or in the bubble); go home at the sighting if the chatter is
+  again aboard or in the bubble); strike the monster on the next step of
+  the way home while the walk home would stop at it; go home at the
+  sighting if the chatter is
   away; turn back when `front_eta < margin * 10 + way_home` or when
   `horde_distance < 9`; go aboard by its `ramp`; step back from ground more
   than `over` levels above its Arms, which holds a flag planted there ("held

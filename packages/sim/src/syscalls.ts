@@ -685,5 +685,27 @@ export const SYSCALLS: readonly Syscall[] = [
     about:
       "Ticks the walk to the drop drop_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.",
   },
+  {
+    id: 90,
+    name: "bar_distance",
+    kind: "sensor",
+    args: 0,
+    about:
+      "Steps along the way home to the monster that ends a walk home from here: from the sighting, where the way round monsters is more than 8 steps longer than the way through them, the walk goes up to the first of them on the way through. 1 when it stands on the next step. 9999 if no monster ends the walk.",
+  },
+  {
+    id: 91,
+    name: "bar_x",
+    kind: "sensor",
+    args: 0,
+    about: "The column of the monster bar_distance finds, or this actor's own if there is none.",
+  },
+  {
+    id: 92,
+    name: "bar_y",
+    kind: "sensor",
+    args: 0,
+    about: "The row of the monster bar_distance finds, or this actor's own if there is none.",
+  },
 ];
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

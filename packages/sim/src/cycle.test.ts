@@ -4,6 +4,7 @@
 // is outside.
 import { describe, expect, it } from "vitest";
 import { joined, terrainOf, tileAt, walkable } from "./atlas.ts";
+import { wayTo } from "./brain.ts";
 import {
   BEATS,
   beatOf,
@@ -55,6 +56,7 @@ import {
   createCity,
   groundOf,
   hashWorld,
+  homeOf,
   type Input,
   restore,
   SNAPSHOT_VERSION,
@@ -932,10 +934,14 @@ describe("the walk home at the default margin", () => {
   // On seed 10, as the citizen turns back with no monster within 5 tiles and
   // the black more than 9 away, stationary monsters fill the eight tiles
   // around it. It cuts through, or waits until the black takes the ground
-  // under them and walks home across the black.
+  // under them and walks home across the black. Two rules cut through: one
+  // strikes the monster on its way home, the other the nearest monster after
+  // a walk home got nowhere.
   const DECKHAND = botSources().deckhand as string;
   const CUT =
     /when [^"]*stalled > 0[^"]*"cut a way home" ->\n {2}[^\n]*attack\(threat_x, threat_y\)\n/;
+  const CLEAR =
+    /when [^"]*bar_distance == 1 as "clear the way home" ->\n {2}attack\(bar_x, bar_y\)\n/;
   const walledIn = (deckhand: string) => {
     const programs = {
       ...CONTENT,
@@ -950,7 +956,7 @@ describe("the walk home at the default margin", () => {
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
     const back = rules.indexOf("turn back");
-    const cut = rules.indexOf("cut a way home");
+    const cut = [rules.indexOf("cut a way home"), rules.indexOf("clear the way home")];
     let walled = -1;
     let onGround = false;
     let posts = 0;
@@ -966,7 +972,7 @@ describe("the walk home at the default margin", () => {
         if (e.type === "winch") winched.push(e.stripped);
         if (e.type === "down" && e.actor === me.id && walled >= 0) downs++;
         if (e.type !== "decide" || e.actor !== me.id) continue;
-        if (e.rule === cut) cuts++;
+        if (cut.includes(e.rule)) cuts++;
         if (e.rule !== back || walled >= 0 || hordeDistance(world, me) < PRESS) continue;
         const near = world.actors.some(
           (a) =>
@@ -1009,6 +1015,7 @@ describe("the walk home at the default margin", () => {
 
   it("gets a citizen whose way home monsters bar aboard before lift-off by cutting through, off the black", () => {
     expect(DECKHAND).toMatch(CUT);
+    expect(DECKHAND).toMatch(CLEAR);
     const withCut = walledIn(DECKHAND);
     expect(withCut).toMatchObject({
       onGround: true,
@@ -1019,11 +1026,116 @@ describe("the walk home at the default margin", () => {
     });
     expect(withCut.posts).toBe(AROUND.length);
     // Both runs reach the same trap.
-    expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
+    expect(walledIn(DECKHAND.replace(CUT, "").replace(CLEAR, ""))).toEqual({
       ...withCut,
       cut: false,
       onBlack: true,
     });
+  });
+});
+
+describe("the walk home through a ring of monsters (#860)", () => {
+  // The trap above, on seed 10: as the citizen turns back, posts that stand
+  // still and never strike fill the eight tiles round it. The first post,
+  // the nearest enemy (`threat_x`), stands behind it; another stands on the
+  // next step of its way home. Two rules used to undo each other here: "cut
+  // a way home" struck once, which set `stalled` back to 0, so "turn back"
+  // walked again, got nowhere and stood for a pause, and "cut a way home"
+  // struck again, at the nearest post rather than the one in the way. A blow
+  // knocks a post back, which opens the way.
+  const DECKHAND = botSources().deckhand as string;
+  const CLEAR =
+    /when [^"]*bar_distance == 1 as "clear the way home" ->\n {2}attack\(bar_x, bar_y\)\n/;
+  const ringed = (deckhand: string) => {
+    const programs = {
+      ...CONTENT,
+      ...compileBots({ deckhand }, placeConstants(deckMap(1))),
+    };
+    const kinds = {
+      ...BEASTS.kinds,
+      post: { hp: 100_000, damage: 0, windup: 1, recovery: 0, reach: 1 },
+    };
+    const world = createCity(10, programs, kinds);
+    step(world, joins(1));
+    const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
+    const rules = world.programs.deckhand?.rules ?? [];
+    let walled = -1;
+    let held = -1;
+    let at: Point = me;
+    let way: Point = me;
+    let behind: Point = me;
+    const decided: string[] = [];
+    const blows: (readonly Point[])[] = [];
+    // From the tick it is ringed until it steps off its tile, or 600 ticks.
+    while (held < 0 && (walled < 0 || world.tick < walled + 600)) {
+      for (const e of step(world)) {
+        if (held >= 0) continue;
+        if (e.type === "attack" && e.actor === me.id && walled >= 0) blows.push(e.tiles);
+        if (e.type !== "decide" || e.actor !== me.id) continue;
+        if (walled >= 0) decided.push(rules[e.rule] ?? "");
+        if (rules[e.rule] !== "turn back" || walled >= 0 || hordeDistance(world, me) < PRESS)
+          continue;
+        if (world.atlas.floor[tileAt(world.atlas, me.x, me.y)] === 1) continue;
+        const near = world.actors.some(
+          (a) =>
+            a.kind !== ADVENTURER &&
+            a.hp > 0 &&
+            Math.max(Math.abs(a.x - me.x), Math.abs(a.y - me.y)) <= 5,
+        );
+        if (near) continue;
+        walled = world.tick;
+        at = { x: me.x, y: me.y };
+        way = wayTo(world, me, homeOf(world))[0] as Point;
+        behind = { x: 2 * me.x - way.x, y: 2 * me.y - way.y };
+        const ring = AROUND.map(([dx, dy]) => ({ x: me.x + dx, y: me.y + dy })).filter(
+          (p) => p.x !== behind.x || p.y !== behind.y,
+        );
+        step(
+          world,
+          [behind, ...ring].map((p, i) => ({
+            type: "spawn" as const,
+            name: `Post${i}`,
+            program: "still",
+            kind: "post",
+            x: p.x,
+            y: p.y,
+          })),
+        );
+      }
+      if (walled >= 0 && (me.x !== at.x || me.y !== at.y)) held = world.tick - walled;
+    }
+    const on = (p: Point) => (tiles: readonly Point[]) =>
+      tiles.some((t) => t.x === p.x && t.y === p.y);
+    return {
+      walled,
+      held,
+      posts: world.actors.filter((a) => a.kind === "post").length,
+      // The decisions while it stood ringed, less the walk that took it out.
+      decided: decided.slice(0, -1),
+      blows: blows.length,
+      atWay: blows.filter(on(way)).length,
+      atBehind: blows.filter(on(behind)).length,
+    };
+  };
+
+  it("strikes the monster on its way home, blow after blow, and not the nearest one beside it", () => {
+    expect(DECKHAND).toMatch(CLEAR);
+    const fixed = ringed(DECKHAND);
+    expect(fixed.walled).toBeGreaterThan(0);
+    expect(fixed.posts).toBe(AROUND.length);
+    expect(fixed.held).toBeGreaterThan(0);
+    expect(fixed.blows).toBeGreaterThan(0);
+    expect(new Set(fixed.decided)).toEqual(new Set(["clear the way home"]));
+    expect(fixed.atWay).toBe(fixed.blows);
+    expect(fixed.atBehind).toBe(0);
+    // Without the rule, the walk and the blow at the nearest post take turns,
+    // and it stands ringed for longer.
+    const before = ringed(DECKHAND.replace(CLEAR, ""));
+    expect(before.walled).toBe(fixed.walled);
+    expect(before.decided).toContain("turn back");
+    expect(before.decided).toContain("cut a way home");
+    expect(before.atBehind).toBeGreaterThan(0);
+    expect(before.held < 0 || before.held > fixed.held).toBe(true);
   });
 });
 

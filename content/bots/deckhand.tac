@@ -66,6 +66,18 @@ when ramp_phase == 1 and ramp == guard and heard < 12000 as "guard the ramp" ->
 # steps. From the sighting a citizen whose chatter is away (nothing typed in
 # 20 minutes, docs/chat.md) goes home and stays aboard (docs/slice.md,
 # section 5).
+# While a monster bars the way home, cutting through wins over walking: a
+# walk home that would go up to a monster on the next step and stop there
+# (`bar_distance`, with no short way round it) strikes that monster, and
+# only that one, until it falls or moves aside. A walk tried in between gets
+# nowhere and costs a pause, and the nearest monster, which "cut a way home"
+# below strikes, need not be the one in the way: one ringed by a pack struck
+# once in ten ticks, at whichever stood nearest, until it went down (city 1
+# medium, seed 61), and one struck a brute for 500 ticks while a pack
+# monster held the tile on its way (city 2 large, seed 89).
+when (ramp_phase > 0 or lift_eta < margin * 10 + way_home or horde_distance < 9 or
+  heard >= 12000 and lift_eta < 9999) and bar_distance == 1 as "clear the way home" ->
+  attack(bar_x, bar_y)
 # A walk home that got nowhere with a monster in reach: one blocks the way.
 # A blow struck here leaves `dodged` as it was, so once it has stepped out
 # of two blows on the way home it stands and cuts through. Each step out

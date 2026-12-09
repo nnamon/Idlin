@@ -75,6 +75,7 @@ import {
   blowTimesOf,
   canStep,
   enemies,
+  homeOf,
   kindOf,
   MOST_REACH,
   mending,
@@ -152,10 +153,15 @@ export function think(world: World, actor: Actor, events: WorldEvent[]): void {
   const dens = new Map<number, Point | undefined>();
   const drops = new Map<number, Drop | undefined>();
   let boarder: Actor | undefined | null = null;
+  let bar: Bar | null | undefined;
   const near: Near = {
     boarder: () => {
       if (boarder === null) boarder = raidTarget(world, actor);
       return boarder;
+    },
+    bar: () => {
+      if (bar === undefined) bar = barHome(world, actor);
+      return bar;
     },
     flagPack: (n) => {
       if (!flagPacks.has(n)) {
@@ -585,9 +591,14 @@ function wayClear(world: World, actor: Actor): Point[] {
   const depth: number[] = [0];
   let safe: Point | null = null;
   let safeDepth = 0;
-  // Of those, ground off the sighting's band comes first (see
-  // `sightingBand`), then ground the black cuts off from home no sooner than
-  // here, then a tile it strikes back from. A step out towards the black
+  // A citizen on a landing does not step out onto the sighting's band (see
+  // `sightingBand`). Ranked last but still taken when nearer, it was the
+  // step that left citizens on the band when the sighting took it, with the
+  // monster they fought on the one tile off the black beside them, shadowing
+  // them as they walked along the black until it had them (city 1 medium,
+  // seed 7; city 1 small, seed 84; city 2 medium, seed 40). Of the tiles
+  // left, ground the black cuts off from home no sooner than here comes
+  // first, then a tile it strikes back from. A step out towards the black
   // spends the time the citizen has to get home: by a rim, one that stepped
   // out towards it and was then held there by the fight lost a hundred
   // ticks or more of it in one step.
@@ -607,7 +618,7 @@ function wayClear(world: World, actor: Actor): Point[] {
       (head === 0 || !citizen || !crowded(world, actor, at.x, at.y))
     ) {
       if (head === 0) return wayBack(at);
-      const rank = (band?.(at.x, at.y) ? 4 : 0) + (sooner(at) ? 2 : 0) + (strikesBack(at) ? 0 : 1);
+      const rank = (sooner(at) ? 2 : 0) + (strikesBack(at) ? 0 : 1);
       if (rank === 0) return wayBack(at);
       if (!safe || rank < safeRank) {
         safe = at;
@@ -621,7 +632,7 @@ function wayClear(world: World, actor: Actor): Point[] {
       const y = at.y + dy;
       if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
       const index = tileAt(atlas, x, y);
-      if (cameFrom.has(index)) continue;
+      if (cameFrom.has(index) || band?.(x, y)) continue;
       if (cuts && cutBy(world, cuts, { x, y }, (depth[head] as number) + 1, pace)) continue;
       if (offBlack && offBlack(x, y) <= world.tick + ((depth[head] as number) + 1) * pace) continue;
       cameFrom.set(index, tileAt(atlas, at.x, at.y));
@@ -737,6 +748,27 @@ function strikeTileAt(
 const aimAt = (actor: Actor, x: number, y: number): number =>
   aimToward(actor, x - actor.x, y - actor.y);
 
+/** A monster on a walk's way, at (x, y), `steps` steps along it (see `wayTo`). */
+export interface Bar {
+  x: number;
+  y: number;
+  steps: number;
+}
+
+/**
+ * The monster that ends a citizen's walk home, as `bar_x`, `bar_y` and
+ * `bar_distance` read it. On the way home from the sighting `wayTo` goes
+ * round monsters only by a short way round, and otherwise walks up to the
+ * first monster on the way through them: that monster, or null for a walk
+ * that goes round them or stops for another reason.
+ */
+function barHome(world: World, actor: Actor): Bar | null {
+  if (actor.kind !== ADVENTURER || !world.cycle) return null;
+  const bar: Bar = { x: 0, y: 0, steps: 0 };
+  wayTo(world, actor, homeOf(world), actor.stalled > 0, false, undefined, bar);
+  return bar.steps > 0 ? bar : null;
+}
+
 /**
  * The way to `to`, going round anyone who gets in the way (adventurers walk
  * through each other; monsters do not). If someone already stands on `to`, or
@@ -768,6 +800,8 @@ const aimAt = (actor: Actor, x: number, y: number): number =>
  * going one way is searched once, and each actor's own search looks at
  * little more than its way.
  * `allowsStep` lets an outbound walker keep the search to an open route through the ramp.
+ * With `bar`, a walk through monsters that ends at the first of them (below)
+ * writes where that monster stands and how many steps along the way.
  */
 export function wayTo(
   world: World,
@@ -776,6 +810,7 @@ export function wayTo(
   round = false,
   step = false,
   allowsStep?: (at: Point, steps: number) => boolean,
+  bar?: Bar,
 ): Point[] {
   const { atlas } = world;
   if (!walkable(atlas, to.x, to.y)) return [];
@@ -990,7 +1025,9 @@ export function wayTo(
   let way: Point[] = [];
   const upToMonster = (): void => {
     upTo = way.findIndex((p) => (monsters[tileAt(atlas, p.x, p.y)] as number) > 0);
-    if (upTo >= 0) way = way.slice(0, upTo);
+    if (upTo < 0) return;
+    if (bar) Object.assign(bar, way[upTo], { steps: upTo + 1 });
+    way = way.slice(0, upTo);
   };
   const hasMonster = (way: readonly Point[]): boolean =>
     way.some((p) => (monsters[tileAt(atlas, p.x, p.y)] as number) > 0);
@@ -1388,6 +1425,8 @@ function standable(atlas: Atlas): Point[] {
 /** The nearest laid monster and den in a level range, as `pack_*(n)` and `den_*(n)` read them (packs.ts). */
 interface Near {
   readonly boarder: () => Actor | undefined;
+  /** The monster that ends the walk home, as `bar_*` read it (see `barHome`). */
+  readonly bar: () => Bar | null;
   readonly pack: (n: number) => Actor | undefined;
   /** The same, nearest the flag rather than the actor, as `flag_pack_*(n)` read it; none with no flag. */
   readonly flagPack: (n: number) => Actor | undefined;
@@ -1542,6 +1581,12 @@ function sense(
       return rampPhase(world);
     case "way_home":
       return wayHome(world, actor);
+    case "bar_distance":
+      return near.bar()?.steps ?? NO_THREAT;
+    case "bar_x":
+      return (near.bar() ?? actor).x;
+    case "bar_y":
+      return (near.bar() ?? actor).y;
     case "horde_distance":
       return hordeDistance(world, actor);
     case "down_distance": {
