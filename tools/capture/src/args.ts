@@ -15,6 +15,8 @@ export interface Args {
   readonly stills: boolean;
   /** Every page of the citizen sheet (`?citizen=<page>`) instead of the game. */
   readonly citizen: boolean;
+  /** Every page of the landing set's sheet (`?landing=<page>`) instead of the game. */
+  readonly landing: boolean;
 }
 
 /** Transit, the landing set down, the peace and the siege of the first cycle. */
@@ -26,6 +28,7 @@ export function parseArgs(argv: readonly string[]): Args | string {
   let review = false;
   let stills = false;
   let citizen = false;
+  let landing = false;
   let baseline: string | null = null;
   let chat: string | null = null;
   let lookdev: string[] | null = null;
@@ -35,6 +38,7 @@ export function parseArgs(argv: readonly string[]): Args | string {
     if (arg === "--review") review = true;
     else if (arg === "--stills") stills = true;
     else if (arg === "--citizen") citizen = true;
+    else if (arg === "--landing") landing = true;
     else if (arg === "--baseline") {
       const value = argv[++i];
       if (!value || value.startsWith("--")) return "--baseline needs a folder";
@@ -58,15 +62,22 @@ export function parseArgs(argv: readonly string[]): Args | string {
   if (stills && lookdev === null) return "--stills only works with --lookdev";
   if (citizen && (review || lookdev !== null || chat !== null))
     return "--citizen is a run of its own, without --review, --lookdev or --chat";
+  if (landing && (citizen || review || lookdev !== null || chat !== null))
+    return "--landing is a run of its own, without --citizen, --review, --lookdev or --chat";
   const [outDir = "captures/manual", ...shots] = plain;
   return {
     outDir,
-    shots: shots.length > 0 || review || lookdev !== null || citizen ? shots : DEFAULT_SHOTS,
+    shots:
+      shots.length > 0 || review || lookdev !== null || citizen || landing ? shots : DEFAULT_SHOTS,
     review,
     baseline,
-    chat: review || lookdev !== null || citizen || chat === "none" ? null : (chat ?? "crowd-15"),
+    chat:
+      review || lookdev !== null || citizen || landing || chat === "none"
+        ? null
+        : (chat ?? "crowd-15"),
     lookdev,
     stills,
     citizen,
+    landing,
   };
 }

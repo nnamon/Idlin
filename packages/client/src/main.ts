@@ -126,6 +126,12 @@ async function main(): Promise<void> {
     runCitizenSheet(params, frame);
     return;
   }
+  // `?landing=<page>`: the direction-C landing set (#806), drawn once.
+  if (params.has("landing")) {
+    const { runLandingSheet } = await import("./landing/sheet.ts");
+    runLandingSheet(params, frame);
+    return;
+  }
 
   const programs = compileBots(botSources(), placeConstants(deckMap(1)));
   await Promise.all(

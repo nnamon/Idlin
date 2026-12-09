@@ -183,7 +183,20 @@ export {
   type Unique,
   uniqueOf,
 } from "./items.ts";
-export { type CitySize, landingLevels } from "./landing.ts";
+export {
+  BIOMES,
+  type Biome,
+  CITIES,
+  type CitySize,
+  type Edge,
+  type Landing,
+  type LandingInput,
+  landingLevels,
+  RAMP_WIDTH,
+  SIZE_CLASSES,
+  SIZES,
+  type SizeClass,
+} from "./landing.ts";
 export { WORK_TRIES, type WorkSite, workSites } from "./landing-work.ts";
 export {
   CAP,
