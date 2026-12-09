@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { parseArgs } from "./args.ts";
 
-const NONE = { chat: null, lookdev: null, stills: false, citizen: false, landing: false };
+const NONE = {
+  chat: null,
+  lookdev: null,
+  stills: false,
+  citizen: false,
+  landing: false,
+  names: true,
+  bench: 0,
+};
 
 describe("the capture command's arguments", () => {
   it("takes a folder and the shots named after it", () => {
@@ -69,6 +77,20 @@ describe("the capture command's arguments", () => {
     );
   });
 
+  it("leaves the names off and times frames after each shot when asked", () => {
+    const got = parseArgs(["out", "fight:2163", "--no-names", "--bench", "120"]);
+    expect(got).toMatchObject({ shots: ["fight:2163"], names: false, bench: 120 });
+    expect(parseArgs(["out", "--bench"])).toBe("--bench needs a number of frames from 1 to 10000");
+    expect(parseArgs(["out", "--bench", "0"])).toBe(
+      "--bench needs a number of frames from 1 to 10000",
+    );
+    expect(parseArgs(["out", "--bench", "2.5"])).toBe(
+      "--bench needs a number of frames from 1 to 10000",
+    );
+    expect(typeof parseArgs(["out", "--review", "--no-names"])).toBe("string");
+    expect(typeof parseArgs(["out", "--landing", "--bench", "10"])).toBe("string");
+  });
+
   it("takes the look-development scenes to shoot, and adds no shots of the game to them", () => {
     expect(parseArgs(["out", "--lookdev", "deck,expedition", "--stills"])).toEqual({
       outDir: "out",
@@ -80,6 +102,8 @@ describe("the capture command's arguments", () => {
       stills: true,
       citizen: false,
       landing: false,
+      names: true,
+      bench: 0,
     });
     expect(parseArgs(["out", "--lookdev"])).toBe("--lookdev needs scene names, or all");
     expect(parseArgs(["out", "--lookdev", "all", "--review"])).toBe(

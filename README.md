@@ -90,8 +90,9 @@ follow, and [process/release.md](process/release.md) is how releases are cut.
 - [docs/tactics.md](docs/tactics.md): the scripting language
 - [docs/decisions/](docs/decisions/): decisions and what they replaced
 
-The game is drawn in code; there are no image assets. The typeface is IM Fell
-English (SIL Open Font License); see [assets/CREDITS.md](assets/CREDITS.md).
+The game is drawn in code; there are no image assets. The typefaces are IM Fell
+English and, on the live landing, IBM Plex Sans (both SIL Open Font License);
+see [assets/CREDITS.md](assets/CREDITS.md).
 
 Release 0.0.1 was an earlier codebase, cleared from `main` on 26 November 2026
 and still in its history. An older one is on the branch

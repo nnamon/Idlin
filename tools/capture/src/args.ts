@@ -17,6 +17,10 @@ export interface Args {
   readonly citizen: boolean;
   /** Every page of the landing set's sheet (`?landing=<page>`) instead of the game. */
   readonly landing: boolean;
+  /** With shots: names, numbers and the corners on (`--no-names` turns them off). */
+  readonly names: boolean;
+  /** With shots: frames to time after each one (`--bench <n>`), saved beside it; 0 for none. */
+  readonly bench: number;
 }
 
 /** Transit, the landing set down, the peace and the siege of the first cycle. */
@@ -32,11 +36,19 @@ export function parseArgs(argv: readonly string[]): Args | string {
   let baseline: string | null = null;
   let chat: string | null = null;
   let lookdev: string[] | null = null;
+  let names = true;
+  let bench = 0;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     if (arg === "") return "an argument is empty";
     if (arg === "--review") review = true;
-    else if (arg === "--stills") stills = true;
+    else if (arg === "--no-names") names = false;
+    else if (arg === "--bench") {
+      const value = Number(argv[++i]);
+      if (!Number.isInteger(value) || value < 1 || value > 10_000)
+        return "--bench needs a number of frames from 1 to 10000";
+      bench = value;
+    } else if (arg === "--stills") stills = true;
     else if (arg === "--citizen") citizen = true;
     else if (arg === "--landing") landing = true;
     else if (arg === "--baseline") {
@@ -64,6 +76,8 @@ export function parseArgs(argv: readonly string[]): Args | string {
     return "--citizen is a run of its own, without --review, --lookdev or --chat";
   if (landing && (citizen || review || lookdev !== null || chat !== null))
     return "--landing is a run of its own, without --citizen, --review, --lookdev or --chat";
+  if ((!names || bench > 0) && (review || lookdev !== null || citizen || landing))
+    return "--no-names and --bench work with shots only";
   const [outDir = "captures/manual", ...shots] = plain;
   return {
     outDir,
@@ -79,5 +93,7 @@ export function parseArgs(argv: readonly string[]): Args | string {
     stills,
     citizen,
     landing,
+    names,
+    bench,
   };
 }

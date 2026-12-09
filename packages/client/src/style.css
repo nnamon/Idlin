@@ -10,6 +10,12 @@
   font-family: "Fell SC";
   src: url("../../../assets/fonts/im-fell-english-sc.ttf") format("truetype");
 }
+/* The landing's names, numbers and corners (#753). */
+@font-face {
+  font-family: "Idlin Plex";
+  font-weight: 500;
+  src: url("../../../assets/fonts/ibm-plex-sans-medium-latin1.woff2") format("woff2");
+}
 
 html,
 body {

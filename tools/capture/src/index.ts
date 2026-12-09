@@ -47,6 +47,7 @@ const TYPES: Record<string, string> = {
   ".css": "text/css",
   ".png": "image/png",
   ".ttf": "font/ttf",
+  ".woff2": "font/woff2",
   ".json": "application/json",
 };
 
@@ -55,7 +56,19 @@ if (typeof args === "string") {
   console.error(args);
   process.exit(2);
 }
-const { outDir, review, baseline, shots: wanted, chat, lookdev, stills, citizen, landing } = args;
+const {
+  outDir,
+  review,
+  baseline,
+  shots: wanted,
+  chat,
+  lookdev,
+  stills,
+  citizen,
+  landing,
+  names,
+  bench,
+} = args;
 // Read the baseline before anything else, so a wrong folder fails at once and not after the run.
 const before = baseline ? decodePng(await readFile(join(baseline, "storyboard.png"))) : null;
 
@@ -103,7 +116,8 @@ async function open(
   crowd: string | null = chat,
 ): Promise<ReturnType<Idlin["state"]>> {
   const people = crowd === null ? "" : `&chat=${crowd}`;
-  await page.goto(`${origin}/?capture&seed=1&tick=${tick}${people}`);
+  const lettering = names ? "" : "&nonames";
+  await page.goto(`${origin}/?capture&seed=1&tick=${tick}${people}${lettering}`);
   await page.waitForSelector("body[data-ready], body[data-error]", { timeout: 60_000 });
   const failure = await page.evaluate(() => document.body.dataset.error ?? null);
   if (failure !== null) throw new Error(`the viewer failed to start: ${failure}`);
@@ -182,6 +196,15 @@ for (const shot of wanted) {
   await open(Number(tick));
   await page.screenshot({ path: join(outDir, `${name}.png`) });
   console.log(`saved ${join(outDir, `${name}.png`)}`);
+  if (bench > 0) {
+    // The frames from here on, a sixtieth of a second apart, timed by the page.
+    const timed = await page.evaluate(
+      (n) => (window as unknown as { idlin: { bench(n: number): unknown } }).idlin.bench(n),
+      bench,
+    );
+    await writeFile(join(outDir, `${name}.bench.json`), `${JSON.stringify(timed, null, 2)}\n`);
+    console.log(`saved ${join(outDir, `${name}.bench.json`)}`);
+  }
 }
 
 /** The frame as the page has just drawn it, scaled. */

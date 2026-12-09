@@ -13,6 +13,7 @@ import {
   viewerMessage,
 } from "@idlin/sim";
 import { countCitizens } from "./capture-state.ts";
+import { FACE, LiveLanding, type LiveStats, NAME_SIZE } from "./landing/live.ts";
 import { follow } from "./live.ts";
 import { holdSurface } from "./lookdev/hold.ts";
 import { citizenCacheStats } from "./lookdev/live-citizen.ts";
@@ -83,6 +84,8 @@ export interface CaptureApi {
     build: Timing;
     whole: Timing;
     citizens: ReturnType<typeof citizenCacheStats>;
+    /** The live landing's counters, when the frames were on a landing. */
+    landing: Omit<LiveStats, "plateMs" | "takeMs"> & { plates: Timing; ticks: Timing };
   };
 }
 
@@ -134,11 +137,12 @@ async function main(): Promise<void> {
   }
 
   const programs = compileBots(botSources(), placeConstants(deckMap(1)));
-  await Promise.all(
-    (["roman", "italic", "sc"] as const).map((face) =>
+  await Promise.all([
+    ...(["roman", "italic", "sc"] as const).map((face) =>
       document.fonts.load(fontOf(face, 24), "Idlin"),
     ),
-  );
+    document.fonts.load(`500 ${NAME_SIZE}px ${FACE}`, "Idlin"),
+  ]);
   // The frame is drawn at 1920 by 1080 and scaled as a whole to fit the window.
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
@@ -167,6 +171,9 @@ async function main(): Promise<void> {
     },
   });
   document.body.dataset.renderer = held.surface.kind;
+  // The landing in direction C (#753), on a canvas of its own over the old one. `?nonames`
+  // leaves the lettering off: names, numbers and the corners.
+  const live = new LiveLanding(frame, params.get("renderer"), !params.has("nonames"));
 
   let scene = new WorldScene();
   let lastTick = -1;
@@ -175,13 +182,27 @@ async function main(): Promise<void> {
     if (message.world.tick <= lastTick) scene = new WorldScene();
     lastTick = message.world.tick;
     scene.take(message);
+    live.take(message);
+  };
+  /** Whether the frame at `t` is the landing's, drawn by the C renderer. */
+  const onLanding = (t: number): boolean => {
+    const shot = scene.shotAt(t);
+    return (shot === "reveal" || shot === "landing") && live.ready;
   };
   /** Draws the scene `fraction` of a tick after the last world it took. */
   const draw = (fraction: number): void => {
-    // Between losing the WebGL context and getting it back there is nothing to draw on.
-    if (held.lost) return;
     const world = scene.feed.latest;
     const t = world ? (world.tick + fraction) / TICKS_PER_SECOND : 0;
+    const landing = onLanding(t);
+    live.show(landing);
+    if (landing) {
+      document.body.dataset.landing = live.stats.renderer;
+      live.draw(t, scene.corners(t));
+      return;
+    }
+    delete document.body.dataset.landing;
+    // Between losing the WebGL context and getting it back there is nothing to draw on.
+    if (held.lost) return;
     const { surface, d } = held;
     document.body.dataset.renderer = surface.kind;
     surface.begin();
@@ -253,7 +274,10 @@ async function main(): Promise<void> {
       copy.width = WIDTH;
       copy.height = HEIGHT;
       const ctx = copy.getContext("2d") as CanvasRenderingContext2D;
-      ctx.drawImage(frame.querySelector("canvas") as HTMLCanvasElement, 0, 0);
+      const shown = live.canvas.hidden
+        ? (frame.querySelector("canvas") as HTMLCanvasElement)
+        : live.canvas;
+      ctx.drawImage(shown, 0, 0);
       return ctx;
     };
     window.idlin = {
@@ -292,23 +316,34 @@ async function main(): Promise<void> {
         const build: number[] = [];
         const whole: number[] = [];
         const before = citizenCacheStats();
+        // The counters cover the timed frames only, which are 60 a second.
+        live.stats.mostMove = 0;
+        live.stats.offScreen = 0;
+        live.stats.plateMs.length = 0;
+        live.stats.takeMs.length = 0;
         for (let i = 0; i < frames; i++) {
           // A sixtieth of a second of the world first, outside the timing: that is the sim's.
           advance(TICKS_PER_SECOND / 60);
           const start = performance.now();
           draw(fraction);
           const built = performance.now();
-          held.surface.finish();
+          if (live.canvas.hidden) held.surface.finish();
+          else live.finish();
           const done = performance.now();
           build.push(built - start);
           whole.push(done - start);
         }
         const stats = citizenCacheStats();
         return {
-          renderer: held.surface.kind,
+          renderer: live.canvas.hidden ? held.surface.kind : live.stats.renderer,
           frames,
           build: summary(build),
           whole: summary(whole),
+          landing: (({ plateMs, takeMs, ...rest }) => ({
+            ...rest,
+            plates: summary(plateMs),
+            ticks: summary(takeMs),
+          }))(live.stats),
           citizens: {
             ...stats,
             hits: stats.hits - before.hits,

@@ -1,17 +1,21 @@
 // A landing's ground, baked once and already projected (plan ground is the
 // projection's affine, landing/project.ts), at a tile's scale: the open plane
 // with a wash for its biome, each pocket a shade apart, and the masses the
-// generator lays. Mass edges are traced from the tiles and rounded off, so no
-// staircase of tile edges shows. Past the map's edge the ground carries on one
-// value darker with nothing on it, and that edge wanders too. Trees, rocks,
-// tufts and a ford's stones stand on it at the figure's scale, baked in with
-// it; the places the sim lays are handed back to stand among the figures.
+// generator lays. Mass edges are traced by marching squares over a blurred
+// mask and pushed by one slow warp, so no staircase of tile edges shows; worn
+// paths are drawn as bending lines (`trails`). The sim's rim of rock is drawn
+// as the ground inside it, and the map's edge wanders across it. Past the edge
+// the country carries on one value darker (`countryOf`, `bakeCountry`): the
+// map's masses run on out of it, with lakes, woods and thinned trees, and
+// nothing anyone walks on or reads. Trees, rocks, tufts and a ford's stones
+// stand on the map at the figure's scale, baked in with it; the places the sim
+// lays are handed back to stand among the figures.
 
 import type { Biome, Landing } from "@idlin/sim";
 import { TERRAINS } from "@idlin/sim";
 import { type Baked, bakeDrawing, context2d, rng } from "./draw.ts";
 import { type PlaceKind, placeDrawing, SIM_PLACES } from "./places.ts";
-import { toScreen, type View } from "./project.ts";
+import { DEPTH, SHEAR, toScreen, type View } from "./project.ts";
 
 /** The colours of one biome's ground. */
 export interface Wash {
@@ -238,6 +242,210 @@ export function smooth(ring: Ring, rounds = 2): Ring {
   return pts;
 }
 
+/** Samples a tile of mask is traced at, each way, by `curves`, unless asked for fewer. */
+const FINE = 3;
+/** Where the blurred mask is cut: a little under half, so a mass two tiles wide keeps its width. */
+const CUT = 0.42;
+
+/**
+ * The outlines of a mask on a grid `w` by `h` as curves (art.md section 8, "Edges are curves"):
+ * the mask blurred twice with a 1-2-1 kernel, which rounds a corner off over about two tiles,
+ * sampled FINE times a tile and traced by marching squares where it crosses CUT. Rings are in
+ * tile corners, like `contours`, and never follow the tile grid in steps.
+ */
+export function curves(
+  mask: Uint8Array,
+  w: number,
+  h: number,
+  per = FINE,
+  warp: Warp | null = null,
+): Ring[] {
+  // The blur, twice each way.
+  let f: Float32Array = new Float32Array(w * h);
+  for (let i = 0; i < f.length; i++) f[i] = mask[i] === 1 ? 1 : 0;
+  const pass = (src: Float32Array, dx: number, dy: number): Float32Array => {
+    const out = new Float32Array(w * h);
+    for (let y = 0; y < h; y++)
+      for (let x = 0; x < w; x++) {
+        const at = (xx: number, yy: number): number =>
+          xx < 0 || yy < 0 || xx >= w || yy >= h ? 0 : (src[yy * w + xx] as number);
+        out[y * w + x] = (at(x - dx, y - dy) + 2 * at(x, y) + at(x + dx, y + dy)) / 4;
+      }
+    return out;
+  };
+  for (let k = 0; k < 2; k++) f = pass(pass(f, 1, 0), 0, 1);
+  // The fine grid: sample (i, j) sits at tile position ((i + 0.5) / per, (j + 0.5) / per), read
+  // from the tile centres bilinearly, with a ring of zero round it so every curve closes.
+  const fw = w * per + 2;
+  const fh = h * per + 2;
+  const fine = new Float32Array(fw * fh);
+  const tileAt = (x: number, y: number): number =>
+    x < 0 || y < 0 || x >= w || y >= h ? 0 : (f[y * w + x] as number);
+  for (let j = 1; j < fh - 1; j++) {
+    const v = (j - 1 + 0.5) / per - 0.5;
+    const y0 = Math.floor(v);
+    const ty = v - y0;
+    for (let i = 1; i < fw - 1; i++) {
+      const u = (i - 1 + 0.5) / per - 0.5;
+      const x0 = Math.floor(u);
+      const tx = u - x0;
+      const a = tileAt(x0, y0) + (tileAt(x0 + 1, y0) - tileAt(x0, y0)) * tx;
+      const b = tileAt(x0, y0 + 1) + (tileAt(x0 + 1, y0 + 1) - tileAt(x0, y0 + 1)) * tx;
+      fine[j * fw + i] = a + (b - a) * ty;
+    }
+  }
+  // Marching squares. An edge's key: 2 * (its first sample's index), plus 1 for a vertical edge.
+  const adj = new Map<number, number[]>();
+  const link = (a: number, b: number): void => {
+    const la = adj.get(a);
+    if (la) la.push(b);
+    else adj.set(a, [b]);
+    const lb = adj.get(b);
+    if (lb) lb.push(a);
+    else adj.set(b, [a]);
+  };
+  for (let j = 0; j < fh - 1; j++)
+    for (let i = 0; i < fw - 1; i++) {
+      const tl = (fine[j * fw + i] as number) >= CUT ? 8 : 0;
+      const tr = (fine[j * fw + i + 1] as number) >= CUT ? 4 : 0;
+      const br = (fine[(j + 1) * fw + i + 1] as number) >= CUT ? 2 : 0;
+      const bl = (fine[(j + 1) * fw + i] as number) >= CUT ? 1 : 0;
+      const c = tl | tr | br | bl;
+      if (c === 0 || c === 15) continue;
+      const top = 2 * (j * fw + i);
+      const bottom = 2 * ((j + 1) * fw + i);
+      const left = 2 * (j * fw + i) + 1;
+      const right = 2 * (j * fw + i + 1) + 1;
+      const mid =
+        ((fine[j * fw + i] as number) +
+          (fine[j * fw + i + 1] as number) +
+          (fine[(j + 1) * fw + i] as number) +
+          (fine[(j + 1) * fw + i + 1] as number)) /
+          4 >=
+        CUT;
+      switch (c) {
+        case 1:
+        case 14:
+          link(left, bottom);
+          break;
+        case 2:
+        case 13:
+          link(bottom, right);
+          break;
+        case 3:
+        case 12:
+          link(left, right);
+          break;
+        case 4:
+        case 11:
+          link(top, right);
+          break;
+        case 6:
+        case 9:
+          link(top, bottom);
+          break;
+        case 7:
+        case 8:
+          link(left, top);
+          break;
+        case 5:
+          if (mid) {
+            link(left, top);
+            link(bottom, right);
+          } else {
+            link(left, bottom);
+            link(top, right);
+          }
+          break;
+        case 10:
+          if (mid) {
+            link(left, bottom);
+            link(top, right);
+          } else {
+            link(left, top);
+            link(bottom, right);
+          }
+          break;
+      }
+    }
+  // Where the field crosses CUT on an edge, in tile corners.
+  const point = (key: number): [number, number] => {
+    const vertical = key & 1;
+    const s = key >> 1;
+    const i = s % fw;
+    const j = Math.floor(s / fw);
+    const a = fine[s] as number;
+    const b = fine[vertical ? s + fw : s + 1] as number;
+    const t = Math.abs(b - a) < 1e-9 ? 0.5 : (CUT - a) / (b - a);
+    const fi = vertical ? i : i + t;
+    const fj = vertical ? j + t : j;
+    return [(fi - 1 + 0.5) / per, (fj - 1 + 0.5) / per];
+  };
+  const rings: Ring[] = [];
+  const seen = new Set<number>();
+  for (const start of adj.keys()) {
+    if (seen.has(start)) continue;
+    const ring: Ring = [];
+    let prev = -1;
+    let cur = start;
+    for (let guard = 0; guard < 4_000_000; guard++) {
+      seen.add(cur);
+      ring.push(point(cur));
+      const next = (adj.get(cur) ?? []).find((n) => n !== prev && !seen.has(n));
+      if (next === undefined) break;
+      prev = cur;
+      cur = next;
+    }
+    if (ring.length >= 6) rings.push(ring);
+  }
+  return rings.map((r) =>
+    chaikin(
+      warp
+        ? r.map(([x, y]): [number, number] => {
+            const [dx, dy] = warp(x, y);
+            return [x + dx, y + dy];
+          })
+        : r,
+    ),
+  );
+}
+
+/** A smooth push of the plane, in tiles, by position in the same units. */
+export type Warp = (x: number, y: number) => readonly [number, number];
+
+/** How far the ground's masses are pushed off the tile grid at most, in tiles, and over how far. */
+const WARP = 0.7;
+const WARP_PERIOD = 11;
+
+/**
+ * The push every mass edge, path and piece of scenery of a landing's ground takes, in landing
+ * tiles: slow and under WARP, so a run of tiles along the grid draws as a long bend, and the
+ * same everywhere, so a wood's trees stay on its wash and a path in a gap stays in it.
+ */
+export function warpOf(seed: number): Warp {
+  const nx = noise(seed ^ 0x3a7f, WARP_PERIOD);
+  const ny = noise(seed ^ 0x3a80, WARP_PERIOD);
+  return (x, y) => [(nx(x, y) - 0.5) * 2 * WARP, (ny(x, y) - 0.5) * 2 * WARP];
+}
+
+/** A warp in landing tiles read in padded tiles. */
+const padded =
+  (warp: Warp): Warp =>
+  (gx, gy) =>
+    warp(gx - PAD, gy - PAD);
+
+/** One round of corner cutting on a closed ring. */
+function chaikin(ring: Ring): Ring {
+  const out: Ring = [];
+  for (let i = 0; i < ring.length; i++) {
+    const p = ring[i] as [number, number];
+    const q = ring[(i + 1) % ring.length] as [number, number];
+    out.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25]);
+    out.push([p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]);
+  }
+  return out;
+}
+
 /** Smooth noise from 0 to 1 over the plane, about `period` tiles across. */
 export function noise(seed: number, period: number): (x: number, y: number) => number {
   const lattice = (ix: number, iy: number): number => {
@@ -281,7 +489,10 @@ export interface Standing {
 export interface Grid {
   readonly w: number;
   readonly h: number;
-  /** Terrain names by padded tile; "" off the map. */
+  /**
+   * Terrain names by padded tile as drawn: the rim's rock as the ground inside it, and "" past
+   * the map's border but where the drawn edge reaches out over it.
+   */
   readonly at: readonly string[];
   /** 1 where the ground is drawn as the map, after its edge wanders. */
   readonly inside: Uint8Array;
@@ -292,22 +503,49 @@ export function gridOf(landing: Landing): Grid {
   const h = landing.height + PAD * 2;
   const at: string[] = new Array(w * h).fill("");
   const inside = new Uint8Array(w * h);
-  const wander = noise(landing.seed ^ 0x5eed, 5);
+  const slow = noise(landing.seed ^ 0x5eed, 11);
+  const fast = noise(landing.seed ^ 0x5eee, 4);
+  const terrain = (x: number, y: number): string =>
+    TERRAINS[landing.tiles[y * landing.width + x] as number] as string;
   for (let gy = 0; gy < h; gy++) {
     for (let gx = 0; gx < w; gx++) {
       const x = gx - PAD;
       const y = gy - PAD;
       const on = x >= 0 && y >= 0 && x < landing.width && y < landing.height;
-      if (on) at[gy * w + gx] = TERRAINS[landing.tiles[y * landing.width + x] as number] as string;
-      // Signed distance to the map's edge, inside positive, and the edge wandering by it.
       const s = on
         ? Math.min(x, y, landing.width - 1 - x, landing.height - 1 - y) + 0.5
         : -Math.max(-x, -y, x - landing.width + 1, y - landing.height + 1) + 0.5;
-      inside[gy * w + gx] = s + (wander(gx, gy) - 0.5) * 4.5 > 0.6 ? 1 : 0;
+      // The edge wanders between the rim's inner face and EDGE_OUT tiles past the map's border,
+      // so it never cuts a tile anyone walks on inside the rim and never runs straight.
+      // The noise keeps near its middle, so it is stretched to use the whole band.
+      const mixed = slow(gx, gy) * 0.75 + fast(gx, gy) * 0.25;
+      const wander = Math.max(0, Math.min(1, (mixed - 0.5) * 2.4 + 0.5));
+      const i = gy * w + gx;
+      inside[i] = s - RIM + 0.5 + wander * (RIM + 0.5 + EDGE_OUT) > 0.6 ? 1 : 0;
+      let t = on ? terrain(x, y) : "";
+      // A gap in the rim can be walked, so it stays on the map.
+      if (on && t !== "rock") inside[i] = 1;
+      // The rim's rock runs straight along the map's border, so it isn't drawn as rock: it, and
+      // the ground the edge takes past the border, are drawn as the ground just inside the rim.
+      if (s < RIM && (t === "rock" || (!on && inside[i]))) {
+        const ix = Math.max(RIM, Math.min(landing.width - 1 - RIM, x));
+        const iy = Math.max(RIM, Math.min(landing.height - 1 - RIM, y));
+        const inner = terrain(ix, iy);
+        t = RIM_KEEPS.has(inner) ? inner : "grass";
+      }
+      at[i] = t;
     }
   }
   return { w, h, at, inside };
 }
+
+/** How far past the map's border its drawn edge may wander, in tiles. */
+const EDGE_OUT = 4;
+
+/** The sim's rim: the outer rings of the landing, rock but for its gaps. */
+const RIM = 2;
+/** What the ground inside the rim may carry on across it. */
+const RIM_KEEPS = new Set(["grass", "deep_grass", "water", "shore", "tree", "dark_tree"]);
 
 /** Connected groups of tiles in a mask, four ways, each as tile indices. */
 function groups(mask: Uint8Array, w: number, h: number): number[][] {
@@ -453,7 +691,205 @@ export function planGround(landing: Landing): GroundPlan {
       places.push({ kind, build: n + p.x + p.y, x: p.x + 0.5, y: p.y + 0.62 });
     });
   }
-  return { grid, wash, scenery, places, ridges };
+  // Trees, rocks, tufts and stones go with the masses they stand in, pushed by the same warp.
+  const bend = warpOf(landing.seed);
+  const pushed = scenery.map((s): Standing => {
+    const [dx, dy] = bend(s.x, s.y);
+    return { ...s, x: s.x + dx, y: s.y + dy };
+  });
+  return { grid, wash, scenery: pushed, places, ridges };
+}
+
+/** A worn path's width, in tiles (art.md section 8: a tile and a half). */
+export const TRAIL_WIDE = 1.4;
+/**
+ * How far a path wanders from the tiles the sim wore, at most, in tiles, and the length of its
+ * slower wave. The sim's paths are only worn ground, walked or not, so the drawing may leave them.
+ */
+const WANDER = 1.3;
+const MEANDER = 13;
+
+/**
+ * The worn paths as bending lines in padded tiles (art.md section 8, "Paths are worn ground").
+ * The sim wears its paths along the walk from the ramp, a tile at a time, so they come out as
+ * runs and right angles on the grid. Here each run between two forks is followed through its
+ * tiles, cut back to the corners that matter, given a slow wander off its line, and rounded,
+ * so a path bends, has no long straight run and never steps along the grid. A cache's square of
+ * path is its floor and is drawn round (`floors`), not as path.
+ */
+export function trails(landing: Landing, grid: Grid): [number, number][][] {
+  const { w, h, at } = grid;
+  const floor = new Uint8Array(w * h);
+  for (const c of landing.caches)
+    for (let dy = -2; dy <= 2; dy++)
+      for (let dx = -2; dx <= 2; dx++) {
+        const gx = c.x + PAD + dx;
+        const gy = c.y + PAD + dy;
+        if (gx >= 0 && gy >= 0 && gx < w && gy < h) floor[gy * w + gx] = 1;
+      }
+  const on = (gx: number, gy: number): boolean =>
+    gx >= 0 &&
+    gy >= 0 &&
+    gx < w &&
+    gy < h &&
+    at[gy * w + gx] === "path" &&
+    !floor[gy * w + gx] &&
+    grid.inside[gy * w + gx] === 1;
+  const ways = (i: number): number[] => {
+    const gx = i % w;
+    const gy = Math.floor(i / w);
+    const out: number[] = [];
+    for (const [dx, dy] of [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ] as const)
+      if (on(gx + dx, gy + dy)) out.push((gy + dy) * w + gx + dx);
+    return out;
+  };
+  // Runs between forks and ends, each a list of tiles.
+  const runs: number[][] = [];
+  const walked = new Set<string>();
+  const key = (a: number, b: number): string => (a < b ? `${a}/${b}` : `${b}/${a}`);
+  const stops = (i: number): boolean => ways(i).length !== 2;
+  const follow = (from: number, next: number): number[] => {
+    const run = [from];
+    let prev = from;
+    let cur = next;
+    walked.add(key(from, next));
+    for (let guard = 0; guard < w * h; guard++) {
+      run.push(cur);
+      if (stops(cur) || cur === from) break;
+      const onward = ways(cur).find((n) => n !== prev && !walked.has(key(cur, n)));
+      if (onward === undefined) break;
+      walked.add(key(cur, onward));
+      prev = cur;
+      cur = onward;
+    }
+    return run;
+  };
+  for (let i = 0; i < w * h; i++) {
+    if (!on(i % w, Math.floor(i / w)) || !stops(i)) continue;
+    for (const n of ways(i)) if (!walked.has(key(i, n))) runs.push(follow(i, n));
+  }
+  // Loops with no fork on them.
+  for (let i = 0; i < w * h; i++) {
+    if (!on(i % w, Math.floor(i / w))) continue;
+    for (const n of ways(i)) if (!walked.has(key(i, n))) runs.push(follow(i, n));
+  }
+  const out: [number, number][][] = [];
+  for (const run of runs) {
+    const pts: [number, number][] = run.map((i) => [(i % w) + 0.5, Math.floor(i / w) + 0.5]);
+    if (pts.length < 2) continue;
+    // The corners that matter: a staircase becomes the slope it climbs.
+    const kept = simplify(pts, 0.9);
+    // Even steps along it, each pushed off the line by a meander of two waves along its length
+    // (their phases by where the run starts), held at the two ends so runs still meet at their
+    // forks.
+    const even = resample(kept, 1);
+    const n = even.length;
+    const start = run[0] as number;
+    const p1 = tileHash(start % w, Math.floor(start / w), landing.seed ^ 0x7a11) * Math.PI * 2;
+    const p2 = tileHash(start % w, Math.floor(start / w), landing.seed ^ 0x7a12) * Math.PI * 2;
+    const moved = even.map(([x, y], k): [number, number] => {
+      if (k === 0 || k === n - 1) return [x, y];
+      const p = even[Math.max(0, k - 1)] as [number, number];
+      const q = even[Math.min(n - 1, k + 1)] as [number, number];
+      const tx = q[0] - p[0];
+      const ty = q[1] - p[1];
+      const len = Math.hypot(tx, ty) || 1;
+      const hold = Math.min(1, k / 3, (n - 1 - k) / 3);
+      const wave =
+        Math.sin((k * Math.PI * 2) / MEANDER + p1) * 0.7 +
+        Math.sin((k * Math.PI * 2) / (MEANDER * 0.43) + p2) * 0.3;
+      const push = wave * WANDER * hold;
+      return [x - (ty / len) * push, y + (tx / len) * push];
+    });
+    out.push(roundOpen(roundOpen(roundOpen(moved))));
+  }
+  return out;
+}
+
+/** A cache's floor: a round patch of worn ground, in padded tiles (centre and radius). */
+export function floors(landing: Landing): [number, number, number][] {
+  return landing.caches.map((c) => [c.x + PAD + 0.5, c.y + PAD + 0.5, 2.3]);
+}
+
+/** Douglas-Peucker: the points of a line that keep it within `eps` tiles. */
+function simplify(pts: readonly [number, number][], eps: number): [number, number][] {
+  if (pts.length <= 2) return [...pts];
+  const a = pts[0] as [number, number];
+  const b = pts[pts.length - 1] as [number, number];
+  let worst = -1;
+  let far = 0;
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const len = Math.hypot(dx, dy);
+  for (let i = 1; i < pts.length - 1; i++) {
+    const p = pts[i] as [number, number];
+    const d =
+      len < 1e-9
+        ? Math.hypot(p[0] - a[0], p[1] - a[1])
+        : Math.abs(dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / len;
+    if (d > far) {
+      far = d;
+      worst = i;
+    }
+  }
+  if (far <= eps || worst < 0) return [a, b];
+  const left = simplify(pts.slice(0, worst + 1), eps);
+  const right = simplify(pts.slice(worst), eps);
+  return [...left.slice(0, -1), ...right];
+}
+
+/** A line cut into steps of about `step` tiles. */
+function resample(pts: readonly [number, number][], step: number): [number, number][] {
+  const out: [number, number][] = [pts[0] as [number, number]];
+  for (let i = 1; i < pts.length; i++) {
+    const p = pts[i - 1] as [number, number];
+    const q = pts[i] as [number, number];
+    const n = Math.max(1, Math.round(Math.hypot(q[0] - p[0], q[1] - p[1]) / step));
+    for (let k = 1; k <= n; k++)
+      out.push([p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]);
+  }
+  return out;
+}
+
+/** One round of corner cutting on an open line, keeping its two ends. */
+function roundOpen(pts: readonly [number, number][]): [number, number][] {
+  if (pts.length < 3) return [...pts];
+  const out: [number, number][] = [pts[0] as [number, number]];
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p = pts[i] as [number, number];
+    const q = pts[i + 1] as [number, number];
+    out.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25]);
+    out.push([p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]);
+  }
+  out.push(pts[pts.length - 1] as [number, number]);
+  return out;
+}
+
+/** The longest stretch of a line that stays within `eps` tiles of straight, in tiles. */
+export function longestStraight(pts: readonly [number, number][], eps = 0.25): number {
+  let best = 0;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const a = pts[i] as [number, number];
+    for (let j = i + 2; j < pts.length; j++) {
+      const b = pts[j] as [number, number];
+      const dx = b[0] - a[0];
+      const dy = b[1] - a[1];
+      const len = Math.hypot(dx, dy);
+      let ok = true;
+      for (let k = i + 1; k < j && ok; k++) {
+        const p = pts[k] as [number, number];
+        if (Math.abs(dy * (p[0] - a[0]) - dx * (p[1] - a[1])) / (len || 1) > eps) ok = false;
+      }
+      if (!ok) break;
+      best = Math.max(best, len);
+    }
+  }
+  return best;
 }
 
 /** A path for rings of padded tile corners, in screen pixels at a view. */
@@ -470,11 +906,11 @@ function ringPath(rings: readonly Ring[], v: View, lift = 0): Path2D {
   return p;
 }
 
-/** The rounded outline of every tile `pick` takes. */
-function outline(grid: Grid, pick: (i: number) => boolean): Ring[] {
+/** The outline of every tile `pick` takes, as curves, pushed by `warp` (in padded tiles). */
+function outline(grid: Grid, pick: (i: number) => boolean, warp: Warp | null): Ring[] {
   const mask = new Uint8Array(grid.w * grid.h);
   for (let i = 0; i < mask.length; i++) mask[i] = pick(i) ? 1 : 0;
-  return contours(mask, grid.w, grid.h).map((r) => smooth(r));
+  return curves(mask, grid.w, grid.h, FINE, warp);
 }
 
 export interface Baking {
@@ -486,6 +922,11 @@ export interface Baking {
   readonly px: number;
   /** Leave the trees, rocks, tufts and stones out. */
   readonly bare?: boolean;
+  /**
+   * Leave the ground past the map's wandering edge clear, for the country (`bakeCountry`) to
+   * show through from under it.
+   */
+  readonly clear?: boolean;
 }
 
 /** The ground of a landing baked into one bitmap at a view. */
@@ -504,10 +945,15 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
   };
   g.fillStyle = wash.outside;
   g.fillRect(0, 0, b.width, b.height);
-  fill(
-    outline(grid, (i) => inside[i] === 1),
-    wash.open,
-  );
+  const bend = warpOf(landing.seed);
+  const warp = padded(bend);
+  /** The screen point of a landing tile position pushed by the warp. */
+  const bent = (x: number, y: number, z = 0): [number, number] => {
+    const [dx, dy] = bend(x, y);
+    return toScreen(v, x + dx, y + dy, z);
+  };
+  const edge = outline(grid, (i) => inside[i] === 1, warp);
+  fill(edge, wash.open);
   // Pockets: each district a shade lighter or darker than the open plane, or neither.
   const districtOf = (i: number): number => {
     const x = (i % w) - PAD;
@@ -517,17 +963,51 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
   };
   for (const [k, colour] of wash.pockets.entries()) {
     fill(
-      outline(grid, (i) => {
-        const d = districtOf(i);
-        return inside[i] === 1 && d > 0 && d % 3 === k;
-      }),
+      outline(
+        grid,
+        (i) => {
+          const d = districtOf(i);
+          return inside[i] === 1 && d > 0 && d % 3 === k;
+        },
+        warp,
+      ),
       colour,
     );
   }
-  const terrain = (names: readonly string[]): Ring[] =>
-    outline(grid, (i) => inside[i] === 1 && names.includes(at[i] as string));
+  const terrain = (names: readonly string[], push: Warp | null = warp): Ring[] =>
+    outline(grid, (i) => inside[i] === 1 && names.includes(at[i] as string), push);
   fill(terrain(["deep_grass"]), wash.deep);
-  fill(terrain(["path", "bridge"]), wash.path);
+  // Worn paths and the caches' floors, drawn in plan through the projection's affine so a path
+  // is as wide going north as going east.
+  g.save();
+  g.setTransform(
+    v.tile,
+    0,
+    -SHEAR * v.tile,
+    DEPTH * v.tile,
+    v.ox - PAD * v.tile * (1 - SHEAR),
+    v.oy - PAD * DEPTH * v.tile,
+  );
+  g.strokeStyle = wash.path;
+  g.fillStyle = wash.path;
+  g.lineWidth = TRAIL_WIDE;
+  g.lineCap = "round";
+  g.lineJoin = "round";
+  for (const line of trails(landing, grid)) {
+    g.beginPath();
+    line.forEach(([x, y], k) => {
+      const [dx, dy] = warp(x, y);
+      if (k === 0) g.moveTo(x + dx, y + dy);
+      else g.lineTo(x + dx, y + dy);
+    });
+    g.stroke();
+  }
+  for (const [x, y, r] of floors(landing)) {
+    g.beginPath();
+    g.ellipse(x, y, r, r * 0.9, 0, 0, Math.PI * 2);
+    g.fill();
+  }
+  g.restore();
   fill(terrain(["shore", "water", "bridge"]), wash.shore);
   const water = terrain(["water", "bridge"]);
   fill(water, wash.water);
@@ -536,13 +1016,14 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
     g.lineWidth = Math.max(1, v.tile * 0.08);
     g.stroke(ringPath(water, v));
   }
-  fill(terrain(["den"]), wash.den);
+  // A den's floor stays where the sim laid it, round the den.
+  fill(terrain(["den"], null), wash.den);
   fill(terrain(["tree"]), wash.wood);
   fill(terrain(["dark_tree"]), wash.darkWood);
   // Ridges: the fall on the ground, then the top raised over it, so the fall shows on the
   // side toward the viewer.
   const ridgeSet = new Set(plan.ridges.flat());
-  const ridge = outline(grid, (i) => inside[i] === 1 && ridgeSet.has(i));
+  const ridge = outline(grid, (i) => inside[i] === 1 && ridgeSet.has(i), warp);
   fill(ridge, wash.ridgeFall);
   fill(ridge, wash.ridgeTop, RIDGE);
   if (ridge.length > 0) {
@@ -556,11 +1037,12 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
     const x = (i % w) - PAD;
     const y = Math.floor(i / w) - PAD;
     const along = at[i - 1] === "bridge" || at[i + 1] === "bridge" ? "x" : "y";
+    // Pushed like the water under it.
     const quad = (x0: number, y0: number, x1: number, y1: number, z: number): number[][] => [
-      toScreen(v, x0, y0, z),
-      toScreen(v, x1, y0, z),
-      toScreen(v, x1, y1, z),
-      toScreen(v, x0, y1, z),
+      bent(x0, y0, z),
+      bent(x1, y0, z),
+      bent(x1, y1, z),
+      bent(x0, y1, z),
     ];
     const poly = (pts: number[][], colour: string): void => {
       g.beginPath();
@@ -578,8 +1060,8 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
     g.strokeStyle = wash.plank[0];
     g.lineWidth = 1;
     for (let k = 1; k < 4; k++) {
-      const a = along === "x" ? toScreen(v, x + k / 4, y0, 0.08) : toScreen(v, x0, y + k / 4, 0.08);
-      const c = along === "x" ? toScreen(v, x + k / 4, y1, 0.08) : toScreen(v, x1, y + k / 4, 0.08);
+      const a = along === "x" ? bent(x + k / 4, y0, 0.08) : bent(x0, y + k / 4, 0.08);
+      const c = along === "x" ? bent(x + k / 4, y1, 0.08) : bent(x1, y + k / 4, 0.08);
       g.beginPath();
       g.moveTo(a[0], a[1]);
       g.lineTo(c[0], c[1]);
@@ -588,12 +1070,8 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
     g.strokeStyle = wash.plank[2];
     g.lineWidth = Math.max(1, v.tile * 0.07);
     for (const side of [0, 1]) {
-      const a =
-        along === "x" ? toScreen(v, x, side ? y1 : y0, 0.3) : toScreen(v, side ? x1 : x0, y, 0.3);
-      const c =
-        along === "x"
-          ? toScreen(v, x + 1, side ? y1 : y0, 0.3)
-          : toScreen(v, side ? x1 : x0, y + 1, 0.3);
+      const a = along === "x" ? bent(x, side ? y1 : y0, 0.3) : bent(side ? x1 : x0, y, 0.3);
+      const c = along === "x" ? bent(x + 1, side ? y1 : y0, 0.3) : bent(side ? x1 : x0, y + 1, 0.3);
       g.beginPath();
       g.moveTo(a[0], a[1]);
       g.lineTo(c[0], c[1]);
@@ -603,14 +1081,10 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
   // The edge beyond the map, once more over the masses, so they end where it wanders.
   g.save();
   g.fillStyle = wash.outside;
+  if (b.clear) g.globalCompositeOperation = "destination-out";
   const all = new Path2D();
   all.rect(0, 0, b.width, b.height);
-  all.addPath(
-    ringPath(
-      outline(grid, (i) => inside[i] === 1),
-      v,
-    ),
-  );
+  all.addPath(ringPath(edge, v));
   g.fill(all, "evenodd");
   g.restore();
   if (!b.bare) standOn(g, v, b, plan.scenery);
@@ -631,4 +1105,165 @@ export function standOn(
     const baked: Baked = bakeDrawing(placeDrawing(s.kind, s.build, b.px));
     g.drawImage(baked.canvas, Math.round(sx) - baked.ax, Math.round(sy) - baked.ay);
   }
+}
+
+// ---------------------------------------------------------------------------
+// The country past the map's edge (the #753 look pass's ruling): the land
+// carries on one value darker, with masses, water and thinned trees, so a
+// wide frame is a landscape and never a letterbox. Nothing walkable or
+// lettered stands there. Near the edge the map's own masses run on out of it,
+// wandering and thinning; further out the masses come from noise.
+
+/** Tiles the country runs past the map's edge, east and west, and north and south. */
+export const COUNTRY_X = 40;
+export const COUNTRY_Y = 64;
+/** What the country is darkened by: one value. */
+const COUNTRY_DARK = 0.86;
+
+/** The country's terrain grid: the map's tiles in the middle, padded by COUNTRY_X and COUNTRY_Y. */
+export interface Country {
+  readonly w: number;
+  readonly h: number;
+  /** Terrain names by tile, the map's own on the map. */
+  readonly at: readonly string[];
+  /** Trees standing in the country's woods, thinned, in landing tiles. */
+  readonly trees: readonly Standing[];
+}
+
+// Rock is left out: along the map's rim it is the rim, which doesn't run on past it.
+const MASSES = new Set(["water", "tree", "dark_tree", "deep_grass"]);
+
+/** The country round a landing. */
+export function countryOf(landing: Landing, grid: Grid): Country {
+  const w = landing.width + 2 * COUNTRY_X;
+  const h = landing.height + 2 * COUNTRY_Y;
+  const at: string[] = new Array(w * h).fill("");
+  const seed = landing.seed;
+  const warpX = noise(seed ^ 0xc0a1, 9);
+  const warpY = noise(seed ^ 0xc0a2, 9);
+  const carry = noise(seed ^ 0xc0a3, 5);
+  const woods = noise(seed ^ 0xc0a4, 11);
+  const lakes = noise(seed ^ 0xc0a5, 14);
+  const deep = noise(seed ^ 0xc0a6, 7);
+  const pines = noise(seed ^ 0xc0a7, 23);
+  // The map's ground as drawn: its rim is already the ground inside it (gridOf).
+  const mapAt = (x: number, y: number): string => grid.at[(y + PAD) * grid.w + x + PAD] as string;
+  for (let cy = 0; cy < h; cy++)
+    for (let cx = 0; cx < w; cx++) {
+      const x = cx - COUNTRY_X;
+      const y = cy - COUNTRY_Y;
+      const i = cy * w + cx;
+      if (x >= 0 && y >= 0 && x < landing.width && y < landing.height) {
+        at[i] = mapAt(x, y);
+        continue;
+      }
+      const out = Math.max(-x, -y, x - landing.width + 1, y - landing.height + 1, 0);
+      // The map's masses run on out of it, wandering, and thin with distance.
+      const wx = x + (warpX(cx, cy) - 0.5) * Math.min(out, 10) * 1.6;
+      const wy = y + (warpY(cx, cy) - 0.5) * Math.min(out, 10) * 1.6;
+      const sx = Math.max(RIM, Math.min(landing.width - 1 - RIM, Math.round(wx)));
+      const sy = Math.max(RIM, Math.min(landing.height - 1 - RIM, Math.round(wy)));
+      const edge = mapAt(sx, sy);
+      let t = "grass";
+      if (MASSES.has(edge) && carry(cx, cy) > out / 26) t = edge;
+      else if (lakes(cx, cy) > 0.78) t = "water";
+      else if (woods(cx, cy) > 0.62) t = pines(cx, cy) > 0.5 ? "dark_tree" : "tree";
+      else if (deep(cx, cy) > 0.66) t = "deep_grass";
+      at[i] = t;
+    }
+  // Water gets a shore round it, as on the map.
+  const shore = at.map((t, i) => {
+    if (t === "water" || t === "") return t;
+    const cx = i % w;
+    const cy = Math.floor(i / w);
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const)
+      if (at[(cy + dy) * w + cx + dx] === "water") return "shore";
+    return t;
+  });
+  // Trees: thinner than the map's, in clumps, and only past the map's drawn edge.
+  const trees: Standing[] = [];
+  const clump = noise(seed ^ 0xc0a8, 4);
+  for (let cy = 0; cy < h; cy++)
+    for (let cx = 0; cx < w; cx++) {
+      const t = shore[cy * w + cx];
+      if (t !== "tree" && t !== "dark_tree") continue;
+      const x = cx - COUNTRY_X;
+      const y = cy - COUNTRY_Y;
+      const gx = x + PAD;
+      const gy = y + PAD;
+      if (gx >= 0 && gy >= 0 && gx < grid.w && gy < grid.h && grid.inside[gy * grid.w + gx])
+        continue;
+      const hsh = tileHash(cx, cy, 71);
+      if (hsh > 0.03 + Math.max(0, clump(cx, cy) - 0.55) * 0.5) continue;
+      trees.push({
+        kind: t,
+        build: Math.floor(tileHash(cx, cy, 72) * 5),
+        x: x + 0.25 + tileHash(cx, cy, 73) * 0.5,
+        y: y + 0.3 + tileHash(cx, cy, 74) * 0.5,
+      });
+    }
+  const bend = warpOf(seed);
+  const pushed = trees.map((s): Standing => {
+    const [dx, dy] = bend(s.x, s.y);
+    return { ...s, x: s.x + dx, y: s.y + dy };
+  });
+  pushed.sort((a, b) => a.y - b.y || a.x - b.x);
+  return { w, h, at: shore, trees: pushed };
+}
+
+/** A colour `k` of the way to black. */
+export function darken(hex: string, k = COUNTRY_DARK): string {
+  const n = Number.parseInt(hex.slice(1, 7), 16);
+  const c = (s: number): string =>
+    Math.round(((n >> s) & 255) * k)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${c(16)}${c(8)}${c(0)}`;
+}
+
+/**
+ * The country baked into one bitmap at a view: the open plane in the ground past the edge's
+ * colour, and its masses one value darker than the map's. `b.view` places landing tile (0, 0).
+ */
+export function bakeCountry(landing: Landing, country: Country, b: Baking): HTMLCanvasElement {
+  const wash = WASHES[landing.biome];
+  const canvas = document.createElement("canvas");
+  canvas.width = b.width;
+  canvas.height = b.height;
+  const g = context2d(canvas);
+  const v = b.view;
+  g.fillStyle = wash.outside;
+  g.fillRect(0, 0, b.width, b.height);
+  const bend = warpOf(landing.seed);
+  const layer = (names: readonly string[], colour: string): void => {
+    const mask = new Uint8Array(country.w * country.h);
+    for (let i = 0; i < mask.length; i++) mask[i] = names.includes(country.at[i] as string) ? 1 : 0;
+    const rings = curves(mask, country.w, country.h, 2, (cx, cy) =>
+      bend(cx - COUNTRY_X, cy - COUNTRY_Y),
+    );
+    if (rings.length === 0) return;
+    const p = new Path2D();
+    for (const ring of rings) {
+      ring.forEach(([cx, cy], i) => {
+        const [sx, sy] = toScreen(v, cx - COUNTRY_X, cy - COUNTRY_Y);
+        if (i === 0) p.moveTo(sx, sy);
+        else p.lineTo(sx, sy);
+      });
+      p.closePath();
+    }
+    g.fillStyle = colour;
+    g.fill(p, "evenodd");
+  };
+  layer(["deep_grass"], darken(wash.deep));
+  layer(["shore", "water"], darken(wash.shore));
+  layer(["water"], darken(wash.water));
+  layer(["tree"], darken(wash.wood));
+  layer(["dark_tree"], darken(wash.darkWood));
+  layer(["rock"], darken(wash.ridgeFall));
+  return canvas;
 }

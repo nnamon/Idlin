@@ -606,7 +606,9 @@ export class WorldScene {
       this.lastShot = shot;
       return;
     }
-    if (shot === "transit") {
+    // The landing itself is drawn by landing/live.ts in direction C. At lift-off the frame cuts
+    // straight back to the deck until #755 draws the move between them.
+    if (shot === "transit" || shot === "leaving") {
       const corners = this.corners(t);
       const base = this.transitCity(t);
       const raid = this.raid.frame(base, this.feed, corners, t);
@@ -624,7 +626,7 @@ export class WorldScene {
         }
         this.transitTags = null;
         drawFrameRule(d);
-        this.lastShot = shot;
+        this.lastShot = "transit";
         return;
       }
       this.raid.drawn = [];
@@ -638,17 +640,15 @@ export class WorldScene {
       drawCorners(d, corners);
       drawPlacedTags(d, tags.get());
       drawFrameRule(d);
-      this.lastShot = shot;
+      this.lastShot = "transit";
       return;
     }
     const stop = this.stop as Stop;
-    // The land of the march under the city, going as the landing is inked over it, and coming
-    // back as the city leaves.
+    // The old landing, which the live viewer no longer shows (landing/live.ts draws it), kept for
+    // the tests and the probes that read it: the land of the march under the city, going as the
+    // landing is inked over it.
     const since = t - stop.plant;
-    const under =
-      shot === "leaving"
-        ? smooth(LEAVE * 0.4, LEAVE, t - stop.lift)
-        : 1 - smooth(0, R_MOVE[0] + 2 - R_HALT, since);
+    const under = 1 - smooth(0, R_MOVE[0] + 2 - R_HALT, since);
     if (under > 0.01) {
       const v = this.landingView(stop, t);
       const pose = this.cityPose(t);

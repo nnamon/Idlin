@@ -297,6 +297,22 @@ export function onRamp(size: CitySize, side: Edge, x: number, y: number): boolea
 
 function ramp(pen: Pen, size: CitySize, side: Edge): void {
   const q = rampOf(size, side);
+  if (side === "north") {
+    // The far rim's chalk and rivets stop where the ramp leaves the deck: a dark sill across
+    // the opening, one plank deep.
+    const [x0, , z] = q[3] as [number, number, number];
+    const [x1] = q[2] as [number, number, number];
+    pen.plane(
+      [
+        [x0 - 0.06, -0.02, z],
+        [x1 + 0.06, -0.02, z],
+        [x1 + 0.06, 0.32, z],
+        [x0 - 0.06, 0.32, z],
+      ],
+      DARK,
+      null,
+    );
+  }
   pen.plane(q, IRON);
   const [a, b, c, d] = q as [
     [number, number, number],
@@ -316,12 +332,25 @@ function ramp(pen: Pen, size: CitySize, side: Edge): void {
   ];
   // The two long sides: a→d and b→c for north and south, a→b and d→c for east and west.
   const [s0, e0, s1, e1] = side === "north" || side === "south" ? [a, d, b, c] : [a, b, d, c];
-  for (let j = 0; j < 7; j++) {
-    const k = (j + 0.5) / 7;
-    pen.lit([lerp(s0, e0, k), lerp(s1, e1, k)], LIT, 0.05);
+  // The far ramp is foreshortened to under half a tile on screen, so it gets fewer, finer
+  // cleats than the others to keep them apart.
+  const cleats = side === "north" ? 4 : 7;
+  for (let j = 0; j < cleats; j++) {
+    const k = (j + 0.5) / cleats;
+    pen.lit([lerp(s0, e0, k), lerp(s1, e1, k)], LIT, side === "north" ? 0.035 : 0.05);
   }
   pen.lit([s0, e0], CHALK, 0.065);
   pen.lit([s1, e1], CHALK, 0.065);
+  if (side === "north")
+    // A bronze post either side of the opening, where the rim's chalk ends.
+    for (const top of [d, c])
+      pen.rod(
+        pen.p(top[0], top[1], top[2]),
+        pen.p(top[0], top[1], top[2] + 0.42),
+        0.05,
+        0.04,
+        BRONZE,
+      );
 }
 
 function hull(pen: Pen, size: CitySize): void {
@@ -562,6 +591,15 @@ function hull(pen: Pen, size: CitySize): void {
 }
 
 /** The four landmarks above the far rail, one a district, with the smoke and pennant at `beat`. */
+/**
+ * The hook at the end of the hold's crane jib, in tiles from the hull's north-west corner and
+ * tiles up: where the winch line runs from.
+ */
+export function craneHook(size: CitySize): [number, number, number] {
+  const [W] = CITIES[size].hull;
+  return [4.8 * (W / 13) + 1.25, 0.22 + 0.2, DECK_Z + 0.55];
+}
+
 function landmarks(pen: Pen, size: CitySize, beat: number): void {
   const [W] = CITIES[size].hull;
   const k = W / 13;
@@ -621,11 +659,8 @@ function landmarks(pen: Pen, size: CitySize, beat: number): void {
   const cx = 4.8 * k;
   pen.rod(pen.p(cx, y + 0.2, z), pen.p(cx, y + 0.2, z + 1.7), 0.09, 0.07, SKY);
   pen.rod(pen.p(cx, y + 0.2, z + 1.55), pen.p(cx + 1.3, y + 0.2, z + 1.15), 0.06, 0.04, COPPER);
-  pen.line(
-    [pen.p(cx + 1.25, y + 0.2, z + 1.15), pen.p(cx + 1.25, y + 0.2, z + 0.55)],
-    SOOT,
-    pen.t * 0.02,
-  );
+  const hook = craneHook(size);
+  pen.line([pen.p(hook[0], hook[1], z + 1.15), pen.p(...hook)], SOOT, pen.t * 0.02);
   pen.bearing(pen.p(cx, y + 0.2, z + 1.55), 0.1);
   // The waist's mast, and its pennant.
   const mx = 7.9 * k;

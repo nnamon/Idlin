@@ -840,8 +840,20 @@ function clothParts(sk: Skeleton, look: Look): Part3[] {
   }
 }
 
-/** The parts of a citizen, in world coordinates. */
-export function partsOf(sk: Skeleton, look: Look): Part3[] {
+/**
+ * The bundle's three sizes (#753): the one loft scaled for a bag of 1, 2, and 3 or more slots.
+ * Height and girth scale together, from the bottom of the sack.
+ */
+export const LOADS = [1, 2, 3] as const;
+export type Load = (typeof LOADS)[number];
+export const LOAD_SCALE: Readonly<Record<Load, number>> = { 1: 0.7, 2: 0.85, 3: 1 };
+
+/** The bundle size for a bag holding `slots` slots: 0 for an empty bag. */
+export const loadOf = (slots: number): Load | 0 =>
+  slots <= 0 ? 0 : slots === 1 ? 1 : slots === 2 ? 2 : 3;
+
+/** The parts of a citizen, in world coordinates; `load` sizes the bundle on a carrying frame. */
+export function partsOf(sk: Skeleton, look: Look, load: Load = 3): Part3[] {
   const parts: Part3[] = [];
   const { chest, pelvis, head } = sk;
 
@@ -1094,7 +1106,11 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
         [67, 19, 11, 0, -33],
         [71, 12, 7, 0, -32],
       ] as const
-    ).map(([z, rx, ry, cx, cy]): Level => [z + slide, rx, ry, cx, cy]);
+    ).map(([z, rx, ry, cx, cy]): Level => {
+      const k = LOAD_SCALE[load];
+      // The face against the back stays where it is; the sack shrinks away from it.
+      return [6 + (z - 6) * k + slide, rx * k, ry * k, cx, cy + ry * (1 - k)];
+    });
     const onTop: { over?: string[] } = lying
       ? {
           over: [
@@ -1121,12 +1137,14 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
         id: "bundle.tie",
         tones: LEATHER,
         mesh: meshes(
-          ...[22 + slide, 46 + slide].map((z) => {
+          ...[22, 46].map((z0) => {
+            const k = LOAD_SCALE[load];
+            const z = 6 + (z0 - 6) * k + slide;
             const tie = loft(
               chest,
               [
-                [z, 22.8, 14.8, 0, -34],
-                [z + 5, 22.8, 14.8, 0, -34],
+                [z, 22.8 * k, 14.8 * k, 0, -34 + 14 * (1 - k)],
+                [z + 5 * k, 22.8 * k, 14.8 * k, 0, -34 + 14 * (1 - k)],
               ],
               14,
               3.2,
@@ -1383,14 +1401,21 @@ const workAnchor = (pose: Pose, facing: Facing): [number, number] | null => {
 };
 
 const cache = new Map<string, Frame>();
+/** Frames kept, the least recently asked for dropped first, so a live landing can't grow it without end. */
+const CACHE_MOST = 3000;
 
-/** The frame of a pose in a facing for a look. */
-export function frameOf(look: Look, pose: Pose, facing: Facing): Frame {
-  const key = `${look.helm}/${look.cut}/${look.dye}/${pose}/${facing}`;
+/** The frame of a pose in a facing for a look, with the bundle at size `load` if it carries one. */
+export function frameOf(look: Look, pose: Pose, facing: Facing, load: Load = 3): Frame {
+  const key = `${look.helm}/${look.cut}/${look.dye}/${pose}/${facing}/${load}`;
   const hit = cache.get(key);
-  if (hit) return hit;
+  if (hit) {
+    cache.delete(key);
+    cache.set(key, hit);
+    return hit;
+  }
+  if (cache.size >= CACHE_MOST) cache.delete(cache.keys().next().value as string);
   const sk = turn(skeletonOf(pose, facing), facing);
-  const parts = order(partsOf(sk, look).flatMap(render));
+  const parts = order(partsOf(sk, look, load).flatMap(render));
   const ankles = sk.feet.map((f) => project([f.ankle[0], f.ankle[1], 0]));
   const [a, b] = ankles as [[number, number], [number, number]];
   const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];

@@ -89,7 +89,8 @@ export const EARTH: Tones = ["#6e5a45", "#958064", "#bba585"];
 export const MOUTH: Tones = ["#2c2a25", "#2c2a25", "#2c2a25"];
 export const LEAF: Tones = ["#575a31", "#7b7d43", "#a3a35f"];
 export const LEAF_DRY: Tones = ["#66603a", "#8c824c", "#b4a86a"];
-export const PINE: Tones = ["#33402f", "#4a5a41", "#6a7b58"];
+// A value lighter than it was, so a pine wood sits back behind the city and the fights (#824).
+export const PINE: Tones = ["#4b5945", "#657659", "#879972"];
 export const BARK: Tones = ["#3f3226", "#5f4b37", "#7d6449"];
 export const ORE: Tones = ["#4f6a62", "#7fa094", "#c3dccb"];
 export const SCRAP_BED: Tones = ["#6c5c49", "#8f7a5f", "#b39c7c"];

@@ -1,0 +1,2154 @@
+// The live landing in direction C (#753): everything on the landing frame
+// from legs-plant to the siege, drawn from the world server's message each
+// tick through the batcher in batch.ts, on a canvas of its own over the old
+// one. The old renderer keeps transit until #754, and the switch at legs-plant
+// and back at lift-off is a cut until #755.
+//
+// The country past the map's edge and the ground are the landing set's, each
+// baked once a landing and drawn as one quad at the camera's scale, with trees
+// and rocks standing on them as sprites. The black is the sim's front, crept
+// into the ground it never takes (black.ts), filled even-odd with the frame.
+// Then the lying bodies, then everything standing sorted by the screen height
+// of its ground anchor: places, the city part by part, citizens, monsters,
+// drop markers and the horde along the black. Then the blows' crescents, the
+// dens' lettering, the numbers, the plates and the corners.
+//
+// Drawings change only when a tick's message is read (`take`): each actor's
+// drawing and facing are chosen then, by the tables in poses.ts, and footholds
+// are given out then, with the crowds' shifts (crowds.ts: the deck spread, the
+// fodder heaps) and the numbers' places (numbers.ts). Between ticks a figure
+// moves along the sim's step and its height off the ground eases with it.
+
+import {
+  type Actor,
+  ADVENTURER,
+  CITIES,
+  type CitySize,
+  DIRECTIONS,
+  type Edge,
+  frontOf,
+  itemName,
+  kindOf,
+  type Landing,
+  type LandingInput,
+  landed,
+  landingFor,
+  type Message,
+  onLine,
+  RAMP_WIDTH,
+  type Rank,
+  rampDown,
+  SIGHTING,
+  slotsOf,
+  stepTicks,
+  TICKS_PER_SECOND,
+  takenAt,
+  type WorkSite,
+  type World,
+  workSites,
+} from "@idlin/sim";
+import { type Load, loadOf } from "../citizen/figure.ts";
+import { INK, lookOf } from "../citizen/look.ts";
+import { type Facing, facingsOf, type Pose } from "../citizen/pose.ts";
+import {
+  type Family,
+  familyOf,
+  type Facing as MFacing,
+  monsterFrame,
+  standingHeight,
+} from "../lookdev/c-monster.ts";
+import { AWAKE } from "../lookdev/fray.ts";
+import { wantWake } from "../lookdev/message.ts";
+import type { Corners } from "../lookdev/stage.ts";
+import { clockLabel, clockText } from "../lookdev/stage.ts";
+import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
+import { BLACK, bodiesAt, heldAt } from "./black.ts";
+import { type Aim, fit, follow, type Keep, viewOf } from "./camera.ts";
+import { cityParts, craneHook, DECK_Z } from "./city.ts";
+import { heapOf, jitterOf, type Placed, spreadDeck } from "./crowds.ts";
+import { bakeDrawing, type Drawing, ellipse, paintOps } from "./draw.ts";
+import { MARKED, type Marked, markerDrawing } from "./drops.ts";
+import { Footholds } from "./footholds.ts";
+import { BAKE_MS, Frames, type Frames as FramesT, lookKey, type Sprite } from "./frames.ts";
+import {
+  bakeCountry,
+  bakeGround,
+  COUNTRY_X,
+  COUNTRY_Y,
+  countryOf,
+  curves,
+  darken,
+  type GroundPlan,
+  noise,
+  PAD,
+  planGround,
+  type Standing,
+  tileHash,
+} from "./ground.ts";
+import { placeNumber } from "./numbers.ts";
+import { type PlaceKind, placeDrawing, SIM_PLACES } from "./places.ts";
+import { type Box, headOf, layPlates, PLATE_H, type Plate } from "./plates.ts";
+import {
+  type CitizenRow,
+  type CitizenTick,
+  citizenPose,
+  DEAD_TICKS,
+  facingOf,
+  isLyingPose,
+  type MonsterRow,
+  monsterPose,
+  nearestDiagonal,
+  nearestGrid,
+} from "./poses.ts";
+import { DEPTH, SHEAR, toScreen, type View } from "./project.ts";
+import { standKey } from "./scene.ts";
+
+export const W = 1920;
+export const H = 1080;
+/** A citizen's height on the landing, in pixels, at every camera. */
+export const PX = 40;
+const TICK = 1 / TICKS_PER_SECOND;
+/** The face names, numbers and the corners are lettered in (assets/fonts, served from the repo). */
+export const FACE = '"Idlin Plex", sans-serif';
+export const NAME_SIZE = 18;
+/** A den's lettering, in pixels (art.md, section 11). */
+const DEN_SIZE = 24;
+/** The plate: one neutral colour lighter than any ground or dye value, lettered in the ink. */
+export const PLATE = "#f2ecdc";
+const PLATE_EDGE = INK;
+/** Named, every citizen out up to this many; past it, at most MOST_PLATES. */
+const ALL_NAMED = 40;
+const MOST_PLATES = 24;
+/** Of those, the most aboard at once (the called besides). */
+const MOST_ABOARD = 4;
+/** Ticks a citizen is called for: an ink plate and a ring at its feet. */
+const CALLED_TICKS = 6 * TICKS_PER_SECOND;
+/** Bodies left lying, at most. */
+const MOST_DEAD = 60;
+/** How far a killed monster's body lies back from its killer, in tiles. */
+const KNOCK_BACK = 0.35;
+/** Numbers on screen at most, and ticks each stands. */
+const MOST_NUMBERS = 24;
+const NUMBER_TICKS = 8;
+/** Ticks the alert drawing is held at least, and that a monster stays up after losing its quarry. */
+const ALERT_HOLD = 2;
+const STAY_UP = 20;
+const DOWN_EACH = 3;
+/** A move of more than this many tiles in one tick is a relocation, drawn without a slide. */
+const RELOCATE = 2;
+/**
+ * The most a step-in moves a figure in a tick, in tiles. Six frames a tick at 60 a second, and
+ * a step of a quarter tile a tick, keep every frame's move under a tenth of a tile.
+ */
+const MOST_REACH = 0.32;
+/** The most a drawing catches up on a jump in the sim's place in a tick, in tiles. */
+const MOST_CARRY = 0.3;
+/** The ways a citizen standing aboard faces, picked by id: every way but straight back. */
+const DECK_FACINGS: readonly Facing[] = ["S", "SE", "SW", "E", "W", "NE", "NW", "S", "SE", "SW"];
+/** Ticks a citizen out stands still before it takes a facing of its own. */
+const STILL_FOR = 10;
+/** Tiles of the black the camera keeps past the open ground on each side, from the sighting. */
+const BLACK_BAND = 2;
+
+type Rgb = readonly [number, number, number, number];
+const BLACK_RGBA: Rgb = rgba(BLACK);
+const INK_RGBA: Rgb = rgba(INK);
+const ROPE_RGBA: Rgb = rgba("#5e4a37");
+
+/** What is remembered of an actor from tick to tick, by its id. */
+interface Memory {
+  /** The facing kept while it stands. */
+  facing: Facing;
+  /** The tick its current step started, its length in ticks, and steps taken (the lead foot). */
+  stepAt: number;
+  stepLen: number;
+  steps: number;
+  /** When it went down and got up, on the world's tick. */
+  downAt: number | null;
+  upAt: number | null;
+  /** When its blow last landed, and whether that blow is held for two ticks. */
+  landedAt: number | null;
+  landedHeld: boolean;
+  /** Drawn this tick, and the tick before. */
+  pose: string;
+  row: CitizenRow | MonsterRow;
+  /** The anchor offset (step-in) last tick and this tick, in tiles. */
+  reachFrom: readonly [number, number];
+  reach: readonly [number, number];
+  /** What is left of a jump in the sim's place, carried off over the tick (see `take`). */
+  carryFrom: readonly [number, number];
+  carry: readonly [number, number];
+  /** Its shift in a crowd (`layCrowds`) last tick and this tick, in tiles. */
+  shiftFrom: readonly [number, number];
+  shift: readonly [number, number];
+  /** Whether its crowd shift has been laid once: the first is taken whole, with no easing. */
+  laid: boolean;
+  /** Where the deck's layout put it last, and the tile it stood on then. */
+  deckAt: readonly [number, number] | null;
+  deckTile: number;
+  /** A monster's wake as drawn, since when, and when it lost its quarry. */
+  wake: 0 | 1 | 2;
+  wakeAt: number;
+  lostAt: number | null;
+  /** Where it was drawn last tick, in tiles, for the relocation test. */
+  lastX: number;
+  lastY: number;
+  /** The tick it was last named, for the plate rota past 40. */
+  namedAt: number;
+  /** What its blow is aimed at, from the tick it lands through its recovery. */
+  target: number | null;
+}
+
+/** A killed monster lying where it died. */
+interface Body {
+  readonly id: number;
+  readonly family: Family;
+  readonly x: number;
+  readonly y: number;
+  readonly facing: MFacing;
+  readonly at: number;
+}
+
+/** A blow's number over what it struck: anchored there, set off by (dx, dy) pixels. */
+interface Number_ {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly text: string;
+  readonly crit: boolean;
+  readonly at: number;
+  readonly dx: number;
+  readonly dy: number;
+  readonly w: number;
+  readonly h: number;
+}
+
+/** A blow's number before it is laid out: what it struck, how tall, and where the blow came from. */
+interface Fresh {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly text: string;
+  readonly crit: boolean;
+  /** Pixels from the feet to just over the head. */
+  readonly lift: number;
+  readonly fromX: number;
+  readonly fromY: number;
+}
+
+/** One frame's figure: what it is drawn on and where. */
+interface Drawn {
+  readonly id: number;
+  readonly citizen: boolean;
+  readonly s: Sprite;
+  /** Its ground anchor on screen. */
+  readonly sx: number;
+  readonly sy: number;
+  readonly key: number;
+  readonly lying: boolean;
+}
+
+/** Counters the clip and the bench read. */
+export interface LiveStats {
+  renderer: string;
+  /** Placing the plates, milliseconds a tick: the last few hundred. */
+  plateMs: number[];
+  /** Reading a tick's message, plates included, milliseconds: the last few hundred. */
+  takeMs: number[];
+  /** The most citizens on the landing whose figure was not wholly on screen in any one frame. */
+  offScreen: number;
+  /** Baking at load, and the frames baked since. */
+  loadMs: number;
+  baked: number;
+  bakeMs: number;
+  atlasBytes: number;
+  /** The largest move of a figure from one frame to the next, in tiles, outside relocations. */
+  mostMove: number;
+}
+
+/** The landing a world stands on, made once. */
+interface Stand {
+  readonly key: string;
+  readonly size: CitySize;
+  readonly landing: Landing;
+  readonly plan: GroundPlan;
+  readonly sites: readonly WorkSite[];
+  readonly ground: HTMLCanvasElement;
+  /** The view the ground was baked at. */
+  readonly bakedAt: View;
+  /** The country past the map's edge, under the ground, the view it was baked at, and its trees. */
+  readonly country: HTMLCanvasElement;
+  readonly countryAt: View;
+  readonly countryTrees: readonly Standing[];
+  /** Scenery: its drawing's key in `things`, ground anchor in tiles, and a hash for thinning. */
+  readonly scenery: readonly {
+    kind: PlaceKind;
+    build: number;
+    x: number;
+    y: number;
+    hash: number;
+  }[];
+  /** Places the sim lays, and which chest each cache is. */
+  readonly places: readonly {
+    kind: PlaceKind;
+    build: number;
+    x: number;
+    y: number;
+    chest: number;
+  }[];
+  /** Every work site's place, in the order of `workSites`. */
+  readonly sitePlaces: readonly { x: number; y: number; kind: PlaceKind; build: number }[];
+  /** The crane's hook, where the winch line runs from: landing tiles, and tiles up. */
+  readonly winch: readonly [number, number, number];
+}
+
+/** City parts baked at one tile size, each for the four beats of the smoke and the pennant. */
+interface CityBake {
+  readonly tile: number;
+  readonly side: Edge | null;
+  readonly beats: {
+    part: string;
+    order: number;
+    canvas: HTMLCanvasElement;
+    ax: number;
+    ay: number;
+    x: number;
+    y: number;
+  }[][];
+}
+
+export class LiveLanding {
+  canvas: HTMLCanvasElement;
+  private painter: Painter;
+  private frames: FramesT;
+  private lost = false;
+  private readonly prefer: string | null;
+  /** Names, numbers and corners; off for the captures without lettering. */
+  lettering: boolean;
+  private stand: Stand | null = null;
+  private world: World | null = null;
+  private readonly mem = new Map<number, Memory>();
+  private readonly holds = new Footholds();
+  private bodies: Body[] = [];
+  private numbers: Number_[] = [];
+  private calls = new Map<number, number>();
+  private camFrom: Aim | null = null;
+  private camTo: Aim | null = null;
+  private city: CityBake | null = null;
+  private plates = new Map<number, Plate>();
+  /** The corner plates' boxes as last drawn, which name plates keep off. */
+  private cornerBoxes: Box[] = [];
+  private named = new Set<number>();
+  private namedSince = 0;
+  private black: { tick: number; count: number; rings: Float32Array[]; held: Uint8Array } | null =
+    null;
+  private horde: { tick: number; tile: number; list: ReturnType<typeof bodiesAt> } | null = null;
+  /** This tick's events by actor id. */
+  private struck = new Set<number>();
+  private strikes = new Map<number, number>();
+  private took = new Map<number, number>();
+  private prevDrawn = new Map<number, [number, number]>();
+  readonly stats: LiveStats = {
+    renderer: "",
+    plateMs: [],
+    takeMs: [],
+    offScreen: 0,
+    loadMs: 0,
+    baked: 0,
+    bakeMs: 0,
+    atlasBytes: 0,
+    mostMove: 0,
+  };
+
+  constructor(host: HTMLElement, renderer: string | null, lettering = true) {
+    this.prefer = renderer;
+    this.lettering = lettering;
+    this.canvas = this.freshCanvas();
+    host.append(this.canvas);
+    this.painter = this.makePainter();
+    this.frames = new Frames(Math.min(2048, this.painter.maxTexture));
+    this.stats.renderer = this.painter.kind;
+  }
+
+  private freshCanvas(): HTMLCanvasElement {
+    const c = document.createElement("canvas");
+    c.width = W;
+    c.height = H;
+    c.style.position = "absolute";
+    c.style.left = "0";
+    c.style.top = "0";
+    c.hidden = true;
+    return c;
+  }
+
+  /** WebGL 2 unless asked for Canvas 2D or it can't be had, with its context loss handled. */
+  private makePainter(): Painter {
+    if (this.prefer !== "canvas") {
+      try {
+        const p = new GlPainter(this.canvas);
+        this.canvas.addEventListener("webglcontextlost", (e) => {
+          e.preventDefault();
+          this.lost = true;
+        });
+        this.canvas.addEventListener("webglcontextrestored", () => {
+          try {
+            this.painter = new GlPainter(this.canvas);
+          } catch (error) {
+            console.warn("WebGL 2 did not come back, drawing the landing with Canvas 2D", error);
+            this.fallBack();
+          }
+          this.city = null;
+          this.lost = false;
+        });
+        return p;
+      } catch (error) {
+        console.warn("no WebGL 2 for the landing, drawing it with Canvas 2D", error);
+        const fresh = this.freshCanvas();
+        this.canvas.replaceWith(fresh);
+        this.canvas = fresh;
+      }
+    }
+    return new FlatPainter(this.canvas);
+  }
+
+  /** Swaps to Canvas 2D on a fresh canvas after WebGL 2 failed mid-run. */
+  private fallBack(): void {
+    try {
+      this.painter.dispose();
+    } catch {
+      // The context may already be gone.
+    }
+    const fresh = this.freshCanvas();
+    fresh.hidden = this.canvas.hidden;
+    this.canvas.replaceWith(fresh);
+    this.canvas = fresh;
+    this.painter = new FlatPainter(fresh);
+    this.stats.renderer = this.painter.kind;
+    this.city = null;
+  }
+
+  /** Shows or hides the landing's canvas. */
+  show(on: boolean): void {
+    this.canvas.hidden = !on;
+  }
+
+  /** Whether a landing is ready to draw. */
+  get ready(): boolean {
+    return this.stand !== null && this.world !== null;
+  }
+
+  // -------------------------------------------------------------------------
+  // Ticks
+
+  /** Reads a tick's message. Nothing on a tick when the city isn't landed. */
+  take(message: Message): void {
+    const start = performance.now();
+    this.takeTick(message);
+    if (!this.world) return;
+    this.stats.takeMs.push(performance.now() - start);
+    if (this.stats.takeMs.length > 600) this.stats.takeMs.shift();
+  }
+
+  private takeTick(message: Message): void {
+    const world = message.world;
+    const cycle = world.cycle;
+    if (!cycle || !landed(cycle, world.tick)) {
+      this.world = null;
+      return;
+    }
+    const key = `${cycle.city}/${cycle.start}/${cycle.landing.seed}`;
+    if (!this.stand || this.stand.key !== key) this.load(key, cycle.city, cycle.landing, world);
+    const stand = this.stand as Stand;
+    // The frames whose anchors the step-in reads are baked on the same budget as a drawn frame's.
+    this.frames.deadline = performance.now() + BAKE_MS;
+    const prev = this.world && this.world.tick === world.tick - 1 ? this.world : null;
+    const tick = world.tick;
+    const left = world.atlas.left;
+    const top = world.atlas.top;
+    const city = stand.landing.city;
+    const [CW] = CITIES[stand.size].hull;
+
+    this.struck = new Set(message.blows.map((b) => b.target));
+    this.strikes = new Map();
+    for (const b of message.blows) this.strikes.set(b.by, b.target);
+    this.took = new Map(message.takes.map((t) => [t.actor, t.drop]));
+    for (const id of message.calls ?? []) this.calls.set(id, tick);
+    for (const [id, at] of this.calls) if (tick - at >= CALLED_TICKS) this.calls.delete(id);
+
+    const byId = new Map(world.actors.map((a) => [a.id, a]));
+    const prevById = new Map((prev?.actors ?? []).map((a) => [a.id, a]));
+    this.orders.clear();
+    const out = world.actors.filter((a) => a.kind === ADVENTURER && a.hp > 0 && !a.down);
+    const packs = new Map((world.plate?.packs ?? []).map((p) => [p.id, p]));
+
+    // Kills: monsters in the last message that aren't in this one, but for those the black took.
+    if (prev) {
+      const ct = tick - cycle.start;
+      const front = ct >= SIGHTING ? frontOf(stand.landing) : null;
+      for (const a of prev.actors) {
+        if (a.kind === ADVENTURER || byId.has(a.id)) continue;
+        const lx = a.x - left;
+        const ly = a.y - top;
+        if (front && lx >= 0 && ly >= 0 && lx < front.width && ly < front.height)
+          if (takenAt(front, ly * front.width + lx, 0) <= ct) continue;
+        const m = this.mem.get(a.id);
+        const fam = familyOf((kindOf(prev, a).rank ?? "fodder") as Rank);
+        let bx = m?.lastX ?? lx + 0.5;
+        let by = m?.lastY ?? ly + 0.5;
+        // Knocked back from whoever killed it, so the fight isn't drawn standing on its bodies.
+        const blow = message.blows.find((b) => b.target === a.id);
+        const killer = blow ? this.mem.get(blow.by) : undefined;
+        if (killer) {
+          const dx = bx - killer.lastX;
+          const dy = by - killer.lastY;
+          const far = Math.hypot(dx, dy);
+          if (far > 1e-3) {
+            bx += (dx / far) * KNOCK_BACK;
+            by += (dy / far) * KNOCK_BACK;
+          }
+        }
+        this.bodies.push({
+          id: a.id,
+          family: fam,
+          x: bx,
+          y: by,
+          facing: nearestDiagonal(m?.facing ?? "S") as MFacing,
+          at: tick,
+        });
+      }
+    } else {
+      this.bodies = [];
+      this.numbers = [];
+    }
+    this.bodies = this.bodies.filter((b) => tick - b.at < DEAD_TICKS);
+    if (this.bodies.length > MOST_DEAD) this.bodies.splice(0, this.bodies.length - MOST_DEAD);
+
+    // Blows: one number a blow, over the body it struck first, held a few ticks.
+    const byStriker = new Map<number, { target: number; value: number; crit: boolean }>();
+    for (const b of message.blows) {
+      const had = byStriker.get(b.by);
+      if (had) {
+        had.value += b.amount;
+        had.crit ||= b.crit;
+      } else byStriker.set(b.by, { target: b.target, value: b.amount, crit: b.crit });
+    }
+    // Laid out once the camera has moved this tick (`layNumbers`).
+    const fresh: Fresh[] = [];
+    for (const [by, b] of byStriker) {
+      const target = byId.get(b.target) ?? prevById.get(b.target);
+      if (!target) continue;
+      const m = this.mem.get(b.target);
+      const striker = this.mem.get(by);
+      const citizen = target.kind === ADVENTURER;
+      const x = m?.lastX ?? target.x - left + 0.5;
+      const y = m?.lastY ?? target.y - top + 0.5;
+      fresh.push({
+        x,
+        y,
+        z: this.zAt(x, y),
+        text: String(b.value),
+        crit: b.crit,
+        lift: citizen
+          ? PX + 4
+          : (standingHeight(familyOf((kindOf(prev ?? world, target).rank ?? "fodder") as Rank)) *
+              PX) /
+              250 +
+            4,
+        fromX: striker?.lastX ?? x,
+        fromY: striker?.lastY ?? y,
+      });
+    }
+    this.numbers = this.numbers.filter((n) => tick - n.at < NUMBER_TICKS);
+
+    // Where everyone was drawn at the end of the last tick, before anything changes.
+    const ends = new Map<number, [number, number, number]>();
+    if (prev)
+      for (const a of prev.actors) if (this.mem.has(a.id)) ends.set(a.id, this.placeOf(a, 1));
+    this.holds.begin(tick);
+    for (const a of world.actors) {
+      const lx = a.x - left;
+      const ly = a.y - top;
+      const far = ly === city.y - 1 && lx >= city.x && lx < city.x + CW;
+      const m = this.memoryOf(a);
+      const citizen = a.kind === ADVENTURER;
+      const fam = citizen ? null : familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
+      // Big bodies take the middle seat; a fodder and a citizen take what's free.
+      this.holds.seat(a.id, lx, ly, far && citizen);
+      // The step: a new one starts when the countdown goes up or the tile changes.
+      const was = prevById.get(a.id);
+      if (a.moveTicksLeft > 0) {
+        if (!was || a.moveTicksLeft > was.moveTicksLeft || a.x !== was.x || a.y !== was.y) {
+          m.stepAt = tick;
+          m.stepLen = Math.max(a.moveTicksLeft, was ? 1 : stepTicks(world, a));
+          m.steps++;
+        }
+      }
+      // The facing: the blow's aim while winding up or striking, the way it steps while walking.
+      const [ax, ay] = DIRECTIONS[a.aim] ?? [0, 1];
+      if (a.windup > 0 || this.strikes.has(a.id)) m.facing = facingOf(ax, ay, m.facing);
+      else if (a.moveTicksLeft > 0) m.facing = facingOf(a.x - a.fromX, a.y - a.fromY, m.facing);
+      // Down and up.
+      const downed = a.down !== undefined || a.hp <= 0 || onLine(a.winch, tick);
+      if (downed && m.downAt === null) m.downAt = a.down?.at ?? tick;
+      if (!downed && m.downAt !== null) {
+        m.downAt = null;
+        m.upAt = tick;
+      }
+      // Its blow landed: held two ticks for a crit, or a kill above fodder.
+      const target = this.strikes.get(a.id);
+      if (target !== undefined) {
+        const victim = byId.get(target);
+        const killed = !victim || victim.hp <= 0;
+        const tRank = victim ?? prevById.get(target);
+        const aboveFodder =
+          tRank !== undefined &&
+          tRank.kind !== ADVENTURER &&
+          (kindOf(prev ?? world, tRank).rank ?? "fodder") !== "fodder";
+        m.landedAt = tick;
+        m.landedHeld =
+          message.blows.some((b) => b.by === a.id && b.crit) || (killed && aboveFodder);
+      }
+      if (citizen) this.chooseCitizen(a, m, world, stand);
+      else this.chooseMonster(a, m, fam as Family, world, packs, out);
+    }
+    this.holds.end();
+    for (const id of [...this.mem.keys()])
+      if (!byId.has(id)) {
+        this.mem.delete(id);
+        this.prevDrawn.delete(id);
+      }
+
+    this.world = world;
+    // Where the sim puts someone can jump within a tick (a step cut short by a swing puts it on
+    // the tile it was stepping onto). Short of a relocation, the drawing carries on from where it
+    // was and catches up at most MOST_CARRY a tick.
+    for (const a of world.actors) {
+      const m = this.mem.get(a.id) as Memory;
+      const end = ends.get(a.id);
+      m.carryFrom = [0, 0];
+      m.carry = [0, 0];
+      // The step-in and the crowd's shift start this tick where they ended the last (`reachOf`
+      // and `layCrowds` set their new ends).
+      m.reachFrom = m.reach;
+      m.shiftFrom = m.shift;
+      if (!end) continue;
+      const raw = this.placeOf(a, 0);
+      const dx = end[0] - raw[0];
+      const dy = end[1] - raw[1];
+      const far = Math.hypot(dx, dy);
+      if (far < 1e-6 || far > RELOCATE) continue;
+      const k = Math.max(0, 1 - MOST_CARRY / far);
+      m.carryFrom = [dx, dy];
+      m.carry = [dx * k, dy * k];
+    }
+    // Positions at the tick, for the camera and the plates.
+    const at = new Map<number, [number, number, number]>();
+    for (const a of world.actors) at.set(a.id, this.placeOf(a, 0));
+    for (const a of world.actors) {
+      const m = this.mem.get(a.id) as Memory;
+      const p = at.get(a.id) as [number, number, number];
+      m.lastX = p[0];
+      m.lastY = p[1];
+    }
+    this.aimCamera(world, at);
+    // Citizens standing aboard spread over the deck, and fodder standing still heaped.
+    this.layCrowds(world);
+    this.layNumbers(fresh, world, at);
+    // The anchors: step-ins toward the target, the site, the body or the drop.
+    for (const a of world.actors) this.reachOf(a, world, at);
+    if (this.lettering) this.layNames(world, at);
+    // Forget the frames of looks no one here wears, now and then.
+    if (tick % 50 === 0) {
+      const worn = new Set<string>();
+      for (const a of world.actors) if (a.kind === ADVENTURER) worn.add(lookKey(lookOf(a.name)));
+      this.frames.forgetLooks(worn);
+    }
+  }
+
+  private memoryOf(a: Actor): Memory {
+    let m = this.mem.get(a.id);
+    if (!m) {
+      const left = this.world?.atlas.left ?? 0;
+      const top = this.world?.atlas.top ?? 0;
+      m = {
+        facing: "S",
+        stepAt: -1,
+        stepLen: 1,
+        steps: a.id,
+        downAt: null,
+        upAt: null,
+        landedAt: null,
+        landedHeld: false,
+        pose: "stand",
+        row: "stand",
+        reachFrom: [0, 0],
+        reach: [0, 0],
+        carryFrom: [0, 0],
+        carry: [0, 0],
+        shiftFrom: [0, 0],
+        shift: [0, 0],
+        laid: false,
+        deckAt: null,
+        deckTile: -1,
+        wake: 0,
+        wakeAt: -100,
+        lostAt: null,
+        lastX: a.x - left + 0.5,
+        lastY: a.y - top + 0.5,
+        namedAt: -1_000_000,
+        target: null,
+      };
+      this.mem.set(a.id, m);
+    }
+    return m;
+  }
+
+  private chooseCitizen(a: Actor, m: Memory, world: World, stand: Stand): void {
+    const tick = world.tick;
+    const site = a.work ? stand.sites[a.work[0]] : undefined;
+    const c: CitizenTick = {
+      id: a.id,
+      downFor: m.downAt === null ? null : tick - m.downAt,
+      upFor: m.upAt === null ? null : tick - m.upAt,
+      struck: this.struck.has(a.id),
+      landedFor: m.landedAt === null ? null : tick - m.landedAt,
+      landedHeld: m.landedHeld,
+      took: this.took.has(a.id),
+      windup: a.windup,
+      recover: a.recover,
+      aiding: a.aid !== undefined,
+      work: site ? site.kind : null,
+      step:
+        a.moveTicksLeft > 0
+          ? { k: tick - m.stepAt, n: m.stepLen, right: (m.steps + a.id) % 2 === 1 }
+          : null,
+      carrying: a.haul.length > 0,
+      tick,
+    };
+    const { pose, row } = citizenPose(c);
+    m.pose = pose;
+    m.row = row;
+    // Standing aboard, each faces its own way by id, so the deck is a crowd and not a parade.
+    const hull = stand.landing.city;
+    const [CW, CH] = CITIES[stand.size].hull;
+    const tx = a.x - world.atlas.left - hull.x;
+    const ty = a.y - world.atlas.top - hull.y;
+    // Out on the ground the same, once it has stood STILL_FOR ticks, so a pause between steps
+    // doesn't turn it, and a queue on a row of tiles isn't a file.
+    const deck = tx >= 0 && tx < CW && ty >= 0 && ty < CH;
+    if (row === "stand" && (deck || tick - (m.stepAt + m.stepLen) >= STILL_FOR))
+      m.facing = DECK_FACINGS[Math.floor(tileHash(a.id, 5, 978) * DECK_FACINGS.length)] as Facing;
+    // Facings for the drawings that aren't drawn in all eight.
+    if (row === "kneel" && a.aid) {
+      const body = world.actors.find((b) => b.id === a.aid?.target);
+      if (body) m.facing = nearestGrid(body.x - a.x, body.y - a.y, m.facing);
+    } else if (row === "work" && site) {
+      m.facing = nearestGrid(site.x - a.x, site.y - a.y, m.facing);
+    } else if (row === "take") {
+      const drop = this.took.get(a.id);
+      const d = world.drops.find((x) => x.id === drop);
+      if (d) m.facing = facingOf(d.x - a.x, d.y - a.y, m.facing);
+    }
+  }
+
+  private chooseMonster(
+    a: Actor,
+    m: Memory,
+    family: Family,
+    world: World,
+    packs: Map<number, NonNullable<World["plate"]>["packs"][number]>,
+    out: readonly Actor[],
+  ): void {
+    const tick = world.tick;
+    const pack = a.pack > 0 ? packs.get(a.pack) : undefined;
+    const want = wantWake(a, pack, out, this.struck.has(a.id) ? tick : undefined, tick);
+    const sentinel = pack?.leader === a.id;
+    // The holds: up through the alert drawing for at least ALERT_HOLD ticks, the sentinel first
+    // and the rest one a tick nearest first; down STAY_UP ticks after losing the quarry, then one
+    // every DOWN_EACH ticks.
+    const order = pack ? this.packOrder(a, pack.id, world, out) : 0;
+    if (want > m.wake) {
+      m.lostAt = null;
+      if (m.wake === 0 && tick - m.wakeAt >= ALERT_HOLD) {
+        m.wake = 1;
+        m.wakeAt = tick + order;
+      } else if (m.wake === 1 && want === AWAKE && tick - m.wakeAt >= ALERT_HOLD) {
+        m.wake = 2;
+        m.wakeAt = tick;
+      }
+    } else if (want < m.wake) {
+      if (m.lostAt === null) m.lostAt = tick;
+      if (tick - m.lostAt >= STAY_UP + order * DOWN_EACH && tick - m.wakeAt >= ALERT_HOLD) {
+        m.wake = (m.wake - 1) as 0 | 1;
+        m.wakeAt = tick;
+      }
+    } else m.lostAt = null;
+    if (a.windup > 0 || this.struck.has(a.id)) m.wake = 2;
+    const near = out.some((c) => Math.hypot(c.x - a.x, c.y - a.y) <= 9);
+    const chosen = monsterPose({
+      id: a.id,
+      family,
+      deadFor: null,
+      bit: this.strikes.has(a.id),
+      struck: this.struck.has(a.id),
+      windup: a.windup,
+      step: a.moveTicksLeft > 0 ? { k: tick - m.stepAt, n: m.stepLen } : null,
+      wake: m.wake,
+      sentinel,
+      near,
+    });
+    if (chosen) {
+      m.pose = chosen.pose;
+      m.row = chosen.row;
+    }
+    // At rest, each lies its own way, so no two of a pack are one drawing at one offset.
+    if (m.wake === 0 && a.moveTicksLeft === 0 && a.windup === 0 && !this.struck.has(a.id))
+      m.facing = (["NE", "SE", "SW", "NW"] as const)[
+        Math.floor(tileHash(a.id, 3, 977) * 4)
+      ] as Facing;
+    // An awake monster that stands looks at the nearest citizen it sees.
+    if (m.wake > 0 && a.moveTicksLeft === 0 && a.windup === 0 && !this.strikes.has(a.id)) {
+      let best: Actor | null = null;
+      let d = 10;
+      for (const c of out) {
+        const e = Math.hypot(c.x - a.x, c.y - a.y);
+        if (e < d) {
+          d = e;
+          best = c;
+        }
+      }
+      if (best) m.facing = facingOf(best.x - a.x, best.y - a.y, m.facing);
+    }
+  }
+
+  /**
+   * The crowds' shifts for this tick (crowds.ts): citizens standing aboard spread over the deck,
+   * and the members of each fodder pack that stand still heaped. A shift moves at most
+   * MOST_CARRY a tick, so no frame moves a figure far, and goes back to nothing once the figure
+   * steps or fights.
+   */
+  private layCrowds(world: World): void {
+    const stand = this.stand as Stand;
+    const left = world.atlas.left;
+    const top = world.atlas.top;
+    const { x: hx, y: hy } = stand.landing.city;
+    const [CW, CH] = CITIES[stand.size].hull;
+    const tile = this.camTo?.tile ?? 20;
+    const want = new Map<number, [number, number]>();
+    // Where each is now, short of its shift: its tile, its seat and its own offset.
+    const base = (a: Actor): [number, number] => {
+      const seat = this.holds.at(a.id) ?? [0.5, 0.5];
+      const [jx, jy] = jitterOf(a.id);
+      return [a.x - left + seat[0] + jx, a.y - top + seat[1] + jy];
+    };
+    const deck: Placed[] = [];
+    const was = new Map<number, readonly [number, number]>();
+    const heaps = new Map<number, Placed[]>();
+    for (const a of world.actors) {
+      const m = this.mem.get(a.id) as Memory;
+      const tx = a.x - left;
+      const ty = a.y - top;
+      const still = a.moveTicksLeft === 0 && a.windup === 0 && a.recover === 0;
+      if (a.kind === ADVENTURER) {
+        const aboard = tx >= hx && tx < hx + CW && ty >= hy && ty < hy + CH;
+        const downed = m.downAt !== null || a.down !== undefined;
+        if (aboard && still && !downed && !a.winch) {
+          const [bx, by] = base(a);
+          deck.push({ id: a.id, x: bx, y: by });
+          const tileKey = ty * 4096 + tx;
+          if (m.deckAt && m.deckTile === tileKey) was.set(a.id, m.deckAt);
+          m.deckTile = tileKey;
+        } else {
+          m.deckAt = null;
+          m.deckTile = -1;
+        }
+      } else if (still && a.pack > 0 && !this.struck.has(a.id) && !this.strikes.has(a.id)) {
+        // A pack waiting its turn at a fight heaps too, or it stands in a grid of one drawing.
+        if (familyOf((kindOf(world, a).rank ?? "fodder") as Rank) !== "fodder") continue;
+        const [bx, by] = base(a);
+        const list = heaps.get(a.pack);
+        if (list) list.push({ id: a.id, x: bx, y: by });
+        else heaps.set(a.pack, [{ id: a.id, x: bx, y: by }]);
+      }
+    }
+    if (deck.length > 0) {
+      const laid = spreadDeck(
+        deck,
+        [hx + 0.2, hy + 0.35, hx + CW - 0.2, hy + CH - 0.12],
+        tile,
+        was,
+      );
+      for (const f of deck) {
+        const p = laid.get(f.id) as [number, number];
+        (this.mem.get(f.id) as Memory).deckAt = p;
+        want.set(f.id, [p[0] - f.x, p[1] - f.y]);
+      }
+    }
+    for (const bodies of heaps.values()) {
+      if (bodies.length < 3) continue;
+      const laid = heapOf(bodies, tile);
+      for (const b of bodies) {
+        const p = laid.get(b.id) as [number, number];
+        want.set(b.id, [p[0] - b.x, p[1] - b.y]);
+      }
+    }
+    for (const a of world.actors) {
+      const m = this.mem.get(a.id) as Memory;
+      const [wx, wy] = want.get(a.id) ?? [0, 0];
+      // The first tick a figure is seen on the landing, it takes its place in the crowd whole.
+      if (!m.laid) {
+        m.laid = true;
+        m.shiftFrom = [wx, wy];
+        m.shift = [wx, wy];
+        continue;
+      }
+      const dx = wx - m.shiftFrom[0];
+      const dy = wy - m.shiftFrom[1];
+      const far = Math.hypot(dx, dy);
+      const k = far > MOST_CARRY ? MOST_CARRY / far : 1;
+      m.shift = [m.shiftFrom[0] + dx * k, m.shiftFrom[1] + dy * k];
+    }
+  }
+
+  /**
+   * This tick's numbers laid out over what each blow struck (numbers.ts): clear of the numbers
+   * still standing and of every citizen's head, stepped aside along the blow when the spot is
+   * taken, and left out when there is nowhere. At most MOST_NUMBERS stand, the oldest going.
+   */
+  private layNumbers(
+    fresh: readonly Fresh[],
+    world: World,
+    at: Map<number, [number, number, number]>,
+  ): void {
+    if (!this.lettering || fresh.length === 0) return;
+    const v = this.viewAt(0);
+    const boxOf = (n: Number_): Box => {
+      const [sx, sy] = toScreen(v, n.x, n.y, n.z);
+      return [sx + n.dx, sy + n.dy, sx + n.dx + n.w, sy + n.dy + n.h];
+    };
+    const taken: Box[] = this.numbers.map(boxOf);
+    // A number never lies over a den's lettering (art.md, section 11).
+    for (const l of this.denLabels(v)) taken.push(l.box);
+    const heads: Box[] = [];
+    for (const a of world.actors) {
+      if (a.kind !== ADVENTURER) continue;
+      const p = at.get(a.id);
+      if (!p) continue;
+      const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
+      heads.push(headOf(sx, sy));
+    }
+    for (const f of fresh) {
+      const s = this.textSprite(f.text, f.crit ? 22 : 18, false);
+      const [sx, sy] = toScreen(v, f.x, f.y, f.z);
+      const [fx, fy] = toScreen(v, f.fromX, f.fromY, f.z);
+      const spot = placeNumber(
+        sx,
+        sy,
+        f.lift,
+        [sx - fx, sy - fy],
+        s.r.w,
+        s.r.h,
+        taken,
+        heads,
+        W,
+        H,
+      );
+      if (!spot) continue;
+      const n: Number_ = {
+        x: f.x,
+        y: f.y,
+        z: f.z,
+        text: f.text,
+        crit: f.crit,
+        at: world.tick,
+        dx: spot[0],
+        dy: spot[1],
+        w: s.r.w,
+        h: s.r.h,
+      };
+      this.numbers.push(n);
+      taken.push(boxOf(n));
+    }
+    if (this.numbers.length > MOST_NUMBERS)
+      this.numbers.splice(0, this.numbers.length - MOST_NUMBERS);
+  }
+
+  /** Each pack's wake order this tick, by monster id; worked out once a pack a tick. */
+  private orders = new Map<number, Map<number, number>>();
+
+  /** A monster's place in its pack's wake order: nearest a citizen first. */
+  private packOrder(a: Actor, pack: number, world: World, out: readonly Actor[]): number {
+    let order = this.orders.get(pack);
+    if (!order) {
+      const dist = new Map<number, number>();
+      const members = world.actors.filter((b) => b.pack === pack);
+      for (const b of members)
+        dist.set(
+          b.id,
+          out.reduce((d, c) => Math.min(d, Math.hypot(c.x - b.x, c.y - b.y)), 1e9),
+        );
+      members.sort(
+        (p, q) => (dist.get(p.id) as number) - (dist.get(q.id) as number) || p.id - q.id,
+      );
+      order = new Map(members.map((b, i) => [b.id, i]));
+      this.orders.set(pack, order);
+    }
+    return order.get(a.id) ?? 0;
+  }
+
+  // -------------------------------------------------------------------------
+  // Places
+
+  /** Height off the ground at a tile position: the deck, along the ramp, or the ground. */
+  private zAt(x: number, y: number): number {
+    const stand = this.stand;
+    const world = this.world;
+    if (!stand) return 0;
+    const [CW, CH] = CITIES[stand.size].hull;
+    const rx = x - stand.landing.city.x;
+    const ry = y - stand.landing.city.y;
+    if (rx >= 0 && rx <= CW && ry >= 0 && ry <= CH) return DECK_Z;
+    const side = world?.cycle && rampDown(world.cycle, world.tick) ? stand.landing.rampSide : null;
+    if (!side) return 0;
+    const half = RAMP_WIDTH / 2 + 0.5;
+    const cx = (CW >> 1) + 0.5;
+    const cy = (CH >> 1) + 0.5;
+    const down = (along: number): number => DECK_Z * Math.max(0, Math.min(1, 1 - along / 2));
+    if (side === "south" && ry > CH && ry < CH + 2 && Math.abs(rx - cx) <= half)
+      return down(ry - CH);
+    if (side === "north" && ry < 0 && ry > -2 && Math.abs(rx - cx) <= half) return down(-ry);
+    if (side === "east" && rx > CW && rx < CW + 2 && Math.abs(ry - cy) <= half)
+      return down(rx - CW);
+    if (side === "west" && rx < 0 && rx > -2 && Math.abs(ry - cy) <= half) return down(-rx);
+    return 0;
+  }
+
+  /** Where an actor stands `f` of a tick after the last message: its tile position and height. */
+  private placeOf(a: Actor, f: number): [number, number, number] {
+    const world = this.world as World;
+    const left = world.atlas.left;
+    const top = world.atlas.top;
+    const seat = this.holds.at(a.id) ?? [0.5, 0.5];
+    let x = a.x - left + seat[0];
+    let y = a.y - top + seat[1];
+    const m = this.mem.get(a.id);
+    // On the winch line: drawn up the rope toward the drum as the sim winds it.
+    if (a.winch && onLine(a.winch, world.tick) && this.stand) {
+      const done = Math.max(
+        0,
+        Math.min(1, (world.tick - a.winch.at + f) / Math.max(1, a.winch.ticks)),
+      );
+      const sx = a.winch.x - left + 0.5;
+      const sy = a.winch.y - top + 0.5;
+      const [dx, dy, dz] = this.stand.winch;
+      x = sx + (dx - sx) * done;
+      y = sy + (dy - sy) * done;
+      return [x, y, dz * done];
+    }
+    if (a.moveTicksLeft > 0 && m) {
+      const far = Math.max(Math.abs(a.x - a.fromX), Math.abs(a.y - a.fromY));
+      if (far <= RELOCATE) {
+        const from = this.holds.from(a.id) ?? seat;
+        const fx = a.fromX - left + from[0];
+        const fy = a.fromY - top + from[1];
+        const len = Math.max(1, m.stepLen);
+        const done = Math.max(0, Math.min(1, (len - a.moveTicksLeft + f) / len));
+        x = fx + (x - fx) * done;
+        y = fy + (y - fy) * done;
+      }
+    }
+    // Spacing that differs by id, so a file of figures on a row of tiles isn't at even offsets.
+    const [jx, jy] = jitterOf(a.id);
+    x += jx;
+    y += jy;
+    if (m) {
+      x += m.reachFrom[0] + (m.reach[0] - m.reachFrom[0]) * f;
+      y += m.reachFrom[1] + (m.reach[1] - m.reachFrom[1]) * f;
+      x += m.carryFrom[0] + (m.carry[0] - m.carryFrom[0]) * f;
+      y += m.carryFrom[1] + (m.carry[1] - m.carryFrom[1]) * f;
+      x += m.shiftFrom[0] + (m.shift[0] - m.shiftFrom[0]) * f;
+      y += m.shiftFrom[1] + (m.shift[1] - m.shiftFrom[1]) * f;
+    }
+    return [x, y, this.zAt(x, y)];
+  }
+
+  /**
+   * The step-in for this tick (the art brief on #753, "Anchors"): a contact frame's tip on what
+   * it strikes, a worker's work anchor on its site, a helper's hands on the body and a pickup's
+   * hand at the drop, each reached over the wind-up and given back over the recovery, inside
+   * the actor's own tile.
+   */
+  private reachOf(a: Actor, world: World, at: Map<number, [number, number, number]>): void {
+    const m = this.mem.get(a.id) as Memory;
+    m.reachFrom = m.reach;
+    const v = this.viewAt(0);
+    const here = at.get(a.id) as [number, number, number];
+    // The point the anchor wants, on screen, and the anchor's offset in the frame from its feet.
+    let goal: [number, number] | null = null;
+    let anchor: readonly [number, number] | null = null;
+    let share = 1;
+    const citizen = a.kind === ADVENTURER;
+    const struckPoint = (id: number): [number, number] | null => {
+      // A killed monster is gone from the world on the tick the blow lands, and lies where it
+      // was drawn: its body is the struck point then, and on the second tick of a held contact.
+      const dead = this.bodies.find(
+        (b) => b.id === id && (b.at === world.tick || b.at === world.tick - 1),
+      );
+      if (dead) {
+        const [sx, sy] = toScreen(v, dead.x, dead.y, 0);
+        return [sx, sy - (standingHeight(dead.family) * PX) / 250 / 2];
+      }
+      const t = world.actors.find((b) => b.id === id);
+      const p = at.get(id);
+      if (!t || !p) return null;
+      const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
+      const tall =
+        t.kind === ADVENTURER
+          ? PX * 0.55
+          : (standingHeight(familyOf((kindOf(world, t).rank ?? "fodder") as Rank)) * PX) / 250 / 2;
+      return [sx, sy - tall];
+    };
+    // What the blow is aimed at: what it struck on the tick it lands, and while it winds up the
+    // first foe along its aim, within its reach.
+    if (this.strikes.has(a.id)) m.target = this.strikes.get(a.id) as number;
+    else if (a.windup > 0) m.target = this.aimedAt(a, world) ?? m.target;
+    else if (a.recover === 0) m.target = null;
+    const target = m.target;
+    if (
+      target !== null &&
+      target !== undefined &&
+      (a.windup > 0 || a.recover > 0 || this.strikes.has(a.id))
+    ) {
+      goal = struckPoint(target);
+      const s = citizen ? this.frames.citizen(lookOf(a.name), "contact", m.facing, PX, 3) : null;
+      anchor = s?.tip ? [s.tip[0] - s.ax, s.tip[1] - s.ay] : null;
+      if (!citizen) {
+        const fam = familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
+        const bite = this.biteOf(fam, m.facing as MFacing);
+        anchor = bite;
+      }
+      const kind = kindOf(world, a);
+      if (a.windup > 0)
+        share = Math.max(0, Math.min(1, 1 - (a.windup - 1) / Math.max(1, kind.windup)));
+      else if (!this.strikes.has(a.id) && a.recover > 0)
+        share = Math.max(0, Math.min(1, a.recover / Math.max(1, kind.recovery)));
+    } else if (citizen && m.row === "work" && a.work && this.stand) {
+      const place = this.stand.sitePlaces[a.work[0]];
+      if (place) {
+        const d = this.frames.drawing(placeDrawing(this.siteKind(place, world), place.build, PX));
+        const g = (d.works as Record<string, readonly [number, number]> | null)?.[m.facing];
+        if (g) {
+          const [px, py] = toScreen(v, place.x, place.y);
+          goal = [px - d.ax + g[0], py - d.ay + g[1]];
+        }
+        const s = this.frames.citizen(
+          lookOf(a.name),
+          m.pose as Pose,
+          m.facing,
+          PX,
+          this.loadFor(a),
+        );
+        anchor = s?.work ? [s.work[0] - s.ax, s.work[1] - s.ay] : null;
+      }
+    } else if (citizen && m.row === "kneel" && a.aid) {
+      const body = at.get(a.aid.target);
+      if (body) {
+        const [bx, by] = toScreen(v, body[0], body[1], body[2]);
+        goal = [bx, by - 4];
+      }
+      const s = this.frames.citizen(lookOf(a.name), m.pose as Pose, m.facing, PX, this.loadFor(a));
+      anchor = s?.hand ? [s.hand[0] - s.ax, s.hand[1] - s.ay] : null;
+    } else if (citizen && m.row === "take") {
+      const drop = world.drops.find((d) => d.id === this.took.get(a.id));
+      if (drop) {
+        const [dx, dy] = toScreen(
+          v,
+          drop.x - world.atlas.left + 0.5,
+          drop.y - world.atlas.top + 0.5,
+        );
+        goal = [dx, dy];
+      }
+      const s = this.frames.citizen(lookOf(a.name), m.pose as Pose, m.facing, PX, this.loadFor(a));
+      anchor = s?.hand ? [s.hand[0] - s.ax, s.hand[1] - s.ay] : null;
+    }
+    if (!goal || !anchor) {
+      // Nothing to reach for: the step-in eases back to the seat under the same cap.
+      const far = Math.hypot(m.reachFrom[0], m.reachFrom[1]);
+      const k = far > MOST_REACH ? 1 - MOST_REACH / far : 0;
+      m.reach = [m.reachFrom[0] * k, m.reachFrom[1] * k];
+      return;
+    }
+    // Where the feet would have to be, as a move in tiles, kept inside the actor's own tile.
+    const [fx, fy] = toScreen(v, here[0] - m.reach[0], here[1] - m.reach[1], here[2]);
+    const dpx = goal[0] - anchor[0] - fx;
+    const dpy = goal[1] - anchor[1] - fy;
+    const dyT = dpy / (DEPTH * v.tile);
+    const dxT = dpx / v.tile + SHEAR * dyT;
+    const left = world.atlas.left;
+    const top = world.atlas.top;
+    const baseX = here[0] - m.reach[0];
+    const baseY = here[1] - m.reach[1];
+    const tx = a.x - left;
+    const ty = a.y - top;
+    const cx = Math.max(tx + 0.06, Math.min(tx + 0.94, baseX + dxT));
+    const cy = Math.max(ty + 0.06, Math.min(ty + 0.94, baseY + dyT));
+    const want: [number, number] = [(cx - baseX) * share, (cy - baseY) * share];
+    // A tick's move of the step-in is kept under MOST_REACH, so no frame moves a figure far.
+    const dx = want[0] - m.reachFrom[0];
+    const dy = want[1] - m.reachFrom[1];
+    const far = Math.hypot(dx, dy);
+    const k = far > MOST_REACH ? MOST_REACH / far : 1;
+    m.reach = [m.reachFrom[0] + dx * k, m.reachFrom[1] + dy * k];
+  }
+
+  /** The first foe along an actor's aim, within its kind's reach. */
+  private aimedAt(a: Actor, world: World): number | null {
+    const [dx, dy] = DIRECTIONS[a.aim] ?? [0, 0];
+    const reach = kindOf(world, a).reach;
+    const citizen = a.kind === ADVENTURER;
+    for (let k = 1; k <= reach; k++) {
+      const x = a.x + dx * k;
+      const y = a.y + dy * k;
+      const foe = world.actors.find(
+        (b) => b.x === x && b.y === y && (b.kind === ADVENTURER) !== citizen && b.hp > 0,
+      );
+      if (foe) return foe.id;
+    }
+    return null;
+  }
+
+  private biteCache = new Map<string, [number, number]>();
+  private biteOf(family: Family, facing: MFacing): [number, number] | null {
+    const key = `${family}/${facing}`;
+    const hit = this.biteCache.get(key);
+    if (hit) return hit;
+    const s = this.frames.monster(family, "contact", facing, PX);
+    void s;
+    // The bite anchor comes from the monster sheet's frame, in pixels from the ground anchor.
+    const f = monsterBite(family, facing);
+    if (f) this.biteCache.set(key, f);
+    return f;
+  }
+
+  private siteKind(place: { kind: PlaceKind }, _world: World): PlaceKind {
+    return place.kind;
+  }
+
+  private loadFor(a: Actor): Load {
+    const l = loadOf(slotsOf(a.haul));
+    return l === 0 ? 3 : l;
+  }
+
+  // -------------------------------------------------------------------------
+  // The landing
+
+  /** Makes what a landing is drawn from: its plan, the baked ground, scenery and places. */
+  private load(key: string, size: CitySize, input: LandingInput, world: World): void {
+    const start = performance.now();
+    const landing = landingFor(size, input);
+    const plan = planGround(landing);
+    // The ground baked at a fixed scale, as large as a texture allows, for the whole map and
+    // the ground past its edge.
+    const wide = landing.width + 2 * PAD + SHEAR * (landing.height + 2 * PAD);
+    const deep = DEPTH * (landing.height + 2 * PAD) + 1;
+    const tile = Math.max(
+      4,
+      Math.min(24, Math.floor(this.painter.maxTexture / Math.max(wide, deep))),
+    );
+    const bakedAt: View = {
+      tile,
+      ox: (PAD + SHEAR * (landing.height + PAD)) * tile,
+      oy: (PAD * DEPTH + 0.6) * tile,
+    };
+    const ground = bakeGround(landing, plan, {
+      view: bakedAt,
+      width: Math.ceil(wide * tile),
+      height: Math.ceil(deep * tile),
+      px: PX,
+      bare: true,
+      clear: true,
+    });
+    // The country past the map's edge, under the ground, coarser: it is one value darker and
+    // only ever at the frame's edges.
+    const country = countryOf(landing, plan.grid);
+    const cWide = landing.width + 2 * COUNTRY_X + SHEAR * (landing.height + 2 * COUNTRY_Y);
+    const cDeep = DEPTH * (landing.height + 2 * COUNTRY_Y);
+    const cTile = Math.max(
+      4,
+      Math.min(16, Math.floor(this.painter.maxTexture / Math.max(cWide, cDeep))),
+    );
+    const countryAt: View = {
+      tile: cTile,
+      ox: (COUNTRY_X + SHEAR * (landing.height + COUNTRY_Y)) * cTile,
+      oy: DEPTH * COUNTRY_Y * cTile,
+    };
+    const countryCanvas = bakeCountry(landing, country, {
+      view: countryAt,
+      width: Math.ceil(cWide * cTile),
+      height: Math.ceil(cDeep * cTile),
+      px: PX,
+    });
+    if (this.stand) {
+      this.painter.forget(this.stand.ground);
+      this.painter.forget(this.stand.country);
+    }
+    const [FW, FH] = CITIES[size].feet;
+    const [CW, CH] = CITIES[size].hull;
+    const fx0 = landing.city.x - (FW - CW) / 2 - 1;
+    const fy0 = landing.city.y - (FH - CH) / 2 - 1;
+    const scenery = plan.scenery
+      .filter(
+        (s) =>
+          s.kind === "tree" ||
+          s.kind === "dark_tree" ||
+          s.kind === "rock" ||
+          s.kind === "stone" ||
+          s.kind === "tuft",
+      )
+      .filter((s) => !(s.x >= fx0 && s.x <= fx0 + FW + 2 && s.y >= fy0 && s.y <= fy0 + FH + 2))
+      .map((s) => ({ ...s, hash: tileHash(Math.floor(s.x * 7), Math.floor(s.y * 7), 41) }))
+      .sort((a, b) => a.y - b.y || a.x - b.x);
+    const places: Stand["places"][number][] = [];
+    for (const [list, kind] of Object.entries(SIM_PLACES) as [
+      keyof typeof SIM_PLACES,
+      PlaceKind,
+    ][]) {
+      const laid = landing[list] as readonly { x: number; y: number }[];
+      laid.forEach((p, n) => {
+        places.push({
+          kind,
+          build: n + p.x + p.y,
+          x: p.x + 0.5,
+          y: p.y + 0.62,
+          chest: list === "caches" ? n : -1,
+        });
+      });
+    }
+    const sites = workSites(landing);
+    const sitePlaces = sites.map((s) => {
+      const lx = s.x + landing.city.x;
+      const ly = s.y + landing.city.y;
+      const p = places.find((q) => Math.floor(q.x) === lx && Math.floor(q.y) === ly);
+      return p
+        ? { x: p.x, y: p.y, kind: p.kind, build: p.build }
+        : { x: lx + 0.5, y: ly + 0.62, kind: "heap" as PlaceKind, build: 0 };
+    });
+    const hook = craneHook(size);
+    this.stand = {
+      key,
+      size,
+      landing,
+      plan,
+      sites,
+      ground,
+      bakedAt,
+      country: countryCanvas,
+      countryAt,
+      countryTrees: country.trees,
+      scenery,
+      places,
+      sitePlaces,
+      winch: [landing.city.x + hook[0], landing.city.y + hook[1], hook[2]],
+    };
+    this.mem.clear();
+    this.prevDrawn.clear();
+    this.bodies = [];
+    this.numbers = [];
+    this.plates.clear();
+    this.camFrom = null;
+    this.camTo = null;
+    this.city = null;
+    this.black = null;
+    this.horde = null;
+    // Every monster frame, and each citizen's standing frames, baked now rather than mid-landing.
+    for (const fam of ["fodder", "hunter", "brute", "elite"] as const)
+      for (const pose of [
+        "stand",
+        "walk0",
+        "walk1",
+        "rest",
+        "rest-up",
+        "rest-low",
+        "contact",
+      ] as const)
+        for (const facing of facingsFor(fam, pose)) this.frames.monster(fam, pose, facing, PX);
+    for (const a of world.actors)
+      if (a.kind === ADVENTURER)
+        for (const f of ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const)
+          this.frames.citizen(lookOf(a.name), "stand", f, PX, 3, true);
+    this.stats.loadMs = Math.round(performance.now() - start);
+  }
+
+  /** The camera's aim for this tick, from the city and everyone out. */
+  private aimCamera(world: World, at: Map<number, [number, number, number]>): void {
+    const stand = this.stand as Stand;
+    const { x, y } = stand.landing.city;
+    const [FW, FH] = CITIES[stand.size].feet;
+    const [CW, CH] = CITIES[stand.size].hull;
+    const mx = (FW - CW) / 2;
+    const my = (FH - CH) / 2;
+    const keep: Keep[] = [
+      [x - mx, y - my, 0],
+      [x + CW + mx, y - my, 0],
+      [x - mx, y + CH + my, 0],
+      [x + CW + mx, y + CH + my, 0],
+      [x, y, DECK_Z + 2.4],
+      [x + CW, y, DECK_Z + 2.4],
+    ];
+    for (const a of world.actors) {
+      if (a.kind !== ADVENTURER) continue;
+      const p = at.get(a.id);
+      if (p) keep.push(p);
+    }
+    // From the sighting the open ground is kept in frame with a band of the black past it on
+    // every side, so the black reads as closing round the city, not as two fronts.
+    const cycle = world.cycle;
+    const held = cycle ? this.blackAt(world.tick - cycle.start) : null;
+    if (held) {
+      const grid = stand.plan.grid;
+      let x0 = Number.POSITIVE_INFINITY;
+      let y0 = Number.POSITIVE_INFINITY;
+      let x1 = Number.NEGATIVE_INFINITY;
+      let y1 = Number.NEGATIVE_INFINITY;
+      for (let i = 0; i < held.length; i++) {
+        if (held[i] === 1) continue;
+        const gx = (i % grid.w) - PAD;
+        const gy = Math.floor(i / grid.w) - PAD;
+        x0 = Math.min(x0, gx);
+        y0 = Math.min(y0, gy);
+        x1 = Math.max(x1, gx + 1);
+        y1 = Math.max(y1, gy + 1);
+      }
+      if (Number.isFinite(x0)) {
+        const m = BLACK_BAND;
+        keep.push(
+          [x0 - m, y0 - m, 0],
+          [x1 + m, y0 - m, 0],
+          [x0 - m, y1 + m, 0],
+          [x1 + m, y1 + m, 0],
+        );
+      }
+    }
+    const target = fit(keep, W, H);
+    this.camFrom = this.camTo;
+    this.camTo = follow(this.camTo, target, held !== null);
+    if (!this.camFrom) this.camFrom = this.camTo;
+  }
+
+  private viewAt(f: number): View {
+    const a = this.camFrom as Aim;
+    const b = this.camTo as Aim;
+    return viewOf(a, b, f, W, H);
+  }
+
+  // -------------------------------------------------------------------------
+  // Names
+
+  /** Who is named this tick and where their plates go. */
+  private layNames(world: World, at: Map<number, [number, number, number]>): void {
+    const start = performance.now();
+    const v = this.viewAt(0);
+    const tick = world.tick;
+    const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
+    // Past ALL_NAMED out, MOST_PLATES by priority: called, fighting a brute or an elite, carrying
+    // a rare or a unique, down or aiding, then whoever has gone longest without. The set changes
+    // at most every 5 seconds, and everyone gets 5 seconds a minute.
+    let chosen: Actor[];
+    if (citizens.length <= ALL_NAMED) chosen = citizens;
+    else {
+      if (tick - this.namedSince >= 5 * TICKS_PER_SECOND || this.named.size === 0) {
+        const rank = (a: Actor): number => {
+          if (this.calls.has(a.id)) return 0;
+          const t = this.mem.get(a.id)?.target;
+          const foe =
+            t !== null && t !== undefined ? world.actors.find((b) => b.id === t) : undefined;
+          if (foe && foe.kind !== ADVENTURER) {
+            const r = kindOf(world, foe).rank;
+            if (r === "brute" || r === "elite") return 1;
+          }
+          if (a.haul.some((c) => c.kind === "rare" || c.kind === "unique")) return 2;
+          if (a.down || a.aid) return 3;
+          return 4;
+        };
+        const sorted = [...citizens].sort(
+          (p, q) =>
+            rank(p) - rank(q) ||
+            (this.mem.get(p.id)?.namedAt ?? 0) - (this.mem.get(q.id)?.namedAt ?? 0) ||
+            p.id - q.id,
+        );
+        // The deck is too small for every name (art.md, section 11): at most MOST_ABOARD of
+        // those aboard take a plate at once, in turn with the rest.
+        const stand = this.stand as Stand;
+        const hull = stand.landing.city;
+        const [CW, CH] = CITIES[stand.size].hull;
+        const aboard = (a: Actor): boolean => {
+          const tx = a.x - world.atlas.left - hull.x;
+          const ty = a.y - world.atlas.top - hull.y;
+          return tx >= 0 && tx < CW && ty >= 0 && ty < CH;
+        };
+        let onDeck = 0;
+        const picked: number[] = [];
+        for (const a of sorted) {
+          if (picked.length >= MOST_PLATES) break;
+          if (aboard(a) && !this.calls.has(a.id)) {
+            if (onDeck >= MOST_ABOARD) continue;
+            onDeck++;
+          }
+          picked.push(a.id);
+        }
+        this.named = new Set(picked);
+        this.namedSince = tick;
+      }
+      for (const id of this.calls.keys()) this.named.add(id);
+      chosen = citizens.filter((a) => this.named.has(a.id));
+    }
+    // Plates keep off every head and off the corner plates as last drawn.
+    const heads = citizens.map((a) => {
+      const p = at.get(a.id) as [number, number, number];
+      const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
+      return headOf(sx, sy);
+    });
+    heads.push(...this.cornerBoxes);
+    for (const l of this.denLabels(v)) heads.push(l.box);
+    const named = chosen.map((a) => {
+      const p = at.get(a.id) as [number, number, number];
+      const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
+      const m = this.mem.get(a.id);
+      if (m) m.namedAt = tick;
+      return { id: a.id, x: sx, y: sy, w: this.plateWidth(a.name) };
+    });
+    const laid = layPlates(named, heads, this.plates);
+    this.plates = new Map(laid.map((p) => [p.id, p]));
+    const ms = performance.now() - start;
+    this.stats.plateMs.push(ms);
+    if (this.stats.plateMs.length > 600) this.stats.plateMs.shift();
+  }
+
+  private widths = new Map<string, number>();
+  private measure: CanvasRenderingContext2D | null = null;
+  private plateWidth(name: string): number {
+    const hit = this.widths.get(name);
+    if (hit !== undefined) return hit;
+    this.measure ??= document.createElement("canvas").getContext("2d");
+    const g = this.measure as CanvasRenderingContext2D;
+    g.font = `500 ${NAME_SIZE}px ${FACE}`;
+    const w = Math.ceil(g.measureText(name).width) + 14;
+    this.widths.set(name, w);
+    return w;
+  }
+
+  /** A plate's bitmap: the name in the face on the neutral plate, or pale on ink when called. */
+  private plateSprite(name: string, called: boolean): Sprite {
+    const w = this.plateWidth(name);
+    return this.frames.painted(`plate/${called ? 1 : 0}/${name}`, true, () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = w;
+      canvas.height = PLATE_H;
+      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+      g.fillStyle = called ? INK : PLATE;
+      g.fillRect(0, 0, w, PLATE_H);
+      g.strokeStyle = PLATE_EDGE;
+      g.lineWidth = 1;
+      g.strokeRect(0.5, 0.5, w - 1, PLATE_H - 1);
+      g.font = `500 ${NAME_SIZE}px ${FACE}`;
+      g.fillStyle = called ? PLATE : INK;
+      g.textBaseline = "alphabetic";
+      g.fillText(name, 7, 17.5);
+      return { canvas, ax: 0, ay: 0 };
+    });
+  }
+
+  /**
+   * Each den's lettering, `den A 28`, at 24 px in the plate face with its paper halo, centred
+   * under the mouth: what a chatter types to send a citizen there (art.md, section 11). `x`, `y`
+   * and the box are the sprite's top left and extent on screen.
+   */
+  private denLabels(
+    v: View,
+  ): { s: Sprite; x: number; y: number; den: Landing["dens"][number]; box: Box }[] {
+    const stand = this.stand;
+    if (!stand || !this.lettering) return [];
+    return stand.landing.dens.map((den) => {
+      const s = this.textSprite(`den ${den.letter} ${den.level}`, DEN_SIZE, false);
+      const [sx, sy] = toScreen(v, den.x + 0.5, den.y + 0.62);
+      const x = Math.round(sx - s.r.w / 2);
+      const y = Math.round(sy + 4);
+      return { s, x, y, den, box: [x, y, x + s.r.w, y + s.r.h] as Box };
+    });
+  }
+
+  /** Lines of lettering on one plate, right-aligned, in the plate face at `size`. */
+  private linesSprite(lines: readonly string[], size: number): Sprite {
+    return this.frames.painted(`lines/${size}/${lines.join("\n")}`, true, () => {
+      const g0 = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+      g0.font = `500 ${size}px ${FACE}`;
+      const tw = Math.ceil(Math.max(...lines.map((l) => g0.measureText(l).width)));
+      const pad = 12;
+      const row = Math.ceil(size * 1.3);
+      const canvas = document.createElement("canvas");
+      canvas.width = tw + pad * 2;
+      canvas.height = row * lines.length + 12;
+      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+      g.fillStyle = PLATE;
+      g.fillRect(0, 0, canvas.width, canvas.height);
+      g.strokeStyle = PLATE_EDGE;
+      g.strokeRect(0.5, 0.5, canvas.width - 1, canvas.height - 1);
+      g.font = `500 ${size}px ${FACE}`;
+      g.textBaseline = "alphabetic";
+      g.textAlign = "right";
+      g.fillStyle = INK;
+      for (const [i, l] of lines.entries())
+        g.fillText(l, canvas.width - pad, 6 + row * i + Math.round(size * 1.05));
+      return { canvas, ax: 0, ay: 0 };
+    });
+  }
+
+  /** A lettered bitmap: text on a plate, or text with a pale edge for the numbers. */
+  private textSprite(text: string, size: number, plate: boolean): Sprite {
+    return this.frames.painted(`text/${plate ? 1 : 0}/${size}/${text}`, true, () => {
+      const g0 = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+      g0.font = `500 ${size}px ${FACE}`;
+      const tw = Math.ceil(g0.measureText(text).width);
+      const pad = plate ? 12 : 3;
+      const canvas = document.createElement("canvas");
+      canvas.width = tw + pad * 2;
+      canvas.height = Math.ceil(size * 1.45) + (plate ? 8 : 2);
+      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+      if (plate) {
+        g.fillStyle = PLATE;
+        g.fillRect(0, 0, canvas.width, canvas.height);
+        g.strokeStyle = PLATE_EDGE;
+        g.strokeRect(0.5, 0.5, canvas.width - 1, canvas.height - 1);
+      }
+      g.font = `500 ${size}px ${FACE}`;
+      g.textBaseline = "alphabetic";
+      const base = Math.round(size * 1.05) + (plate ? 4 : 1);
+      if (!plate) {
+        g.strokeStyle = PLATE;
+        g.lineWidth = 3;
+        g.lineJoin = "round";
+        g.strokeText(text, pad, base);
+      }
+      g.fillStyle = INK;
+      g.fillText(text, pad, base);
+      return { canvas, ax: plate ? 0 : canvas.width / 2, ay: plate ? 0 : canvas.height };
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Drawing
+
+  /** Draws the landing `t` seconds on the sim's clock, with the corners if lettering is on. */
+  draw(t: number, corners: Corners | null): void {
+    if (this.lost || !this.ready) return;
+    try {
+      this.drawFrame(t, corners);
+    } catch (error) {
+      if (this.painter.kind !== "webgl") throw error;
+      console.warn("WebGL 2 failed drawing the landing, going on with Canvas 2D", error);
+      this.fallBack();
+      this.drawFrame(t, corners);
+    }
+  }
+
+  /** Waits for the frame to be drawn: one pixel read back. */
+  finish(): void {
+    if (!this.lost) this.painter.finish();
+  }
+
+  private drawFrame(t: number, corners: Corners | null): void {
+    const world = this.world as World;
+    const stand = this.stand as Stand;
+    const p = this.painter;
+    const frames = this.frames;
+    frames.frame++;
+    frames.deadline = performance.now() + BAKE_MS;
+    const f = Math.max(0, Math.min(0.999, t / TICK - world.tick));
+    const v = this.viewAt(f);
+    const cycle = world.cycle;
+    if (!cycle) return;
+    const ct = world.tick - cycle.start;
+    p.begin(stand.plan.wash.outside);
+
+    // The country past the map's edge, then the ground over it, each one quad at the camera's
+    // scale.
+    const ck = v.tile / stand.countryAt.tile;
+    p.ground(stand.country, v.ox - stand.countryAt.ox * ck, v.oy - stand.countryAt.oy * ck, ck);
+    const k = v.tile / stand.bakedAt.tile;
+    p.ground(stand.ground, v.ox - stand.bakedAt.ox * k, v.oy - stand.bakedAt.oy * k, k);
+
+    // The black, and the horde along it.
+    const held = this.blackAt(ct);
+    if (this.black) {
+      // The rings are the open ground's; filled even-odd with the frame round them, the black is
+      // everything else, the country past the map's edge with it.
+      const frame = new Float32Array([-8, -8, W + 8, -8, W + 8, H + 8, -8, H + 8]);
+      const screen = this.black.rings.map((ring) => {
+        const out = new Float32Array(ring.length);
+        for (let i = 0; i < ring.length; i += 2) {
+          out[i] = v.ox + ((ring[i] as number) - SHEAR * (ring[i + 1] as number)) * v.tile;
+          out[i + 1] = v.oy + DEPTH * (ring[i + 1] as number) * v.tile;
+        }
+        return out;
+      });
+      p.rings([frame, ...screen], BLACK_RGBA);
+    }
+
+    // Trees and rocks stand on the ground, thinned as the camera widens; the country's trees,
+    // thinner and a value darker, until the black takes the country at the sighting.
+    const keepShare = Math.max(0.3, Math.min(1, (v.tile - 8) / 18));
+    if (!held)
+      for (const s of stand.countryTrees) {
+        const [sx, sy] = toScreen(v, s.x, s.y);
+        if (sx < -60 || sx > W + 60 || sy < -10 || sy > H + 120) continue;
+        const sp = frames.drawing(darkDrawing(placeDrawing(s.kind, s.build, PX)));
+        p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
+      }
+    for (const s of stand.scenery) {
+      if (s.hash > keepShare) continue;
+      if (held && held[(Math.floor(s.y) + PAD) * stand.plan.grid.w + Math.floor(s.x) + PAD] === 1)
+        continue;
+      const [sx, sy] = toScreen(v, s.x, s.y);
+      if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 160) continue;
+      const sp = frames.drawing(placeDrawing(s.kind, s.build, PX));
+      p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
+    }
+
+    // The called citizens' rings, over the ground at their feet.
+    const drawn = this.figures(world, f, v);
+    if (this.lettering)
+      for (const d of drawn) {
+        if (!d.citizen || !this.calls.has(d.id)) continue;
+        const ring = this.ringSprite();
+        p.sprite(ring.r, d.sx - ring.ax, d.sy - ring.ay);
+      }
+
+    // The winch lines, from the drum to each body on one.
+    for (const a of world.actors) {
+      if (a.kind !== ADVENTURER || !a.winch || !onLine(a.winch, world.tick)) continue;
+      const [x, y, z] = this.placeOf(a, f);
+      const [ax, ay] = toScreen(v, x, y, z);
+      const [bx, by] = toScreen(v, stand.winch[0], stand.winch[1], stand.winch[2]);
+      line(p, ax, ay - 4, bx, by, 2, ROPE_RGBA);
+    }
+
+    // Lying bodies before anything standing.
+    const lying: { key: number; s: Sprite; x: number; y: number }[] = [];
+    for (const b of this.bodies) {
+      const pose = monsterPose({
+        id: b.id,
+        family: b.family,
+        deadFor: world.tick - b.at,
+        bit: false,
+        struck: false,
+        windup: 0,
+        step: null,
+        wake: 0,
+        sentinel: false,
+        near: false,
+      });
+      if (!pose) continue;
+      const s = frames.monster(b.family, pose.pose, b.facing, PX);
+      const [sx, sy] = toScreen(v, b.x, b.y);
+      lying.push({ key: sy, s, x: sx, y: sy });
+    }
+    for (const d of drawn) if (d.lying) lying.push({ key: d.sy, s: d.s, x: d.sx, y: d.sy });
+    lying.sort((a, b) => a.key - b.key);
+    for (const l of lying) p.sprite(l.s.r, l.x - l.s.ax, l.y - l.s.ay);
+
+    // Everything standing, by the screen height of its ground anchor.
+    type Item = { key: number; order: number; draw: () => void };
+    const items: Item[] = [];
+    const opened = new Set(world.plate?.opened ?? []);
+    for (const pl of stand.places) {
+      if (held && held[(Math.floor(pl.y) + PAD) * stand.plan.grid.w + Math.floor(pl.x) + PAD] === 1)
+        continue;
+      const kind: PlaceKind = pl.kind === "chest" && opened.has(pl.chest) ? "chest-open" : pl.kind;
+      const [sx, sy] = toScreen(v, pl.x, pl.y);
+      if (sx < -150 || sx > W + 150 || sy < -50 || sy > H + 200) continue;
+      const sp = frames.drawing(placeDrawing(kind, pl.build, PX));
+      items.push({ key: sy, order: 0, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
+    }
+    const city = this.cityAt(v.tile, world);
+    if (city) {
+      const ck = v.tile / city.tile;
+      const beat = city.beats[((world.tick % 4) + 4) % 4] as CityBake["beats"][number];
+      for (const part of beat) {
+        const [sx, sy] = toScreen(v, stand.landing.city.x + part.x, stand.landing.city.y + part.y);
+        items.push({
+          key: sy,
+          order: part.order,
+          draw: () => p.ground(part.canvas, sx - part.ax * ck, sy - part.ay * ck, ck),
+        });
+      }
+    }
+    for (const d of drawn) {
+      if (d.lying) continue;
+      items.push({
+        key: d.key,
+        order: 10,
+        draw: () => p.sprite(d.s.r, d.sx - d.s.ax, d.sy - d.s.ay),
+      });
+    }
+    for (const drop of world.drops) {
+      if (drop.bundle || !(MARKED as readonly string[]).includes(drop.kind)) continue;
+      const kind = drop.kind as Marked;
+      const name = kind === "unique" && drop.item && this.lettering ? itemName(drop.item) : "";
+      const x = drop.x - world.atlas.left + 0.5;
+      const y = drop.y - world.atlas.top + 0.5;
+      const [sx, sy] = toScreen(v, x, y);
+      const sp = frames.drawing(markerDrawing(kind, PX, name));
+      items.push({ key: sy, order: 5, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
+    }
+    if (held) {
+      for (const b of this.hordeAt(ct, held, v.tile)) {
+        const [sx, sy] = toScreen(v, b.x, b.y);
+        if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 80) continue;
+        const sp = frames.monster(b.family, b.pose, b.facing, PX);
+        items.push({ key: sy, order: 10, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
+      }
+    }
+    items.sort((a, b) => a.key - b.key || a.order - b.order);
+    for (const it of items) it.draw();
+
+    // The blows: a crescent on the contact tick, and the numbers.
+    for (const d of drawn) {
+      const m = this.mem.get(d.id);
+      if (!d.citizen || !m || m.landedAt !== world.tick) continue;
+      const cr = this.crescentSprite(m.facing);
+      p.sprite(cr.r, d.sx - cr.ax, d.sy - PX * 0.62 - cr.ay);
+    }
+    if (this.lettering) {
+      for (const l of this.denLabels(v)) {
+        const i = (Math.floor(l.den.y) + PAD) * stand.plan.grid.w + Math.floor(l.den.x) + PAD;
+        if (held && held[i] === 1) continue;
+        p.sprite(l.s.r, l.x, l.y);
+      }
+      for (const n of this.numbers) {
+        const s = this.textSprite(n.text, n.crit ? 22 : 18, false);
+        const [sx, sy] = toScreen(v, n.x, n.y, n.z);
+        p.sprite(s.r, sx + n.dx, sy + n.dy);
+      }
+      // The plates, following their owners as drawn.
+      const where = new Map(drawn.map((d) => [d.id, d]));
+      for (const [id, plate] of this.plates) {
+        const d = where.get(id);
+        const a = world.actors.find((x) => x.id === id);
+        if (!d || !a) continue;
+        if (plate.leader) {
+          const [x0, y0, x1, y1] = plate.leader;
+          line(p, d.sx + x0, d.sy + y0, d.sx + x1, d.sy + y1, 1, INK_RGBA);
+        }
+        const s = this.plateSprite(a.name, this.calls.has(id));
+        p.sprite(s.r, d.sx + plate.dx, d.sy + plate.dy);
+      }
+      if (corners) this.drawCorners(corners);
+    }
+    p.end();
+    this.stats.baked = frames.baked;
+    this.stats.bakeMs = Math.round(frames.bakeMs);
+    const st = frames.stats();
+    const page = Math.min(2048, p.maxTexture);
+    this.stats.atlasBytes =
+      (st.citizenPages + st.thingPages) * page * page * 4 +
+      st.textPages * Math.min(page, 2048) ** 2 * 4 +
+      stand.ground.width * stand.ground.height * 4;
+  }
+
+  /** Every actor as drawn this frame, its sprite and where. */
+  private figures(world: World, f: number, v: View): Drawn[] {
+    const stand = this.stand as Stand;
+    const side = world.cycle && rampDown(world.cycle, world.tick) ? stand.landing.rampSide : null;
+    const out: Drawn[] = [];
+    let off = 0;
+    for (const a of world.actors) {
+      const m = this.mem.get(a.id);
+      if (!m) continue;
+      const [x, y, z] = this.placeOf(a, f);
+      const [sx, sy] = toScreen(v, x, y, z);
+      if (a.kind === ADVENTURER && (sx < 12 || sx > W - 12 || sy - PX < 0 || sy > H)) off++;
+      // How far it moved since the last frame, outside relocations, in tiles.
+      const was = this.prevDrawn.get(a.id);
+      if (was) {
+        const move = Math.hypot(x - was[0], y - was[1]);
+        if (move < RELOCATE) this.stats.mostMove = Math.max(this.stats.mostMove, move);
+      }
+      this.prevDrawn.set(a.id, [x, y]);
+      if (sx < -120 || sx > W + 120 || sy < -160 || sy > H + 160) continue;
+      if (a.kind === ADVENTURER) {
+        const look = lookOf(a.name);
+        const pose = m.pose as Pose;
+        const facing = available(pose, m.facing);
+        const load = this.loadFor(a);
+        let s = this.frames.citizen(look, pose, facing, PX, load);
+        // Past the frame's baking budget, a frame already baked stands in for one not baked yet,
+        // which is baked on a later frame: the standing frame in the same facing, carrying if
+        // that one is baked, else the bare one the landing baked for everyone at load. Only a
+        // citizen with nothing baked at all (one who joined since, or whose page was reused)
+        // is baked over the budget, once.
+        if (!s) {
+          const sf = available("stand", m.facing);
+          s =
+            (a.haul.length > 0 ? this.frames.peek(look, "carry-stand", sf, PX, load) : null) ??
+            this.frames.peek(look, "stand", sf, PX, 3) ??
+            this.frames.citizen(look, "stand", sf, PX, 3, true);
+        }
+        const key = standKey(v, stand.size, stand.landing.city, side, x, y, z > 0.01 ? z : 0);
+        out.push({
+          id: a.id,
+          citizen: true,
+          s: s as Sprite,
+          sx,
+          sy,
+          key,
+          lying: isLyingPose(pose),
+        });
+      } else {
+        const fam = familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
+        const pose = m.pose as Parameters<FramesT["monster"]>[1];
+        const lyingPose = pose === "rest" || pose === "rest-up" || pose === "rest-low";
+        const facing = (lyingPose ? nearestDiagonal(m.facing) : m.facing) as MFacing;
+        const s = this.frames.monster(fam, pose, facing, PX);
+        out.push({ id: a.id, citizen: false, s, sx, sy, key: sy, lying: false });
+      }
+    }
+    this.stats.offScreen = Math.max(this.stats.offScreen, off);
+    return out;
+  }
+
+  /** The black at a cycle tick: its rings in tiles, with a broken edge. */
+  private blackAt(ct: number): Uint8Array | null {
+    const stand = this.stand as Stand;
+    if (ct < SIGHTING) {
+      this.black = null;
+      return null;
+    }
+    if (this.black && this.black.tick === ct) return this.black.held;
+    const grid = stand.plan.grid;
+    const held = heldAt(stand.landing, frontOf(stand.landing), grid, ct);
+    let count = 0;
+    for (let i = 0; i < held.length; i++) count += held[i] as number;
+    if (this.black && this.black.count === count) {
+      this.black = { ...this.black, tick: ct, held };
+      return held;
+    }
+    const wobble = noise(stand.landing.seed ^ 0xb1ac, 2.5);
+    // The open ground's edge, as curves: the black is the frame less these (see `drawFrame`).
+    const open = new Uint8Array(held.length);
+    for (let i = 0; i < held.length; i++) open[i] = held[i] === 1 ? 0 : 1;
+    const rings = curves(open, grid.w, grid.h, 2).map((r) => {
+      const out = new Float32Array(r.length * 2);
+      const n = r.length;
+      r.forEach(([gx, gy], i) => {
+        // The edge broken up: each point pushed along its normal by a noise over the plane.
+        const [px, py] = r[(i + n - 1) % n] as [number, number];
+        const [qx, qy] = r[(i + 1) % n] as [number, number];
+        const tx = qx - px;
+        const ty = qy - py;
+        const len = Math.hypot(tx, ty) || 1;
+        const push = (wobble(gx * 1.7, gy * 1.7) - 0.5) * 1.6;
+        out[i * 2] = gx - PAD + (ty / len) * push;
+        out[i * 2 + 1] = gy - PAD - (tx / len) * push;
+      });
+      return out;
+    });
+    this.black = { tick: ct, count, rings, held };
+    return held;
+  }
+
+  /** The horde along the black, spaced so no two bodies overlap by more than a third. */
+  private hordeAt(ct: number, held: Uint8Array, tile: number): ReturnType<typeof bodiesAt> {
+    const stand = this.stand as Stand;
+    const t = Math.round(tile);
+    if (this.horde && this.horde.tick === ct && this.horde.tile === t) return this.horde.list;
+    const spacing = Math.max(1, Math.round((PX * 1.2) / tile));
+    const all = bodiesAt(stand.landing, stand.plan.grid, held, ct, spacing);
+    const kept: typeof all = [];
+    const wide = (fam: Family): number => (fam === "fodder" ? 22 : fam === "hunter" ? 40 : 60);
+    for (const b of all) {
+      const [bx, by] = [b.x * tile - SHEAR * b.y * tile, DEPTH * b.y * tile];
+      const ok = kept.every((k) => {
+        const [kx, ky] = [k.x * tile - SHEAR * k.y * tile, DEPTH * k.y * tile];
+        const need = (Math.max(wide(b.family), wide(k.family)) * 2) / 3;
+        return Math.abs(bx - kx) >= need || Math.abs(by - ky) >= need * 0.45;
+      });
+      if (ok) kept.push(b);
+    }
+    this.horde = { tick: ct, tile: t, list: kept };
+    return kept;
+  }
+
+  /**
+   * The city's parts at the camera's scale: baked at a tile size and drawn smoothed at the
+   * camera's, and baked again once the camera has widened past three quarters of that size.
+   */
+  private cityAt(tile: number, world: World): CityBake | null {
+    const stand = this.stand as Stand;
+    const side = world.cycle && rampDown(world.cycle, world.tick) ? stand.landing.rampSide : null;
+    const c = this.city;
+    if (c && c.side === side && tile <= c.tile * 1.02 && tile >= c.tile * 0.75) return c;
+    const t = Math.min(64, Math.ceil(tile));
+    const beats = [0, 1, 2, 3].map((beat) =>
+      cityParts(stand.size, t, side, beat).map((part, order) => {
+        const b = bakeDrawing(part.drawing);
+        return {
+          part: part.part,
+          order,
+          canvas: b.canvas,
+          ax: b.ax,
+          ay: b.ay,
+          x: part.x,
+          y: part.y,
+        };
+      }),
+    );
+    if (c) for (const beat of c.beats) for (const part of beat) this.painter.forget(part.canvas);
+    this.city = { tile: t, side, beats };
+    return this.city;
+  }
+
+  private ringSprite(): Sprite {
+    return this.frames.painted("ring", false, () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 40;
+      canvas.height = 18;
+      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+      paintOps(
+        g,
+        [{ k: "line", pts: ellipse(20, 9, 16, 6.5, 24), c: INK, w: 2.5, closed: true }],
+        0,
+        0,
+      );
+      return { canvas, ax: 20, ay: 9 };
+    });
+  }
+
+  /** One painted crescent along the blade's path, in the blade's light value with an ink edge. */
+  private crescentSprite(facing: Facing): Sprite {
+    return this.frames.painted(`crescent/${facing}`, false, () => {
+      const size = 48;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+      const i = ["E", "NE", "N", "NW", "W", "SW", "S", "SE"].indexOf(facing);
+      // The way it faces on screen: north runs up and to the right in this projection.
+      const wx = Math.cos((i * Math.PI) / 4);
+      const wy = Math.sin((i * Math.PI) / 4);
+      const sx = wx + SHEAR * wy;
+      const sy = -DEPTH * wy;
+      const a = Math.atan2(sy, sx);
+      const pts: number[] = [];
+      const c = size / 2;
+      for (let k = 0; k <= 12; k++) {
+        const t = a - 1.1 + (2.2 * k) / 12;
+        pts.push(c + Math.cos(t) * 18, c + Math.sin(t) * 18 * 0.75);
+      }
+      for (let k = 12; k >= 0; k--) {
+        const t = a - 1.1 + (2.2 * k) / 12;
+        const r = 18 - 5 * Math.sin((Math.PI * k) / 12);
+        pts.push(c + Math.cos(t) * r, c + Math.sin(t) * r * 0.75);
+      }
+      paintOps(
+        g,
+        [
+          { k: "fill", pts, c: "#f3e5bc" },
+          { k: "line", pts, c: INK, w: 1, closed: true },
+        ],
+        0,
+        0,
+      );
+      return { canvas, ax: c, ay: c };
+    });
+  }
+
+  /** The four corners, keeping the content the old landing showed, in the face on the plate. */
+  private drawCorners(c: Corners): void {
+    const p = this.painter;
+    const inset = 18;
+    const boxes: Box[] = [];
+    const put = (s: Sprite, x: number, y: number): void => {
+      p.sprite(s.r, x, y);
+      boxes.push([x, y, x + s.r.w, y + s.r.h]);
+    };
+    if (c.to !== null)
+      put(this.textSprite(`${clockText(c.left)}  ${clockLabel(c.to)}`, 24, true), inset, inset);
+    {
+      const lines = [c.head, ...c.lines];
+      let y = inset;
+      for (const [i, l] of lines.entries()) {
+        const s = this.textSprite(l, i === 0 ? 24 : 20, true);
+        put(s, W - inset - s.r.w, y);
+        y += s.r.h + 2;
+      }
+    }
+    if (c.log) {
+      const s = this.textSprite(`${c.log.who}  ${c.log.what}`, 22, true);
+      put(s, inset, H - inset - s.r.h);
+    }
+    {
+      // One fact a line (art.md, section 11), on one plate.
+      const [o, b, k, n] = c.counts;
+      const s = this.linesSprite([`${o} out`, `${b} aboard`, `${k} kills`, `${n} banked`], 22);
+      put(s, W - inset - s.r.w, H - inset - s.r.h);
+    }
+    this.cornerBoxes = boxes;
+  }
+
+  /** Lets go of the GPU objects. */
+  dispose(): void {
+    this.painter.dispose();
+  }
+}
+
+/** A drawing a value darker, for the country past the map's edge. */
+const darkened = new Map<string, Drawing>();
+function darkDrawing(d: Drawing): Drawing {
+  const hit = darkened.get(d.key);
+  if (hit) return hit;
+  const tone = (c: string): string => darken(c.slice(0, 7)) + c.slice(7);
+  const out: Drawing = {
+    ...d,
+    key: `${d.key}/dark`,
+    ops: d.ops.map((op) => ({ ...op, c: tone(op.c) })),
+  };
+  darkened.set(d.key, out);
+  return out;
+}
+
+/** A thin line as a quad. */
+function line(p: Painter, x0: number, y0: number, x1: number, y1: number, w: number, c: Rgb): void {
+  const dx = x1 - x0;
+  const dy = y1 - y0;
+  const len = Math.hypot(dx, dy) || 1;
+  const nx = (-dy / len) * (w / 2);
+  const ny = (dx / len) * (w / 2);
+  p.quad([x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny], c);
+}
+
+/** The facing a pose is drawn in nearest to the one wanted. */
+export function available(pose: Pose, want: Facing): Facing {
+  const list = facingsOf(pose);
+  if (list.includes(want)) return want;
+  const order: Facing[] = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+  const i = order.indexOf(want);
+  for (let d = 1; d <= 4; d++) {
+    const cw = order[(i + d) % 8] as Facing;
+    if (list.includes(cw)) return cw;
+    const ccw = order[(i + 8 - d) % 8] as Facing;
+    if (list.includes(ccw)) return ccw;
+  }
+  return list[0] as Facing;
+}
+
+function facingsFor(_family: Family, pose: string): readonly MFacing[] {
+  return pose.startsWith("rest") || pose === "fall" || pose === "dead"
+    ? ["NE", "SE", "SW", "NW"]
+    : ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+}
+
+/** A monster's bite anchor on its contact frame, in pixels from its ground anchor. */
+function monsterBite(family: Family, facing: MFacing): [number, number] | null {
+  const f = monsterFrame(family, "contact", facing, PX);
+  return f?.bite ? [f.bite[0], f.bite[1]] : null;
+}

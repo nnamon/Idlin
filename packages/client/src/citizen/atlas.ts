@@ -2,7 +2,7 @@
 // own, and every frame of a look packed into one atlas with its rectangle and
 // anchors, for the renderer to draw from (#753).
 
-import { type Frame, frameOf } from "./figure.ts";
+import { type Frame, frameOf, type Load } from "./figure.ts";
 import type { Look } from "./look.ts";
 import { context2d, inkWidth, paintFrame } from "./paint.ts";
 import { allFrames, type Facing, type Pose, TALL } from "./pose.ts";
@@ -46,12 +46,19 @@ export interface Baked {
 
 const baked = new Map<string, Baked>();
 
-/** A frame painted once at `px` tall, kept for reuse. */
+/** A frame painted once at `px` tall, kept for reuse (the sheets; the live landing uses `paint`). */
 export function bake(look: Look, pose: Pose, facing: Facing, px: number): Baked {
   const key = `${look.helm}/${look.cut}/${look.dye}/${pose}/${facing}/${px}`;
   const hit = baked.get(key);
   if (hit) return hit;
-  const f = frameOf(look, pose, facing);
+  const out = paint(look, pose, facing, px);
+  baked.set(key, out);
+  return out;
+}
+
+/** A frame painted at `px` tall into a fresh bitmap, not kept; `load` sizes a carried bundle. */
+export function paint(look: Look, pose: Pose, facing: Facing, px: number, load: Load = 3): Baked {
+  const f = frameOf(look, pose, facing, load);
   const k = px / TALL;
   const pad = Math.ceil(inkWidth(px)) + 2;
   const [x0, x1, y0, y1] = extent(f);
@@ -64,9 +71,7 @@ export function bake(look: Look, pose: Pose, facing: Facing, px: number): Baked 
   const tip = f.tip ? ([ax + f.tip[0] * k, ay + f.tip[1] * k] as const) : null;
   const hand = f.hand ? ([ax + f.hand[0] * k, ay + f.hand[1] * k] as const) : null;
   const work = f.work ? ([ax + f.work[0] * k, ay + f.work[1] * k] as const) : null;
-  const out = { canvas, ax, ay, tip, hand, work };
-  baked.set(key, out);
-  return out;
+  return { canvas, ax, ay, tip, hand, work };
 }
 
 /** Draws a baked frame with its ground anchor at (x, y). */

@@ -98,11 +98,19 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   `?seed=3`, `?tick=1800` or `?chat=crowd-15`, it runs a city of its own
   instead. `?chat=` reads a crowd file from `content/chat/` as the city's
   chat, and its chatters are the citizens; `?tick=` runs the city on to that
-  tick before the first frame. Either way the world is drawn with the look
-  target's renderer (`packages/client/src/lookdev/world.ts`): the deck in
-  transit, the pull-back to the landing as the legs plant, the whole landing
-  until lift-off, and the close on the deck as the city leaves, each chosen
-  by the cycle's beat at the world's tick. The sim's generated landing is
+  tick before the first frame. Either way the deck in transit and the close on
+  the deck as the city leaves are drawn with the look target's renderer
+  (`packages/client/src/lookdev/world.ts`), each chosen by the cycle's beat at
+  the world's tick. From the reveal through the march the landing is drawn in
+  direction C by `packages/client/src/landing/live.ts`, on a canvas of its own
+  over the old one: the country past the map's edge and the ground
+  (`landing/ground.ts`), the city, places, citizens and monsters from the pose
+  tables in `landing/poses.ts`, the crowds aboard and the fodder heaps
+  (`landing/crowds.ts`), the black and the horde (`landing/black.ts`), drop
+  markers, den lettering, numbers (`landing/numbers.ts`), name plates
+  (`landing/plates.ts`) and the corners. It draws
+  through a WebGL 2 batcher of atlas pages (`landing/batch.ts`), or Canvas 2D
+  without it, and `?nonames` leaves its lettering off. The sim's generated landing is
   turned into the renderer's map by `sitemap.ts`, and each tick's viewer
   message is read by `message.ts`; a city of its own encodes and reads the
   same message the server sends. `?renderer=canvas` draws with Canvas 2D.
@@ -116,6 +124,8 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   to draw. These frames use `crowd-15` by default. Pass `--chat <crowd>` to
   choose another crowd file or `--chat none` for an empty city. The command
   stops before saving a crowd frame if the viewer reports zero citizens.
+  `--no-names` shoots the landing without names, numbers and corners, and
+  `--bench <n>` times n frames after each shot and writes `<name>.bench.json`.
   The `--review` set takes a frame from each beat of the first cycle with the
   15-chatter crowd aboard (`tools/capture/src/index.ts` lists them), and
   prints a flicker index.

@@ -21,11 +21,15 @@ import { coloursOf, type Drawing, packDrawings } from "./draw.ts";
 import { MARKED, MARKER_TALL, markerDrawing } from "./drops.ts";
 import {
   contours,
+  curves,
   GROUND_LAYERS,
+  gridOf,
+  longestStraight,
   planGround,
   type Ring,
   smooth,
   TERRAIN_DRAWN,
+  trails,
   WASHES,
 } from "./ground.ts";
 import {
@@ -119,6 +123,22 @@ describe("the landing set", () => {
     // The landings do lay these; a generator change that drops one should be looked at here.
     for (const t of ["grass", "path", "water", "rock", "tree", "dark_tree", "den", "deck", "ramp"])
       expect(seen.has(t), t).toBe(true);
+  });
+
+  it("knows every list of things the sim stands on a landing", () => {
+    // Read off the landing itself: any list of positions on it is a place list SIM_PLACES draws,
+    // or one of these, which are not things stood on the ground: the horde's gaps, the wall's
+    // stations, the layout graph, and the map's named points and resource nodes.
+    const notPlaces = new Set(["entries", "stations", "passages", "districts", "places", "nodes"]);
+    for (const { landing } of LANDINGS)
+      for (const [key, value] of Object.entries(landing)) {
+        if (!Array.isArray(value) || value.length === 0) continue;
+        const first = value[0] as { x?: unknown; y?: unknown };
+        if (typeof first !== "object" || typeof first.x !== "number" || typeof first.y !== "number")
+          continue;
+        if (notPlaces.has(key)) continue;
+        expect(Object.keys(SIM_PLACES), `${landing.name}: ${key} has no drawing`).toContain(key);
+      }
   });
 
   it("stands a drawing for every place the sim lays, on every landing", () => {
@@ -274,6 +294,40 @@ describe("the landing set", () => {
     expect(Math.max(...turns(raw))).toBeCloseTo(90, 6);
     // The staircase alone has n - 1 inside corners; rounded, no turn is sharper than 46 degrees.
     expect(Math.max(...turns(smooth(raw)))).toBeLessThan(46);
+  });
+
+  it("draws mass edges as closed curves with no tile-grid staircase", () => {
+    // The same staircase through the marching squares the ground is drawn with.
+    const n = 12;
+    const w = n + 4;
+    const mask = new Uint8Array(w * w);
+    for (let y = 0; y < n; y++) for (let x = 0; x <= y; x++) mask[(y + 2) * w + x + 2] = 1;
+    const rings = curves(mask, w, w);
+    expect(rings.length).toBe(1);
+    const ring = rings[0] as Ring;
+    expect(ring.length).toBeGreaterThan(20);
+    // Closed: the last point is near the first.
+    const a = ring[0] as [number, number];
+    const z = ring[ring.length - 1] as [number, number];
+    expect(Math.hypot(a[0] - z[0], a[1] - z[1])).toBeLessThan(1);
+    // No sharp turns, and no straight run along the grid as long as a tile and a half.
+    for (let i = 0; i < ring.length; i++) {
+      const p = ring[i] as [number, number];
+      const q = ring[(i + 1) % ring.length] as [number, number];
+      const r = ring[(i + 2) % ring.length] as [number, number];
+      const t = Math.abs(
+        Math.atan2(r[1] - q[1], r[0] - q[0]) - Math.atan2(q[1] - p[1], q[0] - p[0]),
+      );
+      expect(Math.min(t, 2 * Math.PI - t) * (180 / Math.PI)).toBeLessThan(60);
+    }
+  });
+
+  it("bends every worn path, with no straight run over ten tiles, on every landing", () => {
+    for (const { input, landing } of LANDINGS) {
+      const grid = gridOf(landing);
+      for (const t of trails(landing, grid))
+        expect(longestStraight(t, 0.3), `${input.biome} ${input.size}`).toBeLessThanOrEqual(10);
+    }
   });
 
   it("builds both cities' parts with the ramp on any side, and none while it is up", () => {
