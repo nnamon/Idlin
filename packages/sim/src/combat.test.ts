@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { atlasOf } from "./atlas.ts";
 import { NO_THREAT } from "./brain.ts";
 import { blow } from "./hit.ts";
-import { familyBase, rollItem } from "./items.ts";
+import { type Base, baseOf, familyBase, gearModifiers, type Item, rollItem } from "./items.ts";
 import { isWalkable, placeConstants } from "./map.ts";
 import { createRng } from "./rng.ts";
 import { XP_TABLE } from "./skills.ts";
@@ -894,6 +894,109 @@ describe("fights and determinism", () => {
       } as Kinds),
     ).toThrow(/different monster kinds/);
     expect(restore(snapshot(world), MAP, PROGRAMS, KINDS)).toEqual(world);
+  });
+});
+
+describe("worn gear in a fight (#818)", () => {
+  const POST: Kinds = { post: { hp: 2_000, damage: 0, windup: 10, recovery: 4, reach: 1 } };
+  const COAT = { base: "padded_coat", level: 20, rarity: "magic", unique: "" } as const;
+
+  /** Ash at Arms and Hitpoints 23 striking a post of 2,000 hitpoints, in `weapon` or bare. */
+  const blowsToDown = (weapon: Item | null): { blows: number; damage: number[] } => {
+    const world = createWorld(MAP, 4, PROGRAMS, POST);
+    step(world, [at("Ash", "chaser", 20, 9), at("Post", "stander", 21, 9, "post")]);
+    const ash = named(world, "Ash") as World["actors"][number];
+    ash.xp[0] = XP_TABLE[23] as number;
+    ash.xp[1] = XP_TABLE[23] as number;
+    ash.equipped.weapon = weapon;
+    const damage: number[] = [];
+    for (let i = 0; i < 3_000 && named(world, "Post"); i++)
+      for (const e of step(world))
+        if (e.type === "hit" && e.actor === ash.id) damage.push(e.damage);
+    expect(named(world, "Post")).toBeUndefined();
+    return { blows: damage.length, damage };
+  };
+
+  it("a rare blade of the citizen's level downs a post in fewer blows than bare hands", () => {
+    const blade = rollItem(createRng(818), familyBase("blade", 23), 23, "rare");
+    // Its own damage, blow(23) / 6 on the second blade base, is added to every blow.
+    expect(blow(23)).toBe(55);
+    expect(gearModifiers([blade])[0]).toEqual({ kind: "added", type: "physical", amount: 9 });
+    const bare = blowsToDown(null);
+    const armed = blowsToDown(blade);
+    for (const d of bare.damage) expect([55, 110]).toContain(d);
+    expect(Math.min(...armed.damage)).toBeGreaterThan(55);
+    expect(armed.blows).toBeLessThan(bare.blows);
+  });
+
+  /** The thug's blows on Ash, standing still in `coat`. */
+  const takes = (coat: Item | null): number[] => {
+    const world = fight([at("Thug", "biter", 20, 9, "thug"), at("Ash", "stander", 21, 9)]);
+    (named(world, "Ash") as World["actors"][number]).equipped.coat = coat;
+    return run(world, 100).flatMap((e) => (e.type === "hit" && e.target === 2 ? [e.damage] : []));
+  };
+
+  it("a coat's armour takes damage off a monster's hit, and its armour lines raise it", () => {
+    expect(takes(null)[0]).toBe(12);
+    // Item level 20 is armour 60: 12 loses 12 * 60 / (60 + 60), so 6.
+    const plain = takes({ ...COAT, lines: [] });
+    expect(plain.length).toBeGreaterThanOrEqual(2);
+    for (const d of plain) expect(d).toBe(6);
+    // +50% armour is 90: 12 loses 1,080 / 150 rounded down, so 5.
+    const plated = takes({ ...COAT, lines: [{ line: "armour", tier: 5, value: 50 }] });
+    for (const d of plated) expect(d).toBe(5);
+  });
+
+  /** The melee fight of "fights and determinism", with Ash and Cedar in gear. */
+  const dressed = (seed: number, gear = true): World => {
+    const world = fight(
+      [
+        at("Wolf", "biter", 14, 11, "wolf"),
+        at("Ash", "fighter", 15, 11),
+        at("Birch", "dodger", 14, 12),
+        at("Brute", "biter", 16, 12, "brute"),
+        at("Cedar", "coward", 13, 11),
+      ],
+      seed,
+    );
+    if (!gear) return world;
+    const rng = createRng(seed);
+    for (const name of ["Ash", "Cedar"]) {
+      const a = named(world, name) as World["actors"][number];
+      a.equipped.weapon = rollItem(rng, familyBase("blade", 2), 2, "rare");
+      a.equipped.coat = rollItem(rng, baseOf("padded_coat") as Base, 2, "rare");
+    }
+    return world;
+  };
+
+  it("the same fight in gear from the same seed ends in the same state, and resumes from a snapshot to it", () => {
+    const a = dressed(5);
+    const b = dressed(5);
+    const bare = dressed(5, false);
+    let differs = false;
+    for (let i = 0; i < 10; i++) {
+      run(a, 100);
+      run(b, 100);
+      run(bare, 100);
+      expect(hashWorld(a)).toBe(hashWorld(b));
+      if (hashWorld(a) !== hashWorld(bare)) differs = true;
+    }
+    expect(differs).toBe(true);
+    const straight = dressed(3);
+    const paused = dressed(3);
+    let saved: string | undefined;
+    for (let i = 0; i < 400 && !saved; i++) {
+      step(straight);
+      step(paused);
+      if (paused.marks.length > 0 && paused.actors.some((x) => x.windup > 2))
+        saved = snapshot(paused);
+    }
+    expect(saved).toBeDefined();
+    const resumed = restore(saved as string, MAP, PROGRAMS, KINDS);
+    expect(resumed).toEqual(paused);
+    run(straight, 1000);
+    run(resumed, 1000);
+    expect(hashWorld(resumed)).toBe(hashWorld(straight));
   });
 });
 

@@ -160,7 +160,7 @@ import {
   rollCrit,
 } from "./hit.ts";
 import { ACCOUNT, type ChatInput, NEWCOMER_PROGRAM, ROLES, USERNAME } from "./inputs.ts";
-import type { Item } from "./items.ts";
+import { gearDefence, gearModifiers, type Item } from "./items.ts";
 import { type CitySize, FAR_STEP, RAMP_CLEAR, RAMP_WIDTH } from "./landing.ts";
 import { readWork, readWorked, type WorkedSite, type WorkJob, workSites } from "./landing-work.ts";
 import { ABOARD, MapError, NEIGHBOURS, type Point, type TileMap } from "./map.ts";
@@ -1378,9 +1378,46 @@ export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] 
   return events;
 }
 
-/** Combat modifiers from worn gear are still to come. */
+/** What a citizen's worn items put into its hits and in the way of hits on it. */
+interface Gear {
+  readonly weapon: Item | null;
+  readonly coat: Item | null;
+  readonly charm: Item | null;
+  readonly lines: readonly Modifier[];
+  readonly defence: Defender;
+}
 const NO_LINES: readonly Modifier[] = [];
 const UNARMOURED: Defender = { armour: 0 };
+const BARE: Gear = {
+  weapon: null,
+  coat: null,
+  charm: null,
+  lines: NO_LINES,
+  defence: UNARMOURED,
+};
+/**
+ * Each citizen's gear, worked out again only when one of its worn items is
+ * swapped. Items are frozen where they are made (`made` in items.ts), so a
+ * worn item that is the same object as last time puts in the same lines.
+ * Nothing here is saved: a
+ * resumed world works each citizen's out on its first blow.
+ */
+const gearCache = new WeakMap<Actor, Gear>();
+
+/** The lines and defence `actor`'s worn items give it; a monster wears nothing. */
+export function gearOf(actor: Actor): Gear {
+  if (actor.kind !== ADVENTURER) return BARE;
+  const { weapon, coat, charm } = actor.equipped;
+  const held = gearCache.get(actor);
+  if (held && held.weapon === weapon && held.coat === coat && held.charm === charm) return held;
+  const worn = [weapon, coat, charm].filter((item): item is Item => item !== null);
+  const gear: Gear =
+    worn.length === 0
+      ? BARE
+      : { weapon, coat, charm, lines: gearModifiers(worn), defence: gearDefence(worn) };
+  gearCache.set(actor, gear);
+  return gear;
+}
 /** What a shocked target takes from every hit. */
 const SHOCKED: Modifier = { kind: "more", pct: SHOCK_MORE };
 /** A blow that does nothing: one on a laid monster from outside its pocket. */
@@ -1466,12 +1503,13 @@ export function swingerOf(world: World, actor: Actor, kind: Kind): Attacker {
 }
 
 /**
- * What a hit meets on `target`. Nobody wears armour yet: coats come with
- * wearing gear. A brute or an elite has armour of four times its level, and a
- * monster resists the element of the landing it stands on by 40%.
+ * What a hit meets on `target`. A citizen meets its coat's armour and the
+ * resist lines it wears (`gearOf`). A brute or an elite has armour of four
+ * times its level, and a monster resists the element of the landing it
+ * stands on by 40%.
  */
 export function defenderOf(world: World, target: Actor): Defender {
-  if (target.kind === ADVENTURER) return UNARMOURED;
+  if (target.kind === ADVENTURER) return gearOf(target).defence;
   const armour = monsterArmour(rankOf(world, target), levelOf(world, target));
   const element = elementAt(world, target.x, target.y);
   return element === undefined ? { armour } : { armour, resist: { [element]: LANDING_RESIST } };
@@ -1524,8 +1562,10 @@ function nearestOther(
  * nearest other monster within 3 tiles for 30% of its lightning part, the
  * hit that downs it too. An arc is a hit that leaves no status and does not
  * arc again; `arcFrom` is the id of the shocked monster it came from, and its
- * event carries it. Returns the hit. `lines` are the attacker's; nobody wears
- * gear yet, so only tests pass any.
+ * event carries it. Returns the hit. `lines` are the attacker's: what its
+ * worn items put in, unless the caller passes others. An arrow takes its
+ * shooter's lines when it lands, not when it was loosed, which is the same
+ * while nobody swaps gear during a landing.
  */
 export function strike(
   world: World,
@@ -1535,7 +1575,7 @@ export function strike(
   crit: boolean,
   events: WorldEvent[],
   struck: Map<number, number>,
-  lines: readonly Modifier[] = NO_LINES,
+  lines: readonly Modifier[] = gearOf(attacker).lines,
   arcFrom = 0,
 ): Hit {
   // A citizen's blow on a laid monster from outside its pocket does nothing at all.
@@ -1832,7 +1872,7 @@ function landAttacks(world: World, events: WorldEvent[]): void {
       const citizen = attacker.kind === ADVENTURER;
       const swinger = swingerOf(world, attacker, kind);
       // One roll a swing, however many it lands on; monsters do not crit.
-      const crit = citizen && rollCrit(world.rng, NO_LINES);
+      const crit = citizen && rollCrit(world.rng, gearOf(attacker).lines);
       if (attacker.weapon === "bow") {
         // The arrow sets off from the bow and flies from the next tick on.
         const { id: by, x, y, aim } = attacker;

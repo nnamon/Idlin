@@ -126,3 +126,34 @@ on city 1 small at 150, seed 90, in a pocket whose only way out runs along
 the sighting's band and is cut off before the sighting. That was the
 landing's doing (#830). With #832 the generator lays no packs there, and
 the retune misses none over the 200 landings.
+
+## Worn gear in fights (#818)
+
+Worn gear now counts in a hit: a citizen's weapon, coat and charm put their
+lines into its blows, and its coat's armour and its resist lines into the
+blows on it. Nothing was retuned for it. Measured with the same sweep as
+the retune above, `main` before #818 against #818:
+
+| Measure                                         | Before #818            | #818                   |
+| ----------------------------------------------- | ---------------------- | ---------------------- |
+| Raid downs at 150, city 2 small, seeds 1 to 6   | 23, 50, 30, 65, 50, 58 | 21, 49, 26, 64, 40, 58 |
+| Full deck, raid downs                           | 298                    | 178                    |
+| Full deck, landing downs                        | 737                    | 647                    |
+| Full deck, landing kills                        | 23,501                 | 23,364                 |
+| Median tier earned, 128 by 72 at 150 (10 seeds) | 60%                    | 71%                    |
+| Tiers earned, 128 by 72 at 15                   | 44, 73, 120%           | 43, 75, 120%           |
+| Tiers earned, 160 by 90 at 150                  | 36, 31, 28, 19%        | 34, 30, 28, 19%        |
+| Tiers earned, 160 by 90 at 15                   | 96, 52, 35, 13%        | 101, 57, 46, 12%       |
+| Long home-ahead sweep, landings and citizens    | none                   | 2 and 2                |
+
+The home-ahead crews start bare, so only what they bank and put on during
+the landing changes their fights; the full deck's level-1 chatters put on
+what they pick up in the raid. The two citizens the long sweep missed, both
+on city 1 medium at 150, wore nothing: the landing took another course
+round them, and each met a weakness in Deckhand's way home. With the way
+home from #860 (#865) on `main` as well, the sweep misses none.
+
+`packages/sim/scripts/gear-probe.ts` measures the raid and the full deck,
+and the crowd of 15 on city 2's medium landing over seeds 1 to 6, bare and
+with each citizen in a rare weapon and a magic coat of its own Arms: 3,029
+kills, 86 downs and 5.90 blows a kill bare, against 3,471, 53 and 4.47.

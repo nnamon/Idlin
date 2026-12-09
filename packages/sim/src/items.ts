@@ -5,7 +5,13 @@
 // whole numbers. What drops and how often is drops.ts.
 
 import { isInt32 } from "./hash.ts";
-import { type DamageType, type Modifier, weaponDamage } from "./hit.ts";
+import {
+  type DamageType,
+  type Defender,
+  type Element,
+  type Modifier,
+  weaponDamage,
+} from "./hit.ts";
 import { nextInt, type Rng } from "./rng.ts";
 import { FAMILIES, type Family } from "./weapons.ts";
 
@@ -393,18 +399,29 @@ function rollLines(
 
 const clampLevel = (level: number): number => Math.min(MAX_ITEM_LEVEL, Math.max(1, level));
 
+/**
+ * `item`, frozen with its lines. Every item comes from here, so none is ever
+ * changed in place: a worn item's lines are cached by reference (`gearOf` in
+ * world.ts), and a change to an item must make a new one.
+ */
+function made(item: Item): Item {
+  for (const line of item.lines) Object.freeze(line);
+  Object.freeze(item.lines);
+  return Object.freeze(item);
+}
+
 /** A magic or rare item of `base` at `level`, with its lines rolled. */
 export function rollItem(rng: Rng, base: Base, level: number, rarity: "magic" | "rare"): Item {
   const at = Math.max(clampLevel(level), base.level);
   const rule = RULES[rarity];
   const count = rule.min + nextInt(rng, rule.max - rule.min + 1);
-  return {
+  return made({
     base: base.id,
     level: at,
     rarity,
     unique: "",
     lines: rollLines(rng, base, at, rule, count),
-  };
+  });
 }
 
 /**
@@ -432,13 +449,13 @@ export function rollUnique(rng: Rng, level: number, roll = nextInt(rng, UNIQUES.
     unique.family !== null
       ? familyBase(unique.family, at)
       : slotBase(unique.slot as "coat" | "charm");
-  return {
+  return made({
     base: base.id,
     level: at,
     rarity: "unique",
     unique: unique.id,
     lines: rollLines(rng, base, at, { prefixes: 1, suffixes: 1 }, 1),
-  };
+  });
 }
 
 /** Whether a citizen of `arms` can wear `item`: its Arms is at least half the item level. */
@@ -492,6 +509,35 @@ export function gearModifiers(items: readonly Item[]): Modifier[] {
     }
   }
   return out;
+}
+
+const RESIST_LINES: Readonly<Record<string, Element>> = {
+  fire_res: "fire",
+  cold_res: "cold",
+  lightning_res: "lightning",
+};
+
+/**
+ * What the items a citizen wears put in the way of a hit on it (slice.md,
+ * sections 3.1 and 4.3): a coat's armour, three times its item level, raised
+ * by its "+N% armour" lines and rounded down, and every resist line summed
+ * per element, in hundredths as `hit` takes them. `hit` holds resistance at
+ * 75%, so the sum is left as it is.
+ */
+export function gearDefence(items: readonly Item[]): Defender {
+  let armour = 0;
+  const resist: Partial<Record<Element, number>> = {};
+  for (const item of items) {
+    const base = baseOf(item.base) as Base;
+    let raised = 0;
+    for (const r of item.lines) {
+      const element = RESIST_LINES[r.line];
+      if (element !== undefined) resist[element] = (resist[element] ?? 0) + 100 * r.value;
+      else if (r.line === "armour") raised += r.value;
+    }
+    if (base.slot === "coat") armour += Math.floor((coatArmour(item.level) * (100 + raised)) / 100);
+  }
+  return Object.keys(resist).length === 0 ? { armour } : { armour, resist };
 }
 
 /** The item as whole numbers, for the world's hash. */
@@ -567,5 +613,5 @@ export function readItem(raw: unknown): Item | null {
     lines.push({ line: id, tier, value });
   }
   if (prefixes > rule.prefixes || suffixes > rule.suffixes) return null;
-  return { base: base.id, level, rarity: rarity as Rarity, unique, lines };
+  return made({ base: base.id, level, rarity: rarity as Rarity, unique, lines });
 }

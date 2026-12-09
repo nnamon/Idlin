@@ -79,9 +79,9 @@ describe("a full deck through a cycle and a landing's packs", () => {
     // up with a walk left, most of them behind a monster on their next tile,
     // queue two to a tile and make way for each other (#472), but now and
     // then three or four are on one tile not stepping. This keeps that from
-    // getting worse unseen. On city seed 16 it reaches 9 on a ramp tile,
-    // where citizens walking out to packs wait their turn to step off the
-    // ramp.
+    // getting worse unseen. On city seed 16 it reaches 11 on the path at the
+    // ramp's foot as the second landing opens, where citizens walking out to
+    // packs wait their turn to step off the ramp.
     waiting: number;
     /** Tiles with more than two citizens with no walk left on the last tick, and the tick each began. */
     piled: Map<number, number>;
@@ -222,7 +222,7 @@ describe("a full deck through a cycle and a landing's packs", () => {
         expect(c.most).toBeLessThanOrEqual(4);
         if (seed !== PINNED) return;
         expect(c.most).toBeLessThanOrEqual(3);
-        expect(c.waiting).toBeLessThanOrEqual(9);
+        expect(c.waiting).toBeLessThanOrEqual(11);
       },
     );
   });

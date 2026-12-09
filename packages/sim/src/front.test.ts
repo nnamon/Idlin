@@ -545,7 +545,9 @@ describe("pressed citizens", () => {
   // ground the black then cuts off first (honk_honk_, city 2 large, seed 47,
   // on #794). One whose way home is still open keeps walking home.
   it("at the sighting, a Deckhand walking out decides again, and one walking home still walks home", () => {
-    const world = cityAt(7, SIGHTING - 1);
+    // The seed matters: the first two citizens up must re-decide "nothing
+    // left" walking out and "bank" walking home. Seed 1 does.
+    const world = cityAt(1, SIGHTING - 1);
     const [out, back] = world.actors.filter((a) => a.kind === ADVENTURER && !mending(a)) as [
       Actor,
       Actor,

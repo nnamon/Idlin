@@ -4,8 +4,8 @@ The item rules are section 3.1 of [slice.md](slice.md) and the drop rules
 section 3.2. They are code, not content: `packages/sim/src/items.ts` holds the
 tables and the rolls, and `packages/sim/src/drops.ts` what a kill drops. Kills
 drop into the world. Citizens pick drops up, carry them home, bank them on the
-ramp and equip improvements (`packages/sim/src/haul.ts`); worn gear does not
-yet change a hit, and the chat commands that open or spend items are heard but
+ramp and equip improvements (`packages/sim/src/haul.ts`), and what they wear
+counts in their fights. The chat commands that open or spend items are heard but
 do nothing. The live viewer draws drops, bags and loot poles.
 
 ## Items
@@ -31,7 +31,11 @@ An item is a base, an item level from 1 to 100, a rarity and its lines.
 - **The hit.** `gearModifiers(items)` turns worn items into the modifiers
   `hit` takes (4.1): a weapon's own damage and every "+N physical" or element
   as added damage, "+N% damage" as increased, "+N% crit" and "ignores N%
-  resistance". The other lines put nothing into a hit.
+  resistance". `gearDefence(items)` gives what they put in the way of a hit
+  on the citizen (4.3): the coat's armour, raised by its "+N% armour" lines,
+  and the resist lines of coat and charm. The world works both out again
+  only when a worn item changes (`gearOf` in `world.ts`). The other lines
+  change no hit yet.
 - **Names.** `itemName`: "Heavy long blade of Haste" for a magic item, the
   base's name for a rare one, the unique's name for a unique. `lineText`
   gives a line as the card shows it, "+12 fire T4".

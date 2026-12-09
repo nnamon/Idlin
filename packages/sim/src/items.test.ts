@@ -3,13 +3,14 @@
 // examples), and reading an item back from a snapshot, hostile ones included.
 
 import { describe, expect, it } from "vitest";
-import { blow, FAMILY_HIT, hit, hitStages, type Modifier } from "./hit.ts";
+import { blow, FAMILY_HIT, FULL, hit, hitStages, type Modifier } from "./hit.ts";
 import {
   BASES,
   baseOf,
   canWear,
   dropBase,
   familyBase,
+  gearDefence,
   gearModifiers,
   type Item,
   itemName,
@@ -181,6 +182,22 @@ describe("rolling an item", () => {
     ]);
   });
 
+  // The worn-gear cache in world.ts compares items by reference, so an item
+  // changed in place would keep its old lines in a fight.
+  it("freezes every item it makes, read back or rolled, with its lines", () => {
+    const rng = createRng(6);
+    const rolled = rollItem(rng, dropBase(rng, 40), 40, "rare");
+    for (const item of [
+      rolled,
+      rollUnique(rng, 40, 0),
+      readItem(JSON.parse(JSON.stringify(rolled))) as Item,
+    ]) {
+      expect(Object.isFrozen(item)).toBe(true);
+      expect(Object.isFrozen(item.lines)).toBe(true);
+      expect(item.lines.every((line) => Object.isFrozen(line))).toBe(true);
+    }
+  });
+
   it("names a magic item by its words, and shows a line with its tier", () => {
     const item: Item = {
       base: "long_blade",
@@ -291,6 +308,38 @@ describe("the lines in the hit (4.1's worked examples)", () => {
       { kind: "added", type: "physical", amount: 2 },
       { kind: "crit", pct: 300 },
     ]);
+  });
+
+  it("gives a coat's armour and the resist lines of coat and charm to the hit on the citizen (4.3)", () => {
+    // goofguy's coat on the card in 3.7: padded coat 24 with +18% fire res.
+    const coat: Item = {
+      base: "padded_coat",
+      level: 24,
+      rarity: "magic",
+      unique: "",
+      lines: [{ line: "fire_res", tier: 4, value: 18 }],
+    };
+    expect(gearDefence([coat])).toEqual({ armour: 72, resist: { fire: 1_800 } });
+    // 4.3's table: a level-27 brute's 57 on an ash waste, 29 physical and 28 fire, takes 20 + 23.
+    const brute = { blow: 57, family: FULL, element: "fire" as const };
+    expect(hit(brute, gearDefence([coat]), [], false).parts).toEqual([20, 23, 0, 0]);
+    // A charm's resist adds to the coat's; its "+N% armour" counts only on a coat, and rounds down.
+    const charm: Item = {
+      base: "charm",
+      level: 24,
+      rarity: "magic",
+      unique: "",
+      lines: [
+        { line: "fire_res", tier: 4, value: 20 },
+        { line: "cold_res", tier: 6, value: 7 },
+      ],
+    };
+    const plated: Item = { ...coat, lines: [{ line: "armour", tier: 5, value: 35 }] };
+    expect(gearDefence([plated, charm])).toEqual({
+      armour: 97,
+      resist: { fire: 2_000, cold: 700 },
+    });
+    expect(gearDefence([])).toEqual({ armour: 0 });
   });
 });
 

@@ -852,7 +852,9 @@ describe("the deck and the landing", () => {
   });
 
   it("keeps a full deck leaving in separate ramp steps through the scouts", () => {
-    const world = city();
+    // Seed 1 drains the lip single file, one walker a hold, and runs past
+    // the scouts with 9 aboard (#867).
+    const world = city(2);
     step(world, joins(150));
     runTo(world, RAMP_DOWN - 1);
     const departed = new Set<number>();

@@ -36,8 +36,9 @@ What isn't there yet:
 
 - The shield. The siege ends at a stand-in break 520 ticks after it starts,
   not at a shield the citizens hold (#608).
-- Worn gear in a fight. Citizens wear what beats what they have on, but it
-  doesn't change a blow or a hit taken yet (#818).
+- Gear lines beyond the hit. A weapon's damage, crit and penetration lines
+  and a coat's armour and resists count in a fight; life, haste, knockback,
+  pierce, leech, flask and bag lines do nothing yet.
 - The bench, the uniques' own rules (they drop but do nothing special yet)
   and the city's growth into its second size.
 - A real chat. Chatters come from the crowd files in `content/chat/`.
