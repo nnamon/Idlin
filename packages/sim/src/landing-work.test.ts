@@ -262,7 +262,7 @@ describe("work on a landing", () => {
       prior.version = 23;
       // v23 banked a list of items; nothing here has been stashed.
       for (const actor of prior.state.actors) {
-        const { salvage, ore, reroll, add, acid, unopened } = actor.banked;
+        const { salvage, ore, reroll, add, acid, unopened = [] } = actor.banked;
         actor.banked = { salvage, ore, reroll, add, acid, items: unopened };
       }
       // The fingerprint of this landing as built by v23, before the raid hatch names.

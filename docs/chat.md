@@ -193,12 +193,16 @@ citizen aboard waits until it is.
 | --------------------------------- | ----------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | `!stash`, `!stash <n>`            | shows the stash, numbered, or one slot with every line                                                      | nothing in the world             |
 | `!wear <what>`                    | puts on a stash slot by number, a kit (`fire`, `cold`, `lightning`), a unique by name, or `auto`            | what the citizen wears           |
-| `!lock <n>`, `!unlock <n>`        | keeps a stash slot from ever being broken up or swapped, 8 slots at most                                    | the slot's lock                  |
+| `!lock <n>`, `!unlock <n>`        | locks a stash slot, 8 at most: nothing automatic scraps it or takes from it                                 | the slot's lock                  |
 | `!scrap <n>`                      | breaks up the item in an unlocked stash slot for salvage                                                    | the stash and the purse          |
 | `!reroll`, `!add`, `!acid <slot>` | a bench order on a worn slot or a stash number; it stands until the citizen is aboard with tool and salvage | the citizen's one standing order |
 
 `!stash` is free and can be asked once in 30 seconds, as `!me` can. The rest
 cost a token, as an order does (section 8).
+
+A lock is on the slot, not on the item in it. `!wear 3` on a locked slot 3
+swaps the worn item into it, and the slot stays locked; `!scrap 3` is
+refused. A slot that empties loses its lock.
 
 Moderators have `!idlin` (section 8). `!run` takes the name of a preset the city offers
 (section 9), and any other name is refused.

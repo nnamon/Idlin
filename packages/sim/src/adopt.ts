@@ -41,7 +41,6 @@ import {
   SnapshotError,
   savedGround,
   savedMapMatches,
-  settleBanks,
   stepTicks,
   type World,
   walkableFor,
@@ -526,5 +525,5 @@ export function adopt(
   };
   const world = readState(fitted, atlas, table, kindTable);
   if (!world) throw new SnapshotError("snapshot could not be fitted to the new content");
-  return { world: settleBanks(saved, world), changes };
+  return { world, changes };
 }

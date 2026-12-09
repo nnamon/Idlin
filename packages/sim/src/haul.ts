@@ -1011,25 +1011,32 @@ export const bankedCount = (actor: Pick<Actor, "banked">): number =>
   actor.banked.add +
   actor.banked.acid;
 
-/** A citizen's bag, banked loot and pay as whole numbers, for the world's hash. */
-export const haulInts = (actor: Actor): number[] => [
-  actor.haul.length,
-  ...actor.haul.flatMap((c) => [
-    c.kind === "ore" ? DROP_KINDS.length : DROP_KINDS.indexOf(c.kind),
-    c.owner,
-    c.count,
-    ...(c.item ? [1, ...itemInts(c.item)] : [0]),
-  ]),
-  actor.banked.salvage,
-  actor.banked.reroll,
-  actor.banked.add,
-  actor.banked.acid,
-  actor.banked.unopened.length,
-  ...actor.banked.unopened.flatMap(itemInts),
-  actor.paid,
-  ...(actor.banked.ore ? [-1, actor.banked.ore] : []),
-  ...placesInts(actor.banked),
-];
+/**
+ * A citizen's bag, banked loot and pay as whole numbers, for the world's
+ * hash. A saved state is hashed as it is written (`adopt` does), so a bank
+ * may come with its empty places left out (`bankedIn`).
+ */
+export function haulInts(actor: Actor): number[] {
+  const banked = bankedIn(actor.banked) as Banked;
+  return [
+    actor.haul.length,
+    ...actor.haul.flatMap((c) => [
+      c.kind === "ore" ? DROP_KINDS.length : DROP_KINDS.indexOf(c.kind),
+      c.owner,
+      c.count,
+      ...(c.item ? [1, ...itemInts(c.item)] : [0]),
+    ]),
+    banked.salvage,
+    banked.reroll,
+    banked.add,
+    banked.acid,
+    banked.unopened.length,
+    ...banked.unopened.flatMap(itemInts),
+    actor.paid,
+    ...(banked.ore ? [-1, banked.ore] : []),
+    ...placesInts(banked),
+  ];
+}
 
 const maybeItem = (item: Item | null): number[] => (item ? [1, ...itemInts(item)] : [0]);
 
@@ -1193,10 +1200,12 @@ const ALL_SLOTS = SLOTS.reduce((bits, slot) => bits | slotBit(slot), 0);
  * UNOPENED_MOST unopened, STASH_SLOTS stash slots with no unique, at most
  * MOST_LOCKS locks and each order number distinct and below `next`, kit
  * pieces of their slot that resist their element, only uniques on the rack,
- * and a worn kit whose covered slots are worn. A worn kit piece is made the
- * same object in `equipped` and the kit.
+ * and a worn kit whose covered slots are worn. A place left out is empty
+ * (`bankedIn`). A worn kit piece is made the same object in `equipped` and
+ * the kit.
  */
-export function readBanked(raw: unknown, equipped: Equipped, arms: number): Banked | null {
+export function readBanked(saved: unknown, equipped: Equipped, arms: number): Banked | null {
+  const raw = bankedIn(saved);
   if (!isPlain(raw)) return null;
   const counts = (["salvage", "reroll", "add", "acid", "ore"] as const).map((k) => field(raw, k));
   if (!counts.every((n) => isInt32(n) && n >= 0 && n <= BANKED_MOST)) return null;
@@ -1271,35 +1280,65 @@ export function readBanked(raw: unknown, equipped: Equipped, arms: number): Bank
 }
 
 /**
+ * A bank as it is saved: the counts, and each of the other places only when
+ * it holds something, since nearly every actor's are empty. `bankedIn` puts
+ * them back.
+ */
+export function bankedOut(b: Banked): Record<string, unknown> {
+  const out: Record<string, unknown> = {
+    salvage: b.salvage,
+    ore: b.ore,
+    reroll: b.reroll,
+    add: b.add,
+    acid: b.acid,
+  };
+  if (b.unopened.length > 0) out.unopened = b.unopened;
+  if (b.stash.some((s) => s !== null)) out.stash = b.stash;
+  if (b.next !== 0) out.next = b.next;
+  if (ELEMENTS.some((e) => KIT_SLOTS.some((s) => b.kits[e][s] !== null))) out.kits = b.kits;
+  if (b.rack.length > 0) out.rack = b.rack;
+  if (b.kit !== "") out.kit = b.kit;
+  if (b.covers !== 0) out.covers = b.covers;
+  if (KIT_SLOTS.some((s) => b.aside[s] !== null)) out.aside = b.aside;
+  if (b.chosen !== 0) out.chosen = b.chosen;
+  return out;
+}
+
+/** The places `bankedOut` leaves out while empty. */
+const PLACES = [
+  "unopened",
+  "stash",
+  "next",
+  "kits",
+  "rack",
+  "kit",
+  "covers",
+  "aside",
+  "chosen",
+] as const satisfies readonly (keyof Banked)[];
+
+/**
+ * A saved bank with each place `bankedOut` left out put back, empty.
+ * Anything else, a bank with every place among it, is passed on as it is.
+ */
+export function bankedIn(raw: unknown): unknown {
+  if (!isPlain(raw) || PLACES.every((key) => Object.hasOwn(raw, key))) return raw;
+  const empty = emptyBanked();
+  const full: Record<string, unknown> = { ...raw };
+  for (const key of PLACES) if (!Object.hasOwn(raw, key)) full[key] = empty[key];
+  return full;
+}
+
+/**
  * A bank saved before the stash, kits and rack (snapshot versions 22 to
  * 26), with its items as unopened and the new places empty, which hashes as
- * it did. `placeUnopened` puts them away once the world is read.
+ * it did. The items are opened when the citizen can next act aboard, as any
+ * banked item is.
  */
 export function withPlaces(raw: unknown): unknown {
   if (!isPlain(raw)) return raw;
   const { items, ...rest } = raw;
-  const empty = emptyBanked();
-  return {
-    ...rest,
-    unopened: items,
-    stash: empty.stash,
-    next: 0,
-    kits: empty.kits,
-    rack: [],
-    kit: "",
-    covers: 0,
-    aside: empty.aside,
-    chosen: 0,
-  };
-}
-
-/** Puts each citizen's unopened items away by the placement rules, unworn: an old bank's, after a restore. */
-export function placeUnopened(world: World): void {
-  for (const actor of world.actors) {
-    const items = actor.banked.unopened;
-    actor.banked.unopened = [];
-    for (const item of items) place(world, actor, item, []);
-  }
+  return { ...rest, ...(bankedIn({}) as object), unopened: items };
 }
 
 /** A copy of the lost list if `raw` is one: LOST_MOST at most, rares and uniques, best first. */

@@ -449,7 +449,7 @@ describe("raiders on the deck", () => {
     delete previous.state.raid.cuttingLines;
     // Version 26 banked a list of items; nobody has stashed anything yet at boarding.
     for (const actor of previous.state.actors) {
-      const { salvage, ore, reroll, add, acid, unopened } = actor.banked;
+      const { salvage, ore, reroll, add, acid, unopened = [] } = actor.banked;
       actor.banked = { salvage, ore, reroll, add, acid, items: unopened };
     }
     const loaded = restore(JSON.stringify(previous), null, world.programs);

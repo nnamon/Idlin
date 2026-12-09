@@ -49,10 +49,12 @@ import {
   createWorld,
   hashWorld,
   type Input,
+  readMessage,
   readState,
   restore,
   snapshot,
   step,
+  viewerMessage,
   type World,
   type WorldEvent,
 } from "./world.ts";
@@ -1043,45 +1045,101 @@ describe("the stash through determinism and snapshots", () => {
 });
 
 describe("an old snapshot's bank", () => {
-  /** A version-26 save of a world whose citizen had `items` in its old bank. */
+  /** A version-26 save of `world`, its citizens' unopened items written as an old bank's `items`. */
+  function asOld(world: World): string {
+    const data = JSON.parse(snapshot(world));
+    data.version = 26;
+    for (const actor of data.state.actors) {
+      const { salvage, ore, reroll, add, acid, unopened = [] } = actor.banked;
+      actor.banked = { salvage, ore, reroll, add, acid, items: unopened };
+    }
+    return JSON.stringify(data);
+  }
+
+  /** A version-26 save of a world whose citizen, ashore, had `items` in its old bank. */
   function oldSave(items: Item[]): { text: string; world: World } {
     const { world, me } = aboardWorld();
     putAt(world, me, 8, 4);
     me.banked.unopened = items;
-    const data = JSON.parse(snapshot(world));
-    data.version = 26;
-    for (const actor of data.state.actors) {
-      const { salvage, ore, reroll, add, acid, unopened } = actor.banked;
-      actor.banked = { salvage, ore, reroll, add, acid, items: unopened };
-    }
-    return { text: JSON.stringify(data), world };
+    return { text: asOld(world), world };
   }
 
-  it("is restored into the stash, kits and rack by the placement rules, scrapping past a full stash", () => {
+  it("is read as unopened and hashes as it was saved, then is opened aboard as a new bank is", () => {
     const blades = Array.from({ length: 14 }, (_, i) => blade(3 + i));
     const fireCoat = gear("coat", { fire: 9 });
     const named = uniqueNamed("rattle");
-    const { text } = oldSave([...blades, fireCoat, named]);
+    const items = [...blades, fireCoat, named];
+    const { text, world } = oldSave(items);
     const back = restore(text, field(), PROGRAMS, {});
     const me = back.actors[0] as Actor;
+    expect(me.banked.unopened).toEqual(items);
+    expect(hashWorld(back)).toBe(JSON.parse(text).hash);
+    // The same world saved as version 27 is the same world.
+    const twin = restore(snapshot(world), field(), PROGRAMS, {});
+    expect(hashWorld(twin)).toBe(hashWorld(back));
+    // Nothing is opened while its citizen is ashore.
+    for (let i = 0; i < 5; i++) step(back);
+    expect(me.banked.unopened).toEqual(items);
+    putAt(back, me, 2, 4);
+    step(back);
     expect(me.banked.unopened).toEqual([]);
-    expect(me.banked.kits.fire.coat).toEqual(fireCoat);
+    // The best blade and the coat are worn, the unique racked, and the stash
+    // took twelve of the other thirteen blades, scrapping the lowest.
+    expect(me.equipped.weapon).toEqual(blades[13]);
+    expect(me.equipped.coat).toEqual(fireCoat);
+    expect(me.banked.stash.map((s) => s?.item)).not.toContainEqual(blades[0]);
     expect(me.banked.rack).toEqual([named]);
-    // Twelve of the fourteen kept: the two lowest were scrapped for 5 salvage
-    // each, and the two highest took their slots.
-    expect(me.banked.stash.map((s) => s?.item)).toEqual([
-      blades[12],
-      blades[13],
-      ...blades.slice(2, 12),
-    ]);
-    expect(me.banked.salvage).toBe(2 * SCRAP_SALVAGE.rare);
-    expect(me.equipped).toEqual({ weapon: null, coat: null, charm: null });
-    // And it goes on to save as version 27.
+    expect(me.banked.stash.every((s) => s !== null)).toBe(true);
+    expect(me.banked.salvage).toBe(SCRAP_SALVAGE.rare);
+    // And it is what the version-27 save does on the same ticks.
+    const them = twin.actors[0] as Actor;
+    for (let i = 0; i < 5; i++) step(twin);
+    putAt(twin, them, 2, 4);
+    step(twin);
+    expect(hashWorld(twin)).toBe(hashWorld(back));
     const again = restore(snapshot(back), field(), PROGRAMS, {});
     expect(hashWorld(again)).toBe(hashWorld(back));
   });
 
-  it("is refused if its hash does not match, and settled the same way through adopt with changed programs", () => {
+  it("wears an item banked for a citizen still ashore once the citizen can act aboard", () => {
+    const { world, me } = aboardWorld();
+    putAt(world, me, 8, 4);
+    const worn = blade(3);
+    const banked = blade(9);
+    me.equipped.weapon = worn;
+    // A carrier banked a better blade for it while it was out.
+    me.banked.unopened = [banked];
+    const back = restore(asOld(world), field(), PROGRAMS, {});
+    const them = back.actors[0] as Actor;
+    for (let i = 0; i < 5; i++) step(back);
+    expect(them.equipped.weapon).toEqual(worn);
+    putAt(back, them, 2, 4);
+    step(back);
+    expect(them.equipped.weapon).toEqual(banked);
+    expect(them.banked.stash[0]).toEqual(stashed(worn, 0));
+    expect(them.banked.unopened).toEqual([]);
+  });
+
+  it("puts spares that do not beat what is worn into the first stash slots, in their order", () => {
+    const { world, me } = aboardWorld();
+    me.equipped = { weapon: blade(20), coat: gear("coat", {}, 20), charm: gear("charm", {}, 20) };
+    const coat = gear("coat", {}, 9);
+    const charm = gear("charm", {}, 9);
+    const sword = blade(9);
+    me.banked.unopened = [sword, coat, charm];
+    const back = restore(asOld(world), field(), PROGRAMS, {});
+    step(back);
+    const them = back.actors[0] as Actor;
+    expect(them.equipped).toEqual(me.equipped);
+    expect(them.banked.stash.slice(0, 4)).toEqual([
+      stashed(sword, 0),
+      stashed(coat, 1),
+      stashed(charm, 2),
+      null,
+    ]);
+  });
+
+  it("is refused if its hash does not match, and read the same way through adopt with changed programs", () => {
     const blades = [blade(3), blade(4)];
     const { text } = oldSave(blades);
     const damaged = JSON.parse(text);
@@ -1090,21 +1148,86 @@ describe("an old snapshot's bank", () => {
     const changed = { ...PROGRAMS, ...compileBots({ still: "otherwise -> wait(50)" }) };
     const { world } = adopt(text, field(), changed, {});
     const me = world.actors[0] as Actor;
-    expect(me.banked.unopened).toEqual([]);
-    expect(me.banked.stash.slice(0, 2).map((s) => s?.item)).toEqual(blades);
+    expect(me.banked.unopened).toEqual(blades);
+    putAt(world, me, 2, 4);
+    step(world);
+    expect(me.equipped.weapon).toEqual(blades[1]);
+    expect(me.banked.stash[0]?.item).toEqual(blades[0]);
+  });
+});
+
+describe("a bank as it is saved", () => {
+  it("leaves out the places that are empty, and reads them back as empty", () => {
+    const { world, me } = aboardWorld();
+    const empty = JSON.parse(snapshot(world)).state.actors[0].banked;
+    expect(Object.keys(empty)).toEqual(["salvage", "ore", "reroll", "add", "acid"]);
+    expect((restore(snapshot(world), field(), PROGRAMS, {}).actors[0] as Actor).banked).toEqual(
+      emptyBanked(),
+    );
+    // A full bank writes every place.
+    fill(me);
+    order(world, { type: "wear", words: "fire" });
+    me.banked.unopened = [blade(4)];
+    const full = JSON.parse(snapshot(world)).state.actors[0].banked;
+    expect(Object.keys(full).sort()).toEqual(Object.keys(emptyBanked()).sort());
+    // One place at a time: each is written only while it holds something.
+    const { world: w, me: one } = aboardWorld();
+    place(w, one, blade(5), []);
+    expect(Object.keys(JSON.parse(snapshot(w)).state.actors[0].banked)).toEqual([
+      "salvage",
+      "ore",
+      "reroll",
+      "add",
+      "acid",
+      "stash",
+      "next",
+    ]);
+    one.banked.stash[0] = null;
+    expect(Object.keys(JSON.parse(snapshot(w)).state.actors[0].banked)).toContain("next");
+    const back = restore(snapshot(w), field(), PROGRAMS, {});
+    expect((back.actors[0] as Actor).banked).toEqual(one.banked);
+    expect(hashWorld(back)).toBe(hashWorld(w));
   });
 
-  it("puts a small old bank into the first stash slots, in its order", () => {
-    const coat = gear("coat", {}, 9);
-    const charm = gear("charm", {}, 9);
-    const sword = blade(9);
-    const { text } = oldSave([sword, coat, charm]);
-    const me = restore(text, field(), PROGRAMS, {}).actors[0] as Actor;
-    expect(me.banked.stash.slice(0, 4)).toEqual([
-      stashed(sword, 0),
-      stashed(coat, 1),
-      stashed(charm, 2),
-      null,
+  it("reads the full form too, as an earlier version 27 wrote it", () => {
+    const { world, me } = aboardWorld();
+    place(world, me, blade(5), []);
+    const data = JSON.parse(snapshot(world));
+    data.state.actors[0].banked = structuredClone(me.banked);
+    const back = restore(JSON.stringify(data), field(), PROGRAMS, {});
+    expect((back.actors[0] as Actor).banked).toEqual(me.banked);
+    expect(hashWorld(back)).toBe(hashWorld(world));
+  });
+
+  it("refuses a bank whose left-out places do not fit what it holds", () => {
+    const { world, me } = aboardWorld();
+    fill(me);
+    order(world, { type: "wear", words: "fire" });
+    const data = JSON.parse(snapshot(world));
+    const atlas = atlasOf(field());
+    const read = (s: unknown) => readState(s, atlas, world.programs, world.kinds);
+    expect(read(structuredClone(data.state))).not.toBeNull();
+    // Without `next`, the stash's order numbers are not below it; without
+    // the kits or `covers`, a worn kit has nothing to wear or covers nothing.
+    for (const key of ["next", "kits", "covers", "kit", "chosen"]) {
+      const s = structuredClone(data.state);
+      delete s.actors[0].banked[key];
+      expect([key, read(s)]).toEqual([key, null]);
+    }
+  });
+
+  it("leaves a viewer message's empty places out too, and the viewer reads it", () => {
+    const { world } = aboardWorld();
+    const text = viewerMessage(world, []);
+    expect(Object.keys(JSON.parse(text).state.actors[0].banked)).toEqual([
+      "salvage",
+      "ore",
+      "reroll",
+      "add",
+      "acid",
     ]);
+    expect((readMessage(text, field(), PROGRAMS, {}).world.actors[0] as Actor).banked).toEqual(
+      emptyBanked(),
+    );
   });
 });

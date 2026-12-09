@@ -113,6 +113,7 @@ import {
   type Banked,
   bankDeckDrops,
   bankedCount,
+  bankedOut,
   bankHaul,
   type Carried,
   type CarriedKind,
@@ -128,7 +129,6 @@ import {
   lossOf,
   lostInts,
   openBanked,
-  placeUnopened,
   readBanked,
   readEquipped,
   readHaul,
@@ -3473,13 +3473,12 @@ export function hashStateAs(world: World, prints: Prints): string {
  * 25 records downs, aid, winch lines and their bundles.
  * 26 adds siege survivors and the landing's lift-off tally.
  * 27 replaces each citizen's banked item list with what is still unopened,
- * the stash, the kits, the rack and the worn kit (haul.ts). An older bank's
- * items are put away by the placement rules once its world is read.
+ * the stash, the kits, the rack and the worn kit (haul.ts), each left out
+ * while empty (`bankedOut`). An older bank's items are read as unopened, and
+ * opened when the citizen can next act aboard.
  * Snapshots before 13 are of the camp world, and are refused.
  */
 export const SNAPSHOT_VERSION = 27;
-/** The first version that keeps the stash, the kits and the rack. */
-const PLACES_VERSION = 27;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -3640,6 +3639,7 @@ export function viewerMessage(
   const actors = world.actors.map((a, i) => {
     const sent: Record<string, unknown> = { ...a };
     for (const key of Object.keys(unsent[i] as object)) delete sent[key];
+    if (Object.hasOwn(sent, "banked")) sent.banked = bankedOut(a.banked);
     return sent;
   });
   return JSON.stringify({
@@ -3860,7 +3860,7 @@ function savedOf(world: World) {
     ),
     kinds: hashKinds(kinds),
     hash: hashWorld(world),
-    state,
+    state: { ...state, actors: state.actors.map((a) => ({ ...a, banked: bankedOut(a.banked) })) },
   };
 }
 
@@ -3958,12 +3958,6 @@ function addPlaces(raw: unknown): unknown {
   };
 }
 
-/** Puts an older snapshot's banked items away by the placement rules once its world is read and its hash checked. */
-export function settleBanks(saved: Saved, world: World): World {
-  if (typeof saved.version === "number" && saved.version < PLACES_VERSION) placeUnopened(world);
-  return world;
-}
-
 /** A version-22 landing has yet to be worked. The added empty fields leave its hash intact. */
 function addLandingWork(raw: unknown): unknown {
   if (!snapshotRecord(raw) || !Array.isArray(raw.actors)) return raw;
@@ -4059,7 +4053,7 @@ function restoreSaved(
     hashStateAs(world, { map: mapHash, programs: programsHash, kinds: kindsHash }) !== hash
   )
     throw new SnapshotError("snapshot contents are damaged");
-  return settleBanks(saved, world);
+  return world;
 }
 
 /** A copy of `value` if it is a list of `length` whole numbers from 0 to `most`, else null. */
