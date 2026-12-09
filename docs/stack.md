@@ -199,6 +199,10 @@ the long sweeps at full size, and then the landing generator's time budget in
 `packages/sim/src/landing.test.ts` on its own with `IDLIN_TIMED=1`. Without
 that variable the budget test only prints its times, because the other test
 files running beside it change them by more than the budget allows for.
+Vitest runs test files side by side but the tests in one file one after
+another, so a sweep that takes many minutes at full size goes in files of its
+own: the home-ahead sweep is `packages/sim/src/home-ahead-*.test.ts`, a file
+for each city size, which the gate skips.
 New pushes leave a running `long-tests` job in place and replace its queued
 successor. Captures and the face check cancel their older jobs on a new push.
 

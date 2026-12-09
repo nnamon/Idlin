@@ -4,10 +4,10 @@
 // `horde_distance`, a snapshot taken mid-march, and the citizens of the
 // shipped program going home ahead of it.
 import { readFileSync } from "node:fs";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { linked, walkable } from "./atlas.ts";
 import { wayTo } from "./brain.ts";
-import { MARCH, MARCH_TICKS, SIGHTING, siegeAt } from "./cycle.ts";
+import { MARCH, MARCH_TICKS, SIGHTING } from "./cycle.ts";
 import {
   BLACK_GRACE,
   BLACK_SHARE,
@@ -40,7 +40,15 @@ import { plateGround } from "./laying.ts";
 import { NEIGHBOURS, type Point } from "./map.ts";
 import { landingOf } from "./packs.ts";
 import { compileBots } from "./tactics.ts";
-import { CROWDS, crewCity, frontCrowd, markFrontAway, shippedPrograms } from "./testing.ts";
+import {
+  CROWDS,
+  crewCity,
+  frontCrowd,
+  homeAhead,
+  homeAheadSweep,
+  markFrontAway,
+  shippedPrograms,
+} from "./testing.ts";
 import {
   type Actor,
   ADVENTURER,
@@ -384,54 +392,6 @@ describe("the black and a snapshot", () => {
   });
 });
 
-/** Whether `a` is inside the bubble: aboard, or on the yard, the landing's district 0. */
-function inside(world: World, a: Actor): boolean {
-  if (aboard(world.atlas, a.x, a.y)) return true;
-  const { landing, ox, oy } = landingOf(world) as NonNullable<ReturnType<typeof landingOf>>;
-  const lx = a.x + ox;
-  const ly = a.y + oy;
-  if (lx < 0 || ly < 0 || lx >= landing.width || ly >= landing.height) return false;
-  return landing.districtAt[ly * landing.width + lx] === 0;
-}
-
-/**
- * Runs a city of the crowd to the front at the bubble, with a third of its
- * chatters away from before the sighting, and says who was where: the
- * present citizens out of the bubble 30 seconds before the front, those
- * that reached damaging black, and the away citizens not aboard at the front.
- */
-function homeAhead(world: World, inspect?: (world: World) => void) {
-  const cycle = world.cycle as NonNullable<World["cycle"]>;
-  const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
-  const away = new Set(
-    citizens.filter((a) => cycle.start + SIGHTING - a.heard >= 12_000).map((a) => a.id),
-  );
-  expect(away.size).toBe(Math.floor(citizens.length / 3));
-  // Citizens the black could harm: on ground it has held for BLACK_GRACE or more.
-  const blackLoss = new Set<string>();
-  const awayOnBlack = new Set<string>();
-  const outLate: string[] = [];
-  const end = siegeAt(cycle);
-  while (world.tick < end) {
-    step(world);
-    inspect?.(world);
-    const clock = blackClock(world);
-    if (clock)
-      for (const a of citizens)
-        if (world.tick - clock(a.x, a.y) >= BLACK_GRACE && !mending(a))
-          (away.has(a.id) ? awayOnBlack : blackLoss).add(a.name);
-    if (world.tick === end - 300)
-      for (const a of citizens) if (!away.has(a.id) && !inside(world, a)) outLate.push(a.name);
-  }
-  const awayOut = citizens.filter((a) => away.has(a.id) && !aboard(world.atlas, a.x, a.y));
-  return {
-    outLate,
-    blackLoss: [...blackLoss],
-    awayOnBlack: [...awayOnBlack],
-    awayOut: awayOut.map((a) => a.name),
-  };
-}
-
 function pressedCrowd(seed: number, size: SizeClass): World {
   if (LONG) return frontCrowd(seed, 2, size, 150);
   // The snapshots stop one tick before the first possible exposure to the black.
@@ -659,54 +619,9 @@ describe("pressed citizens", () => {
   });
 });
 
-describe("home ahead of the front", () => {
-  // In the long run 100 landings at each crowd, round the six sizes, seeds 1
-  // to 100; in the gate one landing at 15.
-  const sets: [CitySize, SizeClass, 15 | 150, number[]][] = LONG
-    ? ([15, 150] as const).flatMap((crowd) =>
-        SIZES.map(([city, size], s): [CitySize, SizeClass, 15 | 150, number[]] => [
-          city,
-          size,
-          crowd,
-          Array.from({ length: 100 }, (_, n) => n + 1).filter((n) => n % SIZES.length === s),
-        ]),
-      )
-    : [[1, "medium", 15, [1]]];
-  const missed: string[] = [];
-  let citizens = 0;
-  afterAll(() => {
-    // No landing misses (#669 traced and fixed the last eight). A ceiling
-    // here counts the citizens as well as the landings, so that one landing
-    // going from one citizen missing to ten fails it.
-    if (LONG && missed.length > 0) console.info(missed.join("\n"));
-    expect({ landings: missed.length, citizens }, missed.join("\n")).toEqual({
-      landings: 0,
-      citizens: 0,
-    });
-  });
-  for (const [city, size, crowd, seeds] of sets)
-    it(
-      `present citizens on untouched settings are inside 30 s before the front and lose no life to the black, and away ones are aboard: city ${city} ${size}, ${crowd}, ${seeds.length} landings`,
-      () => {
-        for (const seed of seeds) {
-          const { outLate, blackLoss, awayOnBlack, awayOut } = homeAhead(
-            frontCrowd(seed, city, size, crowd),
-          );
-          const misses: string[] = [];
-          for (const [what, names] of [
-            ["out late", outLate],
-            ["on the black", blackLoss],
-            ["away on the black", awayOnBlack],
-            ["away and out", awayOut],
-          ] as const)
-            if (names.length > 0) misses.push(`${what}: ${names.join(", ")}`);
-          if (misses.length > 0)
-            missed.push(
-              `city ${city} ${size}, ${crowd} citizens, seed ${seed}: ${misses.join("; ")}`,
-            );
-          citizens += new Set([...outLate, ...blackLoss, ...awayOnBlack, ...awayOut]).size;
-        }
-      },
-      crowd === 150 ? 600_000 : 300_000,
-    );
+// In the gate one landing at 15. The long run's 100 landings at each crowd,
+// round the six sizes, are in home-ahead-*.test.ts, a file a size, so that
+// they run side by side.
+describe.skipIf(LONG)("home ahead of the front", () => {
+  homeAheadSweep([[1, "medium", 15, [1]]]);
 });

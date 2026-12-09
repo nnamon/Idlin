@@ -1,12 +1,15 @@
 // Shared by tests only: loads the shipped programs from content/,
 // the camp world's programs, monsters and map that the older mechanics tests
-// are written on (fixtures/), and the large crowded map the tick is timed on.
+// are written on (fixtures/), the large crowded map the tick is timed on, and
+// the home-ahead sweep, which is split over several test files.
 import { readdirSync, readFileSync } from "node:fs";
+import { afterAll, expect, it } from "vitest";
 import { linked, tileAt, walkable } from "./atlas.ts";
 import { emptyBag, emptyBank } from "./bag.ts";
-import { type Cycle, liftAt, MARCH, RAID, RAMP_DOWN, SIGHTING } from "./cycle.ts";
+import { type Cycle, liftAt, MARCH, RAID, RAMP_DOWN, SIGHTING, siegeAt } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
 import { fieldsMade } from "./field.ts";
+import { BLACK_GRACE, blackClock } from "./front.ts";
 import { emptyBanked, emptyEquipped } from "./haul.ts";
 import type { Rank } from "./hit.ts";
 import type { Biome, CitySize, SizeClass } from "./landing.ts";
@@ -22,7 +25,7 @@ import {
 import { loadMonsters, type Monsters } from "./monsters.ts";
 import { NODE_KINDS } from "./nodes.ts";
 import { freshOrders } from "./orders.ts";
-import { inPocket, LEAVE_ALONE, type PackState, pocketsAt, SIGHT } from "./packs.ts";
+import { inPocket, LEAVE_ALONE, landingOf, type PackState, pocketsAt, SIGHT } from "./packs.ts";
 import { createRng, nextInt, type Rng } from "./rng.ts";
 import { noXp, SKILLS, XP_TABLE } from "./skills.ts";
 import { noStatus } from "./status.ts";
@@ -531,6 +534,131 @@ export function markFrontAway(world: World): void {
     const citizen = citizens[i] as Actor;
     citizen.heard = cycle.start + SIGHTING - 12_000;
   }
+}
+
+/** Whether `a` is inside the bubble: aboard, or on the yard, the landing's district 0. */
+function inside(world: World, a: Actor): boolean {
+  if (aboard(world.atlas, a.x, a.y)) return true;
+  const { landing, ox, oy } = landingOf(world) as NonNullable<ReturnType<typeof landingOf>>;
+  const lx = a.x + ox;
+  const ly = a.y + oy;
+  if (lx < 0 || ly < 0 || lx >= landing.width || ly >= landing.height) return false;
+  return landing.districtAt[ly * landing.width + lx] === 0;
+}
+
+/**
+ * Runs a city of the crowd to the front at the bubble, with a third of its
+ * chatters away from before the sighting, and says who was where: the
+ * present citizens out of the bubble 30 seconds before the front, those
+ * that reached damaging black, and the away citizens not aboard at the front.
+ */
+export function homeAhead(world: World, inspect?: (world: World) => void) {
+  const cycle = world.cycle as NonNullable<World["cycle"]>;
+  const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
+  const away = new Set(
+    citizens.filter((a) => cycle.start + SIGHTING - a.heard >= 12_000).map((a) => a.id),
+  );
+  expect(away.size).toBe(Math.floor(citizens.length / 3));
+  // Citizens the black could harm: on ground it has held for BLACK_GRACE or more.
+  const blackLoss = new Set<string>();
+  const awayOnBlack = new Set<string>();
+  const outLate: string[] = [];
+  const end = siegeAt(cycle);
+  while (world.tick < end) {
+    step(world);
+    inspect?.(world);
+    const clock = blackClock(world);
+    if (clock)
+      for (const a of citizens)
+        if (world.tick - clock(a.x, a.y) >= BLACK_GRACE && !mending(a))
+          (away.has(a.id) ? awayOnBlack : blackLoss).add(a.name);
+    if (world.tick === end - 300)
+      for (const a of citizens) if (!away.has(a.id) && !inside(world, a)) outLate.push(a.name);
+  }
+  const awayOut = citizens.filter((a) => away.has(a.id) && !aboard(world.atlas, a.x, a.y));
+  return {
+    outLate,
+    blackLoss: [...blackLoss],
+    awayOnBlack: [...awayOnBlack],
+    awayOut: awayOut.map((a) => a.name),
+  };
+}
+
+/** One set of the home-ahead sweep: a city size, a crowd and the seeds of its landings. */
+export type HomeAheadSet = [CitySize, SizeClass, 15 | 150, number[]];
+
+/** The six sizes in the order the long home-ahead sweep deals its seeds out. */
+const HOME_AHEAD_SIZES: readonly (readonly [CitySize, SizeClass])[] = [
+  [1, "small"],
+  [1, "medium"],
+  [1, "large"],
+  [2, "small"],
+  [2, "medium"],
+  [2, "large"],
+];
+
+/**
+ * The long home-ahead sweep's two sets for one size, at 15 and at 150: of
+ * seeds 1 to 100, those whose remainder by six is the size's place in the
+ * list. Over the six sizes that is 100 landings at each crowd.
+ */
+export function longHomeAheadSets(city: CitySize, size: SizeClass): HomeAheadSet[] {
+  const s = HOME_AHEAD_SIZES.findIndex(([c, z]) => c === city && z === size);
+  if (s < 0) throw new Error(`no home-ahead size city ${city} ${size}`);
+  const seeds = () =>
+    Array.from({ length: 100 }, (_, n) => n + 1).filter((n) => n % HOME_AHEAD_SIZES.length === s);
+  return [
+    [city, size, 15, seeds()],
+    [city, size, 150, seeds()],
+  ];
+}
+
+/**
+ * The home-ahead sweep's tests for `sets`, to be called inside a describe:
+ * one test a set, and, after them, a ceiling of no landing and no citizen
+ * missed over all of `sets`. The long sweep is split over several files so
+ * that they run side by side; each checks its own sets against the ceiling,
+ * and since neither count can go below zero, every file passing is the same
+ * as the counts over every set being zero.
+ */
+export function homeAheadSweep(sets: readonly HomeAheadSet[]): void {
+  const missed: string[] = [];
+  let citizens = 0;
+  afterAll(() => {
+    // No landing misses (#669 traced and fixed the last eight). A ceiling
+    // here counts the citizens as well as the landings, so that one landing
+    // going from one citizen missing to ten fails it.
+    if (process.env.IDLIN_LONG === "1" && missed.length > 0) console.info(missed.join("\n"));
+    expect({ landings: missed.length, citizens }, missed.join("\n")).toEqual({
+      landings: 0,
+      citizens: 0,
+    });
+  });
+  for (const [city, size, crowd, seeds] of sets)
+    it(
+      `present citizens on untouched settings are inside 30 s before the front and lose no life to the black, and away ones are aboard: city ${city} ${size}, ${crowd}, ${seeds.length} landings`,
+      () => {
+        for (const seed of seeds) {
+          const { outLate, blackLoss, awayOnBlack, awayOut } = homeAhead(
+            frontCrowd(seed, city, size, crowd),
+          );
+          const misses: string[] = [];
+          for (const [what, names] of [
+            ["out late", outLate],
+            ["on the black", blackLoss],
+            ["away on the black", awayOnBlack],
+            ["away and out", awayOut],
+          ] as const)
+            if (names.length > 0) misses.push(`${what}: ${names.join(", ")}`);
+          if (misses.length > 0)
+            missed.push(
+              `city ${city} ${size}, ${crowd} citizens, seed ${seed}: ${misses.join("; ")}`,
+            );
+          citizens += new Set([...outLate, ...blackLoss, ...awayOnBlack, ...awayOut]).size;
+        }
+      },
+      crowd === 150 ? 600_000 : 300_000,
+    );
 }
 
 /**
