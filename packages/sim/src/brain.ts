@@ -862,9 +862,13 @@ export function wayTo(
   const room = (tile: number): number =>
     raiding ? BOARDERS_PER_TILE : citizen && atlas.floor[tile] === 1 ? PER_TILE : 1;
   // Others stand on it or are already walking to it, as many as it has room for.
+  // With `standingOnly` (see the goal search below), only those standing count.
+  let standingOnly = false;
   const taken = (tile: number): boolean =>
     sideOn(tile) +
-      (raiding || deckFight ? 0 : (ending[tile] as number) - (tile === ownEnd ? 1 : 0)) >=
+      (raiding || deckFight || standingOnly
+        ? 0
+        : (ending[tile] as number) - (tile === ownEnd ? 1 : 0)) >=
     room(tile);
   // Where as many others as it has room for have stopped on this tile too, the
   // one deciding walk_to moves off. The one that arrived later often decides
@@ -910,6 +914,18 @@ export function wayTo(
   let ring = -1;
   for (let i = 0; goal < 0; i++) {
     const tile = nthTile(world, field, i);
+    // Sent aboard with no deck tile left that nobody stands on or walks to,
+    // it looks again counting only those standing. A city near the deck's
+    // berths coming home leaves it so: each one walking on the deck holds
+    // its own tile and the one it walks to, and those still outside would
+    // find no way aboard until the crowd had settled (#766). Of two that
+    // come to rest on a full tile, the later makes room (`settle`).
+    if (tile < 0 && deck && !deckFight && !standingOnly) {
+      standingOnly = true;
+      ring = -1;
+      i = -1;
+      continue;
+    }
     if (tile < 0) return [];
     work.searchTiles++;
     const steps = field.steps[tile] as number;

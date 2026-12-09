@@ -400,22 +400,30 @@ describe("the break and the ramp", () => {
   // Where the ramp is on a short side of the deck, the ground runs on along
   // the hull past the ramp's top row. Guards held it, came home in single
   // file to the ramp's side in the last five seconds, and the last of them
-  // were stripped at lift-off.
+  // were stripped at lift-off. With every citizen of 150 guarding, the deck
+  // (78 tiles, two to a tile) read as full to those still outside while the
+  // crowd walked on it, and their walks home came back empty (#766).
   it.each([
-    [4, "west"],
-    [9, "east"],
-  ])("gets every guard standing aboard by lift-off on seed %i, ramp on the %s", (seed, side) => {
-    const { world, cycle, guards } = guarding(seed, 150, 3);
-    expect(landingOf(world)?.landing.rampSide).toBe(side);
-    expect(guards).toHaveLength(50);
-    const events = until(world, liftAt(cycle));
-    const down = new Set(events.flatMap((e) => (e.type === "down" ? [e.actor] : [])));
-    const stripped = guards.filter(
-      (g) =>
-        !down.has(g.id) && events.some((e) => e.type === "winch" && e.actor === g.id && e.stripped),
-    );
-    expect(stripped.map((g) => g.name)).toEqual([]);
-  });
+    [4, "west", 50, 3],
+    [9, "east", 50, 3],
+    [2, "north", 150, 1],
+    [12, "south", 150, 1],
+  ])(
+    "gets every guard standing aboard by lift-off on seed %i, ramp on the %s, %i guarding",
+    (seed, side, count, every) => {
+      const { world, cycle, guards } = guarding(seed, 150, every);
+      expect(landingOf(world)?.landing.rampSide).toBe(side);
+      expect(guards).toHaveLength(count);
+      const events = until(world, liftAt(cycle));
+      const down = new Set(events.flatMap((e) => (e.type === "down" ? [e.actor] : [])));
+      const stripped = guards.filter(
+        (g) =>
+          !down.has(g.id) &&
+          events.some((e) => e.type === "winch" && e.actor === g.id && e.stripped),
+      );
+      expect(stripped.map((g) => g.name)).toEqual([]);
+    },
+  );
 
   it.each([1, 13])("boards each of 15 guards once before lift-off on seed %i", (seed) => {
     const { world, cycle, guards } = guarding(seed, 15, 1);

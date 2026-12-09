@@ -464,7 +464,10 @@ take turns with a `wait`, and a `wait` sets `stalled` back to 0.
 
 A tile takes one actor, but a deck tile berths two citizens, so a citizen
 sent to the deck stops on a deck tile with room, however far round the deck
-that is, rather than on the ground beside the hull.
+that is, rather than on the ground beside the hull. A tile has room when
+fewer than two others stand on it or are walking to it. When a full city
+coming home leaves no such tile, only those standing count, so the last ones
+outside still have a way aboard.
 
 `walk_to` and `step_to` go round people in the way by a way at most 8 steps
 longer than the way through them. If there is none, they go to the edge of
