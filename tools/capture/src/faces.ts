@@ -31,8 +31,11 @@ import { clockText, lossText } from "../../../packages/client/src/lookdev/stage.
 import type { Face } from "../../../packages/client/src/lookdev/surface.ts";
 import { readFont } from "./font.ts";
 
-/** Tags at 20 and 24 px, numbers at 20, 24, 32 and 48 (tagSize and NUMBER in lookdev/stage.ts). */
-const SIZES = [20, 24, 32, 48];
+/**
+ * Tags at 20 and 24 px, numbers at 20, 24, 32 and 48 (tagSize and NUMBER in lookdev/stage.ts),
+ * and the monster sheet's smaller labels at 14, 18 and 22 (c-monster-pages.ts).
+ */
+const SIZES = [14, 18, 20, 22, 24, 32, 48];
 const FACES: Face[] = ["roman", "italic", "sc"];
 const FAMILY: Record<Face, string> = { roman: "Fell", italic: "Fell Italic", sc: "Fell SC" };
 const FILE: Record<Face, string> = {

@@ -180,8 +180,8 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   comes from `lookdev/face-widths.ts`, a table of the three faces' advances,
   kerning and ligatures, which `vitest.setup.ts` hands to `measure` so the
   viewer's bundle doesn't carry it. `tools/capture/src/faces.ts --write` makes
-  the table from the font files, with each glyph's advance at 20, 24, 32 and
-  48 px measured in the capture container's Chromium, which hints the faces to
+  the table from the font files, with each glyph's advance at 14, 18, 20, 22,
+  24, 32 and 48 px measured in the capture container's Chromium, which hints the faces to
   whole pixels; the table throws at any other size. Without `--write` it
   checks the table against Chromium for every crowd chatter, every scripted
   name, the numbers 0 to 999 and the strings the corners letter, and fails on
