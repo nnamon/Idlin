@@ -556,12 +556,12 @@ export class MessageFeed implements Feed {
           this.wait({ who: a.name, rgb: look.cloak, what: "down", whatRgb: LABEL_INK }, false);
         } else if (a.down && a.winch && !prior?.winch) {
           this.wait(
-            { who: a.name, rgb: this.lookOf(a).cloak, what: "on the winch", whatRgb: LABEL_INK },
+            { who: a.name, rgb: this.lookOf(a).cloak, what: "winched", whatRgb: LABEL_INK },
             false,
           );
         } else if (prior?.down && !a.down && !prior.winch && !a.winch) {
           this.wait(
-            { who: a.name, rgb: this.lookOf(a).cloak, what: "back up", whatRgb: LABEL_INK },
+            { who: a.name, rgb: this.lookOf(a).cloak, what: "got up", whatRgb: LABEL_INK },
             false,
           );
         }

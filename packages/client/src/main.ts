@@ -319,6 +319,7 @@ async function main(): Promise<void> {
         // The counters cover the timed frames only, which are 60 a second.
         live.stats.mostMove = 0;
         live.stats.offScreen = 0;
+        live.stats.seatShifts = 0;
         live.stats.plateMs.length = 0;
         live.stats.takeMs.length = 0;
         for (let i = 0; i < frames; i++) {

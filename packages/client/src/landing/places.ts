@@ -621,12 +621,14 @@ function shrine(build: number): Built {
       ),
     );
   } else {
-    // Lucky: a cairn of stacked stones under a flat cap.
+    // Lucky: a cairn of flat stones, each set off the one under it, under a flat cap. The
+    // stones are slabs, wider than they are tall, so the stack doesn't read as three balls.
     [
-      [0, 0, 26, 120, 90, 60],
-      [6, -2, 86, 92, 72, 52],
-      [-4, 2, 138, 70, 56, 46],
-      [2, 0, 184, 52, 44, 40],
+      [0, 0, 26, 140, 104, 30],
+      [14, -4, 56, 112, 84, 26],
+      [-10, 4, 82, 96, 74, 26],
+      [10, -2, 108, 74, 60, 24],
+      [-4, 2, 132, 54, 46, 22],
     ].forEach(([x, y, z, w, d, h], i) => {
       parts.push(
         part(
@@ -639,17 +641,17 @@ function shrine(build: number): Built {
             h as number,
             71 + i,
             [
-              [0, 0.9],
-              [0.5, 1],
-              [1, 0.7],
+              [0, 0.96],
+              [0.6, 1],
+              [1, 0.86],
             ],
             7,
-            0.1,
+            0.12,
           ),
         ),
       );
     });
-    parts.push(part("shrine-cap", BRASS, box([2, 0, 224], 30, 30, 10)));
+    parts.push(part("shrine-cap", BRASS, box([-2, 2, 154], 26, 26, 8)));
   }
   return { parts };
 }

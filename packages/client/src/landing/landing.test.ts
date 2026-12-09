@@ -25,12 +25,16 @@ import {
   GROUND_LAYERS,
   gridOf,
   longestStraight,
+  MOST_EXITS,
+  pathTiles,
   planGround,
   type Ring,
   smooth,
   TERRAIN_DRAWN,
   trails,
   WASHES,
+  yardDistance,
+  yardStrands,
 } from "./ground.ts";
 import {
   BUILDS,
@@ -327,6 +331,31 @@ describe("the landing set", () => {
       const grid = gridOf(landing);
       for (const t of trails(landing, grid))
         expect(longestStraight(t, 0.3), `${input.biome} ${input.size}`).toBeLessThanOrEqual(10);
+    }
+  });
+
+  it("lets at most five paths leave the yard, on every landing", () => {
+    for (const { input, landing } of LANDINGS) {
+      const grid = gridOf(landing);
+      const far = yardDistance(landing, grid);
+      // The tiles the drawn paths cover, then the strands among them that leave the yard.
+      const drawn = pathTiles(trails(landing, grid), grid.w, grid.h);
+      const leaving = yardStrands((x, y) => drawn.has(y * grid.w + x), far, grid.w, grid.h);
+      expect(leaving.length, `${input.biome} ${input.size}`).toBeLessThanOrEqual(MOST_EXITS);
+    }
+  });
+
+  it("keeps every path off woods, water and ridges, on every landing", () => {
+    for (const { input, landing } of LANDINGS) {
+      const grid = gridOf(landing);
+      for (const t of trails(landing, grid))
+        for (const [x, y] of t) {
+          const terrain = grid.at[Math.floor(y) * grid.w + Math.floor(x)] as string;
+          expect(
+            ["tree", "dark_tree", "water", "rock"],
+            `${input.biome} ${input.size} at ${x},${y}`,
+          ).not.toContain(terrain);
+        }
     }
   });
 

@@ -582,6 +582,11 @@ function groups(mask: Uint8Array, w: number, h: number): number[][] {
 
 /** A rock group smaller than this is boulders, not a ridge. */
 const RIDGE_LEAST = 7;
+/**
+ * The rock builds that sit low (three small stones, the low slab, the boulder); the split
+ * boulder and the crag stand tall and pointed.
+ */
+export const LOW_ROCKS: readonly number[] = [4, 2, 0];
 
 export interface GroundPlan {
   readonly grid: Grid;
@@ -610,12 +615,37 @@ export function planGround(landing: Landing): GroundPlan {
   for (const g of groups(rockMask, w, h)) {
     if (g.length >= RIDGE_LEAST) {
       ridges.push(g);
-      // Boulders along the crest: thicker on the outline, a few on top.
-      for (const i of g) {
+      // Three to six rocks at the crest's high points (art.md, section 8), spread along it:
+      // the first on the tile with the lowest hash, each next on the tile furthest from those
+      // already standing.
+      const on = g.filter((i) => inside[i]);
+      const want = Math.max(3, Math.min(6, Math.round(on.length / 10)));
+      const stood: number[] = [];
+      const hashOf = (i: number): number => tileHash(i % w, Math.floor(i / w), 3);
+      let first = on[0];
+      for (const i of on) if (first === undefined || hashOf(i) < hashOf(first)) first = i;
+      if (first !== undefined) stood.push(first);
+      while (stood.length < Math.min(want, on.length)) {
+        let far = -1;
+        let pick = -1;
+        for (const i of on) {
+          let near = Number.POSITIVE_INFINITY;
+          for (const s of stood)
+            near = Math.min(
+              near,
+              Math.hypot((i % w) - (s % w), Math.floor(i / w) - Math.floor(s / w)),
+            );
+          if (near > far) {
+            far = near;
+            pick = i;
+          }
+        }
+        if (pick < 0 || far < 2) break;
+        stood.push(pick);
+      }
+      for (const i of stood) {
         const gx = i % w;
         const gy = Math.floor(i / w);
-        const edge = !is(gx, gy - 1, "rock") || !is(gx, gy + 1, "rock");
-        if (!inside[i] || tileHash(gx, gy, 3) > (edge ? 0.22 : 0.05)) continue;
         scenery.push({
           kind: "rock",
           build: Math.floor(tileHash(gx, gy, 4) * 5),
@@ -624,16 +654,18 @@ export function planGround(landing: Landing): GroundPlan {
         });
       }
     } else {
-      for (const i of g) {
+      // A few boulders, low builds only: the tall ones belong to the ridges' high points.
+      g.forEach((i, k) => {
         const gx = i % w;
         const gy = Math.floor(i / w);
+        if (k > 0 && tileHash(gx, gy, 6) > 0.4) return;
         scenery.push({
           kind: "rock",
-          build: [0, 1, 3][Math.floor(tileHash(gx, gy, 5) * 3)] as number,
+          build: LOW_ROCKS[Math.floor(tileHash(gx, gy, 5) * LOW_ROCKS.length)] as number,
           x: gx - PAD + 0.5,
           y: gy - PAD + 0.62,
         });
-      }
+      });
     }
   }
   for (let gy = 0; gy < h; gy++) {
@@ -679,8 +711,8 @@ export function planGround(landing: Landing): GroundPlan {
               y: y + 0.3 + k * 0.4 + (tileHash(gx, gy, 18 + k) - 0.5) * 0.2,
             });
         }
-      } else if (t === "grass" && hsh < 0.006) {
-        scenery.push({ kind: "rock", build: 4, x: x + 0.5, y: y + 0.6 });
+      } else if (t === "grass" && hsh < 0.004) {
+        scenery.push({ kind: "rock", build: LOW_ROCKS[0] as number, x: x + 0.5, y: y + 0.6 });
       }
     }
   }
@@ -727,7 +759,7 @@ export function trails(landing: Landing, grid: Grid): [number, number][][] {
         const gy = c.y + PAD + dy;
         if (gx >= 0 && gy >= 0 && gx < w && gy < h) floor[gy * w + gx] = 1;
       }
-  const on = (gx: number, gy: number): boolean =>
+  const worn = (gx: number, gy: number): boolean =>
     gx >= 0 &&
     gy >= 0 &&
     gx < w &&
@@ -735,6 +767,23 @@ export function trails(landing: Landing, grid: Grid): [number, number][][] {
     at[gy * w + gx] === "path" &&
     !floor[gy * w + gx] &&
     grid.inside[gy * w + gx] === 1;
+  const mass = (x: number, y: number): boolean => {
+    const gx = Math.floor(x);
+    const gy = Math.floor(y);
+    return gx >= 0 && gy >= 0 && gx < w && gy < h && MASS_TILES.has(at[gy * w + gx] as string);
+  };
+  /** Whether a path of its width centred on (x, y) keeps off every mass. */
+  const clear = (x: number, y: number): boolean => {
+    const r = TRAIL_WIDE / 2;
+    return !mass(x, y) && !mass(x + r, y) && !mass(x - r, y) && !mass(x, y + r) && !mass(x, y - r);
+  };
+  // At most five paths leave the yard (art.md, section 8). A path leaving it is a strand of worn
+  // tiles in the band from the strip out to YARD_FORK tiles past it. The five strands that lead
+  // to the most worn ground keep their way in; the others are dropped from the band, and what
+  // lay beyond each forks off the nearest kept path instead, out past the band.
+  const far = yardDistance(landing, grid);
+  const dropped = strandsPastFive(worn, far, w, h);
+  const on = (gx: number, gy: number): boolean => worn(gx, gy) && !dropped.has(gy * w + gx);
   const ways = (i: number): number[] => {
     const gx = i % w;
     const gy = Math.floor(i / w);
@@ -778,12 +827,55 @@ export function trails(landing: Landing, grid: Grid): [number, number][][] {
     if (!on(i % w, Math.floor(i / w))) continue;
     for (const n of ways(i)) if (!walked.has(key(i, n))) runs.push(follow(i, n));
   }
+  // Each worn tile just past a dropped strand forks off the nearest kept path out past the band,
+  // if one is close (a fork is short, under the ten tiles a path may run straight) and the way
+  // to it keeps off the masses.
+  const past = YARD_EDGE + YARD_FORK;
+  const reached = new Uint8Array(w * h);
+  const queue: number[] = [];
+  for (let i = 0; i < w * h; i++)
+    if ((far[i] as number) <= YARD_EDGE + 1 && on(i % w, Math.floor(i / w))) {
+      reached[i] = 1;
+      queue.push(i);
+    }
+  for (let head = 0; head < queue.length; head++)
+    for (const n of ways(queue[head] as number))
+      if (!reached[n]) {
+        reached[n] = 1;
+        queue.push(n);
+      }
+  const keptOut: number[] = [];
+  for (let i = 0; i < w * h; i++) if (reached[i] && (far[i] as number) >= past) keptOut.push(i);
+  for (const s of dropped) {
+    if ((far[s] as number) !== past) continue;
+    for (const n of [s - 1, s + 1, s - w, s + w]) {
+      if ((far[n] as number) !== past + 1 || !on(n % w, Math.floor(n / w))) continue;
+      let best = -1;
+      let d = 9;
+      for (const t of keptOut) {
+        const e = Math.hypot((t % w) - (n % w), Math.floor(t / w) - Math.floor(n / w));
+        if (e >= d || e < 2) continue;
+        let ok = true;
+        for (let q = 0.5; q < e && ok; q += 0.5) {
+          const f = q / e;
+          const x = (n % w) + ((t % w) - (n % w)) * f + 0.5;
+          const y = Math.floor(n / w) + (Math.floor(t / w) - Math.floor(n / w)) * f + 0.5;
+          if (!clear(x, y) || (far[Math.floor(y) * w + Math.floor(x)] as number) < past) ok = false;
+        }
+        if (ok) {
+          d = e;
+          best = t;
+        }
+      }
+      if (best >= 0) runs.push([best, n]);
+    }
+  }
   const out: [number, number][][] = [];
   for (const run of runs) {
     const pts: [number, number][] = run.map((i) => [(i % w) + 0.5, Math.floor(i / w) + 0.5]);
     if (pts.length < 2) continue;
     // The corners that matter: a staircase becomes the slope it climbs.
-    const kept = simplify(pts, 0.9);
+    const kept = simplify(pts, 0.9, mass);
     // Even steps along it, each pushed off the line by a meander of two waves along its length
     // (their phases by where the run starts), held at the two ends so runs still meet at their
     // forks.
@@ -803,12 +895,168 @@ export function trails(landing: Landing, grid: Grid): [number, number][][] {
       const wave =
         Math.sin((k * Math.PI * 2) / MEANDER + p1) * 0.7 +
         Math.sin((k * Math.PI * 2) / (MEANDER * 0.43) + p2) * 0.3;
+      // Held back where the wander would take it into a wood, water or a ridge, so a path
+      // passes a mass only where the worn tiles do, at a gap; and bent the other way, away from
+      // the mass, before it is let run straight beside it.
       const push = wave * WANDER * hold;
-      return [x - (ty / len) * push, y + (tx / len) * push];
+      for (const f of [1, -1, 0.5, -0.5, 0.25]) {
+        const px = x - (ty / len) * push * f;
+        const py = y + (tx / len) * push * f;
+        if (clear(px, py)) return [px, py];
+      }
+      return [x, y];
     });
     out.push(roundOpen(roundOpen(roundOpen(moved))));
   }
   return out;
+}
+
+/** The terrains a path keeps off but at a gap: woods, water and ridges. */
+const MASS_TILES = new Set(["tree", "dark_tree", "water", "rock"]);
+/** The most paths that leave the yard; the others fork off this many tiles out or more. */
+export const MOST_EXITS = 5;
+export const YARD_FORK = 8;
+/** How far out from the strip a strand of path runs before it counts as leaving the yard. */
+const LEAVES = 3;
+/** Tiles past the yard a path has to run to count as leaving it: the strip round it. */
+export const YARD_EDGE = 2;
+
+/**
+ * The paths that leave the yard. Each is a strand: a group of worn tiles, joined four ways, in
+ * the band from the strip's edge (YARD_EDGE + 1 steps from the yard) out to YARD_EDGE +
+ * YARD_FORK, that reaches the strip's edge and runs LEAVES tiles or more out from it. Ranked by
+ * how much worn ground lies past the band through them, then by their own size.
+ */
+export function yardStrands(
+  worn: (gx: number, gy: number) => boolean,
+  far: Int32Array,
+  w: number,
+  h: number,
+): { tiles: number[]; beyond: number }[] {
+  const lo = YARD_EDGE + 1;
+  const hi = YARD_EDGE + YARD_FORK;
+  const isWorn = (i: number): boolean => worn(i % w, Math.floor(i / w));
+  const next = (i: number): number[] => {
+    const x = i % w;
+    const out: number[] = [];
+    if (x > 0) out.push(i - 1);
+    if (x < w - 1) out.push(i + 1);
+    if (i >= w) out.push(i - w);
+    if (i < w * (h - 1)) out.push(i + w);
+    return out;
+  };
+  const inBand = (i: number): boolean =>
+    (far[i] as number) >= lo && (far[i] as number) <= hi && isWorn(i);
+  const seen = new Uint8Array(w * h);
+  const strands: { tiles: number[]; beyond: number }[] = [];
+  for (let i = 0; i < w * h; i++) {
+    if (seen[i] || !inBand(i)) continue;
+    const tiles = [i];
+    seen[i] = 1;
+    for (let k = 0; k < tiles.length; k++)
+      for (const n of next(tiles[k] as number))
+        if (!seen[n] && inBand(n)) {
+          seen[n] = 1;
+          tiles.push(n);
+        }
+    // It touches the strip and runs out from it; a lane in the strip that only brushes the band
+    // is not a path leaving.
+    if (!tiles.some((t) => (far[t] as number) === lo)) continue;
+    if (!tiles.some((t) => (far[t] as number) >= lo + LEAVES)) continue;
+    // The worn ground past the band that this strand leads to.
+    const out = new Set<number>();
+    const queue = tiles.filter((t) => (far[t] as number) === hi);
+    for (let k = 0; k < queue.length; k++)
+      for (const n of next(queue[k] as number))
+        if ((far[n] as number) > hi && isWorn(n) && !out.has(n)) {
+          out.add(n);
+          queue.push(n);
+        }
+    strands.push({ tiles, beyond: out.size });
+  }
+  strands.sort(
+    (a, b) =>
+      b.beyond - a.beyond ||
+      b.tiles.length - a.tiles.length ||
+      (a.tiles[0] as number) - (b.tiles[0] as number),
+  );
+  return strands;
+}
+
+/**
+ * The padded tiles drawn paths cover, at their width: every tile a line crosses and those next
+ * to it, so a path that wavers across a tile edge still covers one band of tiles.
+ */
+export function pathTiles(lines: readonly [number, number][][], w: number, h: number): Set<number> {
+  const out = new Set<number>();
+  for (const t of lines)
+    for (let k = 1; k < t.length; k++) {
+      const [ax, ay] = t[k - 1] as [number, number];
+      const [bx, by] = t[k] as [number, number];
+      const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / 0.25));
+      for (let q = 0; q <= n; q++) {
+        const x = Math.floor(ax + ((bx - ax) * q) / n);
+        const y = Math.floor(ay + ((by - ay) * q) / n);
+        for (let dy = -1; dy <= 1; dy++)
+          for (let dx = -1; dx <= 1; dx++)
+            if (x + dx >= 0 && y + dy >= 0 && x + dx < w && y + dy < h)
+              out.add((y + dy) * w + x + dx);
+      }
+    }
+  return out;
+}
+
+/** The worn tiles to leave undrawn so that at most MOST_EXITS paths leave the yard. */
+export function strandsPastFive(
+  worn: (gx: number, gy: number) => boolean,
+  far: Int32Array,
+  w: number,
+  h: number,
+): Set<number> {
+  return new Set(
+    yardStrands(worn, far, w, h)
+      .slice(MOST_EXITS)
+      .flatMap((s) => s.tiles),
+  );
+}
+
+/**
+ * How far each padded tile is from the yard, the city's district, in steps (4 ways): 0 in it.
+ * Tiles nothing walks to are as far as the grid is wide.
+ */
+export function yardDistance(landing: Landing, grid: Grid): Int32Array {
+  const { w, h } = grid;
+  const far = new Int32Array(w * h).fill(w + h);
+  const c = landing.city;
+  const yard = landing.districtAt[(c.y + (c.height >> 1)) * landing.width + c.x + (c.width >> 1)];
+  const queue: number[] = [];
+  for (let y = 0; y < landing.height; y++)
+    for (let x = 0; x < landing.width; x++)
+      if (landing.districtAt[y * landing.width + x] === yard) {
+        const i = (y + PAD) * w + x + PAD;
+        far[i] = 0;
+        queue.push(i);
+      }
+  for (let head = 0; head < queue.length; head++) {
+    const i = queue[head] as number;
+    const x = i % w;
+    const y = Math.floor(i / w);
+    for (const [dx, dy] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ] as const) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+      const j = ny * w + nx;
+      if ((far[j] as number) <= (far[i] as number) + 1) continue;
+      far[j] = (far[i] as number) + 1;
+      queue.push(j);
+    }
+  }
+  return far;
 }
 
 /** A cache's floor: a round patch of worn ground, in padded tiles (centre and radius). */
@@ -816,8 +1064,16 @@ export function floors(landing: Landing): [number, number, number][] {
   return landing.caches.map((c) => [c.x + PAD + 0.5, c.y + PAD + 0.5, 2.3]);
 }
 
-/** Douglas-Peucker: the points of a line that keep it within `eps` tiles. */
-function simplify(pts: readonly [number, number][], eps: number): [number, number][] {
+/**
+ * Douglas-Peucker: the points of a line that keep it within `eps` tiles, and keep each straight
+ * stretch off anything `blocked` says it may not cross (a path's short cut across a wood's
+ * corner).
+ */
+function simplify(
+  pts: readonly [number, number][],
+  eps: number,
+  blocked: (x: number, y: number) => boolean = () => false,
+): [number, number][] {
   if (pts.length <= 2) return [...pts];
   const a = pts[0] as [number, number];
   const b = pts[pts.length - 1] as [number, number];
@@ -837,9 +1093,12 @@ function simplify(pts: readonly [number, number][], eps: number): [number, numbe
       worst = i;
     }
   }
-  if (far <= eps || worst < 0) return [a, b];
-  const left = simplify(pts.slice(0, worst + 1), eps);
-  const right = simplify(pts.slice(worst), eps);
+  let crosses = false;
+  for (let q = 0.25; q < len && !crosses; q += 0.25)
+    crosses = blocked(a[0] + (dx * q) / len, a[1] + (dy * q) / len);
+  if (worst < 0 || (far <= eps && !crosses)) return [a, b];
+  const left = simplify(pts.slice(0, worst + 1), eps, blocked);
+  const right = simplify(pts.slice(worst), eps, blocked);
   return [...left.slice(0, -1), ...right];
 }
 

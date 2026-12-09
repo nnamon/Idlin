@@ -14,7 +14,7 @@ import type { Facing, Pose } from "../citizen/pose.ts";
 import type { Family, Facing as MFacing, Pose as MPose } from "../lookdev/c-monster.ts";
 import { Group, type Page, type Region } from "./batch.ts";
 import { bakeDrawing, type Drawing, type Works } from "./draw.ts";
-import { bakeMonster } from "./page.ts";
+import { bakeMonster, type Ink } from "./page.ts";
 
 /** A bitmap in a page with its ground anchor and the anchors a citizen frame has. */
 export interface Sprite {
@@ -139,11 +139,11 @@ export class Frames {
   }
 
   /** A monster frame for a citizen `px` tall. */
-  monster(family: Family, pose: MPose, facing: MFacing, px: number): Sprite {
-    const key = `m/${family}/${pose}/${facing}/${px}`;
+  monster(family: Family, pose: MPose, facing: MFacing, px: number, ink: Ink = "awake"): Sprite {
+    const key = `m/${family}/${pose}/${facing}/${px}/${ink}`;
     const hit = this.live(key);
     if (hit) return hit;
-    const b = bakeMonster(family, pose, facing, px);
+    const b = bakeMonster(family, pose, facing, px, ink);
     return this.put(key, this.things, b.canvas, {
       ax: b.ax,
       ay: b.ay,

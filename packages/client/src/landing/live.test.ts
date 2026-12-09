@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { frameOf, loadOf } from "../citizen/figure.ts";
 import type { Look } from "../citizen/look.ts";
+import { EYE, GILL_REDS, OUTLINE } from "../lookdev/c-monster.ts";
 import { Group, type Page } from "./batch.ts";
 import { CLOSE, fit, follow, LEAST_TILE, MARGIN, STEP, viewOf } from "./camera.ts";
 import { FAR_SEATS, Footholds, SEATS } from "./footholds.ts";
-import { type Box, headOf, layPlates, type Named, PLATE_H, type Plate } from "./plates.ts";
+import { restDrawing } from "./live.ts";
+import { inked } from "./page.ts";
+import { type Box, crosses, headOf, layPlates, type Named, PLATE_H, type Plate } from "./plates.ts";
 import { type CitizenTick, citizenPose, facingOf, type MonsterTick, monsterPose } from "./poses.ts";
 import { toScreen } from "./project.ts";
 
@@ -297,7 +300,7 @@ describe("name plates", () => {
     a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
   it("never covers another plate or any head, crowded or spread out", () => {
-    for (const seed of [1, 2, 3, 4, 5, 6]) {
+    for (const seed of [1, 2, 3, 4, 5, 6, 7, 9]) {
       const r = rand(seed);
       // Every other sweep is crowded into a quarter of the frame, so columns get laid.
       const room = seed % 2 ? [1700, 900] : [500, 300];
@@ -319,9 +322,29 @@ describe("name plates", () => {
           for (let j = i + 1; j < boxes.length; j++)
             expect(overlaps(b, boxes[j] as Box), `plates ${i} and ${j}`).toBe(false);
         });
+        // Spread out, no leader runs through another plate. Crowded into a quarter of the
+        // frame, a column may have no way past, and then it's laid anyway.
+        plates.forEach((p, i) => {
+          if (!p.leader || seed % 2 === 0) return;
+          const n = named[p.id] as Named;
+          const [ax, ay, bx, by] = p.leader;
+          const s = [n.x + ax, n.y + ay, n.x + bx, n.y + by] as const;
+          boxes.forEach((b, j) => {
+            if (j !== i) expect(crosses(s, b), `leader ${p.id} through a plate`).toBe(false);
+          });
+        });
         held = new Map(plates.map((p) => [p.id, p]));
       }
     }
+  });
+
+  it("tells a leader through a plate from one that passes it or ends on its edge", () => {
+    const b: Box = [100, 100, 200, 124];
+    expect(crosses([50, 112, 250, 112], b)).toBe(true);
+    expect(crosses([150, 50, 150, 150], b)).toBe(true);
+    expect(crosses([50, 90, 250, 90], b)).toBe(false);
+    expect(crosses([200, 112, 260, 140], b)).toBe(false);
+    expect(crosses([40, 40, 90, 160], b)).toBe(false);
   });
 
   it("brings a plate back beside its owner once the owner leaves a column", () => {
@@ -494,3 +517,35 @@ describe("atlas page groups", () => {
     }
   });
 });
+
+describe("monsters at rest", () => {
+  it("gives every member of a pack of up to eight its own lying drawing", () => {
+    for (let pack = 1; pack <= 200; pack++) {
+      const seen = new Set<string>();
+      for (let i = 0; i < 8; i++) seen.add(restDrawing(pack, i, 1000 + i).join("/"));
+      expect(seen.size).toBe(8);
+    }
+  });
+
+  it("lays packs out in orders of their own", () => {
+    const firsts = new Set<string>();
+    for (let pack = 1; pack <= 40; pack++) firsts.add(restDrawing(pack, 0, 1).join("/"));
+    expect(firsts.size).toBeGreaterThan(4);
+  });
+});
+
+describe("the horde's ink", () => {
+  it("draws the horde in spot black: no red, paper eyes, no shadow", () => {
+    expect(inked(OUTLINE, 1, "outline", "awake")).toEqual({ rgb: OUTLINE, alpha: 1 });
+    for (const red of GILL_REDS) {
+      const r = (inked(red, 1, "", "horde") as { rgb: number }).rgb;
+      expect(luma(r)).toBeLessThan(70);
+    }
+    expect(inked(EYE, 1, "", "horde")?.rgb).toBe(0xefe3c6);
+    expect(inked(OUTLINE, 0.4, "shadow", "horde")).toBeNull();
+  });
+});
+
+function luma(c: number): number {
+  return 0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255);
+}

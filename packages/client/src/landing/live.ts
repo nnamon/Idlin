@@ -53,6 +53,7 @@ import { type Facing, facingsOf, type Pose } from "../citizen/pose.ts";
 import {
   type Family,
   familyOf,
+  hasFrame,
   type Facing as MFacing,
   monsterFrame,
   standingHeight,
@@ -62,7 +63,7 @@ import { wantWake } from "../lookdev/message.ts";
 import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
-import { BLACK, bodiesAt, heldAt } from "./black.ts";
+import { BLACK, type Horde, heldAt, hordeDepth, hordeMarks } from "./black.ts";
 import { type Aim, fit, follow, type Keep, viewOf } from "./camera.ts";
 import { cityParts, craneHook, DECK_Z } from "./city.ts";
 import { heapOf, jitterOf, type Placed, spreadDeck } from "./crowds.ts";
@@ -100,7 +101,7 @@ import {
   nearestDiagonal,
   nearestGrid,
 } from "./poses.ts";
-import { DEPTH, SHEAR, toScreen, type View } from "./project.ts";
+import { DEPTH, SHEAR, toScreen, toTile, type View } from "./project.ts";
 import { standKey } from "./scene.ts";
 
 export const W = 1920;
@@ -154,6 +155,8 @@ type Rgb = readonly [number, number, number, number];
 const BLACK_RGBA: Rgb = rgba(BLACK);
 const INK_RGBA: Rgb = rgba(INK);
 const ROPE_RGBA: Rgb = rgba("#5e4a37");
+/** The horde's eyes and teeth in the black: paper (art.md, section 3). */
+const PAPER_EYE = "#efe3c6";
 
 /** What is remembered of an actor from tick to tick, by its id. */
 interface Memory {
@@ -264,6 +267,8 @@ export interface LiveStats {
   atlasBytes: number;
   /** The largest move of a figure from one frame to the next, in tiles, outside relocations. */
   mostMove: number;
+  /** Figures that kept their tile from one tick to the next but were given another seat in it. */
+  seatShifts: number;
 }
 
 /** The landing a world stands on, made once. */
@@ -342,7 +347,8 @@ export class LiveLanding {
   private namedSince = 0;
   private black: { tick: number; count: number; rings: Float32Array[]; held: Uint8Array } | null =
     null;
-  private horde: { tick: number; tile: number; list: ReturnType<typeof bodiesAt> } | null = null;
+  private horde: { key: string; marks: Horde } | null = null;
+  private depth: { count: number; d: Float32Array } | null = null;
   /** This tick's events by actor id. */
   private struck = new Set<number>();
   private strikes = new Map<number, number>();
@@ -358,6 +364,7 @@ export class LiveLanding {
     bakeMs: 0,
     atlasBytes: 0,
     mostMove: 0,
+    seatShifts: 0,
   };
 
   constructor(host: HTMLElement, renderer: string | null, lettering = true) {
@@ -478,6 +485,7 @@ export class LiveLanding {
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const prevById = new Map((prev?.actors ?? []).map((a) => [a.id, a]));
     this.orders.clear();
+    this.members.clear();
     const out = world.actors.filter((a) => a.kind === ADVENTURER && a.hp > 0 && !a.down);
     const packs = new Map((world.plate?.packs ?? []).map((p) => [p.id, p]));
 
@@ -573,9 +581,11 @@ export class LiveLanding {
       const citizen = a.kind === ADVENTURER;
       const fam = citizen ? null : familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
       // Big bodies take the middle seat; a fodder and a citizen take what's free.
-      this.holds.seat(a.id, lx, ly, far && citizen);
+      const sat = this.holds.at(a.id);
+      const seat = this.holds.seat(a.id, lx, ly, far && citizen);
       // The step: a new one starts when the countdown goes up or the tile changes.
       const was = prevById.get(a.id);
+      if (sat && was && was.x === a.x && was.y === a.y && sat !== seat) this.stats.seatShifts++;
       if (a.moveTicksLeft > 0) {
         if (!was || a.moveTicksLeft > was.moveTicksLeft || a.x !== was.x || a.y !== was.y) {
           m.stepAt = tick;
@@ -801,11 +811,14 @@ export class LiveLanding {
       m.pose = chosen.pose;
       m.row = chosen.row;
     }
-    // At rest, each lies its own way, so no two of a pack are one drawing at one offset.
-    if (m.wake === 0 && a.moveTicksLeft === 0 && a.windup === 0 && !this.struck.has(a.id))
-      m.facing = (["NE", "SE", "SW", "NW"] as const)[
-        Math.floor(tileHash(a.id, 3, 977) * 4)
-      ] as Facing;
+    // At rest, each of a pack lies its own way: a different one of the eight lying drawings
+    // (two poses in four facings) for each, by its place in the pack, so no two of a pack are
+    // one drawing at one offset (art.md, section 6).
+    if (m.wake === 0 && a.moveTicksLeft === 0 && a.windup === 0 && !this.struck.has(a.id)) {
+      const [pose, facing] = restDrawing(a.pack, this.restIndex(a, world), a.id);
+      m.facing = facing;
+      if (m.pose === "rest" || m.pose === "rest-low") m.pose = pose;
+    }
     // An awake monster that stands looks at the nearest citizen it sees.
     if (m.wake > 0 && a.moveTicksLeft === 0 && a.windup === 0 && !this.strikes.has(a.id)) {
       let best: Actor | null = null;
@@ -971,6 +984,23 @@ export class LiveLanding {
     }
     if (this.numbers.length > MOST_NUMBERS)
       this.numbers.splice(0, this.numbers.length - MOST_NUMBERS);
+  }
+
+  /** Each pack's members by id, for the lying drawings; worked out once a pack a tick. */
+  private members = new Map<number, number[]>();
+
+  /** A monster's place among its pack's members, by id. */
+  private restIndex(a: Actor, world: World): number {
+    if (a.pack <= 0) return 0;
+    let ids = this.members.get(a.pack);
+    if (!ids) {
+      ids = world.actors
+        .filter((b) => b.pack === a.pack)
+        .map((b) => b.id)
+        .sort((p, q) => p - q);
+      this.members.set(a.pack, ids);
+    }
+    return Math.max(0, ids.indexOf(a.id));
   }
 
   /** Each pack's wake order this tick, by monster id; worked out once a pack a tick. */
@@ -1372,6 +1402,11 @@ export class LiveLanding {
         "contact",
       ] as const)
         for (const facing of facingsFor(fam, pose)) this.frames.monster(fam, pose, facing, PX);
+    for (const fam of ["fodder", "hunter", "brute"] as const)
+      for (const pose of ["stand", "stalk", "walk0", "walk1", "walk2", "walk3"] as const)
+        if (hasFrame(fam, pose, "N"))
+          for (const facing of facingsFor(fam, pose))
+            this.frames.monster(fam, pose, facing, PX, "horde");
     for (const a of world.actors)
       if (a.kind === ADVENTURER)
         for (const f of ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const)
@@ -1693,6 +1728,15 @@ export class LiveLanding {
       });
       p.rings([frame, ...screen], BLACK_RGBA);
     }
+    // The horde through it: eyes deep in the black, flat on it; the bodies stand with the rest.
+    const horde = held ? this.hordeAt(ct, held, v) : null;
+    if (horde)
+      for (const e of horde.eyes) {
+        const [sx, sy] = toScreen(v, e.x, e.y);
+        if (sx < -30 || sx > W + 30 || sy < -20 || sy > H + 20) continue;
+        const sp = this.eyesSprite(e.pairs, e.variant);
+        p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
+      }
 
     // Trees and rocks stand on the ground, thinned as the camera widens; the country's trees,
     // thinner and a value darker, until the black takes the country at the sighting.
@@ -1800,11 +1844,11 @@ export class LiveLanding {
       const sp = frames.drawing(markerDrawing(kind, PX, name));
       items.push({ key: sy, order: 5, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
     }
-    if (held) {
-      for (const b of this.hordeAt(ct, held, v.tile)) {
+    if (horde) {
+      for (const b of horde.bodies) {
         const [sx, sy] = toScreen(v, b.x, b.y);
         if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 80) continue;
-        const sp = frames.monster(b.family, b.pose, b.facing, PX);
+        const sp = frames.monster(b.family, b.pose, b.facing, PX, "horde");
         items.push({ key: sy, order: 10, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
       }
     }
@@ -1956,26 +2000,68 @@ export class LiveLanding {
     return held;
   }
 
-  /** The horde along the black, spaced so no two bodies overlap by more than a third. */
-  private hordeAt(ct: number, held: Uint8Array, tile: number): ReturnType<typeof bodiesAt> {
+  /**
+   * The horde through the black this tick (black.ts, `hordeMarks`), for the landing tiles the
+   * frame shows, worked out again when the tick, the camera's scale or the part of the map in
+   * frame changes.
+   */
+  private hordeAt(ct: number, held: Uint8Array, v: View): Horde {
     const stand = this.stand as Stand;
-    const t = Math.round(tile);
-    if (this.horde && this.horde.tick === ct && this.horde.tile === t) return this.horde.list;
-    const spacing = Math.max(1, Math.round((PX * 1.2) / tile));
-    const all = bodiesAt(stand.landing, stand.plan.grid, held, ct, spacing);
-    const kept: typeof all = [];
-    const wide = (fam: Family): number => (fam === "fodder" ? 22 : fam === "hunter" ? 40 : 60);
-    for (const b of all) {
-      const [bx, by] = [b.x * tile - SHEAR * b.y * tile, DEPTH * b.y * tile];
-      const ok = kept.every((k) => {
-        const [kx, ky] = [k.x * tile - SHEAR * k.y * tile, DEPTH * k.y * tile];
-        const need = (Math.max(wide(b.family), wide(k.family)) * 2) / 3;
-        return Math.abs(bx - kx) >= need || Math.abs(by - ky) >= need * 0.45;
-      });
-      if (ok) kept.push(b);
-    }
-    this.horde = { tick: ct, tile: t, list: kept };
-    return kept;
+    const t = Math.round(v.tile);
+    // The tiles in frame, snapped out to a step so a slow pan doesn't lay the horde each frame.
+    const corners = [toTile(v, 0, 0), toTile(v, W, 0), toTile(v, 0, H), toTile(v, W, H)];
+    const step = 16;
+    const snap = (n: number, up: boolean): number =>
+      (up ? Math.ceil(n / step) : Math.floor(n / step)) * step;
+    const x0 = snap(Math.min(...corners.map((c) => c[0])) - 2, false);
+    const x1 = snap(Math.max(...corners.map((c) => c[0])) + 2, true);
+    const y0 = snap(Math.min(...corners.map((c) => c[1])) - 2, false);
+    const y1 = snap(Math.max(...corners.map((c) => c[1])) + 4, true);
+    const key = `${ct}/${t}/${x0}/${y0}/${x1}/${y1}`;
+    if (this.horde && this.horde.key === key) return this.horde.marks;
+    const count = this.black?.count ?? -1;
+    if (!this.depth || this.depth.count !== count)
+      this.depth = { count, d: hordeDepth(stand.plan.grid, held) };
+    const marks = hordeMarks(
+      stand.landing,
+      stand.plan.grid,
+      held,
+      this.depth.d,
+      ct,
+      t,
+      x0,
+      y0,
+      x1,
+      y1,
+    );
+    this.horde = { key, marks };
+    return marks;
+  }
+
+  /** A cluster of eyes in the black: pairs of paper dots, unevenly spaced, a few with teeth. */
+  private eyesSprite(pairs: number, variant: number): Sprite {
+    return this.frames.painted(`eyes/${pairs}/${variant}`, false, () => {
+      const wide = 44;
+      const deep = 26;
+      const canvas = document.createElement("canvas");
+      canvas.width = wide;
+      canvas.height = deep;
+      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+      g.fillStyle = PAPER_EYE;
+      for (let k = 0; k < pairs; k++) {
+        // Bunched toward the middle and uneven: a square root spread over a jittered angle.
+        const a = tileHash(pairs, k, 700 + variant) * Math.PI * 2;
+        const r = Math.sqrt(tileHash(pairs, k, 710 + variant));
+        const x = Math.round(wide / 2 + Math.cos(a) * r * (wide / 2 - 5));
+        const y = Math.round(deep / 2 + Math.sin(a) * r * (deep / 2 - 3));
+        const gap = 3 + Math.floor(tileHash(pairs, k, 720 + variant) * 2);
+        g.fillRect(x - gap, y, 2, 2);
+        g.fillRect(x + 1, y, 2, 2);
+        if (tileHash(pairs, k, 730 + variant) < 0.25)
+          for (let tooth = 0; tooth < 3; tooth++) g.fillRect(x - 2 + tooth * 2, y + 4, 1, 2);
+      }
+      return { canvas, ax: wide / 2, ay: deep / 2 };
+    });
   }
 
   /**
@@ -2139,6 +2225,29 @@ export function available(pose: Pose, want: Facing): Facing {
     if (list.includes(ccw)) return ccw;
   }
   return list[0] as Facing;
+}
+
+/** The eight lying drawings at rest: two poses in four facings. */
+const REST_DRAWINGS: readonly (readonly ["rest" | "rest-low", Facing])[] = (
+  ["NE", "SE", "SW", "NW"] as const
+).flatMap((f) => [["rest", f] as const, ["rest-low", f] as const]);
+
+/**
+ * The lying drawing for the `index`th member of a pack, by id: the eight drawings in an order
+ * of the pack's own, so a pack of up to eight has no two alike and packs differ from each
+ * other. A monster in no pack takes one by its id.
+ */
+export function restDrawing(
+  pack: number,
+  index: number,
+  id: number,
+): ["rest" | "rest-low", Facing] {
+  const n = REST_DRAWINGS.length;
+  if (pack <= 0) return [...(REST_DRAWINGS[id % n] as ["rest" | "rest-low", Facing])];
+  // A stride coprime with eight walks all eight before repeating.
+  const start = Math.floor(tileHash(pack, 5, 978) * n);
+  const stride = [1, 3, 5, 7][Math.floor(tileHash(pack, 6, 979) * 4)] as number;
+  return [...(REST_DRAWINGS[(start + index * stride) % n] as ["rest" | "rest-low", Facing])];
 }
 
 function facingsFor(_family: Family, pose: string): readonly MFacing[] {

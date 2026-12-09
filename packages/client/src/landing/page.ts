@@ -6,10 +6,14 @@ import { bake } from "../citizen/atlas.ts";
 import type { Look } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import {
+  CLAW,
+  EYE,
   type Family,
+  HIDE,
   type Facing as MFacing,
   type Pose as MPose,
   monsterFrame,
+  TOOTH,
 } from "../lookdev/c-monster.ts";
 import { bakeDrawing, context2d, type Drawing } from "./draw.ts";
 import type { Sprite } from "./gl.ts";
@@ -121,14 +125,43 @@ export class Page {
   }
 }
 
-/** A monster frame painted into a bitmap once. */
+/**
+ * The ink a monster is drawn in: the sheet's own colours, or the horde's (art.md, section 3):
+ * spot black bodies with a paper line along their backs, paper eyes and teeth, and no red.
+ */
+export type Ink = "awake" | "horde";
+
+/** The paper of the horde's eyes and the line along its backs. */
+const PAPER = 0xefe3c6;
+/** The horde's black, a step lighter where the sheet is lit, so a body keeps a little form. */
+const HORDE_DARK = 0x2a2723;
+const HORDE_LIT = 0x3b3631;
+
+const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
+
+/** A paint's colour and strength in an ink, or null to leave it out. */
+export function inked(
+  rgb: number,
+  alpha: number,
+  tag: string,
+  ink: Ink,
+): { rgb: number; alpha: number } | null {
+  if (ink === "awake") return { rgb, alpha };
+  if (tag === "shadow") return null;
+  if (rgb === EYE || rgb === TOOTH) return { rgb: PAPER, alpha };
+  const lit = rgb === HIDE.light || rgb === HIDE.top || rgb === CLAW;
+  return { rgb: lit ? HORDE_LIT : HORDE_DARK, alpha };
+}
+
+/** A monster frame painted into a bitmap once, in an ink. */
 export function bakeMonster(
   family: Family,
   pose: MPose,
   facing: MFacing,
   px: number,
+  ink: Ink = "awake",
 ): { canvas: HTMLCanvasElement; ax: number; ay: number } {
-  const key = `${family}/${pose}/${facing}/${px}`;
+  const key = `${family}/${pose}/${facing}/${px}/${ink}`;
   const hit = monsters.get(key);
   if (hit) return hit;
   const f = monsterFrame(family, pose, facing, px);
@@ -141,18 +174,33 @@ export function bakeMonster(
   canvas.width = Math.ceil(x1 - x0) + pad * 2 + 1;
   canvas.height = Math.ceil(y1 - y0) + pad * 2 + 1;
   const g = context2d(canvas);
-  for (const p of f.paints) {
-    g.globalAlpha = p.alpha;
-    g.fillStyle = `#${p.rgb.toString(16).padStart(6, "0")}`;
+  const shape = (pts: readonly number[], dy: number): void => {
     g.beginPath();
-    for (let i = 0; i < p.pts.length; i += 2) {
-      const x = ax + (p.pts[i] as number);
-      const y = ay + (p.pts[i + 1] as number);
+    for (let i = 0; i < pts.length; i += 2) {
+      const x = ax + (pts[i] as number);
+      const y = ay + (pts[i + 1] as number) + dy;
       if (i === 0) g.moveTo(x, y);
       else g.lineTo(x, y);
     }
     g.closePath();
     g.fill();
+  };
+  for (const p of f.paints) {
+    if (ink === "horde" && p.tag === "outline") {
+      // The paper line along the back: the outline in paper, then in black a pixel and a half
+      // lower, so the paper shows only on the side toward the lantern above.
+      g.globalAlpha = 1;
+      g.fillStyle = hex(PAPER);
+      shape(p.pts, 0);
+      g.fillStyle = hex(HORDE_DARK);
+      shape(p.pts, 1.5);
+      continue;
+    }
+    const c = inked(p.rgb, p.alpha, p.tag, ink);
+    if (!c) continue;
+    g.globalAlpha = c.alpha;
+    g.fillStyle = hex(c.rgb);
+    shape(p.pts, 0);
   }
   g.globalAlpha = 1;
   const out = { canvas, ax, ay };
