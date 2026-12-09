@@ -61,6 +61,8 @@ export interface Frame {
   readonly parts: readonly Part2[];
   /** The blade's tip on screen, for the strike's contact frame. */
   readonly tip: readonly [number, number] | null;
+  /** Midway between the fists on screen, on the aid's kneel: where the hands meet the body. */
+  readonly hand: readonly [number, number] | null;
   /** The ground shadow under the feet: middle and radii. */
   readonly shadow: readonly [number, number, number, number];
   /** The skeleton in world coordinates, for the construction drawing and the tests. */
@@ -340,16 +342,24 @@ function hilt(guard: V, toward: V, width: V, id: string): Part3[] {
  * tones rather than by the light, so it is the same sword in every facing: the face toward the
  * viewer in the light tone, the bevel along its lower or right edge in the base, and a groove
  * down the first part of the face in the shade. The `small` blade, for the landing size, has
- * no groove and its tones one step down (see BLADE_SMALL).
+ * no groove and its tones one step down (see BLADE_SMALL). A blade lying flat on the ground is
+ * seen at a low angle, so it gets the narrow bevel too, or the bevel would show as wide as the face.
  */
-function bladeMesh(guard: V, toward: V, width: V, half: number, small: boolean): Mesh {
+function bladeMesh(
+  guard: V,
+  toward: V,
+  width: V,
+  half: number,
+  small: boolean,
+  lying = false,
+): Mesh {
   let thick = norm(cross3(toward, width));
   if (dot(thick, VIEW) < 0) thick = mul(thick, -1);
   // The edge on the lower or right side of the screen gets the base-tone bevel.
   const [sx, sy] = project(width);
   const low = sx + sy > 0 ? 1 : -1;
   // At landing size the bevel is a narrow strip, so the face keeps most of the width.
-  const bevel = small ? 0.86 : 0.62;
+  const bevel = small || lying ? 0.86 : 0.62;
   const ring = (s: number, k: number): V[] => {
     const c = add(guard, mul(toward, s));
     const w = half * k;
@@ -417,7 +427,14 @@ const cross3 = (a: V, b: V): V => [
   a[0] * b[1] - a[1] * b[0],
 ];
 
-function helmParts(head: Basis, look: Look): Part3[] {
+/**
+ * Whether the body lies on the ground. Cloth that hangs free (the cape's edge, the cowl's tail,
+ * the coif's peak) is drawn hanging from a standing body, so on a lying one it is laid on the
+ * ground or along the back instead of standing up off it.
+ */
+const isLying = (sk: Skeleton): boolean => sk.chest.z[2] < 0.5;
+
+function helmParts(head: Basis, look: Look, lying: boolean): Part3[] {
   const parts: Part3[] = [];
   /** The opening, `half` degrees each side of the front, with its warm plane left of middle. */
   const slot = (
@@ -569,11 +586,18 @@ function helmParts(head: Basis, look: Look): Part3[] {
         mesh: (() => {
           // One curve from the crown up over a point and down to the tip, 7.5 thick at the
           // crown and 3 at the tip.
-          const [b, q, t]: [V, V, V] = [
-            [3, -20, 46],
-            [3.5, -24, 92],
-            [-14, -52, 36],
-          ];
+          // Face down the tail lies back over the nape instead, toward the shoulders.
+          const [b, q, t]: [V, V, V] = lying
+            ? [
+                [3, -20, 46],
+                [3.5, -34, 18],
+                [-14, -40, -20],
+              ]
+            : [
+                [3, -20, 46],
+                [3.5, -24, 92],
+                [-14, -52, 36],
+              ];
           const path = Array.from({ length: 9 }, (_, i) => {
             const s = i / 8;
             const p = add(add(mul(b, (1 - s) ** 2), mul(q, 2 * s * (1 - s))), mul(t, s * s));
@@ -596,11 +620,13 @@ function helmParts(head: Basis, look: Look): Part3[] {
 function clothParts(sk: Skeleton, look: Look): Part3[] {
   const tones = DYE_TONES[look.dye];
   const { chest, pelvis } = sk;
+  const lying = isLying(sk);
   const knees = sk.legs.map((l) => local(pelvis, l.joint));
   const dyed = (id: string, mesh: Mesh, over: string[] = [], bias = 0): Part3 => ({
     id,
     tones,
-    mesh,
+    // Cloth that reaches the ground, on a body down or kneeling, lies on it.
+    mesh: { ...mesh, verts: mesh.verts.map((p): V => [p[0], p[1], Math.max(0.5, p[2])]) },
     sheet: true,
     dyed: true,
     over,
@@ -634,7 +660,8 @@ function clothParts(sk: Skeleton, look: Look): Part3[] {
           const outer = -(CAPE_EDGE_TOP + (CAPE_EDGE_HIP - CAPE_EDGE_TOP) * v);
           const x = inner + (outer - inner) * u;
           const z = 56 - (76 + 10 * u) * v;
-          return within(chest, [x, -4 - 28 * u - 4 * v, z]);
+          // Face down, the edge falls off the side to the ground rather than standing up.
+          return within(chest, [x, lying ? -4 + 16 * u - 4 * v : -4 - 28 * u - 4 * v, z]);
         },
         3,
         5,
@@ -643,8 +670,10 @@ function clothParts(sk: Skeleton, look: Look): Part3[] {
       const fork = (u: number): number => Math.max(0, 1 - Math.abs(u - 0.84) / 0.09) * 14;
       const back = sheet(
         (u, v) => {
-          const deg = 150 + 200 * u;
-          const top = 60 - 66 * u;
+          // Face down, it falls flat over the whole back from the shoulders and further round
+          // both sides, which face the viewer where the back itself is seen at a low angle.
+          const deg = lying ? 120 + 260 * u : 150 + 200 * u;
+          const top = lying ? 60 - 30 * u : 60 - 66 * u;
           const bottom = 20 - 72 * u + 20 * Math.sin(Math.PI * u) + fork(u);
           const z = top + (bottom - top) * v;
           const levels = z < -4 ? HIPS : RIB;
@@ -703,7 +732,14 @@ function clothParts(sk: Skeleton, look: Look): Part3[] {
           "dye.tail",
           // The roll's end hangs down behind the right shoulder, edge on to the back.
           sheet(
-            (u, v) => within(chest, [27 - 3 * v, -11 - COWL_TAIL * u - 4 * v, 52 - 70 * v]),
+            // Face down it lies flat on the back, across toward the spine.
+            (u, v) =>
+              within(
+                chest,
+                lying
+                  ? [27 - 3 * v - 16 * u, -24 - 2 * u, 52 - 70 * v]
+                  : [27 - 3 * v, -11 - COWL_TAIL * u - 4 * v, 52 - 70 * v],
+              ),
             2,
             5,
             (_u, v) => within(chest, [0, -18, 52 - 70 * v]),
@@ -726,7 +762,8 @@ function clothParts(sk: Skeleton, look: Look): Part3[] {
       // From the hip to the knee on the left, short on the right where it is tied.
       const hem = (deg: number): number => {
         const t = Math.max(0, 1 - Math.abs(deg - 180) / 150);
-        return -22 - 11 * t;
+        // Face down, the cloth lies out along the backs of the thighs.
+        return -22 - 11 * t - (lying ? 26 : 0);
       };
       const knot = within(pelvis, [30, 2, 12]);
       return [
@@ -857,6 +894,29 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
     const mid = mul(add(arm.root, arm.end), 0.5);
     const out = norm(sub(arm.joint, mid));
     const elbow = add(arm.joint, mul(out, 3));
+    // An open hand is a flat mitten, longer than the fist and half as thick, palm down.
+    const open = sk.open.includes(s);
+    const hand = open
+      ? ellipsoid(
+          along(add(fist.at, mul(fist.toward, 2)), add(fist.at, mul(fist.toward, 3))),
+          10,
+          4.5,
+          13,
+          -1,
+          1,
+          4,
+          10,
+        )
+      : ellipsoid(
+          along(sub(fist.at, mul(fist.toward, 1)), add(fist.at, fist.toward)),
+          9,
+          9.5,
+          10.5,
+          -1,
+          1,
+          4,
+          10,
+        );
     parts.push(
       {
         id: `elbow.${s}`,
@@ -868,16 +928,7 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
       {
         id: `fist.${s}`,
         tones: GAUNTLET,
-        mesh: ellipsoid(
-          along(sub(fist.at, mul(fist.toward, 1)), add(fist.at, fist.toward)),
-          9,
-          9.5,
-          10.5,
-          -1,
-          1,
-          4,
-          10,
-        ),
+        mesh: hand,
         bias: 8,
         over: [`fore.${s}`, "blade.grip", "sheath.grip"],
       },
@@ -909,7 +960,7 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
     });
   }
 
-  parts.push(...helmParts(head, look));
+  parts.push(...helmParts(head, look, isLying(sk)));
   parts.push(...clothParts(sk, look));
 
   // The scabbard at the left hip, always; the blade in it or in the hands. It tapers from 9 at
@@ -938,18 +989,24 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
       over: ["sheath"],
     },
   );
-  if (sk.blade.held) {
-    // The blade turns on its own length to face the viewer: seen edge on it is a line of ink.
-    const { guard, toward } = sk.blade;
+  if (sk.blade.held || sk.blade.loose) {
+    // In the hand the blade turns on its own length to face the viewer: seen edge on it is a
+    // line of ink. Dropped, it lies flat.
+    const { guard, toward, loose } = sk.blade;
     const across = cross3(toward, VIEW);
-    const width = len(across) > 0.2 ? norm(across) : sk.blade.flat;
+    const width = loose || len(across) <= 0.2 ? sk.blade.flat : norm(across);
     parts.push(
-      { id: "blade", tones: BLADE, mesh: bladeMesh(guard, toward, width, 5.5, false), fine: true },
+      {
+        id: "blade",
+        tones: BLADE,
+        mesh: bladeMesh(guard, toward, width, 5.5, false, loose),
+        fine: true,
+      },
       {
         // Wider at landing size, so the face shows 2 px inside its outline at 40 px.
         id: "blade.small",
         tones: BLADE_SMALL,
-        mesh: bladeMesh(guard, toward, width, BLADE_SMALL_HALF, true),
+        mesh: bladeMesh(guard, toward, width, BLADE_SMALL_HALF, true, loose),
         coarse: true,
       },
       ...hilt(guard, toward, width, "blade"),
@@ -1032,6 +1089,24 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
   return parts;
 }
 
+/**
+ * The shadow under a body lying on the ground: an ellipse round its trunk, from the knees to the
+ * helm, on the ground below it.
+ */
+function lyingShadow(sk: Skeleton): [number, number, number, number] {
+  const pts = [
+    sk.pelvis.o,
+    sk.chest.o,
+    within(sk.head, [0, 0, 30]),
+    sk.legs[0].joint,
+    sk.legs[1].joint,
+  ].map((p) => project([p[0], p[1], 0]));
+  const xs = pts.map((p) => p[0]);
+  const ys = pts.map((p) => p[1]);
+  const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  return [(x0 + x1) / 2, (y0 + y1) / 2 + 2, (x1 - x0) / 2 + 30, (y1 - y0) / 2 + 14];
+}
+
 const cache = new Map<string, Frame>();
 
 /** The frame of a pose in a facing for a look. */
@@ -1045,13 +1120,19 @@ export function frameOf(look: Look, pose: Pose, facing: Facing): Frame {
   const [a, b] = ankles as [[number, number], [number, number]];
   const mid: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
   const spread = Math.abs(a[0] - b[0]);
+  const [l, r] = sk.fists.map((f) => project(f.at)) as [[number, number], [number, number]];
   const frame: Frame = {
     look,
     pose,
     facing,
     parts,
     tip: pose === "contact" ? project(bladeTip(sk)) : null,
-    shadow: [mid[0], mid[1] + 2, 34 + spread / 2, 9 + Math.abs(a[1] - b[1]) / 2],
+    hand:
+      pose === "kneel" || pose === "carry-kneel" ? [(l[0] + r[0]) / 2, (l[1] + r[1]) / 2] : null,
+    shadow:
+      pose === "down" || pose === "carry-down"
+        ? lyingShadow(sk)
+        : [mid[0], mid[1] + 2, 34 + spread / 2, 9 + Math.abs(a[1] - b[1]) / 2],
     skeleton: sk,
   };
   cache.set(key, frame);

@@ -20,16 +20,24 @@ import { coloursOf, inkOf, inkWidth, isSmall, nearest, rgbOf } from "./paint.ts"
 import {
   ANKLE_UP,
   allFrames,
+  bladeTip,
+  DIAGONALS,
   FACINGS,
   type Facing,
+  facingsOf,
+  GRID,
   HEEL_BACK,
   HILT_LONG,
+  HURT_POSES,
+  type HurtPose,
   POSES,
   type Pose,
   SHEATH_LONG,
   sheath,
+  skeletonOf,
   TALL,
   TOE_OUT,
+  turn,
   WORK_FACINGS,
   WORK_POSES,
 } from "./pose.ts";
@@ -284,8 +292,10 @@ const lightness = (hex: string): number => {
 describe("citizen sheet frames", () => {
   it("has a frame for every pose in every facing and every work pose in E and W", () => {
     const frames = allFrames();
+    // The hurt poses: hit in eight facings, fall, down and rise in four, kneel in four, each
+    // also with the bundle.
     expect(frames).toHaveLength(
-      POSES.length * FACINGS.length + WORK_POSES.length * WORK_FACINGS.length,
+      POSES.length * FACINGS.length + WORK_POSES.length * WORK_FACINGS.length + 2 * (8 + 4 * 4),
     );
     for (const [pose, facing] of frames) {
       const frame = frameOf(JEN, pose, facing);
@@ -306,9 +316,9 @@ describe("citizen sheet frames", () => {
 
   it("never draws a frame as the flip of the same pose's opposite facing", () => {
     let least = 1;
-    for (const pose of [...POSES, ...WORK_POSES] as Pose[]) {
+    for (const pose of [...POSES, ...WORK_POSES, ...HURT_POSES] as Pose[]) {
       for (const [facing, opposite] of Object.entries(MIRROR) as [Facing, Facing][]) {
-        if ((WORK_POSES as readonly string[]).includes(pose) && facing !== "E") continue;
+        if (!facingsOf(pose).includes(facing) || !facingsOf(pose).includes(opposite)) continue;
         const share = unlikeFlipped(
           raster(frameOf(JEN, pose, facing)),
           raster(frameOf(JEN, pose, opposite)),
@@ -361,9 +371,16 @@ describe("citizen sheet frames", () => {
 
   it("turns no head more than one facing from its chest", () => {
     const flat = (v: V): V => norm([v[0], v[1], 0]);
+    // Lying, the chest's forward points at the ground, so the turn is taken in the chest's own
+    // plane: the head's forward with the chest's up taken out of it.
+    const inChest = (v: V, up: V): V => norm(sub(v, mul(up, dot(v, up))));
     for (const [pose, facing] of allFrames()) {
       const sk = frameOf(JEN, pose, facing).skeleton;
-      const turn = (Math.acos(Math.min(1, dot(flat(sk.head.y), flat(sk.chest.y)))) * 180) / Math.PI;
+      const lying = sk.chest.z[2] < 0.5;
+      const [a, b] = lying
+        ? [inChest(sk.head.y, sk.chest.z), inChest(sk.chest.y, sk.chest.z)]
+        : [flat(sk.head.y), flat(sk.chest.y)];
+      const turn = (Math.acos(Math.min(1, dot(a, b))) * 180) / Math.PI;
       expect(turn, `${pose} ${facing}`).toBeLessThanOrEqual(45);
     }
   });
@@ -378,9 +395,16 @@ describe("citizen sheet frames", () => {
         // The bundle covers the back and the right arm is up on its strap, so carry may go to 6%.
         // In the windup both arms and the raised blade cross the chest, which hides most of the
         // cowl's front from S, so it may go to 6% too.
-        const least = pose.startsWith("carry") || pose === "windup" ? 0.06 : 0.08;
+        // The hit has the left arm across the chest and the shoulders turned, like the windup, and
+        // the fall and the rise bend the chest toward the viewer, which hides the cape's band from
+        // SE: those may go to 6%, or 4.5% with the bundle. Lying face down, every cut keeps 8%.
+        const turned = /^(carry-)?(hit|fall|rise)$/.test(pose);
+        const carry = pose.startsWith("carry");
+        const least = turned ? (carry ? 0.045 : 0.06) : carry || pose === "windup" ? 0.06 : 0.08;
+        // Kneeling or fallen forward, a tabard's back panel fills most of the drawing from behind.
+        const most = (HURT_POSES as readonly string[]).includes(pose) ? 0.35 : 0.3;
         expect(share, `${cut} ${pose} ${facing}`).toBeGreaterThanOrEqual(least);
-        expect(share, `${cut} ${pose} ${facing}`).toBeLessThanOrEqual(0.3);
+        expect(share, `${cut} ${pose} ${facing}`).toBeLessThanOrEqual(most);
       }
     }
   });
@@ -415,6 +439,247 @@ describe("citizen sheet frames", () => {
     expect(len(sub(add(sk.blade.guard, mul(sk.blade.toward, 135)), sk.blade.guard))).toBeCloseTo(
       135,
     );
+  });
+});
+
+/** The top of the helm's dome: the crown the brief's heights are given to. */
+const crown = (pose: Pose): number => {
+  const sk = skeletonOf(pose);
+  return at(sk.head, [0, 0, 57])[2];
+};
+
+describe("citizen hurt frames (#758)", () => {
+  it("draws every hurt pose in each of its facings, with and without the bundle", () => {
+    const wanted: Record<string, readonly Facing[]> = {
+      hit: FACINGS,
+      fall: DIAGONALS,
+      down: DIAGONALS,
+      rise: DIAGONALS,
+      kneel: GRID,
+    };
+    const frames = allFrames();
+    for (const [bare, facings] of Object.entries(wanted)) {
+      for (const pose of [bare, `carry-${bare}`] as HurtPose[]) {
+        expect([...facingsOf(pose)], pose).toEqual([...facings]);
+        for (const facing of FACINGS) {
+          const has = frames.some(([p, f]) => p === pose && f === facing);
+          expect(has, `${pose} ${facing}`).toBe(facings.includes(facing));
+        }
+        for (const facing of facings) {
+          const frame = frameOf(JEN, pose, facing);
+          // Every part built, shown in this facing or not: a sheet turned edge on draws nothing.
+          const ids = new Set(partsOf(frame.skeleton, JEN).map((p) => p.id));
+          const carry = pose.startsWith("carry-");
+          // With the bundle on the back, the blade is in its scabbard; without, no bundle.
+          expect(ids.has("bundle"), `${pose} ${facing} bundle`).toBe(carry);
+          expect(ids.has("strap"), `${pose} ${facing} strap`).toBe(carry);
+          if (carry) {
+            expect(frame.skeleton.blade.held, `${pose} ${facing}`).toBe(false);
+            expect(frame.skeleton.blade.loose, `${pose} ${facing}`).toBe(false);
+            expect(ids.has("sheath.grip"), `${pose} ${facing} hilt in the scabbard`).toBe(true);
+          }
+        }
+      }
+    }
+  });
+
+  it("keeps the blade out of the scabbard where the brief has it, and off the ground in the hand", () => {
+    for (const pose of ["hit", "rise"] as const) {
+      const sk = skeletonOf(pose);
+      expect(sk.blade.held, pose).toBe(true);
+      // Held low but taking no weight: the point stays clear of the ground.
+      expect(bladeTip(sk)[2], pose).toBeGreaterThanOrEqual(3);
+      expect(sk.blade.guard[2], pose).toBeGreaterThan(10);
+    }
+    for (const pose of ["fall", "down"] as const) {
+      const sk = skeletonOf(pose);
+      expect(sk.blade.loose, pose).toBe(true);
+      // Flat on the ground, along the facing in `down`.
+      expect(Math.max(sk.blade.guard[2], bladeTip(sk)[2]), pose).toBeLessThan(7);
+    }
+    const down = skeletonOf("down");
+    const along =
+      (Math.acos(norm([down.blade.toward[0], down.blade.toward[1], 0])[1]) * 180) / Math.PI;
+    expect(along).toBeLessThanOrEqual(30);
+    expect(skeletonOf("kneel").blade.held).toBe(false);
+    expect(skeletonOf("kneel").blade.loose).toBe(false);
+  });
+
+  it("stands the struck citizen back and lower on a bent right leg, crown no higher than 238", () => {
+    const stand = skeletonOf("stand");
+    const hit = skeletonOf("hit");
+    const back = stand.pelvis.o[1] - hit.pelvis.o[1];
+    const lower = stand.pelvis.o[2] - hit.pelvis.o[2];
+    expect(back).toBeGreaterThanOrEqual(10);
+    expect(back).toBeLessThanOrEqual(14);
+    expect(lower).toBeGreaterThanOrEqual(8);
+    expect(lower).toBeLessThanOrEqual(12);
+    expect(crown("hit")).toBeLessThanOrEqual(238);
+    // Chest thrown back 15 to 20 degrees.
+    const back3 = (Math.asin(-hit.chest.y[2]) * 180) / Math.PI;
+    expect(-back3).toBeGreaterThanOrEqual(15);
+    expect(-back3).toBeLessThanOrEqual(20);
+    // The left leg nearly straight, the right knee well bent.
+    const bend = (leg: (typeof hit.legs)[number]): number =>
+      (Math.acos(dot(norm(sub(leg.joint, leg.root)), norm(sub(leg.end, leg.joint)))) * 180) /
+      Math.PI;
+    expect(bend(hit.legs[0])).toBeLessThan(25);
+    expect(bend(hit.legs[1])).toBeGreaterThan(40);
+  });
+
+  it("puts the crown where the brief has it in the fall, rise and kneel", () => {
+    expect(crown("fall")).toBeGreaterThanOrEqual(120);
+    expect(crown("fall")).toBeLessThanOrEqual(140);
+    expect(crown("rise")).toBeGreaterThanOrEqual(150);
+    expect(crown("rise")).toBeLessThanOrEqual(170);
+    expect(crown("kneel")).toBeGreaterThanOrEqual(150);
+    expect(crown("kneel")).toBeLessThanOrEqual(165);
+  });
+
+  it("plants the soles the poses stand on and rests the knees on the ground", () => {
+    const sole = (pose: Pose, i: 0 | 1): [number, number] => {
+      const foot = skeletonOf(pose).feet[i];
+      return [
+        at(foot.frame, [0, -HEEL_BACK + 3, -ANKLE_UP])[2],
+        at(foot.frame, [0, TOE_OUT - 4, -ANKLE_UP])[2],
+      ];
+    };
+    for (const [pose, i] of [
+      ["hit", 0],
+      ["hit", 1],
+      ["rise", 0],
+      ["kneel", 0],
+    ] as const) {
+      for (const z of sole(pose, i)) expect(z, `${pose} ${i}`).toBeCloseTo(0, 0);
+    }
+    // Knees down: both in the fall, the right in the rise and the kneel.
+    for (const [pose, i] of [
+      ["fall", 0],
+      ["fall", 1],
+      ["rise", 1],
+      ["kneel", 1],
+    ] as const) {
+      const knee = skeletonOf(pose).legs[i].joint[2];
+      expect(knee, `${pose} ${i}`).toBeLessThan(16);
+    }
+    // In the fall and the rise a fist is on the ground beside the knees or the boot.
+    expect(skeletonOf("fall").fists[0].at[2]).toBeLessThan(13);
+    expect(skeletonOf("rise").fists[0].at[2]).toBeLessThan(13);
+    expect(skeletonOf("carry-rise").fists[1].at[2]).toBeLessThan(13);
+  });
+
+  it("lays the downed body flat with the belt over the ground anchor", () => {
+    for (const pose of ["down", "carry-down"] as const) {
+      const sk = skeletonOf(pose);
+      // Chest and hips on the ground, the crown along the facing.
+      expect(sk.pelvis.o[2], pose).toBeLessThan(25);
+      expect(sk.chest.o[2], pose).toBeLessThan(25);
+      expect(sk.head.z[1], pose).toBeGreaterThan(0.9);
+      const belt = at(sk.pelvis, [0, 0, 20]);
+      expect(Math.hypot(belt[0], belt[1]), pose).toBeLessThan(6);
+      // Nothing of the body more than 60 off the ground; the helm and the bundle aside.
+      for (const part of partsOf(sk, JEN)) {
+        if (part.id.startsWith("helm") || part.id.startsWith("bundle")) continue;
+        for (const v of part.mesh.verts) expect(v[2], `${pose} ${part.id}`).toBeLessThanOrEqual(60);
+      }
+    }
+  });
+
+  it("shows no part of the helm's opening on a body down, from any of its facings", () => {
+    for (const helm of HELMS) {
+      for (const facing of DIAGONALS) {
+        const frame = frameOf({ ...JEN, helm }, "down", facing);
+        const sk = frame.skeleton;
+        for (const part of partsOf(sk, { ...JEN, helm })) {
+          if (part.id !== "helm.slot" && part.id !== "helm.warm") continue;
+          // Only the thinnest slivers at the rim may turn toward the viewer.
+          let area = 0;
+          part.mesh.faces.forEach((f, i) => {
+            if (!isNear(part.mesh, i)) return;
+            const pts = f.map((k) => project(part.mesh.verts[k] as V));
+            let s = 0;
+            for (let j = 0; j < pts.length; j++) {
+              const p = pts[j] as [number, number];
+              const q = pts[(j + 1) % pts.length] as [number, number];
+              s += p[0] * q[1] - q[0] * p[1];
+            }
+            area += Math.abs(s) / 2;
+          });
+          const most = part.id === "helm.warm" ? 0 : 3;
+          expect(area, `${helm} ${facing} ${part.id}`).toBeLessThanOrEqual(most);
+        }
+      }
+    }
+  });
+
+  it("kneels with the fists forward and down, and lands the hands on a body down from every side", () => {
+    for (const pose of ["kneel", "carry-kneel"] as const) {
+      const sk = skeletonOf(pose);
+      for (const fist of sk.fists) {
+        const ahead = fist.at[1] - sk.pelvis.o[1];
+        expect(ahead, `${pose} ${fist.side}`).toBeGreaterThanOrEqual(70);
+        expect(ahead, `${pose} ${fist.side}`).toBeLessThanOrEqual(85);
+        expect(fist.at[2], `${pose} ${fist.side}`).toBeGreaterThanOrEqual(30);
+        expect(fist.at[2], `${pose} ${fist.side}`).toBeLessThanOrEqual(45);
+      }
+      const apart = Math.abs(sk.fists[0].at[0] - sk.fists[1].at[0]);
+      expect(apart).toBeGreaterThanOrEqual(30);
+      expect(apart).toBeLessThanOrEqual(50);
+      for (const facing of GRID) {
+        const frame = frameOf(JEN, pose, facing);
+        const [l, r] = frame.skeleton.fists.map((f) => project(f.at)) as [
+          [number, number],
+          [number, number],
+        ];
+        expect(frame.hand).toEqual([(l[0] + r[0]) / 2, (l[1] + r[1]) / 2]);
+      }
+    }
+    expect(frameOf(JEN, "stand", "S").hand).toBeNull();
+    // A helper stands at the near edge of a tile beside the body, facing it. With the 90-unit
+    // tile of the sheet's aid page, the hands meet the trunk within its half-width (26) of its
+    // middle line, from each of the four sides and for each way the body lies.
+    const off = (p: readonly [number, number], a: V, b: V): number => {
+      const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+      const t = Math.max(
+        0,
+        Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy)),
+      );
+      return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t);
+    };
+    const sides: [Facing, number, number][] = [
+      ["S", 0, 45],
+      ["W", 45, 0],
+      ["N", 0, -45],
+      ["E", -45, 0],
+    ];
+    for (const lying of DIAGONALS) {
+      const body = turn(skeletonOf("down", lying), lying);
+      const spine: [V, V] = [body.pelvis.o, at(body.chest, [0, 0, 50])];
+      for (const [facing, x, y] of sides) {
+        const helper = turn(skeletonOf("kneel", facing), facing);
+        const [l, r] = helper.fists;
+        const hand = [(l.at[0] + r.at[0]) / 2 + x, (l.at[1] + r.at[1]) / 2 + y] as const;
+        expect(off(hand, ...spine), `${lying} ${facing}`).toBeLessThanOrEqual(26);
+      }
+    }
+  });
+
+  it("puts no part of a hurt frame below the ground", () => {
+    for (const pose of HURT_POSES) {
+      for (const facing of facingsOf(pose)) {
+        const sk = skeletonOf(pose, facing);
+        for (const helm of HELMS) {
+          for (const cut of CUTS) {
+            for (const part of partsOf(sk, { ...JEN, helm, cut })) {
+              const lowest = Math.min(...part.mesh.verts.map((v) => v[2]));
+              expect(lowest, `${pose} ${facing} ${helm} ${cut} ${part.id}`).toBeGreaterThanOrEqual(
+                -0.5,
+              );
+            }
+          }
+        }
+      }
+    }
   });
 });
 

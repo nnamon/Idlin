@@ -3,15 +3,21 @@
 // crown. The pages are the ones the art brief on #751 asks for. Nothing in
 // the live viewer draws from here.
 
+import { type Frame as MonsterFrame, monsterFrame } from "../lookdev/c-monster.ts";
 import { blit, extent } from "./atlas.ts";
 import { type Frame, frameOf } from "./figure.ts";
 import { CUTS, DYE_TONES, DYES, HELMS, INK, IRON, type Look, lookOf, SHADOW } from "./look.ts";
 import { project } from "./mesh.ts";
-import { coloursOf, context2d, nearest, paintFrame, rgbOf } from "./paint.ts";
+import { coloursOf, context2d, inkWidth, nearest, paintFrame, rgbOf } from "./paint.ts";
 import {
   allFrames,
+  DIAGONALS,
   FACINGS,
   type Facing,
+  facingsOf,
+  GRID,
+  HURT_POSES,
+  type HurtPose,
   type Pose,
   TALL,
   WALK,
@@ -309,7 +315,8 @@ function walk270(g: CanvasRenderingContext2D): void {
   });
 }
 
-const ALL = allFrames();
+/** The frames #751 drew; the hurt poses (#758) have pages of their own. */
+const ALL = allFrames().filter(([pose]) => !(HURT_POSES as readonly string[]).includes(pose));
 
 function smallAt(px: number, colour: string, name: string): Page {
   return (g) => {
@@ -706,6 +713,502 @@ function key(g: CanvasRenderingContext2D): void {
   });
 }
 
+// The hurt poses (#758): struck, falling, down, rising, and kneeling to help.
+
+const BLACK = "#1c1c1c";
+const MARK = "#b8462e";
+
+/**
+ * A frame painted on its own tile of `bg`, sized to the frame with `pad` px round it: in colour
+ * from the baked frame, or in one flat colour.
+ */
+function fitted(
+  f: Frame,
+  px: number,
+  bg: string,
+  solid?: string,
+  pad = 3,
+): { tile: HTMLCanvasElement; ax: number; ay: number } {
+  const k = px / TALL;
+  const [x0, x1, y0, y1] = extent(f);
+  const p = pad + Math.ceil(inkWidth(px));
+  const ax = Math.ceil(-x0 * k) + p;
+  const ay = Math.ceil(-y0 * k) + p;
+  const tile = document.createElement("canvas");
+  tile.width = Math.ceil((x1 - x0) * k) + p * 2 + 1;
+  tile.height = Math.ceil((y1 - y0) * k) + p * 2 + 1;
+  const t = context2d(tile);
+  t.fillStyle = bg;
+  t.fillRect(0, 0, tile.width, tile.height);
+  if (solid) paintFrame(t, f, ax, ay, px, { solid, shadow: false });
+  else blit(t, f.look, f.pose, f.facing, ax, ay, px);
+  return { tile, ax, ay };
+}
+
+/** A tile drawn `times` over, unsmoothed, with its top left at (x, y). */
+function scaled(
+  g: CanvasRenderingContext2D,
+  tile: HTMLCanvasElement,
+  x: number,
+  y: number,
+  times: number,
+): void {
+  g.imageSmoothingEnabled = false;
+  g.drawImage(tile, x, y, tile.width * times, tile.height * times);
+  g.imageSmoothingEnabled = true;
+}
+
+const bare = (pose: HurtPose): string => pose.replace(/^carry-/, "");
+
+function hitPage(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Hit in the eight facings at 270 px; below, NW, N and NE each beside a copy with everything above the collar covered",
+  );
+  FACINGS.forEach((facing, i) => {
+    cell(g, frameOf(JEN, "hit", facing), i * 240, 400, 240, 270);
+    text(g, `${facing} hit`, i * 240 + 120, 80, 18, "center");
+  });
+  (["NW", "N", "NE"] as const).forEach((facing, i) => {
+    const f = frameOf(JEN, "hit", facing);
+    cell(g, f, i * 640, 960, 320, 270);
+    cell(g, f, i * 640 + 300, 960, 320, 270, HOOD);
+    text(g, `${facing} hit`, i * 640 + 160, 600, 18, "center");
+    text(g, `${facing}, above the collar covered`, i * 640 + 460, 600, 18, "center");
+  });
+}
+
+/** One row of the fall: hit, fall, down, rise and stand, each in the row's facing. */
+const SEQUENCE = ["hit", "fall", "down", "rise", "stand"] as const;
+const SEQUENCE_CELLS = [330, 330, 600, 330, 330];
+
+function sequencePage(facings: readonly Facing[], heading: string): Page {
+  return (g) => {
+    title(g, heading);
+    facings.forEach((facing, r) => {
+      const y = 390 + r * 480;
+      let x = 0;
+      SEQUENCE.forEach((pose, i) => {
+        const w = SEQUENCE_CELLS[i] as number;
+        cell(g, frameOf(JEN, pose, facing), x, y, w, 270);
+        text(g, `${facing} ${pose}`, x + w / 2, y - 300, 18, "center");
+        x += w;
+      });
+    });
+  };
+}
+
+function sequenceCarry(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "With the bundle at 65 px: hit, fall, down, rise and stand, one row a facing, on the ground and the deck plank",
+  );
+  band(g, PLANK, 560, 520);
+  DIAGONALS.forEach((facing, r) => {
+    [0, 1].forEach((half) => {
+      const y = 170 + r * 120 + half * 520;
+      text(g, facing, 40, y - 20, 18);
+      // With the bundle, then the same row without it, for comparison.
+      [100, 1010].forEach((x0, side) => {
+        let x = x0;
+        SEQUENCE.forEach((pose, i) => {
+          const w = (SEQUENCE_CELLS[i] as number) * 0.43;
+          const name = (side === 0 ? `carry-${pose}` : pose) as Pose;
+          cell(g, frameOf(JEN, name, facing), x, y, w, 65);
+          if (r === 0) text(g, pose, x + w / 2, 70 + half * 520, 15, "center");
+          x += w;
+        });
+      });
+    });
+  });
+  text(g, "with the bundle", 100, 100, 16);
+  text(g, "without, for comparison", 1010, 100, 16);
+}
+
+/** A tile on the ground, 90 units square: 14.4 px at 40 px, as on the slice's landings. */
+const TILE = 90;
+
+/** The ground anchor and facing of each kneeler round a body: one on each edge tile, facing in. */
+const HELPERS: readonly [Facing, number, number][] = [
+  ["S", 0, TILE / 2],
+  ["W", TILE / 2, 0],
+  ["N", 0, -TILE / 2],
+  ["E", -TILE / 2, 0],
+];
+
+function aid(
+  g: CanvasRenderingContext2D,
+  lying: Facing,
+  x: number,
+  y: number,
+  px: number,
+  only?: number,
+): void {
+  const k = px / TALL;
+  const at = (wx: number, wy: number): [number, number] => {
+    const [u, v] = project([wx, wy, 0]);
+    return [x + u * k, y + v * k];
+  };
+  // The body's tile and the eight round it, the body's own darker.
+  for (let ty = -1; ty <= 1; ty++) {
+    for (let tx = -1; tx <= 1; tx++) {
+      const c = [
+        at((tx - 0.5) * TILE, (ty - 0.5) * TILE),
+        at((tx + 0.5) * TILE, (ty - 0.5) * TILE),
+        at((tx + 0.5) * TILE, (ty + 0.5) * TILE),
+        at((tx - 0.5) * TILE, (ty + 0.5) * TILE),
+      ];
+      g.beginPath();
+      for (const [i, [cx, cy]] of c.entries()) {
+        if (i === 0) g.moveTo(cx, cy);
+        else g.lineTo(cx, cy);
+      }
+      g.closePath();
+      if (tx === 0 && ty === 0) {
+        g.fillStyle = "#b39a76";
+        g.fill();
+      }
+      g.strokeStyle = "#9c8566";
+      g.lineWidth = 1;
+      g.stroke();
+    }
+  }
+  // Far to near: the kneeler behind the body, the body and the two beside it, then the near one.
+  // `only` draws one kneeler alone with the body.
+  const draw = (pose: Pose, facing: Facing, wx: number, wy: number): void => {
+    const [ax, ay] = at(wx, wy);
+    blit(g, JEN, pose, facing, ax, ay, px);
+  };
+  const helper = (i: number): void => {
+    const [facing, wx, wy] = HELPERS[i] as (typeof HELPERS)[number];
+    if (only === undefined || only === i) draw("kneel", facing, wx, wy);
+  };
+  helper(0);
+  draw("down", lying, 0, 0);
+  helper(1);
+  helper(3);
+  helper(2);
+}
+
+function kneelPage(g: CanvasRenderingContext2D): void {
+  title(g, "Kneel in N, E, S and W at 270 px; the ring is the hand anchor");
+  GRID.forEach((facing, i) => {
+    const f = frameOf(JEN, "kneel", facing);
+    const [x0, x1] = extent(f);
+    const k = 270 / TALL;
+    const ax = Math.round(i * 480 + 240 - ((x0 + x1) / 2) * k);
+    paintFrame(g, f, ax, 640, 270);
+    if (f.hand) {
+      g.strokeStyle = MARK;
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(ax + f.hand[0] * k, 640 + f.hand[1] * k, 6, 0, Math.PI * 2);
+      g.stroke();
+    }
+    text(g, `${facing} kneel`, i * 480 + 240, 300, 18, "center");
+  });
+}
+
+function kneelAid(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "A body down with a kneeler on each tile beside it, each at the near edge of its tile: 1:1, and at three or four times",
+  );
+  // Each group is drawn 1:1 on its own tile, then shown at that size and blown up.
+  const groups: [Facing, number, number][] = [
+    ["NE", 65, 3],
+    ["SE", 65, 3],
+    ["NE", 40, 4],
+    ["SE", 40, 4],
+  ];
+  groups.forEach(([lying, px, times], i) => {
+    const w = px === 65 ? 210 : 130;
+    const h = px === 65 ? 150 : 95;
+    const tile = document.createElement("canvas");
+    tile.width = w;
+    tile.height = h;
+    const t = context2d(tile);
+    t.fillStyle = GROUND;
+    t.fillRect(0, 0, w, h);
+    aid(t, lying, w / 2, h * 0.62, px);
+    const x = (i % 2) * 960 + 20;
+    const y = 80 + Math.floor(i / 2) * 500;
+    g.drawImage(tile, x, y);
+    scaled(g, tile, x + w + 16, y, times);
+    text(g, `body down ${lying}, ${px} px`, x + w / 2, y + h + 24, 16, "center");
+  });
+  text(
+    g,
+    `A tile is ${TILE} units, ${((TILE * 40) / TALL).toFixed(1)} px at 40 px. Kneelers face the body: S from the tile north of it, W from the east, N from the south, E from the west.`,
+    24,
+    1060,
+    15,
+  );
+}
+
+function kneelPairs(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Each kneeler alone with the body, to see where the hands land: at 65 px at twice, and at 40 px 1:1 below",
+  );
+  (["NE", "SE"] as const).forEach((lying, r) => {
+    HELPERS.forEach(([facing], i) => {
+      const w = 210;
+      const h = 150;
+      const tile = document.createElement("canvas");
+      tile.width = w;
+      tile.height = h;
+      const t = context2d(tile);
+      t.fillStyle = GROUND;
+      t.fillRect(0, 0, w, h);
+      aid(t, lying, w / 2, h * 0.62, 65, i);
+      const x = i * 470 + 20;
+      const y = 70 + r * 340;
+      scaled(g, tile, x, y, 2);
+      text(g, `body down ${lying}, kneel ${facing}`, x + w, y + h * 2 + 20, 16, "center");
+      const small = document.createElement("canvas");
+      small.width = 130;
+      small.height = 95;
+      const s = context2d(small);
+      s.fillStyle = GROUND;
+      s.fillRect(0, 0, 130, 95);
+      aid(s, lying, 65, 95 * 0.62, 40, i);
+      g.drawImage(small, i * 470 + 20 + r * 160, 790);
+    });
+  });
+  text(g, "40 px, 1:1: body down NE (left of each pair) and SE (right)", 24, 920, 16);
+}
+
+/** The hurt frames in their rows: each pose with and without the bundle, in its own facings. */
+const HURT_ROWS: readonly (readonly HurtPose[])[] = [
+  ["hit", "carry-hit"],
+  ["fall", "carry-fall", "rise", "carry-rise"],
+  ["down", "carry-down", "kneel", "carry-kneel"],
+];
+
+function hurtRows(
+  g: CanvasRenderingContext2D,
+  top: number,
+  px: number,
+  pitch: number,
+  /** How far below the ground line the labels go, clear of the lying frames; null for none. */
+  labels: number | null,
+): void {
+  HURT_ROWS.forEach((row, r) => {
+    const y = top + (r + 1) * pitch;
+    const cells = row.flatMap((pose) => facingsOf(pose).map((facing) => [pose, facing] as const));
+    // Lying frames take twice the width of the others.
+    const weight = (pose: HurtPose): number => (bare(pose) === "down" ? 2 : 1);
+    const total = cells.reduce((acc, [pose]) => acc + weight(pose), 0);
+    const unit = W / total;
+    let x = 0;
+    for (const [pose, facing] of cells) {
+      const w = unit * weight(pose);
+      cell(g, frameOf(JEN, pose, facing), x, y, w, px);
+      if (labels !== null) text(g, `${pose} ${facing}`, x + w / 2, y + labels, 11, "center");
+      x += w;
+    }
+  });
+}
+
+function hurtAt65(colour: string, name: string): Page {
+  return (g) => {
+    g.fillStyle = colour;
+    g.fillRect(0, 0, W, H);
+    title(
+      g,
+      `The hurt poses at 65 px, 1:1, on the ${name}: with and without the bundle, each in its facings`,
+    );
+    hurtRows(g, 40, 65, 300, 52);
+  };
+}
+
+function hurt40(g: CanvasRenderingContext2D): void {
+  title(g, "The hurt poses at 40 px, 1:1, on the ground, the deck plank and the deck pad");
+  [GROUND, PLANK, PAD].forEach((colour, b) => {
+    const top = 50 + b * 340;
+    band(g, colour, top, 330);
+    hurtRows(g, top - 20, 40, 105, b === 0 ? 34 : null);
+  });
+}
+
+function hurt40x4(g: CanvasRenderingContext2D): void {
+  title(g, "Hit, down, rise and kneel at 40 px, at four times, unsmoothed, on the ground");
+  const row = (frames: Frame[], y: number): void => {
+    let x = 0;
+    for (const f of frames) {
+      const { tile } = fitted(f, 40, GROUND);
+      scaled(g, tile, x, y, 4);
+      text(
+        g,
+        `${f.pose} ${f.facing}`,
+        x + (tile.width * 4) / 2,
+        y + tile.height * 4 + 18,
+        14,
+        "center",
+      );
+      x += tile.width * 4 + 8;
+    }
+  };
+  row(
+    FACINGS.map((facing) => frameOf(JEN, "hit", facing)),
+    50,
+  );
+  row(
+    DIAGONALS.map((facing) => frameOf(JEN, "down", facing)),
+    360,
+  );
+  row(
+    [
+      ...DIAGONALS.map((facing) => frameOf(JEN, "rise", facing)),
+      ...GRID.map((facing) => frameOf(JEN, "kneel", facing)),
+    ],
+    620,
+  );
+}
+
+function hurtBlack(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Flat black at 40 px, at three times and 1:1: stand, wind-up, recovery and hit in E, SE and NW; then fall, down, rise, kneel and lever",
+  );
+  const row = (frames: Frame[], y: number): void => {
+    const tiles = frames.map((f) => fitted(f, 40, GROUND, BLACK).tile);
+    const tall = Math.max(...tiles.map((t) => t.height));
+    let x = 10;
+    tiles.forEach((tile, i) => {
+      const f = frames[i] as Frame;
+      const top = y + (tall - tile.height) * 3;
+      scaled(g, tile, x, top, 3);
+      g.drawImage(tile, x, y + tall * 3 + 8 + tall - tile.height);
+      text(g, `${f.pose} ${f.facing}`, x + (tile.width * 3) / 2, y + tall * 4 + 26, 12, "center");
+      x += tile.width * 3 + 10;
+    });
+  };
+  row(
+    (["E", "SE", "NW"] as const).flatMap((facing) =>
+      (["stand", "windup", "recovery", "hit"] as const).map((pose) => frameOf(JEN, pose, facing)),
+    ),
+    50,
+  );
+  row(
+    [
+      ...DIAGONALS.map((facing) => frameOf(JEN, "down", facing)),
+      ...WORK_FACINGS.map((facing) => frameOf(JEN, "lever", facing)),
+    ],
+    370,
+  );
+  row(
+    [
+      ...DIAGONALS.map((facing) => frameOf(JEN, "fall", facing)),
+      ...DIAGONALS.map((facing) => frameOf(JEN, "rise", facing)),
+      ...GRID.map((facing) => frameOf(JEN, "kneel", facing)),
+    ],
+    720,
+  );
+  text(g, "hold is drawn with the other duty posts (#771).", 24, 1066, 14);
+}
+
+const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
+
+/** A monster sheet frame on its own tile of `bg`, in colour or in one flat colour. */
+function monsterTile(f: MonsterFrame, bg: string, solid?: string): HTMLCanvasElement {
+  const [x0, y0, x1, y1] = f.box;
+  const pad = 4;
+  const tile = document.createElement("canvas");
+  tile.width = Math.ceil(x1 - x0) + pad * 2;
+  tile.height = Math.ceil(y1 - y0) + pad * 2;
+  const t = context2d(tile);
+  t.fillStyle = bg;
+  t.fillRect(0, 0, tile.width, tile.height);
+  const ox = pad - x0;
+  const oy = pad - y0;
+  for (const p of f.paints) {
+    if (solid && p.tag === "shadow") continue;
+    t.globalAlpha = solid ? 1 : p.alpha;
+    t.fillStyle = solid ?? hex(p.rgb);
+    t.beginPath();
+    for (let i = 0; i < p.pts.length; i += 2) {
+      const px = (p.pts[i] as number) + ox;
+      const py = (p.pts[i + 1] as number) + oy;
+      if (i === 0) t.moveTo(px, py);
+      else t.lineTo(px, py);
+    }
+    t.closePath();
+    t.fill();
+  }
+  t.globalAlpha = 1;
+  return tile;
+}
+
+function downDead(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Down at 40 px in colour and flat black, beside the monster sheet's dead hunter and dead fodder at landing scale, at three times and 1:1",
+  );
+  const xs = [110, 370, 630, 830, 970, 1170];
+  ["citizen", "black", "hunter", "fodder", "hunter, black", "fodder, black"].forEach((s, i) => {
+    text(g, s, xs[i] as number, 70, 16);
+  });
+  text(g, "1:1", 1340, 70, 16);
+  DIAGONALS.forEach((facing, r) => {
+    const y = 90 + r * 245;
+    text(g, facing, 30, y + 60, 20);
+    const tiles = [
+      fitted(frameOf(JEN, "down", facing), 40, GROUND).tile,
+      fitted(frameOf(JEN, "down", facing), 40, GROUND, BLACK).tile,
+    ];
+    const dead = (["hunter", "fodder"] as const).map((family) => {
+      const f = monsterFrame(family, "dead", facing, 40);
+      if (!f) throw new Error(`no dead ${family} ${facing}`);
+      return f;
+    });
+    const monsters = [
+      ...dead.map((f) => monsterTile(f, GROUND)),
+      ...dead.map((f) => monsterTile(f, GROUND, BLACK)),
+    ];
+    [...tiles, ...monsters].forEach((tile, i) => {
+      scaled(g, tile, xs[i] as number, y, 3);
+    });
+    // All six at 1:1, side by side.
+    let x = 1340;
+    for (const tile of [...tiles, ...monsters]) {
+      g.drawImage(tile, x, y + 20);
+      x += tile.width + 6;
+    }
+  });
+}
+
+function downCuts(g: CanvasRenderingContext2D): void {
+  title(g, "Down and kneel in the four cuts: amber at 65 px and 40 px, then down in moss at 40 px");
+  CUTS.forEach((cut, r) => {
+    const y = 210 + r * 230;
+    text(g, cut, 20, y - 60, 18);
+    let x = 90;
+    const put = (
+      look: Look,
+      pose: Pose,
+      facings: readonly Facing[],
+      px: number,
+      w: number,
+    ): void => {
+      for (const facing of facings) {
+        cell(g, frameOf(look, pose, facing), x, y, w, px);
+        if (r === 0) text(g, `${pose} ${facing}`, x + w / 2, 70, 12, "center");
+        x += w;
+      }
+    };
+    const amber: Look = { ...JEN, cut };
+    put(amber, "down", DIAGONALS, 65, 135);
+    put(amber, "kneel", GRID, 65, 75);
+    x += 20;
+    put(amber, "down", DIAGONALS, 40, 90);
+    put(amber, "kneel", GRID, 40, 50);
+    x += 20;
+    put({ ...amber, dye: "moss" }, "down", DIAGONALS, 40, 90);
+  });
+}
+
 export const PAGES: Readonly<Record<string, Page>> = {
   turnaround,
   "strike-a": strikePage(
@@ -735,6 +1238,27 @@ export const PAGES: Readonly<Record<string, Page>> = {
   "lineup-nw": lineup(false),
   "lineup-black": lineupBlack,
   "lineup-key": key,
+  hit: hitPage,
+  "down-a": sequencePage(
+    ["NE", "SE"],
+    "Hit, fall, down, rise and stand at 270 px, NE above and SE below (a lying frame faces where its crown points)",
+  ),
+  "down-b": sequencePage(
+    ["SW", "NW"],
+    "Hit, fall, down, rise and stand at 270 px, SW above and NW below (a lying frame faces where its crown points)",
+  ),
+  "down-carry": sequenceCarry,
+  kneel: kneelPage,
+  "kneel-aid": kneelAid,
+  "kneel-pairs": kneelPairs,
+  "hurt-65-ground": hurtAt65(GROUND, "ground"),
+  "hurt-65-plank": hurtAt65(PLANK, "deck plank"),
+  "hurt-65-pad": hurtAt65(PAD, "deck pad"),
+  "hurt-40": hurt40,
+  "hurt-40x4": hurt40x4,
+  "hurt-black": hurtBlack,
+  "down-dead": downDead,
+  "down-cuts": downCuts,
 };
 
 declare global {

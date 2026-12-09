@@ -38,6 +38,8 @@ export interface Baked {
   readonly ax: number;
   readonly ay: number;
   readonly tip: readonly [number, number] | null;
+  /** Where the hands meet the body on the aid's kneel. */
+  readonly hand: readonly [number, number] | null;
 }
 
 const baked = new Map<string, Baked>();
@@ -58,7 +60,8 @@ export function bake(look: Look, pose: Pose, facing: Facing, px: number): Baked 
   canvas.height = Math.ceil((y1 - y0) * k) + pad * 2 + 1;
   paintFrame(context2d(canvas), f, ax, ay, px);
   const tip = f.tip ? ([ax + f.tip[0] * k, ay + f.tip[1] * k] as const) : null;
-  const out = { canvas, ax, ay, tip };
+  const hand = f.hand ? ([ax + f.hand[0] * k, ay + f.hand[1] * k] as const) : null;
+  const out = { canvas, ax, ay, tip, hand };
   baked.set(key, out);
   return out;
 }
@@ -87,6 +90,8 @@ export interface Cell {
   readonly ay: number;
   /** The blade's tip from the cell's top left, on the strike's contact frame. */
   readonly tip: readonly [number, number] | null;
+  /** Where the hands meet the body from the cell's top left, on the aid's kneel. */
+  readonly hand: readonly [number, number] | null;
 }
 
 export interface Atlas {
@@ -121,6 +126,7 @@ export function bakeAtlas(look: Look, px: number, width = 2048): Atlas {
       ax: b.ax,
       ay: b.ay,
       tip: b.tip,
+      hand: b.hand,
     });
     x += b.canvas.width;
     row = Math.max(row, b.canvas.height);
