@@ -739,23 +739,37 @@ describe("the C monster sheet", () => {
       }
   });
 
-  it("turns every face of the far upper arm out of the arm, its caps too, in every awake frame", () => {
-    // Its top cap faced into the arm, so where it rose past the back and faced the viewer it
-    // was culled: the brute showed a sliver of paper inside the shoulder facing S and SE.
+  it("turns every end cap out of its tube, in every frame", () => {
+    // A cap that faced into its tube was culled wherever it turned toward the viewer, and
+    // paper showed through: at the brute's far shoulder and snout, and on the fodder. A cap
+    // faces out when its normal points away from the middle of the side faces it borders.
+    const key = (p: V3): string => p.join(",");
     const bad: string[] = [];
+    let caps = 0;
     for (const family of FAMILIES)
-      for (const pose of awakePoses(family))
-        for (const facing of FACINGS) {
-          const upper = `fore${nearSide(facing) === "L" ? "R" : "L"}-upper`;
-          const faces = facesOf(family, pose, facing).filter((f) => f.group === upper);
-          const mid = meanOf(faces.flatMap((f) => f.pts));
-          for (const f of faces) {
-            const c = meanOf(f.pts);
-            const out =
-              f.n[0] * (c[0] - mid[0]) + f.n[1] * (c[1] - mid[1]) + f.n[2] * (c[2] - mid[2]);
-            if (out <= 0) bad.push(`${family} ${pose} ${facing}: ${f.tag} faces in`);
+      for (const { pose, facing } of framesOf(family)) {
+        const faces = facesOf(family, pose, facing);
+        for (const cap of faces.filter((f) => f.tag.endsWith("-cap"))) {
+          caps++;
+          const rim = new Set(cap.pts.map(key));
+          const sides = faces.filter(
+            (f) =>
+              f.group === cap.group &&
+              !f.tag.endsWith("-cap") &&
+              f.pts.some((p) => rim.has(key(p))),
+          );
+          if (sides.length === 0) {
+            bad.push(`${family} ${pose} ${facing}: ${cap.tag} borders no side face`);
+            continue;
           }
+          const c = meanOf(cap.pts);
+          const mid = meanOf(sides.flatMap((f) => f.pts));
+          const out =
+            cap.n[0] * (c[0] - mid[0]) + cap.n[1] * (c[1] - mid[1]) + cap.n[2] * (c[2] - mid[2]);
+          if (out <= 0) bad.push(`${family} ${pose} ${facing}: ${cap.tag} faces in`);
         }
+      }
+    expect(caps).toBeGreaterThan(5000);
     expect(bad).toEqual([]);
   });
 

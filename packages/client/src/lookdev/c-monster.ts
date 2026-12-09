@@ -1699,16 +1699,17 @@ function loft(
       );
     }
   }
-  if (caps[0]) {
-    const r = rings[0] as readonly V3[];
-    const c = centres[0] as V3;
-    out.push(face(r, add(c, sub(c, centres[1] as V3)), ramp, `${tag}-cap`));
-  }
-  if (caps[1]) {
-    const r = rings[rings.length - 1] as readonly V3[];
-    const c = centres[centres.length - 1] as V3;
-    out.push(face(r, add(c, sub(c, centres[centres.length - 2] as V3)), ramp, `${tag}-cap`));
-  }
+  // Each cap is turned away from the next ring's centre, so it faces out of the tube.
+  if (caps[0]) out.push(face(rings[0] as readonly V3[], centres[1] as V3, ramp, `${tag}-cap`));
+  if (caps[1])
+    out.push(
+      face(
+        rings[rings.length - 1] as readonly V3[],
+        centres[centres.length - 2] as V3,
+        ramp,
+        `${tag}-cap`,
+      ),
+    );
   return out;
 }
 
@@ -2208,19 +2209,13 @@ function build(posed: Posed, facing: Facing): Group[] {
     rings.push(ringOffsets(st.w, st.h).map(([y, z]) => bodyW(v(st.x, y, st.z + z))));
     centres.push(bodyW(v(st.x, 0, st.z)));
   }
-  // The rump's end cap comes out of the loft facing into the body, so it drops out when the
-  // rump faces the viewer and the outlines round it show through as a dark hole. Turned the
-  // right way, without an outline of its own, it closes the rump in hide tones.
-  const cap = face(
-    rings[0] as V3[],
-    add(centres[0] as V3, sub(centres[0] as V3, centres[1] as V3)),
-    TORSO,
-    "torso-cap",
-  );
+  // The rump's end cap faces out of the body. Where the rump has no outline of its own, the
+  // cap closes it in hide tones.
+  const cap = face(rings[0] as V3[], centres[1] as V3, TORSO, "torso-cap");
   const lat = latticeOf(b);
   const points = new Map<string, V3>();
   const torsoFaces = [
-    b.bareRump ? { ...cap, n: mul(cap.n, -1), bare: true } : cap,
+    b.bareRump ? { ...cap, bare: true } : cap,
     ...latticeLoft(
       rings,
       centres,
@@ -2262,7 +2257,7 @@ function build(posed: Posed, facing: Facing): Group[] {
       true,
       points,
     ),
-    face(endRing, add(endC, sub(endC, lastC)), TORSO, "neck-cap"),
+    face(endRing, lastC, TORSO, "neck-cap"),
   ];
   const torsoGroup = group("torso", "torso", [...torsoFaces, ...neckFaces]);
 
@@ -2334,12 +2329,15 @@ function build(posed: Posed, facing: Facing): Group[] {
     if (limb.hind && limb.folded) {
       const [hip, mid, knee, hock, foot, toe] = pts as [V3, V3, V3, V3, V3, V3];
       const r = limb.radii;
+      // The thigh ends at the knee as wide as the shin starts, so its cap there, which faces
+      // out past the knee, sits under the shin and doesn't widen the curl.
+      const kneeR = (r[2] as number) * 0.9;
       const thigh = group(
         "limb",
         `${tag}-thigh`,
         tube(
           [hip, mid, knee],
-          [r[0], r[1], r[2]] as number[],
+          [r[0], r[1], kneeR] as number[],
           left,
           LIMB,
           `${tag}-thigh`,
@@ -2351,7 +2349,7 @@ function build(posed: Posed, facing: Facing): Group[] {
       );
       faces = tube(
         [knee, hock, foot, toe],
-        [(r[2] as number) * 0.9, r[3], r[4], r[5]] as number[],
+        [kneeR, r[3], r[4], r[5]] as number[],
         left,
         LIMB,
         tag,
@@ -2399,10 +2397,7 @@ function build(posed: Posed, facing: Facing): Group[] {
             Math.PI / UPPER_SIDES,
           )
         : awake
-          ? // The far arm's dome is lower, so less of it rises past the back. Where it shows
-            // past the back its cap faces the viewer, and a loft's caps face into the tube, so
-            // the cap is turned outward here; culled, it left a sliver of paper inside the
-            // arm's outline facing S and SE.
+          ? // The far arm's dome is lower, so less of it rises past the back.
             tube(
               [sub(sh, mul(upDir, a0 * 0.3)), sub(sh, mul(upDir, a0 * 0.12)), sh, ...below],
               [a0 * 0.6, a0 * 0.9, a0 * 0.97, a1, a2, a3],
@@ -2412,7 +2407,7 @@ function build(posed: Posed, facing: Facing): Group[] {
               UPPER_SIDES,
               1,
               Math.PI / UPPER_SIDES,
-            ).map((f) => (f.tag.endsWith("-cap") ? { ...f, n: mul(f.n, -1) } : f))
+            )
           : tube(
               [add(sh, mul(left, -limb.side * a0 * 0.6)), sh, ...below],
               [a0, a0 * 0.97, a1, a2, a3],
