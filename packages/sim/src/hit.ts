@@ -119,9 +119,9 @@ export const weaponDamage = (itemLevel: number, base: 0 | 1 | 2): number =>
  */
 export const RANKS = Object.freeze({
   fodder: Object.freeze({ weight: 1, share: 100, windup: 3, recovery: 6 }),
-  pack: Object.freeze({ weight: 3, share: 400, windup: 4, recovery: 8 }),
-  brute: Object.freeze({ weight: 12, share: 2_500, windup: 6, recovery: 14 }),
-  elite: Object.freeze({ weight: 40, share: 4_000, windup: 5, recovery: 10 }),
+  pack: Object.freeze({ weight: 3, share: 160, windup: 4, recovery: 8 }),
+  brute: Object.freeze({ weight: 12, share: 1_000, windup: 6, recovery: 14 }),
+  elite: Object.freeze({ weight: 40, share: 1_600, windup: 5, recovery: 10 }),
 });
 export type Rank = keyof typeof RANKS;
 

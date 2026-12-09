@@ -67,3 +67,58 @@ fodder and two brutes, when the front is sighted. It cuts its way out
 way home. Not stepping out of blows while the black is within 9 steps was
 tried and got it downed sooner. The fights at reach 1 are slower, and the
 retune left to a follow-up above is where this one belongs.
+
+## Retune for side-by-side fights (#794)
+
+Monster blows are cut and melee blows made quicker. Pack, brute and elite
+shares in `RANKS` go from 4%, 25% and 40% to 1.6%, 10% and 16% (two
+fifths), with fodder at 1% and every monster's timing unchanged. The blade
+goes from 2 + 3 ticks to 2 + 2, the maul from 5 + 5 to 4 + 4 and the spear
+from 3 + 3 to 2 + 2. Damage per blow and reach are unchanged.
+
+| Measure                                         | Before #760            | `main` (d7384c3)             | Retune                 |
+| ----------------------------------------------- | ---------------------- | ---------------------------- | ---------------------- |
+| Raid downs at 150, city 2 small, seeds 1 to 6   | 27, 32, 40, 29, 27, 34 | 249, 210, 177, 208, 228, 176 | 23, 50, 30, 65, 50, 58 |
+| Citizens downed at least once in that raid      | 11 to 17               | 65 to 91                     | 14 to 28               |
+| Most downs for one citizen in that raid         | 5 to 7                 | 7 to 8                       | 4 to 6                 |
+| Salvage stolen in that raid                     | 0 to 20                | 65 to 100                    | 20 to 100              |
+| Full deck, six city seeds, raid downs           | 0                      | 287                          | 105                    |
+| Full deck, six city seeds, landing downs        | 610                    | 1,508                        | 649                    |
+| Full deck, six city seeds, landing kills        | 25,714                 | 18,503                       | 22,078                 |
+| Median tier earned, 128 by 72 at 150 (10 seeds) | 73%                    | 42%                          | 63%                    |
+| Tiers earned, 128 by 72 at 15                   | 40, 75, 108%           | 29, 64, 108%                 | 39, 71, 119%           |
+| Tiers earned, 160 by 90 at 150                  | 33, 32, 29, 19%        | 29, 23, 17, 11%              | 34, 30, 28, 17%        |
+
+Against one target a spear now deals the most: 120% every 4 ticks is 30
+hundredths of a blow a tick at Arms 1, against the maul's 27.5 and the
+blade's 25 (`weapons.test.ts`, "one target"). At Arms 23 against level-20
+to 26 packs on 24 seeds, a spear kills a lone brute in 161 ticks losing 102
+life, against the blade's 197 and 148 and the maul's 240 and 261. The blade
+still wins against elites and the maul against swarms.
+
+| Tried                                           | Why not                                                                                                                                               |
+| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Melee hit up by half, monsters unchanged        | Similar numbers (median 66%, raid downs 21 to 47, landing downs 553), but every worked example of a citizen's blow and the stagger thresholds change. |
+| Monster recovery only, or shares only           | Neither alone brings raid downs under 100.                                                                                                            |
+| Timing only (slower monsters, quicker citizens) | Raid downs stay near 100 and a brute swings once in 48 ticks.                                                                                         |
+
+**Not merged: the home-ahead sweep fails.** Over the long sweep's 200
+landings the retune misses 20 landings and 25 citizens, against ceilings
+that sum to 1 and 1. On the 33 landings of city 1 small and large at 150:
+
+| Constants           | Sweep seeds: landings, citizens | Seeds 101 to 200 of the same sets |
+| ------------------- | ------------------------------- | --------------------------------- |
+| `main`              | 0, 0                            | 2, 2                              |
+| Weapon times only   | 4, 4                            | not run                           |
+| Monster shares only | 9, 26                           | not run                           |
+| Retune              | 8, 12                           | 7, 10                             |
+
+Either lever on its own breaks it. `main`'s zero is partly fitted to the
+sweep's seeds, but the retune is worse on fresh seeds too. With
+fewer downs, fewer struggling citizens are carried home before the
+sighting: from the sighting to the siege on 16 seeds of city 1 small at 150
+there are 418 present downs on `main` and 205 with the retune. Those still
+standing are caught. One fought on at the rim with 100 life when the black
+took the band it stood in. An away citizen spent 600 ticks cutting through
+fodder and then followed the rim into a dead end whose only exit the black
+held. The fix is in how Deckhand gets home, not in these constants.

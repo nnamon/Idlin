@@ -45,9 +45,9 @@ export interface Weapon {
 export const MELEE_REACH = 1;
 
 export const WEAPONS: Readonly<Record<Family, Weapon>> = Object.freeze({
-  blade: Object.freeze({ windup: 2, recovery: 3, knockback: 1, reach: MELEE_REACH }),
-  maul: Object.freeze({ windup: 5, recovery: 5, knockback: 8, reach: MELEE_REACH }),
-  spear: Object.freeze({ windup: 3, recovery: 3, knockback: 4, reach: MELEE_REACH }),
+  blade: Object.freeze({ windup: 2, recovery: 2, knockback: 1, reach: MELEE_REACH }),
+  maul: Object.freeze({ windup: 4, recovery: 4, knockback: 8, reach: MELEE_REACH }),
+  spear: Object.freeze({ windup: 2, recovery: 2, knockback: 4, reach: MELEE_REACH }),
   bow: Object.freeze({ windup: 3, recovery: 2, knockback: 1, reach: ARROW_RANGE }),
 });
 

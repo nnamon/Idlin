@@ -873,9 +873,11 @@ export function packTargets(
         else stoodDown.set(pack.id, tick);
         const c = before.get(was.target);
         const p = packs.get(pack.id) as PackState;
+        // Downed in this very step, before the pack looked out, counts as down.
+        const after = world.actors.find((a) => a.id === was.target);
         const why = !c
           ? "gone"
-          : c.hp <= 0
+          : c.hp <= 0 || (after !== undefined && after.hp <= 0)
             ? "down"
             : mending(c)
               ? "mending"

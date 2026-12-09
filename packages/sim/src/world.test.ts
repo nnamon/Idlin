@@ -157,8 +157,10 @@ describe("world", () => {
     // Deckhand also works the landing, and the hash covers work and the city hold.
     // The city now keeps a casualty where it fell until it is helped or winched.
     // It was d7ad7ca61dacbecb until melee reached one tile and standing off
-    // went (#760): fighters on the landing now stand side by side.
-    expect(hashWorld(run(city, 4000))).toBe("e0264c4150880a08");
+    // went (#760): fighters on the landing now stand side by side. It was
+    // e0264c4150880a08 until monsters' blows were cut and melee blows made
+    // quicker for those fights (#794).
+    expect(hashWorld(run(city, 4000))).toBe("64ad4a45a0f7c34c");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {
