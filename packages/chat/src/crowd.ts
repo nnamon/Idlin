@@ -26,8 +26,9 @@
 //
 // A chatter with a name the filter fails is C10's, with the filter.
 
-import { TICKS_PER_SECOND, USERNAME } from "@idlin/sim";
+import { type ChatInput, TICKS_PER_SECOND, USERNAME } from "@idlin/sim";
 import type { ChatEvent } from "./events.ts";
+import { citizenName } from "./gate.ts";
 
 export class CrowdError extends Error {
   override name = "CrowdError";
@@ -345,5 +346,18 @@ export function crowdEvents(crowd: Crowd, tick: number): ChatEvent[] {
       role,
       emotes: [],
     };
+  });
+}
+
+/**
+ * The join each chatter's first message would make through the gate, in the
+ * order the chatters were made: its account, its citizen's name and its role.
+ * A capture's starting kit applies them at tick 0 (packages/sim/src/kit.ts).
+ */
+export function crowdJoins(crowd: Crowd): Extract<ChatInput, { type: "join" }>[] {
+  return crowd.chatters.map(({ login, account }) => {
+    const lower = login.toLowerCase();
+    const role = lower === crowd.streamer ? "streamer" : crowd.mods.has(lower) ? "mod" : "viewer";
+    return { type: "join", account, name: citizenName(lower, login), role };
   });
 }

@@ -98,7 +98,9 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   `?seed=3`, `?tick=1800` or `?chat=crowd-15`, it runs a city of its own
   instead. `?chat=` reads a crowd file from `content/chat/` as the city's
   chat, and its chatters are the citizens; `?tick=` runs the city on to that
-  tick before the first frame. Either way the deck in transit and the close on
+  tick before the first frame. `?kit=mixed`, with `?chat=`, puts the crowd's
+  chatters aboard at tick 0 in the Arms, coat and weapon that
+  `content/kits/mixed.txt` gives each name (`packages/sim/src/kit.ts`). Either way the deck in transit and the close on
   the deck as the city leaves are drawn with the look target's renderer
   (`packages/client/src/lookdev/world.ts`), each chosen by the cycle's beat at
   the world's tick. From the reveal through the march the landing is drawn in
@@ -131,6 +133,8 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   `<name>.plates.json`, the name-plate layout behind the frame and its
   inputs, and with `--bench` `<name>.history.json`, the layout's inputs and result for
   each tick of the timed frames (the last 64 ticks of them, for a long bench).
+  `--kit mixed` starts the crowd dressed from `content/kits/mixed.txt`, as
+  `?kit=` does: crowd-15 at hour 1, 10 and 100 for the citizen's look.
   The `--review` set takes a frame from each beat of the first cycle with the
   15-chatter crowd aboard (`tools/capture/src/index.ts` lists them), and
   prints a flicker index.

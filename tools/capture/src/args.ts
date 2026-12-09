@@ -21,6 +21,8 @@ export interface Args {
   readonly names: boolean;
   /** With shots: frames to time after each one (`--bench <n>`), saved beside it; 0 for none. */
   readonly bench: number;
+  /** With shots: a kit file in content/kits/, by name, that starts the crowd dressed (`--kit`). */
+  readonly kit: string | null;
 }
 
 /** Transit, the landing set down, the peace and the siege of the first cycle. */
@@ -38,6 +40,7 @@ export function parseArgs(argv: readonly string[]): Args | string {
   let lookdev: string[] | null = null;
   let names = true;
   let bench = 0;
+  let kit: string | null = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     if (arg === "") return "an argument is empty";
@@ -59,6 +62,10 @@ export function parseArgs(argv: readonly string[]): Args | string {
       const value = argv[++i];
       if (!value || !/^[a-z0-9_-]{1,64}$/.test(value)) return "--chat needs a crowd file's name";
       chat = value;
+    } else if (arg === "--kit") {
+      const value = argv[++i];
+      if (!value || !/^[a-z0-9_-]{1,64}$/.test(value)) return "--kit needs a kit file's name";
+      kit = value;
     } else if (arg === "--lookdev") {
       const value = argv[++i];
       if (!value || value.startsWith("--")) return "--lookdev needs scene names, or all";
@@ -78,6 +85,8 @@ export function parseArgs(argv: readonly string[]): Args | string {
     return "--landing is a run of its own, without --citizen, --review, --lookdev or --chat";
   if ((!names || bench > 0) && (review || lookdev !== null || citizen || landing))
     return "--no-names and --bench work with shots only";
+  if (kit !== null && (review || lookdev !== null || citizen || landing || chat === "none"))
+    return "--kit dresses a crowd's shots, so it works with shots and a crowd only";
   const [outDir = "captures/manual", ...shots] = plain;
   return {
     outDir,
@@ -95,5 +104,6 @@ export function parseArgs(argv: readonly string[]): Args | string {
     landing,
     names,
     bench,
+    kit,
   };
 }

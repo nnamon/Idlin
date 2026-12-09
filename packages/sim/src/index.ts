@@ -184,6 +184,7 @@ export {
   type Unique,
   uniqueOf,
 } from "./items.ts";
+export { type Kit, KitError, type Kits, type Piece, parseKits, startDressed } from "./kit.ts";
 export {
   BIOMES,
   type Biome,

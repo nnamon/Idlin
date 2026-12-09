@@ -9,6 +9,7 @@ const NONE = {
   landing: false,
   names: true,
   bench: 0,
+  kit: null,
 };
 
 describe("the capture command's arguments", () => {
@@ -104,6 +105,7 @@ describe("the capture command's arguments", () => {
       landing: false,
       names: true,
       bench: 0,
+      kit: null,
     });
     expect(parseArgs(["out", "--lookdev"])).toBe("--lookdev needs scene names, or all");
     expect(parseArgs(["out", "--lookdev", "all", "--review"])).toBe(
@@ -151,5 +153,19 @@ describe("the capture command's arguments", () => {
     expect(parseArgs(["out", "--reveiw"])).toBe("unknown option --reveiw");
     expect(parseArgs(["out", ""])).toBe("an argument is empty");
     expect(parseArgs(["out", "--review", "--baseline", ""])).toBe("--baseline needs a folder");
+  });
+
+  it("takes --kit for a crowd's shots, and refuses it anywhere else", () => {
+    expect(parseArgs(["out", "--kit", "mixed", "fight:2163"])).toMatchObject({
+      shots: ["fight:2163"],
+      chat: "crowd-15",
+      kit: "mixed",
+    });
+    expect(parseArgs(["out", "--kit"])).toBe("--kit needs a kit file's name");
+    expect(parseArgs(["out", "--kit", "../x"])).toBe("--kit needs a kit file's name");
+    for (const other of [["--review"], ["--chat", "none"], ["--citizen"], ["--lookdev", "all"]])
+      expect(parseArgs(["out", "--kit", "mixed", ...other])).toBe(
+        "--kit dresses a crowd's shots, so it works with shots and a crowd only",
+      );
   });
 });

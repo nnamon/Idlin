@@ -2,14 +2,16 @@
 // headless Chromium in capture mode (the page draws only when told to), runs
 // the city to each requested tick and saves a frame.
 //
-//   node tools/capture/src/index.ts <out-dir> [--chat <crowd|none>] [name:tick[:width[:height]]]...
+//   node tools/capture/src/index.ts <out-dir> [--chat <crowd|none>] [--kit <kit>] [name:tick[:width[:height]]]...
 //   node tools/capture/src/index.ts <out-dir> --review [--baseline <dir>]
 //   node tools/capture/src/index.ts <out-dir> --citizen [page]...
 //   node tools/capture/src/index.ts <out-dir> --landing [page]...
 //
 // The first form saves the named frames: `tick` is how far the city is run
 // from its first 0:00 before the page draws. The city uses crowd-15 by
-// default. Pass `--chat none` to capture a city without chatters.
+// default. Pass `--chat none` to capture a city without chatters, or
+// `--kit mixed` to start the crowd aboard at tick 0 in the Arms and gear
+// content/kits/mixed.txt gives them.
 //
 // `--review` writes storyboard.png, a frame from each beat of the first cycle
 // and the next legs-plant; storyboard-640.png, the same as a 640-wide window
@@ -68,6 +70,7 @@ const {
   landing,
   names,
   bench,
+  kit,
 } = args;
 // Read the baseline before anything else, so a wrong folder fails at once and not after the run.
 const before = baseline ? decodePng(await readFile(join(baseline, "storyboard.png"))) : null;
@@ -115,7 +118,7 @@ async function open(
   tick: number,
   crowd: string | null = chat,
 ): Promise<ReturnType<Idlin["state"]>> {
-  const people = crowd === null ? "" : `&chat=${crowd}`;
+  const people = crowd === null ? "" : `&chat=${crowd}${kit === null ? "" : `&kit=${kit}`}`;
   const lettering = names ? "" : "&nonames";
   await page.goto(`${origin}/?capture&seed=1&tick=${tick}${people}${lettering}`);
   await page.waitForSelector("body[data-ready], body[data-error]", { timeout: 60_000 });

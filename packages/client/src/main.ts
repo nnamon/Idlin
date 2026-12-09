@@ -1,12 +1,14 @@
-import { Chat, parseCrowd } from "@idlin/chat";
+import { Chat, crowdJoins, parseCrowd } from "@idlin/chat";
 import {
   beat,
   compileBots,
   createCity,
   deckMap,
   type Message,
+  parseKits,
   placeConstants,
   readMessage,
+  startDressed,
   step,
   TICKS_PER_SECOND,
   tickMessage,
@@ -45,6 +47,16 @@ const botSources = (): Record<string, string> =>
 const crowdFiles = (): Record<string, string> =>
   byName(
     import.meta.glob("../../../content/chat/*.txt", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }),
+  );
+
+/** The shipped starting kits' text (content/kits/), by file name without the extension. */
+const kitFiles = (): Record<string, string> =>
+  byName(
+    import.meta.glob("../../../content/kits/*.txt", {
       query: "?raw",
       import: "default",
       eager: true,
@@ -218,7 +230,7 @@ async function main(): Promise<void> {
   // By default the page follows the world server (`?server=ws://host:port` for another
   // address). It runs a city of its own for captures, or when the URL asks for one with
   // `?local` or any of the settings only a city of its own can take.
-  if (!["capture", "local", "seed", "tick", "chat"].some((name) => params.has(name))) {
+  if (!["capture", "local", "seed", "tick", "chat", "kit"].some((name) => params.has(name))) {
     const server = params.get("server") || `ws://${location.hostname}:4311`;
     const view = {
       get notice() {
@@ -243,8 +255,17 @@ async function main(): Promise<void> {
   const crowdText = chatName === null ? undefined : crowdFiles()[chatName];
   if (chatName !== null && crowdText === undefined)
     throw new Error(`no crowd file content/chat/${chatName}.txt`);
-  const chat =
-    crowdText === undefined ? null : new Chat({ crowd: parseCrowd(crowdText), start: world.tick });
+  const crowd = crowdText === undefined ? null : parseCrowd(crowdText);
+  const chat = crowd === null ? null : new Chat({ crowd, start: world.tick });
+  // `?kit=mixed` starts the crowd's chatters aboard at tick 0, dressed as content/kits/mixed.txt
+  // says. Without it the world starts as it always has.
+  const kitName = params.get("kit");
+  if (kitName !== null) {
+    const kitText = kitFiles()[kitName];
+    if (kitText === undefined) throw new Error(`no kit file content/kits/${kitName}.txt`);
+    if (crowd === null) throw new Error("a kit dresses a crowd, so it needs ?chat=");
+    startDressed(world, crowdJoins(crowd), parseKits(kitText));
+  }
   /** One tick of the city, and the viewer message the server would send for it. */
   const tick = (send = true): void => {
     const events = step(world, chat?.take(world.tick) ?? []);

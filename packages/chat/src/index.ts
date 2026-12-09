@@ -6,6 +6,7 @@ export {
   CrowdError,
   type CrowdKind,
   crowdEvents,
+  crowdJoins,
   KINDS,
   MOST_CHATTERS,
   parseCrowd,

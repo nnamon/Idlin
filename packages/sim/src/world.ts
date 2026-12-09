@@ -2281,9 +2281,16 @@ const citizens = (world: World): number =>
  * map it stands on the free tile nearest home. An account that has a citizen
  * already is only heard. A name another citizen has, in any capitals, is
  * refused, so `!go` never finds two. The queue under the hatch, the name rule
- * and colours from the account are C3's.
+ * and colours from the account are C3's. Chat always joins with a blade; only
+ * a capture's starting kit (kit.ts) passes another family.
  */
-function join(world: World, account: unknown, name: unknown, role: unknown): void {
+export function join(
+  world: World,
+  account: unknown,
+  name: unknown,
+  role: unknown,
+  weapon: Family = "blade",
+): void {
   if (typeof account !== "string" || !ACCOUNT.test(account)) return;
   if (typeof name !== "string" || !USERNAME.test(name)) return;
   if (!ROLES.some((each) => each === role)) return;
@@ -2305,7 +2312,7 @@ function join(world: World, account: unknown, name: unknown, role: unknown): voi
     at = berthNear(world, hatches[count % hatches.length] as Point);
   } else at = freeTileNear(world, homeOf(world));
   if (!at) return;
-  addActor(world, name, at.x, at.y, NEWCOMER_PROGRAM, ADVENTURER, "blade", account);
+  addActor(world, name, at.x, at.y, NEWCOMER_PROGRAM, ADVENTURER, weapon, account);
 }
 
 /**

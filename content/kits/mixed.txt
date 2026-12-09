@@ -1,0 +1,29 @@
+# crowd-15 dressed at hour 1, 10 and 100 (docs/slice.md, section 6), for
+# captures of the citizen's level, coat and weapon (#852). The format is
+# described at the top of packages/sim/src/kit.ts. The lines are in the
+# crowd's order, so neighbours on the deck wear different things.
+#
+# Hour 1: Arms 6, no coat, the blade it joined with; pixel_pete holds the rare
+# blade of item level 12. Hour 10: Arms 23, a jack (under 20) or mail (20 to
+# 44) and a base-2 weapon of item level 25 to 30, one per family. Hour 100:
+# Arms 58, a plate coat (45 and up) and a base-3 weapon, one per family, the
+# blade rare and the maul Heave-Ho. LuckyLuka_, zzz_jen and OatmilkOtis mix
+# the three.
+seed 852
+
+# name          arms  coat      weapon
+joshyboy88      58    68:rare   blade:68:rare
+xXxKittyKatxXx  6     -         blade
+goofguy         23    15:magic  blade:25:rare
+pixel_pete      6     -         blade:12:rare
+moss_and_mud    58    68:rare   maul:68:unique
+Ravenclaw_Rae   23    30:magic  maul:28:rare
+dunkmaster3000  6     -         blade
+tinytoaster     58    60:magic  spear:63:magic
+quietkoala      23    18:magic  spear:25:rare
+LuckyLuka_      23    -         bow:25:magic
+brb_snacks      6     -         blade
+SirNapsAlot     58    68:magic  bow:68:magic
+frogsong_       23    33:rare   bow:30:rare
+zzz_jen         58    30:magic  spear:30:magic
+OatmilkOtis     6     12:magic  maul:8:magic
