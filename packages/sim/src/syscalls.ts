@@ -577,7 +577,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 1,
     about:
-      "Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way, or from the sighting if the horde's black holds that tile before this actor could walk there and back.",
+      "Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way, or from the sighting if the horde's black holds that tile before this actor could walk there and back. From the sighting, where the black cuts that tile off from home sooner than here, at least half of the walk there and `way_home` from there, less `way_home` from here, so `lift_eta > margin * 10 + way_home + 2 * way_pack` holds only while it would still be inside its margin there. `way_den` and `way_node` read the same way.",
   },
   {
     id: 76,

@@ -585,9 +585,19 @@ function wayClear(world: World, actor: Actor): Point[] {
   const depth: number[] = [0];
   let safe: Point | null = null;
   let safeDepth = 0;
-  // Of those, ground off the sighting's band comes first, then a tile it
-  // strikes back from (see `sightingBand`).
+  // Of those, ground off the sighting's band comes first (see
+  // `sightingBand`), then ground the black cuts off from home no sooner than
+  // here, then a tile it strikes back from. A step out towards the black
+  // spends the time the citizen has to get home: by a rim, one that stepped
+  // out towards it and was then held there by the fight lost a hundred
+  // ticks or more of it in one step.
   const band = citizen ? sightingBand(world) : null;
+  const here = cuts?.(actor.x, actor.y) ?? null;
+  const sooner = (at: Point): boolean => {
+    if (cuts === null || here === null) return false;
+    const there = cuts(at.x, at.y);
+    return there !== null && there < here - pace;
+  };
   let safeRank = 0;
   for (let head = 0; head < queue.length; head++) {
     const at = queue[head] as Point;
@@ -597,7 +607,7 @@ function wayClear(world: World, actor: Actor): Point[] {
       (head === 0 || !citizen || !crowded(world, actor, at.x, at.y))
     ) {
       if (head === 0) return wayBack(at);
-      const rank = (band?.(at.x, at.y) ? 2 : 0) + (strikesBack(at) ? 0 : 1);
+      const rank = (band?.(at.x, at.y) ? 4 : 0) + (sooner(at) ? 2 : 0) + (strikesBack(at) ? 0 : 1);
       if (rank === 0) return wayBack(at);
       if (!safe || rank < safeRank) {
         safe = at;
@@ -849,7 +859,7 @@ export function wayTo(
     if (allowsStep && !allowsStep(pointOf(atlas, tile), steps)) return true;
     if (!citizen) return raiding ? sideOn(tile) >= BOARDERS_PER_TILE : others(tile) > 0;
     if (blockedRamp && atlas.map.tiles[tile] === RAMP_TERRAIN) return true;
-    if (!deckFight && (monsters[tile] as number) > 0) return true;
+    if (!deckFight && (monsters[tile] as number) > 0 && !(close && passes)) return true;
     if (!black) return false;
     if (cuts && cutBy(world, cuts, pointOf(atlas, tile), steps, pace, close)) return true;
     return keepsOff(
@@ -945,29 +955,46 @@ export function wayTo(
     const end = way[way.length - 1];
     return end !== undefined && tileAt(atlas, end.x, end.y) === goal;
   };
+  // With `close` there is no way round of any length, and on the way home
+  // monsters do not bar it: a way that gets home only at its own pace with
+  // nothing in hand leaves no time to go round them. Taken round them, it ran
+  // 160 to 200 steps the other way about a room, and when they moved, the
+  // next walk turned back along it, more than once, until the black came.
+  // Barred by them but kept short, it went to whichever end of a passage
+  // they held was nearer home just then, and back. The walk now ends beside
+  // the first monster on the short way, and the next is no walk (below), so
+  // the citizen cuts through.
   const search = (): Point[] => {
+    const long = round && !close;
     const way =
-      (round ? searchRound(world, field, start, goal, atlas.open.length, barred, true) : null) ??
+      (long ? searchRound(world, field, start, goal, atlas.open.length, barred, true) : null) ??
       (searchRound(world, field, start, goal, most, barred, false) as Point[]);
     // A closing front can force a detour beyond the ordinary allowance.
     // Take it if it reaches the goal. Otherwise keep the ordinary partial walk.
-    if (deck && passes && !round && !reaches(way) && (ownCut ?? world.tick) >= world.tick)
+    if (deck && passes && !round && !close && !reaches(way) && (ownCut ?? world.tick) >= world.tick)
       return searchRound(world, field, start, goal, atlas.open.length, barred, true) ?? way;
     return way;
   };
   let way = search();
+  // How far a walk through monsters goes: up to the first of them.
+  let upTo = -1;
   if (cuts && !reaches(way)) {
     close = true;
     way = search();
+    if (passes) {
+      upTo = way.findIndex((p) => (monsters[tileAt(atlas, p.x, p.y)] as number) > 0);
+      if (upTo >= 0) way = way.slice(0, upTo);
+    }
   }
   // Pressed by the black, with a monster within two tiles and the way home
   // still open ahead of the black (front.ts, `cutOff`), a walk that cannot get
   // to its goal is no walk: the monster is what bars it, so the citizen got
   // nowhere, `stalled` counts it and its program may cut through, rather than
   // step aside and back. Otherwise the walk goes as near as it can, which
-  // takes a citizen the black has caught out across it.
+  // takes a citizen the black has caught out across it. A walk that ends
+  // beside the first monster on its way (above) is a walk.
   const last = way[way.length - 1];
-  if (passes && last && tileAt(atlas, last.x, last.y) !== goal) {
+  if (passes && last && upTo < 0 && tileAt(atlas, last.x, last.y) !== goal) {
     const cut = cutOff(world, actor, pace);
     const beside = world.actors.some(
       (a) =>

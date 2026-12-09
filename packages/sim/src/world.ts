@@ -89,7 +89,7 @@ import {
   readDrops,
   shareLoot,
 } from "./drops.ts";
-import { blackAt, blackClock, keepsOff, nearerHome, pressed, runFront, wayOut } from "./front.ts";
+import { blackAt, blackClock, keepsOff, pressed, runFront, wayOut } from "./front.ts";
 import { fullNodes, type NodeState, regrowNodes } from "./gather.ts";
 import {
   addMark,
@@ -1627,6 +1627,10 @@ function knockable(world: World, body: Actor, mx: number, my: number): boolean {
   if (!mayStand(world, body, x, y)) return false;
   if (mx !== 0 && my !== 0 && !(walkable(atlas, x, body.y) && walkable(atlas, body.x, y)))
     return false;
+  // A citizen off the horde's black is not knocked onto it: the edge of the
+  // black stops it as a wall does.
+  if (body.kind === ADVENTURER && blackAt(world, x, y) && !blackAt(world, body.x, body.y))
+    return false;
   return blockerAt(world, x, y, body) === undefined;
 }
 
@@ -2275,12 +2279,13 @@ function runCycle(world: World, events: WorldEvent[], emptyPool: boolean): void 
       delete actor.rampWaitSince;
       if (actor.kind !== ADVENTURER || actor.program !== "deckhand" || mending(actor)) continue;
       // An away Deckhand chooses a way home as soon as its current step or
-      // blow ends. One whose chatter is here and that is walking out decides
-      // again then too, now that `lift_eta` counts: a walk_to chosen before
-      // the sighting can run far out, and does not decide again until it ends.
+      // blow ends. One whose chatter is here and that is walking decides
+      // again then too, now that `lift_eta` and the black count: a walk_to
+      // chosen before the sighting can run far out, or home by ground the
+      // black cuts off first, and does not decide again until it ends.
       const away = tick - actor.heard >= AWAY_TICKS;
       const end = actor.path[actor.path.length - 1];
-      if (!away && (!end || nearerHome(world, actor, end))) continue;
+      if (!away && !end) continue;
       setPath(world, actor, []);
       actor.blocked = 0;
       actor.wait = 0;
