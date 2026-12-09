@@ -7,7 +7,20 @@ import { CLOSE, fit, follow, LEAST_TILE, MARGIN, STEP, viewOf } from "./camera.t
 import { FAR_SEATS, Footholds, SEATS } from "./footholds.ts";
 import { restDrawing } from "./live.ts";
 import { inked } from "./page.ts";
-import { type Box, crosses, headOf, layPlates, type Named, PLATE_H, type Plate } from "./plates.ts";
+import {
+  type Box,
+  crosses,
+  HOLD,
+  headOf,
+  layPlates,
+  MOST_MOVE,
+  type Named,
+  PLATE_H,
+  type Plate,
+  REACH,
+} from "./plates.ts";
+import { CROWD } from "./plates-crowd.fixture.ts";
+import { IDS, MARCH, WIDTHS } from "./plates-march.fixture.ts";
 import { type CitizenTick, citizenPose, facingOf, type MonsterTick, monsterPose } from "./poses.ts";
 import { toScreen } from "./project.ts";
 
@@ -338,6 +351,157 @@ describe("name plates", () => {
     }
   });
 
+  // Lays plates over recorded ticks as a live page does, feeding each layout its last result, and
+  // checks how they move: none more than MOST_MOVE px against its owner in a tick, none starting
+  // two moves within HOLD ticks, none shown and then dropped while its owner is named, and every
+  // leader within REACH, or within REACH and what is left of its glide while it glides. Returns
+  // the moves started and the most plates shown at once.
+  const replay = (frames: { named: Named[]; heads: Box[] }[]): { moves: number; most: number } => {
+    let held = new Map<number, Plate>();
+    const started = new Map<number, number>();
+    let moves = 0;
+    let most = 0;
+    frames.forEach(({ named, heads }, t) => {
+      const plates = layPlates(named, heads, held);
+      most = Math.max(most, plates.length);
+      const ids = new Set(plates.map((p) => p.id));
+      for (const n of named)
+        if (held.has(n.id)) expect(ids.has(n.id), `${n.id} dropped at ${t}`).toBe(true);
+      for (const p of plates) {
+        const was = held.get(p.id);
+        if (was) {
+          const step = Math.hypot(p.dx - was.dx, p.dy - was.dy);
+          expect(step, `${p.id} at ${t}`).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
+          if (p.since === 0) {
+            const last = started.get(p.id);
+            if (last !== undefined)
+              expect(t - last, `${p.id} at ${t}`).toBeGreaterThanOrEqual(HOLD);
+            started.set(p.id, t);
+            moves++;
+          }
+        }
+        if (p.leader) {
+          const [ax, ay, bx, by] = p.leader;
+          const left = Math.hypot(p.goal.dx - p.dx, p.goal.dy - p.dy);
+          expect(Math.hypot(bx - ax, by - ay), `leader ${p.id}`).toBeLessThanOrEqual(REACH + left);
+        }
+      }
+      held = new Map(plates.map((p) => [p.id, p]));
+    });
+    return { moves, most };
+  };
+
+  it("moves plates on a crowd-15 deck by glides, at most one a second each (#847)", () => {
+    // 32 ticks of a real march.
+    const frames = MARCH.map((frame) => {
+      const named: Named[] = IDS.map((id, i) => ({
+        id,
+        x: frame.feet[2 * i] as number,
+        y: frame.feet[2 * i + 1] as number,
+        w: WIDTHS[i] as number,
+      }));
+      const heads: Box[] = named.map((n) => headOf(n.x, n.y));
+      for (let k = 0; k < frame.boxes.length; k += 4)
+        heads.push(frame.boxes.slice(k, k + 4) as unknown as Box);
+      return { named, heads };
+    });
+    const { moves, most } = replay(frames);
+    expect(most).toBe(15);
+    // Fifteen plates over 31 changes of tick; figures on the deck shuffle every tick or two.
+    expect(moves).toBeLessThanOrEqual(10);
+  });
+
+  it("moves plates on a crowd-150 deck by glides, at most one a second each (#847)", () => {
+    // 32 ticks of a real crowd-150 gathering, with the set named changing part way.
+    const frames = CROWD.map((frame) => {
+      const named: Named[] = [];
+      for (let k = 0; k < frame.named.length; k += 4) {
+        const [id, x, y, w] = frame.named.slice(k, k + 4) as [number, number, number, number];
+        named.push({ id, x, y, w });
+      }
+      const heads: Box[] = [];
+      for (let k = 0; k < frame.feet.length; k += 2)
+        heads.push(headOf(frame.feet[k] as number, frame.feet[k + 1] as number));
+      for (let k = 0; k < frame.boxes.length; k += 4)
+        heads.push(frame.boxes.slice(k, k + 4) as unknown as Box);
+      return { named, heads };
+    });
+    const { most } = replay(frames);
+    expect(most).toBeGreaterThanOrEqual(24);
+  });
+
+  it("keeps every leader on a crowded deck short and clear of other plates (#844)", () => {
+    // Crowd-15 at seed 1, tick 6100 (the march): fifteen named, fourteen of them on the deck.
+    // Feet and plate widths as the capture tool's march.plates.json has them, rounded; the
+    // heads are every helm, the two corner slips and the den labels.
+    const named: Named[] = [
+      [1, 981, 538, 108],
+      [2, 933, 538, 102],
+      [3, 824, 541, 144],
+      [4, 804, 560, 79],
+      [5, 997, 560, 158],
+      [6, 952, 558, 144],
+      [7, 980, 554, 110],
+      [8, 984, 586, 105],
+      [9, 856, 538, 103],
+      [10, 881, 550, 147],
+      [11, 863, 571, 109],
+      [12, 937, 582, 114],
+      [13, 912, 556, 97],
+      [14, 903, 582, 114],
+      [15, 831, 581, 77],
+    ].map(([id, x, y, w]) => ({ id, x, y, w }) as Named);
+    const heads: Box[] = [
+      ...named.map((n) => headOf(n.x, n.y)),
+      [1756, 18, 1902, 61],
+      [1759, 934, 1902, 1062],
+      [-62, 561, 39, 598],
+      [-119, 755, -16, 792],
+      [1970, 499, 2058, 536],
+      [1652, 490, 1741, 527],
+      [727, 490, 816, 527],
+    ];
+    let held = new Map<number, Plate>();
+    for (let tick = 0; tick < 3; tick++) {
+      const plates = layPlates(named, heads, held);
+      expect(plates).toHaveLength(named.length);
+      const boxes = plates.map((p) => box(named.find((n) => n.id === p.id) as Named, p));
+      plates.forEach((p, i) => {
+        if (!p.leader) return;
+        const n = named.find((m) => m.id === p.id) as Named;
+        const [ax, ay, bx, by] = p.leader;
+        expect(Math.hypot(bx - ax, by - ay), `leader ${p.id}`).toBeLessThanOrEqual(REACH);
+        const s = [n.x + ax, n.y + ay, n.x + bx, n.y + by] as const;
+        boxes.forEach((b, j) => {
+          if (j !== i) expect(crosses(s, b), `leader ${p.id} through a plate`).toBe(false);
+        });
+      });
+      held = new Map(plates.map((p) => [p.id, p]));
+    }
+  });
+
+  it("caps leaders and still names everyone in a wide bunch, by splitting its column", () => {
+    // Twelve in a row 360 px wide, too close for plates beside them: one column beside the row
+    // would need leaders far over REACH.
+    const named: Named[] = Array.from({ length: 12 }, (_, id) => ({
+      id,
+      x: 700 + id * 30,
+      y: 500 + (id % 3) * 6,
+      w: 110,
+    }));
+    const plates = layPlates(
+      named,
+      named.map((n) => headOf(n.x, n.y)),
+      new Map(),
+    );
+    expect(plates).toHaveLength(12);
+    for (const p of plates) {
+      if (!p.leader) continue;
+      const [ax, ay, bx, by] = p.leader;
+      expect(Math.hypot(bx - ax, by - ay), `leader ${p.id}`).toBeLessThanOrEqual(REACH);
+    }
+  });
+
   it("tells a leader through a plate from one that passes it or ends on its edge", () => {
     const b: Box = [100, 100, 200, 124];
     expect(crosses([50, 112, 250, 112], b)).toBe(true);
@@ -369,9 +533,10 @@ describe("name plates", () => {
       { id: 2, x: 900, y: 500, w: 120 },
     ];
     const heads = named.map((n) => headOf(n.x, n.y));
+    const spot = ({ id, dx, dy, leader }: Plate) => ({ id, dx, dy, leader });
     const first = layPlates(named, heads, new Map());
     const held = new Map(first.map((p) => [p.id, p]));
-    expect(layPlates(named, heads, held)).toEqual(first);
+    expect(layPlates(named, heads, held).map(spot)).toEqual(first.map(spot));
   });
 
   it("puts a plate beside its own figure when there's room, so a pair in a bunch needs no column", () => {
@@ -403,9 +568,10 @@ describe("name plates", () => {
       named.map((n) => headOf(n.x, n.y)),
       new Map(),
     );
+    // A column's plate is any with a leader that isn't in one of the spots beside its figure.
     const columned = plates.filter((p) => {
       const n = named[p.id] as Named;
-      return p.leader !== null && Math.abs(p.dx) > 30 + n.w;
+      return p.leader !== null && ![9, 23, -9 - n.w, -23 - n.w].includes(p.dx);
     });
     expect(columned.length).toBeGreaterThan(1);
     // Every leader's far end is on its own figure's helm.
@@ -415,14 +581,20 @@ describe("name plates", () => {
       expect(fy).toBeGreaterThanOrEqual(-42);
       expect(fy).toBeLessThanOrEqual(-26);
     }
-    // Top to bottom in the column is top to bottom on the ground.
-    const rows = columned
-      .map((p) => ({ top: (named[p.id] as Named).y + p.dy, feet: (named[p.id] as Named).y }))
-      .sort((a, b) => a.top - b.top);
-    for (let i = 1; i < rows.length; i++)
-      expect((rows[i] as { feet: number }).feet).toBeGreaterThanOrEqual(
-        (rows[i - 1] as { feet: number }).feet,
-      );
+    // Top to bottom in each column is top to bottom on the ground.
+    const columns = new Map<number, { top: number; feet: number }[]>();
+    for (const p of columned) {
+      const n = named[p.id] as Named;
+      const at = Math.round(n.x + p.dx);
+      columns.set(at, [...(columns.get(at) ?? []), { top: n.y + p.dy, feet: n.y }]);
+    }
+    for (const rows of columns.values()) {
+      rows.sort((a, b) => a.top - b.top);
+      for (let i = 1; i < rows.length; i++)
+        expect((rows[i] as { feet: number }).feet).toBeGreaterThanOrEqual(
+          (rows[i - 1] as { feet: number }).feet,
+        );
+    }
   });
 });
 

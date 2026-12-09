@@ -88,7 +88,7 @@ import {
 } from "./ground.ts";
 import { placeNumber } from "./numbers.ts";
 import { type PlaceKind, placeDrawing, SIM_PLACES } from "./places.ts";
-import { type Box, headOf, layPlates, PLATE_H, type Plate } from "./plates.ts";
+import { type Box, headOf, layPlates, type Named, PLATE_H, type Plate } from "./plates.ts";
 import {
   type CitizenRow,
   type CitizenTick,
@@ -269,6 +269,8 @@ export interface LiveStats {
   mostMove: number;
   /** Figures that kept their tile from one tick to the next but were given another seat in it. */
   seatShifts: number;
+  /** Moves started by plates already shown: a glide of several ticks counts once. */
+  plateMoves: number;
 }
 
 /** The landing a world stands on, made once. */
@@ -341,6 +343,10 @@ export class LiveLanding {
   private camTo: Aim | null = null;
   private city: CityBake | null = null;
   private plates = new Map<number, Plate>();
+  /** The last plate layout's inputs and result on screen, for the capture tool to measure. */
+  lastPlates: { named: Named[]; heads: Box[]; plates: Plate[] } | null = null;
+  /** The inputs and results of the last few dozen plate layouts, oldest first, for the same. */
+  readonly plateHistory: { tick: number; named: Named[]; heads: Box[]; plates: Plate[] }[] = [];
   /** The corner plates' boxes as last drawn, which name plates keep off. */
   private cornerBoxes: Box[] = [];
   private named = new Set<number>();
@@ -365,6 +371,7 @@ export class LiveLanding {
     atlasBytes: 0,
     mostMove: 0,
     seatShifts: 0,
+    plateMoves: 0,
   };
 
   constructor(host: HTMLElement, renderer: string | null, lettering = true) {
@@ -1553,7 +1560,11 @@ export class LiveLanding {
       return { id: a.id, x: sx, y: sy, w: this.plateWidth(a.name) };
     });
     const laid = layPlates(named, heads, this.plates);
+    for (const p of laid) if (p.since === 0 && this.plates.has(p.id)) this.stats.plateMoves++;
     this.plates = new Map(laid.map((p) => [p.id, p]));
+    this.lastPlates = { named, heads, plates: laid };
+    this.plateHistory.push({ tick: world.tick, named, heads, plates: laid });
+    if (this.plateHistory.length > 64) this.plateHistory.shift();
     const ms = performance.now() - start;
     this.stats.plateMs.push(ms);
     if (this.stats.plateMs.length > 600) this.stats.plateMs.shift();
@@ -1873,16 +1884,22 @@ export class LiveLanding {
         const [sx, sy] = toScreen(v, n.x, n.y, n.z);
         p.sprite(s.r, sx + n.dx, sy + n.dy);
       }
-      // The plates, following their owners as drawn.
+      // The plates, following their owners as drawn: every leader first, then every plate, so a
+      // leader that can't avoid a plate passes behind it rather than through its letters. Plates
+      // gliding to a new spot go under those at rest, so a glide passes behind the names it
+      // crosses.
       const where = new Map(drawn.map((d) => [d.id, d]));
       for (const [id, plate] of this.plates) {
         const d = where.get(id);
+        if (!d || !plate.leader) continue;
+        const [x0, y0, x1, y1] = plate.leader;
+        line(p, d.sx + x0, d.sy + y0, d.sx + x1, d.sy + y1, 1, INK_RGBA);
+      }
+      const order = [...this.plates].sort(([, a], [, b]) => Number(b.gliding) - Number(a.gliding));
+      for (const [id, plate] of order) {
+        const d = where.get(id);
         const a = world.actors.find((x) => x.id === id);
         if (!d || !a) continue;
-        if (plate.leader) {
-          const [x0, y0, x1, y1] = plate.leader;
-          line(p, d.sx + x0, d.sy + y0, d.sx + x1, d.sy + y1, 1, INK_RGBA);
-        }
         const s = this.plateSprite(a.name, this.calls.has(id));
         p.sprite(s.r, d.sx + plate.dx, d.sy + plate.dy);
       }

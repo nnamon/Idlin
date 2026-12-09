@@ -125,7 +125,12 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   choose another crowd file or `--chat none` for an empty city. The command
   stops before saving a crowd frame if the viewer reports zero citizens.
   `--no-names` shoots the landing without names, numbers and corners, and
-  `--bench <n>` times n frames after each shot and writes `<name>.bench.json`.
+  `--bench <n>` times n frames after each shot and writes `<name>.bench.json`
+  (its `plateMoves` counts the moves name plates already shown started; a
+  glide over several ticks counts once). With names on, a shot also writes
+  `<name>.plates.json`, the name-plate layout behind the frame and its
+  inputs, and with `--bench` `<name>.history.json`, the layout's inputs and result for
+  each tick of the timed frames (the last 64 ticks of them, for a long bench).
   The `--review` set takes a frame from each beat of the first cycle with the
   15-chatter crowd aboard (`tools/capture/src/index.ts` lists them), and
   prints a flicker index.

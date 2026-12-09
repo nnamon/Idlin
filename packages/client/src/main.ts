@@ -74,6 +74,10 @@ export interface CaptureApi {
     citizens: number;
     actors: { id: number; name: string }[];
   };
+  /** The live landing's last name-plate layout and the inputs of the ones before it, or null. */
+  plates():
+    | (NonNullable<LiveLanding["lastPlates"]> & { history: LiveLanding["plateHistory"] })
+    | null;
   /**
    * Draws `frames` frames a sixtieth of a second apart from here, the world running on under
    * them, and times them: building each, and building it plus the wait for it to be drawn.
@@ -312,6 +316,10 @@ async function main(): Promise<void> {
         citizens: countCitizens(world.actors),
         actors: world.actors.map(({ id, name }) => ({ id, name })),
       }),
+      plates: () =>
+        live.canvas.hidden || !live.lastPlates
+          ? null
+          : { ...live.lastPlates, history: live.plateHistory },
       bench(frames) {
         const build: number[] = [];
         const whole: number[] = [];
@@ -320,6 +328,7 @@ async function main(): Promise<void> {
         live.stats.mostMove = 0;
         live.stats.offScreen = 0;
         live.stats.seatShifts = 0;
+        live.stats.plateMoves = 0;
         live.stats.plateMs.length = 0;
         live.stats.takeMs.length = 0;
         for (let i = 0; i < frames; i++) {

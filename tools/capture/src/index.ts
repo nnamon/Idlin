@@ -196,6 +196,14 @@ for (const shot of wanted) {
   await open(Number(tick));
   await page.screenshot({ path: join(outDir, `${name}.png`) });
   console.log(`saved ${join(outDir, `${name}.png`)}`);
+  // The name plates' layout beside the frame, so leaders can be measured rather than eyed.
+  const plates = await page.evaluate(() =>
+    (window as unknown as { idlin: { plates?: () => unknown } }).idlin.plates?.(),
+  );
+  if (plates) {
+    await writeFile(join(outDir, `${name}.plates.json`), `${JSON.stringify(plates)}\n`);
+    console.log(`saved ${join(outDir, `${name}.plates.json`)}`);
+  }
   if (bench > 0) {
     // The frames from here on, a sixtieth of a second apart, timed by the page.
     const timed = await page.evaluate(
@@ -204,6 +212,17 @@ for (const shot of wanted) {
     );
     await writeFile(join(outDir, `${name}.bench.json`), `${JSON.stringify(timed, null, 2)}\n`);
     console.log(`saved ${join(outDir, `${name}.bench.json`)}`);
+    // The plate layouts' inputs and results over the timed frames, one a tick.
+    const after = await page.evaluate(
+      () =>
+        (
+          window as unknown as { idlin: { plates?: () => { history: unknown } | null } }
+        ).idlin.plates?.()?.history,
+    );
+    if (after) {
+      await writeFile(join(outDir, `${name}.history.json`), `${JSON.stringify(after)}\n`);
+      console.log(`saved ${join(outDir, `${name}.history.json`)}`);
+    }
   }
 }
 
