@@ -138,7 +138,13 @@ type Ramp = readonly [number, number, number];
 const TORSO: Ramp = [HIDE.shade, HIDE.base, HIDE.light];
 const HEAD: Ramp = [HIDE.shade, HIDE.base, HIDE.light];
 const LIMB: Ramp = [HIDE.darkest, HIDE.shade, HIDE.light];
-const PLATE: Ramp = [HIDE.shade, HIDE.base, HIDE.light];
+/**
+ * A plate is never darker than the back it stands on, and its top strip is lit like any
+ * face, lightest only where it faces the light, so seen end-on from behind the tops don't
+ * stack into a column of pale squares.
+ */
+const PLATE: Ramp = [HIDE.base, HIDE.base, HIDE.light];
+const PLATE_TOP: Ramp = [HIDE.base, HIDE.light, HIDE.top];
 
 // ---------------------------------------------------------------------------
 // Vectors and the projection
@@ -516,7 +522,7 @@ const FODDER: Build = {
     foot: v(54, 92, 0),
     upper: 60,
     lower: 92,
-    r: [13, 12, 10, 7.5, 8],
+    r: [16, 13, 12.5, 7.5, 7.5],
     paw: 15,
     claws: 3,
     hock: 0,
@@ -526,7 +532,8 @@ const FODDER: Build = {
     foot: v(-104, 70, 0),
     upper: 46,
     lower: 64,
-    r: [12, 10, 8.5, 7.5, 7.5],
+    // The thigh tapers from the hip and the knee stands out as a knob before the shin.
+    r: [15, 9.5, 11.5, 7.5, 7.5],
     paw: 14,
     claws: 2,
     hock: 10,
@@ -690,6 +697,20 @@ const HEAD_OFF_AXIS = 0.42;
  */
 const HEAD_BEHIND = 0.6;
 const FROM_BEHIND: readonly Facing[] = ["N", "NE", "NW"];
+/**
+ * How far behind the back of the skull an open cover hinges, as a share of the skull's length,
+ * so a band of neck shows between the cover and the skull. Facing NW the head turns out
+ * towards the viewer and the projection's shear slides it back over the cover, so there the
+ * cover hinges further back.
+ */
+const openBack = (facing: Facing): number => (facing === "NW" ? 0.48 : 0.3);
+/**
+ * The least neck shown between an open cover and the head on screen, units: the brief's 10
+ * (11 px close up), with room for the cover's thickness, which the search leaves out.
+ */
+const NECK_BAND = 12;
+/** Below this, the cosine between a cover and the line of sight, the cover is seen edge-on. */
+const GILL_SQUARE = 0.5;
 /** An open gill cover's thickness, as a share of its height. */
 const GILL_THICK = 0.22;
 
@@ -1557,7 +1578,9 @@ function pose(b: Build, p: Pose, facing: Facing): Posed {
     const lift = spec.tail ?? 0;
     const angles = [-0.45 + lift, -0.7 + lift * 0.6, -0.35 + lift * 0.3];
     const flat = bend(rump.x);
-    const wrap = (spec.tailWrap ?? 0) * towards;
+    // Facing SE and SW the curl comes round towards the viewer and a tail wrapped the same
+    // way lies hidden behind it, so there it sweeps out the other way, clear of the rump.
+    const wrap = (spec.tailWrap ?? 0) * towards * (facing === "SE" || facing === "SW" ? -0.7 : 1);
     let at = root;
     for (const [i, a] of angles.entries()) {
       const dirLocal = v(-Math.cos(a), (i - 1) * 0.15, Math.sin(a));
@@ -1592,6 +1615,10 @@ interface Face {
   readonly bias?: number;
   /** Takes flecks of the light value along its edges, close up. */
   readonly flecks?: boolean;
+  /** The normal its value is lit from, where that isn't its own: a plane it is part of. */
+  readonly toneN?: V3;
+  /** Grown and painted as usual, but with no outline of its own. */
+  readonly unlined?: boolean;
   readonly tag: string;
 }
 
@@ -1661,7 +1688,166 @@ function loft(
   return out;
 }
 
+/**
+ * A diamond lattice laid over a loft's surface in (along, round) coordinates, so that its
+ * faces' values come from a few big planes whose edges run slantwise, never along the mesh's
+ * rows or round its rings. `lu` is a cell's length along the loft, `lj` its span round the
+ * ring in ring steps (a whole number of cells round), `u0` where the lattice starts, and `top`
+ * the ring index the lattice is mirrored about.
+ */
+interface Lattice {
+  readonly lu: number;
+  readonly lj: number;
+  readonly u0: number;
+  readonly top: number;
+}
+
+type Q2 = readonly [number, number];
+
+/** A convex polygon cut in two by the line f = c, f linear: the parts below and above. */
+function splitBy(poly: readonly Q2[], f: (q: Q2) => number, c: number): [Q2[], Q2[]] {
+  const lo: Q2[] = [];
+  const hi: Q2[] = [];
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i] as Q2;
+    const b = poly[(i + 1) % poly.length] as Q2;
+    const fa = f(a) - c;
+    const fb = f(b) - c;
+    if (fa <= 0) lo.push(a);
+    if (fa >= 0) hi.push(a);
+    if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) {
+      const t = fa / (fa - fb);
+      const q: Q2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      lo.push(q);
+      hi.push(q);
+    }
+  }
+  return [lo, hi];
+}
+
+const areaQ = (poly: readonly Q2[]): number => {
+  let s = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i] as Q2;
+    const b = poly[(i + 1) % poly.length] as Q2;
+    s += a[0] * b[1] - b[0] * a[1];
+  }
+  return Math.abs(s) / 2;
+};
+
+/**
+ * The faces between rings, as `loft` makes them, each cut along the lattice's lines into
+ * pieces. Every piece in one lattice cell is lit from the cell's mean normal, so the values
+ * change only along the cell edges. `us` is each ring's place along the loft, and `points`
+ * shares the points the cuts make, so pieces either side of a cut share an edge (flecks
+ * find their edges by it). A piece keeps its face's own normal for which side shows.
+ */
+function latticeLoft(
+  rings: readonly (readonly V3[])[],
+  centres: readonly V3[],
+  us: readonly number[],
+  lat: Lattice,
+  ramp: Ramp,
+  tag: string,
+  flecks: boolean,
+  points: Map<string, V3>,
+): Face[] {
+  const n = (rings[0] as readonly V3[]).length;
+  const half = n / 2;
+  const P = (q: Q2): number => (q[0] - lat.u0) / lat.lu + q[1] / lat.lj;
+  const Qf = (q: Q2): number => (q[0] - lat.u0) / lat.lu - q[1] / lat.lj;
+  const key = (u: number, a: number): string => `${u.toFixed(3)}|${a.toFixed(3)}`;
+  const pieces: { pts: V3[]; n: V3; cell: string; w: number }[] = [];
+  const cells = new Map<string, V3>();
+  for (let i = 0; i + 1 < rings.length; i++) {
+    const r0 = rings[i] as readonly V3[];
+    const r1 = rings[i + 1] as readonly V3[];
+    const u0 = us[i] as number;
+    const u1 = us[i + 1] as number;
+    const inside = lerp3(centres[i] as V3, centres[i + 1] as V3, 0.5);
+    for (let j = 0; j < n; j++) {
+      const k = (j + 1) % n;
+      const aj = ((((j - lat.top + half) % n) + n) % n) - half;
+      const c00 = r0[j] as V3;
+      const c10 = r1[j] as V3;
+      const c11 = r1[k] as V3;
+      const c01 = r0[k] as V3;
+      for (const [u, a, p] of [
+        [u0, aj, c00],
+        [u1, aj, c10],
+        [u1, aj + 1, c11],
+        [u0, aj + 1, c01],
+      ] as const)
+        if (!points.has(key(u, a))) points.set(key(u, a), p);
+      const whole = face([c00, c10, c11, c01], inside, ramp, tag);
+      const area =
+        len3(cross(sub(c10, c00), sub(c01, c00))) / 2 +
+        len3(cross(sub(c10, c11), sub(c01, c11))) / 2;
+      const at = (q: Q2): V3 => {
+        const kk = key(q[0], q[1]);
+        const hit = points.get(kk);
+        if (hit) return hit;
+        const s = (q[0] - u0) / (u1 - u0);
+        const t = q[1] - aj;
+        const p = add(
+          add(mul(c00, (1 - s) * (1 - t)), mul(c10, s * (1 - t))),
+          add(mul(c11, s * t), mul(c01, (1 - s) * t)),
+        );
+        points.set(kk, p);
+        return p;
+      };
+      let polys: Q2[][] = [
+        [
+          [u0, aj],
+          [u1, aj],
+          [u1, aj + 1],
+          [u0, aj + 1],
+        ],
+      ];
+      for (const f of [P, Qf]) {
+        const next: Q2[][] = [];
+        for (const poly of polys) {
+          const vals = poly.map(f);
+          let rest = poly;
+          for (let c = Math.floor(Math.min(...vals)) + 1; c < Math.max(...vals); c++) {
+            const [lo, hi] = splitBy(rest, f, c);
+            if (lo.length >= 3) next.push(lo);
+            rest = hi;
+          }
+          if (rest.length >= 3) next.push(rest);
+        }
+        polys = next;
+      }
+      const whole2 = (u1 - u0) * 1;
+      for (const poly of polys) {
+        const pa = areaQ(poly);
+        if (pa < 1e-9) continue;
+        const cu = poly.reduce((s, q) => s + q[0], 0) / poly.length;
+        const ca = poly.reduce((s, q) => s + q[1], 0) / poly.length;
+        const cell = `${Math.floor(P([cu, ca]))},${Math.floor(Qf([cu, ca]))}`;
+        const w = (area * pa) / whole2;
+        cells.set(cell, add(cells.get(cell) ?? v(0, 0, 0), mul(whole.n, w)));
+        pieces.push({ pts: poly.map(at), n: whole.n, cell, w });
+      }
+    }
+  }
+  return pieces.map((p) => ({
+    pts: p.pts,
+    n: p.n,
+    ramp,
+    tag,
+    flecks,
+    toneN: norm(cells.get(p.cell) as V3),
+  }));
+}
+
 const RING = 14;
+/** The torso's lattice: two cells and a bit along the body, three round it, mirrored about the top. */
+function latticeOf(b: Build): Lattice {
+  const x0 = (b.stations[0] as Station).x;
+  const x1 = (b.stations[b.stations.length - 1] as Station).x;
+  return { lu: (x1 - x0) / 2.2, lj: RING / 3, u0: x0, top: 3 };
+}
 /** A torso ring's offsets (y, z) for half width w and height h: a squared-off oval. */
 function ringOffsets(w: number, h: number, n = RING, p = 2.6): [number, number][] {
   const out: [number, number][] = [];
@@ -1688,6 +1874,11 @@ function tube(
   flatLast = 1,
   /** Where the first corner sits round the ring; zero puts an edge, not a face, to the side. */
   phase = Math.PI / sides,
+  /**
+   * The first this many parts lit in planes from a lattice (a thigh), so their values meet
+   * along slanting edges rather than stepping at the rings.
+   */
+  planes = 0,
 ): Face[] {
   const rings: V3[][] = [];
   const n = pts.length;
@@ -1712,7 +1903,26 @@ function tube(
     }
     rings.push(ring);
   }
-  return loft(rings, pts, ramp, tag, [true, true]);
+  if (planes <= 0) return loft(rings, pts, ramp, tag, [true, true]);
+  const us = [0];
+  for (let i = 1; i < n; i++)
+    us.push((us[i - 1] as number) + len3(sub(pts[i] as V3, pts[i - 1] as V3)));
+  const lit = us[planes] as number;
+  const capped = loft(rings, pts, ramp, tag, [true, true]);
+  return [
+    ...latticeLoft(
+      rings.slice(0, planes + 1),
+      pts.slice(0, planes + 1),
+      us.slice(0, planes + 1),
+      { lu: lit * 1.2, lj: sides / 2, u0: lit * 0.3, top: 0 },
+      ramp,
+      tag,
+      false,
+      new Map(),
+    ),
+    // The parts past the planes, and both caps, as usual.
+    ...capped.slice(planes * sides),
+  ];
 }
 
 /** The eight corners of a box in a frame: bottom back right, front right, front left, back left, then the top. */
@@ -1764,14 +1974,26 @@ type Radii4 = [number, number, number, number];
 function armRadii(b: Build, r: readonly number[]): { upper: Radii4; lower: Radii4 } {
   const [r0, r1, r2, r3, r4] = r as [number, number, number, number, number];
   if (b.knuckles)
-    // A knuckle-walker's forearm doesn't taper: it is as thick at the wrist as anywhere,
-    // and the elbow between the two parts is narrower than either.
+    // A knuckle-walker's forearm swells below the elbow and narrows to the wrist, so the
+    // fist under it stands out as a club seen side on; the elbow between the two parts is
+    // narrower than either.
     return {
       upper: [r0 * 0.9, r1 * 0.9, r2 * 0.7, r2 * 0.7],
-      lower: [r2 * 0.8, r3 * 0.95, r3, r4],
+      lower: [r2 * 0.8, r3 * 1.0, r3 * 0.72, r4],
+    };
+  if (b.splay)
+    // A crawler's leg tapers from the body to a narrow knee, and the lower leg starts as a
+    // knob wider than the knee and tapers again to the foot, so the joint is drawn.
+    return {
+      upper: [r0, r1 * 0.8, r2 * 0.66, r2 * 0.66],
+      lower: [r2, r2 * 0.78, r3, r4 * 0.7],
     };
   return {
-    upper: [r0 * 0.9, r1 * 0.82, r2 * 0.75, r2 * 0.75],
+    // The elite's upper arm tapers hard to its elbow, so raised across the chest it and the
+    // forearm read as one bent limb rather than two blocks.
+    upper: b.highWrist
+      ? [r0 * 0.9, r1 * 0.82, r2 * 0.62, r2 * 0.62]
+      : [r0 * 0.9, r1 * 0.82, r2 * 0.75, r2 * 0.75],
     lower: [r2 * 0.85, r2 * 1.0, r3, r4],
   };
 }
@@ -1796,7 +2018,8 @@ function fistFaces(
   const a = norm(v(along[0], along[1], 0));
   const s = cross(v(0, 0, 1), a);
   const hw = fistHalfWidth(L);
-  const len = L.paw;
+  // Longer along the knuckles than the wrist is thick, so side on it is a club under the arm.
+  const len = L.paw * 1.3;
   const z0 = knuckles[2];
   const z1 = wrist[2] + L.r[3] * 0.25;
   // The knuckles' end is a little narrower and lower than the heel, so it reads as a fist.
@@ -1827,6 +2050,76 @@ function fistFaces(
     );
   }
   return faces;
+}
+
+/** Where the lower jaw's chin starts to round off, as a share of its length. */
+const CHIN = 0.88;
+/** The chin's half width over the hinge's, and the sides' bow at the middle over the jaw's length. */
+const CHIN_WIDTH = 0.56;
+const JAW_BOW = 0.04;
+
+/**
+ * The lower jaw at a fraction t along it, hinge to chin, in the head's space: its half width
+ * at the bottom, and the height of its top rim and its lower edge. Seen from above the sides
+ * bow out and taper to a narrow chin, which closes over two short rings; seen from the side
+ * the lower edge sags below the line from hinge to chin and rises again to the chin.
+ */
+function jawAt(jw: Box, t: number): { x: number; half: number; top: number; bottom: number } {
+  const len = jw.x1 - jw.x0;
+  const chin = jw.w0 * CHIN_WIDTH;
+  let half: number;
+  if (t <= CHIN) {
+    const s = t / CHIN;
+    half = jw.w0 + (chin - jw.w0) * s + len * JAW_BOW * Math.sin(Math.PI * s);
+  } else {
+    const s = (t - CHIN) / (1 - CHIN);
+    half = chin * (1 - 0.6 * s * s);
+  }
+  const chinBottom = jw.fz0 + (jw.fz1 - jw.fz0) * 0.25;
+  const sag = (jw.z1 - jw.z0) * 0.55;
+  return {
+    x: jw.x0 + len * t,
+    half,
+    top: jw.z1 + (jw.fz1 - jw.z1) * t,
+    bottom: jw.z0 + (chinBottom - jw.z0) * t - sag * Math.sin(Math.PI * Math.min(1, t / CHIN)),
+  };
+}
+
+/** The jaw's rings, hinge to chin. */
+const JAW_RINGS = [0, 0.22, 0.44, 0.66, CHIN, 0.95, 1];
+
+/** The lower jaw as faces, lofted through its rings and capped at the hinge and the chin. */
+function jawFaces(x: Xf, jw: Box): Face[] {
+  const rings: V3[][] = [];
+  const centres: V3[] = [];
+  for (const t of JAW_RINGS) {
+    const j = jawAt(jw, t);
+    const w = j.half;
+    rings.push(
+      [
+        v(j.x, -w, j.bottom),
+        v(j.x, w, j.bottom),
+        v(j.x, w * jw.taper, j.top),
+        v(j.x, -w * jw.taper, j.top),
+      ].map((p) => apply(x, p)),
+    );
+    centres.push(apply(x, v(j.x, 0, (j.top + j.bottom) / 2)));
+  }
+  return loft(rings, centres, HEAD, "jaw", [true, true]);
+}
+
+/** The lower jaw's chin and hinge half widths, and its bow at the middle, for the tests. */
+export function jawShape(family: Family): {
+  hinge: number;
+  chin: number;
+  bow: number;
+  len: number;
+} {
+  const jw = BUILDS[family].jaw;
+  const len = jw.x1 - jw.x0;
+  const mid = jawAt(jw, CHIN / 2).half;
+  const straight = (jw.w0 + jawAt(jw, CHIN).half) / 2;
+  return { hinge: jw.w0, chin: jawAt(jw, CHIN).half, bow: 2 * (mid - straight), len };
 }
 
 /** A small wedge: a triangle base and a tip, for claws and teeth. */
@@ -1866,9 +2159,27 @@ function build(posed: Posed, facing: Facing): Group[] {
   // The rump's end cap comes out of the loft facing into the body, so it drops out when the
   // rump faces the viewer and the outlines round it show through as a dark hole. Turned the
   // right way, without an outline of its own, it closes the rump in hide tones.
-  const torsoFaces = loft(rings, centres, TORSO, "torso", [true, false], true).map((f) =>
-    b.bareRump && f.tag === "torso-cap" ? { ...f, n: mul(f.n, -1), bare: true } : f,
+  const cap = face(
+    rings[0] as V3[],
+    add(centres[0] as V3, sub(centres[0] as V3, centres[1] as V3)),
+    TORSO,
+    "torso-cap",
   );
+  const lat = latticeOf(b);
+  const points = new Map<string, V3>();
+  const torsoFaces = [
+    b.bareRump ? { ...cap, n: mul(cap.n, -1), bare: true } : cap,
+    ...latticeLoft(
+      rings,
+      centres,
+      b.stations.map((s) => s.x),
+      lat,
+      TORSO,
+      "torso",
+      true,
+      points,
+    ),
+  ];
   // The neck: from the last ring to a ring round the back of the head.
   const lastRing = rings[rings.length - 1] as V3[];
   const lastC = centres[centres.length - 1] as V3;
@@ -1885,14 +2196,22 @@ function build(posed: Posed, facing: Facing): Group[] {
     const q = lerp3(lastRing[j] as V3, endRing[j] as V3, 0.5);
     return lerp3(q, p, -0.1);
   });
-  const neckFaces = loft(
-    [lastRing, midFix, endRing],
-    [lastC, lerp3(lastC, endC, 0.5), endC],
-    TORSO,
-    "neck",
-    [false, true],
-    true,
-  );
+  // The neck carries on the torso's lattice, so its planes run on from the shoulders.
+  const lastX = (b.stations[b.stations.length - 1] as Station).x;
+  const neckLen = len3(sub(endC, lastC));
+  const neckFaces = [
+    ...latticeLoft(
+      [lastRing, midFix, endRing],
+      [lastC, lerp3(lastC, endC, 0.5), endC],
+      [lastX, lastX + neckLen / 2, lastX + neckLen],
+      lat,
+      TORSO,
+      "neck",
+      true,
+      points,
+    ),
+    face(endRing, add(endC, sub(endC, lastC)), TORSO, "neck-cap"),
+  ];
   const torsoGroup = group("torso", "torso", [...torsoFaces, ...neckFaces]);
 
   // Plates down the elite's back, shoulder to hip, tallest over the shoulder.
@@ -1935,11 +2254,8 @@ function build(posed: Posed, facing: Facing): Group[] {
         face(
           [5, 4, 6, 7].map((k) => cs[k] as V3),
           inside,
-          PLATE,
+          PLATE_TOP,
           `plate${i}`,
-          {
-            flat: HIDE.top,
-          },
         ),
       );
     }
@@ -1962,13 +2278,24 @@ function build(posed: Posed, facing: Facing): Group[] {
     const pts = limb.pts.map(W);
     const tag = `${limb.hind ? "hind" : "fore"}${limb.side === 1 ? "L" : "R"}`;
     let faces: Face[];
+    let overForearm = (_g: Group): void => {};
     if (limb.hind && limb.folded) {
       const [hip, mid, knee, hock, foot, toe] = pts as [V3, V3, V3, V3, V3, V3];
       const r = limb.radii;
       const thigh = group(
         "limb",
         `${tag}-thigh`,
-        tube([hip, mid, knee], [r[0], r[1], r[2]] as number[], left, LIMB, `${tag}-thigh`, 6),
+        tube(
+          [hip, mid, knee],
+          [r[0], r[1], r[2]] as number[],
+          left,
+          LIMB,
+          `${tag}-thigh`,
+          6,
+          1,
+          Math.PI / 6,
+          2,
+        ),
       );
       faces = tube(
         [knee, hock, foot, toe],
@@ -1988,43 +2315,69 @@ function build(posed: Posed, facing: Facing): Group[] {
         tag,
       });
     } else if (limb.hind) {
-      faces = tube(pts, limb.radii, left, LIMB, tag, 6, 0.62);
+      faces = tube(pts, limb.radii, left, LIMB, tag, 6, 0.62, Math.PI / 6, 2);
     } else {
       const [sh, , el, wr, paw] = pts as [V3, V3, V3, V3, V3];
       const arm = armRadii(b, limb.radii);
       const upDir = norm(sub(el, sh));
       const foreDir = norm(sub(wr, el));
-      // The upper arm goes under the body's outline, so the shoulder's mass runs down
-      // into it; the forearm's own outline crosses it at the elbow. On the brute and the
-      // fodder it is a part of its own, outlined where it crosses the chest.
+      // The upper arm is a part of its own, outlined where it crosses the chest from the
+      // shoulder down to the elbow, and lit in the body's values so it doesn't read as one
+      // flat dark. Its top starts inside the body and has no outline, so at the shoulder
+      // arm and back are one surface and no line crosses the top of the shoulder.
+      const [a0, a1, a2, a3] = arm.upper;
       const upperFaces = tube(
-        // The top starts inside the body, so the shoulder doesn't stand off its side.
         [
-          add(sh, mul(left, -limb.side * arm.upper[0] * 0.6)),
-          lerp3(sh, el, 0.35),
+          add(sh, mul(left, -limb.side * a0 * 0.6)),
+          sh,
+          lerp3(sh, el, 0.42),
           el,
-          add(el, mul(upDir, arm.upper[2] * 0.7)),
+          add(el, mul(upDir, a2 * 0.4)),
         ],
-        arm.upper,
+        [a0, a0 * 0.97, a1, a2, a3],
         left,
-        LIMB,
+        TORSO,
         `${tag}-upper`,
         6,
         1,
         0,
       );
-      if (b.ownUpperArm) group("limb", `${tag}-upper`, upperFaces, 1);
+      // An awake animal's arm on the viewer's side is drawn over the chest, the upper arm
+      // first and the forearm over it at the elbow. The far one is drawn behind the body
+      // with its outline all round, so the body's outline crosses it and any part of it
+      // that shows past the back is lined.
+      const awake = !limb.folded && !spec.belly && !spec.side;
+      const near = awake && limb.side === posed.towards;
+      let nearDepth = 0;
+      if (near) {
+        const open = upperFaces.map((f, i, all) =>
+          i < 6 || i === all.length - 2 ? { ...f, unlined: true } : f,
+        );
+        const upper = group("limb", `${tag}-upper`, open, 1);
+        nearDepth = Math.min(upper.depth, torsoGroup.depth - 0.5);
+        groups[groups.indexOf(upper)] = { ...upper, depth: nearDepth };
+      } else if (awake) {
+        const upper = group("limb", `${tag}-upper`, upperFaces, 1);
+        const depth = Math.max(upper.depth, torsoGroup.depth + 0.5);
+        groups[groups.indexOf(upper)] = { ...upper, depth };
+      } else if (b.ownUpperArm) group("limb", `${tag}-upper`, upperFaces, 1);
       else torsoGroup.faces.push(...upperFaces);
-      const lowerPts = [sub(el, mul(foreDir, arm.lower[0] * 0.3)), lerp3(el, wr, 0.3), wr];
+      const overUpper = (g: Group): void => {
+        if (near && g.depth > nearDepth - 0.5)
+          groups[groups.indexOf(g)] = { ...g, depth: nearDepth - 0.5 };
+      };
+      // The forearm starts a little behind the elbow, over the end of the upper arm.
+      const lowerPts = [sub(el, mul(foreDir, arm.lower[0] * 0.6)), lerp3(el, wr, 0.3), wr];
       if (limb.fist) {
         // The forearm runs down into the fist, which carries the folded claws.
         faces = [
           ...tube(lowerPts, arm.lower.slice(0, 3), left, LIMB, tag, 6, 1, 0),
           ...fistFaces(wr, paw, rotOnly(torsoW, v(1, 0, 0)), b.fore, limb.claws, `${tag}-fist`),
         ];
-        group("limb", tag, faces);
+        overUpper(group("limb", tag, faces));
         continue;
       }
+      overForearm = overUpper;
       faces = tube([...lowerPts, paw], arm.lower, left, LIMB, tag, 6, 0.62, 0);
     }
     const toe = pts[pts.length - 1] as V3;
@@ -2042,7 +2395,7 @@ function build(posed: Posed, facing: Facing): Group[] {
         ...wedge([sub(base, w), add(base, w), add(base, v(0, 0, rr * 0.45))], tip, CLAW, "claw"),
       );
     }
-    if (!(limb.hind && limb.folded)) group("limb", tag, faces);
+    if (!(limb.hind && limb.folded)) overForearm(group("limb", tag, faces));
   }
 
   // Head: the upper head lofted from the back of the skull to the snout, the mouth,
@@ -2089,8 +2442,8 @@ function build(posed: Posed, facing: Facing): Group[] {
       apply(headW, v(tx, -tw * 0.6, tz - th * 0.8)),
       apply(headW, v(tx, tw * 0.6, tz - th * 0.8)),
       apply(headW, v(b.hinge[0], sk.wd * 0.7, b.hinge[2] + 2)),
-      apply(jawX, v(jw.x1 - 4, jw.w1 * 0.8, jw.fz1)),
-      apply(jawX, v(jw.x1 - 4, -jw.w1 * 0.8, jw.fz1)),
+      apply(jawX, v(jw.x1 - 4, jawAt(jw, 0.96).half * 0.8, jw.fz1)),
+      apply(jawX, v(jw.x1 - 4, -jawAt(jw, 0.96).half * 0.8, jw.fz1)),
     ];
     hf.push(
       face(mouth, add(centre(mouth), v(0, 0, 1)), HEAD, "mouth", {
@@ -2100,10 +2453,10 @@ function build(posed: Posed, facing: Facing): Group[] {
       }),
     );
   }
-  hf.push(...boxFaces(boxCorners(jawX, jw), HEAD, "jaw"));
+  hf.push(...jawFaces(jawX, jw));
   // Teeth stand up from the jaw's two top edges: a tusk at each corner of the chin,
   // ahead of the snout, then shorter ones back along the edge.
-  const jawHalf = (t: number): number => (jw.w0 + (jw.w1 - jw.w0) * t) * jw.taper * 0.9;
+  const jawHalf = (t: number): number => jawAt(jw, t).half * jw.taper * 0.9;
   for (const side of [1, -1]) {
     for (let i = 0; i < b.teeth; i++) {
       const t = 0.96 - i * 0.12;
@@ -2224,6 +2577,37 @@ function build(posed: Posed, facing: Facing): Group[] {
   const [gl0, gh0] = b.gill;
   // Rearing, the neck stands upright and the covers show from behind at the usual flare.
   const awayN = facing === "N" && posed.spec.pitch < 1;
+  // An open cover hinges far enough behind the skull that, on the viewer's side, at least
+  // NECK_BAND units of neck show between it and the head on screen. Straight ahead or
+  // away the head covers the neck whatever the hinge, so those keep the usual hinge.
+  let back = openBack(facing);
+  if (spec.gills === "open" && facing !== "N" && facing !== "S") {
+    const headHull = hull(
+      hf
+        .filter((f) => !f.bare && f.tag !== "mouth" && (f.twoSided || dot(f.n, VIEW) > 0))
+        .flatMap((f) => f.pts.map((q) => projectUnits(q))),
+    );
+    const side = posed.towards;
+    const flat = v(-Math.cos(0.95), side * Math.sin(0.95), 0);
+    const [len, ht] = b.openGill;
+    const coverAt = (bk: number): P2[] =>
+      hull(
+        [0, 18, 36, 54, 72, 90, 108, 126, 144, 162, 180].map((deg) => {
+          const a = ((deg - 90) * Math.PI) / 180;
+          const s = Math.max(0, Math.cos(a));
+          const t = Math.sin(a) * 0.62;
+          const q = add(
+            add(
+              v(sk.x - sk.len * bk, side * b.neck[0] * 0.95, sk.z - sk.ht * 0.1),
+              mul(flat, s * len),
+            ),
+            v(0, 0, t * ht),
+          );
+          return projectUnits(apply(headW, q));
+        }),
+      );
+    while (back < 0.7 && polyGap(headHull, coverAt(back)) < NECK_BAND) back += 0.02;
+  }
   for (const side of [1, -1] as const) {
     const open = spec.gills === "open";
     const len = open ? b.openGill[0] : gl0 * 0.86;
@@ -2234,7 +2618,7 @@ function build(posed: Posed, facing: Facing): Group[] {
     // Hinged behind the skull, so an open cover lies back along the neck with a strip of
     // neck showing in front of it. A shut one lies just behind the skull, where it shows
     // past the body in every rest facing.
-    const hx0 = sk.x - sk.len * (open ? (awayN ? -0.1 : 0.16) : 0.04);
+    const hx0 = sk.x - sk.len * (open ? (awayN ? -0.1 : back) : 0.04);
     // A shut cover lies on the neck's skin rather than inside it.
     const hy = side * b.neck[0] * (open ? 0.95 : 1.15);
     const hz0 = sk.z - sk.ht * 0.1;
@@ -2270,20 +2654,25 @@ function build(posed: Posed, facing: Facing): Group[] {
       const thick = mul(rotOnly(headW, mul(norm(cross(out, upv)), side)), -ht * GILL_THICK);
       const back = outlinePts.map((q) => add(q, thick));
       faces.push(face(back, inside, HEAD, `gill${side}`, { flat: color, twoSided: true }));
-      // The edge strips face out from the flap's middle, so only the near ones are drawn.
+      // The edge strips face out from the flap's middle, so only the near ones are drawn. The
+      // strips that face the light take the lightest red and the rest the mid red, so seen
+      // edge-on the cover is one solid red shape with a light rim along one side.
       const mid = add(at(0.45, 0), mul(thick, 0.5));
-      const edge = rim.map((d) => arc(d, 1)).map(([s, t]) => at(s, t));
-      for (let i = 0; i + 1 < edge.length; i++) {
+      // All the way round, the hinge's edge included, so no gap between the two faces
+      // shows the outline through as a dark slot.
+      const edge = outlinePts;
+      for (let i = 0; i < edge.length; i++) {
         const a = edge[i] as V3;
-        const c = edge[i + 1] as V3;
-        faces.push(
-          face([a, c, add(c, thick), add(a, thick)], mid, HEAD, "gill-edge", {
-            flat: GILL.top,
-            bare: true,
-          }),
-        );
+        const c = edge[(i + 1) % edge.length] as V3;
+        const strip = face([a, c, add(c, thick), add(a, thick)], mid, HEAD, "gill-edge", {
+          bare: true,
+        });
+        faces.push({ ...strip, flat: dot(strip.n, LIGHT) > 0.1 ? GILL.top : color });
       }
     }
+    // How squarely the cover faces the viewer: near edge-on, its slits and rims would only
+    // make a slotted pale bar, so they are left off.
+    const square = Math.abs(dot(n, VIEW));
     const bare = (pts: number[][], rgb: number, tag: string): Face =>
       face(
         pts.map(([s, t]) => at(s as number, t as number)),
@@ -2304,9 +2693,43 @@ function build(posed: Posed, facing: Facing): Group[] {
       faces.push(
         bare([arc(72, 0.95), arc(54, 0.94), arc(50, 0.8), arc(68, 0.78)], GILL.top, "gill-top"),
       );
+      // The cover bows out, so its lower edge, turned away from the light, falls into shade.
+      if (square > GILL_SQUARE)
+        faces.push(
+          bare(
+            [
+              arc(-6, 0.97),
+              arc(-30, 0.98),
+              arc(-54, 0.98),
+              arc(-74, 0.97),
+              arc(-66, 0.84),
+              arc(-36, 0.82),
+            ],
+            GILL.dark,
+            "gill-shade",
+          ),
+        );
+    }
+    // Seen from its inner side the cover is a cup: the hollow under the upper rim is in
+    // shadow and the lower lip catches the light.
+    if (open && !outer && square > GILL_SQUARE) {
+      faces.push(
+        bare(
+          [arc(70, 0.95), arc(46, 0.95), arc(22, 0.93), arc(8, 0.8), arc(28, 0.62), arc(56, 0.66)],
+          GILL.dark,
+          "gill-hollow",
+        ),
+      );
+      faces.push(
+        bare(
+          [arc(-74, 0.97), arc(-50, 0.97), arc(-28, 0.95), arc(-34, 0.82), arc(-56, 0.84)],
+          GILL.light,
+          "gill-lip",
+        ),
+      );
     }
     // Three dark slits round the hinge, seen from either side of an open cover.
-    if (open) {
+    if (open && square > GILL_SQUARE) {
       for (const r of [0.4, 0.6, 0.8]) {
         const steps = [44, 18, -8, -34, -54];
         for (let i = 0; i + 1 < steps.length; i++) {
@@ -2322,7 +2745,12 @@ function build(posed: Posed, facing: Facing): Group[] {
         }
       }
     }
-    group("gill", `gill${side}`, faces, -b.back * 0.32);
+    const g = group("gill", `gill${side}`, faces, -b.back * 0.32);
+    // Walking away, the covers stand up clear of the shoulders, so each goes over the upper
+    // arm on its own side, which comes forward over the chest.
+    const upper = groups.find((u) => u.tag === `fore${side === 1 ? "L" : "R"}-upper`);
+    if (awayN && upper && upper.depth < torsoGroup.depth)
+      groups[groups.indexOf(g)] = { ...g, depth: Math.min(g.depth, upper.depth - 0.5) };
   }
 
   // A curled body bends towards the viewer, so its middle comes nearer than the head lying
@@ -2426,9 +2854,33 @@ export function optionsFor(citizenPx: number): PaintOptions {
 /** Which of its ramp's values a face takes from the light. */
 function lit(f: Face, detail: 0 | 1 | 2): number {
   if (f.flat !== undefined) return f.flat;
-  const l = dot(f.n, LIGHT);
+  const l = dot(f.toneN ?? f.n, LIGHT);
   if (detail === 0) return l > 0.42 ? f.ramp[2] : f.ramp[1];
   return l > 0.6 ? f.ramp[2] : l > 0.08 ? f.ramp[1] : f.ramp[0];
+}
+
+/** The two pale hide values. */
+const PALE: readonly number[] = [HIDE.light, HIDE.top];
+/** The narrowest a face may be on screen and still take a pale value, units: 3 px close up. */
+const SLIVER = 2.8;
+
+/** A convex polygon's least width across. */
+function widthOf(poly: readonly P2[]): number {
+  let least = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < poly.length; i++) {
+    const a = poly[i] as P2;
+    const b = poly[(i + 1) % poly.length] as P2;
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (l < 1e-9) continue;
+    let far = 0;
+    for (const q of poly)
+      far = Math.max(
+        far,
+        Math.abs((b[0] - a[0]) * (q[1] - a[1]) - (b[1] - a[1]) * (q[0] - a[0])) / l,
+      );
+    least = Math.min(least, far);
+  }
+  return least;
 }
 
 function paintGroup(g: Group, o: PaintOptions, out: Paint[]): void {
@@ -2441,7 +2893,7 @@ function paintGroup(g: Group, o: PaintOptions, out: Paint[]): void {
   for (const f of shown) polys.set(f, hull(f.pts.map(S2)));
   // One outline round the whole group, then the faces far to near.
   for (const f of shown) {
-    if (f.bare) continue;
+    if (f.bare || f.unlined) continue;
     const p = polys.get(f) as P2[];
     if (p.length >= 3)
       out.push({ pts: flat(grow(p, o.line)), rgb: OUTLINE, alpha: 1, tag: "outline" });
@@ -2453,7 +2905,14 @@ function paintGroup(g: Group, o: PaintOptions, out: Paint[]): void {
   for (const f of order) {
     const p = polys.get(f) as P2[];
     if (p.length < 3) continue;
-    const rgb = lit(f, o.detail);
+    let rgb = lit(f, o.detail);
+    // A lit face seen nearly edge-on would be a pale sliver along a joint or a rim, so a
+    // face narrower than SLIVER units on screen takes the darkest value that isn't pale. A
+    // lattice piece keeps its cell's value, which its neighbours share. A limb's faces are
+    // half hidden by its other faces and by the parts beside it, so they need twice the width.
+    const least = g.kind === "limb" || g.kind === "tail" ? SLIVER * 2.2 : SLIVER;
+    if (!f.toneN && f.flat === undefined && PALE.includes(rgb) && widthOf(p) < least * o.k)
+      rgb = PALE.includes(f.ramp[1]) ? f.ramp[0] : f.ramp[1];
     colour.set(f, rgb);
     // Grown a third of a pixel so faces of one value meet without a seam.
     out.push({ pts: flat(grow(p, f.bare ? 0 : 0.35)), rgb, alpha: 1, tag: f.tag });
@@ -2692,12 +3151,21 @@ export function facesOf(
   family: Family,
   p: Pose,
   facing: Facing,
-): { kind: string; group: string; tag: string; pts: V3[] }[] {
+): { kind: string; group: string; tag: string; pts: V3[]; lined: boolean }[] {
   const groups = build(pose(BUILDS[family], p, facing), facing);
   return groups.flatMap((g) =>
-    g.faces.map((f) => ({ kind: g.kind, group: g.tag, tag: f.tag, pts: [...f.pts] })),
+    g.faces.map((f) => ({
+      kind: g.kind,
+      group: g.tag,
+      tag: f.tag,
+      pts: [...f.pts],
+      lined: !f.bare && !f.unlined,
+    })),
   );
 }
+
+/** The tag letter of the side of the body that faces the viewer in a facing. */
+export const nearSide = (facing: Facing): "L" | "R" => (viewerSide(facing) === 1 ? "L" : "R");
 
 /** The top of the torso's back over a point along the body, standing, units. */
 export const backAt = (family: Family, x: number): number => backTop(BUILDS[family], x);
@@ -2794,6 +3262,53 @@ export function pawsAndHead(
     headGroup.faces.filter((f) => !f.bare && f.tag !== "mouth").flatMap((f) => f.pts.map(S2)),
   ) as [number, number][];
   return { paws, head };
+}
+
+/**
+ * The neck band on screen: how far, in units, the gill cover on the viewer's side stands
+ * from the skull. Zero where they touch or overlap.
+ */
+export function neckBand(family: Family, p: Pose, facing: Facing): number {
+  const posed = pose(BUILDS[family], p, facing);
+  const groups = build(posed, facing);
+  const S2 = (q: V3): P2 => projectUnits(q);
+  const shown = (fs: readonly Face[]): P2[] =>
+    hull(fs.filter((f) => f.twoSided || dot(f.n, VIEW) > 0).flatMap((f) => f.pts.map(S2)));
+  const head = groups.find((g) => g.kind === "head") as Group;
+  const skull = shown(head.faces.filter((f) => !f.bare && f.tag !== "mouth"));
+  const cover = groups.find((g) => g.tag === `gill${posed.towards}`) as Group;
+  const gill = shown(cover.faces);
+  return polyGap(skull, gill);
+}
+
+/** The gap between two convex polygons, zero if they overlap. */
+function polyGap(a: readonly P2[], b: readonly P2[]): number {
+  if (a.some((q) => insidePoly(q, b)) || b.some((q) => insidePoly(q, a))) return 0;
+  const segDist = (q: P2, s: P2, e: P2): number => {
+    const ex = e[0] - s[0];
+    const ey = e[1] - s[1];
+    const t = Math.max(
+      0,
+      Math.min(1, ((q[0] - s[0]) * ex + (q[1] - s[1]) * ey) / (ex * ex + ey * ey || 1)),
+    );
+    return Math.hypot(q[0] - s[0] - ex * t, q[1] - s[1] - ey * t);
+  };
+  const crosses = (p1: P2, p2: P2, p3: P2, p4: P2): boolean => {
+    const d = (a1: P2, a2: P2, a3: P2): number =>
+      (a2[0] - a1[0]) * (a3[1] - a1[1]) - (a2[1] - a1[1]) * (a3[0] - a1[0]);
+    return d(p1, p2, p3) * d(p1, p2, p4) < 0 && d(p3, p4, p1) * d(p3, p4, p2) < 0;
+  };
+  let best = Number.POSITIVE_INFINITY;
+  for (let i = 0; i < a.length; i++)
+    for (let j = 0; j < b.length; j++) {
+      const a0 = a[i] as P2;
+      const a1 = a[(i + 1) % a.length] as P2;
+      const b0 = b[j] as P2;
+      const b1 = b[(j + 1) % b.length] as P2;
+      if (crosses(a0, a1, b0, b1)) return 0;
+      best = Math.min(best, segDist(a0, b0, b1), segDist(a1, b0, b1), segDist(b0, a0, a1));
+    }
+  return best;
 }
 
 function insidePoly(q: readonly [number, number], poly: readonly P2[]): boolean {

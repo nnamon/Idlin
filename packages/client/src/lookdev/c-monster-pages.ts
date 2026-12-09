@@ -17,6 +17,7 @@ import {
   monsterFrame,
   OUTLINE,
   type Pose,
+  pawsAndHead,
   standingHeight,
 } from "./c-monster.ts";
 import type { Draw } from "./draw.ts";
@@ -684,6 +685,143 @@ const lyingLanding: Page = (d) => {
   });
 };
 
+/** Half close scale: a citizen 135 px tall. */
+export const HALF = 135;
+
+/**
+ * 28 and 29. One pose in all eight facings for the four families at half close scale, laid
+ * left to right by each frame's width and wrapped onto a new row where the page runs out.
+ */
+function eightHalf(pose: "stand" | "hit"): Page {
+  return (d) => {
+    backdrop(d);
+    title(d, `${pose} in eight facings at half close scale (citizen ${HALF} px)`);
+    const gap = 14;
+    const x0 = 140;
+    type It = { fam: Family; facing: Facing; f: Frame };
+    const rows: It[][] = [];
+    for (const fam of FAMILIES) {
+      let used = W;
+      for (const facing of FACINGS) {
+        const f = frame(fam, pose, facing, HALF);
+        const w = f.box[2] - f.box[0];
+        if (used + w > W - 10) {
+          rows.push([]);
+          used = x0;
+        }
+        (rows[rows.length - 1] as It[]).push({ fam, facing, f });
+        used += w + gap;
+      }
+    }
+    // The rows' heights, and the room left spread between them under each row's labels.
+    const heights = rows.map(
+      (row) =>
+        Math.max(...row.map((it) => it.f.box[3])) - Math.min(...row.map((it) => it.f.box[1])),
+    );
+    const spare = (H - 70 - heights.reduce((s, h) => s + h, 0)) / rows.length;
+    let y = 66;
+    rows.forEach((row, r) => {
+      const top = Math.min(...row.map((it) => it.f.box[1]));
+      const bottom = Math.max(...row.map((it) => it.f.box[3]));
+      const base = y - top;
+      const first = row[0] as It;
+      if (r === 0 || (rows[r - 1] as It[])[0]?.fam !== first.fam)
+        label(d, NAMES[first.fam], 16, y + 24, 20, 0);
+      let left = x0;
+      for (const { facing, f } of row) {
+        const x = left - f.box[0];
+        drawFrame(d, f, x, base);
+        label(
+          d,
+          facing,
+          x + (f.box[0] + f.box[2]) / 2,
+          base + bottom + Math.min(18, spare - 2),
+          16,
+        );
+        left += f.box[2] - f.box[0] + gap;
+      }
+      y += (heights[r] as number) + spare;
+    });
+  };
+}
+
+/** Where a frame's head lies, pixels from the anchor: x0, y0, x1, y1. */
+function headBox(fam: Family, pose: Pose, facing: Facing, px: number): number[] {
+  const { head } = pawsAndHead(fam, pose, facing, px);
+  const xs = head.map((p) => p[0]);
+  const ys = head.map((p) => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+/**
+ * 30. At close scale: the lower jaw of the elite and the hunter in SE, S and SW, each in a
+ * window round the head, and the brute's and the elite's wind-up in E and W.
+ */
+const jawsAndRears: Page = (d) => {
+  backdrop(d);
+  const windows: number[][] = [];
+  const jaws = (["elite", "hunter"] as const).flatMap((fam) =>
+    (["SE", "S", "SW"] as const).map((facing) => ({ fam, facing })),
+  );
+  const ww = 290;
+  const wh = 230;
+  jaws.forEach(({ fam, facing }, i) => {
+    const f = frame(fam, "stand", facing, CLOSE);
+    const [hx0, hy0, hx1, hy1] = headBox(fam, "stand", facing, CLOSE) as [
+      number,
+      number,
+      number,
+      number,
+    ];
+    const wx = 30 + i * (ww + 20);
+    const wy = 80;
+    drawFrame(d, f, wx + ww / 2 - (hx0 + hx1) / 2, wy + wh / 2 - (hy0 + hy1) / 2);
+    windows.push([wx, wy, wx + ww, wy + wh]);
+  });
+  const rears = (["brute", "elite"] as const).flatMap((fam) =>
+    (["E", "W"] as const).map((facing) => ({
+      fam,
+      facing,
+      f: frame(fam, "windup", facing, CLOSE),
+    })),
+  );
+  const top = 360;
+  rears.forEach(({ f }, i) => {
+    const wx = 40 + i * 470;
+    const x = wx + 220 - (f.box[0] + f.box[2]) / 2;
+    const y = top + 10 - f.box[1];
+    drawFrame(d, f, x, y);
+    windows.push([wx, top, wx + 440, 1040]);
+  });
+  // Ground over everything outside the windows, so a frame shows only inside its own.
+  const cover = (x0: number, y0: number, x1: number, y1: number): void => {
+    if (x1 > x0 && y1 > y0) d.fill([x0, y0, x1, y0, x1, y1, x0, y1], GROUND);
+  };
+  cover(0, 0, W, 80);
+  cover(0, 80 + wh, W, top);
+  cover(0, 1040, W, H);
+  for (const band of [windows.slice(0, 6), windows.slice(6)]) {
+    const y0 = (band[0] as number[])[1] as number;
+    const y1 = (band[0] as number[])[3] as number;
+    let x = 0;
+    for (const [wx0, , wx1] of band as [number, number, number, number][]) {
+      cover(x, y0, wx0, y1);
+      x = wx1;
+    }
+    cover(x, y0, W, y1);
+  }
+  title(
+    d,
+    `Close scale (citizen ${CLOSE} px): lower jaws in SE, S and SW, and the wind-up in E and W`,
+  );
+  jaws.forEach(({ fam, facing }, i) => {
+    label(d, `${NAMES[fam]} stand ${facing}`, 30 + i * (ww + 20) + ww / 2, 80 + wh + 24, 18);
+  });
+  rears.forEach(({ fam, facing }, i) => {
+    label(d, `${NAMES[fam]} wind-up ${facing}`, 40 + i * 470 + 220, 1062, 18);
+  });
+};
+
 export const PAGES: readonly Page[] = [
   closeStands(["elite", "brute"]),
   closeStands(["hunter", "fodder"]),
@@ -712,6 +850,9 @@ export const PAGES: readonly Page[] = [
   compare(["brute", "elite"]),
   compare(["fodder", "hunter"]),
   fodderLanding,
+  eightHalf("stand"),
+  eightHalf("hit"),
+  jawsAndRears,
 ];
 
 /** The sheet as a lookdev scene: page n is drawn from n to n + 1 seconds in. */

@@ -16,6 +16,7 @@ import {
   GILL,
   GILL_REDS,
   groupFamilies,
+  jawShape,
   jawTipWorld,
   jointAngle,
   jointsOf,
@@ -23,6 +24,8 @@ import {
   LYING_POSES,
   limbWidthPx,
   monsterFrame,
+  nearSide,
+  neckBand,
   PALETTE,
   type Pose,
   pawsAndHead,
@@ -617,6 +620,65 @@ describe("the C monster sheet", () => {
         }
     }
     expect(close).toEqual([]);
+  });
+
+  it("draws the near upper arm as its own outlined part over the chest, in every awake frame", () => {
+    const bad: string[] = [];
+    for (const family of FAMILIES)
+      for (const pose of awakePoses(family))
+        for (const facing of FACINGS) {
+          const faces = facesOf(family, pose, facing);
+          const upper = `fore${nearSide(facing)}-upper`;
+          const at = faces.findIndex((f) => f.group === upper);
+          const torso = faces.findIndex((f) => f.group === "torso");
+          const lined = faces.filter((f) => f.group === upper && f.lined).length;
+          const open = faces.filter((f) => f.group === upper && !f.lined).length;
+          if (at < 0 || faces[at]?.kind !== "limb") bad.push(`${family} ${pose} ${facing}: none`);
+          // Drawn after the torso, so it lies over the chest, with an outline down from the
+          // shoulder and none across its top.
+          else if (at < torso || lined === 0 || open === 0)
+            bad.push(`${family} ${pose} ${facing}: at ${at}, torso ${torso}, ${lined}/${open}`);
+        }
+    expect(bad).toEqual([]);
+  });
+
+  it("draws the far upper arm behind the body with its outline all round, in every awake frame", () => {
+    // Drawn over the body it covered the torso's outline, and its open top showed on the
+    // paper where it rose past the back.
+    const bad: string[] = [];
+    for (const family of FAMILIES)
+      for (const pose of awakePoses(family))
+        for (const facing of FACINGS) {
+          const faces = facesOf(family, pose, facing);
+          const upper = `fore${nearSide(facing) === "L" ? "R" : "L"}-upper`;
+          const last = faces.findLastIndex((f) => f.group === upper);
+          const torso = faces.findIndex((f) => f.group === "torso");
+          const open = faces.filter((f) => f.group === upper && !f.lined).length;
+          if (last < 0) bad.push(`${family} ${pose} ${facing}: none`);
+          else if (last > torso || open > 0)
+            bad.push(`${family} ${pose} ${facing}: at ${last}, torso ${torso}, ${open} open`);
+        }
+    expect(bad).toEqual([]);
+  });
+
+  it("shows at least 10 units of neck between the near gill cover and the head in the six side facings", () => {
+    const short: string[] = [];
+    for (const family of FAMILIES)
+      for (const pose of awakePoses(family))
+        for (const facing of ["NE", "E", "SE", "SW", "W", "NW"] as const) {
+          const band = neckBand(family, pose, facing);
+          if (band < 10) short.push(`${family} ${pose} ${facing}: ${band.toFixed(1)}`);
+        }
+    expect(short).toEqual([]);
+  });
+
+  it("tapers the lower jaw to a chin no wider than 0.6 of the hinge, its sides bowed out", () => {
+    for (const family of FAMILIES) {
+      const j = jawShape(family);
+      expect(j.chin / j.hinge, family).toBeLessThanOrEqual(0.6);
+      expect(j.bow / j.len, family).toBeGreaterThanOrEqual(0.06);
+      expect(j.bow / j.len, family).toBeLessThanOrEqual(0.1);
+    }
   });
 
   it("raises the hunter's struck paw above its elbow, and turns every rest-up head across the line of sight", () => {
