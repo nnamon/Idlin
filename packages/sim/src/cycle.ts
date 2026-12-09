@@ -20,7 +20,7 @@ import { nextInt, nextU32, type Rng } from "./rng.ts";
 
 /** A cycle's length when the landing leaves room for it: 13 minutes. */
 export const CYCLE_TICKS = 7800;
-/** From a cycle's 0:00. The raiders' window runs from RAID to RAID_OVER (piece 22 builds the raid). */
+/** From a cycle's 0:00. The raiders' window runs from RAID to RAID_OVER. */
 export const RAID = 600;
 export const RAID_OVER = 1700;
 /** The legs plant and the landing is set down; the ramp is down RAMP_DOWN later and the peace begins. */

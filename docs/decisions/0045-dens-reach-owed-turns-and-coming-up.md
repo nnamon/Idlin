@@ -97,19 +97,14 @@ not by what was laid, and #467 need not lay more for 150.
 
 ## Changed since
 
-Decision 0047 (#467, #485) changes the clock: a den owes its last pack by
-9:00, 3,600 ticks after legs-plant, not by the sighting. With the last
-pack owed by the sighting the low dens had let everything out by 8:00, and
-at 150 awake 44% of the citizens on 80 by 45 had nothing in range from
-8:00 to 9:30.
-
-The bar moves to a seventh of the room, 85. #472's held walkers (0046)
-touched no den and took seed 1 from 135 to 104 with the sighting's clock,
-and 92 to 165 over seeds 1 to 10 to 104 to 187. With the new clock seed 1
-reads 116, and 91 to 164 over seeds 1 to 10. At 100 the bar kept 16 on
-seed 1, less than one change to how citizens walk has moved it. At 85 it
-keeps 31 and still fails #455's rule (64 there before the held walkers)
-and a reach cut to the den's own pocket (58).
+Decision 0047 (#467, #485, #502) keeps the clock: a den owes its last
+pack by the sighting, 3,000 ticks after legs-plant (`DEN_SPAN`). A clock
+to 9:00 was measured and is not built. The bar stays a sixth of the room,
+which `packs.test.ts` holds on seed 1 of 160 by 90 at 150. #472's held
+walkers (0046) touched no den and took seed 1 on 80 by 45 from 135 to 104
+and 92 to 165 over seeds 1 to 10 to 104 to 187, and #455's rule (64 there
+before the held walkers) and a reach cut to the den's own pocket (58)
+still fail it.
 
 In the
 estimate about 18 packs a landing now come up after the sighting on 80 by
