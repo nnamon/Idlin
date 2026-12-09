@@ -6,8 +6,8 @@
 // A laid monster is an actor of one of the four rank kinds, at a level of its
 // own, in a pack (`actor.pack`). It runs no Tactics program: the pack decides.
 // A pack stands at its post until a citizen it will go for comes within 9
-// tiles of any of it, inside its pocket or up to two tiles out from it along
-// the grid; then the whole pack goes for that citizen. When the citizen goes
+// tiles of any of it, inside its pocket or on a tile beside it along the
+// grid; then the whole pack goes for that citizen. When the citizen goes
 // down, goes aboard, or is out of the pocket and more than 9 tiles from all
 // of it, it breaks off and walks back. While the citizen is out of the pocket
 // but nearer, the pack only watches it: its monsters walk back towards their
@@ -18,20 +18,18 @@
 // out: the one nearest the den's mouth with no citizen within 9 tiles of
 // where it will stand, and never on or beside a citizen.
 //
-// Out on a landing, off the strip (`standsOff`), nothing that fights stands
-// beside an enemy: a monster closes to two tiles from its citizen along the
-// grid, where its blow of reach 2 lands, and the world, the citizens' walks
-// and the step back in brain.ts keep both sides to that.
+// A monster closes to the tile beside its citizen along the grid, where its
+// blow lands.
 
 import { linked, stepTile, terrainOf, tileAt, walkable } from "./atlas.ts";
-import { attackAt, wayOff } from "./brain.ts";
+import { attackAt } from "./brain.ts";
 import { MARCH } from "./cycle.ts";
 import { landingFor } from "./deck.ts";
 import { blackNear } from "./front.ts";
 import { type Grid, gridOf, setPath, tallyOf, tileOf } from "./grid.ts";
 import { isInt32 } from "./hash.ts";
 import type { Rank } from "./hit.ts";
-import { type Landing, STRIP } from "./landing.ts";
+import type { Landing } from "./landing.ts";
 import {
   AROUND,
   BRUTE_GAP,
@@ -61,7 +59,6 @@ import {
   laidFodder,
   mending,
   reachOf,
-  tooClose,
   type World,
   type WorldEvent,
 } from "./world.ts";
@@ -231,11 +228,10 @@ function findPack(plate: Plate, id: number): PackState | undefined {
 
 /**
  * The pockets a citizen on world tile (x, y) is at: those the tile is in, and
- * those of the tiles up to two out from it in a straight line along the grid,
- * the second only over a walkable tile, from where a monster inside can
- * strike it with a reach of 2. Its blows count on their monsters and their
- * packs go for it; anywhere else it is outside. In no order, perhaps with
- * repeats; empty off the plate.
+ * those of the four tiles beside it along the grid, from where a monster
+ * inside can strike it. Its blows count on their monsters and their packs go
+ * for it; anywhere else it is outside. In no order, perhaps with repeats;
+ * empty off the plate.
  */
 export function pocketsAt(world: World, x: number, y: number): number[] {
   const on = landingOf(world);
@@ -254,65 +250,8 @@ export function pocketsAt(world: World, x: number, y: number): number[] {
     if (q >= 0) found.push(q);
   };
   add(x, y);
-  for (const [dx, dy] of NEIGHBOURS) {
-    add(x + dx, y + dy);
-    const far = { x: x + 2 * dx, y: y + 2 * dy };
-    if (walkable(world.atlas, x + dx, y + dy) && walkable(world.atlas, far.x, far.y))
-      add(far.x, far.y);
-  }
+  for (const [dx, dy] of NEIGHBOURS) add(x + dx, y + dy);
   return found;
-}
-
-const outMasks = new WeakMap<Landing, Uint8Array>();
-
-/**
- * Each landing tile marked 1 where it is out on the landing: more than STRIP
- * steps from the city's ground, counted 4-connected over every tile as the
- * generator counts the strip, so neither the yard nor the strip round it.
- */
-function outOf(landing: Landing): Uint8Array {
-  let out = outMasks.get(landing);
-  if (out) return out;
-  const W = landing.width;
-  const H = landing.height;
-  const steps = new Int32Array(W * H).fill(-1);
-  const queue: number[] = [];
-  landing.districtAt.forEach((d, i) => {
-    if (d !== 0) return;
-    steps[i] = 0;
-    queue.push(i);
-  });
-  for (let head = 0; head < queue.length; head++) {
-    const i = queue[head] as number;
-    const x = i % W;
-    const y = (i - x) / W;
-    for (const [dx, dy] of NEIGHBOURS) {
-      const nx = x + dx;
-      const ny = y + dy;
-      if (nx < 0 || ny < 0 || nx >= W || ny >= H || steps[ny * W + nx] !== -1) continue;
-      steps[ny * W + nx] = (steps[i] as number) + 1;
-      queue.push(ny * W + nx);
-    }
-  }
-  out = Uint8Array.from(steps, (s) => (s > STRIP || s === -1 ? 1 : 0));
-  outMasks.set(landing, out);
-  return out;
-}
-
-/**
- * Whether world tile (x, y) is out on a landing, off the strip and the city's
- * ground, where nothing that fights stands beside an enemy (docs/slice.md,
- * section 3.1, standing off). Never on the deck, in transit or on a world of
- * one map, nor before the plate is laid.
- */
-export function standsOff(world: World, x: number, y: number): boolean {
-  const on = landingOf(world);
-  if (!on) return false;
-  const { landing, ox, oy } = on;
-  const lx = x + ox;
-  const ly = y + oy;
-  if (lx < 0 || ly < 0 || lx >= landing.width || ly >= landing.height) return false;
-  return outOf(landing)[ly * landing.width + lx] === 1;
 }
 
 /**
@@ -1010,34 +949,11 @@ function lookOut(world: World, members: Map<number, Actor[]>): void {
 }
 
 /**
- * The tiles a laid monster closes on `target` from: in a straight line along
- * the grid from it, one per grid line, the tile beside the target where
- * neither of them is out on the landing (standsOff), else two out over a
- * walkable tile. `outOn` gives how far out on a line. Chosen per line, not
- * from the target's tile alone: a citizen on the strip's outer tile has its
- * tile beside it on the strip on some lines and out on the landing on
- * others, and on those only two out will do.
+ * Whether a laid monster on (x, y) has closed on `target`: it stands on one
+ * of the four tiles beside it along the grid, where its blow lands.
  */
-export function closesOn(
-  world: World,
-  target: Point,
-): { outOn: (dx: number, dy: number) => number; closes: (x: number, y: number) => boolean } {
-  const near = !standsOff(world, target.x, target.y);
-  const outOn = (dx: number, dy: number): number =>
-    near && !standsOff(world, target.x + dx, target.y + dy) ? 1 : 2;
-  const closes = (x: number, y: number): boolean => {
-    const ex = x - target.x;
-    const ey = y - target.y;
-    if (ex !== 0 && ey !== 0) return false;
-    const steps = Math.abs(ex) + Math.abs(ey);
-    if (steps !== 1 && steps !== 2) return false;
-    const dx = Math.sign(ex);
-    const dy = Math.sign(ey);
-    if (steps !== outOn(dx, dy)) return false;
-    return steps === 1 || walkable(world.atlas, target.x + dx, target.y + dy);
-  };
-  return { outOn, closes };
-}
+export const closesOn = (target: Point, x: number, y: number): boolean =>
+  Math.abs(x - target.x) + Math.abs(y - target.y) === 1;
 
 /**
  * A laid monster's decision, when it has nothing left to do: strike the
@@ -1048,12 +964,6 @@ export function closesOn(
  * gates and turns round as soon as the citizen steps back in.
  */
 export function packThink(world: World, actor: Actor, events: WorldEvent[]): void {
-  // Put beside a citizen out on the landing, it steps back before anything else.
-  const back = wayOff(world, actor);
-  if (back.length > 0) {
-    setPath(world, actor, back);
-    return;
-  }
   if (actor.wait > 0) {
     actor.wait--;
     return;
@@ -1074,20 +984,18 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
     }
     // At its pocket it is closed on. Out of it no tile of the pocket is in reach of it, so it is watched.
     if (pocketsAt(world, target.x, target.y).includes(pack.pocket)) {
-      // The search can end only on one of the four tiles `closesOn` takes;
-      // with none there is no way, and the search would cover the pocket.
-      const { outOn, closes } = closesOn(world, target);
+      // The search can end only on one of the four tiles beside the citizen;
+      // with none free there is no way, and the search would cover the pocket.
       const open = NEIGHBOURS.some(([dx, dy]) => {
-        const out = outOn(dx, dy);
-        const x = target.x + dx * out;
-        const y = target.y + dy * out;
+        const x = target.x + dx;
+        const y = target.y + dy;
         return (
-          closes(x, y) &&
+          walkable(world.atlas, x, y) &&
           inPocket(world, pack.pocket, x, y) &&
-          !blockerAt(world, x, y, actor) &&
-          !tooClose(world, actor, x, y)
+          !blockerAt(world, x, y, actor)
         );
       });
+      const closes = (x: number, y: number): boolean => closesOn(target, x, y);
       const way = !open ? [] : pocketWay(world, actor, pack, closes, undefined, target);
       if (way.length > 0) setPath(world, actor, way.slice(0, 1));
       else actor.wait = 2;
@@ -1112,16 +1020,15 @@ export function packThink(world: World, actor: Actor, events: WorldEvent[]): voi
 
 /**
  * The shortest walk from `actor` over its pack's pocket to a tile `goal`
- * accepts, round anyone in its way and over no tile beside a citizen where
- * it stands off (`tooClose`); `through` may be stepped onto even if someone
- * stands there, as the end of a walk back to its place. [] if there is none.
- * `target` is the citizen `goal` closes on (`closesOn`), when it does.
+ * accepts, round anyone in its way; `through` may be stepped onto even if
+ * someone stands there, as the end of a walk back to its place. [] if there
+ * is none. `target` is the citizen `goal` closes on (`closesOn`), when it does.
  *
  * Packs that cannot reach the citizen they go for ask this of the whole
  * pocket every few ticks, each of their monsters in turn, so it is written
- * for speed. Tiles go by number, `linked` as `stepTile`, and `inPocket`,
- * `standsOff`, `blockerAt` and `besideEnemy` are worked out from the
- * landing and the grid's tally fetched once; the scratch arrays are reused
+ * for speed. Tiles go by number, `linked` as `stepTile`, and `inPocket` and
+ * `blockerAt` are worked out from the landing and the grid's tally fetched
+ * once; the scratch arrays are reused
  * from call to call (`searchScratch`). A closing search that finds no way
  * leaves its tiles marked for its packmates (`Miss`). With all that it
  * returns the walk a plain breadth-first search over those tests returns.
@@ -1141,12 +1048,11 @@ export function pocketWay(
   if (!on || start < 0) return [];
   const { landing, ox, oy } = on;
   const { a, b } = on.pockets;
-  const out = outOf(landing);
   const LW = landing.width;
   const LH = landing.height;
   const { pocket } = pack;
   const grid = gridOf(world);
-  const { standing, monsters } = tallyOf(grid);
+  const { standing } = tallyOf(grid);
   const GL = grid.left;
   const GT = grid.top;
   const GR = grid.left + grid.width - 1;
@@ -1156,19 +1062,7 @@ export function pocketWay(
   const left = atlas.left;
   const top = atlas.top;
   const endTile = through === undefined ? -1 : tileAt(atlas, through.x, through.y);
-  // besideEnemy, off the tally fetched above.
-  const enemyBeside = (x: number, y: number): boolean => {
-    const right = Math.min(GR, x + 1);
-    const bottom = Math.min(GB, y + 1);
-    for (let ty = Math.max(GT, y - 1); ty <= bottom; ty++)
-      for (let tx = Math.max(GL, x - 1); tx <= right; tx++) {
-        const tile = tileOf(grid, tx, ty);
-        const m = monsters[tile] as number;
-        if ((citizen ? m : (standing[tile] as number) - m) > 0) return true;
-      }
-    return false;
-  };
-  /** Whether the search may step onto tile `t`: inPocket, blockerAt and tooClose. */
+  /** Whether the search may step onto tile `t`: inPocket and blockerAt. */
   const enters = (t: number): boolean => {
     const tx = t % W;
     const x = tx + left;
@@ -1179,13 +1073,10 @@ export function pocketWay(
     const li = ly * LW + lx;
     if (a[li] !== pocket && b[li] !== pocket) return false;
     // blockerAt, asked only of a tile the tally has someone standing on.
-    if (t !== endTile) {
-      const inBox = x >= GL && y >= GT && x <= GR && y <= GB;
-      const empty = inBox && (standing[tileOf(grid, x, y)] as number) === 0;
-      if (!empty && blockerAt(world, x, y, actor)) return false;
-    }
-    // tooClose: out on the landing (standsOff) with an enemy on the tile or beside it.
-    return !(out[li] === 1 && enemyBeside(x, y));
+    if (t === endTile) return true;
+    const inBox = x >= GL && y >= GT && x <= GR && y <= GB;
+    const empty = inBox && (standing[tileOf(grid, x, y)] as number) === 0;
+    return empty || !blockerAt(world, x, y, actor);
   };
   const goalAt = (t: number): boolean => {
     const tx = t % W;

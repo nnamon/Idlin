@@ -199,43 +199,48 @@ describe("aiming", () => {
 });
 
 describe("the blow shapes", () => {
-  it("a blade cuts an arc three tiles wide and two deep", () => {
-    expect(struck("blade", "east")).toEqual(sorted(square(17, 18, 12, 14)));
-    // Turned to a diagonal, the arc is the three tiles facing it and the three beyond.
+  // Every tile within four steps of Ash has a post on it, so a blow that
+  // reached past the tiles beside Ash would hit one there.
+  it("a blade cuts an arc, the three tiles facing it", () => {
+    expect(struck("blade", "east")).toEqual(sorted(square(17, 17, 12, 14)));
     expect(struck("blade", "southeast")).toEqual(
       sorted([
         { x: 17, y: 13 },
         { x: 16, y: 14 },
         { x: 17, y: 14 },
-        { x: 18, y: 14 },
-        { x: 17, y: 15 },
-        { x: 18, y: 15 },
       ]),
     );
   });
 
-  it("a maul crushes the nine tiles of the square centred two tiles out", () => {
-    expect(struck("maul", "east")).toEqual(sorted(square(17, 19, 12, 14)));
-    expect(struck("maul", "southeast")).toEqual(sorted(square(17, 19, 14, 16)));
-  });
-
-  it("a spear runs a line four tiles long through everyone on it", () => {
-    expect(struck("spear", "east")).toEqual(sorted(square(17, 20, 13, 13)));
-    expect(struck("spear", "northeast")).toEqual(
+  it("a maul crushes the half ring of five tiles facing it", () => {
+    expect(struck("maul", "east")).toEqual(
+      sorted([...square(17, 17, 12, 14), { x: 16, y: 12 }, { x: 16, y: 14 }]),
+    );
+    expect(struck("maul", "southeast")).toEqual(
       sorted([
         { x: 17, y: 12 },
-        { x: 18, y: 11 },
-        { x: 19, y: 10 },
-        { x: 20, y: 9 },
+        { x: 17, y: 13 },
+        { x: 15, y: 14 },
+        { x: 16, y: 14 },
+        { x: 17, y: 14 },
       ]),
     );
-    // To the south-east the river is the fourth tile, and the line ends before it.
-    const world = armed("spear", "southeast");
-    expect(world.marks).toEqual([
-      { x: 17, y: 14, by: 1 },
-      { x: 18, y: 15, by: 1 },
-      { x: 19, y: 16, by: 1 },
-    ]);
+  });
+
+  it("a spear thrusts at the one tile it faces", () => {
+    expect(struck("spear", "east")).toEqual([{ x: 17, y: 13 }]);
+    expect(struck("spear", "northeast")).toEqual([{ x: 17, y: 12 }]);
+    expect(armed("spear", "southeast").marks).toEqual([{ x: 17, y: 14, by: 1 }]);
+  });
+
+  it("no melee blow, in any direction, marks a tile past the eight beside the one who swings", () => {
+    for (const family of FAMILIES) {
+      if (family === "bow") continue;
+      expect(WEAPONS[family].reach).toBe(1);
+      for (let aim = 0; aim < 8; aim++)
+        for (const t of blowShape(family, aim))
+          expect(Math.max(Math.abs(t.x), Math.abs(t.y)), `${family} ${aim}`).toBe(1);
+    }
   });
 
   it("a bow's arrow stops in the first body on its line", () => {
@@ -289,8 +294,8 @@ describe("the blow shapes", () => {
       const world = armed(weapon, "reader");
       return world.actors[0]?.memory[0];
     };
-    expect(FAMILIES.map(reach)).toEqual([2, 3, 4, 9]);
-    expect(FAMILIES.map((f) => Math.max(...blowShape(f, 0).map((t) => t.x)))).toEqual([2, 3, 4, 9]);
+    expect(FAMILIES.map(reach)).toEqual([1, 1, 1, 9]);
+    expect(FAMILIES.map((f) => Math.max(...blowShape(f, 0).map((t) => t.x)))).toEqual([1, 1, 1, 9]);
     const world = createWorld(MAP, 1, PROGRAMS, KINDS);
     step(world, [spawn("Post", "reader", { x: 20, y: 13 }, undefined, "post")]);
     expect(world.actors[0]?.memory).toEqual([1, 0, ...new Array(MEMORY_SLOTS - 2).fill(0)]);
@@ -440,13 +445,13 @@ describe("knockback", () => {
   it("a blade's quarter tile moves a body a tile every fourth hit", () => {
     const world = armed("blade", "east");
     const post = plant(world, 17, 13);
-    const knocks = knocksOf(run(world, 40)).slice(0, 5);
+    // The fourth moves it out of the blade's reach, and nothing hits it after that.
+    const knocks = knocksOf(run(world, 40));
     expect(knocks.map((k) => [k.fromX, k.x])).toEqual([
       [17, 17],
       [17, 17],
       [17, 17],
       [17, 18],
-      [18, 18],
     ]);
     expect(knocks.every((k) => k.by === 1 && k.target === post.id && !k.stopped)).toBe(true);
   });
@@ -490,9 +495,10 @@ describe("knockback", () => {
       stopped: true,
     });
     expect([post.x, post.y, post.knockX, post.knockY]).toEqual([12, 12, 0, 0]);
-    // Up against the tree, the next blow cannot move it at all.
-    const next = knocksOf(run(world, 15))[0];
-    expect(next).toMatchObject({ fromX: 12, x: 12, stopped: true });
+    // Up against the tree, a blow from beside it cannot move it at all.
+    const close = armed("maul", "west", { x: 13, y: 12 });
+    plant(close, 12, 12);
+    expect(knocksOf(run(close, 10))[0]).toMatchObject({ fromX: 12, x: 12, stopped: true });
   });
 
   it("a body knocked into another body stops there", () => {
@@ -505,31 +511,25 @@ describe("knockback", () => {
   });
 
   it("bodies in a row are pushed from the far end, so each that has room moves", () => {
-    // From (9, 11) a maul swung east crushes (10..12, 10..12), and a spear runs (10..13, 11).
-    for (const [weapon, to] of [
-      ["maul", [12, 13, 14]],
-      ["spear", [11, 12, 13]],
-    ] as const) {
-      const world = armed(weapon, "east", { x: 9, y: 11 });
-      const posts = [10, 11, 12].map((x) => plant(world, x, 11));
-      let knocks = knocksOf(step(world));
-      while (knocks.length === 0) knocks = knocksOf(step(world));
-      expect(
-        posts.map((post) => knocks.find((k) => k.target === post.id)),
-        weapon,
-      ).toEqual(
-        posts.map((post, i) => ({
-          by: 1,
-          target: post.id,
-          fromX: 10 + i,
-          fromY: 11,
-          x: to[i],
-          y: 11,
-          stopped: false,
-        })),
-      );
-      expect(posts.map((post) => post.x)).toEqual(to);
-    }
+    // From (9, 11) a maul swung east crushes (10, 10..12), (9, 10) and (9, 12).
+    // The post at (10, 10) is pushed first, so the one at (9, 10) behind it
+    // has room to follow.
+    const world = armed("maul", "east", { x: 9, y: 11 });
+    const posts = [9, 10].map((x) => plant(world, x, 10));
+    let knocks = knocksOf(step(world));
+    while (knocks.length === 0) knocks = knocksOf(step(world));
+    expect(posts.map((post) => knocks.find((k) => k.target === post.id))).toEqual(
+      posts.map((post, i) => ({
+        by: 1,
+        target: post.id,
+        fromX: 9 + i,
+        fromY: 10,
+        x: 11 + i,
+        y: 10,
+        stopped: false,
+      })),
+    );
+    expect(posts.map((post) => post.x)).toEqual([11, 12]);
   });
 
   it("a body knocked back in its wind-up takes its blow with it", () => {
@@ -548,14 +548,14 @@ describe("knockback", () => {
   });
 
   it("a body pushed by one blow is still hit by another that lands in the same tick", () => {
-    // Two spears wind up together on a post at the far end of their reach,
-    // one from the west and one from the northwest. The first in the update
-    // order pushes it a tile east, off the second's line; the second still
-    // hits it where it stood when the blows fell.
+    // Two spears wind up together on a post beside them both, one from the
+    // west and one from the northwest. The first in the update order pushes
+    // it a tile east, off the second's tile; the second still hits it where
+    // it stood when the blows fell.
     const world = createWorld(MAP, 1, PROGRAMS, KINDS);
     step(world, [
-      spawn("Ash", "east", { x: 14, y: 13 }, "spear"),
-      spawn("Bo", "southeast", { x: 14, y: 9 }, "spear"),
+      spawn("Ash", "east", { x: 17, y: 13 }, "spear"),
+      spawn("Bo", "southeast", { x: 17, y: 12 }, "spear"),
     ]);
     const [ash, bo] = world.actors as [Actor, Actor];
     const post = plant(world, 18, 13);
@@ -662,12 +662,12 @@ describe("the crit roll", () => {
     throw new Error(`Ash did not swing in 20 ticks on seed ${seed}`);
   }
 
-  it("one swing on six posts makes one roll, and every post takes the same crit", () => {
+  it("one swing on three posts makes one roll, and every post takes the same crit", () => {
     const crits = new Set<boolean>();
     for (let seed = 1; seed <= 200; seed++) {
-      const { before, after, events } = firstSwing(seed, square(17, 18, 12, 14));
+      const { before, after, events } = firstSwing(seed, square(17, 17, 12, 14));
       const hits = events.flatMap((e) => (e.type === "hit" ? [e] : []));
-      expect(hits).toHaveLength(6);
+      expect(hits).toHaveLength(3);
       const crit = rollCrit(before, []);
       for (const e of hits) expect(e.crit, `seed ${seed}: a post took its own crit`).toBe(crit);
       expect(after, `seed ${seed}: the swing drew other than one roll`).toEqual(before);
@@ -680,7 +680,7 @@ describe("the crit roll", () => {
   it("a swing that finds no one still makes its roll", () => {
     for (let seed = 1; seed <= 20; seed++) {
       const { before, after, events } = firstSwing(seed, []);
-      expect(events.map((e) => e.type)).toEqual(["miss", "miss", "miss", "miss", "miss", "miss"]);
+      expect(events.map((e) => e.type)).toEqual(["miss", "miss", "miss"]);
       rollCrit(before, []);
       expect(after, `seed ${seed}: the empty swing did not draw its roll`).toEqual(before);
     }

@@ -326,14 +326,15 @@ function check(
     ).toBe(false);
     at = next;
   }
-  // PER_TILE other citizens stand still on `p`, or other walks end there,
+  // PER_TILE other citizens have no walk left on `p`, or other walks end there,
   // for a citizen; never for a monster.
   const stops = (p: Point): boolean => {
     if (actor.kind !== ADVENTURER) return false;
     let n = 0;
     for (const o of world.actors) {
       if (o === actor) continue;
-      const still = o.path.length === 0 && o.moveTicksLeft === 0;
+      // Its walk ends here: it stands still, or takes the walk's last step.
+      const still = o.path.length === 0;
       if (o.kind === ADVENTURER && still && o.x === p.x && o.y === p.y) n++;
       const last = o.path[o.path.length - 1];
       if (last?.x === p.x && last.y === p.y) n++;
@@ -406,7 +407,27 @@ function check(
     }
     steps++;
   }
-  expect(wayTo(world, actor, to, round, true), `${where}, step`).toEqual(way.slice(0, steps));
+  // On the ground, a citizen's step no nearer `to`, with a laid monster
+  // closing on it from a tile beside it, gets nowhere.
+  const first = way[0];
+  const dodges =
+    want !== null &&
+    first !== undefined &&
+    actor.kind === ADVENTURER &&
+    world.raid?.end !== 0 &&
+    atlas.floor[tileAt(atlas, actor.x, actor.y)] !== 1 &&
+    want.field(tileAt(atlas, first.x, first.y)) >= want.field(tileAt(atlas, actor.x, actor.y)) &&
+    world.actors.some(
+      (o) =>
+        o.pack > 0 &&
+        o.hp > 0 &&
+        (o.moveTicksLeft > 0 || o.path.length > 0) &&
+        Math.max(Math.abs(o.x - actor.x), Math.abs(o.y - actor.y)) === 1,
+    );
+  expect(wayTo(world, actor, to, round, true), `${where}, step`).toEqual(
+    dodges ? [] : way.slice(0, steps),
+  );
+  if (dodges) return [outcome, 0];
   return [outcome, steps];
 }
 

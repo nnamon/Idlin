@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { adopt } from "./adopt.ts";
 import { terrainOf, walkable } from "./atlas.ts";
+import { putAt } from "./grid.ts";
 import type { Element, Modifier } from "./hit.ts";
 import { BIOMES, generateLanding } from "./landing.ts";
 import { parseMap, type TileMap } from "./map.ts";
@@ -35,7 +36,7 @@ import {
 const PROGRAMS = compileBots({
   still: "otherwise -> wait(100)",
   bite: "when threat_distance <= 1 -> attack(threat_x, threat_y)\notherwise -> wait(1)",
-  smash: "when threat_distance <= 3 -> attack(threat_x, threat_y)\notherwise -> wait(1)",
+  smash: "when threat_distance <= 1 -> attack(threat_x, threat_y)\notherwise -> wait(1)",
   walker: "otherwise -> walk_to(15, 4)",
 });
 const KINDS = {
@@ -180,7 +181,12 @@ describe("a landing's element, from its biome (section 1)", () => {
 });
 
 describe("stagger, wind-ups and knockback (4.2)", () => {
-  /** Ash with a maul at (5, 4) and a monster of `kind` beside it, both swinging at each other. */
+  /**
+   * Ash with a maul at (5, 4) and a monster of `kind` beside it, both
+   * swinging at each other. The maul reaches the next tile only, so after
+   * each knockback Ash is put back beside the monster on its west, as a
+   * citizen steps in again.
+   */
   function fight(kind: "slow" | "heavy") {
     const { world, ash } = withAsh(field(), 5, 4, "smash", "maul");
     const foe = put(world, kind, 6, 4, "bite");
@@ -203,6 +209,7 @@ describe("stagger, wind-ups and knockback (4.2)", () => {
               .join(" "),
           });
       }
+      if (ash.x !== foe.x - 1 && ash.windup === 0) putAt(world, ash, foe.x - 1, foe.y);
     }
     return { foe, hits, staggers };
   }

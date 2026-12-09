@@ -89,16 +89,7 @@ import {
   readDrops,
   shareLoot,
 } from "./drops.ts";
-import {
-  blackAt,
-  blackClock,
-  keepsOff,
-  nearerHome,
-  passesBy,
-  pressed,
-  runFront,
-  wayOut,
-} from "./front.ts";
+import { blackAt, blackClock, keepsOff, nearerHome, pressed, runFront, wayOut } from "./front.ts";
 import { fullNodes, type NodeState, regrowNodes } from "./gather.ts";
 import {
   addMark,
@@ -195,7 +186,6 @@ import {
   plateInts,
   readPlate,
   runPlate,
-  standsOff,
   struckBy,
 } from "./packs.ts";
 import { changeWatch, clearSpots, headOf, onDeck, postsFit, stepped } from "./posts.ts";
@@ -354,11 +344,11 @@ export function citizenKind(level: number): Kind {
 export const LAID_KINDS: readonly Rank[] = ["fodder", "pack", "brute", "elite"];
 const laidKinds = new Map<number, Kind>();
 /**
- * A laid monster's blow takes the first and second tiles out in a straight
- * line along the grid (docs/slice.md, section 3.1), so out on a landing it
- * strikes a citizen standing off two tiles away.
+ * A laid monster's blow takes the tile beside it in a straight line along the
+ * grid (docs/slice.md, section 3.1), as a citizen's melee blow takes only
+ * tiles beside the citizen.
  */
-export const LAID_REACH = 2;
+export const LAID_REACH = 1;
 
 /** A laid monster's numbers: hit.ts's formulas at its rank and level, a reach of LAID_REACH and a 4-tick step. */
 export function laidKind(rank: Rank, level: number): Kind {
@@ -906,34 +896,6 @@ export function strikesFrom(world: World, actor: Actor, from: Point, at: Point):
     from.x === at.x && from.y === at.y ? actor.aim : aimToward(actor, at.x - from.x, at.y - from.y);
   return aim >= 0 && blowTiles(world, actor, aim, from).some((t) => t.x === at.x && t.y === at.y);
 }
-
-/**
- * Whether an enemy of `actor` stands on (x, y) or on a tile beside it, a
- * king's move away: a monster for a citizen, and a citizen for a monster.
- */
-export function besideEnemy(world: World, actor: Actor, x: number, y: number): boolean {
-  const grid = gridOf(world);
-  const { standing, monsters } = tallyOf(grid);
-  const citizen = actor.kind === ADVENTURER;
-  const right = Math.min(grid.left + grid.width - 1, x + 1);
-  const bottom = Math.min(grid.top + grid.height - 1, y + 1);
-  for (let ty = Math.max(grid.top, y - 1); ty <= bottom; ty++)
-    for (let tx = Math.max(grid.left, x - 1); tx <= right; tx++) {
-      const tile = tileOf(grid, tx, ty);
-      const m = monsters[tile] as number;
-      if ((citizen ? m : (standing[tile] as number) - m) > 0) return true;
-    }
-  return false;
-}
-
-/**
- * Standing off (docs/slice.md, section 3.1): whether `actor` may not stand
- * on (x, y) because it is out on a landing (`standsOff`) and an enemy stands
- * on it or beside it. Nobody on the strip, the city's ground, the deck or a
- * world of one map is ever too close.
- */
-export const tooClose = (world: World, actor: Actor, x: number, y: number): boolean =>
-  standsOff(world, x, y) && besideEnemy(world, actor, x, y);
 
 const MELEE = SKILLS.indexOf("melee");
 
@@ -1945,7 +1907,15 @@ function landAttacks(world: World, events: WorldEvent[]): void {
       pack: actor.pack,
     });
     if (actor.kind !== ADVENTURER) continue;
-    putAt(world, actor, actor.x, actor.y);
+    // Downed mid-step onto a tile PER_TILE others stand still on, it falls
+    // back on the tile it was leaving if there is room there, so it does not
+    // lie a third on a full tile while it mends.
+    const back =
+      actor.moveTicksLeft > 0 &&
+      full(world, actor, actor.x, actor.y) &&
+      !full(world, actor, actor.fromX, actor.fromY) &&
+      aboard(world.atlas, actor.fromX, actor.fromY) === aboard(world.atlas, actor.x, actor.y);
+    putAt(world, actor, back ? actor.fromX : actor.x, back ? actor.fromY : actor.y);
     actor.moveTicksLeft = 0;
     setPath(world, actor, []);
     actor.blocked = 0;
@@ -3079,26 +3049,8 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   const ramp = rampHold(world, actor, asked);
   if (ramp === true) return;
   const next = actor.path[0] as Point;
-  // Standing off: out on a landing nobody steps onto a tile beside an enemy,
-  // whatever its walk was for, unless it stands beside one already and is
-  // stepping back (brain.ts, wayOff), or the horde's black presses it
-  // (front.ts, `pressed`) and it passes by. Its walk ends where it stands, two
-  // steps off or more, and it decides again at once, as at the end of any
-  // walk, so one stopped where two others stand makes for room this tick.
-  // From the sighting a citizen walking home passes by too.
   const black = actor.kind === ADVENTURER ? blackClock(world) : null;
-  if (
-    tooClose(world, actor, next.x, next.y) &&
-    !tooClose(world, actor, actor.x, actor.y) &&
-    !(black && passesBy(world, actor, next))
-  ) {
-    setPath(world, actor, []);
-    actor.blocked = 0;
-    if (actor.pack > 0) packThink(world, actor, events);
-    else think(world, actor, events);
-    return;
-  }
-  // Nor does a citizen step onto ground the horde's black will hold before
+  // A citizen does not step onto ground the horde's black will hold before
   // the step is done unless it is already caught in the black. A barred
   // walk ends and the citizen decides again (front.ts, `keepsOff`).
   const by = world.tick + (black ? stepTicks(world, actor) : 0);

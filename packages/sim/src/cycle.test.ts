@@ -890,16 +890,10 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // On seed 4, as the citizen turns back with no monster within 5 tiles and
-  // the black more than 9 away, stationary monsters fill the open tiles
-  // around it two deep. One ring would not hold it: from the sighting a
-  // citizen walking home passes beside monsters, and they step back off it.
-  // It cuts through, or waits until the black takes the ground under them
-  // and walks home across the black.
-  const TWO_DEEP: [number, number][] = [];
-  for (let dy = -2; dy <= 2; dy++)
-    for (let dx = -2; dx <= 2; dx++)
-      if (Math.max(Math.abs(dx), Math.abs(dy)) === 2) TWO_DEEP.push([dx, dy]);
+  // On seed 12, as the citizen turns back with no monster within 5 tiles and
+  // the black more than 9 away, stationary monsters fill the eight tiles
+  // around it. It cuts through, or waits until the black takes the ground
+  // under them and walks home across the black.
   const DECKHAND = botSources().deckhand as string;
   const CUT =
     /when [^"]*stalled > 0[^"]*"cut a way home" ->\n {2}[^\n]*attack\(threat_x, threat_y\)\n/;
@@ -912,7 +906,7 @@ describe("the walk home at the default margin", () => {
       ...BEASTS.kinds,
       post: { hp: 20, damage: 0, windup: 1, recovery: 0, reach: 1 },
     };
-    const world = createCity(4, programs, kinds);
+    const world = createCity(12, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
@@ -948,7 +942,7 @@ describe("the walk home at the default margin", () => {
         const before = world.actors.length;
         step(
           world,
-          [...AROUND, ...TWO_DEEP].map(([dx, dy], i) => ({
+          AROUND.map(([dx, dy], i) => ({
             type: "spawn" as const,
             name: `Post${i}`,
             program: "still",
@@ -983,8 +977,8 @@ describe("the walk home at the default margin", () => {
       downs: 0,
       stripped: 0,
     });
-    expect(withCut.posts).toBeGreaterThan(8);
-    // Both runs reach the same trap; the number of posts depends on which tiles are open.
+    expect(withCut.posts).toBe(AROUND.length);
+    // Both runs reach the same trap.
     expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
       ...withCut,
       cut: false,

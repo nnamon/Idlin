@@ -392,11 +392,11 @@ describe("a kill's drops in the world", () => {
         return at;
       };
       const deck = nearHold((x, y) => free(x, y) && aboard(world.atlas, x, y));
-      // Two tiles apart in a row, as a citizen stands off a monster on a
-      // landing, both out on it and the striker in a pocket.
+      // Side by side in a row, as a citizen strikes a monster on a landing,
+      // both out on it and the striker in a pocket.
       const spot = nearHold(
         (x, y) =>
-          [0, 1, 2].every((dx) => free(x + dx, y) && !aboard(world.atlas, x + dx, y)) &&
+          [0, 1].every((dx) => free(x + dx, y) && !aboard(world.atlas, x + dx, y)) &&
           pocketsAt(world, x, y).length > 0,
       );
       step(world, [
@@ -416,7 +416,7 @@ describe("a kill's drops in the world", () => {
         // Its pack is moved to the striker's pocket, and paid well enough to
         // drop on every kill. It is held where it is put.
         Object.assign(packOf(world, monster) as object, { pocket, pay: 40, per: 1 });
-        putAt(world, monster, spot.x + 2, spot.y);
+        putAt(world, monster, spot.x + 1, spot.y);
         monster.path = [];
         monster.moveTicksLeft = 0;
         monster.wait = 60;

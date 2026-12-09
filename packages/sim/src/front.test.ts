@@ -21,8 +21,6 @@ import {
   NEVER,
   NO_HORDE,
   nearerHome,
-  PRESS,
-  passesBy,
   wayOut,
 } from "./front.ts";
 import { putAt, setPath } from "./grid.ts";
@@ -494,49 +492,6 @@ describe("pressed citizens", () => {
     expect(checked).toBeGreaterThan(5);
   });
 
-  it("from the sighting, passes beside monsters on a step nearer home, and not on one further away", () => {
-    const before = cityAt(6, SIGHTING - 1);
-    const after = cityAt(6, SIGHTING);
-    const { atlas } = after;
-    const home = homeOf(after);
-    // Steps from home by the walk, out to 40.
-    const fromHome = new Map([[`${home.x},${home.y}`, 0]]);
-    const out: Point[] = [];
-    let ring = [home];
-    for (let n = 1; n <= 40; n++) {
-      const next: Point[] = [];
-      for (const p of ring)
-        for (const [dx, dy] of NEIGHBOURS) {
-          const q = { x: p.x + dx, y: p.y + dy };
-          if (fromHome.has(`${q.x},${q.y}`) || !linked(atlas, p.x, p.y, q.x, q.y)) continue;
-          fromHome.set(`${q.x},${q.y}`, n);
-          next.push(q);
-          if (n === 30 && !aboard(atlas, q.x, q.y)) out.push(q);
-        }
-      ring = next;
-    }
-    const steps = (p: Point): number => fromHome.get(`${p.x},${p.y}`) ?? -1;
-    let checked = 0;
-    for (const p of out) {
-      if (hordeDistance(after, p) < PRESS) continue;
-      const around = NEIGHBOURS.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy })).filter((q) =>
-        linked(atlas, p.x, p.y, q.x, q.y),
-      );
-      const nearer = around.find((q) => steps(q) === 29);
-      const further = around.find((q) => steps(q) === 31);
-      if (!nearer || !further) continue;
-      expect(passesBy(before, p, nearer), `(${p.x}, ${p.y}) before the sighting`).toBe(false);
-      expect(passesBy(after, p, nearer), `(${p.x}, ${p.y}) to (${nearer.x}, ${nearer.y})`).toBe(
-        true,
-      );
-      expect(passesBy(after, p, further), `(${p.x}, ${p.y}) to (${further.x}, ${further.y})`).toBe(
-        false,
-      );
-      checked++;
-    }
-    expect(checked).toBeGreaterThan(5);
-  });
-
   it("at the sighting, a Deckhand walking out decides again, and one walking home walks on", () => {
     const world = cityAt(7, SIGHTING - 1);
     const [out, back] = world.actors.filter((a) => a.kind === ADVENTURER && !mending(a)) as [
@@ -611,6 +566,27 @@ describe("pressed citizens", () => {
     },
     LONG ? 300_000 : undefined,
   );
+
+  it("brings SirNapsAlot home past the monster that shadows it on city 1 small, seed 36", () => {
+    // Away, it takes the way home a step at a time. A monster of a pack
+    // closed on it from the tile beside it on that way, and each step round
+    // the monster had it close again: the two went aside and back from the
+    // sighting until the black came. Stepping round a monster closing in
+    // from beside now gets nowhere, so it strikes ("cut a way home").
+    const world = frontCrowd(36, 1, "small", 15);
+    const sighted = (world.cycle as NonNullable<World["cycle"]>).start + SIGHTING;
+    let home = 0;
+    const { awayOnBlack, awayOut } = homeAhead(world, (w) => {
+      const naps = w.actors.find((a) => a.name === "SirNapsAlot") as Actor;
+      if (home === 0 && w.tick >= sighted && aboard(w.atlas, naps.x, naps.y)) home = w.tick;
+    });
+    expect(awayOnBlack).not.toContain("SirNapsAlot");
+    expect(awayOut).not.toContain("SirNapsAlot");
+    // It is aboard 278 ticks after the sighting. Shadowed, it stood on one
+    // tile for some 1,150 ticks and came aboard 1,512 after it, still ahead
+    // of the front, so the two lines above pass either way.
+    expect(home - sighted).toBeLessThan(600);
+  });
 
   it("turns the away crowd off its pack routes at the sighting on city 2 medium, seed 4", () => {
     const { awayOnBlack, awayOut } = homeAhead(frontCrowd(4, 2, "medium", 15));

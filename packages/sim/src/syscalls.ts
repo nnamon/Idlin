@@ -70,7 +70,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "action",
     args: 2,
     about:
-      "Walk to tile (x, y), round anyone in the way; if it is taken or cut off, as near as possible. A way round more than 8 steps longer is taken only after a move got nowhere (`stalled` above 0). Out on a landing a citizen passes no tile beside a monster, and sent to a monster's tile stops two steps from it, where its blow reaches it.",
+      "Walk to tile (x, y), round anyone in the way; if it is taken or cut off, as near as possible. A way round more than 8 steps longer is taken only after a move got nowhere (`stalled` above 0). Sent to a laid monster's tile, a citizen stops beside it, where its blow reaches it.",
   },
   {
     id: 9,
@@ -168,7 +168,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "action",
     args: 2,
     about:
-      "Take the first step of the way `walk_to` would go to tile (x, y); a citizen goes on past tiles where two others wait or are walking to stop, short of a monster's reach unless that is (x, y). On a way round people more than 8 steps longer, take the steps up to where the rest of it is not.",
+      "Take the first step of the way `walk_to` would go to tile (x, y); a citizen goes on past tiles where two others wait or are walking to stop, short of a monster's reach unless that is (x, y). On a way round people more than 8 steps longer, take the steps up to where the rest of it is not. On the ground, a step that takes a citizen no nearer, with a laid monster closing on it from a tile beside it, is not taken.",
   },
   {
     id: 23,
@@ -372,7 +372,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 0,
     about:
-      "How many steps out this actor's blow reaches, counting a diagonal step as one: 2 with a blade, 3 with a maul, 4 with a spear, 9 with a bow, and a monster's reach.",
+      "How many steps out this actor's blow reaches, counting a diagonal step as one: 1 with a blade, a maul or a spear, 9 with a bow, and a monster's reach.",
   },
   {
     id: 49,
@@ -523,7 +523,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 1,
     about:
-      "Steps in a straight grid line to the nearest drop this citizen would pick up, has room for and can get within a step of: of its own at or above its `keep` param (tools always) with `mine`, or of another's it may carry home for them or keep with `theirs`. Out on a landing a drop with a monster beside every tile within a step of it is left out until the monster moves or dies. 0 when it is within a step, diagonals too, where `pick_up` takes it; 9999 if there is none.",
+      "Steps in a straight grid line to the nearest drop this citizen would pick up and has room for: of its own at or above its `keep` param (tools always) with `mine`, or of another's it may carry home for them or keep with `theirs`. 0 when it is within a step, diagonals too, where `pick_up` takes it; 9999 if there is none.",
   },
   {
     id: 69,
@@ -577,7 +577,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 1,
     about:
-      "Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way.",
+      "Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way, or from the sighting if the horde's black holds that tile before this actor could walk there and back.",
   },
   {
     id: 76,

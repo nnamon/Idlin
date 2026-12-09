@@ -30,7 +30,6 @@ import {
 import { type Base, baseOf, familyBase, type Item, rollItem, rollUnique } from "./items.ts";
 import { parseMap, type TileMap } from "./map.ts";
 import { wayHome } from "./orders.ts";
-import { standsOff } from "./packs.ts";
 import { createRng } from "./rng.ts";
 import { compileBots } from "./tactics.ts";
 import { shippedPrograms } from "./testing.ts";
@@ -638,6 +637,9 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
     const world = createCity(1, shippedPrograms(), {});
     step(world, [{ type: "join", account: "1", name: "deckhand_1", role: "viewer" }]);
     const me = world.actors[0] as Actor;
+    // A level-1 citizen that walks up to the landing's elite goes down to
+    // one blow and is winched aboard; these tests want it out there.
+    me.hp = 100_000;
     while (world.tick < RAMP_DOWN + 200 || aboard(world.atlas, me.x, me.y)) step(world);
     return { world, me };
   }
@@ -706,7 +708,7 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
     expect(me.haul.some((c) => c.item === item)).toBe(true);
   });
 
-  it("leaves out a drop out on a landing with a monster beside every tile within a step of it, unless the citizen is there already", () => {
+  it("finds a drop with a monster standing on it, and takes it from beside the monster", () => {
     const programs = {
       ...shippedPrograms(),
       ...compileBots({ still: 'otherwise as "stand" -> wait(100)' }),
@@ -716,7 +718,7 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
     step(world, [{ type: "join", account: "1", name: "owner_1", role: "viewer" }]);
     while (world.tick < RAMP_DOWN + 1) step(world);
     const me = world.actors[0] as Actor;
-    // A tile out past the strip with open ground all round it, nearest the hold.
+    // A tile out on the landing with open ground all round it, nearest the hold.
     const hold = placeOf(world, "hold");
     const { atlas } = world;
     let spot = { x: 0, y: 0 };
@@ -730,7 +732,7 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
           for (let dx = -2; dx <= 2 && clear; dx++)
             clear =
               !!atlas.open[tileAt(atlas, x + dx, y + dy)] &&
-              standsOff(world, x + dx, y + dy) &&
+              !aboard(atlas, x + dx, y + dy) &&
               !world.actors.some((a) => a.x === x + dx && a.y === y + dy);
         if (clear) [spot, best] = [{ x, y }, d];
       }
@@ -738,7 +740,8 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
     move(world, me, spot.x - 2, spot.y);
     const drop = lay(world, spot.x, spot.y, me.id, "reroll");
     expect(nearestDrop(world, me, MINE)).toBe(drop);
-    // A monster on the drop: every tile within a step of it is beside it.
+    // A monster on the drop. A citizen may stand beside it, so the drop is
+    // still within reach.
     step(world, [
       { type: "spawn", name: "Post", program: "still", kind: "post", x: spot.x, y: spot.y },
     ]);
@@ -746,19 +749,19 @@ describe("Deckhand and the bag (section 2, the peace row)", () => {
       true,
     );
     move(world, me, spot.x - 3, spot.y);
-    expect(nearestDrop(world, me, MINE)).toBeUndefined();
-    expect(dropSteps(me, nearestDrop(world, me, MINE))).toBe(NO_DROP);
-    // Within a step of it already, it still finds it, and `pick_up` takes it.
+    expect(nearestDrop(world, me, MINE)).toBe(drop);
+    expect(dropSteps(me, drop)).toBe(3);
+    // Beside the monster, `pick_up` takes it.
     move(world, me, spot.x - 1, spot.y);
     expect(nearestDrop(world, me, MINE)).toBe(drop);
     expect(dropSteps(me, drop)).toBe(0);
   });
 
   it("gives a drop up after three walks to it with no pick-up and no blow struck", () => {
-    // On city seed 90 the citizen walks to the same drop three times.
+    // On city seed 29 the citizen walks to the same drop three times.
     // Each walk moves, so stalled does not count them. A chase is a run
     // of drop walks within 50 ticks of one another with no pickup between.
-    const world = createCity(90, shippedPrograms(), {});
+    const world = createCity(29, shippedPrograms(), {});
     step(world, [{ type: "join", account: "1000", name: "chatter_0", role: "viewer" }]);
     const me = world.actors[0] as Actor;
     const rules = world.programs.deckhand?.rules ?? [];

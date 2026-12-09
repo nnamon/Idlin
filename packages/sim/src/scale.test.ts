@@ -113,8 +113,10 @@ describe("a tick at scale", () => {
     // program calls them), and every blow that lands in a tick now lands
     // before anyone is knocked back, which changes the camp's fights.
     // Equipped loot (#688) adds the three slot fields to the hash. Hashed
-    // without them it is a2ecb86b2c0b4a5e still.
-    expect(hashWorld(world)).toBe("dea3f9ab660b07ee");
+    // without them it is a2ecb86b2c0b4a5e still. It was dea3f9ab660b07ee
+    // until melee blows reached only the tiles beside the one who swings
+    // (#760), which changes which tiles the camp's blows land on.
+    expect(hashWorld(world)).toBe("14dce6bdb17d6fb4");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every
@@ -136,12 +138,14 @@ describe("a tick at scale", () => {
     // tick landing before anyone is knocked back (#631) the fights go
     // otherwise (3,354 hits and 2,469 knockbacks over the 300 ticks, where
     // there were 3,450 and 2,539): field tiles up 11%, search tiles up 3.5%
-    // and fields up 2%.
+    // and fields up 2%. With melee reaching only the tiles beside (#760)
+    // residents walk up beside what they strike: field tiles up 6%, search
+    // tiles up 13% and the bodies the grid is asked about up 10%.
     expect(workOf(world)).toEqual({
-      fieldTiles: 947_703,
-      fields: 3_633,
-      searchTiles: 142_353,
-      actors: 1_390_441,
+      fieldTiles: 1_003_864,
+      fields: 3_623,
+      searchTiles: 161_232,
+      actors: 1_534_092,
     });
   });
 

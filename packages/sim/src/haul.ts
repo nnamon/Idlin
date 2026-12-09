@@ -4,7 +4,6 @@
 // ramp, and the horde's lost list that a strip at lift-off adds to (section 8).
 // Integers only; nothing here draws from a generator.
 
-import { walkable } from "./atlas.ts";
 import { DROP_KINDS, type Drop, type DropKind, trim } from "./drops.ts";
 import { isInt32 } from "./hash.ts";
 import {
@@ -25,7 +24,6 @@ import {
   aboard,
   armsOf,
   mending,
-  tooClose,
   type World,
   type WorldEvent,
 } from "./world.ts";
@@ -255,25 +253,9 @@ const reach = (actor: Actor, drop: Drop): number =>
   Math.max(Math.abs(actor.x - drop.x), Math.abs(actor.y - drop.y));
 
 /**
- * Whether `actor` can get within PICK_REACH of `drop`: it is there already,
- * or a tile there can be walked on and is not one it stands off (`tooClose`).
- * Out on a landing a drop with a monster beside every tile round it is out
- * of reach until the monster moves or dies; a walk to it would end at the
- * stand-off ring with nothing to pick up.
- */
-function inReachOf(world: World, actor: Actor, drop: Drop): boolean {
-  if (reach(actor, drop) <= PICK_REACH) return true;
-  for (let y = drop.y - PICK_REACH; y <= drop.y + PICK_REACH; y++)
-    for (let x = drop.x - PICK_REACH; x <= drop.x + PICK_REACH; x++)
-      if (walkable(world.atlas, x, y) && !tooClose(world, actor, x, y)) return true;
-  return false;
-}
-
-/**
  * The drop `drop_distance(n)` finds: of its own drops (`n` MINE) or of
- * another's (THEIRS), one it would pick up, has room for and can get within
- * reach of (`inReachOf`), nearest in a straight grid line, the lower id on a
- * tie. Any other `n` finds none.
+ * another's (THEIRS), one it would pick up and has room for, nearest in a
+ * straight grid line, the lower id on a tie. Any other `n` finds none.
  */
 export function nearestDrop(world: World, actor: Actor, n: number): Drop | undefined {
   if (actor.kind !== ADVENTURER || (n !== MINE && n !== THEIRS)) return undefined;
@@ -284,7 +266,7 @@ export function nearestDrop(world: World, actor: Actor, n: number): Drop | undef
     if (ownDrop(drop, actor) !== (n === MINE)) continue;
     const s = Math.abs(actor.x - drop.x) + Math.abs(actor.y - drop.y);
     if (best && s >= bestSteps) continue;
-    if (takes(world, actor, drop, keep) === null || !inReachOf(world, actor, drop)) continue;
+    if (takes(world, actor, drop, keep) === null) continue;
     best = drop;
     bestSteps = s;
   }

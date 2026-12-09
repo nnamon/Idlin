@@ -4,6 +4,7 @@
 import { readFileSync } from "node:fs";
 import { Chat, parseCrowd } from "@idlin/chat";
 import {
+  type Actor,
   type Base,
   type Blow,
   baseOf,
@@ -31,6 +32,7 @@ import {
   terrainOf,
   tickMessage,
   viewerMessage,
+  type World,
   XP_TABLE,
 } from "@idlin/sim";
 import { describe, expect, it, vi } from "vitest";
@@ -129,6 +131,16 @@ function fight(ticks: number, weapon: "blade" | "bow" = "blade") {
   // The feed places everyone on the landing's own map, whose corner is the ground's top-left tile.
   const centre = [x0 - atlas.left + 4.5, y0 - atlas.top + 1] as const;
   return { world, feed, messages, blows, centre };
+}
+
+/**
+ * Takes back the blow `actor` started at the wolf beside it on fight's first
+ * tick, its marks with it, so a test can set it walking.
+ */
+function standDown(world: World, actor: Actor): void {
+  actor.windup = 0;
+  actor.recover = 0;
+  world.marks = world.marks.filter((m) => m.by !== actor.id);
 }
 
 it("keeps a ramp helper kneeling in the tick message", () => {
@@ -246,8 +258,7 @@ it("limps for both halves of a live step and stoops until life reaches 30 percen
   const { world, feed } = fight(1);
   const actor = world.actors.find((a) => a.name === NAMES[0]);
   if (!actor) throw new Error("no citizen");
-  actor.windup = 0;
-  actor.recover = 0;
+  standDown(world, actor);
   // Check a citizen above starting life so the cutoff must use its own maximum.
   actor.xp[1] = XP_TABLE[20] as number;
   const life = kindOf(world, actor).hp;
@@ -288,7 +299,8 @@ it("keeps a chilled limp moving forward when chill expires mid-step", () => {
   const { world, feed } = fight(1);
   const actor = world.actors.find((a) => a.name === NAMES[0]);
   if (!actor) throw new Error("no citizen");
-  Object.assign(actor, { hp: 8, windup: 0, recover: 0, fromX: actor.x + 1 });
+  standDown(world, actor);
+  Object.assign(actor, { hp: 8, fromX: actor.x + 1 });
   actor.haul = (["add", "acid", "salvage"] as const).map((kind) => ({
     kind,
     count: 1,
@@ -333,7 +345,8 @@ it("keeps the drawn distance when a hit starts a limp mid-step", () => {
   const actor = world.actors.find((a) => a.name === NAMES[0]);
   const wolf = world.actors.find((a) => a.kind === "wolf");
   if (!actor || !wolf) throw new Error("no citizen or wolf");
-  Object.assign(actor, { hp: 16, windup: 0, recover: 0, fromX: actor.x + 1 });
+  standDown(world, actor);
+  Object.assign(actor, { hp: 16, fromX: actor.x + 1 });
   actor.moveTicksLeft = stepTicks(world, actor);
   expect(actor.moveTicksLeft).toBe(4);
   const citizenAt = (at: number) => {
@@ -838,6 +851,9 @@ describe("a landing drawn from the server's messages", () => {
     const citizen = world.actors.find((a) => a.name === "goofguy");
     const wolf = world.actors.find((a) => a.kind === "wolf");
     if (!citizen || !wolf) throw new Error("no goofguy or wolf");
+    // Neither stoops into a wind-up under the numbers.
+    standDown(world, citizen);
+    standDown(world, wolf);
     const blow = (amount: number): Blow[] => [
       { by: citizen.id, target: wolf.id, amount, crit: false, type: "physical" },
     ];
@@ -1074,10 +1090,11 @@ describe("how awake each monster is drawn, and its pack", () => {
     advance(2073);
     expect.soft(drawing(150), "asleep at tick 2073").toEqual(before);
     expect.soft(drawing(149), "neighbours at tick 2073").not.toEqual(drawing(150));
-    // The walk out leaves room on the ramp, so this brute is reached later.
-    advance(2186);
-    expect(drawing(150), "asleep at tick 2186").toEqual(before);
-    advance(2187);
+    // The walk out leaves room on the ramp, and citizens stop beside the
+    // packs on the way, so this brute is reached later.
+    advance(2510);
+    expect(drawing(150), "asleep at tick 2510").toEqual(before);
+    advance(2511);
     expect(drawing(150)).toEqual({ ...before, pose: "headUp", face: 1 });
 
     advance(3081);

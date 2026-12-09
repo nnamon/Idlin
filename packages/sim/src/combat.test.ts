@@ -18,6 +18,7 @@ import {
   DOWN_TICKS,
   hashWorld,
   type Input,
+  type Kind,
   KindError,
   type Kinds,
   kindOf,
@@ -402,26 +403,27 @@ describe("fights", () => {
   });
 
   it("step_clear steps out of a blow to a tile it strikes back from, of those as near (#631)", () => {
-    // The wolf's blow takes the two tiles east of it, (18, 13) and Ash's
-    // (19, 13). A brute holds the tile north of Ash, the first the search
-    // tries. East of Ash, (20, 13), is out of the blow and out of a blade's
-    // reach of the wolf; south, (19, 14), is out of the blow and in reach.
-    const world = createWorld(MAP, 1, PROGRAMS, KINDS);
+    // A wolf of reach 1 strikes Ash's tile, (18, 13), east of it. A brute
+    // holds the tile north of Ash, the first the search tries. East of Ash,
+    // (19, 13), is out of the blow and out of a blade's reach of the wolf;
+    // south, (18, 14), is out of the blow and in reach.
+    const kinds: Kinds = { ...KINDS, wolf: { ...(KINDS.wolf as Kind), reach: 1 } };
+    const world = createWorld(MAP, 1, PROGRAMS, kinds);
     step(world, [
       at("Wolf", "biter", 17, 13, "wolf"),
-      at("Ash", "dodger", 19, 13),
-      at("Rock", "stander", 19, 12, "brute"),
+      at("Ash", "dodger", 18, 13),
+      at("Rock", "stander", 18, 12, "brute"),
     ]);
     const wolf = named(world, "Wolf") as World["actors"][number];
     const ash = named(world, "Ash") as World["actors"][number];
-    expect(named(world, "Rock")).toMatchObject({ x: 19, y: 12 });
+    expect(named(world, "Rock")).toMatchObject({ x: 18, y: 12 });
     expect(ash.weapon).toBe("blade");
-    expect(world.marks).toContainEqual({ x: 19, y: 13, by: wolf.id });
+    expect(world.marks).toContainEqual({ x: 18, y: 13, by: wolf.id });
     const log = run(world, 12);
     expect(log.some((e) => e.type === "hit" && e.target === ash.id)).toBe(false);
-    expect([ash.x, ash.y]).toEqual([19, 14]);
+    expect([ash.x, ash.y]).toEqual([18, 14]);
     expect(strikesFrom(world, ash, ash, wolf)).toBe(true);
-    expect(strikesFrom(world, ash, { x: 20, y: 13 }, wolf)).toBe(false);
+    expect(strikesFrom(world, ash, { x: 19, y: 13 }, wolf)).toBe(false);
   });
 
   it("an attack stops at whatever cannot be walked on", () => {

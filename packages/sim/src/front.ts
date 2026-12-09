@@ -411,8 +411,10 @@ export const PRESS = 9;
 
 /**
  * Whether the horde's black is within PRESS steps of `p` (`horde_distance`
- * under 9): a citizen pressed by it no longer stands off monsters, so a pack
- * cannot pin it against the black, and gets home past them.
+ * under 9): a citizen pressed by it decides its walk again at each step, may
+ * take the long way round to the deck, and a walk a monster near it bars
+ * counts as getting nowhere, so its program can cut through rather than be
+ * pinned against the black.
  */
 export const pressed = (world: World, p: Point): boolean => hordeDistance(world, p) < PRESS;
 
@@ -433,17 +435,6 @@ export function wayOut(
   if (black(x, y) <= by) return false;
   const cut = cutOff(world, { x, y }, pace);
   return cut === null || cut >= by;
-}
-
-/**
- * Whether a citizen at `p` passes beside monsters on its step to `next`:
- * pressed by the black, or, from the sighting, stepping nearer home by the
- * walk. Standing off them, a citizen on its way home meets packs across its
- * way that it can neither pass nor kill in time while the black is still
- * more than PRESS steps off.
- */
-export function passesBy(world: World, p: Point, next: Point): boolean {
-  return pressed(world, p) || (onFront(world) !== null && nearerHome(world, p, next));
 }
 
 /** Whether `next` is nearer home than `p` by the walk. */

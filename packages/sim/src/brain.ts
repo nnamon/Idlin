@@ -7,15 +7,7 @@ import { PER_TILE } from "./deck.ts";
 import { aidRadius, aidTiles, canKneel, NO_DOWN, nearestDown, startAid } from "./downs.ts";
 import type { Drop } from "./drops.ts";
 import { type Field, fieldTo, nthTile, partOf, stepsTo, workOf } from "./field.ts";
-import {
-  blackClock,
-  cutOff,
-  hordeDistance,
-  keepsOff,
-  nearerHome,
-  pressed,
-  wayOut,
-} from "./front.ts";
+import { blackClock, cutOff, hordeDistance, keepsOff, pressed, wayOut } from "./front.ts";
 import {
   atFire,
   COOK_TICKS,
@@ -54,15 +46,7 @@ import {
   wayHome,
   wayTicks,
 } from "./orders.ts";
-import {
-  blowCountsAt,
-  denNear,
-  mayStand,
-  NO_PACK,
-  packNear,
-  pocketsAt,
-  standsOff,
-} from "./packs.ts";
+import { blowCountsAt, denNear, NO_PACK, packNear, pocketsAt } from "./packs.ts";
 import { findPath, scratchFor } from "./path.ts";
 import { man, musterAt, onDeck } from "./posts.ts";
 import { BOARDERS_PER_TILE, gunPost, isBoarder, raidTarget } from "./raid.ts";
@@ -87,7 +71,6 @@ import {
   reachOf,
   stepTicks,
   strikesFrom,
-  tooClose,
   type World,
   type WorldEvent,
 } from "./world.ts";
@@ -115,20 +98,6 @@ export function think(world: World, actor: Actor, events: WorldEvent[]): void {
   // Even while it waits: the first of three on a tile to be updated is the one
   // that moves, and the other two stay.
   if (settle(world, actor)) return;
-  // Put beside a monster out on the landing, by a knock or one that came on,
-  // it steps back to two steps off before it does anything else. From the
-  // sighting a citizen does not step back further from home: it is likely
-  // passing the monster on its way there (front.ts, `passesBy`), and would
-  // step past and back again.
-  const back = wayOff(world, actor);
-  const first = back[0];
-  if (
-    first &&
-    !(actor.kind === ADVENTURER && blackClock(world) !== null && nearerHome(world, first, actor))
-  ) {
-    setPath(world, actor, back);
-    return;
-  }
   const program = world.programs[actor.program] as Program;
   const stance =
     actor.program === "deckhand" ? program.params.findIndex((p) => p.name === "stance") : -1;
@@ -388,7 +357,6 @@ export function makeWay(world: World, actor: Actor, busyEdge?: Point): Point[] {
         const y = at.y + dy;
         if (steps === 1 && busyEdge?.x === x && busyEdge.y === y) continue;
         if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
-        if (tooClose(world, actor, x, y)) continue;
         const tile = tileAt(atlas, x, y);
         if (blockedRamp && atlas.map.tiles[tile] === RAMP_TERRAIN) continue;
         if (cameFrom.has(tile) || (deck && atlas.floor[tile] !== 1)) continue;
@@ -485,10 +453,9 @@ export function settle(world: World, actor: Actor): boolean {
  * The way to the nearest tile with room, for a citizen standing on a full
  * one: a tile nobody else stands on or is walking to (PER_TILE of them on a
  * deck tile, as `wayTo` counts room), with no enemy's blow about to land on
- * it, walking where this citizen can and round monsters, and out on a
- * landing over no tile beside one (`tooClose`). A citizen on the deck stays
- * on it. Where every tile it can walk to that way has someone on it, as when
- * monsters stand two off a few tiles all round, the nearest that fewer than
+ * it, walking where this citizen can and round monsters. A citizen on the
+ * deck stays on it. Where every tile it can walk to that way has someone on
+ * it, as when monsters stand round it a few tiles deep, the nearest that fewer than
  * PER_TILE others stop on (see `crowded`) with no blow about to land on it;
  * with none, and a blow about to land where it stands, the nearest such tile
  * that a blow is about to land on too (#617). [] if there is none of these.
@@ -538,7 +505,6 @@ export function wayToRoom(world: World, actor: Actor): Point[] {
       const x = at.x + dx;
       const y = at.y + dy;
       if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
-      if (tooClose(world, actor, x, y)) continue;
       const index = tileAt(atlas, x, y);
       if (cameFrom.has(index)) continue;
       cameFrom.set(index, tile);
@@ -620,7 +586,6 @@ function wayClear(world: World, actor: Actor): Point[] {
       const x = at.x + dx;
       const y = at.y + dy;
       if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
-      if (tooClose(world, actor, x, y)) continue;
       const index = tileAt(atlas, x, y);
       if (cameFrom.has(index)) continue;
       cameFrom.set(index, tileAt(atlas, at.x, at.y));
@@ -649,8 +614,7 @@ function wayFrom(world: World, actor: Actor, from: Point): Point[] {
         const tile = { x: at.x + dx, y: at.y + dy };
         if (
           !canStep(world, actor, at.x, at.y, tile.x, tile.y) ||
-          blockerAt(world, tile.x, tile.y, actor) ||
-          tooClose(world, actor, tile.x, tile.y)
+          blockerAt(world, tile.x, tile.y, actor)
         )
           continue;
         const index = tileAt(atlas, tile.x, tile.y);
@@ -669,65 +633,21 @@ function wayFrom(world: World, actor: Actor, from: Point): Point[] {
   return path.reverse().slice(0, FLEE_STEPS);
 }
 
-/** How far a body put beside an enemy walks to stand off again (see `wayOff`). */
-export const BACK_STEPS = 3;
+/** The eight tiles beside a tile, row by row. */
+const BESIDE: (readonly [number, number])[] = [];
+for (let dy = -1; dy <= 1; dy++)
+  for (let dx = -1; dx <= 1; dx++) if (dx !== 0 || dy !== 0) BESIDE.push([dx, dy]);
 
 /**
- * Standing off (docs/slice.md, section 3.1): the way for `actor`, standing
- * on a tile beside an enemy out on a landing (`tooClose`), to the nearest
- * tile beside none, no more than BACK_STEPS off, round anyone in its way;
- * for a laid monster inside its pocket, and for a citizen a tile where fewer
- * than PER_TILE others stop (see `crowded`). Of the nearest, the first found.
- * [] if it is not beside an enemy, or nowhere that near is clear.
+ * The box tile a citizen sent to `to`, where a laid monster stands, stops
+ * on, or -1 if none stands there or no tile will do. It is one of the eight
+ * beside the monster that `room` takes, from which the citizen's blow aimed
+ * at the monster lands on it and counts (a blow from outside its pocket does
+ * nothing). `start` if it is one; otherwise the nearest `to` by `field`'s
+ * walk, so the four on the grid lines before the diagonals, then the nearest
+ * the citizen in a straight grid line, then the first in row order.
  */
-export function wayOff(world: World, actor: Actor): Point[] {
-  if (!tooClose(world, actor, actor.x, actor.y)) return [];
-  const { atlas } = world;
-  const citizen = actor.kind === ADVENTURER;
-  const start = tileAt(atlas, actor.x, actor.y);
-  const cameFrom = new Map<number, number>([[start, start]]);
-  let ring: Point[] = [{ x: actor.x, y: actor.y }];
-  for (let steps = 1; steps <= BACK_STEPS && ring.length > 0; steps++) {
-    const out: Point[] = [];
-    for (const at of ring) {
-      const from = tileAt(atlas, at.x, at.y);
-      for (const [dx, dy] of NEIGHBOURS) {
-        const x = at.x + dx;
-        const y = at.y + dy;
-        if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
-        if (!mayStand(world, actor, x, y)) continue;
-        const tile = tileAt(atlas, x, y);
-        if (cameFrom.has(tile)) continue;
-        cameFrom.set(tile, from);
-        out.push({ x, y });
-        if (tooClose(world, actor, x, y) || (citizen && crowded(world, actor, x, y))) continue;
-        const way: Point[] = [];
-        for (let k = tile; k !== start; k = cameFrom.get(k) as number) way.push(pointOf(atlas, k));
-        return way.reverse();
-      }
-    }
-    ring = out;
-  }
-  return [];
-}
-
-/** The tiles two steps from a tile, a diagonal step counting one, row by row. */
-const TWO_OUT: (readonly [number, number])[] = [];
-for (let dy = -2; dy <= 2; dy++)
-  for (let dx = -2; dx <= 2; dx++)
-    if (Math.max(Math.abs(dx), Math.abs(dy)) === 2) TWO_OUT.push([dx, dy]);
-
-/**
- * Standing off (docs/slice.md, section 3.1): the box tile a citizen sent to
- * `to`, where a monster stands out on a landing, stops on, or -1 if none
- * stands there or no tile will do. It is one of the sixteen two steps from
- * the monster, a diagonal counting one, that `room` takes, from which the
- * citizen's blow aimed at the monster lands on it and counts. `start` if it
- * is one; otherwise the nearest `to` by `field`'s walk, so the four on the
- * grid lines before the rest, then the nearest the citizen in a straight
- * grid line, then the first in row order.
- */
-function standOffAt(
+function strikeTileAt(
   world: World,
   actor: Actor,
   field: Field,
@@ -735,14 +655,19 @@ function standOffAt(
   to: Point,
   room: (tile: number) => boolean,
 ): number {
-  if (actor.kind !== ADVENTURER || !standsOff(world, to.x, to.y)) return -1;
-  const foe = firstAt(gridOf(world), to.x, to.y, (o) => enemies(actor, o) && !mending(o));
+  if (actor.kind !== ADVENTURER) return -1;
+  const foe = firstAt(
+    gridOf(world),
+    to.x,
+    to.y,
+    (o) => o.pack > 0 && enemies(actor, o) && !mending(o),
+  );
   if (!foe) return -1;
   const { atlas } = world;
   let best = -1;
   let bestSteps = 0;
   let bestLine = 0;
-  for (const [dx, dy] of TWO_OUT) {
+  for (const [dx, dy] of BESIDE) {
     const at = { x: to.x + dx, y: to.y + dy };
     if (!walkable(atlas, at.x, at.y)) continue;
     const tile = tileAt(atlas, at.x, at.y);
@@ -792,10 +717,8 @@ const aimAt = (actor: Actor, x: number, y: number): number =>
  * the rest without `round`; taken one step at a time, the next would lead
  * back to the crowd's edge instead.
  *
- * Out on a landing a citizen stands off (docs/slice.md, section 3.1): its
- * way passes no tile beside a monster and does not end on one, and sent to a
- * monster it stops two steps from it on a tile it strikes it from (see
- * `standOffAt`), or with none free, on the free tile nearest it beside none.
+ * Sent to a laid monster, a citizen stops beside it on a tile it strikes it
+ * from (see `strikeTileAt`), or with none free, on the free tile nearest it.
  *
  * Everyone sent to `to` reads one distance field (see field.ts), so a crowd
  * going one way is searched once, and each actor's own search looks at
@@ -820,24 +743,16 @@ export function wayTo(
   const own = actor.path[actor.path.length - 1];
   const ownEnd = own ? tileOf(grid, own.x, own.y) : -1;
   const others = (tile: number): number => (standing[tile] as number) - (tile === start ? 1 : 0);
-  // Standing off: out on a landing a citizen steps onto no tile beside a
-  // monster (`tooClose`), so its way goes round them two steps off. One the
-  // horde's black presses, or one walking home to the deck from the sighting
-  // (front.ts, `passesBy`), passes beside them, though its walk still ends
-  // off them.
+  // One the horde's black presses (front.ts, `pressed`), or one walking home
+  // to the deck from the sighting, may take the long way round to the deck,
+  // and a walk of its that a monster near it bars gets nowhere (below).
   const citizen = actor.kind === ADVENTURER;
-  const near = (tile: number): boolean => {
-    if (!citizen) return false;
-    const at = pointOf(atlas, tile);
-    return tooClose(world, actor, at.x, at.y);
-  };
   const passes =
     citizen &&
     (pressed(world, actor) ||
       (blackClock(world) !== null && atlas.floor[tileAt(atlas, to.x, to.y)] === 1));
   // Someone on the tile gets in this actor's way (see `blocks`): anyone, for a
-  // monster; a monster, for a resident, and a monster beside it out there. A
-  // citizen's way keeps off ground the horde's black will hold by the time it
+  // monster; a monster, for a resident. A citizen's way keeps off ground the horde's black will hold by the time it
   // steps onto it, `steps` steps from here; one the black holds already
   // can cross ground it already holds when there is no open exit.
   const pace = citizen ? stepTicks(world, actor) : 0;
@@ -874,7 +789,7 @@ export function wayTo(
     if (allowsStep && !allowsStep(pointOf(atlas, tile), steps)) return true;
     if (!citizen) return raiding ? sideOn(tile) >= BOARDERS_PER_TILE : others(tile) > 0;
     if (blockedRamp && atlas.map.tiles[tile] === RAMP_TERRAIN) return true;
-    if ((!deckFight && (monsters[tile] as number) > 0) || (!passes && near(tile))) return true;
+    if (!deckFight && (monsters[tile] as number) > 0) return true;
     if (!black) return false;
     return keepsOff(
       black,
@@ -927,15 +842,13 @@ export function wayTo(
   const deck = actor.kind === ADVENTURER && atlas.floor[target] === 1;
   const fits = (tile: number): boolean => !deck || atlas.floor[tile] === 1;
   const work = workOf(world);
-  const room2 = (tile: number): boolean =>
-    free(tile) && fits(tile) && partOf(atlas, tile) === part && !near(tile);
-  // Sent to a monster out on a landing, a citizen stops two steps from it, a
-  // diagonal counting one, on a tile its blow aimed at the monster lands on
-  // from there and counts from (docs/slice.md, section 3.1). Staying put
+  const room2 = (tile: number): boolean => free(tile) && fits(tile) && partOf(atlas, tile) === part;
+  // Sent to a laid monster, a citizen stops beside it on a tile its blow
+  // aimed at the monster lands on from there and counts from. Staying put
   // comes first, then the tile nearest `to` by the walk, so the four on the
-  // grid lines before the rest of the sixteen, then the one nearest this
-  // citizen in a straight grid line, then the first in row order.
-  let goal = standOffAt(world, actor, field, start, to, room2);
+  // grid lines before the diagonals, then the one nearest this citizen in a
+  // straight grid line, then the first in row order.
+  let goal = strikeTileAt(world, actor, field, start, to, room2);
   // The tile step_to may walk on to in a monster's reach (below).
   const asked = goal >= 0 ? pointOf(atlas, goal) : to;
   let ring = -1;
@@ -998,6 +911,30 @@ export function wayTo(
     );
     if (beside && (cut === null || cut >= world.tick)) way = [];
   }
+  // On the ground, a citizen's step_to whose step takes it no nearer `to`
+  // goes round something in the way. With a laid monster closing on it from
+  // a tile beside it (mid-step or with a walk), it would step round the
+  // monster, the monster would close again, and the two would go aside and
+  // back for as long as it follows. That walk got nowhere: `stalled` counts
+  // it and the program may strike the monster. One that stands still is
+  // walked round.
+  const first = way[0];
+  if (
+    step &&
+    citizen &&
+    first &&
+    !deckFight &&
+    atlas.floor[start] !== 1 &&
+    stepsTo(world, field, tileAt(atlas, first.x, first.y)) >= away &&
+    world.actors.some(
+      (a) =>
+        a.pack > 0 &&
+        a.hp > 0 &&
+        (a.moveTicksLeft > 0 || a.path.length > 0) &&
+        Math.max(Math.abs(a.x - actor.x), Math.abs(a.y - actor.y)) === 1,
+    )
+  )
+    way = [];
   if (actor.kind === ADVENTURER) {
     // A citizen's walk does not end on a tile others stop on (see `crowded`),
     // so one that cannot get to its goal waits short of it, PER_TILE to a
@@ -1010,7 +947,7 @@ export function wayTo(
     // step_to's step goes on past such tiles too, so two who stand still
     // cannot hold anyone on step_to behind them. It does not go on into a
     // monster's reach unless that is the tile asked for, or the tile it
-    // stands off a monster on: there it stops short of the full tiles, as
+    // would strike a monster from: there it stops short of the full tiles, as
     // walk_to does, rather than walk past the tile it would strike from.
     let steps = stepsOf(world, field, way, rung);
     while (steps < way.length && stops(way[steps - 1] as Point)) {
@@ -1237,6 +1174,17 @@ interface Near {
 }
 
 /**
+ * Ticks the walk to `to`, as `way_pack`, `way_den` and `way_node` read it:
+ * `wayTicks`, or no way from the sighting when the horde's black holds `to`
+ * before the actor could walk there and back.
+ */
+function wayThere(world: World, actor: Actor, to: Point): number {
+  const ticks = wayTicks(world, actor, to);
+  const black = blackClock(world);
+  return black && ticks < NO_WAY && black(to.x, to.y) <= world.tick + 2 * ticks ? NO_WAY : ticks;
+}
+
+/**
  * Answers sensor `id` for `actor`. `foe` gives the nearest enemy (see
  * `threat`), `node` the nearest tile to work a node of a kind from (see
  * `nearestNode`), and `near` the packs and dens.
@@ -1382,15 +1330,15 @@ function sense(
     }
     case "way_pack": {
       const pack = near.pack(a);
-      return pack ? wayTicks(world, actor, pack) : NO_WAY;
+      return pack ? wayThere(world, actor, pack) : NO_WAY;
     }
     case "way_den": {
       const den = near.den(a);
-      return den ? wayTicks(world, actor, den) : NO_WAY;
+      return den ? wayThere(world, actor, den) : NO_WAY;
     }
     case "way_node": {
       const side = node(a);
-      return side ? wayTicks(world, actor, side) : NO_WAY;
+      return side ? wayThere(world, actor, side) : NO_WAY;
     }
     case "den_x":
       return (near.den(a) ?? actor).x;

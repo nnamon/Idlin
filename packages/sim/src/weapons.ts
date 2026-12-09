@@ -41,10 +41,13 @@ export interface Weapon {
   readonly reach: number;
 }
 
+/** How far every melee blow reaches: the tiles beside the one who swings. */
+export const MELEE_REACH = 1;
+
 export const WEAPONS: Readonly<Record<Family, Weapon>> = Object.freeze({
-  blade: Object.freeze({ windup: 2, recovery: 3, knockback: 1, reach: 2 }),
-  maul: Object.freeze({ windup: 5, recovery: 5, knockback: 8, reach: 3 }),
-  spear: Object.freeze({ windup: 3, recovery: 3, knockback: 4, reach: 4 }),
+  blade: Object.freeze({ windup: 2, recovery: 3, knockback: 1, reach: MELEE_REACH }),
+  maul: Object.freeze({ windup: 5, recovery: 5, knockback: 8, reach: MELEE_REACH }),
+  spear: Object.freeze({ windup: 3, recovery: 3, knockback: 4, reach: MELEE_REACH }),
   bow: Object.freeze({ windup: 3, recovery: 2, knockback: 1, reach: ARROW_RANGE }),
 });
 
@@ -75,42 +78,31 @@ export function directionTo(dx: number, dy: number): number {
 /**
  * The tiles a blow facing direction `aim` covers, as offsets from the one who
  * swings, nearest first, before walls cut them. The first is always the step
- * in that direction.
+ * in that direction. A melee blow lands only on tiles beside the one who
+ * swings, where a figure can be drawn striking.
  *
- * - Blade: an arc three tiles wide and two deep, the three tiles facing it and
- *   the three beyond those.
- * - Maul: the nine tiles of the square centred two tiles out.
- * - Spear: a line four tiles long.
+ * - Blade: an arc, the three tiles facing it.
+ * - Maul: a half ring, the three tiles facing it and the two at its sides.
+ * - Spear: a thrust at the one tile it faces.
  * - Bow: the arrow's line, nine tiles long.
  */
 export function blowShape(family: Family, aim: number): Point[] {
+  const beside = (turn: number): Point => {
+    const [x, y] = DIRECTIONS[(aim + 8 + turn) % 8] as readonly [number, number];
+    return { x, y };
+  };
+  if (family === "blade") return [beside(0), beside(-1), beside(1)];
+  if (family === "maul") return [beside(0), beside(-1), beside(1), beside(-2), beside(2)];
+  if (family === "spear") return [beside(0)];
   const [dx, dy] = DIRECTIONS[aim] as readonly [number, number];
-  const [lx, ly] = DIRECTIONS[(aim + 7) % 8] as readonly [number, number];
-  const [rx, ry] = DIRECTIONS[(aim + 1) % 8] as readonly [number, number];
-  if (family === "blade")
-    return [
-      { x: dx, y: dy },
-      { x: lx, y: ly },
-      { x: rx, y: ry },
-      { x: 2 * dx, y: 2 * dy },
-      { x: dx + lx, y: dy + ly },
-      { x: dx + rx, y: dy + ry },
-    ];
-  if (family === "maul") {
-    const tiles: Point[] = [{ x: dx, y: dy }];
-    for (let oy = -1; oy <= 1; oy++)
-      for (let ox = -1; ox <= 1; ox++) {
-        const x = 2 * dx + ox;
-        const y = 2 * dy + oy;
-        if (x !== dx || y !== dy) tiles.push({ x, y });
-      }
-    return tiles;
-  }
-  const length = family === "spear" ? 4 : ARROW_RANGE;
-  return Array.from({ length }, (_, k) => ({ x: dx * (k + 1), y: dy * (k + 1) }));
+  return Array.from({ length: ARROW_RANGE }, (_, k) => ({ x: dx * (k + 1), y: dy * (k + 1) }));
 }
 
-/** Whether a family's blow is a line, cut at the first wall, rather than an area. */
+/**
+ * Whether a family's blow goes along one line, cut at the first wall, rather
+ * than over an area: the spear's thrust and the arrow. Aboard in a raid
+ * neither strikes the tile the one who swings stands on (`blowTiles`).
+ */
 export const isLine = (family: Family): boolean => family === "spear" || family === "bow";
 
 export interface BlowTimes {

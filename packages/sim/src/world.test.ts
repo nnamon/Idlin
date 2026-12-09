@@ -156,7 +156,9 @@ describe("world", () => {
     // The raid changes the actor IDs and what the crew brings to the landing.
     // Deckhand also works the landing, and the hash covers work and the city hold.
     // The city now keeps a casualty where it fell until it is helped or winched.
-    expect(hashWorld(run(city, 4000))).toBe("d7ad7ca61dacbecb");
+    // It was d7ad7ca61dacbecb until melee reached one tile and standing off
+    // went (#760): fighters on the landing now stand side by side.
+    expect(hashWorld(run(city, 4000))).toBe("e0264c4150880a08");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

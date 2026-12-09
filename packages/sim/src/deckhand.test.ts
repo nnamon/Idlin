@@ -8,6 +8,7 @@ import { describe, expect, it } from "vitest";
 import { walkable } from "./atlas.ts";
 import { LEGS_PLANT, RAMP_DOWN } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
+import { blackClock } from "./front.ts";
 import { putAt } from "./grid.ts";
 import { slotsOf } from "./haul.ts";
 import { WORK_TRIES, workSites } from "./landing-work.ts";
@@ -23,15 +24,7 @@ import {
   wayHome,
   wayTicks,
 } from "./orders.ts";
-import {
-  blowCountsAt,
-  inPocket,
-  landingOf,
-  NO_PACK,
-  packNear,
-  pocketsAt,
-  standsOff,
-} from "./packs.ts";
+import { blowCountsAt, inPocket, landingOf, NO_PACK, packNear, pocketsAt } from "./packs.ts";
 import { compileBots } from "./tactics.ts";
 import { botSources, shippedPrograms } from "./testing.ts";
 import type { Program } from "./vm.ts";
@@ -43,7 +36,6 @@ import {
   createCity,
   step,
   strikesFrom,
-  tooClose,
   type World,
   type WorldEvent,
 } from "./world.ts";
@@ -477,22 +469,22 @@ const ofRange = (world: World, me: Actor): [number, Actor[]][] =>
     ms.every((m) => m.level >= armsOf(me) - 9 && m.level <= armsOf(me) + 10),
   );
 
-/** Where the citizen stands off one of a pack's monsters on its line, two steps out, striking it from there. */
+/** Where the citizen stands beside one of a pack's monsters on its line, striking it from there. */
 function onTheLine(world: World, me: Actor): { pack: number; at: Point } {
   for (const [pack, members] of ofRange(world, me))
     for (const m of members)
       for (const [dx, dy] of [
-        [2, 0],
-        [-2, 0],
-        [0, 2],
-        [0, -2],
+        [1, 0],
+        [-1, 0],
+        [0, 1],
+        [0, -1],
       ] as const) {
         const at = { x: m.x + dx, y: m.y + dy };
         const { atlas } = world;
-        if (!walkable(atlas, at.x, at.y) || !walkable(atlas, m.x + dx / 2, m.y + dy / 2)) continue;
-        if (aboard(atlas, at.x, at.y) || !standsOff(world, at.x, at.y)) continue;
-        if (members.some((o) => o !== m && wakeOf([o], at) <= 2)) continue;
-        if (tooClose(world, me, at.x, at.y) || !strikesFrom(world, me, at, m)) continue;
+        if (!walkable(atlas, at.x, at.y) || aboard(atlas, at.x, at.y)) continue;
+        if (world.actors.some((o) => o.x === at.x && o.y === at.y)) continue;
+        if (members.some((o) => o !== m && wakeOf([o], at) <= 1)) continue;
+        if (!strikesFrom(world, me, at, m)) continue;
         if (!blowCountsAt(world, pocketsAt(world, at.x, at.y), m)) continue;
         return { pack, at };
       }
@@ -532,19 +524,25 @@ describe("Deckhand under a pack's blows (#631)", () => {
 describe("Deckhand's walk to a far pack (#631)", () => {
   it("leaves alone a pack whose straight line its margin has time for but whose walk it has not", () => {
     // Of the packs of its range more than 12 steps off, the one whose walk
-    // goes furthest past its straight line, from where the citizen stands.
+    // goes furthest past its straight line, from where the citizen stands,
+    // at the sighting, of those the black leaves standing for the walk there
+    // and back.
     const base = landing();
     const from = { x: base.me.x, y: base.me.y };
     standAt(base.world, base.me, from);
+    base.me.wait = 100_000;
+    while (liftEta(base.world) >= NOT_SIGHTED) step(base.world);
+    const black = blackClock(base.world) as (x: number, y: number) => number;
     const picked = ofRange(base.world, base.me)
       .map(([id, ms]) => {
         const m = [...ms].sort(
           (p, q) => steps(p, from) - steps(q, from) || p.id - q.id,
         )[0] as Actor;
-        const walk = wayTicks(base.world, base.me, m) / 4;
-        return { id, d: steps(m, from), extra: walk - steps(m, from) };
+        const walk = wayTicks(base.world, base.me, m);
+        const ahead = black(m.x, m.y) > base.world.tick + 2 * walk;
+        return { id, d: steps(m, from), extra: walk / 4 - steps(m, from), ahead };
       })
-      .filter((p) => p.d > 12 && p.extra < NO_WAY / 4)
+      .filter((p) => p.ahead && p.d > 12 && p.extra < NO_WAY / 4)
       .sort((p, q) => q.extra - p.extra || p.id - q.id)[0];
     expect(picked?.extra).toBeGreaterThanOrEqual(5);
     const pack = picked?.id as number;
@@ -607,6 +605,45 @@ describe("Deckhand's walk to far work (#738)", () => {
   });
 });
 
+describe("Deckhand's walk to a pack the black takes first (#760)", () => {
+  it("after the sighting, leaves alone a pack whose ground the black holds before it could walk there and back", () => {
+    // Aboard, just after the sighting, at margin 0, so only the black can stop a walk out.
+    const sighted = (): { world: World; me: Actor } => {
+      const { world, me } = landing();
+      me.wait = 100_000;
+      while (liftEta(world) >= NOT_SIGHTED) step(world);
+      const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
+      me.params[index] = 0;
+      Object.assign(me, { wait: 0, rule: -1, path: [], stalled: 0 });
+      return { world, me };
+    };
+    const base = sighted();
+    const black = blackClock(base.world) as (x: number, y: number) => number;
+    const all = base.world.actors;
+    // Each pack of its range whose walk there and back the margin has time for.
+    const packs = ofRange(base.world, base.me).flatMap(([id]) => {
+      base.world.actors = all.filter((a) => a.kind === ADVENTURER || a.pack === id);
+      const m = packNear(base.world, base.me, -9);
+      base.world.actors = all;
+      if (!m) return [];
+      const walk = wayTicks(base.world, base.me, m);
+      if (walk >= NO_WAY || liftEta(base.world) - 1 <= wayHome(base.world, base.me) + 2 * walk)
+        return [];
+      return [{ id, cut: black(m.x, m.y) <= base.world.tick + 2 * walk }];
+    });
+    const cut = packs.find((p) => p.cut);
+    const open = packs.find((p) => !p.cut);
+    if (!cut || !open) throw new Error("no pair of packs, one the black takes first");
+    const decide = (pack: number): string => {
+      const { world, me } = sighted();
+      keepOnly(world, [pack]);
+      return decisions(world, me, run(world, 1))[0]?.rule ?? "";
+    };
+    expect(["a pack here", "to a pack"]).toContain(decide(open.id));
+    expect(["a pack here", "to a pack"]).not.toContain(decide(cut.id));
+  });
+});
+
 describe("Deckhand's walk to a near pack (#669)", () => {
   it("leaves a pack within 12 steps alone when its margin has no time to walk there and back", () => {
     // A tile 10 to 12 steps from the nearest monster of one pack of its
@@ -620,8 +657,7 @@ describe("Deckhand's walk to a near pack (#669)", () => {
             const at = { x: m.x + dx, y: m.y + dy };
             const d = nearest(members, at);
             if (d < 10 || d > 12 || !walkable(base.world.atlas, at.x, at.y)) continue;
-            if (aboard(base.world.atlas, at.x, at.y) || tooClose(base.world, base.me, at.x, at.y))
-              continue;
+            if (aboard(base.world.atlas, at.x, at.y)) continue;
             if (wayTicks(base.world, base.me, at) >= NO_WAY) continue;
             found = { pack, at };
           }

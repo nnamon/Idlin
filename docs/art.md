@@ -500,11 +500,10 @@ of value, and a thing changes plane when it wakes.
 - A monster is never drawn over a citizen. Where the two overlap, the
   monster is drawn first, wherever their feet are, and its ring with it.
   So no citizen is redrawn as an outline over a monster.
-- Out on a landing a citizen and what it fights stand two tiles apart or
-  more ([slice.md](slice.md), 3.1, standing off): 21 to 33 px on the
-  slice's landings, so a fight there is two figures with ground between
-  them. On the strip at the shield and on the deck in a raid they stand
-  side by side, and the rules above keep each citizen in front.
+- A citizen and what it fights stand on tiles next to each other, on a
+  landing, at the shield and on the deck in a raid ([slice.md](slice.md),
+  3.1): every melee blow lands on a tile beside the one who swings. The
+  rules above keep each citizen in front.
 - A citizen is never hidden. Where the hull, a leg, a post or a den's
   mound is drawn over its head, or over more than a third of its figure, the
   citizen is drawn again on top as an outline at contour weight in its

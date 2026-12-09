@@ -32,12 +32,11 @@ when heard >= 12000 and lift_eta < 9999 and not aboard and
   stalled == 0 and (hp * 3 >= max_hp or flask == 0) as "head home first" ->
   step_to(hold)
 
-# A blade's or a maul's blow takes in every tile up to its reach, a diagonal
-# step counting one, so "step out", "cut a way home" and "strike" also count
-# a monster in that square, as they must to strike from where a citizen
-# stands off it, two steps from it. `threat_distance` counts a diagonal step
-# as two, and a spear's or a bow's line reaches only along it
-# (docs/tactics.md).
+# A blade, a maul or a spear strikes any of the eight tiles beside the
+# citizen, and nothing farther, so "step out", "cut a way home" and "strike"
+# also count a monster on a diagonal beside it, where `threat_distance`,
+# which counts a diagonal step as two, reads 2. A bow's line reaches only
+# along it (docs/tactics.md).
 # It steps out of a blow coming, but not of a third in a row with no blow of
 # its own between them and a monster in reach: then it stands and strikes,
 # below. A pack whose monsters take turns at a citizen, or one that keeps its
@@ -46,7 +45,7 @@ when heard >= 12000 and lift_eta < 9999 and not aboard and
 # them and never strike (#631). `dodged` counts the blows stepped out of
 # since its last.
 when danger_here > 0 and (dodged < 2 or not (threat_distance <= weapon_reach or
-  weapon_reach < 4 and threat_distance < 9999 and
+  weapon_reach == 1 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach)) as "step out" ->
   set dodged = dodged + 1; step_clear
@@ -61,11 +60,10 @@ when ramp_phase == 1 and ramp == guard and heard < 12000 as "guard the ramp" ->
 # steps. From the sighting a citizen whose chatter is away (nothing typed in
 # 20 minutes, docs/chat.md) goes home and stays aboard (docs/slice.md,
 # section 5).
-# A walk home that got nowhere with a monster in reach: one blocks the way,
-# and out on a landing nobody passes beside it.
+# A walk home that got nowhere with a monster in reach: one blocks the way.
 when (ramp_phase > 0 or lift_eta < margin * 10 + way_home or horde_distance < 9 or
   heard >= 12000 and lift_eta < 9999) and stalled > 0 and
-  (threat_distance <= weapon_reach or weapon_reach < 4 and threat_distance < 9999 and
+  (threat_distance <= weapon_reach or weapon_reach == 1 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach) as "cut a way home" ->
   set dodged = 0; attack(threat_x, threat_y)
@@ -78,7 +76,7 @@ when ramp_phase > 0 or lift_eta < margin * 10 + way_home or horde_distance < 9 a
   walk_to(hold)
 when stance == careful and threat_distance <= 4 as "keep clear" -> flee(threat_x, threat_y)
 when boarder_distance == 9999 and (threat_distance <= weapon_reach or
-  weapon_reach < 4 and threat_distance < 9999 and
+  weapon_reach == 1 and threat_distance < 9999 and
   threat_x - self_x <= weapon_reach and self_x - threat_x <= weapon_reach and
   threat_y - self_y <= weapon_reach and self_y - threat_y <= weapon_reach) as "strike" ->
   set tries = 0; set dodged = 0; attack(threat_x, threat_y)

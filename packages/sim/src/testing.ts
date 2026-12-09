@@ -615,24 +615,24 @@ export function longHomeAheadSets(city: CitySize, size: SizeClass): HomeAheadSet
 
 /**
  * The home-ahead sweep's tests for `sets`, to be called inside a describe:
- * one test a set, and, after them, a ceiling of no landing and no citizen
- * missed over all of `sets`. The long sweep is split over several files so
- * that they run side by side; each checks its own sets against the ceiling,
- * and since neither count can go below zero, every file passing is the same
- * as the counts over every set being zero.
+ * one test a set, and, after them, a ceiling on the landings and citizens
+ * missed over all of `sets`, none unless `ceiling` says otherwise. The long
+ * sweep is split over several files so that they run side by side; each
+ * checks its own sets against its ceiling, and since neither count can go
+ * below zero, every file passing is the same as the counts over every set
+ * being no more than the ceilings' sum.
  */
-export function homeAheadSweep(sets: readonly HomeAheadSet[]): void {
+export function homeAheadSweep(
+  sets: readonly HomeAheadSet[],
+  ceiling = { landings: 0, citizens: 0 },
+): void {
   const missed: string[] = [];
   let citizens = 0;
   afterAll(() => {
-    // No landing misses (#669 traced and fixed the last eight). A ceiling
-    // here counts the citizens as well as the landings, so that one landing
-    // going from one citizen missing to ten fails it.
+    // A ceiling here counts the citizens as well as the landings, so that
+    // one landing going from one citizen missing to ten fails it.
     if (process.env.IDLIN_LONG === "1" && missed.length > 0) console.info(missed.join("\n"));
-    expect({ landings: missed.length, citizens }, missed.join("\n")).toEqual({
-      landings: 0,
-      citizens: 0,
-    });
+    expect({ landings: missed.length, citizens }, missed.join("\n")).toEqual(ceiling);
   });
   for (const [city, size, crowd, seeds] of sets)
     it(

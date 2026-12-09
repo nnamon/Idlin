@@ -38,7 +38,7 @@ import { numberBox } from "./fx.ts";
 import * as sheetFigure from "./live-citizen.ts";
 import { nameBox } from "./name-columns.ts";
 import { type SiteLanding, siteLanding } from "./sitemap.ts";
-import { BACK, Boxes, FRAME, type PlacedTag, tagBox, tagSeen, tagSize, UP } from "./stage.ts";
+import { BACK, Boxes, FRAME, tagBox, tagSeen, tagSize, UP } from "./stage.ts";
 import type { Face, Surface } from "./surface.ts";
 import { BELLY_PARKED, HULL, HULL_DEEP } from "./topcity.ts";
 import { type WorldProbe, WorldScene } from "./world.ts";
@@ -650,14 +650,10 @@ describe("the live viewer", () => {
       5,
       0.6,
     ]);
-    const right = Math.max(...rows.map((row) => nameBox(row)[2]));
-    const top = Math.min(...rows.map((row) => nameBox(row)[1]));
-    const bottom = Math.max(...rows.map((row) => nameBox(row)[3]));
-    const hullLeaders = leaders.filter(
-      ([x0, y0, x1, y1]) =>
-        x0 >= right && x1 > x0 && y0 >= top && y0 <= bottom && (x1 !== called.x || y1 !== called.y),
-    );
-    expect(hullLeaders.map((line) => line[6])).toEqual([0.6]);
+    // Every other leader stays as quiet as the called one's.
+    const others = leaders.filter(([, , x1, y1]) => x1 !== called.x || y1 !== called.y);
+    expect(others.length).toBeGreaterThan(0);
+    expect(new Set(others.map((line) => line[6]))).toEqual(new Set([0.6]));
   });
 
   it("keeps live numbers and their halos off the den lettering", () => {
@@ -680,7 +676,7 @@ describe("the live viewer", () => {
     const chat = new Chat({ crowd: parseCrowd(replay), start: world.tick });
     const scene = new WorldScene();
     const surface = recorder();
-    let raven: PlacedTag | undefined;
+    let raven: [number, number] | undefined;
     while (world.tick < 2311) {
       const events = stepWithoutRaid(world, chat.take(world.tick));
       if (world.tick < 2240) continue;
@@ -690,14 +686,26 @@ describe("the live viewer", () => {
       const name = "OatmilkOtis";
       const owner = world.actors.find((actor) => actor.name === name);
       if (!owner) throw new Error(`Missing ${name}`);
+      // The call ends between these two ticks and Ravenclaw_Rae's column holds still. Its rows
+      // follow the bunch's order on the ground, so a row may change places as members step;
+      // the column's left edge and top row may not jump.
       if (world.tick === 2309 || world.tick === 2310) {
-        const row = scene.probe(t).tags.find((tag) => tag.name === "Ravenclaw_Rae");
+        const tags = scene.probe(t).tags;
+        const row = tags.find((tag) => tag.name === "Ravenclaw_Rae");
         expect(row?.column).toBe(true);
-        if (row && raven)
-          expect(Math.hypot(row.cx - raven.cx, row.base - raven.base)).toBeLessThan(28);
-        raven = row;
+        if (row) {
+          const left = row.cx - row.w / 2;
+          const top = Math.min(
+            ...tags
+              .filter((tag) => tag.column && Math.abs(tag.cx - tag.w / 2 - left) < 1)
+              .map((tag) => tag.base),
+          );
+          if (raven) expect(Math.hypot(left - raven[0], top - raven[1])).toBeLessThan(28);
+          raven = [left, top];
+        }
       }
-      if (world.tick === 2260) {
+      // Mid-call, walking on after a blow at a monster beside its way.
+      if (world.tick === 2270) {
         const { tags, landing } = scene.probe(t);
         expect(tags.filter((tag) => tag.name === name)).toMatchObject([{ called: true, size: 24 }]);
         expect(tags.find((tag) => tag.name === "SirNapsAlot")?.called).toBe(true);

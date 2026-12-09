@@ -11,7 +11,7 @@ import { NEIGHBOURS, type Point } from "./map.ts";
 import { FIRST_LANDING_NODE, LANDING_NODE_NAMES } from "./nodes.ts";
 import { landingOf } from "./packs.ts";
 import { recordDug } from "./tally.ts";
-import { type Actor, ADVENTURER, armsOf, tooClose, type World, type WorldEvent } from "./world.ts";
+import { type Actor, ADVENTURER, armsOf, type World, type WorldEvent } from "./world.ts";
 
 export const WORK_TRIES = 5;
 const WORK_TICKS = 12;
@@ -113,7 +113,7 @@ export function nearestWork(
     const away = distance(actor, point);
     if (away >= steps) return;
     const tile = tileAt(atlas, point.x, point.y);
-    if (partOf(atlas, tile) !== part || tooClose(world, actor, point.x, point.y)) return;
+    if (partOf(atlas, tile) !== part) return;
     if ((standing[tile] ?? 0) + (ending[tile] ?? 0) > (tile === home ? 1 : 0)) return;
     if (black && black(point.x, point.y) <= world.tick + away * 6) return;
     if (canApproach && !canApproach(point)) return;
@@ -135,7 +135,7 @@ export function nearestWork(
 export function startWork(world: World, actor: Actor): boolean {
   if (actor.kind !== ADVENTURER) return false;
   const on = landingOf(world);
-  if (!on || tooClose(world, actor, actor.x, actor.y)) return false;
+  if (!on) return false;
   const sites = workSites(on.landing);
   const index = sites.findIndex(
     (site, i) => atSite(world, actor, site) && canWork(world, actor, site, i, false),
