@@ -37,6 +37,8 @@ export interface Mesh {
   readonly faces: number[][];
   /** A point on the inside of each face, so its normal can be turned outward. */
   readonly refs: V[];
+  /** A tone for each face that faces the viewer, in place of the one the light gives it. */
+  readonly tones?: (0 | 1 | 2)[];
 }
 
 const empty = (): Mesh => ({ verts: [], faces: [], refs: [] });
@@ -237,6 +239,8 @@ export interface Part3 {
   readonly dyed?: boolean;
   /** Left out at small sizes. */
   readonly fine?: boolean;
+  /** Drawn at small sizes only. */
+  readonly coarse?: boolean;
 }
 
 export interface Poly {
@@ -257,6 +261,7 @@ export interface Part2 {
   readonly flecks: boolean;
   readonly dyed: boolean;
   readonly fine: boolean;
+  readonly coarse: boolean;
   /** Its faces may overlap each other, so each is filled on its own. */
   readonly sheet: boolean;
 }
@@ -280,73 +285,104 @@ const toneOf = (n: V): 0 | 1 | 2 => {
   return lit > 0.64 ? 2 : lit > 0.04 ? 1 : 0;
 };
 
-/** Projects and shades a part. */
-export function render(part: Part3): Part2 | null {
-  const { verts, faces, refs } = part.mesh;
-  const shown: { f: number[]; tone: 0 | 1 | 2; depth: number }[] = [];
+const centreOf = (pts: readonly V[]): V =>
+  mul(
+    pts.reduce((acc, v) => add(acc, v), [0, 0, 0] as V),
+    1 / pts.length,
+  );
+
+/** A face's normal, turned to its outer side. */
+export function normalOf(mesh: Mesh, i: number): V {
+  const pts = (mesh.faces[i] as number[]).map((k) => mesh.verts[k] as V);
+  const n = newell(pts);
+  return dot(n, sub(centreOf(pts), mesh.refs[i] as V)) < 0 ? mul(n, -1) : n;
+}
+
+/** Whether a face's outer side is toward the viewer. */
+export const isNear = (mesh: Mesh, i: number): boolean => dot(normalOf(mesh, i), VIEW) > 1e-4;
+
+/**
+ * Projects and shades a part. A sheet that must cover other parts comes back as two: the faces
+ * toward the viewer, which keep `over`, and the faces turned away as `<id>.in`, which keep their
+ * place by depth. The inner side of cloth on the far side of the body then shows only where it
+ * reaches past the body, even when the same sheet wraps round to the near side.
+ */
+export function render(part: Part3): Part2[] {
+  const { verts, faces, tones } = part.mesh;
+  const shown: { f: number[]; tone: 0 | 1 | 2; depth: number; near: boolean }[] = [];
   faces.forEach((f, i) => {
-    const pts = f.map((k) => verts[k] as V);
-    let n = newell(pts);
-    const centre = mul(
-      pts.reduce((acc, v) => add(acc, v), [0, 0, 0] as V),
-      1 / pts.length,
-    );
-    if (dot(n, sub(centre, refs[i] as V)) < 0) n = mul(n, -1);
+    const centre = centreOf(f.map((k) => verts[k] as V));
+    const n = normalOf(part.mesh, i);
     const facing = dot(n, VIEW);
-    if (facing <= 1e-4 && !part.sheet) return;
-    const tone = facing > 0 ? toneOf(n) : 0;
-    shown.push({ f, tone, depth: depthOf(centre) });
+    const near = facing > 1e-4;
+    if (!near && !part.sheet) return;
+    const tone = facing > 0 ? (tones?.[i] ?? toneOf(n)) : 0;
+    shown.push({ f, tone, depth: depthOf(centre), near });
   });
-  if (shown.length === 0) return null;
+  if (shown.length === 0) return [];
   shown.sort((a, b) => b.depth - a.depth);
   const screen = verts.map(project);
-  const polys = shown.map(({ f, tone }) => ({
-    pts: f.flatMap((k) => screen[k] as [number, number]),
-    tone,
-  }));
-  // Ink goes on every edge that only one drawn face has: the outline of what shows.
-  const count = new Map<string, [number, number, number]>();
-  for (const { f } of shown) {
+  // Ink goes on every edge that only one drawn face has: the outline of what shows. It is drawn
+  // with whichever half of a split sheet holds that face.
+  const count = new Map<string, [number, number, number, boolean]>();
+  for (const { f, near } of shown) {
     for (let i = 0; i < f.length; i++) {
       const a = f[i] as number;
       const b = f[(i + 1) % f.length] as number;
       const key = a < b ? `${a},${b}` : `${b},${a}`;
       const seen = count.get(key);
       if (seen) seen[2]++;
-      else count.set(key, [a, b, 1]);
+      else count.set(key, [a, b, 1, near]);
     }
   }
-  const edges: number[][] = [];
-  for (const [a, b, c] of count.values()) {
-    if (c !== 1) continue;
-    const pa = screen[a] as [number, number];
-    const pb = screen[b] as [number, number];
-    if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < 1e-6) continue;
-    edges.push([pa[0], pa[1], pb[0], pb[1]]);
-  }
-  const depth = verts.reduce((acc, v) => acc + depthOf(v), 0) / verts.length - (part.bias ?? 0);
-  return {
-    id: part.id,
-    tones: part.tones,
-    polys,
-    edges,
-    depth,
-    over: part.over ?? [],
-    flecks: part.flecks ?? false,
-    dyed: part.dyed ?? false,
-    fine: part.fine ?? false,
-    sheet: part.sheet ?? false,
+  const split = part.sheet && (part.over ?? []).length > 0;
+  const half = (id: string, near: boolean | null, over: readonly string[]): Part2 | null => {
+    const mine = shown.filter((s) => near === null || s.near === near);
+    if (mine.length === 0) return null;
+    const edges: number[][] = [];
+    for (const [a, b, c, n] of count.values()) {
+      if (c !== 1 || (near !== null && n !== near)) continue;
+      const pa = screen[a] as [number, number];
+      const pb = screen[b] as [number, number];
+      if (Math.hypot(pa[0] - pb[0], pa[1] - pb[1]) < 1e-6) continue;
+      edges.push([pa[0], pa[1], pb[0], pb[1]]);
+    }
+    const used = near === false ? [...new Set(mine.flatMap((s) => s.f))] : verts.map((_, k) => k);
+    const depth =
+      used.reduce((acc, k) => acc + depthOf(verts[k] as V), 0) / used.length - (part.bias ?? 0);
+    return {
+      id,
+      tones: part.tones,
+      polys: mine.map(({ f, tone }) => ({
+        pts: f.flatMap((k) => screen[k] as [number, number]),
+        tone,
+      })),
+      edges,
+      depth,
+      over,
+      flecks: part.flecks ?? false,
+      dyed: part.dyed ?? false,
+      fine: part.fine ?? false,
+      coarse: part.coarse ?? false,
+      sheet: part.sheet ?? false,
+    };
   };
+  if (!split) return [half(part.id, null, part.over ?? []) as Part2];
+  return [half(part.id, true, part.over ?? []), half(`${part.id}.in`, false, [])].filter(
+    (p): p is Part2 => p !== null,
+  );
 }
 
 /**
  * Parts in drawing order: far to near, then each moved after the parts it must cover. Ids
- * match whole or as a prefix ending in "*".
+ * match whole or as a prefix ending in "*", and a whole id also names its sheet's inner half.
  */
 export function order(parts: Part2[]): Part2[] {
   const list = [...parts].sort((a, b) => b.depth - a.depth);
   const matches = (id: string, pattern: string): boolean =>
-    pattern.endsWith("*") ? id.startsWith(pattern.slice(0, -1)) : id === pattern;
+    pattern.endsWith("*")
+      ? id.startsWith(pattern.slice(0, -1))
+      : id === pattern || id === `${pattern}.in`;
   let budget = 400;
   for (let pass = 0; pass < 4; pass++) {
     let moved = false;

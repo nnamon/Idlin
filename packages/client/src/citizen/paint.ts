@@ -1,7 +1,8 @@
 // Draws a citizen frame on a Canvas 2D context at a height in pixels. The ink
 // is 1.3% of the figure's height and never under 1 px; at landing size
-// (48 px and under) each material keeps two values and the finest parts drop
-// out; at 150 px and over a few light flecks run along lit plate edges.
+// (48 px and under) each material keeps two values, the finest parts drop out,
+// the blade is drawn wider and the dyed cloth is outlined in its own shade; at
+// 150 px and over a few light flecks run along lit plate edges.
 
 import type { Frame } from "./figure.ts";
 import { INK, IRON, IRON_EDGE, SHADOW } from "./look.ts";
@@ -28,6 +29,13 @@ export const context2d = (canvas: HTMLCanvasElement): CanvasRenderingContext2D =
 export const isSmall = (px: number): boolean => px <= 48;
 export const inkWidth = (px: number): number => Math.max(1, px * 0.013);
 
+/**
+ * A part's outline colour. At landing size the dyed cloth is outlined in its own shade: a 1 px
+ * ink line on each side of a band a few pixels wide would leave almost none of the dye showing.
+ */
+export const inkOf = (part: Frame["parts"][number], small: boolean): string =>
+  small && part.dyed ? part.tones[0] : INK;
+
 /** Draws `frame` with its ground anchor at (x, y), `px` tall from sole to crown. */
 export function paintFrame(
   g: CanvasRenderingContext2D,
@@ -53,7 +61,7 @@ export function paintFrame(
     g.fill();
   }
   for (const part of frame.parts) {
-    if (small && part.fine) continue;
+    if (small ? part.fine : part.coarse) continue;
     // Runs of faces in one colour go down as one path, in the order they were sorted.
     let run: string | null = null;
     const flush = (): void => {
@@ -81,7 +89,7 @@ export function paintFrame(
       g.closePath();
     }
     flush();
-    g.strokeStyle = options.solid ?? INK;
+    g.strokeStyle = options.solid ?? inkOf(part, small);
     g.lineWidth = ink;
     g.beginPath();
     for (const [x0, y0, x1, y1] of part.edges as [number, number, number, number][]) {
@@ -115,6 +123,42 @@ export function paintFrame(
     g.fillRect(X(x0 - m), Y(y0 - m), (x1 - x0 + 2 * m) * k, (Math.max(y1, collar[1]) - y0 + m) * k);
   }
   g.restore();
+}
+
+/** A colour as [r, g, b], 0 to 255. */
+export const rgbOf = (hex: string): [number, number, number] => [
+  Number.parseInt(hex.slice(1, 3), 16),
+  Number.parseInt(hex.slice(3, 5), 16),
+  Number.parseInt(hex.slice(5, 7), 16),
+];
+
+/** The colours a frame is painted in at `px`: each part's tones as drawn there, and the ink. */
+export function coloursOf(frame: Frame, px: number): string[] {
+  const small = isSmall(px);
+  const out = new Set<string>([INK]);
+  for (const part of frame.parts) {
+    if (small ? part.fine : part.coarse) continue;
+    for (const poly of part.polys) out.add(part.tones[small && poly.tone === 2 ? 1 : poly.tone]);
+  }
+  return [...out];
+}
+
+/**
+ * Of `colours`, the one nearest (r, g, b). A pixel at landing size is counted as the tone it is
+ * nearest, which is how the art brief on #768 counts dye, pale canvas and the blade's light.
+ */
+export function nearest(r: number, g: number, b: number, colours: readonly string[]): string {
+  let best = colours[0] as string;
+  let least = Number.POSITIVE_INFINITY;
+  for (const c of colours) {
+    const [cr, cg, cb] = rgbOf(c);
+    const d = (r - cr) ** 2 + (g - cg) ** 2 + (b - cb) ** 2;
+    if (d < least) {
+      least = d;
+      best = c;
+    }
+  }
+  return best;
 }
 
 /** A few short strokes of the light value inside the part's upper-left edges. */

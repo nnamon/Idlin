@@ -369,12 +369,33 @@ export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
 
 const dotV = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 
-/** The scabbard at the left hip: its throat and the direction it hangs, in the body's frame. */
+/** The scabbard from its throat to the end of its chape. */
+export const SHEATH_LONG = BLADE_LONG + 6;
+/** How far below level the scabbard hangs, in degrees, when the ground doesn't stop it. */
+const SHEATH_DROP = 48;
+/** The lowest the scabbard's tip goes: its own radius above the soles. */
+const SHEATH_FLOOR = 3;
+
+/**
+ * The scabbard at the left hip: its throat and the direction it hangs, in the body's frame. It
+ * hangs straight back along the left thigh and a little in toward it, never splayed out, so
+ * from the front it sits behind the leg. Where that would put the tip below the soles, as in a
+ * crouch, it lies flatter with the tip on the ground.
+ */
 export function sheath(pelvis: Basis): { guard: V; toward: V; flat: V } {
-  const throat = within(pelvis, [-28, 8, 14]);
-  const hang = norm(dir(pelvis, [-0.2, -0.9, -0.38]));
-  // A sheathed blade's guard sits at the throat with the hilt out forward.
-  return { guard: throat, toward: hang, flat: norm(dir(pelvis, [0, 0.77, -0.62])) };
+  const throat = within(pelvis, [-22, 6, 14]);
+  const drop = rad(SHEATH_DROP);
+  let hang = norm(dir(pelvis, [0.07, -Math.cos(drop), -Math.sin(drop)]));
+  if (throat[2] + hang[2] * SHEATH_LONG < SHEATH_FLOOR) {
+    const dz = Math.max(-1, (SHEATH_FLOOR - throat[2]) / SHEATH_LONG);
+    const level = norm([hang[0], hang[1], 0]);
+    const k = Math.sqrt(1 - dz * dz);
+    hang = [level[0] * k, level[1] * k, dz];
+  }
+  // A sheathed blade's guard sits at the throat with the hilt out forward and up; its flat lies
+  // against the thigh, so the guard runs fore and aft.
+  const flat = norm(sub(dir(pelvis, [0, 0, 1]), mul(hang, dotV(dir(pelvis, [0, 0, 1]), hang))));
+  return { guard: throat, toward: hang, flat };
 }
 
 /** A skeleton turned to a facing, every point and axis in world coordinates. */

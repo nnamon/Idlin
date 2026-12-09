@@ -5,9 +5,9 @@
 
 import { blit, extent } from "./atlas.ts";
 import { type Frame, frameOf } from "./figure.ts";
-import { CUTS, DYE_TONES, DYES, HELMS, INK, IRON, type Look, lookOf } from "./look.ts";
+import { CUTS, DYE_TONES, DYES, HELMS, INK, IRON, type Look, lookOf, SHADOW } from "./look.ts";
 import { project } from "./mesh.ts";
-import { context2d, paintFrame } from "./paint.ts";
+import { coloursOf, context2d, nearest, paintFrame, rgbOf } from "./paint.ts";
 import {
   allFrames,
   FACINGS,
@@ -222,7 +222,10 @@ function construction(
 }
 
 function turnaround(g: CanvasRenderingContext2D): void {
-  title(g, "Turnaround: stand in the eight facings at 270 px, and the same eight as construction");
+  title(
+    g,
+    "Turnaround: stand in the eight facings at 270 px, the same eight as construction, and at 65 px",
+  );
   text(g, "right side", 1500, 34, 16);
   g.fillStyle = RIGHT;
   g.fillRect(1480, 22, 14, 14);
@@ -235,6 +238,7 @@ function turnaround(g: CanvasRenderingContext2D): void {
     text(g, facing, i * 240 + 120, 392, 18, "center");
     const [x0, x1] = extent(f);
     construction(g, f, Math.round(i * 240 + 120 - ((x0 + x1) / 2) * (270 / TALL)), 760, 270);
+    cell(g, f, i * 240, 1050, 240, 65);
   });
 }
 
@@ -346,8 +350,11 @@ function small40(g: CanvasRenderingContext2D): void {
 }
 
 function small40x4(g: CanvasRenderingContext2D): void {
-  title(g, "The 40 px turnaround at four times, unsmoothed, on the ground and on the deck pad");
-  [GROUND, PAD].forEach((colour, r) => {
+  title(
+    g,
+    "The 40 px turnaround at four times, unsmoothed, on the ground, the deck plank and the deck pad",
+  );
+  [GROUND, PLANK, PAD].forEach((colour, r) => {
     const tile = document.createElement("canvas");
     tile.width = 480;
     tile.height = 60;
@@ -358,10 +365,155 @@ function small40x4(g: CanvasRenderingContext2D): void {
       cell(t, frameOf(JEN, "stand", facing), i * 60, 52, 60, 40);
     });
     g.imageSmoothingEnabled = false;
-    g.drawImage(tile, 0, 0, 480, 60, 0, 70 + r * 500, 1920, 240);
+    g.drawImage(tile, 0, 0, 480, 60, 0, 50 + r * 340, 1920, 240);
     FACINGS.forEach((facing, i) => {
-      text(g, facing, i * 240 + 120, 340 + r * 500, 18, "center");
+      text(g, facing, i * 240 + 120, 316 + r * 340, 18, "center");
     });
+  });
+}
+
+/** A figure at 40 px or under, from its baked frame, on a tile of `bg` `w` by `h` px. */
+function smallTile(
+  f: Frame,
+  px: number,
+  bg: string,
+  w: number,
+  h: number,
+  solid?: string,
+): HTMLCanvasElement {
+  const tile = document.createElement("canvas");
+  tile.width = w;
+  tile.height = h;
+  const t = context2d(tile);
+  t.fillStyle = bg;
+  t.fillRect(0, 0, w, h);
+  const [x0, x1] = extent(f);
+  const ax = Math.round(w / 2 - ((x0 + x1) / 2) * (px / TALL));
+  if (solid) paintFrame(t, f, ax, h - 6, px, { solid, shadow: false });
+  else blit(t, f.look, f.pose, f.facing, ax, h - 6, px);
+  return tile;
+}
+
+/** A tile drawn at 1:1 and, beside it, at four times, unsmoothed. */
+function oneAndFour(
+  g: CanvasRenderingContext2D,
+  tile: HTMLCanvasElement,
+  x: number,
+  y: number,
+): void {
+  g.drawImage(tile, x, y);
+  g.imageSmoothingEnabled = false;
+  g.drawImage(tile, x + tile.width + 8, y, tile.width * 4, tile.height * 4);
+  g.imageSmoothingEnabled = true;
+}
+
+/** The ground with the figure's shadow over it, as paintFrame lays it down. */
+function shadowed(bg: string): string {
+  const [r, g, b] = rgbOf(bg);
+  const [sr, sg, sb] = rgbOf(SHADOW);
+  const a = 0x66 / 255;
+  const hex = (v: number): string => Math.round(v).toString(16).padStart(2, "0");
+  return `#${hex(r + (sr - r) * a)}${hex(g + (sg - g) * a)}${hex(b + (sb - b) * a)}`;
+}
+
+/**
+ * Pixels of a tile counted as one of `tones`: those nearer one of them than any other colour the
+ * figure is painted in at `px`, the ground or the shadowed ground.
+ */
+function countTones(
+  tile: HTMLCanvasElement,
+  f: Frame,
+  px: number,
+  bg: string,
+  tones: readonly string[],
+): number {
+  const colours = [...coloursOf(f, px), bg, shadowed(bg)];
+  const { data } = context2d(tile).getImageData(0, 0, tile.width, tile.height);
+  let n = 0;
+  for (let i = 0; i < data.length; i += 4) {
+    const c = nearest(data[i] as number, data[i + 1] as number, data[i + 2] as number, colours);
+    if (tones.includes(c)) n++;
+  }
+  return n;
+}
+
+const FRONT: readonly Facing[] = ["E", "SE", "S", "SW"];
+
+function frontDye(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Dye from the front: the four cuts standing in amber and moss at 40 px, 1:1 and at four times, with the dye pixels counted on the frame",
+  );
+  CUTS.forEach((cut, r) => {
+    text(g, cut, 12, 90 + r * 255, 18);
+    (["amber", "moss"] as const).forEach((dye, d) => {
+      FRONT.forEach((facing, i) => {
+        const f = frameOf({ helm: "dome", cut, dye }, "stand", facing);
+        const tile = smallTile(f, 40, GROUND, 40, 52);
+        const tones = DYE_TONES[dye];
+        const n = countTones(tile, f, 40, GROUND, [tones[0], tones[1]]);
+        const x = 70 + (d * 4 + i) * 231;
+        const y = 60 + r * 255;
+        oneAndFour(g, tile, x, y);
+        text(g, `${dye} ${facing}: ${n}`, x + 108, y + 230, 16, "center");
+      });
+    });
+  });
+}
+
+function helmsBlack(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "The four helms standing in flat black at 40 px in the eight facings, 1:1 and at four times",
+  );
+  HELMS.forEach((helm, r) => {
+    text(g, helm, 12, 90 + r * 255, 18);
+    FACINGS.forEach((facing, i) => {
+      const f = frameOf({ ...JEN, helm }, "stand", facing);
+      const tile = smallTile(f, 40, GROUND, 40, 52, "#1c1c1c");
+      const x = 80 + i * 230;
+      const y = 60 + r * 255;
+      oneAndFour(g, tile, x, y);
+      if (r === 0) text(g, facing, x + 128, 52, 15, "center");
+    });
+  });
+}
+
+function lineupBlack(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Both line-ups in flat black at 40 px, at four times and 1:1: SE named above, NW numbered as on the key below",
+  );
+  ([true, false] as const).forEach((named, r) => {
+    const facing: Facing = named ? "SE" : "NW";
+    const order = named ? CROWD_15.map((_, i) => i) : SHUFFLE;
+    order.forEach((who, i) => {
+      const name = CROWD_15[who] as string;
+      const f = frameOf(lookOf(name), "stand", facing);
+      const tile = smallTile(f, 40, GROUND, 31, 52, "#1c1c1c");
+      const x = i * 128 + 4;
+      const y = 60 + r * 500;
+      g.imageSmoothingEnabled = false;
+      g.drawImage(tile, x, y, 124, 208);
+      g.imageSmoothingEnabled = true;
+      g.drawImage(tile, x + 45, y + 230);
+      const label = named ? (name.length > 12 ? `${name.slice(0, 11)}…` : name) : String(i + 1);
+      text(g, label, x + 60, y + 310, 15, "center");
+    });
+  });
+}
+
+function sheathPage(g: CanvasRenderingContext2D): void {
+  title(g, "The scabbard at 270 px: lever in E and W, strike contact in S and SW");
+  const cells: [Pose, Facing][] = [
+    ["lever", "E"],
+    ["lever", "W"],
+    ["contact", "S"],
+    ["contact", "SW"],
+  ];
+  cells.forEach(([pose, facing], i) => {
+    cell(g, frameOf(JEN, pose, facing), i * 480, 700, 480, 270);
+    text(g, `${pose} ${facing}`, i * 480 + 240, 740, 18, "center");
   });
 }
 
@@ -394,7 +546,10 @@ function bust(
 }
 
 function helms(g: CanvasRenderingContext2D): void {
-  title(g, "The four helms in the eight facings at 270 px, and each in flat black at 40 px");
+  title(
+    g,
+    "The four helms in the eight facings at 270 px (in flat black at 40 px on the helms-black page)",
+  );
   HELMS.forEach((helm, r) => {
     const look: Look = { ...JEN, helm };
     text(g, helm, 20, 120 + r * 236, 18);
@@ -402,22 +557,7 @@ function helms(g: CanvasRenderingContext2D): void {
       bust(g, frameOf(look, "stand", facing), 110 + i * 200, 50 + r * 236, 196, 226);
       if (r === 0) text(g, facing, 110 + i * 200 + 98, 48, 15, "center");
     });
-    for (let i = 0; i < 4; i++) {
-      const facing = (["SE", "NW", "E", "N"] as const)[i] as Facing;
-      paintFrame(
-        g,
-        frameOf(look, "stand", facing),
-        1760 + (i % 2) * 70,
-        120 + r * 236 + Math.floor(i / 2) * 90,
-        40,
-        {
-          solid: "#1c1c1c",
-          shadow: false,
-        },
-      );
-    }
   });
-  text(g, "black: SE NW / E N", 1730, 1060, 14);
 }
 
 function cutsAndDyes(g: CanvasRenderingContext2D): void {
@@ -585,11 +725,15 @@ export const PAGES: Readonly<Record<string, Page>> = {
   "small-40": small40,
   "small-40x4": small40x4,
   helms,
+  "helms-black": helmsBlack,
   "cuts-dyes": cutsAndDyes,
+  "front-dye": frontDye,
   work,
   carry,
+  sheath: sheathPage,
   lineup: lineup(true),
   "lineup-nw": lineup(false),
+  "lineup-black": lineupBlack,
   "lineup-key": key,
 };
 
