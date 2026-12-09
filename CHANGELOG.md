@@ -1,0 +1,78 @@
+# Changelog
+
+Newest first, one section per release. Versions are `0.MINOR.PATCH` until the
+slice ([#361](https://github.com/nnamon/Idlin/issues/361)) is done, which will
+be 1.0.0. [process/release.md](process/release.md) says when a release is cut.
+
+## 0.1.0 (2026-12-09)
+
+The first release of the current codebase, started on 26 November 2026. It
+has nothing in common with 0.0.1 except the name. This section sums up what
+`main` holds; the commit log has the detail.
+
+### Simulation
+
+- A deterministic world: integers only, one seeded generator, no clock.
+  The same seed and inputs give the same hash, and a snapshot with its input
+  log replays to the live world's hash. Both are tested in every gate.
+- The bot VM and the Tactics language and compiler (docs/tactics.md), with
+  Deckhand as the shipped citizen script. Chat params (`stance`, `margin`) and
+  the flag steer it.
+- The walking city's 13-minute cycle: transit, legs-plant at 3:00, the peace,
+  the sighting, the front gathering at the map's edge, the march, the siege,
+  and lift-off. The siege ends at a stand-in break 520 ticks in until the
+  shield is built (#608).
+- A landing generator: six landings across two city sizes, with pockets, a
+  river, dens at the packs' levels, piles, seams, chests, shrines and wrecks.
+- Monsters laid out at legs-plant as swarms, packs, brutes, guards and elites,
+  with dens that send out packs on their own clocks.
+- Fighting: one hit function with levels, ranks, armour and crits; four weapon
+  families and the flask; four elements and their statuses; melee fighters
+  stand beside their enemy. Experience is split by damage.
+- Loot: drops by the slice's rules (docs/slice.md, 3.2), ownership, a bag of
+  four, banking on the ramp, and gear brought home worn.
+- Downs and the winch, citizens getting home ahead of the front, the break at
+  the ramp, and raiders boarding the deck in transit.
+- Posts aboard: every citizen on the deck stands a post or walks to one.
+
+### Chat and server
+
+- Chat inputs through a gate with flood control, and two scripted crowds of
+  usernames (`content/chat/crowd-15.txt`, `crowd-150.txt`). There is no live
+  chat adapter yet.
+- The server runs the world in real time, saves snapshots and an input log to
+  `data/`, streams the world over a WebSocket, and keeps the world through
+  content changes.
+
+### Live viewer
+
+- The painted-map renderer from the look target (#362): the deck cut away in
+  transit, the pull back to the landing, the landing's ground and water,
+  citizens drawn from their sheet with their names, monsters with a red ring
+  when awake, one number per blow, loot markers and the haul bundle, the
+  horde's black closing in, the siege, lift-off and the raid in transit.
+- The corners show the clock to the next beat, the landing's size and level
+  range, and counts of citizens and monsters.
+- The viewer can run a city of its own from the URL (`?chat=`, `?seed=`,
+  `?tick=`).
+
+### Art sheets (not live yet)
+
+- Direction C, picked on #747 (decision 0063): one cabinet projection on a
+  fixed bearing, from the deck to the widest landing, on a WebGL 2 renderer.
+- The citizen sheet: painted figures in eight facings with stand, walk, blows,
+  carry, the deck's work poses, hit, fall and pickup (`?citizen=<page>`).
+- The monster sheet: fodder, hunter, brute and elite, awake in eight facings
+  and lying in four (`c-monsters` lookdev scene).
+- The live landing in direction C is being built on #753. Until it merges, the
+  live viewer draws with the older renderer above.
+
+### Tooling
+
+- Every command runs through Docker Compose. `pnpm gate` runs Biome, the
+  TypeScript checker and Vitest. The one required CI check, `gate`, runs it
+  and also fails a pull request with a commit not dated in UTC.
+- `tools/capture` takes frames from the built viewer in headless Chromium: a
+  storyboard of the cycle's beats, metrics, a flicker check, lookdev scenes,
+  and the README showcase. A workflow on every push to `main` runs it and the
+  long tests.

@@ -144,7 +144,9 @@ its time goes on keeping three builders busy on work that won't collide, and
 on getting their pull requests reviewed and merged. Its own small chores
 (board moves, labels, triage and close-out comments, follow-up issues, branch
 and worktree clean-up) it does in batches, between starting and checking on
-children, rather than one by one as each comes up.
+children, rather than one by one as each comes up. Cutting a release is one
+of these chores: the changelog and README pull request, the tag and the
+GitHub release ([process/release.md](process/release.md)).
 
 Child tasks are started with T3 Code's `delegate_task`, so each one appears as
 a thread the operator can open. No fan-out and no `Workflow` runs.
@@ -439,6 +441,10 @@ Anyone can open an issue, comment or pull request on a public repo.
 - **The README showcase:** real captures of the game at the top of
   `README.md`, refreshed by the digest. The images live on the `media` branch
   so `main` carries no binaries.
+- **Releases:** tagged `vX.Y.Z` on `main`, each a GitHub release with its
+  `CHANGELOG.md` section as notes and current captures attached. The
+  conductor cuts one when [process/release.md](process/release.md) says one
+  is due, and the daily digest says when that is.
 - **The tracker:** milestone progress, with each issue linked to its thread and
   pull request, and the project board
   (https://github.com/users/nnamon/projects/5), where each issue's Status

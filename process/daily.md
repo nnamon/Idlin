@@ -131,7 +131,9 @@ facts allow:
 4. **Decisions you can veto**: anything added to `docs/decisions/` since the
    last digest, one line each with the alternative.
 5. **Stuck or odd**: only if there is something.
-6. **Milestone.** Closed and open issue counts.
+6. **Release.** Whether one is due by [release.md](release.md) and why, or
+   the last release's version and date and the number of commits since.
+7. **Milestone.** Closed and open issue counts.
 
 Also post the digest as a comment on the "Operator log" issue, so the history
 is in the tracker. In place of the local image, link the storyboard at a fixed

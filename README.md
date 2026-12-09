@@ -1,25 +1,22 @@
 # Idlin
 
-Idlin is an idle RPG built to run unattended on a livestream. Nobody plays it
-directly. The streamer's city is a machine on legs that walks from landing to
-landing, every chatter is a citizen aboard it named by their username, and
-each citizen is driven by a small script running in a sandboxed VM. Chat
-steers a citizen by changing what its script reads.
+Idlin is an idle RPG made to run unattended on a livestream. Nobody plays it
+directly. The streamer's city is a machine on spider legs that walks from
+landing to landing. Every chatter is a citizen of it, named by their chat
+username, and each citizen runs a small script in a sandboxed VM. Chat steers
+a citizen by changing the numbers its script reads.
 
-It's early, and it is being rebuilt as the slice in
-[docs/slice.md](docs/slice.md): one cycle of the walking city at the quality
-of a finished game. What runs today is the city's deck and its cycle: a
-13-minute loop of transit, the landing set down at 3:00, the peace, the
-horde's beats, the siege and lift-off, with a generated landing to walk on
-each time. Chatters join aboard and run the shipped script, Deckhand
-(`content/bots/`), which goes out after the landing's packs, picks up what
-they drop and comes home before the lift. There is no shield yet, and the
-viewer draws the ground as flat tiles and the citizens as dots until the look target
-([#362](https://github.com/nnamon/Idlin/issues/362)) is drawn in.
-[docs/roadmap.md](docs/roadmap.md) has the order the rest comes in, and the
-scripting language is described in [docs/tactics.md](docs/tactics.md).
+The current version is 0.1.0 ([CHANGELOG.md](CHANGELOG.md)). The work now is
+the slice ([#361](https://github.com/nnamon/Idlin/issues/361),
+[docs/slice.md](docs/slice.md)): one 13-minute cycle of the city, finished to
+the standard of a released game, before anything wider is built.
 
-A frame from each beat of the first cycle, with the 15-chatter crowd aboard:
+## What runs today
+
+These are taken from the running game on seed 1 with 15 scripted chatters, by
+`tools/capture`, and were last refreshed from `main` on 9 December 2026. The
+storyboard has one frame from each beat of the first cycle and the next
+landing:
 
 ![Twelve frames across a cycle](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/storyboard.png)
 
@@ -27,8 +24,31 @@ A frame from each beat of the first cycle, with the 15-chatter crowd aboard:
 | ------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------- |
 | ![Transit](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/transit.png) | ![Landing](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/landing.png) | ![Siege](https://raw.githubusercontent.com/nnamon/Idlin/media/showcase/siege.png) |
 
-All of these are taken from the running game by `tools/capture` and are
-refreshed from `main`, so they should be close to what you get if you run it.
+The city walks a 13-minute cycle. In transit the citizens stand posts on the
+deck and raiders may board from wagons alongside. At 3:00 the legs plant on a
+generated landing and the citizens go down the ramp to fight the packs round
+the dens, work piles, seams and chests, and carry what drops back to bank it.
+A horde gathers at the map's edge and marches in, the citizens fall back to the
+ramp, and the city lifts off with whoever is aboard. Chatters join from a
+scripted crowd and run the shipped script, Deckhand (`content/bots/`).
+
+What isn't there yet:
+
+- The shield. The siege ends at a stand-in break 520 ticks after it starts,
+  not at a shield the citizens hold (#608).
+- Opening loot at the ramp, the stash, the bench, uniques and the city's
+  growth into its second size.
+- A real chat. Chatters come from the crowd files in `content/chat/`.
+
+The live viewer draws all of this with the older painted-map renderer you see
+above. It is being replaced by the look the art director picked on
+[#747](https://github.com/nnamon/Idlin/issues/747) (direction C,
+[decision 0063](docs/decisions/0063-painted-oblique-cutaway.md)): one cabinet
+projection from the deck to the widest landing, citizens as painted figures in
+eight facings, on a WebGL 2 renderer. The citizen and monster sheets for it are
+drawn (`?citizen=<page>`, and the `c-monsters` lookdev scene), and the landing
+is being put live on [#753](https://github.com/nnamon/Idlin/issues/753).
+Nothing in the live viewer draws from them yet.
 
 ## Running it
 
@@ -39,31 +59,40 @@ docker compose run --rm dev pnpm install
 docker compose up server client   # http://localhost:4310
 ```
 
-The viewer shows the city the server is running; the server keeps it in
+The viewer shows the city the server is running, and the server keeps it in
 `data/` across restarts. With no chat the city walks its cycle with nobody
-aboard: `IDLIN_CHAT=crowd:crowd-15` gives it a scripted crowd. `?chat=crowd-15`
-in the URL instead runs a city of the page's own with that crowd aboard,
-`?seed=7` another seed, and `?tick=1800` starts it at that tick.
+aboard; start the server with `IDLIN_CHAT=crowd:crowd-15` for a scripted crowd.
+In the viewer's URL, `?chat=crowd-15` runs a city of the page's own with that
+crowd aboard, `?seed=7` picks another seed, and `?tick=1800` starts at that
+tick.
 
-To run the checks CI runs (lint, typecheck, tests):
+The checks CI runs (lint, typecheck, tests):
 
 ```sh
 docker compose run --rm dev pnpm gate
 ```
 
-## Docs
+[docs/stack.md](docs/stack.md) lists every service and the capture commands.
+
+## Where the work is
+
+The issue tracker is the list of work, grouped by milestone, and the
+[project board](https://github.com/users/nnamon/projects/5) shows what is
+waiting, being built, in review or done. Most of this repo is written by AI
+agents working from the tracker; [AGENTS.md](AGENTS.md) is the process they
+follow, and [process/release.md](process/release.md) is how releases are cut.
 
 - [docs/design.md](docs/design.md): what the game is meant to be
-- [docs/art.md](docs/art.md): how it is meant to be drawn, and how much of it is
-- [docs/roadmap.md](docs/roadmap.md): what's planned, in order
+- [docs/slice.md](docs/slice.md): the spec being built now
+- [docs/roadmap.md](docs/roadmap.md): what exists, and when the slice counts as
+  done
+- [docs/art.md](docs/art.md): the art bible
 - [docs/tactics.md](docs/tactics.md): the scripting language
-- [docs/stack.md](docs/stack.md): what it's built with and how to run things
-- [AGENTS.md](AGENTS.md): most of this repo is written by AI agents working
-  from the issue tracker, and this is the process they follow
+- [docs/decisions/](docs/decisions/): decisions and what they replaced
 
-The game is drawn in code; there are no art assets. The
-typeface is IM Fell English (SIL Open Font License); see
-[assets/CREDITS.md](assets/CREDITS.md).
+The game is drawn in code; there are no image assets. The typeface is IM Fell
+English (SIL Open Font License); see [assets/CREDITS.md](assets/CREDITS.md).
 
-An earlier codebase for Idlin is on the branch
+Release 0.0.1 was an earlier codebase, cleared from `main` on 26 November 2026
+and still in its history. An older one is on the branch
 `archive/idlin-pre-2.0-2026-09-02`.
