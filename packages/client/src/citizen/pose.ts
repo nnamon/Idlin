@@ -338,9 +338,13 @@ const prybar = (end: V, toward: V): Tool => ({
 /** Where the left and the right fist hold a tool. */
 export function gripsOf(t: Tool): Readonly<Record<Side, V>> {
   if (t.kind === "scrap") {
-    // Near its ends, leaving the middle of the plate clear of the fists.
+    // At its top corners, so the plate hangs below the fists and its face shows under them.
     const half = SCRAP_WIDE / 2 - 5;
-    return { L: sub(t.at, mul(t.toward, half)), R: add(t.at, mul(t.toward, half)) };
+    const top = mul(norm(t.up), SCRAP_TALL / 2);
+    return {
+      L: add(sub(t.at, mul(t.toward, half)), top),
+      R: add(add(t.at, mul(t.toward, half)), top),
+    };
   }
   const [l, r] = t.kind === "pick" ? PICK_GRIP : BAR_GRIP;
   return { L: add(t.at, mul(t.toward, l)), R: add(t.at, mul(t.toward, r)) };
@@ -1024,26 +1028,48 @@ const SEAM_B: PoseSpec = {
 
 const SCRAP_ACROSS: V = [Math.cos(rad(22)), -Math.sin(rad(22)), 0];
 
+/**
+ * The plate with its middle at `at`, turned `deg` from square so its face turns toward the body's
+ * right (positive) or left, and its top edge tipped `tilt` degrees back toward the chest.
+ */
+function plate(at: V, deg: number, tilt: number): Tool {
+  const [c, s] = [Math.cos(rad(deg)), Math.sin(rad(deg))];
+  const [ct, st] = [Math.cos(rad(tilt)), Math.sin(rad(tilt))];
+  return { kind: "scrap", at, toward: [c, -s, 0], up: [-s * st, -c * st, ct] };
+}
+
 const PILE_FEET: PoseSpec["feet"] = {
   L: { at: [-15, 17], yaw: 10 },
   R: { at: [15, -16], yaw: -16 },
 };
 
-/** Bent double to the heap, both knees bent and both boots flat, both hands down in it. */
+/**
+ * Stooped to the heap (#796): the hips only a little lower than standing and tipped well forward,
+ * the chest near level and the helm down over both hands in the heap. From the side the legs and
+ * the sloping back make an open wedge over the ground, where the aid's kneel is upright over a
+ * shin flat on the ground.
+ */
 const PILE_A: PoseSpec = {
-  pelvis: { y: -12, drop: 46, pitch: 25 },
-  chest: { pitch: 30 },
-  head: { pitch: -20 },
+  pelvis: { y: -2, z: 86, pitch: 75 },
+  chest: { pitch: 3 },
+  head: { pitch: -46 },
   feet: PILE_FEET,
   hands: {
-    L: { at: [-21, 58, 40], elbow: [-1, -0.4, 0] },
-    R: { at: [21, 58, 40], elbow: [1, -0.4, 0] },
+    L: { at: [-20, 70, 36], elbow: [-1, -0.4, 0] },
+    R: { at: [20, 70, 36], elbow: [1, -0.4, 0] },
   },
   blade: { kind: "sheathed" },
-  views: FROM_BEHIND,
+  views: {
+    // From behind, hips tipped this far showed the cloth's back across most of the figure.
+    N: { ...FROM_BEHIND.N, pelvis: { y: -2, z: 86, pitch: 50 }, chest: { pitch: 26 } },
+  },
 };
 
-/** A bent plate hauled free and held up before the chest, weight on the rear foot. */
+/**
+ * A bent plate hauled free and held by its top corners before the chest, weight on the rear foot.
+ * It is iron like the armour, so at landing size it only reads where it hangs clear of the body:
+ * from the front it is held out to the right, and from either side it is turned to face the viewer.
+ */
 const PILE_B: PoseSpec = {
   pelvis: { y: -8, drop: 8, pitch: -2 },
   chest: { pitch: -6 },
@@ -1051,9 +1077,10 @@ const PILE_B: PoseSpec = {
   hands: {},
   elbows: { R: [1, -0.6, -0.5], L: [-1, -0.6, -0.5] },
   blade: { kind: "sheathed" },
-  // Turned 22° from square, so its face shows from the side as well as from the front.
-  tool: { kind: "scrap", at: [1, 35, 156], toward: SCRAP_ACROSS, up: [0, -0.15, 1] },
+  tool: plate([44, 42, 128], 0, 20),
   views: {
+    E: { tool: plate([2, 39, 126], 45, 15) },
+    W: { tool: plate([-2, 39, 126], -45, 15) },
     // From behind, held before the chest it was hidden even with the shoulders turned, so it is
     // held out to the right and a little lower.
     N: {

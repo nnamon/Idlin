@@ -852,16 +852,17 @@ describe("citizen gathering and the pickup (#772)", () => {
     expect(bend(b.legs[1])).toBeGreaterThan(40);
   });
 
-  it("bends double to the heap and hauls the plate up to the chest", () => {
+  it("stoops to the heap and hauls the plate up to the chest", () => {
     const stand = skeletonOf("stand");
     const a = skeletonOf("pile-a");
+    // A stoop (#796): hips 20 to 30 lower than standing, chest forward 70 to 80 degrees.
     const lower = stand.pelvis.o[2] - a.pelvis.o[2];
-    expect(lower).toBeGreaterThanOrEqual(40);
-    expect(lower).toBeLessThanOrEqual(50);
-    expect(lean(a.chest)).toBeGreaterThanOrEqual(50);
-    expect(lean(a.chest)).toBeLessThanOrEqual(60);
+    expect(lower).toBeGreaterThanOrEqual(20);
+    expect(lower).toBeLessThanOrEqual(30);
+    expect(lean(a.chest)).toBeGreaterThanOrEqual(70);
+    expect(lean(a.chest)).toBeLessThanOrEqual(80);
     expect(crownOf("pile-a")).toBeGreaterThanOrEqual(150);
-    expect(crownOf("pile-a")).toBeLessThanOrEqual(170);
+    expect(crownOf("pile-a")).toBeLessThanOrEqual(175);
     for (const fist of a.fists) {
       expect(fist.at[1] - a.pelvis.o[1], fist.side).toBeGreaterThanOrEqual(60);
       expect(fist.at[1] - a.pelvis.o[1], fist.side).toBeLessThanOrEqual(80);
@@ -882,6 +883,79 @@ describe("citizen gathering and the pickup (#772)", () => {
       expect(fist.at[1] - b.chest.o[1], fist.side).toBeLessThanOrEqual(50);
       expect(fist.at[2], fist.side).toBeGreaterThan(belt);
       expect(fist.at[2], fist.side).toBeLessThan(collar);
+    }
+    // From either side the plate is turned 45 degrees to face the viewer, which brings its far
+    // end, and the fist on it, a little further out.
+    for (const facing of ["E", "W"] as const) {
+      const side = skeletonOf("pile-b", facing);
+      for (const fist of side.fists) {
+        const where = `${facing} ${fist.side}`;
+        expect(fist.at[1] - side.chest.o[1], where).toBeGreaterThanOrEqual(35);
+        expect(fist.at[1] - side.chest.o[1], where).toBeLessThanOrEqual(60);
+        expect(fist.at[2], where).toBeGreaterThan(at(side.pelvis, [0, 0, 20])[2]);
+        expect(fist.at[2], where).toBeLessThan(at(side.chest, [0, 0, 58])[2]);
+      }
+    }
+  });
+
+  it("shows 5 by 3 px or more of the plate clear of the body at 40 px, in E, S and W", () => {
+    // The cut changes the outline beside the plate; the helm is well above it.
+    for (const cut of CUTS) {
+      for (const pose of ["pile-b", "carry-pile-b"] as const) {
+        for (const facing of ["E", "S", "W"] as const) {
+          const frame = frameOf({ ...JEN, cut }, pose, facing);
+          const body = blackMask({
+            ...frame,
+            parts: frame.parts.filter((p) => p.id !== "tool.plate"),
+          });
+          // The plate is iron like the armour, so only what lies off the body's outline reads.
+          const s = soft(frame, 40);
+          const xs: number[] = [];
+          const ys: number[] = [];
+          for (let i = 0; i < s.w * s.h; i++) {
+            if (s.owner[i] !== "tool.plate") continue;
+            const [x, y] = [(i % s.w) - s.ax, Math.floor(i / s.w) - s.ay];
+            if (body.has(`${x},${y}`)) continue;
+            xs.push(x);
+            ys.push(y);
+          }
+          const where = `${cut} ${pose} ${facing}`;
+          const wide = Math.max(...xs) - Math.min(...xs) + 1;
+          const tall = Math.max(...ys) - Math.min(...ys) + 1;
+          expect(xs.length, where).toBeGreaterThanOrEqual(15);
+          expect(Math.max(wide, tall), where).toBeGreaterThanOrEqual(5);
+          expect(Math.min(wide, tall), where).toBeGreaterThanOrEqual(3);
+        }
+      }
+    }
+  });
+
+  it("keeps the stoop's flat-black outline well apart from the kneel's at 40 px, facing E and W", () => {
+    // Pixels in one outline and not the other, at the best of a few small shifts of one over
+    // the other. The squat the stoop replaced scored 187 and 180 against the kneel.
+    const shifted = (m: Set<string>, dx: number, dy: number): Set<string> =>
+      new Set(
+        [...m].map((key) => {
+          const [x, y] = key.split(",").map(Number) as [number, number];
+          return `${x + dx},${y + dy}`;
+        }),
+      );
+    for (const facing of ["E", "W"] as const) {
+      for (const carry of ["", "carry-"]) {
+        const stoop = blackMask(frameOf(JEN, `${carry}pile-a` as Pose, facing));
+        const kneel = blackMask(frameOf(JEN, `${carry}kneel` as Pose, facing));
+        let least = Number.POSITIVE_INFINITY;
+        for (let dx = -4; dx <= 4; dx++) {
+          for (let dy = -4; dy <= 4; dy++) {
+            const k = shifted(kneel, dx, dy);
+            const apart =
+              [...stoop].filter((key) => !k.has(key)).length +
+              [...k].filter((key) => !stoop.has(key)).length;
+            least = Math.min(least, apart);
+          }
+        }
+        expect(least, `${carry}pile-a ${facing}`).toBeGreaterThanOrEqual(220);
+      }
     }
   });
 
