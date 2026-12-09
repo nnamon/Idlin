@@ -1951,11 +1951,13 @@ function landAttacks(world: World, events: WorldEvent[]): void {
     if (actor.kind !== ADVENTURER) continue;
     // Downed mid-step onto a tile PER_TILE others stand still on, it falls
     // back on the tile it was leaving if there is room there, so it does not
-    // lie a third on a full tile while it mends.
+    // lie a third on a full tile while it mends. A monster may have stepped
+    // onto that tile as it left, and then there is no room.
     const back =
       actor.moveTicksLeft > 0 &&
       full(world, actor, actor.x, actor.y) &&
       !full(world, actor, actor.fromX, actor.fromY) &&
+      !blockerAt(world, actor.fromX, actor.fromY, actor) &&
       aboard(world.atlas, actor.fromX, actor.fromY) === aboard(world.atlas, actor.x, actor.y);
     putAt(world, actor, back ? actor.fromX : actor.x, back ? actor.fromY : actor.y);
     actor.moveTicksLeft = 0;

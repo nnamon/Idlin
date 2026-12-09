@@ -343,7 +343,11 @@ monsters walk in from the gaps and out of the black.
   is nobody's: anyone may kill it.
 - **Posts.** A **post** is a pocket tile whose eight neighbours are all
   walkable tiles of the same pocket, with nothing standing on it or on any
-  of those eight: no den, chest, shrine, wreck, pile or seam. The posts are
+  of those eight: no den, chest, shrine, wreck, pile or seam. A post is also
+  on ground that a walk from the yard reaches without stepping on the band
+  the black takes at the sighting (the rim, the row inside it and the ways
+  in at its gaps; "The front" below), so no pack draws citizens onto the
+  band or into a pocket the sighting shuts. The posts are
   fixed at legs-plant before anything is laid: taking the tiles in order
   (row by row from the top left), a tile is a post if no post already taken
   in its pocket is within 5 tiles of it, counting a diagonal step as one. A
@@ -463,7 +467,9 @@ monsters walk in from the gaps and out of the black.
   not fill again. A den with 60 packs owes one every 62 ticks. At 15 awake
   on the second city's medium landing the median den holds 13 and the
   median clock owes one every 272 ticks. A den whose pocket has no post takes no packs and is its elite
-  alone. With the march at 8:30 a den never owes the turns its clock had
+  alone. A den whose mouth, and every tile round it, is off that walk from
+  the yard lays nothing, not even its elite. No landing of seeds 1 to 200
+  has such a den. With the march at 8:30 a den never owes the turns its clock had
   left, and those packs go with the den when the black covers it; with the
   march at 9:30 a den has owed everything it holds by the sighting, and lets
   the rest out as posts free until the march.

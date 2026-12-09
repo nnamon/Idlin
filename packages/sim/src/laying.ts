@@ -8,6 +8,7 @@
 // estimates are what the simulation measures; packs.ts puts the result on
 // the ground.
 
+import { gatherOf } from "./band.ts";
 import { RANKS, type Rank } from "./hit.ts";
 import type { Landing } from "./landing.ts";
 import { isWalkable, NEIGHBOURS, TERRAINS } from "./map.ts";
@@ -194,9 +195,94 @@ export interface PlateGround {
   readonly level: readonly number[];
   /** The tiles the dens, chests, piles, seams, shrines and wrecks stand on. */
   readonly things: readonly number[];
+  /** The posts packs are laid on and let out onto, each on `homeWay`'s ground. */
   readonly posts: readonly number[];
-  /** For each post a brute pack may take, the index of its set in BRUTE_SLOTS. */
+  /**
+   * Posts picked before `homeWay` was, and not now: nothing is laid on them,
+   * but a saved plate from then may hold packs there (packs.ts, `postFits`).
+   */
+  readonly older: readonly number[];
+  /** For each post, older ones among them, a brute pack may take, the index of its set in BRUTE_SLOTS. */
   readonly brute: ReadonlyMap<number, number>;
+}
+
+const opens = new WeakMap<Landing, Pick<PlateGround, "open" | "walk">>();
+
+/**
+ * The open ground and the walk from the ramp, worked out once per landing:
+ * the part of `plateGround` the front reads (front.ts, `gatherOf`), apart so
+ * that the posts can be picked by the front's band.
+ */
+export function openGround(landing: Landing): Pick<PlateGround, "open" | "walk"> {
+  const known = opens.get(landing);
+  if (known) return known;
+  const W = landing.width;
+  const H = landing.height;
+  // The hull's footprint and the ramp's base are camp ground, which the
+  // generator's walks go round as these do.
+  const camp = TERRAINS.indexOf("camp");
+  const open = Array.from(
+    { length: W * H },
+    (_, i) => landing.tiles[i] !== camp && isWalkable(landing, i % W, (i - (i % W)) / W),
+  );
+  const walk = walkFrom(W, H, open, [landing.ramp.y * W + landing.ramp.x]);
+  const ground = { open, walk };
+  opens.set(landing, ground);
+  return ground;
+}
+
+const homes = new WeakMap<Landing, Uint8Array>();
+
+/**
+ * For each tile, 1 where a walk over open ground gets from it to the yard
+ * without setting foot on the sighting's band: the rim, the row inside it and
+ * the ways in at its gaps, which the black takes at the sighting (front.ts,
+ * `gatherOf` at 0). A pack laid anywhere else would draw citizens into a
+ * pocket the sighting shuts, or onto the band itself, so no post stands
+ * there, and a den there takes nothing. Worked out once per landing.
+ */
+export function homeWay(landing: Landing): Uint8Array {
+  const known = homes.get(landing);
+  if (known) return known;
+  const W = landing.width;
+  const H = landing.height;
+  const { open } = openGround(landing);
+  const band = gatherOf(landing);
+  const home = new Uint8Array(W * H);
+  const queue: number[] = [];
+  for (let i = 0; i < W * H; i++)
+    if (landing.districtAt[i] === 0 && open[i] === true) {
+      home[i] = 1;
+      queue.push(i);
+    }
+  for (let head = 0; head < queue.length; head++) {
+    const i = queue[head] as number;
+    const x = i % W;
+    const y = (i - x) / W;
+    for (const [dx, dy] of NEIGHBOURS) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+      const j = ny * W + nx;
+      if (home[j] === 1 || open[j] !== true || band[j] === 0) continue;
+      home[j] = 1;
+      queue.push(j);
+    }
+  }
+  homes.set(landing, home);
+  return home;
+}
+
+/** Whether a den's mouth, or a tile round it, is on `homeWay`'s ground. */
+export function denHome(landing: Landing, den: { x: number; y: number }): boolean {
+  const W = landing.width;
+  const home = homeWay(landing);
+  if (home[den.y * W + den.x] === 1) return true;
+  return AROUND.some(([dx, dy]) => {
+    const x = den.x + dx;
+    const y = den.y + dy;
+    return x >= 0 && y >= 0 && x < W && y < landing.height && home[y * W + x] === 1;
+  });
 }
 
 const grounds = new WeakMap<Landing, PlateGround>();
@@ -208,14 +294,8 @@ export function plateGround(landing: Landing): PlateGround {
   const W = landing.width;
   const H = landing.height;
   const N = W * H;
-  // The hull's footprint and the ramp's base are camp ground, which the
-  // generator's walks go round as these do.
-  const camp = TERRAINS.indexOf("camp");
-  const open = Array.from(
-    { length: N },
-    (_, i) => landing.tiles[i] !== camp && isWalkable(landing, i % W, (i - (i % W)) / W),
-  );
-  const walk = walkFrom(W, H, open, [landing.ramp.y * W + landing.ramp.x]);
+  const { open, walk } = openGround(landing);
+  const home = homeWay(landing);
   const nearLevel = Math.max(1, Math.floor(landing.level / 3));
   const { districtAt, districts } = landing;
   const level = Array.from({ length: N }, (_, i) => {
@@ -258,19 +338,28 @@ export function plateGround(landing: Landing): PlateGround {
       return open[j] === true && districtAt[j] === d;
     });
   };
-  const posts: number[] = [];
-  const byPocket = new Map<number, number[]>();
-  for (let i = 0; i < N; i++) {
-    if (!inner(i) || thing[i] === 1) continue;
-    const d = districtAt[i] as number;
-    const mine = byPocket.get(d) ?? [];
-    if (mine.some((p) => chebyshev(W, p, i) <= POST_GAP)) continue;
-    mine.push(i);
-    byPocket.set(d, mine);
-    posts.push(i);
-  }
+  /** Posts in tile order, each inner, off the things and POST_GAP clear of its pocket's others. */
+  const pick = (allowed: (i: number) => boolean): number[] => {
+    const picked: number[] = [];
+    const byPocket = new Map<number, number[]>();
+    for (let i = 0; i < N; i++) {
+      if (!inner(i) || thing[i] === 1 || !allowed(i)) continue;
+      const d = districtAt[i] as number;
+      const mine = byPocket.get(d) ?? [];
+      if (mine.some((p) => chebyshev(W, p, i) <= POST_GAP)) continue;
+      mine.push(i);
+      byPocket.set(d, mine);
+      picked.push(i);
+    }
+    return picked;
+  };
+  const posts = pick((i) => home[i] === 1);
+  // The posts as they were picked before `homeWay` left some out: a plate
+  // saved then may hold packs on them, and a save still reads.
+  const posted = new Set(posts);
+  const older = pick(() => true).filter((i) => !posted.has(i));
   const brute = new Map<number, number>();
-  for (const i of posts) {
+  for (const i of [...posts, ...older]) {
     const d = districtAt[i] as number;
     const x = i % W;
     const y = (i - x) / W;
@@ -285,7 +374,17 @@ export function plateGround(landing: Landing): PlateGround {
     );
     if (set >= 0) brute.set(i, set);
   }
-  const ground: PlateGround = { width: W, height: H, open, walk, level, things, posts, brute };
+  const ground: PlateGround = {
+    width: W,
+    height: H,
+    open,
+    walk,
+    level,
+    things,
+    posts,
+    older,
+    brute,
+  };
   grounds.set(landing, ground);
   return ground;
 }
@@ -388,20 +487,27 @@ export function layPlate(landing: Landing, sharers: readonly Sharer[]): Layout {
     }));
   });
 
+  // A den off `homeWay`'s ground lays no elite and takes no packs, as if it
+  // were not there.
+  const denOpen = dens.map((d) => denHome(landing, d));
   const denLevel = dens.map((d) => levelAt[d.y * W + d.x] as number);
   const denPocket = dens.map((d) => districtAt[d.y * W + d.x] as number);
   const used = new Set<number>();
-  const denPosts = denPocket.map((d) => posts.filter((p) => districtAt[p] === d));
+  const denPosts = denPocket.map((d, n) =>
+    denOpen[n] ? posts.filter((p) => districtAt[p] === d) : [],
+  );
 
   const guarded = [...landing.caches, ...landing.shrines, ...landing.wrecks];
   const room = roomOf(landing);
-  let left = room - dens.length - monstersOf("guard") * guarded.length;
+  const opened = dens.filter((_, n) => denOpen[n]);
+  let left = room - opened.length - monstersOf("guard") * guarded.length;
   const denHolds = dens.map(() => 0);
   const denCount = dens.map(() => 0);
   // Whether a den could take the pack, by the level its share gave it: a pack
   // laid on a post in the first round takes the post's level, and must not be
   // taken for the second round by it.
-  const denNear = (p: Pack): boolean => denLevel.some((v) => Math.abs(v - p.due) <= NEAR);
+  const denNear = (p: Pack): boolean =>
+    denLevel.some((v, n) => denOpen[n] === true && Math.abs(v - p.due) <= NEAR);
   // A brute pack's post has room for its three brutes (BRUTE_SLOTS) and no
   // other pack's post within BRUTE_GAP, and no pack goes on a post that near
   // a brute pack's.
@@ -429,7 +535,7 @@ export function layPlate(landing: Landing, sharers: readonly Sharer[]): Layout {
   const sideKey = (t: number): number =>
     sidesOf(t).reduce((sum, s) => sum + (sideStanding[s] as number), 0);
   const at0 = (p: { x: number; y: number }): number => p.y * W + p.x;
-  for (const d of dens) stands(at0(d), monstersOf("elite"));
+  for (const d of opened) stands(at0(d), monstersOf("elite"));
   for (const g of guarded) stands(at0(g), monstersOf("guard"));
   const take = (t: number, kind: PackKind): void => {
     used.add(t);
@@ -592,16 +698,22 @@ export function layPlate(landing: Landing, sharers: readonly Sharer[]): Layout {
 
   const at = (p: { x: number; y: number }): number => p.y * W + p.x;
   const standing: LaidPack[] = [
-    ...dens.map((d, n) => ({
-      kind: "elite" as const,
-      level: d.elite,
-      due: d.elite,
-      tile: at(d),
-      owner: -1,
-      den: n,
-      pay: 1,
-      per: 1,
-    })),
+    ...dens.flatMap((d, n) =>
+      denOpen[n]
+        ? [
+            {
+              kind: "elite" as const,
+              level: d.elite,
+              due: d.elite,
+              tile: at(d),
+              owner: -1,
+              den: n,
+              pay: 1,
+              per: 1,
+            },
+          ]
+        : [],
+    ),
     ...guarded.map((g) => ({
       kind: "guard" as const,
       level: levelAt[at(g)] as number,

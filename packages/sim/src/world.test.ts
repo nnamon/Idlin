@@ -1,8 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { atlasOf, walkable } from "./atlas.ts";
+import { atlasOf, linked, walkable } from "./atlas.ts";
+import { RAMP_DOWN } from "./cycle.ts";
+import { putAt, setPath } from "./grid.ts";
+import { NEIGHBOURS, type Point } from "./map.ts";
 import { compileBots } from "./tactics.ts";
 import { campMap, campPrograms, spawnsNearCamp } from "./testing.ts";
 import {
+  type Actor,
+  aboard,
+  blocks,
   createCity,
   createWorld,
   hashWorld,
@@ -471,5 +477,75 @@ describe("world", () => {
     step(world, [{ type: "spawn", name: "Ash", x: -0, y: -0, program: "wanderer" }]);
     expect(Object.is(world.actors[0]?.x, 0)).toBe(true);
     expect(Object.is(world.actors[0]?.fromY, 0)).toBe(true);
+  });
+});
+
+describe("a citizen downed mid-step", () => {
+  it("does not fall back onto the tile it left once a monster has stepped onto it", () => {
+    const programs = { ...PROGRAMS, ...STILL };
+    const kinds = { rock: { hp: 100, damage: 0, windup: 1, recovery: 0, reach: 1 } };
+    const world = createCity(1, programs, kinds);
+    while (world.tick < RAMP_DOWN) step(world);
+    const { atlas } = world;
+    const free = (x: number, y: number): boolean =>
+      walkable(atlas, x, y) &&
+      !aboard(atlas, x, y) &&
+      !world.actors.some((a) => a.x === x && a.y === y);
+    // Two free ground tiles side by side: the citizen steps from `left` to `onto`.
+    let pair: { left: Point; onto: Point } | undefined;
+    for (let i = 0; i < atlas.open.length && !pair; i++) {
+      const x = atlas.left + (i % atlas.width);
+      const y = atlas.top + Math.floor(i / atlas.width);
+      if (!free(x, y)) continue;
+      const next = NEIGHBOURS.map(([dx, dy]) => ({ x: x + dx, y: y + dy })).find(
+        (p) => free(p.x, p.y) && linked(atlas, x, y, p.x, p.y),
+      );
+      if (next) pair = { left: { x, y }, onto: next };
+    }
+    if (!pair) throw new Error("no two free ground tiles side by side");
+    const { left, onto } = pair;
+    // A spawn takes only a free tile, so each is spawned on `onto` and moved
+    // out of the way before the next.
+    const named = (name: string): Actor => {
+      const actor = world.actors.find((a) => a.name === name);
+      if (!actor) throw new Error(`fixture could not spawn ${name}`);
+      return actor;
+    };
+    const spawned = (name: string, kind?: string): Actor => {
+      step(world, [{ type: "spawn", name, program: "still", ...onto, ...(kind ? { kind } : {}) }]);
+      const actor = named(name);
+      putAt(world, actor, left.x, left.y);
+      return actor;
+    };
+    const [ash, birch, cedar] = ["Ash", "Birch", "Cedar"].map((name) => spawned(name)) as [
+      Actor,
+      Actor,
+      Actor,
+    ];
+    const rock = spawned("Rock", "rock");
+    // Ash and Birch stand still on `onto`. Cedar is a tick from the end of
+    // its step there from `left`, and the rock has just stepped onto `left`.
+    for (const citizen of [ash, birch, cedar]) {
+      putAt(world, citizen, onto.x, onto.y);
+      setPath(world, citizen, []);
+      citizen.moveTicksLeft = 0;
+      citizen.wait = 100;
+    }
+    cedar.fromX = left.x;
+    cedar.fromY = left.y;
+    cedar.moveTicksLeft = 1;
+    cedar.hp = 0;
+    const events = step(world);
+    expect(events).toContainEqual(expect.objectContaining({ type: "down", actor: cedar.id }));
+    // With room on `left` by the citizens alone, it would fall back there,
+    // onto the rock, and the save would not read.
+    expect({ x: cedar.x, y: cedar.y }).toEqual(onto);
+    expect({ x: rock.x, y: rock.y }).toEqual(left);
+    const sharing = world.actors.filter(
+      (a) => blocks(a, cedar) && a.x === cedar.x && a.y === cedar.y,
+    );
+    expect(sharing).toEqual([]);
+    const copy = restore(snapshot(world), null, programs, kinds);
+    expect(hashWorld(copy)).toBe(hashWorld(world));
   });
 });

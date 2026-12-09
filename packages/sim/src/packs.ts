@@ -1359,7 +1359,7 @@ const payFits = (pay: unknown, per: unknown): boolean =>
 
 /** The tiles a pack of each kind may hold as its post, landing tiles, worked out once per landing. */
 interface PostTiles {
-  /** The posts packs stand on. */
+  /** The posts packs stand on, with those a plate saved before `homeWay` may hold. */
   readonly posts: ReadonlySet<number>;
   /** The chests, shrines and wrecks guards stand beside. */
   readonly guarded: ReadonlySet<number>;
@@ -1371,7 +1371,7 @@ function postTilesOf(landing: Landing): PostTiles {
   if (!known) {
     const W = landing.width;
     known = {
-      posts: new Set(plateGround(landing).posts),
+      posts: new Set([...plateGround(landing).posts, ...plateGround(landing).older]),
       guarded: new Set(
         [...landing.caches, ...landing.shrines, ...landing.wrecks].map((g) => g.y * W + g.x),
       ),
