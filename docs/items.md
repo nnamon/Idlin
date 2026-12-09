@@ -3,8 +3,10 @@
 The item rules are section 3.1 of [slice.md](slice.md) and the drop rules
 section 3.2. They are code, not content: `packages/sim/src/items.ts` holds the
 tables and the rolls, and `packages/sim/src/drops.ts` what a kill drops. Kills
-drop into the world; nobody picks anything up, opens it or wears it yet
-(slice pieces 12 and 13), and the viewer draws nothing of it (piece 15).
+drop into the world. Citizens pick drops up, carry them home, bank them on the
+ramp and equip improvements (`packages/sim/src/haul.ts`); worn gear does not
+yet change a hit, and the chat commands that open or spend items are heard but
+do nothing. The live viewer draws drops, bags and loot poles.
 
 ## Items
 
