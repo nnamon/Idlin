@@ -7,7 +7,7 @@ the look pass (step 7), and squashing its branch before the merge (the
 first block of step 8). The conductor does everything else. Its only edits
 to a branch are applying a reviewer's `suggestion` blocks (step 6) and
 re-squashing or rebasing a branch for merge (step 8); it builds nothing
-else. The conductor keeps up to three cycles going at once, one per
+else. The conductor keeps up to two cycles going at once, one per
 builder, and starts a new one as soon as a builder finishes. The "Idlin work
 cycle" schedule does the conductor's job too, if nobody else holds the lock.
 All state is in the repo and the tracker, so a cycle can start knowing nothing
@@ -653,7 +653,7 @@ chore that blocks a builder or a merge is done at once.
   session fills a builder slot as soon as one frees up. A scheduled run fills
   the slots once and stops when each of its pull requests has merged or waits
   on something it cannot get this run.
-- At most three builders at a time, and at most three reviewers or judges at
+- At most two builders at a time, and at most three reviewers or judges at
   a time, as section 1 of `AGENTS.md` says; the art director is one of those
   three whenever it runs. The conductor may apply a reviewer's `suggestion`
   blocks (step 6) and may re-squash or rebase a branch for merge (step 8).

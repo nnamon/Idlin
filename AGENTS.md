@@ -21,7 +21,7 @@ Read first: [docs/design.md](docs/design.md), [docs/stack.md](docs/stack.md),
   work, and changes to this agreement need no sign-off from them (section 10).
   Only deployment and hosting are the operator's to decide.
 - No deployment, no hosting, no publishing anywhere beyond this GitHub repo.
-- Everything runs locally: at most three builders at once, and at most three
+- Everything runs locally: at most two builders at once, and at most three
   reviewers or judges at once. The art director and the daily playtest's
   watch judge count among those three.
 - Capture runs are heavy, so only one runs at a time across the whole team.
@@ -93,7 +93,7 @@ merged until it is brought back, the same as work with a blocking bug.
 | Role             | Who                                                                              | Owns                                                                                                                                                                                                                                                                                                                                                                                            |
 | ---------------- | -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Conductor**    | Opus 5.5 (effort `medium`), in one long-running session                          | The queue and the merge. Splits and orders issues so that builders don't collide, writes each builder's brief, starts the reviewers and judges, triages their findings, merges, and keeps `main` green. Plans the next milestone when the queue empties. May apply a reviewer's `suggestion` blocks and re-squash or rebase a branch for merge (section 4, steps 7 and 9). Builds nothing else. |
-| **Builder**      | A child task in its own worktree, with the model and effort from the table below | One `ready` issue, from branch to an open pull request with the gate green, the fixes the review sends back, the captures for the look pass, and the squash to one commit before the merge. Up to three run at once, each on an issue independent of the others.                                                                                                                                |
+| **Builder**      | A child task in its own worktree, with the model and effort from the table below | One `ready` issue, from branch to an open pull request with the gate green, the fixes the review sends back, the captures for the look pass, and the squash to one commit before the merge. Up to two run at once, each on an issue independent of the others.                                                                                                                                  |
 | **Reviewer**     | A fresh child task, with the model and effort from the table below               | An adversarial read of each pull request's diff, by a child that did not build it. The pull request says which model reviewed.                                                                                                                                                                                                                                                                  |
 | **Watch judge**  | A fresh child task, with the model and effort from the table below               | The daily playtest of `main` and a milestone's closing review, scored against [docs/watch-rubric.md](docs/watch-rubric.md). Gets the captures and the rubric, and nothing about the changes that led to them.                                                                                                                                                                                   |
 | **Art director** | A fresh child task, with the model and effort from the table below               | The look. Owns [docs/art.md](docs/art.md), the art bible. Picks between mockups of a new look direction, writes the art brief on every `look` issue before it is claimed, gives each `look` pull request its one look pass (the sign-off against the bible's checklist and the viewer's verdict), and files `look` issues for what is rough, in the order to redraw it. Does not build.         |
@@ -103,13 +103,14 @@ record the choice as a signed comment on the Operator log issue (#201). Read
 the latest recorded choice before starting a cycle. When the selected set
 runs out of usage, its child tasks fall back to the other set.
 
-| Work                                                                                                      | Claude                    | Codex                                              |
-| --------------------------------------------------------------------------------------------------------- | ------------------------- | -------------------------------------------------- |
-| Direction, art direction, the watch judge, and review of determinism, saving and large simulation changes | Mythos 5.2                | `gpt-6.2-astra`, effort `high`                     |
-| Hard simulation or renderer builds, and design rounds once the direction is set                           | Opus 5.5, effort `high`   | `gpt-6.2-sol`, effort `high`                       |
-| Everything else, including reviews of docs and ordinary code                                              | Opus 5.5, effort `medium` | `gpt-6.2-sol`, effort `medium` (reviews at `high`) |
+| Work                                                                                                                                                         | Claude                      | Codex                                              |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------- | -------------------------------------------------- |
+| A new look direction, review of determinism, saving and large simulation changes, and a milestone's closing watch review                                     | Mythos 5.2                  | `gpt-6.2-astra`, effort `high`                     |
+| Hard simulation or renderer builds, design rounds once the direction is set, the art director's briefs and look passes, and the daily playtest's watch judge | Opus 5.5, effort `high`     | `gpt-6.2-sol`, effort `high`                       |
+| Other builds, fix rounds, reviews, and second looks after an ART-REDO                                                                                        | Opus 5.5, effort `medium`   | `gpt-6.2-sol`, effort `medium` (reviews at `high`) |
+| Doc and process edits, filing follow-ups, capture runs, and fix rounds that apply review comments as written                                                 | Sonnet 5.5, effort `medium` | `gpt-6.2-sol`, effort `medium`                     |
 
-Sonnet and Haiku are never used. Mythos 5.2 does not build. Codex children
+Haiku is never used. Mythos 5.2 does not build. Codex children
 start in auto mode. If the sandbox blocks the Docker socket or network, they
 request escalation and Codex's automatic approval reviewer grants it without
 a person. If a child still waits for a person, the conductor runs that task
@@ -137,7 +138,7 @@ reviewer or watch judge, because it knows what the change was meant to do,
 nor as art director, because the look needs one owner who does nothing else.
 Its edits to a branch are two: it may apply a reviewer's `suggestion` blocks,
 and it may re-squash or rebase a branch for merge. It builds nothing else:
-its time goes on keeping three builders busy on work that won't collide, and
+its time goes on keeping two builders busy on work that won't collide, and
 on getting their pull requests reviewed and merged. Its own small chores
 (board moves, labels, triage and close-out comments, follow-up issues, branch
 and worktree clean-up) it does in batches, between starting and checking on
@@ -220,7 +221,7 @@ link to the build issue that replaces that look.
 
 ## 4. One work cycle
 
-The conductor works in one long session and keeps up to three builders
+The conductor works in one long session and keeps up to two builders
 running at once, each on one independent `ready` issue in its own worktree,
 each opening its own pull request. When a builder finishes, the conductor gives
 its slot to the next independent issue straight away, while that builder's
