@@ -151,13 +151,13 @@ These go with the retune, each from a traced miss:
 Landings and citizens missed over the long sweep's 200 landings, and over
 seeds 101 to 200 of city 1 small and large at 150 (33 landings):
 
-| Branch                                                           | Sweep  | Seeds 101 to 200 |
-| ---------------------------------------------------------------- | ------ | ---------------- |
-| `main`                                                           | 1, 1   | 2, 2             |
-| Retune alone                                                     | 20, 25 | 7, 10            |
-| With the walk's cut-off rule and "off the black"                 | 15, 17 | not run          |
-| And 30 ticks in hand, stepping out by it, and the rim band       | 13, 15 | 6, 12            |
-| And the close fallback, the 3-second crossing and `way_pack`     | 15, 17 | 3, 3             |
+| Branch                                                       | Sweep  | Seeds 101 to 200 |
+| ------------------------------------------------------------ | ------ | ---------------- |
+| `main`                                                       | 1, 1   | 2, 2             |
+| Retune alone                                                 | 20, 25 | 7, 10            |
+| With the walk's cut-off rule and "off the black"             | 15, 17 | not run          |
+| And 30 ticks in hand, stepping out by it, and the rim band   | 13, 15 | 6, 12            |
+| And the close fallback, the 3-second crossing and `way_pack` | 15, 17 | 3, 3             |
 
 On fresh seeds the last row is level with `main`, and city 2 small at 150,
 seed 81 (the gate's test) gets its away crowd home. The sweep still misses 15
