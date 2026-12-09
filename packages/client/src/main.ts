@@ -33,6 +33,13 @@ const byName = <T>(files: Record<string, unknown>): Record<string, T> =>
     ]),
   );
 
+/**
+ * The file of that name, or undefined. Only the files' own names count, so
+ * `?kit=constructor` is a missing file, not something every object has.
+ */
+const fileNamed = (files: Record<string, string>, name: string): string | undefined =>
+  Object.hasOwn(files, name) ? files[name] : undefined;
+
 /** The shipped programs' source, by file name without the extension. */
 const botSources = (): Record<string, string> =>
   byName(
@@ -252,7 +259,7 @@ async function main(): Promise<void> {
   notice.hidden = true;
   const world = createCity(seed, programs);
   const chatName = params.get("chat");
-  const crowdText = chatName === null ? undefined : crowdFiles()[chatName];
+  const crowdText = chatName === null ? undefined : fileNamed(crowdFiles(), chatName);
   if (chatName !== null && crowdText === undefined)
     throw new Error(`no crowd file content/chat/${chatName}.txt`);
   const crowd = crowdText === undefined ? null : parseCrowd(crowdText);
@@ -261,7 +268,7 @@ async function main(): Promise<void> {
   // says. Without it the world starts as it always has.
   const kitName = params.get("kit");
   if (kitName !== null) {
-    const kitText = kitFiles()[kitName];
+    const kitText = fileNamed(kitFiles(), kitName);
     if (kitText === undefined) throw new Error(`no kit file content/kits/${kitName}.txt`);
     if (crowd === null) throw new Error("a kit dresses a crowd, so it needs ?chat=");
     startDressed(world, crowdJoins(crowd), parseKits(kitText));

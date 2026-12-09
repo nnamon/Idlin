@@ -3524,9 +3524,23 @@ export class SnapshotError extends Error {
  * city's is worked out again from its cycle. `byProgram` holds a fingerprint
  * of each program by name, so that `adopt` can tell which programs changed;
  * it is not part of the hash.
+ *
+ * Every object's keys are written sorted, so the text depends only on what
+ * the world holds: a haul entry made by a pickup and the same entry read
+ * back from a snapshot are written alike, and so is an actor whose optional
+ * fields were set in a different order. Fields are read back by name, so
+ * snapshots written before keys were sorted load the same.
  */
 export function snapshot(world: World): string {
-  return JSON.stringify(savedOf(world));
+  return JSON.stringify(savedOf(world), keysSorted);
+}
+
+/** A `JSON.stringify` replacer that writes a plain object's keys in sorted order. */
+function keysSorted(_key: string, value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return value;
+  const entries = Object.entries(value);
+  entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return Object.fromEntries(entries);
 }
 
 /** A blow as a viewer is sent it: what one frame needs to draw it, and nothing else. */

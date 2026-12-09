@@ -1160,7 +1160,7 @@ describe("a bank as it is saved", () => {
   it("leaves out the places that are empty, and reads them back as empty", () => {
     const { world, me } = aboardWorld();
     const empty = JSON.parse(snapshot(world)).state.actors[0].banked;
-    expect(Object.keys(empty)).toEqual(["salvage", "ore", "reroll", "add", "acid"]);
+    expect(Object.keys(empty).sort()).toEqual(["acid", "add", "ore", "reroll", "salvage"]);
     expect((restore(snapshot(world), field(), PROGRAMS, {}).actors[0] as Actor).banked).toEqual(
       emptyBanked(),
     );
@@ -1173,14 +1173,14 @@ describe("a bank as it is saved", () => {
     // One place at a time: each is written only while it holds something.
     const { world: w, me: one } = aboardWorld();
     place(w, one, blade(5), []);
-    expect(Object.keys(JSON.parse(snapshot(w)).state.actors[0].banked)).toEqual([
-      "salvage",
+    expect(Object.keys(JSON.parse(snapshot(w)).state.actors[0].banked).sort()).toEqual([
+      "acid",
+      "add",
+      "next",
       "ore",
       "reroll",
-      "add",
-      "acid",
+      "salvage",
       "stash",
-      "next",
     ]);
     one.banked.stash[0] = null;
     expect(Object.keys(JSON.parse(snapshot(w)).state.actors[0].banked)).toContain("next");

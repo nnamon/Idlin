@@ -110,6 +110,10 @@ describe("crowd-15 started with the mixed kit", () => {
     const a = dressed();
     const b = dressed();
     expect(hashWorld(a)).toBe(hashWorld(b));
+    // The kit rolls on its own generator: the world's two are where a plain start has them.
+    const plain = createCity(1, PROGRAMS);
+    expect(a.rng).toEqual(plain.rng);
+    expect(a.loot).toEqual(plain.loot);
     // The snapshot reader takes the kit's items as it takes items a citizen earned.
     expect(hashWorld(restore(snapshot(a), null, PROGRAMS))).toBe(hashWorld(a));
     const chatA = new Chat({ crowd: CROWD, start: 0 });
@@ -136,6 +140,37 @@ describe("crowd-15 started with the mixed kit", () => {
     const plain = createCity(1, PROGRAMS);
     expect(plain.actors).toHaveLength(0);
     expect(hashWorld(dressed())).not.toBe(hashWorld(plain));
+  });
+
+  it("dresses each name in the same items whatever the crowd's order and whoever is refused", () => {
+    const worn = (world: World): Map<string, unknown> =>
+      new Map(citizens(world).map((a) => [a.name, a.equipped]));
+    const wanted = worn(dressed());
+    const joins = crowdJoins(CROWD);
+    // goofguy, third in the crowd and the file, is refused for a bad account.
+    const refused = joins.map((j) => (j.name === "goofguy" ? { ...j, account: "not an id" } : j));
+    const without = createCity(1, PROGRAMS);
+    startDressed(without, refused, KITS);
+    expect(citizens(without)).toHaveLength(14);
+    const rest = new Map(wanted);
+    rest.delete("goofguy");
+    expect(worn(without)).toEqual(rest);
+    const reversed = createCity(1, PROGRAMS);
+    startDressed(reversed, [...joins].reverse(), KITS);
+    expect(worn(reversed)).toEqual(wanted);
+  });
+
+  it("reads numbers in a kit file only as plain digits", () => {
+    const bad = (text: string) => () => parseKits(text);
+    expect(bad("seed 0x10\njoshyboy88 6 - blade")).toThrow("line 1: seed needs one whole number");
+    expect(bad("seed 1e1\njoshyboy88 6 - blade")).toThrow("line 1: seed needs one whole number");
+    expect(bad("seed 1\njoshyboy88 0x10 - blade")).toThrow("line 2: Arms must be");
+    expect(bad("seed 1\njoshyboy88 1e1 - blade")).toThrow("line 2: Arms must be");
+    expect(bad("seed 1\njoshyboy88 +6 - blade")).toThrow("line 2: Arms must be");
+    expect(bad("seed 1\njoshyboy88 6 - blade:0x8:magic")).toThrow('line 2: "0x8:magic" is not');
+    expect(bad("seed 1\njoshyboy88 20 1e1:magic blade")).toThrow('line 2: "1e1:magic" is not');
+    expect(bad("seed 1\njoshyboy88 20 8.0:magic blade")).toThrow('line 2: "8.0:magic" is not');
+    expect(parseKits("seed 010\njoshyboy88 06 08:magic blade").seed).toBe(10);
   });
 
   it("refuses a kit it cannot honour", () => {
