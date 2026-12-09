@@ -5,7 +5,7 @@
 // shipped program going home ahead of it.
 import { readFileSync } from "node:fs";
 import { afterAll, describe, expect, it } from "vitest";
-import { walkable } from "./atlas.ts";
+import { linked, walkable } from "./atlas.ts";
 import { wayTo } from "./brain.ts";
 import { MARCH, MARCH_TICKS, SIGHTING, siegeAt } from "./cycle.ts";
 import {
@@ -20,6 +20,10 @@ import {
   hordeDistance,
   NEVER,
   NO_HORDE,
+  nearerHome,
+  PRESS,
+  passesBy,
+  wayOut,
 } from "./front.ts";
 import { putAt, setPath } from "./grid.ts";
 import {
@@ -42,11 +46,13 @@ import {
   ADVENTURER,
   aboard,
   hashWorld,
+  homeOf,
   kindOf,
   mending,
   restore,
   snapshot,
   step,
+  stepTicks,
   type World,
 } from "./world.ts";
 
@@ -476,6 +482,142 @@ describe("pressed citizens", () => {
     expect({ x: citizen.x, y: citizen.y }).toEqual(exit);
   });
 
+  it("leaves the black by the shortest way out when no tile beside it is one, whatever its walk is for", () => {
+    const world = cityAt(5, SIGHTING);
+    const on = landingOf(world);
+    const clock = blackClock(world);
+    if (!on || !clock) throw new Error("not on a landing");
+    const { atlas } = world;
+    const citizen = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
+    const pace = stepTicks(world, citizen);
+    const monster = (x: number, y: number): boolean =>
+      world.actors.some((a) => a.kind !== ADVENTURER && a.hp > 0 && a.x === x && a.y === y);
+    // The fewest steps from (x, y) to a way out (front.ts, `wayOut`), stepping on no monster.
+    const stepsOut = (x: number, y: number): number => {
+      const seen = new Set([`${x},${y}`]);
+      let ring = [{ x, y }];
+      for (let n = 1; ring.length > 0 && n <= 40; n++) {
+        const next: Point[] = [];
+        for (const p of ring)
+          for (const [dx, dy] of NEIGHBOURS) {
+            const q = { x: p.x + dx, y: p.y + dy };
+            const key = `${q.x},${q.y}`;
+            if (seen.has(key) || !linked(atlas, p.x, p.y, q.x, q.y) || monster(q.x, q.y)) continue;
+            if (wayOut(world, clock, q.x, q.y, world.tick + n * pace, pace)) return n;
+            seen.add(key);
+            next.push(q);
+          }
+        ring = next;
+      }
+      return -1;
+    };
+    const { taken, width } = frontOf(on.landing, MARCH);
+    const home = homeOf(world);
+    let checked = 0;
+    for (let i = 0; i < taken.length && checked < 40; i += 7) {
+      if (taken[i] !== SIGHTING) continue;
+      const x = (i % width) - on.ox;
+      const y = Math.floor(i / width) - on.oy;
+      if (!walkable(atlas, x, y) || world.actors.some((a) => a.x === x && a.y === y)) continue;
+      putAt(world, citizen, x, y);
+      Object.assign(citizen, { path: [], moveTicksLeft: 0 });
+      const k = stepsOut(x, y);
+      // Next to an open exit the walk takes it (`keepsOff`).
+      if (k < 2) continue;
+      const at = wayTo(world, citizen, home)[k - 1];
+      expect(
+        at !== undefined && wayOut(world, clock, at.x, at.y, world.tick + k * pace, pace),
+        `from (${x}, ${y}), ${k} steps`,
+      ).toBe(true);
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(5);
+  });
+
+  it("from the sighting, passes beside monsters on a step nearer home, and not on one further away", () => {
+    const before = cityAt(6, SIGHTING - 1);
+    const after = cityAt(6, SIGHTING);
+    const { atlas } = after;
+    const home = homeOf(after);
+    // Steps from home by the walk, out to 40.
+    const fromHome = new Map([[`${home.x},${home.y}`, 0]]);
+    const out: Point[] = [];
+    let ring = [home];
+    for (let n = 1; n <= 40; n++) {
+      const next: Point[] = [];
+      for (const p of ring)
+        for (const [dx, dy] of NEIGHBOURS) {
+          const q = { x: p.x + dx, y: p.y + dy };
+          if (fromHome.has(`${q.x},${q.y}`) || !linked(atlas, p.x, p.y, q.x, q.y)) continue;
+          fromHome.set(`${q.x},${q.y}`, n);
+          next.push(q);
+          if (n === 30 && !aboard(atlas, q.x, q.y)) out.push(q);
+        }
+      ring = next;
+    }
+    const steps = (p: Point): number => fromHome.get(`${p.x},${p.y}`) ?? -1;
+    let checked = 0;
+    for (const p of out) {
+      if (hordeDistance(after, p) < PRESS) continue;
+      const around = NEIGHBOURS.map(([dx, dy]) => ({ x: p.x + dx, y: p.y + dy })).filter((q) =>
+        linked(atlas, p.x, p.y, q.x, q.y),
+      );
+      const nearer = around.find((q) => steps(q) === 29);
+      const further = around.find((q) => steps(q) === 31);
+      if (!nearer || !further) continue;
+      expect(passesBy(before, p, nearer), `(${p.x}, ${p.y}) before the sighting`).toBe(false);
+      expect(passesBy(after, p, nearer), `(${p.x}, ${p.y}) to (${nearer.x}, ${nearer.y})`).toBe(
+        true,
+      );
+      expect(passesBy(after, p, further), `(${p.x}, ${p.y}) to (${further.x}, ${further.y})`).toBe(
+        false,
+      );
+      checked++;
+    }
+    expect(checked).toBeGreaterThan(5);
+  });
+
+  it("at the sighting, a Deckhand walking out decides again, and one walking home walks on", () => {
+    const world = cityAt(7, SIGHTING - 1);
+    const [out, back] = world.actors.filter((a) => a.kind === ADVENTURER && !mending(a)) as [
+      Actor,
+      Actor,
+    ];
+    const home = homeOf(world);
+    // Ground the black takes late in the march, near the strip, and a tile further out.
+    const ground: Point[] = [];
+    const on = landingOf(world);
+    if (!on) throw new Error("not on a landing");
+    const { taken, width } = frontOf(on.landing, MARCH);
+    for (let i = 0; i < taken.length; i++) {
+      const t = taken[i] as number;
+      if (t === NEVER || t < MARCH + MARCH_TICKS / 2) continue;
+      const x = (i % width) - on.ox;
+      const y = Math.floor(i / width) - on.oy;
+      if (walkable(world.atlas, x, y) && !world.actors.some((a) => a.x === x && a.y === y))
+        ground.push({ x, y });
+    }
+    const [from, beside] = ground as [Point, Point];
+    putAt(world, out, from.x, from.y);
+    putAt(world, back, beside.x, beside.y);
+    const far = tileTakenAt(world, (t) => t >= MARCH && t < MARCH + MARCH_TICKS / 4);
+    for (const [citizen, to] of [
+      [out, far],
+      [back, home],
+    ] as const) {
+      Object.assign(citizen, { moveTicksLeft: 0, wait: 0, blocked: 0, heard: world.tick });
+      setPath(world, citizen, wayTo(world, citizen, to));
+    }
+    const outEnd = out.path.at(-1) as Point;
+    const homeEnd = back.path.at(-1) as Point;
+    expect(out.path.length).toBeGreaterThan(10);
+    expect(nearerHome(world, out, outEnd)).toBe(false);
+    expect(aboard(world.atlas, homeEnd.x, homeEnd.y)).toBe(true);
+    step(world);
+    expect(out.path.at(-1)).not.toEqual(outEnd);
+    expect(back.path.at(-1)).toEqual(homeEnd);
+  });
+
   it(
     "brings Minnow_Max out without retracing the retreat on city 2 large, seed 53",
     () => {
@@ -531,32 +673,40 @@ describe("home ahead of the front", () => {
       )
     : [[1, "medium", 15, [1]]];
   const missed: string[] = [];
+  let citizens = 0;
   afterAll(() => {
-    // Eight landings miss, all at 150 (#669 has the list): city 1 medium
-    // seeds 25 and 31, city 1 large 20, city 2 small 63 and 69, city 2 medium
-    // 70, city 2 large 17 and 53. Keep that ceiling while they are fixed,
-    // without requiring particular seeds to miss.
+    // No landing misses (#669 traced and fixed the last eight). A ceiling
+    // here counts the citizens as well as the landings, so that one landing
+    // going from one citizen missing to ten fails it.
     if (LONG && missed.length > 0) console.info(missed.join("\n"));
-    expect(missed.length, missed.join("\n")).toBeLessThanOrEqual(LONG ? 8 : 0);
+    expect({ landings: missed.length, citizens }, missed.join("\n")).toEqual({
+      landings: 0,
+      citizens: 0,
+    });
   });
   for (const [city, size, crowd, seeds] of sets)
-    it(`present citizens on untouched settings are inside 30 s before the front and lose no life to the black, and away ones are aboard: city ${city} ${size}, ${crowd}, ${seeds.length} landings`, () => {
-      for (const seed of seeds) {
-        const { outLate, blackLoss, awayOnBlack, awayOut } = homeAhead(
-          frontCrowd(seed, city, size, crowd),
-        );
-        const misses: string[] = [];
-        for (const [what, names] of [
-          ["out late", outLate],
-          ["on the black", blackLoss],
-          ["away on the black", awayOnBlack],
-          ["away and out", awayOut],
-        ] as const)
-          if (names.length > 0) misses.push(`${what}: ${names.join(", ")}`);
-        if (misses.length > 0)
-          missed.push(
-            `city ${city} ${size}, ${crowd} citizens, seed ${seed}: ${misses.join("; ")}`,
+    it(
+      `present citizens on untouched settings are inside 30 s before the front and lose no life to the black, and away ones are aboard: city ${city} ${size}, ${crowd}, ${seeds.length} landings`,
+      () => {
+        for (const seed of seeds) {
+          const { outLate, blackLoss, awayOnBlack, awayOut } = homeAhead(
+            frontCrowd(seed, city, size, crowd),
           );
-      }
-    }, 300_000);
+          const misses: string[] = [];
+          for (const [what, names] of [
+            ["out late", outLate],
+            ["on the black", blackLoss],
+            ["away on the black", awayOnBlack],
+            ["away and out", awayOut],
+          ] as const)
+            if (names.length > 0) misses.push(`${what}: ${names.join(", ")}`);
+          if (misses.length > 0)
+            missed.push(
+              `city ${city} ${size}, ${crowd} citizens, seed ${seed}: ${misses.join("; ")}`,
+            );
+          citizens += new Set([...outLate, ...blackLoss, ...awayOnBlack, ...awayOut]).size;
+        }
+      },
+      crowd === 150 ? 600_000 : 300_000,
+    );
 });

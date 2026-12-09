@@ -607,6 +607,45 @@ describe("Deckhand's walk to far work (#738)", () => {
   });
 });
 
+describe("Deckhand's walk to a near pack (#669)", () => {
+  it("leaves a pack within 12 steps alone when its margin has no time to walk there and back", () => {
+    // A tile 10 to 12 steps from the nearest monster of one pack of its
+    // range: within "a pack here", out of any weapon's reach.
+    const base = landing();
+    let found: { pack: number; at: Point } | undefined;
+    for (const [pack, members] of ofRange(base.world, base.me)) {
+      for (const m of members)
+        for (let dy = -12; dy <= 12 && !found; dy++)
+          for (let dx = -12; dx <= 12 && !found; dx++) {
+            const at = { x: m.x + dx, y: m.y + dy };
+            const d = nearest(members, at);
+            if (d < 10 || d > 12 || !walkable(base.world.atlas, at.x, at.y)) continue;
+            if (aboard(base.world.atlas, at.x, at.y) || tooClose(base.world, base.me, at.x, at.y))
+              continue;
+            if (wayTicks(base.world, base.me, at) >= NO_WAY) continue;
+            found = { pack, at };
+          }
+      if (found) break;
+    }
+    if (!found) throw new Error("no tile near a pack");
+    const { pack, at } = found;
+    const decide = (margin: (eta: number, home: number) => number): string => {
+      const { world, me } = landing();
+      keepOnly(world, [pack]);
+      me.wait = 100_000;
+      while (liftEta(world) >= NOT_SIGHTED) step(world);
+      standAt(world, me, at);
+      expect(packNear(world, me, -9)).toBeDefined();
+      const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
+      me.params[index] = margin(liftEta(world) - 1, wayHome(world, me));
+      return decisions(world, me, run(world, 1))[0]?.rule ?? "";
+    };
+    expect(decide(() => 0)).toBe("a pack here");
+    // Not yet time to go home, but no time for the walk there and back.
+    expect(decide((eta, home) => Math.floor((eta - home - 1) / 10))).not.toBe("a pack here");
+  });
+});
+
 describe("flags as the city sets down (docs/chat.md, section 3.2)", () => {
   it("a flag on a tile or at home comes down at legs-plant, and one on a citizen stays", () => {
     const world = createCity(1, shippedPrograms(), {});

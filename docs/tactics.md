@@ -432,9 +432,14 @@ rests there for fifteen seconds (see Monsters, below).
 From the sighting the horde's black changes how a citizen walks
 (docs/slice.md, section 1). Its walk keeps off ground the black will hold
 by the time it gets there. A caught citizen steps onto open ground when it
-can, and can cross held ground to get out of a dead end. Within 9
+can, and can cross held ground to get out of a dead end. With no open
+tile beside it, it walks the shortest way to the nearest tile it can still
+get home from in time, whatever its walk was for. Within 9
 steps of the black (`horde_distance < 9`) a citizen passes beside monsters
-on its way, though its walk still ends off them. The citizen reconsiders at
+on its way, though its walk still ends off them. From the sighting it also
+passes beside them on any step that takes it nearer home, so a walk home
+to the deck is not turned back by a monster beside the way, and a citizen
+left beside an enemy does not step back further from home. The citizen reconsiders at
 each step. If the new walk would turn back onto the tile it just left, it
 keeps its onward route while the steps stay open. If the short walk falls
 short on the way home, it can take a longer detour before the way closes.
@@ -486,7 +491,9 @@ can. In each stance,
 it turns back to the hold when `lift_eta < margin * 10 + way_home` or when
 the horde's black is within 9 steps (`horde_distance < 9`), and from the
 sighting (`lift_eta < 9999`) one whose chatter is away (`heard >= 12000`,
-20 minutes) heads home one step at a time and stays aboard. During the
+20 minutes) heads home one step at a time and stays aboard. A present one
+on a walk that does not end nearer home drops it at the sighting and
+decides again, now that `lift_eta` counts. During the
 siege and the first 25 seconds after the break, `ramp_phase` is 1. A
 Deckhand on `!guard` uses `guard_ramp` to take a place at the ramp's foot
 and strike enemies in reach. The first five guards take the row across the
@@ -522,9 +529,9 @@ home it strikes nothing unless a walk home got nowhere (`stalled` above 0)
 with a monster in reach: then the monster is in the way, and it strikes it
 ("cut a way home"), so a pack that bars the way out of a pocket is fought
 through before the lift. Otherwise it goes for a pack of its range within 12
-tiles, then for a farther pack or a den only while its margin leaves time to
-walk there and back, since a `walk_to` goes all the way before the program
-decides again. It counts the walk round walls and water (`way_pack` and
+tiles, then for a farther pack or a den, each only while its margin leaves
+time to walk there and back, since a `walk_to` goes all the way before the
+program decides again and 12 tiles can be a long walk round water. It counts the walk round walls and water (`way_pack` and
 `way_den`), twice, on top of `way_home`. It steps out of a blow coming, but
 not out of a third in a row with no blow of its own between them while a
 monster is in reach: then it stands and strikes, so a pack whose monsters
@@ -543,7 +550,8 @@ ahead of the work by a flag on a tile, which has no room for its drops; the
 walk ends on the ramp, where the bag is banked, and it goes out again, back
 to its flag if it has one, where the 100 ticks start again.
 On `fight` it works a pile, seam or unguarded chest within 12 tiles before
-going to a farther pack. Within 6 tiles of a den it is waiting for, it stands.
+going to a farther pack, again only while its margin leaves time
+(`way_node`). Within 6 tiles of a den it is waiting for, it stands.
 With no pack or den to go to, it tries farther work, again only while its
 margin leaves time to walk there and back (`way_node`). With nothing left it
 walks home and stands at the rail (`man`), then goes out again when there is
@@ -749,7 +757,8 @@ a monster and does not end on one; sent to a monster's own tile with
 on a tile its blow reaches the monster from. A monster closes to two tiles
 out along the grid, or to the tile beside a citizen on the strip where
 that tile is on the strip too. Anyone left beside an enemy, by knockback or by an enemy
-that came on, steps back first, before its program decides. On the strip
+that came on, steps back first, before its program decides, unless it is a
+citizen and the step back would take it further from home after the sighting. On the strip
 and the deck bodies stand side by side as before.
 
 A citizen down on a landing stays on the tile where it fell. `revive`

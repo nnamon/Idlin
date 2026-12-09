@@ -17,12 +17,14 @@
 // covers. What the black does to the world (the monsters, drops and dens it
 // takes, the life it costs) is ordinary state.
 
+import { tileAt } from "./atlas.ts";
 import { LIFT_TICKS, MARCH, MARCH_TICKS, SIGHTING } from "./cycle.ts";
+import { fieldTo, stepsTo } from "./field.ts";
 import { type CitySize, type Landing, RIM, STRIP } from "./landing.ts";
 import { plateGround } from "./laying.ts";
 import { NEIGHBOURS, type Point, TERRAINS } from "./map.ts";
 import { landingOf } from "./packs.ts";
-import { ADVENTURER, kindOf, mending, type World } from "./world.ts";
+import { ADVENTURER, homeOf, kindOf, mending, type World } from "./world.ts";
 
 /** How deep the black gathers along the rim by the march: G, by city (docs/slice.md, section 1). */
 export const GATHER: Readonly<Record<CitySize, number>> = Object.freeze({ 1: 6, 2: 7 });
@@ -413,6 +415,45 @@ export const PRESS = 9;
  * cannot pin it against the black, and gets home past them.
  */
 export const pressed = (world: World, p: Point): boolean => hordeDistance(world, p) < PRESS;
+
+/**
+ * Whether tile (x, y) is a way out for a citizen the black holds, getting
+ * there by tick `by` at `pace`: the black does not hold it then, and its way
+ * home is still open from there (`cutOff`). A pocket the black has cut off is
+ * no way out, though the black has not reached it yet.
+ */
+export function wayOut(
+  world: World,
+  black: (x: number, y: number) => number,
+  x: number,
+  y: number,
+  by: number,
+  pace: number,
+): boolean {
+  if (black(x, y) <= by) return false;
+  const cut = cutOff(world, { x, y }, pace);
+  return cut === null || cut >= by;
+}
+
+/**
+ * Whether a citizen at `p` passes beside monsters on its step to `next`:
+ * pressed by the black, or, from the sighting, stepping nearer home by the
+ * walk. Standing off them, a citizen on its way home meets packs across its
+ * way that it can neither pass nor kill in time while the black is still
+ * more than PRESS steps off.
+ */
+export function passesBy(world: World, p: Point, next: Point): boolean {
+  return pressed(world, p) || (onFront(world) !== null && nearerHome(world, p, next));
+}
+
+/** Whether `next` is nearer home than `p` by the walk. */
+export function nearerHome(world: World, p: Point, next: Point): boolean {
+  const { atlas } = world;
+  const home = homeOf(world);
+  const field = fieldTo(world, tileAt(atlas, home.x, home.y));
+  const there = stepsTo(world, field, tileAt(atlas, next.x, next.y));
+  return there >= 0 && there < stepsTo(world, field, tileAt(atlas, p.x, p.y));
+}
 
 /**
  * A citizen on open ground keeps off tiles the black will hold when the

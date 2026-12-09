@@ -7,7 +7,15 @@ import { PER_TILE } from "./deck.ts";
 import { aidRadius, aidTiles, canKneel, NO_DOWN, nearestDown, startAid } from "./downs.ts";
 import type { Drop } from "./drops.ts";
 import { type Field, fieldTo, nthTile, partOf, stepsTo, workOf } from "./field.ts";
-import { blackClock, cutOff, hordeDistance, keepsOff, pressed } from "./front.ts";
+import {
+  blackClock,
+  cutOff,
+  hordeDistance,
+  keepsOff,
+  nearerHome,
+  pressed,
+  wayOut,
+} from "./front.ts";
 import {
   atFire,
   COOK_TICKS,
@@ -108,9 +116,16 @@ export function think(world: World, actor: Actor, events: WorldEvent[]): void {
   // that moves, and the other two stay.
   if (settle(world, actor)) return;
   // Put beside a monster out on the landing, by a knock or one that came on,
-  // it steps back to two steps off before it does anything else.
+  // it steps back to two steps off before it does anything else. From the
+  // sighting a citizen does not step back further from home: it is likely
+  // passing the monster on its way there (front.ts, `passesBy`), and would
+  // step past and back again.
   const back = wayOff(world, actor);
-  if (back.length > 0) {
+  const first = back[0];
+  if (
+    first &&
+    !(actor.kind === ADVENTURER && blackClock(world) !== null && nearerHome(world, first, actor))
+  ) {
     setPath(world, actor, back);
     return;
   }
@@ -807,15 +822,19 @@ export function wayTo(
   const others = (tile: number): number => (standing[tile] as number) - (tile === start ? 1 : 0);
   // Standing off: out on a landing a citizen steps onto no tile beside a
   // monster (`tooClose`), so its way goes round them two steps off. One the
-  // horde's black presses (front.ts, `pressed`) passes beside them, though
-  // its walk still ends off them.
+  // horde's black presses, or one walking home to the deck from the sighting
+  // (front.ts, `passesBy`), passes beside them, though its walk still ends
+  // off them.
   const citizen = actor.kind === ADVENTURER;
   const near = (tile: number): boolean => {
     if (!citizen) return false;
     const at = pointOf(atlas, tile);
     return tooClose(world, actor, at.x, at.y);
   };
-  const passes = citizen && pressed(world, actor);
+  const passes =
+    citizen &&
+    (pressed(world, actor) ||
+      (blackClock(world) !== null && atlas.floor[tileAt(atlas, to.x, to.y)] === 1));
   // Someone on the tile gets in this actor's way (see `blocks`): anyone, for a
   // monster; a monster, for a resident, and a monster beside it out there. A
   // citizen's way keeps off ground the horde's black will hold by the time it
@@ -825,7 +844,8 @@ export function wayTo(
   const black = citizen ? blackClock(world) : null;
   const caught = black !== null && black(actor.x, actor.y) <= world.tick;
   // A caught citizen can cross held ground, but steps out as soon as
-  // there is an open exit. Later steps are checked again as it walks.
+  // there is an open exit (front.ts, `wayOut`). Later steps are checked
+  // again as it walks.
   const openExit =
     caught &&
     NEIGHBOURS.some(([dx, dy], d) => {
@@ -833,9 +853,16 @@ export function wayTo(
       return (
         next >= 0 &&
         !(monsters[next] as number) &&
-        black(actor.x + dx, actor.y + dy) > world.tick + pace
+        wayOut(world, black, actor.x + dx, actor.y + dy, world.tick + pace, pace)
       );
     });
+  // With no open exit beside it, it first takes the shortest way off the
+  // black, whatever the walk was for, and decides again there. Its shortest
+  // way to the goal can run along the black for longer than BLACK_GRACE.
+  if (black !== null && caught && !openExit) {
+    const off = wayOffBlack(world, actor, black, pace, monsters);
+    if (off.length > 0) return step ? off.slice(0, 1) : off;
+  }
   const raiding = isBoarder(actor);
   const deckFight = citizen && world.raid?.end === 0;
   const blockedRamp = cannotBoard(world, actor);
@@ -998,6 +1025,45 @@ export function wayTo(
   }
   if (!step || way.length === 0) return way;
   return way.slice(0, stepsOf(world, field, way, rung));
+}
+
+/**
+ * The shortest way for a citizen the black holds to a way out of it
+ * (front.ts, `wayOut`), stepping on no monster, or [] if there is none.
+ */
+function wayOffBlack(
+  world: World,
+  actor: Actor,
+  black: (x: number, y: number) => number,
+  pace: number,
+  monsters: ArrayLike<number>,
+): Point[] {
+  const { atlas } = world;
+  const start = tileAt(atlas, actor.x, actor.y);
+  const cameFrom = new Map<number, number>([[start, start]]);
+  const steps = new Map<number, number>([[start, 0]]);
+  const queue: Point[] = [{ x: actor.x, y: actor.y }];
+  for (let head = 0; head < queue.length; head++) {
+    const at = queue[head] as Point;
+    const tile = tileAt(atlas, at.x, at.y);
+    const n = steps.get(tile) as number;
+    if (tile !== start && wayOut(world, black, at.x, at.y, world.tick + n * pace, pace)) {
+      const path: Point[] = [];
+      for (let k = tile; k !== start; k = cameFrom.get(k) as number) path.push(pointOf(atlas, k));
+      return path.reverse();
+    }
+    for (const [dx, dy] of NEIGHBOURS) {
+      const x = at.x + dx;
+      const y = at.y + dy;
+      if (!canStep(world, actor, at.x, at.y, x, y)) continue;
+      const index = tileAt(atlas, x, y);
+      if (cameFrom.has(index) || (monsters[index] as number) > 0) continue;
+      cameFrom.set(index, tile);
+      steps.set(index, n + 1);
+      queue.push({ x, y });
+    }
+  }
+  return [];
 }
 
 /**

@@ -36,6 +36,7 @@ import {
   landingGround,
   rampTiles,
 } from "./deck.ts";
+import { blackClock, hordeDistance, PRESS } from "./front.ts";
 import { BIOMES, SIZE_CLASSES, type SizeClass } from "./landing.ts";
 import { AROUND } from "./laying.ts";
 import { NEIGHBOURS, type Point, placeConstants } from "./map.ts";
@@ -889,8 +890,16 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // On seed 4 stationary monsters fill the three open tiles around the
-  // citizen as it turns back. It cuts through, or the front gets there first.
+  // On seed 4, as the citizen turns back with no monster within 5 tiles and
+  // the black more than 9 away, stationary monsters fill the open tiles
+  // around it two deep. One ring would not hold it: from the sighting a
+  // citizen walking home passes beside monsters, and they step back off it.
+  // It cuts through, or waits until the black takes the ground under them
+  // and walks home across the black.
+  const TWO_DEEP: [number, number][] = [];
+  for (let dy = -2; dy <= 2; dy++)
+    for (let dx = -2; dx <= 2; dx++)
+      if (Math.max(Math.abs(dx), Math.abs(dy)) === 2) TWO_DEEP.push([dx, dy]);
   const DECKHAND = botSources().deckhand as string;
   const CUT =
     /when [^"]*stalled > 0[^"]*"cut a way home" ->\n {2}[^\n]*attack\(threat_x, threat_y\)\n/;
@@ -914,6 +923,7 @@ describe("the walk home at the default margin", () => {
     let posts = 0;
     let cuts = 0;
     let downs = 0;
+    let onBlack = false;
     const winched: boolean[] = [];
     // Through the landing and lift-off, to two ticks into the next cycle.
     let lifted = -1;
@@ -924,14 +934,21 @@ describe("the walk home at the default margin", () => {
         if (e.type === "down" && e.actor === me.id && walled >= 0) downs++;
         if (e.type !== "decide" || e.actor !== me.id) continue;
         if (e.rule === cut) cuts++;
-        if (e.rule !== back || walled >= 0) continue;
+        if (e.rule !== back || walled >= 0 || hordeDistance(world, me) < PRESS) continue;
+        const near = world.actors.some(
+          (a) =>
+            a.kind !== ADVENTURER &&
+            a.hp > 0 &&
+            Math.max(Math.abs(a.x - me.x), Math.abs(a.y - me.y)) <= 5,
+        );
+        if (near) continue;
         walled = world.tick;
         onGround =
           me.moveTicksLeft === 0 && world.atlas.floor[tileAt(world.atlas, me.x, me.y)] !== 1;
         const before = world.actors.length;
         step(
           world,
-          AROUND.map(([dx, dy], i) => ({
+          [...AROUND, ...TWO_DEEP].map(([dx, dy], i) => ({
             type: "spawn" as const,
             name: `Post${i}`,
             program: "still",
@@ -942,28 +959,36 @@ describe("the walk home at the default margin", () => {
         );
         posts = world.actors.length - before;
       }
+      const black = walled >= 0 && lifted < 0 ? blackClock(world) : null;
+      if (black && black(me.x, me.y) <= world.tick) onBlack = true;
     }
     return {
       walled,
       onGround,
       posts,
       cut: cuts > 0,
+      onBlack,
       downs,
       stripped: winched.filter(Boolean).length,
     };
   };
 
-  it("gets a citizen whose way home monsters bar aboard before lift-off, by cutting through", () => {
+  it("gets a citizen whose way home monsters bar aboard before lift-off by cutting through, off the black", () => {
     expect(DECKHAND).toMatch(CUT);
     const withCut = walledIn(DECKHAND);
-    expect(withCut).toMatchObject({ onGround: true, cut: true, downs: 0, stripped: 0 });
-    expect(withCut.posts).toBeGreaterThan(0);
-    // Both runs reach the same trap; the number of posts depends on which neighbours are open.
+    expect(withCut).toMatchObject({
+      onGround: true,
+      cut: true,
+      onBlack: false,
+      downs: 0,
+      stripped: 0,
+    });
+    expect(withCut.posts).toBeGreaterThan(8);
+    // Both runs reach the same trap; the number of posts depends on which tiles are open.
     expect(walledIn(DECKHAND.replace(CUT, ""))).toEqual({
       ...withCut,
       cut: false,
-      downs: 1,
-      stripped: 0,
+      onBlack: true,
     });
   });
 });

@@ -160,10 +160,12 @@ when stance == gather and node_distance(dig) == 0 as "dig" -> work
 when stance == gather and node_distance(dig) < 9999 and stalled < 2 and
   lift_eta > margin * 10 + way_home + 2 * way_node(dig) as "to a seam or pile" ->
   walk_to(node_x(dig), node_y(dig))
-when stance == fight and pack_distance(-9) <= 12 as "a pack here" ->
+when stance == fight and pack_distance(-9) <= 12 and
+  lift_eta > margin * 10 + way_home + 2 * way_pack(-9) as "a pack here" ->
   walk_to(pack_x(-9), pack_y(-9))
 when stance != gather and node_distance(take) == 0 as "work" -> work
-when stance != gather and node_distance(take) <= 12 and stalled < 2 as "what is here" ->
+when stance != gather and node_distance(take) <= 12 and stalled < 2 and
+  lift_eta > margin * 10 + way_home + 2 * way_node(take) as "what is here" ->
   walk_to(node_x(take), node_y(take))
 when stance == fight and pack_distance(-9) < 9999 and
   lift_eta > margin * 10 + way_home + 2 * way_pack(-9) as "to a pack" ->

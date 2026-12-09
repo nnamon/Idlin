@@ -89,7 +89,16 @@ import {
   readDrops,
   shareLoot,
 } from "./drops.ts";
-import { blackAt, blackClock, keepsOff, pressed, runFront } from "./front.ts";
+import {
+  blackAt,
+  blackClock,
+  keepsOff,
+  nearerHome,
+  passesBy,
+  pressed,
+  runFront,
+  wayOut,
+} from "./front.ts";
 import { fullNodes, type NodeState, regrowNodes } from "./gather.ts";
 import {
   addMark,
@@ -2294,18 +2303,18 @@ function runCycle(world: World, events: WorldEvent[], emptyPool: boolean): void 
     delete cycle.rampDeparture;
     for (const actor of world.actors) {
       delete actor.rampWaitSince;
-      if (
-        actor.kind !== ADVENTURER ||
-        actor.program !== "deckhand" ||
-        tick - actor.heard < 12_000 ||
-        mending(actor)
-      )
-        continue;
-      // Let an away Deckhand choose a way home as soon as its current step or blow ends.
+      if (actor.kind !== ADVENTURER || actor.program !== "deckhand" || mending(actor)) continue;
+      // An away Deckhand chooses a way home as soon as its current step or
+      // blow ends. One whose chatter is here and that is walking out decides
+      // again then too, now that `lift_eta` counts: a walk_to chosen before
+      // the sighting can run far out, and does not decide again until it ends.
+      const away = tick - actor.heard >= AWAY_TICKS;
+      const end = actor.path[actor.path.length - 1];
+      if (!away && (!end || nearerHome(world, actor, end))) continue;
       setPath(world, actor, []);
       actor.blocked = 0;
       actor.wait = 0;
-      actor.work = null;
+      if (away) actor.work = null;
     }
   }
   const siege = siegeAt(cycle);
@@ -3046,8 +3055,18 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     else if (actor.pack > 0) packThink(world, actor, events);
     else if (isBoarder(actor)) boarderThink(world, actor, events);
     else think(world, actor, events);
+    // Not when the onward route steps onto the black: at the sighting that is
+    // often a walk out to a pack, further into the rim it just took.
     const turn = actor.path[0];
-    if (retreat && previous && turn?.x === previous.x && turn.y === previous.y)
+    const onward = retreat?.[0];
+    const black = onward ? blackClock(world) : null;
+    if (
+      retreat &&
+      previous &&
+      turn?.x === previous.x &&
+      turn.y === previous.y &&
+      !(onward && black && black(onward.x, onward.y) <= world.tick + stepTicks(world, actor))
+    )
       setPath(world, actor, retreat);
     return;
   }
@@ -3066,11 +3085,12 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   // (front.ts, `pressed`) and it passes by. Its walk ends where it stands, two
   // steps off or more, and it decides again at once, as at the end of any
   // walk, so one stopped where two others stand makes for room this tick.
+  // From the sighting a citizen walking home passes by too.
   const black = actor.kind === ADVENTURER ? blackClock(world) : null;
   if (
     tooClose(world, actor, next.x, next.y) &&
     !tooClose(world, actor, actor.x, actor.y) &&
-    !(black && pressed(world, actor))
+    !(black && passesBy(world, actor, next))
   ) {
     setPath(world, actor, []);
     actor.blocked = 0;
@@ -3090,7 +3110,7 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
       const y = actor.y + dy;
       return (
         linked(world.atlas, actor.x, actor.y, x, y) &&
-        black(x, y) > by &&
+        wayOut(world, black, x, y, by, stepTicks(world, actor)) &&
         !blockerAt(world, x, y, actor)
       );
     });
