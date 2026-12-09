@@ -1486,8 +1486,10 @@ describe("generateLanding: a den at the landing's level", { timeout: SWEEP_TIMEO
     );
   };
 
-  // The gate takes seeds 1 to 15 of each size, the long run 1 to 100.
-  const DEN_SEEDS = LONG ? 100 : 15;
+  // The gate takes seeds 1 to 3 of each size, the long run 1 to 100. The pinned
+  // dens at 150 cover seeds 1 to 3 in the gate and 1 to 15 in the long run.
+  const DEN_SEEDS = LONG ? 100 : 3;
+  const PIN_SEEDS = LONG ? 15 : 3;
   it(`stands on seeds 1 to ${DEN_SEEDS} of every size at 15 and at 150 awake, and at 150 adds none`, () => {
     let added = 0;
     let added150 = 0;
@@ -1502,7 +1504,7 @@ describe("generateLanding: a den at the landing's level", { timeout: SWEEP_TIMEO
         // At 150 the roster's ten dens more stand one a pocket; the den at
         // the landing's level would be one past them.
         if (many.dens.length > densOf(specOf(key)) + 10) added150++;
-        if (seed > 15) continue;
+        if (seed > PIN_SEEDS) continue;
         for (const d of many.dens) at150.push(d.x, d.y, d.level, d.letter.charCodeAt(0));
         at150.push(-1);
       }
@@ -1516,10 +1518,10 @@ describe("generateLanding: a den at the landing's level", { timeout: SWEEP_TIMEO
     console.log(`den at the landing's level: added on ${added} of ${total} landings at 15`);
     expect(added).toBe(total - DEN_SEEDS);
     expect(added150).toBe(0);
-    // The dens at 150 awake on seeds 1 to 15. Moved by #532: the landings are
-    // four to five times larger and have a fifth of the dens a tile. A change
-    // meant to move the dens at 150 re-pins it.
-    expect(hashInts(at150)).toBe("16eaa31b7d2db79a");
+    // The dens at 150 awake on seeds 1 to 3 (gate) or 1 to 15 (long). Moved by
+    // #532: the landings are four to five times larger and have a fifth of the
+    // dens a tile. A change meant to move the dens at 150 re-pins both.
+    expect(hashInts(at150)).toBe(LONG ? "16eaa31b7d2db79a" : "f07f7724152a251d");
   });
 });
 
