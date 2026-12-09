@@ -11,6 +11,17 @@ character and carries the chatter's username. Most of what is on screen today
 was drawn before this page existed and does not meet it. Section 13 says what
 does and what does not.
 
+The viewer is being redrawn as a painted cutaway in one cabinet projection
+([decision 0063](decisions/0063-painted-oblique-cutaway.md)), and its
+palette, light and city were picked on #834. Sections 1 and 3 but for the
+horde, section 4's Freedom, The projection and Depth and cover, the
+citizen's heights in section 5's Sizes, section 7 but for the shield, and
+the colours and shadows in section 8 are written for that look. The horde in section 3, What comes forward in
+section 4, the shield in section 7, and the rest of sections 2, 5, 6 and 8
+to 12 still describe the engraved plate that came before it, and are
+rewritten as their pieces go live. Where they disagree with the rewritten
+parts or with decision 0063, the rewritten parts win.
+
 Sizes are in frame pixels at 1920 by 1080. The viewer watches the stream on a
 desktop at that size, and everything here is drawn and lettered to be seen
 there. Every check on this page is made on the 1920 frame. A smaller window
@@ -18,47 +29,32 @@ shows the same frame scaled down, and nothing is sized for one.
 
 ## 1. The look
 
-Idlin is one engraved plate from an expedition's account of a walking city,
-tinted by hand and still being drawn. The paper is cream. Everything on it is
-laid with one pen in sepia ink, then tinted with a few thin washes that meet
-their outlines. The city is the largest and darkest drawing on the plate.
-The citizens are the only things on it filled with strong colour. A
-monster is grey and black, and from the moment it has seen a citizen it is
-ringed in a red that nothing else on the plate uses. When one dies the ink it
-was drawn with spills on the ground and stays there. What is lettered on the
-plate is plain: usernames, numbers, item names and a few labels, in the same
-ink (section 11).
+Idlin is a painted cutaway of a walking city and the country it has stopped
+in, drawn in one parallel cabinet projection on a fixed bearing
+([decision 0063](decisions/0063-painted-oblique-cutaway.md)). Colour is
+flat and saturated, in three tones a material, under one warm light from
+the west that throws a hard cool shadow east from everything that stands
+(section 3). The city is the largest and most detailed thing in every
+frame: a plated hull on heavy legs with its near side cut open to show two
+floors of rooms, houses stacked on its deck, a lantern tower, stacks and
+smoke (section 7).
 
-A landing is a hand-drawn adventure map seen from a little above. The ground
-is in plan. The city stands in the middle of it on splayed legs with its deck
-open to the viewer. Citizens are out in every direction and there is a pack
-round every place worth walking to. Late in the landing the horde's black
-comes in from the rim and piles up against the city's shield (sections 3, 4
-and 7).
+A landing is a map to explore, seen from the south and above. The ground is
+green meadow, sand paths, blue water, grey-lilac rock and wood. The city
+stands inside it. Citizens go out in every direction, each one a full
+figure about 40 px tall in its own dye, and there is a pack round every
+place worth walking to. Monsters are violet. From the sighting the city's
+lights come on, the black comes in from the rim on every side, and by the
+march the lit city is the brightest thing left (sections 3, 4 and 7).
 
-A landing is drawn at two scales. The country (the ground, woods, ridges,
-water and paths) is drawn at the tile's scale, and so is the city.
-Citizens, monsters, the places they fight over and the trees and rocks
-standing on the country are pieces set on that map at the figure's scale.
-A citizen out on a landing is 40 px at every
-size of landing (section 5). Growth is read from the country: as the city
-and its landings grow, the frame holds more of it and the city is smaller
-against it (section 7).
+What is lettered is plain: usernames, numbers, item names and a few labels,
+on cream plates in dark ink (section 11).
 
-Where it comes from, in spirit. None of these is to be copied.
-
-- Engraved atlas and natural-history plates of the seventeenth and eighteenth
-  centuries: ground in plan with towns and trees standing in elevation, and
-  shade built from hatching.
-- The map at the front of an adventure book: places a reader can point at and
-  wants to go and see.
-- Moebius: a clean contour that carries the form, a small number of flat
-  colours, and large quiet areas that make the busy ones read.
-- Tove Jansson's ink drawings: night as solid black masses with a little light
-  cut out of them, and small figures that are clear at any size.
-- The castle in "Howl's Moving Castle": a city as a heap of rooms and chimneys
-  that sways when it walks.
-- Brush calligraphy: a blow as one stroke that starts wet and ends dry.
+A landing is drawn at two scales. The country and the city are drawn at the
+tile's scale, which changes with the camera. Citizens, monsters, places,
+trees and rocks are pieces set on the map at the figure's scale, and a
+citizen out on a landing or aboard the parked city is 40 px at every
+camera (section 5).
 
 ## 2. The pen
 
@@ -226,113 +222,131 @@ live viewer with the wash laid on its points.
 
 ## 3. Palette
 
-A frame is paper, ink, at most three ground washes and one accent, plus the
-citizens' own colours and the monsters' red.
+The palette and light were picked on #834 from four mockups of the live
+landing. The values below are that mockup's and may shift a step when a
+capture needs it. The rules do not.
 
 ### Standing rules
 
-- **Citizens own saturated fills.** A citizen's two colours are the only fills
-  above 45% saturation on the plate, with two exceptions: lamp flame and loot.
-  Terrain washes stay under 35%, monster washes under 20%.
-- **Monsters own black, and one red.** Rank for rank a monster carries more
-  spot black and closer hatching than a citizen. It takes its black as it
-  wakes: one at rest is drawn pale (section 6). The red is `#e0142d`. A
-  monster that is awake and drawn singly has a ring of it round its whole
-  outline, outside its ink contour, and eyes of it. An
-  awake swarm has one ring round its shared outline, and each body in it
-  keeps its red eyes. An alert one has the eyes and no ring. One at rest
-  has neither, so a pack at rest shows its sentinel's eyes and no other
-  red (section 6). The ring is 2 px of red with 1 px of paper inside it,
-  on a swarm as on a single body (section 6). The red is a line
-  and a pair of eyes. It is never a fill, a wash, a halo, a shadow or
-  hatching, and nothing else on the plate is drawn in it. A viewer tells the
-  sides apart by a coloured figure against a grey one ringed in red, before
-  reading any shape. The horde is drawn in its own ink and takes no ring
-  (The horde, below).
-- **The darkest tenth.** Squint at a 1920 frame in greyscale. The darkest
-  shapes should be, in order of area: the city, the horde or the monsters
-  that are awake, then lettering. A den's black mouth may be among them. If
-  a bar, a border, a river, a route line or a pack at rest is among them,
-  the frame is wrong.
-- **Contrast.** A contour against the ground under it: at least 7:1. Lettering
-  that carries information: at least 4.5:1, and never under 3:1 while a
-  palette is changing. A name tag at rest is the one exception: it is set at
-  60% ink (section 11) and holds at least 3:1 on every paper, the sky's cast
-  included. That is 3.75:1 on the day paper, about 3.4:1 on the fen's and
-  4.7:1 on the night paper. A wash never brings ink on it below 7:1.
-- **One accent a phase**, used on less than 2% of the frame. A wash or halo
-  of the accent counts at its strength: a 35% wash over 1,000 px² counts
-  as 350. The shield may take it to 5% during the siege (section 7). The
-  monsters' red is not the phase's accent and is not counted in it.
-- Water is a ground wash like any other. It is never the most saturated or
-  the largest flat colour in a frame, and its banks are at 45% ink.
+- **Three flat tones a material:** shade, base and lit. A face toward the
+  light takes the lit tone and a face turned away takes the shade tone. No
+  gradient runs across a face, and nothing has a soft edge but the three
+  steps of the lit pool (Light by phase, below).
+- **The ground sits in the middle values.** A dark outline and a bright dye
+  both hold on it. Name plates are the lightest flat shapes on the map.
+- **Dyes are the citizens'.** A citizen's dye is carried on its coat,
+  sleeves and legs. The deck and the rooms of the cutaway are warm mid-dark
+  wood so every dye reads against them. Roofs are red, teal and gold only
+  and start above head height.
+- **Violet is the monsters'.** Their hide, the black and the bodies in it
+  are violet. No dye, roof, banner or ground colour is. A monster's eyes
+  and wounds are red (`#e0142d`), and nothing else on the map uses that
+  red.
+- **Contrast.** Lettering on its plate: at least 7:1. A figure's outline
+  against the ground under it: at least 4.5:1.
+- **The thumbnail.** Scale a frame to 640 wide. The citizens out can be
+  counted by dye and plate and the packs by their violet. A palette change
+  that loses either is wrong, whatever it does at full size.
+- Water is never the largest flat colour in a frame.
 
-### The city in transit
+### The ground
 
-Warm wood and lamplight against a cool, pale land going by.
+| Part                         | Colour               |
+| ---------------------------- | -------------------- |
+| open meadow                  | `#93bf55`            |
+| pockets                      | `#9cc65c`, `#89b64e` |
+| ground outside the districts | `#77a646`            |
+| deep grass                   | `#68a344`            |
+| path                         | `#ead39a`            |
+| shore                        | `#f0dca2`            |
+| water, and its edge          | `#2f8fd2`, `#c6ecf7` |
+| wood, dark wood              | `#4e8d3e`, `#3d7836` |
+| ridge top, ridge fall        | `#cbbba2`, `#8a88a2` |
+| den earth                    | `#9a6c48`            |
 
-| Role            | Colour    |
-| --------------- | --------- |
-| paper           | `#f1e6cd` |
-| ink             | `#2f2621` |
-| timber          | `#c9a36b` |
-| canvas and rope | `#e7dcc0` |
-| iron and soot   | `#5b5048` |
-| brass           | `#d2a24c` |
-| oxide strake    | `#a8644a` |
-| the land beyond | `#a9b4b0` |
-| accent: lamp    | `#f6cf6a` |
-| lamp ink        | `#aa8f4e` |
+Standing things, as shade, base and lit:
 
-A line in the lamp accent does not hold against paper. So the accent is kept
-for fills, and hatching or a ray in the lamp's colour is stroked in lamp
-ink, which is the accent mixed 38% toward ink. Lamp ink is about 2.5:1 on
-paper, so it is never a contour: an edge in the lamp's colour is drawn in ink.
+| Thing | Tones                           |
+| ----- | ------------------------------- |
+| leaf  | `#2f7a34`, `#4ea544`, `#8fd46a` |
+| pine  | `#1f5f3c`, `#2f8a52`, `#5cbf78` |
+| rock  | `#7e7a86`, `#aaa6b0`, `#dcd8de` |
 
-The land the city walks over is drawn in plan under it, in ink at 40%
-strength with the one cool wash. It has no contour weight lines and nothing
-on it stands taller than half a tile, so the city always sits in front of it
-and nothing going by covers the deck.
+These are the first biome's. Another biome changes the ground table and
+keeps the rules (section 8).
 
-### A landing by day
+### Citizens and monsters
 
-Each biome has a paper tint, three washes and one accent (section 8 lists
-them). The city keeps its transit colours wherever it parks, so it is the warm
-spot on every map. The sky still lends its colour by the hour (rose at dawn,
-amber toward dusk) as a thin cast over the whole plate, at most 25% strong, and
-it never lies over spot black.
+| Dye     | Shade, base, lit                |
+| ------- | ------------------------------- |
+| amber   | `#a8481a`, `#ee7a2c`, `#ffb062` |
+| red     | `#8e1a26`, `#d8323a`, `#ff7a72` |
+| mustard | `#a87c0c`, `#f2c133`, `#ffe27e` |
+| green   | `#17704a`, `#2fae6e`, `#7ae0a6` |
+| blue    | `#1d4ea6`, `#3a7ee8`, `#8cbcff` |
+| plum    | `#5e2a86`, `#9a4fd0`, `#cf9cf5` |
 
-### Night
+A citizen's iron is `#3f5866`, `#7493a2`, `#bcd0d8`. Plum is the dye
+nearest the monsters' violet and moves toward magenta if a plum citizen
+beside a monster can't be told apart at 640 wide.
 
-Night is drawn in masses. It is not the day drawing with its colours swapped.
+A monster's hide, from its darkest tone to its top: `#2a2036`, `#433452`,
+`#5c4872`, `#8a72a6`, `#b7a2cf`. The black is `#1c1626`, and the bodies in
+it are the hide's two darkest tones.
 
-| Role                       | Colour    |
-| -------------------------- | --------- |
-| night paper                | `#1d2742` |
-| mass (woods, crags, hulls) | `#111a30` |
-| rim and lettering          | `#cfd8ea` |
-| lamplight wash             | `#f3d9a0` |
-| accent: eyes in the dark   | `#e9c46a` |
+### The city
 
-- Anything standing is a solid mass a step darker than the night paper, with a
-  pale rim only on the side facing the city's lantern. No white outline
-  drawings of trees.
-- Lamplight is a wash laid in three flat steps with visible edges, like three
-  passes of a brush, warm at the centre. Inside the first step the day colours
-  show. Draw the source and clip the wash to what it lights. A wall stops
-  the wash.
-- A halo belongs to a light or a mark with a rule of its own, such as a
-  lettering knockout (section 11). Leave intact objects free of cracks.
-- The city's lantern is the one large light. A citizen's carried light
-  reaches about one tile, enough to show its colours and no more. When many
-  stand together their lights join into one shape with one edge.
-- Monsters in the dark are a mass and two eyes in the accent colour until they
-  come into the light.
+| Part        | Tones                           |
+| ----------- | ------------------------------- |
+| iron plate  | `#24485a`, `#356f86`, `#5aa0b8` |
+| belly       | `#16242c`, `#22394a`, `#335166` |
+| brass       | `#9a6a1c`, `#e0a53a`, `#ffd677` |
+| planks      | `#8c5f34`, `#b9824a`, `#dcaa6c` |
+| room wood   | `#5a3a26`, `#8a5a38`, `#c98d58` |
+| strake      | `#c4532f`                       |
+| roofs: red  | `#8f2d22`, `#cf4b34`, `#f0775a` |
+| roofs: teal | `#1f6f6a`, `#35a597`, `#6fd2c2` |
+| roofs: gold | `#a8721a`, `#e3a631`, `#ffd26a` |
+| smoke       | `#a9a7b8`, `#e6e3dc`, `#ffffff` |
+| window      | dark `#253645`, lit `#ffd77a`   |
+| fire        | `#ff6a1a`, `#ffb43a`, `#fff1a8` |
+
+Walls are cream, brick and timber. The city keeps these colours on every
+landing and in transit.
+
+### Light by phase
+
+The light follows the landing's phase, which is the simulation's. Nothing
+about it runs on a clock of its own.
+
+- **Until the sighting: day.** One key light from the west, a little south.
+  Shadows are as section 4 has them. Windows are dark.
+- **From the sighting: the city's lights come on,** in a run from the stern
+  to the prow over 5 seconds. Windows are lit, about two in three and the
+  same ones each time for a seed. The knee lamps, the lamp strings and the
+  lantern tower's glass take the brass lit tone, each with one flat
+  hard-edged halo. The furnace doors and the forge show fire, and embers
+  ride the smoke as dots that change with the smoke's drawing. The map
+  keeps its day colours.
+- **From the march: the pool.** The open ground inside the black's edge
+  takes a warm wash centred on the city, in three flat steps with visible
+  edges. It lies on the ground only, under figures and plates. Each citizen
+  out has a disc of lamp colour about a tile across at its feet, and where
+  several stand together the discs join into one shape. The lit city
+  against the black is the strongest contrast in the frame.
+
+A landing has no dusk or night grade. Both were mocked up on #834 and
+turned down: a light map over the whole ground put monsters, figures and
+terrain at the same value, and at night the pockets and packs could not be
+seen. A night landing is not designed.
 
 ### The horde
 
 The horde is the landing's clock. A landing has seven phases (#413 sets
 their rules and times), and the plate is a different picture in each.
+What each phase shows still holds. How the black and its bodies are
+painted is now the violet black of Citizens and monsters, above, and the
+ink, paper and hatch rules below wait on #779.
 
 | Phase                | What the plate shows                                                                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -386,7 +400,7 @@ their rules and times), and the plate is a different picture in each.
 - Citizens at the shield and running in keep their full colours. From the
   march on the city's lantern is at the accent at full strength.
 
-## 4. Staging and the lean
+## 4. Staging and the projection
 
 ### Freedom
 
@@ -394,11 +408,14 @@ A landing is a map to explore, with the city in the middle of it. Nothing on
 it is staged as two sides facing each other across a line, and no frame has
 the city at one end and the enemy at the other.
 
-- **The city stands inside the map.** Its hull is in the middle third of the
-  frame both ways, with 25 tiles or more of ground from its planted feet to
-  the rule on every side, on every landing (section 7 has the sizes).
-- **The ramp comes down on any side.** The generator picks the side. No
-  drawing assumes one.
+- **The city stands inside the map,** with 25 tiles or more of ground
+  beyond its planted feet on every side, measured on the north from the
+  end of the lee behind the houses, on every landing. The lee's two
+  columns behind the lantern tower and the stacks run on into that
+  ground, and citizens go round them. Section 7 has the sizes.
+- **The ramp comes down east, west or south.** The generator picks the
+  side. No drawing assumes one. The north side is behind the city
+  (Depth and cover, below).
 - **Pockets lie on every side** (section 8), each with something to take and
   a pack that holds it.
 - **Citizens go out in every direction**, in ones to fours when 15 are awake
@@ -425,37 +442,28 @@ the city at one end and the enemy at the other.
   then down. Each half has citizens, monsters and something to take. If one
   half is ours and the other is theirs, the frame is staged wrong.
 
-### The lean
+### The projection
 
-The map is drawn as a hand-drawn adventure map is: the ground in plan, and
-everything on it standing up and tipped back a little, as if seen from the
-south and above. There is no projection: no diamond, no vanishing point, no
-grid turned on its corner. The ground keeps the frame's 16:9 shape and north
-is up.
+Everything is drawn in one parallel cabinet projection on a fixed bearing
+(`landing/project.ts`): east to west is true, height is true, and a tile
+north is 0.47 of a tile up the screen and 0.18 to the right. It is not an
+isometric projection: there is no diamond and no grid turned on its corner.
+The same projection runs from the transit deck to the widest landing. The
+camera only moves and eases in or out; it never turns or tilts.
 
-- **Ground is plan.** A tile is as wide on screen as it is deep. Rivers,
-  paths, washes and the black are drawn in plan.
-- **Up is 1.4.** Height is drawn at 1.4 times the plan scale: a thing one
-  tile high stands 1.4 tile-widths up the plate from its foot. Masts and
-  the city's legs get their height from this. Figures, beasts and the other
-  composed drawings (section 2: places, trees, rocks) are not stretched to
-  it. They are drawn in their own proportions at the sizes sections 5, 6
-  and 8 give.
-- **Back is 0.8.** A flat shape lying on the ground or on top of something is
-  drawn at 0.8 of its depth: a den's rim, a foot plate, a shadow, the ring of
-  a telegraph, a firepot's burn, the top of a mound, the city's deck.
-- **Wide things show their top.** Anything wider than two tiles shows its top
-  face above its front. A den is a mound with grass on top and a mouth in its
-  face. A crag has a flat. A chest has a lid. The city has a deck.
-- **Shadows fall to the lower right.** Everything that stands throws one
-  shadow: a flat, hard-edged wash of `#4a4038` at 24%, about a quarter as
-  long as the thing is tall. A crag throws its shadow at 18%, and a wood
-  throws none. A place has its one shadow and no stain or soft patch under
-  it. The city's is at 28%. Under the near hull only, add open hatch with
-  shorter marks fading over the inner third of the shadow. No blur.
-
-The lean is the same for every thing on the plate and does not change with
-the camera.
+- **Figures are full figures.** Citizens, monsters, places, trees and rocks
+  are sheets drawn for this bearing and set on the ground at their feet, at
+  the figure's scale (sections 5, 6 and 8).
+- **The city is built in the projection** from its plan and heights, at the
+  tile's scale (section 7).
+- **Shadows fall east.** Everything that stands casts one shadow along the
+  ground, away from the light: a flat, hard-edged shape in `#1f2a4a` at
+  30%, as long as the thing is tall. A wood casts one shadow for its mass.
+  The city and each of its legs cast theirs. Shadows are drawn on the
+  ground, under every figure. No blur.
+- **The camera** keeps every citizen in frame with ground beyond them, and
+  keeps the city's highest point and its outermost feet the same way. It
+  has no fixed offset.
 
 ### What comes forward
 
@@ -494,36 +502,32 @@ of value, and a thing changes plane when it wakes.
 
 ### Depth and cover
 
-- Things lower on the plate are in front. Everything that stands is sorted
-  by its feet. The city's far legs are drawn before its hull and its near
-  legs after everything aboard.
-- A monster is never drawn over a citizen. Where the two overlap, the
-  monster is drawn first, wherever their feet are, and its ring with it.
-  So no citizen is redrawn as an outline over a monster.
-- A citizen and what it fights stand on tiles next to each other, on a
-  landing, at the shield and on the deck in a raid ([slice.md](slice.md),
-  3.1): every melee blow lands on a tile beside the one who swings. The
-  rules above keep each citizen in front.
-- A citizen is never hidden. Where the hull, a leg, a post or a den's
-  mound is drawn over its head, or over more than a third of its figure, the
-  citizen is drawn again on top as an outline at contour weight in its
-  cloak colour, with its cape and its head in paper and its crest in its own
-  colour. Trees and rocks are drawn with the ground, before any body, so
-  they never cover one (section 8). A monster is not drawn again over
-  what covers it. Its ring is part of its body: it lies over what the body
-  lies over and is covered with it.
+- Things lower on the screen are in front. Everything that stands is sorted
+  by its ground anchor. The city is drawn in parts, each with its own
+  anchor, so figures sort among them.
+- **Nothing changes opacity, and nobody is redrawn as an outline** (decision
+  0063). A citizen is drawn once, in full, where it stands.
+- **Nobody stands behind the city.** The ground north of the hull that the
+  drawn city covers on this bearing is the **lee**. It is closed ground and
+  belongs to the city: nobody walks there and nothing is laid on it
+  ([slice.md](slice.md), section 1, once #840 lands). A thing h tiles high
+  covers h / 0.47 rows north of its foot, so the lee is 16 rows deep behind
+  the houses and runs on to 30 rows in two columns 3 tiles wide, behind
+  the lantern tower and behind the stacks. Pockets north
+  of the lee show above the skyline.
+- On the one ground row behind the deck's far rim, and behind a room's wall
+  or a leg aboard, a citizen may be covered up to the hip for the tile it
+  takes to pass. Head, shoulders and plate stay clear.
+- Trees and rocks stay inside their footprints where a citizen can walk, so
+  they never cover one.
+- A monster is never drawn over a citizen. Where the two overlap the
+  monster is drawn first, wherever their feet are.
 - A swarm is one drawing. Where a citizen stands among it, all of it is
   drawn behind that citizen.
-- In a press of the horde no body is drawn over a citizen's head, or over
-  more than a third of its figure. A citizen fighting at the shield has
-  a quarter of a citizen's height of open ground on the side toward the
-  viewer.
-- The shield's wall is sorted behind everything that stands (section 7).
-- A figure may cover up to a third of its neighbour. At 1920 no citizen's
-  head or headgear is covered by another citizen, except heads aboard on the
-  wide frame (section 5): two 9 px heads to a tile of 10.5 to 16.5 px
-  overlap, the nearer drawn over the farther, and #531's still of 150
-  aboard is where that is judged.
+- A figure may cover up to a third of its neighbour. No citizen's head is
+  covered by another citizen: two on a tile stand half a tile apart, east
+  and west of each other.
+- Smoke is drawn behind every figure and every plate.
 - A thing in the air is drawn above its shadow, and the gap between the two
   is its height.
 
@@ -558,15 +562,18 @@ The size goes by where a citizen is. The landing's size does not change it.
 Body and weapon take zero random scale. The weapon grows with its earned
 base, and a pose holds the weapon on its hand anchor.
 
-| Size           | Where                                                                                           | Height at 1920                      | What is drawn                                                                                                                                                                                                                                                |
-| -------------- | ----------------------------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Landing (far)  | out on any landing, from the reveal to the march; the widened transit frame with over 40 aboard | 40 px                               | the body, the cape, the headgear with its crest, the coat's shoulders and surcoat as flat shapes, the weapon and the shield, in one 2 px contour. Both arms and both legs are filled shapes. The eye is drawn on a bare head and the face opening on a helm. |
-| Siege (mid)    | the frame closed on the shield; the deck when full; the widened frame, 40 aboard or fewer       | 54 to 80 px (59 to 68 in the siege) | adds the surcoat's pattern and the weapon's fittings.                                                                                                                                                                                                        |
-| Deck (near)    | the deck in ordinary transit with 40 aboard or fewer                                            | 96 to 120 px                        | adds form lines, the mark, death patches, kit detail, an expression.                                                                                                                                                                                         |
-| Aboard, landed | on the deck while the frame holds the whole landing                                             | a head 9 px across                  | a paper head 9 px across with its contour, its eye or face opening, its bandana or helm with the crest in its colour, and a collar 4 px deep in the cape's colour. No body, arms or weapon. It stands where the simulation has it, two to a tile at most.    |
+| Size          | Where                                                                                                       | Height at 1920 | What is drawn                                                                                                                                                                                                                                                |
+| ------------- | ----------------------------------------------------------------------------------------------------------- | -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Landing (far) | out on a landing and aboard the parked city, at every camera; the widened transit frame with over 40 aboard | 40 px          | the body, the cape, the headgear with its crest, the coat's shoulders and surcoat as flat shapes, the weapon and the shield, in one 2 px contour. Both arms and both legs are filled shapes. The eye is drawn on a bare head and the face opening on a helm. |
+| Mid           | in transit: the deck when full, and the widened frame with 40 aboard or fewer                               | 54 to 80 px    | adds the surcoat's pattern and the weapon's fittings.                                                                                                                                                                                                        |
+| Deck (near)   | the deck in ordinary transit with 40 aboard or fewer                                                        | 96 to 120 px   | adds form lines, the mark, death patches, kit detail, an expression.                                                                                                                                                                                         |
 
-- **A citizen's height comes from the camera** while the frame moves and
-  wherever the frame is not holding a whole landing. Between two columns it
+- **Out on a landing or aboard the parked city a citizen is 40 px at every
+  camera** (section 1), and always a whole figure. A tile on a landing is
+  10 to 13 px with a whole landing in frame and about 32 px at the
+  camera's usual closest (section 7), so a citizen there is 4 to 1.25
+  tiles tall.
+- **In transit its height comes from the camera.** Between two columns it
   is on the straight line between them, under the first it holds at 40 px,
   and past the last it stays at 120 px.
 
@@ -575,17 +582,11 @@ base, and a pose holds the weapon on its hand anchor.
   | Citizen, px     | 40  | 46  | 58  | 76  | 96  | 120 |
   | The same, tiles | 2.4 | 2.0 | 1.9 | 1.6 | 1.5 | 1.2 |
 
-  On the slice's landings a tile is 10.5 to 16.5 px, so a citizen out on
-  one is 40 px and 2.4 to 3.8 tiles tall. It is a figure standing on a
-  map, as the lean has it (section 4). In the siege's frame, 32 to 40 px a
-  tile, it is 59 to 68 px. The one exception is a full deck in transit:
-  with over 40 aboard a citizen is 0.85 of a tile tall, 40 px at least and
-  76 px at most.
+  The one exception is a full deck in transit: with over 40 aboard a
+  citizen is 0.85 of a tile tall, 40 px at least and 76 px at most.
 
 - A citizen is never under 40 px at 1920. No landing is drawn at under 10
   px a tile, which holds the largest to 184 by 104 tiles.
-- When the frame closes for the siege a citizen aboard gains its body, as
-  any figure gains parts in a zoom (below).
 - At far size a figure is its body, cape, headgear, coat and weapon.
   Pattern, mark and patches are not drawn smaller than the sizes in the
   table; they are left out.
@@ -635,8 +636,7 @@ on screen on each tick):
   low in the far hand, the blade and bow hanging point down and the maul
   and spear trailing up behind (section 10, Loot, rule 7);
 - `workPile` bends to lift scrap, `workSeam` swings a pick, and `workChest`
-  kneels at the lid. The weapon is stowed while both hands work;
-- the head, headgear and collar, for a citizen aboard on the wide frame.
+  kneels at the lid. The weapon is stowed while both hands work.
 
 A blow is a lunge. On the drawing it lands on and on the follow-through the
 rear leg is straight, the crotch stays at 96 units or higher and the chest
@@ -922,82 +922,75 @@ drawn as theirs. The brief on #445 has the drawing in full.
 ## 7. The city
 
 The city is the main character and is on screen in every frame. It gets the
-most drawing time of anything in the game.
+most drawing time of anything in the game. It was redrawn on #834 after the
+operator said the live one did not read as an epic walking city: that one
+was a flat deck on thin legs, smaller than a den's pocket.
 
 ### Build
 
-The city is one machine, drawn one way at every scale: from the south and
-above, by the lean of section 4, with its deck open to the viewer. It is not
-drawn side-on in any frame. The close-up in transit and the city on a landing
-are the same drawing at two sizes.
+The city is one machine, built in the projection of section 4 from its plan
+and heights, and it is the same drawing in transit and on a landing. Sizes
+are in tiles and are the first city's. Growth, below, has the others.
 
-The numbers in this list are the second city's. Growth, below, has the
-first city's and the landings of both.
+| Part                         | Tiles                                  |
+| ---------------------------- | -------------------------------------- |
+| Hull                         | 26 east to west, 8 north to south      |
+| Belly, parked                | 1.5 above the ground                   |
+| Lower floor                  | 1.5                                    |
+| Deck                         | 4                                      |
+| Houses                       | to 3.5 above the deck                  |
+| Lantern tower and the stacks | to 14 above the ground, 3 wide at most |
 
-- **Hull.** Long and plated, pointed at the prow and blunt at the stern, 15
-  tiles by 6. Its near side shows below the deck's rim: riveted plate in
-  heavy contour with close hatching, a strake of oxide red (`#a8644a`) under
-  the rim, and spot black where the plate turns under. With its shadow it is
-  the darkest large shape on a daytime plate until the horde moves.
-- **Deck.** Planked, drawn at 0.8 of its depth, with the districts on it as
-  rooms that have no roofs. A room's far wall stands up, with what hangs on
-  it drawn in elevation. Its side walls are low and its near wall is a sill.
-  Nothing a citizen can stand under is roofed. An awning is a frame of lines.
-- **Legs.** Eight, four a side, splayed. Each rises from a hip under the rim
-  to a brass-pinned knee above the deck and comes down to a foot plate about
-  seven tiles across from the hull's middle line and up to ten and a half
-  along from its middle. Near-side legs are in heavy contour and
-  cross in front of the deck's edge. Far-side legs are in contour weight
-  with a 55% wash and are drawn before the hull, so the pairs separate. A
-  foot plate lies on the ground at 0.8 with its own shadow. A leg is drawn
-  as machinery: plate seams, rivets, a piston at the knee, and hatching
-  where its shade side turns. Repeated fittings and plates take zero random
-  scale. In transit the knees are the part of a leg in frame (section 12),
-  so the knee carries the most drawing.
-- **The lantern mast.** It stands three and a half tiles high from the middle
-  of the deck and its head is the highest thing on the plate, with the
-  lantern there, a crow's nest below it and stays to the deck's corners in
-  hair weight. It is the
-  anchor of the zoom (section 12) and the source of light at night.
-- **The rail.** It runs round the deck, with gun posts fore and aft. This is
-  where citizens fight in transit. Gun posts and mounted weapons are drawn
-  large enough to read at mid size. The shield's posts ride in a rack along
-  the hull's near side under the rim, so a shield level the works have
-  built is seen aboard before the next landing.
-- **The ramp.** Timber, three tiles wide. It comes down through a gap in the
-  rail to the ground on whichever side the landing puts it. Stowed, it is
-  folded up against the rail.
-- **The outline.** From above it is not a clean boat. The stack, chimneys, a
-  crane, awning frames, stores and lines break it, and the two ends differ.
+- **Hull.** Long and plated, pointed at the prow and blunt at the stern.
+  Riveted plate in the iron tones with a red strake under the deck's rim.
+  The ground under the belly is in the city's shadow.
+- **The cutaway.** The near side is cut open from the belly to the deck
+  between the end legs, and shows two floors, each 2.5 tiles high. Rooms
+  are 4 tiles wide or more with a wall a tile thick between them: engine
+  and furnace at the stern, then forge, two vault rooms, stores, bunks,
+  galley, chart room, armoury and workshop toward the prow. Each has its
+  floor, a back wall in room wood and two or three fixtures against the
+  back wall, so the front two tiles of floor are clear for figures. A stair
+  joins the floors at each end. A 2.5 tile floor holds a 40 px figure down
+  to a camera of 16 px a tile.
+- **The deck.** The near half is open planking where citizens stand. The
+  far half carries the houses.
+- **The houses.** Stacked two and three high along the far half of the
+  deck. No house stands on the near half or in front of a post.
+- **The tall things.** The lantern tower with its flag near the middle and
+  the engine house's three stacks at the stern. The crane's jib at the
+  prow and the banners stay under the houses' height. Smoke rises from the
+  stacks in three tones and leaves the frame.
+- **Legs.** Heavy enough to carry it: thighs two tiles thick in plate, a
+  piston along each, a brass knee lamp, a shin and a hex foot pad. The knee
+  stands above the deck. End legs mount beyond the two ends of the cutaway.
+  A middle near leg lies in the north to south plane through the wall
+  between two rooms, so on screen it runs up that wall and covers a tile's
+  width at most. No leg crosses a room's opening. Far legs are drawn before
+  the hull, a tone darker.
+- **The ramp.** Three tiles wide, from the deck's rim to the ground on the
+  east, west or south side, whichever the landing gives. It is never on
+  the north side, which is behind the city.
+- **The outline.** Houses, the tower, the stacks, the crane, banners and
+  lamp strings break it, and the two ends differ.
 
 ### On a landing
 
-- The city stands inside the map (section 4) with its legs planted wide.
-  With them it covers about 20 tiles by 14. The ground under the hull and
-  between the feet is still map: citizens walk out between the legs.
-- Its hull is a tenth of the frame's width on a medium landing, a step
-  more on a small one and a step less on a large one (Growth, below).
-- Parked, the belly is half a tile off the ground. Its shadow under the hull
-  is what lifts it off the map.
-- Citizens aboard are heads and headgear (section 5), standing where the
-  simulation has them on the deck, and are named in the column beside the
-  city (section 11). Whether anyone aboard may shoot on a landing is
-  [slice.md](slice.md)'s rule. Where they may, they shoot from the rail
-  outward in any direction.
-- A citizen behind the hull or a leg is drawn as an outline (section 4).
-
-**The deck on the wide frame.** While the frame holds the whole landing
-the hull is 158 to 215 px long and its deck 50 to 79 px deep, too small for
-its rooms to be told apart, so the deck is drawn plainer than in transit.
-Each district is its floor wash, with form-weight lines between the washes
-and no walls, furniture, rail posts, stays, bunting or lantern glass. Each
-district has one landmark that stands above the far rail and breaks the
-hull's outline: the stack with its smoke, the lantern mast, the crane's jib,
-the wheelhouse. The mast's head is the highest point of the city, a tile or
-more above the highest knee. The hull's near side keeps its heavy contour,
-its strake and its black. The rooms are transit's to show, and as the frame
-closes for the siege the deck gains its parts back by whole parts, as a
-figure does (section 5).
+- The city stands inside the map (section 4) on its yard: the hull, the 16
+  rows of lee behind the houses (section 4) and the ground its feet stand
+  on, with 2 tiles clear round them. The lee's two columns behind the
+  tower and the stacks run north out of the yard as closed ground.
+- A planted foot has cracks in the ground round it. Dust is drawn only on
+  the ticks after the legs plant.
+- Citizens aboard are full 40 px figures at the post the simulation gives
+  them, a hull tile and a level: on the open deck, or on the front two
+  tiles of a room's floor. Nobody is placed by id, and a room holds a
+  citizen only when the simulation puts one there. A citizen walks between
+  its post and the ramp along the deck and down a stair.
+- Until the sighting the windows are dark. From then the city is lit
+  (section 3).
+- Parked, the city moves by itself only its smoke and its flag (Movement,
+  below).
 
 ### Districts
 
@@ -1035,61 +1028,43 @@ recolour, a number or a badge.
 
 ### Growth
 
-The city grows over many hours of play and its landings grow with it, and
-the landings grow faster. The frame does not grow, so growth is read from
-the country: a bigger city is built of more parts and stands on more ground,
-and the city is a smaller part of the frame. A citizen out on a landing is
+The city grows over many hours of play and its landings grow with it.
+[slice.md](slice.md) section 1 has the simulation's sizes. A citizen is
 40 px at every size (section 5).
 
-These are [slice.md](slice.md)'s city sizes and landings (section 1). The
-slice builds the first two cities. How the third and fourth cities'
-landings grow is #418's, after a still mockup of each at 1920 has been
-looked at; no landing is larger than 184 by 104, where a tile is 10 px, and
-at that size their hulls of 17 and 19 tiles are 9% and 10% of the frame's
-width.
+| City | Hull, tiles | Legs | Lee, rows                          | Ground it needs | Landings                          |
+| ---: | ----------- | ---: | ---------------------------------- | --------------- | --------------------------------- |
+|    1 | 26 by 8     |    6 | 16, and 30 at the tower and stacks | 84 by 79        | 144 by 81, 160 by 90, 176 by 99   |
+|    2 | 30 by 8     |    8 | 16, and 30 at the tower and stacks | 88 by 79        | set on #840, none over 184 by 104 |
 
-| City | Hull, tiles | Legs | Landing           | Px a tile, landed | Hull, px | Hull, of the frame's width | City on its legs, of the frame | Under its feet, of the map | The yard, of the map |
-| ---: | ----------- | ---: | ----------------- | ----------------: | -------: | -------------------------: | ------------------------------ | -------------------------: | -------------------: |
-|    1 | 13 by 6     |    6 | small, 112 by 63  |              16.5 |      215 |                      11.4% | 17% by 19%                     |                       3.2% |                 5.2% |
-|    1 | 13 by 6     |    6 | medium, 128 by 72 |              14.4 |      188 |                      10.0% | 15% by 17%                     |                       2.5% |                 4.0% |
-|    1 | 13 by 6     |    6 | large, 144 by 81  |              12.8 |      167 |                       8.9% | 13% by 15%                     |                       2.0% |                 3.2% |
-|    2 | 15 by 6     |    8 | small, 144 by 81  |              12.8 |      193 |                      10.2% | 14% by 17%                     |                       2.5% |                 5.5% |
-|    2 | 15 by 6     |    8 | medium, 160 by 90 |              11.6 |      173 |                       9.2% | 13% by 16%                     |                       2.0% |                 4.4% |
-|    2 | 15 by 6     |    8 | large, 176 by 99  |              10.5 |      158 |                       8.4% | 12% by 14%                     |                       1.7% |                 3.7% |
+The simulation and slice.md hold the first city at 13 by 6 on landings from
+112 by 63 until #840 lands. The third and fourth cities are #418's.
 
-- **The whole landing is in frame** from the reveal until the march
-  (section 12), so the landed camera is 1880 px over the landing's width, or
-  1040 over its height if that is less.
-- **In transit** the hull is about 1,500 px long whatever the city's size,
-  four fifths of the picture's width, and the legs run out of the frame
-  (section 12): 115 px a tile for the first city and 100 for the second. A
-  citizen's height comes from the camera at both ends (section 5).
-- **The city's share of the frame falls** as both grow: its hull from 11.4%
-  of the frame's width to 8.4% across the slice's two cities, and the ground
-  under its feet from 3.2% of the map to 1.7%. On the wide frame the deck
-  is washes and landmarks (On a landing, above), so its rooms need not be
-  told apart there.
-- **A deck holds two citizens a tile** at most: 156, 180, 238 and 304 on
-  the four hulls. Every hull berths 150 ([slice.md](slice.md), section 1).
+- **The ground it needs** is section 4's margin round the city. The feet
+  stand 4 tiles out east and west of the hull and 5 out south, and the far
+  feet stand inside the lee. East to west the first city needs 25 + 4 +
+  26 + 4 + 25 = 84 tiles. North to south it needs 25 + 16 + 8 + 5 + 25 =
+  79 rows: the margin, the houses' lee, the hull, the feet south of it and
+  the margin. The yard's 2 clear tiles lie inside the margin. A 144 by 81
+  landing has two rows to spare, so there the city stands within a row of
+  the middle north to south. The tower's and the stacks' columns end 30
+  rows north of the hull, so 11 rows or more of open ground lie north of
+  them.
+
+- **On a landing** the camera holds every citizen out and the whole city.
+  With 15 awake it is usually near its closest, 32 px a tile, where the
+  hull is about 830 px long. With the whole of a 144 by 81 landing in frame
+  a tile is 13 px and the hull about 340 px.
+- **In transit** the hull fills about four fifths of the picture's width
+  and the legs run out of the frame (section 12).
+- **A deck and its rooms hold two citizens a tile and level** at most.
+  Every hull berths 150.
 - **Each size is a different drawing**, and between sizes upgrades add its
   parts one at a time, so the city is never redrawn whole between two
   landings.
 
-| City | Mast, tiles            | What the drawing has                                                                                                                      |
-| ---: | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-|    1 | 3                      | Timber and rope, with iron banding. Engine, open deck with the bench, galley, wheel, forge and bunks. A gun post at the prow and one aft. |
-|    2 | 3.5                    | Brass fittings. Engine room, forge, bunks, open deck, galley, chart room, wheelhouse, two gun posts, crow's nest.                         |
-|    3 | 4.5, and a lesser mast | A deck raised one step (0.8 of a tile) at the stern, a second stack, gun posts along both sides.                                          |
-|    4 | 5.5, and two lesser    | Raised decks fore and aft, carved and painted work, pennants on the stays.                                                                |
-
-A raised deck has no roof and is set back from the rail, so the deck below
-shows on its near side. A citizen behind its step is drawn as an outline
-(section 4).
-
-Places and monsters keep their size against a citizen at every step, so
-they are given in citizens (sections 6 and 8). Lettering and line weights
-are in pixels and do not change. Effects are sized against a citizen
-(section 10).
+Places and monsters keep their size against a citizen at every step
+(sections 6 and 8). Lettering is in pixels and does not change.
 
 ### The shield
 
@@ -1231,6 +1206,10 @@ Section 12 has the walk in ticks: the legs, the footfall and the land.
 Landings are generated, so these are rules for a generator's drawing, with a
 first set of biomes.
 
+Colours come from section 3 and shadows from section 4. The line weights
+and ink strengths below (contour and form weight, 45% ink) are still the
+engraved plate's, and where they disagree with sections 3 and 4, those win.
+
 ### Rules
 
 A landing is drawn at two scales (section 1). The country is at the tile's
@@ -1242,8 +1221,9 @@ are pieces at the figure's scale and are given in citizens.
   something to take that can be seen from the city (a den, a chest, a group
   of piles or seams, a wreck) and packs that hold it (section 6). A landing
   has about one pocket for every 600 tiles besides the yard and the rim, on
-  every side of the city: about 11, 13 and 17 on the first city's three
-  landings and 17, 21 and 25 on the second's. A pocket with nothing in it
+  every side of the city: about 16, 20 and 25 on the first city's three
+  landings, and the second city's follow its landings once #840 sets them.
+  The lee's columns count with the yard. A pocket with nothing in it
   is a mistake unless it is only a way through.
 - **A pocket has edges a viewer can see.** Each is bounded on two sides or
   more by a wood, a ridge, water or the map's edge, and a viewer can point
@@ -1254,14 +1234,17 @@ are pieces at the figure's scale and are given in citizens.
   a passage is a gap in the mass. Masses take a fifth to a quarter of the
   ground. On every landing at least two run 40 tiles or more, about a third
   of the picture's width.
-- **A wood** is one flat wash of the biome's growth with trees standing on
-  it in elevation. It is 20 to 45 tiles long and 6 to 15 deep.
+- **A wood** is one flat shape in the biome's wood colour, with trees
+  standing on it in elevation. It is 20 to 45 tiles long and 6 to 15 deep.
   - It has no canopy outline, no crown arcs, no trunk ticks and no line
     round it. Its edge is the wash's own hard dried edge, in bays and
     points two to four tiles across. Scallops a tile across read as a cloud.
     Where wash pools along its low bank, the dark edge is at most 1 px
     wide (section 2).
-  - It throws no shadow.
+  - It casts one shadow for its mass, east, as section 4 has it: a flat
+    hard-edged shape in `#1f2a4a` at 30%, as long as its trees are tall,
+    on the ground east of the wood. Its trees cast none of their own
+    inside it.
   - Its trees stand in clumps of three to seven over the whole wash, and no
     row runs longer than four trees. A third to a half of the wash is bare,
     in three or more patches, none of them over half the bare area, so the
@@ -1270,9 +1253,10 @@ are pieces at the figure's scale and are given in citizens.
     tile of it. Neighbouring trees differ in build and crown. Space them
     unevenly within each clump and leave gaps between clumps.
   - A tree is drawn at its build's own height, 20 to 36 px at landing size,
-    from its kind's sheet of eight builds, at 40% ink.
-  - Inside its wash a wood counts under 15% dark: pixels under 170 of 255
-    by luma.
+    from its kind's sheet of eight builds, in its kind's three tones
+    (section 3), lit on the west and in shade on the east.
+  - Inside its shape a wood is the biome's wood and dark wood and its
+    trees' tones, and nothing darker but their shade tones.
 - **Trees and rocks** are part of the ground. They are drawn with it,
   before any body, and never cover a body. Outside the woods, trees stand
   only in copses of three to seven, up to two to a wood, within three tiles
@@ -1305,9 +1289,9 @@ are pieces at the figure's scale and are given in citizens.
     form-weight line at 45% ink, in plan at 0.8 of their depth, uneven in
     size and spacing.
   - A path meets it on both banks. It has no bridge and no lettering.
-- **The rim** is the map's last two tiles. Washes and lines run out into
-  bare paper there. Trees, crags and other standing shapes stop before
-  those last two tiles.
+- **The rim** is the map's last two tiles. Masses and lines stop there and
+  the open ground colour runs to the edge. Trees, crags and other standing
+  shapes stop before those last two tiles.
 - **Places stand out from scenery.** What can be taken or fought is drawn
   with more contour than what is only terrain. Each is drawn from its model
   sheet (section 2). Sizes are against a citizen, so they hold at every
@@ -1323,8 +1307,11 @@ are pieces at the figure's scale and are given in citizens.
   outline; a mirrored copy does not count.
 - **A place has one hard-edged shadow** (section 4), and no stain, soft
   patch or clearing under it.
-- **Nothing on the ground is strongly coloured** but a citizen and loot.
-  Every wash on the ground, a seam's ore included, is under 35% saturation.
+- **The ground keeps clear of the citizens' and the monsters' colours.**
+  Ground colours are saturated and sit in the middle values (section 3).
+  None of them, a seam's ore included, is one of the six dyes, a violet or
+  the monsters' red, so a citizen, a monster and loot each still read
+  against the ground at 640 wide.
 - **Ground marks** gather within four tiles of a mass's edge, a place or
   water. Put grass at banks, ridge feet and disturbed sites. Elsewhere
   use section 4's quiet-ground limit. Section 2 gives the ink strengths.
@@ -1348,11 +1335,11 @@ are pieces at the figure's scale and are given in citizens.
   missing limbs. A family of trees has eight. Changing only the size of one
   drawing does not count.
 - **Density has a shape.** Detail is thickest round the city and round the
-  places worth going to, and thins toward the plate's edge. Open paper is
+  places worth going to, and thins toward the map's edge. Open ground is
   allowed, as long as it is bounded by something drawn.
 - **Difficulty is visible before anyone leaves the city.** An easy stop is
-  open and pale, with low growth. A hard one carries more: longer and
-  deeper masses, darker washes, bones and wrecks.
+  open, with low growth. A hard one carries more: longer and deeper
+  masses, darker ground, bones and wrecks.
 - **Resources read as things to take.** Each kind of node has its own
   silhouette and a small spot of its own wash, and a worked-out node is
   drawn as worked out: a stump, an empty seam, a trampled bed.
@@ -1368,15 +1355,18 @@ are pieces at the figure's scale and are given in citizens.
 
 ### First biomes
 
-Each takes the day paper tinted 6% toward its ground wash.
+Meadow is section 3's ground. The others are set in the same middle values
+and are checked against section 3's rules on a capture when each is first
+drawn. Standing things take section 3's leaf, pine and rock tones, and dead
+and burnt trunks take the rock tones.
 
-| Biome     | Ground    | Growth    | Feature         | Accent                | Standing families    |
-| --------- | --------- | --------- | --------------- | --------------------- | -------------------- |
-| Meadow    | `#d9dcae` | `#a9c08a` | `#a8c3c9` water | `#d98f3e` flowers     | round trees, hedges  |
-| Pinewood  | `#bccb9f` | `#6f8f78` | `#bfae9f` rock  | `#b5562f` fungus      | pines, fallen trunks |
-| Fen       | `#c9cfb4` | `#8e9c74` | `#8fb0b4` pools | `#d7c56a` marsh light | reeds, dead trees    |
-| Crags     | `#d8cdb8` | `#a39a86` | `#8c8378` scree | `#7fa6b0` ore         | crags, cairns        |
-| Ash waste | `#d6d0c6` | `#8d8780` | `#4a4440` burnt | `#c8502e` embers      | burnt trunks, wrecks |
+| Biome     | Ground    | Wood, dark wood      | Feature         | Accent                | Standing families    |
+| --------- | --------- | -------------------- | --------------- | --------------------- | -------------------- |
+| Meadow    | `#93bf55` | `#4e8d3e`, `#3d7836` | `#2f8fd2` water | `#d7e59a` flowers     | round trees, hedges  |
+| Pinewood  | `#7aa852` | `#2f6e46`, `#245a3a` | `#aaa6b0` rock  | `#c9b48a` fungus      | pines, fallen trunks |
+| Fen       | `#86a862` | `#5f8048`, `#4c6a3a` | `#3f8fa8` pools | `#cfdc8a` marsh light | reeds, dead trees    |
+| Crags     | `#b4ad8c` | `#6b8a4a`, `#577540` | `#8a88a2` scree | `#8ab0bc` ore         | crags, cairns        |
+| Ash waste | `#a39886` | `#7a7068`, `#665d56` | `#565049` burnt | `#ddd3b0` bone        | burnt trunks, wrecks |
 
 ## 9. Animation
 
@@ -2187,23 +2177,23 @@ Hard:
 2. Every new stroke comes from the pen or a signed sheet, at one of the
    five weights. A sheet's contour between 60 and 100 px tall is between
    two of them (section 2).
-3. Fills are wash, spot black or paper. No gradient or soft edge outside
-   lamplight's three steps.
+3. Fills are flat, in three tones a material. No gradient or soft edge
+   outside the lit pool's three steps (section 3).
 4. It reads at 1920: the full frame shows at a glance what the change is
    for, and its lettering is at the sizes of section 11, none of it under
    20 px.
-5. The palette rules hold: citizens own saturated fills, the monsters' red
-   is on every alert and awake monster drawn singly and on nothing else, and
-   the darkest tenth of the frame is the city, the horde or monsters that
-   are awake, a den's mouth, and lettering. Packs at rest are drawn at rest
-   (section 6).
+5. The palette rules hold (section 3): the dyes are the citizens' and
+   violet is the monsters', plates are the lightest flat shapes on the map,
+   and at 640 wide the citizens out can be counted by dye and plate and the
+   packs by their violet.
 6. Lettering keeps to section 11: only what may be lettered, in the four
    corners and on the map as that section has it.
 7. No edge follows the tile grid in steps.
 8. It is staged in the round (section 4): on a landing the halves test
    passes, nothing is drawn side-on as a lane, and no rank, file or front
    is in frame.
-9. Every citizen in frame can be found, in full or as an outline. Every
+9. Every citizen is in frame and drawn in full, with nothing of the city
+   over it but the hip-high cover section 4 allows. Every
    awake monster drawn singly can be picked out at 1920 without a crop,
    from what is behind it and from its neighbours, the smallest included.
 10. The first glance at 1920 lands on the fights, the citizens and the
@@ -2245,6 +2235,14 @@ Soft:
     edges a viewer can point to (sections 4 and 8).
 
 ### What meets this today
+
+The live landing is drawn in the cabinet projection (#824) with a muted
+palette, no light direction and a small flat-decked city, which is what
+#834 was raised about. Nothing of sections 3 and 7 as they now read is live
+yet. In build order: #839 the palette, light and shadows, #840 the
+simulation's larger footprint and the lee, #841 the city redrawn, #842
+posts aboard, #843 lights from the sighting. The rest of this section
+records the engraved plate's sheets and is kept until they are replaced.
 
 The citizen was redrawn on #612 to section 5 as it now reads: 4.5 heads tall,
 its head, coat and weapon in three steps each, four families and four crests,
