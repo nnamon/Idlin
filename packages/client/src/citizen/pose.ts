@@ -194,6 +194,13 @@ interface PoseSpec {
    * degrees over feet that stay put.
    */
   readonly upper?: number;
+  /**
+   * Turns the whole body, feet included, by `by` degrees about a spot on the ground, after any
+   * `upper` turn. The head keeps its turn from the chest.
+   */
+  readonly pivot?: { readonly by: number; readonly about: readonly [number, number] };
+  /** Which way the scabbard runs from the throat, where the pose sets it rather than the belt. */
+  readonly scabbard?: V;
   /** Changes to the pose for single facings, where the same body would hide what must read. */
   readonly views?: Partial<Readonly<Record<Facing, Partial<PoseSpec>>>>;
 }
@@ -230,6 +237,10 @@ export interface Skeleton {
     /** Lying on the ground, out of the scabbard. */
     readonly loose: boolean;
   };
+  /** A hurt pose's scabbard hangs from the belt rather than the tipped hips (scabbardOf). */
+  readonly belted: boolean;
+  /** Which way the scabbard runs, where the pose sets it. */
+  readonly hang: V | null;
   readonly carry: boolean;
   readonly open: readonly Side[];
   readonly bar: readonly [V, V] | null;
@@ -291,6 +302,7 @@ function turnUpper(spec: PoseSpec): PoseSpec {
     pelvis: { ...p, yaw: (p.yaw ?? 0) + deg },
     hands,
     elbows,
+    ...(spec.scabbard ? { scabbard: D(spec.scabbard) } : {}),
     blade:
       b.kind === "sheathed"
         ? b
@@ -305,10 +317,59 @@ function turnUpper(spec: PoseSpec): PoseSpec {
   };
 }
 
+/** Applies a spec's `pivot`: the whole body, feet and all, turned about a spot on the ground. */
+function turnWhole(spec: PoseSpec): PoseSpec {
+  if (!spec.pivot) return spec;
+  const { by, about } = spec.pivot;
+  const c = Math.cos(rad(by));
+  const s = Math.sin(rad(by));
+  const D = (v: V): V => [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
+  const P = (v: V): V => {
+    const [x, y] = [v[0] - about[0], v[1] - about[1]];
+    return [about[0] + x * c - y * s, about[1] + x * s + y * c, v[2]];
+  };
+  const p = spec.pelvis ?? {};
+  const ch = spec.chest ?? {};
+  const [px, py] = P([p.x ?? 0, p.y ?? 0, 0]);
+  const foot = (f: FootSpec): FootSpec => {
+    const [x, y] = P([f.at[0], f.at[1], 0]);
+    return { ...f, at: [x, y], yaw: (f.yaw ?? 0) + by, ...(f.knee ? { knee: D(f.knee) } : {}) };
+  };
+  const hands: Partial<Record<Side, { at: V; elbow: V }>> = {};
+  const elbows: Partial<Record<Side, V>> = {};
+  for (const side of ["L", "R"] as const) {
+    const h = spec.hands[side];
+    if (h) hands[side] = { at: P(h.at), elbow: D(h.elbow) };
+    const e = spec.elbows?.[side];
+    if (e) elbows[side] = D(e);
+  }
+  const b = spec.blade;
+  return {
+    ...spec,
+    pelvis: { ...p, x: px, y: py, yaw: (p.yaw ?? 0) + by },
+    // The head's default turn faces it along the body's own forward, so it is fixed here first.
+    head: { ...spec.head, yaw: spec.head?.yaw ?? -((ch.yaw ?? 0) + (p.yaw ?? 0)) },
+    feet: { L: foot(spec.feet.L), R: foot(spec.feet.R) },
+    hands,
+    elbows,
+    ...(spec.scabbard ? { scabbard: D(spec.scabbard) } : {}),
+    ...(spec.bar ? { bar: [P(spec.bar[0]), P(spec.bar[1])] as const } : {}),
+    blade:
+      b.kind === "sheathed"
+        ? b
+        : {
+            ...b,
+            guard: P(b.guard),
+            toward: D(b.toward),
+            ...("flat" in b && b.flat ? { flat: D(b.flat) } : {}),
+          },
+  };
+}
+
 /** Solves a pose to joints in the body's frame. */
 export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
   const base = SPECS[pose];
-  const spec = turnUpper({ ...base, ...(facing ? base.views?.[facing] : undefined) });
+  const spec = turnWhole(turnUpper({ ...base, ...(facing ? base.views?.[facing] : undefined) }));
   const feetFrames = { L: footFrame(spec.feet.L), R: footFrame(spec.feet.R) };
   const p = spec.pelvis ?? {};
   // The pelvis sits as high as the planted legs allow, with the knees a little soft, then drops.
@@ -360,11 +421,17 @@ export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
   }) as unknown as [Foot, Foot];
 
   // The blade, and the fists it puts on the hilt.
+  const hurt = (HURT_POSES as readonly string[]).includes(pose);
+  const hang = spec.scabbard ?? null;
   let blade: Skeleton["blade"];
   const fistAt: Partial<Record<Side, V>> = {};
   const b = spec.blade;
   if (b.kind === "sheathed") {
-    blade = { ...sheath(pelvis), held: false, loose: false };
+    blade = {
+      ...sheath(pelvis, hurt ? belted(pelvis) : pelvis, hang ?? undefined),
+      held: false,
+      loose: false,
+    };
   } else if (b.kind === "ground") {
     // Flat on the ground: its width runs level across its length.
     const toward = norm(b.toward);
@@ -423,6 +490,8 @@ export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
     fists,
     feet,
     blade,
+    belted: hurt,
+    hang,
     carry: spec.carry ?? false,
     open: spec.open ?? [],
     bar: spec.bar ?? null,
@@ -438,17 +507,24 @@ const SHEATH_DROP = 48;
 /** The lowest the scabbard's tip goes: its own radius above the soles. */
 const SHEATH_FLOOR = 3;
 
+export interface Scabbard {
+  readonly guard: V;
+  readonly toward: V;
+  readonly flat: V;
+}
+
 /**
  * The scabbard at the left hip: its throat and the direction it hangs, in the body's frame. It
- * hangs straight back along the left thigh and a little in toward it, never splayed out, so
- * from the front it sits behind the leg. Where that would put the tip below the soles, as in a
- * crouch, it lies flatter with the tip on the ground.
+ * hangs from `belt` straight back along the left thigh and a little in toward it, never splayed
+ * out, so from the front it sits behind the leg; a pose may `set` another way for it to run.
+ * Where that would put the tip below the soles, as in a crouch, it lies flatter with the tip on
+ * the ground.
  */
-export function sheath(pelvis: Basis): { guard: V; toward: V; flat: V } {
+export function sheath(pelvis: Basis, belt: Basis = pelvis, set?: V): Scabbard {
   const throat = within(pelvis, [-22, 6, 14]);
   const drop = rad(SHEATH_DROP);
-  const from = belted(pelvis);
-  let hang = norm(dir(from, [0.07, -Math.cos(drop), -Math.sin(drop)]));
+  const from = belt;
+  let hang = set ? norm(set) : norm(dir(from, [0.07, -Math.cos(drop), -Math.sin(drop)]));
   if (throat[2] + hang[2] * SHEATH_LONG < SHEATH_FLOOR) {
     const dz = Math.max(-1, (SHEATH_FLOOR - throat[2]) / SHEATH_LONG);
     const level = norm([hang[0], hang[1], 0]);
@@ -465,18 +541,22 @@ export function sheath(pelvis: Basis): { guard: V; toward: V; flat: V } {
   return { guard: throat, toward: hang, flat };
 }
 
-/** The deepest the hips tip forward, in the crouch, with the scabbard still hung from them. */
+/** A skeleton's scabbard, in the skeleton's own frame. */
+export const scabbardOf = (s: Skeleton): Scabbard =>
+  sheath(s.pelvis, s.belted ? belted(s.pelvis) : s.pelvis, s.hang ?? undefined);
+
+/** The most the scabbard tips forward with the hips in the hurt poses: the crouch's angle. */
 const BELT_TIP = 10;
 
 /**
- * The frame the scabbard hangs from: the pelvis, or, where the hips tip forward further than the
- * crouch, the pelvis tipped back to the crouch's angle about its own right axis. The scabbard
- * swings from the belt, so in a fall or face down it stays back along the leg rather than
- * swinging up with the hips.
+ * The frame the scabbard hangs from in the hurt poses: the pelvis tipped back about its own
+ * right axis until it leans forward no more than the crouch does. The scabbard swings from the
+ * belt, so in a fall or face down it stays back along the leg rather than swinging up with the
+ * hips. Every other pose hangs it from the pelvis itself (skeletonOf).
  */
 function belted(pelvis: Basis): Basis {
   const tip = (Math.asin(Math.max(-1, Math.min(1, -pelvis.y[2]))) * 180) / Math.PI;
-  if (tip <= BELT_TIP + 0.5) return pelvis;
+  if (tip <= BELT_TIP) return pelvis;
   const back = rad(tip - BELT_TIP);
   const [c, s] = [Math.cos(back), Math.sin(back)];
   return {
@@ -513,6 +593,8 @@ export function turn(s: Skeleton, facing: Facing): Skeleton {
       toward: D(s.blade.toward),
       flat: D(s.blade.flat),
     },
+    belted: s.belted,
+    hang: s.hang ? D(s.hang) : null,
     carry: s.carry,
     open: s.open,
     bar: s.bar ? [P(s.bar[0]), P(s.bar[1])] : null,
@@ -644,6 +726,11 @@ const HIT: PoseSpec = {
   hands: { L: { at: [-8, 20, 176], elbow: [-0.6, 0.2, -1] } },
   elbows: { R: [0.7, -0.7, -0.4] },
   blade: { kind: "right", guard: [58, -10, 100], toward: [0.32, -0.74, -0.6], flat: [0, 0, 1] },
+  views: {
+    // From behind, a scabbard hanging straight back runs down the screen past the boots like a
+    // staff, so it lies back across toward the trailing right leg instead.
+    N: { scabbard: [0.55, -0.45, -0.7] },
+  },
 };
 
 /** On both knees, sat back toward the heels and pitched forward, the left fist on the ground. */
@@ -721,6 +808,20 @@ const KNEEL: PoseSpec = {
     R: { at: [20, 78, 38], elbow: [1, -0.2, -0.5] },
   },
   blade: { kind: "sheathed" },
+  views: {
+    // From straight behind the lean runs along the line of sight and the kneeler reads as
+    // standing, so the whole kneel turns about the hands, which stay on the body, and the bent
+    // back shows. The scabbard crosses behind to lie along the trailing right shin, its tip on
+    // the ground behind the toes, rather than standing out past the boots like a staff.
+    N: {
+      pivot: { by: -35, about: [0, 78] },
+      pelvis: { z: 52, pitch: 15 },
+      chest: { pitch: 32 },
+      // The trailing foot goes back with the lower hips, so the knee rests on the ground.
+      feet: { L: { at: [-20, 42], yaw: 6 }, R: kneelingFoot(16, -94, -8) },
+      scabbard: [46, -109, -62],
+    },
+  },
 };
 
 /** A hurt pose with the bundle on: the blade in its scabbard and the right hand as given. */

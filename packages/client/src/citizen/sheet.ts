@@ -1209,6 +1209,87 @@ function downCuts(g: CanvasRenderingContext2D): void {
   });
 }
 
+/** Tiles side by side from x = 10, at `times` and unsmoothed, labelled under; returns the height used. */
+function tileRow(
+  g: CanvasRenderingContext2D,
+  frames: readonly Frame[],
+  y: number,
+  times: number,
+  label: (f: Frame) => string,
+): number {
+  const tiles = frames.map((f) => fitted(f, 40, GROUND).tile);
+  const tall = Math.max(...tiles.map((t) => t.height)) * times;
+  let x = 10;
+  tiles.forEach((tile, i) => {
+    const top = y + tall - tile.height * times;
+    scaled(g, tile, x, top, times);
+    text(g, label(frames[i] as Frame), x + (tile.width * times) / 2, y + tall + 18, 13, "center");
+    x += tile.width * times + 14;
+  });
+  return tall + 26;
+}
+
+function downBundle(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "The bundle on a body down: at 270 px; at 65 and 40 px with and without it; at 40 px at three times",
+  );
+  DIAGONALS.forEach((facing, i) => {
+    cell(g, frameOf(JEN, "carry-down", facing), i * 480, 290, 480, 270);
+    text(g, `carry-down ${facing}`, i * 480 + 240, 375, 16, "center");
+  });
+  const both = DIAGONALS.flatMap((facing) =>
+    (["carry-down", "down"] as const).map((pose) => frameOf(JEN, pose, facing)),
+  );
+  both.forEach((f, i) => {
+    cell(g, f, i * 240, 450, 240, 65);
+    cell(g, f, i * 240, 530, 240, 40);
+    text(g, `${f.pose} ${f.facing}`, i * 240 + 120, 560, 13, "center");
+  });
+  tileRow(g, both, 600, 3, (f) => `${f.pose} ${f.facing}`);
+}
+
+/** The frames whose dye falls under 8% (6% with the bundle), from the test's exception. */
+const THIN_DYE: readonly [Look["cut"], HurtPose, Facing][] = [
+  ["cape", "hit", "E"],
+  ["cowl", "hit", "E"],
+  ["cape", "fall", "SE"],
+  ["cape", "rise", "SE"],
+  ["cape", "carry-hit", "E"],
+  ["cowl", "carry-hit", "NE"],
+  ["cape", "carry-fall", "SE"],
+];
+
+function hurtCuts(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Hit, fall and rise in the four cuts at 40 px, 1:1, without and with the bundle; below, the frames under the dye floor at four times",
+  );
+  const poses = ["hit", "fall", "rise"] as const;
+  const columns = poses.flatMap((pose) => facingsOf(pose).map((facing) => [pose, facing] as const));
+  const w = 1780 / columns.length;
+  columns.forEach(([pose, facing], i) => {
+    text(g, `${pose} ${facing}`, 130 + i * w + w / 2, 70, 11, "center");
+  });
+  CUTS.forEach((cut, c) => {
+    [false, true].forEach((carry, r) => {
+      const y = 140 + (c * 2 + r) * 62;
+      text(g, carry ? `${cut}, bundle` : cut, 16, y - 12, 14);
+      columns.forEach(([pose, facing], i) => {
+        const name = (carry ? `carry-${pose}` : pose) as Pose;
+        cell(g, frameOf({ ...JEN, cut }, name, facing), 130 + i * w, y, w, 40);
+      });
+    });
+  });
+  tileRow(
+    g,
+    THIN_DYE.map(([cut, pose, facing]) => frameOf({ ...JEN, cut }, pose, facing)),
+    650,
+    4,
+    (f) => `${f.look.cut} ${f.pose} ${f.facing}`,
+  );
+}
+
 export const PAGES: Readonly<Record<string, Page>> = {
   turnaround,
   "strike-a": strikePage(
@@ -1259,6 +1340,8 @@ export const PAGES: Readonly<Record<string, Page>> = {
   "hurt-black": hurtBlack,
   "down-dead": downDead,
   "down-cuts": downCuts,
+  "down-bundle": downBundle,
+  "hurt-cuts": hurtCuts,
 };
 
 declare global {

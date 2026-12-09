@@ -33,7 +33,7 @@ import {
   POSES,
   type Pose,
   SHEATH_LONG,
-  sheath,
+  scabbardOf,
   skeletonOf,
   TALL,
   TOE_OUT,
@@ -385,7 +385,7 @@ describe("citizen sheet frames", () => {
     }
   });
 
-  it("covers 8 to 30 per cent of the figure with the dye in every frame, for every cut", () => {
+  it("covers 8 to 30 per cent of the figure with the dye in every frame, for every cut (6 with the bundle or in the windup, hurt poses 4.5 to 35)", () => {
     for (const cut of CUTS) {
       for (const [pose, facing] of allFrames()) {
         const cells = [
@@ -577,10 +577,13 @@ describe("citizen hurt frames (#758)", () => {
       expect(sk.head.z[1], pose).toBeGreaterThan(0.9);
       const belt = at(sk.pelvis, [0, 0, 20]);
       expect(Math.hypot(belt[0], belt[1]), pose).toBeLessThan(6);
-      // Nothing of the body more than 60 off the ground; the helm and the bundle aside.
-      for (const part of partsOf(sk, JEN)) {
-        if (part.id.startsWith("helm") || part.id.startsWith("bundle")) continue;
-        for (const v of part.mesh.verts) expect(v[2], `${pose} ${part.id}`).toBeLessThanOrEqual(60);
+      // Nothing of the body more than 60 off the ground, in any cut; the helm and the bundle aside.
+      for (const cut of CUTS) {
+        for (const part of partsOf(sk, { ...JEN, cut })) {
+          if (part.id.startsWith("helm") || part.id.startsWith("bundle")) continue;
+          for (const v of part.mesh.verts)
+            expect(v[2], `${pose} ${cut} ${part.id}`).toBeLessThanOrEqual(60);
+        }
       }
     }
   });
@@ -907,7 +910,7 @@ describe("citizen sheet at landing size", () => {
       const parts = partsOf(sk, JEN).filter((p) => p.id.startsWith("sheath"));
       const lowest = Math.min(...parts.flatMap((p) => p.mesh.verts.map((v) => v[2])));
       expect(lowest, `${pose} ${facing}`).toBeGreaterThanOrEqual(0);
-      const { guard, toward } = sheath(sk.pelvis);
+      const { guard, toward } = scabbardOf(sk);
       // Never splayed out to the left, and 40 to 50 degrees below level unless the tip is held
       // up off the ground, when it hangs flatter.
       expect(dot(toward, sk.pelvis.x), `${pose} ${facing}`).toBeGreaterThanOrEqual(0);
@@ -919,8 +922,19 @@ describe("citizen sheet at landing size", () => {
     // In the crouch the tip rests on the ground.
     for (const facing of WORK_FACINGS) {
       const sk = frameOf(JEN, "lever", facing).skeleton;
-      const { guard, toward } = sheath(sk.pelvis);
+      const { guard, toward } = scabbardOf(sk);
       expect(guard[2] + toward[2] * SHEATH_LONG).toBeLessThan(4);
+    }
+  });
+
+  it("shows at least 14 pixels of the bundle's canvas on a body down, in every facing and cut", () => {
+    // Before #787 the cape's panel or the ties' ends covered it: 11 pixels at most, none from NW.
+    for (const cut of CUTS) {
+      for (const facing of DIAGONALS) {
+        const s = soft(frameOf({ helm: "dome", cut, dye: "amber" }, "carry-down", facing), 40);
+        const n = countNearest(s, CANVAS, (id) => id === "bundle" || id === "bundle.small");
+        expect(n, `${cut} ${facing}`).toBeGreaterThanOrEqual(14);
+      }
     }
   });
 

@@ -24,6 +24,7 @@ import {
 } from "./look.ts";
 import {
   along,
+  depthOf,
   ellipsoid,
   type Level,
   loft,
@@ -48,7 +49,7 @@ import {
   type Pose,
   SHEATH_LONG,
   type Skeleton,
-  sheath,
+  scabbardOf,
   skeletonOf,
   turn,
 } from "./pose.ts";
@@ -386,8 +387,15 @@ function bladeMesh(
   ];
   const tip = 24;
   // Tones round the section, from the low edge: bevel, face, fuller, face, face, then the back.
+  // Lying flat, it is one piece of steel under one light: which bevel and edge face the viewer
+  // changes with the facing, so all of it takes the face's tone and only the groove shows.
+  const light = small ? 1 : 2;
   const round = (grooved: boolean): (0 | 1 | 2)[] =>
-    small ? [0, 1, 1, 1, 1, 0, 0, 0] : [1, 2, grooved ? 0 : 2, 2, 2, 0, 0, 0];
+    lying
+      ? [light, light, grooved && !small ? 0 : light, light, light, light, light, light]
+      : small
+        ? [0, 1, 1, 1, 1, 0, 0, 0]
+        : [1, 2, grooved ? 0 : 2, 2, 2, 0, 0, 0];
   const faces: number[][] = [];
   const refs: V[] = [];
   const tones: (0 | 1 | 2)[] = [];
@@ -409,7 +417,7 @@ function bladeMesh(
   }
   faces.push([0, 1, 2, 3, 4, 5, 6, 7]);
   refs.push(mid);
-  tones.push(small ? 0 : 1);
+  tones.push(lying ? light : small ? 0 : 1);
   return { verts, faces, refs, tones };
 }
 
@@ -418,6 +426,8 @@ function bladeMesh(
  * face grey, so the blade drawn there carries the steel's base and light in those two places.
  */
 const BLADE_SMALL: Tones = [BLADE[1], BLADE[2], BLADE[2]];
+/** The bundle on a body down at landing size: the canvas's base and light (partsOf). */
+const CANVAS_SMALL: Tones = [CANVAS[1], CANVAS[2], CANVAS[2]];
 /** Half the small blade's width: 3.2 px across at 40 px, so 2 px inside its 1 px outline. */
 const BLADE_SMALL_HALF = 12;
 
@@ -694,10 +704,13 @@ function clothParts(sk: Skeleton, look: Look): Part3[] {
       ];
     }
     case "cowl": {
+      // Face down the roll settles 4 toward the ground, so it is no higher off it than the rest of
+      // the body.
+      const settle = lying ? 4 : 0;
       const ring = (z: number, rx: number, ry: number): V[] =>
         Array.from({ length: 16 }, (_, i) => {
           const a = (i / 16) * Math.PI * 2;
-          return within(chest, [rx * Math.cos(a), ry * Math.sin(a) - 1, z]);
+          return within(chest, [rx * Math.cos(a), ry * Math.sin(a) - 1 + settle, z]);
         });
       // The cloth is wound into a roll on the shoulders under the helm's rim. One end drops down
       // the left of the chest, a drape covers the back, and the other end hangs behind the right
@@ -967,7 +980,7 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
   // the throat to 5 at the tip, in the leather's shade and base, with a brass band at the throat
   // and a brass chape. It hangs straight back along the outside of the left thigh, and its tip
   // never goes below the soles (pose.ts, sheath).
-  const sh = sheath(pelvis);
+  const sh = scabbardOf(sk);
   const end = add(sh.guard, mul(sh.toward, SHEATH_LONG));
   const chape = sub(end, mul(sh.toward, 8));
   parts.push(
@@ -1022,39 +1035,68 @@ export function partsOf(sk: Skeleton, look: Look): Part3[] {
   }
 
   if (sk.carry) {
-    const bundle: readonly Level[] = [
-      [6, 19, 11, 0, -33],
-      [13, 22, 14, 0, -34],
-      [58, 22, 14, 0, -34],
-      [67, 19, 11, 0, -33],
-      [71, 12, 7, 0, -32],
-    ];
+    // Face down the bundle has slid a little down the back, clear of the pauldrons and the helm.
+    // It is on top of the trunk and the cloth over the back, and higher than the helm and the
+    // pauldrons, so it is drawn over them, and over the helm, the pauldrons and the strap where
+    // the crown points away and the shoulders lie beyond it. Sorted by depth alone,
+    // the cape's panel, which reaches down to the hips, and the trunk, which the legs' order drags
+    // late, would cover it.
+    const lying = isLying(sk);
+    const slide = lying ? -8 : 0;
+    const beyond = depthOf(head.o) > depthOf(within(chest, [0, -33, 30 + slide]));
+    const bundle: readonly Level[] = (
+      [
+        [6, 19, 11, 0, -33],
+        [13, 22, 14, 0, -34],
+        [58, 22, 14, 0, -34],
+        [67, 19, 11, 0, -33],
+        [71, 12, 7, 0, -32],
+      ] as const
+    ).map(([z, rx, ry, cx, cy]): Level => [z + slide, rx, ry, cx, cy]);
+    const onTop: { over?: string[] } = lying
+      ? {
+          over: [
+            "dye.*",
+            "rib",
+            "pelvis",
+            "belt",
+            "collar",
+            ...(beyond ? ["helm*", "pauldron.*", "strap"] : []),
+          ],
+        }
+      : {};
+    const sack = loft(chest, bundle, 14, 3.2);
     parts.push(
-      { id: "bundle", tones: CANVAS, mesh: loft(chest, bundle, 14, 3.2) },
+      ...(lying
+        ? [
+            { id: "bundle", tones: CANVAS, mesh: sack, ...onTop, fine: true },
+            // At landing size a lying bundle keeps the canvas's base and light, as the small
+            // blade keeps the steel's: in shade and base it reads as more iron among the plates.
+            { id: "bundle.small", tones: CANVAS_SMALL, mesh: sack, ...onTop, coarse: true },
+          ]
+        : [{ id: "bundle", tones: CANVAS, mesh: sack }]),
       {
         id: "bundle.tie",
         tones: LEATHER,
         mesh: meshes(
-          loft(
-            chest,
-            [
-              [22, 22.8, 14.8, 0, -34],
-              [27, 22.8, 14.8, 0, -34],
-            ],
-            14,
-            3.2,
-          ),
-          loft(
-            chest,
-            [
-              [46, 22.8, 14.8, 0, -34],
-              [51, 22.8, 14.8, 0, -34],
-            ],
-            14,
-            3.2,
-          ),
+          ...[22 + slide, 46 + slide].map((z) => {
+            const tie = loft(
+              chest,
+              [
+                [z, 22.8, 14.8, 0, -34],
+                [z + 5, 22.8, 14.8, 0, -34],
+              ],
+              14,
+              3.2,
+            );
+            // Face down the bundle lies end on to the viewer from SE and SW, where a tie's closed
+            // end would cover the canvas with a leather disc, so there each tie is an open band.
+            return onTop.over
+              ? { verts: tie.verts, faces: tie.faces.slice(0, -2), refs: tie.refs.slice(0, -2) }
+              : tie;
+          }),
         ),
-        over: ["bundle"],
+        over: lying ? ["bundle", "bundle.small"] : ["bundle"],
       },
       {
         id: "strap",
