@@ -284,7 +284,7 @@ and a program that names one does not compile.
 | `flag_pack_distance` | sensor | 1     | Steps in a straight grid line from this citizen's flag to the monster nearest it of those pack_distance(n) takes. 9999 with no flag, or if there is none.                                                                                                                                                                                                                                                                     |
 | `flag_pack_x`        | sensor | 1     | The column of the monster flag_pack_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                  |
 | `flag_pack_y`        | sensor | 1     | The row of the monster flag_pack_distance(n) finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                     |
-| `way_pack`           | sensor | 1     | Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way, or from the sighting if the horde's black holds that tile before this actor could walk there and back.                                                         |
+| `way_pack`           | sensor | 1     | Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way, or from the sighting if the horde's black holds that tile before this actor could walk there and back. From the sighting, where the black cuts that tile off from home sooner than here, at least half of the walk there and `way_home` from there, less `way_home` from here, so `lift_eta > margin * 10 + way_home + 2 * way_pack` holds only while it would still be inside its margin there. `way_den` and `way_node` read the same way. |
 | `way_den`            | sensor | 1     | Ticks the walk to the den den_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.                                                                                                                                                                                                                                                                                                 |
 | `horde_distance`     | sensor | 0     | Steps in a straight grid line to the nearest tile of ground the horde's black holds. 9999 if it holds none within 24 steps, or on the strip and yard from the siege on.                                                                                                                                                                                                                                                       |
 | `work`               | action | 0     | Work a pile, seam or unguarded chest from its work tile.                                                                                                                                                                                                                                                                                                                                                                      |
@@ -431,10 +431,20 @@ rests there for fifteen seconds (see Monsters, below).
 
 From the sighting the horde's black changes how a citizen walks
 (docs/slice.md, section 1). Its walk keeps off ground the black will hold
-by the time it gets there. A caught citizen steps onto open ground when it
+by the time it gets there. While its own way home is open, the walk also
+keeps off ground it would reach after the last tick it could set out from
+there and still get home ahead of the black, counting twice its own pace to
+each tile and 3 seconds in hand, so it does not walk into a pocket whose
+way out the black takes first. Where no way home is open so, it counts its
+own pace and nothing in hand, and where none is open even then, it walks as
+near as such a way gets it. Stepping out of a blow keeps to the same ground
+and never onto the black. A caught citizen steps onto open ground when it
 can, and can cross held ground to get out of a dead end. With no open
 tile beside it, it walks the shortest way to the nearest tile it can still
-get home from in time, whatever its walk was for. Within 9
+get home from in time, whatever its walk was for, going round tiles others
+stand on when there is a way round. One cut off but not yet on the black
+crosses ground the black took less than 3 seconds before it would be there,
+if that gets it out. Within 9
 steps of the black (`horde_distance < 9`) the citizen reconsiders at
 each step. If the new walk would turn back onto the tile it just left, it
 keeps its onward route while the steps stay open. If the short walk falls
@@ -489,7 +499,9 @@ the horde's black is within 9 steps (`horde_distance < 9`), and from the
 sighting (`lift_eta < 9999`) one whose chatter is away (`heard >= 12000`,
 20 minutes) heads home one step at a time and stays aboard. A present one
 on a walk that does not end nearer home drops it at the sighting and
-decides again, now that `lift_eta` counts. During the
+decides again, now that `lift_eta` counts. Standing on the black
+(`horde_distance == 0`) it steps towards home before it steps out of a
+blow, drinks or strikes, unless that got nowhere twice. During the
 siege and the first 25 seconds after the break, `ramp_phase` is 1. A
 Deckhand on `!guard` uses `guard_ramp` to take a place at the ramp's foot
 and strike enemies in reach. The first five guards take the row across the
@@ -748,7 +760,11 @@ fodder share a tile.
 A citizen and what it fights stand side by side ([slice.md](slice.md),
 section 3.1). Sent to a laid monster's own tile with `walk_to` or
 `step_to`, a citizen stops on one of the eight tiles beside it from which
-its blow reaches the monster and counts, the four along the grid first. A
+its blow reaches the monster and counts, staying put first, then the four
+along the grid. On a landing a tile off the band the black takes at the
+sighting (the rim, the row inside it, and the ways in at its gaps) comes
+before one on it, and so does stepping out of a blow onto one, so the
+sighting takes the monster by the rim rather than the citizen. A
 monster closes to the tile beside its citizen along the grid. On the
 ground, a `step_to` round a laid monster closing on the citizen from a tile
 beside it gets nowhere (`stalled`), since the monster would close again

@@ -7,7 +7,17 @@ import { PER_TILE } from "./deck.ts";
 import { aidRadius, aidTiles, canKneel, NO_DOWN, nearestDown, startAid } from "./downs.ts";
 import type { Drop } from "./drops.ts";
 import { type Field, fieldTo, nthTile, partOf, stepsTo, workOf } from "./field.ts";
-import { blackClock, cutOff, hordeDistance, keepsOff, pressed, wayOut } from "./front.ts";
+import {
+  BLACK_GRACE,
+  blackClock,
+  cutClock,
+  cutOff,
+  hordeDistance,
+  keepsOff,
+  pressed,
+  sightingBand,
+  wayOut,
+} from "./front.ts";
 import {
   atFire,
   COOK_TICKS,
@@ -549,6 +559,13 @@ function wayClear(world: World, actor: Actor): Point[] {
   const cameFrom = new Map<number, number>([[start, start]]);
   const queue: Point[] = [{ x: actor.x, y: actor.y }];
   const citizen = actor.kind === ADVENTURER;
+  // From the sighting a citizen whose way home is open steps out only onto
+  // ground it could still get home from (see `wayTo`).
+  const pace = citizen ? stepTicks(world, actor) : 0;
+  const cuts = citizen ? openCuts(world, actor, cutClock(world, pace)) : null;
+  // One off the black does not step out onto it.
+  const black = citizen ? blackClock(world) : null;
+  const offBlack = black !== null && black(actor.x, actor.y) > world.tick ? black : null;
   const strikers = attackersOn(world, actor, actor.x, actor.y);
   const strikesBack = (at: Point): boolean =>
     strikers.some(
@@ -568,6 +585,10 @@ function wayClear(world: World, actor: Actor): Point[] {
   const depth: number[] = [0];
   let safe: Point | null = null;
   let safeDepth = 0;
+  // Of those, ground off the sighting's band comes first, then a tile it
+  // strikes back from (see `sightingBand`).
+  const band = citizen ? sightingBand(world) : null;
+  let safeRank = 0;
   for (let head = 0; head < queue.length; head++) {
     const at = queue[head] as Point;
     if (safe && (depth[head] as number) > safeDepth) break;
@@ -575,10 +596,13 @@ function wayClear(world: World, actor: Actor): Point[] {
       danger(world, actor, at.x, at.y) === 0 &&
       (head === 0 || !citizen || !crowded(world, actor, at.x, at.y))
     ) {
-      if (head === 0 || strikesBack(at)) return wayBack(at);
-      if (!safe) {
+      if (head === 0) return wayBack(at);
+      const rank = (band?.(at.x, at.y) ? 2 : 0) + (strikesBack(at) ? 0 : 1);
+      if (rank === 0) return wayBack(at);
+      if (!safe || rank < safeRank) {
         safe = at;
         safeDepth = depth[head] as number;
+        safeRank = rank;
       }
     }
     if (safe) continue;
@@ -588,6 +612,8 @@ function wayClear(world: World, actor: Actor): Point[] {
       if (!canStep(world, actor, at.x, at.y, x, y) || blockerAt(world, x, y, actor)) continue;
       const index = tileAt(atlas, x, y);
       if (cameFrom.has(index)) continue;
+      if (cuts && cutBy(world, cuts, { x, y }, (depth[head] as number) + 1, pace)) continue;
+      if (offBlack && offBlack(x, y) <= world.tick + ((depth[head] as number) + 1) * pace) continue;
       cameFrom.set(index, tileAt(atlas, at.x, at.y));
       queue.push({ x, y });
       depth.push((depth[head] as number) + 1);
@@ -664,7 +690,9 @@ function strikeTileAt(
   );
   if (!foe) return -1;
   const { atlas } = world;
+  const band = sightingBand(world);
   let best = -1;
+  let bestBand = false;
   let bestSteps = 0;
   let bestLine = 0;
   for (const [dx, dy] of BESIDE) {
@@ -673,12 +701,18 @@ function strikeTileAt(
     const tile = tileAt(atlas, at.x, at.y);
     if (!room(tile) || !strikesFrom(world, actor, at, foe)) continue;
     if (!blowCountsAt(world, pocketsAt(world, at.x, at.y), foe)) continue;
-    if (tile === start) return start;
-    const steps = stepsTo(world, field, tile);
-    if (steps < 0) continue;
+    // Staying put comes first, and ground off the sighting's band before it.
+    const steps = tile === start ? -1 : stepsTo(world, field, tile);
+    if (steps < 0 && tile !== start) continue;
+    const onBand = band !== null && band(at.x, at.y);
     const line = Math.abs(at.x - actor.x) + Math.abs(at.y - actor.y);
-    if (best < 0 || steps < bestSteps || (steps === bestSteps && line < bestLine)) {
+    if (
+      best < 0 ||
+      (bestBand && !onBand) ||
+      (onBand === bestBand && (steps < bestSteps || (steps === bestSteps && line < bestLine)))
+    ) {
       best = tile;
+      bestBand = onBand;
       bestSteps = steps;
       bestLine = line;
     }
@@ -778,6 +812,32 @@ export function wayTo(
     const off = wayOffBlack(world, actor, black, pace, monsters);
     if (off.length > 0) return step ? off.slice(0, 1) : off;
   }
+  // Cut off but not on the black, most often in a pocket whose mouth the
+  // sighting took: the way out crosses ground the black took lately, while
+  // it can still cross it inside BLACK_GRACE.
+  if (black !== null && !caught) {
+    const own = cutOff(world, actor, pace);
+    if (own !== null && own < world.tick) {
+      const dash = wayOffBlackBy(world, actor, black, pace, monsters, false, true);
+      if (dash.length > 0) return step ? dash.slice(0, 1) : dash;
+    }
+  }
+  // While its own way home is open, a citizen's way also keeps off ground it
+  // would reach after the last tick it could set out from there and still
+  // get home ahead of the black (front.ts, `cutOff`): a pocket whose way out
+  // the black takes first is a dead end, though the black has not reached
+  // it yet. It counts CUT_PACE times its own pace to each tile and keeps
+  // CUT_SPARE ticks in hand, for the blows it stops for on the way (see
+  // `cutBy`). Where no way gets to the goal so, it counts its own pace and
+  // nothing in hand (`close`), and where none gets there even so, it keeps
+  // the way that gets nearest: one that left that rule would walk into a
+  // pocket the black closes, and the rules below have a citizen with a
+  // monster by it cut its way through. One already cut off keeps to the
+  // rules above and below.
+  const cutAt = black !== null ? cutClock(world, pace) : null;
+  const ownCut = cutAt?.(actor.x, actor.y) ?? null;
+  const cuts = openCuts(world, actor, cutAt);
+  let close = false;
   const raiding = isBoarder(actor);
   const deckFight = citizen && world.raid?.end === 0;
   const blockedRamp = cannotBoard(world, actor);
@@ -791,6 +851,7 @@ export function wayTo(
     if (blockedRamp && atlas.map.tiles[tile] === RAMP_TERRAIN) return true;
     if (!deckFight && (monsters[tile] as number) > 0) return true;
     if (!black) return false;
+    if (cuts && cutBy(world, cuts, pointOf(atlas, tile), steps, pace, close)) return true;
     return keepsOff(
       black,
       actor,
@@ -880,20 +941,25 @@ export function wayTo(
   const most = away + rung + DETOUR_STEPS;
   // No way past people is longer than there are tiles. Where a way within
   // the cap gets to the goal, the search with no cap finds the same one.
-  let way =
-    (round ? searchRound(world, field, start, goal, atlas.open.length, barred, true) : null) ??
-    (searchRound(world, field, start, goal, most, barred, false) as Point[]);
-  // A closing front can force a detour beyond the ordinary allowance.
-  // Take it if it reaches the goal. Otherwise keep the ordinary partial walk.
-  const end = way[way.length - 1];
-  if (
-    deck &&
-    passes &&
-    !round &&
-    (!end || tileAt(atlas, end.x, end.y) !== goal) &&
-    (cutOff(world, actor, pace) ?? world.tick) >= world.tick
-  )
-    way = searchRound(world, field, start, goal, atlas.open.length, barred, true) ?? way;
+  const reaches = (way: readonly Point[]): boolean => {
+    const end = way[way.length - 1];
+    return end !== undefined && tileAt(atlas, end.x, end.y) === goal;
+  };
+  const search = (): Point[] => {
+    const way =
+      (round ? searchRound(world, field, start, goal, atlas.open.length, barred, true) : null) ??
+      (searchRound(world, field, start, goal, most, barred, false) as Point[]);
+    // A closing front can force a detour beyond the ordinary allowance.
+    // Take it if it reaches the goal. Otherwise keep the ordinary partial walk.
+    if (deck && passes && !round && !reaches(way) && (ownCut ?? world.tick) >= world.tick)
+      return searchRound(world, field, start, goal, atlas.open.length, barred, true) ?? way;
+    return way;
+  };
+  let way = search();
+  if (cuts && !reaches(way)) {
+    close = true;
+    way = search();
+  }
   // Pressed by the black, with a monster within two tiles and the way home
   // still open ahead of the black (front.ts, `cutOff`), a walk that cannot get
   // to its goal is no walk: the monster is what bars it, so the citizen got
@@ -965,8 +1031,46 @@ export function wayTo(
 }
 
 /**
+ * `cutAt` (front.ts, `cutClock`) while `actor`'s own way home is still open
+ * there, which `wayTo` and `wayClear` keep it so; null once it is cut off, or
+ * with no front.
+ */
+function openCuts(
+  world: World,
+  actor: Actor,
+  cutAt: ((x: number, y: number) => number | null) | null,
+): ((x: number, y: number) => number | null) | null {
+  if (cutAt === null) return null;
+  const own = cutAt(actor.x, actor.y);
+  return own === null || own >= world.tick ? cutAt : null;
+}
+
+/**
+ * Whether a citizen walking at `pace` would reach box tile (x, y), `steps`
+ * steps away, later than CUT_SPARE ticks before the last tick it could set
+ * out from there and still get home ahead of the black, counting CUT_PACE
+ * times its pace (see `wayTo`). With `close`, its own pace and nothing in
+ * hand.
+ */
+function cutBy(
+  world: World,
+  cuts: (x: number, y: number) => number | null,
+  at: Point,
+  steps: number,
+  pace: number,
+  close = false,
+): boolean {
+  const cut = cuts(at.x, at.y);
+  if (cut === null) return false;
+  if (close) return cut < world.tick + steps * pace;
+  return cut < world.tick + steps * pace * CUT_PACE + CUT_SPARE;
+}
+
+/**
  * The shortest way for a citizen the black holds to a way out of it
- * (front.ts, `wayOut`), stepping on no monster, or [] if there is none.
+ * (front.ts, `wayOut`), stepping on no monster, or [] if there is none. It
+ * goes round tiles others stop on (see `crowded`), where it would be held up
+ * on the black behind them, when a way round gets out.
  */
 function wayOffBlack(
   world: World,
@@ -974,6 +1078,19 @@ function wayOffBlack(
   black: (x: number, y: number) => number,
   pace: number,
   monsters: ArrayLike<number>,
+): Point[] {
+  const round = wayOffBlackBy(world, actor, black, pace, monsters, true);
+  return round.length > 0 ? round : wayOffBlackBy(world, actor, black, pace, monsters, false);
+}
+
+function wayOffBlackBy(
+  world: World,
+  actor: Actor,
+  black: (x: number, y: number) => number,
+  pace: number,
+  monsters: ArrayLike<number>,
+  roundCrowds: boolean,
+  grace = false,
 ): Point[] {
   const { atlas } = world;
   const start = tileAt(atlas, actor.x, actor.y);
@@ -995,6 +1112,12 @@ function wayOffBlack(
       if (!canStep(world, actor, at.x, at.y, x, y)) continue;
       const index = tileAt(atlas, x, y);
       if (cameFrom.has(index) || (monsters[index] as number) > 0) continue;
+      if (roundCrowds && crowded(world, actor, x, y)) continue;
+      if (grace) {
+        const by = world.tick + (n + 1) * pace;
+        const held = black(x, y);
+        if (held <= by && by + pace - held >= BLACK_GRACE) continue;
+      }
       cameFrom.set(index, tile);
       steps.set(index, n + 1);
       queue.push({ x, y });
@@ -1020,6 +1143,20 @@ function stepsOf(world: World, field: Field, way: readonly Point[], rung: number
 
 /** How many steps longer than the way by `to` itself a way round people may be. */
 export const DETOUR_STEPS = 8;
+
+/**
+ * From the sighting, how many times its own pace a citizen counts to each
+ * tile of its way, and to a tile it steps out of a blow onto, when it asks
+ * whether the black will have cut it off from home there (`cutBy`).
+ */
+export const CUT_PACE = 2;
+
+/**
+ * The ticks a citizen keeps in hand on each such tile before the black would
+ * cut it off from home there: time for a blow or two struck or stepped out
+ * of before it walks on.
+ */
+export const CUT_SPARE = 30;
 
 // The search's queues, by how long the way through a tile might be, kept between searches.
 const buckets: number[][] = [];
@@ -1176,12 +1313,21 @@ interface Near {
 /**
  * Ticks the walk to `to`, as `way_pack`, `way_den` and `way_node` read it:
  * `wayTicks`, or no way from the sighting when the horde's black holds `to`
- * before the actor could walk there and back.
+ * before the actor could walk there and back. From the sighting, where the
+ * black cuts `to` off from home sooner than here, it reads at least half of
+ * the walk there and `way_home` from there, less `way_home` from here: then
+ * Deckhand's `lift_eta > margin * 10 + way_home + 2 * way_pack` holds only
+ * if it would still be inside its margin when it got there.
  */
 function wayThere(world: World, actor: Actor, to: Point): number {
   const ticks = wayTicks(world, actor, to);
   const black = blackClock(world);
-  return black && ticks < NO_WAY && black(to.x, to.y) <= world.tick + 2 * ticks ? NO_WAY : ticks;
+  if (!black || ticks >= NO_WAY) return ticks;
+  if (black(to.x, to.y) <= world.tick + 2 * ticks) return NO_WAY;
+  const cut = cutOff(world, to, stepTicks(world, actor));
+  if (cut === null) return ticks;
+  const there = world.tick + liftEta(world) - cut;
+  return Math.min(NO_WAY, Math.max(ticks, Math.ceil((ticks + there - wayHome(world, actor)) / 2)));
 }
 
 /**

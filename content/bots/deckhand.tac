@@ -27,6 +27,12 @@ param ramp = board of board, guard
 
 when raid_gun as "work the gun" -> man
 
+# Standing on the black, most often the rim it takes at the sighting, it
+# steps off towards home before it dodges, drinks or strikes: from 3 seconds
+# on the black takes a tenth of its life each second.
+when horde_distance == 0 and not aboard and stalled < 2 as "off the black" ->
+  step_to(hold)
+
 # At the sighting, an away citizen tries the next step home before dodging again.
 when heard >= 12000 and lift_eta < 9999 and not aboard and
   stalled == 0 and (hp * 3 >= max_hp or flask == 0) as "head home first" ->

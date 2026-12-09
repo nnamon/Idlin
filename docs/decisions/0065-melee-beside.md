@@ -121,4 +121,50 @@ there are 418 present downs on `main` and 205 with the retune. Those still
 standing are caught. One fought on at the rim with 100 life when the black
 took the band it stood in. An away citizen spent 600 ticks cutting through
 fodder and then followed the rim into a dead end whose only exit the black
-held. The fix is in how Deckhand gets home, not in these constants.
+held.
+
+### Getting home ahead of the front with the retune (still not merged)
+
+These go with the retune, each from a traced miss:
+
+- While its way home is open, a citizen's walk keeps off ground it would
+  reach after that tile's last tick to set out for home (`cutOff`),
+  counting twice its pace and 30 ticks in hand (`CUT_PACE`, `CUT_SPARE`).
+  With no such way it counts its own pace, and with none even then it keeps
+  the way that gets nearest, so a monster in the way is cut through. A plain
+  fallback walked citizens back into the pocket (p0tatoqueen, city 1 small,
+  seed 36).
+- Stepping out of a blow keeps to that ground and never onto the black
+  (MarbleMika, seed 18, stepped onto rim ground 15 ticks before it went).
+- Beside a laid monster on a landing, a citizen takes a tile off the band
+  the sighting takes before one on it, and steps out onto one off it too
+  (`sightingBand`). Then the black takes the monster at the rim, not the
+  citizen. Citizens caught there fighting were the largest group of misses.
+- Deckhand's "off the black" steps towards home before it dodges, drinks or
+  strikes. The way off the black goes round tiles others stand on.
+- One cut off but not on the black crosses ground the black took less than
+  3 seconds before it would be there.
+- `way_pack`, `way_den` and `way_node` count how much sooner the black cuts
+  the target off from home. Six citizens on seed 136 went from the hold to
+  a pack 56 steps out and got there with 100 ticks in hand, not 120 s.
+
+Landings and citizens missed over the long sweep's 200 landings, and over
+seeds 101 to 200 of city 1 small and large at 150 (33 landings):
+
+| Branch                                                           | Sweep  | Seeds 101 to 200 |
+| ---------------------------------------------------------------- | ------ | ---------------- |
+| `main`                                                           | 1, 1   | 2, 2             |
+| Retune alone                                                     | 20, 25 | 7, 10            |
+| With the walk's cut-off rule and "off the black"                 | 15, 17 | not run          |
+| And 30 ticks in hand, stepping out by it, and the rim band       | 13, 15 | 6, 12            |
+| And the close fallback, the 3-second crossing and `way_pack`     | 15, 17 | 3, 3             |
+
+On fresh seeds the last row is level with `main`, and city 2 small at 150,
+seed 81 (the gate's test) gets its away crowd home. The sweep still misses 15
+landings against ceilings that sum to 1. Each change cleared the landings it
+was traced on and moved a few misses to other landings. The ones left
+are single cases: a citizen knocked by a blow onto the band 31 ticks after it
+went black (seed 112), a pocket whose only way out is 8 tiles along the band
+(spoonfedsam, seed 90), and ones not traced yet. The median tier at 150 on
+128 by 72 is 62% and the 160 by 90 tiers 34, 29, 28 and 18%, as with the
+retune alone. The raid is not changed by any of these.
