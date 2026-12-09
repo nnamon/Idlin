@@ -463,11 +463,11 @@ const FRONT: readonly Facing[] = ["E", "SE", "S", "SW"];
 function frontDye(g: CanvasRenderingContext2D): void {
   title(
     g,
-    "Dye from the front: the four cuts standing in amber and moss at 40 px, 1:1 and at four times, with the dye pixels counted on the frame",
+    "Dye from the front: the four cuts standing in amber and green at 40 px, 1:1 and at four times, with the dye pixels counted on the frame",
   );
   CUTS.forEach((cut, r) => {
     text(g, cut, 12, 90 + r * 255, 18);
-    (["amber", "moss"] as const).forEach((dye, d) => {
+    (["amber", "green"] as const).forEach((dye, d) => {
       FRONT.forEach((facing, i) => {
         const f = frameOf({ helm: "dome", cut, dye }, "stand", facing);
         const tile = smallTile(f, 40, GROUND, 40, 52);
@@ -1195,7 +1195,10 @@ function downDead(g: CanvasRenderingContext2D): void {
 }
 
 function downCuts(g: CanvasRenderingContext2D): void {
-  title(g, "Down and kneel in the four cuts: amber at 65 px and 40 px, then down in moss at 40 px");
+  title(
+    g,
+    "Down and kneel in the four cuts: amber at 65 px and 40 px, then down in green at 40 px",
+  );
   CUTS.forEach((cut, r) => {
     const y = 210 + r * 230;
     text(g, cut, 20, y - 60, 18);
@@ -1220,7 +1223,7 @@ function downCuts(g: CanvasRenderingContext2D): void {
     put(amber, "down", DIAGONALS, 40, 90);
     put(amber, "kneel", GRID, 40, 50);
     x += 20;
-    put({ ...amber, dye: "moss" }, "down", DIAGONALS, 40, 90);
+    put({ ...amber, dye: "green" }, "down", DIAGONALS, 40, 90);
   });
 }
 

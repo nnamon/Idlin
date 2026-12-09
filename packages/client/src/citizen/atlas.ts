@@ -56,8 +56,18 @@ export function bake(look: Look, pose: Pose, facing: Facing, px: number): Baked 
   return out;
 }
 
-/** A frame painted at `px` tall into a fresh bitmap, not kept; `load` sizes a carried bundle. */
-export function paint(look: Look, pose: Pose, facing: Facing, px: number, load: Load = 3): Baked {
+/**
+ * A frame painted at `px` tall into a fresh bitmap, not kept; `load` sizes a carried bundle.
+ * `shadow` false leaves the ground shadow out, for the landing, which casts its own.
+ */
+export function paint(
+  look: Look,
+  pose: Pose,
+  facing: Facing,
+  px: number,
+  load: Load = 3,
+  shadow = true,
+): Baked {
   const f = frameOf(look, pose, facing, load);
   const k = px / TALL;
   const pad = Math.ceil(inkWidth(px)) + 2;
@@ -67,7 +77,7 @@ export function paint(look: Look, pose: Pose, facing: Facing, px: number, load: 
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil((x1 - x0) * k) + pad * 2 + 1;
   canvas.height = Math.ceil((y1 - y0) * k) + pad * 2 + 1;
-  paintFrame(context2d(canvas), f, ax, ay, px);
+  paintFrame(context2d(canvas), f, ax, ay, px, { shadow });
   const tip = f.tip ? ([ax + f.tip[0] * k, ay + f.tip[1] * k] as const) : null;
   const hand = f.hand ? ([ax + f.hand[0] * k, ay + f.hand[1] * k] as const) : null;
   const work = f.work ? ([ax + f.work[0] * k, ay + f.work[1] * k] as const) : null;

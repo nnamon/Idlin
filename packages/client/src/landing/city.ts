@@ -9,24 +9,25 @@
 // pennant change, a drawing a tick (`beat`).
 
 import { CITIES, type CitySize, type Edge, RAMP_WIDTH } from "@idlin/sim";
-import { type Drawing, drawing, ellipse, INK, type Op, SHADE } from "./draw.ts";
+import { type Drawing, drawing, ellipse, hull as hullOf, INK, type Op } from "./draw.ts";
+import { CITY, castOf } from "./palette.ts";
 import { DEPTH, SHEAR } from "./project.ts";
 
 /** How high the deck stands, in tiles. */
 export const DECK_Z = 1.34;
 
-const DARK = "#20353d";
-const IRON = "#354e59";
-const SKY = "#63818a";
-const SOOT = "#182a31";
-const LIT = "#c4c2a7";
-const CHALK = "#ecdfb9";
-const COPPER = "#ae7651";
-const BRONZE = "#7c513b";
-const PLANKS = ["#b0a080", "#a79675", "#9c8968", "#b5a584", "#9b8c72"];
-const SEAM = "#6f6048";
-const SMOKE = ["#8d8a80", "#a8a497", "#c3beaf"];
-const CANVAS = ["#83846f", "#a7a68d", "#c9c6aa"];
+// The city's colours (art.md, section 3, The city): blue-green iron in three tones, the belly's
+// darker iron for soot and edges, brass, warm planks, the red strake and pennant, and smoke.
+const [DARK, IRON, SKY] = CITY.iron;
+const [SOOT, BELLY] = CITY.belly;
+const LIT = CITY.iron[2];
+const CHALK = CITY.brass[1];
+const [BRONZE, COPPER, BRASS_LIT] = CITY.brass;
+/** The deck's planks: the brief's base, a hair either side of it so the rows read. */
+const PLANKS = ["#b9824a", "#b37d47", "#bf874d", "#b07a45", "#bb844b"];
+const SEAM = CITY.planks[0];
+const SMOKE = CITY.smoke;
+const CANVAS = CITY.red;
 
 /** The parts the city is drawn in, back to front. */
 export const CITY_PARTS = [
@@ -131,7 +132,7 @@ class Pen {
       [at[0] - this.t * 0.025, at[1] - this.t * 0.027],
       r * 0.32,
       r * 0.3,
-      warm ? "#d49a64" : "#9ca69a",
+      warm ? BRASS_LIT : SKY,
     );
   }
 }
@@ -210,8 +211,7 @@ function leg(pen: Pen, l: Leg): void {
   const knee = pen.p((2 * x + hx) / 3, (hy + y) / 2, 0.62);
   const ankle = pen.p(x, y, 0.17);
   const shoe = HEX.map(([u, v]) => [x + u, y + v] as P);
-  pen.disk(pen.p(x + 0.03, y + 0.02, -0.03), 0.76, 0.16, SHADE);
-  pen.at(shoe, 0, "#213238");
+  pen.at(shoe, 0, SOOT);
   for (let j = 0; j < shoe.length; j++) {
     const a = shoe[j] as P;
     const b = shoe[(j + 1) % shoe.length] as P;
@@ -222,10 +222,10 @@ function leg(pen: Pen, l: Leg): void {
         [b[0], b[1], 0.14],
         [a[0], a[1], 0.14],
       ],
-      j < 3 ? "#46585e" : "#273f47",
+      j < 3 ? IRON : DARK,
     );
   }
-  pen.at(shoe, 0.15, l.near ? "#68808a" : "#516771");
+  pen.at(shoe, 0.15, l.near ? SKY : IRON);
   for (const j of [-0.32, 0, 0.32])
     pen.lit(
       [
@@ -235,11 +235,12 @@ function leg(pen: Pen, l: Leg): void {
       j === 0 ? LIT : DARK,
       0.032,
     );
-  pen.rod(hip, knee, 0.25, 0.2, l.near ? SKY : "#556c76");
-  pen.rod(knee, ankle, 0.21, 0.145, l.near ? "#556f76" : "#415b61");
+  // Far legs a tone darker than near ones (art.md, section 7).
+  pen.rod(hip, knee, 0.25, 0.2, l.near ? SKY : IRON);
+  pen.rod(knee, ankle, 0.21, 0.145, l.near ? IRON : DARK);
   const t = pen.t;
   pen.rod([hip[0], hip[1] + t * 0.23], [knee[0], knee[1] + t * 0.15], 0.075, 0.059, COPPER);
-  pen.rod([knee[0], knee[1] + t * 0.15], [ankle[0], ankle[1] + t * 0.045], 0.079, 0.049, "#a1a699");
+  pen.rod([knee[0], knee[1] + t * 0.15], [ankle[0], ankle[1] + t * 0.045], 0.079, 0.049, SKY);
   pen.bearing(knee, 0.266, l.near);
   pen.bearing(ankle, 0.16, l.near);
   if (l.near) pen.bearing(hip, 0.37);
@@ -383,14 +384,14 @@ function hull(pen: Pen, size: CitySize): void {
         [b[0], b[1], cut],
         [a[0], a[1], cut],
       ],
-      SKY,
+      CITY.strake,
     );
     pen.lit(
       [
         [a[0], a[1], cut],
         [b[0], b[1], cut],
       ],
-      LIT,
+      BRASS_LIT,
       0.031,
     );
   }
@@ -409,7 +410,7 @@ function hull(pen: Pen, size: CitySize): void {
         [b, y, 1],
         [a, y, 1],
       ],
-      SOOT,
+      BELLY,
       DARK,
     );
     for (let x = a + 0.25; x < b - 0.1; x += 0.48)
@@ -450,7 +451,7 @@ function hull(pen: Pen, size: CitySize): void {
       pen.p((b as number) - 0.02, H + 0.03, 0.6),
       0.046,
       0.043,
-      "#9aa9a0",
+      SKY,
     );
   }
   for (const x of [1.08, 4.36, 6.31, 8.32, 11.52].map((v) => v * k)) {
@@ -461,12 +462,12 @@ function hull(pen: Pen, size: CitySize): void {
         [x + 0.18, H + 0.04, 1.12],
         [x - 0.15, H + 0.04, 1.12],
       ],
-      "#455d66",
+      IRON,
     );
     pen.bearing(pen.p(x, H + 0.05, 0.71), 0.18);
   }
   // The deck: planks in rows, clipped to the floor by laying only whole rows inside it.
-  pen.at(floor, z, "#9c8b68");
+  pen.at(floor, z, CITY.planks[1]);
   let seed = 791;
   const rand = (): number => {
     seed = (Math.imul(1664525, seed) + 1013904223) | 0;
@@ -531,12 +532,13 @@ function hull(pen: Pen, size: CitySize): void {
       0.012,
     );
   }
-  // One floor for each district, aft to fore: the works, the hold, the waist and the helm.
+  // One floor for each district, aft to fore: the works, the hold, the waist and the helm, in
+  // warm mid-dark wood round the room wood's base, so every dye reads on them.
   const floors: [number, number, number, number, string][] = [
-    [0.4, 1.2, 2.6, 3.6, "#6f7d73"],
-    [3.4, 1.0, 2.8, 4.0, "#7b7e6e"],
-    [6.6, 1.1, 2.6, 3.8, "#8c8a72"],
-    [9.6, 1.3, 2.4, 3.4, "#a68a68"],
+    [0.4, 1.2, 2.6, 3.6, CITY.roomWood[1]],
+    [3.4, 1.0, 2.8, 4.0, "#7e5434"],
+    [6.6, 1.1, 2.6, 3.8, "#94623c"],
+    [9.6, 1.3, 2.4, 3.4, "#a06a40"],
   ];
   for (const [fx, fy, fw, fd, c] of floors) {
     const x0 = fx * k;
@@ -554,7 +556,7 @@ function hull(pen: Pen, size: CitySize): void {
       ],
       z,
       c,
-      "#574d40",
+      CITY.roomWood[0],
     );
     for (let kk = 0.38; kk < y1 - y0; kk += 0.38)
       pen.lit(
@@ -562,7 +564,7 @@ function hull(pen: Pen, size: CitySize): void {
           [x0 + 0.09, y0 + kk, z],
           [x1 - 0.08, y0 + kk, z],
         ],
-        "#5f5646",
+        CITY.roomWood[0],
         0.012,
       );
   }
@@ -646,7 +648,7 @@ function landmarks(pen: Pen, size: CitySize, beat: number): void {
       top,
     );
   };
-  box(sx - 0.3, y, 0.6, 0.5, z, 0.25, "#55686a", "#374744", "#344547");
+  box(sx - 0.3, y, 0.6, 0.5, z, 0.25, SKY, IRON, DARK);
   pen.rod(pen.p(sx, y + 0.25, z + 0.2), pen.p(sx, y + 0.25, z + 2.1), 0.22, 0.2, SKY);
   pen.disk(pen.p(sx, y + 0.25, z + 2.1), 0.2, 0.08, SOOT, SOOT);
   for (let i = 0; i < 3; i++) {
@@ -686,8 +688,8 @@ function landmarks(pen: Pen, size: CitySize, beat: number): void {
   );
   // The helm's wheelhouse: a small cabin with a roof.
   const hx = 10.4 * k;
-  box(hx, y, 1.1, 0.6, z, 0.75, "#8c6950", "#685141", "#755a48");
-  box(hx - 0.08, y - 0.06, 1.26, 0.72, z + 0.75, 0.1, "#5f4b3c", "#4a3a2f", "#53412f");
+  box(hx, y, 1.1, 0.6, z, 0.75, CITY.planks[2], CITY.planks[1], CITY.planks[0]);
+  box(hx - 0.08, y - 0.06, 1.26, 0.72, z + 0.75, 0.1, CANVAS[2], CANVAS[1], CANVAS[0]);
   pen.plane(
     [
       [hx + 0.2, y + 0.6, z + 0.35],
@@ -695,7 +697,7 @@ function landmarks(pen: Pen, size: CitySize, beat: number): void {
       [hx + 0.9, y + 0.6, z + 0.6],
       [hx + 0.2, y + 0.6, z + 0.6],
     ],
-    "#2a3438",
+    "#253645",
   );
 }
 
@@ -730,12 +732,7 @@ export function cityParts(size: CitySize, tile: number, side: Edge | null, beat 
       for (const l of legs) if (!l.near) leg(pen, l);
     }),
   );
-  out.push(
-    make("hull", W / 2, H, (pen) => {
-      pen.disk(pen.p(W / 2 - 0.1, H * 0.78, -0.08), W * 0.59, H * 0.34, SHADE);
-      hull(pen, size);
-    }),
-  );
+  out.push(make("hull", W / 2, H, (pen) => hull(pen, size)));
   // A ramp on the far side lies behind the deck in this projection; round 3 drew it over the
   // far rim so it shows, and so does this.
   if (side === "north") out.push(make("ramp-far", W / 2, H, (pen) => ramp(pen, size, "north")));
@@ -750,5 +747,88 @@ export function cityParts(size: CitySize, tile: number, side: Edge | null, beat 
     const [fx, fy] = rampAnchor(size, side);
     out.push(make("ramp", fx, fy, (pen) => ramp(pen, size, side)));
   }
+  return out;
+}
+
+type P3 = readonly [number, number, number];
+
+/** The ground under each point along the light, as a convex hull, in tiles. */
+const castHull = (pts: readonly P3[]): number[] => hullOf(pts.map(([x, y, z]) => castOf(x, y, z)));
+
+/** The shadow a rod from a to b, `w` tiles thick, casts: the hull of its two ends' squares. */
+const castRod = (a: P3, b: P3, w: number): number[] => {
+  const h = w / 2;
+  const corners = (p: P3): P3[] => [
+    [p[0] - h, p[1] - h, p[2]],
+    [p[0] + h, p[1] - h, p[2]],
+    [p[0] + h, p[1] + h, p[2]],
+    [p[0] - h, p[1] + h, p[2]],
+  ];
+  return castHull([...corners(a), ...corners(b)]);
+};
+
+/**
+ * The shadow the parked city casts east along the ground (art.md, section 4): convex shapes in
+ * tiles from the hull's north-west corner on the ground, for the hull, each leg's two struts
+ * and foot, the stack, the crane, the mast and its pennant, and the wheelhouse. Each is drawn
+ * flat at the shadow's strength; where two overlap the ground still darkens once.
+ */
+export function cityShadow(size: CitySize): number[][] {
+  const [W] = CITIES[size].hull;
+  const k = W / 13;
+  const z = DECK_Z;
+  const out: number[][] = [];
+  const floor = floorOf(size);
+  out.push(
+    castHull(
+      floor.flatMap(([x, y]): P3[] => [
+        [x, y, 0.22],
+        [x, y, z],
+      ]),
+    ),
+  );
+  for (const l of legsOf(size)) {
+    const [hx, hy] = l.hip;
+    const [x, y] = l.foot;
+    const hip: P3 = [hx, hy, l.near ? 0.59 : 0.8];
+    const knee: P3 = [(2 * x + hx) / 3, (hy + y) / 2, 0.62];
+    const ankle: P3 = [x, y, 0.17];
+    out.push(castRod(hip, knee, 0.4), castRod(knee, ankle, 0.32));
+    out.push(
+      castHull(
+        HEX.flatMap(([u, v]): P3[] => [
+          [x + u, y + v, 0],
+          [x + u, y + v, 0.15],
+        ]),
+      ),
+    );
+  }
+  const y = 0.22;
+  const sx = 1.6 * k;
+  out.push(castRod([sx, y + 0.25, z], [sx, y + 0.25, z + 2.1], 0.42));
+  const cx = 4.8 * k;
+  out.push(castRod([cx, y + 0.2, z], [cx, y + 0.2, z + 1.7], 0.16));
+  out.push(castRod([cx, y + 0.2, z + 1.55], [cx + 1.3, y + 0.2, z + 1.15], 0.1));
+  const mx = 7.9 * k;
+  out.push(castRod([mx, y, z], [mx, y, z + 2.44], 0.14));
+  out.push(
+    castHull([
+      [mx, y, z + 2.34],
+      [mx + 1.2, y, z + 2.2],
+      [mx + 1.2, y, z + 1.94],
+      [mx, y, z + 1.98],
+    ]),
+  );
+  const hx = 10.4 * k;
+  out.push(
+    castHull(
+      [z, z + 0.85].flatMap((zz): P3[] => [
+        [hx - 0.08, y - 0.06, zz],
+        [hx + 1.18, y - 0.06, zz],
+        [hx + 1.18, y + 0.66, zz],
+        [hx - 0.08, y + 0.66, zz],
+      ]),
+    ),
+  );
   return out;
 }

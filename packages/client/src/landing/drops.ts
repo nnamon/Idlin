@@ -9,19 +9,7 @@
 import { loft, segment, slab } from "../citizen/mesh.ts";
 import { TALL } from "../citizen/pose.ts";
 import type { V } from "../citizen/vec.ts";
-import {
-  type Drawing,
-  drawing,
-  ellipse,
-  INK,
-  inkOf,
-  isSmall,
-  type Op,
-  part,
-  SHADE,
-  solidOps,
-  unitPx,
-} from "./draw.ts";
+import { type Drawing, drawing, INK, inkOf, type Op, part, solidOps, unitPx } from "./draw.ts";
 
 export const MARKED = ["rare", "unique", "add", "acid"] as const;
 export type Marked = (typeof MARKED)[number];
@@ -112,8 +100,8 @@ export function markerDrawing(kind: Marked, px: number, name = ""): Drawing {
       ),
     );
   }
-  const ops: Op[] = [{ k: "fill", pts: ellipse(2 * k, 1 * k, 16 * k, 6 * k, 10), c: SHADE }];
-  ops.push(...solidOps(parts, k, isSmall(px), inkOf(px)));
+  // No shadow here: the renderer casts one from the marker's own bitmap, under every figure.
+  const ops: Op[] = solidOps(parts, k, inkOf(px));
   if (plate) {
     const size = nameSize(px);
     const cx = ((plate.x0 + plate.x1) / 2) * k;

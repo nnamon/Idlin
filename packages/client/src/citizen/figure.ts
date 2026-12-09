@@ -9,7 +9,6 @@ import {
   BRASS,
   CANVAS,
   CANVAS_BACK,
-  CLOTH,
   CUFF,
   DYE_TONES,
   GAUNTLET,
@@ -17,7 +16,6 @@ import {
   IRON,
   LEATHER,
   type Look,
-  SLEEVE,
   SLOT,
   SLOT_WARM,
   type Tones,
@@ -856,12 +854,14 @@ export const loadOf = (slots: number): Load | 0 =>
 export function partsOf(sk: Skeleton, look: Look, load: Load = 3): Part3[] {
   const parts: Part3[] = [];
   const { chest, pelvis, head } = sk;
+  // The dye is carried on the coat, the sleeves and the legs (art.md, section 3).
+  const dye = DYE_TONES[look.dye];
 
-  // Legs: cloth thighs, greaves, knee cops and boots.
+  // Legs: dyed thighs, greaves, knee cops and boots.
   for (const leg of sk.legs) {
     const s = leg.side;
     const foot = sk.feet[s === "L" ? 0 : 1].frame;
-    parts.push(...limbParts(leg, ["thigh", "shin"], [CLOTH, IRON], [14, 11.5, 11, 9.5]));
+    parts.push(...limbParts(leg, ["thigh", "shin"], [dye, IRON], [14, 11.5, 11, 9.5]));
     const kneeOut = norm(add(foot.y, mul(sub(leg.joint, leg.root), 0.004)));
     const knee = add(leg.joint, mul(kneeOut, 4));
     parts.push({
@@ -906,7 +906,7 @@ export function partsOf(sk: Skeleton, look: Look, load: Load = 3): Part3[] {
   parts.push(
     {
       id: "pelvis",
-      tones: CLOTH,
+      tones: dye,
       mesh: loft(pelvis, PELVIS, 14, 2.4),
       over: ["thigh.L", "thigh.R"],
     },
@@ -945,7 +945,7 @@ export function partsOf(sk: Skeleton, look: Look, load: Load = 3): Part3[] {
   for (const arm of sk.arms) {
     const s = arm.side;
     const fist = sk.fists[s === "L" ? 0 : 1];
-    parts.push(...limbParts(arm, ["upper", "fore"], [SLEEVE, IRON], [11, 9.5, 10, 9], 8));
+    parts.push(...limbParts(arm, ["upper", "fore"], [dye, IRON], [11, 9.5, 10, 9], 8));
     const mid = mul(add(arm.root, arm.end), 0.5);
     const out = norm(sub(arm.joint, mid));
     const elbow = add(arm.joint, mul(out, 3));

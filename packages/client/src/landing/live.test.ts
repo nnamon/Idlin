@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { frameOf, loadOf } from "../citizen/figure.ts";
 import type { Look } from "../citizen/look.ts";
-import { EYE, GILL_REDS, OUTLINE } from "../lookdev/c-monster.ts";
+import { EYE, GILL_REDS, HIDE, OUTLINE } from "../lookdev/c-monster.ts";
 import { Group, type Page } from "./batch.ts";
 import { CLOSE, fit, follow, LEAST_TILE, MARGIN, STEP, viewOf } from "./camera.ts";
 import { FAR_SEATS, Footholds, SEATS } from "./footholds.ts";
 import { restDrawing } from "./live.ts";
 import { inked } from "./page.ts";
+import { BLACK, HIDE_TONES } from "./palette.ts";
 import {
   type Box,
   crosses,
@@ -707,17 +708,19 @@ describe("monsters at rest", () => {
 });
 
 describe("the horde's ink", () => {
-  it("draws the horde in spot black: no red, paper eyes, no shadow", () => {
-    expect(inked(OUTLINE, 1, "outline", "awake")).toEqual({ rgb: OUTLINE, alpha: 1 });
+  it("draws monsters and the horde in the violet hide: no red in the horde, paper eyes, no shadow", () => {
+    const num = (hex: string): number => Number.parseInt(hex.slice(1), 16);
+    const hide = HIDE_TONES.map(num);
+    expect(inked(OUTLINE, 1, "outline", "awake")).toEqual({ rgb: num(BLACK), alpha: 1 });
+    expect(inked(HIDE.base, 1, "", "awake")).toEqual({ rgb: num(HIDE_TONES[2]), alpha: 1 });
+    expect(inked(HIDE.base, 1, "", "horde")).toEqual({ rgb: num(HIDE_TONES[2]), alpha: 1 });
+    expect(inked(HIDE.top, 1, "", "horde")).toEqual({ rgb: num(HIDE_TONES[4]), alpha: 1 });
+    expect(inked(HIDE.base, 0.4, "shadow", "awake")).toBeNull();
     for (const red of GILL_REDS) {
       const r = (inked(red, 1, "", "horde") as { rgb: number }).rgb;
-      expect(luma(r)).toBeLessThan(70);
+      expect(hide).toContain(r);
     }
     expect(inked(EYE, 1, "", "horde")?.rgb).toBe(0xefe3c6);
     expect(inked(OUTLINE, 0.4, "shadow", "horde")).toBeNull();
   });
 });
-
-function luma(c: number): number {
-  return 0.299 * ((c >> 16) & 255) + 0.587 * ((c >> 8) & 255) + 0.114 * (c & 255);
-}

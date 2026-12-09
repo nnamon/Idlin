@@ -200,7 +200,7 @@ function soft(frame: Frame, px: number, bg = GROUND, solid?: string): Soft {
   for (const part of frame.parts) {
     if (small ? part.fine : part.coarse) continue;
     for (const poly of part.polys) {
-      const colour = solid ?? part.tones[small && poly.tone === 2 ? 1 : poly.tone];
+      const colour = solid ?? part.tones[poly.tone];
       const xs: number[] = [];
       const ys: number[] = [];
       for (let i = 0; i < poly.pts.length; i += 2) {
@@ -1451,30 +1451,19 @@ describe("citizen looks", () => {
     expect(seen.size).toBe(HELMS.length + CUTS.length + DYES.length);
   });
 
-  it("keeps every dye at or under 50% saturation and out of the monsters' reds", () => {
+  it("carries the dye on the coat, the sleeves and the legs, and nowhere it isn't the cut's", () => {
     for (const dye of DYES) {
-      DYE_TONES[dye].forEach((hex, tone) => {
-        const [r, g, b] = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255) as [
-          number,
-          number,
-          number,
-        ];
-        const max = Math.max(r, g, b);
-        const min = Math.min(r, g, b);
-        const l = (max + min) / 2;
-        const s = max === min ? 0 : (max - min) / (1 - Math.abs(2 * l - 1));
-        let h = 0;
-        if (max !== min) {
-          if (max === r) h = (((g - b) / (max - min)) % 6) * 60;
-          else if (max === g) h = ((b - r) / (max - min) + 2) * 60;
-          else h = ((r - g) / (max - min) + 4) * 60;
-        }
-        h = (h + 360) % 360;
-        // The limit is on the dye's base. The brief's light tones for amber and mustard are 57%
-        // and 61%, and are kept as given.
-        if (tone === 1) expect(s, `${dye} ${hex}`).toBeLessThanOrEqual(0.5);
-        expect(h > 20 && h < 340, `${dye} ${hex} hue ${h.toFixed(0)}`).toBe(true);
-      });
+      for (const cut of CUTS) {
+        const frame = frameOf({ helm: "dome", cut, dye }, "stand", "S");
+        const dyed = new Set(
+          frame.parts.filter((p) => p.tones === DYE_TONES[dye]).map((p) => p.id.split(".")[0]),
+        );
+        for (const id of ["thigh", "pelvis", "upper", "dye"])
+          expect(dyed.has(id), `${dye} ${cut} ${id} in ${[...dyed]}`).toBe(true);
+        for (const p of frame.parts)
+          if (/^(shin|fore|boot|helm|tool)/.test(p.id))
+            expect(p.tones, `${dye} ${cut} ${p.id}`).not.toBe(DYE_TONES[dye]);
+      }
     }
   });
 });
@@ -1509,7 +1498,7 @@ describe("citizen sheet at landing size", () => {
     };
     const chest = new Set(["rib", "belt", "collar", "dye.drop"]);
     for (const cut of ["cape", "cowl"] as const) {
-      const look: Look = { helm: "dome", cut, dye: "moss" };
+      const look: Look = { helm: "dome", cut, dye: "green" };
       const panel = cut === "cape" ? "dye.back" : "dye.drapeB";
       for (const [pose, facing] of allFrames()) {
         if (!(FRONT as readonly string[]).includes(facing)) continue;
@@ -1586,7 +1575,10 @@ describe("citizen sheet at landing size", () => {
     for (const facing of ["SE", "S", "SW"] as const) {
       for (const pose of ["stand", "walk-l-contact", "walk-r-contact"] as const) {
         const s = soft(frameOf({ helm: "coif", cut: "cape", dye: "amber" }, pose, facing), 40);
-        const pale = countNearest(s, [CANVAS[1], CANVAS[2]], (id) => id === "helm.face");
+        // Pale: the frame's pixels nearest a colour at least as light as its base tone. With
+        // three tones at landing size the lit face can sit nearest the gauntlet's shade.
+        const pales = s.colours.filter((c) => lightness(c) >= lightness(CANVAS[1]));
+        const pale = countNearest(s, pales, (id) => id === "helm.face");
         expect(pale, `${pose} ${facing}`).toBeGreaterThanOrEqual(6);
       }
     }
@@ -1630,13 +1622,12 @@ describe("citizen sheet at landing size", () => {
     const most = lightness(BLADE[2]);
     for (const helm of HELMS) {
       for (const cut of CUTS) {
-        const frame = frameOf({ helm, cut, dye: "bone" }, "carry-stand", "SE");
-        for (const part of [
-          ...frame.parts,
-          ...frameOf({ helm, cut, dye: "bone" }, "stand", "S").parts,
-        ]) {
-          for (const hex of part.tones)
-            expect(lightness(hex), `${part.id} ${hex}`).toBeLessThanOrEqual(most);
+        for (const dye of DYES) {
+          const frame = frameOf({ helm, cut, dye }, "carry-stand", "SE");
+          for (const part of [...frame.parts, ...frameOf({ helm, cut, dye }, "stand", "S").parts]) {
+            for (const hex of part.tones)
+              expect(lightness(hex), `${dye} ${part.id} ${hex}`).toBeLessThanOrEqual(most);
+          }
         }
       }
     }

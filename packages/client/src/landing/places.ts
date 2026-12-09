@@ -26,15 +26,20 @@ import {
   drawing,
   hull,
   inkOf,
-  isSmall,
   type Op,
   part,
   rng,
-  SHADE,
   solidOps,
   unitPx,
   type Works,
 } from "./draw.ts";
+import {
+  NORTHWARD,
+  LEAF as PAL_LEAF,
+  PINE as PAL_PINE,
+  ROCK as PAL_ROCK,
+  SHADOW,
+} from "./palette.ts";
 
 /** Every kind of place drawn on the landing, and the few things the ground carries. */
 export const PLACE_KINDS = [
@@ -81,16 +86,16 @@ export const SITE_BOX = {
 /** The open chest's lid stands up past the box, but stays under half a citizen. */
 export const OPEN_CHEST_TALL = 125;
 
-// The materials. Nothing here is in the red band, and the heap's scrap keeps off the
-// blue-grey iron so the iron plate a worker hauls free reads against it (#799).
-export const ROCK: Tones = ["#7f6a54", "#a58d6c", "#cbb592"];
-export const ROCK_GREY: Tones = ["#66655c", "#8e8a7b", "#b9b3a0"];
-export const EARTH: Tones = ["#6e5a45", "#958064", "#bba585"];
+// The materials, in the day palette (art.md, section 3): rock, leaf and pine are the brief's
+// standing tones on #839. Nothing here is in the monsters' red, and the heap's scrap keeps off
+// the blue-grey iron so the iron plate a worker hauls free reads against it (#799).
+export const ROCK: Tones = PAL_ROCK;
+export const ROCK_GREY: Tones = ["#6f6b78", "#9894a0", "#cac6d0"];
+export const EARTH: Tones = ["#6e4a30", "#9a6c48", "#c4966a"];
 export const MOUTH: Tones = ["#2c2a25", "#2c2a25", "#2c2a25"];
-export const LEAF: Tones = ["#575a31", "#7b7d43", "#a3a35f"];
-export const LEAF_DRY: Tones = ["#66603a", "#8c824c", "#b4a86a"];
-// A value lighter than it was, so a pine wood sits back behind the city and the fights (#824).
-export const PINE: Tones = ["#4b5945", "#657659", "#879972"];
+export const LEAF: Tones = PAL_LEAF;
+export const LEAF_DRY: Tones = ["#4f7a26", "#7aa83a", "#b8dc6a"];
+export const PINE: Tones = PAL_PINE;
 export const BARK: Tones = ["#3f3226", "#5f4b37", "#7d6449"];
 export const ORE: Tones = ["#4f6a62", "#7fa094", "#c3dccb"];
 export const SCRAP_BED: Tones = ["#6c5c49", "#8f7a5f", "#b39c7c"];
@@ -103,13 +108,11 @@ export const HOLLOW: Tones = ["#2a231d", "#2a231d", "#2a231d"];
 export const STELE: Tones = ["#88836f", "#b1aa92", "#d8d0b6"];
 export const BRASS: Tones = ["#6e5a3a", "#9c8256", "#c2a878"];
 export const HULK: Tones = ["#3d3c36", "#5d5a50", "#817c6c"];
-export const REED: Tones = ["#6f6a48", "#948b58", "#b7aa70"];
+export const REED: Tones = ["#2c6a2e", "#3f8a3a", "#6cb85a"];
 
-/** A solid, its shadow and its work points, in units with its ground anchor at the origin. */
+/** A solid and its work points, in units with its ground anchor at the origin. */
 interface Built {
   readonly parts: Part3[];
-  /** Points whose plan the shadow covers. Left out, every vertex. */
-  readonly ground?: V[];
   readonly site?: keyof typeof SITE_BOX;
 }
 
@@ -336,11 +339,6 @@ function tree(build: number): Built {
   );
   return {
     parts,
-    ground: [
-      [-spread * 0.3, -spread * 0.2, 0],
-      [spread * 0.3, spread * 0.2, 0],
-      [0, 0, 0],
-    ],
   };
 }
 
@@ -374,10 +372,6 @@ function darkTree(build: number): Built {
   }
   return {
     parts,
-    ground: [
-      [-base, -base * 0.7, 0],
-      [base, base * 0.7, 0],
-    ],
   };
 }
 
@@ -556,10 +550,6 @@ function chest(build: number, open: boolean): Built {
   return {
     site: "chest",
     parts,
-    ground: [
-      [-s.wide / 2, -s.deep / 2, 0],
-      [s.wide / 2, s.deep / 2, 0],
-    ],
   };
 }
 
@@ -761,10 +751,6 @@ function tuft(build: number): Built {
   }
   return {
     parts: [part("tuft", REED, meshes(...blades))],
-    ground: [
-      [-30, -6, 0],
-      [30, 6, 0],
-    ],
   };
 }
 
@@ -845,16 +831,7 @@ export function placeDrawing(kind: PlaceKind, build: number, citizenPx: number):
   const built = placeSolids(kind, b);
   const k = unitPx(citizenPx);
   const ops: Op[] = [];
-  // One flat shadow under the whole place, a little to the north-east of its footprint.
-  const ground = built.ground ?? built.parts.flatMap((p) => p.mesh.verts);
-  const tall = Math.max(...built.parts.flatMap((p) => p.mesh.verts.map((v) => v[2])));
-  const shade: [number, number][] = ground.map((v) => {
-    const lift = Math.min(v[2], tall);
-    const [x, y] = projected([v[0] * 1.06 + lift * 0.12, v[1] * 1.06 + lift * 0.1, 0]);
-    return [x * k, y * k];
-  });
-  if (shade.length >= 3) ops.push({ k: "fill", pts: hull(shade), c: SHADE });
-  ops.push(...solidOps(built.parts, k, isSmall(citizenPx), inkOf(citizenPx), true));
+  ops.push(...solidOps(built.parts, k, inkOf(citizenPx)));
   let works: Works | undefined;
   if (built.site) {
     const w: Record<string, readonly [number, number]> = {};
@@ -870,6 +847,31 @@ export function placeDrawing(kind: PlaceKind, build: number, citizenPx: number):
 }
 
 const drawn = new Map<string, Drawing>();
+
+/**
+ * The shadow a place casts (art.md, section 4): each part's points moved along the light onto
+ * the ground, a hull a part, in the shadow's colour at full strength, with the same ground
+ * anchor as `placeDrawing`. The renderer lays it at the shadow's strength under every figure.
+ */
+export function placeShadow(kind: PlaceKind, build: number, citizenPx: number): Drawing {
+  const b = build % BUILDS[kind];
+  const key = `shadow/${kind}/${b}@${citizenPx}`;
+  const hit = drawn.get(key);
+  if (hit) return hit;
+  const k = unitPx(citizenPx);
+  const ops: Op[] = [];
+  for (const p of placeSolids(kind, b).parts) {
+    // The meshes' y runs north, so the light's lean north adds to it.
+    const pts = p.mesh.verts.map((v): [number, number] => {
+      const [sx, sy] = projected([v[0] + v[2], v[1] + NORTHWARD * v[2], 0]);
+      return [sx * k, sy * k];
+    });
+    if (pts.length >= 3) ops.push({ k: "fill", pts: hull(pts), c: SHADOW });
+  }
+  const out = drawing(key, ops);
+  drawn.set(key, out);
+  return out;
+}
 
 /** The sim's place lists on a landing, and the kind each is drawn as. */
 export const SIM_PLACES = {

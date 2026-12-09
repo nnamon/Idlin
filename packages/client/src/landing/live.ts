@@ -41,6 +41,7 @@ import {
   SIGHTING,
   slotsOf,
   stepTicks,
+  TERRAINS,
   TICKS_PER_SECOND,
   takenAt,
   type WorkSite,
@@ -63,9 +64,9 @@ import { wantWake } from "../lookdev/message.ts";
 import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
-import { BLACK, type Horde, heldAt, hordeDepth, hordeMarks } from "./black.ts";
+import { type Body as HordeBody, heldAt, hordeBand, hordeLanes } from "./black.ts";
 import { type Aim, fit, follow, type Keep, viewOf } from "./camera.ts";
-import { cityParts, craneHook, DECK_Z } from "./city.ts";
+import { cityParts, cityShadow, craneHook, DECK_Z } from "./city.ts";
 import { heapOf, jitterOf, type Placed, spreadDeck } from "./crowds.ts";
 import { bakeDrawing, type Drawing, ellipse, paintOps } from "./draw.ts";
 import { MARKED, type Marked, markerDrawing } from "./drops.ts";
@@ -84,10 +85,21 @@ import {
   PAD,
   planGround,
   type Standing,
+  TERRAIN_DRAWN,
   tileHash,
 } from "./ground.ts";
 import { placeNumber } from "./numbers.ts";
-import { type PlaceKind, placeDrawing, SIM_PLACES } from "./places.ts";
+import {
+  castOf,
+  castQuad,
+  HAZE,
+  HAZE_ALPHA,
+  HAZE_EDGE,
+  HAZE_TINT,
+  SHADOW,
+  SHADOW_ALPHA,
+} from "./palette.ts";
+import { type PlaceKind, placeDrawing, placeShadow, SIM_PLACES } from "./places.ts";
 import { type Box, headOf, layPlates, type Named, PLATE_H, type Plate } from "./plates.ts";
 import {
   type CitizenRow,
@@ -101,7 +113,7 @@ import {
   nearestDiagonal,
   nearestGrid,
 } from "./poses.ts";
-import { DEPTH, SHEAR, toScreen, toTile, type View } from "./project.ts";
+import { DEPTH, SHEAR, toScreen, type View } from "./project.ts";
 import { standKey } from "./scene.ts";
 
 export const W = 1920;
@@ -152,11 +164,12 @@ const STILL_FOR = 10;
 const BLACK_BAND = 2;
 
 type Rgb = readonly [number, number, number, number];
-const BLACK_RGBA: Rgb = rgba(BLACK);
+const HAZE_RGBA: Rgb = rgba(HAZE, HAZE_ALPHA);
+const HAZE_TINT_RGBA: Rgb = rgba(HAZE_TINT);
+const HAZE_EDGE_RGBA: Rgb = rgba(HAZE_EDGE);
+const SHADOW_RGBA: Rgb = rgba(SHADOW, SHADOW_ALPHA);
 const INK_RGBA: Rgb = rgba(INK);
 const ROPE_RGBA: Rgb = rgba("#5e4a37");
-/** The horde's eyes and teeth in the black: paper (art.md, section 3). */
-const PAPER_EYE = "#efe3c6";
 
 /** What is remembered of an actor from tick to tick, by its id. */
 interface Memory {
@@ -249,6 +262,8 @@ interface Drawn {
   readonly sy: number;
   readonly key: number;
   readonly lying: boolean;
+  /** Where on screen its shadow is anchored on the ground, or null for none (aboard the city). */
+  readonly shade: readonly [number, number] | null;
 }
 
 /** Counters the clip and the bench read. */
@@ -322,6 +337,8 @@ interface CityBake {
     x: number;
     y: number;
   }[][];
+  /** The shadow it casts, as convex shapes in tiles from the hull's north-west corner. */
+  readonly shadow: readonly number[][];
 }
 
 export class LiveLanding {
@@ -353,8 +370,6 @@ export class LiveLanding {
   private namedSince = 0;
   private black: { tick: number; count: number; rings: Float32Array[]; held: Uint8Array } | null =
     null;
-  private horde: { key: string; marks: Horde } | null = null;
-  private depth: { count: number; d: Float32Array } | null = null;
   /** This tick's events by actor id. */
   private struck = new Set<number>();
   private strikes = new Map<number, number>();
@@ -1396,7 +1411,6 @@ export class LiveLanding {
     this.camTo = null;
     this.city = null;
     this.black = null;
-    this.horde = null;
     // Every monster frame, and each citizen's standing frames, baked now rather than mid-landing.
     for (const fam of ["fodder", "hunter", "brute", "elite"] as const)
       for (const pose of [
@@ -1605,9 +1619,9 @@ export class LiveLanding {
   }
 
   /**
-   * Each den's lettering, `den A 28`, at 24 px in the plate face with its paper halo, centred
-   * under the mouth: what a chatter types to send a citizen there (art.md, section 11). `x`, `y`
-   * and the box are the sprite's top left and extent on screen.
+   * Each den's lettering, `den A 28`, at 24 px in the plate face on a cream plate like the
+   * names', centred under the mouth: what a chatter types to send a citizen there (art.md,
+   * section 11). `x`, `y` and the box are the sprite's top left and extent on screen.
    */
   private denLabels(
     v: View,
@@ -1615,7 +1629,7 @@ export class LiveLanding {
     const stand = this.stand;
     if (!stand || !this.lettering) return [];
     return stand.landing.dens.map((den) => {
-      const s = this.textSprite(`den ${den.letter} ${den.level}`, DEN_SIZE, false);
+      const s = this.textSprite(`den ${den.letter} ${den.level}`, DEN_SIZE, true);
       const [sx, sy] = toScreen(v, den.x + 0.5, den.y + 0.62);
       const x = Math.round(sx - s.r.w / 2);
       const y = Math.round(sy + 4);
@@ -1737,21 +1751,97 @@ export class LiveLanding {
         }
         return out;
       });
-      p.rings([frame, ...screen], BLACK_RGBA);
+      p.rings([frame, ...screen], HAZE_TINT_RGBA, true);
+      p.rings([frame, ...screen], HAZE_RGBA);
+      // A light line along the front, where the haze meets the lit ground.
+      for (const ring of screen)
+        for (let i = 0; i < ring.length; i += 2) {
+          const j = (i + 2) % ring.length;
+          const x0 = ring[i] as number;
+          const y0 = ring[i + 1] as number;
+          const x1 = ring[j] as number;
+          const y1 = ring[j + 1] as number;
+          if (Math.max(x0, x1) < -4 || Math.min(x0, x1) > W + 4) continue;
+          if (Math.max(y0, y1) < -4 || Math.min(y0, y1) > H + 4) continue;
+          line(p, x0, y0, x1, y1, 2.5, HAZE_EDGE_RGBA);
+        }
     }
-    // The horde through it: eyes deep in the black, flat on it; the bodies stand with the rest.
-    const horde = held ? this.hordeAt(ct, held, v) : null;
-    if (horde)
-      for (const e of horde.eyes) {
-        const [sx, sy] = toScreen(v, e.x, e.y);
-        if (sx < -30 || sx > W + 30 || sy < -20 || sy > H + 20) continue;
-        const sp = this.eyesSprite(e.pairs, e.variant);
-        p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
-      }
+    // The horde: a band behind the front, walking in with it (black.ts, `hordeBand`).
+    const horde: readonly HordeBody[] = held
+      ? hordeBand(hordeLanes(stand.landing, frontOf(stand.landing), stand.plan.grid), ct + f)
+      : [];
 
-    // Trees and rocks stand on the ground, thinned as the camera widens; the country's trees,
-    // thinner and a value darker, until the black takes the country at the sighting.
+    // Trees and rocks stand on the ground, thinned as the camera widens.
     const keepShare = Math.max(0.3, Math.min(1, (v.tile - 8) / 18));
+    const scenery: { s: Standing; sx: number; sy: number }[] = [];
+    for (const s of stand.scenery) {
+      if (s.hash > keepShare) continue;
+      if (held && held[(Math.floor(s.y) + PAD) * stand.plan.grid.w + Math.floor(s.x) + PAD] === 1)
+        continue;
+      const [sx, sy] = toScreen(v, s.x, s.y);
+      if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 160) continue;
+      scenery.push({ s, sx, sy });
+    }
+    const places: { kind: PlaceKind; build: number; sx: number; sy: number }[] = [];
+    const opened = new Set(world.plate?.opened ?? []);
+    for (const pl of stand.places) {
+      if (held && held[(Math.floor(pl.y) + PAD) * stand.plan.grid.w + Math.floor(pl.x) + PAD] === 1)
+        continue;
+      const kind: PlaceKind = pl.kind === "chest" && opened.has(pl.chest) ? "chest-open" : pl.kind;
+      const [sx, sy] = toScreen(v, pl.x, pl.y);
+      if (sx < -150 || sx > W + 150 || sy < -50 || sy > H + 200) continue;
+      places.push({ kind, build: pl.build, sx, sy });
+    }
+    const markers: { s: Sprite; sx: number; sy: number }[] = [];
+    for (const drop of world.drops) {
+      if (drop.bundle || !(MARKED as readonly string[]).includes(drop.kind)) continue;
+      const kind = drop.kind as Marked;
+      const name = kind === "unique" && drop.item && this.lettering ? itemName(drop.item) : "";
+      const x = drop.x - world.atlas.left + 0.5;
+      const y = drop.y - world.atlas.top + 0.5;
+      const [sx, sy] = toScreen(v, x, y);
+      markers.push({ s: frames.drawing(markerDrawing(kind, PX, name)), sx, sy });
+    }
+    const drawn = this.figures(world, f, v);
+    const city = this.cityAt(v.tile, world);
+
+    // Every cast shadow, in one flat layer on the ground under everything that stands (art.md,
+    // section 4): rocks and places from their solids, the city from its parts, and each figure
+    // and marker from its own bitmap laid along the ground. Woods and ridges have theirs in the
+    // ground's bitmap.
+    p.shadowsBegin(SHADOW_RGBA);
+    for (const { s, sx, sy } of scenery) {
+      if (s.kind !== "rock") continue;
+      const sp = frames.drawing(placeShadow(s.kind, s.build, PX));
+      p.shadow(sp.r, upright(sp, sx, sy));
+    }
+    for (const pl of places) {
+      const sp = frames.drawing(placeShadow(pl.kind, pl.build, PX));
+      p.shadow(sp.r, upright(sp, pl.sx, pl.sy));
+    }
+    if (city)
+      for (const poly of city.shadow) {
+        const pts: number[] = [];
+        for (let i = 0; i < poly.length; i += 2)
+          pts.push(
+            ...toScreen(
+              v,
+              stand.landing.city.x + (poly[i] as number),
+              stand.landing.city.y + (poly[i + 1] as number),
+            ),
+          );
+        p.shadowPolygon(pts);
+      }
+    for (const d of drawn) {
+      if (d.lying || !d.shade) continue;
+      p.shadow(d.s.r, castQuad(d.s.r.w, d.s.r.h, d.s.ax, d.s.ay, d.shade[0], d.shade[1]));
+    }
+    for (const m of markers)
+      p.shadow(m.s.r, castQuad(m.s.r.w, m.s.r.h, m.s.ax, m.s.ay, m.sx, m.sy));
+    p.shadowsEnd();
+
+    // The country's trees, thinner and a value darker, until the black takes the country at
+    // the sighting; then the map's trees and rocks.
     if (!held)
       for (const s of stand.countryTrees) {
         const [sx, sy] = toScreen(v, s.x, s.y);
@@ -1759,18 +1849,12 @@ export class LiveLanding {
         const sp = frames.drawing(darkDrawing(placeDrawing(s.kind, s.build, PX)));
         p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
       }
-    for (const s of stand.scenery) {
-      if (s.hash > keepShare) continue;
-      if (held && held[(Math.floor(s.y) + PAD) * stand.plan.grid.w + Math.floor(s.x) + PAD] === 1)
-        continue;
-      const [sx, sy] = toScreen(v, s.x, s.y);
-      if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 160) continue;
+    for (const { s, sx, sy } of scenery) {
       const sp = frames.drawing(placeDrawing(s.kind, s.build, PX));
       p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
     }
 
     // The called citizens' rings, over the ground at their feet.
-    const drawn = this.figures(world, f, v);
     if (this.lettering)
       for (const d of drawn) {
         if (!d.citizen || !this.calls.has(d.id)) continue;
@@ -1814,17 +1898,10 @@ export class LiveLanding {
     // Everything standing, by the screen height of its ground anchor.
     type Item = { key: number; order: number; draw: () => void };
     const items: Item[] = [];
-    const opened = new Set(world.plate?.opened ?? []);
-    for (const pl of stand.places) {
-      if (held && held[(Math.floor(pl.y) + PAD) * stand.plan.grid.w + Math.floor(pl.x) + PAD] === 1)
-        continue;
-      const kind: PlaceKind = pl.kind === "chest" && opened.has(pl.chest) ? "chest-open" : pl.kind;
-      const [sx, sy] = toScreen(v, pl.x, pl.y);
-      if (sx < -150 || sx > W + 150 || sy < -50 || sy > H + 200) continue;
-      const sp = frames.drawing(placeDrawing(kind, pl.build, PX));
+    for (const { kind, build, sx, sy } of places) {
+      const sp = frames.drawing(placeDrawing(kind, build, PX));
       items.push({ key: sy, order: 0, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
     }
-    const city = this.cityAt(v.tile, world);
     if (city) {
       const ck = v.tile / city.tile;
       const beat = city.beats[((world.tick % 4) + 4) % 4] as CityBake["beats"][number];
@@ -1845,23 +1922,14 @@ export class LiveLanding {
         draw: () => p.sprite(d.s.r, d.sx - d.s.ax, d.sy - d.s.ay),
       });
     }
-    for (const drop of world.drops) {
-      if (drop.bundle || !(MARKED as readonly string[]).includes(drop.kind)) continue;
-      const kind = drop.kind as Marked;
-      const name = kind === "unique" && drop.item && this.lettering ? itemName(drop.item) : "";
-      const x = drop.x - world.atlas.left + 0.5;
-      const y = drop.y - world.atlas.top + 0.5;
-      const [sx, sy] = toScreen(v, x, y);
-      const sp = frames.drawing(markerDrawing(kind, PX, name));
+    for (const { s: sp, sx, sy } of markers)
       items.push({ key: sy, order: 5, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
-    }
-    if (horde) {
-      for (const b of horde.bodies) {
-        const [sx, sy] = toScreen(v, b.x, b.y);
-        if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 80) continue;
-        const sp = frames.monster(b.family, b.pose, b.facing, PX, "horde");
-        items.push({ key: sy, order: 10, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
-      }
+    for (const b of horde) {
+      const [sx, sy] = toScreen(v, b.x, b.y);
+      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 80) continue;
+      const sp = frames.monster(b.family, b.pose, b.facing, PX, "horde");
+      const a = b.alpha ?? 1;
+      items.push({ key: sy, order: 10, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay, 1, a) });
     }
     items.sort((a, b) => a.key - b.key || a.order - b.order);
     for (const it of items) it.draw();
@@ -1936,6 +2004,7 @@ export class LiveLanding {
       }
       this.prevDrawn.set(a.id, [x, y]);
       if (sx < -120 || sx > W + 120 || sy < -160 || sy > H + 160) continue;
+      const shade = this.shadeOf(v, x, y, z, sx, sy);
       if (a.kind === ADVENTURER) {
         const look = lookOf(a.name);
         const pose = m.pose as Pose;
@@ -1963,6 +2032,7 @@ export class LiveLanding {
           sy,
           key,
           lying: isLyingPose(pose),
+          shade,
         });
       } else {
         const fam = familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
@@ -1970,11 +2040,36 @@ export class LiveLanding {
         const lyingPose = pose === "rest" || pose === "rest-up" || pose === "rest-low";
         const facing = (lyingPose ? nearestDiagonal(m.facing) : m.facing) as MFacing;
         const s = this.frames.monster(fam, pose, facing, PX);
-        out.push({ id: a.id, citizen: false, s, sx, sy, key: sy, lying: false });
+        out.push({ id: a.id, citizen: false, s, sx, sy, key: sy, lying: false, shade });
       }
     }
     this.stats.offScreen = Math.max(this.stats.offScreen, off);
     return out;
+  }
+
+  /**
+   * Where a figure at (x, y), z tiles up, has its shadow anchored on screen: under its feet on
+   * the ground, cast along the light from a figure off the ground (a body on the winch), and
+   * none for one standing on the city, whose deck and ramp take no shadows yet.
+   */
+  private shadeOf(
+    v: View,
+    x: number,
+    y: number,
+    z: number,
+    sx: number,
+    sy: number,
+  ): readonly [number, number] | null {
+    if (z <= 0.01) return [sx, sy];
+    const landing = (this.stand as Stand).landing;
+    const tx = Math.floor(x);
+    const ty = Math.floor(y);
+    if (tx >= 0 && ty >= 0 && tx < landing.width && ty < landing.height) {
+      const t = TERRAINS[landing.tiles[ty * landing.width + tx] as number] as string;
+      if (TERRAIN_DRAWN[t as keyof typeof TERRAIN_DRAWN]?.startsWith("city:")) return null;
+    }
+    const [gx, gy] = castOf(x, y, z);
+    return toScreen(v, gx, gy);
   }
 
   /** The black at a cycle tick: its rings in tiles, with a broken edge. */
@@ -2018,70 +2113,6 @@ export class LiveLanding {
   }
 
   /**
-   * The horde through the black this tick (black.ts, `hordeMarks`), for the landing tiles the
-   * frame shows, worked out again when the tick, the camera's scale or the part of the map in
-   * frame changes.
-   */
-  private hordeAt(ct: number, held: Uint8Array, v: View): Horde {
-    const stand = this.stand as Stand;
-    const t = Math.round(v.tile);
-    // The tiles in frame, snapped out to a step so a slow pan doesn't lay the horde each frame.
-    const corners = [toTile(v, 0, 0), toTile(v, W, 0), toTile(v, 0, H), toTile(v, W, H)];
-    const step = 16;
-    const snap = (n: number, up: boolean): number =>
-      (up ? Math.ceil(n / step) : Math.floor(n / step)) * step;
-    const x0 = snap(Math.min(...corners.map((c) => c[0])) - 2, false);
-    const x1 = snap(Math.max(...corners.map((c) => c[0])) + 2, true);
-    const y0 = snap(Math.min(...corners.map((c) => c[1])) - 2, false);
-    const y1 = snap(Math.max(...corners.map((c) => c[1])) + 4, true);
-    const key = `${ct}/${t}/${x0}/${y0}/${x1}/${y1}`;
-    if (this.horde && this.horde.key === key) return this.horde.marks;
-    const count = this.black?.count ?? -1;
-    if (!this.depth || this.depth.count !== count)
-      this.depth = { count, d: hordeDepth(stand.plan.grid, held) };
-    const marks = hordeMarks(
-      stand.landing,
-      stand.plan.grid,
-      held,
-      this.depth.d,
-      ct,
-      t,
-      x0,
-      y0,
-      x1,
-      y1,
-    );
-    this.horde = { key, marks };
-    return marks;
-  }
-
-  /** A cluster of eyes in the black: pairs of paper dots, unevenly spaced, a few with teeth. */
-  private eyesSprite(pairs: number, variant: number): Sprite {
-    return this.frames.painted(`eyes/${pairs}/${variant}`, false, () => {
-      const wide = 44;
-      const deep = 26;
-      const canvas = document.createElement("canvas");
-      canvas.width = wide;
-      canvas.height = deep;
-      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
-      g.fillStyle = PAPER_EYE;
-      for (let k = 0; k < pairs; k++) {
-        // Bunched toward the middle and uneven: a square root spread over a jittered angle.
-        const a = tileHash(pairs, k, 700 + variant) * Math.PI * 2;
-        const r = Math.sqrt(tileHash(pairs, k, 710 + variant));
-        const x = Math.round(wide / 2 + Math.cos(a) * r * (wide / 2 - 5));
-        const y = Math.round(deep / 2 + Math.sin(a) * r * (deep / 2 - 3));
-        const gap = 3 + Math.floor(tileHash(pairs, k, 720 + variant) * 2);
-        g.fillRect(x - gap, y, 2, 2);
-        g.fillRect(x + 1, y, 2, 2);
-        if (tileHash(pairs, k, 730 + variant) < 0.25)
-          for (let tooth = 0; tooth < 3; tooth++) g.fillRect(x - 2 + tooth * 2, y + 4, 1, 2);
-      }
-      return { canvas, ax: wide / 2, ay: deep / 2 };
-    });
-  }
-
-  /**
    * The city's parts at the camera's scale: baked at a tile size and drawn smoothed at the
    * camera's, and baked again once the camera has widened past three quarters of that size.
    */
@@ -2106,7 +2137,7 @@ export class LiveLanding {
       }),
     );
     if (c) for (const beat of c.beats) for (const part of beat) this.painter.forget(part.canvas);
-    this.city = { tile: t, side, beats };
+    this.city = { tile: t, side, beats, shadow: c?.shadow ?? cityShadow(stand.size) };
     return this.city;
   }
 
@@ -2217,6 +2248,13 @@ function darkDrawing(d: Drawing): Drawing {
   };
   darkened.set(d.key, out);
   return out;
+}
+
+/** The corners of a sprite put down as it is, with its ground anchor at (sx, sy). */
+function upright(s: Sprite, sx: number, sy: number): number[] {
+  const x0 = Math.round(sx) - s.ax;
+  const y0 = Math.round(sy) - s.ay;
+  return [x0, y0, x0 + s.r.w, y0, x0 + s.r.w, y0 + s.r.h, x0, y0 + s.r.h];
 }
 
 /** A thin line as a quad. */

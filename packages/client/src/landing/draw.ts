@@ -44,12 +44,8 @@ export interface Drawing {
   readonly works?: Works;
 }
 
-/** A shadow on the ground, at the citizens' fixed strength. */
-export const SHADE = `${SHADOW}66`;
 export { INK };
 
-/** True for the landing size, where a material keeps two values (as citizen/paint.ts). */
-export const isSmall = (citizenPx: number): boolean => citizenPx <= 48;
 /** The ink's width for a figure-scale drawing: 1 px at landing size. */
 export const inkOf = (citizenPx: number): number => Math.max(1, citizenPx * 0.013);
 /** Pixels a citizen unit at a citizen height. */
@@ -110,24 +106,15 @@ export function coloursOf(d: Drawing): string[] {
 
 /**
  * Solids as ops: each part projected, shaded and sorted as the citizen's are, at `k` pixels a
- * unit, with ink round what shows. `ink` is the ink's width in pixels. At landing size a
- * material keeps two values: the citizen keeps shade and base, and the land keeps base and
- * light (`lit`), as the monster sheet does, so a rock's top still takes the sun.
+ * unit, with ink round what shows. `ink` is the ink's width in pixels. A face toward the light
+ * takes the lit tone and a face turned away the shade tone, at every size (art.md, section 3).
  */
-export function solidOps(
-  parts: readonly Part3[],
-  k: number,
-  small: boolean,
-  ink: number,
-  lit = false,
-): Op[] {
+export function solidOps(parts: readonly Part3[], k: number, ink: number): Op[] {
   const drawn: Part2[] = order(parts.flatMap(render));
   const ops: Op[] = [];
   for (const part of drawn) {
-    for (const poly of part.polys) {
-      const tone = !small ? poly.tone : lit ? Math.max(1, poly.tone) : Math.min(1, poly.tone);
-      ops.push({ k: "fill", pts: poly.pts.map((v) => v * k), c: part.tones[tone as 0 | 1 | 2] });
-    }
+    for (const poly of part.polys)
+      ops.push({ k: "fill", pts: poly.pts.map((v) => v * k), c: part.tones[poly.tone] });
     const segs: number[] = [];
     for (const e of part.edges) for (const v of e) segs.push(v * k);
     if (segs.length > 0) ops.push({ k: "segs", pts: segs, c: INK, w: ink });

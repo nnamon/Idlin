@@ -6,17 +6,19 @@ import { bake } from "../citizen/atlas.ts";
 import type { Look } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import {
-  CLAW,
   EYE,
   type Family,
+  GILL_REDS,
   HIDE,
   type Facing as MFacing,
   type Pose as MPose,
   monsterFrame,
+  OUTLINE,
   TOOTH,
 } from "../lookdev/c-monster.ts";
 import { bakeDrawing, context2d, type Drawing } from "./draw.ts";
 import type { Sprite } from "./gl.ts";
+import { BLACK, HIDE_TONES } from "./palette.ts";
 
 export const W = 1920;
 export const H = 1080;
@@ -126,16 +128,30 @@ export class Page {
 }
 
 /**
- * The ink a monster is drawn in: the sheet's own colours, or the horde's (art.md, section 3):
- * spot black bodies with a paper line along their backs, paper eyes and teeth, and no red.
+ * The ink a monster is drawn in on the landing (art.md, section 3): its sheet's drawing in the
+ * violet hide, or the horde's, the same hide with a light rim along the back, paper eyes and
+ * teeth, and no red, so a body in the band reads against the hazed ground (#847). Neither
+ * carries the sheet's shadow: the landing casts its own from the bitmap.
  */
 export type Ink = "awake" | "horde";
 
-/** The paper of the horde's eyes and the line along its backs. */
+/** The paper of the horde's eyes and teeth. */
 const PAPER = 0xefe3c6;
-/** The horde's black, a step lighter where the sheet is lit, so a body keeps a little form. */
-const HORDE_DARK = 0x2a2723;
-const HORDE_LIT = 0x3b3631;
+const num = (hex: string): number => Number.parseInt(hex.slice(1), 16);
+/** The violet hide, by the sheet's hide tone it stands for. */
+const VIOLET = new Map<number, number>([
+  [HIDE.darkest, num(HIDE_TONES[0])],
+  [HIDE.shade, num(HIDE_TONES[1])],
+  [HIDE.base, num(HIDE_TONES[2])],
+  [HIDE.light, num(HIDE_TONES[3])],
+  [HIDE.top, num(HIDE_TONES[4])],
+  [OUTLINE, num(BLACK)],
+]);
+/** The rim along a horde body's back, and the outline under it. */
+const HORDE_RIM = num(HIDE_TONES[4]);
+const HORDE_OUTLINE = num(BLACK);
+/** What the sheet's gill reds take in the horde: the hide's base. */
+const HORDE_GILL = num(HIDE_TONES[2]);
 
 const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
 
@@ -146,11 +162,11 @@ export function inked(
   tag: string,
   ink: Ink,
 ): { rgb: number; alpha: number } | null {
-  if (ink === "awake") return { rgb, alpha };
   if (tag === "shadow") return null;
+  if (ink === "awake") return { rgb: VIOLET.get(rgb) ?? rgb, alpha };
   if (rgb === EYE || rgb === TOOTH) return { rgb: PAPER, alpha };
-  const lit = rgb === HIDE.light || rgb === HIDE.top || rgb === CLAW;
-  return { rgb: lit ? HORDE_LIT : HORDE_DARK, alpha };
+  if (GILL_REDS.includes(rgb)) return { rgb: HORDE_GILL, alpha };
+  return { rgb: VIOLET.get(rgb) ?? rgb, alpha };
 }
 
 /** A monster frame painted into a bitmap once, in an ink. */
@@ -187,12 +203,12 @@ export function bakeMonster(
   };
   for (const p of f.paints) {
     if (ink === "horde" && p.tag === "outline") {
-      // The paper line along the back: the outline in paper, then in black a pixel and a half
-      // lower, so the paper shows only on the side toward the lantern above.
+      // The rim along the back: the outline in the hide's top tone, then in the outline's own a
+      // pixel and a half lower, so the rim shows only on the side toward the light above.
       g.globalAlpha = 1;
-      g.fillStyle = hex(PAPER);
+      g.fillStyle = hex(HORDE_RIM);
       shape(p.pts, 0);
-      g.fillStyle = hex(HORDE_DARK);
+      g.fillStyle = hex(HORDE_OUTLINE);
       shape(p.pts, 1.5);
       continue;
     }

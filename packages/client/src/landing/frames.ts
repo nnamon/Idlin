@@ -125,7 +125,8 @@ export class Frames {
     if (hit) return hit;
     if (!force && performance.now() > this.deadline) return null;
     const start = performance.now();
-    const b = paint(look, pose, facing, px, load);
+    // Without the sheet's shadow under the feet: the landing casts one from the bitmap.
+    const b = paint(look, pose, facing, px, load, false);
     this.bakeMs += performance.now() - start;
     this.baked++;
     return this.put(key, pose === "stand" ? this.stands : this.citizens, b.canvas, {

@@ -291,8 +291,16 @@ nearest the monsters' violet and moves toward magenta if a plum citizen
 beside a monster can't be told apart at 640 wide.
 
 A monster's hide, from its darkest tone to its top: `#2a2036`, `#433452`,
-`#5c4872`, `#8a72a6`, `#b7a2cf`. The black is `#1c1626`, and the bodies in
-it are the hide's two darkest tones.
+`#5c4872`, `#8a72a6`, `#b7a2cf`. On the live landing the black is a violet
+haze over the land it holds: the land is multiplied by `#994ce6`, then laid
+over with `#2c1060` at 40%. The ground, woods and water still read through
+it, violet and darker than the hide's base (the meadow's open ground comes
+out `#472954`, its paths `#662c7a`, its water `#232098`). A plain wash over
+the green came out grey-olive. A light line of `#d6c8ee`, 2.5 px wide, runs
+along its front where it meets the lit ground. The horde's bodies are the hide
+with a rim of its top tone along the back, an outline of `#1c1626`, paper
+eyes and no red. The lookdev scenes keep an opaque black of `#1c1626`
+([decision 0071](decisions/0071-black-as-haze.md)).
 
 ### The city
 
@@ -345,8 +353,14 @@ seen. A night landing is not designed.
 The horde is the landing's clock. A landing has seven phases (#413 sets
 their rules and times), and the plate is a different picture in each.
 What each phase shows still holds. How the black and its bodies are
-painted is now the violet black of Citizens and monsters, above, and the
-ink, paper and hatch rules below wait on #779.
+painted is now the violet haze of Citizens and monsters, above, and the
+ink, paper and hatch rules below wait on #779. On the live landing the
+horde is drawn only as a band one to two and a half tiles behind the
+front, three rows deep. Each body keeps to one line out from the city,
+follows the front along it at no more than 0.3 tiles a tick, and walks
+only while it moves, so the band closes on the city as the black does and
+walks in from off the frame at the sighting. Nothing is drawn deeper in
+the black.
 
 | Phase                | What the plate shows                                                                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -1355,18 +1369,21 @@ are pieces at the figure's scale and are given in citizens.
 
 ### First biomes
 
-Meadow is section 3's ground. The others are set in the same middle values
-and are checked against section 3's rules on a capture when each is first
-drawn. Standing things take section 3's leaf, pine and rock tones, and dead
-and burnt trunks take the rock tones.
+Meadow is section 3's ground. The others turn the meadow's greens round the
+hue circle and move their value a little, at no less than the meadow's
+saturation (`WASHES` in `ground.ts`), so a biome reads by its hue and value
+and never as a duller meadow. Paths, shore, ridges and dens keep the
+meadow's colours. Each is checked against section 3's rules on a capture
+when it is first drawn. Standing things take section 3's leaf, pine and
+rock tones, and dead and burnt trunks take the rock tones.
 
 | Biome     | Ground    | Wood, dark wood      | Feature         | Accent                | Standing families    |
 | --------- | --------- | -------------------- | --------------- | --------------------- | -------------------- |
 | Meadow    | `#93bf55` | `#4e8d3e`, `#3d7836` | `#2f8fd2` water | `#d7e59a` flowers     | round trees, hedges  |
-| Pinewood  | `#7aa852` | `#2f6e46`, `#245a3a` | `#aaa6b0` rock  | `#c9b48a` fungus      | pines, fallen trunks |
-| Fen       | `#86a862` | `#5f8048`, `#4c6a3a` | `#3f8fa8` pools | `#cfdc8a` marsh light | reeds, dead trees    |
-| Crags     | `#b4ad8c` | `#6b8a4a`, `#577540` | `#8a88a2` scree | `#8ab0bc` ore         | crags, cairns        |
-| Ash waste | `#a39886` | `#7a7068`, `#665d56` | `#565049` burnt | `#ddd3b0` bone        | burnt trunks, wrecks |
+| Pinewood  | `#6cb645` | `#367b38`, `#2e6635` | `#aaa6b0` rock  | `#c9b48a` fungus      | pines, fallen trunks |
+| Fen       | `#9ab243` | `#507835`, `#3d632d` | `#3f8fa8` pools | `#cfdc8a` marsh light | reeds, dead trees    |
+| Crags     | `#bdc564` | `#739b44`, `#5d863c` | `#8a88a2` scree | `#8ab0bc` ore         | crags, cairns        |
+| Ash waste | `#c7b06b` | `#96a247`, `#7b8d3f` | `#565049` burnt | `#ddd3b0` bone        | burnt trunks, wrecks |
 
 ## 9. Animation
 

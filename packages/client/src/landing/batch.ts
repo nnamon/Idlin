@@ -155,14 +155,30 @@ export interface Painter {
   begin(clear: string): void;
   /** The ground bitmap drawn with its top left at (x, y), `s` times its size, smoothed. */
   ground(img: HTMLCanvasElement, x: number, y: number, s: number): void;
-  /** A region drawn with its top left at (x, y), `s` times its size. */
-  sprite(r: Region, x: number, y: number, s?: number): void;
+  /** A region drawn with its top left at (x, y), `s` times its size, at opacity `a`. */
+  sprite(r: Region, x: number, y: number, s?: number, a?: number): void;
   /** A solid rectangle. */
   rect(x: number, y: number, w: number, h: number, c: Rgba): void;
   /** A solid quad through four corners, x0, y0 … x3, y3, in order round it. */
   quad(pts: readonly number[], c: Rgba): void;
-  /** Closed rings of screen points (x0, y0, x1, y1, …) filled even-odd. */
-  rings(rings: readonly Float32Array[], c: Rgba): void;
+  /**
+   * Closed rings of screen points (x0, y0, x1, y1, …) filled even-odd: laid over in `c`, or with
+   * `multiply`, what is under them multiplied by `c`'s colour.
+   */
+  rings(rings: readonly Float32Array[], c: Rgba, multiply?: boolean): void;
+  /**
+   * Starts the frame's layer of cast shadows, in `c`. Until `shadowsEnd`, a pixel takes the
+   * shadow once however many shapes cover it, so the layer is one flat shape.
+   */
+  shadowsBegin(c: Rgba): void;
+  /**
+   * A region's silhouette, where its texels are more than half opaque, put down through four
+   * corners x0, y0 … x3, y3: the region's top left, top right, bottom right and bottom left.
+   */
+  shadow(r: Region, pts: readonly number[]): void;
+  /** A convex polygon of shadow, x0, y0, x1, y1, … */
+  shadowPolygon(pts: readonly number[]): void;
+  shadowsEnd(): void;
   /** Ends the frame. */
   end(): void;
   /** Waits until the frame is on screen: one pixel read back. */
@@ -191,7 +207,16 @@ in vec2 v_uv;
 in vec4 v_col;
 uniform sampler2D u_tex;
 out vec4 o;
-void main() { o = texture(u_tex, v_uv) * v_col; }`;
+void main() {
+  vec4 t = texture(u_tex, v_uv);
+  // A negative alpha asks for the silhouette: the colour wherever the texel is solid.
+  if (v_col.a < 0.0) {
+    if (t.a < 0.5) discard;
+    o = vec4(v_col.rgb, -v_col.a);
+  } else {
+    o = t * v_col;
+  }
+}`;
 
 /** Floats a vertex: x, y, u, v, r, g, b, a. */
 const STRIDE = 8;
@@ -403,7 +428,7 @@ export class GlPainter implements Painter {
     this.flush();
   }
 
-  sprite(r: Region, x: number, y: number, s = 1): void {
+  sprite(r: Region, x: number, y: number, s = 1, a = 1): void {
     this.usePage(r.page);
     const k = r.page.size;
     const x0 = Math.round(x);
@@ -417,7 +442,8 @@ export class GlPainter implements Painter {
       r.y / k,
       (r.x + r.w) / k,
       (r.y + r.h) / k,
-      WHITE_RGBA,
+      // Premultiplied, so the fade scales all four.
+      a < 1 ? [a, a, a, a] : WHITE_RGBA,
     );
   }
 
@@ -440,7 +466,7 @@ export class GlPainter implements Painter {
     this.quadUv(pts, u, u, u, u, c);
   }
 
-  rings(rings: readonly Float32Array[], c: Rgba): void {
+  rings(rings: readonly Float32Array[], c: Rgba, multiply = false): void {
     if (rings.length === 0) return;
     const u = this.solid();
     if (!this.boundPage) return;
@@ -488,9 +514,64 @@ export class GlPainter implements Painter {
     gl.colorMask(true, true, true, true);
     gl.stencilFunc(gl.EQUAL, 1, 1);
     gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
+    if (multiply) gl.blendFunc(gl.DST_COLOR, gl.ZERO);
     this.quadUv([x0, y0, x1, y0, x1, y1, x0, y1], u, u, u, u, c);
     this.flush();
+    if (multiply) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.disable(gl.STENCIL_TEST);
+  }
+
+  private shade: Rgba = [0, 0, 0, -1];
+
+  shadowsBegin(c: Rgba): void {
+    this.flush();
+    const gl = this.gl;
+    this.shade = [c[0], c[1], c[2], -c[3]];
+    // Each pixel the layer covers is marked in the stencil's second bit, and a marked pixel is
+    // not drawn again. The silhouette mode discards empty texels, so they mark nothing.
+    gl.enable(gl.STENCIL_TEST);
+    gl.stencilFunc(gl.NOTEQUAL, 2, 2);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+  }
+
+  /** The layer's silhouettes by atlas page, put down page by page at `shadowsEnd`. */
+  private shadows = new Map<Page, { r: Region; pts: readonly number[] }[]>();
+
+  shadow(r: Region, pts: readonly number[]): void {
+    const queued = this.shadows.get(r.page);
+    if (queued) queued.push({ r, pts });
+    else this.shadows.set(r.page, [{ r, pts }]);
+  }
+
+  shadowPolygon(pts: readonly number[]): void {
+    const u = this.solid();
+    if (!this.boundPage) return;
+    const n = pts.length / 2;
+    const ax = pts[0] as number;
+    const ay = pts[1] as number;
+    // A fan from the first point, each triangle as a quad with its last corner doubled.
+    for (let i = 1; i + 1 < n; i++) {
+      const bx = pts[i * 2] as number;
+      const by = pts[i * 2 + 1] as number;
+      const cx = pts[i * 2 + 2] as number;
+      const cy = pts[i * 2 + 3] as number;
+      this.quadUv([ax, ay, bx, by, cx, cy, cx, cy], u, u, u, u, this.shade);
+    }
+  }
+
+  shadowsEnd(): void {
+    // The layer is one flat shape whatever the order, so it goes down a page at a time.
+    for (const [page, queued] of this.shadows) {
+      this.usePage(page);
+      const k = page.size;
+      for (const { r, pts } of queued)
+        this.quadUv(pts, r.x / k, r.y / k, (r.x + r.w) / k, (r.y + r.h) / k, this.shade);
+    }
+    this.shadows.clear();
+    this.flush();
+    const gl = this.gl;
+    gl.disable(gl.STENCIL_TEST);
+    gl.clear(gl.STENCIL_BUFFER_BIT);
   }
 
   end(): void {
@@ -559,7 +640,8 @@ export class FlatPainter implements Painter {
     this.g.imageSmoothingEnabled = false;
   }
 
-  sprite(r: Region, x: number, y: number, s = 1): void {
+  sprite(r: Region, x: number, y: number, s = 1, a = 1): void {
+    this.g.globalAlpha = a;
     this.g.drawImage(
       r.page.canvas,
       r.x,
@@ -571,6 +653,7 @@ export class FlatPainter implements Painter {
       r.w * s,
       r.h * s,
     );
+    this.g.globalAlpha = 1;
   }
 
   rect(x: number, y: number, w: number, h: number, c: Rgba): void {
@@ -590,7 +673,7 @@ export class FlatPainter implements Painter {
     g.fill();
   }
 
-  rings(rings: readonly Float32Array[], c: Rgba): void {
+  rings(rings: readonly Float32Array[], c: Rgba, multiply = false): void {
     const g = this.g;
     g.beginPath();
     for (const ring of rings) {
@@ -601,7 +684,68 @@ export class FlatPainter implements Painter {
       g.closePath();
     }
     g.fillStyle = this.style(c);
+    if (multiply) g.globalCompositeOperation = "multiply";
     g.fill("evenodd");
+    g.globalCompositeOperation = "source-over";
+  }
+
+  /** The shadow layer: silhouettes laid opaque, then put down once at the shadow's strength. */
+  private layer: CanvasRenderingContext2D | null = null;
+  private shade: Rgba = [0, 0, 0, 1];
+
+  shadowsBegin(c: Rgba): void {
+    if (!this.layer) {
+      const canvas = document.createElement("canvas");
+      canvas.width = this.w;
+      canvas.height = this.h;
+      this.layer = canvas.getContext("2d");
+    }
+    const l = this.layer as CanvasRenderingContext2D;
+    l.setTransform(1, 0, 0, 1, 0, 0);
+    l.clearRect(0, 0, this.w, this.h);
+    l.imageSmoothingEnabled = false;
+    this.shade = c;
+  }
+
+  shadow(r: Region, pts: readonly number[]): void {
+    const l = this.layer as CanvasRenderingContext2D;
+    const [x0, y0, x1, y1, , , x3, y3] = pts as [
+      number,
+      number,
+      number,
+      number,
+      0,
+      0,
+      number,
+      number,
+    ];
+    l.setTransform((x1 - x0) / r.w, (y1 - y0) / r.w, (x3 - x0) / r.h, (y3 - y0) / r.h, x0, y0);
+    l.drawImage(r.page.canvas, r.x, r.y, r.w, r.h, 0, 0, r.w, r.h);
+    l.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  shadowPolygon(pts: readonly number[]): void {
+    const l = this.layer as CanvasRenderingContext2D;
+    l.beginPath();
+    for (let i = 0; i < pts.length; i += 2) {
+      if (i === 0) l.moveTo(pts[i] as number, pts[i + 1] as number);
+      else l.lineTo(pts[i] as number, pts[i + 1] as number);
+    }
+    l.closePath();
+    l.fillStyle = "#000000";
+    l.fill();
+  }
+
+  shadowsEnd(): void {
+    const l = this.layer as CanvasRenderingContext2D;
+    const a = this.shade[3];
+    l.globalCompositeOperation = "source-in";
+    l.fillStyle = this.style([this.shade[0] / a, this.shade[1] / a, this.shade[2] / a, 1]);
+    l.fillRect(0, 0, this.w, this.h);
+    l.globalCompositeOperation = "source-over";
+    this.g.globalAlpha = a;
+    this.g.drawImage(l.canvas, 0, 0);
+    this.g.globalAlpha = 1;
   }
 
   end(): void {}

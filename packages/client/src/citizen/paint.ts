@@ -1,8 +1,9 @@
 // Draws a citizen frame on a Canvas 2D context at a height in pixels. The ink
-// is 1.3% of the figure's height and never under 1 px; at landing size
-// (48 px and under) each material keeps two values, the finest parts drop out,
-// the blade is drawn wider and the dyed cloth is outlined in its own shade; at
-// 150 px and over a few light flecks run along lit plate edges.
+// is 1.3% of the figure's height and never under 1 px. Every size keeps a
+// material's three tones (art.md, section 3). At landing size (48 px and
+// under) the finest parts drop out, the blade is drawn wider and the dyed
+// cloth is outlined in its own shade; at 150 px and over a few light flecks
+// run along lit plate edges.
 
 import type { Frame } from "./figure.ts";
 import { INK, IRON, IRON_EDGE, SHADOW } from "./look.ts";
@@ -25,7 +26,7 @@ export interface PaintOptions {
 export const context2d = (canvas: HTMLCanvasElement): CanvasRenderingContext2D =>
   canvas.getContext("2d", { willReadFrequently: true }) as CanvasRenderingContext2D;
 
-/** True for the landing size, where a material keeps two values. */
+/** True for the landing size, where the finest parts drop out. */
 export const isSmall = (px: number): boolean => px <= 48;
 export const inkWidth = (px: number): number => Math.max(1, px * 0.013);
 
@@ -73,8 +74,7 @@ export function paintFrame(
       g.stroke();
     };
     for (const poly of part.polys) {
-      const tone = small && poly.tone === 2 ? 1 : poly.tone;
-      const colour = options.solid ?? part.tones[tone];
+      const colour = options.solid ?? part.tones[poly.tone];
       if (colour !== run || part.sheet) {
         flush();
         run = colour;
@@ -138,7 +138,7 @@ export function coloursOf(frame: Frame, px: number): string[] {
   const out = new Set<string>([INK]);
   for (const part of frame.parts) {
     if (small ? part.fine : part.coarse) continue;
-    for (const poly of part.polys) out.add(part.tones[small && poly.tone === 2 ? 1 : poly.tone]);
+    for (const poly of part.polys) out.add(part.tones[poly.tone]);
   }
   return [...out];
 }

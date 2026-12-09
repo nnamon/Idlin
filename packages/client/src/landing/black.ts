@@ -6,16 +6,18 @@
 // and the country past the map's edge is held from the sighting, so the black
 // closes on every side. Nothing runs ahead of the edge. Bodies stand along it, from the monster
 // sheet in the horde's ink, facing the city: standing while the black gathers,
-// walking once it marches. The live landing draws the horde through the whole
-// black in clusters (`hordeMarks`): bodies along the edge, a mass of backs
-// further in, and eyes deep in it.
+// walking once it marches. The live landing draws the black as a violet haze
+// over the land and the horde as a band a few tiles deep behind the front
+// (`hordeBand`), each body walking in with the front along its own ray toward
+// the city.
 
 import { type Front, type Landing, MARCH, NEVER, SIGHTING, takenAt } from "@idlin/sim";
 import type { Facing, Family, Pose } from "../lookdev/c-monster.ts";
 import { contours, type Grid, PAD, smooth, tileHash } from "./ground.ts";
-import { DEPTH, SHEAR, toScreen, type View } from "./project.ts";
+import { BLACK } from "./palette.ts";
+import { toScreen, type View } from "./project.ts";
 
-export const BLACK = "#2a2723";
+export { BLACK };
 
 /** Ticks the black takes to creep a tile into ground it never takes. */
 const CREEP = 10;
@@ -143,6 +145,10 @@ export interface Body {
   /** Its ground anchor, in tiles. */
   readonly x: number;
   readonly y: number;
+  /** The same body from frame to frame, for those of the band. */
+  readonly id?: number;
+  /** How opaque it is drawn, 1 if not given: the band fades bodies in and out. */
+  readonly alpha?: number;
 }
 
 const FACING_BY_OCTANT: readonly Facing[] = ["E", "SE", "S", "SW", "W", "NW", "N", "NE"];
@@ -203,181 +209,238 @@ export function bodiesAt(
 }
 
 /**
- * How deep each padded tile lies in the black, in tiles: 0 on open ground, and for a held tile
- * the distance to the nearest open one (a chamfer pass each way, 1 along a side and 1.4 across
- * a corner).
+ * The horde's lanes on a landing. The band stands in RAYS rays out from the city's middle, a body
+ * to each of ROWS rows, and each body keeps to its own lane: a line out from the middle at its own
+ * angle, sampled every STEP tiles to past the map's corners, with the tick the black takes each
+ * sample: the tick of the tile under it, as `heldAt` has it, so the band stands on tiles the haze
+ * covers. Past the drawn edge the country is held from the sighting; ground the black never takes
+ * counts as taken very late. The band's pace (`bandFront`) smooths the front's steps.
  */
-export function hordeDepth(grid: Grid, held: Uint8Array): Float32Array {
-  const { w, h } = grid;
-  const far = w + h;
-  const d = new Float32Array(w * h);
-  for (let i = 0; i < d.length; i++) d[i] = held[i] ? far : 0;
-  const at = (x: number, y: number): number =>
-    x < 0 || y < 0 || x >= w || y >= h ? far : (d[y * w + x] as number);
-  for (let y = 0; y < h; y++)
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (!held[i]) continue;
-      d[i] = Math.min(
-        d[i] as number,
-        at(x - 1, y) + 1,
-        at(x, y - 1) + 1,
-        at(x - 1, y - 1) + 1.4,
-        at(x + 1, y - 1) + 1.4,
-      );
-    }
-  for (let y = h - 1; y >= 0; y--)
-    for (let x = w - 1; x >= 0; x--) {
-      const i = y * w + x;
-      if (!held[i]) continue;
-      d[i] = Math.min(
-        d[i] as number,
-        at(x + 1, y) + 1,
-        at(x, y + 1) + 1,
-        at(x + 1, y + 1) + 1.4,
-        at(x - 1, y + 1) + 1.4,
-      );
-    }
-  return d;
+export interface Lanes {
+  readonly cx: number;
+  readonly cy: number;
+  /** Each lane's way out from the middle, as a unit vector. */
+  readonly ux: Float64Array;
+  readonly uy: Float64Array;
+  /** How far out each lane's walk in starts at the sighting: OUTSIDE tiles past the map's edge. */
+  readonly start: Float64Array;
+  /** For each lane, the tick the black takes each sample, from the middle outward. */
+  readonly t: readonly Float64Array[];
+  /**
+   * For each lane, the samples that are taken later than every sample further out, from the
+   * outside in: the front at a tick is just inside the first of these the black doesn't hold.
+   */
+  readonly records: readonly Int32Array[];
+  /** The band's paced front on every lane at each whole tick from the sighting (`pacedTo`). */
+  readonly paced: Float64Array[];
 }
 
-/** A cluster of eyes deep in the black: where, how many pairs, and which of the drawings. */
-export interface Eyes {
-  readonly x: number;
-  readonly y: number;
-  readonly pairs: number;
-  readonly variant: number;
-}
-
-/** The horde drawn through the black: bodies in clusters, and eyes where it lies deep. */
-export interface Horde {
-  readonly bodies: readonly Body[];
-  readonly eyes: readonly Eyes[];
-}
-
-/** Within this many pixels of the black's edge the horde is whole bodies (art.md, section 3). */
-export const EDGE_PX = 60;
-/** Out to this many it is a mass of backs and heads; past it, black with eyes. */
-export const MASS_PX = 160;
-/** About how far apart clusters are, in pixels, so no stretch of black is left empty. */
-export const CLUSTER_PX = 100;
-/** The share of cluster spots left empty, so clusters have gaps between them. */
-const GAPS = 0.2;
-
+/** Rays the band is laid along. */
+export const RAYS = 160;
+/** How far behind the front each row of the band stands, in tiles. */
+export const ROWS = [0.9, 1.7, 2.5] as const;
+/** Lanes, one to each body: lane `j * ROWS.length + q` is ray j's row q. */
+export const LANES = RAYS * ROWS.length;
+/** Tiles between samples along a lane. */
+const STEP = 0.25;
+/** The least gap along the front between two bodies of a row, in tiles. */
+const SPACING = 1;
+/** The tick given to ground the black never takes. */
+const LATE = 1e7;
 /**
- * The horde through the black at `tick`, at `tile` pixels a tile, for landing tiles x0..x1 by
- * y0..y1 (what the frame shows). Clusters stand on a grid of cells in landing tiles, a cell
- * about CLUSTER_PX across, each cluster at its own spot in its cell and some cells left empty,
- * so the clusters are uneven with black between them. Along the edge each is three to seven
- * whole bodies, overlapping, on the black's edge tiles; further in, a mass of three to six, which
- * in the horde's ink shows as backs and heads in paper line; past MASS_PX, a cluster of five to
- * twelve pairs of eyes. Bodies face the city and stand while the black gathers, walking from the
- * march. Nothing is laid on ground the black doesn't hold.
+ * The band follows the front at no more than PACE tiles a tick: where a run of tiles is taken at
+ * once, or a pocket of open ground inside the black closes, the bodies walk across it instead of
+ * jumping. A tick is a tenth of a second, so that is 3 tiles a second.
  */
-export function hordeMarks(
-  landing: Landing,
-  grid: Grid,
-  held: Uint8Array,
-  depth: Float32Array,
-  tick: number,
-  tile: number,
-  x0: number,
-  y0: number,
-  x1: number,
-  y1: number,
-): Horde {
+export const PACE = 0.3;
+/** Tiles past the map's edge the band starts its walk in from at the sighting, out of the frame. */
+const OUTSIDE = 6;
+/** Ticks the band takes to fade in from the sighting. */
+const ARRIVE = 10;
+/** Tiles of the band's walk over which a ray thinned out as the ring closes fades away. */
+const THIN = 1.5;
+
+const lanesOf = new WeakMap<Front, Lanes>();
+export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
+  const known = lanesOf.get(front);
+  if (known) return known;
+  const W = landing.width;
+  const H = landing.height;
+  const times = blackTimes(landing, front);
+  // As `heldAt` reads it: past the drawn edge, held from the sighting; between the map and the
+  // drawn edge, the nearest tile on the map.
+  const drawn = (x: number, y: number): boolean => {
+    const gx = x + PAD;
+    const gy = y + PAD;
+    return gx >= 0 && gy >= 0 && gx < grid.w && gy < grid.h && grid.inside[gy * grid.w + gx] === 1;
+  };
+  const tileT = (x: number, y: number): number => {
+    if (!drawn(x, y)) return SIGHTING;
+    const mx = Math.max(0, Math.min(W - 1, x));
+    const my = Math.max(0, Math.min(H - 1, y));
+    const t = times[my * W + mx] as number;
+    return Number.isFinite(t) ? t : LATE;
+  };
+  const at = (x: number, y: number): number => tileT(Math.floor(x), Math.floor(y));
   const cx = landing.city.x + landing.city.width / 2;
   const cy = landing.city.y + landing.city.height / 2;
-  const marching = tick >= MARCH;
-  const cell = Math.max(2, Math.round(CLUSTER_PX / tile));
-  /** The padded tile under a landing position, clamped to the grid, and how far past it lies. */
-  const deepAt = (x: number, y: number): number => {
-    const gx = Math.floor(x) + PAD;
-    const gy = Math.floor(y) + PAD;
-    const kx = Math.max(0, Math.min(grid.w - 1, gx));
-    const ky = Math.max(0, Math.min(grid.h - 1, gy));
-    const past = Math.hypot(gx - kx, gy - ky);
-    if (past > 0) return (depth[ky * grid.w + kx] as number) + past;
-    return held[ky * grid.w + kx] ? (depth[ky * grid.w + kx] as number) : 0;
-  };
-  const body = (x: number, y: number, k: number): Body => {
-    const roll = tileHash(Math.floor(x * 7), Math.floor(y * 7), 32 + k);
-    const family: Family = roll < 0.5 ? "fodder" : roll < 0.86 ? "hunter" : "brute";
-    const steps = family === "fodder" ? 2 : 4;
-    const phase = Math.floor(tileHash(Math.floor(x * 5), Math.floor(y * 5), 36) * 4);
-    const pose = (
-      marching ? `walk${(tick + phase) % steps}` : family === "fodder" ? "stand" : "stalk"
-    ) as Pose;
-    return { family, pose, facing: facingToward(x, y, cx, cy), x, y };
-  };
-  const bodies: Body[] = [];
-  const eyes: Eyes[] = [];
-  /** A cluster of `n` bodies round (x, y), within `r` pixels, only on held ground. */
-  const cluster = (x: number, y: number, n: number, r: number, salt: number): void => {
-    for (let k = 0; k < n; k++) {
-      const a = tileHash(salt, k, 51) * Math.PI * 2;
-      const s = r * Math.sqrt(tileHash(salt, k, 52));
-      // On screen, then back to the ground: across is true, depth is foreshortened.
-      const du = Math.cos(a) * s;
-      const dv = Math.sin(a) * s * 0.6;
-      const dy = dv / (DEPTH * tile);
-      const bx = x + du / tile + SHEAR * dy;
-      const by = y + dy;
-      if (deepAt(bx, by) <= 0) continue;
-      bodies.push(body(bx, by, k));
+  // Past the grid's corners, so every lane ends out of the drawn map and OUTSIDE tiles beyond.
+  const reach =
+    Math.hypot(Math.max(cx, W - cx) + PAD, Math.max(cy, H - cy) + PAD) + OUTSIDE + ROWS[2] + 1;
+  const n = Math.ceil(reach / STEP);
+  const end = (n - 1) * STEP;
+  const ux = new Float64Array(LANES);
+  const uy = new Float64Array(LANES);
+  const start = new Float64Array(LANES);
+  const t: Float64Array[] = [];
+  const records: Int32Array[] = [];
+  const da = (Math.PI * 2) / RAYS;
+  for (let j = 0; j < RAYS; j++)
+    for (let q = 0; q < ROWS.length; q++) {
+      const lane = j * ROWS.length + q;
+      // The rows stagger: the middle row half a ray over, and every body a little off its ray.
+      const a = (j + (q % 2) * 0.5 + (tileHash(j, q, 61) - 0.5) * 0.4) * da;
+      const dx = Math.cos(a);
+      const dy = Math.sin(a);
+      ux[lane] = dx;
+      uy[lane] = dy;
+      const samples = new Float64Array(n);
+      // The last sample on the drawn map: the walk in starts OUTSIDE tiles past it.
+      let leave = 0;
+      for (let k = 0; k < n; k++) {
+        const x = cx + dx * k * STEP;
+        const y = cy + dy * k * STEP;
+        samples[k] = at(x, y);
+        if (drawn(Math.floor(x), Math.floor(y))) leave = k;
+      }
+      start[lane] = Math.min(end, (leave + 1) * STEP + OUTSIDE);
+      t.push(samples);
+      const rec: number[] = [];
+      let most = Number.NEGATIVE_INFINITY;
+      for (let k = n - 1; k >= 0; k--)
+        if ((samples[k] as number) > most) {
+          most = samples[k] as number;
+          rec.push(k);
+        }
+      records.push(Int32Array.from(rec));
     }
-  };
-  // Along the edge: on each cell, the edge tile with the lowest hash, as now, then a cluster
-  // round it.
-  const best = new Map<number, [number, number, number]>();
-  const gx0 = Math.max(1, Math.floor((Math.floor(x0) + PAD) / cell) * cell);
-  const gy0 = Math.max(1, Math.floor((Math.floor(y0) + PAD) / cell) * cell);
-  const gx1 = Math.min(grid.w - 2, (Math.floor((Math.ceil(x1) + PAD) / cell) + 1) * cell - 1);
-  const gy1 = Math.min(grid.h - 2, (Math.floor((Math.ceil(y1) + PAD) / cell) + 1) * cell - 1);
-  for (let gy = gy0; gy <= gy1; gy++) {
-    for (let gx = gx0; gx <= gx1; gx++) {
-      const i = gy * grid.w + gx;
-      if (!held[i]) continue;
-      const edge = !held[i - 1] || !held[i + 1] || !held[i - grid.w] || !held[i + grid.w];
-      if (!edge) continue;
-      const h = tileHash(gx, gy, 31);
-      const key = Math.floor(gy / cell) * 4096 + Math.floor(gx / cell);
-      const had = best.get(key);
-      if (!had || h < had[0]) best.set(key, [h, gx, gy]);
-    }
-  }
-  const edgeR = Math.min(EDGE_PX * 0.6, 1.4 * tile + 14);
-  for (const [key, [, gx, gy]] of best) {
-    if (tileHash(key & 4095, key >> 12, 37 + cell) < GAPS) continue;
-    const n = 3 + Math.floor(tileHash(gx, gy, 38) * 5);
-    const x = gx - PAD + 0.2 + tileHash(gx, gy, 33) * 0.6;
-    const y = gy - PAD + 0.3 + tileHash(gx, gy, 34) * 0.5;
-    cluster(x, y, n, edgeR, gy * 4096 + gx);
-  }
-  // Further in, on every cell of the frame: a mass, or eyes.
-  for (let j = Math.floor(y0 / cell) - 1; j <= Math.ceil(y1 / cell); j++) {
-    for (let i = Math.floor(x0 / cell) - 1; i <= Math.ceil(x1 / cell); i++) {
-      if (tileHash(i, j, 41 + cell) < GAPS) continue;
-      const x = (i + 0.15 + 0.7 * tileHash(i, j, 42 + cell)) * cell;
-      const y = (j + 0.15 + 0.7 * tileHash(i, j, 43 + cell)) * cell;
-      if (x < x0 - cell || x > x1 + cell || y < y0 - cell || y > y1 + cell) continue;
-      const deep = deepAt(x, y) * tile;
-      if (deep <= EDGE_PX) continue;
-      const salt = (j & 0xffff) * 65536 + (i & 0xffff);
-      if (deep <= MASS_PX) cluster(x, y, 3 + Math.floor(tileHash(i, j, 44) * 4), 26, salt);
-      // Eyes are thick near the edge and thin out deeper in, at most every other cell empty, so
-      // no stretch of black is left with nothing in it.
-      else if (tileHash(i, j, 47) >= Math.min(0.5, 0.15 + (deep - MASS_PX) / 500))
-        eyes.push({
-          x,
-          y,
-          pairs: 5 + Math.floor(tileHash(i, j, 45) * 8),
-          variant: Math.floor(tileHash(i, j, 46) * EYE_VARIANTS),
-        });
-    }
-  }
-  return { bodies, eyes };
+  const lanes = { cx, cy, ux, uy, start, t, records, paced: [] };
+  lanesOf.set(front, lanes);
+  return lanes;
 }
 
-/** How many drawings of each size of eye cluster there are. */
-export const EYE_VARIANTS = 4;
+/**
+ * Where the front crosses lane `j` at tick `tau` (fractional ticks allowed), in tiles from the
+ * middle: the outermost point the black doesn't yet hold, or null if it holds nothing on the lane.
+ * It only ever moves inward as `tau` grows.
+ */
+export function frontOnRay(lanes: Lanes, j: number, tau: number): number | null {
+  const t = lanes.t[j] as Float64Array;
+  const rec = lanes.records[j] as Int32Array;
+  // The records' ticks rise from the outside in: the first above `tau`, by bisection.
+  let lo = 0;
+  let hi = rec.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if ((t[rec[mid] as number] as number) > tau) hi = mid;
+    else lo = mid + 1;
+  }
+  if (lo === rec.length) return null;
+  const k = rec[lo] as number;
+  if (k === t.length - 1) return null;
+  const inner = t[k] as number;
+  const outer = t[k + 1] as number;
+  const f = Math.max(0, Math.min(1, (tau - outer) / (inner - outer)));
+  return (k + 1 - f) * STEP;
+}
+
+/**
+ * The front the band follows on lane `j`, at whole tick `tick` and the tick before: the front
+ * held back to PACE tiles a tick, P(t) = max(F(t), P(t - 1) - PACE). From the sighting the band
+ * walks in at PACE from the lane's `start`, past the map's edge. Null before the sighting. Like
+ * the front, it only moves inward.
+ */
+export function bandFront(lanes: Lanes, j: number, tick: number): [number, number] | null {
+  if (tick < SIGHTING) return null;
+  const rows = pacedTo(lanes, tick);
+  const now = (rows[tick - SIGHTING] as Float64Array)[j] as number;
+  const before =
+    tick > SIGHTING
+      ? ((rows[tick - SIGHTING - 1] as Float64Array)[j] as number)
+      : (lanes.start[j] as number);
+  return [now, before];
+}
+
+/**
+ * The paced front of every lane at every whole tick from the sighting to `tick`, worked out
+ * forward from the sighting once and kept, so it is the same whatever order ticks are asked in.
+ */
+function pacedTo(lanes: Lanes, tick: number): Float64Array[] {
+  const rows = lanes.paced;
+  while (SIGHTING + rows.length <= tick) {
+    const t = SIGHTING + rows.length;
+    const prev = rows[rows.length - 1];
+    if (!prev) {
+      rows.push(Float64Array.from(lanes.start));
+      continue;
+    }
+    const row = new Float64Array(LANES);
+    for (let j = 0; j < LANES; j++) {
+      // Never back out, never in faster than PACE.
+      const was = prev[j] as number;
+      row[j] = Math.min(was, Math.max(frontOnRay(lanes, j, t) ?? 0, was - PACE));
+    }
+    rows.push(row);
+  }
+  return rows;
+}
+
+/** Trailing zero bits of a ray's index, the most for ray 0: how long it stays as the ring closes. */
+const rank = (j: number): number => (j === 0 ? 30 : Math.log2(j & -j));
+
+/**
+ * The horde at tick `tau`: a band ROWS deep behind the front and nothing deeper in the black.
+ * Each body keeps to its own lane, so its place is a smooth function of time, never more than
+ * PACE tiles a tick: it walks in from past the map's edge at the sighting, follows the front as
+ * it advances and stands while it holds, with the walk's step set by how far it has come. As the
+ * ring closes the band thins by ray, so bodies along it stay about SPACING apart; a thinned ray's
+ * bodies fade out over THIN tiles of their walk.
+ */
+export function hordeBand(lanes: Lanes, tau: number): Body[] {
+  const out: Body[] = [];
+  if (tau < SIGHTING) return out;
+  const { cx, cy } = lanes;
+  const da = (Math.PI * 2) / RAYS;
+  // The paced front at the whole ticks either side, blended.
+  const t0 = Math.floor(tau);
+  const f = tau - t0;
+  const rows = pacedTo(lanes, t0 + 1);
+  const at = rows[t0 - SIGHTING] as Float64Array;
+  const next = rows[t0 + 1 - SIGHTING] as Float64Array;
+  const before = t0 > SIGHTING ? (rows[t0 - 1 - SIGHTING] as Float64Array) : lanes.start;
+  const arrive = Math.max(0, Math.min(1, (tau - SIGHTING) / ARRIVE));
+  for (let j = 0; j < RAYS; j++) {
+    const thinAt = j === 0 ? Number.NEGATIVE_INFINITY : SPACING / (da * 2 ** rank(j));
+    ROWS.forEach((depth, q) => {
+      const lane = j * ROWS.length + q;
+      const now = at[lane] as number;
+      const ahead = next[lane] as number;
+      const r = now + (ahead - now) * f;
+      const alpha = Math.min(arrive, Math.max(0, Math.min(1, (r - thinAt) / THIN)));
+      if (alpha <= 0) return;
+      const moving = (before[lane] as number) - now > 0.004 || now - ahead > 0.004;
+      const rr = r + depth + (tileHash(j, q, 62) - 0.5) * 0.5;
+      const x = cx + (lanes.ux[lane] as number) * rr;
+      const y = cy + (lanes.uy[lane] as number) * rr;
+      const roll = tileHash(j, q, 63);
+      const family: Family = roll < 0.5 ? "fodder" : roll < 0.86 ? "hunter" : "brute";
+      const steps = family === "fodder" ? 2 : 4;
+      const stride = Math.floor(rr / 0.35 + tileHash(j, q, 64) * steps);
+      const pose = (
+        moving ? `walk${stride % steps}` : family === "fodder" ? "stand" : "stalk"
+      ) as Pose;
+      out.push({ family, pose, facing: facingToward(x, y, cx, cy), x, y, id: lane, alpha });
+    });
+  }
+  return out;
+}

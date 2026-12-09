@@ -7,7 +7,7 @@ export type Tones = readonly [shade: string, base: string, light: string];
 
 export const HELMS = ["dome", "comb", "kettle", "coif"] as const;
 export const CUTS = ["cape", "cowl", "tabard", "wrap"] as const;
-export const DYES = ["amber", "bone", "mustard", "moss", "blue", "plum"] as const;
+export const DYES = ["amber", "red", "mustard", "green", "blue", "plum"] as const;
 
 export type Helm = (typeof HELMS)[number];
 export type Cut = (typeof CUTS)[number];
@@ -19,22 +19,24 @@ export interface Look {
   readonly dye: Dye;
 }
 
+/**
+ * The six dyes of the day palette (art.md, section 3; the art brief on #839). A dye is carried
+ * on the coat, the sleeves and the legs.
+ */
 export const DYE_TONES: Readonly<Record<Dye, Tones>> = {
-  amber: ["#845737", "#af7948", "#d6a168"],
-  bone: ["#8f8263", "#bbad89", "#d9cca6"],
-  mustard: ["#8c7430", "#bf9f40", "#dcc06e"],
-  moss: ["#4e5a2f", "#6f7e44", "#96a565"],
-  blue: ["#436480", "#608ba9", "#8fb2c9"],
-  plum: ["#5e3855", "#865079", "#ad7aa1"],
+  amber: ["#a8481a", "#ee7a2c", "#ffb062"],
+  red: ["#8e1a26", "#d8323a", "#ff7a72"],
+  mustard: ["#a87c0c", "#f2c133", "#ffe27e"],
+  green: ["#17704a", "#2fae6e", "#7ae0a6"],
+  blue: ["#1d4ea6", "#3a7ee8", "#8cbcff"],
+  plum: ["#5e2a86", "#9a4fd0", "#cf9cf5"],
 };
 
-/** The shared colours: blue-grey iron, grey-olive cloth, browns, pale gauntlets and the ink. */
+/** The shared colours: steel iron, browns, pale gauntlets and the ink. */
 export const INK = "#243034";
-export const IRON: Tones = ["#283c41", "#415758", "#708480"];
+export const IRON: Tones = ["#3f5866", "#7493a2", "#bcd0d8"];
 /** Lit plate edges, for the flecks at full size. */
-export const IRON_EDGE = "#adbaaa";
-export const CLOTH: Tones = ["#323a33", "#4b554a", "#6c7563"];
-export const SLEEVE: Tones = ["#2f3733", "#454f48", "#636d61"];
+export const IRON_EDGE = "#cddbe0";
 export const LEATHER: Tones = ["#3a2c24", "#5a4434", "#7c624a"];
 export const BELT: Tones = ["#5e4430", "#8a6543", "#a9845d"];
 export const CUFF: Tones = ["#46362a", "#68513d", "#866a50"];

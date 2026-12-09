@@ -14,6 +14,7 @@
 import type { Biome, Landing } from "@idlin/sim";
 import { TERRAINS } from "@idlin/sim";
 import { type Baked, bakeDrawing, context2d, rng } from "./draw.ts";
+import { CITY, castOf, MEADOW, SHADOW, SHADOW_ALPHA } from "./palette.ts";
 import { type PlaceKind, placeDrawing, SIM_PLACES } from "./places.ts";
 import { DEPTH, SHEAR, toScreen, type View } from "./project.ts";
 
@@ -32,92 +33,90 @@ export interface Wash {
   readonly darkWood: string;
   readonly ridgeTop: string;
   readonly ridgeFall: string;
+  /** The lit edge along a ridge's top. */
+  readonly ridgeEdge: string;
   readonly den: string;
   readonly plank: readonly [string, string, string];
 }
 
+const MEADOW_WASH: Wash = { ...MEADOW, ridgeEdge: "#e6dccb", plank: CITY.planks };
+
+/**
+ * A colour turned `dh` degrees round the hue circle, its saturation times `ks` and its lightness
+ * moved by `dl` (0 to 1).
+ */
+export function turned(hex: string, dh: number, ks: number, dl = 0): string {
+  const n = Number.parseInt(hex.slice(1, 7), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => c / 255) as [
+    number,
+    number,
+    number,
+  ];
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+  const s0 = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
+  let h = 0;
+  if (d > 0) {
+    if (max === r) h = ((g - b) / d + 6) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+  }
+  h = (((h * 60 + dh) % 360) + 360) % 360;
+  const s = Math.min(1, s0 * ks);
+  const lv = Math.max(0, Math.min(1, l + dl));
+  const c = (1 - Math.abs(2 * lv - 1)) * s;
+  const x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+  const m = lv - c / 2;
+  const [r1, g1, b1] =
+    h < 60
+      ? [c, x, 0]
+      : h < 120
+        ? [x, c, 0]
+        : h < 180
+          ? [0, c, x]
+          : h < 240
+            ? [0, x, c]
+            : h < 300
+              ? [x, 0, c]
+              : [c, 0, x];
+  const to = (v: number): string =>
+    Math.round((v + m) * 255)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${to(r1)}${to(g1)}${to(b1)}`;
+}
+
+/**
+ * The meadow's ground for another biome (art.md, section 3: the rules stay): its greens turned
+ * `dh` degrees and moved `dl` in lightness, as saturated as the meadow's, so each biome reads by
+ * its hue and value. Paths, shore, ridges and dens keep the meadow's colours.
+ */
+function biome(dh: number, dl: number): Wash {
+  const t = (c: string): string => turned(c, dh, 1, dl);
+  const w = MEADOW_WASH;
+  return {
+    ...w,
+    open: t(w.open),
+    pockets: [t(w.pockets[0]), t(w.pockets[1])],
+    outside: t(w.outside),
+    deep: t(w.deep),
+    wood: t(w.wood),
+    darkWood: t(w.darkWood),
+  };
+}
+
 export const WASHES: Readonly<Record<Biome, Wash>> = {
-  meadow: {
-    open: "#c8ad86",
-    pockets: ["#ccb28b", "#c2a881"],
-    outside: "#b39a76",
-    path: "#d3ba93",
-    deep: "#ab9e6e",
-    shore: "#b9a384",
-    water: "#7c8b86",
-    waterEdge: "#aeb09c",
-    wood: "#9c9564",
-    darkWood: "#857f58",
-    ridgeTop: "#b19a78",
-    ridgeFall: "#8b765d",
-    den: "#9b7f5c",
-    plank: ["#5e4a37", "#86694b", "#a88a66"],
-  },
-  pinewood: {
-    open: "#bfa983",
-    pockets: ["#c4ad88", "#b9a37e"],
-    outside: "#aa9573",
-    path: "#cbb48e",
-    deep: "#a09869",
-    shore: "#b2a083",
-    water: "#768783",
-    waterEdge: "#a8ac98",
-    wood: "#8f8b5e",
-    darkWood: "#747553",
-    ridgeTop: "#a99677",
-    ridgeFall: "#84735c",
-    den: "#937a59",
-    plank: ["#5e4a37", "#86694b", "#a88a66"],
-  },
-  fen: {
-    open: "#bbae8b",
-    pockets: ["#c0b390", "#b5a886"],
-    outside: "#a69a7a",
-    path: "#c8ba95",
-    deep: "#9f9a72",
-    shore: "#ada486",
-    water: "#788985",
-    waterEdge: "#a9ae9b",
-    wood: "#929063",
-    darkWood: "#777956",
-    ridgeTop: "#a89b7d",
-    ridgeFall: "#857a62",
-    den: "#90795a",
-    plank: ["#5a4a3a", "#806a50", "#a28b6c"],
-  },
-  crags: {
-    open: "#c4b08f",
-    pockets: ["#c9b594", "#beaa8a"],
-    outside: "#ae9c7f",
-    path: "#d0bd9a",
-    deep: "#a99f77",
-    shore: "#b6a68a",
-    water: "#7a8987",
-    waterEdge: "#acb0a0",
-    wood: "#989364",
-    darkWood: "#7d7b59",
-    ridgeTop: "#ada28c",
-    ridgeFall: "#857c6c",
-    den: "#977f61",
-    plank: ["#5e4a37", "#86694b", "#a88a66"],
-  },
-  ash_waste: {
-    open: "#c1b099",
-    pockets: ["#c6b59e", "#baa993"],
-    outside: "#aa9b86",
-    path: "#cdbda6",
-    deep: "#a99f84",
-    shore: "#b5a78f",
-    water: "#7d8a87",
-    waterEdge: "#adb0a2",
-    wood: "#958c6c",
-    darkWood: "#797260",
-    ridgeTop: "#aaa08f",
-    ridgeFall: "#837a6e",
-    den: "#947e65",
-    plank: ["#584a3e", "#7d6a56", "#9e8a72"],
-  },
+  meadow: MEADOW_WASH,
+  pinewood: biome(14, -0.05),
+  fen: biome(-12, -0.06),
+  crags: biome(-20, 0.04),
+  ash_waste: biome(-40, 0.06),
 };
+
+/** How long a wood's one shadow is, in tiles: about a tree's height at the landing's camera. */
+export const WOOD_SHADOW = 2.5;
 
 /**
  * What each terrain is drawn as on the landing: a layer of the baked ground, or a part of the
@@ -1152,11 +1151,11 @@ export function longestStraight(pts: readonly [number, number][], eps = 0.25): n
 }
 
 /** A path for rings of padded tile corners, in screen pixels at a view. */
-function ringPath(rings: readonly Ring[], v: View, lift = 0): Path2D {
+function ringPath(rings: readonly Ring[], v: View, lift = 0, dx = 0, dy = 0): Path2D {
   const p = new Path2D();
   for (const ring of rings) {
     ring.forEach(([gx, gy], i) => {
-      const [sx, sy] = toScreen(v, gx - PAD, gy - PAD, lift);
+      const [sx, sy] = toScreen(v, gx - PAD + dx, gy - PAD + dy, lift);
       if (i === 0) p.moveTo(sx, sy);
       else p.lineTo(sx, sy);
     });
@@ -1277,16 +1276,27 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
   }
   // A den's floor stays where the sim laid it, round the den.
   fill(terrain(["den"], null), wash.den);
-  fill(terrain(["tree"]), wash.wood);
-  fill(terrain(["dark_tree"]), wash.darkWood);
   // Ridges: the fall on the ground, then the top raised over it, so the fall shows on the
   // side toward the viewer.
   const ridgeSet = new Set(plan.ridges.flat());
   const ridge = outline(grid, (i) => inside[i] === 1 && ridgeSet.has(i), warp);
+  // Each wood casts one shadow for its mass, and each ridge one for its raised top, east along
+  // the ground (art.md, section 4); the trees standing in a wood cast none of their own.
+  castMasses(
+    g,
+    b,
+    [
+      [terrain(["tree", "dark_tree"]), WOOD_SHADOW],
+      [ridge, RIDGE],
+    ],
+    (rings, dx, dy) => ringPath(rings, v, 0, dx, dy),
+  );
+  fill(terrain(["tree"]), wash.wood);
+  fill(terrain(["dark_tree"]), wash.darkWood);
   fill(ridge, wash.ridgeFall);
   fill(ridge, wash.ridgeTop, RIDGE);
   if (ridge.length > 0) {
-    g.strokeStyle = "#d2bd99";
+    g.strokeStyle = wash.ridgeEdge;
     g.lineWidth = Math.max(1, v.tile * 0.06);
     g.stroke(ringPath(ridge, v, RIDGE));
   }
@@ -1348,6 +1358,34 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
   g.restore();
   if (!b.bare) standOn(g, v, b, plan.scenery);
   return canvas;
+}
+
+/**
+ * The shadows masses cast, each set of rings standing `tall` tiles high, laid opaque on a layer
+ * of their own and put down once at the shadow's strength, so where two meet the ground darkens
+ * once. `path` gives a set's rings moved by (dx, dy) tiles along the ground.
+ */
+function castMasses(
+  g: CanvasRenderingContext2D,
+  b: { readonly width: number; readonly height: number },
+  masses: readonly (readonly [readonly Ring[], number])[],
+  path: (rings: readonly Ring[], dx: number, dy: number) => Path2D,
+): void {
+  if (masses.every(([rings]) => rings.length === 0)) return;
+  const layer = document.createElement("canvas");
+  layer.width = b.width;
+  layer.height = b.height;
+  const l = context2d(layer);
+  l.fillStyle = SHADOW;
+  for (const [rings, tall] of masses) {
+    if (rings.length === 0) continue;
+    const [dx, dy] = castOf(0, 0, tall);
+    l.fill(path(rings, dx, dy), "evenodd");
+  }
+  g.save();
+  g.globalAlpha = SHADOW_ALPHA;
+  g.drawImage(layer, 0, 0);
+  g.restore();
 }
 
 /** Draws standing things into a bitmap, far to near, skipping what falls outside it. */
@@ -1499,30 +1537,35 @@ export function bakeCountry(landing: Landing, country: Country, b: Baking): HTML
   g.fillStyle = wash.outside;
   g.fillRect(0, 0, b.width, b.height);
   const bend = warpOf(landing.seed);
-  const layer = (names: readonly string[], colour: string): void => {
+  const ringsOf = (names: readonly string[]): Ring[] => {
     const mask = new Uint8Array(country.w * country.h);
     for (let i = 0; i < mask.length; i++) mask[i] = names.includes(country.at[i] as string) ? 1 : 0;
-    const rings = curves(mask, country.w, country.h, 2, (cx, cy) =>
-      bend(cx - COUNTRY_X, cy - COUNTRY_Y),
-    );
-    if (rings.length === 0) return;
+    return curves(mask, country.w, country.h, 2, (cx, cy) => bend(cx - COUNTRY_X, cy - COUNTRY_Y));
+  };
+  const path = (rings: readonly Ring[], dx = 0, dy = 0): Path2D => {
     const p = new Path2D();
     for (const ring of rings) {
       ring.forEach(([cx, cy], i) => {
-        const [sx, sy] = toScreen(v, cx - COUNTRY_X, cy - COUNTRY_Y);
+        const [sx, sy] = toScreen(v, cx - COUNTRY_X + dx, cy - COUNTRY_Y + dy);
         if (i === 0) p.moveTo(sx, sy);
         else p.lineTo(sx, sy);
       });
       p.closePath();
     }
-    g.fillStyle = colour;
-    g.fill(p, "evenodd");
+    return p;
   };
-  layer(["deep_grass"], darken(wash.deep));
-  layer(["shore", "water"], darken(wash.shore));
-  layer(["water"], darken(wash.water));
-  layer(["tree"], darken(wash.wood));
-  layer(["dark_tree"], darken(wash.darkWood));
-  layer(["rock"], darken(wash.ridgeFall));
+  const layer = (rings: readonly Ring[], colour: string): void => {
+    if (rings.length === 0) return;
+    g.fillStyle = colour;
+    g.fill(path(rings), "evenodd");
+  };
+  layer(ringsOf(["deep_grass"]), darken(wash.deep));
+  layer(ringsOf(["shore", "water"]), darken(wash.shore));
+  layer(ringsOf(["water"]), darken(wash.water));
+  // The country's woods cast their shadows as the map's do.
+  castMasses(g, b, [[ringsOf(["tree", "dark_tree"]), WOOD_SHADOW]], path);
+  layer(ringsOf(["tree"]), darken(wash.wood));
+  layer(ringsOf(["dark_tree"]), darken(wash.darkWood));
+  layer(ringsOf(["rock"]), darken(wash.ridgeFall));
   return canvas;
 }

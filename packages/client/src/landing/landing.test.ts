@@ -9,16 +9,29 @@ import {
   landingFor,
   landingGround,
   MARCH,
+  MARCH_TICKS,
   RAMP_WIDTH,
+  SIGHTING,
   SIZE_CLASSES,
   SIZES,
   TERRAINS,
 } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
-import { bodiesAt, heldAt } from "./black.ts";
+import { DYE_TONES, DYES, INK } from "../citizen/look.ts";
+import { RED } from "../lookdev/beasts.ts";
+import {
+  bandFront,
+  bodiesAt,
+  frontOnRay,
+  heldAt,
+  hordeBand,
+  hordeLanes,
+  LANES,
+  PACE,
+} from "./black.ts";
 import { CITY_PARTS, cityParts, DECK_Z, legsOf } from "./city.ts";
 import { coloursOf, type Drawing, packDrawings } from "./draw.ts";
-import { MARKED, MARKER_TALL, markerDrawing } from "./drops.ts";
+import { MARKED, MARKER_TALL, markerDrawing, PLATE as UNIQUE_PLATE } from "./drops.ts";
 import {
   contours,
   curves,
@@ -26,6 +39,7 @@ import {
   gridOf,
   longestStraight,
   MOST_EXITS,
+  PAD,
   pathTiles,
   planGround,
   type Ring,
@@ -36,6 +50,8 @@ import {
   yardDistance,
   yardStrands,
 } from "./ground.ts";
+import { PLATE } from "./live.ts";
+import { apart, DYE_APART, HAZE, HAZE_ALPHA, HAZE_TINT, HIDE_TONES, MEADOW } from "./palette.ts";
 import {
   BUILDS,
   OPEN_CHEST_TALL,
@@ -48,6 +64,21 @@ import {
 } from "./places.ts";
 import { DEPTH, SHEAR, toScreen, toTile } from "./project.ts";
 import { standKey } from "./scene.ts";
+
+const MONSTER_RED = `#${RED.toString(16).padStart(6, "0")}`;
+
+/** WCAG relative luminance and contrast ratio. */
+function luminance(hex: string): number {
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = Number.parseInt(hex.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  }) as [number, number, number];
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+const contrast = (a: string, b: string): number => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x) as [number, number];
+  return (hi + 0.05) / (lo + 0.05);
+};
 
 const SIDES: readonly Edge[] = ["north", "east", "south", "west"];
 
@@ -244,7 +275,7 @@ describe("the landing set", () => {
     }
   });
 
-  it("keeps every colour in the set out of the monsters' reds", () => {
+  it("keeps the monsters' violet and their red out of the set", () => {
     const colours = new Set<string>();
     for (const d of everyDrawing()) for (const c of coloursOf(d)) colours.add(c.slice(0, 7));
     for (const wash of Object.values(WASHES))
@@ -253,9 +284,101 @@ describe("the landing set", () => {
     expect(colours.size).toBeGreaterThan(30);
     for (const c of colours) {
       const [h, s] = hueSat(c);
+      expect(apart(c, MONSTER_RED), `${c} against the monsters' red`).toBeGreaterThanOrEqual(15);
       if (s < 0.25) continue;
-      expect(h > 15 && h < 345, `${c} hue ${h.toFixed(0)} saturation ${s.toFixed(2)}`).toBe(true);
+      expect(h < 250 || h > 320, `${c} hue ${h.toFixed(0)} saturation ${s.toFixed(2)}`).toBe(true);
     }
+  });
+
+  /** Every biome's ground colours, the city's planks left out. */
+  const groundOf = (wash: (typeof WASHES)[keyof typeof WASHES]): string[] =>
+    Object.entries(wash).flatMap(([k, v]) => (k === "plank" ? [] : [v].flat()));
+
+  it("keeps every biome's ground colours off the dyes and the hide, as saturated as the meadow", () => {
+    // No ground colour is a dye or a hide tone. The bar is half DYE_APART: the meadow's wood
+    // (#4e8d3e) is 20.6 from the green dye and the ridge's fall (#8a88a2) 17.1 from the hide's
+    // top, both as the brief gives them. The open meadow is held to the full distance below.
+    for (const [name, wash] of Object.entries(WASHES)) {
+      for (const c of groundOf(wash)) {
+        for (const dye of DYES) {
+          const base = DYE_TONES[dye][1];
+          expect(apart(c, base), `${name} ${c} against ${dye} ${base}`).toBeGreaterThanOrEqual(
+            DYE_APART / 2,
+          );
+        }
+        for (const hide of HIDE_TONES)
+          expect(apart(c, hide), `${name} ${c} against the hide ${hide}`).toBeGreaterThanOrEqual(
+            DYE_APART / 2,
+          );
+      }
+      // A biome turns the meadow's hue, never its saturation (#850's look pass).
+      for (const key of ["open", "outside", "deep", "wood"] as const)
+        expect(hueSat(wash[key])[1], `${name} ${key} ${wash[key]}`).toBeGreaterThanOrEqual(
+          hueSat(WASHES.meadow[key])[1] - 0.02,
+        );
+    }
+  });
+
+  it("tints the land under the haze violet, darker than the hide, over every biome", () => {
+    // The haze as live.ts lays it: the land multiplied by HAZE_TINT, then HAZE over it.
+    const rgb = (h: string): number[] =>
+      [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16));
+    const hazed = (c: string): string =>
+      `#${rgb(c)
+        .map((v, i) => {
+          const m = ((v * (rgb(HAZE_TINT)[i] as number)) / 255) * (1 - HAZE_ALPHA);
+          return Math.round(m + (rgb(HAZE)[i] as number) * HAZE_ALPHA)
+            .toString(16)
+            .padStart(2, "0");
+        })
+        .join("")}`;
+    for (const [name, wash] of Object.entries(WASHES))
+      for (const key of ["open", "outside", "deep", "path", "wood"] as const) {
+        const c = hazed(wash[key]);
+        const [h, s] = hueSat(c);
+        expect(h > 250 && h < 320, `${name} ${key} ${c} hue ${h.toFixed(0)}`).toBe(true);
+        expect(s, `${name} ${key} ${c}`).toBeGreaterThan(0.25);
+        // The band's bodies stand out of it: it is darker than the hide's base.
+        expect(luminance(c), `${name} ${key} ${c}`).toBeLessThan(luminance(HIDE_TONES[2]));
+      }
+    // The plain wash this replaced came out grey-olive over the meadow.
+    const [h] = hueSat("#60724f");
+    expect(h > 250 && h < 320).toBe(false);
+  });
+
+  it("holds the six dyes, the hide and the meadow apart at 640 wide", () => {
+    // Base tones: the dye a citizen is counted by, the hide's base and the open meadow.
+    const set: [string, string][] = [
+      ...DYES.map((d): [string, string] => [d, DYE_TONES[d][1]]),
+      ["hide", HIDE_TONES[2]],
+      ["meadow", MEADOW.open],
+    ];
+    for (let i = 0; i < set.length; i++)
+      for (let j = i + 1; j < set.length; j++) {
+        const [a, ca] = set[i] as [string, string];
+        const [b, cb] = set[j] as [string, string];
+        expect(apart(ca, cb), `${a} ${ca} and ${b} ${cb}`).toBeGreaterThanOrEqual(DYE_APART);
+      }
+    // The plum against every tone of the hide, so a plum citizen isn't taken for a monster.
+    for (const hide of HIDE_TONES)
+      expect(apart(DYE_TONES.plum[1], hide), hide).toBeGreaterThanOrEqual(DYE_APART);
+    // The distance can fail: the green dye and the leaf's base tone are nearer than it.
+    expect(apart(DYE_TONES.green[1], "#4ea544")).toBeLessThan(DYE_APART);
+  });
+
+  it("letters every plate and number at 7:1 or better", () => {
+    const pairs: [string, string, string][] = [
+      ["name", INK, PLATE],
+      ["called name", PLATE, INK],
+      ...UNIQUE_PLATE.map((p): [string, string, string] => ["unique", INK, p]),
+      // A number is the ink with a 3 px edge in the plate's cream.
+      ["number", INK, PLATE],
+    ];
+    for (const [what, ink, ground] of pairs)
+      expect(contrast(ink, ground), `${what} ${ink} on ${ground}`).toBeGreaterThanOrEqual(7);
+    // The plate is the lightest flat shape on the ground: lighter than every biome's colours.
+    for (const wash of Object.values(WASHES))
+      for (const c of groundOf(wash)) expect(luminance(PLATE), c).toBeGreaterThan(luminance(c));
   });
 
   it("packs the set pieces into rows without overlap, inside the texture's width", () => {
@@ -447,6 +570,141 @@ describe("the landing set", () => {
       expect(squares.has(key), key).toBe(false);
       squares.add(key);
       expect(b.pose.startsWith("walk"), b.pose).toBe(true);
+    }
+  });
+
+  it("walks the horde's band in with the front, never jumping or backing out", () => {
+    for (const { landing } of LANDINGS.slice(0, 3)) {
+      const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
+      let first = 0;
+      let last = 0;
+      const wrong: string[] = [];
+      for (let j = 0; j < LANES; j++) {
+        let was = bandFront(lanes, j, SIGHTING)?.[0] ?? null;
+        let then = frontOnRay(lanes, j, SIGHTING);
+        for (let tick = SIGHTING + 1; tick <= MARCH + 900; tick++) {
+          if (tick === MARCH && j % 8 === 0) first += was ?? 0;
+          const r = bandFront(lanes, j, tick)?.[0] ?? null;
+          // The front itself only closes in.
+          const now = frontOnRay(lanes, j, tick);
+          if (now !== null && then !== null && now > then + 1e-9)
+            wrong.push(`front on lane ${j} backs out at ${tick}`);
+          // The band never backs out, and walks in at PACE a tick at most.
+          if (was === null || r === null) wrong.push(`no band on lane ${j} at ${tick}`);
+          else if (r > was + 1e-9 || was - r > PACE + 1e-9)
+            wrong.push(`band on lane ${j} moves ${(was - r).toFixed(3)} at ${tick}`);
+          was = r;
+          then = now;
+        }
+        if (j % 8 === 0) last += was ?? 0;
+      }
+      expect(wrong.slice(0, 5)).toEqual([]);
+      // Over the march the band closes on the city.
+      expect(last, landing.seed.toString()).toBeLessThan(first);
+    }
+  });
+
+  it("moves every body of the band a short way a frame, and fades it in and out", () => {
+    // Every body, a quarter tick at a time from the sighting to the siege. Inside the map none
+    // moves more than STEP_MOST tiles in a quarter tick (the band's pace is PACE / 4), and none
+    // comes or goes in the view (the map and MARGIN tiles round it) above FADED opacity.
+    const STEP_MOST = 0.1;
+    const MARGIN = 3;
+    const FADED = 0.25;
+    const meadows = LANDINGS.filter(({ landing }) => landing.biome === "meadow");
+    const ones = meadows.filter(({ input }) => input.seed === 1);
+    const which = process.env.IDLIN_LONG ? meadows : [ones[0], ones[ones.length - 1]];
+    expect(which.length).toBeGreaterThan(1);
+    const counts: Record<string, Record<string, number>> = {};
+    const firsts: string[] = [];
+    const wasX = new Float64Array(LANES);
+    const wasY = new Float64Array(LANES);
+    const wasA = new Float64Array(LANES);
+    const seen = new Int32Array(LANES);
+    for (const item of which) {
+      const { size, input, landing } = item as (typeof meadows)[number];
+      const name = `seed ${input.seed} size ${size} ${input.size}`;
+      const W = landing.width;
+      const H = landing.height;
+      const inMap = (x: number, y: number): boolean => x >= 0 && y >= 0 && x <= W && y <= H;
+      const inView = (x: number, y: number): boolean =>
+        x >= -MARGIN && y >= -MARGIN && x <= W + MARGIN && y <= H + MARGIN;
+      const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
+      const count = { jumps: 0, overTile: 0, most: 0, appear: 0, vanish: 0 };
+      const note = (s: string): void => {
+        if (firsts.length < 6) firsts.push(`${name}: ${s}`);
+      };
+      seen.fill(-1);
+      for (let q = SIGHTING * 4; q <= (MARCH + MARCH_TICKS) * 4; q++) {
+        const tau = q / 4;
+        for (const b of hordeBand(lanes, tau)) {
+          const id = b.id as number;
+          const alpha = b.alpha ?? 1;
+          if (seen[id] !== q - 1) {
+            if (q > SIGHTING * 4 && inView(b.x, b.y) && alpha > FADED) {
+              count.appear++;
+              note(`${id} appears at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
+            }
+          } else {
+            const d = Math.hypot(b.x - (wasX[id] as number), b.y - (wasY[id] as number));
+            if (
+              (inMap(wasX[id] as number, wasY[id] as number) || inMap(b.x, b.y)) &&
+              d > STEP_MOST
+            ) {
+              count.jumps++;
+              if (d > 1) count.overTile++;
+              count.most = Math.max(count.most, Math.round(d * 100) / 100);
+              note(`${id} moves ${d.toFixed(2)} at ${tau}`);
+            }
+          }
+          wasX[id] = b.x;
+          wasY[id] = b.y;
+          wasA[id] = alpha;
+          seen[id] = q;
+        }
+        for (let id = 0; id < LANES; id++)
+          if (seen[id] === q - 1) {
+            const x = wasX[id] as number;
+            const y = wasY[id] as number;
+            if (inView(x, y) && (wasA[id] as number) > FADED) {
+              count.vanish++;
+              note(`${id} vanishes at ${tau}, ${x.toFixed(1)} ${y.toFixed(1)}`);
+            }
+          }
+      }
+      counts[name] = count;
+    }
+    const none = Object.fromEntries(
+      Object.keys(counts).map((k) => [k, { jumps: 0, overTile: 0, most: 0, appear: 0, vanish: 0 }]),
+    );
+    expect(counts, firsts.join("; ")).toEqual(none);
+  });
+
+  it("keeps the horde to a band behind the front, on ground the black holds", () => {
+    const { landing } = LANDINGS[0] as (typeof LANDINGS)[number];
+    const plan = planGround(landing);
+    const { w, h, inside } = plan.grid;
+    // At the sighting the band walks in from past the map's edge, off the frame; by 30 s it has
+    // reached the front.
+    for (const tick of [SIGHTING + 300, MARCH, MARCH + 300, MARCH + 600]) {
+      const held = heldAt(landing, frontOf(landing), plan.grid, tick);
+      const band = hordeBand(hordeLanes(landing, frontOf(landing), plan.grid), tick);
+      expect(band.length, `${tick}`).toBeGreaterThan(20);
+      for (const b of band) {
+        const gx = Math.floor(b.x) + PAD;
+        const gy = Math.floor(b.y) + PAD;
+        if (gx < 0 || gy < 0 || gx >= w || gy >= h || !inside[gy * w + gx]) continue;
+        expect(held[gy * w + gx], `${tick} ${b.x} ${b.y}`).toBe(1);
+        // Open ground within the band's depth and a tile of slack for the blend between tiles.
+        let near = false;
+        for (let dy = -4; dy <= 4 && !near; dy++)
+          for (let dx = -4; dx <= 4 && !near; dx++) {
+            const i = (gy + dy) * w + gx + dx;
+            if (gx + dx >= 0 && gy + dy >= 0 && gx + dx < w && gy + dy < h && held[i] === 0)
+              near = true;
+          }
+        expect(near, `${tick} ${b.x} ${b.y}`).toBe(true);
+      }
     }
   });
 });
