@@ -13,6 +13,8 @@ export interface Args {
   readonly lookdev: readonly string[] | null;
   /** With `--lookdev`: stills only, without the bursts, clips and bench. */
   readonly stills: boolean;
+  /** Every page of the citizen sheet (`?citizen=<page>`) instead of the game. */
+  readonly citizen: boolean;
 }
 
 /** Transit, the landing set down, the peace and the siege of the first cycle. */
@@ -23,6 +25,7 @@ export function parseArgs(argv: readonly string[]): Args | string {
   const plain: string[] = [];
   let review = false;
   let stills = false;
+  let citizen = false;
   let baseline: string | null = null;
   let chat: string | null = null;
   let lookdev: string[] | null = null;
@@ -31,6 +34,7 @@ export function parseArgs(argv: readonly string[]): Args | string {
     if (arg === "") return "an argument is empty";
     if (arg === "--review") review = true;
     else if (arg === "--stills") stills = true;
+    else if (arg === "--citizen") citizen = true;
     else if (arg === "--baseline") {
       const value = argv[++i];
       if (!value || value.startsWith("--")) return "--baseline needs a folder";
@@ -52,14 +56,17 @@ export function parseArgs(argv: readonly string[]): Args | string {
   if (lookdev !== null && review) return "--lookdev and --review are separate runs";
   if (lookdev !== null && chat !== null) return "--lookdev draws its own crowd, not --chat";
   if (stills && lookdev === null) return "--stills only works with --lookdev";
+  if (citizen && (review || lookdev !== null || chat !== null))
+    return "--citizen is a run of its own, without --review, --lookdev or --chat";
   const [outDir = "captures/manual", ...shots] = plain;
   return {
     outDir,
-    shots: shots.length > 0 || review || lookdev !== null ? shots : DEFAULT_SHOTS,
+    shots: shots.length > 0 || review || lookdev !== null || citizen ? shots : DEFAULT_SHOTS,
     review,
     baseline,
-    chat: review || lookdev !== null || chat === "none" ? null : (chat ?? "crowd-15"),
+    chat: review || lookdev !== null || citizen || chat === "none" ? null : (chat ?? "crowd-15"),
     lookdev,
     stills,
+    citizen,
   };
 }

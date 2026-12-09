@@ -4,6 +4,7 @@
 //
 //   node tools/capture/src/index.ts <out-dir> [--chat <crowd|none>] [name:tick[:width[:height]]]...
 //   node tools/capture/src/index.ts <out-dir> --review [--baseline <dir>]
+//   node tools/capture/src/index.ts <out-dir> --citizen [page]...
 //
 // The first form saves the named frames: `tick` is how far the city is run
 // from its first 0:00 before the page draws. The city uses crowd-15 by
@@ -53,7 +54,7 @@ if (typeof args === "string") {
   console.error(args);
   process.exit(2);
 }
-const { outDir, review, baseline, shots: wanted, chat, lookdev, stills } = args;
+const { outDir, review, baseline, shots: wanted, chat, lookdev, stills, citizen } = args;
 // Read the baseline before anything else, so a wrong folder fails at once and not after the run.
 const before = baseline ? decodePng(await readFile(join(baseline, "storyboard.png"))) : null;
 
@@ -119,6 +120,34 @@ if (lookdev !== null) {
     await writeFile(join(outDir, name), bytes);
     console.log(`saved ${join(outDir, name)}`);
   });
+  await browser.close();
+  server.close();
+  if (problems.length > 0) console.error(`page errors:\n${problems.join("\n")}`);
+  process.exit(problems.length > 0 ? 1 : 0);
+}
+
+// The citizen sheet's pages (#751), each saved as citizen-<page>.png; all of them unless named.
+if (citizen) {
+  await page.goto(`${origin}/?citizen=turnaround`);
+  await page.waitForSelector("body[data-ready], body[data-error]", { timeout: 60_000 });
+  const pages =
+    wanted.length > 0
+      ? wanted
+      : await page.evaluate(
+          () =>
+            (window as unknown as { citizenSheet?: { pages: string[] } }).citizenSheet?.pages ?? [],
+        );
+  if (pages.length === 0) problems.push("the citizen sheet listed no pages");
+  for (const name of pages) {
+    await page.goto(`${origin}/?citizen=${encodeURIComponent(name)}`);
+    await page.waitForSelector("body[data-ready], body[data-error]", { timeout: 60_000 });
+    const failure = await page.evaluate(() => document.body.dataset.error ?? null);
+    if (failure !== null) problems.push(failure);
+    else {
+      await page.screenshot({ path: join(outDir, `citizen-${name}.png`) });
+      console.log(`saved ${join(outDir, `citizen-${name}.png`)}`);
+    }
+  }
   await browser.close();
   server.close();
   if (problems.length > 0) console.error(`page errors:\n${problems.join("\n")}`);

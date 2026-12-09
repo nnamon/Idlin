@@ -1,0 +1,672 @@
+// The citizen's poses, written once in the body's own frame (x right, y
+// forward, z up, sole to crown 250 units), and the skeleton each one solves
+// to. A facing turns the solved skeleton about the vertical; nothing is
+// flipped, so the right hand is the guard hand and the scabbard is on the left
+// hip whichever way the citizen faces.
+
+import {
+  add,
+  type Basis,
+  dir,
+  len,
+  mul,
+  norm,
+  rad,
+  reach,
+  sub,
+  turned,
+  type V,
+  WORLD,
+  at as within,
+} from "./vec.ts";
+
+/** The eight facings, in the order the sheet shows them, as world headings (x east, y north). */
+export const FACINGS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const;
+export type Facing = (typeof FACINGS)[number];
+
+const HEADING: Readonly<Record<Facing, readonly [number, number]>> = {
+  N: [0, 1],
+  NE: [Math.SQRT1_2, Math.SQRT1_2],
+  E: [1, 0],
+  SE: [Math.SQRT1_2, -Math.SQRT1_2],
+  S: [0, -1],
+  SW: [-Math.SQRT1_2, -Math.SQRT1_2],
+  W: [-1, 0],
+  NW: [-Math.SQRT1_2, Math.SQRT1_2],
+};
+
+/** The body's frame on the ground for a facing. */
+export function facingBasis(facing: Facing): Basis {
+  const [fx, fy] = HEADING[facing];
+  return { o: [0, 0, 0], x: [fy, -fx, 0], y: [fx, fy, 0], z: [0, 0, 1] };
+}
+
+/** Poses drawn in all eight facings. */
+export const POSES = [
+  "stand",
+  "walk-l-contact",
+  "walk-l-down",
+  "walk-l-passing",
+  "walk-l-up",
+  "walk-r-contact",
+  "walk-r-down",
+  "walk-r-passing",
+  "walk-r-up",
+  "windup",
+  "contact",
+  "recovery",
+  "carry-stand",
+  "carry-l-contact",
+  "carry-l-down",
+  "carry-l-passing",
+  "carry-l-up",
+  "carry-r-contact",
+  "carry-r-down",
+  "carry-r-passing",
+  "carry-r-up",
+] as const;
+/** Work poses, drawn in E and W only. */
+export const WORK_POSES = ["wheel", "traverse", "lever"] as const;
+export const WORK_FACINGS = ["E", "W"] as const;
+
+export type Pose = (typeof POSES)[number] | (typeof WORK_POSES)[number];
+
+export const WALK = POSES.filter((p) => p.startsWith("walk-"));
+export const CARRY = POSES.filter((p) => p.startsWith("carry-"));
+
+/** Every frame the sheet holds, as [pose, facing]. */
+export function allFrames(): [Pose, Facing][] {
+  const out: [Pose, Facing][] = [];
+  for (const pose of POSES) for (const facing of FACINGS) out.push([pose, facing]);
+  for (const pose of WORK_POSES) for (const facing of WORK_FACINGS) out.push([pose, facing]);
+  return out;
+}
+
+// Measurements, in units of a 250-unit standing figure.
+export const TALL = 250;
+export const THIGH = 57;
+export const SHIN = 47;
+export const ANKLE_UP = 13;
+export const UPPER_ARM = 46;
+export const FOREARM = 40;
+/** From the wrist to the middle of the fist. */
+export const FIST_OUT = 10;
+export const HIP_APART = 13;
+export const SHOULDER_APART = 40;
+/** Blade from guard to tip, the same in every frame. */
+export const BLADE_LONG = 135;
+/** Guard to pommel's end: two fists and a pommel. */
+export const HILT_LONG = 42;
+/** Where the fists sit on the hilt, from the guard. */
+const GUARD_FIST = 7;
+const POMMEL_FIST = 24;
+/** The boot: the heel and the toe from the ankle, along the foot. */
+export const HEEL_BACK = 11;
+export const TOE_OUT = 25;
+
+/** The waist (the rib cage's origin) above the hip joints, and the neck above the waist. */
+const WAIST_UP = 22;
+export const SHOULDER_UP = 54;
+export const NECK_UP = 62;
+
+type Side = "L" | "R";
+
+interface FootSpec {
+  /** Where the foot meets the ground: the ankle's spot for flat, else the heel or the toe. */
+  readonly at: readonly [number, number];
+  readonly yaw?: number;
+  /** Degrees, toe up positive. */
+  readonly pitch?: number;
+  readonly pivot?: "flat" | "heel" | "toe";
+  /** Off the ground, at the pivot. */
+  readonly lift?: number;
+}
+
+type BladeSpec =
+  | { readonly kind: "sheathed" }
+  /** In the right hand alone: the guard's place and the blade's direction. */
+  | { readonly kind: "right"; readonly guard: V; readonly toward: V; readonly flat?: V }
+  /** In both hands, right at the guard and left toward the pommel. */
+  | { readonly kind: "both"; readonly guard: V; readonly toward: V; readonly flat?: V };
+
+interface PoseSpec {
+  readonly pelvis?: {
+    readonly x?: number;
+    readonly y?: number;
+    readonly drop?: number;
+    readonly yaw?: number;
+    readonly pitch?: number;
+    readonly roll?: number;
+  };
+  readonly chest?: { readonly yaw?: number; readonly pitch?: number; readonly roll?: number };
+  /** The head's turn from the chest; by default it undoes the chest's turn, so it looks ahead. */
+  readonly head?: { readonly yaw?: number; readonly pitch?: number };
+  readonly feet: Readonly<Record<Side, FootSpec>>;
+  /** Hands not on the blade: where the fist is and which way the elbow points. */
+  readonly hands: Partial<Readonly<Record<Side, { readonly at: V; readonly elbow: V }>>>;
+  /** Elbow directions for hands on the blade. */
+  readonly elbows?: Partial<Readonly<Record<Side, V>>>;
+  readonly blade: BladeSpec;
+  readonly carry?: boolean;
+  /** A stand-in for the fixture a work pose holds, from one end to the other. */
+  readonly bar?: readonly [V, V];
+  /**
+   * Turns the hips and everything above them, the blade and hands included, by this many
+   * degrees over feet that stay put.
+   */
+  readonly upper?: number;
+  /** Changes to the pose for single facings, where the same body would hide what must read. */
+  readonly views?: Partial<Readonly<Record<Facing, Partial<PoseSpec>>>>;
+}
+
+/** A foot as solved: its frame at the ankle (sole 13 below), and the side. */
+export interface Foot {
+  readonly side: Side;
+  readonly ankle: V;
+  readonly frame: Basis;
+}
+
+export interface Limb {
+  readonly side: Side;
+  readonly root: V;
+  readonly joint: V;
+  readonly end: V;
+}
+
+/** Everything a figure is drawn over, in the body's frame or, after `turn`, the world's. */
+export interface Skeleton {
+  readonly pelvis: Basis;
+  readonly chest: Basis;
+  readonly head: Basis;
+  readonly legs: readonly [Limb, Limb];
+  readonly arms: readonly [Limb, Limb];
+  /** The middle of each fist and the forearm's direction into it. */
+  readonly fists: readonly [Fist, Fist];
+  readonly feet: readonly [Foot, Foot];
+  readonly blade: {
+    readonly guard: V;
+    readonly toward: V;
+    readonly flat: V;
+    readonly held: boolean;
+  };
+  readonly carry: boolean;
+  readonly bar: readonly [V, V] | null;
+}
+
+export interface Fist {
+  readonly side: Side;
+  readonly at: V;
+  readonly toward: V;
+}
+
+/** The foot's frame for a spec: yaw about the ankle, pitch about the heel or the toe. */
+function footFrame(spec: FootSpec): Basis {
+  const flat = turned(WORLD, [0, 0, 0], spec.yaw ?? 0);
+  const tilted = turned(flat, [0, 0, 0], 0, -(spec.pitch ?? 0));
+  const pivot = spec.pivot ?? "flat";
+  const lift = spec.lift ?? 0;
+  const ground: V = [spec.at[0], spec.at[1], lift];
+  // The point of the sole that stays on the ground, in the foot's frame.
+  const local: V =
+    pivot === "heel"
+      ? [0, -HEEL_BACK + 3, -ANKLE_UP]
+      : pivot === "toe"
+        ? [0, TOE_OUT - 4, -ANKLE_UP]
+        : [0, 0, -ANKLE_UP];
+  const ankle = sub(ground, dir(tilted, local));
+  return { ...tilted, o: ankle };
+}
+
+const hipOf = (pelvis: Basis, side: Side): V =>
+  within(pelvis, [side === "L" ? -HIP_APART : HIP_APART, 0, 0]);
+
+/** Applies a spec's `upper` turn to the hips and everything they carry, leaving the feet. */
+function turnUpper(spec: PoseSpec): PoseSpec {
+  const deg = spec.upper ?? 0;
+  if (deg === 0) return spec;
+  const p = spec.pelvis ?? {};
+  const [cx, cy] = [p.x ?? 0, p.y ?? 0];
+  const c = Math.cos(rad(deg));
+  const s = Math.sin(rad(deg));
+  const D = (v: V): V => [v[0] * c - v[1] * s, v[0] * s + v[1] * c, v[2]];
+  const P = (v: V): V => {
+    const [x, y] = [v[0] - cx, v[1] - cy];
+    return [cx + x * c - y * s, cy + x * s + y * c, v[2]];
+  };
+  const b = spec.blade;
+  const hands: Partial<Record<Side, { at: V; elbow: V }>> = {};
+  for (const side of ["L", "R"] as const) {
+    const h = spec.hands[side];
+    if (h) hands[side] = { at: P(h.at), elbow: D(h.elbow) };
+  }
+  const elbows: Partial<Record<Side, V>> = {};
+  for (const side of ["L", "R"] as const) {
+    const e = spec.elbows?.[side];
+    if (e) elbows[side] = D(e);
+  }
+  return {
+    ...spec,
+    pelvis: { ...p, yaw: (p.yaw ?? 0) + deg },
+    hands,
+    elbows,
+    blade:
+      b.kind === "sheathed"
+        ? b
+        : { ...b, guard: P(b.guard), toward: D(b.toward), ...(b.flat ? { flat: D(b.flat) } : {}) },
+  };
+}
+
+/** Solves a pose to joints in the body's frame. */
+export function skeletonOf(pose: Pose, facing?: Facing): Skeleton {
+  const base = SPECS[pose];
+  const spec = turnUpper({ ...base, ...(facing ? base.views?.[facing] : undefined) });
+  const feetFrames = { L: footFrame(spec.feet.L), R: footFrame(spec.feet.R) };
+  const p = spec.pelvis ?? {};
+  // The pelvis sits as high as the planted legs allow, with the knees a little soft, then drops.
+  let z = 116;
+  const place = (height: number): Basis =>
+    turned(WORLD, [p.x ?? 0, p.y ?? 0, height], p.yaw ?? 0, p.pitch ?? 0, p.roll ?? 0);
+  for (let i = 0; i < 4; i++) {
+    const pelvis = place(z);
+    for (const side of ["L", "R"] as const) {
+      const ankle = feetFrames[side].o;
+      const hip = hipOf(pelvis, side);
+      const across = Math.hypot(hip[0] - ankle[0], hip[1] - ankle[1]);
+      const longest = (THIGH + SHIN) * 0.985;
+      const highest = ankle[2] + Math.sqrt(Math.max(0, longest * longest - across * across));
+      if (hip[2] > highest) z -= hip[2] - highest;
+    }
+  }
+  const pelvis = place(z - (p.drop ?? 0));
+  const c = spec.chest ?? {};
+  const chest = turned(
+    pelvis,
+    within(pelvis, [0, 0, WAIST_UP]),
+    c.yaw ?? 0,
+    c.pitch ?? 0,
+    c.roll ?? 0,
+  );
+  const h = spec.head ?? {};
+  const head = turned(
+    chest,
+    within(chest, [0, -2, NECK_UP - 4]),
+    h.yaw ?? -((c.yaw ?? 0) + (p.yaw ?? 0)),
+    h.pitch ?? -((c.pitch ?? 0) + (p.pitch ?? 0)) * 0.7,
+  );
+
+  const legs = (["L", "R"] as const).map((side): Limb => {
+    const root = hipOf(pelvis, side);
+    const ankle = feetFrames[side].o;
+    // Knees bend forward along the foot, a little outward.
+    const knee = add(feetFrames[side].y, mul(feetFrames[side].x, side === "L" ? -0.15 : 0.15));
+    const { joint, end } = reach(root, ankle, THIGH, SHIN, knee);
+    return { side, root, joint, end };
+  }) as unknown as [Limb, Limb];
+  const feet = (["L", "R"] as const).map((side, i): Foot => {
+    const frame = feetFrames[side];
+    const leg = legs[i] as Limb;
+    return { side, ankle: leg.end, frame: { ...frame, o: leg.end } };
+  }) as unknown as [Foot, Foot];
+
+  // The blade, and the fists it puts on the hilt.
+  let blade: Skeleton["blade"];
+  const fistAt: Partial<Record<Side, V>> = {};
+  const b = spec.blade;
+  if (b.kind === "sheathed") {
+    blade = { ...sheath(pelvis), held: false };
+  } else {
+    const toward = norm(b.toward);
+    const flatHint = b.flat ?? [1, 0, 0];
+    const flat = norm(sub(flatHint, mul(toward, dotV(flatHint, toward))));
+    blade = { guard: b.guard, toward, flat, held: true };
+    fistAt.R = sub(b.guard, mul(toward, GUARD_FIST));
+    if (b.kind === "both") fistAt.L = sub(b.guard, mul(toward, POMMEL_FIST));
+  }
+  for (const side of ["L", "R"] as const) {
+    const free = spec.hands[side];
+    if (free) fistAt[side] = free.at;
+  }
+
+  const arms = (["L", "R"] as const).map((side): Limb => {
+    const root = within(chest, [
+      side === "L" ? -SHOULDER_APART : SHOULDER_APART,
+      -2,
+      SHOULDER_UP - 6,
+    ]);
+    const fist = fistAt[side] ?? within(pelvis, [side === "L" ? -30 : 30, 0, 18]);
+    const elbow =
+      spec.hands[side]?.elbow ??
+      spec.elbows?.[side] ??
+      ([side === "L" ? -0.6 : 0.6, -0.3, -1] as V);
+    // The arm reaches for the wrist, which sits behind the fist's middle along the forearm.
+    let wrist = fist;
+    let solved = reach(root, wrist, UPPER_ARM, FOREARM, elbow);
+    for (let i = 0; i < 3; i++) {
+      const fore = norm(sub(fist, solved.joint));
+      wrist = sub(fist, mul(fore, FIST_OUT));
+      solved = reach(root, wrist, UPPER_ARM, FOREARM, elbow);
+    }
+    return { side, root, joint: solved.joint, end: solved.end };
+  }) as unknown as [Limb, Limb];
+  const fists = arms.map((arm): Fist => {
+    const toward = norm(sub(arm.end, arm.joint));
+    return { side: arm.side, at: add(arm.end, mul(toward, FIST_OUT)), toward };
+  }) as unknown as [Fist, Fist];
+
+  return {
+    pelvis,
+    chest,
+    head,
+    legs,
+    arms,
+    fists,
+    feet,
+    blade,
+    carry: spec.carry ?? false,
+    bar: spec.bar ?? null,
+  };
+}
+
+const dotV = (a: V, b: V): number => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+/** The scabbard at the left hip: its throat and the direction it hangs, in the body's frame. */
+export function sheath(pelvis: Basis): { guard: V; toward: V; flat: V } {
+  const throat = within(pelvis, [-28, 8, 14]);
+  const hang = norm(dir(pelvis, [-0.2, -0.9, -0.38]));
+  // A sheathed blade's guard sits at the throat with the hilt out forward.
+  return { guard: throat, toward: hang, flat: norm(dir(pelvis, [0, 0.77, -0.62])) };
+}
+
+/** A skeleton turned to a facing, every point and axis in world coordinates. */
+export function turn(s: Skeleton, facing: Facing): Skeleton {
+  const f = facingBasis(facing);
+  const P = (v: V): V => within(f, v);
+  const D = (v: V): V => dir(f, v);
+  const B = (b: Basis): Basis => ({ o: P(b.o), x: D(b.x), y: D(b.y), z: D(b.z) });
+  const L = (l: Limb): Limb => ({ ...l, root: P(l.root), joint: P(l.joint), end: P(l.end) });
+  return {
+    pelvis: B(s.pelvis),
+    chest: B(s.chest),
+    head: B(s.head),
+    legs: [L(s.legs[0]), L(s.legs[1])],
+    arms: [L(s.arms[0]), L(s.arms[1])],
+    fists: [
+      { ...s.fists[0], at: P(s.fists[0].at), toward: D(s.fists[0].toward) },
+      { ...s.fists[1], at: P(s.fists[1].at), toward: D(s.fists[1].toward) },
+    ],
+    feet: [
+      { ...s.feet[0], ankle: P(s.feet[0].ankle), frame: B(s.feet[0].frame) },
+      { ...s.feet[1], ankle: P(s.feet[1].ankle), frame: B(s.feet[1].frame) },
+    ],
+    blade: {
+      ...s.blade,
+      guard: P(s.blade.guard),
+      toward: D(s.blade.toward),
+      flat: D(s.blade.flat),
+    },
+    carry: s.carry,
+    bar: s.bar ? [P(s.bar[0]), P(s.bar[1])] : null,
+  };
+}
+
+/** The blade's tip, from where its guard is. */
+export const bladeTip = (s: Skeleton): V => add(s.blade.guard, mul(s.blade.toward, BLADE_LONG));
+
+/** The distance between two points, for tests. */
+export const apart = (a: V, b: V): number => len(sub(a, b));
+
+// The poses. Hands that hold nothing sit at the belt or swing; the right
+// hand carries the blade on the right shoulder unless it is striking.
+
+/** The blade shouldered: in the right hand, point up, resting back on the right pauldron. */
+const SHOULDERED: BladeSpec = {
+  kind: "right",
+  guard: [27, 22, 152],
+  toward: [0.4, -0.42, 0.8],
+  flat: [1, 0, 0],
+};
+const SHOULDER_ELBOW: V = [0.7, 0.2, -1];
+const BELT_HAND = { at: [-27, 12, 134] as V, elbow: [-1, -0.6, -0.2] as V };
+/** The right hand on the bundle's strap at the right shoulder. */
+const STRAP_HAND = { at: [22, 17, 180] as V, elbow: [0.5, 0.2, -1] as V };
+
+/**
+ * One drawing of the walk. `lead` is the foot stepping forward; `beat` is contact, down,
+ * passing or up. The left arm swings against the legs; the right shoulders the blade or holds
+ * the strap.
+ */
+function walkSpec(lead: Side, beat: number, carry: boolean): PoseSpec {
+  const back: Side = lead === "L" ? "R" : "L";
+  const x = (side: Side): number => (side === "L" ? -11 : 11);
+  const toe = (side: Side): number => (side === "L" ? 6 : -6);
+  // Feet move back under the body through the step, as the body moves on over them.
+  const pair: [FootSpec, FootSpec] = (
+    [
+      [
+        { at: [x(lead), 30], pitch: 16, pivot: "heel" },
+        { at: [x(back), -32], pitch: -24, pivot: "toe" },
+      ],
+      [{ at: [x(lead), 15] }, { at: [x(back), -22], pitch: -34, pivot: "toe", lift: 7 }],
+      [{ at: [x(lead), -2] }, { at: [x(back), 4], pitch: -8, lift: 20 }],
+      [
+        { at: [x(lead), -2], pitch: -14, pivot: "toe" },
+        { at: [x(back), 24], pitch: 6, lift: 9 },
+      ],
+    ] as const
+  )[beat] as [FootSpec, FootSpec];
+  const leadFoot: FootSpec = { ...pair[0], yaw: toe(lead) };
+  const backFoot: FootSpec = { ...pair[1], yaw: toe(back) };
+  const feet: Record<Side, FootSpec> =
+    lead === "L" ? { L: leadFoot, R: backFoot } : { L: backFoot, R: leadFoot };
+  // The left arm is back when the left foot leads, forward when the right does.
+  const swing = [lead === "L" ? -1 : 1, lead === "L" ? -0.6 : 0.6, 0, lead === "L" ? 0.5 : -0.5][
+    beat
+  ] as number;
+  const left = {
+    at: [-30 + Math.abs(swing) * 2, 6 + swing * 30, 102 + Math.abs(swing) * 8] as V,
+    elbow: [-0.5, -1, -0.4] as V,
+  };
+  const twist = lead === "L" ? 6 : -6;
+  return {
+    pelvis: { drop: [2, 7, 0, -1][beat] as number, pitch: 3, yaw: -twist * 0.6 },
+    chest: { pitch: 6, yaw: twist },
+    feet: feet as Record<Side, FootSpec>,
+    hands: carry ? { L: left, R: STRAP_HAND } : { L: left },
+    elbows: { R: SHOULDER_ELBOW },
+    blade: carry ? { kind: "sheathed" } : SHOULDERED,
+    carry,
+  };
+}
+
+const STAND: PoseSpec = {
+  pelvis: { drop: 3, yaw: -4 },
+  chest: { yaw: 4 },
+  feet: {
+    L: { at: [-21, 13], yaw: 12 },
+    R: { at: [21, -12], yaw: -14 },
+  },
+  hands: { L: BELT_HAND },
+  elbows: { R: SHOULDER_ELBOW },
+  blade: SHOULDERED,
+};
+
+/**
+ * The lunge's upper body for the views from behind and to the right. The left shoulder comes
+ * forward, the hilt is held higher and nearer, the right elbow drops below it so the right
+ * forearm climbs to the guard, and the left elbow comes out past the back and over the right
+ * arm to the pommel, as in profile. Held level at shoulder height, the right arm covered the
+ * left arm and fist.
+ */
+const LEFT_SHOULDER_IN: Partial<PoseSpec> = {
+  pelvis: { x: -2, y: 8, drop: 2, yaw: -18 },
+  chest: { yaw: -28, pitch: 6 },
+  head: { yaw: 44, pitch: -6 },
+  elbows: { R: [0.4, -0.1, -1], L: [0.2, 1, -0.3] },
+  blade: { kind: "both", guard: [28, 66, 148], toward: [0, 0.96, -0.27], flat: [0.45, 0, 0.9] },
+};
+
+const SPECS: Readonly<Record<Pose, PoseSpec>> = {
+  stand: STAND,
+  "walk-l-contact": walkSpec("L", 0, false),
+  "walk-l-down": walkSpec("L", 1, false),
+  "walk-l-passing": walkSpec("L", 2, false),
+  "walk-l-up": walkSpec("L", 3, false),
+  "walk-r-contact": walkSpec("R", 0, false),
+  "walk-r-down": walkSpec("R", 1, false),
+  "walk-r-passing": walkSpec("R", 2, false),
+  "walk-r-up": walkSpec("R", 3, false),
+  // Weight on the rear right foot, both hands drawn back over the right shoulder, the shoulders
+  // turned 30° from the target over hips that stay put, the helm on the target.
+  windup: {
+    pelvis: { x: 4, y: -9, drop: 6, yaw: -8 },
+    chest: { yaw: -30, pitch: -4 },
+    head: { yaw: 36, pitch: 2 },
+    feet: {
+      L: { at: [-17, 34], yaw: 10 },
+      R: { at: [19, -28], yaw: -30 },
+    },
+    hands: {},
+    elbows: { R: [1, -0.4, -0.5], L: [-0.2, 0.5, -1] },
+    blade: { kind: "both", guard: [22, -6, 214], toward: [0.22, -0.62, 0.62], flat: [1, 0, 0.3] },
+    views: {
+      // From behind and to the left the left arm would go straight from its pauldron behind the
+      // chest, so the elbow lifts out to the side and the upper arm shows leaving the shoulder.
+      NW: { elbows: { R: [1, -0.4, -0.5], L: [-1, 0.2, 0.15] } },
+      // From behind and to the right both elbows fell on one spot and the hands behind the helm,
+      // so the hands sit further over the right shoulder, the right elbow out to the side and the
+      // left one forward under it.
+      NE: {
+        elbows: { R: [1, -0.2, -0.4], L: [0.3, 1, -0.6] },
+        blade: {
+          kind: "both",
+          guard: [34, -8, 212],
+          toward: [0.22, -0.62, 0.62],
+          flat: [1, 0, 0.3],
+        },
+      },
+    },
+  },
+  // The lunge: left knee bent over a flat boot, right leg straight and pushing, the blade in one
+  // line from the fists to the tip, chest forward at most 25° with the head up.
+  contact: {
+    pelvis: { x: -2, y: 8, drop: 2, yaw: 8 },
+    chest: { yaw: 10, pitch: 18 },
+    head: { yaw: -18, pitch: -16 },
+    feet: {
+      L: { at: [-15, 46], yaw: 6 },
+      R: { at: [20, -42], yaw: -34 },
+    },
+    hands: {},
+    elbows: { R: [1, -0.2, -0.6], L: [-1, -0.2, -0.6] },
+    blade: {
+      kind: "both",
+      guard: [6, 104, 130],
+      toward: [-0.06, 0.96, -0.27],
+      flat: [0.45, 0, 0.9],
+    },
+    // Seen from behind, a body square to the target hides the far arm behind its back, so in
+    // the rear views the shoulders turn until the chest is close to side-on to the viewer and
+    // both arms show in front of it, as they do in profile.
+    views: {
+      N: { ...LEFT_SHOULDER_IN, upper: -35 },
+      NE: LEFT_SHOULDER_IN,
+      // The head turns back as far as it may, so the face stays out of sight from behind.
+      NW: { upper: 35, head: { yaw: -44, pitch: -16 } },
+      // Head on, the blade points at the viewer and the arms cover the chest.
+      S: { upper: 25 },
+    },
+  },
+  // Weight back between wide feet, the blade low across the body, point to the ground ahead.
+  recovery: {
+    pelvis: { y: -2, drop: 10, yaw: -6 },
+    chest: { yaw: -6, pitch: 4 },
+    feet: {
+      L: { at: [-30, 24], yaw: 14 },
+      R: { at: [30, -22], yaw: -22 },
+    },
+    hands: {},
+    elbows: { R: [0.8, -0.2, -1], L: [-0.6, -0.2, -1] },
+    blade: {
+      kind: "both",
+      guard: [6, 34, 98],
+      toward: [-0.42, 0.55, -0.72],
+      flat: [0.6, 0.5, 0.6],
+    },
+    views: {
+      // From behind and to the right the blade would point away and both hands sit behind the
+      // body, so everything above the hips turns to bring the hands round to the near side.
+      NE: { upper: -34, head: { yaw: 44 }, elbows: { R: [0.8, -0.2, -1], L: [0, 1, -0.8] } },
+    },
+  },
+  "carry-stand": {
+    ...STAND,
+    hands: { L: BELT_HAND, R: STRAP_HAND },
+    elbows: {},
+    blade: { kind: "sheathed" },
+    carry: true,
+  },
+  "carry-l-contact": walkSpec("L", 0, true),
+  "carry-l-down": walkSpec("L", 1, true),
+  "carry-l-passing": walkSpec("L", 2, true),
+  "carry-l-up": walkSpec("L", 3, true),
+  "carry-r-contact": walkSpec("R", 0, true),
+  "carry-r-down": walkSpec("R", 1, true),
+  "carry-r-passing": walkSpec("R", 2, true),
+  "carry-r-up": walkSpec("R", 3, true),
+  // Beside a rim at hip height, hands a shoulder's width apart on it, feet split, leaning in.
+  wheel: {
+    pelvis: { drop: 8, yaw: 4, pitch: 6 },
+    chest: { pitch: 16, roll: 6 },
+    feet: {
+      L: { at: [-20, 24], yaw: 10 },
+      R: { at: [24, -26], yaw: -20 },
+    },
+    hands: {
+      L: { at: [-34, 46, 118], elbow: [-1, -0.3, -0.6] },
+      R: { at: [32, 46, 106], elbow: [1, -0.3, -0.6] },
+    },
+    blade: { kind: "sheathed" },
+    bar: [
+      [-56, 47, 124],
+      [56, 47, 98],
+    ],
+  },
+  // Both hands on a grip above shoulder height, a split stance, elbows bent.
+  traverse: {
+    pelvis: { drop: 4, yaw: 6 },
+    chest: { pitch: 4, yaw: -4 },
+    head: { pitch: -10 },
+    feet: {
+      L: { at: [-18, 30], yaw: 10 },
+      R: { at: [21, -32], yaw: -24 },
+    },
+    hands: {
+      L: { at: [-7, 40, 212], elbow: [-1, -0.2, -1] },
+      R: { at: [8, 40, 200], elbow: [1, -0.2, -1] },
+    },
+    blade: { kind: "sheathed" },
+    bar: [
+      [0, 41, 184],
+      [0, 41, 232],
+    ],
+  },
+  // A deep crouch, both fists on a lever a fist's width clear of the body.
+  lever: {
+    pelvis: { drop: 40, y: -6, pitch: 10 },
+    chest: { pitch: 30 },
+    head: { pitch: -24 },
+    feet: {
+      L: { at: [-28, 16], yaw: 16 },
+      R: { at: [27, -14], yaw: -18 },
+    },
+    hands: {
+      L: { at: [-6, 58, 92], elbow: [-1, -0.3, -0.6] },
+      R: { at: [7, 58, 76], elbow: [1, -0.3, -0.6] },
+    },
+    blade: { kind: "sheathed" },
+    bar: [
+      [0, 59, 18],
+      [0, 59, 112],
+    ],
+  },
+};

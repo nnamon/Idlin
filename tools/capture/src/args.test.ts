@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseArgs } from "./args.ts";
 
-const NONE = { chat: null, lookdev: null, stills: false };
+const NONE = { chat: null, lookdev: null, stills: false, citizen: false };
 
 describe("the capture command's arguments", () => {
   it("takes a folder and the shots named after it", () => {
@@ -78,6 +78,7 @@ describe("the capture command's arguments", () => {
       chat: null,
       lookdev: ["deck", "expedition"],
       stills: true,
+      citizen: false,
     });
     expect(parseArgs(["out", "--lookdev"])).toBe("--lookdev needs scene names, or all");
     expect(parseArgs(["out", "--lookdev", "all", "--review"])).toBe(
@@ -87,6 +88,20 @@ describe("the capture command's arguments", () => {
       "--lookdev draws its own crowd, not --chat",
     );
     expect(parseArgs(["out", "--stills"])).toBe("--stills only works with --lookdev");
+  });
+
+  it("takes --citizen as a run of its own, with no game shots", () => {
+    expect(parseArgs(["out", "--citizen"])).toEqual({
+      outDir: "out",
+      shots: [],
+      review: false,
+      baseline: null,
+      ...NONE,
+      citizen: true,
+    });
+    expect(parseArgs(["out", "--citizen", "--review"])).toBe(
+      "--citizen is a run of its own, without --review, --lookdev or --chat",
+    );
   });
 
   it("says what is wrong instead of guessing", () => {

@@ -120,6 +120,12 @@ async function main(): Promise<void> {
     await runLookdev(params, frame);
     return;
   }
+  // `?citizen=<page>`: the direction-C citizen sheet (#751), drawn once.
+  if (params.has("citizen")) {
+    const { runCitizenSheet } = await import("./citizen/sheet.ts");
+    runCitizenSheet(params, frame);
+    return;
+  }
 
   const programs = compileBots(botSources(), placeConstants(deckMap(1)));
   await Promise.all(

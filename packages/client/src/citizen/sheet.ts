@@ -1,0 +1,623 @@
+// The citizen sheet's lookdev pages, at `?citizen=<page>`: 1920 by 1080 in
+// Canvas 2D, a size being the standing figure's height in pixels from sole to
+// crown. The pages are the ones the art brief on #751 asks for. Nothing in
+// the live viewer draws from here.
+
+import { blit, extent } from "./atlas.ts";
+import { type Frame, frameOf } from "./figure.ts";
+import { CUTS, DYE_TONES, DYES, HELMS, INK, IRON, type Look, lookOf } from "./look.ts";
+import { project } from "./mesh.ts";
+import { context2d, paintFrame } from "./paint.ts";
+import {
+  allFrames,
+  FACINGS,
+  type Facing,
+  type Pose,
+  TALL,
+  WALK,
+  WORK_FACINGS,
+  WORK_POSES,
+} from "./pose.ts";
+
+const W = 1920;
+const H = 1080;
+export const GROUND = "#c8ad86";
+export const PLANK = "#b0a080";
+export const PAD = "#6f7d73";
+const PAPER = "#d8c7a6";
+const LABEL = "#2e2b26";
+const RIGHT = "#b8462e";
+const LEFT = "#2e6fb0";
+const HOOD = "#7d6f5c";
+
+/** The fifteen chatters of content/chat/crowd-15.txt. */
+export const CROWD_15 = [
+  "joshyboy88",
+  "xXxKittyKatxXx",
+  "goofguy",
+  "pixel_pete",
+  "moss_and_mud",
+  "Ravenclaw_Rae",
+  "dunkmaster3000",
+  "tinytoaster",
+  "quietkoala",
+  "LuckyLuka_",
+  "brb_snacks",
+  "SirNapsAlot",
+  "frogsong_",
+  "zzz_jen",
+  "OatmilkOtis",
+] as const;
+/** The line-up's second page order: a fixed shuffle. */
+const SHUFFLE = [9, 3, 12, 0, 7, 14, 5, 1, 10, 6, 13, 2, 8, 11, 4];
+
+/**
+ * The look the sheet's single-figure pages wear. It is no chatter's: the dome and the half-cape
+ * are round 3's Jen's construction, worn here so the reference figure can be compared with it.
+ */
+const JEN: Look = { helm: "dome", cut: "cape", dye: "amber" };
+
+type Page = (g: CanvasRenderingContext2D) => void;
+
+function text(
+  g: CanvasRenderingContext2D,
+  s: string,
+  x: number,
+  y: number,
+  size = 16,
+  align: CanvasTextAlign = "left",
+): void {
+  g.fillStyle = LABEL;
+  g.font = `${size}px sans-serif`;
+  g.textAlign = align;
+  g.fillText(s, x, y);
+}
+
+function title(g: CanvasRenderingContext2D, s: string): void {
+  text(g, s, 24, 34, 22);
+}
+
+/** Draws a frame centred in a cell of width `w` whose ground line is at `y`. */
+function cell(
+  g: CanvasRenderingContext2D,
+  f: Frame,
+  x: number,
+  y: number,
+  w: number,
+  px: number,
+  hood?: string,
+): void {
+  const [x0, x1] = extent(f);
+  const k = px / TALL;
+  const ax = Math.round(x + w / 2 - ((x0 + x1) / 2) * k);
+  // Small sizes come from the baked frames, as the renderer will draw them.
+  if (px <= 65 && !hood) blit(g, f.look, f.pose, f.facing, ax, Math.round(y), px);
+  else paintFrame(g, f, ax, Math.round(y), px, hood ? { hood } : {});
+}
+
+function band(g: CanvasRenderingContext2D, colour: string, y: number, h: number): void {
+  g.fillStyle = colour;
+  g.fillRect(0, y, W, h);
+}
+
+/** Construction: rib cage and pelvis blocks, and shoulders, hands and heels, right and left. */
+function construction(
+  g: CanvasRenderingContext2D,
+  f: Frame,
+  x: number,
+  y: number,
+  px: number,
+): void {
+  const k = px / TALL;
+  const P = (v: readonly [number, number, number]): [number, number] => {
+    const [u, w] = project(v);
+    return [x + u * k, y + w * k];
+  };
+  const sk = f.skeleton;
+  const block = (
+    b: typeof sk.chest,
+    z0: number,
+    z1: number,
+    rx: number,
+    ry: number,
+    fill: string,
+  ): void => {
+    const corners: [number, number, number][] = [];
+    for (const z of [z0, z1])
+      for (const [sx, sy] of [
+        [-1, -1],
+        [1, -1],
+        [1, 1],
+        [-1, 1],
+      ] as const)
+        corners.push([
+          b.o[0] + b.x[0] * sx * rx + b.y[0] * sy * ry + b.z[0] * z,
+          b.o[1] + b.x[1] * sx * rx + b.y[1] * sy * ry + b.z[1] * z,
+          b.o[2] + b.x[2] * sx * rx + b.y[2] * sy * ry + b.z[2] * z,
+        ]);
+    const pts = corners.map(P);
+    const faces = [
+      [0, 1, 2, 3],
+      [4, 5, 6, 7],
+      [0, 1, 5, 4],
+      [1, 2, 6, 5],
+      [2, 3, 7, 6],
+      [3, 0, 4, 7],
+    ];
+    g.strokeStyle = INK;
+    g.lineWidth = 1.5;
+    g.fillStyle = fill;
+    for (const face of faces) {
+      g.beginPath();
+      face.forEach((i, n) => {
+        const p = pts[i] as [number, number];
+        if (n === 0) g.moveTo(p[0], p[1]);
+        else g.lineTo(p[0], p[1]);
+      });
+      g.closePath();
+      g.globalAlpha = 0.25;
+      g.fill();
+      g.globalAlpha = 1;
+      g.stroke();
+    }
+    // The front of the block, so its facing reads.
+    const front = P([
+      b.o[0] + b.y[0] * ry * 1.6 + (b.z[0] * (z0 + z1)) / 2,
+      b.o[1] + b.y[1] * ry * 1.6 + (b.z[1] * (z0 + z1)) / 2,
+      b.o[2] + b.y[2] * ry * 1.6 + (b.z[2] * (z0 + z1)) / 2,
+    ]);
+    const mid = P([
+      b.o[0] + (b.z[0] * (z0 + z1)) / 2,
+      b.o[1] + (b.z[1] * (z0 + z1)) / 2,
+      b.o[2] + (b.z[2] * (z0 + z1)) / 2,
+    ]);
+    g.beginPath();
+    g.moveTo(mid[0], mid[1]);
+    g.lineTo(front[0], front[1]);
+    g.stroke();
+  };
+  // Bones, then the blocks, then the marks.
+  const bone = (
+    a: readonly [number, number, number],
+    b: readonly [number, number, number],
+    c: string,
+  ): void => {
+    const pa = P(a);
+    const pb = P(b);
+    g.strokeStyle = c;
+    g.lineWidth = 3;
+    g.beginPath();
+    g.moveTo(pa[0], pa[1]);
+    g.lineTo(pb[0], pb[1]);
+    g.stroke();
+  };
+  for (const l of [...sk.legs, ...sk.arms]) {
+    const c = l.side === "R" ? RIGHT : LEFT;
+    bone(l.root, l.joint, c);
+    bone(l.joint, l.end, c);
+  }
+  block(sk.pelvis, -6, 23, 26, 16, "#8a7a5a");
+  block(sk.chest, -6, 58, 30, 18, "#5d7a80");
+  const dot = (v: readonly [number, number, number], c: string, r = 6): void => {
+    const [px2, py2] = P(v);
+    g.fillStyle = c;
+    g.strokeStyle = INK;
+    g.lineWidth = 1.5;
+    g.beginPath();
+    g.arc(px2, py2, r, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  };
+  for (const arm of sk.arms) dot(arm.root, arm.side === "R" ? RIGHT : LEFT);
+  for (const fist of sk.fists) dot(fist.at, fist.side === "R" ? RIGHT : LEFT);
+  for (const foot of sk.feet) {
+    const fr = foot.frame;
+    const heel: [number, number, number] = [
+      fr.o[0] - fr.y[0] * 11 - fr.z[0] * 13,
+      fr.o[1] - fr.y[1] * 11 - fr.z[1] * 13,
+      fr.o[2] - fr.y[2] * 11 - fr.z[2] * 13,
+    ];
+    dot(heel, foot.side === "R" ? RIGHT : LEFT, 5);
+  }
+}
+
+function turnaround(g: CanvasRenderingContext2D): void {
+  title(g, "Turnaround: stand in the eight facings at 270 px, and the same eight as construction");
+  text(g, "right side", 1500, 34, 16);
+  g.fillStyle = RIGHT;
+  g.fillRect(1480, 22, 14, 14);
+  text(g, "left side", 1640, 34, 16);
+  g.fillStyle = LEFT;
+  g.fillRect(1620, 22, 14, 14);
+  FACINGS.forEach((facing, i) => {
+    const f = frameOf(JEN, "stand", facing);
+    cell(g, f, i * 240, 360, 240, 270);
+    text(g, facing, i * 240 + 120, 392, 18, "center");
+    const [x0, x1] = extent(f);
+    construction(g, f, Math.round(i * 240 + 120 - ((x0 + x1) / 2) * (270 / TALL)), 760, 270);
+  });
+}
+
+function strikePage(facings: readonly Facing[], heading: string): Page {
+  return (g) => {
+    title(g, heading);
+    facings.forEach((facing, i) => {
+      const f = frameOf(JEN, "contact", facing);
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const x = col * 960;
+      const y = 380 + row * 470;
+      cell(g, f, x, y, 480, 270);
+      cell(g, f, x + 480, y, 480, 270, HOOD);
+      text(g, `${facing} contact`, x + 240, y + 40, 18, "center");
+      text(g, `${facing}, above the collar covered`, x + 720, y + 40, 18, "center");
+    });
+  };
+}
+
+function windupRecovery(g: CanvasRenderingContext2D): void {
+  title(g, "Strike wind-up and recovery at 270 px, NW, NE and SE");
+  const cells: [Pose, Facing][] = [
+    ["windup", "NW"],
+    ["recovery", "NW"],
+    ["windup", "NE"],
+    ["recovery", "NE"],
+    ["windup", "SE"],
+    ["recovery", "SE"],
+  ];
+  cells.forEach(([pose, facing], i) => {
+    const x = (i % 4) * 480;
+    const y = i < 4 ? 470 : 1000;
+    cell(g, frameOf(JEN, pose, facing), x, y, 480, 270);
+    text(
+      g,
+      `${facing} ${pose === "windup" ? "wind-up" : "recovery"}`,
+      x + 240,
+      y + 40,
+      18,
+      "center",
+    );
+  });
+}
+
+function walk65(g: CanvasRenderingContext2D): void {
+  title(g, "The walk at 65 px: the eight drawings (left step, right step) in the eight facings");
+  WALK.forEach((pose, i) => {
+    text(g, pose.slice(5), 140 + i * 200 + 100, 70, 15, "center");
+  });
+  FACINGS.forEach((facing, r) => {
+    const y = 160 + r * 116;
+    text(g, facing, 40, y - 20, 18);
+    WALK.forEach((pose, i) => {
+      cell(g, frameOf(JEN, pose, facing), 140 + i * 200, y, 200, 65);
+    });
+  });
+}
+
+function walk270(g: CanvasRenderingContext2D): void {
+  title(g, "The walk at 270 px, NW above and SE below");
+  (["NW", "SE"] as const).forEach((facing, r) => {
+    const y = 380 + r * 480;
+    WALK.forEach((pose, i) => {
+      cell(g, frameOf(JEN, pose, facing), i * 240, y, 240, 270);
+      text(g, `${facing} ${pose.slice(5)}`, i * 240 + 120, y + 34, 15, "center");
+    });
+  });
+}
+
+const ALL = allFrames();
+
+function smallAt(px: number, colour: string, name: string): Page {
+  return (g) => {
+    g.fillStyle = colour;
+    g.fillRect(0, 0, W, H);
+    title(g, `Every frame at ${px} px, 1:1, on the ${name}`);
+    const per = 24;
+    const pitchX = W / per;
+    const pitchY = 118;
+    ALL.forEach(([pose, facing], i) => {
+      const col = i % per;
+      const row = Math.floor(i / per);
+      cell(g, frameOf(JEN, pose, facing), col * pitchX, 140 + row * pitchY, pitchX, px);
+    });
+    text(
+      g,
+      "In order: each pose in N NE E SE S SW W NW, poses as listed on the walk and strike pages, then the work poses in E and W.",
+      24,
+      1060,
+      15,
+    );
+  };
+}
+
+function small40(g: CanvasRenderingContext2D): void {
+  title(g, "Every frame at 40 px, 1:1, on the ground, the deck plank and the deck pad");
+  const per = 30;
+  const pitchX = W / per;
+  [GROUND, PLANK, PAD].forEach((colour, b) => {
+    const top = 50 + b * 340;
+    band(g, colour, top, 330);
+    ALL.forEach(([pose, facing], i) => {
+      const col = i % per;
+      const row = Math.floor(i / per);
+      cell(g, frameOf(JEN, pose, facing), col * pitchX, top + 62 + row * 54, pitchX, 40);
+    });
+  });
+}
+
+function small40x4(g: CanvasRenderingContext2D): void {
+  title(g, "The 40 px turnaround at four times, unsmoothed, on the ground and on the deck pad");
+  [GROUND, PAD].forEach((colour, r) => {
+    const tile = document.createElement("canvas");
+    tile.width = 480;
+    tile.height = 60;
+    const t = context2d(tile);
+    t.fillStyle = colour;
+    t.fillRect(0, 0, 480, 60);
+    FACINGS.forEach((facing, i) => {
+      cell(t, frameOf(JEN, "stand", facing), i * 60, 52, 60, 40);
+    });
+    g.imageSmoothingEnabled = false;
+    g.drawImage(tile, 0, 0, 480, 60, 0, 70 + r * 500, 1920, 240);
+    FACINGS.forEach((facing, i) => {
+      text(g, facing, i * 240 + 120, 340 + r * 500, 18, "center");
+    });
+  });
+}
+
+/** The head and shoulders of a 270 px figure, clipped to a box. */
+function bust(
+  g: CanvasRenderingContext2D,
+  f: Frame,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+): void {
+  g.save();
+  g.beginPath();
+  g.rect(x, y, w, h);
+  g.clip();
+  const head = project(f.skeleton.head.o);
+  const k = 270 / TALL;
+  paintFrame(
+    g,
+    f,
+    Math.round(x + w / 2 - head[0] * k),
+    Math.round(y + h * 0.78 - head[1] * k),
+    270,
+    {
+      shadow: false,
+    },
+  );
+  g.restore();
+}
+
+function helms(g: CanvasRenderingContext2D): void {
+  title(g, "The four helms in the eight facings at 270 px, and each in flat black at 40 px");
+  HELMS.forEach((helm, r) => {
+    const look: Look = { ...JEN, helm };
+    text(g, helm, 20, 120 + r * 236, 18);
+    FACINGS.forEach((facing, i) => {
+      bust(g, frameOf(look, "stand", facing), 110 + i * 200, 50 + r * 236, 196, 226);
+      if (r === 0) text(g, facing, 110 + i * 200 + 98, 48, 15, "center");
+    });
+    for (let i = 0; i < 4; i++) {
+      const facing = (["SE", "NW", "E", "N"] as const)[i] as Facing;
+      paintFrame(
+        g,
+        frameOf(look, "stand", facing),
+        1760 + (i % 2) * 70,
+        120 + r * 236 + Math.floor(i / 2) * 90,
+        40,
+        {
+          solid: "#1c1c1c",
+          shadow: false,
+        },
+      );
+    }
+  });
+  text(g, "black: SE NW / E N", 1730, 1060, 14);
+}
+
+function cutsAndDyes(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "The four cuts in the eight facings at 65 px; the six dyes worn at 65 and 40 px, and as 5 x 8 px swatches",
+  );
+  CUTS.forEach((cut, r) => {
+    const look: Look = { ...JEN, cut };
+    text(g, cut, 20, 150 + r * 130, 18);
+    FACINGS.forEach((facing, i) => {
+      cell(g, frameOf(look, "stand", facing), 110 + i * 110, 170 + r * 130, 110, 65);
+    });
+  });
+  FACINGS.forEach((facing, i) => {
+    text(g, facing, 110 + i * 110 + 55, 70, 15, "center");
+  });
+  DYES.forEach((dye, i) => {
+    const look: Look = { ...JEN, dye };
+    const x = 1060 + i * 140;
+    text(g, dye, x + 70, 70, 16, "center");
+    cell(g, frameOf(look, "stand", "SE"), x, 190, 140, 65);
+    cell(g, frameOf(look, "stand", "NW"), x, 300, 140, 65);
+    band(g, GROUND, 0, 0);
+    g.fillStyle = GROUND;
+    g.fillRect(x + 10, 330, 120, 70);
+    cell(g, frameOf(look, "stand", "SE"), x, 390, 70, 40);
+    cell(g, frameOf(look, "stand", "NW"), x + 70, 390, 70, 40);
+  });
+  // Swatches: 5 by 8 px side by side on the armour's dark and on the ground.
+  text(g, "swatches, 1:1 and at eight times", 1060, 460, 16);
+  [IRON[0], GROUND].forEach((bg, r) => {
+    const y = 480 + r * 30;
+    g.fillStyle = bg;
+    g.fillRect(1060, y, 60, 18);
+    DYES.forEach((dye, i) => {
+      g.fillStyle = DYE_TONES[dye][1];
+      g.fillRect(1065 + i * 8, y + 5, 5, 8);
+    });
+  });
+  [IRON[0], GROUND].forEach((bg, r) => {
+    const y = 560 + r * 180;
+    g.fillStyle = bg;
+    g.fillRect(1060, y, 480, 144);
+    DYES.forEach((dye, i) => {
+      g.fillStyle = DYE_TONES[dye][1];
+      g.fillRect(1100 + i * 64, y + 40, 40, 64);
+    });
+  });
+}
+
+function work(g: CanvasRenderingContext2D): void {
+  title(g, "Work poses in E and W at 270 and 65 px (the bar is a stand-in for the fixture, #754)");
+  let i = 0;
+  for (const pose of WORK_POSES) {
+    for (const facing of WORK_FACINGS) {
+      cell(g, frameOf(JEN, pose, facing), i * 320, 400, 320, 270);
+      text(g, `${pose} ${facing}`, i * 320 + 160, 436, 18, "center");
+      cell(g, frameOf(JEN, pose, facing), i * 320, 600, 320, 65);
+      i++;
+    }
+  }
+  text(g, "Carry, standing and on walk contact, in the eight facings at 65 px", 24, 700, 18);
+  FACINGS.forEach((facing, j) => {
+    cell(g, frameOf(JEN, "carry-stand", facing), j * 240, 860, 120, 65);
+    cell(g, frameOf(JEN, "carry-l-contact", facing), j * 240 + 120, 860, 120, 65);
+    text(g, facing, j * 240 + 120, 900, 16, "center");
+  });
+  text(g, "bar: stand-in", 24, 1060, 14);
+}
+
+function carry(g: CanvasRenderingContext2D): void {
+  title(g, "Carry standing and on walk contact at 270 px, SE and NW");
+  const cells: [Pose, Facing][] = [
+    ["carry-stand", "SE"],
+    ["carry-l-contact", "SE"],
+    ["carry-stand", "NW"],
+    ["carry-l-contact", "NW"],
+  ];
+  cells.forEach(([pose, facing], i) => {
+    cell(g, frameOf(JEN, pose, facing), i * 480, 560, 480, 270);
+    text(
+      g,
+      `${facing} ${pose === "carry-stand" ? "carry, standing" : "carry, walk contact"}`,
+      i * 480 + 240,
+      600,
+      18,
+      "center",
+    );
+  });
+}
+
+function plate(g: CanvasRenderingContext2D, name: string, x: number, y: number): void {
+  g.font = "500 15px sans-serif";
+  const w = g.measureText(name).width + 12;
+  g.fillStyle = "#3a4446";
+  g.fillRect(Math.round(x - w / 2), y - 15, Math.round(w), 20);
+  g.fillStyle = "#e8e0cc";
+  g.textAlign = "center";
+  g.fillText(name, x, y);
+}
+
+function lineup(named: boolean): Page {
+  return (g) => {
+    const facing: Facing = named ? "SE" : "NW";
+    const order = named ? CROWD_15.map((_, i) => i) : SHUFFLE;
+    title(
+      g,
+      named
+        ? "The line-up: crowd-15 standing in SE, named"
+        : "The line-up: the same fifteen in NW, no names, shuffled",
+    );
+    band(g, PLANK, 60, 470);
+    band(g, GROUND, 560, 500);
+    order.forEach((who, i) => {
+      const name = CROWD_15[who] as string;
+      const look = lookOf(name);
+      const x = i * 128;
+      cell(g, frameOf(look, "stand", facing), x, 380, 128, 65);
+      cell(g, frameOf(look, "stand", facing), x, 860, 128, 40);
+      if (named) {
+        plate(g, name.length > 12 ? `${name.slice(0, 11)}…` : name, x + 64, 440);
+        plate(g, name.length > 12 ? `${name.slice(0, 11)}…` : name, x + 64, 910);
+      } else {
+        text(g, String(i + 1), x + 64, 440, 18, "center");
+        text(g, String(i + 1), x + 64, 910, 18, "center");
+      }
+    });
+    text(g, "65 px on the deck plank", 24, 90, 16);
+    text(g, "40 px on the ground", 24, 590, 16);
+  };
+}
+
+function key(g: CanvasRenderingContext2D): void {
+  title(g, "The line-up key: who each number on the NW page is, and their helm, cut and dye");
+  SHUFFLE.forEach((who, i) => {
+    const name = CROWD_15[who] as string;
+    const look = lookOf(name);
+    text(
+      g,
+      `${i + 1}. ${name}: ${look.helm}, ${look.cut}, ${look.dye}`,
+      60 + (i >= 8 ? 900 : 0),
+      120 + (i % 8) * 44,
+      22,
+    );
+  });
+}
+
+export const PAGES: Readonly<Record<string, Page>> = {
+  turnaround,
+  "strike-a": strikePage(
+    ["N", "NE", "E", "SE"],
+    "Strike contact at 270 px, each beside a copy with everything above the collar covered (N NE E SE)",
+  ),
+  "strike-b": strikePage(
+    ["S", "SW", "W", "NW"],
+    "Strike contact at 270 px, each beside a copy with everything above the collar covered (S SW W NW)",
+  ),
+  "strike-c": windupRecovery,
+  "walk-65": walk65,
+  "walk-270": walk270,
+  "small-65-ground": smallAt(65, GROUND, "ground"),
+  "small-65-plank": smallAt(65, PLANK, "deck plank"),
+  "small-65-pad": smallAt(65, PAD, "deck pad"),
+  "small-40": small40,
+  "small-40x4": small40x4,
+  helms,
+  "cuts-dyes": cutsAndDyes,
+  work,
+  carry,
+  lineup: lineup(true),
+  "lineup-nw": lineup(false),
+  "lineup-key": key,
+};
+
+declare global {
+  interface Window {
+    citizenSheet?: { pages: string[] };
+  }
+}
+
+export function runCitizenSheet(params: URLSearchParams, host: HTMLElement): void {
+  const name = params.get("citizen") || "turnaround";
+  const canvas = document.createElement("canvas");
+  canvas.width = W;
+  canvas.height = H;
+  host.append(canvas);
+  const g = context2d(canvas);
+  g.fillStyle = name.startsWith("lineup-key") ? PAPER : GROUND;
+  g.fillRect(0, 0, W, H);
+  window.citizenSheet = { pages: Object.keys(PAGES) };
+  const page = PAGES[name];
+  if (!page) {
+    document.body.dataset.error = `no citizen page ${name}`;
+    return;
+  }
+  try {
+    page(g);
+    document.body.dataset.ready = "1";
+  } catch (error) {
+    document.body.dataset.error = String(error instanceof Error ? error.stack : error);
+  }
+}
