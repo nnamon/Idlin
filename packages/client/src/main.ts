@@ -373,6 +373,9 @@ async function main(): Promise<void> {
         live.stats.offScreen = 0;
         live.stats.seatShifts = 0;
         live.stats.plateMoves = 0;
+        live.stats.fights = 0;
+        live.stats.hidden = 0;
+        live.stats.hiddenUnmoved = 0;
         live.stats.plateMs.length = 0;
         live.stats.takeMs.length = 0;
         const step: number[] = [];

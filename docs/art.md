@@ -548,6 +548,13 @@ of value, and a thing changes plane when it wakes.
   they never cover one.
 - A monster is never drawn over a citizen. Where the two overlap the
   monster is drawn first, wherever their feet are.
+- A citizen standing or fighting on the ground stands clear of the bodies of
+  the monsters round it, so its weapon reaches into what it strikes and both
+  figures read. It is drawn up to 64 px off its place, outward from what it
+  strikes, and citizens round one monster or one heap each take a spot of
+  their own. A spot holds while it stays clear, and a move to a new one is at
+  most 10 px a tick. Name plates and blow numbers keep off each blow's
+  striker and target (`landing/standoff.ts`).
 - A swarm is one drawing. Where a citizen stands among it, all of it is
   drawn behind that citizen.
 - A figure may cover up to a third of its neighbour. No citizen's head is
