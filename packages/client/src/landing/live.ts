@@ -31,6 +31,7 @@ import {
   kindOf,
   type Landing,
   type LandingInput,
+  LEGS_PLANT,
   landed,
   landingFor,
   type Message,
@@ -68,7 +69,22 @@ import { clockLabel, clockText } from "../lookdev/stage.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import { type Body as HordeBody, heldAt, hordeBand, hordeLanes } from "./black.ts";
 import { type Aim, fit, follow, type Keep, viewOf } from "./camera.ts";
-import { cityParts, cityShadow, craneHook, DECK_Z } from "./city.ts";
+import {
+  type CityPart,
+  type Placed as CityPlaced,
+  cityDust,
+  cityKeeps,
+  cityParts,
+  cityShadow,
+  citySky,
+  craneHook,
+  DECK_Z,
+  deckAt,
+  dustStage,
+  legsOf,
+  OPEN_ROW,
+  rampAt,
+} from "./city.ts";
 import { heapOf, jitterOf, type Placed, spreadDeck } from "./crowds.ts";
 import { bakeDrawing, type Drawing, ellipse, paintOps } from "./draw.ts";
 import { MARKED, type Marked, markerDrawing } from "./drops.ts";
@@ -115,7 +131,7 @@ import {
   nearestDiagonal,
   nearestGrid,
 } from "./poses.ts";
-import { DEPTH, SHEAR, toScreen, type View } from "./project.ts";
+import { DEPTH, SHEAR, toScreen, toTile, type View } from "./project.ts";
 import { standKey } from "./scene.ts";
 
 export const W = 1920;
@@ -213,6 +229,8 @@ interface Memory {
   /** Where it was drawn last tick, in tiles, for the relocation test. */
   lastX: number;
   lastY: number;
+  /** How high it was drawn last tick, in tiles, for its blow numbers. */
+  lastZ: number;
   /** The tick it was last named, for the plate rota past 40. */
   namedAt: number;
   /** What its blow is aimed at, from the tick it lands through its recovery. */
@@ -330,19 +348,27 @@ interface Stand {
   readonly winch: readonly [number, number, number];
 }
 
-/** City parts baked at one tile size, each for the four beats of the smoke and the pennant. */
+/** A city part baked to a bitmap, with its anchor in the bitmap and in tiles from the hull. */
+interface CityPiece {
+  readonly part: CityPart;
+  readonly canvas: HTMLCanvasElement;
+  readonly ax: number;
+  readonly ay: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+/**
+ * The city baked at one tile size: the parts that hold still once, the smoke and the flag for
+ * each of their four beats, and the dust round the feet in its three drawings.
+ */
 interface CityBake {
   readonly tile: number;
   readonly side: Edge | null;
-  readonly beats: {
-    part: string;
-    order: number;
-    canvas: HTMLCanvasElement;
-    ax: number;
-    ay: number;
-    x: number;
-    y: number;
-  }[][];
+  readonly parts: readonly CityPiece[];
+  readonly sky: readonly CityPiece[];
+  /** Each of the dust's three drawings: the far feet's and the near feet's. */
+  readonly dust: readonly (readonly [CityPiece, CityPiece])[];
   /** The shadow it casts, as convex shapes in tiles from the hull's north-west corner. */
   readonly shadow: readonly number[][];
 }
@@ -587,7 +613,9 @@ export class LiveLanding {
       fresh.push({
         x,
         y,
-        z: this.zAt(x, y),
+        // The height it was drawn at: on the deck its place is drawn moved, so the height of
+        // the drawn place can be the wrong one.
+        z: m?.lastZ ?? this.zAt(x, y),
         text: String(b.value),
         crit: b.crit,
         lift: citizen
@@ -693,6 +721,7 @@ export class LiveLanding {
       const p = at.get(a.id) as [number, number, number];
       m.lastX = p[0];
       m.lastY = p[1];
+      m.lastZ = p[2];
     }
     this.aimCamera(world, at);
     // Citizens standing aboard spread over the deck, and fodder standing still heaped.
@@ -739,6 +768,7 @@ export class LiveLanding {
         lostAt: null,
         lastX: a.x - left + 0.5,
         lastY: a.y - top + 0.5,
+        lastZ: this.zAt(a.x - left + 0.5, a.y - top + 0.5),
         namedAt: -1_000_000,
         target: null,
       };
@@ -900,7 +930,8 @@ export class LiveLanding {
         const aboard = tx >= hx && tx < hx + CW && ty >= hy && ty < hy + CH;
         const downed = m.downAt !== null || a.down !== undefined;
         if (aboard && still && !downed && !a.winch) {
-          const [bx, by] = base(a);
+          // Laid out where the deck's rows are drawn, on the open deck.
+          const [bx, by] = this.drawnAt(...base(a));
           deck.push({ id: a.id, x: bx, y: by });
           const tileKey = ty * 4096 + tx;
           if (m.deckAt && m.deckTile === tileKey) was.set(a.id, m.deckAt);
@@ -921,7 +952,7 @@ export class LiveLanding {
     if (deck.length > 0) {
       const laid = spreadDeck(
         deck,
-        [hx + 0.2, hy + 0.35, hx + CW - 0.2, hy + CH - 0.12],
+        [hx + 0.2, hy + OPEN_ROW + 0.25, hx + CW - 0.2, hy + CH - 0.12],
         tile,
         was,
       );
@@ -1109,6 +1140,10 @@ export class LiveLanding {
       y = sy + (dy - sy) * done;
       return [x, y, dz * done];
     }
+    // The middle of the tile it stands on, or of the step it is taking: which side of the hull's
+    // edge it is on. The seat and the offsets below never carry it across.
+    let cx = a.x - left + 0.5;
+    let cy = a.y - top + 0.5;
     if (a.moveTicksLeft > 0 && m) {
       const far = Math.max(Math.abs(a.x - a.fromX), Math.abs(a.y - a.fromY));
       if (far <= RELOCATE) {
@@ -1119,12 +1154,20 @@ export class LiveLanding {
         const done = Math.max(0, Math.min(1, (len - a.moveTicksLeft + f) / len));
         x = fx + (x - fx) * done;
         y = fy + (y - fy) * done;
+        cx = a.fromX - left + 0.5 + (a.x - a.fromX) * done;
+        cy = a.fromY - top + 0.5 + (a.y - a.fromY) * done;
       }
     }
     // Spacing that differs by id, so a file of figures on a row of tiles isn't at even offsets.
     const [jx, jy] = jitterOf(a.id);
     x += jx;
     y += jy;
+    [x, y] = this.sideOf(cx, cy, x, y);
+    // The height from where the sim has it; then the deck's rows drawn on the open deck, and
+    // what was worked out where it is drawn: the step-in, the catch-up and the crowd's shift.
+    const z = this.zAt(x, y);
+    const [simX, simY] = [x, y];
+    [x, y] = this.drawnAt(x, y);
     if (m) {
       x += m.reachFrom[0] + (m.reach[0] - m.reachFrom[0]) * f;
       y += m.reachFrom[1] + (m.reach[1] - m.reachFrom[1]) * f;
@@ -1133,7 +1176,93 @@ export class LiveLanding {
       x += m.shiftFrom[0] + (m.shift[0] - m.shiftFrom[0]) * f;
       y += m.shiftFrom[1] + (m.shift[1] - m.shiftFrom[1]) * f;
     }
-    return [x, y, this.zAt(x, y)];
+    return this.keepSide(simX, simY, x, y, z);
+  }
+
+  /** Whether a point on the landing, in tiles, is over the hull's footprint. */
+  private inHull(x: number, y: number): boolean {
+    const stand = this.stand as Stand;
+    const [W, H] = CITIES[stand.size].hull;
+    const { x: hx, y: hy } = stand.landing.city;
+    return x >= hx && x <= hx + W && y >= hy && y <= hy + H;
+  }
+
+  /**
+   * A point moved, if it must be, to the side of the hull's edge that (cx, cy) is on: inside
+   * the footprint when (cx, cy) is aboard, else just past the edge it is nearest outside.
+   */
+  private sideOf(cx: number, cy: number, x: number, y: number): [number, number] {
+    const stand = this.stand;
+    if (!stand) return [x, y];
+    const [W, H] = CITIES[stand.size].hull;
+    const { x: hx, y: hy } = stand.landing.city;
+    const e = 0.02;
+    if (this.inHull(cx, cy))
+      return [Math.max(hx + e, Math.min(hx + W - e, x)), Math.max(hy + e, Math.min(hy + H - e, y))];
+    if (!this.inHull(x, y)) return [x, y];
+    if (cx < hx) return [hx - e, y];
+    if (cx > hx + W) return [hx + W + e, y];
+    if (cy < hy) return [x, hy - e];
+    return [x, hy + H + e];
+  }
+
+  /**
+   * A drawn place kept on the same side of the hull's edge as the sim's: on the open deck for
+   * someone aboard, and off the hull's footprint for someone on the ground. A crowd's shift
+   * catches up over a few ticks after a figure changes tiles, and could otherwise carry it off
+   * the deck's rim or under the deck for those ticks. Someone on the ramp who still carries the
+   * shift from where they stood on the deck is drawn on the open deck while that holds them
+   * over the hull, and on the ramp's treads, at their height, once it has them past the rim.
+   */
+  private keepSide(
+    simX: number,
+    simY: number,
+    x: number,
+    y: number,
+    z: number,
+  ): [number, number, number] {
+    const stand = this.stand;
+    if (!stand) return [x, y, z];
+    const [W, H] = CITIES[stand.size].hull;
+    const { x: hx, y: hy } = stand.landing.city;
+    const onDeck = (): [number, number, number] => [
+      Math.max(hx, Math.min(hx + W, x)),
+      Math.max(hy + OPEN_ROW + 0.1, Math.min(hy + H - 0.05, y)),
+      DECK_Z,
+    ];
+    if (this.inHull(simX, simY)) return onDeck();
+    if (z > 0) {
+      if (this.inHull(x, y)) return onDeck();
+      const world = this.world;
+      const side =
+        world?.cycle && rampDown(world.cycle, world.tick) ? stand.landing.rampSide : null;
+      const q = side ? rampAt(stand.size, side, x - hx, y - hy) : null;
+      return q ? [q[0] + hx, q[1] + hy, q[2]] : [x, y, z];
+    }
+    if (this.inHull(x, y)) {
+      // On the ground: out past the nearest edge.
+      const out = [x - hx, hx + W - x, y - hy, hy + H - y];
+      const k = out.indexOf(Math.min(...out));
+      if (k === 0) x = hx - 0.05;
+      else if (k === 1) x = hx + W + 0.05;
+      else if (k === 2) y = hy - 0.05;
+      else y = hy + H + 0.05;
+    }
+    return [x, y, z];
+  }
+
+  /**
+   * Where a point the sim has at (x, y) on the landing is drawn: on the deck, its row drawn on
+   * the open deck south of the houses, and blended back down an east or west ramp (`deckAt`).
+   */
+  private drawnAt(x: number, y: number): [number, number] {
+    const stand = this.stand;
+    const world = this.world;
+    if (!stand) return [x, y];
+    const side = world?.cycle && rampDown(world.cycle, world.tick) ? stand.landing.rampSide : null;
+    const { x: hx, y: hy } = stand.landing.city;
+    const [dx, dy] = deckAt(stand.size, side, x - hx, y - hy);
+    return [dx + hx, dy + hy];
   }
 
   /**
@@ -1462,8 +1591,8 @@ export class LiveLanding {
       [x + CW + mx, y - my, 0],
       [x - mx, y + CH + my, 0],
       [x + CW + mx, y + CH + my, 0],
-      [x, y, DECK_Z + 2.4],
-      [x + CW, y, DECK_Z + 2.4],
+      // The tower's flag and the stacks' tops, and every foot pad's outer edge.
+      ...cityKeeps(stand.size).map(([kx, ky, kz]): Keep => [x + kx, y + ky, kz]),
     ];
     for (const a of world.actors) {
       if (a.kind !== ADVENTURER) continue;
@@ -1868,6 +1997,114 @@ export class LiveLanding {
       p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
     }
 
+    // Lying bodies, then everything standing by the screen height of its ground anchor. What
+    // isn't a citizen and stands north of the hull is drawn before the city, which stands in
+    // front of it; everything else after, so nothing of the city is ever over a citizen
+    // (art.md, section 4).
+    const lying: { key: number; citizen: boolean; s: Sprite; x: number; y: number }[] = [];
+    for (const b of this.bodies) {
+      const pose = monsterPose({
+        id: b.id,
+        family: b.family,
+        deadFor: world.tick - b.at,
+        bit: false,
+        struck: false,
+        windup: 0,
+        step: null,
+        wake: 0,
+        sentinel: false,
+        near: false,
+      });
+      if (!pose) continue;
+      const s = frames.monster(b.family, pose.pose, b.facing, PX, "awake", b.build);
+      const [sx, sy] = toScreen(v, b.x, b.y);
+      lying.push({ key: sy, citizen: false, s, x: sx, y: sy });
+    }
+    for (const d of drawn)
+      if (d.lying) lying.push({ key: d.sy, citizen: d.citizen, s: d.s, x: d.sx, y: d.sy });
+    lying.sort((a, b) => a.key - b.key);
+
+    type Item = { key: number; x: number; order: number; citizen: boolean; draw: () => void };
+    const items: Item[] = [];
+    for (const { kind, build, sx, sy } of places) {
+      const sp = frames.drawing(placeDrawing(kind, build, PX));
+      items.push({
+        key: sy,
+        x: sx,
+        order: 0,
+        citizen: false,
+        draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay),
+      });
+    }
+    for (const d of drawn) {
+      if (d.lying) continue;
+      items.push({
+        key: d.key,
+        x: d.sx,
+        order: 10,
+        citizen: d.citizen,
+        draw: () => p.sprite(d.s.r, d.sx - d.s.ax, d.sy - d.s.ay),
+      });
+    }
+    for (const { s: sp, sx, sy } of markers)
+      items.push({
+        key: sy,
+        x: sx,
+        order: 5,
+        citizen: false,
+        draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay),
+      });
+    for (const b of horde) {
+      const [sx, sy] = toScreen(v, b.x, b.y);
+      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 80) continue;
+      const sp = frames.monster(b.family, b.pose, b.facing, PX, "horde");
+      const a = b.alpha ?? 1;
+      items.push({
+        key: sy,
+        x: sx,
+        order: 10,
+        citizen: false,
+        draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay, 1, a),
+      });
+    }
+    items.sort((a, b) => a.key - b.key || a.order - b.order);
+    const north = toScreen(v, 0, stand.landing.city.y)[1];
+    const behind = (q: { key: number; citizen: boolean }): boolean =>
+      city !== null && !q.citizen && q.key < north;
+    // What isn't a citizen and stands east or west of the hull, north of the near feet, is drawn
+    // before the near legs, which stand in front of it.
+    const hx = stand.landing.city.x;
+    const [CW] = CITIES[stand.size].hull;
+    const nearFoot = legsOf(stand.size).find((l) => l.near && !l.middle)?.foot[1] ?? 0;
+    const nearFeet = toScreen(v, 0, stand.landing.city.y + nearFoot)[1];
+    const beside = (q: { key: number; x: number; citizen: boolean }): boolean => {
+      if (city === null || q.citizen || q.key < north || q.key >= nearFeet) return false;
+      const [tx] = toTile(v, q.x, q.key);
+      return tx < hx || tx > hx + CW;
+    };
+    for (const l of lying) if (behind(l)) p.sprite(l.s.r, l.x - l.s.ax, l.y - l.s.ay);
+    for (const it of items) if (behind(it)) it.draw();
+
+    // The city, whole: the smoke and the flag at this beat, the parts that hold still, and the
+    // dust on the ticks after the legs plant.
+    if (city) {
+      const ck = v.tile / city.tile;
+      const [ox, oy] = toScreen(v, stand.landing.city.x, stand.landing.city.y);
+      const put = (q: CityPiece): void => p.ground(q.canvas, ox - q.ax * ck, oy - q.ay * ck, ck);
+      put(city.sky[((world.tick % 4) + 4) % 4] as CityPiece);
+      const stage = world.cycle ? dustStage(world.tick - world.cycle.start - LEGS_PLANT) : null;
+      const dust = stage === null ? null : city.dust[stage];
+      for (const q of city.parts) {
+        if (q.part === "near-legs") {
+          for (const l of lying) if (beside(l)) p.sprite(l.s.r, l.x - l.s.ax, l.y - l.s.ay);
+          for (const it of items) if (beside(it)) it.draw();
+        }
+        put(q);
+        if (dust && q.part === "far-legs") put(dust[0]);
+      }
+      if (dust) put(dust[1]);
+    }
+
     // The called citizens' rings, over the ground at their feet.
     if (this.lettering)
       for (const d of drawn) {
@@ -1885,68 +2122,9 @@ export class LiveLanding {
       line(p, ax, ay - 4, bx, by, 2, ROPE_RGBA);
     }
 
-    // Lying bodies before anything standing.
-    const lying: { key: number; s: Sprite; x: number; y: number }[] = [];
-    for (const b of this.bodies) {
-      const pose = monsterPose({
-        id: b.id,
-        family: b.family,
-        deadFor: world.tick - b.at,
-        bit: false,
-        struck: false,
-        windup: 0,
-        step: null,
-        wake: 0,
-        sentinel: false,
-        near: false,
-      });
-      if (!pose) continue;
-      const s = frames.monster(b.family, pose.pose, b.facing, PX, "awake", b.build);
-      const [sx, sy] = toScreen(v, b.x, b.y);
-      lying.push({ key: sy, s, x: sx, y: sy });
-    }
-    for (const d of drawn) if (d.lying) lying.push({ key: d.sy, s: d.s, x: d.sx, y: d.sy });
-    lying.sort((a, b) => a.key - b.key);
-    for (const l of lying) p.sprite(l.s.r, l.x - l.s.ax, l.y - l.s.ay);
-
-    // Everything standing, by the screen height of its ground anchor.
-    type Item = { key: number; order: number; draw: () => void };
-    const items: Item[] = [];
-    for (const { kind, build, sx, sy } of places) {
-      const sp = frames.drawing(placeDrawing(kind, build, PX));
-      items.push({ key: sy, order: 0, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
-    }
-    if (city) {
-      const ck = v.tile / city.tile;
-      const beat = city.beats[((world.tick % 4) + 4) % 4] as CityBake["beats"][number];
-      for (const part of beat) {
-        const [sx, sy] = toScreen(v, stand.landing.city.x + part.x, stand.landing.city.y + part.y);
-        items.push({
-          key: sy,
-          order: part.order,
-          draw: () => p.ground(part.canvas, sx - part.ax * ck, sy - part.ay * ck, ck),
-        });
-      }
-    }
-    for (const d of drawn) {
-      if (d.lying) continue;
-      items.push({
-        key: d.key,
-        order: 10,
-        draw: () => p.sprite(d.s.r, d.sx - d.s.ax, d.sy - d.s.ay),
-      });
-    }
-    for (const { s: sp, sx, sy } of markers)
-      items.push({ key: sy, order: 5, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay) });
-    for (const b of horde) {
-      const [sx, sy] = toScreen(v, b.x, b.y);
-      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 80) continue;
-      const sp = frames.monster(b.family, b.pose, b.facing, PX, "horde");
-      const a = b.alpha ?? 1;
-      items.push({ key: sy, order: 10, draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay, 1, a) });
-    }
-    items.sort((a, b) => a.key - b.key || a.order - b.order);
-    for (const it of items) it.draw();
+    for (const l of lying)
+      if (!behind(l) && !beside(l)) p.sprite(l.s.r, l.x - l.s.ax, l.y - l.s.ay);
+    for (const it of items) if (!behind(it) && !beside(it)) it.draw();
 
     // The blows: a crescent on the contact tick, and the numbers.
     for (const d of drawn) {
@@ -2054,7 +2232,6 @@ export class LiveLanding {
   /** Every actor as drawn this frame, its sprite and where. */
   private figures(world: World, f: number, v: View): Drawn[] {
     const stand = this.stand as Stand;
-    const side = world.cycle && rampDown(world.cycle, world.tick) ? stand.landing.rampSide : null;
     const out: Drawn[] = [];
     // Each pack's leader, drawn in the hound's leader build.
     const leaders = new Set((world.plate?.packs ?? []).map((pk) => pk.leader));
@@ -2095,7 +2272,7 @@ export class LiveLanding {
             this.frames.peek(look, "stand", sf, PX, 3) ??
             this.frames.citizen(look, "stand", sf, PX, 3, true);
         }
-        const key = standKey(v, stand.size, stand.landing.city, side, x, y, z > 0.01 ? z : 0);
+        const key = standKey(v, stand.landing.city, x, y, z > 0.01 ? z : 0);
         out.push({
           id: a.id,
           citizen: true,
@@ -2196,22 +2373,28 @@ export class LiveLanding {
     const c = this.city;
     if (c && c.side === side && tile <= c.tile * 1.02 && tile >= c.tile * 0.75) return c;
     const t = Math.min(64, Math.ceil(tile));
-    const beats = [0, 1, 2, 3].map((beat) =>
-      cityParts(stand.size, t, side, beat).map((part, order) => {
-        const b = bakeDrawing(part.drawing);
-        return {
-          part: part.part,
-          order,
-          canvas: b.canvas,
-          ax: b.ax,
-          ay: b.ay,
-          x: part.x,
-          y: part.y,
-        };
+    const piece = (part: CityPlaced): CityPiece => {
+      const b = bakeDrawing(part.drawing);
+      return { part: part.part, canvas: b.canvas, ax: b.ax, ay: b.ay, x: part.x, y: part.y };
+    };
+    const next: CityBake = {
+      tile: t,
+      side,
+      parts: cityParts(stand.size, t, side).map(piece),
+      sky: [0, 1, 2, 3].map((beat) => piece(citySky(stand.size, t, beat))),
+      dust: ([0, 1, 2] as const).map((stage) => {
+        const [far, near] = cityDust(stand.size, t, stage);
+        return [piece(far), piece(near)] as const;
       }),
-    );
-    if (c) for (const beat of c.beats) for (const part of beat) this.painter.forget(part.canvas);
-    this.city = { tile: t, side, beats, shadow: c?.shadow ?? cityShadow(stand.size) };
+      shadow: c?.shadow ?? cityShadow(stand.size),
+    };
+    // Bitmaps are kept by drawing, so a part the ramp doesn't change is the same bitmap again.
+    if (c) {
+      const kept = new Set([...next.parts, ...next.sky, ...next.dust.flat()].map((q) => q.canvas));
+      for (const q of [...c.parts, ...c.sky, ...c.dust.flat()])
+        if (!kept.has(q.canvas)) this.painter.forget(q.canvas);
+    }
+    this.city = next;
     return this.city;
   }
 

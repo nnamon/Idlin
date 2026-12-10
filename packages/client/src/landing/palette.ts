@@ -46,7 +46,12 @@ export const HAZE = "#2c1060";
 export const HAZE_ALPHA = 0.4;
 export const HAZE_EDGE = "#d6c8ee";
 
-/** The city, recoloured: iron plate, brass, planks, the strake and smoke. */
+/**
+ * The city (art.md, section 7, from mockup a): iron plate, brass, planks, the rooms' wood, the
+ * strake and smoke; the engine house's dark iron and the pistons' steel; the houses' walls in
+ * cream, brick and timber, their roofs in red, teal and gold only, and their windows, dark by
+ * day; the forge's and furnace's coals, and the vault's gold. The city's ink is LINE.
+ */
 export const CITY = {
   iron: ["#24485a", "#356f86", "#5aa0b8"] as Tones,
   belly: ["#16242c", "#22394a", "#335166"] as Tones,
@@ -56,6 +61,23 @@ export const CITY = {
   strake: "#c4532f",
   smoke: ["#a9a7b8", "#e6e3dc", "#ffffff"] as Tones,
   red: ["#8f2d22", "#cf4b34", "#f0775a"] as Tones,
+  darkIron: ["#22282e", "#3a434c", "#5f6a74"] as Tones,
+  steel: ["#7f8a90", "#c3ccd0", "#eef2f3"] as Tones,
+  walls: [
+    ["#c9b18c", "#f1dfba", "#fff3d8"],
+    ["#9a4a30", "#c96a45", "#e89067"],
+    ["#7a5634", "#a8784a", "#cf9d68"],
+  ] as readonly Tones[],
+  roofs: [
+    ["#8f2d22", "#cf4b34", "#f0775a"],
+    ["#1f6f6a", "#35a597", "#6fd2c2"],
+    ["#a8721a", "#e3a631", "#ffd26a"],
+  ] as readonly Tones[],
+  window: "#253645",
+  coals: ["#a8401a", "#e8762a", "#ffc864"] as Tones,
+  gold: ["#b07a12", "#f2c037", "#fff2a0"] as Tones,
+  dust: ["#c9a96a", "#e6cf9c", "#f7ecd2"] as Tones,
+  line: "#1d2328",
 } as const;
 
 /** Every cast shadow: one flat, hard-edged shape in this colour at this strength. */

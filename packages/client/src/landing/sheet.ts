@@ -18,7 +18,7 @@ import { bake } from "../citizen/atlas.ts";
 import { type Look, lookOf } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import { CROWD_15 } from "../citizen/sheet.ts";
-import { cityParts } from "./city.ts";
+import { cityParts, citySky } from "./city.ts";
 import { bakeAtlas, type Drawing } from "./draw.ts";
 import { MARKED, markerDrawing } from "./drops.ts";
 import { drawSprites } from "./gl.ts";
@@ -228,7 +228,7 @@ function crew(size: CitySize, biome: Biome): Figure[] {
       pose: "stand",
       facing: "SE",
       x: cx + 3.5,
-      y: cy + 2.5,
+      y: cy + 4.5,
       z: DECK_Z,
     },
     {
@@ -237,7 +237,7 @@ function crew(size: CitySize, biome: Biome): Figure[] {
       pose: "walk-l-passing",
       facing: "E",
       x: cx + 6.5,
-      y: cy + 4.5,
+      y: cy + 6.5,
       z: DECK_Z,
     },
     {
@@ -246,7 +246,7 @@ function crew(size: CitySize, biome: Biome): Figure[] {
       pose: "stand",
       facing: "SW",
       x: cx + width - 3.5,
-      y: cy + 1.5,
+      y: cy + 5,
       z: DECK_Z,
     },
     {
@@ -396,12 +396,13 @@ function cityShot(
 ): void {
   // The hull's north-west corner at (x, y) on the page.
   const v = { tile, ox: x, oy: y };
-  const Hd = CITIES[size].hull[1];
-  const items: { key: number; order: number; draw: () => void }[] = [];
-  for (const [n, part] of cityParts(size, tile, side).entries()) {
+  const [Wd, Hd] = CITIES[size].hull;
+  // The city first, whole, then everything standing by its sort key.
+  for (const part of [citySky(size, tile, 0), ...cityParts(size, tile, side)]) {
     const [sx, sy] = toScreen(v, part.x, part.y);
-    items.push({ key: sy, order: n, draw: () => p.piece(part.drawing, sx, sy) });
+    p.piece(part.drawing, sx, sy);
   }
+  const items: { key: number; order: number; draw: () => void }[] = [];
   for (const f of figures) {
     if (f.kind !== "citizen") {
       const [sx, sy] = toScreen(v, f.x, f.y);
@@ -414,27 +415,28 @@ function cityShot(
     }
     const z = f.z ?? 0;
     const [sx, sy] = toScreen(v, f.x, f.y, z);
-    const key = standKey(v, size, { x: 0, y: 0, height: Hd }, side, f.x, f.y, z);
+    const key = standKey(v, { x: 0, y: 0, width: Wd, height: Hd }, f.x, f.y, z);
     items.push({ key, order: 9, draw: () => p.citizen(f.look, f.pose, f.facing, px, sx, sy) });
   }
   items.sort((a, b) => a.key - b.key || a.order - b.order);
   for (const it of items) it.draw();
 }
 
+/** Citizens on the open deck, ashore round the city, and on the ramp if it is down. */
 function cityFigures(size: CitySize, side: Edge | null): Figure[] {
   const [Wd, Hd] = CITIES[size].hull;
   const out: Figure[] = [
-    { kind: "citizen", look: crowd(0), pose: "stand", facing: "SE", x: 2.5, y: 2.5, z: DECK_Z },
+    { kind: "citizen", look: crowd(0), pose: "stand", facing: "SE", x: 2.5, y: 4.5, z: DECK_Z },
     {
       kind: "citizen",
       look: crowd(1),
       pose: "walk-l-passing",
       facing: "E",
       x: 5.5,
-      y: 4.5,
+      y: 6.5,
       z: DECK_Z,
     },
-    { kind: "citizen", look: crowd(2), pose: "stand", facing: "S", x: 9.5, y: 1.5, z: DECK_Z },
+    { kind: "citizen", look: crowd(2), pose: "stand", facing: "S", x: 9.5, y: 5, z: DECK_Z },
     {
       kind: "citizen",
       look: crowd(3),
@@ -448,11 +450,10 @@ function cityFigures(size: CitySize, side: Edge | null): Figure[] {
     { kind: "citizen", look: crowd(5), pose: "stand", facing: "SE", x: -2.5, y: Hd + 1.5 },
     { kind: "monster", family: "hunter", pose: "stand", facing: "W", x: Wd + 5, y: Hd + 2.5 },
   ];
-  if (side) {
+  if (side && side !== "north") {
     const cx = (Wd >> 1) + 0.5;
     const cy = (Hd >> 1) + 0.5;
-    const ramp: Record<Edge, [number, number, Facing]> = {
-      north: [cx, -1, "N"],
+    const ramp: Record<"south" | "east" | "west", [number, number, Facing]> = {
       south: [cx, Hd + 1, "S"],
       east: [Wd + 1, cy, "E"],
       west: [-1, cy, "W"],
@@ -473,40 +474,37 @@ function cityFigures(size: CitySize, side: Edge | null): Figure[] {
 
 function cityPage(p: Page): void {
   p.title(
-    "City 1 (26 by 8, six legs, ramp south) and city 2 (30 by 8, eight legs, ramp east) at 30 px a tile, citizens at 40 px; city 1 at 16 px a tile below",
+    "City 1 (26 by 8, six legs, ramp south) at 26 px a tile and city 2 (30 by 8, eight legs, ramp east) at 18 px, citizens at 40 px; city 1 at 12 px a tile below",
   );
-  cityShot(p, 1, "south", 30, LANDING, 150, 210, cityFigures(1, "south"));
-  cityShot(p, 2, "east", 30, LANDING, 1050, 210, cityFigures(2, "east"));
-  const sides: (Edge | null)[] = [null, "north", "west", "east"];
+  cityShot(p, 1, "south", 26, LANDING, 160, 560, cityFigures(1, "south"));
+  cityShot(p, 2, "east", 18, LANDING, 1170, 520, cityFigures(2, "east"));
+  const sides: (Edge | null)[] = [null, "south", "west", "east"];
   sides.forEach((side, i) => {
     const x = 90 + i * 460;
-    p.text(side ? `ramp down, ${side}` : "ramp up", x - 40, 720, 15);
-    cityShot(p, 1, side, 16, LANDING, x, 830);
+    p.text(side ? `ramp down, ${side}` : "ramp up", x - 40, 770, 15);
+    cityShot(p, 1, side, 12, LANDING, x, 975);
   });
 }
 
 function cityDeckPage(p: Page): void {
   p.title(
-    "The city at deck scale: 50 px a tile with citizens at 65 px, city 1 with its ramp down to the west; the near legs' linkages on the bare chassis face under the cut",
+    "The city at deck scale: 40 px a tile with citizens at 65 px, city 1 with its ramp down to the west",
   );
-  cityShot(p, 1, "west", 50, DECK, 470, 330, cityFigures(1, "west"));
+  cityShot(p, 1, "west", 40, DECK, 470, 640, cityFigures(1, "west"));
 }
 
 function cityBeatsPage(p: Page): void {
   p.title(
-    "The smoke and the pennant, the only things that move while the city is parked: four drawings, one a tick, at 50 px a tile",
+    "The smoke and the flag, the only things that move while the city is parked: four drawings, one a tick, at 16 px a tile",
   );
+  const parts = cityParts(1, 16, null);
   for (let beat = 0; beat < 4; beat++) {
-    const parts = cityParts(1, 50, null, beat);
-    const lm = parts.find((q) => q.part === "landmarks");
-    const hull = parts.find((q) => q.part === "hull");
-    if (!lm || !hull) continue;
-    // Two by two; each drawing is anchored on the hull's ground line.
-    const x = 150 + (beat % 2) * 900;
-    const y = 400 + (beat >> 1) * 500;
-    p.text(`tick ${beat}`, x - 120, y - 330, 15);
-    p.piece(hull.drawing, x + 330, y);
-    p.piece(lm.drawing, x + 330, y);
+    // Two by two; each drawing is anchored on the hull's north-west corner on the ground.
+    const x = 250 + (beat % 2) * 900;
+    const y = 490 + (beat >> 1) * 500;
+    p.text(`tick ${beat}`, x - 200, y - 400, 15);
+    p.piece(citySky(1, 16, beat).drawing, x, y);
+    for (const part of parts) p.piece(part.drawing, x, y);
   }
 }
 

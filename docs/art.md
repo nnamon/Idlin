@@ -518,8 +518,14 @@ of value, and a thing changes plane when it wakes.
 ### Depth and cover
 
 - Things lower on the screen are in front. Everything that stands is sorted
-  by its ground anchor. The city is drawn in parts, each with its own
-  anchor, so figures sort among them.
+  by its ground anchor. The city is drawn whole, after the monsters and
+  places that stand north of the hull and before everything else, so
+  nothing of it is ever over a citizen. A figure aboard sorts with the
+  ground at the hull's near edge.
+- Until posts aboard (#842) keep citizens on the open deck, the live
+  landing draws the simulation's eight deck rows over the open deck south
+  of the houses, rows 3 to 8, and blends them back to the ground down an
+  east or west ramp.
 - **Nothing changes opacity, and nobody is redrawn as an outline** (decision
   0063). A citizen is drawn once, in full, where it stands.
 - **Nobody stands behind the city.** The ground north of the hull that the
@@ -2264,13 +2270,14 @@ Soft:
 
 ### What meets this today
 
-The live landing is drawn in the cabinet projection (#824) with a muted
-palette, no light direction and a small flat-decked city, which is what
-#834 was raised about. Nothing of sections 3 and 7 as they now read is live
-yet. In build order: #839 the palette, light and shadows, #840 the
-simulation's larger footprint and the lee, #841 the city redrawn, #842
-posts aboard, #843 lights from the sighting. The rest of this section
-records the engraved plate's sheets and is kept until they are replaced.
+The live landing is drawn in the cabinet projection (#824) in the day
+palette with its light and shadows (#839), on the simulation's larger
+footprint with the lee (#840). The parked city is the walking city of
+section 7 (#841): the plated hull with its cutaway rooms, the houses, the
+lantern tower, the engine house's three stacks and the crane on its far
+half, and the legs on hex pads. Its rooms hold no posts yet (#842) and its
+lamps are unlit (#843). The rest of this section records the engraved
+plate's sheets and is kept until they are replaced.
 
 The citizen was redrawn on #612 to section 5 as it now reads: 4.5 heads tall,
 its head, coat and weapon in three steps each, four families and four crests,

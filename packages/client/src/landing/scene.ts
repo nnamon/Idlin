@@ -1,8 +1,8 @@
 // A stretch of a real landing put together for the sheet: the baked ground,
-// the black if it has come, the places, the city's parts, the horde's bodies
-// and any citizens and monsters asked for, sorted by the screen height of
-// their ground anchors as the art brief on #753 orders them. Lying and
-// standing aside, this is the order the live landing will draw in.
+// the black if it has come, the city, then the places, the horde's bodies and
+// any citizens and monsters asked for, sorted by the screen height of their
+// ground anchors as the art brief on #753 orders them. Lying and standing
+// aside, this is the order the live landing draws in.
 
 import {
   type CitySize,
@@ -18,7 +18,7 @@ import type { Look } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import type { Family, Facing as MFacing, Pose as MPose } from "../lookdev/c-monster.ts";
 import { bodiesAt, heldAt, paintBlack } from "./black.ts";
-import { cityParts, DECK_Z, onRamp, rampAnchor } from "./city.ts";
+import { cityParts, citySky, DECK_Z } from "./city.ts";
 import { bakeDrawing, context2d } from "./draw.ts";
 import { bakeGround, type GroundPlan, PAD, planGround, standOn } from "./ground.ts";
 import { bakeMonster } from "./page.ts";
@@ -133,13 +133,14 @@ export function shoot(s: Shot): HTMLCanvasElement {
     const [x, y] = at(p.x, p.y);
     items.push({ key: y, order: 0, draw: put(b.canvas, b.ax, b.ay, x, y) });
   }
+  // The city, whole, under everything that stands: no figure is ever behind it.
   if (!s.noCity) {
     const cx = landing.city.x;
     const cy = landing.city.y;
-    for (const [n, part] of cityParts(s.size, v.tile, s.ramp ?? null).entries()) {
+    for (const part of [citySky(s.size, v.tile, 0), ...cityParts(s.size, v.tile, s.ramp ?? null)]) {
       const b = bakeDrawing(part.drawing);
       const [x, y] = at(cx + part.x, cy + part.y);
-      items.push({ key: y, order: n, draw: put(b.canvas, b.ax, b.ay, x, y) });
+      put(b.canvas, b.ax, b.ay, x, y)(g);
     }
   }
   if (held && s.tick !== undefined) {
@@ -156,7 +157,7 @@ export function shoot(s: Shot): HTMLCanvasElement {
       const z = f.z ?? 0;
       const [x, y] = at(f.x, f.y, z);
       items.push({
-        key: standKey(v, s.size, landing.city, s.ramp ?? null, f.x, f.y, z),
+        key: standKey(v, landing.city, f.x, f.y, z),
         order: 10,
         draw: put(b.canvas, b.ax, b.ay, x, y),
       });
@@ -172,27 +173,22 @@ export function shoot(s: Shot): HTMLCanvasElement {
 }
 
 /**
- * The sort key of a citizen standing at (x, y) tiles, raised `z` tiles. On the ground it is
- * the screen height of their feet. Raised onto the deck, they sort after the hull and before
- * the near legs. On the ramp's run they also sort after the ramp, further down the run
- * later, so the ramp is drawn behind them; east and west ramps already sort before the deck.
+ * The sort key of a citizen standing at (x, y) tiles, raised `z` tiles. On the ground, the ramp
+ * included, it is the screen height of their feet. On the deck it is the screen height of the
+ * hull's near edge under them, a little later the further south they stand, so everyone aboard
+ * sorts with the ground just south of the hull. The city itself is drawn before every figure.
  */
 export function standKey(
   v: View,
-  size: CitySize,
-  city: { readonly x: number; readonly y: number; readonly height: number },
-  side: Edge | null,
+  city: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
   x: number,
   y: number,
   z: number,
 ): number {
-  if (z <= 0) return toScreen(v, x, y)[1];
-  let ground = toScreen(v, x, city.y + city.height)[1];
-  if (side && side !== "north" && onRamp(size, side, x - city.x, y - city.y)) {
-    const [rx, ry] = rampAnchor(size, side);
-    ground = Math.max(ground, toScreen(v, city.x + rx, city.y + ry)[1]);
-  }
-  return ground + 0.01 + y * 0.001;
+  const aboard =
+    z > 0 && x >= city.x && x <= city.x + city.width && y >= city.y && y <= city.y + city.height;
+  if (!aboard) return toScreen(v, x, y)[1];
+  return toScreen(v, x, city.y + city.height)[1] + 0.01 + (y - city.y) * 0.001;
 }
 
 /** A view that puts tile (x, y) at screen (sx, sy). */

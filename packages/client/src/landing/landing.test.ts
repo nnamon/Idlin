@@ -10,7 +10,6 @@ import {
   landingGround,
   MARCH,
   MARCH_TICKS,
-  RAMP_WIDTH,
   SIGHTING,
   SIZE_CLASSES,
   SIZES,
@@ -29,7 +28,7 @@ import {
   LANES,
   PACE,
 } from "./black.ts";
-import { CITY_PARTS, cityParts, DECK_Z, legsOf } from "./city.ts";
+import { CITY_PARTS, cityDust, cityParts, citySky, DECK_Z } from "./city.ts";
 import { coloursOf, type Drawing, packDrawings } from "./draw.ts";
 import { MARKED, MARKER_TALL, markerDrawing, PLATE as UNIQUE_PLATE } from "./drops.ts";
 import {
@@ -108,9 +107,13 @@ function everyDrawing(): Drawing[] {
     for (const kind of MARKED)
       out.push(markerDrawing(kind, px, kind === "unique" ? "Last Call" : ""));
   }
-  for (const size of [1, 2] as const)
+  for (const size of [1, 2] as const) {
     for (const side of [null, ...SIDES])
       for (const p of cityParts(size, 30, side)) out.push(p.drawing);
+    for (let beat = 0; beat < 4; beat++) out.push(citySky(size, 30, beat).drawing);
+    for (const stage of [0, 1, 2] as const)
+      for (const p of cityDust(size, 30, stage)) out.push(p.drawing);
+  }
   return out;
 }
 
@@ -498,14 +501,17 @@ describe("the landing set", () => {
       expect(CITIES[size].hull).toBeDefined();
       for (const side of [null, ...SIDES]) {
         const parts = cityParts(size, 30, side);
-        for (const p of parts) expect(CITY_PARTS).toContain(p.part);
-        for (const want of ["hull", "near-legs", "far-legs", "landmarks"] as const) {
+        // In the order they are drawn.
+        const order = parts.map((p) => CITY_PARTS.indexOf(p.part));
+        expect(order, `${size} ${side}`).toEqual([...order].sort((a, b) => a - b));
+        for (const want of ["ground", "hull", "top", "near-legs", "far-legs"] as const) {
           const p = parts.find((q) => q.part === want);
           expect(p?.drawing.ops.length, `${size} ${side} ${want}`).toBeGreaterThan(0);
         }
-        const ramp = parts.filter((q) => q.part === "ramp" || q.part === "ramp-far");
-        if (side) expect(ramp.length, `${size} ${side}`).toBe(1);
-        else expect(ramp.length, `${size} up`).toBe(0);
+        // The sim never lowers the ramp north, so nothing draws one there.
+        const ramp = parts.filter((q) => q.part === "ramp");
+        if (side && side !== "north") expect(ramp.length, `${size} ${side}`).toBe(1);
+        else expect(ramp.length, `${size} ${side}`).toBe(0);
       }
     }
     // City 2 stands on eight legs to city 1's six, so its legs take more drawing.
@@ -516,44 +522,31 @@ describe("the landing set", () => {
     expect(legs(2)).toBeGreaterThan(legs(1));
   });
 
-  it("draws a citizen on a south ramp over the ramp, and brings the ramp down between legs", () => {
+  it("sorts a citizen aboard with the ground at the hull's near edge, and one on a ramp by their feet", () => {
     const v = { tile: 30, ox: 0, oy: 0 };
     for (const size of [1, 2] as const) {
       const [W, H] = CITIES[size].hull;
-      const city = { x: 20, y: 20, height: H };
-      const mid = (W >> 1) + 0.5;
-      const keyOf = (side: Edge, part: string): number => {
-        const p = cityParts(size, 30, side).find((q) => q.part === part);
-        if (!p) throw new Error(`no ${part} with the ramp ${side}`);
-        return toScreen(v, city.x + p.x, city.y + p.y)[1];
-      };
-      // Down the south ramp's run, each citizen sorts after the ramp, in order down it,
-      // and before the near legs.
-      const run = [0.2, 0.5, 1, 1.5, 1.9].map((d) =>
-        standKey(v, size, city, "south", city.x + mid, city.y + H + d, DECK_Z * (1 - d / 2)),
-      );
+      const city = { x: 20, y: 20, width: W, height: H };
+      const mid = city.x + (W >> 1) + 0.5;
+      const edge = toScreen(v, mid, city.y + H)[1];
+      // Aboard, further south sorts later, and all of the deck sorts just after the near edge's
+      // ground and before the ground a step south of it.
+      const deck = [3.2, 5, 7.9].map((y) => standKey(v, city, mid, city.y + y, DECK_Z));
+      for (const [i, k] of deck.entries()) {
+        expect(k, `${size} row ${i}`).toBeGreaterThan(edge);
+        expect(k, `${size} row ${i}`).toBeLessThan(toScreen(v, mid, city.y + H + 0.1)[1]);
+        if (i > 0) expect(k).toBeGreaterThan(deck[i - 1] as number);
+      }
+      // Down the south ramp's run, by their feet, in order down it.
+      const steps = [0.2, 1, 1.9];
+      const run = steps.map((d) => standKey(v, city, mid, city.y + H + d, DECK_Z * (1 - d / 2)));
       for (const [i, k] of run.entries()) {
-        expect(k, `${size} at ${i}`).toBeGreaterThan(keyOf("south", "ramp"));
-        expect(k, `${size} at ${i}`).toBeLessThan(keyOf("south", "near-legs"));
+        expect(k).toBeCloseTo(toScreen(v, mid, city.y + H + (steps[i] as number))[1]);
         if (i > 0) expect(k).toBeGreaterThan(run[i - 1] as number);
       }
-      // Off the run, a citizen on the deck still sorts before the south ramp.
-      const deck = standKey(v, size, city, "south", city.x + mid, city.y + H - 1, DECK_Z);
-      expect(deck).toBeLessThan(keyOf("south", "ramp"));
-      // East and west ramps lie behind the deck's near edge, so a citizen on them sorts with the deck.
-      for (const side of ["east", "west"] as const) {
-        const x = side === "east" ? city.x + W + 1 : city.x - 1;
-        const k = standKey(v, size, city, side, x, city.y + H / 2, DECK_Z / 2);
-        expect(k, `${size} ${side}`).toBeGreaterThan(keyOf(side, "ramp"));
-        expect(k, `${size} ${side}`).toBeCloseTo(
-          toScreen(v, 0, city.y + H)[1] + 0.01 + (city.y + H / 2) * 0.001,
-        );
-      }
-      // No near leg's hip, knee or foot stands in the south ramp's run.
-      const half = RAMP_WIDTH / 2 + 0.3;
-      for (const l of legsOf(size).filter((q) => q.near))
-        for (const x of [l.hip[0], (2 * l.foot[0] + l.hip[0]) / 3, l.foot[0]])
-          expect(Math.abs(x - mid), `${size} leg at ${x}`).toBeGreaterThan(half);
+      // On an east ramp, beside the hull, by their feet too.
+      const east = standKey(v, city, city.x + W + 1, city.y + H / 2, DECK_Z / 2);
+      expect(east).toBeCloseTo(toScreen(v, city.x + W + 1, city.y + H / 2)[1]);
     }
   });
 
