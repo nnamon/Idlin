@@ -1661,7 +1661,12 @@ A citizen on the ramp is aboard. The winch answers nobody from the break.
 Anything on the ground is anyone's, but for the exceptions in 3.3.
 
 **Lift-off** is 300 ticks after the break. The ramp goes up, and everyone
-outside is hauled aboard and stripped (section 8).
+outside is hauled aboard and stripped (section 8). A citizen on the ramp
+walks on to a berth, and the ramp stays down under it until it is off. The
+monsters still on the landing fall back at their own step to the nearest of
+the gaps the horde came in by, and leave the world there. They strike
+nobody on the way and count for no kill or drop. One with no way to a gap
+stands where it is until the next legs-plant, when it is gone.
 
 ## 2. The beats
 

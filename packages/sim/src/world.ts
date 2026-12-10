@@ -13,6 +13,7 @@ import {
   hashAtlas,
   joined,
   linked,
+  pointOf,
   terrainOf,
   tileAt,
   walkable,
@@ -31,6 +32,7 @@ import {
   wayToRoom,
 } from "./brain.ts";
 import {
+  afterLift,
   type BEATS,
   type BeatSpan,
   beatOf,
@@ -51,7 +53,15 @@ import {
   siegeAt,
   standInPool,
 } from "./cycle.ts";
-import { BERTHS, deckGround, landingAhead, landingFor, landingGround, PER_TILE } from "./deck.ts";
+import {
+  BERTHS,
+  boardingGround,
+  deckGround,
+  landingAhead,
+  landingFor,
+  landingGround,
+  PER_TILE,
+} from "./deck.ts";
 import {
   AID_GRACE,
   AID_TICKS,
@@ -208,6 +218,7 @@ import {
   runRaid,
 } from "./raid.ts";
 import { cannotBoard, type RampPhase, rampBlocker, rampFoot, rampPhase } from "./ramp.ts";
+import { type Retreating, readRetreat, retreatFrom, retreatInts, runRetreat } from "./retreat.ts";
 import { createRng, type Rng } from "./rng.ts";
 import {
   gainXp,
@@ -693,6 +704,8 @@ export interface World {
   loot: Rng;
   /** The horde's lost list (haul.ts): the best rares and uniques lost at lift-off, best first. */
   lost: Lost[];
+  /** The monsters falling back from the landing the city lifted off (retreat.ts), in id order; absent while there are none. */
+  retreat?: Retreating[];
 }
 
 export type Input =
@@ -813,11 +826,14 @@ function newWorld(
   };
 }
 
-/** The ground a city stands on at `tick`: its deck, or its landing with the ramp up or down. */
+/**
+ * The ground a city stands on at `tick`: its landing with the ramp up or
+ * down, its deck with the last landing's ramp while citizens still walk off
+ * it after lift-off, or its deck.
+ */
 export function groundOf(cycle: Cycle, tick: number): Atlas {
-  return landed(cycle, tick)
-    ? landingGround(cycle.city, cycle.landing, rampDown(cycle, tick))
-    : deckGround(cycle.city);
+  if (landed(cycle, tick)) return landingGround(cycle.city, cycle.landing, rampDown(cycle, tick));
+  return cycle.boarding ? boardingGround(cycle.city, cycle.boarding) : deckGround(cycle.city);
 }
 
 /** The beat a city is in, with the ticks it runs from and to; null for a world on one map. */
@@ -1275,14 +1291,10 @@ export type WorldEvent =
       readonly beat: (typeof BEATS)[number];
     }
   | {
-      /**
-       * A citizen outside at lift-off was hauled aboard. `stripped` is false
-       * for one that was on the ramp, which counts as aboard.
-       */
+      /** A citizen outside at lift-off was hauled aboard and stripped. One on the ramp walks aboard. */
       readonly type: "winch";
       readonly tick: number;
       readonly actor: number;
-      readonly stripped: boolean;
     }
   | {
       readonly type: "revive";
@@ -1352,6 +1364,7 @@ export function step(world: World, inputs: readonly Input[] = []): WorldEvent[] 
   }
   world.tick++;
   runCycle(world, events, emptyPool);
+  runRetreat(world);
   runFront(world);
   runPlate(world, events);
   regrowNodes(world, events);
@@ -2273,6 +2286,15 @@ export function homeOf(world: World): Point {
  * newcomer does not take the room it is headed for. `self` is not counted.
  */
 function berthNear(world: World, from: Point, self?: Actor): Point | null {
+  const way = berthWay(world, from, self);
+  return way === null ? null : (way[way.length - 1] ?? { x: from.x, y: from.y });
+}
+
+/**
+ * The walk from `from` to the tile `berthNear` gives, without `from` itself:
+ * [] when `from` is that tile, null when there is none.
+ */
+function berthWay(world: World, from: Point, self?: Actor): Point[] | null {
   const { atlas } = world;
   if (!aboard(atlas, from.x, from.y)) return null;
   const count = new Map<number, number>();
@@ -2283,19 +2305,23 @@ function berthNear(world: World, from: Point, self?: Actor): Point | null {
     count.set(tile, (count.get(tile) ?? 0) + (other.kind === ADVENTURER ? 1 : PER_TILE));
   }
   const start = tileAt(atlas, from.x, from.y);
-  const seen = new Set<number>([start]);
-  const queue: Point[] = [from];
+  const cameFrom = new Map<number, number>([[start, -1]]);
+  const queue: Point[] = [{ x: from.x, y: from.y }];
   for (let head = 0; head < queue.length; head++) {
     const at = queue[head] as Point;
     const tile = tileAt(atlas, at.x, at.y);
     const deck = terrainOf(atlas, at.x, at.y) !== "ramp";
-    if (deck && (count.get(tile) ?? 0) < PER_TILE) return at;
+    if (deck && (count.get(tile) ?? 0) < PER_TILE) {
+      const way: Point[] = [];
+      for (let t = tile; t !== start; t = cameFrom.get(t) as number) way.push(pointOf(atlas, t));
+      return way.reverse();
+    }
     for (const [dx, dy] of NEIGHBOURS) {
       const x = at.x + dx;
       const y = at.y + dy;
       const next = tileAt(atlas, x, y);
-      if (seen.has(next) || !linked(atlas, at.x, at.y, x, y) || !aboard(atlas, x, y)) continue;
-      seen.add(next);
+      if (cameFrom.has(next) || !linked(atlas, at.x, at.y, x, y) || !aboard(atlas, x, y)) continue;
+      cameFrom.set(next, tile);
       queue.push({ x, y });
     }
   }
@@ -2369,6 +2395,20 @@ function runCycle(world: World, events: WorldEvent[], emptyPool: boolean): void 
   }
   const before = beatOf(cycle, tick - 1).beat;
   if (tick === cycle.start + LEGS_PLANT) {
+    // What the last lift-off left is far behind by now. Nothing keeps a
+    // citizen on the old ramp this long, but one that is still there is
+    // put aboard before its tiles are gone.
+    delete world.retreat;
+    if (cycle.boarding) {
+      for (const actor of world.actors)
+        if (terrainOf(world.atlas, actor.x, actor.y) === "ramp") {
+          setPath(world, actor, []);
+          actor.moveTicksLeft = 0;
+          const berth = berthNear(world, actor, actor) ?? homeOf(world);
+          putAt(world, actor, berth.x, berth.y);
+        }
+      delete cycle.boarding;
+    }
     cycle.landing = forCrew(world, cycle);
     setGround(world);
     layLanding(world, events);
@@ -2421,6 +2461,7 @@ function runCycle(world: World, events: WorldEvent[], emptyPool: boolean): void 
   )
     redirectAtRamp(world);
   if (cycle.broke > 0 && tick === liftAt(cycle)) liftOff(world, events);
+  board(world);
   if (cycle.broke > 0 && tick >= liftAt(cycle) && tick === nextStart(cycle)) {
     cycle.start = tick;
     cycle.count = Math.min(0x7fffffff, cycle.count + 1);
@@ -2502,17 +2543,23 @@ function setGround(world: World): void {
 }
 
 /**
- * Lift-off: the ramp goes up and the city takes to the road. Every monster,
- * blow in wind-up and arrow is left behind, every flag comes down, and every
- * citizen stops what it was doing. Citizens on the ramp have boarded.
- * Those still on the ground are hauled aboard and stripped.
+ * Lift-off: the ramp goes up and the city takes to the road. Every monster
+ * falls back from the city (retreat.ts), every blow in wind-up and arrow is
+ * dropped, every flag comes down, and every citizen stops what it was doing.
+ * Citizens on the ramp have boarded, and walk on to a berth with room while
+ * the ramp waits for them (`board`). A citizen walking on the deck finishes
+ * its step, and walks on to a berth with room if two already stand where it
+ * stops. Those still on the ground are hauled aboard and stripped.
  */
 function liftOff(world: World, events: WorldEvent[]): void {
   const { atlas } = world;
-  if (world.cycle) world.cycle.lastLift = world.tick;
-  const outside: { actor: Actor; ramp: boolean }[] = [];
+  const cycle = world.cycle as Cycle;
+  cycle.lastLift = world.tick;
+  const outside: Actor[] = [];
+  const onRamp: Actor[] = [];
   const walking: Actor[] = [];
-  world.actors = world.actors.filter((actor) => actor.kind === ADVENTURER);
+  const retreat = retreatFrom(world, landingFor(cycle.city, cycle.landing));
+  if (retreat.length > 0) world.retreat = retreat;
   world.raid = null;
   world.marks = [];
   world.arrows = [];
@@ -2520,58 +2567,91 @@ function liftOff(world: World, events: WorldEvent[]): void {
   world.drops = [];
   clearSpots(world);
   for (const actor of world.actors) {
-    if (actor.path.length > 0 || actor.moveTicksLeft > 0) walking.push(actor);
+    const terrain = terrainOf(atlas, actor.x, actor.y);
+    const aboardNow = terrain === "deck" || terrain === "hatch" || terrain === "ramp";
+    if (aboardNow && (actor.path.length > 0 || actor.moveTicksLeft > 0)) walking.push(actor);
     setPath(world, actor, []);
-    actor.moveTicksLeft = 0;
-    putAt(world, actor, actor.x, actor.y);
+    // A step from the ground ends at once, onto the ramp or the ground it was
+    // going to: the deck's ground has no tile of the landing's to step from.
+    if (!aboardNow || !aboard(atlas, actor.fromX, actor.fromY)) {
+      actor.moveTicksLeft = 0;
+      putAt(world, actor, actor.x, actor.y);
+    }
     actor.blocked = 0;
     actor.windup = 0;
     actor.knockX = 0;
     actor.knockY = 0;
     delete actor.aid;
     Object.assign(actor, { flag: FLAG_NONE, flagX: 0, flagY: 0, flagOn: 0, flagAt: 0, heed: 0 });
-    const terrain = terrainOf(atlas, actor.x, actor.y);
     // The last tick's step may have reached the ramp before the bag update.
     bankHaul(world, actor, events);
-    if (terrain !== "deck" && terrain !== "hatch")
-      outside.push({ actor, ramp: terrain === "ramp" });
+    // One down aboard, on the ramp most likely, gets up as one aided would:
+    // nobody is down off a landing.
+    if (aboardNow && actor.down) getUp(world, actor);
+    if (terrain === "ramp") onRamp.push(actor);
+    else if (!aboardNow) outside.push(actor);
   }
   world.plate = null;
+  // The ramp stays under the citizens on it, or stepping off it, until they
+  // are off it.
+  const steppingOff = walking.some(
+    (a) => a.moveTicksLeft > 0 && terrainOf(atlas, a.fromX, a.fromY) === "ramp",
+  );
+  if (onRamp.length > 0 || steppingOff)
+    cycle.boarding = landingFor(cycle.city, cycle.landing).rampSide;
   setGround(world);
-  // A citizen stopped mid-walk on the deck may be on a tile two already stand
-  // on. Move it to the nearest free berth; a citizen standing still stays put.
-  for (const actor of walking) {
-    if (!aboard(world.atlas, actor.x, actor.y)) continue;
-    const berth = berthNear(world, actor, actor);
-    if (berth && (berth.x !== actor.x || berth.y !== actor.y))
-      putAt(world, actor, berth.x, berth.y);
+  // A citizen walking aboard may stop on a tile two already stand on; it
+  // walks on to the nearest berth with room. One standing still stays put.
+  for (const actor of new Set([...walking, ...onRamp])) {
+    const way = berthWay(world, actor, actor);
+    if (way && way.length > 0) setPath(world, actor, way);
   }
   const hold = homeOf(world);
-  for (const { actor, ramp } of outside) {
+  for (const actor of outside) {
     // Somewhere to stand, the hold itself if the deck is full: tiles hold two
     // citizens and the city berths no more than it has room for.
     const berth = berthNear(world, hold, actor) ?? hold;
-    if (!ramp) {
-      actor.winch = winchFrom(world, actor, lossOf(actor));
-      strip(world, actor);
-      if (world.tick - actor.heard >= AWAY_TICKS) actor.strippedAt = world.tick;
-      if (actor.down) getUp(world, actor);
-      actor.wait = 1;
-      actor.rule = -1;
-      actor.fault = 0;
-      actor.recover = 0;
-      actor.status = noStatus();
-      actor.flask = FLASK_DRINKS;
-      actor.kills = 0;
-    }
+    actor.winch = winchFrom(world, actor, lossOf(actor));
+    strip(world, actor);
+    if (world.tick - actor.heard >= AWAY_TICKS) actor.strippedAt = world.tick;
+    if (actor.down) getUp(world, actor);
+    actor.wait = 1;
+    actor.rule = -1;
+    actor.fault = 0;
+    actor.recover = 0;
+    actor.status = noStatus();
+    actor.flask = FLASK_DRINKS;
+    actor.kills = 0;
     putAt(world, actor, berth.x, berth.y);
-    events.push({ type: "winch", tick: world.tick, actor: actor.id, stripped: !ramp });
+    events.push({ type: "winch", tick: world.tick, actor: actor.id });
   }
   for (const actor of world.actors) {
     actor.paid = 0;
     actor.work = null;
     actor.worked = [];
   }
+}
+
+/**
+ * The ramp after lift-off, while citizens are on it (`Cycle.boarding`): one
+ * standing on it with no walk is given the walk to the nearest berth with
+ * room, and on the first tick nobody stands on it or is stepping off it the
+ * ground is the deck alone again.
+ */
+function board(world: World): void {
+  const cycle = world.cycle as Cycle;
+  if (!cycle.boarding) return;
+  const { atlas } = world;
+  const ramp = (x: number, y: number): boolean => terrainOf(atlas, x, y) === "ramp";
+  let anyone = false;
+  for (const actor of world.actors) {
+    const on = ramp(actor.x, actor.y);
+    if (on || (actor.moveTicksLeft > 0 && ramp(actor.fromX, actor.fromY))) anyone = true;
+    if (on && actor.path.length === 0) setPath(world, actor, berthWay(world, actor, actor) ?? []);
+  }
+  if (anyone) return;
+  delete cycle.boarding;
+  setGround(world);
 }
 
 function addActor(
@@ -3199,7 +3279,13 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
     if (!asked || actor.kind !== ADVENTURER || blackClock(world) === null || rampPhase(world) > 0)
       return;
   }
-  if (terrainOf(world.atlas, asked.x, asked.y) === "ramp" && cannotBoard(world, actor)) {
+  // After lift-off nobody steps from the deck onto the ramp still waiting for those on it.
+  const boarding =
+    world.cycle?.boarding !== undefined && terrainOf(world.atlas, actor.x, actor.y) !== "ramp";
+  if (
+    terrainOf(world.atlas, asked.x, asked.y) === "ramp" &&
+    (boarding || cannotBoard(world, actor))
+  ) {
     setPath(world, actor, []);
     actor.stalled = Math.max(1, actor.stalled);
     think(world, actor, events);
@@ -3567,6 +3653,8 @@ export function hashStateAs(world: World, prints: Prints): string {
     ...(world.plate ? [1, ...plateInts(world.plate)] : [0]),
     ...dropsInts(world),
     ...lostInts(world),
+    // Nothing while no monster is falling back, which leaves an older save's hash intact.
+    ...retreatInts(world),
     // An empty hold leaves the hash of an older save intact.
     ...(world.holdSalvage === 0 ? [] : [-1, world.holdSalvage]),
     ...(world.raid ? raidInts(world.raid) : []),
@@ -3597,6 +3685,13 @@ export function hashStateAs(world: World, prints: Prints): string {
  * (landing.ts). A city saved by 22 to 27 is refused; a world of one map from
  * those versions is read as before.
  * Snapshots before 13 are of the camp world, and are refused.
+ *
+ * Some fields are saved and hashed only while they are set, so a save
+ * without them reads back and hashes as before and the version stays: the
+ * monsters falling back after a lift-off (`retreat`) and the ramp citizens
+ * are still walking off (`Cycle.boarding`). An older build refuses a save
+ * that has either, by its stored hash for `retreat` and its map's hash for
+ * `boarding`.
  */
 export const SNAPSHOT_VERSION = 28;
 
@@ -4332,6 +4427,7 @@ export function readState(
     nextDrop: rawNextDrop,
     loot: rawLoot,
     lost: rawLost,
+    retreat: rawRetreat,
   } = raw as Record<string, unknown>;
   if (typeof tick !== "number" || !Number.isSafeInteger(tick) || tick < 0) return null;
   let cycle: Cycle | null = null;
@@ -4677,6 +4773,14 @@ export function readState(
   const lost = readLost(rawLost, citizens);
   if (!lost) return null;
   world.lost = lost;
+  // Monsters fall back from a lift-off to the next legs-plant, and none is an actor too.
+  if (rawRetreat !== undefined) {
+    const retreat =
+      cycle && afterLift(cycle, tick) ? readRetreat(rawRetreat, nextActorId, kinds) : null;
+    const ids = new Set(world.actors.map((a) => a.id));
+    if (!retreat || retreat.some((m) => ids.has(m.id))) return null;
+    world.retreat = retreat;
+  }
   if (plate && !plateFits(plate, world.actors)) return null;
   if (rawRaid !== null) {
     world.raid = readRaid(rawRaid, world);

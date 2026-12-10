@@ -847,7 +847,7 @@ export function packTargets(
     for (const e of events) {
       if (e.type === "down" && e.kind === ADVENTURER) r.downs++;
       if (e.type === "down" && e.kind !== ADVENTURER && watching.has(e.pack)) r.idleKills++;
-      if (e.type === "winch" && e.stripped) r.stripped++;
+      if (e.type === "winch") r.stripped++;
     }
     for (const a of world.actors) {
       if (a.kind !== ADVENTURER) continue;

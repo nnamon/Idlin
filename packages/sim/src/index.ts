@@ -54,6 +54,7 @@ export {
 } from "./cycle.ts";
 export {
   BERTHS,
+  boardingGround,
   type City,
   cityOf,
   DUTIES,
@@ -261,6 +262,7 @@ export {
   RAID_CAPTAIN_TICKS,
   raidCrossings,
 } from "./raid.ts";
+export { type Retreating, retreatStep } from "./retreat.ts";
 export { chance, createRng, nextInt, nextU32, type Rng } from "./rng.ts";
 export {
   gainXp,

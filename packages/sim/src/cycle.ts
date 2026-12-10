@@ -10,6 +10,8 @@ import {
   type Biome,
   CITY_SIZES,
   type CitySize,
+  EDGES,
+  type Edge,
   type LandingInput,
   MAX_EXTRA,
   MAX_LEVEL,
@@ -92,6 +94,12 @@ export interface Cycle {
   /** Set if the winch cannot answer downs on this landing. */
   noWinch?: true;
   /**
+   * The side the last landing's ramp came down on, from lift-off while any
+   * citizen is still on that ramp or stepping off it (world.ts, `liftOff`).
+   * The city's ground keeps the ramp until then (`boardingGround`).
+   */
+  boarding?: Edge;
+  /**
    * Set only by tests, which need a break by input later than the stand-in's
    * own: the stand-in then breaks HELD_SIEGE into the siege, every cycle.
    * Absent otherwise, and then neither saved nor hashed.
@@ -166,6 +174,15 @@ export const rampDown = (cycle: Cycle, tick: number): boolean =>
   tick >= cycle.start + RAMP_DOWN && tick < liftAt(cycle);
 
 /**
+ * Whether `tick` is from a lift-off up to the next legs-plant: in this
+ * cycle after its lift-off, or before its own legs-plant in a cycle that
+ * began at or after one. What a lift-off leaves (the ramp still boarding,
+ * the horde falling back) can only be on the world then.
+ */
+export const afterLift = (cycle: Cycle, tick: number): boolean =>
+  cycle.broke > 0 ? tick >= liftAt(cycle) : cycle.count > 1 && tick < cycle.start + LEGS_PLANT;
+
+/**
  * The landing a cycle sets down on, drawn at its 0:00: a seed, a size class
  * and a biome, at level 1. The navigator (piece 25) chooses landings later;
  * until then they are drawn evenly, all three classes for both cities: a
@@ -198,7 +215,7 @@ export const firstCycle = (city: CitySize, rng: Rng): Cycle => ({
  */
 export function readCycle(raw: unknown, tick: number): Cycle | null {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return null;
-  const { city, start, count, landing, broke, held, rampDeparture, noWinch, lastLift } =
+  const { city, start, count, landing, broke, held, rampDeparture, noWinch, lastLift, boarding } =
     raw as Record<string, unknown>;
   if (!CITY_SIZES.includes(city as CitySize)) return null;
   if (held !== undefined && held !== true) return null;
@@ -230,6 +247,10 @@ export function readCycle(raw: unknown, tick: number): Cycle | null {
   }
   if (noWinch !== undefined && noWinch !== true) return null;
   if (noWinch) cycle.noWinch = true;
+  if (boarding !== undefined) {
+    if (!EDGES.includes(boarding as Edge) || !afterLift(cycle, tick)) return null;
+    cycle.boarding = boarding as Edge;
+  }
   if (rampDeparture !== undefined) {
     if (
       !isInt32(rampDeparture) ||
@@ -285,6 +306,7 @@ export const cycleInts = (cycle: Cycle): number[] => [
   ...(cycle.rampDeparture === undefined ? [] : [-3, cycle.rampDeparture]),
   ...(cycle.noWinch ? [-4] : []),
   ...(cycle.lastLift === undefined ? [] : [-5, ...halves(cycle.lastLift)]),
+  ...(cycle.boarding === undefined ? [] : [-6, EDGES.indexOf(cycle.boarding)]),
 ];
 
 /** Both 32-bit halves of a whole number that may outgrow 32 bits. */

@@ -230,7 +230,6 @@ describe("downs and the winch", () => {
       type: "winch",
       tick: liftAt(cycle),
       actor: after.id,
-      stripped: true,
     });
   });
 
@@ -347,7 +346,7 @@ describe("downs and the winch", () => {
     const events = step(world);
     expect(standing.hp).toBe(life);
     for (const actor of [standing, fallen, line]) {
-      expect(events).toContainEqual({ type: "winch", tick: lift, actor: actor.id, stripped: true });
+      expect(events).toContainEqual({ type: "winch", tick: lift, actor: actor.id });
       expect(aboard(world.atlas, actor.x, actor.y)).toBe(true);
       expect(actor.equipped.weapon).toEqual(spare);
       expect(actor.haul).toEqual([]);

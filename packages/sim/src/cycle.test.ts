@@ -30,6 +30,7 @@ import {
 } from "./cycle.ts";
 import {
   BERTHS,
+  boardingGround,
   cityOf,
   deckGround,
   deckMap,
@@ -1034,7 +1035,7 @@ describe("the walk home at the default margin", () => {
     while (lifted < 0 || world.tick < lifted + 2) {
       if (lifted < 0 && cycleOf(world).count > 1) lifted = world.tick;
       for (const e of step(world)) {
-        if (e.type === "winch") winched.push(e.stripped);
+        if (e.type === "winch") winched.push(true);
         if (e.type === "down" && e.actor === me.id && walled >= 0) downs++;
         if (e.type !== "decide" || e.actor !== me.id) continue;
         if (cut.includes(e.rule)) cuts++;
@@ -1356,7 +1357,11 @@ describe("the break and lift-off", () => {
     expect(world.actors.every((x) => x.kind === ADVENTURER)).toBe(true);
     expect(world.marks).toEqual([]);
     expect(world.arrows).toEqual([]);
-    expect(world.atlas).toBe(deckGround(1));
+    // The ramp stays under the citizen on it, who walks aboard.
+    expect(world.atlas).toBe(boardingGround(1, landing.rampSide));
+    // On the lift-off tick it takes its first step off the ramp.
+    expect(terrainOf(world.atlas, onRamp.fromX, onRamp.fromY)).toBe("ramp");
+    expect(onRamp.moveTicksLeft).toBeGreaterThan(0);
     for (const x of world.actors) {
       expect(aboard(world.atlas, x.x, x.y)).toBe(true);
       expect(x.flag).toBe(0);
@@ -1364,12 +1369,12 @@ describe("the break and lift-off", () => {
       for (const p of x.path) expect(aboard(world.atlas, p.x, p.y)).toBe(true);
     }
     const winched = events.filter((e) => e.type === "winch" && e.tick === 6900);
-    expect(winched).toEqual([
-      { type: "winch", tick: 6900, actor: out.id, stripped: true },
-      { type: "winch", tick: 6900, actor: onRamp.id, stripped: false },
-    ]);
+    expect(winched).toEqual([{ type: "winch", tick: 6900, actor: out.id }]);
     // Snapshot and resume with the lift-off lines out.
     expect(hashWorld(restore(snapshot(world), null, CONTENT, BEASTS.kinds))).toBe(hashWorld(world));
+    runTo(world, 6930);
+    expect(world.atlas).toBe(deckGround(1));
+    expect(terrainOf(world.atlas, onRamp.x, onRamp.y)).toBe("deck");
   });
 });
 

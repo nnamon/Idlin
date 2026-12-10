@@ -639,9 +639,7 @@ describe("lift-off (section 8)", () => {
       stack(carrier.id, "reroll", 2),
     ];
     const events = steps(world, 40);
-    expect(events.some((e) => e.type === "winch" && e.actor === carrier.id && e.stripped)).toBe(
-      true,
-    );
+    expect(events.some((e) => e.type === "winch" && e.actor === carrier.id)).toBe(true);
     expect(carrier.haul).toEqual([]);
     // Best first: the higher item level.
     expect(world.lost).toEqual([
@@ -660,7 +658,7 @@ describe("lift-off (section 8)", () => {
     carrier.banked.stash[4] = { item: spare, at: 0, locked: false };
     carrier.banked.next = 1;
     expect(steps(world, 40)).toContainEqual(
-      expect.objectContaining({ type: "winch", actor: carrier.id, stripped: true }),
+      expect.objectContaining({ type: "winch", actor: carrier.id }),
     );
     expect(carrier.equipped).toEqual({ weapon: spare, coat: null, charm: null });
     expect(keptItems(carrier.banked)).toEqual([]);

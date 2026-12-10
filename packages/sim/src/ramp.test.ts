@@ -416,9 +416,7 @@ describe("the break and the ramp", () => {
       const events = until(world, liftAt(cycle));
       const down = new Set(events.flatMap((e) => (e.type === "down" ? [e.actor] : [])));
       const stripped = guards.filter(
-        (g) =>
-          !down.has(g.id) &&
-          events.some((e) => e.type === "winch" && e.actor === g.id && e.stripped),
+        (g) => !down.has(g.id) && events.some((e) => e.type === "winch" && e.actor === g.id),
       );
       expect(stripped.map((g) => g.name)).toEqual([]);
     },

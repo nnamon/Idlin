@@ -301,6 +301,40 @@ export function deckGround(size: CitySize): Atlas {
 }
 
 /**
+ * The ground of city `size` just after lift-off while citizens are still on
+ * its ramp: the deck at world (0, 0), as `deckGround` has it, with the ramp's
+ * tiles on side `side` where a landing put them (`rampTiles`), and nothing
+ * else to walk on. Its places and nodes are the deck's.
+ */
+export function boardingGround(size: CitySize, side: Edge): Atlas {
+  return cached(`deck:${size}:${side}`, () => {
+    const deck = deckMap(size);
+    const { width, height } = deck;
+    const left = side === "west" ? -2 : 0;
+    const top = side === "north" ? -2 : 0;
+    const across = side === "east" || side === "west";
+    const w = width + (across ? 2 : 0);
+    const h = height + (across ? 0 : 2);
+    const tiles = new Array<number>(w * h).fill(T("hull"));
+    for (let y = 0; y < height; y++)
+      for (let x = 0; x < width; x++)
+        tiles[(y - top) * w + x - left] = deck.tiles[y * width + x] as number;
+    for (const p of rampBeside({ x: 0, y: 0, width, height }, side))
+      tiles[(p.y - top) * w + p.x - left] = T("ramp");
+    const places = deck.places.map((p) => ({ name: p.name, x: p.x - left, y: p.y - top }));
+    const map: TileMap = {
+      name: `${deck.name}_${side}`,
+      width: w,
+      height: h,
+      tiles,
+      places,
+      nodes: [],
+    };
+    return groundAt(map, left, top);
+  });
+}
+
+/**
  * Where the deck's top-left tile is on a landing's map. A landing made for
  * the city (`landingFor`) has a footprint the hull's own size, so the deck
  * fills it exactly.
@@ -315,8 +349,13 @@ export const deckOnLanding = (landing: Landing): Point => ({
  * of the footprint's side the generator drew, over the two tiles the
  * generator laid for it.
  */
-export function rampTiles(landing: Landing): Point[] {
-  const { city, rampSide } = landing;
+export const rampTiles = (landing: Landing): Point[] => rampBeside(landing.city, landing.rampSide);
+
+/** The ramp's tiles beside a hull standing on `city`, out from the middle of its side `rampSide`. */
+function rampBeside(
+  city: { readonly x: number; readonly y: number; readonly width: number; readonly height: number },
+  rampSide: Edge,
+): Point[] {
   const half = RAMP_WIDTH >> 1;
   const cx = city.x + (city.width >> 1);
   const cy = city.y + (city.height >> 1);
