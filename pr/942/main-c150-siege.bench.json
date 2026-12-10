@@ -1,0 +1,115 @@
+{
+  "renderer": "webgl",
+  "frames": 120,
+  "build": {
+    "mean": 2.62,
+    "p95": 4.6,
+    "max": 5.8
+  },
+  "whole": {
+    "mean": 139.93,
+    "p95": 174.9,
+    "max": 179.5
+  },
+  "step": {
+    "mean": 0.94,
+    "p95": 5.7,
+    "max": 10.3
+  },
+  "frame": {
+    "mean": 3.57,
+    "p95": 10.3,
+    "max": 14.9
+  },
+  "slowest": [
+    {
+      "tick": 6614,
+      "ms": 14.9,
+      "step": 10.3
+    },
+    {
+      "tick": 6616,
+      "ms": 11.5,
+      "step": 6.9
+    },
+    {
+      "tick": 6615,
+      "ms": 10.8,
+      "step": 5.6
+    },
+    {
+      "tick": 6618,
+      "ms": 10.4,
+      "step": 6.2
+    },
+    {
+      "tick": 6612,
+      "ms": 10.3,
+      "step": 6
+    },
+    {
+      "tick": 6613,
+      "ms": 10.3,
+      "step": 4.8
+    },
+    {
+      "tick": 6619,
+      "ms": 10,
+      "step": 5.6
+    },
+    {
+      "tick": 6617,
+      "ms": 9.7,
+      "step": 4.8
+    },
+    {
+      "tick": 6607,
+      "ms": 9,
+      "step": 6.3
+    },
+    {
+      "tick": 6606,
+      "ms": 8.5,
+      "step": 5.6
+    }
+  ],
+  "landing": {
+    "renderer": "webgl",
+    "offScreen": 0,
+    "loadMs": 5885,
+    "prepared": false,
+    "baked": 1216,
+    "bakeMs": 2434,
+    "atlasBytes": 83899104,
+    "mostMove": 0.05000000000037308,
+    "seatShifts": 0,
+    "plateMoves": 2,
+    "fights": 0,
+    "hidden": 0,
+    "hiddenUnmoved": 0,
+    "shared": 0,
+    "standing": 0,
+    "crowded": 0,
+    "plates": {
+      "mean": 1.38,
+      "p95": 2.5,
+      "max": 2.5
+    },
+    "ticks": {
+      "mean": 3.74,
+      "p95": 7,
+      "max": 7
+    },
+    "stand": {
+      "mean": 0.06,
+      "p95": 0.2,
+      "max": 0.2
+    }
+  },
+  "citizens": {
+    "entries": 0,
+    "bytes": 0,
+    "hits": 0,
+    "lookups": 0
+  }
+}
