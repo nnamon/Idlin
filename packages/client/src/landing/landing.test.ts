@@ -680,8 +680,27 @@ describe("the landing set", () => {
     const FADED = 0.25;
     const meadows = LANDINGS.filter(({ landing }) => landing.biome === "meadow");
     const ones = meadows.filter(({ input }) => input.seed === 1);
-    const which = process.env.IDLIN_LONG ? meadows : [ones[0], ones[ones.length - 1]];
+    const long = process.env.IDLIN_LONG === "1";
+    const which = long ? meadows : [ones[0], ones[ones.length - 1]];
     expect(which.length).toBeGreaterThan(1);
+    // The gate walks windows of ticks: the arrival fade after the sighting, the start and the end
+    // of the march, and short ones through the gather and the march. IDLIN_LONG=1 walks it all.
+    // Each window starts afresh, so no step is measured across a gap.
+    const END = MARCH + MARCH_TICKS;
+    const spread = (from: number, to: number, n: number, w: number): [number, number][] =>
+      Array.from({ length: n }, (_, k) => {
+        const t = Math.round(from + ((to - from) * (k + 1)) / (n + 1));
+        return [t, t + w];
+      });
+    const windows: [number, number][] = long
+      ? [[SIGHTING, END]]
+      : [
+          [SIGHTING, SIGHTING + 40],
+          ...spread(SIGHTING, MARCH, 3, 25),
+          [MARCH - 50, MARCH + 75],
+          ...spread(MARCH, END, 2, 25),
+          [END - 40, END],
+        ];
     const counts: Record<string, Record<string, number>> = {};
     const firsts: string[] = [];
     for (const item of which) {
@@ -697,40 +716,42 @@ describe("the landing set", () => {
       const note = (s: string): void => {
         if (firsts.length < 6) firsts.push(`${name}: ${s}`);
       };
-      let was = new Map<number, { x: number; y: number; a: number }>();
-      for (let q = SIGHTING * 4; q <= (MARCH + MARCH_TICKS) * 4; q++) {
-        const tau = q / 4;
-        const now = new Map<number, { x: number; y: number; a: number }>();
-        for (const b of horde(lanes, tau)) {
-          const id = b.id as number;
-          const alpha = b.alpha ?? 1;
-          const before = was.get(id);
-          if (!before) {
-            if (q > SIGHTING * 4 && inView(b.x, b.y) && alpha > FADED) {
-              count.appear++;
+      for (const [from, to] of windows) {
+        let was = new Map<number, { x: number; y: number; a: number }>();
+        for (let q = from * 4; q <= to * 4; q++) {
+          const tau = q / 4;
+          const now = new Map<number, { x: number; y: number; a: number }>();
+          for (const b of horde(lanes, tau)) {
+            const id = b.id as number;
+            const alpha = b.alpha ?? 1;
+            const before = was.get(id);
+            if (!before) {
+              if (q > from * 4 && inView(b.x, b.y) && alpha > FADED) {
+                count.appear++;
+                note(
+                  `${b.kind} ${id} appears at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${alpha.toFixed(2)}`,
+                );
+              }
+            } else {
+              const d = Math.hypot(b.x - before.x, b.y - before.y);
+              if ((inMap(before.x, before.y) || inMap(b.x, b.y)) && d > STEP_MOST) {
+                count.jumps++;
+                if (d > 1) count.overTile++;
+                count.most = Math.max(count.most, Math.round(d * 100) / 100);
+                note(`${b.kind} ${id} moves ${d.toFixed(2)} at ${tau}`);
+              }
+            }
+            now.set(id, { x: b.x, y: b.y, a: alpha });
+          }
+          for (const [id, b] of was)
+            if (!now.has(id) && inView(b.x, b.y) && b.a > FADED) {
+              count.vanish++;
               note(
-                `${b.kind} ${id} appears at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${alpha.toFixed(2)}`,
+                `${id} vanishes at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${b.a.toFixed(2)}`,
               );
             }
-          } else {
-            const d = Math.hypot(b.x - before.x, b.y - before.y);
-            if ((inMap(before.x, before.y) || inMap(b.x, b.y)) && d > STEP_MOST) {
-              count.jumps++;
-              if (d > 1) count.overTile++;
-              count.most = Math.max(count.most, Math.round(d * 100) / 100);
-              note(`${b.kind} ${id} moves ${d.toFixed(2)} at ${tau}`);
-            }
-          }
-          now.set(id, { x: b.x, y: b.y, a: alpha });
+          was = now;
         }
-        for (const [id, b] of was)
-          if (!now.has(id) && inView(b.x, b.y) && b.a > FADED) {
-            count.vanish++;
-            note(
-              `${id} vanishes at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${b.a.toFixed(2)}`,
-            );
-          }
-        was = now;
       }
       counts[name] = count;
     }
