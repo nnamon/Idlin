@@ -11,7 +11,17 @@
 // (`hordeBand`), each body walking in with the front along its own ray toward
 // the city.
 
-import { type Front, type Landing, MARCH, NEVER, SIGHTING, takenAt } from "@idlin/sim";
+import {
+  type Front,
+  GATHER,
+  gathered,
+  type Landing,
+  MARCH,
+  NEVER,
+  ROW,
+  SIGHTING,
+  takenAt,
+} from "@idlin/sim";
 import type { Facing, Family, Pose } from "../lookdev/c-monster.ts";
 import { contours, type Grid, PAD, smooth, tileHash } from "./ground.ts";
 import { BLACK } from "./palette.ts";
@@ -222,7 +232,7 @@ export interface Lanes {
   /** Each lane's way out from the middle, as a unit vector. */
   readonly ux: Float64Array;
   readonly uy: Float64Array;
-  /** How far out each lane's walk in starts at the sighting: OUTSIDE tiles past the map's edge. */
+  /** How far out each lane's walk in starts at the sighting: up to OUTSIDE tiles past the map's edge. */
   readonly start: Float64Array;
   /** For each lane, the tick the black takes each sample, from the middle outward. */
   readonly t: readonly Float64Array[];
@@ -233,14 +243,40 @@ export interface Lanes {
   readonly records: readonly Int32Array[];
   /** The band's paced front on every lane at each whole tick from the sighting (`pacedTo`). */
   readonly paced: Float64Array[];
+  /** The landing's gather depth and the front's march, for how far the black has gathered. */
+  readonly depth: number;
+  readonly march: number;
+}
+
+/**
+ * How far the black has gathered at tick `tau`, from 0 at the sighting to 1 at the march and
+ * after, by the sim's own count (`gathered`), which steps a tenth of a row at a time.
+ */
+export function gatheredShare(lanes: Lanes, tau: number): number {
+  const G = lanes.depth;
+  if (G <= 1) return 1;
+  const now = gathered(G, lanes.march, Math.floor(tau));
+  return Math.max(0, Math.min(1, (now - ROW) / (ROW * (G - 1))));
 }
 
 /** Rays the band is laid along. */
 export const RAYS = 160;
-/** How far behind the front each row of the band stands, in tiles. */
-export const ROWS = [0.9, 1.7, 2.5] as const;
-/** Lanes, one to each body: lane `j * ROWS.length + q` is ray j's row q. */
-export const LANES = RAYS * ROWS.length;
+/** Rows of the band once the black has gathered to the march: three at the sighting. */
+export const ROWS = 5;
+/**
+ * Where the band's rows stand behind the front, in tiles: the first row's distance, and the gap
+ * between rows at the sighting and once the black has gathered to the march. As it gathers the
+ * rows close up behind the first. The first stays far enough back that, less its jitter, a body
+ * stays on held ground where the black's edge is ragged.
+ */
+const LEAD = 0.9;
+const GAP = [0.8, 0.55] as const;
+/** How far the gather has to come, from 0 at the sighting to 1 at the march, for rows 4 and 5 to show. */
+const JOINS = [0.2, 0.55] as const;
+/** How much of the gather a joining row takes to fade in. */
+const JOINING = 0.25;
+/** Lanes, one to each body: lane `j * ROWS + q` is ray j's row q. */
+export const LANES = RAYS * ROWS;
 /** Tiles between samples along a lane. */
 const STEP = 0.25;
 /** The least gap along the front between two bodies of a row, in tiles. */
@@ -253,8 +289,13 @@ const LATE = 1e7;
  * jumping. A tick is a tenth of a second, so that is 3 tiles a second.
  */
 export const PACE = 0.3;
-/** Tiles past the map's edge the band starts its walk in from at the sighting, out of the frame. */
-const OUTSIDE = 6;
+/**
+ * Tiles past the map's drawn edge the band starts its walk in from at the sighting: each body
+ * from its own distance between OUTSIDE_LEAST and OUTSIDE, so that it comes in on every side as
+ * an uneven front over the first three seconds, not in step.
+ */
+const OUTSIDE_LEAST = 2;
+const OUTSIDE = 8;
 /** Ticks the band takes to fade in from the sighting. */
 const ARRIVE = 10;
 /** Tiles of the band's walk over which a ray thinned out as the ring closes fades away. */
@@ -281,12 +322,26 @@ export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
     const t = times[my * W + mx] as number;
     return Number.isFinite(t) ? t : LATE;
   };
-  const at = (x: number, y: number): number => tileT(Math.floor(x), Math.floor(y));
+  // A sample reads the latest of the tiles within half a step of it, so that every tile the lane
+  // passes through counts, even one it only clips at a corner between two samples: where the
+  // black's edge is ragged, a body standing there would otherwise be on open ground.
+  const E = STEP / 2;
+  const at = (x: number, y: number): number =>
+    Math.max(
+      tileT(Math.floor(x - E), Math.floor(y - E)),
+      tileT(Math.floor(x + E), Math.floor(y - E)),
+      tileT(Math.floor(x - E), Math.floor(y + E)),
+      tileT(Math.floor(x + E), Math.floor(y + E)),
+    );
   const cx = landing.city.x + landing.city.width / 2;
   const cy = landing.city.y + landing.city.height / 2;
   // Past the grid's corners, so every lane ends out of the drawn map and OUTSIDE tiles beyond.
   const reach =
-    Math.hypot(Math.max(cx, W - cx) + PAD, Math.max(cy, H - cy) + PAD) + OUTSIDE + ROWS[2] + 1;
+    Math.hypot(Math.max(cx, W - cx) + PAD, Math.max(cy, H - cy) + PAD) +
+    OUTSIDE +
+    LEAD +
+    GAP[0] * (ROWS - 1) +
+    1;
   const n = Math.ceil(reach / STEP);
   const end = (n - 1) * STEP;
   const ux = new Float64Array(LANES);
@@ -296,8 +351,8 @@ export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
   const records: Int32Array[] = [];
   const da = (Math.PI * 2) / RAYS;
   for (let j = 0; j < RAYS; j++)
-    for (let q = 0; q < ROWS.length; q++) {
-      const lane = j * ROWS.length + q;
+    for (let q = 0; q < ROWS; q++) {
+      const lane = j * ROWS + q;
       // The rows stagger: the middle row half a ray over, and every body a little off its ray.
       const a = (j + (q % 2) * 0.5 + (tileHash(j, q, 61) - 0.5) * 0.4) * da;
       const dx = Math.cos(a);
@@ -305,7 +360,7 @@ export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
       ux[lane] = dx;
       uy[lane] = dy;
       const samples = new Float64Array(n);
-      // The last sample on the drawn map: the walk in starts OUTSIDE tiles past it.
+      // The last sample on the drawn map: the walk in starts OUTSIDE_LEAST to OUTSIDE tiles past it.
       let leave = 0;
       for (let k = 0; k < n; k++) {
         const x = cx + dx * k * STEP;
@@ -313,7 +368,8 @@ export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
         samples[k] = at(x, y);
         if (drawn(Math.floor(x), Math.floor(y))) leave = k;
       }
-      start[lane] = Math.min(end, (leave + 1) * STEP + OUTSIDE);
+      const outside = OUTSIDE_LEAST + tileHash(j, q, 65) * (OUTSIDE - OUTSIDE_LEAST);
+      start[lane] = Math.min(end, (leave + 1) * STEP + outside);
       t.push(samples);
       const rec: number[] = [];
       let most = Number.NEGATIVE_INFINITY;
@@ -324,7 +380,18 @@ export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
         }
       records.push(Int32Array.from(rec));
     }
-  const lanes = { cx, cy, ux, uy, start, t, records, paced: [] };
+  const lanes = {
+    cx,
+    cy,
+    ux,
+    uy,
+    start,
+    t,
+    records,
+    paced: [],
+    depth: GATHER[landing.citySize],
+    march: front.march,
+  };
   lanesOf.set(front, lanes);
   return lanes;
 }
@@ -419,15 +486,26 @@ export function hordeBand(lanes: Lanes, tau: number): Body[] {
   const next = rows[t0 + 1 - SIGHTING] as Float64Array;
   const before = t0 > SIGHTING ? (rows[t0 - 1 - SIGHTING] as Float64Array) : lanes.start;
   const arrive = Math.max(0, Math.min(1, (tau - SIGHTING) / ARRIVE));
+  // How far the black has gathered, blended between whole ticks: the rows close up behind the
+  // first and rows 4 and 5 fade in behind as it does.
+  const g0 = gatheredShare(lanes, t0);
+  const g = g0 + (gatheredShare(lanes, t0 + 1) - g0) * f;
+  const gap = GAP[0] + (GAP[1] - GAP[0]) * g;
+  const shown = [1, 1, 1, ...JOINS.map((s) => Math.max(0, Math.min(1, (g - s) / JOINING)))];
   for (let j = 0; j < RAYS; j++) {
     const thinAt = j === 0 ? Number.NEGATIVE_INFINITY : SPACING / (da * 2 ** rank(j));
-    ROWS.forEach((depth, q) => {
-      const lane = j * ROWS.length + q;
+    for (let q = 0; q < ROWS; q++) {
+      const lane = j * ROWS + q;
+      const depth = LEAD + gap * q;
       const now = at[lane] as number;
       const ahead = next[lane] as number;
       const r = now + (ahead - now) * f;
-      const alpha = Math.min(arrive, Math.max(0, Math.min(1, (r - thinAt) / THIN)));
-      if (alpha <= 0) return;
+      const alpha = Math.min(
+        arrive,
+        shown[q] as number,
+        Math.max(0, Math.min(1, (r - thinAt) / THIN)),
+      );
+      if (alpha <= 0) continue;
       const moving = (before[lane] as number) - now > 0.004 || now - ahead > 0.004;
       const rr = r + depth + (tileHash(j, q, 62) - 0.5) * 0.5;
       const x = cx + (lanes.ux[lane] as number) * rr;
@@ -440,7 +518,7 @@ export function hordeBand(lanes: Lanes, tau: number): Body[] {
         moving ? `walk${stride % steps}` : family === "fodder" ? "stand" : "stalk"
       ) as Pose;
       out.push({ family, pose, facing: facingToward(x, y, cx, cy), x, y, id: lane, alpha });
-    });
+    }
   }
   return out;
 }

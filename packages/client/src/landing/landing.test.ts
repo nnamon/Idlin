@@ -4,6 +4,7 @@ import {
   type CitySize,
   type Edge,
   frontOf,
+  GATHER,
   type Landing,
   type LandingInput,
   landingFor,
@@ -22,6 +23,7 @@ import {
   bandFront,
   bodiesAt,
   frontOnRay,
+  gatheredShare,
   heldAt,
   hordeBand,
   hordeLanes,
@@ -710,6 +712,51 @@ describe("the landing set", () => {
       Object.keys(counts).map((k) => [k, { jumps: 0, overTile: 0, most: 0, appear: 0, vanish: 0 }]),
     );
     expect(counts, firsts.join("; ")).toEqual(none);
+  });
+
+  it("thickens the band and closes its rows up as the black gathers, by the sim's count", () => {
+    const { landing } = LANDINGS[0] as (typeof LANDINGS)[number];
+    const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
+    // Bodies drawn at least half there, and how far behind its lane's paced front each stands.
+    const look = (tick: number) => {
+      const band = hordeBand(lanes, tick).filter((b) => (b.alpha ?? 1) >= 0.5);
+      const behind = band.map((b) => {
+        const lane = b.id as number;
+        const r = bandFront(lanes, lane, tick)?.[0] as number;
+        return Math.hypot(b.x - lanes.cx, b.y - lanes.cy) - r;
+      });
+      return { count: band.length, behind: behind.reduce((a, b) => a + b, 0) / behind.length };
+    };
+    expect(gatheredShare(lanes, SIGHTING)).toBe(0);
+    expect(gatheredShare(lanes, MARCH)).toBe(1);
+    const early = look(SIGHTING + 60);
+    const late = look(MARCH - 10);
+    // Three rows at the sighting, five by the march: well over a half more bodies.
+    expect(late.count * 2, `${early.count} then ${late.count}`).toBeGreaterThan(early.count * 3);
+    // The rows close up as two more join behind, so the band stands less than a tile further back
+    // on average, where five rows at the sighting's spacing would stand 0.8 further.
+    expect(late.behind - early.behind).toBeLessThan(0.5);
+    // The share only moves when the sim's gather does, a tenth of a row at a time.
+    const steps = new Set<number>();
+    for (let t = SIGHTING; t <= MARCH; t++) steps.add(gatheredShare(lanes, t));
+    expect(steps.size).toBe(GATHER[landing.citySize] * 10 - 10 + 1);
+  });
+
+  it("brings the band in on every side at the sighting, each body from its own distance", () => {
+    const { landing } = LANDINGS[0] as (typeof LANDINGS)[number];
+    const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
+    const out = new Set<number>();
+    for (let j = 0; j < LANES; j++) out.add(Math.round((lanes.start[j] as number) * 4));
+    // Not one distance for all: the lanes' starts spread over many quarter tiles.
+    expect(out.size).toBeGreaterThan(40);
+    // Within two seconds bodies are in, half there or more, in every quarter round the city.
+    const quarters = new Set<number>();
+    for (const b of hordeBand(lanes, SIGHTING + 20))
+      if ((b.alpha ?? 1) >= 0.5)
+        quarters.add(
+          Math.floor(((Math.atan2(b.y - lanes.cy, b.x - lanes.cx) + Math.PI) / Math.PI) * 2) % 4,
+        );
+    expect(quarters.size).toBe(4);
   });
 
   it("keeps the horde to a band behind the front, on ground the black holds", () => {

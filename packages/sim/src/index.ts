@@ -98,7 +98,7 @@ export {
   toolChance,
   toolFor,
 } from "./drops.ts";
-export { type Front, frontOf, GATHER, NEVER, takenAt } from "./front.ts";
+export { type Front, frontOf, GATHER, gathered, NEVER, ROW, takenAt } from "./front.ts";
 export {
   atFire,
   burnOdds,

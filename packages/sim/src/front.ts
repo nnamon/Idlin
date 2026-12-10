@@ -2,10 +2,10 @@
 // "The march"): the tick the black takes each tile, what it does to whatever
 // stands on ground it holds, and `horde_distance`.
 //
-// From the sighting the black holds the ground fewer than g tiles from the
-// rim or fewer than g steps' walk from a gap, where
-// g = 1 + floor((G - 1) * (tick - 4,800) / (march - 4,800)) and G is the
-// city's gather depth. From the march a tile is taken at
+// From the sighting the black holds the rim's band and the ground whose
+// gather (band.ts, `gatherOf`, in tenths of a row) is under
+// 10 + floor(10 * (G - 1) * (tick - 4,800) / (march - 4,800)), where G is the
+// city's gather depth (`gathered`). From the march a tile is taken at
 // march + ceil(750 * h / (h + d)), with h its walk from the black as it stood
 // when the front marched and d its walk to the strip, and never before the
 // tile before it on its way from the black. The strip and the yard are not
@@ -18,19 +18,28 @@
 // takes, the life it costs) is ordinary state.
 
 import { tileAt } from "./atlas.ts";
-import { fromYard, gatherOf, walk } from "./band.ts";
+import { fromYard, GATHER, gatherOf, ROW, walk } from "./band.ts";
 import { LIFT_TICKS, MARCH, MARCH_TICKS, SIGHTING } from "./cycle.ts";
 import { fieldTo, stepsTo } from "./field.ts";
-import { type CitySize, type Landing, STRIP } from "./landing.ts";
+import { type Landing, STRIP } from "./landing.ts";
 import { plateGround } from "./laying.ts";
 import { NEIGHBOURS, type Point, TERRAINS } from "./map.ts";
 import { landingOf } from "./packs.ts";
 import { ADVENTURER, homeOf, kindOf, mending, type World } from "./world.ts";
 
-export { gatherOf };
+export { GATHER, gatherOf, ROW };
 
-/** How deep the black gathers along the rim by the march: G, by city (docs/slice.md, section 1). */
-export const GATHER: Readonly<Record<CitySize, number>> = Object.freeze({ 1: 6, 2: 7 });
+/**
+ * How deep the black has gathered at cycle tick `t` for a march at `march`, in
+ * tenths of a row: ROW at the sighting, rising to ROW * G at the march, 0
+ * before the sighting. Through the gather the black holds every tile whose
+ * `gatherOf` is under it.
+ */
+export function gathered(G: number, march: number, t: number): number {
+  if (t < SIGHTING) return 0;
+  if (t >= march || G <= 1) return ROW * G;
+  return ROW + Math.floor((ROW * (G - 1) * (t - SIGHTING)) / (march - SIGHTING));
+}
 /** What `taken` holds for ground the black does not take before the break: the strip, the yard, and ground no walk reaches. */
 export const NEVER = 0xffff;
 /** `horde_distance` looks this many steps out; past that it reads NO_HORDE. */
@@ -84,12 +93,15 @@ export function frontOf(landing: Landing, march: number = MARCH): Front {
   const gather = gatherOf(landing);
   const out = Uint8Array.from(yard, (s) => (s > STRIP || s === -1 ? 1 : 0));
   const taken = new Uint16Array(N).fill(NEVER);
-  // The gather: a tile is held from the first tick g passes its gather.
+  // The gather: a tile is held from the first tick `gathered` passes its gather.
   const starts: number[] = [];
   for (let i = 0; i < N; i++) {
     const k = gather[i] as number;
-    if (k < 0 || k >= G) continue;
-    taken[i] = G <= 1 ? SIGHTING : SIGHTING + Math.ceil(((march - SIGHTING) * k) / (G - 1));
+    if (k < 0 || k >= ROW * G) continue;
+    taken[i] =
+      k < ROW || G <= 1
+        ? SIGHTING
+        : SIGHTING + Math.ceil(((march - SIGHTING) * (k - ROW + 1)) / (ROW * (G - 1)));
     starts.push(i);
   }
   // The march, over the ground it takes: never the strip or the yard.

@@ -186,6 +186,8 @@ const DECK_FACINGS: readonly Facing[] = ["S", "SE", "SW", "E", "W", "NE", "NW", 
 const STILL_FOR = 10;
 /** Tiles of the black the camera keeps past the open ground on each side, from the sighting. */
 const BLACK_BAND = 2;
+/** Ticks before the sighting the camera starts to widen to it: about what WIDEN takes. */
+const SIGHTED = 120;
 
 type Rgb = readonly [number, number, number, number];
 const HAZE_RGBA: Rgb = rgba(HAZE, HAZE_ALPHA);
@@ -1634,9 +1636,17 @@ export class LiveLanding {
       if (p) keep.push(p);
     }
     // From the sighting the open ground is kept in frame with a band of the black past it on
-    // every side, so the black reads as closing round the city, not as two fronts.
+    // every side, so the black reads as closing round the city, not as two fronts. The camera
+    // widens to the sighting's open ground from SIGHTED ticks before it, so that the horde comes
+    // in on every side in frame.
     const cycle = world.cycle;
-    const held = cycle ? this.blackAt(world.tick - cycle.start) : null;
+    const ct = cycle ? world.tick - cycle.start : -1;
+    const black = cycle ? this.blackAt(ct) : null;
+    const held =
+      black ??
+      (ct >= SIGHTING - SIGHTED && ct < SIGHTING
+        ? heldAt(stand.landing, frontOf(stand.landing), stand.plan.grid, SIGHTING)
+        : null);
     if (held) {
       const grid = stand.plan.grid;
       let x0 = Number.POSITIVE_INFINITY;
@@ -1664,7 +1674,7 @@ export class LiveLanding {
     }
     const target = fit(keep, W, H);
     this.camFrom = this.camTo;
-    this.camTo = follow(this.camTo, target, held !== null);
+    this.camTo = follow(this.camTo, target, black !== null);
     if (!this.camFrom) this.camFrom = this.camTo;
   }
 

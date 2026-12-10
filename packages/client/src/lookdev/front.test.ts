@@ -129,7 +129,7 @@ describe("the live south-bank ink", () => {
   });
 
   it("clips the live ground fill behind the south-bank profiles", () => {
-    const ink = liveBankInk(18)(5900);
+    const ink = liveBankInk(18)(5910);
     // The uncut bank lies at y = 83.16 and y = 83.18 at these two columns, south of the hull.
     for (const [x, lip, back] of [
       [61.875, 83.65, 85.25],

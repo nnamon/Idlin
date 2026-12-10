@@ -6,6 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { linked, walkable } from "./atlas.ts";
+import { CLOSED, gatherCosts, STEP_LEAST, STEP_MOST, stepCosts } from "./band.ts";
 import { wayTo } from "./brain.ts";
 import { MARCH, MARCH_TICKS, SIGHTING } from "./cycle.ts";
 import {
@@ -22,6 +23,7 @@ import {
   NEVER,
   NO_HORDE,
   nearerHome,
+  ROW,
   wayOut,
 } from "./front.ts";
 import { putAt, setPath } from "./grid.ts";
@@ -131,17 +133,40 @@ function groundOf(landing: Landing) {
   const fromYard = walkFrom(W, H, () => true, yardTiles);
   const ground = (i: number): boolean =>
     open[i] === true && (walk[i] as number) >= 0 && (fromYard[i] as number) > STRIP;
-  const gaps = landing.entries.map((e) => e.y * W + e.x).filter((i) => (walk[i] as number) >= 0);
-  const fromGap = walkFrom(W, H, (i) => open[i] === true, gaps);
+  // The least cost from the rim's ground and the row inside it, a step costing what
+  // `gatherCosts` gives for the tile stepped onto and CLOSED times that onto closed ground,
+  // relaxed until nothing changes.
+  const cost = gatherCosts(landing);
+  const depthOf = (i: number): number => {
+    const x = i % W;
+    const y = (i - x) / W;
+    return Math.min(x, y, W - 1 - x, H - 1 - y);
+  };
+  const least = new Float64Array(N).fill(Number.POSITIVE_INFINITY);
+  for (let i = 0; i < N; i++) if (ground(i) && depthOf(i) <= RIM) least[i] = 0;
+  for (let changed = true; changed; ) {
+    changed = false;
+    for (let i = 0; i < N; i++) {
+      const step = (cost[i] as number) * (open[i] ? 1 : CLOSED);
+      const x = i % W;
+      const y = (i - x) / W;
+      for (const [dx, dy] of NEIGHBOURS) {
+        const nx = x + dx;
+        const ny = y + dy;
+        if (nx < 0 || ny < 0 || nx >= W || ny >= H) continue;
+        const via = (least[ny * W + nx] as number) + step;
+        if (via < (least[i] as number)) {
+          least[i] = via;
+          changed = true;
+        }
+      }
+    }
+  }
   const gather = new Int32Array(N).fill(-1);
   for (let i = 0; i < N; i++) {
     if (!ground(i)) continue;
-    const x = i % W;
-    const y = (i - x) / W;
-    // Ground in the rim, the way in at a gap, counts as its first row.
-    const rows = Math.max(0, Math.min(x, y, W - 1 - x, H - 1 - y) - RIM);
-    const g = fromGap[i] as number;
-    gather[i] = g < 0 ? rows : Math.min(rows, g);
+    const d = least[i] as number;
+    gather[i] = !Number.isFinite(d) ? 0x7fff : d === 0 ? 0 : d + ROW - 1;
   }
   const strip: number[] = [];
   for (let i = 0; i < N; i++)
@@ -149,9 +174,9 @@ function groundOf(landing: Landing) {
   return { W, H, N, ground, gather, fromYard, strip, open };
 }
 
-/** g at tick t for a march at `march`, as section 1 gives it. */
+/** How deep the black has gathered at tick t for a march at `march`, in tenths of a row, as section 1 gives it. */
 const g = (G: number, march: number, t: number): number =>
-  1 + Math.floor(((G - 1) * (t - SIGHTING)) / (march - SIGHTING));
+  ROW + Math.floor((ROW * (G - 1) * (t - SIGHTING)) / (march - SIGHTING));
 
 describe("the front", () => {
   // Twenty landings of each size in the long run, one in the gate.
@@ -172,8 +197,8 @@ describe("the front", () => {
         for (const march of MARCHES) {
           const { taken } = frontOf(landing, march);
           // The gather: from the sighting to the march the black holds exactly
-          // the ground whose gather is under g, which is G at the march. The
-          // first tick g passes k:
+          // the ground whose gather is under g, which is ROW * G at the march.
+          // The first tick g passes k:
           const first: number[] = [];
           for (let t = SIGHTING; t <= march; t++) {
             const now = g(G, march, t);
@@ -182,7 +207,7 @@ describe("the front", () => {
           for (let i = 0; i < N; i++) {
             const k = gather[i] as number;
             const at = taken[i] as number;
-            if (k >= 0 && k < G) expect(at, `tile ${i}, gather ${k}`).toBe(first[k]);
+            if (k >= 0 && k < ROW * G) expect(at, `tile ${i}, gather ${k}`).toBe(first[k]);
             else expect(at > march, `tile ${i} held by the march`).toBe(true);
           }
           // No side has more than half again another's black, for its length.
@@ -190,7 +215,7 @@ describe("the front", () => {
             const sides = [0, 0, 0, 0];
             for (let i = 0; i < N; i++) {
               const k = gather[i] as number;
-              if (k < 0 || k >= depth) continue;
+              if (k < 0 || k >= depth * ROW) continue;
               const x = i % W;
               const y = (i - x) / W;
               const d = [y, W - 1 - x, H - 1 - y, x];
@@ -204,7 +229,7 @@ describe("the front", () => {
           const atMarch: number[] = [];
           for (let i = 0; i < N; i++) {
             const k = gather[i] as number;
-            if (k >= 0 && k < G) atMarch.push(i);
+            if (k >= 0 && k < ROW * G) atMarch.push(i);
           }
           const h = walkFrom(W, H, (i) => gather[i] !== -1, atMarch);
           const d = walkFrom(W, H, (i) => open[i] === true, strip);
@@ -396,6 +421,99 @@ describe("the black and a snapshot", () => {
       step(copy);
     }
     expect(hashWorld(copy)).toBe(hashWorld(world));
+  });
+
+  it("a world snapshotted in the gather and restored goes on through the march to the same hash", () => {
+    const world = cityAt(4, SIGHTING + 250, shippedPrograms());
+    const copy = restore(snapshot(world), null, shippedPrograms(), {});
+    expect(hashWorld(copy)).toBe(hashWorld(world));
+    const cycle = world.cycle as NonNullable<World["cycle"]>;
+    while (world.tick < cycle.start + MARCH + 100) {
+      step(world);
+      step(copy);
+    }
+    expect(hashWorld(copy)).toBe(hashWorld(world));
+  });
+});
+
+describe("the gather's edge", () => {
+  it("costs every step from STEP_LEAST to STEP_MOST tenths of a row, spread evenly along each side", () => {
+    for (const [city, size] of SIZES) {
+      const landing = landingFor(city, size, 1);
+      const costs = stepCosts(landing);
+      expect(Math.min(...costs)).toBeGreaterThanOrEqual(STEP_LEAST);
+      expect(Math.max(...costs)).toBeLessThanOrEqual(STEP_MOST);
+      // Along the north side's first row inside the rim, the cheap half and the dear half of the
+      // range each take between a third and two thirds of the places.
+      const { width: W } = landing;
+      const row = Array.from(costs.subarray((RIM + 1) * W, (RIM + 2) * W)).slice(RIM + 1, -RIM - 1);
+      const cheap = row.filter((c) => c * 2 < STEP_LEAST + STEP_MOST).length;
+      expect(cheap * 3, `city ${city} ${size}`).toBeGreaterThan(row.length);
+      expect(cheap * 3, `city ${city} ${size}`).toBeLessThan(row.length * 2);
+      // The scaled costs the gather walks by never go under STEP_LEAST, and within three rows past
+      // the sighting's band never under a row, so the sighting's band stays the rim and the row
+      // inside it, and the black gathers there no faster than the rows did.
+      const walked = gatherCosts(landing);
+      const H = landing.height;
+      walked.forEach((c, i) => {
+        const x = i % W;
+        const y = (i - x) / W;
+        const near = Math.min(x, y, W - 1 - x, H - 1 - y) <= RIM + 3;
+        expect(c, `tile ${i}`).toBeGreaterThanOrEqual(near ? ROW : STEP_LEAST);
+      });
+      // Those rows are not all a row's cost: along the north side's first row past the band some
+      // steps cost about a row and some near three, so the edge is uneven from the sighting on.
+      const first = Array.from(walked.subarray((RIM + 1) * W, (RIM + 2) * W)).slice(
+        RIM + 1,
+        -RIM - 1,
+      );
+      expect(Math.min(...first), `city ${city} ${size}`).toBeLessThanOrEqual(ROW + 2);
+      expect(Math.max(...first), `city ${city} ${size}`).toBeGreaterThanOrEqual(ROW * 2 + 5);
+    }
+  });
+
+  // The rule this replaced held ground by its rows in from the rim, so on a run of open ground the
+  // black's edge at the march was a straight line along every side.
+  it("runs in further on some stretches of each side than on others by the march", () => {
+    for (const [city, size] of SIZES) {
+      const landing = landingFor(city, size, 1);
+      const { width: W, height: H } = landing;
+      const gather = gatherOf(landing);
+      const G = GATHER[city];
+      const reach = 2 * G + 2;
+      // For each side, down each line in from it that is ground for `reach` rows past the rim,
+      // how many of those rows the black holds at the march: never the same on every line, and
+      // four rows or more apart on some side.
+      const spreads: number[] = [];
+      for (const side of [0, 1, 2, 3]) {
+        const across = side % 2 === 0 ? W : H;
+        const depths: number[] = [];
+        for (let a = reach; a < across - reach; a++) {
+          let held = 0;
+          let ground = true;
+          for (let r = RIM + 1; r <= RIM + reach && ground; r++) {
+            const [x, y] = [
+              [a, r],
+              [W - 1 - r, a],
+              [a, H - 1 - r],
+              [r, a],
+            ][side] as [number, number];
+            const k = gather[y * W + x] as number;
+            if (k < 0) ground = false;
+            else if (k < ROW * G) held++;
+          }
+          if (ground) depths.push(held);
+        }
+        const what = `city ${city} ${size}, side ${side}: ${depths.join(" ")}`;
+        // A side that is mostly woods, water and rock has too few such lines to say.
+        if (depths.length < 4) continue;
+        const spread = Math.max(...depths) - Math.min(...depths);
+        expect(spread, what).toBeGreaterThanOrEqual(2);
+        spreads.push(spread);
+      }
+      expect(spreads.length, `city ${city} ${size}`).toBeGreaterThanOrEqual(2);
+      expect(Math.max(...spreads), `city ${city} ${size}`).toBeGreaterThanOrEqual(4);
+    }
   });
 });
 

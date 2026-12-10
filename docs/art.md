@@ -356,12 +356,17 @@ their rules and times), and the plate is a different picture in each.
 What each phase shows still holds. How the black and its bodies are
 painted is now the violet haze of Citizens and monsters, above, and the
 ink, paper and hatch rules below wait on #779. On the live landing the
-horde is drawn only as a band one to two and a half tiles behind the
-front, three rows deep. Each body keeps to one line out from the city,
-follows the front along it at no more than 0.3 tiles a tick, and walks
-only while it moves, so the band closes on the city as the black does and
-walks in from off the frame at the sighting. Nothing is drawn deeper in
-the black.
+horde is drawn only as a band behind the front: three rows deep at the
+sighting, from about one to two and a half tiles back, and five by the
+march, closed up into about one to three tiles back. The two back
+rows fade in as the sim's gather deepens, so a viewer sees the horde mass
+at the edge while it gathers. Each body keeps to one line out from the
+city, follows the front along it at no more than 0.3 tiles a tick, and
+walks only while it moves, so the band closes on the city as the black
+does. At the sighting each body walks in from its own distance, two to
+eight tiles past the map's drawn edge, so it comes in on every side as an
+uneven front, and the camera has already widened to the whole landing to
+show it. Nothing is drawn deeper in the black.
 
 | Phase                | What the plate shows                                                                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -2185,7 +2190,7 @@ an hour.
   city's medium landing and from 91 to 32 on the second's large in its 75
   seconds), so on average the half tile a second keeps the frame on the
   black. The black is faster in the first seconds (on 160 by 90 it holds
-  25% of the ground at the march and 47% fifteen seconds later), so there
+  16% or 17% of the ground at the march and 47% to 52% fifteen seconds later), so there
   the frame falls behind it and shows more of the horde for a few seconds,
   and catches up as the black slows. So the
   siege is seen nearer than the expedition, and the horde is never more
