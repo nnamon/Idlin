@@ -1903,12 +1903,12 @@ number, an item or a label a player already knows.
   at that size and no other. Nothing is set under 20 px, because Fell runs
   small for its size.
 
-  | Size  | In the corners                                                                   | On the map                                                                                   |
-  | ----- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-  | 20 px | the label under the time or the shield, a landing's modifiers                    | a name tag, a blow's number                                                                  |
-  | 24 px | the log line, the counts, a landing's size and levels, the shield's rate of loss | a called tag, a den's lettering, the number of a kill above fodder, a fight's largest number |
-  | 32 px | the time on the clock, the shield's lamps                                        | a crit                                                                                       |
-  | 48 px | nothing                                                                          | the frame's largest blow, one at a time                                                      |
+  | Size  | In the corners                                                                   | On the map                                                                |
+  | ----- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+  | 20 px | the label under the time or the shield, a landing's modifiers                    | a name tag, a den's lettering, a blow's number                            |
+  | 24 px | the log line, the counts, a landing's size and levels, the shield's rate of loss | a called tag, the number of a kill above fodder, a fight's largest number |
+  | 32 px | the time on the clock, the shield's lamps                                        | a crit                                                                    |
+  | 48 px | nothing                                                                          | the frame's largest blow, one at a time                                   |
 
 - **The halo.** Lettering on the map has a paper halo that knocks out what
   is under it: 3 px wide at 20 and 24 px, 4 px at 32 and 6 px at 48.
@@ -1919,7 +1919,10 @@ number, an item or a label a player already knows.
   corners the largest lettering is the time on the clock, or during the
   siege the shield's lamps. On the map only a crit is set as large, and
   only the frame's largest blow larger. Nothing is set smaller than a name
-  tag, and a tag at rest is the quietest lettering on the plate.
+  tag. A den's lettering has no plate and its ink is at two thirds over its
+  halo, so it weighs less than a name tag, and a citizen standing or lying
+  on it is drawn over it, so it never covers one; of the rest, a tag at rest
+  is the quietest lettering on the plate.
 - **One rule** at contour weight runs round the picture, 20 px in from the
   frame's edge. There is no strip under it and no second sheet beside it.
 
@@ -1984,7 +1987,10 @@ log, laid out one fact a line in two columns, under the same rules.
     the same distance. It is set and lifted whole, with no fade. It
     changes spot only when it must and at most once a second, and steps
     there on the tick by no more than 24 px a tick against its owner, so a
-    move of 72 px takes 3 ticks and a longer one takes longer. On the deck
+    move of 72 px takes 3 ticks and a longer one takes longer. A citizen
+    stepping off the deck or down the ramp jumps on screen at the hull's
+    edge; a tag that must change spot then jumps to it with the figure, in
+    the same drawing, rather than slide there from under a neighbour. On the deck
     in transit a figure that comes over a tag lifts it whole, in one
     drawing, to a spot that no figure moving past is heading for, where
     there is one. It holds that spot for at least three seconds unless a
@@ -2023,7 +2029,9 @@ log, laid out one fact a line in two columns, under the same rules.
     Once the frame has closed for the siege, citizens aboard are figures
     again and are named as citizens out are.
 - **Dens** are lettered `den`, a letter and their level (`den A 28`) at
-  24 px under the mouth, with the halo. The letter is what a chatter types
+  20 px under the mouth, with the halo and no plate, over the monsters and
+  under any citizen on it (section 11, Hierarchy). The letter is what a
+  chatter types
   to send a citizen there. A number never lies over a den's lettering. A
   unique's marker carries its name on a slip (section 10).
 - **Routes and intentions** are drawn for a called citizen only, while its

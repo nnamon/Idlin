@@ -9,9 +9,10 @@
 // and rocks standing on them as sprites. The black is the sim's front, crept
 // into the ground it never takes (black.ts), filled even-odd with the frame.
 // Then the lying bodies, then everything standing sorted by the screen height
-// of its ground anchor: places, the city part by part, citizens, monsters,
-// drop markers and the horde along the black. Then the blows' crescents, the
-// dens' lettering, the numbers, the plates and the corners.
+// of its ground anchor: places, the city part by part, monsters, drop markers
+// and the horde along the black, then the dens' lettering, then every citizen
+// (`coverOrder`). Then the blows' crescents, the numbers, the plates and the
+// corners.
 //
 // Drawings change only when a tick's message is read (`take`): each actor's
 // drawing and facing are chosen then, by the tables in poses.ts, and footholds
@@ -118,7 +119,7 @@ import {
   SHADOW_ALPHA,
 } from "./palette.ts";
 import { type PlaceKind, placeDrawing, placeShadow, SIM_PLACES } from "./places.ts";
-import { type Box, headOf, layPlates, type Named, PLATE_H, type Plate } from "./plates.ts";
+import { type Box, drawnAt, headOf, layPlates, type Named, PLATE_H, type Plate } from "./plates.ts";
 import {
   type CitizenRow,
   type CitizenTick,
@@ -144,7 +145,9 @@ const TICK = 1 / TICKS_PER_SECOND;
 export const FACE = '"Idlin Plex", sans-serif';
 export const NAME_SIZE = 18;
 /** A den's lettering, in pixels (art.md, section 11). */
-const DEN_SIZE = 24;
+const DEN_SIZE = 20;
+/** How much of the ink a den's lettering takes over its halo, so it weighs less than a name tag. */
+const DEN_INK = 0.68;
 /** The plate: one neutral colour lighter than any ground or dye value, lettered in the ink. */
 export const PLATE = "#f2ecdc";
 const PLATE_EDGE = INK;
@@ -1740,15 +1743,23 @@ export class LiveLanding {
     });
     heads.push(...this.cornerBoxes);
     for (const l of this.denLabels(v)) heads.push(l.box);
-    const named = chosen.map((a) => {
+    const named = chosen.map((a): Named => {
       const p = at.get(a.id) as [number, number, number];
       const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
+      // Where its feet are drawn at the end of the tick: the plate follows them there, so it is
+      // laid clear of the others over the whole tick, not only at its start (#874).
+      const e = this.placeOf(a, 1);
+      const [ex, ey] = toScreen(v, e[0], e[1], e[2]);
       const m = this.mem.get(a.id);
       if (m) m.namedAt = tick;
-      return { id: a.id, x: sx, y: sy, w: this.plateWidth(a.name) };
+      const w = this.plateWidth(a.name);
+      return { id: a.id, x: sx, y: sy, ex, ey, w, first: this.calls.has(a.id) };
     });
     const laid = layPlates(named, heads, this.plates);
-    for (const p of laid) if (p.since === 0 && this.plates.has(p.id)) this.stats.plateMoves++;
+    for (const p of laid) {
+      const was = this.plates.get(p.id);
+      if (p.since === 0 && !p.hidden && was && !was.hidden) this.stats.plateMoves++;
+    }
     this.plates = new Map(laid.map((p) => [p.id, p]));
     this.lastPlates = { named, heads, plates: laid };
     this.plateHistory.push({ tick: world.tick, named, heads, plates: laid });
@@ -1793,9 +1804,10 @@ export class LiveLanding {
   }
 
   /**
-   * Each den's lettering, `den A 28`, at 24 px in the plate face on a cream plate like the
-   * names', centred under the mouth: what a chatter types to send a citizen there (art.md,
-   * section 11). `x`, `y` and the box are the sprite's top left and extent on screen.
+   * Each den's lettering, `den A 28`, centred under the mouth: what a chatter types to send a
+   * citizen there (art.md, section 11). It is set lighter than a name tag, with no plate, and a
+   * citizen on it is drawn over it. `x`, `y` and the box are the sprite's top left and extent on
+   * screen.
    */
   private denLabels(
     v: View,
@@ -1803,11 +1815,36 @@ export class LiveLanding {
     const stand = this.stand;
     if (!stand || !this.lettering) return [];
     return stand.landing.dens.map((den) => {
-      const s = this.textSprite(`den ${den.letter} ${den.level}`, DEN_SIZE, true);
+      const s = this.denSprite(`den ${den.letter} ${den.level}`);
       const [sx, sy] = toScreen(v, den.x + 0.5, den.y + 0.62);
       const x = Math.round(sx - s.r.w / 2);
       const y = Math.round(sy + 4);
       return { s, x, y, den, box: [x, y, x + s.r.w, y + s.r.h] as Box };
+    });
+  }
+
+  /** A den's lettering: DEN_SIZE px with a paper halo and no plate, the ink at DEN_INK. */
+  private denSprite(text: string): Sprite {
+    return this.frames.painted(`den/${DEN_SIZE}/${text}`, true, () => {
+      const g0 = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+      g0.font = `500 ${DEN_SIZE}px ${FACE}`;
+      const tw = Math.ceil(g0.measureText(text).width);
+      const pad = 4;
+      const canvas = document.createElement("canvas");
+      canvas.width = tw + pad * 2;
+      canvas.height = Math.ceil(DEN_SIZE * 1.45) + 2;
+      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+      g.font = `500 ${DEN_SIZE}px ${FACE}`;
+      g.textBaseline = "alphabetic";
+      const base = Math.round(DEN_SIZE * 1.05) + 2;
+      g.strokeStyle = PLATE;
+      g.lineWidth = 6;
+      g.lineJoin = "round";
+      g.strokeText(text, pad, base);
+      g.globalAlpha = DEN_INK;
+      g.fillStyle = INK;
+      g.fillText(text, pad, base);
+      return { canvas, ax: 0, ay: 0 };
     });
   }
 
@@ -2165,7 +2202,16 @@ export class LiveLanding {
         })),
       items.filter((it) => !behind(it) && !beside(it)),
     );
-    for (const q of front) q.draw();
+    // `coverOrder` puts every citizen after everything else; the dens' lettering goes between,
+    // over the monsters at the mouth and under any citizen standing or lying on it (#874).
+    for (const q of front) if (!q.citizen) q.draw();
+    if (this.lettering)
+      for (const l of this.denLabels(v)) {
+        const i = (Math.floor(l.den.y) + PAD) * stand.plan.grid.w + Math.floor(l.den.x) + PAD;
+        if (held && held[i] === 1) continue;
+        p.sprite(l.s.r, l.x, l.y);
+      }
+    for (const q of front) if (q.citizen) q.draw();
 
     // The blows: a crescent on the contact tick, and the numbers.
     for (const d of drawn) {
@@ -2175,11 +2221,6 @@ export class LiveLanding {
       p.sprite(cr.r, d.sx - cr.ax, d.sy - PX * 0.62 - cr.ay);
     }
     if (this.lettering) {
-      for (const l of this.denLabels(v)) {
-        const i = (Math.floor(l.den.y) + PAD) * stand.plan.grid.w + Math.floor(l.den.x) + PAD;
-        if (held && held[i] === 1) continue;
-        p.sprite(l.s.r, l.x, l.y);
-      }
       for (const n of this.numbers) {
         const s = this.textSprite(n.text, n.crit ? 22 : 18, false);
         const [sx, sy] = toScreen(v, n.x, n.y, n.z);
@@ -2189,20 +2230,28 @@ export class LiveLanding {
       // leader that can't avoid a plate passes behind it rather than through its letters. Plates
       // gliding to a new spot go under those at rest, so a glide passes behind the names it
       // crosses.
+      // A plate gliding, or in a column, is drawn between where it starts the tick and where it
+      // ends it, and its leader's near end goes with it.
       const where = new Map(drawn.map((d) => [d.id, d]));
+      // A relocating owner's feet have jumped once they are drawn nearer where they end the tick.
+      const landed = (plate: Plate, d: { sx: number; sy: number }): boolean =>
+        Math.hypot(d.sx - plate.tx, d.sy - plate.ty) < Math.hypot(d.sx - plate.fx, d.sy - plate.fy);
       for (const [id, plate] of this.plates) {
         const d = where.get(id);
-        if (!d || !plate.leader) continue;
+        if (!d || !plate.leader || plate.hidden) continue;
         const [x0, y0, x1, y1] = plate.leader;
-        line(p, d.sx + x0, d.sy + y0, d.sx + x1, d.sy + y1, 1, INK_RGBA);
+        const [px, py] = drawnAt(plate, f, landed(plate, d));
+        const [nx, ny] = [d.sx + x0 + px - plate.dx, d.sy + y0 + py - plate.dy];
+        line(p, nx, ny, d.sx + x1, d.sy + y1, 1, INK_RGBA);
       }
       const order = [...this.plates].sort(([, a], [, b]) => Number(b.gliding) - Number(a.gliding));
       for (const [id, plate] of order) {
         const d = where.get(id);
         const a = world.actors.find((x) => x.id === id);
-        if (!d || !a) continue;
+        if (!d || !a || plate.hidden) continue;
         const s = this.plateSprite(a.name, this.calls.has(id));
-        p.sprite(s.r, d.sx + plate.dx, d.sy + plate.dy);
+        const [px, py] = drawnAt(plate, f, landed(plate, d));
+        p.sprite(s.r, d.sx + px, d.sy + py);
       }
       if (corners) this.drawCorners(corners);
     }

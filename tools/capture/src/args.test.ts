@@ -9,6 +9,7 @@ const NONE = {
   landing: false,
   names: true,
   bench: 0,
+  seq: 0,
   kit: null,
 };
 
@@ -92,6 +93,12 @@ describe("the capture command's arguments", () => {
     expect(typeof parseArgs(["out", "--landing", "--bench", "10"])).toBe("string");
   });
 
+  it("saves a run of full-rate frames after each shot when asked", () => {
+    expect(parseArgs(["out", "ramp:2046", "--seq", "36"])).toMatchObject({ seq: 36 });
+    expect(parseArgs(["out", "--seq", "0"])).toBe("--seq needs a number of frames from 1 to 600");
+    expect(typeof parseArgs(["out", "--review", "--seq", "36"])).toBe("string");
+  });
+
   it("takes the look-development scenes to shoot, and adds no shots of the game to them", () => {
     expect(parseArgs(["out", "--lookdev", "deck,expedition", "--stills"])).toEqual({
       outDir: "out",
@@ -105,6 +112,7 @@ describe("the capture command's arguments", () => {
       landing: false,
       names: true,
       bench: 0,
+      seq: 0,
       kit: null,
     });
     expect(parseArgs(["out", "--lookdev"])).toBe("--lookdev needs scene names, or all");

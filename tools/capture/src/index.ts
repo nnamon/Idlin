@@ -70,6 +70,7 @@ const {
   landing,
   names,
   bench,
+  seq,
   kit,
 } = args;
 // Read the baseline before anything else, so a wrong folder fails at once and not after the run.
@@ -206,6 +207,26 @@ for (const shot of wanted) {
   if (plates) {
     await writeFile(join(outDir, `${name}.plates.json`), `${JSON.stringify(plates)}\n`);
     console.log(`saved ${join(outDir, `${name}.plates.json`)}`);
+  }
+  if (seq > 0) {
+    // The frames from here on at the full rate, a sixth of a tick apart, as `<name>-seq/NN.png`.
+    await mkdir(join(outDir, `${name}-seq`), { recursive: true });
+    for (let i = 0; i < seq; i++) {
+      if (i > 0)
+        await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.advance(1 / 6));
+      const path = join(outDir, `${name}-seq`, `${String(i).padStart(3, "0")}.png`);
+      await page.screenshot({ path });
+    }
+    console.log(`saved ${seq} frames in ${join(outDir, `${name}-seq`)}`);
+    // The plate layouts over those frames, one a tick, as with --bench.
+    const seen = await page.evaluate(
+      () =>
+        (
+          window as unknown as { idlin: { plates?: () => { history: unknown } | null } }
+        ).idlin.plates?.()?.history,
+    );
+    if (seen)
+      await writeFile(join(outDir, `${name}-seq.history.json`), `${JSON.stringify(seen)}\n`);
   }
   if (bench > 0) {
     // The frames from here on, a sixtieth of a second apart, timed by the page.

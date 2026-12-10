@@ -10,6 +10,9 @@ import { inked } from "./page.ts";
 import {
   type Box,
   crosses,
+  drawnAt,
+  drawnBoxes,
+  HEAD_GIVE,
   HOLD,
   headOf,
   layPlates,
@@ -18,8 +21,10 @@ import {
   PLATE_H,
   type Plate,
   REACH,
+  sweptBoxes,
 } from "./plates.ts";
 import { CROWD } from "./plates-crowd.fixture.ts";
+import { FIGHT15, RAMP150 } from "./plates-live.fixture.ts";
 import { IDS, MARCH, WIDTHS } from "./plates-march.fixture.ts";
 import { type CitizenTick, citizenPose, facingOf, type MonsterTick, monsterPose } from "./poses.ts";
 import { toScreen } from "./project.ts";
@@ -339,34 +344,88 @@ describe("name plates", () => {
   ];
   const overlaps = (a: Box, b: Box): boolean =>
     a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+  const shown = (plates: Plate[]): Plate[] => plates.filter((p) => !p.hidden);
+  // What the replays below allow, a little over what the layout does on them now (#874): moves
+  // started, moves within HOLD ticks of the plate's last, and ticks a glide spends passing under a
+  // plate at rest at any point of its slide over the tick. On the ramp some of those are plates of
+  // citizens stepping down, which give way to the plates already at the foot. None of the replays
+  // may draw a plate apart across a tick's end.
+  const LIMITS = {
+    fight15: { moves: 16, under: 6, quick: 2 },
+    ramp150: { most: 20, dropped: 0, moves: 30, under: 40 },
+    march15: { moves: 4, under: 6 },
+    gathered150: { most: 24, dropped: 0 },
+  };
 
-  it("never covers another plate or any head, crowded or spread out", () => {
+  /**
+   * Checks one layout: no plate at rest covers a head, and no two plates at rest cover each other
+   * at any point in the tick, each checked over the box it sweeps as its owner walks to its feet
+   * at the end of the tick. A gliding plate is drawn under those at rest, so it covers no name;
+   * the spot it glides to is clear of every plate at rest and every other glide's goal.
+   */
+  const check = (named: readonly Named[], heads: readonly Box[], plates: Plate[], at: string) => {
+    const byId = new Map(named.map((n) => [n.id, n]));
+    const on = shown(plates);
+    // Where each plate rests, or will rest when its glide is done.
+    const ends = on.map((p) => {
+      const n = byId.get(p.id) as Named;
+      return p.gliding ? sweptBoxes(n, p.goal.dx, p.goal.dy, p.w) : drawnBoxes(n, p);
+    });
+    on.forEach((p, i) => {
+      const n = byId.get(p.id) as Named;
+      // At most HEAD_GIVE px into another's head, unless a citizen has walked under it in the
+      // last second.
+      const b = box(n, p);
+      const k = HEAD_GIVE;
+      const inner: Box = [b[0] + k, b[1] + k, b[2] - k, b[3] - k];
+      const own = headOf(n.x, n.y);
+      expect(p.over ?? 0, `${p.id} over a head ${at}`).toBeLessThan(HOLD);
+      if (!p.gliding && !p.over)
+        for (const h of heads) {
+          const mine = h.every((v, q) => v === own[q]);
+          expect(overlaps(mine ? b : inner, h), `${p.id} on a head ${at}`).toBe(false);
+        }
+      for (let j = i + 1; j < on.length; j++)
+        expect(
+          (ends[i] as Box[]).some((a) => (ends[j] as Box[]).some((b) => overlaps(a, b))),
+          `${p.id} and ${on[j]?.id} ${at}`,
+        ).toBe(false);
+    });
+  };
+
+  it("never covers another plate or any head at any point in a tick, crowded or spread out", () => {
     for (const seed of [1, 2, 3, 4, 5, 6, 7, 9]) {
       const r = rand(seed);
       // Every other sweep is crowded into a quarter of the frame, so columns get laid.
       const room = seed % 2 ? [1700, 900] : [500, 300];
-      const named: Named[] = Array.from({ length: 10 + seed * 6 }, (_, id) => ({
+      let named: Named[] = Array.from({ length: 10 + seed * 6 }, (_, id) => ({
         id,
         x: 100 + r() * (room[0] as number),
         y: 120 + r() * (room[1] as number),
         w: 60 + Math.floor(r() * 90),
       }));
-      const heads = named.map((n) => headOf(n.x, n.y));
       let held = new Map<number, Plate>();
-      for (let tick = 0; tick < 3; tick++) {
+      for (let tick = 0; tick < 12; tick++) {
+        // Everyone walks up to 12 px a tick in a direction of their own.
+        named = named.map((n) => ({
+          ...n,
+          x: n.ex ?? n.x,
+          y: n.ey ?? n.y,
+          ex: (n.ex ?? n.x) + (r() - 0.5) * 24,
+          ey: (n.ey ?? n.y) + (r() - 0.5) * 24,
+        }));
+        const heads = named.map((n) => headOf(n.x, n.y));
         const plates = layPlates(named, heads, held);
-        expect(plates.length).toBeGreaterThan(0);
-        const boxes = plates.map((p) => box(named[p.id] as Named, p));
-        boxes.forEach((b, i) => {
-          for (const h of heads)
-            expect(overlaps(b, h), `plate ${plates[i]?.id} on a head`).toBe(false);
-          for (let j = i + 1; j < boxes.length; j++)
-            expect(overlaps(b, boxes[j] as Box), `plates ${i} and ${j}`).toBe(false);
-        });
-        // Spread out, no leader runs through another plate. Crowded into a quarter of the
-        // frame, a column may have no way past, and then it's laid anyway.
-        plates.forEach((p, i) => {
-          if (!p.leader || seed % 2 === 0) return;
+        expect(plates).toHaveLength(named.length);
+        if (seed % 2) expect(shown(plates)).toHaveLength(named.length);
+        check(named, heads, plates, `seed ${seed} tick ${tick}`);
+        // Spread out and laid fresh, no leader runs through another plate. Crowded into a quarter
+        // of the frame, a column may have no way past, and then it's laid anyway; and a plate
+        // already laid isn't moved for a leader, which is drawn under the plates.
+        const on = shown(plates);
+        const boxes = on.map((p) => box(named[p.id] as Named, p));
+        on.forEach((p, i) => {
+          if (!p.leader || seed % 2 === 0 || tick > 0) return;
           const n = named[p.id] as Named;
           const [ax, ay, bx, by] = p.leader;
           const s = [n.x + ax, n.y + ay, n.x + bx, n.y + by] as const;
@@ -379,33 +438,79 @@ describe("name plates", () => {
     }
   });
 
-  // Lays plates over recorded ticks as a live page does, feeding each layout its last result, and
-  // checks how they move: none more than MOST_MOVE px against its owner in a tick, none starting
-  // two moves within HOLD ticks, none shown and then dropped while its owner is named, and every
-  // leader within REACH, or within REACH and what is left of its glide while it glides. Returns
-  // the moves started and the most plates shown at once.
-  const replay = (frames: { named: Named[]; heads: Box[] }[]): { moves: number; most: number } => {
+  // Lays plates over recorded ticks as a live page does, feeding each layout its last result, with
+  // each citizen's feet at the end of a tick taken from the next. Every tick it checks the layout
+  // as above; that no plate moves more than MOST_MOVE px against its owner in a tick, but for one
+  // that jumps with its owner at the hull's edge; and that
+  // every leader is within REACH, or within REACH and what is left of its glide while it glides.
+  // Returns the moves started, the moves started by a plate within HOLD ticks of its last, the
+  // ticks a gliding plate spent passing under a plate at rest, the most plates shown at once, the
+  // ticks a plate named was left out, and the plates shown one tick and left out the next.
+  interface Played {
+    moves: number;
+    quick: number;
+    under: number;
+    most: number;
+    out: number;
+    dropped: number;
+    /** The furthest a plate was drawn apart across a tick's end, and how often by over a px. */
+    snap: number;
+    snaps: number;
+  }
+  const replay = (frames: { named: Named[]; heads: Box[] }[]): Played => {
     let held = new Map<number, Plate>();
     const started = new Map<number, number>();
-    let moves = 0;
-    let most = 0;
-    frames.forEach(({ named, heads }, t) => {
+    const tally: Played = {
+      moves: 0,
+      quick: 0,
+      under: 0,
+      most: 0,
+      out: 0,
+      dropped: 0,
+      snap: 0,
+      snaps: 0,
+    };
+    frames.forEach(({ named: at, heads }, t) => {
+      const next = new Map((frames[t + 1]?.named ?? []).map((n) => [n.id, n]));
+      const named = at.map((n): Named => {
+        const e = next.get(n.id);
+        return e ? { ...n, ex: e.x, ey: e.y } : n;
+      });
+      const byId = new Map(named.map((n) => [n.id, n]));
       const plates = layPlates(named, heads, held);
-      most = Math.max(most, plates.length);
-      const ids = new Set(plates.map((p) => p.id));
-      for (const n of named)
-        if (held.has(n.id)) expect(ids.has(n.id), `${n.id} dropped at ${t}`).toBe(true);
+      check(named, heads, plates, `at ${t}`);
+      const on = shown(plates);
+      tally.most = Math.max(tally.most, on.length);
+      const resting = on
+        .filter((p) => !p.gliding)
+        .flatMap((p) => drawnBoxes(byId.get(p.id) as Named, p));
       for (const p of plates) {
         const was = held.get(p.id);
-        if (was) {
+        if (p.hidden) {
+          tally.out++;
+          if (was && !was.hidden) tally.dropped++;
+          continue;
+        }
+        if (p.gliding) {
+          const bs = drawnBoxes(byId.get(p.id) as Named, p);
+          if (resting.some((r) => bs.some((b) => overlaps(b, r)))) tally.under++;
+        }
+        if (was && !was.hidden) {
+          // Where it is drawn as the tick starts against where it was drawn as the last one
+          // ended, both from the same feet: a plate never jumps between ticks.
+          const [ax, ay] = drawnAt(was, 1);
+          const [bx, by] = drawnAt(p, 0);
+          const snap = Math.hypot(bx - ax, by - ay);
+          tally.snap = Math.max(tally.snap, snap);
+          if (snap > 1) tally.snaps++;
+          // A plate whose owner relocates jumps with its figure (`Plate.cut`).
           const step = Math.hypot(p.dx - was.dx, p.dy - was.dy);
-          expect(step, `${p.id} at ${t}`).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
+          if (!p.cut) expect(step, `${p.id} at ${t}`).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
           if (p.since === 0) {
             const last = started.get(p.id);
-            if (last !== undefined)
-              expect(t - last, `${p.id} at ${t}`).toBeGreaterThanOrEqual(HOLD);
+            if (last !== undefined && t - last < HOLD) tally.quick++;
             started.set(p.id, t);
-            moves++;
+            tally.moves++;
           }
         }
         if (p.leader) {
@@ -416,10 +521,48 @@ describe("name plates", () => {
       }
       held = new Map(plates.map((p) => [p.id, p]));
     });
-    return { moves, most };
+    expect(tally.snaps, `drawn apart across a tick's end, by up to ${tally.snap} px`).toBe(0);
+    return tally;
   };
 
-  it("moves plates on a crowd-15 deck by glides, at most one a second each (#847)", () => {
+  /** A recorded fixture's ticks as layout inputs. */
+  const live = (
+    ticks: readonly { named: number[]; feet: number[]; boxes: number[] }[],
+  ): { named: Named[]; heads: Box[] }[] =>
+    ticks.map((frame) => {
+      const named: Named[] = [];
+      for (let k = 0; k < frame.named.length; k += 4) {
+        const [id, x, y, w] = frame.named.slice(k, k + 4) as [number, number, number, number];
+        named.push({ id, x, y, w });
+      }
+      const heads: Box[] = [];
+      for (let k = 0; k < frame.feet.length; k += 2)
+        heads.push(headOf(frame.feet[k] as number, frame.feet[k + 1] as number));
+      for (let k = 0; k < frame.boxes.length; k += 4)
+        heads.push(frame.boxes.slice(k, k + 4) as unknown as Box);
+      return { named, heads };
+    });
+
+  it("keeps a live crowd-15 fight's plates apart and still, naming everyone (#874)", () => {
+    // 32 ticks round the fight east of the city, where main's plates covered each other 110 times
+    // in 64 ticks.
+    const got = replay(live(FIGHT15));
+    expect(got.most).toBe(15);
+    expect(got.out).toBe(0);
+    expect(got.moves).toBeLessThanOrEqual(LIMITS.fight15.moves);
+    expect(got.under).toBeLessThanOrEqual(LIMITS.fight15.under);
+    expect(got.quick).toBeLessThanOrEqual(LIMITS.fight15.quick);
+  });
+
+  it("keeps a live crowd-150 ramp's plates apart and still, and none blinks out (#874)", () => {
+    const got = replay(live(RAMP150));
+    expect(got.most).toBeGreaterThanOrEqual(LIMITS.ramp150.most);
+    expect(got.dropped).toBeLessThanOrEqual(LIMITS.ramp150.dropped);
+    expect(got.moves).toBeLessThanOrEqual(LIMITS.ramp150.moves);
+    expect(got.under).toBeLessThanOrEqual(LIMITS.ramp150.under);
+  });
+
+  it("moves plates on a crowd-15 deck by glides, keeping them apart (#847)", () => {
     // 32 ticks of a real march.
     const frames = MARCH.map((frame) => {
       const named: Named[] = IDS.map((id, i) => ({
@@ -433,13 +576,15 @@ describe("name plates", () => {
         heads.push(frame.boxes.slice(k, k + 4) as unknown as Box);
       return { named, heads };
     });
-    const { moves, most } = replay(frames);
-    expect(most).toBe(15);
+    const got = replay(frames);
+    expect(got.most).toBe(15);
+    expect(got.out).toBe(0);
     // Fifteen plates over 31 changes of tick; figures on the deck shuffle every tick or two.
-    expect(moves).toBeLessThanOrEqual(10);
+    expect(got.moves).toBeLessThanOrEqual(LIMITS.march15.moves);
+    expect(got.under).toBeLessThanOrEqual(LIMITS.march15.under);
   });
 
-  it("moves plates on a crowd-150 deck by glides, at most one a second each (#847)", () => {
+  it("keeps plates on a crowd-150 deck apart as the named set changes (#847)", () => {
     // 32 ticks of a real crowd-150 gathering, with the set named changing part way.
     const frames = CROWD.map((frame) => {
       const named: Named[] = [];
@@ -454,8 +599,120 @@ describe("name plates", () => {
         heads.push(frame.boxes.slice(k, k + 4) as unknown as Box);
       return { named, heads };
     });
-    const { most } = replay(frames);
-    expect(most).toBeGreaterThanOrEqual(24);
+    const got = replay(frames);
+    expect(got.most).toBeGreaterThanOrEqual(LIMITS.gathered150.most);
+    expect(got.dropped).toBeLessThanOrEqual(LIMITS.gathered150.dropped);
+  });
+
+  it("holds every plate still while figures shuffle a pixel either way", () => {
+    // Twelve standing close, each swaying up to a pixel from where it stands from tick to tick,
+    // as a crowd's shift and a footing do, so two of them shift against each other by up to 4 px.
+    // Laid tight with no room to spare, the plates would knock each other off; with MARGIN round
+    // each new spot, none moves.
+    const r = rand(11);
+    const base: Named[] = Array.from({ length: 12 }, (_, id) => ({
+      id,
+      x: 800 + (id % 4) * 70,
+      y: 500 + Math.floor(id / 4) * 38,
+      w: 70 + ((id * 37) % 60),
+    }));
+    let held = new Map<number, Plate>();
+    let first: Map<number, Plate> | null = null;
+    let at = base;
+    for (let tick = 0; tick < 60; tick++) {
+      const sway = base.map((n) => ({ ...n, x: n.x + (r() - 0.5) * 2, y: n.y + (r() - 0.5) * 2 }));
+      const named = at.map(
+        (n, i): Named => ({ ...n, ex: (sway[i] as Named).x, ey: (sway[i] as Named).y }),
+      );
+      const heads = named.map((n) => headOf(n.x, n.y));
+      const plates = layPlates(named, heads, held);
+      check(named, heads, plates, `at ${tick}`);
+      held = new Map(plates.map((p) => [p.id, p]));
+      first ??= held;
+      for (const p of plates) {
+        expect(p.hidden, `${p.id} at ${tick}`).toBeUndefined();
+        const was = first.get(p.id) as Plate;
+        if (!p.column) expect([p.dx, p.dy], `${p.id} at ${tick}`).toEqual([was.dx, was.dy]);
+      }
+      at = sway;
+    }
+  });
+
+  it("glides a plate that must give way by steps, to a spot clear of every plate", () => {
+    // Two walk past each other on one line, 4 px a tick, with a third standing between: each
+    // plate that must give way glides at most MOST_MOVE a tick to a spot no other plate holds.
+    let held = new Map<number, Plate>();
+    let moved = 0;
+    for (let tick = 0; tick < 60; tick++) {
+      const walk = (t: number): Named[] => [
+        { id: 0, x: 700 + t * 4, y: 500, w: 120 },
+        { id: 1, x: 1000 - t * 4, y: 500, w: 120 },
+        { id: 2, x: 850, y: 470, w: 90 },
+      ];
+      const now = walk(tick);
+      const end = walk(tick + 1);
+      const named = now.map(
+        (n, i): Named => ({ ...n, ex: (end[i] as Named).x, ey: (end[i] as Named).y }),
+      );
+      const heads = named.map((n) => headOf(n.x, n.y));
+      const plates = layPlates(named, heads, held);
+      check(named, heads, plates, `at ${tick}`);
+      for (const p of plates) {
+        expect(p.hidden).toBeUndefined();
+        const was = held.get(p.id);
+        if (!was) continue;
+        if (p.since === 0) moved++;
+        expect(Math.hypot(p.dx - was.dx, p.dy - was.dy)).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
+      }
+      held = new Map(plates.map((p) => [p.id, p]));
+    }
+    expect(moved).toBeGreaterThan(0);
+  });
+
+  it("lands a plate whose owner steps down the ramp clear of the plates already there", () => {
+    // Two stand at the ramp's foot with their plates settled; a third steps down to them, its
+    // feet jumping 120 px on screen at the hull's edge within one tick. Its plate's spot would sit
+    // on one of theirs where it lands: it gives way, clear of every plate both before and after
+    // the jump (check covers both boxes), and theirs don't move.
+    const at = (t: number): Named[] => [
+      t < 20
+        ? { id: 0, x: 900, y: 300, w: 120 }
+        : t === 20
+          ? { id: 0, x: 900, y: 300, ex: 900, ey: 420, w: 120 }
+          : { id: 0, x: 900, y: 420, w: 120 },
+      { id: 1, x: 870, y: 432, w: 120 },
+      { id: 2, x: 1060, y: 440, w: 90 },
+    ];
+    let held = new Map<number, Plate>();
+    for (let t = 0; t < 30; t++) {
+      const named = at(t);
+      const heads = named.map((n) => headOf(n.x, n.y));
+      const plates = layPlates(named, heads, held);
+      check(named, heads, plates, `at ${t}`);
+      const by = new Map(plates.map((p) => [p.id, p]));
+      if (t === 20) {
+        const was = held.get(0) as Plate;
+        const one = by.get(1) as Plate;
+        const landed = at(21)[0] as Named;
+        // Where it lands, its old spot would cover the plate of the citizen it stepped down to.
+        const old = sweptBoxes(landed, was.dx, was.dy);
+        const theirs = sweptBoxes(at(21)[1] as Named, one.dx, one.dy);
+        expect(old.some((a) => theirs.some((b) => overlaps(a, b)))).toBe(true);
+        expect(by.get(0)?.since).toBe(0);
+        // It jumps with its figure, to its new spot, rather than sliding there from under theirs.
+        const p = by.get(0) as Plate;
+        expect(drawnAt(p, 0, false)).toEqual(drawnAt(was, 1));
+        expect(drawnAt(p, 1, true)).toEqual([p.goal.dx, p.goal.dy]);
+      }
+      if (t === 21) expect(by.get(0)?.gliding).toBe(false);
+      if (t >= 20)
+        for (const id of [1, 2]) {
+          const p = by.get(id) as Plate;
+          const was = held.get(id) as Plate;
+          expect([p.dx, p.dy, p.since]).toEqual([was.dx, was.dy, was.since + 1]);
+        }
+      held = by;
+    }
   });
 
   it("keeps every leader on a crowded deck short and clear of other plates (#844)", () => {

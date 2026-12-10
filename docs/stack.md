@@ -133,6 +133,8 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   `<name>.plates.json`, the name-plate layout behind the frame and its
   inputs, and with `--bench` `<name>.history.json`, the layout's inputs and result for
   each tick of the timed frames (the last 64 ticks of them, for a long bench).
+  `--seq <n>` saves n frames after each shot, a sixth of a tick apart (the full
+  60 a second), as `<name>-seq/000.png` on, with `<name>-seq.history.json`.
   `--kit mixed` starts the crowd dressed from `content/kits/mixed.txt`, as
   `?kit=` does: crowd-15 at hour 1, 10 and 100 for the citizen's look.
   The `--review` set takes a frame from each beat of the first cycle with the
