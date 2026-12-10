@@ -13,7 +13,7 @@ export type Dye = (typeof DYES)[number];
 
 /**
  * The six dyes of the day palette (art.md, section 3; the art brief on #839). The first dye of a
- * pair fills the cape and the tunic or surcoat, and its darker tones the sleeves and hose.
+ * pair is the surcoat, the cloak and, in a tunic, the sleeves (the art brief on #932).
  */
 export const DYE_TONES: Readonly<Record<Dye, Tones>> = {
   amber: ["#a8481a", "#ee7a2c", "#ffb062"],
@@ -24,7 +24,7 @@ export const DYE_TONES: Readonly<Record<Dye, Tones>> = {
   plum: ["#5e2a86", "#9a4fd0", "#cf9cf5"],
 };
 
-/** A dye a step darker, for the sleeves and the hose: its shade, then halfway to it, then its base. */
+/** A dye a step darker: its shade, then halfway to it, then its base. */
 export function darker(t: Tones): Tones {
   const mix = (a: string, b: string): string => {
     const p = (s: string, i: number): number => Number.parseInt(s.slice(i, i + 2), 16);
@@ -56,15 +56,15 @@ export const HAIR_TONES: readonly Tones[] = [
   ["#8a6a2a", "#c49a48", "#e8c878"],
 ];
 
-/** The four crests by id: a comb on a post, a brush across, a horsehair tail, two feathers. */
+/** The four crests on the great helm, by id: a comb, a brush across, a horsehair tail, a plume. */
 export const CRESTS = [0, 1, 2, 3] as const;
 export type Crest = (typeof CRESTS)[number];
 
 /** What the username decides. */
 export interface Look {
-  /** The first dye: cape, tunic or surcoat, and darker the sleeves and hose. */
+  /** The first dye: the surcoat, the cloak and a tunic's sleeves. */
   readonly first: Dye;
-  /** The second: the bandana or crest, the shield's face, the pennon and the hem band. */
+  /** The second: the belt, the bandana or crest, the shield's face and the pennon. */
   readonly second: Dye;
   readonly hair: Hair;
   readonly hairTone: number;
@@ -74,7 +74,10 @@ export interface Look {
 export const lookKey = (l: Look): string =>
   `${l.first}.${l.second}.${l.hair}.${l.hairTone}.${l.crest}`;
 
-/** The head by Arms: bare with a bandana under 15, an iron helm from 15, trimmed in brass from 45. */
+/**
+ * The head by Arms: hair and a bandana under 15, a kettle hat from 15, a horned helm from 45, and
+ * a closed great helm in plate.
+ */
 export type HeadStep = 0 | 1 | 2;
 /** The body by the coat: none, a jack under item level 20, mail to 44, plate from 45. */
 export type CoatStep = 0 | 1 | 2 | 3;
@@ -164,22 +167,32 @@ export function gearAt(hour: 1 | 10 | 100, family: Family, grade: Grade = "commo
 
 /** The shared colours. */
 export const INK = "#243034";
-export const IRON: Tones = ["#3f5866", "#7493a2", "#bcd0d8"];
+/**
+ * The citizen's steel: dark, a clear step below every dye in value, so the surcoat is the lightest
+ * thing on the body (the art brief on #932). The light tone falls only on planes facing up.
+ */
+export const IRON: Tones = ["#2f424d", "#526c7a", "#8fa9b5"];
+/** Mail: the same steel a little darker and flatter. */
+export const MAIL: Tones = ["#29363f", "#44596a", "#71899a"];
 /** Lit plate edges, for the flecks at full size. */
-export const IRON_EDGE = "#cddbe0";
+export const IRON_EDGE = "#a9c0ca";
 /** The face and the hands of a bare-handed figure: the warm pale of the #848 mockups. */
 export const SKIN: Tones = ["#c98a64", "#f0be92", "#ffdcb8"];
 export const LEATHER: Tones = ["#4a2e1e", "#7a4e30", "#a8744a"];
-export const BELT: Tones = ["#5e4430", "#8a6543", "#a9845d"];
+/** The jack's sleeves and shoulder: a lighter leather than the boots. */
+export const JACK: Tones = ["#5a4028", "#7d5b3a", "#a07a52"];
+/** Trousers under the surcoat, and the boots: dark and neutral. */
+export const HOSE: Tones = ["#2b2420", "#433830", "#5e5044"];
+export const BOOT: Tones = ["#2a1a12", "#47301f", "#6b4a32"];
 export const CANVAS: Tones = ["#8a7a5a", "#bba67c", "#e0cfa2"];
-/** The padded jack's quilting, a cloth the colour of oiled leather. */
+/** The jack's quilted collar, a cloth the colour of oiled leather. */
 export const PADDED: Tones = ["#6a4a2e", "#9a7246", "#c49a66"];
 export const GRIP: Tones = ["#3a2618", "#5e4028", "#86603c"];
 /** The weapons' wood: the haft, the shaft and the bow's grip. */
 export const WOOD: Tones = ["#5a3a1e", "#8a5e32", "#b8864e"];
 /** The city's brass (art.md, section 3). */
 export const BRASS: Tones = ["#9a6a1c", "#e0a53a", "#ffd677"];
-/** A weapon's steel at no rarity: the issued blade is plain iron. */
+/** A weapon's steel at no rarity: the issued blade is plain iron, lighter than the armour. */
 export const STEEL: Tones = ["#5e7480", "#a6bcc6", "#e6f0f4"];
 /** Ink for the eyes and the mouth. */
 export const EYE = "#1a1418";

@@ -1,11 +1,11 @@
 // The citizen sheet's pages, at `?citizen=<page>`: 1920 by 1080 in Canvas 2D,
 // a size being the standing figure's height in pixels from sole to crown.
 // Frames at 65 px and under come from the baked bitmaps the live landing
-// draws (with the outer contour); larger ones are painted straight. The pages
-// are the ones the art brief on #853 asks for.
+// draws; larger ones are painted straight. The pages are the ones the art
+// briefs on #853 and #932 ask for.
 
 import type { Family } from "@idlin/sim";
-import { blit, contour, extent } from "./atlas.ts";
+import { blit, extent } from "./atlas.ts";
 import { type Frame, frameOf, type Load } from "./figure.ts";
 import {
   type CoatStep,
@@ -16,15 +16,13 @@ import {
   gearAt,
   gearOf,
   HAIRS,
-  IRON,
   type Look,
   lookOf,
   NEWCOMER,
-  STEEL,
 } from "./look.ts";
-import { context2d, inkWidth, paintFrame } from "./paint.ts";
-import { BLOWS, FACINGS, FAMILIES, facingsOf, type Pose, TALL, WALK } from "./pose.ts";
-import { blackMask, soft } from "./soft.ts";
+import { context2d, contourPx, paintFrame } from "./paint.ts";
+import { BLOWS, FACINGS, FAMILIES, facingsOf, HEAD, type Pose, PX40, TALL, WALK } from "./pose.ts";
+import { blackMask, sharesOf } from "./soft.ts";
 
 const W = 1920;
 const H = 1080;
@@ -153,7 +151,7 @@ function cell(
   else paintFrame(g, f, ax, Math.round(y), px);
 }
 
-/** A frame at `px` into a bitmap of its own, in flat `solid` if given, with the outer contour. */
+/** A frame at `px` into a bitmap of its own, its grown silhouette in flat `solid` if given. */
 function bitmap(
   f: Frame,
   px: number,
@@ -161,16 +159,14 @@ function bitmap(
 ): { c: HTMLCanvasElement; ax: number; ay: number } {
   const k = px / TALL;
   const [x0, x1, y0, y1] = extent(f);
-  const pad = Math.ceil(inkWidth(px)) + 3;
+  const pad = Math.ceil(contourPx(px)) + 3;
   const c = document.createElement("canvas");
   c.width = Math.ceil((x1 - x0) * k) + pad * 2 + 1;
   c.height = Math.ceil((y1 - y0) * k) + pad * 2 + 1;
   const ax = Math.ceil(-x0 * k) + pad;
   const ay = Math.ceil(-y0 * k) + pad;
-  if (solid) {
-    paintFrame(context2d(c), f, ax, ay, px, { solid, shadow: false });
-    contour(c, solid);
-  } else blit(context2d(c), f.look, f.gear, f.pose, f.facing, ax, ay, px);
+  if (solid) paintFrame(context2d(c), f, ax, ay, px, { solid, shadow: false });
+  else blit(context2d(c), f.look, f.gear, f.pose, f.facing, ax, ay, px);
   return { c, ax, ay };
 }
 
@@ -293,11 +289,20 @@ function gear(g: CanvasRenderingContext2D): void {
       black(g, f, x(s, fi), 260, cw, 40);
       black(g, f, x(s, fi), 470, cw, 40, 3);
       const n = blackMask(f, GROUND).size;
+      const sh = sharesOf(f, GROUND);
       text(
         g,
         before ? `${n} px, x${(n / before).toFixed(2)}` : `${n} px`,
         x(s, fi) + cw / 2,
         494,
+        11,
+        "center",
+      );
+      text(
+        g,
+        `dye ${Math.round(sh.first * 100)}% + ${Math.round(sh.second * 100)}%`,
+        x(s, fi) + cw / 2,
+        508,
         11,
         "center",
       );
@@ -577,23 +582,6 @@ function dyes(g: CanvasRenderingContext2D): void {
   });
 }
 
-/** The shares of a frame's pixels at 40 px in the dyes and in grey metal, as the coverage test counts them. */
-function shares(f: Frame): { dye: number; metal: number } {
-  const s = soft(f, 40, GROUND);
-  const byId = new Map(f.parts.map((p) => [p.id, p]));
-  let all = 0;
-  let dye = 0;
-  let metal = 0;
-  for (const id of s.owner) {
-    const p = byId.get(id);
-    if (!p) continue;
-    all++;
-    if (p.dyed) dye++;
-    else if (p.tones === IRON || p.tones === STEEL) metal++;
-  }
-  return { dye: dye / all, metal: metal / all };
-}
-
 /** The screen extent of a frame's parts whose ids start with any of `ids`. */
 function spanOf(f: Frame, ids: readonly string[]): [number, number, number, number] {
   let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
@@ -612,31 +600,34 @@ function spanOf(f: Frame, ids: readonly string[]): [number, number, number, numb
   return [x0, x1, y0, y1];
 }
 
-/** The art brief's measurements on #898, read off the S drawing in heads of 72 units. */
+/** The art brief's measurements on #932, read off the S drawing: heads of 50 units, px at 40. */
 function measure(f: Frame): string {
-  const hd = (n: number): string => (n / 72).toFixed(2);
-  const helm = spanOf(f, ["helm", "skull"]);
+  const hd = (n: number): string => (n / HEAD).toFixed(2);
+  const px = (n: number): string => (n / PX40).toFixed(1);
+  const skull = spanOf(f, ["skull"]);
   const crest = spanOf(f, ["crest"]);
-  const chest = spanOf(f, ["rib"]);
+  const helm = spanOf(f, ["helm"]);
+  // Across the shoulders: the arms' roots and the upper arms' thickness, or the pauldrons.
   const pads = spanOf(f, ["pauldron"]);
-  const pad = spanOf(f, ["pauldron.R"]);
-  const feet = spanOf(f, ["boot", "sole"]);
-  const top = spanOf(f, ["helm"]);
-  const marks = spanOf(f, f.gear.coat === 3 ? ["visor"] : ["gorget"]);
-  // The slit's middle at plate; at mail the chin, where the gorget's front comes up to.
-  const face = f.gear.coat === 3 ? (marks[2] + marks[3]) / 2 : marks[2];
-  const tall = -helm[2];
-  return [
-    `${Math.round(tall)} units to the helm`,
-    `crest ${hd(helm[2] - crest[2])}`,
-    `chest ${hd(chest[1] - chest[0])}`,
-    `pauldron ${hd(pad[1] - pad[0])} wide`,
-    `across pauldrons ${hd(pads[1] - pads[0])}`,
-    `legs ${Math.round(((f.skeleton.pelvis.o[2] - 8) / tall) * 100)}% to the crotch`,
-    `feet ${hd(feet[1] - feet[0])} (heads, S view)`,
-    `helm above the pauldrons ${((pads[2] - top[2]) / 6.25).toFixed(1)} px at 40, ${((top[1] - top[0]) / 6.25).toFixed(1)} px wide`,
-    `pauldron tops ${Math.round(face - pads[2])} units over the ${f.gear.coat === 3 ? "eye slit" : "chin"}`,
-  ].join(", ");
+  const [r0, r1] = [f.skeleton.arms[0].root, f.skeleton.arms[1].root];
+  const across = Math.max(
+    Math.abs(r0[0] - r1[0]) + (f.gear.coat === 3 ? 24 : 19),
+    Number.isFinite(pads[0]) ? pads[1] - pads[0] : 0,
+  );
+  const hem = spanOf(f, ["skirt"]);
+  const sk = f.skeleton;
+  const [a, b] = [sk.feet[0].ankle, sk.feet[1].ankle];
+  const tall = -skull[2];
+  const parts = [
+    `${Math.round(tall)} units to the crown, ${hd(tall)} heads`,
+    `hip ${Math.round(sk.legs[0].root[2])} units`,
+    `shoulders ${hd(across)} heads across`,
+    `hem ${Math.round(-hem[3])} units, knee ${Math.round(sk.legs[0].joint[2])}`,
+    `feet ${px(Math.hypot((a[0] as number) - (b[0] as number), (a[1] as number) - (b[1] as number)))} px apart`,
+  ];
+  if (Number.isFinite(helm[2])) parts.push(`helm ${px(helm[1] - helm[0])} px wide`);
+  if (Number.isFinite(crest[2])) parts.push(`crest ${px(helm[2] - crest[2])} px over the helm`);
+  return parts.join(", ");
 }
 
 /** Hour 1, 10 and 100 at 120 px in SE and N, for a blade and a maul. */
@@ -753,20 +744,22 @@ function mock(g: CanvasRenderingContext2D): void {
   text(g, "colour, 40", 20, 760, 13);
   text(g, "black, 40", 20, 835, 13);
   steps.forEach((gr, si) => {
-    let dye = 0;
+    let first = 1;
+    let second = 0;
     let metal = 0;
     FACINGS.forEach((facing, i) => {
       const f = frameOf(look, gr, "stand", facing);
       const x = 120 + (si * 8 + i) * sw;
       cell(g, f, x, 772, sw, 40);
       black(g, f, x, 846, sw, 40);
-      const s = shares(f);
-      dye += s.dye / 8;
+      const s = sharesOf(f, GROUND);
+      first = Math.min(first, s.first);
+      second = Math.max(second, s.second);
       metal += s.metal / 8;
     });
     text(
       g,
-      `${(STEPS[si] as (typeof STEPS)[number])[0]}: dye ${Math.round(dye * 100)}%, metal ${Math.round(metal * 100)}%`,
+      `${(STEPS[si] as (typeof STEPS)[number])[0]}: first dye ${Math.round(first * 100)}% least, second ${Math.round(second * 100)}% most, steel ${Math.round(metal * 100)}%`,
       120 + (si * 8 + 4) * sw,
       872,
       12,

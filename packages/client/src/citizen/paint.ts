@@ -1,22 +1,22 @@
-// Draws a citizen frame on a Canvas 2D context at a height in pixels. The ink
-// is 1.3% of the figure's height and never under 1 px. Every size keeps a
-// material's three tones (art.md, section 3). At landing size (48 px and
-// under) the finest parts drop out and the dyed
-// cloth is outlined in its own shade; at 150 px and over a few light flecks
-// run along lit plate edges.
+// Draws a citizen frame on a Canvas 2D context at a height in pixels, the way
+// art.md section 2 lays a composed drawing: every part grown by the contour in
+// ink first, so one line runs round the whole figure, then the fills on their
+// points. The contour is 2 px under 60 px tall and 3 px from 100 px. A part
+// marked `line` also gets a thinner ink rim laid under its own fill, which
+// shows where it crosses another part. Every size keeps a material's three
+// tones (art.md, section 3). At landing size (48 px and under) the finest
+// parts drop out; at 150 px and over a few light flecks run along lit plate
+// edges.
 
 import type { Frame } from "./figure.ts";
 import { INK, IRON, IRON_EDGE, SHADOW } from "./look.ts";
-import { project } from "./mesh.ts";
 import { TALL } from "./pose.ts";
 
 export interface PaintOptions {
   /** Draw the ground shadow under the feet. */
   readonly shadow?: boolean;
-  /** Draw every part in this one colour, for a silhouette. */
+  /** Draw the grown silhouette alone in this one colour. */
   readonly solid?: string;
-  /** Cover everything above the collar with a flat block of this colour. */
-  readonly hood?: string;
 }
 
 /**
@@ -31,14 +31,12 @@ export const isSmall = (px: number): boolean => px <= 48;
 /** Whether a part is drawn at `px`. */
 export const shown = (part: Frame["parts"][number], px: number): boolean =>
   !(isSmall(px) ? part.fine : part.coarse) && px >= part.from;
-export const inkWidth = (px: number): number => Math.max(1, px * 0.013);
+/** The contour's width in pixels for a figure `px` tall (art.md, section 2). */
+export const contourPx = (px: number): number => (px < 60 ? 2 : px >= 100 ? 3 : 2 + (px - 60) / 40);
+/** The width of the ink rim round a `line` part, in pixels. */
+export const rimPx = (px: number): number => (px < 60 ? 1.5 : contourPx(px) * 0.75);
 
-/**
- * A part's outline colour. At landing size the dyed cloth is outlined in its own shade: a 1 px
- * ink line on each side of a band a few pixels wide would leave almost none of the dye showing.
- */
-export const inkOf = (part: Frame["parts"][number], small: boolean): string =>
-  small && part.dyed ? part.tones[0] : INK;
+type Poly = Frame["parts"][number]["polys"][number];
 
 /** Draws `frame` with its ground anchor at (x, y), `px` tall from sole to crown. */
 export function paintFrame(
@@ -50,10 +48,36 @@ export function paintFrame(
   options: PaintOptions = {},
 ): void {
   const k = px / TALL;
-  const small = isSmall(px);
-  const ink = inkWidth(px);
+  const ink = contourPx(px);
   const X = (u: number): number => x + u * k;
   const Y = (v: number): number => y + v * k;
+  const trace = (poly: Poly): void => {
+    for (let i = 0; i < poly.pts.length; i += 2) {
+      const px2 = X(poly.pts[i] as number);
+      const py2 = Y(poly.pts[i + 1] as number);
+      if (i === 0) g.moveTo(px2, py2);
+      else g.lineTo(px2, py2);
+    }
+    g.closePath();
+  };
+  /** Traces a face anticlockwise on screen whichever way it was wound. */
+  const wound = (poly: Poly): void => {
+    const p = poly.pts;
+    let area = 0;
+    for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2)
+      area += ((p[j] as number) - (p[i] as number)) * ((p[j + 1] as number) + (p[i + 1] as number));
+    if (area >= 0) {
+      trace(poly);
+      return;
+    }
+    for (let i = p.length - 2; i >= 0; i -= 2) {
+      const px2 = X(p[i] as number);
+      const py2 = Y(p[i + 1] as number);
+      if (i === p.length - 2) g.moveTo(px2, py2);
+      else g.lineTo(px2, py2);
+    }
+    g.closePath();
+  };
   g.save();
   g.lineJoin = "round";
   g.lineCap = "round";
@@ -64,8 +88,56 @@ export function paintFrame(
     g.ellipse(X(cx), Y(cy), rx * k, ry * k, 0, 0, Math.PI * 2);
     g.fill();
   }
-  for (const part of frame.parts) {
-    if (!shown(part, px)) continue;
+  const parts = frame.parts.filter((p) => shown(p, px));
+  // The ink: every part grown by the contour, as one path. Stroking a part's outline grows it as
+  // far as stroking each of its faces would, since the fills below cover the inside, and costs a
+  // fraction of it.
+  g.fillStyle = options.solid ?? INK;
+  g.strokeStyle = options.solid ?? INK;
+  g.lineWidth = 2 * ink;
+  g.beginPath();
+  for (const part of parts) {
+    if (part.bare) continue;
+    for (const [x0, y0, x1, y1] of part.edges as [number, number, number, number][]) {
+      g.moveTo(X(x0), Y(y0));
+      g.lineTo(X(x1), Y(y1));
+    }
+  }
+  g.stroke();
+  if (options.solid) {
+    // The fills below cover the inside of the ink; a silhouette fills it itself, a face at a
+    // time, so faces wound opposite ways don't cancel.
+    for (const part of parts) {
+      for (const poly of part.polys) {
+        g.beginPath();
+        trace(poly);
+        g.fill();
+      }
+    }
+    g.restore();
+    return;
+  }
+  const rim = rimPx(px);
+  for (const part of parts) {
+    if (part.line) {
+      // The rim: the part's outline stroked under its own fill, so half of it shows outside.
+      g.strokeStyle = INK;
+      g.lineWidth = 2 * rim;
+      g.beginPath();
+      for (const [x0, y0, x1, y1] of part.edges as [number, number, number, number][]) {
+        g.moveTo(X(x0), Y(y0));
+        g.lineTo(X(x1), Y(y1));
+      }
+      g.stroke();
+    }
+    // The part's whole shape in one of its tones first, every face wound the same way so they
+    // join, so the ink under it can't show through the seams between faces.
+    const used = [0, 0, 0];
+    for (const poly of part.polys) used[poly.tone] = (used[poly.tone] as number) + 1;
+    g.fillStyle = part.tones[used[1] ? 1 : used[0] ? 0 : 2];
+    g.beginPath();
+    for (const poly of part.polys) wound(poly);
+    g.fill();
     // Runs of faces in one colour go down as one path, in the order they were sorted.
     let run: string | null = null;
     const flush = (): void => {
@@ -77,53 +149,16 @@ export function paintFrame(
       g.stroke();
     };
     for (const poly of part.polys) {
-      const colour = options.solid ?? part.tones[poly.tone];
+      const colour = part.tones[poly.tone];
       if (colour !== run || part.sheet) {
         flush();
         run = colour;
         g.beginPath();
       }
-      for (let i = 0; i < poly.pts.length; i += 2) {
-        const px2 = X(poly.pts[i] as number);
-        const py2 = Y(poly.pts[i + 1] as number);
-        if (i === 0) g.moveTo(px2, py2);
-        else g.lineTo(px2, py2);
-      }
-      g.closePath();
+      trace(poly);
     }
     flush();
-    g.strokeStyle = options.solid ?? inkOf(part, small);
-    g.lineWidth = ink;
-    g.beginPath();
-    for (const [x0, y0, x1, y1] of part.edges as [number, number, number, number][]) {
-      g.moveTo(X(x0), Y(y0));
-      g.lineTo(X(x1), Y(y1));
-    }
-    g.stroke();
-    if (part.flecks && px >= 150 && !options.solid) flecks(g, part, X, Y, ink, k);
-  }
-  if (options.hood) {
-    // Everything drawn for the head, down to the collar's top, under one flat block.
-    let x0 = Number.POSITIVE_INFINITY;
-    let x1 = Number.NEGATIVE_INFINITY;
-    let y0 = Number.POSITIVE_INFINITY;
-    let y1 = Number.NEGATIVE_INFINITY;
-    for (const part of frame.parts) {
-      if (!part.id.startsWith("helm")) continue;
-      for (const poly of part.polys) {
-        for (let i = 0; i < poly.pts.length; i += 2) {
-          x0 = Math.min(x0, poly.pts[i] as number);
-          x1 = Math.max(x1, poly.pts[i] as number);
-          y0 = Math.min(y0, poly.pts[i + 1] as number);
-          y1 = Math.max(y1, poly.pts[i + 1] as number);
-        }
-      }
-    }
-    const head = frame.skeleton.head;
-    const collar = project([head.o[0], head.o[1], head.o[2] + 3]);
-    const m = 4 + ink / k;
-    g.fillStyle = options.hood;
-    g.fillRect(X(x0 - m), Y(y0 - m), (x1 - x0 + 2 * m) * k, (Math.max(y1, collar[1]) - y0 + m) * k);
+    if (part.flecks && px >= 150) flecks(g, part, X, Y, ink, k);
   }
   g.restore();
 }
@@ -197,10 +232,10 @@ function flecks(
     .sort((a, b) => b.long - a.long)
     .slice(0, 2);
   g.strokeStyle = part.tones === IRON ? IRON_EDGE : part.tones[2];
-  g.lineWidth = Math.max(1, ink * 0.55);
+  g.lineWidth = Math.max(1, ink * 0.4);
   for (const c of lit) {
     const [x0, y0, x1, y1] = c.e as [number, number, number, number];
-    const inset = (ink * 1.6) / k;
+    const inset = (ink * 1.2) / k;
     const ax = x0 + (x1 - x0) * 0.25 - c.mx * inset;
     const ay = y0 + (y1 - y0) * 0.25 - c.my * inset;
     const bx = x0 + (x1 - x0) * 0.7 - c.mx * inset;

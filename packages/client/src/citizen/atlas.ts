@@ -2,8 +2,8 @@
 // anchors, for the renderer and the sheets to draw from (#753).
 
 import { buildFrame, type Frame, type Load } from "./figure.ts";
-import { type Gear, gearKey, INK, type Look, lookKey } from "./look.ts";
-import { context2d, inkWidth, paintFrame } from "./paint.ts";
+import { type Gear, gearKey, type Look, lookKey } from "./look.ts";
+import { context2d, contourPx, paintFrame } from "./paint.ts";
 import { type Facing, type Pose, TALL } from "./pose.ts";
 
 /** A frame's box in its own units: left, right, top, bottom. */
@@ -56,42 +56,6 @@ export function bake(look: Look, gear: Gear, pose: Pose, facing: Facing, px: num
 }
 
 /**
- * Rings what is drawn on `canvas` with one pixel of ink outside it, so with the parts' own edges
- * the figure has a 2 px contour (art.md, section 3). The shadow is drawn after, outside it.
- */
-export function contour(canvas: HTMLCanvasElement, ink = INK): void {
-  const g = context2d(canvas);
-  const w = canvas.width;
-  const h = canvas.height;
-  const img = g.getImageData(0, 0, w, h);
-  const a = img.data;
-  const solid = new Uint8Array(w * h);
-  for (let i = 0; i < w * h; i++) solid[i] = (a[i * 4 + 3] as number) > 96 ? 1 : 0;
-  const r = Number.parseInt(ink.slice(1, 3), 16);
-  const gg = Number.parseInt(ink.slice(3, 5), 16);
-  const b = Number.parseInt(ink.slice(5, 7), 16);
-  for (let y = 0; y < h; y++) {
-    for (let x = 0; x < w; x++) {
-      const i = y * w + x;
-      if (solid[i]) continue;
-      const near =
-        (x > 0 && solid[i - 1]) ||
-        (x + 1 < w && solid[i + 1]) ||
-        (y > 0 && solid[i - w]) ||
-        (y + 1 < h && solid[i + w]);
-      if (!near) continue;
-      const o = i * 4;
-      const k = (a[o + 3] as number) / 255;
-      a[o] = Math.round(r + ((a[o] as number) - r) * k * 0.4);
-      a[o + 1] = Math.round(gg + ((a[o + 1] as number) - gg) * k * 0.4);
-      a[o + 2] = Math.round(b + ((a[o + 2] as number) - b) * k * 0.4);
-      a[o + 3] = 255;
-    }
-  }
-  g.putImageData(img, 0, 0);
-}
-
-/**
  * A frame painted at `px` tall into a fresh bitmap, not kept; `load` sizes a carried bundle.
  * `shadow` false leaves the ground shadow out, for the landing, which casts its own.
  */
@@ -106,7 +70,7 @@ export function paint(
 ): Baked {
   const f = buildFrame(look, gear, pose, facing, load);
   const k = px / TALL;
-  const pad = Math.ceil(inkWidth(px)) + 3;
+  const pad = Math.ceil(contourPx(px)) + 3;
   const [x0, x1, y0, y1] = extent(f);
   const ax = Math.ceil(-x0 * k) + pad;
   const ay = Math.ceil(-y0 * k) + pad;
@@ -115,9 +79,8 @@ export function paint(
   canvas.height = Math.ceil((y1 - y0) * k) + pad * 2 + 1;
   const g = context2d(canvas);
   paintFrame(g, f, ax, ay, px, { shadow: false });
-  contour(canvas);
   if (shadow) {
-    // Under the figure, so the contour stays round the figure alone.
+    // Under the figure.
     g.save();
     g.globalCompositeOperation = "destination-over";
     paintFrame(g, { ...f, parts: [] }, ax, ay, px, { shadow: true });

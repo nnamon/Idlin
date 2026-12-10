@@ -1,12 +1,15 @@
-// The citizen drawn over a skeleton: the body, the head, the coat, the cape
-// and the weapon for one look and one set of gear, turned to a facing,
-// projected and shaded. A frame is a list of parts in drawing order, in screen
-// units (250 to the standing figure, y down) with the ground anchor at (0, 0).
+// The citizen drawn over a skeleton: the body, the surcoat, the coat's pieces,
+// the head and the weapon for one look and one set of gear, turned to a
+// facing, projected and shaded. A frame is a list of parts in drawing order,
+// in screen units (250 to the standing figure, y down) with the ground anchor
+// at (0, 0). The figure is the art brief on #932: five heads, a surcoat of the
+// first dye from the collar to above the knee, and armour worn over it as dark
+// steel pieces, the same build at every coat.
 
 import {
+  BOOT,
   BRASS,
   CANVAS,
-  type CoatStep,
   type Crest,
   DYE_TONES,
   darker,
@@ -16,12 +19,16 @@ import {
   GRIP,
   gearKey,
   HAIR_TONES,
+  HOSE,
   IRON,
+  JACK,
   LEATHER,
   type Look,
   lookKey,
+  MAIL,
   PADDED,
   SKIN,
+  STEEL,
   type Tones,
   WOOD,
 } from "./look.ts";
@@ -48,15 +55,18 @@ import {
 import {
   ANKLE_UP,
   BAR_LONG,
+  BLADE_WIDE,
   type Facing,
   FIST_R,
   GATHER_POSES,
   HAFT_LONG,
   HEAD_UP,
-  HEAVY,
+  MAUL_DEEP,
   MAUL_HEAD,
   PICK_HALF,
   type Pose,
+  PX40,
+  pennonOut,
   pickHead,
   SCRAP_TALL,
   SCRAP_WIDE,
@@ -186,7 +196,7 @@ function cap(
     },
     n,
     6,
-    (_u, v) => within(b, [0, 0, top - (top - 20) * v - 6]),
+    (_u, v) => within(b, [0, 0, top - (top - 14) * v - 4]),
   );
 }
 
@@ -197,77 +207,63 @@ const local = (b: Basis, p: V): V => {
 };
 
 /**
- * The rib cage in its own frame (origin at the waist), as wide at the shoulders as the coat. The
- * shirt narrows to the belt; the padded jack stays fuller.
+ * The trunk in its own frame (origin at the waist): narrow at the belt and broadening to the
+ * chest, so the shoulders with the arms are 1.8 heads across, then in to the neck.
  */
-function ribFor(coat: CoatStep): Level[] {
-  const s = SHOULDERS[coat];
-  if (coat === 0)
-    return [
-      [-6, 22.5, 16],
-      [6, 25, 17],
-      [20, 30.5, 19.5],
-      [34, s - 11, 21],
-      [43, s - 7, 20],
-      [50, s - 18, 16],
-      [55, 13, 11],
-    ];
-  return [
-    [-6, 25, 17],
-    [6, 28, 18.5],
-    [20, 32, 20],
-    [34, s - 14, 21],
-    [43, s - 9, 20],
-    [50, s - 20, 16],
-    [55, 13, 11],
-  ];
-}
-/** The hips in trousers, wide enough to take the legs at the stance's spacing. */
+const RIB: readonly Level[] = [
+  [-6, 21, 17],
+  [4, 21.5, 17.5],
+  [16, 29, 19.5],
+  [27, 37, 21],
+  [35, 39, 20],
+  [41, 31, 15.5],
+  [46, 12, 8],
+];
+/** The hips in trousers, under the surcoat. */
 const PELVIS: readonly Level[] = [
-  [-8, 27, 15.5],
-  [0, 30.5, 16.5],
-  [8, 31.5, 17],
-  [16, 30, 17],
-  [22, 28, 16.5],
+  [-10, 21, 13],
+  [0, 23, 14],
+  [10, 22.5, 14],
+  [20, 20.5, 13.5],
 ];
-/** Round the hips, where the shirt or the jack hangs to. */
+/** Round the hips, where the surcoat hangs from and the belt sits. */
 const HIPS: readonly Level[] = [
-  [-8, 32.5, 19],
-  [6, 32, 18.5],
-  [24, 27, 17.5],
+  [-8, 25, 20],
+  [8, 24, 19],
+  [24, 22, 18.5],
 ];
 
+/** The head's measurements are the 72-unit head's scaled to the 50-unit one. */
+const HK = HEAD_UP / 76;
 /** The skull in the head's frame: origin at the top of the neck, the crown at HEAD_UP. */
-const SKULL: readonly Level[] = [
-  [2, 11, 11, 0, -2],
-  [8, 15, 16, 0, 3],
-  [14, 19, 20, 0, 3],
-  [22, 23, 24, 0, 2],
-  [34, 25, 25.5, 0, 0.5],
-  [46, 25, 25.5, 0, -1],
-  [57, 23, 24, 0, -2],
-  [67, 17.5, 19, 0, -3],
-  [73, 10, 11, 0, -3],
-  [HEAD_UP, 3, 3, 0, -3],
-];
-const EYE_Z = 33;
-const BROW_Z = 44;
+const SKULL: readonly Level[] = (
+  [
+    [2, 11, 11, 0, -2],
+    [8, 15, 16, 0, 3],
+    [14, 19, 20, 0, 3],
+    [22, 23, 24, 0, 2],
+    [34, 25, 25.5, 0, 0.5],
+    [46, 25, 25.5, 0, -1],
+    [57, 23, 24, 0, -2],
+    [67, 17.5, 19, 0, -3],
+    [73, 10, 11, 0, -3],
+    [76, 3, 3, 0, -3],
+  ] as const
+).map(([z, rx, ry, cx, cy]): Level => [z * HK, rx * HK, ry * HK, cx * HK, cy * HK]);
+const EYE_Z = 33 * HK;
+const BROW_Z = 44 * HK;
 
-/** The cloth's dyes for a look: the trousers two steps under the shirt, so the two read apart. */
+/** The dyes for a look: the first is the surcoat and the cloak, the second the belt and the crest. */
 interface Dyes {
   readonly coat: Tones;
-  readonly sleeve: Tones;
-  readonly hose: Tones;
   readonly band: Tones;
 }
 const dyesOf = (look: Look): Dyes => ({
   coat: DYE_TONES[look.first],
-  sleeve: darker(DYE_TONES[look.first]),
-  hose: darker(darker(DYE_TONES[look.first])),
   band: DYE_TONES[look.second],
 });
 
-/** Whether the head wears plate's closed helm, with no face showing. */
+/** Whether the head wears plate's closed great helm. */
 const closedHelm = (gear: Gear): boolean => gear.coat === 3 && gear.head > 0;
 
 /** Whether the body lies on the ground. */
@@ -293,210 +289,249 @@ function dyed(
   };
 }
 
-/** Cloth hanging from the hips, pushed forward by the leading knee and back by the trailing one. */
-function hemPush(deg: number, w: number, knees: readonly V[]): number {
-  const s = Math.sin(rad(deg));
-  const fore = Math.max(0, ...knees.map((k) => k[1] - 4));
-  const aft = Math.min(0, ...knees.map((k) => k[1] + 4));
-  return w * w * (s > 0 ? fore * s : aft * -s);
+/**
+ * A sheet `nu` cells across lit a column at a time, each column in the tone of its middle cell,
+ * so hanging cloth reads as folds rather than as steps where the light falls across the cells.
+ */
+function byColumn(m: Mesh, nu: number): Mesh {
+  const rows = m.faces.length / nu;
+  const tones = m.faces.map((_, f) => {
+    const n = normalOf(m, Math.floor(rows / 2) * nu + (f % nu));
+    const lit = dot(n, LIGHT);
+    return lit > 0.64 ? 2 : lit > 0.04 ? 1 : 0;
+  }) as (0 | 1 | 2)[];
+  return { ...m, tones };
 }
 
+// ---- The legs ----
+
 /**
- * Cloth round the hips from `top` down to `hem`, a little out from the hips and pushed by the
- * knees, with no flare: the shirt or the jack below the belt.
+ * The legs: tapered, with no knee balls. Dark trousers and soft boots below plate; plate adds
+ * steel cuisses, shaped knee cops, greaves and sabatons, 4 px thick at 40 px where the cloth legs
+ * are 3.
  */
-function skirt(
-  pelvis: Basis,
-  knees: readonly V[],
-  top: number,
-  hem: number,
-  out: number,
-  nu: number,
-): Mesh {
+function legParts(sk: Skeleton, gear: Gear): Part3[] {
+  const parts: Part3[] = [];
+  const plate = gear.coat === 3;
+  const leg: Tones = plate ? IRON : HOSE;
+  const [t0, t1, s0, s1] = plate ? [13.5, 12, 11.5, 9.5] : [11.5, 10, 9.5, 8];
+  for (const l of sk.legs) {
+    const s = l.side;
+    const foot = (s === "L" ? sk.feet[0] : sk.feet[1]).frame;
+    parts.push(
+      {
+        id: `thigh.${s}`,
+        tones: leg,
+        mesh: segment(l.root, l.joint, t0, t1, 12),
+        line: true,
+        flecks: plate,
+      },
+      {
+        id: `shin.${s}`,
+        tones: leg,
+        mesh: segment(l.joint, l.end, s0, s1, 12),
+        over: [`thigh.${s}`],
+        line: true,
+        flecks: plate,
+      },
+    );
+    if (plate) {
+      // The knee cop: a plate over the knee drawn out to a blunt point in front.
+      const out = norm(foot.y);
+      const knee = add(l.joint, mul(out, 7));
+      const k = 11;
+      parts.push({
+        id: `knee.${s}`,
+        tones: IRON,
+        mesh: loft(
+          along(knee, add(knee, out), foot.z),
+          [
+            [-k * 0.3, k * 0.75, k * 0.85],
+            [0, k * 0.9, k],
+            [k * 0.35, k * 0.6, k * 0.7],
+            [k * 0.6, k * 0.15, k * 0.2],
+          ],
+          12,
+        ),
+        over: [`thigh.${s}`, `shin.${s}`],
+        flecks: true,
+        line: true,
+      });
+    }
+    // A boot with a heel and a toe, its shaft to mid-shin; plate's sabaton is steel to the ankle.
+    const shaft = plate ? 6 : 16;
+    parts.push({
+      id: `boot.${s}`,
+      tones: plate ? darker(IRON) : BOOT,
+      mesh: loft(
+        foot,
+        [
+          [-ANKLE_UP, 9, 14, 0, 4.5],
+          [-ANKLE_UP + 5, 9.5, 14.5, 0, 4],
+          [-1, 9, 10.5, 0, 2],
+          [5, 9, 9.5, 0, 0],
+          [shaft, 9, 9, 0, -0.5],
+        ],
+        12,
+        2.4,
+      ),
+      over: [`shin.${s}`],
+      line: true,
+    });
+  }
+  return parts;
+}
+
+// ---- The surcoat ----
+
+/**
+ * The surcoat below the belt: from the hips to above the knee, split at the front so both legs
+ * show from the hip, and cut up at the back to mid-thigh. Each front panel is pushed ahead by its
+ * own knee and the back by the knee furthest back, so the walk keeps both legs in ink below the
+ * hem.
+ */
+function skirt(pelvis: Basis, knees: readonly V[], top: number, hem: number): Mesh {
+  const [kl, kr] = knees as [V, V];
+  const nu = 26;
   const m = sheet(
     (u, v) => {
-      const deg = 360 * u;
-      const z = top + (hem - top) * v;
-      const w = (top - z) / 40;
-      const [rx, ry] = lerpLevel(HIPS, z);
+      // The split: shut at the belt and opening wide toward the hem, so the legs come from the
+      // hips in the front views and the cloth hangs as two panels, never a bell.
+      const half = 3 + 18 * v;
+      const deg = 90 + half + (360 - 2 * half) * u;
       const a = rad(deg);
-      return within(pelvis, [
-        (rx + out) * Math.cos(a),
-        (ry + out) * Math.sin(a) + hemPush(deg, w, knees),
-        z,
-      ]);
+      // The back is cut up in a point, so from behind the legs show from mid-thigh.
+      const cut = 26 * Math.max(0, 1 - Math.abs(deg - 270) / 30);
+      const z = top + (hem + cut - top) * v;
+      const w = (top - z) / (top - hem);
+      const [rx0, ry0] = lerpLevel(HIPS, z);
+      const rx = rx0 + 2 + w * 12;
+      const ry = ry0 + 3 + w * 14;
+      const s = Math.sin(a);
+      const knee = Math.cos(a) >= 0 ? kr : kl;
+      const fore = Math.max(0, knee[1] + 9 - ry * 0.6);
+      const aft = Math.min(0, kl[1] - 9, kr[1] - 9);
+      const push = w * w * (s > 0 ? fore * s : -aft * s * 0.9);
+      // Out from the knees sideways too, so a wide stance keeps the cloth over the thigh.
+      const side = Math.max(0, Math.abs(knee[0]) + 10 - rx) * w * Math.abs(Math.cos(a));
+      return within(pelvis, [(rx + side) * Math.cos(a), ry * s + push, z]);
     },
     nu,
-    3,
+    4,
     (_u, v) => within(pelvis, [0, 0, top + (hem - top) * v]),
   );
   return byColumn(m, nu);
 }
 
-/** The legs in a tunic or the jack: trousers two steps darker than the shirt, and boots. */
-function legParts(sk: Skeleton, dyes: Dyes): Part3[] {
-  const parts: Part3[] = [];
-  for (const leg of sk.legs) {
-    const s = leg.side;
-    const foot = (s === "L" ? sk.feet[0] : sk.feet[1]).frame;
-    parts.push(
-      {
-        id: `thigh.${s}`,
-        tones: dyes.hose,
-        mesh: segment(leg.root, leg.joint, 14, 13, 12),
-        dyed: true,
-      },
-      {
-        id: `shin.${s}`,
-        tones: dyes.hose,
-        mesh: segment(leg.joint, leg.end, 12.5, 11, 12),
-        dyed: true,
-        over: [`thigh.${s}`],
-      },
-    );
-    // A boot with a heel, a toe and a cuff turned down.
-    parts.push(
-      {
-        id: `boot.${s}`,
-        tones: LEATHER,
-        mesh: loft(
-          foot,
-          [
-            [-12, 11, 20, 0, 7],
-            [-6, 11.5, 20.5, 0, 6.5],
-            [0, 11, 14, 0, 2.5],
-            [6, 11, 12, 0, 0],
-            [12, 12, 12.5, 0, -1],
-          ],
-          12,
-          2.4,
-        ),
-        over: [`shin.${s}`],
-      },
-      {
-        id: `cuff.${s}`,
-        tones: [LEATHER[1], LEATHER[2], LEATHER[2]],
-        mesh: loft(
-          foot,
-          [
-            [12, 14, 14.5, 0, -1],
-            [19, 14.5, 15, 0, -1],
-          ],
-          12,
-        ),
-        over: [`boot.${s}`, `shin.${s}`],
-      },
-    );
-  }
-  return parts;
-}
-
 /**
- * The trunk in a tunic or the jack: a shirt or a padded coat belted at the waist and cut at the
- * hip with a straight edge, over trousers. The second dye is the belt.
+ * The surcoat, the one shape of the first dye: the trunk from the collar to the belt and the
+ * skirt to above the knee, belted in the second dye.
  */
-function trunkParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
+function surcoatParts(sk: Skeleton, dyes: Dyes): Part3[] {
   const { chest, pelvis } = sk;
-  const jack = gear.coat === 1;
-  const rib = ribFor(gear.coat);
   const knees = sk.legs.map((l) => local(pelvis, l.joint));
-  const out = jack ? 3 : 1.5;
-  const parts: Part3[] = [
+  // The hem stands above the knee on a standing figure.
+  const hem = -50;
+  return [
     {
       id: "pelvis",
-      tones: dyes.hose,
+      tones: HOSE,
       mesh: loft(pelvis, PELVIS, 14, 2.4),
       over: ["thigh.L", "thigh.R"],
-      dyed: true,
     },
     {
       id: "rib",
       tones: dyes.coat,
-      mesh: loft(chest, rib, 16, 2.3),
+      mesh: loft(chest, RIB, 16, 2.3),
       over: ["pelvis"],
       dyed: true,
     },
-    // Below the belt the cloth hangs straight to the hip joints, the jack's a little lower.
-    dyed("shirt", dyes.coat, skirt(pelvis, knees, 18, jack ? -11 : -3, out, 16), [
-      "pelvis",
-      "thigh.*",
-    ]),
+    dyed("skirt", dyes.coat, skirt(pelvis, knees, 20, hem), ["pelvis", "thigh.*"]),
+    dyed(
+      "belt",
+      dyes.band,
+      ring(pelvis, HIPS, 13, 20, 2.5),
+      ["rib", "pelvis", "skirt", "cloak"],
+      false,
+    ),
   ];
-  if (jack) {
-    // The jack's padded rolls across the chest, at full size only.
-    for (const z of [8, 20, 32])
-      parts.push({
-        id: `quilt.${z}`,
-        tones: PADDED,
-        mesh: patch(chest, rib, 22, 158, z, z + 3, 2.2, 6, 1),
-        over: ["rib"],
-        fine: true,
-      });
+}
+
+// ---- The arms and the coat's pieces on them ----
+
+/** The sleeves' material by coat: the dye in a tunic, leather in the jack, mail, then plate. */
+function sleeveOf(gear: Gear, dyes: Dyes): { tones: Tones; dyed: boolean } {
+  switch (gear.coat) {
+    case 0:
+      return { tones: dyes.coat, dyed: true };
+    case 1:
+      return { tones: JACK, dyed: false };
+    case 2:
+      return { tones: MAIL, dyed: false };
+    case 3:
+      return { tones: IRON, dyed: false };
   }
-  parts.push(
-    dyed("belt", dyes.band, ring(pelvis, HIPS, 13, 21, out + 1), ["rib", "pelvis", "shirt"], false),
-  );
-  return parts;
+}
+
+/** A rounded shoulder piece over the joint, lapping the top of the arm. */
+function shoulderPiece(sk: Skeleton, s: "L" | "R", tones: Tones, r: number, id: string): Part3 {
+  const side = s === "L" ? -1 : 1;
+  const arm = s === "L" ? sk.arms[0] : sk.arms[1];
+  const o = add(add(arm.root, mul(sk.chest.z, -2)), mul(sk.chest.x, side * 1));
+  const up = norm(add(mul(sk.chest.x, side * 0.45), mul(sk.chest.z, 0.9)));
+  const b = along(o, add(o, up), sk.chest.y);
+  return {
+    id,
+    tones,
+    mesh: ellipsoid(b, r, r * 0.92, r * 0.85, -0.35, 1, 5, 14),
+    bias: 14,
+    over: [`upper.${s}`, "rib", "cloak"],
+    line: true,
+    flecks: tones === IRON,
+  };
 }
 
 function armParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
   const parts: Part3[] = [];
   const coat = gear.coat;
-  const hv = heavyOf(gear);
-  // The sleeves are the first dye, darker, at every step (the art brief on #853); plate adds
-  // gauntlets, mail leather gloves.
-  const hand: Tones = coat === 3 ? IRON : coat === 2 ? LEATHER : SKIN;
+  const sleeve = sleeveOf(gear, dyes);
+  const plate = coat === 3;
+  const hand: Tones = plate ? IRON : coat === 2 ? LEATHER : SKIN;
+  const [u0, u1, f0, f1] = plate ? [13, 12, 12, 10.5] : [10.5, 9.5, 9.5, 8.5];
+  // Ink only where two parts of one colour meet: the dyed sleeves over the dyed surcoat, and
+  // plate arms over the plate pieces.
+  const sleeveLine = coat === 0 || coat === 3;
   for (const arm of sk.arms) {
     const s = arm.side;
     const fist = s === "L" ? sk.fists[0] : sk.fists[1];
-    const up = hv ? hvMat(hv, "upper", dyes) : { tones: dyes.sleeve, dyed: true };
-    const fo = hv ? hvMat(hv, "fore", dyes) : { tones: dyes.sleeve, dyed: true };
-    const [u0, u1] = hv ? HV_UPPER[hv.coat] : [12.5, 11];
-    const [f0, f1] = hv ? HV_FORE[hv.coat] : [11, 10];
     parts.push(
       {
         id: `upper.${s}`,
-        tones: up.tones,
+        tones: sleeve.tones,
         mesh: segment(arm.root, arm.joint, u0, u1, 12),
         bias: 6,
-        dyed: up.dyed,
-        flecks: !up.dyed && up.tones === IRON,
+        dyed: sleeve.dyed,
+        line: sleeveLine,
+        flecks: plate,
       },
       {
         id: `fore.${s}`,
-        tones: fo.tones,
+        tones: sleeve.tones,
         mesh: segment(arm.joint, arm.end, f0, f1, 12),
         bias: 6,
-        dyed: fo.dyed,
-        flecks: !fo.dyed && fo.tones === IRON,
+        dyed: sleeve.dyed,
+        line: sleeveLine,
+        flecks: plate,
       },
     );
-    // Plate's elbow cop: a cup over the joint drawn out to a blunt point past it.
-    if (hv && hv.coat === 3)
-      parts.push({
-        id: `elbow.${s}`,
-        tones: IRON,
-        mesh: loft(
-          along(arm.joint, add(arm.joint, norm(sub(arm.joint, arm.root)))),
-          [
-            [-12, 19, 18],
-            [-3, 23.5, 22.5],
-            [6, 18, 17],
-            [14, 5, 5],
-          ],
-          12,
-        ),
-        bias: 7,
-        over: [`upper.${s}`, `fore.${s}`],
-        flecks: true,
-      });
     const open = sk.open.includes(s);
+    const r = plate ? FIST_R + 1.5 : FIST_R;
     const mesh = open
       ? ellipsoid(
           along(add(fist.at, mul(fist.toward, 2)), add(fist.at, mul(fist.toward, 3))),
-          11,
-          5,
-          14,
+          9,
+          4,
+          12,
           -1,
           1,
           4,
@@ -504,9 +539,9 @@ function armParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
         )
       : ellipsoid(
           along(sub(fist.at, fist.toward), add(fist.at, fist.toward)),
-          hv ? HV_FIST[hv.coat] : FIST_R,
-          hv ? HV_FIST[hv.coat] : FIST_R,
-          (hv ? HV_FIST[hv.coat] : FIST_R) + 1,
+          r,
+          r,
+          r + 1,
           -1,
           1,
           4,
@@ -528,69 +563,97 @@ function armParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
         "tool.plate",
       ],
     });
-    // The shoulders: pauldrons in mail and plate, and the jack's two of leather with a rim in the
-    // second dye.
-    if (hv) {
-      parts.push(...hvPauldron(sk, s, hv, dyes));
-      continue;
-    }
-    if (coat !== 1) continue;
-    const side = s === "L" ? -1 : 1;
-    const r = 15.5;
-    const o = add(add(arm.root, mul(sk.chest.z, -3)), mul(sk.chest.x, side * 3));
-    const b = along(
-      o,
-      add(o, norm(add(mul(sk.chest.x, side * 0.5), mul(sk.chest.z, 0.86)))),
-      sk.chest.y,
-    );
-    const shell: Level[] = [
-      [-r * 0.35, r, r * 0.92],
-      [r * 0.08, r * 1.02, r * 0.95],
-      [r * 0.36, r * 0.88, r * 0.82],
-      [r * 0.56, r * 0.6, r * 0.56],
-      [r * 0.66, r * 0.25, r * 0.22],
-    ];
-    const rim: Level[] = [
-      [-r * 0.4, r * 1.05, r * 0.97],
-      [r * 0.3, r * 0.95, r * 0.88],
-    ];
-    parts.push(
-      {
-        id: `pauldron.${s}`,
-        tones: LEATHER,
-        mesh: loft(b, shell, 14),
-        bias: 12,
-        over: [`upper.${s}`, "rib", "cape"],
-      },
-      dyed(
-        `pauldron.${s}.rim`,
-        dyes.band,
-        ring(b, rim, -r * 0.4, r * 0.3, 0),
-        [`pauldron.${s}`, `upper.${s}`],
-        false,
-        12,
-      ),
-    );
   }
+  // The jack's one leather shoulder and mail's one pauldron are on the weapon side; plate has two.
+  if (coat === 1) parts.push(shoulderPiece(sk, "R", JACK, 14, "pauldron.R"));
+  if (coat >= 2)
+    for (const s of coat === 3 ? (["L", "R"] as const) : (["R"] as const))
+      parts.push(shoulderPiece(sk, s, IRON, 15, `pauldron.${s}`));
   return parts;
 }
 
 /**
- * The head: skull and face, and the hair with its bandana or the helm with its crest. The face is
- * two eyes under the brow's shadow; from 96 px a short stroke marks the nose. Under a closed helm
- * there is no face, and in mail and plate no neck: the head sits down in the gorget.
+ * The neck: skin bare and in the jack, which adds a quilted collar; a steel gorget in mail and
+ * plate.
+ */
+function neckParts(sk: Skeleton, gear: Gear): Part3[] {
+  const { chest, head } = sk;
+  const parts: Part3[] = [
+    {
+      id: "neck",
+      tones: SKIN,
+      mesh: segment(within(chest, [0, -1, 40]), within(head, [0, -2, 6]), 7.5, 7.5, 10),
+    },
+  ];
+  const collar = (id: string, tones: Tones, r: number, z0: number, z1: number): Part3 => ({
+    id,
+    tones,
+    mesh: loft(
+      chest,
+      [
+        [z0, r + 3, r * 0.85 + 3, 0, -1],
+        [z1, r, r * 0.85, 0, -1],
+      ],
+      14,
+    ),
+    over: ["rib", "neck"],
+    flecks: tones === IRON,
+  });
+  if (gear.coat === 1) parts.push(collar("collar", PADDED, 13, 38, 46));
+  if (gear.coat >= 2) parts.push(collar("gorget", IRON, 12, 38, 50));
+  return parts;
+}
+
+// ---- The cloak ----
+
+/**
+ * The cloak in the first dye from the shoulders: to the hip in mail, to mid-thigh in plate. It
+ * hangs behind the body and trails behind the movement, its hem a drawing behind the body
+ * (art.md, section 9).
+ */
+function cloakParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
+  if (gear.coat < 2) return [];
+  const { chest } = sk;
+  const lying = isLying(sk);
+  const top = 42;
+  const length = gear.coat === 3 ? 96 : 46;
+  // Where the cloak falls `drop` below the shoulders, across the back from the left (u = 0).
+  const at = (u: number, drop: number): V => {
+    const v = drop / length;
+    const p = onSurface(chest, RIB, 200 + 140 * u, Math.min(top, 41), 4);
+    const off: V = lying
+      ? mul(chest.z, -drop)
+      : add(mul(chest.z, -drop), mul(sk.trail, 14 * v * v + 4 * v));
+    // Hanging nearly straight from the shoulders, a little out from the back.
+    const out = mul(chest.y, -(5 + 12 * Math.min(1, v * 1.4)));
+    const wide = mul(chest.x, (u - 0.5) * (gear.coat === 3 ? 24 : 34) * v);
+    return add(add(add(p, off), out), wide);
+  };
+  const point = (u: number, v: number): V => {
+    const p = at(u, v * length);
+    return [p[0], p[1], Math.max(0.5, p[2])];
+  };
+  const inside = (u: number, v: number): V => within(chest, [(u - 0.5) * 30, 12, top - 40 * v]);
+  const over = ["rib", "pelvis", "skirt", "thigh.L", "thigh.R"];
+  return [
+    {
+      ...dyed("cloak", dyes.coat, byColumn(sheet(point, 7, 5, inside), 7), over, true, -10),
+      line: true,
+    },
+  ];
+}
+
+// ---- The head ----
+
+/**
+ * The head: skull and face, and the hair with its bandana or the helm. The face is two eyes
+ * under the brow's shadow; from 96 px a short stroke marks the nose. Under the great helm there
+ * is no face.
  */
 function headParts(sk: Skeleton, look: Look, gear: Gear, dyes: Dyes): Part3[] {
   const head = sk.head;
   const lying = isLying(sk);
-  const hv = heavyOf(gear);
   const parts: Part3[] = [];
-  if (!hv)
-    parts.push({
-      id: "neck",
-      tones: SKIN,
-      mesh: segment(within(sk.chest, [0, -1, 48]), within(head, [0, -2, 8]), 11, 11, 10),
-    });
   parts.push({
     id: "skull",
     tones: SKIN,
@@ -603,25 +666,25 @@ function headParts(sk: Skeleton, look: Look, gear: Gear, dyes: Dyes): Part3[] {
       {
         id: "brow",
         tones: shade,
-        mesh: patch(head, SKULL, 55, 125, EYE_Z + 3, BROW_Z, 0.5, 6, 1),
+        mesh: patch(head, SKULL, 55, 125, EYE_Z + 2, BROW_Z, 0.5, 6, 1),
         over: ["skull"],
       },
       {
         id: "nose",
         tones: shade,
-        mesh: patch(head, SKULL, 87, 93, 21, EYE_Z, 1, 1, 1),
+        mesh: patch(head, SKULL, 87, 93, 15, EYE_Z, 0.8, 1, 1),
         over: ["skull", "brow"],
         from: 96,
       },
     );
     for (const [id, a0, a1] of [
-      ["eye.R", 63, 77],
-      ["eye.L", 103, 117],
+      ["eye.R", 62, 78],
+      ["eye.L", 102, 118],
     ] as const)
       parts.push({
         id,
         tones: flat(EYE),
-        mesh: patch(head, SKULL, a0, a1, EYE_Z - 2, EYE_Z + 5, 0.8, 2, 1),
+        mesh: patch(head, SKULL, a0, a1, EYE_Z - 2, EYE_Z + 3, 0.6, 2, 1),
         over: ["skull", "brow"],
       });
   }
@@ -629,21 +692,22 @@ function headParts(sk: Skeleton, look: Look, gear: Gear, dyes: Dyes): Part3[] {
     parts.push(...hairParts(head, look, dyes, lying));
     return parts;
   }
-  // Where the gorget's rim comes to on the head, or the neck's foot without one.
-  const rim = hv ? hvGorgetTop(hv) - local(sk.chest, head.o)[2] : 0;
-  parts.push(...helmParts(head, look, gear, dyes, lying, rim));
+  parts.push(...helmParts(sk, look, gear, dyes, lying));
   return parts;
 }
 
 /** Where a bare head's hair comes down to at each angle: the brow in front, the nape behind. */
 function hairline(deg: number, low = 0): number {
   const s = Math.sin(rad(deg));
-  return s >= 0 ? 28 + (BROW_Z + 2 - 28) * s : 28 + (10 - low) * s;
+  return s >= 0 ? (28 + (44 + 2 - 28) * s) * HK : (28 + (10 - low) * s) * HK;
 }
 
 /** Straight down on a standing figure, along the ground behind the head on a lying one. */
 const fallOf = (head: Basis, lying: boolean): V =>
   lying ? norm(mul(head.z, -1)) : norm([0, 0, -1]);
+
+/** A point in the head's frame given in the 72-unit head's measures. */
+const inHead = (head: Basis, p: V): V => within(head, mul(p, HK));
 
 function hairParts(head: Basis, look: Look, dyes: Dyes, lying: boolean): Part3[] {
   const tones = HAIR_TONES[look.hairTone] as Tones;
@@ -651,42 +715,46 @@ function hairParts(head: Basis, look: Look, dyes: Dyes, lying: boolean): Part3[]
   const hair = (id: string, mesh: Mesh, over: readonly string[], isSheet = false): void => {
     parts.push({ id, tones, mesh, over, sheet: isSheet });
   };
-  const onHead = ["skull", "eye.R", "eye.L", "nose"];
+  const onHead = ["skull", "eye.R", "eye.L", "nose", "brow"];
   const onHair = ["hair", "bandana", "skull"];
   const down = fallOf(head, lying);
   const back = mul(head.y, -1);
   const shell = (edge: (d: number) => number, lift: number): void =>
-    hair("hair", cap(head, SKULL, edge, lift, 18), onHead, true);
+    hair("hair", cap(head, SKULL, edge, lift * HK, 18), onHead, true);
   switch (look.hair) {
     case "crop":
-      shell((d) => hairline(d), 2.5);
+      shell((d) => hairline(d), 3);
       break;
     case "topknot": {
-      shell((d) => hairline(d), 2.5);
-      const knot = within(head, [0, -8, HEAD_UP + 6]);
+      shell((d) => hairline(d), 3);
+      const knot = inHead(head, [0, -8, 76 + 8]);
       hair(
         "hair.knot",
-        ellipsoid(along(knot, add(knot, head.z)), 12, 12, 11, -1, 1, 4, 10),
+        ellipsoid(along(knot, add(knot, head.z)), 14 * HK, 14 * HK, 13 * HK, -1, 1, 4, 10),
         onHair,
       );
       break;
     }
     case "tail": {
-      shell((d) => hairline(d), 2.5);
-      const root = within(head, [0, -27, 42]);
+      shell((d) => hairline(d), 3);
+      const root = inHead(head, [0, -27, 42]);
       const path: V[] = [root];
       for (let i = 1; i <= 4; i++)
-        path.push(add(add(root, mul(down, i * 13)), mul(back, 3 + i * 2)));
-      hair("hair.tail", tube(path, [9, 9, 8, 6.5, 4], false, 8), [
-        ...onHair,
-        "rib",
-        "sur.back",
-        "neck",
-      ]);
+        path.push(add(add(root, mul(down, i * 14 * HK)), mul(back, (4 + i * 2.5) * HK)));
+      hair(
+        "hair.tail",
+        tube(
+          path,
+          [11, 11, 10, 8, 5].map((r) => r * HK),
+          false,
+          8,
+        ),
+        [...onHair, "rib", "cloak", "neck"],
+      );
       break;
     }
     case "spikes": {
-      shell((d) => hairline(d), 2.5);
+      shell((d) => hairline(d), 3);
       const dirs: V[] = [
         [0, 0.5, 1],
         [0.65, -0.1, 0.8],
@@ -696,52 +764,62 @@ function hairParts(head: Basis, look: Look, dyes: Dyes, lying: boolean): Part3[]
       ];
       dirs.forEach((d, i) => {
         const n = norm(d);
-        const foot = within(head, [n[0] * 17, n[1] * 17 - 2, 56 + n[2] * 12]);
-        const tip = add(foot, mul(norm(dir(head, n)), 24));
-        hair(`hair.spike${i}`, segment(foot, tip, 8, 1.5, 6), onHair);
+        const foot = inHead(head, [n[0] * 17, n[1] * 17 - 2, 56 + n[2] * 12]);
+        const tip = add(foot, mul(norm(dir(head, n)), 30 * HK));
+        hair(`hair.spike${i}`, segment(foot, tip, 10 * HK, 2, 6), onHair);
       });
       break;
     }
     case "bob":
-      shell((d) => (Math.sin(rad(d)) > 0.6 ? hairline(d) : 8), 6);
+      shell((d) => (Math.sin(rad(d)) > 0.6 ? hairline(d) : 6 * HK), 8);
       break;
     case "mohawk": {
-      shell((d) => hairline(d, -12), 1.2);
+      shell((d) => hairline(d, -12), 1.5);
       const base: V[] = [];
       const top: V[] = [];
       for (let i = 0; i <= 8; i++) {
         const t = rad(30 + 140 * (i / 8));
         const y = 25 * Math.cos(t) - 2;
         const z = 42 + 34 * Math.sin(t);
-        base.push(within(head, [0, y * 0.9, z - 4]));
-        top.push(within(head, [0, y * 1.5, 42 + (34 + 16) * Math.sin(t)]));
+        base.push(inHead(head, [0, y * 0.9, z - 4]));
+        top.push(inHead(head, [0, y * 1.55, 42 + (34 + 22) * Math.sin(t)]));
       }
-      hair("hair.fin", slab([...base, ...top.reverse()], head.x, 9), onHair);
+      hair("hair.fin", slab([...base, ...top.reverse()], head.x, 11 * HK), onHair);
       break;
     }
     case "braids": {
-      shell((d) => hairline(d), 2.5);
+      shell((d) => hairline(d), 3);
       for (const side of [-1, 1]) {
-        const root = within(head, [side * 24, -10, 30]);
+        const root = inHead(head, [side * 24, -10, 30]);
         const path: V[] = [root];
         for (let i = 1; i <= 3; i++)
-          path.push(add(add(root, mul(down, i * 14)), mul(head.x, side * 3)));
-        hair(`hair.braid${side}`, tube(path, [7.5, 7, 6.5, 5], false, 7), [
-          ...onHair,
-          "neck",
-          "rib",
-          "sur.front",
-        ]);
+          path.push(add(add(root, mul(down, i * 17 * HK)), mul(head.x, side * 4 * HK)));
+        hair(
+          `hair.braid${side}`,
+          tube(
+            path,
+            [9.5, 9, 8.5, 6.5].map((r) => r * HK),
+            false,
+            7,
+          ),
+          [...onHair, "neck", "rib"],
+        );
       }
       break;
     }
     case "curls": {
-      const puff: Level[] = SKULL.filter((l) => l[0] >= 22).map(
-        ([z, rx, ry, cx, cy]): Level => [z + 4, rx + 8, ry + 7, cx ?? 0, (cy ?? 0) - 3],
+      const puff: Level[] = SKULL.filter((l) => l[0] >= 22 * HK).map(
+        ([z, rx, ry, cx, cy]): Level => [
+          z + 4 * HK,
+          rx + 10 * HK,
+          ry + 9 * HK,
+          cx ?? 0,
+          (cy ?? 0) - 3 * HK,
+        ],
       );
       hair(
         "hair",
-        cap(head, puff, (d) => hairline(d, 6) + 4, 0, 18),
+        cap(head, puff, (d) => hairline(d, 6) + 4 * HK, 0, 18),
         onHead,
         true,
       );
@@ -750,19 +828,19 @@ function hairParts(head: Basis, look: Look, dyes: Dyes, lying: boolean): Part3[]
   }
   // The bandana in the second dye, on the brow clear of the eyes, knotted at the back with two
   // short tails.
-  const knotAt = within(head, [0, look.hair === "curls" ? -32 : -27, BROW_Z + 9]);
+  const knotAt = inHead(head, [0, look.hair === "curls" ? -34 : -28, 44 + 9]);
   parts.push(
     dyed(
       "bandana",
       dyes.band,
-      ring(head, SKULL, BROW_Z + 6, BROW_Z + 13, look.hair === "curls" ? 9 : 3.5),
-      ["skull", "hair", "eye.R", "eye.L", "nose", "hair.braid*", "hair.fin"],
+      ring(head, SKULL, BROW_Z + 4, BROW_Z + 10, look.hair === "curls" ? 8 : 3),
+      ["skull", "hair", "eye.R", "eye.L", "nose", "brow", "hair.braid*", "hair.fin"],
       false,
     ),
     dyed(
       "bandana.knot",
       dyes.band,
-      ellipsoid(along(knotAt, add(knotAt, back)), 7, 6, 6, -1, 1, 3, 8),
+      ellipsoid(along(knotAt, add(knotAt, back)), 6, 5, 5, -1, 1, 3, 8),
       ["bandana", "hair", "hair.tail"],
       false,
     ),
@@ -773,8 +851,8 @@ function hairParts(head: Basis, look: Look, dyes: Dyes, lying: boolean): Part3[]
         // Short, and hanging off to one side, so from behind the knot and tails are not a face.
         (u, v) =>
           add(
-            add(knotAt, mul(head.x, (u - 0.5) * 9 + 7 * v)),
-            add(mul(down, 13 * v), mul(back, 5 * v)),
+            add(knotAt, mul(head.x, (u - 0.5) * 8 + 6 * v)),
+            add(mul(down, 12 * v), mul(back, 4 * v)),
           ),
         2,
         2,
@@ -786,287 +864,268 @@ function hairParts(head: Basis, look: Look, dyes: Dyes, lying: boolean): Part3[]
   return parts;
 }
 
-/** The helm's shell: the skull grown by its thickness, the crown rounded and narrowing to the top. */
-const helmShell = (wide: number): Level[] => [
-  ...SKULL.filter((l) => l[0] >= 8 && l[0] <= 57).map(
-    ([z, rx, ry, cx, cy]): Level => [z, rx + 4.5 + wide, ry + 4.5 + wide * 0.6, cx ?? 0, cy ?? 0],
+/** A helm's shell: the skull grown by its thickness, the crown rounded and narrowing to the top. */
+const shellOf = (grow: number, crown: number): Level[] => [
+  ...SKULL.filter((l) => l[0] >= 6 && l[0] <= 40).map(
+    ([z, rx, ry, cx, cy]): Level => [z, rx + grow, ry + grow * 0.8, cx ?? 0, cy ?? 0],
   ),
-  [66, 27.5 + wide * 0.8, 29 + wide * 0.5, 0, -2.5],
-  [72, 23 + wide * 0.5, 24.5 + wide * 0.3, 0, -3],
-  [77, 12 + wide * 0.3, 13 + wide * 0.2, 0, -3],
-  [78.5, 1, 1, 0, -3],
+  [46, 16 + grow * 0.9, 17 + grow * 0.7, 0, -2],
+  [50, 11 + grow * 0.6, 12 + grow * 0.5, 0, -2],
+  [52 + crown, 5, 5.5, 0, -2],
+  [53 + crown, 1, 1, 0, -2],
 ];
-/** The open helm a little wider than the skull; the closed one at plate wider still. */
-const HELM_OPEN = helmShell(0.8);
-const HELM_SHUT = helmShell(5.5);
-const HELM_TOP = 78.5;
+const HAT = shellOf(3.5, 1);
+const HORNED = shellOf(3.5, 0);
+/** The great helm: a straight-sided can over the whole head with a flattened top. */
+const GREAT: readonly Level[] = [
+  [3, 18, 19, 0, 1],
+  [12, 19.5, 20.5, 0, 1],
+  [30, 20, 21, 0, 0],
+  [44, 19, 20, 0, -1],
+  [52, 16, 17, 0, -1.5],
+  [56, 11, 12, 0, -2],
+  [57.5, 2, 2, 0, -2],
+];
+const GREAT_TOP = 57.5;
 
 /**
- * The helm: open over the face below plate, with cheek guards to the jaw, and closed with an eye
- * slit at plate. One lame at the back guards the neck, standing out over the gorget's rim at
- * `rim` (in the head's frame), and the crest sits on the crown.
+ * The head from Arms 15: a kettle hat with a brim 11 px across; from Arms 45 a horned helm with a
+ * brass band; in plate a closed great helm with an eye slit and the crest. Mail adds a coif under
+ * the hat or the horned helm. Each is its own outline in black.
  */
-function helmParts(
-  head: Basis,
-  look: Look,
-  gear: Gear,
-  dyes: Dyes,
-  lying: boolean,
-  rim: number,
-): Part3[] {
-  const closed = closedHelm(gear);
-  const brass = gear.head === 2 || closed;
-  const shell = closed ? HELM_SHUT : HELM_OPEN;
-  const edge = (deg: number): number => {
-    if (closed) return 10;
-    const a = ((deg % 360) + 360) % 360;
-    if (a > 52 && a < 128) return BROW_Z;
-    if (a >= 34 && a <= 146) return 16;
-    return 14;
-  };
-  const low = Math.max(closed ? 10 : 14, rim + 1);
+function helmParts(sk: Skeleton, look: Look, gear: Gear, dyes: Dyes, lying: boolean): Part3[] {
+  const head = sk.head;
   const face = ["skull", "eye.R", "eye.L", "nose", "brow"];
-  const parts: Part3[] = [
+  const parts: Part3[] = [];
+  if (gear.coat === 2 && !closedHelm(gear)) {
+    // The coif: mail over the head and round the face, down to the gorget.
+    parts.push({
+      id: "coif",
+      tones: MAIL,
+      mesh: cap(
+        head,
+        SKULL,
+        (d) => {
+          const s = Math.sin(rad(d));
+          return s > 0.55 ? 6 + (EYE_Z + 6 - 6) * Math.min(1, (s - 0.55) * 4) : 2;
+        },
+        2.5,
+        18,
+      ),
+      sheet: true,
+      over: [...face, "neck"],
+    });
+  }
+  if (closedHelm(gear)) {
+    parts.push(
+      {
+        id: "helm",
+        tones: IRON,
+        mesh: loft(head, GREAT, 16, 2.6),
+        over: [...face, "neck", "gorget"],
+        flecks: true,
+        line: true,
+      },
+      {
+        id: "visor.slit",
+        tones: flat(EYE),
+        mesh: patch(head, GREAT, 50, 130, EYE_Z - 1, EYE_Z + 4, 0.6, 6, 1),
+        over: ["helm"],
+      },
+      {
+        // A brass band round the brow, over the slit.
+        id: "helm.trim",
+        tones: BRASS,
+        mesh: ring(head, GREAT, EYE_Z + 6, EYE_Z + 10, 0.8),
+        over: ["helm", "visor.slit"],
+      },
+    );
+    parts.push(...crestParts(head, look.crest, dyes, lying));
+    return parts;
+  }
+  if (gear.head === 1) {
+    // The kettle hat: a round crown and a wide brim sloping down, over the brow.
+    parts.push(
+      {
+        id: "helm",
+        tones: IRON,
+        mesh: cap(head, HAT, () => BROW_Z - 1, 0, 18),
+        sheet: true,
+        over: [...face, "neck", "coif", "hair"],
+        flecks: true,
+      },
+      {
+        id: "helm.brim",
+        tones: IRON,
+        mesh: loft(
+          head,
+          [
+            [BROW_Z - 5, 34, 34, 0, 1],
+            [BROW_Z - 3, 34, 34, 0, 1],
+            [BROW_Z - 1, 24, 24, 0, 0],
+            [BROW_Z + 1, 20, 20.5, 0, 0],
+          ],
+          18,
+        ),
+        over: ["helm", ...face, "neck", "coif"],
+        flecks: true,
+        line: true,
+      },
+    );
+    return parts;
+  }
+  // The horned helm: a round helm to the ears with a nasal, a brass band and two horns.
+  const horn = (side: 1 | -1): Mesh => {
+    const path: V[] = [];
+    const radii: number[] = [];
+    for (let i = 0; i <= 6; i++) {
+      const t = i / 6;
+      path.push(
+        within(head, [
+          side * (17 + 16 * Math.sin(t * 1.4)),
+          -2 - 4 * t,
+          BROW_Z + 6 + 30 * t * t + 6 * t,
+        ]),
+      );
+      radii.push(7.5 * (1 - t) + 1.5);
+    }
+    return tube(path, radii, false, 8);
+  };
+  parts.push(
     {
       id: "helm",
       tones: IRON,
-      mesh: cap(head, shell, edge, 0, 24),
+      mesh: cap(
+        head,
+        HORNED,
+        (d) => {
+          const s = Math.sin(rad(d));
+          return s > 0.6 ? BROW_Z - 2 : s > 0 ? 14 : 10;
+        },
+        0,
+        18,
+      ),
       sheet: true,
-      over: [...face, "neck", "gorget.far"],
+      over: [...face, "neck", "coif", "hair"],
       flecks: true,
+      line: true,
     },
     {
-      // The brow ridge standing out over the face, brass at plate and from Arms 45.
-      id: "helm.lip",
-      tones: brass ? BRASS : IRON,
-      mesh: patch(head, shell, 40, 140, BROW_Z - 2, BROW_Z + 5, 3.5, 10, 1),
+      id: "helm.nasal",
+      tones: IRON,
+      mesh: patch(head, HORNED, 84, 96, EYE_Z - 6, BROW_Z, 1.5, 1, 2),
       over: ["helm", ...face],
     },
     {
-      // The neck guard: one lame round the back, flaring out at its lower edge.
-      id: "helm.guard",
-      tones: IRON,
-      mesh: sheet(
-        (u, v) => onSurface(head, shell, 200 + 140 * u, low + 10 - 10 * v, 1.5 + 3.5 * v),
-        10,
-        2,
-        (_u, v) => within(head, [0, 0, low + 10 - 10 * v]),
-      ),
-      sheet: true,
-      over: ["helm", "skull", "neck", "gorget.far"],
-      flecks: true,
-    },
-  ];
-  if (gear.head === 2)
-    parts.push({
       id: "helm.trim",
       tones: BRASS,
-      mesh: ring(head, shell, 52, 57, 1.2),
-      over: ["helm"],
-    });
-  if (closed)
-    parts.push({
-      id: "visor.slit",
-      tones: flat(EYE),
-      mesh: patch(head, shell, 54, 126, EYE_Z - 1, EYE_Z + 5, 0.6, 6, 1),
-      over: ["helm", "helm.lip"],
-    });
-  // The crest: 0.4 of a head above the crown, 0.6 at plate.
-  const tall = (closed ? 0.6 : 0.4) * HD;
-  parts.push(...crestParts(head, shell, look.crest, tall, dyes, lying, low));
+      mesh: ring(head, HORNED, BROW_Z - 1, BROW_Z + 4, 0.8),
+      over: ["helm", "helm.nasal"],
+    },
+    {
+      id: "helm.horn.R",
+      tones: CANVAS,
+      mesh: horn(1),
+      over: ["helm", "helm.trim"],
+    },
+    {
+      id: "helm.horn.L",
+      tones: CANVAS,
+      mesh: horn(-1),
+      over: ["helm", "helm.trim"],
+    },
+  );
   return parts;
 }
 
+/** The crest's top above the great helm's crown: 6 px at 40 px or more. */
+export const CREST_TALL = 7.5 * PX40;
+
 /**
- * The crest by id, its top `tall` above the crown. Each sits on the crown with no post, on a comb
- * that runs down the back of the helm to the neck guard (`low`); the comb is crest 0 itself.
+ * The crest on the great helm by id, in the second dye: 0 a comb arched along the crown, its top
+ * cut into strands brushed back; 1 a brush across; 2 a horsehair tail swept up and back; 3 one
+ * plume swept back.
  */
-function crestParts(
-  head: Basis,
-  shell: readonly Level[],
-  crest: Crest,
-  tall: number,
-  dyes: Dyes,
-  lying: boolean,
-  low: number,
-): Part3[] {
-  const over = ["helm", "helm.lip", "helm.trim", "helm.guard"];
-  // The comb: a strip along the helm's middle from the crown down the back to just above the neck
-  // guard, `thick` across and `deep` off the steel.
-  const comb = (id: string, deep: number, thick: number): Part3 => {
-    const ridge: [number, number][] = [
-      [90, 77.5],
-      [270, 77.5],
-      [270, 72],
-      [270, 64],
-      [270, 54],
-      [270, 44],
-      [270, low + 14],
-    ];
-    const base = ridge.map(([deg, z]) => onSurface(head, shell, deg, z, -1));
-    const tip = ridge.map(([deg, z]) => onSurface(head, shell, deg, z, deep));
-    return dyed(id, dyes.band, slab([...base, ...tip.reverse()], head.x, thick), over, false);
-  };
-  const parts: Part3[] = [comb("crest.comb", crest === 0 ? 3 : 5, crest === 0 ? 8 : 6)];
-  const on = ["crest.comb", ...over];
-  const z = HELM_TOP - 5;
+function crestParts(head: Basis, crest: Crest, dyes: Dyes, lying: boolean): Part3[] {
+  const on = ["helm", "helm.trim", "visor.slit"];
+  const z = GREAT_TOP - 3;
+  const tall = CREST_TALL;
   switch (crest) {
     case 0: {
-      // The comb raised into a low arch of horsehair along the crown, from over the brow to the back
-      // of the crown, tallest at the crown and tapering to the steel at both ends. Its top is cut
-      // into strands brushed back. It stops above the back of the helm, so steel shows behind and
-      // below it.
-      const foot: [number, number][] = [
-        [90, 70.5],
-        [90, 74],
-        [90, 76.5],
-        [90, 78],
-        [270, 78],
-        [270, 76.5],
-        [270, 74],
-        [270, 71.5],
-      ];
-      const centre: V = [0, -3, 52];
-      const base = foot.map(([deg, fz]) => local(head, onSurface(head, shell, deg, fz, -1)));
-      // Along the arch, `t` from the front (0) to the back (1): the point on the steel and the
-      // way out from the helm's middle.
-      const at = (t: number): [V, V] => {
-        const f = t * (base.length - 1);
-        const i = Math.min(base.length - 2, Math.floor(f));
-        const p = add(base[i] as V, mul(sub(base[i + 1] as V, base[i] as V), f - i));
-        const out = norm([0, p[1] - centre[1], p[2] - centre[2]]);
-        return [p, out];
-      };
-      const strands = 6;
+      // A low arch from over the brow to the back of the crown, tallest at the crown.
       const pts: V[] = [];
-      for (let k = 0; k <= 12; k++) {
-        const [p] = at(k / 12);
-        pts.push(within(head, [0, p[1], p[2] - 1]));
-      }
-      // The top edge: a tip per strand, brushed back, with a notch between each two.
       const tops: V[] = [];
+      const strands = 5;
       for (let k = 0; k <= strands * 2; k++) {
         const t = k / (strands * 2);
-        const [p, out] = at(t);
-        const rise = Math.sin(Math.PI * t) ** 0.8 * tall * (k % 2 === 0 ? 0.68 : 0.52);
-        const tip = k % 2 === 0 && k > 0 && k < strands * 2;
-        tops.push(within(head, add(add(p, mul(out, rise)), [0, tip ? -4 : 0, 0])));
+        const y = 14 - 30 * t;
+        const base = z - 4 * Math.abs(t - 0.4) * 2;
+        pts.push(within(head, [0, y, base]));
+        const rise = (Math.sin(Math.PI * t) ** 0.7 * 0.92 + 0.08) * (k % 2 === 0 ? 1 : 0.82) * tall;
+        tops.push(within(head, [0, y - (k % 2 === 0 ? 5 : 0), base + rise]));
       }
-      parts.push(dyed("crest", dyes.band, slab([...pts, ...tops.reverse()], head.x, 8), on, false));
-      break;
+      return [dyed("crest", dyes.band, slab([...pts, ...tops.reverse()], head.x, 8), on, false)];
     }
     case 1: {
-      // A brush across, seen edge on from the side.
-      const h = tall + 5;
+      // A brush across the crown, seen edge on from the side.
+      const h = tall + 2;
       const outline: V[] = [
-        within(head, [-13, -3, z]),
-        within(head, [-10, -3, z + h * 0.85]),
-        within(head, [0, -3, z + h]),
-        within(head, [10, -3, z + h * 0.85]),
-        within(head, [13, -3, z]),
+        within(head, [-11, -1, z]),
+        within(head, [-9, -1, z + h * 0.82]),
+        within(head, [0, -1, z + h]),
+        within(head, [9, -1, z + h * 0.82]),
+        within(head, [11, -1, z]),
       ];
-      parts.push(dyed("crest", dyes.band, slab(outline, head.y, 7), on, false));
-      break;
+      return [dyed("crest", dyes.band, slab(outline, head.y, 9), on, false)];
     }
     case 2: {
-      // A horsehair tail swept up and back, falling to the brow's height behind the helm.
-      const top = within(head, [0, -3, z]);
+      // A horsehair tail swept up and back, falling behind the helm.
+      const top = within(head, [0, -2, z]);
       const back = mul(head.y, -1);
       const down = fallOf(head, lying);
       const path: V[] = [];
       for (let i = 0; i <= 6; i++) {
         const t = i / 6;
-        const rise = Math.sin(Math.PI * Math.min(1, t * 1.5)) * tall * 0.92;
-        path.push(
-          add(
-            add(top, mul(head.z, rise)),
-            add(mul(back, t * (18 + tall * 0.3)), mul(down, t * t * (14 + tall * 0.3))),
-          ),
-        );
+        // A little taller than the others, as it sweeps back and down from its peak.
+        const rise = Math.sin(Math.PI * Math.min(1, t * 1.6)) * tall * 1.12;
+        path.push(add(add(top, mul(head.z, rise)), add(mul(back, t * 25), mul(down, t * t * 22))));
       }
-      parts.push(
-        dyed("crest", dyes.band, tube(path, [5, 6.5, 7, 7, 6, 5, 3], false, 8), on, false),
-      );
-      break;
+      return [
+        dyed("crest", dyes.band, tube(path, [4.5, 6, 6.5, 6, 5, 4, 2.5], false, 8), on, false),
+      ];
     }
     case 3: {
-      // A pair of feathers from one root on the crown, leaning back and swept the same way, the
-      // second shorter and further over, so that from the front they are a plume and not ears.
-      for (const [side, x, over, back, k] of [
-        [-1, -3, 0.08, 0.14, 1],
-        [1, 3, 0.45, 0.3, 0.92],
-      ] as const) {
-        const foot = within(head, [x, -3, z]);
-        const lean = norm(dir(head, [over, -back, 1]));
-        const long = (tall + 4) * k;
-        const across = norm(cross(lean, head.y));
-        const at = (f: number, w: number): V => add(add(foot, mul(lean, long * f)), mul(across, w));
-        const pts: V[] = [
-          at(0, 4),
-          at(0.45, 12),
-          at(0.8, 7),
-          at(1, 0),
-          at(0.8, -7),
-          at(0.45, -12),
-          at(0, -4),
-        ];
-        parts.push(dyed(`crest.${side}`, dyes.band, slab(pts, head.y, 5), on, false));
-      }
-      break;
+      // One plume from the crown, standing up and curling back.
+      const foot = within(head, [0, 0, z]);
+      const lean = norm(dir(head, [0, -0.4, 1]));
+      const curl = norm(dir(head, [0, -1, 0.2]));
+      const across = norm(cross(lean, head.y));
+      const at = (f: number, w: number): V =>
+        add(add(add(foot, mul(lean, tall * 1.12 * f)), mul(curl, 18 * f * f)), mul(across, w));
+      const pts: V[] = [
+        at(0, 5),
+        at(0.4, 11),
+        at(0.78, 8),
+        at(1, 0),
+        at(0.78, -6),
+        at(0.4, -9),
+        at(0, -5),
+      ];
+      return [dyed("crest", dyes.band, slab(pts, head.y, 7), on, false)];
     }
   }
-  return parts;
 }
 
-/**
- * A sheet `nu` cells across lit a column at a time, each column in the tone of its middle cell,
- * so hanging cloth reads as folds rather than as steps where the light falls across the cells.
- */
-function byColumn(m: Mesh, nu: number): Mesh {
-  const rows = m.faces.length / nu;
-  const tones = m.faces.map((_, f) => {
-    const n = normalOf(m, Math.floor(rows / 2) * nu + (f % nu));
-    const lit = dot(n, LIGHT);
-    return lit > 0.64 ? 2 : lit > 0.04 ? 1 : 0;
-  }) as (0 | 1 | 2)[];
-  return { ...m, tones };
-}
+// ---- The weapon ----
 
-/** The tunic's cape: from the shoulders to the small of the back, narrower than the shoulders. */
-function capeParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
-  if (gear.coat !== 0) return [];
-  const { chest } = sk;
-  const lying = isLying(sk);
-  const rib = ribFor(0);
-  const top = 45;
-  const length = 40;
-  // Where the cape falls `drop` below the shoulders, across the back from the left (u = 0).
-  const at = (u: number, drop: number): V => {
-    const v = drop / length;
-    const p = onSurface(chest, rib, 208 + 124 * u, top, 3);
-    const off: V = lying
-      ? mul(chest.z, -drop)
-      : add(mul(chest.z, -drop), mul(sk.trail, 8 * v * v + 4 * v));
-    // A little fullness behind the back, so the cape clears the shoulder blades.
-    return add(add(p, off), mul(chest.y, -Math.sin(Math.PI * Math.min(1, v * 1.6)) * 5));
-  };
-  const point = (u: number, v: number): V => {
-    const p = at(u, v * length);
-    return [p[0], p[1], Math.max(0.5, p[2])];
-  };
-  const inside = (u: number, v: number): V => within(chest, [(u - 0.5) * 30, 10, top - 40 * v]);
-  const over = ["rib", "pelvis", "shirt", "belt", "thigh.L", "thigh.R"];
-  return [dyed("cape", dyes.coat, byColumn(sheet(point, 6, 4, inside), 6), over, true, -10)];
-}
-
-/** A unique's streamer: 2 px wide and 6 px long at 40 px, tied just under the weapon's head. */
+/** A unique's streamer: 3 px wide and 8 px long at 40 px, tied just under the weapon's head. */
 function streamer(sk: Skeleton, at: V, axis: V): Part3 {
   // Behind the movement and out from the body, off the line of the weapon.
   const off = sub(at, sk.chest.o);
   const out = len([off[0], off[1], 0]) > 1 ? norm([off[0], off[1], 0]) : sk.trail;
   const raw = add(add(mul(sk.trail, 0.4), mul(out, 0.7)), [0, 0, -0.5]);
-  const along = sub(raw, mul(axis, dot(raw, axis)));
-  const d = norm(len(along) > 0.2 ? along : raw);
+  const along2 = sub(raw, mul(axis, dot(raw, axis)));
+  const d = norm(len(along2) > 0.2 ? along2 : raw);
   let across = cross(d, VIEW);
   if (len(across) < 0.2) across = cross(axis, VIEW);
   const w = norm(across);
@@ -1076,7 +1135,7 @@ function streamer(sk: Skeleton, at: V, axis: V): Part3 {
     tones: [tones[1], tones[2], tones[2]],
     mesh: sheet(
       (u, v) =>
-        add(add(at, mul(d, 38 * v)), mul(w, (u - 0.5) * 12.5 + Math.sin(Math.PI * v * 1.5) * 4)),
+        add(add(at, mul(d, 50 * v)), mul(w, (u - 0.5) * 19 + Math.sin(Math.PI * v * 1.5) * 5)),
       1,
       4,
       () => sub(at, mul(VIEW, 10)),
@@ -1093,12 +1152,12 @@ function bladeMesh(at: V, toward: V, faceHint: V, long: number, half: number): M
   const thick = norm(cross(toward, width));
   const pts: V[] = [
     add(at, mul(width, half)),
-    add(add(at, mul(toward, long - half * 2.2)), mul(width, half * 0.92)),
+    add(add(at, mul(toward, long - half * 1.8)), mul(width, half * 0.95)),
     add(at, mul(toward, long)),
-    add(add(at, mul(toward, long - half * 2.2)), mul(width, -half * 0.92)),
+    add(add(at, mul(toward, long - half * 1.8)), mul(width, -half * 0.95)),
     add(at, mul(width, -half)),
   ];
-  return slab(pts, thick, 3.5);
+  return slab(pts, thick, 4);
 }
 
 /** A direction across `toward` that shows on screen, or `hint` when `toward` points at the viewer. */
@@ -1107,11 +1166,25 @@ function acrossOf(toward: V, hint: V): V {
   return len(a) > 0.2 ? norm(a) : norm(hint);
 }
 
-/** The weapon for its family and base, where the skeleton puts it, with the shield or quiver. */
+/** A weapon part, uninked inside the figure: its colours part it from the body. */
+const wpn = (id: string, tones: Tones, mesh: Mesh, extra: Partial<Part3> = {}): Part3 => ({
+  id,
+  tones,
+  mesh,
+  line: false,
+  ...extra,
+});
+
+/**
+ * The weapon for its family and base, where the skeleton puts it, with the shield or quiver. The
+ * rarity fills the whole business end in its three tones: the blade, the maul's head, the
+ * spearhead and the bow's limbs.
+ */
 function weaponParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
   const w = sk.weapon;
   const base = gear.base;
   const long = WEAPON_LONG[gear.family][base];
+  const graded = gear.grade !== "common";
   const edge = GRADE_TONES[gear.grade];
   const fittings: Tones = base === 2 ? BRASS : IRON;
   const parts: Part3[] = [];
@@ -1121,7 +1194,7 @@ function weaponParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
   let flatV = w.flat;
   if (stowed) {
     // Slung across the back, the business end up over a shoulder; the blade hilt up.
-    const backAt = within(sk.chest, [0, -28, 12]);
+    const backAt = within(sk.chest, [0, -22, 12]);
     toward = norm(add(mul(sk.chest.z, 0.9), mul(sk.chest.x, gear.family === "bow" ? -0.45 : 0.45)));
     flatV = mul(sk.chest.y, -1);
     if (gear.family === "blade") {
@@ -1132,191 +1205,156 @@ function weaponParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
   const behind = stowed ? -14 : 0;
   switch (gear.family) {
     case "blade": {
-      const half = [7.5, 8.5, 9.5][base] as number;
+      const half = Math.max(BLADE_WIDE[base], graded ? 5 * PX40 : 0) / 2;
       const gw = acrossOf(toward, flatV);
       parts.push(
-        {
-          id: "w.blade",
-          tones: edge,
-          mesh: bladeMesh(at, toward, flatV, long, half),
+        wpn("w.blade", edge, bladeMesh(at, toward, flatV, long, half), {
           flecks: true,
           bias: behind,
-        },
-        {
-          id: "w.grip",
-          tones: GRIP,
-          mesh: segment(sub(at, mul(toward, 2)), sub(at, mul(toward, 24)), 4.5, 4.5, 8),
-          bias: behind,
-        },
-        {
-          id: "w.guard",
-          tones: fittings,
-          mesh: segment(add(at, mul(gw, -15)), add(at, mul(gw, 15)), 3.8, 3.8, 8),
-          over: ["w.grip", "w.blade"],
-          bias: behind,
-        },
-        {
-          id: "w.pommel",
-          tones: fittings,
-          mesh: ellipsoid(
-            along(sub(at, mul(toward, 26)), sub(at, mul(toward, 27))),
-            6.5,
-            6.5,
-            6.5,
+        }),
+        wpn(
+          "w.grip",
+          GRIP,
+          segment(sub(at, mul(toward, 2)), sub(at, mul(toward, 22)), 4.5, 4.5, 8),
+          {
+            bias: behind,
+          },
+        ),
+        wpn(
+          "w.guard",
+          fittings,
+          segment(add(at, mul(gw, -half - 3)), add(at, mul(gw, half + 3)), 4, 4, 8),
+          { over: ["w.grip", "w.blade"], bias: behind },
+        ),
+        wpn(
+          "w.pommel",
+          fittings,
+          ellipsoid(
+            along(sub(at, mul(toward, 24)), sub(at, mul(toward, 25))),
+            6,
+            6,
+            6,
             -1,
             1,
             4,
             8,
           ),
-          over: ["w.grip"],
-          bias: behind,
-        },
+          { over: ["w.grip"], bias: behind },
+        ),
       );
       if (gear.grade === "unique")
-        parts.push(streamer(sk, add(at, mul(toward, long * 0.5)), toward));
+        parts.push(streamer(sk, add(at, mul(toward, long * 0.45)), toward));
       parts.push(...shieldParts(sk, gear, dyes, stowed));
       break;
     }
     case "maul": {
       const headAt = add(at, mul(toward, long));
-      parts.push({
-        id: "w.haft",
-        tones: WOOD,
-        mesh: segment(at, add(at, mul(toward, long + 6)), 5, 5, 8),
-        bias: behind,
-      });
+      parts.push(
+        wpn("w.haft", WOOD, segment(at, add(at, mul(toward, long)), 5, 5, 8), { bias: behind }),
+      );
       // The head across the haft's end, its faces along the swing.
       const axis = norm(cross(toward, flatV));
       const across = MAUL_HEAD[base];
-      const r = across * ([0.34, 0.36, 0.38][base] as number);
+      const r = MAUL_DEEP[base] / 2;
       const hb = along(
         sub(headAt, mul(axis, across / 2)),
         add(headAt, mul(axis, across / 2)),
         toward,
       );
-      // A wooden head on every base, banded in leather, iron, then brass.
-      const body: Tones = WOOD;
-      parts.push({
-        id: "w.head",
-        tones: body,
-        mesh: loft(
+      // A wooden head, banded in leather, iron, then brass; a graded head is its rarity whole.
+      const body: Tones = graded ? edge : WOOD;
+      parts.push(
+        wpn(
+          "w.head",
+          body,
+          loft(
+            hb,
+            [
+              [0, r * 0.9, r * 0.9],
+              [across * 0.08, r, r],
+              [across * 0.92, r, r],
+              [across, r * 0.9, r * 0.9],
+            ],
+            12,
+            2.6,
+          ),
+          { over: ["w.haft"], bias: behind, flecks: graded },
+        ),
+      );
+      // Bands round its middle, open at the ends: seen end on, as the rested maul is, a band
+      // would otherwise cover the head's face and hide its rarity.
+      for (const [i, z] of [across * 0.3, across * 0.7].entries()) {
+        const ring = loft(
           hb,
           [
-            [0, r * 0.92, r * 0.92],
-            [across * 0.1, r, r],
-            [across * 0.9, r, r],
-            [across, r * 0.92, r * 0.92],
+            [z - 3.5, r * 1.06, r * 1.06],
+            [z + 3.5, r * 1.06, r * 1.06],
           ],
           12,
           2.6,
-        ),
-        over: ["w.haft"],
-        bias: behind,
-        flecks: base > 0,
-      });
-      // The striking faces carry the rarity; common faces are the head's own stuff.
-      const face = gear.grade === "common" ? body : edge;
-      for (const [id, z0, z1] of [
-        ["w.face0", -2, across * 0.14],
-        ["w.face1", across * 0.86, across + 2],
-      ] as const)
-        parts.push({
-          id,
-          tones: face,
-          mesh: loft(
-            hb,
-            [
-              [z0, r * 1.05, r * 1.05],
-              [z1, r * 1.05, r * 1.05],
-            ],
-            12,
-            2.6,
-          ),
-          over: ["w.head", "w.haft"],
-          bias: behind,
-        });
-      // Bands round its middle, in brass on the third base.
-      for (const [i, z] of [across * 0.36, across * 0.64].entries())
-        parts.push({
-          id: `w.band${i}`,
-          tones: base === 0 ? LEATHER : fittings,
-          mesh: loft(
-            hb,
-            [
-              [z - 3.5, r * 1.06, r * 1.06],
-              [z + 3.5, r * 1.06, r * 1.06],
-            ],
-            12,
-            2.6,
-          ),
-          over: ["w.head", "w.haft"],
-          bias: behind,
-        });
+        );
+        ring.faces.splice(-2);
+        ring.refs.splice(-2);
+        parts.push(
+          wpn(`w.band${i}`, base === 0 ? LEATHER : fittings, ring, {
+            over: ["w.head", "w.haft"],
+            bias: behind,
+            line: false,
+          }),
+        );
+      }
       if (gear.grade === "unique")
-        parts.push(streamer(sk, sub(headAt, mul(toward, r + 6)), toward));
+        parts.push(streamer(sk, sub(headAt, mul(toward, r + 8)), toward));
       break;
     }
     case "spear": {
-      const headLong = [34, 40, 46][base] as number;
+      const headLong = 50;
+      const headHalf = 5 * PX40 * 0.5;
       const tipBase = add(at, mul(toward, long - headLong));
       parts.push(
-        { id: "w.shaft", tones: WOOD, mesh: segment(at, tipBase, 4.5, 4.5, 8), bias: behind },
-        {
-          id: "w.head",
-          tones: edge,
-          mesh: bladeMesh(
-            sub(tipBase, mul(toward, 2)),
-            toward,
-            flatV,
-            headLong + 2,
-            [8, 9, 10][base] as number,
-          ),
-          over: ["w.shaft"],
-          bias: behind,
-          flecks: true,
-        },
-        {
-          id: "w.socket",
-          tones: fittings,
-          mesh: segment(sub(tipBase, mul(toward, 10)), add(tipBase, mul(toward, 2)), 5.5, 5, 8),
-          over: ["w.shaft", "w.head"],
-          bias: behind,
-        },
+        wpn("w.shaft", WOOD, segment(at, tipBase, 4.5, 4.5, 8), { bias: behind }),
+        wpn(
+          "w.head",
+          edge,
+          bladeMesh(sub(tipBase, mul(toward, 2)), toward, flatV, headLong + 2, headHalf),
+          { over: ["w.shaft"], bias: behind, flecks: true },
+        ),
+        wpn(
+          "w.socket",
+          fittings,
+          segment(sub(tipBase, mul(toward, 10)), add(tipBase, mul(toward, 2)), 5.5, 5, 8),
+          { over: ["w.shaft", "w.head"], bias: behind, line: false },
+        ),
       );
       if (base === 2) {
         const a = acrossOf(toward, flatV);
         const wing = sub(tipBase, mul(toward, 6));
         parts.push(
-          {
-            id: "w.wings",
-            tones: edge,
-            mesh: segment(add(wing, mul(a, -15)), add(wing, mul(a, 15)), 3.5, 3.5, 6),
+          wpn("w.wings", edge, segment(add(wing, mul(a, -20)), add(wing, mul(a, 20)), 4, 4, 6), {
             over: ["w.shaft", "w.socket"],
             bias: behind,
-          },
-          {
-            id: "w.ferrule",
-            tones: BRASS,
-            mesh: segment(at, add(at, mul(toward, 10)), 5.5, 5.5, 8),
+          }),
+          wpn("w.ferrule", BRASS, segment(at, add(at, mul(toward, 10)), 5.5, 5.5, 8), {
             over: ["w.shaft"],
             bias: behind,
-          },
+            line: false,
+          }),
         );
       }
       if (base >= 1) {
-        // The pennon in the second dye, under the head on the trailing side, longer on the third base.
+        // The pennon in the second dye, under the head, flying out from the body; longer on the
+        // third base.
         const tie = sub(tipBase, mul(toward, 14));
-        const t = sub(sk.trail, mul(toward, dot(sk.trail, toward)));
-        const out = len(t) > 0.2 ? norm(t) : acrossOf(toward, flatV);
-        parts.push(
-          dyed(
+        const out = pennonOut(toward, sk.trail, sub(at, sk.chest.o));
+        parts.push({
+          ...dyed(
             "w.pennon",
             dyes.band,
             sheet(
               (u, v) =>
                 add(
-                  add(tie, mul(toward, -u * (base === 2 ? 40 : 32) * (1 - v * 0.6))),
-                  mul(out, v * (base === 2 ? 54 : 40)),
+                  add(tie, mul(toward, -u * (base === 2 ? 46 : 42) * (1 - v * 0.6))),
+                  mul(out, v * (base === 2 ? 28 : 25)),
                 ),
               2,
               3,
@@ -1326,7 +1364,7 @@ function weaponParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
             true,
             behind,
           ),
-        );
+        });
       }
       if (gear.grade === "unique") parts.push(streamer(sk, sub(tipBase, mul(toward, 20)), toward));
       break;
@@ -1336,35 +1374,48 @@ function weaponParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
       const half = long / 2;
       const out = mul(flatV, -1);
       const curve = (t: number): V => {
-        const bend = (1 - t * t) * half * 0.22;
+        const bend = (1 - t * t) * half * 0.2;
         const recurve = base === 2 ? Math.max(0, Math.abs(t) - 0.8) * half * 0.7 : 0;
         return add(add(at, mul(toward, t * half)), mul(out, bend - recurve));
       };
       const ts = [-1, -0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75, 1];
+      // 3 px thick at 40 px.
+      const thick = 1.5 * PX40;
       parts.push(
-        {
-          id: "w.limbs",
-          tones: gear.grade === "common" ? WOOD : edge,
-          mesh: tube(ts.map(curve), [3.5, 4.5, 5.5, 6, 6.5, 6, 5.5, 4.5, 3.5], false, 7),
-          bias: behind,
-        },
-        {
-          id: "w.grip",
-          tones: LEATHER,
-          mesh: segment(add(curve(0), mul(toward, -10)), add(curve(0), mul(toward, 10)), 7, 7, 8),
-          over: ["w.limbs"],
-          bias: behind,
-        },
+        wpn(
+          "w.limbs",
+          graded ? edge : WOOD,
+          tube(
+            ts.map(curve),
+            [0.7, 0.9, 1, 1, 1, 1, 1, 0.9, 0.7].map((k) => k * thick),
+            false,
+            7,
+          ),
+          { bias: behind },
+        ),
+        wpn(
+          "w.grip",
+          LEATHER,
+          segment(
+            add(curve(0), mul(toward, -11)),
+            add(curve(0), mul(toward, 11)),
+            thick + 1,
+            thick + 1,
+            8,
+          ),
+          { over: ["w.limbs"], bias: behind, line: false },
+        ),
       );
       if (base === 2)
         for (const [i, t] of [-0.96, 0.96].entries())
-          parts.push({
-            id: `w.nock${i}`,
-            tones: BRASS,
-            mesh: ellipsoid(along(curve(t), add(curve(t), toward)), 5, 5, 5, -1, 1, 3, 6),
-            over: ["w.limbs"],
-            bias: behind,
-          });
+          parts.push(
+            wpn(
+              `w.nock${i}`,
+              BRASS,
+              ellipsoid(along(curve(t), add(curve(t), toward)), 5.5, 5.5, 5.5, -1, 1, 3, 6),
+              { over: ["w.limbs"], bias: behind, line: false },
+            ),
+          );
       // The string straight from tip to tip, or drawn back to the right fist.
       const lo = curve(-1);
       const hi = curve(1);
@@ -1382,6 +1433,7 @@ function weaponParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
           ),
           fine: true,
           bias: behind,
+          bare: true,
         },
         {
           id: "w.string.small",
@@ -1394,28 +1446,34 @@ function weaponParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
           ),
           coarse: true,
           bias: behind,
+          bare: true,
         },
       );
       if (gear.grade === "unique") parts.push(streamer(sk, curve(0.62), toward));
-      parts.push(...quiverParts(sk, gear, dyes));
+      parts.push(...quiverParts(sk, dyes));
       break;
     }
   }
   return parts;
 }
 
-/** The blade's shield on the left forearm, its face in the second dye: a buckler, a round, a tall. */
+/**
+ * The blade's shield on the left forearm, its face in the second dye: a buckler, a round, and a
+ * tall one pointed at the foot. Its face is turned to the viewer by the pose.
+ */
 function shieldParts(sk: Skeleton, gear: Gear, dyes: Dyes, onBack = false): Part3[] {
   // On the back, when both hands are busy, it hangs over the slung blade.
-  const n = onBack ? mul(sk.chest.y, -1) : norm(sk.shield);
-  const c = onBack ? within(sk.chest, [0, -34, 18]) : add(sk.fists[0].at, mul(n, 9));
+  // Held, its face is turned most of the way to the viewer in every facing, so the second dye
+  // shows on it even where the arm is side on (the art brief on #932).
+  const n = onBack ? mul(sk.chest.y, -1) : norm(add(norm(sk.shield), mul(VIEW, 1.2)));
+  const c = onBack ? within(sk.chest, [0, -28, 16]) : add(sk.fists[0].at, mul(n, 8));
   let up = sub([0, 0, 1], mul(n, n[2]));
   up = len(up) < 0.2 ? norm(cross(n, [1, 0, 0])) : norm(up);
   const right = norm(cross(up, n));
   const base = gear.base;
   const outline: V[] = [];
   if (base < 2) {
-    const r = base === 0 ? 22 : 30;
+    const r = base === 0 ? 14.5 : 19;
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       outline.push(add(c, add(mul(right, Math.cos(a) * r), mul(up, Math.sin(a) * r))));
@@ -1423,23 +1481,26 @@ function shieldParts(sk: Skeleton, gear: Gear, dyes: Dyes, onBack = false): Part
   } else {
     // Flat across the top, the sides running down to a point.
     for (const [x, y] of [
-      [-24, 32],
-      [24, 32],
-      [25, 6],
-      [18, -24],
-      [0, -46],
-      [-18, -24],
-      [-25, 6],
+      [-17, 24],
+      [17, 24],
+      [17.5, 4],
+      [12, -18],
+      [0, -35],
+      [-12, -18],
+      [-17.5, 4],
     ] as const)
-      outline.push(add(c, add(mul(right, x), mul(up, y))));
+      outline.push(add(c, add(mul(right, x * 0.74), mul(up, y * 0.74))));
   }
-  const rim = outline.map((p) => add(add(c, mul(n, -1.5)), mul(sub(p, c), 1.12)));
+  // A broad rim, so the second dye on the face stays a tenth of the figure.
+  const rim = outline.map((p) =>
+    add(add(c, mul(n, -1.5)), mul(sub(p, c), base === 2 ? 1.4 : 1.17)),
+  );
   // A leather rim on the first two bases and brass on the third; the boss is iron below brass.
   const rimTones = base === 2 ? BRASS : LEATHER;
   const metal = base === 2 ? BRASS : IRON;
   const held = onBack
-    ? ["w.blade", "w.grip", "w.guard", "w.pommel", "cape", "cape.hem"]
-    : ["fist.L", "fore.L"];
+    ? ["w.blade", "w.grip", "w.guard", "w.pommel", "cloak"]
+    : ["fist.L", "fore.L", "upper.L"];
   const bias = onBack ? -16 : 10;
   return [
     { id: "shield.rim", tones: rimTones, mesh: slab(rim, n, 4), over: held, bias },
@@ -1447,7 +1508,7 @@ function shieldParts(sk: Skeleton, gear: Gear, dyes: Dyes, onBack = false): Part
     {
       id: "shield.boss",
       tones: metal,
-      mesh: ellipsoid(along(add(c, mul(n, 2)), add(c, mul(n, 3))), 7.5, 7.5, 4.5, 0, 1, 3, 10),
+      mesh: ellipsoid(along(add(c, mul(n, 2)), add(c, mul(n, 3))), 6.5, 6.5, 4, 0, 1, 3, 10),
       over: ["shield"],
       bias,
     },
@@ -1455,36 +1516,32 @@ function shieldParts(sk: Skeleton, gear: Gear, dyes: Dyes, onBack = false): Part
 }
 
 /**
- * How a thing worn on the back sorts: over the cape when the back is toward the viewer, and far
+ * How a thing worn on the back sorts: over the cloak when the back is toward the viewer, and far
  * behind everything when it isn't, so it shows only where it stands past the body.
  */
 function onTheBack(sk: Skeleton, extra: readonly string[] = []): Pick<Part3, "over" | "bias"> {
   return dot(sk.chest.y, VIEW) < 0.15
-    ? { over: ["cape", "cape.hem", ...extra], bias: -12 }
+    ? { over: ["cloak", "rib", "belt", ...extra], bias: -12 }
     : { over: [], bias: -60 };
 }
 
 /** The bow's quiver on the back, its fletching over the left shoulder. */
-function quiverParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
+function quiverParts(sk: Skeleton, dyes: Dyes): Part3[] {
   const chest = sk.chest;
-  // On mail and plate it sits on the backplate and leans out to the far pauldron, so from the
-  // side the fletching shows over the shoulder and not behind the helm.
-  const hv = heavyOf(gear);
-  const back = hv ? -hvDepth(hv) - 6 : 0;
-  const foot = within(chest, [16, back || -27, -6]);
-  const mouth = within(chest, [hv ? -0.62 * HEAVY[hv.coat].shoulderX : -22, back || -25, 58]);
+  const foot = within(chest, [14, -22, -4]);
+  const mouth = within(chest, [-20, -22, 50]);
   const toward = norm(sub(mouth, foot));
+  const back = onTheBack(sk);
   const parts: Part3[] = [
-    { id: "quiver", tones: LEATHER, mesh: segment(foot, mouth, 9, 10.5, 10), ...onTheBack(sk) },
+    { id: "quiver", tones: LEATHER, mesh: segment(foot, mouth, 8, 9.5, 10), ...back },
   ];
   for (let i = 0; i < 3; i++) {
-    const a = add(add(mouth, mul(chest.x, (i - 1) * 6.5)), mul(toward, 2));
-    const back = onTheBack(sk);
+    const a = add(add(mouth, mul(chest.x, (i - 1) * 6)), mul(toward, 2));
     parts.push(
       dyed(
         `quiver.f${i}`,
         dyes.band,
-        segment(a, add(a, mul(toward, 17)), 5, 2.5, 6),
+        segment(a, add(a, mul(toward, 16)), 4.5, 2.5, 6),
         ["quiver"],
         false,
         back.bias,
@@ -1493,6 +1550,8 @@ function quiverParts(sk: Skeleton, gear: Gear, dyes: Dyes): Part3[] {
   }
   return parts;
 }
+
+// ---- The haul's bundle ----
 
 /** The bundle's three sizes (#753): the one loft scaled for a bag of 1, 2, and 3 or more slots. */
 export const LOADS = [1, 2, 3] as const;
@@ -1505,17 +1564,17 @@ export const loadOf = (slots: number): Load | 0 =>
 
 /**
  * The standing sack by load, in the chest's frame: its height above its base, and its half-width
- * and half-depth at the widest. A full bag stands to the brow beside the head; one slot shows a
+ * and half-depth at the widest. A full bag stands to the crown beside the head; one slot shows a
  * hand's width over the shoulder. Each step is 4 px or more taller at 40 px.
  */
 const SACK: Readonly<Record<Load, readonly [number, number, number]>> = {
-  1: [82, 21, 13],
-  2: [106, 25, 15],
-  3: [130, 29, 17],
+  1: [72, 19, 12],
+  2: [98, 22, 14],
+  3: [124, 25, 15],
 };
 /** The sack's base above the waist, its offset toward a shoulder, and its lean as it rises. */
-const SACK_BASE = 8;
-const SACK_OUT = 14;
+const SACK_BASE = 2;
+const SACK_OUT = 12;
 const SACK_LEAN = 0.3;
 
 function bundleParts(sk: Skeleton, gear: Gear, load: Load): Part3[] {
@@ -1526,10 +1585,10 @@ function bundleParts(sk: Skeleton, gear: Gear, load: Load): Part3[] {
   // past the shoulder beside the head and from behind it is the tallest thing on the back. Facing
   // the viewer it leans over the shoulder turned toward them, as over the far shoulder the body
   // would hide it: the right in SE and E, the left in S, SW and W. With the back turned it is in
-  // view whichever way it leans, and it takes the right. The maul's head and the bow are held on
-  // the left, so their sacks always take the right, clear of them.
+  // view whichever way it leans, and it takes the right. The maul and the bow are carried on the
+  // left, so their sacks always take the right, clear of them.
   const [tall, rx, ry] = SACK[load];
-  const back = -36 - ry;
+  const back = -26 - ry;
   const leftHeld = gear.family === "maul" || gear.family === "bow";
   const lean = leftHeld || dot(chest.x, VIEW) > 0.2 || dot(chest.y, VIEW) < -0.2 ? 1 : -1;
   const side = (z: number): number => lean * (SACK_OUT + SACK_LEAN * z);
@@ -1580,14 +1639,14 @@ function lyingBundle(sk: Skeleton, load: Load): Part3[] {
   const slide = -8;
   const k = LOAD_SCALE[load];
   const at = (z: number): number => 4 + (z - 4) * k + slide;
-  const back = (ry: number): number => -37 + ry * (1 - k);
+  const back = (ry: number): number => -28 + ry * (1 - k);
   const bundle: Level[] = (
     [
-      [4, 21, 12],
-      [11, 24, 15],
-      [52, 24, 15],
-      [60, 21, 12],
-      [64, 12, 7],
+      [4, 19, 11],
+      [11, 22, 14],
+      [52, 22, 14],
+      [60, 19, 11],
+      [64, 11, 6],
     ] as const
   ).map(([z, rx, ry]): Level => [at(z), rx * k, ry * k, 0, back(ry)]);
   return [
@@ -1595,7 +1654,7 @@ function lyingBundle(sk: Skeleton, load: Load): Part3[] {
       id: "bundle",
       tones: CANVAS,
       mesh: loft(chest, bundle, 14, 3.2),
-      over: ["cape", "cape.hem", "rib", "pelvis", "belt", "sur.front", "sur.back", "quiver"],
+      over: ["cloak", "rib", "pelvis", "belt", "skirt", "quiver"],
       bias: -4,
     },
     {
@@ -1606,8 +1665,8 @@ function lyingBundle(sk: Skeleton, load: Load): Part3[] {
           loft(
             chest,
             [
-              [at(z), 24.8 * k, 15.8 * k, 0, back(15)],
-              [at(z) + 5 * k, 24.8 * k, 15.8 * k, 0, back(15)],
+              [at(z), 22.8 * k, 14.8 * k, 0, back(14)],
+              [at(z) + 5 * k, 22.8 * k, 14.8 * k, 0, back(14)],
             ],
             14,
             3.2,
@@ -1619,6 +1678,8 @@ function lyingBundle(sk: Skeleton, load: Load): Part3[] {
     },
   ];
 }
+
+// ---- The tools of the work drawings ----
 
 /** Half the haft's and the bar's thickness, so they read 2 px or more at landing size. */
 const TOOL_HALF = 4.5;
@@ -1634,14 +1695,17 @@ function toolParts(t: Tool): Part3[] {
       const h = mul(up, SCRAP_TALL / 2);
       return slab([sub(t.at, h), sub(far, h), add(far, h), add(t.at, h)], cross(out, up), 3);
     };
-    return [{ id: "tool.plate", tones: IRON, mesh: meshes(half(-1), half(1)), flecks: true }];
+    return [
+      { id: "tool.plate", tones: STEEL, mesh: meshes(half(-1), half(1)), flecks: true, line: true },
+    ];
   }
   if (t.kind === "bar")
     return [
       {
         id: "tool.bar",
-        tones: IRON,
+        tones: STEEL,
         mesh: segment(t.at, add(t.at, mul(t.toward, BAR_LONG)), TOOL_HALF, TOOL_HALF, 8),
+        line: true,
       },
     ];
   const head = pickHead(t);
@@ -1656,453 +1720,15 @@ function toolParts(t: Tool): Part3[] {
       id: "tool.haft",
       tones: GRIP,
       mesh: segment(t.at, add(t.at, mul(t.toward, HAFT_LONG)), TOOL_HALF, TOOL_HALF, 8),
+      line: true,
     },
     {
       id: "tool.head",
-      tones: IRON,
+      tones: STEEL,
       mesh: tube(path, radii, false, 8),
       over: ["tool.haft"],
       flecks: true,
-    },
-  ];
-}
-
-// ---- Mail and plate: the enamelled heavy armour, drawn to the art brief on #898. ----
-
-/** The head's height, the unit the art brief measures in. */
-const HD = 72;
-
-interface Heavy {
-  readonly coat: 2 | 3;
-}
-const heavyOf = (gear: Gear): Heavy | null => (gear.coat < 2 ? null : { coat: gear.coat as 2 | 3 });
-type HvPart = "upper" | "fore" | "thigh" | "shin";
-/**
- * Mail: steel arms and legs. Plate: every limb enamelled, the vambraces and greaves a step darker
- * than the rerebraces and cuisses.
- */
-function hvMat(hv: Heavy, part: HvPart, dyes: Dyes): { tones: Tones; dyed: boolean } {
-  if (hv.coat === 2) return { tones: IRON, dyed: false };
-  return { tones: part === "fore" || part === "shin" ? dyes.sleeve : dyes.coat, dyed: true };
-}
-/** Arms as thick as the thighs: 0.55 of a head across at mail, 0.65 at plate. */
-const HV_UPPER: Readonly<Record<2 | 3, readonly [number, number]>> = {
-  2: [0.275 * HD, 0.26 * HD],
-  3: [0.325 * HD, 0.31 * HD],
-};
-const HV_FORE: Readonly<Record<2 | 3, readonly [number, number]>> = {
-  2: [0.26 * HD, 0.25 * HD],
-  3: [0.31 * HD, 0.3 * HD],
-};
-/** The glove at mail and the gauntlet at plate, a little bigger than a bare fist. */
-const HV_FIST: Readonly<Record<2 | 3, number>> = { 2: 0.2 * HD, 3: 0.21 * HD };
-const hvPart = (
-  id: string,
-  m: { tones: Tones; dyed: boolean },
-  mesh: Mesh,
-  extra: Partial<Part3> = {},
-): Part3 => ({ id, tones: m.tones, mesh, dyed: m.dyed, flecks: m.tones === IRON, ...extra });
-const SOLE: Tones = ["#2a2420", "#3d332c", "#544639"];
-
-/**
- * The pauldron's half-width and half-depth, its height and where it sits on the chest, by coat:
- * 0.8 of a head across at mail and 1.1 at plate, the two of them 2.7 and 3.1 heads across
- * the figure, their tops at the chin and at the eye slit. They are shallower than they are wide
- * and set back on the shoulder (`cy`), so that from the side the breast stands forward of them.
- */
-function hvShoulder(hv: Heavy): {
-  hx: number;
-  hy: number;
-  tall: number;
-  cx: number;
-  cy: number;
-  z0: number;
-} {
-  const plate = hv.coat === 3;
-  const hx = (plate ? 1.0 : 0.74) * HD * 0.5;
-  return {
-    hx,
-    hy: hx * (plate ? 0.55 : 0.69),
-    tall: (plate ? 0.52 : 0.55) * hx * 2,
-    cx: (plate ? 3.1 : 2.7) * HD * 0.5 - hx * 1.07 - 3,
-    cy: plate ? -10 : -6,
-    z0: plate ? 29 : 27,
-  };
-}
-/** The gorget's rim, in the chest's frame: just under the pauldrons' tops. */
-function hvGorgetTop(hv: Heavy): number {
-  const p = hvShoulder(hv);
-  return p.z0 + p.tall - 3;
-}
-
-function hvLegs(sk: Skeleton, hv: Heavy, dyes: Dyes): Part3[] {
-  const parts: Part3[] = [];
-  const plate = hv.coat === 3;
-  const th = hvMat(hv, "thigh", dyes);
-  const sh = hvMat(hv, "shin", dyes);
-  // Thighs 0.55 and 0.65 of a head across; the greave narrows to the ankle.
-  const tr = plate ? 0.325 * HD : 0.275 * HD;
-  const lift = plate ? 8 : 0;
-  for (const leg of sk.legs) {
-    const s = leg.side;
-    const foot = (s === "L" ? sk.feet[0] : sk.feet[1]).frame;
-    parts.push(
-      hvPart(`thigh.${s}`, th, segment(leg.root, leg.joint, tr, tr * 0.95, 12)),
-      hvPart(
-        `shin.${s}`,
-        sh,
-        segment(leg.joint, leg.end, tr * (plate ? 0.88 : 0.8), tr * (plate ? 0.9 : 0.68), 12),
-        {
-          over: [`thigh.${s}`],
-        },
-      ),
-    );
-    const out = norm(foot.y);
-    const knee = add(leg.joint, mul(out, tr * 0.55));
-    const k = plate ? 0.27 * HD : 0.21 * HD;
-    // The knee cop: a cup drawn out to a blunt point in front, with a fan-shaped wing on the
-    // outside of the knee at plate.
-    parts.push({
-      id: `knee.${s}`,
-      tones: IRON,
-      mesh: loft(
-        along(knee, add(knee, out), foot.z),
-        [
-          [-k * 0.3, k * 0.7, k * 0.74],
-          [0, k * 0.9, k * 0.94],
-          [k * 0.3, k * 0.62, k * 0.66],
-          [k * 0.55, k * 0.14, k * 0.16],
-        ],
-        12,
-      ),
-      over: [`thigh.${s}`, `shin.${s}`],
-      flecks: true,
-    });
-    if (plate) {
-      const outside = mul(norm(foot.x), s === "L" ? -1 : 1);
-      const up = norm(foot.z);
-      const c = add(add(leg.joint, mul(outside, tr * 0.9)), mul(out, tr * 0.15));
-      const at = (f: number, u: number): V => add(add(c, mul(out, f * k)), mul(up, u * k));
-      parts.push({
-        id: `knee.${s}.wing`,
-        tones: IRON,
-        mesh: slab(
-          [at(-0.35, 0.85), at(0.45, 0.6), at(0.7, 0), at(0.45, -0.6), at(-0.35, -0.85)],
-          outside,
-          3,
-        ),
-        over: [`thigh.${s}`, `shin.${s}`, `knee.${s}`],
-        flecks: true,
-      });
-    }
-    // A boot cut at the ankle so the greave shows above it, long for its width, with a toe that
-    // runs out in front of the instep and a heel, as the tunic's boot has, on a sole that shows:
-    // plate's sabaton, enamelled darkest, stands on a thicker one.
-    const bw = 0.3 * HD;
-    const bl = 0.47 * HD;
-    const z0 = -ANKLE_UP - lift;
-    const top = tr * 0.78;
-    parts.push(
-      {
-        id: `boot.${s}`,
-        tones: plate ? darker(dyes.sleeve) : LEATHER,
-        dyed: plate,
-        mesh: loft(
-          foot,
-          [
-            [z0 + 3, bw, bl, 0, 13],
-            [z0 + 8 + lift * 0.4, bw * 1.02, bl * 0.98, 0, 12.5],
-            [-1, bw * 0.92, bl * 0.64, 0, 5],
-            [4, top, top, 0, 1],
-          ],
-          14,
-          2.4,
-        ),
-        over: [`shin.${s}`, `sole.${s}`],
-      },
-      {
-        id: `sole.${s}`,
-        tones: SOLE,
-        mesh: loft(
-          foot,
-          [
-            [z0, bw * 1.03, bl * 1.02, 0, 13],
-            [z0 + 4 + lift * 0.6, bw * 1.05, bl * 1.03, 0, 13],
-          ],
-          14,
-          2.4,
-        ),
-        over: [`shin.${s}`],
-      },
-    );
-    if (!plate)
-      parts.push({
-        id: `cuff.${s}`,
-        tones: [LEATHER[1], LEATHER[2], LEATHER[2]],
-        mesh: loft(
-          foot,
-          [
-            [0, top + 1.5, top + 1.5, 0, 1],
-            [4, top + 2, top + 2, 0, 1],
-          ],
-          12,
-        ),
-        over: [`boot.${s}`, `shin.${s}`],
-      });
-  }
-  return parts;
-}
-
-/** A plate hanging from the hips between two angles, `top` to `hem`, flaring by `spread`. */
-function hang(
-  pelvis: Basis,
-  knees: readonly V[],
-  levels: readonly Level[],
-  from: number,
-  to: number,
-  top: number,
-  hem: number,
-  nu: number,
-  spread: number,
-): Mesh {
-  const m = sheet(
-    (u, v) => {
-      const deg = from + (to - from) * u;
-      const z = top + (hem - top) * v;
-      const w = (top - z) / 40;
-      const [rx, ry] = lerpLevel(levels, Math.max(z, levels[0]?.[0] ?? -8));
-      const a = rad(deg);
-      return within(pelvis, [
-        (rx + 3 + w * spread) * Math.cos(a),
-        (ry + 3 + w * spread * 0.6) * Math.sin(a) + hemPush(deg, w, knees),
-        z,
-      ]);
-    },
-    nu,
-    3,
-    (_u, v) => within(pelvis, [0, 0, top + (hem - top) * v]),
-  );
-  return byColumn(m, nu);
-}
-
-/**
- * The chest as a block: 2 heads wide and 1.2 deep at mail, 2.3 and 1.4 at plate, standing a little
- * forward at the breast, up to just under the gorget.
- */
-const hvDepth = (hv: Heavy): number => (hv.coat === 3 ? 1.4 : 1.2) * HD * 0.5;
-function hvRib(hv: Heavy): Level[] {
-  const w = (hv.coat === 3 ? 2.3 : 2) * HD * 0.5;
-  const d = hvDepth(hv);
-  const top = hvGorgetTop(hv) - 2;
-  return [
-    [-8, w * 0.6, d * 0.68],
-    [6, w * 0.74, d * 0.8],
-    [top * 0.34, w * 0.9, d * 0.93, 0, d * 0.04],
-    [top * 0.56, w, d, 0, d * 0.1],
-    [top * 0.8, w, d, 0, d * 0.08],
-    [top * 0.92, w * 0.88, d * 0.9, 0, d * 0.04],
-    [top, w * 0.52, d * 0.68],
-  ];
-}
-const hvPelvis = (hv: Heavy): Level[] => {
-  const r = hv.coat === 3 ? 57 : 48;
-  return [
-    [-8, r * 0.82, r * 0.5],
-    [0, r * 0.95, r * 0.56],
-    [10, r, r * 0.6],
-    [24, r * 1.02, r * 0.62],
-  ];
-};
-
-function hvTrunk(sk: Skeleton, hv: Heavy, dyes: Dyes): Part3[] {
-  const { chest, pelvis } = sk;
-  const rib = hvRib(hv);
-  const pv = hvPelvis(hv);
-  const knees = sk.legs.map((l) => local(pelvis, l.joint));
-  const plate = hv.coat === 3;
-  const enamel = { tones: dyes.coat, dyed: true };
-  // Tassets and the tail a step darker than the breastplate, the arming coat under them darker
-  // again.
-  const lower = { tones: dyes.sleeve, dyed: true };
-  const top = rib[rib.length - 1]?.[0] ?? 60;
-  const d = hvDepth(hv);
-  const parts: Part3[] = [
-    {
-      id: "pelvis",
-      tones: darker(dyes.sleeve),
-      mesh: loft(pelvis, pv, 14, 2.6),
-      over: ["thigh.L", "thigh.R"],
-      dyed: true,
-    },
-    hvPart("rib", enamel, loft(chest, rib, 18, 3.2), { over: ["pelvis"] }),
-    // A stripe of the second dye down the breastplate, and a raised spine down the back.
-    dyed("stripe.front", dyes.band, patch(chest, rib, 84, 96, 2, top - 4, 1.2, 2, 5), ["rib"]),
-    {
-      id: "spine",
-      tones: dyes.band,
-      dyed: true,
-      mesh: segment(
-        within(chest, [0, -d * 0.82, 6]),
-        within(chest, [0, -d * 1.0, top - 8]),
-        6,
-        7,
-        8,
-      ),
-      over: ["rib"],
-      bias: -2,
-    },
-  ];
-  // Tassets to mid-thigh, straight down with daylight between them: at mail round the front and
-  // the hips, at plate over the front of each thigh with the cuisses at the sides.
-  const panels: [string, number, number][] = plate
-    ? [
-        ["tasset.R", 18, 82],
-        ["tasset.L", 98, 162],
-      ]
-    : [
-        ["tasset.R", 24, 84],
-        ["tasset.L", 96, 156],
-        ["tasset.SR", -44, 18],
-        ["tasset.SL", 162, 224],
-      ];
-  for (const [id, from, to] of panels)
-    parts.push(
-      hvPart(
-        id,
-        lower,
-        hang(pelvis, knees, pv, from, to, 18, plate ? -18 : -24, 5, plate ? 5 : 2),
-        {
-          sheet: true,
-          over: ["pelvis", "thigh.*"],
-        },
-      ),
-    );
-  if (plate) {
-    // The plate tail: three lames from the belt down over the seat.
-    for (let i = 0; i < 3; i++) {
-      const t = 18 - i * 13;
-      parts.push(
-        hvPart(
-          `tail.${i}`,
-          lower,
-          hang(pelvis, knees, pv, 230 + i * 3, 310 - i * 3, t, t - 20, 5, 6 + i * 4),
-          {
-            sheet: true,
-            over: ["pelvis", "thigh.*", ...(i > 0 ? [`tail.${i - 1}`] : [])],
-            bias: -i,
-          },
-        ),
-      );
-    }
-  }
-  const r = pv[3]?.[1] ?? 48;
-  // The belt in the second dye.
-  parts.push(
-    dyed(
-      "belt",
-      dyes.band,
-      ring(
-        pelvis,
-        [
-          [15, r + 2, r * 0.62 + 2],
-          [23, r + 2, r * 0.62 + 2],
-        ],
-        15,
-        23,
-        1,
-      ),
-      ["rib", "pelvis", "tasset.*", "tail.*", "stripe.*", "spine"],
-      false,
-    ),
-  );
-  return parts;
-}
-
-/** A pauldron: a flat-topped slab tilted out a little, with a rim in the second dye or brass. */
-function hvPauldron(sk: Skeleton, s: "L" | "R", hv: Heavy, dyes: Dyes): Part3[] {
-  const side = s === "L" ? -1 : 1;
-  const plate = hv.coat === 3;
-  const { hx, hy, tall, cx, cy, z0 } = hvShoulder(hv);
-  const up = norm(add(mul(sk.chest.x, side * 0.12), sk.chest.z));
-  const o = within(sk.chest, [side * cx, cy, z0]);
-  const b = along(o, add(o, up), sk.chest.y);
-  const over = [`upper.${s}`, "rib", "stripe.front", "spine"];
-  // The mail rim hangs a little lower, a cloth edge over the top of the sleeve.
-  const rimLow = plate ? -1 : -3;
-  // Flat on top with a hard edge, so the top takes the light and the side doesn't, and from the
-  // side it reads as a slab.
-  const slab: Level[] = [
-    [0, hx, hy],
-    [tall * 0.1, hx * 1.02, hy * 1.02],
-    [tall, hx * 0.92, hy * 0.84],
-  ];
-  return [
-    hvPart(`pauldron.${s}`, { tones: dyes.coat, dyed: true }, loft(b, slab, 16, 4), {
-      bias: 12,
-      over,
-    }),
-    {
-      id: `pauldron.${s}.rim`,
-      tones: plate ? BRASS : dyes.band,
-      dyed: !plate,
-      mesh: ring(
-        b,
-        [
-          [rimLow, hx * 1.07, hy * 1.08],
-          [tall * 0.24, hx * 1.08, hy * 1.09],
-        ],
-        rimLow,
-        tall * 0.24,
-        0.5,
-      ),
-      bias: 12,
-      over: [`pauldron.${s}`, `upper.${s}`],
-    },
-  ];
-}
-
-/**
- * The gorget, its rim just under the pauldrons' tops, and lower at the front at mail so the face
- * shows. The half toward the viewer is drawn over the helm's lower edge, so the head sits down in
- * it; the far half behind the head.
- */
-function hvNeck(sk: Skeleton, hv: Heavy): Part3[] {
-  const { chest } = sk;
-  const rim = hvGorgetTop(hv);
-  const open = hv.coat === 2;
-  const r = hv.coat === 3 ? 40 : 30;
-  const near = Math.atan2(dot(VIEW, chest.y), dot(VIEW, chest.x));
-  const half = (from: number): Mesh =>
-    sheet(
-      (u, v) => {
-        const a = from + Math.PI * u;
-        const lip = rim - (open && Math.sin(a) > 0.5 ? 6 : 0);
-        const z = rim - 14 + (lip - rim + 14) * v;
-        const k = 1 - 0.14 * v;
-        return within(chest, [Math.cos(a) * r * k, Math.sin(a) * r * 0.92 * k - 1, z]);
-      },
-      8,
-      2,
-      (_u, v) => within(chest, [0, -1, rim - 14 + 10 * v]),
-    );
-  const base = ["rib", "stripe.front", "spine"];
-  return [
-    {
-      id: "gorget.far",
-      tones: IRON,
-      mesh: half(near + Math.PI / 2),
-      sheet: true,
-      over: base,
-      flecks: true,
-    },
-    {
-      id: "gorget",
-      tones: IRON,
-      mesh: half(near - Math.PI / 2),
-      sheet: true,
-      over: [...base, "gorget.far", "helm", "helm.*", "skull", "hair", "brow", "eye.*", "visor.*"],
-      flecks: true,
-      bias: 4,
+      line: true,
     },
   ];
 }
@@ -2110,42 +1736,36 @@ function hvNeck(sk: Skeleton, hv: Heavy): Part3[] {
 /** The parts of a citizen in world coordinates; `load` sizes the bundle on a carrying frame. */
 export function partsOf(sk: Skeleton, look: Look, gear: Gear, load: Load = 3): Part3[] {
   const dyes = dyesOf(look);
-  const hv = heavyOf(gear);
-  const parts = hv
-    ? [
-        ...hvLegs(sk, hv, dyes),
-        ...hvTrunk(sk, hv, dyes),
-        ...armParts(sk, gear, dyes),
-        ...headParts(sk, look, gear, dyes),
-        ...hvNeck(sk, hv),
-        ...weaponParts(sk, gear, dyes),
-      ]
-    : [
-        ...legParts(sk, dyes),
-        ...trunkParts(sk, gear, dyes),
-        ...armParts(sk, gear, dyes),
-        ...headParts(sk, look, gear, dyes),
-        ...capeParts(sk, gear, dyes),
-        ...weaponParts(sk, gear, dyes),
-      ];
+  const parts = [
+    ...legParts(sk, gear),
+    ...surcoatParts(sk, dyes),
+    ...armParts(sk, gear, dyes),
+    ...neckParts(sk, gear),
+    ...headParts(sk, look, gear, dyes),
+    ...cloakParts(sk, gear, dyes),
+    ...weaponParts(sk, gear, dyes),
+  ];
   if (sk.carry) parts.push(...bundleParts(sk, gear, load));
   if (sk.tool) parts.push(...toolParts(sk.tool));
   return parts;
 }
+
+/** The shoulders' span with the arms, for the tests: 1.8 heads in a tunic, 2.0 in plate. */
+export const shoulderSpan = (gear: Gear): number => 2 * (SHOULDERS[gear.coat] + 9.5);
 
 /** The shadow under a body lying on the ground: an ellipse round its trunk. */
 function lyingShadow(sk: Skeleton): [number, number, number, number] {
   const pts = [
     sk.pelvis.o,
     sk.chest.o,
-    within(sk.head, [0, 0, 30]),
+    within(sk.head, [0, 0, 20]),
     sk.legs[0].joint,
     sk.legs[1].joint,
   ].map((p) => project([p[0], p[1], 0]));
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
   const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-  return [(x0 + x1) / 2, (y0 + y1) / 2 + 2, (x1 - x0) / 2 + 28, (y1 - y0) / 2 + 13];
+  return [(x0 + x1) / 2, (y0 + y1) / 2 + 2, (x1 - x0) / 2 + 24, (y1 - y0) / 2 + 11];
 }
 
 /** The work anchor of a pose in a facing, in the world: see Frame.work. */
@@ -2190,7 +1810,7 @@ export function buildFrame(
   facing: Facing,
   load: Load = 3,
 ): Frame {
-  const sk = turn(skeletonOf(pose, gear.family, facing, gear.coat, gear.base), facing);
+  const sk = turn(skeletonOf(pose, gear.family, facing, gear.coat, gear.base, gear.head), facing);
   const parts = order(partsOf(sk, look, gear, load).flatMap(render));
   const ankles = sk.feet.map((f) => project([f.ankle[0], f.ankle[1], 0]));
   const [a, b] = ankles as [[number, number], [number, number]];
@@ -2211,7 +1831,7 @@ export function buildFrame(
     shadow:
       bare === "down"
         ? lyingShadow(sk)
-        : [mid[0], mid[1] + 2, 32 + spread / 2, 9 + Math.abs(a[1] - b[1]) / 2],
+        : [mid[0], mid[1] + 2, 26 + spread / 2, 8 + Math.abs(a[1] - b[1]) / 2],
     skeleton: sk,
   };
   return frame;

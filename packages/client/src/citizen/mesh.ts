@@ -243,6 +243,13 @@ export interface Part3 {
   readonly coarse?: boolean;
   /** Drawn only at this height in pixels and over. */
   readonly from?: number;
+  /**
+   * A thin ink line laid under its fill, which shows only where it crosses a part drawn before it:
+   * an arm over a sleeve of the same dye, a weapon over the body (art.md, section 2).
+   */
+  readonly line?: boolean;
+  /** Left out of the outer contour: the bow's string, which ink round it would blot out. */
+  readonly bare?: boolean;
 }
 
 export interface Poly {
@@ -267,6 +274,8 @@ export interface Part2 {
   readonly from: number;
   /** Its faces may overlap each other, so each is filled on its own. */
   readonly sheet: boolean;
+  readonly line: boolean;
+  readonly bare: boolean;
 }
 
 function newell(pts: readonly V[]): V {
@@ -381,6 +390,8 @@ export function render(part: Part3): Part2[] {
       coarse: part.coarse ?? false,
       from: part.from ?? 0,
       sheet: part.sheet ?? false,
+      line: part.line ?? false,
+      bare: part.bare ?? false,
     };
   };
   if (!split) return [half(part.id, null, part.over ?? []) as Part2];

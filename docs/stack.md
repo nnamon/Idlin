@@ -189,9 +189,10 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   fills and one 2 px contour with no roughness; from 100 px the contour is
   3 px with the pen's pressure and wander, seeded by id and pose name. A
   `shadow` shape is laid first, flat at 24%, and left out of the black
-  drawing. The citizen's sheet is `lookdev/citizen-sheet.ts`. The live viewer
-  uses its blade, maul, spear and bow poses through `lookdev/live-citizen.ts`.
-  Live citizens have flat, registered fills. The viewer caches each visible
+  drawing. Citizens are the exception: each is a model of solids on one
+  skeleton in `packages/client/src/citizen/`, turned to the facing and
+  projected, its ink laid first and its flat fills over it (art.md, section
+  5). Its sheet is `?citizen=<page>`. The viewer caches each visible
   drawing as a bitmap for both Canvas 2D and WebGL. Dens, piles, seams,
   the chest, shrines, wrecks, pines and rocks are in `lookdev/place-sheet.ts`,
   each kind in builds that share their shapes and point counts;

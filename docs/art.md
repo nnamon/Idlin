@@ -293,9 +293,16 @@ keeps the rules (section 8).
 | blue    | `#1d4ea6`, `#3a7ee8`, `#8cbcff` |
 | plum    | `#5e2a86`, `#9a4fd0`, `#cf9cf5` |
 
-A citizen's iron is `#3f5866`, `#7493a2`, `#bcd0d8`. Every dye stays
-apart from every hide tone, and plum, once the dye nearest the monsters,
-is checked against each one (`landing.test.ts`).
+A citizen carries its first dye on the surcoat (section 5). Its steel is
+dark, a clear step below every dye, so the surcoat is the lightest thing on
+the body: iron `#2f424d`, `#526c7a`, `#8fa9b5`, the light tone only on
+planes facing up, and mail a step darker, `#29363f`, `#44596a`, `#71899a`.
+A weapon at no rarity is a lighter steel, `#5e7480`, `#a6bcc6`, `#e6f0f4`.
+Every dye stays apart from every hide tone, and plum, once the dye nearest
+the monsters, is checked against each one. The iron's base tone is as far
+from the horde hounds' slate as two dyes are from each other, and half that
+from the hounds' at rest; its light tone is as far from both as two dyes
+(`landing.test.ts`).
 
 A monster's hide on the live landing, by family, from its darkest tone to
 its top. A pack at rest or in a fight is drawn in these:
@@ -656,21 +663,26 @@ A citizen is a set of solids on one skeleton (`packages/client/src/citizen/`), t
 
 ### Construction
 
-Sizes are at 40 px, the landing size. The figure is 250 units on its model, 6.25 units a pixel at 40 px.
+Sizes are at 40 px, the landing size. The figure is 250 units on its model, 6.25 units a pixel at 40 px. The build is the pick from #932: direction A's adult body with direction B's weapons and helms.
 
-- 3.5 heads tall, from the feet to the top of the head. The head with its hair is 72 units, 11 to 12 px. Not a child: 2.5 heads is the limit this figure keeps away from. In mail and plate the head sits down between the pauldrons, so an armoured citizen is shorter (about 230 units in mail and 248 in plate, to the top of the helm) and its rank is carried by width.
-- **The stance.** The legs stand apart by at least a leg's width in every coat and every facing, wider as the armour bulks up: the hips are 36 units apart in a tunic and 68 in plate, and the boots' outer edges 1.8 heads apart in mail and 2.2 in plate. Each leg is 4 px wide or more, with daylight between the two from the hip down. Fists are 4 px, closed round what they hold; mail's gloves and plate's gauntlets are a little bigger.
-- **Tunic and jack.** No coat: a shirt in the first dye, belted, that ends at the hip with no flare and no hem band, over trousers two steps darker, with soft boots that have a toe, a heel and a cuff. The cape is cut to the small of the back and is narrower than the shoulders. A coat under item level 20: a padded jack in the first dye ending a little lower at the hip with a straight edge, over the same trousers, with a leather shoulder on each side and no cape. The second dye is the belt, and on the jack also the shoulders' rims. Shoulder joint to shoulder joint is 2 head widths in a tunic and 2.2 in the jack.
-- **Mail and plate.** From item level 20 the body is heavy armour enamelled in the first dye. The breastplate is a block 2 heads wide and 1.2 deep in mail, 2.3 and 1.4 in plate, a little forward at the breast so its depth shows in E and W, with a stripe of the second dye down the front and a raised spine in it down the back. The pauldrons are flat-topped slabs 0.8 of a head across in mail and 1.1 in plate, 2.7 and 3.1 heads across the two, rimmed in the second dye in mail and brass in plate. They are shallower front to back than across and set back on the shoulder, so that in E and W the breastplate stands forward of the near one. Their tops come to the chin in mail and the eye slit in plate. A steel gorget rings the neck, its rim just under the pauldrons' tops, lower at the front in mail so the face shows. Below the belt, short tassets a step darker than the breastplate hang straight to mid-thigh, round the front and the hips in mail and over the front of each thigh in plate, where a tail of three lames covers the seat. Mail has steel arms and legs, a steel greave between the knee cop and a leather boot cut at the ankle, and leather gloves. Plate enamels every limb, the vambraces and greaves a step darker than the rerebraces and cuisses, with steel knee and elbow cops, steel gauntlets and sabatons in the darkest step on thick soles. No backpack, chest emblem, studs or skulls.
-- **The head is Arms.** Under 15: hair, with a bandana in the second colour knotted at the back. From 15: an iron helm, its crown rounded and narrowing to the top, with a lip over the brow and cheek guards to the jaw, and one lame round the back over the neck. From 45 the lip and a band are brass. In plate the helm is closed, with a dark slit across the eyes and a brass lip; below plate it is open at the face. The helm that shows above the pauldrons is no taller than it is wide, and at most 9 px at 40 px. The crest sits on the crown with no post, on a comb that runs down the back of the helm to the neck guard. Its top stands at most 0.4 of a head over the crown, 0.6 in plate, and from the side it covers at most 0.6 of the helm's area, so steel shows round it. It is one of four shapes by id: 0 the comb raised into a low arch of horsehair along the crown, from over the brow to the back of the crown, tallest at the crown, its top cut into strands brushed back, 1 a brush across seen edge on, 2 a horsehair tail swept back, and 3 a pair of feathers. Each can be told from the others in black.
-- **The hair is one of eight cuts**, picked by the name: crop, topknot, tail, spikes, bob, mohawk, braids and curls. Each is told apart from the others in black on a bare head at 40 px.
-- **The face** is skin with the brow's shadow over two ink eyes and nothing else under 96 px. From 96 px a short stroke marks the nose. No beard, no bald head, no stoop, nothing old.
-- **The weapon is its family and base**, three drawings a family. Blade: 1.4, 1.75 and 2.1 heads from the guard to the tip, with a small round shield, a larger one and a pointed one on the far arm. Maul: a wooden head 50, 62 and 70 units across, banded in leather, then iron, then brass. Spear: 1.2, 1.35 and 1.5 times the figure, with a pennon in the second colour from the second base and a winged head on the third. Bow: 2, 2.4 and 2.8 heads from tip to tip, with a quiver on the back. The third base has brass fittings on the guard, the bands and the ferrule.
-- **The rarity is on the weapon's business end**: the blade's face, the maul head's faces, the spearhead and the bow's limbs, in three tones built from the loot colours (section 10). Magic `#24466e` `#3e70a2` `#7fa8d4`, rare `#9a6a0e` `#d79a1e` `#f5c95a`, unique `#93391a` `#d9622b` `#f59a62`. A common weapon is plain steel, or the maul's own wood. A unique also flies a streamer in its tones, 2 px wide and 6 px long, tied under the business end.
-- **The carry: each family reads in black.** The blade points up and forward from a hilt at the chest, over a shield held low and forward on the far arm, so that in black the blade and the shield are two shapes. The maul's head is forward of the lead shoulder and above it, with the haft across the body from the low right hand to the left one; the head stands clear of the body's outline by 2 px, and it is never held flat across the chest. The spear stands upright with its butt by the right boot and its head above the crest. The bow is held out in the lead hand, its limbs clear of the body's outline above and below the hand and the string showing, with the quiver's fletching over the far shoulder. Every weapon is clear of the head and crest by 2 px in all eight facings, and no part of it is under the line of the feet. Where forward and sideways cancel on screen, in a three-quarter view, or sideways turns to depth, in a side view, the carry is moved for that facing (`CARRY_PLACES` in `pose.ts`). When both hands work, the weapon is slung across the back, the blade hilt up and the others head up.
-- **Colour.** The name picks a pair from section 3's six dyes, never the same dye twice, and no two names of crowd-15 share both a first dye and a hair cut. The first dye fills the shirt, the jack, the cape and the enamel, a step darker the sleeves, the tassets and plate's vambraces and greaves, and two steps darker the trousers. The second fills the bandana, the crest, the belt, the rims, the stripe and spine of the breastplate, the shield's face and the pennon. Averaged over the eight facings at 40 px, the two dyes with their shades fill at least 40% of the figure at every coat step and grey metal at most 30%, with the weapon from the jack up a magic one, as every armoured citizen of `content/kits/mixed.txt` carries. One 2 px dark contour runs round the whole figure, weapon included. Each material has three flat tones, lit from the west.
-- **Growth shows in black.** Filled black at 40 px, facing SE, S and N, the hour-1, hour-10 and hour-100 citizens of slice.md section 6 can be told apart, and each fills at least a fifth more than the one before. The citizen sheet's gear page counts it, and its `mock` page measures the heavy armour against the numbers above.
-- From 96 px the face has its nose stroke and the kit has lines: the blade's fuller, the spear's ridge and the bow's bindings. The brow line, mouth, expressions and the mark (one of four shapes by id on the blade's shield) are not drawn yet. Plates carry their own line at every size they are drawn.
+- **Five heads tall**, from the soles to the crown. The head is 50 units, 8 px, and the hip is at half the height. The limbs taper and have no ball joints. The build is the same at hour 1 and hour 100; rank shows in what the figure wears and carries, never in its height.
+- **The stance.** The weight is on one leg, the other knee eased with its heel up, and the feet are 10 to 11 px apart, so the figure stands planted and never reads lanky. Across the shoulders with the arms it is 1.8 heads in a tunic and the jack and 2.0 in mail and plate, the chest tapering to the belt. Cloth limbs are 3 px thick and plate limbs 4 px.
+- **The surcoat** is the one shape of the first dye at every coat step: from the collar to just above the knee, belted in the second dye. It is split at the front so both legs show from the hip and cut up in a point at the back so the legs show from mid-thigh, and each front panel is pushed ahead by its own knee, so the walk keeps both legs in ink below the hem. It never flares into a bell.
+- **The coat step shows on the limbs and the shoulders**, each step named at 40 px in SE and NW:
+  - no coat: sleeves in the first dye, dark trousers, soft boots;
+  - the jack: leather sleeves, one leather shoulder on the weapon side and a quilted collar;
+  - mail: mail sleeves and leather gloves, a coif under the helm and a steel gorget, one rounded pauldron on the weapon side, and a short cloak in the first dye to the hip;
+  - plate: plate arms and gauntlets, two pauldrons lapping the arms, steel cuisses, knee cops, greaves and sabatons, and the cloak to mid-thigh, hanging nearly straight from the shoulders so that from behind it reads as a cape over armoured legs.
+- **The head is Arms**, each step its own outline in black. Under 15: hair, with a bandana in the second dye knotted at the back. From 15: a kettle hat, its brim 11 px across. From 45: a horned helm with a brass band. In plate: a closed great helm with an eye slit and the crest. The crest is in the second dye and stands 6 px or more over the helm's crown in S, SE, E and W, and shows 6 px of its own length from behind. It is one of four shapes by id: 0 a comb arched along the crown, its top cut into strands brushed back; 1 a brush across; 2 a horsehair tail swept up and back; 3 one plume swept back. Steel shows round it from the side.
+- **The hair is one of eight cuts**, picked by the name: crop, topknot, tail, spikes, bob, mohawk, braids and curls. On the 8 px head six of the eight can be told apart in black in SE. Crop, tail and braids share an outline from the front; the tail and the braids separate in the side views.
+- **The face** is skin with the brow's shadow over two ink eyes and nothing else under 96 px. From 96 px a short stroke marks the nose. No glasses, no beard, no bald head, no stoop, nothing old.
+- **The weapon is its family and base**, three drawings a family, at these sizes at 40 px. Blade: 16, 20 and 26 px from the guard to the tip, 4, 5 and 5 px wide, with a buckler, a round shield and a tall pointed one on the far arm, its face turned to the viewer. Maul: a head 10 by 7, 12 by 8 and 14 by 9 px, banded in leather, then iron, then brass. Spear: 1.2, 1.35 and 1.5 times the figure, the head 5 px wide, with a pennon in the second dye from the second base and a winged head on the third. Bow: 26, 30 and 34 px tip to tip, the limbs 3 px thick, with a quiver on the back. The third base has brass fittings.
+- **The rarity fills the whole business end**: the blade, the maul's head, the spearhead and the bow's limbs, in three tones built from the loot colours (section 10), never less than 5 px wide. Magic `#24466e` `#3e70a2` `#7fa8d4`, rare `#9a6a0e` `#d79a1e` `#f5c95a`, unique `#93391a` `#d9622b` `#f59a62`. A common weapon is plain steel, or the maul's own wood. A unique also flies a streamer in its tones, 3 px wide and 8 px long, tied under the business end.
+- **At rest each family reads in black.** The blade stands upright at the shoulder, the shield on the far arm. The maul is grounded on its head by the lead foot, the left hand on the butt. The spear stands upright with its butt by the boot and its head above the crest. The bow is held in the lead hand with its limbs upright. A rested weapon stands at most 9.5 px outside the shoulders. The art brief asked for 6; with the kettle hat's 11 px brim, 2 px of clearance and a 5 px blade, the blade cannot come nearer. Every weapon, at rest, walking, carrying and through every blow, is clear of the head and the crest by 2 px in all eight facings, and no part of it is under the line of the feet. Where a facing or a blow would bring the weapon over the head, the weapon and the hands on it are moved along the screen until the gap holds (`skeletonOf` in `pose.ts`). When both hands work, the weapon is slung across the back, the blade hilt up and the others head up.
+- **Colour.** The name picks a pair from section 3's six dyes, never the same dye twice, and no two names of crowd-15 share both a first dye and a hair cut. The first dye is the surcoat, the cloak and, in a tunic, the sleeves. The second is the belt, the bandana or the crest, the shield's face and the pennon, and fills a tenth of the figure or less in every facing. The art brief asked for the first dye on a third of the figure in every facing. A tunic keeps it: at least 32% of the worn figure in every facing and 40% averaged over the eight. In armour the surcoat is cut to show the legs and the limbs are steel, so it fills at least a sixth in a side view and a quarter averaged over the eight. `citizen.test.ts` holds these numbers for all of crowd-15. The citizen's steel is dark, a clear step below every dye (section 3). Each material has three flat tones, lit from the west.
+- **The line.** The ink is laid first, round the whole figure with its weapon, and the fills go on over it, each with one shade step and one light step. Inside the outline there is ink only where two parts of one colour meet: a dyed sleeve over the surcoat, plate arms over the plate pieces.
+- **Growth shows in black.** Filled black at 40 px, facing SE, S, N and NW, each coat and Arms step adds a part to the outline and fills at least 25 px more than the step before, and the four families differ by 30 px or more. The citizen sheet's gear page shows the black rows and counts the dye shares, and its `mock` page measures mail and plate.
+- From 96 px the face has its nose stroke and the kit has lines: the blade's fuller, the spear's ridge and the bow's bindings. The mouth, expressions and the mark on the shield are not drawn yet.
 
 ### Sizes
 
@@ -738,7 +750,9 @@ and all but the blows and `guard` also with the haul's bundle on the back
   shaft; and the bow's `draw` and `loose`. A name from another family's
   blow gives the family's own drawing of the same beat: a bow asked for
   `coil` shows `draw`;
-- `guard`, after any blow, the family's carry from a wider stance;
+- `guard`, after any blow, the family's carry from a wider stance, except
+  the maul's, which holds the head out in front at the chest in both hands,
+  ready to swing up;
 - `hit`; `fall`, `down` and `rise` on the diagonals, `down` lying on its
   back with its weapon beside it; and `kneel`, the aid, in the four
   directions a helper comes from;
@@ -1633,7 +1647,8 @@ The viewer's tests for these:
 ### The walk
 
 - A walk is four drawings a step, one a tick at 4 ticks a tile:
-  `walkContact` (legs apart, the body 2 px low at 40 px), `walkDown`,
+  `walkContact` (legs apart, the body 2 px low at 40 px, 1 px in plate's
+  wider stance), `walkDown`,
   `walkPassing` (legs together, full height) and `walkUp`. Eight make a
   stride of two tiles in 800 ms. Both legs are in full ink below the hem
   (section 5).
@@ -2452,15 +2467,15 @@ half, and the legs on hex pads. Its rooms hold no posts yet (#842) and its
 lamps are unlit (#843). The rest of this section records the engraved
 plate's sheets and is kept until they are replaced.
 
-The citizen on the live landing and aboard the parked city was redrawn on
-#853 to section 5 as it now reads: 3.5 heads tall, a model of solids turned
-to each of the eight facings, its head read from Arms, its body from the worn
-coat and its weapon from its family and base, with the rarity on the weapon.
-The citizen sheet (`?citizen=<page>`) shows it page by page. The look pass on
-#853's pull request decides it. The transit deck still draws the citizen of
-#612 from `lookdev/citizen-sheet.ts` and `lookdev/citizen-rig.ts`, 4.5 heads
-tall, whose standing drawings were signed on #612's pull request; that signing
-does not carry over to the live figure. The monsters were redrawn on #854 as
+The citizen on the live landing, aboard the parked city and on the deck in
+transit was redrawn on #934 to section 5 as it now reads: five heads tall, in
+a surcoat of its first dye, a model of solids turned to each of the eight
+facings, its head read from Arms, its body from the worn coat and its weapon
+from its family and base, with the rarity on the weapon. The citizen sheet
+(`?citizen=<page>`) shows it page by page. The look pass on #934's pull
+request decides it. The deck citizen of #612 (`lookdev/citizen-sheet.ts` and
+`lookdev/citizen-rig.ts`, 4.5 heads tall) is no longer drawn by the live
+viewer; its signing does not carry over. The monsters were redrawn on #854 as
 four animals (section 6), and the signing of the engraved plate's monsters on
 #583 does not carry over. The places, trees and rocks were checked on #580,
 5 December 2026, at 240 px and at landing size, in colour and in black, drawn
@@ -2469,9 +2484,9 @@ from `lookdev/place-sheet.ts` at full ink. A place at rest is not signed yet
 
 | Drawing                                                                 | 240 px            | Landing size            | What decided it                                                                                                                                                                                   |
 | ----------------------------------------------------------------------- | ----------------- | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Live citizen standing, four families, three kits                        | not signed (#853) | not signed (#853)       | Redrawn on #853, and dressed again on #898 in tunic, jack, mail and plate; the look pass on #898's pull request decides.                                                                          |
-| Live citizen's walk, blows, hit, fall, down, rise, kneel, take and work | not signed (#853) | not signed (#853)       | Redrawn on #853 in all the facings the live viewer draws, each family with its own blow.                                                                                                          |
-| Live citizen's eight hair cuts and four crests, at both helm steps      | not signed (#853) | not signed (#853)       | Redrawn on #853.                                                                                                                                                                                  |
+| Live citizen standing, four families, four coats                        | not signed (#934) | not signed (#934)       | Redrawn on #934 as the five-head figure in a surcoat, with the weapons and helms of #932's pick; the look pass on #934's pull request decides.                                                    |
+| Live citizen's walk, blows, hit, fall, down, rise, kneel, take and work | not signed (#934) | not signed (#934)       | Redrawn on #934 in all the facings the live viewer draws, each family with its own blow.                                                                                                          |
+| Live citizen's eight hair cuts and four crests, at every helm step      | not signed (#934) | not signed (#934)       | Redrawn on #934. Six of the eight cuts are told apart in black on the 8 px head.                                                                                                                  |
 | Deck citizen standing, four families, three steps                       | signed (#612)     | signed (#612)           | The second look pass on #612's pull request, for the standing sheets and the growth steps. Still drawn in transit.                                                                                |
 | Deck citizen's walk, blows, hit, fall and down set                      | not signed (#613) | not signed (#613)       | Redrawn on #613; the look pass on its pull request decides.                                                                                                                                       |
 | Deck citizen's limp                                                     | not signed (#665) | not signed (#665)       | Two drawings with the weight on the near boot and the far boot trailing. Not drawn on the live landing since #853.                                                                                |

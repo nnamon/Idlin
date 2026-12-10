@@ -17,7 +17,7 @@ import {
   TERRAINS,
 } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
-import { DYE_TONES, DYES, INK } from "../citizen/look.ts";
+import { DYE_TONES, DYES, INK, IRON } from "../citizen/look.ts";
 import { RED } from "../lookdev/beasts.ts";
 import { FACINGS, LEADER } from "../lookdev/c-monster.ts";
 import {
@@ -395,7 +395,7 @@ describe("the landing set", () => {
       }
   });
 
-  it("holds the six dyes, the hides and the meadow apart at 640 wide", () => {
+  it("holds the six dyes, the hides, the steel and the meadow apart at 640 wide", () => {
     // Base tones: the dye a citizen is counted by, each family's hide and the open meadow. The
     // families' hides are one palette and are not held apart from each other.
     const set: [string, string][] = [
@@ -417,6 +417,12 @@ describe("the landing set", () => {
       expect(apart(DYE_TONES.plum[1], hide), hide).toBeGreaterThanOrEqual(DYE_APART);
     // The distance can fail: the green dye and the leaf's base tone are nearer than it.
     expect(apart(DYE_TONES.green[1], "#4ea544")).toBeLessThan(DYE_APART);
+    // The citizen's dark steel against the hounds' slate: its base tone a full step from the
+    // horde's hound and half one from a pack's, and its light tone a full step from both.
+    expect(apart(IRON[1], HORDE_HIDES.hunter[2])).toBeGreaterThanOrEqual(DYE_APART);
+    expect(apart(IRON[1], HIDES.hunter[2])).toBeGreaterThanOrEqual(DYE_APART / 2);
+    expect(apart(IRON[2], HORDE_HIDES.hunter[2])).toBeGreaterThanOrEqual(DYE_APART);
+    expect(apart(IRON[2], HIDES.hunter[2])).toBeGreaterThanOrEqual(DYE_APART);
   });
 
   it("letters every plate and number at 7:1 or better", () => {
