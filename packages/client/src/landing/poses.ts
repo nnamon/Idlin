@@ -4,7 +4,12 @@
 // live.ts, so the tables can be tested without a world. Drawings change only
 // on a tick, so nothing here takes the part of a tick since.
 
-import type { Family as WeaponFamily } from "@idlin/sim";
+import {
+  type Actor,
+  type PackState,
+  TICKS_PER_SECOND,
+  type Family as WeaponFamily,
+} from "@idlin/sim";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import { SITE_DRAWINGS } from "../citizen/pose.ts";
 import type { Family, Facing as MFacing, Pose as MPose } from "../lookdev/c-monster.ts";
@@ -247,3 +252,39 @@ export const isLyingMonster = (pose: MPose): boolean =>
 
 /** A monster facing for a lying drawing. */
 export const lyingFacing = (f: MFacing): MFacing => nearestDiagonal(f as Facing) as MFacing;
+
+/** How awake a monster is (docs/art.md, section 6): its ink follows this. */
+export const REST = 0;
+export const ALERT = 1;
+export const AWAKE = 2;
+/** A monster with a citizen out this near, in tiles, is alert. */
+const ALERT_NEAR = 10;
+/** Ticks a blow keeps a monster awake: two seconds. */
+const STRUCK_TICKS = 2 * TICKS_PER_SECOND;
+
+/**
+ * How awake a monster is in the world as the sim has it (docs/art.md, section 6). Awake: it is
+ * winding up or recovering from a blow, was struck in the last two seconds, or its pack is going
+ * for a citizen within ten tiles. Alert: a citizen out is within ten tiles, its pack is going for
+ * one farther off, or it leads its pack, which is the sentinel that shows one darker head. At
+ * rest otherwise. A monster in no pack is awake walking with a citizen within ten tiles.
+ */
+export function wantWake(
+  a: Actor,
+  pack: PackState | undefined,
+  out: readonly Actor[],
+  struckTick: number | undefined,
+  tick: number,
+): number {
+  if (a.windup > 0 || a.recover > 0) return AWAKE;
+  if (struckTick !== undefined && tick - struckTick < STRUCK_TICKS) return AWAKE;
+  const near = (c: Actor): boolean => Math.hypot(c.x - a.x, c.y - a.y) <= ALERT_NEAR;
+  if (pack && pack.target !== 0) {
+    const quarry = out.find((c) => c.id === pack.target);
+    if (quarry) return near(quarry) ? AWAKE : ALERT;
+  }
+  const seen = out.some(near);
+  if (seen && !pack && a.moveTicksLeft > 0) return AWAKE;
+  if (seen || pack?.leader === a.id) return ALERT;
+  return REST;
+}

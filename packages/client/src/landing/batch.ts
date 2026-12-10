@@ -147,6 +147,8 @@ export interface Layer {
   readonly x: number;
   readonly y: number;
   readonly s: number;
+  /** Its opacity, 1 if not given. */
+  readonly a?: number;
 }
 
 /** A hex colour (#rrggbb) at an opacity, premultiplied. */
@@ -164,8 +166,8 @@ export interface Painter {
   readonly maxTexture: number;
   /** Starts a frame, cleared to `clear`. */
   begin(clear: string): void;
-  /** The ground bitmap drawn with its top left at (x, y), `s` times its size, smoothed. */
-  ground(img: HTMLCanvasElement, x: number, y: number, s: number): void;
+  /** The ground bitmap drawn with its top left at (x, y), `s` times its size, smoothed, at opacity `a`. */
+  ground(img: HTMLCanvasElement, x: number, y: number, s: number, a?: number): void;
   /** A region drawn with its top left at (x, y), `s` times its size, at opacity `a`. */
   sprite(r: Region, x: number, y: number, s?: number, a?: number): void;
   /** A solid rectangle. */
@@ -452,11 +454,14 @@ export class GlPainter implements Painter {
     this.n = 0;
   }
 
-  ground(img: HTMLCanvasElement, x: number, y: number, s: number): void {
+  ground(img: HTMLCanvasElement, x: number, y: number, s: number, a = 1): void {
+    if (a <= 0) return;
     this.flush();
     this.gl.bindTexture(this.gl.TEXTURE_2D, this.groundTexture(img));
     this.boundPage = null;
-    this.push(x, y, x + img.width * s, y + img.height * s, 0, 0, 1, 1, WHITE_RGBA);
+    // Premultiplied, so the fade scales all four.
+    const c: Rgba = a < 1 ? [a, a, a, a] : WHITE_RGBA;
+    this.push(x, y, x + img.width * s, y + img.height * s, 0, 0, 1, 1, c);
     this.flush();
   }
 
@@ -592,9 +597,10 @@ export class GlPainter implements Painter {
     gl.uniform4fv(r as WebGLUniformLocation, m[0] as number[]);
     gl.uniform4fv(g as WebGLUniformLocation, m[1] as number[]);
     gl.uniform4fv(b as WebGLUniformLocation, m[2] as number[]);
-    for (const { img, x, y, s } of layers) {
+    for (const { img, x, y, s, a = 1 } of layers) {
       gl.bindTexture(gl.TEXTURE_2D, this.groundTexture(img));
-      this.push(x, y, x + img.width * s, y + img.height * s, 0, 0, 1, 1, WHITE_RGBA);
+      const c: Rgba = a < 1 ? [a, a, a, a] : WHITE_RGBA;
+      this.push(x, y, x + img.width * s, y + img.height * s, 0, 0, 1, 1, c);
       this.flush();
     }
     this.boundPage = null;
@@ -752,9 +758,12 @@ export class FlatPainter implements Painter {
     this.g.fillRect(0, 0, this.w, this.h);
   }
 
-  ground(img: HTMLCanvasElement, x: number, y: number, s: number): void {
+  ground(img: HTMLCanvasElement, x: number, y: number, s: number, a = 1): void {
+    if (a <= 0) return;
     this.g.imageSmoothingEnabled = true;
+    this.g.globalAlpha = Math.min(1, a);
     this.g.drawImage(img, x, y, img.width * s, img.height * s);
+    this.g.globalAlpha = 1;
     this.g.imageSmoothingEnabled = false;
   }
 
@@ -824,7 +833,7 @@ export class FlatPainter implements Painter {
       g.closePath();
     }
     g.clip("evenodd");
-    for (const { img, x, y, s } of layers) {
+    for (const { img, x, y, s, a = 1 } of layers) {
       let byM = this.tinted.get(img);
       if (!byM) {
         byM = new Map();
@@ -835,7 +844,7 @@ export class FlatPainter implements Painter {
         copy = recoloured(img, m);
         byM.set(key, copy);
       }
-      this.ground(copy, x, y, s);
+      this.ground(copy, x, y, s, a);
     }
     g.restore();
   }

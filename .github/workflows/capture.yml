@@ -34,23 +34,6 @@ jobs:
           path: captures/review
           retention-days: 14
 
-  # The widths the gate's lettering tests use (lookdev/face-widths.ts), against
-  # Chromium's own measureText. The gate has no browser to check them in.
-  faces:
-    concurrency:
-      group: capture-faces
-      cancel-in-progress: true
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    container: mcr.microsoft.com/playwright:v1.63.0-noble
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@v6
-      - run: pnpm install --frozen-lockfile
-      - run: node tools/capture/src/faces.ts
-
   # The gate runs a sample of each long sweep (many seeds, a whole game day);
   # this runs them at full size.
   long-tests:

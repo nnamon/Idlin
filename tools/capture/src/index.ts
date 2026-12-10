@@ -27,8 +27,7 @@ import { createServer } from "node:http";
 import { extname, join } from "node:path";
 import { chromium } from "playwright";
 import { parseArgs } from "./args.ts";
-import { FLICKER_LIMIT, flickerIndex } from "./flicker.ts";
-import { captureLookdev, LOOKDEV_SCENES } from "./lookdev.ts";
+import { CUT_RATIO, changedPixels, FLICKER_LIMIT, flickerIndex, worstCut } from "./flicker.ts";
 import { decodePng, encodePng, grid, half, type Image, stack } from "./sheet.ts";
 
 /** The crowd every review hears, so a player's one citizen is among others. */
@@ -64,8 +63,6 @@ const {
   baseline,
   shots: wanted,
   chat,
-  lookdev,
-  stills,
   citizen,
   landing,
   names,
@@ -112,6 +109,8 @@ type Idlin = {
   brightness(): number[];
   pixels(scale: number): { width: number; height: number; rgba: string };
   state(): { tick: number; beat: string; citizens: number };
+  /** Missing from builds before #755. */
+  offScreen?(reset: boolean): number;
 };
 
 /** Opens the viewer in capture mode with the city run on to `tick`, and waits for its first frame. */
@@ -139,19 +138,6 @@ async function open(
   );
   if (covering > 0) throw new Error(`${covering} hidden canvas still shown at tick ${state.tick}`);
   return state;
-}
-
-// The look-development scenes have no world behind them, so they are a run of their own.
-if (lookdev !== null) {
-  const scenes = lookdev.includes("all") ? LOOKDEV_SCENES : lookdev;
-  await captureLookdev(page, origin, scenes, stills, async (name, bytes) => {
-    await writeFile(join(outDir, name), bytes);
-    console.log(`saved ${join(outDir, name)}`);
-  });
-  await browser.close();
-  server.close();
-  if (problems.length > 0) console.error(`page errors:\n${problems.join("\n")}`);
-  process.exit(problems.length > 0 ? 1 : 0);
 }
 
 // The citizen sheet's pages (#751), each saved as citizen-<page>.png, or the landing set's
@@ -220,28 +206,50 @@ for (const shot of wanted) {
   if (seq > 0) {
     // The frames from here on at the full rate, a sixth of a tick apart, as `<name>-seq/NN.png`.
     await mkdir(join(outDir, `${name}-seq`), { recursive: true });
-    const lit: number[][] = [];
+    // Each frame's brightness grid, for the flicker index between each frame and the next, the
+    // pixels each frame changes, for cuts, and the most citizens drawn off the frame on any of
+    // them (null for a build that cannot say).
+    const grids: number[][] = [];
+    const changes: number[] = [];
+    let before: Image | null = null;
+    await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.offScreen?.(true));
     for (let i = 0; i < seq; i++) {
       if (i > 0)
         await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.advance(1 / 6));
       const path = join(outDir, `${name}-seq`, `${String(i).padStart(3, "0")}.png`);
-      await page.screenshot({ path });
-      lit.push(
+      const shot = decodePng(await page.screenshot({ path }));
+      if (before) changes.push(changedPixels(before.data, shot.data));
+      before = shot;
+      grids.push(
         await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.brightness()),
       );
     }
-    console.log(`saved ${seq} frames in ${join(outDir, `${name}-seq`)}`);
-    // The flicker index of each step, frame i-1 to frame i, and the worst of them.
-    const steps = lit.slice(1).map((after, i) => flickerIndex([lit[i] as number[], after]));
+    const offScreen = await page.evaluate(
+      () => (window as unknown as { idlin: Idlin }).idlin.offScreen?.(true) ?? null,
+    );
+    const steps = grids.slice(1).map((g, i) => flickerIndex([grids[i] as number[], g]));
     const index = Math.max(0, ...steps);
-    const at = steps.indexOf(index) + 1;
-    await writeFile(
-      join(outDir, `${name}-seq.flicker.json`),
-      `${JSON.stringify({ index, worstFrame: at, limit: FLICKER_LIMIT, steps })}\n`,
+    const worstFrame = steps.indexOf(index) + 1;
+    const cut = worstCut(changes);
+    const report = {
+      limit: FLICKER_LIMIT,
+      index,
+      worstFrame,
+      offScreen,
+      cutRatio: CUT_RATIO,
+      cut: { ratio: cut.ratio, frame: cut.at + 1 },
+      steps,
+      changes,
+    };
+    await writeFile(join(outDir, `${name}-seq.flicker.json`), `${JSON.stringify(report)}\n`);
+    console.log(`saved ${seq} frames in ${join(outDir, `${name}-seq`)}`);
+    console.log(
+      `flicker index ${(index * 100).toFixed(2)}% at worst (frame ${worstFrame}, limit ${FLICKER_LIMIT * 100}%)`,
     );
     console.log(
-      `flicker index over the sequence: ${(index * 100).toFixed(2)}% of the frame at worst (frame ${at})`,
+      `most pixels changed in a frame ${Math.max(0, ...changes)}; the frame that stands out most changes ${cut.ratio.toFixed(2)} times the median of the twelve round it (frame ${cut.at + 1}; ${CUT_RATIO} or more is a cut)`,
     );
+    if (offScreen !== null) console.log(`at most ${offScreen} citizens off the frame`);
     // The plate layouts over those frames, one a tick, as with --bench.
     const seen = await page.evaluate(
       () =>

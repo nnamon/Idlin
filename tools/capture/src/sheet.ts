@@ -1,14 +1,8 @@
 // Putting frames together into one picture: a grid of frames for a storyboard,
-// two sheets one above the other for a comparison, and an animated clip. Pure
-// functions over RGBA pixels, so they can be tested without a browser.
+// and two sheets one above the other for a comparison. Pure functions over RGBA
+// pixels, so they can be tested without a browser.
 
-import { createRequire } from "node:module";
 import { PNG } from "pngjs";
-
-// gifenc ships CommonJS whose named exports Node cannot see through `import`.
-const { applyPalette, GIFEncoder, quantize } = createRequire(import.meta.url)(
-  "gifenc",
-) as typeof import("gifenc");
 
 export interface Image {
   readonly width: number;
@@ -95,40 +89,6 @@ export function half(image: Image): Image {
   return { width, height, data };
 }
 
-/** The part of the image from (left, top), `width` by `height`, kept inside the image. */
-export function crop(
-  image: Image,
-  left: number,
-  top: number,
-  width: number,
-  height: number,
-): Image {
-  const x0 = Math.max(0, Math.min(image.width - 1, Math.floor(left)));
-  const y0 = Math.max(0, Math.min(image.height - 1, Math.floor(top)));
-  const w = Math.max(1, Math.min(image.width - x0, Math.floor(width)));
-  const h = Math.max(1, Math.min(image.height - y0, Math.floor(height)));
-  const data = new Uint8Array(w * h * 4);
-  for (let y = 0; y < h; y++) {
-    const from = ((y0 + y) * image.width + x0) * 4;
-    data.set(image.data.subarray(from, from + w * 4), y * w * 4);
-  }
-  return { width: w, height: h, data };
-}
-
-/** The image `k` times larger, each pixel a k by k square, so small detail can be looked at. */
-export function enlarge(image: Image, k: number): Image {
-  const width = image.width * k;
-  const height = image.height * k;
-  const data = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const from = (Math.floor(y / k) * image.width + Math.floor(x / k)) * 4;
-      data.set(image.data.subarray(from, from + 4), (y * width + x) * 4);
-    }
-  }
-  return { width, height, data };
-}
-
 export function encodePng(image: Image): Buffer {
   const png = new PNG({ width: image.width, height: image.height });
   png.data.set(image.data);
@@ -138,39 +98,4 @@ export function encodePng(image: Image): Buffer {
 export function decodePng(bytes: Buffer): Image {
   const png = PNG.sync.read(bytes);
   return { width: png.width, height: png.height, data: new Uint8Array(png.data) };
-}
-
-/** An animated GIF that loops, each frame shown for `delayMs`. */
-export function encodeGif(frames: readonly Image[], delayMs: number): Uint8Array {
-  const gif = GIFEncoder();
-  for (const frame of frames) {
-    const palette = quantize(frame.data, 256);
-    gif.writeFrame(applyPalette(frame.data, palette), frame.width, frame.height, {
-      palette,
-      delay: delayMs,
-    });
-  }
-  gif.finish();
-  return gif.bytes();
-}
-
-/** The image `k` times smaller, each pixel the mean of a k by k block. Odd edges are dropped. */
-export function shrink(image: Image, k: number): Image {
-  const width = Math.floor(image.width / k);
-  const height = Math.floor(image.height / k);
-  const data = new Uint8Array(width * height * 4);
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      for (let c = 0; c < 4; c++) {
-        let sum = 0;
-        for (let dy = 0; dy < k; dy++) {
-          for (let dx = 0; dx < k; dx++) {
-            sum += image.data[((y * k + dy) * image.width + x * k + dx) * 4 + c] as number;
-          }
-        }
-        data[(y * width + x) * 4 + c] = Math.round(sum / (k * k));
-      }
-    }
-  }
-  return { width, height, data };
 }

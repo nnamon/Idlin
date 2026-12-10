@@ -2,18 +2,18 @@ import { CITIES, cityOf } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import {
   CITY_PARTS,
-  cityDust,
   cityKeeps,
   cityParts,
   citySky,
   DECK_Z,
   deckAt,
-  dustStage,
   HOUSES_TOP,
   housesOf,
+  legCracks,
   legsOf,
   OPEN_ROW,
   PAD,
+  padDust,
   rampAt,
   rampOf,
   roomsOf,
@@ -182,60 +182,50 @@ describe("the parked city", () => {
     }
   });
 
-  it("moves the smoke and the flag with the beat, and raises dust for three seconds after the legs plant", () => {
+  it("moves the smoke and the flag with the beat", () => {
     const a = citySky(1, 20, 0).drawing.ops;
     const b = citySky(1, 20, 1).drawing.ops;
     expect(JSON.stringify(a)).not.toBe(JSON.stringify(b));
     expect(JSON.stringify(citySky(1, 20, 4).drawing.ops)).toBe(JSON.stringify(a));
-    expect(dustStage(-1)).toBeNull();
-    expect(dustStage(0)).toBe(0);
-    expect(dustStage(9)).toBe(0);
-    expect(dustStage(10)).toBe(1);
-    expect(dustStage(29)).toBe(2);
-    expect(dustStage(30)).toBeNull();
   });
 
-  it("lays the dust low on the ground ahead of each pad, the far feet's before the hull", () => {
+  it("lays a footfall's dust low on the ground ahead of the pad", () => {
     const t = 30;
-    for (const size of SIZES) {
-      const parts = cityParts(size, t, "east").map((q) => q.part);
-      for (const stage of [0, 1, 2] as const) {
-        const [far, near] = cityDust(size, t, stage);
-        expect(far.part).toBe("far-dust");
-        expect(near.part).toBe("dust");
-        for (const [p, isNear] of [
-          [far, false],
-          [near, true],
-        ] as const) {
-          const feet = legsOf(size)
-            .filter((l) => l.near === isNear)
-            .map((l) => screen([l.foot[0], l.foot[1], 0]));
-          const colours = new Set<string>();
-          for (const op of p.drawing.ops) {
-            if (op.k !== "fill") continue;
-            colours.add(op.c);
-            for (let i = 0; i < op.pts.length; i += 2) {
-              const sx = (op.pts[i] as number) / t;
-              const sy = (op.pts[i + 1] as number) / t;
-              // Next to a pad of its own side, never more than 0.6 of a tile up off the ground
-              // at the pad's back edge, and never behind it.
-              const by = feet.find(([fx]) => Math.abs(sx - fx) < PAD + 2.5);
-              expect(by, `city ${size} stage ${stage}`).toBeDefined();
-              const [, fy] = by as [number, number];
-              expect(sy, `city ${size} stage ${stage}`).toBeGreaterThan(fy - 0.6);
-              expect(sy).toBeLessThan(fy + (PAD + 1.5) * DEPTH);
-            }
-          }
-          // Ink and the dust's three tones, no more.
-          expect(colours.size).toBe(4);
+    for (const stage of [0, 1, 2] as const) {
+      const colours = new Set<string>();
+      for (const op of padDust(t, stage).ops) {
+        if (op.k !== "fill") continue;
+        colours.add(op.c);
+        for (let i = 0; i < op.pts.length; i += 2) {
+          const sx = (op.pts[i] as number) / t;
+          const sy = (op.pts[i + 1] as number) / t;
+          // Beside the pad, never more than 0.6 of a tile up off the ground at its back edge,
+          // and never behind it.
+          expect(Math.abs(sx), `stage ${stage}`).toBeLessThan(PAD + 2.5);
+          expect(sy, `stage ${stage}`).toBeGreaterThan(-0.6);
+          expect(sy).toBeLessThan((PAD + 1.5) * DEPTH);
         }
       }
-      // The far dust's layer comes between the far legs and the hull; the near legs stand
-      // nearer than a side ramp, so they come after it.
-      const at = (part: string): number => CITY_PARTS.indexOf(part as (typeof CITY_PARTS)[number]);
-      expect(at("far-dust")).toBe(at("far-legs") + 1);
-      expect(at("hull")).toBe(at("far-dust") + 1);
+      // Ink and the dust's three tones, no more.
+      expect(colours.size).toBe(4);
+    }
+  });
+
+  it("draws the far legs before the hull, and the near legs after a side ramp", () => {
+    for (const size of SIZES) {
+      const parts = cityParts(size, 30, "east").map((q) => q.part);
+      expect(parts.indexOf("far-legs")).toBeLessThan(parts.indexOf("hull"));
       expect(parts.indexOf("ramp")).toBeLessThan(parts.indexOf("near-legs"));
+      expect(CITY_PARTS.indexOf("hull")).toBe(CITY_PARTS.indexOf("far-legs") + 1);
+    }
+  });
+
+  it("cracks the ground round each foot by itself, stroke for stroke as round them all", () => {
+    for (const size of SIZES) {
+      const whole = cityParts(size, 30, null).find((q) => q.part === "ground");
+      const each = legsOf(size).flatMap((_, i) => legCracks(size, 30, i).drawing.ops);
+      expect(each.length).toBe(whole?.drawing.ops.length);
+      expect(JSON.stringify(each)).toBe(JSON.stringify(whole?.drawing.ops));
     }
   });
 

@@ -226,3 +226,35 @@ export function transitPx(tile: number, aboard: number): number {
   }
   return last[1];
 }
+
+/** Seconds the camera takes from the transit frame to the landing's after the plant, and back after lift-off. */
+export const PLANT_SECONDS = 4.5;
+export const LIFT_SECONDS = 4;
+
+/** An ease from 0 to 1 with no speed and no acceleration at either end (smootherstep). */
+export const easeMove = (k: number): number => {
+  const u = Math.max(0, Math.min(1, k));
+  return u * u * u * (u * (u * 6 - 15) + 10);
+};
+
+/** The aim `k` of the way from `a` to `b`: the scale in its log, the middle on the straight. */
+export function blendAim(a: Aim, b: Aim, k: number): Aim {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  return {
+    tile: Math.exp(Math.log(a.tile) + (Math.log(b.tile) - Math.log(a.tile)) * k),
+    x: a.x + (b.x - a.x) * k,
+    y: a.y + (b.y - a.y) * k,
+  };
+}
+
+/**
+ * A citizen's height `k` of the way from `from` to `to` px across a camera move, in the scale's
+ * log as the camera has it, in steps of 2 px so a new size is baked every few frames rather than
+ * on every one.
+ */
+export function movePx(from: number, to: number, k: number): number {
+  const u = Math.max(0, Math.min(1, k));
+  const px = Math.exp(Math.log(from) + (Math.log(to) - Math.log(from)) * u);
+  return 2 * Math.round(px / 2);
+}

@@ -9,10 +9,6 @@ export interface Args {
   readonly baseline: string | null;
   /** A crowd file in content/chat/, by name, whose chatters are the citizens of the shots. */
   readonly chat: string | null;
-  /** The look-development scenes to shoot (`all` for every one), or null for the game itself. */
-  readonly lookdev: readonly string[] | null;
-  /** With `--lookdev`: stills only, without the bursts, clips and bench. */
-  readonly stills: boolean;
   /** Every page of the citizen sheet (`?citizen=<page>`) instead of the game. */
   readonly citizen: boolean;
   /** Every page of the landing set's sheet (`?landing=<page>`) instead of the game. */
@@ -34,12 +30,10 @@ const DEFAULT_SHOTS = ["transit:300", "legs:1800", "peace:3000", "siege:6600"];
 export function parseArgs(argv: readonly string[]): Args | string {
   const plain: string[] = [];
   let review = false;
-  let stills = false;
   let citizen = false;
   let landing = false;
   let baseline: string | null = null;
   let chat: string | null = null;
-  let lookdev: string[] | null = null;
   let names = true;
   let bench = 0;
   let seq = 0;
@@ -59,8 +53,7 @@ export function parseArgs(argv: readonly string[]): Args | string {
       if (!Number.isInteger(value) || value < 1 || value > 600)
         return "--seq needs a number of frames from 1 to 600";
       seq = value;
-    } else if (arg === "--stills") stills = true;
-    else if (arg === "--citizen") citizen = true;
+    } else if (arg === "--citizen") citizen = true;
     else if (arg === "--landing") landing = true;
     else if (arg === "--baseline") {
       const value = argv[++i];
@@ -74,40 +67,27 @@ export function parseArgs(argv: readonly string[]): Args | string {
       const value = argv[++i];
       if (!value || !/^[a-z0-9_-]{1,64}$/.test(value)) return "--kit needs a kit file's name";
       kit = value;
-    } else if (arg === "--lookdev") {
-      const value = argv[++i];
-      if (!value || value.startsWith("--")) return "--lookdev needs scene names, or all";
-      lookdev = value.split(",").filter((name) => name !== "");
     } else if (arg.startsWith("--")) return `unknown option ${arg}`;
     else plain.push(arg);
   }
   if (baseline !== null && !review) return "--baseline only works with --review";
   // The review always hears the 15-chatter crowd, so two runs of it compare.
   if (chat !== null && review) return "--chat works with shots, not with --review";
-  if (lookdev !== null && review) return "--lookdev and --review are separate runs";
-  if (lookdev !== null && chat !== null) return "--lookdev draws its own crowd, not --chat";
-  if (stills && lookdev === null) return "--stills only works with --lookdev";
-  if (citizen && (review || lookdev !== null || chat !== null))
-    return "--citizen is a run of its own, without --review, --lookdev or --chat";
-  if (landing && (citizen || review || lookdev !== null || chat !== null))
-    return "--landing is a run of its own, without --citizen, --review, --lookdev or --chat";
-  if ((!names || bench > 0 || seq > 0) && (review || lookdev !== null || citizen || landing))
+  if (citizen && (review || chat !== null))
+    return "--citizen is a run of its own, without --review or --chat";
+  if (landing && (citizen || review || chat !== null))
+    return "--landing is a run of its own, without --citizen, --review or --chat";
+  if ((!names || bench > 0 || seq > 0) && (review || citizen || landing))
     return "--no-names, --bench and --seq work with shots only";
-  if (kit !== null && (review || lookdev !== null || citizen || landing || chat === "none"))
+  if (kit !== null && (review || citizen || landing || chat === "none"))
     return "--kit dresses a crowd's shots, so it works with shots and a crowd only";
   const [outDir = "captures/manual", ...shots] = plain;
   return {
     outDir,
-    shots:
-      shots.length > 0 || review || lookdev !== null || citizen || landing ? shots : DEFAULT_SHOTS,
+    shots: shots.length > 0 || review || citizen || landing ? shots : DEFAULT_SHOTS,
     review,
     baseline,
-    chat:
-      review || lookdev !== null || citizen || landing || chat === "none"
-        ? null
-        : (chat ?? "crowd-15"),
-    lookdev,
-    stills,
+    chat: review || citizen || landing || chat === "none" ? null : (chat ?? "crowd-15"),
     citizen,
     landing,
     names,

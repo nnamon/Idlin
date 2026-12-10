@@ -336,7 +336,7 @@ reaches it (`duskOf` in `landing/black.ts`).
 The country the widest camera shows lies within about 30 tile widths of
 the open ground, so in frame the sweep starts at the frame's edge. The
 colour past the country's bitmap goes to dusk over the sweep's first
-quarter. From there on the dusk is the black's own front. The lookdev scenes keep an opaque black of `#1c1626`. The
+quarter. From there on the dusk is the black's own front. The
 drawings in `lookdev/c-monster.ts` are made in a violet ramp, and baking
 maps it to the hides above, so the monster sheet shows what the live
 landing does ([decision 0076](decisions/0076-dusk-land-and-dark-horde.md)).
@@ -1114,7 +1114,7 @@ are in tiles and are the first city's. Growth, below, has the others.
   on, with 2 tiles clear round them. The lee's two columns behind the
   tower and the stacks run north out of the yard as closed ground.
 - A planted foot has cracks in the ground round it. Dust is drawn only on
-  the ticks after the legs plant.
+  the ticks after a foot comes down.
 - Citizens aboard are full 40 px figures at the post the simulation gives
   them, a hull tile and a level: on the open deck, or on the front two
   tiles of a room's floor. Nobody is placed by id, and a room holds a
@@ -1393,8 +1393,7 @@ are pieces at the figure's scale and are given in citizens.
   before any body, and never cover a body. Outside the woods, trees stand
   only in copses of three to seven, up to two to a wood, within three tiles
   of its wash, and no single tree stands anywhere else. Rocks stand at a
-  ridge's high points. One placement function places every tree and rock,
-  for the live viewer and for lookdev alike.
+  ridge's high points. One placement function places every tree and rock.
 - **A ridge** is a curved crest 30 to 60 tiles long at contour weight and
   the full 45% ink, one line with no double stroke.
   - Hachures lie on its fall at form weight and 45% ink, 1 to 1.5 tiles
@@ -2311,31 +2310,36 @@ an hour.
 - **Landed** the city stands inside the map (section 4), with ground and
   pockets on every side, and the frame holds the whole landing. Its hull is
   a tenth of the frame's width on a medium landing (section 7).
+- **The plant.** Every leg's last step before the plant sets its pad down
+  on its parked mark, and the last one lands on the plant's tick (1800 on
+  the first cycle). The land slows over the last three footfalls and stops
+  as the last pad lands. Each pad's cracks are drawn on the tick it lands,
+  never before, and its dust then runs its three drawings. From the plant
+  the hull settles 0.4 of a tile between its knees, eased, over 2 seconds
+  (`landing/walk.ts`).
 - **The move** is the camera's, so it is on every frame (section 9). It
-  takes 8 seconds for the first city and 9 for the second, which is the
-  same pace: the scale doubles in about 2.7 seconds. It is eased at both
-  ends, with no cut and no cross-fade of the whole frame, and at 60 frames
-  a second the scale changes by less than 1% from one frame to the next.
-  It goes from 115 px a tile to 14.4 on the
-  first city's medium landing, eight times, and from 100 to 10.5 on the
-  second city's large, nine and a half times. It starts on the deck as the legs plant.
-  The land stops, the far feet in frame come down in the strip above the
-  far walls, and the frame pulls back fast enough that each near foot is
-  inside the rule and clear of the slips when it comes down. By the time
-  the last foot is down the frame holds the whole machine on its legs, and
-  from there it opens onto the land. The lantern mast is the anchor: it
-  travels on one smooth curve
-  from where it is over the deck to where it is on the landing, and
-  everything else scales round it. The city is the same drawing at both
-  ends and loses detail on the way by whole parts.
-- **The land is drawn as it is revealed.** Pulling back, the ground's
-  contours are inked outward from the city in every direction, on the tick,
-  just inside the edge of the frame as it widens. Each thing is laid as its
-  contour, then its form lines, then its wash, 2 ticks apart, nearest
-  first, and packs with them, drawn at rest (section 6). Nothing rises by
-  scale and nothing fades in. No black comes with it: a landing begins in
-  peace, and its edge is where the drawing stops (section 3). A viewer
-  watches the map being drawn.
+  starts on the plant's tick, from the transit framing, and eases to the
+  landing camera's own framing for that tick in 4.5 seconds, which on the
+  first city with everyone aboard is about 1.4 times. It is eased at both
+  ends, with no cut and no cross-fade of the whole frame: the tile's size
+  moves on a log curve, so at 60 frames a second the scale changes by less
+  than 1% from one frame to the next, and the lantern travels one smooth
+  curve while everything scales round it (`blendAim` in
+  `landing/transit.ts`). At the end the landing camera (`landing/camera.ts`)
+  takes over with no jump. A citizen's drawn height goes from its transit
+  size to 40 px across the move, in steps of 2 px, following the camera.
+  The city is the same drawing at both ends.
+- **The landing's ground** is laid on the land under the walking city before
+  the plant, where the plant will set it down, so at the plant the city
+  stands on its yard and no ground changes. Today it fades in over the
+  country over 6 seconds once the viewer has made it, and over 3 when a
+  change of crew makes it again, and is in whole before the last gait cycle
+  starts. The target is that it comes in from beyond the frame's edge and
+  nothing that has been on screen is redrawn. Places, trees and rocks are
+  part of it. Packs, which the sim places at the plant, are laid in over
+  the 6 ticks from it: today as a fade of each body, with its shadow put
+  down once it is in whole, where the target is its contour, then its form
+  lines, then its wash, 2 ticks apart.
 - **The frame closes with the horde.** From the march on, the frame holds
   the ground the horde has not taken, with five tiles of the horde beyond
   it above and below, and every citizen who is still out. It closes as that
@@ -2356,14 +2360,26 @@ an hour.
   and catches up as the black slows. So the
   siege is seen nearer than the expedition, and the horde is never more
   than about 70% of a frame.
-- **Leaving** runs the reveal backward and shorter, in about 4 seconds from
-  wherever the frame is: it closes on the deck as the horde's black reaches
-  the ground the city stood on. Before the first step the hull sinks for 5
-  ticks and rises (section 7).
+- **Leaving.** On lift-off the camera closes from wherever it is to the
+  transit framing, eased, in 4 seconds, by the same curve as the move. The
+  city stays planted until the ramp is up and every winch line has been
+  wound in. The ramp fades out over the 10 ticks after the sim stows it.
+  Then the hull sinks for 5 ticks and rises for 5 (section 7), the first
+  leg lifts, and the land runs up to its speed over the first gait cycle.
+  The landing stays on the land behind the city and slides away west with
+  it: its ground, the black, the horde along the black and the monsters the
+  sim has falling back (`world.retreat`), where the sim has them, each
+  fading over its last step out. The horde along the black fades over the
+  3 seconds before the next 0:00. The land behind fades out as its east
+  edge comes within 160 px of the frame, and over the 6 seconds before the
+  next 0:00 at the latest, and is never swapped for the country in frame.
 - **During the move** line weights hold (a composed drawing's contour goes
   by its size, section 2), and figures add and drop parts whole, on a tick
-  (section 5). Lettering is lifted in one drawing at the start and set in
-  one at the end, at its proper size, and is never scaled. No more than 5%
+  (section 5). Lettering is lifted at the start and set at the end, at its
+  proper size, and is never scaled: names fade out over the tick before
+  the plant or lift-off, while they are still where the stand they were on
+  puts them, stay off through the move, and fade back in over its last
+  tick at their new places. No more than 5%
   of the screen changes brightness sharply between two frames.
 
 ## 13. Finished, and where the screen is today
@@ -2457,14 +2473,12 @@ The citizen on the live landing and aboard the parked city was redrawn on
 to each of the eight facings, its head read from Arms, its body from the worn
 coat and its weapon from its family and base, with the rarity on the weapon.
 The citizen sheet (`?citizen=<page>`) shows it page by page. The look pass on
-#853's pull request decides it. The transit deck still draws the citizen of
-#612 from `lookdev/citizen-sheet.ts` and `lookdev/citizen-rig.ts`, 4.5 heads
-tall, whose standing drawings were signed on #612's pull request; that signing
-does not carry over to the live figure. The monsters were redrawn on #854 as
+#853's pull request decides it. The transit deck draws the same figure. The
+signing of #612's 4.5-head citizen does not carry over to it. The monsters were redrawn on #854 as
 four animals (section 6), and the signing of the engraved plate's monsters on
 #583 does not carry over. The places, trees and rocks were checked on #580,
 5 December 2026, at 240 px and at landing size, in colour and in black, drawn
-from `lookdev/place-sheet.ts` at full ink. A place at rest is not signed yet
+from the place sheet at full ink. A place at rest is not signed yet
 (#582).
 
 | Drawing                                                                 | 240 px            | Landing size            | What decided it                                                                                                                                                                                   |

@@ -18,8 +18,7 @@ import {
 } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { DYE_TONES, DYES, INK } from "../citizen/look.ts";
-import { RED } from "../lookdev/beasts.ts";
-import { FACINGS, LEADER } from "../lookdev/c-monster.ts";
+import { FACINGS, LEADER, RED } from "../lookdev/c-monster.ts";
 import {
   ARRIVE,
   bandFront,
@@ -44,7 +43,7 @@ import {
   packOf,
   SWEEP,
 } from "./black.ts";
-import { CITY_PARTS, cityDust, cityParts, citySky, DECK_Z } from "./city.ts";
+import { CITY_PARTS, cityParts, citySky, DECK_Z, padDust } from "./city.ts";
 import { coloursOf, type Drawing, packDrawings } from "./draw.ts";
 import { MARKED, MARKER_TALL, markerDrawing, PLATE as UNIQUE_PLATE } from "./drops.ts";
 import {
@@ -142,8 +141,7 @@ function everyDrawing(): Drawing[] {
     for (const side of [null, ...SIDES])
       for (const p of cityParts(size, 30, side)) out.push(p.drawing);
     for (let beat = 0; beat < 4; beat++) out.push(citySky(size, 30, beat).drawing);
-    for (const stage of [0, 1, 2] as const)
-      for (const p of cityDust(size, 30, stage)) out.push(p.drawing);
+    for (const stage of [0, 1, 2] as const) out.push(padDust(30, stage));
   }
   return out;
 }

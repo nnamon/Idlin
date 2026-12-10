@@ -18,7 +18,7 @@
 // The parts are drawn in CITY_PARTS order, all of them before anything that
 // stands on or round the city, so no figure is ever under the city
 // (art.md, section 4). Only the smoke and the flag (`citySky`) change with
-// the beat, and the dust (`cityDust`) on the ticks after the legs plant.
+// the beat.
 //
 // Until #842 gives citizens posts on the open deck, the sim stands them on
 // all eight deck rows, and the far ones are where the houses are. `deckAt`
@@ -47,8 +47,6 @@ export const OPEN_ROW = 3;
 /** The houses' and the crane's highest point, and the tower's and the stacks'. */
 export const HOUSES_TOP = 7.5;
 export const TALL_TOP = 14;
-/** The ticks after the legs plant that dust is drawn on, in its three drawings. */
-export const DUST_TICKS = 30;
 
 // The pen's weights in screen pixels (art.md, section 2).
 const HEAVY = 5;
@@ -1712,7 +1710,8 @@ function drawRamp(pen: Pen, size: CitySize, side: Edge): void {
 // ---------------------------------------------------------------------------
 // The ground round the feet, the smoke and the flag
 
-function drawCracks(pen: Pen, size: CitySize): void {
+/** The cracked ground round every foot, or round leg `only`'s alone: the same strokes either way. */
+function drawCracks(pen: Pen, size: CitySize, only?: number): void {
   // The ink at 45 per cent (art.md, section 7: cracked ground round a planted foot).
   const ink = `${LINE}73`;
   let seed = 7 + size;
@@ -1720,7 +1719,9 @@ function drawCracks(pen: Pen, size: CitySize): void {
     seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
     return seed / 4294967296;
   };
-  for (const l of legsOf(size)) {
+  // Every leg's strokes are worked out, so one leg's are the same as in the whole drawing.
+  for (const [i, l] of legsOf(size).entries()) {
+    const shown = only === undefined || only === i;
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2 + rnd() * 0.6;
       let r = PAD + 0.05;
@@ -1731,15 +1732,14 @@ function drawCracks(pen: Pen, size: CitySize): void {
         const b = a + (rnd() - 0.5) * 0.7;
         pts.push([l.foot[0] + r * Math.cos(b), l.foot[1] + r * Math.sin(b), 0]);
       }
-      pen.line(pts, ink, FORM);
+      if (shown) pen.line(pts, ink, FORM);
     }
   }
 }
 
-/** Which of the dust's three drawings shows `since` ticks after the legs plant, or null for none. */
-export function dustStage(since: number): 0 | 1 | 2 | null {
-  if (since < 0 || since >= DUST_TICKS) return null;
-  return since < 10 ? 0 : since < 20 ? 1 : 2;
+/** The cracked ground round leg `leg`'s parked foot, drawn on the tick its last step lands. */
+export function legCracks(size: CitySize, tile: number, leg: number): Placed {
+  return make(size, tile, "ground", `cracks${leg}`, (pen) => drawCracks(pen, size, leg));
 }
 
 /** A puff's lobes: across and up from its foot, and their radii, in its width and height. */
@@ -1750,15 +1750,10 @@ const LOBES: readonly (readonly [number, number, number, number])[] = [
 ];
 
 /**
- * The dust round the near or the far feet: three low puffs ahead of each pad, each three lobes
- * on the ground with one ink edge round them, shade under, base, and the lit edge on the side
- * the light comes from. Each drawing has them further out, as wide and flatter.
+ * The three low puffs ahead of one pad at `foot`, in one of their three drawings: each three
+ * lobes on the ground with one ink edge round them, shade under, base, and the lit edge on the
+ * side the light comes from. Each drawing has them further out, as wide and flatter.
  */
-function drawDust(pen: Pen, size: CitySize, stage: 0 | 1 | 2, near: boolean): void {
-  for (const l of legsOf(size)) if (l.near === near) dustAt(pen, l.foot, stage);
-}
-
-/** The three low puffs ahead of one pad at `foot`, in one of their three drawings. */
 function dustAt(pen: Pen, foot: P, stage: 0 | 1 | 2): void {
   const t = CITY.dust;
   const wide = [0.85, 0.85, 0.75][stage] as number;
@@ -1787,8 +1782,9 @@ function dustAt(pen: Pen, foot: P, stage: 0 | 1 | 2): void {
 }
 
 /**
- * The puffs one footfall lays in transit, round a pad whose middle is the drawing's anchor, in
- * one of their three drawings (the plant's own puffs, `cityDust`, round one foot).
+ * The puffs one footfall lays, round a pad whose middle is the drawing's anchor, in one of their
+ * three drawings: every footfall's in transit, and each leg's last one's on the ticks after the
+ * plant.
  */
 export function padDust(tile: number, stage: 0 | 1 | 2): Drawing {
   const pen = new Pen(tile);
@@ -1852,12 +1848,10 @@ export const CITY_PARTS = [
   "sky",
   "ground",
   "far-legs",
-  "far-dust",
   "hull",
   "top",
   "ramp",
   "near-legs",
-  "dust",
 ] as const;
 export type CityPart = (typeof CITY_PARTS)[number];
 
@@ -1919,20 +1913,14 @@ export function cityParts(
   return out;
 }
 
+/** The ramp down on `side` alone, as `cityParts` draws it, for the ticks it is going up. */
+export function cityRamp(size: CitySize, tile: number, side: Edge): Placed {
+  return make(size, tile, "ramp", side, (pen) => drawRamp(pen, size, side));
+}
+
 /** The smoke and the flag at `beat` (0 to 3), drawn first, behind every other part. */
 export function citySky(size: CitySize, tile: number, beat: number): Placed {
   return make(size, tile, "sky", `${beat % 4}`, (pen) => drawSky(pen, size, beat % 4));
-}
-
-/**
- * The dust round the feet in one of its three drawings: the far feet's, drawn after the far
- * legs and before the hull, and the near feet's, drawn after the near legs.
- */
-export function cityDust(size: CitySize, tile: number, stage: 0 | 1 | 2): [Placed, Placed] {
-  return [
-    make(size, tile, "far-dust", `${stage}`, (pen) => drawDust(pen, size, stage, false)),
-    make(size, tile, "dust", `${stage}`, (pen) => drawDust(pen, size, stage, true)),
-  ];
 }
 
 // ---------------------------------------------------------------------------

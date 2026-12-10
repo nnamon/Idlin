@@ -66,7 +66,7 @@ export const HORDE_OUTLINE = "#0e0c12";
 export const HORDE_RIM = "#a8723f";
 /** A horde body's eyes: the pale of the sheet's eye goes to the light tone, its red to the deep. */
 export const HORDE_EYES = ["#ff8a3a", "#ff6a2a"] as const;
-/** The black of the lookdev scenes. */
+/** The black as a flat fill, where the landing sheet lays it over the ground (`black.ts`). */
 export const BLACK = "#1c1626";
 
 /**

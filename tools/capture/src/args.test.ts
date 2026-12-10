@@ -3,8 +3,6 @@ import { parseArgs } from "./args.ts";
 
 const NONE = {
   chat: null,
-  lookdev: null,
-  stills: false,
   citizen: false,
   landing: false,
   names: true,
@@ -99,32 +97,6 @@ describe("the capture command's arguments", () => {
     expect(typeof parseArgs(["out", "--review", "--seq", "36"])).toBe("string");
   });
 
-  it("takes the look-development scenes to shoot, and adds no shots of the game to them", () => {
-    expect(parseArgs(["out", "--lookdev", "deck,expedition", "--stills"])).toEqual({
-      outDir: "out",
-      shots: [],
-      review: false,
-      baseline: null,
-      chat: null,
-      lookdev: ["deck", "expedition"],
-      stills: true,
-      citizen: false,
-      landing: false,
-      names: true,
-      bench: 0,
-      seq: 0,
-      kit: null,
-    });
-    expect(parseArgs(["out", "--lookdev"])).toBe("--lookdev needs scene names, or all");
-    expect(parseArgs(["out", "--lookdev", "all", "--review"])).toBe(
-      "--lookdev and --review are separate runs",
-    );
-    expect(parseArgs(["out", "--lookdev", "all", "--chat", "crowd-15"])).toBe(
-      "--lookdev draws its own crowd, not --chat",
-    );
-    expect(parseArgs(["out", "--stills"])).toBe("--stills only works with --lookdev");
-  });
-
   it("takes --citizen as a run of its own, with no game shots", () => {
     expect(parseArgs(["out", "--citizen"])).toEqual({
       outDir: "out",
@@ -135,7 +107,7 @@ describe("the capture command's arguments", () => {
       citizen: true,
     });
     expect(parseArgs(["out", "--citizen", "--review"])).toBe(
-      "--citizen is a run of its own, without --review, --lookdev or --chat",
+      "--citizen is a run of its own, without --review or --chat",
     );
   });
 
@@ -148,9 +120,9 @@ describe("the capture command's arguments", () => {
       ...NONE,
       landing: true,
     });
-    for (const other of [["--citizen"], ["--review"], ["--lookdev", "all"], ["--chat", "crowd-15"]])
+    for (const other of [["--citizen"], ["--review"], ["--chat", "crowd-15"]])
       expect(parseArgs(["out", "--landing", ...other])).toBe(
-        "--landing is a run of its own, without --citizen, --review, --lookdev or --chat",
+        "--landing is a run of its own, without --citizen, --review or --chat",
       );
   });
 
@@ -159,6 +131,7 @@ describe("the capture command's arguments", () => {
     expect(parseArgs(["out", "--baseline", "--review"])).toBe("--baseline needs a folder");
     expect(parseArgs(["out", "--baseline", "before"])).toBe("--baseline only works with --review");
     expect(parseArgs(["out", "--reveiw"])).toBe("unknown option --reveiw");
+    expect(parseArgs(["out", "--lookdev", "all"])).toBe("unknown option --lookdev");
     expect(parseArgs(["out", ""])).toBe("an argument is empty");
     expect(parseArgs(["out", "--review", "--baseline", ""])).toBe("--baseline needs a folder");
   });
@@ -171,7 +144,7 @@ describe("the capture command's arguments", () => {
     });
     expect(parseArgs(["out", "--kit"])).toBe("--kit needs a kit file's name");
     expect(parseArgs(["out", "--kit", "../x"])).toBe("--kit needs a kit file's name");
-    for (const other of [["--review"], ["--chat", "none"], ["--citizen"], ["--lookdev", "all"]])
+    for (const other of [["--review"], ["--chat", "none"], ["--citizen"], ["--landing"]])
       expect(parseArgs(["out", "--kit", "mixed", ...other])).toBe(
         "--kit dresses a crowd's shots, so it works with shots and a crowd only",
       );

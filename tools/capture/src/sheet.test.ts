@@ -1,15 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  crop,
-  decodePng,
-  encodeGif,
-  encodePng,
-  enlarge,
-  grid,
-  half,
-  type Image,
-  stack,
-} from "./sheet.ts";
+import { decodePng, encodePng, grid, half, type Image, stack } from "./sheet.ts";
 
 const flat = (width: number, height: number, grey: number): Image => {
   const data = new Uint8Array(width * height * 4).fill(grey);
@@ -18,21 +8,6 @@ const flat = (width: number, height: number, grey: number): Image => {
 };
 const at = (image: Image, x: number, y: number): number =>
   image.data[(y * image.width + x) * 4] as number;
-
-describe("crops", () => {
-  it("cuts out a part of an image, kept inside it, and enlarges it pixel for pixel", () => {
-    const data = new Uint8Array(4 * 3 * 4);
-    for (let i = 0; i < 12; i++) data[i * 4] = i;
-    const image: Image = { width: 4, height: 3, data };
-    const part = crop(image, 1, 1, 2, 2);
-    expect([part.width, part.height]).toEqual([2, 2]);
-    expect([at(part, 0, 0), at(part, 1, 0), at(part, 0, 1), at(part, 1, 1)]).toEqual([5, 6, 9, 10]);
-    expect([crop(image, 3, 2, 10, 10).width, crop(image, -5, 0, 2, 9).height]).toEqual([1, 3]);
-    const big = enlarge(part, 3);
-    expect([big.width, big.height]).toEqual([6, 6]);
-    expect([at(big, 2, 2), at(big, 3, 2), at(big, 5, 5)]).toEqual([5, 6, 10]);
-  });
-});
 
 describe("sheets", () => {
   it("lays frames out in reading order with a gap round each", () => {
@@ -78,14 +53,5 @@ describe("sheets", () => {
     const back = decodePng(bytes);
     expect([back.width, back.height]).toEqual([image.width, image.height]);
     expect([...back.data]).toEqual([...image.data]);
-  });
-
-  it("writes an animated GIF with every frame in it", () => {
-    const one = encodeGif([flat(8, 8, 10)], 100);
-    const three = encodeGif([flat(8, 8, 10), flat(8, 8, 90), flat(8, 8, 200)], 100);
-    expect(String.fromCharCode(...three.subarray(0, 6))).toBe("GIF89a");
-    expect(three.length).toBeGreaterThan(one.length);
-    // 0x2C starts each frame's image descriptor; flat frames hold no other.
-    expect([...three].filter((byte) => byte === 0x2c).length).toBeGreaterThanOrEqual(3);
   });
 });

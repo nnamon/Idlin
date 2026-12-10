@@ -26,8 +26,6 @@ docker compose up server client                                # the world serve
 docker compose run --rm dev pnpm --filter @idlin/client build  # build the viewer for captures
 docker compose run --rm capture captures/now                   # transit, legs-plant, the peace and the siege with crowd-15
 docker compose run --rm capture captures/review --review       # the watch-review set (docs/watch-rubric.md)
-docker compose run --rm capture captures/look --lookdev all    # the look-development scenes, and the renderer bench
-docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # the tests' lettering widths against Chromium's
 ```
 
 - `dev` is `node:24-slim` with pnpm baked in; the repo is bind-mounted, so
@@ -105,24 +103,26 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   chat, and its chatters are the citizens; `?tick=` runs the city on to that
   tick before the first frame. `?kit=mixed`, with `?chat=`, puts the crowd's
   chatters aboard at tick 0 in the Arms, coat and weapon that
-  `content/kits/mixed.txt` gives each name (`packages/sim/src/kit.ts`). Either way the deck in transit and the close on
-  the deck as the city leaves are drawn with the look target's renderer
-  (`packages/client/src/lookdev/world.ts`), each chosen by the cycle's beat at
-  the world's tick. From the reveal through the march the landing is drawn in
-  direction C by `packages/client/src/landing/live.ts`, on a canvas of its own
-  over the old one: the country past the map's edge and the ground
+  `content/kits/mixed.txt` gives each name (`packages/sim/src/kit.ts`). Either way
+  `packages/client/src/landing/live.ts` draws every beat in direction C, on
+  one canvas, with one camera that eases between the transit framing and the
+  landing's (4.5 s from legs-plant, 4 s into lift-off): the deck in transit
+  over the land it walks across (`landing/transit-land.ts`), the legs' gait
+  (`landing/walk.ts`), the country past the map's edge and the ground
   (`landing/ground.ts`), the city, places, citizens and monsters from the pose
   tables in `landing/poses.ts`, the crowds aboard and the fodder heaps
   (`landing/crowds.ts`), the black and the horde (`landing/black.ts`), drop
   markers, den lettering, numbers (`landing/numbers.ts`), name plates
-  (`landing/plates.ts`) and the corners. It draws
+  (`landing/plates.ts`) and the corners (`landing/corners.ts`, from the
+  world's messages). After lift-off the landing stays on the land behind the
+  city, with the horde and the monsters the sim has falling back, until it
+  leaves the frame. It draws
   through a WebGL 2 batcher of atlas pages (`landing/batch.ts`), or Canvas 2D
   without it, and `?nonames` leaves its lettering off. In the 300 ticks before
   legs-plant it makes the coming landing a piece a tick (`prepareLanding` in the
-  sim, then the site map, the ground's plan, its bakes and their textures, and
+  sim, then the ground's plan, its bakes and their textures, and
   the frames and drawings the landing draws first), so the landed tick finds
-  them made; the server makes the sim's part the same way. The sim's generated
-  landing is turned into the renderer's map by `sitemap.ts`. `MessageReader`
+  them made; the server makes the sim's part the same way. `MessageReader`
   (`packages/sim/src/stream.ts`) puts each tick's world together from the
   server's messages and `message.ts` reads it; a city of its own writes and
   reads the same messages the server sends. `?renderer=canvas` draws with Canvas 2D.
@@ -148,83 +148,29 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   inputs, and with `--bench` `<name>.history.json`, the layout's inputs and result for
   each tick of the timed frames (the last 64 ticks of them, for a long bench).
   `--seq <n>` saves n frames after each shot, a sixth of a tick apart (the full
-  60 a second), as `<name>-seq/000.png` on, with `<name>-seq.history.json`, and
-  prints the flicker index of the worst step from one frame to the next, with
-  every step's index in `<name>-seq.flicker.json`.
+  60 a second), as `<name>-seq/000.png` on, with `<name>-seq.history.json`.
+  It prints the flicker index of the worst step from one frame to the next
+  (the share of 40 px blocks whose brightness jumps), the frame that changes
+  the most pixels against the median of the twelve frames round it (3 times
+  or more is a cut), and the most citizens drawn off the frame in any frame,
+  and writes every step's numbers to `<name>-seq.flicker.json`.
   `--kit mixed` starts the crowd dressed from `content/kits/mixed.txt`, as
   `?kit=` does: crowd-15 at hour 1, 10 and 100 for the citizen's look.
   The `--review` set takes a frame from each beat of the first cycle with the
   15-chatter crowd aboard (`tools/capture/src/index.ts` lists them), and
   prints a flicker index.
-  With `--lookdev <scenes>` (`all`, or names separated by commas) it shoots the
-  look-development page instead: for each scene, stills at 1920 and the same
-  frames averaged down to 640, `<scene>.json` with who is out and aboard and
-  how many monsters are alive in each still, a sheet of twelve frames a
-  sixtieth of a second apart, a storyboard, and a short GIF; then, if
-  `expedition150` was among them, `bench.json`, the frame times of that scene
-  on WebGL and on Canvas 2D. A scene's plan can also name crops of its stills,
-  saved blown up as `<scene>-<name>.png` so small drawings can be counted
-  pixel by pixel. `--stills` leaves out everything but the stills.
-- The look-development page is the viewer opened with `?lookdev=<scene>`
-  (`packages/client/src/lookdev/`). It has no world behind it: `deck` and
-  `deck150` (the city from above in transit), `reveal`, `expedition`,
-  `expedition-b`, `expedition150` (landings), `siege` and `siege150` (the
-  shield siege), `deckside` (#371's side-on deck, kept for comparison until
-  the look target is signed off), the `shield-levels`, `beasts`,
-  `figures` and `scale` sheets, `model-sheets`, the citizen's model
-  sheet a page a second, `place-sheets`, the places, pines and rocks the
-  same way, and `monster-sheets`, the monsters' sheets the same way. Each is
-  a function of time,
-  drawn with WebGL 2 through one pen, or with Canvas 2D where the browser has
-  no WebGL 2 (`body[data-renderer]` says which); a lost WebGL context is
-  replaced by a new surface when the browser gives it back (`hold.ts`). A
-  landing is drawn from a feed (`feed.ts`): who is where by id, and what has
-  happened in time order. The scripted landings feed it from a fight
-  (`fray.ts`) stepped once from a seed and read back by time; `message.ts`
-  feeds the live viewer from the world's viewer messages. The scenes are the
-  target the game's drawing is built to (#362), and the live viewer draws
-  with the same renderer.
-- Bodies drawn from model sheets are stored path data, not computed from pose
-  numbers. `lookdev/model.ts` is the renderer: under 60 px a drawing is its
-  fills and one 2 px contour with no roughness; from 100 px the contour is
-  3 px with the pen's pressure and wander, seeded by id and pose name. A
-  `shadow` shape is laid first, flat at 24%, and left out of the black
-  drawing. The citizen's sheet is `lookdev/citizen-sheet.ts`. The live viewer
-  uses its blade, maul, spear and bow poses through `lookdev/live-citizen.ts`.
-  Live citizens have flat, registered fills. The viewer caches each visible
-  drawing as a bitmap for both Canvas 2D and WebGL. Dens, piles, seams,
-  the chest, shrines, wrecks, pines and rocks are in `lookdev/place-sheet.ts`,
-  each kind in builds that share their shapes and point counts;
-  `drawPine` and `drawRock` take the build and size a placement gives. The
-  monsters' sheet is `lookdev/monster-sheet.ts`: the hound with its three
-  builds, the leader's ridge and the kill's cut points, the brute, the mite
-  and its heap of nine, and each kind's elite with its crest.
-  `lookdev/inbetween.ts`
-  blends two poses to start an in-between and is never imported by drawing
-  code.
+- `?citizen=<page>` and `?landing=<page>` open the citizen's sheet
+  (`packages/client/src/citizen/sheet.ts`) and the landing set's sheet
+  (`packages/client/src/landing/sheet.ts`) instead of the game; the
+  capture's `--citizen` and `--landing` shoot every page of them. The
+  monsters' drawings are made in `packages/client/src/lookdev/c-monster.ts`
+  and baked into an atlas (`c-monster-atlas.ts`) for the live viewer.
   [decisions/0038](decisions/0038-renderer-scale-and-the-siege.md) has the
   renderer choice, the sizes a citizen is drawn at, and how the siege draws
   the shield; [decisions/0041](decisions/0041-the-renderer-for-the-live-viewer.md)
   how a frame is kept under 8 ms and the live seam.
-  `docker compose run --rm dev node packages/client/scripts/bench.ts` times
-  the JavaScript that builds the bench frames, with no GPU in the way; with
-  `--live <tick>` (and `--chat crowd-150`) it times the live viewer on a city
-  of its own from that tick. In capture mode the page also offers
-  `idlin.bench(frames)`, which times frames in the browser and reports the
-  citizen bitmap entries, bytes, hits and lookups.
-- Lettering is laid out by its width (`measure` in `lookdev/surface.ts`). In
-  the browser that is `measureText`; in the tests, which have no browser, it
-  comes from `lookdev/face-widths.ts`, a table of the three faces' advances,
-  kerning and ligatures, which `vitest.setup.ts` hands to `measure` so the
-  viewer's bundle doesn't carry it. `tools/capture/src/faces.ts --write` makes
-  the table from the font files, with each glyph's advance at 14, 18, 20, 22,
-  24, 32 and 48 px measured in the capture container's Chromium, which hints the faces to
-  whole pixels; the table throws at any other size. Without `--write` it
-  checks the table against Chromium for every crowd chatter, every scripted
-  name, the numbers 0 to 999 and the strings the corners letter, and fails on
-  a gap over 1 px; the capture workflow runs it on every push to
-  `main`. A browser on another system hints differently or not at all, so
-  widths there can differ by a pixel or two from the table.
+  In capture mode the page offers `idlin.bench(frames)`, which times frames
+  in the browser; `--bench` reads it.
 - Every service uses Docker's default bridge (`network_mode: bridge`), so the
   project creates no network of its own.
 
