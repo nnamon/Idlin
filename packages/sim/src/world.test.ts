@@ -78,8 +78,10 @@ describe("world", () => {
     // `banked` and `paid`, and the lost list: hashed as version 20 it is
     // ab7e2797701c7482 still.
     // Equipped loot (#688) adds the three slot fields to the hash. Hashed
-    // without them it is 9b793f977f70613e still.
-    expect(hashWorld(run(newWorld(1), 2000))).toBe("5667d2a7b65de1ae");
+    // without them it is 9b793f977f70613e still. It was 5667d2a7b65de1ae
+    // until residents' walks kept to their own lanes (#886), which picks
+    // another walk of the same length.
+    expect(hashWorld(run(newWorld(1), 2000))).toBe("c3fd8cdc8bbd67e5");
   });
 
   it("the city reaches the pinned state after 4000 ticks from a fixed seed, with chatters aboard", () => {
@@ -167,7 +169,9 @@ describe("world", () => {
     // e0264c4150880a08 until monsters' blows were cut and melee blows made
     // quicker for those fights (#794). It was 64ad4a45a0f7c34c until the
     // hull grew to 26 by 8 with its lee and the landings grew with it (#840).
-    expect(hashWorld(run(city, 4000))).toBe("e490009f8c1b0376");
+    // It was e490009f8c1b0376 until citizens' walks kept to their own lanes
+    // (#886): those heading the same way spread across the ground.
+    expect(hashWorld(run(city, 4000))).toBe("7ca0882614ee5187");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

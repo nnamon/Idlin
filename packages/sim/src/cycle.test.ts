@@ -41,7 +41,7 @@ import { blackClock, hordeDistance, PRESS } from "./front.ts";
 import { BIOMES, SIZE_CLASSES, type SizeClass } from "./landing.ts";
 import { AROUND } from "./laying.ts";
 import { NEIGHBOURS, type Point, placeConstants } from "./map.ts";
-import { liftEta, NOT_SIGHTED } from "./orders.ts";
+import { liftEta, NOT_SIGHTED, wayHome } from "./orders.ts";
 import { pocketsAt } from "./packs.ts";
 import { headOf, onDeck } from "./posts.ts";
 import { createRng } from "./rng.ts";
@@ -1023,6 +1023,7 @@ describe("the walk home at the default margin", () => {
     let walled = -1;
     let onGround = false;
     let posts = 0;
+    let walls = 0;
     let cuts = 0;
     let downs = 0;
     let onBlack = false;
@@ -1061,6 +1062,13 @@ describe("the walk home at the default margin", () => {
           })),
         );
         posts = world.actors.length - before;
+        // A tile round it that no post could go on is rock or water, and
+        // walls it in as well as a post would.
+        walls = AROUND.filter(([dx, dy]) => {
+          const x = me.x + dx;
+          const y = me.y + dy;
+          return !walkable(world.atlas, x, y) || actorOn(world, x, y)?.kind === "post";
+        }).length;
       }
       const black = walled >= 0 && lifted < 0 ? blackClock(world) : null;
       if (black && black(me.x, me.y) <= world.tick) onBlack = true;
@@ -1069,6 +1077,7 @@ describe("the walk home at the default margin", () => {
       walled,
       onGround,
       posts,
+      walls,
       cut: cuts > 0,
       onBlack,
       downs,
@@ -1087,7 +1096,8 @@ describe("the walk home at the default margin", () => {
       downs: 0,
       stripped: 0,
     });
-    expect(withCut.posts).toBe(AROUND.length);
+    expect(withCut.posts).toBeGreaterThan(0);
+    expect(withCut.walls).toBe(AROUND.length);
     // Both runs reach the same trap.
     expect(walledIn(DECKHAND.replace(CUT, "").replace(CLEAR, ""))).toEqual({
       ...withCut,
@@ -1122,20 +1132,30 @@ describe("the walk home through a ring of monsters (#860)", () => {
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
+    const named = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") ?? -1;
+    const margin = me.params[named] as number;
     let walled = -1;
     let held = -1;
+    let walls = 0;
     let at: Point = me;
     let way: Point = me;
     let behind: Point = me;
     const decided: string[] = [];
     const blows: (readonly Point[])[] = [];
+    // Deckhand turns back once `lift_eta` comes under its margin and the walk
+    // home. The walk home gets shorter as it goes, so one that turns back on
+    // that line can step back over it; then it is not going home, and strikes
+    // the nearest post as any citizen would until the line comes round again.
+    // Only what it does on its way home counts.
+    const homeward = (): boolean => liftEta(world) < 10 * margin + wayHome(world, me);
     // From the tick it is ringed until it steps off its tile, or 600 ticks.
-    while (held < 0 && (walled < 0 || world.tick < walled + 600)) {
+    while (held < 0 && (walled < 0 || world.tick < walled + 600) && world.tick < 2 * CYCLE_TICKS) {
       for (const e of step(world)) {
         if (held >= 0) continue;
-        if (e.type === "attack" && e.actor === me.id && walled >= 0) blows.push(e.tiles);
+        if (e.type === "attack" && e.actor === me.id && walled >= 0 && homeward())
+          blows.push(e.tiles);
         if (e.type !== "decide" || e.actor !== me.id) continue;
-        if (walled >= 0) decided.push(rules[e.rule] ?? "");
+        if (walled >= 0 && homeward()) decided.push(rules[e.rule] ?? "");
         if (rules[e.rule] !== "turn back" || walled >= 0 || hordeDistance(world, me) < PRESS)
           continue;
         if (world.atlas.floor[tileAt(world.atlas, me.x, me.y)] === 1) continue;
@@ -1164,6 +1184,12 @@ describe("the walk home through a ring of monsters (#860)", () => {
             y: p.y,
           })),
         );
+        // Rock or water where no post could go walls it in as well.
+        walls = AROUND.filter(([dx, dy]) => {
+          const x = me.x + dx;
+          const y = me.y + dy;
+          return !walkable(world.atlas, x, y) || actorOn(world, x, y)?.kind === "post";
+        }).length;
       }
       if (walled >= 0 && (me.x !== at.x || me.y !== at.y)) held = world.tick - walled;
     }
@@ -1173,6 +1199,7 @@ describe("the walk home through a ring of monsters (#860)", () => {
       walled,
       held,
       posts: world.actors.filter((a) => a.kind === "post").length,
+      walls,
       // The decisions while it stood ringed, less the walk that took it out.
       decided: decided.slice(0, -1),
       blows: blows.length,
@@ -1185,7 +1212,8 @@ describe("the walk home through a ring of monsters (#860)", () => {
     expect(DECKHAND).toMatch(CLEAR);
     const fixed = ringed(DECKHAND);
     expect(fixed.walled).toBeGreaterThan(0);
-    expect(fixed.posts).toBe(AROUND.length);
+    expect(fixed.posts).toBeGreaterThan(0);
+    expect(fixed.walls).toBe(AROUND.length);
     expect(fixed.held).toBeGreaterThan(0);
     expect(fixed.blows).toBeGreaterThan(0);
     expect(new Set(fixed.decided)).toEqual(new Set(["clear the way home"]));

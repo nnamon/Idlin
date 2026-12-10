@@ -698,7 +698,16 @@ describe("pressed citizens", () => {
       [out, far],
       [back, home],
     ] as const) {
-      Object.assign(citizen, { moveTicksLeft: 0, wait: 0, blocked: 0, heard: world.tick });
+      // Set down mid-swing from a fight where it stood, it would not decide
+      // on the sighting's tick.
+      Object.assign(citizen, {
+        moveTicksLeft: 0,
+        wait: 0,
+        blocked: 0,
+        windup: 0,
+        recover: 0,
+        heard: world.tick,
+      });
       setPath(world, citizen, wayTo(world, citizen, to));
     }
     const outEnd = out.path.at(-1) as Point;

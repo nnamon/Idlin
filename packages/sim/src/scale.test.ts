@@ -117,8 +117,10 @@ describe("a tick at scale", () => {
     // until melee blows reached only the tiles beside the one who swings
     // (#760), which changes which tiles the camp's blows land on, and
     // 14dce6bdb17d6fb4 until melee blows were made quicker for fights side by
-    // side (#794), which changes when the camp's blows land.
-    expect(hashWorld(world)).toBe("fd12bc1b8517c2fe");
+    // side (#794), which changes when the camp's blows land. It was
+    // fd12bc1b8517c2fe until residents' walks kept to their own lanes (#886),
+    // which picks another walk of the same length.
+    expect(hashWorld(world)).toBe("3fa6bb6fca56c43e");
     // Over the 300 ticks: some 4,400 field tiles and 750 search tiles a
     // tick. Before the fields were shared, walk_to and step_to took some
     // 83,000 tiles a tick off their queues at this load. A blow now moves every
@@ -144,12 +146,14 @@ describe("a tick at scale", () => {
     // residents walk up beside what they strike: field tiles up 6%, search
     // tiles up 13% and the bodies the grid is asked about up 10%. With
     // quicker melee blows (#794) field tiles and fields are up 1%, search
-    // tiles down 7% and the bodies asked about down 5%.
+    // tiles down 7% and the bodies asked about down 5%. With residents'
+    // walks keeping to their own lanes (#886) field tiles are down 9%, search
+    // tiles down 2%, fields up 3% and the bodies asked about up 5%.
     expect(workOf(world)).toEqual({
-      fieldTiles: 1_014_671,
-      fields: 3_664,
-      searchTiles: 150_515,
-      actors: 1_461_044,
+      fieldTiles: 921_503,
+      fields: 3_776,
+      searchTiles: 147_802,
+      actors: 1_529_049,
     });
   });
 

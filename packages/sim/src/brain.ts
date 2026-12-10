@@ -893,6 +893,8 @@ export function wayTo(
   // tile within CLEAR_TILES of one.
   let clear = false;
   const raiding = isBoarder(actor);
+  // A citizen's walks keep to its own lane (`searchRound`).
+  const lane = citizen ? laneOf(actor) : undefined;
   const deckFight = citizen && world.raid?.end === 0;
   const blockedRamp = cannotBoard(world, actor);
   const sideOn = (tile: number): number =>
@@ -1016,12 +1018,13 @@ export function wayTo(
   const search = (): Point[] => {
     const long = round && !close;
     const way =
-      (long ? searchRound(world, field, start, goal, atlas.open.length, barred, true) : null) ??
-      (searchRound(world, field, start, goal, most, barred, false) as Point[]);
+      (long
+        ? searchRound(world, field, start, goal, atlas.open.length, barred, true, lane)
+        : null) ?? (searchRound(world, field, start, goal, most, barred, false, lane) as Point[]);
     // A closing front can force a detour beyond the ordinary allowance.
     // Take it if it reaches the goal. Otherwise keep the ordinary partial walk.
     if (deck && passes && !round && !close && !reaches(way) && (ownCut ?? world.tick) >= world.tick)
-      return searchRound(world, field, start, goal, atlas.open.length, barred, true) ?? way;
+      return searchRound(world, field, start, goal, atlas.open.length, barred, true, lane) ?? way;
     return way;
   };
   // How far a walk through monsters goes: up to the first of them.
@@ -1051,7 +1054,7 @@ export function wayTo(
   // search stops at that length, so it looks at little more than the way.
   const roundOrThrough = (round: Point[] | null): void => {
     through = true;
-    const cutting = searchRound(world, field, start, goal, atlas.open.length, barred, true);
+    const cutting = searchRound(world, field, start, goal, atlas.open.length, barred, true, lane);
     through = false;
     if (deck && cutting?.some((p) => nearMonster(atlas, monsters, tileAt(atlas, p.x, p.y)))) {
       clear = true;
@@ -1063,6 +1066,7 @@ export function wayTo(
         cutting.length + CLEAR_STEPS,
         barred,
         true,
+        lane,
       );
       clear = false;
       if (wide) {
@@ -1099,7 +1103,7 @@ export function wayTo(
     // grows by at least its pace along the best way home, so such a way
     // always exists while its own way home is open.
     keep = ownCut;
-    roundOrThrough(searchRound(world, field, start, goal, atlas.open.length, barred, true));
+    roundOrThrough(searchRound(world, field, start, goal, atlas.open.length, barred, true, lane));
     keep = null;
   } else {
     way = search();
@@ -1333,6 +1337,21 @@ export const CUT_SPARE = 30;
 
 // The search's queues, by how long the way through a tile might be, kept between searches.
 const buckets: number[][] = [];
+// A tile's four neighbours' distances from a lane, and their order by it.
+const order = new Int32Array(4);
+const byLane = new Int32Array(4);
+
+/** How many lanes citizens' walks spread over, either side of the straight one. */
+export const LANE_SIDE = 2;
+
+/**
+ * The lane `actor`'s walks keep to (`searchRound`), from -LANE_SIDE to
+ * LANE_SIDE tiles to the right of the straight line. It comes from the id
+ * mixed by a fixed odd multiplier, so citizens who joined one after another
+ * are spread over the lanes rather than taking them in turn.
+ */
+export const laneOf = (actor: Actor): number =>
+  ((Math.imul(actor.id, 0x9e3779b1) >>> 16) % (2 * LANE_SIDE + 1)) - LANE_SIDE;
 
 /**
  * The shortest way from box tile `start` to `goal` that steps on nobody
@@ -1351,6 +1370,14 @@ const buckets: number[][] = [];
  * as each other it takes the one it found last, and it tries the neighbours
  * of a tile in NEIGHBOURS order, so with nobody in the way it goes straight
  * down the field and looks at little else.
+ *
+ * With a `lane` (see `laneOf`), a tile on the ground tries its neighbours
+ * nearest the lane first, the rest in NEIGHBOURS order. The lane is the line
+ * from the first ground tile the search takes to `goal`, moved about `lane`
+ * tiles to one side. The way is as short as without one; of the ways as short as
+ * each other it is the one that keeps nearest the lane. Without lanes, every
+ * citizen sent from the ramp to one fight took the same way, and at 150 they
+ * walked to it in single file (#886).
  */
 function searchRound(
   world: World,
@@ -1360,6 +1387,7 @@ function searchRound(
   most: number,
   barred: (tile: number, steps: number) => boolean,
   sure: boolean,
+  lane?: number,
 ): Point[] | null {
   const { atlas } = world;
   const { stamp, reached: done, from: cameFrom, seen, cost, back, queue: out } = scratchFor(atlas);
@@ -1367,6 +1395,19 @@ function searchRound(
   const rung = field.steps[goal] as number;
   const gx = goal % atlas.width;
   const gy = (goal - gx) / atlas.width;
+  // The lane's line, from (ox, oy) by (lx, ly), and how far to its right the
+  // walk keeps, as a cross product: `shift` is `lane` times the longer side.
+  let ox = 0;
+  let oy = 0;
+  let lx = 0;
+  let ly = 0;
+  let shift = 0;
+  let laid = false;
+  const offLane = (tile: number): number => {
+    const x = tile % atlas.width;
+    const y = (tile - x) / atlas.width;
+    return Math.abs((x - ox) * ly - (y - oy) * lx - shift);
+  };
   const guess = (tile: number): number => {
     const x = tile % atlas.width;
     const line = Math.abs(x - gx) + Math.abs((tile - x) / atlas.width - gy);
@@ -1428,17 +1469,43 @@ function searchRound(
       }
       if (at === goal) break search;
       const steps = (cost[at] as number) + 1;
-      // Pushed last, popped first: the first of NEIGHBOURS is tried first.
-      for (let d = 3; d >= 0; d--) {
+      const tryStep = (d: number): void => {
         const next = stepTile(atlas, at, d);
-        if (next < 0 || done[next] === stamp || barred(next, steps)) continue;
-        if (seen[next] === stamp && (cost[next] as number) <= steps) continue;
+        if (next < 0 || done[next] === stamp || barred(next, steps)) return;
+        if (seen[next] === stamp && (cost[next] as number) <= steps) return;
         const through = steps + guess(next);
-        if (through > most) continue;
+        if (through > most) return;
         seen[next] = stamp;
         cost[next] = steps;
         cameFrom[next] = at;
         queue(through, next);
+      };
+      if (lane !== undefined && atlas.floor[at] === 0) {
+        if (!laid) {
+          laid = true;
+          ox = at % atlas.width;
+          oy = (at - ox) / atlas.width;
+          lx = gx - ox;
+          ly = gy - oy;
+          shift = lane * Math.max(Math.abs(lx), Math.abs(ly));
+        }
+        // Nearest the lane first, then in NEIGHBOURS order; pushed last, popped first.
+        for (let d = 0; d < 4; d++) {
+          const next = stepTile(atlas, at, d);
+          order[d] = next < 0 ? 0x7fffffff : offLane(next);
+          byLane[d] = d;
+        }
+        for (let i = 1; i < 4; i++) {
+          const d = byLane[i] as number;
+          let j = i;
+          for (; j > 0 && (order[byLane[j - 1] as number] as number) > (order[d] as number); j--)
+            byLane[j] = byLane[j - 1] as number;
+          byLane[j] = d;
+        }
+        for (let i = 3; i >= 0; i--) tryStep(byLane[i] as number);
+      } else {
+        // Pushed last, popped first: the first of NEIGHBOURS is tried first.
+        for (let d = 3; d >= 0; d--) tryStep(d);
       }
     }
   }

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { adopt } from "./adopt.ts";
 import { SIGHTING } from "./cycle.ts";
 import { GATHER_TICKS } from "./gather.ts";
-import { parseMap, place, placeConstants } from "./map.ts";
+import { type Point, parseMap, place, placeConstants } from "./map.ts";
 import {
   FLAG_CITIZEN,
   FLAG_HOME,
@@ -32,6 +32,7 @@ import {
   aboard,
   createCity,
   createWorld,
+  freeTileNear,
   hashWorld,
   type Input,
   type Programs,
@@ -367,10 +368,13 @@ describe("the viewer message", () => {
       go("1002", "@chatter_0"),
       set("1003", "margin", "9"),
     ]);
-    // Monsters about, put in by hand as the camp has no spawn table.
+    // Monsters about, put in by hand as the camp has no spawn table, on
+    // tiles near these that no citizen stands on.
+    const wolf = freeTileNear(world, { x: 27, y: 4 }) as Point;
+    const goblin = freeTileNear(world, { x: 2, y: 17 }) as Point;
     step(world, [
-      { type: "spawn", name: "Wolf", program: "wolf", kind: "wolf", x: 27, y: 4 },
-      { type: "spawn", name: "Goblin", program: "goblin", kind: "goblin", x: 2, y: 17 },
+      { type: "spawn", name: "Wolf", program: "wolf", kind: "wolf", ...wolf },
+      { type: "spawn", name: "Goblin", program: "goblin", kind: "goblin", ...goblin },
     ]);
     const text = viewerMessage(world, []);
     const sent = JSON.parse(text).state.actors as Record<string, unknown>[];

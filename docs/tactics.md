@@ -505,6 +505,13 @@ pause. On such a long way round, `step_to` takes the steps up to the first
 tile from which the rest is no more than 8 steps longer than the way
 through, so that the next `step_to` goes on round instead of back.
 
+Where several ways on the ground are equally short, a citizen takes the one
+that keeps nearest its own lane: the straight line from where its walk
+reaches the ground to where it goes, moved up to 2 tiles to one side. Which
+side, and how far, is fixed by the citizen's id. Citizens walking out to one
+fight therefore spread across the ground instead of following one another
+in file, and no walk is longer for it. Monsters keep one way for everyone.
+
 `deckhand` is the shipped program, which every chatter's citizen runs. Its
 `stance` starts at `fight`. It clears nearby packs before working a pocket.
 On `gather` it goes to piles and seams first and strikes what comes within
