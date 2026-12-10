@@ -1338,7 +1338,9 @@ is removed and not counted, and a den it covers is lost with the packs
 still inside. A citizen's walk
 keeps off the black. Within 9 tiles of it, and from the sighting on a walk
 to the deck, a walk that a monster near the citizen bars gets nowhere, and
-it decides again at each tile (docs/tactics.md).
+it decides again at each tile. From the sighting a walk to the deck keeps 3
+tiles from every monster where that costs at most 24 more steps than the way
+through them (docs/tactics.md).
 On the second city's medium landing, 160 by 90, on stand-ins, with the
 march at 9:00: the black holds 25% of the ground when it marches, all of it
 within 7 tiles of the rim or a gap, then 47% after 15 seconds, 63% after

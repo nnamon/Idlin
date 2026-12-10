@@ -691,7 +691,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 0,
     about:
-      "Steps along the way home to the monster that ends a walk home from here: from the sighting, where the way round monsters is more than 8 steps longer than the way through them, the walk goes up to the first of them on the way through. 1 when it stands on the next step. 9999 if no monster ends the walk.",
+      "Steps along the way home to the monster that ends a walk home from here: from the sighting, where no way that keeps 3 tiles from every monster is at most 24 steps longer than the way through them, and the way round them is more than 8 steps longer, the walk goes up to the first of them on the way through. 1 when it stands on the next step. 9999 if no monster ends the walk.",
   },
   {
     id: 91,

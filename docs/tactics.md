@@ -299,7 +299,7 @@ and a program that names one does not compile.
 | `ramp_phase`         | sensor | 0     | 1 from the siege to five seconds before lift-off, 2 for the last five seconds, 0 otherwise.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 | `guard_ramp`         | action | 0     | Take free ground at the ramp's foot, or near it but clear of the way in, and strike enemies in reach. With no ground left, go aboard.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 | `way_drop`           | sensor | 1     | Ticks the walk to the drop drop_distance(n) finds takes from here, as `way_pack` counts them. 9999 if there is none, or no way.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| `bar_distance`       | sensor | 0     | Steps along the way home to the monster that ends a walk home from here: from the sighting, where the way round monsters is more than 8 steps longer than the way through them, the walk goes up to the first of them on the way through. 1 when it stands on the next step. 9999 if no monster ends the walk.                                                                                                                                                                                                                                                                                                                                                                                              |
+| `bar_distance`       | sensor | 0     | Steps along the way home to the monster that ends a walk home from here: from the sighting, where no way that keeps 3 tiles from every monster is at most 24 steps longer than the way through them, and the way round them is more than 8 steps longer, the walk goes up to the first of them on the way through. 1 when it stands on the next step. 9999 if no monster ends the walk.                                                                                                                                                                                                                                                                                                                     |
 | `bar_x`              | sensor | 0     | The column of the monster bar_distance finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
 | `bar_y`              | sensor | 0     | The row of the monster bar_distance finds, or this actor's own if there is none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
 
@@ -442,11 +442,15 @@ each tile and 3 seconds in hand, so it does not walk into a pocket whose
 way out the black takes first. A walk home keeps the time it has in hand
 instead: its first step takes no tile the black would cut off from home
 sooner than its own, and later steps spend at most 3 seconds of that time,
-so it does not go round by the rim. On the way home it goes round a
-monster only when the way round is no more than 8 steps longer than the way
-through; otherwise the walk ends beside the first monster on the way
-through, and it cuts through (`stalled`, below). Where no way home is open
-so, it counts its own pace and nothing in hand, and where none is open even
+so it does not go round by the rim. Where the way home through monsters
+passes within 2 tiles of one (a diagonal step counting as one), it first
+looks for a way that keeps at least 3 tiles from every monster and is no
+more than 24 steps longer than the way through, and takes it if there is
+one. A citizen with a monster next to it finds none. Otherwise it goes
+round a monster only when the way round is no more than 8 steps longer
+than the way through; otherwise the walk ends beside the first monster on
+the way through, and it cuts through (`stalled`, below). Where no way home
+is open so, it counts its own pace and nothing in hand, and where none is open even
 then, it walks as near as such a way gets it. From the sighting to the
 siege a citizen takes the first step of a walk on the tick it decides on
 it. Stepping out of a blow keeps to the same ground and never onto the
@@ -546,8 +550,9 @@ anywhere, until a pack comes up by the flag; it keeps that count in memory
 transit, where the flag is a station or post on the deck (`!go guns`), it
 keeps to the flag, and so does a careful citizen, which takes no pack. On the way
 home, while a monster stands on the next step of the way its walk would
-take through monsters (`bar_distance == 1`, with no way round them at most
-8 steps longer), it strikes that monster, and keeps striking it until it
+take through monsters (`bar_distance == 1`, with no way clear of them at
+most 24 steps longer and no way round them at most 8 steps longer), it
+strikes that monster, and keeps striking it until it
 falls or moves aside ("clear the way home"); cutting through wins over
 walking, so it never walks into the monster and stands for a pause between
 blows. Otherwise it strikes nothing unless a walk home got nowhere

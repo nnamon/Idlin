@@ -889,6 +889,9 @@ export function wayTo(
   // is cut off from home sooner than this tick plus the steps to it, less
   // CUT_SPARE after the first.
   let keep: number | null = null;
+  // A walk home that keeps clear of monsters (`clear`, below) steps on no
+  // tile within CLEAR_TILES of one.
+  let clear = false;
   const raiding = isBoarder(actor);
   const deckFight = citizen && world.raid?.end === 0;
   const blockedRamp = cannotBoard(world, actor);
@@ -901,6 +904,7 @@ export function wayTo(
     if (!citizen) return raiding ? sideOn(tile) >= BOARDERS_PER_TILE : others(tile) > 0;
     if (blockedRamp && atlas.map.tiles[tile] === RAMP_TERRAIN) return true;
     if (!deckFight && (monsters[tile] as number) > 0 && !(through && passes)) return true;
+    if (clear && nearMonster(atlas, monsters, tile)) return true;
     if (!black) return false;
     if (cuts && keep !== null) {
       const at = pointOf(atlas, tile);
@@ -1035,10 +1039,37 @@ export function wayTo(
   // monsters, and `cutting`, which goes through them up to the first. The way
   // round is taken unless it is longer by more than DETOUR_STEPS, so a way
   // round that grows as monsters move gives way to cutting through.
+  //
+  // Home to the deck, where the way through passes within CLEAR_TILES of a
+  // monster, a way that keeps that far from every monster comes first, if it
+  // is at most CLEAR_STEPS longer. Two citizens turning back from the far
+  // corner of a landing at the sighting walked into a den's pocket where 12
+  // packs and the den's elite were awake on the citizens ahead of them, and
+  // went down there; the way round it to the west was about 20 steps longer
+  // (city 2 large, seed 89, #870). One with a monster beside it finds no
+  // such way, so a fight on the way home goes on under the rules above. The
+  // search stops at that length, so it looks at little more than the way.
   const roundOrThrough = (round: Point[] | null): void => {
     through = true;
     const cutting = searchRound(world, field, start, goal, atlas.open.length, barred, true);
     through = false;
+    if (deck && cutting?.some((p) => nearMonster(atlas, monsters, tileAt(atlas, p.x, p.y)))) {
+      clear = true;
+      const wide = searchRound(
+        world,
+        field,
+        start,
+        goal,
+        cutting.length + CLEAR_STEPS,
+        barred,
+        true,
+      );
+      clear = false;
+      if (wide) {
+        way = wide;
+        return;
+      }
+    }
     if (
       cutting &&
       (!round ||
@@ -1266,6 +1297,25 @@ function stepsOf(world: World, field: Field, way: readonly Point[], rung: number
 
 /** How many steps longer than the way by `to` itself a way round people may be. */
 export const DETOUR_STEPS = 8;
+
+/**
+ * From the sighting, a citizen's walk home keeps this many tiles from every
+ * monster, counting a diagonal step as one, where a way that does so is at
+ * most CLEAR_STEPS longer than the way through them (see `wayTo`).
+ */
+export const CLEAR_TILES = 2;
+export const CLEAR_STEPS = 24;
+
+/** Whether a monster stands within CLEAR_TILES of box tile `tile`, by the grid's tally. */
+function nearMonster(atlas: Atlas, monsters: Int32Array, tile: number): boolean {
+  const { width, height } = atlas;
+  const tx = tile % width;
+  const ty = (tile - tx) / width;
+  for (let y = Math.max(0, ty - CLEAR_TILES); y <= Math.min(height - 1, ty + CLEAR_TILES); y++)
+    for (let x = Math.max(0, tx - CLEAR_TILES); x <= Math.min(width - 1, tx + CLEAR_TILES); x++)
+      if ((monsters[y * width + x] as number) > 0) return true;
+  return false;
+}
 
 /**
  * From the sighting, how many times its own pace a citizen counts to each
