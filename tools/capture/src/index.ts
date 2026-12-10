@@ -220,13 +220,28 @@ for (const shot of wanted) {
   if (seq > 0) {
     // The frames from here on at the full rate, a sixth of a tick apart, as `<name>-seq/NN.png`.
     await mkdir(join(outDir, `${name}-seq`), { recursive: true });
+    const lit: number[][] = [];
     for (let i = 0; i < seq; i++) {
       if (i > 0)
         await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.advance(1 / 6));
       const path = join(outDir, `${name}-seq`, `${String(i).padStart(3, "0")}.png`);
       await page.screenshot({ path });
+      lit.push(
+        await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.brightness()),
+      );
     }
     console.log(`saved ${seq} frames in ${join(outDir, `${name}-seq`)}`);
+    // The flicker index of each step, frame i-1 to frame i, and the worst of them.
+    const steps = lit.slice(1).map((after, i) => flickerIndex([lit[i] as number[], after]));
+    const index = Math.max(0, ...steps);
+    const at = steps.indexOf(index) + 1;
+    await writeFile(
+      join(outDir, `${name}-seq.flicker.json`),
+      `${JSON.stringify({ index, worstFrame: at, limit: FLICKER_LIMIT, steps })}\n`,
+    );
+    console.log(
+      `flicker index over the sequence: ${(index * 100).toFixed(2)}% of the frame at worst (frame ${at})`,
+    );
     // The plate layouts over those frames, one a tick, as with --bench.
     const seen = await page.evaluate(
       () =>

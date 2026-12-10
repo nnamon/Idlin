@@ -96,7 +96,16 @@ import { siteLandingSteps } from "../lookdev/sitemap.ts";
 import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
-import { type Body as HordeBody, heldAt, horde, hordeLanes } from "./black.ts";
+import {
+  duskIndex,
+  duskMask,
+  duskOf,
+  type Body as HordeBody,
+  heldAt,
+  horde,
+  hordeLanes,
+  SWEEP,
+} from "./black.ts";
 import { type Aim, between, type Cam, type Keep, step, viewOf } from "./camera.ts";
 import {
   BELLY_Z,
@@ -698,6 +707,8 @@ export class LiveLanding {
     rings: Float32Array[];
     steps: [Float32Array[], Float32Array[], Float32Array[]];
     held: Uint8Array;
+    /** 1 for each tile of the grown grid (`duskOf`) drawn at dusk. */
+    atDusk: Uint8Array;
   } | null = null;
   /** This tick's events by actor id. */
   private struck = new Set<number>();
@@ -3577,10 +3588,12 @@ export class LiveLanding {
     if (!cycle) return;
     const ct = world.tick - cycle.start;
     const transit = this.transit;
-    // Past the country's bitmap is the ground's outside colour, held from the sighting: at dusk.
+    // Past the country's bitmap is the ground's outside colour, held from the sighting: it goes
+    // to dusk over the first quarter of the sweep, with the far country beside it (`duskOf`).
     // In transit the land fills the frame.
     const outside = transit ? transit.land.wash.open : stand.plan.wash.outside;
-    p.begin(!transit && ct >= SIGHTING ? dusked(outside) : outside);
+    const late = Math.max(0, Math.min(1, (ct + f - SIGHTING) / (SWEEP / 4)));
+    p.begin(!transit && ct >= SIGHTING ? dusked(outside, duskBy(late)) : outside);
 
     // The country past the map's edge, then the ground over it, each one quad at the camera's
     // scale. In transit, the land moving under the city, the shadows on it and the far legs.
@@ -3637,13 +3650,18 @@ export class LiveLanding {
 
     // Trees and rocks stand on the ground, thinned as the camera widens.
     const keepShare = Math.max(0.3, Math.min(1, (v.tile - 8) / 18));
-    // On held land they stand at dusk, in two tones.
+    // On held land they stand at dusk, in two tones, once the dusk has reached them.
+    const b = transit ? null : this.black;
+    const dusk = b ? duskOf(stand.landing, frontOf(stand.landing), stand.plan.grid) : null;
+    const atDusk = (x: number, y: number): boolean => {
+      if (!b || !dusk) return false;
+      const i = duskIndex(dusk, x, y);
+      return i < 0 || b.atDusk[i] === 1;
+    };
     const scenery: { s: Standing; sx: number; sy: number; dusk: boolean }[] = [];
     for (const s of stand.scenery) {
       if (s.hash > keepShare) continue;
-      const dusk =
-        held !== null &&
-        held[(Math.floor(s.y) + PAD) * stand.plan.grid.w + Math.floor(s.x) + PAD] === 1;
+      const dusk = atDusk(s.x, s.y);
       const [sx, sy] = toScreen(v, s.x, s.y);
       if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 160) continue;
       scenery.push({ s, sx, sy, dusk });
@@ -3711,13 +3729,13 @@ export class LiveLanding {
         p.shadow(m.s.r, castQuad(m.s.r.w, m.s.r.h, m.s.ax, m.s.ay, m.sx, m.sy));
     p.shadowsEnd();
 
-    // The country's trees, thinner and a value darker, at dusk once the black holds the country
+    // The country's trees, thinner and a value darker, at dusk once the dusk sweeps over them
     // from the sighting; then the map's trees and rocks.
     for (const s of stand.countryTrees) {
       const [sx, sy] = toScreen(v, s.x, s.y);
       if (sx < -60 || sx > W + 60 || sy < -10 || sy > H + 120) continue;
       const dark = darkDrawing(placeDrawing(s.kind, s.build, PX));
-      const sp = frames.drawing(held ? duskDrawing(dark) : dark);
+      const sp = frames.drawing(atDusk(s.x, s.y) ? duskDrawing(dark) : dark);
       p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
     }
     for (const { s, sx, sy, dusk } of scenery) {
@@ -4163,7 +4181,11 @@ export class LiveLanding {
     return toScreen(v, gx, gy);
   }
 
-  /** The black at a cycle tick: its rings in tiles, with a broken edge. */
+  /**
+   * The black at a cycle tick: the tiles it holds by the sim's front (returned, for the camera,
+   * places and lettering), and the tiles drawn at dusk (`duskOf`), whose edge is traced as rings
+   * in tiles with a broken edge.
+   */
   private blackAt(ct: number): Uint8Array | null {
     const stand = this.stand as Stand;
     if (ct < SIGHTING) {
@@ -4172,29 +4194,38 @@ export class LiveLanding {
     }
     if (this.black && this.black.tick === ct) return this.black.held;
     const grid = stand.plan.grid;
-    const held = heldAt(stand.landing, frontOf(stand.landing), grid, ct);
+    const front = frontOf(stand.landing);
+    const held = heldAt(stand.landing, front, grid, ct);
+    const dusk = duskOf(stand.landing, front, grid);
+    const atDusk = duskMask(dusk, ct);
+    // Once the sweep is over the dusk is the black on the padded grid and all the country past
+    // it, so the edge is traced from `held` on that grid, which is cheaper than the grown one.
+    const swept = ct >= SIGHTING + SWEEP;
+    const mask = swept ? held : atDusk;
     let count = 0;
-    for (let i = 0; i < held.length; i++) count += held[i] as number;
+    for (let i = 0; i < mask.length; i++) count += mask[i] as number;
+    if (swept) count = -1 - count;
     if (this.black && this.black.count === count) {
-      this.black = { ...this.black, tick: ct, held };
+      this.black = { ...this.black, tick: ct, held, atDusk };
       return held;
     }
     const wobble = noise(stand.landing.seed ^ 0xb1ac, 2.5);
-    // The open ground's edge, as curves: the black is the frame less these (see `drawFrame`).
+    // The day ground's edge, as curves: the dusk is the frame less these (see `drawFrame`).
     // Grown by a tile and by two, the same edge bounds the held land's steps.
-    const open = new Uint8Array(held.length);
-    for (let i = 0; i < held.length; i++) open[i] = held[i] === 1 ? 0 : 1;
+    const { w, h, padX, padY } = swept ? { w: grid.w, h: grid.h, padX: PAD, padY: PAD } : dusk;
+    const open = new Uint8Array(mask.length);
+    for (let i = 0; i < mask.length; i++) open[i] = mask[i] === 1 ? 0 : 1;
     const grow = (from: Uint8Array): Uint8Array => {
       const out = from.slice();
-      for (let gy = 0; gy < grid.h; gy++)
-        for (let gx = 0; gx < grid.w; gx++) {
-          const i = gy * grid.w + gx;
+      for (let gy = 0; gy < h; gy++)
+        for (let gx = 0; gx < w; gx++) {
+          const i = gy * w + gx;
           if (from[i]) continue;
           if (
             (gx > 0 && from[i - 1]) ||
-            (gx < grid.w - 1 && from[i + 1]) ||
-            (gy > 0 && from[i - grid.w]) ||
-            (gy < grid.h - 1 && from[i + grid.w])
+            (gx < w - 1 && from[i + 1]) ||
+            (gy > 0 && from[i - w]) ||
+            (gy < h - 1 && from[i + w])
           )
             out[i] = 1;
         }
@@ -4203,7 +4234,7 @@ export class LiveLanding {
     const open1 = grow(open);
     const open2 = grow(open1);
     const traced = (mask: Uint8Array): Float32Array[] =>
-      curves(mask, grid.w, grid.h, 2).map((r) => {
+      curves(mask, w, h, 2).map((r) => {
         const out = new Float32Array(r.length * 2);
         const n = r.length;
         r.forEach(([gx, gy], i) => {
@@ -4213,14 +4244,22 @@ export class LiveLanding {
           const tx = qx - px;
           const ty = qy - py;
           const len = Math.hypot(tx, ty) || 1;
-          const push = (wobble(gx * 1.7, gy * 1.7) - 0.5) * 1.6;
-          out[i * 2] = gx - PAD + (ty / len) * push;
-          out[i * 2 + 1] = gy - PAD - (tx / len) * push;
+          // The noise read in the padded grid's tiles, as it was before the grid was grown.
+          const push = (wobble((gx - padX + PAD) * 1.7, (gy - padY + PAD) * 1.7) - 0.5) * 1.6;
+          out[i * 2] = gx - padX + (ty / len) * push;
+          out[i * 2 + 1] = gy - padY - (tx / len) * push;
         });
         return out;
       });
     const rings = traced(open);
-    this.black = { tick: ct, count, rings, steps: [rings, traced(open1), traced(open2)], held };
+    this.black = {
+      tick: ct,
+      count,
+      rings,
+      steps: [rings, traced(open1), traced(open2)],
+      held,
+      atDusk,
+    };
     return held;
   }
 

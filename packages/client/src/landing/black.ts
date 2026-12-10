@@ -21,7 +21,7 @@ import {
   takenAt,
 } from "@idlin/sim";
 import { type Facing, type Family, LEADER, type Pose } from "../lookdev/c-monster.ts";
-import { contours, type Grid, PAD, smooth, tileHash } from "./ground.ts";
+import { COUNTRY_X, COUNTRY_Y, contours, type Grid, PAD, smooth, tileHash } from "./ground.ts";
 import { BLACK } from "./palette.ts";
 import { DEPTH, SHEAR, toScreen, type View } from "./project.ts";
 
@@ -121,6 +121,143 @@ export function heldAt(landing: Landing, front: Front, grid: Grid, tick: number)
     }
   }
   return held;
+}
+
+/**
+ * Ticks the dusk takes to sweep in over the country at the sighting, from SWEEP_REACH out to the
+ * map. The country the widest camera shows lies within about 30 tile widths of the open ground,
+ * so the sweep crosses the frame over three seconds or more.
+ */
+export const SWEEP = 36;
+/**
+ * How far out from the open ground the sweep starts, in tile widths on screen (a tile's depth
+ * on screen is DEPTH of its width); past that the country is dusk from the sighting.
+ */
+export const SWEEP_REACH = 34;
+
+/**
+ * When the live landing draws each tile at dusk, over the map and the country round it:
+ * `padX` and `padY` tiles past the map each way, row by row, `w` by `h`.
+ */
+export interface Dusk {
+  readonly w: number;
+  readonly h: number;
+  readonly padX: number;
+  readonly padY: number;
+  readonly at: Float64Array;
+  /** The tick the sweep passes each tile, by its distance alone, the map's tiles too. */
+  readonly sweep: Float64Array;
+}
+
+/** Steps to a tile's neighbours that come before it in a row-by-row walk, out to two tiles. */
+const BACK: readonly (readonly [number, number])[] = [
+  [-1, 0],
+  [-2, -1],
+  [-1, -1],
+  [0, -1],
+  [1, -1],
+  [2, -1],
+  [-1, -2],
+  [1, -2],
+];
+
+/**
+ * The tick each tile turns to dusk on the live landing. A tile of the map turns at the black's
+ * own tick (`heldAt`'s). A tile of the country past it turns at the later of that and the
+ * sweep's, SIGHTING + SWEEP * (1 - d / SWEEP_REACH), where d is how far the tile is drawn, in
+ * tile widths, from ground the black still leaves open at SIGHTING + SWEEP. So at the sighting
+ * the dusk comes in over the country from the frame's edge and reaches the map over SWEEP ticks,
+ * not in one frame (#892).
+ */
+const dusks = new WeakMap<Front, Dusk>();
+export function duskOf(landing: Landing, front: Front, grid: Grid): Dusk {
+  const known = dusks.get(front);
+  if (known) return known;
+  // The country's bitmap reaches COUNTRY_X past the map's sides along its rows, which run
+  // aslant across the tiles' columns by SHEAR.
+  const padX = COUNTRY_X + Math.ceil(SHEAR * COUNTRY_Y);
+  const padY = COUNTRY_Y;
+  const ex = padX - PAD;
+  const ey = padY - PAD;
+  const w = grid.w + 2 * ex;
+  const h = grid.h + 2 * ey;
+  const times = blackTimes(landing, front);
+  const base = new Float64Array(w * h).fill(SIGHTING);
+  for (let gy = 0; gy < grid.h; gy++)
+    for (let gx = 0; gx < grid.w; gx++) {
+      const i = gy * grid.w + gx;
+      if (!grid.inside[i]) continue;
+      const x = Math.max(0, Math.min(landing.width - 1, gx - PAD));
+      const y = Math.max(0, Math.min(landing.height - 1, gy - PAD));
+      base[(gy + ey) * w + gx + ex] = times[y * landing.width + x] as number;
+    }
+  // How far each tile is drawn from the ground still open when the sweep ends, by a chamfer
+  // pass each way over the steps in BACK, each costed at its length on screen.
+  const d = new Float64Array(w * h);
+  for (let i = 0; i < d.length; i++)
+    d[i] = (base[i] as number) > SIGHTING + SWEEP ? 0 : Number.POSITIVE_INFINITY;
+  const cost = BACK.map(([dx, dy]) => Math.hypot(dx - SHEAR * dy, DEPTH * dy));
+  for (let pass = 0; pass < 2; pass++) {
+    const s = pass === 0 ? 1 : -1;
+    for (let k = 0; k < w * h; k++) {
+      const i = pass === 0 ? k : w * h - 1 - k;
+      const x = i % w;
+      const y = (i - x) / w;
+      let best = d[i] as number;
+      for (let n = 0; n < BACK.length; n++) {
+        const [dx, dy] = BACK[n] as readonly [number, number];
+        const nx = x + s * dx;
+        const ny = y + s * dy;
+        if (nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
+        const via = (d[ny * w + nx] as number) + (cost[n] as number);
+        if (via < best) best = via;
+      }
+      d[i] = best;
+    }
+  }
+  const at = new Float64Array(w * h);
+  const sweep = new Float64Array(w * h);
+  for (let i = 0; i < at.length; i++) {
+    const near = 1 - Math.min(d[i] as number, SWEEP_REACH) / SWEEP_REACH;
+    sweep[i] = SIGHTING + SWEEP * near;
+    // Ground of the map turns when the black takes it, so nothing the sim removes or harms there
+    // stands on ground still drawn by day; the sweep runs over the country past it.
+    const x = i % w;
+    const y = (i - x) / w;
+    const gx = x - ex;
+    const gy = y - ey;
+    if (gx >= 0 && gy >= 0 && gx < grid.w && gy < grid.h && grid.inside[gy * grid.w + gx]) {
+      at[i] = base[i] as number;
+      continue;
+    }
+    at[i] = Math.max(base[i] as number, SIGHTING + Math.ceil(SWEEP * near));
+  }
+  const dusk = { w, h, padX, padY, at, sweep };
+  dusks.set(front, dusk);
+  return dusk;
+}
+
+/** 1 for each tile of `dusk` drawn at dusk at `tick`. */
+export function duskMask(dusk: Dusk, tick: number): Uint8Array {
+  const out = new Uint8Array(dusk.at.length);
+  for (let i = 0; i < out.length; i++) out[i] = (dusk.at[i] as number) <= tick ? 1 : 0;
+  return out;
+}
+
+/** The index in `dusk` of the tile under (x, y), in tiles of the map, or -1 past it. */
+export function duskIndex(dusk: Dusk, x: number, y: number): number {
+  const gx = Math.floor(x) + dusk.padX;
+  const gy = Math.floor(y) + dusk.padY;
+  return gx < 0 || gy < 0 || gx >= dusk.w || gy >= dusk.h ? -1 : gy * dusk.w + gx;
+}
+
+/**
+ * The tick the sweep passes the tile under (x, y), in tiles of the map, map or country alike,
+ * so it runs on without a step across the map's edge; the sighting past the country.
+ */
+export function sweptAt(dusk: Dusk, x: number, y: number): number {
+  const i = duskIndex(dusk, x, y);
+  return i < 0 ? SIGHTING : (dusk.sweep[i] as number);
 }
 
 /** The black's plane at `tick`, painted over a baked ground. */
@@ -258,6 +395,8 @@ export interface Lanes {
   /** The landing's gather depth and the front's march, for how far the black has gathered. */
   readonly depth: number;
   readonly march: number;
+  /** When each tile is drawn at dusk (`duskOf`): a body fades in once the dusk reaches it. */
+  readonly dusk: Dusk;
 }
 
 /**
@@ -308,8 +447,11 @@ export const PACE = 0.3;
  */
 const OUTSIDE_LEAST = 2;
 const OUTSIDE = 8;
-/** Ticks the horde takes to fade in from the sighting. */
-const ARRIVE = 10;
+/**
+ * Ticks a group of the horde takes to come in, a body at a time, from when the dusk's sweep
+ * reaches the near edge of the ground it stands on.
+ */
+export const ARRIVE = 20;
 
 const lanesOf = new WeakMap<Front, Lanes>();
 export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
@@ -418,6 +560,7 @@ export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
     paced: [],
     depth: GATHER[landing.citySize],
     march: front.march,
+    dusk: duskOf(landing, front, grid),
   };
   lanesOf.set(front, lanes);
   return lanes;
@@ -756,7 +899,6 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
   const at = rows[t0 - SIGHTING] as Float32Array;
   const next = rows[t0 + 1 - SIGHTING] as Float32Array;
   const before = t0 > SIGHTING ? (rows[t0 - 1 - SIGHTING] as Float32Array) : lanes.start;
-  const arrive = Math.max(0, Math.min(1, (tau - SIGHTING) / ARRIVE));
   const g = gatherSmoothed(lanes, tau);
   const da = (Math.PI * 2) / LANES;
   const TAU = Math.PI * 2;
@@ -812,8 +954,7 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
     id: number,
     walking: boolean | null,
   ): void => {
-    const shown = Math.min(alpha, arrive);
-    if (shown < FADE_LEAST) return;
+    if (alpha < FADE_LEAST) return;
     // Its angle is its group's, turned by how far along the front it stands at the front's
     // distance there.
     const ab = a + side / Math.max(4, smoothAt(a) + LEAD + back);
@@ -822,6 +963,8 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
     const rr = Math.max(smoothAt(ab) + LEAD + back, fr.r + LEAD);
     const x = cx + Math.cos(ab) * rr;
     const y = cy + Math.sin(ab) * rr;
+    // Its group comes in behind the dusk's sweep (`arrived`).
+    const shown = alpha;
     const moving = walking ?? fr.moving;
     const steps = m.family === "fodder" ? 2 : 4;
     let pose: Pose;
@@ -858,6 +1001,15 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
       sum += (r + out) * (lanes.oblique[j] as number);
     }
     return sum * da;
+  };
+
+  // How far a group at angle `a`, `back` tiles behind the front, has come in behind the dusk's
+  // sweep: 0 until the sweep reaches the group's near edge, 1 ARRIVE ticks later. A group's count
+  // is scaled by it, so its bodies join one at a time, not as a ring of half-faded bodies.
+  const arrived = (a: number, back: number): number => {
+    const r = Math.max(smoothAt(a), frontAt(a).r) + LEAD + Math.max(0, back);
+    const t = sweptAt(lanes.dusk, cx + Math.cos(a) * r, cy + Math.sin(a) * r);
+    return Math.max(0, Math.min(1, (tau - t) / ARRIVE));
   };
 
   // Clumps: shown while the arc to the next slot of their rank holds a clump and its bare edge,
@@ -958,7 +1110,7 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
         (deep / extent(ra[0], ra[1], ROOM_ACROSS, ROOM_UP) + 1),
     );
     const n = Math.min(list.length, Math.ceil(roomF));
-    const count = shown * Math.min(list.length, roomF);
+    const count = shown * arrived(a, CLUMP_DEPTH[0]) * Math.min(list.length, roomF);
     for (let k = 0; k < n; k++) {
       const m = list[k] as Member;
       const side = (m.side * spread) / 2 / sa;
@@ -999,7 +1151,7 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
     if (shown <= 0) continue;
     // Its bodies join one at a time, the leader first.
     const list = packOf(p);
-    const count = shown * list.length;
+    const count = shown * arrived(a, depth - 1.5) * list.length;
     list.forEach((m, k) => {
       const at2 = round(k, m.hash, a);
       place(m, a, at2.side, depth + at2.back, fade(count, k), "pack", p, 100000 + p * 16 + k, null);
@@ -1024,7 +1176,7 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
     // Each walk in is a pack of its own: the next comes in far out as this one goes.
     const walk = Math.floor(phase - walked);
     const list = walkerOf(w);
-    const count = shown * list.length;
+    const count = shown * arrived(a, depth - 1.5) * list.length;
     list.forEach((m, k) => {
       const id = 200000 + (walk & 0xffff) * 256 + w * 16 + k;
       const at2 = round(k, m.hash, a);

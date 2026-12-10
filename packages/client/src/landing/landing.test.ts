@@ -21,11 +21,15 @@ import { DYE_TONES, DYES, INK } from "../citizen/look.ts";
 import { RED } from "../lookdev/beasts.ts";
 import { FACINGS, LEADER } from "../lookdev/c-monster.ts";
 import {
+  ARRIVE,
   bandFront,
   bodiesAt,
   bodyCount,
   clumpOf,
   drawnWidth,
+  duskIndex,
+  duskMask,
+  duskOf,
   facingToward,
   frontOnRay,
   frontTangent,
@@ -38,6 +42,7 @@ import {
   PACE,
   pacedAt,
   packOf,
+  SWEEP,
 } from "./black.ts";
 import { CITY_PARTS, cityDust, cityParts, citySky, DECK_Z } from "./city.ts";
 import { coloursOf, type Drawing, packDrawings } from "./draw.ts";
@@ -663,6 +668,100 @@ describe("the landing set", () => {
     }
   });
 
+  it("sweeps the dusk in over the country at the sighting, not in one frame", () => {
+    for (const { input, landing } of LANDINGS) {
+      const what = `${input.biome} ${input.size}`;
+      const grid = gridOf(landing);
+      const front = frontOf(landing);
+      const dusk = duskOf(landing, front, grid);
+      const plan = (mask: Uint8Array): Uint8Array => {
+        const out = new Uint8Array(grid.w * grid.h);
+        for (let gy = 0; gy < grid.h; gy++)
+          for (let gx = 0; gx < grid.w; gx++)
+            out[gy * grid.w + gx] = mask[duskIndex(dusk, gx - PAD, gy - PAD)] as number;
+        return out;
+      };
+      expect(duskMask(dusk, SIGHTING - 1).every((d) => d === 0)).toBe(true);
+      // At the sighting the black holds the land past the edge, but the country is still drawn
+      // by day next to the open ground. Over the sweep, every tile of the map the black holds
+      // is at dusk, since the sim acts on it from the tick it is taken.
+      const first = plan(duskMask(dusk, SIGHTING));
+      let edge = 0;
+      for (let tick = SIGHTING; tick <= SIGHTING + SWEEP; tick++) {
+        const held = heldAt(landing, front, grid, tick);
+        const now = plan(duskMask(dusk, tick));
+        for (let g = 0; g < held.length; g++)
+          if (grid.inside[g] === 1 && held[g] === 1 && now[g] !== 1)
+            expect.fail(`${what}: map tile ${g} held but drawn by day at ${tick}`);
+        if (tick !== SIGHTING) continue;
+        for (let gy = 1; gy < grid.h - 1; gy++)
+          for (let gx = 1; gx < grid.w - 1; gx++) {
+            const g = gy * grid.w + gx;
+            if (held[g] !== 1 || grid.inside[g] === 1) continue;
+            if (held[g - 1] && held[g + 1] && held[g - grid.w] && held[g + grid.w]) continue;
+            edge++;
+            if (first[g] === 1) expect.fail(`${what}: (${gx}, ${gy}) at dusk at the sighting`);
+          }
+      }
+      expect(edge, what).toBeGreaterThan(0);
+      // Over the sweep, no tick turns more than a tenth of what the sweep turns, past the tiles
+      // the sweep starts from.
+      let was = duskMask(dusk, SIGHTING);
+      let turned = 0;
+      const steps: number[] = [];
+      for (let tick = SIGHTING + 1; tick <= SIGHTING + SWEEP; tick++) {
+        const now = duskMask(dusk, tick);
+        let n = 0;
+        for (let i = 0; i < now.length; i++) {
+          if ((now[i] as number) < (was[i] as number))
+            expect.fail(`${what}: dusk lifts at ${tick}`);
+          if (now[i] !== was[i]) n++;
+        }
+        steps.push(n);
+        turned += n;
+        was = now;
+      }
+      expect(turned, what).toBeGreaterThan(0);
+      expect(Math.max(...steps), what).toBeLessThanOrEqual(turned / 10);
+      // Once the sweep is over the dusk is the black, tile for tile.
+      for (const tick of [SIGHTING + SWEEP, MARCH, MARCH + 300]) {
+        const a = plan(duskMask(dusk, tick));
+        const b = heldAt(landing, front, grid, tick);
+        expect(
+          a.every((d, i) => d === b[i]),
+          `${what} at ${tick}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("brings the horde in behind the sweep a body of a group at a time, only on dusk ground", () => {
+    for (const { landing } of LANDINGS.slice(0, 3)) {
+      const grid = gridOf(landing);
+      const lanes = hordeLanes(landing, frontOf(landing), grid);
+      const mask = (tau: number): Uint8Array => duskMask(lanes.dusk, Math.floor(tau));
+      const wrong: string[] = [];
+      let late = 0;
+      for (let tau = SIGHTING; tau <= SIGHTING + SWEEP + ARRIVE + 10; tau += 0.5) {
+        const bodies = horde(lanes, tau, 10);
+        const at = mask(tau);
+        const fading = new Map<string, number>();
+        for (const b of bodies) {
+          const i = duskIndex(lanes.dusk, b.x, b.y);
+          if (tau < SIGHTING + SWEEP && i >= 0 && at[i] !== 1)
+            wrong.push(`${b.kind} at (${b.x.toFixed(1)}, ${b.y.toFixed(1)}) at ${tau}`);
+          const key = `${b.kind} ${b.group}`;
+          if ((b.alpha ?? 1) < 0.999) fading.set(key, (fading.get(key) ?? 0) + 1);
+        }
+        // Arriving, a group gains whole bodies: never two of it part faded at once (#937).
+        for (const [key, n] of fading) if (n > 1) wrong.push(`${key} has ${n} fading at ${tau}`);
+        if (tau === SIGHTING + SWEEP + ARRIVE + 10) late = bodies.length;
+      }
+      expect(wrong.slice(0, 5)).toEqual([]);
+      expect(late, landing.seed.toString()).toBeGreaterThan(0);
+    }
+  });
+
   it("walks the horde's front in with the black, never jumping or backing out", () => {
     for (const { landing } of LANDINGS.slice(0, 3)) {
       const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
@@ -851,9 +950,10 @@ describe("the landing set", () => {
     for (let j = 0; j < LANES; j++) out.add(Math.round((lanes.start[j] as number) * 4));
     // Not one distance for all: the lanes' starts spread over many quarter tiles.
     expect(out.size).toBeGreaterThan(40);
-    // Within two seconds bodies are in, half there or more, in every quarter round the city.
+    // A second after the dusk's sweep, bodies are in, half there or more, in every quarter
+    // round the city.
     const quarters = new Set<number>();
-    for (const b of horde(lanes, SIGHTING + 20))
+    for (const b of horde(lanes, SIGHTING + SWEEP + ARRIVE / 2))
       if ((b.alpha ?? 1) >= 0.5)
         quarters.add(
           Math.floor(((Math.atan2(b.y - lanes.cy, b.x - lanes.cx) + Math.PI) / Math.PI) * 2) % 4,
@@ -1040,10 +1140,9 @@ describe("the landing set", () => {
           groups.set(key, [...(groups.get(key) ?? []), b]);
         }
         for (const [key, list] of groups) {
-          // One body part faded at a time (the sighting's own fade in aside).
+          // One body part faded at a time.
           const fading = list.filter((b) => (b.alpha ?? 1) < 0.999).length;
-          if (tick > SIGHTING + 20 && fading > 1)
-            wrong.push(`${key} has ${fading} fading at ${tick}`);
+          if (fading > 1) wrong.push(`${key} has ${fading} fading at ${tick}`);
           if (!key.startsWith("pack")) continue;
           const hounds = list.filter((b) => b.family === "hunter" && b.build !== LEADER);
           if (hounds.length < 2) continue;

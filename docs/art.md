@@ -327,7 +327,16 @@ as the held. On held land the trees' ink line goes to `#253129`, near
 the dusk woods, so a forest there is a quiet mass. At the front the land
 steps down in two flat, hard bands
 about a tile wide, a third and two thirds of the way to dusk, with no line
-or glow. The lookdev scenes keep an opaque black of `#1c1626`. The
+or glow. At the sighting the dusk doesn't fall on the held land all at
+once. Ground of the map goes to dusk on the tick the black takes it, the
+rim at the sighting. The country past the map is swept: the dusk comes in
+from 34 tile widths out (as drawn) toward the open ground over 3.6
+seconds, steps and all, and the country is drawn by day until the sweep
+reaches it (`duskOf` in `landing/black.ts`).
+The country the widest camera shows lies within about 30 tile widths of
+the open ground, so in frame the sweep starts at the frame's edge. The
+colour past the country's bitmap goes to dusk over the sweep's first
+quarter. From there on the dusk is the black's own front. The lookdev scenes keep an opaque black of `#1c1626`. The
 drawings in `lookdev/c-monster.ts` are made in a violet ramp, and baking
 maps it to the hides above, so the monster sheet shows what the live
 landing does ([decision 0076](decisions/0076-dusk-land-and-dark-horde.md)).
@@ -427,7 +436,10 @@ pack first, with only one body at a time part faded, and a body under
 an eighth there is not drawn. At the sighting the
 front walks in from two to eight tiles past the land's edge, so the
 horde comes in on every side as an uneven front, and the camera has
-already widened to the whole landing to show it.
+already widened to the whole landing to show it. Each group comes in
+behind the dusk's sweep, gaining a body at a time over two seconds from
+when the sweep reaches its near edge, so the horde arrives as bodies
+joining their groups, never as a ring of half-faded ones.
 
 | Phase                | What the plate shows                                                                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
