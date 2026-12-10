@@ -73,7 +73,7 @@ import { siteLandingSteps } from "../lookdev/sitemap.ts";
 import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
-import { type Body as HordeBody, heldAt, hordeBand, hordeLanes } from "./black.ts";
+import { type Body as HordeBody, heldAt, horde, hordeLanes } from "./black.ts";
 import { type Aim, fit, follow, type Keep, viewOf } from "./camera.ts";
 import {
   BELLY_Z,
@@ -117,17 +117,20 @@ import {
   tileHash,
 } from "./ground.ts";
 import { placeNumber } from "./numbers.ts";
+import { castOf, castQuad, DUSK, duskBy, dusked, SHADOW, SHADOW_ALPHA } from "./palette.ts";
 import {
-  castOf,
-  castQuad,
-  HAZE,
-  HAZE_ALPHA,
-  HAZE_EDGE,
-  HAZE_TINT,
-  SHADOW,
-  SHADOW_ALPHA,
-} from "./palette.ts";
-import { type PlaceKind, placeDrawing, placeShadow, SIM_PLACES } from "./places.ts";
+  BARK,
+  LEAF,
+  LEAF_DRY,
+  PINE,
+  type PlaceKind,
+  placeDrawing,
+  placeShadow,
+  REED,
+  ROCK,
+  ROCK_GREY,
+  SIM_PLACES,
+} from "./places.ts";
 import {
   type Box,
   type Deck,
@@ -239,9 +242,10 @@ const BLACK_BAND = 2;
 const SIGHTED = 120;
 
 type Rgb = readonly [number, number, number, number];
-const HAZE_RGBA: Rgb = rgba(HAZE, HAZE_ALPHA);
-const HAZE_TINT_RGBA: Rgb = rgba(HAZE_TINT);
-const HAZE_EDGE_RGBA: Rgb = rgba(HAZE_EDGE);
+/** The held land's two steps at its edge, a third and two thirds of the way to dusk (#897). */
+const DUSK_STEPS = [duskBy(1 / 3), duskBy(2 / 3), DUSK] as const;
+/** The most horde drawings in a frame, a swarm counting as one (#897). */
+export const HORDE_DRAWINGS = 400;
 const SHADOW_RGBA: Rgb = rgba(SHADOW, SHADOW_ALPHA);
 const INK_RGBA: Rgb = rgba(INK);
 const ROPE_RGBA: Rgb = rgba("#5e4a37");
@@ -503,8 +507,17 @@ export class LiveLanding {
   /** Those aboard taking their turn in the deck's column, four at a time, and since when. */
   private deckTurn = new Set<number>();
   private deckTurnAt = 0;
-  private black: { tick: number; count: number; rings: Float32Array[]; held: Uint8Array } | null =
-    null;
+  /**
+   * The black at a cycle tick: the open ground's edge as rings in tiles, and the same edge grown
+   * by one tile and by two (`steps`), for the held land's steps.
+   */
+  private black: {
+    tick: number;
+    count: number;
+    rings: Float32Array[];
+    steps: [Float32Array[], Float32Array[], Float32Array[]];
+    held: Uint8Array;
+  } | null = null;
   /** This tick's events by actor id. */
   private struck = new Set<number>();
   private strikes = new Map<number, number>();
@@ -2590,7 +2603,9 @@ export class LiveLanding {
     const cycle = world.cycle;
     if (!cycle) return;
     const ct = world.tick - cycle.start;
-    p.begin(stand.plan.wash.outside);
+    // Past the country's bitmap is the ground's outside colour, held from the sighting: at dusk.
+    const outside = stand.plan.wash.outside;
+    p.begin(ct >= SIGHTING ? dusked(outside) : outside);
 
     // The country past the map's edge, then the ground over it, each one quad at the camera's
     // scale.
@@ -2604,45 +2619,56 @@ export class LiveLanding {
     if (this.black) {
       // The rings are the open ground's; filled even-odd with the frame round them, the black is
       // everything else, the country past the map's edge with it.
+      // The held land is the same ground at dusk, with nothing laid over it: the country and
+      // the ground drawn again through a colour matrix, in three steps from the front in, each
+      // a tile wide but the last (art.md, section 3).
       const frame = new Float32Array([-8, -8, W + 8, -8, W + 8, H + 8, -8, H + 8]);
-      const screen = this.black.rings.map((ring) => {
+      const toFrame = (ring: Float32Array): Float32Array => {
         const out = new Float32Array(ring.length);
         for (let i = 0; i < ring.length; i += 2) {
           out[i] = v.ox + ((ring[i] as number) - SHEAR * (ring[i + 1] as number)) * v.tile;
           out[i + 1] = v.oy + DEPTH * (ring[i + 1] as number) * v.tile;
         }
         return out;
-      });
-      p.rings([frame, ...screen], HAZE_TINT_RGBA, true);
-      p.rings([frame, ...screen], HAZE_RGBA);
-      // A light line along the front, where the haze meets the lit ground.
-      for (const ring of screen)
-        for (let i = 0; i < ring.length; i += 2) {
-          const j = (i + 2) % ring.length;
-          const x0 = ring[i] as number;
-          const y0 = ring[i + 1] as number;
-          const x1 = ring[j] as number;
-          const y1 = ring[j + 1] as number;
-          if (Math.max(x0, x1) < -4 || Math.min(x0, x1) > W + 4) continue;
-          if (Math.max(y0, y1) < -4 || Math.min(y0, y1) > H + 4) continue;
-          line(p, x0, y0, x1, y1, 2.5, HAZE_EDGE_RGBA);
-        }
+      };
+      const layers = [
+        {
+          img: stand.country,
+          x: v.ox - stand.countryAt.ox * ck,
+          y: v.oy - stand.countryAt.oy * ck,
+          s: ck,
+        },
+        { img: stand.ground, x: v.ox - stand.bakedAt.ox * k, y: v.oy - stand.bakedAt.oy * k, s: k },
+      ];
+      // All the held land at dusk first, then each step as the band between the open ground and
+      // the open ground grown, the outer step first, so the frame is drawn over once and the
+      // steps only round the open ground.
+      const [open, one, two] = this.black.steps.map((rings) => rings.map(toFrame)) as [
+        Float32Array[],
+        Float32Array[],
+        Float32Array[],
+      ];
+      p.groundIn([frame, ...open], layers, DUSK_STEPS[2]);
+      p.groundIn([...open, ...two], layers, DUSK_STEPS[1]);
+      p.groundIn([...open, ...one], layers, DUSK_STEPS[0]);
     }
-    // The horde: a band behind the front, walking in with it (black.ts, `hordeBand`).
-    const horde: readonly HordeBody[] = held
-      ? hordeBand(hordeLanes(stand.landing, frontOf(stand.landing), stand.plan.grid), ct + f)
+    // The horde: its bodies on the held land (black.ts, `horde`), at most HORDE_DRAWINGS.
+    const hordeBodies: readonly HordeBody[] = held
+      ? horde(hordeLanes(stand.landing, frontOf(stand.landing), stand.plan.grid), ct + f, v.tile)
       : [];
 
     // Trees and rocks stand on the ground, thinned as the camera widens.
     const keepShare = Math.max(0.3, Math.min(1, (v.tile - 8) / 18));
-    const scenery: { s: Standing; sx: number; sy: number }[] = [];
+    // On held land they stand at dusk, in two tones.
+    const scenery: { s: Standing; sx: number; sy: number; dusk: boolean }[] = [];
     for (const s of stand.scenery) {
       if (s.hash > keepShare) continue;
-      if (held && held[(Math.floor(s.y) + PAD) * stand.plan.grid.w + Math.floor(s.x) + PAD] === 1)
-        continue;
+      const dusk =
+        held !== null &&
+        held[(Math.floor(s.y) + PAD) * stand.plan.grid.w + Math.floor(s.x) + PAD] === 1;
       const [sx, sy] = toScreen(v, s.x, s.y);
       if (sx < -80 || sx > W + 80 || sy < -20 || sy > H + 160) continue;
-      scenery.push({ s, sx, sy });
+      scenery.push({ s, sx, sy, dusk });
     }
     const places: { kind: PlaceKind; build: number; sx: number; sy: number }[] = [];
     const opened = new Set(world.plate?.opened ?? []);
@@ -2702,17 +2728,18 @@ export class LiveLanding {
       p.shadow(m.s.r, castQuad(m.s.r.w, m.s.r.h, m.s.ax, m.s.ay, m.sx, m.sy));
     p.shadowsEnd();
 
-    // The country's trees, thinner and a value darker, until the black takes the country at
-    // the sighting; then the map's trees and rocks.
-    if (!held)
-      for (const s of stand.countryTrees) {
-        const [sx, sy] = toScreen(v, s.x, s.y);
-        if (sx < -60 || sx > W + 60 || sy < -10 || sy > H + 120) continue;
-        const sp = frames.drawing(darkDrawing(placeDrawing(s.kind, s.build, PX)));
-        p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
-      }
-    for (const { s, sx, sy } of scenery) {
-      const sp = frames.drawing(placeDrawing(s.kind, s.build, PX));
+    // The country's trees, thinner and a value darker, at dusk once the black holds the country
+    // from the sighting; then the map's trees and rocks.
+    for (const s of stand.countryTrees) {
+      const [sx, sy] = toScreen(v, s.x, s.y);
+      if (sx < -60 || sx > W + 60 || sy < -10 || sy > H + 120) continue;
+      const dark = darkDrawing(placeDrawing(s.kind, s.build, PX));
+      const sp = frames.drawing(held ? duskDrawing(dark) : dark);
+      p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
+    }
+    for (const { s, sx, sy, dusk } of scenery) {
+      const d = placeDrawing(s.kind, s.build, PX);
+      const sp = frames.drawing(dusk ? duskDrawing(d) : d);
       p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
     }
 
@@ -2773,10 +2800,22 @@ export class LiveLanding {
         citizen: false,
         draw: () => p.sprite(sp.r, sx - sp.ax, sy - sp.ay),
       });
-    for (const b of horde) {
+    let hordeDrawn = 0;
+    for (const b of hordeBodies) {
       const [sx, sy] = toScreen(v, b.x, b.y);
       if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 80) continue;
-      const sp = frames.monster(b.family, b.pose, b.facing, PX, "horde");
+      // The groups come clumps first, then packs, then walkers: past the cap, the furthest go.
+      if (hordeDrawn >= HORDE_DRAWINGS) break;
+      hordeDrawn++;
+      const sp =
+        b.swarm === undefined
+          ? frames.monster(b.family, b.pose, b.facing, PX, "horde", b.build ?? 0)
+          : frames.swarm(
+              b.swarm,
+              b.facing,
+              b.pose.startsWith("walk") ? ((Number(b.pose.slice(4)) % 2) as 0 | 1) : null,
+              PX,
+            );
       const a = b.alpha ?? 1;
       items.push({
         key: sy,
@@ -3122,25 +3161,46 @@ export class LiveLanding {
     }
     const wobble = noise(stand.landing.seed ^ 0xb1ac, 2.5);
     // The open ground's edge, as curves: the black is the frame less these (see `drawFrame`).
+    // Grown by a tile and by two, the same edge bounds the held land's steps.
     const open = new Uint8Array(held.length);
     for (let i = 0; i < held.length; i++) open[i] = held[i] === 1 ? 0 : 1;
-    const rings = curves(open, grid.w, grid.h, 2).map((r) => {
-      const out = new Float32Array(r.length * 2);
-      const n = r.length;
-      r.forEach(([gx, gy], i) => {
-        // The edge broken up: each point pushed along its normal by a noise over the plane.
-        const [px, py] = r[(i + n - 1) % n] as [number, number];
-        const [qx, qy] = r[(i + 1) % n] as [number, number];
-        const tx = qx - px;
-        const ty = qy - py;
-        const len = Math.hypot(tx, ty) || 1;
-        const push = (wobble(gx * 1.7, gy * 1.7) - 0.5) * 1.6;
-        out[i * 2] = gx - PAD + (ty / len) * push;
-        out[i * 2 + 1] = gy - PAD - (tx / len) * push;
-      });
+    const grow = (from: Uint8Array): Uint8Array => {
+      const out = from.slice();
+      for (let gy = 0; gy < grid.h; gy++)
+        for (let gx = 0; gx < grid.w; gx++) {
+          const i = gy * grid.w + gx;
+          if (from[i]) continue;
+          if (
+            (gx > 0 && from[i - 1]) ||
+            (gx < grid.w - 1 && from[i + 1]) ||
+            (gy > 0 && from[i - grid.w]) ||
+            (gy < grid.h - 1 && from[i + grid.w])
+          )
+            out[i] = 1;
+        }
       return out;
-    });
-    this.black = { tick: ct, count, rings, held };
+    };
+    const open1 = grow(open);
+    const open2 = grow(open1);
+    const traced = (mask: Uint8Array): Float32Array[] =>
+      curves(mask, grid.w, grid.h, 2).map((r) => {
+        const out = new Float32Array(r.length * 2);
+        const n = r.length;
+        r.forEach(([gx, gy], i) => {
+          // The edge broken up: each point pushed along its normal by a noise over the plane.
+          const [px, py] = r[(i + n - 1) % n] as [number, number];
+          const [qx, qy] = r[(i + 1) % n] as [number, number];
+          const tx = qx - px;
+          const ty = qy - py;
+          const len = Math.hypot(tx, ty) || 1;
+          const push = (wobble(gx * 1.7, gy * 1.7) - 0.5) * 1.6;
+          out[i * 2] = gx - PAD + (ty / len) * push;
+          out[i * 2 + 1] = gy - PAD - (tx / len) * push;
+        });
+        return out;
+      });
+    const rings = traced(open);
+    this.black = { tick: ct, count, rings, steps: [rings, traced(open1), traced(open2)], held };
     return held;
   }
 
@@ -3302,6 +3362,40 @@ function darkDrawing(d: Drawing): Drawing {
     ops: d.ops.map((op) => ({ ...op, c: tone(op.c) })),
   };
   darkened.set(d.key, out);
+  return out;
+}
+
+/** Each standing tone's lit tone, folded into its base on held land: two tones at dusk. */
+const LIT_TO_BASE = new Map<string, string>(
+  [LEAF, LEAF_DRY, PINE, BARK, ROCK, ROCK_GREY, REED].flatMap((t) => [
+    [t[2], t[1]],
+    [darken(t[2]), darken(t[1])],
+  ]),
+);
+
+/**
+ * The ink line of a standing thing at dusk: near the dusk woods, so a forest on held land is a
+ * quiet mass and not a tangle of dark outlines (#897's look pass).
+ */
+const DUSK_LINE = "#253129";
+const DUSK_LINES = new Set([INK, darken(INK)]);
+
+/** A drawing at dusk, for held land: the dusk matrix over its colours, its lit tone folded. */
+const duskened = new Map<string, Drawing>();
+function duskDrawing(d: Drawing): Drawing {
+  const hit = duskened.get(d.key);
+  if (hit) return hit;
+  const tone = (c: string): string => {
+    const hex = c.slice(0, 7);
+    if (DUSK_LINES.has(hex)) return DUSK_LINE + c.slice(7);
+    return dusked(LIT_TO_BASE.get(hex) ?? hex) + c.slice(7);
+  };
+  const out: Drawing = {
+    ...d,
+    key: `${d.key}/dusk`,
+    ops: d.ops.map((op) => ({ ...op, c: tone(op.c) })),
+  };
+  duskened.set(d.key, out);
   return out;
 }
 

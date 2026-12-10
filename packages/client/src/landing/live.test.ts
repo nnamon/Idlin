@@ -7,6 +7,7 @@ import { CLOSE, fit, follow, LEAST_TILE, MARGIN, STEP, viewOf } from "./camera.t
 import { FAR_SEATS, Footholds, SEATS } from "./footholds.ts";
 import { blowNumber, restDrawing, swarmEdge } from "./live.ts";
 import { inked } from "./page.ts";
+import { HIDES, HORDE_EYES, HORDE_HIDES, HORDE_OUTLINE } from "./palette.ts";
 import {
   type Box,
   crosses,
@@ -1072,19 +1073,48 @@ describe("monsters at rest", () => {
 });
 
 describe("the horde's ink", () => {
-  it("draws monsters and the horde in the violet hide: no red or wood in the horde, paper eyes, no shadow", () => {
-    expect(inked(OUTLINE, 1, "outline", "awake")).toEqual({ rgb: OUTLINE, alpha: 1 });
-    expect(inked(HIDE.base, 1, "hide", "awake")).toEqual({ rgb: HIDE.base, alpha: 1 });
-    expect(inked(RED, 1, "red", "awake")).toEqual({ rgb: RED, alpha: 1 });
-    // The horde's hide is a step lighter, tone for tone.
-    expect(inked(HIDE.darkest, 1, "hide", "horde")?.rgb).toBe(HIDE.shade);
-    expect(inked(HIDE.base, 1, "hide", "horde")?.rgb).toBe(HIDE.light);
+  const num = (hex: string): number => Number.parseInt(hex.slice(1), 16);
+  it("draws packs at rest in their family's hide, with their red eyes, and no violet", () => {
+    for (const family of ["fodder", "hunter", "brute"] as const) {
+      expect(inked(HIDE.base, 1, "hide", "awake", family)).toEqual({
+        rgb: num(HIDES[family][2]),
+        alpha: 1,
+      });
+      expect(inked(HIDE.darkest, 1, "hide", "awake", family)?.rgb).toBe(num(HIDES[family][0]));
+      expect(inked(RED, 1, "red", "awake", family)).toEqual({ rgb: RED, alpha: 1 });
+      expect(inked(EYE, 1, "eye", "awake", family)?.rgb).toBe(EYE);
+      expect(inked(OUTLINE, 1, "outline", "awake", family)?.rgb).toBe(num(HORDE_OUTLINE));
+      // Nothing of the sheet's violet is left.
+      for (const tone of Object.values(HIDE))
+        expect(inked(tone, 1, "hide", "awake", family)?.rgb).not.toBe(tone);
+    }
     expect(inked(HIDE.base, 0.4, "shadow", "awake")).toBeNull();
-    for (const c of [EYE, RED, TOOTH]) expect(inked(c, 1, "eye", "horde")?.rgb).toBe(0xefe3c6);
-    const hide: number[] = Object.values(HIDE);
-    for (const wood of Object.values(CLUB))
-      expect(hide).toContain((inked(wood, 1, "club", "horde") as { rgb: number }).rgb);
-    expect(inked(SAIL, 1, "sail", "horde")?.rgb).toBe(SAIL);
+  });
+
+  it("draws the horde near-black in its family's tint, red-orange eyes, no paper or wood", () => {
+    for (const family of ["fodder", "hunter", "brute"] as const) {
+      const hide = HORDE_HIDES[family].map(num);
+      expect(inked(HIDE.base, 1, "hide", "horde", family)?.rgb).toBe(hide[2]);
+      if (family === "fodder") {
+        // A spider's one big eye: its pale rim goes to the hide, so only the middle is lit, and
+        // that a step below the others' orange.
+        expect(inked(EYE, 1, "eye", "horde", family)?.rgb).toBe(hide[4]);
+        const red = inked(RED, 1, "red", "horde", family)?.rgb as number;
+        expect(red >> 16).toBeGreaterThan(0xc0);
+        expect(red >> 16).toBeLessThan(num(HORDE_EYES[1]) >> 16);
+      } else {
+        expect(inked(EYE, 1, "eye", "horde", family)?.rgb).toBe(num(HORDE_EYES[0]));
+        expect(inked(RED, 1, "red", "horde", family)?.rgb).toBe(num(HORDE_EYES[1]));
+      }
+      expect(inked(TOOTH, 1, "tooth", "horde", family)?.rgb).not.toBe(TOOTH);
+      for (const wood of Object.values(CLUB))
+        expect(hide).toContain((inked(wood, 1, "club", "horde", family) as { rgb: number }).rgb);
+    }
+    // The three families differ in tint.
+    expect(
+      new Set(["fodder", "hunter", "brute"].map((f) => HORDE_HIDES[f as "fodder"][2])).size,
+    ).toBe(3);
+    expect(inked(SAIL, 1, "sail", "horde", "elite")?.rgb).toBe(SAIL);
     expect(inked(OUTLINE, 0.4, "shadow", "horde")).toBeNull();
   });
 });

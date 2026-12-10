@@ -138,6 +138,17 @@ export class Group {
 /** Colours as premultiplied RGBA, 0 to 1. */
 export type Rgba = readonly [number, number, number, number];
 
+/** A colour matrix: three rows, for r, g and b, of r, g, b and a constant, on 0 to 1. */
+export type Matrix = readonly (readonly number[])[];
+
+/** A ground bitmap with its top left at (x, y), drawn `s` times its size. */
+export interface Layer {
+  readonly img: HTMLCanvasElement;
+  readonly x: number;
+  readonly y: number;
+  readonly s: number;
+}
+
 /** A hex colour (#rrggbb) at an opacity, premultiplied. */
 export function rgba(hex: string, a = 1): Rgba {
   const n = Number.parseInt(hex.slice(1, 7), 16);
@@ -166,6 +177,11 @@ export interface Painter {
    * `multiply`, what is under them multiplied by `c`'s colour.
    */
   rings(rings: readonly Float32Array[], c: Rgba, multiply?: boolean): void;
+  /**
+   * Ground bitmaps drawn as `ground` draws them, in order, but only inside the rings (even-odd)
+   * and with each pixel's colour put through `m`.
+   */
+  groundIn(rings: readonly Float32Array[], layers: readonly Layer[], m: Matrix): void;
   /**
    * Starts the frame's layer of cast shadows, in `c`. Until `shadowsEnd`, a pixel takes the
    * shadow once however many shapes cover it, so the layer is one flat shape.
@@ -208,6 +224,11 @@ precision highp float;
 in vec2 v_uv;
 in vec4 v_col;
 uniform sampler2D u_tex;
+// A colour matrix for the ground (groundIn): rows r, g, b of r, g, b and a constant.
+uniform int u_tint;
+uniform vec4 u_mr;
+uniform vec4 u_mg;
+uniform vec4 u_mb;
 out vec4 o;
 void main() {
   vec4 t = texture(u_tex, v_uv);
@@ -217,6 +238,10 @@ void main() {
     o = vec4(v_col.rgb, -v_col.a);
   } else {
     o = t * v_col;
+    if (u_tint == 1 && o.a > 0.0) {
+      vec4 c = vec4(o.rgb / o.a, 1.0);
+      o = vec4(clamp(vec3(dot(u_mr, c), dot(u_mg, c), dot(u_mb, c)), 0.0, 1.0) * o.a, o.a);
+    }
   }
 }`;
 
@@ -242,6 +267,8 @@ export class GlPainter implements Painter {
   private readonly pixel = new Uint8Array(4);
   /** A page with only the white block, for solids drawn before any sprite. */
   private blank: Page | null = null;
+  /** Where the colour matrix's switch and rows are. */
+  private readonly tint: (WebGLUniformLocation | null)[];
 
   constructor(canvas: HTMLCanvasElement) {
     const gl = canvas.getContext("webgl2", {
@@ -281,6 +308,13 @@ export class GlPainter implements Painter {
     gl.useProgram(program);
     gl.uniform2f(gl.getUniformLocation(program, "u_size"), this.w, this.h);
     gl.uniform1i(gl.getUniformLocation(program, "u_tex"), 0);
+    this.tint = [
+      gl.getUniformLocation(program, "u_tint"),
+      gl.getUniformLocation(program, "u_mr"),
+      gl.getUniformLocation(program, "u_mg"),
+      gl.getUniformLocation(program, "u_mb"),
+    ];
+    gl.uniform1i(this.tint[0] ?? null, 0);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     const vao = gl.createVertexArray();
     const vbo = gl.createBuffer();
@@ -468,6 +502,23 @@ export class GlPainter implements Painter {
     if (!this.boundPage) return;
     this.flush();
     const gl = this.gl;
+    const [x0, y0, x1, y1] = this.stencil(rings, u);
+    gl.colorMask(true, true, true, true);
+    gl.stencilFunc(gl.EQUAL, 1, 1);
+    gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
+    if (multiply) gl.blendFunc(gl.DST_COLOR, gl.ZERO);
+    this.quadUv([x0, y0, x1, y0, x1, y1, x0, y1], u, u, u, u, c);
+    this.flush();
+    if (multiply) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.disable(gl.STENCIL_TEST);
+  }
+
+  /**
+   * Fills the stencil with the rings even-odd and leaves the stencil test on with colour
+   * writes off. Returns the rings' bounding box.
+   */
+  private stencil(rings: readonly Float32Array[], u: number): [number, number, number, number] {
+    const gl = this.gl;
     // Each ring as a fan from its first point, inverting the stencil: what is covered an odd
     // number of times is inside.
     gl.enable(gl.STENCIL_TEST);
@@ -507,14 +558,48 @@ export class GlPainter implements Painter {
       gl.bufferData(gl.ARRAY_BUFFER, tri, gl.STREAM_DRAW);
       gl.drawArrays(gl.TRIANGLES, 0, i / STRIDE);
     }
+    return [x0, y0, x1, y1];
+  }
+
+  groundIn(rings: readonly Float32Array[], layers: readonly Layer[], m: Matrix): void {
+    if (rings.length === 0) return;
+    const u = this.solid();
+    if (!this.boundPage) return;
+    this.flush();
+    const gl = this.gl;
+    // Only the rings' box is drawn: a band round the open ground is drawn over its own box, not
+    // the whole frame, which matters where the GPU is the CPU.
+    const [x0, y0, x1, y1] = this.stencil(rings, u);
+    const sx = Math.max(0, Math.floor(x0));
+    const sy = Math.max(0, Math.floor(y0));
+    const sw = Math.min(this.w, Math.ceil(x1)) - sx;
+    const sh = Math.min(this.h, Math.ceil(y1)) - sy;
+    if (sw <= 0 || sh <= 0) {
+      gl.colorMask(true, true, true, true);
+      gl.disable(gl.STENCIL_TEST);
+      gl.clear(gl.STENCIL_BUFFER_BIT);
+      return;
+    }
+    gl.enable(gl.SCISSOR_TEST);
+    gl.scissor(sx, this.h - sy - sh, sw, sh);
     gl.colorMask(true, true, true, true);
     gl.stencilFunc(gl.EQUAL, 1, 1);
-    gl.stencilOp(gl.ZERO, gl.ZERO, gl.ZERO);
-    if (multiply) gl.blendFunc(gl.DST_COLOR, gl.ZERO);
-    this.quadUv([x0, y0, x1, y0, x1, y1, x0, y1], u, u, u, u, c);
-    this.flush();
-    if (multiply) gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
+    const [on, r, g, b] = this.tint;
+    gl.uniform1i(on as WebGLUniformLocation, 1);
+    gl.uniform4fv(r as WebGLUniformLocation, m[0] as number[]);
+    gl.uniform4fv(g as WebGLUniformLocation, m[1] as number[]);
+    gl.uniform4fv(b as WebGLUniformLocation, m[2] as number[]);
+    for (const { img, x, y, s } of layers) {
+      gl.bindTexture(gl.TEXTURE_2D, this.groundTexture(img));
+      this.push(x, y, x + img.width * s, y + img.height * s, 0, 0, 1, 1, WHITE_RGBA);
+      this.flush();
+    }
+    this.boundPage = null;
+    gl.uniform1i(on as WebGLUniformLocation, 0);
+    gl.disable(gl.SCISSOR_TEST);
     gl.disable(gl.STENCIL_TEST);
+    gl.clear(gl.STENCIL_BUFFER_BIT);
   }
 
   private shade: Rgba = [0, 0, 0, -1];
@@ -710,6 +795,39 @@ export class FlatPainter implements Painter {
     g.globalCompositeOperation = "source-over";
   }
 
+  /** Ground bitmaps put through a matrix, made once each: Canvas 2D has no colour matrix. */
+  private readonly tinted = new Map<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
+
+  groundIn(rings: readonly Float32Array[], layers: readonly Layer[], m: Matrix): void {
+    if (rings.length === 0) return;
+    const key = m.map((row) => row.join(",")).join(";");
+    const g = this.g;
+    g.save();
+    g.beginPath();
+    for (const ring of rings) {
+      for (let i = 0; i < ring.length; i += 2) {
+        if (i === 0) g.moveTo(ring[i] as number, ring[i + 1] as number);
+        else g.lineTo(ring[i] as number, ring[i + 1] as number);
+      }
+      g.closePath();
+    }
+    g.clip("evenodd");
+    for (const { img, x, y, s } of layers) {
+      let byM = this.tinted.get(img);
+      if (!byM) {
+        byM = new Map();
+        this.tinted.set(img, byM);
+      }
+      let copy = byM.get(key);
+      if (!copy) {
+        copy = recoloured(img, m);
+        byM.set(key, copy);
+      }
+      this.ground(copy, x, y, s);
+    }
+    g.restore();
+  }
+
   /** The shadow layer: silhouettes laid opaque, then put down once at the shadow's strength. */
   private layer: CanvasRenderingContext2D | null = null;
   private shade: Rgba = [0, 0, 0, 1];
@@ -777,7 +895,36 @@ export class FlatPainter implements Painter {
 
   upload(): void {}
 
-  forget(): void {}
+  forget(img: HTMLCanvasElement): void {
+    this.tinted.delete(img);
+  }
 
   dispose(): void {}
+}
+
+/** A bitmap with each pixel's colour put through a colour matrix. */
+export function recoloured(img: HTMLCanvasElement, m: Matrix): HTMLCanvasElement {
+  const out = document.createElement("canvas");
+  out.width = img.width;
+  out.height = img.height;
+  const g = out.getContext("2d") as CanvasRenderingContext2D;
+  g.drawImage(img, 0, 0);
+  const data = g.getImageData(0, 0, out.width, out.height);
+  const p = data.data;
+  const [r, gr, b] = m as [number[], number[], number[]];
+  const k = (row: number[], c0: number, c1: number, c2: number): number =>
+    (row[0] as number) * c0 +
+    (row[1] as number) * c1 +
+    (row[2] as number) * c2 +
+    (row[3] as number) * 255;
+  for (let i = 0; i < p.length; i += 4) {
+    const c0 = p[i] as number;
+    const c1 = p[i + 1] as number;
+    const c2 = p[i + 2] as number;
+    p[i] = k(r, c0, c1, c2);
+    p[i + 1] = k(gr, c0, c1, c2);
+    p[i + 2] = k(b, c0, c1, c2);
+  }
+  g.putImageData(data, 0, 0);
+  return out;
 }

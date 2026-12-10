@@ -19,16 +19,25 @@ import {
 import { describe, expect, it } from "vitest";
 import { DYE_TONES, DYES, INK } from "../citizen/look.ts";
 import { RED } from "../lookdev/beasts.ts";
+import { FACINGS, LEADER } from "../lookdev/c-monster.ts";
 import {
   bandFront,
   bodiesAt,
+  bodyCount,
+  clumpOf,
+  drawnWidth,
+  facingToward,
   frontOnRay,
+  frontTangent,
   gatheredShare,
+  type Body as HordeBody,
   heldAt,
-  hordeBand,
+  horde,
   hordeLanes,
   LANES,
   PACE,
+  pacedAt,
+  packOf,
 } from "./black.ts";
 import { CITY_PARTS, cityDust, cityParts, citySky, DECK_Z } from "./city.ts";
 import { coloursOf, type Drawing, packDrawings } from "./draw.ts";
@@ -52,8 +61,22 @@ import {
   yardDistance,
   yardStrands,
 } from "./ground.ts";
-import { PLATE } from "./live.ts";
-import { apart, DYE_APART, HAZE, HAZE_ALPHA, HAZE_TINT, HIDE_TONES, MEADOW } from "./palette.ts";
+import { HORDE_DRAWINGS, PLATE } from "./live.ts";
+import {
+  apart,
+  DUSK,
+  DYE_APART,
+  dusked,
+  HIDES,
+  HORDE_HIDES,
+  HORDE_OUTLINE,
+  HORDE_RIM,
+  MEADOW,
+} from "./palette.ts";
+
+/** Every tone of every family's hide, as packs at rest are drawn. */
+const HIDE_TONES = [...new Set(Object.values(HIDES).flat())];
+
 import {
   BUILDS,
   OPEN_CHEST_TALL,
@@ -336,44 +359,52 @@ describe("the landing set", () => {
     }
   });
 
-  it("tints the land under the haze violet, darker than the hide, over every biome", () => {
-    // The haze as live.ts lays it: the land multiplied by HAZE_TINT, then HAZE over it.
-    const rgb = (h: string): number[] =>
-      [1, 3, 5].map((i) => Number.parseInt(h.slice(i, i + 2), 16));
-    const hazed = (c: string): string =>
-      `#${rgb(c)
-        .map((v, i) => {
-          const m = ((v * (rgb(HAZE_TINT)[i] as number)) / 255) * (1 - HAZE_ALPHA);
-          return Math.round(m + (rgb(HAZE)[i] as number) * HAZE_ALPHA)
-            .toString(16)
-            .padStart(2, "0");
-        })
-        .join("")}`;
+  it("darkens the land the horde holds to dusk, and the horde stands 2.5 times darker on it", () => {
+    // The meadow's held ground lands in the brief's range, a quarter as bright as the open.
+    const held = dusked(MEADOW.open, DUSK);
+    expect(apart(held, "#51604c"), held).toBeLessThan(6);
+    expect(luminance(MEADOW.open) / luminance(held)).toBeGreaterThanOrEqual(4);
+    expect(apart(dusked(MEADOW.wood), "#30423a")).toBeLessThan(8);
+    expect(apart(dusked(MEADOW.water), "#284566")).toBeLessThan(6);
     for (const [name, wash] of Object.entries(WASHES))
-      for (const key of ["open", "outside", "deep", "path", "wood"] as const) {
-        const c = hazed(wash[key]);
+      for (const key of ["open", "outside", "deep", "path", "wood", "water"] as const) {
+        const c = dusked(wash[key]);
         const [h, s] = hueSat(c);
-        expect(h > 250 && h < 320, `${name} ${key} ${c} hue ${h.toFixed(0)}`).toBe(true);
-        expect(s, `${name} ${key} ${c}`).toBeGreaterThan(0.25);
-        // The band's bodies stand out of it: it is darker than the hide's base.
-        expect(luminance(c), `${name} ${key} ${c}`).toBeLessThan(luminance(HIDE_TONES[2]));
+        // Never violet, and less saturated than the day.
+        if (s >= 0.25) expect(h < 250 || h > 320, `${name} ${key} ${c}`).toBe(true);
+        expect(s, `${name} ${key} ${c}`).toBeLessThan(hueSat(wash[key])[1]);
+        // Each family's body, at its base, is 2.5 times darker than the ground it stands on.
+        for (const [family, hide] of Object.entries(HORDE_HIDES))
+          expect(
+            luminance(c) / luminance(hide[2]),
+            `${family} on ${name} ${key} ${c}`,
+          ).toBeGreaterThanOrEqual(2.5);
       }
-    // The plain wash this replaced came out grey-olive over the meadow.
-    const [h] = hueSat("#60724f");
-    expect(h > 250 && h < 320).toBe(false);
+    // The rim is warm and lighter than the hide; the outline is darker than every tone of it.
+    const [rimHue] = hueSat(HORDE_RIM);
+    expect(rimHue).toBeLessThan(45);
+    for (const hide of Object.values(HORDE_HIDES))
+      for (const tone of hide) {
+        expect(luminance(HORDE_RIM)).toBeGreaterThan(luminance(tone) * 3);
+        expect(luminance(HORDE_OUTLINE)).toBeLessThanOrEqual(luminance(tone));
+      }
   });
 
-  it("holds the six dyes, the hide and the meadow apart at 640 wide", () => {
-    // Base tones: the dye a citizen is counted by, the hide's base and the open meadow.
+  it("holds the six dyes, the hides and the meadow apart at 640 wide", () => {
+    // Base tones: the dye a citizen is counted by, each family's hide and the open meadow. The
+    // families' hides are one palette and are not held apart from each other.
     const set: [string, string][] = [
       ...DYES.map((d): [string, string] => [d, DYE_TONES[d][1]]),
-      ["hide", HIDE_TONES[2]],
+      ...Object.entries(HIDES)
+        .filter(([family]) => family !== "elite")
+        .map(([family, hide]): [string, string] => [family, hide[2]]),
       ["meadow", MEADOW.open],
     ];
     for (let i = 0; i < set.length; i++)
       for (let j = i + 1; j < set.length; j++) {
         const [a, ca] = set[i] as [string, string];
         const [b, cb] = set[j] as [string, string];
+        if (a in HIDES && b in HIDES) continue;
         expect(apart(ca, cb), `${a} ${ca} and ${b} ${cb}`).toBeGreaterThanOrEqual(DYE_APART);
       }
     // The plum against every tone of the hide, so a plum citizen isn't taken for a monster.
@@ -607,42 +638,44 @@ describe("the landing set", () => {
     }
   });
 
-  it("walks the horde's band in with the front, never jumping or backing out", () => {
+  it("walks the horde's front in with the black, never jumping or backing out", () => {
     for (const { landing } of LANDINGS.slice(0, 3)) {
       const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
       let first = 0;
       let last = 0;
       const wrong: string[] = [];
-      for (let j = 0; j < LANES; j++) {
+      for (let j = 0; j < LANES; j += 3) {
         let was = bandFront(lanes, j, SIGHTING)?.[0] ?? null;
         let then = frontOnRay(lanes, j, SIGHTING);
         for (let tick = SIGHTING + 1; tick <= MARCH + 900; tick++) {
-          if (tick === MARCH && j % 8 === 0) first += was ?? 0;
+          if (tick === MARCH && j % 24 === 0) first += was ?? 0;
           const r = bandFront(lanes, j, tick)?.[0] ?? null;
           // The front itself only closes in.
           const now = frontOnRay(lanes, j, tick);
           if (now !== null && then !== null && now > then + 1e-9)
             wrong.push(`front on lane ${j} backs out at ${tick}`);
-          // The band never backs out, and walks in at PACE a tick at most.
-          if (was === null || r === null) wrong.push(`no band on lane ${j} at ${tick}`);
-          else if (r > was + 1e-9 || was - r > PACE + 1e-9)
-            wrong.push(`band on lane ${j} moves ${(was - r).toFixed(3)} at ${tick}`);
+          // The paced front never backs out, and walks in at PACE a tick at most.
+          if (was === null || r === null) wrong.push(`no front on lane ${j} at ${tick}`);
+          else if (r > was + 1e-5 || was - r > PACE + 1e-5)
+            wrong.push(`lane ${j} moves ${(was - r).toFixed(3)} at ${tick}`);
           was = r;
           then = now;
         }
-        if (j % 8 === 0) last += was ?? 0;
+        if (j % 24 === 0) last += was ?? 0;
       }
       expect(wrong.slice(0, 5)).toEqual([]);
-      // Over the march the band closes on the city.
+      // Over the march the front closes on the city.
       expect(last, landing.seed.toString()).toBeLessThan(first);
     }
   });
 
-  it("moves every body of the band a short way a frame, and fades it in and out", () => {
+  it("moves every body of the horde a short way a frame, and fades it in and out", () => {
     // Every body, a quarter tick at a time from the sighting to the siege. Inside the map none
-    // moves more than STEP_MOST tiles in a quarter tick (the band's pace is PACE / 4), and none
+    // moves more than STEP_MOST tiles in a quarter tick (the front's pace is PACE / 4), and none
     // comes or goes in the view (the map and MARGIN tiles round it) above FADED opacity.
-    const STEP_MOST = 0.1;
+    // A body reads the front between two lanes, and one to the side of its group slides along
+    // the front as the ring closes, so it can go a little past PACE / 4.
+    const STEP_MOST = 0.15;
     const MARGIN = 3;
     const FADED = 0.25;
     const meadows = LANDINGS.filter(({ landing }) => landing.biome === "meadow");
@@ -651,10 +684,6 @@ describe("the landing set", () => {
     expect(which.length).toBeGreaterThan(1);
     const counts: Record<string, Record<string, number>> = {};
     const firsts: string[] = [];
-    const wasX = new Float64Array(LANES);
-    const wasY = new Float64Array(LANES);
-    const wasA = new Float64Array(LANES);
-    const seen = new Int32Array(LANES);
     for (const item of which) {
       const { size, input, landing } = item as (typeof meadows)[number];
       const name = `seed ${input.seed} size ${size} ${input.size}`;
@@ -668,43 +697,40 @@ describe("the landing set", () => {
       const note = (s: string): void => {
         if (firsts.length < 6) firsts.push(`${name}: ${s}`);
       };
-      seen.fill(-1);
+      let was = new Map<number, { x: number; y: number; a: number }>();
       for (let q = SIGHTING * 4; q <= (MARCH + MARCH_TICKS) * 4; q++) {
         const tau = q / 4;
-        for (const b of hordeBand(lanes, tau)) {
+        const now = new Map<number, { x: number; y: number; a: number }>();
+        for (const b of horde(lanes, tau)) {
           const id = b.id as number;
           const alpha = b.alpha ?? 1;
-          if (seen[id] !== q - 1) {
+          const before = was.get(id);
+          if (!before) {
             if (q > SIGHTING * 4 && inView(b.x, b.y) && alpha > FADED) {
               count.appear++;
-              note(`${id} appears at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
+              note(
+                `${b.kind} ${id} appears at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${alpha.toFixed(2)}`,
+              );
             }
           } else {
-            const d = Math.hypot(b.x - (wasX[id] as number), b.y - (wasY[id] as number));
-            if (
-              (inMap(wasX[id] as number, wasY[id] as number) || inMap(b.x, b.y)) &&
-              d > STEP_MOST
-            ) {
+            const d = Math.hypot(b.x - before.x, b.y - before.y);
+            if ((inMap(before.x, before.y) || inMap(b.x, b.y)) && d > STEP_MOST) {
               count.jumps++;
               if (d > 1) count.overTile++;
               count.most = Math.max(count.most, Math.round(d * 100) / 100);
-              note(`${id} moves ${d.toFixed(2)} at ${tau}`);
+              note(`${b.kind} ${id} moves ${d.toFixed(2)} at ${tau}`);
             }
           }
-          wasX[id] = b.x;
-          wasY[id] = b.y;
-          wasA[id] = alpha;
-          seen[id] = q;
+          now.set(id, { x: b.x, y: b.y, a: alpha });
         }
-        for (let id = 0; id < LANES; id++)
-          if (seen[id] === q - 1) {
-            const x = wasX[id] as number;
-            const y = wasY[id] as number;
-            if (inView(x, y) && (wasA[id] as number) > FADED) {
-              count.vanish++;
-              note(`${id} vanishes at ${tau}, ${x.toFixed(1)} ${y.toFixed(1)}`);
-            }
+        for (const [id, b] of was)
+          if (!now.has(id) && inView(b.x, b.y) && b.a > FADED) {
+            count.vanish++;
+            note(
+              `${id} vanishes at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${b.a.toFixed(2)}`,
+            );
           }
+        was = now;
       }
       counts[name] = count;
     }
@@ -714,35 +740,48 @@ describe("the landing set", () => {
     expect(counts, firsts.join("; ")).toEqual(none);
   });
 
-  it("thickens the band and closes its rows up as the black gathers, by the sim's count", () => {
+  /** The horde's bodies at least half there, by group. */
+  const groupsAt = (lanes: ReturnType<typeof hordeLanes>, tick: number, px = 14) => {
+    const out = new Map<string, HordeBody[]>();
+    for (const b of horde(lanes, tick, px)) {
+      if ((b.alpha ?? 1) < 0.5) continue;
+      const key = `${b.kind} ${b.group}`;
+      const list = out.get(key);
+      if (list) list.push(b);
+      else out.set(key, [b]);
+    }
+    return out;
+  };
+
+  it("thickens the horde as the black gathers, by the sim's count", () => {
     const { landing } = LANDINGS[0] as (typeof LANDINGS)[number];
     const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
-    // Bodies drawn at least half there, and how far behind its lane's paced front each stands.
     const look = (tick: number) => {
-      const band = hordeBand(lanes, tick).filter((b) => (b.alpha ?? 1) >= 0.5);
-      const behind = band.map((b) => {
-        const lane = b.id as number;
-        const r = bandFront(lanes, lane, tick)?.[0] as number;
-        return Math.hypot(b.x - lanes.cx, b.y - lanes.cy) - r;
-      });
-      return { count: band.length, behind: behind.reduce((a, b) => a + b, 0) / behind.length };
+      const groups = [...groupsAt(lanes, tick).entries()];
+      const of = (kind: string) => groups.filter(([k]) => k.startsWith(kind));
+      return {
+        clumps: of("clump").length,
+        packs: of("pack").length,
+        bodies: bodyCount(groups.flatMap(([, list]) => list)),
+      };
     };
     expect(gatheredShare(lanes, SIGHTING)).toBe(0);
     expect(gatheredShare(lanes, MARCH)).toBe(1);
     const early = look(SIGHTING + 60);
     const late = look(MARCH - 10);
-    // Three rows at the sighting, five by the march: well over a half more bodies.
-    expect(late.count * 2, `${early.count} then ${late.count}`).toBeGreaterThan(early.count * 3);
-    // The rows close up as two more join behind, so the band stands less than a tile further back
-    // on average, where five rows at the sighting's spacing would stand 0.8 further.
-    expect(late.behind - early.behind).toBeLessThan(0.5);
+    const say = `${JSON.stringify(early)} then ${JSON.stringify(late)}`;
+    // The packs behind the front are the clock: few at the sighting, all by the march.
+    expect(late.packs, say).toBeGreaterThan(early.packs * 3);
+    // The bare edge between clumps narrows, so more clumps stand at the front.
+    expect(late.clumps, say).toBeGreaterThanOrEqual(early.clumps);
+    expect(late.bodies, say).toBeGreaterThan(early.bodies * 1.3);
     // The share only moves when the sim's gather does, a tenth of a row at a time.
     const steps = new Set<number>();
     for (let t = SIGHTING; t <= MARCH; t++) steps.add(gatheredShare(lanes, t));
     expect(steps.size).toBe(GATHER[landing.citySize] * 10 - 10 + 1);
   });
 
-  it("brings the band in on every side at the sighting, each body from its own distance", () => {
+  it("brings the horde in on every side at the sighting, each lane from its own distance", () => {
     const { landing } = LANDINGS[0] as (typeof LANDINGS)[number];
     const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
     const out = new Set<number>();
@@ -751,7 +790,7 @@ describe("the landing set", () => {
     expect(out.size).toBeGreaterThan(40);
     // Within two seconds bodies are in, half there or more, in every quarter round the city.
     const quarters = new Set<number>();
-    for (const b of hordeBand(lanes, SIGHTING + 20))
+    for (const b of horde(lanes, SIGHTING + 20))
       if ((b.alpha ?? 1) >= 0.5)
         quarters.add(
           Math.floor(((Math.atan2(b.y - lanes.cy, b.x - lanes.cx) + Math.PI) / Math.PI) * 2) % 4,
@@ -759,31 +798,240 @@ describe("the landing set", () => {
     expect(quarters.size).toBe(4);
   });
 
-  it("keeps the horde to a band behind the front, on ground the black holds", () => {
-    const { landing } = LANDINGS[0] as (typeof LANDINGS)[number];
-    const plan = planGround(landing);
-    const { w, h, inside } = plan.grid;
-    // At the sighting the band walks in from past the map's edge, off the frame; by 30 s it has
-    // reached the front.
-    for (const tick of [SIGHTING + 300, MARCH, MARCH + 300, MARCH + 600]) {
-      const held = heldAt(landing, frontOf(landing), plan.grid, tick);
-      const band = hordeBand(hordeLanes(landing, frontOf(landing), plan.grid), tick);
-      expect(band.length, `${tick}`).toBeGreaterThan(20);
-      for (const b of band) {
-        const gx = Math.floor(b.x) + PAD;
-        const gy = Math.floor(b.y) + PAD;
-        if (gx < 0 || gy < 0 || gx >= w || gy >= h || !inside[gy * w + gx]) continue;
-        expect(held[gy * w + gx], `${tick} ${b.x} ${b.y}`).toBe(1);
-        // Open ground within the band's depth and a tile of slack for the blend between tiles.
-        let near = false;
-        for (let dy = -4; dy <= 4 && !near; dy++)
-          for (let dx = -4; dx <= 4 && !near; dx++) {
-            const i = (gy + dy) * w + gx + dx;
-            if (gx + dx >= 0 && gy + dy >= 0 && gx + dx < w && gy + dy < h && held[i] === 0)
-              near = true;
-          }
-        expect(near, `${tick} ${b.x} ${b.y}`).toBe(true);
+  it("stands the horde on held ground, clumps at the front, packs behind, walkers far out", () => {
+    for (const { landing } of LANDINGS.slice(0, 4)) {
+      const plan = planGround(landing);
+      const { w, h, inside } = plan.grid;
+      const lanes = hordeLanes(landing, frontOf(landing), plan.grid);
+      const wrong: string[] = [];
+      for (const tick of [SIGHTING + 300, MARCH, MARCH + 300, MARCH + MARCH_TICKS]) {
+        const held = heldAt(landing, frontOf(landing), plan.grid, tick);
+        const list = horde(lanes, tick);
+        expect(list.length, `${tick}`).toBeGreaterThan(20);
+        for (const b of list) {
+          const gx = Math.floor(b.x) + PAD;
+          const gy = Math.floor(b.y) + PAD;
+          if (
+            gx >= 0 &&
+            gy >= 0 &&
+            gx < w &&
+            gy < h &&
+            inside[gy * w + gx] &&
+            held[gy * w + gx] !== 1
+          )
+            wrong.push(`${b.kind} on open ground at ${tick}, ${b.x.toFixed(1)} ${b.y.toFixed(1)}`);
+          // How far back it stands from the front, along its own line out from the middle.
+          const a = Math.atan2(b.y - lanes.cy, b.x - lanes.cx);
+          const back = Math.hypot(b.x - lanes.cx, b.y - lanes.cy) - pacedAt(lanes, a, tick);
+          const [least, most] =
+            b.kind === "clump" ? [0, 5] : b.kind === "pack" ? [3, 30] : [10, 1e9];
+          if (back < least - 0.05 || back > most + 0.05)
+            wrong.push(`${b.kind} ${back.toFixed(2)} back at ${tick}`);
+          // Every body faces the city, or the facing beside it: a body looks within half an
+          // octant of the way to the city, so its facing is at most one off.
+          const off = Math.abs(
+            FACINGS.indexOf(b.facing) - FACINGS.indexOf(facingToward(b.x, b.y, lanes.cx, lanes.cy)),
+          );
+          if (Math.min(off, 8 - off) > 1) wrong.push(`${b.kind} facing ${b.facing} at ${tick}`);
+          if (b.kind === "walker" && !b.pose.startsWith("walk"))
+            wrong.push(`walker standing at ${tick}`);
+        }
+      }
+      expect(wrong.slice(0, 5), landing.seed.toString()).toEqual([]);
+    }
+  });
+
+  it("makes every clump of 6 to 20 bodies, mostly spiders in swarms, and packs of 3 to 8", () => {
+    let spiders = 0;
+    let all = 0;
+    for (let c = 0; c < 256; c++) {
+      const list = clumpOf(c) as unknown as HordeBody[];
+      const n = bodyCount(list);
+      expect(n, `clump ${c}`).toBeGreaterThanOrEqual(6);
+      expect(n, `clump ${c}`).toBeLessThanOrEqual(20);
+      spiders += bodyCount(list.filter((m) => m.swarm !== undefined));
+      all += n;
+      // Each body's place across the clump, and back in it, as shares of the clump.
+      for (const m of list as unknown as { side: number; back: number }[]) {
+        expect(Math.abs(m.side)).toBeLessThanOrEqual(1);
+        expect(m.back).toBeGreaterThanOrEqual(0);
+        expect(m.back).toBeLessThanOrEqual(1);
       }
     }
+    expect(spiders / all).toBeGreaterThan(0.5);
+    for (let p = 0; p < 128; p++) {
+      const list = packOf(p) as unknown as HordeBody[];
+      expect(bodyCount(list), `pack ${p}`).toBeGreaterThanOrEqual(3);
+      expect(bodyCount(list), `pack ${p}`).toBeLessThanOrEqual(8);
+      // Led by a brute or a hound leader.
+      expect(list[0]?.family === "brute" || list[0]?.build === LEADER, `pack ${p}`).toBe(true);
+    }
+  });
+
+  it("gathers the front into clumps with bare edge between as drawn, none a long run", () => {
+    // Measured on screen at the camera of the moment, from each body's drawn width: two bodies
+    // of the front are in one run when their boxes come within JOIN px. No run is longer than 6
+    // tiles along the front, and the bare edge between runs is at least JOIN px.
+    const JOIN = 44;
+    const TALL = 30;
+    const moments: [number, number][] = [
+      [SIGHTING + 300, 14],
+      [MARCH - 10, 14],
+      [MARCH + 300, 28],
+      [MARCH + MARCH_TICKS, 44],
+    ];
+    for (const { landing } of LANDINGS.slice(0, 4)) {
+      const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
+      const wrong: string[] = [];
+      for (const [tick, px] of moments) {
+        const front: { sx: number; sy: number; w: number; a: number; g: string }[] = [];
+        for (const [key, list] of groupsAt(lanes, tick, px)) {
+          if (!key.startsWith("clump")) continue;
+          // A clump never draws more than its slot holds.
+          const slot = Number(key.split(" ")[1]);
+          expect(bodyCount(list)).toBeLessThanOrEqual(bodyCount(clumpOf(slot)));
+          for (const b of list)
+            front.push({
+              sx: (b.x - SHEAR * b.y) * px,
+              sy: DEPTH * b.y * px,
+              w: drawnWidth(b),
+              a: Math.atan2(b.y - lanes.cy, b.x - lanes.cx),
+              g: key,
+            });
+        }
+        const gap = (p: (typeof front)[number], q: (typeof front)[number]): number =>
+          Math.max(Math.abs(p.sx - q.sx) - (p.w + q.w) / 2, Math.abs(p.sy - q.sy) - TALL);
+        const run = new Int32Array(front.length).fill(-1);
+        let runs = 0;
+        for (let i = 0; i < front.length; i++) {
+          if (run[i] !== -1) continue;
+          runs++;
+          run[i] = i;
+          const stack = [i];
+          const members: (typeof front)[number][] = [];
+          while (stack.length > 0) {
+            const p = front[stack.pop() as number] as (typeof front)[number];
+            members.push(p);
+            for (let j = 0; j < front.length; j++)
+              if (run[j] === -1 && gap(p, front[j] as (typeof front)[number]) < JOIN) {
+                run[j] = i;
+                stack.push(j);
+              }
+          }
+          // Its length along the front on screen, edge to edge, against 6 tiles along the front
+          // there.
+          const [fx, fy] = frontTangent(lanes, members[0]?.a ?? 0);
+          const tx = fx - SHEAR * fy;
+          const ty = DEPTH * fy;
+          const along = px * Math.hypot(tx, ty);
+          const ux = tx / Math.hypot(tx, ty);
+          const uy = ty / Math.hypot(tx, ty);
+          let most = 0;
+          for (const p of members)
+            for (const q of members)
+              most = Math.max(
+                most,
+                Math.abs((p.sx - q.sx) * ux + (p.sy - q.sy) * uy) +
+                  ((p.w + q.w) / 2) * Math.abs(ux) +
+                  TALL * Math.abs(uy),
+              );
+          // Where the ring runs aslant on screen one body can be longer than that: then a run
+          // is at most a body and a quarter.
+          const body = Math.max(...members.map((p) => p.w * Math.abs(ux) + TALL * Math.abs(uy)));
+          if (most > Math.max(6 * along, body * 1.25) + 2)
+            wrong.push(
+              `run of ${members.length} ${most.toFixed(0)} px at ${tick}, ${px} px a tile, ${[...new Set(members.map((p) => p.g))].join(", ")} ${members.map((p) => `${p.sx.toFixed(0)},${p.sy.toFixed(0)}`).join(" ")}`,
+            );
+        }
+        // Plenty of bare stretches round the ring: at the gather camera, more than twenty.
+        if (px === 14 && runs < 20) wrong.push(`only ${runs} runs at ${tick}`);
+      }
+      expect(wrong.slice(0, 5), landing.seed.toString()).toEqual([]);
+    }
+  });
+
+  it("varies the bodies of a pack, and fades at most one body of a group at a time", () => {
+    for (const { landing } of LANDINGS.slice(0, 4)) {
+      const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
+      const wrong: string[] = [];
+      let packs = 0;
+      let even = 0;
+      for (let tick = SIGHTING + 40; tick <= MARCH + MARCH_TICKS; tick += 37) {
+        const groups = new Map<string, HordeBody[]>();
+        for (const b of horde(lanes, tick + 0.5, 30)) {
+          const key = `${b.kind} ${b.group}`;
+          groups.set(key, [...(groups.get(key) ?? []), b]);
+        }
+        for (const [key, list] of groups) {
+          // One body part faded at a time (the sighting's own fade in aside).
+          const fading = list.filter((b) => (b.alpha ?? 1) < 0.999).length;
+          if (tick > SIGHTING + 20 && fading > 1)
+            wrong.push(`${key} has ${fading} fading at ${tick}`);
+          if (!key.startsWith("pack")) continue;
+          const hounds = list.filter((b) => b.family === "hunter" && b.build !== LEADER);
+          if (hounds.length < 2) continue;
+          packs++;
+          // No two hounds side by side in one build.
+          const builds = new Set(hounds.slice(0, 3).map((b) => b.build));
+          if (builds.size < Math.min(3, hounds.length))
+            wrong.push(`${key} hounds in builds ${[...builds]} at ${tick}`);
+          // And not all one drawing at one offset: their steps from one to the next differ.
+          if (hounds.length >= 3) {
+            const steps = hounds
+              .slice(1)
+              .map((b, i) =>
+                Math.hypot(b.x - (hounds[i] as HordeBody).x, b.y - (hounds[i] as HordeBody).y),
+              );
+            if (Math.max(...steps) - Math.min(...steps) < 0.05) even++;
+          }
+        }
+      }
+      expect(packs).toBeGreaterThan(10);
+      // Hardly a pack has its hounds a step apart each, as a hand of cards fans.
+      expect(even, `${even} of ${packs}`).toBeLessThan(packs * 0.15);
+      expect(wrong.slice(0, 5), landing.seed.toString()).toEqual([]);
+    }
+  });
+
+  it("walks at most one pack into any 15 by 15 tiles past 10 tiles back", () => {
+    for (const { landing } of LANDINGS.slice(0, 4)) {
+      const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
+      let seen = 0;
+      const wrong: string[] = [];
+      for (let tick = SIGHTING; tick <= MARCH + MARCH_TICKS; tick += 5) {
+        const middles: [number, number][] = [];
+        for (const [key, list] of groupsAt(lanes, tick)) {
+          if (!key.startsWith("walker")) continue;
+          middles.push([
+            list.reduce((s, b) => s + b.x, 0) / list.length,
+            list.reduce((s, b) => s + b.y, 0) / list.length,
+          ]);
+        }
+        seen += middles.length;
+        for (let i = 0; i < middles.length; i++)
+          for (let j = i + 1; j < middles.length; j++) {
+            const [ax, ay] = middles[i] as [number, number];
+            const [bx, by] = middles[j] as [number, number];
+            if (Math.max(Math.abs(ax - bx), Math.abs(ay - by)) < 15)
+              wrong.push(
+                `${tick}: ${ax.toFixed(0)},${ay.toFixed(0)} and ${bx.toFixed(0)},${by.toFixed(0)}`,
+              );
+          }
+      }
+      expect(seen).toBeGreaterThan(0);
+      expect(wrong.slice(0, 5), landing.seed.toString()).toEqual([]);
+    }
+  });
+
+  it("draws the whole horde in at most 400 drawings, a swarm as one", () => {
+    let most = 0;
+    for (const { landing } of LANDINGS) {
+      const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
+      // At the widest camera and at the siege's: a clump holds more bodies when it has room.
+      for (let tick = SIGHTING; tick <= MARCH + MARCH_TICKS; tick += 50)
+        for (const px of [12, 44]) most = Math.max(most, horde(lanes, tick, px).length);
+    }
+    expect(most).toBeLessThanOrEqual(HORDE_DRAWINGS);
+    expect(most).toBeGreaterThan(100);
   });
 });

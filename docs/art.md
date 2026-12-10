@@ -14,10 +14,12 @@ does and what does not.
 The viewer is being redrawn as a painted cutaway in one cabinet projection
 ([decision 0063](decisions/0063-painted-oblique-cutaway.md)), and its
 palette, light and city were picked on #834. Sections 1 and 3 but for the
-horde, section 4's Freedom, The projection and Depth and cover, the
-citizen's heights in section 5's Sizes, section 7 but for the shield, and
-the colours and shadows in section 8 are written for that look. The horde in section 3, What comes forward in
-section 4, the shield in section 7, and the rest of sections 2, 5, 6 and 8
+horde's ink, paper and hatch rules, section 4's Freedom, The projection and
+Depth and cover, the citizen's heights in section 5's Sizes, the hides in
+section 6, section 7 but for the shield, and the colours and shadows in
+section 8 are written for that look. The horde's ink rules in section 3,
+What comes forward in section 4, the shield in section 7, and the rest of
+sections 2, 5, 6 and 8
 to 12 still describe the engraved plate that came before it, and are
 rewritten as their pieces go live. Where they disagree with the rewritten
 parts or with decision 0063, the rewritten parts win.
@@ -43,9 +45,12 @@ A landing is a map to explore, seen from the south and above. The ground is
 green meadow, sand paths, blue water, grey-lilac rock and wood. The city
 stands inside it. Citizens go out in every direction, each one a full
 figure about 40 px tall in its own dye, and there is a pack round every
-place worth walking to. Monsters are violet. From the sighting the city's
-lights come on, the black comes in from the rim on every side, and by the
-march the lit city is the brightest thing left (sections 3, 4 and 7).
+place worth walking to. Monsters are dark hides told apart by family:
+umber spiders, slate hounds and oxblood brutes. From the sighting the
+city's lights come on, the land the horde holds goes to dusk from the rim
+on every side, the horde stands on it as near-black bodies with orange
+eyes, and by the march the lit city is the brightest thing left
+(sections 3, 4 and 7).
 
 What is lettered is plain: usernames, numbers, item names and a few labels,
 on cream plates in dark ink (section 11).
@@ -239,14 +244,15 @@ capture needs it. The rules do not.
   sleeves and legs. The deck and the rooms of the cutaway are warm mid-dark
   wood so every dye reads against them. Roofs are red, teal and gold only
   and start above head height.
-- **Violet is the monsters'.** Their hide, the black and the bodies in it
-  are violet. No dye, roof, banner or ground colour is. A monster's eyes
-  and wounds are red (`#e0142d`), and nothing else on the map uses that
-  red.
+- **Dark hides are the monsters'.** A monster's hide is umber, slate or
+  oxblood by family (Citizens and monsters, below), and no dye, roof,
+  banner or ground colour is that dark. A pack's eyes and wounds are red
+  (`#e0142d`), and nothing else on the map uses that red. The horde's eyes
+  are red-orange (`#ff6a2a`, `#ff8a3a`).
 - **Contrast.** Lettering on its plate: at least 7:1. A figure's outline
   against the ground under it: at least 4.5:1.
 - **The thumbnail.** Scale a frame to 640 wide. The citizens out can be
-  counted by dye and plate and the packs by their violet. A palette change
+  counted by dye and plate and the packs by their dark hides. A palette change
   that loses either is wrong, whatever it does at full size.
 - Water is never the largest flat colour in a frame.
 
@@ -287,21 +293,44 @@ keeps the rules (section 8).
 | blue    | `#1d4ea6`, `#3a7ee8`, `#8cbcff` |
 | plum    | `#5e2a86`, `#9a4fd0`, `#cf9cf5` |
 
-A citizen's iron is `#3f5866`, `#7493a2`, `#bcd0d8`. Plum is the dye
-nearest the monsters' violet and moves toward magenta if a plum citizen
-beside a monster can't be told apart at 640 wide.
+A citizen's iron is `#3f5866`, `#7493a2`, `#bcd0d8`. Every dye stays
+apart from every hide tone, and plum, once the dye nearest the monsters,
+is checked against each one (`landing.test.ts`).
 
-A monster's hide, from its darkest tone to its top: `#2a2036`, `#433452`,
-`#5c4872`, `#8a72a6`, `#b7a2cf`. On the live landing the black is a violet
-haze over the land it holds: the land is multiplied by `#994ce6`, then laid
-over with `#2c1060` at 40%. The ground, woods and water still read through
-it, violet and darker than the hide's base (the meadow's open ground comes
-out `#472954`, its paths `#662c7a`, its water `#232098`). A plain wash over
-the green came out grey-olive. A light line of `#d6c8ee`, 2.5 px wide, runs
-along its front where it meets the lit ground. The horde's bodies are the hide
-a step lighter, tone for tone, with a rim of its top tone along the back, an
-outline of `#1c1626`, paper eyes and no red. The lookdev scenes keep an opaque black of `#1c1626`
-([decision 0071](decisions/0071-black-as-haze.md)).
+A monster's hide on the live landing, by family, from its darkest tone to
+its top. A pack at rest or in a fight is drawn in these:
+
+| Family       | Hide                                                  |
+| ------------ | ----------------------------------------------------- |
+| spider       | `#1e1614`, `#33241e`, `#4a362c`, `#5c4535`, `#6e5444` |
+| hound        | `#141820`, `#262e3c`, `#3a4556`, `#475670`, `#566a90` |
+| brute, elite | `#1e1216`, `#3a1e25`, `#552c36`, `#74404c`, `#9a5c68` |
+
+The horde's hides are near-black, the family told by a tint. Their base
+is spiders `#281c18`, hounds `#191f2a` and brutes `#2e1a1f`, over a shade
+of `#141218`, with an outline of `#0e0c12`, a warm rim of `#a8723f` 2 px
+wide on the west side, toward the light, and red-orange eyes (`#ff6a2a`
+in a `#ff8a3a` rim) with a glow no wider than 2 px. A spider's one big eye
+shows only its middle, in `#d8582a`, with no glow, so a swarm reads as
+spiders and not as a string of beads. The spiders' and
+hounds' bases are a step darker than the art brief's `#2a1e1a` and
+`#1f2632`, so a body on the fen's or the pinewood's dusk woods is still
+2.5 times darker than the ground under it.
+
+The land the horde holds is the same land at dusk, with nothing laid over
+it: the ground, the country and the scenery on it are drawn through one
+colour matrix (`DUSK` in `palette.ts`) that cools, greys and darkens them,
+and the trees lose their lit tone. On the meadow the open ground comes out
+`#53604b`, woods `#35463b`, water `#284566`, paths `#656356` and the
+ridge's top `#565652`, and the open meadow is about four times as bright
+as the held. On held land the trees' ink line goes to `#253129`, near
+the dusk woods, so a forest there is a quiet mass. At the front the land
+steps down in two flat, hard bands
+about a tile wide, a third and two thirds of the way to dusk, with no line
+or glow. The lookdev scenes keep an opaque black of `#1c1626`. The
+drawings in `lookdev/c-monster.ts` are made in a violet ramp, and baking
+maps it to the hides above, so the monster sheet shows what the live
+landing does ([decision 0076](decisions/0076-dusk-land-and-dark-horde.md)).
 
 ### The city
 
@@ -353,20 +382,52 @@ seen. A night landing is not designed.
 
 The horde is the landing's clock. A landing has seven phases (#413 sets
 their rules and times), and the plate is a different picture in each.
-What each phase shows still holds. How the black and its bodies are
-painted is now the violet haze of Citizens and monsters, above, and the
-ink, paper and hatch rules below wait on #779. On the live landing the
-horde is drawn only as a band behind the front: three rows deep at the
-sighting, from about one to two and a half tiles back, and five by the
-march, closed up into about one to three tiles back. The two back
-rows fade in as the sim's gather deepens, so a viewer sees the horde mass
-at the edge while it gathers. Each body keeps to one line out from the
-city, follows the front along it at no more than 0.3 tiles a tick, and
-walks only while it moves, so the band closes on the city as the black
-does. At the sighting each body walks in from its own distance, two to
-eight tiles past the map's drawn edge, so it comes in on every side as an
-uneven front, and the camera has already widened to the whole landing to
-show it. Nothing is drawn deeper in the black.
+What each phase shows still holds. On the live landing "the black" is the
+dusk land of Citizens and monsters, above, and the horde is drawn on it
+as bodies in the horde's hides (`horde` in `landing/black.ts`). The ink,
+paper and hatch rules in the list below the table describe the engraved
+plate and wait on #779.
+
+The horde thins with the distance behind the front, and the sim's front
+and gather decide where it stands and how many there are. Bodies are
+drawn at the figure's scale at every camera, so the groups are spaced and
+sized on screen, at the camera of the moment, from each body's drawn
+width (`horde` takes the tile's width in pixels):
+
+- **Up to three tiles back, clumps** of 6 to 20 bodies, holding as many
+  as fit, at most four and a half tiles wide on screen (or one body,
+  where the ring runs aslant and a body is wider than that), with at
+  least 52 px of bare ground between them, or four and a half tiles at
+  the sighting and a tile and a half by the march if that is wider. As
+  the ring closes, clumps drop out by halves, so the bare edge runs from
+  its least to about twice that. No run of bodies along the front is
+  longer than six tiles as drawn.
+- **Behind the clumps' drawn back edge, packs** of 3 to 8 round a brute
+  or a hound leader, standing on a loose spiral round it, at least eight
+  tiles and 150 px apart. They are the gather's clock: three round the
+  landing at the sighting, up to 24 by the march.
+- **Further out, walkers**: one pack to a ray, ten rays, at least 15
+  tiles apart, always walking in. Each comes in far out a body at a time
+  and goes the same way as it nears the packs, and the next comes in
+  behind it. Nothing out there stands still.
+
+The mix is about six spiders to three hounds to one brute. Spiders go as
+swarms of four to six, each drawn as one picture. Hounds come in their
+three builds, which the hounds of a group take in turn, and brutes lead
+packs; no body is scaled. Every body faces the city, give or take less
+than half an octant, and walks on its own frame while the front moves;
+while it holds, each stalks, stands or shifts its weight by its own hash. A frame draws at most 400 horde pictures, a swarm
+counting as one.
+
+Each body keeps to one line out from the city, set by its place in its
+group against the map's edge, and follows the front along it at no more
+than 0.3 tiles a tick, never backing out. A group that is coming or going
+gains or loses whole bodies, the middle of a clump and the leader of a
+pack first, with only one body at a time part faded, and a body under
+an eighth there is not drawn. At the sighting the
+front walks in from two to eight tiles past the map's drawn edge, so the
+horde comes in on every side as an uneven front, and the camera has
+already widened to the whole landing to show it.
 
 | Phase                | What the plate shows                                                                                                                                                                                                                  |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -716,10 +777,12 @@ in the viewer at `?landing=monsters` and the pages after it: every family
 standing in eight facings, every drawing the live viewer uses, the groups,
 the horde's ink and the silhouette row.
 
-- **One manner at every size.** Flat hide in the violet ramp of section 3,
-  three tones a material lit from the west: shade `#433452`, base
-  `#5c4872`, lit `#8a72a6`. The darkest, `#2a2036`, is the spot black, and
-  `#b7a2cf` is the lit edge of a top plane only. Each body has one dark
+- **One manner at every size.** Flat hide in five tones, three of them a
+  material lit from the west. `lookdev/c-monster.ts` draws in a violet
+  ramp: shade `#433452`, base `#5c4872`, lit `#8a72a6`, the darkest,
+  `#2a2036`, as the spot black, and `#b7a2cf` the lit edge of a top plane
+  only. Baking a drawing for the landing or the monster sheet swaps those
+  tones for its family's hide (section 3), tone for tone. Each body has one dark
   contour (`#1c1626`) round it, 2 px on a landing, and a 1 px inner line
   where a near limb crosses the body. The spider's legs are the one
   exception: on a landing each is a bare 2 px stroke, the near legs in the
@@ -760,7 +823,7 @@ the horde's ink and the silhouette row.
 - **The spider** has a round body 10 to 12 px across and one big eye that
   fills most of its front. Six jointed legs show, spread wider than the
   body. Awake, its body is in base, lit and top and its legs in base and
-  shade, so a swarm reads as violet bodies and eyes. Asleep, its eye is shut, a
+  shade, so a swarm reads as bodies and eyes. Asleep, its eye is shut, a
   pale lid with no red, its legs tuck in, and body and legs take lit and
   top, so a swarm at rest is one pale shape. Waking reads as the eyes
   opening.
@@ -832,9 +895,10 @@ alert within 15 tiles and stalking within 9.
 - A body lying dead keeps its outline and its hide, and shows no eyes.
 - The horde's monsters, scouts included, are awake from the moment they
   appear. They are the same three animals drawn in the horde's ink
-  (section 3): the hide a step lighter, with a rim of its top tone along the
-  back, paper eyes and teeth, the club in hide tones, and no red, so the
-  band reads as bodies against the haze rather than a dark wall of legs.
+  (section 3): the near-black hide of their family, the outline `#0e0c12`
+  with a warm rim on the west side, red-orange eyes, dull teeth and the club
+  in hide tones, so each body is at least 2.5 times darker than the dusk
+  ground under it and still reads as a body by its rim and eyes.
 
 ### Brutes and places
 
@@ -857,7 +921,7 @@ apart.
   it is a den's mouth and nothing else.
 - **It has company.** A brute leads a pack, and they lie round what it
   guards. A den has a letter and a level under its mouth (section 11), an
-  earth wash and growth on top. A brute is violet and nothing lettered.
+  earth wash and growth on top. A brute is oxblood and nothing lettered.
 - **It raises the club to strike.** Winding up, its feet stay planted, its
   spine tips back past upright, and it holds the club overhead in both
   hands. On contact the club comes down to the ground ahead of it, the body
@@ -1350,8 +1414,8 @@ are pieces at the figure's scale and are given in citizens.
   patch or clearing under it.
 - **The ground keeps clear of the citizens' and the monsters' colours.**
   Ground colours are saturated and sit in the middle values (section 3).
-  None of them, a seam's ore included, is one of the six dyes, a violet or
-  the monsters' red, so a citizen, a monster and loot each still read
+  None of them, a seam's ore included, is one of the six dyes, as dark as a
+  monster's hide, or the monsters' red, so a citizen, a monster and loot each still read
   against the ground at 640 wide.
 - **Ground marks** gather within four tiles of a mass's edge, a place or
   water. Put grass at banks, ridge feet and disturbed sites. Elsewhere
@@ -2255,9 +2319,9 @@ Hard:
    for, and its lettering is at the sizes of section 11, none of it under
    20 px.
 5. The palette rules hold (section 3): the dyes are the citizens' and
-   violet is the monsters', plates are the lightest flat shapes on the map,
-   and at 640 wide the citizens out can be counted by dye and plate and the
-   packs by their violet.
+   dark hides are the monsters', plates are the lightest flat shapes on the
+   map, and at 640 wide the citizens out can be counted by dye and plate and
+   the packs by their dark hides.
 6. Lettering keeps to section 11: only what may be lettered, in the four
    corners and on the map as that section has it.
 7. No edge follows the tile grid in steps.

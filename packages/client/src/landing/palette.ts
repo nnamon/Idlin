@@ -30,21 +30,82 @@ export const LEAF: Tones = ["#2f7a34", "#4ea544", "#8fd46a"];
 export const PINE: Tones = ["#1f5f3c", "#2f8a52", "#5cbf78"];
 export const ROCK: Tones = ["#7e7a86", "#aaa6b0", "#dcd8de"];
 
-/** A monster's hide from its darkest tone to its top. */
-export const HIDE_TONES = ["#2a2036", "#433452", "#5c4872", "#8a72a6", "#b7a2cf"] as const;
-/** The monsters' outline, and the black of the lookdev scenes. */
-export const BLACK = "#1c1626";
+/** A monster's family, as the hides are keyed: spiders, hounds, brutes and elites. */
+type HideFamily = "fodder" | "hunter" | "brute" | "elite";
+/** Five tones of a hide, from its darkest to its top. */
+export type Hide = readonly [string, string, string, string, string];
+
 /**
- * The black on the live landing (#847): a violet haze over the land it holds, so the ground,
- * woods and water still read through it, with a light line where it meets the lit ground. The
- * land under it is multiplied by HAZE_TINT, which takes most of the green out, then laid over
- * with HAZE at HAZE_ALPHA: the meadow's open ground comes out `#472954` and its water `#232098`,
- * violet and darker than the hide's base, where a plain wash over green would come out grey.
+ * A monster's hide on the live landing, by family, from its darkest tone to its top (#897): the
+ * spiders umber, the hounds slate and the brutes and elites oxblood. A pack at rest or in a fight
+ * is drawn in these, a few steps lighter than the horde's, so its parts read up close.
  */
-export const HAZE_TINT = "#994ce6";
-export const HAZE = "#2c1060";
-export const HAZE_ALPHA = 0.4;
-export const HAZE_EDGE = "#d6c8ee";
+export const HIDES: Readonly<Record<HideFamily, Hide>> = {
+  fodder: ["#1e1614", "#33241e", "#4a362c", "#5c4535", "#6e5444"],
+  hunter: ["#141820", "#262e3c", "#3a4556", "#475670", "#566a90"],
+  brute: ["#1e1216", "#3a1e25", "#552c36", "#74404c", "#9a5c68"],
+  elite: ["#1e1216", "#3a1e25", "#552c36", "#74404c", "#9a5c68"],
+};
+/**
+ * The horde's hides (#897): near-black, the family told by a tint. The base (the third tone) is
+ * spiders `#281c18`, hounds `#191f2a` and brutes `#2e1a1f`, over a shade of HORDE_SHADE. The
+ * spiders' umber and the hounds' slate are a step darker than the brief's `#2a1e1a` and
+ * `#1f2632`, so a body on the fen's or the pinewood's dusk woods is still 2.5 times darker than
+ * the ground.
+ */
+export const HORDE_HIDES: Readonly<Record<HideFamily, Hide>> = {
+  fodder: ["#141218", "#1d1513", "#281c18", "#382820", "#483428"],
+  hunter: ["#141218", "#161b25", "#191f2a", "#242e3c", "#323d4e"],
+  brute: ["#141218", "#231419", "#2e1a1f", "#3e242b", "#4e2e37"],
+  elite: ["#141218", "#231419", "#2e1a1f", "#3e242b", "#4e2e37"],
+};
+export const HORDE_SHADE = "#141218";
+/** The horde's outline, and the outline of a pack at rest. */
+export const HORDE_OUTLINE = "#0e0c12";
+/** The warm rim along a horde body's west side, toward the key light, 2 px wide. */
+export const HORDE_RIM = "#a8723f";
+/** A horde body's eyes: the pale of the sheet's eye goes to the light tone, its red to the deep. */
+export const HORDE_EYES = ["#ff8a3a", "#ff6a2a"] as const;
+/** The black of the lookdev scenes. */
+export const BLACK = "#1c1626";
+
+/**
+ * The land the horde holds, on the live landing (#897): the same ground at dusk, cooled,
+ * desaturated and darkened, with nothing laid over it. Each channel of the ground's colour goes
+ * to a mix of all three plus a constant, `out = M · rgb + k`, fitted by least squares to the
+ * brief's targets: the meadow's open ground `#93bf55` comes out `#53604b`, its woods `#4e8d3e`
+ * `#35463b`, water `#2f8fd2` `#284566`, paths `#ead39a` `#656356` and the ridge's top
+ * `#cbbba2` `#565652`. Rows are r, g, b; columns r, g, b, then the constant on 0 to 1.
+ */
+export const DUSK: readonly (readonly [number, number, number, number])[] = [
+  [0.168, 0.401, -0.058, -0.053],
+  [-0.088, 0.658, -0.039, -0.052],
+  [-0.173, 0.442, 0.244, -0.018],
+];
+
+/** The matrix a share `s` of the way from the day's colours to DUSK. */
+export function duskBy(s: number): (readonly [number, number, number, number])[] {
+  return DUSK.map((row, i) =>
+    row.map((v, j) => (j === i ? 1 : 0) * (1 - s) + v * s),
+  ) as unknown as (readonly [number, number, number, number])[];
+}
+
+/** A colour put through a dusk matrix. */
+export function dusked(hex: string, m: readonly (readonly number[])[] = DUSK): string {
+  const c = [1, 3, 5].map((i) => Number.parseInt(hex.slice(i, i + 2), 16) / 255);
+  return `#${m
+    .map((row) => {
+      const v =
+        (row[0] as number) * (c[0] as number) +
+        (row[1] as number) * (c[1] as number) +
+        (row[2] as number) * (c[2] as number) +
+        (row[3] as number);
+      return Math.max(0, Math.min(255, Math.round(v * 255)))
+        .toString(16)
+        .padStart(2, "0");
+    })
+    .join("")}`;
+}
 
 /**
  * The city (art.md, section 7, from mockup a): iron plate, brass, planks, the rooms' wood, the

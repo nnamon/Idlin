@@ -14,7 +14,7 @@ import type { Facing, Pose } from "../citizen/pose.ts";
 import type { Family, Facing as MFacing, Pose as MPose } from "../lookdev/c-monster.ts";
 import { Group, type Page, type Region } from "./batch.ts";
 import { bakeDrawing, type Drawing, type Works } from "./draw.ts";
-import { bakeMonster, type Ink } from "./page.ts";
+import { bakeMonster, bakeSwarm, type Ink } from "./page.ts";
 
 /** A bitmap in a page with its ground anchor and the anchors a citizen frame has. */
 export interface Sprite {
@@ -155,6 +155,22 @@ export class Frames {
     const hit = this.live(key);
     if (hit) return hit;
     const b = bakeMonster(family, pose, facing, px, ink, build);
+    return this.put(key, this.things, b.canvas, {
+      ax: b.ax,
+      ay: b.ay,
+      tip: null,
+      hand: null,
+      work: null,
+      works: null,
+    });
+  }
+
+  /** A swarm of the horde, one bitmap of spiders (`bakeSwarm`). */
+  swarm(variant: number, facing: MFacing, step: 0 | 1 | null, px: number): Sprite {
+    const key = `s/${variant}/${facing}/${step}/${px}`;
+    const hit = this.live(key);
+    if (hit) return hit;
+    const b = bakeSwarm(variant, facing, step, px);
     return this.put(key, this.things, b.canvas, {
       ax: b.ax,
       ay: b.ay,

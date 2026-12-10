@@ -11,14 +11,16 @@ import {
   type Family,
   HIDE,
   type Facing as MFacing,
+  MOUTH,
   type Pose as MPose,
   monsterFrame,
+  OUTLINE,
   RED,
   TOOTH,
 } from "../lookdev/c-monster.ts";
 import { bakeDrawing, context2d, type Drawing } from "./draw.ts";
 import type { Sprite } from "./gl.ts";
-import { BLACK, HIDE_TONES } from "./palette.ts";
+import { HIDES, HORDE_EYES, HORDE_HIDES, HORDE_OUTLINE, HORDE_RIM } from "./palette.ts";
 
 export const W = 1920;
 export const H = 1080;
@@ -139,47 +141,69 @@ export class Page {
 }
 
 /**
- * The ink a monster is drawn in on the landing (art.md, sections 3 and 6): its sheet's drawing,
- * or the horde's, the same hide with a light rim along the back, paper eyes and teeth, no red and
- * no wood, so a body in the band reads against the hazed ground (#847). Neither carries the
- * sheet's shadow: the landing casts its own from the bitmap.
+ * The ink a monster is drawn in on the landing (art.md, sections 3 and 6): "awake" for a pack
+ * at rest, in a fight or dead, in its family's hide (`HIDES`) with its red eyes; "horde" for the
+ * horde, near-black in its family's tint (`HORDE_HIDES`), with a warm rim on its west side and
+ * red-orange eyes, no paper and no wood (#897). Neither carries the sheet's shadow: the landing
+ * casts its own from the bitmap.
  */
 export type Ink = "awake" | "horde";
 
-/** The paper of the horde's eyes and teeth. */
-const PAPER = 0xefe3c6;
 const num = (hex: string): number => Number.parseInt(hex.slice(1), 16);
-/** The rim along a horde body's back, and the outline under it. */
-const HORDE_RIM = num(HIDE_TONES[4]);
-const HORDE_OUTLINE = num(BLACK);
-/**
- * The horde's hide, a step lighter than the sheet's, tone for tone, so the band reads as bodies
- * against the dark haze rather than a dark wall of legs; the club's wood takes the hide too.
- */
-const HORDE_HIDE = new Map<number, number>([
-  [HIDE.darkest, HIDE.shade],
-  [HIDE.shade, HIDE.base],
-  [HIDE.base, HIDE.light],
-  [HIDE.light, HIDE.top],
-  [CLUB.shade, HIDE.shade],
-  [CLUB.base, HIDE.base],
-  [CLUB.light, HIDE.light],
-]);
+/** The sheet's five hide tones, darkest first, as the family hides list theirs. */
+const SHEET_HIDE = [HIDE.darkest, HIDE.shade, HIDE.base, HIDE.light, HIDE.top] as const;
+/** A horde body's teeth and the inside of its mouth: dull, so only the eyes are lit. */
+const HORDE_TOOTH = 0x8a7a64;
+const HORDE_MOUTH = 0x2a0e0a;
+/** A horde spider's eye: the red middle only, a step below the others' orange. */
+const HORDE_SPIDER_EYE = "#d8582a";
 
-const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
+/** Each family's tones in an ink, keyed by the sheet colour they replace. */
+const tones = new Map<string, Map<number, number>>();
+function toneMap(family: Family, ink: Ink): Map<number, number> {
+  const key = `${family}/${ink}`;
+  const hit = tones.get(key);
+  if (hit) return hit;
+  const hide = (ink === "horde" ? HORDE_HIDES : HIDES)[family].map(num);
+  const m = new Map<number, number>();
+  SHEET_HIDE.forEach((c, i) => {
+    m.set(c, hide[i] as number);
+  });
+  // The club's wood takes the hide's middle tones.
+  m.set(CLUB.shade, hide[1] as number);
+  m.set(CLUB.base, hide[2] as number);
+  m.set(CLUB.light, hide[3] as number);
+  m.set(OUTLINE, num(HORDE_OUTLINE));
+  if (ink === "horde" && family === "fodder") {
+    // A spider's one eye is most of its front: only its middle is lit, and a step down, so a
+    // swarm reads as spiders and not as a string of beads (#897's look pass).
+    m.set(EYE, hide[4] as number);
+    m.set(RED, num(HORDE_SPIDER_EYE));
+    m.set(TOOTH, HORDE_TOOTH);
+    m.set(MOUTH, HORDE_MOUTH);
+  } else if (ink === "horde") {
+    m.set(EYE, num(HORDE_EYES[0]));
+    m.set(RED, num(HORDE_EYES[1]));
+    m.set(TOOTH, HORDE_TOOTH);
+    m.set(MOUTH, HORDE_MOUTH);
+  }
+  tones.set(key, m);
+  return m;
+}
 
-/** A paint's colour and strength in an ink, or null to leave it out. */
+/** A paint's colour and strength in a family's ink, or null to leave it out. */
 export function inked(
   rgb: number,
   alpha: number,
   tag: string,
   ink: Ink,
+  family: Family = "hunter",
 ): { rgb: number; alpha: number } | null {
   if (tag === "shadow") return null;
-  if (ink !== "horde") return { rgb, alpha };
-  if (rgb === EYE || rgb === RED || rgb === TOOTH) return { rgb: PAPER, alpha };
-  return { rgb: HORDE_HIDE.get(rgb) ?? rgb, alpha };
+  return { rgb: toneMap(family, ink).get(rgb) ?? rgb, alpha };
 }
+
+const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, "0")}`;
 
 /** A monster frame painted into a bitmap once, in an ink and one of its family's builds. */
 export function bakeMonster(
@@ -196,42 +220,112 @@ export function bakeMonster(
   const f = monsterFrame(family, pose, facing, px, build);
   if (!f) throw new Error(`no monster frame ${key}`);
   const [x0, y0, x1, y1] = f.box;
-  const pad = 2;
+  const pad = 3;
   const ax = Math.ceil(-x0) + pad;
   const ay = Math.ceil(-y0) + pad;
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil(x1 - x0) + pad * 2 + 1;
   canvas.height = Math.ceil(y1 - y0) + pad * 2 + 1;
   const g = context2d(canvas);
-  const shape = (pts: readonly number[], dy: number): void => {
+  const trace = (pts: readonly number[], dx: number): void => {
     g.beginPath();
     for (let i = 0; i < pts.length; i += 2) {
-      const x = ax + (pts[i] as number);
-      const y = ay + (pts[i + 1] as number) + dy;
+      const x = ax + (pts[i] as number) + dx;
+      const y = ay + (pts[i + 1] as number);
       if (i === 0) g.moveTo(x, y);
       else g.lineTo(x, y);
     }
     g.closePath();
-    g.fill();
   };
+  const glow = hex(num(HORDE_EYES[1]));
   for (const p of f.paints) {
     if (ink === "horde" && p.tag === "outline") {
-      // The rim along the back: the outline in the hide's top tone, then in the outline's own a
-      // pixel and a half lower, so the rim shows only on the side toward the light above.
+      // The rim on the west side: the outline in the rim's colour, then in the outline's own
+      // two pixels east, so the rim shows only on the side toward the key light.
       g.globalAlpha = 1;
-      g.fillStyle = hex(HORDE_RIM);
-      shape(p.pts, 0);
-      g.fillStyle = hex(HORDE_OUTLINE);
-      shape(p.pts, 1.5);
+      g.fillStyle = HORDE_RIM;
+      trace(p.pts, 0);
+      g.fill();
+      g.fillStyle = HORDE_OUTLINE;
+      trace(p.pts, 2);
+      g.fill();
       continue;
     }
-    const c = inked(p.rgb, p.alpha, p.tag, ink);
+    const c = inked(p.rgb, p.alpha, p.tag, ink, family);
     if (!c) continue;
     g.globalAlpha = c.alpha;
     g.fillStyle = hex(c.rgb);
-    shape(p.pts, 0);
+    trace(p.pts, 0);
+    if (ink === "horde" && family !== "fodder" && (p.tag === "eye" || p.tag === "red")) {
+      // A pixel of glow round each eye, no wider.
+      g.globalAlpha = 0.45;
+      g.strokeStyle = glow;
+      g.lineWidth = 2;
+      g.stroke();
+      g.globalAlpha = c.alpha;
+    }
+    g.fill();
   }
   g.globalAlpha = 1;
+  const out = { canvas, ax, ay };
+  monsters.set(key, out);
+  return out;
+}
+
+/** Spiders in a swarm of the horde, in one bitmap. */
+export const SWARM_SPIDERS = [4, 5, 6] as const;
+
+/**
+ * A swarm of the horde: four to six spiders from the sheet in one bitmap, so a swarm is one
+ * drawing (#897). `variant` picks the swarm's layout and which spiders step on which foot; the
+ * spiders all face the same way and walk on `step` (0 or 1) or stand. The ground anchor is the
+ * swarm's middle.
+ */
+export function bakeSwarm(
+  variant: number,
+  facing: MFacing,
+  step: 0 | 1 | null,
+  px: number,
+): { canvas: HTMLCanvasElement; ax: number; ay: number } {
+  const key = `swarm/${variant}/${facing}/${step}/${px}`;
+  const hit = monsters.get(key);
+  if (hit) return hit;
+  const n = SWARM_SPIDERS[variant % SWARM_SPIDERS.length] as number;
+  // Spiders round the middle, spaced about a spider apart, a little spread across the frame.
+  const spots: { x: number; y: number; foot: 0 | 1 }[] = [];
+  const unit = px * 0.42;
+  for (let i = 0; i < n; i++) {
+    const a = (i / n) * Math.PI * 2 + variant * 1.3 + (i % 2) * 0.4;
+    const r = i === 0 ? 0 : unit * (0.7 + ((i * 7 + variant * 3) % 5) * 0.12);
+    spots.push({
+      x: Math.cos(a) * r * 1.35,
+      y: Math.sin(a) * r * 0.6,
+      foot: ((i + variant) % 2) as 0 | 1,
+    });
+  }
+  spots.sort((a, b) => a.y - b.y);
+  const frames = spots.map((s) => {
+    const pose = (step === null ? "stand" : `walk${(step + s.foot) % 2}`) as MPose;
+    return { s, b: bakeMonster("fodder", pose, facing, px, "horde") };
+  });
+  let x0 = Number.POSITIVE_INFINITY;
+  let y0 = Number.POSITIVE_INFINITY;
+  let x1 = Number.NEGATIVE_INFINITY;
+  let y1 = Number.NEGATIVE_INFINITY;
+  for (const { s, b } of frames) {
+    x0 = Math.min(x0, s.x - b.ax);
+    y0 = Math.min(y0, s.y - b.ay);
+    x1 = Math.max(x1, s.x - b.ax + b.canvas.width);
+    y1 = Math.max(y1, s.y - b.ay + b.canvas.height);
+  }
+  const ax = Math.ceil(-x0);
+  const ay = Math.ceil(-y0);
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.ceil(x1 - x0) + 1;
+  canvas.height = Math.ceil(y1 - y0) + 1;
+  const g = context2d(canvas);
+  for (const { s, b } of frames)
+    g.drawImage(b.canvas, Math.round(ax + s.x - b.ax), Math.round(ay + s.y - b.ay));
   const out = { canvas, ax, ay };
   monsters.set(key, out);
   return out;

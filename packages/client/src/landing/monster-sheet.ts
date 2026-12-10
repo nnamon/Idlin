@@ -21,7 +21,7 @@ import {
 } from "../lookdev/c-monster.ts";
 import { bakeDrawing, context2d } from "./draw.ts";
 import { bakeMonster, type Ink, type Page, W } from "./page.ts";
-import { MEADOW } from "./palette.ts";
+import { dusked, MEADOW } from "./palette.ts";
 import { type PlaceKind, placeDrawing } from "./places.ts";
 
 type PageFn = (p: Page) => void;
@@ -331,12 +331,12 @@ const groups: PageFn = (p) => {
   });
 };
 
-/** The horde's ink: the same drawings as the march band draws them, on the black's haze. */
+/** The horde's ink: the same drawings as the live landing draws the horde, on the meadow at dusk. */
 const horde: PageFn = (p) => {
   p.title(
-    "The horde's ink, 1:1 and twice, on the haze the black lays over the meadow: spiders, hounds and brutes walking in, paper eyes and no red",
+    "The horde's ink, 1:1 and twice, on the meadow at dusk: spiders, hounds and brutes walking in, near-black with a warm rim and orange eyes",
   );
-  p.block("#472954", 0, 44, W, 1036);
+  p.block(dusked("#93bf55"), 0, 44, W, 1036);
   const kinds: [Family, Pose][] = [
     ["fodder", "walk0"],
     ["fodder", "walk1"],
