@@ -3271,19 +3271,12 @@ export class LiveLanding {
 
   /**
    * The horde's bodies drawn singly on screen at the tick (black.ts, `horde`), as boxes about their
-   * feet, at most HORDE_DRAWINGS as the frame draws them; none before the sighting.
+   * feet, at most HORDE_DRAWINGS as the frame draws them; none before the sighting or in transit.
    */
   private hordeBoxes(world: World, v: View): { key: string; box: Box }[] {
-    const stand = this.stand as Stand;
     const cycle = world.cycle;
     if (!cycle) return [];
-    const ct = world.tick - cycle.start;
-    if (ct < SIGHTING) return [];
-    const bodies = horde(
-      hordeLanes(stand.landing, frontOf(stand.landing), stand.plan.grid),
-      ct,
-      v.tile,
-    );
+    const bodies = hordeOn(this.stand as Stand, !!this.transit, world.tick - cycle.start, v.tile);
     const out: { key: string; box: Box }[] = [];
     for (const [i, b] of bodies.entries()) {
       const [sx, sy] = toScreen(v, b.x, b.y);
@@ -4586,18 +4579,28 @@ export function restDrawing(
   return [...(REST_DRAWINGS[(start + index * stride) % n] as ["rest" | "rest-low", Facing])];
 }
 
-/** Which landing a Stand is for: the city, the cycle and every field of the landing's input. */
 /**
- * The stand the city walks on in transit: its hull at (0, 0), where the sim's transit ground
- * has the deck, and nothing else of a landing. The parts of a Stand only a landing has are
- * empty, and what reads them is not reached in transit (the black, dens, sites, the winch).
+ * The horde's bodies at cycle tick `ct` (fractions allowed): none before the sighting, and none
+ * in transit, where the stand is the deck's and has no front for the horde to come in from.
  */
-function transitStand(size: CitySize, biome: Biome): Stand {
+export function hordeOn(
+  stand: { landing: Landing; plan: { grid: GroundPlan["grid"] } },
+  transit: boolean,
+  ct: number,
+  tile: number,
+): HordeBody[] {
+  if (transit || ct < SIGHTING) return [];
+  return horde(hordeLanes(stand.landing, frontOf(stand.landing), stand.plan.grid), ct, tile);
+}
+
+/**
+ * The landing of the stand the city walks on in transit: its hull at (0, 0), where the sim's
+ * transit ground has the deck, and nothing else. Its front, dens and ramp are empty; what reads
+ * them checks for transit first (`hordeOn`, the black, dens, sites, the winch).
+ */
+export function transitLanding(size: CitySize): Landing {
   const [CW, CH] = CITIES[size].hull;
-  const blank = document.createElement("canvas");
-  blank.width = 1;
-  blank.height = 1;
-  const landing = {
+  return {
     city: { x: 0, y: 0, width: CW, height: CH },
     // No ramp comes down in transit; the deck's column stands away from its stowed side.
     rampSide: "east",
@@ -4607,6 +4610,14 @@ function transitStand(size: CitySize, biome: Biome): Stand {
     height: 0,
     tiles: [],
   } as unknown as Landing;
+}
+
+/** The stand the city walks on in transit, on `transitLanding`, with empty bitmaps. */
+function transitStand(size: CitySize, biome: Biome): Stand {
+  const blank = document.createElement("canvas");
+  blank.width = 1;
+  blank.height = 1;
+  const landing = transitLanding(size);
   const plan = {
     grid: { w: 0, h: 0, at: [], inside: new Uint8Array(0) },
     wash: WASHES[biome],

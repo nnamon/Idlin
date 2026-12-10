@@ -1,10 +1,13 @@
+import { BIOMES, CYCLE_TICKS, landingFor, SIGHTING } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { frameOf, loadOf } from "../citizen/figure.ts";
 import { type Look, lookOf, NEWCOMER } from "../citizen/look.ts";
 import { CLUB, EYE, HIDE, OUTLINE, RED, SAIL, TOOTH } from "../lookdev/c-monster.ts";
 import { Group, type Page } from "./batch.ts";
+import { ARRIVE, SWEEP } from "./black.ts";
 import { FAR_SEATS, Footholds, SEATS } from "./footholds.ts";
-import { blowNumber, restDrawing, swarmEdge } from "./live.ts";
+import { type Grid, gridOf } from "./ground.ts";
+import { blowNumber, hordeOn, restDrawing, swarmEdge, transitLanding } from "./live.ts";
 import { inked } from "./page.ts";
 import { HIDES, HORDE_EYES, HORDE_HIDES, HORDE_OUTLINE } from "./palette.ts";
 import {
@@ -1176,5 +1179,23 @@ describe("the horde's ink", () => {
     ).toBe(3);
     expect(inked(SAIL, 1, "sail", "horde", "elite")?.rgb).toBe(SAIL);
     expect(inked(OUTLINE, 0.4, "shadow", "horde")).toBeNull();
+  });
+});
+
+describe("the horde on the stand", () => {
+  it("draws none on the transit stand past the sighting, as the deck walks off (#941)", () => {
+    const grid = { w: 0, h: 0, at: [], inside: new Uint8Array(0) } as unknown as Grid;
+    for (const size of [1, 2] as const) {
+      const stand = { landing: transitLanding(size), plan: { grid } };
+      for (let ct = SIGHTING; ct < CYCLE_TICKS; ct += 25)
+        expect(hordeOn(stand, true, ct + 0.5, 14)).toEqual([]);
+    }
+  });
+
+  it("draws it on a landing from the sighting on, and none before", () => {
+    const landing = landingFor(1, { seed: 1, size: "small", biome: BIOMES[0], level: 5 });
+    const stand = { landing, plan: { grid: gridOf(landing) } };
+    expect(hordeOn(stand, false, SIGHTING - 1, 14)).toEqual([]);
+    expect(hordeOn(stand, false, SIGHTING + SWEEP + ARRIVE, 14).length).toBeGreaterThan(0);
   });
 });
