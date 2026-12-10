@@ -28,6 +28,9 @@ export const context2d = (canvas: HTMLCanvasElement): CanvasRenderingContext2D =
 
 /** True for the landing size, where the finest parts drop out. */
 export const isSmall = (px: number): boolean => px <= 48;
+/** Whether a part is drawn at `px`. */
+export const shown = (part: Frame["parts"][number], px: number): boolean =>
+  !(isSmall(px) ? part.fine : part.coarse) && px >= part.from;
 export const inkWidth = (px: number): number => Math.max(1, px * 0.013);
 
 /**
@@ -62,7 +65,7 @@ export function paintFrame(
     g.fill();
   }
   for (const part of frame.parts) {
-    if (small ? part.fine : part.coarse) continue;
+    if (!shown(part, px)) continue;
     // Runs of faces in one colour go down as one path, in the order they were sorted.
     let run: string | null = null;
     const flush = (): void => {
@@ -134,10 +137,9 @@ export const rgbOf = (hex: string): [number, number, number] => [
 
 /** The colours a frame is painted in at `px`: each part's tones as drawn there, and the ink. */
 export function coloursOf(frame: Frame, px: number): string[] {
-  const small = isSmall(px);
   const out = new Set<string>([INK]);
   for (const part of frame.parts) {
-    if (small ? part.fine : part.coarse) continue;
+    if (!shown(part, px)) continue;
     for (const poly of part.polys) out.add(part.tones[poly.tone]);
   }
   return [...out];

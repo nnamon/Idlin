@@ -241,6 +241,8 @@ export interface Part3 {
   readonly fine?: boolean;
   /** Drawn at small sizes only. */
   readonly coarse?: boolean;
+  /** Drawn only at this height in pixels and over. */
+  readonly from?: number;
 }
 
 export interface Poly {
@@ -262,6 +264,7 @@ export interface Part2 {
   readonly dyed: boolean;
   readonly fine: boolean;
   readonly coarse: boolean;
+  readonly from: number;
   /** Its faces may overlap each other, so each is filled on its own. */
   readonly sheet: boolean;
 }
@@ -376,6 +379,7 @@ export function render(part: Part3): Part2[] {
       dyed: part.dyed ?? false,
       fine: part.fine ?? false,
       coarse: part.coarse ?? false,
+      from: part.from ?? 0,
       sheet: part.sheet ?? false,
     };
   };

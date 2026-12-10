@@ -4,7 +4,7 @@
 import { extent } from "./atlas.ts";
 import type { Frame } from "./figure.ts";
 import { INK, SHADOW } from "./look.ts";
-import { coloursOf, inkOf, inkWidth, isSmall, nearest, rgbOf } from "./paint.ts";
+import { coloursOf, inkOf, inkWidth, isSmall, nearest, rgbOf, shown } from "./paint.ts";
 import { TALL } from "./pose.ts";
 
 export interface Soft {
@@ -76,7 +76,7 @@ export function soft(frame: Frame, px: number, bg: string, solid?: string): Soft
     return Math.hypot(x - ax0 - dx * t, y - ay0 - dy * t) <= r;
   };
   for (const part of frame.parts) {
-    if (small ? part.fine : part.coarse) continue;
+    if (!shown(part, px)) continue;
     for (const poly of part.polys) {
       const colour = solid ?? part.tones[poly.tone];
       const xs: number[] = [];

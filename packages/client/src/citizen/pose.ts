@@ -224,7 +224,6 @@ export const FOREARM = 30;
 export const FIST_OUT = 9;
 /** The fist's radius: 4 px across at 40 px. */
 export const FIST_R = 13;
-export const HIP_APART = 14;
 /** The boot: the heel and the toe from the ankle, along the foot. */
 export const HEEL_BACK = 12;
 export const TOE_OUT = 27;
@@ -464,8 +463,55 @@ function footFrame(spec: FootSpec): Basis {
   return { ...tilted, o: ankle };
 }
 
-const hipOf = (pelvis: Basis, side: Side): V =>
-  within(pelvis, [side === "L" ? -HIP_APART : HIP_APART, 0, 0]);
+/**
+ * The stance by coat: how far each foot steps out from where a pose puts it, across the hips'
+ * heading, and the hips' half-spacing. The legs stand apart by at least a leg's width in every
+ * coat, wider as the armour bulks up.
+ */
+export const STANCE: Readonly<Record<CoatStep, { readonly foot: number; readonly hip: number }>> = {
+  0: { foot: 10, hip: 18 },
+  1: { foot: 11, hip: 19 },
+  2: { foot: 13, hip: 28 },
+  3: { foot: 27, hip: 34 },
+};
+/**
+ * Mail and plate: the sole's lift, the waist and the neck above it, the shoulder joint, the arm's
+ * two lengths, and how far a held weapon and the free hands move out, forward and up to clear the
+ * bigger chest. The neck is low, so the head sits down between the pauldrons: their tops come to
+ * the chin at mail and the eye slit at plate.
+ */
+export const HEAVY = {
+  2: {
+    sole: 0,
+    waist: 24,
+    neck: 39,
+    shoulderX: 64,
+    shoulderZ: 50,
+    upper: 38,
+    fore: 33,
+    dx: 22,
+    dy: 22,
+    dz: 10,
+  },
+  3: {
+    sole: 8,
+    waist: 28,
+    neck: 50,
+    shoulderX: 70,
+    shoulderZ: 56,
+    upper: 42,
+    fore: 36,
+    dx: 30,
+    dy: 30,
+    dz: 24,
+  },
+} as const;
+/** How much lower the upper hand closes on a two-handed haft in mail and plate. */
+const HAFT_DOWN = 8;
+const heavyOf = (coat: CoatStep) => (coat >= 2 ? HEAVY[coat as 2 | 3] : null);
+
+const hipOf = (pelvis: Basis, side: Side, coat: CoatStep = 0): V =>
+  within(pelvis, [(side === "L" ? -1 : 1) * STANCE[coat].hip, 0, 0]);
 
 const turnTool = (t: Tool, P: (v: V) => V, D: (v: V) => V): Tool => ({
   ...t,
@@ -526,8 +572,23 @@ export function skeletonOf(
   base: BaseStep = 0,
 ): Skeleton {
   const spec = turnUpper(withView(specOf(drawingFor(pose, family), family, base), facing));
-  const feetFrames = { L: footFrame(spec.feet.L), R: footFrame(spec.feet.R) };
   const p = spec.pelvis ?? {};
+  // The feet step out with the hips, across the pelvis's heading.
+  const wide = STANCE[coat].foot;
+  const hv = heavyOf(coat);
+  const yawX = turned(WORLD, [0, 0, 0], p.yaw ?? 0, 0, 0).x;
+  const outFoot = (b: Basis, side: Side): Basis => ({
+    ...b,
+    o: add(b.o, [
+      yawX[0] * (side === "L" ? -1 : 1) * wide,
+      yawX[1] * (side === "L" ? -1 : 1) * wide,
+      hv?.sole ?? 0,
+    ]),
+  });
+  const feetFrames = {
+    L: outFoot(footFrame(spec.feet.L), "L"),
+    R: outFoot(footFrame(spec.feet.R), "R"),
+  };
   // The pelvis sits as high as the planted legs allow, with the knees a little soft, then drops.
   let z = ANKLE_UP + THIGH + SHIN;
   const place = (height: number): Basis =>
@@ -536,7 +597,7 @@ export function skeletonOf(
     const pelvis = place(z);
     for (const side of ["L", "R"] as const) {
       const ankle = feetFrames[side].o;
-      const hip = hipOf(pelvis, side);
+      const hip = hipOf(pelvis, side, coat);
       const across = Math.hypot(hip[0] - ankle[0], hip[1] - ankle[1]);
       const longest = (THIGH + SHIN) * 0.985;
       const highest = ankle[2] + Math.sqrt(Math.max(0, longest * longest - across * across));
@@ -547,7 +608,7 @@ export function skeletonOf(
   const c = spec.chest ?? {};
   const chest = turned(
     pelvis,
-    within(pelvis, [0, 0, WAIST_UP]),
+    within(pelvis, [0, 0, hv?.waist ?? WAIST_UP]),
     c.yaw ?? 0,
     c.pitch ?? 0,
     c.roll ?? 0,
@@ -555,13 +616,13 @@ export function skeletonOf(
   const h = spec.head ?? {};
   const head = turned(
     chest,
-    within(chest, [0, -1, NECK_UP - 4]),
+    within(chest, [0, -1, hv?.neck ?? NECK_UP - 4]),
     h.yaw ?? -((c.yaw ?? 0) + (p.yaw ?? 0)),
     h.pitch ?? -((c.pitch ?? 0) + (p.pitch ?? 0)) * 0.7,
   );
 
   const legs = (["L", "R"] as const).map((side): Limb => {
-    const root = hipOf(pelvis, side);
+    const root = hipOf(pelvis, side, coat);
     const ankle = feetFrames[side].o;
     // Knees bend forward along the foot, a little outward.
     const knee =
@@ -576,7 +637,25 @@ export function skeletonOf(
     return { side, ankle: leg.end, frame: { ...frame, o: leg.end } };
   }) as unknown as [Foot, Foot];
 
-  const w = spec.weapon;
+  // In mail and plate what the hands hold moves out, up and away from the bigger chest: forward,
+  // or back if it is held behind the body (a weapon by where its far end is). A point on the
+  // ground stays on it.
+  const moved = (q: V, back = q[1] < 0): V =>
+    hv
+      ? [
+          q[0] + Math.sign(q[0]) * hv.dx,
+          q[1] + (back ? -hv.dy : hv.dy),
+          q[2] + hv.dz * Math.max(0, Math.min(1, q[2] / 120)),
+        ]
+      : q;
+  const w0 = spec.weapon;
+  const w: WeaponSpec =
+    w0.kind === "stowed"
+      ? w0
+      : {
+          ...w0,
+          at: moved(w0.at, add(w0.at, mul(norm(w0.toward), WEAPON_LONG[family][base]))[1] < 0),
+        };
   const fistAt: Partial<Record<Side, V>> = {};
   let weapon: Held;
   if (w.kind === "stowed") {
@@ -588,19 +667,28 @@ export function skeletonOf(
     weapon = { where: w.kind === "held" ? "hand" : "ground", at: w.at, toward, flat };
     if (w.kind === "held") {
       if (w.R !== undefined) fistAt.R = add(w.at, mul(toward, w.R));
-      if (w.L !== undefined) fistAt.L = add(w.at, mul(toward, w.L));
+      // On a two-handed haft the upper hand closes lower in mail and plate, so the bigger glove
+      // stays clear of the head.
+      const low = hv && w.R !== undefined ? HAFT_DOWN : 0;
+      if (w.L !== undefined) fistAt.L = add(w.at, mul(toward, w.L - low));
     }
   }
   const grips = spec.tool ? gripsOf(spec.tool) : null;
   for (const side of ["L", "R"] as const) {
     const free = spec.hands[side];
-    if (free) fistAt[side] = free.at;
+    if (free) fistAt[side] = moved(free.at);
     else if (grips && !fistAt[side]) fistAt[side] = grips[side];
   }
 
-  const apart = SHOULDERS[coat];
+  const apart = hv?.shoulderX ?? SHOULDERS[coat];
+  const upperArm = hv?.upper ?? UPPER_ARM;
+  const forearm = hv?.fore ?? FOREARM;
   const arms = (["L", "R"] as const).map((side): Limb => {
-    const root = within(chest, [side === "L" ? -apart : apart, -2, SHOULDER_UP - 5]);
+    const root = within(chest, [
+      side === "L" ? -apart : apart,
+      -2,
+      hv?.shoulderZ ?? SHOULDER_UP - 5,
+    ]);
     const fist = fistAt[side] ?? within(pelvis, [side === "L" ? -40 : 40, 4, 4]);
     const elbow =
       spec.hands[side]?.elbow ??
@@ -608,11 +696,11 @@ export function skeletonOf(
       ([side === "L" ? -0.6 : 0.6, -0.4, -1] as V);
     // The arm reaches for the wrist, which sits behind the fist's middle along the forearm.
     let wrist = fist;
-    let solved = reach(root, wrist, UPPER_ARM, FOREARM, elbow);
+    let solved = reach(root, wrist, upperArm, forearm, elbow);
     for (let i = 0; i < 3; i++) {
       const fore = norm(sub(fist, solved.joint));
       wrist = sub(fist, mul(fore, FIST_OUT));
-      solved = reach(root, wrist, UPPER_ARM, FOREARM, elbow);
+      solved = reach(root, wrist, upperArm, forearm, elbow);
     }
     return { side, root, joint: solved.joint, end: solved.end };
   }) as unknown as [Limb, Limb];

@@ -16,13 +16,15 @@ import {
   gearAt,
   gearOf,
   HAIRS,
+  IRON,
   type Look,
   lookOf,
   NEWCOMER,
+  STEEL,
 } from "./look.ts";
 import { context2d, inkWidth, paintFrame } from "./paint.ts";
 import { BLOWS, FACINGS, FAMILIES, facingsOf, type Pose, TALL, WALK } from "./pose.ts";
-import { blackMask } from "./soft.ts";
+import { blackMask, soft } from "./soft.ts";
 
 const W = 1920;
 const H = 1080;
@@ -106,6 +108,14 @@ export const KITS: readonly (readonly [string, (f: Family) => Gear])[] = [
 ];
 
 type Page = (g: CanvasRenderingContext2D) => void;
+
+/** `page@10` or `page@100`: the hour whose coat the pose pages dress the figure in, mail or plate. */
+let hourAsked: 1 | 10 | 100 | null = null;
+/** The gear a pose page gives the figure: its own hour's, or the one asked for. */
+const posed = (hour: 1 | 10 | 100, family: Family, grade?: Grade): Gear =>
+  gearAt(hourAsked ?? hour, family, grade);
+/** What a pose page's title says of the hour. */
+const hourNote = (hour: number): string => `hour ${hourAsked ?? hour}`;
 
 function text(
   g: CanvasRenderingContext2D,
@@ -312,9 +322,9 @@ function blows(family: Family): Page {
     const px = Math.round(Math.min(110, rh * 0.62));
     title(
       g,
-      `The ${family}'s blow at ${px} px, a row a beat (${beats.join(", ")}), N to NW across; hour 10`,
+      `The ${family}'s blow at ${px} px, a row a beat (${beats.join(", ")}), N to NW across; ${hourNote(10)}`,
     );
-    const gr = gearAt(10, family, "rare");
+    const gr = posed(10, family, "rare");
     const w = (W - 20 - 140) / 8;
     beats.forEach((pose, r) => {
       const y = 60 + (r + 1) * rh - 14;
@@ -332,7 +342,7 @@ function blows(family: Family): Page {
 function knot(g: CanvasRenderingContext2D): void {
   title(
     g,
-    "Each family's blow through its beats at 40 px, x2, in SE (left) and NW (right) (crowd-15's colours, hour 10)",
+    `Each family's blow through its beats at 40 px, x2, in SE (left) and NW (right) (crowd-15's colours, ${hourNote(10)})`,
   );
   const cw = 122;
   FAMILIES.forEach((family, fi) => {
@@ -343,7 +353,7 @@ function knot(g: CanvasRenderingContext2D): void {
       beats.forEach((pose, i) => {
         const f = frameOf(
           lookOf(CROWD_15[fi * 3] as string),
-          gearAt(10, family, "rare"),
+          posed(10, family, "rare"),
           pose,
           facing,
         );
@@ -357,9 +367,9 @@ function knot(g: CanvasRenderingContext2D): void {
 function walk(g: CanvasRenderingContext2D): void {
   title(
     g,
-    "The walk at 110 px, eight drawings across, in SE, S, NW and E; hour 10 spear; a full bag in the last row",
+    `The walk at 110 px, eight drawings across, in SE, S, NW and E; ${hourNote(10)} spear; a full bag in the last row`,
   );
-  const gr = gearAt(10, "spear", "magic");
+  const gr = posed(10, "spear", "magic");
   (["SE", "S", "NW", "E"] as const).forEach((facing, r) => {
     text(g, facing, 20, 120 + r * 200);
     row(
@@ -382,9 +392,9 @@ function walk(g: CanvasRenderingContext2D): void {
 function hurt(g: CanvasRenderingContext2D): void {
   title(
     g,
-    "Hit in eight facings; fall, down and rise in the diagonals and the kneel in four, bare then with the bundle; 100 px",
+    `Hit in eight facings; fall, down and rise in the diagonals and the kneel in four, bare then with the bundle; 100 px, ${hourNote(10)}`,
   );
-  const gr = gearAt(10, "maul", "rare");
+  const gr = posed(10, "maul", "rare");
   text(g, "hit", 20, 110);
   row(
     g,
@@ -410,9 +420,9 @@ function hurt(g: CanvasRenderingContext2D): void {
 function gather(g: CanvasRenderingContext2D): void {
   title(
     g,
-    "Work at a seam, a heap and a chest in N, E, S and W, bare and with the bundle, and the pickup; 100 px, the ring the work anchor",
+    `Work at a seam, a heap and a chest in N, E, S and W, bare and with the bundle, and the pickup; 100 px, the ring the work anchor; ${hourNote(1)}`,
   );
-  const gr = gearAt(1, "bow");
+  const gr = posed(1, "bow");
   const work: Pose[] = ["seam-a", "seam-b", "pile-a", "pile-b", "chest-a", "chest-b"];
   const w = (W - 160) / 8;
   work.forEach((pose, r) => {
@@ -440,7 +450,7 @@ function gather(g: CanvasRenderingContext2D): void {
 function carry(g: CanvasRenderingContext2D): void {
   title(
     g,
-    "The bundle on the back at 1, 2 and 3 or more slots, each family at hour 10, SE and NW, 120 px",
+    `The bundle on the back at 1, 2 and 3 or more slots, each family at ${hourNote(10)}, SE and NW, 120 px`,
   );
   const w = (W - 160) / 12;
   FAMILIES.forEach((family, fi) => {
@@ -449,7 +459,7 @@ function carry(g: CanvasRenderingContext2D): void {
       for (const [r, facing] of (["SE", "NW"] as const).entries())
         cell(
           g,
-          frameOf(JEN, gearAt(10, family, "rare"), "carry-stand", facing, load),
+          frameOf(JEN, posed(10, family, "rare"), "carry-stand", facing, load),
           x,
           380 + r * 400,
           w,
@@ -567,7 +577,178 @@ function dyes(g: CanvasRenderingContext2D): void {
   });
 }
 
+/** The shares of a frame's pixels at 40 px in the dyes and in grey metal, as the coverage test counts them. */
+function shares(f: Frame): { dye: number; metal: number } {
+  const s = soft(f, 40, GROUND);
+  const byId = new Map(f.parts.map((p) => [p.id, p]));
+  let all = 0;
+  let dye = 0;
+  let metal = 0;
+  for (const id of s.owner) {
+    const p = byId.get(id);
+    if (!p) continue;
+    all++;
+    if (p.dyed) dye++;
+    else if (p.tones === IRON || p.tones === STEEL) metal++;
+  }
+  return { dye: dye / all, metal: metal / all };
+}
+
+/** The screen extent of a frame's parts whose ids start with any of `ids`. */
+function spanOf(f: Frame, ids: readonly string[]): [number, number, number, number] {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const p of f.parts) {
+    if (!ids.some((id) => p.id.startsWith(id))) continue;
+    for (const poly of p.polys)
+      for (let i = 0; i < poly.pts.length; i += 2) {
+        const x = poly.pts[i] as number;
+        const y = poly.pts[i + 1] as number;
+        x0 = Math.min(x0, x);
+        x1 = Math.max(x1, x);
+        y0 = Math.min(y0, y);
+        y1 = Math.max(y1, y);
+      }
+  }
+  return [x0, x1, y0, y1];
+}
+
+/** The art brief's measurements on #898, read off the S drawing in heads of 72 units. */
+function measure(f: Frame): string {
+  const hd = (n: number): string => (n / 72).toFixed(2);
+  const helm = spanOf(f, ["helm", "skull"]);
+  const crest = spanOf(f, ["crest"]);
+  const chest = spanOf(f, ["rib"]);
+  const pads = spanOf(f, ["pauldron"]);
+  const pad = spanOf(f, ["pauldron.R"]);
+  const feet = spanOf(f, ["boot", "sole"]);
+  const top = spanOf(f, ["helm"]);
+  const marks = spanOf(f, f.gear.coat === 3 ? ["visor"] : ["gorget"]);
+  // The slit's middle at plate; at mail the chin, where the gorget's front comes up to.
+  const face = f.gear.coat === 3 ? (marks[2] + marks[3]) / 2 : marks[2];
+  const tall = -helm[2];
+  return [
+    `${Math.round(tall)} units to the helm`,
+    `crest ${hd(helm[2] - crest[2])}`,
+    `chest ${hd(chest[1] - chest[0])}`,
+    `pauldron ${hd(pad[1] - pad[0])} wide`,
+    `across pauldrons ${hd(pads[1] - pads[0])}`,
+    `legs ${Math.round(((f.skeleton.pelvis.o[2] - 8) / tall) * 100)}% to the crotch`,
+    `feet ${hd(feet[1] - feet[0])} (heads, S view)`,
+    `helm above the pauldrons ${((pads[2] - top[2]) / 6.25).toFixed(1)} px at 40, ${((top[1] - top[0]) / 6.25).toFixed(1)} px wide`,
+    `pauldron tops ${Math.round(face - pads[2])} units over the ${f.gear.coat === 3 ? "eye slit" : "chin"}`,
+  ].join(", ");
+}
+
+/** Hour 1, 10 and 100 at 120 px in SE and N, for a blade and a maul. */
+function ranks(g: CanvasRenderingContext2D): void {
+  title(g, "Hour 1, 10 and 100 at 120 px, SE, N and NE; blade above, maul below");
+  const look = lookOf("tinytoaster");
+  const w = (W - 40) / 9;
+  (["blade", "maul"] as const).forEach((family, r) => {
+    const y = 330 + r * 420;
+    ([1, 10, 100] as const).forEach((hour, i) => {
+      (["SE", "N", "NE"] as const).forEach((facing, k) => {
+        const x = 20 + (i * 3 + k) * w;
+        cell(g, frameOf(look, gearAt(hour, family, "rare"), "stand", facing), x, y, w, 120);
+        text(g, `hour ${hour}, ${facing}`, x + w / 2, y + 22, 14, "center");
+      });
+    });
+  });
+}
+
+/**
+ * crowd-15 at 40 px in their kits from kits/mixed.txt, in mixed facings, on the
+ * meadow and the sand, then the meadow row blown up three times.
+ */
+function crowd(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "crowd-15 at 40 px in kits/mixed.txt, mixed facings, on meadow and sand; the meadow row x3 below",
+  );
+  const facings = ["SE", "S", "SW", "N", "E", "NW", "W", "NE"] as const;
+  const people = CROWD_15.map((name, i) =>
+    frameOf(lookOf(name), mixedGear(i), "stand", facings[i % 8] as (typeof facings)[number]),
+  );
+  for (const [bg, y0] of [
+    [MEADOW, 60],
+    [GROUND, 200],
+  ] as const) {
+    g.fillStyle = bg;
+    g.fillRect(0, y0, W, 120);
+    people.forEach((f, i) => {
+      cell(g, f, 300 + i * 88, y0 + 90, 88, 40);
+    });
+  }
+  g.fillStyle = MEADOW;
+  g.fillRect(0, 340, W, 720);
+  people.forEach((f, i) => {
+    const row = i < 8 ? 0 : 1;
+    const col = row === 0 ? i : i - 8;
+    zoomed(g, f, 40 + col * 230, 680 + row * 360, 230, 40, 3);
+    text(g, CROWD_15[i] as string, 40 + col * 230 + 115, 700 + row * 360, 13, "center");
+  });
+}
+
+/**
+ * Plate (hour 100) and mail (hour 10) in eight facings at 240 px, measured; the four coats
+ * in eight facings at 40 px in colour and in black; the coats at 40 px blown up three times.
+ */
+function mock(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "Hour 100 plate and hour 10 mail at 240 px (N to NW); tunic, jack, mail, plate at 40 px in colour and black; 40 px x3",
+  );
+  const look = lookOf("tinytoaster");
+  const w = (W - 40) / 8;
+  const big: [string, Gear, number][] = [
+    ["hour 100, plate", gearAt(100, "blade", "rare"), 372],
+    ["hour 10, mail", gearAt(10, "blade", "rare"), 690],
+  ];
+  for (const [name, gr, y] of big) {
+    text(g, `${name}. ${measure(frameOf(look, gr, "stand", "S"))}`, 24, y === 372 ? 60 : 728, 15);
+    FACINGS.forEach((facing, i) => {
+      cell(g, frameOf(look, gr, "stand", facing), 20 + i * w, y, w, 240);
+      text(g, facing, 20 + i * w + w / 2, y + 16, 13, "center");
+    });
+  }
+  const steps = STEPS.map(([, make]) => make("blade"));
+  const sw = (W - 140) / 32;
+  text(g, "colour, 40", 20, 760, 13);
+  text(g, "black, 40", 20, 835, 13);
+  steps.forEach((gr, si) => {
+    let dye = 0;
+    let metal = 0;
+    FACINGS.forEach((facing, i) => {
+      const f = frameOf(look, gr, "stand", facing);
+      const x = 120 + (si * 8 + i) * sw;
+      cell(g, f, x, 772, sw, 40);
+      black(g, f, x, 846, sw, 40);
+      const s = shares(f);
+      dye += s.dye / 8;
+      metal += s.metal / 8;
+    });
+    text(
+      g,
+      `${(STEPS[si] as (typeof STEPS)[number])[0]}: dye ${Math.round(dye * 100)}%, metal ${Math.round(metal * 100)}%`,
+      120 + (si * 8 + 4) * sw,
+      872,
+      12,
+      "center",
+    );
+  });
+  text(g, "40 x3: SE, then N", 20, 980, 13);
+  const zw = (W - 140) / 8;
+  steps.forEach((gr, si) => {
+    (["SE", "N"] as const).forEach((facing, k) => {
+      zoomed(g, frameOf(look, gr, "stand", facing), 120 + (si * 2 + k) * zw, 1070, zw, 40, 3);
+    });
+  });
+}
+
 const PAGES: Readonly<Record<string, Page>> = {
+  mock,
+  ranks,
+  crowd,
   turnaround,
   gear,
   "blows-blade": blows("blade"),
@@ -592,7 +773,9 @@ declare global {
 }
 
 export function runCitizenSheet(params: URLSearchParams, host: HTMLElement): void {
-  const name = params.get("citizen") || "turnaround";
+  const asked = params.get("citizen") || "turnaround";
+  const [name, at] = asked.split("@") as [string, string | undefined];
+  hourAsked = at === "1" ? 1 : at === "10" ? 10 : at === "100" ? 100 : null;
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;

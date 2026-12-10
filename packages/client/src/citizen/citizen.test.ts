@@ -257,7 +257,7 @@ describe("the carry", () => {
   });
 
   it("holds the maul's head and the bow's limbs 2 px clear of the body, and the kit's spearhead over the crest", () => {
-    const isLeftArm = (id: string): boolean => /^(upper|fore|fist|pauldron|mantle)\.L/.test(id);
+    const isLeftArm = (id: string): boolean => /^(upper|fore|elbow|fist|pauldron)\.L/.test(id);
     const top = (m: Set<string>): number => Math.min(...[...m].map((s) => Number(s.split(",")[1])));
     for (const hour of [10, 100] as const)
       for (const pose of CARRIED)
