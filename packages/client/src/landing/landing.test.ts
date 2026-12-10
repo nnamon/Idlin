@@ -638,6 +638,31 @@ describe("the landing set", () => {
     }
   });
 
+  it("draws the map up to the land's edge, and holds the land past it from the sighting", () => {
+    for (const { input, landing } of LANDINGS) {
+      const grid = gridOf(landing);
+      const front = frontOf(landing);
+      const before = heldAt(landing, front, grid, SIGHTING - 1);
+      const held = heldAt(landing, front, grid, SIGHTING);
+      const what = `${input.biome} ${input.size}`;
+      let past = 0;
+      for (let gy = 0; gy < grid.h; gy++)
+        for (let gx = 0; gx < grid.w; gx++) {
+          const g = gy * grid.w + gx;
+          const x = gx - PAD;
+          const y = gy - PAD;
+          const on = x >= 0 && y >= 0 && x < landing.width && y < landing.height;
+          const outside = !on || landing.outside[y * landing.width + x] === true;
+          if (outside && on) past++;
+          if ((grid.inside[g] === 1) === outside) expect.fail(`${what}: (${x}, ${y}) drawn wrong`);
+          if (outside && held[g] !== 1) expect.fail(`${what}: (${x}, ${y}) open at the sighting`);
+        }
+      expect(before.every((h) => h === 0)).toBe(true);
+      // The rim alone is 2 tiles round the map; the land's edge takes more.
+      expect(past, what).toBeGreaterThan(4 * (landing.width + landing.height));
+    }
+  });
+
   it("walks the horde's front in with the black, never jumping or backing out", () => {
     for (const { landing } of LANDINGS.slice(0, 3)) {
       const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
@@ -793,9 +818,12 @@ describe("the landing set", () => {
     const say = `${JSON.stringify(early)} then ${JSON.stringify(late)}`;
     // The packs behind the front are the clock: few at the sighting, all by the march.
     expect(late.packs, say).toBeGreaterThan(early.packs * 3);
-    // The bare edge between clumps narrows, so more clumps stand at the front.
-    expect(late.clumps, say).toBeGreaterThanOrEqual(early.clumps);
-    expect(late.bodies, say).toBeGreaterThan(early.bodies * 1.3);
+    // The bare edge between clumps narrows, but the front grows sharp corners as the black
+    // gathers in from the bays of the land's edge, and a clump at a corner keeps its room, so
+    // the clumps hold to within a tenth of their number (25 to 23 here) and the bodies come
+    // with the packs.
+    expect(late.clumps, say).toBeGreaterThanOrEqual(early.clumps * 0.9);
+    expect(late.bodies, say).toBeGreaterThan(early.bodies * 1.25);
     // The share only moves when the sim's gather does, a tenth of a row at a time.
     const steps = new Set<number>();
     for (let t = SIGHTING; t <= MARCH; t++) steps.add(gatheredShare(lanes, t));

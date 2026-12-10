@@ -108,9 +108,9 @@ export function heldAt(landing: Landing, front: Front, grid: Grid, tick: number)
   for (let gy = 0; gy < grid.h; gy++) {
     for (let gx = 0; gx < grid.w; gx++) {
       const i = gy * grid.w + gx;
-      // Past the map's drawn edge, the country is held from the sighting. Inside it, a tile takes
-      // the black's tick for the nearest tile on the map, so ground the edge reaches out over
-      // past the border goes with the border.
+      // Past the map's drawn edge, the land's edge, the country is held from the sighting:
+      // the edge's own woods, water and rock, the rim and what lies beyond. Inside it, a tile
+      // takes the black's tick.
       if (!grid.inside[i]) {
         held[i] = 1;
         continue;
@@ -237,12 +237,12 @@ export interface Lanes {
   /** Each lane's way out from the middle, as a unit vector. */
   readonly ux: Float64Array;
   readonly uy: Float64Array;
-  /** How far out each lane's walk in starts at the sighting: up to OUTSIDE tiles past the map's edge. */
+  /** How far out each lane's walk in starts at the sighting: up to OUTSIDE tiles past the land's edge. */
   readonly start: Float32Array;
-  /** How far out the map's drawn edge is on each lane, in tiles. */
+  /** How far out the map's border is on each lane, in tiles: a smooth line round the land's edge. */
   readonly edge: Float32Array;
   /**
-   * How much longer the map's edge runs than a circle through it, at each lane: 1 where the edge
+   * How much longer the map's border runs than a circle through it, at each lane: 1 where it
    * crosses the lane square on, more where it runs aslant. Groups are spaced along the front by it.
    */
   readonly oblique: Float32Array;
@@ -361,7 +361,8 @@ export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
     ux[j] = dx;
     uy[j] = dy;
     const samples = new Float64Array(n);
-    // The last sample on the drawn map: the walk in starts OUTSIDE_LEAST to OUTSIDE tiles past it.
+    // The last sample on the drawn map, at the land's ragged edge: the walk in starts
+    // OUTSIDE_LEAST to OUTSIDE tiles past it.
     let leave = 0;
     for (let k = 0; k < n; k++) {
       const x = cx + dx * k * STEP;
@@ -373,7 +374,13 @@ export function hordeLanes(landing: Landing, front: Front, grid: Grid): Lanes {
     const wander = 0.5 + 0.3 * Math.sin(a * 3 + 1) + 0.2 * Math.sin(a * 7 + 4);
     const outside = OUTSIDE_LEAST + Math.max(0, Math.min(1, wander)) * (OUTSIDE - OUTSIDE_LEAST);
     start[j] = Math.min(end, (leave + 1) * STEP + outside);
-    edge[j] = (leave + 1) * STEP;
+    // Where the lane crosses the map's border: a smooth line round the land's edge, which runs
+    // in and out of it by up to a dozen tiles. Groups are spaced along this line, so the edge's
+    // bays don't read as length.
+    edge[j] = Math.min(
+      dx > 0 ? (W - cx) / dx : dx < 0 ? -cx / dx : Number.POSITIVE_INFINITY,
+      dy > 0 ? (H - cy) / dy : dy < 0 ? -cy / dy : Number.POSITIVE_INFINITY,
+    );
     t.push(samples);
     const rec: number[] = [];
     let most = Number.NEGATIVE_INFINITY;
@@ -582,9 +589,10 @@ const LOOK = 0.38;
 const LEAD = 0.3;
 
 /**
- * The way the front runs at angle `a`, as a unit vector in tiles: the map's drawn edge there,
- * across TANGENT_SPAN lanes either side, so it turns round a corner over ten degrees. The front closes in roughly parallel to the edge, and the edge
- * holds still, so groups spaced by it don't shift as the front's own corners come and go.
+ * The way the front runs at angle `a`, as a unit vector in tiles: the map's border there
+ * (`Lanes.edge`), across TANGENT_SPAN lanes either side, so it turns round a corner over ten
+ * degrees. The front closes in roughly parallel to the border, and the border holds still, so
+ * groups spaced by it don't shift as the front's own corners come and go.
  */
 const TANGENT_SPAN = 10;
 export function frontTangent(lanes: Lanes, a: number): [number, number] {
@@ -863,9 +871,10 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
     const body = extent(ta[0], ta[1], BODY_ACROSS, BODY_UP);
     const wide = wideAt(a);
     // Near a corner its neighbours can be wider than it is: the spacing holds the widest of
-    // the three.
+    // the three. They are looked for 1.6 times its room away, since the black gathering in
+    // from the bays of the land's edge makes sharp corners in the front.
     const own = takes(a);
-    const reach = (own / Math.max(1, frontAt(a).r + 1.5)) * 1.2;
+    const reach = (own / Math.max(1, frontAt(a).r + 1.5)) * 1.6;
     const spacing = Math.max(own, takes(a - reach), takes(a + reach), fewest);
     const level = Math.log2(spacing / (arc(a, 1.5) * dc));
     const shown = showing(rank(c), level);

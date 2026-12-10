@@ -47,8 +47,8 @@ stands inside it. Citizens go out in every direction, each one a full
 figure about 40 px tall in its own dye, and there is a pack round every
 place worth walking to. Monsters are dark hides told apart by family:
 umber spiders, slate hounds and oxblood brutes. From the sighting the
-city's lights come on, the land the horde holds goes to dusk from the rim
-on every side, the horde stands on it as near-black bodies with orange
+city's lights come on, the land the horde holds goes to dusk from the land's
+edge on every side, the horde stands on it as near-black bodies with orange
 eyes, and by the march the lit city is the brightest thing left
 (sections 3, 4 and 7).
 
@@ -420,12 +420,12 @@ while it holds, each stalks, stands or shifts its weight by its own hash. A fram
 counting as one.
 
 Each body keeps to one line out from the city, set by its place in its
-group against the map's edge, and follows the front along it at no more
+group against the map's border, and follows the front along it at no more
 than 0.3 tiles a tick, never backing out. A group that is coming or going
 gains or loses whole bodies, the middle of a clump and the leader of a
 pack first, with only one body at a time part faded, and a body under
 an eighth there is not drawn. At the sighting the
-front walks in from two to eight tiles past the map's drawn edge, so the
+front walks in from two to eight tiles past the land's edge, so the
 horde comes in on every side as an uneven front, and the camera has
 already widened to the whole landing to show it.
 
@@ -433,7 +433,7 @@ already widened to the whole landing to show it.
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1. Peace             | No black. The map runs to the rule and stops as an unfinished drawing does: in its last two tiles the washes end and the lines trail off into bare paper. Packs are at rest in their pockets.                                         |
 | 2. Scouts            | The same map with scouts on it, in ones to threes, coming in from the rim's gaps toward citizens.                                                                                                                                     |
-| 3. The front gathers | Black comes in at the gaps and spreads along the rim on every side. It deepens from one tile to six (seven on the second city's landings) as the horde gathers, and its depth is how a viewer tells how near the march is.            |
+| 3. The front gathers | Black comes in at the gaps and spreads along the land's edge on every side. It deepens from one tile to six (seven on the second city's landings) as the horde gathers, and its depth is how a viewer tells how near the march is.    |
 | 4. The march         | The black moves. It takes the ground with the longest walk to the ramp first, on every side at once, so the pale ground shrinks to one shape round the city. The frame closes with it (section 12).                                   |
 | 5. The siege         | The horde meets the city's shield (section 7) and throws itself on it. Citizens fight at its foot. This is the late picture: a lit oblong with the city in it, a wall of light on lamp posts round it, and bodies heaped on the wall. |
 | 6. The break         | The shield goes all at once, the heap falls inward and the black takes the ground inside. Citizens run for the ramp from every side with the horde two or three tiles behind them.                                                    |
@@ -511,8 +511,8 @@ the city at one end and the enemy at the other.
   or a beast faces left or right, toward what it is after. A blow up or down
   the plate is told by its arc, by the lean of the spine and by where the
   target goes.
-- **The horde is the clock** (section 3). It closes from the rim on every
-  side. It is never the enemy line.
+- **The horde is the clock** (section 3). It closes from the land's edge on
+  every side. It is never the enemy line.
 - **The shield is held in the round.** In the siege citizens fight at the
   shield's foot in ones to fives, on at least three sides of the city, with
   three tiles or more between one group and the next. No group stands in a
@@ -1409,9 +1409,20 @@ are pieces at the figure's scale and are given in citizens.
     form-weight line at 45% ink, in plan at 0.8 of their depth, uneven in
     size and spacing.
   - A path meets it on both banks. It has no bridge and no lettering.
-- **The rim** is the map's last two tiles. Masses and lines stop there and
-  the open ground colour runs to the edge. Trees, crags and other standing
-  shapes stop before those last two tiles.
+- **The land's edge** is where the open ground stops. The generator runs
+  woods, water or rock in past the map's last two tiles (the rim) by up to
+  16 tiles, in bays 20 tiles or more along between stretches of shore near
+  the rim, so the open ground is never a rectangle. The map is drawn up to
+  that edge, with no band or rule along it. Past it the rim and the woods,
+  water and rock in from it are the country, one value darker, and the
+  map's standing shapes stop at it. The country's rock is broken into
+  masses about 7 tiles across, each raised half a tile to a tile and a
+  bit, in the rock tones: the top in `#aaa6b0`, the face to the west lit in
+  `#dcd8de` and the faces to the east and south in shade `#7e7a86`, with an
+  outline and a cast shadow. A crag or three stand at each mass's high
+  point and low boulders over the rest, so no top is bare for more than
+  about 4 tiles, and a meadow hole of 60 tiles or less inside the rock is
+  rock too. At peace it reads as crags, and at dusk as rock in shadow.
 - **Places stand out from scenery.** What can be taken or fought is drawn
   with more contour than what is only terrain. Each is drawn from its model
   sheet (section 2). Sizes are against a citizen, so they hold at every

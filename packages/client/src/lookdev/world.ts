@@ -712,7 +712,8 @@ export class WorldScene {
       view: this.landingView(stop, t),
       aboard: placed(false),
       out: placed(true),
-      tags: probe.tags,
+      // From lift-off `draw` names the crew on the deck, as in transit, not the landing's tags.
+      tags: shot === "leaving" ? (this.transitTags?.get() ?? []) : probe.tags,
       corners: this.corners(t),
       landing: probe,
     };

@@ -15,13 +15,14 @@ import { createCity, hashWorld, type Input, restore, snapshot, step, type World 
 const PROGRAMS = shippedPrograms();
 
 /**
- * Fifteen chatters on city seed 1, each with items to open aboard and gear
+ * Fifteen chatters on city seed 3, each with items to open aboard and gear
  * commands as it runs. The seed is one where someone carries a haul and has
  * a status at one of the snapshots checked; the fight at the first pack
- * decides that, and on seed 8 all fifteen go down there.
+ * decides that. Seed 1 was one until the land's edge (#891) changed the
+ * first landing.
  */
 function city(): World {
-  const world = createCity(1, PROGRAMS, {});
+  const world = createCity(3, PROGRAMS, {});
   step(
     world,
     Array.from({ length: 15 }, (_, i) => ({

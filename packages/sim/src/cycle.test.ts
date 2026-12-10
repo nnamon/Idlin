@@ -994,7 +994,8 @@ describe("the deck and the landing", () => {
 });
 
 describe("the walk home at the default margin", () => {
-  // On seed 10, as the citizen turns back with no monster within 5 tiles and
+  // On seed 8 (seed 10 before the land's edge, #891), as the citizen turns
+  // back with no monster within 5 tiles and
   // the black more than 9 away, stationary monsters fill the eight tiles
   // around it. It cuts through, or waits until the black takes the ground
   // under them and walks home across the black. Two rules cut through: one
@@ -1014,7 +1015,7 @@ describe("the walk home at the default margin", () => {
       ...BEASTS.kinds,
       post: { hp: 20, damage: 0, windup: 1, recovery: 0, reach: 1 },
     };
-    const world = createCity(10, programs, kinds);
+    const world = createCity(8, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];
@@ -1108,7 +1109,7 @@ describe("the walk home at the default margin", () => {
 });
 
 describe("the walk home through a ring of monsters (#860)", () => {
-  // The trap above, on seed 10: as the citizen turns back, posts that stand
+  // The trap above, on seed 8: as the citizen turns back, posts that stand
   // still and never strike fill the eight tiles round it. The first post,
   // the nearest enemy (`threat_x`), stands behind it; another stands on the
   // next step of its way home. Two rules used to undo each other here: "cut
@@ -1128,7 +1129,7 @@ describe("the walk home through a ring of monsters (#860)", () => {
       ...BEASTS.kinds,
       post: { hp: 100_000, damage: 0, windup: 1, recovery: 0, reach: 1 },
     };
-    const world = createCity(10, programs, kinds);
+    const world = createCity(8, programs, kinds);
     step(world, joins(1));
     const me = world.actors.find((a) => a.kind === ADVENTURER) as Actor;
     const rules = world.programs.deckhand?.rules ?? [];

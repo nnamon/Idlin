@@ -123,17 +123,18 @@ describe("the live south-bank ink", () => {
     for (let i = 1; i < 10; i++) {
       const x = 59.5 + i / 10;
       const top = southSkyline(before, x, 62);
-      expect(top).toBeLessThan(67);
+      expect(top).toBeLessThan(68);
       expect(southSkyline(after, x, 62), `x = ${x}`).toBeCloseTo(top, 3);
     }
   });
 
   it("clips the live ground fill behind the south-bank profiles", () => {
     const ink = liveBankInk(18)(5910);
-    // The uncut bank lies at y = 83.16 and y = 83.18 at these two columns, south of the hull.
+    // The uncut bank lies at y = 79.92 and y = 78.08 at these two columns, south of the hull,
+    // with hounds pressing it back by 1.51 and 1.66 tiles.
     for (const [x, lip, back] of [
-      [61.875, 83.65, 85.25],
-      [72.875, 83.67, 85.27],
+      [61.875, 80.41, 82.01],
+      [75.625, 78.57, 80.17],
     ] as const) {
       const top = southSkyline(ink, x, 59);
       expect(top, `x = ${x}`).toBeGreaterThan(lip);

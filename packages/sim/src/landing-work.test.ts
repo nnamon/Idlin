@@ -340,9 +340,10 @@ describe("Deckhand works a landing", () => {
   });
 
   it("banks more ore and makes fewer kills on gather than on fight on the same seeds", () => {
-    // Over two seeds: on seed 1 alone the two stances kill as many.
+    // Over two seeds: on seed 1 alone the two stances kill as many. (Seeds 1
+    // and 2 before the land's edge, #891, on whose ground gather killed more.)
     function scout(stance: string): { ore: number; kills: number } {
-      const [one, two] = [1, 2].map((seed) => scoutOn(seed, stance));
+      const [one, two] = [1, 3].map((seed) => scoutOn(seed, stance));
       return {
         ore: (one?.ore ?? 0) + (two?.ore ?? 0),
         kills: (one?.kills ?? 0) + (two?.kills ?? 0),

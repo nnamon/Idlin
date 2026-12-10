@@ -3,18 +3,19 @@
 // with a wash for its biome, each pocket a shade apart, and the masses the
 // generator lays. Mass edges are traced by marching squares over a blurred
 // mask and pushed by one slow warp, so no staircase of tile edges shows; worn
-// paths are drawn as bending lines (`trails`). The sim's rim of rock is drawn
-// as the ground inside it, and the map's edge wanders across it. Past the edge
-// the country carries on one value darker (`countryOf`, `bakeCountry`): the
-// map's masses run on out of it, with lakes, woods and thinned trees, and
-// nothing anyone walks on or reads. Trees, rocks, tufts and a ford's stones
+// paths are drawn as bending lines (`trails`). The map is drawn up to the
+// land's edge, which the generator makes ragged (`Landing.outside`), and the
+// rim's rock inside it as the ground beside it. Past the edge the rim and the
+// woods, water and rock in from it are the country, one value darker
+// (`countryOf`, `bakeCountry`): the map's masses run on out of it, with lakes,
+// woods and thinned trees, and nothing anyone walks on or reads. Trees, rocks, tufts and a ford's stones
 // stand on the map at the figure's scale, baked in with it; the places the sim
 // lays are handed back to stand among the figures.
 
 import type { Biome, Landing } from "@idlin/sim";
 import { TERRAINS } from "@idlin/sim";
 import { type Baked, bakeDrawing, context2d, rng } from "./draw.ts";
-import { CITY, castOf, MEADOW, SHADOW, SHADOW_ALPHA } from "./palette.ts";
+import { CITY, castOf, MEADOW, ROCK, SHADOW, SHADOW_ALPHA } from "./palette.ts";
 import { type PlaceKind, placeDrawing, SIM_PLACES } from "./places.ts";
 import { DEPTH, SHEAR, toScreen, type View } from "./project.ts";
 
@@ -493,10 +494,10 @@ export interface Grid {
   readonly h: number;
   /**
    * Terrain names by padded tile as drawn: the rim's rock as the ground inside it, and "" past
-   * the map's border but where the drawn edge reaches out over it.
+   * the map's border.
    */
   readonly at: readonly string[];
-  /** 1 where the ground is drawn as the map, after its edge wanders. */
+  /** 1 where the ground is drawn as the map: up to the land's edge. */
   readonly inside: Uint8Array;
 }
 
@@ -505,31 +506,18 @@ export function gridOf(landing: Landing): Grid {
   const h = landing.height + PAD * 2;
   const at: string[] = new Array(w * h).fill("");
   const inside = new Uint8Array(w * h);
-  const slow = noise(landing.seed ^ 0x5eed, 11);
-  const fast = noise(landing.seed ^ 0x5eee, 4);
   const terrain = (x: number, y: number): string =>
     TERRAINS[landing.tiles[y * landing.width + x] as number] as string;
-  for (let gy = 0; gy < h; gy++) {
-    for (let gx = 0; gx < w; gx++) {
-      const x = gx - PAD;
-      const y = gy - PAD;
-      const on = x >= 0 && y >= 0 && x < landing.width && y < landing.height;
-      const s = on
-        ? Math.min(x, y, landing.width - 1 - x, landing.height - 1 - y) + 0.5
-        : -Math.max(-x, -y, x - landing.width + 1, y - landing.height + 1) + 0.5;
-      // The edge wanders between the rim's inner face and EDGE_OUT tiles past the map's border,
-      // so it never cuts a tile anyone walks on inside the rim and never runs straight.
-      // The noise keeps near its middle, so it is stretched to use the whole band.
-      const mixed = slow(gx, gy) * 0.75 + fast(gx, gy) * 0.25;
-      const wander = Math.max(0, Math.min(1, (mixed - 0.5) * 2.4 + 0.5));
-      const i = gy * w + gx;
-      inside[i] = s - RIM + 0.5 + wander * (RIM + 0.5 + EDGE_OUT) > 0.6 ? 1 : 0;
-      let t = on ? terrain(x, y) : "";
-      // A gap in the rim can be walked, so it stays on the map.
-      if (on && t !== "rock") inside[i] = 1;
-      // The rim's rock runs straight along the map's border, so it isn't drawn as rock: it, and
-      // the ground the edge takes past the border, are drawn as the ground just inside the rim.
-      if (s < RIM && (t === "rock" || (!on && inside[i]))) {
+  for (let y = 0; y < landing.height; y++) {
+    for (let x = 0; x < landing.width; x++) {
+      const i = (y + PAD) * w + x + PAD;
+      // The map is drawn up to the land's edge, which the generator makes ragged: past it are
+      // the rim and the woods, water and rock that run in from it, drawn as the country.
+      inside[i] = landing.outside[y * landing.width + x] ? 0 : 1;
+      let t = terrain(x, y);
+      // The rim's rock runs straight along the map's border, so it isn't drawn as rock: it is
+      // drawn as the tile just inside it, which is most often the land's edge.
+      if (Math.min(x, y, landing.width - 1 - x, landing.height - 1 - y) < RIM && t === "rock") {
         const ix = Math.max(RIM, Math.min(landing.width - 1 - RIM, x));
         const iy = Math.max(RIM, Math.min(landing.height - 1 - RIM, y));
         const inner = terrain(ix, iy);
@@ -541,13 +529,10 @@ export function gridOf(landing: Landing): Grid {
   return { w, h, at, inside };
 }
 
-/** How far past the map's border its drawn edge may wander, in tiles. */
-const EDGE_OUT = 4;
-
 /** The sim's rim: the outer rings of the landing, rock but for its gaps. */
 const RIM = 2;
 /** What the ground inside the rim may carry on across it. */
-const RIM_KEEPS = new Set(["grass", "deep_grass", "water", "shore", "tree", "dark_tree"]);
+const RIM_KEEPS = new Set(["grass", "deep_grass", "water", "shore", "tree", "dark_tree", "rock"]);
 
 /** Connected groups of tiles in a mask, four ways, each as tile indices. */
 function groups(mask: Uint8Array, w: number, h: number): number[][] {
@@ -945,7 +930,7 @@ export const YARD_EDGE = 2;
 /**
  * The paths that leave the yard. Each is a strand: a group of worn tiles, joined four ways, in
  * the band from the strip's edge (YARD_EDGE + 1 steps from the yard) out to YARD_EDGE +
- * YARD_FORK, that reaches the strip's edge and runs LEAVES tiles or more out from it. Ranked by
+ * YARD_FORK, that reaches the strip's edge and runs `leaves` tiles or more out from it. Ranked by
  * how much worn ground lies past the band through them, then by their own size.
  */
 export function yardStrands(
@@ -953,6 +938,7 @@ export function yardStrands(
   far: Int32Array,
   w: number,
   h: number,
+  leaves = LEAVES,
 ): { tiles: number[]; beyond: number }[] {
   const lo = YARD_EDGE + 1;
   const hi = YARD_EDGE + YARD_FORK;
@@ -983,7 +969,7 @@ export function yardStrands(
     // It touches the strip and runs out from it; a lane in the strip that only brushes the band
     // is not a path leaving.
     if (!tiles.some((t) => (far[t] as number) === lo)) continue;
-    if (!tiles.some((t) => (far[t] as number) >= lo + LEAVES)) continue;
+    if (!tiles.some((t) => (far[t] as number) >= lo + leaves)) continue;
     // The worn ground past the band that this strand leads to.
     const out = new Set<number>();
     const queue = tiles.filter((t) => (far[t] as number) === hi);
@@ -1027,17 +1013,28 @@ export function pathTiles(lines: readonly [number, number][][], w: number, h: nu
   return out;
 }
 
-/** The worn tiles to leave undrawn so that at most MOST_EXITS paths leave the yard. */
+/**
+ * The worn tiles to leave undrawn so that at most MOST_EXITS paths leave the yard. A drawn path
+ * covers the tiles next to its worn ones too (`pathTiles`), so the strands are found on the worn
+ * tiles widened by one, as the drawing will be: a strand that would end a tile short of the strip
+ * or of LEAVES counts, and two runs two tiles apart are one strand, as their drawings join.
+ */
 export function strandsPastFive(
   worn: (gx: number, gy: number) => boolean,
   far: Int32Array,
   w: number,
   h: number,
 ): Set<number> {
+  const wide = (gx: number, gy: number): boolean => {
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) if (worn(gx + dx, gy + dy)) return true;
+    return false;
+  };
   return new Set(
-    yardStrands(worn, far, w, h)
+    yardStrands(wide, far, w, h)
       .slice(MOST_EXITS)
-      .flatMap((s) => s.tiles),
+      .flatMap((s) => s.tiles)
+      .filter((t) => worn(t % w, Math.floor(t / w))),
   );
 }
 
@@ -1254,7 +1251,7 @@ export interface Baking {
   /** Leave the trees, rocks, tufts and stones out. */
   readonly bare?: boolean;
   /**
-   * Leave the ground past the map's wandering edge clear, for the country (`bakeCountry`) to
+   * Leave the ground past the land's edge clear, for the country (`bakeCountry`) to
    * show through from under it.
    */
   readonly clear?: boolean;
@@ -1450,7 +1447,7 @@ export function* bakingGround(
     }
   }
   yield;
-  // The edge beyond the map, once more over the masses, so they end where it wanders.
+  // The edge beyond the map, once more over the masses, so they end at it.
   g.save();
   g.fillStyle = wash.outside;
   if (b.clear) g.globalCompositeOperation = "destination-out";
@@ -1526,12 +1523,21 @@ export interface Country {
   readonly h: number;
   /** Terrain names by tile, the map's own on the map. */
   readonly at: readonly string[];
-  /** Trees standing in the country's woods, thinned, in landing tiles. */
+  /** Trees standing in the country's woods, thinned, and rocks on its rock, in landing tiles. */
   readonly trees: readonly Standing[];
+  /** The rock mass each tile of rock belongs to (`massLift` gives its height); -1 off rock. */
+  readonly mass: Int32Array;
 }
 
-// Rock is left out: along the map's rim it is the rim, which doesn't run on past it.
-const MASSES = new Set(["water", "tree", "dark_tree", "deep_grass"]);
+/** How wide a mass of the country's rock is, about, in tiles. */
+const MASS = 7;
+/** The most tiles of ground shut inside rock that are filled as rock, so no pit shows in it. */
+const HOLE_MOST = 60;
+/** How high a mass of the country's rock stands, in tiles: from 0.5 to 1.2, by mass. */
+export const massLift = (m: number): number => 0.5 + tileHash(m, 0, 83) * 0.7;
+
+// The rim is drawn as the tile inside it (gridOf), so rock here is the land's edge or a ridge.
+const MASSES = new Set(["water", "tree", "dark_tree", "deep_grass", "rock"]);
 
 /** The country round a landing. */
 export function countryOf(landing: Landing, grid: Grid): Country {
@@ -1585,6 +1591,78 @@ export function countryOf(landing: Landing, grid: Grid): Country {
       if (at[(cy + dy) * w + cx + dx] === "water") return "shore";
     return t;
   });
+  // Ground the map doesn't draw, shut inside rock and small, is rock too: a hole would read as
+  // a pit in it.
+  const drawn = (cx: number, cy: number): boolean => {
+    const gx = cx - COUNTRY_X + PAD;
+    const gy = cy - COUNTRY_Y + PAD;
+    return gx >= 0 && gy >= 0 && gx < grid.w && gy < grid.h && grid.inside[gy * grid.w + gx] === 1;
+  };
+  const step4 = (i: number): number[] => {
+    const cx = i % w;
+    const out: number[] = [];
+    if (cx > 0) out.push(i - 1);
+    if (cx < w - 1) out.push(i + 1);
+    if (i >= w) out.push(i - w);
+    if (i < w * (h - 1)) out.push(i + w);
+    return out;
+  };
+  const looked = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    if (looked[i] || shore[i] === "rock") continue;
+    const part = [i];
+    looked[i] = 1;
+    let shut = true;
+    for (let k = 0; k < part.length; k++) {
+      const j = part[k] as number;
+      const cx = j % w;
+      const cy = Math.floor(j / w);
+      if (cx === 0 || cy === 0 || cx === w - 1 || cy === h - 1 || drawn(cx, cy)) shut = false;
+      for (const n of step4(j))
+        if (!looked[n] && shore[n] !== "rock") {
+          looked[n] = 1;
+          part.push(n);
+        }
+    }
+    if (shut && part.length <= HOLE_MOST) for (const j of part) shore[j] = "rock";
+  }
+  // The rock in masses: each tile goes to the nearest of a jittered point every MASS tiles.
+  const cells = Math.ceil(w / MASS) + 1;
+  const mass = new Int32Array(w * h).fill(-1);
+  for (let i = 0; i < w * h; i++) {
+    if (shore[i] !== "rock") continue;
+    const cx = i % w;
+    const cy = Math.floor(i / w);
+    const kx = Math.floor(cx / MASS);
+    const ky = Math.floor(cy / MASS);
+    let best = Number.POSITIVE_INFINITY;
+    for (let dy = -1; dy <= 1; dy++)
+      for (let dx = -1; dx <= 1; dx++) {
+        const px = (kx + dx + 0.2 + tileHash(kx + dx, ky + dy, 81) * 0.6) * MASS;
+        const py = (ky + dy + 0.2 + tileHash(kx + dx, ky + dy, 82) * 0.6) * MASS;
+        const d = (cx - px) ** 2 + (cy - py) ** 2;
+        if (d < best) {
+          best = d;
+          mass[i] = (ky + dy + 1) * cells + kx + dx + 1;
+        }
+      }
+  }
+  // How far each tile of rock is from the ground round it, in steps.
+  const depth = new Int32Array(w * h).fill(-1);
+  const queue: number[] = [];
+  for (let i = 0; i < w * h; i++)
+    if (shore[i] !== "rock") {
+      depth[i] = 0;
+      queue.push(i);
+    }
+  for (let k = 0; k < queue.length; k++) {
+    const j = queue[k] as number;
+    for (const n of step4(j))
+      if (depth[n] === -1) {
+        depth[n] = (depth[j] as number) + 1;
+        queue.push(n);
+      }
+  }
   // Trees: thinner than the map's, in clumps, and only past the map's drawn edge.
   const trees: Standing[] = [];
   const clump = noise(seed ^ 0xc0a8, 4);
@@ -1607,13 +1685,59 @@ export function countryOf(landing: Landing, grid: Grid): Country {
         y: y + 0.3 + tileHash(cx, cy, 74) * 0.5,
       });
     }
+  // Rocks on the rock past the map's drawn edge (art.md, section 8): a crag or a split boulder
+  // at each mass's deepest tile, and a low rock in most blocks of four tiles by four, so no top
+  // lies bare. Each stands on its mass's top, which is lifted.
+  const rocks: { i: number; build: number }[] = [];
+  const deepest = new Map<number, number>();
+  for (let i = 0; i < w * h; i++) {
+    const m = mass[i] as number;
+    if (m < 0 || drawn(i % w, Math.floor(i / w)) || (depth[i] as number) < 2) continue;
+    const was = deepest.get(m);
+    if (was === undefined || (depth[i] as number) > (depth[was] as number)) deepest.set(m, i);
+  }
+  for (const i of deepest.values())
+    rocks.push({ i, build: tileHash(i % w, Math.floor(i / w), 75) < 0.5 ? 1 : 3 });
+  for (let by = 0; by < h; by += 4)
+    for (let bx = 0; bx < w; bx += 4) {
+      let pick = -1;
+      for (let cy = by; cy < Math.min(h, by + 4); cy++)
+        for (let cx = bx; cx < Math.min(w, bx + 4); cx++) {
+          const i = cy * w + cx;
+          if ((mass[i] as number) < 0 || drawn(cx, cy) || (depth[i] as number) < 1) continue;
+          if (pick < 0 || tileHash(cx, cy, 76) < tileHash(pick % w, Math.floor(pick / w), 76))
+            pick = i;
+        }
+      if (pick < 0 || tileHash(bx, by, 77) > 0.85) continue;
+      if (
+        [...deepest.values()].some(
+          (d) =>
+            Math.abs((d % w) - (pick % w)) + Math.abs(Math.floor(d / w) - Math.floor(pick / w)) < 3,
+        )
+      )
+        continue;
+      const low = LOW_ROCKS[Math.floor(tileHash(bx, by, 78) * LOW_ROCKS.length)] as number;
+      rocks.push({ i: pick, build: low });
+    }
+  for (const { i, build } of rocks) {
+    const cx = i % w;
+    const cy = Math.floor(i / w);
+    // Up by the mass's height on screen: north by lift / DEPTH, and west to keep its column.
+    const up = massLift(mass[i] as number) / DEPTH;
+    trees.push({
+      kind: "rock",
+      build,
+      x: cx - COUNTRY_X + 0.3 + tileHash(cx, cy, 79) * 0.4 - SHEAR * up,
+      y: cy - COUNTRY_Y + 0.4 + tileHash(cx, cy, 80) * 0.3 - up,
+    });
+  }
   const bend = warpOf(seed);
   const pushed = trees.map((s): Standing => {
     const [dx, dy] = bend(s.x, s.y);
     return { ...s, x: s.x + dx, y: s.y + dy };
   });
   pushed.sort((a, b) => a.y - b.y || a.x - b.x);
-  return { w, h, at: shore, trees: pushed };
+  return { w, h, at: shore, trees: pushed, mass };
 }
 
 /** A colour `k` of the way to black. */
@@ -1654,11 +1778,11 @@ export function* bakingCountry(
     for (let i = 0; i < mask.length; i++) mask[i] = names.includes(country.at[i] as string) ? 1 : 0;
     return curves(mask, country.w, country.h, 2, (cx, cy) => bend(cx - COUNTRY_X, cy - COUNTRY_Y));
   };
-  const path = (rings: readonly Ring[], dx = 0, dy = 0): Path2D => {
+  const path = (rings: readonly Ring[], dx = 0, dy = 0, lift = 0): Path2D => {
     const p = new Path2D();
     for (const ring of rings) {
       ring.forEach(([cx, cy], i) => {
-        const [sx, sy] = toScreen(v, cx - COUNTRY_X + dx, cy - COUNTRY_Y + dy);
+        const [sx, sy] = toScreen(v, cx - COUNTRY_X + dx, cy - COUNTRY_Y + dy, lift);
         if (i === 0) p.moveTo(sx, sy);
         else p.lineTo(sx, sy);
       });
@@ -1677,13 +1801,79 @@ export function* bakingCountry(
   yield;
   layer(ringsOf(["water"]), darken(wash.water));
   yield;
-  // The country's woods cast their shadows as the map's do.
-  castMasses(g, b, [[ringsOf(["tree", "dark_tree"]), WOOD_SHADOW]], path);
+  // The country's woods and rock cast their shadows as the map's do, the rock at its masses'
+  // middle height.
+  const rock = ringsOf(["rock"]);
+  castMasses(
+    g,
+    b,
+    [
+      [ringsOf(["tree", "dark_tree"]), WOOD_SHADOW],
+      [rock, 0.85],
+    ],
+    path,
+  );
   yield;
   layer(ringsOf(["tree"]), darken(wash.wood));
   yield;
   layer(ringsOf(["dark_tree"]), darken(wash.darkWood));
   yield;
-  layer(ringsOf(["rock"]), darken(wash.ridgeFall));
+  // Rock stands in masses (`Country.mass`), north to south, each raised by its own height: its
+  // faces turned west lit, those turned east or south in shade, and the top between, in the
+  // rock tones a value darker, with a dark line round the top that parts it from the next.
+  const [shade, top, lit] = ROCK.map((c) => darken(c)) as [string, string, string];
+  const centres = new Map<number, [number, number, number]>();
+  country.mass.forEach((m, i) => {
+    if (m < 0) return;
+    const c = centres.get(m) ?? [0, 0, 0];
+    centres.set(m, [c[0] + (i % country.w), c[1] + Math.floor(i / country.w), c[2] + 1]);
+  });
+  const order = [...centres.entries()].sort(
+    ([a, [, ay, an]], [b, [, by, bn]]) => ay / an - by / bn || a - b,
+  );
+  const mask = new Uint8Array(country.w * country.h);
+  for (const [m] of order) {
+    for (let i = 0; i < mask.length; i++) mask[i] = country.mass[i] === m ? 1 : 0;
+    const rings = curves(mask, country.w, country.h, 2, (cx, cy) =>
+      bend(cx - COUNTRY_X, cy - COUNTRY_Y),
+    );
+    const lift = massLift(m);
+    const at = ([cx, cy]: readonly [number, number], z: number): [number, number] =>
+      toScreen(v, cx - COUNTRY_X, cy - COUNTRY_Y, z);
+    for (const ring of rings) {
+      let area = 0;
+      for (let k = 0; k < ring.length; k++) {
+        const [ax, ay] = ring[k] as [number, number];
+        const [bx, by] = ring[(k + 1) % ring.length] as [number, number];
+        area += ax * by - bx * ay;
+      }
+      // Each face between the ground and the top, by which way it turns: in y-down tiles a ring
+      // of positive area runs clockwise, and its outward side is to the left of each step.
+      for (let k = 0; k < ring.length; k++) {
+        const a = ring[k] as [number, number];
+        const b = ring[(k + 1) % ring.length] as [number, number];
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+        const nx = (Math.sign(area) * (b[1] - a[1])) / len;
+        const ny = (Math.sign(area) * (a[0] - b[0])) / len;
+        if (ny < -0.3) continue;
+        g.fillStyle = nx < -0.35 ? lit : shade;
+        g.strokeStyle = g.fillStyle;
+        g.lineWidth = 1;
+        g.beginPath();
+        g.moveTo(...at(a, 0));
+        g.lineTo(...at(b, 0));
+        g.lineTo(...at(b, lift));
+        g.lineTo(...at(a, lift));
+        g.closePath();
+        g.fill();
+        g.stroke();
+      }
+    }
+    g.fillStyle = top;
+    g.fill(path(rings, 0, 0, lift), "evenodd");
+    g.strokeStyle = darken(ROCK[0], COUNTRY_DARK * 0.7);
+    g.lineWidth = Math.max(1, v.tile * 0.06);
+    g.stroke(path(rings, 0, 0, lift));
+  }
   return canvas;
 }

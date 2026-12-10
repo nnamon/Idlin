@@ -90,15 +90,19 @@ function offTheWalk(city: CitySize, size: SizeClass, seed: number): string[] {
 }
 
 describe("packs off the sighting's band", () => {
-  it("leaves out the posts on seed 89's ground whose way out crosses the band", () => {
-    const landing = landingOfSeed(1, "small", 89);
-    const ground = plateGround(landing);
-    const band = gatherOf(landing);
-    const seen = reached(landing);
-    // Open ground off the band that the walk from the yard cannot reach.
-    const cut = ground.open.flatMap((open, t) => (open && band[t] !== 0 && !seen[t] ? [t] : []));
-    expect(cut.length).toBe(10);
-    expect(ground.posts.filter((t) => cut.includes(t))).toEqual([]);
+  // Seed 89 shut 10 tiles at the sighting before the land's edge (#891). The band is the rim and
+  // the row inside it, not the ground along the land's edge, so a neck the edge leaves between
+  // its woods and a pocket's walls shuts nothing behind it.
+  it("shuts no ground off the walk from the yard at the sighting, seeds 80 to 99", () => {
+    for (let seed = 80; seed < 100; seed++) {
+      const landing = landingOfSeed(1, "small", seed);
+      const ground = plateGround(landing);
+      const band = gatherOf(landing);
+      const seen = reached(landing);
+      // Open ground off the band that the walk from the yard cannot reach.
+      const cut = ground.open.flatMap((open, t) => (open && band[t] !== 0 && !seen[t] ? [t] : []));
+      expect(cut, `seed ${seed}`).toEqual([]);
+    }
   });
 
   // The landings whose posts stood in shut pockets before #830, and one of

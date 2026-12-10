@@ -10,6 +10,7 @@ import {
   DEN_NEAR,
   DISTRICT_KINDS,
   densOf,
+  EDGE_MOST,
   EDGES,
   FAR_STEP,
   GROUP,
@@ -49,6 +50,8 @@ import { CROWDS } from "./testing.ts";
 const LONG = process.env.IDLIN_LONG === "1";
 const SEEDS = LONG ? 200 : 15;
 const SWEEP_TIMEOUT = LONG ? 300_000 : 30_000;
+/** How many places along a side the edge's depth is averaged over to find its bays (#891). */
+const BAY_MEAN = 15;
 
 /** The slice's six landings, by city size and class (docs/slice.md, section 1). */
 const KEYS = ["1s", "1m", "1l", "2s", "2m", "2l"] as const;
@@ -592,6 +595,57 @@ describe("generateLanding: the layout graph", { timeout: SWEEP_TIMEOUT }, () => 
         }
         // The four gaps lead into the ground of at least two districts.
         expect(new Set(landing.entries.map((e) => e.district)).size).toBeGreaterThan(1);
+      }
+    });
+
+    it(`${key}: open ground ends in a land-shaped edge, in bays that swing a long side's whole depth`, () => {
+      for (const landing of landings[key]) {
+        const { width: W, height: H } = landing;
+        // Past the land's edge is the rim and the woods, water and rock in from it, and nothing
+        // anyone walks on; every rim tile but the gaps is past it.
+        for (let i = 0; i < landing.tiles.length; i++) {
+          const { x, y } = pointAt(landing, i);
+          if (landing.outside[i]) expect(isWalkable(landing, x, y)).toBe(false);
+          else if (Math.min(x, y, W - 1 - x, H - 1 - y) < RIM)
+            expect(isWalkable(landing, x, y)).toBe(true);
+        }
+        for (const side of [0, 1, 2, 3]) {
+          const across = side % 2 === 0 ? W : H;
+          const deep = side % 2 === 0 ? H : W;
+          /** How far in from the side the first tile short of the land's edge is down the line at `a`; -1 if none is within half the map. */
+          const firstIn = (a: number): number => {
+            for (let k = 0; k < deep / 2; k++) {
+              const [x, y] = [
+                [a, k],
+                [W - 1 - k, a],
+                [a, H - 1 - k],
+                [k, a],
+              ][side] as [number, number];
+              if (!landing.outside[y * W + x]) return k;
+            }
+            return -1;
+          };
+          // Away from the corners, where the next side's edge runs in across this one's.
+          const depths: number[] = [];
+          for (let a = RIM + EDGE_MOST + 1; a < across - RIM - EDGE_MOST - 1; a++) {
+            const k = firstIn(a);
+            if (k !== -1) depths.push(k - RIM);
+          }
+          const what = `${landing.name}, side ${side}`;
+          // It runs in and out by several tiles, not a tile either way of a line.
+          const deepest = Math.max(...depths);
+          expect(deepest - Math.min(...depths), what).toBeGreaterThanOrEqual(6);
+          // A long side has bays as wide as BAY_MEAN or wider: averaged over that many places,
+          // its depth still swings three fifths of the deepest it reaches. A short side holds a
+          // bay or two and its gap's, which take most of it, so it is not held to this.
+          if (side % 2 === 1) continue;
+          const means: number[] = [];
+          for (let a = 0; a + BAY_MEAN <= depths.length; a++)
+            means.push(depths.slice(a, a + BAY_MEAN).reduce((s, k) => s + k, 0) / BAY_MEAN);
+          expect(5 * (Math.max(...means) - Math.min(...means)), what).toBeGreaterThanOrEqual(
+            3 * deepest,
+          );
+        }
       }
     });
 
@@ -1312,15 +1366,16 @@ describe("generateLanding: every landing in the sweep", { timeout: SWEEP_TIMEOUT
 
   // Section 1's posts on the generator's map, at the worked levels with no
   // extra dens or caches, round everything that stands (the den at the
-  // landing's level among it): medians of 134, 186, 235, 232, 290 and 357
-  // over the 20 landings. The floors are a tenth under them.
+  // landing's level among it): medians of 179, 215, 265, 210, 257 and 286
+  // over the 20 landings, the land's edge (#891) having taken a fifth to a
+  // quarter of the room there was. The floors are a tenth under them.
   const POSTS: Record<Key, number> = {
-    "1s": 120,
-    "1m": 165,
-    "1l": 210,
-    "2s": 205,
-    "2m": 260,
-    "2l": 320,
+    "1s": 161,
+    "1m": 193,
+    "1l": 238,
+    "2s": 189,
+    "2m": 231,
+    "2l": 257,
   };
   for (const key of KEYS) {
     it(`${key}: has room for ${POSTS[key]} posts or more at the median`, () => {
@@ -1570,9 +1625,9 @@ describe("generateLanding: a den at the landing's level", { timeout: SWEEP_TIMEO
     expect(added150).toBe(0);
     // The dens at 150 awake on seeds 1 to 3 (gate) or 1 to 15 (long). Moved by
     // #532: the landings are four to five times larger and have a fifth of the
-    // dens a tile, and again by #840's larger landings. A change meant to
-    // move the dens at 150 re-pins both.
-    expect(hashInts(at150)).toBe(LONG ? "0a7d745c34faaae5" : "fe3384ed90fbbb04");
+    // dens a tile, and again by #840's larger landings and #891's land's edge.
+    // A change meant to move the dens at 150 re-pins both.
+    expect(hashInts(at150)).toBe(LONG ? "834778f6cad950ef" : "e46e99f67662e4c7");
   });
 });
 
@@ -1596,13 +1651,14 @@ describe("generateLanding: determinism", () => {
     // 30 to 80 by 45, with their cuts, a fifth of the counts a tile, piles
     // and seams in groups, and nothing within 12 tiles of the ramp. Moved
     // by #840: the 26 by 8 and 30 by 8 hulls with their lee, the landings
-    // of 148 by 83 to 184 by 104, and no ramp on the north.
+    // of 148 by 83 to 184 by 104, and no ramp on the north. Moved by #891:
+    // the land's edge of woods, water or rock in from the rim, and `outside`.
     expect(
       hashLanding(generateLanding({ seed: 1, size: "small", biome: "meadow", level: 5 })),
-    ).toBe("55314d1956ea5980");
+    ).toBe("f5bc5df84818c0dd");
     expect(
       hashLanding(generateLanding({ seed: 2, size: "large", biome: "fen", level: 12, far: 30 })),
-    ).toBe("6551ee949e69d559");
+    ).toBe("9f40365ad8c4ed8b");
     expect(
       hashLanding(
         generateLanding({
@@ -1615,7 +1671,7 @@ describe("generateLanding: determinism", () => {
           extraDens: 2,
         }),
       ),
-    ).toBe("237a274e5654cccf");
+    ).toBe("a75a1f54f3d0a391");
   });
 
   it("gives different landings for different seeds", () => {

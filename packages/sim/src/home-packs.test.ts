@@ -27,8 +27,10 @@ const chebyshev = (a: Point, b: Point): number =>
   Math.max(Math.abs(a.x - b.x), Math.abs(a.y - b.y));
 
 describe("the walk home past a guard line (#870)", () => {
-  // City seed 10, one citizen with a margin of 240 seconds, so that it turns
-  // back on its first decision from the sighting. At the sighting it is put
+  // City seed 4 (seed 10 before the land's edge, #891, whose line then left
+  // the walk round no room past its end), one citizen with a margin of 240
+  // seconds, so that it turns back on its first decision from the sighting.
+  // At the sighting it is put
   // on the first tile of the walk out from the hold that is 70 steps from
   // it, has nobody within 8 tiles, and whose way home the black leaves open
   // for three times that walk. A line of seven guards then stands across its
@@ -55,7 +57,7 @@ describe("the walk home past a guard line (#870)", () => {
       ...BEASTS.kinds,
       guard: { hp: 100_000, damage: 25, windup: 1, recovery: 4, reach: 1 },
     };
-    const world = createCity(10, programs, kinds);
+    const world = createCity(4, programs, kinds);
     const join: Input = { type: "join", account: "1000", name: "chatter_0", role: "viewer" };
     step(world, [join]);
     step(world, [{ type: "param", account: "1000", name: "margin", value: "240" }]);

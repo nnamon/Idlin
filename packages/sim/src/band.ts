@@ -148,31 +148,63 @@ function sideOf(W: number, H: number, i: number): number {
   return d.indexOf(Math.min(...d));
 }
 
-/** Where the gather starts: ground on the rim and the row inside it. */
-function gatherStarts(landing: Landing, onGround: (i: number) => boolean): number[] {
+/**
+ * For each tile, how many steps it is in from the land's edge, four ways over every tile: 0 on
+ * the rim, gaps and all, and past the land's edge (`Landing.outside`), 1 beside them, and so on.
+ */
+const inFromEdge = new WeakMap<Landing, Int32Array>();
+export function fromEdge(landing: Landing): Int32Array {
+  const known = inFromEdge.get(landing);
+  if (known) return known;
   const W = landing.width;
   const H = landing.height;
   const starts: number[] = [];
   for (let i = 0; i < W * H; i++) {
-    if (!onGround(i)) continue;
     const x = i % W;
     const y = (i - x) / W;
-    if (Math.min(x, y, W - 1 - x, H - 1 - y) <= RIM) starts.push(i);
+    if (landing.outside[i] === true || Math.min(x, y, W - 1 - x, H - 1 - y) < RIM) starts.push(i);
+  }
+  const { dist } = walk(W, H, () => true, starts);
+  inFromEdge.set(landing, dist);
+  return dist;
+}
+
+/**
+ * Where the gather starts, and at what cost. Ground on the rim and the row inside it is the band
+ * the black takes at the sighting, at 0. Ground beside the land's edge further in is gathered as
+ * if stepped onto from the edge, at its own step's cost, so the black's first row runs along the
+ * land's edge. It is not part of the band: where the edge leaves a neck of ground a tile or two
+ * wide, a band there would shut the ground behind it at the sighting.
+ */
+function gatherStarts(
+  landing: Landing,
+  onGround: (i: number) => boolean,
+  cost: Uint8Array,
+): [number, number][] {
+  const W = landing.width;
+  const H = landing.height;
+  const edge = fromEdge(landing);
+  const starts: [number, number][] = [];
+  for (let i = 0; i < W * H; i++) {
+    if (!onGround(i) || (edge[i] as number) > 1) continue;
+    const x = i % W;
+    const y = (i - x) / W;
+    starts.push([i, Math.min(x, y, W - 1 - x, H - 1 - y) <= RIM ? 0 : (cost[i] as number)]);
   }
   return starts;
 }
 
 /**
- * The least cost from `starts` to each tile, a step costing the tile stepped
- * onto's `cost`, CLOSED times that onto closed ground; -1 where no step goes.
- * By buckets: a step costs at most `most`, so one more bucket than that in a
- * ring holds every cost still to settle.
+ * The least cost from `starts`, each at its own cost, to each tile, a step costing the tile
+ * stepped onto's `cost`, CLOSED times that onto closed ground; -1 where no step goes. By buckets:
+ * a step, or a start, costs at most `most`, so one more bucket than that in a ring holds every
+ * cost still to settle.
  */
 function leastCost(
   W: number,
   H: number,
   open: readonly boolean[],
-  starts: readonly number[],
+  starts: readonly (readonly [number, number])[],
   cost: Uint8Array,
 ): Int32Array {
   const N = W * H;
@@ -181,9 +213,9 @@ function leastCost(
   const dist = new Int32Array(N).fill(-1);
   const ring: number[][] = Array.from({ length: most + 1 }, () => []);
   let left = 0;
-  for (const i of starts) {
-    dist[i] = 0;
-    (ring[0] as number[]).push(i);
+  for (const [i, d] of starts) {
+    dist[i] = d;
+    (ring[d] as number[]).push(i);
     left++;
   }
   for (let d = 0; left > 0; d++) {
@@ -242,16 +274,13 @@ export function gatherCosts(landing: Landing): Uint8Array {
   const H = landing.height;
   const N = W * H;
   const { open, onGround } = gatherGround(landing);
-  const starts = gatherStarts(landing, onGround);
-  // Within NEAR rows past the sighting's band a step costs a row to NEAR_MOST, the same stretches
-  // dear as further in, so the black there gathers no faster than a row at a time and the ways
-  // along the rim close no sooner for it, while its edge still runs in unevenly from the start.
+  // Within NEAR rows of the rim or the land's edge, past the sighting's band, a step costs a row
+  // to NEAR_MOST, the same stretches dear as further in, so the black there gathers no faster
+  // than a row at a time and the ways along the edge close no sooner for it, while its edge
+  // still runs in unevenly from the start.
+  const edge = fromEdge(landing);
   const near = new Uint8Array(N);
-  for (let i = 0; i < N; i++) {
-    const x = i % W;
-    const y = (i - x) / W;
-    near[i] = Math.min(x, y, W - 1 - x, H - 1 - y) <= RIM + NEAR ? 1 : 0;
-  }
+  for (let i = 0; i < N; i++) near[i] = (edge[i] as number) <= NEAR + 1 ? 1 : 0;
   const floored = (i: number, c: number): number => Math.max(near[i] === 1 ? ROW : STEP_LEAST, c);
   const base = stepCosts(landing).map((c, i) =>
     near[i] === 1
@@ -262,7 +291,7 @@ export function gatherCosts(landing: Landing): Uint8Array {
   const scale = [100, 100, 100, 100];
   let cost = base;
   for (let round = 0; round < ROUNDS; round++) {
-    const dist = leastCost(W, H, open, starts, cost);
+    const dist = leastCost(W, H, open, gatherStarts(landing, onGround, cost), cost);
     const held = [0, 0, 0, 0];
     for (let i = 0; i < N; i++) {
       const d = dist[i] as number;
@@ -302,10 +331,11 @@ export function gatherCosts(landing: Landing): Uint8Array {
  * For each tile, how deep in the black gathers before it holds it, in tenths
  * of a row (ROW to a row); -1 for tiles the black never takes. The rim's
  * ground and the row inside it, which hold the ways in at the gaps, are 0:
- * the black holds them from the sighting. From there the gather walks out,
- * each step costing what `gatherCosts` gives and twice that onto woods, water
- * or rock, so the first step past that band is ROW or more and the black's
- * edge runs in further on some stretches than on others.
+ * the black holds them from the sighting. From there, and from the land's
+ * edge (`gatherStarts`), the gather walks out, each step costing what
+ * `gatherCosts` gives and twice that onto woods, water or rock, so the first
+ * step past the band or the edge is ROW or more and the black's edge runs in
+ * further on some stretches than on others.
  */
 const gathers = new WeakMap<Landing, Int32Array>();
 export function gatherOf(landing: Landing): Int32Array {
@@ -315,7 +345,8 @@ export function gatherOf(landing: Landing): Int32Array {
   const H = landing.height;
   const N = W * H;
   const { open, onGround } = gatherGround(landing);
-  const dist = leastCost(W, H, open, gatherStarts(landing, onGround), gatherCosts(landing));
+  const cost = gatherCosts(landing);
+  const dist = leastCost(W, H, open, gatherStarts(landing, onGround, cost), cost);
   const out = new Int32Array(N).fill(-1);
   for (let i = 0; i < N; i++) {
     if (!onGround(i)) continue;

@@ -1093,19 +1093,19 @@ describe("how awake each monster is drawn, and its pack", () => {
     };
 
     advance(2072);
-    const before = drawing(115);
+    const before = drawing(303);
     advance(2073);
-    expect.soft(drawing(115), "asleep at tick 2073").toEqual(before);
-    expect.soft(drawing(114), "neighbours at tick 2073").not.toEqual(drawing(115));
+    expect.soft(drawing(303), "asleep at tick 2073").toEqual(before);
+    expect.soft(drawing(302), "neighbours at tick 2073").not.toEqual(drawing(303));
     advance(3081);
-    expect(drawing(394), "neighbours at tick 3081").not.toEqual(drawing(395));
-    // It lies still until a citizen ranging out comes into its sight. Since
-    // citizens' walks keep to their own lanes (#886) the first to come near it
-    // does so at tick 3687, where it was 2275.
-    advance(3686);
-    expect(drawing(115), "asleep at tick 3686").toEqual(before);
-    advance(3687);
-    expect(drawing(115)).toEqual({ ...before, pose: "headUp", face: 1 });
+    expect(drawing(273), "neighbours at tick 3081").not.toEqual(drawing(274));
+    // It lies still until a citizen ranging out comes into its sight, at tick
+    // 3251, and lifts its head to face it. Brutes 114 and 115
+    // were the pair here until the land's edge (#891) changed seed 1's landing.
+    advance(3250);
+    expect(drawing(303), "asleep at tick 3250").toEqual(before);
+    advance(3251);
+    expect(drawing(303)).toEqual({ ...before, pose: "headUp", face: 1 });
   });
 
   it("draws a swarm as its ten fodder grouped with the pack monster that leads it", () => {

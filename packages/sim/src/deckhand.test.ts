@@ -261,6 +261,13 @@ describe("Deckhand at a flag on a tile (#597)", () => {
 
   it("with nothing of its range by the flag, leaves after 100 ticks for a pack elsewhere, and comes back when one comes up there", () => {
     const { world, me } = landing();
+    // Every work site done, so a pack is all it can leave for: work within
+    // 12 steps of this den's mouth would take it first.
+    const on = landingOf(world);
+    if (!on || !world.plate) throw new Error("missing landing");
+    const sites = workSites(on.landing);
+    me.worked = sites.flatMap((s, i) => (s.kind === "chest" ? [] : [[i, WORK_TRIES]]));
+    world.plate.opened = sites.filter((s) => s.kind === "chest").map((s) => s.chest);
     const { mouth, pack } = denWithPackAt(world, 10);
     const members = packsOf(world).get(pack) as Actor[];
     keepOnly(world, [farPack(world, mouth)]);
@@ -620,7 +627,14 @@ describe("Deckhand's walk to a pack the black takes first (#760)", () => {
   it("after the sighting, leaves alone a pack whose ground the black holds before it could walk there and back", () => {
     // Aboard, just after the sighting, at margin 0, so only the black can stop a walk out.
     const sighted = (): { world: World; me: Actor } => {
+      // Every work site done, so a pack is all it can leave for: work within
+      // 12 steps of the deck would take it first.
       const { world, me } = landing();
+      const on = landingOf(world);
+      if (!on || !world.plate) throw new Error("missing landing");
+      const sites = workSites(on.landing);
+      me.worked = sites.flatMap((s, i) => (s.kind === "chest" ? [] : [[i, WORK_TRIES]]));
+      world.plate.opened = sites.filter((s) => s.kind === "chest").map((s) => s.chest);
       me.wait = 100_000;
       while (liftEta(world) >= NOT_SIGHTED) step(world);
       const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;

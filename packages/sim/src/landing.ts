@@ -34,6 +34,16 @@
 //    two, so none of the city's blocks touches the rim. The room a block's
 //    lanes and things are drawn in is the block less a tile on each side, and
 //    on a side it shares with the box less the strip's two tiles instead.
+//    The blocks on the map's sides are cut DEEPER tiles deeper than an even
+//    share, so they have room for the land's edge: along each side a ragged
+//    band runs in past the rim, in bays from nothing where a pocket reaches out to
+//    the rim to EDGE_MOST tiles (less where a block's room would keep under
+//    two rows past it), never level for more than three places along the
+//    side. It is water along stretches of a wet biome and the biome's
+//    barrier elsewhere. A block's room starts past its side's deepest edge,
+//    so no hub, lane or thing stands in it. It opens into a bay round each
+//    gap, and gates, lanes and kept tiles are cleared of it. `Landing.outside` marks the rim and the edge that
+//    stayed unwalkable: the ground ends there.
 // 2. Districts. The other blocks are counted outward from the city into
 //    bands. Each band gets a seed block for every few of its blocks, each
 //    seed the block farthest from the seeds before it. Then the districts
@@ -473,6 +483,19 @@ export const cachesOf = (spec: SizeSpec): number =>
 export const RAMP_WIDTH = 3;
 /** How deep the rim of barrier round the map is, in tiles. */
 export const RIM = 2;
+/** The furthest the land's edge runs in past the rim, in tiles. */
+export const EDGE_MOST = 16;
+/** How many tiles more than an even share the outer row of blocks on each side is cut, to hold the edge. */
+const DEEPER = 12;
+/**
+ * The edge along a side runs in bays between stretches of shore, where the
+ * open ground reaches out to the rim: places a bay takes to run in or out,
+ * places it holds at its deepest, and places a shore runs.
+ */
+const BAY_EASE = [5, 8] as const;
+const BAY_HOLD = [10, 14] as const;
+const SHORE_LEAST = 12;
+const SHORE_MOST = 20;
 
 /** Nothing a pocket holds stands this many tiles from the ramp or nearer, in a straight line. */
 export const RAMP_CLEAR = 12;
@@ -701,6 +724,13 @@ export interface Landing extends TileMap {
   readonly passages: readonly Passage[];
   /** The district each tile belongs to, row by row; -1 for a border, a gate or the strip. */
   readonly districtAt: readonly number[];
+  /**
+   * Whether each tile is past the land's edge, row by row: the rim but for
+   * its gaps, and the woods, water and rock that run in from it (step 1).
+   * The viewer draws these as the country, the black holds them from the
+   * sighting, and its gather starts from the ground beside them (band.ts).
+   */
+  readonly outside: readonly boolean[];
   readonly entries: readonly Entry[];
   /**
    * The size's own dens first, in the order they were stood, then the
@@ -778,6 +808,8 @@ interface BiomeSpec {
   /** The terrain of its borders and its edge, where no crag or old wood says otherwise. */
   readonly wall: number;
   readonly river: boolean;
+  /** How much of each side's edge is water, out of 256. */
+  readonly lakes: number;
   /** District kinds dealt to its districts, in this order, round and round. */
   readonly deck: readonly DistrictKind[];
 }
@@ -786,30 +818,35 @@ const BIOME_SPECS: Readonly<Record<Biome, BiomeSpec>> = {
     element: "none",
     wall: TREE,
     river: true,
+    lakes: 64,
     deck: ["meadow", "grove", "mere", "meadow", "grove", "crag"],
   },
   pinewood: {
     element: "none",
     wall: DARK_TREE,
     river: true,
+    lakes: 48,
     deck: ["oldwood", "grove", "crag", "oldwood", "meadow", "mere"],
   },
   fen: {
     element: "cold",
     wall: DARK_TREE,
     river: true,
+    lakes: 128,
     deck: ["mere", "meadow", "mere", "oldwood", "mere", "grove"],
   },
   crags: {
     element: "lightning",
     wall: ROCK,
     river: true,
+    lakes: 48,
     deck: ["crag", "crag", "meadow", "crag", "mere", "oldwood"],
   },
   ash_waste: {
     element: "fire",
     wall: ROCK,
     river: false,
+    lakes: 0,
     deck: ["crag", "oldwood", "meadow", "crag", "oldwood", "meadow"],
   },
 };
@@ -1093,6 +1130,7 @@ export class LandingBase {
   readonly shapeRng: Rng;
   /** Only the finish draws on it, from a copy, so a base can be finished more than once. */
   readonly boonRng: Rng;
+  readonly edgeRng: Rng;
   readonly at: (x: number, y: number) => number;
   readonly inside: (x: number, y: number) => boolean;
   readonly xOf: (i: number) => number;
@@ -1159,6 +1197,10 @@ export class LandingBase {
   blockUnder!: number[];
   blockAt!: (x: number, y: number) => number;
   claim!: (i: number, district: number) => void;
+  // 1. The land's edge (`landEdge`, and its bays in `standOrder`).
+  edgeMost!: number[];
+  edge!: boolean[];
+  edgeWater!: boolean[];
   // 2. Passages (`findSides`, `joinDistricts`).
   sides!: Side[];
   onTree!: Set<Side>;
@@ -1226,6 +1268,8 @@ export class LandingBase {
     this.contentRng = fork();
     this.shapeRng = fork();
     this.boonRng = fork();
+    // Forked last, so the land's edge leaves the other streams' draws as they were.
+    this.edgeRng = fork();
 
     const at = (x: number, y: number): number => y * W + x;
     const xOf = (i: number): number => i % W;
@@ -1478,17 +1522,17 @@ function groundsOf(g: LandingBase): Grounds {
 function cutBlocks(g: LandingBase): void {
   const { W, H, size, spec, layoutRng, home, columns, tallTop, strip, at } = g;
   // 1. Blocks, inside the rim, cut along the edges of the city's ground.
-  /** Cuts a stretch into blocks near the class's size, none under the least: where each ends. */
-  const cut = (from: number, to: number): number[] => {
-    const length = to - from;
-    if (length === 0) return [];
-    const n = Math.max(
+  /** How many blocks a stretch is cut into: near the class's size, none under the least. */
+  const blocksIn = (length: number): number =>
+    Math.max(
       1,
       Math.min(
         Math.floor((length + (spec.block >> 1)) / spec.block),
         Math.floor(length / MIN_BLOCK),
       ),
     );
+  /** Where each of `n` blocks over a stretch ends: near even shares, jittered, none under the least. */
+  const split = (from: number, length: number, n: number): number[] => {
     const ends: number[] = [];
     let last = 0;
     for (let i = 1; i < n; i++) {
@@ -1497,8 +1541,30 @@ function cutBlocks(g: LandingBase): void {
       last = Math.max(lo, Math.min(hi, Math.floor((length * i) / n) + between(layoutRng, -1, 1)));
       ends.push(from + last);
     }
-    ends.push(to);
+    ends.push(from + length);
     return ends;
+  };
+  /** Cuts a stretch into blocks: where each ends. */
+  const cut = (from: number, to: number): number[] =>
+    to === from ? [] : split(from, to - from, blocksIn(to - from));
+  /**
+   * `cut` for a stretch between the rim and the box: the block at the rim end
+   * is cut DEEPER tiles past an even share, jittered, as far as the others
+   * keep the least, to hold the land's edge (`landEdge`). It makes as many
+   * blocks as `cut` and as many draws.
+   */
+  const cutFromRim = (from: number, to: number, rimFirst: boolean): number[] => {
+    const length = to - from;
+    const n = blocksIn(length);
+    if (n === 1) return [to];
+    const even = Math.floor(length / n);
+    const outer = Math.max(
+      even,
+      Math.min(even + DEEPER + between(layoutRng, -1, 1), length - MIN_BLOCK * (n - 1)),
+    );
+    return rimFirst
+      ? [from + outer, ...split(from + outer, length - outer, n - 1)]
+      : [...split(from, length - outer, n - 1), to];
   };
   // Along the box, cut at the sides of the tall things' blocks too, and north of
   // it at their top, so that their lee is whole blocks.
@@ -1507,16 +1573,16 @@ function cutBlocks(g: LandingBase): void {
   );
   const xs = [
     RIM,
-    ...cut(RIM, home.x0),
+    ...cutFromRim(RIM, home.x0, true),
     ...across.slice(1).flatMap((x, n) => cut(across[n] as number, x)),
-    ...cut(home.x1, W - RIM),
+    ...cutFromRim(home.x1, W - RIM, false),
   ];
   const ys = [
     RIM,
-    ...cut(RIM, tallTop),
+    ...cutFromRim(RIM, tallTop, true),
     ...cut(tallTop, home.y0),
     ...cut(home.y0, home.y1),
-    ...cut(home.y1, H - RIM),
+    ...cutFromRim(home.y1, H - RIM, false),
   ];
   /** Whether a block is in a tall thing's lee: the city's, closed, and holding nothing. */
   const shut = (box: Box): boolean =>
@@ -1628,6 +1694,147 @@ function cutBlocks(g: LandingBase): void {
     free,
     band,
   } satisfies Partial<LandingBase>);
+}
+
+/** `n` values from 0 to 255 along a line: random values every `period` places, blended between. */
+function line1(rng: Rng, n: number, period: number): number[] {
+  const points = Array.from({ length: Math.floor(n / period) + 2 }, () => roll(rng, 256));
+  return Array.from({ length: n }, (_, a) => {
+    const k = Math.floor(a / period);
+    const f = a - k * period;
+    return Math.floor(
+      ((points[k] as number) * (period - f) + (points[k + 1] as number) * f) / period,
+    );
+  });
+}
+
+/**
+ * `n` depths from 0 to `most` along a side: bays that run in from 0 or 1 to
+ * within a tile of `most`, eased at both ends, hold there, and run out again,
+ * between shores at 0 or 1. A bay and its shore take 32 to 50 places, every
+ * bay swinging the side's whole depth.
+ */
+function swells(rng: Rng, n: number, most: number): number[] {
+  const out: number[] = [];
+  const ease = (from: number, to: number, span: number): void => {
+    for (let t = 1; t <= span && out.length < n; t++) {
+      // Smoothstep in 1024ths: 3u^2 - 2u^3.
+      const u = Math.floor((t * 1024) / span);
+      const eased = Math.floor((u * u * (3072 - 2 * u)) / (1024 * 1024));
+      out.push(from + Math.floor(((to - from) * eased) / 1024));
+    }
+  };
+  const hold = (at: number, span: number): void => {
+    for (let t = 0; t < span && out.length < n; t++) out.push(at);
+  };
+  // A side starts part way through a point or a bay.
+  let low = roll(rng, 2);
+  hold(low, roll(rng, SHORE_MOST));
+  while (out.length < n) {
+    const deep = most - roll(rng, 2);
+    ease(low, deep, between(rng, BAY_EASE[0], BAY_EASE[1]));
+    hold(deep, between(rng, BAY_HOLD[0], BAY_HOLD[1]));
+    const next = roll(rng, 2);
+    ease(deep, next, between(rng, BAY_EASE[0], BAY_EASE[1]));
+    hold(next, between(rng, SHORE_LEAST, SHORE_MOST));
+    low = next;
+  }
+  return out;
+}
+
+/** Each value's rank among them, from 0 to 255: its share of the values below it, ties halved. */
+function ranked(values: readonly number[]): number[] {
+  const count = new Int32Array(256);
+  for (const v of values) count[v] = (count[v] as number) + 1;
+  const rank = new Int32Array(256);
+  let below = 0;
+  for (let v = 0; v < 256; v++) {
+    const here = count[v] as number;
+    rank[v] = Math.min(255, Math.floor(((2 * below + here) * 128) / values.length));
+    below += here;
+  }
+  return values.map((v) => rank[v] as number);
+}
+
+/**
+ * Step 1: the land's edge. Along each side, woods, water or rock run in past
+ * the rim, further in some places than others, so open ground never ends in
+ * a straight line.
+ */
+function landEdge(g: LandingBase): void {
+  const { W, H, N, boxes, insets, onSide, edgeRng, biome, xOf, yOf } = g;
+  // The furthest the edge runs in on each side: EDGE_MOST, or less where the room of a block
+  // on that side would keep under two rows past it.
+  const edgeMost = EDGES.map((_, s) => {
+    let most = EDGE_MOST;
+    insets.forEach((room, b) => {
+      if (!onSide(b, s)) return;
+      const inner = [room.y1, W - room.x0, H - room.y0, room.x1][s] as number;
+      most = Math.min(most, inner - RIM - 3);
+    });
+    return Math.max(0, most);
+  });
+  // The room of a block on a side starts past the edge, so its hub, the lanes between its
+  // hubs and the things stood in it all lie deeper than any edge tile: a straight line
+  // between two points past a row stays past it.
+  boxes.forEach((_, b) => {
+    for (let s = 0; s < 4; s++) {
+      if (!onSide(b, s)) continue;
+      const room = insets[b] as Box;
+      const past = RIM + (edgeMost[s] as number) + 1;
+      if (s === 0) room.y0 = Math.max(room.y0, past);
+      else if (s === 1) room.x1 = Math.min(room.x1, W - past);
+      else if (s === 2) room.y1 = Math.min(room.y1, H - past);
+      else room.x0 = Math.max(room.x0, past);
+    }
+  });
+  // How far in past the rim the edge runs at each place along each side. It walks along the
+  // side after an aim of bays and shores (`swells`), from nothing, where pockets reach out to
+  // the rim, to the side's most. The walk steps a tile or two toward the aim, by a draw, and
+  // never stays level for more than three places, so no stretch of the edge runs straight.
+  // And whether the edge is water there, along stretches of a wet biome.
+  const reach: number[][] = [];
+  const wet: boolean[][] = [];
+  [W, H, W, H].forEach((n, s) => {
+    const most = edgeMost[s] as number;
+    const aim = swells(edgeRng, n, most);
+    const walked: number[] = [];
+    let now = aim[0] as number;
+    let level = 0;
+    for (let a = 0; a < n; a++) {
+      const draw = roll(edgeRng, 4);
+      if (a > 0 && most > 0) {
+        const off = (aim[a] as number) - now;
+        const far = Math.abs(off) >= 3;
+        let step =
+          off === 0
+            ? [-1, 1, 0, 0][draw]
+            : Math.sign(off) * ((far ? [2, 2, 1, 0] : [1, 1, 1, 0])[draw] as number);
+        if (step === 0 && level >= 2) step = off !== 0 ? Math.sign(off) : draw % 2 === 0 ? -1 : 1;
+        if (now + (step as number) < 0 || now + (step as number) > most) step = -(step as number);
+        now = Math.max(0, Math.min(most, now + (step as number)));
+        level = step === 0 ? level + 1 : 0;
+      }
+      walked.push(now);
+    }
+    reach.push(walked);
+    wet.push(ranked(line1(edgeRng, n, 24)).map((v) => v >= 256 - biome.lakes));
+  });
+  // A tile is edge if it lies within the reach of any side.
+  const edge: boolean[] = new Array(N).fill(false);
+  const edgeWater: boolean[] = new Array(N).fill(false);
+  for (let i = 0; i < N; i++) {
+    const x = xOf(i);
+    const y = yOf(i);
+    for (let s = 0; s < 4; s++) {
+      const k = (s === 0 ? y : s === 1 ? W - 1 - x : s === 2 ? H - 1 - y : x) - RIM;
+      const a = s % 2 === 0 ? x : y;
+      if (k < 0 || k >= ((reach[s] as number[])[a] as number)) continue;
+      edge[i] = true;
+      if ((wet[s] as boolean[])[a]) edgeWater[i] = true;
+    }
+  }
+  Object.assign(g, { edgeMost, edge, edgeWater } satisfies Partial<LandingBase>);
 }
 
 /** Step 1: the districts, grown over the blocks from their seeds. */
@@ -1754,7 +1961,9 @@ function growDistricts(g: LandingBase): void {
 /** Step 2: where a passage between each two districts side by side would go. */
 function findSides(g: LandingBase): void {
   const { B, gw, districtOf, boxes, facesYard, fromYard, yardSide, closed, bandOf } = g;
-  const { graphRng, count, at } = g;
+  const { graphRng, count, at, W, H, onSide, edgeMost } = g;
+  /** How far a side of the map's edge runs in, past the rim and a tile more. */
+  const past = (s: number): number => RIM + (edgeMost[s] as number) + 1;
   // 2. Passages. Every two districts with blocks side by side are neighbours, and
   // one of those sides, drawn by lot, is where a passage between them would go.
   const sideOf = new Map<number, Side>();
@@ -1786,6 +1995,12 @@ function findSides(g: LandingBase): void {
       const jamb = (v: number): boolean => near(-1, v) > STRIP && near(0, v) > STRIP;
       let [from, to] = [lo + 1, hi - 2];
       if (!toYard) {
+        // Between two blocks on a side of the map, past the land's edge, as their rooms are.
+        const both = (s: number): boolean => onSide(b, s) && onSide(c, s);
+        if (upright && both(0)) from = Math.max(from, past(0));
+        if (upright && both(2)) to = Math.min(to, H - 1 - past(2));
+        if (!upright && both(3)) from = Math.max(from, past(3));
+        if (!upright && both(1)) to = Math.min(to, W - 1 - past(1));
         // Near the yard is one end of a side or neither, so what is left is a run.
         while (from <= to && !roomy(from)) from++;
         while (from <= to && !roomy(to)) to--;
@@ -1803,7 +2018,10 @@ function findSides(g: LandingBase): void {
           if (!clear(v)) throw new Error("the lee cuts a yard passage's side in two");
       }
       // No room for a gate: only between two blocks that both touch the box,
-      // whose districts are both joined to the city's.
+      // whose districts are both joined to the city's. The clamp to `past` above
+      // never empties a side between two outer blocks: `landEdge` keeps each
+      // outer room two rows past the edge, so `from` is at most three tiles short
+      // of the box's side there and `to` two, before the trimming below the clamp.
       if (from > to) continue;
       const ring = Math.max(bandOf[da] as number, bandOf[db] as number);
       const side: Side = {
@@ -2307,6 +2525,25 @@ function standOrder(g: LandingBase): void {
     }
     return { side, d, lane, gap };
   });
+  // The edge opens into a bay round each gap: within its reach of the gap's side, a tile is
+  // edge only if it is further along the side from the gap than in from the rim, and a tile
+  // more. A gap's lane leaves its hub at most two tiles along from the gap, past the edge, so
+  // it runs out through the bay and never through the edge. Nothing on a lane, a gate or its
+  // approach is edge.
+  const { edge, edgeWater, owner, fixed, kept, edgeMost } = g;
+  for (const { side, lane } of entryLanes) {
+    const mouth = lane[lane.length - 1] as number;
+    const along = side % 2 === 0 ? xOf(mouth) : yOf(mouth);
+    for (let i = 0; i < N; i++) {
+      if (!edge[i]) continue;
+      const [x, y] = [xOf(i), yOf(i)];
+      const k = (side === 0 ? y : side === 1 ? W - 1 - x : side === 2 ? H - 1 - y : x) - RIM;
+      const a = side % 2 === 0 ? x : y;
+      if (k <= (edgeMost[side] as number) && k >= 2 * Math.abs(a - along) - 3) edge[i] = false;
+    }
+  }
+  for (let i = 0; i < N; i++) if (owner[i] !== -1 || fixed[i] || kept[i]) edge[i] = false;
+  for (let i = 0; i < N; i++) if (!edge[i]) edgeWater[i] = false;
   Object.assign(g, {
     outer,
     order,
@@ -2321,7 +2558,7 @@ function standOrder(g: LandingBase): void {
 
 /** Step 4: whose land each tile is, bent by noise. */
 function bendLand(g: LandingBase): void {
-  const { W, H, spec, shapeRng, owner, fixed, rim, strip, districtOf, blockAt } = g;
+  const { W, H, spec, shapeRng, owner, fixed, rim, edge, strip, districtOf, blockAt } = g;
   const { xOf, yOf, around8 } = g;
   // 4. The ground. First whose land each tile is. Unbent, that is the district of
   // the block under it. Smooth noise bends it: a tile looks up the block a few
@@ -2349,7 +2586,7 @@ function bendLand(g: LandingBase): void {
     Math.max(-most, Math.min(most, Math.floor((((field[i] as number) - 128) * most) / 40)));
   let land: number[] = owner.map((d, i) => {
     if (d !== -1) return d;
-    if (fixed[i] || rim[i] || strip[i]) return -1;
+    if (fixed[i] || rim[i] || edge[i] || strip[i]) return -1;
     const most = Math.min(spec.warp, (clear[i] as number) - 1);
     const x = Math.max(0, Math.min(W - 1, xOf(i) + sway(swayX, i, most)));
     const y = Math.max(0, Math.min(H - 1, yOf(i) + sway(swayY, i, most)));
@@ -2359,7 +2596,7 @@ function bendLand(g: LandingBase): void {
   for (let pass = 0; pass < 2; pass++) {
     const was = land;
     land = was.map((d, i) => {
-      if (owner[i] !== -1 || fixed[i] || rim[i] || strip[i]) return d;
+      if (owner[i] !== -1 || fixed[i] || rim[i] || edge[i] || strip[i]) return d;
       // The district most of the nine tiles here belong to, if five or more do.
       // Of eight votes only one district can have five.
       let n = 0;
@@ -2382,7 +2619,7 @@ function bendLand(g: LandingBase): void {
 
 /** Step 4: each district grown from its lanes over its land. */
 function growGround(g: LandingBase): void {
-  const { N, owner, fixed, rim, strip, brink, yardSide, land, clear, rough, closed } = g;
+  const { N, owner, fixed, rim, edge, strip, brink, yardSide, land, clear, rough, closed } = g;
   const { around8, next4 } = g;
   // Then the district itself: grown from its lanes, a tile at a time, each next
   // to one it already has. Its own land comes first, nearest the lanes first;
@@ -2392,7 +2629,8 @@ function growGround(g: LandingBase): void {
   // offered, and a tile beside the strip is offered only to a yard pocket.
   const heap = new Heap();
   const done: boolean[] = owner.map(
-    (d, i) => d !== -1 || (fixed[i] as boolean) || rim[i] === true || strip[i] === true,
+    (d, i) =>
+      d !== -1 || (fixed[i] as boolean) || rim[i] === true || edge[i] === true || strip[i] === true,
   );
   const LATER = 0x1_0000;
   const offer = (i: number): void => {
@@ -2428,7 +2666,8 @@ function growGround(g: LandingBase): void {
 
 /** Step 5: the open passages, and the barriers along the rest of the borders. */
 function barriers(g: LandingBase): void {
-  const { N, owner, count, label, rim, strip, brink, links, kinds, tiles, biome, far } = g;
+  const { N, owner, count, label, rim, edge, edgeWater, strip, brink, links, kinds, tiles } = g;
+  const { biome, far } = g;
   const { spec, around8, next4 } = g;
   // 5. Barriers. A yard passage's ground is the strip. Where a passage between
   // two pockets is open, the border between its two districts goes: each border
@@ -2473,7 +2712,7 @@ function barriers(g: LandingBase): void {
   /** Border tiles with exactly two districts among the eight round them, by the pair. */
   const between2 = new Map<number, number[]>();
   for (let i = 0; i < N; i++) {
-    if (owner[i] !== -1 || label[i] !== -1 || rim[i] || strip[i] || brink[i]) continue;
+    if (owner[i] !== -1 || label[i] !== -1 || rim[i] || edge[i] || strip[i] || brink[i]) continue;
     const near = around(i);
     if (near.length !== 2) continue;
     const key = (near[0] as number) * count + (near[1] as number);
@@ -2563,6 +2802,13 @@ function barriers(g: LandingBase): void {
       tiles[i] = near.some((d) => kinds[d] === "oldwood") ? DARK_TREE : biome.wall;
       grows[i] = spec.wood;
     }
+  }
+  // The land's edge is one mass along each stretch: water where it is wet and the biome's
+  // barrier elsewhere, but for the river running into it. It never thickens.
+  for (const i of border) {
+    if (!edge[i]) continue;
+    if (tiles[i] !== WATER) tiles[i] = edgeWater[i] ? WATER : biome.wall;
+    grows[i] = 0;
   }
   // A border tile with no district beside it takes after the border next to it.
   for (const i of border) {
@@ -2731,6 +2977,7 @@ function walkOut(g: LandingBase): void {
 const BASE_STAGES: readonly ((g: LandingBase) => void)[] = [
   cityGround,
   cutBlocks,
+  landEdge,
   growDistricts,
   findSides,
   joinDistricts,
@@ -2754,7 +3001,7 @@ function finish(g: LandingBase, crew: Crew): Landing {
   const { W, H, N, seed, citySize, size, spec, biomeName, biome, level, byWalk, ring } = g;
   const { owner, closed, strip, label, links, pastRamp, blockUnder, out, order, outer } = g;
   const { apart, depth, each, ramp, count, homeward, centre, kinds, gateWalk, blocksOf } = g;
-  const { boxes, home, steps, distance, linksOf, entryLanes, pileAt, oreAt, yard } = g;
+  const { boxes, home, steps, distance, linksOf, entryLanes, pileAt, oreAt, yard, rim, edge } = g;
   const { city, legs, rampSide, cx, cy, patch, at, inside, xOf, yOf, point, around8, next4 } = g;
   const tiles = [...g.tiles];
   const crowded = [...g.crowded];
@@ -3161,6 +3408,7 @@ function finish(g: LandingBase, crew: Crew): Landing {
     passages,
     // The lee is the city's where it is in the yard, and in no district past it.
     districtAt: owner.map((d, i) => (closed[i] && !yard[i] ? -1 : d)),
+    outside: tiles.map((t, i) => (rim[i] === true || edge[i] === true) && !walks(t)),
     entries,
     dens,
     caches,
@@ -3287,6 +3535,7 @@ export function hashLanding(landing: Landing): string {
       ...p.tiles.flatMap((t) => [t.x, t.y]),
     ]),
     ...landing.districtAt,
+    ...landing.outside.map((o) => (o ? 1 : 0)),
     landing.entries.length,
     ...landing.entries.flatMap((e) => [
       e.x,

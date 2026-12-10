@@ -170,8 +170,10 @@ describe("world", () => {
     // quicker for those fights (#794). It was 64ad4a45a0f7c34c until the
     // hull grew to 26 by 8 with its lee and the landings grew with it (#840).
     // It was e490009f8c1b0376 until citizens' walks kept to their own lanes
-    // (#886): those heading the same way spread across the ground.
-    expect(hashWorld(run(city, 4000))).toBe("7ca0882614ee5187");
+    // (#886): those heading the same way spread across the ground. It was
+    // 7ca0882614ee5187 until the land's edge of woods, water or rock ran in
+    // from the rim (#891).
+    expect(hashWorld(run(city, 4000))).toBe("e3e6ed1e4f103307");
   });
 
   it("two worlds from one seed stay identical; another seed diverges", () => {

@@ -600,7 +600,9 @@ describe("the live viewer", () => {
   it.each(CROSSING_TICKS)("keeps the wide column clear at tick %i", (tick) => {
     const { probe, words } = at(tick);
     const column = probe.tags.filter((label) => label.column);
-    expect(column.map((label) => label.name)).toContain("brb_snacks");
+    // A full column beside a crowd out on the ground, so the check below has something to check.
+    expect(column.length).toBeGreaterThanOrEqual(4);
+    expect(probe.landing?.citizens.filter((person) => person.outside).length).toBeGreaterThan(4);
     for (const tag of column) {
       expect(words.get(tag.name)).toBe(1);
       const [x0, y0, x1, y1] = tagBox(tag.cx, tag.base, tag.w, tag.size);
@@ -698,7 +700,9 @@ describe("the live viewer", () => {
   });
 
   it("names a called walker once and hides the route after the six-second call", () => {
-    const world = createCity(7, programs);
+    // Seed 2: on seed 7's ground since the land's edge (#891), no column stands when the call
+    // ends.
+    const world = createCity(2, programs);
     const replay = `${crowd}\n03:20 * 100% !go den a\n03:45 OatmilkOtis: !go den b\n03:45 SirNapsAlot: !me\n`;
     const chat = new Chat({ crowd: parseCrowd(replay), start: world.tick });
     const scene = new WorldScene();

@@ -35,8 +35,8 @@ describe("making the landing ahead", { timeout: 120_000 }, () => {
     forgetGrounds();
     const ahead = city2();
     const pieces = runTo(ahead, LEGS_PLANT - 1, true);
-    // The base's 13 stages, the landing and both grounds, each on a tick of its own.
-    expect(pieces).toBe(13 + 1 + 1 + 1);
+    // The base's 14 stages, the landing and both grounds, each on a tick of its own.
+    expect(pieces).toBe(14 + 1 + 1 + 1);
     expect(prepareLanding(ahead)).toBe(true);
     const input = nextLanding(ahead);
     if (!input) throw new Error("no landing ahead");
