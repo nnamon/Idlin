@@ -1995,20 +1995,23 @@ log, laid out one fact a line in two columns, under the same rules.
     figure's head and shoulders where it can, so its near end does not
     start beside a neighbour.
   - It holds its spot. It moves with its owner, on the same tick and by
-    the same distance. It is set and lifted whole, with no fade. It
-    changes spot only when it must and at most once a second, and steps
-    there on the tick by no more than 24 px a tick against its owner, so a
-    move of 72 px takes 3 ticks and a longer one takes longer. A citizen
-    stepping off the deck or down the ramp jumps on screen at the hull's
-    edge; a tag that must change spot then jumps to it with the figure, in
-    the same drawing, rather than slide there from under a neighbour. On the deck
+    the same distance. It is shown and taken away whole, with no fade. It
+    changes spot only when it must and at most once a second. A move of
+    120 px or less it glides, by no more than 24 px a tick against its
+    owner, so a move of 72 px takes 3 ticks. A longer move is lifted: the
+    tag fades out where it was over half a tick, under the other tags, and
+    in at its new spot over the next half. On the deck
     in transit a figure that comes over a tag lifts it whole, in one
     drawing, to a spot that no figure moving past is heading for, where
     there is one. It holds that spot for at least three seconds unless a
     figure covers it again, and does not go back because the spot it left
     came free.
   - It never lies over another tag or over a citizen, its owner included.
-    A number gives way to it, whatever the tag's ink (section 10).
+    A citizen walking past a tag doesn't move it; one that stands under
+    it for a second does. A tag that must move goes round a tag in
+    its way where it can, and where it can't it passes behind it, so the
+    name at rest stays whole. A number gives way to it, whatever the
+    tag's ink (section 10).
   - **A bunch is named in a column.** A bunch is the citizens out whose
     figures are within 60 px of another's, chained. A bunch of three or
     more is named in one column beside it, not by a tag over each head. The
@@ -2029,16 +2032,33 @@ log, laid out one fact a line in two columns, under the same rules.
     seconds, and every citizen is named for five seconds in each minute.
   - **Names aboard on a landing** sit in one column beside the city,
     outside its feet, on the side away from the ramp (the west side when
-    the ramp is north or south), with its top level with the far rail. No
-    name is drawn over the hull, the deck or the legs. The deck is too
+    the ramp is north or south), with its top level with the far rail, or
+    as many lines lower as it takes to clear a den's lettering and the
+    slips. When the camera has those feet too near the frame's edge, the
+    column stands against the frame's edge on that side; failing that, it
+    stands outside the feet on the ramp's side. A new place is taken clear
+    of citizens standing ashore where there is one. It keeps its place
+    while that stays clear, and goes back outside the feet once there is a
+    line's room to spare. When it fits nowhere it comes down, and stays
+    down for at least five seconds. While it is up no name rests over the
+    hull, the deck, the houses or the legs; a tag going into the column or
+    out of it glides across them when the trip is 120 px or less, and is
+    lifted when it is longer. The names in it are those drawn standing on
+    the deck, on lines filled from the top with none left empty: names
+    keep their order, a new name goes under them, and when a name leaves,
+    the names under it move up a line. The deck is too
     small for every name: a citizen there is named while it is called, in
     the log or shooting from the rail or a gun post, and the rest take
-    turns, four at a time, changing every five seconds. The column has one
-    leader to the hull's rim. A called citizen aboard has its own leader to
-    its head and a ring 20 px across round the head, at contour weight in its
-    cloak colour. The count in the lower right says how many are aboard.
-    Once the frame has closed for the siege, citizens aboard are figures
-    again and are named as citizens out are.
+    turns, four at a time, changing every five seconds. One who comes
+    aboard with a tag joins the turn even when it is full, up to eight, so
+    the tag goes into the column rather than away. The column has one
+    leader to the hull's rim, from the middle of its lines with a name at
+    rest. A called citizen aboard has its own leader to its head and a ring
+    20 px across round the head, at contour weight in ink. The count in the
+    lower right says how many are aboard. Once the frame has closed for
+    the siege, citizens aboard are figures again and are named as citizens
+    out are; the column comes down and its tags leave it from where they
+    stand.
 - **Dens** are lettered `den`, a letter and their level (`den A 28`) at
   20 px under the mouth, with the halo and no plate, over the monsters and
   under any citizen on it (section 11, Hierarchy). The letter is what a

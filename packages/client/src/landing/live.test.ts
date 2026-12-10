@@ -12,15 +12,18 @@ import {
   crosses,
   drawnAt,
   drawnBoxes,
-  HEAD_GIVE,
+  figureOf,
   HOLD,
-  headOf,
+  LIFT_PX,
   layPlates,
   MOST_MOVE,
   type Named,
+  OVER,
   PLATE_H,
   type Plate,
   REACH,
+  relocates,
+  STRETCH,
   sweptBoxes,
 } from "./plates.ts";
 import { CROWD } from "./plates-crowd.fixture.ts";
@@ -349,47 +352,75 @@ describe("name plates", () => {
   // started, moves within HOLD ticks of the plate's last, and ticks a glide spends passing under a
   // plate at rest at any point of its slide over the tick. On the ramp some of those are plates of
   // citizens stepping down, which give way to the plates already at the foot. None of the replays
-  // may draw a plate apart across a tick's end.
+  // may draw a plate apart across a tick's end, but for a lift. Since plates keep off every figure
+  // (#889) rather than every helm, more of them move, and a trip of more than LIFT_PX is lifted
+  // rather than glided, which keeps those off the names they would pass under. On a deck crowded
+  // with figures fewer can be shown. On the crowd-150 ramp, plates of citizens stepping down that
+  // find no clear spot keep a rough one rather than blink out, and move off it once one opens,
+  // which is most of the moves there past main's.
   const LIMITS = {
     fight15: { moves: 16, under: 6, quick: 2 },
-    ramp150: { most: 20, dropped: 0, moves: 30, under: 40 },
-    march15: { moves: 4, under: 6 },
-    gathered150: { most: 24, dropped: 0 },
+    ramp150: { most: 20, dropped: 0, moves: 36, under: 18 },
+    march15: { moves: 6, under: 4, out: 16 },
+    gathered150: { most: 21, dropped: 0 },
   };
 
   /**
-   * Checks one layout: no plate at rest covers a head, and no two plates at rest cover each other
-   * at any point in the tick, each checked over the box it sweeps as its owner walks to its feet
-   * at the end of the tick. A gliding plate is drawn under those at rest, so it covers no name;
-   * the spot it glides to is clear of every plate at rest and every other glide's goal.
+   * Checks one layout: no plate at rest covers a citizen's figure (#889), and no two plates at
+   * rest cover each other at any point in the tick, each checked over the box it sweeps as its
+   * owner walks to its feet at the end of the tick. A gliding plate is drawn under those at rest,
+   * so it covers no name; the spot it glides to is clear of every plate at rest and every other
+   * glide's goal. A plate that a citizen has come to stand under moves off within OVER layouts.
    */
   const check = (named: readonly Named[], heads: readonly Box[], plates: Plate[], at: string) => {
     const byId = new Map(named.map((n) => [n.id, n]));
     const on = shown(plates);
-    // Where each plate rests, or will rest when its glide is done.
+    // Where each plate rests, or will rest when its glide is done: one gliding into a column moves
+    // with the column, by the middle step of its members, rather than with its owner.
+    const middle = (xs: number[]): number => {
+      const s = [...xs].sort((a, b) => a - b);
+      const h = s.length >> 1;
+      return s.length % 2 ? (s[h] as number) : ((s[h - 1] as number) + (s[h] as number)) / 2;
+    };
     const ends = on.map((p) => {
       const n = byId.get(p.id) as Named;
-      return p.gliding ? sweptBoxes(n, p.goal.dx, p.goal.dy, p.w) : drawnBoxes(n, p);
+      if (!p.gliding) return drawnBoxes(n, p);
+      const col = p.goal.col;
+      if (!col) return sweptBoxes(n, p.goal.dx, p.goal.dy, p.w);
+      const ms = col.members.flatMap((id) => {
+        const m = byId.get(id);
+        return m ? [m] : [];
+      });
+      const mx = middle(ms.map((m) => (m.ex ?? m.x) - m.x));
+      const my = middle(ms.map((m) => (m.ey ?? m.y) - m.y));
+      const [x, y] = [n.x + p.goal.dx, n.y + p.goal.dy];
+      return [
+        [
+          x + Math.min(0, mx),
+          y + Math.min(0, my),
+          x + p.w + Math.max(0, mx),
+          y + PLATE_H + Math.max(0, my),
+        ] as Box,
+      ];
     });
     on.forEach((p, i) => {
       const n = byId.get(p.id) as Named;
-      // At most HEAD_GIVE px into another's head, unless a citizen has walked under it in the
-      // last second.
-      const b = box(n, p);
-      const k = HEAD_GIVE;
-      const inner: Box = [b[0] + k, b[1] + k, b[2] - k, b[3] - k];
-      const own = headOf(n.x, n.y);
-      expect(p.over ?? 0, `${p.id} over a head ${at}`).toBeLessThan(HOLD);
+      // A plate that jumps with its figure is at its spot once the feet have landed.
+      const b = p.cut ? box({ ...n, x: n.ex ?? n.x, y: n.ey ?? n.y }, p) : box(n, p);
+      expect(p.over ?? 0, `${p.id} over a citizen ${at}`).toBeLessThan(OVER);
       if (!p.gliding && !p.over)
-        for (const h of heads) {
-          const mine = h.every((v, q) => v === own[q]);
-          expect(overlaps(mine ? b : inner, h), `${p.id} on a head ${at}`).toBe(false);
-        }
-      for (let j = i + 1; j < on.length; j++)
-        expect(
-          (ends[i] as Box[]).some((a) => (ends[j] as Box[]).some((b) => overlaps(a, b))),
-          `${p.id} and ${on[j]?.id} ${at}`,
-        ).toBe(false);
+        for (const h of heads)
+          expect(overlaps(b, h), `${p.id} over a citizen or a box ${at}`).toBe(false);
+      for (let j = i + 1; j < on.length; j++) {
+        const [mine, theirs] = [ends[i] as Box[], ends[j] as Box[]];
+        // When both owners jump at the hull's edge, each plate is drawn by its feet before the
+        // jump and by them after, so only the two befores and the two afters can meet.
+        const both = relocates(n) && relocates(byId.get(on[j]?.id as number) as Named);
+        const hit = both
+          ? mine.some((a, k) => theirs[k] !== undefined && overlaps(a, theirs[k] as Box))
+          : mine.some((a) => theirs.some((b) => overlaps(a, b)));
+        expect(hit, `${p.id} and ${on[j]?.id} ${at}`).toBe(false);
+      }
     });
   };
 
@@ -414,7 +445,7 @@ describe("name plates", () => {
           ex: (n.ex ?? n.x) + (r() - 0.5) * 24,
           ey: (n.ey ?? n.y) + (r() - 0.5) * 24,
         }));
-        const heads = named.map((n) => headOf(n.x, n.y));
+        const heads = named.map((n) => figureOf(n.x, n.y));
         const plates = layPlates(named, heads, held);
         expect(plates).toHaveLength(named.length);
         if (seed % 2) expect(shown(plates)).toHaveLength(named.length);
@@ -441,8 +472,9 @@ describe("name plates", () => {
   // Lays plates over recorded ticks as a live page does, feeding each layout its last result, with
   // each citizen's feet at the end of a tick taken from the next. Every tick it checks the layout
   // as above; that no plate moves more than MOST_MOVE px against its owner in a tick, but for one
-  // that jumps with its owner at the hull's edge; and that
-  // every leader is within REACH, or within REACH and what is left of its glide while it glides.
+  // that jumps with its owner at the hull's edge or is lifted on a trip past LIFT_PX; and that
+  // every leader is within REACH, stretched by up to STRETCH as its owner walks, and by what is
+  // left of its glide while it glides.
   // Returns the moves started, the moves started by a plate within HOLD ticks of its last, the
   // ticks a gliding plate spent passing under a plate at rest, the most plates shown at once, the
   // ticks a plate named was left out, and the plates shown one tick and left out the next.
@@ -453,6 +485,8 @@ describe("name plates", () => {
     most: number;
     out: number;
     dropped: number;
+    /** Moves lifted rather than glided, trips longer than LIFT_PX. */
+    lifts: number;
     /** The furthest a plate was drawn apart across a tick's end, and how often by over a px. */
     snap: number;
     snaps: number;
@@ -467,6 +501,7 @@ describe("name plates", () => {
       most: 0,
       out: 0,
       dropped: 0,
+      lifts: 0,
       snap: 0,
       snaps: 0,
     };
@@ -497,15 +532,27 @@ describe("name plates", () => {
         }
         if (was && !was.hidden) {
           // Where it is drawn as the tick starts against where it was drawn as the last one
-          // ended, both from the same feet: a plate never jumps between ticks.
+          // ended, both from the same feet: a plate never jumps between ticks. A lifted plate
+          // fades out from where it was drawn then, which is a trip of more than LIFT_PX.
           const [ax, ay] = drawnAt(was, 1);
-          const [bx, by] = drawnAt(p, 0);
-          const snap = Math.hypot(bx - ax, by - ay);
-          tally.snap = Math.max(tally.snap, snap);
-          if (snap > 1) tally.snaps++;
-          // A plate whose owner relocates jumps with its figure (`Plate.cut`).
-          const step = Math.hypot(p.dx - was.dx, p.dy - was.dy);
-          if (!p.cut) expect(step, `${p.id} at ${t}`).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
+          if (p.lifted) {
+            tally.lifts++;
+            const off = Math.hypot(p.lifted[0] - ax, p.lifted[1] - ay);
+            expect(off, `${p.id} lifted from where it was at ${t}`).toBeLessThanOrEqual(1);
+            expect(Math.hypot(p.dx - ax, p.dy - ay), `${p.id} at ${t}`).toBeGreaterThan(LIFT_PX);
+          } else {
+            const [bx, by] = drawnAt(p, 0);
+            const snap = Math.hypot(bx - ax, by - ay);
+            tally.snap = Math.max(tally.snap, snap);
+            if (snap > 1) tally.snaps++;
+          }
+          // A plate whose owner relocates jumps with its figure (`Plate.cut`). The step is
+          // measured from where it is drawn as the tick starts, which the check above ties to
+          // where it ended the last: a plate in a column has moved with the column since.
+          const [sx, sy] = drawnAt(p, 0);
+          const step = Math.hypot(p.dx - sx, p.dy - sy);
+          if (!p.cut && !p.lifted)
+            expect(step, `${p.id} at ${t}`).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
           if (p.since === 0) {
             const last = started.get(p.id);
             if (last !== undefined && t - last < HOLD) tally.quick++;
@@ -516,7 +563,9 @@ describe("name plates", () => {
         if (p.leader) {
           const [ax, ay, bx, by] = p.leader;
           const left = Math.hypot(p.goal.dx - p.dx, p.goal.dy - p.dy);
-          expect(Math.hypot(bx - ax, by - ay), `leader ${p.id}`).toBeLessThanOrEqual(REACH + left);
+          expect(Math.hypot(bx - ax, by - ay), `leader ${p.id}`).toBeLessThanOrEqual(
+            REACH + STRETCH + left,
+          );
         }
       }
       held = new Map(plates.map((p) => [p.id, p]));
@@ -537,7 +586,7 @@ describe("name plates", () => {
       }
       const heads: Box[] = [];
       for (let k = 0; k < frame.feet.length; k += 2)
-        heads.push(headOf(frame.feet[k] as number, frame.feet[k + 1] as number));
+        heads.push(figureOf(frame.feet[k] as number, frame.feet[k + 1] as number));
       for (let k = 0; k < frame.boxes.length; k += 4)
         heads.push(frame.boxes.slice(k, k + 4) as unknown as Box);
       return { named, heads };
@@ -571,14 +620,17 @@ describe("name plates", () => {
         y: frame.feet[2 * i + 1] as number,
         w: WIDTHS[i] as number,
       }));
-      const heads: Box[] = named.map((n) => headOf(n.x, n.y));
+      const heads: Box[] = named.map((n) => figureOf(n.x, n.y));
       for (let k = 0; k < frame.boxes.length; k += 4)
         heads.push(frame.boxes.slice(k, k + 4) as unknown as Box);
       return { named, heads };
     });
     const got = replay(frames);
     expect(got.most).toBe(15);
-    expect(got.out).toBe(0);
+    // With every figure kept clear, one of the fifteen has no room for about half of the 32 ticks.
+    // The fixture was recorded during the march, when live those aboard are named in the deck's
+    // column; it is laid here with no column, as the deck is named once the siege starts.
+    expect(got.out).toBeLessThanOrEqual(LIMITS.march15.out);
     // Fifteen plates over 31 changes of tick; figures on the deck shuffle every tick or two.
     expect(got.moves).toBeLessThanOrEqual(LIMITS.march15.moves);
     expect(got.under).toBeLessThanOrEqual(LIMITS.march15.under);
@@ -594,7 +646,7 @@ describe("name plates", () => {
       }
       const heads: Box[] = [];
       for (let k = 0; k < frame.feet.length; k += 2)
-        heads.push(headOf(frame.feet[k] as number, frame.feet[k + 1] as number));
+        heads.push(figureOf(frame.feet[k] as number, frame.feet[k + 1] as number));
       for (let k = 0; k < frame.boxes.length; k += 4)
         heads.push(frame.boxes.slice(k, k + 4) as unknown as Box);
       return { named, heads };
@@ -624,7 +676,7 @@ describe("name plates", () => {
       const named = at.map(
         (n, i): Named => ({ ...n, ex: (sway[i] as Named).x, ey: (sway[i] as Named).y }),
       );
-      const heads = named.map((n) => headOf(n.x, n.y));
+      const heads = named.map((n) => figureOf(n.x, n.y));
       const plates = layPlates(named, heads, held);
       check(named, heads, plates, `at ${tick}`);
       held = new Map(plates.map((p) => [p.id, p]));
@@ -654,7 +706,7 @@ describe("name plates", () => {
       const named = now.map(
         (n, i): Named => ({ ...n, ex: (end[i] as Named).x, ey: (end[i] as Named).y }),
       );
-      const heads = named.map((n) => headOf(n.x, n.y));
+      const heads = named.map((n) => figureOf(n.x, n.y));
       const plates = layPlates(named, heads, held);
       check(named, heads, plates, `at ${tick}`);
       for (const p of plates) {
@@ -662,7 +714,8 @@ describe("name plates", () => {
         const was = held.get(p.id);
         if (!was) continue;
         if (p.since === 0) moved++;
-        expect(Math.hypot(p.dx - was.dx, p.dy - was.dy)).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
+        if (!p.lifted)
+          expect(Math.hypot(p.dx - was.dx, p.dy - was.dy)).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
       }
       held = new Map(plates.map((p) => [p.id, p]));
     }
@@ -673,20 +726,21 @@ describe("name plates", () => {
     // Two stand at the ramp's foot with their plates settled; a third steps down to them, its
     // feet jumping 120 px on screen at the hull's edge within one tick. Its plate's spot would sit
     // on one of theirs where it lands: it gives way, clear of every plate both before and after
-    // the jump (check covers both boxes), and theirs don't move.
+    // the jump (check covers both boxes), and theirs don't move. It lands beside the first of
+    // them, clear of that one's plate, so its figure doesn't send that plate off (#889).
     const at = (t: number): Named[] => [
       t < 20
         ? { id: 0, x: 900, y: 300, w: 120 }
         : t === 20
-          ? { id: 0, x: 900, y: 300, ex: 900, ey: 420, w: 120 }
-          : { id: 0, x: 900, y: 420, w: 120 },
+          ? { id: 0, x: 900, y: 300, ex: 845, ey: 420, w: 120 }
+          : { id: 0, x: 845, y: 420, w: 120 },
       { id: 1, x: 870, y: 432, w: 120 },
       { id: 2, x: 1060, y: 440, w: 90 },
     ];
     let held = new Map<number, Plate>();
     for (let t = 0; t < 30; t++) {
       const named = at(t);
-      const heads = named.map((n) => headOf(n.x, n.y));
+      const heads = named.map((n) => figureOf(n.x, n.y));
       const plates = layPlates(named, heads, held);
       check(named, heads, plates, `at ${t}`);
       const by = new Map(plates.map((p) => [p.id, p]));
@@ -715,7 +769,7 @@ describe("name plates", () => {
     }
   });
 
-  it("keeps every leader on a crowded deck short and clear of other plates (#844)", () => {
+  it("keeps every leader on a crowded deck short, and few under other plates (#844)", () => {
     // Crowd-15 at seed 1, tick 6100 (the march): fifteen named, fourteen of them on the deck.
     // Feet and plate widths as the capture tool's march.plates.json has them, rounded; the
     // heads are every helm, the two corner slips and the den labels.
@@ -737,7 +791,7 @@ describe("name plates", () => {
       [15, 831, 581, 77],
     ].map(([id, x, y, w]) => ({ id, x, y, w }) as Named);
     const heads: Box[] = [
-      ...named.map((n) => headOf(n.x, n.y)),
+      ...named.map((n) => figureOf(n.x, n.y)),
       [1756, 18, 1902, 61],
       [1759, 934, 1902, 1062],
       [-62, 561, 39, 598],
@@ -746,21 +800,28 @@ describe("name plates", () => {
       [1652, 490, 1741, 527],
       [727, 490, 816, 527],
     ];
+    // With every figure kept clear (#889) there is less room round the deck, and up to three
+    // leaders run under a plate; the layout lays its columns all the same rather than leave names
+    // out, and draws the plates over the leaders.
+    // On a landing, live, those aboard are named in the deck's column instead.
     let held = new Map<number, Plate>();
     for (let tick = 0; tick < 3; tick++) {
       const plates = layPlates(named, heads, held);
       expect(plates).toHaveLength(named.length);
-      const boxes = plates.map((p) => box(named.find((n) => n.id === p.id) as Named, p));
-      plates.forEach((p, i) => {
+      const on = shown(plates);
+      const boxes = on.map((p) => box(named.find((n) => n.id === p.id) as Named, p));
+      let through = 0;
+      on.forEach((p, i) => {
         if (!p.leader) return;
         const n = named.find((m) => m.id === p.id) as Named;
         const [ax, ay, bx, by] = p.leader;
         expect(Math.hypot(bx - ax, by - ay), `leader ${p.id}`).toBeLessThanOrEqual(REACH);
         const s = [n.x + ax, n.y + ay, n.x + bx, n.y + by] as const;
         boxes.forEach((b, j) => {
-          if (j !== i) expect(crosses(s, b), `leader ${p.id} through a plate`).toBe(false);
+          if (j !== i && crosses(s, b)) through++;
         });
       });
+      expect(through, `leaders through a plate at ${tick}`).toBeLessThanOrEqual(3);
       held = new Map(plates.map((p) => [p.id, p]));
     }
   });
@@ -776,7 +837,7 @@ describe("name plates", () => {
     }));
     const plates = layPlates(
       named,
-      named.map((n) => headOf(n.x, n.y)),
+      named.map((n) => figureOf(n.x, n.y)),
       new Map(),
     );
     expect(plates).toHaveLength(12);
@@ -799,7 +860,7 @@ describe("name plates", () => {
   it("brings a plate back beside its owner once the owner leaves a column", () => {
     // Four in a bunch share a column; then one walks 500 px away.
     const bunch: Named[] = [0, 1, 2, 3].map((id) => ({ id, x: 600 + id * 30, y: 500, w: 100 }));
-    const heads = (ns: Named[]) => ns.map((n) => headOf(n.x, n.y));
+    const heads = (ns: Named[]) => ns.map((n) => figureOf(n.x, n.y));
     const columned = layPlates(bunch, heads(bunch), new Map());
     let held = new Map(columned.map((p) => [p.id, p]));
     const away = bunch.map((n) => (n.id === 0 ? { ...n, x: 1300, y: 800 } : n));
@@ -817,7 +878,7 @@ describe("name plates", () => {
       { id: 1, x: 400, y: 400, w: 90 },
       { id: 2, x: 900, y: 500, w: 120 },
     ];
-    const heads = named.map((n) => headOf(n.x, n.y));
+    const heads = named.map((n) => figureOf(n.x, n.y));
     const spot = ({ id, dx, dy, leader }: Plate) => ({ id, dx, dy, leader });
     const first = layPlates(named, heads, new Map());
     const held = new Map(first.map((p) => [p.id, p]));
@@ -833,7 +894,7 @@ describe("name plates", () => {
     ];
     const plates = layPlates(
       named,
-      named.map((n) => headOf(n.x, n.y)),
+      named.map((n) => figureOf(n.x, n.y)),
       new Map(),
     );
     expect(plates).toHaveLength(3);
@@ -850,7 +911,7 @@ describe("name plates", () => {
     }));
     const plates = layPlates(
       named,
-      named.map((n) => headOf(n.x, n.y)),
+      named.map((n) => figureOf(n.x, n.y)),
       new Map(),
     );
     // A column's plate is any with a leader that isn't in one of the spots beside its figure.

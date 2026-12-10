@@ -43,6 +43,7 @@ import {
   type Rank,
   rampDown,
   SIGHTING,
+  siegeAt,
   slotsOf,
   stepTicks,
   TERRAINS,
@@ -75,6 +76,7 @@ import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import { type Body as HordeBody, heldAt, hordeBand, hordeLanes } from "./black.ts";
 import { type Aim, fit, follow, type Keep, viewOf } from "./camera.ts";
 import {
+  BELLY_Z,
   type CityPart,
   type Placed as CityPlaced,
   cityDust,
@@ -86,6 +88,8 @@ import {
   DECK_Z,
   deckAt,
   dustStage,
+  PAD as FOOT_PAD,
+  HOUSES_TOP,
   legsOf,
   OPEN_ROW,
   rampAt,
@@ -124,7 +128,18 @@ import {
   SHADOW_ALPHA,
 } from "./palette.ts";
 import { type PlaceKind, placeDrawing, placeShadow, SIM_PLACES } from "./places.ts";
-import { type Box, drawnAt, headOf, layPlates, type Named, PLATE_H, type Plate } from "./plates.ts";
+import {
+  type Box,
+  type Deck,
+  figureOf,
+  headOf,
+  layPlates,
+  type Named,
+  PLATE_H,
+  type Plate,
+  placeAt,
+  ROW,
+} from "./plates.ts";
 import {
   type CitizenRow,
   type CitizenTick,
@@ -162,6 +177,32 @@ const ALL_NAMED = 40;
 const MOST_PLATES = 24;
 /** Of those, the most aboard at once (the called besides). */
 const MOST_ABOARD = 4;
+/** The rule round the picture, this far in from the frame's edge (art.md, section 11). */
+const RULE = 20;
+/** The deck's column stands this far out from the city's outermost foot pad. */
+const DECK_GAP = 12;
+/** The middle of a citizen's head, this far above its feet (`headOf`). */
+const HEAD_MID = 34;
+/** Where the deck's column stands, as points on the city (`LiveLanding.deckPlace`). */
+interface DeckPlace {
+  /** The foot pad's outer edge the column stands clear of, and a point on the far rail. */
+  readonly foot: readonly [number, number, number];
+  readonly rail: readonly [number, number, number];
+  /** Where its one leader meets the hull's rim. */
+  readonly rim: readonly [number, number, number];
+  readonly side: 1 | -1;
+  /** How many lines below the far rail it stands, to keep clear of a den's lettering or a slip. */
+  readonly shift?: number;
+  /**
+   * Set when the camera has the side's feet too near the frame's edge for the column: it stands
+   * against the rule on that side instead, this many px wide.
+   */
+  readonly edge?: number;
+}
+/** The most lines the deck's column drops below the far rail to keep clear. */
+const DECK_DROPS = 8;
+/** Ticks the deck's column stays down once it comes down mid-landing, at least. */
+const DECK_DOWN = 5 * TICKS_PER_SECOND;
 /** Ticks a citizen is called for: an ink plate and a ring at its feet. */
 const CALLED_TICKS = 6 * TICKS_PER_SECOND;
 /** Bodies left lying, at most. */
@@ -437,13 +478,31 @@ export class LiveLanding {
   private city: CityBake | null = null;
   private plates = new Map<number, Plate>();
   /** The last plate layout's inputs and result on screen, for the capture tool to measure. */
-  lastPlates: { named: Named[]; heads: Box[]; plates: Plate[] } | null = null;
+  lastPlates: { named: Named[]; heads: Box[]; plates: Plate[]; deck?: Deck } | null = null;
   /** The inputs and results of the last few dozen plate layouts, oldest first, for the same. */
-  readonly plateHistory: { tick: number; named: Named[]; heads: Box[]; plates: Plate[] }[] = [];
+  readonly plateHistory: {
+    tick: number;
+    named: Named[];
+    heads: Box[];
+    plates: Plate[];
+    deck?: Deck;
+  }[] = [];
   /** The corner plates' boxes as last drawn, which name plates keep off. */
   private cornerBoxes: Box[] = [];
   private named = new Set<number>();
   private namedSince = 0;
+  /**
+   * The deck's column on a landing (art.md, section 11): where it stands, as points on the city
+   * that the camera carries, and who is named in it this tick. Null while it isn't up and none of
+   * its plates is still on the way out of it.
+   */
+  private deck: (DeckPlace & { readonly ids: ReadonlySet<number> }) | null = null;
+  /** Whether the column was up at the last layout, and the tick it last came down. */
+  private deckUp = false;
+  private deckDownAt = Number.NEGATIVE_INFINITY;
+  /** Those aboard taking their turn in the deck's column, four at a time, and since when. */
+  private deckTurn = new Set<number>();
+  private deckTurnAt = 0;
   private black: { tick: number; count: number; rings: Float32Array[]; held: Uint8Array } | null =
     null;
   /** This tick's events by actor id. */
@@ -1966,11 +2025,72 @@ export class LiveLanding {
     const v = this.viewAt(0);
     const tick = world.tick;
     const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
+    const stand = this.stand as Stand;
+    const hull = stand.landing.city;
+    const [CW, CH] = CITIES[stand.size].hull;
+    const aboard = (a: Actor): boolean => {
+      const tx = a.x - world.atlas.left - hull.x;
+      const ty = a.y - world.atlas.top - hull.y;
+      return tx >= 0 && tx < CW && ty >= 0 && ty < CH;
+    };
+    // Named in the deck's column: drawn standing on the deck, the rim's row and the leg mounts
+    // included, so no one drawn on the deck is named over it.
+    const onDeck = (a: Actor): boolean => {
+      const p = at.get(a.id);
+      return !!p && p[2] >= DECK_Z - 0.01 && this.inHull(p[0], p[1]);
+    };
+    const widths = new Map(citizens.map((a) => [a.id, this.plateWidth(a.name)]));
+    // On a landing until the siege, those aboard are named in one column beside the city
+    // (art.md, section 11), when it fits in the frame; the rest of them aren't named.
+    const keep = [...this.cornerBoxes, ...this.denLabels(v).map((l) => l.box)];
+    const placed = this.deckPlace(world);
+    const column = placed ? this.deckChoice(citizens.filter(onDeck), tick) : [];
+    // Outside the feet on the side away from the ramp; with those feet at the frame's edge,
+    // against the rule on that side; failing both, outside the feet on the ramp's side.
+    const widest = Math.max(0, ...citizens.map((a) => widths.get(a.id) as number));
+    const other = placed ? this.deckPlace(world, placed.side > 0 ? -1 : 1) : null;
+    const places = placed ? [placed, { ...placed, edge: widest }, ...(other ? [other] : [])] : [];
+    // The city's hull and legs, which no name rests on while the column is up.
+    const city = [this.hullBox(v), ...this.legBoxes(v)];
+    // Where citizens ashore stand, which the column takes a new place clear of.
+    const shore = citizens
+      .filter((a) => !onDeck(a))
+      .map((a) => {
+        const p = at.get(a.id) as [number, number, number];
+        const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
+        return figureOf(sx, sy);
+      });
+    // Once down, it stays down for DECK_DOWN, so it doesn't go off and on from tick to tick.
+    const fit =
+      placed && tick - this.deckDownAt >= DECK_DOWN
+        ? this.deckAt(
+            places,
+            column.map((a) => widths.get(a.id) as number),
+            keep,
+            city,
+            shore,
+          )
+        : null;
+    if (this.deckUp && !fit) this.deckDownAt = tick;
+    this.deckUp = !!fit;
+    let deck = fit?.deck ?? null;
+    let where = fit?.where ?? null;
+    if (!fit && this.deck && [...this.plates.values()].some((p) => p.anchored && !p.hidden)) {
+      // Coming down: it keeps its last place, with no one in it, until its plates are out of it,
+      // so they leave it as any plate leaves it rather than jumping.
+      where = this.deck;
+      const [x, y] = this.deckAnchor(where, this.viewAt(0));
+      const [ex, ey] = this.deckAnchor(where, this.viewAt(1));
+      deck = { x, y, ex, ey, side: where.side };
+    }
+    const inColumn = new Set(fit ? column.map((a) => a.id) : []);
+    this.deck = deck && where ? { ...where, ids: inColumn } : null;
+    const candidates = fit ? citizens.filter((a) => !onDeck(a)) : citizens;
     // Past ALL_NAMED out, MOST_PLATES by priority: called, fighting a brute or an elite, carrying
     // a rare or a unique, down or aiding, then whoever has gone longest without. The set changes
     // at most every 5 seconds, and everyone gets 5 seconds a minute.
     let chosen: Actor[];
-    if (citizens.length <= ALL_NAMED) chosen = citizens;
+    if (candidates.length <= ALL_NAMED) chosen = candidates;
     else {
       if (tick - this.namedSince >= 5 * TICKS_PER_SECOND || this.named.size === 0) {
         const rank = (a: Actor): number => {
@@ -1986,22 +2106,14 @@ export class LiveLanding {
           if (a.down || a.aid) return 3;
           return 4;
         };
-        const sorted = [...citizens].sort(
+        const sorted = [...candidates].sort(
           (p, q) =>
             rank(p) - rank(q) ||
             (this.mem.get(p.id)?.namedAt ?? 0) - (this.mem.get(q.id)?.namedAt ?? 0) ||
             p.id - q.id,
         );
-        // The deck is too small for every name (art.md, section 11): at most MOST_ABOARD of
-        // those aboard take a plate at once, in turn with the rest.
-        const stand = this.stand as Stand;
-        const hull = stand.landing.city;
-        const [CW, CH] = CITIES[stand.size].hull;
-        const aboard = (a: Actor): boolean => {
-          const tx = a.x - world.atlas.left - hull.x;
-          const ty = a.y - world.atlas.top - hull.y;
-          return tx >= 0 && tx < CW && ty >= 0 && ty < CH;
-        };
+        // The deck is too small for every name (art.md, section 11): with no column, at most
+        // MOST_ABOARD of those aboard take a plate at once, in turn with the rest.
         let onDeck = 0;
         const picked: number[] = [];
         for (const a of sorted) {
@@ -2016,16 +2128,19 @@ export class LiveLanding {
         this.namedSince = tick;
       }
       for (const id of this.calls.keys()) this.named.add(id);
-      chosen = citizens.filter((a) => this.named.has(a.id));
+      chosen = candidates.filter((a) => this.named.has(a.id));
     }
-    // Plates keep off every head and off the corner plates as last drawn.
+    if (fit) chosen = [...chosen, ...column];
+    // Plates keep off every figure, and off the corner plates as last drawn.
     const heads = citizens.map((a) => {
       const p = at.get(a.id) as [number, number, number];
       const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
-      return headOf(sx, sy);
+      return figureOf(sx, sy);
     });
-    heads.push(...this.cornerBoxes);
-    for (const l of this.denLabels(v)) heads.push(l.box);
+    // With the column up, no name lies over the hull or the legs (art.md, section 11). No plate
+    // stays over these, even one held there.
+    const walls = fit ? [...keep, ...city] : keep;
+    heads.push(...walls);
     // And off every blow on the ground: the striker's figure and its target's body (#900).
     heads.push(...this.blowBoxes);
     const named = chosen.map((a): Named => {
@@ -2037,21 +2152,272 @@ export class LiveLanding {
       const [ex, ey] = toScreen(v, e[0], e[1], e[2]);
       const m = this.mem.get(a.id);
       if (m) m.namedAt = tick;
-      const w = this.plateWidth(a.name);
-      return { id: a.id, x: sx, y: sy, ex, ey, w, first: this.calls.has(a.id) };
+      const w = widths.get(a.id) as number;
+      const first = this.calls.has(a.id);
+      return {
+        id: a.id,
+        x: sx,
+        y: sy,
+        ex,
+        ey,
+        w,
+        first,
+        ...(inColumn.has(a.id) ? { deck: true } : {}),
+      };
     });
-    const laid = layPlates(named, heads, this.plates);
+    const laid = layPlates(named, heads, this.plates, deck, walls);
     for (const p of laid) {
       const was = this.plates.get(p.id);
       if (p.since === 0 && !p.hidden && was && !was.hidden) this.stats.plateMoves++;
     }
     this.plates = new Map(laid.map((p) => [p.id, p]));
-    this.lastPlates = { named, heads, plates: laid };
-    this.plateHistory.push({ tick: world.tick, named, heads, plates: laid });
+    this.lastPlates = { named, heads, plates: laid, ...(deck ? { deck } : {}) };
+    this.plateHistory.push({
+      tick: world.tick,
+      named,
+      heads,
+      plates: laid,
+      ...(deck ? { deck } : {}),
+    });
     if (this.plateHistory.length > 64) this.plateHistory.shift();
     const ms = performance.now() - start;
     this.stats.plateMs.push(ms);
     if (this.stats.plateMs.length > 600) this.stats.plateMs.shift();
+  }
+
+  /**
+   * Where the deck's column stands on a landing, as points on the city, or null when it isn't up:
+   * from legs-plant until the siege. It stands outside the city's feet on the side away from the
+   * ramp (the west side when the ramp is north or south), or on `side` when that is given, its
+   * top level with the far rail, with its one leader to the hull's rim on that side.
+   */
+  private deckPlace(world: World, side?: 1 | -1): DeckPlace | null {
+    const cycle = world.cycle;
+    const stand = this.stand;
+    if (!cycle || !stand || !landed(cycle, world.tick) || world.tick >= siegeAt(cycle)) return null;
+    const s: 1 | -1 = side ?? (stand.landing.rampSide === "west" ? 1 : -1);
+    const { x: hx, y: hy } = stand.landing.city;
+    const [CW, CH] = CITIES[stand.size].hull;
+    const v = this.viewAt(0);
+    // The foot pad furthest out on that side, as the camera has it now.
+    let foot: [number, number, number] | null = null;
+    let best = Number.NEGATIVE_INFINITY;
+    for (const l of legsOf(stand.size)) {
+      const q: [number, number, number] = [hx + l.foot[0] + s * FOOT_PAD, hy + l.foot[1], 0];
+      const [sx] = toScreen(v, q[0], q[1], q[2]);
+      if (s * sx > best) {
+        best = s * sx;
+        foot = q;
+      }
+    }
+    if (!foot) return null;
+    return {
+      foot,
+      rail: [hx, hy, DECK_Z],
+      rim: [s > 0 ? hx + CW : hx, hy + CH / 2, DECK_Z],
+      side: s,
+    };
+  }
+
+  /** The deck column's anchor on screen, with the camera at `v`: its near top corner. */
+  private deckAnchor(where: DeckPlace, v: View): [number, number] {
+    const [fx] = toScreen(v, where.foot[0], where.foot[1], where.foot[2]);
+    const [, ry] = toScreen(v, where.rail[0], where.rail[1], where.rail[2]);
+    const y = ry + (where.shift ?? 0) * ROW;
+    if (where.edge === undefined) return [fx + where.side * DECK_GAP, y];
+    // Against the rule: the column's far edge on it, its near edge `edge` px in.
+    return [where.side > 0 ? W - RULE - where.edge : RULE + where.edge, y];
+  }
+
+  /**
+   * The deck's column for this tick, with plates `widths` wide on its lines: at the first of
+   * `places` where it fits inside the rule with the camera at either end of the tick, clear of
+   * `city` (the hull and legs) and of `keep` (a den's lettering, the corner slips), or null when
+   * it fits at none. It stands level with the far rail, or as many lines lower as it takes to
+   * keep clear, and keeps its place and drop while they stay clear. A new place is also taken
+   * clear of `shore`, the citizens standing ashore, where there is one. When the place or drop
+   * changes, the plates in the column are moved with the anchor so they stay where they are
+   * drawn, and go to their new lines from there.
+   */
+  private deckAt(
+    places: readonly DeckPlace[],
+    widths: number[],
+    keep: readonly Box[],
+    city: readonly Box[],
+    shore: readonly Box[],
+  ): { deck: Deck; where: DeckPlace } | null {
+    const wide = Math.max(0, ...widths);
+    const tall = Math.max(1, widths.length) * ROW;
+    const walls = [...keep, ...city];
+    const at = (w: DeckPlace, spare: number, figures: readonly Box[]): Deck | null => {
+      const clear = figures.length ? [...walls, ...figures] : walls;
+      const rule = RULE + spare;
+      const [x, y] = this.deckAnchor(w, this.viewAt(0));
+      const [ex, ey] = this.deckAnchor(w, this.viewAt(1));
+      for (const [ax, ay] of [
+        [x, y],
+        [ex, ey],
+      ] as const) {
+        const left = w.side > 0 ? ax : ax - wide;
+        if (left < rule || left + wide > W - rule || ay < rule || ay + tall > H - rule) return null;
+        const box: Box = [left - 4, ay - 4, left + wide + 4, ay + tall + 4];
+        if (clear.some((k) => k[0] < box[2] && box[0] < k[2] && k[1] < box[3] && box[1] < k[3]))
+          return null;
+      }
+      return { x, y, ex, ey, side: w.side };
+    };
+    const was = this.deck;
+    const same = (p: DeckPlace): boolean =>
+      !!was && p.side === was.side && (p.edge === undefined) === (was.edge === undefined);
+    const drops = Array.from({ length: DECK_DROPS + 1 }, (_, k) => k);
+    // It keeps its place while that stays clear, but goes back outside the feet, the first of
+    // `places`, once that has a line's room to spare, so it doesn't flit between the two.
+    const tries: [DeckPlace, number][] = [];
+    const first = places[0];
+    if (first && !same(first)) for (const shift of drops) tries.push([{ ...first, shift }, ROW]);
+    for (const p of [...places.filter(same), ...places.filter((q) => !same(q))])
+      for (const shift of same(p) ? [was?.shift ?? 0, ...drops] : drops)
+        tries.push([{ ...p, shift }, 0]);
+    // Clear of the citizens ashore if it can be, for a place it doesn't already stand in; past
+    // that, clear of the walls alone.
+    const kept = (p: DeckPlace): boolean => same(p) && (p.shift ?? 0) === (was?.shift ?? 0);
+    const passes = [
+      ...tries.map(([p, spare]) => [p, spare, kept(p) ? [] : shore] as const),
+      ...tries.map(([p, spare]) => [p, spare, []] as const),
+    ];
+    for (const [where, spare, figures] of passes) {
+      const deck = at(where, spare, figures);
+      if (!deck) continue;
+      if (was) {
+        // Moved with the anchor, so they are drawn where they were and glide to their lines.
+        const v = this.viewAt(0);
+        const [ox, oy] = this.deckAnchor(was, v);
+        const [nx, ny] = this.deckAnchor(where, v);
+        const mx = ox - nx;
+        const my = oy - ny;
+        if (mx !== 0 || my !== 0)
+          for (const [id, p] of this.plates)
+            if (p.anchored && p.draw) {
+              const [x0, y0, x1, y1] = p.draw;
+              this.plates.set(id, { ...p, draw: [x0 + mx, y0 + my, x1 + mx, y1 + my] });
+            }
+      }
+      return { deck, where };
+    }
+    return null;
+  }
+
+  /** The hull's box on screen, from the houses' tops to the foot of its cutaway, with the camera at `v`. */
+  private hullBox(v: View): Box {
+    const stand = this.stand as Stand;
+    const { x: hx, y: hy } = stand.landing.city;
+    const [CW, CH] = CITIES[stand.size].hull;
+    const xs: number[] = [];
+    const ys: number[] = [];
+    for (const [x, y] of [
+      [hx, hy],
+      [hx + CW, hy],
+      [hx, hy + CH],
+      [hx + CW, hy + CH],
+    ] as const)
+      for (const z of [BELLY_Z, DECK_Z, HOUSES_TOP]) {
+        const [sx, sy] = toScreen(v, x, y, z);
+        xs.push(sx);
+        ys.push(sy);
+      }
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  }
+
+  /**
+   * The city's legs on screen, with the camera at `v`: each run from hip to knee to ankle to foot
+   * as boxes along it, as wide as the thigh, and each foot pad.
+   */
+  private legBoxes(v: View): Box[] {
+    const stand = this.stand as Stand;
+    const { x: hx, y: hy } = stand.landing.city;
+    const [ox, oy] = toScreen(v, hx, hy, 0);
+    const out: Box[] = [];
+    for (const l of legsOf(stand.size)) {
+      // Half the thigh's width on screen, measured along the ground.
+      const [wx, wy] = toScreen(v, hx + l.wide / 2 + 0.2, hy, 0);
+      const r = Math.hypot(wx - ox, wy - oy);
+      const pts = [l.hip, l.knee, l.ankle, [l.foot[0], l.foot[1], 0] as const].map(([x, y, z]) =>
+        toScreen(v, hx + x, hy + y, z),
+      );
+      for (let i = 0; i + 1 < pts.length; i++) {
+        const [ax, ay] = pts[i] as [number, number];
+        const [bx, by] = pts[i + 1] as [number, number];
+        for (let k = 0; k < 3; k++) {
+          const x0 = ax + ((bx - ax) * k) / 3;
+          const y0 = ay + ((by - ay) * k) / 3;
+          const x1 = ax + ((bx - ax) * (k + 1)) / 3;
+          const y1 = ay + ((by - ay) * (k + 1)) / 3;
+          out.push([
+            Math.min(x0, x1) - r,
+            Math.min(y0, y1) - r,
+            Math.max(x0, x1) + r,
+            Math.max(y0, y1) + r,
+          ]);
+        }
+      }
+      const xs: number[] = [];
+      const ys: number[] = [];
+      for (const [dx, dy] of [
+        [-FOOT_PAD, -FOOT_PAD],
+        [FOOT_PAD, -FOOT_PAD],
+        [-FOOT_PAD, FOOT_PAD],
+        [FOOT_PAD, FOOT_PAD],
+      ] as const) {
+        const [sx, sy] = toScreen(v, hx + l.foot[0] + dx, hy + l.foot[1] + dy, 0);
+        xs.push(sx);
+        ys.push(sy);
+      }
+      out.push([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)]);
+    }
+    return out;
+  }
+
+  /**
+   * Who of those aboard is named in the deck's column (art.md, section 11): the called, anyone
+   * fighting, and the rest four at a time, in turn every 5 seconds, longest without a tag first.
+   * A place left by someone who steps off is taken straight away. One just come aboard with a
+   * tag joins the turn even when it is full, so that tag glides into the column rather than going.
+   */
+  private deckChoice(aboard: Actor[], tick: number): Actor[] {
+    const first = aboard.filter((a) => this.calls.has(a.id));
+    const fighting = aboard.filter(
+      (a) => !this.calls.has(a.id) && (this.mem.get(a.id)?.target ?? null) !== null,
+    );
+    const rest = aboard.filter((a) => !this.calls.has(a.id) && !fighting.includes(a));
+    const longest = (p: Actor, q: Actor) =>
+      (this.mem.get(p.id)?.namedAt ?? 0) - (this.mem.get(q.id)?.namedAt ?? 0) || p.id - q.id;
+    const ids = new Set(rest.map((a) => a.id));
+    if (tick - this.deckTurnAt >= 5 * TICKS_PER_SECOND) {
+      this.deckTurn = new Set(
+        [...rest]
+          .sort(longest)
+          .slice(0, MOST_ABOARD)
+          .map((a) => a.id),
+      );
+      this.deckTurnAt = tick;
+    } else {
+      for (const id of this.deckTurn) if (!ids.has(id)) this.deckTurn.delete(id);
+      const tagged = (a: Actor) => {
+        const p = this.plates.get(a.id);
+        return p && !p.hidden ? 0 : 1;
+      };
+      const waiting = rest
+        .filter((a) => !this.deckTurn.has(a.id))
+        .sort((p, q) => tagged(p) - tagged(q) || longest(p, q));
+      // One come aboard with a tag joins even a full turn until the next, so the tag glides in,
+      // up to twice the turn, past which the column could stand taller than the frame.
+      for (const a of waiting) {
+        const most = tagged(a) === 0 ? 2 * MOST_ABOARD : MOST_ABOARD;
+        if (this.deckTurn.size < most) this.deckTurn.add(a.id);
+      }
+    }
+    const turn = rest.filter((a) => this.deckTurn.has(a.id));
+    return [...first, ...fighting, ...turn].slice(0, MOST_PLATES);
   }
 
   private widths = new Map<string, number>();
@@ -2461,7 +2827,7 @@ export class LiveLanding {
     // The called citizens' rings, over the ground at their feet.
     if (this.lettering)
       for (const d of drawn) {
-        if (!d.citizen || !this.calls.has(d.id)) continue;
+        if (!d.citizen || !this.calls.has(d.id) || this.deck?.ids.has(d.id)) continue;
         const ring = this.ringSprite();
         p.sprite(ring.r, d.sx - ring.ax, d.sy - ring.ay);
       }
@@ -2516,18 +2882,57 @@ export class LiveLanding {
       // gliding to a new spot go under those at rest, so a glide passes behind the names it
       // crosses.
       // A plate gliding, or in a column, is drawn between where it starts the tick and where it
-      // ends it, and its leader's near end goes with it.
+      // ends it, and its leader's near end goes with it. A plate in the deck's column, or gliding
+      // to or from it, is drawn from the column's anchor as the camera has it now.
       const where = new Map(drawn.map((d) => [d.id, d]));
+      const deck = this.deck;
+      const anchor = deck ? this.deckAnchor(deck, v) : null;
       // A relocating owner's feet have jumped once they are drawn nearer where they end the tick.
       const landed = (plate: Plate, d: { sx: number; sy: number }): boolean =>
         Math.hypot(d.sx - plate.tx, d.sy - plate.ty) < Math.hypot(d.sx - plate.fx, d.sy - plate.fy);
+      const at = (plate: Plate, d: { sx: number; sy: number }): [number, number] =>
+        placeAt(plate, f, [d.sx, d.sy], anchor, landed(plate, d));
+      // The called aboard: a ring round the head, in place of the one at the feet.
+      if (deck)
+        for (const d of drawn) {
+          if (!d.citizen || !this.calls.has(d.id) || !deck.ids.has(d.id)) continue;
+          const ring = this.headRingSprite();
+          p.sprite(ring.r, d.sx - ring.ax, d.sy - HEAD_MID - ring.ay);
+        }
+      // The deck column's one leader, from its near edge to the hull's rim, while names rest in it.
+      if (deck && anchor) {
+        const rows = [...this.plates.values()]
+          .filter((q) => q.anchored && q.slot !== undefined && !q.gliding && !q.leader && !q.hidden)
+          .map((q) => q.slot as number)
+          .sort((a, b) => a - b);
+        if (rows.length) {
+          // From the middle one of the lines with a name resting in it.
+          const mid = (rows[(rows.length - 1) >> 1] as number) * ROW + PLATE_H / 2;
+          const [rx, ry] = toScreen(v, deck.rim[0], deck.rim[1], deck.rim[2]);
+          line(p, anchor[0], anchor[1] + mid, rx, ry, 1, INK_RGBA);
+        }
+      }
       for (const [id, plate] of this.plates) {
         const d = where.get(id);
         if (!d || !plate.leader || plate.hidden) continue;
         const [x0, y0, x1, y1] = plate.leader;
-        const [px, py] = drawnAt(plate, f, landed(plate, d));
-        const [nx, ny] = [d.sx + x0 + px - plate.dx, d.sy + y0 + py - plate.dy];
-        line(p, nx, ny, d.sx + x1, d.sy + y1, 1, INK_RGBA);
+        const [px, py] = at(plate, d);
+        line(p, px + x0 - plate.dx, py + y0 - plate.dy, d.sx + x1, d.sy + y1, 1, INK_RGBA);
+      }
+      // A plate lifted this tick fades out where it was over the first half of the tick, under
+      // every other plate, then fades in at its new spot over the second half. Lifted names that
+      // swap lines never show on one line together, and a name set whole on a line one is leaving
+      // covers it.
+      const t = Math.max(0, Math.min(1, f));
+      for (const [id, plate] of this.plates) {
+        const d = where.get(id);
+        const a = world.actors.find((x) => x.id === id);
+        const lift = plate.lifted;
+        if (!d || !a || plate.hidden || !lift || t >= 0.5) continue;
+        const base: readonly [number, number] | null = lift[2] ? anchor : [d.sx, d.sy];
+        if (!base) continue;
+        const s = this.plateSprite(a.name, this.calls.has(id));
+        p.sprite(s.r, base[0] + lift[0], base[1] + lift[1], 1, 1 - 2 * t);
       }
       const order = [...this.plates].sort(([, a], [, b]) => Number(b.gliding) - Number(a.gliding));
       for (const [id, plate] of order) {
@@ -2535,8 +2940,9 @@ export class LiveLanding {
         const a = world.actors.find((x) => x.id === id);
         if (!d || !a || plate.hidden) continue;
         const s = this.plateSprite(a.name, this.calls.has(id));
-        const [px, py] = drawnAt(plate, f, landed(plate, d));
-        p.sprite(s.r, d.sx + px, d.sy + py);
+        const [px, py] = at(plate, d);
+        if (!plate.lifted) p.sprite(s.r, px, py);
+        else if (t > 0.5) p.sprite(s.r, px, py, 1, 2 * t - 1);
       }
       if (corners) this.drawCorners(corners);
     }
@@ -2786,6 +3192,23 @@ export class LiveLanding {
         0,
       );
       return { canvas, ax: 20, ay: 9 };
+    });
+  }
+
+  /** The ring round a called citizen's head aboard: 20 px across at contour weight (art.md, section 11). */
+  private headRingSprite(): Sprite {
+    return this.frames.painted("head-ring", false, () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = 26;
+      canvas.height = 26;
+      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+      paintOps(
+        g,
+        [{ k: "line", pts: ellipse(13, 13, 10, 10, 24), c: INK, w: 2.5, closed: true }],
+        0,
+        0,
+      );
+      return { canvas, ax: 13, ay: 13 };
     });
   }
 

@@ -5,7 +5,15 @@
 // free (#826); those left over share a column beside their bunch, ordered as
 // the figures stand top to bottom, each plate with its own leader to its own
 // figure, and anyone still left takes the nearest free spot with a leader, out
-// to REACH.
+// to REACH, the 100 px art.md allows (#889).
+//
+// No plate lies over a citizen (#889): plates keep off every figure's whole
+// box (`figureOf`), not only its helm, and a new plate with no clear spot is
+// left out rather than laid over someone. A held plate that a figure comes to
+// stand under moves off after OVER ticks, so a citizen walking past doesn't
+// knock it; one shown last tick with no clear spot left may lie over figures
+// for those OVER ticks rather than blink out. The walls (the hull while the
+// deck's column is up, a den's lettering, the corner slips) no plate rests on.
 //
 // No two plates at rest cover each other at any frame (#874): each plate is
 // laid against the box it sweeps over the tick, from its owner's feet now to
@@ -13,37 +21,50 @@
 // the tick stay clear until the next. A citizen stepping off the deck or down
 // the ramp jumps on screen at the hull's edge, so its plate needs room both
 // where its feet start the tick and where they end it, and it gives way to the
-// plates already there. A new plate keeps off every head and the corners, and
+// plates already there. A new plate keeps off every figure and the corners, and
 // its leader runs through no plate it can avoid.
 //
 // A plate is drawn at an offset from its owner's feet as drawn, and the offset
 // runs smoothly from where the plate ended the last tick to where it ends this
 // one (`Plate.draw`), so nothing jumps between ticks: a glide slides, and a
 // column's plates move with the column rather than with their owners' steps.
-// The one jump is a relocation's: a plate that must change spot as its owner
+// Besides a lift (below), the one jump is a relocation's: a plate that must change spot as its owner
 // steps off the deck jumps to its new spot as the figure does (`Plate.cut`),
 // rather than sliding there from wherever the jump left it, often under a
 // neighbour's name.
 //
+// On a landing the names of those aboard stand in one column beside the city
+// (`Deck`, art.md section 11, #889). A plate in it, or gliding to or from it, is
+// drawn from the column's anchor rather than from its owner's feet
+// (`Plate.anchored`), so a figure's jump at the hull's edge doesn't move it.
+// Names keep their order in the column, new names come after them, and the
+// lines are filled from the top with no gap, so when someone leaves the names
+// under them move up a line. A plate goes between the column and its figure by
+// gliding, at most 24 px a tick, as any glide, when the trip is LIFT_PX or
+// less; a longer trip, by any plate, is lifted: set at its goal at once,
+// fading out where it was and in there over the tick (`Plate.lifted`).
+//
 // A plate keeps its spot from one tick to the next while that spot is clear
 // (#847), a column's plates keeping their places in it as a whole. A new spot
-// needs MARGIN px clear of other plates and half that of other heads; a held
+// needs MARGIN px clear of other plates and half that of other figures; a held
 // one only needs to be clear of plates, so a neighbour's shuffle doesn't knock
-// it off. A citizen walking under a held plate moves it only if it stays there
-// HOLD ticks, and a leader crossing a held plate doesn't move it, since leaders
-// are drawn under plates. A plate that must move glides there at most 24 px a
-// tick, with its goal kept for it. It is drawn under the plates at rest, so a
-// glide that passes one goes behind its name; a moving plate takes a spot it
-// can reach without passing under a name where there is one. Besides a covered
+// it off. A leader crossing a held plate doesn't move it, since leaders are
+// drawn under plates. A plate that must move glides there at most 24 px a
+// tick, with its goal kept for it, straight there or round one corner when
+// that keeps it from passing under a plate. It is drawn under the plates at
+// rest, so a glide that must pass one goes behind its name; a moving plate
+// takes a spot it can reach without passing under a name where there is one,
+// and the spot it is leaving stays its own while the rest are laid. Besides a covered
 // spot, a plate moves only to go back beside its owner from a column or a far
-// spot, after 3 HOLD ticks where it is. A plate with no clear spot anywhere is
-// left out, and once dropped it stays out for HOLD ticks so it doesn't blink.
-// Pure, so the tests can check it.
+// spot, after BACK ticks where it is. A plate
+// with no clear spot anywhere is left out, and once dropped it stays out for
+// HOLD ticks so it doesn't blink. Pure, so the tests can check it.
 
 export const PLATE_H = 24;
 /** The gap between a plate and its figure, and between plates in a column. */
 const GAP = 9;
-const ROW = PLATE_H + 3;
+/** Lines in a column are this far apart. */
+export const ROW = PLATE_H + 3;
 /** Plates' tops sit this far above the feet, so the middle is level with the helm. */
 const TOP = 42;
 /** Leftover citizens within BUNCH px of one another share a column. */
@@ -54,20 +75,32 @@ export const MOST_MOVE = 24;
 export const HOLD = 10;
 /** The room a plate taking a new spot leaves round it; a held plate only needs to be clear. */
 export const MARGIN = 4;
-/** How far a held plate may reach into another citizen's helm before it moves off, of 16 px. */
-export const HEAD_GIVE = 6;
+/** Layouts in a row a held plate may lie over another citizen's figure before it moves off. */
+export const OVER = HOLD;
+/** Layouts a plate in a column or a far spot stays there before it may go back nearer its figure. */
+const BACK = 2 * HOLD;
 /** The px of glide a moving column would trade for one leader crossing fewer. */
 const GLIDE_PX = 100;
 /** The px of glide a moving plate would trade for a path that passes under no other plate. */
 const UNDER = 400;
+/** What a column whose plates would glide under another plate to reach it costs, in crossings. */
+const UNDER_COST = 1000;
 /** The px of glide a moving plate would trade to stay beside its figure rather than go further out. */
 const FAR_PX = 40;
-/** The longest leader a plate may have, about four citizens across at 1920 (#844). */
-export const REACH = 160;
+/** The longest leader a plate may have: art.md's "up to 100 px away" (#844, #889). */
+export const REACH = 100;
+/** How far past REACH a held plate's leader may stretch as its owner walks before the plate moves. */
+export const STRETCH = 30;
 /** How far a column is tried up and down from level with its bunch, nearest first. */
 const LIFTS = [0, -1, 1, -2, 2, -3, 3, -4, 4, -5, 5].map((k) => k * ROW);
 /** The same in finer steps, out to REACH, for one plate the coarse steps found no clean spot for. */
 const FINE_LIFTS = Array.from({ length: 23 }, (_, i) => (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 14);
+/**
+ * The longest trip a plate glides, about half a second at MOST_MOVE a tick. A longer one is
+ * lifted: the plate is set at its goal at once, fading out where it was and in there over the
+ * tick (art.md, section 11).
+ */
+export const LIFT_PX = 120;
 /** The longest move in a tick a plate's box is swept over; a citizen walks well under it. */
 const SWEEP_MOST = 2 * MOST_MOVE;
 /** A glide's path is checked at boxes this many px apart. */
@@ -86,7 +119,28 @@ export interface Named {
   readonly ey?: number;
   /** Called (art.md, section 11): laid before the rest, so its plate is the last to find no room. */
   readonly first?: boolean;
+  /** Aboard on a landing, and named in the deck's column (`Deck`) rather than beside its figure. */
+  readonly deck?: true;
 }
+
+/**
+ * The column the names aboard stand in on a landing: its anchor on screen at the start of the
+ * tick and at its end, the near top corner of its first line, on the edge toward the city.
+ */
+export interface Deck {
+  readonly x: number;
+  readonly y: number;
+  readonly ex: number;
+  readonly ey: number;
+  /** 1 when the column stands east of the city, its plates flush left on the anchor; -1 west, flush right. */
+  readonly side: 1 | -1;
+}
+
+/** The top left of line `k` of the deck's column, for a plate `w` wide, from the anchor. */
+export const lineAt = (deck: Deck, k: number, w: number): [number, number] => [
+  deck.side > 0 ? 0 : -w,
+  k * ROW,
+];
 
 /**
  * Where a plate sits in a column, held as part of the column rather than against its owner, so
@@ -122,8 +176,8 @@ interface Spot {
   readonly col?: Column;
   /** Set on a plate laid in the wider search past the spots beside its figure. */
   readonly far?: true;
-  /** Set on a spot over another citizen's helm, taken only when there was no other. */
-  readonly rough?: true;
+  /** Set on a line of the deck's column: which line it is. */
+  readonly slot?: number;
 }
 
 /** A plate as shown: where it is now, and the spot it sits in or is gliding to. */
@@ -139,7 +193,7 @@ export interface Plate extends Spot {
   readonly ty: number;
   /** Named but given no spot: not drawn, and not tried again for HOLD layouts unless called. */
   readonly hidden?: true;
-  /** Layouts in a row a held plate has lain over another citizen's helm; it moves off at HOLD. */
+  /** Layouts in a row a held plate has lain over another citizen's figure; it moves off at OVER. */
   readonly over?: number;
   /**
    * Where it is drawn over the tick, when that isn't (dx, dy) throughout: its offset from its
@@ -154,18 +208,60 @@ export interface Plate extends Spot {
    * plate jumps with its figure rather than sliding from where the jump left it.
    */
   readonly cut?: true;
+  /**
+   * Set on a plate in the deck's column or gliding to or from it: `draw` is its offset from the
+   * column's anchor (`Deck`) as drawn, not from its owner's feet, and `span` is the box it sweeps
+   * on screen over the tick.
+   */
+  readonly anchored?: true;
+  /**
+   * Set on an anchored plate that ends the tick at its goal beside its owner: from the next tick
+   * it is drawn from its owner's feet again, at `goal`'s offset as `end` has it.
+   */
+  readonly arrives?: true;
+  readonly end?: readonly [number, number];
+  readonly span?: Box;
+  /**
+   * Set on a plate lifted this tick, a trip longer than LIFT_PX: where it was drawn as the last
+   * tick ended, as an offset from its owner's feet as drawn, or with a third value of 1 from the
+   * deck's anchor. It fades out there and in at its new spot over the tick.
+   */
+  readonly lifted?: readonly [number, number, 0 | 1];
 }
 
 /**
  * Where a plate is drawn `f` of the way through the tick, as an offset from its owner's feet as
- * drawn then; `landed` says whether a relocating owner's feet have jumped yet.
+ * drawn then; `landed` says whether a relocating owner's feet have jumped yet. An anchored plate
+ * is drawn from the deck's anchor instead (`placeAt`); one that arrives beside its owner gives
+ * its offset there at the end of the tick.
  */
 export const drawnAt = (p: Plate, f: number, landed = f >= 0.5): [number, number] => {
+  if (p.anchored && p.arrives && p.end && f >= 1) return [p.end[0], p.end[1]];
   if (!p.draw) return [p.dx, p.dy];
   const [x0, y0, x1, y1] = p.draw;
   if (p.cut) return landed ? [x1, y1] : [x0, y0];
   const t = Math.max(0, Math.min(1, f));
   return [x0 + (x1 - x0) * t, y0 + (y1 - y0) * t];
+};
+
+/**
+ * Where a plate's top left is drawn on screen `f` of the way through the tick, its owner's feet
+ * drawn at `feet` and the deck's anchor at `anchor` then.
+ */
+export const placeAt = (
+  p: Plate,
+  f: number,
+  feet: readonly [number, number],
+  anchor: readonly [number, number] | null,
+  landed = f >= 0.5,
+): [number, number] => {
+  if (p.anchored && p.draw && anchor) {
+    const [x0, y0, x1, y1] = p.draw;
+    const t = Math.max(0, Math.min(1, f));
+    return [anchor[0] + x0 + (x1 - x0) * t, anchor[1] + y0 + (y1 - y0) * t];
+  }
+  const [dx, dy] = drawnAt(p, f, landed);
+  return [feet[0] + dx, feet[1] + dy];
 };
 
 /** A spot chosen for a plate, and what it costs a moving plate to get there. */
@@ -178,6 +274,12 @@ interface Pick {
 
 /** A citizen's head and helm on screen, from its feet. */
 export const headOf = (x: number, y: number): Box => [x - 8, y - 42, x + 8, y - 26];
+
+/**
+ * A citizen's whole figure on screen, from its feet: 18 px across and 45 px tall, round the
+ * figure as drawn at 40 px with its helm, so a plate beside it (GAP px out) just touches it.
+ */
+export const figureOf = (x: number, y: number): Box => [x - GAP, y - 44, x + GAP, y + 1];
 
 const overlaps = (a: Box, b: Box): boolean =>
   a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
@@ -234,6 +336,7 @@ export const sweptBoxes = (n: Named, dx: number, dy: number, w = n.w): Box[] => 
 
 /** The boxes a laid plate covers over the tick as it is drawn (see `Plate.draw`). */
 export const drawnBoxes = (n: Named, p: Plate): Box[] => {
+  if (p.anchored && p.span) return [p.span];
   if (p.cut && p.draw) {
     const [start] = sweptBoxes(n, p.draw[0], p.draw[1], p.w);
     const [, end] = sweptBoxes(n, p.draw[2], p.draw[3], p.w);
@@ -391,7 +494,7 @@ function follow(
   for (const id of c.members) {
     const m = now.get(id);
     const was = held.get(id);
-    if (!m || !was) continue;
+    if (!m || !was || Math.hypot(m.x - was.fx, m.y - was.fy) > SWEEP_MOST) continue;
     sx.push(m.x - was.fx);
     sy.push(m.y - was.fy);
     px.push(m.x - (was.tx ?? was.fx));
@@ -421,14 +524,19 @@ function path(n: Named, from: readonly [number, number], dx: number, dy: number)
 }
 
 /**
- * Lays plates out for `named`, keeping clear of `heads` (every helm on screen, the owners' too,
- * and the corners) and of one another. `held` is last tick's layout by id. Returns a plate for
- * everyone named; one marked `hidden` found no room and is not drawn.
+ * Lays plates out for `named`, keeping clear of `heads` (every citizen's figure on screen as
+ * `figureOf` has it, the owners' too, and the corners) and of one another. `held` is last tick's
+ * layout by id, and `deck` the column for those named aboard, if there is one this tick. `walls`
+ * are boxes among `heads` that no plate stays over, even one held there: the hull, a den's
+ * lettering, the corner slips. Returns a plate for everyone named; one marked `hidden` found no
+ * room and is not drawn.
  */
 export function layPlates(
   named: readonly Named[],
   heads: readonly Box[],
   held: ReadonlyMap<number, Plate>,
+  deck: Deck | null = null,
+  walls: readonly Box[] = [],
 ): Plate[] {
   const now = new Map(named.map((n) => [n.id, n]));
   // What is laid this tick: the box each plate sweeps over the tick, the path and goal of each
@@ -436,6 +544,8 @@ export function layPlates(
   const taken: Box[] = [];
   // The boxes along each glide's way from where it is to its goal.
   const passing: Box[] = [];
+  // Where each plate that has to move this tick is now, by owner, kept from new plates.
+  const leaving: [number, Box[]][] = [];
   const leaders: Segment[] = [];
   const out: Plate[] = [];
   const done = new Set<number>();
@@ -448,7 +558,8 @@ export function layPlates(
     const sy: number[] = [];
     for (const id of ids) {
       const m = now.get(id);
-      if (!m) continue;
+      // A member jumping at the hull's edge doesn't carry the column with it.
+      if (!m || relocates(m)) continue;
       sx.push((m.ex ?? m.x) - m.x);
       sy.push((m.ey ?? m.y) - m.y);
     }
@@ -475,11 +586,11 @@ export function layPlates(
   const onFrame = (b: Box): boolean => b[0] >= 0 && b[1] >= 0 && b[2] <= 1920 && b[3] <= 1080;
   const offHeads = (b: Box): boolean => heads.every((h) => !overlaps(b, h));
   /**
-   * Off its owner's head, which a plate beside it abuts, and `m` px clear of every other head (a
-   * negative `m` lets it overlap them by that much).
+   * Off its owner's figure, which a plate beside it abuts, and `m` px clear of every other figure
+   * and box.
    */
   const clearOfHeads = (n: Named, b: Box, m: number): boolean => {
-    const own = headOf(n.x, n.y);
+    const own = figureOf(n.x, n.y);
     const g = grow(b, m);
     return heads.every((h) => {
       const mine = h[0] === own[0] && h[1] === own[1] && h[2] === own[2] && h[3] === own[3];
@@ -493,6 +604,9 @@ export function layPlates(
   /** Off the paths of the glides laid so far, which a new spot keeps clear of. */
   const offPaths = (b: Box): boolean => passing.every((t) => !overlaps(b, t));
   const uncrossed = (b: Box): boolean => leaders.every((l) => !crosses(l, b));
+  /** Off the spots that plates other than `id`'s are leaving this tick. */
+  const offLeaving = (id: number, b: Box): boolean =>
+    leaving.every(([o, bs]) => o === id || bs.every((t) => !overlaps(b, t)));
   const leads = (n: Named, l: Plate["leader"]): boolean => {
     if (!l) return true;
     const s = onScreen(n.x, n.y, l);
@@ -500,27 +614,28 @@ export function layPlates(
   };
   /**
    * Whether a plate may take a new spot at (dx, dy) this tick: `m` px clear of the plates laid so
-   * far, half that clear of other heads, and off the glides' paths.
+   * far, half that clear of other heads, and off the glides' paths and the spots others are
+   * leaving.
    */
   const fits = (n: Named, dx: number, dy: number, l: Plate["leader"], m: number, w = n.w) => {
     return (
       sweptBoxes(n, dx, dy, w).every(
-        (b) => onFrame(b) && offTaken(b, m) && offPaths(b) && uncrossed(b),
+        (b) => onFrame(b) && offTaken(b, m) && offPaths(b) && uncrossed(b) && offLeaving(n.id, b),
       ) &&
       stillAt(n, dx, dy, w).every((b) => clearOfHeads(n, b, m / 2)) &&
       leads(n, l)
     );
   };
   /**
-   * Whether a held spot still holds: on screen and clear of the plates kept so far. A leader
-   * crossing it, or its leader crossing a plate, doesn't move it: leaders are drawn under the
-   * plates.
+   * Whether a held spot still holds: on screen, off the walls and clear of the plates kept so
+   * far. A leader crossing it, or its leader crossing a plate, doesn't move it: leaders are drawn
+   * under the plates.
    */
   const holds = (n: Named, s: Spot): boolean =>
-    boxesOf(n, s).every((b) => onFrame(b) && offTaken(b, 0));
-  /** Whether a spot lies more than HEAD_GIVE px into another citizen's helm, or on its owner's. */
+    boxesOf(n, s).every((b) => onFrame(b) && offTaken(b, 0) && walls.every((w) => !overlaps(b, w)));
+  /** Whether a spot lies over another citizen's figure, or its owner's. */
   const onHead = (n: Named, s: Spot): boolean =>
-    !stillAt(n, s.dx, s.dy, s.w).every((b) => clearOfHeads(n, b, -HEAD_GIVE));
+    !stillAt(n, s.dx, s.dy, s.w).every((b) => clearOfHeads(n, b, 0));
   const feet = (n: Named) => ({ fx: n.x, fy: n.y, tx: n.ex ?? n.x, ty: n.ey ?? n.y });
   /** A spot with, for a column, how far the column is drawn moving this tick, for `follow`. */
   const withDrift = (n: Named, s: Spot): Spot => {
@@ -534,7 +649,7 @@ export function layPlates(
     return !!p && !p.hidden;
   };
   /** Lays a plate resting at its goal, drawn as `endOf` says. */
-  const rest = (n: Named, spot: Spot, since: number, over = spot.rough ? 1 : 0): void => {
+  const rest = (n: Named, spot: Spot, since: number, over = 0, lifted?: Plate["lifted"]): void => {
     const goal = withDrift(n, spot);
     taken.push(...boxesOf(n, goal));
     if (goal.leader) leaders.push(onScreen(n.x, n.y, goal.leader));
@@ -549,20 +664,135 @@ export function layPlates(
       ...feet(n),
       ...(over ? { over } : {}),
       ...(draw ? { draw } : {}),
+      ...(lifted ? { lifted } : {}),
     });
     done.add(n.id);
   };
   /**
+   * Where each plate leaving the deck's column starts the tick, as an offset from the column's
+   * anchor: it glides from there in the anchor's frame (`anchoredGlide`) until it arrives beside
+   * its owner.
+   */
+  const fromDeck = new Map<number, readonly [number, number]>();
+  /** The box on screen a plate sweeps gliding over the tick from anchor offset `a` to `b`. */
+  const spanOf = (w: number, a: readonly [number, number], b: readonly [number, number]): Box => {
+    const d = deck as Deck;
+    const x0 = d.x + a[0];
+    const y0 = d.y + a[1];
+    const x1 = d.ex + b[0];
+    const y1 = d.ey + b[1];
+    return [Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1) + w, Math.max(y0, y1) + PLATE_H];
+  };
+  /**
+   * Lays a plate gliding in the deck anchor's frame from `a` (its offset from the anchor as the
+   * tick starts) toward `goal`, a spot beside its owner, at most MOST_MOVE this tick. It aims at
+   * where the spot will be at the end of the tick, and arrives once that is within MOST_MOVE and
+   * its owner isn't jumping at the hull's edge.
+   */
+  const anchoredGlide = (n: Named, a: readonly [number, number], spot: Spot, since: number) => {
+    const d = deck as Deck;
+    const goal = withDrift(n, spot);
+    const [gx, gy] = endOf(n, goal);
+    const tx = (n.ex ?? n.x) + gx - d.ex;
+    const ty = (n.ey ?? n.y) + gy - d.ey;
+    const far = Math.hypot(tx - a[0], ty - a[1]);
+    if (far > LIFT_PX) {
+      // Too far to glide: set beside its owner at once.
+      rest(n, goal, 0, onHead(n, goal) ? 1 : 0, [a[0], a[1], 1]);
+      return;
+    }
+    taken.push(...boxesOf(n, goal));
+    if (far <= MOST_MOVE && !relocates(n)) {
+      if (goal.leader) leaders.push(onScreen(n.x, n.y, goal.leader));
+      out.push({
+        ...goal,
+        goal,
+        since,
+        gliding: true,
+        draw: [a[0], a[1], tx, ty],
+        anchored: true,
+        arrives: true,
+        end: [gx, gy],
+        span: spanOf(n.w, a, [tx, ty]),
+        ...feet(n),
+      });
+      done.add(n.id);
+      return;
+    }
+    const k = Math.min(1, MOST_MOVE / far);
+    const bx = a[0] + (tx - a[0]) * k;
+    const by = a[1] + (ty - a[1]) * k;
+    // Its offset from its owner's feet as the tick starts, where it is drawn then.
+    const dx = d.x + a[0] - n.x;
+    const dy = d.y + a[1] - n.y;
+    // Its leader shows once it is within REACH, so a name crossing the city doesn't draw a line
+    // across the hull.
+    const near = leaderOf(dx, dy, n.w);
+    const leader = near && length(near) <= REACH ? near : null;
+    if (leader) leaders.push(onScreen(n.x, n.y, leader));
+    out.push({
+      id: n.id,
+      dx,
+      dy,
+      w: n.w,
+      leader,
+      goal,
+      since,
+      gliding: true,
+      draw: [a[0], a[1], bx, by],
+      anchored: true,
+      span: spanOf(n.w, a, [bx, by]),
+      ...feet(n),
+    });
+    done.add(n.id);
+  };
+  /** How many of a straight glide's PATH_STEP steps from `from` to (dx, dy) pass under a plate. */
+  const under = (n: Named, from: readonly [number, number], dx: number, dy: number): number =>
+    path(n, from, dx, dy).filter((b) => !offTaken(b, 0)).length;
+  /**
+   * Where a glide from `from` to (dx, dy) heads first, and how many of its steps pass under the
+   * plates laid so far: straight there, or round one corner (across then down, or down then
+   * across) when that passes under fewer. A plate that starts its glide touching another can't
+   * help its first steps, but takes the way that leaves soonest.
+   */
+  const route = (
+    n: Named,
+    from: readonly [number, number],
+    dx: number,
+    dy: number,
+  ): { via: readonly [number, number]; under: number } => {
+    let best = { via: [dx, dy] as readonly [number, number], under: under(n, from, dx, dy) };
+    for (const c of [
+      [dx, from[1]],
+      [from[0], dy],
+    ] as const) {
+      if (best.under === 0) break;
+      const k = under(n, from, c[0], c[1]) + under(n, c, dx, dy);
+      if (k === 0) best = { via: c, under: k };
+    }
+    return best;
+  };
+  /** Whether a glide from `from` to (dx, dy) can pass under no plate laid so far. */
+  const open = (n: Named, from: readonly [number, number], dx: number, dy: number): boolean =>
+    route(n, from, dx, dy).under === 0;
+  /**
    * Lays a plate gliding from `from` toward its goal: a step of at most MOST_MOVE this tick, with
-   * its goal kept for it. Gliding plates are drawn under those at rest, so a glide that passes a
-   * plate goes behind its name.
+   * its goal kept for it, straight or round a corner so it passes under no plate where it can.
+   * Gliding plates are drawn under those at rest, so a glide that must pass a plate goes behind
+   * its name. One leaving the deck's column glides in the anchor's frame.
    */
   const glide = (n: Named, from: readonly [number, number], spot: Spot, since: number): void => {
+    const a = fromDeck.get(n.id);
+    if (a) {
+      anchoredGlide(n, a, spot, since);
+      return;
+    }
     const goal = withDrift(n, spot);
     const far = Math.hypot(goal.dx - from[0], goal.dy - from[1]);
     // Within a pixel it is there: a glide into a moving column otherwise never quite arrives.
     if (far <= 1) {
-      rest(n, goal, since);
+      // A figure that has come to stand on its goal while it glided counts from here (OVER).
+      rest(n, goal, since, onHead(n, goal) ? 1 : 0);
       return;
     }
     if (relocates(n)) {
@@ -573,25 +803,39 @@ export function layPlates(
       taken.push(start as Box, end as Box);
       if (goal.leader) leaders.push(onScreen(n.x, n.y, goal.leader));
       const draw = [from[0], from[1], goal.dx, goal.dy] as const;
-      out.push({ ...goal, goal, since, gliding: false, draw, cut: true, ...feet(n) });
+      // Where the feet land it may lie over a figure, from the last resort below (OVER).
+      const landed = sweep(n.ex ?? n.x, n.ey ?? n.y, 0, 0, goal.dx, goal.dy, goal.w);
+      const over = clearOfHeads(n, landed, 0) ? {} : { over: 1 };
+      out.push({ ...goal, goal, since, gliding: false, draw, cut: true, ...over, ...feet(n) });
       done.add(n.id);
       return;
     }
-    if (far <= MOST_MOVE) {
+    if (far > LIFT_PX) {
+      // Too far to glide: set at its goal at once.
+      rest(n, goal, 0, onHead(n, goal) ? 1 : 0, [from[0], from[1], 0]);
+      return;
+    }
+    const { via } = route(n, from, goal.dx, goal.dy);
+    const corner = via[0] !== goal.dx || via[1] !== goal.dy;
+    const passes = corner
+      ? [...path(n, from, via[0], via[1]), ...path(n, via, goal.dx, goal.dy)]
+      : path(n, from, goal.dx, goal.dy);
+    if (!corner && far <= MOST_MOVE) {
       // The last step: it reaches its goal this tick, drawn sliding the rest of the way.
       taken.push(...boxesOf(n, goal));
-      for (const b of path(n, from, goal.dx, goal.dy)) passing.push(b);
+      for (const b of passes) passing.push(b);
       if (goal.leader) leaders.push(onScreen(n.x, n.y, goal.leader));
       const draw = [from[0], from[1], ...endOf(n, goal)] as const;
       out.push({ ...goal, goal, since, gliding: true, draw, ...feet(n) });
       done.add(n.id);
       return;
     }
-    const k = MOST_MOVE / far;
-    const dx = from[0] + (goal.dx - from[0]) * k;
-    const dy = from[1] + (goal.dy - from[1]) * k;
+    const to = Math.hypot(via[0] - from[0], via[1] - from[1]);
+    const k = Math.min(1, MOST_MOVE / to);
+    const dx = from[0] + (via[0] - from[0]) * k;
+    const dy = from[1] + (via[1] - from[1]) * k;
     taken.push(...boxesOf(n, goal));
-    for (const b of path(n, from, goal.dx, goal.dy)) passing.push(b);
+    for (const b of passes) passing.push(b);
     const leader = leaderOf(dx, dy, n.w);
     if (leader) leaders.push(onScreen(n.x, n.y, leader));
     // Drawn sliding from where it was to this tick's step over the tick.
@@ -599,9 +843,123 @@ export function layPlates(
     out.push({ id: n.id, dx, dy, w: n.w, leader, goal, since, gliding: true, draw, ...feet(n) });
     done.add(n.id);
   };
-  /** Whether a glide from `from` to (dx, dy) passes under no plate laid so far. */
-  const open = (n: Named, from: readonly [number, number], dx: number, dy: number): boolean =>
-    path(n, from, dx, dy).every((b) => offTaken(b, 0));
+
+  // The deck's column first, where art.md puts it, so the other plates keep off its lines. Each
+  // name keeps its line while it is in the column, and a new one takes the first free line, the
+  // called first. A plate that was beside its figure glides to its line in the anchor's frame,
+  // so its owner's jump at the hull's edge as it boards doesn't move it; a new one is set there.
+  const deckBoxes: Box[] = [];
+  if (deck) {
+    // Those already in the column keep their order in it, and new names come after them, the
+    // called first. The lines are filled from the top with no gap, so when a name leaves, the
+    // names under it move up a line.
+    const lineOf = (n: Named): number => {
+      const p = held.get(n.id);
+      return p && !p.hidden && p.anchored && p.slot !== undefined
+        ? p.slot
+        : Number.POSITIVE_INFINITY;
+    };
+    const members = named
+      .filter((n) => n.deck)
+      .sort(
+        (a, b) => lineOf(a) - lineOf(b) || Number(!!b.first) - Number(!!a.first) || a.id - b.id,
+      );
+    const lines = new Map(members.map((n, k) => [n.id, k]));
+    // Where each starts the tick, from the anchor: an anchored plate where it ended the last
+    // tick, and one beside its figure where it was drawn then.
+    const startOf = (n: Named, s: readonly [number, number]): readonly [number, number] => {
+      const p = held.get(n.id);
+      if (!p || p.hidden || p.w !== n.w) return s;
+      if (p.anchored && !p.arrives && p.draw) return [p.draw[2], p.draw[3]];
+      const [ox, oy] =
+        p.gliding || p.anchored ? drawnAt(p, 1) : ((g) => [g.dx, g.dy])(follow(p, n, now, held));
+      return [n.x + (ox as number) - deck.x, n.y + (oy as number) - deck.y];
+    };
+    const trips = members.map((n) => {
+      const s = lineAt(deck, lines.get(n.id) as number, n.w);
+      return { n, s, a: startOf(n, s) };
+    });
+    const moves = (t: (typeof trips)[number]): boolean =>
+      Math.hypot(t.s[0] - t.a[0], t.s[1] - t.a[1]) > 1;
+    // A trip of more than LIFT_PX is lifted: the plate is set on its line at once, fading out
+    // where it was and in on the line over the tick. When one is, or when a glide would pass
+    // over a line that keeps its name or takes a new one, every plate changing line this tick
+    // is lifted with it, so no name is set on a line another is still leaving. Plates moving up
+    // the column together glide, keeping their spacing.
+    const liftAll = trips.some((t) => {
+      if (!moves(t)) return false;
+      if (Math.hypot(t.s[0] - t.a[0], t.s[1] - t.a[1]) > LIFT_PX) return true;
+      const path: Box = [
+        Math.min(t.a[0], t.s[0]),
+        Math.min(t.a[1], t.s[1]),
+        Math.max(t.a[0], t.s[0]) + t.n.w,
+        Math.max(t.a[1], t.s[1]) + PLATE_H,
+      ];
+      return trips.some(
+        (o) =>
+          o !== t &&
+          !moves(o) &&
+          overlaps(path, [o.s[0], o.s[1], o.s[0] + o.n.w, o.s[1] + PLATE_H]),
+      );
+    });
+    for (const { n, s, a: start } of trips) {
+      const k = lines.get(n.id) as number;
+      const p = held.get(n.id);
+      let a = start;
+      let far = Math.hypot(s[0] - a[0], s[1] - a[1]);
+      const lifted: Plate["lifted"] =
+        far > 1 && (liftAll || far > LIFT_PX) ? [a[0], a[1], 1] : undefined;
+      if (lifted) {
+        a = s;
+        far = 0;
+      }
+      const k1 = far <= MOST_MOVE ? 1 : MOST_MOVE / far;
+      const b: [number, number] =
+        far <= 1 ? [s[0], s[1]] : [a[0] + (s[0] - a[0]) * k1, a[1] + (s[1] - a[1]) * k1];
+      const at = (q: readonly [number, number]): [number, number] => [
+        deck.x + q[0] - n.x,
+        deck.y + q[1] - n.y,
+      ];
+      // A called citizen aboard keeps a leader of its own to its head; the rest share the
+      // column's one leader to the hull's rim, which the page draws.
+      const near = (q: readonly [number, number]): Plate["leader"] => {
+        if (!n.first) return null;
+        const [qx, qy] = at(q);
+        return [qx + (deck.side > 0 ? 0 : n.w), qy + PLATE_H / 2, deck.side > 0 ? 6 : -6, -34];
+      };
+      const [gx, gy] = at(s);
+      const goal: Spot = { id: n.id, dx: gx, dy: gy, w: n.w, leader: near(s), slot: k };
+      const line = spanOf(n.w, s, s);
+      taken.push(line);
+      deckBoxes.push(line);
+      const moving = far > 1;
+      const [dx, dy] = at(a);
+      const leader = near(a);
+      if (leader) leaders.push(onScreen(n.x, n.y, leader));
+      out.push({
+        id: n.id,
+        dx,
+        dy,
+        w: n.w,
+        leader,
+        goal,
+        since:
+          !p || p.hidden
+            ? HOLD
+            : lifted || (moving && !(p.anchored && p.gliding))
+              ? 0
+              : p.since + 1,
+        gliding: moving,
+        draw: [a[0], a[1], b[0], b[1]],
+        anchored: true,
+        slot: k,
+        span: spanOf(n.w, a, b),
+        ...(lifted ? { lifted } : {}),
+        ...feet(n),
+      });
+      done.add(n.id);
+    }
+  }
 
   // Last tick's spot first, while it is clear, on screen, keeps its leader within REACH and clear
   // of the plates kept before it, and isn't crossed by their leaders, so plates don't move as
@@ -619,14 +977,15 @@ export function layPlates(
   const before = new Map<number, Spot>();
   for (const n of order) {
     const p = held.get(n.id);
-    if (p && !p.hidden) before.set(n.id, follow(p, n, now, held));
+    if (p && !p.hidden && !done.has(n.id) && !(p.anchored && !p.arrives))
+      before.set(n.id, follow(p, n, now, held));
   }
   // A plate in a column or a far spot goes back beside its owner, once it may move again, when
   // there is a spot there that no one else's plate holds or crosses, so it can't flip back the
   // next tick.
   const besideFree = (n: Named): boolean => {
     const others = order.filter((m) => m.id !== n.id && before.has(m.id));
-    const boxes = others.flatMap((m) => boxesOf(m, before.get(m.id) as Spot));
+    const boxes = [...deckBoxes, ...others.flatMap((m) => boxesOf(m, before.get(m.id) as Spot))];
     const lines = others.flatMap((m) => {
       const l = (before.get(m.id) as Spot).leader;
       return l ? [onScreen(m.x, m.y, l)] : [];
@@ -645,24 +1004,38 @@ export function layPlates(
   /** Where a plate that has to move starts from: where it is drawn now. */
   const from = new Map<number, readonly [number, number]>();
   for (const n of [...order].sort((a, b) => rank(a) - rank(b) || a.id - b.id)) {
+    if (done.has(n.id)) continue;
     const p = held.get(n.id);
+    if (p && !p.hidden && p.anchored && !p.arrives && p.draw && p.w === n.w) {
+      // In the deck's column or gliding to it last tick, and no longer named there: it glides
+      // from where it is to a spot beside its owner. With no column this tick it is laid afresh.
+      if (!deck) continue;
+      const a = [p.draw[2], p.draw[3]] as const;
+      fromDeck.set(n.id, a);
+      const g = p.goal;
+      if (p.gliding && g.slot === undefined && holds(n, g) && !onHead(n, g))
+        anchoredGlide(n, a, g, p.since + 1);
+      else from.set(n.id, [deck.x + a[0] - n.x, deck.y + a[1] - n.y]);
+      continue;
+    }
     const goal = before.get(n.id);
     if (!p || !goal || p.w !== n.w) continue;
     const since = p.since + 1;
-    const settled = !p.gliding && p.since + 1 >= 3 * HOLD;
+    const settled = !p.gliding && p.since + 1 >= BACK;
     // From where it is drawn now: a glide from where it was drawn as the last tick ended (its
     // step, or for a last step into a column, where the column took it), a resting plate from its
     // spot as followed.
     const drawnEnd = drawnAt(p, 1);
     const move = () => from.set(n.id, p.gliding ? drawnEnd : [goal.dx, goal.dy]);
     // A column's plate whose owner steps off the deck goes with its owner, not the column.
-    if ((goal.leader && length(goal.leader) > REACH) || (goal.col && relocates(n))) {
+    if ((goal.leader && length(goal.leader) > REACH + STRETCH) || (goal.col && relocates(n))) {
       move();
       continue;
     }
     if (p.gliding) {
-      // Goes on toward its goal while the goal is still clear.
-      if (holds(n, goal) && (goal.rough || !onHead(n, goal))) glide(n, drawnEnd, goal, since);
+      // Goes on toward its goal while the goal is still clear of plates. A figure walking over
+      // the goal doesn't turn it; one still there when it arrives moves it on after OVER.
+      if (holds(n, goal)) glide(n, drawnEnd, goal, since);
       else move();
       continue;
     }
@@ -674,9 +1047,9 @@ export function layPlates(
       move();
       continue;
     }
-    // A citizen walking under a plate doesn't move it; one that stays there a second does.
+    // A citizen walking past a plate doesn't move it; one that stands under it moves it off.
     const over = onHead(n, goal) ? (p.over ?? 0) + 1 : 0;
-    if (over >= HOLD) move();
+    if (over >= OVER) move();
     else rest(n, goal, since, over);
   }
 
@@ -690,7 +1063,9 @@ export function layPlates(
     tries: readonly [number, number][],
     leaderAt: (dx: number, dy: number) => Plate["leader"],
   ): Pick | null => {
-    const was = from.get(n.id);
+    // One coming out of the deck's column is far from every spot, so it takes the first that
+    // fits, as a new plate does, rather than the one nearest the column.
+    const was = fromDeck.has(n.id) ? undefined : from.get(n.id);
     let best: Pick | null = null;
     for (let i = 0; i < tries.length; i++) {
       const [dx, dy] = tries[i] as [number, number];
@@ -717,6 +1092,13 @@ export function layPlates(
     if (was) glide(n, was, goal, 0);
     else rest(n, goal, shown(n.id) ? 0 : HOLD);
   };
+
+  // Where each plate that has to move is now stays its own while the rest are laid, so a new
+  // plate can't take it and push the mover further off, under other names.
+  for (const [id, f] of from) {
+    const n = now.get(id);
+    if (n) leaving.push([id, stillAt(n, f[0], f[1])]);
+  }
 
   // Beside its own figure next, for everyone else: a plate there needs nothing to say whose it
   // is (#826). Called citizens go first, then those moving from a spot, then new ones.
@@ -863,6 +1245,7 @@ export function layPlates(
         onFrame(b) &&
         nearTaken.every((t) => !overlaps(g, t)) &&
         nearPaths.every((t) => !overlaps(b, t)) &&
+        offLeaving(m.id, b) &&
         near.every((h) => !overlaps(still, h))
       );
     };
@@ -903,6 +1286,14 @@ export function layPlates(
           for (let j = 0; j < each.length; j++)
             if (j !== k) for (const b of each[j] as Box[]) if (crosses(s, b)) cost++;
         }
+        // A plate gliding to its line under another's name hides part of it on the way: a
+        // column that needs one is taken only when every column does.
+        for (let k = 0; k < members.length && cost < most; k++) {
+          const m = members[k] as Named;
+          const f = from.get(m.id);
+          if (f && !open(m, f, columnX(m, at, side, wide) - m.x, top + k * ROW - m.y))
+            cost += UNDER_COST;
+        }
         if (cost >= most) continue;
         best = { at, top, side, cost };
         bestGlide = g;
@@ -924,9 +1315,11 @@ export function layPlates(
   for (const g of groups) column(g.map((i) => pack[i] as Named));
 
   // Anyone still without a plate takes the nearest free spot of a wider set, with a leader. Failing
-  // that, the first of the set clear of every plate, its leader crossing plates and the plate
-  // over another's head if it must: a name over a helm, or with a leader under a plate, is better
-  // than none. With no room even there, the plate is left out.
+  // that, the first of the set clear of every plate and every figure, its leader crossing plates if
+  // it must: a name with a leader under a plate is better than none. A new plate is never laid over
+  // a citizen (#889). One shown last tick may lie over others' figures, though not over the walls,
+  // rather than blink out; it counts as covering one from the start, so it moves off within OVER
+  // layouts. With no room even there, it is left out.
   for (const n of left) {
     if (done.has(n.id)) continue;
     const tries = farSpots(n.w);
@@ -935,24 +1328,27 @@ export function layPlates(
       set(n, strict, { far: true });
       continue;
     }
+    const own = figureOf(n.x, n.y);
     const free = (dx: number, dy: number, rough: boolean): boolean => {
       const l = leaderOf(dx, dy, n.w);
       if (l && length(l) > REACH) return false;
-      const own = headOf(n.x, n.y);
-      const heads = stillAt(n, dx, dy).every((s) => (rough ? !overlaps(s, own) : offHeads(s)));
-      return heads && sweptBoxes(n, dx, dy).every((b) => onFrame(b) && offTaken(b, MARGIN));
+      const clear = (s: Box): boolean =>
+        rough ? !overlaps(s, own) && walls.every((w) => !overlaps(s, w)) : offHeads(s);
+      return (
+        stillAt(n, dx, dy).every(clear) &&
+        sweptBoxes(n, dx, dy).every((b) => onFrame(b) && offTaken(b, rough ? 0 : MARGIN))
+      );
     };
     const loose = tries.find(([dx, dy]) => free(dx, dy, false));
-    const rough = loose ? undefined : tries.find(([dx, dy]) => free(dx, dy, true));
+    const rough = loose || !shown(n.id) ? undefined : tries.find(([dx, dy]) => free(dx, dy, true));
     const spot = loose ?? rough;
-    if (spot) {
-      const [dx, dy] = spot;
-      set(
-        n,
-        { dx, dy, leader: leaderOf(dx, dy, n.w) },
-        rough ? { far: true, rough: true } : { far: true },
-      );
-    }
+    if (!spot) continue;
+    const [dx, dy] = spot;
+    const leader = leaderOf(dx, dy, n.w);
+    const was = from.get(n.id);
+    const goal: Spot = { id: n.id, dx, dy, w: n.w, leader, far: true };
+    if (was) glide(n, was, goal, 0);
+    else rest(n, goal, shown(n.id) ? 0 : HOLD, rough ? 1 : 0);
   }
 
   // Named but placed nowhere: left out. One dropped after being shown is kept out for HOLD

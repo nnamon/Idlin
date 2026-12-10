@@ -1,0 +1,266 @@
+import { describe, expect, it } from "vitest";
+import {
+  type Box,
+  type Deck,
+  figureOf,
+  HOLD,
+  LIFT_PX,
+  layPlates,
+  lineAt,
+  MOST_MOVE,
+  type Named,
+  OVER,
+  PLATE_H,
+  type Plate,
+  placeAt,
+} from "./plates.ts";
+
+const overlaps = (a: Box, b: Box): boolean =>
+  a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+function rand(seed: number): () => number {
+  let s = seed >>> 0;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 2 ** 32;
+  };
+}
+
+/** Where a plate is drawn on screen `f` of the way through the tick. */
+const drawn = (p: Plate, n: Named, deck: Deck | null, f: 0 | 1): [number, number] =>
+  placeAt(
+    p,
+    f,
+    f ? [n.ex ?? n.x, n.ey ?? n.y] : [n.x, n.y],
+    deck ? (f ? [deck.ex, deck.ey] : [deck.x, deck.y]) : null,
+  );
+
+describe("plates in a standing crowd (#889)", () => {
+  it("moves every plate off the figures within OVER layouts, and still names most of them", () => {
+    for (const seed of [1, 2, 3]) {
+      const r = rand(seed);
+      // Forty standing still in 520 by 260 px: figures 18 px wide, so no more than a few plates
+      // fit beside their own figures and the rest go in columns or further out.
+      const named: Named[] = Array.from({ length: 40 }, (_, id) => ({
+        id,
+        x: 700 + r() * 520,
+        y: 400 + r() * 260,
+        w: 60 + Math.floor(r() * 90),
+      }));
+      const heads = named.map((n) => figureOf(n.x, n.y));
+      let held = new Map<number, Plate>();
+      for (let tick = 0; tick < OVER + 2 * HOLD; tick++) {
+        const plates = layPlates(named, heads, held);
+        held = new Map(plates.map((p) => [p.id, p]));
+        if (tick <= OVER) continue;
+        const on = plates.filter((p) => !p.hidden);
+        expect(on.length, `seed ${seed} tick ${tick}`).toBeGreaterThanOrEqual(30);
+        for (const p of on) {
+          const n = named[p.id] as Named;
+          const b: Box = [n.x + p.dx, n.y + p.dy, n.x + p.dx + p.w, n.y + p.dy + PLATE_H];
+          for (const h of heads)
+            expect(overlaps(b, h), `${p.id} over a figure, seed ${seed} tick ${tick}`).toBe(false);
+        }
+      }
+    }
+  });
+});
+
+describe("the deck's column (art.md, section 11)", () => {
+  // The column stands west of the city, so its plates are flush right on the anchor.
+  const deckAt = (t: number): Deck => ({ x: 300 + t, y: 400, ex: 301 + t, ey: 400, side: -1 });
+  const lineBox = (deck: Deck, k: number, w: number): Box => {
+    const [x, y] = lineAt(deck, k, w);
+    return [deck.ex + x, deck.ey + y, deck.ex + x + w, deck.ey + y + PLATE_H];
+  };
+
+  it("fills the column's lines from the top, keeping names in order as they come and go", () => {
+    const aboard = (ids: number[], first: number[]): Named[] =>
+      ids.map((id) => ({
+        id,
+        x: 700 + id * 40,
+        y: 520,
+        w: 80 + id,
+        deck: true,
+        ...(first.includes(id) ? { first: true } : {}),
+      }));
+    let held = new Map<number, Plate>();
+    let t = 0;
+    // Lays the same names for a few ticks, so a name moving up a line gets there.
+    const lay = (named: Named[]): Map<number, Plate> => {
+      for (let k = 0; k < 3; k++, t++) {
+        const deck = deckAt(t);
+        const plates = layPlates(
+          named,
+          named.map((n) => figureOf(n.x, n.y)),
+          held,
+          deck,
+        );
+        held = new Map(plates.map((p) => [p.id, p]));
+        // No line is left empty above a name.
+        const slots = plates.map((p) => p.slot as number).sort((a, b) => a - b);
+        expect(slots, `at ${t}`).toEqual(plates.map((_, i) => i));
+        if (k < 2) continue;
+        for (const p of plates) {
+          const n = named.find((m) => m.id === p.id) as Named;
+          const [x, y] = drawn(p, n, deck, 1);
+          const line = lineBox(deck, p.slot as number, p.w);
+          expect([x, y], `${p.id} at ${t}`).toEqual([line[0], line[1]]);
+        }
+      }
+      return held;
+    };
+    let got = lay(aboard([1, 2, 3], [3]));
+    expect([3, 1, 2].map((id) => got.get(id)?.slot)).toEqual([0, 1, 2]);
+    // The called one has its own leader to its head; the rest share the column's one leader.
+    expect(got.get(3)?.leader).not.toBeNull();
+    expect(got.get(1)?.leader).toBeNull();
+    // 1 leaves: 2 moves up into its line.
+    got = lay(aboard([2, 3], [3]));
+    expect([3, 2].map((id) => got.get(id)?.slot)).toEqual([0, 1]);
+    // New names come after those already there, the called first.
+    got = lay(aboard([2, 3, 4, 5], [3, 5]));
+    expect([3, 2, 5, 4].map((id) => got.get(id)?.slot)).toEqual([0, 1, 2, 3]);
+  });
+
+  it("never sets a name on a line another is still leaving", () => {
+    // Six in the column; then the top two leave and two new names come, as at a turn of those
+    // aboard. The four left move up two lines, and the new names take the lines under them.
+    const aboard = (ids: number[]): Named[] =>
+      ids.map((id) => ({ id, x: 700 + id * 30, y: 520, w: 90 + id, deck: true }));
+    let held = new Map<number, Plate>();
+    for (let t = 0; t < 12; t++) {
+      const named = aboard(t < 4 ? [1, 2, 3, 4, 5, 6] : [3, 4, 5, 6, 7, 8]);
+      const deck = deckAt(t);
+      const plates = layPlates(
+        named,
+        named.map((n) => figureOf(n.x, n.y)),
+        held,
+        deck,
+      );
+      held = new Map(plates.map((p) => [p.id, p]));
+      // No two names cover each other at the start of the tick or at its end.
+      for (const f of [0, 1] as const) {
+        const boxes = plates.map((p): Box => {
+          const [x, y] = drawn(p, named.find((m) => m.id === p.id) as Named, deck, f);
+          return [x, y, x + p.w, y + PLATE_H];
+        });
+        for (let i = 0; i < boxes.length; i++)
+          for (let j = i + 1; j < boxes.length; j++)
+            expect(overlaps(boxes[i] as Box, boxes[j] as Box), `at ${t}, f ${f}`).toBe(false);
+      }
+      if (t === 4) expect(plates.filter((p) => p.lifted).map((p) => p.id)).toEqual([3, 4, 5, 6]);
+    }
+  });
+
+  /**
+   * One citizen standing at `x`: beside its figure for 3 ticks, in the column for 40, then out
+   * again for 40, while the anchor drifts a pixel a tick as a camera pan moves it. Checks every
+   * tick that the plate is drawn on from where it was, or lifted from there, and steps at most
+   * MOST_MOVE; returns what it did each tick.
+   */
+  const trip = (x: number, y: number): string[] => {
+    const n0: Named = { id: 7, x, y, w: 120 };
+    let held = new Map<number, Plate>();
+    let last: [number, number] | null = null;
+    const states: string[] = [];
+    for (let t = 0; t < 83; t++) {
+      const deck = deckAt(t);
+      const n: Named = t >= 3 && t < 43 ? { ...n0, deck: true } : n0;
+      const plates = layPlates([n], [figureOf(n.x, n.y)], held, deck);
+      const p = plates[0] as Plate;
+      expect(p.hidden, `at ${t}`).toBeUndefined();
+      const start = drawn(p, n, deck, 0);
+      const end = drawn(p, n, deck, 1);
+      if (last && p.lifted) {
+        // Lifted: fading out where it was as the last tick ended, more than LIFT_PX away.
+        const base = p.lifted[2] ? [deck.x, deck.y] : [n.x, n.y];
+        const from = [(base[0] as number) + p.lifted[0], (base[1] as number) + p.lifted[1]];
+        expect(
+          Math.hypot((from[0] as number) - last[0], (from[1] as number) - last[1]),
+        ).toBeLessThan(1e-6);
+        expect(Math.hypot(start[0] - last[0], start[1] - last[1]), `at ${t}`).toBeGreaterThan(
+          LIFT_PX,
+        );
+      } else if (last)
+        expect(Math.hypot(start[0] - last[0], start[1] - last[1]), `at ${t}`).toBeLessThan(1e-6);
+      // Its step against the frame it moves in: the anchor's in the column, its owner's out of it.
+      const [ax, ay] = p.anchored ? [deck.ex - deck.x, deck.ey - deck.y] : [0, 0];
+      expect(
+        Math.hypot(end[0] - start[0] - ax, end[1] - start[1] - ay),
+        `at ${t}`,
+      ).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
+      states.push(
+        p.lifted ? "lifted" : !p.gliding ? (p.anchored ? "line" : "beside") : n.deck ? "in" : "out",
+      );
+      last = end;
+      held = new Map([[p.id, p]]);
+    }
+    // Back beside its figure, it needs no leader.
+    expect(held.get(7)?.leader).toBeNull();
+    return states;
+  };
+
+  it("glides a plate between its figure and its line when the trip is LIFT_PX or less", () => {
+    // Standing just west of the column's first line.
+    const states = trip(150, 470);
+    expect(states[2]).toBe("beside");
+    expect(states.slice(3, 43)).toContain("in");
+    expect(states[42]).toBe("line");
+    expect(states.slice(43)).toContain("out");
+    expect(states[82]).toBe("beside");
+    expect(states).not.toContain("lifted");
+  });
+
+  it("lifts a plate between its figure and its line when the trip is longer", () => {
+    // Standing 600 px east of the column: set on its line at once, and back beside its figure.
+    const states = trip(900, 520);
+    expect(states.slice(0, 3)).toEqual(["beside", "beside", "beside"]);
+    expect(states[3]).toBe("lifted");
+    expect(states.slice(4, 43).every((s) => s === "line")).toBe(true);
+    expect(states[43]).toBe("lifted");
+    expect(states.slice(44).every((s) => s === "beside")).toBe(true);
+  });
+
+  it("keeps every other plate off the column's lines", () => {
+    // Five aboard in the column, and twelve standing round where it stands, whose plates would
+    // otherwise take the spots its lines are on.
+    const r = rand(5);
+    const crowd: Named[] = Array.from({ length: 12 }, (_, i) => ({
+      id: 100 + i,
+      x: 160 + r() * 200,
+      y: 380 + r() * 160,
+      w: 70 + Math.floor(r() * 60),
+    }));
+    const aboard: Named[] = [1, 2, 3, 4, 5].map((id) => ({
+      id,
+      x: 700 + id * 30,
+      y: 520,
+      w: 90,
+      deck: true,
+    }));
+    let held = new Map<number, Plate>();
+    for (let t = 0; t < 20; t++) {
+      const deck = deckAt(t);
+      const named = [...aboard, ...crowd];
+      const plates = layPlates(
+        named,
+        named.map((n) => figureOf(n.x, n.y)),
+        held,
+        deck,
+      );
+      held = new Map(plates.map((p) => [p.id, p]));
+      const lines = plates
+        .filter((p) => p.anchored)
+        .map((p) => lineBox(deck, p.slot as number, p.w));
+      expect(lines).toHaveLength(5);
+      for (const p of plates) {
+        if (p.hidden || p.anchored) continue;
+        const n = named.find((m) => m.id === p.id) as Named;
+        const [x, y] = drawn(p, n, deck, 1);
+        const b: Box = [x, y, x + p.w, y + PLATE_H];
+        for (const l of lines) expect(overlaps(b, l), `${p.id} on a line at ${t}`).toBe(false);
+      }
+    }
+  });
+});
