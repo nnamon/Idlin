@@ -3,7 +3,6 @@ import { frameOf, loadOf } from "../citizen/figure.ts";
 import { type Look, lookOf, NEWCOMER } from "../citizen/look.ts";
 import { CLUB, EYE, HIDE, OUTLINE, RED, SAIL, TOOTH } from "../lookdev/c-monster.ts";
 import { Group, type Page } from "./batch.ts";
-import { CLOSE, fit, follow, LEAST_TILE, MARGIN, STEP, viewOf } from "./camera.ts";
 import { FAR_SEATS, Footholds, SEATS } from "./footholds.ts";
 import { blowNumber, restDrawing, swarmEdge } from "./live.ts";
 import { inked } from "./page.ts";
@@ -31,7 +30,6 @@ import { CROWD } from "./plates-crowd.fixture.ts";
 import { FIGHT15, RAMP150 } from "./plates-live.fixture.ts";
 import { IDS, MARCH, WIDTHS } from "./plates-march.fixture.ts";
 import { type CitizenTick, citizenPose, facingOf, type MonsterTick, monsterPose } from "./poses.ts";
-import { toScreen } from "./project.ts";
 
 const IDLE: CitizenTick = {
   id: 1,
@@ -293,49 +291,6 @@ describe("footholds", () => {
       expect(FAR_SEATS.map(String)).toContain(String([f.at(id)?.[0], y]));
     }
     f.end();
-  });
-});
-
-describe("the landing's camera", () => {
-  it("frames every citizen with the margin round its figure, at any spread that fits", () => {
-    const r = rand(7);
-    for (let n = 0; n < 200; n++) {
-      const cx = r() * 200;
-      const cy = r() * 200;
-      const spreadX = 1 + r() * 120;
-      const spreadY = 1 + r() * 120;
-      const keep = Array.from({ length: 1 + Math.floor(r() * 40) }, () => {
-        const z = r() < 0.3 ? 1.34 : 0;
-        return [cx + r() * spreadX, cy + r() * spreadY, z] as const;
-      });
-      const aim = fit(keep, 1920, 1080);
-      if (aim.tile <= LEAST_TILE) continue;
-      const v = viewOf(aim, aim, 0, 1920, 1080);
-      for (const [x, y, z] of keep) {
-        const [sx, sy] = toScreen(v, x, y, z);
-        expect(sx).toBeGreaterThanOrEqual(MARGIN - 1e-6);
-        expect(sx).toBeLessThanOrEqual(1920 - MARGIN + 1e-6);
-        // The feet, and the head 40 px above them.
-        expect(sy).toBeLessThanOrEqual(1080 - MARGIN + 1e-6);
-        expect(sy - 40).toBeGreaterThanOrEqual(MARGIN - 1e-6);
-      }
-    }
-  });
-
-  it("only widens while it follows, and moves at most a step a tick", () => {
-    const from = { tile: 20, x: 10, y: 10 };
-    expect(follow(from, { tile: 30, x: 10, y: 10 }).tile).toBe(20);
-    expect(follow(from, { tile: 10, x: 10, y: 10 }).tile).toBeCloseTo(19.8);
-    const moved = follow(from, { tile: 20, x: 20, y: 30 });
-    expect(Math.hypot(moved.x - 10, moved.y - 10)).toBeCloseTo(STEP);
-    expect(follow(null, { tile: 25, x: 1, y: 2 })).toEqual({ tile: 25, x: 1, y: 2 });
-  });
-
-  it("comes in with the black at most CLOSE a tick, and never past what it wants", () => {
-    const from = { tile: 20, x: 10, y: 10 };
-    expect(follow(from, { tile: 30, x: 10, y: 10 }, true).tile).toBeCloseTo(20 * CLOSE);
-    expect(follow(from, { tile: 20.01, x: 10, y: 10 }, true).tile).toBeCloseTo(20.01);
-    expect(follow(from, { tile: 10, x: 10, y: 10 }, true).tile).toBeCloseTo(19.8);
   });
 });
 

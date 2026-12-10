@@ -74,7 +74,7 @@ import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import { type Body as HordeBody, heldAt, horde, hordeLanes } from "./black.ts";
-import { type Aim, fit, follow, type Keep, viewOf } from "./camera.ts";
+import { between, type Cam, type Keep, step, viewOf } from "./camera.ts";
 import {
   BELLY_Z,
   type CityPart,
@@ -238,7 +238,7 @@ const DECK_FACINGS: readonly Facing[] = ["S", "SE", "SW", "E", "W", "NE", "NW", 
 const STILL_FOR = 10;
 /** Tiles of the black the camera keeps past the open ground on each side, from the sighting. */
 const BLACK_BAND = 2;
-/** Ticks before the sighting the camera starts to widen to it: about what WIDEN takes. */
+/** Ticks before the sighting the camera widens to it, so it is wide before the horde shows. */
 const SIGHTED = 120;
 
 type Rgb = readonly [number, number, number, number];
@@ -477,8 +477,8 @@ export class LiveLanding {
   private bodies: Body[] = [];
   private numbers: Number_[] = [];
   private calls = new Map<number, number>();
-  private camFrom: Aim | null = null;
-  private camTo: Aim | null = null;
+  private camFrom: Cam | null = null;
+  private camTo: Cam | null = null;
   private city: CityBake | null = null;
   private plates = new Map<number, Plate>();
   /** The last plate layout's inputs and result on screen, for the capture tool to measure. */
@@ -1061,7 +1061,7 @@ export class LiveLanding {
     const top = world.atlas.top;
     const { x: hx, y: hy } = stand.landing.city;
     const [CW, CH] = CITIES[stand.size].hull;
-    const tile = this.camTo?.tile ?? 20;
+    const tile = this.camTo?.aim.tile ?? 20;
     const want = new Map<number, [number, number]>();
     // Where each is now, short of its shift: its tile, its seat and its own offset.
     const base = (a: Actor): [number, number] => {
@@ -2017,16 +2017,13 @@ export class LiveLanding {
         );
       }
     }
-    const target = fit(keep, W, H);
     this.camFrom = this.camTo;
-    this.camTo = follow(this.camTo, target, black !== null);
+    this.camTo = step(this.camTo, keep, W, H, black !== null);
     if (!this.camFrom) this.camFrom = this.camTo;
   }
 
   private viewAt(f: number): View {
-    const a = this.camFrom as Aim;
-    const b = this.camTo as Aim;
-    return viewOf(a, b, f, W, H);
+    return viewOf(between(this.camFrom as Cam, this.camTo as Cam, f), W, H);
   }
 
   // -------------------------------------------------------------------------
