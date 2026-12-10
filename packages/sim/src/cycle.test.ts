@@ -212,6 +212,9 @@ function rampPatrols(seed: number, count: number) {
     const [west, centre, walker, ...crowd] = world.actors.filter((a) => a.kind === ADVENTURER);
     if (!west || !centre || !walker || crowd.length !== count - 3)
       throw new Error("Incomplete crowd");
+    // Whoever opened a departure window before the snapshot is moved back
+    // aboard below, so the scenario starts with the ramp's window closed.
+    delete cycleOf(world).rampDeparture;
     place(walker, at(1, 0), "walker", 0);
     switch (traffic) {
       case "standing":
@@ -842,7 +845,9 @@ describe("the deck and the landing", () => {
     runTo(world, RAMP_DOWN + 19);
     expect(onDeck(world, centre.x, centre.y)).toBe(false);
     expect(onDeck(world, walker.x, walker.y)).toBe(true);
-    expect(cycleOf(world).rampDeparture).toBeGreaterThan(RAMP_DOWN + 2);
+    // The chilled centre walker starts down inside west's window and shares it.
+    expect(cycleOf(world).rampDeparture).toBe(RAMP_DOWN + 2);
+    expect(walker.rampWaitSince).toBe(RAMP_DOWN + 2);
     const resumed = restore(snapshot(world), null, programs, BEASTS.kinds);
     const departure = rampDeparture(fixture, RAMP_DOWN + 40, "staggered departures");
     expect(departure).toBe(RAMP_DOWN + 26);
@@ -851,33 +856,89 @@ describe("the deck and the landing", () => {
     expect(hashWorld(resumed)).toBe(hashWorld(world));
   });
 
-  it("keeps a full deck leaving in separate ramp steps through the scouts", () => {
-    // Seed 1 drains the lip single file, one walker a hold, and runs past
-    // the scouts with 9 aboard (#867).
-    const world = city(2);
-    step(world, joins(150));
-    runTo(world, RAMP_DOWN - 1);
-    const departed = new Set<number>();
-    let mostSharing = 0;
-    while (world.tick < SCOUTS) {
+  it("starts six walkers down three lanes together, not one after another", () => {
+    const world = city(1);
+    const { at } = rampFrame(cycleOf(world));
+    const lanes = [-1, 0, 1, -1, 0, 1];
+    step(
+      world,
+      lanes.map((lane, i) => ({
+        type: "spawn" as const,
+        name: `Walker${i}`,
+        program: "still",
+        ...at(lane, i < 3 ? 0 : -1),
+      })),
+    );
+    runTo(world, RAMP_DOWN + 1);
+    const walkers = world.actors.filter((actor) => actor.kind === ADVENTURER);
+    expect(walkers).toHaveLength(6);
+    const goals = lanes.map((lane, i) => at(lane, i < 3 ? 6 : 5));
+    for (const [i, walker] of walkers.entries()) {
+      const lane = lanes[i] as number;
+      const goal = goals[i] as Point;
+      expect(walkable(world.atlas, goal.x, goal.y)).toBe(true);
+      const start = at(lane, 0);
+      Object.assign(walker, {
+        ...start,
+        fromX: start.x,
+        fromY: start.y,
+        moveTicksLeft: 0,
+        wait: 100,
+        path: Array.from({ length: i < 3 ? 6 : 5 }, (_, depth) => at(lane, depth + 1)),
+      });
+    }
+    const started: number[] = [];
+    while (world.tick < RAMP_DOWN + 80) {
       step(world);
-      const moving = new Map<string, number>();
-      for (const actor of world.actors) {
-        if (actor.kind !== ADVENTURER || actor.moveTicksLeft === 0) continue;
-        const { x, y, fromX, fromY, moveTicksLeft, id } = actor;
-        const from = terrainOf(world.atlas, fromX, fromY);
-        const to = terrainOf(world.atlas, x, y);
-        if (to === "ramp" && onDeck(world, fromX, fromY)) departed.add(id);
-        if (from !== "ramp" && to !== "ramp") continue;
-        const edge = `${fromX},${fromY}:${x},${y}:${moveTicksLeft}`;
-        const sharing = (moving.get(edge) ?? 0) + 1;
-        moving.set(edge, sharing);
-        mostSharing = Math.max(mostSharing, sharing);
+      const ramp = new Set<string>();
+      for (const [i, walker] of walkers.entries()) {
+        if (!onDeck(world, walker.x, walker.y)) started[i] ??= world.tick;
+        if (terrainOf(world.atlas, walker.x, walker.y) !== "ramp") continue;
+        const tile = `${walker.x},${walker.y}`;
+        expect(ramp.has(tile), `tick ${world.tick}, ramp tile ${tile}`).toBe(false);
+        ramp.add(tile);
       }
     }
-    expect(mostSharing).toBe(1);
-    expect(departed.size).toBe(150);
+    // The first walker's window holds the other lanes while it and the one
+    // behind it go down. Once it runs out, the walkers it held start together
+    // rather than each opening a window over the rest (#867), which took them
+    // down one every 12 ticks, the last at RAMP_DOWN + 62.
+    expect(started).toEqual([2, 14, 26, 26, 30, 38].map((t) => RAMP_DOWN + t));
+    expect(walkers.map(({ x, y }) => ({ x, y }))).toEqual(goals);
   });
+
+  // Seed 1 used to drain the lip single file and run past the scouts with 9
+  // aboard (#867). The long sweep takes 40 seeds.
+  const fullDeckSeeds = LONG ? Array.from({ length: 40 }, (_, i) => i + 1) : [1];
+  it.each(fullDeckSeeds)(
+    "keeps a full deck leaving in separate ramp steps through the scouts, seed %i",
+    (seed) => {
+      const world = city(seed);
+      step(world, joins(150));
+      runTo(world, RAMP_DOWN - 1);
+      const departed = new Set<number>();
+      let mostSharing = 0;
+      while (world.tick < SCOUTS) {
+        step(world);
+        const moving = new Map<string, number>();
+        for (const actor of world.actors) {
+          if (actor.kind !== ADVENTURER || actor.moveTicksLeft === 0) continue;
+          const { x, y, fromX, fromY, moveTicksLeft, id } = actor;
+          const from = terrainOf(world.atlas, fromX, fromY);
+          const to = terrainOf(world.atlas, x, y);
+          if (to === "ramp" && onDeck(world, fromX, fromY)) departed.add(id);
+          if (from !== "ramp" && to !== "ramp") continue;
+          const edge = `${fromX},${fromY}:${x},${y}:${moveTicksLeft}`;
+          const sharing = (moving.get(edge) ?? 0) + 1;
+          moving.set(edge, sharing);
+          mostSharing = Math.max(mostSharing, sharing);
+        }
+      }
+      expect(mostSharing).toBe(1);
+      expect(departed.size).toBe(150);
+    },
+    60_000,
+  );
 
   it("joins every walkable tile to the hold with the ramp down, on every size and biome", () => {
     for (const size of SIZE_CLASSES)

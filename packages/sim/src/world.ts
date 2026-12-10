@@ -3331,9 +3331,18 @@ function walkOn(world: World, actor: Actor, next: Point): void {
       const dy = next.y - actor.y;
       const head = rampHead(world, cycle);
       const lip = { x: head.x + dx, y: head.y + dy };
-      // Overlapping departures share the first walker's window, even after it expires.
-      if (cycle.rampDeparture === undefined || !outboundOnRamp(world, lip, dx, dy, RAMP_WIDTH >> 1))
-        cycle.rampDeparture = tick - cycle.start;
+      // Departures share a window while it is open and for as long again
+      // after it runs out, so the walkers it held go down together, and so
+      // does one that overlaps a walker still going down. If the first of
+      // them to start opened a window of its own, it would hold the rest
+      // again, and a full deck would go down single file (#867).
+      const since = tick - cycle.start;
+      if (
+        cycle.rampDeparture === undefined ||
+        (since - cycle.rampDeparture >= 2 * RAMP_CLEAR_TICKS &&
+          !outboundOnRamp(world, lip, dx, dy, RAMP_WIDTH >> 1))
+      )
+        cycle.rampDeparture = since;
     }
   }
   stepped(world, actor, actor, next);

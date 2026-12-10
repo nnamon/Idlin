@@ -1098,9 +1098,9 @@ describe("how awake each monster is drawn, and its pack", () => {
     expect.soft(drawing(115), "asleep at tick 2073").toEqual(before);
     expect.soft(drawing(114), "neighbours at tick 2073").not.toEqual(drawing(115));
     // It lies still until a citizen walking out comes into its sight.
-    advance(2262);
-    expect(drawing(115), "asleep at tick 2262").toEqual(before);
-    advance(2263);
+    advance(2274);
+    expect(drawing(115), "asleep at tick 2274").toEqual(before);
+    advance(2275);
     expect(drawing(115)).toEqual({ ...before, pose: "headUp", face: 1 });
 
     advance(3081);
