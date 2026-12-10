@@ -42,10 +42,11 @@ const MARGIN = 5;
 /** Samples a tile the masses' edges are traced at. */
 const FINE = 3;
 /**
- * The rows the city's feet stand in, kept open: meadow and deep grass, which paths may cross,
- * so no pad comes down in a lake, a wood or on rock.
+ * The rows the city's feet stand in, and south of them the rows a raid's rig runs on (rig.ts:
+ * its wheels reach row 18.9), kept open: meadow and deep grass, which paths may cross, so no
+ * pad comes down in a lake, a wood or on rock and no wagon drives through one.
  */
-const FEET: readonly [number, number] = [-7, 15];
+const FEET: readonly [number, number] = [-7, 19];
 
 type Terrain = "grass" | "deep_grass" | "tree" | "dark_tree" | "water" | "shore" | "rock";
 

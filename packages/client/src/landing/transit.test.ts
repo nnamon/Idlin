@@ -1,6 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { legsOf, walkingLeg } from "./city.ts";
-import { rigPlan, towerHead, type Wagon, wheelsOf } from "./rig.ts";
+import { SHEAR } from "./project.ts";
+import {
+  KNOT_APART,
+  knotAt,
+  rigPlan,
+  type Tower,
+  towerHead,
+  type Wagon,
+  type Waiting,
+  wheelsOf,
+} from "./rig.ts";
 import {
   lanternOf,
   openAim,
@@ -171,10 +181,15 @@ describe("transit figures", () => {
 describe("the land in transit", () => {
   const field = new Field(1);
 
-  it("keeps the rows the feet stand in open", () => {
+  it("keeps the rows the feet stand in and the rig runs on open, with nothing standing", () => {
+    const plan = rigPlan(1, [{ x: 10, y: 4 }]);
+    const south = Math.max(...wheelsOf(plan, true).map(([, y, r]) => y + r));
+    expect(south).toBeLessThan(20);
     for (let x = -400; x < 400; x++)
-      for (let y = -7; y <= 15; y++)
+      for (let y = -7; y <= Math.floor(south); y++) {
         expect(["grass", "deep_grass", "shore"]).toContain(field.terrainAt(x, y));
+        expect(field.standingAt(x, y)).toBeNull();
+      }
   });
 
   it("lays the same paths whichever column asks", () => {
@@ -221,6 +236,30 @@ describe("the raiders' rig", () => {
         expect(plan.north).toBeCloseTo(near + 1 + 2, 6);
         for (const [, y] of wheelsOf(plan, true)) expect(y).toBeLessThan(RIG_SOUTH);
         for (const [i] of lines.entries()) expect(towerHead(plan, i)[2]).toBeGreaterThan(4.4);
+      });
+      it(`city ${size}, ${n} lines: each knot apart and its own`, () => {
+        const plan = rigPlan(size, hatches.slice(0, n));
+        const knots = plan.towers.map((t) => knotAt(plan, t.line, 20));
+        const all = knots.flat();
+        for (const k of knots) {
+          expect(k.length).toBeGreaterThanOrEqual(2);
+          expect(k.length).toBeLessThanOrEqual(3);
+        }
+        // Every hound, on any tower, stands clear of every other across the screen (the wagon's
+        // yaw may turn a spot by a few hundredths of a tile).
+        const across = (q: Waiting): number => q.at[0] - SHEAR * q.at[1];
+        for (const [i, a] of all.entries())
+          for (const b of all.slice(i + 1))
+            expect(Math.abs(across(a) - across(b))).toBeGreaterThan(KNOT_APART - 0.1);
+        // Facing the city, and no two knots drawn alike.
+        for (const k of all) expect(["N", "NE", "NW"]).toContain(k.facing);
+        const looks = knots.map((k) =>
+          JSON.stringify(
+            k.map((q) => [q.pose, q.facing, q.build, q.at[0] - (k[0] as Waiting).at[0]]),
+          ),
+        );
+        expect(new Set(looks).size).toBe(looks.length);
+        expect(knotAt(plan, (plan.towers[0] as Tower).line, 2)).toHaveLength(2);
       });
     }
   }

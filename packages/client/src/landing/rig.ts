@@ -14,9 +14,11 @@
 // east or west as it comes up from astern and drops back.
 
 import type { CitySize } from "@idlin/sim";
+import type { Facing as MFacing } from "../lookdev/c-monster.ts";
 import { PAD as FOOT_PAD, legsOf, type P3, Pen, type Tones } from "./city.ts";
 import { type Drawing, drawing, hull } from "./draw.ts";
 import { CITY, castOf, HIDES } from "./palette.ts";
+import { SHEAR } from "./project.ts";
 
 type P = readonly [number, number];
 
@@ -51,8 +53,8 @@ const ONE = 5.2;
 const TWO = 7.4;
 const COUPLING = 1.3;
 const HEAD = 4.4;
-/** The furthest a knot of crew at a tower's foot is drawn singly. */
-const KNOT = 6;
+/** The most of a line's waiting crew drawn in the knot at its tower's foot. */
+const KNOT = 3;
 
 /** The row the rig's far wheels run on, for a city of `size`. */
 export function rigNorth(size: CitySize): number {
@@ -126,24 +128,80 @@ export function towerHead(plan: RigPlan, line: number): P3 {
   return [x, y, TOWER_TOP + 0.12];
 }
 
-/** Where on a bed a knot of `n` crew stand round a tower's foot, nearest first. */
-export function knotAt(plan: RigPlan, line: number, n: number): P3[] {
+/** One of a tower's waiting crew: where it stands on the bed, and how it is drawn. */
+export interface Waiting {
+  readonly at: P3;
+  readonly pose: "stand" | "stalk" | "rest-up";
+  readonly facing: MFacing;
+  readonly build: number;
+}
+
+/** The rows across a bed the waiting stand on, in tiles from its north edge. */
+const WAIT_ROWS = [1.55, 2.2, 2.85];
+/**
+ * The least distance across the screen between two of the waiting, in tiles: about a hound's
+ * width standing, so each one's outline shows on its own at the raid's frame.
+ */
+export const KNOT_APART = 1.7;
+/** How the waiting stand: alert, crouched to spring, or sitting up. */
+const WAIT_POSES = ["stand", "stalk", "rest-up"] as const;
+
+/**
+ * The knot of `n` crew waiting at a line's tower, furthest first: at most KNOT, set out evenly
+ * across the screen at least KNOT_APART apart, on the part of the bed nearer this tower than any
+ * other. The line sets where in that part the knot stands, the row each hound stands on (off the
+ * tower's own foot), and its pose, build and facing toward the city, so no two wagons carry the
+ * same knot.
+ */
+export function knotAt(plan: RigPlan, line: number, n: number): Waiting[] {
   const t = plan.towers.find((q) => q.line === line);
   const w = t ? plan.wagons[t.wagon] : undefined;
   if (!t || !w) return [];
-  const out: P3[] = [];
-  for (let k = 0; k < Math.min(n, KNOT); k++) {
-    const col = (k % 3) - 1;
-    const row = Math.floor(k / 3);
-    const [x, y] = yawed(
-      w,
-      plan.north,
-      t.x + col * 0.62 + row * 0.3,
-      plan.north + 2.1 + row * 0.55 - Math.abs(col) * 0.2,
-    );
-    out.push([x, y, BED_Z1]);
+  let lo = w.x0 + 0.45 - t.x;
+  let hi = w.x1 - 0.45 - t.x;
+  for (const o of w.towers) {
+    if (o > t.x) hi = Math.min(hi, (o - t.x) / 2 - 0.8);
+    if (o < t.x) lo = Math.max(lo, (o - t.x) / 2 + 0.8);
   }
-  return out.sort((a, b) => a[1] - b[1]);
+  // Across the screen (x less SHEAR y), the stretch every row reaches.
+  const front = WAIT_ROWS.at(-1) as number;
+  const back = WAIT_ROWS[0] as number;
+  const s0 = lo - SHEAR * back;
+  const s1 = hi - SHEAR * front;
+  const m = Math.max(0, Math.min(n, KNOT, 1 + Math.floor((s1 - s0) / KNOT_APART)));
+  const step = m > 1 ? (s1 - s0) / (m - 1) : 0;
+  const start = s0 + (s1 - s0 - step * (m - 1)) * hash(line, 29);
+  const out: Waiting[] = [];
+  for (let i = 0; i < m; i++) {
+    const sx = start + step * i;
+    let row = WAIT_ROWS[Math.floor(hash(line, 31 + i) * WAIT_ROWS.length)] as number;
+    if (Math.abs(sx + SHEAR * row) < 0.8 && row < 2) row = front;
+    const [x, y] = yawed(w, plan.north, t.x + sx + SHEAR * row, plan.north + row);
+    const pose = WAIT_POSES[Math.floor(hash(line, 41 + i) * 3)] as Waiting["pose"];
+    // Toward the city, the knot's ends turned outward so no two heads meet. Sitting drawings
+    // come only in the diagonals.
+    const west = m > 1 && i === 0;
+    const east = m > 1 && i === m - 1;
+    const ways: readonly MFacing[] =
+      pose === "rest-up"
+        ? west
+          ? ["NW"]
+          : east
+            ? ["NE"]
+            : ["NE", "NW"]
+        : west
+          ? ["NW", "N"]
+          : east
+            ? ["NE", "N"]
+            : ["N", "NE", "N", "NW"];
+    out.push({
+      at: [x, y, BED_Z1],
+      pose,
+      facing: ways[Math.floor(hash(line, 51 + i) * ways.length)] as MFacing,
+      build: Math.floor(hash(line, 61 + i) * 3),
+    });
+  }
+  return out.sort((a, b) => a.at[1] - b.at[1]);
 }
 
 /** A point on wagon `w` turned by its yaw round the bed's middle. */

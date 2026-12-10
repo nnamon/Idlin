@@ -203,6 +203,8 @@ export interface Painter {
   upload(img: HTMLCanvasElement): void;
   /** Forgets a ground bitmap's texture. */
   forget(img: HTMLCanvasElement): void;
+  /** Fills a ground bitmap's texture again from the bitmap, painted anew, in place. */
+  refresh(img: HTMLCanvasElement): void;
   /** Lets go of every GPU object. */
   dispose(): void;
 }
@@ -695,6 +697,16 @@ export class GlPainter implements Painter {
     this.grounds.delete(img);
   }
 
+  refresh(img: HTMLCanvasElement): void {
+    const tex = this.grounds.get(img);
+    if (!tex) return;
+    const gl = this.gl;
+    this.flush();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
+    this.boundPage = null;
+  }
+
   dispose(): void {
     const gl = this.gl;
     for (const tex of this.grounds.values()) gl.deleteTexture(tex);
@@ -896,6 +908,10 @@ export class FlatPainter implements Painter {
   upload(): void {}
 
   forget(img: HTMLCanvasElement): void {
+    this.tinted.delete(img);
+  }
+
+  refresh(img: HTMLCanvasElement): void {
     this.tinted.delete(img);
   }
 

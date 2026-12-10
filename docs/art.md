@@ -1020,8 +1020,13 @@ drawn as theirs. The brief on #445 has the drawing in full.
   the hull's near side and over paper alike. Lines fan out and never
   cross.
 - **Its crew is awake** from the sighting: full ink, their rank's black
-  and the red ring. Up to about forty on its beds are drawn singly, in knots at the
-  towers' feet. A larger crew is a press, drawn as the horde's is
+  and the red ring. Those waiting their turn on a line stand on its bed
+  round the tower's foot, at most three to a tower (`knotAt` in
+  `landing/rig.ts`). Each stands a hound's width clear of the next across
+  the screen, so its outline shows on its own at the raid's frame, and
+  each takes its own pose (standing, crouched or sitting up), build and
+  facing toward the city, so no two wagons carry the same knot. A larger
+  crew is a press, drawn as the horde's is
   (section 3). A boarder over the hull's near side, its shadow or a
   tower's hide has a paper line along its back.
 - **No two wagons are one drawing.** Each has its own build of bed and
@@ -2172,9 +2177,12 @@ an hour.
   rock and woods, with trees and rocks standing on it. It is laid out from
   the landing ahead's seed by where it is on the land, and baked in columns
   16 tiles wide as each comes into frame, so two columns always meet. The
-  rows the feet stand in are kept open, so no pad comes down in water, a
-  wood or on rock. It moves west under the city 0.044 of a tile a tick. The
-  hull's shadow and each leg's shadow fall east on it.
+  rows the feet stand in, and the rows south of them a raid's rig runs on,
+  are kept open with nothing standing on them, so no pad comes down in
+  water, a wood or on rock and no wagon drives through one. While the rig
+  is in frame, the trees and rocks south of it are drawn after it, since
+  they stand nearer. The land moves west under the city 0.044 of a tile a
+  tick. The hull's shadow and each leg's shadow fall east on it.
 - **The legs walk.** A leg's cycle is 56 ticks, 39 planted and 17 in the
   air. The eight legs follow one another 7 ticks apart, so a foot comes
   down every 0.7 seconds and no two on the same tick. A planted foot plate

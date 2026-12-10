@@ -83,12 +83,25 @@ function fits(points: readonly Point3[], c: Point3, tile: number, w: number, h: 
   return true;
 }
 
+/** Each transit aim worked out, by city size and frame size, so the search runs once for each. */
+const AIMS = new Map<string, Aim>();
+
 /**
  * The transit frame for city `size` in a frame `w` by `h`: the closest camera, to a tenth of a
  * pixel a tile, that holds every one of `transitKeeps` inside the rule and clear of the corner
  * plates, with the middle of the deck a little below the middle of the picture.
  */
 export function transitAim(size: CitySize, w = 1920, h = 1080): Aim {
+  const key = `${size}/${w}/${h}`;
+  let aim = AIMS.get(key);
+  if (!aim) {
+    aim = searchAim(size, w, h);
+    AIMS.set(key, aim);
+  }
+  return { ...aim };
+}
+
+function searchAim(size: CitySize, w: number, h: number): Aim {
   const keeps = transitKeeps(size);
   const c = deckMiddle(size);
   let lo = 10;

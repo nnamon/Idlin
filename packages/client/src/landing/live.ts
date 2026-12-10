@@ -116,7 +116,15 @@ import {
   walkingLeg,
 } from "./city.ts";
 import { heapOf, jitterOf, type Placed, spreadDeck } from "./crowds.ts";
-import { bakeDrawing, boxOf, context2d, type Drawing, ellipse, paintOps } from "./draw.ts";
+import {
+  type Baked,
+  bakeDrawing,
+  boxOf,
+  context2d,
+  type Drawing,
+  ellipse,
+  paintOps,
+} from "./draw.ts";
 import { MARKED, type Marked, markerDrawing } from "./drops.ts";
 import { Footholds } from "./footholds.ts";
 import { BAKE_MS, Frames, type Frames as FramesT, type Sprite } from "./frames.ts";
@@ -552,8 +560,11 @@ interface Transit {
   dust: { leg: number; at: number; x: number; y: number }[];
   /** How many citizens are aboard, which sets their height (transit.ts, `transitPx`). */
   aboard: number;
-  /** The raiders' rig while a raid is on, laid out for its lines, and how far east its track runs. */
-  rig: { plan: RigPlan; start: number; track: number } | null;
+  /**
+   * The raiders' rig while a raid is on: laid out for its lines, how far east its track runs,
+   * and its body as last baked, with the crates it was baked with.
+   */
+  rig: { plan: RigPlan; start: number; track: number; crates: number; body: Baked | null } | null;
 }
 
 /** Ticks a footfall's dust lasts: its three drawings, three ticks each. */
@@ -572,6 +583,8 @@ export class LiveLanding {
   private transit: Transit | null = null;
   /** The rig's body as last baked, whose texture is let go when it is baked again. */
   private rigCanvas: HTMLCanvasElement | null = null;
+  /** Trees and rocks south of the rig on this frame, drawn after it. */
+  private nearLand: { sp: Sprite; sx: number; sy: number }[] = [];
   /** A citizen's height in the frame: PX on a landing, from the camera in transit. */
   private px = PX;
   /** The next landing, while `prepare` makes it and once it is made. */
@@ -2008,7 +2021,13 @@ export class LiveLanding {
     const raid = world.raid;
     if (!raid) t.rig = null;
     else if (!t.rig || t.rig.start !== cycle.start)
-      t.rig = { plan: rigPlan(size, raid.lines), start: cycle.start, track: -Infinity };
+      t.rig = {
+        plan: rigPlan(size, raid.lines),
+        start: cycle.start,
+        track: Number.NEGATIVE_INFINITY,
+        crates: -1,
+        body: null,
+      };
     // The land's next column, baked ahead on the tick before it comes into the frame.
     const v = viewOf(this.transitAim(world.tick), W, H);
     const shift = landAt(wt);
@@ -2140,7 +2159,7 @@ export class LiveLanding {
         pts.push(...toScreen(g, poly[i] as number, poly[i + 1] as number));
       p.shadowPolygon(pts);
     }
-    const standing: { sp: Sprite; sx: number; sy: number }[] = [];
+    const standing: { sp: Sprite; sx: number; sy: number; y: number }[] = [];
     for (const k of shown)
       for (const s of t.land.column(k).standing) {
         const [sx, sy] = toScreen(g, s.x - shift, s.y);
@@ -2149,10 +2168,21 @@ export class LiveLanding {
           const sh = this.frames.drawing(placeShadow(s.kind, s.build, this.px));
           p.shadow(sh.r, upright(sh, sx, sy));
         }
-        standing.push({ sp: this.frames.drawing(placeDrawing(s.kind, s.build, this.px)), sx, sy });
+        standing.push({
+          sp: this.frames.drawing(placeDrawing(s.kind, s.build, this.px)),
+          sx,
+          sy,
+          y: s.y,
+        });
       }
     p.shadowsEnd();
-    for (const { sp, sx, sy } of standing) p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
+    // What stands south of the rig's rows is nearer than the rig, so while the rig is in the
+    // frame it is held back and drawn after it (`drawRig`).
+    this.nearLand = [];
+    for (const s of standing) {
+      if (rig && rx !== null && s.y > rig.plan.north) this.nearLand.push(s);
+      else p.sprite(s.sp.r, s.sx - s.sp.ax, s.sy - s.sp.ay);
+    }
     // Each footfall's puffs, on the land where its pad came down, in their three drawings.
     for (const d of t.dust) {
       const stage = Math.min(2, Math.floor((world.tick - d.at) / 3)) as 0 | 1 | 2;
@@ -2207,7 +2237,13 @@ export class LiveLanding {
     const g = this.transitViews(tick).ground;
     const plan = rig.plan;
     const base = Math.round(t.land.tile);
-    const body = bakeDrawing(rigDrawing(plan, base, Math.min(raid.stolen, 16)));
+    // Baked again only when the crates it carries change.
+    const crates = Math.min(raid.stolen, 16);
+    if (!rig.body || rig.crates !== crates) {
+      rig.body = bakeDrawing(rigDrawing(plan, base, crates));
+      rig.crates = crates;
+    }
+    const body = rig.body;
     if (this.rigCanvas !== body.canvas) {
       if (this.rigCanvas) p.forget(this.rigCanvas);
       this.rigCanvas = body.canvas;
@@ -2231,10 +2267,9 @@ export class LiveLanding {
     const ct = world.tick - cycle.start;
     for (const [i, l] of raid.lines.entries()) {
       const waiting = Math.max(0, raidCrossings(raid, i) - l.sent - l.riders.length);
-      for (const [n, q] of knotAt(plan, i, waiting).entries()) {
-        const facing: MFacing = n % 2 === 0 ? "N" : "NE";
-        const s = this.frames.monster("hunter", "stand", facing, this.px, "awake", n % 3);
-        const [sx, sy] = toScreen(g, q[0] + rx, q[1], q[2]);
+      for (const k of knotAt(plan, i, waiting)) {
+        const s = this.frames.monster("hunter", k.pose, k.facing, this.px, "awake", k.build);
+        const [sx, sy] = toScreen(g, k.at[0] + rx, k.at[1], k.at[2]);
         p.sprite(s.r, Math.round(sx - s.ax), Math.round(sy - s.ay));
       }
     }
@@ -2287,6 +2322,7 @@ export class LiveLanding {
         p.sprite(s.r, Math.round(rx0 - s.ax), Math.round(ry0 + this.px * 0.4 - s.ay));
       }
     }
+    for (const s of this.nearLand) p.sprite(s.sp.r, s.sx - s.sp.ax, s.sy - s.sp.ay);
   }
 
   /**
@@ -2363,7 +2399,8 @@ export class LiveLanding {
     c.clearRect(0, 0, canvas.width, canvas.height);
     paintOps(c, ops, -ax, -ay);
     const [ox, oy] = toScreen(g, 0, 0);
-    this.painter.forget(canvas);
+    // The leg changes on every frame, so its texture is filled again in place.
+    this.painter.refresh(canvas);
     this.painter.ground(canvas, ox + ax, oy + ay, 1);
   }
 
@@ -3681,11 +3718,19 @@ export class LiveLanding {
           const ring = this.headRingSprite();
           p.sprite(ring.r, d.sx - ring.ax, d.sy - (HEAD_MID * this.px) / PX - ring.ay);
         }
+      // A plate lifted this tick shows on its new spot only over the second half of the tick
+      // (below), and only while its owner is drawn; until then neither leader starts from it.
+      const t = Math.max(0, Math.min(1, f));
+      const shown = (id: number, q: Plate): boolean =>
+        !q.hidden && where.has(id) && (!q.lifted || t > 0.5);
       // The deck column's one leader, from its near edge to the hull's rim, while names rest in it.
       if (deck && anchor) {
-        const rows = [...this.plates.values()]
-          .filter((q) => q.anchored && q.slot !== undefined && !q.gliding && !q.leader && !q.hidden)
-          .map((q) => q.slot as number)
+        const rows = [...this.plates]
+          .filter(
+            ([id, q]) =>
+              q.anchored && q.slot !== undefined && !q.gliding && !q.leader && shown(id, q),
+          )
+          .map(([, q]) => q.slot as number)
           .sort((a, b) => a - b);
         if (rows.length) {
           // From the middle one of the lines with a name resting in it.
@@ -3696,7 +3741,7 @@ export class LiveLanding {
       }
       for (const [id, plate] of this.plates) {
         const d = where.get(id);
-        if (!d || !plate.leader || plate.hidden) continue;
+        if (!d || !plate.leader || !shown(id, plate)) continue;
         const [x0, y0, x1, y1] = plate.leader;
         const [px, py] = at(plate, d);
         line(p, px + x0 - plate.dx, py + y0 - plate.dy, d.sx + x1, d.sy + y1, 1, INK_RGBA);
@@ -3706,7 +3751,6 @@ export class LiveLanding {
       // swap lines never show on one line together. One that another plate is drawn over where it
       // was is taken away there at once instead (`Plate.gone`), so none of it shows past the
       // other's ends.
-      const t = Math.max(0, Math.min(1, f));
       for (const [id, plate] of this.plates) {
         const d = where.get(id);
         const a = world.actors.find((x) => x.id === id);
