@@ -471,8 +471,8 @@ function footFrame(spec: FootSpec): Basis {
 export const STANCE: Readonly<Record<CoatStep, { readonly foot: number; readonly hip: number }>> = {
   0: { foot: 10, hip: 18 },
   1: { foot: 11, hip: 19 },
-  2: { foot: 13, hip: 28 },
-  3: { foot: 27, hip: 34 },
+  2: { foot: 20, hip: 28 },
+  3: { foot: 34, hip: 34 },
 };
 /**
  * Mail and plate: the sole's lift, the waist and the neck above it, the shoulder joint, the arm's
@@ -508,7 +508,8 @@ export const HEAVY = {
 } as const;
 /** How much lower the upper hand closes on a two-handed haft in mail and plate. */
 const HAFT_DOWN = 8;
-const heavyOf = (coat: CoatStep) => (coat >= 2 ? HEAVY[coat as 2 | 3] : null);
+/** The build numbers for mail and plate, or null in a tunic or the jack. */
+const heavyBuild = (coat: CoatStep) => (coat >= 2 ? HEAVY[coat as 2 | 3] : null);
 
 const hipOf = (pelvis: Basis, side: Side, coat: CoatStep = 0): V =>
   within(pelvis, [(side === "L" ? -1 : 1) * STANCE[coat].hip, 0, 0]);
@@ -573,10 +574,13 @@ export function skeletonOf(
 ): Skeleton {
   const spec = turnUpper(withView(specOf(drawingFor(pose, family), family, base), facing));
   const p = spec.pelvis ?? {};
-  // The feet step out with the hips, across the pelvis's heading.
+  // The feet step out with the hips, across the pelvis's heading. On the walk the hips twist a
+  // little every beat, so there they step out across the body's own heading and a planted foot
+  // stays put from one drawing to the next.
   const wide = STANCE[coat].foot;
-  const hv = heavyOf(coat);
-  const yawX = turned(WORLD, [0, 0, 0], p.yaw ?? 0, 0, 0).x;
+  const hv = heavyBuild(coat);
+  const walking = /^(?:walk|carry)-[lr]-/.test(pose);
+  const yawX = turned(WORLD, [0, 0, 0], walking ? 0 : (p.yaw ?? 0), 0, 0).x;
   const outFoot = (b: Basis, side: Side): Basis => ({
     ...b,
     o: add(b.o, [

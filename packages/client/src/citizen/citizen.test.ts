@@ -32,7 +32,7 @@ import {
   turn,
   WALK,
 } from "./pose.ts";
-import { CROWD_15, GROUND, KITS, STEPS } from "./sheet.ts";
+import { CROWD_15, GROUND, KITS, mixedGear, STEPS } from "./sheet.ts";
 import { blackMask, soft } from "./soft.ts";
 
 const crowd = readFileSync(
@@ -149,8 +149,15 @@ describe("every drawing", () => {
     () => {
       const weapon = { blade: "w.blade", maul: "w.head", spear: "w.head", bow: "w.limbs" } as const;
       for (const family of FAMILIES) {
-        for (const [h, gear] of [gearAt(1, family), gearAt(100, family, "unique")].entries())
-          for (const [n, pose] of posesOf(family).entries())
+        for (const [h, gear] of [
+          gearAt(1, family),
+          { ...gearAt(10, family, "magic"), coat: 1 as const },
+          gearAt(10, family, "magic"),
+          gearAt(100, family, "unique"),
+        ].entries())
+          for (const [n, pose] of posesOf(family).entries()) {
+            // In the gate each pose is built in one of the four coats, by turns, and in one facing.
+            if (!LONG && (n + h) % 4 !== 0) continue;
             for (const facing of facingsOf(pose).filter(
               (_, i, all) => LONG || i === (n + h) % all.length,
             )) {
@@ -163,6 +170,7 @@ describe("every drawing", () => {
                   for (const v of poly.pts)
                     expect(Number.isFinite(v), `${family} ${pose} ${facing} ${p.id}`).toBe(true);
             }
+          }
       }
     },
     SLOW,
@@ -231,6 +239,22 @@ function gap(a: Set<string>, b: Set<string>): number {
       least = Math.min(least, Math.max(Math.abs(x - u), Math.abs(y - v)) - 1);
   }
   return least;
+}
+
+/** The screen extent of a frame's parts whose ids match: left, right, top, bottom. */
+function spanOf(f: Frame, re: RegExp): [number, number, number, number] {
+  let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+  for (const p of f.parts) {
+    if (!re.test(p.id)) continue;
+    for (const poly of p.polys)
+      for (let i = 0; i < poly.pts.length; i += 2) {
+        x0 = Math.min(x0, poly.pts[i] as number);
+        x1 = Math.max(x1, poly.pts[i] as number);
+        y0 = Math.min(y0, poly.pts[i + 1] as number);
+        y1 = Math.max(y1, poly.pts[i + 1] as number);
+      }
+  }
+  return [x0, x1, y0, y1];
 }
 
 const isHead = (id: string): boolean => /^(skull|nose|eye|hair|bandana|helm|crest)/.test(id);
@@ -384,6 +408,74 @@ describe("colour and black", () => {
         for (const p of b) if (!a.has(p)) differ++;
         expect(differ, `${HAIRS[i]} ${HAIRS[j]}`).toBeGreaterThanOrEqual(4);
       }
+  });
+
+  it("stands each crest no more than 0.4 of a head over the helm in mail and 0.6 in plate", () => {
+    for (const [hour, cap] of [
+      [10, 0.4],
+      [100, 0.6],
+    ] as const)
+      for (const crest of [0, 1, 2, 3] as const) {
+        const look: Look = { ...JEN, crest };
+        const gear = gearAt(hour, "blade", "rare");
+        // In the world, up from the helm's crown.
+        const sk = turn(skeletonOf("stand", "blade", "S", gear.coat, gear.base), "S");
+        const parts = partsOf(sk, look, gear);
+        const top = (re: RegExp): number =>
+          Math.max(
+            ...parts.filter((p) => re.test(p.id)).flatMap((p) => p.mesh.verts.map((v) => v[2])),
+          );
+        expect(top(/^crest/) - top(/^helm$/), `crest ${crest} at hour ${hour}`).toBeLessThanOrEqual(
+          cap * 72 + 0.5,
+        );
+        // On screen in S, where a crest swept back stands taller than it is.
+        const f = frameOf(look, gear, "stand", "S");
+        const helm = spanOf(f, /^helm$/);
+        const crown = spanOf(f, /^crest/);
+        expect(helm[2] - crown[2], `crest ${crest} at hour ${hour}, S`).toBeLessThanOrEqual(
+          cap * 72 + 0.5,
+        );
+      }
+  });
+
+  it("shows steel round the crest from the side, so it is not a hood", () => {
+    for (const hour of [10, 100] as const)
+      for (const crest of [0, 1, 2, 3] as const)
+        for (const facing of ["E", "W"] as const) {
+          const s = soft(
+            frameOf({ ...JEN, crest }, gearAt(hour, "blade", "rare"), "stand", facing),
+            120,
+            GROUND,
+          );
+          const crestPx = s.owner.filter((o) => o.startsWith("crest")).length;
+          const helmPx = s.owner.filter((o) => o.startsWith("helm")).length;
+          expect(crestPx, `crest ${crest} at hour ${hour} ${facing}`).toBeLessThanOrEqual(
+            helmPx * 0.6,
+          );
+        }
+  });
+
+  it("brings the breastplate forward of the near pauldron in E and W", () => {
+    let checked = 0;
+    CROWD_15.forEach((name, i) => {
+      const gear = mixedGear(i);
+      if (gear.coat < 2) return;
+      for (const [facing, near] of [
+        ["E", "R"],
+        ["W", "L"],
+      ] as const) {
+        const s = soft(frameOf(lookOf(name), gear, "stand", facing), 120, GROUND);
+        const breast = s.owner.filter((o) => o === "rib" || o.startsWith("stripe")).length;
+        const pad = s.owner.filter((o) => o.startsWith(`pauldron.${near}`)).length;
+        expect(
+          breast,
+          `${name} ${facing}: breast ${breast}, pauldron ${pad}`,
+        ).toBeGreaterThanOrEqual(pad * 0.55);
+        expect(pad, `${name} ${facing}: near pauldron drawn`).toBeGreaterThan(0);
+        checked++;
+      }
+    });
+    expect(checked).toBeGreaterThan(0);
   });
 
   it("rings the figure with ink", () => {

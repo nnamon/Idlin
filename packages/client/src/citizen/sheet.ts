@@ -690,6 +690,43 @@ function crowd(g: CanvasRenderingContext2D): void {
 }
 
 /**
+ * crowd-15 in their kits from kits/mixed.txt at 120 px in the side and back three-quarter views,
+ * where a crest can cover the helm and a pauldron hide the chest; below, plate and mail on a bare
+ * head (Arms under 15), which the kit can give.
+ */
+function side(g: CanvasRenderingContext2D): void {
+  title(
+    g,
+    "crowd-15 at 120 px in kits/mixed.txt: E, W, NE and NW; plate and mail with a bare head",
+  );
+  const w = (W - 20) / 15;
+  (["E", "W", "NE", "NW"] as const).forEach((facing, r) => {
+    const y = 225 + r * 205;
+    text(g, facing, 12, y - 120, 16);
+    CROWD_15.forEach((name, i) => {
+      const x = 10 + i * w;
+      cell(g, frameOf(lookOf(name), mixedGear(i), "stand", facing), x, y, w, 120);
+      if (r === 0) text(g, name, x + w / 2, 70, 12, "center");
+    });
+  });
+  const bare = [
+    ...FACINGS.map((facing) => [gearOf(6, 68, "blade", null), facing] as const),
+    ...FACINGS.slice(0, 7).map((facing) => [gearOf(6, 30, "blade", null), facing] as const),
+  ];
+  bare.forEach(([gr, facing], i) => {
+    cell(g, frameOf(JEN, gr, "stand", facing), 10 + i * w, 1045, w, 120);
+    text(
+      g,
+      `${gr.coat === 3 ? "plate" : "mail"} ${facing}`,
+      10 + i * w + w / 2,
+      1070,
+      12,
+      "center",
+    );
+  });
+}
+
+/**
  * Plate (hour 100) and mail (hour 10) in eight facings at 240 px, measured; the four coats
  * in eight facings at 40 px in colour and in black; the coats at 40 px blown up three times.
  */
@@ -749,6 +786,7 @@ const PAGES: Readonly<Record<string, Page>> = {
   mock,
   ranks,
   crowd,
+  side,
   turnaround,
   gear,
   "blows-blade": blows("blade"),
