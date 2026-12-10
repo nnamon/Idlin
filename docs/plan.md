@@ -273,16 +273,17 @@ landing planned for after the slice is 184 by 104 (#418), 1.1 times 176 by
 
 ### 2.5 What a viewer is sent
 
-Each tick's message is the whole snapshot, about 440 bytes an actor, with the
-tick's blows and knockbacks beside it. A blow is cut to what a frame draws of
+A viewer is sent the whole snapshot when it connects, 390 to 530 bytes an
+actor on a landing, and after each tick what changed since (`packages/sim/src/stream.ts`):
+the state's fields that changed, a row of key indices and values for each
+actor that changed, and the ids of those that left, with the tick's blows and
+knockbacks beside it. A blow is cut to what a frame draws of
 it: who struck, whom, how much, whether it crit and the type that did most of
 it. A knockback is who pushed whom, the tile it went from and the one it
 ended on, and whether a wall or a body stopped it short; what is left under a
-tile is on the actor. Arrows in flight are in the snapshot, each with its
-tile, its direction and the tiles it has left. At 600
-actors the snapshot is 264 KB a tick, and the server drops a viewer that
-falls 1 MiB behind. The fields one frame draws come to about 170 bytes an
-actor, or 100 KB a tick. The viewer restores a whole world from each message
-today, so the actors are cut to those fields when the viewer draws from them
-instead, with the deck (slice piece 2) or the fight in ink (piece 8), and
-that piece measures whether a local viewer keeps up.
+tile is on the actor. Arrows in flight are in the state, each with its
+tile, its direction and the tiles it has left. On the first landing at peace
+with crowd-150 (790 actors) the snapshot is 416 KB and a change about 14 KB;
+with crowd-15 (415 actors) 161 KB and 5 KB
+(`packages/server/scripts/messages.ts`). The server drops a viewer that
+falls 1 MiB behind.

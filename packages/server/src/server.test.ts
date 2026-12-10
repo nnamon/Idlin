@@ -25,7 +25,9 @@ import {
   deckMap,
   hashWorld,
   landed,
+  MessageReader,
   placeConstants,
+  RESYNC,
   readMessage,
   restore,
   SNAPSHOT_VERSION,
@@ -125,15 +127,21 @@ const reference = (tick: number, quiet = false): World => {
 
 const tickOf = (name: string): number => Number(name.slice(6, -5));
 
-/** A viewer: connects and keeps every world it is sent. */
+/** A viewer: connects and keeps every world it is sent, and whether each came as a full message. */
 const viewer = async (port: number, origin?: string) => {
   const socket = new WebSocket(`ws://127.0.0.1:${port}`, origin ? { origin } : {});
   const worlds: World[] = [];
+  const fulls: boolean[] = [];
+  const reader = new MessageReader(null, CONTENT.programs, CONTENT.kinds);
   const waiting: { tick: number; resolve: () => void }[] = [];
   socket.on("message", (data) => {
     // As the viewer reads it.
-    const { world } = readMessage(String(data), null, CONTENT.programs, CONTENT.kinds);
+    const text = String(data);
+    const message = reader.read(text);
+    if (message === null) throw new Error("a change that does not go on from the last world");
+    const { world } = message;
     worlds.push(world);
+    fulls.push(!Object.hasOwn(JSON.parse(text), "from"));
     for (const wait of waiting.filter((w) => world.tick >= w.tick)) wait.resolve();
   });
   await new Promise((resolve, reject) => {
@@ -143,6 +151,7 @@ const viewer = async (port: number, origin?: string) => {
   return {
     socket,
     worlds,
+    fulls,
     /** Resolves once a world at or past `tick` has arrived. */
     reach: (tick: number): Promise<void> =>
       (worlds.at(-1)?.tick ?? -1) >= tick
@@ -403,8 +412,38 @@ describe("world server", () => {
     for (const world of late.worlds) {
       expect(hashWorld(world)).toBe(hashWorld(early.worlds[world.tick] as World));
     }
+    // Each is sent one full message, on connect, and only changes after it.
+    expect(early.fulls.filter(Boolean)).toHaveLength(1);
+    expect(early.fulls[0]).toBe(true);
+    expect(late.fulls.filter(Boolean)).toHaveLength(1);
+    expect(late.fulls[0]).toBe(true);
     early.close();
     late.close();
+  });
+
+  it("sends a viewer that asks for one a full message with the next tick, and ignores anything else", async () => {
+    const server = await start(tempDir());
+    const steady = await viewer(server.port);
+    const asking = await viewer(server.port);
+    await Promise.all([steady.reach(0), asking.reach(0)]);
+    server.advance(30);
+    await asking.reach(30);
+    asking.socket.send("hello");
+    asking.socket.send(RESYNC);
+    // The server has read both by the time it answers a ping sent after them.
+    await new Promise((resolve) => {
+      asking.socket.once("pong", resolve);
+      asking.socket.ping();
+    });
+    server.advance(20);
+    await Promise.all([steady.reach(50), asking.reach(50)]);
+    expect(asking.fulls.map((full, i) => (full ? i : -1)).filter((i) => i >= 0)).toEqual([0, 31]);
+    expect(steady.fulls.filter(Boolean)).toHaveLength(1);
+    const truth = seenHash(server.world);
+    expect(hashWorld(asking.worlds.at(-1) as World)).toBe(truth);
+    expect(hashWorld(steady.worlds.at(-1) as World)).toBe(truth);
+    steady.close();
+    asking.close();
   });
 
   it("sends each tick's blows with its world, and none with the world sent on connect", async () => {

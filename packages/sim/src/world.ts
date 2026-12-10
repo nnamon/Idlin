@@ -3762,10 +3762,45 @@ export function viewerMessage(
   aidWalks: readonly number[] = [],
   boarded: readonly number[] = [],
 ): string {
-  const unsent = world.actors.map((a) => ({
-    ...unsentOrders(a.kind === ADVENTURER, a.flag !== FLAG_NONE, world.programs[a.program]),
-    ...(a.pack > 0 ? laidUnsent(a.kind) : {}),
-  }));
+  return JSON.stringify(
+    viewerData(world, { blows, knocks, falls, takes, calls, aidWalks, boarded }),
+  );
+}
+
+/** What a tick gave that a viewer message carries beside the world. */
+export interface Happened {
+  readonly blows: readonly Blow[];
+  readonly knocks: readonly Knock[];
+  readonly falls: readonly Fall[];
+  readonly takes: readonly Take[];
+  readonly calls: readonly number[];
+  readonly aidWalks: readonly number[];
+  readonly boarded: readonly number[];
+}
+
+/** The orders and laid fields a viewer is not sent for `a`, at the values `readMessage` puts back. */
+export const unsentOf = (a: Actor, programs: Programs): Partial<Actor> => ({
+  ...unsentOrders(a.kind === ADVENTURER, a.flag !== FLAG_NONE, programs[a.program]),
+  ...(a.pack > 0 ? laidUnsent(a.kind) : {}),
+});
+
+/** The tick's happenings as a viewer message lists them: the lists left out while empty. */
+export const happenedFields = (happened: Happened): Record<string, unknown> => {
+  const { blows, knocks, falls, takes, calls, aidWalks, boarded } = happened;
+  return {
+    blows,
+    knocks,
+    falls,
+    takes,
+    ...(calls.length === 0 ? {} : { calls }),
+    ...(aidWalks.length === 0 ? {} : { aidWalks }),
+    ...(boarded.length === 0 ? {} : { boarded }),
+  };
+};
+
+/** `viewerMessage` before it is written out. */
+export function viewerData(world: World, happened: Happened): Record<string, unknown> {
+  const unsent = world.actors.map((a) => unsentOf(a, world.programs));
   const seen = savedOf({
     ...world,
     actors: world.actors.map((a, i) => ({ ...a, ...unsent[i] })),
@@ -3776,7 +3811,8 @@ export function viewerMessage(
     if (Object.hasOwn(sent, "banked")) sent.banked = bankedOut(a.banked);
     return sent;
   });
-  return JSON.stringify({
+  const { blows, knocks, falls, takes, calls, aidWalks, boarded } = happenedFields(happened);
+  return {
     ...seen,
     state: { ...seen.state, actors },
     beat: beat(world),
@@ -3785,12 +3821,12 @@ export function viewerMessage(
     falls,
     takes,
     ...(world.raid ? { raidCrews: raidCrews(world) } : {}),
-    ...(calls.length === 0 ? {} : { calls }),
-    ...(aidWalks.length === 0 ? {} : { aidWalks }),
-    ...(boarded.length === 0 ? {} : { boarded }),
+    ...(calls === undefined ? {} : { calls }),
+    ...(aidWalks === undefined ? {} : { aidWalks }),
+    ...(boarded === undefined ? {} : { boarded }),
     ramp: rampView(world),
     tally: liftTally(world),
-  });
+  };
 }
 
 /** Ramp state and the break's cue, in simulation ticks. */
@@ -3817,18 +3853,20 @@ function rampView(world: World): RampView | undefined {
 
 /** The viewer message for a tick that gave `events`: `viewerMessage` with everything from them. */
 export const tickMessage = (world: World, events: readonly WorldEvent[]): string =>
-  viewerMessage(
-    world,
-    blowsOf(events),
-    knocksOf(events),
-    fallsOf(events),
-    takesOf(events),
-    events.flatMap((event) => (event.type === "call" ? [event.actor] : [])),
-    events.flatMap((event) =>
-      event.type === "decide" && event.action === "revive" ? [event.actor] : [],
-    ),
-    events.flatMap((event) => (event.type === "boarded" ? [event.actor] : [])),
-  );
+  JSON.stringify(viewerData(world, happenedOf(events)));
+
+/** What a viewer message carries from a tick's events. */
+export const happenedOf = (events: readonly WorldEvent[]): Happened => ({
+  blows: blowsOf(events),
+  knocks: knocksOf(events),
+  falls: fallsOf(events),
+  takes: takesOf(events),
+  calls: events.flatMap((event) => (event.type === "call" ? [event.actor] : [])),
+  aidWalks: events.flatMap((event) =>
+    event.type === "decide" && event.action === "revive" ? [event.actor] : [],
+  ),
+  boarded: events.flatMap((event) => (event.type === "boarded" ? [event.actor] : [])),
+});
 
 /**
  * The fields of a laid monster that never change from what `addMonster`
@@ -3920,9 +3958,26 @@ export function readMessage(
   programs: Programs = {},
   kinds: Kinds = {},
 ): Message {
-  const data = parseJson(text);
+  return readMessageData(parseJson(text), ground, programs, kinds);
+}
+
+/** `readMessage` of a message already parsed from JSON. */
+export function readMessageData(
+  data: unknown,
+  ground: TileMap | Atlas | null,
+  programs: Programs = {},
+  kinds: Kinds = {},
+): Message {
   const saved = withUnsent(savedFrom(data), programs);
-  const world = restoreSaved(saved, ground, programs, kinds, true);
+  return messageOf(restoreSaved(saved, ground, programs, kinds, true), data);
+}
+
+/**
+ * A viewer message's world with the tick's happenings read from `data`, those
+ * not as `viewerMessage` writes them left out, and what is worked out from
+ * the world (the raid's crews, the ramp and the tally) beside them.
+ */
+export function messageOf(world: World, data: unknown): Message {
   const { blows, knocks, falls, takes, calls, aidWalks, boarded } = data as Record<string, unknown>;
   const ramp = rampView(world);
   const tally = liftTally(world);
@@ -4012,7 +4067,7 @@ export interface Saved {
 /** Parses a snapshot and checks its version. Throws a SnapshotError if either fails. */
 export const parseSnapshot = (text: string): Saved => savedFrom(parseJson(text));
 
-function parseJson(text: string): unknown {
+export function parseJson(text: string): unknown {
   try {
     return JSON.parse(text);
   } catch {

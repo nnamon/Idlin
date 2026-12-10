@@ -1,5 +1,12 @@
 // Live mode: the viewer following the world server.
-import { type Kinds, type Message, type Programs, readMessage, TICKS_PER_SECOND } from "@idlin/sim";
+import {
+  type Kinds,
+  type Message,
+  MessageReader,
+  type Programs,
+  RESYNC,
+  TICKS_PER_SECOND,
+} from "@idlin/sim";
 
 /** The content the server's world was made with; a world made with other content is refused. */
 export interface LiveContent {
@@ -18,17 +25,21 @@ export interface LiveView {
 }
 
 /**
- * Live mode: draws the server's world. The server sends the whole world after
- * every tick; between two of them the picture moves on by the time since the
- * last, up to just short of the next tick. A lost connection is retried every
- * two seconds, and the last world stays on screen meanwhile. Until the first
- * world arrives the frame is drawn empty. While there is no connection the
- * page says it is waiting; an address the browser will not open is shown with
- * the reason and not retried.
+ * Live mode: draws the server's world. The server sends the whole world on
+ * connect and what changed after every tick (MessageReader puts the world
+ * together); between two ticks the picture moves on by the time since the
+ * last, up to just short of the next tick. A change that does not go on from
+ * the world this page has, or whose world does not match the hash it carries,
+ * is set aside and the page asks the server for the whole world again. A lost
+ * connection is retried every two seconds, and the last world stays on screen
+ * meanwhile. Until the first world arrives the frame is drawn empty. While
+ * there is no connection the page says it is waiting; an address the browser
+ * will not open is shown with the reason and not retried.
  */
 export function follow(view: LiveView, content: LiveContent, url: string): void {
   const { programs, kinds } = content;
   const tickMs = 1000 / TICKS_PER_SECOND;
+  const reader = new MessageReader(null, programs, kinds);
   let arrived = 0;
   const waiting = (note: string): void => {
     document.body.dataset.live = "waiting";
@@ -45,10 +56,13 @@ export function follow(view: LiveView, content: LiveContent, url: string): void 
       );
       return;
     }
+    // The server starts every connection with the whole world.
+    reader.reset();
+    let asked = false;
     socket.onmessage = (event) => {
-      let next: Message;
+      let next: Message | null;
       try {
-        next = readMessage(String(event.data), null, programs, kinds);
+        next = reader.read(String(event.data));
       } catch (error) {
         // Most likely the server runs other content than this page was built with.
         // The server may be updated, so this keeps trying.
@@ -57,6 +71,13 @@ export function follow(view: LiveView, content: LiveContent, url: string): void 
         socket.close();
         return;
       }
+      if (next === null) {
+        // Asked once; the changes that come before the whole world are set aside.
+        if (!asked) socket.send(RESYNC);
+        asked = true;
+        return;
+      }
+      asked = false;
       view.take(next);
       document.body.dataset.live = "connected";
       view.notice = "";

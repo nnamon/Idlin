@@ -3,6 +3,8 @@
 import {
   createCity,
   type Message,
+  MessageWriter,
+  RESYNC,
   snapshot,
   step,
   TERRAINS,
@@ -17,10 +19,14 @@ class FakeSocket {
   static made: FakeSocket[] = [];
   onmessage: ((event: { data: string }) => void) | null = null;
   onclose: (() => void) | null = null;
+  readonly sent: string[] = [];
   constructor(url: string) {
     // As the browser does for an address it cannot parse.
     if (url === "ws://[") throw new SyntaxError(`The URL '${url}' is invalid.`);
     FakeSocket.made.push(this);
+  }
+  send(text: string): void {
+    this.sent.push(text);
   }
   close(): void {
     this.onclose?.();
@@ -132,4 +138,39 @@ it("reads a city with monsters when given their kinds, and refuses it without th
   follow(blind, { programs }, "ws://server");
   (FakeSocket.made[1] as FakeSocket).onmessage?.({ data: snapshot(world) });
   expect(blind.notice).toBe("this page cannot read the world");
+});
+
+it("lays each change on the world it has, and asks once for the whole world when a change does not fit", () => {
+  const view = recorder();
+  const taken: number[] = [];
+  view.take = (message: Message) => {
+    taken.push(message.world.tick);
+  };
+  follow(view, { programs }, "ws://server");
+  const socket = FakeSocket.made[0] as FakeSocket;
+  const world = createCity(1, programs);
+  step(world, [{ type: "join", account: "7", name: "goofguy", role: "viewer" }]);
+  const writer = new MessageWriter();
+  socket.onmessage?.({ data: writer.full(world) });
+  socket.onmessage?.({ data: writer.next(world, step(world)) });
+  expect(taken).toEqual([1, 2]);
+  // A change it never got, then two that do not go on from its world.
+  writer.next(world, step(world));
+  socket.onmessage?.({ data: writer.next(world, step(world)) });
+  socket.onmessage?.({ data: writer.next(world, step(world)) });
+  expect(socket.sent).toEqual([RESYNC]);
+  expect(taken).toEqual([1, 2]);
+  expect(view.notice).toBe("");
+  // The server's answer, and the changes after it.
+  socket.onmessage?.({ data: writer.full(world, step(world)) });
+  socket.onmessage?.({ data: writer.next(world, step(world)) });
+  expect(taken).toEqual([1, 2, 6, 7]);
+  // A new connection starts from the whole world it is sent, whatever the old one had.
+  socket.close();
+  vi.advanceTimersByTime(2000);
+  const again = FakeSocket.made[1] as FakeSocket;
+  again.onmessage?.({ data: writer.next(world, step(world)) });
+  expect(again.sent).toEqual([RESYNC]);
+  again.onmessage?.({ data: writer.full(world) });
+  expect(taken).toEqual([1, 2, 6, 7, 8]);
 });

@@ -18,16 +18,14 @@ import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { Session } from "node:inspector/promises";
 import { Chat, parseCrowd } from "@idlin/chat";
 import {
-  blowsOf,
   compileBots,
   createCity,
   deckMap,
-  knocksOf,
+  MessageReader,
+  MessageWriter,
   placeConstants,
-  readMessage,
   step,
   TICKS_PER_SECOND,
-  viewerMessage,
 } from "@idlin/sim";
 import { Draw } from "../src/lookdev/draw.ts";
 import { makeScene } from "../src/lookdev/scenes.ts";
@@ -121,12 +119,16 @@ function liveViewer(tick: number): Timed {
   if (text === undefined) throw new Error(`no crowd file content/chat/${crowd}.txt`);
   const chat = new Chat({ crowd: parseCrowd(text), start: world.tick });
   const scene = new WorldScene();
+  const writer = new MessageWriter();
+  const reader = new MessageReader(null, programs);
   const once = (send: boolean): void => {
     const events = step(world, chat.take(world.tick));
-    if (send)
-      scene.take(
-        readMessage(viewerMessage(world, blowsOf(events), knocksOf(events)), null, programs),
-      );
+    if (!send) return;
+    const message = reader.read(
+      writer.tick < 0 ? writer.full(world, events) : writer.next(world, events),
+    );
+    if (message === null) throw new Error("a change that does not go on from the last world");
+    scene.take(message);
   };
   while (world.tick < tick) once(world.tick + 200 >= tick);
   let fraction = 0;

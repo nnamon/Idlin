@@ -281,6 +281,7 @@ export {
   STATUS_TICKS,
   type Status,
 } from "./status.ts";
+export { HASH_TICKS, MessageReader, MessageWriter, RESYNC } from "./stream.ts";
 export { SYSCALLS, type Syscall, syscall } from "./syscalls.ts";
 export {
   BotError,

@@ -15,6 +15,8 @@ import {
   landingFor,
   MARCH,
   MARCH_TICKS,
+  MessageReader,
+  MessageWriter,
   PACK_KINDS,
   postsOf,
   RAID,
@@ -391,14 +393,24 @@ function watchRamp(world: World, part: keyof typeof ramp): void {
 beforeAll(() => {
   const world = createCity(1, programs);
   const chat = new Chat({ crowd: parseCrowd(crowd), start: world.tick });
+  // The messages the server would send, read as the page reads them. Between the ticks the
+  // scene reads, a change covers every tick since the last one it was sent.
+  const writer = new MessageWriter();
+  const reader = new MessageReader(null, programs);
+  const read = (events: Parameters<MessageWriter["next"]>[1]) => {
+    const message = reader.read(
+      writer.tick < 0 ? writer.full(world, events) : writer.next(world, events),
+    );
+    if (message === null) throw new Error("a change that does not go on from the last world");
+    return message;
+  };
   for (const at of AT) {
     // The scene reads every tick in the lead-up and through each ramp crossing. Draw one
     // lead-up frame per tick in the gate and three in the long run.
     while (world.tick < at) {
       const events = stepWithoutRaid(world, chat.take(world.tick));
       const watched = rampWatch(world);
-      if (world.tick > at - 40 || watched)
-        scene.take(readMessage(tickMessage(world, events), null, programs));
+      if (world.tick > at - 40 || watched) scene.take(read(events));
       if (watched) watchRamp(world, watched);
       else lastFeet = null;
       if (world.tick >= 1489 && world.tick <= 1491) {
@@ -476,10 +488,10 @@ beforeAll(() => {
       oldFigures,
     });
   }
-  // In the long run this takes 42 to 51 s alone in the dev container: about 3 s stepping the
-  // world, 23 s writing and reading the 1,923 viewer messages it takes (160 kB each on the
-  // landing, with some 450 actors), and the rest drawing. On CI's runner, with the long run's
-  // other files beside it, the whole file took 194 s. The limit only catches a hang.
+  // This takes about 23 s alone in the dev container, and 30 s in the long run, which draws
+  // three frames a tick in each lead-up. The 1,923 viewer messages it reads are one full
+  // message and then the changes after it, a few kB each on the landing. The limit only catches
+  // a hang.
 }, 300_000);
 
 const at = (tick: (typeof AT)[number]): Seen => seen.get(tick) as Seen;

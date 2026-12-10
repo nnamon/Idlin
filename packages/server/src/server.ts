@@ -1,8 +1,8 @@
 // The world as a running process: steps it in real time, saves it on an
-// interval and on stop, and streams it to viewers over a WebSocket. Every
-// message a viewer receives is the sim's viewer message: the snapshot of the
-// world after a tick, with that tick's blows and knockbacks. The first comes
-// on connect, with neither, then one per tick. Chat reaches the world through the queue in
+// interval and on stop, and streams it to viewers over a WebSocket. A viewer
+// is sent the sim's viewer message on connect, the snapshot of the world, and
+// after each tick what changed since (MessageWriter in packages/sim), with
+// that tick's blows and knockbacks. Chat reaches the world through the queue in
 // packages/chat, and each tick's inputs go in the input log beside the newest
 // snapshot before the world is stepped with them.
 import { existsSync, mkdirSync, readdirSync } from "node:fs";
@@ -12,11 +12,11 @@ import { join } from "node:path";
 import { Chat, type ChatEvent, type Crowd } from "@idlin/chat";
 import {
   createCity,
+  MessageWriter,
   prepareLanding,
+  RESYNC,
   step,
   TICKS_PER_SECOND,
-  tickMessage,
-  viewerMessage,
   type World,
   type WorldEvent,
 } from "@idlin/sim";
@@ -30,9 +30,10 @@ export const TICK_MS = 1000 / TICKS_PER_SECOND;
 
 /**
  * A viewer this far behind on reading (in bytes queued) is dropped rather than
- * buffered for. A message is about 2 KB with six residents and about 108 KB
- * with 150 chatters joined, so this is nine or more messages, and MAX_VIEWERS of them
- * stay far inside the server's memory limit.
+ * buffered for. The full message a viewer starts from is about 160 KB on a
+ * landing with 15 chatters and about 420 KB with 150; the change after a tick
+ * is a few KB. So this is two full messages or hundreds of changes, and
+ * MAX_VIEWERS of them stay far inside the server's memory limit.
  */
 export const MAX_QUEUED_BYTES = 1024 * 1024;
 
@@ -97,6 +98,10 @@ export class WorldServer {
   /** Refused snapshots that could not be set aside; saves neither replace nor delete them. */
   private readonly stuck: ReadonlySet<string>;
   private readonly chat: Chat;
+  /** Writes the viewer messages, one for all viewers each tick. */
+  private readonly writer = new MessageWriter();
+  /** Viewers that asked for a full message, which they are sent with the next tick. */
+  private readonly behind = new Set<WebSocket>();
   /** The log of the newest snapshot saved or resumed; null if it could not be opened. */
   private inputLog: InputLog | null = null;
 
@@ -141,9 +146,16 @@ export class WorldServer {
         failed = true;
         socket.terminate();
       });
-      // Viewers only listen; anything they send is ignored. A viewer that
-      // joins mid-tick has no tick before this one to draw blows across.
-      socket.send(viewerMessage(this.world, []));
+      // A viewer that joins mid-tick has no tick before this one to draw
+      // blows across. The full message also starts the changes it is sent
+      // after each tick. The only thing a viewer may send is RESYNC, when a
+      // change does not go on from the world it has; it is sent a full message
+      // with the next tick. Anything else is ignored.
+      socket.send(this.writer.full(this.world));
+      socket.on("message", (data) => {
+        if (String(data) === RESYNC) this.behind.add(socket);
+      });
+      socket.on("close", () => this.behind.delete(socket));
     });
     sockets.on("error", (error) => options.log(`server socket: ${error.message}`));
   }
@@ -338,8 +350,13 @@ export class WorldServer {
   }
 
   private send(events: readonly WorldEvent[]): void {
-    if (this.sockets.clients.size === 0) return;
-    const text = tickMessage(this.world, events);
+    if (this.sockets.clients.size === 0) {
+      // Nobody reads the changes, so the next viewer starts from a full message.
+      this.writer.reset();
+      return;
+    }
+    const change = this.writer.tick < 0 ? null : this.writer.next(this.world, events);
+    let full: string | null = null;
     for (const socket of this.sockets.clients) {
       if (socket.readyState !== WebSocket.OPEN) continue;
       if (socket.bufferedAmount > MAX_QUEUED_BYTES) {
@@ -349,7 +366,10 @@ export class WorldServer {
         socket.terminate();
         continue;
       }
-      socket.send(text);
+      if (change === null || this.behind.delete(socket)) {
+        full ??= this.writer.full(this.world, events);
+        socket.send(full);
+      } else socket.send(change);
     }
   }
 }

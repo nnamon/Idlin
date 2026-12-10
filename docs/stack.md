@@ -37,11 +37,16 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   The world is the walking city (`createCity` in `packages/sim/src/world.ts`):
   a new one starts at its first cycle's 0:00 on its deck, with nobody aboard
   until chatters join. It resumes from the newest valid snapshot in `data/`, saves one every 600 ticks (a
-  minute of real time) and when the service stops, and sends the world to each viewer
-  after every tick, with that tick's blows and knockbacks and the beat the city
-  is in beside it (`viewerMessage` in `packages/sim/src/world.ts`). The state
+  minute of real time) and when the service stops. It sends each viewer the
+  world when it connects, with the beat the city is in beside it
+  (`viewerMessage` in `packages/sim/src/world.ts`), and after every tick what
+  changed since, with that tick's blows and knockbacks (`MessageWriter` in
+  `packages/sim/src/stream.ts`, one for all viewers). A viewer whose world a
+  change does not fit sends `resync` and is sent the whole world with the
+  next tick; the server ignores anything else a viewer sends. Every 100 ticks
+  a change carries the world's hash, which the viewer checks. The state
   holds the cycle, from which the viewer works out the deck or the landing the
-  city stands on. The message leaves out what no viewer draws: each
+  city stands on. The messages leave out what no viewer draws: each
   citizen's chat account and tokens, and every monster's orders. A snapshot taken with other programs or
   monsters than the server now has, or on a landing the generator now makes
   differently, is adopted: the world goes on with the new content,
@@ -117,9 +122,10 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   sim, then the site map, the ground's plan, its bakes and their textures, and
   the frames and drawings the landing draws first), so the landed tick finds
   them made; the server makes the sim's part the same way. The sim's generated
-  landing is turned into the renderer's map by `sitemap.ts`, and each tick's viewer
-  message is read by `message.ts`; a city of its own encodes and reads the
-  same message the server sends. `?renderer=canvas` draws with Canvas 2D.
+  landing is turned into the renderer's map by `sitemap.ts`. `MessageReader`
+  (`packages/sim/src/stream.ts`) puts each tick's world together from the
+  server's messages and `message.ts` reads it; a city of its own writes and
+  reads the same messages the server sends. `?renderer=canvas` draws with Canvas 2D.
   Until the server sends a world, and while it cannot be reached, the page says
   "waiting for the world" over the frame.
   Ports bind to 127.0.0.1 only.

@@ -5,14 +5,13 @@ import {
   createCity,
   deckMap,
   type Message,
+  MessageReader,
+  MessageWriter,
   parseKits,
   placeConstants,
-  readMessage,
   startDressed,
   step,
   TICKS_PER_SECOND,
-  tickMessage,
-  viewerMessage,
 } from "@idlin/sim";
 import { countCitizens } from "./capture-state.ts";
 import { FACE, LiveLanding, type LiveStats, NAME_SIZE } from "./landing/live.ts";
@@ -280,10 +279,20 @@ async function main(): Promise<void> {
     if (crowd === null) throw new Error("a kit dresses a crowd, so it needs ?chat=");
     startDressed(world, crowdJoins(crowd), parseKits(kitText));
   }
+  // What the server would send, read as the page reads it: the whole world first, then what
+  // changed after each tick.
+  const writer = new MessageWriter();
+  const reader = new MessageReader(null, programs);
+  const send = (text: string): void => {
+    const message = reader.read(text);
+    if (message === null) throw new Error("the city's own messages fell out of step");
+    take(message);
+  };
   /** One tick of the city, and the viewer message the server would send for it. */
-  const tick = (send = true): void => {
+  const tick = (sent = true): void => {
     const events = step(world, chat?.take(world.tick) ?? []);
-    if (send) take(readMessage(tickMessage(world, events), null, programs));
+    if (!sent) return;
+    send(writer.tick < 0 ? writer.full(world, events) : writer.next(world, events));
   };
   // `?tick=1800` runs the city on to that tick before the first frame. The scene is handed the
   // last few seconds of it, which is as far back as anything it draws remembers.
@@ -297,7 +306,7 @@ async function main(): Promise<void> {
     if (world.tick > drawn && world.tick < skip && params.has("capture"))
       for (const fraction of [0, 1 / 3, 2 / 3]) draw(fraction);
   }
-  if (lastTick < 0) take(readMessage(viewerMessage(world, []), null, programs));
+  if (lastTick < 0) send(writer.full(world));
 
   if (params.has("capture")) {
     let fraction = 0;
