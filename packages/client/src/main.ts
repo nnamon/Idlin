@@ -217,11 +217,8 @@ async function main(): Promise<void> {
     scene.take(message);
     live.take(message);
   };
-  /** Whether the frame at `t` is the landing's, drawn by the C renderer. */
-  const onLanding = (t: number): boolean => {
-    const shot = scene.shotAt(t);
-    return (shot === "reveal" || shot === "landing") && live.ready;
-  };
+  /** Whether the frame at `t` is drawn by the landing renderer: transit and the landing both. */
+  const onLanding = (t: number): boolean => scene.shotAt(t) !== "none" && live.ready;
   /** Draws the scene `fraction` of a tick after the last world it took. */
   const draw = (fraction: number): void => {
     const world = scene.feed.latest;

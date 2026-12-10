@@ -999,11 +999,11 @@ drawn as theirs. The brief on #445 has the drawing in full.
 - **It is low and narrow.** A bed is under a tile off the ground and
   under four tiles wide, and its wheels stand close against it. So it
   runs about two tiles outside the city's near feet, and that is what
-  lets the widened frame stay at 50 px a tile.
-- **Grey and black.** Plate and hide take iron and soot (`#5b5048`) at
-  40% or under, patched, with seams at form weight. A bed's top and a
-  tower's open face, where the crew stand, take it at 25% or under. A near
-  side is spot black for its whole depth, with a paper line along the rim.
+  lets the widened frame stay close to the transit frame's scale.
+- **The monsters' hides.** Plate takes the brutes' oxblood and hide the
+  hounds' slate (`HIDES` in `landing/palette.ts`), in flat fills of three
+  tones lit from the west, patched, with seams at form weight. A near side
+  takes the darkest step for its whole depth. Its shadow falls east.
   Bone, horn and rope are the canvas colour (`#e7dcc0`). It has no timber,
   brass, oxide or flame of its own. The colour on it is the red round its
   crew, a captain's sail (An
@@ -1302,13 +1302,12 @@ Section 12 has the walk in ticks: the legs, the footfall and the land.
   it drops on the tick after one and comes back over the next three. It
   does not dip toward a leg in the air.
 - A planted foot stays on its ground and moves with the land. Feet do not
-  slide. Walking, the belly rides 0.9 tile off the ground, 0.4 higher than
+  slide. Walking, the belly rides 1.9 tiles off the ground, 0.4 higher than
   parked.
 - Hung things (lamps, washing, hammocks and pennants) swing on the three
   ticks after a footfall and hang still on every other tick.
-- A footfall sends a ring of ink strokes and two or three puffs of dust
-  outward from the foot that struck the ground (section 12). The camera
-  stays steady.
+- A footfall lays three low puffs of dust on the land ahead of the foot
+  that struck the ground (section 12). The camera stays steady.
 - Parking, the hull settles between its knees over about two seconds.
   Parked, the city moves by itself only its smoke, three drawings changed
   every 5 ticks, and its pennant, two drawings changed every 7. Nothing on
@@ -1501,7 +1500,9 @@ the next replaces it whole. Times below are stream time. A tick is 100 ms.
   tick. The camera moves on every frame: the move between deck and
   landing, the frame widening for what runs alongside and the frame
   closing with the horde (section 12), and a boss's blow
-  (Calm, below). Nothing else does. At 60 frames a second each drawing is
+  (Calm, below). In transit the city's walk does too: its legs, the
+  hull's ride, the land under it and what runs alongside, eased between
+  ticks (section 12). Nothing else does. At 60 frames a second each drawing is
   held for 6 frames, and on a 30 frame stream for 3.
 - Every drawing is a state the simulation was in. A body's place is where
   the simulation has it on that tick, with nothing between two ticks. A
@@ -1551,7 +1552,7 @@ the next replaces it whole. Times below are stream time. A tick is 100 ms.
 The viewer's tests for these:
 
 - With the camera still, 5 frames in every 6 are the same pixels as the
-  frame before.
+  frame before, except in transit, where the walk moves on every frame.
 - A figure whose pose, facing and place did not change is the same pixels
   across a tick.
 - A citizen with nothing to do is the same pixels for 3 seconds at a time.
@@ -2154,57 +2155,54 @@ The change between transit and landing is one camera move, composed at both
 ends. It is the shot that sells the game, and it happens two or three times
 an hour.
 
-- **In transit** the frame is the deck. The hull's length is four fifths of
-  the picture's width: 115 px a tile for the first city and 100 for the
-  second, whose hulls are then 1,495 and 1,500 px long. The deck's floor and the walls
-  of its rooms take a little over half the picture's height. The middle of
-  the deck sits just below the picture's middle, so the lantern is inside
-  the rule and clear of the slips, and the hull's near side shows whole
-  under the rim. Every citizen aboard is in frame, at near or mid size.
-  Tags aboard follow section 11's rules for citizens out: every one is
-  named with 40 aboard or fewer, and at most 24 at once with more.
-- **The legs are not framed in transit.** No leg is moved or shortened to
-  fit, and the frame is not widened to hold a foot. What falls inside the
-  picture is drawn in full: the near knees along the rim, with their shins
-  running out under the bottom rule; the far legs rising behind the far
-  walls to knees along the top; and any far foot that comes down in the
-  strip of land above the far walls. A slip lies over whatever leg is
-  under it.
-- **The land** is drawn in plan and moves the opposite way to the walk. It
-  moves on the tick, by as far as the city walked in that tick: 0.044 of a
-  tile, which is 4.4 px at 100 px a tile. Between ticks it is the same
-  pixels. In transit the frame is held on the deck and no camera move is
-  under way, so the land takes the tick like every other drawing that
-  changes place. It shows in four places: above the far walls, beyond the
-  stern, beyond the prow, and in the hull's shadow under the keel.
-- **The legs walk on the tick.** A leg's cycle is 56 ticks, 39 planted and
-  17 in the air. The eight legs follow one another 7 ticks apart, so a foot
-  comes down every 0.7 seconds and no two on the same tick. A planted foot
-  plate is on its mark and moves with the land, on the same tick and by
-  the same distance, so it never slides on its ground. In the air the plate
-  rises from its mark over 3 ticks, is carried forward for 11, is held over
-  its new mark for 2, and is down on the next. The carry's drawings are
-  close together at its two ends and far apart in the middle, where the
-  plate moves about a fifth of a tile a tick. While it is held the plate
-  moves with the land, so it stays over its mark and its shadow lies on the
-  mark. The knee and the hip are placed from the foot on each tick. A leg
-  whose foot is out of frame walks the same.
-- **The footfall.** On the tick a foot plate is down, a ring of ink strokes
-  is laid whole round it, outside its edge: 8 to 12 strokes in contour
-  weight, each at least a fifth as long as the plate is wide, with two or
-  three puffs of dust ahead of the plate. The ring and the dust lie on the
-  land and move with it. On the next tick the hull is 0.06 of a tile lower
-  as seen on the screen (6 px at 100 px a tile), with everything on the
-  deck and every tag aboard; half the ring's strokes are left, and the
-  puffs are drawn once more, further out and no larger. On the tick after
-  that the hull is 2 px low, the ring is a few dots and the puffs are gone.
-  On the third the hull is 2 px high. On the fourth it is back on its line
-  and nothing of the footfall is left. The ring does not widen and no part
-  of it fades. Every footfall moves the hull the same, whether the foot is
-  in frame or not. Hung things (the lantern's pennant, bunting, lamps,
-  washing and hammocks) swing on the three ticks after a footfall, away
-  from the foot that landed and back, by at least 4 px at the free end, and
-  hang still on every other tick. The camera does not move for a footfall.
+- **In transit** the frame is the walking machine whole, drawn by the
+  landing's renderer in the landing's palette, light and lettering. Every
+  foot pad at both ends of its stride, with a tile of ground beyond it, the
+  tower's flag and the stacks' tops are inside the rule and clear of the
+  corner slips, and the middle of the deck sits 24 px below the middle of
+  the picture (`transitAim` in `landing/transit.ts`). That is 45.5 px a
+  tile for the first city, whose hull is then about 1,180 px long, and
+  41.4 for the second. Smoke may leave the frame. Citizens aboard are drawn
+  at section 5's transit size for the camera: 76 px at 45 px a tile, and
+  0.85 of a tile between 40 and 76 px with over 40 aboard. Tags aboard
+  follow section 11's rules for citizens out: every one is named with 40
+  aboard or fewer, and at most 24 at once with more.
+- **The land** is drawn in plan in the landing's ground palette and terrain
+  (sections 3 and 8): meadow, deep grass, sand paths, water with its shore,
+  rock and woods, with trees and rocks standing on it. It is laid out from
+  the landing ahead's seed by where it is on the land, and baked in columns
+  16 tiles wide as each comes into frame, so two columns always meet. The
+  rows the feet stand in are kept open, so no pad comes down in water, a
+  wood or on rock. It moves west under the city 0.044 of a tile a tick. The
+  hull's shadow and each leg's shadow fall east on it.
+- **The legs walk.** A leg's cycle is 56 ticks, 39 planted and 17 in the
+  air. The eight legs follow one another 7 ticks apart, so a foot comes
+  down every 0.7 seconds and no two on the same tick. A planted foot plate
+  is on its mark and moves with the land by the same distance, so it never
+  slides on its ground. In the air the plate rises from its mark over 3
+  ticks, is carried forward for 11, is held over its new mark for 2, and is
+  down on the next. The carry is slow at its two ends and fast in the
+  middle, where the plate moves about a fifth of a tile a tick. While it is
+  held the plate moves with the land, so it stays over its mark. The knee
+  is placed from the hip and the foot, keeping the thigh's and the shin's
+  lengths. The far legs are drawn before the hull, a tone darker, and the
+  near legs after it.
+- **The walk is drawn on every frame.** The gait, the land and the hull's
+  ride are a function of the tick and how far through it the frame is
+  (`landing/walk.ts`). On each tick they are where this section puts them,
+  and between ticks they ease. The tick is counted from the next plant, so
+  the last step of every leg comes down on the plant's tick.
+- **The footfall.** On the tick a foot plate is down, the plant's three low
+  puffs of dust are laid on the land ahead of it, move with the land, and
+  run their three drawings, three ticks each. On the next tick the hull is
+  0.06 of a tile lower as seen on the screen (about 3 px at 45 px a tile),
+  with everything on the deck and every tag aboard. On the tick after that
+  it is 0.02 of a tile low, on the third 0.02 high, and on the fourth it is
+  back on its line. Every footfall moves the hull the same. Hung things
+  (the lantern's pennant, bunting, lamps, washing and hammocks) are to
+  swing on the three ticks after a footfall, away from the foot that landed
+  and back, by at least 4 px at the free end, and hang still on every other
+  tick; they don't swing yet. The camera does not move for a footfall.
 - These three give the second city's eight legs. The first city walks on
   six (section 7, Growth), on a cycle of 54 ticks, 37 planted and 17 in the
   air. Its legs follow one another 9 ticks apart, so a foot comes down
@@ -2215,10 +2213,9 @@ an hour.
   the hull from it are half a cycle apart, two legs next to each other on
   one side are never in the air together, and four feet or more are on the
   ground on every tick. The land moves the same 0.044 of a tile a tick,
-  which is 5.1 px at 115 px a tile.
-- With the frame held on the deck, section 9's test holds in transit as it
-  does on a landing: 5 frames in every 6 are the same pixels as the frame
-  before.
+  which is 2 px at 45 px a tile.
+- Section 9's test that 5 frames in every 6 are the same pixels does not
+  hold in transit, where the walk moves on every frame.
 - **When something runs alongside** (a raider rig, and later another
   city) the frame widens to hold the fight between the two machines, and
   no further. It holds the city on its legs, the other machine whole, and
@@ -2226,13 +2223,13 @@ an hour.
   city's near side, lower on the plate, so none of it is behind the hull,
   and it runs as close outside the row of the city's near feet as it can.
   The frame opens downward to take it in: the lantern stays within 40 px
-  of where it was, the hull keeps to the upper half of the picture, and
-  the other machine stands on ground just inside the bottom rule, clear
-  of the two lower slips. Every foot of the city is inside the rule and
-  clear of the slips. For the second city and a raider rig (section 6) that
-  is 50 px a tile, where the hull is 750 px long, two fifths of the
-  picture's width, and a citizen is 79 px, or 43 px with over 40 aboard
-  (section 5). The two machines and the lines between them fill the
+  of where it was (the lantern holds still as the scale changes round
+  it), and the other machine stands on ground just inside the bottom
+  rule, clear of the two lower slips. Every foot of the city is inside the
+  rule and clear of the slips. With the rig's far wheels two tiles outside
+  the near pads, that takes the first city from 45.5 px a tile to 39.7 and
+  the second from 41.4 to 37.8 (`raidAim` in `landing/transit.ts`). The
+  two machines and the lines between them fill the
   middle of the picture from the lantern to the bottom rule, and every
   ninth of the picture has part of one of them in it. The widening takes
   6 to 8 seconds from the sighting, eased at both ends, and what is

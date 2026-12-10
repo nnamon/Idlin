@@ -1,8 +1,13 @@
 // The live landing in direction C (#753): everything on the landing frame
 // from legs-plant to the siege, drawn from the world server's message each
 // tick through the batcher in batch.ts, on a canvas of its own over the old
-// one. The old renderer keeps transit until #754, and the switch at legs-plant
-// and back at lift-off is a cut until #755.
+// one. Transit is drawn here too (#754): the sim's transit ground is the deck
+// at world (0, 0), so the city stands on a transit stand with its hull there,
+// and everyone aboard is placed, posed and named by the same code as on a
+// landing. In transit the land moves under the city (transit-land.ts), the
+// legs walk on every frame (walk.ts) and the camera holds the whole machine
+// (transit.ts). The switch at legs-plant and back at lift-off is a cut until
+// #755.
 //
 // The country past the map's edge and the ground are the landing set's, each
 // baked once a landing and drawn as one quad at the camera's scale, with trees
@@ -23,8 +28,12 @@
 import {
   type Actor,
   ADVENTURER,
+  type Biome,
+  BOARDING,
   CITIES,
   type CitySize,
+  CUT_TICKS,
+  type Cycle,
   DIRECTIONS,
   type Edge,
   frontOf,
@@ -37,10 +46,16 @@ import {
   landingFor,
   type Message,
   nextLanding,
+  nextStart,
   onLine,
   prepareLanding,
+  RAID,
+  RAID_CAPTAIN_START,
+  RAID_CAPTAIN_TICKS,
+  RAID_OVER,
   RAMP_WIDTH,
   type Rank,
+  raidCrossings,
   rampDown,
   SIGHTING,
   siegeAt,
@@ -74,7 +89,7 @@ import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import { type Body as HordeBody, heldAt, horde, hordeLanes } from "./black.ts";
-import { between, type Cam, type Keep, step, viewOf } from "./camera.ts";
+import { type Aim, between, type Cam, type Keep, step, viewOf } from "./camera.ts";
 import {
   BELLY_Z,
   type CityPart,
@@ -90,12 +105,18 @@ import {
   dustStage,
   PAD as FOOT_PAD,
   HOUSES_TOP,
+  hullShadow,
+  type Leg,
+  legOps,
+  legShadow,
   legsOf,
   OPEN_ROW,
+  padDust,
   rampAt,
+  walkingLeg,
 } from "./city.ts";
 import { heapOf, jitterOf, type Placed, spreadDeck } from "./crowds.ts";
-import { bakeDrawing, type Drawing, ellipse, paintOps } from "./draw.ts";
+import { bakeDrawing, boxOf, context2d, type Drawing, ellipse, paintOps } from "./draw.ts";
 import { MARKED, type Marked, markerDrawing } from "./drops.ts";
 import { Footholds } from "./footholds.ts";
 import { BAKE_MS, Frames, type Frames as FramesT, type Sprite } from "./frames.ts";
@@ -115,6 +136,7 @@ import {
   type Standing,
   TERRAIN_DRAWN,
   tileHash,
+  WASHES,
 } from "./ground.ts";
 import { placeNumber } from "./numbers.ts";
 import { castOf, castQuad, DUSK, duskBy, dusked, SHADOW, SHADOW_ALPHA } from "./palette.ts";
@@ -157,6 +179,17 @@ import {
   nearestGrid,
 } from "./poses.ts";
 import { DEPTH, SHEAR, toScreen, toTile, type View } from "./project.ts";
+import {
+  BONE,
+  knotAt,
+  RIG_WIDE,
+  type RigPlan,
+  rigDrawing,
+  rigPlan,
+  rigShadow,
+  towerHead,
+  wheelsOf,
+} from "./rig.ts";
 import { standKey } from "./scene.ts";
 import {
   covered,
@@ -168,6 +201,18 @@ import {
   roomOf,
   standOff,
 } from "./standoff.ts";
+import {
+  CLOSE_SECONDS,
+  OPEN_SECONDS,
+  openAim,
+  openBy,
+  RIG_SOUTH,
+  smooth,
+  TICK as TICK_S,
+  transitPx,
+} from "./transit.ts";
+import { TransitLand } from "./transit-land.ts";
+import { footAt, footfall, landAt, rideAt } from "./walk.ts";
 
 export const W = 1920;
 export const H = 1080;
@@ -272,6 +317,11 @@ export const HORDE_DRAWINGS = 400;
 const SHADOW_RGBA: Rgb = rgba(SHADOW, SHADOW_ALPHA);
 const INK_RGBA: Rgb = rgba(INK);
 const ROPE_RGBA: Rgb = rgba("#5e4a37");
+const BONE_RGBA: Rgb = rgba(BONE[1]);
+/** A raider's line, in pixels across at every camera (art.md, section 6). */
+const ROPE_W = 9;
+/** How far astern the rig is when it starts to come up, and how far it drops back, in tiles. */
+const RIG_RUN = 52;
 
 /** What is remembered of an actor from tick to tick, by its id. */
 interface Memory {
@@ -480,6 +530,8 @@ interface CityPiece {
 interface CityBake {
   readonly tile: number;
   readonly side: Edge | null;
+  /** Parked, with its legs and cracked ground; walking, the legs are drawn on every frame. */
+  readonly parked: boolean;
   readonly parts: readonly CityPiece[];
   readonly sky: readonly CityPiece[];
   /** Each of the dust's three drawings: the far feet's and the near feet's. */
@@ -487,6 +539,25 @@ interface CityBake {
   /** The shadow it casts, as convex shapes in tiles from the hull's north-west corner. */
   readonly shadow: readonly number[][];
 }
+
+/** The city walking between landings: what the transit frame is drawn from. */
+interface Transit {
+  readonly size: CitySize;
+  /** The tick the legs plant next, which the gait is counted from (walk.ts). */
+  readonly plant: number;
+  readonly land: TransitLand;
+  /** Each leg's bitmap, painted on every frame, by its index in `legsOf`. */
+  readonly legs: HTMLCanvasElement[];
+  /** Footfalls still raising dust: the leg, the tick it came down, and where on the land. */
+  dust: { leg: number; at: number; x: number; y: number }[];
+  /** How many citizens are aboard, which sets their height (transit.ts, `transitPx`). */
+  aboard: number;
+  /** The raiders' rig while a raid is on, laid out for its lines, and how far east its track runs. */
+  rig: { plan: RigPlan; start: number; track: number } | null;
+}
+
+/** Ticks a footfall's dust lasts: its three drawings, three ticks each. */
+const FOOT_DUST = 9;
 
 export class LiveLanding {
   canvas: HTMLCanvasElement;
@@ -497,6 +568,12 @@ export class LiveLanding {
   /** Names, numbers and corners; off for the captures without lettering. */
   lettering: boolean;
   private stand: Stand | null = null;
+  /** The city walking, while the stand is the transit one; null on a landing. */
+  private transit: Transit | null = null;
+  /** The rig's body as last baked, whose texture is let go when it is baked again. */
+  private rigCanvas: HTMLCanvasElement | null = null;
+  /** A citizen's height in the frame: PX on a landing, from the camera in transit. */
+  private px = PX;
   /** The next landing, while `prepare` makes it and once it is made. */
   private ahead: Ahead | null = null;
   private world: World | null = null;
@@ -682,13 +759,17 @@ export class LiveLanding {
   private takeTick(message: Message): void {
     const world = message.world;
     const cycle = world.cycle;
-    if (!cycle || !landed(cycle, world.tick)) {
+    if (!cycle) {
       this.world = null;
-      this.prepare(world);
       return;
     }
-    const key = landingKey(cycle.city, cycle.start, cycle.landing);
-    if (!this.stand || this.stand.key !== key) this.load(key, cycle.city, cycle.landing, world);
+    if (!landed(cycle, world.tick)) {
+      this.prepare(world);
+      this.walk(world, cycle);
+    } else {
+      const key = landingKey(cycle.city, cycle.start, cycle.landing);
+      if (!this.stand || this.stand.key !== key) this.load(key, cycle.city, cycle.landing, world);
+    }
     const stand = this.stand as Stand;
     // The frames whose anchors the step-in reads are baked on the same budget as a drawn frame's.
     this.frames.deadline = performance.now() + BAKE_MS;
@@ -716,7 +797,7 @@ export class LiveLanding {
     // Kills: monsters in the last message that aren't in this one, but for those the black took.
     if (prev) {
       const ct = tick - cycle.start;
-      const front = ct >= SIGHTING ? frontOf(stand.landing) : null;
+      const front = ct >= SIGHTING && !this.transit ? frontOf(stand.landing) : null;
       // The last message's leaders: a leader killed with the rest of its pack is gone from this
       // one's packs.
       const leaders = new Set((prev.plate?.packs ?? []).map((pk) => pk.leader));
@@ -787,9 +868,9 @@ export class LiveLanding {
         text: String(b.value),
         crit: b.crit,
         lift: citizen
-          ? PX + 4
+          ? this.px + 4
           : (standingHeight(familyOf((kindOf(prev ?? world, target).rank ?? "fodder") as Rank)) *
-              PX) /
+              this.px) /
               250 +
             4,
         fromX: striker?.lastX ?? x,
@@ -893,7 +974,8 @@ export class LiveLanding {
       m.lastY = p[1];
       m.lastZ = p[2];
     }
-    this.aimCamera(world, at);
+    if (this.transit) this.holdCamera(world);
+    else this.aimCamera(world, at);
     // Citizens standing aboard spread over the deck, and fodder standing still heaped.
     this.layCrowds(world);
     // The anchors: step-ins toward the site, the body or the drop, and for citizens in a fight
@@ -1214,7 +1296,7 @@ export class LiveLanding {
       const p = at.get(a.id);
       if (!p) continue;
       const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
-      heads.push(headOf(sx, sy));
+      heads.push(this.headBox(sx, sy));
     }
     // Nor over a blow: the striker's figure and its target's body.
     heads.push(...this.blowBoxes);
@@ -1497,7 +1579,7 @@ export class LiveLanding {
       );
       if (dead) {
         const [sx, sy] = toScreen(v, dead.x, dead.y, 0);
-        return [sx, sy - (standingHeight(dead.family) * PX) / 250 / 2];
+        return [sx, sy - (standingHeight(dead.family) * this.px) / 250 / 2];
       }
       const t = world.actors.find((b) => b.id === id);
       const p = at.get(id);
@@ -1505,8 +1587,10 @@ export class LiveLanding {
       const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
       const tall =
         t.kind === ADVENTURER
-          ? PX * 0.55
-          : (standingHeight(familyOf((kindOf(world, t).rank ?? "fodder") as Rank)) * PX) / 250 / 2;
+          ? this.px * 0.55
+          : (standingHeight(familyOf((kindOf(world, t).rank ?? "fodder") as Rank)) * this.px) /
+            250 /
+            2;
       return [sx, sy - tall];
     };
     this.aimOf(a, world, m);
@@ -1521,7 +1605,7 @@ export class LiveLanding {
       (a.windup > 0 || a.recover > 0 || this.strikes.has(a.id))
     ) {
       goal = struckPoint(target);
-      const s = citizen ? this.frames.citizen(this.dressOf(a), m.blow, m.facing, PX, 3) : null;
+      const s = citizen ? this.frames.citizen(this.dressOf(a), m.blow, m.facing, this.px, 3) : null;
       anchor = s?.tip ? [s.tip[0] - s.ax, s.tip[1] - s.ay] : null;
       if (!citizen) {
         const fam = familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
@@ -1557,7 +1641,13 @@ export class LiveLanding {
         const [bx, by] = toScreen(v, body[0], body[1], body[2]);
         goal = [bx, by - 4];
       }
-      const s = this.frames.citizen(this.dressOf(a), m.pose as Pose, m.facing, PX, this.loadFor(a));
+      const s = this.frames.citizen(
+        this.dressOf(a),
+        m.pose as Pose,
+        m.facing,
+        this.px,
+        this.loadFor(a),
+      );
       anchor = s?.hand ? [s.hand[0] - s.ax, s.hand[1] - s.ay] : null;
     } else if (citizen && m.row === "take") {
       const drop = world.drops.find((d) => d.id === this.took.get(a.id));
@@ -1569,7 +1659,13 @@ export class LiveLanding {
         );
         goal = [dx, dy];
       }
-      const s = this.frames.citizen(this.dressOf(a), m.pose as Pose, m.facing, PX, this.loadFor(a));
+      const s = this.frames.citizen(
+        this.dressOf(a),
+        m.pose as Pose,
+        m.facing,
+        this.px,
+        this.loadFor(a),
+      );
       anchor = s?.hand ? [s.hand[0] - s.ax, s.hand[1] - s.ay] : null;
     }
     if (!goal || !anchor) {
@@ -1822,13 +1918,16 @@ export class LiveLanding {
 
   private biteCache = new Map<string, [number, number]>();
   private biteOf(family: Family, facing: MFacing): [number, number] | null {
-    const key = `${family}/${facing}`;
+    const key = `${family}/${facing}@${this.px}`;
     const hit = this.biteCache.get(key);
     if (hit) return hit;
-    const s = this.frames.monster(family, "contact", facing, PX);
+    const s = this.frames.monster(family, "contact", facing, this.px);
     void s;
-    // The bite anchor comes from the monster sheet's frame, in pixels from the ground anchor.
-    const f = monsterBite(family, facing);
+    // The bite anchor comes from the monster sheet's frame, in pixels from the ground anchor, at
+    // PX; a transit figure is larger by as much as the frame's figure height.
+    const b = monsterBite(family, facing);
+    const k = this.px / PX;
+    const f: [number, number] | null = b ? [b[0] * k, b[1] * k] : null;
     if (f) this.biteCache.set(key, f);
     return f;
   }
@@ -1840,6 +1939,432 @@ export class LiveLanding {
   private loadFor(a: Actor): Load {
     const l = loadOf(slotsOf(a.haul));
     return l === 0 ? 3 : l;
+  }
+
+  // -------------------------------------------------------------------------
+  // Transit
+
+  /**
+   * The city walking, on a tick in transit: the transit stand, with the hull at (0, 0) where the
+   * sim has the deck, and the land under it. Coming off a landing, what was remembered of it
+   * goes, as `load` does going onto one.
+   */
+  private walk(world: World, cycle: Cycle): void {
+    const size = cycle.city;
+    const plant =
+      (world.tick < cycle.start + LEGS_PLANT ? cycle.start : nextStart(cycle)) + LEGS_PLANT;
+    const key = `transit:${size}`;
+    const input = nextLanding(world) ?? cycle.landing;
+    if (this.stand?.key !== key) {
+      // The landing left behind isn't drawn again, unless `prepare` has made it the next one.
+      const was = this.stand;
+      if (was && was !== this.ahead?.stand) {
+        this.painter.forget(was.ground);
+        this.painter.forget(was.country);
+      }
+      this.leaveTransit();
+      this.stand = transitStand(size, input.biome);
+      this.mem.clear();
+      this.prevDrawn.clear();
+      this.bodies = [];
+      this.numbers = [];
+      this.plates.clear();
+      this.camFrom = null;
+      this.camTo = null;
+      this.city = null;
+      this.black = null;
+      this.deck = null;
+      this.deckUp = false;
+    }
+    if (!this.transit || this.transit.size !== size || this.transit.plant !== plant) {
+      this.leaveTransit();
+      const tile = openAim(size, RIG_SOUTH, 0, W, H).tile;
+      this.transit = {
+        size,
+        plant,
+        land: new TransitLand(input.seed, input.biome, tile),
+        legs: legsOf(size).map(() => document.createElement("canvas")),
+        dust: [],
+        aboard: 0,
+        rig: null,
+      };
+    }
+    const t = this.transit;
+    t.aboard = world.actors.filter((a) => a.kind === ADVENTURER).length;
+    // A citizen's height from the camera, in steps of 4 px, so the frame opening for a raid
+    // changes it on a few ticks and not on every one.
+    const tile = this.transitAim(world.tick).tile;
+    this.px = 4 * Math.round(transitPx(tile, t.aboard) / 4);
+    // The footfall on this tick lays its dust on the land, where the pad came down.
+    const wt = world.tick - t.plant;
+    const leg = footfall(size, wt);
+    if (leg >= 0) {
+      const l = legsOf(size)[leg] as Leg;
+      const f = footAt(size, leg, wt);
+      t.dust.push({ leg, at: world.tick, x: l.foot[0] + f.dx + landAt(wt), y: l.foot[1] });
+    }
+    t.dust = t.dust.filter((d) => world.tick - d.at < FOOT_DUST);
+    // The rig, laid out once for the raid's lines.
+    const raid = world.raid;
+    if (!raid) t.rig = null;
+    else if (!t.rig || t.rig.start !== cycle.start)
+      t.rig = { plan: rigPlan(size, raid.lines), start: cycle.start, track: -Infinity };
+    // The land's next column, baked ahead on the tick before it comes into the frame.
+    const v = viewOf(this.transitAim(world.tick), W, H);
+    const shift = landAt(wt);
+    for (const k of t.land.inFrame(v, shift + 2, W))
+      if (!t.land.has(k)) {
+        t.land.column(k);
+        break;
+      }
+  }
+
+  /** Lets go of the walking city's bitmaps. */
+  private leaveTransit(): void {
+    const t = this.transit;
+    if (!t) return;
+    for (const c of t.land.bitmaps()) this.painter.forget(c);
+    for (const c of t.legs) this.painter.forget(c);
+    if (this.rigCanvas) this.painter.forget(this.rigCanvas);
+    this.rigCanvas = null;
+    this.transit = null;
+    this.px = PX;
+  }
+
+  /** How far the frame is open for a raid at walk tick `tick` (fractions allowed), 0 to 1. */
+  private raidOpen(tick: number): number {
+    const world = this.world;
+    const raid = world?.raid;
+    const cycle = world?.cycle;
+    if (!raid || !cycle) return 0;
+    const endedAt = raid.endedAt || (raid.end === 3 ? RAID_OVER : 0);
+    const ended = raid.end !== 0 && endedAt > 0 ? (cycle.start + endedAt) * TICK_S : null;
+    return openBy(tick * TICK_S, (cycle.start + RAID) * TICK_S, ended);
+  }
+
+  /**
+   * How far east of where it runs alongside the rig is at `tick` (fractions allowed), in tiles:
+   * coming up from astern over OPEN_SECONDS as the frame opens, and dropping back over
+   * CLOSE_SECONDS from cast-off. Null once it has gone.
+   */
+  private rigShift(tick: number): number | null {
+    const world = this.world;
+    const raid = world?.raid;
+    const cycle = world?.cycle;
+    if (!raid || !cycle) return null;
+    const s = tick * TICK_S;
+    const from = (cycle.start + RAID) * TICK_S;
+    const endedAt = raid.endedAt || (raid.end === 3 ? RAID_OVER : 0);
+    const ended = raid.end !== 0 && endedAt > 0 ? (cycle.start + endedAt) * TICK_S : null;
+    const come = smooth(from, from + OPEN_SECONDS, s);
+    const go = ended === null ? 0 : smooth(ended, ended + CLOSE_SECONDS, s);
+    if (come <= 0 || go >= 1) return null;
+    return -RIG_RUN * (1 - come) - RIG_RUN * go;
+  }
+
+  /** The transit camera at `tick` (fractions allowed): held on the city, opened for a raid. */
+  private transitAim(tick: number): Aim {
+    const size = this.transit?.size ?? 1;
+    return openAim(size, RIG_SOUTH, this.raidOpen(tick), W, H);
+  }
+
+  /** The camera as a still Cam, for what reads the camera's aim on a tick. */
+  private holdCamera(world: World): void {
+    const aim = this.transitAim(world.tick);
+    const cam: Cam = {
+      aim,
+      speed: [0, 0, 0],
+      accel: [0, 0, 0],
+      goal: aim,
+      move: null,
+      at: 0,
+      pulled: false,
+    };
+    this.camFrom = this.camTo ?? cam;
+    this.camTo = cam;
+  }
+
+  /**
+   * The transit views at `tick` (fractions allowed): the ground's, and the city's, which is the
+   * ground's moved up by the hull's ride, so the hull and everyone and everything aboard ride
+   * with it while the land and the feet stay on the ground.
+   */
+  private transitViews(tick: number): { ground: View; city: View; ride: number } {
+    const t = this.transit as Transit;
+    const ground = viewOf(this.transitAim(tick), W, H);
+    const ride = rideAt(t.size, tick - t.plant);
+    return { ground, city: { ...ground, oy: ground.oy - ride * ground.tile }, ride };
+  }
+
+  /**
+   * The land, the shadows on it, the footfalls' dust and the far legs: what the transit frame
+   * draws before the hull. Returns the walking legs on this frame, by their index in `legsOf`.
+   */
+  private drawLand(world: World, f: number): Leg[] {
+    const t = this.transit as Transit;
+    const p = this.painter;
+    const tick = world.tick + f;
+    const wt = tick - t.plant;
+    const { ground: g, ride } = this.transitViews(tick);
+    const shift = landAt(wt);
+    // The land, a column at a time, and what stands on it once the shadows are down.
+    const shown = t.land.inFrame(g, shift, W);
+    for (const k of shown) {
+      const c = t.land.column(k);
+      const [x, y, s] = t.land.placeOf(k, g, shift);
+      p.ground(c.canvas, x, y, s);
+    }
+    // The columns in frame are kept, and the one baked ahead east of them; the rest have left.
+    for (const c of t.land.forget(new Set([...shown, (shown.at(-1) ?? 0) + 1]))) p.forget(c);
+    const legs = legsOf(t.size).map((l, i) => {
+      const foot = footAt(t.size, i, wt);
+      return walkingLeg(l, foot.dx, foot.z, ride);
+    });
+    // The rig's track: two bands of churned ground under its wheels, broken and wandering, laid
+    // on the land as far east as its head has been.
+    const rig = t.rig;
+    const rx = this.rigShift(tick);
+    if (rig) {
+      if (rx !== null) rig.track = Math.max(rig.track, rig.plan.head[1] - 1 + rx + shift);
+      this.drawTrack(rig.plan, rig.track, shift, g, t.land.wash.path);
+    }
+    // The hull's, the legs' and the rig's shadows, east along the land.
+    p.shadowsBegin(SHADOW_RGBA);
+    const rigShadows =
+      rig && rx !== null
+        ? rigShadow(rig.plan).map((q) => q.map((v, i) => (i % 2 === 0 ? v + rx : v)))
+        : [];
+    for (const poly of [...hullShadow(t.size, ride), ...legs.flatMap(legShadow), ...rigShadows]) {
+      const pts: number[] = [];
+      for (let i = 0; i < poly.length; i += 2)
+        pts.push(...toScreen(g, poly[i] as number, poly[i + 1] as number));
+      p.shadowPolygon(pts);
+    }
+    const standing: { sp: Sprite; sx: number; sy: number }[] = [];
+    for (const k of shown)
+      for (const s of t.land.column(k).standing) {
+        const [sx, sy] = toScreen(g, s.x - shift, s.y);
+        if (sx < -120 || sx > W + 120 || sy < -20 || sy > H + 220) continue;
+        if (s.kind === "rock") {
+          const sh = this.frames.drawing(placeShadow(s.kind, s.build, this.px));
+          p.shadow(sh.r, upright(sh, sx, sy));
+        }
+        standing.push({ sp: this.frames.drawing(placeDrawing(s.kind, s.build, this.px)), sx, sy });
+      }
+    p.shadowsEnd();
+    for (const { sp, sx, sy } of standing) p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
+    // Each footfall's puffs, on the land where its pad came down, in their three drawings.
+    for (const d of t.dust) {
+      const stage = Math.min(2, Math.floor((world.tick - d.at) / 3)) as 0 | 1 | 2;
+      const sp = this.frames.drawing(padDust(Math.round(g.tile), stage));
+      const [sx, sy] = toScreen(g, d.x - shift, d.y);
+      p.sprite(sp.r, sx - sp.ax, sy - sp.ay);
+    }
+    for (const [i, l] of legs.entries()) if (!l.near) this.drawLeg(i, l, g);
+    return legs;
+  }
+
+  /** The rig's two wheel tracks, from the frame's west edge to `end` on the land. */
+  private drawTrack(plan: RigPlan, end: number, shift: number, g: View, path: string): void {
+    const p = this.painter;
+    const dark = rgba(darken(path, 0.78));
+    const x0 = Math.floor(toTile(g, 0, H)[0] + shift) - 2;
+    const x1 = Math.min(end, toTile(g, W, 0)[0] + shift + 6);
+    for (const [band, y] of [
+      [0, plan.north - 0.12],
+      [1, plan.north + RIG_WIDE + 0.12],
+    ] as const)
+      for (let u = x0; u < x1; u += 0.5) {
+        // A run of ground churned or not, decided by where it is on the land.
+        if (tileHash(Math.floor(u * 2), band, 0x7c) < 0.22) continue;
+        const v = Math.min(u + 0.5, x1);
+        const yu = y + 0.18 * Math.sin(u / 2.3 + band * 2) + 0.12 * Math.sin(u * 1.7);
+        const yv = y + 0.18 * Math.sin(v / 2.3 + band * 2) + 0.12 * Math.sin(v * 1.7);
+        const wu = 0.2 + 0.08 * tileHash(Math.floor(u * 2), band, 0x7d);
+        const wv = 0.2 + 0.08 * tileHash(Math.floor(v * 2), band, 0x7d);
+        const a = toScreen(g, u - shift, yu - wu);
+        const b = toScreen(g, v - shift, yv - wv);
+        const c = toScreen(g, v - shift, yv + wv);
+        const d = toScreen(g, u - shift, yu + wu);
+        p.quad([a[0], a[1], b[0], b[1], c[0], c[1], d[0], d[1]], dark);
+      }
+  }
+
+  /**
+   * The rig alongside, at `rx` tiles from where it runs: its body baked once for its lines and
+   * the crates it has taken, its wheels turning, the crew in knots at the towers' feet, the lines
+   * from the tower heads to the hatches, and those crossing on them.
+   */
+  private drawRig(world: World, f: number, v: View): void {
+    const t = this.transit as Transit;
+    const rig = t.rig;
+    const raid = world.raid;
+    const cycle = world.cycle;
+    const tick = world.tick + f;
+    const rx = this.rigShift(tick);
+    if (!rig || !raid || !cycle || rx === null) return;
+    const p = this.painter;
+    const g = this.transitViews(tick).ground;
+    const plan = rig.plan;
+    const base = Math.round(t.land.tile);
+    const body = bakeDrawing(rigDrawing(plan, base, Math.min(raid.stolen, 16)));
+    if (this.rigCanvas !== body.canvas) {
+      if (this.rigCanvas) p.forget(this.rigCanvas);
+      this.rigCanvas = body.canvas;
+    }
+    const k = g.tile / base;
+    const [ox, oy] = toScreen(g, rx, 0);
+    p.ground(body.canvas, ox - body.ax * k, oy - body.ay * k, k);
+    // The near wheels turn as the rig rolls over the land: three bolts round each hub.
+    const rolled = landAt(tick - t.plant) + rx;
+    for (const [x, y, r] of wheelsOf(plan, true)) {
+      const [cx, cy] = toScreen(g, x + rx, y, r);
+      for (let b = 0; b < 3; b++) {
+        const a = rolled / r + (b * Math.PI * 2) / 3;
+        const bx = cx + Math.cos(a) * r * 0.45 * g.tile;
+        const by = cy + Math.sin(a) * r * 0.45 * g.tile;
+        const s = Math.max(2, r * 0.12 * g.tile);
+        p.rect(bx - s / 2, by - s / 2, s, s, BONE_RGBA);
+      }
+    }
+    // The crew waiting their turn on each line, in a knot at its tower's foot.
+    const ct = world.tick - cycle.start;
+    for (const [i, l] of raid.lines.entries()) {
+      const waiting = Math.max(0, raidCrossings(raid, i) - l.sent - l.riders.length);
+      for (const [n, q] of knotAt(plan, i, waiting).entries()) {
+        const facing: MFacing = n % 2 === 0 ? "N" : "NE";
+        const s = this.frames.monster("hunter", "stand", facing, this.px, "awake", n % 3);
+        const [sx, sy] = toScreen(g, q[0] + rx, q[1], q[2]);
+        p.sprite(s.r, Math.round(sx - s.ax), Math.round(sy - s.ay));
+      }
+    }
+    // The lines: thrown over in the seconds before boarding, then taut from tower to hatch; a
+    // cut line hangs from its tower, and at cast-off every line is let go.
+    const thrown = smooth(
+      (cycle.start + BOARDING - 40) * TICK_S,
+      (cycle.start + BOARDING) * TICK_S,
+      tick * TICK_S,
+    );
+    for (const [i, l] of raid.lines.entries()) {
+      const head = towerHead(plan, i);
+      const [hx, hy] = toScreen(g, head[0] + rx, head[1], head[2]);
+      if (l.cut >= CUT_TICKS || raid.end !== 0) {
+        const sway = Math.sin(tick / 7 + i) * 0.25;
+        const [ex, ey] = toScreen(g, head[0] + rx + 0.4 + sway, head[1] - 0.3, head[2] - 3.4);
+        this.rope([hx, hy], [ex, ey], 6);
+        continue;
+      }
+      if (thrown <= 0) continue;
+      const [tx, ty] = toScreen(v, l.x + 0.5, l.y + 0.5, DECK_Z);
+      const end: [number, number] = [
+        hx + (tx - hx) * thrown,
+        ty + (hy - ty) * (1 - thrown) - Math.sin(thrown * Math.PI) * 60,
+      ];
+      const pts = this.rope([hx, hy], end, 10 + (1 - thrown) * 30);
+      if (thrown < 1) continue;
+      // Those crossing, along the line from the tower, hanging from it by their hands.
+      const crossing: { u: number; elite: boolean }[] = l.riders.map((r) => ({
+        u: r / 1000,
+        elite: false,
+      }));
+      const captain = i % 3 === 0 && i + 2 < raid.lines.length;
+      if (captain && (l.captain === 1 || (l.captain === 0 && ct >= RAID_CAPTAIN_START)))
+        crossing.push({
+          u: Math.max(0, Math.min(0.96, (ct - RAID_CAPTAIN_START) / RAID_CAPTAIN_TICKS)),
+          elite: true,
+        });
+      for (const [n, c] of crossing.entries()) {
+        const [rx0, ry0] = along(pts, c.u);
+        const pose = (Math.floor(tick / 3) + n) % 2 === 0 ? "walk0" : "walk1";
+        const s = this.frames.monster(
+          c.elite ? "elite" : "hunter",
+          pose,
+          "N",
+          this.px,
+          "awake",
+          n % 3,
+        );
+        p.sprite(s.r, Math.round(rx0 - s.ax), Math.round(ry0 + this.px * 0.4 - s.ay));
+      }
+    }
+  }
+
+  /**
+   * A line from `a` to `b` on screen, sagging `sag` px at its middle: 9 px of the bone tone
+   * between two ink edges, with twist marks along it. Returns its points.
+   */
+  private rope(a: readonly [number, number], b: readonly [number, number], sag: number): number[] {
+    const p = this.painter;
+    const pts: number[] = [];
+    const n = 16;
+    for (let i = 0; i <= n; i++) {
+      const u = i / n;
+      pts.push(a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u + sag * 4 * u * (1 - u));
+    }
+    const seg = (w: number, c: Rgb): void => {
+      for (let i = 0; i + 3 < pts.length; i += 2) {
+        const x0 = pts[i] as number;
+        const y0 = pts[i + 1] as number;
+        const x1 = pts[i + 2] as number;
+        const y1 = pts[i + 3] as number;
+        const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+        // Each piece runs on past its ends by half the width, so the bends close.
+        const ex = ((x1 - x0) / len) * (w / 2);
+        const ey = ((y1 - y0) / len) * (w / 2);
+        line(p, x0 - ex, y0 - ey, x1 + ex, y1 + ey, w, c);
+      }
+    };
+    seg(ROPE_W, INK_RGBA);
+    seg(ROPE_W - 6, BONE_RGBA);
+    // Twist marks every 14 px along the line, across the core.
+    let run = 0;
+    for (let i = 0; i + 3 < pts.length; i += 2) {
+      const x0 = pts[i] as number;
+      const y0 = pts[i + 1] as number;
+      const x1 = pts[i + 2] as number;
+      const y1 = pts[i + 3] as number;
+      const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+      for (let d = 14 - run; d < len; d += 14) {
+        const mx = x0 + ((x1 - x0) * d) / len;
+        const my = y0 + ((y1 - y0) * d) / len;
+        const ux = (x1 - x0) / len;
+        const uy = (y1 - y0) / len;
+        line(
+          p,
+          mx - uy * 2 - ux * 2,
+          my + ux * 2 - uy * 2,
+          mx + uy * 2 + ux * 2,
+          my - ux * 2 + uy * 2,
+          1.5,
+          INK_RGBA,
+        );
+      }
+      run = (run + len) % 14;
+    }
+    return pts;
+  }
+
+  /** One walking leg, painted into its own bitmap on this frame and drawn at the ground's view. */
+  private drawLeg(i: number, l: Leg, g: View): void {
+    const t = this.transit as Transit;
+    const canvas = t.legs[i] as HTMLCanvasElement;
+    const ops = legOps(g.tile, l);
+    const [x0, y0, x1, y1] = boxOf(ops);
+    const pad = 4;
+    const w = Math.ceil(x1 - x0) + 2 * pad;
+    const h = Math.ceil(y1 - y0) + 2 * pad;
+    if (canvas.width < w || canvas.height < h) {
+      canvas.width = Math.max(canvas.width, w);
+      canvas.height = Math.max(canvas.height, h);
+    }
+    const ax = Math.floor(x0) - pad;
+    const ay = Math.floor(y0) - pad;
+    const c = context2d(canvas);
+    c.clearRect(0, 0, canvas.width, canvas.height);
+    paintOps(c, ops, -ax, -ay);
+    const [ox, oy] = toScreen(g, 0, 0);
+    this.painter.forget(canvas);
+    this.painter.ground(canvas, ox + ax, oy + ay, 1);
   }
 
   // -------------------------------------------------------------------------
@@ -1981,6 +2506,7 @@ export class LiveLanding {
       this.painter.forget(this.stand.ground);
       this.painter.forget(this.stand.country);
     }
+    this.leaveTransit();
     this.stand = stand;
     this.forgetAhead();
     this.mem.clear();
@@ -2178,7 +2704,33 @@ export class LiveLanding {
   }
 
   private viewAt(f: number): View {
+    if (this.transit && this.world) return this.transitViews(this.world.tick + f).city;
     return viewOf(between(this.camFrom as Cam, this.camTo as Cam, f), W, H);
+  }
+
+  /** A citizen's whole figure on screen from its feet, at the frame's figure height. */
+  private figureBox(x: number, y: number): Box {
+    const b = figureOf(x, y);
+    if (this.px === PX) return b;
+    const k = this.px / PX;
+    return [x + (b[0] - x) * k, y + (b[1] - y) * k, x + (b[2] - x) * k, b[3]];
+  }
+
+  /** A citizen's head on screen from its feet, at the frame's figure height. */
+  private headBox(x: number, y: number): Box {
+    const b = headOf(x, y);
+    if (this.px === PX) return b;
+    const k = this.px / PX;
+    return [x + (b[0] - x) * k, y + (b[1] - y) * k, x + (b[2] - x) * k, y + (b[3] - y) * k];
+  }
+
+  /**
+   * How far up from a citizen's feet its plate is laid: the plates are laid round a figure of
+   * PX, so a taller one is named as if its feet were where a figure of PX would have its head
+   * level with this one's.
+   */
+  private get nameLift(): number {
+    return this.px - PX;
   }
 
   // -------------------------------------------------------------------------
@@ -2223,7 +2775,7 @@ export class LiveLanding {
       .map((a) => {
         const p = at.get(a.id) as [number, number, number];
         const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
-        return figureOf(sx, sy);
+        return this.figureBox(sx, sy);
       });
     // Once down, it stays down for DECK_DOWN, so it doesn't go off and on from tick to tick.
     const fit =
@@ -2283,7 +2835,9 @@ export class LiveLanding {
         const picked: number[] = [];
         for (const a of sorted) {
           if (picked.length >= MOST_PLATES) break;
-          if (aboard(a) && !this.calls.has(a.id)) {
+          // In transit everyone is aboard and stands at the figure's size, so the deck takes
+          // MOST_PLATES as the ground does.
+          if (aboard(a) && !this.calls.has(a.id) && !this.transit) {
             if (onDeck >= MOST_ABOARD) continue;
             onDeck++;
           }
@@ -2300,7 +2854,7 @@ export class LiveLanding {
     const heads = citizens.map((a) => {
       const p = at.get(a.id) as [number, number, number];
       const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
-      return figureOf(sx, sy);
+      return this.figureBox(sx, sy);
     });
     // With the column up, no name lies over the hull or the legs (art.md, section 11). No plate
     // stays over these, even one held there.
@@ -2308,13 +2862,16 @@ export class LiveLanding {
     heads.push(...walls);
     // And off every blow on the ground: the striker's figure and its target's body (#900).
     heads.push(...this.blowBoxes);
+    const lift = this.nameLift;
     const named = chosen.map((a): Named => {
       const p = at.get(a.id) as [number, number, number];
-      const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
+      const [sx, sy0] = toScreen(v, p[0], p[1], p[2]);
+      const sy = sy0 - lift;
       // Where its feet are drawn at the end of the tick: the plate follows them there, so it is
       // laid clear of the others over the whole tick, not only at its start (#874).
       const e = this.placeOf(a, 1);
-      const [ex, ey] = toScreen(v, e[0], e[1], e[2]);
+      const [ex, ey0] = toScreen(v, e[0], e[1], e[2]);
+      const ey = ey0 - lift;
       const m = this.mem.get(a.id);
       if (m) m.namedAt = tick;
       const w = widths.get(a.id) as number;
@@ -2360,7 +2917,11 @@ export class LiveLanding {
   private deckPlace(world: World, side?: 1 | -1): DeckPlace | null {
     const cycle = world.cycle;
     const stand = this.stand;
-    if (!cycle || !stand || !landed(cycle, world.tick) || world.tick >= siegeAt(cycle)) return null;
+    if (!cycle || !stand) return null;
+    // In transit, while the frame is open for a raid (art.md, section 12).
+    if (this.transit) {
+      if (this.raidOpen(world.tick) < 0.5) return null;
+    } else if (!landed(cycle, world.tick) || world.tick >= siegeAt(cycle)) return null;
     const s: 1 | -1 = side ?? (stand.landing.rampSide === "west" ? 1 : -1);
     const { x: hx, y: hy } = stand.landing.city;
     const [CW, CH] = CITIES[stand.size].hull;
@@ -2756,19 +3317,24 @@ export class LiveLanding {
     const cycle = world.cycle;
     if (!cycle) return;
     const ct = world.tick - cycle.start;
+    const transit = this.transit;
     // Past the country's bitmap is the ground's outside colour, held from the sighting: at dusk.
-    const outside = stand.plan.wash.outside;
-    p.begin(ct >= SIGHTING ? dusked(outside) : outside);
+    // In transit the land fills the frame.
+    const outside = transit ? transit.land.wash.open : stand.plan.wash.outside;
+    p.begin(!transit && ct >= SIGHTING ? dusked(outside) : outside);
 
     // The country past the map's edge, then the ground over it, each one quad at the camera's
-    // scale.
+    // scale. In transit, the land moving under the city, the shadows on it and the far legs.
     const ck = v.tile / stand.countryAt.tile;
-    p.ground(stand.country, v.ox - stand.countryAt.ox * ck, v.oy - stand.countryAt.oy * ck, ck);
     const k = v.tile / stand.bakedAt.tile;
-    p.ground(stand.ground, v.ox - stand.bakedAt.ox * k, v.oy - stand.bakedAt.oy * k, k);
+    const walking = transit ? this.drawLand(world, f) : null;
+    if (!transit) {
+      p.ground(stand.country, v.ox - stand.countryAt.ox * ck, v.oy - stand.countryAt.oy * ck, ck);
+      p.ground(stand.ground, v.ox - stand.bakedAt.ox * k, v.oy - stand.bakedAt.oy * k, k);
+    }
 
     // The black, and the horde along it.
-    const held = this.blackAt(ct);
+    const held = transit ? null : this.blackAt(ct);
     if (this.black) {
       // The rings are the open ground's; filled even-odd with the frame round them, the black is
       // everything else, the country past the map's edge with it.
@@ -2840,7 +3406,10 @@ export class LiveLanding {
       const name = kind === "unique" && drop.item && this.lettering ? itemName(drop.item) : "";
       const x = drop.x - world.atlas.left + 0.5;
       const y = drop.y - world.atlas.top + 0.5;
-      const [sx, sy] = toScreen(v, x, y);
+      // In transit a drop lies on the deck, where its raider fell.
+      const [sx, sy] = transit
+        ? toScreen(v, ...this.drawnAt(x, y), this.zAt(x, y))
+        : toScreen(v, x, y);
       markers.push({ s: frames.drawing(markerDrawing(kind, PX, name)), sx, sy });
     }
     const drawn = this.figures(world, f, v);
@@ -2860,7 +3429,8 @@ export class LiveLanding {
       const sp = frames.drawing(placeShadow(pl.kind, pl.build, PX));
       p.shadow(sp.r, upright(sp, pl.sx, pl.sy));
     }
-    if (city)
+    // In transit the city's shadow is cast on the land with the legs where they are (`drawLand`).
+    if (city && !transit)
       for (const poly of city.shadow) {
         const pts: number[] = [];
         for (let i = 0; i < poly.length; i += 2)
@@ -2877,8 +3447,9 @@ export class LiveLanding {
       if (d.lying || !d.shade) continue;
       p.shadow(d.s.r, castQuad(d.s.r.w, d.s.r.h, d.s.ax, d.s.ay, d.shade[0], d.shade[1]));
     }
-    for (const m of markers)
-      p.shadow(m.s.r, castQuad(m.s.r.w, m.s.r.h, m.s.ax, m.s.ay, m.sx, m.sy));
+    if (!transit)
+      for (const m of markers)
+        p.shadow(m.s.r, castQuad(m.s.r.w, m.s.r.h, m.s.ax, m.s.ay, m.sx, m.sy));
     p.shadowsEnd();
 
     // The country's trees, thinner and a value darker, at dusk once the black holds the country
@@ -2915,9 +3486,12 @@ export class LiveLanding {
         near: false,
       });
       if (!pose) continue;
-      const s = frames.monster(b.family, pose.pose, b.facing, PX, "awake", b.build);
-      const [sx, sy] = toScreen(v, b.x, b.y);
-      lying.push({ key: sy, citizen: false, s, x: sx, y: sy });
+      const s = frames.monster(b.family, pose.pose, b.facing, this.px, "awake", b.build);
+      // In transit a raider falls on the deck.
+      const z = transit ? this.zAt(b.x, b.y) : 0;
+      const [sx, sy] = toScreen(v, b.x, b.y, z);
+      const key = z > 0 ? standKey(v, stand.landing.city, b.x, b.y, z) : sy;
+      lying.push({ key, citizen: false, s, x: sx, y: sy });
     }
     for (const d of drawn)
       if (d.lying) lying.push({ key: d.sy, citizen: d.citizen, s: d.s, x: d.sx, y: d.sy });
@@ -2945,9 +3519,11 @@ export class LiveLanding {
         draw: () => p.sprite(d.s.r, d.sx - d.s.ax, d.sy - d.s.ay),
       });
     }
+    // A drop on the deck in transit is sorted as the deck's front row, so the hull never covers it.
+    const deckFront = toScreen(v, 0, stand.landing.city.y + CITIES[stand.size].hull[1])[1];
     for (const { s: sp, sx, sy } of markers)
       items.push({
-        key: sy,
+        key: transit ? Math.max(sy, deckFront) : sy,
         x: sx,
         order: 5,
         citizen: false,
@@ -3003,7 +3579,8 @@ export class LiveLanding {
       const [ox, oy] = toScreen(v, stand.landing.city.x, stand.landing.city.y);
       const put = (q: CityPiece): void => p.ground(q.canvas, ox - q.ax * ck, oy - q.ay * ck, ck);
       put(city.sky[((world.tick % 4) + 4) % 4] as CityPiece);
-      const stage = world.cycle ? dustStage(world.tick - world.cycle.start - LEGS_PLANT) : null;
+      const stage =
+        !transit && world.cycle ? dustStage(world.tick - world.cycle.start - LEGS_PLANT) : null;
       const dust = stage === null ? null : city.dust[stage];
       for (const q of city.parts) {
         if (q.part === "near-legs") {
@@ -3014,6 +3591,13 @@ export class LiveLanding {
         if (dust && q.part === "far-legs") put(dust[0]);
       }
       if (dust) put(dust[1]);
+      // Walking, the near legs on this frame, in front of the hull.
+      if (walking) {
+        for (const l of lying) if (beside(l)) p.sprite(l.s.r, l.x - l.s.ax, l.y - l.s.ay);
+        for (const it of items) if (beside(it)) it.draw();
+        const g = this.transitViews(world.tick + f).ground;
+        for (const [i, l] of walking.entries()) if (l.near) this.drawLeg(i, l, g);
+      }
     }
 
     // The called citizens' rings, over the ground at their feet.
@@ -3055,13 +3639,15 @@ export class LiveLanding {
         p.sprite(l.s.r, l.x, l.y);
       }
     for (const q of front) if (q.citizen) q.draw();
+    // The rig alongside stands south of everything aboard, so it is drawn over them.
+    if (transit) this.drawRig(world, f, v);
 
     // The blows: a crescent on the contact tick, and the numbers.
     for (const d of drawn) {
       const m = this.mem.get(d.id);
       if (!d.citizen || !m || m.landedAt !== world.tick) continue;
       const cr = this.crescentSprite(m.facing);
-      p.sprite(cr.r, d.sx - cr.ax, d.sy - PX * 0.62 - cr.ay);
+      p.sprite(cr.r, d.sx - cr.ax, d.sy - this.px * 0.62 - cr.ay);
     }
     if (this.lettering) {
       for (const n of this.numbers) {
@@ -3076,7 +3662,11 @@ export class LiveLanding {
       // A plate gliding, or in a column, is drawn between where it starts the tick and where it
       // ends it, and its leader's near end goes with it. A plate in the deck's column, or gliding
       // to or from it, is drawn from the column's anchor as the camera has it now.
-      const where = new Map(drawn.map((d) => [d.id, d]));
+      // Plates were laid `nameLift` above the feet, so they follow a point that far up.
+      const lift = this.nameLift;
+      const where = new Map(
+        drawn.map((d) => [d.id, d.citizen && lift ? { ...d, sy: d.sy - lift } : d]),
+      );
       const deck = this.deck;
       const anchor = deck ? this.deckAnchor(deck, v) : null;
       // A relocating owner's feet have jumped once they are drawn nearer where they end the tick.
@@ -3089,7 +3679,7 @@ export class LiveLanding {
         for (const d of drawn) {
           if (!d.citizen || !this.calls.has(d.id) || !deck.ids.has(d.id)) continue;
           const ring = this.headRingSprite();
-          p.sprite(ring.r, d.sx - ring.ax, d.sy - HEAD_MID - ring.ay);
+          p.sprite(ring.r, d.sx - ring.ax, d.sy - (HEAD_MID * this.px) / PX - ring.ay);
         }
       // The deck column's one leader, from its near edge to the hull's rim, while names rest in it.
       if (deck && anchor) {
@@ -3218,7 +3808,7 @@ export class LiveLanding {
       const lead = edge.get(a.id);
       const [x, y, z] = lead ? [lead.x, lead.y, this.zAt(lead.x, lead.y)] : placed;
       const [sx, sy] = toScreen(v, x, y, z);
-      if (a.kind === ADVENTURER && (sx < 12 || sx > W - 12 || sy - PX < 0 || sy > H)) off++;
+      if (a.kind === ADVENTURER && (sx < 12 || sx > W - 12 || sy - this.px < 0 || sy > H)) off++;
       // How far it moved since the last frame, outside relocations, in tiles.
       const was = this.prevDrawn.get(a.id);
       if (was) {
@@ -3233,7 +3823,7 @@ export class LiveLanding {
         const pose = m.pose as Pose;
         const facing = available(pose, m.facing);
         const load = this.loadFor(a);
-        let s = this.frames.citizen(dress, pose, facing, PX, load);
+        let s = this.frames.citizen(dress, pose, facing, this.px, load);
         // Past the frame's baking budget, a frame already baked stands in for one not baked yet,
         // which is baked on a later frame: the standing frame in the same facing, carrying if
         // that one is baked, else the bare one the landing baked for everyone at load. Only a
@@ -3242,9 +3832,11 @@ export class LiveLanding {
         if (!s) {
           const sf = available("stand", m.facing);
           s =
-            (a.haul.length > 0 ? this.frames.peek(dress, "carry-stand", sf, PX, load) : null) ??
-            this.frames.peek(dress, "stand", sf, PX, 3) ??
-            this.frames.citizen(dress, "stand", sf, PX, 3, true);
+            (a.haul.length > 0
+              ? this.frames.peek(dress, "carry-stand", sf, this.px, load)
+              : null) ??
+            this.frames.peek(dress, "stand", sf, this.px, 3) ??
+            this.frames.citizen(dress, "stand", sf, this.px, 3, true);
         }
         const key = standKey(v, stand.landing.city, x, y, z > 0.01 ? z : 0);
         out.push({
@@ -3264,8 +3856,10 @@ export class LiveLanding {
         const facing = (lead?.facing ??
           (lyingPose ? nearestDiagonal(m.facing) : m.facing)) as MFacing;
         const build = buildFor(fam, a.id, leaders.has(a.id));
-        const s = this.frames.monster(fam, pose, facing, PX, "awake", build);
-        out.push({ id: a.id, citizen: false, s, sx, sy, key: sy, lying: false, shade });
+        const s = this.frames.monster(fam, pose, facing, this.px, "awake", build);
+        // A raider aboard in transit sorts with the deck, as a citizen does.
+        const key = this.transit && z > 0.01 ? standKey(v, stand.landing.city, x, y, z) : sy;
+        out.push({ id: a.id, citizen: false, s, sx, sy, key, lying: false, shade });
       }
     }
     this.stats.offScreen = Math.max(this.stats.offScreen, off);
@@ -3286,6 +3880,7 @@ export class LiveLanding {
     sy: number,
   ): readonly [number, number] | null {
     if (z <= 0.01) return [sx, sy];
+    if (this.transit && this.inHull(x, y)) return null;
     const landing = (this.stand as Stand).landing;
     const tx = Math.floor(x);
     const ty = Math.floor(y);
@@ -3366,7 +3961,15 @@ export class LiveLanding {
     const stand = this.stand as Stand;
     const side = world.cycle && rampDown(world.cycle, world.tick) ? stand.landing.rampSide : null;
     const c = this.city;
-    if (c && c.side === side && tile <= c.tile * 1.02 && tile >= c.tile * 0.75) return c;
+    const parked = !this.transit;
+    if (
+      c &&
+      c.side === side &&
+      c.parked === parked &&
+      tile <= c.tile * 1.02 &&
+      tile >= c.tile * 0.75
+    )
+      return c;
     const t = Math.min(64, Math.ceil(tile));
     const piece = (part: CityPlaced): CityPiece => {
       const b = bakeDrawing(part.drawing);
@@ -3375,7 +3978,8 @@ export class LiveLanding {
     const next: CityBake = {
       tile: t,
       side,
-      parts: cityParts(stand.size, t, side).map(piece),
+      parked,
+      parts: cityParts(stand.size, t, side, parked).map(piece),
       sky: [0, 1, 2, 3].map((beat) => piece(citySky(stand.size, t, beat))),
       dust: ([0, 1, 2] as const).map((stage) => {
         const [far, near] = cityDust(stand.size, t, stage);
@@ -3666,6 +4270,52 @@ export function restDrawing(
 }
 
 /** Which landing a Stand is for: the city, the cycle and every field of the landing's input. */
+/**
+ * The stand the city walks on in transit: its hull at (0, 0), where the sim's transit ground
+ * has the deck, and nothing else of a landing. The parts of a Stand only a landing has are
+ * empty, and what reads them is not reached in transit (the black, dens, sites, the winch).
+ */
+function transitStand(size: CitySize, biome: Biome): Stand {
+  const [CW, CH] = CITIES[size].hull;
+  const blank = document.createElement("canvas");
+  blank.width = 1;
+  blank.height = 1;
+  const landing = {
+    city: { x: 0, y: 0, width: CW, height: CH },
+    // No ramp comes down in transit; the deck's column stands away from its stowed side.
+    rampSide: "east",
+    seed: 0,
+    dens: [],
+    width: 0,
+    height: 0,
+    tiles: [],
+  } as unknown as Landing;
+  const plan = {
+    grid: { w: 0, h: 0, at: [], inside: new Uint8Array(0) },
+    wash: WASHES[biome],
+    scenery: [],
+    places: [],
+    ridges: [],
+  } as unknown as GroundPlan;
+  const at: View = { tile: 1, ox: 0, oy: 0 };
+  return {
+    key: `transit:${size}`,
+    size,
+    landing,
+    plan,
+    sites: [],
+    ground: blank,
+    bakedAt: at,
+    country: blank,
+    countryAt: at,
+    countryTrees: [],
+    scenery: [],
+    places: [],
+    sitePlaces: [],
+    winch: [0, 0, 0],
+  };
+}
+
 const landingKey = (city: CitySize, start: number, input: LandingInput): string =>
   [
     city,
@@ -3766,4 +4416,28 @@ function toPx(v: View, d: readonly [number, number]): [number, number] {
 function toTiles(v: View, dx: number, dy: number): [number, number] {
   const ty = dy / (DEPTH * v.tile);
   return [dx / v.tile + SHEAR * ty, ty];
+}
+
+/** The point `u` of the way along a polyline (x0, y0, x1, y1, …), by its length. */
+function along(pts: readonly number[], u: number): [number, number] {
+  let total = 0;
+  for (let i = 0; i + 3 < pts.length; i += 2)
+    total += Math.hypot(
+      (pts[i + 2] as number) - (pts[i] as number),
+      (pts[i + 3] as number) - (pts[i + 1] as number),
+    );
+  let left = Math.max(0, Math.min(1, u)) * total;
+  for (let i = 0; i + 3 < pts.length; i += 2) {
+    const x0 = pts[i] as number;
+    const y0 = pts[i + 1] as number;
+    const x1 = pts[i + 2] as number;
+    const y1 = pts[i + 3] as number;
+    const len = Math.hypot(x1 - x0, y1 - y0);
+    if (left <= len || i + 4 >= pts.length) {
+      const k = len > 0 ? Math.min(1, left / len) : 0;
+      return [x0 + (x1 - x0) * k, y0 + (y1 - y0) * k];
+    }
+    left -= len;
+  }
+  return [pts[0] ?? 0, pts[1] ?? 0];
 }

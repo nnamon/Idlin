@@ -31,8 +31,8 @@ import { CITY, castOf } from "./palette.ts";
 import { DEPTH, SHEAR } from "./project.ts";
 
 type P = readonly [number, number];
-type P3 = readonly [number, number, number];
-type Tones = readonly [string, string, string];
+export type P3 = readonly [number, number, number];
+export type Tones = readonly [string, string, string];
 
 /** The belly's height when parked, and the deck's, in tiles. */
 export const BELLY_Z = 1.5;
@@ -69,7 +69,7 @@ const STRAKE: Tones = ["#933a20", CITY.strake, "#e0744c"];
 const SOOT = BELLY[0];
 
 /** A colour a step darker: the far legs are a tone darker than the near (art.md, section 7). */
-function darker(hex: string, k = 0.72): string {
+export function darker(hex: string, k = 0.72): string {
   const n = Number.parseInt(hex.slice(1, 7), 16);
   const c = (s: number): string =>
     Math.round(((n >> s) & 255) * k)
@@ -112,7 +112,7 @@ const seen = (n: P3): boolean => dot(n, VIEW) > 1e-6;
 // The pen
 
 /** Collects ops in screen pixels from the hull's north-west corner at the ground. */
-class Pen {
+export class Pen {
   readonly ops: Op[] = [];
   readonly t: number;
   /** Detail drawn only at this many pixels a tile or more: what drops out as the camera widens. */
@@ -301,14 +301,14 @@ class Pen {
     this.cyl(cx, cy, r, z, z + h, t, t[2], FORM);
   }
 
-  /** A flat hexagonal pad on the ground at `at`, `r` across its corners and `h` high. */
-  hex(at: P, r: number, h: number, t: Tones): P3[] {
+  /** A flat hexagonal pad at `at`, `r` across its corners and `h` high, its sole `z0` up. */
+  hex(at: P, r: number, h: number, t: Tones, z0 = 0): P3[] {
     const lo: P3[] = [];
     const hi: P3[] = [];
     for (let k = 0; k < 6; k++) {
       const a = (Math.PI * 2 * k) / 6 + 0.25;
-      lo.push([at[0] + r * Math.cos(a), at[1] + r * Math.sin(a) * 0.95, 0]);
-      hi.push([at[0] + r * Math.cos(a), at[1] + r * Math.sin(a) * 0.95, h]);
+      lo.push([at[0] + r * Math.cos(a), at[1] + r * Math.sin(a) * 0.95, z0]);
+      hi.push([at[0] + r * Math.cos(a), at[1] + r * Math.sin(a) * 0.95, z0 + h]);
     }
     for (let k = 0; k < 6; k++) {
       const a = lo[k] as P3;
@@ -706,6 +706,8 @@ export interface Leg {
   readonly ankle: P3;
   /** Where the foot pad stands on the ground. */
   readonly foot: P;
+  /** How high the pad's sole is off the ground: 0 planted, more for a leg in the air. */
+  readonly lift?: number;
   readonly near: boolean;
   /** A middle leg, which lies in the north to south plane through a room's wall. */
   readonly middle: boolean;
@@ -772,6 +774,39 @@ export function legsOf(size: CitySize): Leg[] {
   return out;
 }
 
+/**
+ * Leg `l` walking: its pad `dx` tiles east of its parked mark and `z` up, its hip `rise` tiles
+ * higher with the hull. The ankle keeps its place over the pad, and the knee is placed from the
+ * foot: the thigh and shin keep their parked lengths, and the knee bends the way it does parked,
+ * in the plane through the hip and the ankle.
+ */
+export function walkingLeg(l: Leg, dx: number, z: number, rise: number): Leg {
+  const hip: P3 = [l.hip[0], l.hip[1], l.hip[2] + rise];
+  const foot: P = [l.foot[0] + dx, l.foot[1]];
+  const ankle: P3 = [l.ankle[0] + dx, l.ankle[1], l.ankle[2] + z];
+  const thigh = Math.hypot(...sub(l.knee, l.hip));
+  const shin = Math.hypot(...sub(l.ankle, l.knee));
+  const reach = sub(ankle, hip);
+  const d = Math.min(thigh + shin - 1e-3, Math.max(1e-3, Math.hypot(...reach)));
+  const u = unit(reach);
+  // The parked knee's bend, off the parked line from hip to ankle, kept square to the new line.
+  const u0 = unit(sub(l.ankle, l.hip));
+  const k0 = sub(l.knee, l.hip);
+  const off0 = sub(k0, add([0, 0, 0], u0, dot(k0, u0)));
+  const bend = unit(sub(off0, add([0, 0, 0], u, dot(off0, u))));
+  const a = (thigh * thigh - shin * shin + d * d) / (2 * d);
+  const h = Math.sqrt(Math.max(0, thigh * thigh - a * a));
+  const knee = add(add(hip, u, a), bend, h);
+  return { ...l, hip, knee, ankle, foot, lift: z };
+}
+
+/** A leg's drawing at `tile` pixels a tile, in pixels from the hull's north-west corner at the ground. */
+export function legOps(tile: number, l: Leg): Op[] {
+  const pen = new Pen(tile);
+  drawLeg(pen, l);
+  return pen.ops;
+}
+
 /** The across and deep axes of a leg's thigh and shin: across its plane, and in it. */
 function legAxes(l: Leg): { s: P3 } {
   const h: P3 = [l.foot[0] - l.hip[0], l.foot[1] - l.hip[1], 0];
@@ -786,11 +821,12 @@ function drawLeg(pen: Pen, l: Leg): void {
   const brass: Tones = l.near ? BRASS : far(BRASS);
   const { s } = legAxes(l);
   // The foot pad, then the post up to the ankle.
-  const top = pen.hex(l.foot, PAD, 0.3, dark);
+  const lift = l.lift ?? 0;
+  const top = pen.hex(l.foot, PAD, 0.3, dark, lift);
   if (pen.fine)
     for (const q of top.filter((_, i) => i % 2 === 0))
-      pen.dot(lerp3(q, [l.foot[0], l.foot[1], 0.3], 0.25), 0.06, brass[1]);
-  pen.prism([l.foot[0], l.foot[1], 0.28], l.ankle, s, 0.55, 0.55, 0.55, 0.55, dark);
+      pen.dot(lerp3(q, [l.foot[0], l.foot[1], lift + 0.3], 0.25), 0.06, brass[1]);
+  pen.prism([l.foot[0], l.foot[1], lift + 0.28], l.ankle, s, 0.55, 0.55, 0.55, 0.55, dark);
   // The shin, with an armour plate down its front.
   const shin = pen.prism(l.knee, l.ankle, s, l.middle ? 0.62 : 0.8, 0.6, 1.15, 0.8, t);
   void shin;
@@ -1719,33 +1755,45 @@ const LOBES: readonly (readonly [number, number, number, number])[] = [
  * the light comes from. Each drawing has them further out, as wide and flatter.
  */
 function drawDust(pen: Pen, size: CitySize, stage: 0 | 1 | 2, near: boolean): void {
+  for (const l of legsOf(size)) if (l.near === near) dustAt(pen, l.foot, stage);
+}
+
+/** The three low puffs ahead of one pad at `foot`, in one of their three drawings. */
+function dustAt(pen: Pen, foot: P, stage: 0 | 1 | 2): void {
   const t = CITY.dust;
   const wide = [0.85, 0.85, 0.75][stage] as number;
   const high = [0.42, 0.32, 0.22][stage] as number;
   const out = PAD + 0.1 + stage * 0.45;
   const T = pen.t;
-  for (const l of legsOf(size)) {
-    if (l.near !== near) continue;
-    // Ahead of the pad: to each side of it and in front, on the ground.
-    const lobes: [number, number, number, number][] = [];
-    for (const a of [0.08, 0.5, 0.92]) {
-      const [sx, sy] = pen.p(
-        l.foot[0] + out * Math.cos(a * Math.PI),
-        l.foot[1] + out * Math.sin(a * Math.PI) * 0.8,
-        0,
-      );
-      for (const [x, y, rx, ry] of LOBES)
-        lobes.push([sx + x * wide * T, sy - y * high * T, rx * wide * T, ry * high * T]);
-    }
-    const lay = (dx: number, dy: number, kx: number, ky: number, c: string, grow = 0): void => {
-      for (const [x, y, rx, ry] of lobes)
-        pen.fill(ellipse(x + dx * rx, y + dy * ry, rx * kx + grow, ry * ky + grow, 16), c);
-    };
-    if (pen.detail) lay(0, 0, 1, 1, LINE, FORM);
-    lay(0, 0, 1, 1, t[0]);
-    lay(-0.08, -0.12, 0.9, 0.86, t[2]);
-    lay(0.04, 0.02, 0.84, 0.78, t[1]);
+  // Ahead of the pad: to each side of it and in front, on the ground.
+  const lobes: [number, number, number, number][] = [];
+  for (const a of [0.08, 0.5, 0.92]) {
+    const [sx, sy] = pen.p(
+      foot[0] + out * Math.cos(a * Math.PI),
+      foot[1] + out * Math.sin(a * Math.PI) * 0.8,
+      0,
+    );
+    for (const [x, y, rx, ry] of LOBES)
+      lobes.push([sx + x * wide * T, sy - y * high * T, rx * wide * T, ry * high * T]);
   }
+  const lay = (dx: number, dy: number, kx: number, ky: number, c: string, grow = 0): void => {
+    for (const [x, y, rx, ry] of lobes)
+      pen.fill(ellipse(x + dx * rx, y + dy * ry, rx * kx + grow, ry * ky + grow, 16), c);
+  };
+  if (pen.detail) lay(0, 0, 1, 1, LINE, FORM);
+  lay(0, 0, 1, 1, t[0]);
+  lay(-0.08, -0.12, 0.9, 0.86, t[2]);
+  lay(0.04, 0.02, 0.84, 0.78, t[1]);
+}
+
+/**
+ * The puffs one footfall lays in transit, round a pad whose middle is the drawing's anchor, in
+ * one of their three drawings (the plant's own puffs, `cityDust`, round one foot).
+ */
+export function padDust(tile: number, stage: 0 | 1 | 2): Drawing {
+  const pen = new Pen(tile);
+  dustAt(pen, [0, 0], stage);
+  return drawing(`pad-dust/${stage}@${tile}`, pen.ops);
 }
 
 function drawSky(pen: Pen, size: CitySize, beat: number): void {
@@ -1839,23 +1887,35 @@ function make(
  * rooms, what stands on the far half, the ramp and the near legs. The near legs stand nearer
  * than any ramp, so they are drawn over it.
  */
-export function cityParts(size: CitySize, tile: number, side: Edge | null): Placed[] {
+export function cityParts(
+  size: CitySize,
+  tile: number,
+  side: Edge | null,
+  parked = true,
+): Placed[] {
   const legs = legsOf(size);
-  const out: Placed[] = [
-    make(size, tile, "ground", "", (pen) => drawCracks(pen, size)),
-    make(size, tile, "far-legs", "", (pen) => {
-      for (const l of legs) if (!l.near) drawLeg(pen, l);
-    }),
+  // Walking (`parked` false), the legs are drawn on every frame from the gait (walk.ts) and no
+  // ground is cracked.
+  const out: Placed[] = parked
+    ? [
+        make(size, tile, "ground", "", (pen) => drawCracks(pen, size)),
+        make(size, tile, "far-legs", "", (pen) => {
+          for (const l of legs) if (!l.near) drawLeg(pen, l);
+        }),
+      ]
+    : [];
+  out.push(
     make(size, tile, "hull", `${side}`, (pen) => drawHull(pen, size, side)),
     make(size, tile, "top", "", (pen) => drawTop(pen, size)),
-  ];
+  );
   if (side && side !== "north")
     out.push(make(size, tile, "ramp", side, (pen) => drawRamp(pen, size, side)));
-  out.push(
-    make(size, tile, "near-legs", "", (pen) => {
-      for (const l of legs) if (l.near) drawLeg(pen, l);
-    }),
-  );
+  if (parked)
+    out.push(
+      make(size, tile, "near-legs", "", (pen) => {
+        for (const l of legs) if (l.near) drawLeg(pen, l);
+      }),
+    );
   return out;
 }
 
@@ -2052,35 +2112,51 @@ const castRod = (a: P3, b: P3, w: number): number[] => {
  * darkens once.
  */
 export function cityShadow(size: CitySize): number[][] {
+  return [...hullShadow(size, 0), ...legsOf(size).flatMap(legShadow)];
+}
+
+/**
+ * The shadow of the city less its legs, with the hull `rise` tiles higher than parked: the
+ * ground under the belly, the hull, each house, the engine house, each stack, the tower and the
+ * crane. Walking, the legs' shadows (`legShadow`) are cast from where each leg is on the frame.
+ */
+export function hullShadow(size: CitySize, rise: number): number[][] {
   const plan = planOf(size);
   const out: number[][] = [];
+  const up = (q: P3): P3 => [q[0], q[1], q[2] + rise];
   out.push(plan.flat());
   out.push(
     castHull(
       plan.flatMap(([x, y]): P3[] => [
-        [x, y, BELLY_Z],
-        [x, y, DECK_Z],
+        [x, y, BELLY_Z + rise],
+        [x, y, DECK_Z + rise],
       ]),
     ),
   );
   for (const s of solidsOf(size)) {
     if (s.name === "tower" || s.name === "stack") continue;
-    out.push(castHull(boxCorners(s.x0, s.x1, s.y0, s.y1, DECK_Z, s.z1)));
+    out.push(castHull(boxCorners(s.x0, s.x1, s.y0, s.y1, DECK_Z, s.z1).map(up)));
   }
   const tw = towerOf(size);
-  out.push(castRod([tw.x, tw.y, DECK_Z], [tw.x, tw.y, 13.4], tw.r * 2));
-  out.push(castRod([tw.x, tw.y, 13.4], [tw.x, tw.y, TALL_TOP], 0.1));
+  out.push(castRod(up([tw.x, tw.y, DECK_Z]), up([tw.x, tw.y, 13.4]), tw.r * 2));
+  out.push(castRod(up([tw.x, tw.y, 13.4]), up([tw.x, tw.y, TALL_TOP]), 0.1));
   for (const st of stacksOf(size))
-    out.push(castRod([st.x, st.y, DECK_Z], [st.x, st.y, st.top], st.r * 2));
-  for (const l of legsOf(size)) {
-    out.push(castRod(l.hip, l.knee, 1.6), castRod(l.knee, l.ankle, 0.9));
-    out.push(castRod([l.foot[0], l.foot[1], 0], l.ankle, 0.55));
-    const pad: P3[] = [];
-    for (let k = 0; k < 6; k++) {
-      const a = (Math.PI * 2 * k) / 6 + 0.25;
-      pad.push([l.foot[0] + PAD * Math.cos(a), l.foot[1] + PAD * Math.sin(a), 0.3]);
-    }
-    out.push(castHull(pad));
-  }
+    out.push(castRod(up([st.x, st.y, DECK_Z]), up([st.x, st.y, st.top]), st.r * 2));
   return out;
+}
+
+/** The shadow one leg casts: its thigh, shin, post and pad. */
+export function legShadow(l: Leg): number[][] {
+  const lift = l.lift ?? 0;
+  const pad: P3[] = [];
+  for (let k = 0; k < 6; k++) {
+    const a = (Math.PI * 2 * k) / 6 + 0.25;
+    pad.push([l.foot[0] + PAD * Math.cos(a), l.foot[1] + PAD * Math.sin(a), lift + 0.3]);
+  }
+  return [
+    castRod(l.hip, l.knee, 1.6),
+    castRod(l.knee, l.ankle, 0.9),
+    castRod([l.foot[0], l.foot[1], lift], l.ankle, 0.55),
+    castHull(pad),
+  ];
 }
