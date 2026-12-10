@@ -694,23 +694,19 @@ describe("the landing set", () => {
     }
   });
 
-  it("moves every body of the horde a short way a frame, and fades it in and out", () => {
-    // Every body, a quarter tick at a time from the sighting to the siege. Inside the map none
-    // moves more than STEP_MOST tiles in a quarter tick (the front's pace is PACE / 4), and none
-    // comes or goes in the view (the map and MARGIN tiles round it) above FADED opacity.
-    // A body reads the front between two lanes, and one to the side of its group slides along
-    // the front as the ring closes, so it can go a little past PACE / 4.
-    const STEP_MOST = 0.15;
-    const MARGIN = 3;
-    const FADED = 0.25;
+  // Every body, a quarter tick at a time from the sighting to the siege. Inside the map none
+  // moves more than STEP_MOST tiles in a quarter tick (the front's pace is PACE / 4), and none
+  // comes or goes in the view (the map and MARGIN tiles round it) above FADED opacity.
+  // A body reads the front between two lanes, and one to the side of its group slides along
+  // the front as the ring closes, so it can go a little past PACE / 4.
+  // The gate takes two meadows and walks windows of ticks: the arrival fade after the sighting,
+  // the start and the end of the march, and short ones through the gather and the march. Each
+  // window starts afresh, so no step is measured across a gap. IDLIN_LONG=1 walks the whole span
+  // on every meadow, one test to a landing, each up to a few seconds.
+  const frames = (() => {
     const meadows = LANDINGS.filter(({ landing }) => landing.biome === "meadow");
     const ones = meadows.filter(({ input }) => input.seed === 1);
     const long = process.env.IDLIN_LONG === "1";
-    const which = long ? meadows : [ones[0], ones[ones.length - 1]];
-    expect(which.length).toBeGreaterThan(1);
-    // The gate walks windows of ticks: the arrival fade after the sighting, the start and the end
-    // of the march, and short ones through the gather and the march. IDLIN_LONG=1 walks it all.
-    // Each window starts afresh, so no step is measured across a gap.
     const END = MARCH + MARCH_TICKS;
     const spread = (from: number, to: number, n: number, w: number): [number, number][] =>
       Array.from({ length: n }, (_, k) => {
@@ -726,65 +722,83 @@ describe("the landing set", () => {
           ...spread(MARCH, END, 2, 25),
           [END - 40, END],
         ];
-    const counts: Record<string, Record<string, number>> = {};
-    const firsts: string[] = [];
-    for (const item of which) {
-      const { size, input, landing } = item as (typeof meadows)[number];
-      const name = `seed ${input.seed} size ${size} ${input.size}`;
-      const W = landing.width;
-      const H = landing.height;
-      const inMap = (x: number, y: number): boolean => x >= 0 && y >= 0 && x <= W && y <= H;
-      const inView = (x: number, y: number): boolean =>
-        x >= -MARGIN && y >= -MARGIN && x <= W + MARGIN && y <= H + MARGIN;
-      const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
-      const count = { jumps: 0, overTile: 0, most: 0, appear: 0, vanish: 0 };
-      const note = (s: string): void => {
-        if (firsts.length < 6) firsts.push(`${name}: ${s}`);
-      };
-      for (const [from, to] of windows) {
-        let was = new Map<number, { x: number; y: number; a: number }>();
-        for (let q = from * 4; q <= to * 4; q++) {
-          const tau = q / 4;
-          const now = new Map<number, { x: number; y: number; a: number }>();
-          for (const b of horde(lanes, tau)) {
-            const id = b.id as number;
-            const alpha = b.alpha ?? 1;
-            const before = was.get(id);
-            if (!before) {
-              if (q > from * 4 && inView(b.x, b.y) && alpha > FADED) {
-                count.appear++;
+    const which = (long ? meadows : [ones[0], ones[ones.length - 1]]).filter(
+      (item): item is (typeof meadows)[number] => item !== undefined,
+    );
+    return { which, windows, timeout: long ? 120_000 : undefined };
+  })();
+
+  it("walks more than one meadow for the frame test", () => {
+    expect(frames.which.length).toBeGreaterThan(1);
+  });
+
+  for (const { size, input, landing } of frames.which) {
+    const name = `seed ${input.seed} size ${size} ${input.size}`;
+    it(
+      `moves every body of the horde a short way a frame, and fades it in and out, ${name}`,
+      () => {
+        const STEP_MOST = 0.15;
+        const MARGIN = 3;
+        const FADED = 0.25;
+        const firsts: string[] = [];
+        const W = landing.width;
+        const H = landing.height;
+        const inMap = (x: number, y: number): boolean => x >= 0 && y >= 0 && x <= W && y <= H;
+        const inView = (x: number, y: number): boolean =>
+          x >= -MARGIN && y >= -MARGIN && x <= W + MARGIN && y <= H + MARGIN;
+        const lanes = hordeLanes(landing, frontOf(landing), gridOf(landing));
+        const count = { jumps: 0, overTile: 0, most: 0, appear: 0, vanish: 0 };
+        const note = (s: string): void => {
+          if (firsts.length < 6) firsts.push(s);
+        };
+        for (const [from, to] of frames.windows) {
+          let was = new Map<number, { x: number; y: number; a: number }>();
+          for (let q = from * 4; q <= to * 4; q++) {
+            const tau = q / 4;
+            const now = new Map<number, { x: number; y: number; a: number }>();
+            for (const b of horde(lanes, tau)) {
+              const id = b.id as number;
+              const alpha = b.alpha ?? 1;
+              const before = was.get(id);
+              if (!before) {
+                if (q > from * 4 && inView(b.x, b.y) && alpha > FADED) {
+                  count.appear++;
+                  note(
+                    `${b.kind} ${id} appears at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${alpha.toFixed(2)}`,
+                  );
+                }
+              } else {
+                const d = Math.hypot(b.x - before.x, b.y - before.y);
+                if ((inMap(before.x, before.y) || inMap(b.x, b.y)) && d > STEP_MOST) {
+                  count.jumps++;
+                  if (d > 1) count.overTile++;
+                  count.most = Math.max(count.most, Math.round(d * 100) / 100);
+                  note(`${b.kind} ${id} moves ${d.toFixed(2)} at ${tau}`);
+                }
+              }
+              now.set(id, { x: b.x, y: b.y, a: alpha });
+            }
+            for (const [id, b] of was)
+              if (!now.has(id) && inView(b.x, b.y) && b.a > FADED) {
+                count.vanish++;
                 note(
-                  `${b.kind} ${id} appears at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${alpha.toFixed(2)}`,
+                  `${id} vanishes at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${b.a.toFixed(2)}`,
                 );
               }
-            } else {
-              const d = Math.hypot(b.x - before.x, b.y - before.y);
-              if ((inMap(before.x, before.y) || inMap(b.x, b.y)) && d > STEP_MOST) {
-                count.jumps++;
-                if (d > 1) count.overTile++;
-                count.most = Math.max(count.most, Math.round(d * 100) / 100);
-                note(`${b.kind} ${id} moves ${d.toFixed(2)} at ${tau}`);
-              }
-            }
-            now.set(id, { x: b.x, y: b.y, a: alpha });
+            was = now;
           }
-          for (const [id, b] of was)
-            if (!now.has(id) && inView(b.x, b.y) && b.a > FADED) {
-              count.vanish++;
-              note(
-                `${id} vanishes at ${tau}, ${b.x.toFixed(1)} ${b.y.toFixed(1)} at ${b.a.toFixed(2)}`,
-              );
-            }
-          was = now;
         }
-      }
-      counts[name] = count;
-    }
-    const none = Object.fromEntries(
-      Object.keys(counts).map((k) => [k, { jumps: 0, overTile: 0, most: 0, appear: 0, vanish: 0 }]),
+        expect(count, firsts.join("; ")).toEqual({
+          jumps: 0,
+          overTile: 0,
+          most: 0,
+          appear: 0,
+          vanish: 0,
+        });
+      },
+      frames.timeout,
     );
-    expect(counts, firsts.join("; ")).toEqual(none);
-  });
+  }
 
   /** The horde's bodies at least half there, by group. */
   const groupsAt = (lanes: ReturnType<typeof hordeLanes>, tick: number, px = 14) => {
@@ -819,10 +833,10 @@ describe("the landing set", () => {
     // The packs behind the front are the clock: few at the sighting, all by the march.
     expect(late.packs, say).toBeGreaterThan(early.packs * 3);
     // The bare edge between clumps narrows, but the front grows sharp corners as the black
-    // gathers in from the bays of the land's edge, and a clump at a corner keeps its room, so
-    // the clumps hold to within a tenth of their number (25 to 23 here) and the bodies come
-    // with the packs.
-    expect(late.clumps, say).toBeGreaterThanOrEqual(early.clumps * 0.9);
+    // gathers in from the bays of the land's edge, and a clump at a corner keeps its room and
+    // is held out while the next one stands too near on screen, so the clumps hold to within
+    // about a seventh of their number (23 to 20 here) and the bodies come with the packs.
+    expect(late.clumps, say).toBeGreaterThanOrEqual(early.clumps * 0.85);
     expect(late.bodies, say).toBeGreaterThan(early.bodies * 1.25);
     // The share only moves when the sim's gather does, a tenth of a row at a time.
     const steps = new Set<number>();
@@ -874,7 +888,21 @@ describe("the landing set", () => {
           const back = Math.hypot(b.x - lanes.cx, b.y - lanes.cy) - pacedAt(lanes, a, tick);
           const [least, most] =
             b.kind === "clump" ? [0, 5] : b.kind === "pack" ? [3, 30] : [10, 1e9];
-          if (back < least - 0.05 || back > most + 0.05)
+          // Where the front steps out between two lanes it runs along the line out for a few
+          // tiles, and a clump's body beside the step stands further in than the front on its
+          // own line but next to the step: it is that near the front, measured to the front's
+          // nearest point within the two lanes either side that bodies' depth is smoothed over.
+          let near = back;
+          const da = (Math.PI * 2) / LANES;
+          for (let q = -8; q <= 8; q++) {
+            const fa = a + (q / 4) * da;
+            const fr = pacedAt(lanes, fa, tick);
+            near = Math.min(
+              near,
+              Math.hypot(b.x - lanes.cx - Math.cos(fa) * fr, b.y - lanes.cy - Math.sin(fa) * fr),
+            );
+          }
+          if (back < least - 0.05 || Math.min(back, near) > most + 0.05)
             wrong.push(`${b.kind} ${back.toFixed(2)} back at ${tick}`);
           // Every body faces the city, or the facing beside it: a body looks within half an
           // octant of the way to the city, so its facing is at most one off.

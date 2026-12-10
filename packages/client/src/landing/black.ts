@@ -506,6 +506,13 @@ const CLUMP_PX = 180;
 /** The least bare edge between two clumps, on screen. */
 const GAP_PX = 52;
 /**
+ * The bare edge, on screen, under which a clump is held out when the next slot of its rank
+ * stands nearer than its arc says (at a corner, or as the march rounds the front), and the
+ * pixels more of it over which it then comes in.
+ */
+const CROWD_PX = 36;
+const CROWD_RAMP_PX = 36;
+/**
  * The bare edge between clumps, in tiles, at the least: BARE[0] at the sighting, BARE[1] once the
  * black has gathered to the march, and from then on. The wider of this and GAP_PX holds.
  */
@@ -565,12 +572,20 @@ const WALK_PACE = 0.05;
  * in the same 15 by 15 tiles: at 36 degrees apart, 15 by 15 needs 15 * sqrt(2) / (2 sin 18°).
  */
 const WALK_NEAR = 36;
+/**
+ * The tiles over which a walker fades out as it comes within WALK_NEAR. It closes on the middle
+ * at its own pace and the front's, up to 0.35 tiles a tick, so over 10 tiles a pack of five
+ * fades a body by about an eighth a quarter tick.
+ */
+const WALK_FADE = 10;
 
 /**
- * How fast one body of a group fades against the group's own share: at 4 a body takes a quarter
- * of a body's share to come in, and only one body of a group is part faded at a time.
+ * How fast one body of a group fades against the group's own share: at 2 a body takes half of a
+ * body's share to come in, and only one body of a group is part faded at a time. A clump of a
+ * dozen leaving as the front closes at full pace then fades a body by about a sixth a quarter
+ * tick.
  */
-const FADE_SHARP = 3;
+const FADE_SHARP = 2;
 /** Below this, a fading body isn't drawn, so its eyes never show without the body. */
 const FADE_LEAST = 0.08;
 
@@ -863,8 +878,30 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
     const sb = along(b);
     return (wideAt(b) + Math.max(GAP_PX, least * sb)) / sb;
   };
+  // Clump slot `n`'s angle, for any whole `n`, round the ring.
+  const slotAngle = (n: number): number =>
+    (n + (tileHash(((n % CLUMPS) + CLUMPS) % CLUMPS, 3, 91) - 0.5) * 0.3) * dc;
+  // Where the middle of a clump at angle `b` stands on screen, in pixels.
+  const middleOf = (b: number): [number, number] => {
+    const r = frontAt(b).r + 1.5;
+    const x = Math.cos(b) * r;
+    const y = Math.sin(b) * r;
+    return [(x - SHEAR * y) * px, DEPTH * y * px];
+  };
+  // How wide and how tall on screen a clump `width` pixels along the front at angle `b` is,
+  // its bodies at least a body's box.
+  const boxOf = (b: number, width: number): [number, number] => {
+    const [tx, ty] = frontTangent(lanes, b);
+    const sx = tx - SHEAR * ty;
+    const sy = DEPTH * ty;
+    const n = Math.hypot(sx, sy) || 1;
+    return [
+      Math.max(BODY_ACROSS, (width * Math.abs(sx)) / n),
+      Math.max(BODY_UP, (width * Math.abs(sy)) / n),
+    ];
+  };
   for (let c = 0; c < CLUMPS; c++) {
-    const a = (c + (tileHash(c, 3, 91) - 0.5) * 0.3) * dc;
+    const a = slotAngle(c);
     const sa = along(a);
     const ta = frontTangent(lanes, a);
     const ra = [Math.cos(a), Math.sin(a)] as const;
@@ -876,8 +913,27 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
     const own = takes(a);
     const reach = (own / Math.max(1, frontAt(a).r + 1.5)) * 1.6;
     const spacing = Math.max(own, takes(a - reach), takes(a + reach), fewest);
+    // The arc is measured where the clump stands, along the map's edge. Near a corner of the
+    // edge, or where the march has rounded the front well inside it, the next slot of its rank
+    // can stand nearer on screen than that arc says. Then it is held out while the bare edge
+    // between the two clumps' boxes on screen is under CROWD_PX, and comes in over the next
+    // CROWD_RAMP_PX of it.
+    const step = Math.min(2 ** rank(c), CLUMPS / 4);
+    const [x0, y0] = middleOf(a);
+    const [ex0, ey0] = boxOf(a, wide);
+    let room = Number.POSITIVE_INFINITY;
+    for (const nb of [c - step, c + step]) {
+      const b = slotAngle(nb);
+      const [x1, y1] = middleOf(b);
+      const [ex1, ey1] = boxOf(b, wideAt(b));
+      const bare = Math.max(
+        Math.abs(x1 - x0) - (ex0 + ex1) / 2,
+        Math.abs(y1 - y0) - (ey0 + ey1) / 2,
+      );
+      room = Math.min(room, (bare - CROWD_PX) / CROWD_RAMP_PX);
+    }
     const level = Math.log2(spacing / (arc(a, 1.5) * dc));
-    const shown = showing(rank(c), level);
+    const shown = Math.min(showing(rank(c), level), Math.max(0, Math.min(1, room)));
     if (shown <= 0) continue;
     const list = clumpOf(c);
     // The bodies' feet spread over the clump's width less a body's, and over its depth, and it
@@ -962,7 +1018,7 @@ export function horde(lanes: Lanes, tau: number, px = 14): Body[] {
     const depth = from + went * WALK_SPAN;
     const { r } = frontAt(a);
     const ends = Math.min(went * WALK_SPAN, (1 - went) * WALK_SPAN) / 2;
-    const near = (r + depth - WALK_NEAR) / 2;
+    const near = (r + depth - WALK_NEAR) / WALK_FADE;
     const shown = Math.max(0, Math.min(1, ends, near));
     if (shown <= 0) continue;
     // Each walk in is a pack of its own: the next comes in far out as this one goes.
