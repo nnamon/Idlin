@@ -42,7 +42,9 @@
 // under them move up a line. A plate goes between the column and its figure by
 // gliding, at most 24 px a tick, as any glide, when the trip is LIFT_PX or
 // less; a longer trip, by any plate, is lifted: set at its goal at once,
-// fading out where it was and in there over the tick (`Plate.lifted`).
+// fading out where it was and in there over the tick (`Plate.lifted`). Where
+// another plate is drawn over where it was in the first half of the tick, it
+// is taken away there at once instead (`Plate.gone`, #917).
 //
 // A plate keeps its spot from one tick to the next while that spot is clear
 // (#847), a column's plates keeping their places in it as a whole. A new spot
@@ -227,6 +229,12 @@ export interface Plate extends Spot {
    * deck's anchor. It fades out there and in at its new spot over the tick.
    */
   readonly lifted?: readonly [number, number, 0 | 1];
+  /**
+   * Set on a lifted plate that another plate is drawn over where it was, over the first half of
+   * the tick: it is taken away there at once rather than faded out under that plate, so no part
+   * of it shows past the other's ends (#917). It still fades in at its new spot.
+   */
+  readonly gone?: true;
 }
 
 /**
@@ -354,6 +362,43 @@ const stillAt = (n: Named, dx: number, dy: number, w = n.w): Box[] =>
   relocates(n)
     ? [boxAt(n, dx, dy, w), sweep(n.ex ?? n.x, n.ey ?? n.y, 0, 0, dx, dy, w)]
     : [boxAt(n, dx, dy, w)];
+
+/**
+ * The box a lifted plate covers on screen as it fades out over the first half of the tick, or
+ * null if it isn't lifted: from where it was as the tick starts to where it is drawn at the half,
+ * following its owner's feet or, for one lifted from the deck's column, the column's anchor.
+ */
+const fadeBox = (n: Named, p: Plate, deck: Deck | null): Box | null => {
+  const l = p.lifted;
+  if (!l || (l[2] && !deck)) return null;
+  // A relocating owner's feet jump at the half, as the plate finishes fading.
+  const [x, y, ex, ey] =
+    l[2] && deck
+      ? [deck.x, deck.y, deck.ex, deck.ey]
+      : relocates(n)
+        ? [n.x, n.y, n.x, n.y]
+        : [n.x, n.y, n.ex ?? n.x, n.ey ?? n.y];
+  return sweep(x, y, (ex - x) / 2, (ey - y) / 2, l[0], l[1], p.w);
+};
+
+/**
+ * The box a plate that isn't lifted is drawn over in the first half of the tick: from where it is
+ * drawn as the tick starts to where it is at the half. One whose owner relocates takes the boxes
+ * it covers over the whole tick.
+ */
+const halfBoxes = (n: Named, p: Plate, deck: Deck | null): Box[] => {
+  if (relocates(n)) return drawnBoxes(n, p);
+  const at = (f: number): [number, number] =>
+    placeAt(
+      p,
+      f,
+      [n.x + ((n.ex ?? n.x) - n.x) * f, n.y + ((n.ey ?? n.y) - n.y) * f],
+      deck ? [deck.x + (deck.ex - deck.x) * f, deck.y + (deck.ey - deck.y) * f] : null,
+    );
+  const [x0, y0] = at(0);
+  const [x1, y1] = at(0.5);
+  return [[Math.min(x0, x1), Math.min(y0, y1), Math.max(x0, x1) + p.w, Math.max(y0, y1) + PLATE_H]];
+};
 
 /** A leader on screen: its two ends. */
 export type Segment = readonly [x0: number, y0: number, x1: number, y1: number];
@@ -1360,7 +1405,23 @@ export function layPlates(
     const goal: Spot = { id: n.id, dx: 0, dy: 0, w: n.w, leader: null };
     out.push({ ...goal, goal, since, gliding: false, hidden: true, ...feet(n) });
   }
-  return out;
+
+  // A lifted plate that another plate is drawn over where it was is taken away there at once
+  // rather than faded out under it, so no part of it shows past the other's ends (#917). At a
+  // turn of the deck's column a name moving up is lifted while a new name is set whole on the
+  // line it leaves; ashore, a plate pushed off its spot by a neighbour's walk is lifted while the
+  // neighbour moves onto it.
+  if (!out.some((p) => p.lifted && !p.hidden)) return out;
+  const drawn = out.flatMap((p) => {
+    const n = now.get(p.id);
+    return n && !p.hidden && !p.lifted ? halfBoxes(n, p, deck).map((b) => [p.id, b] as const) : [];
+  });
+  return out.map((p) => {
+    const n = now.get(p.id);
+    const f = n && !p.hidden ? fadeBox(n, p, deck) : null;
+    if (!f || !drawn.some(([id, b]) => id !== p.id && overlaps(b, f))) return p;
+    return { ...p, gone: true };
+  });
 }
 
 /**

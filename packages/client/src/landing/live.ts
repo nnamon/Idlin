@@ -482,12 +482,19 @@ export class LiveLanding {
   private city: CityBake | null = null;
   private plates = new Map<number, Plate>();
   /** The last plate layout's inputs and result on screen, for the capture tool to measure. */
-  lastPlates: { named: Named[]; heads: Box[]; plates: Plate[]; deck?: Deck } | null = null;
+  lastPlates: {
+    named: Named[];
+    heads: Box[];
+    walls: Box[];
+    plates: Plate[];
+    deck?: Deck;
+  } | null = null;
   /** The inputs and results of the last few dozen plate layouts, oldest first, for the same. */
   readonly plateHistory: {
     tick: number;
     named: Named[];
     heads: Box[];
+    walls: Box[];
     plates: Plate[];
     deck?: Deck;
   }[] = [];
@@ -2181,11 +2188,12 @@ export class LiveLanding {
       if (p.since === 0 && !p.hidden && was && !was.hidden) this.stats.plateMoves++;
     }
     this.plates = new Map(laid.map((p) => [p.id, p]));
-    this.lastPlates = { named, heads, plates: laid, ...(deck ? { deck } : {}) };
+    this.lastPlates = { named, heads, walls, plates: laid, ...(deck ? { deck } : {}) };
     this.plateHistory.push({
       tick: world.tick,
       named,
       heads,
+      walls,
       plates: laid,
       ...(deck ? { deck } : {}),
     });
@@ -2957,14 +2965,15 @@ export class LiveLanding {
       }
       // A plate lifted this tick fades out where it was over the first half of the tick, under
       // every other plate, then fades in at its new spot over the second half. Lifted names that
-      // swap lines never show on one line together, and a name set whole on a line one is leaving
-      // covers it.
+      // swap lines never show on one line together. One that another plate is drawn over where it
+      // was is taken away there at once instead (`Plate.gone`), so none of it shows past the
+      // other's ends.
       const t = Math.max(0, Math.min(1, f));
       for (const [id, plate] of this.plates) {
         const d = where.get(id);
         const a = world.actors.find((x) => x.id === id);
         const lift = plate.lifted;
-        if (!d || !a || plate.hidden || !lift || t >= 0.5) continue;
+        if (!d || !a || plate.hidden || !lift || plate.gone || t >= 0.5) continue;
         const base: readonly [number, number] | null = lift[2] ? anchor : [d.sx, d.sy];
         if (!base) continue;
         const s = this.plateSprite(a.name, this.calls.has(id));

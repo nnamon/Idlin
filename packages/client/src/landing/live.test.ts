@@ -10,6 +10,7 @@ import { HIDES, HORDE_EYES, HORDE_HIDES, HORDE_OUTLINE } from "./palette.ts";
 import {
   type Box,
   crosses,
+  type Deck,
   drawnAt,
   drawnBoxes,
   figureOf,
@@ -21,6 +22,7 @@ import {
   OVER,
   PLATE_H,
   type Plate,
+  placeAt,
   REACH,
   relocates,
   STRETCH,
@@ -29,6 +31,7 @@ import {
 import { CROWD } from "./plates-crowd.fixture.ts";
 import { FIGHT15, RAMP150 } from "./plates-live.fixture.ts";
 import { IDS, MARCH, WIDTHS } from "./plates-march.fixture.ts";
+import { TURN, TURN_HELD } from "./plates-turn.fixture.ts";
 import { type CitizenTick, citizenPose, facingOf, type MonsterTick, monsterPose } from "./poses.ts";
 
 const IDLE: CitizenTick = {
@@ -328,9 +331,53 @@ describe("name plates", () => {
    * so it covers no name; the spot it glides to is clear of every plate at rest and every other
    * glide's goal. A plate that a citizen has come to stand under moves off within OVER layouts.
    */
-  const check = (named: readonly Named[], heads: readonly Box[], plates: Plate[], at: string) => {
+  const check = (
+    named: readonly Named[],
+    heads: readonly Box[],
+    plates: Plate[],
+    at: string,
+    deck: Deck | null = null,
+  ) => {
     const byId = new Map(named.map((n) => [n.id, n]));
     const on = shown(plates);
+    // A plate lifted this tick fades out where it was over the first half of the tick, unless it
+    // is taken away there at once (`gone`); no plate drawn then covers any of a fading plate, even
+    // from under it (#917). Plates lifted to a new spot aren't drawn there until the half.
+    for (const p of on) {
+      const l = p.lifted;
+      if (!l || p.gone) continue;
+      const n = byId.get(p.id) as Named;
+      for (const f of [0, 0.2, 0.45]) {
+        const feet: [number, number] = [
+          n.x + ((n.ex ?? n.x) - n.x) * f,
+          n.y + ((n.ey ?? n.y) - n.y) * f,
+        ];
+        const anchor: [number, number] | null = deck
+          ? [deck.x + (deck.ex - deck.x) * f, deck.y + (deck.ey - deck.y) * f]
+          : null;
+        const base = l[2] ? anchor : relocates(n) ? [n.x, n.y] : feet;
+        if (!base) continue;
+        const fading: Box = [
+          (base[0] as number) + l[0],
+          (base[1] as number) + l[1],
+          (base[0] as number) + l[0] + p.w,
+          (base[1] as number) + l[1] + PLATE_H,
+        ];
+        for (const q of on) {
+          if (q === p || q.lifted) continue;
+          const m = byId.get(q.id) as Named;
+          const mf: [number, number] = [
+            m.x + ((m.ex ?? m.x) - m.x) * f,
+            m.y + ((m.ey ?? m.y) - m.y) * f,
+          ];
+          const [x, y] = placeAt(q, f, mf, anchor);
+          expect(
+            overlaps(fading, [x, y, x + q.w, y + PLATE_H]),
+            `${q.id} over ${p.id} fading out, f ${f} ${at}`,
+          ).toBe(false);
+        }
+      }
+    }
     // Where each plate rests, or will rest when its glide is done: one gliding into a column moves
     // with the column, by the middle step of its members, rather than with its owner.
     const middle = (xs: number[]): number => {
@@ -447,8 +494,14 @@ describe("name plates", () => {
     snap: number;
     snaps: number;
   }
-  const replay = (frames: { named: Named[]; heads: Box[] }[]): Played => {
-    let held = new Map<number, Plate>();
+  const replay = (
+    frames: { named: Named[]; heads: Box[]; walls?: Box[]; deck?: Deck | null }[],
+    start: ReadonlyMap<number, Plate> = new Map(),
+  ): Played => {
+    let held = new Map(start);
+    // The deck's column as the last tick ended: where it starts the first.
+    const first = frames[0]?.deck;
+    let lastDeck: Deck | null = first ? { ...first, ex: first.x, ey: first.y } : null;
     const started = new Map<number, number>();
     const tally: Played = {
       moves: 0,
@@ -461,15 +514,16 @@ describe("name plates", () => {
       snap: 0,
       snaps: 0,
     };
-    frames.forEach(({ named: at, heads }, t) => {
+    frames.forEach(({ named: at, heads, walls = [], deck = null }, t) => {
       const next = new Map((frames[t + 1]?.named ?? []).map((n) => [n.id, n]));
+      // Feet at the end of the tick from the next tick, unless the recording has them.
       const named = at.map((n): Named => {
         const e = next.get(n.id);
-        return e ? { ...n, ex: e.x, ey: e.y } : n;
+        return e && n.ex === undefined ? { ...n, ex: e.x, ey: e.y } : n;
       });
       const byId = new Map(named.map((n) => [n.id, n]));
-      const plates = layPlates(named, heads, held);
-      check(named, heads, plates, `at ${t}`);
+      const plates = layPlates(named, heads, held, deck, walls);
+      check(named, heads, plates, `at ${t}`, deck);
       const on = shown(plates);
       tally.most = Math.max(tally.most, on.length);
       const resting = on
@@ -488,25 +542,56 @@ describe("name plates", () => {
         }
         if (was && !was.hidden) {
           // Where it is drawn as the tick starts against where it was drawn as the last one
-          // ended, both from the same feet: a plate never jumps between ticks. A lifted plate
-          // fades out from where it was drawn then, which is a trip of more than LIFT_PX.
-          const [ax, ay] = drawnAt(was, 1);
+          // ended, in the frame it is drawn in: a plate never jumps between ticks. A lifted plate
+          // fades out from where it was drawn then, which is a trip of more than LIFT_PX. A plate
+          // in the deck's column is drawn from the column's anchor, any other from its owner's
+          // feet; one going between the two is compared on screen.
+          const n = byId.get(p.id) as Named;
+          const onAnchor = (q: Plate, f: number): boolean => !!q.anchored && !(q.arrives && f >= 1);
+          const screen = (
+            q: Plate,
+            f: number,
+            feet: [number, number],
+            d: [number, number],
+          ): [number, number] => {
+            const [x, y] = drawnAt(q, f);
+            return onAnchor(q, f) ? [d[0] + x, d[1] + y] : [feet[0] + x, feet[1] + y];
+          };
+          const lastAnchor: [number, number] = lastDeck ? [lastDeck.ex, lastDeck.ey] : [0, 0];
+          const anchorNow: [number, number] = deck ? [deck.x, deck.y] : [0, 0];
+          const same = (b: boolean): boolean => onAnchor(was, 1) === b;
+          const [ax, ay] = same(onAnchor(p, 0))
+            ? drawnAt(was, 1)
+            : screen(was, 1, [was.tx, was.ty], lastAnchor);
+          const [bx, by] = same(onAnchor(p, 0))
+            ? drawnAt(p, 0)
+            : screen(p, 0, [n.x, n.y], anchorNow);
           if (p.lifted) {
             tally.lifts++;
-            const off = Math.hypot(p.lifted[0] - ax, p.lifted[1] - ay);
+            const [lx, ly, l2] = p.lifted;
+            const [fx, fy] = same(l2 === 1)
+              ? drawnAt(was, 1)
+              : screen(was, 1, [was.tx, was.ty], lastAnchor);
+            const base = same(l2 === 1) ? [0, 0] : l2 ? anchorNow : [n.x, n.y];
+            const off = Math.hypot((base[0] as number) + lx - fx, (base[1] as number) + ly - fy);
             expect(off, `${p.id} lifted from where it was at ${t}`).toBeLessThanOrEqual(1);
-            expect(Math.hypot(p.dx - ax, p.dy - ay), `${p.id} at ${t}`).toBeGreaterThan(LIFT_PX);
+            // In the deck's column every name changing line is lifted when one must be.
+            if (!p.anchored)
+              expect(Math.hypot(bx - ax, by - ay), `${p.id} at ${t}`).toBeGreaterThan(LIFT_PX);
           } else {
-            const [bx, by] = drawnAt(p, 0);
             const snap = Math.hypot(bx - ax, by - ay);
             tally.snap = Math.max(tally.snap, snap);
             if (snap > 1) tally.snaps++;
           }
           // A plate whose owner relocates jumps with its figure (`Plate.cut`). The step is
           // measured from where it is drawn as the tick starts, which the check above ties to
-          // where it ended the last: a plate in a column has moved with the column since.
+          // where it ended the last: a plate in a column has moved with the column since. One in
+          // the deck's column steps against the column's anchor.
           const [sx, sy] = drawnAt(p, 0);
-          const step = Math.hypot(p.dx - sx, p.dy - sy);
+          const step =
+            p.anchored && p.draw
+              ? Math.hypot(p.draw[2] - p.draw[0], p.draw[3] - p.draw[1])
+              : Math.hypot(p.dx - sx, p.dy - sy);
           if (!p.cut && !p.lifted)
             expect(step, `${p.id} at ${t}`).toBeLessThanOrEqual(MOST_MOVE + 1e-9);
           if (p.since === 0) {
@@ -516,7 +601,8 @@ describe("name plates", () => {
             tally.moves++;
           }
         }
-        if (p.leader) {
+        // A called citizen's line in the deck's column leads to its head on the deck, however far.
+        if (p.leader && p.slot === undefined) {
           const [ax, ay, bx, by] = p.leader;
           const left = Math.hypot(p.goal.dx - p.dx, p.goal.dy - p.dy);
           expect(Math.hypot(bx - ax, by - ay), `leader ${p.id}`).toBeLessThanOrEqual(
@@ -525,6 +611,7 @@ describe("name plates", () => {
         }
       }
       held = new Map(plates.map((p) => [p.id, p]));
+      lastDeck = deck;
     });
     expect(tally.snaps, `drawn apart across a tick's end, by up to ${tally.snap} px`).toBe(0);
     return tally;
@@ -565,6 +652,18 @@ describe("name plates", () => {
     expect(got.dropped).toBeLessThanOrEqual(LIMITS.ramp150.dropped);
     expect(got.moves).toBeLessThanOrEqual(LIMITS.ramp150.moves);
     expect(got.under).toBeLessThanOrEqual(LIMITS.ramp150.under);
+  });
+
+  it("shows no name over one lifted out of its line in the deck's column (#917)", () => {
+    // Seven ticks of a real march with the column up. At the last, the column's turn changes:
+    // Ravenclaw_Rae (6) is lifted from line 5 to line 1, and OatmilkOtis (14) comes into the
+    // column on line 5. On main Otis was drawn there at once while Rae, 30 px wider, faded out
+    // under it, and "Ra" showed past the start of Otis's name.
+    const got = replay(
+      TURN.map((t) => ({ ...t, named: [...t.named], heads: [...t.heads], walls: [...t.walls] })),
+      new Map(TURN_HELD.map((p) => [p.id, p])),
+    );
+    expect(got.lifts).toBeGreaterThan(0);
   });
 
   it("moves plates on a crowd-15 deck by glides, keeping them apart (#847)", () => {

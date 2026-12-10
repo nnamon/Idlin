@@ -2064,7 +2064,9 @@ log, laid out one fact a line in two columns, under the same rules.
     120 px or less it glides, by no more than 24 px a tick against its
     owner, so a move of 72 px takes 3 ticks. A longer move is lifted: the
     tag fades out where it was over half a tick, under the other tags, and
-    in at its new spot over the next half. On the deck
+    in at its new spot over the next half. Where another tag is drawn
+    over any of the spot it leaves in that half tick, it goes from there
+    at once instead, so no part of it shows beside that tag. On the deck
     in transit a figure that comes over a tag lifts it whole, in one
     drawing, to a spot that no figure moving past is heading for, where
     there is one. It holds that spot for at least three seconds unless a
