@@ -39,7 +39,8 @@
 // (`Plate.anchored`), so a figure's jump at the hull's edge doesn't move it.
 // Names keep their order in the column, new names come after them, and the
 // lines are filled from the top with no gap, so when someone leaves the names
-// under them move up a line. A plate goes between the column and its figure by
+// under them move up a line. Called names take a block of lines of their own,
+// ordered so that no two of their leaders cross (`deckLines`, #908). A plate goes between the column and its figure by
 // gliding, at most 24 px a tick, as any glide, when the trip is LIFT_PX or
 // less; a longer trip, by any plate, is lifted: set at its goal at once,
 // fading out where it was and in there over the tick (`Plate.lifted`). Where
@@ -62,13 +63,25 @@
 // with no clear spot anywhere is left out, and once dropped it stays out for
 // HOLD ticks so it doesn't blink. Pure, so the tests can check it.
 
-export const PLATE_H = 24;
+/**
+ * A plate's height as laid out: 20 px lettering on a 28 px plate (art.md, section 11). A called
+ * plate is drawn 32 px tall, 2 px proud of this box at the top and bottom (`CALLED_PROUD`).
+ */
+export const PLATE_H = 28;
+export const CALLED_PROUD = 2;
 /** The gap between a plate and its figure, and between plates in a column. */
 const GAP = 9;
-/** Lines in a column are this far apart. */
-export const ROW = PLATE_H + 3;
+/** Lines in a column are this far apart, leaving 4 px between plates. */
+export const ROW = PLATE_H + 4;
 /** Plates' tops sit this far above the feet, so the middle is level with the helm. */
-const TOP = 42;
+const TOP = 30 + PLATE_H / 2;
+/** A plate's hard shadow, this far east and south of it (art.md, section 1: light from the west). */
+export const SHADOW_DX = 3;
+export const SHADOW_DY = 2;
+/** How far a column plate, its shadow included, keeps clear of a monster's drawn box. */
+export const MONSTER_CLEAR = 6;
+/** The most citizens called at once (art.md, section 11). */
+export const MOST_CALLED = 6;
 /** Leftover citizens within BUNCH px of one another share a column. */
 export const BUNCH = 60;
 export const LEADER_FROM = 10;
@@ -79,6 +92,12 @@ export const HOLD = 10;
 export const MARGIN = 4;
 /** Layouts in a row a held plate may lie over another citizen's figure before it moves off. */
 export const OVER = HOLD;
+/**
+ * Layouts in a row a held plate may hide a quarter or more of another citizen's figure before it
+ * moves off: a tag never lies over a citizen (art.md, section 11), and a figure that has walked
+ * that far under a plate is standing there, not passing.
+ */
+export const BURIED = 3;
 /** Layouts a plate in a column or a far spot stays there before it may go back nearer its figure. */
 const BACK = 2 * HOLD;
 /** The px of glide a moving column would trade for one leader crossing fewer. */
@@ -136,6 +155,11 @@ export interface Deck {
   readonly ey: number;
   /** 1 when the column stands east of the city, its plates flush left on the anchor; -1 west, flush right. */
   readonly side: 1 | -1;
+  /**
+   * Where the column's one leader meets the hull's rim on screen at the start of the tick, if it
+   * has one: called names are ordered so that it crosses as few of their leaders as can be.
+   */
+  readonly rim?: readonly [number, number];
 }
 
 /** The top left of line `k` of the deck's column, for a plate `w` wide, from the anchor. */
@@ -235,6 +259,14 @@ export interface Plate extends Spot {
    * of it shows past the other's ends (#917). It still fades in at its new spot.
    */
   readonly gone?: true;
+  /**
+   * Set on a called name's plate in the deck's column: its place among the called names there,
+   * and how many layouts the called names in the column have kept their order among themselves
+   * (`deckOrder`). Names coming and going around them don't change that count.
+   */
+  readonly order?: readonly [rank: number, held: number];
+  /** Set on a plate in the deck's column: how many layouts since it was last lifted. */
+  readonly still?: number;
 }
 
 /**
@@ -681,6 +713,19 @@ export function layPlates(
   /** Whether a spot lies over another citizen's figure, or its owner's. */
   const onHead = (n: Named, s: Spot): boolean =>
     !stillAt(n, s.dx, s.dy, s.w).every((b) => clearOfHeads(n, b, 0));
+  /** Whether a plate at (dx, dy) hides a quarter or more of another citizen's figure. */
+  const buries = (n: Named, dx: number, dy: number, w = n.w): boolean => {
+    const own = figureOf(n.x, n.y);
+    return stillAt(n, dx, dy, w).some((b) =>
+      heads.some((h) => {
+        if (h[2] - h[0] !== own[2] - own[0] || h[3] - h[1] !== own[3] - own[1]) return false;
+        if (h[0] === own[0] && h[1] === own[1]) return false;
+        const ix = Math.min(b[2], h[2]) - Math.max(b[0], h[0]);
+        const iy = Math.min(b[3], h[3]) - Math.max(b[1], h[1]);
+        return ix > 0 && iy > 0 && 4 * ix * iy >= (h[2] - h[0]) * (h[3] - h[1]);
+      }),
+    );
+  };
   const feet = (n: Named) => ({ fx: n.x, fy: n.y, tx: n.ex ?? n.x, ty: n.ey ?? n.y });
   /** A spot with, for a column, how far the column is drawn moving this tick, for `follow`. */
   const withDrift = (n: Named, s: Spot): Spot => {
@@ -895,27 +940,69 @@ export function layPlates(
   // so its owner's jump at the hull's edge as it boards doesn't move it; a new one is set there.
   const deckBoxes: Box[] = [];
   if (deck) {
-    // Those already in the column keep their order in it, and new names come after them, the
-    // called first. The lines are filled from the top with no gap, so when a name leaves, the
-    // names under it move up a line.
-    const lineOf = (n: Named): number => {
-      const p = held.get(n.id);
-      return p && !p.hidden && p.anchored && p.slot !== undefined
-        ? p.slot
-        : Number.POSITIVE_INFINITY;
-    };
-    const members = named
-      .filter((n) => n.deck)
-      .sort(
-        (a, b) => lineOf(a) - lineOf(b) || Number(!!b.first) - Number(!!a.first) || a.id - b.id,
-      );
+    // Those already in the column keep their order in it, and new names come after them; the
+    // called take a block of lines of their own (`deckLines`). The lines are filled from the top
+    // with no gap, so when a name leaves, the names under it move up a line.
+    const members = deckLines(
+      named.filter((n) => n.deck),
+      held,
+      deck,
+    );
     const lines = new Map(members.map((n, k) => [n.id, k]));
+    const slotOf = (id: number): number | undefined => {
+      const p = held.get(id);
+      return p && !p.hidden && p.anchored ? p.slot : undefined;
+    };
+    // The plates that keep their place among the names in the column last tick, and only shift
+    // as names come and go above them: the longest run of them still in last tick's order, those
+    // whose call began or ended this tick counting half, and those lifted within the last HOLD
+    // layouts double, so they are the ones that keep still.
+    const olders = members.filter((n) => slotOf(n.id) !== undefined);
+    const ids = olders.map((n) => n.id);
+    const olds = ids.map((id) => slotOf(id) as number);
+    const weight = olders.map((n) => {
+      const p = held.get(n.id);
+      return (!!n.first === !!p?.order ? 2 : 1) * ((p?.still ?? HOLD) < HOLD ? 2 : 1);
+    });
+    const run = weight.map((w) => ({ len: w, prev: -1 }));
+    olds.forEach((s, i) => {
+      for (let j = 0; j < i; j++) {
+        const len = (run[j]?.len ?? 0) + (weight[i] as number);
+        if ((olds[j] as number) < s && len > (run[i]?.len ?? 0)) run[i] = { len, prev: j };
+      }
+    });
+    const stay = new Set<number>();
+    let last = run.reduce((m, r, k) => (r.len > (run[m]?.len ?? 0) ? k : m), 0);
+    while (last >= 0 && run[last]) {
+      stay.add(ids[last] as number);
+      last = run[last]?.prev ?? -1;
+    }
+    // Each called name's place among the called, and how long it has kept its place in the
+    // column. Names coming, going or being called around it don't count; one called before it
+    // going under it or the other way round, or the block changing side past it, starts the count
+    // again (`deckOrder`).
+    const calledIds = members.filter((n) => n.first).map((n) => n.id);
+    const before = calledIds.filter((id) => slotOf(id) !== undefined && held.get(id)?.order);
+    const orderOf = (n: Named): readonly [number, number] => {
+      const rank = calledIds.indexOf(n.id);
+      const was = slotOf(n.id);
+      const count = held.get(n.id)?.order?.[1];
+      if (was === undefined || count === undefined || !stay.has(n.id)) return [rank, 0];
+      const k = lines.get(n.id) as number;
+      const turned = before.some(
+        (id) => id !== n.id && (slotOf(id) as number) < was !== (lines.get(id) as number) < k,
+      );
+      return [rank, turned ? 0 : count + 1];
+    };
     // Where each starts the tick, from the anchor: an anchored plate where it ended the last
     // tick, and one beside its figure where it was drawn then.
     const startOf = (n: Named, s: readonly [number, number]): readonly [number, number] => {
       const p = held.get(n.id);
-      if (!p || p.hidden || p.w !== n.w) return s;
-      if (p.anchored && !p.arrives && p.draw) return [p.draw[2], p.draw[3]];
+      if (!p || p.hidden) return s;
+      // A call changes a plate's width: one in a flush-right column keeps its right edge.
+      if (p.anchored && !p.arrives && p.draw)
+        return [p.draw[2] + (deck.side > 0 ? 0 : p.w - n.w), p.draw[3]];
+      if (p.w !== n.w) return s;
       const [ox, oy] =
         p.gliding || p.anchored ? drawnAt(p, 1) : ((g) => [g.dx, g.dy])(follow(p, n, now, held));
       return [n.x + (ox as number) - deck.x, n.y + (oy as number) - deck.y];
@@ -926,39 +1013,116 @@ export function layPlates(
     });
     const moves = (t: (typeof trips)[number]): boolean =>
       Math.hypot(t.s[0] - t.a[0], t.s[1] - t.a[1]) > 1;
+    const pathOf = (t: (typeof trips)[number]): Box => [
+      Math.min(t.a[0], t.s[0]),
+      Math.min(t.a[1], t.s[1]),
+      Math.max(t.a[0], t.s[0]) + t.n.w,
+      Math.max(t.a[1], t.s[1]) + PLATE_H,
+    ];
+    const lineOf = (t: (typeof trips)[number]): Box => [
+      t.s[0],
+      t.s[1],
+      t.s[0] + t.n.w,
+      t.s[1] + PLATE_H,
+    ];
     // A trip of more than LIFT_PX is lifted: the plate is set on its line at once, fading out
     // where it was and in on the line over the tick. When one is, or when a glide would pass
-    // over a line that keeps its name or takes a new one, every plate changing line this tick
-    // is lifted with it, so no name is set on a line another is still leaving. Plates moving up
-    // the column together glide, keeping their spacing.
+    // over a line that keeps its name or takes a new one, every plate changing its place in the
+    // column this tick is lifted with it, so no name is set on a line another is still leaving.
+    // Plates that only shift up or down as names come and go glide, keeping their spacing,
+    // unless a name is set this tick on a line they have yet to pass; so a name is lifted when
+    // its place in the order changes, and seldom otherwise.
     const liftAll = trips.some((t) => {
       if (!moves(t)) return false;
       if (Math.hypot(t.s[0] - t.a[0], t.s[1] - t.a[1]) > LIFT_PX) return true;
-      const path: Box = [
-        Math.min(t.a[0], t.s[0]),
-        Math.min(t.a[1], t.s[1]),
-        Math.max(t.a[0], t.s[0]) + t.n.w,
-        Math.max(t.a[1], t.s[1]) + PLATE_H,
-      ];
-      return trips.some(
-        (o) =>
-          o !== t &&
-          !moves(o) &&
-          overlaps(path, [o.s[0], o.s[1], o.s[0] + o.n.w, o.s[1] + PLATE_H]),
-      );
+      return trips.some((o) => o !== t && !moves(o) && overlaps(pathOf(t), lineOf(o)));
     });
-    for (const { n, s, a: start } of trips) {
+    const lift = new Set(
+      trips
+        .filter((t) => {
+          const far = Math.hypot(t.s[0] - t.a[0], t.s[1] - t.a[1]);
+          // One changing its place in the order with more than a line to go would pass over
+          // lines others have reached by the next tick, so it is lifted at once.
+          const across = slotOf(t.n.id) !== undefined && !stay.has(t.n.id) && far > ROW + 1;
+          return far > 1 && ((liftAll && !stay.has(t.n.id)) || far > LIFT_PX || across);
+        })
+        .map((t) => t.n.id),
+    );
+    // A plate moving between lines of the column moves a line a tick, so a name lifted onto the line it leaves,
+    // which shows there only in the second half of the tick, finds it clear by the tick's end.
+    const stepOf = (t: (typeof trips)[number]): number =>
+      slotOf(t.n.id) !== undefined ? ROW : MOST_MOVE;
+    const endOf = (t: (typeof trips)[number]): Box => {
+      const far = Math.hypot(t.s[0] - t.a[0], t.s[1] - t.a[1]);
+      const k1 = far <= stepOf(t) ? 1 : stepOf(t) / far;
+      const x = t.a[0] + (t.s[0] - t.a[0]) * k1;
+      const y = t.a[1] + (t.s[1] - t.a[1]) * k1;
+      return [x, y, x + t.n.w, y + PLATE_H];
+    };
+    const tickOf = (t: (typeof trips)[number]): Box => {
+      const e = endOf(t);
+      return [
+        Math.min(t.a[0], e[0]),
+        Math.min(t.a[1], e[1]),
+        Math.max(t.a[0] + t.n.w, e[2]),
+        Math.max(t.a[1] + PLATE_H, e[3]),
+      ];
+    };
+    // A name not drawn last tick is set on its line whole; where a plate is still leaving that
+    // line this tick, it waits, not drawn, for a tick or two until the line is clear.
+    const fresh = (t: (typeof trips)[number]): boolean => {
+      const p = held.get(t.n.id);
+      return !p || !!p.hidden;
+    };
+    // One lifted within the last HOLD layouts isn't lifted again for a name lifted onto a line it
+    // is gliding through: that name waits, not drawn, until the line is clear.
+    const recent = (t: (typeof trips)[number]): boolean => {
+      const p = held.get(t.n.id);
+      return !!p && !p.hidden && (p.still ?? HOLD) < HOLD;
+    };
+    const wait = new Set<number>();
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const t of trips) {
+        if (lift.has(t.n.id) || wait.has(t.n.id) || !moves(t)) continue;
+        // Lifted with a name lifted onto a line it is still on at the tick's end or has yet to
+        // pass, or set whole on one it crosses this tick.
+        const e = endOf(t);
+        const g = lineOf(t);
+        const rest: Box = [
+          Math.min(e[0], g[0]),
+          Math.min(e[1], g[1]),
+          Math.max(e[2], g[2]),
+          Math.max(e[3], g[3]),
+        ];
+        const onto = trips.filter((o) => o !== t && lift.has(o.n.id) && overlaps(rest, lineOf(o)));
+        const crosses = trips.some(
+          (o) => o !== t && !moves(o) && !fresh(o) && overlaps(tickOf(t), lineOf(o)),
+        );
+        if (onto.length && !crosses && recent(t)) {
+          for (const o of onto) {
+            lift.delete(o.n.id);
+            wait.add(o.n.id);
+          }
+          grew = true;
+        } else if (onto.length || crosses) {
+          lift.add(t.n.id);
+          grew = true;
+        }
+      }
+    }
+    for (const t of trips) {
+      const { n, s, a: start } = t;
       const k = lines.get(n.id) as number;
       const p = held.get(n.id);
       let a = start;
       let far = Math.hypot(s[0] - a[0], s[1] - a[1]);
-      const lifted: Plate["lifted"] =
-        far > 1 && (liftAll || far > LIFT_PX) ? [a[0], a[1], 1] : undefined;
+      const lifted: Plate["lifted"] = lift.has(n.id) ? [a[0], a[1], 1] : undefined;
       if (lifted) {
         a = s;
         far = 0;
       }
-      const k1 = far <= MOST_MOVE ? 1 : MOST_MOVE / far;
+      const k1 = far <= stepOf(t) ? 1 : stepOf(t) / far;
       const b: [number, number] =
         far <= 1 ? [s[0], s[1]] : [a[0] + (s[0] - a[0]) * k1, a[1] + (s[1] - a[1]) * k1];
       const at = (q: readonly [number, number]): [number, number] => [
@@ -977,6 +1141,17 @@ export function layPlates(
       const line = spanOf(n.w, s, s);
       taken.push(line);
       deckBoxes.push(line);
+      const leaving = (o: (typeof trips)[number]) =>
+        o !== t &&
+        moves(o) &&
+        !lift.has(o.n.id) &&
+        !wait.has(o.n.id) &&
+        overlaps(pathOf(o), lineOf(t));
+      if (wait.has(n.id) || (fresh(t) && trips.some(leaving))) {
+        out.push({ ...goal, goal, since: HOLD, gliding: false, hidden: true, ...feet(n) });
+        done.add(n.id);
+        continue;
+      }
       const moving = far > 1;
       const [dx, dy] = at(a);
       const leader = near(a);
@@ -999,6 +1174,8 @@ export function layPlates(
         anchored: true,
         slot: k,
         span: spanOf(n.w, a, b),
+        ...(n.first ? { order: orderOf(n) } : {}),
+        still: lifted ? 0 : (p && !p.hidden ? (p.still ?? HOLD) : HOLD) + 1,
         ...(lifted ? { lifted } : {}),
         ...feet(n),
       });
@@ -1092,9 +1269,13 @@ export function layPlates(
       move();
       continue;
     }
-    // A citizen walking past a plate doesn't move it; one that stands under it moves it off.
-    const over = onHead(n, goal) ? (p.over ?? 0) + 1 : 0;
-    if (over >= OVER) move();
+    // A citizen walking past a plate doesn't move it; one that stands under it moves it off, and so
+    // does one whose figure it hides a quarter of.
+    const over = onHead(n, goal) || buries(n, goal.dx, goal.dy, goal.w) ? (p.over ?? 0) + 1 : 0;
+    // One hiding a quarter of a figure goes sooner, though no sooner than half a second after its
+    // last move.
+    const buried = over >= BURIED && since >= HOLD / 2 && buries(n, goal.dx, goal.dy, goal.w);
+    if (over >= OVER || buried) move();
     else rest(n, goal, since, over);
   }
 
@@ -1379,13 +1560,22 @@ export function layPlates(
       if (l && length(l) > REACH) return false;
       const clear = (s: Box): boolean =>
         rough ? !overlaps(s, own) && walls.every((w) => !overlaps(s, w)) : offHeads(s);
+      // Even a rough spot hides no more than a corner of a figure.
+      if (rough && buries(n, dx, dy)) return false;
       return (
         stillAt(n, dx, dy).every(clear) &&
         sweptBoxes(n, dx, dy).every((b) => onFrame(b) && offTaken(b, rough ? 0 : MARGIN))
       );
     };
-    const loose = tries.find(([dx, dy]) => free(dx, dy, false));
-    const rough = loose || !shown(n.id) ? undefined : tries.find(([dx, dy]) => free(dx, dy, true));
+    // A plate already shown tries finer steps too, clear of every figure, before a rough spot.
+    const loose =
+      tries.find(([dx, dy]) => free(dx, dy, false)) ??
+      (shown(n.id) ? fineSpots(n.w).find(([dx, dy]) => free(dx, dy, false)) : undefined);
+    const rough =
+      loose || !shown(n.id)
+        ? undefined
+        : (tries.find(([dx, dy]) => free(dx, dy, true)) ??
+          fineSpots(n.w).find(([dx, dy]) => free(dx, dy, true)));
     const spot = loose ?? rough;
     if (!spot) continue;
     const [dx, dy] = spot;
@@ -1444,4 +1634,279 @@ function columnLeader(
   const near = side > 0 ? at : at + wide;
   const dy = top + k * ROW - m.y;
   return [near - m.x, dy + PLATE_H / 2, side > 0 ? 6 : -6, -34];
+}
+
+/** Whether two segments cross, each passing strictly through the other. */
+export function segmentsCross(a: Segment, b: Segment): boolean {
+  const turn = (ax: number, ay: number, bx: number, by: number, cx: number, cy: number): number =>
+    Math.sign((bx - ax) * (cy - ay) - (by - ay) * (cx - ax));
+  const d1 = turn(b[0], b[1], b[2], b[3], a[0], a[1]);
+  const d2 = turn(b[0], b[1], b[2], b[3], a[2], a[3]);
+  const d3 = turn(a[0], a[1], a[2], a[3], b[0], b[1]);
+  const d4 = turn(a[0], a[1], a[2], a[3], b[2], b[3]);
+  return d1 * d2 < 0 && d3 * d4 < 0;
+}
+
+/**
+ * The leader on screen at the start of the tick from line `k` of the deck's column to the head of
+ * `n`, a called citizen aboard: from the middle of the plate's near edge, which is the anchor's x
+ * on either side, to the side of the head toward the column.
+ */
+export const deckLeader = (deck: Deck, k: number, n: Named): Segment => [
+  deck.x,
+  deck.y + k * ROW + PLATE_H / 2,
+  n.x + (deck.side > 0 ? 6 : -6),
+  n.y - 34,
+];
+
+/**
+ * The column's one leader to the hull's rim, from the middle of `count` uncalled lines starting
+ * at line `from`, or null when there are none or the rim isn't known.
+ */
+export const rimLeader = (deck: Deck, from: number, count: number): Segment | null => {
+  if (!deck.rim || count === 0) return null;
+  const mid = from + ((count - 1) >> 1);
+  return [deck.x, deck.y + mid * ROW + PLATE_H / 2, deck.rim[0], deck.rim[1]];
+};
+
+/** Every order of `xs`, for up to MOST_CALLED of them (720 orders). */
+function orders<T>(xs: readonly T[]): T[][] {
+  if (xs.length <= 1) return [[...xs]];
+  const out: T[][] = [];
+  xs.forEach((x, i) => {
+    for (const rest of orders([...xs.slice(0, i), ...xs.slice(i + 1)])) out.push([x, ...rest]);
+  });
+  return out;
+}
+
+/**
+ * The order of the names in the deck's column this tick, line by line from the top (art.md,
+ * section 11). See `deckOrder`.
+ */
+export function deckLines(
+  aboard: readonly Named[],
+  held: ReadonlyMap<number, Plate>,
+  deck: Deck,
+): Named[] {
+  return deckOrder(aboard, held, deck);
+}
+
+/**
+ * Whether `p`, a plate resting on a line of the deck's column last tick, is drawn off that line
+ * now: the column has moved to a new place since, which moves its plates' drawn offsets with the
+ * old anchor (`LiveLanding.deckAt`). A plate gliding is off its line for its own reason.
+ */
+function movedWith(p: Plate | undefined, deck: Deck): boolean {
+  if (!p?.draw || p.hidden || !p.anchored || p.slot === undefined || p.gliding) return false;
+  const [x, y] = lineAt(deck, p.slot, p.w);
+  return Math.abs(p.draw[2] - x) > 1 || Math.abs(p.draw[3] - y) > 1;
+}
+
+/**
+ * The order of the deck's column's names (`deckLines`). Uncalled names keep the order they had,
+ * new ones at the bottom. The called take a block of lines, on top of the rest or under the
+ * uncalled names that stood there, and within it the order with the least total leader length,
+ * which leaves no two of their leaders crossing. The block goes on top unless it crosses the
+ * rim's leader, which leaves from the uncalled lines over the block, fewer times under them. The
+ * order is worked out again only once each called name has held its place for HOLD layouts, or
+ * when the column has moved, so a figure walking about the deck doesn't reshuffle it. Until
+ * then a name joining the called takes the place among them whose leader crosses least, and
+ * where leaders cross, those that have held their place that long swap to uncross them.
+ */
+function deckOrder(
+  aboard: readonly Named[],
+  held: ReadonlyMap<number, Plate>,
+  deck: Deck,
+): Named[] {
+  const slotOf = (n: Named): number => {
+    const p = held.get(n.id);
+    return p && !p.hidden && p.anchored && p.slot !== undefined ? p.slot : Number.POSITIVE_INFINITY;
+  };
+  // Called in the column last tick: a column plate with a leader of its own.
+  const wasCalled = (n: Named): boolean => {
+    const p = held.get(n.id);
+    return !!p && !p.hidden && !!p.anchored && p.slot !== undefined && p.goal.leader !== null;
+  };
+  const byLine = (a: Named, b: Named): number => slotOf(a) - slotOf(b) || a.id - b.id;
+  const called = aboard.filter((n) => n.first).sort(byLine);
+  const plain = aboard.filter((n) => !n.first).sort(byLine);
+  if (!called.length) return plain;
+  const u = plain.length;
+  // The lines are filled from the top, so a block of those called last tick that didn't start on
+  // the first line stood under the uncalled names. A name whose call has just ended counts with
+  // the block it stood in, and so does one called waiting for its line to clear.
+  const wasFirst = aboard.flatMap((n) => {
+    const p = held.get(n.id);
+    return p?.slot !== undefined && p.goal.leader !== null ? [p.slot] : [];
+  });
+  const heldBelow = u > 0 && wasFirst.length > 0 && Math.min(...wasFirst) > 0;
+  // Under the uncalled lines, the block keeps the names that stood over it there; new ones and
+  // those that stood under it go under it, so a name coming into the column doesn't move it.
+  const over = plain;
+  const after: Named[] = [];
+  const arranged = (order: Named[], below: boolean): Named[] =>
+    below ? [...over, ...order, ...after] : [...order, ...plain];
+  const score = (order: Named[], below: boolean): { cross: number; len: number } => {
+    const top = below ? over.length : 0;
+    const lines = order.map((n, k) => deckLeader(deck, top + k, n));
+    let cross = 0;
+    let len = 0;
+    for (let i = 0; i < lines.length; i++) {
+      const s = lines[i] as Segment;
+      len += Math.hypot(s[2] - s[0], s[3] - s[1]);
+      for (let j = i + 1; j < lines.length; j++) if (segmentsCross(s, lines[j] as Segment)) cross++;
+    }
+    const rim = rimLeader(deck, below ? 0 : called.length, below ? over.length : u);
+    if (rim) for (const s of lines) if (segmentsCross(rim, s)) cross++;
+    return { cross, len };
+  };
+  const better = (a: { cross: number; len: number }, b: { cross: number; len: number }) =>
+    a.cross < b.cross || (a.cross === b.cross && a.len < b.len - 1e-6);
+  // Those called in the column last tick, in the order they stood, and those joining them.
+  const kept = called.filter(wasCalled);
+  const joined = called.filter((n) => !wasCalled(n));
+  // The order held was set for where the column stood before it moved.
+  const moved = kept.some((n) => movedWith(held.get(n.id), deck));
+  // Each called plate keeps its place in the column for HOLD layouts after it last changed
+  // (`order`), and no plate is lifted twice within HOLD layouts (`still`).
+  const settled = (n: Named): boolean => (held.get(n.id)?.still ?? HOLD) >= HOLD;
+  const ripe = (n: Named): boolean => (held.get(n.id)?.order?.[1] ?? 0) >= HOLD && settled(n);
+  if (kept.length && !kept.every(ripe) && !moved) {
+    // Within a second of a change, the block keeps its side, and those that changed place keep
+    // it. A name joining takes the place among them whose leader crosses least.
+    let order = kept;
+    for (const n of joined) {
+      let pick = { order: [...order, n], ...score([...order, n], heldBelow) };
+      for (let i = 0; i < order.length; i++) {
+        const o = [...order.slice(0, i), n, ...order.slice(i)];
+        const s = score(o, heldBelow);
+        if (better(s, pick)) pick = { order: o, ...s };
+      }
+      order = pick.order;
+    }
+    // Where leaders cross, those that have held their place for HOLD layouts swap among their
+    // own places to the order crossing least, then moving fewest. None passes one that hasn't,
+    // which would change that one's place among the called.
+    const now = score(order, heldBelow);
+    const free = order.flatMap((n, i) => (kept.includes(n) && ripe(n) ? [i] : []));
+    const run = (i: number): number =>
+      order.slice(0, i).filter((_n, k) => !free.includes(k)).length;
+    if (now.cross > 0 && free.length > 1) {
+      let pick = { order, cross: now.cross, moved: 0, len: now.len };
+      for (const o of orders(free.map((i) => order[i] as Named))) {
+        const next = [...order];
+        for (const [k, i] of free.entries()) next[i] = o[k] as Named;
+        if (free.some((i) => run(i) !== run(order.indexOf(next[i] as Named)))) continue;
+        const s = score(next, heldBelow);
+        const m = free.filter((i) => next[i] !== order[i]).length;
+        if (
+          s.cross < pick.cross ||
+          (s.cross === pick.cross &&
+            (m < pick.moved || (m === pick.moved && s.len < pick.len - 1e-6)))
+        )
+          pick = { order: next, cross: s.cross, moved: m, len: s.len };
+      }
+      order = pick.order;
+    }
+    return arranged(order, heldBelow);
+  }
+  // Past MOST_CALLED (which the page doesn't call), top to bottom as the heads stand.
+  const tries =
+    called.length <= MOST_CALLED ? orders(called) : [[...called].sort((a, b) => a.y - b.y)];
+  const best = (below: boolean): { order: Named[]; cross: number; len: number } => {
+    let pick = { order: called, cross: 0, len: Number.POSITIVE_INFINITY };
+    for (const order of tries) {
+      const s = score(order, below);
+      if (s.len < pick.len - 1e-6 || (Math.abs(s.len - pick.len) <= 1e-6 && s.cross < pick.cross))
+        pick = { order, ...s };
+    }
+    return pick;
+  };
+  const top = best(false);
+  // The same names as last tick, crossing nowhere: they stay where they are, unless the block
+  // stands under the uncalled lines and could go back on top with no crossing either.
+  if (!joined.length && kept.length && score(kept, heldBelow).cross === 0) {
+    if (!heldBelow || top.cross > 0) return arranged(kept, heldBelow);
+  }
+  if (u === 0) return top.order;
+  // On top, where new uncalled names come in under it without moving it, unless putting it under
+  // them removes a crossing with the rim's leader.
+  const under = best(true);
+  // Changing side lifts every name in the column, so it waits until none has been lifted
+  // within the last HOLD layouts.
+  const below = aboard.every(settled) ? under.cross < top.cross : heldBelow;
+  return arranged(below ? under.order : top.order, below);
+}
+
+/**
+ * The boxes a monster must keep clear of for the deck's column with its anchor at (x, y) and its
+ * plates `widths` wide on their lines: each plate with its shadow, grown by MONSTER_CLEAR.
+ */
+export function columnBoxes(x: number, y: number, side: 1 | -1, widths: readonly number[]): Box[] {
+  return widths.map((w, k) => {
+    const left = side > 0 ? x : x - w;
+    const top = y + k * ROW;
+    return grow([left, top, left + w + SHADOW_DX, top + PLATE_H + SHADOW_DY], MONSTER_CLEAR);
+  });
+}
+
+/** How much of `plates` the monsters' boxes cover, in px², counting each overlap. */
+export function monsterCover(plates: readonly Box[], monsters: readonly Box[]): number {
+  let area = 0;
+  for (const p of plates)
+    for (const m of monsters) {
+      const w = Math.min(p[2], m[2]) - Math.max(p[0], m[0]);
+      const h = Math.min(p[3], m[3]) - Math.max(p[1], m[1]);
+      if (w > 0 && h > 0) area += w * h;
+    }
+  return area;
+}
+
+/** A plate's corners are clipped this far, and its ink contour is this wide (art.md, section 11). */
+export const PLATE_CUT = 3;
+export const PLATE_EDGE_W = 2;
+
+/**
+ * Where the parts of a plate go across it, for lettering `textW` px wide: its width, the left of
+ * the dye tab and its width, the left of the line between the tab and the plate, and the left of
+ * the letters. Contour, tab, line, 6 px, the letters, 8 px, contour: at 20 px a tab 10 px wide;
+ * called, at 24 px, a tab 14 px wide inside a keyline as wide as the contour. The width is the
+ * same with the tab at either end.
+ */
+export function plateLayout(
+  textW: number,
+  called: boolean,
+  tabLeft: boolean,
+): { w: number; tab: number; tabW: number; rule: number; text: number } {
+  const e = called ? 2 * PLATE_EDGE_W : PLATE_EDGE_W;
+  const tabW = called ? 14 : 10;
+  const w = e + tabW + PLATE_EDGE_W + 6 + textW + 8 + e;
+  if (tabLeft) return { w, tab: e, tabW, rule: e + tabW, text: e + tabW + PLATE_EDGE_W + 6 };
+  const text = e + 8;
+  const rule = text + textW + 6;
+  return { w, tab: rule + PLATE_EDGE_W, tabW, rule, text };
+}
+
+/**
+ * Which end of a laid plate its tab is drawn at: toward the city in the deck's column (left when
+ * the column stands east of it), and otherwise toward its owner, left when the plate sits right
+ * of the feet.
+ */
+export const tabOnLeft = (p: Plate, deck: { readonly side: 1 | -1 } | null): boolean =>
+  p.anchored && p.slot !== undefined && deck ? deck.side > 0 : p.dx >= 0;
+
+/**
+ * `farSpots` in finer steps, 10 px across and half a line up and down, for a plate already shown
+ * that the coarse steps found no room for, so it moves rather than blinks out.
+ */
+function fineSpots(w: number): [number, number][] {
+  const out: [number, number, number][] = [];
+  for (let out_ = 0; out_ <= 150; out_ += 10)
+    for (let k = -10; k <= 8; k++) {
+      const dy = -TOP + (k * ROW) / 2;
+      for (const dx of [GAP + 4 + out_, -GAP - 4 - out_ - w])
+        out.push([dx, dy, Math.hypot(out_ + 4, (k * ROW) / 2)]);
+    }
+  out.sort((a, b) => a[2] - b[2]);
+  return out.map(([dx, dy]) => [dx, dy]);
 }

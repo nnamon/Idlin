@@ -40,7 +40,8 @@ describe("plates in a standing crowd (#889)", () => {
     for (const seed of [1, 2, 3]) {
       const r = rand(seed);
       // Forty standing still in 520 by 260 px: figures 18 px wide, so no more than a few plates
-      // fit beside their own figures and the rest go in columns or further out.
+      // fit beside their own figures and the rest go in columns or further out. 28 px plates
+      // (#908) name 28 or 29 of the forty.
       const named: Named[] = Array.from({ length: 40 }, (_, id) => ({
         id,
         x: 700 + r() * 520,
@@ -54,7 +55,7 @@ describe("plates in a standing crowd (#889)", () => {
         held = new Map(plates.map((p) => [p.id, p]));
         if (tick <= OVER) continue;
         const on = plates.filter((p) => !p.hidden);
-        expect(on.length, `seed ${seed} tick ${tick}`).toBeGreaterThanOrEqual(30);
+        expect(on.length, `seed ${seed} tick ${tick}`).toBeGreaterThanOrEqual(28);
         for (const p of on) {
           const n = named[p.id] as Named;
           const b: Box = [n.x + p.dx, n.y + p.dy, n.x + p.dx + p.w, n.y + p.dy + PLATE_H];
@@ -86,9 +87,10 @@ describe("the deck's column (art.md, section 11)", () => {
       }));
     let held = new Map<number, Plate>();
     let t = 0;
-    // Lays the same names for a few ticks, so a name moving up a line gets there.
+    // Lays the same names for a second and a bit, so a name moving up a line gets there and may
+    // move again (`deckLines` keeps a name that has just moved on its line for a second).
     const lay = (named: Named[]): Map<number, Plate> => {
-      for (let k = 0; k < 3; k++, t++) {
+      for (let k = 0; k < HOLD + 3; k++, t++) {
         const deck = deckAt(t);
         const plates = layPlates(
           named,
@@ -100,7 +102,7 @@ describe("the deck's column (art.md, section 11)", () => {
         // No line is left empty above a name.
         const slots = plates.map((p) => p.slot as number).sort((a, b) => a - b);
         expect(slots, `at ${t}`).toEqual(plates.map((_, i) => i));
-        if (k < 2) continue;
+        if (k < HOLD + 2) continue;
         for (const p of plates) {
           const n = named.find((m) => m.id === p.id) as Named;
           const [x, y] = drawn(p, n, deck, 1);
@@ -118,14 +120,16 @@ describe("the deck's column (art.md, section 11)", () => {
     // 1 leaves: 2 moves up into its line.
     got = lay(aboard([2, 3], [3]));
     expect([3, 2].map((id) => got.get(id)?.slot)).toEqual([0, 1]);
-    // New names come after those already there, the called first.
+    // A new called name joins the called block on top, in the order with the shorter leaders,
+    // and the uncalled keep their order under it, a new one after those already there.
     got = lay(aboard([2, 3, 4, 5], [3, 5]));
-    expect([3, 2, 5, 4].map((id) => got.get(id)?.slot)).toEqual([0, 1, 2, 3]);
+    expect([5, 3, 2, 4].map((id) => got.get(id)?.slot)).toEqual([0, 1, 2, 3]);
   });
 
   it("never sets a name on a line another is still leaving", () => {
     // Six in the column; then the top two leave and two new names come, as at a turn of those
-    // aboard. The four left move up two lines, and the new names take the lines under them.
+    // aboard. The four left glide up two lines, a line a tick, and the new names wait, not
+    // drawn, until the lines under them are clear.
     const aboard = (ids: number[]): Named[] =>
       ids.map((id) => ({ id, x: 700 + id * 30, y: 520, w: 90 + id, deck: true }));
     let held = new Map<number, Plate>();
@@ -139,9 +143,10 @@ describe("the deck's column (art.md, section 11)", () => {
         deck,
       );
       held = new Map(plates.map((p) => [p.id, p]));
-      // No two names cover each other at the start of the tick or at its end.
+      // No two names drawn cover each other at the start of the tick or at its end.
+      const shown = plates.filter((p) => !p.hidden);
       for (const f of [0, 1] as const) {
-        const boxes = plates.map((p): Box => {
+        const boxes = shown.map((p): Box => {
           const [x, y] = drawn(p, named.find((m) => m.id === p.id) as Named, deck, f);
           return [x, y, x + p.w, y + PLATE_H];
         });
@@ -149,7 +154,11 @@ describe("the deck's column (art.md, section 11)", () => {
           for (let j = i + 1; j < boxes.length; j++)
             expect(overlaps(boxes[i] as Box, boxes[j] as Box), `at ${t}, f ${f}`).toBe(false);
       }
-      if (t === 4) expect(plates.filter((p) => p.lifted).map((p) => p.id)).toEqual([3, 4, 5, 6]);
+      if (t === 4) {
+        expect(plates.filter((p) => p.lifted).map((p) => p.id)).toEqual([]);
+        expect(plates.filter((p) => p.hidden).map((p) => p.id)).toEqual([7, 8]);
+      }
+      if (t === 11) expect(shown.map((p) => p.slot).sort()).toEqual([0, 1, 2, 3, 4, 5]);
     }
   });
 

@@ -476,7 +476,7 @@ already widened to the whole landing to show it.
   reads the time at a glance: none, a rim, a closing shape, a pile against
   the shield. The dial in the corner (section 11) says the same in numbers.
 - Lettering that lies over the black is set in paper colour with no halo. A
-  name tag there keeps its rule in the cloak colour, and a tag at rest is
+  name tag there keeps its plate and its tab, and a tag at rest is
   set in paper at 60%.
 - Citizens at the shield and running in keep their full colours. From the
   march on the city's lantern is at the accent at full strength.
@@ -1998,13 +1998,12 @@ number, an item or a label a player already knows.
 
 ### Face, sizes and the frame
 
-- **The face** is IM Fell English, in roman. Italic is for a crit's number
-  only. An item's name is set in its rarity's colour, darkened until it
-  holds 4.5:1 against the paper.
+- **The face** is IBM Plex Sans Medium, one weight, on the live viewer
+  (#753, decision 0063). An item's name is set in its rarity's colour,
+  darkened until it holds 4.5:1 against the paper.
 - **Sizes** come from one scale: 20, 24, 32, 48. They are set for a viewer
   at a desktop watching the 1920 frame, and a frame's lettering is checked
-  at that size and no other. Nothing is set under 20 px, because Fell runs
-  small for its size.
+  at that size and no other. Nothing is set under 20 px.
 
   | Size  | In the corners                                                                   | On the map                                                                |
   | ----- | -------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
@@ -2040,7 +2039,7 @@ plate is boxed.
 | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Upper left  | The clock, then the shield. In transit, a dial 60 px across and the time to the landing at 32 px, with `to landing` under the number at 20 px. On a landing until the march, the time to the march by the calls made so far, with `to the march` under it. The label under the number always names what the number counts to, never the beat on screen. The dial's wedge is the time gone. From the march to the break the clock is not drawn, and the slip holds the shield in its place: a ring 60 px across of one dot for each post, in the order they stand round the foot with the far side at the top, the lit ones filled in the accent and the dark ones in ink; the lamps lit and the posts at 32 px (`9/18`); beside them at 24 px in red-brown, the part of its full strength the shield is losing a minute at its present rate, as a negative whole percent (`–12%`); and `shield` under that at 20 px. Nothing in the slip counts to lift-off before the break, because when that is depends on how long the shield holds. At the break the shield row goes and the clock comes back with the time to lift-off and `to lift-off` under it, the wedge and the number in red-brown. |
 | Upper right | The landing: its size and level range at 24 px (`Medium 23–68`), then its modifiers at 20 px, one a line (`packs ×2`, `rares +40%`). In transit it shows the landing ahead.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| Lower left  | The log: one line at 24 px. A username ruled under in its cloak colour, a gap, then an item name in its rarity's colour or one label (`down`). Each line is up for two seconds. Up to four wait behind it (section 10, Loot, rule 5). It keeps no history.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Lower left  | The log: one line at 24 px. A username after a tab in its two dyes, a gap, then an item name in its rarity's colour or one label (`down`). Each line is up for two seconds. Up to four wait behind it (section 10, Loot, rule 5). It keeps no history.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 | Lower right | Counts at 24 px, each an icon and a number: citizens out (a cloaked figure), citizens aboard (the hull on its legs), kills (a blot), loot banked (a sack).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 
 A card a chatter asks for ([chat.md](chat.md)) is a fifth slip beside the
@@ -2048,27 +2047,29 @@ log, laid out one fact a line in two columns, under the same rules.
 
 ### On the map
 
-- **Name tags.** A username in roman at 20 px with a paper halo 3 px wide,
-  ruled under at form weight in its owner's cloak colour. No banner and no
-  box. It is 20 px at every camera and however many are out. Fell has one
-  weight, so a tag is kept light by its size, its halo and its rule, and
-  nothing is stroked round its letters to thicken them. It is never taller
-  than the figure it names: the smallest citizen is 40 px (section 5),
-  twice a tag's size.
+- **Name tags.** A username at 20 px on a plate: a flat fill of the plate
+  colour, 28 px tall with its corners clipped 3 px, its contour in ink at
+  body weight, and the hard shadow every standing thing casts. At its near
+  end, the end facing its owner (or the city, in the deck's column), a tab
+  10 px wide and the plate's inner height carries its owner's two dyes: the
+  first over the top two thirds and the second under it, in their base
+  tones. It is 20 px at every camera and however many are out, and never
+  taller than the figure it names.
   - **Its ink.** With 20 citizens or fewer out, every tag is at full ink.
     With more, a tag is at full ink only while its owner is in a fight
     (section 4), within a citizen's height of a drop's marker (section 10), named in
     the log, or called. Every other tag is at 60% ink, and so is its
-    leader. The rule keeps its cloak colour at full strength at either
-    ink, because the colour is what ties a tag to its owner. A tag goes
+    leader. The plate and its tab keep full strength at either ink,
+    because the colour is what ties a tag to its owner. A tag goes
     to full ink in one drawing, on the tick its reason starts, holds it
     for two seconds after the reason has gone, and goes back to 60% in
     one drawing, so a tag does not flicker as a fight moves past its
     owner.
   - **A called tag.** When a chatter's command is accepted or they ask for
     their citizen ([chat.md](chat.md)), its tag is set at 24 px at full ink
-    for six seconds, with its rule at contour weight and a ring at contour
-    weight in its cloak colour round its feet, as wide as the citizen is
+    for six seconds, on a plate in ink with the letters in the plate colour
+    and a tab 14 px wide, and a ring at contour weight in its first dye
+    round its feet, as wide as the citizen is
     tall. That holds wherever it is and however many are out. At most six
     tags are called at once; a seventh waits at its usual size. This is
     how a chatter spots their own citizen in a crowd.
@@ -2077,12 +2078,12 @@ log, laid out one fact a line in two columns, under the same rules.
     to the right and then the left, with its near end 6 px from the figure
     and its baseline level with the head. When those are taken too it
     takes the nearest free spot of a fixed set, up to 100 px away, and a
-    hair-line joins it to its owner once its near end is more than 10 px
-    from the figure. On the deck in transit a tag moved off its own spot
+    leader at form weight in ink over a casing of the plate colour joins it
+    to its owner once its near end is more than 10 px from the figure. On the deck in transit a tag moved off its own spot
     keeps off the other owners' spots, and goes only where its middle is
     nearer its owner's hat than any other hat. Where no such spot is free
     and every name must show, it takes the spot that reads most clearly as
-    its owner's: one with a hair-line, or just under its owner's feet.
+    its owner's: one with a leader, or just under its owner's feet.
     Away from its own spot over the hat, it keeps 10 px clear of another
     figure's head and shoulders where it can, so its near end does not
     start beside a neighbour.
@@ -2102,19 +2103,23 @@ log, laid out one fact a line in two columns, under the same rules.
     came free.
   - It never lies over another tag or over a citizen, its owner included.
     A citizen walking past a tag doesn't move it; one that stands under
-    it for a second does. A tag that must move goes round a tag in
+    it for a second does, and one that has a quarter of its figure under
+    it for three ticks does. Where a tag finds no spot clear of figures it
+    may stand on the edge of one, never over a quarter of it, or it goes
+    for a second. A tag that must move goes round a tag in
     its way where it can, and where it can't it passes behind it, so the
     name at rest stays whole. A number gives way to it, whatever the
     tag's ink (section 10).
   - **A bunch is named in a column.** A bunch is the citizens out whose
     figures are within 60 px of another's, chained. A bunch of three or
     more is named in one column beside it, not by a tag over each head. The
-    names are left-aligned on lines 24 px apart, in the order the figures
-    stand from the top of the plate down, each with its rule in its cloak's
-    colour. The column's near edge is 12 px from the bunch's outline, on
+    names are flush on the edge toward the bunch, on lines 32 px apart, in
+    the order the figures stand from the top of the plate down, each on its
+    plate with its tab. The column's near edge is 12 px from the bunch's outline, on
     the right, then the left, then above, then below, at the first place
-    clear of tags, citizens, den lettering and slips. One hair-line leader
-    runs from the column to the middle of the bunch. A bunch forms at 60 px
+    clear of tags, citizens, den lettering and slips. One leader at form
+    weight in ink over a casing of the plate colour runs from the column to
+    the middle of the bunch. A bunch forms at 60 px
     and breaks at 90, changes no more than once a second, and its column
     steps as a tag does. A called citizen in a bunch keeps its called tag
     and ring and is left out of the column.
@@ -2140,15 +2145,40 @@ log, laid out one fact a line in two columns, under the same rules.
     lifted when it is longer. The names in it are those drawn standing on
     the deck, on lines filled from the top with none left empty: names
     keep their order, a new name goes under them, and when a name leaves,
-    the names under it move up a line. The deck is too
+    the names under it move up a line. Plates sit flush on the column's
+    near edge, on lines 32 px apart. The column keeps clear of monsters as
+    it does of citizens ashore, and moves for one only once a monster or a
+    citizen ashore has stood under a plate for a second. Called names take the top lines, in
+    the order with the least total leader length. The rim's leader leaves
+    from the middle of the uncalled lines, and when it would cross a called
+    leader the called names go under the others. No name in the column is
+    lifted more than once a second, and none changes its place among the
+    called more than once a second. Names moving from one line of the
+    column to another glide a line a tick, so one that only moves up or
+    down as names come and go above it glides; a new name waits, not
+    drawn, until no plate still has to pass its line, and so does a name
+    joining from beside its figure onto a line that a name lifted within
+    the second still has to pass. A call on a name lifted within the last
+    second starts or ends only once that second is up. A name newly called
+    takes the place among the called whose leader crosses least, and the
+    called are put back in the shortest order once each has held its
+    place for a second. Two leaders cross only within a second of a change,
+    while a name that has just moved keeps its place; those that have held
+    theirs for a second swap to uncross them where they can. The block
+    changes side only when no name in the column has been lifted within
+    the last second, and over that second the column keeps its place
+    while nothing meets its plates there. It takes a new place with a
+    line's room to spare under it where there is one, so a name joining
+    doesn't move it again. The deck is too
     small for every name: a citizen there is named while it is called, in
     the log or shooting from the rail or a gun post, and the rest take
-    turns, four at a time, changing every five seconds. One who comes
+    turns, four at a time, changing every five seconds, or up to a second
+    later while a name in the column is still moving. One who comes
     aboard with a tag joins the turn even when it is full, up to eight, so
     the tag goes into the column rather than away. The column has one
     leader to the hull's rim, from the middle of its lines with a name at
     rest. A called citizen aboard has its own leader to its head and a ring
-    20 px across round the head, at contour weight in ink. The count in the
+    20 px across round the head, at contour weight in its first dye. The count in the
     lower right says how many are aboard. Once the frame has closed for
     the siege, citizens aboard are figures again and are named as citizens
     out are; the column comes down and its tags leave it from where they

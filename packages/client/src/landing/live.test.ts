@@ -316,12 +316,18 @@ describe("name plates", () => {
   // rather than glided, which keeps those off the names they would pass under. On a deck crowded
   // with figures fewer can be shown. On the crowd-150 ramp, plates of citizens stepping down that
   // find no clear spot keep a rough one rather than blink out, and move off it once one opens,
-  // which is most of the moves there past main's.
+  // which is most of the moves there past main's. The fixtures' widths are those of the 18 px
+  // tags they were recorded with; laid as 28 px plates (#908) they leave less room. On the deck
+  // two of the fifteen find none, and on the crowd-150 ramp and gathering one plate each blinks
+  // out (one stepping down the ramp, one in a far spot over a figure). A plate that hides a
+  // quarter of a figure moves off after BURIED layouts rather than OVER: in the crowd-15 fight
+  // that makes 20 moves, 6 of them within a second of the plate's last (but at least half a
+  // second after it), and in the gathering one fewer name shown at most.
   const LIMITS = {
-    fight15: { moves: 16, under: 6, quick: 2 },
-    ramp150: { most: 20, dropped: 0, moves: 36, under: 18 },
-    march15: { moves: 6, under: 4, out: 16 },
-    gathered150: { most: 21, dropped: 0 },
+    fight15: { moves: 20, under: 8, quick: 6 },
+    ramp150: { most: 20, dropped: 1, moves: 36, under: 18 },
+    march15: { most: 13, moves: 6, under: 4, out: 64 },
+    gathered150: { most: 20, dropped: 1 },
   };
 
   /**
@@ -681,8 +687,8 @@ describe("name plates", () => {
       return { named, heads };
     });
     const got = replay(frames);
-    expect(got.most).toBe(15);
-    // With every figure kept clear, one of the fifteen has no room for about half of the 32 ticks.
+    expect(got.most).toBeGreaterThanOrEqual(LIMITS.march15.most);
+    // With every figure kept clear, two of the fifteen have no room throughout the 32 ticks.
     // The fixture was recorded during the march, when live those aboard are named in the deck's
     // column; it is laid here with no column, as the deck is named once the siege starts.
     expect(got.out).toBeLessThanOrEqual(LIMITS.march15.out);

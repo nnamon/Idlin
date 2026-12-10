@@ -69,7 +69,15 @@ import {
   workSites,
 } from "@idlin/sim";
 import { type Load, loadOf } from "../citizen/figure.ts";
-import { type Dress, dressKey, gearKey, gearOfActor, INK, lookOf } from "../citizen/look.ts";
+import {
+  type Dress,
+  DYE_TONES,
+  dressKey,
+  gearKey,
+  gearOfActor,
+  INK,
+  lookOf,
+} from "../citizen/look.ts";
 import { type Facing, facingsOf, type Pose } from "../citizen/pose.ts";
 import {
   BUILDS_OF,
@@ -163,15 +171,27 @@ import {
 } from "./places.ts";
 import {
   type Box,
+  CALLED_PROUD,
+  columnBoxes,
   type Deck,
   figureOf,
+  HOLD,
   headOf,
   layPlates,
+  MOST_CALLED,
+  monsterCover,
   type Named,
+  PLATE_CUT,
+  PLATE_EDGE_W,
   PLATE_H,
   type Plate,
   placeAt,
+  plateLayout,
   ROW,
+  type Segment,
+  SHADOW_DX,
+  SHADOW_DY,
+  tabOnLeft,
 } from "./plates.ts";
 import {
   type CitizenRow,
@@ -229,7 +249,11 @@ export const PX = 40;
 const TICK = 1 / TICKS_PER_SECOND;
 /** The face names, numbers and the corners are lettered in (assets/fonts, served from the repo). */
 export const FACE = '"Idlin Plex", sans-serif';
-export const NAME_SIZE = 18;
+/** A name tag's lettering, and a called tag's, in px (art.md, section 11). */
+export const NAME_SIZE = 20;
+const CALLED_SIZE = 24;
+/** The face's x-height as a share of its size, which a plate's letters are centred by. */
+const X_HEIGHT = 0.516;
 /** A den's lettering, in pixels (art.md, section 11). */
 const DEN_SIZE = 20;
 /** How much of the ink a den's lettering takes over its halo, so it weighs less than a name tag. */
@@ -270,6 +294,8 @@ const DECK_DROPS = 8;
 const DECK_DOWN = 5 * TICKS_PER_SECOND;
 /** Ticks a citizen is called for: an ink plate and a ring at its feet. */
 const CALLED_TICKS = 6 * TICKS_PER_SECOND;
+/** Ticks a monster stands under a plate of the deck's column before the column moves for it. */
+const MONSTER_UNDER = TICKS_PER_SECOND;
 /** Bodies left lying, at most. */
 const MOST_DEAD = 60;
 /** How far a killed monster's body lies back from its killer, in tiles. */
@@ -330,6 +356,19 @@ const BONE_RGBA: Rgb = rgba(BONE[1]);
 const ROPE_W = 9;
 /** How far astern the rig is when it starts to come up, and how far it drops back, in tiles. */
 const RIG_RUN = 52;
+const PLATE_RGBA: Rgb = rgba(PLATE);
+/** A leader is drawn at form weight over a casing of the plate's colour as wide again each side. */
+const LEADER_W = 1.5;
+/** A leader stops this far short of the figure it names. */
+const LEADER_SHORT = 3;
+
+/** A leader drawn LEADER_SHORT px short of its far end, the figure's. */
+function short(s: Segment): Segment {
+  const len = Math.hypot(s[2] - s[0], s[3] - s[1]);
+  if (len <= 2 * LEADER_SHORT) return s;
+  const k = (len - LEADER_SHORT) / len;
+  return [s[0], s[1], s[0] + (s[2] - s[0]) * k, s[1] + (s[3] - s[1]) * k];
+}
 
 /** What is remembered of an actor from tick to tick, by its id. */
 interface Memory {
@@ -599,6 +638,8 @@ export class LiveLanding {
   private bodies: Body[] = [];
   private numbers: Number_[] = [];
   private calls = new Map<number, number>();
+  /** Calls waiting for one of the MOST_CALLED to end, oldest first (`callsAfter`). */
+  private callQueue: number[] = [];
   private camFrom: Cam | null = null;
   private camTo: Cam | null = null;
   private city: CityBake | null = null;
@@ -609,6 +650,17 @@ export class LiveLanding {
     heads: Box[];
     walls: Box[];
     plates: Plate[];
+    /** Each name's two dyes, which its plate's tab carries, and whether it is called. */
+    looks: { id: number; name: string; first: string; second: string; called: boolean }[];
+    /** The monsters' drawn boxes the deck's column keeps clear of. */
+    monsters: Box[];
+    /**
+     * The deck's column, when up: the monster under its plates in px², whether no place was clear
+     * of monsters, and the most layouts in a row a monster has stood under it.
+     */
+    column?: { cover: number; fallback: boolean; stood: number };
+    /** Every leader as laid at the start of the tick, the column's rim leader included. */
+    leaders: Segment[];
     deck?: Deck;
   } | null = null;
   /** The inputs and results of the last few dozen plate layouts, oldest first, for the same. */
@@ -654,6 +706,16 @@ export class LiveLanding {
   private blowBoxes: Box[] = [];
   /** Each monster's body box on screen where the last tick ended, for the stand-offs. */
   private lastBody = new Map<number, Box>();
+  /**
+   * Every monster standing this tick as its drawn body's box on screen where it ends the tick,
+   * by a key that holds from tick to tick; with the horde's bodies drawn singly once the column
+   * is laid (`layNames`). The deck's column keeps clear of them.
+   */
+  private monsterBoxes: { key: string; box: Box }[] = [];
+  /** How many layouts in a row each monster has stood under the deck's column, by its key. */
+  private underColumn = new Map<string, number>();
+  /** The monster under the column's plates where it stands, in px², and whether no place was clear. */
+  private columnCover = { cover: 0, fallback: false };
   private took = new Map<number, number>();
   private prevDrawn = new Map<number, [number, number]>();
   /** Each swarm leader's share of the way out to its heap's edge, and when it was last eased. */
@@ -797,8 +859,12 @@ export class LiveLanding {
     this.strikes = new Map();
     for (const b of message.blows) this.strikes.set(b.by, b.target);
     this.took = new Map(message.takes.map((t) => [t.actor, t.drop]));
-    for (const id of message.calls ?? []) this.calls.set(id, tick);
-    for (const [id, at] of this.calls) if (tick - at >= CALLED_TICKS) this.calls.delete(id);
+    this.calls = callsAfter(this.calls, this.callQueue, message.calls ?? [], tick, (id) => {
+      const p = this.plates.get(id);
+      return (
+        !!p && p.anchored === true && p.slot !== undefined && !p.hidden && (p.still ?? HOLD) < HOLD
+      );
+    });
 
     const byId = new Map(world.actors.map((a) => [a.id, a]));
     const prevById = new Map((prev?.actors ?? []).map((a) => [a.id, a]));
@@ -1733,6 +1799,7 @@ export class LiveLanding {
   private standOffs(world: World): Set<number> {
     const placed = new Set<number>();
     this.blowBoxes = [];
+    this.monsterBoxes = [];
     if (!this.stand) return placed;
     const v = this.viewAt(1);
     const leaders = new Set((world.plate?.packs ?? []).map((pk) => pk.leader));
@@ -1777,6 +1844,7 @@ export class LiveLanding {
       );
       this.lastBody.set(a.id, box);
       monsters.set(a.id, { feet, box });
+      this.monsterBoxes.push({ key: `m${a.id}`, box });
     }
     const fighters: Fighter[] = [];
     const fixed: Box[] = [];
@@ -2793,7 +2861,20 @@ export class LiveLanding {
       const p = at.get(a.id);
       return !!p && p[2] >= DECK_Z - 0.01 && this.inHull(p[0], p[1]);
     };
-    const widths = new Map(citizens.map((a) => [a.id, this.plateWidth(a.name)]));
+    const widths = new Map(
+      citizens.map((a) => [a.id, this.plateWidth(a.name, this.calls.has(a.id))]),
+    );
+    // Where citizens ashore stand, which the column takes a new place clear of.
+    const shore = citizens
+      .filter((a) => !onDeck(a))
+      .map((a) => {
+        const p = at.get(a.id) as [number, number, number];
+        const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
+        return { key: `c${a.id}`, box: this.figureBox(sx, sy) };
+      });
+    // The horde's bodies drawn singly join the monsters the column keeps clear of, and so do the
+    // citizens ashore: one that stands under a plate for a second moves it, as a monster does.
+    const monsters = [...this.monsterBoxes, ...this.hordeBoxes(world, v), ...shore];
     // On a landing until the siege, those aboard are named in one column beside the city
     // (art.md, section 11), when it fits in the frame; the rest of them aren't named.
     const keep = [...this.cornerBoxes, ...this.denLabels(v).map((l) => l.box)];
@@ -2806,14 +2887,6 @@ export class LiveLanding {
     const places = placed ? [placed, { ...placed, edge: widest }, ...(other ? [other] : [])] : [];
     // The city's hull and legs, which no name rests on while the column is up.
     const city = [this.hullBox(v), ...this.legBoxes(v)];
-    // Where citizens ashore stand, which the column takes a new place clear of.
-    const shore = citizens
-      .filter((a) => !onDeck(a))
-      .map((a) => {
-        const p = at.get(a.id) as [number, number, number];
-        const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
-        return this.figureBox(sx, sy);
-      });
     // Once down, it stays down for DECK_DOWN, so it doesn't go off and on from tick to tick.
     const fit =
       placed && tick - this.deckDownAt >= DECK_DOWN
@@ -2822,9 +2895,24 @@ export class LiveLanding {
             column.map((a) => widths.get(a.id) as number),
             keep,
             city,
-            shore,
+            shore.map((s) => s.box),
+            monsters,
           )
         : null;
+    // How long each monster has stood under the column where it now stands.
+    const under = new Map<string, number>();
+    if (fit) {
+      const plates = columnBoxes(
+        fit.deck.x,
+        fit.deck.y,
+        fit.deck.side,
+        column.map((a) => widths.get(a.id) as number),
+      );
+      for (const m of monsters)
+        if (monsterCover(plates, [m.box]) > 0)
+          under.set(m.key, (this.underColumn.get(m.key) ?? 0) + 1);
+    }
+    this.underColumn = under;
     if (this.deckUp && !fit) this.deckDownAt = tick;
     this.deckUp = !!fit;
     let deck = fit?.deck ?? null;
@@ -2833,9 +2921,7 @@ export class LiveLanding {
       // Coming down: it keeps its last place, with no one in it, until its plates are out of it,
       // so they leave it as any plate leaves it rather than jumping.
       where = this.deck;
-      const [x, y] = this.deckAnchor(where, this.viewAt(0));
-      const [ex, ey] = this.deckAnchor(where, this.viewAt(1));
-      deck = { x, y, ex, ey, side: where.side };
+      deck = this.deckOn(where);
     }
     const inColumn = new Set(fit ? column.map((a) => a.id) : []);
     this.deck = deck && where ? { ...where, ids: inColumn } : null;
@@ -2930,7 +3016,50 @@ export class LiveLanding {
       if (p.since === 0 && !p.hidden && was && !was.hidden) this.stats.plateMoves++;
     }
     this.plates = new Map(laid.map((p) => [p.id, p]));
-    this.lastPlates = { named, heads, walls, plates: laid, ...(deck ? { deck } : {}) };
+    // For the capture tool: each name's dyes, the monsters' boxes, and every leader as laid.
+    const looks = chosen.map((a) => {
+      const l = lookOf(a.name);
+      return {
+        id: a.id,
+        name: a.name,
+        first: l.first,
+        second: l.second,
+        called: this.calls.has(a.id),
+      };
+    });
+    const byId = new Map(named.map((n) => [n.id, n]));
+    const leaders: Segment[] = laid.flatMap((p) => {
+      const n = byId.get(p.id);
+      if (!n || p.hidden || !p.leader) return [];
+      return [
+        [n.x + p.leader[0], n.y + p.leader[1], n.x + p.leader[2], n.y + p.leader[3]] as Segment,
+      ];
+    });
+    // The column's one leader to the rim, from the middle of its lines with a name at rest, as
+    // the page draws it.
+    const lines = columnRows(laid);
+    if (deck?.rim && lines.length) {
+      const mid = lines[(lines.length - 1) >> 1] as number;
+      leaders.push([deck.x, deck.y + mid * ROW + PLATE_H / 2, deck.rim[0], deck.rim[1]]);
+    }
+    this.lastPlates = {
+      named,
+      heads,
+      walls,
+      plates: laid,
+      looks,
+      monsters: monsters.filter((m) => !m.key.startsWith("c")).map((m) => m.box),
+      ...(fit
+        ? {
+            column: {
+              ...this.columnCover,
+              stood: Math.max(0, ...this.underColumn.values()),
+            },
+          }
+        : {}),
+      leaders,
+      ...(deck ? { deck } : {}),
+    };
     this.plateHistory.push({
       tick: world.tick,
       named,
@@ -3002,6 +3131,13 @@ export class LiveLanding {
    * clear of `shore`, the citizens standing ashore, where there is one. When the place or drop
    * changes, the plates in the column are moved with the anchor so they stay where they are
    * drawn, and go to their new lines from there.
+   *
+   * It keeps clear of `monsters` too (art.md, section 11): a new place is taken where no plate,
+   * with its shadow and MONSTER_CLEAR px round it, meets a monster's box. The place it holds it
+   * keeps while a monster only walks under it, and leaves once one has stood under it for
+   * MONSTER_UNDER layouts. Where no place is clear of monsters it takes the one with the least
+   * monster under its plates and stays up, holding that place unless another has under half as
+   * much.
    */
   private deckAt(
     places: readonly DeckPlace[],
@@ -3009,11 +3145,12 @@ export class LiveLanding {
     keep: readonly Box[],
     city: readonly Box[],
     shore: readonly Box[],
+    monsters: readonly { key: string; box: Box }[] = [],
   ): { deck: Deck; where: DeckPlace } | null {
     const wide = Math.max(0, ...widths);
     const tall = Math.max(1, widths.length) * ROW;
     const walls = [...keep, ...city];
-    const at = (w: DeckPlace, spare: number, figures: readonly Box[]): Deck | null => {
+    const at = (w: DeckPlace, spare: number, figures: readonly Box[], pad = 4): Deck | null => {
       const clear = figures.length ? [...walls, ...figures] : walls;
       const rule = RULE + spare;
       const [x, y] = this.deckAnchor(w, this.viewAt(0));
@@ -3024,13 +3161,21 @@ export class LiveLanding {
       ] as const) {
         const left = w.side > 0 ? ax : ax - wide;
         if (left < rule || left + wide > W - rule || ay < rule || ay + tall > H - rule) return null;
-        const box: Box = [left - 4, ay - 4, left + wide + 4, ay + tall + 4];
+        const box: Box = [left - pad, ay - pad, left + wide + pad, ay + tall + pad + spare];
         if (clear.some((k) => k[0] < box[2] && box[0] < k[2] && k[1] < box[3] && box[1] < k[3]))
           return null;
       }
-      return { x, y, ex, ey, side: w.side };
+      return this.deckOn(w);
     };
+    const bodies = monsters.map((m) => m.box);
+    const coverOf = (d: Deck): number =>
+      Math.max(
+        monsterCover(columnBoxes(d.x, d.y, d.side, widths), bodies),
+        monsterCover(columnBoxes(d.ex, d.ey, d.side, widths), bodies),
+      );
+    const stood = [...this.underColumn.values()].some((n) => n >= MONSTER_UNDER);
     const was = this.deck;
+    const settled = this.columnSettled();
     const same = (p: DeckPlace): boolean =>
       !!was && p.side === was.side && (p.edge === undefined) === (was.edge === undefined);
     const drops = Array.from({ length: DECK_DROPS + 1 }, (_, k) => k);
@@ -3043,15 +3188,16 @@ export class LiveLanding {
       for (const shift of same(p) ? [was?.shift ?? 0, ...drops] : drops)
         tries.push([{ ...p, shift }, 0]);
     // Clear of the citizens ashore if it can be, for a place it doesn't already stand in; past
-    // that, clear of the walls alone.
+    // that, clear of the walls alone. A new place is taken with a line's room to spare under it
+    // where there is one, so a name joining doesn't move the column again straight away.
     const kept = (p: DeckPlace): boolean => same(p) && (p.shift ?? 0) === (was?.shift ?? 0);
+    const room = (p: DeckPlace, spare: number): number => (kept(p) ? spare : Math.max(spare, ROW));
     const passes = [
-      ...tries.map(([p, spare]) => [p, spare, kept(p) ? [] : shore] as const),
+      ...tries.map(([p, spare]) => [p, room(p, spare), kept(p) ? [] : shore] as const),
+      ...tries.map(([p, spare]) => [p, room(p, spare), []] as const),
       ...tries.map(([p, spare]) => [p, spare, []] as const),
     ];
-    for (const [where, spare, figures] of passes) {
-      const deck = at(where, spare, figures);
-      if (!deck) continue;
+    const take = (deck: Deck, where: DeckPlace): { deck: Deck; where: DeckPlace } => {
       if (was) {
         // Moved with the anchor, so they are drawn where they were and glide to their lines.
         const v = this.viewAt(0);
@@ -3067,8 +3213,82 @@ export class LiveLanding {
             }
       }
       return { deck, where };
+    };
+    // While a plate in the column has been lifted within the last second, the column keeps its
+    // place as long as nothing meets its plates there, or else drops on the same side, so no
+    // name in it is lifted across the city twice in a second.
+    if (was && !settled) {
+      for (const [p] of [...tries.filter(([q]) => kept(q)), ...tries.filter(([q]) => same(q))]) {
+        const deck = kept(p) ? at(p, 0, [], 0) : at(p, 0, []);
+        if (!deck) continue;
+        this.columnCover = { cover: coverOf(deck), fallback: false };
+        return take(deck, p);
+      }
     }
-    return null;
+    // Past every place clear of monsters, the least covered of those clear of the rest.
+    let least: { deck: Deck; where: DeckPlace; cover: number } | null = null;
+    let held: { deck: Deck; where: DeckPlace; cover: number } | null = null;
+    for (const [where, spare, figures] of passes) {
+      const deck = at(where, spare, figures);
+      if (!deck) continue;
+      const cover = coverOf(deck);
+      this.columnCover = { cover, fallback: false };
+      if (cover === 0 || (kept(where) && !stood)) return take(deck, where);
+      if (!least || cover < least.cover) least = { deck, where, cover };
+      if (kept(where) && !held) held = { deck, where, cover };
+    }
+    const fallback = held && least && least.cover * 2 >= held.cover ? held : least;
+    if (!fallback) return null;
+    this.columnCover = { cover: fallback.cover, fallback: true };
+    return take(fallback.deck, fallback.where);
+  }
+
+  /** Whether no plate in the deck's column was lifted within the last HOLD layouts. */
+  private columnSettled(): boolean {
+    for (const p of this.plates.values())
+      if (p.anchored && p.slot !== undefined && !p.hidden && (p.still ?? HOLD) < HOLD) return false;
+    return true;
+  }
+
+  /** The deck's column at `where` this tick: its anchor at either end of the tick, and its rim leader's end. */
+  private deckOn(where: DeckPlace): Deck {
+    const [x, y] = this.deckAnchor(where, this.viewAt(0));
+    const [ex, ey] = this.deckAnchor(where, this.viewAt(1));
+    const rim = toScreen(this.viewAt(0), where.rim[0], where.rim[1], where.rim[2]);
+    return { x, y, ex, ey, side: where.side, rim: [rim[0], rim[1]] };
+  }
+
+  /**
+   * The horde's bodies drawn singly on screen at the tick (black.ts, `horde`), as boxes about their
+   * feet, at most HORDE_DRAWINGS as the frame draws them; none before the sighting.
+   */
+  private hordeBoxes(world: World, v: View): { key: string; box: Box }[] {
+    const stand = this.stand as Stand;
+    const cycle = world.cycle;
+    if (!cycle) return [];
+    const ct = world.tick - cycle.start;
+    if (ct < SIGHTING) return [];
+    const bodies = horde(
+      hordeLanes(stand.landing, frontOf(stand.landing), stand.plan.grid),
+      ct,
+      v.tile,
+    );
+    const out: { key: string; box: Box }[] = [];
+    for (const [i, b] of bodies.entries()) {
+      const [sx, sy] = toScreen(v, b.x, b.y);
+      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 80) continue;
+      if (out.length >= HORDE_DRAWINGS) break;
+      let box: Box;
+      if (b.swarm === undefined) {
+        const [x0, y0, x1, y1] = monsterBox(b.family, b.pose, b.facing, b.build ?? 0);
+        box = [sx + x0, sy + y0, sx + x1, sy + y1];
+      } else {
+        const s = this.frames.swarm(b.swarm, b.facing, null, PX);
+        box = [sx - s.ax, sy - s.ay, sx - s.ax + s.r.w, sy - s.ay + s.r.h];
+      }
+      out.push({ key: `h${b.id ?? -1 - i}`, box });
+    }
+    return out;
   }
 
   /** The hull's box on screen, from the houses' tops to the foot of its cutaway, with the camera at `v`. */
@@ -3156,7 +3376,10 @@ export class LiveLanding {
     const longest = (p: Actor, q: Actor) =>
       (this.mem.get(p.id)?.namedAt ?? 0) - (this.mem.get(q.id)?.namedAt ?? 0) || p.id - q.id;
     const ids = new Set(rest.map((a) => a.id));
-    if (tick - this.deckTurnAt >= 5 * TICKS_PER_SECOND) {
+    // A turn waits up to a second for the column to settle, so it doesn't move a name that has
+    // just been lifted.
+    const due = tick - this.deckTurnAt;
+    if (due >= 6 * TICKS_PER_SECOND || (due >= 5 * TICKS_PER_SECOND && this.columnSettled())) {
       this.deckTurn = new Set(
         [...rest]
           .sort(longest)
@@ -3186,35 +3409,34 @@ export class LiveLanding {
 
   private widths = new Map<string, number>();
   private measure: CanvasRenderingContext2D | null = null;
-  private plateWidth(name: string): number {
-    const hit = this.widths.get(name);
+  /** A plate's width (`plateLayout`): wider when called, for its larger letters and tab. */
+  private plateWidth(name: string, called = false): number {
+    const key = `${called ? 1 : 0}/${name}`;
+    const hit = this.widths.get(key);
     if (hit !== undefined) return hit;
     this.measure ??= document.createElement("canvas").getContext("2d");
     const g = this.measure as CanvasRenderingContext2D;
-    g.font = `500 ${NAME_SIZE}px ${FACE}`;
-    const w = Math.ceil(g.measureText(name).width) + 14;
-    this.widths.set(name, w);
+    g.font = `500 ${called ? CALLED_SIZE : NAME_SIZE}px ${FACE}`;
+    const w = plateLayout(Math.ceil(g.measureText(name).width), called, true).w;
+    this.widths.set(key, w);
     return w;
   }
 
-  /** A plate's bitmap: the name in the face on the neutral plate, or pale on ink when called. */
-  private plateSprite(name: string, called: boolean): Sprite {
-    const w = this.plateWidth(name);
-    return this.frames.painted(`plate/${called ? 1 : 0}/${name}`, true, () => {
+  /**
+   * A plate's bitmap (art.md, section 11): the name on a flat plate with clipped corners and an ink
+   * contour, the owner's two dyes on a tab at the end toward the owner (`tabLeft`), and its hard
+   * shadow east and south. A called plate is ink with the letters and a keyline in the plate's
+   * colour, 32 px tall, drawn CALLED_PROUD px above its laid box.
+   */
+  private plateSprite(name: string, called: boolean, tabLeft: boolean): Sprite {
+    const w = this.plateWidth(name, called);
+    const key = `plate/${called ? 1 : 0}/${tabLeft ? "l" : "r"}/${name}`;
+    return this.frames.painted(key, true, () => {
       const canvas = document.createElement("canvas");
-      canvas.width = w;
-      canvas.height = PLATE_H;
-      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
-      g.fillStyle = called ? INK : PLATE;
-      g.fillRect(0, 0, w, PLATE_H);
-      g.strokeStyle = PLATE_EDGE;
-      g.lineWidth = 1;
-      g.strokeRect(0.5, 0.5, w - 1, PLATE_H - 1);
-      g.font = `500 ${NAME_SIZE}px ${FACE}`;
-      g.fillStyle = called ? PLATE : INK;
-      g.textBaseline = "alphabetic";
-      g.fillText(name, 7, 17.5);
-      return { canvas, ax: 0, ay: 0 };
+      canvas.width = w + SHADOW_DX;
+      canvas.height = PLATE_H + (called ? 2 * CALLED_PROUD : 0) + SHADOW_DY;
+      paintPlate(canvas.getContext("2d") as CanvasRenderingContext2D, name, called, tabLeft);
+      return { canvas, ax: 0, ay: called ? CALLED_PROUD : 0 };
     });
   }
 
@@ -3641,7 +3863,7 @@ export class LiveLanding {
     if (this.lettering)
       for (const d of drawn) {
         if (!d.citizen || !this.calls.has(d.id) || this.deck?.ids.has(d.id)) continue;
-        const ring = this.ringSprite();
+        const ring = this.ringSprite(this.firstDye(d.id));
         p.sprite(ring.r, d.sx - ring.ax, d.sy - ring.ay);
       }
 
@@ -3715,7 +3937,7 @@ export class LiveLanding {
       if (deck)
         for (const d of drawn) {
           if (!d.citizen || !this.calls.has(d.id) || !deck.ids.has(d.id)) continue;
-          const ring = this.headRingSprite();
+          const ring = this.headRingSprite(this.firstDye(d.id));
           p.sprite(ring.r, d.sx - ring.ax, d.sy - (HEAD_MID * this.px) / PX - ring.ay);
         }
       // A plate lifted this tick shows on its new spot only over the second half of the tick
@@ -3723,20 +3945,17 @@ export class LiveLanding {
       const t = Math.max(0, Math.min(1, f));
       const shown = (id: number, q: Plate): boolean =>
         !q.hidden && where.has(id) && (!q.lifted || t > 0.5);
+      // Every leader at form weight in ink over a casing of the plate's colour, all the casings
+      // first, stopping LEADER_SHORT px short of the figure it names.
+      const leaders: Segment[] = [];
       // The deck column's one leader, from its near edge to the hull's rim, while names rest in it.
       if (deck && anchor) {
-        const rows = [...this.plates]
-          .filter(
-            ([id, q]) =>
-              q.anchored && q.slot !== undefined && !q.gliding && !q.leader && shown(id, q),
-          )
-          .map(([, q]) => q.slot as number)
-          .sort((a, b) => a - b);
+        const rows = columnRows([...this.plates].flatMap(([id, q]) => (shown(id, q) ? [q] : [])));
         if (rows.length) {
           // From the middle one of the lines with a name resting in it.
           const mid = (rows[(rows.length - 1) >> 1] as number) * ROW + PLATE_H / 2;
           const [rx, ry] = toScreen(v, deck.rim[0], deck.rim[1], deck.rim[2]);
-          line(p, anchor[0], anchor[1] + mid, rx, ry, 1, INK_RGBA);
+          leaders.push([anchor[0], anchor[1] + mid, rx, ry]);
         }
       }
       for (const [id, plate] of this.plates) {
@@ -3744,8 +3963,10 @@ export class LiveLanding {
         if (!d || !plate.leader || !shown(id, plate)) continue;
         const [x0, y0, x1, y1] = plate.leader;
         const [px, py] = at(plate, d);
-        line(p, px + x0 - plate.dx, py + y0 - plate.dy, d.sx + x1, d.sy + y1, 1, INK_RGBA);
+        leaders.push(short([px + x0 - plate.dx, py + y0 - plate.dy, d.sx + x1, d.sy + y1]));
       }
+      for (const s of leaders) line(p, s[0], s[1], s[2], s[3], LEADER_W * 3, PLATE_RGBA);
+      for (const s of leaders) line(p, s[0], s[1], s[2], s[3], LEADER_W, INK_RGBA);
       // A plate lifted this tick fades out where it was over the first half of the tick, under
       // every other plate, then fades in at its new spot over the second half. Lifted names that
       // swap lines never show on one line together. One that another plate is drawn over where it
@@ -3758,18 +3979,24 @@ export class LiveLanding {
         if (!d || !a || plate.hidden || !lift || plate.gone || t >= 0.5) continue;
         const base: readonly [number, number] | null = lift[2] ? anchor : [d.sx, d.sy];
         if (!base) continue;
-        const s = this.plateSprite(a.name, this.calls.has(id));
-        p.sprite(s.r, base[0] + lift[0], base[1] + lift[1], 1, 1 - 2 * t);
+        // Its tab where it was: toward the city if it left the column, else toward its owner.
+        const left = lift[2] && deck ? deck.side > 0 : lift[0] >= 0;
+        const s = this.plateSprite(a.name, this.calls.has(id), left);
+        p.sprite(s.r, base[0] + lift[0] - s.ax, base[1] + lift[1] - s.ay, 1, 1 - 2 * t);
       }
-      const order = [...this.plates].sort(([, a], [, b]) => Number(b.gliding) - Number(a.gliding));
+      // Gliding plates under those at rest, and called plates, which stand proud of their box,
+      // over the rest.
+      const rank = (q: Plate, id: number): number =>
+        (q.gliding ? 0 : 2) + (this.calls.has(id) ? 1 : 0);
+      const order = [...this.plates].sort(([ia, a], [ib, b]) => rank(a, ia) - rank(b, ib));
       for (const [id, plate] of order) {
         const d = where.get(id);
         const a = world.actors.find((x) => x.id === id);
         if (!d || !a || plate.hidden) continue;
-        const s = this.plateSprite(a.name, this.calls.has(id));
+        const s = this.plateSprite(a.name, this.calls.has(id), tabOnLeft(plate, deck));
         const [px, py] = at(plate, d);
-        if (!plate.lifted) p.sprite(s.r, px, py);
-        else if (t > 0.5) p.sprite(s.r, px, py, 1, 2 * t - 1);
+        if (!plate.lifted) p.sprite(s.r, px - s.ax, py - s.ay);
+        else if (t > 0.5) p.sprite(s.r, px - s.ax, py - s.ay, 1, 2 * t - 1);
       }
       if (corners) this.drawCorners(corners);
     }
@@ -4041,15 +4268,22 @@ export class LiveLanding {
     return this.city;
   }
 
-  private ringSprite(): Sprite {
-    return this.frames.painted("ring", false, () => {
+  /** A citizen's first dye in its base tone, the colour of its called ring, or ink if unknown. */
+  private firstDye(id: number): string {
+    const d = this.dresses.get(id);
+    return d ? DYE_TONES[d.dress.look.first][1] : INK;
+  }
+
+  /** The ring round a called citizen's feet, at contour weight in `colour` (art.md, section 11). */
+  private ringSprite(colour: string): Sprite {
+    return this.frames.painted(`ring/${colour}`, false, () => {
       const canvas = document.createElement("canvas");
       canvas.width = 40;
       canvas.height = 18;
       const g = canvas.getContext("2d") as CanvasRenderingContext2D;
       paintOps(
         g,
-        [{ k: "line", pts: ellipse(20, 9, 16, 6.5, 24), c: INK, w: 2.5, closed: true }],
+        [{ k: "line", pts: ellipse(20, 9, 16, 6.5, 24), c: colour, w: 2.5, closed: true }],
         0,
         0,
       );
@@ -4058,15 +4292,15 @@ export class LiveLanding {
   }
 
   /** The ring round a called citizen's head aboard: 20 px across at contour weight (art.md, section 11). */
-  private headRingSprite(): Sprite {
-    return this.frames.painted("head-ring", false, () => {
+  private headRingSprite(colour: string): Sprite {
+    return this.frames.painted(`head-ring/${colour}`, false, () => {
       const canvas = document.createElement("canvas");
       canvas.width = 26;
       canvas.height = 26;
       const g = canvas.getContext("2d") as CanvasRenderingContext2D;
       paintOps(
         g,
-        [{ k: "line", pts: ellipse(13, 13, 10, 10, 24), c: INK, w: 2.5, closed: true }],
+        [{ k: "line", pts: ellipse(13, 13, 10, 10, 24), c: colour, w: 2.5, closed: true }],
         0,
         0,
       );
@@ -4484,4 +4718,119 @@ function along(pts: readonly number[], u: number): [number, number] {
     left -= len;
   }
   return [pts[0] ?? 0, pts[1] ?? 0];
+}
+
+/**
+ * Who is called after a tick's calls (art.md, section 11): each call stands CALLED_TICKS from the
+ * tick it started, and at most MOST_CALLED stand at once. A call that comes while that many stand
+ * waits in `queue`, oldest first, and starts once one of them ends; a repeat of a standing call
+ * starts it again. `queue` is updated in place. While `hold` says so of a citizen, whose name in
+ * the deck's column has just been lifted, its call neither starts nor ends, so the name isn't
+ * lifted again for it within the second; a call due to start waits at the head of the queue.
+ */
+export function callsAfter(
+  calls: ReadonlyMap<number, number>,
+  queue: number[],
+  fresh: readonly number[],
+  tick: number,
+  hold: (id: number) => boolean = () => false,
+): Map<number, number> {
+  const out = new Map(
+    [...calls].filter(
+      ([id, at]) => tick - at < CALLED_TICKS || (tick - at < CALLED_TICKS + HOLD && hold(id)),
+    ),
+  );
+  for (let i = 0; out.size < MOST_CALLED && i < queue.length; ) {
+    const id = queue[i] as number;
+    if (hold(id)) i++;
+    else {
+      queue.splice(i, 1);
+      out.set(id, tick);
+    }
+  }
+  for (const id of fresh) {
+    if (out.has(id) || (out.size < MOST_CALLED && !hold(id))) out.set(id, tick);
+    else if (queue.includes(id)) continue;
+    else if (hold(id)) queue.unshift(id);
+    else queue.push(id);
+  }
+  return out;
+}
+
+/** The lines of the deck's column with a name resting on them, top first, which its rim leader leaves from the middle of. */
+function columnRows(plates: Iterable<Plate>): number[] {
+  const out: number[] = [];
+  for (const q of plates)
+    if (q.anchored && q.slot !== undefined && !q.gliding && !q.leader && !q.hidden)
+      out.push(q.slot);
+  return out.sort((a, b) => a - b);
+}
+
+/**
+ * Paints a name's plate on `g` with its top left at the origin (art.md, section 11): the hard
+ * shadow, the ink contour round a plate with clipped corners, the tab at the end `tabLeft` says
+ * with the owner's first dye over its top two thirds and the second under it, the line between
+ * the tab and the plate, and the letters with the x-height centred. Called, the plate is ink with
+ * a keyline and letters in the plate's colour. Returns its size, the shadow left out.
+ */
+export function paintPlate(
+  g: CanvasRenderingContext2D,
+  name: string,
+  called: boolean,
+  tabLeft: boolean,
+): { w: number; h: number } {
+  const size = called ? CALLED_SIZE : NAME_SIZE;
+  const h = PLATE_H + (called ? 2 * CALLED_PROUD : 0);
+  g.font = `500 ${size}px ${FACE}`;
+  const lay = plateLayout(Math.ceil(g.measureText(name).width), called, tabLeft);
+  const w = lay.w;
+  const clipped = (x: number, y: number, cw: number, ch: number, c: number): void => {
+    g.beginPath();
+    g.moveTo(x + c, y);
+    g.lineTo(x + cw - c, y);
+    g.lineTo(x + cw, y + c);
+    g.lineTo(x + cw, y + ch - c);
+    g.lineTo(x + cw - c, y + ch);
+    g.lineTo(x + c, y + ch);
+    g.lineTo(x, y + ch - c);
+    g.lineTo(x, y + c);
+    g.closePath();
+  };
+  // The shadow, then the contour, then the fill inside it.
+  g.globalAlpha = SHADOW_ALPHA;
+  g.fillStyle = SHADOW;
+  clipped(SHADOW_DX, SHADOW_DY, w, h, PLATE_CUT);
+  g.fill();
+  g.globalAlpha = 1;
+  g.fillStyle = INK;
+  clipped(0, 0, w, h, PLATE_CUT);
+  g.fill();
+  // A called plate's keyline: a ring of the plate's colour inside the contour.
+  const e = PLATE_EDGE_W + (called ? PLATE_EDGE_W : 0);
+  if (called) {
+    g.fillStyle = PLATE;
+    clipped(PLATE_EDGE_W, PLATE_EDGE_W, w - 2 * PLATE_EDGE_W, h - 2 * PLATE_EDGE_W, 2);
+    g.fill();
+  }
+  g.fillStyle = called ? INK : PLATE;
+  clipped(e, e, w - 2 * e, h - 2 * e, called ? 1 : 2);
+  g.fill();
+  // The tab, its two dyes meeting flat, then the line between it and the plate.
+  const look = lookOf(name);
+  const inner = h - 2 * e;
+  const top = Math.round((inner * 2) / 3);
+  g.save();
+  clipped(e, e, w - 2 * e, inner, called ? 1 : 2);
+  g.clip();
+  g.fillStyle = DYE_TONES[look.first][1];
+  g.fillRect(lay.tab, e, lay.tabW, top);
+  g.fillStyle = DYE_TONES[look.second][1];
+  g.fillRect(lay.tab, e + top, lay.tabW, inner - top);
+  g.restore();
+  g.fillStyle = called ? PLATE : INK;
+  g.fillRect(lay.rule, e, PLATE_EDGE_W, inner);
+  g.fillStyle = called ? PLATE : INK;
+  g.textBaseline = "alphabetic";
+  g.fillText(name, lay.text, Math.round(h / 2 + (size * X_HEIGHT) / 2));
+  return { w, h };
 }
