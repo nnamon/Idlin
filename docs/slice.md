@@ -2669,9 +2669,10 @@ behind.
   with a blow that reaches 1. Boarders and citizens stand side by side on
   the deck (3.1). They are split
   evenly over the lines and cross evenly from 1:20 to 2:40, held back
-  while 450 less the citizens are already aboard. A boarder that
-  reaches the hold door takes 5 salvage from the city hold and carries the
-  crate back to its line; killed on the way, the crate goes back. One in ten is a **wrecker**,
+  while 450 less the citizens are already aboard. A boarder standing
+  in the hold door takes 5 salvage from the city hold and carries the
+  crate back to its line; killed on the way, the crate goes back. While a
+  citizen stands in the door too, no boarder takes a crate. One in ten is a **wrecker**,
   a brute with a firepot, which goes for a part and breaks it with 5 seconds
   of work. One **captain** (elite) for each three lines crosses at 2:00.
 - **Guns.** One at each end of the deck, worked by the two citizens assigned

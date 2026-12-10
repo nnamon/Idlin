@@ -428,6 +428,20 @@ export function runRaid(world: World, events: WorldEvent[]): void {
   const hold = homeOf(world);
   const escaped = new Set<number>();
   let available = world.holdSalvage - CRATE * raid.boarders.filter((b) => b.crate).length;
+  // A boarder takes a crate standing in the hold door, and not while a
+  // citizen stands in it too. With blows that reach only the tiles beside,
+  // most of the crowd round the hold cannot strike a boarder beside the
+  // door, and taking crates from there stole most of the hold (#803). A
+  // citizen mid-step already has the door as its tile, so only one standing
+  // in it counts.
+  const guarded = world.actors.some(
+    (a) =>
+      a.kind === ADVENTURER &&
+      !mending(a) &&
+      a.moveTicksLeft === 0 &&
+      a.x === hold.x &&
+      a.y === hold.y,
+  );
   for (const boarder of raid.boarders) {
     const actor = byId.get(boarder.id) as Actor;
     if (actor.moveTicksLeft > 0) continue;
@@ -446,7 +460,8 @@ export function runRaid(world: World, events: WorldEvent[]): void {
       !boarder.crate &&
       actor.kind !== "elite" &&
       available >= CRATE &&
-      steps(actor, hold) <= 1
+      !guarded &&
+      steps(actor, hold) === 0
     ) {
       boarder.crate = true;
       available -= CRATE;

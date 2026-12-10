@@ -28,6 +28,7 @@ import {
   think,
   waitingOn,
   wayTo,
+  wayToRoom,
 } from "./brain.ts";
 import {
   type BEATS,
@@ -1994,7 +1995,14 @@ function landAttacks(world: World, events: WorldEvent[]): void {
       aboard(world.atlas, actor.fromX, actor.fromY) === aboard(world.atlas, actor.x, actor.y);
     putAt(world, actor, back ? actor.fromX : actor.x, back ? actor.fromY : actor.y);
     actor.moveTicksLeft = 0;
-    setPath(world, actor, []);
+    // With no room on either tile, one that mends aboard walks to the
+    // nearest tile with room, as `settle` would send it, and does not lie a
+    // third while it waits for its next turn to decide.
+    const walksOff =
+      world.cycle !== null &&
+      aboard(world.atlas, actor.x, actor.y) &&
+      full(world, actor, actor.x, actor.y);
+    setPath(world, actor, walksOff ? wayToRoom(world, actor) : []);
     actor.blocked = 0;
     actor.windup = 0;
     actor.recover = 0;

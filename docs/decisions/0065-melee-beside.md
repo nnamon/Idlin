@@ -52,7 +52,8 @@ it:
   A monster standing still is walked round as before.
 - With more downs in a raid, a citizen downed as it stepped onto a deck
   tile two others stood still on lay a third there for ten seconds. It now
-  lies on the tile it was leaving when that has room.
+  lies on the tile it was leaving when that has room. When that tile is
+  full too, it sets off at once for the nearest tile with room (#803).
 - A citizen winched aboard just before the sighting set out on an 89-step
   walk to a den in ground the black took before it got there, since the
   margin rules count only the time to lift-off. From the sighting
@@ -157,3 +158,63 @@ home from #860 (#865) on `main` as well, the sweep misses none.
 and the crowd of 15 on city 2's medium landing over seeds 1 to 6, bare and
 with each citizen in a rare weapon and a magic coat of its own Arms: 3,029
 kills, 86 downs and 5.90 blows a kill bare, against 3,471, 53 and 4.47.
+
+## The hold door in a raid (#803)
+
+The retune left raiders taking far more salvage than before #760. The
+crowd round the hold was the same size (43 citizens within 3 steps of it
+before, 44 after), but fewer of them were fighting. From 1:30 to 2:40 of
+the raid at 150 on city 2 small, seeds 1 to 6, 93 citizens a tick were in a
+swing before #760 and 41 after, while 98 walked towards a boarder they
+could not yet strike, against 49. Boarders lived longer (a median of 28
+ticks aboard before, 40 to 103 after), gathered round the hold, and took a
+crate as soon as one stood beside the door: 45 to 86 crates a raid against
+0 to 5.
+
+A boarder now takes a crate only standing in the hold door, and not while
+a citizen stands in it too (`runRaid` in `raid.ts`). Measured on city
+seeds 1 to 12 with a crowd of 150, raid downs counted to tick 2,000. For
+seeds 1 to 6 these are the raid figures `landing-metrics.ts 6 --only 1s,2s`
+prints, which counts downs to legs-plant.
+
+|                               | Before #760 | Retune     | Door rule  |
+| ----------------------------- | ----------- | ---------- | ---------- |
+| Stolen, city 2 small          | 0 to 20     | 20 to 110  | 0 to 20    |
+| Stolen, city 1 small          | 0 to 30     | 30 to 115  | 0 to 15    |
+| Raid downs, city 2 small      | 27 to 56    | 14 to 65   | 9 to 28    |
+| Raid downs, city 1 small      | 0 to 4      | 2 to 18    | 0 to 7     |
+| Boarders killed, city 2 small | 581 to 590  | 347 to 544 | 527 to 579 |
+
+Raid downs on city 2 come out under the count before #760 because the
+retune cut monster blows to two fifths. At 15 awake nothing changes.
+
+Those figures are from the 22 by 8 and 26 by 8 hulls. On the 26 by 8 and
+30 by 8 hulls of #859, with worn gear counting in fights (#818), the raid
+steals less to begin with, and the door rule still takes most of what is
+left. Seeds 1 to 6, small landings, counted the way `landing-metrics.ts`
+counts them:
+
+|                                 | Without the rule | Door rule  |
+| ------------------------------- | ---------------- | ---------- |
+| Stolen, city 2 small at 150     | 0 to 15          | 0 to 10    |
+| Stolen, city 1 small at 150     | 15 to 60         | 0 to 15    |
+| Raid downs, city 2 small at 150 | 4 to 8           | 1 to 10    |
+| Raid downs, city 1 small at 150 | 0 to 4           | 0 to 8     |
+| Boarders killed, city 2 at 150  | 169 to 289       | 289 to 496 |
+| Stolen at 15, either city       | 0 to 5           | 0          |
+
+More boarders stay aboard to fight instead of leaving with a crate, so
+raid downs go up a little on city 1.
+
+The rule changes the deck each landing starts from, and the long crowding
+sweep found a citizen downed mid-step between two full deck tiles lying a
+third on one (city seeds 11 and 14 on the old hulls). The fall-back above
+had no room on either tile, and the citizen waited for its next decision,
+one to three ticks, to walk off. It now sets off for the nearest tile with
+room as it goes down.
+
+| Tried                                                      | Why not                                                                                                                               |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| Boarders within 2 of the hold ranked first in `raidTarget` | City 2, seeds 1 to 6: 20 to 50 stolen, but citizens left the hatches, the guns cut every line, and about 200 of 590 boarders crossed. |
+| The door rule alone, with no guard                         | 0 to 60 stolen on city 2 and 15 to 65 on city 1.                                                                                      |
+| No crate while any citizen stands beside the boarder       | City 2, seeds 1 to 6: nothing stolen on any seed, and raid downs 8 to 20.                                                             |

@@ -15,7 +15,9 @@
 // in reach); the monsters on the plate each minute, and the fewest laid
 // monsters counted every tick from 4:00 to the sighting; the far-ground
 // rolls the strongest citizen got; and the monsters killed and what their
-// kills dropped, by kind. It is what plate.ts estimates, measured.
+// kills dropped, by kind. It is what plate.ts estimates, measured. Beside it,
+// for the transit raid before the landing, the salvage the raiders took from
+// the hold and the citizens' downs from the raid to legs-plant.
 //
 //   docker compose run --rm dev node packages/sim/scripts/landing-metrics.ts [seeds] [--only <keys>] [--out <path>]
 //
@@ -30,7 +32,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { LEGS_PLANT, liftAt, MARCH, SIGHTING } from "../src/cycle.ts";
+import { LEGS_PLANT, liftAt, MARCH, RAID, SIGHTING } from "../src/cycle.ts";
 import { landingFor } from "../src/deck.ts";
 import { DROP_KINDS, type DropKind, ROLL_REACH } from "../src/drops.ts";
 import { RANKS, type Rank } from "../src/hit.ts";
@@ -155,13 +157,20 @@ interface RunResult {
   /** Monsters killed from legs-plant to lift-off, and what their kills dropped, by kind. */
   kills: number;
   drops: Record<DropKind, number>;
+  /** The transit raid: salvage taken from the hold, and citizens' downs from the raid to legs-plant. */
+  raid: { stolen: number; downs: number };
 }
 
 function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): RunResult {
   const crowd = CROWDS[city];
   const tiers: readonly Tier[] = crowd[awake];
   const world = crewCity({ seed, city, size, level: crowd.level, tiers });
-  while (world.tick < LEGS_PLANT - 1) step(world);
+  let raidDowns = 0;
+  while (world.tick < LEGS_PLANT - 1) {
+    for (const e of step(world))
+      if (e.type === "down" && e.kind === ADVENTURER && world.tick >= RAID) raidDowns++;
+  }
+  const raid = { stolen: world.raid?.stolen ?? 0, downs: raidDowns };
   const citizens = world.actors.filter((a) => a.kind === ADVENTURER);
   const tierOf = new Map<number, number>(citizens.map((c) => [c.id, armsOf(c)]));
   // Each citizen's share as it goes into the landing.
@@ -446,6 +455,7 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
     plateEveryTick: byMinute(everyTick, 600),
     kills: plate.kills,
     drops,
+    raid,
   };
 }
 
@@ -457,7 +467,7 @@ for (const [city, size] of SIZES)
       runs.push(result);
       const dropped = DROP_KINDS.map((k) => `${result.drops[k]} ${k}`).join(", ");
       console.error(
-        `${result.tiles} at ${awake}, seed ${seed}: ${result.stoodAtPlant} of ${result.room} stood; ${result.kills} killed, dropping ${dropped}`,
+        `${result.tiles} at ${awake}, seed ${seed}: raid took ${result.raid.stolen} salvage, ${result.raid.downs} downs; ${result.stoodAtPlant} of ${result.room} stood; ${result.kills} killed, dropping ${dropped}`,
       );
     }
 
@@ -528,6 +538,10 @@ const summary = SIZES.flatMap(([city, size]) =>
       drops: Object.fromEntries(
         DROP_KINDS.map((k) => [k, round(mean(these.map((r) => r.drops[k])), 2)]),
       ),
+      raid: {
+        stolen: round(mean(these.map((r) => r.raid.stolen)), 1),
+        downs: round(mean(these.map((r) => r.raid.downs)), 1),
+      },
     };
   }),
 );

@@ -145,7 +145,7 @@ describe("a full deck through a cycle and a landing's packs", () => {
   }
 
   it.each([false, true])(
-    "lays a citizen downed in a raid as it steps onto a full deck tile on the tile it was leaving, if there is room (leaving a full tile: %s)",
+    "lays a citizen downed in a raid as it steps onto a full deck tile on the tile it was leaving, if there is room, and otherwise walks it to a tile with room (leaving a full tile: %s)",
     (leavingFull) => {
       // 150 citizens spread over the 26 by 8 deck without filling a tile, so
       // the full tile is set up by hand: two stand still on (x, y), and a
@@ -178,7 +178,27 @@ describe("a full deck through a cycle and a landing's packs", () => {
       expect(events).toContainEqual(expect.objectContaining({ type: "down", actor: me.id, x, y }));
       expect(mending(me)).toBe(true);
       expect(world.atlas.floor[tileAt(world.atlas, me.x, me.y)]).toBe(1);
-      expect({ x: me.x, y: me.y }).toEqual(leavingFull ? { x, y } : { x: x - 1, y });
+      if (!leavingFull) {
+        expect({ x: me.x, y: me.y }).toEqual({ x: x - 1, y });
+        expect(me.path).toEqual([]);
+        return;
+      }
+      // Both tiles are full, so it lies on (x, y) and sets off at once for
+      // the nearest tile with room, rather than lie a third there (#803).
+      expect({ x: me.fromX, y: me.fromY }).toEqual({ x, y });
+      expect(me.moveTicksLeft).toBeGreaterThan(0);
+      const end = me.path[me.path.length - 1] ?? { x: me.x, y: me.y };
+      expect([x - 1, x]).not.toContain(end.y === y ? end.x : -1);
+      expect(
+        world.actors.filter(
+          (a) =>
+            a !== me &&
+            a.kind === ADVENTURER &&
+            a.path.length === 0 &&
+            a.x === end.x &&
+            a.y === end.y,
+        ).length,
+      ).toBeLessThan(2);
     },
   );
 

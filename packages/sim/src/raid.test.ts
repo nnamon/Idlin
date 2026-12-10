@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { adopt } from "./adopt.ts";
+import { walkable } from "./atlas.ts";
 import { attackAt } from "./brain.ts";
 import { RAID_OVER } from "./cycle.ts";
 import { postsOf } from "./deck.ts";
@@ -14,6 +15,7 @@ import {
   ADVENTURER,
   createCity,
   hashWorld,
+  homeOf,
   readMessage,
   restore,
   snapshot,
@@ -319,6 +321,55 @@ describe("raiders on the deck", () => {
     to(world, RAID_OVER);
     expect(world.raid?.stolen).toBe(0);
     expect(owner.banked.salvage).toBe(40);
+  });
+
+  it.each([
+    ["beside the door", 1, false, false],
+    ["in the door with a citizen", 0, true, false],
+    ["in the door alone", 0, false, true],
+  ] as const)("takes a crate only alone in the hold door: a boarder %s", (_, off, guard, takes) => {
+    const world = crewCity({
+      seed: 1,
+      city: 2,
+      size: "small",
+      level: 1,
+      tiers: [[1, 1]],
+      programs: idle,
+    });
+    to(world, BOARDING);
+    const citizen = world.actors[0] as Actor;
+    const target = world.actors.find((a) => a.kind !== ADVENTURER) as Actor;
+    const raid = world.raid;
+    if (!raid) throw new Error("expected a live raid");
+    world.actors = [citizen, target];
+    raid.boarders = raid.boarders.filter((boarder) => boarder.id === target.id);
+    raid.lines.forEach((line, i) => {
+      line.sent = i === 0 ? 2 : 1;
+    });
+    world.holdSalvage = 10;
+    const hold = homeOf(world);
+    const beside = [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]
+      .map(([dx, dy]) => ({ x: hold.x + (dx as number), y: hold.y + (dy as number) }))
+      .find((p) => walkable(world.atlas, p.x, p.y));
+    if (!beside) throw new Error("expected a tile beside the hold door");
+    const at = off === 0 ? hold : beside;
+    putAt(world, target, at.x, at.y);
+    // The citizen stands in the door or across the deck from it.
+    const away = raid.lines.reduce((far, line) =>
+      Math.abs(line.x - hold.x) + Math.abs(line.y - hold.y) >
+      Math.abs(far.x - hold.x) + Math.abs(far.y - hold.y)
+        ? line
+        : far,
+    );
+    putAt(world, citizen, guard ? hold.x : away.x, guard ? hold.y : away.y);
+    Object.assign(target, { wait: 30, path: [], moveTicksLeft: 0, windup: 0, recover: 0 });
+    step(world);
+    expect(raid.boarders[0]?.crate).toBe(takes);
   });
 
   it.each(["spear", "bow"] as const)(
