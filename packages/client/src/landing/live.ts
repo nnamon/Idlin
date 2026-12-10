@@ -2030,8 +2030,8 @@ export class LiveLanding {
 
     // Lying bodies, then everything standing by the screen height of its ground anchor. What
     // isn't a citizen and stands north of the hull is drawn before the city, which stands in
-    // front of it; everything else after, so nothing of the city is ever over a citizen
-    // (art.md, section 4).
+    // front of it; everything else after, so nothing of the city is ever over a citizen, and
+    // citizens after everything else, so no monster or place is either (art.md, section 4).
     const lying: { key: number; citizen: boolean; s: Sprite; x: number; y: number }[] = [];
     for (const b of this.bodies) {
       const pose = monsterPose({
@@ -2153,9 +2153,19 @@ export class LiveLanding {
       line(p, ax, ay - 4, bx, by, 2, ROPE_RGBA);
     }
 
-    for (const l of lying)
-      if (!behind(l) && !beside(l)) p.sprite(l.s.r, l.x - l.s.ax, l.y - l.s.ay);
-    for (const it of items) if (!behind(it) && !beside(it)) it.draw();
+    // The rest, with every citizen over every monster and place it overlaps (`coverOrder`).
+    const front = coverOrder(
+      lying
+        .filter((l) => !behind(l) && !beside(l))
+        .map((l) => ({
+          key: l.key,
+          order: 0,
+          citizen: l.citizen,
+          draw: () => p.sprite(l.s.r, l.x - l.s.ax, l.y - l.s.ay),
+        })),
+      items.filter((it) => !behind(it) && !beside(it)),
+    );
+    for (const q of front) q.draw();
 
     // The blows: a crescent on the contact tick, and the numbers.
     for (const d of drawn) {
@@ -2553,6 +2563,28 @@ function line(p: Painter, x0: number, y0: number, x1: number, y1: number, w: num
   const nx = (-dy / len) * (w / 2);
   const ny = (dx / len) * (w / 2);
   p.quad([x0 + nx, y0 + ny, x1 + nx, y1 + ny, x1 - nx, y1 - ny, x0 - nx, y0 - ny], c);
+}
+
+/**
+ * The order what lies and what stands in front of the city is drawn in: what isn't a citizen
+ * first, lying then standing, then every citizen, lying then standing. Each run goes by the
+ * screen height of its feet, `order` breaking a tie (a marker before a figure). So nothing but
+ * another citizen is ever drawn over a citizen, wherever their feet are (art.md, section 4), and
+ * the order between a citizen and a monster never changes from frame to frame.
+ */
+export function coverOrder<T extends { key: number; order: number; citizen: boolean }>(
+  lying: readonly T[],
+  standing: readonly T[],
+): T[] {
+  const byFoot = (a: T, b: T): number => a.key - b.key || a.order - b.order;
+  const run = (list: readonly T[], citizen: boolean): T[] =>
+    list.filter((t) => t.citizen === citizen).sort(byFoot);
+  return [
+    ...run(lying, false),
+    ...run(standing, false),
+    ...run(lying, true),
+    ...run(standing, true),
+  ];
 }
 
 /** The facing a pose is drawn in nearest to the one wanted. */
