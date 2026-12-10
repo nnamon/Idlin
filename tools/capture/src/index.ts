@@ -129,6 +129,15 @@ async function open(
   if (crowd !== null && state.citizens === 0) {
     throw new Error(`crowd ${crowd} has zero citizens at tick ${state.tick}`);
   }
+  // A canvas the page has hidden but the stylesheet still shows covers the frame in the
+  // screenshots, while idlin.pixels() reads the canvas under it and looks fine (#906).
+  const covering = await page.evaluate(
+    () =>
+      [...document.querySelectorAll("canvas")].filter(
+        (c) => c.hidden && getComputedStyle(c).display !== "none",
+      ).length,
+  );
+  if (covering > 0) throw new Error(`${covering} hidden canvas still shown at tick ${state.tick}`);
   return state;
 }
 

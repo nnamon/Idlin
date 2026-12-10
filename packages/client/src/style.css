@@ -39,6 +39,11 @@ body {
 #frame canvas {
   display: block;
 }
+/* The rule above outranks the browser's own [hidden] rule, so a hidden canvas
+   (the landing's, off the landing) would stay over the one being drawn. */
+#frame canvas[hidden] {
+  display: none;
+}
 
 /* While the page has no world from the server: why, over the frame. */
 #notice {
