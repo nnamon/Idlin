@@ -114,7 +114,11 @@ export interface CaptureApi {
     slowest: { tick: number; ms: number; step: number }[];
     citizens: ReturnType<typeof citizenCacheStats>;
     /** The live landing's counters, when the frames were on a landing. */
-    landing: Omit<LiveStats, "plateMs" | "takeMs"> & { plates: Timing; ticks: Timing };
+    landing: Omit<LiveStats, "plateMs" | "takeMs" | "standMs"> & {
+      plates: Timing;
+      ticks: Timing;
+      stand: Timing;
+    };
   };
 }
 
@@ -376,8 +380,12 @@ async function main(): Promise<void> {
         live.stats.fights = 0;
         live.stats.hidden = 0;
         live.stats.hiddenUnmoved = 0;
+        live.stats.shared = 0;
+        live.stats.standing = 0;
+        live.stats.crowded = 0;
         live.stats.plateMs.length = 0;
         live.stats.takeMs.length = 0;
+        live.stats.standMs.length = 0;
         const step: number[] = [];
         const frame: { tick: number; ms: number; step: number }[] = [];
         for (let i = 0; i < frames; i++) {
@@ -409,10 +417,11 @@ async function main(): Promise<void> {
             .sort((p, q) => q.ms - p.ms)
             .slice(0, 10)
             .map((f) => ({ tick: f.tick, ms: round(f.ms), step: round(f.step) })),
-          landing: (({ plateMs, takeMs, ...rest }) => ({
+          landing: (({ plateMs, takeMs, standMs, ...rest }) => ({
             ...rest,
             plates: summary(plateMs),
             ticks: summary(takeMs),
+            stand: summary(standMs),
           }))(live.stats),
           citizens: {
             ...stats,

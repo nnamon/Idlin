@@ -158,7 +158,16 @@ import {
 } from "./poses.ts";
 import { DEPTH, SHEAR, toScreen, toTile, type View } from "./project.ts";
 import { standKey } from "./scene.ts";
-import { covered, FIGURE, type Fighter, standOff } from "./standoff.ts";
+import {
+  covered,
+  drawnAt,
+  FIGURE,
+  type Fighter,
+  figureAt,
+  overlap,
+  roomOf,
+  standOff,
+} from "./standoff.ts";
 
 export const W = 1920;
 export const H = 1080;
@@ -232,6 +241,20 @@ const MOST_REACH = 0.32;
 const MOST_CARRY = 0.3;
 /** The most a stand-off (standoff.ts) moves a citizen in a tick, in px: under 2 px a frame. */
 const STAND_STEP = 10;
+/**
+ * A move to a new stand-off of more than this many px in a tick is walked, on a step of
+ * STAND_STRIDE ticks, rather than slid on the standing drawing.
+ */
+const WALK_OVER = 1.5;
+/**
+ * The most a monster's body box shifts on screen in a tick for the stand-offs to sweep it, in px:
+ * a step and a change of pose, which moves a brute's box by up to about 50 px. A camera cut
+ * shifts it by hundreds.
+ */
+const SWEPT_MOST = 100;
+const STAND_STRIDE = 4;
+/** A downed citizen's body as a box about its feet, which those standing off keep clear of. */
+const LYING: Box = [-22, -16, 22, 2];
 /** The ways a citizen standing aboard faces, picked by id: every way but straight back. */
 const DECK_FACINGS: readonly Facing[] = ["S", "SE", "SW", "E", "W", "NE", "NW", "S", "SE", "SW"];
 /** Ticks a citizen out stands still before it takes a facing of its own. */
@@ -300,6 +323,8 @@ interface Memory {
   blow: Pose;
   /** Where it stood off the bodies round it last tick, in px from its place (standoff.ts). */
   stood: readonly [number, number] | null;
+  /** What a citizen's drawing was chosen from this tick, for the walk to a new stand-off. */
+  chosen: CitizenTick | null;
 }
 
 /** A killed monster lying where it died. */
@@ -385,6 +410,13 @@ export interface LiveStats {
   fights: number;
   hidden: number;
   hiddenUnmoved: number;
+  /** Of the fighter-ticks, those whose figure ended the tick over a third under another citizen. */
+  shared: number;
+  /** Citizens standing, walking or fighting on the ground, once a tick each; and of those, sharing. */
+  standing: number;
+  crowded: number;
+  /** Laying out the stand-offs, milliseconds a tick: the last few hundred. */
+  standMs: number[];
 }
 
 /** The landing `prepare` is making ahead, by its key: its pieces, and its Stand once made. */
@@ -530,6 +562,8 @@ export class LiveLanding {
   private strikes = new Map<number, number>();
   /** This tick's blows on the ground as boxes on screen, each striker's figure and its target's body. */
   private blowBoxes: Box[] = [];
+  /** Each monster's body box on screen where the last tick ended, for the stand-offs. */
+  private lastBody = new Map<number, Box>();
   private took = new Map<number, number>();
   private prevDrawn = new Map<number, [number, number]>();
   /** Each swarm leader's share of the way out to its heap's edge, and when it was last eased. */
@@ -550,6 +584,10 @@ export class LiveLanding {
     fights: 0,
     hidden: 0,
     hiddenUnmoved: 0,
+    shared: 0,
+    standing: 0,
+    crowded: 0,
+    standMs: [],
   };
 
   constructor(host: HTMLElement, renderer: string | null, lettering = true) {
@@ -862,7 +900,10 @@ export class LiveLanding {
     // on the ground the stand-off from the bodies round them. Monsters first, so the stand-off
     // reads where they end the tick.
     for (const a of world.actors) if (a.kind !== ADVENTURER) this.reachOf(a, world, at);
+    const standStart = performance.now();
     const stood = this.standOffs(world);
+    this.stats.standMs.push(performance.now() - standStart);
+    if (this.stats.standMs.length > 600) this.stats.standMs.shift();
     for (const a of world.actors)
       if (a.kind === ADVENTURER && !stood.has(a.id)) this.reachOf(a, world, at);
     this.layNumbers(fresh, world, at);
@@ -911,6 +952,7 @@ export class LiveLanding {
         target: null,
         blow: "contact",
         stood: null,
+        chosen: null,
       };
       this.mem.set(a.id, m);
     }
@@ -960,6 +1002,7 @@ export class LiveLanding {
     m.pose = pose;
     m.row = row;
     m.blow = contactPose(c);
+    m.chosen = c;
     // Standing aboard, each faces its own way by id, so the deck is a crowd and not a parade.
     const hull = stand.landing.city;
     const [CW, CH] = CITIES[stand.size].hull;
@@ -1570,10 +1613,13 @@ export class LiveLanding {
   }
 
   /**
-   * Citizens up on the ground, standing or fighting, moved off the monsters' bodies round them
-   * and off one another (standoff.ts). Sets their step-in to the stand-off, eased at most
-   * STAND_STEP px a tick, turns a striker to face what it strikes from where it is drawn, and
-   * notes each blow's boxes for the numbers and plates. Returns the ids it placed.
+   * Citizens on the ground, standing, fighting, walking or down, moved off the monsters' bodies
+   * round them and off one another (standoff.ts). Every other citizen on the ground (at work,
+   * kneeling or taking) is in the layout as the box it is drawn in, which the rest keep off.
+   * Sets their step-in to the stand-off, eased at most STAND_STEP px a tick, and draws one
+   * who moves to a new spot outside a blow on the walk drawing. Turns a striker to face what it
+   * strikes from where it is drawn, and a monster to face the citizen it bites. Notes each
+   * blow's boxes for the numbers and plates. Returns the ids it placed.
    */
   private standOffs(world: World): Set<number> {
     const placed = new Set<number>();
@@ -1585,8 +1631,14 @@ export class LiveLanding {
       const p = this.placeOf(a, 1, reach);
       return toScreen(v, p[0], p[1], p[2]);
     };
-    // Every monster standing, as its feet and its body's box on screen where it ends the tick.
+    // Every monster standing, as its feet and its body's box on screen where it ends the tick;
+    // and, for the layout, the box it is drawn over across the tick, from where the last one
+    // ended to where this one ends, so a citizen isn't sent back onto a body that a one-tick
+    // change of pose drew smaller, or across ground a body walks through.
     const bodies: Box[] = [];
+    const swept: Box[] = [];
+    const lastBody = this.lastBody;
+    this.lastBody = new Map();
     const monsters = new Map<number, { feet: [number, number]; box: Box }>();
     for (const a of world.actors) {
       if (a.kind === ADVENTURER || a.hp <= 0) continue;
@@ -1598,9 +1650,28 @@ export class LiveLanding {
       const feet = feetOf(a);
       const box: Box = [feet[0] + x0, feet[1] + y0, feet[0] + x1, feet[1] + y1];
       bodies.push(box);
+      // A body that jumped, or a camera that cut, starts afresh.
+      const had = lastBody.get(a.id);
+      const was =
+        had && Math.abs(had[0] - box[0]) < SWEPT_MOST && Math.abs(had[3] - box[3]) < SWEPT_MOST
+          ? had
+          : undefined;
+      swept.push(
+        was
+          ? [
+              Math.min(box[0], was[0]),
+              Math.min(box[1], was[1]),
+              Math.max(box[2], was[2]),
+              Math.max(box[3], was[3]),
+            ]
+          : box,
+      );
+      this.lastBody.set(a.id, box);
       monsters.set(a.id, { feet, box });
     }
     const fighters: Fighter[] = [];
+    const fixed: Box[] = [];
+    const downed = new Set<number>();
     const struck = new Map<number, { feet: [number, number]; box: Box }>();
     for (const a of world.actors) {
       if (a.kind !== ADVENTURER) continue;
@@ -1609,49 +1680,126 @@ export class LiveLanding {
       this.aimOf(a, world, m);
       const fighting =
         m.target !== null && (a.windup > 0 || a.recover > 0 || this.strikes.has(a.id));
-      const up = a.hp > 0 && !a.down && !onLine(a.winch, world.tick);
+      const winched = onLine(a.winch, world.tick);
+      const up = a.hp > 0 && !a.down && !winched;
       const busy = m.row === "work" || m.row === "kneel" || m.row === "take";
       const sim = this.placeOf(a, 0, false);
       const ground = sim[2] <= 0.01 && !this.inHull(sim[0], sim[1]);
-      if (!up || busy || !ground || (a.moveTicksLeft > 0 && !fighting)) {
+      const lying = !up && !winched;
+      // Someone who falls on the ground lies where they fell, as a lying box laid out with the
+      // rest, so the body doesn't slide back over the ground, and is eased off a monster's body
+      // or another citizen it falls on.
+      if (lying && ground) {
         m.stood = null;
-        // Someone who falls where they stood off lies there: the step-in holds, so the body
-        // doesn't slide back over the ground.
-        if ((a.hp <= 0 || a.down) && !onLine(a.winch, world.tick)) {
+        downed.add(a.id);
+        const [x, y] = feetOf(a, false);
+        fighters.push({ id: a.id, x, y, held: toPx(v, m.reachFrom), from: null, box: LYING });
+        continue;
+      }
+      if (!up || busy || !ground) {
+        m.stood = null;
+        // Off the ground the step-in holds.
+        if (lying) {
           m.reach = m.reachFrom;
           placed.add(a.id);
         }
+        // Workers, helpers and takers are kept clear of where they are drawn.
+        if (ground && !winched) {
+          const [x, y] = feetOf(a);
+          fixed.push(figureAt(x, y));
+        }
         continue;
       }
+      // One walking out of a fight steps round bodies and other citizens, and holds no spot.
+      const walking = a.moveTicksLeft > 0 && !fighting;
       const target = fighting && m.target !== null ? monsters.get(m.target) : undefined;
       if (target) struck.set(a.id, target);
+      // Between blows it still keeps within reach of what it fights.
+      const aim = !walking && m.target !== null ? monsters.get(m.target) : undefined;
       const [x, y] = feetOf(a, false);
-      fighters.push({ id: a.id, x, y, held: toPx(v, m.reachFrom), from: target?.feet ?? null });
+      fighters.push({
+        id: a.id,
+        x,
+        y,
+        held: toPx(v, m.reachFrom),
+        from: aim?.feet ?? null,
+        target: aim?.box ?? null,
+        walking,
+      });
     }
-    const offs = standOff(fighters, bodies);
+    const offs = standOff(fighters, swept, fixed);
+    const rooms = bodies.map(roomOf);
+    const ends = new Map<number, Box>();
+    const lyingAt: Box[] = [];
+    const strikers = new Set<number>();
     for (const f of fighters) {
       const m = this.mem.get(f.id) as Memory;
       const [dx, dy] = offs.get(f.id) ?? [0, 0];
       m.stood = dx === 0 && dy === 0 ? null : [dx, dy];
       // This tick's move on screen from where the last one ended, eased to STAND_STEP.
       const [fx, fy] = toPx(v, m.reachFrom);
-      const far = Math.hypot(dx - fx, dy - fy);
-      const k = far > STAND_STEP ? STAND_STEP / far : 1;
-      const [ox, oy] = [fx + (dx - fx) * k, fy + (dy - fy) * k];
+      const [ox, oy] = easeTo(f, [fx, fy], [dx, dy], rooms);
+      const step = Math.hypot(ox - fx, oy - fy);
       m.reach = toTiles(v, ox, oy);
       placed.add(f.id);
+      const [ex, ey] = [f.x + ox, f.y + oy];
+      if (downed.has(f.id)) {
+        lyingAt.push([ex + LYING[0], ey + LYING[1], ex + LYING[2], ey + LYING[3]]);
+        continue;
+      }
+      ends.set(f.id, figureAt(ex, ey));
+      // Moving to a spot outside a blow, it walks there, facing the way it goes.
+      if (m.row === "stand" && m.chosen && step > WALK_OVER) {
+        const n = STAND_STRIDE;
+        const tick = world.tick;
+        const right = (Math.floor(tick / n) + f.id) % 2 === 1;
+        const { pose, row } = citizenPose({ ...m.chosen, step: { k: tick % n, n, right } });
+        m.pose = pose;
+        m.row = row;
+        const [gx, gy] = toTiles(v, ox - fx, oy - fy);
+        m.facing = facingOf(gx, gy, m.facing);
+      }
       const target = struck.get(f.id);
       if (!target) continue;
       // A striker faces what it strikes from where it ends the tick.
-      const [ex, ey] = [f.x + ox, f.y + oy];
       const [gx, gy] = toTiles(v, target.feet[0] - ex, target.feet[1] - ey);
       m.facing = facingOf(gx, gy, m.facing);
-      const fig: Box = [ex + FIGURE[0], ey + FIGURE[1], ex + FIGURE[2], ey + FIGURE[3]];
+      const fig = figureAt(ex, ey);
       this.blowBoxes.push(fig, target.box);
       this.stats.fights++;
       if (covered(fig, bodies) > 0.5) this.stats.hidden++;
-      if (covered([f.x + FIGURE[0], f.y + FIGURE[1], f.x + FIGURE[2], f.y], bodies) > 0.5)
-        this.stats.hiddenUnmoved++;
+      if (covered(figureAt(f.x, f.y), bodies) > 0.5) this.stats.hiddenUnmoved++;
+      strikers.add(f.id);
+    }
+    // A citizen shares a spot when over a third of it as drawn, at its widest, lies under one
+    // other citizen as drawn.
+    const drawn = (b: Box): Box => drawnAt((b[0] + b[2]) / 2, b[3]);
+    const all = [...ends].map(([id, b]) => [id, drawn(b)] as const);
+    const others = [...fixed.map(drawn), ...lyingAt];
+    const sharing = (id: number): boolean => {
+      const fig = drawn(ends.get(id) as Box);
+      const third = ((fig[2] - fig[0]) * (fig[3] - fig[1])) / 3;
+      const over = (o: Box): boolean => overlap(fig, o) > third;
+      return others.some(over) || all.some(([other, o]) => other !== id && over(o));
+    };
+    for (const id of ends.keys()) {
+      this.stats.standing++;
+      if (!sharing(id)) continue;
+      this.stats.crowded++;
+      if (strikers.has(id)) this.stats.shared++;
+    }
+    // A monster winding up or biting a citizen who stands off faces where that citizen is drawn,
+    // so the bite goes at it and not at the ground where the sim has it.
+    for (const a of world.actors) {
+      if (a.kind === ADVENTURER || a.hp <= 0) continue;
+      if (a.windup <= 0 && !this.strikes.has(a.id)) continue;
+      const m = this.mem.get(a.id);
+      const me = monsters.get(a.id);
+      if (!m || !me || m.target === null) continue;
+      const end = ends.get(m.target);
+      if (!end || !this.mem.get(m.target)?.stood) continue;
+      const [gx, gy] = toTiles(v, (end[0] + end[2]) / 2 - me.feet[0], end[3] - me.feet[1]);
+      m.facing = facingOf(gx, gy, m.facing);
     }
     return placed;
   }
@@ -3563,6 +3711,52 @@ function monsterBox(family: Family, pose: string, facing: MFacing, build: number
   const box: Box = [x0 + ix, y0 + iy, x1 - ix, y1];
   boxes.set(key, box);
   return box;
+}
+
+/**
+ * One tick's move of a stand-off on screen, from `from` toward `to` (px from the citizen's feet),
+ * at most STAND_STEP px: straight, or where that would take its figure into a body's room and
+ * going along one axis first would take it less far in, along that axis first, so it goes round
+ * a corner of a body rather than across it.
+ */
+function easeTo(
+  f: Fighter,
+  from: readonly [number, number],
+  to: readonly [number, number],
+  rooms: readonly Box[],
+): [number, number] {
+  const box = f.box ?? FIGURE;
+  const over = (p: [number, number]): number => {
+    const [x, y] = [f.x + p[0], f.y + p[1]];
+    const b: Box = [x + box[0], y + box[1], x + box[2], y + box[3]];
+    let s = 0;
+    for (const r of rooms) s += overlap(b, r);
+    return s;
+  };
+  const [gx, gy] = [to[0] - from[0], to[1] - from[1]];
+  const far = Math.hypot(gx, gy);
+  if (far <= STAND_STEP) return [to[0], to[1]];
+  const k = STAND_STEP / far;
+  const straight: [number, number] = [from[0] + gx * k, from[1] + gy * k];
+  const onStraight = over(straight);
+  if (onStraight === 0) return straight;
+  // Along x first, then y with what is left of the step; and the other way about.
+  const sx = Math.sign(gx) * Math.min(Math.abs(gx), STAND_STEP);
+  const xFirst: [number, number] = [
+    from[0] + sx,
+    from[1] + Math.sign(gy) * Math.min(Math.abs(gy), STAND_STEP - Math.abs(sx)),
+  ];
+  const sy = Math.sign(gy) * Math.min(Math.abs(gy), STAND_STEP);
+  const yFirst: [number, number] = [
+    from[0] + Math.sign(gx) * Math.min(Math.abs(gx), STAND_STEP - Math.abs(sy)),
+    from[1] + sy,
+  ];
+  // The one that leaves its figure least in a body's room, straight on a tie.
+  const onY = over(yFirst);
+  const onX = over(xFirst);
+  if (onY < onStraight && onY <= onX) return yFirst;
+  if (onX < onStraight) return xFirst;
+  return straight;
 }
 
 /** A move on the ground in tiles as px on screen, and back. */

@@ -611,11 +611,22 @@ of value, and a thing changes plane when it wakes.
   monster is drawn first, wherever their feet are.
 - A citizen standing or fighting on the ground stands clear of the bodies of
   the monsters round it, so its weapon reaches into what it strikes and both
-  figures read. It is drawn up to 64 px off its place, outward from what it
-  strikes, and citizens round one monster or one heap each take a spot of
-  their own. A spot holds while it stays clear, and a move to a new one is at
-  most 10 px a tick. Name plates and blow numbers keep off each blow's
-  striker and target (`landing/standoff.ts`).
+  figures read. It is drawn up to 160 px off its place, out to the rim of a
+  heap if it must, and within 12 px of what it strikes. Where nothing clear
+  is in reach, as in a heap of mites, it wades in among the bodies behind
+  it, with at most a quarter of its figure over nearer ones. No citizen's
+  feet rest on a monster's back: one behind a body stands 10 px or more up
+  from its back as drawn. Citizens round one monster or one heap each take a spot of their
+  own, two thirds of a drawn figure (27 px) apart or one clear behind the
+  other, and keep off workers, takers and the downed. One who falls lies
+  where it fell, unless that is on a monster's body or another citizen,
+  and then it is eased off to the nearest clear ground. A citizen walking
+  past a heap steps round it and goes back to its path once that is clear. A spot holds
+  while it stays clear and in reach, and a move to a new one is at most
+  10 px a tick, drawn as walking, not sliding. A monster biting a citizen
+  that stands off turns toward where that citizen is drawn. Name plates and
+  blow numbers keep off each blow's striker and target
+  (`landing/standoff.ts`).
 - A swarm is one drawing. Where a citizen stands among it, all of it is
   drawn behind that citizen.
 - A figure may cover up to a third of its neighbour. No citizen's head is
