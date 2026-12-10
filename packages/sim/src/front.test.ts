@@ -156,8 +156,14 @@ const g = (G: number, march: number, t: number): number =>
 describe("the front", () => {
   // Twenty landings of each size in the long run, one in the gate.
   const seeds = LONG ? 20 : 1;
+  // A landing takes about 0.5 s here, alone in the dev container: 150 to 180 ms to generate,
+  // some 40 ms for the front's three marches, and the rest checking every tile. Twenty of
+  // them took 8 to 11 s a size, and up to 31 s on CI's runner beside the long run's other
+  // files. The limit only catches a hang.
   for (const [city, size] of SIZES)
-    it(`gathers and marches by section 1's rule on ${seeds} landings, city ${city} ${size}`, () => {
+    it(`gathers and marches by section 1's rule on ${seeds} landings, city ${city} ${size}`, {
+      timeout: LONG ? 120_000 : 30_000,
+    }, () => {
       for (let seed = 1; seed <= seeds; seed++) {
         const landing = landingFor(city, size, seed);
         const { W, H, N, ground, gather, fromYard, strip, open } = groundOf(landing);

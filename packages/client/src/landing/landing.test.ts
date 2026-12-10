@@ -42,6 +42,7 @@ import {
   pathTiles,
   planGround,
   type Ring,
+  segmentHits,
   smooth,
   TERRAIN_DRAWN,
   trails,
@@ -483,17 +484,44 @@ describe("the landing set", () => {
   });
 
   it("keeps every path off woods, water and ridges, on every landing", () => {
+    // Every point of each drawn line, and the line between them every twentieth of a tile, so a
+    // step that clips a wood's corner between two points is caught too.
+    const masses = new Set(["tree", "dark_tree", "water", "rock"]);
     for (const { input, landing } of LANDINGS) {
       const grid = gridOf(landing);
       for (const t of trails(landing, grid))
-        for (const [x, y] of t) {
-          const terrain = grid.at[Math.floor(y) * grid.w + Math.floor(x)] as string;
-          expect(
-            ["tree", "dark_tree", "water", "rock"],
-            `${input.biome} ${input.size} at ${x},${y}`,
-          ).not.toContain(terrain);
+        for (let k = 0; k < t.length; k++) {
+          const [bx, by] = t[k] as [number, number];
+          const [ax, ay] = (t[k - 1] ?? t[k]) as [number, number];
+          const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) * 20));
+          for (let q = 0; q <= n; q++) {
+            const x = ax + ((bx - ax) * q) / n;
+            const y = ay + ((by - ay) * q) / n;
+            const terrain = grid.at[Math.floor(y) * grid.w + Math.floor(x)] as string;
+            if (masses.has(terrain))
+              expect.fail(
+                `${input.biome} ${input.size} seed ${input.seed}: ${terrain} at ${x},${y}`,
+              );
+          }
         }
     }
+  });
+
+  it("finds every tile a segment passes through, corners included", () => {
+    const hits = (a: [number, number], b: [number, number], tile: [number, number]) =>
+      segmentHits(a, b, (gx, gy) => gx === tile[0] && gy === tile[1]);
+    // A diagonal from (0.5, 0.5) to (2.5, 1.4) runs through (1, 0), (1, 1) and (2, 1), not (0, 1).
+    expect(hits([0.5, 0.5], [2.5, 1.4], [1, 0])).toBe(true);
+    expect(hits([0.5, 0.5], [2.5, 1.4], [1, 1])).toBe(true);
+    expect(hits([0.5, 0.5], [2.5, 1.4], [0, 1])).toBe(false);
+    expect(hits([0.5, 0.5], [2.5, 1.4], [2, 0])).toBe(false);
+    // Through a corner exactly, both tiles beside it count.
+    expect(hits([0.5, 0.5], [1.5, 1.5], [1, 0])).toBe(true);
+    expect(hits([0.5, 0.5], [1.5, 1.5], [0, 1])).toBe(true);
+    // Backwards and straight along a row.
+    expect(hits([3.5, 2.5], [0.2, 2.5], [1, 2])).toBe(true);
+    expect(hits([3.5, 2.5], [0.2, 2.5], [1, 3])).toBe(false);
+    expect(hits([1.5, 1.5], [1.6, 1.7], [1, 1])).toBe(true);
   });
 
   it("builds both cities' parts with the ramp on any side, and none while it is up", () => {

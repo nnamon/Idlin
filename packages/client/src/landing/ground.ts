@@ -779,6 +779,8 @@ export function trails(landing: Landing, grid: Grid): [number, number][][] {
     const r = TRAIL_WIDE / 2;
     return !mass(x, y) && !mass(x + r, y) && !mass(x - r, y) && !mass(x, y + r) && !mass(x, y - r);
   };
+  const crosses = (a: readonly [number, number], b: readonly [number, number]): boolean =>
+    segmentHits(a, b, (gx, gy) => mass(gx, gy));
   // At most five paths leave the yard (art.md, section 8). A path leaving it is a strand of worn
   // tiles in the band from the strip out to YARD_FORK tiles past it. The five strands that lead
   // to the most worn ground keep their way in; the others are dropped from the band, and what
@@ -864,6 +866,8 @@ export function trails(landing: Landing, grid: Grid): [number, number][][] {
           const y = Math.floor(n / w) + (Math.floor(t / w) - Math.floor(n / w)) * f + 0.5;
           if (!clear(x, y) || (far[Math.floor(y) * w + Math.floor(x)] as number) < past) ok = false;
         }
+        const from: [number, number] = [(n % w) + 0.5, Math.floor(n / w) + 0.5];
+        if (ok && crosses(from, [(t % w) + 0.5, Math.floor(t / w) + 0.5])) ok = false;
         if (ok) {
           d = e;
           best = t;
@@ -877,7 +881,7 @@ export function trails(landing: Landing, grid: Grid): [number, number][][] {
     const pts: [number, number][] = run.map((i) => [(i % w) + 0.5, Math.floor(i / w) + 0.5]);
     if (pts.length < 2) continue;
     // The corners that matter: a staircase becomes the slope it climbs.
-    const kept = simplify(pts, 0.9, mass);
+    const kept = simplify(pts, 0.9, crosses);
     // Even steps along it, each pushed off the line by a meander of two waves along its length
     // (their phases by where the run starts), held at the two ends so runs still meet at their
     // forks.
@@ -908,7 +912,22 @@ export function trails(landing: Landing, grid: Grid): [number, number][][] {
       }
       return [x, y];
     });
-    out.push(roundOpen(roundOpen(roundOpen(moved))));
+    // Each point keeps off the masses, but the step between two wandered points can still clip
+    // a mass's corner. Such a step goes back to the unwandered line, whose steps lie on the
+    // simplified run and keep off; putting a point back can make its other step clip, so repeat.
+    for (let again = true; again; ) {
+      again = false;
+      for (let k = 1; k < n; k++) {
+        if (!crosses(moved[k - 1] as [number, number], moved[k] as [number, number])) continue;
+        for (const j of [k - 1, k])
+          if (moved[j] !== even[j]) {
+            moved[j] = even[j] as [number, number];
+            again = true;
+          }
+      }
+    }
+    // Rounding cuts each corner with a chord; a corner whose chord would cut a mass is kept.
+    out.push(roundOpen(roundOpen(roundOpen(moved, crosses), crosses), crosses));
   }
   return out;
 }
@@ -1074,7 +1093,7 @@ export function floors(landing: Landing): [number, number, number][] {
 function simplify(
   pts: readonly [number, number][],
   eps: number,
-  blocked: (x: number, y: number) => boolean = () => false,
+  blocked: (a: readonly [number, number], b: readonly [number, number]) => boolean,
 ): [number, number][] {
   if (pts.length <= 2) return [...pts];
   const a = pts[0] as [number, number];
@@ -1095,10 +1114,10 @@ function simplify(
       worst = i;
     }
   }
-  let crosses = false;
-  for (let q = 0.25; q < len && !crosses; q += 0.25)
-    crosses = blocked(a[0] + (dx * q) / len, a[1] + (dy * q) / len);
-  if (worst < 0 || (far <= eps && !crosses)) return [a, b];
+  const crosses = blocked(a, b);
+  if (!crosses && (worst < 0 || far <= eps)) return [a, b];
+  // A straight run that crosses with every point on its line is split in the middle.
+  if (worst < 0) worst = pts.length >> 1;
   const left = simplify(pts.slice(0, worst + 1), eps, blocked);
   const right = simplify(pts.slice(worst), eps, blocked);
   return [...left.slice(0, -1), ...right];
@@ -1117,18 +1136,69 @@ function resample(pts: readonly [number, number][], step: number): [number, numb
   return out;
 }
 
-/** One round of corner cutting on an open line, keeping its two ends. */
-function roundOpen(pts: readonly [number, number][]): [number, number][] {
+/**
+ * One round of corner cutting on an open line, keeping its two ends. A corner whose cut would
+ * cross what `blocked` forbids is kept, so a line whose steps keep off stays off.
+ */
+function roundOpen(
+  pts: readonly [number, number][],
+  blocked: (a: readonly [number, number], b: readonly [number, number]) => boolean,
+): [number, number][] {
   if (pts.length < 3) return [...pts];
   const out: [number, number][] = [pts[0] as [number, number]];
   for (let i = 0; i < pts.length - 1; i++) {
     const p = pts[i] as [number, number];
     const q = pts[i + 1] as [number, number];
-    out.push([p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25]);
+    const near: [number, number] = [p[0] * 0.75 + q[0] * 0.25, p[1] * 0.75 + q[1] * 0.25];
+    if (i > 0 && blocked(out[out.length - 1] as [number, number], near)) out.push(p);
+    out.push(near);
     out.push([p[0] * 0.25 + q[0] * 0.75, p[1] * 0.25 + q[1] * 0.75]);
   }
   out.push(pts[pts.length - 1] as [number, number]);
   return out;
+}
+
+/**
+ * Whether the straight segment from a to b passes through a tile `hit` says yes to: every tile
+ * it enters, walked along the grid, and both side tiles where it passes through a corner.
+ */
+export function segmentHits(
+  a: readonly [number, number],
+  b: readonly [number, number],
+  hit: (gx: number, gy: number) => boolean,
+): boolean {
+  let gx = Math.floor(a[0]);
+  let gy = Math.floor(a[1]);
+  const ex = Math.floor(b[0]);
+  const ey = Math.floor(b[1]);
+  if (hit(gx, gy)) return true;
+  const dx = b[0] - a[0];
+  const dy = b[1] - a[1];
+  const sx = Math.sign(dx);
+  const sy = Math.sign(dy);
+  const stepX = Math.abs(dx) > 1e-12 ? 1 / Math.abs(dx) : Number.POSITIVE_INFINITY;
+  const stepY = Math.abs(dy) > 1e-12 ? 1 / Math.abs(dy) : Number.POSITIVE_INFINITY;
+  let tx = sx > 0 ? (gx + 1 - a[0]) * stepX : sx < 0 ? (a[0] - gx) * stepX : stepX;
+  let ty = sy > 0 ? (gy + 1 - a[1]) * stepY : sy < 0 ? (a[1] - gy) * stepY : stepY;
+  for (let guard = Math.abs(ex - gx) + Math.abs(ey - gy) + 2; guard > 0; guard--) {
+    if (gx === ex && gy === ey) return false;
+    if (Math.abs(tx - ty) < 1e-9) {
+      // Through a corner, or near enough that rounding could put a point on either side.
+      if (hit(gx + sx, gy) || hit(gx, gy + sy)) return true;
+      gx += sx;
+      gy += sy;
+      tx += stepX;
+      ty += stepY;
+    } else if (tx < ty) {
+      gx += sx;
+      tx += stepX;
+    } else {
+      gy += sy;
+      ty += stepY;
+    }
+    if (hit(gx, gy)) return true;
+  }
+  return hit(ex, ey);
 }
 
 /** The longest stretch of a line that stays within `eps` tiles of straight, in tiles. */

@@ -476,7 +476,11 @@ beforeAll(() => {
       oldFigures,
     });
   }
-}, 120_000);
+  // In the long run this takes 42 to 51 s alone in the dev container: about 3 s stepping the
+  // world, 23 s writing and reading the 1,923 viewer messages it takes (160 kB each on the
+  // landing, with some 450 actors), and the rest drawing. On CI's runner, with the long run's
+  // other files beside it, the whole file took 194 s. The limit only catches a hang.
+}, 300_000);
 
 const at = (tick: (typeof AT)[number]): Seen => seen.get(tick) as Seen;
 

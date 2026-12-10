@@ -616,12 +616,11 @@ describe("world server", () => {
       `heap after each minute: ${samples.map((s) => `${(s.heap / 1e6).toFixed(1)} (${s.ground})`).join(", ")} MB`,
     ).toBeLessThan(4_000_000);
     watcher.close();
-    // The 24 minutes take about 60 s in the dev container: half stepping the
-    // world and building each tick's message, half the viewer reading them.
-    // The long run's other files share CI's runner and make everything there
-    // up to 2.5 times slower, about 150 s for this. The limit only catches a
-    // hang, so it is twice that; the heap limit above is the check.
-  }, 300_000);
+    // The 24 minutes took 176 to 194 s in the dev container on the larger
+    // landings (#859), and 205 to 361 s on CI's runner with the long run's
+    // other files beside it. The limit only catches a hang; the heap limit
+    // above is the check.
+  }, 600_000);
 });
 
 describe("viewerOrigins", () => {

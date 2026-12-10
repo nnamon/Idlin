@@ -1643,20 +1643,23 @@ describe("generateLanding: determinism", () => {
 
 describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
   // Wall time depends on what else the machine is doing. Beside the other
-  // test files, CI's runner has given the 1s mean anywhere from 24 to 60 ms
-  // with the generator unchanged, every size moving together. So the gate and
+  // test files, CI's runner has given the 1s mean 118 and 122 ms on two
+  // runs, against 85 to 91 ms alone, with the generator unchanged, every size
+  // moving together. So the gate and
   // the long run only print the times, and the capture workflow checks them in
   // a step of its own, with nothing else running (IDLIN_TIMED=1).
   const TIMED = process.env.IDLIN_TIMED === "1";
   it("takes a bounded time whatever the seed", { timeout: TIMED ? 300_000 : SWEEP_TIMEOUT }, () => {
-    // About twice the means in the dev container: 25, 31, 46, 43, 56 and 103 ms.
+    // About 1.7 times the means the capture workflow's timed step gave on the
+    // landings of #859: 85, 95, 157, 91, 144 and 166 ms. A landing is made once
+    // and cached (deck.ts), so this is one tick's delay once a landing.
     const budget: Record<Key, number> = {
-      "1s": 50,
-      "1m": 65,
-      "1l": 90,
-      "2s": 90,
-      "2m": 120,
-      "2l": 200,
+      "1s": 150,
+      "1m": 160,
+      "1l": 260,
+      "2s": 160,
+      "2m": 240,
+      "2l": 280,
     };
     const count = TIMED ? 100 : LONG ? 10 : 2;
     const warmup = TIMED || LONG ? 5 : 1;
@@ -1675,7 +1678,8 @@ describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
         `landing ${key}: mean ${mean.toFixed(1)} ms, median ${middle.toFixed(1)} ms, worst ${worst.toFixed(1)} ms`,
       );
       if (!TIMED) continue;
-      expect(mean, `${key} mean ms`).toBeLessThan(budget[key]);
+      // Soft, so that every size is timed and printed when one is over.
+      expect.soft(mean, `${key} mean ms`).toBeLessThan(budget[key]);
       // No seed is far slower than the rest. A pause for garbage collection or
       // for another process falls on one run of a seed and not the next, so the
       // five slowest are timed again, and each is judged by its fastest of three.
@@ -1690,9 +1694,9 @@ describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
           generateLanding(input(key, 1000 + n));
           fastest = Math.min(fastest, performance.now() - before);
         }
-        expect(fastest, `${key} seed ${1000 + n}, median ${middle.toFixed(1)}`).toBeLessThan(
-          middle * 5 + 30,
-        );
+        expect
+          .soft(fastest, `${key} seed ${1000 + n}, median ${middle.toFixed(1)}`)
+          .toBeLessThan(middle * 5 + 30);
       }
     }
   });
