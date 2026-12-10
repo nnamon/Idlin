@@ -4,6 +4,67 @@ Newest first, one section per release. Versions are `0.MINOR.PATCH` until the
 slice ([#361](https://github.com/nnamon/Idlin/issues/361)) is done, which will
 be 1.0.0. [process/release.md](process/release.md) says when a release is cut.
 
+## 0.3.0 (2026-12-10)
+
+The landing has a new look: a day palette, the walking city, the citizens
+redrawn in the gear they wear, and the monsters redrawn as four animals. The
+city's hull is twice as long in the sim, and worn gear now counts in fights.
+
+### Simulation
+
+- The first city's hull grows from 13 by 6 to 26 by 8, the second's from 15
+  by 6 to 30 by 8 (#840, decision 0072). Nothing walks on or is laid on the
+  ground the drawn city covers, the ramp comes down east, south or west, and
+  landings keep 25 tiles beyond the yard on every side.
+- A citizen's weapon, coat and charm count in every hit: damage, crit,
+  armour and resists (#818).
+- Fights are quicker: monster blows are cut to two fifths and melee blows
+  are faster (#794, decision 0065).
+- Deckhand strikes the monster that stands on its way home instead of
+  stopping at it (#860). Packs are no longer laid where the way home crosses
+  the black's band at the sighting.
+- A full deck goes down the ramp three lanes at a time instead of single file
+  (#867).
+- Raid crates are taken only from the hold door, and never past a citizen
+  standing in it (#803).
+- Snapshot version 28. Saves from versions 22 to 27 are refused because the
+  city changed size. Snapshot text is now byte-stable through a restore
+  (#857).
+
+### Live viewer
+
+- The landing is painted in the day palette picked on #834: meadow colours,
+  a warm key light with cast shadows, the black as a violet haze, and the
+  horde as a band that walks in from the edge and never backs out (#839,
+  decision 0071).
+- The walking city replaces the parked hull: a plated hull with the near side
+  cut away into rooms, houses, the lantern tower, the engine house with three
+  stacks, the crane, and six or eight legs that plant with cracks and dust
+  (#841). Citizens always draw in front of the city.
+- Citizens are the stocky fighter picked on #848, dressed from what the sim
+  says they wear: head from Arms, body from the coat, weapon from family and
+  base, rarity on the weapon, a haul sack on the back, and each family's carry
+  and blow in eight facings (#853).
+- Monsters are four animals: the spider swarm, the hound, the horned brute
+  and the elite hound (#854).
+- Name plates stay near their figures and glide instead of jumping (#844).
+- At most five paths leave the yard, ridges carry rocks at their high points,
+  and the cairn is a stack of slabs (#828).
+
+### Tooling
+
+- `--kit mixed` starts crowd-15 dressed at hour 1, 10 and 100 (#852).
+- The art bible (`docs/art.md`) is rewritten for the new look.
+
+### Still missing
+
+- Name tags overlap aboard and in fights (#874), and a citizen behind a big
+  monster can't be seen (#876).
+- The sim still puts citizens on all eight deck rows; the viewer squeezes them
+  onto the open front of the deck until #842.
+- Transit and lift-off are still drawn by the older renderer.
+- The shield; the siege still ends at a stand-in break (#608).
+
 ## 0.2.0 (2026-12-09)
 
 The live landing is now drawn in direction C. Citizens keep a stash, and get

@@ -6,7 +6,7 @@ landing to landing. Every chatter is a citizen of it, named by their chat
 username, and each citizen runs a small script in a sandboxed VM. Chat steers
 a citizen by changing the numbers its script reads.
 
-The current version is 0.2.0 ([CHANGELOG.md](CHANGELOG.md)). The work now is
+The current version is 0.3.0 ([CHANGELOG.md](CHANGELOG.md)). The work now is
 the slice ([#361](https://github.com/nnamon/Idlin/issues/361),
 [docs/slice.md](docs/slice.md)): one 13-minute cycle of the city, finished to
 the standard of a released game, before anything wider is built.
@@ -14,7 +14,7 @@ the standard of a released game, before anything wider is built.
 ## What runs today
 
 These are taken from the running game on seed 1 with 15 scripted chatters, by
-`tools/capture`, and were last refreshed from `main` on 9 December 2026. The
+`tools/capture`, and were last refreshed from `main` on 10 December 2026. The
 storyboard has one frame from each beat of the first cycle and the next
 landing:
 
@@ -47,15 +47,18 @@ Citizens put what they bring home in a stash of 12, three resist kits and a
 rack of uniques, and chat can look after it with `!stash`, `!wear`, `!lock`,
 `!unlock` and `!scrap`.
 
-The landing, from the reveal through the march, is drawn in the look the art
-director picked on [#747](https://github.com/nnamon/Idlin/issues/747)
-(direction C, [decision 0063](docs/decisions/0063-painted-oblique-cutaway.md)):
-one cabinet projection, citizens and monsters as painted figures in eight
-facings, on a WebGL 2 renderer. Transit and lift-off still use the older
-painted-map renderer (the transit frame above), and the landing's rough edges
-are listed on [#828](https://github.com/nnamon/Idlin/issues/828). The sheets
-behind the figures are in the viewer too (`?citizen=<page>` for citizens,
-`?landing=monsters` and the pages after it for monsters).
+The landing, from the reveal through the march, is drawn in one cabinet
+projection on a WebGL 2 renderer
+([decision 0063](docs/decisions/0063-painted-oblique-cutaway.md)), in the day
+palette picked on [#834](https://github.com/nnamon/Idlin/issues/834)
+([decision 0070](docs/decisions/0070-lit-day-palette-and-larger-city.md)).
+The city is the walking city with its near side cut away into rooms, citizens
+are stocky fighters dressed in the gear the sim says they wear, and monsters
+are four animals. [docs/art.md](docs/art.md) is the art bible. Transit and
+lift-off still use the older painted-map renderer (the transit frame above).
+Name tags still overlap in crowds (#874). The sheets behind the figures are
+in the viewer too (`?citizen=<page>` for citizens, `?landing=monsters` and the
+pages after it for monsters).
 
 ## Running it
 
