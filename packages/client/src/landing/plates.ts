@@ -63,6 +63,8 @@
 // with no clear spot anywhere is left out, and once dropped it stays out for
 // HOLD ticks so it doesn't blink. Pure, so the tests can check it.
 
+import { CAP_W, GAUGE_H, GAUGE_W, ICONS } from "./tag-state.ts";
+
 /**
  * A plate's height as laid out: 20 px lettering on a 28 px plate (art.md, section 11). A called
  * plate is drawn 32 px tall, 2 px proud of this box at the top and bottom (`CALLED_PROUD`).
@@ -140,6 +142,11 @@ export interface Named {
   readonly ey?: number;
   /** Called (art.md, section 11): laid before the rest, so its plate is the last to find no room. */
   readonly first?: boolean;
+  /**
+   * Down, being aided, at risk or on the lift-off line (#938): laid next after the called, and
+   * tried again the next layout when it finds no room, so its cap is the next to be shown.
+   */
+  readonly urgent?: true;
   /** Aboard on a landing, and named in the deck's column (`Deck`) rather than beside its figure. */
   readonly deck?: true;
 }
@@ -588,6 +595,50 @@ function follow(
   return { ...g, dx: x - n.x, dy: y - n.y, leader, col: { ...c, ax, ay } };
 }
 
+/**
+ * A plate of last tick at width `w`, which a cap coming or going or a call has changed: it keeps
+ * its near end, the end its tab is at, where it was, and grows or shrinks at the far end
+ * (#938). So a held plate keeps its spot rather than being laid afresh.
+ */
+export function resize(p: Plate, w: number, deck: { readonly side: 1 | -1 } | null): Plate {
+  const d = w - p.w;
+  const left = tabOnLeft(p, deck);
+  const sx = left ? 0 : -d;
+  const spot = <S extends Spot>(s: S): S => ({
+    ...s,
+    w,
+    dx: s.dx + sx,
+    ...(s.col ? { col: { ...s.col, cx: s.col.cx + sx } } : {}),
+  });
+  const s = p.span;
+  return {
+    ...spot(p),
+    goal: spot(p.goal),
+    ...(p.draw ? { draw: [p.draw[0] + sx, p.draw[1], p.draw[2] + sx, p.draw[3]] as const } : {}),
+    ...(p.lifted ? { lifted: [p.lifted[0] + sx, p.lifted[1], p.lifted[2]] as const } : {}),
+    ...(p.end ? { end: [p.end[0] + sx, p.end[1]] as const } : {}),
+    ...(s
+      ? { span: (left ? [s[0], s[1], s[2] + d, s[3]] : [s[0] - d, s[1], s[2], s[3]]) as Box }
+      : {}),
+  };
+}
+
+/** Last tick's plates, each named one whose width has changed brought to its new width (`resize`). */
+function resized(
+  held: ReadonlyMap<number, Plate>,
+  named: readonly Named[],
+  deck: Deck | null,
+): ReadonlyMap<number, Plate> {
+  let out: Map<number, Plate> | null = null;
+  for (const n of named) {
+    const p = held.get(n.id);
+    if (!p || p.w === n.w) continue;
+    out ??= new Map(held);
+    out.set(n.id, resize(p, n.w, deck));
+  }
+  return out ?? held;
+}
+
 /** The boxes a plate's box passes through gliding from one offset to another, PATH_STEP px apart. */
 function path(n: Named, from: readonly [number, number], dx: number, dy: number): Box[] {
   const far = Math.hypot(dx - from[0], dy - from[1]);
@@ -611,10 +662,11 @@ function path(n: Named, from: readonly [number, number], dx: number, dy: number)
 export function layPlates(
   named: readonly Named[],
   heads: readonly Box[],
-  held: ReadonlyMap<number, Plate>,
+  lastTick: ReadonlyMap<number, Plate>,
   deck: Deck | null = null,
   walls: readonly Box[] = [],
 ): Plate[] {
+  const held = resized(lastTick, named, deck);
   const now = new Map(named.map((n) => [n.id, n]));
   // What is laid this tick: the box each plate sweeps over the tick, the path and goal of each
   // glide, and every leader.
@@ -1327,12 +1379,13 @@ export function layPlates(
   }
 
   // Beside its own figure next, for everyone else: a plate there needs nothing to say whose it
-  // is (#826). Called citizens go first, then those moving from a spot, then new ones.
+  // is (#826). Called citizens go first, then those needing help, then those moving from a spot,
+  // then new ones.
   const waiting = (n: Named): boolean => {
     const p = held.get(n.id);
-    return !n.first && !!p?.hidden && p.since + 1 < HOLD;
+    return !n.first && !n.urgent && !!p?.hidden && p.since + 1 < HOLD;
   };
-  const turn = (n: Named): number => (n.first ? 0 : from.has(n.id) ? 1 : 2);
+  const turn = (n: Named): number => (n.first ? 0 : n.urgent ? 1 : from.has(n.id) ? 2 : 3);
   const left: Named[] = [];
   for (const n of [...order].sort((a, b) => turn(a) - turn(b) || a.id - b.id)) {
     if (done.has(n.id) || waiting(n)) continue;
@@ -1346,7 +1399,14 @@ export function layPlates(
         continue;
       }
     }
-    if (s) set(n, s, {});
+    if (s) {
+      set(n, s, {});
+      continue;
+    }
+    // One needing help takes a spot of the wider set now, before the rest are laid beside
+    // their figures, rather than what is left of it once they have been.
+    const f = n.urgent ? pick(n, farSpots(n.w), (dx, dy) => leaderOf(dx, dy, n.w)) : null;
+    if (f) set(n, f, { far: true });
     else left.push(n);
   }
 
@@ -1535,6 +1595,7 @@ export function layPlates(
   groups.sort(
     (a, b) =>
       Number(b.some((i) => pack[i]?.first)) - Number(a.some((i) => pack[i]?.first)) ||
+      Number(b.some((i) => pack[i]?.urgent)) - Number(a.some((i) => pack[i]?.urgent)) ||
       b.length - a.length ||
       (a[0] as number) - (b[0] as number),
   );
@@ -1866,25 +1927,133 @@ export function monsterCover(plates: readonly Box[], monsters: readonly Box[]): 
 export const PLATE_CUT = 3;
 export const PLATE_EDGE_W = 2;
 
+/** The gap between a called tag's two counts and around them, and between an icon and its number. */
+export const COUNT_GAP = 10;
+export const ICON_GAP = 4;
+
+/** Where the parts of a plate go across it, each as its left edge from the plate's (`plateLayout`). */
+export interface PlateParts {
+  readonly w: number;
+  readonly tab: number;
+  readonly tabW: number;
+  /** The line between the tab and the plate. */
+  readonly rule: number;
+  readonly text: number;
+  /** The line before the gauge, and the gauge's channel. */
+  readonly line: number;
+  readonly gauge: number;
+  /** The line before the cap, and the cap's block, when there is one. */
+  readonly capLine: number | null;
+  readonly cap: number | null;
+  /** A called tag's counts: the flask's icon and number, the sack's icon and number. */
+  readonly counts: {
+    readonly flask: number;
+    readonly flaskNum: number;
+    readonly sack: number;
+    readonly sackNum: number;
+  } | null;
+}
+
 /**
- * Where the parts of a plate go across it, for lettering `textW` px wide: its width, the left of
- * the dye tab and its width, the left of the line between the tab and the plate, and the left of
- * the letters. Contour, tab, line, 6 px, the letters, 8 px, contour: at 20 px a tab 10 px wide;
- * called, at 24 px, a tab 14 px wide inside a keyline as wide as the contour. The width is the
- * same with the tab at either end.
+ * Where the parts of a plate go across it, for lettering `textW` px wide (art.md, section 11):
+ * contour, tab, line, 6 px, the letters, 6 px, line, gauge, contour. At 20 px a tab 10 px wide;
+ * called, at 24 px, a tab 14 px wide inside a keyline as wide as the contour. With `cap`, a line
+ * and the cap's block come after the gauge, at the far end. A called tag with `counts`, the
+ * widths of its two numbers, has the flask and the haul between its letters and the gauge. With
+ * the tab at the right end the parts run the other way, and the width is the same.
  */
 export function plateLayout(
   textW: number,
   called: boolean,
   tabLeft: boolean,
-): { w: number; tab: number; tabW: number; rule: number; text: number } {
+  cap = false,
+  counts: readonly [number, number] | null = null,
+): PlateParts {
   const e = called ? 2 * PLATE_EDGE_W : PLATE_EDGE_W;
   const tabW = called ? 14 : 10;
-  const w = e + tabW + PLATE_EDGE_W + 6 + textW + 8 + e;
-  if (tabLeft) return { w, tab: e, tabW, rule: e + tabW, text: e + tabW + PLATE_EDGE_W + 6 };
-  const text = e + 8;
+  const L = PLATE_EDGE_W;
+  const capW = cap ? L + CAP_W : 0;
+  const countW = counts
+    ? COUNT_GAP +
+      ICONS.flask.w +
+      ICON_GAP +
+      counts[0] +
+      COUNT_GAP +
+      ICONS.sack.w +
+      ICON_GAP +
+      counts[1]
+    : 0;
+  const w = e + tabW + L + 6 + textW + countW + 6 + L + GAUGE_W + capW + e;
+  /** The counts laid from `x` rightwards. */
+  const countsFrom = (x: number): PlateParts["counts"] => {
+    if (!counts) return null;
+    const flask = x;
+    const flaskNum = flask + ICONS.flask.w + ICON_GAP;
+    const sack = flaskNum + counts[0] + COUNT_GAP;
+    return { flask, flaskNum, sack, sackNum: sack + ICONS.sack.w + ICON_GAP };
+  };
+  if (tabLeft) {
+    const text = e + tabW + L + 6;
+    const line = text + textW + countW + 6;
+    const gauge = line + L;
+    return {
+      w,
+      tab: e,
+      tabW,
+      rule: e + tabW,
+      text,
+      line,
+      gauge,
+      capLine: cap ? gauge + GAUGE_W : null,
+      cap: cap ? gauge + GAUGE_W + L : null,
+      counts: countsFrom(text + textW + COUNT_GAP),
+    };
+  }
+  const gauge = e + capW;
+  const line = gauge + GAUGE_W;
+  const at = line + L + 6;
+  const text = at + (counts ? countW : 0);
   const rule = text + textW + 6;
-  return { w, tab: rule + PLATE_EDGE_W, tabW, rule, text };
+  return {
+    w,
+    tab: rule + L,
+    tabW,
+    rule,
+    text,
+    line,
+    gauge,
+    capLine: cap ? e + CAP_W : null,
+    cap: cap ? e : null,
+    // From the gauge's side: the flask, then the haul, then the gap before the letters.
+    counts: countsFrom(at),
+  };
+}
+
+/**
+ * The boxes a gauge's fill covers, `px` filled from the bottom of a channel GAUGE_W wide and
+ * GAUGE_H tall whose top left is at (x, top): one box, or where the channel ends the plate on its
+ * `far` side, its rows within `cut` px of the top or bottom kept off the plate's clipped corner,
+ * a pixel less a row further in. Rows of one width are one box.
+ */
+export function gaugeRects(
+  x: number,
+  top: number,
+  px: number,
+  far: "left" | "right" | null,
+  cut: number,
+): [number, number, number, number][] {
+  const out: [number, number, number, number][] = [];
+  const n = Math.max(0, Math.min(GAUGE_H, Math.round(px)));
+  for (let r = GAUGE_H - n; r < GAUGE_H; ) {
+    const inset = (row: number): number =>
+      far ? Math.max(0, cut - Math.min(row, GAUGE_H - 1 - row)) : 0;
+    const k = inset(r);
+    let end = r + 1;
+    while (end < GAUGE_H && inset(end) === k) end++;
+    out.push([far === "left" ? x + k : x, top + r, GAUGE_W - k, end - r]);
+    r = end;
+  }
+  return out;
 }
 
 /**

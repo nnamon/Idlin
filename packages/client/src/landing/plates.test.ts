@@ -273,3 +273,70 @@ describe("the deck's column (art.md, section 11)", () => {
     }
   });
 });
+
+describe("a tag that needs help (#938)", () => {
+  it("is laid next after the called, so in a crowd it is not the one left out", () => {
+    for (const seed of [1, 2, 3]) {
+      const r = rand(seed);
+      const named: Named[] = Array.from({ length: 40 }, (_, id) => ({
+        id,
+        x: 700 + r() * 520,
+        y: 400 + r() * 260,
+        w: 60 + Math.floor(r() * 90),
+      }));
+      const heads = named.map((n) => figureOf(n.x, n.y));
+      // The crowd's first layout, with one or none of them needing help.
+      const hidden = (marked: number | null): Set<number> => {
+        const list = named.map((n) => (n.id === marked ? { ...n, urgent: true as const } : n));
+        return new Set(
+          layPlates(list, heads, new Map())
+            .filter((p) => p.hidden)
+            .map((p) => p.id),
+        );
+      };
+      const out = hidden(null);
+      expect(out.size, `seed ${seed}`).toBeGreaterThan(0);
+      // Of those left out that would find room with no one else named, marking one alone gets it
+      // a spot nearly every time: 29 of 32 over these seeds, against none without the mark.
+      const room = [...out].filter(
+        (id) => !layPlates([named[id] as Named], heads, new Map())[0]?.hidden,
+      );
+      const still = room.filter((id) => hidden(id).has(id));
+      expect(still.length * 5, `seed ${seed}: ${still} of ${room}`).toBeLessThanOrEqual(
+        room.length,
+      );
+    }
+  });
+
+  it("is tried again the next layout after finding no room, where another waits HOLD layouts", () => {
+    const named: Named[] = [
+      { id: 0, x: 900, y: 500, w: 120 },
+      { id: 1, x: 905, y: 502, w: 120, urgent: true },
+      { id: 2, x: 910, y: 504, w: 120 },
+    ];
+    const heads = named.map((n) => figureOf(n.x, n.y));
+    const left = (p: Named): Plate => ({
+      id: p.id,
+      dx: 0,
+      dy: 0,
+      w: p.w,
+      leader: null,
+      goal: { id: p.id, dx: 0, dy: 0, w: p.w, leader: null },
+      since: 0,
+      gliding: false,
+      hidden: true,
+      fx: p.x,
+      fy: p.y,
+      tx: p.x,
+      ty: p.y,
+    });
+    // Both were shown and then left out last layout.
+    const held = new Map([
+      [1, left(named[1] as Named)],
+      [2, left(named[2] as Named)],
+    ]);
+    const plates = layPlates(named, heads, held);
+    expect(plates.find((p) => p.id === 1)?.hidden).toBeUndefined();
+    expect(plates.find((p) => p.id === 2)?.hidden).toBe(true);
+  });
+});

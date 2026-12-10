@@ -44,6 +44,7 @@ import {
   LEGS_PLANT,
   landed,
   landingFor,
+  liftEta,
   type Message,
   nextLanding,
   nextStart,
@@ -184,6 +185,7 @@ import {
   columnBoxes,
   type Deck,
   figureOf,
+  gaugeRects,
   HOLD,
   headOf,
   layPlates,
@@ -194,6 +196,7 @@ import {
   PLATE_EDGE_W,
   PLATE_H,
   type Plate,
+  type PlateParts,
   placeAt,
   plateLayout,
   ROW,
@@ -239,6 +242,23 @@ import {
   standOff,
 } from "./standoff.ts";
 import {
+  aidsOf,
+  CAP_LOOK,
+  CAP_W,
+  type CapKind,
+  drawIcon,
+  FRESH_TAG,
+  factsOf,
+  GAUGE_W,
+  ICONS,
+  LOUD,
+  RED_BROWN,
+  stepTag,
+  type TagMem,
+  type TagShown,
+  type TagState,
+} from "./tag-state.ts";
+import {
   CLOSE_SECONDS,
   OPEN_SECONDS,
   openAim,
@@ -270,6 +290,15 @@ const DEN_INK = 0.68;
 /** The plate: one neutral colour lighter than any ground or dye value, lettered in the ink. */
 export const PLATE = "#f2ecdc";
 const PLATE_EDGE = INK;
+/** Every tag is at full ink with this many citizens out or fewer (art.md, section 11, Its ink). */
+const ALL_INK = 20;
+/** A tag goes back to 60% ink this many ticks after its reason for full ink has gone. */
+const INK_HOLD = 2 * TICKS_PER_SECOND;
+/** Down, being aided, at risk or on the lift-off line: the first claim on a tag after the log. */
+const needsHelp = (state: TagState | undefined): boolean =>
+  state !== undefined && state !== "getting-up" && LOUD.has(state);
+/** A tag at rest past ALL_INK out: its letters, an ink gauge, the rest icon and its leader. */
+export const QUIET_INK = mixHex(INK, PLATE, 0.6);
 /** Named, every citizen out up to this many; past it, at most MOST_PLATES. */
 const ALL_NAMED = 40;
 const MOST_PLATES = 24;
@@ -370,6 +399,17 @@ const PLATE_RGBA: Rgb = rgba(PLATE);
 const LEADER_W = 1.5;
 /** A leader stops this far short of the figure it names. */
 const LEADER_SHORT = 3;
+
+const QUIET_RGBA: Rgb = rgba(QUIET_INK);
+const RED_RGBA: Rgb = rgba(RED_BROWN);
+
+/** `a` laid over `b` at strength `k`, as one opaque colour: `#rrggbb`. */
+function mixHex(a: string, b: string, k: number): string {
+  const ch = (hex: string, i: number): number =>
+    Number.parseInt(hex.slice(1 + 2 * i, 3 + 2 * i), 16);
+  const out = [0, 1, 2].map((i) => Math.round(ch(a, i) * k + ch(b, i) * (1 - k)));
+  return `#${out.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
 
 /** A leader drawn LEADER_SHORT px short of its far end, the figure's. */
 function short(s: Segment): Segment {
@@ -653,6 +693,18 @@ export class LiveLanding {
   private camTo: Cam | null = null;
   private city: CityBake | null = null;
   private plates = new Map<number, Plate>();
+  /** Each citizen's tag holds, and its tag as drawn this tick: state, gauge and cap (#938). */
+  private tagMem = new Map<number, TagMem>();
+  private tags = new Map<number, TagShown>();
+  /** The tick each tag stays at full ink until, past ALL_INK out, and its latest reason. */
+  private inkUntil = new Map<number, number>();
+  private inkWhy = new Map<number, string>();
+  /** Whose tags are at full ink this tick. */
+  private loud = new Set<number>();
+  /** Those aboard while the deck's column can stand: a called tag among them has no counts. */
+  private bare = new Set<number>();
+  /** Who the log's line names, as the corners were last drawn: a reason for full ink. */
+  private logWho: string | null = null;
   /** The last plate layout's inputs and result on screen, for the capture tool to measure. */
   lastPlates: {
     named: Named[];
@@ -671,6 +723,21 @@ export class LiveLanding {
     /** Every leader as laid at the start of the tick, the column's rim leader included. */
     leaders: Segment[];
     deck?: Deck;
+    /**
+     * Each name's tag (#938): its state, the gauge's filled px and colour, its cap, its owner's
+     * hitpoints and life, and whether it is at full ink and why.
+     */
+    tags: {
+      id: number;
+      name: string;
+      state: TagState;
+      gauge: { px: number; colour: "ink" | "red-brown" };
+      cap: CapKind | null;
+      hp: number;
+      life: number;
+      full: boolean;
+      why: string | null;
+    }[];
   } | null = null;
   /** The inputs and results of the last few dozen plate layouts, oldest first, for the same. */
   readonly plateHistory: {
@@ -1079,7 +1146,10 @@ export class LiveLanding {
     for (const a of world.actors)
       if (a.kind === ADVENTURER && !stood.has(a.id)) this.reachOf(a, world, at);
     this.layNumbers(fresh, world, at);
-    if (this.lettering) this.layNames(world, at);
+    if (this.lettering) {
+      this.readTags(world);
+      this.layNames(world, at);
+    }
     // Forget the frames of looks no one here wears, now and then.
     if (tick % 50 === 0) {
       const worn = new Set<string>();
@@ -2852,6 +2922,43 @@ export class LiveLanding {
   // -------------------------------------------------------------------------
   // Names
 
+  /** Each citizen's tag this tick (tag-state.ts): its state, gauge and cap, with their holds. */
+  private readTags(world: World): void {
+    const aids = aidsOf(world);
+    const eta = liftEta(world);
+    const mem = new Map<number, TagMem>();
+    const tags = new Map<number, TagShown>();
+    for (const a of world.actors) {
+      if (a.kind !== ADVENTURER) continue;
+      const step = stepTag(this.tagMem.get(a.id) ?? FRESH_TAG, factsOf(world, a, aids, eta));
+      mem.set(a.id, step.mem);
+      tags.set(a.id, step.shown);
+    }
+    this.tagMem = mem;
+    this.tags = tags;
+  }
+
+  /**
+   * Why a citizen's tag is at full ink this tick past ALL_INK out, or null (art.md, section 11,
+   * Its ink): called, named in the log, down, being aided, at risk, on the lift-off line or
+   * getting up, in a fight, or within a figure's height of a drop's marker.
+   */
+  private inkReason(
+    a: Actor,
+    feet: readonly [number, number] | undefined,
+    markers: readonly (readonly [number, number])[],
+  ): string | null {
+    if (this.calls.has(a.id)) return "called";
+    if (a.name === this.logWho) return "log";
+    const state = this.tags.get(a.id)?.state;
+    if (state && LOUD.has(state)) return state;
+    const m = this.mem.get(a.id);
+    if ((m?.target ?? null) !== null || a.windup > 0 || this.struck.has(a.id)) return "fight";
+    if (feet && markers.some(([x, y]) => Math.hypot(x - feet[0], y - feet[1]) <= this.px))
+      return "drop";
+    return null;
+  }
+
   /** Who is named this tick and where their plates go. */
   private layNames(world: World, at: Map<number, [number, number, number]>): void {
     const start = performance.now();
@@ -2872,9 +2979,38 @@ export class LiveLanding {
       const p = at.get(a.id);
       return !!p && p[2] >= DECK_Z - 0.01 && this.inHull(p[0], p[1]);
     };
-    const widths = new Map(
-      citizens.map((a) => [a.id, this.plateWidth(a.name, this.calls.has(a.id))]),
-    );
+    // A called tag in the deck's column carries no counts (#938): aboard, its haul is banked as
+    // it comes, and with them the column is too wide to stand beside the city.
+    const placed = this.deckPlace(world);
+    this.bare = new Set(placed ? citizens.filter(onDeck).map((a) => a.id) : []);
+    const widths = new Map(citizens.map((a) => [a.id, this.partsOf(a, true).w]));
+    // Full ink past ALL_INK out: on the tick a reason starts, held INK_HOLD after it has gone. An
+    // away citizen's tag is at 60% at any crowd unless it is called.
+    {
+      const out = citizens.filter((a) => !aboard(a)).length;
+      const markers = world.drops
+        .filter((d) => !d.bundle && (MARKED as readonly string[]).includes(d.kind))
+        .map((d) => toScreen(v, d.x - world.atlas.left + 0.5, d.y - world.atlas.top + 0.5));
+      this.loud = new Set();
+      for (const a of citizens) {
+        const p = at.get(a.id);
+        const why = this.inkReason(a, p ? toScreen(v, p[0], p[1], p[2]) : undefined, markers);
+        if (why) {
+          this.inkUntil.set(a.id, tick + INK_HOLD);
+          this.inkWhy.set(a.id, why);
+        } else if ((this.inkUntil.get(a.id) ?? 0) <= tick) {
+          this.inkUntil.delete(a.id);
+          this.inkWhy.delete(a.id);
+        }
+        const away = this.tags.get(a.id)?.state === "away" && !this.calls.has(a.id);
+        if (!away && (out <= ALL_INK || this.inkUntil.has(a.id))) this.loud.add(a.id);
+      }
+      for (const id of [...this.inkUntil.keys()])
+        if (!this.tags.has(id)) {
+          this.inkUntil.delete(id);
+          this.inkWhy.delete(id);
+        }
+    }
     // Where citizens ashore stand, which the column takes a new place clear of.
     const shore = citizens
       .filter((a) => !onDeck(a))
@@ -2889,11 +3025,12 @@ export class LiveLanding {
     // On a landing until the siege, those aboard are named in one column beside the city
     // (art.md, section 11), when it fits in the frame; the rest of them aren't named.
     const keep = [...this.cornerBoxes, ...this.denLabels(v).map((l) => l.box)];
-    const placed = this.deckPlace(world);
     const column = placed ? this.deckChoice(citizens.filter(onDeck), tick) : [];
     // Outside the feet on the side away from the ramp; with those feet at the frame's edge,
-    // against the rule on that side; failing both, outside the feet on the ramp's side.
-    const widest = Math.max(0, ...citizens.map((a) => widths.get(a.id) as number));
+    // against the rule on that side; failing both, outside the feet on the ramp's side. Against
+    // the rule it stands as far in as the widest tag of those aboard, who are the ones it names:
+    // a called tag ashore, with its counts, would push it far enough in to meet a den's lettering.
+    const widest = Math.max(0, ...citizens.filter(onDeck).map((a) => widths.get(a.id) as number));
     const other = placed ? this.deckPlace(world, placed.side > 0 ? -1 : 1) : null;
     const places = placed ? [placed, { ...placed, edge: widest }, ...(other ? [other] : [])] : [];
     // The city's hull and legs, which no name rests on while the column is up.
@@ -2937,25 +3074,29 @@ export class LiveLanding {
     const inColumn = new Set(fit ? column.map((a) => a.id) : []);
     this.deck = deck && where ? { ...where, ids: inColumn } : null;
     const candidates = fit ? citizens.filter((a) => !onDeck(a)) : citizens;
-    // Past ALL_NAMED out, MOST_PLATES by priority: called, fighting a brute or an elite, carrying
-    // a rare or a unique, down or aiding, then whoever has gone longest without. The set changes
-    // at most every 5 seconds, and everyone gets 5 seconds a minute.
+    // Past ALL_NAMED out, MOST_PLATES by priority (art.md, section 11, #938): called or in the
+    // log; down, being aided, at risk of missing lift-off or on the lift-off line; on a winch
+    // line, carrying a rare or a unique, or fighting a brute or an elite; then whoever has gone
+    // longest without. The set changes at most every 5 seconds, and everyone gets 5 seconds a
+    // minute.
     let chosen: Actor[];
     if (candidates.length <= ALL_NAMED) chosen = candidates;
     else {
       if (tick - this.namedSince >= 5 * TICKS_PER_SECOND || this.named.size === 0) {
         const rank = (a: Actor): number => {
-          if (this.calls.has(a.id)) return 0;
+          if (this.calls.has(a.id) || a.name === this.logWho) return 0;
+          const state = this.tags.get(a.id)?.state;
+          if (needsHelp(state)) return 1;
+          if (state === "line") return 2;
+          if (a.haul.some((c) => c.kind === "rare" || c.kind === "unique")) return 2;
           const t = this.mem.get(a.id)?.target;
           const foe =
             t !== null && t !== undefined ? world.actors.find((b) => b.id === t) : undefined;
           if (foe && foe.kind !== ADVENTURER) {
             const r = kindOf(world, foe).rank;
-            if (r === "brute" || r === "elite") return 1;
+            if (r === "brute" || r === "elite") return 2;
           }
-          if (a.haul.some((c) => c.kind === "rare" || c.kind === "unique")) return 2;
-          if (a.down || a.aid) return 3;
-          return 4;
+          return 3;
         };
         const sorted = [...candidates].sort(
           (p, q) =>
@@ -3018,6 +3159,7 @@ export class LiveLanding {
         ey,
         w,
         first,
+        ...(needsHelp(this.tags.get(a.id)?.state) ? { urgent: true } : {}),
         ...(inColumn.has(a.id) ? { deck: true } : {}),
       };
     });
@@ -3053,12 +3195,29 @@ export class LiveLanding {
       const mid = lines[(lines.length - 1) >> 1] as number;
       leaders.push([deck.x, deck.y + mid * ROW + PLATE_H / 2, deck.rim[0], deck.rim[1]]);
     }
+    const crowd = citizens.filter((a) => !aboard(a)).length;
+    const tags = chosen.map((a) => {
+      const t = this.tags.get(a.id);
+      const full = this.loud.has(a.id);
+      return {
+        id: a.id,
+        name: a.name,
+        state: t?.state ?? ("up" as TagState),
+        gauge: { px: t?.px ?? 0, colour: t?.red ? ("red-brown" as const) : ("ink" as const) },
+        cap: t?.cap ?? null,
+        hp: a.hp,
+        life: kindOf(world, a).hp,
+        full,
+        why: full ? (this.inkWhy.get(a.id) ?? (crowd <= ALL_INK ? "few" : null)) : null,
+      };
+    });
     this.lastPlates = {
       named,
       heads,
       walls,
       plates: laid,
       looks,
+      tags,
       monsters: monsters.filter((m) => !m.key.startsWith("c")).map((m) => m.box),
       ...(fit
         ? {
@@ -3384,10 +3543,15 @@ export class LiveLanding {
     // just been lifted.
     const due = tick - this.deckTurnAt;
     if (due >= 6 * TICKS_PER_SECOND || (due >= 5 * TICKS_PER_SECOND && this.columnSettled())) {
+      // One resting after a down or the winch that is in the turn stays in it until its rest is
+      // over (#938), so a tag that came up the line stays until it walks off.
+      const resting = rest.filter(
+        (a) => this.deckTurn.has(a.id) && this.tags.get(a.id)?.state === "rest",
+      );
+      const others = [...rest].filter((a) => !resting.includes(a)).sort(longest);
       this.deckTurn = new Set(
-        [...rest]
-          .sort(longest)
-          .slice(0, MOST_ABOARD)
+        [...resting.slice(0, 2 * MOST_ABOARD), ...others]
+          .slice(0, Math.max(MOST_ABOARD, Math.min(resting.length, 2 * MOST_ABOARD)))
           .map((a) => a.id),
       );
       this.deckTurnAt = tick;
@@ -3413,35 +3577,110 @@ export class LiveLanding {
 
   private widths = new Map<string, number>();
   private measure: CanvasRenderingContext2D | null = null;
-  /** A plate's width (`plateLayout`): wider when called, for its larger letters and tab. */
-  private plateWidth(name: string, called = false): number {
-    const key = `${called ? 1 : 0}/${name}`;
+  /** How wide `text` is set at `size` px in the face, in whole px. */
+  private textW(text: string, size: number): number {
+    const key = `${size}/${text}`;
     const hit = this.widths.get(key);
     if (hit !== undefined) return hit;
     this.measure ??= document.createElement("canvas").getContext("2d");
     const g = this.measure as CanvasRenderingContext2D;
-    g.font = `500 ${called ? CALLED_SIZE : NAME_SIZE}px ${FACE}`;
-    const w = plateLayout(Math.ceil(g.measureText(name).width), called, true).w;
+    g.font = `500 ${size}px ${FACE}`;
+    const w = Math.ceil(g.measureText(text).width);
     this.widths.set(key, w);
     return w;
   }
 
   /**
+   * What a citizen's plate shows past its name this tick (#938): called, its cap, whether its
+   * letters are at 60% ink, and a called tag's drinks left and things carried.
+   */
+  private lookOf(a: Actor): PlateLook & { called: boolean } {
+    const called = this.calls.has(a.id);
+    return {
+      called,
+      cap: this.tags.get(a.id)?.cap ?? null,
+      quiet: !called && !this.loud.has(a.id),
+      counts: called && !this.bare.has(a.id) ? [a.flask, a.haul.length] : null,
+    };
+  }
+
+  /** Where the parts of a citizen's plate go across it this tick (`plateLayout`). */
+  private partsOf(a: Actor, tabLeft: boolean): PlateParts {
+    const look = this.lookOf(a);
+    const counts = look.counts
+      ? ([
+          this.textW(String(look.counts[0]), NAME_SIZE),
+          this.textW(String(look.counts[1]), NAME_SIZE),
+        ] as const)
+      : null;
+    return plateLayout(
+      this.textW(a.name, look.called ? CALLED_SIZE : NAME_SIZE),
+      look.called,
+      tabLeft,
+      !!look.cap,
+      counts,
+    );
+  }
+
+  /**
    * A plate's bitmap (art.md, section 11): the name on a flat plate with clipped corners and an ink
    * contour, the owner's two dyes on a tab at the end toward the owner (`tabLeft`), and its hard
-   * shadow east and south. A called plate is ink with the letters and a keyline in the plate's
-   * colour, 32 px tall, drawn CALLED_PROUD px above its laid box.
+   * shadow east and south; at the far end an empty gauge and the cap, if it has one. A called
+   * plate is ink with the letters and a keyline in the plate's colour, 32 px tall, drawn
+   * CALLED_PROUD px above its laid box. The gauge's fill is drawn over it (`gaugeRects`).
    */
-  private plateSprite(name: string, called: boolean, tabLeft: boolean): Sprite {
-    const w = this.plateWidth(name, called);
-    const key = `plate/${called ? 1 : 0}/${tabLeft ? "l" : "r"}/${name}`;
+  private plateSprite(a: Actor, tabLeft: boolean): Sprite {
+    const look = this.lookOf(a);
+    const { called } = look;
+    const w = this.partsOf(a, tabLeft).w;
+    const key = [
+      "plate",
+      called ? `c${look.counts?.join(",")}` : look.quiet ? "q" : "f",
+      tabLeft ? "l" : "r",
+      look.cap ?? "",
+      a.name,
+    ].join("/");
     return this.frames.painted(key, true, () => {
       const canvas = document.createElement("canvas");
       canvas.width = w + SHADOW_DX;
       canvas.height = PLATE_H + (called ? 2 * CALLED_PROUD : 0) + SHADOW_DY;
-      paintPlate(canvas.getContext("2d") as CanvasRenderingContext2D, name, called, tabLeft);
+      paintPlate(
+        canvas.getContext("2d") as CanvasRenderingContext2D,
+        a.name,
+        called,
+        tabLeft,
+        look,
+      );
       return { canvas, ax: 0, ay: called ? CALLED_PROUD : 0 };
     });
+  }
+
+  /**
+   * Draws a plate's gauge fill over its bitmap, whose box's top left is at (x, y): ink, or the
+   * letters' ink on a quiet tag, or red-brown, at `alpha`.
+   */
+  private drawGauge(a: Actor, tabLeft: boolean, x: number, y: number, alpha = 1): void {
+    const t = this.tags.get(a.id);
+    if (!t || t.px <= 0) return;
+    const look = this.lookOf(a);
+    const parts = this.partsOf(a, tabLeft);
+    const e = look.called ? 2 * PLATE_EDGE_W : PLATE_EDGE_W;
+    // On the pixel grid the bitmap is drawn on (`Painter.sprite` rounds its corner).
+    const left = Math.round(x);
+    const top = Math.round(y - (look.called ? CALLED_PROUD : 0)) + e;
+    const base = t.red ? RED_RGBA : look.quiet ? QUIET_RGBA : INK_RGBA;
+    // Premultiplied, so a fade scales all four.
+    const c: Rgb =
+      alpha >= 1 ? base : [base[0] * alpha, base[1] * alpha, base[2] * alpha, base[3] * alpha];
+    const far = parts.cap !== null ? null : tabLeft ? "right" : "left";
+    for (const [rx, ry, rw, rh] of gaugeRects(
+      left + parts.gauge,
+      top,
+      t.px,
+      far,
+      look.called ? 1 : 2,
+    ))
+      this.painter.rect(rx, ry, rw, rh, c);
   }
 
   /**
@@ -3958,15 +4197,20 @@ export class LiveLanding {
         !q.hidden && where.has(id) && (!q.lifted || t > 0.5);
       // Every leader at form weight in ink over a casing of the plate's colour, all the casings
       // first, stopping LEADER_SHORT px short of the figure it names.
+      // A quiet tag's leader is at its letters' ink; the column's is at full ink while any name in
+      // it is.
       const leaders: Segment[] = [];
+      const quiet: boolean[] = [];
       // The deck column's one leader, from its near edge to the hull's rim, while names rest in it.
       if (deck && anchor) {
-        const rows = columnRows([...this.plates].flatMap(([id, q]) => (shown(id, q) ? [q] : [])));
+        const resting = [...this.plates].filter(([id, q]) => shown(id, q));
+        const rows = columnRows(resting.map(([, q]) => q));
         if (rows.length) {
           // From the middle one of the lines with a name resting in it.
           const mid = (rows[(rows.length - 1) >> 1] as number) * ROW + PLATE_H / 2;
           const [rx, ry] = toScreen(v, deck.rim[0], deck.rim[1], deck.rim[2]);
           leaders.push([anchor[0], anchor[1] + mid, rx, ry]);
+          quiet.push(!resting.some(([id]) => deck.ids.has(id) && this.loud.has(id)));
         }
       }
       for (const [id, plate] of this.plates) {
@@ -3975,9 +4219,11 @@ export class LiveLanding {
         const [x0, y0, x1, y1] = plate.leader;
         const [px, py] = at(plate, d);
         leaders.push(short([px + x0 - plate.dx, py + y0 - plate.dy, d.sx + x1, d.sy + y1]));
+        quiet.push(!this.calls.has(id) && !this.loud.has(id));
       }
       for (const s of leaders) line(p, s[0], s[1], s[2], s[3], LEADER_W * 3, PLATE_RGBA);
-      for (const s of leaders) line(p, s[0], s[1], s[2], s[3], LEADER_W, INK_RGBA);
+      for (const [i, s] of leaders.entries())
+        line(p, s[0], s[1], s[2], s[3], LEADER_W, quiet[i] ? QUIET_RGBA : INK_RGBA);
       // A plate lifted this tick fades out where it was over the first half of the tick, under
       // every other plate, then fades in at its new spot over the second half. Lifted names that
       // swap lines never show on one line together. One that another plate is drawn over where it
@@ -3992,8 +4238,11 @@ export class LiveLanding {
         if (!base) continue;
         // Its tab where it was: toward the city if it left the column, else toward its owner.
         const left = lift[2] && deck ? deck.side > 0 : lift[0] >= 0;
-        const s = this.plateSprite(a.name, this.calls.has(id), left);
-        p.sprite(s.r, base[0] + lift[0] - s.ax, base[1] + lift[1] - s.ay, 1, 1 - 2 * t);
+        const s = this.plateSprite(a, left);
+        const x = base[0] + lift[0];
+        const y = base[1] + lift[1];
+        p.sprite(s.r, x - s.ax, y - s.ay, 1, 1 - 2 * t);
+        this.drawGauge(a, left, x, y, 1 - 2 * t);
       }
       // Gliding plates under those at rest, and called plates, which stand proud of their box,
       // over the rest.
@@ -4004,10 +4253,16 @@ export class LiveLanding {
         const d = where.get(id);
         const a = world.actors.find((x) => x.id === id);
         if (!d || !a || plate.hidden) continue;
-        const s = this.plateSprite(a.name, this.calls.has(id), tabOnLeft(plate, deck));
+        const left = tabOnLeft(plate, deck);
+        const s = this.plateSprite(a, left);
         const [px, py] = at(plate, d);
-        if (!plate.lifted) p.sprite(s.r, px - s.ax, py - s.ay);
-        else if (t > 0.5) p.sprite(s.r, px - s.ax, py - s.ay, 1, 2 * t - 1);
+        if (!plate.lifted) {
+          p.sprite(s.r, px - s.ax, py - s.ay);
+          this.drawGauge(a, left, px, py);
+        } else if (t > 0.5) {
+          p.sprite(s.r, px - s.ax, py - s.ay, 1, 2 * t - 1);
+          this.drawGauge(a, left, px, py, 2 * t - 1);
+        }
       }
       if (corners) this.drawCorners(corners);
     }
@@ -4381,6 +4636,7 @@ export class LiveLanding {
 
   /** The four corners, keeping the content the old landing showed, in the face on the plate. */
   private drawCorners(c: Corners): void {
+    this.logWho = c.log?.who ?? null;
     const p = this.painter;
     const inset = 18;
     const boxes: Box[] = [];
@@ -4820,20 +5076,38 @@ function columnRows(plates: Iterable<Plate>): number[] {
  * Paints a name's plate on `g` with its top left at the origin (art.md, section 11): the hard
  * shadow, the ink contour round a plate with clipped corners, the tab at the end `tabLeft` says
  * with the owner's first dye over its top two thirds and the second under it, the line between
- * the tab and the plate, and the letters with the x-height centred. Called, the plate is ink with
- * a keyline and letters in the plate's colour. Returns its size, the shadow left out.
+ * the tab and the plate, and the letters with the x-height centred. At the far end, a line and the
+ * gauge's channel, empty unless `look.gauge` fills it, then the cap if `look.cap` gives one; on a
+ * called tag, the flask and the haul between the letters and the gauge (#938). Called, the plate
+ * is ink with a keyline and letters in the plate's colour. Returns its size, the shadow left out.
  */
 export function paintPlate(
   g: CanvasRenderingContext2D,
   name: string,
   called: boolean,
   tabLeft: boolean,
+  plate: PlateLook = {},
 ): { w: number; h: number } {
   const size = called ? CALLED_SIZE : NAME_SIZE;
   const h = PLATE_H + (called ? 2 * CALLED_PROUD : 0);
+  const counts = called && plate.counts ? plate.counts : null;
+  g.font = `500 ${NAME_SIZE}px ${FACE}`;
+  const countW = counts
+    ? ([
+        Math.ceil(g.measureText(String(counts[0])).width),
+        Math.ceil(g.measureText(String(counts[1])).width),
+      ] as const)
+    : null;
   g.font = `500 ${size}px ${FACE}`;
-  const lay = plateLayout(Math.ceil(g.measureText(name).width), called, tabLeft);
+  const lay = plateLayout(
+    Math.ceil(g.measureText(name).width),
+    called,
+    tabLeft,
+    !!plate.cap,
+    countW,
+  );
   const w = lay.w;
+  const letters = called ? PLATE : plate.quiet ? QUIET_INK : INK;
   const clipped = (x: number, y: number, cw: number, ch: number, c: number): void => {
     g.beginPath();
     g.moveTo(x + c, y);
@@ -4876,11 +5150,63 @@ export function paintPlate(
   g.fillRect(lay.tab, e, lay.tabW, top);
   g.fillStyle = DYE_TONES[look.second][1];
   g.fillRect(lay.tab, e + top, lay.tabW, inner - top);
+  // The gauge's channel in the plate's colour and, where asked, its fill; then the cap's block.
+  g.fillStyle = PLATE;
+  g.fillRect(lay.gauge, e, GAUGE_W, inner);
+  if (plate.gauge && plate.gauge.px > 0) {
+    g.fillStyle = plate.gauge.red ? RED_BROWN : plate.quiet && !called ? QUIET_INK : INK;
+    g.fillRect(lay.gauge, e + inner - plate.gauge.px, GAUGE_W, plate.gauge.px);
+  }
+  const cap = plate.cap ? CAP_LOOK[plate.cap] : null;
+  if (cap && lay.cap !== null) {
+    g.fillStyle = cap.block === "red" ? RED_BROWN : cap.block === "ink" ? INK : PLATE;
+    g.fillRect(lay.cap, e, CAP_W, inner);
+  }
   g.restore();
-  g.fillStyle = called ? PLATE : INK;
+  // The lines: between the tab and the plate, before the gauge, and before the cap.
+  const rules = called ? PLATE : INK;
+  g.fillStyle = rules;
   g.fillRect(lay.rule, e, PLATE_EDGE_W, inner);
-  g.fillStyle = called ? PLATE : INK;
+  g.fillRect(lay.line, e, PLATE_EDGE_W, inner);
+  if (lay.capLine !== null) g.fillRect(lay.capLine, e, PLATE_EDGE_W, inner);
+  // The cap's icon, centred in its block: in the plate's colour, or on the rest cap in the letters' ink.
+  if (cap && lay.cap !== null) {
+    const icon = ICONS[cap.icon];
+    g.fillStyle = cap.block === "plate" ? (plate.quiet && !called ? QUIET_INK : INK) : PLATE;
+    drawIcon(
+      g,
+      icon,
+      lay.cap + Math.floor((CAP_W - icon.w) / 2),
+      e + Math.floor((inner - icon.h) / 2),
+    );
+  }
   g.textBaseline = "alphabetic";
-  g.fillText(name, lay.text, Math.round(h / 2 + (size * X_HEIGHT) / 2));
+  const baseline = Math.round(h / 2 + (size * X_HEIGHT) / 2);
+  // A called tag's counts: the flask and the drinks left, the sack and the things carried.
+  if (counts && lay.counts) {
+    const c = lay.counts;
+    g.fillStyle = PLATE;
+    drawIcon(g, ICONS.flask, c.flask, e + Math.floor((inner - ICONS.flask.h) / 2));
+    drawIcon(g, ICONS.sack, c.sack, e + Math.floor((inner - ICONS.sack.h) / 2));
+    g.font = `500 ${NAME_SIZE}px ${FACE}`;
+    const numLine = Math.round(h / 2 + (NAME_SIZE * X_HEIGHT) / 2);
+    g.fillText(String(counts[0]), c.flaskNum, numLine);
+    g.fillText(String(counts[1]), c.sackNum, numLine);
+    g.font = `500 ${size}px ${FACE}`;
+  }
+  g.fillStyle = letters;
+  g.fillText(name, lay.text, baseline);
   return { w, h };
+}
+
+/** What a plate's bitmap shows past its name (`paintPlate`, #938). */
+export interface PlateLook {
+  /** Its cap, if it has one. */
+  readonly cap?: CapKind | null;
+  /** Its letters, an ink gauge and the rest cap's icon at 60% ink (art.md, section 11, Its ink). */
+  readonly quiet?: boolean;
+  /** A called tag's drinks left and things carried. */
+  readonly counts?: readonly [number, number] | null;
+  /** The gauge's fill, painted into the bitmap: the live viewer draws it over the plate instead. */
+  readonly gauge?: { readonly px: number; readonly red: boolean } | null;
 }

@@ -109,9 +109,9 @@ describe("a name tag's dye tab (#908)", () => {
       expect(paintPlate(g, name, true, false).h).toBe(32);
       expect(g.font).toContain("24px");
     }
-    expect(plateLayout(100, false, true).w).toBe(130);
-    expect(plateLayout(100, false, false).w).toBe(130);
-    expect(plateLayout(100, true, true).w).toBe(138);
+    expect(plateLayout(100, false, true).w).toBe(136);
+    expect(plateLayout(100, false, false).w).toBe(136);
+    expect(plateLayout(100, true, true).w).toBe(144);
   });
 });
 

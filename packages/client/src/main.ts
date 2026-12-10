@@ -164,6 +164,10 @@ async function main(): Promise<void> {
   }
   // `?landing=<page>`: the direction-C landing set (#806), drawn once.
   if (params.has("landing")) {
+    // The name tags' pages letter in the face the live viewer uses.
+    await Promise.all(
+      [NAME_SIZE, 24].map((size) => document.fonts.load(`500 ${size}px ${FACE}`, "Idlin")),
+    );
     const { runLandingSheet } = await import("./landing/sheet.ts");
     runLandingSheet(params, frame);
     return;

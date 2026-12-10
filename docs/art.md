@@ -1977,6 +1977,8 @@ soft-edged particle, no drop shadow.
 The lettering is part of the plate: the same ink, the same pen for its
 frames and icons. A filled rectangle used as a meter, a solid line in a pure
 hue, a rounded chip, a thumbnail pasted in a box: none of those are drawn.
+The one meter is a name tag's gauge (On the map, Name tags), drawn as part
+of its plate.
 
 ### What is lettered
 
@@ -2067,12 +2069,39 @@ log, laid out one fact a line in two columns, under the same rules.
   first over the top two thirds and the second under it, in their base
   tones. It is 20 px at every camera and however many are out, and never
   taller than the figure it names.
+  - **Its state.** Every tag ends, at its far end, in a gauge: a 2 px ink
+    line, then a channel 6 px wide and the plate's inner height in the plate
+    colour, filled from the bottom, the share rounded up to a whole pixel and
+    at least 2 px while there is any. Up, it shows life left, in ink, and in
+    red-brown at a third of its life or less. A citizen that needs help also
+    has a cap after the gauge: a block 24 px square past another 2 px ink
+    line, holding one icon drawn with the pen in the plate colour. Down, the
+    cap is red-brown with a cross and the gauge shows the time left before
+    the winch comes, or before it gets up alone where none does, in
+    red-brown, emptying; after the break nothing comes and the gauge is
+    empty. Being aided, the cap is ink with a cross and the gauge fills in
+    ink with the aid. On the winch line, the cap is ink with a hook and the
+    gauge fills in ink as the rope winds in; on the line at lift-off both
+    are red-brown. Ashore with under ten seconds to spare on the walk home
+    before lift-off, or with the way home cut, the cap is red-brown with a
+    sack; it goes only once there have been more than fifteen seconds to
+    spare for three seconds. Resting aboard, the cap is the plate colour
+    with a lying figure in ink and the gauge shows the rest left. A citizen
+    whose chatter is away has no cap and its letters are at 60% at any
+    crowd. The plate stays 28 px tall; it grows away from its owner when a
+    cap comes, keeping its near end. A gauge turns red-brown at once and
+    back to ink after two seconds above a third; a cap stays at least a
+    second and changes kind at most once a second. Nothing on a tag blinks,
+    pulses or fades in place.
   - **Its ink.** With 20 citizens or fewer out, every tag is at full ink.
     With more, a tag is at full ink only while its owner is in a fight
     (section 4), within a citizen's height of a drop's marker (section 10), named in
-    the log, or called. Every other tag is at 60% ink, and so is its
-    leader. The plate and its tab keep full strength at either ink,
-    because the colour is what ties a tag to its owner. A tag goes
+    the log, called, down, being aided, on the line at lift-off, or at risk
+    of missing lift-off. Every other tag is at 60% ink, and so is its
+    leader. The plate, its tab, its cap and a red-brown gauge keep full
+    strength at either ink, because the colour is what ties a tag to its
+    owner and says it needs help; an ink gauge and the rest cap's icon take
+    the letters' ink. A tag goes
     to full ink in one drawing, on the tick its reason starts, holds it
     for two seconds after the reason has gone, and goes back to 60% in
     one drawing, so a tag does not flicker as a fight moves past its
@@ -2080,7 +2109,11 @@ log, laid out one fact a line in two columns, under the same rules.
   - **A called tag.** When a chatter's command is accepted or they ask for
     their citizen ([chat.md](chat.md)), its tag is set at 24 px at full ink
     for six seconds, on a plate in ink with the letters in the plate colour
-    and a tab 14 px wide, and a ring at contour weight in its first dye
+    and a tab 14 px wide, and, after its letters, the flask, an icon and
+    the drinks left, and the haul, a sack and the number of things carried,
+    both at 20 px in the plate colour (left off in the deck's column, where
+    the haul is banked as it comes and the column must fit beside the
+    city), and a ring at contour weight in its first dye
     round its feet, as wide as the citizen is
     tall. That holds wherever it is and however many are out. At most six
     tags are called at once; a seventh waits at its usual size. This is
@@ -2136,9 +2169,10 @@ log, laid out one fact a line in two columns, under the same rules.
     steps as a tag does. A called citizen in a bunch keeps its called tag
     and ring and is left out of the column.
   - With 40 citizens or fewer out, every one is named. With more, at most
-    24 tags are shown at once. They go first to a citizen in the log, one
-    carrying a pennant, one who is down and one fighting a brute, an elite
-    or a boss, then to whoever has gone longest without one. A tag is shown
+    24 tags are shown at once. They go first to a citizen in the log, then
+    to one who is down, being aided or at risk of missing lift-off, then to
+    one on a winch line, one carrying a pennant and one fighting a brute, an
+    elite or a boss, then to whoever has gone longest without one. A tag is shown
     only where it has room, the set changes no faster than every five
     seconds, and every citizen is named for five seconds in each minute.
   - **Names aboard on a landing** sit in one column beside the city,
@@ -2187,7 +2221,10 @@ log, laid out one fact a line in two columns, under the same rules.
     turns, four at a time, changing every five seconds, or up to a second
     later while a name in the column is still moving. One who comes
     aboard with a tag joins the turn even when it is full, up to eight, so
-    the tag goes into the column rather than away. The column has one
+    the tag goes into the column rather than away. One that comes up the
+    winch line with a tag joins it the same way and stays in the turn until
+    its rest is over. A citizen resting after a down or the winch is named
+    in the column with its rest cap. The column has one
     leader to the hull's rim, from the middle of its lines with a name at
     rest. A called citizen aboard has its own leader to its head and a ring
     20 px across round the head, at contour weight in its first dye. The count in the

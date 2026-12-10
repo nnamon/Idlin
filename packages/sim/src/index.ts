@@ -73,7 +73,17 @@ export {
   rampTiles,
   type Seat,
 } from "./deck.ts";
-export { LIFT_LINE, LIFT_TALLY, LINE_SCALE, onLine } from "./downs.ts";
+export {
+  AID_TICKS,
+  AWAY_TICKS,
+  LIFT_LINE,
+  LIFT_TALLY,
+  LINE_SCALE,
+  onLine,
+  SELF_UP,
+  WINCH_REST,
+  WINCH_WAIT,
+} from "./downs.ts";
 export {
   BOARDER_TOOL,
   type BonusFrom,
@@ -238,6 +248,7 @@ export {
 } from "./map.ts";
 export { loadMonsters, MONSTER_NAME, type Monsters } from "./monsters.ts";
 export { NODE_KINDS, type NodeKind, nodeKind, nodeKindId } from "./nodes.ts";
+export { liftEta, NO_WAY, NOT_SIGHTED, wayHome } from "./orders.ts";
 export {
   type DenState,
   type Letter,

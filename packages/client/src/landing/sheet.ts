@@ -23,11 +23,14 @@ import { bakeAtlas, type Drawing } from "./draw.ts";
 import { MARKED, markerDrawing } from "./drops.ts";
 import { drawSprites } from "./gl.ts";
 import { PAD } from "./ground.ts";
+import { type PlateLook, paintPlate } from "./live.ts";
 import { MONSTER_PAGES } from "./monster-sheet.ts";
 import { H, Page, W } from "./page.ts";
 import { BUILDS, PLACE_KINDS, type PlaceKind, placeDrawing } from "./places.ts";
+import { SHADOW_DX, SHADOW_DY } from "./plates.ts";
 import { toScreen } from "./project.ts";
 import { DECK_Z, type Figure, landingOf, seedOneInput, shoot, standKey, viewAt } from "./scene.ts";
+import { gaugePx } from "./tag-state.ts";
 
 export const GROUND = "#c8ad86";
 export const LANDING = 40;
@@ -615,6 +618,126 @@ function dropsPage(p: Page): void {
   put(LANDING, 3, 60, 900);
 }
 
+/**
+ * A name tag in each row of #938's state table, with the gauge and cap it shows there: a label,
+ * a name, what the plate shows, and whether it is called.
+ */
+const TAG_ROWS: readonly [string, string, PlateLook, boolean][] = [
+  [
+    "on the lift-off line: rope a quarter in",
+    "brb_snacks",
+    { cap: "red-hook", gauge: { px: gaugePx(0.25), red: true } },
+    false,
+  ],
+  [
+    "on the winch line: rope half in",
+    "quietkoala",
+    { cap: "ink-hook", gauge: { px: gaugePx(0.5), red: false } },
+    false,
+  ],
+  [
+    "being aided: 10 of 40 ticks",
+    "quietkoala",
+    { cap: "ink-cross", gauge: { px: gaugePx(10 / 40), red: false } },
+    false,
+  ],
+  [
+    "down: 85 of 150 ticks to the winch",
+    "Ravenclaw_Rae",
+    { cap: "red-cross", gauge: { px: gaugePx(85 / 150), red: true } },
+    false,
+  ],
+  [
+    "down, getting up alone: 200 of 300",
+    "frogsong_",
+    { cap: "red-cross", gauge: { px: gaugePx(200 / 300), red: true } },
+    false,
+  ],
+  [
+    "down after the break: empty",
+    "dunkmaster3000",
+    { cap: "red-cross", gauge: { px: 0, red: true } },
+    false,
+  ],
+  [
+    "at risk of missing lift-off: life 70%",
+    "tinytoaster",
+    { cap: "red-sack", gauge: { px: gaugePx(0.7), red: false } },
+    false,
+  ],
+  [
+    "resting aboard: 150 of 200 ticks",
+    "quietkoala",
+    { cap: "rest", gauge: { px: gaugePx(150 / 200), red: false } },
+    false,
+  ],
+  [
+    "away: 60% at any crowd, life 90%",
+    "SirNapsAlot",
+    { quiet: true, gauge: { px: gaugePx(0.9), red: false } },
+    false,
+  ],
+  [
+    "getting up: life three tenths",
+    "xXxKittyKatxXx",
+    { gauge: { px: gaugePx(0.3), red: true } },
+    false,
+  ],
+  ["low: life a quarter", "joshyboy88", { gauge: { px: gaugePx(0.25), red: true } }, false],
+  ["hurt: life 60%", "pixel_pete", { gauge: { px: gaugePx(0.6), red: false } }, false],
+  ["healthy: full life", "goofguy", { gauge: { px: gaugePx(1), red: false } }, false],
+  [
+    "called: 2 drinks, 5 carried, life 80%",
+    "zzz_jen",
+    { counts: [2, 5], gauge: { px: gaugePx(0.8), red: false } },
+    true,
+  ],
+];
+
+/** A tag's bitmap as the live viewer paints it, its shadow included. */
+function tagCanvas(
+  name: string,
+  called: boolean,
+  tabLeft: boolean,
+  look: PlateLook,
+): HTMLCanvasElement {
+  const probe = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+  const { w, h } = paintPlate(probe, name, called, tabLeft, look);
+  const c = document.createElement("canvas");
+  c.width = w + SHADOW_DX;
+  c.height = h + SHADOW_DY;
+  paintPlate(c.getContext("2d") as CanvasRenderingContext2D, name, called, tabLeft, look);
+  return c;
+}
+
+/** Every row of #938's state table at four times, the tab at the near end on the left. */
+function tagsPage(p: Page): void {
+  p.title(
+    "Name tags in every state of #938's table, four times, as paintPlate paints them: gauge at the far end, cap after it",
+  );
+  TAG_ROWS.forEach(([label, name, look, called], i) => {
+    const x = 40 + Math.floor(i / 7) * 940;
+    const y = 64 + (i % 7) * 140;
+    p.text(label, x, y + 13, 13);
+    p.image(tagCanvas(name, called, true, look), x, y + 18, 4);
+  });
+}
+
+/** The same at one and two times, at full and 60% ink, with the tab at either end. */
+function tagsSizesPage(p: Page): void {
+  p.title(
+    "Name tags in every state of #938's table at 1:1 and twice: full ink, 60% ink and the tab on the right at 1:1, then full ink twice",
+  );
+  TAG_ROWS.forEach(([label, name, look, called], i) => {
+    const y = 60 + i * 72;
+    p.text(label, 24, y + 22, 13);
+    p.image(tagCanvas(name, called, true, look), 300, y);
+    p.image(tagCanvas(name, called, true, { ...look, quiet: true }), 540, y);
+    p.image(tagCanvas(name, called, false, look), 780, y);
+    p.image(tagCanvas(name, called, true, look), 1040, y, 2);
+  });
+}
+
 /** Every set piece at landing scale, packed as #753 will pack them into its texture. */
 function atlasPage(p: Page): void {
   const list: Drawing[] = [];
@@ -683,6 +806,8 @@ export const PAGES: Readonly<Record<string, PageFn>> = {
   ),
   "black-edge": blackEdgePage,
   drops: dropsPage,
+  tags: tagsPage,
+  "tags-sizes": tagsSizesPage,
   atlas: atlasPage,
   ...MONSTER_PAGES,
 };
