@@ -75,9 +75,18 @@ const made = new WeakMap<SimLanding, SiteLanding>();
 
 /** The landing drawn from the simulation's: the same object for the same landing. */
 export function siteLanding(sim: SimLanding): SiteLanding {
+  const steps = siteLandingSteps(sim);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/** `siteLanding` a part at a time, for a page that makes it ahead: it yields between parts. */
+export function* siteLandingSteps(sim: SimLanding): Generator<void, SiteLanding> {
   let L = made.get(sim);
   if (!L) {
-    L = build(sim);
+    L = yield* build(sim);
     made.set(sim, L);
   }
   return L;
@@ -123,7 +132,7 @@ export function sizesFor(citizen: number): Sizes {
   };
 }
 
-function build(sim: SimLanding): SiteLanding {
+function* build(sim: SimLanding): Generator<void, SiteLanding> {
   const cols = sim.width;
   const rows = sim.height;
   const tiles = sim.tiles;
@@ -143,6 +152,7 @@ function build(sim: SimLanding): SiteLanding {
 
   const water = waterOf(sim, terrain);
   const patches: Landing["patches"] = [];
+  yield;
 
   // ---- Woods and crags along the runs of tree and rock tiles; lone ones stand on their own.
   const masses: Mass[] = [];
@@ -266,6 +276,7 @@ function build(sim: SimLanding): SiteLanding {
   }
   // Masses are drawn in order of their feet, so a nearer one stands in front.
   masses.sort((a, b) => (a.base[1] as number) - (b.base[1] as number));
+  yield;
 
   // ---- Places: each den, cache, pile and seam a pocket; shrines and wrecks stand on the ground.
   const pockets: Pocket[] = [];
@@ -336,7 +347,10 @@ function build(sim: SimLanding): SiteLanding {
     if (p.kind === "den")
       patches.push({ x: p.x, y: p.y + 0.2, r: 2.2, rgb: EARTH, alpha: 0.3, seed: p.n * 17 });
   patches.push({ x: city.x, y: city.y + 0.8, r: 8, rgb: WORN, alpha: 0.4, seed: 909 });
+  yield;
   const clumps = grassOf(sim, terrain, masses, water, T);
+  yield;
+  const paths = pathsOf(sim, cols, rows, terrain);
 
   return {
     size: sizeLabel(sim.size),
@@ -355,7 +369,7 @@ function build(sim: SimLanding): SiteLanding {
     fords: [],
     water,
     ridges,
-    paths: pathsOf(sim, cols, rows, terrain),
+    paths,
     clumps,
     // The crag bases still give the grass its clearings. Only woods stand above the ground ink.
     masses: masses.filter((m) => m.kind !== "crag"),

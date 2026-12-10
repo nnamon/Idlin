@@ -99,13 +99,20 @@ export interface CaptureApi {
     | null;
   /**
    * Draws `frames` frames a sixtieth of a second apart from here, the world running on under
-   * them, and times them: building each, and building it plus the wait for it to be drawn.
+   * them, and times them: building each, building it plus the wait for it to be drawn, the
+   * world's step before it (the sim's ticks and the page reading their messages), and the
+   * page's work for the frame, step and build, with the ten slowest and the tick each was at.
+   * The wait for the frame to be drawn is left out of that: in the capture container it is
+   * SwiftShader drawing on the CPU, a hundred milliseconds and more for any frame.
    */
   bench(frames: number): {
     renderer: string;
     frames: number;
     build: Timing;
     whole: Timing;
+    step: Timing;
+    frame: Timing;
+    slowest: { tick: number; ms: number; step: number }[];
     citizens: ReturnType<typeof citizenCacheStats>;
     /** The live landing's counters, when the frames were on a landing. */
     landing: Omit<LiveStats, "plateMs" | "takeMs"> & { plates: Timing; ticks: Timing };
@@ -359,8 +366,12 @@ async function main(): Promise<void> {
         live.stats.plateMoves = 0;
         live.stats.plateMs.length = 0;
         live.stats.takeMs.length = 0;
+        const step: number[] = [];
+        const frame: { tick: number; ms: number; step: number }[] = [];
         for (let i = 0; i < frames; i++) {
-          // A sixtieth of a second of the world first, outside the timing: that is the sim's.
+          // A sixtieth of a second of the world first: the sim's ticks, and the page reading
+          // their messages. It is timed apart from the drawing, and with it in `frame`.
+          const stepStart = performance.now();
           advance(TICKS_PER_SECOND / 60);
           const start = performance.now();
           draw(fraction);
@@ -370,13 +381,22 @@ async function main(): Promise<void> {
           const done = performance.now();
           build.push(built - start);
           whole.push(done - start);
+          step.push(start - stepStart);
+          frame.push({ tick: world.tick, ms: built - stepStart, step: start - stepStart });
         }
         const stats = citizenCacheStats();
+        const round = (n: number): number => Math.round(n * 10) / 10;
         return {
           renderer: live.canvas.hidden ? held.surface.kind : live.stats.renderer,
           frames,
           build: summary(build),
           whole: summary(whole),
+          step: summary(step),
+          frame: summary(frame.map((f) => f.ms)),
+          slowest: [...frame]
+            .sort((p, q) => q.ms - p.ms)
+            .slice(0, 10)
+            .map((f) => ({ tick: f.tick, ms: round(f.ms), step: round(f.step) })),
           landing: (({ plateMs, takeMs, ...rest }) => ({
             ...rest,
             plates: summary(plateMs),

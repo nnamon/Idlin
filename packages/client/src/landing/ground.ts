@@ -1260,8 +1260,25 @@ export interface Baking {
   readonly clear?: boolean;
 }
 
+/** What a baking generator returns, run to its end. */
+export function finished<T>(steps: Generator<void, T>): T {
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
 /** The ground of a landing baked into one bitmap at a view. */
 export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLCanvasElement {
+  return finished(bakingGround(landing, plan, b));
+}
+
+/** `bakeGround` a pass at a time: it yields after each slow pass and returns the bitmap. */
+export function* bakingGround(
+  landing: Landing,
+  plan: GroundPlan,
+  b: Baking,
+): Generator<void, HTMLCanvasElement> {
   const { grid, wash } = plan;
   const { at, inside, w } = grid;
   const canvas = document.createElement("canvas");
@@ -1285,6 +1302,7 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
   };
   const edge = outline(grid, (i) => inside[i] === 1, warp);
   fill(edge, wash.open);
+  yield;
   // Pockets: each district a shade lighter or darker than the open plane, or neither.
   const districtOf = (i: number): number => {
     const x = (i % w) - PAD;
@@ -1304,10 +1322,12 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
       ),
       colour,
     );
+    yield;
   }
   const terrain = (names: readonly string[], push: Warp | null = warp): Ring[] =>
     outline(grid, (i) => inside[i] === 1 && names.includes(at[i] as string), push);
   fill(terrain(["deep_grass"]), wash.deep);
+  yield;
   // Worn paths and the caches' floors, drawn in plan through the projection's affine so a path
   // is as wide going north as going east.
   g.save();
@@ -1339,7 +1359,9 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
     g.fill();
   }
   g.restore();
+  yield;
   fill(terrain(["shore", "water", "bridge"]), wash.shore);
+  yield;
   const water = terrain(["water", "bridge"]);
   fill(water, wash.water);
   if (water.length > 0) {
@@ -1347,12 +1369,15 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
     g.lineWidth = Math.max(1, v.tile * 0.08);
     g.stroke(ringPath(water, v));
   }
+  yield;
   // A den's floor stays where the sim laid it, round the den.
   fill(terrain(["den"], null), wash.den);
+  yield;
   // Ridges: the fall on the ground, then the top raised over it, so the fall shows on the
   // side toward the viewer.
   const ridgeSet = new Set(plan.ridges.flat());
   const ridge = outline(grid, (i) => inside[i] === 1 && ridgeSet.has(i), warp);
+  yield;
   // Each wood casts one shadow for its mass, and each ridge one for its raised top, east along
   // the ground (art.md, section 4); the trees standing in a wood cast none of their own.
   castMasses(
@@ -1364,8 +1389,11 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
     ],
     (rings, dx, dy) => ringPath(rings, v, 0, dx, dy),
   );
+  yield;
   fill(terrain(["tree"]), wash.wood);
+  yield;
   fill(terrain(["dark_tree"]), wash.darkWood);
+  yield;
   fill(ridge, wash.ridgeFall);
   fill(ridge, wash.ridgeTop, RIDGE);
   if (ridge.length > 0) {
@@ -1373,6 +1401,7 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
     g.lineWidth = Math.max(1, v.tile * 0.06);
     g.stroke(ringPath(ridge, v, RIDGE));
   }
+  yield;
   // Bridges: planks across the water, a tile at a time, with a rail each side.
   for (let i = 0; i < at.length; i++) {
     if (at[i] !== "bridge" || !inside[i]) continue;
@@ -1420,6 +1449,7 @@ export function bakeGround(landing: Landing, plan: GroundPlan, b: Baking): HTMLC
       g.stroke();
     }
   }
+  yield;
   // The edge beyond the map, once more over the masses, so they end where it wanders.
   g.save();
   g.fillStyle = wash.outside;
@@ -1601,6 +1631,15 @@ export function darken(hex: string, k = COUNTRY_DARK): string {
  * colour, and its masses one value darker than the map's. `b.view` places landing tile (0, 0).
  */
 export function bakeCountry(landing: Landing, country: Country, b: Baking): HTMLCanvasElement {
+  return finished(bakingCountry(landing, country, b));
+}
+
+/** `bakeCountry` a layer at a time: it yields after each layer and returns the bitmap. */
+export function* bakingCountry(
+  landing: Landing,
+  country: Country,
+  b: Baking,
+): Generator<void, HTMLCanvasElement> {
   const wash = WASHES[landing.biome];
   const canvas = document.createElement("canvas");
   canvas.width = b.width;
@@ -1633,12 +1672,18 @@ export function bakeCountry(landing: Landing, country: Country, b: Baking): HTML
     g.fill(path(rings), "evenodd");
   };
   layer(ringsOf(["deep_grass"]), darken(wash.deep));
+  yield;
   layer(ringsOf(["shore", "water"]), darken(wash.shore));
+  yield;
   layer(ringsOf(["water"]), darken(wash.water));
+  yield;
   // The country's woods cast their shadows as the map's do.
   castMasses(g, b, [[ringsOf(["tree", "dark_tree"]), WOOD_SHADOW]], path);
+  yield;
   layer(ringsOf(["tree"]), darken(wash.wood));
+  yield;
   layer(ringsOf(["dark_tree"]), darken(wash.darkWood));
+  yield;
   layer(ringsOf(["rock"]), darken(wash.ridgeFall));
   return canvas;
 }

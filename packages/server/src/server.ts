@@ -12,6 +12,7 @@ import { join } from "node:path";
 import { Chat, type ChatEvent, type Crowd } from "@idlin/chat";
 import {
   createCity,
+  prepareLanding,
   step,
   TICKS_PER_SECOND,
   tickMessage,
@@ -332,6 +333,8 @@ export class WorldServer {
     const events = step(this.world, inputs);
     if (this.world.tick - this.savedTick >= this.options.snapshotTicks) this.save();
     this.send(events);
+    // A piece of the next landing, so the legs-plant tick finds it made.
+    prepareLanding(this.world);
   }
 
   private send(events: readonly WorldEvent[]): void {

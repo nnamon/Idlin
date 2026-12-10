@@ -6,11 +6,14 @@
 
 import { type Atlas, groundAt } from "./atlas.ts";
 import {
+  BaseWork,
   CITIES,
   type CitySize,
   type Edge,
+  finishLanding,
   generateLanding,
   type Landing,
+  type LandingBase,
   type LandingInput,
   RAMP_WIDTH,
 } from "./landing.ts";
@@ -377,11 +380,76 @@ const inputKey = (input: LandingInput): string =>
     input.extraCaches ?? "",
   ].join(":");
 
-/** The landing `input` makes, cut for city `size`, made once and kept while it is in use. */
+/** A base's cache key: the fields of an input that the base depends on, all but the crew's. */
+const baseKey = (size: CitySize, input: LandingInput): string =>
+  `base:${size}:${input.seed}:${input.size}:${input.biome}:${input.level}`;
+
+/**
+ * The landing `input` makes, cut for city `size`, made once and kept while it
+ * is in use. From its base when `landingAhead` has made that, which gives the
+ * same landing in less time.
+ */
 export function landingFor(size: CitySize, input: LandingInput): Landing {
-  return cached(`landing:${size}:${inputKey(input)}`, () =>
-    generateLanding({ ...input, city: size }),
-  );
+  return cached(`landing:${size}:${inputKey(input)}`, () => {
+    const base = made.get(baseKey(size, input)) as LandingBase | undefined;
+    return base
+      ? finishLanding(base, { ...input, city: size })
+      : generateLanding({ ...input, city: size });
+  });
+}
+
+/** The base `landingAhead` is making, by its cache key. */
+let making: { key: string; work: BaseWork } | null = null;
+/** The last base key the generator refused; left for the tick that asks to refuse. */
+let refused: string | null = null;
+
+/**
+ * Makes the next piece of the landing `input` makes for city `size`, and of
+ * its two grounds, ramp up and ramp down, and says whether all of it is made:
+ * a stage of the base (a few milliseconds each), then the landing, then each
+ * ground. Called once a tick in the ticks before legs-plant, it spreads over
+ * those ticks the work the legs-plant tick and the ramp's would otherwise do
+ * at once. What it makes goes into the cache `landingFor` and `landingGround`
+ * read, under the key they would make it under, and each is the pure
+ * function of its key that they would make, so making it ahead changes when
+ * the time is spent and nothing else. An input the generator refuses is left
+ * for `landingFor` to refuse.
+ */
+export function landingAhead(size: CitySize, input: LandingInput): boolean {
+  const key = `${size}:${inputKey(input)}`;
+  const at = baseKey(size, input);
+  if (refused === at) return true;
+  try {
+    if (!made.has(`landing:${key}`)) {
+      if (!made.has(at)) {
+        if (making?.key !== at) {
+          const { seed, size: sizeClass, biome, level } = input;
+          making = {
+            key: at,
+            work: new BaseWork({ seed, city: size, size: sizeClass, biome, level }),
+          };
+        }
+        const work = making.work;
+        if (work.step()) {
+          cached(at, () => work.base);
+          making = null;
+        }
+        return false;
+      }
+      landingFor(size, input);
+      return false;
+    }
+    for (const ramp of [false, true]) {
+      if (made.has(`ground:${key}:${ramp}`)) continue;
+      landingGround(size, input, ramp);
+      return false;
+    }
+    return true;
+  } catch {
+    refused = at;
+    making = null;
+    return true;
+  }
 }
 
 /**
@@ -397,10 +465,12 @@ export function landingGround(size: CitySize, input: LandingInput, rampDown: boo
 }
 
 /**
- * What the ground functions have made, by key, the newest last. Generating a
- * landing takes a while, and a world in a landing asks for its ground at each
- * restore and each viewer message, so the last few are kept. What is kept is
- * a pure function of its key, so keeping it changes nothing but the time.
+ * What the ground functions have made, by key, the newest last: landings,
+ * grounds, the deck's ground and the landing bases `landingAhead` makes.
+ * Generating a landing takes a while, and a world in a landing asks for its
+ * ground at each restore and each viewer message, so the last few are kept.
+ * What is kept is a pure function of its key, so keeping it changes nothing
+ * but the time.
  */
 const made = new Map<string, unknown>();
 const KEEP = 12;

@@ -112,8 +112,12 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   markers, den lettering, numbers (`landing/numbers.ts`), name plates
   (`landing/plates.ts`) and the corners. It draws
   through a WebGL 2 batcher of atlas pages (`landing/batch.ts`), or Canvas 2D
-  without it, and `?nonames` leaves its lettering off. The sim's generated landing is
-  turned into the renderer's map by `sitemap.ts`, and each tick's viewer
+  without it, and `?nonames` leaves its lettering off. In the 300 ticks before
+  legs-plant it makes the coming landing a piece a tick (`prepareLanding` in the
+  sim, then the site map, the ground's plan, its bakes and their textures, and
+  the frames and drawings the landing draws first), so the landed tick finds
+  them made; the server makes the sim's part the same way. The sim's generated
+  landing is turned into the renderer's map by `sitemap.ts`, and each tick's viewer
   message is read by `message.ts`; a city of its own encodes and reads the
   same message the server sends. `?renderer=canvas` draws with Canvas 2D.
   Until the server sends a world, and while it cannot be reached, the page says
@@ -128,8 +132,12 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   stops before saving a crowd frame if the viewer reports zero citizens.
   `--no-names` shoots the landing without names, numbers and corners, and
   `--bench <n>` times n frames after each shot and writes `<name>.bench.json`
-  (its `plateMoves` counts the moves name plates already shown started; a
-  glide over several ticks counts once). With names on, a shot also writes
+  (`whole` is the drawing, `step` the world's sixtieth of a second before it,
+  the sim's ticks and the page reading their messages, `frame` the step and
+  `build` together, the page's own work for a frame, and `slowest` the ten
+  longest of those with their tick; `landing.prepared` says whether the landing
+  was found made ahead, and `plateMoves` counts the moves name plates already
+  shown started, a glide over several ticks counting once). With names on, a shot also writes
   `<name>.plates.json`, the name-plate layout behind the frame and its
   inputs, and with `--bench` `<name>.history.json`, the layout's inputs and result for
   each tick of the timed frames (the last 64 ticks of them, for a long bench).

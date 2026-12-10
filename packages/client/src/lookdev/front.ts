@@ -53,9 +53,19 @@ let layers = 0;
 
 /** The tick the black is drawn over each tile of the padded grid (see the head of this file). */
 export function shownOf(sim: SimLanding, broke = 0): Shown {
+  const steps = shownSteps(sim, broke);
+  for (;;) {
+    const next = steps.next();
+    if (next.done) return next.value;
+  }
+}
+
+/** `shownOf` a part at a time, for a page that makes it ahead: it yields between parts. */
+export function* shownSteps(sim: SimLanding, broke = 0): Generator<void, Shown> {
   const known = broke === 0 ? shownBy.get(sim) : undefined;
   if (known) return known;
   const front = frontOf(sim, MARCH);
+  yield;
   const W = sim.width + 2 * PAD;
   const H = sim.height + 2 * PAD;
   const at = new Float64Array(W * H).fill(Number.NaN);
@@ -73,6 +83,7 @@ export function shownOf(sim: SimLanding, broke = 0): Shown {
       if (Number.isFinite(taken)) at[i] = taken;
       else if (front.out[j] === 0) at[i] = Number.POSITIVE_INFINITY;
     }
+  yield;
   // What is neither ground the black takes nor the city's own takes the
   // latest tick round it, ring by ring in from the ground.
   let ring: number[] = [];

@@ -36,7 +36,9 @@ import {
   landed,
   landingFor,
   type Message,
+  nextLanding,
   onLine,
+  prepareLanding,
   RAMP_WIDTH,
   type Rank,
   rampDown,
@@ -64,7 +66,9 @@ import {
   standingHeight,
 } from "../lookdev/c-monster.ts";
 import { AWAKE } from "../lookdev/fray.ts";
+import { shownSteps } from "../lookdev/front.ts";
 import { wantWake } from "../lookdev/message.ts";
+import { siteLandingSteps } from "../lookdev/sitemap.ts";
 import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
@@ -92,13 +96,14 @@ import { MARKED, type Marked, markerDrawing } from "./drops.ts";
 import { Footholds } from "./footholds.ts";
 import { BAKE_MS, Frames, type Frames as FramesT, type Sprite } from "./frames.ts";
 import {
-  bakeCountry,
-  bakeGround,
+  bakingCountry,
+  bakingGround,
   COUNTRY_X,
   COUNTRY_Y,
   countryOf,
   curves,
   darken,
+  finished,
   type GroundPlan,
   noise,
   PAD,
@@ -311,6 +316,8 @@ export interface LiveStats {
   offScreen: number;
   /** Baking at load, and the frames baked since. */
   loadMs: number;
+  /** Whether the last load found its Stand made ahead, in transit (`prepare`). */
+  prepared: boolean;
   baked: number;
   bakeMs: number;
   atlasBytes: number;
@@ -320,6 +327,14 @@ export interface LiveStats {
   seatShifts: number;
   /** Moves started by plates already shown: a glide of several ticks counts once. */
   plateMoves: number;
+}
+
+/** The landing `prepare` is making ahead, by its key: its pieces, and its Stand once made. */
+interface Ahead {
+  readonly key: string;
+  steps: Generator<void, void, void>;
+  stand: Stand | null;
+  done: boolean;
 }
 
 /** The landing a world stands on, made once. */
@@ -392,6 +407,8 @@ export class LiveLanding {
   /** Names, numbers and corners; off for the captures without lettering. */
   lettering: boolean;
   private stand: Stand | null = null;
+  /** The next landing, while `prepare` makes it and once it is made. */
+  private ahead: Ahead | null = null;
   private world: World | null = null;
   private readonly mem = new Map<number, Memory>();
   private readonly dresses = new Map<
@@ -429,6 +446,7 @@ export class LiveLanding {
     takeMs: [],
     offScreen: 0,
     loadMs: 0,
+    prepared: false,
     baked: 0,
     bakeMs: 0,
     atlasBytes: 0,
@@ -531,9 +549,10 @@ export class LiveLanding {
     const cycle = world.cycle;
     if (!cycle || !landed(cycle, world.tick)) {
       this.world = null;
+      this.prepare(world);
       return;
     }
-    const key = `${cycle.city}/${cycle.start}/${cycle.landing.seed}`;
+    const key = landingKey(cycle.city, cycle.start, cycle.landing);
     if (!this.stand || this.stand.key !== key) this.load(key, cycle.city, cycle.landing, world);
     const stand = this.stand as Stand;
     // The frames whose anchors the step-in reads are baked on the same budget as a drawn frame's.
@@ -1471,11 +1490,171 @@ export class LiveLanding {
   // -------------------------------------------------------------------------
   // The landing
 
-  /** Makes what a landing is drawn from: its plan, the baked ground, scenery and places. */
+  /**
+   * Makes, during transit, what the landing the legs are about to plant on is drawn from, so
+   * that the landed tick finds it ready: one piece a tick (a stage of the sim's landing, the
+   * ground's plan, a pass of its bake, a texture, a run of frames). The landing is the one the
+   * crew aboard now would get (`nextLanding`); if the crew changes before the legs plant, it
+   * starts again on the new one, and if that isn't made in time `load` makes it on the tick.
+   */
+  private prepare(world: World): void {
+    const cycle = world.cycle;
+    const input = cycle ? nextLanding(world) : null;
+    if (!cycle || !input) return;
+    // The sim's landing and grounds first: the landed tick's message reads them.
+    if (!prepareLanding(world)) return;
+    const key = landingKey(cycle.city, cycle.start, input);
+    if (this.ahead?.key !== key) {
+      this.forgetAhead();
+      const ahead: Ahead = { key, stand: null, done: false, steps: null as never };
+      ahead.steps = this.aheadSteps(ahead, cycle.city, input, world);
+      this.ahead = ahead;
+    }
+    const ahead = this.ahead as Ahead;
+    if (!ahead.done && ahead.steps.next().done) ahead.done = true;
+  }
+
+  /**
+   * What `prepare` makes, a piece at a time: the Stand, its two textures, then the frames and
+   * drawings the landing will draw first.
+   */
+  private *aheadSteps(
+    ahead: Ahead,
+    size: CitySize,
+    input: LandingInput,
+    world: World,
+  ): Generator<void, void, void> {
+    const stand = yield* this.standSteps(ahead.key, size, input);
+    ahead.stand = stand;
+    // The last landing's textures go first: it isn't drawn again once the city is in transit.
+    if (this.stand) {
+      this.painter.forget(this.stand.ground);
+      this.painter.forget(this.stand.country);
+    }
+    this.painter.upload(stand.country);
+    yield;
+    this.painter.upload(stand.ground);
+    yield;
+    yield* this.bakeFrames(world, stand, 8);
+  }
+
+  /** Lets go of the textures of a landing `prepare` made that won't be drawn. */
+  private forgetAhead(): void {
+    const stand = this.ahead?.stand;
+    if (stand && stand !== this.stand) {
+      this.painter.forget(stand.ground);
+      this.painter.forget(stand.country);
+    }
+    this.ahead = null;
+  }
+
+  /**
+   * Bakes each citizen's standing frames, the drawings of the landing's scenery and places, and
+   * every monster frame, yielding once it has baked for `ms` since it last resumed.
+   */
+  private *bakeFrames(world: World, stand: Stand, ms: number): Generator<void, void, void> {
+    let since = performance.now();
+    const pause = (): boolean => performance.now() - since >= ms;
+    for (const a of world.actors)
+      if (a.kind === ADVENTURER)
+        for (const f of ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const) {
+          this.frames.citizen(this.dressOf(a), "stand", f, PX, 3, true);
+          if (pause()) {
+            yield;
+            since = performance.now();
+          }
+        }
+    const drawings = new Map<string, Drawing>();
+    const add = (d: Drawing): void => {
+      drawings.set(d.key, d);
+    };
+    for (const s of stand.countryTrees) add(darkDrawing(placeDrawing(s.kind, s.build, PX)));
+    for (const s of stand.scenery) {
+      add(placeDrawing(s.kind, s.build, PX));
+      if (s.kind === "rock") add(placeShadow(s.kind, s.build, PX));
+    }
+    for (const pl of stand.places)
+      for (const kind of pl.kind === "chest" ? (["chest", "chest-open"] as const) : [pl.kind]) {
+        add(placeDrawing(kind, pl.build, PX));
+        add(placeShadow(kind, pl.build, PX));
+      }
+    for (const d of drawings.values()) {
+      this.frames.drawing(d);
+      if (pause()) {
+        yield;
+        since = performance.now();
+      }
+    }
+    for (const fam of ["fodder", "hunter", "brute", "elite"] as const)
+      for (const pose of [
+        "stand",
+        "walk0",
+        "walk1",
+        "rest",
+        "rest-up",
+        "rest-low",
+        "contact",
+      ] as const)
+        for (const facing of facingsFor(fam, pose))
+          for (let b = 0; b < BUILDS_OF[fam]; b++) {
+            this.frames.monster(fam, pose, facing, PX, "awake", b);
+            if (pause()) {
+              yield;
+              since = performance.now();
+            }
+          }
+    for (const fam of ["fodder", "hunter", "brute"] as const)
+      for (const pose of ["stand", "stalk", "walk0", "walk1", "walk2", "walk3"] as const)
+        if (hasFrame(fam, pose, "N"))
+          for (const facing of facingsFor(fam, pose)) {
+            this.frames.monster(fam, pose, facing, PX, "horde");
+            if (pause()) {
+              yield;
+              since = performance.now();
+            }
+          }
+  }
+
+  /** Makes what a landing is drawn from, if `prepare` has not: its plan, the baked ground, scenery and places. */
   private load(key: string, size: CitySize, input: LandingInput, world: World): void {
     const start = performance.now();
+    const ahead = this.ahead?.key === key ? this.ahead : null;
+    let stand = ahead?.stand ?? null;
+    this.stats.prepared = stand !== null;
+    stand ??= finished(this.standSteps(key, size, input));
+    if (this.stand) {
+      this.painter.forget(this.stand.ground);
+      this.painter.forget(this.stand.country);
+    }
+    this.stand = stand;
+    this.forgetAhead();
+    this.mem.clear();
+    this.prevDrawn.clear();
+    this.bodies = [];
+    this.numbers = [];
+    this.plates.clear();
+    this.camFrom = null;
+    this.camTo = null;
+    this.city = null;
+    this.black = null;
+    // Each citizen's standing frames, the scenery's and places' drawings and every monster
+    // frame, baked now rather than mid-landing; those `prepare` baked are found baked.
+    finished(this.bakeFrames(world, stand, Number.POSITIVE_INFINITY));
+    this.stats.loadMs = Math.round(performance.now() - start);
+  }
+
+  /** A Stand made a piece at a time: it yields after each slow piece and returns the Stand. */
+  private *standSteps(key: string, size: CitySize, input: LandingInput): Generator<void, Stand> {
     const landing = landingFor(size, input);
+    yield;
+    // What the page's other scene makes from the same landing on the landed tick (WorldScene,
+    // lookdev/world.ts), kept by the landing: its site map and the march's front.
+    yield* siteLandingSteps(landing);
+    yield;
+    yield* shownSteps(landing);
+    yield;
     const plan = planGround(landing);
+    yield;
     // The ground baked at a fixed scale, as large as a texture allows, for the whole map and
     // the ground past its edge.
     const wide = landing.width + 2 * PAD + SHEAR * (landing.height + 2 * PAD);
@@ -1489,7 +1668,7 @@ export class LiveLanding {
       ox: (PAD + SHEAR * (landing.height + PAD)) * tile,
       oy: (PAD * DEPTH + 0.6) * tile,
     };
-    const ground = bakeGround(landing, plan, {
+    const ground = yield* bakingGround(landing, plan, {
       view: bakedAt,
       width: Math.ceil(wide * tile),
       height: Math.ceil(deep * tile),
@@ -1497,9 +1676,11 @@ export class LiveLanding {
       bare: true,
       clear: true,
     });
+    yield;
     // The country past the map's edge, under the ground, coarser: it is one value darker and
     // only ever at the frame's edges.
     const country = countryOf(landing, plan.grid);
+    yield;
     const cWide = landing.width + 2 * COUNTRY_X + SHEAR * (landing.height + 2 * COUNTRY_Y);
     const cDeep = DEPTH * (landing.height + 2 * COUNTRY_Y);
     const cTile = Math.max(
@@ -1511,16 +1692,13 @@ export class LiveLanding {
       ox: (COUNTRY_X + SHEAR * (landing.height + COUNTRY_Y)) * cTile,
       oy: DEPTH * COUNTRY_Y * cTile,
     };
-    const countryCanvas = bakeCountry(landing, country, {
+    const countryCanvas = yield* bakingCountry(landing, country, {
       view: countryAt,
       width: Math.ceil(cWide * cTile),
       height: Math.ceil(cDeep * cTile),
       px: PX,
     });
-    if (this.stand) {
-      this.painter.forget(this.stand.ground);
-      this.painter.forget(this.stand.country);
-    }
+    yield;
     const [FW, FH] = CITIES[size].feet;
     const [CW, CH] = CITIES[size].hull;
     const fx0 = landing.city.x - (FW - CW) / 2 - 1;
@@ -1563,7 +1741,7 @@ export class LiveLanding {
         : { x: lx + 0.5, y: ly + 0.62, kind: "heap" as PlaceKind, build: 0 };
     });
     const hook = craneHook(size);
-    this.stand = {
+    return {
       key,
       size,
       landing,
@@ -1579,39 +1757,6 @@ export class LiveLanding {
       sitePlaces,
       winch: [landing.city.x + hook[0], landing.city.y + hook[1], hook[2]],
     };
-    this.mem.clear();
-    this.prevDrawn.clear();
-    this.bodies = [];
-    this.numbers = [];
-    this.plates.clear();
-    this.camFrom = null;
-    this.camTo = null;
-    this.city = null;
-    this.black = null;
-    // Every monster frame, and each citizen's standing frames, baked now rather than mid-landing.
-    for (const fam of ["fodder", "hunter", "brute", "elite"] as const)
-      for (const pose of [
-        "stand",
-        "walk0",
-        "walk1",
-        "rest",
-        "rest-up",
-        "rest-low",
-        "contact",
-      ] as const)
-        for (const facing of facingsFor(fam, pose))
-          for (let b = 0; b < BUILDS_OF[fam]; b++)
-            this.frames.monster(fam, pose, facing, PX, "awake", b);
-    for (const fam of ["fodder", "hunter", "brute"] as const)
-      for (const pose of ["stand", "stalk", "walk0", "walk1", "walk2", "walk3"] as const)
-        if (hasFrame(fam, pose, "N"))
-          for (const facing of facingsFor(fam, pose))
-            this.frames.monster(fam, pose, facing, PX, "horde");
-    for (const a of world.actors)
-      if (a.kind === ADVENTURER)
-        for (const f of ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const)
-          this.frames.citizen(this.dressOf(a), "stand", f, PX, 3, true);
-    this.stats.loadMs = Math.round(performance.now() - start);
   }
 
   /** The camera's aim for this tick, from the city and everyone out. */
@@ -2718,6 +2863,20 @@ export function restDrawing(
   const stride = [1, 3, 5, 7][Math.floor(tileHash(pack, 6, 979) * 4)] as number;
   return [...(REST_DRAWINGS[(start + index * stride) % n] as ["rest" | "rest-low", Facing])];
 }
+
+/** Which landing a Stand is for: the city, the cycle and every field of the landing's input. */
+const landingKey = (city: CitySize, start: number, input: LandingInput): string =>
+  [
+    city,
+    start,
+    input.seed,
+    input.size,
+    input.biome,
+    input.level,
+    input.far ?? "",
+    input.extraDens ?? "",
+    input.extraCaches ?? "",
+  ].join("/");
 
 function facingsFor(_family: Family, pose: string): readonly MFacing[] {
   return pose.startsWith("rest") || pose === "fall" || pose === "dead"

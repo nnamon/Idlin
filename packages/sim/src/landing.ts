@@ -755,6 +755,10 @@ const ROCK = T("rock");
 const LEE = T("lee");
 /** The walkable terrains, as map.ts has them. */
 const WALK = new Set([GRASS, PATH, CAMP, SHORE, DEEP_GRASS, DEN, BRIDGE]);
+/** WALK by terrain index, for the loops that ask it of every tile. */
+const WALKS: readonly boolean[] = TERRAINS.map((_, t) => WALK.has(t));
+/** Whether a tile's terrain is walkable; false for -1, a border tile not yet given one. */
+const walks = (t: number): boolean => WALKS[t] === true;
 
 /** The eight tiles round a tile, clockwise from the north; the even ones are NEIGHBOURS. */
 const AROUND: readonly (readonly [number, number])[] = [
@@ -858,22 +862,26 @@ function noise(rng: Rng, width: number, height: number, period: number): number[
   const lattice: number[] = [];
   for (let i = 0; i < gw * gh; i++) lattice.push(roll(rng, 256));
   const field: number[] = [];
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const gx = Math.floor(x / period);
-      const gy = Math.floor(y / period);
-      const fx = x - gx * period;
-      const fy = y - gy * period;
-      const v = (ox: number, oy: number): number => lattice[(gy + oy) * gw + gx + ox] as number;
-      field.push(
-        Math.floor(
-          (v(0, 0) * (period - fx) * (period - fy) +
-            v(1, 0) * fx * (period - fy) +
-            v(0, 1) * (period - fx) * fy +
-            v(1, 1) * fx * fy) /
-            (period * period),
-        ),
-      );
+  // One loop over the tiles in row order, rather than a loop in a loop, which V8 optimises
+  // in the middle of the first row and then throws away at the end of every row.
+  for (let i = 0, x = 0, y = 0; i < width * height; i++) {
+    const gx = Math.floor(x / period);
+    const gy = Math.floor(y / period);
+    const fx = x - gx * period;
+    const fy = y - gy * period;
+    const k = gy * gw + gx;
+    field.push(
+      Math.floor(
+        ((lattice[k] as number) * (period - fx) * (period - fy) +
+          (lattice[k + 1] as number) * fx * (period - fy) +
+          (lattice[k + gw] as number) * (period - fx) * fy +
+          (lattice[k + gw + 1] as number) * fx * fy) /
+          (period * period),
+      ),
+    );
+    if (++x === width) {
+      x = 0;
+      y++;
     }
   }
   return field;
@@ -1037,59 +1045,325 @@ class Heap {
   }
 }
 
+/** A thing stood on a tile of a district while the generator works: its district, block and tile. */
+type Spot = { d: number; block: number; i: number };
+
+/** What the crew awake at legs-plant sets: the far level and the extra dens and caches. */
+interface Crew {
+  readonly far: number;
+  readonly extraDens: number;
+  readonly extraCaches: number;
+}
+
+type Steps = readonly (readonly [number, number])[];
+
 /**
- * Generates a landing from its input, or throws a LandingError if the input
- * is not one: an unknown size or biome, a level or a count out of range, or a
- * seed that is not a 32-bit whole number.
+ * A landing's base: steps 0 to 8's walk out of the yard, everything the
+ * generator does before the levels. It depends on the seed, the city, the
+ * size, the biome and the level, and not on the crew, so it can be made
+ * before the crew is known (`BaseWork`) and finished for any crew
+ * (`finishLanding`). Its fields are the generator's working state, filled in
+ * by the stages below in order; nothing outside this file reads them, and
+ * the finish only reads them.
+ *
+ * The generator was one function. Split into stages that each stay small,
+ * V8 keeps each one optimised from call to call.
  */
-export function generateLanding(input: unknown): Landing {
-  const {
-    seed,
-    city: citySize,
-    size,
-    spec,
-    biome: biomeName,
-    level,
-    far: farLevel,
-    extraDens,
-    extraCaches,
-  } = readInput(input);
-  const biome = BIOME_SPECS[biomeName];
-  const shape = CITIES[citySize];
-  const [hullW, hullH] = shape.hull;
-  const [feetW, feetH] = shape.feet;
-  const [yardW, yardH] = yardOf(shape);
-  const W = spec.width;
-  const H = spec.height;
-  const N = W * H;
-  // One stream a stage, so that a change to one stage's draws leaves the others' alone.
-  const master = createRng(seed);
-  const fork = (): Rng => createRng(nextU32(master) | 0);
-  const layoutRng = fork();
-  const graphRng = fork();
-  const contentRng = fork();
-  const shapeRng = fork();
-  const boonRng = fork();
-
-  const at = (x: number, y: number): number => y * W + x;
-  const inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H;
-  const xOf = (i: number): number => i % W;
-  const yOf = (i: number): number => (i - (i % W)) / W;
-  const point = (i: number): Point => ({ x: xOf(i), y: yOf(i) });
-
-  const tiles: number[] = new Array(N).fill(GRASS);
+export class LandingBase {
+  readonly seed: number;
+  readonly citySize: CitySize;
+  readonly size: SizeClass;
+  readonly spec: SizeSpec;
+  readonly biomeName: Biome;
+  readonly level: number;
+  readonly biome: BiomeSpec;
+  readonly shape: CitySpec;
+  readonly hullW: number;
+  readonly hullH: number;
+  readonly feetW: number;
+  readonly feetH: number;
+  readonly yardW: number;
+  readonly yardH: number;
+  readonly W: number;
+  readonly H: number;
+  readonly N: number;
+  readonly layoutRng: Rng;
+  readonly graphRng: Rng;
+  readonly contentRng: Rng;
+  readonly shapeRng: Rng;
+  /** Only the finish draws on it, from a copy, so a base can be finished more than once. */
+  readonly boonRng: Rng;
+  readonly at: (x: number, y: number) => number;
+  readonly inside: (x: number, y: number) => boolean;
+  readonly xOf: (i: number) => number;
+  readonly yOf: (i: number) => number;
+  readonly point: (i: number) => Point;
+  readonly tiles: number[];
   /** The district a tile is in, or -1. */
-  const owner: number[] = new Array(N).fill(-1);
+  readonly owner: number[];
   /** The passage whose gate or opened border a tile is, or -1. */
-  const label: number[] = new Array(N).fill(-1);
+  readonly label: number[];
   /** Tiles the growth may not take: gates and their jambs. */
-  const fixed: boolean[] = new Array(N).fill(false);
+  readonly fixed: boolean[];
   /** Tiles no barrier or obstacle may take: lanes, gates and the city's apron. */
-  const kept: boolean[] = new Array(N).fill(false);
-  /** How many tiles in from the map's nearest edge a tile is; under RIM is the rim. */
-  const depthOf = (x: number, y: number): number => Math.min(x, y, W - 1 - x, H - 1 - y);
-  const rim: boolean[] = Array.from({ length: N }, (_, i) => depthOf(xOf(i), yOf(i)) < RIM);
+  readonly kept: boolean[];
+  /** Under RIM tiles in from the map's nearest edge. */
+  readonly rim: boolean[];
+  /** Each tile's eight round it, eight to a tile in AROUND's order; -1 for one off the map. */
+  readonly around8: Int32Array;
+  /** Each tile's four neighbours, four to a tile in NEIGHBOURS' order; -1 for one off the map. */
+  readonly next4: Int32Array;
 
+  // 0. The city's ground (`cityGround`).
+  home!: Box;
+  city!: Rect;
+  tallTop!: number;
+  legs!: Rect;
+  yard!: boolean[];
+  fromYard!: number[];
+  columns!: { x0: number; x1: number }[];
+  closed!: boolean[];
+  strip!: boolean[];
+  brink!: boolean[];
+  rampSide!: Edge;
+  rx!: number;
+  ry!: number;
+  cx!: number;
+  cy!: number;
+  cityRight!: number;
+  cityBottom!: number;
+  rampBase!: Rect;
+  ramp!: Point;
+  // 1. Blocks (`cutBlocks`) and districts (`growDistricts`).
+  xs!: number[];
+  ys!: number[];
+  gw!: number;
+  gh!: number;
+  B!: number;
+  boxes!: Box[];
+  insets!: Box[];
+  onSide!: (b: number, side: number) => boolean;
+  beside!: (b: number, steps: Steps) => number[];
+  shutBlock!: boolean[];
+  districtOf!: number[];
+  facesYard!: (b: number, c: number) => boolean;
+  free!: number[];
+  band!: number[];
+  seeds!: number[];
+  bandOf!: number[];
+  count!: number;
+  each!: number[];
+  parentBlock!: number[];
+  blocksOf!: number[][];
+  yardSide!: boolean[];
+  blockUnder!: number[];
+  blockAt!: (x: number, y: number) => number;
+  claim!: (i: number, district: number) => void;
+  // 2. Passages (`findSides`, `joinDistricts`).
+  sides!: Side[];
+  onTree!: Set<Side>;
+  far!: boolean[];
+  chosen!: Side[];
+  kinds!: DistrictKind[];
+  // 3. The skeleton (`skeleton`, `graphDistances`, `standOrder`).
+  links!: Link[];
+  linksOf!: number[][];
+  hub!: number[];
+  centre!: number[];
+  lay!: (district: number, block: number, to: number) => number[];
+  steps!: number[];
+  distance!: number[];
+  homeward!: number[];
+  depth!: number[];
+  apart!: number[][];
+  outer!: number[];
+  order!: number[][];
+  crowded!: boolean[];
+  pastRamp!: (i: number) => boolean;
+  pileAt!: Spot[];
+  oreAt!: Spot[];
+  patches!: { d: number; i: number; terrain: number; r: number }[];
+  entryLanes!: { side: number; d: number; lane: number[]; gap: number[] }[];
+  // 4. The ground (`bendLand`, `growGround`).
+  rough!: number[];
+  fine!: number[];
+  clear!: number[];
+  land!: number[];
+  // 5. Barriers (`barriers`).
+  grows!: number[];
+  // 6. Dressing (`dress`).
+  patch!: (i: number, r: number) => number[];
+  // 8. The walk out of the yard (`walkOut`).
+  out!: number[];
+  gateWalk!: number[];
+  byWalk!: number[];
+  ring!: number[];
+
+  constructor(input: ReturnType<typeof readInput>) {
+    const { seed, city: citySize, size, spec, biome: biomeName, level } = input;
+    this.seed = seed;
+    this.citySize = citySize;
+    this.size = size;
+    this.spec = spec;
+    this.biomeName = biomeName;
+    this.level = level;
+    this.biome = BIOME_SPECS[biomeName];
+    this.shape = CITIES[citySize];
+    [this.hullW, this.hullH] = this.shape.hull;
+    [this.feetW, this.feetH] = this.shape.feet;
+    [this.yardW, this.yardH] = yardOf(this.shape);
+    const W = spec.width;
+    const H = spec.height;
+    const N = W * H;
+    this.W = W;
+    this.H = H;
+    this.N = N;
+    // One stream a stage, so that a change to one stage's draws leaves the others' alone.
+    const master = createRng(seed);
+    const fork = (): Rng => createRng(nextU32(master) | 0);
+    this.layoutRng = fork();
+    this.graphRng = fork();
+    this.contentRng = fork();
+    this.shapeRng = fork();
+    this.boonRng = fork();
+
+    const at = (x: number, y: number): number => y * W + x;
+    const xOf = (i: number): number => i % W;
+    const yOf = (i: number): number => (i - (i % W)) / W;
+    this.at = at;
+    this.inside = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < W && y < H;
+    this.xOf = xOf;
+    this.yOf = yOf;
+    this.point = (i: number): Point => ({ x: xOf(i), y: yOf(i) });
+
+    this.tiles = new Array(N).fill(GRASS);
+    this.owner = new Array(N).fill(-1);
+    this.label = new Array(N).fill(-1);
+    this.fixed = new Array(N).fill(false);
+    this.kept = new Array(N).fill(false);
+    /** How many tiles in from the map's nearest edge a tile is; under RIM is the rim. */
+    const depthOf = (x: number, y: number): number => Math.min(x, y, W - 1 - x, H - 1 - y);
+    this.rim = Array.from({ length: N }, (_, i) => depthOf(xOf(i), yOf(i)) < RIM);
+    this.around8 = stepTable(W, H, AROUND);
+    this.next4 = stepTable(W, H, NEIGHBOURS);
+  }
+}
+
+/** For each tile of a W by H map, the tile each of `steps` leads to, or -1 off the map. */
+function stepTable(W: number, H: number, steps: Steps): Int32Array {
+  const table = new Int32Array(W * H * steps.length);
+  for (let i = 0, k = 0; i < W * H; i++) {
+    const x0 = i % W;
+    const y0 = (i - x0) / W;
+    for (const [dx, dy] of steps) {
+      const [x, y] = [x0 + dx, y0 + dy];
+      table[k++] = x >= 0 && y >= 0 && x < W && y < H ? y * W + x : -1;
+    }
+  }
+  return table;
+}
+
+/** Steps from the nearest of some tiles, 4-connected over walkable ground off the camp; -1 off it. */
+function walkSteps(next4: Int32Array, tiles: readonly number[], starts: readonly number[]) {
+  const steps: number[] = new Array(tiles.length).fill(-1);
+  for (const s of starts) steps[s] = 0;
+  const queue = [...starts];
+  for (let head = 0; head < queue.length; head++) {
+    const i = queue[head] as number;
+    for (let k = i * 4; k < i * 4 + 4; k++) {
+      const j = next4[k] as number;
+      if (j === -1) continue;
+      if (steps[j] !== -1 || tiles[j] === CAMP || !walks(tiles[j] as number)) continue;
+      steps[j] = (steps[i] as number) + 1;
+      queue.push(j);
+    }
+  }
+  return steps;
+}
+
+/** Marks a tile, and the eight round it, as within a tile of something that stands. */
+function markCrowded(W: number, H: number, crowded: boolean[], i: number): void {
+  const x0 = i % W;
+  const y0 = (i - x0) / W;
+  for (let dy = -1; dy <= 1; dy++) {
+    for (let dx = -1; dx <= 1; dx++) {
+      const [x, y] = [x0 + dx, y0 + dy];
+      if (x >= 0 && y >= 0 && x < W && y < H) crowded[y * W + x] = true;
+    }
+  }
+}
+
+/** Step 0 up to the ramp, which depends on nothing but the city and the size class. */
+interface Grounds {
+  readonly home: Box;
+  readonly city: Rect;
+  readonly tallTop: number;
+  readonly legs: Rect;
+  readonly yard: boolean[];
+  readonly fromYard: number[];
+  readonly columns: { x0: number; x1: number }[];
+  readonly closed: boolean[];
+  readonly strip: boolean[];
+  readonly brink: boolean[];
+}
+
+/**
+ * `groundsOf` by city, size class and the map's size (which tests change in
+ * place). Nothing writes to what it holds once it is made.
+ */
+const groundsMade = new Map<string, Grounds>();
+
+/** Step 0: the city's ground, the yard, the lee and the strip, and the ramp. */
+function cityGround(g: LandingBase): void {
+  const key = `${g.citySize}:${g.size}:${g.W}:${g.H}`;
+  const made = groundsMade.get(key) ?? groundsOf(g);
+  groundsMade.set(key, made);
+  const { city } = made;
+  const { hullW, hullH, layoutRng } = g;
+  // The ramp comes down on the east, south or west: the north is behind the city.
+  const rampIndex = 1 + roll(layoutRng, 3);
+  const rampSide = EDGES[rampIndex] as Edge;
+  const [rx, ry] = TOWARD[rampIndex] as [number, number];
+  const cx = city.x + (hullW >> 1);
+  const cy = city.y + (hullH >> 1);
+  const cityRight = city.x + city.width - 1;
+  const cityBottom = city.y + city.height - 1;
+  // The ramp: RAMP_WIDTH tiles wide and two long, out from the middle of that side.
+  const half = RAMP_WIDTH >> 1;
+  const rampBase: Rect =
+    rx > 0
+      ? { x: cityRight + 1, y: cy - half, width: 2, height: RAMP_WIDTH }
+      : rx < 0
+        ? { x: city.x - 2, y: cy - half, width: 2, height: RAMP_WIDTH }
+        : ry > 0
+          ? { x: cx - half, y: cityBottom + 1, width: RAMP_WIDTH, height: 2 }
+          : { x: cx - half, y: city.y - 2, width: RAMP_WIDTH, height: 2 };
+  const ramp: Point =
+    rx > 0
+      ? { x: cityRight + 2, y: cy }
+      : rx < 0
+        ? { x: city.x - 2, y: cy }
+        : ry > 0
+          ? { x: cx, y: cityBottom + 2 }
+          : { x: cx, y: city.y - 2 };
+  Object.assign(g, {
+    ...made,
+    rampSide,
+    rx,
+    ry,
+    cx,
+    cy,
+    cityRight,
+    cityBottom,
+    rampBase,
+    ramp,
+  } satisfies Partial<LandingBase>);
+}
+
+/** Step 0 for a city and size class: the city's ground, the yard, the lee and the strip. */
+function groundsOf(g: LandingBase): Grounds {
+  const { W, H, N, size, citySize, shape, hullW, hullH, feetW, feetH, yardW, yardH } = g;
+  const { at, inside, xOf, yOf } = g;
   // 0. The city's ground in the middle: the bubble's footprint, which holds the
   // legs' ground, the hull in its middle and the ramp on any side. None of it
   // depends on the seed, so neither does the check that each strip between
@@ -1197,33 +1471,12 @@ export function generateLanding(input: unknown): Landing {
         return inside(x, y) && strip[at(x, y)] === true;
       }),
   );
-  // The ramp comes down on the east, south or west: the north is behind the city.
-  const rampIndex = 1 + roll(layoutRng, 3);
-  const rampSide = EDGES[rampIndex] as Edge;
-  const [rx, ry] = TOWARD[rampIndex] as [number, number];
-  const cx = city.x + (hullW >> 1);
-  const cy = city.y + (hullH >> 1);
-  const cityRight = city.x + city.width - 1;
-  const cityBottom = city.y + city.height - 1;
-  // The ramp: RAMP_WIDTH tiles wide and two long, out from the middle of that side.
-  const half = RAMP_WIDTH >> 1;
-  const rampBase: Rect =
-    rx > 0
-      ? { x: cityRight + 1, y: cy - half, width: 2, height: RAMP_WIDTH }
-      : rx < 0
-        ? { x: city.x - 2, y: cy - half, width: 2, height: RAMP_WIDTH }
-        : ry > 0
-          ? { x: cx - half, y: cityBottom + 1, width: RAMP_WIDTH, height: 2 }
-          : { x: cx - half, y: city.y - 2, width: RAMP_WIDTH, height: 2 };
-  const ramp: Point =
-    rx > 0
-      ? { x: cityRight + 2, y: cy }
-      : rx < 0
-        ? { x: city.x - 2, y: cy }
-        : ry > 0
-          ? { x: cx, y: cityBottom + 2 }
-          : { x: cx, y: city.y - 2 };
+  return { home, city, tallTop, legs, yard, fromYard, columns, closed, strip, brink };
+}
 
+/** Step 1: the blocks, and how far out each lies. */
+function cutBlocks(g: LandingBase): void {
+  const { W, H, size, spec, layoutRng, home, columns, tallTop, strip, at } = g;
   // 1. Blocks, inside the rim, cut along the edges of the city's ground.
   /** Cuts a stretch into blocks near the class's size, none under the least: where each ends. */
   const cut = (from: number, to: number): number[] => {
@@ -1359,7 +1612,28 @@ export function generateLanding(input: unknown): Landing {
   const band = blocksOut.map((steps) =>
     steps === 0 ? 0 : 1 + Math.floor(((steps - 1) * spec.bands) / farthest),
   );
+  Object.assign(g, {
+    xs,
+    ys,
+    gw,
+    gh,
+    B,
+    boxes,
+    insets,
+    onSide,
+    beside,
+    shutBlock,
+    districtOf,
+    facesYard,
+    free,
+    band,
+  } satisfies Partial<LandingBase>);
+}
 
+/** Step 1: the districts, grown over the blocks from their seeds. */
+function growDistricts(g: LandingBase): void {
+  const { W, H, N, spec, layoutRng, B, gw, gh, xs, ys, free, band, districtOf } = g;
+  const { beside, facesYard, fixed, strip, brink, owner, kept, at, inside, xOf, yOf } = g;
   // Districts. Each ring gets a seed block for every few of its blocks, each seed
   // the block farthest from the seeds so far. The free blocks are one piece, the
   // strips and corners round the city's, so the growth reaches all of them. Then
@@ -1463,7 +1737,24 @@ export function generateLanding(input: unknown): Landing {
     owner[i] = district;
     kept[i] = true;
   };
+  Object.assign(g, {
+    seeds,
+    bandOf,
+    count,
+    each,
+    parentBlock,
+    blocksOf,
+    yardSide,
+    blockUnder,
+    blockAt,
+    claim,
+  } satisfies Partial<LandingBase>);
+}
 
+/** Step 2: where a passage between each two districts side by side would go. */
+function findSides(g: LandingBase): void {
+  const { B, gw, districtOf, boxes, facesYard, fromYard, yardSide, closed, bandOf } = g;
+  const { graphRng, count, at } = g;
   // 2. Passages. Every two districts with blocks side by side are neighbours, and
   // one of those sides, drawn by lot, is where a passage between them would go.
   const sideOf = new Map<number, Side>();
@@ -1533,6 +1824,13 @@ export function generateLanding(input: unknown): Landing {
     }
   }
   const sides = [...sideOf.values()];
+  g.sides = sides;
+}
+
+/** Step 2: the spanning tree, the river and the loops, and the districts' kinds. */
+function joinDistricts(g: LandingBase): void {
+  const { sides, each, count, boxes, onSide, districtOf, yardSide, graphRng, contentRng } = g;
+  const { biome, spec } = g;
   // The spanning tree. Every yard pocket opens onto the strip, so its passage
   // to the city is on it from the start. Then it is grown outward: always the
   // lightest side that joins a new district, and a nearer ring is always lighter.
@@ -1621,7 +1919,15 @@ export function generateLanding(input: unknown): Landing {
   ).forEach((d, n) => {
     kinds[d] = biome.deck[n % biome.deck.length] as DistrictKind;
   });
+  Object.assign(g, { onTree, far, chosen, kinds } satisfies Partial<LandingBase>);
+}
 
+/** Step 3: the city's ground and lanes, the blocks' hubs and the gates. */
+function skeleton(g: LandingBase): void {
+  const { N, home, closed, claim, yard, owner, kept, tiles, city, cityBottom, cityRight } = g;
+  const { rampBase, ramp, rx, ry, insets, layoutRng, boxes, parentBlock, B, each, seeds } = g;
+  const { chosen, spec, graphRng, fixed, label, far, onTree, bandOf, kinds } = g;
+  const { at, inside, xOf, yOf } = g;
   // 3. The skeleton. The city first: its footprint, its ramp and its ground round
   // them, all but the outermost tile, whose neighbours are not all the city's.
   for (let y = home.y0 + 1; y < home.y1 - 1; y++) {
@@ -1795,7 +2101,12 @@ export function generateLanding(input: unknown): Landing {
     (linksOf[link.side.a] as number[]).push(id);
     (linksOf[link.side.b] as number[]).push(id);
   });
+  Object.assign(g, { links, linksOf, hub, centre, lay } satisfies Partial<LandingBase>);
+}
 
+/** Step 3: distances over the graph. */
+function graphDistances(g: LandingBase): void {
+  const { each, linksOf, links, count } = g;
   // Distances over the graph: fewest passages, and fewest tiles along the lanes.
   const steps: number[] = each.map((d) => (d === 0 ? 0 : -1));
   const queue = [0];
@@ -1849,7 +2160,14 @@ export function generateLanding(input: unknown): Landing {
     }
     return hops;
   });
+  Object.assign(g, { steps, distance, homeward, depth, apart } satisfies Partial<LandingBase>);
+}
 
+/** Step 3: where things stand in each district, the piles and seams, and the horde's gaps. */
+function standOrder(g: LandingBase): void {
+  const { W, H, N, size, spec, insets, each, blocksOf, contentRng, graphRng, ramp } = g;
+  const { blockUnder, kinds, lay, boxes, districtOf, onSide, hub, claim } = g;
+  const { at, xOf, yOf } = g;
   // Where things stand in a district: the tiles in the room of its blocks, in
   // one fixed order (the blocks shuffled, a tile of each in turn from a drawn
   // start). Each thing takes the first tile in that order that it may have.
@@ -1873,21 +2191,12 @@ export function generateLanding(input: unknown): Landing {
     }
     return list;
   });
-  const taken: boolean[] = new Array(N).fill(false);
   /** Tiles within a tile of something that stands. */
   const crowded: boolean[] = new Array(N).fill(false);
-  const crowd = (i: number): void => {
-    taken[i] = true;
-    for (let dy = -1; dy <= 1; dy++) {
-      for (let dx = -1; dx <= 1; dx++) {
-        if (inside(xOf(i) + dx, yOf(i) + dy)) crowded[at(xOf(i) + dx, yOf(i) + dy)] = true;
-      }
-    }
-  };
+  const crowd = (i: number): void => markCrowded(W, H, crowded, i);
   /** More than RAMP_CLEAR tiles from the ramp, in a straight line. */
   const pastRamp = (i: number): boolean =>
     Math.abs(xOf(i) - ramp.x) + Math.abs(yOf(i) - ramp.y) > RAMP_CLEAR;
-  type Spot = { d: number; block: number; i: number };
   // Scrap piles, one for each 500 tiles, then seams of ore, one for each 700,
   // each shared out by the number of blocks a district has: each goes to the
   // district with the most blocks for each of its kind it holds, on the next
@@ -1998,7 +2307,22 @@ export function generateLanding(input: unknown): Landing {
     }
     return { side, d, lane, gap };
   });
+  Object.assign(g, {
+    outer,
+    order,
+    crowded,
+    pastRamp,
+    pileAt,
+    oreAt,
+    patches,
+    entryLanes,
+  } satisfies Partial<LandingBase>);
+}
 
+/** Step 4: whose land each tile is, bent by noise. */
+function bendLand(g: LandingBase): void {
+  const { W, H, spec, shapeRng, owner, fixed, rim, strip, districtOf, blockAt } = g;
+  const { xOf, yOf, around8 } = g;
   // 4. The ground. First whose land each tile is. Unbent, that is the district of
   // the block under it. Smooth noise bends it: a tile looks up the block a few
   // tiles to one side, by an amount that is nothing beside a lane or a gate and
@@ -2013,36 +2337,53 @@ export function generateLanding(input: unknown): Landing {
   const wavefront = clear.flatMap((steps, i) => (steps === 0 ? [i] : []));
   for (let head = 0; head < wavefront.length; head++) {
     const i = wavefront[head] as number;
-    for (const [dx, dy] of AROUND) {
-      const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-      if (!inside(x, y) || clear[at(x, y)] !== -1) continue;
-      clear[at(x, y)] = (clear[i] as number) + 1;
-      wavefront.push(at(x, y));
+    for (let k = i * 8; k < i * 8 + 8; k++) {
+      const j = around8[k] as number;
+      if (j === -1 || clear[j] !== -1) continue;
+      clear[j] = (clear[i] as number) + 1;
+      wavefront.push(j);
     }
   }
+  /** How far the noise moves a tile `most` tiles from a lane looks, by one sway field. */
+  const sway = (field: readonly number[], i: number, most: number): number =>
+    Math.max(-most, Math.min(most, Math.floor((((field[i] as number) - 128) * most) / 40)));
   let land: number[] = owner.map((d, i) => {
     if (d !== -1) return d;
     if (fixed[i] || rim[i] || strip[i]) return -1;
     const most = Math.min(spec.warp, (clear[i] as number) - 1);
-    const sway = (field: readonly number[]): number =>
-      Math.max(-most, Math.min(most, Math.floor((((field[i] as number) - 128) * most) / 40)));
-    const x = Math.max(0, Math.min(W - 1, xOf(i) + sway(swayX)));
-    const y = Math.max(0, Math.min(H - 1, yOf(i) + sway(swayY)));
+    const x = Math.max(0, Math.min(W - 1, xOf(i) + sway(swayX, i, most)));
+    const y = Math.max(0, Math.min(H - 1, yOf(i) + sway(swayY, i, most)));
     return districtOf[blockAt(x, y)] as number;
   });
+  const votes = new Int32Array(8);
   for (let pass = 0; pass < 2; pass++) {
-    land = land.map((d, i) => {
+    const was = land;
+    land = was.map((d, i) => {
       if (owner[i] !== -1 || fixed[i] || rim[i] || strip[i]) return d;
       // The district most of the nine tiles here belong to, if five or more do.
-      const votes: number[] = [];
-      for (const [dx, dy] of AROUND) {
-        const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-        if (inside(x, y) && land[at(x, y)] !== -1) votes.push(land[at(x, y)] as number);
+      // Of eight votes only one district can have five.
+      let n = 0;
+      for (let k = i * 8; k < i * 8 + 8; k++) {
+        const j = around8[k] as number;
+        if (j !== -1 && was[j] !== -1) votes[n++] = was[j] as number;
       }
-      for (const v of votes) if (v !== d && votes.filter((w) => w === v).length >= 5) return v;
+      for (let p = 0; p < n; p++) {
+        const v = votes[p] as number;
+        if (v === d) continue;
+        let same = 0;
+        for (let q = 0; q < n; q++) if (votes[q] === v) same++;
+        if (same >= 5) return v;
+      }
       return d;
     });
   }
+  Object.assign(g, { rough, fine, clear, land } satisfies Partial<LandingBase>);
+}
+
+/** Step 4: each district grown from its lanes over its land. */
+function growGround(g: LandingBase): void {
+  const { N, owner, fixed, rim, strip, brink, yardSide, land, clear, rough, closed } = g;
+  const { around8, next4 } = g;
   // Then the district itself: grown from its lanes, a tile at a time, each next
   // to one it already has. Its own land comes first, nearest the lanes first;
   // land that its district could not reach that way goes after, to whichever
@@ -2056,10 +2397,9 @@ export function generateLanding(input: unknown): Landing {
   const LATER = 0x1_0000;
   const offer = (i: number): void => {
     const district = owner[i] as number;
-    for (const [dx, dy] of NEIGHBOURS) {
-      const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-      if (!inside(x, y)) continue;
-      const j = at(x, y);
+    for (let k = i * 4; k < i * 4 + 4; k++) {
+      const j = next4[k] as number;
+      if (j === -1) continue;
       if (done[j] || (brink[j] && !yardSide[district])) continue;
       const order =
         (land[j] === district ? 0 : LATER) + (clear[j] as number) * 256 + (rough[j] as number);
@@ -2074,17 +2414,22 @@ export function generateLanding(input: unknown): Landing {
     if (done[i]) continue;
     done[i] = true;
     let alone = true;
-    for (const [dx, dy] of AROUND) {
-      const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-      if (!inside(x, y)) continue;
-      const other = owner[at(x, y)] as number;
+    for (let k = i * 8; k < i * 8 + 8; k++) {
+      const j = around8[k] as number;
+      if (j === -1) continue;
+      const other = owner[j] as number;
       if (other !== -1 && other !== district) alone = false;
     }
     if (!alone) continue;
     owner[i] = district;
     offer(i);
   }
+}
 
+/** Step 5: the open passages, and the barriers along the rest of the borders. */
+function barriers(g: LandingBase): void {
+  const { N, owner, count, label, rim, strip, brink, links, kinds, tiles, biome, far } = g;
+  const { spec, around8, next4 } = g;
   // 5. Barriers. A yard passage's ground is the strip. Where a passage between
   // two pockets is open, the border between its two districts goes: each border
   // tile that touches one of the two and has no third district, no other
@@ -2093,10 +2438,10 @@ export function generateLanding(input: unknown): Landing {
   /** The districts among the eight tiles round a tile, lowest first. */
   const around = (i: number): number[] => {
     const found: number[] = [];
-    for (const [dx, dy] of AROUND) {
-      const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-      if (!inside(x, y)) continue;
-      const d = owner[at(x, y)] as number;
+    for (let k = i * 8; k < i * 8 + 8; k++) {
+      const j = around8[k] as number;
+      if (j === -1) continue;
+      const d = owner[j] as number;
       if (d !== -1 && !found.includes(d)) found.push(d);
     }
     return found.sort((p, q) => p - q);
@@ -2104,19 +2449,19 @@ export function generateLanding(input: unknown): Landing {
   // The sides of each pocket (docs/art.md, section 8): for each of north, east,
   // south and west, how many of its tiles have a next tile that way that is not
   // the pocket's, and how many of those are barrier, rim or a gate. Only the
-  // strip is open so far. The tiles are the finished map's from here.
+  // strip is open so far. The tiles are the finished map's from here. TOWARD
+  // runs in NEIGHBOURS' order, so `next4` has a tile's next tile each way.
   const sideAll: number[] = new Array(4 * count).fill(0);
   const sideShut: number[] = new Array(4 * count).fill(0);
   for (let j = 0; j < N; j++) {
     const d = owner[j] as number;
     if (d < 1) continue;
-    TOWARD.forEach(([dx, dy], k) => {
-      const [x, y] = [xOf(j) + dx, yOf(j) + dy];
-      if (inside(x, y) && owner[at(x, y)] === d) return;
+    for (let k = 0; k < 4; k++) {
+      const n = next4[j * 4 + k] as number;
+      if (n !== -1 && owner[n] === d) continue;
       sideAll[4 * d + k] = (sideAll[4 * d + k] as number) + 1;
-      if (!inside(x, y) || !strip[at(x, y)])
-        sideShut[4 * d + k] = (sideShut[4 * d + k] as number) + 1;
-    });
+      if (n === -1 || !strip[n]) sideShut[4 * d + k] = (sideShut[4 * d + k] as number) + 1;
+    }
   }
   /** Sides of a pocket at least half shut, after `lost` of each side's shut tiles open. */
   const bounded = (d: number, lost: readonly number[]): number =>
@@ -2145,10 +2490,9 @@ export function generateLanding(input: unknown): Landing {
     for (const i of between2.get(Math.min(a, b) * count + Math.max(a, b)) ?? []) {
       let touches = false;
       let clear = true;
-      for (const [dx, dy] of NEIGHBOURS) {
-        const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-        if (!inside(x, y)) continue;
-        const j = at(x, y);
+      for (let k = i * 4; k < i * 4 + 4; k++) {
+        const j = next4[k] as number;
+        if (j === -1) continue;
         if (owner[j] !== -1) touches = true;
         else if (label[j] !== -1) clear &&= label[j] === id;
         else clear &&= around(j).every((d) => d === a || d === b);
@@ -2161,13 +2505,14 @@ export function generateLanding(input: unknown): Landing {
     const lostA = [0, 0, 0, 0];
     const lostB = [0, 0, 0, 0];
     for (const i of [...opening, ...link.gate]) {
-      TOWARD.forEach(([dx, dy], k) => {
-        const [x, y] = [xOf(i) - dx, yOf(i) - dy];
-        if (!inside(x, y)) return;
-        const d = owner[at(x, y)];
+      for (let k = 0; k < 4; k++) {
+        // The tile the other way from TOWARD[k].
+        const j = next4[i * 4 + ((k + 2) % 4)] as number;
+        if (j === -1) continue;
+        const d = owner[j];
         if (d === a) lostA[k] = (lostA[k] as number) + 1;
         else if (d === b) lostB[k] = (lostB[k] as number) + 1;
-      });
+      }
     }
     if (bounded(a, lostA) < 2 || bounded(b, lostB) < 2) {
       link.kind = kinds[a] === "crag" || kinds[b] === "crag" ? "pass" : "gap";
@@ -2201,13 +2546,11 @@ export function generateLanding(input: unknown): Landing {
     const near = around(i);
     // Water where the two banks meet: in one tile, or in two side by side where
     // the border is two tiles thick and each sees one bank only.
-    const wet =
-      banks[i] === 3 ||
-      (banks[i] !== 0 &&
-        AROUND.some(([dx, dy]) => {
-          const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-          return inside(x, y) && ((banks[at(x, y)] as number) | (banks[i] as number)) === 3;
-        }));
+    let wet = banks[i] === 3;
+    for (let k = i * 8; k < i * 8 + 8 && !wet && banks[i] !== 0; k++) {
+      const j = around8[k] as number;
+      wet = j !== -1 && ((banks[j] as number) | (banks[i] as number)) === 3;
+    }
     if (near.length === 0) {
       tiles[i] = -1;
     } else if (wet) {
@@ -2225,10 +2568,9 @@ export function generateLanding(input: unknown): Landing {
   for (const i of border) {
     if (tiles[i] !== -1) continue;
     tiles[i] = TREE;
-    for (const [dx, dy] of AROUND) {
-      const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-      const j = at(x, y);
-      if (!inside(x, y) || owner[j] !== -1 || label[j] !== -1 || strip[j]) continue;
+    for (let k = i * 8; k < i * 8 + 8; k++) {
+      const j = around8[k] as number;
+      if (j === -1 || owner[j] !== -1 || label[j] !== -1 || strip[j]) continue;
       const beside = tiles[j] as number;
       if (beside === -1) continue;
       tiles[i] = beside;
@@ -2236,18 +2578,26 @@ export function generateLanding(input: unknown): Landing {
       break;
     }
   }
+  g.grows = grows;
+}
 
+/** Step 6: the outcrops by the piles and seams, the cover, the barriers thickened, and shores. */
+function dress(g: LandingBase): void {
+  const { N, tiles, owner, kept, centre, pileAt, oreAt, patches, fine, rough, grows } = g;
+  const { spec, at, inside, xOf, yOf, around8, next4 } = g;
   // 6. Dressing. From here a tile changes from walkable to blocked only through
   // `block`, which refuses a tile whose walkable neighbours would lose each other.
-  const walkable = (x: number, y: number): boolean =>
-    inside(x, y) && WALK.has(tiles[at(x, y)] as number);
+  const open: boolean[] = new Array(8).fill(false);
   /**
    * True if a walk through this tile can go round it instead: all its walkable
    * 4-neighbours lie in one unbroken run of walkable tiles among the eight
    * round it. Blocking such a tile cannot cut the ground in two.
    */
   const spare8 = (i: number): boolean => {
-    const open = AROUND.map(([dx, dy]) => walkable(xOf(i) + dx, yOf(i) + dy));
+    for (let k = 0; k < 8; k++) {
+      const j = around8[i * 8 + k] as number;
+      open[k] = j !== -1 && walks(tiles[j] as number);
+    }
     let runs = 0;
     for (let k = 0; k < 8; k++) {
       // A run of walkable tiles starts here, and holds a 4-neighbour.
@@ -2263,7 +2613,7 @@ export function generateLanding(input: unknown): Landing {
   };
   const block = (i: number, terrain: number, district = owner[i] as number): boolean => {
     if (kept[i] || owner[i] === -1 || owner[i] !== district) return false;
-    if (!WALK.has(tiles[i] as number) || !spare8(i)) return false;
+    if (!walks(tiles[i] as number) || !spare8(i)) return false;
     tiles[i] = terrain;
     return true;
   };
@@ -2314,12 +2664,11 @@ export function generateLanding(input: unknown): Landing {
   for (let pass = Math.max(spec.wood, spec.river, 1); pass > 0; pass--) {
     const taking: [number, number, number][] = [];
     for (let i = 0; i < N; i++) {
-      if (kept[i] || owner[i] === -1 || !WALK.has(tiles[i] as number)) continue;
+      if (kept[i] || owner[i] === -1 || !walks(tiles[i] as number)) continue;
       let from = -1;
-      for (const [dx, dy] of NEIGHBOURS) {
-        const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-        if (!inside(x, y)) continue;
-        const j = at(x, y);
+      for (let k = i * 4; k < i * 4 + 4; k++) {
+        const j = next4[k] as number;
+        if (j === -1) continue;
         if ((grows[j] as number) > (from === -1 ? 0 : (grows[from] as number))) from = j;
       }
       if (from === -1) continue;
@@ -2333,35 +2682,24 @@ export function generateLanding(input: unknown): Landing {
   // Shores round open water.
   for (let i = 0; i < N; i++) {
     if (tiles[i] !== GRASS && tiles[i] !== DEEP_GRASS) continue;
-    if (
-      NEIGHBOURS.some(
-        ([dx, dy]) =>
-          inside(xOf(i) + dx, yOf(i) + dy) && tiles[at(xOf(i) + dx, yOf(i) + dy)] === WATER,
-      )
-    )
-      tiles[i] = SHORE;
+    for (let k = i * 4; k < i * 4 + 4; k++) {
+      const j = next4[k] as number;
+      if (j !== -1 && tiles[j] === WATER) {
+        tiles[i] = SHORE;
+        break;
+      }
+    }
   }
+  g.patch = patch;
+}
 
+/** Step 8: the walk out of the yard, and the rings it puts the pockets in. */
+function walkOut(g: LandingBase): void {
+  const { N, tiles, owner, each, outer, centre, next4 } = g;
   // 8. Levels (docs/slice.md, section 1, "Level and ground"). The walk out of
   // the yard, over the dressed ground with the camp closed, as a monster walks.
   /** Steps from the nearest of some tiles, 4-connected over walkable ground off the camp; -1 off it. */
-  const walkFrom = (starts: readonly number[]): number[] => {
-    const steps: number[] = new Array(N).fill(-1);
-    for (const s of starts) steps[s] = 0;
-    const queue = [...starts];
-    for (let head = 0; head < queue.length; head++) {
-      const i = queue[head] as number;
-      for (const [dx, dy] of NEIGHBOURS) {
-        const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-        if (!inside(x, y)) continue;
-        const j = at(x, y);
-        if (steps[j] !== -1 || tiles[j] === CAMP || !WALK.has(tiles[j] as number)) continue;
-        steps[j] = (steps[i] as number) + 1;
-        queue.push(j);
-      }
-    }
-    return steps;
-  };
+  const walkFrom = (starts: readonly number[]): number[] => walkSteps(next4, tiles, starts);
   const out = walkFrom(
     owner.flatMap((d, i) =>
       d === 0 && tiles[i] !== CAMP && WALK.has(tiles[i] as number) ? [i] : [],
@@ -2386,6 +2724,51 @@ export function generateLanding(input: unknown): Landing {
   byWalk.forEach((d, k) => {
     ring[d] = 1 + Math.floor((3 * k) / byWalk.length);
   });
+  Object.assign(g, { out, gateWalk, byWalk, ring } satisfies Partial<LandingBase>);
+}
+
+/** The stages of a landing's base, in order. */
+const BASE_STAGES: readonly ((g: LandingBase) => void)[] = [
+  cityGround,
+  cutBlocks,
+  growDistricts,
+  findSides,
+  joinDistricts,
+  skeleton,
+  graphDistances,
+  standOrder,
+  bendLand,
+  growGround,
+  barriers,
+  dress,
+  walkOut,
+];
+
+/**
+ * Steps 8 and 9 and the output: the levels, then the dens, caches, shrines
+ * and wrecks with their floors and worn paths, for the crew's far level and
+ * extra dens and caches. It writes only to copies of what the base holds.
+ */
+function finish(g: LandingBase, crew: Crew): Landing {
+  const { far: farLevel, extraDens, extraCaches } = crew;
+  const { W, H, N, seed, citySize, size, spec, biomeName, biome, level, byWalk, ring } = g;
+  const { owner, closed, strip, label, links, pastRamp, blockUnder, out, order, outer } = g;
+  const { apart, depth, each, ramp, count, homeward, centre, kinds, gateWalk, blocksOf } = g;
+  const { boxes, home, steps, distance, linksOf, entryLanes, pileAt, oreAt, yard } = g;
+  const { city, legs, rampSide, cx, cy, patch, at, inside, xOf, yOf, point, around8, next4 } = g;
+  const tiles = [...g.tiles];
+  const crowded = [...g.crowded];
+  const boonRng = { ...g.boonRng };
+  const crowd = (i: number): void => markCrowded(W, H, crowded, i);
+  const walkFrom = (starts: readonly number[]): number[] => walkSteps(next4, tiles, starts);
+  /** Whether the eight tiles round a tile are all walkable ground of district `d`. */
+  const ringedBy = (i: number, d: number): boolean => {
+    for (let k = i * 8; k < i * 8 + 8; k++) {
+      const j = around8[k] as number;
+      if (j === -1 || owner[j] !== d || !walks(tiles[j] as number)) return false;
+    }
+    return true;
+  };
   const inRing = (r: number): number[] => byWalk.filter((d) => ring[d] === r);
   const third = Math.max(1, Math.floor(level / 3));
   const levelOf: number[] = each.map((d) => (d === 0 ? yardLevel(level) : level));
@@ -2419,11 +2802,8 @@ export function generateLanding(input: unknown): Landing {
   // the ramp in a straight line.
   const fits = (i: number): boolean => {
     const d = owner[i] as number;
-    if (d < 1 || crowded[i] || !WALK.has(tiles[i] as number) || !pastRamp(i)) return false;
-    return AROUND.every(([dx, dy]) => {
-      const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-      return inside(x, y) && owner[at(x, y)] === d && WALK.has(tiles[at(x, y)] as number);
-    });
+    if (d < 1 || crowded[i] || !walks(tiles[i] as number) || !pastRamp(i)) return false;
+    return ringedBy(i, d);
   };
   const picked = [0];
   const put = (i: number): Spot => {
@@ -2539,12 +2919,8 @@ export function generateLanding(input: unknown): Landing {
   const postTiles: number[][] = each.map(() => []);
   for (let i = 0; i < N; i++) {
     const d = owner[i] as number;
-    if (d < 1 || crowded[i] || !WALK.has(tiles[i] as number)) continue;
-    const inner = AROUND.every(([dx, dy]) => {
-      const [x, y] = [xOf(i) + dx, yOf(i) + dy];
-      return inside(x, y) && owner[at(x, y)] === d && WALK.has(tiles[at(x, y)] as number);
-    });
-    if (inner) (postTiles[d] as number[]).push(i);
+    if (d < 1 || crowded[i] || !walks(tiles[i] as number)) continue;
+    if (ringedBy(i, d)) (postTiles[d] as number[]).push(i);
   }
   const postLeft = (d: number, also = -1): boolean =>
     (postTiles[d] as number[]).some(
@@ -2744,7 +3120,7 @@ export function generateLanding(input: unknown): Landing {
     steps: steps[d] as number,
     distance: distance[d] as number,
     depth: depth[d] as number,
-    passages: linksOf[d] as number[],
+    passages: [...(linksOf[d] as number[])],
   }));
   const passages: Passage[] = links.map((link, id) => ({
     id,
@@ -2777,9 +3153,9 @@ export function generateLanding(input: unknown): Landing {
     level,
     far: farLevel,
     ground,
-    city,
-    legs,
-    ramp,
+    city: { ...city },
+    legs: { ...legs },
+    ramp: { ...ramp },
     rampSide,
     districts,
     passages,
@@ -2794,6 +3170,64 @@ export function generateLanding(input: unknown): Landing {
     wrecks,
     stations: stations.map(point),
   };
+}
+
+/**
+ * Makes a landing's base a stage at a time, so that it can be made ahead
+ * between ticks. `step` runs the next stage and says whether that was the
+ * last; `base` is there once it was.
+ */
+export class BaseWork {
+  private readonly made: LandingBase;
+  private next = 0;
+
+  /** Reads the input as `generateLanding` does, and throws the same LandingError for a bad one. */
+  constructor(input: unknown) {
+    this.made = new LandingBase(readInput(input));
+  }
+
+  get done(): boolean {
+    return this.next === BASE_STAGES.length;
+  }
+
+  step(): boolean {
+    if (!this.done) (BASE_STAGES[this.next++] as (g: LandingBase) => void)(this.made);
+    return this.done;
+  }
+
+  get base(): LandingBase {
+    if (!this.done) throw new Error("a landing's base is not made yet");
+    return this.made;
+  }
+}
+
+/**
+ * The landing `input` makes, from a base made for the same seed, city, size,
+ * biome and level: what `generateLanding(input)` gives.
+ */
+export function finishLanding(base: LandingBase, input: unknown): Landing {
+  const read = readInput(input);
+  if (
+    read.seed !== base.seed ||
+    read.city !== base.citySize ||
+    read.size !== base.size ||
+    read.biome !== base.biomeName ||
+    read.level !== base.level
+  )
+    throw new Error("a landing's base was made for another input");
+  return finish(base, read);
+}
+
+/**
+ * Generates a landing from its input, or throws a LandingError if the input
+ * is not one: an unknown size or biome, a level or a count out of range, or a
+ * seed that is not a 32-bit whole number.
+ */
+export function generateLanding(input: unknown): Landing {
+  const read = readInput(input);
+  const base = new LandingBase(read);
+  for (const stage of BASE_STAGES) stage(base);
+  return finish(base, read);
 }
 
 /** A fingerprint of a landing: every tile, place, thing that stands, station and the whole graph. */

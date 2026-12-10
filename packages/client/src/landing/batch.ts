@@ -183,6 +183,8 @@ export interface Painter {
   end(): void;
   /** Waits until the frame is on screen: one pixel read back. */
   finish(): void;
+  /** Makes a ground bitmap's texture before it is first drawn, between frames. */
+  upload(img: HTMLCanvasElement): void;
   /** Forgets a ground bitmap's texture. */
   forget(img: HTMLCanvasElement): void;
   /** Lets go of every GPU object. */
@@ -416,13 +418,7 @@ export class GlPainter implements Painter {
 
   ground(img: HTMLCanvasElement, x: number, y: number, s: number): void {
     this.flush();
-    const gl = this.gl;
-    let tex = this.grounds.get(img);
-    if (!tex) {
-      tex = this.texture(true);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-      this.grounds.set(img, tex);
-    } else gl.bindTexture(gl.TEXTURE_2D, tex);
+    this.gl.bindTexture(this.gl.TEXTURE_2D, this.groundTexture(img));
     this.boundPage = null;
     this.push(x, y, x + img.width * s, y + img.height * s, 0, 0, 1, 1, WHITE_RGBA);
     this.flush();
@@ -581,6 +577,31 @@ export class GlPainter implements Painter {
   finish(): void {
     const gl = this.gl;
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel);
+  }
+
+  /** A ground bitmap's texture, made on first use. */
+  private groundTexture(img: HTMLCanvasElement): WebGLTexture {
+    let tex = this.grounds.get(img);
+    if (!tex) {
+      tex = this.texture(true);
+      this.gl.texImage2D(
+        this.gl.TEXTURE_2D,
+        0,
+        this.gl.RGBA,
+        this.gl.RGBA,
+        this.gl.UNSIGNED_BYTE,
+        img,
+      );
+      this.grounds.set(img, tex);
+    }
+    return tex;
+  }
+
+  upload(img: HTMLCanvasElement): void {
+    if (this.grounds.has(img)) return;
+    this.flush();
+    this.groundTexture(img);
+    this.boundPage = null;
   }
 
   forget(img: HTMLCanvasElement): void {
@@ -753,6 +774,8 @@ export class FlatPainter implements Painter {
   finish(): void {
     this.g.getImageData(0, 0, 1, 1);
   }
+
+  upload(): void {}
 
   forget(): void {}
 

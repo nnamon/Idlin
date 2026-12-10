@@ -1650,16 +1650,19 @@ describe("generateLanding: cost", { timeout: SWEEP_TIMEOUT }, () => {
   // a step of its own, with nothing else running (IDLIN_TIMED=1).
   const TIMED = process.env.IDLIN_TIMED === "1";
   it("takes a bounded time whatever the seed", { timeout: TIMED ? 300_000 : SWEEP_TIMEOUT }, () => {
-    // About 1.7 times the means the capture workflow's timed step gave on the
-    // landings of #859: 85, 95, 157, 91, 144 and 166 ms. A landing is made once
-    // and cached (deck.ts), so this is one tick's delay once a landing.
+    // About 1.7 times the means expected from the capture workflow's timed
+    // step. It gave 85, 95, 157, 91, 144 and 166 ms on the landings of #859;
+    // timed alone on one machine, the generator before #880 took 55, 59, 96,
+    // 54, 107 and 113 ms and the split one (#880) 15, 19, 28, 19, 28 and 31 ms,
+    // which is 23 to 46 ms at the workflow's pace. A landing is made once and
+    // cached (deck.ts), and during transit a stage a tick (`landingAhead`).
     const budget: Record<Key, number> = {
-      "1s": 150,
-      "1m": 160,
-      "1l": 260,
-      "2s": 160,
-      "2m": 240,
-      "2l": 280,
+      "1s": 40,
+      "1m": 50,
+      "1l": 70,
+      "2s": 50,
+      "2m": 70,
+      "2l": 80,
     };
     const count = TIMED ? 100 : LONG ? 10 : 2;
     const warmup = TIMED || LONG ? 5 : 1;

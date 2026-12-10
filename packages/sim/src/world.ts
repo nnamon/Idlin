@@ -51,7 +51,7 @@ import {
   siegeAt,
   standInPool,
 } from "./cycle.ts";
-import { BERTHS, deckGround, landingFor, landingGround, PER_TILE } from "./deck.ts";
+import { BERTHS, deckGround, landingAhead, landingFor, landingGround, PER_TILE } from "./deck.ts";
 import {
   AID_GRACE,
   AID_TICKS,
@@ -2464,6 +2464,34 @@ function forCrew(world: World, cycle: Cycle): Cycle["landing"] {
   const extra = Math.ceil(awake / 15);
   const far = Math.min(MAX_LEVEL, strongest + FAR_STEP[size]);
   return { seed, size, biome, level, far, extraDens: extra, extraCaches: extra };
+}
+
+/** How many ticks before legs-plant the landing starts being made ahead (`prepareLanding`). */
+export const AHEAD_TICKS = 300;
+
+/**
+ * The landing the city's legs would plant on if they planted now: its
+ * cycle's, made for the crew awake (`forCrew`). Null outside the AHEAD_TICKS
+ * before legs-plant.
+ */
+export function nextLanding(world: World): Cycle["landing"] | null {
+  const cycle = world.cycle;
+  if (!cycle) return null;
+  const until = cycle.start + LEGS_PLANT - world.tick;
+  return until > 0 && until <= AHEAD_TICKS ? forCrew(world, cycle) : null;
+}
+
+/**
+ * Makes the next piece of the landing and grounds the legs-plant and ramp
+ * ticks will ask for, for the crew as it stands (`landingAhead` in deck.ts),
+ * and says whether there is nothing left to make. The server and the viewer
+ * call it once a tick. It reads the world and changes nothing in it. If the
+ * crew changes before the legs plant, the landing for the new crew is made
+ * on the tick as before, from the base made here.
+ */
+export function prepareLanding(world: World): boolean {
+  const input = nextLanding(world);
+  return input === null || landingAhead((world.cycle as Cycle).city, input);
 }
 
 /** Sets the city's ground to what its cycle has at this tick, with the nodes it holds. */
