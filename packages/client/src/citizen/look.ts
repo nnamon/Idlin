@@ -1,27 +1,19 @@
-// What a citizen wears in direction C (#751): one of four helms, one of four
-// cuts of one dyed cloth and one of six dyes, picked from the username alone,
-// and the colours everyone shares. A material is three values: shade, base,
-// light.
+// What a citizen is drawn wearing (#853). Two things decide it, and they never
+// mix: the chatter's username picks the colours, the hair cut and the crest,
+// and the simulation's state picks the gear: the head from Arms, the body from
+// the coat it wears and the weapon from its family, base and rarity. A
+// material is three tones: shade, base, light.
+
+import { type Actor, armsOf, baseOf, type Family, type Rarity } from "@idlin/sim";
 
 export type Tones = readonly [shade: string, base: string, light: string];
 
-export const HELMS = ["dome", "comb", "kettle", "coif"] as const;
-export const CUTS = ["cape", "cowl", "tabard", "wrap"] as const;
 export const DYES = ["amber", "red", "mustard", "green", "blue", "plum"] as const;
-
-export type Helm = (typeof HELMS)[number];
-export type Cut = (typeof CUTS)[number];
 export type Dye = (typeof DYES)[number];
 
-export interface Look {
-  readonly helm: Helm;
-  readonly cut: Cut;
-  readonly dye: Dye;
-}
-
 /**
- * The six dyes of the day palette (art.md, section 3; the art brief on #839). A dye is carried
- * on the coat, the sleeves and the legs.
+ * The six dyes of the day palette (art.md, section 3; the art brief on #839). The first dye of a
+ * pair fills the cape and the tunic or surcoat, and its darker tones the sleeves and hose.
  */
 export const DYE_TONES: Readonly<Record<Dye, Tones>> = {
   amber: ["#a8481a", "#ee7a2c", "#ffb062"],
@@ -32,36 +24,185 @@ export const DYE_TONES: Readonly<Record<Dye, Tones>> = {
   plum: ["#5e2a86", "#9a4fd0", "#cf9cf5"],
 };
 
-/** The shared colours: steel iron, browns, pale gauntlets and the ink. */
+/** A dye a step darker, for the sleeves and the hose: its shade, then halfway to it, then its base. */
+export function darker(t: Tones): Tones {
+  const mix = (a: string, b: string): string => {
+    const p = (s: string, i: number): number => Number.parseInt(s.slice(i, i + 2), 16);
+    const hex = (v: number): string => Math.round(v).toString(16).padStart(2, "0");
+    return `#${[1, 3, 5].map((i) => hex((p(a, i) * 3 + p(b, i)) / 4)).join("")}`;
+  };
+  return [mix(t[0], "#000000"), mix(t[0], t[1]), t[1]];
+}
+
+/** The eight hair cuts, each its own shape in black on a bare head at 40 px. */
+export const HAIRS = [
+  "crop",
+  "topknot",
+  "tail",
+  "spikes",
+  "bob",
+  "mohawk",
+  "braids",
+  "curls",
+] as const;
+export type Hair = (typeof HAIRS)[number];
+
+/** Hair colours, none grey: dark brown, black, chestnut, copper and straw. */
+export const HAIR_TONES: readonly Tones[] = [
+  ["#2c1a12", "#4a2c1c", "#6e4630"],
+  ["#14121a", "#26222e", "#423c4c"],
+  ["#4e2412", "#7a3a1c", "#a8582e"],
+  ["#7a3410", "#b2541c", "#de8040"],
+  ["#8a6a2a", "#c49a48", "#e8c878"],
+];
+
+/** The four crests by id: a comb on a post, a brush across, a horsehair tail, two feathers. */
+export const CRESTS = [0, 1, 2, 3] as const;
+export type Crest = (typeof CRESTS)[number];
+
+/** What the username decides. */
+export interface Look {
+  /** The first dye: cape, tunic or surcoat, and darker the sleeves and hose. */
+  readonly first: Dye;
+  /** The second: the bandana or crest, the shield's face, the pennon and the hem band. */
+  readonly second: Dye;
+  readonly hair: Hair;
+  readonly hairTone: number;
+  readonly crest: Crest;
+}
+
+export const lookKey = (l: Look): string =>
+  `${l.first}.${l.second}.${l.hair}.${l.hairTone}.${l.crest}`;
+
+/** The head by Arms: bare with a bandana under 15, an iron helm from 15, trimmed in brass from 45. */
+export type HeadStep = 0 | 1 | 2;
+/** The body by the coat: none, a jack under item level 20, mail to 44, plate from 45. */
+export type CoatStep = 0 | 1 | 2 | 3;
+/** Which of its family's three bases the weapon is. */
+export type BaseStep = 0 | 1 | 2;
+/** The weapon's rarity; `common` is the issued weapon, which is no item. */
+export type Grade = "common" | Rarity;
+
+/** What the simulation decides. */
+export interface Gear {
+  readonly head: HeadStep;
+  readonly coat: CoatStep;
+  readonly family: Family;
+  readonly base: BaseStep;
+  readonly grade: Grade;
+}
+
+/** One letter a family, since blade and bow share their first. */
+const FAMILY_KEY: Readonly<Record<Family, string>> = {
+  blade: "s",
+  maul: "m",
+  spear: "p",
+  bow: "b",
+};
+
+export const gearKey = (g: Gear): string =>
+  `${g.head}${g.coat}${FAMILY_KEY[g.family]}${g.base}${g.grade[0]}`;
+
+/** The head for an Arms level. */
+export const headFor = (arms: number): HeadStep => (arms < 15 ? 0 : arms < 45 ? 1 : 2);
+/** The body for the worn coat's item level, or null for no coat. */
+export const coatFor = (level: number | null): CoatStep =>
+  level === null ? 0 : level < 20 ? 1 : level < 45 ? 2 : 3;
+
+/**
+ * A citizen's gear from what the simulation says it is: its Arms, the item level of the coat it
+ * wears (null for none), its weapon family, and the worn weapon's base and rarity (null for the
+ * issued weapon, which is the family's first base in plain iron).
+ */
+export function gearOf(
+  arms: number,
+  coat: number | null,
+  family: Family,
+  weapon: { readonly base: BaseStep; readonly rarity: Rarity } | null,
+): Gear {
+  return {
+    head: headFor(arms),
+    coat: coatFor(coat),
+    family,
+    base: weapon?.base ?? 0,
+    grade: weapon?.rarity ?? "common",
+  };
+}
+
+/** Everything a citizen frame is drawn from besides its pose: the colours and the gear. */
+export interface Dress {
+  readonly look: Look;
+  readonly gear: Gear;
+}
+export const dressKey = (d: Dress): string => `${lookKey(d.look)}+${gearKey(d.gear)}`;
+
+/** A citizen's gear read from its actor in the simulation. */
+export function gearOfActor(a: Pick<Actor, "xp" | "weapon" | "equipped">): Gear {
+  const w = a.equipped.weapon;
+  return gearOf(
+    armsOf(a as Actor),
+    a.equipped.coat?.level ?? null,
+    a.weapon === "" ? "blade" : a.weapon,
+    w ? { base: baseOf(w.base)?.index ?? 0, rarity: w.rarity } : null,
+  );
+}
+
+/** The gear of a citizen just come aboard: Arms 1, no coat, the issued blade. */
+export const NEWCOMER: Gear = { head: 0, coat: 0, family: "blade", base: 0, grade: "common" };
+
+/** The kit of slice.md section 6's hour 1, 10 and 100, for the sheet and the tests. */
+export function gearAt(hour: 1 | 10 | 100, family: Family, grade: Grade = "common"): Gear {
+  const step = hour === 1 ? 0 : hour === 10 ? 1 : 2;
+  return {
+    head: step as HeadStep,
+    coat: (hour === 1 ? 0 : hour === 10 ? 2 : 3) as CoatStep,
+    family,
+    base: step as BaseStep,
+    grade,
+  };
+}
+
+/** The shared colours. */
 export const INK = "#243034";
 export const IRON: Tones = ["#3f5866", "#7493a2", "#bcd0d8"];
 /** Lit plate edges, for the flecks at full size. */
 export const IRON_EDGE = "#cddbe0";
-export const LEATHER: Tones = ["#3a2c24", "#5a4434", "#7c624a"];
+/** The face and the hands of a bare-handed figure: the warm pale of the #848 mockups. */
+export const SKIN: Tones = ["#c98a64", "#f0be92", "#ffdcb8"];
+export const LEATHER: Tones = ["#4a2e1e", "#7a4e30", "#a8744a"];
 export const BELT: Tones = ["#5e4430", "#8a6543", "#a9845d"];
-export const CUFF: Tones = ["#46362a", "#68513d", "#866a50"];
-export const CANVAS: Tones = ["#5f6152", "#83846f", "#a7a68d"];
-/**
- * Canvas on the head away from the face: the coif's hood behind and the kettle's neck cloth.
- * No tone is lighter than the iron's base, so the back of a head never reads as a face.
- */
-export const CANVAS_BACK: Tones = ["#2f3129", "#3d3f34", "#4d4e41"];
-export const GAUNTLET: Tones = ["#9a937a", "#c6bd9f", "#ddd4b6"];
-export const GRIP: Tones = ["#2a2420", "#4a3a2e", "#6a5440"];
-export const BRASS: Tones = ["#6e5a3a", "#9c8256", "#c2a878"];
-export const BLADE: Tones = ["#6f7f7c", "#9faea7", "#f3e5bc"];
-/** The helm's opening: a dark slot with one warm plane inside. */
-export const SLOT = "#16262b";
-export const SLOT_WARM = "#e0c8a1";
+export const CANVAS: Tones = ["#8a7a5a", "#bba67c", "#e0cfa2"];
+/** The padded jack's quilting, a cloth the colour of oiled leather. */
+export const PADDED: Tones = ["#6a4a2e", "#9a7246", "#c49a66"];
+export const GRIP: Tones = ["#3a2618", "#5e4028", "#86603c"];
+/** The weapons' wood: the haft, the shaft and the bow's grip. */
+export const WOOD: Tones = ["#5a3a1e", "#8a5e32", "#b8864e"];
+/** The city's brass (art.md, section 3). */
+export const BRASS: Tones = ["#9a6a1c", "#e0a53a", "#ffd677"];
+/** A weapon's steel at no rarity: the issued blade is plain iron. */
+export const STEEL: Tones = ["#5e7480", "#a6bcc6", "#e6f0f4"];
+/** Ink for the eyes and the mouth. */
+export const EYE = "#1a1418";
 export const SHADOW = "#5a4a3e";
 
 /**
- * The hash's salt. Chosen by search so the fifteen names of content/chat/crowd-15.txt get
- * fifteen different sets, no helm or cut on more than four, no dye on more than three, and
- * only three pairs that differ in just one of the three choices (the best of the first two
- * million salts).
+ * A weapon's business end by its rarity, in the loot colours of art.md section 10 (magic
+ * `#3e70a2`, rare `#d79a1e`, unique `#d9622b`), as the art brief on #853 starts them.
  */
-export const LOOK_SALT = 222966;
+export const GRADE_TONES: Readonly<Record<Grade, Tones>> = {
+  common: STEEL,
+  magic: ["#24466e", "#3e70a2", "#7fa8d4"],
+  rare: ["#9a6a0e", "#d79a1e", "#f5c95a"],
+  unique: ["#93391a", "#d9622b", "#f59a62"],
+};
+
+/**
+ * The hash's salt. Chosen by search so that no two names of content/chat/crowd-15.txt share both
+ * a first dye and a hair cut, no first dye is on more than three of them and no cut on more than
+ * two, and no two share both dyes. The first salt from 0 up that does this is 79964; the
+ * citizen tests check it.
+ */
+export const LOOK_SALT = 79964;
 
 /** A 32-bit hash of the lower-cased name: FNV-1a, then a final mix. */
 export function nameHash(name: string, salt = LOOK_SALT): number {
@@ -78,12 +219,16 @@ export function nameHash(name: string, salt = LOOK_SALT): number {
   return h >>> 0;
 }
 
-/** A citizen's look, from their username alone. */
+/** A citizen's look, from their username alone. The two dyes are never the same. */
 export function lookOf(name: string, salt = LOOK_SALT): Look {
   const h = nameHash(name, salt);
+  const first = h % 6;
+  const second = (first + 1 + ((h >>> 4) % 5)) % 6;
   return {
-    helm: HELMS[h % 4] as Helm,
-    cut: CUTS[(h >>> 8) % 4] as Cut,
-    dye: DYES[(h >>> 16) % 6] as Dye,
+    first: DYES[first] as Dye,
+    second: DYES[second] as Dye,
+    hair: HAIRS[(h >>> 8) % 8] as Hair,
+    hairTone: (h >>> 12) % HAIR_TONES.length,
+    crest: ((h >>> 16) % 4) as Crest,
   };
 }

@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { frameOf, loadOf } from "../citizen/figure.ts";
-import type { Look } from "../citizen/look.ts";
+import { type Look, lookOf, NEWCOMER } from "../citizen/look.ts";
 import { CLUB, EYE, HIDE, OUTLINE, RED, SAIL, TOOTH } from "../lookdev/c-monster.ts";
 import { Group, type Page } from "./batch.ts";
 import { CLOSE, fit, follow, LEAST_TILE, MARGIN, STEP, viewOf } from "./camera.ts";
 import { FAR_SEATS, Footholds, SEATS } from "./footholds.ts";
-import { restDrawing, swarmEdge } from "./live.ts";
+import { blowNumber, restDrawing, swarmEdge } from "./live.ts";
 import { inked } from "./page.ts";
 import {
   type Box,
@@ -39,6 +39,8 @@ const IDLE: CitizenTick = {
   step: null,
   carrying: false,
   tick: 100,
+  family: "blade",
+  blowAt: null,
 };
 
 const RESTING: MonsterTick = {
@@ -84,12 +86,12 @@ describe("the citizen's pose table", () => {
     expect(pose({ ...everything, landedFor: null }).row).toBe("hit");
     expect(pose({ ...everything, landedFor: null, struck: false }).row).toBe("take");
     expect(pose({ ...everything, landedFor: null, struck: false, took: false })).toEqual({
-      pose: "windup",
+      pose: "coil",
       row: "windup",
     });
     expect(
       pose({ ...everything, landedFor: null, struck: false, took: false, windup: 0 }).pose,
-    ).toBe("recovery");
+    ).toBe("guard");
     const calm = { ...everything, landedFor: null, struck: false, took: false, windup: 0 };
     expect(pose({ ...calm, recover: 0 }).row).toBe("kneel");
     expect(pose({ ...calm, recover: 0, aiding: false }).row).toBe("work");
@@ -133,7 +135,32 @@ describe("the citizen's pose table", () => {
     expect(carry({ work: "chest", tick: 0, id: 0 })).toBe("carry-chest-a");
     // The strike's drawings have no carrying version: the bundle is slung.
     expect(carry({ landedFor: 0 })).toBe("contact");
-    expect(carry({ windup: 2 })).toBe("windup");
+    expect(carry({ windup: 2 })).toBe("coil");
+  });
+
+  it("keeps a held wind-up on one side, and cuts the next blow on the other", () => {
+    // The sim stops counting a frozen citizen's wind-up down, so for six ticks it stays at 3
+    // while the tick goes on. The tick moves, the blow's number doesn't.
+    let landedAt: number | null = 90;
+    let blows = 4;
+    const drawn: string[] = [];
+    const windups = [3, 3, 3, 3, 3, 3, 2, 1];
+    for (const [i, windup] of windups.entries()) {
+      const blowAt = blowNumber(windup, landedAt, blows);
+      drawn.push(pose({ tick: 100 + i, windup, blowAt }).pose);
+    }
+    expect(new Set(drawn)).toEqual(new Set(["back-coil"]));
+    // It lands: the blow is counted, and the contact is the same side as its wind-up.
+    landedAt = 108;
+    blows++;
+    expect(pose({ tick: 108, landedFor: 0, blowAt: blowNumber(0, landedAt, blows) }).pose).toBe(
+      "back-contact",
+    );
+    // The next wind-up, held or not, is the forehand, whatever the tick's parity.
+    for (const tick of [109, 110, 111, 112])
+      expect(pose({ tick, windup: 2, blowAt: blowNumber(2, landedAt, blows) }).pose).toBe("coil");
+    // Before its first blow lands there is no last blow to draw.
+    expect(blowNumber(0, null, 0)).toBeNull();
   });
 });
 
@@ -600,7 +627,7 @@ describe("name plates", () => {
 });
 
 describe("the citizens' frames", () => {
-  const LOOK: Look = { helm: "dome", cut: "cape", dye: "amber" };
+  const LOOK: Look = lookOf("jen");
   const area = (pts: readonly number[]): number => {
     let s = 0;
     for (let i = 0; i < pts.length; i += 2) {
@@ -611,7 +638,7 @@ describe("the citizens' frames", () => {
     return Math.abs(s) / 2;
   };
   const bundle = (load: 1 | 2 | 3): number =>
-    frameOf(LOOK, "carry-stand", "N", load)
+    frameOf(LOOK, NEWCOMER, "carry-stand", "N", load)
       .parts.filter((p) => p.id === "bundle")
       .flatMap((p) => p.polys)
       .reduce((s, p) => s + area(p.pts), 0);
@@ -625,9 +652,9 @@ describe("the citizens' frames", () => {
   });
 
   it("keeps a frame while it is asked for, and tells loads apart", () => {
-    const a = frameOf(LOOK, "carry-stand", "S", 2);
-    expect(frameOf(LOOK, "carry-stand", "S", 2)).toBe(a);
-    expect(frameOf(LOOK, "carry-stand", "S", 3)).not.toBe(a);
+    const a = frameOf(LOOK, NEWCOMER, "carry-stand", "S", 2);
+    expect(frameOf(LOOK, NEWCOMER, "carry-stand", "S", 2)).toBe(a);
+    expect(frameOf(LOOK, NEWCOMER, "carry-stand", "S", 3)).not.toBe(a);
   });
 });
 

@@ -1,7 +1,7 @@
 // Draws a citizen frame on a Canvas 2D context at a height in pixels. The ink
 // is 1.3% of the figure's height and never under 1 px. Every size keeps a
 // material's three tones (art.md, section 3). At landing size (48 px and
-// under) the finest parts drop out, the blade is drawn wider and the dyed
+// under) the finest parts drop out and the dyed
 // cloth is outlined in its own shade; at 150 px and over a few light flecks
 // run along lit plate edges.
 

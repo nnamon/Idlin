@@ -1,15 +1,15 @@
 // The live landing's bitmaps in the batcher's pages: citizens' frames, keyed
-// on the look and never on who wears it, in a group with a cap; monsters,
+// on the look and the gear and never on who wears them, in a group with a cap; monsters,
 // places, markers and the odd effect in a group without one (there are only so
 // many); and lettering in a capped group of its own. A citizen frame is baked
 // the first time it's asked for, within a time budget a frame; past the
 // budget the caller is told to make do with one already baked, so a crowd
-// arriving at once doesn't stall a frame. Frames of looks nobody on the
+// arriving at once doesn't stall a frame. Frames of dress nobody on the
 // landing wears are forgotten, and their pages are the first reused.
 
 import { paint } from "../citizen/atlas.ts";
 import type { Load } from "../citizen/figure.ts";
-import type { Look } from "../citizen/look.ts";
+import { type Dress, dressKey } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import type { Family, Facing as MFacing, Pose as MPose } from "../lookdev/c-monster.ts";
 import { Group, type Page, type Region } from "./batch.ts";
@@ -31,30 +31,32 @@ export interface Sprite {
 
 /** Pages a citizen group may hold, and a lettering group. */
 export const CITIZEN_PAGES = 4;
+/** Pages the standing frames may hold: crowd-150 needs under one at 40 px. */
+export const STAND_PAGES = 2;
 export const TEXT_PAGES = 2;
 /** Milliseconds a frame may spend baking citizen frames before it makes do. */
 export const BAKE_MS = 3;
-
-export const lookKey = (l: Look): string => `${l.helm}/${l.cut}/${l.dye}`;
 
 /**
  * A citizen frame's key. Only a `carry-` frame draws the bundle, so the load is part of the key
  * for those alone: a bare pose is the same bitmap at every load.
  */
 export const citizenKey = (
-  look: Look,
+  dress: Dress,
   pose: Pose,
   facing: Facing,
   px: number,
   load: Load,
-): string => `c/${lookKey(look)}/${pose}/${facing}/${px}/${pose.startsWith("carry-") ? load : 0}`;
+): string => `c/${dressKey(dress)}/${pose}/${facing}/${px}/${pose.startsWith("carry-") ? load : 0}`;
 
 export class Frames {
   readonly citizens: Group;
   /**
    * The bare standing frames, which stand in for any frame not baked yet. They have a group of
-   * their own with no cap, so reusing a page of the others never takes them: at most 96 looks
-   * in eight facings, which is under one page.
+   * their own, so reusing a page of the others never takes them: one dress a citizen in eight
+   * facings, which for crowd-150 is about 1,200 small frames. Its cap keeps the dresses of
+   * citizens long gone and gear long changed from piling up over a stream; a stand dropped
+   * with its page is baked again by the stand-in's forced bake.
    */
   readonly stands: Group;
   readonly things: Group;
@@ -70,13 +72,14 @@ export class Frames {
 
   constructor(pageSize: number) {
     this.citizens = new Group(pageSize, CITIZEN_PAGES);
-    this.stands = new Group(pageSize);
+    this.stands = new Group(pageSize, STAND_PAGES);
     this.things = new Group(pageSize);
     this.text = new Group(Math.min(pageSize, 2048), TEXT_PAGES);
     const drop = (page: Page): void => {
       for (const [k, s] of this.map) if (s.r.page === page) this.map.delete(k);
     };
     this.citizens.onDrop = drop;
+    this.stands.onDrop = drop;
     this.text.onDrop = drop;
   }
 
@@ -104,8 +107,8 @@ export class Frames {
   }
 
   /** A citizen frame if it is baked already, without baking it. */
-  peek(look: Look, pose: Pose, facing: Facing, px: number, load: Load): Sprite | null {
-    return this.live(citizenKey(look, pose, facing, px, load));
+  peek(dress: Dress, pose: Pose, facing: Facing, px: number, load: Load): Sprite | null {
+    return this.live(citizenKey(dress, pose, facing, px, load));
   }
 
   /**
@@ -113,20 +116,20 @@ export class Frames {
    * the frame's budget has run out.
    */
   citizen(
-    look: Look,
+    dress: Dress,
     pose: Pose,
     facing: Facing,
     px: number,
     load: Load,
     force = false,
   ): Sprite | null {
-    const key = citizenKey(look, pose, facing, px, load);
+    const key = citizenKey(dress, pose, facing, px, load);
     const hit = this.live(key);
     if (hit) return hit;
     if (!force && performance.now() > this.deadline) return null;
     const start = performance.now();
     // Without the sheet's shadow under the feet: the landing casts one from the bitmap.
-    const b = paint(look, pose, facing, px, load, false);
+    const b = paint(dress.look, dress.gear, pose, facing, px, load, false);
     this.bakeMs += performance.now() - start;
     this.baked++;
     return this.put(key, pose === "stand" ? this.stands : this.citizens, b.canvas, {
@@ -198,12 +201,11 @@ export class Frames {
     });
   }
 
-  /** Forgets the citizen frames of every look not in `worn`. */
+  /** Forgets the citizen frames of every dress (by `dressKey`) not in `worn`. */
   forgetLooks(worn: ReadonlySet<string>): void {
     for (const key of this.map.keys()) {
       if (!key.startsWith("c/")) continue;
-      const look = key.split("/").slice(1, 4).join("/");
-      if (!worn.has(look)) this.map.delete(key);
+      if (!worn.has(key.split("/")[1] as string)) this.map.delete(key);
     }
   }
 

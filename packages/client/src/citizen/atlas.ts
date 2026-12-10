@@ -1,11 +1,10 @@
-// Held drawings of the citizen baked to bitmaps at one size: each frame on its
-// own, and every frame of a look packed into one atlas with its rectangle and
-// anchors, for the renderer to draw from (#753).
+// Held drawings of the citizen baked to bitmaps at one size, with their
+// anchors, for the renderer and the sheets to draw from (#753).
 
-import { type Frame, frameOf, type Load } from "./figure.ts";
-import type { Look } from "./look.ts";
+import { buildFrame, type Frame, type Load } from "./figure.ts";
+import { type Gear, gearKey, INK, type Look, lookKey } from "./look.ts";
 import { context2d, inkWidth, paintFrame } from "./paint.ts";
-import { allFrames, type Facing, type Pose, TALL } from "./pose.ts";
+import { type Facing, type Pose, TALL } from "./pose.ts";
 
 /** A frame's box in its own units: left, right, top, bottom. */
 export function extent(f: Frame): [number, number, number, number] {
@@ -31,7 +30,7 @@ export function extent(f: Frame): [number, number, number, number] {
   return [x0, x1, y0, y1];
 }
 
-/** A baked frame: its bitmap, where the ground anchor and the blade's tip fall in it. */
+/** A baked frame: its bitmap, where the ground anchor and the weapon's tip fall in it. */
 export interface Baked {
   readonly canvas: HTMLCanvasElement;
   /** The ground anchor, in the bitmap's pixels. */
@@ -47,13 +46,49 @@ export interface Baked {
 const baked = new Map<string, Baked>();
 
 /** A frame painted once at `px` tall, kept for reuse (the sheets; the live landing uses `paint`). */
-export function bake(look: Look, pose: Pose, facing: Facing, px: number): Baked {
-  const key = `${look.helm}/${look.cut}/${look.dye}/${pose}/${facing}/${px}`;
+export function bake(look: Look, gear: Gear, pose: Pose, facing: Facing, px: number): Baked {
+  const key = `${lookKey(look)}/${gearKey(gear)}/${pose}/${facing}/${px}`;
   const hit = baked.get(key);
   if (hit) return hit;
-  const out = paint(look, pose, facing, px);
+  const out = paint(look, gear, pose, facing, px);
   baked.set(key, out);
   return out;
+}
+
+/**
+ * Rings what is drawn on `canvas` with one pixel of ink outside it, so with the parts' own edges
+ * the figure has a 2 px contour (art.md, section 3). The shadow is drawn after, outside it.
+ */
+export function contour(canvas: HTMLCanvasElement, ink = INK): void {
+  const g = context2d(canvas);
+  const w = canvas.width;
+  const h = canvas.height;
+  const img = g.getImageData(0, 0, w, h);
+  const a = img.data;
+  const solid = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) solid[i] = (a[i * 4 + 3] as number) > 96 ? 1 : 0;
+  const r = Number.parseInt(ink.slice(1, 3), 16);
+  const gg = Number.parseInt(ink.slice(3, 5), 16);
+  const b = Number.parseInt(ink.slice(5, 7), 16);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (solid[i]) continue;
+      const near =
+        (x > 0 && solid[i - 1]) ||
+        (x + 1 < w && solid[i + 1]) ||
+        (y > 0 && solid[i - w]) ||
+        (y + 1 < h && solid[i + w]);
+      if (!near) continue;
+      const o = i * 4;
+      const k = (a[o + 3] as number) / 255;
+      a[o] = Math.round(r + ((a[o] as number) - r) * k * 0.4);
+      a[o + 1] = Math.round(gg + ((a[o + 1] as number) - gg) * k * 0.4);
+      a[o + 2] = Math.round(b + ((a[o + 2] as number) - b) * k * 0.4);
+      a[o + 3] = 255;
+    }
+  }
+  g.putImageData(img, 0, 0);
 }
 
 /**
@@ -62,22 +97,32 @@ export function bake(look: Look, pose: Pose, facing: Facing, px: number): Baked 
  */
 export function paint(
   look: Look,
+  gear: Gear,
   pose: Pose,
   facing: Facing,
   px: number,
   load: Load = 3,
   shadow = true,
 ): Baked {
-  const f = frameOf(look, pose, facing, load);
+  const f = buildFrame(look, gear, pose, facing, load);
   const k = px / TALL;
-  const pad = Math.ceil(inkWidth(px)) + 2;
+  const pad = Math.ceil(inkWidth(px)) + 3;
   const [x0, x1, y0, y1] = extent(f);
   const ax = Math.ceil(-x0 * k) + pad;
   const ay = Math.ceil(-y0 * k) + pad;
   const canvas = document.createElement("canvas");
   canvas.width = Math.ceil((x1 - x0) * k) + pad * 2 + 1;
   canvas.height = Math.ceil((y1 - y0) * k) + pad * 2 + 1;
-  paintFrame(context2d(canvas), f, ax, ay, px, { shadow });
+  const g = context2d(canvas);
+  paintFrame(g, f, ax, ay, px, { shadow: false });
+  contour(canvas);
+  if (shadow) {
+    // Under the figure, so the contour stays round the figure alone.
+    g.save();
+    g.globalCompositeOperation = "destination-over";
+    paintFrame(g, { ...f, parts: [] }, ax, ay, px, { shadow: true });
+    g.restore();
+  }
   const tip = f.tip ? ([ax + f.tip[0] * k, ay + f.tip[1] * k] as const) : null;
   const hand = f.hand ? ([ax + f.hand[0] * k, ay + f.hand[1] * k] as const) : null;
   const work = f.work ? ([ax + f.work[0] * k, ay + f.work[1] * k] as const) : null;
@@ -88,77 +133,13 @@ export function paint(
 export function blit(
   g: CanvasRenderingContext2D,
   look: Look,
+  gear: Gear,
   pose: Pose,
   facing: Facing,
   x: number,
   y: number,
   px: number,
 ): void {
-  const b = bake(look, pose, facing, px);
+  const b = bake(look, gear, pose, facing, px);
   g.drawImage(b.canvas, Math.round(x - b.ax), Math.round(y - b.ay));
-}
-
-export interface Cell {
-  readonly x: number;
-  readonly y: number;
-  readonly w: number;
-  readonly h: number;
-  /** The ground anchor, from the cell's top left. */
-  readonly ax: number;
-  readonly ay: number;
-  /** The blade's tip from the cell's top left, on the strike's contact frame. */
-  readonly tip: readonly [number, number] | null;
-  /** Where the hands meet the body from the cell's top left, on the aid's kneel or the pickup. */
-  readonly hand: readonly [number, number] | null;
-  /** The point that goes on the site from the cell's top left, on a work drawing. */
-  readonly work: readonly [number, number] | null;
-}
-
-export interface Atlas {
-  readonly canvas: HTMLCanvasElement;
-  readonly px: number;
-  /** By `pose/facing`. */
-  readonly cells: ReadonlyMap<string, Cell>;
-}
-
-/** Every frame of a look at `px` tall, packed in rows into one bitmap `width` wide. */
-export function bakeAtlas(look: Look, px: number, width = 2048): Atlas {
-  const frames = allFrames().map(([pose, facing]) => ({
-    pose,
-    facing,
-    b: bake(look, pose, facing, px),
-  }));
-  const cells = new Map<string, Cell>();
-  let x = 0;
-  let y = 0;
-  let row = 0;
-  for (const { pose, facing, b } of frames) {
-    if (x + b.canvas.width > width) {
-      x = 0;
-      y += row;
-      row = 0;
-    }
-    cells.set(`${pose}/${facing}`, {
-      x,
-      y,
-      w: b.canvas.width,
-      h: b.canvas.height,
-      ax: b.ax,
-      ay: b.ay,
-      tip: b.tip,
-      hand: b.hand,
-      work: b.work,
-    });
-    x += b.canvas.width;
-    row = Math.max(row, b.canvas.height);
-  }
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = y + row;
-  const g = context2d(canvas);
-  for (const { pose, facing, b } of frames) {
-    const c = cells.get(`${pose}/${facing}`) as Cell;
-    g.drawImage(b.canvas, c.x, c.y);
-  }
-  return { canvas, px, cells };
 }

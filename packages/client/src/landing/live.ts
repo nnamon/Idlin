@@ -50,7 +50,7 @@ import {
   workSites,
 } from "@idlin/sim";
 import { type Load, loadOf } from "../citizen/figure.ts";
-import { INK, lookOf } from "../citizen/look.ts";
+import { type Dress, dressKey, gearKey, gearOfActor, INK, lookOf } from "../citizen/look.ts";
 import { type Facing, facingsOf, type Pose } from "../citizen/pose.ts";
 import {
   BUILDS_OF,
@@ -89,7 +89,7 @@ import { heapOf, jitterOf, type Placed, spreadDeck } from "./crowds.ts";
 import { bakeDrawing, type Drawing, ellipse, paintOps } from "./draw.ts";
 import { MARKED, type Marked, markerDrawing } from "./drops.ts";
 import { Footholds } from "./footholds.ts";
-import { BAKE_MS, Frames, type Frames as FramesT, lookKey, type Sprite } from "./frames.ts";
+import { BAKE_MS, Frames, type Frames as FramesT, type Sprite } from "./frames.ts";
 import {
   bakeCountry,
   bakeGround,
@@ -123,6 +123,7 @@ import {
   type CitizenRow,
   type CitizenTick,
   citizenPose,
+  contactPose,
   DEAD_TICKS,
   facingOf,
   isLyingPose,
@@ -205,6 +206,8 @@ interface Memory {
   /** When its blow last landed, and whether that blow is held for two ticks. */
   landedAt: number | null;
   landedHeld: boolean;
+  /** Blows it has landed, which numbers its blows (see `blowNumber`). */
+  blows: number;
   /** Drawn this tick, and the tick before. */
   pose: string;
   row: CitizenRow | MonsterRow;
@@ -235,6 +238,8 @@ interface Memory {
   namedAt: number;
   /** What its blow is aimed at, from the tick it lands through its recovery. */
   target: number | null;
+  /** A citizen's contact drawing for its current blow, whose weapon tip is reached to the target. */
+  blow: Pose;
 }
 
 /** A killed monster lying where it died. */
@@ -384,6 +389,10 @@ export class LiveLanding {
   private stand: Stand | null = null;
   private world: World | null = null;
   private readonly mem = new Map<number, Memory>();
+  private readonly dresses = new Map<
+    number,
+    { actor: Actor; name: string; key: string; dress: Dress }
+  >();
   private readonly holds = new Footholds();
   private bodies: Body[] = [];
   private numbers: Number_[] = [];
@@ -677,6 +686,7 @@ export class LiveLanding {
           tRank.kind !== ADVENTURER &&
           (kindOf(prev ?? world, tRank).rank ?? "fodder") !== "fodder";
         m.landedAt = tick;
+        m.blows++;
         m.landedHeld =
           message.blows.some((b) => b.by === a.id && b.crit) || (killed && aboveFodder);
       }
@@ -687,6 +697,7 @@ export class LiveLanding {
     for (const id of [...this.mem.keys()])
       if (!byId.has(id)) {
         this.mem.delete(id);
+        this.dresses.delete(id);
         this.prevDrawn.delete(id);
       }
 
@@ -733,7 +744,7 @@ export class LiveLanding {
     // Forget the frames of looks no one here wears, now and then.
     if (tick % 50 === 0) {
       const worn = new Set<string>();
-      for (const a of world.actors) if (a.kind === ADVENTURER) worn.add(lookKey(lookOf(a.name)));
+      for (const a of world.actors) if (a.kind === ADVENTURER) worn.add(dressKey(this.dressOf(a)));
       this.frames.forgetLooks(worn);
     }
   }
@@ -752,6 +763,7 @@ export class LiveLanding {
         upAt: null,
         landedAt: null,
         landedHeld: false,
+        blows: 0,
         pose: "stand",
         row: "stand",
         reachFrom: [0, 0],
@@ -771,10 +783,26 @@ export class LiveLanding {
         lastZ: this.zAt(a.x - left + 0.5, a.y - top + 0.5),
         namedAt: -1_000_000,
         target: null,
+        blow: "contact",
       };
       this.mem.set(a.id, m);
     }
     return m;
+  }
+
+  /**
+   * What a citizen is drawn wearing: the colours its name picks and the gear the sim gives it,
+   * worked out once a tick and kept while neither changes.
+   */
+  private dressOf(a: Actor): Dress {
+    const had = this.dresses.get(a.id);
+    if (had?.actor === a) return had.dress;
+    const gear = gearOfActor(a);
+    const key = gearKey(gear);
+    const dress: Dress =
+      had && had.name === a.name && had.key === key ? had.dress : { look: lookOf(a.name), gear };
+    this.dresses.set(a.id, { actor: a, name: a.name, key, dress });
+    return dress;
   }
 
   private chooseCitizen(a: Actor, m: Memory, world: World, stand: Stand): void {
@@ -798,10 +826,13 @@ export class LiveLanding {
           : null,
       carrying: a.haul.length > 0,
       tick,
+      family: this.dressOf(a).gear.family,
+      blowAt: blowNumber(a.windup, m.landedAt, m.blows),
     };
     const { pose, row } = citizenPose(c);
     m.pose = pose;
     m.row = row;
+    m.blow = contactPose(c);
     // Standing aboard, each faces its own way by id, so the deck is a crowd and not a parade.
     const hull = stand.landing.city;
     const [CW, CH] = CITIES[stand.size].hull;
@@ -1313,7 +1344,7 @@ export class LiveLanding {
       (a.windup > 0 || a.recover > 0 || this.strikes.has(a.id))
     ) {
       goal = struckPoint(target);
-      const s = citizen ? this.frames.citizen(lookOf(a.name), "contact", m.facing, PX, 3) : null;
+      const s = citizen ? this.frames.citizen(this.dressOf(a), m.blow, m.facing, PX, 3) : null;
       anchor = s?.tip ? [s.tip[0] - s.ax, s.tip[1] - s.ay] : null;
       if (!citizen) {
         const fam = familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
@@ -1335,7 +1366,7 @@ export class LiveLanding {
           goal = [px - d.ax + g[0], py - d.ay + g[1]];
         }
         const s = this.frames.citizen(
-          lookOf(a.name),
+          this.dressOf(a),
           m.pose as Pose,
           m.facing,
           PX,
@@ -1349,7 +1380,7 @@ export class LiveLanding {
         const [bx, by] = toScreen(v, body[0], body[1], body[2]);
         goal = [bx, by - 4];
       }
-      const s = this.frames.citizen(lookOf(a.name), m.pose as Pose, m.facing, PX, this.loadFor(a));
+      const s = this.frames.citizen(this.dressOf(a), m.pose as Pose, m.facing, PX, this.loadFor(a));
       anchor = s?.hand ? [s.hand[0] - s.ax, s.hand[1] - s.ay] : null;
     } else if (citizen && m.row === "take") {
       const drop = world.drops.find((d) => d.id === this.took.get(a.id));
@@ -1361,7 +1392,7 @@ export class LiveLanding {
         );
         goal = [dx, dy];
       }
-      const s = this.frames.citizen(lookOf(a.name), m.pose as Pose, m.facing, PX, this.loadFor(a));
+      const s = this.frames.citizen(this.dressOf(a), m.pose as Pose, m.facing, PX, this.loadFor(a));
       anchor = s?.hand ? [s.hand[0] - s.ax, s.hand[1] - s.ay] : null;
     }
     if (!goal || !anchor) {
@@ -1574,7 +1605,7 @@ export class LiveLanding {
     for (const a of world.actors)
       if (a.kind === ADVENTURER)
         for (const f of ["N", "NE", "E", "SE", "S", "SW", "W", "NW"] as const)
-          this.frames.citizen(lookOf(a.name), "stand", f, PX, 3, true);
+          this.frames.citizen(this.dressOf(a), "stand", f, PX, 3, true);
     this.stats.loadMs = Math.round(performance.now() - start);
   }
 
@@ -2255,11 +2286,11 @@ export class LiveLanding {
       if (sx < -120 || sx > W + 120 || sy < -160 || sy > H + 160) continue;
       const shade = this.shadeOf(v, x, y, z, sx, sy);
       if (a.kind === ADVENTURER) {
-        const look = lookOf(a.name);
+        const dress = this.dressOf(a);
         const pose = m.pose as Pose;
         const facing = available(pose, m.facing);
         const load = this.loadFor(a);
-        let s = this.frames.citizen(look, pose, facing, PX, load);
+        let s = this.frames.citizen(dress, pose, facing, PX, load);
         // Past the frame's baking budget, a frame already baked stands in for one not baked yet,
         // which is baked on a later frame: the standing frame in the same facing, carrying if
         // that one is baked, else the bare one the landing baked for everyone at load. Only a
@@ -2268,9 +2299,9 @@ export class LiveLanding {
         if (!s) {
           const sf = available("stand", m.facing);
           s =
-            (a.haul.length > 0 ? this.frames.peek(look, "carry-stand", sf, PX, load) : null) ??
-            this.frames.peek(look, "stand", sf, PX, 3) ??
-            this.frames.citizen(look, "stand", sf, PX, 3, true);
+            (a.haul.length > 0 ? this.frames.peek(dress, "carry-stand", sf, PX, load) : null) ??
+            this.frames.peek(dress, "stand", sf, PX, 3) ??
+            this.frames.citizen(dress, "stand", sf, PX, 3, true);
         }
         const key = standKey(v, stand.landing.city, x, y, z > 0.01 ? z : 0);
         out.push({
@@ -2568,6 +2599,16 @@ export function available(pose: Pose, want: Facing): Facing {
 const REST_DRAWINGS: readonly (readonly ["rest" | "rest-low", Facing])[] = (
   ["NE", "SE", "SW", "NW"] as const
 ).flatMap((f) => [["rest", f] as const, ["rest-low", f] as const]);
+
+/**
+ * A citizen's current or last blow, numbered by the blows it has landed: the next one's number
+ * while it winds up, the last one's after, null before its first. It never reads the tick, so a
+ * wind-up the sim holds still (a frozen citizen) keeps its number and its drawing.
+ */
+export function blowNumber(windup: number, landedAt: number | null, blows: number): number | null {
+  if (windup > 0) return blows + 1;
+  return landedAt === null ? null : blows;
+}
 
 /**
  * The lying drawing for the `index`th member of a pack, by id: the eight drawings in an order

@@ -1,5 +1,6 @@
 import { frontOf, landingFor, NEVER, SIGHTING, takenAt } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
+import { lookOf, NEWCOMER } from "../citizen/look.ts";
 import { blackTimes } from "./black.ts";
 import { FODDER_WIDE, HEAD_ROOM, heapOf, type Placed, spreadDeck } from "./crowds.ts";
 import { citizenKey } from "./frames.ts";
@@ -141,7 +142,7 @@ describe("blows' numbers", () => {
 
 describe("the citizens' frame cache", () => {
   it("tells loads apart only on the drawings that carry one", () => {
-    const look = { helm: "dome", cut: "cape", dye: "amber" } as const;
+    const look = { look: lookOf("jen"), gear: NEWCOMER };
     expect(citizenKey(look, "stand", "S", 40, 1)).toBe(citizenKey(look, "stand", "S", 40, 3));
     expect(citizenKey(look, "carry-stand", "S", 40, 1)).not.toBe(
       citizenKey(look, "carry-stand", "S", 40, 3),

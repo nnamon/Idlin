@@ -7,7 +7,7 @@
 // stone (docs/art.md, section 6).
 
 import { bake } from "../citizen/atlas.ts";
-import type { Look } from "../citizen/look.ts";
+import { type Look, lookOf, NEWCOMER } from "../citizen/look.ts";
 import {
   awakePoses,
   BUILDS_OF,
@@ -35,7 +35,7 @@ const NAMES: Readonly<Record<Family, string>> = {
 };
 const BUILD_NAMES = ["lean", "heavy in the shoulder", "long in the back", "leader"];
 /** The scale citizen the other landing pages stand beside their drawings. */
-const SCALE_LOOK: Look = { helm: "dome", cut: "cape", dye: "amber" };
+const SCALE_LOOK: Look = lookOf("jen");
 
 interface Baked {
   readonly canvas: HTMLCanvasElement;
@@ -101,7 +101,7 @@ const monsterBaked = (
   ink: Ink = "awake",
   build = 0,
 ): Baked => bakeMonster(fam, pose, facing, PX, ink, build);
-const citizenBaked = (): Baked => bake(SCALE_LOOK, "stand", "SE", PX);
+const citizenBaked = (): Baked => bake(SCALE_LOOK, NEWCOMER, "stand", "SE", PX);
 const placeBaked = (kind: PlaceKind, build: number): Baked =>
   bakeDrawing(placeDrawing(kind, build, PX));
 

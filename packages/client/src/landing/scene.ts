@@ -14,7 +14,7 @@ import {
   landingFor,
 } from "@idlin/sim";
 import { bake } from "../citizen/atlas.ts";
-import type { Look } from "../citizen/look.ts";
+import { type Gear, type Look, NEWCOMER } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import type { Family, Facing as MFacing, Pose as MPose } from "../lookdev/c-monster.ts";
 import { bodiesAt, heldAt, paintBlack } from "./black.ts";
@@ -30,6 +30,8 @@ export type Figure =
   | {
       readonly kind: "citizen";
       readonly look: Look;
+      /** What the sim dresses it in; the newcomer's kit if left out. */
+      readonly gear?: Gear;
       readonly pose: Pose;
       readonly facing: Facing;
       readonly x: number;
@@ -153,7 +155,7 @@ export function shoot(s: Shot): HTMLCanvasElement {
   }
   for (const f of s.figures ?? []) {
     if (f.kind === "citizen") {
-      const b = bake(f.look, f.pose, f.facing, s.px);
+      const b = bake(f.look, f.gear ?? NEWCOMER, f.pose, f.facing, s.px);
       const z = f.z ?? 0;
       const [x, y] = at(f.x, f.y, z);
       items.push({

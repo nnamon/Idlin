@@ -3,7 +3,7 @@
 // gl.ts, so a page goes down the way the live landing will.
 
 import { bake } from "../citizen/atlas.ts";
-import type { Look } from "../citizen/look.ts";
+import { type Gear, type Look, NEWCOMER } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import {
   CLUB,
@@ -97,8 +97,17 @@ export class Page {
   }
 
   /** A citizen from the citizen sheet's baked frames, ground anchor at (x, y). */
-  citizen(look: Look, pose: Pose, facing: Facing, px: number, x: number, y: number, s = 1): void {
-    const b = bake(look, pose, facing, px);
+  citizen(
+    look: Look,
+    pose: Pose,
+    facing: Facing,
+    px: number,
+    x: number,
+    y: number,
+    s = 1,
+    gear: Gear = NEWCOMER,
+  ): void {
+    const b = bake(look, gear, pose, facing, px);
     this.sprites.push({
       img: b.canvas,
       x: Math.round(x) - b.ax * s,

@@ -4,6 +4,7 @@
 // live.ts, so the tables can be tested without a world. Drawings change only
 // on a tick, so nothing here takes the part of a tick since.
 
+import type { Family as WeaponFamily } from "@idlin/sim";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import { SITE_DRAWINGS } from "../citizen/pose.ts";
 import type { Family, Facing as MFacing, Pose as MPose } from "../lookdev/c-monster.ts";
@@ -60,7 +61,44 @@ export interface CitizenTick {
   readonly carrying: boolean;
   /** The world's tick, for the work beat. */
   readonly tick: number;
+  /** The weapon family, whose own blow is drawn. */
+  readonly family: WeaponFamily;
+  /**
+   * The current or last blow's number among the citizen's landed blows: during the wind-up the
+   * number it will have, after it the number it had. The blade cuts backhand on odd ones, so its
+   * cuts alternate. It is a count, not a tick, so a wind-up the sim holds (a freeze) keeps it.
+   */
+  readonly blowAt: number | null;
 }
+
+/** An odd-numbered blade blow is the backhand. */
+const backhand = (c: CitizenTick): boolean =>
+  c.family === "blade" && c.blowAt !== null && c.blowAt % 2 !== 0;
+
+/** The family's drawing of a blow's beat (art.md, sections 5 and 9). */
+export function blowPose(c: CitizenTick, beat: "windup" | "contact" | "recovery"): Pose {
+  const back = backhand(c) ? "back-" : "";
+  switch (c.family) {
+    case "blade":
+      return `${back}${beat === "windup" ? "coil" : beat === "contact" ? "contact" : "follow"}` as Pose;
+    case "maul":
+      // The lift while there is time to raise it, then the top of the swing.
+      return beat === "windup"
+        ? c.windup > 3
+          ? "lift"
+          : "top"
+        : beat === "contact"
+          ? "contact"
+          : "follow";
+    case "spear":
+      return beat === "windup" ? "coil" : beat === "contact" ? "contact" : "follow";
+    case "bow":
+      return beat === "windup" ? "draw" : "loose";
+  }
+}
+
+/** The drawing a blow lands on, whose weapon tip goes on what it strikes. */
+export const contactPose = (c: CitizenTick): Pose => blowPose(c, "contact");
 
 /** The pose rows, in order, for the tests and the state sheet. */
 export const CITIZEN_ROWS = [
@@ -113,11 +151,15 @@ export function citizenPose(c: CitizenTick): { pose: Pose; row: CitizenRow } {
   }
   if (c.upFor !== null && c.upFor < 2) return carry("rise", "downed");
   if (c.landedFor !== null && (c.landedFor === 0 || (c.landedHeld && c.landedFor === 1)))
-    return carry("contact", "contact");
+    return carry(blowPose(c, "contact"), "contact");
   if (c.struck) return carry("hit", "hit");
   if (c.took) return carry("take", "take");
-  if (c.windup > 0) return carry("windup", "windup");
-  if (c.recover > 0) return carry("recovery", "windup");
+  if (c.windup > 0) return carry(blowPose(c, "windup"), "windup");
+  if (c.recover > 0) {
+    // The follow-through on the recovery's first tick after the contact, then on guard.
+    const first = c.landedFor !== null && c.landedFor === (c.landedHeld ? 2 : 1);
+    return carry(first ? blowPose(c, "recovery") : "guard", "windup");
+  }
   if (c.aiding) return carry("kneel", "kneel");
   if (c.work) {
     const [a, b] = SITE_DRAWINGS[c.work];

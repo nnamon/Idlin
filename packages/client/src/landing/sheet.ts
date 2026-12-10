@@ -15,7 +15,7 @@ import {
   SIGHTING,
 } from "@idlin/sim";
 import { bake } from "../citizen/atlas.ts";
-import { type Look, lookOf } from "../citizen/look.ts";
+import { type Look, lookOf, NEWCOMER } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import { CROWD_15 } from "../citizen/sheet.ts";
 import { cityParts, citySky } from "./city.ts";
@@ -33,8 +33,8 @@ export const GROUND = "#c8ad86";
 export const LANDING = 40;
 export const DECK = 65;
 
-/** The look the sheet's scale figures wear: round 3's Jen, as on the citizen sheet. */
-const JEN: Look = { helm: "dome", cut: "cape", dye: "amber" };
+/** The scale figure: a newcomer named Jen, as on the citizen sheet. */
+const JEN: Look = lookOf("jen");
 const crowd = (i: number): Look => lookOf(CROWD_15[i % CROWD_15.length] as string);
 
 type PageFn = (p: Page) => void;
@@ -126,7 +126,7 @@ function placesPage(kinds: readonly PlaceKind[], heading: string, px = LANDING, 
 
 /** A citizen frame's work anchor from its ground anchor, in pixels. */
 function worksOf(pose: Pose, facing: Facing, px: number): [number, number] {
-  const b = bake(JEN, pose, facing, px);
+  const b = bake(JEN, NEWCOMER, pose, facing, px);
   if (!b.work) return [0, 0];
   return [b.work[0] - b.ax, b.work[1] - b.ay];
 }

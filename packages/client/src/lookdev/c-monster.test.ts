@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { frameOf } from "../citizen/figure.ts";
-import type { Look } from "../citizen/look.ts";
+import { type Look, lookOf, NEWCOMER } from "../citizen/look.ts";
+import { project } from "../citizen/mesh.ts";
 import { type PlaceKind, placeDrawing } from "../landing/places.ts";
 import {
   awakePoses,
@@ -101,9 +102,12 @@ function apart(a: Set<string>, b: Set<string>): number {
 /** A monster's drawing without its ground shadow. */
 const body = (f: Frame): Shape => f.paints.filter((p) => p.tag !== "shadow").map((p) => p.pts);
 
-const SCALE_LOOK: Look = { helm: "dome", cut: "cape", dye: "amber" };
-const citizen = (facing: Facing): Shape =>
-  frameOf(SCALE_LOOK, "stand", facing).parts.flatMap((p) => p.polys.map((q) => q.pts));
+const SCALE_LOOK: Look = lookOf("jen");
+/** A citizen at hour 1; `bare` leaves out what it holds (the weapon and the shield). */
+const citizen = (facing: Facing, bare = false): Shape =>
+  frameOf(SCALE_LOOK, NEWCOMER, "stand", facing)
+    .parts.filter((p) => !bare || !(p.id.startsWith("w.") || p.id.startsWith("shield")))
+    .flatMap((p) => p.polys.map((q) => q.pts));
 const place = (kind: PlaceKind, build: number): Shape =>
   placeDrawing(kind, build, LANDING).ops.flatMap((op) => (op.k === "fill" ? [op.pts] : []));
 
@@ -354,9 +358,18 @@ describe("the monster sheet", () => {
         });
     };
     for (const facing of ["SE", "S", "SW"] as const) {
-      const cit = citizen(facing);
+      // Twice a citizen's width at the shoulder (art.md, section 6): its body, not what it holds,
+      // across the rows within a pixel of its shoulder joints.
+      const cit = citizen(facing, true);
       const [, cy0, , cy1] = boundsOf(cit);
-      const citizenW = Math.max(...rows(rasterise(cit, LANDING / (cy1 - cy0))));
+      const k = LANDING / (cy1 - cy0);
+      const arms = frameOf(SCALE_LOOK, NEWCOMER, "stand", facing).skeleton.arms;
+      const line = Math.floor(((project(arms[0].root)[1] + project(arms[1].root)[1]) / 2) * k);
+      const across = [...rasterise(cit, k)]
+        .map((key) => key.split(",").map(Number) as [number, number])
+        .filter(([, y]) => Math.abs(y - line) <= 1)
+        .map(([x]) => x);
+      const citizenW = Math.max(...across) - Math.min(...across) + 1;
       const f = monsterFrame("brute", "stand", facing, LANDING) as Frame;
       // The body alone: no club, no horns, no contour.
       const torso = rasterise(

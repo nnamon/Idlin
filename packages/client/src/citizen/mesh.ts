@@ -285,17 +285,28 @@ const toneOf = (n: V): 0 | 1 | 2 => {
   return lit > 0.64 ? 2 : lit > 0.04 ? 1 : 0;
 };
 
-const centreOf = (pts: readonly V[]): V =>
-  mul(
-    pts.reduce((acc, v) => add(acc, v), [0, 0, 0] as V),
-    1 / pts.length,
-  );
+function centreOf(pts: readonly V[]): V {
+  let x = 0;
+  let y = 0;
+  let z = 0;
+  for (const v of pts) {
+    x += v[0];
+    y += v[1];
+    z += v[2];
+  }
+  return mul([x, y, z], 1 / pts.length);
+}
+
+/** A face's normal turned to its outer side, from its points and their centre. */
+const outward = (pts: readonly V[], centre: V, ref: V): V => {
+  const n = newell(pts);
+  return dot(n, sub(centre, ref)) < 0 ? mul(n, -1) : n;
+};
 
 /** A face's normal, turned to its outer side. */
 export function normalOf(mesh: Mesh, i: number): V {
   const pts = (mesh.faces[i] as number[]).map((k) => mesh.verts[k] as V);
-  const n = newell(pts);
-  return dot(n, sub(centreOf(pts), mesh.refs[i] as V)) < 0 ? mul(n, -1) : n;
+  return outward(pts, centreOf(pts), mesh.refs[i] as V);
 }
 
 /** Whether a face's outer side is toward the viewer. */
@@ -308,11 +319,12 @@ export const isNear = (mesh: Mesh, i: number): boolean => dot(normalOf(mesh, i),
  * reaches past the body, even when the same sheet wraps round to the near side.
  */
 export function render(part: Part3): Part2[] {
-  const { verts, faces, tones } = part.mesh;
+  const { verts, faces, tones, refs } = part.mesh;
   const shown: { f: number[]; tone: 0 | 1 | 2; depth: number; near: boolean }[] = [];
   faces.forEach((f, i) => {
-    const centre = centreOf(f.map((k) => verts[k] as V));
-    const n = normalOf(part.mesh, i);
+    const pts = f.map((k) => verts[k] as V);
+    const centre = centreOf(pts);
+    const n = outward(pts, centre, refs[i] as V);
     const facing = dot(n, VIEW);
     const near = facing > 1e-4;
     if (!near && !part.sheet) return;
@@ -324,12 +336,12 @@ export function render(part: Part3): Part2[] {
   const screen = verts.map(project);
   // Ink goes on every edge that only one drawn face has: the outline of what shows. It is drawn
   // with whichever half of a split sheet holds that face.
-  const count = new Map<string, [number, number, number, boolean]>();
+  const count = new Map<number, [number, number, number, boolean]>();
   for (const { f, near } of shown) {
     for (let i = 0; i < f.length; i++) {
       const a = f[i] as number;
       const b = f[(i + 1) % f.length] as number;
-      const key = a < b ? `${a},${b}` : `${b},${a}`;
+      const key = a < b ? a * 0x100000 + b : b * 0x100000 + a;
       const seen = count.get(key);
       if (seen) seen[2]++;
       else count.set(key, [a, b, 1, near]);
@@ -383,16 +395,23 @@ export function order(parts: Part2[]): Part2[] {
     pattern.endsWith("*")
       ? id.startsWith(pattern.slice(0, -1))
       : id === pattern || id === `${pattern}.in`;
+  // What each part must cover depends only on the ids, so it is found once.
+  const covers = new Map<Part2, Part2[]>();
+  for (const p of list)
+    if (p.over.length > 0)
+      covers.set(
+        p,
+        list.filter((q) => q !== p && p.over.some((o) => matches(q.id, o))),
+      );
   let budget = 400;
   for (let pass = 0; pass < 4; pass++) {
     let moved = false;
     for (let i = 0; i < list.length && budget > 0; i++) {
       const p = list[i] as Part2;
-      if (p.over.length === 0) continue;
+      const below = covers.get(p);
+      if (!below) continue;
       let last = -1;
-      list.forEach((q, j) => {
-        if (q !== p && p.over.some((o) => matches(q.id, o))) last = Math.max(last, j);
-      });
+      for (const q of below) last = Math.max(last, list.indexOf(q));
       if (last > i) {
         list.splice(i, 1);
         list.splice(last, 0, p);
