@@ -47,6 +47,9 @@ const crowdNames = crowd
 const JEN: Look = lookOf("jen");
 const GRADES = ["common", "magic", "rare", "unique"] as const;
 const LONG = process.env.IDLIN_LONG === "1";
+// The gate draws a sample of the slowest tests' frames; the long run draws them all, which
+// takes about 90 s each on CI.
+const SLOW = LONG ? 300_000 : undefined;
 
 /** An adventurer as the gear reads it: Arms, the worn coat's item level and the weapon. */
 function actor(
@@ -141,25 +144,29 @@ describe("what a citizen wears", () => {
 });
 
 describe("every drawing", () => {
-  it("builds every pose of every family in the facings it is drawn in, with that family's weapon, from the tunic to plate", () => {
-    const weapon = { blade: "w.blade", maul: "w.head", spear: "w.head", bow: "w.limbs" } as const;
-    for (const family of FAMILIES) {
-      for (const [h, gear] of [gearAt(1, family), gearAt(100, family, "unique")].entries())
-        for (const [n, pose] of posesOf(family).entries())
-          for (const facing of facingsOf(pose).filter(
-            (_, i, all) => LONG || i === (n + h) % all.length,
-          )) {
-            const f = frameOf(JEN, gear, pose, facing);
-            const ids = f.parts.map((p) => p.id);
-            expect(ids.length).toBeGreaterThan(20);
-            expect(ids, `${family} ${pose} ${facing}`).toContain(weapon[family]);
-            for (const p of f.parts)
-              for (const poly of p.polys)
-                for (const v of poly.pts)
-                  expect(Number.isFinite(v), `${family} ${pose} ${facing} ${p.id}`).toBe(true);
-          }
-    }
-  });
+  it(
+    "builds every pose of every family in the facings it is drawn in, with that family's weapon, from the tunic to plate",
+    () => {
+      const weapon = { blade: "w.blade", maul: "w.head", spear: "w.head", bow: "w.limbs" } as const;
+      for (const family of FAMILIES) {
+        for (const [h, gear] of [gearAt(1, family), gearAt(100, family, "unique")].entries())
+          for (const [n, pose] of posesOf(family).entries())
+            for (const facing of facingsOf(pose).filter(
+              (_, i, all) => LONG || i === (n + h) % all.length,
+            )) {
+              const f = frameOf(JEN, gear, pose, facing);
+              const ids = f.parts.map((p) => p.id);
+              expect(ids.length).toBeGreaterThan(20);
+              expect(ids, `${family} ${pose} ${facing}`).toContain(weapon[family]);
+              for (const p of f.parts)
+                for (const poly of p.polys)
+                  for (const v of poly.pts)
+                    expect(Number.isFinite(v), `${family} ${pose} ${facing} ${p.id}`).toBe(true);
+            }
+      }
+    },
+    SLOW,
+  );
 
   it("draws each family's own blow, and every facing as its own drawing", () => {
     for (const family of FAMILIES) {
@@ -318,21 +325,25 @@ describe("colour and black", () => {
     return { dye: dye / all, metal: metal / all };
   }
 
-  it("fills at least 40% of the figure with the dyes and at most 30% with grey metal, all round", () => {
-    for (const name of CROWD_15.slice(0, LONG ? 15 : 1))
-      for (const family of FAMILIES)
-        for (const [step, make] of STEPS) {
-          let dye = 0;
-          let metal = 0;
-          for (const facing of FACINGS) {
-            const s = shares(frameOf(lookOf(name), make(family), "stand", facing));
-            dye += s.dye / FACINGS.length;
-            metal += s.metal / FACINGS.length;
+  it(
+    "fills at least 40% of the figure with the dyes and at most 30% with grey metal, all round",
+    () => {
+      for (const name of CROWD_15.slice(0, LONG ? 15 : 1))
+        for (const family of FAMILIES)
+          for (const [step, make] of STEPS) {
+            let dye = 0;
+            let metal = 0;
+            for (const facing of FACINGS) {
+              const s = shares(frameOf(lookOf(name), make(family), "stand", facing));
+              dye += s.dye / FACINGS.length;
+              metal += s.metal / FACINGS.length;
+            }
+            expect(dye, `${name} ${family} ${step}`).toBeGreaterThanOrEqual(0.4);
+            expect(metal, `${name} ${family} ${step}`).toBeLessThanOrEqual(0.3);
           }
-          expect(dye, `${name} ${family} ${step}`).toBeGreaterThanOrEqual(0.4);
-          expect(metal, `${name} ${family} ${step}`).toBeLessThanOrEqual(0.3);
-        }
-  });
+    },
+    SLOW,
+  );
 
   it("fills a fifth more in black at each kit, and tells the families apart", () => {
     for (const family of FAMILIES)

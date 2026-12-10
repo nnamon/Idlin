@@ -705,7 +705,9 @@ const HANG_L = { at: [-40, 6, 88] as V, elbow: [-0.6, -0.4, -1] as V };
  * the drawing for every facing that has no view of its own. The views keep each weapon 2 px
  * clear of the head, the crest and (for the maul's head and the bow's limbs) the body at 40 px
  * where `all` would cross them on screen: in a three-quarter view forward and sideways can
- * cancel out, and in a side view sideways becomes depth.
+ * cancel out, and in a side view sideways becomes depth. In W the bow's top leans back a little
+ * so that its lower limb stands 3 px ahead of the leading plate boot at left contact; a bigger
+ * boot needs more lean.
  */
 type Place = readonly [x: number, y: number, z: number, tx: number, ty: number, tz: number];
 const CARRY_PLACES: Readonly<
@@ -755,7 +757,7 @@ const CARRY_PLACES: Readonly<
       SE: [-98, 60, 112, 0, 0.1, 1],
       S: [-122, 0, 128, 0, 0.25, 1],
       SW: [-86, -40, 128, 0, 0.1, 1],
-      W: [-98, 80, 128, 0, 0.1, 1],
+      W: [-98, 80, 128, 0, -0.05, 1],
     },
   },
 };
