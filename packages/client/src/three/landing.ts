@@ -22,7 +22,7 @@ import { countryOf, placesOf } from "./country.ts";
 import type { Frame3, Renderer3, Stand3 } from "./frame.ts";
 import { type Field, fieldOf, groundMesh, waterMesh } from "./ground.ts";
 import { at3, col, HAZE, LOOK, sunDirection } from "./look.ts";
-import { monsterObject } from "./monster.ts";
+import { Monsters } from "./monster.ts";
 
 const W = 1920;
 const H = 1080;
@@ -88,6 +88,8 @@ export class Landing3D implements Renderer3 {
   private opened = -1;
   /** The figures and blows of the frame. */
   private moving = new THREE.Group();
+  /** The monsters' instanced meshes, kept between frames. */
+  private readonly monsters = new Monsters();
   private depth: [number, number] = [-400, 400];
 
   constructor() {
@@ -239,12 +241,9 @@ export class Landing3D implements Renderer3 {
       m.renderOrder = 1;
       this.moving.add(m);
     }
-    for (const a of frame.monsters) {
-      const o = monsterObject(a);
-      o.position.copy(at3(a.x, a.y, a.z));
-      o.scale.setScalar(tall);
-      this.moving.add(o);
-    }
+    this.monsters.update(frame.monsters, tall);
+    this.moving.add(this.monsters.group);
+    for (const d of this.places.children) if (d.userData.den) d.scale.setScalar(tall);
     const blows = blowsOf(frame.blows, tall, frame.tick);
     if (blows.mesh) {
       blows.mesh.userData.own = true;

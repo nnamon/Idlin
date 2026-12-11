@@ -84,7 +84,12 @@ export const HAZE = {
 };
 
 const HAZE_VERTEX = "varying vec2 vHazeGround;";
-const HAZE_WORLD = "vHazeGround = (modelMatrix * vec4(transformed, 1.0)).xz;";
+// An instanced mesh places each instance by its instance matrix as well.
+const HAZE_WORLD = `#ifdef USE_INSTANCING
+vHazeGround = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).xz;
+#else
+vHazeGround = (modelMatrix * vec4(transformed, 1.0)).xz;
+#endif`;
 const HAZE_FRAGMENT = `varying vec2 vHazeGround;
 uniform vec2 hazeCentre;
 uniform float hazeNear;

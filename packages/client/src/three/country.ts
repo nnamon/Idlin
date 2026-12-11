@@ -3,6 +3,7 @@
 // of the #945 plan replaces this module.
 
 import * as THREE from "three";
+import { denObject } from "./den.ts";
 import type { Stand3 } from "./frame.ts";
 import { type Field, groundZ } from "./ground.ts";
 import {
@@ -216,24 +217,10 @@ export function placesOf(stand: Stand3, f: Field, opened: ReadonlySet<number>): 
     const rnd = rng(seed);
     switch (p.kind) {
       case "den": {
-        // A low mound of dark rock with a black mouth toward the viewer.
-        const g = new THREE.SphereGeometry(1.25, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2);
-        g.scale(1.2, 0.7, 1);
-        g.translate(p.x, z - 0.05, p.y - 0.4);
-        parts.push(tint(g, col("#4c4440")));
-        const mouth = new THREE.CircleGeometry(0.5, 12, 0, Math.PI);
-        mouth.translate(p.x, z + 0.02, p.y + 0.55);
-        parts.push(tint(mouth, col("#0c0a0e")));
-        for (let k = 0; k < 4; k++)
-          parts.push(
-            rock(
-              p.x + (rnd() - 0.5) * 2.6,
-              p.y + (rnd() - 0.5) * 1.6,
-              z,
-              0.35 + rnd() * 0.3,
-              seed + k,
-            ),
-          );
+        // Its own model (den.ts), scaled to a citizen's height by the landing each frame.
+        const d = denObject(seed);
+        d.position.copy(at3(p.x, p.y, z));
+        group.add(d);
         break;
       }
       case "chest":
