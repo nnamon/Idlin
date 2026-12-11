@@ -100,6 +100,9 @@ export const HAZE = {
 // what is lit from inside (the city's windows and rooms, the lamps), set on a material by
 // `lamp`, over the bloom threshold once the dusk has come.
 
+/** Citizens out whose feet the pool lights, nearest the city first (`poolFeet` in night.ts). */
+export const POOL_FEET = 24;
+
 /** An empty dusk: day everywhere. */
 const noDusk = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 noDusk.needsUpdate = true;
@@ -109,13 +112,16 @@ export const NIGHT = {
   /** The tile at the map's first texel's corner, and the map's size in tiles. */
   duskOrigin: { value: new THREE.Vector2() },
   duskSize: { value: new THREE.Vector2(1, 1) },
-  /**
-   * What is left of the sun's direct light, and of the sky's fill, on ground at full dusk, as
-   * linear factors: the sun nearly gone and the fill cooled, which puts grass near the 2D dusk's
-   * value (`DUSK` in landing/palette.ts).
-   */
+  /** What is left of the sun's direct light on ground at full dusk, as linear factors. */
   duskSun: { value: new THREE.Color(0.1, 0.1, 0.13) },
-  duskSky: { value: new THREE.Color(0.85, 1.0, 1.4) },
+  /**
+   * The light on held land in place of the sky's fill (#971): a surface's own colour, pulled most
+   * of the way to its grey, times this cool blue, so the night reads blue and every value group
+   * on it can still be told apart.
+   */
+  duskMoon: { value: new THREE.Color(0.2, 0.3, 0.52) },
+  /** What is left of the sky in water and wet ground on held land, so a pond is no lighter than it. */
+  duskWet: { value: 0.05 },
   /** The haze over ground at full dusk, linear. */
   duskHaze: { value: new THREE.Color(0.03, 0.037, 0.055) },
   /**
@@ -125,28 +131,84 @@ export const NIGHT = {
    */
   duskAll: { value: 0 },
   lampGain: { value: 1 },
+  /**
+   * The field's box in tiles (west, north, east, south). At night the land fades into the dusk
+   * haze over its last few tiles, along a ragged line, so its straight edge never shows.
+   */
+  fieldBox: { value: new THREE.Vector4(-1e5, -1e5, 1e5, 1e5) },
+  /**
+   * The pool (#971; docs/art.md, section 3): how far it has come up, 0 by day; its light; the
+   * hull's box in tiles; how far past the box the inner and middle steps reach; each step's
+   * strength, inner to outer; and the discs at the feet of the citizens out, as x, y pairs.
+   */
+  poolOn: { value: 0 },
+  poolColour: { value: new THREE.Color(1.0, 0.6, 0.28) },
+  poolBox: { value: new THREE.Vector4() },
+  poolSteps: { value: new THREE.Vector2(1, 2) },
+  poolLevels: { value: new THREE.Vector3(0.62, 0.42, 0.24) },
+  poolDisc: { value: new THREE.Vector2(0.55, 0.8) },
+  poolFeet: { value: new Float32Array(2 * POOL_FEET).fill(-1e5) },
 };
 
 const DUSK_PARS = `uniform sampler2D duskMap;
 uniform vec2 duskOrigin;
 uniform vec2 duskSize;
 uniform vec3 duskSun;
-uniform vec3 duskSky;
+uniform vec3 duskMoon;
+uniform float duskWet;
 uniform vec3 duskHaze;
 uniform float duskAll;
 uniform float lampGain;
-float duskAt(vec2 g) { return texture2D(duskMap, (g - duskOrigin) / duskSize).r; }`;
-// After the lights and before they are summed: on dusk ground the sun goes and the sky cools.
+uniform vec4 fieldBox;
+uniform float poolOn;
+uniform vec3 poolColour;
+uniform vec4 poolBox;
+uniform vec2 poolSteps;
+uniform vec3 poolLevels;
+uniform vec2 poolDisc;
+uniform vec2 poolFeet[${POOL_FEET}];
+float duskAt(vec2 g) { return texture2D(duskMap, (g - duskOrigin) / duskSize).r; }
+float duskNoise(vec2 p) {
+  vec2 i = floor(p);
+  vec2 f = fract(p);
+  f = f * f * (3.0 - 2.0 * f);
+  vec4 h = fract(sin(vec4(dot(i, vec2(127.1, 311.7)), dot(i + vec2(1.0, 0.0), vec2(127.1, 311.7)),
+    dot(i + vec2(0.0, 1.0), vec2(127.1, 311.7)), dot(i + vec2(1.0), vec2(127.1, 311.7)))) * 43758.5453);
+  return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y);
+}
+// How strong the pool is on ground at g: its step by the distance from the hull's box, or a
+// citizen's disc where that is brighter. The edges are hard, a twentieth of a tile wide.
+float poolAt(vec2 g) {
+  vec2 out2 = max(vec2(max(poolBox.x - g.x, g.x - poolBox.z), max(poolBox.y - g.y, g.y - poolBox.w)), 0.0);
+  float d = length(out2);
+  float level = poolLevels.z
+    + (poolLevels.y - poolLevels.z) * (1.0 - smoothstep(poolSteps.y - 0.03, poolSteps.y + 0.03, d))
+    + (poolLevels.x - poolLevels.y) * (1.0 - smoothstep(poolSteps.x - 0.03, poolSteps.x + 0.03, d));
+  float disc = 0.0;
+  // The discs in use come first; the parked ones end the loop.
+  for (int i = 0; i < ${POOL_FEET}; i++) {
+    if (poolFeet[i].x < -1e4) break;
+    disc = max(disc, 1.0 - smoothstep(poolDisc.x - 0.03, poolDisc.x + 0.03, length(g - poolFeet[i])));
+  }
+  return max(level, disc * poolDisc.y);
+}`;
+// After the lights and before they are summed. On held land the sun goes and the moon takes the
+// sky's place; on open ground, once the sun has set, the pool lights it from the city.
 const DUSK_LIGHT = `#include <aomap_fragment>
 {
   float dk = duskAt(vHazeGround);
   vec3 sunLeft = mix(vec3(1.0), duskSun, dk);
-  vec3 skyLeft = mix(vec3(1.0), duskSky, dk);
   reflectedLight.directDiffuse *= sunLeft;
   reflectedLight.directSpecular *= sunLeft;
-  reflectedLight.indirectDiffuse *= skyLeft;
-  // Water reflects a dusk sky, not the day's.
-  reflectedLight.indirectSpecular *= mix(vec3(1.0), duskSun * 2.5, dk);
+  float up = max(normal.y, 0.0);
+  float grey = dot(diffuseColor.rgb, vec3(0.2126, 0.7152, 0.0722));
+  vec3 moon = mix(vec3(grey), diffuseColor.rgb, 0.3) * duskMoon * (0.55 + 0.45 * up);
+  reflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, moon, dk);
+  // Water reflects a night sky, not the day's.
+  reflectedLight.indirectSpecular *= mix(1.0, duskWet, dk);
+  if (poolOn > 0.0 && dk < 0.999)
+    reflectedLight.indirectDiffuse += poolColour * diffuseColor.rgb * poolAt(vHazeGround)
+      * poolOn * (1.0 - dk) * (0.35 + 0.65 * up);
 }`;
 // What gives light: the emissive part, or for an unlit material its whole colour.
 const LAMP_LIT = `#include <aomap_fragment>
@@ -179,6 +241,10 @@ uniform vec3 hazeColour;
 ${DUSK_PARS}`;
 const HAZE_MIX = `{
   float hz = smoothstep(hazeNear, hazeFar, length(vHazeGround - hazeCentre)) * hazeMost;
+  // At night the land goes into the haze over its last tiles, along a ragged line.
+  vec2 in2 = min(vHazeGround - fieldBox.xy, fieldBox.zw - vHazeGround);
+  float inside = min(in2.x, in2.y) - 2.5 * duskNoise(vHazeGround * 0.3);
+  hz = max(hz, (1.0 - smoothstep(0.0, 3.0, inside)) * duskAll);
   gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(hazeColour, duskHaze, max(duskAt(vHazeGround), duskAll)), hz);
 }`;
 

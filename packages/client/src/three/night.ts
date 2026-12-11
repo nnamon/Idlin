@@ -84,3 +84,57 @@ export class DuskMap {
     this.tex.dispose();
   }
 }
+
+// ---------------------------------------------------------------------------
+// The pool (docs/art.md, section 3, "From the march: the pool"): once the sun has set, the open
+// ground is lit from the city in three flat steps, and each citizen out stands in a disc of lamp
+// light. `NIGHT.pool*` in look.ts draws it; these work out where.
+
+/** How far the sun's light goes at full evening: it has set, so it leaves no hard shadows. */
+export const SUNSET = 0.96;
+/** Where a disc is parked when no citizen takes it. */
+const NOWHERE = -1e5;
+
+/** The pool's shape: the hull's box in tiles, and how far past it the inner and middle steps reach. */
+export interface Pool {
+  readonly box: readonly [number, number, number, number];
+  readonly steps: readonly [number, number];
+}
+
+/** How far (x, y) is outside a box, in tiles, 0 inside it. */
+export const pastBox = (b: Pool["box"], x: number, y: number): number =>
+  Math.hypot(Math.max(b[0] - x, x - b[2], 0), Math.max(b[1] - y, y - b[3], 0));
+
+/**
+ * The pool round a hull whose box is `box`, inside a shield whose foot is `foot`. The middle
+ * step reaches to where the foot is nearest the hull on most sides (its lower quartile, less a
+ * tile), so it lies inside the yard; the inner one about half as far; the outer step is the rest
+ * of the open ground, out to the black's edge.
+ */
+export function poolOf(box: Pool["box"], foot: readonly (readonly [number, number])[]): Pool {
+  const d = foot.map(([x, y]) => pastBox(box, x, y)).sort((a, b) => a - b);
+  const quarter = d.length ? (d[Math.floor(d.length / 4)] as number) : 4;
+  const mid = Math.max(1.5, quarter - 1);
+  return { box, steps: [Math.max(0.75, mid * 0.45), mid] };
+}
+
+/**
+ * The discs at the feet of the citizens out (on the ground, not aboard), nearest the city's
+ * middle first, as x, y pairs into `out`; the rest are parked far off.
+ */
+export function poolFeet(
+  citizens: readonly { x: number; y: number; z: number }[],
+  cx: number,
+  cy: number,
+  out: Float32Array,
+): void {
+  const ashore = citizens
+    .filter((c) => c.z <= 0.01)
+    .map((c) => ({ x: c.x, y: c.y, d: (c.x - cx) ** 2 + (c.y - cy) ** 2 }))
+    .sort((a, b) => a.d - b.d);
+  for (let i = 0; i < out.length / 2; i++) {
+    const c = ashore[i];
+    out[i * 2] = c ? c.x : NOWHERE;
+    out[i * 2 + 1] = c ? c.y : NOWHERE;
+  }
+}

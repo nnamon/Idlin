@@ -123,7 +123,9 @@ function toneOf(family: Family, tones: readonly number[], tag: string): THREE.Co
   return col(h[0]);
 }
 
+/** A pack's eyes. The eye meshes are white, and each set of monsters lays its own colour over them. */
 const EYE = new THREE.Color("#ff2a30").multiplyScalar(0.85);
+const WHITE = new THREE.Color(1, 1, 1);
 
 // ---------------------------------------------------------------------------
 // One body's variety
@@ -232,7 +234,7 @@ function build(
       const big = family === "fodder" ? 1.15 : 0.75;
       if (s.tag === "red") {
         const r = Math.max(0.025, (s.shape.r / TALL) * big);
-        eyes.push(tint(new THREE.SphereGeometry(r, 10, 8).translate(c.x, c.y, c.z), EYE));
+        eyes.push(tint(new THREE.SphereGeometry(r, 10, 8).translate(c.x, c.y, c.z), WHITE));
       } else if (s.tag === "eye" && family === "fodder") {
         // Its pale round the red; open or shut, it is what shows.
         const r = Math.max(0.035, (s.shape.r / TALL) * big);
@@ -267,6 +269,8 @@ export interface MonsterLook {
   readonly rim?: THREE.Color;
   /** The eyes' light against the families'. */
   readonly eyes?: number;
+  /** The eyes' colour: a pack's red unless given. */
+  readonly eyeColour?: THREE.Color;
 }
 
 /**
@@ -280,11 +284,13 @@ export class Monsters {
   private readonly eyeMat = glowing();
   private readonly value: number;
   private readonly eyes: number;
+  private readonly eyeColour: THREE.Color;
 
   constructor(look: MonsterLook = {}) {
     this.bodyMat = rimmed(look.rim);
     this.value = look.value ?? 1;
     this.eyes = look.eyes ?? 1;
+    this.eyeColour = look.eyeColour ?? EYE;
   }
   private frame = 0;
   private readonly m = new THREE.Matrix4();
@@ -322,7 +328,7 @@ export class Monsters {
         const alpha = (a as { alpha?: number }).alpha ?? 1;
         d.body.setColorAt(d.used, this.c.setScalar(v.value * this.value * alpha));
         d.eyes?.setMatrixAt(d.used, this.m);
-        d.eyes?.setColorAt(d.used, this.c.setScalar(alpha * this.eyes));
+        d.eyes?.setColorAt(d.used, this.c.copy(this.eyeColour).multiplyScalar(alpha * this.eyes));
         d.used++;
       }
     }

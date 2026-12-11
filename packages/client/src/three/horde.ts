@@ -6,7 +6,14 @@
 import { swarmSize } from "../landing/black.ts";
 import { hasFrame, type Pose as MPose } from "../lookdev/c-monster.ts";
 import type { Horde3, Monster3 } from "./frame.ts";
-import { hash2 } from "./look.ts";
+import { col, hash2 } from "./look.ts";
+
+/**
+ * The horde's eyes: the bible's red-orange (art.md, section 3), and how strong over that colour,
+ * which takes them past the bloom threshold so every eye facing the camera glows.
+ */
+export const HORDE_EYE = col("#ff6a2a");
+export const HORDE_EYES = 4.5;
 
 /** How far a swarm's spiders stand from its anchor, in citizens. */
 const SWARM_REACH = 0.38;

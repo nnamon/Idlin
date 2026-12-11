@@ -28,10 +28,19 @@ import { SMOKE_LIGHT } from "./city-sky.ts";
 import { countryOf, placesOf } from "./country.ts";
 import type { Frame3, Renderer3, Stand3 } from "./frame.ts";
 import { type Field, fieldOf, groundMesh, groundZ, WATER_LEVEL, waterMesh } from "./ground.ts";
-import { hordeMonsters } from "./horde.ts";
+import { HORDE_EYE, HORDE_EYES, hordeMonsters } from "./horde.ts";
 import { at3, col, HAZE, LOOK, lamp, merge, NIGHT, painted, sunDirection, tint } from "./look.ts";
 import { Monsters } from "./monster.ts";
-import { DuskMap, dayLight, evening, hazeDusk, lampGain } from "./night.ts";
+import {
+  DuskMap,
+  dayLight,
+  evening,
+  hazeDusk,
+  lampGain,
+  poolFeet,
+  poolOf,
+  SUNSET,
+} from "./night.ts";
 import { footOf, type Hit, riseAt, Shield3D } from "./shield.ts";
 
 /** Tiles of plain country laid under the field each way, so a wide camera never shows past it. */
@@ -146,11 +155,15 @@ export class Landing3D implements Renderer3 {
   private moving = new THREE.Group();
   /** The monsters' instanced meshes, kept between frames. */
   private readonly monsters = new Monsters();
-  /** The horde, darker than the landing's monsters, its rim cooled to the dusk. */
+  /**
+   * The horde, darker than the landing's monsters, its rim cooled to the dusk, and its eyes the
+   * bible's red-orange, over the bloom threshold.
+   */
   private readonly horde = new Monsters({
     value: 0.6,
     rim: col("#8a9ab8").multiplyScalar(0.45),
-    eyes: 2,
+    eyes: HORDE_EYES,
+    eyeColour: HORDE_EYE,
   });
   private shield: Shield3D | null = null;
   private dusk: DuskMap | null = null;
@@ -270,7 +283,15 @@ export class Landing3D implements Renderer3 {
       this.still.add(l);
       this.cityLights.push(l);
     }
-    this.shield = new Shield3D(footOf(stand.landing), (x, y) => groundZ(f, x, y));
+    const foot = footOf(stand.landing);
+    this.shield = new Shield3D(foot, (x, y) => groundZ(f, x, y));
+    // The pool's steps round the hull, and the field's box the night fades its edge from.
+    const [CW, CH] = CITIES[stand.size].hull;
+    const hull = stand.landing.city;
+    const pool = poolOf([hull.x, hull.y, hull.x + CW, hull.y + CH], foot.pts);
+    NIGHT.poolBox.value.set(...pool.box);
+    NIGHT.poolSteps.value.set(...pool.steps);
+    NIGHT.fieldBox.value.set(f.x0 + 1, f.y0 + 1, f.x0 + f.w - 1, f.y0 + f.h - 1);
     this.still.add(this.shield.mesh);
     this.dusk?.dispose();
     this.dusk = null;
@@ -418,11 +439,15 @@ export class Landing3D implements Renderer3 {
     const e = night ? evening(ct) : 0;
     NIGHT.lampGain.value = night ? lampGain(ct) : 1;
     NIGHT.duskAll.value = night ? hazeDusk(ct) : 0;
-    SMOKE_LIGHT.value = 1 - 0.7 * e;
-    // The sun on the ground still open lowers and warms a little.
-    this.sun.intensity = LOOK.sun.intensity * (1 - 0.2 * e);
+    SMOKE_LIGHT.value = 1 - 0.75 * e;
+    // The sun sets over the sweep, and the pool comes up in its place on the open ground (#971).
+    this.sun.intensity = LOOK.sun.intensity * (1 - SUNSET * e);
     this.sun.color.set(LOOK.sun.color).lerp(col("#ff9a62"), e * 0.3);
-    this.sky.intensity = LOOK.hemi * (1 - 0.15 * e);
+    this.sky.intensity = LOOK.hemi * (1 - 0.5 * e);
+    NIGHT.poolOn.value = e;
+    const city = frame.stand.landing.city;
+    const [CW, CH] = CITIES[frame.stand.size].hull;
+    poolFeet(frame.citizens, city.x + CW / 2, city.y + CH / 2, NIGHT.poolFeet.value);
     this.renderer.setClearColor(col(LOOK.haze).lerp(NIGHT.duskHaze.value, e), 1);
     for (const l of this.cityLights) l.intensity = 3.5 * (1 + 0.6 * e);
     if (!night) {
