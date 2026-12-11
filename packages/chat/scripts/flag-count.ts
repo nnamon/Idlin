@@ -45,7 +45,8 @@ if (text === undefined) throw new Error(`no crowd file content/chat/${crowd}.txt
 const chat = new Chat({ crowd: parseCrowd(text), start: world.tick });
 const cycle = world.cycle;
 if (!cycle) throw new Error("no cycle");
-const lift = liftAt(cycle);
+// The lift is known once the shield breaks, so it is read again each tick.
+let lift = liftAt(cycle);
 const clock = (t: number): string => {
   const s = Math.floor((t - cycle.start) / 10);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -80,7 +81,8 @@ let fullDecisions = 0;
 let fullRuns = 0;
 const fullNow = new Set<number>();
 const fullWho = new Map<string, number>();
-while (world.tick <= lift) {
+// The lift is read again each tick: it is known only once the shield breaks.
+for (; world.tick <= lift; lift = liftAt(cycle)) {
   for (const e of step(world, chat.take(world.tick))) {
     if (e.type === "beat") beat = e.beat;
     if (e.type !== "decide") continue;

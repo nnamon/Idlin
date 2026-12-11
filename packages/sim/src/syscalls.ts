@@ -439,7 +439,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 0,
     about:
-      "Ticks until lift-off, or 9999 before the front is sighted. Until the shield is built (slice piece 31) it counts as if the shield broke the moment the front reached the bubble: the ticks to the siege and 300 more, and during the siege 300; from the break, the ticks to lift-off. On a world of one map, 9999.",
+      "Ticks until lift-off, or 9999 before the front is sighted. Before the break: front_eta, then the ticks the shield would last if nothing more were killed and nobody struck anything, found by running the siege forward from now, and 300 more, 9998 at most; it never reads past the real lift-off. From the break, the ticks to lift-off. On a world of one map, 9999.",
   },
   {
     id: 58,
@@ -447,7 +447,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 0,
     about:
-      "Ticks the walk home takes from here: to the hold on the city's deck, or to `camp` on a world of one map that has one. From the sighting, where the horde's black would cut that way off first, it reads `lift_eta` less the ticks left to set out, so `lift_eta < margin * 10 + way_home` comes true `margin` seconds before the way goes under. 9999 if there is no way.",
+      "Ticks the walk home takes from here: to the hold on the city's deck, from the siege on to the ramp's foot, or to `camp` on a world of one map that has one. From the sighting, where the horde's black would cut that way off first, it reads `front_eta` less the ticks left to set out, so `front_eta < margin * 10 + way_home` comes true `margin` seconds before the way goes under. 9999 if there is no way.",
   },
   {
     id: 59,
@@ -577,7 +577,7 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 1,
     about:
-      "Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way, or from the sighting if the horde's black holds that tile before this actor could walk there and back. From the sighting, where the black cuts that tile off from home sooner than here, at least half of the walk there and `way_home` from there, less `way_home` from here, so `lift_eta > margin * 10 + way_home + 2 * way_pack` holds only while it would still be inside its margin there. `way_den` and `way_node` read the same way.",
+      "Ticks the walk to the monster pack_distance(n) finds takes from here, round walls and water, as `way_home` counts them. From the deck while the ramp is up, the walk to the ramp's head and the straight line on from there. 9999 if there is none, or no way, or from the sighting if the horde's black holds that tile before this actor could walk there and back. From the sighting, where the black cuts that tile off from home sooner than here, at least half of the walk there and `way_home` from there, less `way_home` from here, so `front_eta > margin * 10 + way_home + 2 * way_pack` holds only while it would still be inside its margin there. `way_den` and `way_node` read the same way.",
   },
   {
     id: 76,
@@ -706,6 +706,69 @@ export const SYSCALLS: readonly Syscall[] = [
     kind: "sensor",
     args: 0,
     about: "The row of the monster bar_distance finds, or this actor's own if there is none.",
+  },
+  {
+    id: 93,
+    name: "front_eta",
+    kind: "sensor",
+    args: 0,
+    about:
+      "Ticks until the horde's front reaches the shield's bubble, 0 from then on, or 9999 before the front is sighted and on a world of one map.",
+  },
+  {
+    id: 94,
+    name: "shield",
+    kind: "sensor",
+    args: 0,
+    about:
+      "The part of its pool the city's shield has left, 0 to 100, rounded up, so 0 only with no shield standing.",
+  },
+  {
+    id: 95,
+    name: "siege_distance",
+    kind: "sensor",
+    args: 0,
+    about:
+      "Grid steps to the siege swarm this citizen takes at the wall, or 9999 if there is none: of the swarms at a station on the arcs of the posts within a sixth of the way round the foot of its side, at any level up to its Arms plus `over`, one it has struck first, then one on a dark post's arc, then one on the lit post with the least condition left; of those, one fewer than three citizens are striking, one nobody is striking before one somebody is, and the nearest.",
+  },
+  {
+    id: 96,
+    name: "siege_x",
+    kind: "sensor",
+    args: 0,
+    about:
+      "The column of the swarm monster siege_distance finds, or this actor's own if there is none.",
+  },
+  {
+    id: 97,
+    name: "siege_y",
+    kind: "sensor",
+    args: 0,
+    about:
+      "The row of the swarm monster siege_distance finds, or this actor's own if there is none.",
+  },
+  {
+    id: 98,
+    name: "side_x",
+    kind: "sensor",
+    args: 0,
+    about:
+      "The column of this citizen's side: the tile of the bubble's foot where it last came in this landing, or one drawn from its account if it has not been out.",
+  },
+  {
+    id: 99,
+    name: "side_y",
+    kind: "sensor",
+    args: 0,
+    about: "The row of this citizen's side, as side_x finds it.",
+  },
+  {
+    id: 100,
+    name: "hold_wall",
+    kind: "action",
+    args: 0,
+    about:
+      "During the siege while the shield holds: strike the swarm siege_distance finds from outside the bubble, or walk to ground it can be struck from; with none, wait at this citizen's side.",
   },
 ];
 export const syscall = (id: number): Syscall | undefined => SYSCALLS[id];

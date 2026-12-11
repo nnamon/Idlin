@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { linked, terrainOf } from "./atlas.ts";
 import {
+  breakAfter,
   breakAt,
   type Cycle,
   GUARD_LAST,
@@ -9,7 +10,6 @@ import {
   liftAt,
   RAMP_DOWN,
   siegeAt,
-  standInPool,
 } from "./cycle.ts";
 import { deckMap } from "./deck.ts";
 import { LIFT_TALLY } from "./downs.ts";
@@ -92,6 +92,7 @@ function besieged() {
 function guarding(seed: number, total: number, every: number) {
   const world = createCity(seed, programs, kinds);
   const cycle = world.cycle as Cycle;
+  breakAfter(cycle);
   until(world, siegeAt(cycle) - 1);
   const joins: Input[] = [];
   for (let i = 0; i < total; i++)
@@ -116,9 +117,9 @@ describe("the break and the ramp", () => {
   it("sounds one horn on the first zero-pool tick and advances the black until lift-off", () => {
     const world = createCity(1, programs, kinds);
     const cycle = world.cycle as Cycle;
-    until(world, breakAt(cycle) - 1);
-    const broke = breakAt(cycle);
-    expect(standInPool(cycle, world.tick)).toBe(1);
+    until(world, siegeAt(cycle) + 99);
+    const broke = world.tick + 1;
+    expect(world.shield?.pool).toBeGreaterThan(0);
     expect(cycle.broke).toBe(0);
     const on = landingOf(world);
     const foot = rampFoot(world);
@@ -134,9 +135,10 @@ describe("the break and the ramp", () => {
     const edge = tileAt(edgeTime);
     const hull = tileAt(LIFT_TICKS);
     expect(blackClock(world)?.(edge.x, edge.y)).toBe(Infinity);
-    const horn = step(world);
+    const horn = step(world, [{ type: "break" }]);
     expect(horn.filter((e) => e.type === "horn")).toEqual([{ type: "horn", tick: broke }]);
-    expect(standInPool(cycle, world.tick)).toBe(0);
+    expect(breakAt(cycle)).toBe(broke);
+    expect(world.shield?.pool).toBe(0);
     expect(readMessage(tickMessage(world, horn), null, programs, kinds).ramp).toMatchObject({
       breakAt: broke,
       liftAt: broke + LIFT_TICKS,
@@ -217,17 +219,28 @@ describe("the break and the ramp", () => {
   });
 
   it("puts guards at the foot until five seconds remain while board stays on deck", () => {
-    const { world, cycle } = besieged();
+    const world = createCity(1, programs, kinds);
+    const cycle = world.cycle as Cycle;
+    breakAfter(cycle, 200);
+    until(world, siegeAt(cycle));
     step(world, [
       { type: "join", name: "guard", account: "101", role: "viewer" },
       { type: "join", name: "board", account: "102", role: "viewer" },
       { type: "param", account: "101", name: "ramp", value: "guard" },
+      { type: "param", account: "102", name: "ramp", value: "board" },
     ]);
     const [guard, board] = world.actors.filter((a) => a.kind === ADVENTURER);
     if (!guard || !board) throw new Error("expected both citizens");
     until(world, world.tick + 100);
     const foot = rampFoot(world);
     if (!foot) throw new Error("expected a ramp");
+    // A guard fights at the wall while the shield holds, and leaves it to
+    // stand at the foot from the break. A siege monster can be put down up to
+    // the tick before it.
+    until(world, breakAt(cycle) - 2);
+    const posted = () => guardPosts(world).some((p) => p.x === guard.x && p.y === guard.y);
+    expect(posted()).toBe(true);
+    const killed = guard.landingRecord?.kills ?? 0;
     step(world, [
       {
         type: "spawn",
@@ -239,13 +252,13 @@ describe("the break and the ramp", () => {
         y: guard.y + foot.dy,
       },
     ]);
-    const enemy = world.actors.find((actor) => actor.siege);
+    const enemy = world.actors.find((actor) => actor.kind === "blocker");
     if (!enemy) throw new Error("expected a siege survivor");
     enemy.hp = 1;
-    step(world, [{ type: "break" }]);
     until(world, liftAt(cycle) - GUARD_LAST - 1);
     expect(rampPhase(world)).toBe(1);
-    expect(guard.landingRecord?.kills).toBe(1);
+    expect(world.actors).not.toContain(enemy);
+    expect(guard.landingRecord?.kills).toBeGreaterThan(killed);
     expect(board.landingRecord?.kills).toBeUndefined();
     expect(guardPosts(world)).toContainEqual({ x: guard.x, y: guard.y });
     expect(onDeck(world, board.x, board.y)).toBe(true);
@@ -294,6 +307,7 @@ describe("the break and the ramp", () => {
   it("credits ore to the citizen who dug it when it is lost at lift-off", () => {
     const world = createCity(1, programs, kinds);
     const cycle = world.cycle as Cycle;
+    breakAfter(cycle);
     until(world, RAMP_DOWN + 1);
     // Nothing on the landing gets in the miner's way.
     world.actors = world.actors.filter((a) => a.kind === ADVENTURER);
@@ -376,10 +390,13 @@ describe("the break and the ramp", () => {
         }
         return standing.length;
       };
+      // Guards leave the wall so that their walks end about the break, and
+      // the crowd at the ramp slows the last of them: on seeds 1 and 4, 10
+      // and 12 stood on guard ground at the break, 34 and 33 fifty ticks on.
       until(world, breakAt(cycle) - 1);
-      expect(holding()).toBe(50);
-      run(breakAt(cycle) + 100);
-      expect(holding()).toBeGreaterThanOrEqual(35);
+      expect(holding()).toBeGreaterThanOrEqual(5);
+      run(breakAt(cycle) + 50);
+      expect(holding()).toBeGreaterThanOrEqual(30);
       // The black has taken the outer ground by now. The guards it pushed off
       // have gone aboard, and the rest hold what it leaves.
       run(liftAt(cycle) - GUARD_LAST - 1);
@@ -425,12 +442,16 @@ describe("the break and the ramp", () => {
   it.each([1, 13])("boards each of 15 guards once before lift-off on seed %i", (seed) => {
     const { world, cycle, guards } = guarding(seed, 15, 1);
     until(world, breakAt(cycle) - 1);
+    // Boarding is logged from the horn on. Guards leave the wall so as to
+    // reach the ramp about the break, and some are up it before the horn.
+    const out = guards.filter((g) => !aboard(world.atlas, g.x, g.y)).length;
+    expect(out).toBeGreaterThan(0);
     const events = until(world, liftAt(cycle));
     for (const g of guards) expect(onDeck(world, g.x, g.y), g.name).toBe(true);
     // None walks over the ramp's foot to ground on the far side, and none
     // steps off the ramp to make way on its way home.
     expect(boardedTwice(guards, events)).toEqual([]);
-    expect(events.filter((e) => e.type === "boarded")).toHaveLength(guards.length);
+    expect(events.filter((e) => e.type === "boarded")).toHaveLength(out);
   });
 
   it("keeps saves and viewer messages readable when the next cycle starts during the tally", () => {

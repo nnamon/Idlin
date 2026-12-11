@@ -257,7 +257,8 @@ describe("the city's gait", () => {
       }
     });
 
-    // Lift-off on the first cycle's stand-in break is 2,330 ticks before the next plant.
+    // A first cycle whose siege breaks the shield 520 ticks in lifts off 2,330 ticks before the
+    // next plant.
     for (const boarding of [0, 40, 400])
       it(`city ${size}: the 2D land stays put when boarding ends ${boarding} ticks after lift-off`, () => {
         const lift = -2330;

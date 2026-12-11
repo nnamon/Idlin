@@ -18,6 +18,7 @@ import {
   FLAG_NONE,
   FLAG_TILE,
   firstFlagRule,
+  frontEta,
   liftEta,
   NO_WAY,
   NOT_SIGHTED,
@@ -570,7 +571,7 @@ describe("Deckhand's walk to a far pack (#631)", () => {
       while (liftEta(world) >= NOT_SIGHTED) step(world);
       expect([me.x, me.y]).toEqual([from.x, from.y]);
       const m = packNear(world, me, -9) as Actor;
-      const eta = liftEta(world) - 1;
+      const eta = frontEta(world) - 1;
       const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
       me.params[index] = margin(eta, wayHome(world, me), 8 * steps(me, m));
       Object.assign(me, { wait: 0, rule: -1, path: [] });
@@ -613,7 +614,7 @@ describe("Deckhand's walk to far work (#738)", () => {
       expect([me.x, me.y]).toEqual([from.x, from.y]);
       expect(aboard(world.atlas, me.x, me.y)).toBe(true);
       const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
-      me.params[index] = margin(liftEta(world) - 1, wayHome(world, me));
+      me.params[index] = margin(frontEta(world) - 1, wayHome(world, me));
       Object.assign(me, { wait: 0, rule: -1, path: [], stalled: 0 });
       return decisions(world, me, run(world, 1))[0]?.rule ?? "";
     };
@@ -652,7 +653,7 @@ describe("Deckhand's walk to a pack the black takes first (#760)", () => {
       base.world.actors = all;
       if (!m) return [];
       const walk = wayTicks(base.world, base.me, m);
-      if (walk >= NO_WAY || liftEta(base.world) - 1 <= wayHome(base.world, base.me) + 2 * walk)
+      if (walk >= NO_WAY || frontEta(base.world) - 1 <= wayHome(base.world, base.me) + 2 * walk)
         return [];
       return [{ id, cut: black(m.x, m.y) <= base.world.tick + 2 * walk }];
     });
@@ -708,7 +709,7 @@ describe("Deckhand's walk to a drop (#820)", () => {
         item: null,
       });
       const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
-      me.params[index] = margin(liftEta(world) - 1, wayHome(world, me));
+      me.params[index] = margin(frontEta(world) - 1, wayHome(world, me));
       return decisions(world, me, run(world, 1))[0]?.rule ?? "";
     };
     expect(decide(() => 0)).toBe("a drop of its own");
@@ -750,7 +751,7 @@ describe("Deckhand's walk to a near pack (#669)", () => {
       standAt(world, me, at);
       expect(packNear(world, me, -9)).toBeDefined();
       const index = world.programs.deckhand?.params.findIndex((p) => p.name === "margin") as number;
-      me.params[index] = margin(liftEta(world) - 1, wayHome(world, me));
+      me.params[index] = margin(frontEta(world) - 1, wayHome(world, me));
       return decisions(world, me, run(world, 1))[0]?.rule ?? "";
     };
     expect(decide(() => 0)).toBe("a pack here");

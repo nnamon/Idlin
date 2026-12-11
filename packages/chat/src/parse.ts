@@ -37,7 +37,7 @@ export const DEFAULT_VOCABULARY: Vocabulary = Object.freeze({
   keep: ["any", "magic", "rare"],
   over: [],
   aid: [],
-  ramp: ["board", "guard"],
+  ramp: ["board", "wall", "guard"],
 });
 
 /** The commands the game has whatever program a citizen runs. A param of the same name needs `!set`. */

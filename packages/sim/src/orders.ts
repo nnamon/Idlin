@@ -5,7 +5,7 @@
 // tick the order is applied, so a replay of the log resolves them the same way.
 
 import { type Atlas, tileAt, walkable } from "./atlas.ts";
-import { LIFT_TICKS, landed, liftAt, rampDown, SIGHTING, siegeAt } from "./cycle.ts";
+import { landed, rampDown, SIGHTING, siegeAt } from "./cycle.ts";
 import { fieldTo, stepsTo } from "./field.ts";
 import { cutOff } from "./front.ts";
 import { setPath } from "./grid.ts";
@@ -14,6 +14,8 @@ import { lockOrder, scrapOrder, stashCard, wearOrder } from "./haul.ts";
 import { ACCOUNT } from "./inputs.ts";
 import type { Point } from "./map.ts";
 import { headOf, onDeck } from "./posts.ts";
+import { rampFoot } from "./ramp.ts";
+import { liftEta as shieldEta } from "./siege.ts";
 import { SYSCALLS } from "./syscalls.ts";
 import { OP, operandsOf, type Program } from "./vm.ts";
 import {
@@ -478,18 +480,25 @@ export function heedOf(program: Program, actor: Actor, rule: number): number {
 
 /**
  * Ticks until lift-off, as `lift_eta` reads it: NOT_SIGHTED before the front
- * is sighted and on a world with no cycle. Until piece 31 builds the shield,
- * which alone decides the break, it counts as if the shield broke the moment
- * the front reached the bubble, so it never reads past a real lift-off and
- * the cycle's stand-in break means nothing to a program. From the break it
- * counts to the lift.
+ * is sighted, off a landing and on a world with no cycle. Until the break it
+ * is the front's ticks to the bubble, the shield's forward run with nothing
+ * more killed, and LIFT_TICKS (siege.ts, `liftEta`), so it never reads past
+ * the real lift-off; from the break it counts to the lift.
  */
 export function liftEta(world: World): number {
   const { cycle, tick } = world;
   if (!cycle || !landed(cycle, tick) || tick < cycle.start + SIGHTING) return NOT_SIGHTED;
-  const left =
-    cycle.broke > 0 ? liftAt(cycle) - tick : Math.max(0, siegeAt(cycle) - tick) + LIFT_TICKS;
-  return Math.min(NOT_SIGHTED - 1, left);
+  return shieldEta(world);
+}
+
+/**
+ * Ticks until the front reaches the bubble, as `front_eta` reads it:
+ * NOT_SIGHTED before the sighting and off a landing, 0 from the siege on.
+ */
+export function frontEta(world: World): number {
+  const { cycle, tick } = world;
+  if (!cycle || !landed(cycle, tick) || tick < cycle.start + SIGHTING) return NOT_SIGHTED;
+  return Math.max(0, siegeAt(cycle) - tick);
 }
 
 /**
@@ -528,20 +537,26 @@ export function wayTicks(world: World, actor: Actor, to: Point): number {
 }
 
 /**
- * Ticks the walk home (`homeOf`) takes the actor from where it stands, as
- * `way_home` reads it. From the sighting, where the horde's black will cut
- * the actor off from the strip sooner than that walk would leave it before
- * lift-off, it reads the ticks from that last tick it can set out to
- * lift-off instead, so `lift_eta < margin * 10 + way_home` turns it home
- * `margin` seconds before its way home goes under (front.ts, `cutOff`).
+ * Ticks the walk home takes the actor from where it stands, as `way_home`
+ * reads it: to the hold (`homeOf`) before the siege, and from the siege on
+ * to the ramp's foot, so a citizen at the wall counts its walk round to the
+ * ramp. Before the siege, where the horde's black will cut the actor off
+ * from the strip sooner than that walk would leave it before the front
+ * reaches the bubble, it reads the ticks from that last tick it can set out
+ * to the front instead, so `front_eta < margin * 10 + way_home` turns it
+ * home `margin` seconds before its way home goes under (front.ts, `cutOff`).
  */
 export function wayHome(world: World, actor: Actor): number {
-  const walk = wayTicks(world, actor, homeOf(world));
+  const { cycle } = world;
+  const foot =
+    cycle && landed(cycle, world.tick) && world.tick >= siegeAt(cycle) ? rampFoot(world) : null;
+  const walk = wayTicks(world, actor, foot ?? homeOf(world));
   if (walk >= NO_WAY) return NO_WAY;
-  const lift = liftEta(world);
-  const cut = lift < NOT_SIGHTED ? cutOff(world, actor, stepTicks(world, actor)) : null;
+  const front = frontEta(world);
+  const cut =
+    front < NOT_SIGHTED && front > 0 ? cutOff(world, actor, stepTicks(world, actor)) : null;
   if (cut === null) return walk;
-  return Math.min(NO_WAY, Math.max(walk, world.tick + lift - cut));
+  return Math.min(NO_WAY, Math.max(walk, world.tick + front - cut));
 }
 
 /**

@@ -683,7 +683,8 @@ export class Landing3D implements Renderer3 {
       d.visible = night.held[gy * grid.w + gx] !== 1;
     }
     const shield = this.shield;
-    // No blows on the shield until the sim resolves them (piece 31, #949): `hitsOf` is kept for then.
+    // No blows on the shield: the sim's shield keeps the tick's whole loss but not which swarms
+    // slammed, so `hitsOf` is kept for when it does.
     const hits: Hit[] = [];
     const striking = new Set<number>();
     const bodies = hordeMonsters(night.horde, tall, striking).map((b) => ({

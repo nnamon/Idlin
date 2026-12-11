@@ -49,6 +49,7 @@ import {
   FLAG_NONE,
   flagDown,
   flagPlace,
+  frontEta,
   HEARD_MOST,
   heedOf,
   liftEta,
@@ -62,6 +63,7 @@ import { man, musterAt, onDeck } from "./posts.ts";
 import { BOARDERS_PER_TILE, gunPost, isBoarder, raidTarget } from "./raid.ts";
 import { cannotBoard, guardGround, rampBlocker, rampFoot, rampPhase } from "./ramp.ts";
 import { nextInt } from "./rng.ts";
+import { holds, inBubble, shieldLeft, sidePoint, siegeTarget } from "./siege.ts";
 import { levelFor, SKILLS } from "./skills.ts";
 import { syscall } from "./syscalls.ts";
 import { FAULTS, type Program, runDecision } from "./vm.ts";
@@ -1558,7 +1560,7 @@ interface Near {
  * before the actor could walk there and back. From the sighting, where the
  * black cuts `to` off from home sooner than here, it reads at least half of
  * the walk there and `way_home` from there, less `way_home` from here: then
- * Deckhand's `lift_eta > margin * 10 + way_home + 2 * way_pack` holds only
+ * Deckhand's `front_eta > margin * 10 + way_home + 2 * way_pack` holds only
  * if it would still be inside its margin when it got there.
  */
 function wayThere(world: World, actor: Actor, to: Point): number {
@@ -1568,8 +1570,47 @@ function wayThere(world: World, actor: Actor, to: Point): number {
   if (black(to.x, to.y) <= world.tick + 2 * ticks) return NO_WAY;
   const cut = cutOff(world, to, stepTicks(world, actor));
   if (cut === null) return ticks;
-  const there = world.tick + liftEta(world) - cut;
+  const there = world.tick + frontEta(world) - cut;
   return Math.min(NO_WAY, Math.max(ticks, Math.ceil((ticks + there - wayHome(world, actor)) / 2)));
+}
+
+/** Steps `hold_wall` walks before it decides again. */
+const WALL_STEPS = 3;
+/** How far `hold_wall` looks for ground to strike its swarm from. */
+const WALL_REACH = 40;
+
+/**
+ * The shortest walk for a citizen to a tile outside the shield's bubble from
+ * which its blow reaches `swarm`, round monsters (citizens walk through each
+ * other), within WALL_REACH tiles of where it stands; [] if there is none or
+ * it is on such a tile already.
+ */
+function wallWay(world: World, actor: Actor, swarm: Actor): Point[] {
+  const { atlas } = world;
+  const start = tileAt(atlas, actor.x, actor.y);
+  if (start < 0) return [];
+  const from = new Map<number, number>([[start, -1]]);
+  const queue = [start];
+  for (let head = 0; head < queue.length; head++) {
+    const here = queue[head] as number;
+    const p = pointOf(atlas, here);
+    if (head > 0 && !inBubble(world, p.x, p.y) && strikesFrom(world, actor, p, swarm)) {
+      const path: Point[] = [];
+      for (let t = here; t !== start; t = from.get(t) as number) path.push(pointOf(atlas, t));
+      return path.reverse();
+    }
+    for (const [dx, dy] of NEIGHBOURS) {
+      const x = p.x + dx;
+      const y = p.y + dy;
+      if (Math.max(Math.abs(x - actor.x), Math.abs(y - actor.y)) > WALL_REACH) continue;
+      const t = tileAt(atlas, x, y);
+      if (t < 0 || from.has(t)) continue;
+      if (!canStep(world, actor, p.x, p.y, x, y) || blockerAt(world, x, y, actor)) continue;
+      from.set(t, here);
+      queue.push(t);
+    }
+  }
+  return [];
 }
 
 /**
@@ -1694,6 +1735,22 @@ function sense(
       return Math.min(HEARD_MOST, world.tick - actor.heard);
     case "lift_eta":
       return liftEta(world);
+    case "front_eta":
+      return frontEta(world);
+    case "shield":
+      return shieldLeft(world);
+    case "siege_distance": {
+      const swarm = siegeTarget(world, actor);
+      return swarm ? steps(actor, swarm) : NO_PACK;
+    }
+    case "siege_x":
+      return (siegeTarget(world, actor) ?? actor).x;
+    case "siege_y":
+      return (siegeTarget(world, actor) ?? actor).y;
+    case "side_x":
+      return sidePoint(world, actor).x;
+    case "side_y":
+      return sidePoint(world, actor).y;
     case "ramp_phase":
       return rampPhase(world);
     case "way_home":
@@ -1903,6 +1960,35 @@ function act(
       // home to the hold.
       if (tries === 0 && !onDeck(world, actor.x, actor.y)) setPath(world, actor, toHold());
       break;
+    }
+    case "hold_wall": {
+      if (actor.kind !== ADVENTURER || rampPhase(world) !== 1 || !holds(world)) break;
+      const swarm = siegeTarget(world, actor);
+      if (swarm) {
+        if (
+          !inBubble(world, actor.x, actor.y) &&
+          strikesFrom(world, actor, actor, swarm) &&
+          attackAt(world, actor, swarm.x, swarm.y, events)
+        )
+          return;
+        const way = wallWay(world, actor, swarm);
+        if (way.length > 0) {
+          // A few steps at a time, since the swarm it walks to moves.
+          setPath(world, actor, way.slice(0, WALL_STEPS));
+          return;
+        }
+      }
+      // With no swarm to fight, or none it can get to, it waits at its side.
+      // That walk too goes a few steps at a time, so the citizen reads
+      // `lift_eta` again on the way: one given the whole walk round the
+      // bubble went on with it past the time to turn back.
+      const side = sidePoint(world, actor);
+      if (Math.max(Math.abs(side.x - actor.x), Math.abs(side.y - actor.y)) > 1) {
+        setPath(world, actor, wayTo(world, actor, side, round).slice(0, WALL_STEPS));
+        if (actor.path.length > 0) return;
+      }
+      actor.wait = IDLE_TICKS;
+      return;
     }
     case "man": {
       const manning = man(world, actor, IDLE_TICKS);
