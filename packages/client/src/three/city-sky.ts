@@ -1,11 +1,9 @@
-// The parts of the parked city that move by themselves (#950): smoke from the three stacks and
-// the flag on the tower, each a function of the tick so a capture is the same on every run.
-// Smoke is soft round puffs facing the screen, light on the sun's side and cool on the other; it
-// takes no shadow and casts none.
+// The parts of the city that move by themselves (#950): smoke from the flues round the lamp's
+// tower and the flag on its mast (#983), each a function of the tick so a capture is the same on
+// every run. Smoke is soft round puffs facing the screen, light on the sun's side and cool on the
+// other; it takes no shadow and casts none.
 
-import type { CitySize } from "@idlin/sim";
 import * as THREE from "three";
-import { stacksOf, TALL_TOP, towerOf } from "../landing/city.ts";
 import { along } from "./camera.ts";
 import { C } from "./city-kit.ts";
 import { at3, hash2, painted } from "./look.ts";
@@ -16,9 +14,17 @@ import { at3, hash2, painted } from "./look.ts";
  */
 export const SMOKE_LIGHT = { value: 1 };
 
-/** Puffs a stack, and the ticks one takes to rise and fade. */
-export const PUFFS = 16;
+/** Puffs a flue, and the ticks one takes to rise and fade. */
+export const PUFFS = 14;
 export const LIFE = 128;
+
+/** A flue's top in hull tiles, and how big its smoke is. */
+export interface Vent {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly big: number;
+}
 
 export interface Puff {
   /** Three's axes. */
@@ -32,28 +38,28 @@ export interface Puff {
   readonly seed: number;
 }
 
-/** Every puff at a tick, furthest first, for a city whose hull's north-west corner is (ox, oy). */
-export function puffsAt(size: CitySize, ox: number, oy: number, tick: number): Puff[] {
+/** Every puff at a tick, furthest first, for vents in a frame whose corner is (ox, oy). */
+export function puffsAt(vents: readonly Vent[], ox: number, oy: number, tick: number): Puff[] {
   const out: Puff[] = [];
-  for (const [si, st] of stacksOf(size).entries())
+  for (const [si, v] of vents.entries())
     for (let j = 0; j < PUFFS; j++) {
       const seed = hash2(si, j, 950);
       const a = (((tick / LIFE + j / PUFFS + si * 0.37) % 1) + 1) % 1;
       const drift = Math.sin(seed * 6.3 + a * 4) * 0.22 * a;
       const p = at3(
-        ox + st.x + a * a * 4.5 + a * 1.2 + drift,
-        oy + st.y - a * 2.2,
-        st.top + 0.15 + a * 8.5 + Math.sin(seed * 9 + a * 3) * 0.12,
+        ox + v.x + a * a * 4.5 + a * 1.2 + drift,
+        oy + v.y - a * 2.2,
+        v.z + 0.1 + a * 6.5 * v.big + Math.sin(seed * 9 + a * 3) * 0.12,
       );
       const fadeIn = Math.min(1, a / 0.05);
-      const fadeOut = 1 - Math.max(0, (a - 0.55) / 0.45) ** 1.5;
+      const fadeOut = 1 - Math.max(0, (a - 0.5) / 0.5) ** 1.5;
       out.push({
         x: p.x,
         y: p.y,
         z: p.z,
-        size: (0.36 + a * 1.6) * (0.85 + seed * 0.3),
+        size: (0.32 + a * 1.5) * v.big * (0.85 + seed * 0.3) * 1.2,
         age: a,
-        alpha: 0.95 * fadeIn * fadeOut,
+        alpha: 0.9 * fadeIn * fadeOut,
         seed,
       });
     }
@@ -110,15 +116,23 @@ export class CitySky {
   private readonly smoke: THREE.Mesh;
   private readonly flag: THREE.Mesh;
   private last = Number.NaN;
-  private readonly size: CitySize;
+  private readonly vents: readonly Vent[];
+  private readonly mast: readonly [number, number, number];
   private readonly ox: number;
   private readonly oy: number;
 
-  constructor(size: CitySize, ox: number, oy: number) {
-    this.size = size;
+  /** Smoke from `vents` and the flag on a mast whose top is `mast`, in hull tiles from (ox, oy). */
+  constructor(
+    vents: readonly Vent[],
+    mast: readonly [number, number, number],
+    ox: number,
+    oy: number,
+  ) {
+    this.vents = vents;
+    this.mast = mast;
     this.ox = ox;
     this.oy = oy;
-    const n = stacksOf(size).length * PUFFS;
+    const n = vents.length * PUFFS;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 12), 3));
     const corner = new Float32Array(n * 8);
@@ -182,7 +196,7 @@ export class CitySky {
       THREE.BufferAttribute,
       THREE.BufferAttribute,
     ];
-    for (const [i, p] of puffsAt(this.size, this.ox, this.oy, tick).entries())
+    for (const [i, p] of puffsAt(this.vents, this.ox, this.oy, tick).entries())
       for (let c = 0; c < 4; c++) {
         const v = i * 4 + c;
         pos.setXYZ(v, p.x, p.y, p.z);
@@ -193,17 +207,17 @@ export class CitySky {
       }
     for (const a of [pos, size, age, alpha, seed]) a.needsUpdate = true;
 
-    // The flag: a pennant off the pole's top, streaming east and rippling with the tick.
-    const tw = towerOf(this.size);
+    // The flag: a pennant off the mast's top, streaming east and rippling with the tick.
+    const [mx, my, mz] = this.mast;
     const fp = this.flag.geometry.getAttribute("position") as THREE.BufferAttribute;
     const cols = fp.count / 2;
     for (let i = 0; i < cols; i++) {
       const u = i / (cols - 1);
       const wave = Math.sin(u * 4.2 - tick * 0.35) * 0.1 * u;
-      const half = 0.2 * (1 - u * 0.65);
-      const mid = TALL_TOP - 0.24 - wave * 0.3;
-      const p0 = at3(this.ox + tw.x + u * 0.85, this.oy + tw.y + wave, mid - half);
-      const p1 = at3(this.ox + tw.x + u * 0.85, this.oy + tw.y + wave, mid + half);
+      const half = 0.24 * (1 - u * 0.65);
+      const mid = mz - 0.3 - wave * 0.3;
+      const p0 = at3(this.ox + mx + u * 1.1, this.oy + my + wave, mid - half);
+      const p1 = at3(this.ox + mx + u * 1.1, this.oy + my + wave, mid + half);
       fp.setXYZ(i * 2, p0.x, p0.y, p0.z);
       fp.setXYZ(i * 2 + 1, p1.x, p1.y, p1.z);
     }

@@ -114,7 +114,20 @@ import {
   type Transit3,
 } from "../three/frame.ts";
 import { cityMarks } from "../three/marks.ts";
-import { Spread } from "../three/spread.ts";
+import {
+  aboardLevel,
+  aboardSpot,
+  bodyLift,
+  CX,
+  CY,
+  levelSpan,
+  packRow,
+  rOut,
+  shiftOf,
+  winchAt,
+  Z,
+} from "../three/sitter.ts";
+import { APART, Spread } from "../three/spread.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import {
   duskIndex,
@@ -354,8 +367,6 @@ interface DeckPlace {
   /** The foot pad's outer edge the column stands clear of, and a point on the far rail. */
   readonly foot: readonly [number, number, number];
   readonly rail: readonly [number, number, number];
-  /** Where its one leader meets the hull's rim. */
-  readonly rim: readonly [number, number, number];
   readonly side: 1 | -1;
   /** How many lines below the far rail it stands, to keep clear of a den's lettering or a slip. */
   readonly shift?: number;
@@ -1749,7 +1760,7 @@ export class LiveLanding {
       );
       const sx = a.winch.x - left + 0.5;
       const sy = a.winch.y - top + 0.5;
-      const [dx, dy, dz] = this.stand.winch;
+      const [dx, dy, dz] = this.winchPoint();
       x = sx + (dx - sx) * done;
       y = sy + (dy - sy) * done;
       return [x, y, dz * done];
@@ -1781,6 +1792,14 @@ export class LiveLanding {
     // what was worked out where it is drawn: the step-in, the catch-up and the crowd's shift.
     const z = this.zAt(x, y);
     const [simX, simY] = [x, y];
+    // Aboard the 3D city when the 3D renderer draws the frame, with the crowd's spread along the
+    // deck carried along its floors (not across, where the deck's rows pick the floor); the
+    // first transit, before there is 3D land to walk over, is drawn in 2D on the old deck.
+    if (z > 0.01 && this.drawn3()) {
+      const along = m ? m.shiftFrom[0] + (m.shift[0] - m.shiftFrom[0]) * f : 0;
+      const s = this.aboard(simX + along, simY, z, f);
+      if (s) return s;
+    }
     [x, y] = this.drawnAt(x, y);
     if (m) {
       if (reach) {
@@ -1793,6 +1812,34 @@ export class LiveLanding {
       y += m.shiftFrom[1] + (m.shift[1] - m.shiftFrom[1]) * f;
     }
     return this.keepSide(simX, simY, x, y, z);
+  }
+
+  /**
+   * Where the 3D city draws someone the sim stands aboard at (x, y), `z` up as the old deck had
+   * it, `f` of a tick on: on a floor's front two tiles, the terrace, or the ramp (`aboardSpot`),
+   * up by the body's lift. In transit the city's view carries the walk's ride, so only the rest
+   * of the lift is added here. Null for someone not aboard.
+   */
+  private aboard(x: number, y: number, z: number, f: number): [number, number, number] | null {
+    const stand = this.stand;
+    const world = this.world;
+    if (!stand || !world) return null;
+    const side = world.cycle && rampDown(world.cycle, world.tick) ? stand.landing.rampSide : null;
+    const { x: hx, y: hy } = stand.landing.city;
+    const s = aboardSpot(stand.size, side, x - hx, y - hy, z);
+    if (!s) return null;
+    return [s[0] + hx, s[1] + hy, s[2] + this.aboardLift(world, f)];
+  }
+
+  /**
+   * How far up the 3D city's body stands, `f` of a tick on, beyond what the city's view already
+   * carries: in transit the view carries the walk's ride, so only the rest of the lift.
+   */
+  private aboardLift(world: World, f: number): number {
+    const t = this.transit;
+    if (!t) return bodyLift(this.ride);
+    const ride = rideAt(t.walk, world.tick + f - t.plant);
+    return bodyLift(ride) - ride;
   }
 
   /** Whether a point on the landing, in tiles, is over the hull's footprint. */
@@ -3304,9 +3351,14 @@ export class LiveLanding {
     };
     // Named in the deck's column: drawn standing on the deck, the rim's row and the leg mounts
     // included, so no one drawn on the deck is named over it.
+    // On the 3D city, standing on one of the Sitter's floors or its terrace.
+    const lift3 = this.drawn3() ? this.aboardLift(world, 0) : 0;
     const onDeck = (a: Actor): boolean => {
       const p = at.get(a.id);
-      return !!p && p[2] >= DECK_Z - 0.01 && this.inHull(p[0], p[1]);
+      if (!p) return false;
+      if (this.drawn3())
+        return aboardLevel(stand.size, p[0] - hull.x, p[1] - hull.y, p[2] - lift3) !== null;
+      return p[2] >= DECK_Z - 0.01 && this.inHull(p[0], p[1]);
     };
     // Where each citizen is drawn: in 3D where the scene last stood it (`stoodBy`), so a bunch
     // is found and a tag laid clear of the figures as the viewer sees them.
@@ -3611,7 +3663,7 @@ export class LiveLanding {
     if (!this.transit && !landed(cycle, world.tick)) return null;
     const s: 1 | -1 = side ?? (stand.landing.rampSide === "west" ? 1 : -1);
     const { x: hx, y: hy } = stand.landing.city;
-    // The 3D city's points, through the one function that knows its plan (three/marks.ts).
+    // The city's points, through the one function that knows its plan (three/marks.ts).
     const marks = cityMarks(stand.size);
     const v = this.viewAt(0);
     // The foot pad furthest out on that side, as the camera has it now.
@@ -3626,17 +3678,46 @@ export class LiveLanding {
       }
     }
     if (!foot) return null;
-    const on = (p: readonly [number, number, number]): [number, number, number] => [
-      hx + p[0],
-      hy + p[1],
-      p[2],
-    ];
-    return {
-      foot,
-      rail: on(marks.rail),
-      rim: on(s > 0 ? marks.rim.east : marks.rim.west),
-      side: s,
-    };
+    const [rx, ry, rz] = marks.rail;
+    return { foot, rail: [hx + rx, hy + ry, rz], side: s };
+  }
+
+  /**
+   * Where the deck column's one leader meets the city on `side`: the hull's rim, or the
+   * Sitter's terrace rim at its widest when the 3D renderer draws the frame. Worked out when it
+   * is drawn, since a capture lays the column out on 2D frames and draws only its shot in 3D.
+   */
+  private deckRim(side: 1 | -1): [number, number, number] {
+    const stand = this.stand as Stand;
+    const { x: hx, y: hy } = stand.landing.city;
+    const world = this.world;
+    if (world && this.drawn3()) {
+      const x = hx + shiftOf(stand.size) + CX + side * rOut(Z.rim);
+      return [x, hy + CY, Z.rim + this.aboardLift(world, 0)];
+    }
+    const [CW, CH] = CITIES[stand.size].hull;
+    return [side > 0 ? hx + CW : hx, hy + CH / 2, DECK_Z];
+  }
+
+  /**
+   * Where the winch line runs from, in landing tiles and tiles up: the Sitter's hook block,
+   * raised with its body, when the 3D renderer draws the frame, else the 2D crane's hook.
+   */
+  private winchPoint(): [number, number, number] {
+    const stand = this.stand as Stand;
+    const world = this.world;
+    if (world && this.drawn3()) {
+      const { x: hx, y: hy } = stand.landing.city;
+      const [x, y, z] = winchAt(stand.size, this.aboardLift(world, 0));
+      return [hx + x, hy + y, z];
+    }
+    const [x, y, z] = stand.winch;
+    return [x, y, z];
+  }
+
+  /** Whether the 3D renderer draws the frame: on a landing, or in transit once there is land to lay. */
+  private drawn3(): boolean {
+    return !!this.three && (!this.transit || this.laid3());
   }
 
   /**
@@ -3822,7 +3903,7 @@ export class LiveLanding {
   private deckOn(where: DeckPlace): Deck {
     const [x, y] = this.deckAnchor(where, this.viewAt(0));
     const [ex, ey] = this.deckAnchor(where, this.viewAt(1));
-    const rim = toScreen(this.viewAt(0), where.rim[0], where.rim[1], where.rim[2]);
+    const rim = toScreen(this.viewAt(0), ...this.deckRim(where.side));
     return { x, y, ex, ey, side: where.side, rim: [rim[0], rim[1]] };
   }
 
@@ -4753,22 +4834,45 @@ export class LiveLanding {
     const citizens: Citizen3[] = [];
     const monsters: Monster3[] = [];
     const where = new Map<number, readonly [number, number, number]>();
-    // Citizens on the landing's ground a few pixels apart, drawn apart (three/spread.ts). Aboard
-    // in transit they keep the deck's places.
+    // Citizens a few pixels apart drawn apart (three/spread.ts): on the landing's ground, and
+    // aboard, where each floor's citizens are set at their height so only those on one floor
+    // are pushed apart. Then each floor's citizens are packed across the screen inside its walls
+    // (`packRow`, `levelSpan`), so those pushed against a wall don't pile up there.
+    const { x: hx, y: hy } = stand.landing.city;
+    const aboardLift = transit ? bodyLift(transit.ride) - transit.ride : bodyLift(this.ride);
+    const tall = this.px / view.tile;
     const apart = this.spread.of(
-      this.transit
-        ? []
-        : drawn
-            .filter((d) => d.citizen && d.at[2] <= 0.01)
-            .map((d) => ({ id: d.id, x: d.at[0], y: d.at[1] })),
-      this.px / v.tile,
+      drawn
+        .filter((d) => d.citizen && (!this.transit || d.at[2] > 0.01))
+        .map((d) => ({ id: d.id, x: d.at[0], y: d.at[1] - d.at[2] / DEPTH })),
+      tall,
       tick,
     );
+    const xOf = new Map<number, number>();
+    for (const d of drawn) xOf.set(d.id, d.at[0] + (apart.get(d.id) ?? 0));
+    const levels = new Map<number, { id: number; lean: number }[]>();
+    for (const d of drawn) {
+      if (!d.citizen || d.at[2] <= 0.01) continue;
+      const [x, y, z] = d.at;
+      const level = aboardLevel(stand.size, x - hx, y - hy, z - aboardLift);
+      if (level === null) continue;
+      const on = levels.get(level) ?? [];
+      on.push({ id: d.id, lean: SHEAR * (y - hy) });
+      levels.set(level, on);
+    }
+    for (const [level, on] of levels) {
+      const packed = packRow(
+        on.map(({ id, lean }) => (xOf.get(id) as number) - hx - lean),
+        levelSpan(stand.size, level),
+        APART * tall,
+      );
+      for (const [i, { id, lean }] of on.entries()) xOf.set(id, hx + (packed[i] as number) + lean);
+    }
     for (const d of drawn) {
       const a = actors.get(d.id);
       if (!a) continue;
-      const [x0, y, z0] = d.at;
-      const x = x0 + (apart.get(d.id) ?? 0);
+      const [, y, z0] = d.at;
+      const x = xOf.get(d.id) as number;
       const z = z0 + lift;
       where.set(a.id, [x, y, z]);
       if (d.citizen) {
@@ -4920,8 +5024,7 @@ export class LiveLanding {
   /** The winch lines, from the drum to each body on one. */
   private drawWinchLines(world: World, f: number, v: View): void {
     const p = this.painter;
-    const stand = this.stand as Stand;
-    const [bx, by] = toScreen(v, stand.winch[0], stand.winch[1], stand.winch[2]);
+    const [bx, by] = toScreen(v, ...this.winchPoint());
     for (const a of world.actors) {
       if (a.kind !== ADVENTURER || !a.winch || !onLine(a.winch, world.tick)) continue;
       const [x, y, z] = this.placeOf(a, f);
@@ -5031,7 +5134,7 @@ export class LiveLanding {
       if (rows.length) {
         // From the middle one of the lines with a name resting in it.
         const mid = (rows[(rows.length - 1) >> 1] as number) * ROW + PLATE_H / 2;
-        const [rx, ry] = toScreen(v, deck.rim[0], deck.rim[1], deck.rim[2]);
+        const [rx, ry] = toScreen(v, ...this.deckRim(deck.side));
         leaders.push([anchor[0], anchor[1] + mid, rx, ry]);
         quiet.push(!resting.some(([id]) => deck.ids.has(id) && this.loud.has(id)));
       }

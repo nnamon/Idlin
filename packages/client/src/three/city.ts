@@ -1,52 +1,65 @@
-// The walking city parked on the 3D landing (#950, part 5 of the #945 plan), built from the plan
-// and heights in landing/city.ts, so it stands where the 2D city stands and everyone aboard is on
-// its deck at the same place. The hull and its cutaway rooms are city-hull.ts and
-// city-rooms.ts; the houses, engine house, stacks, tower and crane city-top.ts; the legs
-// city-legs.ts; the smoke and flag city-sky.ts. Tile x east and y south from the hull's
-// north-west corner.
+// The walking city on the 3D landing and in transit: the Sitter (#983, the pick on #976). Its plan
+// is sitter.ts; the drum, its rooms, terrace and dome city-drum.ts; the town on the dome and off
+// its sides city-town.ts; the lamp city-lamp.ts; the legs city-legs.ts; the smoke and flag
+// city-sky.ts. Tile x east and y south from the hull's north-west corner; the second city, until
+// it has a drawing of its own, is the first moved to its own hull's middle.
 //
-// The legs are a rig (#953): each one's thigh, shin and foot are meshes of their own, posed from
-// the 2D walk's leg (`walkingLeg` in landing/city.ts), so the same city walks in transit,
-// settles after the plant and stands parked. The hull and everything on it ride as one.
+// The legs are a rig: each one's thigh, knee, sleeve, ram and pad are meshes of their own, posed
+// from the walk's feet (`legsAt`), so the same city walks in transit, settles after the plant and
+// sits parked. The drum and everything on it ride as one.
 
+import type { CitySize } from "@idlin/sim";
 import * as THREE from "three";
-import { type Leg, legsOf } from "../landing/city.ts";
-import { buildHull } from "./city-hull.ts";
+import { legsOf } from "../landing/city.ts";
+import { buildDrum, ramp as buildRamp } from "./city-drum.ts";
 import { cityMaterial, join, Kit, type V } from "./city-kit.ts";
-import { buildLegs, type LegParts } from "./city-legs.ts";
-import { buildRooms } from "./city-rooms.ts";
+import { buildLamp, MAST_TOP, VENTS } from "./city-lamp.ts";
+import { buildLeg, hipOn, type LegKits } from "./city-legs.ts";
 import { CitySky } from "./city-sky.ts";
-import { buildTop } from "./city-top.ts";
+import { buildTown } from "./city-town.ts";
 import type { Stand3 } from "./frame.ts";
 import { glowing } from "./look.ts";
+import {
+  bodyLift,
+  type Foot,
+  legsAt,
+  parkedLegs,
+  type SitterLeg,
+  shiftOf,
+  walkIndex,
+} from "./sitter.ts";
 
 export interface City3 {
   readonly group: THREE.Group;
   /** Where the lamps and furnaces inside light the rooms from, parked. */
   readonly lights: readonly THREE.Vector3[];
-  /** The hull and all that rides on it, which `pose` lifts by the ride. */
+  /** The drum and all that rides on it, which `pose` lifts by the ride. */
   readonly body: THREE.Group;
   /** The ramp, down on the stand's ramp side; shown only while the sim has it down. */
   readonly ramp: THREE.Object3D;
-  /** The broken earth round each leg's parked pad, by its index in `legsOf`. */
+  /** The broken earth round each leg's parked pad, by the walk's leg (`legsOf`). */
   readonly earth: readonly THREE.Object3D[];
   /** Moves what moves by itself, the smoke and the flag, to a tick. */
   update(tick: number): void;
   /**
-   * Poses the legs, each as `walkingLeg` gives it in hull tiles (null for parked), and lifts the
-   * hull `ride` tiles over its parked height.
+   * Poses the legs and lifts the body for the walk's ride (`rideAt`). `feet` are the walk's feet
+   * by its legs (`legsOf`), or null for parked; `ground` is the land's height under a hull tile.
    */
-  pose(legs: readonly Leg[] | null, ride: number): void;
+  pose(
+    feet: readonly (Foot | undefined)[] | null,
+    ride: number,
+    ground?: (x: number, y: number) => number,
+  ): void;
 }
 
-/** One leg's moving parts as meshes about their joints, and the joints parked. */
+/** One leg's moving parts as groups about their joints, and its joints parked. */
 interface LegRig {
   readonly thigh: THREE.Group;
-  readonly shin: THREE.Group;
+  readonly knee: THREE.Group;
+  readonly sleeve: THREE.Group;
+  readonly ram: THREE.Group;
   readonly foot: THREE.Group;
-  readonly hip: V;
-  readonly knee: V;
-  readonly ankle: V;
+  readonly rest: SitterLeg;
 }
 
 /** A kit's solids and glow as one group turning about `pivot` (three's axes). */
@@ -69,22 +82,37 @@ function part(k: Kit, pivot: V, solid: THREE.Material, glow: THREE.Material): TH
 
 const DIR_A = new THREE.Vector3();
 const DIR_B = new THREE.Vector3();
+const turn = (g: THREE.Group, a0: V, b0: V, a: V, b: V): void => {
+  g.quaternion.setFromUnitVectors(
+    DIR_A.subVectors(b0, a0).normalize(),
+    DIR_B.subVectors(b, a).normalize(),
+  );
+};
 
 export function cityOf(stand: Stand3): City3 {
-  const { x: ox, y: oy } = stand.landing.city;
-  const k = new Kit(ox, oy);
-  const rampKit = new Kit(ox, oy);
-  buildHull(k, stand.size, stand.landing.rampSide, rampKit);
-  buildRooms(k, stand.size);
-  buildTop(k, stand.size);
-  const legs = legsOf(stand.size);
-  const parts: LegParts[] = legs.map(() => ({
-    thigh: new Kit(ox, oy),
-    shin: new Kit(ox, oy),
-    foot: new Kit(ox, oy),
-    earth: new Kit(ox, oy),
+  const size: CitySize = stand.size;
+  const ox = stand.landing.city.x + shiftOf(size);
+  const oy = stand.landing.city.y;
+  const kit = (): Kit => new Kit(ox, oy);
+  const k = kit();
+  const rampKit = kit();
+  buildDrum(k, stand.landing.rampSide);
+  buildRamp(rampKit, stand.landing.rampSide, size);
+  buildTown(k);
+  buildLamp(k);
+  const rest = parkedLegs();
+  const kits: LegKits[] = rest.map(() => ({
+    thigh: kit(),
+    knee: kit(),
+    sleeve: kit(),
+    ram: kit(),
+    foot: kit(),
+    earth: kit(),
   }));
-  buildLegs(k, stand.size, parts);
+  for (const [i, l] of rest.entries()) {
+    hipOn(k, l);
+    buildLeg(l, i, kits[i] as LegKits);
+  }
   const mat = cityMaterial();
   const glow = glowing();
   const group = new THREE.Group();
@@ -97,54 +125,60 @@ export function cityOf(stand: Stand3): City3 {
   body.add(new THREE.Mesh(join(k.glow), glow));
   const ramp = part(rampKit, new THREE.Vector3(), mat, glow);
   body.add(ramp);
-  const sky = new CitySky(stand.size, k.ox, k.oy);
+  const sky = new CitySky(VENTS, MAST_TOP, k.ox, k.oy);
   body.add(sky.group);
-  const rigs: LegRig[] = legs.map((l, i) => {
-    const p = parts[i] as LegParts;
-    const hip = k.P(...l.hip);
-    const knee = k.P(...l.knee);
-    const ankle = k.P(...l.ankle);
+  const P = (p: readonly [number, number, number]): V => k.P(p[0], p[1], p[2]);
+  const rigs: LegRig[] = rest.map((l, i) => {
+    const p = kits[i] as LegKits;
     const r: LegRig = {
-      thigh: part(p.thigh, hip, mat, glow),
-      shin: part(p.shin, knee, mat, glow),
-      foot: part(p.foot, ankle, mat, glow),
-      hip,
-      knee,
-      ankle,
+      thigh: part(p.thigh, P(l.hip), mat, glow),
+      knee: part(p.knee, P(l.knee), mat, glow),
+      sleeve: part(p.sleeve, P(l.knee), mat, glow),
+      ram: part(p.ram, P(l.ankle), mat, glow),
+      foot: part(p.foot, P(l.ankle), mat, glow),
+      rest: l,
     };
-    group.add(r.thigh, r.shin, r.foot);
+    group.add(r.thigh, r.knee, r.sleeve, r.ram, r.foot);
     return r;
   });
-  const earth = parts.map((p) => {
+  // The earth by the walk's legs; the second city's two it has no leg for stay empty.
+  const walk = walkIndex(size);
+  const earth: THREE.Object3D[] = legsOf(size).map(() => new THREE.Group());
+  for (const [i, p] of kits.entries()) {
     const e = part(p.earth, new THREE.Vector3(), mat, glow);
-    group.add(e);
-    return e;
-  });
-  const pose = (walking: readonly Leg[] | null, ride: number): void => {
-    body.position.y = ride;
+    earth[walk[i] as number] = e;
+  }
+  for (const e of earth) group.add(e);
+  const sx = shiftOf(size);
+  const pose = (
+    feet: readonly (Foot | undefined)[] | null,
+    ride: number,
+    ground?: (x: number, y: number) => number,
+  ): void => {
+    const lift = bodyLift(ride);
+    body.position.y = lift;
+    let mine: (Foot | null)[] | null = feet ? walk.map((w) => feet[w] ?? { dx: 0, z: 0 }) : null;
+    if (feet && ground) {
+      const at = legsAt(mine, lift);
+      mine = at.map((l, i) => {
+        const f = (mine as Foot[])[i] as Foot;
+        return { dx: f.dx, z: f.z + ground(l.foot[0] + sx, l.foot[1]) };
+      });
+    }
+    const legs = mine || lift !== 0 ? legsAt(mine, lift) : rest;
     for (const [i, r] of rigs.entries()) {
-      const w = walking?.[i];
-      if (!w) {
-        r.thigh.position.copy(r.hip);
-        r.shin.position.copy(r.knee);
-        r.foot.position.copy(r.ankle);
-        r.thigh.quaternion.identity();
-        r.shin.quaternion.identity();
-        continue;
-      }
-      const hip = k.P(...w.hip);
-      const knee = k.P(...w.knee);
-      const ankle = k.P(...w.ankle);
+      const l = legs[i] as SitterLeg;
+      const r0 = r.rest;
+      const hip = P(l.hip);
+      const knee = P(l.knee);
+      const ankle = P(l.ankle);
       r.thigh.position.copy(hip);
-      r.thigh.quaternion.setFromUnitVectors(
-        DIR_A.subVectors(r.knee, r.hip).normalize(),
-        DIR_B.subVectors(knee, hip).normalize(),
-      );
-      r.shin.position.copy(knee);
-      r.shin.quaternion.setFromUnitVectors(
-        DIR_A.subVectors(r.ankle, r.knee).normalize(),
-        DIR_B.subVectors(ankle, knee).normalize(),
-      );
+      turn(r.thigh, P(r0.hip), P(r0.knee), hip, knee);
+      r.knee.position.copy(knee);
+      r.sleeve.position.copy(knee);
+      turn(r.sleeve, P(r0.knee), P(r0.ankle), knee, ankle);
+      r.ram.position.copy(ankle);
+      turn(r.ram, P(r0.ankle), P(r0.knee), ankle, knee);
       r.foot.position.copy(ankle);
     }
   };

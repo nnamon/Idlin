@@ -1093,73 +1093,111 @@ drawn as theirs. The brief on #445 has the drawing in full.
 ## 7. The city
 
 The city is the main character and is on screen in every frame. It gets the
-most drawing time of anything in the game. It was redrawn on #834 after the
-operator said the live one did not read as an epic walking city: that one
-was a flat deck on thin legs, smaller than a den's pocket.
+most drawing time of anything in the game.
+
+The horde comes with the dusk, and the one thing it cannot cross is the
+light the city throws. So the city is a lamp first: one large lantern
+carried high, the furnace that feeds it underneath, and legs to keep both
+moving. It was never laid out as a town. People moved onto the lamp's
+carriage because it was the safe place, and have built on it since with
+what they carry up the ramp: ore beaten into plate, timber, salvage from
+wrecks. No part is larger than a gang could haul. The oldest, heaviest work
+is at the bottom and the newest timber and rope at the top and edges.
 
 ### Build
 
-The city is one machine, built in the projection of section 4 from its plan
-and heights, and it is the same drawing in transit and on a landing. Sizes
-are in tiles and are the first city's. Growth, below, has the others.
+The 3D city is the Sitter (#983, the pick on #976): a round iron drum on six
+spider legs, cut open on its near side, with a town on its dome and the
+lantern on a flue tower. It sits on the ground at a landing and stands up to
+walk. Its plan is `three/sitter.ts`. It is the same model in transit and on a
+landing. Sizes are in tiles and are the first city's; the second city is the
+first moved to its own hull's middle until it has a drawing of its own. The
+2D renderer still draws the old long hull, and the sim still has the old
+hull's footprint.
 
-| Part                         | Tiles                                  |
-| ---------------------------- | -------------------------------------- |
-| Hull                         | 26 east to west, 8 north to south      |
-| Belly, parked                | 1.5 above the ground                   |
-| Lower floor                  | 1.5                                    |
-| Deck                         | 4                                      |
-| Houses                       | to 3.5 above the deck                  |
-| Lantern tower and the stacks | to 14 above the ground, 3 wide at most |
+| Part          | Tiles                                                          |
+| ------------- | -------------------------------------------------------------- |
+| Drum          | round, 16 across, centred on (13, 4) of the hull               |
+| Belly, parked | 0.5 above the ground, on two skids                             |
+| Iron wall     | from 0.5 to 9.5, half a tile wider a side at 4                 |
+| Floors        | at 0.6, 3.5 and 6.5, each about 2.7 high; the terrace at 9.5   |
+| Dome          | from the rim at 9.5 to 12 at the crown                         |
+| Town          | to 13.5 against the tower, 10.5 at the west rim                |
+| Lantern       | gallery at 15, cap at 18, mast and flag to 20                  |
+| Legs          | six, hips at 6, parked knees at 12.5, 11.5 and 8 front to back |
+| Triangles     | about 74,000                                                   |
 
-- **Hull.** Long and plated, pointed at the prow and blunt at the stern.
-  Riveted plate in the iron tones with a red strake under the deck's rim.
-  The ground under the belly is in the city's shadow.
-- **The cutaway.** The near side is cut open from the belly to the deck
-  between the end legs, and shows two floors, each 2.5 tiles high. Rooms
-  are 4 tiles wide or more with a wall a tile thick between them: engine
-  and furnace at the stern, then forge, two vault rooms, stores, bunks,
-  galley, chart room, armoury and workshop toward the prow. Each has its
-  floor, a back wall in room wood and two or three fixtures against the
-  back wall, so the front two tiles of floor are clear for figures. A stair
-  joins the floors at each end. A 2.5 tile floor holds a 40 px figure down
-  to a camera of 16 px a tile.
-- **The deck.** The near half is open planking where citizens stand. The
-  far half carries the houses.
-- **The houses.** Stacked two and three high along the far half of the
-  deck. No house stands on the near half or in front of a post.
-- **The tall things.** The lantern tower with its flag near the middle and
-  the engine house's three stacks at the stern. The crane's jib at the
-  prow and the banners stay under the houses' height. Smoke rises from the
-  stacks in three tones and leaves the frame.
-- **Legs.** Heavy enough to carry it: thighs two tiles thick in plate, a
-  piston along each, a brass knee lamp, a shin and a hex foot pad. The knee
-  stands above the deck. End legs mount beyond the two ends of the cutaway.
-  A middle near leg lies in the north to south plane through the wall
-  between two rooms, so on screen it runs up that wall and covers a tile's
-  width at most. No leg crosses a room's opening. Far legs are drawn before
-  the hull, a tone darker.
-- **The ramp.** Three tiles wide, from the deck's rim to the ground on the
-  east, west or south side, whichever the landing gives. It is never on
-  the north side, which is behind the city.
-- **The outline.** Houses, the tower, the stacks, the crane, banners and
-  lamp strings break it, and the two ends differ.
+- **The drum.** Three courses of plate: the darkest iron low, the red
+  strake at the waist with brass edges, patch plates above. Rivets and
+  portholes; the ground under the belly is in its shadow.
+- **The cut.** A chord at y 8, about 14 wide, cuts the drum open through all
+  three floors. Rooms are 4, 5 and 6 wide, with no wall over a wall. The
+  furnace hall is in the middle of the bottom floor, 5 wide and two floors
+  high, with the lit furnace mouth and the flue's plated foot on its back
+  wall and a stair up to the catwalk that crosses its front on the second
+  floor, 2 deep. The vault is east of the hall and the largest lit room;
+  the stores are west. Back walls stand 2.5 behind the cut, fixtures are at
+  most 0.5 deep and 1.2 high, and the front 2 tiles of every floor are
+  clear. Walls go by floor: iron and soot, sooty brick, then plaster and
+  timber. One room on the second floor and one on the third jut a tile past
+  the cut on brackets, with a rail. Ladders join the floors at different
+  columns.
+- **The terrace.** The dome stops on a chord 4.5 short of the cut. In front
+  of it is a floor at 9.5, planking with a rail along the cut, and three
+  cut-open houses of different widths with roofs in red, teal and gold and
+  the bunks inside.
+- **The town.** On the dome: houses with four kinds of roof, lean-tos, an
+  open workshop, a water tank, stovepipes, balconies, awnings, washing,
+  crates and pennants, each on stilts or brackets and turned a few degrees,
+  no two neighbours alike. It piles against the west side of the tower and
+  falls to the west rim. East of the tower stand only the water tank, the
+  winch's drum and one lean-to.
+- **The sides.** No gallery on the east or west. Houses and lean-tos are
+  bracketed off the wall up to 1.5 past it, three on the east and two on
+  the west, so neither end of the body is a straight line under the legs
+  and the two ends differ. A gallery with two sheds is on the north face.
+- **The lamp.** A banded iron flue tower at (15, 3), 3.5 across at the dome
+  and 2.5 at the top, with hatches on its south face, and four smoking
+  flues round its foot. The gallery at 15 has a rail; the lantern is 3
+  across in brass and lit glass, with its cap at 18 and the mast and flag
+  to 20. The winch is a drum under the gallery's east rail, its line over a
+  sheave. Smoke rises from the flues.
+- **Legs.** Six, thighs 2 thick in plate with a piston under each, a shin
+  that is a plated sleeve with a ram sliding out of it, and a hex pad.
+  Hips are at 70°, 105° and 150° from due south on each side. Parked, the
+  knees stand 5 out (the back pair 4.2) and the feet 7 out; walking, the
+  belly rises to 4, the feet come in to 5.5 out and every knee is at least
+  4 above its hip, the thighs keeping their length. On the bearing no knee
+  with its hub and lamp stands higher on screen than the lantern gallery's
+  floor, parked or walking. No leg, piston or foot stands in front of the
+  cut. Brass is on the knee hubs only. Far legs are a tone darker.
+- **The ramp.** On the east or west a wall panel 4 wide is hinged at the
+  bottom floor and drops to a gangway out to the sim's ramp. On the south a
+  gangway runs from the cut. It is never on the north side.
+- **The outline.** In black the lantern on its tower is the head, the town
+  piles toward it, the knees stand clear of the roofs, and the houses off
+  the sides break the drum's ends.
 
 ### On a landing
 
-- The city stands inside the map (section 4) on its yard: the hull, the 16
-  rows of lee behind the houses (section 4) and the ground its feet stand
-  on, with 2 tiles clear round them. The lee's two columns behind the
-  tower and the stacks run north out of the yard as closed ground.
-- A planted foot has cracks in the ground round it. Dust is drawn only on
-  the ticks after the legs plant.
-- Citizens aboard are full 40 px figures at the post the simulation gives
-  them, a hull tile and a level: on the open deck, or on the front two
-  tiles of a room's floor. Nobody is placed by id, and a room holds a
-  citizen only when the simulation puts one there. A citizen walks between
-  its post and the ramp along the deck and down a stair.
-- Until the sighting the windows are dark. From then the city is lit
-  (section 3).
+- The city stands on the sim's yard for the old hull until the footprint
+  changes (#984).
+- A planted foot has broken earth round its pad.
+- Until the sim gives each citizen a place aboard (#987), a citizen the sim
+  stands on the old deck is drawn on the Sitter by a fixed rule from its
+  deck tile: the deck's rows two to a level, the north rows highest, and a
+  row's columns across that level's front 2 tiles, half a tile a column, so
+  a floor tile holds at most two deck tiles of the first city. The second
+  city's 30 columns can put three on one floor tile. On the ramp a citizen
+  walks the panel and the gangway, or the gangway from the cut. The crowd's
+  spread along the deck carries along the floor. A floor's two rows are a
+  tile apart in depth, so its citizens are drawn apart across the screen as
+  one line, at least 0.55 of a figure's height apart (`APART`), inside the
+  walls of both rows.
+  Those on the floors and the terrace are named in the deck's column, whose
+  one leader meets the terrace rim on its side.
+- The rooms and the lantern are lit at every hour; lights by phase are not
+  drawn yet.
 - Parked, the city moves by itself only its smoke and its flag (Movement,
   below).
 
@@ -2557,11 +2595,12 @@ Soft:
 
 The live landing is drawn in the cabinet projection (#824) in the day
 palette with its light and shadows (#839), on the simulation's larger
-footprint with the lee (#840). The parked city is the walking city of
-section 7 (#841): the plated hull with its cutaway rooms, the houses, the
-lantern tower, the engine house's three stacks and the crane on its far
-half, and the legs on hex pads. Its rooms hold no posts yet (#842) and its
-lamps are unlit (#843). The rest of this section records the engraved
+footprint with the lee (#840). On the 3D landing, the default, the parked
+city is the Sitter of section 7 (#983): the drum with its cut of four
+levels, the terrace houses and the town on the dome, the flue tower with
+its lantern, gallery and winch, and six legs with their knees under the
+gallery. The 2D renderer still draws the plated hull with three stacks and
+a crane (#841). The rest of this section records the engraved
 plate's sheets and is kept until they are replaced.
 
 The citizen on the live landing and aboard the parked city was redrawn on

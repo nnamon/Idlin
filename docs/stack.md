@@ -137,8 +137,10 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   `?3d` is the default by its old name. On a landing and in transit the live
   landing hands it each frame's figures at their 2D places. It draws the frame through the cabinet
   projection as a camera, and the landing puts that down as its ground and
-  letters over it as usual. Its city (`three/city*.ts`) is built from the plan
-  and heights in `landing/city.ts`, with its smoke and flag moved by the tick.
+  letters over it as usual. Its city (`three/city*.ts`) is the Sitter, built
+  from the plan in `three/sitter.ts`, with its smoke and flag moved by the
+  tick. The same file puts the citizens the sim stands on the old deck onto
+  the Sitter's floors, for the 3D frame and its lettering.
   Its monsters and dens are `three/monster.ts` and `three/den.ts`. Its
   country is laid over the same terrain the 2D viewer draws past the map's
   edge (`three/layout.ts`: woods, rock outcrops, boulders, grass). In transit

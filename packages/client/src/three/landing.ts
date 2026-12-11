@@ -19,7 +19,6 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { isBlow } from "../citizen/pose.ts";
-import { legsOf, walkingLeg } from "../landing/city.ts";
 import { PAD } from "../landing/ground.ts";
 import { DEPTH, SHEAR, type View } from "../landing/project.ts";
 import { blowsOf, pushesOf } from "./blows.ts";
@@ -461,13 +460,7 @@ export class Landing3D implements Renderer3 {
     const walker = this.walker;
     walker.update(frame.tick);
     walker.ramp.visible = false;
-    walker.pose(
-      legsOf(t.city.size).map((l, i) => {
-        const f = t.feet[i] ?? { dx: 0, z: 0 };
-        return walkingLeg(l, f.dx, f.z + land.heightAt(l.foot[0] + f.dx, l.foot[1]), t.ride);
-      }),
-      t.ride,
-    );
+    walker.pose(t.feet, t.ride, (x, y) => land.heightAt(x, y));
     const tall = frame.px / frame.view.tile;
     const ground = (x: number, y: number) => land.heightAt(x, y);
     const [CW, CH] = CITIES[t.city.size].hull;
@@ -660,7 +653,7 @@ export class Landing3D implements Renderer3 {
     city.update(frame.tick);
     // The ramp only while it is down, and the legs and hull settling after the plant.
     city.ramp.visible = frame.ramp ?? true;
-    city.pose(frame.settle?.legs ?? null, frame.settle?.ride ?? 0);
+    city.pose(frame.settle ? [] : null, frame.settle?.ride ?? 0);
     const tall = frame.px / frame.view.tile;
     const v = this.close ? this.closeView(frame, tall, (x, y) => groundZ(f, x, y)) : frame.view;
     this.camera.setView(v, this.depth[0], this.depth[1]);
