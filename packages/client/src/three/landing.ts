@@ -17,7 +17,7 @@ import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPa
 import { blowsOf } from "./blows.ts";
 import { along, CabinetCamera } from "./camera.ts";
 import { citizenMesh, coveredMaterial } from "./citizen.ts";
-import { cityOf } from "./city.ts";
+import { type City3, cityOf } from "./city.ts";
 import { countryOf, placesOf } from "./country.ts";
 import type { Frame3, Renderer3, Stand3 } from "./frame.ts";
 import { type Field, fieldOf, groundMesh, waterMesh } from "./ground.ts";
@@ -82,6 +82,7 @@ export class Landing3D implements Renderer3 {
   private readonly blowLights: THREE.PointLight[] = [];
   private stand: Stand3 | null = null;
   private field: Field | null = null;
+  private city: City3 | null = null;
   /** What holds still for the landing, and the places, laid again when a chest opens. */
   private still = new THREE.Group();
   private places = new THREE.Group();
@@ -186,6 +187,7 @@ export class Landing3D implements Renderer3 {
     this.field = f;
     this.still.add(groundMesh(f), waterMesh(f), countryOf(stand, f));
     const city = cityOf(stand);
+    this.city = city;
     this.still.add(city.group);
     for (const p of city.lights) {
       const l = new THREE.PointLight(col("#ffa050"), 3.5, 6, 1.6);
@@ -222,6 +224,7 @@ export class Landing3D implements Renderer3 {
       this.scene.add(this.places);
       this.opened = frame.opened.size;
     }
+    this.city?.update(frame.tick);
     const v = frame.view;
     this.camera.setView(v, this.depth[0], this.depth[1]);
     this.citizenCamera.setView(v, this.depth[0], this.depth[1]);

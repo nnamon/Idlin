@@ -130,8 +130,10 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   then: on a landing before the sighting, the live landing hands it each
   frame's figures at their 2D places. It draws the frame through the cabinet
   projection as a camera, and the landing puts that down as its ground and
-  letters over it as usual. Its city, citizens, monsters, country and blows
-  are stand-ins, one module each, and transit and the dusk stay 2D
+  letters over it as usual. Its city (`three/city*.ts`) is built from the plan
+  and heights in `landing/city.ts`, with its smoke and flag moved by the tick.
+  Its citizens, monsters, country and blows are stand-ins, one module each,
+  and transit and the dusk stay 2D
   ([decisions/0078](decisions/0078-a-lit-3d-landing-through-the-cabinet-projection.md)).
   Until the server sends a world, and while it cannot be reached, the page says
   "waiting for the world" over the frame.
