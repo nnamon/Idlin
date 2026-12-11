@@ -162,6 +162,12 @@ async function main(): Promise<void> {
     runCitizenSheet(params, frame);
     return;
   }
+  // `?citizen3d=<page>`: the lit citizen of the 3D landing (#947), drawn once.
+  if (params.has("citizen3d")) {
+    const { runCitizen3dSheet } = await import("./three/citizen-sheet.ts");
+    runCitizen3dSheet(params, frame);
+    return;
+  }
   // `?landing=<page>`: the direction-C landing set (#806), drawn once.
   if (params.has("landing")) {
     // The name tags' pages letter in the face the live viewer uses.
@@ -216,7 +222,7 @@ async function main(): Promise<void> {
     if (!params.has("3d")) return;
     const { Landing3D } = await import("./three/landing.ts");
     try {
-      live.three = new Landing3D();
+      live.three = new Landing3D(params.get("3d") === "close");
     } catch (error) {
       console.warn("no WebGL for the 3D landing, drawing it 2D", error);
     }

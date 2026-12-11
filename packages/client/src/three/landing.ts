@@ -14,18 +14,22 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import { isBlow } from "../citizen/pose.ts";
+import { DEPTH, SHEAR, type View } from "../landing/project.ts";
 import { blowsOf } from "./blows.ts";
 import { along, CabinetCamera } from "./camera.ts";
-import { citizenMesh, coveredMaterial } from "./citizen.ts";
+import { citizenMesh, coveredMaterial, feetZ } from "./citizen.ts";
 import { type City3, cityOf } from "./city.ts";
 import { countryOf, placesOf } from "./country.ts";
 import type { Frame3, Renderer3, Stand3 } from "./frame.ts";
-import { type Field, fieldOf, groundMesh, waterMesh } from "./ground.ts";
+import { type Field, fieldOf, groundMesh, groundZ, WATER_Z, waterMesh } from "./ground.ts";
 import { at3, col, HAZE, LOOK, sunDirection } from "./look.ts";
 import { Monsters } from "./monster.ts";
 
 const W = 1920;
 const H = 1080;
+/** A citizen's height on screen in the close view. */
+const CLOSE_PX = 250;
 /** Lights kept for blows; unused ones are dark, so the count, and the shaders, never change. */
 const BLOW_LIGHTS = 8;
 
@@ -92,8 +96,11 @@ export class Landing3D implements Renderer3 {
   /** The monsters' instanced meshes, kept between frames. */
   private readonly monsters = new Monsters();
   private depth: [number, number] = [-400, 400];
+  /** `?3d=close`: the camera on one fighting citizen at `CLOSE_PX`, for looking at the figure. */
+  readonly close: boolean;
 
-  constructor() {
+  constructor(close = false) {
+    this.close = close;
     this.canvas = document.createElement("canvas");
     this.canvas.width = W;
     this.canvas.height = H;
@@ -214,6 +221,32 @@ export class Landing3D implements Renderer3 {
     this.depth = [along(f.x0, -3, f.y0) - 5, along(f.x0 + f.w, 24, f.y0 + f.h) + 5];
   }
 
+  /**
+   * The close view: the first citizen in a blow (or the first at all) at `CLOSE_PX` tall in the
+   * middle of the frame, with the sun's shadow drawn round it alone, so it is sharp at that size.
+   */
+  private closeView(frame: Frame3, tall: number): View {
+    const c = frame.citizens.find((x) => isBlow(x.pose)) ?? frame.citizens[0];
+    if (!c) return frame.view;
+    const tile = CLOSE_PX / tall;
+    const z = feetZ(c.z, groundZ(this.field as Field, c.x, c.y), WATER_Z, tall);
+    const mid = z + tall * 0.55;
+    const r = tall * 3;
+    const centre = at3(c.x, c.y, z);
+    this.sun.position.copy(centre).addScaledVector(sunDirection(), 200);
+    this.sun.target.position.copy(centre);
+    const sh = this.sun.shadow.camera;
+    [sh.left, sh.right, sh.top, sh.bottom] = [-r, r, r, -r];
+    sh.near = 200 - r - 30;
+    sh.far = 200 + r + 30;
+    sh.updateProjectionMatrix();
+    return {
+      tile,
+      ox: W / 2 - (c.x - SHEAR * c.y) * tile,
+      oy: H / 2 - (DEPTH * c.y - mid) * tile,
+    };
+  }
+
   draw(frame: Frame3): void {
     if (frame.stand !== this.stand) this.load(frame.stand);
     const f = this.field as Field;
@@ -225,7 +258,8 @@ export class Landing3D implements Renderer3 {
       this.opened = frame.opened.size;
     }
     this.city?.update(frame.tick);
-    const v = frame.view;
+    const tall = frame.px / frame.view.tile;
+    const v = this.close ? this.closeView(frame, tall) : frame.view;
     this.camera.setView(v, this.depth[0], this.depth[1]);
     this.citizenCamera.setView(v, this.depth[0], this.depth[1]);
 
@@ -233,10 +267,9 @@ export class Landing3D implements Renderer3 {
     this.scene.remove(this.moving);
     for (const n of this.moving.children) if (n.userData.own) dispose(n);
     this.moving = new THREE.Group();
-    const tall = frame.px / v.tile;
     for (const c of frame.citizens) {
       const m = citizenMesh(c);
-      m.position.copy(at3(c.x, c.y, c.z));
+      m.position.copy(at3(c.x, c.y, feetZ(c.z, groundZ(f, c.x, c.y), WATER_Z, tall)));
       m.scale.setScalar(tall);
       m.layers.enable(CITIZENS);
       // After the rest of the opaque scene, so a citizen marks the stencil only where nothing

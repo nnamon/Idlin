@@ -81,5 +81,7 @@ export interface Frame3 {
 export interface Renderer3 {
   /** The frame as last drawn, 1920 by 1080, which the landing puts down as its ground. */
   readonly canvas: HTMLCanvasElement;
+  /** Drawing one citizen close up (`?3d=close`), so the landing's lettering is left off. */
+  readonly close?: boolean;
   draw(frame: Frame3): void;
 }

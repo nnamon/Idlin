@@ -132,9 +132,16 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   projection as a camera, and the landing puts that down as its ground and
   letters over it as usual. Its city (`three/city*.ts`) is built from the plan
   and heights in `landing/city.ts`, with its smoke and flag moved by the tick.
-  Its citizens, monsters, country and blows are stand-ins, one module each,
-  and transit and the dusk stay 2D
+  Its monsters, country and blows are stand-ins, one module each, and transit
+  and the dusk stay 2D
   ([decisions/0078](decisions/0078-a-lit-3d-landing-through-the-cabinet-projection.md)).
+  The citizen is a lit model five heads tall: `three/rig.ts` lays the poses of
+  `citizen/pose.ts` on that body, `three/figure.ts` builds the armour, cloth
+  and weapon for a dress, pose and facing from the solids in `three/shape.ts`,
+  and `three/citizen.ts` gives it its material, contact shadow and the drawing
+  of a citizen behind cover. `?3d=close` puts the camera on the first citizen
+  in a blow at 250 px, and `?citizen3d=<page>` (`close`, `poses`, `facings`,
+  `crowd`) is the model's own sheet, from `three/citizen-sheet.ts`.
   Until the server sends a world, and while it cannot be reached, the page says
   "waiting for the world" over the frame.
   Ports bind to 127.0.0.1 only.
@@ -145,7 +152,8 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   to draw. These frames use `crowd-15` by default. Pass `--chat <crowd>` to
   choose another crowd file or `--chat none` for an empty city. The command
   stops before saving a crowd frame if the viewer reports zero citizens.
-  `--3d` shoots the 3D landing (`?3d`).
+  `--3d` shoots the 3D landing (`?3d`), and `--close` its close view
+  (`?3d=close`). `--citizen --3d <pages>` shoots the lit citizen's sheet.
   `--no-names` shoots the landing without names, numbers and corners, and
   `--bench <n>` times n frames after each shot and writes `<name>.bench.json`
   (`whole` is the drawing, `step` the world's sixtieth of a second before it,

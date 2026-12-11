@@ -234,11 +234,14 @@ export function groundMesh(f: Field): THREE.Mesh {
   return mesh;
 }
 
+/** The water's surface, in tiles. */
+export const WATER_Z = -0.16;
+
 /** The water: one glossy surface a little under level, showing where the ground falls below it. */
 export function waterMesh(f: Field): THREE.Mesh {
   const g = new THREE.PlaneGeometry(f.w, f.h, 1, 1);
   g.rotateX(-Math.PI / 2);
-  g.translate(f.x0 + f.w / 2, -0.16, f.y0 + f.h / 2);
+  g.translate(f.x0 + f.w / 2, WATER_Z, f.y0 + f.h / 2);
   const mat = hazed(
     new THREE.MeshStandardMaterial({
       color: LOOK.water,

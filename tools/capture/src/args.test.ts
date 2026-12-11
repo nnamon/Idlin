@@ -12,6 +12,7 @@ const NONE = {
   seq: 0,
   kit: null,
   three: false,
+  close: false,
 };
 
 describe("the capture command's arguments", () => {
@@ -102,6 +103,21 @@ describe("the capture command's arguments", () => {
     });
     expect(typeof parseArgs(["out", "--review", "--3d"])).toBe("string");
     expect(typeof parseArgs(["out", "--lookdev", "all", "--3d"])).toBe("string");
+    expect(typeof parseArgs(["out", "--landing", "--3d"])).toBe("string");
+  });
+
+  it("takes the lit citizen's sheet, and the close view of a fight", () => {
+    expect(parseArgs(["out", "--citizen", "--3d", "close"])).toMatchObject({
+      shots: ["close"],
+      citizen: true,
+      three: true,
+    });
+    expect(parseArgs(["out", "fight:3600", "--close"])).toMatchObject({
+      shots: ["fight:3600"],
+      three: true,
+      close: true,
+    });
+    expect(typeof parseArgs(["out", "--citizen", "--close"])).toBe("string");
   });
 
   it("saves a run of full-rate frames after each shot when asked", () => {
@@ -126,6 +142,7 @@ describe("the capture command's arguments", () => {
       seq: 0,
       kit: null,
       three: false,
+      close: false,
     });
     expect(parseArgs(["out", "--lookdev"])).toBe("--lookdev needs scene names, or all");
     expect(parseArgs(["out", "--lookdev", "all", "--review"])).toBe(

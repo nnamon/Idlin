@@ -1,166 +1,185 @@
-// A stand-in citizen on the 3D landing, from the M1 mockup (#945): the solids in citizen/ for the
-// pose and facing the 2D frame draws, as rigid meshes under the scene's light. Built one unit
-// tall; the renderer scales it to a citizen's height on screen. Issue 2 of the #945 plan replaces
-// this module with a figure made for the medium.
+// The citizen on the 3D landing (#947): the figure in figure.ts, one unit tall, under the scene's
+// light, with a soft contact shadow under it. Its dyes give off a little light of their own, so
+// in sun or shade they are the lightest saturated thing on the ground. The renderer scales it to
+// a citizen's height on screen and stands it where the 2D frame would.
 
 import * as THREE from "three";
-import { partsOf } from "../citizen/figure.ts";
 import { dressKey } from "../citizen/look.ts";
-import type { Mesh as SolidMesh } from "../citizen/mesh.ts";
-import { skeletonOf, TALL, turn } from "../citizen/pose.ts";
+import { type Built, buildFigure } from "./figure.ts";
 import type { Citizen3 } from "./frame.ts";
-import { col, merge, painted, tint } from "./look.ts";
-
-type P3 = readonly [number, number, number];
-
-/** A solid's faces as triangles turned outward, in three's axes, one unit a citizen's height. */
-function solid(mesh: SolidMesh, sheet: boolean): THREE.BufferGeometry {
-  const { verts, faces, refs } = mesh;
-  const index: number[] = [];
-  faces.forEach((f, fi) => {
-    if (f.length < 3) return;
-    // Newell's normal, turned outward from the face's inside point.
-    let nx = 0;
-    let ny = 0;
-    let nz = 0;
-    let cx = 0;
-    let cy = 0;
-    let cz = 0;
-    for (let i = 0; i < f.length; i++) {
-      const a = verts[f[i] as number] as P3;
-      const b = verts[f[(i + 1) % f.length] as number] as P3;
-      nx += (a[1] - b[1]) * (a[2] + b[2]);
-      ny += (a[2] - b[2]) * (a[0] + b[0]);
-      nz += (a[0] - b[0]) * (a[1] + b[1]);
-      cx += a[0] / f.length;
-      cy += a[1] / f.length;
-      cz += a[2] / f.length;
-    }
-    const r = refs[fi] as P3;
-    const order =
-      nx * (cx - r[0]) + ny * (cy - r[1]) + nz * (cz - r[2]) >= 0 ? f : [...f].reverse();
-    // Mesh space has y north; three's z runs south, which mirrors the winding.
-    for (let i = 1; i + 1 < order.length; i++)
-      index.push(order[0] as number, order[i + 1] as number, order[i] as number);
-  });
-  const pos = new Float32Array(verts.length * 3);
-  for (const [i, p] of verts.entries()) pos.set([p[0] / TALL, p[2] / TALL, -p[1] / TALL], i * 3);
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  if (!sheet) return g;
-  // A sheet shows both sides: the same triangles again, wound the other way, normals flipped.
-  const front = g.toNonIndexed();
-  const back = front.clone();
-  const p = back.getAttribute("position") as THREE.BufferAttribute;
-  const n = back.getAttribute("normal") as THREE.BufferAttribute;
-  for (let v = 0; v < p.count; v += 3) {
-    for (const a of [p, n]) {
-      const [x, y, z] = [a.getX(v + 1), a.getY(v + 1), a.getZ(v + 1)];
-      a.setXYZ(v + 1, a.getX(v + 2), a.getY(v + 2), a.getZ(v + 2));
-      a.setXYZ(v + 2, x, y, z);
-    }
-    for (let k = 0; k < 3; k++) n.setXYZ(v + k, -n.getX(v + k), -n.getY(v + k), -n.getZ(v + k));
-  }
-  return merge([front, back]);
-}
-
-let material: THREE.MeshToonMaterial | null = null;
+import { painted } from "./look.ts";
 
 /** Where a citizen is seen, the stencil holds this, so the covered pass leaves those pixels. */
 export const SEEN = 1;
 
 /**
- * The citizens' one material: the ramp, with a little of their own colour in the shade. Every
- * pixel of a citizen that passes the depth test marks the stencil with `SEEN`.
+ * How far the ramp is read toward the sun on a citizen. The camera looks from the south and the
+ * sun is in the west, so the faces the viewer sees would sit on the ramp's half band; lifted,
+ * the front and the west are in sun and the east and the back in shade.
  */
-function citizenMaterial(): THREE.MeshToonMaterial {
-  if (material) return material;
-  const m = painted({
-    stencilWrite: true,
-    stencilRef: SEEN,
-    stencilFunc: THREE.AlwaysStencilFunc,
-    stencilZPass: THREE.ReplaceStencilOp,
-  });
+const RAMP_LIFT = 0.12;
+
+/**
+ * A citizen's material: the ramp read a little toward the sun, a little of every part's own
+ * colour in the shade, and more on the parts the figure marks with `glow` (the dyes and a rare
+ * weapon's edge).
+ */
+function glowing(m: THREE.MeshToonMaterial, key: string, extra = ""): THREE.MeshToonMaterial {
   const haze = m.onBeforeCompile;
   m.onBeforeCompile = (s, r) => {
     haze(s, r);
     s.fragmentShader = s.fragmentShader.replace(
-      "#include <emissivemap_fragment>",
-      "#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * 0.12;",
+      "#include <gradientmap_pars_fragment>",
+      THREE.ShaderChunk.gradientmap_pars_fragment.replace(
+        "dotNL * 0.5 + 0.5",
+        `dotNL * 0.5 + ${0.5 + RAMP_LIFT}`,
+      ),
     );
+    s.vertexShader = s.vertexShader
+      .replace(
+        "#include <color_pars_vertex>",
+        "#include <color_pars_vertex>\nattribute float glow;\nvarying float vGlow;",
+      )
+      .replace("#include <color_vertex>", "#include <color_vertex>\nvGlow = glow;");
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        "#include <color_pars_fragment>",
+        "#include <color_pars_fragment>\nvarying float vGlow;",
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        "#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * (0.1 + vGlow);",
+      )
+      .replace("#include <opaque_fragment>", `${extra}\n#include <opaque_fragment>`);
   };
-  material = m;
+  m.customProgramCacheKey = () => key;
   return m;
+}
+
+let material: THREE.MeshToonMaterial | null = null;
+
+/** The citizens' one material. Every pixel of a citizen that passes the depth test marks `SEEN`. */
+function citizenMaterial(): THREE.MeshToonMaterial {
+  material ??= glowing(
+    painted({
+      stencilWrite: true,
+      stencilRef: SEEN,
+      stencilFunc: THREE.AlwaysStencilFunc,
+      stencilZPass: THREE.ReplaceStencilOp,
+    }),
+    "citizen",
+  );
+  return material;
 }
 
 let covered: THREE.MeshToonMaterial | null = null;
+/** The covered silhouette's brightness: a share of each part's colour, more on the dyes. */
+const COVERED_BASE = 0.26;
+const COVERED_DYE = 1.1;
 
 /**
  * What the renderer draws a citizen with where something covers it (#946's review: a citizen is
- * never lost behind something). The same light and shadow as the citizen itself, lifted toward
- * the haze and a little see-through, and only where the stencil isn't `SEEN`, so the part in
- * plain view stays as the scene drew it and the covered part reads as seen through the cover.
+ * never lost behind something). A flat silhouette darker than the citizen in its own colours,
+ * the dyes kept stronger than the steel and leather so they still name it, and only where the
+ * stencil isn't `SEEN`, so the part in plain view stays as the scene drew it. Pale, it read as a
+ * ghost, and a viewer took the citizen for dead (#963's look pass).
  */
 export function coveredMaterial(): THREE.MeshToonMaterial {
-  if (covered) return covered;
-  const m = painted({
-    transparent: true,
-    opacity: 0.85,
-    stencilWrite: true,
-    stencilRef: SEEN,
-    stencilFunc: THREE.NotEqualStencilFunc,
-    stencilFail: THREE.KeepStencilOp,
-    stencilZFail: THREE.KeepStencilOp,
-    stencilZPass: THREE.KeepStencilOp,
-  });
-  const haze = m.onBeforeCompile;
-  m.onBeforeCompile = (s, r) => {
-    haze(s, r);
-    s.fragmentShader = s.fragmentShader
-      .replace(
-        "#include <emissivemap_fragment>",
-        "#include <emissivemap_fragment>\n totalEmissiveRadiance += vColor.rgb * 0.12;",
-      )
-      .replace(
-        "#include <opaque_fragment>",
-        "outgoingLight = mix(outgoingLight, hazeColour, 0.25);\n#include <opaque_fragment>",
-      );
-  };
-  m.customProgramCacheKey = () => "citizen-covered";
-  covered = m;
+  covered ??= glowing(
+    painted({
+      transparent: true,
+      opacity: 0.92,
+      stencilWrite: true,
+      stencilRef: SEEN,
+      stencilFunc: THREE.NotEqualStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.KeepStencilOp,
+    }),
+    "citizen-covered",
+    `outgoingLight = vColor.rgb * (${COVERED_BASE} + ${COVERED_DYE} * vGlow);`,
+  );
+  return covered;
+}
+
+// ---------------------------------------------------------------------------
+// The contact shadow: a soft dark pool under the body, sized to what touches the ground.
+
+let shadowGeometry: THREE.PlaneGeometry | null = null;
+let shadowMaterial: THREE.MeshBasicMaterial | null = null;
+
+function contactShadow(fp: Built["footprint"]): THREE.Mesh {
+  if (!shadowGeometry) {
+    shadowGeometry = new THREE.PlaneGeometry(2, 2);
+    shadowGeometry.rotateX(-Math.PI / 2);
+  }
+  if (!shadowMaterial) {
+    const n = 64;
+    const data = new Uint8Array(n * n * 4);
+    for (let y = 0; y < n; y++)
+      for (let x = 0; x < n; x++) {
+        const d = Math.hypot(x - (n - 1) / 2, y - (n - 1) / 2) / (n / 2);
+        const a = Math.max(0, 1 - d) ** 1.6;
+        data.set([0, 0, 0, Math.round(a * 255)], (y * n + x) * 4);
+      }
+    const tex = new THREE.DataTexture(data, n, n, THREE.RGBAFormat);
+    tex.magFilter = THREE.LinearFilter;
+    tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    shadowMaterial = new THREE.MeshBasicMaterial({
+      map: tex,
+      color: 0x000000,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    });
+  }
+  const m = new THREE.Mesh(shadowGeometry, shadowMaterial);
+  const [x, z, hx, hz] = fp;
+  m.position.set(x, 0.004, z);
+  m.scale.set(hx + 0.09, 1, hz + 0.07);
+  m.renderOrder = 0;
   return m;
 }
 
-const cache = new Map<string, THREE.BufferGeometry>();
+// ---------------------------------------------------------------------------
 
-/** A citizen as a mesh one unit tall, standing at the origin. */
+/** How far up the shin the water comes on a citizen wading, as a share of its height. */
+const WADE = 0.12;
+
+/**
+ * Where a citizen's feet go. Raised off the landing (the deck, a ladder, a lift) the 2D frame's
+ * `z` stands. On the landing they stand on the ground under them, and where that ground is under
+ * the water (at `water`) the body goes down until the water comes to the shin, never under the
+ * bed. Heights in tiles, `tall` a citizen's height in tiles.
+ */
+export function feetZ(z: number, ground: number, water: number, tall: number): number {
+  if (z > 0.01) return z;
+  if (ground >= water - 0.02) return ground;
+  return Math.max(ground + 0.02, water - WADE * tall);
+}
+
+const cache = new Map<string, Built>();
+
+/** A citizen as a mesh one unit tall, standing at the origin, with its contact shadow. */
 export function citizenMesh(c: Citizen3): THREE.Mesh {
   const key = `${dressKey(c.dress)}|${c.pose}|${c.facing}|${c.load}`;
-  let g = cache.get(key);
-  if (!g) {
-    const { look, gear } = c.dress;
-    const sk = turn(skeletonOf(c.pose, gear.family, c.facing, gear.coat, gear.base), c.facing);
-    const parts: THREE.BufferGeometry[] = [];
-    for (const p of partsOf(sk, look, gear, c.load)) {
-      // As the 2D figure is drawn at landing size: small parts left out.
-      if (p.fine || (p.from !== undefined && p.from > 60) || /(^|\.)in$/.test(p.id)) continue;
-      const tone = col(p.tones[1]);
-      // The solids' base tones were picked for flat fills; under light they read a little hot.
-      tone.offsetHSL(0, -0.08, -0.04);
-      parts.push(tint(solid(p.mesh, !!p.sheet), tone));
-    }
-    g = merge(parts);
+  let b = cache.get(key);
+  if (!b) {
+    b = buildFigure(c.dress, c.pose, c.facing, c.load);
     // Poses come and go as people walk; past a few hundred, start again.
     if (cache.size > 600) {
-      for (const old of cache.values()) old.dispose();
+      for (const old of cache.values()) old.geometry.dispose();
       cache.clear();
     }
-    cache.set(key, g);
+    cache.set(key, b);
   }
-  const m = new THREE.Mesh(g, citizenMaterial());
+  const m = new THREE.Mesh(b.geometry, citizenMaterial());
   m.castShadow = true;
   m.receiveShadow = true;
+  m.add(contactShadow(b.footprint));
   return m;
 }

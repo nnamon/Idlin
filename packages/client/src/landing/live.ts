@@ -4158,6 +4158,10 @@ export class LiveLanding {
     three.draw(this.frame3(world, v, drawn));
     p.refresh(three.canvas);
     p.ground(three.canvas, 0, 0, 1);
+    if (three.close) {
+      p.end();
+      return;
+    }
     this.drawRings(drawn);
     this.drawWinchLines(world, f, v);
     this.drawDenLabels(v, null);

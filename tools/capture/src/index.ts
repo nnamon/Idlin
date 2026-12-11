@@ -4,7 +4,7 @@
 //
 //   node tools/capture/src/index.ts <out-dir> [--chat <crowd|none>] [--kit <kit>] [name:tick[:width[:height]]]...
 //   node tools/capture/src/index.ts <out-dir> --review [--baseline <dir>]
-//   node tools/capture/src/index.ts <out-dir> --citizen [page]...
+//   node tools/capture/src/index.ts <out-dir> --citizen [--3d] [page]...
 //   node tools/capture/src/index.ts <out-dir> --landing [page]...
 //
 // The first form saves the named frames: `tick` is how far the city is run
@@ -73,6 +73,7 @@ const {
   seq,
   kit,
   three,
+  close,
 } = args;
 // Read the baseline before anything else, so a wrong folder fails at once and not after the run.
 const before = baseline ? decodePng(await readFile(join(baseline, "storyboard.png"))) : null;
@@ -122,7 +123,7 @@ async function open(
 ): Promise<ReturnType<Idlin["state"]>> {
   const people = crowd === null ? "" : `&chat=${crowd}${kit === null ? "" : `&kit=${kit}`}`;
   const lettering = names ? "" : "&nonames";
-  const renderer = three ? "&3d" : "";
+  const renderer = close ? "&3d=close" : three ? "&3d" : "";
   await page.goto(`${origin}/?capture&seed=1&tick=${tick}${people}${lettering}${renderer}`);
   // The 3D frame is drawn by SwiftShader on the CPU here, which takes a while.
   await page.waitForSelector("body[data-ready], body[data-error]", {
@@ -162,9 +163,11 @@ if (lookdev !== null) {
 // The citizen sheet's pages (#751), each saved as citizen-<page>.png, or the landing set's
 // (#806) as landing-<page>.png; all of them unless named.
 if (citizen || landing) {
-  const sheet = citizen ? "citizen" : "landing";
-  await page.goto(`${origin}/?${sheet}=${citizen ? "turnaround" : "dens-rocks"}`);
-  await page.waitForSelector("body[data-ready], body[data-error]", { timeout: 60_000 });
+  // With `--3d`, the lit citizen's sheet (#947) as citizen3d-<page>.png.
+  const sheet = citizen ? (three ? "citizen3d" : "citizen") : "landing";
+  const first = { citizen: "turnaround", citizen3d: "close", landing: "dens-rocks" }[sheet];
+  await page.goto(`${origin}/?${sheet}=${first}`);
+  await page.waitForSelector("body[data-ready], body[data-error]", { timeout: 120_000 });
   const pages =
     wanted.length > 0
       ? wanted
