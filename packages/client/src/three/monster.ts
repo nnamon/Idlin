@@ -167,7 +167,7 @@ const RIM_FRAGMENT = `{
 }
 #include <opaque_fragment>`;
 
-function rimmed(): THREE.MeshToonMaterial {
+function rimmed(rim: THREE.Color = RIM): THREE.MeshToonMaterial {
   const m = painted();
   const haze = m.onBeforeCompile;
   const sun = sunDirection();
@@ -176,7 +176,7 @@ function rimmed(): THREE.MeshToonMaterial {
     Object.assign(s.uniforms, {
       rimView: { value: VIEW },
       rimSun: { value: sun },
-      rimColour: { value: RIM },
+      rimColour: { value: rim },
     });
     s.fragmentShader = s.fragmentShader
       .replace("#include <common>", `#include <common>\n${RIM_PARS}`)
@@ -259,12 +259,33 @@ function build(
 /** Drawings kept before the least recently used are let go. */
 const MOST_DRAWINGS = 240;
 
-/** The landing's monsters, laid again each frame into instanced meshes kept between frames. */
+/** How a set of monsters is drawn apart from the landing's own: the horde's darker hides. */
+export interface MonsterLook {
+  /** The hides' value against the families'. */
+  readonly value?: number;
+  /** The rim's colour and strength. */
+  readonly rim?: THREE.Color;
+  /** The eyes' light against the families'. */
+  readonly eyes?: number;
+}
+
+/**
+ * The landing's monsters, laid again each frame into instanced meshes kept between frames. A
+ * monster with an `alpha` under 1 is drawn that much darker, eyes and all, as it comes in.
+ */
 export class Monsters {
   readonly group = new THREE.Group();
   private readonly drawings = new Map<string, Drawing>();
-  private readonly bodyMat = rimmed();
+  private readonly bodyMat: THREE.MeshToonMaterial;
   private readonly eyeMat = glowing();
+  private readonly value: number;
+  private readonly eyes: number;
+
+  constructor(look: MonsterLook = {}) {
+    this.bodyMat = rimmed(look.rim);
+    this.value = look.value ?? 1;
+    this.eyes = look.eyes ?? 1;
+  }
   private frame = 0;
   private readonly m = new THREE.Matrix4();
   private readonly q = new THREE.Quaternion();
@@ -298,8 +319,10 @@ export class Monsters {
         this.s.setScalar(tall * v.scale);
         this.m.compose(this.p, this.q, this.s);
         d.body.setMatrixAt(d.used, this.m);
-        d.body.setColorAt(d.used, this.c.setScalar(v.value));
+        const alpha = (a as { alpha?: number }).alpha ?? 1;
+        d.body.setColorAt(d.used, this.c.setScalar(v.value * this.value * alpha));
         d.eyes?.setMatrixAt(d.used, this.m);
+        d.eyes?.setColorAt(d.used, this.c.setScalar(alpha * this.eyes));
         d.used++;
       }
     }
@@ -310,6 +333,7 @@ export class Monsters {
       if (d.eyes) {
         d.eyes.count = d.used;
         d.eyes.instanceMatrix.needsUpdate = true;
+        if (d.eyes.instanceColor) d.eyes.instanceColor.needsUpdate = true;
       }
     }
     this.trim();
@@ -340,6 +364,7 @@ export class Monsters {
     if (eyes) {
       eyeMesh = new THREE.InstancedMesh(eyes, this.eyeMat, room);
       eyeMesh.frustumCulled = false;
+      eyeMesh.setColorAt(0, this.c.setScalar(1));
       this.group.add(eyeMesh);
     }
     const d: Drawing = { body: bodyMesh, eyes: eyeMesh, used: 0, seen: this.frame };

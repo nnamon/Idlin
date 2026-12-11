@@ -63,6 +63,40 @@ export interface Blow3 {
   readonly seed: number;
 }
 
+/** When each tile turns to dusk (`Dusk` in landing/black.ts): `padX`, `padY` tiles past the map. */
+export interface Dusk3 {
+  readonly w: number;
+  readonly h: number;
+  readonly padX: number;
+  readonly padY: number;
+  /** The tick, from the cycle's 0:00, each tile turns, row by row. */
+  readonly at: Float64Array;
+}
+
+/** A body of the horde, as the 2D frame draws it (`horde` in landing/black.ts). */
+export interface Horde3 extends Monster3 {
+  /** How far it has come in, 0 to 1. */
+  readonly alpha: number;
+  /** Set for a swarm of spiders drawn as one: which swarm drawing, so how many. */
+  readonly swarm?: number;
+}
+
+/** From the sighting: the dusk, the horde and the shield. */
+export interface Night3 {
+  /** The tick from the cycle's 0:00, with the share of the tick being drawn. */
+  readonly ct: number;
+  readonly dusk: Dusk3;
+  readonly horde: readonly Horde3[];
+  /** 1 for each padded tile of the grid (`Stand3.grid`) the black holds. */
+  readonly held: Uint8Array;
+  /** Ticks from the cycle's 0:00: the march, the siege and the break. */
+  readonly march: number;
+  readonly siege: number;
+  readonly broke: number;
+  /** What the shield's pool holds, 0 to 1 of what it started the siege with. */
+  readonly strength: number;
+}
+
 export interface Frame3 {
   readonly stand: Stand3;
   readonly tick: number;
@@ -75,6 +109,8 @@ export interface Frame3 {
   readonly blows: readonly Blow3[];
   /** The chests already opened, by the chest number their place carries. */
   readonly opened: ReadonlySet<number>;
+  /** Null before the sighting. */
+  readonly night?: Night3 | null;
 }
 
 /** The 3D renderer as the live landing sees it. */

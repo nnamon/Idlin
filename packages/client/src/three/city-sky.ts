@@ -10,6 +10,12 @@ import { along } from "./camera.ts";
 import { C } from "./city-kit.ts";
 import { at3, hash2, painted } from "./look.ts";
 
+/**
+ * How much of its day light the smoke keeps, 1 by day. From the sighting the landing sets it to
+ * `1 - 0.7 × evening` (#952), so the plume doesn't stay lit by a sun that has gone.
+ */
+export const SMOKE_LIGHT = { value: 1 };
+
 /** Puffs a stack, and the ticks one takes to rise and fade. */
 export const PUFFS = 16;
 export const LIFE = 128;
@@ -78,6 +84,7 @@ const FRAGMENT = `
 uniform vec3 lit;
 uniform vec3 shade;
 uniform vec3 soot;
+uniform float smokeLight;
 varying vec2 vUv;
 varying float vAge;
 varying float vAlpha;
@@ -94,7 +101,7 @@ void main() {
   vec3 n = vec3(vUv, sqrt(max(0.0, 1.0 - min(1.0, r * r))));
   float l = dot(normalize(n), normalize(vec3(-0.75, 0.5, 0.45)));
   vec3 c = mix(shade, lit, smoothstep(-0.15, 0.35, l));
-  c = mix(soot, c, smoothstep(0.0, 0.3, vAge));
+  c = mix(soot, c, smoothstep(0.0, 0.3, vAge)) * smokeLight;
   gl_FragColor = vec4(c, m * vAlpha);
 }`;
 
@@ -130,6 +137,7 @@ export class CitySky {
         lit: { value: new THREE.Color("#b8ac9a") },
         shade: { value: new THREE.Color("#7c7882") },
         soot: { value: new THREE.Color("#4e4844") },
+        smokeLight: SMOKE_LIGHT,
       },
       vertexShader: VERTEX,
       fragmentShader: FRAGMENT,

@@ -92,6 +92,77 @@ export const HAZE = {
   hazeColour: { value: col(LOOK.haze) },
 };
 
+// ---------------------------------------------------------------------------
+// The dusk (#952): from the sighting each tile of ground turns to dusk on its own tick, the
+// country by the sweep in from the land's edge and the map as the black takes it (`duskOf` in
+// landing/black.ts). The renderer lays how far each tile has turned, 0 to 1, into `duskMap` every
+// frame; a surface standing on that ground loses the sun and takes a cool sky. `lampGain` lifts
+// what is lit from inside (the city's windows and rooms, the lamps), set on a material by
+// `lamp`, over the bloom threshold once the dusk has come.
+
+/** An empty dusk: day everywhere. */
+const noDusk = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+noDusk.needsUpdate = true;
+
+export const NIGHT = {
+  duskMap: { value: noDusk as THREE.Texture },
+  /** The tile at the map's first texel's corner, and the map's size in tiles. */
+  duskOrigin: { value: new THREE.Vector2() },
+  duskSize: { value: new THREE.Vector2(1, 1) },
+  /**
+   * What is left of the sun's direct light, and of the sky's fill, on ground at full dusk, as
+   * linear factors: the sun nearly gone and the fill cooled, which puts grass near the 2D dusk's
+   * value (`DUSK` in landing/palette.ts).
+   */
+  duskSun: { value: new THREE.Color(0.1, 0.1, 0.13) },
+  duskSky: { value: new THREE.Color(0.85, 1.0, 1.4) },
+  /** The haze over ground at full dusk, linear. */
+  duskHaze: { value: new THREE.Color(0.03, 0.037, 0.055) },
+  /**
+   * How far the haze has turned to dusk (`hazeDusk` in night.ts), 0 by day: it goes toward the dusk
+   * haze by this or by its own ground's dusk, whichever is further, so no ring of day haze is
+   * left between the dark rim and the field during the sweep.
+   */
+  duskAll: { value: 0 },
+  lampGain: { value: 1 },
+};
+
+const DUSK_PARS = `uniform sampler2D duskMap;
+uniform vec2 duskOrigin;
+uniform vec2 duskSize;
+uniform vec3 duskSun;
+uniform vec3 duskSky;
+uniform vec3 duskHaze;
+uniform float duskAll;
+uniform float lampGain;
+float duskAt(vec2 g) { return texture2D(duskMap, (g - duskOrigin) / duskSize).r; }`;
+// After the lights and before they are summed: on dusk ground the sun goes and the sky cools.
+const DUSK_LIGHT = `#include <aomap_fragment>
+{
+  float dk = duskAt(vHazeGround);
+  vec3 sunLeft = mix(vec3(1.0), duskSun, dk);
+  vec3 skyLeft = mix(vec3(1.0), duskSky, dk);
+  reflectedLight.directDiffuse *= sunLeft;
+  reflectedLight.directSpecular *= sunLeft;
+  reflectedLight.indirectDiffuse *= skyLeft;
+  // Water reflects a dusk sky, not the day's.
+  reflectedLight.indirectSpecular *= mix(vec3(1.0), duskSun * 2.5, dk);
+}`;
+// What gives light: the emissive part, or for an unlit material its whole colour.
+const LAMP_LIT = `#include <aomap_fragment>
+totalEmissiveRadiance *= lampGain;`;
+const LAMP_BASIC = `#include <aomap_fragment>
+reflectedLight.indirectDiffuse *= lampGain;`;
+
+/** Marks a material as lit from inside, so the dusk's `lampGain` lifts it. Before it is drawn. */
+export function lamp<T extends THREE.Material>(m: T): T {
+  if (m.userData.lamp) return m;
+  m.userData.lamp = true;
+  const key = m.customProgramCacheKey.bind(m);
+  m.customProgramCacheKey = () => `${key()}|lamp`;
+  return m;
+}
+
 const HAZE_VERTEX = "varying vec2 vHazeGround;";
 // An instanced mesh places each instance by its instance matrix as well.
 const HAZE_WORLD = `#ifdef USE_INSTANCING
@@ -104,22 +175,34 @@ uniform vec2 hazeCentre;
 uniform float hazeNear;
 uniform float hazeFar;
 uniform float hazeMost;
-uniform vec3 hazeColour;`;
+uniform vec3 hazeColour;
+${DUSK_PARS}`;
 const HAZE_MIX = `{
   float hz = smoothstep(hazeNear, hazeFar, length(vHazeGround - hazeCentre)) * hazeMost;
-  gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour, hz);
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, mix(hazeColour, duskHaze, max(duskAt(vHazeGround), duskAll)), hz);
 }`;
 
-/** A material that takes the haze in place of three's fog. */
+/**
+ * A material that takes the haze in place of three's fog, and the dusk: an unlit material (a
+ * lamp, an eye) keeps its light on dusk ground, and one marked with `lamp` is lifted by the dusk.
+ */
 export function hazed<T extends THREE.Material>(m: T): T {
   m.onBeforeCompile = (s) => {
-    Object.assign(s.uniforms, HAZE);
+    Object.assign(s.uniforms, HAZE, NIGHT);
+    const basic = m instanceof THREE.MeshBasicMaterial;
     s.vertexShader = s.vertexShader
       .replace("#include <fog_pars_vertex>", HAZE_VERTEX)
       .replace("#include <fog_vertex>", HAZE_WORLD);
     s.fragmentShader = s.fragmentShader
       .replace("#include <fog_pars_fragment>", HAZE_FRAGMENT)
       .replace("#include <fog_fragment>", HAZE_MIX);
+    if (!basic)
+      s.fragmentShader = s.fragmentShader.replace("#include <aomap_fragment>", DUSK_LIGHT);
+    if (m.userData.lamp)
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <aomap_fragment>",
+        basic ? LAMP_BASIC : LAMP_LIT,
+      );
   };
   return m;
 }

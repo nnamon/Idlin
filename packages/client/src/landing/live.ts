@@ -30,6 +30,7 @@ import {
   ADVENTURER,
   type Biome,
   BOARDING,
+  breakAt,
   CITIES,
   type CitySize,
   CUT_TICKS,
@@ -96,7 +97,16 @@ import { wantWake } from "../lookdev/message.ts";
 import { siteLandingSteps } from "../lookdev/sitemap.ts";
 import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
-import type { Blow3, Citizen3, Frame3, Monster3, Renderer3, Stand3 } from "../three/frame.ts";
+import type {
+  Blow3,
+  Citizen3,
+  Frame3,
+  Horde3,
+  Monster3,
+  Night3,
+  Renderer3,
+  Stand3,
+} from "../three/frame.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import {
   duskIndex,
@@ -3809,9 +3819,10 @@ export class LiveLanding {
     const outside = transit ? transit.land.wash.open : stand.plan.wash.outside;
     const late = Math.max(0, Math.min(1, (ct + f - SIGHTING) / (SWEEP / 4)));
     p.begin(!transit && ct >= SIGHTING ? dusked(outside, duskBy(late)) : outside);
-    // Under `?3d`, on a landing before the sighting, the 3D scene in place of the 2D frame, with
-    // the same lettering over it (#946). Transit and the dusk stay 2D for now.
-    if (this.three && !transit && ct < SIGHTING) {
+    // Under `?3d`, on a landing, the 3D scene in place of the 2D frame, with the same lettering
+    // over it (#946), from the sighting with the dusk, the horde and the shield (#952). Transit
+    // stays 2D for now.
+    if (this.three && !transit) {
       try {
         this.drawThree(this.three, world, f, v, corners);
         return;
@@ -4155,7 +4166,9 @@ export class LiveLanding {
   ): void {
     const p = this.painter;
     const drawn = this.figures(world, f, v);
-    three.draw(this.frame3(world, v, drawn));
+    const ct = world.tick - (world.cycle as Cycle).start;
+    const held = this.blackAt(ct);
+    three.draw(this.frame3(world, v, drawn, ct + f, held));
     p.refresh(three.canvas);
     p.ground(three.canvas, 0, 0, 1);
     if (three.close) {
@@ -4164,13 +4177,62 @@ export class LiveLanding {
     }
     this.drawRings(drawn);
     this.drawWinchLines(world, f, v);
-    this.drawDenLabels(v, null);
+    this.drawDenLabels(v, held);
     if (this.lettering) this.drawNames(world, f, v, drawn, corners);
     p.end();
   }
 
+  /**
+   * From the sighting, what the 3D renderer needs for the dusk, the horde and the shield at `t`
+   * ticks from the cycle's 0:00: the same bodies the 2D frame draws, within its frame and its cap.
+   */
+  private night3(world: World, v: View, t: number, held: Uint8Array | null): Night3 | null {
+    const cycle = world.cycle;
+    if (!cycle || !held || t < SIGHTING) return null;
+    const stand = this.stand as Stand;
+    const front = frontOf(stand.landing);
+    const grid = stand.plan.grid;
+    const bodies: Horde3[] = [];
+    for (const b of horde(hordeLanes(stand.landing, front, grid), t, v.tile)) {
+      const [sx, sy] = toScreen(v, b.x, b.y);
+      if (sx < -60 || sx > W + 60 || sy < -60 || sy > H + 80) continue;
+      if (bodies.length >= HORDE_DRAWINGS) break;
+      bodies.push({
+        id: b.id ?? 0,
+        x: b.x,
+        y: b.y,
+        z: 0,
+        family: b.family,
+        pose: b.pose,
+        facing: b.facing,
+        build: b.build ?? 0,
+        alpha: b.alpha ?? 1,
+        ...(b.swarm === undefined ? {} : { swarm: b.swarm }),
+      });
+    }
+    const siege = siegeAt(cycle);
+    const broke = breakAt(cycle);
+    return {
+      ct: t,
+      dusk: duskOf(stand.landing, front, grid),
+      horde: bodies,
+      held,
+      march: front.march,
+      siege: siege - cycle.start,
+      broke: broke - cycle.start,
+      // The stand-in pool (cycle.ts) runs down a point a tick from the siege to the break.
+      strength: Math.max(0, Math.min(1, (broke - Math.max(world.tick, siege)) / (broke - siege))),
+    };
+  }
+
   /** What the 3D renderer needs for this frame: everyone where the 2D frame would draw them. */
-  private frame3(world: World, v: View, drawn: readonly Drawn[]): Frame3 {
+  private frame3(
+    world: World,
+    v: View,
+    drawn: readonly Drawn[],
+    t: number,
+    held: Uint8Array | null,
+  ): Frame3 {
     const stand = this.stand as Stand;
     if (this.stand3?.of !== stand)
       this.stand3 = {
@@ -4269,6 +4331,7 @@ export class LiveLanding {
       monsters,
       blows,
       opened: new Set(world.plate?.opened ?? []),
+      night: this.night3(world, v, t, held),
     };
   }
 
