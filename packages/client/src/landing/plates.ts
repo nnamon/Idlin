@@ -63,7 +63,7 @@
 // with no clear spot anywhere is left out, and once dropped it stays out for
 // HOLD ticks so it doesn't blink. Pure, so the tests can check it.
 
-import { CAP_W, GAUGE_H, GAUGE_W, ICONS } from "./tag-state.ts";
+import { CAP_W, GAUGE_W, ICONS } from "./tag-state.ts";
 
 /**
  * A plate's height as laid out: 20 px lettering on a 28 px plate (art.md, section 11). A called
@@ -94,6 +94,11 @@ export const HOLD = 10;
 export const MARGIN = 4;
 /** Layouts in a row a held plate may lie over another citizen's figure before it moves off. */
 export const OVER = HOLD;
+/**
+ * Layouts a plate that needs help waits after it was dropped before it is tried again: fewer
+ * than HOLD, so its cap shows sooner, but enough that it can't blink in and out each layout.
+ */
+export const URGENT_HOLD = 3;
 /**
  * Layouts in a row a held plate may hide a quarter or more of another citizen's figure before it
  * moves off: a tag never lies over a citizen (art.md, section 11), and a figure that has walked
@@ -1383,7 +1388,7 @@ export function layPlates(
   // then new ones.
   const waiting = (n: Named): boolean => {
     const p = held.get(n.id);
-    return !n.first && !n.urgent && !!p?.hidden && p.since + 1 < HOLD;
+    return !n.first && !!p?.hidden && p.since + 1 < (n.urgent ? URGENT_HOLD : HOLD);
   };
   const turn = (n: Named): number => (n.first ? 0 : n.urgent ? 1 : from.has(n.id) ? 2 : 3);
   const left: Named[] = [];
@@ -1960,7 +1965,8 @@ export interface PlateParts {
  * called, at 24 px, a tab 14 px wide inside a keyline as wide as the contour. With `cap`, a line
  * and the cap's block come after the gauge, at the far end. A called tag with `counts`, the
  * widths of its two numbers, has the flask and the haul between its letters and the gauge. With
- * the tab at the right end the parts run the other way, and the width is the same.
+ * the tab at the right end the parts run the other way, but for the counts, which still follow
+ * the letters so the name is read first; the width is the same.
  */
 export function plateLayout(
   textW: number,
@@ -2011,9 +2017,8 @@ export function plateLayout(
   }
   const gauge = e + capW;
   const line = gauge + GAUGE_W;
-  const at = line + L + 6;
-  const text = at + (counts ? countW : 0);
-  const rule = text + textW + 6;
+  const text = line + L + 6;
+  const rule = text + textW + countW + 6;
   return {
     w,
     tab: rule + L,
@@ -2024,36 +2029,9 @@ export function plateLayout(
     gauge,
     capLine: cap ? e + CAP_W : null,
     cap: cap ? e : null,
-    // From the gauge's side: the flask, then the haul, then the gap before the letters.
-    counts: countsFrom(at),
+    // After the letters, as with the tab on the left, so the name is read first either way.
+    counts: countsFrom(text + textW + COUNT_GAP),
   };
-}
-
-/**
- * The boxes a gauge's fill covers, `px` filled from the bottom of a channel GAUGE_W wide and
- * GAUGE_H tall whose top left is at (x, top): one box, or where the channel ends the plate on its
- * `far` side, its rows within `cut` px of the top or bottom kept off the plate's clipped corner,
- * a pixel less a row further in. Rows of one width are one box.
- */
-export function gaugeRects(
-  x: number,
-  top: number,
-  px: number,
-  far: "left" | "right" | null,
-  cut: number,
-): [number, number, number, number][] {
-  const out: [number, number, number, number][] = [];
-  const n = Math.max(0, Math.min(GAUGE_H, Math.round(px)));
-  for (let r = GAUGE_H - n; r < GAUGE_H; ) {
-    const inset = (row: number): number =>
-      far ? Math.max(0, cut - Math.min(row, GAUGE_H - 1 - row)) : 0;
-    const k = inset(r);
-    let end = r + 1;
-    while (end < GAUGE_H && inset(end) === k) end++;
-    out.push([far === "left" ? x + k : x, top + r, GAUGE_W - k, end - r]);
-    r = end;
-  }
-  return out;
 }
 
 /**

@@ -13,6 +13,7 @@ import {
   AWAY_TICKS,
   aboard,
   kindOf,
+  LINE_SCALE,
   liftEta,
   mending,
   NOT_SIGHTED,
@@ -80,9 +81,6 @@ export const CAP_OF: Readonly<Record<TagState, CapKind | null>> = {
   up: null,
 };
 
-/** States in which the citizen is up and about, whose cap goes the tick it is up again. */
-const UP: ReadonlySet<TagState> = new Set(["risk", "away", "getting-up", "low", "up"]);
-
 /** States whose letters are at full ink past 20 out, as a reason of their own (section 11). */
 export const LOUD: ReadonlySet<TagState> = new Set([
   "lift-line",
@@ -101,7 +99,13 @@ export interface TagFacts {
   /** Its kind's hitpoints, as `max_hp` reads them. */
   readonly life: number;
   readonly down?: { readonly at: number; readonly beforeBreak: boolean };
-  readonly winch?: { readonly at: number; readonly ticks: number; readonly loss?: string };
+  /** Its line; `wound` is the share of rope (of LINE_SCALE) already in when lift-off took it over. */
+  readonly winch?: {
+    readonly at: number;
+    readonly ticks: number;
+    readonly loss?: string;
+    readonly wound?: number;
+  };
   /** When the citizen kneeling beside it started its aid, if one is. */
   readonly aidAt?: number;
   /** No winch comes for it: the landing has none, or it wears the `last_call` charm. */
@@ -131,22 +135,29 @@ export interface TagRow {
 const clamp01 = (x: number): number => Math.max(0, Math.min(1, x));
 
 /**
- * The wait a rest started with, from its wait now: the winch's WINCH_REST above a down aboard's
- * rest, a down aboard's below it. The sim keeps no record of which it was once the line is
- * gone, so a tag remembers it (`TagMem.restFrom`) and guesses only when it first sees the rest.
+ * The wait a rest started with, from its wait and life now. The sim keeps no record of which
+ * rest it was once the line is gone, so a tag remembers it (`TagMem.restFrom`) and guesses only
+ * when it first sees the rest. A down aboard gets its citizen up at three tenths of life with
+ * DOWN_ABOARD_REST to wait (`getUp`), the winch at full life with WINCH_REST, and nothing heals a
+ * citizen while it rests: so below full life with no more than a down aboard's wait it is a down
+ * aboard's rest, and otherwise the winch's.
  */
-export const restFromWait = (wait: number): number =>
-  wait <= DOWN_ABOARD_REST ? DOWN_ABOARD_REST : Math.max(WINCH_REST, wait);
+export const restFromWait = (wait: number, full = true): number =>
+  !full && wait <= DOWN_ABOARD_REST ? DOWN_ABOARD_REST : Math.max(WINCH_REST, wait);
+
+const restGuess = (f: TagFacts): number => restFromWait(f.wait, f.hp >= f.life);
 
 /**
  * The first row of the state table that holds for `f`, with `risk` from the at-risk hold, and
  * what the gauge shows in it. `restFrom` is the wait the rest started with.
  */
-export function tagRow(f: TagFacts, risk: boolean, restFrom = restFromWait(f.wait)): TagRow {
+export function tagRow(f: TagFacts, risk: boolean, restFrom = restGuess(f)): TagRow {
   const life = { share: f.life > 0 ? clamp01(f.hp / f.life) : 0, colour: "life" as const };
   const w = f.winch;
   if (w && f.tick < w.at + w.ticks) {
-    const share = clamp01((f.tick - w.at) / Math.max(1, w.ticks));
+    // A lift-off line that took over a rescue line goes on from the rope already wound in.
+    const from = clamp01((w.wound ?? 0) / LINE_SCALE);
+    const share = from + (1 - from) * clamp01((f.tick - w.at) / Math.max(1, w.ticks));
     return w.loss !== undefined
       ? { state: "lift-line", share, colour: "red" }
       : { state: "line", share, colour: "ink" };
@@ -240,7 +251,7 @@ export function stepTag(mem: TagMem, f: TagFacts): { mem: TagMem; shown: TagShow
     ? null
     : mem.restFrom !== null && f.wait <= mem.restFrom
       ? mem.restFrom
-      : restFromWait(f.wait);
+      : restGuess(f);
   const row = tagRow(f, risk, restFrom ?? undefined);
 
   let { red, above } = mem;
@@ -259,7 +270,8 @@ export function stepTag(mem: TagMem, f: TagFacts): { mem: TagMem; shown: TagShow
   let { cap, capAt } = mem;
   if (want !== cap) {
     const age = t - capAt;
-    if (cap === null || (want === null ? UP.has(row.state) || age >= CAP_HOLD : age >= CAP_HOLD)) {
+    // Every state with no cap is one whose owner is up, so a cap goes at once.
+    if (cap === null || want === null || age >= CAP_HOLD) {
       cap = want;
       capAt = t;
     }
@@ -408,13 +420,25 @@ export const ICONS = {
       },
     ],
   },
-  /** A figure lying down: a head disc and a body bar, 18 px long. */
+  /**
+   * A figure lying on its back on a bed: the head, the body, and the legs drawn up at the knee,
+   * all over a bed line its full length. The knee and the bed are what tell it from a minus sign.
+   */
   rest: {
-    w: 18,
-    h: 5,
+    w: 20,
+    h: 14,
     marks: [
-      { k: "disc", x: 2.5, y: 2.5, r: 2.5 },
-      { k: "rect", x: 6, y: 0, w: 12, h: 5 },
+      { k: "disc", x: 3, y: 8, r: 3 },
+      { k: "rect", x: 7, y: 6, w: 6, h: 5 },
+      {
+        k: "stroke",
+        d: [
+          ["M", 12, 8.5],
+          ["L", 15.5, 3],
+          ["L", 18.5, 9.5],
+        ],
+      },
+      { k: "rect", x: 0, y: 12, w: 20, h: 2 },
     ],
   },
   /** A round-bodied bottle with a neck, 12 by 18. */

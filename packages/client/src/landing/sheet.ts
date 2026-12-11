@@ -723,6 +723,57 @@ function tagsPage(p: Page): void {
   });
 }
 
+/** A called tag in each state with a cap, and low, at three times with the tab at either end. */
+const CALLED_ROWS: readonly [string, string, PlateLook][] = [
+  [
+    "called, on the winch line: rope half in",
+    "lavender_lu",
+    { cap: "ink-hook", counts: [3, 0], gauge: { px: gaugePx(0.5), red: false } },
+  ],
+  [
+    "called, being aided: 30 of 40 ticks",
+    "quietkoala",
+    { cap: "ink-cross", counts: [3, 1], gauge: { px: gaugePx(30 / 40), red: false } },
+  ],
+  [
+    "called, down: 85 of 150 ticks to the winch",
+    "fernfox_",
+    { cap: "red-cross", counts: [0, 2], gauge: { px: gaugePx(85 / 150), red: true } },
+  ],
+  [
+    "called, at risk: life 70%",
+    "tinytoaster",
+    { cap: "red-sack", counts: [1, 6], gauge: { px: gaugePx(0.7), red: false } },
+  ],
+  [
+    "called, resting aboard: 150 of 200 ticks",
+    "sleepy_sloth_",
+    { cap: "rest", counts: [3, 0], gauge: { px: gaugePx(150 / 200), red: false } },
+  ],
+  [
+    "called, low: life a quarter",
+    "joshyboy88",
+    { counts: [0, 4], gauge: { px: gaugePx(0.25), red: true } },
+  ],
+  [
+    "called, hurt: life 60%",
+    "zzz_jen",
+    { counts: [2, 5], gauge: { px: gaugePx(0.6), red: false } },
+  ],
+];
+
+function tagsCalledPage(p: Page): void {
+  p.title(
+    "Called name tags at three times, the tab on the left and then on the right: gauge filled in the plate's colour, ink caps on a light block, name before the counts",
+  );
+  CALLED_ROWS.forEach(([label, name, look], i) => {
+    const y = 64 + i * 140;
+    p.text(label, 40, y + 13, 13);
+    p.image(tagCanvas(name, true, true, look), 40, y + 18, 3);
+    p.image(tagCanvas(name, true, false, look), 980, y + 18, 3);
+  });
+}
+
 /** The same at one and two times, at full and 60% ink, with the tab at either end. */
 function tagsSizesPage(p: Page): void {
   p.title(
@@ -808,6 +859,7 @@ export const PAGES: Readonly<Record<string, PageFn>> = {
   drops: dropsPage,
   tags: tagsPage,
   "tags-sizes": tagsSizesPage,
+  "tags-called": tagsCalledPage,
   atlas: atlasPage,
   ...MONSTER_PAGES,
 };

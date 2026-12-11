@@ -7,6 +7,7 @@ import {
   ADVENTURER,
   AID_TICKS,
   createCity,
+  LINE_SCALE,
   liftEta,
   SELF_UP,
   step,
@@ -15,8 +16,9 @@ import {
 } from "@idlin/sim";
 import { describe, expect, it } from "vitest";
 import { shippedPrograms } from "../../../sim/src/testing.ts";
+import { INK } from "../citizen/look.ts";
 import { PLATE, paintPlate, QUIET_INK } from "./live.ts";
-import { gaugeRects, PLATE_EDGE_W, type Plate, plateLayout, resize } from "./plates.ts";
+import { PLATE_EDGE_W, type Plate, plateLayout, resize } from "./plates.ts";
 import {
   aidsOf,
   CAP_HOLD,
@@ -24,7 +26,6 @@ import {
   CAP_W,
   FRESH_TAG,
   factsOf,
-  GAUGE_H,
   GAUGE_W,
   gaugePx,
   LOW_HOLD,
@@ -78,7 +79,8 @@ describe("the state table (#938)", () => {
       [up({ hp: 0, down: { at: t - 50, beforeBreak: false } }), true, "down-late", 0, "red"],
       [up({ hp: 50 }), true, "risk", 50 / 300, "life"],
       [up({ resting: true, wait: 150 }), false, "rest", 150 / WINCH_REST, "ink"],
-      [up({ resting: true, wait: 40 }), false, "rest", 40 / 100, "ink"],
+      [up({ hp: 90, resting: true, wait: 40 }), false, "rest", 40 / 100, "ink"],
+      [up({ resting: true, wait: 40 }), false, "rest", 40 / WINCH_REST, "ink"],
       [up({ away: true, safe: true, hp: 90 }), false, "away", 90 / 300, "life"],
       [up({ safe: true, hp: 90 }), false, "getting-up", 90 / 300, "life"],
       [up({ hp: 100 }), false, "low", 100 / 300, "life"],
@@ -121,6 +123,24 @@ describe("the state table (#938)", () => {
     expect(gaugePx(row.share)).toBe(14);
     expect(row.colour).toBe("red");
   });
+
+  it("goes on from the rope already wound in when lift-off takes over a rescue line", () => {
+    // Two thirds of the rope in when lift-off took over at 1000, for a line of 28 ticks.
+    const line = { at: 1000, ticks: 28, loss: "x", wound: (LINE_SCALE * 2) / 3 };
+    const at = (tick: number) =>
+      tagRow(up({ tick, hp: 0, down: { at: 900, beforeBreak: true }, winch: line }), false);
+    expect(at(1000).state).toBe("lift-line");
+    expect(gaugePx(at(1000).share)).toBe(16);
+    expect(gaugePx(at(1014).share)).toBe(20);
+    let last = 0;
+    for (let t = 1000; t < 1028; t++) {
+      expect(at(t).share, `tick ${t}`).toBeGreaterThanOrEqual(last);
+      last = at(t).share;
+    }
+    // A line with nothing wound in starts from empty.
+    const fresh = { at: 1000, ticks: 28, loss: "x" };
+    expect(tagRow(up({ tick: 1000, winch: fresh }), false).share).toBe(0);
+  });
 });
 
 describe("the gauge (#938)", () => {
@@ -136,31 +156,6 @@ describe("the gauge (#938)", () => {
     expect(gaugePx(1)).toBe(24);
     expect(gaugePx(3)).toBe(24);
     expect(gaugePx(3 / 10)).toBe(8);
-  });
-
-  it("keeps a gauge at the plate's end off its clipped corners", () => {
-    // Full, in the middle of a plate: one box.
-    expect(gaugeRects(10, 2, 24, null, 2)).toEqual([[10, 2, GAUGE_W, GAUGE_H]]);
-    // Full, ending the plate on the right: the two rows at the top and bottom step in.
-    const right = gaugeRects(10, 2, 24, "right", 2);
-    expect(right).toEqual([
-      [10, 2, 4, 1],
-      [10, 3, 5, 1],
-      [10, 4, 6, 20],
-      [10, 24, 5, 1],
-      [10, 25, 4, 1],
-    ]);
-    // On the left the boxes step in from the left; a called plate's corner is cut 1 px.
-    expect(gaugeRects(10, 2, 3, "left", 1)).toEqual([
-      [10, 23, 6, 2],
-      [11, 25, 5, 1],
-    ]);
-    expect(gaugeRects(10, 2, 0, "left", 2)).toEqual([]);
-    // Every box covers the filled rows exactly once.
-    for (let px = 0; px <= 24; px++) {
-      const rows = gaugeRects(0, 0, px, "right", 2).reduce((n, r) => n + r[3], 0);
-      expect(rows).toBe(px);
-    }
   });
 });
 
@@ -180,8 +175,9 @@ describe("the holds (#938)", () => {
     const winch = Array.from({ length: WINCH_REST }, (_, i) =>
       up({ tick: i, resting: true, wait: WINCH_REST - i }),
     );
+    // A down aboard gets its citizen up at three tenths of life.
     const later = Array.from({ length: 100 }, (_, i) =>
-      up({ tick: 500 + i, resting: true, wait: 100 - i }),
+      up({ tick: 500 + i, hp: 90, resting: true, wait: 100 - i }),
     );
     const shown = run([...winch, up({ tick: 300 }), ...later]);
     const px = shown.map((s) => s.px);
@@ -190,6 +186,15 @@ describe("the holds (#938)", () => {
       expect(px[i], `tick ${i}`).toBeLessThanOrEqual(px[i - 1] as number);
     expect(px[WINCH_REST / 2]).toBe(12);
     expect(px[WINCH_REST + 1]).toBe(24);
+  });
+
+  it("tells a winch rest from a down aboard's when it first sees one in its last 100 ticks", () => {
+    // Joined 150 ticks into a winch rest: full life, 50 to wait, so a quarter full.
+    const winch = run([up({ tick: 0, resting: true, wait: 50 })]);
+    expect(winch[0]?.px).toBe(6);
+    // Joined halfway through a down aboard's rest: up at three tenths of life, so half full.
+    const down = run([up({ tick: 0, hp: 90, resting: true, wait: 50 })]);
+    expect(down[0]?.px).toBe(12);
   });
 
   it("turns the gauge red-brown at once, and back to ink after two seconds above a third", () => {
@@ -335,10 +340,13 @@ describe("a plate's width with its gauge, cap and counts (#938)", () => {
     expect(k.flaskNum).toBe(k.flask + 12 + 4);
     expect(k.sack).toBe(k.flaskNum + 11 + 10);
     expect(k.sackNum + 22 + 6).toBe(c.line);
+    // With the tab on the right the counts still follow the letters, so the name reads first.
     const m = plateLayout(100, true, false, false, [11, 22]);
     const n = m.counts as NonNullable<typeof m.counts>;
-    expect(n.flask).toBe(m.line + PLATE_EDGE_W + 6);
-    expect(n.sackNum + 22 + 10).toBe(m.text);
+    expect(m.text).toBe(m.line + PLATE_EDGE_W + 6);
+    expect(n.flask).toBe(m.text + 100 + 10);
+    expect(n.sackNum + 22 + 6).toBe(m.rule);
+    expect(m.w).toBe(c.w);
   });
 
   it("grows a held plate at its far end, keeping its near end and tab where they were", () => {
@@ -477,5 +485,42 @@ describe("a plate painted with its state (#938)", () => {
       { fill: PLATE, s: "0" },
       { fill: PLATE, s: "zzz_jen" },
     ]);
+  });
+
+  it("paints the gauge's fill into the bitmap, inverted on a called tag", () => {
+    // Plain: a channel of the plate's colour, filled in ink from the bottom.
+    const plain = recorder();
+    paintPlate(plain.g, "pixel_pete", false, true, { gauge: { px: 10, red: false } });
+    const p = plateLayout(100, false, true);
+    expect(plain.rects).toContainEqual({ fill: PLATE, x: p.gauge, y: 2, w: GAUGE_W, h: 24 });
+    expect(plain.rects).toContainEqual({ fill: INK, x: p.gauge, y: 16, w: GAUGE_W, h: 10 });
+    // Called: an ink channel filled in the plate's colour, inside the keyline.
+    const called = recorder();
+    paintPlate(called.g, "zzz_jen", true, true, { gauge: { px: 10, red: false } });
+    const c = plateLayout(70, true, true);
+    expect(called.rects).toContainEqual({ fill: INK, x: c.gauge, y: 4, w: GAUGE_W, h: 24 });
+    expect(called.rects).toContainEqual({ fill: PLATE, x: c.gauge, y: 18, w: GAUGE_W, h: 10 });
+    // Red-brown stays red-brown.
+    const low = recorder();
+    paintPlate(low.g, "zzz_jen", true, true, { gauge: { px: 4, red: true } });
+    expect(low.rects).toContainEqual({ fill: RED_BROWN, x: c.gauge, y: 24, w: GAUGE_W, h: 4 });
+  });
+
+  it("gives an ink cap on a called tag a block of the plate's colour, so it has an edge", () => {
+    for (const cap of ["ink-cross", "ink-hook"] as const) {
+      const called = recorder();
+      paintPlate(called.g, "lavender_lu", true, true, { cap });
+      const c = plateLayout(110, true, true, true);
+      expect(called.rects, cap).toContainEqual({ fill: PLATE, x: c.cap, y: 4, w: CAP_W, h: 24 });
+      const plain = recorder();
+      paintPlate(plain.g, "lavender_lu", false, true, { cap });
+      const p = plateLayout(110, false, true, true);
+      expect(plain.rects, cap).toContainEqual({ fill: INK, x: p.cap, y: 2, w: CAP_W, h: 24 });
+    }
+    // A red cap is red-brown on either.
+    const red = recorder();
+    paintPlate(red.g, "lavender_lu", true, true, { cap: "red-cross" });
+    const c = plateLayout(110, true, true, true);
+    expect(red.rects).toContainEqual({ fill: RED_BROWN, x: c.cap, y: 4, w: CAP_W, h: 24 });
   });
 });

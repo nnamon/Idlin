@@ -185,7 +185,6 @@ import {
   columnBoxes,
   type Deck,
   figureOf,
-  gaugeRects,
   HOLD,
   headOf,
   layPlates,
@@ -401,7 +400,6 @@ const LEADER_W = 1.5;
 const LEADER_SHORT = 3;
 
 const QUIET_RGBA: Rgb = rgba(QUIET_INK);
-const RED_RGBA: Rgb = rgba(RED_BROWN);
 
 /** `a` laid over `b` at strength `k`, as one opaque colour: `#rrggbb`. */
 function mixHex(a: string, b: string, k: number): string {
@@ -3592,15 +3590,17 @@ export class LiveLanding {
 
   /**
    * What a citizen's plate shows past its name this tick (#938): called, its cap, whether its
-   * letters are at 60% ink, and a called tag's drinks left and things carried.
+   * letters are at 60% ink, a called tag's drinks left and things carried, and the gauge's fill.
    */
   private lookOf(a: Actor): PlateLook & { called: boolean } {
     const called = this.calls.has(a.id);
+    const t = this.tags.get(a.id);
     return {
       called,
-      cap: this.tags.get(a.id)?.cap ?? null,
+      cap: t?.cap ?? null,
       quiet: !called && !this.loud.has(a.id),
       counts: called && !this.bare.has(a.id) ? [a.flask, a.haul.length] : null,
+      gauge: t && t.px > 0 ? { px: t.px, red: t.red } : null,
     };
   }
 
@@ -3625,9 +3625,10 @@ export class LiveLanding {
   /**
    * A plate's bitmap (art.md, section 11): the name on a flat plate with clipped corners and an ink
    * contour, the owner's two dyes on a tab at the end toward the owner (`tabLeft`), and its hard
-   * shadow east and south; at the far end an empty gauge and the cap, if it has one. A called
+   * shadow east and south; at the far end the gauge and the cap, if it has one. A called
    * plate is ink with the letters and a keyline in the plate's colour, 32 px tall, drawn
-   * CALLED_PROUD px above its laid box. The gauge's fill is drawn over it (`gaugeRects`).
+   * CALLED_PROUD px above its laid box. The gauge's fill is part of the bitmap, so a tag is one
+   * sprite and a new fill is a new bitmap.
    */
   private plateSprite(a: Actor, tabLeft: boolean): Sprite {
     const look = this.lookOf(a);
@@ -3638,6 +3639,7 @@ export class LiveLanding {
       called ? `c${look.counts?.join(",")}` : look.quiet ? "q" : "f",
       tabLeft ? "l" : "r",
       look.cap ?? "",
+      look.gauge ? `${look.gauge.red ? "r" : "i"}${look.gauge.px}` : "",
       a.name,
     ].join("/");
     return this.frames.painted(key, true, () => {
@@ -3653,34 +3655,6 @@ export class LiveLanding {
       );
       return { canvas, ax: 0, ay: called ? CALLED_PROUD : 0 };
     });
-  }
-
-  /**
-   * Draws a plate's gauge fill over its bitmap, whose box's top left is at (x, y): ink, or the
-   * letters' ink on a quiet tag, or red-brown, at `alpha`.
-   */
-  private drawGauge(a: Actor, tabLeft: boolean, x: number, y: number, alpha = 1): void {
-    const t = this.tags.get(a.id);
-    if (!t || t.px <= 0) return;
-    const look = this.lookOf(a);
-    const parts = this.partsOf(a, tabLeft);
-    const e = look.called ? 2 * PLATE_EDGE_W : PLATE_EDGE_W;
-    // On the pixel grid the bitmap is drawn on (`Painter.sprite` rounds its corner).
-    const left = Math.round(x);
-    const top = Math.round(y - (look.called ? CALLED_PROUD : 0)) + e;
-    const base = t.red ? RED_RGBA : look.quiet ? QUIET_RGBA : INK_RGBA;
-    // Premultiplied, so a fade scales all four.
-    const c: Rgb =
-      alpha >= 1 ? base : [base[0] * alpha, base[1] * alpha, base[2] * alpha, base[3] * alpha];
-    const far = parts.cap !== null ? null : tabLeft ? "right" : "left";
-    for (const [rx, ry, rw, rh] of gaugeRects(
-      left + parts.gauge,
-      top,
-      t.px,
-      far,
-      look.called ? 1 : 2,
-    ))
-      this.painter.rect(rx, ry, rw, rh, c);
   }
 
   /**
@@ -4242,7 +4216,6 @@ export class LiveLanding {
         const x = base[0] + lift[0];
         const y = base[1] + lift[1];
         p.sprite(s.r, x - s.ax, y - s.ay, 1, 1 - 2 * t);
-        this.drawGauge(a, left, x, y, 1 - 2 * t);
       }
       // Gliding plates under those at rest, and called plates, which stand proud of their box,
       // over the rest.
@@ -4258,10 +4231,8 @@ export class LiveLanding {
         const [px, py] = at(plate, d);
         if (!plate.lifted) {
           p.sprite(s.r, px - s.ax, py - s.ay);
-          this.drawGauge(a, left, px, py);
         } else if (t > 0.5) {
           p.sprite(s.r, px - s.ax, py - s.ay, 1, 2 * t - 1);
-          this.drawGauge(a, left, px, py, 2 * t - 1);
         }
       }
       if (corners) this.drawCorners(corners);
@@ -5150,14 +5121,21 @@ export function paintPlate(
   g.fillRect(lay.tab, e, lay.tabW, top);
   g.fillStyle = DYE_TONES[look.second][1];
   g.fillRect(lay.tab, e + top, lay.tabW, inner - top);
-  // The gauge's channel in the plate's colour and, where asked, its fill; then the cap's block.
-  g.fillStyle = PLATE;
+  // The gauge's channel and its fill, then the cap's block. A called plate is a plain one
+  // inverted, and so are these: the channel is ink and fills in the plate's colour, and an ink
+  // cap is a block of the plate's colour with an ink icon, so it has an edge on the ink plate.
+  // Red-brown stays red-brown.
+  g.fillStyle = called ? INK : PLATE;
   g.fillRect(lay.gauge, e, GAUGE_W, inner);
   if (plate.gauge && plate.gauge.px > 0) {
-    g.fillStyle = plate.gauge.red ? RED_BROWN : plate.quiet && !called ? QUIET_INK : INK;
+    g.fillStyle = plate.gauge.red ? RED_BROWN : called ? PLATE : plate.quiet ? QUIET_INK : INK;
     g.fillRect(lay.gauge, e + inner - plate.gauge.px, GAUGE_W, plate.gauge.px);
   }
-  const cap = plate.cap ? CAP_LOOK[plate.cap] : null;
+  const look0 = plate.cap ? CAP_LOOK[plate.cap] : null;
+  const cap =
+    look0 && called && look0.block !== "red"
+      ? { ...look0, block: look0.block === "ink" ? ("plate" as const) : ("ink" as const) }
+      : look0;
   if (cap && lay.cap !== null) {
     g.fillStyle = cap.block === "red" ? RED_BROWN : cap.block === "ink" ? INK : PLATE;
     g.fillRect(lay.cap, e, CAP_W, inner);

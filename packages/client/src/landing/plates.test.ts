@@ -13,6 +13,7 @@ import {
   PLATE_H,
   type Plate,
   placeAt,
+  URGENT_HOLD,
 } from "./plates.ts";
 
 const overlaps = (a: Box, b: Box): boolean =>
@@ -308,21 +309,21 @@ describe("a tag that needs help (#938)", () => {
     }
   });
 
-  it("is tried again the next layout after finding no room, where another waits HOLD layouts", () => {
+  it("is tried again URGENT_HOLD layouts after it was dropped, where another waits HOLD layouts", () => {
     const named: Named[] = [
       { id: 0, x: 900, y: 500, w: 120 },
       { id: 1, x: 905, y: 502, w: 120, urgent: true },
       { id: 2, x: 910, y: 504, w: 120 },
     ];
     const heads = named.map((n) => figureOf(n.x, n.y));
-    const left = (p: Named): Plate => ({
+    const left = (p: Named, since: number): Plate => ({
       id: p.id,
       dx: 0,
       dy: 0,
       w: p.w,
       leader: null,
       goal: { id: p.id, dx: 0, dy: 0, w: p.w, leader: null },
-      since: 0,
+      since,
       gliding: false,
       hidden: true,
       fx: p.x,
@@ -330,13 +331,22 @@ describe("a tag that needs help (#938)", () => {
       tx: p.x,
       ty: p.y,
     });
-    // Both were shown and then left out last layout.
-    const held = new Map([
-      [1, left(named[1] as Named)],
-      [2, left(named[2] as Named)],
-    ]);
-    const plates = layPlates(named, heads, held);
+    // Both were shown and then left out `since` layouts ago (0 is the last layout).
+    const lay = (since: number): Plate[] =>
+      layPlates(
+        named,
+        heads,
+        new Map([
+          [1, left(named[1] as Named, since)],
+          [2, left(named[2] as Named, since)],
+        ]),
+      );
+    // Not straight back, so a plate that finds room every other layout doesn't blink.
+    for (let since = 0; since + 1 < URGENT_HOLD; since++)
+      expect(lay(since).find((p) => p.id === 1)?.hidden, `since ${since}`).toBe(true);
+    const plates = lay(URGENT_HOLD - 1);
     expect(plates.find((p) => p.id === 1)?.hidden).toBeUndefined();
     expect(plates.find((p) => p.id === 2)?.hidden).toBe(true);
+    expect(URGENT_HOLD).toBeLessThan(HOLD);
   });
 });

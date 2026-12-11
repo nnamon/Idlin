@@ -2086,7 +2086,8 @@ log, laid out one fact a line in two columns, under the same rules.
     before lift-off, or with the way home cut, the cap is red-brown with a
     sack; it goes only once there have been more than fifteen seconds to
     spare for three seconds. Resting aboard, the cap is the plate colour
-    with a lying figure in ink and the gauge shows the rest left. A citizen
+    with a figure in ink lying on a bed line, its knees drawn up, and the
+    gauge shows the rest left. A citizen
     whose chatter is away has no cap and its letters are at 60% at any
     crowd. The plate stays 28 px tall; it grows away from its owner when a
     cap comes, keeping its near end. A gauge turns red-brown at once and
@@ -2115,7 +2116,11 @@ log, laid out one fact a line in two columns, under the same rules.
     the haul is banked as it comes and the column must fit beside the
     city), and a ring at contour weight in its first dye
     round its feet, as wide as the citizen is
-    tall. That holds wherever it is and however many are out. At most six
+    tall. The counts follow the letters whichever end the tab is at, so the
+    name is read first. Its gauge and caps are inverted with the plate: the
+    channel is ink and fills in the plate colour, an ink cap is a block of
+    the plate colour with its icon in ink, and the rest cap's figure is in
+    the plate colour on the ink plate; red-brown stays red-brown. That holds wherever it is and however many are out. At most six
     tags are called at once; a seventh waits at its usual size. This is
     how a chatter spots their own citizen in a crowd.
   - **Where it sits.** Centred over the headgear, 6 px above it. When that spot
