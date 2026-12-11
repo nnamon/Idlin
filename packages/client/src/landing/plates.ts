@@ -86,6 +86,14 @@ export const MONSTER_CLEAR = 6;
 export const MOST_CALLED = 6;
 /** Leftover citizens within BUNCH px of one another share a column. */
 export const BUNCH = 60;
+/** Two in a bunch stay in it until they are this far apart (art.md, section 11). */
+export const BUNCH_BREAK = 90;
+/** How far a bunch's column stands from the bunch's outline, nearest first: 12 px, then further. */
+const BUNCH_GAPS = [12, 30, 48, 66];
+/** How far a column beside a bunch is tried up and down from level with its middle. */
+const BUNCH_LIFTS = [0, -16, 16, -32, 32, -48, 48, -64, 64];
+/** How far a column above or below a bunch is tried left and right of its middle. */
+const BUNCH_SHIFTS = [0, -24, 24, -48, 48];
 export const LEADER_FROM = 10;
 export const MOST_MOVE = 24;
 /** A plate starts a move it doesn't have to make at most once in this many layouts, a second at ten a second. */
@@ -192,10 +200,14 @@ interface Column {
   /** The plate's top left from the anchor. */
   readonly cx: number;
   readonly cy: number;
-  /** 1 if the column is right of its figures, -1 if left. */
+  /** 1 if the column is right of its figures, -1 if left; for a bunch's, 2 above and -2 below. */
   readonly side: number;
-  /** The ids of everyone laid in the column. */
+  /** The ids of everyone laid in the column, for a bunch's in order of id. */
   readonly members: readonly number[];
+  /** Set on a bunch's column, with one leader to the bunch's middle (#978). */
+  readonly bunch?: true;
+  /** For a bunch's column, layouts since who is in it last changed. */
+  readonly age?: number;
   /** How far the column was drawn moving over the last tick, which the next layout moves it by. */
   readonly vx?: number;
   readonly vy?: number;
@@ -431,7 +443,14 @@ const fadeBox = (n: Named, p: Plate, deck: Deck | null): Box | null => {
  * it covers over the whole tick.
  */
 const halfBoxes = (n: Named, p: Plate, deck: Deck | null): Box[] => {
-  if (relocates(n)) return drawnBoxes(n, p);
+  if (relocates(n)) {
+    // Its figure jumps at the hull's edge somewhere in the tick, so it counts as anywhere on
+    // the way too, at the offset it starts the tick at (#978).
+    const [x, y] = drawnAt(p, 0, false);
+    const mx = (n.ex ?? n.x) - n.x;
+    const my = (n.ey ?? n.y) - n.y;
+    return [...drawnBoxes(n, p), sweep(n.x, n.y, mx, my, x, y, p.w)];
+  }
   const at = (f: number): [number, number] =>
     placeAt(
       p,
@@ -551,6 +570,70 @@ export function bunches(named: readonly Named[]): number[][] {
     else groups.set(r, [i]);
   }
   return [...groups.values()];
+}
+
+/**
+ * Bunches as art.md section 11 has them (#978): citizens whose feet are within BUNCH px of
+ * another's, chained, where two already in one bunch last layout (the same key in `prev`) stay
+ * linked out to BUNCH_BREAK px. Groups of indices into `named`, singles included.
+ */
+export function bunchGroups(
+  named: readonly Named[],
+  prev: ReadonlyMap<number, string> = new Map(),
+): number[][] {
+  const parent = named.map((_, i) => i);
+  const root = (i: number): number => {
+    while (parent[i] !== i) i = parent[i] = parent[parent[i] as number] as number;
+    return i;
+  };
+  for (let i = 0; i < named.length; i++)
+    for (let j = i + 1; j < named.length; j++) {
+      const a = named[i] as Named;
+      const b = named[j] as Named;
+      const was = prev.get(a.id);
+      const reach = was !== undefined && was === prev.get(b.id) ? BUNCH_BREAK : BUNCH;
+      if (Math.hypot(a.x - b.x, a.y - b.y) <= reach) parent[root(i)] = root(j);
+    }
+  const groups = new Map<number, number[]>();
+  for (let i = 0; i < named.length; i++) {
+    const r = root(i);
+    const g = groups.get(r);
+    if (g) g.push(i);
+    else groups.set(r, [i]);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * Which line of a bunch's column of `count` carries its one leader: the middle one beside the
+ * bunch, the bottom one above it, the top one below it.
+ */
+export const lineOfLeader = (count: number, side: number): number =>
+  side === 2 ? count - 1 : side === -2 ? 0 : (count - 1) >> 1;
+
+/**
+ * The one leader of a bunch's column, carried by the plate in spot `s` of `n`: from the middle
+ * of that plate's edge toward the bunch to the bunch's middle, as offsets from `n`'s feet.
+ */
+export function bunchLeader(
+  n: Named,
+  s: { readonly dx: number; readonly dy: number; readonly w: number },
+  side: number,
+  middle: readonly [number, number],
+): NonNullable<Plate["leader"]> {
+  const [x0, y0] =
+    side === 1
+      ? [s.dx, s.dy + PLATE_H / 2]
+      : side === -1
+        ? [s.dx + s.w, s.dy + PLATE_H / 2]
+        : side === 2
+          ? [s.dx + s.w / 2, s.dy + PLATE_H]
+          : [s.dx + s.w / 2, s.dy];
+  // A wide bunch's middle can be further than REACH: the leader then stops REACH into it.
+  const tx = middle[0] - n.x - x0;
+  const ty = middle[1] - n.y - y0;
+  const k = Math.min(1, REACH / Math.max(1e-9, Math.hypot(tx, ty)));
+  return [x0, y0, x0 + tx * k, y0 + ty * k];
 }
 
 /** The middle of some numbers, or the mean of the middle two; 0 for none. */
@@ -986,7 +1069,10 @@ export function layPlates(
     const dy = from[1] + (via[1] - from[1]) * k;
     taken.push(...boxesOf(n, goal));
     for (const b of passes) passing.push(b);
-    const leader = leaderOf(dx, dy, n.w);
+    // On its way into a bunch's column a plate has no leader: the column has one, to the bunch.
+    // One gliding out of a column far from its figure gets its own once it is within reach.
+    const line = goal.col?.bunch ? null : leaderOf(dx, dy, n.w);
+    const leader = line && length(line) <= REACH + STRETCH ? line : null;
     if (leader) leaders.push(onScreen(n.x, n.y, leader));
     // Drawn sliding from where it was to this tick's step over the tick.
     const draw = [from[0], from[1], dx, dy] as const;
@@ -1243,12 +1329,306 @@ export function layPlates(
     }
   }
 
+  // A bunch of three or more out is named in one column beside it (art.md, section 11, #978):
+  // the names flush on the edge toward the bunch, in the order the figures stand from the top
+  // down, 12 px from the bunch's outline on the right, the left, above or below, at the first
+  // place clear, and one leader from the column to the middle of the bunch. A called citizen
+  // keeps its own tag and is left out, and so is one whose plate was left out under HOLD layouts
+  // ago (`waiting`, below). A bunch forms at BUNCH px, breaks at BUNCH_BREAK, and changes who is
+  // in it at most once in HOLD layouts. Who is in a bunch is settled here; the columns are laid
+  // once the called and those needing help have their spots (`layBunches`).
+  const waiting = (n: Named): boolean => {
+    const p = held.get(n.id);
+    return !n.first && !!p?.hidden && p.since + 1 < (n.urgent ? URGENT_HOLD : HOLD);
+  };
+  /** The ids of everyone whose plate goes in a bunch's column this layout. */
+  const bunched = new Set<number>();
+  let layBunches = (_holding: boolean): void => {};
+  {
+    // One that needs help keeps its own tag too, laid next after the called (#938), so its cap
+    // is beside its figure.
+    const eligible = named.filter(
+      (n) => !n.deck && !done.has(n.id) && !relocates(n) && !waiting(n) && !n.urgent,
+    );
+    const prevKey = new Map<number, string>();
+    const prevAge = new Map<string, number>();
+    for (const n of eligible) {
+      const p = held.get(n.id);
+      const c = p && !p.hidden ? p.goal.col : undefined;
+      if (!c?.bunch) continue;
+      const k = c.members.join(",");
+      prevKey.set(n.id, k);
+      prevAge.set(k, c.age ?? 0);
+    }
+    const byId = new Map(eligible.map((n) => [n.id, n]));
+    /**
+     * Where a column for `members` goes beside a bunch with this outline and middle: the left of
+     * each line, the top line, and the side (1 right, -1 left, 2 above, -2 below), or null when
+     * no place out to 66 px from the outline is clear of plates, figures and the walls. Of the
+     * clear places, the first whose leader is within REACH and crosses no plate; failing that,
+     * the clear place whose leader crosses fewest.
+     */
+    const bunchSpot = (
+      members: readonly Named[],
+      outline: Box,
+      middle: readonly [number, number],
+      was: { side: number; at: number; top: number } | null,
+      only: boolean,
+    ): { xs: number[]; top: number; side: number } | null => {
+      const wide = Math.max(...members.map((m) => m.w));
+      const tall = members.length * ROW - (ROW - PLATE_H);
+      const [mx, my] = driftOf(members.map((m) => m.id));
+      // Where the column stood, first, so a name joining or leaving doesn't move the rest.
+      const tries: { side: number; at: number; top: number }[] = was
+        ? [{ ...was, at: was.side === -1 ? was.at - wide : was.at }]
+        : [];
+      for (const gap of only ? [] : BUNCH_GAPS) {
+        for (const side of [1, -1])
+          for (const lift of BUNCH_LIFTS) {
+            const top = Math.round(middle[1] - tall / 2 + lift);
+            tries.push({ side, at: side > 0 ? outline[2] + gap : outline[0] - gap - wide, top });
+          }
+        for (const side of [2, -2])
+          for (const shift of BUNCH_SHIFTS)
+            tries.push({
+              side,
+              at: Math.round(middle[0] - wide / 2 + shift),
+              top: side > 0 ? outline[1] - gap - tall : outline[3] + gap,
+            });
+      }
+      let best: { xs: number[]; top: number; side: number; cost: number } | null = null;
+      for (const t of tries) {
+        const xs = members.map((m) => (t.side === -1 ? t.at + wide - m.w : t.at));
+        const clear = members.every((m, k) => {
+          const x = xs[k] as number;
+          const y = t.top + k * ROW;
+          const b = sweep(m.x, m.y, mx, my, x - m.x, y - m.y, m.w);
+          const still = grow(boxAt(m, x - m.x, y - m.y), MARGIN / 2);
+          return (
+            onFrame(b) &&
+            offTaken(b, MARGIN) &&
+            offPaths(b) &&
+            offLeaving(m.id, b) &&
+            heads.every((h) => !overlaps(still, h))
+          );
+        });
+        if (!clear) continue;
+        const k = lineOfLeader(members.length, t.side);
+        const n = members[k] as Named;
+        const s: Spot = {
+          id: n.id,
+          dx: (xs[k] as number) - n.x,
+          dy: t.top + k * ROW - n.y,
+          w: n.w,
+          leader: null,
+        };
+        const seg = onScreen(n.x, n.y, bunchLeader(n, s, t.side, middle));
+        // A place whose leader stops short of the bunch's middle is taken only past the others.
+        const short = Math.hypot(middle[0] - seg[0], middle[1] - seg[1]) > REACH + 0.5;
+        const cost = taken.filter((b) => crosses(seg, b)).length + (short ? 0.5 : 0);
+        if (cost === 0) return { xs, top: t.top, side: t.side };
+        if (!best || cost < best.cost) best = { xs, top: t.top, side: t.side, cost };
+      }
+      return best;
+    };
+    let groups = bunchGroups(eligible, prevKey).map((g) => g.map((i) => (eligible[i] as Named).id));
+    // A column whose names changed under HOLD layouts ago keeps them while they are all still
+    // out and uncalled; the bunches it takes them from are bunches only if three are left.
+    const kept: number[][] = [];
+    for (const [k, age] of prevAge) {
+      if (age + 1 >= HOLD) continue;
+      const ids = k.split(",").map(Number);
+      if (!ids.every((id) => byId.has(id) && !byId.get(id)?.first)) continue;
+      groups = groups.map((g) => g.filter((id) => !ids.includes(id)));
+      kept.push(ids);
+    }
+    groups = groups.filter((g) => g.length >= 3);
+    const loose = (g: readonly number[]) => g.filter((id) => !byId.get(id)?.first);
+    const sorted = [...groups.map(loose), ...kept]
+      .map((g) => [...g].sort((a, b) => a - b))
+      .filter((g) => g.length >= 2)
+      .sort((a, b) => b.length - a.length || Math.min(...a) - Math.min(...b));
+    groups = [...groups, ...kept];
+    // Every figure in a bunch, the called included, makes its outline.
+    const outlineOf = (ids: readonly number[]): Box => {
+      const bs = ids.map((id) => {
+        const n = byId.get(id) as Named;
+        return figureOf(n.x, n.y);
+      });
+      return [
+        Math.min(...bs.map((b) => b[0])),
+        Math.min(...bs.map((b) => b[1])),
+        Math.max(...bs.map((b) => b[2])),
+        Math.max(...bs.map((b) => b[3])),
+      ];
+    };
+    const whole = new Map<string, number[]>();
+    for (const g of groups) {
+      const key = g
+        .filter((id) => !byId.get(id)?.first)
+        .sort((a, b) => a - b)
+        .join(",");
+      if (key) whole.set(key, g);
+    }
+    for (const ids of sorted) for (const id of ids) bunched.add(id);
+    /**
+     * Keeps `sub`, names of last tick's column `old`, on the lines they had in it, following the
+     * column, when every one of them still holds and none has lain over a figure for OVER
+     * layouts. False, laying nothing, when they don't.
+     */
+    const hold = (sub: readonly Named[], old: string, mid: readonly [number, number]): boolean => {
+      const spots = sub.map((n) => follow(held.get(n.id) as Plate, n, now, held));
+      const overs = sub.map((n, k) => {
+        const s = spots[k] as Spot;
+        return onHead(n, s) ? (held.get(n.id)?.over ?? 0) + 1 : 0;
+      });
+      if (!sub.every((n, k) => holds(n, spots[k] as Spot)) || overs.some((o) => o >= OVER))
+        return false;
+      const ids = sub.map((n) => n.id).sort((a, b) => a - b);
+      const age = ids.join(",") === old ? (prevAge.get(old) ?? 0) + 1 : 0;
+      const side = (spots[0] as Spot).col?.side ?? 1;
+      // The leader goes on the middle line of those left, counted down the column.
+      const down = sub
+        .map((_, k) => k)
+        .sort(
+          (a, b) =>
+            (spots[a] as Spot).dy +
+            (sub[a] as Named).y -
+            ((spots[b] as Spot).dy + (sub[b] as Named).y),
+        );
+      const lead = down[lineOfLeader(sub.length, side)];
+      sub.forEach((n, k) => {
+        const s = spots[k] as Spot;
+        const leader = k === lead ? bunchLeader(n, s, side, mid) : null;
+        const p = held.get(n.id) as Plate;
+        const col = { ...(s.col as Column), members: ids, age };
+        if (p.gliding) glide(n, drawnAt(p, 1), { ...s, leader, col }, p.since + 1);
+        else rest(n, { ...s, leader, col }, p.since + 1, overs[k]);
+      });
+      return true;
+    };
+    // Laid twice: first, before any other held plate, the columns that stay where they were, so
+    // a plate whose owner walks into a column's place moves rather than the column; then, once
+    // the called and those needing help have theirs, the columns that have to move or are new.
+    const laid = new Set<string>();
+    layBunches = (holding) => {
+      for (const ids of sorted) {
+        const key = ids.join(",");
+        if (laid.has(key)) continue;
+        const members = ids
+          .map((id) => byId.get(id) as Named)
+          .sort((a, b) => a.y - b.y || a.x - b.x || a.id - b.id);
+        const outline = outlineOf(whole.get(key) ?? ids);
+        const mid: [number, number] = [
+          (outline[0] + outline[2]) / 2,
+          (outline[1] + outline[3]) / 2,
+        ];
+        const same = members.every((n) => prevKey.get(n.id) === key);
+        // Held: each plate follows the column, and the column stays while its plates hold.
+        if (same && hold(members, key, mid)) {
+          laid.add(key);
+          continue;
+        }
+        if (holding) continue;
+        // Where each member's plate is now stays its own while the rest are laid, as for any plate
+        // that has to move.
+        const wereAt = members.map((n): readonly [number, number] | null => {
+          const p = held.get(n.id);
+          if (!p || p.hidden || (p.anchored && !p.arrives)) return null;
+          return p.gliding
+            ? drawnAt(p, 1)
+            : ((g) => [g.dx, g.dy] as const)(follow(p, n, now, held));
+        });
+        members.forEach((n, k) => {
+          const w = wereAt[k];
+          if (w) leaving.push([n.id, stillAt(n, w[0], w[1])]);
+        });
+        /** Lays the members of `members` not in `kept` as anyone's, from where they are. */
+        const free = (kept: ReadonlySet<number>): void =>
+          members.forEach((n, k) => {
+            if (kept.has(n.id)) return;
+            bunched.delete(n.id);
+            const w = wereAt[k];
+            if (w) from.set(n.id, w);
+          });
+        // The column most of them were in, as it has followed them: its near edge and top line.
+        const counts = new Map<string, number>();
+        for (const n of members) {
+          const k = prevKey.get(n.id);
+          if (k) counts.set(k, (counts.get(k) ?? 0) + 1);
+        }
+        const old = [...counts].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))[0]?.[0];
+        const olds = members.filter((n) => old && prevKey.get(n.id) === old);
+        let was: { side: number; at: number; top: number } | null = null;
+        if (olds.length) {
+          const spots = olds.map((n) => follow(held.get(n.id) as Plate, n, now, held));
+          const c = (spots[0] as Spot).col as Column;
+          const xs = spots.map((s) => (s.col?.ax ?? 0) + (s.col?.cx ?? 0));
+          const tops = spots.map((s) => (s.col?.ay ?? 0) + (s.col?.cy ?? 0));
+          const at =
+            c.side === -1
+              ? Math.max(...spots.map((s, k) => (xs[k] as number) + s.w))
+              : Math.min(...xs);
+          was = { side: c.side, at, top: Math.min(...tops) };
+        }
+        // The column where it stood, with the names it has now; failing that, those of its names
+        // still in the bunch on the lines they had, three or more, the rest named as anyone's
+        // until it may change again; failing that, the first place clear.
+        let at =
+          was && olds.length * 2 > members.length
+            ? bunchSpot(members, outline, mid, was, true)
+            : null;
+        if (!at && old && olds.length >= 3 && hold(olds, old, mid)) {
+          free(new Set(olds.map((n) => n.id)));
+          continue;
+        }
+        at ??= bunchSpot(members, outline, mid, null, false);
+        if (!at) {
+          free(new Set());
+          continue;
+        }
+        const age = same ? (prevAge.get(key) ?? 0) + 1 : 0;
+        const ax = members.reduce((s, m) => s + m.x, 0) / members.length;
+        const ay = members.reduce((s, m) => s + m.y, 0) / members.length;
+        const lead = lineOfLeader(members.length, at.side);
+        members.forEach((n, k) => {
+          const x = at.xs[k] as number;
+          const y = at.top + k * ROW;
+          const s0: Spot = { id: n.id, dx: x - n.x, dy: y - n.y, w: n.w, leader: null };
+          const goal: Spot = {
+            ...s0,
+            leader: k === lead ? bunchLeader(n, s0, at.side, mid) : null,
+            column: true,
+            col: { ax, ay, cx: x - ax, cy: y - ay, side: at.side, members: ids, bunch: true, age },
+          };
+          const p = held.get(n.id);
+          if (!p || p.hidden) {
+            rest(n, goal, HOLD);
+            return;
+          }
+          const was: readonly [number, number] =
+            p.anchored && p.draw
+              ? deck
+                ? [deck.x + p.draw[2] - n.x, deck.y + p.draw[3] - n.y]
+                : [goal.dx, goal.dy]
+              : p.gliding
+                ? drawnAt(p, 1)
+                : ((g) => [g.dx, g.dy] as const)(follow(p, n, now, held));
+          // A name that keeps its line as the column is laid again hasn't moved.
+          const kept = !p.gliding && Math.hypot(goal.dx - was[0], goal.dy - was[1]) <= 1;
+          glide(n, was, goal, kept ? p.since + 1 : 0);
+        });
+      }
+    };
+  }
+
   // Last tick's spot first, while it is clear, on screen, keeps its leader within REACH and clear
   // of the plates kept before it, and isn't crossed by their leaders, so plates don't move as
   // figures shuffle (#847). Plates at rest go first, those that moved most recently first among
   // them, so in a clash the plate that has been still the longest is the one that moves, and none
   // moves twice within HOLD ticks unless both sides of a clash moved within it. Gliding plates
   // come last: one whose goal is taken turns for another spot from where it is.
+  layBunches(true);
   const order = [...named].sort((a, b) => a.id - b.id);
   const rank = (n: Named): number => {
     const p = held.get(n.id);
@@ -1259,7 +1639,7 @@ export function layPlates(
   const before = new Map<number, Spot>();
   for (const n of order) {
     const p = held.get(n.id);
-    if (p && !p.hidden && !done.has(n.id) && !(p.anchored && !p.arrives))
+    if (p && !p.hidden && !done.has(n.id) && !bunched.has(n.id) && !(p.anchored && !p.arrives))
       before.set(n.id, follow(p, n, now, held));
   }
   // A plate in a column or a far spot goes back beside its owner, once it may move again, when
@@ -1286,7 +1666,7 @@ export function layPlates(
   /** Where a plate that has to move starts from: where it is drawn now. */
   const from = new Map<number, readonly [number, number]>();
   for (const n of [...order].sort((a, b) => rank(a) - rank(b) || a.id - b.id)) {
-    if (done.has(n.id)) continue;
+    if (done.has(n.id) || bunched.has(n.id)) continue;
     const p = held.get(n.id);
     if (p && !p.hidden && p.anchored && !p.arrives && p.draw && p.w === n.w) {
       // In the deck's column or gliding to it last tick, and no longer named there: it glides
@@ -1309,8 +1689,13 @@ export function layPlates(
     // spot as followed.
     const drawnEnd = drawnAt(p, 1);
     const move = () => from.set(n.id, p.gliding ? drawnEnd : [goal.dx, goal.dy]);
-    // A column's plate whose owner steps off the deck goes with its owner, not the column.
-    if ((goal.leader && length(goal.leader) > REACH + STRETCH) || (goal.col && relocates(n))) {
+    // A column's plate whose owner steps off the deck goes with its owner, not the column, and
+    // one whose owner has left a bunch goes back beside it.
+    if (
+      (goal.leader && length(goal.leader) > REACH + STRETCH) ||
+      (goal.col && relocates(n)) ||
+      goal.col?.bunch
+    ) {
       move();
       continue;
     }
@@ -1388,15 +1773,17 @@ export function layPlates(
 
   // Beside its own figure next, for everyone else: a plate there needs nothing to say whose it
   // is (#826). Called citizens go first, then those needing help, then those moving from a spot,
-  // then new ones.
-  const waiting = (n: Named): boolean => {
-    const p = held.get(n.id);
-    return !n.first && !!p?.hidden && p.since + 1 < (n.urgent ? URGENT_HOLD : HOLD);
-  };
+  // then new ones. The bunches' columns are laid after those needing help (#978), so a column
+  // doesn't take the one spot a tag that needs help had.
   const turn = (n: Named): number => (n.first ? 0 : n.urgent ? 1 : from.has(n.id) ? 2 : 3);
   const left: Named[] = [];
-  for (const n of [...order].sort((a, b) => turn(a) - turn(b) || a.id - b.id)) {
-    if (done.has(n.id) || waiting(n)) continue;
+  const tried = new Set<number>();
+  const queue = (): Named[] =>
+    [...order]
+      .filter((n) => !done.has(n.id) && !tried.has(n.id) && !waiting(n) && !bunched.has(n.id))
+      .sort((a, b) => turn(a) - turn(b) || a.id - b.id);
+  const beside = (n: Named): void => {
+    tried.add(n.id);
     const s = pick(n, spots(n.w), (dx, dy) => leaderOf(dx, dy, n.w));
     // A plate moving off a spot would rather take a spot further out, with a leader, than glide
     // under another plate's name to get beside its figure.
@@ -1404,19 +1791,23 @@ export function layPlates(
       const f = pick(n, farSpots(n.w), (dx, dy) => leaderOf(dx, dy, n.w));
       if (f && f.cost + FAR_PX < s.cost) {
         set(n, f, { far: true });
-        continue;
+        return;
       }
     }
     if (s) {
       set(n, s, {});
-      continue;
+      return;
     }
     // One needing help takes a spot of the wider set now, before the rest are laid beside
     // their figures, rather than what is left of it once they have been.
     const f = n.urgent ? pick(n, farSpots(n.w), (dx, dy) => leaderOf(dx, dy, n.w)) : null;
     if (f) set(n, f, { far: true });
     else left.push(n);
-  }
+  };
+  for (const n of queue()) if (turn(n) <= 1) beside(n);
+  layBunches(false);
+  // A bunch whose column found no place has its names laid here, among the rest.
+  for (const n of queue()) beside(n);
 
   // Whoever found no room beside their figure goes in a column beside their bunch, each plate
   // with a leader of its own to its own figure, ordered top to bottom as the figures stand, so a

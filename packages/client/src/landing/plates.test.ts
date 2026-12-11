@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   type Box,
+  BUNCH,
+  BUNCH_BREAK,
+  bunchGroups,
   type Deck,
   figureOf,
   HOLD,
@@ -13,6 +16,7 @@ import {
   PLATE_H,
   type Plate,
   placeAt,
+  REACH,
   URGENT_HOLD,
 } from "./plates.ts";
 
@@ -277,7 +281,12 @@ describe("the deck's column (art.md, section 11)", () => {
 
 describe("a tag that needs help (#938)", () => {
   it("is laid next after the called, so in a crowd it is not the one left out", () => {
-    for (const seed of [1, 2, 3]) {
+    // Bunches are named in columns (#978), so most crowds leave no one out; those are passed
+    // over. Of 24 crowds, 11 leave someone out, 23 citizens in all who would find room alone.
+    let crowded = 0;
+    let rooms = 0;
+    let stills = 0;
+    for (let seed = 1; seed <= 24; seed++) {
       const r = rand(seed);
       const named: Named[] = Array.from({ length: 40 }, (_, id) => ({
         id,
@@ -296,17 +305,18 @@ describe("a tag that needs help (#938)", () => {
         );
       };
       const out = hidden(null);
-      expect(out.size, `seed ${seed}`).toBeGreaterThan(0);
+      if (out.size === 0) continue;
+      crowded++;
       // Of those left out that would find room with no one else named, marking one alone gets it
-      // a spot nearly every time: 29 of 32 over these seeds, against none without the mark.
+      // a spot nearly every time over these seeds, against none without the mark: 19 of 23.
       const room = [...out].filter(
         (id) => !layPlates([named[id] as Named], heads, new Map())[0]?.hidden,
       );
-      const still = room.filter((id) => hidden(id).has(id));
-      expect(still.length * 5, `seed ${seed}: ${still} of ${room}`).toBeLessThanOrEqual(
-        room.length,
-      );
+      rooms += room.length;
+      stills += room.filter((id) => hidden(id).has(id)).length;
     }
+    expect(crowded).toBeGreaterThanOrEqual(8);
+    expect(stills * 5, `${stills} of ${rooms}`).toBeLessThanOrEqual(rooms);
   });
 
   it("is tried again URGENT_HOLD layouts after it was dropped, where another waits HOLD layouts", () => {
@@ -375,5 +385,98 @@ describe("the frame plates are laid in (#977)", () => {
     const heads = [figureOf(n.x, n.y), wall];
     const [p] = layPlates([n], heads, new Map(), null, [wall], [1920, 950]);
     if (!p?.hidden) expect(boxOf(p as Plate, n)[3]).toBeLessThanOrEqual(950);
+  });
+});
+
+describe("a bunch at a den (#978, art.md section 11)", () => {
+  // Three standing within a few px of each other at a den's mouth, with the den's lettering
+  // under them and a brute behind on their left, as at the sighting on the first landing.
+  const named: Named[] = [
+    { id: 0, x: 960, y: 520, w: 150 },
+    { id: 1, x: 966, y: 524, w: 110 },
+    { id: 2, x: 955, y: 528, w: 120 },
+  ];
+  const den: Box = [925, 532, 1005, 554];
+  const brute: Box = [880, 410, 950, 470];
+  const heads = [...named.map((n) => figureOf(n.x, n.y)), den, brute];
+  const box = (p: Plate, n: Named): Box => [
+    n.x + p.dx,
+    n.y + p.dy,
+    n.x + p.dx + p.w,
+    n.y + p.dy + PLATE_H,
+  ];
+
+  it("names them in one column 12 px from their outline, with one leader to their middle", () => {
+    const plates = layPlates(named, heads, new Map(), null, [den]);
+    expect(plates.filter((p) => !p.hidden)).toHaveLength(3);
+    const leaders = plates.filter((p) => p.leader);
+    expect(leaders).toHaveLength(1);
+    const [ax, ay, bx, by] = (leaders[0] as Plate).leader as readonly number[];
+    expect(
+      Math.hypot((bx as number) - (ax as number), (by as number) - (ay as number)),
+    ).toBeLessThan(REACH);
+    const boxes = plates.map((p) => box(p, named[p.id] as Named));
+    // Flush on the edge toward them, right of their outline by 12 px, in the order they stand.
+    const right = Math.max(...named.map((n) => figureOf(n.x, n.y)[2]));
+    for (const b of boxes) expect(b[0]).toBeCloseTo(right + 12, 6);
+    const order = [...plates].sort(
+      (a, b) => a.dy + (named[a.id] as Named).y - (b.dy + (named[b.id] as Named).y),
+    );
+    expect(order.map((p) => p.id)).toEqual([0, 1, 2]);
+    for (const b of boxes) for (const h of heads) expect(overlaps(b, h)).toBe(false);
+  });
+
+  const at = (ns: Named[]) => [...ns.map((n) => figureOf(n.x, n.y)), den, brute];
+  const inColumn = (ns: Named[], held: Map<number, Plate>): [boolean, Map<number, Plate>] => {
+    const plates = layPlates(ns, at(ns), held, null, [den]);
+    return [
+      !!plates.find((p) => p.id === 2)?.goal.col?.bunch,
+      new Map(plates.map((p) => [p.id, p])),
+    ];
+  };
+
+  it("keeps one who steps off in the column until it is BUNCH_BREAK away", () => {
+    let held = new Map(layPlates(named, heads, new Map(), null, [den]).map((p) => [p.id, p]));
+    // Past BUNCH, short of BUNCH_BREAK: still in the bunch, however long it stands there.
+    const stepped = named.map((n) => (n.id === 2 ? { ...n, x: n.x - 75 } : n));
+    expect(bunchGroups(stepped).length).toBe(2);
+    for (let t = 0; t < 2 * HOLD; t++) {
+      const [kept, next] = inColumn(stepped, held);
+      expect(kept, `layout ${t}`).toBe(true);
+      held = next;
+    }
+    // Past BUNCH_BREAK, once the column has held a second, it goes back beside its figure.
+    const gone = named.map((n) => (n.id === 2 ? { ...n, x: n.x - 120 } : n));
+    expect(inColumn(gone, held)[0]).toBe(false);
+  });
+
+  it("changes who is in the column at most once a second", () => {
+    let held = new Map(layPlates(named, heads, new Map(), null, [den]).map((p) => [p.id, p]));
+    // Walked well off straight after the column formed: it stays in it until the column has
+    // held its names for HOLD layouts, then leaves.
+    const gone = named.map((n) => (n.id === 2 ? { ...n, x: n.x - 120 } : n));
+    const kept: boolean[] = [];
+    for (let t = 0; t < 2 * HOLD; t++) {
+      const [k, next] = inColumn(gone, held);
+      kept.push(k);
+      held = next;
+    }
+    expect(kept.indexOf(false)).toBe(HOLD - 1);
+    expect(kept.slice(HOLD - 1).every((k) => !k)).toBe(true);
+  });
+
+  it("forms at BUNCH px, and a pair already in one stays linked out to BUNCH_BREAK", () => {
+    const pair = (d: number): Named[] => [
+      { id: 0, x: 500, y: 500, w: 100 },
+      { id: 1, x: 500 + d, y: 500, w: 100 },
+    ];
+    expect(bunchGroups(pair(BUNCH))).toHaveLength(1);
+    expect(bunchGroups(pair(BUNCH + 1))).toHaveLength(2);
+    const prev = new Map([
+      [0, "0,1"],
+      [1, "0,1"],
+    ]);
+    expect(bunchGroups(pair(BUNCH_BREAK), prev)).toHaveLength(1);
+    expect(bunchGroups(pair(BUNCH_BREAK + 1), prev)).toHaveLength(2);
   });
 });

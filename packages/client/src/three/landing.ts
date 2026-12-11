@@ -28,7 +28,7 @@ import { coveredMaterial, Figures, feetZ, figureCacheStats } from "./citizen.ts"
 import { type City3, cityOf } from "./city.ts";
 import { SMOKE_LIGHT } from "./city-sky.ts";
 import { countryOf, placesOf } from "./country.ts";
-import type { Frame3, Renderer3, Stand3, Transit3 } from "./frame.ts";
+import { coverMask, type Frame3, type Renderer3, type Stand3, type Transit3 } from "./frame.ts";
 import { type Field, fieldOf, groundMesh, groundZ, WATER_LEVEL, waterMesh } from "./ground.ts";
 import { hordeMonsters } from "./horde.ts";
 import { at3, col, HAZE, LOOK, merge, NIGHT, painted, sunDirection, tint } from "./look.ts";
@@ -602,6 +602,46 @@ export class Landing3D implements Renderer3 {
     HAZE.hazeNear.value = Math.max(outer + 3, across * 0.35);
     HAZE.hazeFar.value = HAZE.hazeNear.value + across * 0.45;
     HAZE.hazeMost.value = 0.45;
+  }
+
+  /** The citizens' pass for `covers`, drawn only when asked for, and what it draws them in. */
+  private coverTarget: THREE.WebGLRenderTarget | null = null;
+  private readonly coverFill = new THREE.MeshBasicMaterial({ color: 0xffffff });
+
+  covers(boxes: readonly (readonly [number, number, number, number])[]): Uint8Array[] {
+    if (!boxes.length) return [];
+    const renderer = this.renderer;
+    const bw = this.canvas.width;
+    const bh = this.canvas.height;
+    this.coverTarget ??= new THREE.WebGLRenderTarget(bw, bh);
+    const target = this.coverTarget;
+    if (target.width !== bw || target.height !== bh) target.setSize(bw, bh);
+    // The citizens alone, flat white on black, from the camera of the last frame: the covered
+    // pass draws them over whatever stands in front, so this is where they show.
+    const clear = renderer.getClearColor(new THREE.Color());
+    const alpha = renderer.getClearAlpha();
+    const scene = this.scene;
+    const was = scene.overrideMaterial;
+    scene.overrideMaterial = this.coverFill;
+    renderer.setRenderTarget(target);
+    renderer.setClearColor(0x000000, 1);
+    renderer.clear();
+    renderer.render(scene, this.citizenCamera);
+    renderer.setRenderTarget(null);
+    scene.overrideMaterial = was;
+    renderer.setClearColor(clear, alpha);
+    const kx = bw / this.w;
+    const ky = bh / this.h;
+    return boxes.map((box) => {
+      const bx = Math.max(0, Math.floor(box[0] * kx));
+      const by = Math.max(0, Math.floor(box[1] * ky));
+      const rw = Math.min(bw, Math.ceil(box[2] * kx)) - bx;
+      const rh = Math.min(bh, Math.ceil(box[3] * ky)) - by;
+      const px = new Uint8Array(Math.max(0, rw) * Math.max(0, rh) * 4);
+      // Read from the bottom of the buffer up.
+      if (rw > 0 && rh > 0) renderer.readRenderTargetPixels(target, bx, bh - by - rh, rw, rh, px);
+      return coverMask(box, px, Math.max(0, rw), Math.max(0, rh), bx, by, kx, ky);
+    });
   }
 
   draw(frame: Frame3): ReadonlyMap<number, readonly [number, number, number]> {

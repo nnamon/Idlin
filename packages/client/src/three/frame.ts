@@ -172,6 +172,42 @@ export interface Renderer3 {
   draw(frame: Frame3): ReadonlyMap<number, readonly [number, number, number]>;
   /** What building figures has cost, for the bench. */
   stats?(): Record<string, number>;
+  /**
+   * Where the last frame drew a citizen inside each of `boxes` (layout pixels, whole), for the
+   * den lettering, which leaves those pixels out so a figure standing on it shows whole (#978):
+   * per box, one byte per layout pixel, row by row from the top, 1 where a citizen is drawn.
+   */
+  covers?(boxes: readonly (readonly [number, number, number, number])[]): Uint8Array[];
+}
+
+/**
+ * A box's mask for `Renderer3.covers` from pixels read back from the citizens' pass, `kx` by `ky`
+ * buffer pixels to a layout pixel: `px` holds RGBA rows `rw` wide, `rh` of them from the bottom
+ * up, whose top left is buffer pixel (`bx`, `by`) counted from the top. A layout pixel is covered
+ * when the middle of any buffer pixel in it has red over half.
+ */
+export function coverMask(
+  box: readonly [number, number, number, number],
+  px: Uint8Array,
+  rw: number,
+  rh: number,
+  bx: number,
+  by: number,
+  kx: number,
+  ky: number,
+): Uint8Array {
+  const w = Math.max(0, box[2] - box[0]);
+  const h = Math.max(0, box[3] - box[1]);
+  const out = new Uint8Array(w * h);
+  for (let j = 0; j < rh; j++)
+    for (let i = 0; i < rw; i++) {
+      if ((px[(j * rw + i) * 4] as number) <= 127) continue;
+      // Row j counts up from the bottom of the rows read.
+      const lx = Math.floor((bx + i + 0.5) / kx) - box[0];
+      const ly = Math.floor((by + rh - 1 - j + 0.5) / ky) - box[1];
+      if (lx >= 0 && lx < w && ly >= 0 && ly < h) out[ly * w + lx] = 1;
+    }
+  return out;
 }
 
 /**

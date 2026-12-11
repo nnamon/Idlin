@@ -113,6 +113,7 @@ import {
   type Stand3,
   type Transit3,
 } from "../three/frame.ts";
+import { cityMarks } from "../three/marks.ts";
 import { Spread } from "../three/spread.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import {
@@ -128,7 +129,6 @@ import {
 import { blowBoxes, CITIZEN_CHEST, chestOf, killingBlows } from "./blows3d.ts";
 import { type Aim, between, type Cam, type Keep, step, viewOf } from "./camera.ts";
 import {
-  BELLY_Z,
   type CityPart,
   type Placed as CityPlaced,
   cityDust,
@@ -140,8 +140,6 @@ import {
   DECK_Z,
   deckAt,
   dustStage,
-  PAD as FOOT_PAD,
-  HOUSES_TOP,
   hullShadow,
   type Leg,
   legOps,
@@ -369,6 +367,8 @@ interface DeckPlace {
 }
 /** The most lines the deck's column drops below the far rail to keep clear. */
 const DECK_DROPS = 8;
+/** The most lines it drops past that to keep off a citizen or a monster under it. */
+const DECK_NUDGE = 2;
 /** Ticks the deck's column stays down once it comes down mid-landing, at least. */
 const DECK_DOWN = 5 * TICKS_PER_SECOND;
 /** Ticks a citizen is called for: an ink plate and a ring at its feet. */
@@ -761,6 +761,11 @@ export class LiveLanding {
   lettering: boolean;
   /** The 3D renderer (#946), which draws the landing in the default view; null under `?2d`. */
   three: Renderer3 | null = null;
+  /**
+   * Each citizen's place as the 3D scene last stood it, less its 2D place (#978): the names are
+   * laid round the figures where they are drawn. Empty in 2D and in transit.
+   */
+  private stoodBy: ReadonlyMap<number, readonly [number, number, number]> = new Map();
   /** The frame as last sized (`resize`), and the pixel ratio the canvas is drawn at. */
   private size: FrameSize = { w: W, h: H, ratio: 1, bufferW: W, bufferH: H };
   private ratio = 1;
@@ -3303,10 +3308,31 @@ export class LiveLanding {
       const p = at.get(a.id);
       return !!p && p[2] >= DECK_Z - 0.01 && this.inHull(p[0], p[1]);
     };
+    // Where each citizen is drawn: in 3D where the scene last stood it (`stoodBy`), so a bunch
+    // is found and a tag laid clear of the figures as the viewer sees them.
+    const by = (a: Actor, p: readonly [number, number, number]): [number, number, number] => {
+      const o = this.stoodBy.get(a.id);
+      return o ? [p[0] + o[0], p[1] + o[1], p[2] + o[2]] : [p[0], p[1], p[2]];
+    };
+    const seen = new Map<number, [number, number, number]>();
+    for (const a of citizens) {
+      const p = at.get(a.id);
+      if (p) seen.set(a.id, by(a, p));
+    }
     // A called tag in the deck's column carries no counts (#938): aboard, its haul is banked as
     // it comes, and with them the column is too wide to stand beside the city.
-    const placed = this.deckPlace(world);
-    this.bare = new Set(placed ? citizens.filter(onDeck).map((a) => a.id) : []);
+    // From the siege, and in transit, the uncalled on the deck are one bunch, named in the column
+    // (`aboardBunch`). A called citizen keeps its called tag and ring at its own figure, as in any
+    // bunch (art.md, section 11).
+    const bunch = this.bunchAboard(world);
+    const loose = citizens.filter(onDeck);
+    const crew = bunch ? aboardBunch(loose, this.calls) : null;
+    const spot = this.deckPlace(world);
+    const placed = spot && (!bunch || crew) ? spot : null;
+    // Those the column names, who take no turn with the rest while it is up.
+    const inDeck = crew ?? loose;
+    const looseIds = new Set(inDeck.map((a) => a.id));
+    this.bare = new Set(placed ? looseIds : []);
     const widths = new Map(citizens.map((a) => [a.id, this.partsOf(a, true).w]));
     // Full ink past ALL_INK out: on the tick a reason starts, held INK_HOLD after it has gone. An
     // away citizen's tag is at 60% at any crowd unless it is called.
@@ -3317,7 +3343,7 @@ export class LiveLanding {
         .map((d) => toScreen(v, d.x - leftOf(world) + 0.5, d.y - topOf(world) + 0.5));
       this.loud = new Set();
       for (const a of citizens) {
-        const p = at.get(a.id);
+        const p = seen.get(a.id);
         const why = this.inkReason(a, p ? toScreen(v, p[0], p[1], p[2]) : undefined, markers);
         if (why) {
           this.inkUntil.set(a.id, tick + INK_HOLD);
@@ -3339,7 +3365,7 @@ export class LiveLanding {
     const shore = citizens
       .filter((a) => !onDeck(a))
       .map((a) => {
-        const p = at.get(a.id) as [number, number, number];
+        const p = seen.get(a.id) as [number, number, number];
         const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
         return { key: `c${a.id}`, box: this.figureBox(sx, sy) };
       });
@@ -3349,14 +3375,25 @@ export class LiveLanding {
     // On a landing until the siege, those aboard are named in one column beside the city
     // (art.md, section 11), when it fits in the frame; the rest of them aren't named.
     const keep = [...this.cornerBoxes, ...this.denLabels(v).map((l) => l.box)];
-    const column = placed ? this.deckChoice(citizens.filter(onDeck), tick) : [];
+    const column = placed ? (crew ?? this.deckChoice(loose, tick)) : [];
     // Outside the feet on the side away from the ramp; with those feet at the frame's edge,
     // against the rule on that side; failing both, outside the feet on the ramp's side. Against
     // the rule it stands as far in as the widest tag of those aboard, who are the ones it names:
     // a called tag ashore, with its counts, would push it far enough in to meet a den's lettering.
-    const widest = Math.max(0, ...citizens.filter(onDeck).map((a) => widths.get(a.id) as number));
+    const widest = Math.max(0, ...inDeck.map((a) => widths.get(a.id) as number));
     const other = placed ? this.deckPlace(world, placed.side > 0 ? -1 : 1) : null;
-    const places = placed ? [placed, { ...placed, edge: widest }, ...(other ? [other] : [])] : [];
+    // The frame's edge only when the feet are too near it for the column to stand outside them,
+    // so the column never stands across the yard from the city with leaders running to it.
+    const nearEdge =
+      !!placed &&
+      [this.viewAt(0), this.viewAt(1)].some((view) => {
+        const [ax] = this.deckAnchor(placed, view);
+        const left = placed.side > 0 ? ax : ax - widest;
+        return left < RULE || left + widest > W - RULE;
+      });
+    const places = placed
+      ? [placed, ...(nearEdge ? [{ ...placed, edge: widest }] : []), ...(other ? [other] : [])]
+      : [];
     // The city's hull and legs, which no name rests on while the column is up.
     const city = [this.hullBox(v), ...this.legBoxes(v)];
     // Once down, it stays down for DECK_DOWN, so it doesn't go off and on from tick to tick.
@@ -3397,7 +3434,7 @@ export class LiveLanding {
     }
     const inColumn = new Set(fit ? column.map((a) => a.id) : []);
     this.deck = deck && where ? { ...where, ids: inColumn } : null;
-    const candidates = fit ? citizens.filter((a) => !onDeck(a)) : citizens;
+    const candidates = fit ? citizens.filter((a) => !looseIds.has(a.id)) : citizens;
     // Past ALL_NAMED out, MOST_PLATES by priority (art.md, section 11, #938): called or in the
     // log; down, being aided, at risk of missing lift-off or on the lift-off line; on a winch
     // line, carrying a rare or a unique, or fighting a brute or an elite; then whoever has gone
@@ -3422,26 +3459,14 @@ export class LiveLanding {
           }
           return 3;
         };
-        const sorted = [...candidates].sort(
-          (p, q) =>
-            rank(p) - rank(q) ||
-            (this.mem.get(p.id)?.namedAt ?? 0) - (this.mem.get(q.id)?.namedAt ?? 0) ||
-            p.id - q.id,
+        const picked = nameTurn(
+          candidates,
+          rank,
+          (a) => this.mem.get(a.id)?.namedAt ?? 0,
+          aboard,
+          this.calls,
+          !!this.transit,
         );
-        // The deck is too small for every name (art.md, section 11): with no column, at most
-        // MOST_ABOARD of those aboard take a plate at once, in turn with the rest.
-        let onDeck = 0;
-        const picked: number[] = [];
-        for (const a of sorted) {
-          if (picked.length >= MOST_PLATES) break;
-          // In transit everyone is aboard and stands at the figure's size, so the deck takes
-          // MOST_PLATES as the ground does.
-          if (aboard(a) && !this.calls.has(a.id) && !this.transit) {
-            if (onDeck >= MOST_ABOARD) continue;
-            onDeck++;
-          }
-          picked.push(a.id);
-        }
         this.named = new Set(picked);
         this.namedSince = tick;
       }
@@ -3451,24 +3476,27 @@ export class LiveLanding {
     if (fit) chosen = [...chosen, ...column];
     // Plates keep off every figure, and off the corner plates as last drawn.
     const heads = citizens.map((a) => {
-      const p = at.get(a.id) as [number, number, number];
+      const p = seen.get(a.id) as [number, number, number];
       const [sx, sy] = toScreen(v, p[0], p[1], p[2]);
       return this.figureBox(sx, sy);
     });
     // With the column up, no name lies over the hull or the legs (art.md, section 11). No plate
-    // stays over these, even one held there.
-    const walls = fit ? [...keep, ...city] : keep;
+    // stays over these, even one held there. A called citizen on the deck, out of the column,
+    // is named at its own figure, over the hull, so then the hull is open to plates as it is
+    // with the column down.
+    const apart = loose.some((a) => !looseIds.has(a.id));
+    const walls = fit && !apart ? [...keep, ...city] : keep;
     heads.push(...walls);
     // And off every blow on the ground: the striker's figure and its target's body (#900).
     heads.push(...this.blowBoxes);
     const lift = this.nameLift;
     const named = chosen.map((a): Named => {
-      const p = at.get(a.id) as [number, number, number];
+      const p = seen.get(a.id) as [number, number, number];
       const [sx, sy0] = toScreen(v, p[0], p[1], p[2]);
       const sy = sy0 - lift;
       // Where its feet are drawn at the end of the tick: the plate follows them there, so it is
       // laid clear of the others over the whole tick, not only at its start (#874).
-      const e = this.placeOf(a, 1);
+      const e = by(a, this.placeOf(a, 1));
       const [ex, ey0] = toScreen(v, e[0], e[1], e[2]);
       const ey = ey0 - lift;
       const m = this.mem.get(a.id);
@@ -3578,19 +3606,19 @@ export class LiveLanding {
     const cycle = world.cycle;
     const stand = this.stand;
     if (!cycle || !stand) return null;
-    // In transit, while the frame is open for a raid (art.md, section 12).
-    if (this.transit) {
-      if (this.raidOpen(world.tick) < 0.5) return null;
-    } else if (!landed(cycle, world.tick) || world.tick >= siegeAt(cycle)) return null;
+    // On a landing from legs-plant to lift-off, and in transit (#978): from the siege, and in
+    // transit outside a raid, those aboard are one bunch (`bunchAboard`).
+    if (!this.transit && !landed(cycle, world.tick)) return null;
     const s: 1 | -1 = side ?? (stand.landing.rampSide === "west" ? 1 : -1);
     const { x: hx, y: hy } = stand.landing.city;
-    const [CW, CH] = CITIES[stand.size].hull;
+    // The 3D city's points, through the one function that knows its plan (three/marks.ts).
+    const marks = cityMarks(stand.size);
     const v = this.viewAt(0);
     // The foot pad furthest out on that side, as the camera has it now.
     let foot: [number, number, number] | null = null;
     let best = Number.NEGATIVE_INFINITY;
-    for (const l of legsOf(stand.size)) {
-      const q: [number, number, number] = [hx + l.foot[0] + s * FOOT_PAD, hy + l.foot[1], 0];
+    for (const p of marks.feet) {
+      const q: [number, number, number] = [hx + p.x + s * p.r, hy + p.y, 0];
       const [sx] = toScreen(v, q[0], q[1], q[2]);
       if (s * sx > best) {
         best = s * sx;
@@ -3598,12 +3626,29 @@ export class LiveLanding {
       }
     }
     if (!foot) return null;
+    const on = (p: readonly [number, number, number]): [number, number, number] => [
+      hx + p[0],
+      hy + p[1],
+      p[2],
+    ];
     return {
       foot,
-      rail: [hx, hy, DECK_Z],
-      rim: [s > 0 ? hx + CW : hx, hy + CH / 2, DECK_Z],
+      rail: on(marks.rail),
+      rim: on(s > 0 ? marks.rim.east : marks.rim.west),
       side: s,
     };
+  }
+
+  /**
+   * Whether those standing on the deck are named as one bunch in the deck's column (#978, the
+   * brief on #978 and art.md section 11, "A bunch is named in a column"): from the siege to
+   * lift-off, and in transit outside a raid. Everyone aboard is named then, not four at a time.
+   */
+  private bunchAboard(world: World): boolean {
+    const cycle = world.cycle;
+    if (!cycle) return false;
+    if (this.transit) return this.raidOpen(world.tick) < 0.5;
+    return world.tick >= siegeAt(cycle);
   }
 
   /** The deck column's anchor on screen, with the camera at `v`: its near top corner. */
@@ -3644,8 +3689,14 @@ export class LiveLanding {
     const wide = Math.max(0, ...widths);
     const tall = Math.max(1, widths.length) * ROW;
     const walls = [...keep, ...city];
-    const at = (w: DeckPlace, spare: number, figures: readonly Box[], pad = 4): Deck | null => {
-      const clear = figures.length ? [...walls, ...figures] : walls;
+    const at = (
+      w: DeckPlace,
+      spare: number,
+      figures: readonly Box[],
+      pad = 4,
+      against: readonly Box[] = walls,
+    ): Deck | null => {
+      const clear = figures.length ? [...against, ...figures] : against;
       const rule = RULE + spare;
       const [x, y] = this.deckAnchor(w, this.viewAt(0));
       const [ex, ey] = this.deckAnchor(w, this.viewAt(1));
@@ -3672,15 +3723,38 @@ export class LiveLanding {
     const settled = this.columnSettled();
     const same = (p: DeckPlace): boolean =>
       !!was && p.side === was.side && (p.edge === undefined) === (was.edge === undefined);
-    const drops = Array.from({ length: DECK_DROPS + 1 }, (_, k) => k);
+    // Its top is level with the far rail, or as many lines lower as it takes to clear a den's
+    // lettering and the slips (`keep`): what else is in the way sends it to the next place
+    // before it goes further down.
+    const dropped = (p: DeckPlace): DeckPlace | null => {
+      for (let shift = 0; shift <= DECK_DROPS; shift++)
+        if (at({ ...p, shift }, 0, [], 4, keep)) return { ...p, shift };
+      return null;
+    };
     // It keeps its place while that stays clear, but goes back outside the feet, the first of
     // `places`, once that has a line's room to spare, so it doesn't flit between the two.
     const tries: [DeckPlace, number][] = [];
-    const first = places[0];
-    if (first && !same(first)) for (const shift of drops) tries.push([{ ...first, shift }, ROW]);
-    for (const p of [...places.filter(same), ...places.filter((q) => !same(q))])
-      for (const shift of same(p) ? [was?.shift ?? 0, ...drops] : drops)
-        tries.push([{ ...p, shift }, 0]);
+    const first = places[0] && dropped(places[0]);
+    if (first && !same(first)) tries.push([first, ROW]);
+    const order = [...places.filter(same), ...places.filter((q) => !same(q))];
+    const level = order.map(dropped);
+    for (const q of level) if (q) tries.push([q, 0]);
+    // Only once no place at that height is clear does it drop further, and by at most
+    // DECK_NUDGE lines, to keep off a citizen or a monster standing under it.
+    for (let k = 1; k <= DECK_NUDGE; k++)
+      for (const q of level) if (q) tries.push([{ ...q, shift: (q.shift ?? 0) + k }, 0]);
+    // Where the city fills the frame, as in transit, no place level with the rail has room for
+    // it under the frame's bottom or clear of the legs. Then, before it comes down, it stands as
+    // few lines above the rail as clears them, against the frame's edge where the feet are near it.
+    if (!tries.some(([p]) => at(p, 0, [])))
+      for (const p of order)
+        for (let shift = -1; shift >= -Math.ceil(H / ROW); shift--) {
+          const q = { ...p, shift };
+          if (at(q, 0, [])) {
+            tries.push([q, 0]);
+            break;
+          }
+        }
     // Clear of the citizens ashore if it can be, for a place it doesn't already stand in; past
     // that, clear of the walls alone. A new place is taken with a line's room to spare under it
     // where there is one, so a name joining doesn't move the column again straight away.
@@ -3782,7 +3856,8 @@ export class LiveLanding {
   private hullBox(v: View): Box {
     const stand = this.stand as Stand;
     const { x: hx, y: hy } = stand.landing.city;
-    const [CW, CH] = CITIES[stand.size].hull;
+    const marks = cityMarks(stand.size);
+    const [CW, CH] = marks.hull;
     const xs: number[] = [];
     const ys: number[] = [];
     for (const [x, y] of [
@@ -3791,7 +3866,7 @@ export class LiveLanding {
       [hx, hy + CH],
       [hx + CW, hy + CH],
     ] as const)
-      for (const z of [BELLY_Z, DECK_Z, HOUSES_TOP]) {
+      for (const z of [marks.belly, marks.deck, marks.roofs]) {
         const [sx, sy] = toScreen(v, x, y, z);
         xs.push(sx);
         ys.push(sy);
@@ -3808,7 +3883,9 @@ export class LiveLanding {
     const { x: hx, y: hy } = stand.landing.city;
     const [ox, oy] = toScreen(v, hx, hy, 0);
     const out: Box[] = [];
-    for (const l of legsOf(stand.size)) {
+    const marks = cityMarks(stand.size);
+    for (const [i, l] of marks.legs.entries()) {
+      const pad = marks.feet[i]?.r ?? 0;
       // Half the thigh's width on screen, measured along the ground.
       const [wx, wy] = toScreen(v, hx + l.wide / 2 + 0.2, hy, 0);
       const r = Math.hypot(wx - ox, wy - oy);
@@ -3834,10 +3911,10 @@ export class LiveLanding {
       const xs: number[] = [];
       const ys: number[] = [];
       for (const [dx, dy] of [
-        [-FOOT_PAD, -FOOT_PAD],
-        [FOOT_PAD, -FOOT_PAD],
-        [-FOOT_PAD, FOOT_PAD],
-        [FOOT_PAD, FOOT_PAD],
+        [-pad, -pad],
+        [pad, -pad],
+        [-pad, pad],
+        [pad, pad],
       ] as const) {
         const [sx, sy] = toScreen(v, hx + l.foot[0] + dx, hy + l.foot[1] + dy, 0);
         xs.push(sx);
@@ -4510,6 +4587,15 @@ export class LiveLanding {
     // In transit there is no black: the stand is the walking city's.
     const held = this.transit ? null : this.blackAt(ct);
     const stood = three.draw(this.frame3(world, f, v, figures, held));
+    // Where the 3D scene stood each citizen against its 2D place, which the next layout of the
+    // names starts from (#978): on the ground's height, and drawn apart from its neighbours.
+    const off = new Map<number, readonly [number, number, number]>();
+    if (!this.transit)
+      for (const d of figures) {
+        const s = d.citizen ? stood.get(d.id) : undefined;
+        if (s) off.set(d.id, [s[0] - d.at[0], s[1] - d.at[1], s[2] - d.at[2]]);
+      }
+    this.stoodBy = off;
     p.refresh(three.canvas);
     // The 3D frame is at the buffer's size; put down over the whole layout.
     p.ground(three.canvas, 0, 0, W / three.canvas.width);
@@ -4541,7 +4627,10 @@ export class LiveLanding {
     this.drawRings(drawn);
     if (!this.transit) {
       this.drawWinchLines(world, f, v);
-      this.drawDenLabels(v, held);
+      // A citizen standing on a den's lettering is drawn over it (art.md, section 11): in 3D the
+      // figures are already down, so the lettering leaves out the pixels each one is drawn on.
+      const under = drawn.filter((d) => d.citizen).map((d) => this.figureBox(d.sx, d.sy));
+      this.drawDenLabels(v, held, under, three);
     }
     if (this.lettering) this.drawNames(world, f, v, drawn, corners);
     p.end();
@@ -4841,16 +4930,47 @@ export class LiveLanding {
     }
   }
 
-  /** The dens' lettering, but on held land. */
-  private drawDenLabels(v: View, held: Uint8Array | null): void {
+  /**
+   * The dens' lettering, but on held land. With `three`, it leaves out the pixels where the 3D
+   * frame drew a citizen, for a label that one of `figures` (the citizens' boxes) touches, so a
+   * figure standing on it shows whole and the letters round it are kept.
+   */
+  private drawDenLabels(
+    v: View,
+    held: Uint8Array | null,
+    figures: readonly Box[] = [],
+    three: Renderer3 | null = null,
+  ): void {
     const p = this.painter;
     const stand = this.stand as Stand;
-    if (this.lettering)
-      for (const l of this.denLabels(v)) {
-        const i = (Math.floor(l.den.y) + PAD) * stand.plan.grid.w + Math.floor(l.den.x) + PAD;
-        if (held && held[i] === 1) continue;
-        p.sprite(l.s.r, l.x, l.y);
+    if (!this.lettering) return;
+    const labels = this.denLabels(v).filter((l) => {
+      const i = (Math.floor(l.den.y) + PAD) * stand.plan.grid.w + Math.floor(l.den.x) + PAD;
+      return !(held && held[i] === 1);
+    });
+    const touched = three?.covers
+      ? labels.filter((l) =>
+          figures.some(
+            (f) => f[0] < l.box[2] && l.box[0] < f[2] && f[1] < l.box[3] && l.box[1] < f[3],
+          ),
+        )
+      : [];
+    const masks = new Map(
+      (touched.length ? (three?.covers?.(touched.map((l) => l.box)) ?? []) : []).map((m, k) => [
+        touched[k],
+        m,
+      ]),
+    );
+    for (const l of labels) {
+      const r = l.s.r;
+      const mask = masks.get(l);
+      if (!mask?.includes(1)) {
+        p.sprite(r, l.x, l.y);
+        continue;
       }
+      for (const [x0, y0, x1, y1] of uncovered(l.box, mask))
+        p.sprite({ ...r, x: r.x + x0 - l.x, y: r.y + y0 - l.y, w: x1 - x0, h: y1 - y0 }, x0, y0);
+    }
   }
 
   /** The numbers, the plates and their leaders, and the corners. */
@@ -5769,6 +5889,42 @@ export function callsAfter(
   return out;
 }
 
+/**
+ * The parts of `box` (whole pixels) that `mask` leaves uncovered, as boxes: what of a den's
+ * lettering shows round the citizens drawn on it (#978). `mask` has a byte per pixel of the box,
+ * row by row, 1 where a citizen is drawn (`Renderer3.covers`). Each row's uncovered runs, with
+ * rows that have the same runs as the row above joined into one box.
+ */
+export function uncovered(box: Box, mask: Uint8Array): Box[] {
+  const [x0, y0, x1, y1] = box;
+  const w = x1 - x0;
+  const out: Box[] = [];
+  let open: [number, number, number, number][] = [];
+  let last = "";
+  for (let y = y0; y < y1; y++) {
+    const runs: [number, number][] = [];
+    let from = -1;
+    for (let i = 0; i <= w; i++) {
+      const free = i < w && mask[(y - y0) * w + i] !== 1;
+      if (free && from < 0) from = i;
+      if (!free && from >= 0) {
+        runs.push([x0 + from, x0 + i]);
+        from = -1;
+      }
+    }
+    const key = runs.join(";");
+    if (key === last) {
+      for (const b of open) b[3] = y + 1;
+      continue;
+    }
+    out.push(...open);
+    open = runs.map(([a, b]) => [a, y, b, y + 1]);
+    last = key;
+  }
+  out.push(...open);
+  return out;
+}
+
 /** The lines of the deck's column with a name resting on them, top first, which its rim leader leaves from the middle of. */
 function columnRows(plates: Iterable<Plate>): number[] {
   const out: number[] = [];
@@ -5934,3 +6090,48 @@ const leftOf = (world: World): number =>
   world.cycle && landed(world.cycle, world.tick) ? world.atlas.left : 0;
 const topOf = (world: World): number =>
   world.cycle && landed(world.cycle, world.tick) ? world.atlas.top : 0;
+
+/**
+ * The uncalled of those on the deck, named as one bunch in the deck's column from the siege and
+ * in transit outside a raid (#978), or null when the column isn't laid for them: fewer than three,
+ * or more than its MOST_PLATES lines hold, when those aboard take turns as before the siege
+ * (`nameTurn`). A called citizen is never in it: it keeps its called tag and ring at its figure.
+ */
+export function aboardBunch<T extends { id: number }>(
+  onDeck: readonly T[],
+  called: ReadonlyMap<number, unknown> | ReadonlySet<number>,
+): T[] | null {
+  const loose = onDeck.filter((a) => !called.has(a.id));
+  return loose.length >= 3 && loose.length <= MOST_PLATES ? loose : null;
+}
+
+/**
+ * Who of `candidates` takes a plate past ALL_NAMED: up to MOST_PLATES, by `rank`, then longest
+ * since `namedAt`, then id. The deck is too small for every name (art.md, section 11), so with
+ * no column at most MOST_ABOARD of those aboard take one at once, in turn with the rest, the
+ * called besides. In transit everyone is aboard and stands at the figure's size, so the deck takes
+ * MOST_PLATES as the ground does.
+ */
+export function nameTurn<T extends { id: number }>(
+  candidates: readonly T[],
+  rank: (a: T) => number,
+  namedAt: (a: T) => number,
+  aboard: (a: T) => boolean,
+  called: ReadonlyMap<number, unknown> | ReadonlySet<number>,
+  transit: boolean,
+): number[] {
+  const sorted = [...candidates].sort(
+    (p, q) => rank(p) - rank(q) || namedAt(p) - namedAt(q) || p.id - q.id,
+  );
+  let onDeck = 0;
+  const picked: number[] = [];
+  for (const a of sorted) {
+    if (picked.length >= MOST_PLATES) break;
+    if (aboard(a) && !called.has(a.id) && !transit) {
+      if (onDeck >= MOST_ABOARD) continue;
+      onDeck++;
+    }
+    picked.push(a.id);
+  }
+  return picked;
+}

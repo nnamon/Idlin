@@ -3,11 +3,21 @@ import { describe, expect, it } from "vitest";
 import { frameOf, loadOf } from "../citizen/figure.ts";
 import { type Look, lookOf, NEWCOMER } from "../citizen/look.ts";
 import { CLUB, EYE, HIDE, OUTLINE, RED, SAIL, TOOTH } from "../lookdev/c-monster.ts";
+import { coverMask } from "../three/frame.ts";
 import { Group, type Page } from "./batch.ts";
 import { ARRIVE, SWEEP } from "./black.ts";
 import { FAR_SEATS, Footholds, SEATS } from "./footholds.ts";
 import { type Grid, gridOf } from "./ground.ts";
-import { blowNumber, hordeOn, restDrawing, swarmEdge, transitLanding } from "./live.ts";
+import {
+  aboardBunch,
+  blowNumber,
+  hordeOn,
+  nameTurn,
+  restDrawing,
+  swarmEdge,
+  transitLanding,
+  uncovered,
+} from "./live.ts";
 import { inked } from "./page.ts";
 import { HIDES, HORDE_EYES, HORDE_HIDES, HORDE_OUTLINE } from "./palette.ts";
 import {
@@ -27,6 +37,7 @@ import {
   type Plate,
   placeAt,
   REACH,
+  ROW,
   relocates,
   STRETCH,
   sweptBoxes,
@@ -326,11 +337,16 @@ describe("name plates", () => {
   // quarter of a figure moves off after BURIED layouts rather than OVER: in the crowd-15 fight
   // that makes 20 moves, 6 of them within a second of the plate's last (but at least half a
   // second after it), and in the gathering one fewer name shown at most.
+  // Bunches of three or more are named in one column each (#978): in the crowd-15 fight plates
+  // moving into and out of a bunch's column make 23 moves, and in the crowd-150 gathering the
+  // columns take room that leaves three plates shown one tick with none the next. On the
+  // crowd-150 ramp seven columns form or change as citizens step down, 29 moves of 55, and the
+  // other plates make 26 moves where main's make 35.
   const LIMITS = {
-    fight15: { moves: 20, under: 8, quick: 6 },
-    ramp150: { most: 20, dropped: 1, moves: 36, under: 18 },
+    fight15: { moves: 24, under: 8, quick: 6 },
+    ramp150: { most: 20, dropped: 1, moves: 58, under: 18 },
     march15: { most: 13, moves: 6, under: 4, out: 64 },
-    gathered150: { most: 20, dropped: 1 },
+    gathered150: { most: 20, dropped: 3 },
   };
 
   /**
@@ -427,10 +443,27 @@ describe("name plates", () => {
         const [mine, theirs] = [ends[i] as Box[], ends[j] as Box[]];
         // When both owners jump at the hull's edge, each plate is drawn by its feet before the
         // jump and by them after, so only the two befores and the two afters can meet.
-        const both = relocates(n) && relocates(byId.get(on[j]?.id as number) as Named);
-        const hit = both
-          ? mine.some((a, k) => theirs[k] !== undefined && overlaps(a, theirs[k] as Box))
-          : mine.some((a) => theirs.some((b) => overlaps(a, b)));
+        const q = on[j] as Plate;
+        const m = byId.get(q.id) as Named;
+        const both = relocates(n) && relocates(m);
+        // Two plates of one bunch's column, at rest in it or gliding to their lines, end the tick
+        // moved with it by the same step (#978), so their places in it are compared, unswept.
+        const mates =
+          !!p.goal.col?.bunch &&
+          p.goal.col.members.join() === q.goal.col?.members.join() &&
+          p.goal.col.ax === q.goal.col?.ax &&
+          p.goal.col.ay === q.goal.col?.ay;
+        const inColumn = (r: Plate, o: Named): Box => [
+          o.x + r.goal.dx,
+          o.y + r.goal.dy,
+          o.x + r.goal.dx + r.w,
+          o.y + r.goal.dy + PLATE_H,
+        ];
+        const hit = mates
+          ? overlaps(inColumn(p, n), inColumn(q, m))
+          : both
+            ? mine.some((a, k) => theirs[k] !== undefined && overlaps(a, theirs[k] as Box))
+            : mine.some((a) => theirs.some((b) => overlaps(a, b)));
         expect(hit, `${p.id} and ${on[j]?.id} ${at}`).toBe(false);
       }
     });
@@ -965,46 +998,155 @@ describe("name plates", () => {
     for (const p of plates) expect(p.leader).toBeNull();
   });
 
-  it("orders a column as its figures stand, each plate leading to its own figure", () => {
-    // Sixteen on one spot fill the spots beside one another; the leftovers go in a column.
+  it("names a bunch in one column as its figures stand, with one leader to its middle (#978)", () => {
+    // Sixteen on one spot are one bunch (art.md, section 11): one column, not a tag each.
     const named: Named[] = Array.from({ length: 16 }, (_, id) => ({
       id,
       x: 900 + (id % 2) * 4,
       y: 500 + id * 3,
       w: 120,
     }));
-    const plates = layPlates(
-      named,
-      named.map((n) => figureOf(n.x, n.y)),
-      new Map(),
-    );
-    // A column's plate is any with a leader that isn't in one of the spots beside its figure.
-    const columned = plates.filter((p) => {
-      const n = named[p.id] as Named;
-      return p.leader !== null && ![9, 23, -9 - n.w, -23 - n.w].includes(p.dx);
-    });
-    expect(columned.length).toBeGreaterThan(1);
-    // Every leader's far end is on its own figure's helm.
-    for (const p of columned) {
-      const [, , fx, fy] = p.leader as readonly number[];
-      expect(Math.abs(fx as number)).toBeLessThanOrEqual(8);
-      expect(fy).toBeGreaterThanOrEqual(-42);
-      expect(fy).toBeLessThanOrEqual(-26);
+    const heads = named.map((n) => figureOf(n.x, n.y));
+    const plates = shown(layPlates(named, heads, new Map()));
+    expect(plates).toHaveLength(16);
+    for (const p of plates) expect(p.goal.col?.bunch, `${p.id}`).toBe(true);
+    // One leader, from the column's edge to the middle of the bunch's outline.
+    const leaders = plates.filter((p) => p.leader);
+    expect(leaders).toHaveLength(1);
+    const lead = leaders[0] as Plate;
+    const n = named[lead.id] as Named;
+    const [ax, ay, bx, by] = lead.leader as readonly [number, number, number, number];
+    const outline = [
+      Math.min(...heads.map((h) => h[0])),
+      Math.min(...heads.map((h) => h[1])),
+      Math.max(...heads.map((h) => h[2])),
+      Math.max(...heads.map((h) => h[3])),
+    ] as const;
+    expect(n.x + bx).toBeCloseTo((outline[0] + outline[2]) / 2, 6);
+    expect(n.y + by).toBeCloseTo((outline[1] + outline[3]) / 2, 6);
+    expect(Math.hypot(bx - ax, by - ay)).toBeLessThanOrEqual(REACH);
+    // Lines 32 px apart, flush on one edge, top to bottom as the figures stand, and clear of
+    // every figure.
+    const rows = plates
+      .map((p) => {
+        const m = named[p.id] as Named;
+        return { p, x: m.x + p.dx, top: m.y + p.dy, feet: m.y };
+      })
+      .sort((a, b) => a.top - b.top);
+    for (let i = 1; i < rows.length; i++) {
+      const [a, b] = [rows[i - 1], rows[i]] as [(typeof rows)[0], (typeof rows)[0]];
+      expect(b.top - a.top).toBeCloseTo(ROW, 6);
+      expect(b.x).toBeCloseTo(a.x, 6);
+      expect(b.feet).toBeGreaterThanOrEqual(a.feet);
     }
-    // Top to bottom in each column is top to bottom on the ground.
-    const columns = new Map<number, { top: number; feet: number }[]>();
-    for (const p of columned) {
-      const n = named[p.id] as Named;
-      const at = Math.round(n.x + p.dx);
-      columns.set(at, [...(columns.get(at) ?? []), { top: n.y + p.dy, feet: n.y }]);
+    for (const r of rows)
+      for (const h of heads)
+        expect(overlaps([r.x, r.top, r.x + r.p.w, r.top + PLATE_H], h)).toBe(false);
+  });
+});
+
+describe("those aboard from the siege, and in transit (#978)", () => {
+  type C = { id: number };
+  const crowd = (n: number): C[] => Array.from({ length: n }, (_, id) => ({ id }));
+  // Who layNames names over a run of turns with everyone on the deck: the column when
+  // `aboardBunch` gives one, else the turns, each turn naming those named longest ago first.
+  const turns = (n: number, called: number, transit: boolean, rounds: number): number[][] => {
+    const all = crowd(n);
+    const calls = new Map([[called, 0]]);
+    const at = new Map<number, number>();
+    const out: number[][] = [];
+    for (let k = 1; k <= rounds; k++) {
+      const column = aboardBunch(all, calls);
+      const inColumn = new Set((column ?? []).map((a) => a.id));
+      const candidates = all.filter((a) => !inColumn.has(a.id));
+      const picked = nameTurn(
+        candidates,
+        (a) => (calls.has(a.id) ? 0 : 3),
+        (a) => at.get(a.id) ?? 0,
+        () => true,
+        calls,
+        transit,
+      );
+      for (const id of picked) at.set(id, k);
+      out.push([...inColumn, ...picked]);
     }
-    for (const rows of columns.values()) {
-      rows.sort((a, b) => a.top - b.top);
-      for (let i = 1; i < rows.length; i++)
-        expect((rows[i] as { feet: number }).feet).toBeGreaterThanOrEqual(
-          (rows[i - 1] as { feet: number }).feet,
-        );
+    return out;
+  };
+
+  it("names a called citizen past the 24th of 150 aboard at the siege, and takes turns", () => {
+    const named = turns(150, 140, false, 3);
+    for (const set of named) expect(set).toContain(140);
+    // No column for 149: four aboard at a time, the called besides, and a new four each turn.
+    expect(named.map((s) => s.length)).toEqual([5, 5, 5]);
+    expect(new Set(named.flat()).size).toBe(1 + 3 * 4);
+  });
+
+  it("names every one of 150 aboard in transit within seven turns, the called in each", () => {
+    const named = turns(150, 140, true, 7);
+    for (const set of named) {
+      expect(set).toContain(140);
+      expect(set.length).toBe(24);
     }
+    expect(new Set(named.flat()).size).toBe(150);
+  });
+
+  it("names up to 24 uncalled aboard in the column, and the called at their own figures", () => {
+    const fifteen = crowd(15);
+    const column = aboardBunch(fifteen, new Set([3]));
+    expect(column?.map((a) => a.id)).toEqual(fifteen.map((a) => a.id).filter((id) => id !== 3));
+    expect(aboardBunch(crowd(25), new Set([3]))?.length).toBe(24);
+    expect(aboardBunch(crowd(26), new Set([3]))).toBeNull();
+    expect(aboardBunch(crowd(3), new Set([0]))).toBeNull();
+  });
+});
+
+describe("a den's lettering under citizens (#978)", () => {
+  const area = (bs: readonly Box[]): number =>
+    bs.reduce((s, b) => s + (b[2] - b[0]) * (b[3] - b[1]), 0);
+  const meets = (a: Box, b: Box): boolean =>
+    a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
+
+  it("leaves out only the pixels a figure is drawn on, keeping the letters round it", () => {
+    const label: Box = [900, 500, 980, 522];
+    const w = 80;
+    const mask = new Uint8Array(w * 22);
+    // A figure 6 px wide standing on the label, legs apart: two 2 px legs over the bottom rows,
+    // and its body over the top rows. Its box (`figureOf`) is 18 px wide.
+    const drawn = (x: number, y: number): boolean =>
+      y < 8 ? x >= 30 && x < 36 : (x >= 30 && x < 32) || (x >= 34 && x < 36);
+    for (let y = 0; y < 22; y++) for (let x = 0; x < w; x++) if (drawn(x, y)) mask[y * w + x] = 1;
+    const parts = uncovered(label, mask);
+    const on = (x: number, y: number): number =>
+      parts.filter((p) => x >= p[0] && x < p[2] && y >= p[1] && y < p[3]).length;
+    for (let y = 0; y < 22; y++)
+      for (let x = 0; x < w; x++)
+        expect(on(label[0] + x, label[1] + y), `${x}, ${y}`).toBe(drawn(x, y) ? 0 : 1);
+    // Drawn as a handful of boxes, not one per row.
+    expect(parts.length).toBe(5);
+    // Of the 18 px the figure's box would cut across the label, 12 still show between the legs
+    // and either side of the body.
+    const box = figureOf(label[0] + 33, label[1] + 30);
+    expect(area(parts)).toBe(area([label]) - 6 * 8 - 4 * 14);
+    expect(area(parts)).toBeGreaterThan(area([label]) - (box[2] - box[0]) * 22);
+    for (const p of parts) expect(meets(p, label)).toBe(true);
+  });
+
+  it("leaves a label no figure is drawn on whole", () => {
+    expect(uncovered([10, 10, 50, 30], new Uint8Array(40 * 20))).toEqual([[10, 10, 50, 30]]);
+  });
+
+  it("reads the citizens' pass back the right way up, at any buffer ratio", () => {
+    // A 2x buffer, 40 by 20 layout pixels; one citizen pixel at layout (13, 4) of a box at (10, 2).
+    const box = [10, 2, 20, 8] as const;
+    const kx = 2;
+    const ky = 2;
+    const [bx, by, rw, rh] = [20, 4, 20, 12];
+    const px = new Uint8Array(rw * rh * 4);
+    // Buffer pixel (27, 9) from the top: row 9 - 4 = 5 from the top of the read, so row
+    // rh - 1 - 5 = 6 from its bottom.
+    px[(6 * rw + (27 - bx)) * 4] = 255;
+    const m = coverMask(box, px, rw, rh, bx, by, kx, ky);
+    expect([...m.keys()].filter((i) => m[i] === 1)).toEqual([2 * 10 + 3]);
   });
 });
 
