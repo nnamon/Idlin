@@ -15,7 +15,7 @@ import {
   TALL_TOP,
   towerOf,
 } from "../landing/city.ts";
-import { beam, C, GLOW, type Kit, pipe, shade } from "./city-kit.ts";
+import { beam, C, GLOW, IRON_LIFT, type Kit, pipe, shade, sunLift } from "./city-kit.ts";
 import { hash2 } from "./look.ts";
 
 type P3 = readonly [number, number, number];
@@ -252,7 +252,10 @@ function engineHouseOf(k: Kit, size: CitySize): void {
 /** The three stacks: iron, banded in brass, with a cap. */
 function stacks(k: Kit, size: CitySize): void {
   for (const st of stacksOf(size)) {
-    k.add(k.drum(st.x, st.y, DECK_Z, st.top - 0.3, st.r, st.r * 0.9, 20), C.hullDark);
+    sunLift(
+      k.add(k.drum(st.x, st.y, DECK_Z, st.top - 0.3, st.r, st.r * 0.9, 20), C.hullDark),
+      IRON_LIFT,
+    );
     for (let z = DECK_Z + 2.2; z < st.top - 0.8; z += 1.9)
       k.add(k.drum(st.x, st.y, z, z + 0.14, st.r * 0.98 + 0.03, st.r * 0.98 + 0.03, 20), C.brass);
     k.add(k.drum(st.x, st.y, st.top - 0.4, st.top, st.r * 1.12, st.r * 1.18, 20), C.soot);

@@ -1,17 +1,103 @@
 // The city's legs (#950), from legsOf in landing/city.ts: a bearing at the hip, a plated thigh
 // with a piston along it, a knee with a brass hub and the knee lamp, a shin with a plate down its
-// front, the ankle, a post and a hex pad that sits into the ground in a ring of pressed earth.
-// Far legs are a tone darker.
+// front, the ankle, a post and a hex pad that sits into the ground in a ring of pressed earth,
+// broken into slabs round it. Far legs are a tone darker. The iron's sun-lit faces are lifted a
+// step towards #834's blue (#966), so the plates, the piston and the hubs show at full size.
 
-import type { CitySize } from "@idlin/sim";
+import { CITIES, type CitySize } from "@idlin/sim";
 import * as THREE from "three";
 import { type Leg, legsOf, PAD } from "../landing/city.ts";
 import { SHEAR } from "../landing/project.ts";
-import { beam, C, GLOW, type Kit, pipe, type V } from "./city-kit.ts";
-import { hash2 } from "./look.ts";
+import { beam, C, GLOW, IRON_LIFT, type Kit, pipe, sunLift, type V } from "./city-kit.ts";
+import { col, hash2 } from "./look.ts";
 
 export function buildLegs(k: Kit, size: CitySize): void {
-  for (const [i, l] of legsOf(size).entries()) leg(k, l, i);
+  const H = CITIES[size].hull[1];
+  for (const [i, l] of legsOf(size).entries()) leg(k, l, i, H);
+}
+
+/** The earth round a pad, in three tones: pressed dark, the ground's own, and dry on top. */
+const EARTH = [col("#433a2c"), col("#5e5240"), col("#6c5e44")] as const;
+
+/**
+ * A hub facing the viewer at `at` (hull tiles): an iron boss standing `out` tiles south of it,
+ * a brass cap on its face and a pin in the middle. The cabinet projection shows a south face at
+ * its true shape, so on every leg the hub reads round, whichever way the leg's plane runs.
+ */
+function hub(
+  k: Kit,
+  at: readonly [number, number, number],
+  y0: number,
+  out: number,
+  r: number,
+  iron: THREE.Color,
+  brass: THREE.Color,
+): void {
+  const [x, , z] = at;
+  const y1 = y0 + out;
+  sunLift(k.add(pipe(k.P(x, y0, z), k.P(x, y1, z), r, r, 24), iron), IRON_LIFT);
+  k.add(pipe(k.P(x, y1, z), k.P(x, y1 + 0.07, z), r * 0.68, r * 0.6, 22), brass);
+  k.add(
+    pipe(k.P(x, y1 + 0.07, z), k.P(x, y1 + 0.13, z), r * 0.24, r * 0.2, 14),
+    brass.clone().multiplyScalar(1.25),
+  );
+}
+
+/**
+ * The ground round a pad: the pad pressed it down and heaved it up round its rim, and the heave
+ * broke into slabs tipped up against the pad, packed close, with the darker pressed earth
+ * showing in the breaks between them, and a few clods thrown further out. Each slab is a solid
+ * with its own sun side and shade.
+ */
+function brokenEarth(k: Kit, l: Leg, i: number): void {
+  const [fx, fy] = l.foot;
+  const n = 11;
+  const at = (a: number, r: number, z: number): [number, number, number] => [
+    fx + Math.cos(a) * r,
+    fy + Math.sin(a) * r,
+    z,
+  ];
+  // Uneven slabs: each break a little off its even place round the pad.
+  const cut = Array.from({ length: n }, (_, j) => (Math.PI * 2 * (j + hash2(i, j, 1) * 0.5)) / n);
+  for (let j = 0; j < n; j++) {
+    const h = (s: number): number => hash2(i, j, s);
+    const a0 = (cut[j] as number) + 0.035;
+    const a1 = (cut[(j + 1) % n] as number) + (j + 1 === n ? Math.PI * 2 : 0) - 0.035;
+    const r0 = PAD + 0.03;
+    const r1 = PAD + 0.36 + h(3) * 0.3;
+    const up = 0.12 + h(4) * 0.12;
+    const mid = (a0 + a1) / 2;
+    k.add(
+      k.hullOf([
+        at(a0, r0, up * (0.8 + h(11) * 0.2)),
+        at(a1, r0, up),
+        at(a0 + 0.03, r1 * (0.92 + h(12) * 0.08), 0.03),
+        at(a1 - 0.03, r1 * (0.92 + h(13) * 0.08), 0.03),
+        at(mid, r1 + 0.05, 0.02),
+        at(a0, r0, -0.05),
+        at(a1, r0, -0.05),
+        at(mid, r1, -0.05),
+      ]),
+      EARTH[1 + Math.floor(h(5) * 2)] as THREE.Color,
+    );
+    // A clod thrown out past the slabs, on some of them.
+    if (h(6) < 0.45) {
+      const a = mid + (h(7) - 0.5) * 0.4;
+      const r = r1 + 0.25 + h(8) * 0.35;
+      const s = 0.05 + h(9) * 0.05;
+      const [cx, cy] = at(a, r, 0);
+      k.add(
+        k.hullOf([
+          [cx - s, cy - s * 0.7, -0.01],
+          [cx + s, cy - s * 0.5, -0.01],
+          [cx + s * 0.6, cy + s * 0.8, -0.01],
+          [cx - s * 0.8, cy + s * 0.6, -0.01],
+          [cx + s * 0.1, cy, s * 0.9],
+        ]),
+        EARTH[Math.floor(h(10) * 2)] as THREE.Color,
+      );
+    }
+  }
 }
 
 /** The leg's across axis in three's axes: square to the line from hip to foot, turned to the viewer. */
@@ -30,11 +116,15 @@ function across(l: Leg): V {
   return new THREE.Vector3(sx, 0, sy);
 }
 
-function leg(k: Kit, l: Leg, i: number): void {
+function leg(k: Kit, l: Leg, i: number, H: number): void {
   const t = l.near ? 1 : 0.72;
   const iron = C.hull.clone().multiplyScalar(t);
   const dark = C.hullDark.clone().multiplyScalar(t);
   const brass = C.brass.clone().multiplyScalar(t);
+  /** The leg's iron, lifted where the sun lights it; brass, steel and earth keep their colours. */
+  const plate = (g: THREE.BufferGeometry, c: THREE.Color): void => {
+    sunLift(k.add(g, c), IRON_LIFT);
+  };
   const s = across(l);
   const hip = k.P(...l.hip);
   const knee = k.P(...l.knee);
@@ -48,63 +138,45 @@ function leg(k: Kit, l: Leg, i: number): void {
     pad.push([l.foot[0] + PAD * Math.cos(a), l.foot[1] + PAD * Math.sin(a), -0.06]);
     pad.push([l.foot[0] + PAD * 0.84 * Math.cos(a), l.foot[1] + PAD * 0.84 * Math.sin(a), 0.3]);
   }
-  k.add(k.hullOf(pad), dark);
-  k.add(k.drum(l.foot[0], l.foot[1], 0.3, 0.4, 0.42, 0.36, 16), iron);
-  k.add(beam(foot.clone().setY(0.38), ankle, s, 0.5, 0.5, 0.46, 0.46, 0.08), dark);
-  // The ground pressed up round the pad, and cracks running out from it.
+  plate(k.hullOf(pad), dark);
+  plate(k.drum(l.foot[0], l.foot[1], 0.3, 0.4, 0.42, 0.36, 16), iron);
+  plate(beam(foot.clone().setY(0.38), ankle, s, 0.5, 0.5, 0.46, 0.46, 0.08), dark);
+  // The ground pressed up round the pad, and broken into slabs round that.
   const berm = new THREE.LatheGeometry(
     [
       new THREE.Vector2(PAD * 0.95, -0.04),
       new THREE.Vector2(PAD + 0.06, 0.07),
       new THREE.Vector2(PAD + 0.28, 0.05),
-      new THREE.Vector2(PAD + 0.7, -0.005),
+      new THREE.Vector2(PAD + 0.7, 0.01),
+      new THREE.Vector2(PAD + 0.95, -0.01),
     ],
     28,
   );
   berm.translate(foot.x, 0, foot.z);
-  k.add(berm, C.earth);
-  for (let j = 0; j < 6; j++) {
-    const a = (Math.PI * 2 * (j + hash2(i, j, 5) * 0.6)) / 6;
-    const r0 = PAD + 0.25;
-    const r1 = PAD + 0.7 + hash2(i, j, 6) * 0.6;
-    const ca = Math.cos(a);
-    const sa = Math.sin(a);
-    const w = 0.05;
-    const [fx, fy] = l.foot;
-    k.add(
-      k.hullOf([
-        [fx + ca * r0 - sa * w, fy + sa * r0 + ca * w, 0.004],
-        [fx + ca * r0 + sa * w, fy + sa * r0 - ca * w, 0.004],
-        [fx + ca * r1, fy + sa * r1, 0.004],
-        [fx + ca * r0 - sa * w, fy + sa * r0 + ca * w, 0.02],
-        [fx + ca * r0 + sa * w, fy + sa * r0 - ca * w, 0.02],
-        [fx + ca * r1, fy + sa * r1, 0.012],
-      ]),
-      C.crack,
-    );
-  }
+  k.add(berm, EARTH[0]);
+  brokenEarth(k, l, i);
 
   // The shin, with an armour plate down its front, and the ankle.
   const sw = l.middle ? 0.62 : 0.78;
-  k.add(beam(knee, ankle, s, sw, 1.0, sw * 0.85, 0.72, 0.14), iron);
+  plate(beam(knee, ankle, s, sw, 1.0, sw * 0.85, 0.72, 0.14), iron);
   const axis = new THREE.Vector3().subVectors(ankle, knee).normalize();
   let face = new THREE.Vector3().crossVectors(axis, s).normalize();
   if (face.z < 0) face = face.negate();
   const pa = knee.clone().lerp(ankle, 0.16).addScaledVector(face, 0.44);
   const pb = knee.clone().lerp(ankle, 0.66).addScaledVector(face, 0.34);
-  k.add(beam(pa, pb, s, sw * 0.7, 0.12, sw * 0.6, 0.1, 0.04), iron.clone().multiplyScalar(1.12));
-  k.add(k.ball(l.ankle[0], l.ankle[1], l.ankle[2], 0.32), dark);
+  plate(beam(pa, pb, s, sw * 0.7, 0.12, sw * 0.6, 0.1, 0.04), iron.clone().multiplyScalar(1.12));
+  plate(k.ball(l.ankle[0], l.ankle[1], l.ankle[2], 0.32), dark);
 
   // The thigh, deep in its plane, with seams of plate across it.
   const [da, db] = l.middle ? [1.25, 0.95] : [1.5, 1.1];
   const wide = l.wide;
-  k.add(beam(hip, knee, s, wide, da, wide * 0.9, db, 0.16), iron);
+  plate(beam(hip, knee, s, wide, da, wide * 0.9, db, 0.16), iron);
   for (const f of [0.3, 0.55, 0.8]) {
     const c = hip.clone().lerp(knee, f);
     const dir = new THREE.Vector3().subVectors(knee, hip).normalize();
     const w = wide + (wide * 0.9 - wide) * f;
     const d = da + (db - da) * f;
-    k.add(
+    plate(
       beam(
         c,
         c.clone().addScaledVector(dir, 0.06),
@@ -131,13 +203,14 @@ function leg(k: Kit, l: Leg, i: number): void {
       .add(new THREE.Vector3(0, -0.3, 0));
     const b = hip.clone().lerp(knee, 0.82).addScaledVector(low, 0.6).add(side);
     const m = a.clone().lerp(b, 0.5);
-    k.add(pipe(a, m, 0.17, 0.17, 14), dark);
+    plate(pipe(a, m, 0.17, 0.17, 14), dark);
     k.add(pipe(m, b, 0.09, 0.09, 12), C.steel.clone().multiplyScalar(t));
-    k.add(k.ball(...xyz(k, a), 0.2), dark);
+    plate(k.ball(...xyz(k, a), 0.2), dark);
   }
-  // The knee: a hub across the leg with a brass cap, and the knee lamp on top.
+  // The knee: a pin across the leg with a brass cap, a hub on its front facing the viewer, and
+  // the knee lamp on top.
   const hw = wide / 2 + 0.12;
-  k.add(
+  plate(
     pipe(knee.clone().addScaledVector(s, -hw), knee.clone().addScaledVector(s, hw), 0.6, 0.6, 24),
     iron,
   );
@@ -151,6 +224,7 @@ function leg(k: Kit, l: Leg, i: number): void {
     ),
     brass,
   );
+  hub(k, l.knee, l.knee[1], 0.75, 0.5, iron, brass);
   const lamp = knee.clone().add(new THREE.Vector3(0, 0.82, 0));
   const lp = xyz(k, lamp);
   k.add(
@@ -161,7 +235,7 @@ function leg(k: Kit, l: Leg, i: number): void {
     k.block(lp[0] - 0.13, lp[1] + 0.16, lp[2] - 0.18, lp[0] + 0.13, lp[1] + 0.175, lp[2] + 0.04),
     GLOW.lamp,
   );
-  k.add(
+  plate(
     k.block(
       lp[0] - 0.23,
       lp[1] - 0.19,
@@ -173,12 +247,17 @@ function leg(k: Kit, l: Leg, i: number): void {
     ),
     dark,
   );
-  // The hip's bearing where the leg meets the hull.
-  k.add(k.ball(l.hip[0], l.hip[1], l.hip[2], 0.5), dark);
+  // The hip's bearing where the leg meets the hull, and on a near leg a hub on the hull's face
+  // in front of it, as the 2D city has.
+  plate(k.ball(l.hip[0], l.hip[1], l.hip[2], 0.5), dark);
   k.add(
     pipe(hip.clone().addScaledVector(s, 0.3), hip.clone().addScaledVector(s, 0.55), 0.3, 0.26, 18),
     brass,
   );
+  if (l.near) {
+    const y0 = Math.max(l.hip[1], H - 0.3);
+    hub(k, l.hip, y0, l.hip[1] + 0.8 - y0, 0.42, iron, brass);
+  }
 }
 
 /** A point in three's axes back in hull tiles (x east, y south, z up). */

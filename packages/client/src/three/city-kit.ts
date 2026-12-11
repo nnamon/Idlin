@@ -5,7 +5,7 @@
 
 import * as THREE from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
-import { at3, col, painted, smooth } from "./look.ts";
+import { at3, col, painted, smooth, sunDirection } from "./look.ts";
 
 export type V = THREE.Vector3;
 
@@ -42,14 +42,21 @@ export const C = {
   trim: col("#d9cfb8"),
   timber: col("#4a3222"),
   crane: col("#c88a26"),
-  earth: col("#6c5e44"),
-  crack: col("#3a3226"),
   gold: col("#e8b434"),
   rope: col("#8c7450"),
   cloth: [col("#a83a2c"), col("#2f8a80"), col("#c8962c"), col("#c9bfa4"), col("#5a6aa0")],
   walls: [col("#e2cea6"), col("#b8603e"), col("#9a6e44")],
   roofs: [col("#b8442e"), col("#2f9086"), col("#cc9430")],
 };
+
+/**
+ * How much the sun-lit faces of the legs and stacks are lifted (`sunLift`): from the hull's
+ * iron one step towards #834's blue, about half way to its middle tone.
+ */
+export const IRON_LIFT = (() => {
+  const to = col("#2e5c70");
+  return new THREE.Color(to.r / C.hull.r, to.g / C.hull.g, to.b / C.hull.b);
+})();
 
 /** Lit surfaces glow, but under the bloom threshold: only blows bloom by day. */
 export const GLOW = {
@@ -247,6 +254,31 @@ export function paint(g0: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeo
 export function shade(g: THREE.BufferGeometry, k: number): THREE.BufferGeometry {
   const c = g.getAttribute("color") as THREE.BufferAttribute;
   for (let i = 0; i < c.count; i++) c.setXYZ(i, c.getX(i) * k, c.getY(i) * k, c.getZ(i) * k);
+  return g;
+}
+
+/**
+ * Lifts the colour of a painted geometry's faces that the sun lights, by `by` per channel, in
+ * the same bands the ramp lights them: none facing away, the half band's share at the turn, all
+ * of it past that. Faces in shade keep their colour. The legs and stacks take it, so their plates
+ * show at full size while the city stays the darkest mass.
+ */
+export function sunLift(g: THREE.BufferGeometry, by: THREE.Color): THREE.BufferGeometry {
+  const nor = g.getAttribute("normal") as THREE.BufferAttribute;
+  const c = g.getAttribute("color") as THREE.BufferAttribute;
+  const sun = sunDirection();
+  const n = new THREE.Vector3();
+  for (let i = 0; i < c.count; i++) {
+    const l = n.fromBufferAttribute(nor, i).normalize().dot(sun);
+    const f = l <= 0 ? 0 : l < 0.25 ? 0.42 : 1;
+    if (f === 0) continue;
+    c.setXYZ(
+      i,
+      c.getX(i) * (1 + (by.r - 1) * f),
+      c.getY(i) * (1 + (by.g - 1) * f),
+      c.getZ(i) * (1 + (by.b - 1) * f),
+    );
+  }
   return g;
 }
 

@@ -283,10 +283,10 @@ function buildDeck(k: Kit, size: CitySize): void {
     k.add(k.block(x - 0.03, H - 0.12, DECK_Z, x + 0.03, H - 0.06, DECK_Z + 0.5), C.hullDark);
   k.add(k.block(0.5, H - 0.13, DECK_Z + 0.48, W - 0.6, H - 0.05, DECK_Z + 0.55), C.brass);
   k.add(k.block(0.5, H - 0.12, DECK_Z + 0.24, W - 0.6, H - 0.07, DECK_Z + 0.28), C.hullDark);
-  // Two hatches over the rooms, framed in iron.
+  // Two hatches over the rooms, framed in iron, flush with the planks: citizens walk over them.
   for (const hx of [W * 0.3, W * 0.62]) {
-    k.add(k.block(hx, 4.6, DECK_Z, hx + 1.4, 5.6, DECK_Z + 0.08, 0.02), C.hullDark);
-    k.add(k.block(hx + 0.08, 4.68, DECK_Z + 0.08, hx + 1.32, 5.52, DECK_Z + 0.1), C.darkWood);
+    k.add(k.block(hx, 4.6, DECK_Z - 0.03, hx + 1.4, 5.6, DECK_Z + 0.004, 0.02), C.hullDark);
+    k.add(k.block(hx + 0.08, 4.68, DECK_Z - 0.02, hx + 1.32, 5.52, DECK_Z + 0.006), C.darkWood);
   }
   // Bollards and coiled rope along the rail.
   for (const bx of [3.2, W * 0.5, W - 4.5]) {
@@ -298,23 +298,38 @@ function buildDeck(k: Kit, size: CitySize): void {
     coil.translate(p.x, p.y, p.z);
     k.add(coil, C.rope);
   }
-  // Crates and barrels at the two ends of the open deck.
-  for (const [x0, x1] of [
-    [0.5, 2.4],
-    [W - 3.2, W - 1.0],
-  ] as const)
-    for (let i = 0; i < 6; i++) {
-      const x = x0 + hash2(i, 3, Math.round(x0)) * (x1 - x0 - 0.6);
-      const y = OPEN_ROW + 0.3 + hash2(i, 5, Math.round(x0)) * (H - OPEN_ROW - 1.4);
-      if (i % 2) {
-        k.add(k.drum(x, y, DECK_Z, DECK_Z + 0.46, 0.2, 0.2, 14), C.darkWood);
-        k.add(k.drum(x, y, DECK_Z + 0.1, DECK_Z + 0.14, 0.215, 0.215, 14), C.hullDark);
-        k.add(k.drum(x, y, DECK_Z + 0.32, DECK_Z + 0.36, 0.215, 0.215, 14), C.hullDark);
-      } else {
-        const s = 0.34 + hash2(i, 7, 1) * 0.22;
-        shade(k.add(k.block(x, y, DECK_Z, x + s, y + s, DECK_Z + s, 0.03), C.plank), 1.05);
-      }
+  // Crates and barrels in the cargo bay round the crane, north of the open deck: citizens aboard
+  // stand anywhere from OPEN_ROW south (live.ts), so nothing stands there.
+  for (const [i, [x, y]] of cargoOf(W).entries())
+    if (i % 2) {
+      k.add(k.drum(x, y, DECK_Z, DECK_Z + 0.46, 0.2, 0.2, 14), C.darkWood);
+      k.add(k.drum(x, y, DECK_Z + 0.1, DECK_Z + 0.14, 0.215, 0.215, 14), C.hullDark);
+      k.add(k.drum(x, y, DECK_Z + 0.32, DECK_Z + 0.36, 0.215, 0.215, 14), C.hullDark);
+    } else {
+      const h = (0.34 + hash2(i, 7, 1) * 0.22) / 2;
+      shade(
+        k.add(k.block(x - h, y - h, DECK_Z, x + h, y + h, DECK_Z + h * 2, 0.03), C.plank),
+        1.05,
+      );
     }
+}
+
+/**
+ * Where the crates and barrels stand, in hull tiles: between the last house and the crane's
+ * turntable, and between the turntable and the raked prow. Every one is at least 0.28 clear of
+ * the houses, the turntable and the deck's edge, and north of OPEN_ROW.
+ */
+export function cargoOf(W: number): [number, number][] {
+  return [
+    [W - 3.55, 0.7],
+    [W - 3.45, 1.4],
+    [W - 3.6, 2.1],
+    [W - 3.35, 2.65],
+    [W - 1.55, 1.3],
+    [W - 1.6, 2.0],
+    [W - 1.0, 2.4],
+    [W - 1.5, 2.65],
+  ];
 }
 
 /** The ramp from the deck's rim to the ground: two stringers, open treads and a hand rope. */

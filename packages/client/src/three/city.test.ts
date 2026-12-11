@@ -1,7 +1,7 @@
 import { CITIES, type CitySize, type Edge } from "@idlin/sim";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { legsOf, PAD, stacksOf, TALL_TOP } from "../landing/city.ts";
+import { DECK_Z, legsOf, OPEN_ROW, PAD, stacksOf, TALL_TOP } from "../landing/city.ts";
 import { cityOf } from "./city.ts";
 import { LIFE, PUFFS, puffsAt } from "./city-sky.ts";
 import type { Stand3 } from "./frame.ts";
@@ -58,6 +58,25 @@ describe("the 3D city", () => {
         // A light in each room column and one at the lantern.
         expect(city.lights.length).toBe(6);
       });
+
+  for (const size of [1, 2] as const)
+    it(`city ${size} stands nothing on the open deck's rows, where citizens aboard stand`, () => {
+      const city = cityOf(stand(size, "south"));
+      const [W, H] = CITIES[size].hull;
+      let deck = 0;
+      for (const m of meshes(city.group)) {
+        if (m.material instanceof THREE.ShaderMaterial) continue;
+        const p = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+        for (let i = 0; i < p.count; i++) {
+          const [x, z, y] = [p.getX(i) - 40, p.getY(i), p.getZ(i) - 30];
+          // Short of the bollards and rope along the rail.
+          if (x < 0.5 || x > W - 0.5 || y < OPEN_ROW + 0.25 || y > H - 0.85) continue;
+          if (z > DECK_Z - 0.05 && z <= DECK_Z + 0.01) deck++;
+          expect(z > DECK_Z + 0.01 && z < DECK_Z + 2, `(${x}, ${y}, ${z})`).toBe(false);
+        }
+      }
+      expect(deck).toBeGreaterThan(1000);
+    });
 
   it("keeps the light baked into the rooms, and every lamp and window, under the bloom threshold", () => {
     const city = cityOf(stand(1, "south"));

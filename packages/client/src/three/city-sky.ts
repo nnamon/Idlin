@@ -126,8 +126,9 @@ export class CitySky {
     g.setIndex(index);
     const mat = new THREE.ShaderMaterial({
       uniforms: {
-        lit: { value: new THREE.Color("#ddd6c8") },
-        shade: { value: new THREE.Color("#8e8b98") },
+        // A warm grey on the sun's side, a step under the citizens' dyes and the stone (#966).
+        lit: { value: new THREE.Color("#b8ac9a") },
+        shade: { value: new THREE.Color("#7c7882") },
         soot: { value: new THREE.Color("#4e4844") },
       },
       vertexShader: VERTEX,
