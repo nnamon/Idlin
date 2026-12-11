@@ -12,8 +12,10 @@ import { buildLegs } from "./city-legs.ts";
 import { buildRooms } from "./city-rooms.ts";
 import { CitySky } from "./city-sky.ts";
 import { buildTop } from "./city-top.ts";
-import type { Stand3 } from "./frame.ts";
+import type { Citizen3, Stand3 } from "./frame.ts";
 import { glowing } from "./look.ts";
+import { mockCityA } from "./mock-a.ts";
+import { CITIES } from "@idlin/sim";
 
 export interface City3 {
   readonly group: THREE.Group;
@@ -21,9 +23,25 @@ export interface City3 {
   readonly lights: readonly THREE.Vector3[];
   /** Moves what moves by itself, the smoke and the flag, to a tick. */
   update(tick: number): void;
+  /** For a mockup: where a citizen the sim stands aboard is drawn on it. */
+  place?(c: Citizen3): [number, number, number] | null;
+}
+
+/** Which mockup of #976 stands in for the city: `?mock=a`, or VITE_MOCK at build time. */
+export function mockOf(): string | null {
+  const q = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("mock");
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  return q ?? env?.VITE_MOCK ?? null;
 }
 
 export function cityOf(stand: Stand3): City3 {
+  if (mockOf() === "a") {
+    const m = mockCityA(stand.landing.city.x, stand.landing.city.y, {
+      ramp: stand.landing.rampSide,
+      hull: CITIES[stand.size].hull,
+    });
+    return m;
+  }
   const k = new Kit(stand.landing.city.x, stand.landing.city.y);
   buildHull(k, stand.size, stand.landing.rampSide);
   buildRooms(k, stand.size);

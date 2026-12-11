@@ -60,7 +60,7 @@ export function puffsAt(size: CitySize, ox: number, oy: number, tick: number): P
   return out.sort((p, q) => along(p.x, p.y, p.z) - along(q.x, q.y, q.z));
 }
 
-const VERTEX = `
+export const VERTEX = `
 attribute vec2 corner;
 attribute float size;
 attribute float age;
@@ -80,7 +80,7 @@ void main() {
   gl_Position = projectionMatrix * mv;
 }`;
 
-const FRAGMENT = `
+export const FRAGMENT = `
 uniform vec3 lit;
 uniform vec3 shade;
 uniform vec3 soot;
