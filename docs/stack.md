@@ -137,7 +137,8 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   edge (`three/layout.ts`: woods, rock outcrops, boulders, grass). In transit
   the city walks on jointed legs over the landings behind and ahead
   (`three/transit.ts`), and the camera moves between deck and landing in one
-  eased move (art.md section 12). Its blows are stand-ins, and the dusk stays 2D
+  eased move (art.md section 12). Its blows and kill rings are
+  `three/blows.ts`, one for each blow in the tick's message
   ([decisions/0078](decisions/0078-a-lit-3d-landing-through-the-cabinet-projection.md)).
   The citizen is a lit model five heads tall: `three/rig.ts` lays the poses of
   `citizen/pose.ts` on that body, `three/figure.ts` builds the armour, cloth
@@ -153,11 +154,15 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   capture mode (`?capture`: the page draws only when told to, so a frame is a
   pure function of seed and tick) and saves frames. Arguments after the output
   folder are `name:tick[:width[:height]]`, the tick of the city's first cycles
-  to draw. These frames use `crowd-15` by default. Pass `--chat <crowd>` to
+  to draw; a tick such as `3001.4` draws the frame that far into the tick.
+  These frames use `crowd-15` by default. Pass `--chat <crowd>` to
   choose another crowd file or `--chat none` for an empty city. The command
   stops before saving a crowd frame if the viewer reports zero citizens.
   `--3d` shoots the 3D landing (`?3d`), and `--close` its close view
   (`?3d=close`). `--citizen --3d <pages>` shoots the lit citizen's sheet.
+  A `--3d` shot also writes `<name>.bright.json`: of the frame's brightest
+  0.05% of pixels, how many fall inside the boxes the page reports round its
+  blows and kill rings, and the brightest pixel inside them and outside them.
   `--no-names` shoots the landing without names, numbers and corners, and
   `--bench <n>` times n frames after each shot and writes `<name>.bench.json`
   (`whole` is the drawing, `step` the world's sixtieth of a second before it,

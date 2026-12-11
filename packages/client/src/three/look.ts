@@ -62,10 +62,7 @@ export const LOOK = {
   furnace: new THREE.Color("#ff7a2a").multiplyScalar(1),
   lamp: new THREE.Color("#ffc070").multiplyScalar(0.95),
   eye: new THREE.Color("#ff6a2a").multiplyScalar(0.9),
-  /** Blows: well over the threshold. */
-  blowCitizen: new THREE.Color("#fff0c8").multiplyScalar(6),
-  blowMonster: new THREE.Color("#ff6a3a").multiplyScalar(5),
-  arrow: new THREE.Color("#ffe0a0").multiplyScalar(7),
+  // Blows are well over the threshold: their colours are `BLOW` in blows.ts.
 };
 
 /** The sun's direction, toward it, in three's axes (X east, Y up, Z south). */

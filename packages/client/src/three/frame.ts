@@ -1,7 +1,8 @@
-// What the live landing hands the 3D renderer each frame (#946). Types only, so live.ts can name
-// them without loading three.js: the renderer itself is imported only behind `?3d`.
+// What the live landing hands the 3D renderer each frame (#946). Types and plain numbers only, so
+// live.ts can name them without loading three.js: the renderer itself is imported only behind
+// `?3d`.
 
-import type { CitySize, Landing } from "@idlin/sim";
+import type { CitySize, DamageType, Landing, Family as Weapon } from "@idlin/sim";
 import type { Load } from "../citizen/figure.ts";
 import type { Dress } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
@@ -55,12 +56,30 @@ export interface Monster3 {
 
 /** A blow the sim resolved on this tick, from the striker to what it struck. */
 export interface Blow3 {
+  /** Where the striker and the target stand, in tiles east, south and up. */
   readonly from: readonly [number, number, number];
   readonly to: readonly [number, number, number];
+  /** How high the striker's and the target's chests are over their feet, in citizen heights. */
+  readonly fromUp: number;
+  readonly toUp: number;
+  /** Who struck and whom. An arc's blow is drawn from the shocked monster it jumps from. */
+  readonly by: number;
+  readonly target: number;
   /** A citizen's blow, and whether it is a shot. */
   readonly citizen: boolean;
   readonly shot: boolean;
-  /** A number that picks the swing's side. */
+  /** The citizen's weapon family, or null for a monster's blow. */
+  readonly weapon: Weapon | null;
+  /** A monster's blow that is a bite (the hounds and the spider) rather than a claw (the brute). */
+  readonly bite: boolean;
+  /** An arc: lightning from a shocked monster to the next one. */
+  readonly arc: boolean;
+  readonly crit: boolean;
+  /** The blow that killed its target or put it down: the last one on a target that went this tick. */
+  readonly kill: boolean;
+  /** The damage type that did most of it. */
+  readonly type: DamageType;
+  /** A number that picks the swing's side and the sparks. */
   readonly seed: number;
 }
 
@@ -98,9 +117,23 @@ export interface Night3 {
   readonly strength: number;
 }
 
+/** Ticks a kill's ring takes to widen and go, from the tick of the kill. */
+export const KILL_TICKS = 4;
+
+/** A monster killed or a citizen downed in the last KILL_TICKS ticks, where its body lies. */
+export interface Kill3 {
+  readonly x: number;
+  readonly y: number;
+  /** Ticks since it happened. */
+  readonly age: number;
+  readonly citizen: boolean;
+}
+
 export interface Frame3 {
   readonly stand: Stand3;
   readonly tick: number;
+  /** How far into the tick the frame is drawn, from 0 to under 1. */
+  readonly f: number;
   readonly view: View;
   /** A citizen's height on screen in pixels, which monsters are drawn to as well. */
   readonly px: number;
@@ -108,6 +141,7 @@ export interface Frame3 {
   /** Monsters standing, and the bodies of the killed, lying. */
   readonly monsters: readonly Monster3[];
   readonly blows: readonly Blow3[];
+  readonly kills: readonly Kill3[];
   /** The chests already opened, by the chest number their place carries. */
   readonly opened: ReadonlySet<number>;
   /** Null before the sighting, and in transit. */

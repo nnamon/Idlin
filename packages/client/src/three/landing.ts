@@ -22,7 +22,7 @@ import { isBlow } from "../citizen/pose.ts";
 import { legsOf, walkingLeg } from "../landing/city.ts";
 import { PAD } from "../landing/ground.ts";
 import { DEPTH, SHEAR, type View } from "../landing/project.ts";
-import { blowsOf } from "./blows.ts";
+import { blowsOf, pushesOf } from "./blows.ts";
 import { along, CabinetCamera } from "./camera.ts";
 import { citizenMesh, coveredMaterial, feetZ } from "./citizen.ts";
 import { type City3, cityOf } from "./city.ts";
@@ -469,7 +469,11 @@ export class Landing3D implements Renderer3 {
     this.scene.remove(this.moving);
     for (const n of this.moving.children) if (n.userData.own) dispose(n);
     this.moving = new THREE.Group();
-    for (const c of frame.citizens) {
+    // A body struck this tick is pushed back along the blow (blows.ts).
+    const push = pushesOf(frame.blows, tall, frame.f);
+    for (const c0 of frame.citizens) {
+      const p = push.get(c0.id);
+      const c = p ? { ...c0, x: c0.x + p[0], y: c0.y + p[1] } : c0;
       const m = citizenMesh(c);
       m.position.copy(at3(c.x, c.y, feetZ(c.z, ground(c.x, c.y), WATER_LEVEL, tall)));
       m.scale.setScalar(tall);
@@ -479,21 +483,34 @@ export class Landing3D implements Renderer3 {
       m.renderOrder = 1;
       this.moving.add(m);
     }
-    this.monsters.update(frame.monsters, tall);
+    this.monsters.update(
+      push.size
+        ? frame.monsters.map((a) => {
+            const p = push.get(a.id);
+            return p ? { ...a, x: a.x + p[0], y: a.y + p[1] } : a;
+          })
+        : frame.monsters,
+      tall,
+    );
     this.moving.add(this.monsters.group);
-    const blows = blowsOf(frame.blows, tall, frame.tick);
+    const surface = (x: number, y: number): number => Math.max(ground(x, y), WATER_LEVEL);
+    const blows = blowsOf(frame.blows, frame.kills, tall, frame.tick, frame.f, surface);
     if (blows.mesh) {
       blows.mesh.userData.own = true;
       this.moving.add(blows.mesh);
     }
-    // One light per contact, two blows on one target sharing it.
-    const lit: THREE.Vector3[] = [];
-    for (const p of blows.lights) if (!lit.some((q) => q.distanceTo(p) < tall * 0.4)) lit.push(p);
+    // One light per contact, strongest first, two blows on one target sharing it.
+    const lit: (typeof blows.lights)[number][] = [];
+    for (const p of blows.lights)
+      if (!lit.some((q) => q.at.distanceTo(p.at) < tall * 0.4)) lit.push(p);
     this.blowLights.forEach((l, i) => {
       const p = lit[i];
-      l.intensity = p ? 0.6 : 0;
-      l.distance = tall * 1.6;
-      if (p) l.position.copy(p);
+      l.intensity = p ? 1.1 * p.strength : 0;
+      l.distance = tall * 2.5;
+      if (!p) return;
+      l.position.copy(p.at);
+      const c = p.colour;
+      l.color.copy(c).multiplyScalar(1 / Math.max(c.r, c.g, c.b, 1e-4));
     });
     this.scene.add(this.moving);
   }

@@ -97,6 +97,11 @@ export interface CaptureApi {
     | (NonNullable<LiveLanding["lastPlates"]> & { history: LiveLanding["plateHistory"] })
     | null;
   /**
+   * The boxes on screen, `[x0, y0, x1, y1]`, round each blow and kill ring the 3D landing drew
+   * last (#949), or null when the 3D landing isn't drawing.
+   */
+  blows(): (readonly [number, number, number, number])[] | null;
+  /**
    * Draws `frames` frames a sixtieth of a second apart from here, the world running on under
    * them, and times them: building each, building it plus the wait for it to be drawn, the
    * world's step before it (the sim's ticks and the page reading their messages), and the
@@ -387,6 +392,8 @@ async function main(): Promise<void> {
         live.canvas.hidden || !live.lastPlates
           ? null
           : { ...live.lastPlates, history: live.plateHistory },
+      blows: () =>
+        live.canvas.hidden || !live.three || live.three.close ? null : [...live.blowsShown],
       bench(frames) {
         const build: number[] = [];
         const whole: number[] = [];

@@ -99,16 +99,18 @@ import { wantWake } from "../lookdev/message.ts";
 import { siteLandingSteps } from "../lookdev/sitemap.ts";
 import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
-import type {
-  Blow3,
-  Citizen3,
-  Frame3,
-  Horde3,
-  Monster3,
-  Night3,
-  Renderer3,
-  Stand3,
-  Transit3,
+import {
+  type Blow3,
+  type Citizen3,
+  type Frame3,
+  type Horde3,
+  KILL_TICKS,
+  type Kill3,
+  type Monster3,
+  type Night3,
+  type Renderer3,
+  type Stand3,
+  type Transit3,
 } from "../three/frame.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import {
@@ -121,6 +123,7 @@ import {
   hordeLanes,
   SWEEP,
 } from "./black.ts";
+import { blowBoxes, CITIZEN_CHEST, chestOf, killingBlows } from "./blows3d.ts";
 import { type Aim, between, type Cam, type Keep, step, viewOf } from "./camera.ts";
 import {
   BELLY_Z,
@@ -426,6 +429,27 @@ const ROPE_W = 9;
 /** How far astern the rig is when it starts to come up, and how far it drops back, in tiles. */
 const RIG_RUN = 52;
 const PLATE_RGBA: Rgb = rgba(PLATE);
+/**
+ * Under the 3D landing the plate paper, the corners' paper, the halo round the numbers and den
+ * lettering, and the leaders' casing are darkened by this much, so no lettering is brighter than a
+ * blow (the exposure order on #945).
+ */
+const PAPER_DIM = 0.16;
+const PLATE_DIM_RGBA: Rgb = [
+  PLATE_RGBA[0] * (1 - PAPER_DIM),
+  PLATE_RGBA[1] * (1 - PAPER_DIM),
+  PLATE_RGBA[2] * (1 - PAPER_DIM),
+  PLATE_RGBA[3],
+];
+/** Darkens what is painted on a sprite's canvas by PAPER_DIM, leaving the clear parts clear. */
+function dimPaper(canvas: HTMLCanvasElement): void {
+  const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+  g.save();
+  g.globalCompositeOperation = "source-atop";
+  g.fillStyle = `rgba(0, 0, 0, ${PAPER_DIM})`;
+  g.fillRect(0, 0, canvas.width, canvas.height);
+  g.restore();
+}
 /** A leader is drawn at form weight over a casing of the plate's colour as wide again each side. */
 const LEADER_W = 1.5;
 /** A leader stops this far short of the figure it names. */
@@ -866,6 +890,10 @@ export class LiveLanding {
   /** This tick's events by actor id. */
   private struck = new Set<number>();
   private strikes = new Map<number, number>();
+  /** This tick's blows as the message has them, every one, for the 3D landing. */
+  private tickBlows: Message["blows"] = [];
+  /** What the 3D landing drew last as boxes on screen, one round each blow and each kill's ring. */
+  blowsShown: Box[] = [];
   /** This tick's blows on the ground as boxes on screen, each striker's figure and its target's body. */
   private blowBoxes: Box[] = [];
   /** Each monster's body box on screen where the last tick ended, for the stand-offs. */
@@ -1023,6 +1051,7 @@ export class LiveLanding {
 
     this.struck = new Set(message.blows.map((b) => b.target));
     this.strikes = new Map();
+    this.tickBlows = message.blows;
     for (const b of message.blows) this.strikes.set(b.by, b.target);
     this.took = new Map(message.takes.map((t) => [t.actor, t.drop]));
     this.calls = callsAfter(this.calls, this.callQueue, message.calls ?? [], tick, (id) => {
@@ -3897,6 +3926,7 @@ export class LiveLanding {
       look.cap ?? "",
       look.gauge ? `${look.gauge.red ? "r" : "i"}${look.gauge.px}` : "",
       a.name,
+      this.three ? "dim" : "",
     ].join("/");
     return this.frames.painted(key, true, () => {
       const canvas = document.createElement("canvas");
@@ -3909,6 +3939,7 @@ export class LiveLanding {
         tabLeft,
         look,
       );
+      if (this.three) dimPaper(canvas);
       return { canvas, ax: 0, ay: called ? CALLED_PROUD : 0 };
     });
   }
@@ -3935,7 +3966,8 @@ export class LiveLanding {
 
   /** A den's lettering: DEN_SIZE px with a paper halo and no plate, the ink at DEN_INK. */
   private denSprite(text: string): Sprite {
-    return this.frames.painted(`den/${DEN_SIZE}/${text}`, true, () => {
+    const dim = !!this.three;
+    return this.frames.painted(`den/${DEN_SIZE}/${text}${dim ? "/dim" : ""}`, true, () => {
       const g0 = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
       g0.font = `500 ${DEN_SIZE}px ${FACE}`;
       const tw = Math.ceil(g0.measureText(text).width);
@@ -3954,66 +3986,80 @@ export class LiveLanding {
       g.globalAlpha = DEN_INK;
       g.fillStyle = INK;
       g.fillText(text, pad, base);
+      g.globalAlpha = 1;
+      if (dim) dimPaper(canvas);
       return { canvas, ax: 0, ay: 0 };
     });
   }
 
   /** Lines of lettering on one plate, right-aligned, in the plate face at `size`. */
   private linesSprite(lines: readonly string[], size: number): Sprite {
-    return this.frames.painted(`lines/${size}/${lines.join("\n")}`, true, () => {
-      const g0 = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
-      g0.font = `500 ${size}px ${FACE}`;
-      const tw = Math.ceil(Math.max(...lines.map((l) => g0.measureText(l).width)));
-      const pad = 12;
-      const row = Math.ceil(size * 1.3);
-      const canvas = document.createElement("canvas");
-      canvas.width = tw + pad * 2;
-      canvas.height = row * lines.length + 12;
-      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
-      g.fillStyle = PLATE;
-      g.fillRect(0, 0, canvas.width, canvas.height);
-      g.strokeStyle = PLATE_EDGE;
-      g.strokeRect(0.5, 0.5, canvas.width - 1, canvas.height - 1);
-      g.font = `500 ${size}px ${FACE}`;
-      g.textBaseline = "alphabetic";
-      g.textAlign = "right";
-      g.fillStyle = INK;
-      for (const [i, l] of lines.entries())
-        g.fillText(l, canvas.width - pad, 6 + row * i + Math.round(size * 1.05));
-      return { canvas, ax: 0, ay: 0 };
-    });
-  }
-
-  /** A lettered bitmap: text on a plate, or text with a pale edge for the numbers. */
-  private textSprite(text: string, size: number, plate: boolean): Sprite {
-    return this.frames.painted(`text/${plate ? 1 : 0}/${size}/${text}`, true, () => {
-      const g0 = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
-      g0.font = `500 ${size}px ${FACE}`;
-      const tw = Math.ceil(g0.measureText(text).width);
-      const pad = plate ? 12 : 3;
-      const canvas = document.createElement("canvas");
-      canvas.width = tw + pad * 2;
-      canvas.height = Math.ceil(size * 1.45) + (plate ? 8 : 2);
-      const g = canvas.getContext("2d") as CanvasRenderingContext2D;
-      if (plate) {
+    const dim = !!this.three;
+    return this.frames.painted(
+      `lines/${size}/${lines.join("\n")}${dim ? "/dim" : ""}`,
+      true,
+      () => {
+        const g0 = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+        g0.font = `500 ${size}px ${FACE}`;
+        const tw = Math.ceil(Math.max(...lines.map((l) => g0.measureText(l).width)));
+        const pad = 12;
+        const row = Math.ceil(size * 1.3);
+        const canvas = document.createElement("canvas");
+        canvas.width = tw + pad * 2;
+        canvas.height = row * lines.length + 12;
+        const g = canvas.getContext("2d") as CanvasRenderingContext2D;
         g.fillStyle = PLATE;
         g.fillRect(0, 0, canvas.width, canvas.height);
         g.strokeStyle = PLATE_EDGE;
         g.strokeRect(0.5, 0.5, canvas.width - 1, canvas.height - 1);
-      }
-      g.font = `500 ${size}px ${FACE}`;
-      g.textBaseline = "alphabetic";
-      const base = Math.round(size * 1.05) + (plate ? 4 : 1);
-      if (!plate) {
-        g.strokeStyle = PLATE;
-        g.lineWidth = 3;
-        g.lineJoin = "round";
-        g.strokeText(text, pad, base);
-      }
-      g.fillStyle = INK;
-      g.fillText(text, pad, base);
-      return { canvas, ax: plate ? 0 : canvas.width / 2, ay: plate ? 0 : canvas.height };
-    });
+        g.font = `500 ${size}px ${FACE}`;
+        g.textBaseline = "alphabetic";
+        g.textAlign = "right";
+        g.fillStyle = INK;
+        for (const [i, l] of lines.entries())
+          g.fillText(l, canvas.width - pad, 6 + row * i + Math.round(size * 1.05));
+        if (dim) dimPaper(canvas);
+        return { canvas, ax: 0, ay: 0 };
+      },
+    );
+  }
+
+  /** A lettered bitmap: text on a plate, or text with a pale edge for the numbers. */
+  private textSprite(text: string, size: number, plate: boolean): Sprite {
+    const dim = !!this.three;
+    return this.frames.painted(
+      `text/${plate ? 1 : 0}/${size}/${text}${dim ? "/dim" : ""}`,
+      true,
+      () => {
+        const g0 = document.createElement("canvas").getContext("2d") as CanvasRenderingContext2D;
+        g0.font = `500 ${size}px ${FACE}`;
+        const tw = Math.ceil(g0.measureText(text).width);
+        const pad = plate ? 12 : 3;
+        const canvas = document.createElement("canvas");
+        canvas.width = tw + pad * 2;
+        canvas.height = Math.ceil(size * 1.45) + (plate ? 8 : 2);
+        const g = canvas.getContext("2d") as CanvasRenderingContext2D;
+        if (plate) {
+          g.fillStyle = PLATE;
+          g.fillRect(0, 0, canvas.width, canvas.height);
+          g.strokeStyle = PLATE_EDGE;
+          g.strokeRect(0.5, 0.5, canvas.width - 1, canvas.height - 1);
+        }
+        g.font = `500 ${size}px ${FACE}`;
+        g.textBaseline = "alphabetic";
+        const base = Math.round(size * 1.05) + (plate ? 4 : 1);
+        if (!plate) {
+          g.strokeStyle = PLATE;
+          g.lineWidth = 3;
+          g.lineJoin = "round";
+          g.strokeText(text, pad, base);
+        }
+        g.fillStyle = INK;
+        g.fillText(text, pad, base);
+        if (dim) dimPaper(canvas);
+        return { canvas, ax: plate ? 0 : canvas.width / 2, ay: plate ? 0 : canvas.height };
+      },
+    );
   }
 
   // -------------------------------------------------------------------------
@@ -4061,6 +4107,7 @@ export class LiveLanding {
     // Under `?3d`, the 3D scene in place of the 2D frame, with the same lettering over it (#946):
     // on a landing, from the sighting with the dusk, the horde and the shield (#952), and in
     // transit once there is land to lay (#953).
+    this.blowsShown = [];
     if (this.three && (!transit || this.laid3())) {
       try {
         this.drawThree(this.three, world, f, v, corners);
@@ -4622,28 +4669,75 @@ export class LiveLanding {
         build: b.build,
       });
     }
+    // How high each one's chest is, in citizen heights: a monster's from its family's drawing.
+    const up = new Map<number, number>();
+    for (const m of monsters) up.set(m.id, chestOf(m.family, m.build));
+    // Every blow in the message, an arc's from the monster it jumps from. Only the last blow on a
+    // target that went this tick is its kill.
+    const family = new Map<number, Family>();
+    for (const m of monsters) family.set(m.id, m.family);
+    const killing = killingBlows(this.tickBlows, (id) => {
+      const t = actors.get(id);
+      return !t || t.hp <= 0 || t.down?.at === world.tick;
+    });
     const blows: Blow3[] = [];
-    for (const [by, target] of this.strikes) {
-      const from = where.get(by);
-      const to = where.get(target);
-      const a = actors.get(by);
+    for (const [i, b] of this.tickBlows.entries()) {
+      const source = b.arcFrom ?? b.by;
+      const from = where.get(source);
+      const to = where.get(b.target);
+      const a = actors.get(b.by);
       if (!from || !to || !a) continue;
       const citizen = a.kind === ADVENTURER;
-      const shot = citizen && this.dressOf(a).gear.family === "bow";
-      blows.push({ from, to, citizen, shot, seed: by });
+      const arc = b.arcFrom !== undefined;
+      const weapon = citizen ? this.dressOf(a).gear.family : null;
+      const shot = citizen && !arc && weapon === "bow";
+      const kill = killing[i] === true;
+      blows.push({
+        weapon,
+        bite: !citizen && family.get(b.by) !== "brute",
+        from,
+        to,
+        fromUp: up.get(source) ?? CITIZEN_CHEST,
+        toUp: up.get(b.target) ?? CITIZEN_CHEST,
+        by: b.by,
+        target: b.target,
+        citizen,
+        shot,
+        arc,
+        crit: b.crit,
+        kill,
+        type: b.type,
+        // Each striker's blows swing from alternate sides.
+        seed: b.by + (this.mem.get(b.by)?.blows ?? 0),
+      });
     }
     const cycle = world.cycle;
     const settle = this.settle
       ? { legs: legsOf(stand.size).map((l) => walkingLeg(l, 0, 0, this.ride)), ride: this.ride }
       : null;
+    // The kills of the last few ticks: monsters' bodies, and citizens down.
+    const kills: Kill3[] = [];
+    for (const b of this.bodies) {
+      const age = world.tick - b.at;
+      if (age < KILL_TICKS) kills.push({ x: b.x, y: b.y, age, citizen: false });
+    }
+    for (const c of citizens) {
+      const at = this.mem.get(c.id)?.downAt;
+      const age = at === null || at === undefined ? KILL_TICKS : world.tick - at;
+      if (age >= 0 && age < KILL_TICKS) kills.push({ x: c.x, y: c.y, age, citizen: true });
+    }
+    const px = this.px3(tick);
+    this.blowsShown = blowBoxes(view, px, blows, kills);
     return {
       stand: this.stand3Of(stand),
       tick: world.tick,
+      f,
       view,
-      px: this.px3(tick),
+      px,
       citizens,
       monsters,
       blows,
+      kills,
       opened: new Set(world.plate?.opened ?? []),
       night: this.transit
         ? null
@@ -4761,7 +4855,8 @@ export class LiveLanding {
       leaders.push(short([px + x0 - plate.dx, py + y0 - plate.dy, d.sx + x1, d.sy + y1]));
       quiet.push(!this.calls.has(id) && !this.loud.has(id));
     }
-    for (const s of leaders) line(p, s[0], s[1], s[2], s[3], LEADER_W * 3, PLATE_RGBA);
+    const casing = this.three ? PLATE_DIM_RGBA : PLATE_RGBA;
+    for (const s of leaders) line(p, s[0], s[1], s[2], s[3], LEADER_W * 3, casing);
     for (const [i, s] of leaders.entries())
       line(p, s[0], s[1], s[2], s[3], LEADER_W, quiet[i] ? QUIET_RGBA : INK_RGBA);
     // A plate lifted this tick fades out where it was over the first half of the tick, under

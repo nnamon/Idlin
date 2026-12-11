@@ -8,7 +8,8 @@
 //   node tools/capture/src/index.ts <out-dir> --landing [page]...
 //
 // The first form saves the named frames: `tick` is how far the city is run
-// from its first 0:00 before the page draws. The city uses crowd-15 by
+// from its first 0:00 before the page draws, and may have a fraction (3001.4)
+// to draw part way through a tick. The city uses crowd-15 by
 // default. Pass `--chat none` to capture a city without chatters, or
 // `--kit mixed` to start the crowd aboard at tick 0 in the Arms and gear
 // content/kits/mixed.txt gives them. A page opened at a tick sees only the
@@ -30,6 +31,7 @@ import { createServer } from "node:http";
 import { extname, join } from "node:path";
 import { chromium } from "playwright";
 import { parseArgs } from "./args.ts";
+import { type Box, brightness } from "./bright.ts";
 import { FLICKER_LIMIT, flickerIndex } from "./flicker.ts";
 import { captureLookdev, LOOKDEV_SCENES } from "./lookdev.ts";
 import { decodePng, encodePng, grid, half, type Image, stack } from "./sheet.ts";
@@ -236,24 +238,41 @@ for (const shot of wanted) {
     height: height === undefined ? Math.round((Number(width) * 9) / 16) : Number(height),
   };
   const whole = (n: number): boolean => Number.isInteger(n) && n >= 1 && n <= 8000;
-  if (
-    !whole(size.width) ||
-    !whole(size.height) ||
-    !(Number.isInteger(Number(tick)) && Number(tick) >= 0)
-  ) {
+  // A tick may have a fraction, such as 3001.4: the frame is drawn that far into the tick.
+  const at = Number(tick);
+  // A kept page runs on whole ticks, so its shots take whole ticks only.
+  const tickOk = keep ? Number.isInteger(at) : Number.isFinite(at);
+  if (!whole(size.width) || !whole(size.height) || !(tickOk && at >= 0)) {
     console.error(`"${shot}" is not name:tick[:width[:height]] with sizes from 1 to 8000`);
     await browser.close();
     server.close();
     process.exit(2);
   }
-  const at = keep && kept ? await runOn(Number(tick)) : null;
-  if (at === null) {
+  const ran = keep && kept ? await runOn(at) : null;
+  if (ran === null) {
     await page.setViewportSize(size);
-    await open(Number(tick));
+    await open(Math.floor(at));
     kept = true;
   }
+  if (at > Math.floor(at))
+    await page.evaluate(
+      (k) => (window as unknown as { idlin: Idlin }).idlin.advance(k),
+      at - Math.floor(at),
+    );
   await page.screenshot({ path: join(outDir, `${name}.png`), timeout: SHOT_MS });
   console.log(`saved ${join(outDir, `${name}.png`)}`);
+  // Under --3d, whose the frame's brightest pixels are: the blows' or something else's.
+  const blowBoxes = await page.evaluate(
+    () => (window as unknown as { idlin: { blows?: () => Box[] | null } }).idlin.blows?.() ?? null,
+  );
+  if (blowBoxes) {
+    const shot = decodePng(await readFile(join(outDir, `${name}.png`)));
+    const b = brightness(shot, blowBoxes);
+    await writeFile(join(outDir, `${name}.bright.json`), `${JSON.stringify(b)}\n`);
+    console.log(
+      `brightest ${b.top} pixels: ${b.topInside} on blows; brightest on a blow ${b.maxInside}, elsewhere ${b.maxOutside} at ${b.maxOutsideAt.join(",")}`,
+    );
+  }
   // The name plates' layout beside the frame, so leaders can be measured rather than eyed.
   const plates = await page.evaluate(() =>
     (window as unknown as { idlin: { plates?: () => unknown } }).idlin.plates?.(),
@@ -270,7 +289,7 @@ for (const shot of wanted) {
       if (i > 0)
         await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.advance(1 / 6));
       const path = join(outDir, `${name}-seq`, `${String(i).padStart(3, "0")}.png`);
-      await page.screenshot({ path });
+      await page.screenshot({ path, timeout: SHOT_MS });
       lit.push(
         await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.brightness()),
       );
