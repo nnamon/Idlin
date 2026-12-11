@@ -25,6 +25,8 @@ export interface Args {
   readonly seq: number;
   /** With shots: a kit file in content/kits/, by name, that starts the crowd dressed (`--kit`). */
   readonly kit: string | null;
+  /** With shots: the landing drawn by the 3D renderer (`--3d`, the viewer's `?3d`). */
+  readonly three: boolean;
 }
 
 /** Transit, the landing set down, the peace and the siege of the first cycle. */
@@ -44,11 +46,13 @@ export function parseArgs(argv: readonly string[]): Args | string {
   let bench = 0;
   let seq = 0;
   let kit: string | null = null;
+  let three = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     if (arg === "") return "an argument is empty";
     if (arg === "--review") review = true;
     else if (arg === "--no-names") names = false;
+    else if (arg === "--3d") three = true;
     else if (arg === "--bench") {
       const value = Number(argv[++i]);
       if (!Number.isInteger(value) || value < 1 || value > 10_000)
@@ -91,8 +95,11 @@ export function parseArgs(argv: readonly string[]): Args | string {
     return "--citizen is a run of its own, without --review, --lookdev or --chat";
   if (landing && (citizen || review || lookdev !== null || chat !== null))
     return "--landing is a run of its own, without --citizen, --review, --lookdev or --chat";
-  if ((!names || bench > 0 || seq > 0) && (review || lookdev !== null || citizen || landing))
-    return "--no-names, --bench and --seq work with shots only";
+  if (
+    (!names || three || bench > 0 || seq > 0) &&
+    (review || lookdev !== null || citizen || landing)
+  )
+    return "--no-names, --3d, --bench and --seq work with shots only";
   if (kit !== null && (review || lookdev !== null || citizen || landing || chat === "none"))
     return "--kit dresses a crowd's shots, so it works with shots and a crowd only";
   const [outDir = "captures/manual", ...shots] = plain;
@@ -114,5 +121,6 @@ export function parseArgs(argv: readonly string[]): Args | string {
     bench,
     seq,
     kit,
+    three,
   };
 }

@@ -96,6 +96,7 @@ import { wantWake } from "../lookdev/message.ts";
 import { siteLandingSteps } from "../lookdev/sitemap.ts";
 import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
+import type { Blow3, Citizen3, Frame3, Monster3, Renderer3, Stand3 } from "../three/frame.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import {
   duskIndex,
@@ -522,6 +523,10 @@ interface Drawn {
   readonly lying: boolean;
   /** Where on screen its shadow is anchored on the ground, or null for none (aboard the city). */
   readonly shade: readonly [number, number] | null;
+  /** Where it stands in tiles (east, south, up), and the pose and facing it is drawn in. */
+  readonly at: readonly [number, number, number];
+  readonly pose: string;
+  readonly facing: string;
 }
 
 /** Counters the clip and the bench read. */
@@ -664,6 +669,10 @@ export class LiveLanding {
   private readonly prefer: string | null;
   /** Names, numbers and corners; off for the captures without lettering. */
   lettering: boolean;
+  /** The 3D renderer, under `?3d` (#946), which draws the landing before the sighting. */
+  three: Renderer3 | null = null;
+  /** The landing as the 3D renderer is handed it, made once a landing. */
+  private stand3: { of: Stand; s: Stand3 } | null = null;
   private stand: Stand | null = null;
   /** The city walking, while the stand is the transit one; null on a landing. */
   private transit: Transit | null = null;
@@ -3800,6 +3809,17 @@ export class LiveLanding {
     const outside = transit ? transit.land.wash.open : stand.plan.wash.outside;
     const late = Math.max(0, Math.min(1, (ct + f - SIGHTING) / (SWEEP / 4)));
     p.begin(!transit && ct >= SIGHTING ? dusked(outside, duskBy(late)) : outside);
+    // Under `?3d`, on a landing before the sighting, the 3D scene in place of the 2D frame, with
+    // the same lettering over it (#946). Transit and the dusk stay 2D for now.
+    if (this.three && !transit && ct < SIGHTING) {
+      try {
+        this.drawThree(this.three, world, f, v, corners);
+        return;
+      } catch (error) {
+        console.warn("the 3D landing failed, drawing it 2D", error);
+        this.three = null;
+      }
+    }
 
     // The country past the map's edge, then the ground over it, each one quad at the camera's
     // scale. In transit, the land moving under the city, the shadows on it and the far legs.
@@ -4083,22 +4103,8 @@ export class LiveLanding {
       }
     }
 
-    // The called citizens' rings, over the ground at their feet.
-    if (this.lettering)
-      for (const d of drawn) {
-        if (!d.citizen || !this.calls.has(d.id) || this.deck?.ids.has(d.id)) continue;
-        const ring = this.ringSprite(this.firstDye(d.id));
-        p.sprite(ring.r, d.sx - ring.ax, d.sy - ring.ay);
-      }
-
-    // The winch lines, from the drum to each body on one.
-    for (const a of world.actors) {
-      if (a.kind !== ADVENTURER || !a.winch || !onLine(a.winch, world.tick)) continue;
-      const [x, y, z] = this.placeOf(a, f);
-      const [ax, ay] = toScreen(v, x, y, z);
-      const [bx, by] = toScreen(v, stand.winch[0], stand.winch[1], stand.winch[2]);
-      line(p, ax, ay - 4, bx, by, 2, ROPE_RGBA);
-    }
+    this.drawRings(drawn);
+    this.drawWinchLines(world, f, v);
 
     // The rest, with every citizen over every monster and place it overlaps (`coverOrder`).
     const front = coverOrder(
@@ -4115,12 +4121,7 @@ export class LiveLanding {
     // `coverOrder` puts every citizen after everything else; the dens' lettering goes between,
     // over the monsters at the mouth and under any citizen standing or lying on it (#874).
     for (const q of front) if (!q.citizen) q.draw();
-    if (this.lettering)
-      for (const l of this.denLabels(v)) {
-        const i = (Math.floor(l.den.y) + PAD) * stand.plan.grid.w + Math.floor(l.den.x) + PAD;
-        if (held && held[i] === 1) continue;
-        p.sprite(l.s.r, l.x, l.y);
-      }
+    this.drawDenLabels(v, held);
     for (const q of front) if (q.citizen) q.draw();
     // The rig alongside stands south of everything aboard, so it is drawn over them.
     if (transit) this.drawRig(world, f, v);
@@ -4132,111 +4133,7 @@ export class LiveLanding {
       const cr = this.crescentSprite(m.facing);
       p.sprite(cr.r, d.sx - cr.ax, d.sy - this.px * 0.62 - cr.ay);
     }
-    if (this.lettering) {
-      for (const n of this.numbers) {
-        const s = this.textSprite(n.text, n.crit ? 22 : 18, false);
-        const [sx, sy] = toScreen(v, n.x, n.y, n.z);
-        p.sprite(s.r, sx + n.dx, sy + n.dy);
-      }
-      // The plates, following their owners as drawn: every leader first, then every plate, so a
-      // leader that can't avoid a plate passes behind it rather than through its letters. Plates
-      // gliding to a new spot go under those at rest, so a glide passes behind the names it
-      // crosses.
-      // A plate gliding, or in a column, is drawn between where it starts the tick and where it
-      // ends it, and its leader's near end goes with it. A plate in the deck's column, or gliding
-      // to or from it, is drawn from the column's anchor as the camera has it now.
-      // Plates were laid `nameLift` above the feet, so they follow a point that far up.
-      const lift = this.nameLift;
-      const where = new Map(
-        drawn.map((d) => [d.id, d.citizen && lift ? { ...d, sy: d.sy - lift } : d]),
-      );
-      const deck = this.deck;
-      const anchor = deck ? this.deckAnchor(deck, v) : null;
-      // A relocating owner's feet have jumped once they are drawn nearer where they end the tick.
-      const landed = (plate: Plate, d: { sx: number; sy: number }): boolean =>
-        Math.hypot(d.sx - plate.tx, d.sy - plate.ty) < Math.hypot(d.sx - plate.fx, d.sy - plate.fy);
-      const at = (plate: Plate, d: { sx: number; sy: number }): [number, number] =>
-        placeAt(plate, f, [d.sx, d.sy], anchor, landed(plate, d));
-      // The called aboard: a ring round the head, in place of the one at the feet.
-      if (deck)
-        for (const d of drawn) {
-          if (!d.citizen || !this.calls.has(d.id) || !deck.ids.has(d.id)) continue;
-          const ring = this.headRingSprite(this.firstDye(d.id));
-          p.sprite(ring.r, d.sx - ring.ax, d.sy - (HEAD_MID * this.px) / PX - ring.ay);
-        }
-      // A plate lifted this tick shows on its new spot only over the second half of the tick
-      // (below), and only while its owner is drawn; until then neither leader starts from it.
-      const t = Math.max(0, Math.min(1, f));
-      const shown = (id: number, q: Plate): boolean =>
-        !q.hidden && where.has(id) && (!q.lifted || t > 0.5);
-      // Every leader at form weight in ink over a casing of the plate's colour, all the casings
-      // first, stopping LEADER_SHORT px short of the figure it names.
-      // A quiet tag's leader is at its letters' ink; the column's is at full ink while any name in
-      // it is.
-      const leaders: Segment[] = [];
-      const quiet: boolean[] = [];
-      // The deck column's one leader, from its near edge to the hull's rim, while names rest in it.
-      if (deck && anchor) {
-        const resting = [...this.plates].filter(([id, q]) => shown(id, q));
-        const rows = columnRows(resting.map(([, q]) => q));
-        if (rows.length) {
-          // From the middle one of the lines with a name resting in it.
-          const mid = (rows[(rows.length - 1) >> 1] as number) * ROW + PLATE_H / 2;
-          const [rx, ry] = toScreen(v, deck.rim[0], deck.rim[1], deck.rim[2]);
-          leaders.push([anchor[0], anchor[1] + mid, rx, ry]);
-          quiet.push(!resting.some(([id]) => deck.ids.has(id) && this.loud.has(id)));
-        }
-      }
-      for (const [id, plate] of this.plates) {
-        const d = where.get(id);
-        if (!d || !plate.leader || !shown(id, plate)) continue;
-        const [x0, y0, x1, y1] = plate.leader;
-        const [px, py] = at(plate, d);
-        leaders.push(short([px + x0 - plate.dx, py + y0 - plate.dy, d.sx + x1, d.sy + y1]));
-        quiet.push(!this.calls.has(id) && !this.loud.has(id));
-      }
-      for (const s of leaders) line(p, s[0], s[1], s[2], s[3], LEADER_W * 3, PLATE_RGBA);
-      for (const [i, s] of leaders.entries())
-        line(p, s[0], s[1], s[2], s[3], LEADER_W, quiet[i] ? QUIET_RGBA : INK_RGBA);
-      // A plate lifted this tick fades out where it was over the first half of the tick, under
-      // every other plate, then fades in at its new spot over the second half. Lifted names that
-      // swap lines never show on one line together. One that another plate is drawn over where it
-      // was is taken away there at once instead (`Plate.gone`), so none of it shows past the
-      // other's ends.
-      for (const [id, plate] of this.plates) {
-        const d = where.get(id);
-        const a = world.actors.find((x) => x.id === id);
-        const lift = plate.lifted;
-        if (!d || !a || plate.hidden || !lift || plate.gone || t >= 0.5) continue;
-        const base: readonly [number, number] | null = lift[2] ? anchor : [d.sx, d.sy];
-        if (!base) continue;
-        // Its tab where it was: toward the city if it left the column, else toward its owner.
-        const left = lift[2] && deck ? deck.side > 0 : lift[0] >= 0;
-        const s = this.plateSprite(a, left);
-        const x = base[0] + lift[0];
-        const y = base[1] + lift[1];
-        p.sprite(s.r, x - s.ax, y - s.ay, 1, 1 - 2 * t);
-      }
-      // Gliding plates under those at rest, and called plates, which stand proud of their box,
-      // over the rest.
-      const rank = (q: Plate, id: number): number =>
-        (q.gliding ? 0 : 2) + (this.calls.has(id) ? 1 : 0);
-      const order = [...this.plates].sort(([ia, a], [ib, b]) => rank(a, ia) - rank(b, ib));
-      for (const [id, plate] of order) {
-        const d = where.get(id);
-        const a = world.actors.find((x) => x.id === id);
-        if (!d || !a || plate.hidden) continue;
-        const left = tabOnLeft(plate, deck);
-        const s = this.plateSprite(a, left);
-        const [px, py] = at(plate, d);
-        if (!plate.lifted) {
-          p.sprite(s.r, px - s.ax, py - s.ay);
-        } else if (t > 0.5) {
-          p.sprite(s.r, px - s.ax, py - s.ay, 1, 2 * t - 1);
-        }
-      }
-      if (corners) this.drawCorners(corners);
-    }
+    if (this.lettering) this.drawNames(world, f, v, drawn, corners);
     p.end();
     this.stats.baked = frames.baked;
     this.stats.bakeMs = Math.round(frames.bakeMs);
@@ -4246,6 +4143,279 @@ export class LiveLanding {
       (st.citizenPages + st.thingPages) * page * page * 4 +
       st.textPages * Math.min(page, 2048) ** 2 * 4 +
       stand.ground.width * stand.ground.height * 4;
+  }
+
+  /** The landing as the 3D renderer draws it, put down whole, then the lettering over it. */
+  private drawThree(
+    three: Renderer3,
+    world: World,
+    f: number,
+    v: View,
+    corners: Corners | null,
+  ): void {
+    const p = this.painter;
+    const drawn = this.figures(world, f, v);
+    three.draw(this.frame3(world, v, drawn));
+    p.refresh(three.canvas);
+    p.ground(three.canvas, 0, 0, 1);
+    this.drawRings(drawn);
+    this.drawWinchLines(world, f, v);
+    this.drawDenLabels(v, null);
+    if (this.lettering) this.drawNames(world, f, v, drawn, corners);
+    p.end();
+  }
+
+  /** What the 3D renderer needs for this frame: everyone where the 2D frame would draw them. */
+  private frame3(world: World, v: View, drawn: readonly Drawn[]): Frame3 {
+    const stand = this.stand as Stand;
+    if (this.stand3?.of !== stand)
+      this.stand3 = {
+        of: stand,
+        s: {
+          size: stand.size,
+          landing: stand.landing,
+          grid: stand.plan.grid,
+          scenery: stand.scenery,
+          places: stand.places,
+          countryTrees: stand.countryTrees,
+        },
+      };
+    const leaders = new Set((world.plate?.packs ?? []).map((pk) => pk.leader));
+    const actors = new Map(world.actors.map((a) => [a.id, a]));
+    const citizens: Citizen3[] = [];
+    const monsters: Monster3[] = [];
+    const where = new Map<number, readonly [number, number, number]>();
+    for (const d of drawn) {
+      const a = actors.get(d.id);
+      if (!a) continue;
+      const [x, y, z] = d.at;
+      where.set(a.id, d.at);
+      if (d.citizen) {
+        const pose = d.pose as Citizen3["pose"];
+        const facing = d.facing as Citizen3["facing"];
+        citizens.push({
+          id: a.id,
+          x,
+          y,
+          z,
+          dress: this.dressOf(a),
+          pose,
+          facing,
+          load: this.loadFor(a),
+        });
+        continue;
+      }
+      const family = familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
+      const build = buildFor(family, a.id, leaders.has(a.id));
+      const pose = d.pose as Monster3["pose"];
+      monsters.push({
+        id: a.id,
+        x,
+        y,
+        z,
+        family,
+        pose,
+        facing: d.facing as Monster3["facing"],
+        build,
+      });
+    }
+    for (const b of this.bodies) {
+      const pose = monsterPose({
+        id: b.id,
+        family: b.family,
+        deadFor: world.tick - b.at,
+        bit: false,
+        struck: false,
+        windup: 0,
+        step: null,
+        wake: 0,
+        sentinel: false,
+        near: false,
+      });
+      if (!where.has(b.id)) where.set(b.id, [b.x, b.y, 0]);
+      if (!pose) continue;
+      const facing = b.facing;
+      monsters.push({
+        id: b.id,
+        x: b.x,
+        y: b.y,
+        z: 0,
+        family: b.family,
+        pose: pose.pose,
+        facing,
+        build: b.build,
+      });
+    }
+    const blows: Blow3[] = [];
+    for (const [by, target] of this.strikes) {
+      const from = where.get(by);
+      const to = where.get(target);
+      const a = actors.get(by);
+      if (!from || !to || !a) continue;
+      const citizen = a.kind === ADVENTURER;
+      const shot = citizen && this.dressOf(a).gear.family === "bow";
+      blows.push({ from, to, citizen, shot, seed: by });
+    }
+    return {
+      stand: this.stand3.s,
+      tick: world.tick,
+      view: v,
+      px: this.px,
+      citizens,
+      monsters,
+      blows,
+      opened: new Set(world.plate?.opened ?? []),
+    };
+  }
+
+  /** The called citizens' rings, over the ground at their feet. */
+  private drawRings(drawn: readonly Drawn[]): void {
+    const p = this.painter;
+    if (this.lettering)
+      for (const d of drawn) {
+        if (!d.citizen || !this.calls.has(d.id) || this.deck?.ids.has(d.id)) continue;
+        const ring = this.ringSprite(this.firstDye(d.id));
+        p.sprite(ring.r, d.sx - ring.ax, d.sy - ring.ay);
+      }
+  }
+
+  /** The winch lines, from the drum to each body on one. */
+  private drawWinchLines(world: World, f: number, v: View): void {
+    const p = this.painter;
+    const stand = this.stand as Stand;
+    const [bx, by] = toScreen(v, stand.winch[0], stand.winch[1], stand.winch[2]);
+    for (const a of world.actors) {
+      if (a.kind !== ADVENTURER || !a.winch || !onLine(a.winch, world.tick)) continue;
+      const [x, y, z] = this.placeOf(a, f);
+      const [ax, ay] = toScreen(v, x, y, z);
+      line(p, ax, ay - 4, bx, by, 2, ROPE_RGBA);
+    }
+  }
+
+  /** The dens' lettering, but on held land. */
+  private drawDenLabels(v: View, held: Uint8Array | null): void {
+    const p = this.painter;
+    const stand = this.stand as Stand;
+    if (this.lettering)
+      for (const l of this.denLabels(v)) {
+        const i = (Math.floor(l.den.y) + PAD) * stand.plan.grid.w + Math.floor(l.den.x) + PAD;
+        if (held && held[i] === 1) continue;
+        p.sprite(l.s.r, l.x, l.y);
+      }
+  }
+
+  /** The numbers, the plates and their leaders, and the corners. */
+  private drawNames(
+    world: World,
+    f: number,
+    v: View,
+    drawn: readonly Drawn[],
+    corners: Corners | null,
+  ): void {
+    const p = this.painter;
+    for (const n of this.numbers) {
+      const s = this.textSprite(n.text, n.crit ? 22 : 18, false);
+      const [sx, sy] = toScreen(v, n.x, n.y, n.z);
+      p.sprite(s.r, sx + n.dx, sy + n.dy);
+    }
+    // The plates, following their owners as drawn: every leader first, then every plate, so a
+    // leader that can't avoid a plate passes behind it rather than through its letters. Plates
+    // gliding to a new spot go under those at rest, so a glide passes behind the names it
+    // crosses.
+    // A plate gliding, or in a column, is drawn between where it starts the tick and where it
+    // ends it, and its leader's near end goes with it. A plate in the deck's column, or gliding
+    // to or from it, is drawn from the column's anchor as the camera has it now.
+    // Plates were laid `nameLift` above the feet, so they follow a point that far up.
+    const lift = this.nameLift;
+    const where = new Map(
+      drawn.map((d) => [d.id, d.citizen && lift ? { ...d, sy: d.sy - lift } : d]),
+    );
+    const deck = this.deck;
+    const anchor = deck ? this.deckAnchor(deck, v) : null;
+    // A relocating owner's feet have jumped once they are drawn nearer where they end the tick.
+    const landed = (plate: Plate, d: { sx: number; sy: number }): boolean =>
+      Math.hypot(d.sx - plate.tx, d.sy - plate.ty) < Math.hypot(d.sx - plate.fx, d.sy - plate.fy);
+    const at = (plate: Plate, d: { sx: number; sy: number }): [number, number] =>
+      placeAt(plate, f, [d.sx, d.sy], anchor, landed(plate, d));
+    // The called aboard: a ring round the head, in place of the one at the feet.
+    if (deck)
+      for (const d of drawn) {
+        if (!d.citizen || !this.calls.has(d.id) || !deck.ids.has(d.id)) continue;
+        const ring = this.headRingSprite(this.firstDye(d.id));
+        p.sprite(ring.r, d.sx - ring.ax, d.sy - (HEAD_MID * this.px) / PX - ring.ay);
+      }
+    // A plate lifted this tick shows on its new spot only over the second half of the tick
+    // (below), and only while its owner is drawn; until then neither leader starts from it.
+    const t = Math.max(0, Math.min(1, f));
+    const shown = (id: number, q: Plate): boolean =>
+      !q.hidden && where.has(id) && (!q.lifted || t > 0.5);
+    // Every leader at form weight in ink over a casing of the plate's colour, all the casings
+    // first, stopping LEADER_SHORT px short of the figure it names.
+    // A quiet tag's leader is at its letters' ink; the column's is at full ink while any name in
+    // it is.
+    const leaders: Segment[] = [];
+    const quiet: boolean[] = [];
+    // The deck column's one leader, from its near edge to the hull's rim, while names rest in it.
+    if (deck && anchor) {
+      const resting = [...this.plates].filter(([id, q]) => shown(id, q));
+      const rows = columnRows(resting.map(([, q]) => q));
+      if (rows.length) {
+        // From the middle one of the lines with a name resting in it.
+        const mid = (rows[(rows.length - 1) >> 1] as number) * ROW + PLATE_H / 2;
+        const [rx, ry] = toScreen(v, deck.rim[0], deck.rim[1], deck.rim[2]);
+        leaders.push([anchor[0], anchor[1] + mid, rx, ry]);
+        quiet.push(!resting.some(([id]) => deck.ids.has(id) && this.loud.has(id)));
+      }
+    }
+    for (const [id, plate] of this.plates) {
+      const d = where.get(id);
+      if (!d || !plate.leader || !shown(id, plate)) continue;
+      const [x0, y0, x1, y1] = plate.leader;
+      const [px, py] = at(plate, d);
+      leaders.push(short([px + x0 - plate.dx, py + y0 - plate.dy, d.sx + x1, d.sy + y1]));
+      quiet.push(!this.calls.has(id) && !this.loud.has(id));
+    }
+    for (const s of leaders) line(p, s[0], s[1], s[2], s[3], LEADER_W * 3, PLATE_RGBA);
+    for (const [i, s] of leaders.entries())
+      line(p, s[0], s[1], s[2], s[3], LEADER_W, quiet[i] ? QUIET_RGBA : INK_RGBA);
+    // A plate lifted this tick fades out where it was over the first half of the tick, under
+    // every other plate, then fades in at its new spot over the second half. Lifted names that
+    // swap lines never show on one line together. One that another plate is drawn over where it
+    // was is taken away there at once instead (`Plate.gone`), so none of it shows past the
+    // other's ends.
+    for (const [id, plate] of this.plates) {
+      const d = where.get(id);
+      const a = world.actors.find((x) => x.id === id);
+      const lift = plate.lifted;
+      if (!d || !a || plate.hidden || !lift || plate.gone || t >= 0.5) continue;
+      const base: readonly [number, number] | null = lift[2] ? anchor : [d.sx, d.sy];
+      if (!base) continue;
+      // Its tab where it was: toward the city if it left the column, else toward its owner.
+      const left = lift[2] && deck ? deck.side > 0 : lift[0] >= 0;
+      const s = this.plateSprite(a, left);
+      const x = base[0] + lift[0];
+      const y = base[1] + lift[1];
+      p.sprite(s.r, x - s.ax, y - s.ay, 1, 1 - 2 * t);
+    }
+    // Gliding plates under those at rest, and called plates, which stand proud of their box,
+    // over the rest.
+    const rank = (q: Plate, id: number): number =>
+      (q.gliding ? 0 : 2) + (this.calls.has(id) ? 1 : 0);
+    const order = [...this.plates].sort(([ia, a], [ib, b]) => rank(a, ia) - rank(b, ib));
+    for (const [id, plate] of order) {
+      const d = where.get(id);
+      const a = world.actors.find((x) => x.id === id);
+      if (!d || !a || plate.hidden) continue;
+      const left = tabOnLeft(plate, deck);
+      const s = this.plateSprite(a, left);
+      const [px, py] = at(plate, d);
+      if (!plate.lifted) {
+        p.sprite(s.r, px - s.ax, py - s.ay);
+      } else if (t > 0.5) {
+        p.sprite(s.r, px - s.ax, py - s.ay, 1, 2 * t - 1);
+      }
+    }
+    if (corners) this.drawCorners(corners);
   }
 
   /**
@@ -4356,6 +4526,9 @@ export class LiveLanding {
           key,
           lying: isLyingPose(pose),
           shade,
+          at: [x, y, z],
+          pose,
+          facing,
         });
       } else {
         const fam = familyOf((kindOf(world, a).rank ?? "fodder") as Rank);
@@ -4367,7 +4540,19 @@ export class LiveLanding {
         const s = this.frames.monster(fam, pose, facing, this.px, "awake", build);
         // A raider aboard in transit sorts with the deck, as a citizen does.
         const key = this.transit && z > 0.01 ? standKey(v, stand.landing.city, x, y, z) : sy;
-        out.push({ id: a.id, citizen: false, s, sx, sy, key, lying: false, shade });
+        out.push({
+          id: a.id,
+          citizen: false,
+          s,
+          sx,
+          sy,
+          key,
+          lying: false,
+          shade,
+          at: [x, y, z],
+          pose,
+          facing,
+        });
       }
     }
     this.stats.offScreen = Math.max(this.stats.offScreen, off);

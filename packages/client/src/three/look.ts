@@ -1,0 +1,279 @@
+// The 3D landing's palette, its materials and its haze (#946, under the rules on #945): smooth
+// normals shaded through a painted ramp of three bands, one sun from the west, a cool sky in the
+// shade, and haze that starts past the outermost citizen. Nothing on the ground blooms by day:
+// lamps and windows stay under the bloom threshold, and only blows pass it.
+
+import * as THREE from "three";
+import { mergeVertices } from "three/examples/jsm/utils/BufferGeometryUtils.js";
+
+export const col = (hex: string): THREE.Color => new THREE.Color(hex);
+
+export const LOOK = {
+  sun: { color: "#ffd2a0", intensity: 3.4, elevation: 30, azimuth: 267 },
+  sky: "#8aa6c4",
+  bounce: "#6a5a40",
+  hemi: 1.15,
+  haze: "#aebfc2",
+  exposure: 1.0,
+  /** Over every lamp and window, so by day only blows bloom. */
+  bloom: { strength: 0.6, radius: 0.5, threshold: 1.1 },
+  grain: 0.03,
+  /** The ground's ramp per terrain, low and high ends, mixed by fine noise. */
+  ground: {
+    grass: ["#64773a", "#7e8a48"],
+    deep_grass: ["#5a6c36", "#6e7c42"],
+    path: ["#9e8a64", "#b19c72"],
+    camp: ["#958262", "#a8946e"],
+    shore: ["#a29672", "#b4a87e"],
+    bank: ["#7e7250", "#8e805a"],
+    water: ["#34484a", "#3a5050"],
+    rock: ["#6c675e", "#7a746a"],
+    tree: ["#4e5c34", "#5e6c3e"],
+    dark_tree: ["#3e4834", "#4a563e"],
+    den: ["#54473a", "#665646"],
+    country: ["#617043", "#73804e"],
+  } as Record<string, [string, string]>,
+  water: "#2e5a5e",
+  leaf: ["#536c30", "#6a8238", "#7c8a40", "#5c7838"],
+  pine: ["#334c3a", "#3c5644", "#2e4638"],
+  trunk: "#4a3828",
+  rock: ["#6a665f", "#746e66", "#605d58", "#7c766c"],
+  iron: "#3d4146",
+  ironDark: "#2c2f34",
+  belly: "#35312f",
+  brass: "#b08a44",
+  plank: "#8a6a46",
+  plankDeck: "#7a6450",
+  roomWall: "#6e5038",
+  roof: ["#7a3e2c", "#5e4a3e", "#8a5236", "#4e5a5e"],
+  wall: ["#b9a688", "#a89478", "#c4b090", "#9e8c70"],
+  hide: "#2c2630",
+  /** Lit things that do not bloom by day: under the threshold. */
+  window: new THREE.Color("#ffb45a").multiplyScalar(0.95),
+  furnace: new THREE.Color("#ff7a2a").multiplyScalar(1),
+  lamp: new THREE.Color("#ffc070").multiplyScalar(0.95),
+  eye: new THREE.Color("#ff6a2a").multiplyScalar(0.9),
+  /** Blows: well over the threshold. */
+  blowCitizen: new THREE.Color("#fff0c8").multiplyScalar(6),
+  blowMonster: new THREE.Color("#ff6a3a").multiplyScalar(5),
+  arrow: new THREE.Color("#ffe0a0").multiplyScalar(7),
+};
+
+/** The sun's direction, toward it, in three's axes (X east, Y up, Z south). */
+export function sunDirection(): THREE.Vector3 {
+  const el = (LOOK.sun.elevation * Math.PI) / 180;
+  // Degrees from north, clockwise: 270 is due west.
+  const az = (LOOK.sun.azimuth * Math.PI) / 180;
+  return new THREE.Vector3(
+    Math.sin(az) * Math.cos(el),
+    Math.sin(el),
+    -Math.cos(az) * Math.cos(el),
+  ).normalize();
+}
+
+// ---------------------------------------------------------------------------
+// Haze: by distance on the ground from the middle of the landing's people, starting past the
+// outermost of them, so the middle of the frame stays clear. Set each frame.
+
+export const HAZE = {
+  hazeCentre: { value: new THREE.Vector2() },
+  hazeNear: { value: 30 },
+  hazeFar: { value: 60 },
+  hazeMost: { value: 0.5 },
+  hazeColour: { value: col(LOOK.haze) },
+};
+
+const HAZE_VERTEX = "varying vec2 vHazeGround;";
+const HAZE_WORLD = "vHazeGround = (modelMatrix * vec4(transformed, 1.0)).xz;";
+const HAZE_FRAGMENT = `varying vec2 vHazeGround;
+uniform vec2 hazeCentre;
+uniform float hazeNear;
+uniform float hazeFar;
+uniform float hazeMost;
+uniform vec3 hazeColour;`;
+const HAZE_MIX = `{
+  float hz = smoothstep(hazeNear, hazeFar, length(vHazeGround - hazeCentre)) * hazeMost;
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, hazeColour, hz);
+}`;
+
+/** A material that takes the haze in place of three's fog. */
+export function hazed<T extends THREE.Material>(m: T): T {
+  m.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, HAZE);
+    s.vertexShader = s.vertexShader
+      .replace("#include <fog_pars_vertex>", HAZE_VERTEX)
+      .replace("#include <fog_vertex>", HAZE_WORLD);
+    s.fragmentShader = s.fragmentShader
+      .replace("#include <fog_pars_fragment>", HAZE_FRAGMENT)
+      .replace("#include <fog_fragment>", HAZE_MIX);
+  };
+  return m;
+}
+
+// ---------------------------------------------------------------------------
+// The ramp: three bands of direct light (shade, half and lit) over the sky's fill.
+
+let ramp: THREE.DataTexture | null = null;
+
+/**
+ * The gradient map: the light's angle to the surface, from facing away to facing it, read in
+ * eight steps. Facing away takes none of the sun, so the shade is the sky's fill in the
+ * surface's colour; a narrow half band at the turn; the rest full sun.
+ */
+function rampTexture(): THREE.DataTexture {
+  if (ramp) return ramp;
+  const steps = [0, 0, 0, 0, 0.42, 1, 1, 1];
+  const data = new Uint8Array(steps.length * 4);
+  for (const [i, s] of steps.entries()) data.set([s * 255, s * 255, s * 255, 255], i * 4);
+  ramp = new THREE.DataTexture(data, steps.length, 1, THREE.RGBAFormat);
+  ramp.minFilter = THREE.NearestFilter;
+  ramp.magFilter = THREE.NearestFilter;
+  ramp.generateMipmaps = false;
+  ramp.needsUpdate = true;
+  return ramp;
+}
+
+/** A surface painted through the ramp, coloured by its vertices. */
+export function painted(opts: THREE.MeshToonMaterialParameters = {}): THREE.MeshToonMaterial {
+  return hazed(
+    new THREE.MeshToonMaterial({ vertexColors: true, gradientMap: rampTexture(), ...opts }),
+  );
+}
+
+/** Something that gives light rather than taking it, coloured by its vertices. */
+export function glowing(): THREE.MeshBasicMaterial {
+  return hazed(new THREE.MeshBasicMaterial({ vertexColors: true }));
+}
+
+// ---------------------------------------------------------------------------
+// Geometry helpers: everything is merged into a few meshes, as position, normal and colour.
+
+/** Normals shared at every corner, so curved things shade round. */
+export function smooth(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  g.deleteAttribute("normal");
+  g.deleteAttribute("uv");
+  const out = mergeVertices(g, 1e-4);
+  out.computeVertexNormals();
+  return out;
+}
+
+/** A geometry in one colour, as vertex colours, unindexed, with its own normals kept. */
+export function tint(g0: THREE.BufferGeometry, c: THREE.Color): THREE.BufferGeometry {
+  if (!g0.getAttribute("normal")) g0.computeVertexNormals();
+  const g = g0.index ? g0.toNonIndexed() : g0;
+  g.deleteAttribute("uv");
+  const n = (g.getAttribute("position") as THREE.BufferAttribute).count;
+  const a = new Float32Array(n * 3);
+  for (let i = 0; i < n; i++) a.set([c.r, c.g, c.b], i * 3);
+  g.setAttribute("color", new THREE.BufferAttribute(a, 3));
+  return g;
+}
+
+/** Joins geometries that all carry position, normal and colour. */
+export function merge(geoms: readonly THREE.BufferGeometry[]): THREE.BufferGeometry {
+  let n = 0;
+  for (const g of geoms) n += (g.getAttribute("position") as THREE.BufferAttribute).count;
+  const pos = new Float32Array(n * 3);
+  const nor = new Float32Array(n * 3);
+  const colr = new Float32Array(n * 3);
+  let o = 0;
+  for (const g0 of geoms) {
+    const g = g0.index ? g0.toNonIndexed() : g0;
+    if (!g.getAttribute("normal")) g.computeVertexNormals();
+    const p = g.getAttribute("position") as THREE.BufferAttribute;
+    const q = g.getAttribute("normal") as THREE.BufferAttribute;
+    const c = g.getAttribute("color") as THREE.BufferAttribute | undefined;
+    pos.set(p.array as Float32Array, o * 3);
+    nor.set(q.array as Float32Array, o * 3);
+    if (c) colr.set(c.array as Float32Array, o * 3);
+    else colr.fill(1, o * 3, (o + p.count) * 3);
+    o += p.count;
+  }
+  const out = new THREE.BufferGeometry();
+  out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+  out.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  out.setAttribute("color", new THREE.BufferAttribute(colr, 3));
+  return out;
+}
+
+/** A box between two corners, in three's axes. */
+export function box(
+  x0: number,
+  y0: number,
+  z0: number,
+  x1: number,
+  y1: number,
+  z1: number,
+): THREE.BufferGeometry {
+  const g = new THREE.BoxGeometry(Math.abs(x1 - x0), Math.abs(y1 - y0), Math.abs(z1 - z0));
+  g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+  return g;
+}
+
+/** A tapered rod from a to b, round. */
+export function rod(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  ra: number,
+  rb: number,
+  seg = 10,
+): THREE.BufferGeometry {
+  const d = new THREE.Vector3().subVectors(b, a);
+  const len = d.length();
+  const g = new THREE.CylinderGeometry(rb, ra, len, seg, 1);
+  g.translate(0, len / 2, 0);
+  g.applyQuaternion(
+    new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()),
+  );
+  g.translate(a.x, a.y, a.z);
+  return g;
+}
+
+/** Tile coordinates (x east, y south, z up) to three's (X east, Y up, Z south). */
+export const at3 = (x: number, y: number, z = 0): THREE.Vector3 => new THREE.Vector3(x, z, y);
+
+// ---------------------------------------------------------------------------
+// A seeded hash and value noise, so the scene is the same on every run.
+
+export function hash2(x: number, y: number, s = 0): number {
+  let h =
+    (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s, 2147483647)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+export function vnoise(x: number, y: number, s = 0): number {
+  const xi = Math.floor(x);
+  const yi = Math.floor(y);
+  const xf = x - xi;
+  const yf = y - yi;
+  const u = xf * xf * (3 - 2 * xf);
+  const v = yf * yf * (3 - 2 * yf);
+  const a = hash2(xi, yi, s);
+  const b = hash2(xi + 1, yi, s);
+  const c = hash2(xi, yi + 1, s);
+  const d = hash2(xi + 1, yi + 1, s);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+export function fbm(x: number, y: number, s = 0, oct = 4): number {
+  let sum = 0;
+  let amp = 0.5;
+  let f = 1;
+  for (let i = 0; i < oct; i++) {
+    sum += amp * vnoise(x * f, y * f, s + i * 17);
+    amp *= 0.5;
+    f *= 2;
+  }
+  return sum;
+}
+
+/** A small seeded generator, for the pieces that are laid by chance. */
+export function rng(seed: number): () => number {
+  let s = seed >>> 0 || 1;
+  return () => {
+    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+    return s / 4294967296;
+  };
+}

@@ -11,6 +11,7 @@ const NONE = {
   bench: 0,
   seq: 0,
   kit: null,
+  three: false,
 };
 
 describe("the capture command's arguments", () => {
@@ -93,6 +94,16 @@ describe("the capture command's arguments", () => {
     expect(typeof parseArgs(["out", "--landing", "--bench", "10"])).toBe("string");
   });
 
+  it("asks for the 3D landing with shots only", () => {
+    expect(parseArgs(["out", "peace:3000"])).toMatchObject({ three: false });
+    expect(parseArgs(["out", "peace:3000", "--3d"])).toMatchObject({
+      shots: ["peace:3000"],
+      three: true,
+    });
+    expect(typeof parseArgs(["out", "--review", "--3d"])).toBe("string");
+    expect(typeof parseArgs(["out", "--lookdev", "all", "--3d"])).toBe("string");
+  });
+
   it("saves a run of full-rate frames after each shot when asked", () => {
     expect(parseArgs(["out", "ramp:2046", "--seq", "36"])).toMatchObject({ seq: 36 });
     expect(parseArgs(["out", "--seq", "0"])).toBe("--seq needs a number of frames from 1 to 600");
@@ -114,6 +125,7 @@ describe("the capture command's arguments", () => {
       bench: 0,
       seq: 0,
       kit: null,
+      three: false,
     });
     expect(parseArgs(["out", "--lookdev"])).toBe("--lookdev needs scene names, or all");
     expect(parseArgs(["out", "--lookdev", "all", "--review"])).toBe(

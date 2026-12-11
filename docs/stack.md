@@ -2,18 +2,18 @@
 
 TypeScript throughout, in a pnpm workspace. Everything runs in containers.
 
-| Part            | Choice                                  | Why                                                                                                                                                                           |
-| --------------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Language        | TypeScript (strict) on Node 24          | The simulation runs unchanged in the server, the browser (replays and captures) and tests. One toolchain is less to maintain.                                                 |
-| Workspace       | pnpm workspace                          | `packages/sim`, `packages/chat`, `packages/server`, `packages/client`, `tools/capture`.                                                                                       |
-| Simulation      | `packages/sim`, no runtime dependencies | Pure and deterministic: integers, a seeded generator, no clock. Holds the world, the bot VM, the Tactics compiler, items and drops (docs/items.md).                           |
-| Chat            | `packages/chat`, depends on the sim     | Pure. The gate from a chat's messages to the world's inputs: the parser, flood control, the ignore list, the input queue, and the scripted crowd (docs/chat.md).              |
-| Server          | `packages/server`, Node + `ws`          | Runs the world in real time, saves snapshots and their input logs to `data/` and streams the world over a WebSocket on port 4311.                                             |
-| Viewer          | `packages/client`, Vite, Canvas 2D      | Draws the whole frame on one canvas with the browser's own drawing calls; no rendering library. It can also drive the sim itself from a seed, which is how captures are made. |
-| Captures        | `tools/capture`, Playwright (Chromium)  | Loads the viewer in capture mode, steps the clock, saves frames, and with `--review` the watch-review set and its metrics.                                                    |
-| Tests           | Vitest                                  | Unit tests beside the code; determinism and snapshot tests in `packages/sim`.                                                                                                 |
-| Lint and format | Biome                                   | One fast tool for both.                                                                                                                                                       |
-| CI              | GitHub Actions                          | One required job, `gate`: install, lint, typecheck, test.                                                                                                                     |
+| Part            | Choice                                  | Why                                                                                                                                                                                                                                  |
+| --------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Language        | TypeScript (strict) on Node 24          | The simulation runs unchanged in the server, the browser (replays and captures) and tests. One toolchain is less to maintain.                                                                                                        |
+| Workspace       | pnpm workspace                          | `packages/sim`, `packages/chat`, `packages/server`, `packages/client`, `tools/capture`.                                                                                                                                              |
+| Simulation      | `packages/sim`, no runtime dependencies | Pure and deterministic: integers, a seeded generator, no clock. Holds the world, the bot VM, the Tactics compiler, items and drops (docs/items.md).                                                                                  |
+| Chat            | `packages/chat`, depends on the sim     | Pure. The gate from a chat's messages to the world's inputs: the parser, flood control, the ignore list, the input queue, and the scripted crowd (docs/chat.md).                                                                     |
+| Server          | `packages/server`, Node + `ws`          | Runs the world in real time, saves snapshots and their input logs to `data/` and streams the world over a WebSocket on port 4311.                                                                                                    |
+| Viewer          | `packages/client`, Vite, Canvas 2D      | Draws the whole frame on one canvas with the browser's own drawing calls. three.js (pinned) draws the 3D landing behind `?3d` and is loaded only then. It can also drive the sim itself from a seed, which is how captures are made. |
+| Captures        | `tools/capture`, Playwright (Chromium)  | Loads the viewer in capture mode, steps the clock, saves frames, and with `--review` the watch-review set and its metrics.                                                                                                           |
+| Tests           | Vitest                                  | Unit tests beside the code; determinism and snapshot tests in `packages/sim`.                                                                                                                                                        |
+| Lint and format | Biome                                   | One fast tool for both.                                                                                                                                                                                                              |
+| CI              | GitHub Actions                          | One required job, `gate`: install, lint, typecheck, test.                                                                                                                                                                            |
 
 ## Containers
 
@@ -126,6 +126,13 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   (`packages/sim/src/stream.ts`) puts each tick's world together from the
   server's messages and `message.ts` reads it; a city of its own writes and
   reads the same messages the server sends. `?renderer=canvas` draws with Canvas 2D.
+  `?3d` loads the 3D landing (`packages/client/src/three/`, three.js), and only
+  then: on a landing before the sighting, the live landing hands it each
+  frame's figures at their 2D places. It draws the frame through the cabinet
+  projection as a camera, and the landing puts that down as its ground and
+  letters over it as usual. Its city, citizens, monsters, country and blows
+  are stand-ins, one module each, and transit and the dusk stay 2D
+  ([decisions/0078](decisions/0078-a-lit-3d-landing-through-the-cabinet-projection.md)).
   Until the server sends a world, and while it cannot be reached, the page says
   "waiting for the world" over the frame.
   Ports bind to 127.0.0.1 only.
@@ -136,6 +143,7 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   to draw. These frames use `crowd-15` by default. Pass `--chat <crowd>` to
   choose another crowd file or `--chat none` for an empty city. The command
   stops before saving a crowd frame if the viewer reports zero citizens.
+  `--3d` shoots the 3D landing (`?3d`).
   `--no-names` shoots the landing without names, numbers and corners, and
   `--bench <n>` times n frames after each shot and writes `<name>.bench.json`
   (`whole` is the drawing, `step` the world's sixtieth of a second before it,

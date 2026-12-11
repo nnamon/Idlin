@@ -2235,3 +2235,32 @@ export function standingHeight(family: Family, build = 0): number {
   const f = monsterFrame(family, "stand", "E", 250, build) as Frame;
   return -f.box[1];
 }
+
+/**
+ * Mockup M1 (#945): a family's rig for a pose, turned to its heading and let down onto the
+ * ground, as solids in world units (east, north, up; a citizen 250 tall) for a 3D renderer.
+ */
+export function monsterSolids(
+  family: Family,
+  p: Pose,
+  facing: Facing,
+  build = 0,
+): { shape: Shape; tones: Tones; tag: string }[] {
+  const b = family === "hunter" ? Math.min(BUILDS_OF.hunter - 1, Math.max(0, build)) : 0;
+  const sc: Scale = { k: 1, s: 6.25 };
+  const heading = drawnHeading(facing);
+  const near = viewerSide(heading);
+  const back = Math.cos(heading) * VIEW[0] + Math.sin(heading) * VIEW[1] < 0;
+  const rig = rigOf(family, p, b, sc, near, back);
+  let lift = 0;
+  if (rig.settle) {
+    let low = Number.POSITIVE_INFINITY;
+    for (const part of rig.parts)
+      if (part.shape.kind !== "disc")
+        for (const q of samples(part.shape, ID)) low = Math.min(low, q[2]);
+    lift = -low;
+  }
+  const world: Xf = compose(translate(v(0, 0, lift)), yawAbout(heading));
+  return carry(rig.parts, world).map((q) => ({ shape: q.shape, tones: q.tones, tag: q.tag }));
+}
+export type { Shape as MonsterShape };

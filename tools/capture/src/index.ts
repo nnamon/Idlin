@@ -72,6 +72,7 @@ const {
   bench,
   seq,
   kit,
+  three,
 } = args;
 // Read the baseline before anything else, so a wrong folder fails at once and not after the run.
 const before = baseline ? decodePng(await readFile(join(baseline, "storyboard.png"))) : null;
@@ -121,8 +122,12 @@ async function open(
 ): Promise<ReturnType<Idlin["state"]>> {
   const people = crowd === null ? "" : `&chat=${crowd}${kit === null ? "" : `&kit=${kit}`}`;
   const lettering = names ? "" : "&nonames";
-  await page.goto(`${origin}/?capture&seed=1&tick=${tick}${people}${lettering}`);
-  await page.waitForSelector("body[data-ready], body[data-error]", { timeout: 60_000 });
+  const renderer = three ? "&3d" : "";
+  await page.goto(`${origin}/?capture&seed=1&tick=${tick}${people}${lettering}${renderer}`);
+  // The 3D frame is drawn by SwiftShader on the CPU here, which takes a while.
+  await page.waitForSelector("body[data-ready], body[data-error]", {
+    timeout: three ? 300_000 : 60_000,
+  });
   const failure = await page.evaluate(() => document.body.dataset.error ?? null);
   if (failure !== null) throw new Error(`the viewer failed to start: ${failure}`);
   const state = await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.state());

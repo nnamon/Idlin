@@ -343,7 +343,7 @@ export function planOf(size: CitySize): P[] {
 }
 
 /** The belly's outline at z = 1.5: the bow raked back under the deck. */
-function bellyOf(size: CitySize): P[] {
+export function bellyOf(size: CitySize): P[] {
   const [W, H] = CITIES[size].hull;
   return [
     [0.3, 0],
@@ -414,13 +414,13 @@ export function stacksOf(size: CitySize): { x: number; y: number; r: number; top
 }
 
 /** The engine house the stacks rise from, at the stern. */
-const engineHouse = (size: CitySize): Block => {
+export const engineHouse = (size: CitySize): Block => {
   const [a, w] = CITIES[size].tall[0] as readonly [number, number];
   return { x0: a + 0.3, x1: a + w + 1.4, y0: 0.2, y1: 2.95, z1: 6.25, kind: "engine" };
 };
 
 /** The crane at the prow: its post's middle, the jib's tip and the hook. */
-function craneOf(size: CitySize): { post: P3; tip: P3; hook: P3 } {
+export function craneOf(size: CitySize): { post: P3; tip: P3; hook: P3 } {
   const [W] = CITIES[size].hull;
   return {
     post: [W - 2.5, 1.7, DECK_Z + 1.0],

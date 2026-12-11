@@ -4,6 +4,44 @@ This is the standard every `look` change is drawn to and signed off against.
 The art director owns it ([AGENTS.md](../AGENTS.md), section 2) and changes it
 by pull request like any other doc.
 
+**The landing is moving to a lit 3D scene** ([decision
+0078](decisions/0078-a-lit-3d-landing-through-the-cabinet-projection.md),
+the plan on #945). It is behind the viewer's `?3d` until it becomes the
+default, and this page is rewritten to the look as built after that.
+Until then a look pass judges by the ten checks on #945 and the same-size
+comparison with its three game-view references, not by section 13's
+checklist. The rules every brief in the #945 plan carries (values, exposure
+order, form, size, haze) stand over anything below that disagrees.
+
+Retired now, by heading:
+
+- The second paragraph of this opening, on the 2D redraw.
+- Section 1's sentence on flat, saturated colour in three tones with a hard
+  shadow.
+- Section 2, The pen, all of it.
+- In section 3, the flat three-tone fill rules and the horde's ink, paper
+  and hatch rules.
+- In section 4, under The projection, the bullets "Figures are full figures"
+  (sheets set on the ground) and "Shadows fall east" (the flat hard-edged
+  shape). What comes forward and Depth and cover, as drawing-order rules.
+  The need behind them stays: a citizen is never lost behind something.
+- In section 5, Construction, and the "What is drawn" column of the Sizes
+  table with its rule on parts dropping in and out during a zoom.
+- In section 6, the drawing rules for hides, and The raider rig.
+- In section 8, the rules for stamped pieces and their flat shadows.
+- In section 9, How ink moves and Drawings not on a sheet yet.
+- Section 10's ink effects.
+- Section 13, the checklist and What meets this today.
+
+Kept until the rewrite: section 1's cabinet cutaway, the fixed bearing and
+the 40 px citizen; the projection's numbers, the camera rule and Freedom in
+section 4; the heights in section 5's Sizes, and Poses as what a pose has to
+say; section 6's families, their three states and the elite's crest as a
+silhouette; section 7's build, districts, winch, upgrades, growth and how
+the shield behaves; section 8's biomes; section 9's On the tick; section 11,
+lettering and the corners, apart from the plate paper's brightness; and the
+base hues in section 3, with Light by phase as intent.
+
 It is written for the game Idlin is becoming: a machine city that walks the
 world on legs, stops at generated landings, and sends its citizens out to
 farm and fight before a horde arrives (#331). A citizen is a chatter's

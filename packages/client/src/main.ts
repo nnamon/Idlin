@@ -211,6 +211,16 @@ async function main(): Promise<void> {
   // The landing in direction C (#753), on a canvas of its own over the old one. `?nonames`
   // leaves the lettering off: names, numbers and the corners.
   const live = new LiveLanding(frame, params.get("renderer"), !params.has("nonames"));
+  /** `?3d`: the landing drawn by the 3D renderer (#946), which is loaded only then. */
+  const attach3d = async (): Promise<void> => {
+    if (!params.has("3d")) return;
+    const { Landing3D } = await import("./three/landing.ts");
+    try {
+      live.three = new Landing3D();
+    } catch (error) {
+      console.warn("no WebGL for the 3D landing, drawing it 2D", error);
+    }
+  };
 
   let scene = new WorldScene();
   let lastTick = -1;
@@ -261,6 +271,7 @@ async function main(): Promise<void> {
       take,
       draw,
     };
+    await attach3d();
     follow(view, { programs }, server);
     return;
   }
@@ -432,6 +443,9 @@ async function main(): Promise<void> {
         };
       },
     };
+    // The frames run on to the shot above are drawn 2D, which lays the name tags out the same;
+    // only the shot itself waits on the 3D renderer.
+    await attach3d();
     draw(fraction);
     document.body.dataset.ready = "1";
     return;
@@ -452,6 +466,7 @@ async function main(): Promise<void> {
     }
     draw(owed / tickMs);
   };
+  await attach3d();
   requestAnimationFrame(loop);
 }
 
