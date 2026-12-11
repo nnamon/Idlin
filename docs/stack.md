@@ -2,18 +2,18 @@
 
 TypeScript throughout, in a pnpm workspace. Everything runs in containers.
 
-| Part            | Choice                                  | Why                                                                                                                                                                                                                                  |
-| --------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Language        | TypeScript (strict) on Node 24          | The simulation runs unchanged in the server, the browser (replays and captures) and tests. One toolchain is less to maintain.                                                                                                        |
-| Workspace       | pnpm workspace                          | `packages/sim`, `packages/chat`, `packages/server`, `packages/client`, `tools/capture`.                                                                                                                                              |
-| Simulation      | `packages/sim`, no runtime dependencies | Pure and deterministic: integers, a seeded generator, no clock. Holds the world, the bot VM, the Tactics compiler, items and drops (docs/items.md).                                                                                  |
-| Chat            | `packages/chat`, depends on the sim     | Pure. The gate from a chat's messages to the world's inputs: the parser, flood control, the ignore list, the input queue, and the scripted crowd (docs/chat.md).                                                                     |
-| Server          | `packages/server`, Node + `ws`          | Runs the world in real time, saves snapshots and their input logs to `data/` and streams the world over a WebSocket on port 4311.                                                                                                    |
-| Viewer          | `packages/client`, Vite, Canvas 2D      | Draws the whole frame on one canvas with the browser's own drawing calls. three.js (pinned) draws the 3D landing behind `?3d` and is loaded only then. It can also drive the sim itself from a seed, which is how captures are made. |
-| Captures        | `tools/capture`, Playwright (Chromium)  | Loads the viewer in capture mode, steps the clock, saves frames, and with `--review` the watch-review set and its metrics.                                                                                                           |
-| Tests           | Vitest                                  | Unit tests beside the code; determinism and snapshot tests in `packages/sim`.                                                                                                                                                        |
-| Lint and format | Biome                                   | One fast tool for both.                                                                                                                                                                                                              |
-| CI              | GitHub Actions                          | One required job, `gate`: install, lint, typecheck, test.                                                                                                                                                                            |
+| Part            | Choice                                  | Why                                                                                                                                                                                                                                                          |
+| --------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Language        | TypeScript (strict) on Node 24          | The simulation runs unchanged in the server, the browser (replays and captures) and tests. One toolchain is less to maintain.                                                                                                                                |
+| Workspace       | pnpm workspace                          | `packages/sim`, `packages/chat`, `packages/server`, `packages/client`, `tools/capture`.                                                                                                                                                                      |
+| Simulation      | `packages/sim`, no runtime dependencies | Pure and deterministic: integers, a seeded generator, no clock. Holds the world, the bot VM, the Tactics compiler, items and drops (docs/items.md).                                                                                                          |
+| Chat            | `packages/chat`, depends on the sim     | Pure. The gate from a chat's messages to the world's inputs: the parser, flood control, the ignore list, the input queue, and the scripted crowd (docs/chat.md).                                                                                             |
+| Server          | `packages/server`, Node + `ws`          | Runs the world in real time, saves snapshots and their input logs to `data/` and streams the world over a WebSocket on port 4311.                                                                                                                            |
+| Viewer          | `packages/client`, Vite, Canvas 2D      | Draws the whole frame on one canvas with the browser's own drawing calls. three.js (pinned) draws the 3D landing, the default view; `?2d` draws the 2D one without loading it. It can also drive the sim itself from a seed, which is how captures are made. |
+| Captures        | `tools/capture`, Playwright (Chromium)  | Loads the viewer in capture mode, steps the clock, saves frames, and with `--review` the watch-review set and its metrics.                                                                                                                                   |
+| Tests           | Vitest                                  | Unit tests beside the code; determinism and snapshot tests in `packages/sim`.                                                                                                                                                                                |
+| Lint and format | Biome                                   | One fast tool for both.                                                                                                                                                                                                                                      |
+| CI              | GitHub Actions                          | One required job, `gate`: install, lint, typecheck, test.                                                                                                                                                                                                    |
 
 ## Containers
 
@@ -126,9 +126,16 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   (`packages/sim/src/stream.ts`) puts each tick's world together from the
   server's messages and `message.ts` reads it; a city of its own writes and
   reads the same messages the server sends. `?renderer=canvas` draws with Canvas 2D.
-  `?3d` loads the 3D landing (`packages/client/src/three/`, three.js), and only
-  then: on a landing before the sighting and in transit, the live landing
-  hands it each frame's figures at their 2D places. It draws the frame through the cabinet
+  The frame fills the window (`packages/client/src/fill.ts`): the landing is
+  laid out at the window's size in CSS pixels, so a wider window shows more
+  ground and the lettering and corners keep their size, and it is drawn at the
+  screen's pixel ratio, at most 2 and never more than twice the pixels of a
+  1920 by 1080 frame. The 2D view and Canvas 2D draw at one pixel a pixel. The
+  old deck scene is drawn at 1920 by 1080 and stretched over the window.
+  The landing is drawn by the 3D renderer (`packages/client/src/three/`,
+  three.js) unless `?2d` asks for the 2D one, which doesn't load three.js;
+  `?3d` is the default by its old name. On a landing and in transit the live
+  landing hands it each frame's figures at their 2D places. It draws the frame through the cabinet
   projection as a camera, and the landing puts that down as its ground and
   letters over it as usual. Its city (`three/city*.ts`) is built from the plan
   and heights in `landing/city.ts`, with its smoke and flag moved by the tick.
@@ -158,9 +165,12 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   These frames use `crowd-15` by default. Pass `--chat <crowd>` to
   choose another crowd file or `--chat none` for an empty city. The command
   stops before saving a crowd frame if the viewer reports zero citizens.
-  `--3d` shoots the 3D landing (`?3d`), and `--close` its close view
-  (`?3d=close`). `--citizen --3d <pages>` shoots the lit citizen's sheet.
-  A `--3d` shot also writes `<name>.bright.json`: of the frame's brightest
+  Shots and `--review` show the 3D landing, the viewer's default; `--2d`
+  shoots the 2D one (`?2d`), and `--close` the 3D close view (`?3d=close`).
+  The window is 1920 by 1080 unless a shot gives its own size; `--size
+  1920x950` sets it for every shot that doesn't, and `--dpr 2` the screen's
+  pixel ratio. `--citizen --3d <pages>` shoots the lit citizen's sheet.
+  A 3D shot also writes `<name>.bright.json`: of the frame's brightest
   0.05% of pixels, how many fall inside the boxes the page reports round its
   blows and kill rings, and the brightest pixel inside them and outside them.
   `--no-names` shoots the landing without names, numbers and corners, and

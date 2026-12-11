@@ -83,6 +83,7 @@ import {
   lookOf,
 } from "../citizen/look.ts";
 import { type Facing, facingsOf, type Pose } from "../citizen/pose.ts";
+import type { FrameSize } from "../fill.ts";
 import {
   BUILDS_OF,
   buildFor,
@@ -305,8 +306,13 @@ import {
   type Walk,
 } from "./walk.ts";
 
-export const W = 1920;
-export const H = 1080;
+/**
+ * The frame's size in layout pixels: the window's (#977), set by `LiveLanding.resize`. Everything
+ * on the landing is measured in these, so the camera, the culling and the corners follow the
+ * window. There is one landing on a page, so the size is the module's.
+ */
+let W = 1920;
+let H = 1080;
 /** A citizen's height on the landing, in pixels, at every camera. */
 export const PX = 40;
 const TICK = 1 / TICKS_PER_SECOND;
@@ -752,10 +758,13 @@ export class LiveLanding {
   private readonly prefer: string | null;
   /** Names, numbers and corners; off for the captures without lettering. */
   lettering: boolean;
-  /** The 3D renderer, under `?3d` (#946), which draws the landing before the sighting. */
+  /** The 3D renderer (#946), which draws the landing in the default view; null under `?2d`. */
   three: Renderer3 | null = null;
+  /** The frame as last sized (`resize`), and the pixel ratio the canvas is drawn at. */
+  private size: FrameSize = { w: W, h: H, ratio: 1, bufferW: W, bufferH: H };
+  private ratio = 1;
   /**
-   * Under `?3d`: the camera moves between deck and landing, the hull settles, and the landing
+   * In the 3D view: the camera moves between deck and landing, the hull settles, and the landing
    * lifted off from is kept as the land behind (#953). Set before the first tick, since the
    * renderer itself loads later.
    */
@@ -946,13 +955,39 @@ export class LiveLanding {
 
   private freshCanvas(): HTMLCanvasElement {
     const c = document.createElement("canvas");
-    c.width = W;
-    c.height = H;
+    this.sizeCanvas(c);
     c.style.position = "absolute";
     c.style.left = "0";
     c.style.top = "0";
     c.hidden = true;
     return c;
+  }
+
+  /** Gives a canvas the frame's layout size on the page and its buffer size at `ratio`. */
+  private sizeCanvas(c: HTMLCanvasElement): void {
+    c.width = this.ratio === 1 ? W : this.size.bufferW;
+    c.height = this.ratio === 1 ? H : this.size.bufferH;
+    c.style.width = `${W}px`;
+    c.style.height = `${H}px`;
+  }
+
+  /**
+   * Sizes the frame to the window (#977). The layout is `size.w` by `size.h`, which everything is
+   * measured in. The canvas is drawn at `size.ratio` only for the 3D view through WebGL: the 2D
+   * view's sprites are baked to land on whole pixels, so it and the Canvas 2D fallback stay at
+   * one buffer pixel a layout pixel. The camera goes on from where it is and refits to the new
+   * shape as it would for anyone nearing the edge. Called again once the 3D renderer is set.
+   */
+  resize(size: FrameSize): void {
+    const ratio = this.three && this.painter.kind === "webgl" ? size.ratio : 1;
+    this.three?.resize(size.w, size.h, ratio);
+    if (size.w === W && size.h === H && ratio === this.ratio) return;
+    this.size = size;
+    W = size.w;
+    H = size.h;
+    this.ratio = ratio;
+    this.sizeCanvas(this.canvas);
+    this.painter.resize(W, H);
   }
 
   /** WebGL 2 unless asked for Canvas 2D or it can't be had, with its context loss handled. */
@@ -966,7 +1001,7 @@ export class LiveLanding {
         });
         this.canvas.addEventListener("webglcontextrestored", () => {
           try {
-            this.painter = new GlPainter(this.canvas);
+            this.painter = new GlPainter(this.canvas, W, H);
           } catch (error) {
             console.warn("WebGL 2 did not come back, drawing the landing with Canvas 2D", error);
             this.fallBack();
@@ -992,6 +1027,9 @@ export class LiveLanding {
     } catch {
       // The context may already be gone.
     }
+    // Canvas 2D draws at one buffer pixel a layout pixel, and the 3D frame put down to match.
+    this.ratio = 1;
+    this.three?.resize(W, H, 1);
     const fresh = this.freshCanvas();
     fresh.hidden = this.canvas.hidden;
     this.canvas.replaceWith(fresh);
@@ -3446,7 +3484,7 @@ export class LiveLanding {
         ...(inColumn.has(a.id) ? { deck: true } : {}),
       };
     });
-    const laid = layPlates(named, heads, this.plates, deck, walls);
+    const laid = layPlates(named, heads, this.plates, deck, walls, [W, H]);
     for (const p of laid) {
       const was = this.plates.get(p.id);
       if (p.since === 0 && !p.hidden && was && !was.hidden) this.stats.plateMoves++;
@@ -4103,10 +4141,11 @@ export class LiveLanding {
     // In transit the land fills the frame.
     const outside = transit ? transit.land.wash.open : stand.plan.wash.outside;
     const late = Math.max(0, Math.min(1, (ct + f - SIGHTING) / (SWEEP / 4)));
-    p.begin(!transit && ct >= SIGHTING ? dusked(outside, duskBy(late)) : outside);
-    // Under `?3d`, the 3D scene in place of the 2D frame, with the same lettering over it (#946):
-    // on a landing, from the sighting with the dusk, the horde and the shield (#952), and in
-    // transit once there is land to lay (#953).
+    const clear = !transit && ct >= SIGHTING ? dusked(outside, duskBy(late)) : outside;
+    p.begin(clear);
+    // In the default view, the 3D scene in place of the 2D frame, with the same lettering over it
+    // (#946): on a landing, from the sighting with the dusk, the horde and the shield (#952), and
+    // in transit once there is land to lay (#953).
     this.blowsShown = [];
     if (this.three && (!transit || this.laid3())) {
       try {
@@ -4115,6 +4154,9 @@ export class LiveLanding {
       } catch (error) {
         console.warn("the 3D landing failed, drawing it 2D", error);
         this.three = null;
+        // Back to one buffer pixel a layout pixel, as the 2D view is drawn.
+        this.resize(this.size);
+        p.begin(clear);
       }
     }
 
@@ -4466,7 +4508,8 @@ export class LiveLanding {
     const held = this.transit ? null : this.blackAt(ct);
     three.draw(this.frame3(world, f, v, drawn, held));
     p.refresh(three.canvas);
-    p.ground(three.canvas, 0, 0, 1);
+    // The 3D frame is at the buffer's size; put down over the whole layout.
+    p.ground(three.canvas, 0, 0, W / three.canvas.width);
     if (three.close) {
       p.end();
       return;

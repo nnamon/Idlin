@@ -33,11 +33,14 @@ export const CLEAR = 3;
 /** The tallest thing on the land that can stand past the frame's bottom edge and show in it. */
 const TALLEST = 5;
 
-/** The land's x on the ground at the frame's edge: east, or west, over the rows that show. */
-export function edgeOf(v: View, east: boolean): number {
+/**
+ * The land's x on the ground at the frame's edge: east, or west, over the rows that show, in a
+ * frame `w` by `h` pixels.
+ */
+export function edgeOf(v: View, east: boolean, w = W, h = H): number {
   const top = -v.oy / (DEPTH * v.tile);
-  const bottom = (H - v.oy) / (DEPTH * v.tile) + TALLEST / DEPTH;
-  const x = ((east ? W : 0) - v.ox) / v.tile;
+  const bottom = (h - v.oy) / (DEPTH * v.tile) + TALLEST / DEPTH;
+  const x = ((east ? w : 0) - v.ox) / v.tile;
   // SHEAR is positive: a row further south reaches further east at the same screen x.
   return east ? x + SHEAR * bottom : x + SHEAR * top;
 }
@@ -50,9 +53,9 @@ export function edgeOf(v: View, east: boolean): number {
  * the land in view never changes while the city walks, and a strip at the plant frame's west
  * edge changes on the plant's tick, which only a walk too short to cross the frame brings.
  */
-export function seamOf(now: View, shift: number, plant: View): number {
-  const lo = edgeOf(now, true) + shift + HALF + EASE + CLEAR;
-  const hi = edgeOf(plant, false) - HALF - EASE - CLEAR;
+export function seamOf(now: View, shift: number, plant: View, w = W, h = H): number {
+  const lo = edgeOf(now, true, w, h) + shift + HALF + EASE + CLEAR;
+  const hi = edgeOf(plant, false, w, h) - HALF - EASE - CLEAR;
   return Math.max(lo, hi);
 }
 
@@ -77,6 +80,9 @@ export class Cut<T> {
   seam: number | null = null;
   /** Landings ahead laid with land east of the seam in view: each changed what was in view. */
   late = 0;
+  /** The frame's size in pixels, which the views are measured in. */
+  w = W;
+  h = H;
 
   /** Takes the frame's state, and says which of the two landings has changed on the land. */
   step(t: CutInput<T>, now: View, plant: View): { behind: boolean; ahead: boolean } {
@@ -93,14 +99,14 @@ export class Cut<T> {
       }
     }
     if (this.behind !== null && this.seam === null && t.settled) {
-      this.seam = seamOf(now, t.shift, plant);
+      this.seam = seamOf(now, t.shift, plant, this.w, this.h);
       behind = true;
     }
     const waits = this.behind !== null && this.seam === null;
     const want = waits ? null : (t.ahead ?? (this.behind !== null ? this.ahead : null));
     if (want !== this.ahead) {
       if (want !== null && this.behind !== null && this.seam !== null) {
-        if (edgeOf(now, true) + t.shift + CLEAR > this.seam) this.late++;
+        if (edgeOf(now, true, this.w, this.h) + t.shift + CLEAR > this.seam) this.late++;
       }
       this.ahead = want;
       ahead = true;
@@ -234,7 +240,14 @@ export class TransitLand3 {
     return seam === null ? null : seam - this.offsetOf(stand, behind)[0];
   }
 
+  /** The frame's size in pixels (#977), which the views handed to `update` are measured in. */
+  resize(w: number, h: number): void {
+    this.cut.w = w;
+    this.cut.h = h;
+  }
+
   /** Lays the land for a frame: builds what has changed, then moves it for the shift. */
+
   update(t: Transit3, view: View): void {
     this.atBehind = t.behind?.at ?? 0;
     const changed = this.cut.step(

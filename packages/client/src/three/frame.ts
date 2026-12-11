@@ -159,10 +159,12 @@ export interface Frame3 {
 
 /** The 3D renderer as the live landing sees it. */
 export interface Renderer3 {
-  /** The frame as last drawn, 1920 by 1080, which the landing puts down as its ground. */
+  /** The frame as last drawn, at the drawing buffer's size, which the landing puts down as its ground. */
   readonly canvas: HTMLCanvasElement;
   /** Drawing one citizen close up (`?3d=close`), so the landing's lettering is left off. */
   readonly close?: boolean;
+  /** Sizes the frame: `w` by `h` layout pixels, which views are measured in, `ratio` buffer pixels to each. */
+  resize(w: number, h: number, ratio: number): void;
   draw(frame: Frame3): void;
 }
 

@@ -2,8 +2,8 @@
 // headless Chromium in capture mode (the page draws only when told to), runs
 // the city to each requested tick and saves a frame.
 //
-//   node tools/capture/src/index.ts <out-dir> [--chat <crowd|none>] [--kit <kit>] [name:tick[:width[:height]]]...
-//   node tools/capture/src/index.ts <out-dir> --review [--baseline <dir>]
+//   node tools/capture/src/index.ts <out-dir> [--chat <crowd|none>] [--kit <kit>] [--2d] [--size <w>x<h>] [--dpr <n>] [name:tick[:width[:height]]]...
+//   node tools/capture/src/index.ts <out-dir> --review [--2d] [--baseline <dir>]
 //   node tools/capture/src/index.ts <out-dir> --citizen [--3d] [page]...
 //   node tools/capture/src/index.ts <out-dir> --landing [page]...
 //
@@ -15,7 +15,10 @@
 // content/kits/mixed.txt gives them. A page opened at a tick sees only the
 // last 20 seconds before it; with `--keep` one page takes every shot in turn,
 // run on from the one before, so a lift-off and the transit after it are seen
-// as a page left open sees them.
+// as a page left open sees them. The landing is the 3D one, the viewer's
+// default; `--2d` draws the old one. The window is 1920 by 1080 unless the
+// shot gives its own size or `--size` gives one for every shot; `--dpr` sets
+// the screen's pixel ratio.
 //
 // `--review` writes storyboard.png, a frame from each beat of the first cycle
 // and the next legs-plant; storyboard-640.png, the same as a 640-wide window
@@ -80,6 +83,8 @@ const {
   three,
   close,
   keep,
+  size: windowSize,
+  dpr,
 } = args;
 /** With `--keep`, the ticks a kept page is run on between the frames it draws, and saves. */
 const KEEP_STEP = 10;
@@ -112,7 +117,7 @@ const browser = await chromium.launch({
 });
 const page = await browser.newPage({
   viewport: { width: 1920, height: 1080 },
-  deviceScaleFactor: 1,
+  deviceScaleFactor: dpr,
 });
 const problems: string[] = [];
 page.on("console", (message) => {
@@ -134,7 +139,7 @@ async function open(
 ): Promise<ReturnType<Idlin["state"]>> {
   const people = crowd === null ? "" : `&chat=${crowd}${kit === null ? "" : `&kit=${kit}`}`;
   const lettering = names ? "" : "&nonames";
-  const renderer = close ? "&3d=close" : three ? "&3d" : "";
+  const renderer = close ? "&3d=close" : three ? "" : "&2d";
   await page.goto(`${origin}/?capture&seed=1&tick=${tick}${people}${lettering}${renderer}`);
   // The 3D frame is drawn by SwiftShader on the CPU here, which takes a while.
   await page.waitForSelector("body[data-ready], body[data-error]", {
@@ -232,11 +237,15 @@ async function runOn(tick: number): Promise<number> {
 for (const shot of wanted) {
   // name:tick[:width[:height]]. A width other than 1920 shows the frame as a smaller
   // window would; a height that is not 9/16 of it shows how the frame fills another shape.
-  const [name = "shot", tick = "0", width = "1920", height] = shot.split(":");
-  const size = {
-    width: Number(width),
-    height: height === undefined ? Math.round((Number(width) * 9) / 16) : Number(height),
-  };
+  // Without a width, the window is `--size`'s, or 1920 by 1080.
+  const [name = "shot", tick = "0", width, height] = shot.split(":");
+  const size =
+    width === undefined
+      ? (windowSize ?? { width: 1920, height: 1080 })
+      : {
+          width: Number(width),
+          height: height === undefined ? Math.round((Number(width) * 9) / 16) : Number(height),
+        };
   const whole = (n: number): boolean => Number.isInteger(n) && n >= 1 && n <= 8000;
   // A tick may have a fraction, such as 3001.4: the frame is drawn that far into the tick.
   const at = Number(tick);
@@ -267,7 +276,11 @@ for (const shot of wanted) {
   );
   if (blowBoxes) {
     const shot = decodePng(await readFile(join(outDir, `${name}.png`)));
-    const b = brightness(shot, blowBoxes);
+    // The boxes are in the page's CSS pixels; the screenshot has `--dpr` of them to each.
+    const b = brightness(
+      shot,
+      blowBoxes.map((box) => box.map((n) => n * dpr) as unknown as Box),
+    );
     await writeFile(join(outDir, `${name}.bright.json`), `${JSON.stringify(b)}\n`);
     console.log(
       `brightest ${b.top} pixels: ${b.topInside} on blows; brightest on a blow ${b.maxInside}, elsewhere ${b.maxOutside} at ${b.maxOutsideAt.join(",")}`,
@@ -414,7 +427,7 @@ if (review) {
   const metrics = {
     seed: 1,
     chat: REVIEW_CHAT,
-    view: "the look target's renderer (slice piece 2b)",
+    view: three ? "the 3D landing, the viewer's default" : "the 2D landing (--2d)",
     beats,
     flicker: { index: worst.index, worstAt: worst.tick, limit: FLICKER_LIMIT },
     consoleErrors: problems,

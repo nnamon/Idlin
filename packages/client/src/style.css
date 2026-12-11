@@ -25,9 +25,9 @@ body {
   overflow: hidden;
 }
 
-/* The frame is laid out for 1920x1080 and scaled as a whole; main.ts widens or
-   lengthens it where the window is not 16:9, so it fills the window. Past the
-   cap in frame.ts (windows of extreme shape) it stops and this background shows. */
+/* The sheets and lookdev pages are laid out at 1920x1080 (the lookdev scenes
+   scaled as a whole to the window). The live viewer sizes the frame to the
+   window instead (main.ts, fill.ts). */
 #frame {
   position: absolute;
   left: 0;
@@ -38,6 +38,12 @@ body {
 }
 #frame canvas {
   display: block;
+}
+/* The old deck scene, drawn at 1920x1080, stretched over the frame. */
+#frame canvas.world {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 /* The rule above outranks the browser's own [hidden] rule, so a hidden canvas
    (the landing's, off the landing) would stay over the one being drawn. */

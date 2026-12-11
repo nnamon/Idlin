@@ -15,13 +15,14 @@ const RULE = 20;
 /**
  * Room kept for the four corner plates, as boxes on the frame: the clock top left, the landing
  * ahead and its lines top right, the log bottom left and the counts bottom right, each a little
- * larger than the plate as lettered, so the frame does not change with their words.
+ * larger than the plate as lettered, so the frame does not change with their words. They sit on
+ * the corners of a frame `w` by `h` (#977).
  */
-export const SLIPS: readonly Box[] = [
+export const slips = (w = 1920, h = 1080): readonly Box[] => [
   [0, 0, 360, 66],
-  [1920 - 430, 0, 1920, 104],
-  [0, 1080 - 66, 780, 1080],
-  [1920 - 172, 1080 - 138, 1920, 1080],
+  [w - 430, 0, w, 104],
+  [0, h - 66, 780, h],
+  [w - 172, h - 138, w, h],
 ];
 /** How far below the picture's middle the middle of the deck sits, in pixels. */
 const BELOW = 24;
@@ -75,10 +76,11 @@ const inside = (x: number, y: number, b: Box): boolean =>
 
 /** Whether every point is inside the rule and clear of the corner plates. */
 function fits(points: readonly Point3[], c: Point3, tile: number, w: number, h: number): boolean {
+  const corners = slips(w, h);
   for (const p of points) {
     const [x, y] = screenOf(p, c, tile, w, h);
     if (x < RULE || x > w - RULE || y < RULE || y > h - RULE) return false;
-    if (SLIPS.some((b) => inside(x, y, b))) return false;
+    if (corners.some((b) => inside(x, y, b))) return false;
   }
   return true;
 }

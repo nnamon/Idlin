@@ -14,6 +14,8 @@ const NONE = {
   three: false,
   close: false,
   keep: false,
+  size: null,
+  dpr: 1,
 };
 
 describe("the capture command's arguments", () => {
@@ -25,6 +27,7 @@ describe("the capture command's arguments", () => {
       baseline: null,
       ...NONE,
       chat: "crowd-15",
+      three: true,
     });
     expect(parseArgs(["captures/now", "dawn:6"])).toMatchObject({ shots: ["dawn:6"] });
   });
@@ -49,6 +52,7 @@ describe("the capture command's arguments", () => {
       review: true,
       baseline: null,
       ...NONE,
+      three: true,
     });
     expect(parseArgs(["--baseline", "before", "out", "--review", "extra:9"])).toEqual({
       outDir: "out",
@@ -56,6 +60,7 @@ describe("the capture command's arguments", () => {
       review: true,
       baseline: "before",
       ...NONE,
+      three: true,
     });
   });
 
@@ -67,6 +72,7 @@ describe("the capture command's arguments", () => {
       baseline: null,
       ...NONE,
       chat: "crowd-150",
+      three: true,
     });
     expect(parseArgs(["out", "--chat", "none", "empty:0"])).toMatchObject({
       shots: ["empty:0"],
@@ -96,15 +102,48 @@ describe("the capture command's arguments", () => {
     expect(typeof parseArgs(["out", "--landing", "--bench", "10"])).toBe("string");
   });
 
-  it("asks for the 3D landing with shots only", () => {
-    expect(parseArgs(["out", "peace:3000"])).toMatchObject({ three: false });
+  it("draws the 3D landing by default, and the old one with --2d", () => {
+    expect(parseArgs(["out", "peace:3000"])).toMatchObject({ three: true });
     expect(parseArgs(["out", "peace:3000", "--3d"])).toMatchObject({
       shots: ["peace:3000"],
       three: true,
     });
-    expect(typeof parseArgs(["out", "--review", "--3d"])).toBe("string");
+    expect(parseArgs(["out", "peace:3000", "--2d"])).toMatchObject({ three: false });
+    expect(parseArgs(["out", "--review", "--2d"])).toMatchObject({ review: true, three: false });
     expect(typeof parseArgs(["out", "--lookdev", "all", "--3d"])).toBe("string");
     expect(typeof parseArgs(["out", "--landing", "--3d"])).toBe("string");
+    for (const other of [["--3d"], ["--close"], ["--citizen"], ["--landing"], ["--lookdev", "all"]])
+      expect(parseArgs(["out", "--2d", ...other])).toBe(
+        "--2d draws the old landing in shots or a review, without --3d or --close",
+      );
+    // The sheets and scenes draw their own pages.
+    expect(parseArgs(["out", "--citizen"])).toMatchObject({ three: false });
+    expect(parseArgs(["out", "--landing"])).toMatchObject({ three: false });
+    expect(parseArgs(["out", "--lookdev", "all"])).toMatchObject({ three: false });
+  });
+
+  it("takes a window size and a pixel ratio for shots", () => {
+    expect(parseArgs(["out", "--size", "1920x950", "peace:3000"])).toMatchObject({
+      shots: ["peace:3000"],
+      size: { width: 1920, height: 950 },
+      dpr: 1,
+    });
+    expect(parseArgs(["out", "--dpr", "2", "peace:3000"])).toMatchObject({ size: null, dpr: 2 });
+    for (const bad of ["1920", "1920x", "x950", "0x950", "1920x9000", "a1920x950"])
+      expect(parseArgs(["out", "--size", bad])).toBe(
+        "--size needs a width and height from 1 to 8000, as 1920x950",
+      );
+    expect(parseArgs(["out", "--size"])).toBe(
+      "--size needs a width and height from 1 to 8000, as 1920x950",
+    );
+    for (const bad of ["0", "4", "x"])
+      expect(parseArgs(["out", "--dpr", bad])).toBe("--dpr needs a pixel ratio from 1 to 3");
+    expect(parseArgs(["out", "--review", "--size", "1920x950"])).toBe(
+      "--size and --dpr work with shots only",
+    );
+    expect(parseArgs(["out", "--citizen", "--dpr", "2"])).toBe(
+      "--size and --dpr work with shots only",
+    );
   });
 
   it("takes the lit citizen's sheet, and the close view of a fight", () => {
@@ -151,6 +190,8 @@ describe("the capture command's arguments", () => {
       three: false,
       close: false,
       keep: false,
+      size: null,
+      dpr: 1,
     });
     expect(parseArgs(["out", "--lookdev"])).toBe("--lookdev needs scene names, or all");
     expect(parseArgs(["out", "--lookdev", "all", "--review"])).toBe(

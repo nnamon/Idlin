@@ -6,8 +6,8 @@ by pull request like any other doc.
 
 **The landing is moving to a lit 3D scene** ([decision
 0078](decisions/0078-a-lit-3d-landing-through-the-cabinet-projection.md),
-the plan on #945). It is behind the viewer's `?3d` until it becomes the
-default, and this page is rewritten to the look as built after that.
+the plan on #945). It is the viewer's default (#977), with the 2D landing
+behind `?2d`, and this page is to be rewritten to the look as built.
 Until then a look pass judges by the ten checks on #945 and the same-size
 comparison with its three game-view references, not by section 13's
 checklist. The rules every brief in the #945 plan carries (values, exposure

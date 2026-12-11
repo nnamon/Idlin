@@ -26,8 +26,9 @@ export interface Args {
   /** With shots: a kit file in content/kits/, by name, that starts the crowd dressed (`--kit`). */
   readonly kit: string | null;
   /**
-   * With shots: the landing drawn by the 3D renderer (`--3d`, the viewer's `?3d`). With
-   * `--citizen`: the lit citizen's sheet (`?citizen3d=<page>`) in place of the 2D one.
+   * With shots and `--review`: the landing drawn by the 3D renderer, the viewer's default, unless
+   * `--2d` asks for the old view (the viewer's `?2d`). With `--citizen`: the lit citizen's sheet
+   * (`?citizen3d=<page>`) in place of the 2D one, when `--3d` asks for it.
    */
   readonly three: boolean;
   /** With shots: the 3D landing's camera on one fighting citizen at 250 px (`--close`, `?3d=close`). */
@@ -38,6 +39,10 @@ export interface Args {
    * at its tick, which sees only the last 20 seconds before it. Shots must then be in order.
    */
   readonly keep: boolean;
+  /** With shots: the window size for shots that do not give their own (`--size 1920x950`). */
+  readonly size: { readonly width: number; readonly height: number } | null;
+  /** With shots: the screen's pixel ratio (`--dpr 2`), which the viewer draws at below its cap. */
+  readonly dpr: number;
 }
 
 /** Transit, the landing set down, the peace and the siege of the first cycle. */
@@ -57,19 +62,32 @@ export function parseArgs(argv: readonly string[]): Args | string {
   let bench = 0;
   let seq = 0;
   let kit: string | null = null;
-  let three = false;
+  let asked3d = false;
+  let two = false;
   let close = false;
   let keep = false;
+  let size: { width: number; height: number } | null = null;
+  let dpr = 1;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     if (arg === "") return "an argument is empty";
     if (arg === "--review") review = true;
     else if (arg === "--keep") keep = true;
     else if (arg === "--no-names") names = false;
-    else if (arg === "--3d") three = true;
-    else if (arg === "--close") {
-      three = true;
-      close = true;
+    else if (arg === "--3d") asked3d = true;
+    else if (arg === "--2d") two = true;
+    else if (arg === "--close") close = true;
+    else if (arg === "--size") {
+      const m = /^(\d{1,4})x(\d{1,4})$/.exec(argv[++i] ?? "");
+      const width = Number(m?.[1]);
+      const height = Number(m?.[2]);
+      if (!m || width < 1 || width > 8000 || height < 1 || height > 8000)
+        return "--size needs a width and height from 1 to 8000, as 1920x950";
+      size = { width, height };
+    } else if (arg === "--dpr") {
+      const value = Number(argv[++i]);
+      if (!(value >= 1 && value <= 3)) return "--dpr needs a pixel ratio from 1 to 3";
+      dpr = value;
     } else if (arg === "--bench") {
       const value = Number(argv[++i]);
       if (!Number.isInteger(value) || value < 1 || value > 10_000)
@@ -117,8 +135,12 @@ export function parseArgs(argv: readonly string[]): Args | string {
     (review || lookdev !== null || citizen || landing)
   )
     return "--no-names, --close, --keep, --bench and --seq work with shots only";
-  if (three && (review || lookdev !== null || landing))
+  if (asked3d && (lookdev !== null || landing))
     return "--3d works with shots, or with --citizen for the lit citizen's sheet";
+  if (two && (asked3d || close || lookdev !== null || citizen || landing))
+    return "--2d draws the old landing in shots or a review, without --3d or --close";
+  if ((size !== null || dpr !== 1) && (review || lookdev !== null || citizen || landing))
+    return "--size and --dpr work with shots only";
   if (kit !== null && (review || lookdev !== null || citizen || landing || chat === "none"))
     return "--kit dresses a crowd's shots, so it works with shots and a crowd only";
   const [outDir = "captures/manual", ...shots] = plain;
@@ -140,8 +162,11 @@ export function parseArgs(argv: readonly string[]): Args | string {
     bench,
     seq,
     kit,
-    three,
+    // The 3D landing is the viewer's default; the sheets and lookdev scenes have their own pages.
+    three: citizen ? asked3d : lookdev === null && !landing && !two,
     close,
     keep,
+    size,
+    dpr,
   };
 }

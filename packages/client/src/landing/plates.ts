@@ -661,8 +661,9 @@ function path(n: Named, from: readonly [number, number], dx: number, dy: number)
  * `figureOf` has it, the owners' too, and the corners) and of one another. `held` is last tick's
  * layout by id, and `deck` the column for those named aboard, if there is one this tick. `walls`
  * are boxes among `heads` that no plate stays over, even one held there: the hull, a den's
- * lettering, the corner slips. Returns a plate for everyone named; one marked `hidden` found no
- * room and is not drawn.
+ * lettering, the corner slips. `frame` is the frame's width and height in pixels (#977); no plate
+ * goes outside it. Returns a plate for everyone named; one marked `hidden` found no room and is
+ * not drawn.
  */
 export function layPlates(
   named: readonly Named[],
@@ -670,6 +671,7 @@ export function layPlates(
   lastTick: ReadonlyMap<number, Plate>,
   deck: Deck | null = null,
   walls: readonly Box[] = [],
+  frame: readonly [number, number] = [1920, 1080],
 ): Plate[] {
   const held = resized(lastTick, named, deck);
   const now = new Map(named.map((n) => [n.id, n]));
@@ -717,7 +719,8 @@ export function layPlates(
     return [sweep(n.x, n.y, mx, my, s.dx, s.dy, s.w)];
   };
 
-  const onFrame = (b: Box): boolean => b[0] >= 0 && b[1] >= 0 && b[2] <= 1920 && b[3] <= 1080;
+  const onFrame = (b: Box): boolean =>
+    b[0] >= 0 && b[1] >= 0 && b[2] <= frame[0] && b[3] <= frame[1];
   const offHeads = (b: Box): boolean => heads.every((h) => !overlaps(b, h));
   /**
    * Off its owner's figure, which a plate beside it abuts, and `m` px clear of every other figure

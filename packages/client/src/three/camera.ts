@@ -13,11 +13,20 @@ import { DEPTH, SHEAR, type View } from "../landing/project.ts";
 export const along = (x: number, y: number, z: number): number => SHEAR * x + DEPTH * y + z;
 
 export class CabinetCamera extends OrthographicCamera {
-  private readonly width: number;
-  private readonly height: number;
+  private width: number;
+  private height: number;
 
   constructor(width: number, height: number) {
     super(-1, 1, 1, -1, -1, 1);
+    this.width = width;
+    this.height = height;
+  }
+
+  /**
+   * The frame's size in pixels, which a view's tile and origin are measured in: the camera sees
+   * `width / tile` tiles across and `height / tile` down. Takes effect at the next `setView`.
+   */
+  setSize(width: number, height: number): void {
     this.width = width;
     this.height = height;
   }

@@ -143,6 +143,11 @@ export class Landing3D implements Renderer3 {
   private readonly camera = new CabinetCamera(W, H);
   /** The same camera, seeing only the citizens, for the covered pass. */
   private readonly citizenCamera = new CabinetCamera(W, H);
+  /** The frame's size in layout pixels, which views are measured in (`resize`). */
+  private w = W;
+  private h = H;
+  /** The grain's pixel grid: the drawing buffer's size. */
+  private readonly grain = new THREE.Vector2(W, H);
   private readonly renderer: THREE.WebGLRenderer;
   private readonly sun: THREE.DirectionalLight;
   private readonly sky: THREE.HemisphereLight;
@@ -250,16 +255,39 @@ export class Landing3D implements Renderer3 {
     composer.addPass(new OutputPass());
     composer.addPass(
       new ShaderPass({
-        uniforms: { tDiffuse: { value: null }, amount: { value: LOOK.grain } },
+        uniforms: {
+          tDiffuse: { value: null },
+          amount: { value: LOOK.grain },
+          size: { value: this.grain },
+        },
         vertexShader:
           "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-        fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; varying vec2 vUv;
+        fragmentShader: `uniform sampler2D tDiffuse; uniform float amount; uniform vec2 size; varying vec2 vUv;
           float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
           void main(){ vec4 c = texture2D(tDiffuse, vUv);
-            gl_FragColor = vec4(c.rgb + (h(vUv * vec2(${W}.0, ${H}.0)) - 0.5) * amount, 1.0); }`,
+            gl_FragColor = vec4(c.rgb + (h(vUv * size) - 0.5) * amount, 1.0); }`,
       }),
     );
     this.composer = composer;
+  }
+
+  /**
+   * Draws a frame `w` by `h` layout pixels, `ratio` buffer pixels to each (#977). Views are
+   * measured in layout pixels, so the camera sees `w / tile` tiles across: a wider frame shows
+   * more of the country, not the same country stretched.
+   */
+  resize(w: number, h: number, ratio: number): void {
+    if (w === this.w && h === this.h && ratio === this.renderer.getPixelRatio()) return;
+    this.w = w;
+    this.h = h;
+    this.renderer.setPixelRatio(ratio);
+    this.renderer.setSize(w, h, false);
+    this.composer.setPixelRatio(ratio);
+    this.composer.setSize(w, h);
+    this.camera.setSize(w, h);
+    this.citizenCamera.setSize(w, h);
+    this.land?.resize(w, h);
+    this.grain.set(this.canvas.width, this.canvas.height);
   }
 
   /** Builds what holds still for a new landing, and lets the last one's go. */
@@ -333,8 +361,8 @@ export class Landing3D implements Renderer3 {
     sh.updateProjectionMatrix();
     return {
       tile,
-      ox: W / 2 - (c.x - SHEAR * c.y) * tile,
-      oy: H / 2 - (DEPTH * c.y - mid) * tile,
+      ox: this.w / 2 - (c.x - SHEAR * c.y) * tile,
+      oy: this.h / 2 - (DEPTH * c.y - mid) * tile,
     };
   }
 
@@ -386,6 +414,7 @@ export class Landing3D implements Renderer3 {
   private drawTransit(frame: Frame3, t: Transit3): void {
     if (!this.land) {
       this.land = new TransitLand3();
+      this.land.resize(this.w, this.h);
       this.scene.add(this.land.group);
     }
     const land = this.land;
@@ -536,7 +565,8 @@ export class Landing3D implements Renderer3 {
     const cy = (y0 + y1) / 2;
     let outer = 0;
     for (const [x, y] of pts) outer = Math.max(outer, Math.hypot(x - cx, y - cy));
-    const across = W / v.tile;
+    // Across the frame's longer side, which is its width on a 16:9 window.
+    const across = Math.max(this.w, this.h) / v.tile;
     HAZE.hazeCentre.value.set(cx, cy);
     HAZE.hazeNear.value = Math.max(outer + 3, across * 0.35);
     HAZE.hazeFar.value = HAZE.hazeNear.value + across * 0.45;

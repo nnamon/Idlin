@@ -26,8 +26,8 @@ import {
   PLANT_SECONDS,
   RIG_SOUTH,
   raidAim,
-  SLIPS,
   screenAt,
+  slips,
   transitAim,
   transitKeeps,
   transitPx,
@@ -365,7 +365,25 @@ describe("the transit frame", () => {
         expect(x).toBeLessThanOrEqual(1900);
         expect(y).toBeGreaterThanOrEqual(20);
         expect(y).toBeLessThanOrEqual(1060);
-        for (const b of SLIPS) expect(x > b[0] && x < b[2] && y > b[1] && y < b[3]).toBe(false);
+        for (const b of slips()) expect(x > b[0] && x < b[2] && y > b[1] && y < b[3]).toBe(false);
+      }
+    });
+    it(`city ${size}: keeps clear of the corner plates where they sit in other frames (#977)`, () => {
+      for (const [w, h] of [
+        [1920, 950],
+        [2560, 1080],
+        [1080, 1350],
+      ] as const) {
+        const a = transitAim(size, w, h);
+        for (const p of transitKeeps(size)) {
+          const [x, y] = screenAt(a, p, w, h);
+          expect(x).toBeGreaterThanOrEqual(20);
+          expect(x).toBeLessThanOrEqual(w - 20);
+          expect(y).toBeGreaterThanOrEqual(20);
+          expect(y).toBeLessThanOrEqual(h - 20);
+          for (const b of slips(w, h))
+            expect(x > b[0] && x < b[2] && y > b[1] && y < b[3], `${w}x${h}`).toBe(false);
+        }
       }
     });
   }

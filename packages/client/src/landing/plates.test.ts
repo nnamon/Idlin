@@ -350,3 +350,30 @@ describe("a tag that needs help (#938)", () => {
     expect(URGENT_HOLD).toBeLessThan(HOLD);
   });
 });
+
+describe("the frame plates are laid in (#977)", () => {
+  const boxOf = (p: Plate, n: Named): Box => [
+    n.x + p.dx,
+    n.y + p.dy,
+    n.x + p.dx + p.w,
+    n.y + p.dy + PLATE_H,
+  ];
+
+  it("names a citizen right of x 1920 in a 2560-wide frame", () => {
+    const n: Named = { id: 0, x: 2300, y: 500, w: 90 };
+    const [p] = layPlates([n], [figureOf(n.x, n.y)], new Map(), null, [], [2560, 1080]);
+    expect(p?.hidden).toBeUndefined();
+    const b = boxOf(p as Plate, n);
+    expect(b[0]).toBeGreaterThanOrEqual(0);
+    expect(b[2]).toBeLessThanOrEqual(2560);
+  });
+
+  it("places no plate below the bottom edge of a 950-high frame", () => {
+    // Everything above the citizen's feet is wall, so the only spots left are below them.
+    const n: Named = { id: 0, x: 960, y: 930, w: 90 };
+    const wall: Box = [0, 0, 1920, 935];
+    const heads = [figureOf(n.x, n.y), wall];
+    const [p] = layPlates([n], heads, new Map(), null, [wall], [1920, 950]);
+    if (!p?.hidden) expect(boxOf(p as Plate, n)[3]).toBeLessThanOrEqual(950);
+  });
+});

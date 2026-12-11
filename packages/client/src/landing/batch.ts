@@ -162,6 +162,11 @@ export interface Painter {
   readonly kind: "webgl" | "canvas";
   /** The largest page and ground texture this painter can take. */
   readonly maxTexture: number;
+  /**
+   * Draws in a frame `w` by `h` layout pixels from here on, over the whole of the canvas's
+   * buffer, whatever its size. Positions are always given in layout pixels.
+   */
+  resize(w: number, h: number): void;
   /** Starts a frame, cleared to `clear`. */
   begin(clear: string): void;
   /** The ground bitmap drawn with its top left at (x, y), `s` times its size, smoothed. */
@@ -264,15 +269,18 @@ export class GlPainter implements Painter {
   private verts = new Float32Array(STRIDE * 6 * 4096);
   private n = 0;
   private boundPage: Page | null = null;
-  private readonly w: number;
-  private readonly h: number;
+  /** The frame in layout pixels, which positions are given in; the canvas's buffer may differ. */
+  private w: number;
+  private h: number;
+  private readonly canvas: HTMLCanvasElement;
   private readonly pixel = new Uint8Array(4);
   /** A page with only the white block, for solids drawn before any sprite. */
   private blank: Page | null = null;
   /** Where the colour matrix's switch and rows are. */
   private readonly tint: (WebGLUniformLocation | null)[];
 
-  constructor(canvas: HTMLCanvasElement) {
+  /** Draws on `canvas`, in a frame `w` by `h` layout pixels (its buffer's size unless given). */
+  constructor(canvas: HTMLCanvasElement, w = canvas.width, h = canvas.height) {
     const gl = canvas.getContext("webgl2", {
       premultipliedAlpha: true,
       preserveDrawingBuffer: true,
@@ -282,8 +290,9 @@ export class GlPainter implements Painter {
     });
     if (!gl) throw new Error("no WebGL 2");
     this.gl = gl;
-    this.w = canvas.width;
-    this.h = canvas.height;
+    this.canvas = canvas;
+    this.w = w;
+    this.h = h;
     this.maxTexture = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE) as number);
     if (this.maxTexture < 1024) throw new Error(`textures only up to ${this.maxTexture}`);
     // The black is filled even-odd through the stencil; without one it would fill its whole box.
@@ -333,10 +342,39 @@ export class GlPainter implements Painter {
     attr("a_pos", 2, 0);
     attr("a_uv", 2, 2);
     attr("a_col", 4, 4);
-    gl.viewport(0, 0, this.w, this.h);
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    this.smooth = canvas.width !== w;
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (gl.getError() !== gl.NO_ERROR) throw new Error("WebGL 2 failed to set up");
+  }
+
+  /**
+   * Whether the buffer is another size than the layout. Pages are then sampled smoothly, as the
+   * browser would scale a frame: at a ratio that is not whole, the nearest texel makes uneven
+   * letters.
+   */
+  private smooth: boolean;
+
+  resize(w: number, h: number): void {
+    this.flush();
+    const gl = this.gl;
+    this.w = w;
+    this.h = h;
+    gl.useProgram(this.program);
+    gl.uniform2f(gl.getUniformLocation(this.program, "u_size"), w, h);
+    gl.viewport(0, 0, this.canvas.width, this.canvas.height);
+    const smooth = this.canvas.width !== w;
+    if (smooth === this.smooth) return;
+    this.smooth = smooth;
+    const f = smooth ? gl.LINEAR : gl.NEAREST;
+    for (const page of this.owned) {
+      if (!page.tex) continue;
+      gl.bindTexture(gl.TEXTURE_2D, page.tex);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, f);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, f);
+    }
+    this.boundPage = null;
   }
 
   private texture(linear: boolean): WebGLTexture {
@@ -358,7 +396,7 @@ export class GlPainter implements Painter {
     this.flush();
     const gl = this.gl;
     if (!page.tex || !this.owned.has(page)) {
-      page.tex = this.texture(false);
+      page.tex = this.texture(this.smooth);
       this.owned.add(page);
       page.full = true;
     } else gl.bindTexture(gl.TEXTURE_2D, page.tex);
@@ -583,7 +621,11 @@ export class GlPainter implements Painter {
       return;
     }
     gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(sx, this.h - sy - sh, sw, sh);
+    // The scissor is in the buffer's pixels, the box in the layout's.
+    const k = this.canvas.width / this.w;
+    const bx = Math.floor(sx * k);
+    const by = Math.floor((this.h - sy - sh) * k);
+    gl.scissor(bx, by, Math.ceil((sx + sw) * k) - bx, Math.ceil((this.h - sy) * k) - by);
     gl.colorMask(true, true, true, true);
     gl.stencilFunc(gl.EQUAL, 1, 1);
     gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
@@ -729,8 +771,8 @@ export class FlatPainter implements Painter {
   readonly kind = "canvas";
   readonly maxTexture = 2048;
   private readonly g: CanvasRenderingContext2D;
-  private readonly w: number;
-  private readonly h: number;
+  private w: number;
+  private h: number;
 
   constructor(canvas: HTMLCanvasElement) {
     const g = canvas.getContext("2d");
@@ -738,6 +780,13 @@ export class FlatPainter implements Painter {
     this.g = g;
     this.w = canvas.width;
     this.h = canvas.height;
+  }
+
+  /** Canvas 2D is only drawn at one buffer pixel a layout pixel, so the two sizes are one. */
+  resize(w: number, h: number): void {
+    this.w = w;
+    this.h = h;
+    this.layer = null;
   }
 
   private style(c: Rgba): string {

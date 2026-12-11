@@ -14,6 +14,7 @@ import {
   TICKS_PER_SECOND,
 } from "@idlin/sim";
 import { countCitizens } from "./capture-state.ts";
+import { frameSize } from "./fill.ts";
 import { FACE, LiveLanding, type LiveStats, NAME_SIZE } from "./landing/live.ts";
 import { follow } from "./live.ts";
 import { holdSurface } from "./lookdev/hold.ts";
@@ -82,7 +83,7 @@ export interface CaptureApi {
   advance(ticks: number): void;
   /** Mean brightness of the frame, one value per block of 40 by 40 pixels. */
   brightness(): number[];
-  /** The frame scaled by `scale` (1 is its own size, 1920 by 1080), as base64 RGBA, with its size. */
+  /** The frame scaled by `scale` (1 is its layout size, the window's), as base64 RGBA, with its size. */
   pixels(scale: number): { width: number; height: number; rgba: string };
   /** The world's tick, the beat it is in, the shot the frame shows, and who is in it. */
   state(): {
@@ -191,16 +192,15 @@ async function main(): Promise<void> {
     ),
     document.fonts.load(`500 ${NAME_SIZE}px ${FACE}`, "Idlin"),
   ]);
-  // The frame is drawn at 1920 by 1080 and scaled as a whole to fit the window.
+  // The frame fills the window (#977): the landing is laid out at the window's size in CSS
+  // pixels (fill.ts). The old deck scene's canvas is drawn at 1920 by 1080 and stretched over it
+  // (style.css); it shows only until the landing renderer has a landing.
   const canvas = document.createElement("canvas");
   canvas.width = WIDTH;
   canvas.height = HEIGHT;
+  canvas.className = "world";
   frame.append(canvas);
-  const fit = (): void => {
-    frame.style.transform = `scale(${Math.min(innerWidth / WIDTH, innerHeight / HEIGHT)})`;
-  };
-  fit();
-  addEventListener("resize", fit);
+  let size = frameSize(innerWidth, innerHeight, devicePixelRatio);
   const notice = document.createElement("p");
   notice.id = "notice";
   document.body.append(notice);
@@ -214,6 +214,7 @@ async function main(): Promise<void> {
       const next = document.createElement("canvas");
       next.width = WIDTH;
       next.height = HEIGHT;
+      next.className = "world";
       c.replaceWith(next);
       return next;
     },
@@ -222,13 +223,25 @@ async function main(): Promise<void> {
   // The landing in direction C (#753), on a canvas of its own over the old one. `?nonames`
   // leaves the lettering off: names, numbers and the corners.
   const live = new LiveLanding(frame, params.get("renderer"), !params.has("nonames"));
-  live.moves = params.has("3d");
-  /** `?3d`: the landing drawn by the 3D renderer (#946), which is loaded only then. */
+  const fit = (): void => {
+    size = frameSize(innerWidth, innerHeight, devicePixelRatio);
+    frame.style.width = `${size.w}px`;
+    frame.style.height = `${size.h}px`;
+    live.resize(size);
+  };
+  fit();
+  addEventListener("resize", fit);
+  /**
+   * The landing drawn by the 3D renderer (#946), the default view, loaded only then. `?2d` draws
+   * it with the 2D renderer; `?3d` is the default by its old name, and `?3d=close` its close view.
+   */
+  live.moves = !params.has("2d");
   const attach3d = async (): Promise<void> => {
-    if (!params.has("3d")) return;
+    if (params.has("2d")) return;
     const { Landing3D } = await import("./three/landing.ts");
     try {
       live.three = new Landing3D(params.get("3d") === "close");
+      live.resize(size);
     } catch (error) {
       console.warn("no WebGL for the 3D landing, drawing it 2D", error);
     }
@@ -344,16 +357,25 @@ async function main(): Promise<void> {
       for (let i = 0; i < whole; i++) tick();
       fraction = Math.max(0, total - whole);
     };
+    /** The frame as shown, at its layout size. */
     const shown = (): CanvasRenderingContext2D => {
       draw(fraction);
       const copy = document.createElement("canvas");
-      copy.width = WIDTH;
-      copy.height = HEIGHT;
+      copy.width = size.w;
+      copy.height = size.h;
       const ctx = copy.getContext("2d") as CanvasRenderingContext2D;
-      const shown = live.canvas.hidden
-        ? (frame.querySelector("canvas") as HTMLCanvasElement)
-        : live.canvas;
-      ctx.drawImage(shown, 0, 0);
+      if (live.canvas.hidden) {
+        // The deck scene's 1920 by 1080, covering the frame as `object-fit: cover` shows it.
+        const world = frame.querySelector("canvas") as HTMLCanvasElement;
+        const k = Math.max(size.w / WIDTH, size.h / HEIGHT);
+        ctx.drawImage(
+          world,
+          (size.w - WIDTH * k) / 2,
+          (size.h - HEIGHT * k) / 2,
+          WIDTH * k,
+          HEIGHT * k,
+        );
+      } else ctx.drawImage(live.canvas, 0, 0, size.w, size.h);
       return ctx;
     };
     window.idlin = {
@@ -362,13 +384,13 @@ async function main(): Promise<void> {
         draw(fraction);
       },
       brightness() {
-        const { data } = shown().getImageData(0, 0, WIDTH, HEIGHT);
-        return blockBrightness(data);
+        const { data } = shown().getImageData(0, 0, size.w, size.h);
+        return blockBrightness(data, size.w, size.h);
       },
       pixels(scale) {
         const source = shown().canvas;
-        const width = Math.max(1, Math.round(WIDTH * scale));
-        const height = Math.max(1, Math.round(HEIGHT * scale));
+        const width = Math.max(1, Math.round(size.w * scale));
+        const height = Math.max(1, Math.round(size.h * scale));
         const out = document.createElement("canvas");
         out.width = width;
         out.height = height;
@@ -484,17 +506,17 @@ async function main(): Promise<void> {
   requestAnimationFrame(loop);
 }
 
-/** Mean brightness, 0 to 255, of each block of 40 by 40 pixels of a 1920 by 1080 frame, row by row. */
-function blockBrightness(data: Uint8ClampedArray): number[] {
+/** Mean brightness, 0 to 255, of each block of 40 by 40 pixels of a frame `w` by `h`, row by row. */
+function blockBrightness(data: Uint8ClampedArray, w: number, h: number): number[] {
   const block = 40;
   const out: number[] = [];
-  for (let by = 0; by < HEIGHT; by += block)
-    for (let bx = 0; bx < WIDTH; bx += block) {
+  for (let by = 0; by < h; by += block)
+    for (let bx = 0; bx < w; bx += block) {
       let sum = 0;
       let n = 0;
-      for (let y = by; y < Math.min(HEIGHT, by + block); y += 4)
-        for (let x = bx; x < Math.min(WIDTH, bx + block); x += 4) {
-          const i = (y * WIDTH + x) * 4;
+      for (let y = by; y < Math.min(h, by + block); y += 4)
+        for (let x = bx; x < Math.min(w, bx + block); x += 4) {
+          const i = (y * w + x) * 4;
           sum +=
             0.299 * (data[i] as number) +
             0.587 * (data[i + 1] as number) +
