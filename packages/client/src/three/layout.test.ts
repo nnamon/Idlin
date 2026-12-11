@@ -4,14 +4,22 @@ import { planGround } from "../landing/ground.ts";
 import type { Stand3 } from "./frame.ts";
 import { type Field, fieldOf, groundZ, sample, WATER_LEVEL } from "./ground.ts";
 import {
+  BODY_LIFT,
   BOULDER_REACH,
   layCountry,
+  liftAt,
   NEIGHBOUR,
+  OFF_ROCK,
   onPath,
   PATH_STONE,
+  PIECE_NEAR,
   polySamples,
+  ROCK_BUILDS,
   ROCK_TALL,
+  type RockPiece,
+  reachOf,
 } from "./layout.ts";
+import { rockTop } from "./rock.ts";
 
 function standFor(size: CitySize, seed: number, biome: Biome = "crags") {
   const landing = landingFor(size, { seed, size: "large", biome, level: 5 });
@@ -19,13 +27,6 @@ function standFor(size: CitySize, seed: number, biome: Biome = "crags") {
   const f: Field = fieldOf({ landing, grid: plan.grid } as unknown as Stand3);
   return { landing, plan, f };
 }
-
-const across = (pts: readonly (readonly [number, number])[]): number => {
-  let most = 0;
-  for (const [ax, ay] of pts)
-    for (const [bx, by] of pts) most = Math.max(most, Math.hypot(ax - bx, ay - by));
-  return most;
-};
 
 describe("the 3D country's layout", () => {
   const { landing, plan, f } = standFor(1, 1);
@@ -104,41 +105,104 @@ describe("the 3D country's layout", () => {
     for (let m = 0; m < masses; m++) expect(three[m]).toBeGreaterThanOrEqual(two[m]);
   });
 
-  it("builds each outcrop as one large mass and up to three smaller ones", () => {
-    const per = new Map<number, typeof c.bodies>();
-    for (const b of c.bodies) per.set(b.outcrop, [...(per.get(b.outcrop) ?? []), b]);
+  it("stands pieces of all five builds, and no piece shares a build with one in reach of it", () => {
+    expect(new Set(c.pieces.map((p) => p.build))).toEqual(new Set(ROCK_BUILDS));
+    let pairs = 0;
+    for (const a of c.pieces)
+      for (const b of c.pieces) {
+        if (a === b) continue;
+        const reach = reachOf(a.outline, a.x, a.y) + reachOf(b.outline, b.x, b.y) + PIECE_NEAR;
+        if (Math.hypot(a.x - b.x, a.y - b.y) >= reach) continue;
+        pairs++;
+        expect(a.build === b.build, `${a.build} at ${a.x},${a.y} and ${b.x},${b.y}`).toBe(false);
+      }
+    expect(pairs).toBeGreaterThan(40);
+  });
+
+  it("stands each outcrop's first piece on its high point, some in touching clusters", () => {
+    const per = new Map<number, typeof c.pieces>();
+    for (const p of c.pieces) per.set(p.outcrop, [...(per.get(p.outcrop) ?? []), p]);
     expect(per.size).toBeGreaterThan(10);
     let rock = 0;
     for (let k = 0; k < f.w * f.h; k++) if (f.terrain[k] === "rock") rock++;
-    // Outcrops of thirty to sixty tiles, give or take the ones too thin for a mass.
+    // Outcrops of thirty to sixty tiles, give or take the ones too thin for a piece.
     expect(rock / per.size).toBeGreaterThan(25);
     expect(rock / per.size).toBeLessThan(90);
-    let several = 0;
+    const liftOf = (x: number, y: number): number =>
+      c.bodies.lift[(Math.floor(y) - f.y0) * f.w + Math.floor(x) - f.x0] as number;
+    let touching = 0;
     for (const list of per.values()) {
-      expect(list.length).toBeLessThanOrEqual(4);
-      const [main, ...rest] = list;
-      expect(main?.main).toBe(true);
-      for (const b of rest) {
-        expect(b.main).toBe(false);
-        expect(across(b.outline)).toBeLessThan(across(main?.outline ?? []));
-      }
-      if (rest.length) several++;
+      const [main, ...rest] = list as [RockPiece, ...RockPiece[]];
+      expect(main.main).toBe(true);
+      let high = 0;
+      for (const p of list) high = Math.max(high, liftOf(p.x, p.y));
+      // On high ground: the body's lift and the room round it both count (layout.ts).
+      expect(liftOf(main.x, main.y)).toBeGreaterThanOrEqual(high * 0.6);
+      if (
+        rest.some(
+          (p) =>
+            !p.main &&
+            Math.hypot(p.x - main.x, p.y - main.y) < reachOf(main.outline, main.x, main.y) + 0.3,
+        )
+      )
+        touching++;
+      for (const p of rest) expect(p.main).toBe(false);
     }
-    expect(several).toBeGreaterThan(per.size / 3);
-    for (const b of c.bodies) {
-      // A broken outline, and a large mass at least half as tall as it is wide.
-      expect(b.outline.length).toBeGreaterThanOrEqual(6);
-      expect(b.outline.length).toBeLessThanOrEqual(9);
-      expect(b.tall).toBeLessThanOrEqual(ROCK_TALL);
-      if (b.main)
-        expect(b.tall).toBeGreaterThanOrEqual(Math.min(ROCK_TALL, across(b.outline) * 0.5));
+    expect(touching, `${touching} of ${per.size}`).toBeGreaterThan(per.size / 4);
+    for (const p of c.pieces) {
+      expect(p.outline.length).toBeGreaterThanOrEqual(6);
+      expect(p.outline.length).toBeLessThanOrEqual(9);
+      expect(p.tall).toBeLessThanOrEqual(ROCK_TALL);
+      expect(p.tall).toBeGreaterThan(0);
     }
-    // Some masses as tall as a citizen twice over.
-    expect(c.bodies.some((b) => b.tall > 2.5)).toBe(true);
+    // Some pieces as tall as a citizen and more.
+    expect(c.pieces.some((p) => p.tall > 2)).toBe(true);
     // Scree and boulder groups of mixed size between them.
-    const groups = new Map<number, number[]>();
-    for (const b of c.boulders) groups.set(b.group, [...(groups.get(b.group) ?? []), b.size]);
-    expect(c.boulders.length).toBeGreaterThan(c.bodies.length * 3);
+    expect(c.boulders.length).toBeGreaterThan(c.pieces.length * 3);
+  });
+
+  it("leaves no high ground of an outcrop bare for more than about four tiles", () => {
+    // Rock tiles on a body's upper half with no piece within four and a half tiles.
+    let high = 0;
+    let bare = 0;
+    const top = new Map<number, number>();
+    for (let k = 0; k < f.w * f.h; k++) {
+      const r = c.bodies.run[k] as number;
+      if (r >= 0) top.set(r, Math.max(top.get(r) ?? 0, c.bodies.lift[k] as number));
+    }
+    for (let k = 0; k < f.w * f.h; k++) {
+      const r = c.bodies.run[k] as number;
+      if (r < 0 || (c.bodies.lift[k] as number) < (top.get(r) ?? 0) * 0.5) continue;
+      high++;
+      const x = (k % f.w) + f.x0 + 0.5;
+      const y = Math.floor(k / f.w) + f.y0 + 0.5;
+      if (!c.pieces.some((p) => Math.hypot(p.x - x, p.y - y) < 4.5)) bare++;
+    }
+    expect(high).toBeGreaterThan(300);
+    expect(bare / high).toBeLessThan(0.1);
+  });
+
+  it("raises each body from nothing on its edge to at most its highest", () => {
+    let most = 0;
+    for (let k = 0; k < f.w * f.h; k++) {
+      const r = c.bodies.run[k] as number;
+      const l = c.bodies.lift[k] as number;
+      if (r < 0) expect(l).toBe(OFF_ROCK);
+      else most = Math.max(most, l);
+    }
+    expect(most).toBeGreaterThan(0.5);
+    expect(most).toBeLessThanOrEqual(BODY_LIFT * 1.5);
+    // Smooth: no step of more than a fifth of a tile between points a tenth of a tile apart.
+    let worst = 0;
+    for (let y = f.y0; y < f.y0 + f.h; y += 0.1) {
+      let last = liftAt(f, c.bodies, f.x0, y);
+      for (let x = f.x0 + 0.1; x < f.x0 + f.w; x += 0.1) {
+        const l = liftAt(f, c.bodies, x, y);
+        if (l > 0 && last > 0) worst = Math.max(worst, Math.abs(l - last));
+        last = l;
+      }
+    }
+    expect(worst).toBeLessThan(0.2);
   });
 
   it("puts no boulder or grass on a path, only a few small stones", () => {
@@ -200,12 +264,28 @@ describe("rock on the 3D landing never covers ground a figure stands on", () => 
       );
     };
     const covered: string[] = [];
-    for (const b of c.bodies)
+    for (const b of c.pieces)
       for (const [x, y] of polySamples(b.outline, 0.1))
         if (standing(x, y)) {
-          covered.push(`mass at ${b.x},${b.y} over ${Math.floor(x)},${Math.floor(y)}`);
+          covered.push(`${b.build} at ${b.x},${b.y} over ${Math.floor(x)},${Math.floor(y)}`);
           break;
         }
+    // The body of rock stays under the ground everywhere a figure stands.
+    for (let ty = 0; ty < landing.height; ty++)
+      for (let tx = 0; tx < landing.width; tx++) {
+        if (!standing(tx + 0.5, ty + 0.5)) continue;
+        for (const [dx, dy] of [
+          [0.02, 0.02],
+          [0.5, 0.5],
+          [0.98, 0.02],
+          [0.02, 0.98],
+          [0.98, 0.98],
+        ] as const)
+          if (rockTop(f, c.bodies, tx + dx, ty + dy) > groundZ(f, tx + dx, ty + dy)) {
+            covered.push(`body over ${tx},${ty}`);
+            break;
+          }
+      }
     for (const s of c.boulders) {
       if (placeTiles.has(`${Math.floor(s.x)},${Math.floor(s.y)}`))
         covered.push(`stone on a place at ${s.x},${s.y}`);

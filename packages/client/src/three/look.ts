@@ -33,17 +33,19 @@ export const LOOK = {
     den: ["#54473a", "#665646"],
     country: ["#617043", "#73804e"],
   } as Record<string, [string, string]>,
-  water: "#2e5a5e",
-  /** The water over its shallows, and the sky in its ripples and along its bank. */
-  waterShallow: "#5e7e70",
-  waterGlint: "#a8c0c4",
+  /** Deep water, the water at its edge, and its one highlight on the sun's side: all under the lit ground's value. */
+  water: "#30506a",
+  waterShallow: "#527486",
+  waterGlint: "#86a8b6",
+  /** The band of shore inside the waterline: the bible's shore `#f0dca2`, greyed to sit on the ground. */
+  shoreBand: "#ac9f80",
   /** Broadleaf crowns: in the dark-green group, so no crown outshines a dye. */
   leaf: ["#4a6030", "#566e36", "#5e6c38", "#4e6834"],
   pine: ["#334c3a", "#3c5644", "#2e4638"],
   trunk: "#4a3828",
   rock: ["#6a665f", "#746e66", "#605d58", "#7c766c"],
-  /** The country's outcrops and boulders: grey-browns cooler than the ground, at mid value. */
-  crag: ["#696f74", "#73787c", "#656a6e", "#7b7f82"],
+  /** The country's rock: grey-lilac at mid value, cooler than the ground (docs/art.md, section 3). */
+  crag: ["#696a76", "#70717d", "#656672", "#757681"],
   /** What grows on a ledge, and the grass in a tuft. */
   ledge: "#5c6a3c",
   grassTuft: "#8e9c52",

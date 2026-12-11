@@ -1,6 +1,7 @@
 // Where the country's pieces stand on the 3D landing, and which of their builds each one takes
-// (#951): trees filling the woods, rock as outcrops of a large mass and a few smaller ones with
-// scree and boulders between, and grass in tufts near the masses, the water and the places.
+// (#951, #980): trees filling the woods; rock as a low body over each run of rock tiles, with
+// pieces of five builds on its high ground and scree and boulders between; and grass in tufts
+// near the masses, the water and the places.
 // Nothing larger than a path stone stands on ground the sim lets a figure stand on. Pure, so it
 // can be tested without a renderer; woods.ts and rock.ts build the pieces.
 
@@ -40,22 +41,42 @@ export interface TreeSpot {
 /** A point in tiles, east and south. */
 export type Pt = readonly [number, number];
 
+/** The five builds of a piece of rock (docs/art.md, section 8). */
+export const ROCK_BUILDS = ["crag", "tooth", "slab", "pair", "boulder"] as const;
+export type RockBuild = (typeof ROCK_BUILDS)[number];
+
 /**
- * One mass of rock: its footprint at the ground, a broken polygon round (x, y) that nothing of
- * the mass reaches past, and how tall it stands. Its beds step in from the footprint on every
- * side but the one its sheer face looks to.
+ * One piece of rock standing on an outcrop's body: its footprint, a broken polygon round (x, y)
+ * that nothing of the piece reaches past, how tall it stands over the body, and its build.
  */
-export interface RockBody {
+export interface RockPiece {
   readonly x: number;
   readonly y: number;
   readonly outline: readonly Pt[];
   readonly tall: number;
-  /** The way its sheer face looks, in radians from east toward south. */
-  readonly sheer: number;
+  readonly build: RockBuild;
+  /** The way the build's own feature looks (a crag's low corner, a tooth's point, a slab's low side, a pair's split), radians from east toward south. */
+  readonly turn: number;
+  /** How far its top leans east and south, as a share of its height. */
+  readonly leanX: number;
+  readonly leanY: number;
   readonly seed: number;
-  /** The outcrop it belongs to; the outcrop's large mass comes first. */
+  /** The outcrop it stands on, and the run of rock (its beds) that outcrop is part of. */
   readonly outcrop: number;
+  readonly run: number;
+  /** The outcrop's first piece, on its high point. */
   readonly main: boolean;
+}
+
+/**
+ * The beds of one run of rock: every surface of it, the body and the pieces, is banded on the
+ * one plane coordinate `z + (x cos angle + y sin angle) dip`, cut every `step` from `phase`.
+ */
+export interface Beds {
+  readonly angle: number;
+  readonly dip: number;
+  readonly step: number;
+  readonly phase: number;
 }
 
 export interface Boulder {
@@ -77,9 +98,21 @@ export interface Tuft {
   readonly tone: number;
 }
 
+/**
+ * The low bodies the rock pieces stand on, one over each run of rock tiles: per field tile, the
+ * run it belongs to (-1 for none) and how far the body rises over the ground at the tile's
+ * middle. The lift is zero on the run's edge tiles and `OFF_ROCK` off them; `liftAt` reads it.
+ */
+export interface RockBodies {
+  readonly run: Int32Array;
+  readonly lift: Float32Array;
+  readonly beds: Beds[];
+}
+
 export interface Country3 {
   readonly trees: TreeSpot[];
-  readonly bodies: RockBody[];
+  readonly pieces: RockPiece[];
+  readonly bodies: RockBodies;
   readonly boulders: Boulder[];
   readonly tufts: Tuft[];
 }
@@ -96,8 +129,14 @@ const TREE_STEP = 0.8;
 export const BOULDER_REACH = 1.65;
 /** Stones up to this size may lie on a path's sides. */
 export const PATH_STONE = 0.12;
-/** The tallest a mass of rock stands, in tiles. */
-export const ROCK_TALL = 4;
+/** The tallest a piece of rock stands over its body, in tiles. */
+export const ROCK_TALL = 3.4;
+/** The highest a body of rock rises over the ground, in tiles. */
+export const BODY_LIFT = 2.2;
+/** A body's lift on ground that is not rock: under the ground. */
+export const OFF_ROCK = -0.25;
+/** Pieces nearer than their two reaches and this are neighbours, and differ in build. */
+export const PIECE_NEAR = 1.5;
 
 const WOOD = new Set(["tree", "dark_tree"]);
 const OPEN = new Set(["grass", "deep_grass", "shore", "bank"]);
@@ -221,46 +260,65 @@ export function polySamples(poly: readonly Pt[], step: number): Pt[] {
   return out;
 }
 
-/** Each marked tile's distance in from the edge of the marked ground, in steps eight ways. */
-function depthIn(f: LayField, tiles: readonly number[], mark: Int32Array, id: number): Int32Array {
-  const depth = new Int32Array(tiles.length);
-  const at = new Map(tiles.map((k, n) => [k, n]));
-  const queue: number[] = [];
-  const near = (k: number, fn: (n: number) => void): void => {
-    const i = k % f.w;
-    const j = Math.floor(k / f.w);
-    for (let dj = -1; dj <= 1; dj++)
-      for (let di = -1; di <= 1; di++) {
-        if (!di && !dj) continue;
-        const ii = i + di;
-        const jj = j + dj;
-        fn(ii < 0 || jj < 0 || ii >= f.w || jj >= f.h ? -1 : jj * f.w + ii);
-      }
-  };
-  tiles.forEach((k, n) => {
-    let rim = false;
-    // Off the field counts as more of the same ground.
-    near(k, (m) => {
-      if (m >= 0 && mark[m] !== id) rim = true;
-    });
-    if (rim) {
-      depth[n] = 1;
-      queue.push(k);
-    }
-  });
-  for (let q = 0; q < queue.length; q++) {
-    const k = queue[q] as number;
-    const d = depth[at.get(k) as number] as number;
-    near(k, (m) => {
-      const n = m < 0 ? undefined : at.get(m);
-      if (n !== undefined && depth[n] === 0) {
-        depth[n] = d + 1;
-        queue.push(m);
-      }
-    });
+/**
+ * Each tile of a run's distance from its middle to the edge of the run, in tiles, by a chamfer
+ * of steps 1 and √2 between tile middles: 0.5 on the edge tiles. Off the field counts as more of
+ * the same ground. In the run's order.
+ */
+function distIn(f: LayField, tiles: readonly number[], runOf: Int32Array, id: number): number[] {
+  let i0 = f.w;
+  let j0 = f.h;
+  let i1 = 0;
+  let j1 = 0;
+  for (const k of tiles) {
+    i0 = Math.min(i0, k % f.w);
+    i1 = Math.max(i1, k % f.w);
+    j0 = Math.min(j0, Math.floor(k / f.w));
+    j1 = Math.max(j1, Math.floor(k / f.w));
   }
-  for (let n = 0; n < depth.length; n++) if (depth[n] === 0) depth[n] = 3;
-  return depth;
+  // The box round the run, a tile wider: a tile not in the run is 0 from the edge.
+  i0--;
+  j0--;
+  i1++;
+  j1++;
+  const bw = i1 - i0 + 1;
+  const bh = j1 - j0 + 1;
+  const d = new Float32Array(bw * bh);
+  for (let j = 0; j < bh; j++)
+    for (let i = 0; i < bw; i++) {
+      const fi = i + i0;
+      const fj = j + j0;
+      const off = fi < 0 || fj < 0 || fi >= f.w || fj >= f.h;
+      d[j * bw + i] = off || runOf[fj * f.w + fi] === id ? 1e6 : 0;
+    }
+  const R2 = Math.SQRT2;
+  const at = (i: number, j: number): number =>
+    i < 0 || j < 0 || i >= bw || j >= bh ? 1e6 : (d[j * bw + i] as number);
+  for (let j = 0; j < bh; j++)
+    for (let i = 0; i < bw; i++) {
+      const k = j * bw + i;
+      d[k] = Math.min(
+        d[k] as number,
+        at(i - 1, j) + 1,
+        at(i, j - 1) + 1,
+        at(i - 1, j - 1) + R2,
+        at(i + 1, j - 1) + R2,
+      );
+    }
+  for (let j = bh - 1; j >= 0; j--)
+    for (let i = bw - 1; i >= 0; i--) {
+      const k = j * bw + i;
+      d[k] = Math.min(
+        d[k] as number,
+        at(i + 1, j) + 1,
+        at(i, j + 1) + 1,
+        at(i + 1, j + 1) + R2,
+        at(i - 1, j + 1) + R2,
+      );
+    }
+  return tiles.map((k) =>
+    Math.min(40, (d[(Math.floor(k / f.w) - j0) * bw + (k % f.w) - i0] as number) - 0.5),
+  );
 }
 
 /** The connected runs of marked tiles, four ways. */
@@ -510,96 +568,265 @@ function lieOf(
   return { angle, stretch };
 }
 
+/** Which builds each kind of piece leans to, before a neighbour's build turns it aside. */
+const PREFER: Record<"main" | "side" | "small", readonly RockBuild[]> = {
+  main: ["crag", "crag", "pair", "tooth"],
+  side: ["tooth", "slab", "boulder", "crag"],
+  small: ["slab", "boulder", "tooth", "crag", "pair"],
+};
+/** How tall each build stands, as a share of how wide it is. */
+const TALL: Record<RockBuild, readonly [number, number]> = {
+  crag: [0.55, 0.8],
+  tooth: [1.0, 1.35],
+  slab: [0.42, 0.6],
+  pair: [0.6, 0.85],
+  boulder: [0.32, 0.45],
+};
+/** Clusters on one outcrop stand at least this far apart, so no top is bare for long. */
+const CLUSTER_GAP = 4;
+
+/** How far a polygon reaches from (x, y). */
+export function reachOf(poly: readonly Pt[], x: number, y: number): number {
+  let r = 0;
+  for (const [px, py] of poly) r = Math.max(r, Math.hypot(px - x, py - y));
+  return r;
+}
+
+/** The cubic B-spline's four weights at `t` between the second and third points. */
+function spline(t: number): [number, number, number, number] {
+  const s = 1 - t;
+  return [
+    (s * s * s) / 6,
+    (3 * t * t * t - 6 * t * t + 4) / 6,
+    (-3 * t * t * t + 3 * t * t + 3 * t + 1) / 6,
+    (t * t * t) / 6,
+  ];
+}
+
 /**
- * The rock. Rock tiles nobody can stand on and no place is near are split into outcrops of
- * thirty to sixty tiles. Each outcrop gets one large mass on its deepest ground and one to three
- * smaller ones on what is left, each fitted inside the outcrop's own tiles with ground between,
- * so no mass reaches onto ground a figure stands on or into the next outcrop. The rest of the
- * outcrop is scree and boulders.
+ * How far the body of rock rises over the ground at a tile point: a smooth spline through the
+ * tiles' lifts, so no tile edge shows in it. Off a tile of rock it stays under the ground.
  */
-function layRock(f: LayField, reserved: Uint8Array): { bodies: RockBody[]; boulders: Boulder[] } {
+export function liftAt(
+  f: { readonly x0: number; readonly y0: number; readonly w: number; readonly h: number },
+  b: RockBodies,
+  x: number,
+  y: number,
+): number {
+  const fx = x - f.x0 - 0.5;
+  const fy = y - f.y0 - 0.5;
+  const i = Math.floor(fx);
+  const j = Math.floor(fy);
+  const wu = spline(fx - i);
+  const wv = spline(fy - j);
+  let s = 0;
+  for (let dj = -1; dj <= 2; dj++) {
+    const jj = Math.min(f.h - 1, Math.max(0, j + dj));
+    for (let di = -1; di <= 2; di++) {
+      const ii = Math.min(f.w - 1, Math.max(0, i + di));
+      s += (wu[di + 1] as number) * (wv[dj + 1] as number) * (b.lift[jj * f.w + ii] as number);
+    }
+  }
+  const ti = Math.floor(x) - f.x0;
+  const tj = Math.floor(y) - f.y0;
+  if (ti < 0 || tj < 0 || ti >= f.w || tj >= f.h || (b.run[tj * f.w + ti] as number) < 0)
+    return Math.min(s, OFF_ROCK * 0.4);
+  return s;
+}
+
+/**
+ * The rock. Each run of rock tiles nobody can stand on and no place is near gets a low body
+ * that rises from its edge, with one set of beds through it. The run is split into outcrops of
+ * thirty to sixty tiles. On each outcrop's high point one to three pieces stand touching, and
+ * smaller clusters stand on its other high ground, each fitted inside the outcrop's own tiles,
+ * so no piece reaches onto ground a figure stands on or into the next outcrop. A piece never
+ * takes the build of a piece within reach of it. The rest of the outcrop is scree and boulders.
+ */
+function layRock(
+  f: LayField,
+  reserved: Uint8Array,
+): { pieces: RockPiece[]; bodies: RockBodies; boulders: Boulder[] } {
   const rockOk = (k: number): boolean => f.terrain[k] === "rock" && !f.walk[k] && !reserved[k];
   const stoneOk = (k: number): boolean => !f.walk[k] && !reserved[k];
-  const bodies: RockBody[] = [];
+  const pieces: RockPiece[] = [];
   const boulders: Boulder[] = [];
-  const mark = new Int32Array(f.w * f.h).fill(-1);
+  const runOf = new Int32Array(f.w * f.h).fill(-1);
+  const lift = new Float32Array(f.w * f.h).fill(OFF_ROCK);
+  const beds: Beds[] = [];
   const used = new Uint8Array(f.w * f.h);
   let outcrop = 0;
   let group = 0;
   const xy = (k: number): Pt => [(k % f.w) + f.x0 + 0.5, Math.floor(k / f.w) + f.y0 + 0.5];
-  for (const run of runsOf(f, rockOk))
+  const tileAt = (x: number, y: number): number => {
+    const i = Math.floor(x) - f.x0;
+    const j = Math.floor(y) - f.y0;
+    return i < 0 || j < 0 || i >= f.w || j >= f.h ? -1 : j * f.w + i;
+  };
+  /** A build no piece near (x, y) has, from `order` first; null if all five are taken near it. */
+  const buildFor = (
+    order: readonly RockBuild[],
+    h: number,
+    x: number,
+    y: number,
+    reach: number,
+  ) => {
+    const near = new Set<RockBuild>();
+    for (const p of pieces)
+      if (Math.hypot(p.x - x, p.y - y) < reach + reachOf(p.outline, p.x, p.y) + PIECE_NEAR)
+        near.add(p.build);
+    const first = order[Math.floor(h * order.length)] as RockBuild;
+    const tries = [first, ...order, ...ROCK_BUILDS];
+    return tries.find((b) => !near.has(b)) ?? null;
+  };
+  const runs = runsOf(f, rockOk);
+  runs.forEach((run, r) => {
+    for (const k of run) runOf[k] = r;
+    const depth = distIn(f, run, runOf, r);
+    const depthOf = new Map(run.map((k, n) => [k, depth[n] as number]));
+    let most = 0.5;
+    for (const d of depth) most = Math.max(most, d);
+    const rr = rng((run[0] as number) * 2654435 + 311);
+    beds.push({
+      angle: rr() * Math.PI * 2,
+      dip: 0.05 + rr() * 0.1,
+      step: 0.55 + rr() * 0.3,
+      phase: rr(),
+    });
+    // The body rises steeply from its edge and then on, more gently, to its deepest ground, in
+    // swells rather than one cone.
+    const peak = Math.min(BODY_LIFT, 0.3 + 0.6 * (most - 0.5));
+    const span = Math.max(0.8, Math.min(1.8, most - 0.5));
+    run.forEach((k, n) => {
+      const [x, y] = xy(k);
+      const d = (depth[n] as number) - 0.5;
+      const skirt = 1 - (1 - Math.min(1, Math.max(0, d / span))) ** 2;
+      const core = Math.min(1, Math.max(0, d / Math.max(0.8, most - 0.5)));
+      const swell = 0.55 + 0.9 * fbm(x * 0.18, y * 0.18, 777, 2);
+      lift[k] = peak * (0.6 * skirt + 0.4 * core) * swell;
+    });
     for (const tiles of splitRun(f, run, 45, run[0] as number)) {
       const id = outcrop++;
-      for (const k of tiles) mark[k] = id;
-      const depth = depthIn(f, tiles, mark, id);
       const rnd = rng((tiles[0] as number) * 2654435 + 977);
-      const mine: RockBody[] = [];
-      const free = (k: number): boolean => mark[k] === id && !used[k];
-      const most = tiles.length < 6 ? 1 : 1 + Math.min(3, 1 + Math.floor(rnd() * 3));
-      let mainR = 0;
-      for (let b = 0; b < most; b++) {
-        // The deepest free tile, ties broken by a hash so they don't run in rows.
+      const mine: RockPiece[] = [];
+      // A piece may reach over the line to the next outcrop of its run, where nothing stands.
+      const free = (k: number): boolean => k >= 0 && runOf[k] === r && !used[k];
+      let top = 0;
+      for (const k of tiles) top = Math.max(top, lift[k] as number);
+      /** One to `n` pieces touching round tile k; how many stood. */
+      const cluster = (k: number, n: number, main: boolean): number => {
+        const [cx, cy] = xy(k);
+        const d = depthOf.get(k) ?? 0.5;
+        const r0 = main ? Math.min(2.8, 0.9 + 0.65 * d) : Math.min(1.8, 0.6 + 0.45 * d);
+        const a0 = rnd() * Math.PI * 2;
+        const stood: RockPiece[] = [];
+        /** The s-th spot: the middle, then round the first piece as it stood, touching it. */
+        const spotOf = (s: number, turn: number): [number, number, number] => {
+          const first = stood[0];
+          if (!s || !first) return [cx, cy, r0];
+          const reach = reachOf(first.outline, first.x, first.y);
+          const rs = reach * (0.45 + rnd() * 0.3);
+          const a = a0 + (s * Math.PI * 2) / 3 + turn + (rnd() - 0.5) * 0.6;
+          const dd = reach * 0.7 + rs * 0.45;
+          return [first.x + Math.cos(a) * dd, first.y + Math.sin(a) * dd, rs];
+        };
+        /** A piece at the spot, if it fits and a build is left for it. */
+        const place = ([sx, sy, sr]: [number, number, number], s: number): void => {
+          if (!free(tileAt(sx, sy))) return;
+          const { angle, stretch } = lieOf(f, tiles, sx, sy, sr);
+          let poly = fitPoly(f, outlineOf(sx, sy, sr, stretch, angle, rnd), sx, sy, free, 0.12);
+          if (!poly) return;
+          const wide = across(poly);
+          if (wide < (s === 0 ? 0.7 : 0.5)) return;
+          const kind = main && s === 0 ? "main" : main ? "side" : "small";
+          const build = buildFor(PREFER[kind], rnd(), sx, sy, reachOf(poly, sx, sy));
+          if (!build) return;
+          // A tooth stands on less ground than its outline gives it.
+          if (build === "tooth") poly = scaled(poly, sx, sy, 0.7);
+          const [lo, hi] = TALL[build];
+          const tall = Math.min(
+            ROCK_TALL,
+            Math.max(0.3, across(poly) * (lo + rnd() * (hi - lo)) * (kind === "main" ? 1.15 : 1)),
+          );
+          const lean = rnd() * 0.1;
+          const la = rnd() * Math.PI * 2;
+          const piece: RockPiece = {
+            x: sx,
+            y: sy,
+            outline: poly,
+            tall,
+            build,
+            turn: rnd() * Math.PI * 2,
+            leanX: Math.cos(la) * lean,
+            leanY: Math.sin(la) * lean,
+            seed: tileAt(sx, sy) * 7 + s,
+            outcrop: id,
+            run: r,
+            main: kind === "main",
+          };
+          stood.push(piece);
+          pieces.push(piece);
+          mine.push(piece);
+        };
+        for (let s = 0; s < n; s++) {
+          // No companions round a piece that did not stand; a companion tries three ways round.
+          if (s > 0 && !stood.length) break;
+          let spot = spotOf(s, 0);
+          for (let t = 1; t < 3 && s > 0 && !free(tileAt(spot[0], spot[1])); t++)
+            spot = spotOf(s, t * 1.3);
+          place(spot, s);
+        }
+        // Their tiles and the ring round them are spent, so the next cluster has ground between.
+        for (const p of stood)
+          for (const [px, py] of polySamples(p.outline, 0.3))
+            for (let dj = -1; dj <= 1; dj++)
+              for (let di = -1; di <= 1; di++) {
+                const t = tileAt(px + di, py + dj);
+                if (t >= 0) used[t] = 1;
+              }
+        return stood.length;
+      };
+      /** The free tile on the highest ground clear of the clusters so far, or -1. */
+      const highest = (clear: number, low: number): number => {
         let pick = -1;
         let best = -1;
-        tiles.forEach((k, n) => {
-          if (!free(k)) return;
-          const score = (depth[n] as number) + hash2(k, id, 550) * 0.9;
+        for (const k of tiles) {
+          if (!free(k) || (lift[k] as number) < low) continue;
+          const [x, y] = xy(k);
+          if (pieces.some((p) => p.run === r && Math.hypot(p.x - x, p.y - y) < clear)) continue;
+          // High ground with room round it: the body's lift, and the depth a large piece needs.
+          const score =
+            (lift[k] as number) * 0.5 +
+            Math.min(3, depthOf.get(k) ?? 0) * 0.5 +
+            hash2(k, id, 550) * 0.05;
           if (score > best) {
             best = score;
-            pick = n;
+            pick = k;
           }
-        });
-        if (pick < 0) break;
-        const k = tiles[pick] as number;
-        const [cx, cy] = xy(k);
-        const d = depth[pick] as number;
-        const r =
-          b === 0
-            ? Math.min(3.8, 0.9 + d * 1.05)
-            : Math.min(mainR * (0.38 + rnd() * 0.24), 0.8 + d * 0.9);
-        const { angle, stretch } = lieOf(f, tiles, cx, cy, r);
-        const poly = fitPoly(f, outlineOf(cx, cy, r, stretch, angle, rnd), cx, cy, free, 0.12);
-        if (!poly) {
-          used[k] = 1;
-          continue;
         }
-        const wide = across(poly);
-        if (b === 0) mainR = wide / 2;
-        else if (wide < 0.7) {
-          used[k] = 1;
-          continue;
-        }
-        // The large mass at least half as tall as it is wide; the smaller ones vary more.
-        const tall = Math.min(
-          ROCK_TALL,
-          wide * (b === 0 ? 0.5 + rnd() * 0.15 : 0.4 + rnd() * 0.35),
-        );
-        const body: RockBody = {
-          x: cx,
-          y: cy,
-          outline: poly,
-          tall,
-          sheer: rnd() * Math.PI * 2,
-          seed: k,
-          outcrop: id,
-          main: b === 0,
-        };
-        mine.push(body);
-        // Its tiles and the ring round them are spent, so the next mass has ground between.
-        for (const [px, py] of polySamples(poly, 0.3))
-          for (let dj = -1; dj <= 1; dj++)
-            for (let di = -1; di <= 1; di++) {
-              const i = Math.floor(px) - f.x0 + di;
-              const j = Math.floor(py) - f.y0 + dj;
-              if (i >= 0 && j >= 0 && i < f.w && j < f.h) used[j * f.w + i] = 1;
-            }
+        return pick;
+      };
+      // The high point first, then the outcrop's other high ground.
+      const first = tiles.length < 8 ? 1 : 1 + Math.floor(rnd() * 3);
+      for (let t = 0; t < 6 && !mine.length; t++) {
+        const k = highest(0, -1);
+        if (k < 0) break;
+        if (!cluster(k, first, true)) used[k] = 1;
       }
-      bodies.push(...mine);
-      // Scree and boulder groups on the outcrop's ground the masses leave.
+      for (let t = 0; t < 16; t++) {
+        const k = highest(CLUSTER_GAP, top * 0.25);
+        if (k < 0) break;
+        if (!cluster(k, rnd() < 0.45 ? 2 : 1, false)) used[k] = 1;
+      }
+      // Scree and boulder groups on the outcrop's ground the pieces leave: most of them on the
+      // skirt and round the pieces' feet, few on the open top.
       for (const k of tiles) {
         const [x, y] = xy(k);
         if (mine.some((m) => insidePoly(m.outline, x, y))) continue;
-        if (hash2(k, id, 527) < 0.16)
+        const foot =
+          (lift[k] as number) < top * 0.4 ||
+          mine.some((m) => Math.hypot(m.x - x, m.y - y) < reachOf(m.outline, m.x, m.y) + 0.8);
+        const thin = foot ? 1 : 0.25;
+        if (hash2(k, id, 527) < 0.12 * thin)
           boulderGroup(
             f,
             x + (hash2(k, id, 528) - 0.5) * 0.5,
@@ -612,7 +839,7 @@ function layRock(f: LayField, reserved: Uint8Array): { bodies: RockBody[]; bould
             boulders,
           );
         for (let s = 0; s < 2; s++)
-          if (hash2(k, s, 532) < 0.55)
+          if (hash2(k, s, 532) < 0.4 * thin)
             boulderGroup(
               f,
               x + (hash2(k, s, 533) - 0.5) * 0.8,
@@ -626,6 +853,7 @@ function layRock(f: LayField, reserved: Uint8Array): { bodies: RockBody[]; bould
             );
       }
     }
+  });
   // A few groups out on the open ground past the land's edge, clear of the city's feet.
   for (let j = 0; j < f.h; j++)
     for (let i = 0; i < f.w; i++) {
@@ -644,7 +872,7 @@ function layRock(f: LayField, reserved: Uint8Array): { bodies: RockBody[]; bould
         boulders,
       );
     }
-  return { bodies, boulders };
+  return { pieces, bodies: { run: runOf, lift, beds }, boulders };
 }
 
 /**
@@ -723,7 +951,7 @@ function reservedBy(f: LayField, places: readonly { x: number; y: number }[]): U
 /** The country's pieces for a field, the same for the same field. */
 export function layCountry(f: LayField, places: readonly { x: number; y: number }[]): Country3 {
   const reserved = reservedBy(f, places);
-  const { bodies, boulders } = layRock(f, reserved);
+  const { pieces, bodies, boulders } = layRock(f, reserved);
   // A few small stones along the paths, toward their sides.
   let group = boulders.length ? (boulders[boulders.length - 1] as Boulder).group + 1 : 0;
   for (let j = 0; j < f.h; j++)
@@ -739,7 +967,7 @@ export function layCountry(f: LayField, places: readonly { x: number; y: number 
         group: group++,
       });
     }
-  return { trees: layTrees(f), bodies, boulders, tufts: layTufts(f, places) };
+  return { trees: layTrees(f), pieces, bodies, boulders, tufts: layTufts(f, places) };
 }
 
 /** Whether a tile point is on a path or a bridge (the field's terrain). */

@@ -17,7 +17,7 @@ it("builds the country's meshes with every number finite and every normal of len
   const built: [string, THREE.Object3D][] = [
     ["woods", woodsOf(f, c.trees)],
     ["grass", grassOf(f, c.tufts)],
-    ["rock", rockOf(f, c.bodies, c.boulders) as THREE.Mesh],
+    ["rock", rockOf(f, c.bodies, c.pieces, c.boulders) as THREE.Mesh],
     ["water", waterMesh(f)],
   ];
   const bad: string[] = [];

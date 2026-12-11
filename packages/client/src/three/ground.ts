@@ -8,7 +8,7 @@ import { isWalkable } from "@idlin/sim";
 import * as THREE from "three";
 import { COUNTRY_X, COUNTRY_Y, countryOf, PAD } from "../landing/ground.ts";
 import type { Stand3 } from "./frame.ts";
-import { col, fbm, hash2, hazed, LOOK, painted, vnoise } from "./look.ts";
+import { col, fbm, hash2, LOOK, painted, vnoise } from "./look.ts";
 
 export interface Field {
   readonly x0: number;
@@ -230,8 +230,6 @@ function speckle(): THREE.CanvasTexture {
 }
 
 const PATH = col("#9e8a62");
-const WET = col("#5e5a44");
-const SAND = col("#a89c78");
 
 export function groundMesh(f: Field): THREE.Mesh {
   const step = 0.4;
@@ -261,17 +259,10 @@ export function groundMesh(f: Field): THREE.Mesh {
       const pm = sample(f, f.path, 1, 0, x, y) + (fbm(x * 1.3, y * 1.3, 91, 2) - 0.5) * 0.5;
       const pk = Math.min(1, Math.max(0, (pm - 0.35) / 0.25));
       if (pk > 0) c.lerp(PATH.clone().multiplyScalar(m * (0.94 + pk * 0.08)), pk);
-      // The shore: a pale band above the waterline and wet ground at it, over the ramp's colour.
-      const wet = sample(f, f.water, 1, 0, x, y);
-      if (wet > 0.01) {
-        const above = z - WATER_LEVEL;
-        const sand = Math.min(1, wet * 4) * Math.max(0, 1 - Math.abs(above - 0.12) / 0.14);
-        c.lerp(SAND.clone().multiplyScalar(m), sand * 0.55);
-        const damp = Math.max(0, 1 - Math.abs(above) / 0.07);
-        c.lerp(WET, damp * 0.6);
-        // Under the water the bed goes darker with depth.
-        if (above < 0) c.multiplyScalar(1 - Math.min(1, -above / 0.4) * 0.45);
-      }
+      // Under the water the bed goes darker with depth. The shore band is the water's own
+      // (`waterMesh`), so nothing pale washes out over the bank round it.
+      const above = z - WATER_LEVEL;
+      if (above < 0) c.multiplyScalar(1 - Math.min(1, -above / 0.4) * 0.45);
       colr.set([c.r, c.g, c.b], k * 3);
     }
   const idx: number[] = [];
@@ -295,11 +286,68 @@ export function groundMesh(f: Field): THREE.Mesh {
 const SHALLOW = col(LOOK.waterShallow);
 const DEEP = col(LOOK.water);
 const GLINT = col(LOOK.waterGlint);
+const SHORE = col(LOOK.shoreBand);
+/** How deep the water is at the shore band's inner edge, in tiles. */
+export const SHORE_DEPTH = 0.035;
 
 /**
- * The water: a surface over the map's and the country's water and its banks only, so a dip in
- * the ground elsewhere never fills. Its colour goes from the shallows' to the deep's with the
- * depth under it; a lighter line runs where it meets the bank, and ripples catch the sky.
+ * The painted material for the water: its vertex colour, with the shore band drawn in the
+ * fragment wherever the water is shallower than `SHORE_DEPTH`, so the band has a hard edge.
+ */
+function waterMaterial(): THREE.MeshToonMaterial {
+  const m = painted();
+  const hazedHook = m.onBeforeCompile;
+  m.onBeforeCompile = (s, r) => {
+    hazedHook.call(m, s, r);
+    s.vertexShader = s.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nattribute float depth;\nvarying float vDepth;",
+      )
+      .replace("#include <color_vertex>", "#include <color_vertex>\nvDepth = depth;");
+    s.fragmentShader = s.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>\nvarying float vDepth;\nuniform vec3 shoreColour;`,
+      )
+      .replace(
+        "#include <color_fragment>",
+        // On dusk ground the band goes most of the way to the water's colour, so it does not
+        // ring the pond in light.
+        `#include <color_fragment>\nif (vDepth < ${SHORE_DEPTH.toFixed(3)}) diffuseColor.rgb = mix(shoreColour, diffuseColor.rgb, 0.7 * duskAt(vHazeGround));`,
+      );
+    s.uniforms.shoreColour = { value: SHORE };
+  };
+  m.customProgramCacheKey = () => "water-shore";
+  return m;
+}
+
+/** Each point's largest value within `r` points either way, over a w by h grid. */
+function maxNear(a: Float32Array, w: number, h: number, r: number): Float32Array {
+  const rows = new Float32Array(a.length);
+  const out = new Float32Array(a.length);
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      let m = -1;
+      for (let k = Math.max(0, i - r); k <= Math.min(w - 1, i + r); k++)
+        m = Math.max(m, a[j * w + k] as number);
+      rows[j * w + i] = m;
+    }
+  for (let j = 0; j < h; j++)
+    for (let i = 0; i < w; i++) {
+      let m = -1;
+      for (let k = Math.max(0, j - r); k <= Math.min(h - 1, j + r); k++)
+        m = Math.max(m, rows[k * w + i] as number);
+      out[j * w + i] = m;
+    }
+  return out;
+}
+
+/**
+ * The water: a painted surface over the map's and the country's water and its banks only, so a
+ * dip in the ground elsewhere never fills. A band of shore runs inside the waterline with a hard
+ * edge; past it the water goes from a muted blue to a darker blue toward the middle, with one
+ * broken highlight just inside the shore on the side toward the sun (the west).
  */
 export function waterMesh(f: Field): THREE.Mesh {
   const step = 0.25;
@@ -308,6 +356,7 @@ export function waterMesh(f: Field): THREE.Mesh {
   const wet = (x: number, y: number): boolean => sample(f, f.water, 1, 0, x, y) > 0.015;
   const pos: number[] = [];
   const colr: number[] = [];
+  const depths: number[] = [];
   const at = new Map<number, number>();
   const vertex = (i: number, j: number): number => {
     const key = j * (nx + 1) + i;
@@ -316,21 +365,25 @@ export function waterMesh(f: Field): THREE.Mesh {
     const x = f.x0 + i * step;
     const y = f.y0 + j * step;
     const depth = WATER_LEVEL - groundZ(f, x, y);
-    const c = SHALLOW.clone().lerp(DEEP, Math.min(1, Math.max(0, depth / 0.35)));
-    // Ripples: long, thin and lying east-west, as the sky catches them from this camera.
-    const r = fbm(x * 0.35, y * 2.2, 61, 3);
-    const glint = Math.max(0, (r - 0.6) / 0.15);
-    c.lerp(GLINT, Math.min(1, glint) * 0.5 * Math.min(1, depth / 0.1));
-    // The line along the bank.
-    const edge = Math.max(0, 1 - Math.abs(depth - 0.025) / 0.035);
-    c.lerp(GLINT, edge * 0.45);
-    const alpha = Math.min(1, Math.max(0, depth / 0.05)) * 0.92;
+    const c = SHALLOW.clone().lerp(DEEP, Math.min(1, Math.max(0, (depth - 0.04) / 0.3)));
+    // The highlight: on a west shore (the water deepening eastward), in a band just inside the
+    // shore, broken along its length.
+    const east = sample(f, f.water, 1, 0, x + 0.6, y) - sample(f, f.water, 1, 0, x - 0.6, y);
+    const west = Math.min(1, Math.max(0, east * 3));
+    const band = Math.max(0, 1 - Math.abs(depth - 0.08) / 0.045);
+    const broken = Math.min(1, Math.max(0, (fbm(x * 0.7, y * 2.4, 61, 2) - 0.42) / 0.1));
+    c.lerp(GLINT, west * band * broken * 0.85);
     const n = pos.length / 3;
     pos.push(x, WATER_LEVEL, y);
-    colr.push(c.r, c.g, c.b, alpha);
+    colr.push(c.r, c.g, c.b);
+    depths.push(depth);
+    keys.push(key);
+    grid[key] = depth;
     at.set(key, n);
     return n;
   };
+  const keys: number[] = [];
+  const grid = new Float32Array((nx + 1) * (ny + 1)).fill(-1);
   const idx: number[] = [];
   for (let j = 0; j < ny; j++)
     for (let i = 0; i < nx; i++) {
@@ -343,24 +396,25 @@ export function waterMesh(f: Field): THREE.Mesh {
       const d = vertex(i + 1, j + 1);
       idx.push(a, c, b, b, c, d);
     }
+  // The band is a share of the deepest water within a tile or so, so a shallow stream keeps
+  // water down its middle; its width wanders along the shore.
+  const most = maxNear(grid, nx + 1, ny + 1, 5);
+  const band = depths.map((d, n) => {
+    const key = keys[n] as number;
+    const x = f.x0 + (key % (nx + 1)) * step;
+    const y = f.y0 + Math.floor(key / (nx + 1)) * step;
+    const width = Math.min(SHORE_DEPTH, Math.max(0.006, (most[key] as number) * 0.3));
+    return (d / width) * SHORE_DEPTH + (fbm(x * 0.45, y * 0.45, 67, 2) - 0.5) * SHORE_DEPTH * 1.6;
+  });
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
-  g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colr), 4));
+  g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colr), 3));
+  g.setAttribute("depth", new THREE.BufferAttribute(new Float32Array(band), 1));
   const nor = new Float32Array(pos.length);
   for (let k = 1; k < nor.length; k += 3) nor[k] = 1;
   g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
   g.setIndex(idx);
-  const mat = hazed(
-    new THREE.MeshStandardMaterial({
-      vertexColors: true,
-      roughness: 0.18,
-      metalness: 0,
-      transparent: true,
-      envMapIntensity: 1.1,
-      depthWrite: false,
-    }),
-  );
-  const m = new THREE.Mesh(g, mat);
+  const m = new THREE.Mesh(g, waterMaterial());
   m.receiveShadow = true;
   return m;
 }

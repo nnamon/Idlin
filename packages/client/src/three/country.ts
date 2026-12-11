@@ -75,7 +75,7 @@ export function countryOf(stand: Stand3, f: Field): THREE.Group {
       group: -1 - k,
     }));
   group.add(woodsOf(f, laid.trees), grassOf(f, laid.tufts));
-  const rocks = rockOf(f, laid.bodies, [...laid.boulders, ...fords]);
+  const rocks = rockOf(f, laid.bodies, laid.pieces, [...laid.boulders, ...fords]);
   if (rocks) group.add(rocks);
   return group;
 }
