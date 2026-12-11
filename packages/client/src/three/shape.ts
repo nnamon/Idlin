@@ -59,7 +59,13 @@ export class Solids {
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
   private readonly glow: number[] = [];
+  private readonly parts: number[] = [];
   private readonly index: number[] = [];
+  /**
+   * What the solids added from here on are: 0 the body, 1 the helm and what is held. A citizen
+   * seen through a monster is drawn in its first dye, and in its second on the parts marked 1.
+   */
+  part = 0;
   /** The lowest point and the footprint of the body, without what it holds. */
   low = Number.POSITIVE_INFINITY;
   private readonly foot: [number, number, number, number] = [
@@ -160,6 +166,7 @@ export class Solids {
       this.nor.push(n[0], n[1], n[2]);
       this.col.push(colour.r, colour.g, colour.b);
       this.glow.push(glow);
+      this.parts.push(this.part * 255);
       if (body) {
         this.low = Math.min(this.low, p[2]);
         this.foot[0] = Math.min(this.foot[0], p[0]);
@@ -277,6 +284,8 @@ export class Solids {
     g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.col), 3));
     g.setAttribute("glow", new THREE.BufferAttribute(new Float32Array(this.glow), 1));
+    // A byte a vertex, read as 0 or 1.
+    g.setAttribute("part", new THREE.BufferAttribute(new Uint8Array(this.parts), 1, true));
     g.setIndex(
       new THREE.BufferAttribute(
         n < 65536 ? new Uint16Array(this.index) : new Uint32Array(this.index),

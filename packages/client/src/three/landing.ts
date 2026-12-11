@@ -18,15 +18,25 @@ import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
+import type { Look } from "../citizen/look.ts";
 import { isBlow } from "../citizen/pose.ts";
 import { PAD } from "../landing/ground.ts";
 import { DEPTH, SHEAR, type View } from "../landing/project.ts";
-import { blowsOf, pushesOf } from "./blows.ts";
+import { blowsOf, blowsOver, pushesOf } from "./blows.ts";
 import { along, CabinetCamera } from "./camera.ts";
-import { coveredMaterial, Figures, feetZ, figureCacheStats } from "./citizen.ts";
+import {
+  coveredMaterial,
+  Figures,
+  feetZ,
+  figureCacheStats,
+  outlineOfMesh,
+  throughDepthMaterial,
+  throughMaterial,
+} from "./citizen.ts";
 import { type City3, cityOf } from "./city.ts";
 import { SMOKE_LIGHT } from "./city-sky.ts";
 import { countryOf, placesOf } from "./country.ts";
+import { coveredShare, type Laid, ringOf, Through } from "./cover.ts";
 import { coverMask, type Frame3, type Renderer3, type Stand3, type Transit3 } from "./frame.ts";
 import { type Field, fieldOf, groundMesh, groundZ, WATER_LEVEL, waterMesh } from "./ground.ts";
 import { hordeMonsters } from "./horde.ts";
@@ -132,8 +142,22 @@ function dispose(o: THREE.Object3D, materials = false): void {
   });
 }
 
+/**
+ * The layer of the citizens seen through monsters (#979), alone and with the lights, which the
+ * first pass doesn't see; and of the blows drawn again over them.
+ */
+const THROUGH = 1;
+const OVER = 2;
 /** The layer citizens are on as well as the scene's, for the pass that shows them through cover. */
-const CITIZENS = 1;
+const CITIZENS = 3;
+
+/** A citizen laid this frame, for what covers it. */
+interface LaidCitizen {
+  readonly id: number;
+  readonly laid: Laid;
+  readonly mesh: THREE.Mesh;
+  readonly look: Look;
+}
 
 export class Landing3D implements Renderer3 {
   readonly canvas: HTMLCanvasElement;
@@ -142,6 +166,15 @@ export class Landing3D implements Renderer3 {
   private readonly camera = new CabinetCamera(W, H);
   /** The same camera, seeing only the citizens, for the covered pass. */
   private readonly citizenCamera = new CabinetCamera(W, H);
+  /** And only the citizens seen through monsters. */
+  private readonly throughCamera = new CabinetCamera(W, H);
+  /** And only the blows drawn again over them. */
+  private readonly overCamera = new CabinetCamera(W, H);
+  /** Who shows through a monster, frame to frame. */
+  private readonly through = new Through();
+  /** The citizens laid this frame, and the view they were laid in. */
+  private citizens: LaidCitizen[] = [];
+  private view: View | null = null;
   /** The frame's size in layout pixels, which views are measured in (`resize`). */
   private w = W;
   private h = H;
@@ -193,8 +226,8 @@ export class Landing3D implements Renderer3 {
     // The two landings on the land in transit are cut where they meet (transit.ts).
     renderer.localClippingEnabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    // Laid once a frame, by the first pass; the covered pass sees only citizens and would lay it
-    // again without the rest of the scene.
+    // Laid once a frame, by the first pass; the passes after it see only a few things and would
+    // lay it again without the rest of the scene.
     renderer.shadowMap.autoUpdate = false;
     this.renderer = renderer;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -203,8 +236,8 @@ export class Landing3D implements Renderer3 {
 
     const scene = this.scene;
     // The haze as the clear colour rather than the scene's background: three clears on every
-    // render of a scene with a colour background, which would wipe the frame under the covered
-    // pass.
+    // render of a scene with a colour background, which would wipe the frame under the passes
+    // after the first.
     renderer.setClearColor(col(LOOK.haze), 1);
     scene.environment = skyEnvironment(renderer);
     scene.environmentIntensity = 0.35;
@@ -217,21 +250,31 @@ export class Landing3D implements Renderer3 {
     this.sun = sun;
     const sky = new THREE.HemisphereLight(LOOK.sky, LOOK.bounce, LOOK.hemi);
     this.sky = sky;
+    // A body on the ground keeps its light through a monster (citizen.ts), so the lights reach
+    // the citizens seen through.
     sun.layers.enable(CITIZENS);
     sky.layers.enable(CITIZENS);
+    sun.layers.enable(THROUGH);
+    sky.layers.enable(THROUGH);
     scene.add(sun, sun.target, sky);
     for (let i = 0; i < BLOW_LIGHTS; i++) {
       const l = new THREE.PointLight(col("#ffc890"), 0, 2, 2);
       l.layers.enable(CITIZENS);
+      l.layers.enable(THROUGH);
       this.blowLights.push(l);
       scene.add(l);
     }
     scene.add(this.still, this.places, this.moving);
     this.citizenCamera.layers.set(CITIZENS);
+    this.throughCamera.layers.set(THROUGH);
+    this.overCamera.layers.set(OVER);
 
-    // The scene; then the citizens again over it, depth cleared, where something covers them;
-    // bloom on what passes the threshold (the blows), the tone map, then a little grain. The
-    // covered pass reads the stencil the first pass leaves, so the target keeps one.
+    // The scene; then the citizens again over it, depth cleared, where something other than a
+    // monster covers them; then the citizens a monster covers, over it where the monster is
+    // (#979): depth cleared, their nearest surfaces, then their dyes at that depth; the blows
+    // again over those; bloom on what passes the threshold (the blows), the tone map, then a
+    // little grain. The passes after the first read the stencil it leaves, so the target keeps
+    // one.
     const target = new THREE.WebGLRenderTarget(W, H, {
       type: THREE.HalfFloatType,
       samples: 4,
@@ -241,10 +284,20 @@ export class Landing3D implements Renderer3 {
     composer.setPixelRatio(1);
     composer.setSize(W, H);
     composer.addPass(new RenderPass(scene, this.camera));
-    const through = new RenderPass(scene, this.citizenCamera, coveredMaterial());
+    const covered = new RenderPass(scene, this.citizenCamera, coveredMaterial());
+    covered.clear = false;
+    covered.clearDepth = true;
+    composer.addPass(covered);
+    const depth = new RenderPass(scene, this.throughCamera, throughDepthMaterial());
+    depth.clear = false;
+    depth.clearDepth = true;
+    composer.addPass(depth);
+    const through = new RenderPass(scene, this.throughCamera);
     through.clear = false;
-    through.clearDepth = true;
     composer.addPass(through);
+    const over = new RenderPass(scene, this.overCamera);
+    over.clear = false;
+    composer.addPass(over);
     composer.addPass(
       new UnrealBloomPass(
         new THREE.Vector2(W, H),
@@ -287,6 +340,8 @@ export class Landing3D implements Renderer3 {
     this.composer.setSize(w, h);
     this.camera.setSize(w, h);
     this.citizenCamera.setSize(w, h);
+    this.throughCamera.setSize(w, h);
+    this.overCamera.setSize(w, h);
     this.land?.resize(w, h);
     this.grain.set(this.canvas.width, this.canvas.height);
   }
@@ -368,7 +423,57 @@ export class Landing3D implements Renderer3 {
   }
 
   stats(): Record<string, number> {
-    return figureCacheStats();
+    return {
+      ...figureCacheStats(),
+      throughFlips: this.through.flips,
+      throughShowing: this.through.showing().length,
+    };
+  }
+
+  /** The citizens showing through a monster in the last frame, by id. */
+  throughShowing(): number[] {
+    return this.through.showing();
+  }
+
+  /**
+   * Each citizen laid in the last frame as a closed ring round its figure on screen, in the
+   * view's pixels, row by row of its outline (cover.ts). None in the close view.
+   */
+  outlines(): ReadonlyMap<number, Float32Array> {
+    const out = new Map<number, Float32Array>();
+    const v = this.view;
+    if (!v || this.close) return out;
+    for (const c of this.citizens) out.set(c.id, ringOf(c.laid, v));
+    return out;
+  }
+
+  /** Points the four cameras at the frame's view. */
+  private setViews(v: View, far: number, near: number): void {
+    this.camera.setView(v, far, near);
+    this.citizenCamera.setView(v, far, near);
+    this.throughCamera.setView(v, far, near);
+    this.overCamera.setView(v, far, near);
+    this.view = v;
+  }
+
+  /**
+   * The citizens a monster covers a fifth or more of (cover.ts), each laid again on the layer the
+   * covered passes see, in its dyes. Called once everyone, the horde too, is laid.
+   */
+  private showThrough(frame: Frame3): void {
+    const monsters = [...this.monsters.laid, ...this.horde.laid];
+    const t = frame.tick + frame.f;
+    this.through.begin();
+    for (const c of this.citizens) {
+      const share = monsters.length ? coveredShare(c.laid, monsters) : 0;
+      if (!this.through.show(c.id, share, t)) continue;
+      const m = new THREE.Mesh(c.mesh.geometry, throughMaterial(c.look));
+      m.position.copy(c.mesh.position);
+      m.scale.copy(c.mesh.scale);
+      m.layers.set(THROUGH);
+      this.moving.add(m);
+    }
+    this.through.end();
   }
 
   /** A city built for a stand, with its lamps riding on its hull, in the scene. */
@@ -379,6 +484,7 @@ export class Landing3D implements Renderer3 {
       const l = new THREE.PointLight(col("#ffa050"), 3.5, 6, 1.6);
       l.position.copy(p);
       l.layers.enable(CITIZENS);
+      l.layers.enable(THROUGH);
       city.body.add(l);
     }
     this.scene.add(city.group);
@@ -480,8 +586,7 @@ export class Landing3D implements Renderer3 {
       sh.far = 200 + r + 30;
       sh.updateProjectionMatrix();
     }
-    this.camera.setView(v, -TRANSIT_DEPTH, TRANSIT_DEPTH);
-    this.citizenCamera.setView(v, -TRANSIT_DEPTH, TRANSIT_DEPTH);
+    this.setViews(v, -TRANSIT_DEPTH, TRANSIT_DEPTH);
     const stood = this.layFigures(frame, tall, ground);
     for (const d of land.dens()) d.scale.setScalar(tall);
     // The night lifted off in, over all the land alike, lifting as the city walks on.
@@ -490,6 +595,7 @@ export class Landing3D implements Renderer3 {
     NIGHT.lampGain.value = 1 + (LAMP_EVENING - 1) * t.night;
     NIGHT.duskAll.value = t.night;
     this.horde.update([], tall);
+    this.showThrough(frame);
     this.setHaze(frame, v, 0, 0, CW, CH);
     this.renderer.shadowMap.needsUpdate = true;
     this.composer.render();
@@ -515,6 +621,7 @@ export class Landing3D implements Renderer3 {
     // A body struck this tick is pushed back along the blow (blows.ts).
     const push = pushesOf(frame.blows, tall, frame.f);
     this.figures.begin();
+    this.citizens = [];
     for (const c0 of frame.citizens) {
       const p = push.get(c0.id);
       const c = p ? { ...c0, x: c0.x + p[0], y: c0.y + p[1] } : c0;
@@ -523,11 +630,14 @@ export class Landing3D implements Renderer3 {
       stood.set(c.id, at);
       m.position.copy(at3(...at));
       m.scale.setScalar(tall);
-      m.layers.enable(CITIZENS);
-      // After the rest of the opaque scene, so a citizen marks the stencil only where nothing
-      // drawn later covers it.
+      // After the rest of the opaque scene, so a citizen marks `SEEN` only where nothing drawn
+      // before covers it, and before the monsters, which mark the stencil where they are in
+      // front of everything (monster.ts).
       m.renderOrder = 1;
+      m.layers.enable(CITIZENS);
       this.moving.add(m);
+      const laid = { x: at[0], y: at[1], z: at[2], k: tall, outline: outlineOfMesh(m) };
+      this.citizens.push({ id: c.id, laid, mesh: m, look: c.dress.look });
     }
     this.figures.end();
     const monsters = frame.monsters.map((a) => {
@@ -550,6 +660,10 @@ export class Landing3D implements Renderer3 {
     if (blows.mesh) {
       blows.mesh.userData.own = true;
       this.moving.add(blows.mesh);
+      // Again over any citizen seen through a monster; it shares the geometry let go above.
+      const over = blowsOver(blows.mesh);
+      over.layers.set(OVER);
+      this.moving.add(over);
     }
     // One light per contact, strongest first, two blows on one target sharing it.
     const lit: (typeof blows.lights)[number][] = [];
@@ -656,12 +770,12 @@ export class Landing3D implements Renderer3 {
     city.pose(frame.settle ? [] : null, frame.settle?.ride ?? 0);
     const tall = frame.px / frame.view.tile;
     const v = this.close ? this.closeView(frame, tall, (x, y) => groundZ(f, x, y)) : frame.view;
-    this.camera.setView(v, this.depth[0], this.depth[1]);
-    this.citizenCamera.setView(v, this.depth[0], this.depth[1]);
+    this.setViews(v, this.depth[0], this.depth[1]);
     const stood = this.layFigures(frame, tall, (x, y) => groundZ(f, x, y));
     for (const d of this.places.children) if (d.userData.den) d.scale.setScalar(tall);
     this.night(frame, f, tall);
     this.moving.add(this.horde.group);
+    this.showThrough(frame);
     const stand = frame.stand;
     const [CW, CH] = CITIES[stand.size].hull;
     this.setHaze(frame, v, stand.landing.city.x, stand.landing.city.y, CW, CH);

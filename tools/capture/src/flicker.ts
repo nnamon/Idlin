@@ -53,3 +53,41 @@ export function brightnessGrid(
   }
   return sums.map((sum, cell) => sum / (counts[cell] as number));
 }
+
+/** Frames a tick, as the capture's sequence draws them. */
+const FRAMES_A_TICK = 6;
+
+/**
+ * How many times a citizen came on or went off between consecutive frames, given the ids seen
+ * through a monster in each frame (#979).
+ */
+export function throughFlips(frames: readonly (readonly number[])[]): number {
+  let flips = 0;
+  for (let i = 1; i < frames.length; i++) {
+    const a = new Set(frames[i - 1]);
+    const b = new Set(frames[i]);
+    for (const id of a) if (!b.has(id)) flips++;
+    for (const id of b) if (!a.has(id)) flips++;
+  }
+  return flips;
+}
+
+/**
+ * The blinks: a citizen on for under a tick between two frames it was off, or off for under a
+ * tick between two it was on. A monster stepping past should never make one.
+ */
+export function blinks(frames: readonly (readonly number[])[]): number {
+  const ids = new Set(frames.flat());
+  let count = 0;
+  for (const id of ids) {
+    const on = frames.map((f) => f.includes(id));
+    let start = 0;
+    for (let i = 1; i <= on.length; i++) {
+      if (i < on.length && on[i] === on[start]) continue;
+      // A run from `start` to `i`, bounded on both sides by the other state.
+      if (start > 0 && i < on.length && i - start < FRAMES_A_TICK) count++;
+      start = i;
+    }
+  }
+  return count;
+}

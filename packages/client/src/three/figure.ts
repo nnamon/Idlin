@@ -87,6 +87,12 @@ function dyesOf(look: Look): Dyes {
   };
 }
 
+/** A look's first and second dyes as the figure wears them. */
+export function dyesFor(look: Look): readonly [THREE.Color, THREE.Color] {
+  const d = dyesOf(look);
+  return [d.first, d.second];
+}
+
 const frame = (o: V, x: V, y: V, z: V): Basis => ({ o, x, y, z });
 
 /** A frame at `o` with z along `z0` and y toward `hint`. */
@@ -534,6 +540,8 @@ function head(s: Solids, r: Rig, gear: Gear, look: Look, d: Dyes): void {
     s.blob(frame(within(h, [sx * 6.3, 17.2, 27]), h.x, h.y, h.z), [2.3, 1.4, 2.8], PAL.eye);
   s.blob(frame(within(h, [0, 19.5, 21.5]), h.x, h.y, h.z), [2.6, 3, 4.5], PAL.skin);
 
+  // The helm, from the coif up, is in the second dye through a monster.
+  if (gear.head > 0) s.part = 1;
   if (coat === 2 && gear.head > 0) {
     // A mail coif under the helm, round the cheeks and the back of the head.
     s.lathe(
@@ -550,7 +558,8 @@ function head(s: Solids, r: Rig, gear: Gear, look: Look, d: Dyes): void {
 
   if (gear.head === 0) {
     hair(s, h, look);
-    // The bandana in the second dye, knotted at the back.
+    // The bandana in the second dye, knotted at the back; bareheaded, it stands for the helm.
+    s.part = 1;
     s.lathe(
       h,
       [
@@ -1124,8 +1133,11 @@ export function buildFigure(dress: Dress, pose: Pose, facing: Facing, load: Load
   cloak(s, r, gear, d);
   arms(s, r, gear, d);
   head(s, r, gear, look, d);
+  // The helm, the weapon, its shield and a tool: the second dye through a monster.
+  s.part = 1;
   weapon(s, r, gear, d);
   tool(s, r);
+  s.part = 0;
   bundle(s, r, load);
   s.ground(0);
   const [x, y, hx, hy] = s.footprint();

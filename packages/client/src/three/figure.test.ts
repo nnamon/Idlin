@@ -203,3 +203,37 @@ describe("the figure's cost", () => {
     }
   });
 });
+
+describe("the parts seen through a monster", () => {
+  // Through a monster the helm and what is held take the second dye (#979).
+  it("marks the helm and leaves the body", () => {
+    for (const gear of gears.filter((g) => g.head > 0)) {
+      const g = buildFigure({ look: lookOf("goofguy"), gear }, "stand", "S", 3).geometry;
+      const pos = g.getAttribute("position");
+      const part = g.getAttribute("part");
+      let top = 0;
+      let mid = 0;
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > pos.getY(top)) top = i;
+        const d = Math.hypot(pos.getX(i), pos.getY(i) - 0.45, pos.getZ(i));
+        const e = Math.hypot(pos.getX(mid), pos.getY(mid) - 0.45, pos.getZ(mid));
+        if (d < e) mid = i;
+      }
+      expect(part.getX(top), `${gear.family} crown`).toBe(1);
+      expect(part.getX(mid), `${gear.family} waist`).toBe(0);
+    }
+  });
+
+  it("marks the weapon", () => {
+    for (const gear of gears) {
+      const dress = { look: lookOf("goofguy"), gear: { ...gear, head: 0 as const } };
+      const g = buildFigure(dress, "stand", "S", 3).geometry;
+      const part = g.getAttribute("part");
+      let marked = 0;
+      for (let i = 0; i < part.count; i++) if (part.getX(i) === 1) marked++;
+      // The bandana and the weapon: some of the figure, never most of it.
+      expect(marked, gear.family).toBeGreaterThan(50);
+      expect(marked / part.count, gear.family).toBeLessThan(0.5);
+    }
+  });
+});

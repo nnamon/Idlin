@@ -25,6 +25,7 @@
 
 import * as THREE from "three";
 import { DEPTH, SHEAR } from "../landing/project.ts";
+import { STENCIL, THROUGH_ALPHA } from "./cover.ts";
 import { type Blow3, KILL_TICKS, type Kill3 } from "./frame.ts";
 import { at3, rng } from "./look.ts";
 
@@ -236,7 +237,45 @@ const material = new THREE.MeshBasicMaterial({
   blending: THREE.AdditiveBlending,
   depthWrite: false,
   side: THREE.DoubleSide,
+  // Where a blow is in front of what it passes, for laying it again over a silhouette (#979).
+  stencilWrite: true,
+  stencilRef: STENCIL.BLOWN,
+  stencilWriteMask: STENCIL.BLOWN,
+  stencilFunc: THREE.AlwaysStencilFunc,
+  stencilFail: THREE.KeepStencilOp,
+  stencilZFail: THREE.KeepStencilOp,
+  stencilZPass: THREE.ReplaceStencilOp,
 });
+
+/**
+ * The blows again, after the citizens seen through monsters (#979), where a silhouette was laid
+ * over a blow drawn in front: at the silhouette's share, so with what the silhouette left of the
+ * first drawing the blow comes back whole, over it.
+ */
+const over = new THREE.MeshBasicMaterial({
+  vertexColors: true,
+  color: new THREE.Color(1, 1, 1).multiplyScalar(THROUGH_ALPHA),
+  transparent: true,
+  blending: THREE.AdditiveBlending,
+  depthTest: false,
+  depthWrite: false,
+  side: THREE.DoubleSide,
+  stencilWrite: true,
+  stencilRef: STENCIL.BLOWN | STENCIL.DONE,
+  stencilFuncMask: STENCIL.BLOWN | STENCIL.DONE,
+  stencilWriteMask: 0,
+  stencilFunc: THREE.EqualStencilFunc,
+  stencilFail: THREE.KeepStencilOp,
+  stencilZFail: THREE.KeepStencilOp,
+  stencilZPass: THREE.KeepStencilOp,
+});
+
+/** The frame's blows as drawn again over the silhouettes, sharing the blows' geometry. */
+export function blowsOver(blows: THREE.Mesh): THREE.Mesh {
+  const m = new THREE.Mesh(blows.geometry, over);
+  m.frustumCulled = false;
+  return m;
+}
 
 /** A blow's tint: lightning for an arc, a monster's red, or a citizen's by damage type and weapon. */
 export function tintOf(b: Blow3): THREE.Color {

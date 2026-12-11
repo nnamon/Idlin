@@ -178,6 +178,13 @@ export interface Renderer3 {
    * per box, one byte per layout pixel, row by row from the top, 1 where a citizen is drawn.
    */
   covers?(boxes: readonly (readonly [number, number, number, number])[]): Uint8Array[];
+  /**
+   * Each citizen drawn in the last frame as a closed ring round its figure on screen, in the
+   * view's pixels, so the numbers under it can be cut back to it (#979).
+   */
+  outlines?(): ReadonlyMap<number, Float32Array>;
+  /** The citizens shown through a monster in the last frame, for the capture's flicker count. */
+  throughShowing?(): number[];
 }
 
 /**

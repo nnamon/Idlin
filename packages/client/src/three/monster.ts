@@ -32,6 +32,7 @@ import {
   type Pose as MPose,
   monsterSolids,
 } from "../lookdev/c-monster.ts";
+import { type Laid, type Outline, outlineOf, STENCIL } from "./cover.ts";
 import type { Monster3 } from "./frame.ts";
 import { at3, col, glowing, hash2, merge, painted, rod, sunDirection, tint } from "./look.ts";
 
@@ -167,8 +168,25 @@ const RIM_FRAGMENT = `{
 }
 #include <opaque_fragment>`;
 
+/**
+ * A monster's body marks the stencil wherever it is the nearest thing drawn so far. Bodies are
+ * drawn after every other solid (`AFTER`), so a mark left at the end is where a monster is in
+ * front of everything: there, and only there, a citizen behind it shows through (#979).
+ */
+const MARKS = {
+  stencilWrite: true,
+  stencilRef: STENCIL.MON,
+  stencilWriteMask: STENCIL.MON,
+  stencilFunc: THREE.AlwaysStencilFunc,
+  stencilFail: THREE.KeepStencilOp,
+  stencilZFail: THREE.KeepStencilOp,
+  stencilZPass: THREE.ReplaceStencilOp,
+} as const;
+/** The bodies' draw order: after the citizens (1) and everything else solid (0). */
+const AFTER = 2;
+
 function rimmed(rim: THREE.Color = RIM): THREE.MeshToonMaterial {
-  const m = painted();
+  const m = painted(MARKS);
   const haze = m.onBeforeCompile;
   const sun = sunDirection();
   m.onBeforeCompile = (s, r) => {
@@ -191,6 +209,8 @@ function rimmed(rim: THREE.Color = RIM): THREE.MeshToonMaterial {
 
 interface Drawing {
   readonly body: THREE.InstancedMesh;
+  /** The body on screen, one unit to a citizen's height (cover.ts). */
+  readonly outline: Outline;
   readonly eyes: THREE.InstancedMesh | null;
   /** Bodies laid this frame. */
   used: number;
@@ -277,7 +297,9 @@ export class Monsters {
   readonly group = new THREE.Group();
   private readonly drawings = new Map<string, Drawing>();
   private readonly bodyMat: THREE.MeshToonMaterial;
-  private readonly eyeMat = glowing();
+  private readonly eyeMat = Object.assign(glowing(), MARKS);
+  /** Every body laid by the last `update`, for what covers a citizen (cover.ts). */
+  laid: Laid[] = [];
   private readonly value: number;
   private readonly eyes: number;
 
@@ -297,6 +319,7 @@ export class Monsters {
   /** Lays every monster at its place, `tall` tiles to a citizen's height. */
   update(monsters: readonly Monster3[], tall: number): void {
     this.frame++;
+    this.laid = [];
     const by = new Map<string, Monster3[]>();
     for (const a of monsters) {
       const d = drawingKey(a);
@@ -319,6 +342,8 @@ export class Monsters {
         this.s.setScalar(tall * v.scale);
         this.m.compose(this.p, this.q, this.s);
         d.body.setMatrixAt(d.used, this.m);
+        // Its turn off the facing is left out of its outline: a quarter of a radian at most.
+        this.laid.push({ x: a.x, y: a.y, z: a.z, k: tall * v.scale, outline: d.outline });
         const alpha = (a as { alpha?: number }).alpha ?? 1;
         d.body.setColorAt(d.used, this.c.setScalar(v.value * this.value * alpha));
         d.eyes?.setMatrixAt(d.used, this.m);
@@ -346,15 +371,19 @@ export class Monsters {
     const room = Math.max(8, 2 ** Math.ceil(Math.log2(n)));
     let body: THREE.BufferGeometry;
     let eyes: THREE.BufferGeometry | null;
+    let outline: Outline;
     if (had) {
       body = had.body.geometry;
       eyes = had.eyes?.geometry ?? null;
+      outline = had.outline;
       this.letGo(key, had, false);
     } else {
       const { pose, facing } = drawingKey(a);
       ({ body, eyes } = build(a.family, pose, facing, a.build));
+      outline = outlineOf(body.getAttribute("position").array, body.index?.array);
     }
     const bodyMesh = new THREE.InstancedMesh(body, this.bodyMat, room);
+    bodyMesh.renderOrder = AFTER;
     bodyMesh.castShadow = true;
     bodyMesh.receiveShadow = true;
     bodyMesh.frustumCulled = false;
@@ -363,11 +392,12 @@ export class Monsters {
     let eyeMesh: THREE.InstancedMesh | null = null;
     if (eyes) {
       eyeMesh = new THREE.InstancedMesh(eyes, this.eyeMat, room);
+      eyeMesh.renderOrder = AFTER;
       eyeMesh.frustumCulled = false;
       eyeMesh.setColorAt(0, this.c.setScalar(1));
       this.group.add(eyeMesh);
     }
-    const d: Drawing = { body: bodyMesh, eyes: eyeMesh, used: 0, seen: this.frame };
+    const d: Drawing = { body: bodyMesh, eyes: eyeMesh, outline, used: 0, seen: this.frame };
     this.drawings.set(key, d);
     return d;
   }

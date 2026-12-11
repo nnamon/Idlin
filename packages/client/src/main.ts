@@ -103,6 +103,11 @@ export interface CaptureApi {
    */
   blows(): (readonly [number, number, number, number])[] | null;
   /**
+   * The ids of the citizens the 3D landing showed through a monster in its last frame (#979), or
+   * null when it isn't drawing.
+   */
+  through(): number[] | null;
+  /**
    * Draws `frames` frames a sixtieth of a second apart from here, the world running on under
    * them, and times them: building each, building it plus the wait for it to be drawn, the
    * world's step before it (the sim's ticks and the page reading their messages), and the
@@ -418,6 +423,8 @@ async function main(): Promise<void> {
           : { ...live.lastPlates, history: live.plateHistory },
       blows: () =>
         live.canvas.hidden || !live.three || live.three.close ? null : [...live.blowsShown],
+      through: () =>
+        live.canvas.hidden || !live.three ? null : (live.three.throughShowing?.() ?? null),
       bench(frames) {
         const build: number[] = [];
         const whole: number[] = [];

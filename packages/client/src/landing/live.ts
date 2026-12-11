@@ -100,6 +100,7 @@ import { wantWake } from "../lookdev/message.ts";
 import { siteLandingSteps } from "../lookdev/sitemap.ts";
 import type { Corners } from "../lookdev/stage.ts";
 import { clockLabel, clockText } from "../lookdev/stage.ts";
+import { ringMeets } from "../three/cover.ts";
 import {
   type Blow3,
   type Citizen3,
@@ -436,6 +437,8 @@ const SIGHTED = 120;
 type Rgb = readonly [number, number, number, number];
 /** The held land's two steps at its edge, a third and two thirds of the way to dusk (#897). */
 const DUSK_STEPS = [duskBy(1 / 3), duskBy(2 / 3), DUSK] as const;
+/** Colours as they are, for putting the 3D frame down again over lettering. */
+const AS_IS = duskBy(0);
 /** The most horde drawings in a frame, a swarm counting as one (#897). */
 export const HORDE_DRAWINGS = 400;
 const SHADOW_RGBA: Rgb = rgba(SHADOW, SHADOW_ALPHA);
@@ -4633,7 +4636,10 @@ export class LiveLanding {
       const cr = this.crescentSprite(m.facing);
       p.sprite(cr.r, d.sx - cr.ax, d.sy - this.px * 0.62 - cr.ay);
     }
-    if (this.lettering) this.drawNames(world, f, v, drawn, corners);
+    if (this.lettering) {
+      this.drawNumbers(v);
+      this.drawNames(world, f, v, drawn, corners);
+    }
     p.end();
     this.stats.baked = frames.baked;
     this.stats.bakeMs = Math.round(frames.bakeMs);
@@ -4705,6 +4711,21 @@ export class LiveLanding {
           const [sx, sy] = toScreen(v, at[0], at[1], at[2]);
           return { ...d, sx, sy };
         });
+    // The numbers go under any citizen they would cover (art.md, section 11): laid first, then
+    // the 3D frame put down again inside each such citizen's outline. Only on the landing: in
+    // transit the 2D trees in front of the rig are down by now and would be cut out with it. The
+    // flat painter keeps one tinted copy a bitmap, which would be last frame's here.
+    if (this.lettering) {
+      const numbers = this.drawNumbers(v);
+      if (numbers.length && p.kind === "webgl" && !this.transit) {
+        const rings = [...(three.outlines?.() ?? new Map<number, Float32Array>()).values()].filter(
+          (r) => numbers.some((b) => ringMeets(r, b)),
+        );
+        // One at a time: the rings fill even-odd, and two citizens' outlines may overlap.
+        const layer = [{ img: three.canvas, x: 0, y: 0, s: W / three.canvas.width }];
+        for (const r of rings) p.groundIn([r], layer, AS_IS);
+      }
+    }
     this.drawRings(drawn);
     if (!this.transit) {
       this.drawWinchLines(world, f, v);
@@ -5076,7 +5097,20 @@ export class LiveLanding {
     }
   }
 
-  /** The numbers, the plates and their leaders, and the corners. */
+  /** The blows' numbers. Returns where each was drawn. */
+  private drawNumbers(v: View): Box[] {
+    const p = this.painter;
+    const out: Box[] = [];
+    for (const n of this.numbers) {
+      const s = this.textSprite(n.text, n.crit ? 22 : 18, false);
+      const [sx, sy] = toScreen(v, n.x, n.y, n.z);
+      p.sprite(s.r, sx + n.dx, sy + n.dy);
+      out.push([sx + n.dx, sy + n.dy, sx + n.dx + s.r.w, sy + n.dy + s.r.h]);
+    }
+    return out;
+  }
+
+  /** The plates and their leaders, and the corners. */
   private drawNames(
     world: World,
     f: number,
@@ -5085,11 +5119,6 @@ export class LiveLanding {
     corners: Corners | null,
   ): void {
     const p = this.painter;
-    for (const n of this.numbers) {
-      const s = this.textSprite(n.text, n.crit ? 22 : 18, false);
-      const [sx, sy] = toScreen(v, n.x, n.y, n.z);
-      p.sprite(s.r, sx + n.dx, sy + n.dy);
-    }
     // The plates, following their owners as drawn: every leader first, then every plate, so a
     // leader that can't avoid a plate passes behind it rather than through its letters. Plates
     // gliding to a new spot go under those at rest, so a glide passes behind the names it

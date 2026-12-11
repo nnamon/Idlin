@@ -35,7 +35,7 @@ import { extname, join } from "node:path";
 import { chromium } from "playwright";
 import { parseArgs } from "./args.ts";
 import { type Box, brightness } from "./bright.ts";
-import { FLICKER_LIMIT, flickerIndex } from "./flicker.ts";
+import { blinks, FLICKER_LIMIT, flickerIndex, throughFlips } from "./flicker.ts";
 import { captureLookdev, LOOKDEV_SCENES } from "./lookdev.ts";
 import { decodePng, encodePng, grid, half, type Image, stack } from "./sheet.ts";
 
@@ -286,6 +286,16 @@ for (const shot of wanted) {
       `brightest ${b.top} pixels: ${b.topInside} on blows; brightest on a blow ${b.maxInside}, elsewhere ${b.maxOutside} at ${b.maxOutsideAt.join(",")}`,
     );
   }
+  // Under --3d, who the frame shows through a monster (#979), and where each citizen stands.
+  const shown = await page.evaluate(
+    () =>
+      (window as unknown as { idlin: { through?: () => number[] | null } }).idlin.through?.() ??
+      null,
+  );
+  if (shown) {
+    await writeFile(join(outDir, `${name}.through.json`), `${JSON.stringify(shown)}\n`);
+    console.log(`seen through a monster: ${shown.length ? shown.join(", ") : "nobody"}`);
+  }
   // The name plates' layout beside the frame, so leaders can be measured rather than eyed.
   const plates = await page.evaluate(() =>
     (window as unknown as { idlin: { plates?: () => unknown } }).idlin.plates?.(),
@@ -298,6 +308,8 @@ for (const shot of wanted) {
     // The frames from here on at the full rate, a sixth of a tick apart, as `<name>-seq/NN.png`.
     await mkdir(join(outDir, `${name}-seq`), { recursive: true });
     const lit: number[][] = [];
+    // Under --3d, who shows through a monster in each frame (#979).
+    const through: (number[] | null)[] = [];
     for (let i = 0; i < seq; i++) {
       if (i > 0)
         await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.advance(1 / 6));
@@ -306,8 +318,27 @@ for (const shot of wanted) {
       lit.push(
         await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.brightness()),
       );
+      through.push(
+        await page.evaluate(
+          () =>
+            (
+              window as unknown as { idlin: { through?: () => number[] | null } }
+            ).idlin.through?.() ?? null,
+        ),
+      );
     }
     console.log(`saved ${seq} frames in ${join(outDir, `${name}-seq`)}`);
+    if (through.every((t) => t !== null)) {
+      const shown = through as number[][];
+      const flips = throughFlips(shown);
+      await writeFile(
+        join(outDir, `${name}-seq.through.json`),
+        `${JSON.stringify({ flips, blinks: blinks(shown), frames: shown })}\n`,
+      );
+      console.log(
+        `seen through a monster: ${flips} switches on or off over ${seq} frames, ${blinks(shown)} on for under a tick`,
+      );
+    }
     // The flicker index of each step, frame i-1 to frame i, and the worst of them.
     const steps = lit.slice(1).map((after, i) => flickerIndex([lit[i] as number[], after]));
     const index = Math.max(0, ...steps);

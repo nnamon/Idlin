@@ -4,13 +4,11 @@
 // a citizen's height on screen and stands it where the 2D frame would.
 
 import * as THREE from "three";
-import { dressKey } from "../citizen/look.ts";
-import { type Built, buildFigure } from "./figure.ts";
+import { dressKey, type Look } from "../citizen/look.ts";
+import { type Outline, outlineOf, STENCIL, THROUGH_ALPHA } from "./cover.ts";
+import { type Built, buildFigure, dyesFor } from "./figure.ts";
 import type { Citizen3 } from "./frame.ts";
 import { painted } from "./look.ts";
-
-/** Where a citizen is seen, the stencil holds this, so the covered pass leaves those pixels. */
-export const SEEN = 1;
 
 /**
  * How far the ramp is read toward the sun on a citizen. The camera looks from the south and the
@@ -24,10 +22,22 @@ const RAMP_LIFT = 0.12;
  * colour in the shade, and more on the parts the figure marks with `glow` (the dyes and a rare
  * weapon's edge).
  */
-function glowing(m: THREE.MeshToonMaterial, key: string, extra = ""): THREE.MeshToonMaterial {
+function glowing(
+  m: THREE.MeshToonMaterial,
+  key: string,
+  extra = "",
+  uniforms: Record<string, THREE.IUniform> = {},
+): THREE.MeshToonMaterial {
   const haze = m.onBeforeCompile;
+  const names = Object.keys(uniforms);
   m.onBeforeCompile = (s, r) => {
     haze(s, r);
+    Object.assign(s.uniforms, uniforms);
+    if (names.length)
+      s.fragmentShader = s.fragmentShader.replace(
+        "#include <common>",
+        `#include <common>\n${names.map((n) => `uniform vec3 ${n};`).join("\n")}`,
+      );
     s.fragmentShader = s.fragmentShader.replace(
       "#include <gradientmap_pars_fragment>",
       THREE.ShaderChunk.gradientmap_pars_fragment.replace(
@@ -38,13 +48,16 @@ function glowing(m: THREE.MeshToonMaterial, key: string, extra = ""): THREE.Mesh
     s.vertexShader = s.vertexShader
       .replace(
         "#include <color_pars_vertex>",
-        "#include <color_pars_vertex>\nattribute float glow;\nattribute float down;\nvarying float vGlow;\nvarying float vDown;",
+        "#include <color_pars_vertex>\nattribute float glow;\nattribute float down;\nattribute float part;\nvarying float vGlow;\nvarying float vDown;\nvarying float vPart;",
       )
-      .replace("#include <color_vertex>", "#include <color_vertex>\nvGlow = glow;\nvDown = down;");
+      .replace(
+        "#include <color_vertex>",
+        "#include <color_vertex>\nvGlow = glow;\nvDown = down;\nvPart = part;",
+      );
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <color_pars_fragment>",
-        "#include <color_pars_fragment>\nvarying float vGlow;\nvarying float vDown;",
+        "#include <color_pars_fragment>\nvarying float vGlow;\nvarying float vDown;\nvarying float vPart;",
       )
       .replace(
         "#include <emissivemap_fragment>",
@@ -63,7 +76,8 @@ function citizenMaterial(): THREE.MeshToonMaterial {
   material ??= glowing(
     painted({
       stencilWrite: true,
-      stencilRef: SEEN,
+      stencilRef: STENCIL.SEEN,
+      stencilWriteMask: STENCIL.SEEN,
       stencilFunc: THREE.AlwaysStencilFunc,
       stencilZPass: THREE.ReplaceStencilOp,
     }),
@@ -86,12 +100,14 @@ const COVERED_DOWN = 1;
 export const glsl = (n: number): string => (Number.isInteger(n) ? n.toFixed(1) : String(n));
 
 /**
- * What the renderer draws a citizen with where something covers it (#946's review: a citizen is
- * never lost behind something). A flat silhouette darker than the citizen in its own colours,
- * the dyes kept stronger than the steel and leather so they still name it, and only where the
- * stencil isn't `SEEN`, so the part in plain view stays as the scene drew it. Pale, it read as a
- * ghost, and a viewer took the citizen for dead (#963's look pass). A body on the ground
- * (`down`) keeps its lit colours instead, so it still reads as a person lying down.
+ * What the renderer draws a citizen with where something other than a monster covers it: the
+ * city's legs and hull, a den mound, a tree, rock (#946's review: a citizen is never lost behind
+ * something). A flat silhouette darker than the citizen in its own colours, the dyes kept
+ * stronger than the steel and leather so they still name it, and only where the stencil has
+ * neither `SEEN`, so the part in plain view stays as the scene drew it, nor `MON`, where a
+ * monster is in front and the dyes below show through instead (#979). Pale, it read as a ghost,
+ * and a viewer took the citizen for dead (#963's look pass). A body on the ground (`down`) keeps
+ * its lit colours instead, so it still reads as a person lying down.
  */
 export function coveredMaterial(): THREE.MeshToonMaterial {
   covered ??= glowing(
@@ -99,8 +115,10 @@ export function coveredMaterial(): THREE.MeshToonMaterial {
       transparent: true,
       opacity: 0.92,
       stencilWrite: true,
-      stencilRef: SEEN,
-      stencilFunc: THREE.NotEqualStencilFunc,
+      stencilRef: 0,
+      stencilFuncMask: STENCIL.SEEN | STENCIL.MON,
+      stencilWriteMask: 0,
+      stencilFunc: THREE.EqualStencilFunc,
       stencilFail: THREE.KeepStencilOp,
       stencilZFail: THREE.KeepStencilOp,
       stencilZPass: THREE.KeepStencilOp,
@@ -110,6 +128,81 @@ export function coveredMaterial(): THREE.MeshToonMaterial {
     `outgoingLight = mix(vColor.rgb * (${glsl(COVERED_BASE)} + ${glsl(COVERED_DYE)} * vGlow), outgoingLight * ${glsl(COVERED_DOWN)}, vDown);`,
   );
   return covered;
+}
+
+// ---------------------------------------------------------------------------
+// Through a monster (#979). Where a monster's body covers part of a citizen from the camera,
+// that part is drawn over the monster as a flat silhouette in the citizen's first dye, its second
+// on the helm and what it holds (`part`), at THROUGH_ALPHA. It is not an outline: the silhouette
+// is the figure itself, in its pose and facing. The landing draws it in two steps, only for the
+// citizens `Through` (cover.ts) has on, and only where the stencil has MON: a depth-only draw
+// that leaves each figure's nearest surface, then the colour at that depth, each pixel once.
+
+/** The silhouette's dyes against the dye's colour: about the lit figure's dye in the sun. */
+const THROUGH_GAIN = 1.25;
+/** A body on the ground through a monster keeps its lit colours (#969), and more of them. */
+const THROUGH_DOWN_ALPHA = 0.92;
+
+let throughDepth: THREE.MeshBasicMaterial | null = null;
+
+/** The first step: depth alone, where a monster is the nearest thing. */
+export function throughDepthMaterial(): THREE.MeshBasicMaterial {
+  throughDepth ??= new THREE.MeshBasicMaterial({
+    colorWrite: false,
+    // A hair behind, so the colour step's own fragments pass at its depth.
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+    stencilWrite: true,
+    stencilRef: STENCIL.MON,
+    stencilFuncMask: STENCIL.MON,
+    stencilWriteMask: 0,
+    stencilFunc: THREE.EqualStencilFunc,
+    stencilFail: THREE.KeepStencilOp,
+    stencilZFail: THREE.KeepStencilOp,
+    stencilZPass: THREE.KeepStencilOp,
+  });
+  return throughDepth;
+}
+
+const throughs = new Map<string, THREE.MeshToonMaterial>();
+
+/**
+ * The second step for a citizen in `look`: its dyes, flat, over a monster where the stencil has
+ * MON and not yet DONE, setting DONE, so no pixel takes the dye twice. One material a pair of
+ * dyes, all on one program.
+ */
+export function throughMaterial(look: Look): THREE.MeshToonMaterial {
+  const key = `${look.first}.${look.second}`;
+  const had = throughs.get(key);
+  if (had) return had;
+  const [first, second] = dyesFor(look);
+  const dyes = {
+    throughFirst: { value: first.clone().multiplyScalar(THROUGH_GAIN) },
+    throughSecond: { value: second.clone().multiplyScalar(THROUGH_GAIN) },
+  };
+  const m = glowing(
+    painted({
+      transparent: true,
+      depthWrite: false,
+      depthFunc: THREE.LessEqualDepth,
+      stencilWrite: true,
+      stencilRef: STENCIL.MON,
+      stencilFuncMask: STENCIL.MON | STENCIL.DONE,
+      stencilWriteMask: STENCIL.DONE,
+      stencilFunc: THREE.EqualStencilFunc,
+      stencilFail: THREE.KeepStencilOp,
+      stencilZFail: THREE.KeepStencilOp,
+      stencilZPass: THREE.InvertStencilOp,
+    }),
+    "citizen-through",
+    // A body on the ground keeps the light it was drawn in.
+    `outgoingLight = mix(mix(throughFirst, throughSecond, vPart), outgoingLight, vDown);
+diffuseColor.a = mix(${glsl(THROUGH_ALPHA)}, ${glsl(THROUGH_DOWN_ALPHA)}, vDown);`,
+    dyes,
+  );
+  throughs.set(key, m);
+  return m;
 }
 
 // ---------------------------------------------------------------------------
@@ -186,6 +279,8 @@ export const BUILD_MS = 6;
 interface Entry {
   readonly key: string;
   readonly built: Built;
+  /** The figure on screen, for how much of it a monster covers (cover.ts). */
+  readonly outline: Outline;
 }
 
 /** Most recently used last. */
@@ -238,7 +333,9 @@ function build(c: Citizen3, key: string): Entry {
   g.computeBoundingBox();
   for (const a of Object.values(g.attributes)) (a as THREE.BufferAttribute).onUpload(letGo);
   g.index?.onUpload(letGo);
-  return { key, built };
+  // Its outline too, before the arrays go.
+  const outline = outlineOf(g.getAttribute("position").array, g.index?.array);
+  return { key, built, outline };
 }
 
 /** Takes an entry to the most recently used end. */
@@ -259,13 +356,18 @@ function trim(held: ReadonlySet<Entry>): void {
   }
 }
 
-function meshOf(b: Built): THREE.Mesh {
+function meshOf(e: Entry): THREE.Mesh {
+  const b = e.built;
   const m = new THREE.Mesh(b.geometry, citizenMaterial());
   m.castShadow = true;
   m.receiveShadow = true;
   m.add(contactShadow(b.footprint));
+  m.userData.outline = e.outline;
   return m;
 }
+
+/** A citizen's mesh's outline on screen, one unit to its height (cover.ts). */
+export const outlineOfMesh = (m: THREE.Mesh): Outline => m.userData.outline as Outline;
 
 /**
  * A citizen as a mesh one unit tall, standing at the origin, with its contact shadow, built at
@@ -280,7 +382,7 @@ export function citizenMesh(c: Citizen3): THREE.Mesh {
     cache.set(key, e);
     trim(new Set([e]));
   }
-  return meshOf(e.built);
+  return meshOf(e);
 }
 
 /**
@@ -324,7 +426,7 @@ export class Figures {
     }
     this.last.set(c.id, e);
     this.seen.add(c.id);
-    return meshOf(e.built);
+    return meshOf(e);
   }
 
   /** Ends a frame: citizens not drawn in it are forgotten, and the cache trimmed. */
