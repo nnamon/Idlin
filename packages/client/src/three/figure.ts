@@ -1109,6 +1109,8 @@ export interface Built {
   readonly geometry: THREE.BufferGeometry;
   /** Middle and half-sizes of the body on the ground, in three's X and Z, one unit to the height. */
   readonly footprint: readonly [number, number, number, number];
+  /** On the ground: a fall or a down. */
+  readonly lying: boolean;
 }
 
 /** The citizen in a dress, pose and facing, put down with the body's lowest point on the ground. */
@@ -1130,5 +1132,6 @@ export function buildFigure(dress: Dress, pose: Pose, facing: Facing, load: Load
   return {
     geometry: s.geometry(TALL),
     footprint: [x / TALL, -y / TALL, hx / TALL, hy / TALL],
+    lying: r.lying,
   };
 }

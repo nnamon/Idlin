@@ -24,7 +24,7 @@ import { PAD } from "../landing/ground.ts";
 import { DEPTH, SHEAR, type View } from "../landing/project.ts";
 import { blowsOf, pushesOf } from "./blows.ts";
 import { along, CabinetCamera } from "./camera.ts";
-import { citizenMesh, coveredMaterial, feetZ } from "./citizen.ts";
+import { coveredMaterial, Figures, feetZ, figureCacheStats } from "./citizen.ts";
 import { type City3, cityOf } from "./city.ts";
 import { SMOKE_LIGHT } from "./city-sky.ts";
 import { countryOf, placesOf } from "./country.ts";
@@ -176,6 +176,8 @@ export class Landing3D implements Renderer3 {
   private shield: Shield3D | null = null;
   private dusk: DuskMap | null = null;
   private duskOf: unknown = null;
+  /** The citizens' built figures, kept between frames. */
+  private readonly figures = new Figures();
   private depth: [number, number] = [-400, 400];
   /** `?3d=close`: the camera on one fighting citizen at `CLOSE_PX`, for looking at the figure. */
   readonly close: boolean;
@@ -366,6 +368,10 @@ export class Landing3D implements Renderer3 {
     };
   }
 
+  stats(): Record<string, number> {
+    return figureCacheStats();
+  }
+
   /** A city built for a stand, with its lamps riding on its hull, in the scene. */
   private cityFor(stand: Stand3): City3 {
     const city = cityOf(stand);
@@ -411,7 +417,10 @@ export class Landing3D implements Renderer3 {
    * landing, with the city in the hull's tiles at (0, 0) and the land moving under it
    * (transit.ts). Coming off a landing, the landing's built land is kept as the land behind.
    */
-  private drawTransit(frame: Frame3, t: Transit3): void {
+  private drawTransit(
+    frame: Frame3,
+    t: Transit3,
+  ): ReadonlyMap<number, readonly [number, number, number]> {
     if (!this.land) {
       this.land = new TransitLand3();
       this.land.resize(this.w, this.h);
@@ -480,7 +489,7 @@ export class Landing3D implements Renderer3 {
     }
     this.camera.setView(v, -TRANSIT_DEPTH, TRANSIT_DEPTH);
     this.citizenCamera.setView(v, -TRANSIT_DEPTH, TRANSIT_DEPTH);
-    this.layFigures(frame, tall, ground);
+    const stood = this.layFigures(frame, tall, ground);
     for (const d of land.dens()) d.scale.setScalar(tall);
     // The night lifted off in, over all the land alike, lifting as the city walks on.
     this.light(t.night);
@@ -491,20 +500,35 @@ export class Landing3D implements Renderer3 {
     this.setHaze(frame, v, 0, 0, CW, CH);
     this.renderer.shadowMap.needsUpdate = true;
     this.composer.render();
+    return stood;
   }
 
   /** The figures and blows of a frame, each at its 2D place and a citizen's height on screen. */
-  private layFigures(frame: Frame3, tall: number, ground: (x: number, y: number) => number): void {
+  private layFigures(
+    frame: Frame3,
+    tall: number,
+    ground: (x: number, y: number) => number,
+  ): Map<number, readonly [number, number, number]> {
     this.scene.remove(this.moving);
     for (const n of this.moving.children) if (n.userData.own) dispose(n);
     this.moving = new THREE.Group();
+    // Everyone on the ground stands on its height, monsters and the ends of blows as well.
+    const stood = new Map<number, readonly [number, number, number]>();
+    const lift = (p: readonly [number, number, number]): [number, number, number] => [
+      p[0],
+      p[1],
+      feetZ(p[2], ground(p[0], p[1]), WATER_LEVEL, tall),
+    ];
     // A body struck this tick is pushed back along the blow (blows.ts).
     const push = pushesOf(frame.blows, tall, frame.f);
+    this.figures.begin();
     for (const c0 of frame.citizens) {
       const p = push.get(c0.id);
       const c = p ? { ...c0, x: c0.x + p[0], y: c0.y + p[1] } : c0;
-      const m = citizenMesh(c);
-      m.position.copy(at3(c.x, c.y, feetZ(c.z, ground(c.x, c.y), WATER_LEVEL, tall)));
+      const m = this.figures.mesh(c);
+      const at = lift([c.x, c.y, c.z]);
+      stood.set(c.id, at);
+      m.position.copy(at3(...at));
       m.scale.setScalar(tall);
       m.layers.enable(CITIZENS);
       // After the rest of the opaque scene, so a citizen marks the stencil only where nothing
@@ -512,18 +536,24 @@ export class Landing3D implements Renderer3 {
       m.renderOrder = 1;
       this.moving.add(m);
     }
-    this.monsters.update(
-      push.size
-        ? frame.monsters.map((a) => {
-            const p = push.get(a.id);
-            return p ? { ...a, x: a.x + p[0], y: a.y + p[1] } : a;
-          })
-        : frame.monsters,
-      tall,
-    );
+    this.figures.end();
+    const monsters = frame.monsters.map((a) => {
+      const p = push.get(a.id);
+      const [x, y, z] = lift([a.x + (p?.[0] ?? 0), a.y + (p?.[1] ?? 0), a.z]);
+      stood.set(a.id, [x, y, z]);
+      return { ...a, x, y, z };
+    });
+    this.monsters.update(monsters, tall);
     this.moving.add(this.monsters.group);
     const surface = (x: number, y: number): number => Math.max(ground(x, y), WATER_LEVEL);
-    const blows = blowsOf(frame.blows, frame.kills, tall, frame.tick, frame.f, surface);
+    const blows = blowsOf(
+      frame.blows.map((b) => ({ ...b, from: lift(b.from), to: lift(b.to) })),
+      frame.kills,
+      tall,
+      frame.tick,
+      frame.f,
+      surface,
+    );
     if (blows.mesh) {
       blows.mesh.userData.own = true;
       this.moving.add(blows.mesh);
@@ -542,6 +572,7 @@ export class Landing3D implements Renderer3 {
       l.color.copy(c).multiplyScalar(1 / Math.max(c.r, c.g, c.b, 1e-4));
     });
     this.scene.add(this.moving);
+    return stood;
   }
 
   /**
@@ -573,11 +604,8 @@ export class Landing3D implements Renderer3 {
     HAZE.hazeMost.value = 0.45;
   }
 
-  draw(frame: Frame3): void {
-    if (frame.transit) {
-      this.drawTransit(frame, frame.transit);
-      return;
-    }
+  draw(frame: Frame3): ReadonlyMap<number, readonly [number, number, number]> {
+    if (frame.transit) return this.drawTransit(frame, frame.transit);
     if (frame.stand !== this.stand) this.load(frame.stand);
     const f = this.field as Field;
     if (frame.opened.size !== this.opened) {
@@ -597,7 +625,7 @@ export class Landing3D implements Renderer3 {
     const v = this.close ? this.closeView(frame, tall, (x, y) => groundZ(f, x, y)) : frame.view;
     this.camera.setView(v, this.depth[0], this.depth[1]);
     this.citizenCamera.setView(v, this.depth[0], this.depth[1]);
-    this.layFigures(frame, tall, (x, y) => groundZ(f, x, y));
+    const stood = this.layFigures(frame, tall, (x, y) => groundZ(f, x, y));
     for (const d of this.places.children) if (d.userData.den) d.scale.setScalar(tall);
     this.night(frame, f, tall);
     this.moving.add(this.horde.group);
@@ -606,6 +634,7 @@ export class Landing3D implements Renderer3 {
     this.setHaze(frame, v, stand.landing.city.x, stand.landing.city.y, CW, CH);
     this.renderer.shadowMap.needsUpdate = true;
     this.composer.render();
+    return stood;
   }
 
   /**

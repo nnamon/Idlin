@@ -119,6 +119,8 @@ export interface CaptureApi {
     frame: Timing;
     slowest: { tick: number; ms: number; step: number }[];
     citizens: ReturnType<typeof citizenCacheStats>;
+    /** Under `?3d`: building the lit figures, over the timed frames and since the page loaded. */
+    figures3d?: { during: Record<string, number>; total: Record<string, number> };
     /** The live landing's counters, when the frames were on a landing. */
     landing: Omit<LiveStats, "plateMs" | "takeMs" | "standMs"> & {
       plates: Timing;
@@ -420,6 +422,7 @@ async function main(): Promise<void> {
         const build: number[] = [];
         const whole: number[] = [];
         const before = citizenCacheStats();
+        const before3 = live.three?.stats?.();
         // The counters cover the timed frames only, which are 60 a second.
         live.stats.mostMove = 0;
         live.stats.offScreen = 0;
@@ -453,6 +456,7 @@ async function main(): Promise<void> {
           frame.push({ tick: world.tick, ms: built - stepStart, step: start - stepStart });
         }
         const stats = citizenCacheStats();
+        const after3 = live.three?.stats?.();
         const round = (n: number): number => Math.round(n * 10) / 10;
         return {
           renderer: live.canvas.hidden ? held.surface.kind : live.stats.renderer,
@@ -476,6 +480,17 @@ async function main(): Promise<void> {
             hits: stats.hits - before.hits,
             lookups: stats.lookups - before.lookups,
           },
+          ...(after3
+            ? {
+                figures3d: {
+                  // Over the timed frames, then since the page loaded.
+                  during: Object.fromEntries(
+                    Object.entries(after3).map(([k, n]) => [k, round(n - (before3?.[k] ?? 0))]),
+                  ),
+                  total: after3,
+                },
+              }
+            : {}),
         };
       },
     };

@@ -121,3 +121,85 @@ describe("feetZ", () => {
     expect(feetZ(0, -0.5, water, 1.2)).toBeCloseTo(water - 0.12 * 1.2, 6));
   it("never goes under the bed", () => expect(feetZ(0, -0.25, water, 1.2)).toBeCloseTo(-0.23, 6));
 });
+
+describe("carrying", () => {
+  /** The bare pose a carrying one is drawn on: the walk's beats are `walk-` bare. */
+  const bare = (pose: string): Pose =>
+    (pose === "carry-stand"
+      ? "stand"
+      : /^carry-[lr]-/.test(pose)
+        ? `walk-${pose.slice(6)}`
+        : pose.slice(6)) as Pose;
+
+  // The pose bug fixed in #964's review: carrying, the hurt and gather poses stood nearly upright.
+  for (const gear of gears)
+    it(`lays every ${gear.family} carry pose on its bare twin, coat ${gear.coat}`, () => {
+      let n = 0;
+      for (const [pose, facing] of allFrames(gear.family)) {
+        if (!pose.startsWith("carry-")) continue;
+        const twin = bare(pose);
+        const r = rigOf(pose, facing, gear);
+        const b = rigOf(twin, facing, gear);
+        const what = `${pose} ${facing}`;
+        expect(r.carry, what).toBe(true);
+        expect(b.carry, what).toBe(false);
+        expect(dist(r.pelvis.o, b.pelvis.o), what).toBeLessThan(1);
+        for (const i of [0, 1] as const)
+          expect(dist(r.sides[i].fist, b.sides[i].fist), what).toBeLessThan(1);
+        expect(dist(r.weapon.at, b.weapon.at), what).toBeLessThan(1);
+        expect(dist(r.weapon.toward, b.weapon.toward), what).toBeLessThan(0.01);
+        n++;
+      }
+      expect(n).toBeGreaterThan(20);
+    });
+
+  it("builds a figure for every carry pose, with the bundle", () => {
+    // One gear of each family.
+    for (const gear of gears.filter((_, i) => i % 2 === 0)) {
+      const dress = { look: lookOf("tinytoaster"), gear };
+      for (const [pose, facing] of allFrames(gear.family)) {
+        if (!pose.startsWith("carry-")) continue;
+        const laden = buildFigure(dress, pose, facing, 3).geometry;
+        const twin = buildFigure(dress, bare(pose), facing, 3).geometry;
+        expect(laden.getAttribute("position").count, `${pose} ${facing}`).toBeGreaterThan(
+          twin.getAttribute("position").count,
+        );
+      }
+    }
+  });
+});
+
+describe("the spear's blows", () => {
+  const spear = gears.filter((g) => g.family === "spear");
+  it("hold the shaft in both hands, within the arm's reach", () => {
+    for (const gear of spear)
+      for (const [pose, facing] of allFrames("spear")) {
+        if (!BLOWS.spear.includes(pose)) continue;
+        const r = rigOf(pose, facing, gear);
+        for (const s of r.sides) {
+          // Within 3 of 250: under 3 px in the 250 px close view.
+          expect(offLine(s.fist, r.weapon.at, r.weapon.toward), `${pose} ${facing}`).toBeLessThan(
+            3,
+          );
+          expect(dist(s.shoulder, s.fist)).toBeLessThanOrEqual(BODY.upper + BODY.fore + BODY.fist);
+        }
+        const along = r.sides.map((s) => dot(sub(s.fist, r.weapon.at), r.weapon.toward));
+        expect(Math.abs((along[0] as number) - (along[1] as number))).toBeGreaterThan(15);
+      }
+  });
+});
+
+describe("the figure's cost", () => {
+  // At crowd-150 the landing builds figures every frame; at 17k vertices each (#969) it couldn't.
+  it("shares vertices, under 4500 a figure", () => {
+    for (const gear of gears) {
+      const dress = { look: lookOf("goofguy"), gear };
+      for (const [pose, facing] of allFrames(gear.family).filter((_, i) => i % 7 === 0)) {
+        const g = buildFigure(dress, pose, facing, 3).geometry;
+        const n = g.getAttribute("position").count;
+        expect(n, `${gear.family} ${pose} ${facing}`).toBeLessThan(4500);
+        expect(g.index?.count ?? 0).toBeGreaterThan(n);
+      }
+    }
+  });
+});

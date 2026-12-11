@@ -59,6 +59,7 @@ export class Solids {
   private readonly nor: number[] = [];
   private readonly col: number[] = [];
   private readonly glow: number[] = [];
+  private readonly index: number[] = [];
   /** The lowest point and the footprint of the body, without what it holds. */
   low = Number.POSITIVE_INFINITY;
   private readonly foot: [number, number, number, number] = [
@@ -128,7 +129,10 @@ export class Solids {
     this.indexed(verts, index, colour, glow, body);
   }
 
-  /** Adds triangles over shared vertices, with normals averaged round each vertex. */
+  /**
+   * Adds triangles over shared vertices, with normals averaged round each vertex. The vertices
+   * stay shared in the geometry, with an index over them.
+   */
   private indexed(
     verts: readonly V[],
     index: readonly number[],
@@ -147,7 +151,9 @@ export class Solids {
         m[2] += n[2];
       }
     }
-    for (const j of index) {
+    const base = this.pos.length / 3;
+    for (const j of index) this.index.push(base + j);
+    for (let j = 0; j < verts.length; j++) {
       const p = verts[j] as V;
       const n = norm(normals[j] as V);
       this.pos.push(p[0], p[1], p[2]);
@@ -271,6 +277,12 @@ export class Solids {
     g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(this.col), 3));
     g.setAttribute("glow", new THREE.BufferAttribute(new Float32Array(this.glow), 1));
+    g.setIndex(
+      new THREE.BufferAttribute(
+        n < 65536 ? new Uint16Array(this.index) : new Uint32Array(this.index),
+        1,
+      ),
+    );
     return g;
   }
 }

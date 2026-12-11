@@ -10,6 +10,7 @@ import {
   type Facing,
   FOREARM,
   HEAVY,
+  isBlow,
   type Pose,
   type Skeleton,
   skeletonOf,
@@ -91,6 +92,32 @@ export interface Rig {
 function onLine(p: V, at: V, toward: V): [number, number] {
   const t = dot(sub(p, at), toward);
   return [t, len(sub(p, add(at, mul(toward, t))))];
+}
+
+/** How far a fist reaches from its shoulder, a little short of the arm straight. */
+const ARM_REACH = (BODY.upper + BODY.fore + BODY.fist) * 0.97;
+/** How far apart two hands on one haft stay, along it. */
+const GRIP_APART = 16;
+
+/**
+ * Where along a haft (from `at`, along `toward`) the other hand takes it: as near `want` as the
+ * arm from `shoulder` reaches, at least GRIP_APART from the holding hand at `held`. Out of reach
+ * altogether, the nearest point of the haft.
+ */
+function onReach(shoulder: V, at: V, toward: V, want: number, held: number): number {
+  const [mid, off] = onLine(shoulder, at, toward);
+  if (off >= ARM_REACH) return mid;
+  const h = Math.sqrt(ARM_REACH * ARM_REACH - off * off);
+  let t = Math.min(mid + h, Math.max(mid - h, want));
+  if (Math.abs(t - held) < GRIP_APART) {
+    const ahead = held + GRIP_APART;
+    const behind = held - GRIP_APART;
+    const fits = (x: number) => x >= mid - h && x <= mid + h;
+    if (want >= held && fits(ahead)) t = ahead;
+    else if (fits(behind)) t = behind;
+    else if (fits(ahead)) t = ahead;
+  }
+  return t;
 }
 
 /** The pole an elbow or knee bends toward: from the middle of root and end out to the joint. */
@@ -239,7 +266,12 @@ export function rigOf(pose: Pose, facing: Facing, gear: Gear): Rig {
       fistGoal[anchor] = add(weapon.at, mul(w.toward, tA));
     }
     const [tB, off] = onLine(sk.fists[other].at, w.at, w.toward);
-    if (off < 16 && gear.family !== "bow") fistGoal[other] = add(weapon.at, mul(w.toward, tB));
+    // A spear's blows have both hands on the shaft (#932), wherever the 2D fist falls.
+    const both = gear.family === "spear" && w.where === "hand" && isBlow(pose);
+    if ((off < 16 || both) && gear.family !== "bow") {
+      const s = shoulderAt(other);
+      fistGoal[other] = add(weapon.at, mul(w.toward, onReach(s, weapon.at, w.toward, tB, tA)));
+    }
   }
   // Standing and walking, the weapon is carried at rest as the #932 brief has it, which suits
   // this body better than the 2D carries drawn for a 3.5-head silhouette.
@@ -287,13 +319,9 @@ export function rigOf(pose: Pose, facing: Facing, gear: Gear): Rig {
     const shoulder = shoulderAt(i);
     const fist = fistGoal[i] as V;
     const bend = elbowBack[i] ?? pole(a.root, a.joint, a.end);
-    // Reach for the wrist, which sits behind the fist along the forearm.
-    let wrist = fist;
-    let solved = reach(shoulder, wrist, BODY.upper, BODY.fore, bend);
-    for (let k = 0; k < 3; k++) {
-      wrist = sub(fist, mul(norm(sub(fist, solved.joint)), BODY.fist));
-      solved = reach(shoulder, wrist, BODY.upper, BODY.fore, bend);
-    }
+    // The fist lies on the forearm's line past the wrist, so the elbow is solved to the fist
+    // with the forearm and fist as one, and the wrist put back along it.
+    const solved = reach(shoulder, fist, BODY.upper, BODY.fore + BODY.fist, bend);
     const toward = norm(sub(solved.end, solved.joint));
     return {
       hip,
@@ -302,8 +330,8 @@ export function rigOf(pose: Pose, facing: Facing, gear: Gear): Rig {
       foot,
       shoulder,
       elbow: solved.joint,
-      wrist: solved.end,
-      fist: add(solved.end, mul(toward, BODY.fist)),
+      wrist: add(solved.joint, mul(toward, BODY.fore)),
+      fist: solved.end,
       toward,
     };
   }) as unknown as [Side5, Side5];

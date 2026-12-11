@@ -113,6 +113,7 @@ import {
   type Stand3,
   type Transit3,
 } from "../three/frame.ts";
+import { Spread } from "../three/spread.ts";
 import { FlatPainter, GlPainter, type Painter, rgba } from "./batch.ts";
 import {
   duskIndex,
@@ -769,6 +770,8 @@ export class LiveLanding {
    * renderer itself loads later.
    */
   moves = false;
+  /** The 3D citizens drawn apart, kept from frame to frame (three/spread.ts). */
+  private readonly spread = new Spread();
   private stand: Stand | null = null;
   /** The city walking, while the stand is the transit one; null on a landing. */
   private transit: Transit | null = null;
@@ -4502,11 +4505,11 @@ export class LiveLanding {
     corners: Corners | null,
   ): void {
     const p = this.painter;
-    const drawn = this.figures(world, f, v);
+    const figures = this.figures(world, f, v);
     const ct = world.tick - (world.cycle as Cycle).start;
     // In transit there is no black: the stand is the walking city's.
     const held = this.transit ? null : this.blackAt(ct);
-    three.draw(this.frame3(world, f, v, drawn, held));
+    const stood = three.draw(this.frame3(world, f, v, figures, held));
     p.refresh(three.canvas);
     // The 3D frame is at the buffer's size; put down over the whole layout.
     p.ground(three.canvas, 0, 0, W / three.canvas.width);
@@ -4524,6 +4527,17 @@ export class LiveLanding {
       p.end();
       return;
     }
+    // On the landing, rings, leaders and plates follow each figure to where the 3D scene stood
+    // it: drawn apart from its neighbours, and on the ground's height. In transit the 3D camera
+    // is the ground's, not `v`, so they keep the 2D frame's places.
+    const drawn = this.transit
+      ? figures
+      : figures.map((d) => {
+          const at = stood.get(d.id);
+          if (!at) return d;
+          const [sx, sy] = toScreen(v, at[0], at[1], at[2]);
+          return { ...d, sx, sy };
+        });
     this.drawRings(drawn);
     if (!this.transit) {
       this.drawWinchLines(world, f, v);
@@ -4650,10 +4664,22 @@ export class LiveLanding {
     const citizens: Citizen3[] = [];
     const monsters: Monster3[] = [];
     const where = new Map<number, readonly [number, number, number]>();
+    // Citizens on the landing's ground a few pixels apart, drawn apart (three/spread.ts). Aboard
+    // in transit they keep the deck's places.
+    const apart = this.spread.of(
+      this.transit
+        ? []
+        : drawn
+            .filter((d) => d.citizen && d.at[2] <= 0.01)
+            .map((d) => ({ id: d.id, x: d.at[0], y: d.at[1] })),
+      this.px / v.tile,
+      tick,
+    );
     for (const d of drawn) {
       const a = actors.get(d.id);
       if (!a) continue;
-      const [x, y, z0] = d.at;
+      const [x0, y, z0] = d.at;
+      const x = x0 + (apart.get(d.id) ?? 0);
       const z = z0 + lift;
       where.set(a.id, [x, y, z]);
       if (d.citizen) {

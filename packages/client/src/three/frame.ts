@@ -165,7 +165,13 @@ export interface Renderer3 {
   readonly close?: boolean;
   /** Sizes the frame: `w` by `h` layout pixels, which views are measured in, `ratio` buffer pixels to each. */
   resize(w: number, h: number, ratio: number): void;
-  draw(frame: Frame3): void;
+  /**
+   * Draws the frame. Returns where each citizen and monster on the ground was stood, in tiles
+   * east, south and up: on the ground's height, which the 2D frame doesn't know.
+   */
+  draw(frame: Frame3): ReadonlyMap<number, readonly [number, number, number]>;
+  /** What building figures has cost, for the bench. */
+  stats?(): Record<string, number>;
 }
 
 /**
