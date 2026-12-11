@@ -9,6 +9,7 @@
 // the 2D walk's leg (`walkingLeg` in landing/city.ts), so the same city walks in transit,
 // settles after the plant and stands parked. The hull and everything on it ride as one.
 
+import { CITIES } from "@idlin/sim";
 import * as THREE from "three";
 import { type Leg, legsOf } from "../landing/city.ts";
 import { buildHull } from "./city-hull.ts";
@@ -17,8 +18,9 @@ import { buildLegs, type LegParts } from "./city-legs.ts";
 import { buildRooms } from "./city-rooms.ts";
 import { CitySky } from "./city-sky.ts";
 import { buildTop } from "./city-top.ts";
-import type { Stand3 } from "./frame.ts";
+import type { Citizen3, Stand3 } from "./frame.ts";
 import { glowing } from "./look.ts";
+import { mockCityC } from "./mock-c.ts";
 
 export interface City3 {
   readonly group: THREE.Group;
@@ -37,6 +39,15 @@ export interface City3 {
    * hull `ride` tiles over its parked height.
    */
   pose(legs: readonly Leg[] | null, ride: number): void;
+  /** For a mockup: where a citizen the sim stands aboard is drawn on it. */
+  place?(c: Citizen3): [number, number, number] | null;
+}
+
+/** Which mockup of #976 stands in for the city: `?mock=c`, or VITE_MOCK at build time. */
+export function mockOf(): string | null {
+  const q = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("mock");
+  const env = (import.meta as unknown as { env?: Record<string, string | undefined> }).env;
+  return q ?? env?.VITE_MOCK ?? null;
 }
 
 /** One leg's moving parts as meshes about their joints, and the joints parked. */
@@ -72,6 +83,7 @@ const DIR_B = new THREE.Vector3();
 
 export function cityOf(stand: Stand3): City3 {
   const { x: ox, y: oy } = stand.landing.city;
+  if (mockOf() === "c") return mockCityC(ox, oy, { ramp: stand.landing.rampSide, hull: CITIES[stand.size].hull });
   const k = new Kit(ox, oy);
   const rampKit = new Kit(ox, oy);
   buildHull(k, stand.size, stand.landing.rampSide, rampKit);

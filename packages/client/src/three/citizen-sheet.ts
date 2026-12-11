@@ -230,6 +230,11 @@ function grass(): THREE.Mesh {
 export function runCitizen3dSheet(params: URLSearchParams, host: HTMLElement): void {
   window.citizen3dSheet = { pages: Object.keys(PAGES) };
   const name = (params.get("citizen3d") || "close") as keyof typeof PAGES;
+  if ((name as string).startsWith("mock-")) {
+    // Mockup C for #976, throwaway: its stills.
+    void import("./mock-c-page.ts").then(({ runMockPage }) => runMockPage(name, host));
+    return;
+  }
   const make = PAGES[name];
   if (!make) {
     document.body.dataset.error = `no citizen3d page ${name}`;

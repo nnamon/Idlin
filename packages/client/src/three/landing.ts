@@ -475,7 +475,9 @@ export class Landing3D implements Renderer3 {
       const p = push.get(c0.id);
       const c = p ? { ...c0, x: c0.x + p[0], y: c0.y + p[1] } : c0;
       const m = citizenMesh(c);
-      m.position.copy(at3(c.x, c.y, feetZ(c.z, ground(c.x, c.y), WATER_LEVEL, tall)));
+      const moved = this.city?.place?.(c);
+      if (moved) m.position.copy(at3(moved[0], moved[1], moved[2]));
+      else m.position.copy(at3(c.x, c.y, feetZ(c.z, ground(c.x, c.y), WATER_LEVEL, tall)));
       m.scale.setScalar(tall);
       m.layers.enable(CITIZENS);
       // After the rest of the opaque scene, so a citizen marks the stencil only where nothing
