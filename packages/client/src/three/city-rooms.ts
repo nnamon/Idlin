@@ -10,7 +10,7 @@ import { CEIL, FLOOR, MID0, MID1, plate, ROOM_DEEP } from "./city-hull.ts";
 import { C, FIRE, GLOW, type Kit, LAMP, type Lamp, shade } from "./city-kit.ts";
 import { hash2 } from "./look.ts";
 
-type Kind =
+export type Kind =
   | "engine"
   | "forge"
   | "vault"
@@ -26,7 +26,7 @@ const LOWER: readonly Kind[] = ["engine", "forge", "vault", "stores", "armoury"]
 const UPPER: readonly Kind[] = ["engine", "bunks", "galley", "workshop", "chart"];
 
 /** One floor of one room, its solids baked with its own lamps. */
-class Room {
+export class Room {
   readonly lamps: Lamp[] = [];
   readonly parts: [THREE.BufferGeometry, THREE.Color, number][] = [];
   readonly k: Kit;
@@ -192,7 +192,7 @@ function engine(r: Room): void {
 }
 
 /** What stands against the back wall of one floor of a room. */
-function fill(r: Room, kind: Kind, stair: boolean): void {
+export function fill(r: Room, kind: Kind, stair: boolean): void {
   const { k, x0, x1, yb, z0 } = r;
   let e = x1;
   if (stair) {

@@ -38,6 +38,8 @@ export interface Args {
    * at its tick, which sees only the last 20 seconds before it. Shots must then be in order.
    */
   readonly keep: boolean;
+  /** With shots: more of the viewer's query string (`--query mock=b`), for lookdev switches. */
+  readonly query: string | null;
 }
 
 /** Transit, the landing set down, the peace and the siege of the first cycle. */
@@ -60,11 +62,17 @@ export function parseArgs(argv: readonly string[]): Args | string {
   let three = false;
   let close = false;
   let keep = false;
+  let query: string | null = null;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     if (arg === "") return "an argument is empty";
     if (arg === "--review") review = true;
     else if (arg === "--keep") keep = true;
+    else if (arg === "--query") {
+      const value = argv[++i];
+      if (!value || !/^[a-z0-9=&_.-]{1,200}$/i.test(value)) return "--query needs k=v&k=v";
+      query = value;
+    }
     else if (arg === "--no-names") names = false;
     else if (arg === "--3d") three = true;
     else if (arg === "--close") {
@@ -143,5 +151,6 @@ export function parseArgs(argv: readonly string[]): Args | string {
     three,
     close,
     keep,
+    query,
   };
 }

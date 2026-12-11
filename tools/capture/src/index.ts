@@ -80,6 +80,7 @@ const {
   three,
   close,
   keep,
+  query,
 } = args;
 /** With `--keep`, the ticks a kept page is run on between the frames it draws, and saves. */
 const KEEP_STEP = 10;
@@ -117,6 +118,7 @@ const page = await browser.newPage({
 const problems: string[] = [];
 page.on("console", (message) => {
   if (message.type() === "error") problems.push(message.text());
+  else if (message.text().startsWith("mock-b")) console.log(message.text());
 });
 page.on("pageerror", (error) => problems.push(String(error)));
 
@@ -134,7 +136,7 @@ async function open(
 ): Promise<ReturnType<Idlin["state"]>> {
   const people = crowd === null ? "" : `&chat=${crowd}${kit === null ? "" : `&kit=${kit}`}`;
   const lettering = names ? "" : "&nonames";
-  const renderer = close ? "&3d=close" : three ? "&3d" : "";
+  const renderer = (close ? "&3d=close" : three ? "&3d" : "") + (query ? `&${query}` : "");
   await page.goto(`${origin}/?capture&seed=1&tick=${tick}${people}${lettering}${renderer}`);
   // The 3D frame is drawn by SwiftShader on the CPU here, which takes a while.
   await page.waitForSelector("body[data-ready], body[data-error]", {

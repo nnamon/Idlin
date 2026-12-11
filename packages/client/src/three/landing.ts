@@ -28,7 +28,7 @@ import { citizenMesh, coveredMaterial, feetZ } from "./citizen.ts";
 import { type City3, cityOf } from "./city.ts";
 import { SMOKE_LIGHT } from "./city-sky.ts";
 import { countryOf, placesOf } from "./country.ts";
-import type { Frame3, Renderer3, Stand3, Transit3 } from "./frame.ts";
+import type { Citizen3, Frame3, Renderer3, Stand3, Transit3 } from "./frame.ts";
 import { type Field, fieldOf, groundMesh, groundZ, WATER_LEVEL, waterMesh } from "./ground.ts";
 import { hordeMonsters } from "./horde.ts";
 import { at3, col, HAZE, LOOK, merge, NIGHT, painted, sunDirection, tint } from "./look.ts";
@@ -43,7 +43,92 @@ import {
   lampGain,
 } from "./night.ts";
 import { footOf, type Hit, riseAt, Shield3D } from "./shield.ts";
+import { aboardAt, ladderPlace, MOCK, MOCK_VIEW, TRANSIT_PLACES } from "./mock-b.ts";
 import { lampsIn, TransitLand3 } from "./transit.ts";
+
+/** #976 mockup B: where a citizen is drawn instead of where the frame has it, or null. */
+type Place = (c: Citizen3, i: number) => readonly [number, number, number] | null;
+
+/** Every solid mesh under an object, its world matrix current; not the smoke or the flag. */
+function eachSolid(g: THREE.Object3D, f: (m: THREE.Mesh) => void): void {
+  g.updateMatrixWorld(true);
+  g.traverse((n) => {
+    if (!(n instanceof THREE.Mesh) || !n.visible) return;
+    for (let o: THREE.Object3D | null = n; o; o = o.parent) if (o.userData.smoke) return;
+    f(n);
+  });
+}
+
+/** What an object covers on the cabinet projection, in tiles: [x0, x1, y0, y1] of the screen. */
+function screenBounds(g: THREE.Object3D): [number, number, number, number] {
+  const b: [number, number, number, number] = [Infinity, -Infinity, Infinity, -Infinity];
+  const p = new THREE.Vector3();
+  eachSolid(g, (m) => {
+    const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      const sx = p.x - SHEAR * p.z;
+      const sy = DEPTH * p.z - p.y;
+      b[0] = Math.min(b[0], sx);
+      b[1] = Math.max(b[1], sx);
+      b[2] = Math.min(b[2], sy);
+      b[3] = Math.max(b[3], sy);
+    }
+  });
+  return b;
+}
+
+/** A citizen's height in transit for a camera's px a tile (art.md, section 5). */
+function transitHeight(tile: number): number {
+  const cols: [number, number][] = [
+    [17, 40],
+    [23, 46],
+    [31, 58],
+    [47, 76],
+    [66, 96],
+    [100, 120],
+  ];
+  if (tile <= 17) return 40;
+  for (let i = 1; i < cols.length; i++) {
+    const [a, pa] = cols[i - 1] as [number, number];
+    const [b, pb] = cols[i] as [number, number];
+    if (tile <= b) return pa + ((pb - pa) * (tile - a)) / (b - a);
+  }
+  return 120;
+}
+
+/**
+ * How many rows of ground north of the hull the parked city covers on the game's bearing: the
+ * pile (the load to 14), the thin things over it, and the lantern, with the lantern's columns.
+ */
+function rowsNorth(city: City3, hx: number, hy: number): string {
+  let pile = 0;
+  let thin = 0;
+  let lamp = 0;
+  let lx0 = Infinity;
+  let lx1 = -Infinity;
+  const p = new THREE.Vector3();
+  eachSolid(city.body, (m) => {
+    const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) {
+      p.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld);
+      const x = p.x - hx;
+      const y = p.z - hy;
+      const z = p.y;
+      const rows = -(y - z / DEPTH);
+      if (x > 25 && z > 13) {
+        lamp = Math.max(lamp, rows);
+        if (rows > 0) {
+          const xg = x - (SHEAR * z) / DEPTH;
+          lx0 = Math.min(lx0, xg);
+          lx1 = Math.max(lx1, xg);
+        }
+      } else if (z <= 14.05) pile = Math.max(pile, rows);
+      else thin = Math.max(thin, rows);
+    }
+  });
+  return `rows north: pile ${pile.toFixed(1)}, thin parts ${thin.toFixed(1)}, lantern ${lamp.toFixed(1)} over ground x ${lx0.toFixed(1)} to ${lx1.toFixed(1)}`;
+}
 
 /** Tiles of plain country laid under the field each way, so a wide camera never shows past it. */
 const FAR = 200;
@@ -139,6 +224,11 @@ const CITIZENS = 1;
 export class Landing3D implements Renderer3 {
   readonly canvas: HTMLCanvasElement;
   private readonly composer: EffectComposer;
+  /** The scene's pass, the citizens' covered pass and the grain, for the #976 mockup views. */
+  private readonly mainPass: RenderPass;
+  private readonly throughPass: RenderPass;
+  private readonly grainPass: ShaderPass;
+  private silCopy: City3 | null = null;
   private readonly scene = new THREE.Scene();
   private readonly camera = new CabinetCamera(W, H);
   /** The same camera, seeing only the citizens, for the covered pass. */
@@ -234,10 +324,12 @@ export class Landing3D implements Renderer3 {
     const composer = new EffectComposer(renderer, target);
     composer.setPixelRatio(1);
     composer.setSize(W, H);
-    composer.addPass(new RenderPass(scene, this.camera));
+    this.mainPass = new RenderPass(scene, this.camera);
+    composer.addPass(this.mainPass);
     const through = new RenderPass(scene, this.citizenCamera, coveredMaterial());
     through.clear = false;
     through.clearDepth = true;
+    this.throughPass = through;
     composer.addPass(through);
     composer.addPass(
       new UnrealBloomPass(
@@ -249,7 +341,7 @@ export class Landing3D implements Renderer3 {
     );
     composer.addPass(new OutputPass());
     composer.addPass(
-      new ShaderPass({
+      (this.grainPass = new ShaderPass({
         uniforms: { tDiffuse: { value: null }, amount: { value: LOOK.grain } },
         vertexShader:
           "varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
@@ -257,7 +349,7 @@ export class Landing3D implements Renderer3 {
           float h(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
           void main(){ vec4 c = texture2D(tDiffuse, vUv);
             gl_FragColor = vec4(c.rgb + (h(vUv * vec2(${W}.0, ${H}.0)) - 0.5) * amount, 1.0); }`,
-      }),
+      })),
     );
     this.composer = composer;
   }
@@ -430,11 +522,29 @@ export class Landing3D implements Renderer3 {
       }),
       t.ride,
     );
-    const tall = frame.px / frame.view.tile;
+    let tall = frame.px / frame.view.tile;
     const ground = (x: number, y: number) => land.heightAt(x, y);
     const [CW, CH] = CITIES[t.city.size].hull;
     let v = frame.view;
-    if (this.close) {
+    let place: Place | undefined;
+    if (MOCK === "b" && MOCK_VIEW === "transit") {
+      // #976 mockup B's transit still: every foot, the lantern and the mast in frame at 38 px a
+      // tile, and the crowd placed by hand where the brief has them, at art.md's transit size.
+      const tile = 38;
+      const [x0, x1, y0, y1] = screenBounds(walker.group);
+      v = {
+        tile,
+        ox: W / 2 - ((x0 + x1) / 2) * tile,
+        oy: H / 2 - ((y0 + y1) / 2) * tile,
+      };
+      tall = transitHeight(tile) / tile;
+      const lift = walker.body.position.y;
+      place = (_c, i) => {
+        const p = TRANSIT_PLACES[i] ?? (i === TRANSIT_PLACES.length ? ladderPlace() : null);
+        return p ? [p[0], p[1], p[2] + lift] : null;
+      };
+      console.info(`mock-b transit: ${tile} px a tile, citizen ${transitHeight(tile).toFixed(1)} px, bounds ${[x0, x1, y0, y1].map((n) => n.toFixed(2)).join(" ")}, ${frame.citizens.length} aboard, tris ${walker.group.userData.tris}`);
+    } else if (this.close) {
       v = this.closeView(frame, tall, ground, TRANSIT_CLOSE_PX);
     } else {
       // The sun's shadow round the city, as wide as the landing ahead's, so it is as soft.
@@ -451,7 +561,7 @@ export class Landing3D implements Renderer3 {
     }
     this.camera.setView(v, -TRANSIT_DEPTH, TRANSIT_DEPTH);
     this.citizenCamera.setView(v, -TRANSIT_DEPTH, TRANSIT_DEPTH);
-    this.layFigures(frame, tall, ground);
+    this.layFigures(place ? { ...frame, monsters: [], blows: [], kills: [] } : frame, tall, ground, place);
     for (const d of land.dens()) d.scale.setScalar(tall);
     // The night lifted off in, over all the land alike, lifting as the city walks on.
     this.light(t.night);
@@ -465,13 +575,21 @@ export class Landing3D implements Renderer3 {
   }
 
   /** The figures and blows of a frame, each at its 2D place and a citizen's height on screen. */
-  private layFigures(frame: Frame3, tall: number, ground: (x: number, y: number) => number): void {
+  private layFigures(
+    frame: Frame3,
+    tall: number,
+    ground: (x: number, y: number) => number,
+    place?: Place,
+  ): void {
     this.scene.remove(this.moving);
     for (const n of this.moving.children) if (n.userData.own) dispose(n);
     this.moving = new THREE.Group();
     // A body struck this tick is pushed back along the blow (blows.ts).
     const push = pushesOf(frame.blows, tall, frame.f);
-    for (const c0 of frame.citizens) {
+    for (const [i, c1] of frame.citizens.entries()) {
+      const q = place?.(c1, i);
+      const posed = MOCK_VIEW === "transit" ? { pose: (i % 4 === 1 ? "walk-l-passing" : "stand") as Citizen3["pose"] } : {};
+      const c0 = q ? { ...c1, x: q[0], y: q[1], z: q[2], ...posed } : c1;
       const p = push.get(c0.id);
       const c = p ? { ...c0, x: c0.x + p[0], y: c0.y + p[1] } : c0;
       const m = citizenMesh(c);
@@ -564,10 +682,27 @@ export class Landing3D implements Renderer3 {
     city.ramp.visible = frame.ramp ?? true;
     city.pose(frame.settle?.legs ?? null, frame.settle?.ride ?? 0);
     const tall = frame.px / frame.view.tile;
-    const v = this.close ? this.closeView(frame, tall, (x, y) => groundZ(f, x, y)) : frame.view;
+    let v = this.close ? this.closeView(frame, tall, (x, y) => groundZ(f, x, y)) : frame.view;
+    const { x: hx, y: hy } = frame.stand.landing.city;
+    // #976 mockup B: whoever the sim has on the old deck stands on the nearest floor's edge.
+    const place: Place | undefined =
+      MOCK === "b"
+        ? (c) => {
+            const x = c.x - hx;
+            const y = c.y - hy;
+            if (c.z < 1 || x < -0.5 || x > 26.5 || y < -0.5 || y > 8.5) return null;
+            const [ax, ay, az] = aboardAt(c.id, x, y);
+            return [hx + ax, hy + ay, az + city.body.position.y];
+          }
+        : undefined;
+    let sil: number | null = null;
+    if (MOCK === "b" && MOCK_VIEW === "silhouette") {
+      sil = this.silhouetteTile(frame.stand);
+      v = this.silhouetteView(frame.stand, sil);
+    }
     this.camera.setView(v, this.depth[0], this.depth[1]);
     this.citizenCamera.setView(v, this.depth[0], this.depth[1]);
-    this.layFigures(frame, tall, (x, y) => groundZ(f, x, y));
+    this.layFigures(frame, tall, (x, y) => groundZ(f, x, y), place);
     for (const d of this.places.children) if (d.userData.den) d.scale.setScalar(tall);
     this.night(frame, f, tall);
     this.moving.add(this.horde.group);
@@ -575,7 +710,131 @@ export class Landing3D implements Renderer3 {
     const [CW, CH] = CITIES[stand.size].hull;
     this.setHaze(frame, v, stand.landing.city.x, stand.landing.city.y, CW, CH);
     this.renderer.shadowMap.needsUpdate = true;
+    if (MOCK === "b" && MOCK_VIEW === "quarter") this.renderQuarter(city);
+    else if (sil !== null) this.renderSilhouette(frame.stand, sil);
+    else this.composer.render();
+    if (MOCK === "b")
+      console.info(`mock-b landing: tris ${city.group.userData.tris}, ${rowsNorth(city, hx, hy)}`);
+  }
+
+  /**
+   * #976 mockup B, (b): the parked city from an orthographic camera turned 35° west of the
+   * game's bearing and 25° above the horizon, filling four fifths of the frame's height.
+   */
+  private renderQuarter(city: City3): void {
+    const az = Math.atan(SHEAR / 1) - (35 * Math.PI) / 180;
+    const el = (25 * Math.PI) / 180;
+    const dir = new THREE.Vector3(
+      Math.sin(az) * Math.cos(el),
+      Math.sin(el),
+      Math.cos(az) * Math.cos(el),
+    );
+    const box = new THREE.Box3();
+    city.group.updateMatrixWorld(true);
+    eachSolid(city.group, (m) => box.expandByObject(m));
+    const centre = box.getCenter(new THREE.Vector3());
+    const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 1000);
+    cam.position.copy(centre).addScaledVector(dir, 300);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(centre);
+    cam.updateMatrixWorld(true);
+    let [x0, x1, y0, y1] = [Infinity, -Infinity, Infinity, -Infinity];
+    const p = new THREE.Vector3();
+    eachSolid(city.group, (m) => {
+      const pos = m.geometry.getAttribute("position") as THREE.BufferAttribute;
+      for (let i = 0; i < pos.count; i += 3) {
+        p.fromBufferAttribute(pos, i).applyMatrix4(m.matrixWorld).applyMatrix4(cam.matrixWorldInverse);
+        x0 = Math.min(x0, p.x);
+        x1 = Math.max(x1, p.x);
+        y0 = Math.min(y0, p.y);
+        y1 = Math.max(y1, p.y);
+      }
+    });
+    const h = (y1 - y0) / 0.8;
+    const w = (h * W) / H;
+    const cx = (x0 + x1) / 2;
+    const cy = (y0 + y1) / 2;
+    [cam.left, cam.right, cam.top, cam.bottom] = [cx - w / 2, cx + w / 2, cy + h / 2, cy - h / 2];
+    cam.updateProjectionMatrix();
+    this.moving.visible = false;
+    this.mainPass.camera = cam;
+    this.throughPass.enabled = false;
     this.composer.render();
+    this.mainPass.camera = this.camera;
+    this.throughPass.enabled = true;
+    this.moving.visible = true;
+    console.info(`mock-b quarter: ${(H / h).toFixed(1)} px a tile, width ${(x1 - x0).toFixed(1)} tiles`);
+  }
+
+  /** The big silhouette's px a tile: the city's height on screen filling the frame. */
+  private silhouetteTile(stand: Stand3): number {
+    const city = this.city as City3;
+    const [x0, x1, y0, y1] = screenBounds(city.group);
+    void stand;
+    const byHeight = (H - 70) / (y1 - y0);
+    const byWidth = (W - 120 - (x1 - x0) * 12.5) / (x1 - x0);
+    return Math.min(byHeight, byWidth);
+  }
+
+  /** The view for the silhouette still: the big city at `tile`, against the left margin. */
+  private silhouetteView(stand: Stand3, tile: number): View {
+    void stand;
+    const [x0, , y0, y1] = screenBounds((this.city as City3).group);
+    const top = (H - (y1 - y0) * tile) / 2;
+    return { tile, ox: 50 - x0 * tile, oy: top - y0 * tile };
+  }
+
+  /**
+   * #976 mockup B, (d): the city in flat black on the haze over a ground line, twice: at `tile`
+   * and, beside it, at 12.5 px a tile.
+   */
+  private renderSilhouette(stand: Stand3, tile: number): void {
+    const city = this.city as City3;
+    if (!this.silCopy) {
+      this.silCopy = cityOf(stand);
+      this.scene.add(this.silCopy.group);
+    }
+    const copy = this.silCopy;
+    copy.pose(null, 0);
+    copy.ramp.visible = city.ramp.visible;
+    const [x0, x1, , y1] = screenBounds(city.group);
+    const s = 12.5 / tile;
+    const { x: hx } = stand.landing.city;
+    // Scaled about a point on the near feet's ground line at the big one's left edge, so both
+    // stand on the same line; then moved east so it starts 40 px right of the big one.
+    const ground = y1 / DEPTH;
+    const px = x0 + SHEAR * ground;
+    copy.group.scale.setScalar(s);
+    const shift = ((x1 - x0) * tile + 40) / tile;
+    copy.group.position.set(px * (1 - s) + shift, 0, ground * (1 - s));
+    const line = new THREE.Mesh(
+      new THREE.BoxGeometry(400, 0.02, 0.18),
+      new THREE.MeshBasicMaterial({ color: 0x000000 }),
+    );
+    line.position.set(hx + 13, -0.01, ground + 0.09);
+    this.scene.add(line);
+    const hidden = [this.still, this.places, this.moving, this.horde.group];
+    for (const o of hidden) o.visible = false;
+    const smoke: THREE.Object3D[] = [];
+    for (const g of [city.group, copy.group])
+      g.traverse((n) => {
+        if (n.userData.smoke) smoke.push(n);
+      });
+    for (const o of smoke) o.visible = false;
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000 });
+    this.mainPass.overrideMaterial = black;
+    this.throughPass.enabled = false;
+    const grain = this.grainPass.uniforms.amount as { value: number };
+    const g0 = grain.value;
+    grain.value = 0;
+    this.composer.render();
+    grain.value = g0;
+    this.mainPass.overrideMaterial = null;
+    this.throughPass.enabled = true;
+    for (const o of [...hidden, ...smoke]) o.visible = true;
+    this.scene.remove(line);
+    line.geometry.dispose();
+    console.info(`mock-b silhouette: big ${tile.toFixed(1)} px a tile, small 12.5`);
   }
 
   /**

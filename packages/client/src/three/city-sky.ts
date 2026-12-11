@@ -33,9 +33,21 @@ export interface Puff {
 }
 
 /** Every puff at a tick, furthest first, for a city whose hull's north-west corner is (ox, oy). */
-export function puffsAt(size: CitySize, ox: number, oy: number, tick: number): Puff[] {
+export interface Stack {
+  readonly x: number;
+  readonly y: number;
+  readonly top: number;
+}
+
+export function puffsAt(
+  size: CitySize,
+  ox: number,
+  oy: number,
+  tick: number,
+  stacks: readonly Stack[] = stacksOf(size),
+): Puff[] {
   const out: Puff[] = [];
-  for (const [si, st] of stacksOf(size).entries())
+  for (const [si, st] of stacks.entries())
     for (let j = 0; j < PUFFS; j++) {
       const seed = hash2(si, j, 950);
       const a = (((tick / LIFE + j / PUFFS + si * 0.37) % 1) + 1) % 1;
@@ -113,12 +125,24 @@ export class CitySky {
   private readonly size: CitySize;
   private readonly ox: number;
   private readonly oy: number;
+  private readonly stacks: readonly Stack[];
+  /** The flagpole's top, in hull tiles. */
+  private readonly pole: readonly [number, number, number];
 
-  constructor(size: CitySize, ox: number, oy: number) {
+  constructor(
+    size: CitySize,
+    ox: number,
+    oy: number,
+    stacks: readonly Stack[] = stacksOf(size),
+    pole?: readonly [number, number, number],
+  ) {
     this.size = size;
     this.ox = ox;
     this.oy = oy;
-    const n = stacksOf(size).length * PUFFS;
+    this.stacks = stacks;
+    const tw = towerOf(size);
+    this.pole = pole ?? [tw.x, tw.y, TALL_TOP];
+    const n = stacks.length * PUFFS;
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 12), 3));
     const corner = new Float32Array(n * 8);
@@ -182,7 +206,7 @@ export class CitySky {
       THREE.BufferAttribute,
       THREE.BufferAttribute,
     ];
-    for (const [i, p] of puffsAt(this.size, this.ox, this.oy, tick).entries())
+    for (const [i, p] of puffsAt(this.size, this.ox, this.oy, tick, this.stacks).entries())
       for (let c = 0; c < 4; c++) {
         const v = i * 4 + c;
         pos.setXYZ(v, p.x, p.y, p.z);
@@ -194,16 +218,16 @@ export class CitySky {
     for (const a of [pos, size, age, alpha, seed]) a.needsUpdate = true;
 
     // The flag: a pennant off the pole's top, streaming east and rippling with the tick.
-    const tw = towerOf(this.size);
+    const [px, py, pz] = this.pole;
     const fp = this.flag.geometry.getAttribute("position") as THREE.BufferAttribute;
     const cols = fp.count / 2;
     for (let i = 0; i < cols; i++) {
       const u = i / (cols - 1);
       const wave = Math.sin(u * 4.2 - tick * 0.35) * 0.1 * u;
       const half = 0.2 * (1 - u * 0.65);
-      const mid = TALL_TOP - 0.24 - wave * 0.3;
-      const p0 = at3(this.ox + tw.x + u * 0.85, this.oy + tw.y + wave, mid - half);
-      const p1 = at3(this.ox + tw.x + u * 0.85, this.oy + tw.y + wave, mid + half);
+      const mid = pz - 0.24 - wave * 0.3;
+      const p0 = at3(this.ox + px + u * 0.85, this.oy + py + wave, mid - half);
+      const p1 = at3(this.ox + px + u * 0.85, this.oy + py + wave, mid + half);
       fp.setXYZ(i * 2, p0.x, p0.y, p0.z);
       fp.setXYZ(i * 2 + 1, p1.x, p1.y, p1.z);
     }

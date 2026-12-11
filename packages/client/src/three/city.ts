@@ -19,6 +19,7 @@ import { CitySky } from "./city-sky.ts";
 import { buildTop } from "./city-top.ts";
 import type { Stand3 } from "./frame.ts";
 import { glowing } from "./look.ts";
+import { bearerOf, MOCK } from "./mock-b.ts";
 
 export interface City3 {
   readonly group: THREE.Group;
@@ -71,6 +72,8 @@ const DIR_A = new THREE.Vector3();
 const DIR_B = new THREE.Vector3();
 
 export function cityOf(stand: Stand3): City3 {
+  // Mockup B for #976 (throwaway lookdev): `?3d&mock=b`.
+  if (MOCK === "b") return bearerOf(stand);
   const { x: ox, y: oy } = stand.landing.city;
   const k = new Kit(ox, oy);
   const rampKit = new Kit(ox, oy);

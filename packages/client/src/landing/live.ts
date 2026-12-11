@@ -4474,7 +4474,11 @@ export class LiveLanding {
     // The 2D land's trees in front of the rig are the 2D frame's; a page that drew transit in 2D
     // before the land was laid in 3D would otherwise stamp its last ones over the 3D land.
     this.nearLand = [];
-    if (this.transit) this.drawRig(world, f, v);
+    // #976 mockup B's transit still leaves the raid out (throwaway lookdev).
+    const still =
+      typeof location !== "undefined" &&
+      new URLSearchParams(location.search).get("mockview") === "transit";
+    if (this.transit && !still) this.drawRig(world, f, v);
     const k = this.moveAt(world.tick + f);
     if (k !== null && k < 1) {
       if (this.lettering && corners) this.drawCorners(corners);
