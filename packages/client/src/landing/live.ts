@@ -50,6 +50,7 @@ import {
   liftAt,
   liftEta,
   type Message,
+  MILLI,
   nextLanding,
   nextStart,
   onLine,
@@ -62,6 +63,7 @@ import {
   raidCrossings,
   rampDown,
   SIGHTING,
+  shieldPoints,
   siegeAt,
   slotsOf,
   stepTicks,
@@ -4585,8 +4587,10 @@ export class LiveLanding {
       march: front.march,
       siege: siege - cycle.start,
       broke: broke - cycle.start,
-      // The stand-in pool (cycle.ts) runs down a point a tick from the siege to the break.
-      strength: Math.max(0, Math.min(1, (broke - Math.max(world.tick, siege)) / (broke - siege))),
+      // The part of its pool the shield has left (siege.ts).
+      strength: world.shield
+        ? Math.max(0, Math.min(1, world.shield.pool / (shieldPoints(world.shield.level) * MILLI)))
+        : 0,
     };
   }
 

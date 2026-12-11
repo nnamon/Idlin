@@ -136,6 +136,14 @@ describe("the system call table", () => {
       "90 bar_distance sensor 0",
       "91 bar_x sensor 0",
       "92 bar_y sensor 0",
+      "93 front_eta sensor 0",
+      "94 shield sensor 0",
+      "95 siege_distance sensor 0",
+      "96 siege_x sensor 0",
+      "97 siege_y sensor 0",
+      "98 side_x sensor 0",
+      "99 side_y sensor 0",
+      "100 hold_wall action 0",
     ]);
   });
 

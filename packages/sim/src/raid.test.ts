@@ -91,7 +91,7 @@ describe("saving through a raid", () => {
   // Pinned so that a change to how a raid runs shows up here. Re-pin only for
   // a change to the raid, the deck or the fights that is meant. The hashes at
   // 1800 and later hold the landing laid at legs-plant, and move with it, as
-  // they did for the land's edge (#891).
+  // they did for the land's edge (#891) and the shield raised there (#608).
   const PINNED = {
     uncrewed: [
       "8cdd27c184644eb0",
@@ -102,10 +102,10 @@ describe("saving through a raid", () => {
       "122d1c8ddf389014",
       "036904e1b07a47c8",
       "7c099b800e01ea1d",
-      "854dfde22c08aae7",
-      "019b1d8d087c2140",
+      "04a8f5bcd515ec35",
+      "99d5519baaa16022",
     ],
-    crewed: ["451fd2e3b9c485d2", "5894447f84887486", "5bdcbb44db9076f1"],
+    crewed: ["451fd2e3b9c485d2", "5894447f84887486", "19ff1f96014ee7c7"],
   };
   function raided(crewed: boolean): World {
     const world = passive(15, crewed ? 4 : 0);

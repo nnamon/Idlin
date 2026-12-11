@@ -3,7 +3,7 @@
 // the legs plant, and lines the rail on a landing.
 
 import { describe, expect, it } from "vitest";
-import { type Cycle, LEGS_PLANT, liftAt, MARCH, RAID, RAMP_DOWN } from "./cycle.ts";
+import { breakAfter, type Cycle, LEGS_PLANT, liftAt, MARCH, RAID, RAMP_DOWN } from "./cycle.ts";
 import { BERTHS, cityOf, deckMap, PER_TILE, postsOf } from "./deck.ts";
 import type { CitySize } from "./landing.ts";
 import { type Point, placeConstants } from "./map.ts";
@@ -310,6 +310,17 @@ describe("aboard on a landing", () => {
     // fall together after the sighting with nobody left to help them up.
     for (const seed of [4, 6]) {
       const world = cityAt(1, 15, seed);
+      // On `!board`, so they stay aboard through the siege, which breaks 520 ticks in.
+      breakAfter(world.cycle as Cycle);
+      step(
+        world,
+        citizens(world).map((c) => ({
+          type: "param" as const,
+          account: c.account,
+          name: "ramp",
+          value: "board",
+        })),
+      );
       const { width, height } = cityOf(1);
       const rail = (a: Actor): boolean =>
         a.x === 0 || a.y === 0 || a.x === width - 1 || a.y === height - 1;
@@ -330,6 +341,7 @@ describe("aboard on a landing", () => {
 
   it("lets go of every spot at lift-off and stands its post again", () => {
     const world = cityAt(1, 15);
+    breakAfter(world.cycle as Cycle);
     const lift = liftAt(world.cycle as Cycle);
     runTo(world, lift + 1);
     for (const a of citizens(world)) expect(a.spot).toBe(-1);

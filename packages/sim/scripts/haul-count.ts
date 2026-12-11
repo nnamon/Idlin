@@ -25,7 +25,8 @@ step(
     role: "viewer" as const,
   })),
 );
-const lift = liftAt(world.cycle as Cycle);
+// The lift is known once the shield breaks, so it is read again each tick.
+let lift = liftAt(world.cycle as Cycle);
 
 interface Row {
   fell: number;
@@ -63,7 +64,8 @@ const row = (id: number): Row => {
 // Each drop on the ground by id, with the owner it fell for.
 const ownerOf = new Map<number, number>();
 let onGround = new Set<number>();
-while (world.tick <= lift) {
+// The lift is read again each tick: it is known only once the shield breaks.
+for (; world.tick <= lift; lift = liftAt(world.cycle as Cycle)) {
   const before = world.tick;
   if (before === lift)
     for (const d of world.drops) if (ownerOf.has(d.id)) row(ownerOf.get(d.id) as number).left++;

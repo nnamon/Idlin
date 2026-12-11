@@ -51,7 +51,6 @@ import {
   readCycle,
   SIGHTING,
   siegeAt,
-  standInPool,
 } from "./cycle.ts";
 import {
   BERTHS,
@@ -220,6 +219,17 @@ import {
 import { cannotBoard, type RampPhase, rampBlocker, rampFoot, rampPhase } from "./ramp.ts";
 import { type Retreating, readRetreat, retreatFrom, retreatInts, runRetreat } from "./retreat.ts";
 import { createRng, type Rng } from "./rng.ts";
+import {
+  acrossBubble,
+  cameIn,
+  paySiege,
+  readShield,
+  runShield,
+  type Shield,
+  shieldInts,
+  siegePays,
+  swarmThink,
+} from "./siege.ts";
 import {
   gainXp,
   killXp,
@@ -538,6 +548,11 @@ export interface Actor extends Orders {
   winch?: Winch;
   /** A siege monster that can cross the black and rush the ramp when the shield breaks. */
   siege?: true;
+  /**
+   * The place on the shield's foot where a citizen last came into the bubble
+   * this landing (siege.ts, `sideOf`). Absent until it does.
+   */
+  side?: number;
   landingRecord?: LandingRecord;
   /** Last tick before a citizen just got up can be hurt again. */
   safeUntil?: number;
@@ -706,6 +721,8 @@ export interface World {
   lost: Lost[];
   /** The monsters falling back from the landing the city lifted off (retreat.ts), in id order; absent while there are none. */
   retreat?: Retreating[];
+  /** The shield and its siege (siege.ts), from legs-plant to lift-off; absent otherwise. */
+  shield?: Shield;
 }
 
 export type Input =
@@ -722,7 +739,7 @@ export type Input =
       readonly weapon?: Family;
     } & Point)
   /**
-   * Empties the stand-in shield pool during the siege. Only tests send this.
+   * Empties the shield's pool during the siege. Only tests send this.
    */
   | { readonly type: "break" }
   | ChatInput;
@@ -1024,6 +1041,8 @@ export type WorldEvent =
     }
   | { readonly type: "call"; readonly tick: number; readonly actor: number }
   | { readonly type: "horn"; readonly tick: number }
+  /** A shield post's condition ran out, and its lamp went dark. */
+  | { readonly type: "dark"; readonly tick: number; readonly post: number }
   | { readonly type: "boarded"; readonly tick: number; readonly actor: number }
   | {
       readonly type: "decide";
@@ -1478,6 +1497,8 @@ export function killShares(
   const parts = splitByDamage(total, sharers);
   sharers.forEach(([id], i) => {
     const citizen = byId.get(id) as Actor;
+    // A citizen the siege has paid its share's weight takes nothing more from it.
+    if (monster.siege && !siegePays(world, citizen)) return;
     const part = parts[i] as number;
     const under = pack !== undefined && pack.kind !== ELITE && pack.level + 10 <= armsOf(citizen);
     const hundredths = under ? Math.floor(part / 4) : part;
@@ -1592,8 +1613,13 @@ export function strike(
   lines: readonly Modifier[] = gearOf(attacker).lines,
   arcFrom = 0,
 ): Hit {
-  // A citizen's blow on a laid monster from outside its pocket does nothing at all.
-  if ((target.safeUntil ?? 0) > world.tick || !blowCounts(world, attacker, target)) {
+  // A citizen's blow on a laid monster from outside its pocket does nothing at
+  // all, and nor does any blow across the edge of the shield's bubble.
+  if (
+    (target.safeUntil ?? 0) > world.tick ||
+    !blowCounts(world, attacker, target) ||
+    acrossBubble(world, attacker, target)
+  ) {
     events.push({ type: "miss", tick: world.tick, actor: attacker.id, x: target.x, y: target.y });
     return NO_HIT;
   }
@@ -1947,6 +1973,9 @@ function landAttacks(world: World, events: WorldEvent[]): void {
     if (actor.kind === ADVENTURER) continue;
     dropLoot(world, actor, byId, events);
     killShares(world, actor, byId, events);
+    // The siege pays a citizen up to its share's weight a landing (`siegePays`): the kill counts to its killer.
+    const killer = actor.siege ? byId.get(struck.get(actor.id) ?? 0) : undefined;
+    if (killer?.kind === ADVENTURER) paySiege(world, killer, actor);
     if (isBoarder(actor)) raidKill(world, actor, struck.get(actor.id) ?? 0);
     if (world.plate) world.plate.kills++;
   }
@@ -2383,8 +2412,8 @@ export function join(
 
 /**
  * Moves the city's cycle on to the tick the world has just come to: sets the
- * landing down at legs-plant, lowers the ramp, has the stand-in break the
- * shield, lifts off, and begins the next cycle.
+ * landing down at legs-plant, lowers the ramp, lifts off once the siege has
+ * broken the shield, and begins the next cycle.
  */
 function runCycle(world: World, events: WorldEvent[], emptyPool: boolean): void {
   const { cycle, tick } = world;
@@ -2449,8 +2478,10 @@ function runCycle(world: World, events: WorldEvent[], emptyPool: boolean): void 
       if (away) actor.work = null;
     }
   }
+  runShield(world, events, emptyPool);
   const siege = siegeAt(cycle);
-  if (cycle.broke === 0 && tick >= siege && standInPool(cycle, tick, emptyPool) === 0) {
+  // The shield breaks on the tick its pool is empty, and on no other.
+  if (cycle.broke === 0 && tick >= siege && world.shield?.pool === 0) {
     cycle.broke = tick;
     events.push({ type: "horn", tick });
   }
@@ -2463,7 +2494,10 @@ function runCycle(world: World, events: WorldEvent[], emptyPool: boolean): void 
   if (cycle.broke > 0 && tick === liftAt(cycle)) liftOff(world, events);
   board(world);
   if (cycle.broke > 0 && tick >= liftAt(cycle) && tick === nextStart(cycle)) {
+    // A test's break on a set tick (`breakAfter`) comes as far into each siege.
+    const after = cycle.breakBy === undefined ? undefined : cycle.breakBy - siege;
     cycle.start = tick;
+    if (after !== undefined) cycle.breakBy = siegeAt(cycle) + after;
     cycle.count = Math.min(0x7fffffff, cycle.count + 1);
     cycle.broke = 0;
     delete cycle.noWinch;
@@ -2594,6 +2628,8 @@ function liftOff(world: World, events: WorldEvent[]): void {
     actor.knockX = 0;
     actor.knockY = 0;
     delete actor.aid;
+    // A side belongs to one landing (siege.ts, `sideOf`).
+    delete actor.side;
     Object.assign(actor, { flag: FLAG_NONE, flagX: 0, flagY: 0, flagOn: 0, flagAt: 0, heed: 0 });
     // The last tick's step may have reached the ramp before the bag update.
     bankHaul(world, actor, events);
@@ -2604,6 +2640,7 @@ function liftOff(world: World, events: WorldEvent[]): void {
     else if (!aboardNow) outside.push(actor);
   }
   world.plate = null;
+  delete world.shield;
   // The ramp stays under the citizens on it, or stepping off it, until they
   // are off it.
   const steppingOff = walking.some(
@@ -3264,6 +3301,7 @@ function updateActor(world: World, actor: Actor, events: WorldEvent[]): void {
   let asked = actor.path[0];
   if (!asked) {
     if (actor.siege && world.cycle?.broke) siegeRetreat(world, actor, events);
+    else if (actor.siege && actor.pack > 0) swarmThink(world, actor, events);
     else if (actor.pack > 0) packThink(world, actor, events);
     else if (isBoarder(actor)) boarderThink(world, actor, events);
     else think(world, actor, events);
@@ -3472,6 +3510,7 @@ function walkOn(world: World, actor: Actor, next: Point): void {
     }
   }
   stepped(world, actor, actor, next);
+  cameIn(world, actor, actor, next);
   stepOff(world, actor);
   if (actor.path.length === 0) delete actor.rampWaitSince;
   stepOnto(world, actor, next.x, next.y);
@@ -3653,6 +3692,7 @@ export function hashStateAs(world: World, prints: Prints): string {
       ...(a.worked.length ? [-3, a.worked.length, ...a.worked.flat()] : []),
       ...rescueInts(a),
       ...(a.siege ? [-9] : []),
+      ...(a.side === undefined ? [] : [-11, a.side]),
       ...(a.landingRecord ? [-10, ...landingRecordInts(a.landingRecord)] : []),
     ]),
     world.marks.length,
@@ -3670,6 +3710,7 @@ export function hashStateAs(world: World, prints: Prints): string {
     // An empty hold leaves the hash of an older save intact.
     ...(world.holdSalvage === 0 ? [] : [-1, world.holdSalvage]),
     ...(world.raid ? raidInts(world.raid) : []),
+    ...(world.shield ? [-2, ...shieldInts(world.shield)] : []),
   ]);
 }
 
@@ -3696,6 +3737,9 @@ export function hashStateAs(world: World, prints: Prints): string {
  * 28 has the larger hull (26 by 8, 30 by 8), its lee and the larger landings
  * (landing.ts). A city saved by 22 to 27 is refused; a world of one map from
  * those versions is read as before.
+ * 29 has the shield and its siege (`shield`, siege.ts), each siege swarm on
+ * the plate, and where each citizen last came into the bubble (`side`). A
+ * city saved by 28 is refused, since its landing has no shield to resume.
  * Snapshots before 13 are of the camp world, and are refused.
  *
  * Some fields are saved and hashed only while they are set, so a save
@@ -3705,7 +3749,7 @@ export function hashStateAs(world: World, prints: Prints): string {
  * that has either, by its stored hash for `retreat` and its map's hash for
  * `boarding`.
  */
-export const SNAPSHOT_VERSION = 28;
+export const SNAPSHOT_VERSION = 29;
 
 export class SnapshotError extends Error {
   override name = "SnapshotError";
@@ -4198,7 +4242,9 @@ function savedFrom(data: unknown): Saved {
     state.cycle !== null
   )
     throw new SnapshotError(
-      `snapshot version ${version} is of a city on the smaller hull; a new city starts in its place`,
+      version === 28
+        ? "snapshot version 28 is of a city before the shield was built; a new city starts in its place"
+        : `snapshot version ${version} is of a city on the smaller hull; a new city starts in its place`,
     );
   if (version === 22 || version === 23) {
     const previous = addPlaces(version === 22 ? addLandingWork(state) : state);
@@ -4215,7 +4261,8 @@ function savedFrom(data: unknown): Saved {
   // Fields added after v24 are optional and leave older hashes intact.
   if (version === 24 || version === 25 || version === 26)
     return { version, map, programs, byProgram, kinds, hash, state: addPlaces(state) };
-  if (version === 27) return { version, map, programs, byProgram, kinds, hash, state };
+  if (version === 27 || version === 28)
+    return { version, map, programs, byProgram, kinds, hash, state };
   if (version !== SNAPSHOT_VERSION) {
     const old =
       typeof version === "number" && Number.isInteger(version) && version >= 1 && version < 13;
@@ -4440,6 +4487,7 @@ export function readState(
     loot: rawLoot,
     lost: rawLost,
     retreat: rawRetreat,
+    shield: rawShield,
   } = raw as Record<string, unknown>;
   if (typeof tick !== "number" || !Number.isSafeInteger(tick) || tick < 0) return null;
   let cycle: Cycle | null = null;
@@ -4489,6 +4537,15 @@ export function readState(
     loot: { a: 0, b: 0, c: 0, d: 0 },
     lost: [],
   };
+  // The shield stands from legs-plant to lift-off, and only then.
+  if (onLanding !== (rawShield !== undefined)) return null;
+  if (cycle && onLanding) {
+    const shield = readShield(rawShield, cycle, tick, nextActorId);
+    if (!shield) return null;
+    // The pool is empty from the break on, and only then.
+    if (cycle.broke > 0 !== (shield.pool === 0)) return null;
+    world.shield = shield;
+  }
   let lastId = 0;
   for (const item of actors as unknown[]) {
     if (typeof item !== "object" || item === null) return null;
@@ -4505,6 +4562,7 @@ export function readState(
       blocked,
       rampWaitSince,
       siege,
+      side,
       landingRecord: rawRecord,
       program,
       memory,
@@ -4759,6 +4817,10 @@ export function readState(
       if (siege !== true || adventurer || !cycle || !onLanding || tick < siegeAt(cycle))
         return null;
       actor.siege = true;
+    }
+    if (side !== undefined) {
+      if (!adventurer || !onLanding || !isInt32(side) || side < 0 || side > 0xffff) return null;
+      actor.side = side;
     }
     if (rawRecord !== undefined) {
       if (!adventurer || !cycle || (!onLanding && cycle.lastLift === undefined)) return null;

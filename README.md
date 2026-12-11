@@ -34,8 +34,11 @@ scripted crowd and run the shipped script, Deckhand (`content/bots/`).
 
 What isn't there yet:
 
-- The shield. The siege ends at a stand-in break 520 ticks after it starts,
-  not at a shield the citizens hold (#608).
+- Building the shield up. The shield and the siege are in the sim (#608):
+  swarms step out of the horde onto stations round the bubble and slam it,
+  citizens hold the wall on `!wall`, and the shield breaks when its pool runs
+  out. Nothing builds the shield past level 0 yet, and the viewer does not
+  draw the posts' lamps or the pool's loss in the corner yet.
 - Gear lines beyond the hit. A weapon's damage, crit and penetration lines
   and a coat's armour and resists count in a fight; life, haste, knockback,
   pierce, leech, flask and bag lines do nothing yet.

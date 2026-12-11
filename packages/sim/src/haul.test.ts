@@ -7,7 +7,7 @@
 
 import { describe, expect, it } from "vitest";
 import { atlasOf, terrainOf, tileAt } from "./atlas.ts";
-import { type Cycle, liftAt, RAMP_DOWN } from "./cycle.ts";
+import { breakAfter, type Cycle, liftAt, RAMP_DOWN } from "./cycle.ts";
 import { type Drop, type DropKind, MOST_DROPS } from "./drops.ts";
 import { putAt, setPath } from "./grid.ts";
 import {
@@ -616,6 +616,7 @@ describe("lift-off (section 8)", () => {
   function lastTicks(): { world: World; owner: Actor; carrier: Actor } {
     const programs = { ...shippedPrograms(), ...compileBots({ still: "otherwise -> wait(100)" }) };
     const world = createCity(1, programs, {});
+    breakAfter(world.cycle as Cycle);
     step(world, [{ type: "join", account: "1", name: "owner_1", role: "viewer" }]);
     const lift = liftAt(world.cycle as Cycle);
     while (world.tick < lift - 20) step(world);
@@ -957,6 +958,7 @@ describe("the bag through a snapshot", () => {
     // carrying and banking. Saved once a bag holds something and banking has
     // begun, restored, and both run to lift-off.
     const world = createCity(8, shippedPrograms(), {});
+    breakAfter(world.cycle as Cycle);
     step(
       world,
       Array.from({ length: 5 }, (_, i) => ({

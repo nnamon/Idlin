@@ -17,7 +17,10 @@
 // rolls the strongest citizen got; and the monsters killed and what their
 // kills dropped, by kind. It is what plate.ts estimates, measured. Beside it,
 // for the transit raid before the landing, the salvage the raiders took from
-// the hold and the citizens' downs from the raid to legs-plant.
+// the hold and the citizens' downs from the raid to legs-plant. And for the
+// siege (piece 31): its length, the swarms sent, the siege monsters each
+// tier killed, the tick into the siege each post went dark, and the
+// strongest tier's kills and drops from siege monsters of level 65 or more.
 //
 //   docker compose run --rm dev node packages/sim/scripts/landing-metrics.ts [seeds] [--only <keys>] [--out <path>]
 //
@@ -32,7 +35,7 @@
 
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
-import { LEGS_PLANT, liftAt, MARCH, RAID, SIGHTING } from "../src/cycle.ts";
+import { LEGS_PLANT, liftAt, MARCH, RAID, SIGHTING, siegeAt } from "../src/cycle.ts";
 import { landingFor } from "../src/deck.ts";
 import { DROP_KINDS, type DropKind, ROLL_REACH } from "../src/drops.ts";
 import { RANKS, type Rank } from "../src/hit.ts";
@@ -159,6 +162,20 @@ interface RunResult {
   drops: Record<DropKind, number>;
   /** The transit raid: salvage taken from the hold, and citizens' downs from the raid to legs-plant. */
   raid: { stolen: number; downs: number };
+  /**
+   * The siege: its length from the front at the bubble to the break, the
+   * swarms sent, the siege monsters killed by each tier's citizens, the tick
+   * into the siege each post went dark (0 for one still lit at the break),
+   * and the strongest tier's siege kills and drops from monsters of level 65
+   * or more.
+   */
+  siege: {
+    length: number;
+    sent: number;
+    killedByTier: Record<number, number>;
+    dark: number[];
+    strongest65: { kills: number; drops: number };
+  };
 }
 
 function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): RunResult {
@@ -204,7 +221,8 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
           elite: pack !== undefined && PACK_KINDS[pack.kind] === "elite",
         });
       }
-      if (a.pack === 0 || known.has(a.id)) continue;
+      // The siege's swarms are counted under `siege`, not as laid packs.
+      if (a.pack === 0 || a.siege || known.has(a.id)) continue;
       const pack = plate.packs.find((p) => p.id === a.pack);
       if (!pack) continue;
       const kind = PACK_KINDS[pack.kind] as PackKind;
@@ -303,12 +321,15 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
   const plateByMinute: number[] = [];
   let leastFromFour = Number.POSITIVE_INFINITY;
   let leastAt = 0;
-  const lift = liftAt(cycle);
   const onPlate = (): number => world.actors.filter((a) => a.kind !== ADVENTURER).length;
   plateByMinute.push(onPlate());
   const everyTick: number[] = [];
   const drops = Object.fromEntries(DROP_KINDS.map((k) => [k, 0])) as Record<DropKind, number>;
-  while (world.tick < lift - 1) {
+  const siegeKills: Record<number, number> = Object.fromEntries(tiers.map(([arms]) => [arms, 0]));
+  const strongest65 = { kills: 0, drops: 0 };
+  let dark: number[] = [];
+  // The lift is not known until the shield breaks.
+  while (cycle.broke === 0 || world.tick < liftAt(cycle) - 1) {
     everyTick.push(onPlate());
     if (
       (world.tick - cycle.start - LEGS_PLANT) % 600 === 0 &&
@@ -340,8 +361,19 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
         else t.nothingLate++;
       }
     }
+    if (world.shield) dark = world.shield.dark.map((d) => (d > 0 ? d - siegeAt(cycle) : 0));
     for (const e of events) {
       if (e.type === "drop") drops[e.kind]++;
+      if (e.type === "drop") {
+        const from = bodies.get(e.monster)?.body;
+        if (from?.siege && from.level >= 65 && tierOf.get(e.actor) === strongestArms)
+          strongest65.drops++;
+      }
+      if (e.type === "down" && bodies.get(e.actor)?.body.siege) {
+        const killer = tierOf.get(e.by);
+        if (killer !== undefined) siegeKills[killer] = (siegeKills[killer] ?? 0) + 1;
+        if (killer === strongestArms && e.level >= 65) strongest65.kills++;
+      }
       if (e.type === "den") {
         if (e.out) denTurns.out++;
         else heldBy[e.den] = e.why === "cap" ? "cap" : "post";
@@ -456,6 +488,13 @@ function run(city: CitySize, size: SizeClass, awake: 15 | 150, seed: number): Ru
     kills: plate.kills,
     drops,
     raid,
+    siege: {
+      length: cycle.broke - siegeAt(cycle),
+      sent: world.shield?.sent ?? 0,
+      killedByTier: siegeKills,
+      dark,
+      strongest65,
+    },
   };
 }
 
@@ -467,7 +506,7 @@ for (const [city, size] of SIZES)
       runs.push(result);
       const dropped = DROP_KINDS.map((k) => `${result.drops[k]} ${k}`).join(", ");
       console.error(
-        `${result.tiles} at ${awake}, seed ${seed}: raid took ${result.raid.stolen} salvage, ${result.raid.downs} downs; ${result.stoodAtPlant} of ${result.room} stood; ${result.kills} killed, dropping ${dropped}`,
+        `${result.tiles} at ${awake}, seed ${seed}: raid took ${result.raid.stolen} salvage, ${result.raid.downs} downs; ${result.stoodAtPlant} of ${result.room} stood; ${result.kills} killed, dropping ${dropped}; the siege lasted ${result.siege.length} ticks, ${result.siege.sent} swarms sent`,
       );
     }
 
@@ -541,6 +580,23 @@ const summary = SIZES.flatMap(([city, size]) =>
       raid: {
         stolen: round(mean(these.map((r) => r.raid.stolen)), 1),
         downs: round(mean(these.map((r) => r.raid.downs)), 1),
+      },
+      siege: {
+        length: round(mean(these.map((r) => r.siege.length)), 1),
+        sent: round(mean(these.map((r) => r.siege.sent)), 1),
+        killedByTier: Object.fromEntries(
+          first.tiers.map((t) => [
+            t.arms,
+            round(mean(these.map((r) => r.siege.killedByTier[t.arms] ?? 0)), 1),
+          ]),
+        ),
+        // Posts dark at the break, of those the shield had.
+        dark: round(mean(these.map((r) => r.siege.dark.filter((d) => d > 0).length)), 1),
+        posts: first.siege.dark.length,
+        strongest65: {
+          kills: round(mean(these.map((r) => r.siege.strongest65.kills)), 1),
+          drops: round(mean(these.map((r) => r.siege.strongest65.drops)), 2),
+        },
       },
     };
   }),

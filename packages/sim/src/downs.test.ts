@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { linked, walkable } from "./atlas.ts";
-import { breakAt, type Cycle, liftAt, RAMP_DOWN } from "./cycle.ts";
+import { breakAfter, breakAt, type Cycle, liftAt, RAMP_DOWN } from "./cycle.ts";
 import { AID_GRACE, AID_TICKS, LIFT_LINE, SELF_UP, WINCH_REST, WINCH_WAIT } from "./downs.ts";
 import { BLACK_GRACE, blackAt, blackClock } from "./front.ts";
 import { putAt } from "./grid.ts";
@@ -39,6 +39,8 @@ function to(world: World, tick: number): void {
 
 function city() {
   const world = createCity(1, programs, {});
+  // The break on a tick known ahead, 520 ticks into each siege.
+  breakAfter(world.cycle as Cycle);
   to(world, RAMP_DOWN);
   return { world, cycle: world.cycle as Cycle };
 }
@@ -309,17 +311,18 @@ describe("downs and the winch", () => {
 
   it("strips every outside citizen at lift, including a body and one already on a line", () => {
     const { world, cycle } = city();
-    const standing = spawn(world, "standing");
     const fallen = spawn(world, "fallen");
     const line = spawn(world, "on_line");
     const lift = liftAt(cycle);
     const spare = blade(2, "magic");
-    for (const actor of [standing, fallen, line]) {
+    const kit = (actor: Actor) => {
       actor.equipped.weapon = blade(1, "rare");
       actor.haul = haul(actor);
       actor.banked.stash[0] = { item: spare, at: 0, locked: false };
       actor.banked.next = 1;
-    }
+    };
+    kit(fallen);
+    kit(line);
     to(world, breakAt(cycle) - 2);
     down(world, line);
     // Move the haul's starting tile far enough for the line to be in progress at lift.
@@ -337,7 +340,11 @@ describe("downs and the winch", () => {
       atlas.left + (corner % atlas.width),
       atlas.top + Math.floor(corner / atlas.width),
     );
-    to(world, lift - 4);
+    // The siege's swarms come for whoever is outside once the shield breaks,
+    // so the one still standing at lift comes out late.
+    to(world, lift - 5);
+    const standing = spawn(world, "standing");
+    kit(standing);
     down(world, fallen);
     to(world, lift - 1);
     expect(line.winch).toBeDefined();

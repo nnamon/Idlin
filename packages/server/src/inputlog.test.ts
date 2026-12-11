@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Crowd, parseCrowd } from "@idlin/chat";
-import { ADVENTURER, deckGround, hashWorld } from "@idlin/sim";
+import { ADVENTURER, type Cycle, deckGround, hashWorld, liftAt } from "@idlin/sim";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { loadContent, loadCrowd } from "./content.ts";
 import { InputLog, logName, replayLog } from "./inputlog.ts";
@@ -151,8 +151,15 @@ describe("the input log", () => {
   }, 120_000);
 
   it("replays from a landing snapshot across lift-off to the live transit hash", async () => {
+    // Lift-off comes 300 ticks after the shield breaks, which a first run finds.
+    const probe = await start(tempDir(), { crowd: loadCrowd("crowd-15"), snapshotTicks: 100_000 });
+    const cycle = (): Cycle => probe.world.cycle as Cycle;
+    while (cycle().broke === 0) probe.advance(1);
+    const lift = liftAt(cycle());
+    await probe.stop({ save: false });
+    servers.splice(servers.indexOf(probe), 1);
     const dir = tempDir();
-    const saved = 7_260;
+    const saved = lift - 10;
     const replayTicks = 20;
     const live = await start(dir, { crowd: loadCrowd("crowd-15"), snapshotTicks: saved });
     live.advance(saved);
