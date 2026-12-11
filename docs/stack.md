@@ -132,8 +132,10 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   projection as a camera, and the landing puts that down as its ground and
   letters over it as usual. Its city (`three/city*.ts`) is built from the plan
   and heights in `landing/city.ts`, with its smoke and flag moved by the tick.
-  Its monsters, country and blows are stand-ins, one module each, and transit
-  and the dusk stay 2D
+  Its monsters and dens are `three/monster.ts` and `three/den.ts`. Its
+  country is laid over the same terrain the 2D viewer draws past the map's
+  edge (`three/layout.ts`: woods, rock outcrops, boulders, grass). Its blows
+  are stand-ins, and transit and the dusk stay 2D
   ([decisions/0078](decisions/0078-a-lit-3d-landing-through-the-cabinet-projection.md)).
   The citizen is a lit model five heads tall: `three/rig.ts` lays the poses of
   `citizen/pose.ts` on that body, `three/figure.ts` builds the armour, cloth

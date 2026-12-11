@@ -22,7 +22,7 @@ import { citizenMesh, coveredMaterial, feetZ } from "./citizen.ts";
 import { type City3, cityOf } from "./city.ts";
 import { countryOf, placesOf } from "./country.ts";
 import type { Frame3, Renderer3, Stand3 } from "./frame.ts";
-import { type Field, fieldOf, groundMesh, groundZ, WATER_Z, waterMesh } from "./ground.ts";
+import { type Field, fieldOf, groundMesh, groundZ, WATER_LEVEL, waterMesh } from "./ground.ts";
 import { at3, col, HAZE, LOOK, sunDirection } from "./look.ts";
 import { Monsters } from "./monster.ts";
 
@@ -63,6 +63,8 @@ function dispose(o: THREE.Object3D, materials = false): void {
   o.traverse((n) => {
     if (!(n instanceof THREE.Mesh)) return;
     n.geometry.dispose();
+    // An instanced mesh's matrices and colours are buffers of their own.
+    if (n instanceof THREE.InstancedMesh) n.dispose();
     if (!materials) return;
     for (const m of [n.material].flat() as THREE.Material[]) {
       (m as THREE.MeshToonMaterial).map?.dispose();
@@ -229,7 +231,7 @@ export class Landing3D implements Renderer3 {
     const c = frame.citizens.find((x) => isBlow(x.pose)) ?? frame.citizens[0];
     if (!c) return frame.view;
     const tile = CLOSE_PX / tall;
-    const z = feetZ(c.z, groundZ(this.field as Field, c.x, c.y), WATER_Z, tall);
+    const z = feetZ(c.z, groundZ(this.field as Field, c.x, c.y), WATER_LEVEL, tall);
     const mid = z + tall * 0.55;
     const r = tall * 3;
     const centre = at3(c.x, c.y, z);
@@ -269,7 +271,7 @@ export class Landing3D implements Renderer3 {
     this.moving = new THREE.Group();
     for (const c of frame.citizens) {
       const m = citizenMesh(c);
-      m.position.copy(at3(c.x, c.y, feetZ(c.z, groundZ(f, c.x, c.y), WATER_Z, tall)));
+      m.position.copy(at3(c.x, c.y, feetZ(c.z, groundZ(f, c.x, c.y), WATER_LEVEL, tall)));
       m.scale.setScalar(tall);
       m.layers.enable(CITIZENS);
       // After the rest of the opaque scene, so a citizen marks the stencil only where nothing

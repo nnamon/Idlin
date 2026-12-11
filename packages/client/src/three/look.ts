@@ -27,17 +27,26 @@ export const LOOK = {
     shore: ["#a29672", "#b4a87e"],
     bank: ["#7e7250", "#8e805a"],
     water: ["#34484a", "#3a5050"],
-    rock: ["#6c675e", "#7a746a"],
+    rock: ["#676a6a", "#737574"],
     tree: ["#4e5c34", "#5e6c3e"],
     dark_tree: ["#3e4834", "#4a563e"],
     den: ["#54473a", "#665646"],
     country: ["#617043", "#73804e"],
   } as Record<string, [string, string]>,
   water: "#2e5a5e",
-  leaf: ["#536c30", "#6a8238", "#7c8a40", "#5c7838"],
+  /** The water over its shallows, and the sky in its ripples and along its bank. */
+  waterShallow: "#5e7e70",
+  waterGlint: "#a8c0c4",
+  /** Broadleaf crowns: in the dark-green group, so no crown outshines a dye. */
+  leaf: ["#4a6030", "#566e36", "#5e6c38", "#4e6834"],
   pine: ["#334c3a", "#3c5644", "#2e4638"],
   trunk: "#4a3828",
   rock: ["#6a665f", "#746e66", "#605d58", "#7c766c"],
+  /** The country's outcrops and boulders: grey-browns cooler than the ground, at mid value. */
+  crag: ["#696f74", "#73787c", "#656a6e", "#7b7f82"],
+  /** What grows on a ledge, and the grass in a tuft. */
+  ledge: "#5c6a3c",
+  grassTuft: "#8e9c52",
   iron: "#3d4146",
   ironDark: "#2c2f34",
   belly: "#35312f",

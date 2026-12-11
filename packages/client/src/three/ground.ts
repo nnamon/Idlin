@@ -1,15 +1,14 @@
-// The ground under the 3D landing: a height field from the landing's tiles, painted by a ramp per
-// terrain, and the water as one surface. Open ground stays within a few hundredths of a tile of
-// level, so everyone stands on it where the 2D frame stands them; the relief is in the rock, the
-// woods, the water's fall and the country past the map's edge.
+// The ground under the 3D landing: a height field from the landing's tiles and the country round
+// them, painted by a ramp per terrain, and the water as a surface over the map's and the
+// country's water only. Open ground stays within a few hundredths of a tile of level, so everyone
+// stands on it where the 2D frame stands them; the relief is in the rock, the woods, the water's
+// fall and the country past the land's edge.
 
+import { isWalkable } from "@idlin/sim";
 import * as THREE from "three";
-import { PAD } from "../landing/ground.ts";
+import { COUNTRY_X, COUNTRY_Y, countryOf, PAD } from "../landing/ground.ts";
 import type { Stand3 } from "./frame.ts";
 import { col, fbm, hash2, hazed, LOOK, painted, vnoise } from "./look.ts";
-
-/** Tiles of country laid round the padded map, so the frame is ground at any zoom. */
-export const MARGIN = 30;
 
 export interface Field {
   readonly x0: number;
@@ -25,28 +24,38 @@ export interface Field {
   readonly flat: Float32Array;
   /** 1 on a path tile, unblurred, so a path keeps an edge. */
   readonly path: Float32Array;
+  /** 1 on water, blurred: how far into the water a point is. */
+  readonly water: Float32Array;
+  /** 1 past the land's edge (the country), unblurred. */
+  readonly out: Uint8Array;
+  /** 1 where the sim lets a figure stand (on the map, by `isWalkable`). */
+  readonly walk: Uint8Array;
 }
+
+/** The water's surface, in tiles. */
+export const WATER_LEVEL = -0.16;
 
 /** How far the ground's colour is drawn toward grey. */
 const GROUND_GREY = 0.3;
 
 /** Each terrain's base height, in tiles. */
 const BASE_Z: Record<string, number> = {
-  water: -0.45,
+  water: -0.6,
   shore: -0.03,
   bank: -0.02,
-  rock: 0.5,
+  rock: 0.35,
   tree: 0.05,
   dark_tree: 0.07,
   den: 0.06,
 };
 
 /** Where the relief noise is let loose: off the open ground. */
-const ROUGH: Record<string, number> = { rock: 1, tree: 0.6, dark_tree: 0.7, water: 0.5, "": 1 };
+const ROUGH: Record<string, number> = { rock: 1, tree: 0.6, dark_tree: 0.7, water: 0.5 };
+/** Relief past the land's edge, where nobody stands: the country rolls a little. */
+const ROUGH_OUT = 0.45;
 
 function colorKey(t: string): string {
   if (t in LOOK.ground) return t;
-  if (t === "") return "country";
   if (["deck", "hatch", "ramp", "hull", "lantern", "campfire", "tent"].includes(t)) return "camp";
   return "grass";
 }
@@ -74,31 +83,52 @@ function blur(a: Float32Array, w: number, h: number, ch: number, r: number): Flo
   return out;
 }
 
+/**
+ * The field over the 2D country's extent (`countryOf` in landing/ground.ts): the map in the
+ * middle, and past its edge the map's masses running on, the lakes and the woods the 2D frame
+ * draws there.
+ */
 export function fieldOf(stand: Stand3): Field {
   const grid = stand.grid;
-  const x0 = -PAD - MARGIN;
-  const y0 = -PAD - MARGIN;
-  const w = grid.w + MARGIN * 2;
-  const h = grid.h + MARGIN * 2;
-  const terrain: string[] = new Array(w * h).fill("");
-  for (let gy = 0; gy < grid.h; gy++)
-    for (let gx = 0; gx < grid.w; gx++)
-      terrain[(gy + MARGIN) * w + gx + MARGIN] = grid.at[gy * grid.w + gx] as string;
+  const country = countryOf(stand.landing, grid);
+  const x0 = -COUNTRY_X;
+  const y0 = -COUNTRY_Y;
+  const w = country.w;
+  const h = country.h;
+  const terrain = [...country.at];
   const height = new Float32Array(w * h);
   const rough = new Float32Array(w * h);
   const color = new Float32Array(w * h * 3);
   const flat = new Float32Array(w * h);
   const path = new Float32Array(w * h);
-  const legs = stand.landing.legs;
+  const water = new Float32Array(w * h);
+  const out = new Uint8Array(w * h);
+  const walk = new Uint8Array(w * h);
+  const landing = stand.landing;
+  const legs = landing.legs;
   for (let j = 0; j < h; j++)
     for (let i = 0; i < w; i++) {
       const k = j * w + i;
       const t = terrain[k] as string;
       const tx = i + x0;
       const ty = j + y0;
+      const gx = tx + PAD;
+      const gy = ty + PAD;
+      const inside =
+        gx >= 0 && gy >= 0 && gx < grid.w && gy < grid.h && grid.inside[gy * grid.w + gx] === 1;
+      out[k] = inside ? 0 : 1;
+      walk[k] =
+        tx >= 0 &&
+        ty >= 0 &&
+        tx < landing.width &&
+        ty < landing.height &&
+        isWalkable(landing, tx, ty)
+          ? 1
+          : 0;
       path[k] = t === "path" || t === "bridge" ? 1 : 0;
+      water[k] = t === "water" ? 1 : 0;
       height[k] = BASE_Z[t] ?? 0;
-      rough[k] = ROUGH[t] ?? 0.08;
+      rough[k] = Math.max(ROUGH[t] ?? 0.08, inside ? 0 : ROUGH_OUT);
       const [lo, hi] = LOOK.ground[colorKey(t)] as [string, string];
       const c = col(lo).lerp(
         col(hi),
@@ -124,10 +154,28 @@ export function fieldOf(stand: Stand3): Field {
     terrain,
     flat: blur(flat, w, h, 1, 2),
     path,
+    water: blur(blur(water, w, h, 1, 1), w, h, 1, 1),
+    out,
+    walk,
   };
 }
 
-function sample(f: Field, arr: Float32Array, ch: number, c: number, x: number, y: number): number {
+/** The terrain at a tile point, "" off the field. */
+export function terrainAt(f: Field, x: number, y: number): string {
+  const i = Math.floor(x) - f.x0;
+  const j = Math.floor(y) - f.y0;
+  if (i < 0 || j < 0 || i >= f.w || j >= f.h) return "";
+  return f.terrain[j * f.w + i] as string;
+}
+
+export function sample(
+  f: Field,
+  arr: Float32Array,
+  ch: number,
+  c: number,
+  x: number,
+  y: number,
+): number {
   const fx = Math.min(f.w - 1.001, Math.max(0, x - f.x0 - 0.5));
   const fy = Math.min(f.h - 1.001, Math.max(0, y - f.y0 - 0.5));
   const i = Math.floor(fx);
@@ -152,7 +200,11 @@ export function groundZ(f: Field, x: number, y: number): number {
   const w = -x * 0.6 + y * 0.8;
   const relief =
     (fbm(u * 0.06, w * 0.06, 11, 3) - 0.5) * 0.6 + (fbm(u * 0.4, w * 0.4, 5, 2) - 0.5) * 0.12;
-  return (base + relief * rough) * sample(f, f.flat, 1, 0, x, y);
+  let z = (base + relief * rough) * sample(f, f.flat, 1, 0, x, y);
+  // Away from water the ground keeps above the water's surface, so no puddle shows in a dip.
+  const wet = sample(f, f.water, 1, 0, x, y);
+  if (wet < 0.02) z = Math.max(z, WATER_LEVEL + 0.06);
+  return z;
 }
 
 /** A fine speckle over the painted colour, so the ground has grain close up. */
@@ -177,13 +229,18 @@ function speckle(): THREE.CanvasTexture {
   return t;
 }
 
+const PATH = col("#9e8a62");
+const WET = col("#5e5a44");
+const SAND = col("#a89c78");
+
 export function groundMesh(f: Field): THREE.Mesh {
-  const step = 0.5;
+  const step = 0.4;
   const nx = Math.floor(f.w / step);
   const ny = Math.floor(f.h / step);
   const pos = new Float32Array((nx + 1) * (ny + 1) * 3);
   const colr = new Float32Array((nx + 1) * (ny + 1) * 3);
   const uv = new Float32Array((nx + 1) * (ny + 1) * 2);
+  const c = new THREE.Color();
   for (let j = 0; j <= ny; j++)
     for (let i = 0; i <= nx; i++) {
       const x = f.x0 + i * step;
@@ -195,33 +252,34 @@ export function groundMesh(f: Field): THREE.Mesh {
       // Painted, broken by fine noise so no tile edge shows. No large patches: the mid values
       // stay one group.
       const m = 1 + (fbm(x * 0.9, y * 0.9, 21, 2) - 0.5) * 0.14;
-      let r = sample(f, f.color, 3, 0, x, y) * m;
-      let g = sample(f, f.color, 3, 1, x, y) * m;
-      let b = sample(f, f.color, 3, 2, x, y) * m;
-      // Trodden paths: an edge broken by noise, worn earth inside it.
+      c.setRGB(
+        sample(f, f.color, 3, 0, x, y) * m,
+        sample(f, f.color, 3, 1, x, y) * m,
+        sample(f, f.color, 3, 2, x, y) * m,
+      );
+      // Trodden paths: an edge broken by noise, worn earth inside it, paler down the middle.
       const pm = sample(f, f.path, 1, 0, x, y) + (fbm(x * 1.3, y * 1.3, 91, 2) - 0.5) * 0.5;
       const pk = Math.min(1, Math.max(0, (pm - 0.35) / 0.25));
-      if (pk > 0) {
-        const pc = col("#9e8a62").multiplyScalar(m);
-        r += (pc.r - r) * pk;
-        g += (pc.g - g) * pk;
-        b += (pc.b - b) * pk;
+      if (pk > 0) c.lerp(PATH.clone().multiplyScalar(m * (0.94 + pk * 0.08)), pk);
+      // The shore: a pale band above the waterline and wet ground at it, over the ramp's colour.
+      const wet = sample(f, f.water, 1, 0, x, y);
+      if (wet > 0.01) {
+        const above = z - WATER_LEVEL;
+        const sand = Math.min(1, wet * 4) * Math.max(0, 1 - Math.abs(above - 0.12) / 0.14);
+        c.lerp(SAND.clone().multiplyScalar(m), sand * 0.55);
+        const damp = Math.max(0, 1 - Math.abs(above) / 0.07);
+        c.lerp(WET, damp * 0.6);
+        // Under the water the bed goes darker with depth.
+        if (above < 0) c.multiplyScalar(1 - Math.min(1, -above / 0.4) * 0.45);
       }
-      // Low ground goes darker toward the water.
-      if (z < -0.12) {
-        const d = Math.min(1, (-0.12 - z) / 0.35);
-        r *= 1 - d * 0.35;
-        g *= 1 - d * 0.25;
-        b *= 1 - d * 0.15;
-      }
-      colr.set([r, g, b], k * 3);
+      colr.set([c.r, c.g, c.b], k * 3);
     }
   const idx: number[] = [];
   for (let j = 0; j < ny; j++)
     for (let i = 0; i < nx; i++) {
       const a = j * (nx + 1) + i;
-      const c = a + nx + 1;
-      idx.push(a, c, a + 1, a + 1, c, c + 1);
+      const b = a + nx + 1;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
     }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
@@ -234,22 +292,72 @@ export function groundMesh(f: Field): THREE.Mesh {
   return mesh;
 }
 
-/** The water's surface, in tiles. */
-export const WATER_Z = -0.16;
+const SHALLOW = col(LOOK.waterShallow);
+const DEEP = col(LOOK.water);
+const GLINT = col(LOOK.waterGlint);
 
-/** The water: one glossy surface a little under level, showing where the ground falls below it. */
+/**
+ * The water: a surface over the map's and the country's water and its banks only, so a dip in
+ * the ground elsewhere never fills. Its colour goes from the shallows' to the deep's with the
+ * depth under it; a lighter line runs where it meets the bank, and ripples catch the sky.
+ */
 export function waterMesh(f: Field): THREE.Mesh {
-  const g = new THREE.PlaneGeometry(f.w, f.h, 1, 1);
-  g.rotateX(-Math.PI / 2);
-  g.translate(f.x0 + f.w / 2, WATER_Z, f.y0 + f.h / 2);
+  const step = 0.25;
+  const nx = Math.floor(f.w / step);
+  const ny = Math.floor(f.h / step);
+  const wet = (x: number, y: number): boolean => sample(f, f.water, 1, 0, x, y) > 0.015;
+  const pos: number[] = [];
+  const colr: number[] = [];
+  const at = new Map<number, number>();
+  const vertex = (i: number, j: number): number => {
+    const key = j * (nx + 1) + i;
+    const had = at.get(key);
+    if (had !== undefined) return had;
+    const x = f.x0 + i * step;
+    const y = f.y0 + j * step;
+    const depth = WATER_LEVEL - groundZ(f, x, y);
+    const c = SHALLOW.clone().lerp(DEEP, Math.min(1, Math.max(0, depth / 0.35)));
+    // Ripples: long, thin and lying east-west, as the sky catches them from this camera.
+    const r = fbm(x * 0.35, y * 2.2, 61, 3);
+    const glint = Math.max(0, (r - 0.6) / 0.15);
+    c.lerp(GLINT, Math.min(1, glint) * 0.5 * Math.min(1, depth / 0.1));
+    // The line along the bank.
+    const edge = Math.max(0, 1 - Math.abs(depth - 0.025) / 0.035);
+    c.lerp(GLINT, edge * 0.45);
+    const alpha = Math.min(1, Math.max(0, depth / 0.05)) * 0.92;
+    const n = pos.length / 3;
+    pos.push(x, WATER_LEVEL, y);
+    colr.push(c.r, c.g, c.b, alpha);
+    at.set(key, n);
+    return n;
+  };
+  const idx: number[] = [];
+  for (let j = 0; j < ny; j++)
+    for (let i = 0; i < nx; i++) {
+      const x = f.x0 + (i + 0.5) * step;
+      const y = f.y0 + (j + 0.5) * step;
+      if (!wet(x, y)) continue;
+      const a = vertex(i, j);
+      const b = vertex(i + 1, j);
+      const c = vertex(i, j + 1);
+      const d = vertex(i + 1, j + 1);
+      idx.push(a, c, b, b, c, d);
+    }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(colr), 4));
+  const nor = new Float32Array(pos.length);
+  for (let k = 1; k < nor.length; k += 3) nor[k] = 1;
+  g.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
+  g.setIndex(idx);
   const mat = hazed(
     new THREE.MeshStandardMaterial({
-      color: LOOK.water,
-      roughness: 0.12,
+      vertexColors: true,
+      roughness: 0.18,
       metalness: 0,
       transparent: true,
-      opacity: 0.85,
-      envMapIntensity: 1.2,
+      envMapIntensity: 1.1,
+      depthWrite: false,
     }),
   );
   const m = new THREE.Mesh(g, mat);
