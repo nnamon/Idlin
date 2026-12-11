@@ -217,6 +217,7 @@ async function main(): Promise<void> {
   // The landing in direction C (#753), on a canvas of its own over the old one. `?nonames`
   // leaves the lettering off: names, numbers and the corners.
   const live = new LiveLanding(frame, params.get("renderer"), !params.has("nonames"));
+  live.moves = params.has("3d");
   /** `?3d`: the landing drawn by the 3D renderer (#946), which is loaded only then. */
   const attach3d = async (): Promise<void> => {
     if (!params.has("3d")) return;

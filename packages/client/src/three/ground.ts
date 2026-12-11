@@ -364,3 +364,43 @@ export function waterMesh(f: Field): THREE.Mesh {
   m.receiveShadow = true;
   return m;
 }
+
+/**
+ * The field levelled to plain grass in a band `half` tiles either side of the line x = `at`,
+ * easing back to itself over `ease` more (#953): where two landings' land meets under the city
+ * in transit, each is cut along that line, and both are level grass of one colour there, so the
+ * cut shows as grass meeting grass. Nothing is laid in the band (`layCountry` lays woods on wood,
+ * rock on rock, and boulders and tufts only away from level ground).
+ */
+export function levelBand(f: Field, at: number, half: number, ease: number): Field {
+  const flat = f.flat.slice();
+  const water = f.water.slice();
+  const path = f.path.slice();
+  const color = f.color.slice();
+  const terrain = [...f.terrain];
+  const walk = f.walk.slice();
+  const [lo, hi] = LOOK.ground.grass as [string, string];
+  const g = col(lo).lerp(col(hi), 0.5);
+  const grey = 0.2126 * g.r + 0.7152 * g.g + 0.0722 * g.b;
+  g.lerp(new THREE.Color(grey, grey, grey), GROUND_GREY);
+  const gc = [g.r, g.g, g.b];
+  for (let i = 0; i < f.w; i++) {
+    const d = Math.abs(f.x0 + i + 0.5 - at);
+    if (d >= half + ease) continue;
+    const u = Math.max(0, Math.min(1, (d - half) / ease));
+    const k = u * u * (3 - 2 * u);
+    for (let j = 0; j < f.h; j++) {
+      const n = j * f.w + i;
+      flat[n] = (flat[n] as number) * k;
+      water[n] = (water[n] as number) * k;
+      path[n] = (path[n] as number) * k;
+      for (let c = 0; c < 3; c++)
+        color[n * 3 + c] = (color[n * 3 + c] as number) * k + (gc[c] as number) * (1 - k);
+      if (d < half + 1) {
+        terrain[n] = "grass";
+        walk[n] = 1;
+      }
+    }
+  }
+  return { ...f, flat, water, path, color, terrain, walk };
+}

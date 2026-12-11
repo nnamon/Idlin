@@ -13,6 +13,7 @@ const NONE = {
   kit: null,
   three: false,
   close: false,
+  keep: false,
 };
 
 describe("the capture command's arguments", () => {
@@ -126,6 +127,12 @@ describe("the capture command's arguments", () => {
     expect(typeof parseArgs(["out", "--review", "--seq", "36"])).toBe("string");
   });
 
+  it("keeps one page for all the shots when asked", () => {
+    expect(parseArgs(["out", "a:7260", "b:9600"])).toMatchObject({ keep: false });
+    expect(parseArgs(["out", "a:7260", "b:9600", "--keep"])).toMatchObject({ keep: true });
+    expect(typeof parseArgs(["out", "--review", "--keep"])).toBe("string");
+  });
+
   it("takes the look-development scenes to shoot, and adds no shots of the game to them", () => {
     expect(parseArgs(["out", "--lookdev", "deck,expedition", "--stills"])).toEqual({
       outDir: "out",
@@ -143,6 +150,7 @@ describe("the capture command's arguments", () => {
       kit: null,
       three: false,
       close: false,
+      keep: false,
     });
     expect(parseArgs(["out", "--lookdev"])).toBe("--lookdev needs scene names, or all");
     expect(parseArgs(["out", "--lookdev", "all", "--review"])).toBe(

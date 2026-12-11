@@ -8,7 +8,8 @@
 // foot) is built once when the landing changes; the figures and the blows are laid again every
 // frame. From the sighting (#952) the dusk comes over the ground tile by tile (night.ts), the
 // lamps come up, the horde stands on the held land and the shield stands round the yard from the
-// march to the break (shield.ts).
+// march to the break (shield.ts). In transit (#953) the night the city lifted off in stays over
+// the land and lifts as the city walks on.
 
 import { CITIES } from "@idlin/sim";
 import * as THREE from "three";
@@ -18,6 +19,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { ShaderPass } from "three/examples/jsm/postprocessing/ShaderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { isBlow } from "../citizen/pose.ts";
+import { legsOf, walkingLeg } from "../landing/city.ts";
 import { PAD } from "../landing/ground.ts";
 import { DEPTH, SHEAR, type View } from "../landing/project.ts";
 import { blowsOf } from "./blows.ts";
@@ -26,13 +28,22 @@ import { citizenMesh, coveredMaterial, feetZ } from "./citizen.ts";
 import { type City3, cityOf } from "./city.ts";
 import { SMOKE_LIGHT } from "./city-sky.ts";
 import { countryOf, placesOf } from "./country.ts";
-import type { Frame3, Renderer3, Stand3 } from "./frame.ts";
+import type { Frame3, Renderer3, Stand3, Transit3 } from "./frame.ts";
 import { type Field, fieldOf, groundMesh, groundZ, WATER_LEVEL, waterMesh } from "./ground.ts";
 import { hordeMonsters } from "./horde.ts";
-import { at3, col, HAZE, LOOK, lamp, merge, NIGHT, painted, sunDirection, tint } from "./look.ts";
+import { at3, col, HAZE, LOOK, merge, NIGHT, painted, sunDirection, tint } from "./look.ts";
 import { Monsters } from "./monster.ts";
-import { DuskMap, dayLight, evening, hazeDusk, lampGain } from "./night.ts";
+import {
+  DuskMap,
+  dayLight,
+  duskEverywhere,
+  evening,
+  hazeDusk,
+  LAMP_EVENING,
+  lampGain,
+} from "./night.ts";
 import { footOf, type Hit, riseAt, Shield3D } from "./shield.ts";
+import { lampsIn, TransitLand3 } from "./transit.ts";
 
 /** Tiles of plain country laid under the field each way, so a wide camera never shows past it. */
 const FAR = 200;
@@ -65,21 +76,22 @@ function farGround(f: Field): THREE.Mesh {
   );
 }
 
-/** Marks what in a group gives light (its unlit materials, or with `all` every one) as a lamp. */
-function lampsIn(group: THREE.Object3D, all = false): void {
-  group.traverse((n) => {
-    if (!(n instanceof THREE.Mesh)) return;
-    for (const m of [n.material].flat() as THREE.Material[])
-      if (all || m instanceof THREE.MeshBasicMaterial) lamp(m);
-  });
+/** The lights inside a city, which the dusk raises with its windows. */
+function lightsOf(city: City3 | null): THREE.PointLight[] {
+  if (!city) return [];
+  return city.body.children.filter((n): n is THREE.PointLight => n instanceof THREE.PointLight);
 }
 
 const W = 1920;
 const H = 1080;
 /** A citizen's height on screen in the close view. */
 const CLOSE_PX = 250;
+/** The close view in transit: a citizen at the top of art.md section 5's transit sizes. */
+const TRANSIT_CLOSE_PX = 100;
 /** Lights kept for blows; unused ones are dark, so the count, and the shaders, never change. */
 const BLOW_LIGHTS = 8;
+/** Depth either side of the camera in transit, which holds the land of two landings. */
+const TRANSIT_DEPTH = 320;
 
 /** The sky as a gradient dome, for the water to reflect. */
 function skyEnvironment(renderer: THREE.WebGLRenderer): THREE.Texture {
@@ -138,6 +150,10 @@ export class Landing3D implements Renderer3 {
   private stand: Stand3 | null = null;
   private field: Field | null = null;
   private city: City3 | null = null;
+  /** In transit: the walking city, the stand it was built for, and the land under it. */
+  private walker: City3 | null = null;
+  private walkerOf: Stand3 | null = null;
+  private land: TransitLand3 | null = null;
   /** What holds still for the landing, and the places, laid again when a chest opens. */
   private still = new THREE.Group();
   private places = new THREE.Group();
@@ -155,8 +171,6 @@ export class Landing3D implements Renderer3 {
   private shield: Shield3D | null = null;
   private dusk: DuskMap | null = null;
   private duskOf: unknown = null;
-  /** The lights inside the city, which the dusk raises with its windows. */
-  private cityLights: THREE.PointLight[] = [];
   private depth: [number, number] = [-400, 400];
   /** `?3d=close`: the camera on one fighting citizen at `CLOSE_PX`, for looking at the figure. */
   readonly close: boolean;
@@ -170,6 +184,8 @@ export class Landing3D implements Renderer3 {
     renderer.setPixelRatio(1);
     renderer.setSize(W, H, false);
     renderer.shadowMap.enabled = true;
+    // The two landings on the land in transit are cut where they meet (transit.ts).
+    renderer.localClippingEnabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     // Laid once a frame, by the first pass; the covered pass sees only citizens and would lay it
     // again without the rest of the scene.
@@ -248,8 +264,10 @@ export class Landing3D implements Renderer3 {
 
   /** Builds what holds still for a new landing, and lets the last one's go. */
   private load(stand: Stand3): void {
+    this.leaveTransit();
     this.scene.remove(this.still);
     dispose(this.still, true);
+    this.dropCity();
     this.still = new THREE.Group();
     this.scene.add(this.still);
     this.stand = stand;
@@ -258,18 +276,8 @@ export class Landing3D implements Renderer3 {
     const country = countryOf(stand, f);
     lampsIn(country);
     this.still.add(groundMesh(f), waterMesh(f), country);
-    const city = cityOf(stand);
+    const city = this.cityFor(stand);
     this.city = city;
-    lampsIn(city.group, true);
-    this.still.add(city.group);
-    this.cityLights = [];
-    for (const p of city.lights) {
-      const l = new THREE.PointLight(col("#ffa050"), 3.5, 6, 1.6);
-      l.position.copy(p);
-      l.layers.enable(CITIZENS);
-      this.still.add(l);
-      this.cityLights.push(l);
-    }
     this.shield = new Shield3D(footOf(stand.landing), (x, y) => groundZ(f, x, y));
     this.still.add(this.shield.mesh);
     this.dusk?.dispose();
@@ -303,11 +311,16 @@ export class Landing3D implements Renderer3 {
    * The close view: the first citizen in a blow (or the first at all) at `CLOSE_PX` tall in the
    * middle of the frame, with the sun's shadow drawn round it alone, so it is sharp at that size.
    */
-  private closeView(frame: Frame3, tall: number): View {
+  private closeView(
+    frame: Frame3,
+    tall: number,
+    ground: (x: number, y: number) => number,
+    px = CLOSE_PX,
+  ): View {
     const c = frame.citizens.find((x) => isBlow(x.pose)) ?? frame.citizens[0];
     if (!c) return frame.view;
-    const tile = CLOSE_PX / tall;
-    const z = feetZ(c.z, groundZ(this.field as Field, c.x, c.y), WATER_LEVEL, tall);
+    const tile = px / tall;
+    const z = feetZ(c.z, ground(c.x, c.y), WATER_LEVEL, tall);
     const mid = z + tall * 0.55;
     const r = tall * 3;
     const centre = at3(c.x, c.y, z);
@@ -325,30 +338,140 @@ export class Landing3D implements Renderer3 {
     };
   }
 
-  draw(frame: Frame3): void {
-    if (frame.stand !== this.stand) this.load(frame.stand);
-    const f = this.field as Field;
-    if (frame.opened.size !== this.opened) {
-      this.scene.remove(this.places);
-      dispose(this.places, true);
-      // Den mouths keep their day light: lifted by the evening they would outshine the city.
-      this.places = placesOf(frame.stand, f, frame.opened);
-      this.scene.add(this.places);
-      this.opened = frame.opened.size;
+  /** A city built for a stand, with its lamps riding on its hull, in the scene. */
+  private cityFor(stand: Stand3): City3 {
+    const city = cityOf(stand);
+    lampsIn(city.group, true);
+    for (const p of city.lights) {
+      const l = new THREE.PointLight(col("#ffa050"), 3.5, 6, 1.6);
+      l.position.copy(p);
+      l.layers.enable(CITIZENS);
+      city.body.add(l);
     }
-    this.city?.update(frame.tick);
-    const tall = frame.px / frame.view.tile;
-    const v = this.close ? this.closeView(frame, tall) : frame.view;
-    this.camera.setView(v, this.depth[0], this.depth[1]);
-    this.citizenCamera.setView(v, this.depth[0], this.depth[1]);
+    this.scene.add(city.group);
+    return city;
+  }
 
-    // The figures, each at its 2D place and a citizen's height on screen.
+  /** Lets the landing's city go. */
+  private dropCity(): void {
+    if (!this.city) return;
+    this.scene.remove(this.city.group);
+    // Its material is shared with the earth round its pads, which may have gone to the land:
+    // three sets a disposed material up again the next time it draws with it.
+    dispose(this.city.group, true);
+    this.city = null;
+  }
+
+  /** Lets the walking city and the land under it go. */
+  private leaveTransit(): void {
+    if (this.walker) {
+      this.scene.remove(this.walker.group);
+      dispose(this.walker.group, true);
+      // Its earth is on the land, which leaves it alone.
+      for (const e of this.walker.earth) dispose(e);
+      this.walker = null;
+    }
+    if (this.land) {
+      this.scene.remove(this.land.group);
+      this.land.dispose();
+      this.land = null;
+    }
+  }
+
+  /**
+   * The city walking between landings (#953): the same city, citizens and landings as on a
+   * landing, with the city in the hull's tiles at (0, 0) and the land moving under it
+   * (transit.ts). Coming off a landing, the landing's built land is kept as the land behind.
+   */
+  private drawTransit(frame: Frame3, t: Transit3): void {
+    if (!this.land) {
+      this.land = new TransitLand3();
+      this.scene.add(this.land.group);
+    }
+    const land = this.land;
+    if (this.stand && this.field && t.behind?.stand === this.stand) {
+      // The earth round the parked pads stays on the landing, with its places.
+      if (this.city) for (const e of this.city.earth) this.places.add(e);
+      // The shield is down by lift-off; its foot goes with the land, where it is let go.
+      if (this.shield) this.shield.mesh.visible = false;
+      this.shield = null;
+      this.dusk?.dispose();
+      this.dusk = null;
+      this.duskOf = null;
+      this.scene.remove(this.still, this.places);
+      land.takeBehind(this.stand, this.field, this.still, this.places);
+      this.still = new THREE.Group();
+      this.places = new THREE.Group();
+      this.scene.add(this.still, this.places);
+      this.dropCity();
+      this.stand = null;
+      this.field = null;
+      this.opened = -1;
+    }
+    if (!this.walker || this.walkerOf !== t.city) {
+      const old = this.walker;
+      this.walker = this.cityFor(t.city);
+      this.walkerOf = t.city;
+      land.setEarth(this.walker.earth);
+      if (old) {
+        this.scene.remove(old.group);
+        dispose(old.group, true);
+        for (const e of old.earth) dispose(e);
+      }
+    }
+    land.update(t, frame.view);
+    const walker = this.walker;
+    walker.update(frame.tick);
+    walker.ramp.visible = false;
+    walker.pose(
+      legsOf(t.city.size).map((l, i) => {
+        const f = t.feet[i] ?? { dx: 0, z: 0 };
+        return walkingLeg(l, f.dx, f.z + land.heightAt(l.foot[0] + f.dx, l.foot[1]), t.ride);
+      }),
+      t.ride,
+    );
+    const tall = frame.px / frame.view.tile;
+    const ground = (x: number, y: number) => land.heightAt(x, y);
+    const [CW, CH] = CITIES[t.city.size].hull;
+    let v = frame.view;
+    if (this.close) {
+      v = this.closeView(frame, tall, ground, TRANSIT_CLOSE_PX);
+    } else {
+      // The sun's shadow round the city, as wide as the landing ahead's, so it is as soft.
+      const grid = t.ahead?.grid ?? t.behind?.stand.grid;
+      const r = grid ? Math.max(grid.w, grid.h) / 2 + 8 : 90;
+      const centre = at3(CW / 2, CH / 2);
+      this.sun.position.copy(centre).addScaledVector(sunDirection(), 200);
+      this.sun.target.position.copy(centre);
+      const sh = this.sun.shadow.camera;
+      [sh.left, sh.right, sh.top, sh.bottom] = [-r, r, r, -r];
+      sh.near = 200 - r - 30;
+      sh.far = 200 + r + 30;
+      sh.updateProjectionMatrix();
+    }
+    this.camera.setView(v, -TRANSIT_DEPTH, TRANSIT_DEPTH);
+    this.citizenCamera.setView(v, -TRANSIT_DEPTH, TRANSIT_DEPTH);
+    this.layFigures(frame, tall, ground);
+    for (const d of land.dens()) d.scale.setScalar(tall);
+    // The night lifted off in, over all the land alike, lifting as the city walks on.
+    this.light(t.night);
+    duskEverywhere(t.night);
+    NIGHT.lampGain.value = 1 + (LAMP_EVENING - 1) * t.night;
+    NIGHT.duskAll.value = t.night;
+    this.horde.update([], tall);
+    this.setHaze(frame, v, 0, 0, CW, CH);
+    this.renderer.shadowMap.needsUpdate = true;
+    this.composer.render();
+  }
+
+  /** The figures and blows of a frame, each at its 2D place and a citizen's height on screen. */
+  private layFigures(frame: Frame3, tall: number, ground: (x: number, y: number) => number): void {
     this.scene.remove(this.moving);
     for (const n of this.moving.children) if (n.userData.own) dispose(n);
     this.moving = new THREE.Group();
     for (const c of frame.citizens) {
       const m = citizenMesh(c);
-      m.position.copy(at3(c.x, c.y, feetZ(c.z, groundZ(f, c.x, c.y), WATER_LEVEL, tall)));
+      m.position.copy(at3(c.x, c.y, feetZ(c.z, ground(c.x, c.y), WATER_LEVEL, tall)));
       m.scale.setScalar(tall);
       m.layers.enable(CITIZENS);
       // After the rest of the opaque scene, so a citizen marks the stencil only where nothing
@@ -358,9 +481,6 @@ export class Landing3D implements Renderer3 {
     }
     this.monsters.update(frame.monsters, tall);
     this.moving.add(this.monsters.group);
-    for (const d of this.places.children) if (d.userData.den) d.scale.setScalar(tall);
-    this.night(frame, f, tall);
-    this.moving.add(this.horde.group);
     const blows = blowsOf(frame.blows, tall, frame.tick);
     if (blows.mesh) {
       blows.mesh.userData.own = true;
@@ -376,15 +496,16 @@ export class Landing3D implements Renderer3 {
       if (p) l.position.copy(p);
     });
     this.scene.add(this.moving);
+  }
 
-    // The haze: from the middle of the city and its people, starting past the outermost of them
-    // and past the middle of the frame, so the middle stays clear.
-    const stand = frame.stand;
-    const [CW, CH] = CITIES[stand.size].hull;
-    const city = stand.landing.city;
+  /**
+   * The haze: from the middle of the city (its hull's corner at hx, hy) and its people, starting
+   * past the outermost of them and past the middle of the frame, so the middle stays clear.
+   */
+  private setHaze(frame: Frame3, v: View, hx: number, hy: number, CW: number, CH: number): void {
     const pts: [number, number][] = [
-      [city.x, city.y],
-      [city.x + CW, city.y + CH],
+      [hx, hy],
+      [hx + CW, hy + CH],
     ];
     for (const c of frame.citizens) pts.push([c.x, c.y]);
     let [x0, y0, x1, y1] = [Infinity, Infinity, -Infinity, -Infinity];
@@ -403,9 +524,55 @@ export class Landing3D implements Renderer3 {
     HAZE.hazeNear.value = Math.max(outer + 3, across * 0.35);
     HAZE.hazeFar.value = HAZE.hazeNear.value + across * 0.45;
     HAZE.hazeMost.value = 0.45;
+  }
 
+  draw(frame: Frame3): void {
+    if (frame.transit) {
+      this.drawTransit(frame, frame.transit);
+      return;
+    }
+    if (frame.stand !== this.stand) this.load(frame.stand);
+    const f = this.field as Field;
+    if (frame.opened.size !== this.opened) {
+      this.scene.remove(this.places);
+      dispose(this.places, true);
+      // Den mouths keep their day light: lifted by the evening they would outshine the city.
+      this.places = placesOf(frame.stand, f, frame.opened);
+      this.scene.add(this.places);
+      this.opened = frame.opened.size;
+    }
+    const city = this.city as City3;
+    city.update(frame.tick);
+    // The ramp only while it is down, and the legs and hull settling after the plant.
+    city.ramp.visible = frame.ramp ?? true;
+    city.pose(frame.settle?.legs ?? null, frame.settle?.ride ?? 0);
+    const tall = frame.px / frame.view.tile;
+    const v = this.close ? this.closeView(frame, tall, (x, y) => groundZ(f, x, y)) : frame.view;
+    this.camera.setView(v, this.depth[0], this.depth[1]);
+    this.citizenCamera.setView(v, this.depth[0], this.depth[1]);
+    this.layFigures(frame, tall, (x, y) => groundZ(f, x, y));
+    for (const d of this.places.children) if (d.userData.den) d.scale.setScalar(tall);
+    this.night(frame, f, tall);
+    this.moving.add(this.horde.group);
+    const stand = frame.stand;
+    const [CW, CH] = CITIES[stand.size].hull;
+    this.setHaze(frame, v, stand.landing.city.x, stand.landing.city.y, CW, CH);
     this.renderer.shadowMap.needsUpdate = true;
     this.composer.render();
+  }
+
+  /**
+   * What lights the whole scene at evening `e`, 0 by day to 1: the sun lower and warmer, the
+   * sky's fill down, the haze and the clear colour to dusk, the city's lamps up, the smoke dimmed.
+   */
+  private light(e: number): void {
+    SMOKE_LIGHT.value = 1 - 0.7 * e;
+    this.sun.intensity = LOOK.sun.intensity * (1 - 0.2 * e);
+    this.sun.color.set(LOOK.sun.color).lerp(col("#ff9a62"), e * 0.3);
+    this.sky.intensity = LOOK.hemi * (1 - 0.15 * e);
+    this.renderer.setClearColor(col(LOOK.haze).lerp(NIGHT.duskHaze.value, e), 1);
+    for (const l of [...lightsOf(this.city), ...lightsOf(this.walker)])
+      l.intensity = 3.5 * (1 + 0.6 * e);
   }
 
   /**
@@ -415,16 +582,9 @@ export class Landing3D implements Renderer3 {
   private night(frame: Frame3, f: Field, tall: number): void {
     const night = frame.night ?? null;
     const ct = night?.ct ?? 0;
-    const e = night ? evening(ct) : 0;
     NIGHT.lampGain.value = night ? lampGain(ct) : 1;
     NIGHT.duskAll.value = night ? hazeDusk(ct) : 0;
-    SMOKE_LIGHT.value = 1 - 0.7 * e;
-    // The sun on the ground still open lowers and warms a little.
-    this.sun.intensity = LOOK.sun.intensity * (1 - 0.2 * e);
-    this.sun.color.set(LOOK.sun.color).lerp(col("#ff9a62"), e * 0.3);
-    this.sky.intensity = LOOK.hemi * (1 - 0.15 * e);
-    this.renderer.setClearColor(col(LOOK.haze).lerp(NIGHT.duskHaze.value, e), 1);
-    for (const l of this.cityLights) l.intensity = 3.5 * (1 + 0.6 * e);
+    this.light(night ? evening(ct) : 0);
     if (!night) {
       dayLight();
       this.horde.update([], tall);

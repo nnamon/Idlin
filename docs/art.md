@@ -2446,6 +2446,38 @@ an hour.
   one at the end, at its proper size, and is never scaled. No more than 5%
   of the screen changes brightness sharply between two frames.
 
+Under `?3d` transit and the move are drawn in 3D (#953), and this section's
+2D drawing of them stands only for the 2D viewer. The 3D city is the
+landing's model on its legs, with each thigh, shin and foot turning about
+its hip, knee and ankle as `landing/walk.ts` places them, and the hull
+riding on the footfalls. The land under it is the landings themselves,
+built as the 3D landing builds them: the one lifted off from lies behind,
+and the one ahead lies where the plant will set the city down. They meet at
+a seam fixed on the land, levelled to grass for 3 tiles either side and
+eased over 4 more. The seam is laid once the walk after a lift-off is known,
+west of the frame the camera holds on the plant's tick and east of the frame
+then, and the land behind is levelled there out of view. The landing ahead is
+made from the next cycle's 0:00, 1,800 ticks before the plant, and laid east
+of the seam about 60 ticks later, while the seam is still more than 200
+ticks of walking from the frame's east edge. So the land in view never
+changes in one frame while the city walks, and on the plant's tick the land
+in view is the landing ahead as the landing scene builds it. Only a walk too
+short to cross the frame (a lift-off late in its cycle with a long boarding)
+puts the seam inside the plant's frame, and then a strip at its west edge
+changes on the plant's tick. The landing's packs appear on the plant's tick,
+when the sim lays them. The night the city lifted off in stays over the land
+for 10 seconds and lifts over 60, so lift-off is drawn at night and transit
+is in day long before the plant. The broken earth round each pad shows on
+the land once that leg's last step is down. The move is `blendAim` in
+`landing/transit.ts`: the scale on a log curve and the middle on a straight
+line, eased at both ends, over the times above, and back to the deck over 4
+seconds at lift-off. Deck seats are kept across both. The 2D viewer still
+cuts. `?3d=close` in transit puts the camera on a citizen at 100 px, the top
+of section 5's transit sizes. Not drawn in 3D yet: the ramp in transit, the
+raider rig (still the 2D drawing, over the 3D frame), transit on the first
+cycle and on a page opened mid-transit until the landing ahead is 300 ticks
+off (2D until then), and the packs coming up at the plant.
+
 ## 13. Finished, and where the screen is today
 
 "Roughed in" means the thing is on screen and tells the truth about the

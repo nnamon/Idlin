@@ -53,6 +53,27 @@ export function dayLight(): void {
   NIGHT.duskSize.value.set(1, 1);
 }
 
+/** One texel, for a dusk the same over all the land. */
+const even = new THREE.DataTexture(new Uint8Array([0]), 1, 1, THREE.RedFormat);
+even.magFilter = even.minFilter = THREE.NearestFilter;
+even.generateMipmaps = false;
+even.unpackAlignment = 1;
+
+/**
+ * The dusk at `k`, 0 to 1, over all the land alike: in transit, the night lifted off in, with
+ * the landings moving under it.
+ */
+export function duskEverywhere(k: number): void {
+  const v = Math.round(255 * Math.max(0, Math.min(1, k)));
+  if (even.image.data?.[0] !== v) {
+    (even.image.data as Uint8Array)[0] = v;
+    even.needsUpdate = true;
+  }
+  NIGHT.duskMap.value = even;
+  NIGHT.duskOrigin.value.set(0, 0);
+  NIGHT.duskSize.value.set(1, 1);
+}
+
 /** The dusk texture for one landing's `Dusk3`, laid again each frame. */
 export class DuskMap {
   private readonly dusk: Dusk3;

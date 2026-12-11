@@ -125,8 +125,8 @@ export function plate(
   }
 }
 
-/** The hull and deck, and the ramp down on `rampSide`. */
-export function buildHull(k: Kit, size: CitySize, rampSide: Edge): void {
+/** The hull and deck, and the ramp down on `rampSide`, into `ramp` when it is given. */
+export function buildHull(k: Kit, size: CitySize, rampSide: Edge, ramp: Kit = k): void {
   const [W, H] = CITIES[size].hull;
   const rooms = roomsOf(size);
   const cut0 = rooms[0]?.x0 ?? 1;
@@ -272,7 +272,7 @@ export function buildHull(k: Kit, size: CitySize, rampSide: Edge): void {
   for (let x = 2; x < W - 1; x += 4)
     k.add(k.block(x, OPEN_ROW, DECK_Z - 0.02, x + 0.1, H - 0.12, DECK_Z + 0.01), C.hull);
   buildDeck(k, size);
-  buildRamp(k, size, rampSide);
+  buildRamp(ramp, size, rampSide);
 }
 
 /** What stands on the open deck: rails, hatches, bollards, rope, crates and barrels. */

@@ -4,7 +4,15 @@ import { type Cycle, LEGS_PLANT, RAMP_DOWN } from "./cycle.ts";
 import { forgetGrounds, landingAhead, landingFor, landingGround } from "./deck.ts";
 import { generateLanding, hashLanding } from "./landing.ts";
 import { CROWDS, crewCity } from "./testing.ts";
-import { AHEAD_TICKS, hashWorld, nextLanding, prepareLanding, step, type World } from "./world.ts";
+import {
+  AHEAD_TICKS,
+  crewLanding,
+  hashWorld,
+  nextLanding,
+  prepareLanding,
+  step,
+  type World,
+} from "./world.ts";
 
 const runTo = (world: World, tick: number, prepare: boolean): number => {
   let pieces = 0;
@@ -21,14 +29,20 @@ const city2 = (): World =>
 describe("making the landing ahead", { timeout: 120_000 }, () => {
   it("names the crew's landing only in the ticks before legs-plant", () => {
     const world = city2();
+    // `crewLanding` names it from the cycle's 0:00, for the viewer to lay the land ahead early.
+    const early = crewLanding(world);
+    expect(early).toMatchObject({ ...(world.cycle as Cycle).landing, extraDens: 1 });
     runTo(world, LEGS_PLANT - AHEAD_TICKS - 1, false);
     expect(nextLanding(world)).toBeNull();
+    expect(crewLanding(world)).toEqual(early);
     step(world);
     const input = nextLanding(world);
     expect(input).toMatchObject({ ...(world.cycle as Cycle).landing, extraDens: 1 });
     expect(input?.far).toBeGreaterThanOrEqual(CROWDS[2].level);
+    expect(crewLanding(world)).toEqual(input);
     runTo(world, LEGS_PLANT, false);
     expect(nextLanding(world)).toBeNull();
+    expect(crewLanding(world)).toBeNull();
   });
 
   it("makes what the legs-plant and ramp ticks would make, and changes nothing in the world", () => {

@@ -2523,6 +2523,18 @@ export function nextLanding(world: World): Cycle["landing"] | null {
 }
 
 /**
+ * The landing the city's legs would plant on if they planted now, at any
+ * tick from the cycle's 0:00 to legs-plant, made for the crew awake
+ * (`forCrew`), or null outside those ticks. The viewer reads it to lay the
+ * land ahead early; it is `nextLanding` without the AHEAD_TICKS limit.
+ */
+export function crewLanding(world: World): Cycle["landing"] | null {
+  const cycle = world.cycle;
+  if (!cycle || world.tick >= cycle.start + LEGS_PLANT) return null;
+  return forCrew(world, cycle);
+}
+
+/**
  * Makes the next piece of the landing and grounds the legs-plant and ramp
  * ticks will ask for, for the crew as it stands (`landingAhead` in deck.ts),
  * and says whether there is nothing left to make. The server and the viewer

@@ -1,8 +1,9 @@
 import { CITIES, type CitySize, type Edge } from "@idlin/sim";
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { DECK_Z, legsOf, OPEN_ROW, PAD, stacksOf, TALL_TOP } from "../landing/city.ts";
+import { DECK_Z, legsOf, OPEN_ROW, PAD, stacksOf, TALL_TOP, walkingLeg } from "../landing/city.ts";
 import { cityOf } from "./city.ts";
+import { Kit } from "./city-kit.ts";
 import { LIFE, PUFFS, puffsAt } from "./city-sky.ts";
 import type { Stand3 } from "./frame.ts";
 import { LOOK } from "./look.ts";
@@ -12,12 +13,21 @@ const stand = (size: CitySize, rampSide: Edge): Stand3 =>
 
 const lum = (r: number, g: number, b: number): number => 0.2126 * r + 0.7152 * g + 0.0722 * b;
 
+/** Every mesh under `o`, with its matrix to the world worked out. */
 function meshes(o: THREE.Object3D): THREE.Mesh[] {
+  o.updateMatrixWorld(true);
   const out: THREE.Mesh[] = [];
   o.traverse((n) => {
     if (n instanceof THREE.Mesh) out.push(n);
   });
   return out;
+}
+
+/** Vertex `i` of a mesh where it stands in the world, in three's axes. */
+const V = new THREE.Vector3();
+function at(m: THREE.Mesh, p: THREE.BufferAttribute, i: number): [number, number, number] {
+  V.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(m.matrixWorld);
+  return [V.x, V.y, V.z];
 }
 
 describe("the 3D city", () => {
@@ -42,7 +52,7 @@ describe("the 3D city", () => {
           if (m.material instanceof THREE.ShaderMaterial) continue;
           const p = m.geometry.getAttribute("position") as THREE.BufferAttribute;
           for (let i = 0; i < p.count; i++) {
-            const [x, z, y] = [p.getX(i), p.getY(i), p.getZ(i)];
+            const [x, z, y] = at(m, p, i);
             expect(Number.isFinite(x + y + z)).toBe(true);
             expect(x).toBeGreaterThanOrEqual(x0);
             expect(x).toBeLessThanOrEqual(x1);
@@ -68,7 +78,8 @@ describe("the 3D city", () => {
         if (m.material instanceof THREE.ShaderMaterial) continue;
         const p = m.geometry.getAttribute("position") as THREE.BufferAttribute;
         for (let i = 0; i < p.count; i++) {
-          const [x, z, y] = [p.getX(i) - 40, p.getY(i), p.getZ(i) - 30];
+          const [wx, z, wy] = at(m, p, i);
+          const [x, y] = [wx - 40, wy - 30];
           // Short of the bollards and rope along the rail.
           if (x < 0.5 || x > W - 0.5 || y < OPEN_ROW + 0.25 || y > H - 0.85) continue;
           if (z > DECK_Z - 0.05 && z <= DECK_Z + 0.01) deck++;
@@ -136,4 +147,45 @@ describe("the city's smoke", () => {
     for (let i = 1; i < depth.length; i++)
       expect(depth[i] as number).toBeGreaterThanOrEqual((depth[i - 1] as number) - 1e-9);
   });
+});
+
+describe("the 3D city's legs", () => {
+  /** The leg part of `city` whose pivot sits at `p`. */
+  const partAt = (city: ReturnType<typeof cityOf>, p: THREE.Vector3): THREE.Object3D => {
+    const found = city.group.children.find(
+      (c) => c !== city.body && !city.earth.includes(c) && c.position.distanceTo(p) < 1e-9,
+    );
+    if (!found) throw new Error("no part there");
+    return found;
+  };
+
+  for (const size of [1, 2] as const)
+    it(`city ${size}'s legs stay joined at the knee and ankle through a step, and park again`, () => {
+      const city = cityOf(stand(size, "south"));
+      const k = new Kit(40, 30);
+      const legs = legsOf(size);
+      const steps = legs.map((l, i) => walkingLeg(l, i % 2 ? 1.5 : -1, i % 2 ? 0.8 : 0, 0.4));
+      city.pose(steps, 0.4);
+      city.group.updateMatrixWorld(true);
+      expect(city.body.position.y).toBe(0.4);
+      for (const [i, l] of legs.entries()) {
+        const w = steps[i] as (typeof steps)[number];
+        const thigh = partAt(city, k.P(...w.hip));
+        const shin = partAt(city, k.P(...w.knee));
+        partAt(city, k.P(...w.ankle));
+        // The parked knee, carried by the thigh, lands on the walking knee; the same for the
+        // shin and the ankle.
+        const knee = thigh.localToWorld(k.P(...l.knee).sub(k.P(...l.hip)));
+        expect(knee.distanceTo(k.P(...w.knee))).toBeLessThan(1e-6);
+        const ankle = shin.localToWorld(k.P(...l.ankle).sub(k.P(...l.knee)));
+        expect(ankle.distanceTo(k.P(...w.ankle))).toBeLessThan(1e-6);
+      }
+      city.pose(null, 0);
+      expect(city.body.position.y).toBe(0);
+      for (const l of legs) {
+        expect(partAt(city, k.P(...l.hip)).quaternion.w).toBe(1);
+        expect(partAt(city, k.P(...l.knee)).quaternion.w).toBe(1);
+        partAt(city, k.P(...l.ankle));
+      }
+    });
 });

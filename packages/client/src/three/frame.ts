@@ -5,6 +5,7 @@ import type { CitySize, Landing } from "@idlin/sim";
 import type { Load } from "../citizen/figure.ts";
 import type { Dress } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
+import type { Leg } from "../landing/city.ts";
 import type { Grid, Standing } from "../landing/ground.ts";
 import type { PlaceKind } from "../landing/places.ts";
 import type { View } from "../landing/project.ts";
@@ -109,8 +110,17 @@ export interface Frame3 {
   readonly blows: readonly Blow3[];
   /** The chests already opened, by the chest number their place carries. */
   readonly opened: ReadonlySet<number>;
-  /** Null before the sighting. */
+  /** Null before the sighting, and in transit. */
   readonly night?: Night3 | null;
+  /** In transit, the walking city and the land under it; `stand` is then `transit.city`. */
+  readonly transit?: Transit3 | null;
+  /**
+   * On a landing: whether the ramp is down (or still boarding after lift-off), and the legs and
+   * ride while the hull settles after the plant (null once parked). Left out, the ramp is drawn
+   * down and the legs parked.
+   */
+  readonly ramp?: boolean;
+  readonly settle?: { readonly legs: readonly Leg[]; readonly ride: number } | null;
 }
 
 /** The 3D renderer as the live landing sees it. */
@@ -120,4 +130,34 @@ export interface Renderer3 {
   /** Drawing one citizen close up (`?3d=close`), so the landing's lettering is left off. */
   readonly close?: boolean;
   draw(frame: Frame3): void;
+}
+
+/**
+ * The city walking between landings (#953). Positions in the frame are in the hull's tiles, the
+ * hull's north-west corner at (0, 0), and the land moves under it: a land point (x, y) is drawn
+ * at (x - shift, y). The landing ahead lies on the land with its city spot under the hull at a
+ * shift of 0, the plant's; the landing behind with its city spot under the hull at `behind.at`.
+ */
+export interface Transit3 {
+  /** The landing stand for the hull's size, with its city at (0, 0). */
+  readonly city: Stand3;
+  /** Tiles the land has moved (`landAt` in landing/walk.ts), at the frame's tick. */
+  readonly shift: number;
+  /**
+   * Whether the walk's first step is known. After a lift-off the city stands on its marks until
+   * then, at a shift that settling moves, so nothing is laid on the land by the shift before it.
+   */
+  readonly settled: boolean;
+  /** How much of the night lifted off in is left over the land, 1 to 0 (0 with none). */
+  readonly night: number;
+  /** Each leg's pad as the walk has it (`footAt`), by its index in `legsOf`, over level ground. */
+  readonly feet: readonly { readonly dx: number; readonly z: number }[];
+  /** How far the hull rides over its parked height, in tiles. */
+  readonly ride: number;
+  /** Each leg's last step before the plant, in ticks from now: its broken earth shows from 0. */
+  readonly lastStep: readonly number[];
+  readonly behind: { readonly stand: Stand3; readonly at: number } | null;
+  readonly ahead: Stand3 | null;
+  /** The ground view the camera will hold on the plant's tick, in the hull's tiles. */
+  readonly plant: View;
 }

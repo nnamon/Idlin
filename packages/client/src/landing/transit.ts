@@ -226,3 +226,54 @@ export function transitPx(tile: number, aboard: number): number {
   }
   return last[1];
 }
+
+/**
+ * Seconds the camera takes from the transit frame to the landing's after the plant, by city size
+ * (art.md, section 12: the same pace for both), and back to the deck after lift-off.
+ */
+export const PLANT_SECONDS: Readonly<Record<CitySize, number>> = { 1: 8, 2: 9 };
+export const LIFT_SECONDS = 4;
+
+/**
+ * Under `?3d`, the night the city lifts off in stays over the land in transit for NIGHT_SECONDS
+ * and then lifts over DAWN_SECONDS. The next plant is at least 180 seconds after lift-off (the
+ * next cycle's 0:00 is at lift-off or later, and the legs plant 1,800 ticks after it), so the
+ * land is in day well before it.
+ */
+export const NIGHT_SECONDS = 10;
+export const DAWN_SECONDS = 60;
+
+/** How much of the night is left `ticks` after lift-off (fractions allowed), 1 to 0. */
+export function nightAfter(ticks: number): number {
+  const u = (ticks - NIGHT_SECONDS * TICKS_PER_SECOND) / (DAWN_SECONDS * TICKS_PER_SECOND);
+  const k = Math.max(0, Math.min(1, u));
+  return 1 - k * k * (3 - 2 * k);
+}
+
+/** An ease from 0 to 1 with no speed and no acceleration at either end (smootherstep). */
+export const easeMove = (k: number): number => {
+  const u = Math.max(0, Math.min(1, k));
+  return u * u * u * (u * (u * 6 - 15) + 10);
+};
+
+/** The aim `k` of the way from `a` to `b`: the scale in its log, the middle on the straight. */
+export function blendAim(a: Aim, b: Aim, k: number): Aim {
+  if (k <= 0) return a;
+  if (k >= 1) return b;
+  return {
+    tile: Math.exp(Math.log(a.tile) + (Math.log(b.tile) - Math.log(a.tile)) * k),
+    x: a.x + (b.x - a.x) * k,
+    y: a.y + (b.y - a.y) * k,
+  };
+}
+
+/**
+ * A citizen's height `k` of the way from `from` to `to` px across a camera move, in the scale's
+ * log as the camera has it, in steps of 2 px so a new size is baked every few frames rather than
+ * on every one.
+ */
+export function movePx(from: number, to: number, k: number): number {
+  const u = Math.max(0, Math.min(1, k));
+  const px = Math.exp(Math.log(from) + (Math.log(to) - Math.log(from)) * u);
+  return 2 * Math.round(px / 2);
+}

@@ -32,6 +32,12 @@ export interface Args {
   readonly three: boolean;
   /** With shots: the 3D landing's camera on one fighting citizen at 250 px (`--close`, `?3d=close`). */
   readonly close: boolean;
+  /**
+   * With shots: one page for them all (`--keep`), each later shot run on from the one before
+   * and drawn every 10 ticks on the way, as a page left open draws, instead of a page opened
+   * at its tick, which sees only the last 20 seconds before it. Shots must then be in order.
+   */
+  readonly keep: boolean;
 }
 
 /** Transit, the landing set down, the peace and the siege of the first cycle. */
@@ -53,10 +59,12 @@ export function parseArgs(argv: readonly string[]): Args | string {
   let kit: string | null = null;
   let three = false;
   let close = false;
+  let keep = false;
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i] as string;
     if (arg === "") return "an argument is empty";
     if (arg === "--review") review = true;
+    else if (arg === "--keep") keep = true;
     else if (arg === "--no-names") names = false;
     else if (arg === "--3d") three = true;
     else if (arg === "--close") {
@@ -105,10 +113,10 @@ export function parseArgs(argv: readonly string[]): Args | string {
   if (landing && (citizen || review || lookdev !== null || chat !== null))
     return "--landing is a run of its own, without --citizen, --review, --lookdev or --chat";
   if (
-    (!names || close || bench > 0 || seq > 0) &&
+    (!names || close || keep || bench > 0 || seq > 0) &&
     (review || lookdev !== null || citizen || landing)
   )
-    return "--no-names, --close, --bench and --seq work with shots only";
+    return "--no-names, --close, --keep, --bench and --seq work with shots only";
   if (three && (review || lookdev !== null || landing))
     return "--3d works with shots, or with --citizen for the lit citizen's sheet";
   if (kit !== null && (review || lookdev !== null || citizen || landing || chat === "none"))
@@ -134,5 +142,6 @@ export function parseArgs(argv: readonly string[]): Args | string {
     kit,
     three,
     close,
+    keep,
   };
 }

@@ -127,22 +127,24 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   server's messages and `message.ts` reads it; a city of its own writes and
   reads the same messages the server sends. `?renderer=canvas` draws with Canvas 2D.
   `?3d` loads the 3D landing (`packages/client/src/three/`, three.js), and only
-  then: on a landing before the sighting, the live landing hands it each
-  frame's figures at their 2D places. It draws the frame through the cabinet
+  then: on a landing before the sighting and in transit, the live landing
+  hands it each frame's figures at their 2D places. It draws the frame through the cabinet
   projection as a camera, and the landing puts that down as its ground and
   letters over it as usual. Its city (`three/city*.ts`) is built from the plan
   and heights in `landing/city.ts`, with its smoke and flag moved by the tick.
   Its monsters and dens are `three/monster.ts` and `three/den.ts`. Its
   country is laid over the same terrain the 2D viewer draws past the map's
-  edge (`three/layout.ts`: woods, rock outcrops, boulders, grass). Its blows
-  are stand-ins, and transit and the dusk stay 2D
+  edge (`three/layout.ts`: woods, rock outcrops, boulders, grass). In transit
+  the city walks on jointed legs over the landings behind and ahead
+  (`three/transit.ts`), and the camera moves between deck and landing in one
+  eased move (art.md section 12). Its blows are stand-ins, and the dusk stays 2D
   ([decisions/0078](decisions/0078-a-lit-3d-landing-through-the-cabinet-projection.md)).
   The citizen is a lit model five heads tall: `three/rig.ts` lays the poses of
   `citizen/pose.ts` on that body, `three/figure.ts` builds the armour, cloth
   and weapon for a dress, pose and facing from the solids in `three/shape.ts`,
   and `three/citizen.ts` gives it its material, contact shadow and the drawing
   of a citizen behind cover. `?3d=close` puts the camera on the first citizen
-  in a blow at 250 px, and `?citizen3d=<page>` (`close`, `poses`, `facings`,
+  in a blow at 250 px (100 px in transit), and `?citizen3d=<page>` (`close`, `poses`, `facings`,
   `crowd`) is the model's own sheet, from `three/citizen-sheet.ts`.
   Until the server sends a world, and while it cannot be reached, the page says
   "waiting for the world" over the frame.
@@ -171,6 +173,12 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   60 a second), as `<name>-seq/000.png` on, with `<name>-seq.history.json`, and
   prints the flicker index of the worst step from one frame to the next, with
   every step's index in `<name>-seq.flicker.json`.
+  A page opened at a tick is handed only the last 20 seconds before it, so it
+  sees a transit as a page opened in the middle of one would. `--keep` takes
+  every shot on one page instead, in order, running it on from the last shot
+  and drawing every 10 ticks on the way, with a frame saved every 100 ticks as
+  `keep/<tick>.png`: that shows a lift-off and the transit after it as a page
+  left open sees them.
   `--kit mixed` starts the crowd dressed from `content/kits/mixed.txt`, as
   `?kit=` does: crowd-15 at hour 1, 10 and 100 for the citizen's look.
   The `--review` set takes a frame from each beat of the first cycle with the

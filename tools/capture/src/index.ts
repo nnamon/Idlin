@@ -11,7 +11,10 @@
 // from its first 0:00 before the page draws. The city uses crowd-15 by
 // default. Pass `--chat none` to capture a city without chatters, or
 // `--kit mixed` to start the crowd aboard at tick 0 in the Arms and gear
-// content/kits/mixed.txt gives them.
+// content/kits/mixed.txt gives them. A page opened at a tick sees only the
+// last 20 seconds before it; with `--keep` one page takes every shot in turn,
+// run on from the one before, so a lift-off and the transit after it are seen
+// as a page left open sees them.
 //
 // `--review` writes storyboard.png, a frame from each beat of the first cycle
 // and the next legs-plant; storyboard-640.png, the same as a 640-wide window
@@ -74,7 +77,13 @@ const {
   kit,
   three,
   close,
+  keep,
 } = args;
+/** With `--keep`, the ticks a kept page is run on between the frames it draws, and saves. */
+const KEEP_STEP = 10;
+const KEEP_STILL = 100;
+/** A 3D frame drawn by SwiftShader on the CPU can take longer than Playwright's 30 s to shoot. */
+const SHOT_MS = three ? 180_000 : 30_000;
 // Read the baseline before anything else, so a wrong folder fails at once and not after the run.
 const before = baseline ? decodePng(await readFile(join(baseline, "storyboard.png"))) : null;
 
@@ -194,6 +203,30 @@ if (citizen || landing) {
   process.exit(problems.length > 0 ? 1 : 0);
 }
 
+/** Whether a page is open that `--keep` runs on. */
+let kept = false;
+
+/**
+ * Runs the open page on to `tick`, drawing every KEEP_STEP ticks as a page left open would, and
+ * returns the tick it reached. Fails for a tick the page has already passed.
+ */
+async function runOn(tick: number): Promise<number> {
+  let now = (await page.evaluate(() => (window as unknown as { idlin: Idlin }).idlin.state())).tick;
+  if (tick < now) throw new Error(`--keep needs shots in order: tick ${tick} is before ${now}`);
+  while (now < tick) {
+    const n = Math.min(KEEP_STEP, tick - now);
+    await page.evaluate((k) => (window as unknown as { idlin: Idlin }).idlin.advance(k), n);
+    const was = now;
+    now += n;
+    // A frame each time the run passes a multiple of KEEP_STILL ticks, as `keep/<tick>.png`.
+    if (Math.floor(now / KEEP_STILL) > Math.floor(was / KEEP_STILL)) {
+      await mkdir(join(outDir, "keep"), { recursive: true });
+      await page.screenshot({ path: join(outDir, "keep", `${now}.png`), timeout: SHOT_MS });
+    }
+  }
+  return now;
+}
+
 for (const shot of wanted) {
   // name:tick[:width[:height]]. A width other than 1920 shows the frame as a smaller
   // window would; a height that is not 9/16 of it shows how the frame fills another shape.
@@ -213,9 +246,13 @@ for (const shot of wanted) {
     server.close();
     process.exit(2);
   }
-  await page.setViewportSize(size);
-  await open(Number(tick));
-  await page.screenshot({ path: join(outDir, `${name}.png`) });
+  const at = keep && kept ? await runOn(Number(tick)) : null;
+  if (at === null) {
+    await page.setViewportSize(size);
+    await open(Number(tick));
+    kept = true;
+  }
+  await page.screenshot({ path: join(outDir, `${name}.png`), timeout: SHOT_MS });
   console.log(`saved ${join(outDir, `${name}.png`)}`);
   // The name plates' layout beside the frame, so leaders can be measured rather than eyed.
   const plates = await page.evaluate(() =>

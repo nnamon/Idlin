@@ -362,6 +362,7 @@ export {
   checkPrograms,
   createCity,
   createWorld,
+  crewLanding,
   DOWN_TICKS,
   elementAt,
   enemies,
