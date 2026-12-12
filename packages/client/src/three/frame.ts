@@ -7,6 +7,7 @@ import type { Load } from "../citizen/figure.ts";
 import type { Dress } from "../citizen/look.ts";
 import type { Facing, Pose } from "../citizen/pose.ts";
 import type { Leg } from "../landing/city.ts";
+import type { Marked } from "../landing/drops.ts";
 import type { Grid, Standing } from "../landing/ground.ts";
 import type { PlaceKind } from "../landing/places.ts";
 import type { View } from "../landing/project.ts";
@@ -129,6 +130,29 @@ export interface Kill3 {
   readonly citizen: boolean;
 }
 
+/** A drop's marker on the ground (landing/drops.ts): a rare, a unique, an Add or an Acid. */
+export interface Drop3 {
+  readonly id: number;
+  /** Tiles east, south and up, as a citizen's: up only on the deck. */
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly kind: Marked;
+  /** Radians off upright, positive toward the east: set only on the tick it falls. */
+  readonly lean: number;
+  /** The unique's plate, across and up, in citizen heights; zero for the rest. */
+  readonly plate: readonly [number, number];
+}
+
+/** Dust at a marker's foot on the two ticks from when it is planted or taken. */
+export interface Dust3 {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  /** Ticks since it was raised: 0 or 1. */
+  readonly age: number;
+}
+
 export interface Frame3 {
   readonly stand: Stand3;
   readonly tick: number;
@@ -155,6 +179,9 @@ export interface Frame3 {
    */
   readonly ramp?: boolean;
   readonly settle?: { readonly legs: readonly Leg[]; readonly ride: number } | null;
+  /** The drops' markers, and the dust where one was planted or taken. Left out, none. */
+  readonly drops?: readonly Drop3[];
+  readonly dust?: readonly Dust3[];
 }
 
 /** The 3D renderer as the live landing sees it. */
@@ -172,6 +199,8 @@ export interface Renderer3 {
   draw(frame: Frame3): ReadonlyMap<number, readonly [number, number, number]>;
   /** What building figures has cost, for the bench. */
   stats?(): Record<string, number>;
+  /** Where the last frame drew each unique's plate, its middle, by drop id, in tiles east, south and up. */
+  plates?(): ReadonlyMap<number, readonly [number, number, number]>;
   /**
    * Where the last frame drew a citizen inside each of `boxes` (layout pixels, whole), for the
    * den lettering, which leaves those pixels out so a figure standing on it shows whole (#978):

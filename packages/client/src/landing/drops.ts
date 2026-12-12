@@ -110,3 +110,96 @@ export function markerDrawing(kind: Marked, px: number, name = ""): Drawing {
   }
   return drawing(`marker/${kind}/${name}@${px}`, ops);
 }
+
+// ---------------------------------------------------------------------------
+// The markers as the 3D landing has them (#1001): the same drops and sizes, as lit objects.
+
+/** How far a marker leans on the tick it is planted, in radians. */
+export const LEAN = 0.35;
+/** Ticks of dust at a marker's foot from the tick it is planted or taken. */
+export const DUST_TICKS = 2;
+
+/** Where the unique's plate is on its pole, in citizen heights: its left edge and its top. */
+export const PLATE_AT = { x: 6 / TALL, top: MARKER_TALL.unique - 20 / TALL } as const;
+
+/** The unique's plate across and up, in citizen heights, for a citizen `px` tall: as `markerDrawing`. */
+export function plateOf(name: string, px: number): [number, number] {
+  const k = unitPx(px);
+  const size = nameSize(px);
+  return [Math.max(160, (name.length * size * 0.56 + size) / k) / TALL, (size * 1.5) / k / TALL];
+}
+
+/** A drop as the markers need it: `World["drops"]` has these and more. */
+export interface Fallen {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly tick: number;
+  readonly kind: string;
+  readonly bundle?: unknown;
+}
+
+/** A marked drop that left the ground, and the tick it went. */
+export interface Taken {
+  readonly x: number;
+  readonly y: number;
+  readonly at: number;
+}
+
+/** Whether a drop has a marker on the landing: rare, unique, Add and Acid, never a bundle's. */
+export const isMarked = (d: Fallen): boolean =>
+  !d.bundle && (MARKED as readonly string[]).includes(d.kind);
+
+/**
+ * The marked drops of the last tick's ground (`before`) picked up on `tick` (the ids in
+ * `picked`, the tick's pickups), added to the ones in `taken` still raising dust. A drop that
+ * leaves the ground any other way raises none.
+ */
+export function takenSince(
+  before: readonly Fallen[],
+  picked: readonly number[],
+  tick: number,
+  taken: readonly Taken[],
+): Taken[] {
+  const out = taken.filter((t) => t.at <= tick && tick - t.at < DUST_TICKS);
+  if (!picked.length) return out;
+  const ids = new Set(picked);
+  for (const d of before) if (isMarked(d) && ids.has(d.id)) out.push({ x: d.x, y: d.y, at: tick });
+  return out;
+}
+
+/** One marker on the tick: its kind, its lean, and whether dust is up at its foot. */
+export interface Planted {
+  readonly drop: Fallen;
+  readonly kind: Marked;
+  /** Radians off upright, positive toward the east: only on the tick it falls. */
+  readonly lean: number;
+  /** Ticks since it fell while that is under DUST_TICKS, else null. */
+  readonly dust: number | null;
+}
+
+/**
+ * The markers standing on `tick`: each marked drop, leaning on the tick it fell (east or west by
+ * its id) and upright from the next, with dust over those two ticks. A drop is gone on the tick
+ * it is taken, so it is simply not among `drops`.
+ */
+export function plantedAt(drops: readonly Fallen[], tick: number): Planted[] {
+  const out: Planted[] = [];
+  for (const d of drops) {
+    if (!isMarked(d)) continue;
+    const age = tick - d.tick;
+    out.push({
+      drop: d,
+      kind: d.kind as Marked,
+      lean: age === 0 ? (d.id % 2 === 0 ? LEAN : -LEAN) : 0,
+      dust: age >= 0 && age < DUST_TICKS ? age : null,
+    });
+  }
+  return out;
+}
+
+/** The unique's name alone, centred on its anchor, for lettering over the 3D plate. */
+export function nameDrawing(name: string, px: number): Drawing {
+  const size = nameSize(px);
+  return drawing(`marker-name/${name}@${size}`, [{ k: "text", s: name, x: 0, y: 0, size, c: INK }]);
+}

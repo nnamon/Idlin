@@ -37,6 +37,7 @@ import { type City3, cityOf } from "./city.ts";
 import { SMOKE_LIGHT } from "./city-sky.ts";
 import { countryOf, placesOf } from "./country.ts";
 import { coveredShare, type Laid, ringOf, Through } from "./cover.ts";
+import { Markers } from "./drops.ts";
 import { coverMask, type Frame3, type Renderer3, type Stand3, type Transit3 } from "./frame.ts";
 import { type Field, fieldOf, groundMesh, groundZ, WATER_LEVEL, waterMesh } from "./ground.ts";
 import { hordeMonsters } from "./horde.ts";
@@ -199,6 +200,8 @@ export class Landing3D implements Renderer3 {
   private moving = new THREE.Group();
   /** The monsters' instanced meshes, kept between frames. */
   private readonly monsters = new Monsters();
+  /** The drops' markers, kept between frames (#1001). */
+  private readonly markers = new Markers();
   /** The horde, darker than the landing's monsters, its rim cooled to the dusk. */
   private readonly horde = new Monsters({
     value: 0.6,
@@ -422,12 +425,32 @@ export class Landing3D implements Renderer3 {
     };
   }
 
+  plates(): ReadonlyMap<number, readonly [number, number, number]> {
+    return this.markers.plateAt;
+  }
+
   stats(): Record<string, number> {
+    // With the last frame's draw calls and triangles over every pass, the sun's shadow among them.
     return {
       ...figureCacheStats(),
       throughFlips: this.through.flips,
       throughShowing: this.through.showing().length,
+      drawCalls: this.drawn.calls,
+      triangles: this.drawn.triangles,
     };
+  }
+
+  /** What the last frame drew, over every pass. */
+  private readonly drawn = { calls: 0, triangles: 0 };
+
+  /** Draws the frame through every pass, counting what it draws. */
+  private render(): void {
+    const info = this.renderer.info;
+    info.autoReset = false;
+    info.reset();
+    this.composer.render();
+    this.drawn.calls = info.render.calls;
+    this.drawn.triangles = info.render.triangles;
   }
 
   /** The citizens showing through a monster in the last frame, by id. */
@@ -598,7 +621,7 @@ export class Landing3D implements Renderer3 {
     this.showThrough(frame);
     this.setHaze(frame, v, 0, 0, CW, CH);
     this.renderer.shadowMap.needsUpdate = true;
-    this.composer.render();
+    this.render();
     return stood;
   }
 
@@ -648,6 +671,10 @@ export class Landing3D implements Renderer3 {
     });
     this.monsters.update(monsters, tall);
     this.moving.add(this.monsters.group);
+    this.markers.update(frame.drops ?? [], frame.dust ?? [], tall, (x, y, z) =>
+      feetZ(z, ground(x, y), WATER_LEVEL, tall),
+    );
+    this.moving.add(this.markers.group);
     const surface = (x: number, y: number): number => Math.max(ground(x, y), WATER_LEVEL);
     const blows = blowsOf(
       frame.blows.map((b) => ({ ...b, from: lift(b.from), to: lift(b.to) })),
@@ -780,7 +807,7 @@ export class Landing3D implements Renderer3 {
     const [CW, CH] = CITIES[stand.size].hull;
     this.setHaze(frame, v, stand.landing.city.x, stand.landing.city.y, CW, CH);
     this.renderer.shadowMap.needsUpdate = true;
-    this.composer.render();
+    this.render();
     return stood;
   }
 
