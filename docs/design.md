@@ -1,5 +1,8 @@
 # Idlin: design
 
+For the redesign, start with the [Orchard Lock handoff](../orchard/HANDOFF.md).
+This document describes the earlier walking-city design.
+
 This is what the game is meant to be. Almost none of it is built:
 [roadmap.md](roadmap.md) says what exists, and [slice.md](slice.md) is the
 spec for the first thing to be built, one full cycle of the city.

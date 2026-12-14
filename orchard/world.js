@@ -1,0 +1,2264 @@
+const distance = (from, to) => Math.hypot(from[0] - to[0], from[1] - to[1]);
+function route(points) {
+  const stops = [0];
+  for (let index = 1; index < points.length; index++)
+    stops.push(stops[index - 1] + distance(points[index - 1], points[index]));
+  return { points, stops, length: stops.at(-1) };
+}
+function position(path, travel) {
+  const end = path.stops.findIndex((value) => value >= travel);
+  if (end < 1) return path.points[end === 0 ? 0 : path.points.length - 1];
+  const weight = (travel - path.stops[end - 1]) / (path.stops[end] - path.stops[end - 1]);
+  return path.points[end].map(
+    (value, axis) => value * weight + path.points[end - 1][axis] * (1 - weight),
+  );
+}
+const roads = [
+  route([
+    [866, 532],
+    [738, 564],
+    [599, 600],
+    [473, 645],
+    [332, 728],
+    [238, 767],
+  ]),
+  route([
+    [866, 532],
+    [738, 564],
+    [599, 600],
+    [495, 645],
+    [605, 678],
+    [708, 743],
+    [782, 849],
+  ]),
+  route([
+    [241, 402],
+    [503, 402],
+  ]),
+  route([
+    [734, 401],
+    [544, 401],
+  ]),
+  route([
+    [786, 444],
+    [875, 549],
+    [970, 606],
+  ]),
+  route([
+    [985, 602],
+    [1370, 602],
+    [1455, 569],
+    [1503, 511],
+    [1533, 436],
+    [1620, 384],
+  ]),
+  route([
+    [985, 602],
+    [1370, 602],
+    [1430, 588],
+    [1544, 666],
+    [1651, 672],
+  ]),
+  route([
+    [985, 602],
+    [1370, 602],
+    [1455, 569],
+    [1503, 511],
+    [1580, 502],
+    [1696, 534],
+  ]),
+];
+const snowRoads = [
+  route([
+    [866, 532],
+    [822, 584],
+    [790, 654],
+    [770, 742],
+    [734, 811],
+    [662, 879],
+    [594, 911],
+    [539, 923],
+  ]),
+  route([
+    [866, 532],
+    [755, 533],
+    [636, 550],
+    [522, 586],
+    [446, 625],
+    [343, 649],
+    [245, 648],
+  ]),
+];
+const workplace = (town, role) => (role < 2 && town.journeys % 2 ? snowRoads[role] : roads[role]);
+const winterTrails = [
+  route([
+    [985, 602],
+    [1414, 578],
+    [1456, 423],
+    [1494, 336],
+  ]),
+  route([
+    [985, 602],
+    [1368, 602],
+    [1463, 712],
+    [1536, 758],
+    [1599, 744],
+  ]),
+  route([
+    [985, 602],
+    [1414, 581],
+    [1443, 518],
+    [1550, 509],
+    [1635, 472],
+    [1734, 465],
+  ]),
+];
+const trails = (town) => (town.journeys % 2 ? winterTrails : roads.slice(5));
+const shelf = route([
+  [985, 602],
+  [948, 531],
+  [963, 482],
+  [1002, 428],
+  [1088, 391],
+  [1172, 380],
+  [1230, 388],
+  [1302, 381],
+  [1440, 361],
+  [1494, 336],
+]);
+function chasePath(path, herd) {
+  if (!herd?.stand) return path;
+  const [left, level] = path.points.at(-1);
+  const extended = route([...path.points, [left + herd.stand, level + herd.stand * 0.075]]);
+  extended.trail = path;
+  return extended;
+}
+function rangeHerd(town, herd) {
+  const winter = town.journeys % 2;
+  const speed = winter ? 1.55 : 1.26;
+  herd.range ??= winter ? 226 : 119;
+  herd.before = herd.range;
+  if (!herd.range || herd.brake === 0) return;
+  if (herd.brake == null) {
+    const sighted = town.crew.some(
+      (member) =>
+        member.role === 5 &&
+        member.direction === 1 &&
+        !member.transfer &&
+        !member.rescue &&
+        member.road.length - member.progress <= 105,
+    );
+    if (sighted || herd.range <= speed * 6.5) {
+      herd.stand = sighted ? Math.max(0, herd.range - speed * 6.5) : 0;
+      herd.brake = 12;
+      herd.alert = town.tick;
+      herd.pace = (herd.range - herd.stand) / 6.5;
+      for (const member of town.crew)
+        if (member.role === 5) {
+          member.road = chasePath(member.road, herd);
+          if (member.returnRoad) member.returnRoad = chasePath(member.returnRoad, herd);
+        }
+    }
+  }
+  if (herd.brake) {
+    herd.range -= (herd.pace * herd.brake--) / 12;
+    if (!herd.brake) herd.range = herd.stand;
+  } else herd.range -= speed;
+}
+function iceReturn(town, member) {
+  if (
+    member.role !== 5 ||
+    !(town.journeys % 2) ||
+    member.direction !== -1 ||
+    !member.grip ||
+    member.load > 1 ||
+    member.progress !== member.road.length
+  )
+    return;
+  const path = chasePath(
+    member.home ? route([member.home, ...shelf.points]) : shelf,
+    town.packs[0],
+  );
+  const safeTime = Math.ceil((path.length - 348) / 5.2) + Math.ceil(348 / 7) + 2;
+  if (town.open <= safeTime) return;
+  member.returnRoad = member.road;
+  member.road = path;
+  member.progress = path.length;
+  member.action = "Taking the ice shelf";
+  town.notice = [member.name, "Cleats · taking the ice shelf"];
+}
+function firstIce(town, member) {
+  if (
+    !town.earlyIce ||
+    town.open ||
+    member.role !== 5 ||
+    member.progress ||
+    member.direction !== 1 ||
+    member.hold ||
+    member.delay ||
+    member.deep ||
+    !member.grip ||
+    member.triedIce === town.journeys
+  )
+    return;
+  if (town.tick < town.earlyIce + member.wave * town.dispatchGap || town.packs[0].spent) return;
+  member.triedIce = town.journeys;
+  member.returnRoad = member.road;
+  member.road = chasePath(shelf, town.packs[0]);
+  member.action = "Crossing before the lift";
+  town.notice = [member.name, "First tracks on the ice"];
+}
+const cargo = ["lamp oil", "iron", "fuel", "fittings", "bridge parts", "glass", "glass", "glass"];
+function valley(names, standing = false) {
+  const town = {
+    tick: 0,
+    oil: 0,
+    iron: 0,
+    fuel: 0,
+    parts: 0,
+    open: 0,
+    raises: 0,
+    glass: 0,
+    lost: 0,
+    shipments: 0,
+    drive: 0,
+    notice: ["Iron Quay", "Waiting for iron and lamp oil"],
+    crew: [],
+  };
+  town.packs = waitingPacks(0);
+  town.journeys = 0;
+  town.phase = "landing";
+  town.travel = 0;
+  town.setGlass = 0;
+  for (const name of [...names].sort()) {
+    const identity = Array.from(name).reduce(
+      (hash, letter) => (Math.imul(hash, 31) + letter.charCodeAt(0)) >>> 0,
+      0,
+    );
+    town.crew.push({
+      name,
+      index: town.crew.length,
+      identity,
+      preference: 0,
+      expeditions: 0,
+      stash: 0,
+      inlay: 0,
+      grip: false,
+      bootsFirst: !!(identity & 2),
+      progress: 0,
+      prior: 0,
+      direction: 1,
+      face: 1,
+      lane: 0,
+      delay: 0,
+      hold: 0,
+      load: 0,
+      walk: 0,
+      delivered: 0,
+      losses: 0,
+      skill: 0,
+      deep: !!(identity & 1),
+      action: "Waiting",
+      recall: false,
+    });
+  }
+  town.standing = standing;
+  assignments(town);
+  if (names.length && names.length < 6) {
+    town.parts = town.fuel = 1;
+    town.notice = ["Iron Quay", "First lift supplied"];
+  }
+  return town;
+}
+function assignments(town) {
+  const score = (member) =>
+    member.expeditions * 10 + member.stash + member.inlay - member.identity / 4294967296;
+  const ordered = town.crew
+    .slice()
+    .sort((first, second) => second.preference - first.preference || score(first) - score(second));
+  const requests = ordered.filter((member) => member.preference === 1).length;
+  const willing = ordered.filter((member) => member.preference >= 0).length;
+  const duties = [2, 3, 4, 0, 1];
+  if (requests > ordered.length - 5 && ordered.length >= 6) {
+    const batch = ordered.length < 10 ? 1 : 2;
+    duties.length = 0;
+    for (const [supply, raw, worker] of [
+      [town.fuel, town.oil, 0],
+      [town.parts, town.iron, 1],
+    ]) {
+      if (supply < 2) duties.push(worker + 2);
+      if (raw < (2 - supply) * batch) duties.push(worker);
+    }
+    duties.push(4);
+  }
+  const scouts = Math.max(
+    0,
+    Math.min(
+      ordered.length - duties.length,
+      willing,
+      Math.max(requests, Math.ceil(ordered.length * 0.4)),
+    ),
+  );
+  town.dispatchGap = Math.min(9, Math.floor(78 / Math.max(1, scouts - 1)));
+  const used = [0, 0],
+    parties = [[], [], []];
+  for (const member of ordered.slice(0, scouts))
+    if (member.destination != null) parties[member.destination].push(member);
+  for (const member of ordered.slice(0, scouts))
+    if (member.destination == null) {
+      const smallest = parties.reduce((best, party) => (party.length < best.length ? party : best));
+      smallest.push(member);
+    }
+  for (const [rank, member] of ordered.entries()) {
+    const duty = rank - scouts;
+    const role =
+      ordered.length < 6
+        ? 0
+        : duty < 0
+          ? 5 + parties.findIndex((party) => party.includes(member))
+          : (duties[duty] ?? (duty - duties.length) % 2);
+    member.role = role;
+    member.road = workplace(town, role);
+    member.lane = 0;
+    member.delay = 0;
+    member.home =
+      ordered.length < 6
+        ? [
+            junction[0] + (member.index - (ordered.length - 1) / 2) * 24,
+            junction[1] + (member.index % 2) * 21,
+          ]
+        : null;
+    member.wave = 0;
+    member.flank = 0;
+    if (role >= 5) {
+      const party = parties[role - 5],
+        place = party.indexOf(member),
+        row = place % 4;
+      member.road = trails(town)[role - 5];
+      member.expeditions++;
+      member.wave = rank;
+      member.lane =
+        (row - (Math.min(4, party.length) - 1) / 2) *
+        Math.min(28, 66 / Math.max(1, party.length - 1));
+      member.flank = Math.floor(place / 4);
+    }
+    if (role < 2) {
+      member.delay = used[role] * 49;
+      member.unload = used[role];
+      member.lane = used[role]++;
+    }
+  }
+  for (const member of ordered)
+    if (member.role < 2) {
+      const middle = (used[member.role] - 1) / 2;
+      member.lane = (member.lane - middle) * Math.min(34, 78 / Math.max(1, middle));
+      if (member.home) member.road = smallRoute(town, member, 0);
+    }
+  if (town.standing) {
+    const hunters = parties[0].filter((member) => member.deep);
+    const winter = town.journeys % 2;
+    const needRoad = hunters.some((member) => !member.harness && !member.seal);
+    const needTow = hunters.some((member) => !member.grip && !member.rosin);
+    for (const member of town.crew) {
+      member.offer =
+        member.role === 6 && !member.deep && (winter ? needTow : needRoad && !member.seal);
+      member.send = member.role === 7 && member.deep && !member.seal;
+    }
+  }
+  if (!town.tick) preparePost(town, ordered.slice(0, scouts));
+}
+function newPacks() {
+  return [16, 14, 18].map((health) => ({
+    health,
+    rank: 0,
+    lastHit: -100,
+    charge: 0,
+    target: null,
+    spent: false,
+  }));
+}
+function waitingPacks(journeys) {
+  const packs = newPacks();
+  packs[0].before = packs[0].range = journeys % 2 ? 226 : 119;
+  packs[0].waiting = true;
+  return packs;
+}
+function atSluice(town, member) {
+  return member.role === 6 && town.journeys % 2 === 0;
+}
+const abbeyWay = [
+  [951, 517],
+  [965, 458],
+  [1005, 413],
+  [1056, 399],
+  [1122, 385],
+  [1198, 378],
+  [1274, 381],
+  [1345, 392],
+  [1410, 399],
+];
+function abbeyReturn(town, member) {
+  const gate = town.packs[1];
+  if (
+    !gate.donor ||
+    !town.open ||
+    town.tick - gate.raised < 42 ||
+    member.role !== 5 ||
+    member.direction !== -1 ||
+    !member.load ||
+    member.progress !== member.road.length
+  )
+    return;
+  const exit = shorePoint(member, 0),
+    hunt = shorePoint(member, member.progress);
+  const stones = abbeyWay.map(([left, base]) => [left, base + member.lane * 0.4]);
+  const path = route([exit, ...stones, hunt]);
+  path.refuge = path.stops.at(-2);
+  member.returnRoad = member.road;
+  member.road = path;
+  member.progress = path.length;
+  member.action = "Making for the abbey";
+}
+function millWork(town, mill) {
+  for (const member of town.crew) {
+    if (!member.winding || member.role !== 6) continue;
+    member.turns++;
+    if (member.turns < 46) continue;
+    if (member.turns === 46) {
+      member.load = 1;
+      member.skill++;
+    }
+    if ((member.tow ?? member.offer) && !mill.operator) {
+      member.action = "Engaging the ice tow";
+      if (member.turns < 79) continue;
+      member.load--;
+      mill.operator = member.name;
+      mill.started = town.tick;
+      town.notice = [member.name, "Spent one glass on the ice tow"];
+    }
+    member.direction = -1;
+    member.winding = false;
+    member.action = member.load ? "Carrying 1 glass" : "Ice tow running";
+  }
+}
+function windGate(town, gate) {
+  const hands = town.crew.filter((member) => member.winding);
+  gate.previous = gate.turns ?? 0;
+  if (!hands.length || !town.open) return;
+  gate.turns = gate.previous + hands.length;
+  const donor =
+    gate.turns >= 69 &&
+    !gate.donor &&
+    !gate.released &&
+    (hands.find((member) => member.divert && !member.seal) ??
+      hands.find((member) => member.divert == null && member.offer && !member.seal));
+  if (donor) {
+    gate.donor = donor.name;
+    gate.raised = town.tick;
+    donor.divert = undefined;
+    town.notice = town.gateNotice = [donor.name, "Spent one glass to raise the abbey road"];
+  }
+  for (const member of hands) {
+    member.turns++;
+    if (!member.load && gate.turns >= 69) {
+      member.load = 1;
+      member.skill++;
+      member.action = "Opening the sluice";
+    }
+    if (member.load && (gate.donor || !member.deep || gate.turns >= 214)) {
+      if (member === donor) member.load--;
+      member.winding = false;
+      member.direction = -1;
+      member.action = member.load ? "Carrying 1 glass" : "Raised the abbey road";
+    }
+  }
+  if (!gate.donor && gate.previous < 214 && gate.turns >= 214) {
+    town.duration += 90;
+    town.open += 90;
+    gate.released = town.tick;
+    town.notice = [
+      hands.map((member) => member.name).join(" & "),
+      "Sluice open · 9 seconds gained",
+    ];
+    town.gateNotice = town.notice;
+  }
+}
+const leaderApproach = 10;
+function waitingForLeader(pack, strike, tick) {
+  return strike < 8 && pack.entry + leaderApproach - tick > 8 - strike;
+}
+function hunt(town, pack, place) {
+  if (pack.spent) return;
+  const hunters = town.crew.filter((member) => member.role === place + 5 && member.fighting);
+  if (!hunters.length) {
+    pack.charge = 0;
+    pack.target = null;
+    return;
+  }
+  const lynx = place === 2 && town.journeys % 2;
+  const mantle = place === 2 && pack.rank;
+  const recovering = town.tick - pack.broken < 31;
+  if (!pack.charge && !recovering) {
+    pack.target = hunters.reduce((first, second) => (first.load > second.load ? first : second));
+    pack.charge = pack.rank ? 25 : 33;
+  }
+  if (pack.charge && !--pack.charge && hunters.includes(pack.target)) {
+    const target = pack.target;
+    if (lynx) pack.landing = shorePoint(target, target.progress);
+    const brace = lynx && target.grip ? 4 : 0;
+    pack.rush = town.tick;
+    target.knock = town.tick;
+    target.stagger = Math.max(3, (pack.rank ? 9 : 5) - brace - 2 * (target.mantle || 0));
+    target.stun = target.stagger;
+    target.strike = 0;
+    if (brace) town.notice = [target.name, "Held the ice in cleats"];
+  }
+  for (const member of hunters) {
+    if (member.stun) {
+      member.stun--;
+      continue;
+    }
+    if (waitingForLeader(pack, member.strike, town.tick - 1)) continue;
+    member.strike = (member.strike + 1) % 13;
+    if (member.strike !== 8) continue;
+    member.contact = town.tick;
+    const tusk = pack.rank && member.tusk;
+    pack.health -=
+      3 + Math.min(3, Math.floor(member.skill / 4)) + (member.inlay || 0) + (tusk ? 6 : 0);
+    pack.lastHit = town.tick;
+    if (tusk) {
+      member.tusk = false;
+      town.notice = [member.name, "Spent a winter tusk · 6 extra damage"];
+    }
+    if (
+      mantle &&
+      pack.health > 0 &&
+      pack.charge > 0 &&
+      pack.charge <= 12 &&
+      pack.target !== member &&
+      hunters.includes(pack.target)
+    ) {
+      pack.broken = town.tick;
+      pack.charge = 0;
+      town.breakNotice = [
+        member.name,
+        `Broke the ${lynx ? "pounce" : "sweep"} for ${pack.target.name}`,
+      ];
+    }
+    if (pack.health > 0) continue;
+    pack.fall = town.tick;
+    pack.fallenRank = pack.rank;
+    pack.rush = undefined;
+    if (!pack.rank) pack.entry = town.tick;
+    for (const companion of hunters) {
+      companion.skill++;
+      companion.load++;
+      if (lynx && pack.rank + 1 > (companion.mantle || 0)) companion.pelt = pack.rank + 1;
+      if (companion.deep && !pack.rank) {
+        companion.action = lynx
+          ? "Facing the silver lynx"
+          : place === 2
+            ? "Facing the mantled heron"
+            : "Facing the crown";
+        continue;
+      }
+      companion.fighting = false;
+      companion.direction = -1;
+      companion.action = `Carrying ${companion.load} glass`;
+    }
+    if (pack.rank) pack.spent = true;
+    else {
+      pack.rank = 1;
+      pack.health = [22, 17, 25][place];
+      pack.charge = 0;
+    }
+    break;
+  }
+}
+const junction = roads[0].points[0];
+function huntingPlace(member) {
+  return 5 + (member.destination ?? member.index % 3);
+}
+function smallParty(town, member) {
+  const party = town.crew.filter(
+    (other) => other.preference >= 0 && huntingPlace(other) === huntingPlace(member),
+  );
+  const rank = party.indexOf(member);
+  member.role = huntingPlace(member);
+  member.lane = (rank - (party.length - 1) / 2) * Math.min(35, 68 / Math.max(1, party.length - 1));
+}
+function smallRoute(town, member, role) {
+  const path = (role >= 5 ? trails(town)[role - 5] : workplace(town, role)).points;
+  const approach =
+    role === 2 || role === 3
+      ? [
+          [800, 444],
+          [775, 403],
+        ]
+      : [];
+  return route([member.home, ...approach, ...(role < 2 || role === 4 ? path.slice(1) : path)]);
+}
+function soloJob(town, member) {
+  const leaving = town.raises > town.journeys,
+    priming = town.crew.some((other) => other.role === 4 && other.load);
+  const target = leaving || !town.journeys ? 1 : 2;
+  const pending = (role) =>
+    town.crew.filter(
+      (other) =>
+        other !== member &&
+        other.role === role &&
+        (other.load || (role < 2 && other.direction === 1 && other.progress)),
+    ).length;
+  const fuel = target - town.fuel - pending(2),
+    parts = target - town.parts - pending(3);
+  let role;
+  if (town.open > 360 && member.preference >= 0) role = huntingPlace(member);
+  else if (fuel > 0 && town.oil) role = 2;
+  else if (parts > 0 && town.iron) role = 3;
+  else if (fuel > pending(0)) role = 0;
+  else if (parts > pending(1)) role = 1;
+  else if (!leaving && !priming && town.parts >= target && town.fuel >= target) role = 4;
+  else role = town.oil + pending(0) <= town.iron + pending(1) ? 0 : 1;
+  if (member.role === role) return;
+  member.road = smallRoute(town, member, role);
+  member.role = role;
+  member.lane = 0;
+  if (role >= 5) smallParty(town, member);
+}
+const journeyTicks = 430;
+function winterRun(names, boots, help, press = false) {
+  const world = valley(names),
+    hunter = world.crew.find((member) => member.name === "SirNapsAlot");
+  if (press) world.crew.find((member) => member.name === "Ravenclaw_Rae").makeRosin = true;
+  hunter.bootsFirst = boots;
+  hunter.preference = 1;
+  while (!world.journeys && world.tick < 5000) stepTown(world);
+  hunter.deep = true;
+  const partner = world.crew.find((member) => member.wave === 3 && member.role === 5);
+  partner.deep = help;
+  return { world, hunter, partner };
+}
+const berths = [
+  [513, 405],
+  [732, 398],
+  [225, 292],
+  [460, 288],
+  [375, 298],
+  [295, 281],
+  [136, 399],
+  [617, 410],
+  [235, 390],
+  [296, 408],
+  [354, 395],
+  [427, 410],
+  [154, 284],
+  [533, 286],
+  [672, 392],
+];
+const stairs = [
+  [565, 292],
+  [697, 402],
+];
+function berth(member) {
+  return berths[member.seat ?? member.index];
+}
+function reserveGarden(town) {
+  for (const member of town.crew) {
+    member.seat = member.index;
+    member.reserved = false;
+  }
+  if (town.journeys % 2) return;
+  const applicants = town.crew
+    .filter((member) => member.makeRosin)
+    .sort((first, second) => (first.harvests || 0) - (second.harvests || 0));
+  const available = [2, 12];
+  for (const member of applicants.slice(0, 2)) {
+    const seat = available.splice(Math.max(0, available.indexOf(member.seat)), 1)[0];
+    const other = town.crew.find((worker) => worker.seat === seat);
+    if (other) other.seat = member.seat;
+    member.seat = seat;
+    member.reserved = true;
+  }
+}
+const shops = [
+  [381, 256, 1],
+  [495, 250, -1],
+  [185, 384, 1],
+  [433, 433, -1],
+  [568, 387, 1],
+];
+function bookShops(town) {
+  const rounds = shops.map(() => 0);
+  for (const member of town.crew) {
+    member.booking = null;
+    if (!member.settingTrip) continue;
+    const [home, level] = berth(member);
+    const index = level < 310 ? (home < 330 ? 0 : 1) : home < 320 ? 2 : home < 575 ? 3 : 4;
+    const [left, base, face] = shops[index],
+      stop = left - 20 * face;
+    const path =
+      index === 3
+        ? route([
+            [home, level],
+            [home < left ? 397 : 497, 410],
+            [stop, base],
+          ])
+        : route([
+            [home, level],
+            [home + (stop - home) * 0.74, level < 310 ? 284 : 401],
+            [stop, base],
+          ]);
+    member.booking = { index, path, face, begin: 82 + rounds[index]++ * 106 + index * 5 };
+  }
+}
+function benchWork(town, member, work) {
+  const { path, face, begin } = member.booking,
+    age = town.travel - begin;
+  const along = Math.max(0, path.length - 4.8 * Math.max(0, -age, age - 40));
+  [work.left, work.level] = position(path, along);
+  member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
+  work.setting = age >= 1 && age <= 39;
+  work.beat = age - 1;
+  member.face = age >= 0 && age <= 40 ? face : Math.sign(work.left - work.prior) || member.face;
+  member.action = work.setting
+    ? member.tailoring
+      ? "Clasping the mantle"
+      : "Setting glass"
+    : along
+      ? age < 0
+        ? "Taking glass to the bench"
+        : "Returning from the bench"
+      : "Aboard";
+  if (age === 34) fitGlass(town, member);
+}
+function planKiln(town) {
+  town.kiln = null;
+  if (town.oil < 2 || town.iron < 1 + Number(!!town.freight)) return;
+  const makers = town.crew.filter(
+    (member) =>
+      member.preference < 0 &&
+      !member.reserved &&
+      !member.booking &&
+      member !== town.freight?.driver &&
+      member !== town.freight?.porter &&
+      fitted(member) < 3,
+  );
+  makers.sort((first, second) => (first.castings || 0) - (second.castings || 0));
+  const maker = makers[0];
+  if (!maker) return;
+  const home = berth(maker),
+    access = home[1] < 310 ? stairs : [];
+  const runs = [
+    route([home, ...access, [271, 400], [246, 372]]),
+    route([
+      [246, 372],
+      [321, 364],
+      [409, 366],
+    ]),
+    route([
+      [409, 366],
+      [490, 381],
+      [548, 370],
+    ]),
+    route([
+      [548, 370],
+      [473, 370],
+    ]),
+    route([[473, 370], [491, 402], ...[...access].reverse(), home]),
+  ];
+  const speed = Math.max(4.5, runs.reduce((total, run) => total + run.length, 0) / 343);
+  const lengths = runs.map((run) => Math.ceil(run.length / speed));
+  const start = Math.max(
+    0,
+    Math.min(
+      132 - lengths[0] - lengths[1],
+      journeyTicks - 79 - lengths.reduce((sum, value) => sum + value, 0),
+    ),
+  );
+  const oil = start + lengths[0] + 9,
+    lit = oil + lengths[1],
+    iron = lit + lengths[2] + 9,
+    turn = iron + lengths[3];
+  town.kiln = {
+    maker,
+    runs,
+    lengths,
+    start,
+    oil,
+    lit,
+    iron,
+    turn,
+    cast: turn + 41,
+    finish: turn + 54,
+  };
+}
+function fireKiln(town, member, work) {
+  const { runs, lengths, start, oil, lit, iron, turn, cast, finish } = town.kiln;
+  const time = town.travel;
+  const stage = time < oil ? 0 : time < lit ? 1 : time < iron ? 2 : time < finish ? 3 : 4;
+  const age = time - [start, oil, lit, iron, finish][stage];
+  const path = runs[stage],
+    along = path.length * Math.min(1, Math.max(0, age / lengths[stage]));
+  [work.left, work.level] = position(path, along);
+  member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
+  member.face = Math.sign(work.left - work.prior) || (stage === 0 || stage === 3 ? -1 : 1);
+  work.carrying = stage === 1 || (stage === 3 && time < turn);
+  work.tending = time >= turn && time < finish;
+  member.action =
+    time < start || (stage === 4 && along === path.length)
+      ? "Aboard"
+      : [
+          "Collecting lamp oil",
+          "Fueling the furnace",
+          "Fetching an iron mould",
+          "Carrying the mould",
+          "Bringing glass home",
+        ][stage];
+  if (work.tending) member.action = time < cast ? "Turning the glass drum" : "Cooling the glass";
+  if (time === oil) town.oil -= 2;
+  if (time === iron) town.iron--;
+  if (time === cast) {
+    member.stash++;
+    member.castings = (member.castings || 0) + 1;
+    town.glass++;
+    town.notice = [member.name, "Cast one glass for the next fitting"];
+  }
+}
+function assignFreight(town) {
+  town.freight = null;
+  if (town.counterweight || !town.iron) return;
+  const free = town.crew.filter((member) => !member.settingTrip && berth(member)[1] > 380);
+  function nearest(left) {
+    return free
+      .sort((first, second) => Math.abs(berth(first)[0] - left) - Math.abs(berth(second)[0] - left))
+      .shift();
+  }
+  if (free.length < 2) return;
+  const driver = nearest(780),
+    porter = nearest(565);
+  const upper = route([berth(driver), [789, 398], [808, 389], [850, 288], [896, 265], [923, 252]]);
+  const lower = route([berth(porter), [565, 398], [780, 406], [875, 359], [969, 315]]);
+  const pickup = Math.ceil(lower.stops[1] / 4) + 10;
+  const unload = pickup + Math.ceil((lower.length - lower.stops[1]) / 3.7);
+  const ready = Math.max(unload + 22, Math.ceil(upper.length / 4) + 12);
+  if (ready + 132 + Math.ceil(Math.max(upper.length, lower.length) / 4) > journeyTicks - 2) return;
+  town.freight = { driver, porter, upper, lower, pickup, unload, ready, state: "empty" };
+}
+function freightWork(town, member, work) {
+  const job = town.freight,
+    driver = job.driver === member,
+    path = driver ? job.upper : job.lower;
+  const age = town.travel,
+    stage = age - job.ready;
+  let along;
+  if (driver) {
+    along = Math.min(age * 4, path.length) - Math.max(0, stage - 132) * 4;
+    member.action =
+      along < path.length
+        ? stage > 0
+          ? "Returning from the crane"
+          : "Climbing to the crane"
+        : stage < 0
+          ? "Waiting for iron"
+          : stage < 95
+            ? "Hoisting iron"
+            : stage < 125
+              ? "Fitting a counterweight"
+              : "Locking the winch";
+    work.riveting = stage >= 95 && stage < 125;
+    if (stage === 0 && job.state === "loaded") job.state = "lifting";
+    if (stage === 125 && job.state === "lifting") {
+      town.counterweight = true;
+      job.state = "fitted";
+      member.delivered++;
+      town.notice = [member.name, "Fitted a ferry counterweight"];
+    }
+  } else {
+    along =
+      age < job.pickup
+        ? Math.min(path.stops[1], age * 4)
+        : Math.min(path.length, path.stops[1] + (age - job.pickup) * 3.7) -
+          Math.max(0, stage - 4) * 4;
+    if (age === job.pickup && town.iron) {
+      town.iron--;
+      job.state = "carried";
+    }
+    if (age === job.unload + 10 && job.state === "carried") {
+      job.state = "loaded";
+      member.delivered++;
+      town.notice = [member.name, "Loaded iron at the quay"];
+    }
+    work.carrying = job.state === "carried";
+    member.action =
+      age < job.pickup
+        ? "Collecting iron"
+        : age < job.unload
+          ? "Carrying iron to the crane"
+          : stage < 4
+            ? "Securing the load"
+            : "Returning to the forge";
+  }
+  const [left, level] = position(path, Math.max(0, along));
+  work.left = left;
+  work.level = level;
+  member.walk += Math.hypot(left - work.prior, level - work.previous);
+  member.face = Math.sign(left - work.prior) || (along >= path.length ? 1 : member.face);
+  if (along <= 0 && stage > 0) member.action = "Aboard";
+}
+function bookGarden(town) {
+  town.balm = [];
+  for (const member of town.crew) {
+    member.rosin = false;
+    const [home, level] = berth(member);
+    member.garden = level < 300 && home < 250 && !member.booking && member !== town.kiln?.maker;
+    member.distill = member.garden && member.reserved;
+    member.picked = false;
+  }
+}
+function pressFruit(town, member, work) {
+  const home = berth(member),
+    west = home[0] < 200,
+    sign = west ? 1 : -1;
+  const fruit = west ? 165 : 306,
+    still = west ? 205 : 259;
+  const time = town.travel - (west ? 73 : 171);
+  const stages = [
+    [0, ...home],
+    [26, fruit, 288],
+    [48, fruit, 288],
+    [66, still, 286],
+    [127, still, 286],
+    [157, ...home],
+  ];
+  const next = stages.findIndex((stage) => stage[0] > time);
+  if (next > 0) {
+    const [start, left, level] = stages[next - 1],
+      [end, right, floor] = stages[next];
+    const part = (time - start) / (end - start);
+    work.left = left + (right - left) * part;
+    work.level = level + (floor - level) * part;
+  } else [work.left, work.level] = home;
+  member.face =
+    time >= 26 && time < 48
+      ? -sign
+      : time >= 48 && time < 127
+        ? sign
+        : Math.sign(work.left - work.prior) || member.face;
+  work.lacing = (time >= 26 && time < 48) || (time >= 105 && time < 127);
+  work.laceAge = time - (time < 48 ? 26 : 105);
+  work.tendingResin = time >= 66 && time < 105;
+  work.resinAge = time - 66;
+  work.carrying = time >= 48 && time < 66;
+  member.action =
+    time < 0 || time >= 157
+      ? "Aboard"
+      : time < 26
+        ? "Going to the citrus trees"
+        : time < 48
+          ? "Picking bitter oranges"
+          : time < 66
+            ? "Carrying the harvest"
+            : time < 105
+              ? "Turning the citrus press"
+              : time < 127
+                ? member.distill
+                  ? "Bottling boot resin"
+                  : "Drawing oil to the still"
+                : "Leaving the glasshouse";
+  if (time === 39) member.picked = true;
+  if (time === 119) {
+    if (member.distill) {
+      member.harvests = (member.harvests || 0) + 1;
+      town.balm.push(member.name);
+      town.notice = [member.name, "Pressed boot resin for the ice"];
+    } else {
+      town.oil++;
+      town.notice = [member.name, "Sent one flask of oil to the still"];
+    }
+  }
+}
+function fitted(member) {
+  return member.inlay + Number(member.grip) + Number(!!member.harness);
+}
+function fitGlass(town, member) {
+  if (member.tailoring) {
+    if (!member.mantle) {
+      member.stash--;
+      town.setGlass++;
+    }
+    member.mantle = member.fur;
+    member.fur = 0;
+    town.notice = [
+      member.name,
+      member.mantle === 2 ? "Fitted a silver mantle" : "Fitted a tawny mantle",
+    ];
+    return;
+  }
+  const held = fitted(member),
+    amount = held + Number(held < 3 && member.stash > 0);
+  if (amount > held) {
+    member.stash--;
+    town.setGlass++;
+  }
+  member.grip = amount > 0 && member.bootsFirst;
+  member.harness = member.grip && amount >= 2;
+  member.inlay = amount - Number(member.grip) - Number(member.harness);
+  town.notice = [
+    member.name,
+    member.harness
+      ? member.inlay
+        ? "Set a runner’s inlay"
+        : "Fitted a pack harness"
+      : member.grip
+        ? "Fitted ice cleats"
+        : `Glass inlay · +${member.inlay} per hit`,
+  ];
+}
+const mews = [420, 268];
+const fieldPost = [952, 549];
+const postTrades = [
+  { name: "bronze clasp", job: "Riveting the clasp", start: [548, 387], face: 1, beats: 4 },
+  { name: "silk cord", job: "Winding the cord", start: [165, 384], face: 1, beats: 3 },
+  { name: "leather satchel", job: "Sewing the satchel", start: [413, 433], face: 1, beats: 4 },
+  { name: "waxed lining", job: "Waxing the lining", start: [515, 250], face: -1, beats: 3 },
+];
+function preparePost(town, scouts) {
+  for (const member of town.crew) if (member.work?.post) member.work = null;
+  town.post = town.hawk = null;
+  if (town.journeys || scouts.length < 2) return;
+  const [keeper, receiver, ...makers] = scouts.slice(0, 6);
+  town.post = { keeper, receiver, makers, delivered: [], perch: false };
+  const post = town.post;
+  town.hawk = { keeper, ready: false };
+  function station(member, point, face, kind) {
+    const [left, level] = point;
+    member.face = face;
+    member.work = { post: kind, left, level, prior: left, previous: level, age: 0 };
+  }
+  station(keeper, [401, 268], 1, "keeper");
+  station(receiver, [543, 283], 1, "receiver");
+  receiver.work.path = route([
+    [543, 283],
+    ...stairs,
+    [785, 402],
+    [827, 447],
+    [844, 521],
+    [935, 552],
+  ]);
+  for (const [slot, member] of makers.entries()) {
+    const trade = postTrades[slot];
+    station(member, trade.start, trade.face, "maker");
+    const work = member.work;
+    work.slot = slot;
+    work.path = route([
+      trade.start,
+      ...(trade.start[1] > 310 ? [[625, 407], ...stairs.slice().reverse()] : []),
+      [462, 291],
+    ]);
+  }
+}
+function postalWork(town, member) {
+  const work = member.work,
+    post = town.post;
+  work.prior = work.left;
+  work.previous = work.level;
+  work.setting = work.lacing = work.carrying = false;
+  const age = work.age++;
+  function advance(path) {
+    const distance = Math.min(path.length, (work.distance || 0) + 4.6);
+    member.walk += distance - (work.distance || 0);
+    work.distance = distance;
+    [work.left, work.level] = position(path, distance);
+    member.face = Math.sign(work.left - work.prior) || member.face;
+    return distance === path.length;
+  }
+  if (work.leave) {
+    if (work.distance === work.leave.length) {
+      member.work = null;
+      member.face = 1;
+      return false;
+    }
+    advance(work.leave);
+    return true;
+  }
+  if (work.post === "maker") {
+    const trade = postTrades[work.slot],
+      duration = trade.beats * 13;
+    if (age < duration) {
+      member.action = trade.job;
+      work.beat = age;
+      if (work.slot === 0) work.setting = true;
+      else if (work.slot === 1) work.spinning = true;
+      else work.stitching = true;
+      return true;
+    }
+    work.spinning = work.stitching = false;
+    if (age < duration + 22) {
+      work.lacing = true;
+      work.laceAge = age - duration;
+      member.action = `Packing the ${trade.name}`;
+      return true;
+    }
+    work.carrying = true;
+    member.action = `Taking the ${trade.name} to court`;
+    if (!advance(work.path)) return true;
+    if (!work.handoff) {
+      work.handoff = town.tick;
+      post.delivered.push(work.slot);
+    }
+    member.face = -1;
+    work.carrying = false;
+    member.action = `Handed over the ${trade.name}`;
+    if (town.tick - work.handoff < 9) return true;
+  } else {
+    const tending = work.post === "keeper";
+    if (!tending) {
+      if (age < 39) {
+        member.action = "Binding the perch";
+        work.stitching = true;
+        work.beat = age;
+        return true;
+      }
+      work.stitching = false;
+      if (work.distance !== work.path.length) {
+        member.action = "Taking the perch to the lock";
+        work.carrying = true;
+        advance(work.path);
+        return true;
+      }
+      post.build ??= town.tick;
+      if (town.tick - post.build < 39) {
+        member.action = "Building the field perch";
+        work.setting = true;
+        work.beat = town.tick - post.build;
+        return true;
+      }
+      post.perch = true;
+    }
+    if (post.perch && post.delivered.length === post.makers.length && post.flight == null)
+      post.flight = town.tick;
+    const flight = town.tick - post.flight;
+    if (tending) {
+      work.stitching = age < 45 || (post.delivered.length > 0 && post.flight == null);
+      work.beat = age;
+      member.action =
+        post.flight == null
+          ? age < 45
+            ? "Fitting the jesses"
+            : "Preparing the courier"
+          : flight < 54
+            ? "Testing the route"
+            : "Calling the hawk home";
+    } else {
+      member.action = flight >= 43 && flight < 66 ? "Receiving the hawk" : "Watching the court";
+      member.face = -1;
+    }
+    if (post.flight == null || flight < (tending ? 110 : 66)) return true;
+    if (tending) {
+      town.hawk.ready = true;
+      town.notice = [member.name, "Court hawk ready"];
+    }
+  }
+  const home = shorePoint(member, 0);
+  work.leave = route([
+    [work.left, work.level],
+    ...(work.post === "receiver" ? [] : [...stairs, [785, 402], [827, 447], [844, 521]]),
+    home,
+  ]);
+  work.distance = 0;
+  member.action = "Going to the crossing";
+  return true;
+}
+function bookMews(town) {
+  const free = town.crew.filter(
+    (member) =>
+      !member.booking &&
+      member !== town.kiln?.maker &&
+      berth(member)[1] < 310 &&
+      berth(member)[0] >= 250,
+  );
+  free.sort((first, second) => (first.flights || 0) - (second.flights || 0));
+  const keeper = free[0];
+  town.hawk = keeper
+    ? { keeper, approach: route([berth(keeper), [401, 268]]), ready: false }
+    : null;
+}
+function trainHawk(town, member, work) {
+  const hawk = town.hawk,
+    path = hawk.approach,
+    time = town.travel;
+  const along = Math.min(path.length, Math.max(0, Math.min(time - 61, 368 - time) * 3.6));
+  [work.left, work.level] = position(path, along);
+  member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
+  member.face = along === path.length ? 1 : Math.sign(work.left - work.prior) || member.face;
+  work.lacing = (time >= 109 && time < 131) || (time >= 263 && time < 285);
+  work.laceAge = time - (time < 263 ? 109 : 263);
+  member.action = !along
+    ? "Aboard"
+    : along < path.length
+      ? time < 150
+        ? "Going to the mews"
+        : "Leaving the mews"
+      : time < 131
+        ? "Fitting the jesses"
+        : time < 263
+          ? "Calling the hawk back"
+          : time < 285
+            ? "Fitting the glass satchel"
+            : "Hawk ready";
+  if (time === 284) {
+    hawk.ready = true;
+    member.flights = (member.flights || 0) + 1;
+    town.notice = [member.name, "Trained a courier for the crossing"];
+  }
+}
+function courier(town) {
+  const hawk = town.hawk;
+  if (!hawk?.ready) return;
+  if (!hawk.owner) {
+    if (town.open < 88) return;
+    const owner =
+      town.crew.find((member) => member.callHawk && member.load && member.fighting) ??
+      town.crew.find(
+        (member) => member.callHawk == null && member.send && member.load && member.fighting,
+      );
+    if (!owner) return;
+    hawk.owner = owner;
+    hawk.start = town.tick;
+    town.notice = [owner.name, "Called the court hawk"];
+  }
+  const owner = hawk.owner,
+    age = town.tick - hawk.start;
+  if (age <= 38) {
+    hawk.point = shorePoint(owner, owner.progress);
+    hawk.point[1] -= 32;
+    if (age === 38) {
+      if (!owner.load || owner.rescue) return;
+      owner.load--;
+      hawk.carrying = true;
+      if (owner.direction < 0)
+        owner.action = owner.load ? "Carrying 1 glass" : "Returning to the quay";
+      hawk.notice = [owner.name, "Sent one glass home"];
+    }
+  }
+  if (age === 80 && hawk.carrying) {
+    hawk.ready = false;
+    hawk.carrying = false;
+    bankGlass(town, owner, 1);
+    owner.delivered++;
+    hawk.notice = [owner.name, "Hawk delivered one glass"];
+  }
+}
+function bookCommission(town) {
+  town.commission = null;
+  const free = town.crew.filter(
+    (member) =>
+      berth(member)[1] > 310 &&
+      !member.booking &&
+      member !== town.kiln?.maker &&
+      member !== town.freight?.porter &&
+      member !== town.freight?.driver,
+  );
+  const maker = free.find(
+    (member) => member.lend && member.stash > 0 && fitted(member) === 3 && !member.client,
+  );
+  const client = free.find(
+    (member) => member.requestFit && !member.stash && !fitted(member) && !member.creditor,
+  );
+  if (!maker || !client) return;
+  const begin = Math.max(
+    100,
+    ...town.crew
+      .filter((member) => member.booking?.index === 3)
+      .map((member) => member.booking.begin + 106),
+  );
+  const paths = [maker, client].map((member, index) => {
+    const [home, base] = berth(member),
+      [left, floor] = shops[3],
+      side = index ? 1 : -1;
+    return route([
+      [home, base],
+      [left + side * 58, 404],
+      [left + side * 20, floor],
+    ]);
+  });
+  const walk = Math.ceil(Math.max(...paths.map((path) => path.length)) / 4);
+  if (begin + 61 + walk >= journeyTicks || begin < walk) return;
+  town.commission = { maker, client, begin, paths };
+}
+function commissionWork(town, member, work) {
+  const { maker, client, begin, paths } = town.commission,
+    craft = member === maker,
+    age = town.travel - begin;
+  const path = paths[Number(!craft)],
+    along = Math.max(0, path.length - 4 * Math.max(0, -age, age - 61));
+  [work.left, work.level] = position(path, along);
+  member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
+  member.face =
+    along === path.length ? (craft ? 1 : -1) : Math.sign(work.left - work.prior) || member.face;
+  work.beat = age;
+  work.setting = craft && age >= 0 && age < 39;
+  work.lacing = !craft && age >= 39 && age < 61;
+  work.laceAge = age - 39;
+  member.action = !along
+    ? "Aboard"
+    : age < 0
+      ? "Going to the glass bench"
+      : age > 61
+        ? "Leaving the glass bench"
+        : craft
+          ? `Fitting ${client.name}`
+          : `First fitting by ${maker.name}`;
+  if (craft && age === 60) {
+    maker.stash--;
+    client.stash++;
+    fitGlass(town, client);
+    client.creditor = maker.name;
+    maker.client = client.name;
+    client.requestFit = false;
+    maker.lend = false;
+    town.notice = [
+      maker.name,
+      `Made ${client.bootsFirst ? "cleats" : "an inlay"} for ${client.name}`,
+    ];
+  }
+}
+function bankGlass(town, member, amount) {
+  town.glass += amount;
+  member.stash += amount;
+  if (!amount || !member.creditor) return;
+  const maker = town.crew.find((worker) => worker.name === member.creditor);
+  member.stash--;
+  maker.stash++;
+  member.creditor = null;
+  maker.client = null;
+  town.award = { notice: [member.name, `Repaid one glass to ${maker.name}`], at: town.tick };
+}
+function dressCourt(town) {
+  town.colours ??= Array(6).fill(null);
+  const busy = [
+    town.freight?.driver,
+    town.freight?.porter,
+    town.kiln?.maker,
+    town.hawk?.keeper,
+    town.commission?.maker,
+    town.commission?.client,
+  ];
+  const hands = town.crew.filter(
+    (member) =>
+      !busy.includes(member) &&
+      !member.booking &&
+      !member.garden &&
+      !tradeAt(member) &&
+      fitted(member) === 3 &&
+      !town.colours.some((flag) => flag?.name === member.name),
+  );
+  for (const member of town.crew) member.embroidery = null;
+  for (const side of [-1, 1]) {
+    const hand = hands
+      .filter((member) => (berth(member)[0] - 432) * side > 0)
+      .sort(
+        (first, second) =>
+          (first.honours || 0) - (second.honours || 0) ||
+          Math.abs(berth(first)[0] - 432) - Math.abs(berth(second)[0] - 432),
+      )[0];
+    if (!hand) continue;
+    const slots = side < 0 ? [2, 1, 0] : [3, 4, 5];
+    const slot = slots.sort(
+      (first, second) => (town.colours[first]?.at ?? 0) - (town.colours[second]?.at ?? 0),
+    )[0];
+    const across = colourPosition(slot);
+    const home = berth(hand),
+      upper = home[1] < 310;
+    const path = route([
+      home,
+      ...(upper ? [...stairs, [552, 389]] : []),
+      [432 + side * 108, 401],
+      [432 + side * 88, 429],
+      [across + side * 14, 441],
+    ]);
+    const pace = upper ? 4.5 : 3.6,
+      walk = Math.ceil(path.length / pace);
+    if (walk * 2 + 88 >= journeyTicks) continue;
+    hand.embroidery = {
+      slot,
+      side,
+      path,
+      pace,
+      begin: Math.min(177 + (side > 0 ? 47 : 0), journeyTicks - 89 - walk),
+    };
+  }
+}
+function colourPosition(slot) {
+  return 432 + (slot < 3 ? -1 : 1) * (26 + 20 * Math.abs(slot - (slot < 3 ? 2 : 3)));
+}
+function sewColours(town, member, work) {
+  const { slot, side, path, begin, pace } = member.embroidery,
+    age = town.travel - begin;
+  const along = Math.max(0, path.length - pace * Math.max(0, -age, age - 86));
+  [work.left, work.level] = position(path, along);
+  member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
+  member.face = along === path.length ? -side : Math.sign(work.left - work.prior) || member.face;
+  work.stitching = age >= 0 && age < 78;
+  work.beat = age;
+  member.action = !along
+    ? "Aboard"
+    : age < 0
+      ? "Taking silk to the court"
+      : age < 78
+        ? "Embroidering a pennon"
+        : age <= 86
+          ? "Hanging the pennon"
+          : "Leaving the court";
+  if (age === 78) {
+    member.honours = (member.honours || 0) + 1;
+    town.colours[slot] = { name: member.name, runner: member.grip, at: town.tick };
+    town.notice = [member.name, "Hung their colours at the glass court"];
+  }
+}
+function tradeAt(member) {
+  const seat = member.seat ?? member.index;
+  if (seat === 6 || seat === 8) return "oil";
+  if (seat === 0 || seat === 7) return "iron";
+  return null;
+}
+function deckWork(town, member) {
+  const [home, level] = berth(member);
+  const clock = town.travel - ((member.index % 4) * 19 + 4);
+  const duration = 124;
+  const age = clock % duration;
+  member.work ??= { left: home, prior: home, level, previous: level };
+  const work = member.work;
+  work.prior = work.left;
+  work.previous = work.level;
+  if (member === town.commission?.maker || member === town.commission?.client) {
+    commissionWork(town, member, work);
+    return;
+  }
+  if (town.freight && (member === town.freight.porter || member === town.freight.driver)) {
+    freightWork(town, member, work);
+    return;
+  }
+  if (member.booking) {
+    benchWork(town, member, work);
+    return;
+  }
+  if (member === town.kiln?.maker) {
+    fireKiln(town, member, work);
+    return;
+  }
+  if (member === town.hawk?.keeper) {
+    trainHawk(town, member, work);
+    return;
+  }
+  if (member.garden) {
+    pressFruit(town, member, work);
+    return;
+  }
+  if (member.embroidery) {
+    sewColours(town, member, work);
+    return;
+  }
+  const trade = tradeAt(member);
+  if (!trade) {
+    member.action = "Aboard";
+    member.face = home < 430 ? 1 : -1;
+    return;
+  }
+  const destination = trade === "oil" ? (home < 200 ? 128 : 271) : home < 560 ? 520 : 581;
+  const station = trade === "oil" ? (home < 200 ? 155 : 246) : 568;
+  const spareOil = town.oil - (town.kiln && town.travel <= town.kiln.oil ? 2 : 0);
+  const spareIron =
+    town.iron -
+    Number(town.freight?.state === "empty") -
+    Number(!!town.kiln && town.travel <= town.kiln.iron);
+  const refining = trade === "oil" && spareOil > 0 && town.fuel < 3;
+  const forging = trade === "iron" && spareIron > 0 && town.parts < 3;
+  if (!age) work.batch = refining || forging;
+  const active = work.batch && clock >= 0 && town.travel - age + duration < 425;
+  const part = active ? Math.min(1, age / 42, (duration - age) / 42) : 0;
+  work.left = home + (destination - home) * part;
+  work.level = level + (level > 397 ? -5 : 6) * part;
+  member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
+  member.face = Math.sign(work.left - work.prior) || Math.sign(station - work.left) || 1;
+  const job = destination < 300 ? "Feeding the still" : "Working the forge";
+  member.action = !active
+    ? "Aboard"
+    : part < 1
+      ? age < 42
+        ? "Going to work"
+        : "Heading back"
+      : job;
+  work.carrying = active && age < 54 && (refining || forging);
+  work.riveting = active && age >= 42 && age < 54 && forging;
+  if (active && age === 54 && level > 310) {
+    if (refining) {
+      town.oil--;
+      town.fuel++;
+      town.notice = [member.name, "Refined one fuel"];
+    }
+    if (forging) {
+      town.iron--;
+      town.parts++;
+      town.notice = [member.name, "Forged one fitting"];
+    }
+  }
+}
+function winterDrive(town) {
+  town.boar = null;
+  if (
+    !town.standing ||
+    !(town.journeys % 2) ||
+    town.crew.length < 10 ||
+    Math.min(town.oil, town.iron) < 6 ||
+    Math.min(town.parts, town.fuel) < 2
+  )
+    return;
+  const volunteers = town.crew
+    .filter((member) => member.role < 2 && !member.tusk && member.preference === 0)
+    .sort(
+      (first, second) => (first.drives || 0) - (second.drives || 0) || first.index - second.index,
+    )
+    .slice(0, 4);
+  if (volunteers.length < 2) return;
+  town.oil -= 3;
+  town.iron -= 3;
+  town.boar = {
+    health: 112,
+    group: volunteers,
+    started: town.tick,
+    next: town.tick + 122,
+    hit: -100,
+    rush: -100,
+    breakAt: -100,
+  };
+  for (const [slot, member] of volunteers.entries()) {
+    const side = slot % 2 ? 1 : -1,
+      front = slot >= 2;
+    const start = bankPoint(member, 0),
+      edge = 812 + side * (front ? 112 : 84);
+    const path = route([
+      start,
+      [edge, 650],
+      [edge, front ? 784 : 735],
+      [812 + side * (front ? 69 : 68), front ? 843 : 802],
+    ]);
+    member.work = {
+      drive: true,
+      path,
+      side,
+      left: start[0],
+      prior: start[0],
+      level: start[1],
+      previous: start[1],
+      at: 0,
+    };
+    member.drives = (member.drives || 0) + 1;
+    member.delay = slot * 6;
+    member.stun = member.strike = 0;
+  }
+  town.notice = ["Rimewater", `${volunteers.length} tracking the boar`];
+}
+function driveStep(town, member) {
+  const beast = town.boar,
+    work = member.work;
+  work.prior = work.left;
+  work.previous = work.level;
+  if (member.delay) {
+    member.delay--;
+    member.action = "Reading the tracks";
+    return;
+  }
+  if (beast.fall && town.tick - beast.fall < 9) {
+    if (town.tick - beast.fall > 4) work.engaged = false;
+    member.action = work.prize ? "Collecting a tusk" : "Guarding the trail";
+    return;
+  }
+  if (town.phase === "boarding" || (town.open && town.open < 135) || beast.fall) {
+    work.returning = true;
+    work.engaged = false;
+  }
+  if (work.engaged) return;
+  const path = work.path;
+  work.at = Math.max(0, Math.min(path.length, work.at + (work.returning ? -3.7 : 3.4)));
+  [work.left, work.level] = position(path, work.at);
+  member.face = Math.sign(work.left - work.prior) || member.face;
+  member.action = work.returning
+    ? work.prize
+      ? "Bringing a tusk home"
+      : "Leaving the drive"
+    : "Tracking the boar";
+  if (work.returning && !work.at) {
+    if (work.prize) {
+      member.tusk = true;
+      member.skill++;
+      town.notice = [member.name, "Winter tusk ready for the next elite"];
+    }
+    member.work = null;
+    member.direction = 1;
+  } else if (work.at === path.length) {
+    work.engaged = true;
+    member.face = -work.side;
+    member.action = "Hunting the boar";
+  }
+}
+function resolveDrive(town) {
+  const beast = town.boar;
+  if (!beast || beast.fall) return;
+  const hands = beast.group.filter((member) => member.work?.engaged);
+  if (!hands.length) {
+    beast.target = null;
+    return;
+  }
+  if (!beast.target && town.tick >= beast.next) {
+    beast.target = hands.find((member) => member.work.side !== beast.side) || hands[0];
+    beast.side = beast.target.work.side;
+    beast.impact = town.tick + 17;
+  }
+  if (beast.target && town.tick === beast.impact) {
+    const target = beast.target;
+    target.knock = beast.rush = town.tick;
+    target.stagger = target.stun = target.mantle ? 7 : 12;
+    target.strike = 0;
+    beast.target = null;
+    beast.next = town.tick + 15;
+  }
+  for (const member of hands) {
+    if (member.stun) {
+      member.stun--;
+      continue;
+    }
+    member.strike = (member.strike + 1) % 13;
+    if (member.strike !== 8) continue;
+    member.contact = beast.hit = town.tick;
+    beast.hitSide = member.work.side;
+    beast.health -= 3 + member.inlay + Math.min(3, Math.floor(member.skill / 4));
+    if (beast.target && beast.side !== member.work.side && beast.impact - town.tick <= 4) {
+      town.notice = [member.name, `Turned the boar away from ${beast.target.name}`];
+      beast.breakAt = town.tick;
+      beast.target = null;
+      beast.next = town.tick + 22;
+    }
+    if (beast.health > 0) continue;
+    beast.fall = town.tick;
+    beast.target = null;
+    for (const side of [-1, 1]) {
+      const winner = hands
+        .filter((hand) => hand.work.side === side && hand.contact >= beast.started)
+        .sort((first, second) => second.contact - first.contact)[0];
+      if (winner) winner.work.prize = true;
+    }
+    return;
+  }
+}
+function bankPoint(member, travel) {
+  const [left, base] = position(member.road, travel);
+  const side = member.role === 1 ? 1 : -1;
+  if (member.home) return [left, base + side * 20 * Math.min(1, travel / 150)];
+  if (snowRoads.includes(member.road)) {
+    const along = member.lane * Math.min(1, (member.road.length - travel) / 90);
+    const slot = member.unload;
+    const dock = member.role
+      ? [807 - 37 * slot, 532 + 6 * slot]
+      : [823 + 34 * (slot % 3), 580 - 12 * (slot % 3) + Math.floor(slot / 3) * 36];
+    const blend = Math.min(1, travel / 295);
+    const [roadLeft, roadBase] = travel < 295 ? position(member.road, 295) : [left, base];
+    return [
+      dock[0] + (roadLeft + along * (member.role ? 0.28 : 0.48) - dock[0]) * blend,
+      dock[1] + (roadBase + side * 20 + along * (member.role ? 0.25 : 0.18) - dock[1]) * blend,
+    ];
+  }
+  const along =
+    member.role === 0
+      ? member.lane * Math.min(1, (member.road.length - travel) / 160)
+      : member.lane;
+  return [left + along, base + side * 20 - along * 0.26];
+}
+function boardingRoute(member) {
+  const [left, base] = member.road.points[0];
+  const scout = member.role >= 5,
+    ashore = left > 840;
+  const start = scout
+    ? shorePoint(member, 0)
+    : member.role < 2
+      ? bankPoint(member, 0)
+      : [left, base];
+  const seat = berth(member),
+    upper = seat[1] < 310;
+  const approach = ashore
+    ? [
+        [844, 521],
+        [827, 447],
+        [785, 402],
+      ]
+    : left > 750
+      ? [[785, 402]]
+      : [];
+  return route([start, ...approach, ...(upper ? [...stairs].reverse() : []), seat]);
+}
+function transfer(member, sign) {
+  const trip = member.transfer;
+  trip.previous = trip.at;
+  trip.at = Math.min(trip.path.length, Math.max(0, trip.at + sign * 4.6));
+  const dx = position(trip.path, trip.at)[0] - position(trip.path, trip.previous)[0];
+  member.walk += Math.abs(trip.at - trip.previous);
+  if (dx) member.face = Math.sign(dx);
+}
+function iceDrag(town, member) {
+  return town.journeys % 2 &&
+    !town.packs[1]?.operator &&
+    member.role === 5 &&
+    member.load &&
+    !member.grip &&
+    member.direction < 0 &&
+    member.progress > 335
+    ? member.load * (member.rosin ? 0.5 : 1)
+    : 0;
+}
+function shorePoint(member, travel) {
+  const [left, base] = position(member.road, travel);
+  if (member.road.refuge) return [left, base];
+  const close = Math.max(0, 1 - (member.road.length - travel) / 95);
+  const room = Math.min(1, Math.max(0, (left - 1414) / 132));
+  if (member.home)
+    return [
+      left + member.lane * 0.68 * room,
+      base + member.lane * (room + Math.min(1, Math.max(0, (left - 985) / 90)) * (1 - room) * 0.5),
+    ];
+  const approach = Math.min(1, travel / 400, Math.max(0, (1368 - left) / 126));
+  const trail = member.road.trail ?? member.road;
+  const width =
+    winterTrails.includes(trail) || trail === shelf
+      ? room + (trail === shelf ? 0 : approach)
+      : Math.min(1, travel / 400);
+  const flank = member.flank * 36 * Math.max(room, close);
+  const spread =
+    member.lane < 0 ? Math.max(room, close, Math.min(1, Math.max(0, (1360 - left) / 70))) : 1;
+  const lane = member.lane * (1.45 - close * 0.67) * width * spread;
+  const settle = member.role === 6 ? 0 : close * close * (3 - 2 * close);
+  const stance = Math.max(-19, Math.min(23, member.lane * 1.2 + 4));
+  const lateral = lane + (stance - lane) * settle - flank;
+  const across = left - Math.max(0, 1 - travel / 150) * (member.role - 5) * 41 + lateral;
+  const throat = Math.max(0, Math.min(1, (across - 1230) / 76, (1450 - across) / 48));
+  const narrow = member.lane < 0 ? (base - 508) / 54 : (443 - base) / 53;
+  const depth = 1 - 0.77 * throat * Math.max(0, Math.min(1, narrow));
+  return [across, base + member.lane * (1 - close * 0.05 - 0.21 * settle) * depth];
+}
+function floodRisk(town) {
+  const crew = town.crew.filter(
+    (member) =>
+      member.role >= 5 &&
+      member.progress > (member.road.refuge ?? (town.crew.length < 6 ? 210 : 62)),
+  );
+  const keeper = town.crew.find((member) => member.role === 4);
+  const secure = !!(
+    keeper?.salvage &&
+    (town.parts || town.counterweight) &&
+    crew.some((member) => member.load)
+  );
+  const exposed = (member) => Math.max(0, member.load - Number(secure) - Number(!!member.seal));
+  const glass = crew.reduce((sum, member) => sum + exposed(member), 0);
+  const pelts = crew.filter((member) => member.pelt).length;
+  return { crew, keeper, secure, glass, pelts, exposed };
+}
+function launch(town) {
+  const { crew, keeper, secure, exposed } = floodRisk(town);
+  if (!crew.length) return;
+  town.ferry = { riders: crew, slide: 0, previous: 0, secured: 0, lost: 0 };
+  const ferry = town.ferry;
+  ferry.weighted = !!(secure && town.counterweight);
+  if (ferry.weighted) town.counterweight = false;
+  else if (secure) town.parts--;
+  for (const [index, member] of crew.entries()) {
+    member.pelt = 0;
+    const lost = exposed(member),
+      saved = member.load - lost;
+    if (saved > Number(secure)) {
+      member.seal = null;
+      member.sealUsed = town.tick;
+    }
+    ferry.secured += saved;
+    ferry.lost += lost;
+    town.lost += lost;
+    member.losses += lost;
+    member.load = saved;
+    member.fighting = false;
+    member.winding = false;
+    member.recall = false;
+    member.hold = 0;
+    member.rosin = false;
+    const start = shorePoint(member, member.progress),
+      target = [
+        1260 + (index - (crew.length - 1) / 2) * Math.min(41, 116 / Math.max(1, crew.length - 1)),
+        749 + (index % 2) * 9,
+      ];
+    const points = [start];
+    for (let stop = member.road.stops.length - 1; stop >= 0; stop--) {
+      const along = member.road.stops[stop];
+      if (along < member.progress && position(member.road, along)[0] > 1360)
+        points.push(shorePoint(member, along));
+    }
+    if (start[0] > 1340) points.push([1358, 636]);
+    const swept = start[0] < 1300;
+    if (swept) points.push([start[0] + 14, 667], [Math.max(1190, start[0]), 719]);
+    else points.push([1324, 701], [1302, 748]);
+    points.push(target);
+    member.rescue = { path: route(points), at: 0, previous: 0, swept };
+    member.action = lost ? `Lost ${lost} glass · to the ferry` : "To the ferry";
+  }
+  ferry.duration = 60 + (ferry.weighted ? 0 : ferry.secured * 15);
+  town.notice = [
+    keeper?.name ?? "Iron Quay",
+    `${crew.length} stranded · ${ferry.lost} glass lost` +
+      (secure ? ` · ${ferry.secured} secured` : ""),
+  ];
+}
+function recover(town) {
+  const ferry = town.ferry;
+  ferry.previous = ferry.slide;
+  const ready = ferry.riders.every((member) => member.rescue.at === member.rescue.path.length);
+  if (ready && ferry.slide < ferry.duration) {
+    ferry.slide++;
+    for (const member of ferry.riders) {
+      member.rescue.previous = member.rescue.at;
+      member.action = "On the cable ferry";
+      member.face = -1;
+    }
+    return;
+  }
+  if (ready && ferry.returning) {
+    for (const member of ferry.riders) {
+      member.rescue = null;
+      member.progress = member.prior = 0;
+      member.direction = 1;
+      member.delay = 20;
+      member.action = "Recovering";
+      bankGlass(town, member, member.load);
+      member.delivered += member.load;
+      member.load = 0;
+    }
+    town.notice = ["Iron Quay", `${ferry.riders.length} ashore · ${ferry.secured} glass recovered`];
+    town.docked = town.tick;
+    town.ferry = null;
+    return;
+  }
+  if (ready) {
+    ferry.returning = true;
+    for (const member of ferry.riders) {
+      const [left, base] = member.rescue.path.points.at(-1);
+      member.rescue = {
+        path: route([
+          [left - 174, base],
+          [1034, 748],
+          [1008, 704],
+          [966, 640],
+          shorePoint(member, 0),
+        ]),
+        at: 0,
+        previous: 0,
+      };
+      member.action = "Back to the quay";
+    }
+  }
+  for (const member of ferry.riders) {
+    const trip = member.rescue;
+    trip.previous = trip.at;
+    trip.at = Math.min(trip.path.length, trip.at + 5.2);
+    member.walk += trip.at - trip.previous;
+    member.face =
+      Math.sign(position(trip.path, trip.at)[0] - position(trip.path, trip.previous)[0]) ||
+      member.face;
+  }
+}
+function stepTown(town) {
+  town.tick++;
+  if (town.phase === "travel") {
+    for (const member of town.crew) deckWork(town, member);
+    if (++town.travel >= journeyTicks) {
+      town.phase = "unloading";
+      town.journeys++;
+      town.travel = 0;
+      town.freight = null;
+      town.kiln = null;
+      town.commission = null;
+      town.packs = town.ahead;
+      town.ahead = null;
+      town.notice = ["Iron Quay", "Lowering the gangway"];
+      assignments(town);
+      for (const member of town.crew) {
+        const path = boardingRoute(member);
+        member.transfer = { path, at: path.length, previous: path.length };
+        member.work = null;
+        member.action = "Going ashore";
+      }
+    }
+    return;
+  }
+  if (town.phase === "unloading") {
+    for (const member of town.crew) transfer(member, -1);
+    if (town.crew.every((member) => !member.transfer.at)) {
+      for (const member of town.crew) {
+        member.transfer = null;
+        member.action = "Waiting";
+        member.direction = 1;
+      }
+      town.phase = "landing";
+      town.notice = ["Iron Quay", "Resuming work"];
+      winterDrive(town);
+      if (town.journeys % 2 && town.crew.some((member) => member.role === 5 && member.grip)) {
+        town.earlyIce = town.tick;
+        town.packs[0].waiting = false;
+        rangeHerd(town, town.packs[0]);
+      }
+    }
+    return;
+  }
+  if (town.ferry) recover(town);
+  if (town.open > 0 && !--town.open) {
+    town.floodTick = town.tick;
+    launch(town);
+    if (town.drive > 0) {
+      reserveGarden(town);
+      town.phase = "boarding";
+      town.notice = ["Iron Quay", "All hands aboard"];
+    }
+  }
+  for (const member of town.crew) {
+    if (member.rescue) continue;
+    if (member.work?.drive) {
+      driveStep(town, member);
+      continue;
+    }
+    if (member.work?.post && postalWork(town, member)) continue;
+    if (
+      town.crew.length < 6 &&
+      town.raises > town.journeys &&
+      !town.drive &&
+      town.parts &&
+      town.fuel
+    ) {
+      town.parts--;
+      town.fuel--;
+      town.drive++;
+      town.notice = ["Iron Quay", "Drive supplied"];
+      if (!town.open) {
+        reserveGarden(town);
+        town.phase = "boarding";
+      }
+    }
+    if (member.atLever) {
+      if (town.duration - town.open < 30) continue;
+      member.atLever = false;
+      smallParty(town, member);
+      member.road = route([
+        member.home,
+        roads[4].points.at(-1),
+        ...trails(town)[member.role - 5].points,
+      ]);
+      member.progress = member.prior = member.road.stops[1];
+      member.hold = 0;
+      member.action = "Crossing";
+    }
+    if (member.returnRoad && !member.progress) {
+      member.road = member.returnRoad;
+      member.returnRoad = null;
+    }
+    if (town.phase === "boarding" && !member.progress && !member.load && !member.delay) {
+      member.hold = 0;
+      member.prior = 0;
+      member.transfer ??= { path: boardingRoute(member), at: 0, previous: 0 };
+      transfer(member, 1);
+      member.action = member.transfer.at === member.transfer.path.length ? "Aboard" : "Boarding";
+      continue;
+    }
+    if (
+      town.phase === "landing" &&
+      town.crew.length < 6 &&
+      !member.progress &&
+      member.direction === 1 &&
+      !member.hold
+    )
+      soloJob(town, member);
+    if (
+      member.returnRoad &&
+      !member.road.refuge &&
+      member.direction === -1 &&
+      member.load > 1 &&
+      member.progress === member.road.length
+    ) {
+      if (!town.open) {
+        member.action = "Waiting for the heavy crossing";
+        member.prior = member.progress;
+        continue;
+      }
+      member.road = member.returnRoad;
+      member.returnRoad = null;
+      member.progress = member.road.length;
+    }
+    if (!member.returnRoad) {
+      firstIce(town, member);
+      iceReturn(town, member);
+      abbeyReturn(town, member);
+    }
+    const { role, road, name } = member,
+      scout = role >= 5,
+      solo = town.crew.length < 6;
+    member.prior = member.progress;
+    if (member.delay > 0) {
+      member.delay--;
+      continue;
+    }
+    if (scout && member.direction === 1 && member.progress > 0 && town.packs[role - 5]?.spent) {
+      member.direction = -1;
+      member.action = "Hunt over · returning";
+    }
+    if (scout && member.recall && member.progress > 0) {
+      member.direction = -1;
+      member.hold = 0;
+      member.fighting = false;
+      member.winding = false;
+      member.action = "Returning early";
+    }
+    if (member.fighting || member.winding) continue;
+    if (member.hold > 0) {
+      if (--member.hold) continue;
+      member.direction *= -1;
+      if (member.direction === -1) {
+        if (role < 2) member.load = 1;
+        member.action = member.load ? `Carrying ${cargo[role]}` : "Returning";
+      } else {
+        member.recall = false;
+        member.action = "Waiting";
+        if (solo) continue;
+      }
+    }
+    if (member.progress === 0 && member.direction === 1) {
+      if (role === 2 || role === 3) {
+        const resource = role === 2 ? "oil" : "iron";
+        const batch = town.crew.length < 10 ? 1 : 2;
+        if (town[resource] < batch || town[role === 2 ? "fuel" : "parts"] >= 3) {
+          member.action = role === 2 ? "Tending the still" : "Tending the forge";
+          continue;
+        }
+        town[resource] -= batch;
+        member.load = 1;
+        member.action = role === 2 ? "Refining oil" : "Forging fittings";
+      } else if (role === 4) {
+        if (town.ferry) {
+          member.action = "Winching the ferry";
+          continue;
+        }
+        if (town.open || !town.fuel || !town.parts) {
+          member.action = town.open ? "Tending the lock" : "Waiting for parts";
+          continue;
+        }
+        const excess = Math.min(1, Math.min(town.fuel, town.parts) - 1);
+        if (!solo && town.raises > town.journeys && !town.drive && !excess) {
+          member.action = "Saving for departure";
+          continue;
+        }
+        town.drive += excess;
+        town.fuel -= 1 + excess;
+        town.parts -= 1 + excess;
+        member.load = 1;
+        member.action = "Priming the lift";
+      } else if (scout) {
+        if (town.packs[role - 5]?.spent) {
+          member.action = "Hunt complete";
+          continue;
+        }
+        if (
+          !member.returnRoad &&
+          (town.open < 360 || town.open > town.duration - 30 - member.wave * town.dispatchGap)
+        ) {
+          member.action =
+            town.open && town.open < 360 ? "Back at the quay" : "Waiting for the lift";
+          continue;
+        }
+        if (role === 5 && town.journeys % 2 && !member.grip && !member.rosin && town.balm?.length) {
+          member.rosin = town.balm.shift();
+          town.notice = [member.name, `Used ${member.rosin}’s boot resin`];
+        }
+        if (!member.returnRoad) member.action = "Crossing";
+      } else {
+        if (town[role ? "iron" : "oil"] >= 6) {
+          member.action = "Store full";
+          continue;
+        }
+        member.action =
+          town.journeys % 2
+            ? role
+              ? "Hauling ore from the adit"
+              : "Drawing pine oil"
+            : role
+              ? "Collecting iron"
+              : "Collecting oil";
+      }
+    }
+    const drag = iceDrag(town, member);
+    const carrying = member.harness && member.load && member.direction < 0;
+    const remaining = (road.trail ?? road).length - member.progress;
+    const onIce = member.returnRoad && !road.refuge && remaining >= 70 && remaining < 418;
+    const speed =
+      (onIce ? 7 : scout ? 5.2 - drag * 1.4 : role < 2 ? 4.4 : 3.1) * (carrying ? 1.2 : 1);
+    let limit = road.length;
+    if (role === 0 && town.journeys % 2 === 0 && member.direction === 1) {
+      for (const other of town.crew) {
+        if (
+          other === member ||
+          other.role !== 0 ||
+          other.direction !== 1 ||
+          other.progress < member.progress ||
+          other.progress < road.length - 170
+        )
+          continue;
+        if (other.progress === member.progress && other.index > member.index) continue;
+        limit = Math.min(limit, Math.max(member.progress, other.progress - 42));
+      }
+    }
+    member.progress = Math.max(0, Math.min(limit, member.progress + member.direction * speed));
+    if (road.refuge && member.prior > road.refuge && member.progress <= road.refuge) {
+      member.action = "Crossing the abbey road";
+      town.notice = [name, `Reached the arch with ${member.load} glass`];
+    }
+    member.walk += Math.abs(member.progress - member.prior);
+    const shift =
+      role < 2
+        ? bankPoint(member, member.progress)[0] - bankPoint(member, member.prior)[0]
+        : position(road, member.progress)[0] - position(road, member.prior)[0];
+    if (Math.abs(shift) > 0.01) member.face = Math.sign(shift);
+    if (member.progress === road.length && member.direction === 1) {
+      member.hold = scout ? 0 : 22;
+      if (role === 0 && town.journeys % 2 === 0) member.action = "Pressing olives";
+      if (role === 6) {
+        member.winding = true;
+        member.turns = 0;
+        member.action = atSluice(town, member) ? "Raising the glass cage" : "Cutting river glass";
+      } else if (scout) {
+        member.action =
+          role === 7 ? (town.journeys % 2 ? "Hunting lynxes" : "Hunting reed herons") : "Hunting";
+        member.strike = 0;
+        member.stun = 0;
+        member.fighting = true;
+      }
+      if (role >= 2 && !scout) {
+        if (role === 2) town.fuel++;
+        if (role === 3) town.parts++;
+        if (role === 4) {
+          if (!town.earlyIce && !town.packs[0].waiting) town.packs = newPacks();
+          town.packs[0].waiting = false;
+          town.earlyIce = null;
+          town.open = town.duration =
+            (solo ? 700 : 470) + Math.min(90, Math.floor(town.glass / 3) * 20);
+          town.raises++;
+          town.notice = [name, "Started the lift", "lift"];
+          if (solo && member.preference >= 0) {
+            member.atLever = true;
+            member.prior = member.progress;
+          }
+        }
+        member.skill++;
+        member.delivered++;
+        member.load = 0;
+      }
+    } else if (member.progress === 0 && member.direction === -1) {
+      if (member.rosin && member.load) {
+        const maker = town.crew.find((worker) => worker.name === member.rosin);
+        const receipt = {
+          maker: maker.name,
+          carrier: member.name,
+          amount: member.load,
+          at: town.tick,
+        };
+        member.receipt = maker.receipt = receipt;
+      }
+      if (scout) member.rosin = false;
+      if (member.pelt) {
+        member.fur = Math.max(member.fur || 0, member.pelt);
+        member.pelt = 0;
+      }
+      if (member.load) {
+        if (role === 0) town.oil++;
+        else if (role === 1) town.iron++;
+        else {
+          bankGlass(town, member, member.load);
+          if (road.refuge) {
+            const gate = town.packs[1];
+            member.abbeyReceipt = { at: town.tick, amount: member.load, donor: gate.donor };
+            if (!gate.repaid) {
+              gate.repaid = true;
+              town.award = {
+                notice: [
+                  gate.donor,
+                  `Earned an abbey seal · ${name} brought back ${member.load} glass`,
+                ],
+                at: town.tick,
+              };
+              town.crew.find((worker) => worker.name === gate.donor).seal = {
+                at: town.tick,
+                carrier: name,
+              };
+            }
+          }
+        }
+        town.shipments++;
+        member.delivered += member.load;
+        member.skill++;
+        town.notice = [name, `Banked ${member.load} ${cargo[role]}`];
+        member.load = 0;
+      }
+      member.hold = 20;
+      member.action = "Unloading";
+      member.recall = false;
+    }
+  }
+  resolveDrive(town);
+  if (!town.packs[0].waiting) rangeHerd(town, town.packs[0]);
+  town.packs.forEach((pack, index) => {
+    index !== 1
+      ? hunt(town, pack, index)
+      : town.journeys % 2
+        ? millWork(town, pack)
+        : windGate(town, pack);
+  });
+  courier(town);
+  const gate = town.packs[1];
+  if (
+    gate.donor &&
+    !town.open &&
+    !gate.sinking &&
+    !town.crew.some((member) => member.road.refuge && member.progress && !member.rescue)
+  )
+    gate.sinking = town.tick;
+  if (
+    town.phase === "boarding" &&
+    town.crew.every(
+      (member) => member.transfer && member.transfer.at === member.transfer.path.length,
+    )
+  ) {
+    town.phase = "travel";
+    town.drive--;
+    town.post = null;
+    town.boar = null;
+    town.ahead = waitingPacks(town.journeys + 1);
+    town.notice = ["Iron Quay", "Crossing the viaduct"];
+    for (const member of town.crew) {
+      const held = fitted(member);
+      member.tailoring = !!(member.fur && (member.stash || member.mantle) && !member.reserved);
+      member.settingTrip =
+        member.tailoring ||
+        (!member.reserved &&
+          ((member.stash > 0 && held < 3) || (held > 0 && member.grip !== member.bootsFirst)));
+      member.transfer.previous = member.transfer.at;
+      member.face = 1;
+      member.action = "Aboard";
+    }
+    bookShops(town);
+    assignFreight(town);
+    planKiln(town);
+    bookMews(town);
+    bookGarden(town);
+    bookCommission(town);
+    dressCourt(town);
+  }
+}

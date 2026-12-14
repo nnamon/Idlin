@@ -1,0 +1,454 @@
+#reed {
+  --alpha: 0.64;
+  --gilt: #e2cea0;
+}
+#reed figure {
+  margin: 0;
+  position: relative;
+  container-type: inline-size;
+  color: #fffef7;
+  text-shadow:
+    0 1px 4px #0a151e,
+    0 0 5px #09161c;
+  font-family: Georgia, serif;
+}
+#reed img {
+  display: block;
+  width: 100%;
+}
+#reed figure:after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(#0b1821de, transparent 23%, transparent 82%, #09141abf);
+  pointer-events: none;
+}
+#reed figure div {
+  position: absolute;
+  z-index: 1;
+}
+#reed .where {
+  top: 5%;
+  left: 3%;
+  font-size: 3.05cqw;
+}
+#reed .where span {
+  display: block;
+  font: 500 1.52cqw system-ui;
+  letter-spacing: 0.13em;
+  color: #dce7e7;
+  margin-bottom: 0.45cqw;
+}
+#reed .party {
+  top: 6%;
+  right: 3%;
+  text-align: right;
+  font: 500 1.82cqw system-ui;
+}
+#reed .party span {
+  display: block;
+  font:
+    2.7cqw Georgia,
+    serif;
+  margin-bottom: 0.4cqw;
+}
+#reed .boss {
+  top: 4.5%;
+  left: 36%;
+  width: 28%;
+  text-align: center;
+  font-size: 2.45cqw;
+}
+#reed b {
+  display: block;
+  background: linear-gradient(to right, #d47867 61%, #152125 61%);
+  height: 0.58cqw;
+  margin-top: 1cqw;
+  box-shadow: 0 0 0 0.12cqw #d2cab67d;
+}
+#reed .log {
+  left: 3%;
+  bottom: 5%;
+  font-size: 2.35cqw;
+}
+#reed .log span {
+  padding-left: 1.4cqw;
+  margin-left: 1.4cqw;
+  border-left: 0.14cqw solid #eee9d9bd;
+  font: 500 1.82cqw system-ui;
+}
+#reed .pin {
+  left: 41%;
+  top: 49.3%;
+  transform: translate(-50%, -100%);
+  isolation: isolate;
+  text-align: center;
+  width: 16cqw;
+  padding: 0.52cqw 0 0.68cqw;
+  font-size: 2.25cqw;
+  letter-spacing: 0.02em;
+  text-shadow:
+    0 1px 2px #071814,
+    0 0 4px #071814;
+}
+#reed .pin:before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(90deg, transparent, #071c22 14% 86%, transparent);
+  opacity: var(--alpha);
+}
+#reed .pin:after {
+  content: "";
+  position: absolute;
+  bottom: -0.78cqw;
+  left: calc(50% - 0.4cqw);
+  width: 0.8cqw;
+  height: 0.8cqw;
+  transform: rotate(45deg);
+  background: var(--gilt);
+  box-shadow: 0 0 2px #14221c;
+}
+#reed .pin span {
+  display: block;
+  font: 500 1.52cqw system-ui;
+  margin-top: 0.14cqw;
+  color: #f0f6f2;
+  letter-spacing: 0;
+}
+#reed .pin b {
+  background: linear-gradient(to right, #a3debf 68%, #1e2a2e9c 68%);
+  margin: 0.55cqw auto 0;
+  height: 0.32cqw;
+  width: 10.4cqw;
+  box-shadow: 0 0 1px #101916;
+}
+#reed .pin i {
+  position: absolute;
+  left: 3%;
+  width: 94%;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gilt) 28%, var(--gilt) 72%, transparent);
+}
+#reed .pin i:first-child {
+  top: 0;
+}
+#reed .pin i:last-child {
+  bottom: 0;
+}
+#reed .pin i:first-child:before,
+#reed .pin i:first-child:after {
+  content: "";
+  position: absolute;
+  top: 1.65cqw;
+  width: 0.48cqw;
+  height: 0.48cqw;
+  transform: rotate(45deg);
+  background: var(--gilt);
+}
+#reed .pin i:first-child:before {
+  left: 6%;
+}
+#reed .pin i:first-child:after {
+  right: 6%;
+}
+
+body {
+  margin: 0;
+}
+main {
+  max-width: 1536px;
+  margin: auto;
+  container-type: inline-size;
+}
+canvas {
+  display: block;
+  width: 100%;
+}
+button {
+  font: inherit;
+  color: inherit;
+  text-shadow: inherit;
+  border: 0;
+  padding: 0.6em;
+  background: none;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+button:hover,
+button[aria-pressed="true"] {
+  color: #ffde94;
+  text-decoration: underline;
+  text-underline-offset: 0.3em;
+}
+button:focus-visible {
+  outline: 1px solid var(--gilt);
+}
+#reed {
+  --alpha: 0.35;
+}
+#reed .pin {
+  pointer-events: none;
+  left: 0;
+  top: 0;
+}
+#reed .log {
+  pointer-events: none;
+}
+#reed .log span:empty {
+  display: none;
+}
+#reed .party b {
+  width: 10cqw;
+  height: 0.3cqw;
+  margin: 0.6cqw 0 0 auto;
+  background: linear-gradient(90deg, #f2d290 var(--fuel), #15212588 var(--fuel));
+}
+main#reed {
+  max-width: none;
+  --unit: min(1cqw, 10px);
+}
+@media (min-width: 1000px) and (min-aspect-ratio: 16 / 9) {
+  body {
+    background: #08151b;
+  }
+  main#reed {
+    max-width: 205dvh;
+  }
+  #reed figure {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  #reed canvas {
+    position: relative;
+    top: max(-0.6cqw, 50dvh - 28.125cqw);
+  }
+  #reed .pin {
+    top: max(-0.6cqw, 50dvh - 28.125cqw);
+  }
+}
+#reed figure:after {
+  background: linear-gradient(#091821a8, transparent 17%, transparent 87%, #09141aa8);
+}
+#reed .where {
+  top: 3.6%;
+  left: 2.2%;
+}
+#reed .party {
+  top: 3.6%;
+  right: 2.2%;
+}
+#reed .log {
+  bottom: 3.6%;
+  left: 2.2%;
+}
+#reed .log span {
+  padding-left: 1em;
+  margin-left: 1em;
+  border-width: 1px;
+}
+#reed .where {
+  font-size: calc(3.05 * var(--unit));
+}
+#reed .where span {
+  font-size: calc(1.52 * var(--unit));
+}
+#reed .party {
+  font-size: calc(1.55 * var(--unit));
+}
+#reed .party span {
+  font-size: calc(2.5 * var(--unit));
+}
+#reed .party b {
+  width: calc(10 * var(--unit));
+  height: calc(0.29 * var(--unit));
+}
+#reed .log {
+  font-size: calc(2.1 * var(--unit));
+}
+#reed .log span {
+  font-size: calc(1.58 * var(--unit));
+}
+#reed .pin {
+  width: calc(16 * var(--unit));
+  font-size: calc(2.15 * var(--unit));
+  padding: calc(0.52 * var(--unit)) 0 calc(0.68 * var(--unit));
+}
+#reed .pin span {
+  font-size: calc(1.48 * var(--unit));
+}
+#reed .pin b {
+  margin-top: calc(0.5 * var(--unit));
+  height: calc(0.28 * var(--unit));
+  width: 66%;
+}
+#reed .pin i:first-child:before,
+#reed .pin i:first-child:after {
+  top: calc(1.65 * var(--unit));
+  width: calc(0.46 * var(--unit));
+  height: calc(0.46 * var(--unit));
+}
+#reed .pin:after {
+  bottom: calc(-0.74 * var(--unit));
+  width: calc(0.72 * var(--unit));
+  height: calc(0.72 * var(--unit));
+  left: calc(50% - 0.36 * var(--unit));
+}
+#reed #follow {
+  --size: var(--unit);
+  bottom: 3.2%;
+  right: 2.2%;
+  padding: 0 calc(8.6 * var(--size)) 0 calc(3 * var(--size));
+  pointer-events: none;
+  text-align: right;
+  min-height: calc(8.6 * var(--size));
+  isolation: isolate;
+}
+#reed #follow:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+#reed #follow:before {
+  content: "";
+  position: absolute;
+  inset: 8% 6% 8% 0;
+  background: linear-gradient(90deg, transparent, #071c22 25%);
+  opacity: var(--alpha);
+  z-index: -1;
+}
+#reed #follow strong {
+  font:
+    normal calc(2.22 * var(--size)) Georgia,
+    serif;
+}
+#reed #haul {
+  font: 500 calc(1.44 * var(--size)) system-ui;
+  color: #f7e7c8;
+  margin-top: calc(0.36 * var(--size));
+}
+#reed #cameo {
+  pointer-events: auto;
+  padding: 0;
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: calc(7.2 * var(--size));
+  height: calc(8.6 * var(--size));
+  border-radius: 50%;
+  overflow: hidden;
+  box-shadow:
+    0 0 0 1px #282022,
+    0 0 0 2px #dcc48e,
+    0 0 0 4px #162329b0,
+    0 3px 8px #07121b99;
+}
+#reed #cameo[aria-expanded="true"] {
+  outline: 1px solid #ffe2a6;
+  outline-offset: 5px;
+}
+#orders {
+  pointer-events: auto;
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + 14px);
+  background: linear-gradient(100deg, #0b2027e3, #12282df5);
+  border-block: 1px solid #dcc48e99;
+  padding: 10px 16px;
+  text-align: left;
+  width: 15em;
+  font: 15px system-ui;
+  max-height: 50dvh;
+  overflow-y: auto;
+}
+#orders.inward {
+  right: 25cqw;
+}
+#orders header {
+  color: #efd8a7;
+  font:
+    19px Georgia,
+    serif;
+  padding: 4px 0 9px;
+  border-bottom: 1px solid #dcc48e44;
+  margin-bottom: 4px;
+}
+#orders button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 5px 0;
+}
+#orders kbd {
+  display: inline-block;
+  width: 1.8em;
+  font:
+    14px Georgia,
+    serif;
+  color: #e6c785;
+}
+#reed #likeness {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+#reed #follow b {
+  display: block;
+  align-self: end;
+  width: calc(10 * var(--size));
+  height: 2px;
+  margin-top: calc(0.85 * var(--size));
+  background: linear-gradient(to right, #e1c790 var(--route), #72868766 var(--route));
+}
+#reed .pin {
+  width: max-content;
+  max-width: 26cqw;
+  padding: calc(0.23 * var(--unit)) calc(1.7 * var(--unit));
+  font-size: calc(1.8 * var(--unit));
+}
+#reed .pin i {
+  display: none;
+}
+#reed canvas {
+  will-change: transform;
+  contain: paint;
+}
+#reed .party.available {
+  cursor: pointer;
+}
+#reed .party.available:hover span {
+  text-decoration: underline;
+  text-decoration-color: var(--gilt);
+  text-underline-offset: 0.2em;
+  text-decoration-thickness: 1px;
+}
+#reed figure:after,
+#reed .where,
+#reed .party,
+#reed .log,
+#reed .pin,
+#reed #follow {
+  will-change: transform;
+}
+#reed .where {
+  font-size: min(1.34cqw, calc(3.05 * var(--unit)));
+}
+#reed .where span {
+  font-size: min(0.79cqw, calc(1.52 * var(--unit)));
+  letter-spacing: 0.09em;
+}
+#save-status {
+  position: absolute;
+  top: 4%;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+  font: 14px system-ui;
+  background: #182530de;
+  padding: 4px 10px;
+}

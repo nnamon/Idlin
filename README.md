@@ -1,5 +1,11 @@
 # Idlin
 
+**Redesign handoff:** read [Orchard Lock](orchard/HANDOFF.md) before planning work.
+It links the [runbook](orchard/README.md), [source and art catalogue](orchard/CATALOGUE.md)
+and [design decisions](docs/decisions/0080-orchard-lock.md). The server and viewer
+described below are the earlier game. Orchard runs locally from `orchard/index.html`
+after one asset build.
+
 Idlin is an idle RPG made to run unattended on a livestream. Nobody plays it
 directly. The streamer's city is a machine on spider legs that walks from
 landing to landing. Every chatter is a citizen of it, named by their chat

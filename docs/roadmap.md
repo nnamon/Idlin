@@ -1,5 +1,8 @@
 # Roadmap
 
+This is the earlier milestone queue. Read the [Orchard Lock handoff](../orchard/HANDOFF.md)
+before resuming work on the redesign.
+
 The issue tracker is where the actual work is listed. This page says what
 exists, what is being built now, and how to tell when it is finished.
 [slice.md](slice.md) has the rules and the numbers.

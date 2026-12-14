@@ -1,5 +1,8 @@
 # Idlin: the art bible
 
+This describes the earlier viewer. See [Orchard art direction](decisions/0080-orchard-lock.md)
+and the [art catalogue](../orchard/CATALOGUE.md) for the redesign.
+
 This is the standard every `look` change is drawn to and signed off against.
 The art director owns it ([AGENTS.md](../AGENTS.md), section 2) and changes it
 by pull request like any other doc.

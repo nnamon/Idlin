@@ -1,0 +1,636 @@
+const fs = require("fs");
+const assert = require("node:assert/strict");
+const viewers = fs
+  .readFileSync("content/chat/crowd-15.txt", "utf8")
+  .split("\n")
+  .filter((line) => line.startsWith("names "))
+  .flatMap((line) => line.split(" ").slice(1));
+const {
+  valley,
+  stepTown,
+  assignments,
+  shorePoint,
+  shelf,
+  bankPoint,
+  position,
+  distance,
+  hunt,
+  fitGlass,
+  winterDrive,
+  resolveDrive,
+  floodRisk,
+  launch,
+} = Function(
+  fs.readFileSync("orchard/world.js", "utf8") +
+    ";return {valley,stepTown,assignments,shorePoint,shelf,bankPoint,position,distance,hunt,fitGlass,winterDrive,resolveDrive,floodRisk,launch}",
+)();
+for (const [offer, request] of [
+  [true, false],
+  [false, true],
+  [true, true],
+]) {
+  const town = valley(viewers, true),
+    maker = town.crew[10],
+    client = town.crew[0];
+  while (town.journeys < 4 && town.tick < 8800) stepTown(town);
+  maker.lend = offer;
+  client.requestFit = request;
+  client.preference = 1;
+  client.bootsFirst = true;
+  while (town.tick < 8992) stepTown(town);
+  assert.equal(!!town.commission, offer && request);
+  assert.deepEqual([client.stash, client.grip, maker.stash], [0, false, 3]);
+  const before = town.setGlass;
+  stepTown(town);
+  assert.equal(town.setGlass, before + Number(offer && request));
+  assert.equal(client.grip, offer && request);
+  if (offer && request) {
+    assert.equal(client.creditor, maker.name);
+    assert.equal(maker.stash, 2);
+  }
+  while (town.tick < 9600) stepTown(town);
+  assert.equal(client.action, offer && request ? "Hunting" : "Crossing");
+  while (town.tick < 9753) stepTown(town);
+  assert.equal(maker.stash, 3);
+  assert.equal(client.stash, 0);
+  assert(!client.creditor && !maker.client);
+  assert.equal(
+    town.glass,
+    town.setGlass + town.crew.reduce((sum, member) => sum + member.stash, 0),
+  );
+}
+for (const salvage of [false, true]) {
+  const town = valley(viewers),
+    [first, second, safe] = town.crew.filter((member) => member.role >= 5);
+  town.parts = 1;
+  town.crew.find((member) => member.role === 4).salvage = salvage;
+  first.load = second.load = safe.load = 2;
+  first.seal = {};
+  second.pelt = 2;
+  first.progress = second.progress = 90;
+  safe.progress = 62;
+  const risk = floodRisk(town);
+  assert.equal(risk.crew.length, 2);
+  assert.equal(risk.pelts, 1);
+  assert.equal(risk.glass, salvage ? 1 : 3);
+  launch(town);
+  assert.equal(town.lost, risk.glass);
+  assert.equal(second.pelt, 0);
+  assert.equal(safe.load, 2);
+}
+{
+  const town = valley(viewers, true);
+  while (!town.boar && town.tick < 10000) stepTown(town);
+  const beast = town.boar;
+  assert.equal(beast.group.length, 4);
+  assert.equal(town.journeys % 2, 1);
+  assert(Math.min(town.oil, town.iron) >= 3);
+  while (town.tick < beast.started + 400) {
+    for (const member of beast.group) {
+      const job = member.work;
+      if (job?.drive) assert(distance([job.left, job.level], [job.prior, job.previous]) <= 3.71);
+    }
+    stepTown(town);
+  }
+  assert(beast.fall && beast.health <= 0);
+  assert.equal(beast.group.filter((member) => member.tusk).length, 2);
+  for (const member of beast.group) assert(!member.work?.drive);
+  const owner = beast.group.find((member) => member.tusk);
+  owner.role = 7;
+  owner.fighting = true;
+  owner.stun = 0;
+  owner.strike = 7;
+  town.crew.forEach((member) => {
+    if (member !== owner) member.fighting = false;
+  });
+  const pack = { rank: 1, health: 100, charge: 0 };
+  hunt(town, pack, 2);
+  assert.equal(owner.tusk, false);
+  const first = 100 - pack.health;
+  owner.strike = 7;
+  hunt(town, pack, 2);
+  assert.equal(first, 6 + 100 - first - pack.health);
+}
+for (const interrupt of [true, false]) {
+  const town = valley(viewers, true);
+  town.journeys = 1;
+  town.parts = town.fuel = 2;
+  town.iron = 6;
+  town.oil = 5;
+  assignments(town);
+  winterDrive(town);
+  assert(!town.boar);
+  assert.equal(town.iron, 6);
+  town.oil++;
+  winterDrive(town);
+  assert.deepEqual([town.oil, town.iron], [3, 3]);
+  const beast = town.boar,
+    [target, partner] = beast.group;
+  target.work.engaged = partner.work.engaged = true;
+  town.tick = beast.next;
+  resolveDrive(town);
+  assert.equal(beast.target, target);
+  town.tick = beast.impact - 1;
+  partner.strike = interrupt ? 7 : 0;
+  resolveDrive(town);
+  town.tick++;
+  resolveDrive(town);
+  assert.equal(!!target.stun, !interrupt);
+  assert.equal(beast.breakAt === town.tick - 1, interrupt);
+}
+for (const [winter, grip, mantle, ticks] of [
+  [true, false, 0, 9],
+  [true, true, 0, 5],
+  [false, true, 0, 9],
+  [true, false, 1, 7],
+  [true, false, 2, 5],
+  [true, true, 2, 3],
+]) {
+  const town = valley(viewers),
+    hunter = town.crew.find((member) => member.role === 7);
+  town.journeys = Number(winter);
+  Object.assign(hunter, { grip, mantle, fighting: true, strike: 3 });
+  const pack = Object.assign(town.packs[2], { target: hunter, charge: 1, rank: 1 });
+  hunt(town, pack, 2);
+  assert.equal(hunter.stagger, ticks);
+  assert.equal(hunter.stun, ticks - 1);
+  if (winter) {
+    const impact = shorePoint(hunter, hunter.progress);
+    assert.deepEqual(pack.landing, impact);
+    const partner = town.crew.find((member) => member.role === 7 && member !== hunter);
+    Object.assign(partner, { fighting: true, load: 1, strike: 0 });
+    hunt(town, pack, 2);
+    assert.equal(pack.target, partner);
+    assert.deepEqual(pack.landing, impact);
+  } else assert.equal(pack.landing, undefined);
+}
+{
+  const town = valley(viewers),
+    tailor = town.crew[0];
+  Object.assign(tailor, { tailoring: true, stash: 1, fur: 1 });
+  fitGlass(town, tailor);
+  assert.equal(tailor.stash, 0);
+  assert.equal(tailor.mantle, 1);
+  tailor.fur = 2;
+  fitGlass(town, tailor);
+  assert.deepEqual([tailor.stash, tailor.mantle, town.setGlass], [0, 2, 1]);
+}
+for (const veto of [true, false]) {
+  const town = valley(viewers, true);
+  if (veto)
+    for (const member of town.crew) {
+      member.divert = false;
+      member.callHawk = false;
+    }
+  while (town.tick < 1240) stepTown(town);
+  assert.deepEqual([town.glass, town.lost], veto ? [4, 4] : [6, 1]);
+  assert.equal(town.hawk.owner?.name, veto ? undefined : "moss_and_mud");
+  assert.equal(town.packs[1].donor, veto ? undefined : "brb_snacks");
+  assert.equal(town.crew.filter((member) => member.seal).length, veto ? 0 : 1);
+  if (!veto) {
+    while (town.tick < 2450) stepTown(town);
+    assert.equal(town.packs[1].donor, "frogsong_");
+    assert.equal(town.crew.filter((member) => member.seal).length, 2);
+    while (town.tick < 3600) stepTown(town);
+    assert.equal(town.packs[1].operator, "LuckyLuka_");
+  }
+}
+for (let count = 6; count <= viewers.length; count++) {
+  const town = valley(viewers.slice(0, count));
+  town.journeys = 1;
+  for (const member of town.crew) member.preference = -1;
+  assignments(town);
+  const docks = [];
+  for (const worker of town.crew.filter((member) => member.role < 2)) {
+    const dock = bankPoint(worker, 0);
+    for (const point of docks) assert(distance(point, dock) > 32, "overlapping receiving points");
+    docks.push(dock);
+    let previous = dock;
+    for (let at = 1; at <= worker.road.length; at++) {
+      const point = bankPoint(worker, at);
+      assert(distance(previous, point) < 1.7, "yard path jump");
+      previous = point;
+    }
+  }
+}
+for (const count of [1, 5, 6, 15]) {
+  const town = valley(viewers.slice(0, count));
+  town.journeys = 1;
+  assignments(town);
+  const visited = new Set();
+  while (!town.raises && town.tick < 5000) {
+    stepTown(town);
+    for (const member of town.crew) {
+      if (member.role > 1 || !member.hold || member.direction < 0) continue;
+      assert.deepEqual(bankPoint(member, member.progress), member.role ? [245, 668] : [539, 903]);
+      visited.add(member.role);
+    }
+  }
+  assert.equal(visited.size, 2);
+  assert.equal(town.raises, 1);
+  if (count < 6) assert.equal(town.drive, 1);
+}
+const party = (town) => town.crew.filter((member) => member.role >= 5);
+{
+  const town = valley(viewers, true);
+  while (town.tick < 805) stepTown(town);
+  const herons = town.packs[2];
+  assert.equal(herons.entry, 805);
+  const health = herons.health;
+  while (town.tick < 814) {
+    stepTown(town);
+    assert.equal(herons.health, health, "Leader hit before touching down");
+  }
+  stepTown(town);
+  assert.equal(herons.lastHit, 815);
+  assert.ok(herons.health < health);
+}
+for (const volunteers of [0, 1, 2]) {
+  const town = valley(viewers),
+    hunter = town.crew[10],
+    workers = town.crew.filter((member) => member.role === 6);
+  for (const member of workers.slice(0, volunteers)) member.divert = true;
+  let arrival;
+  while (town.tick < 1250) {
+    const before = shorePoint(hunter, hunter.progress);
+    stepTown(town);
+    if (!volunteers || town.tick < 975) continue;
+    assert.ok(distance(before, shorePoint(hunter, hunter.progress)) < 5.21);
+    if (hunter.road.refuge && hunter.progress <= hunter.road.refuge) arrival ??= town.tick;
+  }
+  const gate = town.packs[1];
+  assert.equal(town.floodTick, 1026);
+  assert.equal(gate.released, undefined);
+  assert.equal(
+    workers.reduce((sum, member) => sum + member.stash, 0),
+    volunteers ? 1 : 2,
+  );
+  assert.deepEqual(
+    [hunter.stash, hunter.losses, town.glass, town.lost],
+    volunteers ? [2, 0, 5, 2] : [0, 2, 4, 4],
+  );
+  if (volunteers) {
+    assert.equal(arrival, 1014);
+    assert.equal(gate.donor, workers[0].name);
+    assert.equal(gate.sinking, hunter.abbeyReceipt.at);
+    assert.equal(hunter.abbeyReceipt.donor, gate.donor);
+    assert.equal(hunter.returnRoad, null);
+  }
+}
+for (const split of [false, true]) {
+  const town = valley(viewers),
+    donor = town.crew.find((member) => member.role === 6);
+  donor.divert = true;
+  while (town.tick < 1131) stepTown(town);
+  assert.ok(!donor.seal);
+  stepTown(town);
+  assert.equal(donor.seal.carrier, "pixel_pete");
+  donor.deep = true;
+  donor.preference = 1;
+  donor.destination = 2;
+  if (split) {
+    const partner = town.crew.find((member) => member.name === "joshyboy88");
+    partner.preference = 1;
+    partner.destination = 0;
+  }
+  while (town.tick < 3555) stepTown(town);
+  if (!split) {
+    assert.equal(donor.fur, 2);
+    assert.equal(donor.stash, 2);
+    assert.ok(donor.seal);
+    const previous = town.setGlass;
+    while (town.tick < 4500 && !donor.mantle) stepTown(town);
+    assert.equal(donor.mantle, 2);
+    assert.equal(donor.stash, 1);
+    assert.equal(donor.fur, 0);
+    assert(town.setGlass > previous);
+    continue;
+  }
+  assert.equal(donor.load, 2);
+  assert.ok(donor.seal);
+  stepTown(town);
+  assert.equal(donor.pelt, 0);
+  assert.ok(!donor.fur);
+  assert.equal(donor.seal, null);
+  assert.equal(donor.losses, 1);
+  assert.equal(donor.load, 1);
+  const held = donor.stash;
+  while (donor.rescue && town.tick < 4100) stepTown(town);
+  assert.equal(donor.stash, held + 1);
+  assert.equal(donor.sealUsed, 3556);
+}
+for (const late of [false, true]) {
+  const town = valley(viewers),
+    hunter = town.crew[10];
+  town.crew.find((member) => member.role === 6).divert = true;
+  while (town.tick < 1013) stepTown(town);
+  if (!late) stepTown(town);
+  town.open = 1;
+  stepTown(town);
+  assert.equal(!!hunter.rescue, late);
+  assert.equal(hunter.losses, late ? 2 : 0);
+  while (town.tick < 1250) stepTown(town);
+  assert.equal(!!town.crew.find((member) => member.name === town.packs[1].donor).seal, !late);
+}
+for (let count = 1; count <= 5; count++) {
+  const town = valley(viewers.slice(0, count));
+  const point = (member) =>
+    member.role < 2
+      ? bankPoint(member, member.progress)
+      : member.role >= 5
+        ? shorePoint(member, member.progress)
+        : position(member.road, member.progress);
+  let firstFight;
+  while (town.phase === "landing" && town.tick < 3000) {
+    const previous = town.crew.map(point);
+    stepTown(town);
+    for (const member of town.crew) {
+      if (member.fighting) firstFight ??= town.tick;
+      if (!member.rescue && !member.transfer)
+        assert.ok(distance(previous[member.index], point(member)) < 6);
+    }
+  }
+  assert.ok(firstFight < 250);
+  assert.ok(town.glass > 0);
+  assert.ok(town.shipments >= 2);
+  assert.equal(town.drive, 1);
+}
+for (const requested of [false, true]) {
+  const town = valley(viewers),
+    { keeper, makers } = town.post;
+  assert.equal(keeper.name, "pixel_pete");
+  assert.equal(makers.length, 4);
+  keeper.callHawk = requested;
+  while (town.tick < 1100) {
+    stepTown(town);
+    if (town.post.flight != null) {
+      assert.equal(new Set(town.post.delivered).size, 4);
+      assert.ok(town.post.perch);
+    }
+    if (!town.hawk.owner) assert.equal(town.hawk.ready, town.tick >= town.post.flight + 110);
+    if (town.open) assert.ok(!town.crew.some((member) => member.work?.post));
+  }
+  assert.deepEqual(
+    [keeper.stash, keeper.losses, town.glass, town.lost],
+    requested ? [1, 1, 5, 3] : [0, 2, 4, 4],
+  );
+}
+{
+  const town = valley(viewers),
+    herd = town.packs[0];
+  while (!town.open && town.tick < 1000) {
+    assert.equal(herd.range, 119);
+    stepTown(town);
+  }
+  assert.equal(town.packs[0], herd);
+  assert(herd.range < 119);
+  while (town.phase !== "travel" && town.tick < 3000) stepTown(town);
+  const next = town.ahead;
+  while (town.phase === "travel") stepTown(town);
+  assert.equal(town.packs, next);
+  assert.equal(next[0].range, 226);
+}
+{
+  const town = valley(viewers);
+  const porters = town.crew.filter((member) => member.role === 0);
+  assert.equal(porters.length, 3);
+  for (const lane of [-78, -34, 0, 34, 78]) {
+    const porter = { ...porters[0], lane };
+    for (let at = 0; at <= porter.road.length; at++) {
+      const [left, base] = bankPoint(porter, at);
+      for (const [root, ground] of [
+        [292, 678],
+        [365, 631],
+        [351, 590],
+      ])
+        assert(Math.hypot(left - root, base - ground) > 19, "olive trunk in the road");
+    }
+  }
+  for (const member of porters) member.delay = 0;
+  const seen = new Set();
+  for (let tick = 0; tick < 500; tick++) {
+    stepTown(town);
+    const operators = porters.filter((member) => member.direction === 1 && member.hold);
+    assert(operators.length <= 1, "two workers on the crank");
+    for (const member of operators) {
+      assert.deepEqual(bankPoint(member, member.progress), [238, 747]);
+      seen.add(member);
+    }
+  }
+  assert.equal(seen.size, porters.length);
+  assert(porters.every((member) => member.delivered >= 1));
+}
+for (const season of [0, 1])
+  for (const destination of [0, 1, 2])
+    for (let count = 1; count <= 14; count++) {
+      const town = valley(viewers);
+      town.journeys = season;
+      town.fuel = town.parts = 2;
+      for (const member of town.crew) {
+        member.destination = destination;
+        member.preference = member.index < count ? 1 : -1;
+      }
+      assignments(town);
+      assert.equal(party(town).length, count);
+      if (count === 2 && destination !== 1) {
+        const [rear, front] = party(town)
+          .map((hunter) => shorePoint(hunter, hunter.road.length))
+          .sort((first, second) => first[1] - second[1]);
+        assert(front[0] - rear[0] >= 30, "Hunters overlap at the clearing");
+        assert(front[1] - rear[1] >= 18, "Hunters have lost their depth separation");
+      }
+      for (const member of party(town))
+        for (const road of season && destination === 0 ? [member.road, shelf] : [member.road]) {
+          member.road = road;
+          let last = shorePoint(member, 0);
+          for (let at = 1; at < road.length; at++) {
+            const point = shorePoint(member, at),
+              [left, base] = point;
+            assert(
+              left < 1308 || left >= 1408 || base <= 396 || base >= 565,
+              "keeper collision " + point,
+            );
+            assert(Math.hypot(left - last[0], base - last[1]) < 2.2, "lane jump " + point);
+            last = point;
+          }
+        }
+    }
+for (const early of [true, false]) {
+  const town = valley(viewers);
+  while (town.tick < 8000 && (town.journeys !== 3 || town.phase !== "landing")) stepTown(town);
+  const hunters = party(town).filter((member) => member.role === 5),
+    herd = town.packs[0];
+  assert.equal(hunters.length, 2);
+  for (const member of hunters) member.deep = !early;
+  let approach = 0,
+    previous = herd.range;
+  const feet = new Map(hunters.map((member) => [member, shorePoint(member, 0)]));
+  while (town.tick < 6800 && !hunters.every((member) => member.stash > 0)) {
+    stepTown(town);
+    if (herd.range < previous) approach++;
+    assert(herd.range <= previous && previous - herd.range <= 1.551);
+    previous = herd.range;
+    for (const member of hunters) {
+      const [left, base] = shorePoint(member, member.progress),
+        [last, level] = feet.get(member);
+      assert(Math.hypot(left - last, base - level) < 10, `jump ${member.name} ${town.tick}`);
+      feet.set(member, [left, base]);
+      if (member.fighting) {
+        assert.equal(herd.brake, 0);
+        assert.equal(member.road.points.at(-1)[0], 1494 + herd.range);
+      }
+    }
+  }
+  assert(approach > 100 && hunters.every((member) => member.stash > 0));
+  assert(early ? herd.stand > 45 : herd.stand === 0);
+  console.log(
+    "meeting",
+    early,
+    herd.stand,
+    approach,
+    hunters.map((member) => member.stash),
+  );
+}
+for (const stay of [false, true]) {
+  const town = valley(viewers);
+  while (town.tick < 8000 && !party(town).some((member) => member.returnRoad)) stepTown(town);
+  const hunter = party(town).find((member) => member.returnRoad),
+    herd = town.packs[0];
+  assert(hunter.grip && !town.open && town.journeys === 3);
+  const start = hunter.stash,
+    depart = town.tick;
+  hunter.deep = stay;
+  while (town.tick < depart + 500 && hunter.stash === start) {
+    stepTown(town);
+    assert.equal(town.packs[0], herd);
+    if (hunter.load === 2 && hunter.progress < hunter.road.length)
+      assert(!hunter.returnRoad && town.open);
+    if (!stay && hunter.load) assert(hunter.returnRoad);
+  }
+  assert.equal(hunter.stash - start, stay ? 2 : 1);
+  console.log("first ice", hunter.name, stay, town.tick - depart, hunter.stash - start);
+}
+for (const count of [1, 2, 15])
+  for (let index = 0; index < count; index++) {
+    const town = valley(viewers.slice(0, count)),
+      maker = town.crew[index];
+    maker.makeRosin = true;
+    while (!town.journeys && town.tick < 15000) stepTown(town);
+    assert.equal(town.journeys, 1);
+    assert.deepEqual(town.balm, [maker.name]);
+    assert.equal(new Set(town.crew.map((member) => member.seat)).size, count);
+    assert(!maker.booking && !maker.settingTrip);
+  }
+{
+  const town = valley(viewers, true);
+  let upper = false,
+    renewed = false;
+  while (town.tick < 24000) {
+    stepTown(town);
+    if (town.phase !== "travel" || !town.travel) continue;
+    const names = town.colours.filter(Boolean).map((flag) => flag.name);
+    assert.equal(new Set(names).size, names.length);
+    for (const member of town.crew) {
+      if (!member.embroidery) continue;
+      const { slot, begin, path, pace } = member.embroidery;
+      assert(!member.booking && !member.garden && ![0, 6, 7, 8].includes(member.seat));
+      assert(
+        Math.hypot(
+          member.work.left - member.work.prior,
+          member.work.level - member.work.previous,
+        ) <=
+          pace + 0.001,
+      );
+      if (path.points[0][1] < 310) upper = true;
+      if (town.travel === begin + 78) {
+        assert(member.work.stitching);
+        assert(!names.includes(member.name));
+        if (town.colours[slot]) renewed = true;
+      }
+      if (town.travel === begin + 79) assert.equal(town.colours[slot].name, member.name);
+    }
+  }
+  assert(upper && renewed);
+}
+for (const recipe of ["oil", "resin"]) {
+  const town = valley(viewers, true);
+  for (const member of town.crew) member.makeRosin = recipe === "resin";
+  while (town.phase !== "travel" && town.tick < 4000) stepTown(town);
+  const operators = town.crew.filter((member) => member.garden);
+  assert.equal(operators.length, 2);
+  let draws = 0;
+  for (let time = 0; time < 429; time++) {
+    const before = town.oil;
+    stepTown(town);
+    const working = operators.filter((member) => member.work.tendingResin);
+    assert(working.length <= 1);
+    for (const member of operators) {
+      assert(member.work.level < 310, "grower left the terrace");
+      if (member.work.resinAge === 53) {
+        draws++;
+        assert(member.picked);
+        if (recipe === "oil") assert.equal(town.oil, before + 1);
+        else assert.equal(town.balm.at(-1), member.name);
+      }
+    }
+  }
+  assert.equal(draws, 2);
+  assert.equal(town.balm.length, recipe === "oil" ? 0 : 2);
+}
+for (const press of [false, true]) {
+  const town = valley(viewers),
+    hunter = town.crew[3],
+    grower = town.crew[2];
+  hunter.preference = 1;
+  hunter.bootsFirst = false;
+  grower.makeRosin = press;
+  while (!town.journeys && town.tick < 5000) stepTown(town);
+  hunter.deep = true;
+  town.crew.find((member) => member.wave === 3 && member.role === 5).deep = false;
+  assert.equal(town.oil, press ? 6 : 7);
+  while (town.tick < 3390) stepTown(town);
+  assert.equal(hunter.rosin, press ? grower.name : false);
+  assert.equal(town.balm.length, 0);
+  while (town.tick < 3516) stepTown(town);
+  assert.equal(hunter.stash, press ? 3 : 1);
+  assert.equal(hunter.losses, press ? 0 : 2);
+  assert(!hunter.rosin);
+  assert.equal(hunter.receipt?.amount, press ? 2 : undefined);
+  assert.equal(hunter.receipt, grower.receipt);
+  console.log("press", press, "bank", hunter.stash, "lost", hunter.losses);
+}
+for (const stocked of [false, true]) {
+  const town = valley(viewers);
+  if (stocked) town.fuel = town.parts = 2;
+  for (const member of town.crew) {
+    member.preference = 1;
+    member.destination = 2;
+  }
+  assignments(town);
+  assert.equal(party(town).length, stocked ? 14 : 10);
+  assert(party(town).every((member) => member.role === 7));
+  assert.equal(town.crew.filter((member) => member.role === 4).length, 1);
+}
+for (let count = 1; count <= viewers.length; count++)
+  for (const preference of ["quay", "turns", "field", "herons", "standing"]) {
+    const town = valley(viewers.slice(0, count), preference === "standing");
+    for (const member of town.crew) {
+      member.preference =
+        preference === "quay" ? -1 : preference === "turns" || preference === "standing" ? 0 : 1;
+      if (preference === "herons") member.destination = 2;
+    }
+    while (town.tick < 30000) {
+      stepTown(town);
+      for (const member of town.crew) {
+        if (member.fighting) assert(!town.packs[member.role - 5].spent);
+        if (town.journeys && town.phase === "landing" && member.role >= 5) {
+          assert.notEqual(preference, "quay");
+          if (preference === "herons") assert.equal(member.role, 7);
+        }
+      }
+    }
+    assert(town.journeys >= 2, `${count} ${preference} stranded`);
+    if (count >= 6 && preference === "field")
+      assert(town.crew.every((member) => member.expeditions > 0));
+    if (count === 15) console.log(preference, town.journeys, town.glass, town.lost);
+  }

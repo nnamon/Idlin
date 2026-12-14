@@ -1,0 +1,1936 @@
+const get = (id) => document.getElementById(id),
+  canvas = document.querySelector("canvas");
+const pen = canvas.getContext("2d", { alpha: false });
+const { world: town, checkpoint } = openWorld(viewers);
+const costumes = new Map([...viewers].sort().map((name, index) => [name, index]));
+const people = atlas.rows.map((rows, index) => get("people" + index));
+let beasts, cats;
+let selected = null,
+  elapsed = 0,
+  last = 0,
+  playing = !matchMedia("(prefers-reduced-motion:reduce)").matches,
+  background,
+  visible = [],
+  request = 0;
+function line(left, base, right, top, color, width) {
+  pen.strokeStyle = color;
+  pen.lineWidth = width;
+  pen.beginPath();
+  pen.moveTo(left, base);
+  pen.lineTo(right, top);
+  pen.stroke();
+}
+function ellipse(left, base, wide, high, color) {
+  pen.beginPath();
+  pen.ellipse(left, base, wide, high, 0, 0, Math.PI * 2);
+  pen.fillStyle = color;
+  pen.fill();
+}
+function crossing(clock) {
+  for (let index = 0; index < 94; index++) {
+    const level = 257 + ((index * 97) % 680),
+      across = 1125 + Math.sin(index * 78) * 78 + Math.sin(clock * 0.055 + index) * 8;
+    if (
+      level > 317 &&
+      level < 463 &&
+      (town.journeys + Number(town.phase === "travel" && town.travel > journeyTicks / 2)) % 2
+    )
+      continue;
+    ellipse(across, level, 9 + 8 * Math.cos(clock * 0.046 + index), 0.7, "#fff4cd66");
+  }
+  const approaching = town.phase === "travel" && town.travel > journeyTicks / 2;
+  if (!((town.journeys + Number(approaching)) % 2))
+    showAbbey((approaching ? town.ahead : town.packs)[1], clock);
+  const amount = town.open
+    ? Math.min(1, (town.duration - town.open + elapsed / 100) / 30)
+    : Math.max(0, 1 - (clock - (town.floodTick ?? -30)) / 12);
+  drawLift(clock, amount);
+}
+function drawLift(clock, amount) {
+  const lift = smoothUnit(amount),
+    base = 566 + 68 * (1 - lift);
+  const surface =
+    base - 20 + 103 * smoothUnit((lift - 0.065) / 0.405) + 28 * smoothUnit((lift - 0.47) / 0.45);
+  const motion = Math.sin(Math.PI * lift),
+    foam = Math.max(0, 1 - Math.abs(lift - 0.38) * 2.35);
+  const daylight = town.open ? smoothUnit((amount - 0.82) / 0.18) : 0;
+  for (let glint = 0; glint < 34; glint++) {
+    const level = 669 + (glint % 14) * 2.6,
+      across = 1175 + Math.sin(glint * 51) * 126 + Math.sin(clock * 0.12 + glint * 3) * 5;
+    ellipse(
+      across,
+      level,
+      10 + 8 * Math.sin(glint + clock * 0.07),
+      0.86,
+      glint % 3 ? "#b68c594d" : "#161f2880",
+    );
+  }
+  if (lift < 0.92) {
+    pen.save();
+    pen.globalAlpha = 0.085;
+    pen.drawImage(get("bridge"), 0, 0, 540, 256, 1041, base - 19, 270, 128);
+    pen.restore();
+  }
+  if (lift > 0.065) {
+    pen.save();
+    if (lift < 0.92) {
+      pen.beginPath();
+      pen.moveTo(1040, base - 20);
+      pen.lineTo(1312, base - 20);
+      for (let offset = 272; offset >= 0; offset -= 4)
+        pen.lineTo(
+          1040 + offset,
+          surface +
+            1.4 * Math.sin(offset * 0.17 + clock * 0.37) +
+            0.7 * Math.cos(offset * 0.41 - clock * 0.29),
+        );
+      pen.closePath();
+      pen.clip();
+    }
+    pen.drawImage(get("bridge"), 0, 0, 540, 256, 1041, base - 19, 270, 128);
+    pen.restore();
+  }
+  if (foam > 0) {
+    pen.save();
+    pen.globalAlpha = foam;
+    for (let crest = 0; crest < 110; crest++) {
+      const left = 1042 + ((crest * 73) % 268),
+        level = surface + Math.sin(clock * 0.46 + crest) * 4;
+      ellipse(
+        left,
+        level,
+        3 + Math.sin(crest * 19 + clock * 0.21) * 2.4,
+        1.3,
+        crest % 5 ? "#d4e7deab" : "#f7fff9",
+      );
+    }
+    pen.restore();
+  }
+  if (motion > 0.01) {
+    pen.save();
+    pen.globalAlpha = motion;
+    for (let drain = 0; drain < 37; drain++) {
+      const left = 1047 + ((drain * 37) % 261),
+        level = base + 96 + ((clock * 3.8 + drain * 7) % 14);
+      if (level > 691 || level > surface + 8) continue;
+      line(
+        left,
+        level,
+        left - 0.5,
+        Math.min(694, level + 5 + Math.sin(drain) * 4),
+        "#d4e8e3ac",
+        1.3,
+      );
+    }
+    pen.restore();
+  }
+  for (const left of [1029, 1323]) {
+    const side = left < 1176 ? -1 : 1,
+      anchor = left - side * 14,
+      guide = left + side * 14,
+      weight = 515 + lift * 39;
+    line(anchor, 506, anchor, base, "#18242d", 2.7);
+    line(anchor - 1, 506, anchor - 1, base, "#a28b62", 0.8);
+    line(guide, 506, guide, weight, "#202630", 2.6);
+    line(guide, weight, guide, weight + 13, "#19242b", 10);
+    for (const rim of [0, 4, 10, 13])
+      line(
+        guide - 5,
+        weight + rim,
+        guide + 5,
+        weight + rim,
+        rim === 0 ? "#ceaa74" : "#896342",
+        2.2,
+      );
+    for (let spoke = 0; spoke < 7; spoke++) {
+      const turn = (side * lift * 68) / 14 + (spoke * Math.PI * 2) / 7;
+      line(left, 506, left + 14 * Math.cos(turn), 506 + 14 * Math.sin(turn), "#aa8151", 2.3);
+    }
+    ellipse(left, 506, 5.2, 5.2, "#553832");
+    ellipse(left, 506, 3.8, 3.8, "#d29c56");
+    ellipse(left - 1, 505, 1.5, 1.3, "#f4d799");
+    line(left, 489, left, 472, "#18242c", 12);
+    line(left - 8, 473, left + 8, 473, "#634731", 3);
+    ellipse(left, 470, 4, 2, "#956a40");
+    ellipse(left, 481, 3.6, 5.6, "#b35b37");
+    if (daylight) {
+      pen.save();
+      pen.globalAlpha = daylight;
+      const pool = pen.createRadialGradient(left, 481, 0, left, 481, 23);
+      pool.addColorStop(0, "#ffe6a5d9");
+      pool.addColorStop(0.44, "#ffab4f61");
+      pool.addColorStop(1, "#ffa35600");
+      ellipse(left, 481, 23, 23, pool);
+      ellipse(left, 481, 3.5, 5.7, "#fff8cb");
+      pen.restore();
+    }
+    for (let ripple = 0; ripple < 15; ripple++) {
+      const level = 679 + ripple * 2.7,
+        across = left - side * 10 + Math.sin(clock * 0.14 + ripple * 7) * 8;
+      ellipse(
+        across,
+        level,
+        6 + 4 * Math.sin(ripple + clock * 0.13),
+        0.88,
+        daylight ? "#ffcb7d9c" : "#c76f424d",
+      );
+    }
+  }
+}
+function ferryPosition(fraction) {
+  const ferry = town.ferry;
+  const part = ferry
+    ? (ferry.previous + (ferry.slide - ferry.previous) * fraction) / ferry.duration
+    : 1 - (town.tick + fraction - (town.docked ?? -100)) / 60;
+  return 1260 - 174 * smoothUnit(part);
+}
+function lighter(clock, front) {
+  const center = ferryPosition(clock - town.tick),
+    water = 755 + Math.sin(clock * 0.19) * 1.3;
+  if (!front && town.ferry?.weighted) {
+    const base = 664 + (64 * (1260 - center)) / 174;
+    line(959, 746, 959, 649, "#352b29", 8);
+    line(957, 746, 957, 649, "#a66a3b", 2);
+    line(944, 649, 972, 649, "#302626", 6);
+    line(946, 649, 946, base, "#26242b", 2);
+    line(970, 649, 990, 723, "#312530", 2);
+    ellipse(959, 649, 13, 13, "#332c2d");
+    ellipse(959, 649, 10, 10, "#ce9254");
+    for (let spoke = 0; spoke < 4; spoke++) {
+      const turn = base / 12 + (spoke * Math.PI) / 4;
+      line(
+        959 - Math.cos(turn) * 10,
+        649 - Math.sin(turn) * 10,
+        959 + Math.cos(turn) * 10,
+        649 + Math.sin(turn) * 10,
+        "#39282a",
+        2,
+      );
+    }
+    for (let layer = 0; layer < 3; layer++) {
+      line(933, base + layer * 5, 959, base + layer * 5, "#182532", 5);
+      line(933, base + layer * 5 - 1, 959, base + layer * 5 - 1, "#98a7a0", 2);
+    }
+    for (const across of [938, 954]) line(across, base - 2, across, base + 12, "#d38f52", 3);
+  }
+  pen.save();
+  pen.translate(center, water);
+  if (!front) {
+    for (let ripple = 0; ripple < 26; ripple++) {
+      const along = Math.sin(ripple * 7.5) * 56 + Math.cos(clock * 0.17 + ripple) * 6;
+      ellipse(
+        along,
+        13 + ripple * 1.6,
+        9 + Math.sin(ripple * 6) * 8,
+        1.2,
+        ripple % 4 ? "#132b36a1" : "#b4b59488",
+      );
+    }
+    for (const bank of [990, 1353]) {
+      const post = bank - center;
+      line(post, -46, post, 18, "#38292a", 9);
+      line(post - 3, -46, post - 3, 14, "#bc8954", 2);
+      ellipse(post, -46, 6, 3, "#efc987");
+      line(post, -32, 0, -23, "#231d21", 3);
+      line(post, -33, 0, -24, "#bea581", 1);
+    }
+    pen.drawImage(get("bridge"), 0, 256, 540, 180, -135, -60, 270, 90);
+  } else {
+    pen.drawImage(get("bridge"), 0, 436, 540, 180, -135, -60, 270, 90);
+    for (const side of [-1, 1])
+      for (let dot = 0; dot < 9; dot++)
+        ellipse(side * 77 + Math.sin(clock * 0.14 + dot) * 6, 15 + dot * 3, 6, 1, "#e1bc767d");
+    for (let foam = 0; foam < 19; foam++)
+      ellipse(
+        Math.cos(foam * 3.4 + clock * 0.06) * 76,
+        21 + Math.sin(foam * 4) * 4,
+        6,
+        1,
+        "#e1ede4aa",
+      );
+  }
+  pen.restore();
+}
+function gateWater(gate, clock) {
+  const turns = gate.previous + (gate.turns - gate.previous) * (clock - town.tick) || 0;
+  const lift = Math.min(1, turns / 69),
+    flow = gate.donor
+      ? smoothUnit((clock - 1 - gate.raised) / 12) *
+        (gate.sinking ? 1 - smoothUnit((clock - gate.sinking) / 20) : 1)
+      : smoothUnit((turns - 69) / 145);
+  const level = 683 - lift * 49 - flow * 21;
+  for (const across of [1728, 1770]) line(across, 604, across, level, "#dab577", 1.5);
+  for (let slat = 0; slat < 6; slat++) {
+    line(1717, level - slat * 5, 1781, level - slat * 5, "#483527", 5);
+    line(1717, level - slat * 5 - 1, 1781, level - slat * 5 - 1, "#a27747", 2);
+  }
+  for (const across of [1728, 1749, 1770]) {
+    ellipse(across, level - 12, 6, 9, "#193439");
+    ellipse(across, level - 12, 4, 7, lift < 1 ? "#52afaf" : "#7d7848");
+    ellipse(across - 1, level - 15, 2, 3, lift < 1 ? "#e2ffff" : "#e2ad61");
+  }
+  if (flow)
+    for (let drop = 0; drop < 170; drop++) {
+      const part = (clock * 0.079 + drop * 0.617) % 1,
+        across = 1749 + Math.sin(drop * 17) * 24 + part * 6;
+      ellipse(
+        across,
+        663 + part * part * 42,
+        1.1,
+        flow * (2 + part * 6),
+        drop % 3 ? "#94c9c490" : "#fafbdca2",
+      );
+      ellipse(
+        across - part * part * 47,
+        701 + part * 21 + Math.sin(drop * 73) * 6,
+        2 + part * 3,
+        flow * 0.75,
+        "#f7f7d99a",
+      );
+    }
+  for (const member of town.crew.filter((at) => atSluice(town, at))) {
+    const [left, base] = shorePoint(member, member.road.length);
+    const scale = (0.7 + base * 0.00034) * atlas.scale[costumes.get(member.name)] * 0.7 * 1.08;
+    const phase = (((member.turns || 0) + (member.winding ? clock - town.tick - 1 : 0)) % 18) / 18;
+    line(left + 16 * scale, base - 50 * scale, 1728, 604, "#49382a", 1.8);
+    pen.save();
+    pen.translate(left, base);
+    pen.scale(scale, scale);
+    line(16, 0, 16, -50, "#553923", 6);
+    line(17, 0, 17, -50, "#d6a960", 2);
+    pen.translate(16, -50);
+    pen.rotate((Math.floor(phase * 32) * Math.PI) / 16);
+    ellipse(0, 0, 11, 11, "#342a24");
+    ellipse(0, 0, 9, 9, "#b38c4e");
+    ellipse(0, 0, 7, 7, "#25413c");
+    for (let spoke = 0; spoke < 6; spoke++) {
+      pen.rotate(Math.PI / 3);
+      line(0, 0, 8, 0, "#dba35b", 1.6);
+    }
+    pen.restore();
+  }
+}
+function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
+  if (index === 1) {
+    if (winter) snowMill(pack, clock);
+    else gateWater(pack, clock);
+    return;
+  }
+  const moving = index === 0 && pack.before > pack.range;
+  const lynx = winter && index === 2;
+  const distanceLeft =
+    index === 0 ? pack.before + (pack.range - pack.before) * (clock - town.tick) : 0;
+  left += distanceLeft;
+  base += distanceLeft * 0.075;
+  const stopping = moving && pack.alert != null;
+  const leaderDepth = winter ? -25 + distanceLeft * 0.19 : -34 + distanceLeft * 0.2;
+  function track(rank) {
+    const scale =
+      (0.7 + ((winter ? 336 : 384) + (rank ? (winter ? -8 : -24) : 0)) * 0.00034) *
+      (rank ? 1.04 : 0.86);
+    return (10 + rank * 0.36 - distanceLeft / (42.2 * scale)) % 1;
+  }
+  function animal(rank, pose, part, across, level, fall = 0) {
+    const cell = Math.max(0, Math.min(31, Math.round(part * 31)));
+    const size = (0.7 + level * 0.00034) * (rank ? 1.04 : 0.86);
+    const shadow = size * (1 - smoothUnit((fall - 0.64) / 0.36));
+    ellipse(across + 2, level, 32 * shadow, 5.4 * shadow, "#18182867");
+    ellipse(across, level, 19 * shadow, 3.5 * shadow, "#1916234a");
+    if (!lynx && fall > 0.64) {
+      pen.save();
+      pen.beginPath();
+      pen.moveTo(across - 90, level - 140);
+      for (let offset = -90; offset <= 90; offset += 3)
+        pen.lineTo(
+          across + offset,
+          level + 13 + 9 * Math.sin(offset * 17) - smoothUnit((fall - 0.64) / 0.36) * 108,
+        );
+      pen.lineTo(across + 90, level - 140);
+      pen.clip();
+    }
+    if (lynx) {
+      const ratio = size * (rank ? 1.18 : 1.04);
+      pen.save();
+      pen.globalAlpha = 1 - smoothUnit((fall - 0.56) / 0.37);
+      pen.drawImage(
+        cats,
+        (cell % 16) * 172,
+        (rank * 10 + pose * 2 + (cell >> 4)) * 122,
+        172,
+        122,
+        across - 89 * ratio,
+        level - 99 * ratio,
+        172 * ratio,
+        122 * ratio,
+      );
+      pen.restore();
+      if (fall > 0.33) {
+        const age = (fall - 0.33) * 12;
+        pen.save();
+        pen.globalAlpha = 0.84 * smoothUnit(age / 3) * (1 - smoothUnit((age - 4) / 4));
+        pen.drawImage(
+          snowCloud,
+          across - 78 * ratio + age * 1.2,
+          level - (31 + age * 2) * ratio,
+          150 * ratio,
+          56 * ratio,
+        );
+        pen.restore();
+        powder(across - 5, level, age, rank ? 34 : 28);
+      }
+      return;
+    }
+    const kind = index === 2 ? 4 + rank : winter * 2 + rank;
+    const brakeRow = 34 + kind + (winter && pack.stand > 30 ? 2 : 0);
+    const image = stopping
+      ? brakeRow * 32 + Math.floor(((clock - pack.alert) * 32) / 12)
+      : pose === 5
+        ? (30 + kind) * 32 + Math.floor(part * 32)
+        : (kind * 5 + pose) * 32 + cell;
+    const [sourceLeft, sourceTop, width, height, dx, dy] = atlas.harts[image];
+    pen.drawImage(
+      beasts,
+      sourceLeft,
+      sourceTop,
+      width,
+      height,
+      across + dx * size,
+      level + dy * size,
+      width * size,
+      height * size,
+    );
+    if (fall > 0.64) pen.restore();
+  }
+  function powder(origin, level, age, spread) {
+    if (age < 0 || age > 10) return;
+    pen.save();
+    for (let index = 0; index < 18; index++) {
+      const elapsed = age - (index % 6) * 0.38;
+      if (elapsed <= 0 || elapsed > 7) continue;
+      const side = index % 2 ? 1 : -1;
+      const across = origin + side * (spread * (index % 5) * 0.21 + elapsed * (1.5 + (index % 4)));
+      const high = level - elapsed * (7 - elapsed) * (0.45 + (index % 7) * 0.28);
+      pen.globalAlpha = 0.87 * (1 - smoothUnit((elapsed - 2) / 5));
+      ellipse(across, high, 3 + (index % 5), 1 + (index % 3), index % 3 ? "#fbffff" : "#8ea9c6");
+    }
+    pen.restore();
+  }
+  const since = clock - (pack.lastHit ?? -100),
+    fallAge = clock - (pack.fall ?? -100);
+  if (lynx && pack.landing)
+    powder(pack.landing[0] + 14, pack.landing[1], clock - pack.rush - 0.7, 13);
+  const brokenAge = clock - (pack.broken ?? -100);
+  if (brokenAge >= 0 && brokenAge < 27)
+    for (let quill = 0; quill < 7; quill++) {
+      const age = brokenAge - quill * 0.45;
+      if (age < 0 || age > 23) continue;
+      pen.save();
+      pen.translate(
+        left + 52 + quill * 6 + age * (quill - 2) * 0.78 + 6 * Math.sin(age * 0.57 + quill),
+        base -
+          55 -
+          (12 + quill * 3) * Math.sin(Math.min(age / 10, 1) * Math.PI) +
+          55 * (age / 23) ** 2,
+      );
+      pen.rotate(quill + age * 0.44 + Math.sin(age * 0.45));
+      pen.globalAlpha = 1 - smoothUnit((age - 18) / 5);
+      if (lynx) ellipse(0, 0, 3.4, 2.1, quill % 2 ? "#fffaf4" : "#88b2c6");
+      else {
+        ellipse(0, 0, 6, 1.9, quill % 2 ? "#ffeace" : "#8f2a23");
+        ellipse(-2, 0, 5, 0.5, "#eebd7d");
+      }
+      pen.restore();
+    }
+  if (!pack.spent) {
+    const rank = pack.rank,
+      arrival = rank ? smoothUnit((clock - pack.entry) / leaderApproach) : 1;
+    const preparation = lynx ? 10 : index === 2 && rank ? 15 : 10;
+    const charge =
+      clock - (pack.rush ?? -100) < (lynx ? 6 : 4)
+        ? 10 + clock - pack.rush
+        : pack.charge
+          ? 10 * (1 - (pack.charge + town.tick - clock) / preparation)
+          : -1;
+    const surge =
+      charge < 0
+        ? 0
+        : smoothUnit((charge - 5) / 5) * (1 - smoothUnit((charge - 10) / (lynx ? 6 : 4)));
+    const recoil =
+      since < 6 && since !== fallAge
+        ? smoothUnit(since / 1.7) * (1 - smoothUnit((since - 1.7) / 4.3))
+        : 0;
+    const pose = arrival < 1 ? 4 : recoil && charge < (lynx ? 0 : 5) ? 2 : charge >= 0 ? 1 : 0;
+    const part =
+      pose === 4
+        ? (clock - pack.entry) / leaderApproach
+        : pose === 1
+          ? charge / (lynx ? 16 : 14)
+          : pose === 2
+            ? since / 6
+            : ((clock + index * 9) % 41) / 41;
+    const retreat = index === 0 ? [winter ? 4 : -6, leaderDepth] : winter ? [-37, -22] : [-23, -29];
+    const depth = 1 - arrival;
+    if (!rank)
+      animal(
+        1,
+        moving ? 5 : 0,
+        moving ? track(1) : ((clock + index * 9 + 17) % 41) / 41,
+        left + 137 + retreat[0],
+        base + retreat[1],
+      );
+    const home = left + 57 + rank * 7;
+    let across = home + depth * (66 + retreat[0]) + recoil * 9,
+      level = base + depth * retreat[1];
+    if (lynx && charge >= 0) {
+      const aim =
+        charge >= 10 ? pack.landing : pack.target && shorePoint(pack.target, pack.target.progress);
+      if (aim) {
+        const landing = aim[0] + (rank ? 59 : 44);
+        across += (landing - across) * surge;
+        level += (aim[1] - level) * surge;
+      }
+    } else if (!lynx) across += surge * (index === 2 ? 9 : -23);
+    animal(rank, moving ? 5 : pose, moving ? track(rank) : part, across, level);
+  }
+  if (fallAge < 12) {
+    const rank = pack.fallenRank;
+    animal(
+      rank,
+      3,
+      Math.min(1, fallAge / 7),
+      left + 57 + rank * 7 + 24 * smoothUnit(fallAge / 5),
+      base + 19 * smoothUnit(fallAge / 6),
+      fallAge / 12,
+    );
+  }
+  for (const finish of [false, true]) {
+    if (lynx && finish) continue;
+    const age = finish ? fallAge : since;
+    if (age >= (finish ? 17 : 5)) continue;
+    for (let fleck = 0; fleck < (finish ? 66 : 8); fleck++) {
+      const time = age - (finish ? 5 + (fleck % 11) * 0.52 : (fleck % 3) * 0.16);
+      if (time < 0 || time > 7) continue;
+      const across =
+        left + (finish ? 43 + (fleck % 13) * 5 : 35) + time * (2.9 + Math.sin(fleck * 7) * 4);
+      const level = base - (finish ? 4 : 32) - time * (4 + (fleck % 7)) + time * time * 1.09;
+      if (level > base + 12) continue;
+      const color = winter ? ["#a0d3d7", "#f0ffff", "#648592"] : ["#ffe0a2", "#ac4b34", "#efd1ac"];
+      pen.beginPath();
+      pen.ellipse(across, level, finish ? 3.4 : 1.8, 1.2, time * 0.87 + fleck * 13, 0, Math.PI * 2);
+      pen.fillStyle = color[fleck % 3];
+      pen.fill();
+    }
+  }
+}
+function kilnView(camera, fraction) {
+  const job = town.kiln,
+    age = town.travel - 1 + fraction;
+  const power = job
+    ? smoothUnit((age - job.lit) / 12) * (1 - smoothUnit((age - job.cast) / 22))
+    : 0;
+  const [left, base] = camera.project(450, 354);
+  pen.save();
+  pen.translate(left, base);
+  pen.scale(camera.zoom, camera.zoom);
+  if (power) {
+    pen.save();
+    pen.globalAlpha = power;
+    const glow = pen.createRadialGradient(0, -6, 1, 0, -6, 76);
+    glow.addColorStop(0, "#ffcc65");
+    glow.addColorStop(0.38, "#ff702d95");
+    glow.addColorStop(1, "#f95c1800");
+    ellipse(0, -6, 76, 65, glow);
+    for (let index = 0; index < 27; index++) {
+      const across = index * 1.85 - 25,
+        flame =
+          3 +
+          (1 - Math.abs(across) / 29) *
+            (10 + 6 * Math.sin(age * 0.43 + index * 9) + 4 * Math.sin(age * 0.74 + index));
+      pen.beginPath();
+      pen.moveTo(across - 3, -2);
+      pen.quadraticCurveTo(across, -6, across + Math.cos(index + age * 0.22) * 5, -flame);
+      pen.lineTo(across + 3, -2);
+      pen.fillStyle = ["#ffb139ad", "#ffdf6ab2", "#fff1ad98"][index % 3];
+      pen.fill();
+    }
+    for (let index = 0; index < 26; index++)
+      ellipse(Math.sin(9 * index) * 23, 8 + index * 1.7, 2 + (index % 6), 0.65, "#ffba4b62");
+    pen.restore();
+  }
+  const turn = job ? Math.max(0, Math.min(54, age - job.turn)) : 0;
+  line(13, 14, 13, -13, "#352124", 4);
+  line(12, 14, 12, -13, "#d69b52", 1);
+  ellipse(13, -13, 10, 10, "#211d23");
+  ellipse(13, -13, 8, 8, "#b78044");
+  ellipse(13, -13, 6, 6, "#352323");
+  for (let spoke = 0; spoke < 6; spoke++) {
+    const angle = (spoke * Math.PI) / 3 - (turn * Math.PI) / 9;
+    line(13, -13, 13 + 8 * Math.cos(angle), -13 + 8 * Math.sin(angle), "#dbaa62", 1.4);
+  }
+  if (turn > 0 && turn < 54) {
+    line(-12, 7, 5, 7, "#2f2028", 5);
+    line(-10, 5, 4, 5, "#a07b57", 2);
+    ellipse(-4, 2, 6, 3, turn < 41 ? "#ffe089" : "#79e9d9");
+    ellipse(-6, 1, 2, 0.9, "#fff7cd");
+  }
+  pen.restore();
+}
+function fittingPiece(boots) {
+  if (!boots) {
+    line(-10, -1, 10, -1, "#493330", 4);
+    line(-10, -2, 10, -2, "#dcf1e3", 1.8);
+    line(-7, -5, -7, 1, "#e4a748", 2);
+    line(-3, -2, 4, -2, "#48c0bc", 2);
+    return;
+  }
+  const leather = pen.createLinearGradient(-6, 0, 6, 0);
+  ["#2d1c22", "#6c3826", "#ae633c", "#422529"].forEach((tone, index) => {
+    leather.addColorStop(index / 3, tone);
+  });
+  pen.fillStyle = leather;
+  pen.fill(new Path2D("M-6 -12L2 -13L1 -7Q1 -5 6 -4Q9 -3 8 -1H-6L-5 -6Z"));
+  line(-6, -11, 2, -12, "#e0ae71", 1.5);
+  line(-4, -9, -4, -4, "#bc7f50", 0.8);
+  line(-5, -6, 2, -7, "#352027", 2);
+  line(-1, -6, 1, -6, "#ffd88b", 1.6);
+  line(-6, 0, 8, 0, "#17232d", 2.7);
+  line(-5, -0.5, 8, -0.5, "#9de3da", 1.4);
+  for (const tooth of [-4, 2, 6]) line(tooth, 0, tooth - 0.5, 2, "#549495", 1.6);
+}
+function glassShops(camera, fraction) {
+  kilnView(camera, fraction);
+  for (const [index, [left, base]] of shops.entries()) {
+    const [across, floor] = camera.project(left, base);
+    const commission = index === 3 ? town.commission : null;
+    const transfer = commission?.client.work?.laceAge;
+    const waiting = commission?.client.work?.lacing && transfer < 8;
+    const reserved =
+      commission && town.travel >= commission.begin - 14 && town.travel < commission.begin + 78;
+    const owner = commission?.maker.work?.setting
+      ? commission.maker
+      : town.crew.find((member) => member.booking?.index === index && member.work?.setting);
+    const maker = town.post?.makers.find(
+      (member) =>
+        member.work?.post === "maker" &&
+        [4, 2, 3, 1][member.work.slot] === index &&
+        !member.work.carrying &&
+        !member.work.handoff,
+    );
+    pen.save();
+    pen.translate(across, floor);
+    pen.scale(camera.zoom, camera.zoom);
+    if (index === 3 && town.commission) {
+      const age = town.travel - town.commission.begin + fraction;
+      const light = pen.createRadialGradient(0, -26, 1, 0, -26, 56);
+      light.addColorStop(0, "#ffe7ad91");
+      light.addColorStop(0.45, "#f9aa5647");
+      light.addColorStop(1, "#f89a4500");
+      pen.save();
+      pen.globalAlpha = smoothUnit((age + 16) / 16) * smoothUnit((68 - age) / 12);
+      pen.fillStyle = light;
+      pen.fillRect(-56, -82, 112, 112);
+      pen.restore();
+    }
+    ellipse(2, 0, 22, 3.3, "#13152677");
+    pen.scale(reserved ? 1 : shops[index][2], 1);
+    if (index === 4) {
+      line(0, -2, 0, -14, "#382524", 18);
+      line(-5, -2, -5, -14, "#815136", 5);
+      for (const level of [-3, -11]) line(-11, level, 10, level, "#1f202a", 2);
+      pen.fillStyle = "#1a2630";
+      pen.fill(new Path2D("M-11 -12L-6 -17L-12 -21H20Q17 -17 6 -17L11 -12Z"));
+      line(-12, -21, 19, -21, "#d3c7a8", 1.4);
+    } else if (index < 2) {
+      for (const [height, width, tone] of [
+        [0, 13, "#513332"],
+        [-2, 12, "#dac297"],
+        [-5, 9, "#7c563e"],
+        [-8, 6, "#ceb481"],
+        [-11, 5, "#b48a5b"],
+        [-14, 7, "#8b644c"],
+        [-17, 15, "#593933"],
+        [-19, 15, "#efd8ab"],
+      ])
+        ellipse(0, height, width, 3, tone);
+      line(12, -19, 12, -39, "#5f4333", 2);
+      line(12, -38, 5, -38, "#b7864e", 2);
+      ellipse(6, -34, 4, 6, "#3c3032");
+      ellipse(6, -34, 2.6, 4, "#ffe59f");
+    } else {
+      for (const post of [-10, 10]) {
+        line(post, 0, post, -16, "#312226", 5);
+        line(post - 1, -1, post - 1, -16, "#bd8554", 1.5);
+        line(post - 3, 0, post + 3, 0, "#39262a", 3);
+      }
+      line(-11, -6, 11, -6, "#64402c", 3);
+      line(-15, -16, 15, -16, "#332328", 6);
+      line(-15, -18, 15, -18, "#dfa866", 2);
+      if (index === 2) {
+        pen.save();
+        if (maker) {
+          const reach = (0.7 + base * 0.00034) * 0.756 * atlas.scale[costumes.get(maker.name)];
+          line(0, -18, -20 + 16 * reach, -50 * reach, "#553327", 4);
+          pen.translate(-32 + 16 * reach, 13 - 50 * reach);
+          line(12, -22, 31, -18, "#f6dfac", 1.2);
+        }
+        ellipse(12, -13, 10, 10, "#24262d");
+        ellipse(12, -13, 8, 8, "#8d6740");
+        ellipse(12, -13, 6, 6, "#393034");
+        for (let spoke = 0; spoke < 6; spoke++) {
+          const angle =
+            (spoke * Math.PI) / 3 +
+            (maker?.work.spinning
+              ? ((maker.work.beat + fraction) * Math.PI * 2) / 13
+              : owner
+                ? (owner.work.beat + fraction) * 0.25
+                : 0);
+          line(12, -13, 12 + Math.cos(angle) * 7, -13 + Math.sin(angle) * 7, "#dfa869", 1.5);
+        }
+        pen.restore();
+      } else if (!maker && !owner && !reserved)
+        for (const offset of [5, 9]) {
+          ellipse(offset, -22, 2.4, 4, "#286563");
+          line(offset, -27, offset, -25, "#f1bf76", 2);
+        }
+    }
+    if (maker && index !== 4) {
+      line(0, -22, 11, -22, "#682632", 5);
+      line(1, -24, 11, -24, "#ebb967", 1);
+    }
+    if (owner || maker?.work.setting || waiting) {
+      const beat = waiting ? 0 : ((owner || maker).work.beat + fraction) % 13,
+        age = beat - 7.4;
+      if (maker) {
+        ellipse(-5, -23, 5, 2.6, "#f4be60");
+        ellipse(-5, -23, 3, 1.1, "#552f21");
+      } else {
+        pen.save();
+        pen.translate(waiting ? 2 : 0, -21);
+        pen.scale(0.72, 0.72);
+        fittingPiece(
+          (waiting || owner === commission?.maker ? commission.client : owner).bootsFirst,
+        );
+        pen.restore();
+      }
+      if (age >= 0 && age < 4)
+        for (let spark = 0; spark < 9; spark++) {
+          const side = Math.cos(spark * 5) * age * 3.6,
+            height = -24 - age * (3 + (spark % 5)) + age * age * 1.3;
+          if (height < -22) ellipse(side, height, 1, 0.7, spark % 2 ? "#f9da92" : "#e4fffa");
+        }
+    }
+    pen.restore();
+  }
+}
+const steps = new WeakMap();
+function swingPhase(member, clock) {
+  const contact = clock - (member.contact ?? -100);
+  if (contact >= 0 && contact < 5 && !member.stun)
+    return 0.625 + (0.375 * Math.max(0, contact - 0.55)) / 4.45;
+  const fraction = clock - town.tick;
+  if (member.fighting && !member.stun) {
+    const pack = town.packs[member.role - 5];
+    const remaining = pack?.entry + leaderApproach - town.tick;
+    if (member.strike < 8 && remaining >= 8 - member.strike) {
+      const advancing = remaining === 8 - member.strike;
+      const start = member.strike + (advancing ? fraction : 0);
+      const gather = smoothUnit((clock - pack.entry) / (leaderApproach - 2));
+      const release = smoothUnit(remaining - fraction - 1);
+      return (start + (6 - start) * gather * release) / 13;
+    }
+  }
+  return (member.strike + (member.stun ? 0 : fraction)) / 13;
+}
+function gait(member, work, trip, laden, scale, fraction) {
+  let step = steps.get(member);
+  if (step?.tick !== town.tick) {
+    const point = (travel) =>
+      member.role >= 5
+        ? shorePoint(member, travel)
+        : member.role < 2
+          ? bankPoint(member, travel)
+          : position(member.road, travel);
+    const before = work
+      ? [work.prior, work.previous]
+      : trip
+        ? position(trip.path, trip.previous)
+        : point(member.prior);
+    const after = work
+      ? [work.left, work.level]
+      : trip
+        ? position(trip.path, trip.at)
+        : point(member.progress);
+    const slope = after[1] - before[1],
+      across = Math.abs(after[0] - before[0]);
+    const angle = Math.abs(slope) > across * 0.66 ? Math.sign(slope) : 0;
+    const depth = 0.7 + (before[1] + after[1]) * 0.00017;
+    const distance = angle ? Math.hypot(across, slope) / Math.hypot(0.58, 0.36) : across;
+    const length = (laden ? 52 : 64) * depth * scale * 1.08;
+    const start = step?.tick === town.tick - 1 ? step.end % 1 : (member.identity % 29) / 29;
+    step = { tick: town.tick, start, end: start + distance / length, angle };
+    steps.set(member, step);
+  }
+  return [step.angle, step.start + (step.end - step.start) * fraction];
+}
+function paintBristles() {
+  const sheet = new OffscreenCanvas(152, 126),
+    brush = sheet.getContext("2d");
+  brush.scale(2, 2);
+  brush.translate(38, 74);
+  const fur = brush.createLinearGradient(0, -73, 9, -9);
+  ["#eee4c5", "#9f9078", "#654a3d", "#382931", "#211f29"].forEach((tone, index) => {
+    fur.addColorStop(index / 4, tone);
+  });
+  brush.fillStyle = fur;
+  brush.fill(
+    new Path2D(
+      "M-37 -33Q-39 -49 -30 -59L-34 -64L-23 -61L-26 -68L-16 -64L-17 -71L-4 -64L-3 -68Q11 -57 26 -54C46 -47 38 -28 31 -18L26 -13L20 -22L13 -19L14 -23L-5 -18L-12 -13L-13 -18L-24 -11L-25 -18L-30 -15Z",
+    ),
+  );
+  brush.lineWidth = 0.86;
+  for (let tuft = 0; tuft < 156; tuft++) {
+    const along = -30 + (tuft * 61) / 156,
+      top = -57 + Math.abs(along + 14) * 0.26 + 7 * Math.sin(tuft * 13.3) + (tuft % 6) * 4;
+    brush.strokeStyle = ["#f5ddae46", "#39233370", "#c6936756", "#ffe9bd26", "#3c2d334f"][tuft % 5];
+    brush.beginPath();
+    brush.moveTo(along, top);
+    brush.lineTo(along + 1 + (tuft % 4), top + 3 + (tuft % 5));
+    brush.stroke();
+  }
+  return sheet;
+}
+const bristles = paintBristles();
+function winterBoar(beast, clock) {
+  const age = clock - (beast.fall ?? Infinity);
+  if (age > 20) return;
+  const impact = clock - beast.rush,
+    wind = beast.target ? clock - beast.impact : impact;
+  const brace = smoothUnit((wind + 17) / 11) * (1 - smoothUnit((wind + 5) / 4));
+  const surge = smoothUnit((wind + 5) / 5) * (1 - smoothUnit(wind / 9));
+  const recoil =
+    smoothUnit((clock - beast.hit) / 1.6) * (1 - smoothUnit((clock - beast.hit - 1.6) / 4));
+  const broken =
+    smoothUnit((clock - beast.breakAt) / 2) * (1 - smoothUnit((clock - beast.breakAt - 2) / 7));
+  const side = beast.side ?? -1,
+    fall = smoothUnit(age / 7),
+    breath = Math.sin(clock * 0.23);
+  const left =
+    812 + side * (surge * 17 - brace * 7 - broken * 9) - (beast.hitSide || 0) * recoil * 3;
+  const base = 828 + fall * 9;
+  pen.save();
+  pen.translate(left, base);
+  pen.scale(-side, 1);
+  const shape = (path, tone) => {
+    pen.fillStyle = tone;
+    pen.fill(new Path2D(path));
+  };
+  const coat = pen.createLinearGradient(0, -73, 9, -9);
+  ["#eee4c5", "#9f9078", "#654a3d", "#382931", "#211f29"].forEach((tone, index) => {
+    coat.addColorStop(index / 4, tone);
+  });
+  pen.globalAlpha = 1 - smoothUnit((age - 11) / 8);
+  ellipse(1, 0, 49, 8, "#22334549");
+  ellipse(4, -1, 32, 5, "#2a202673");
+  pen.save();
+  pen.translate(0, fall * 23 + brace * 4 + breath);
+  pen.rotate(-fall * 0.28 + brace * -0.07 + surge * 0.08);
+  for (const [hip, far] of [
+    [-18, true],
+    [25, true],
+    [-19, false],
+    [25, false],
+  ]) {
+    const kick = (far ? -1 : 1) * (surge * 9 + brace * 4),
+      hoof = hip + (far ? -9 : 6) + kick;
+    const joint = hip + (hip < 0 ? 8 : 6) + kick * 0.55;
+    const floor = -fall * 29 - brace * 4 - breath - (far ? 5 : 1);
+    const hide = far ? "#221d29" : "#443439";
+    line(hip, -33, joint, floor - 12, hide, 11);
+    line(joint, floor - 12, hoof, floor - 1, hide, 6);
+    line(hoof - 4, floor, hoof + 2, floor - 1, "#171720", 4);
+    if (!far) line(joint - 3, floor - 12, hoof - 2, floor - 4, "#987255", 1.6);
+  }
+  shape("M27 -46Q43 -53 44 -35Q45 -28 51 -27L48 -22Q40 -25 41 -36Q40 -45 31 -41Z", "#46333a");
+  pen.drawImage(bristles, -38, -74, 76, 63);
+  shape("M-24 -61Q-14 -56 -10 -42L-16 -46L-8 -32L-13 -36L-10 -22L-25 -20Z", "#2c202b7a");
+  pen.translate(-30, -41 + brace * 8 - surge * 6);
+  pen.rotate(-0.38 * brace + 0.36 * surge + 0.15 * recoil);
+  shape("M-9 -6L-16 -20L-2 -15L9 -9L6 4L9 8L4 7L-5 19L-18 23L-26 21L-32 14L-18 7Z", coat);
+  shape("M-2 -4Q-3 -15 12 -17L6 -5L1 -2Z", "#372331");
+  shape("M0 -6L8 -14L4 -6Z", "#b57963");
+  shape("M-28 14L-14 4L-3 2L-11 8L-16 16L-25 18Z", "#a67855");
+  ellipse(-12, 3, 4, 2.7, "#140f19");
+  ellipse(-13, 3, 1.6, 1.45, "#ffc468");
+  line(-18, 1, -7, -2, "#e2c595", 1.7);
+  ellipse(-30, 16, 4.2, 5.4, "#492e32");
+  ellipse(-31, 15, 1.6, 2, "#100f18");
+  shape("M-13 19Q-29 21 -30 3Q-26 15 -12 13Z", "#bba47e");
+  shape("M-16 17Q-28 18 -30 3Q-25 14 -13 13Z", "#fff6d7");
+  pen.restore();
+  for (const since of [impact, age, clock - beast.breakAt])
+    if (since >= 0 && since < 10) {
+      pen.globalAlpha = 1 - smoothUnit(since / 10);
+      pen.drawImage(snowCloud, -88 - since * 2, -16 - since * 2, 112, 33);
+      for (let speck = 0; speck < 26; speck++)
+        ellipse(
+          -35 + Math.sin(speck * 11) * since * 6,
+          -since * (4 + (speck % 7)) + since * since * 0.69,
+          2,
+          1.6,
+          "#f9ffff",
+        );
+    }
+  pen.restore();
+}
+const outfits = new WeakMap();
+let handoff;
+function receivePose(outfit, phase) {
+  const cell = Math.min(43, Math.floor(phase * 44));
+  if (handoff?.outfit === outfit && handoff.cell === cell) return handoff.pose;
+  const layer = handoff?.layer ?? new OffscreenCanvas(216, 240),
+    brush = layer.getContext("2d");
+  brush.resetTransform();
+  brush.clearRect(0, 0, 216, 240);
+  brush.translate(108, 216);
+  brush.scale(2.16, 2.16);
+  const anchors = [];
+  miniature(brush, outfit, 13, cell / 44, 0, anchors);
+  const pose = [-1, 0, 0, 108, 120, -54, -108, ...anchors];
+  handoff = { layer, cell, outfit, pose };
+  return pose;
+}
+const detailFrames = new Map();
+function detailedFigure(outfit, pose, mode, cycle) {
+  if (detailFrames.has(pose)) return detailFrames.get(pose);
+  const layer = new OffscreenCanvas(320, 256);
+  const brush = layer.getContext("2d");
+  brush.translate(160, 208);
+  brush.scale(2.16, 2.16);
+  miniature(
+    brush,
+    outfit,
+    mode >= 10 ? mode + 1 : mode,
+    cycle.indexOf(pose) / cycle.length,
+    pose[17],
+  );
+  if (detailFrames.size >= 48) detailFrames.delete(detailFrames.keys().next().value);
+  detailFrames.set(pose, layer);
+  return layer;
+}
+function dressedPose(member, pose, mode, cycle) {
+  const fine = member === selected || pose[0] === -1;
+  const density = fine ? 2.16 : 1.08;
+  let entry = outfits.get(member);
+  if (!entry || entry.fine !== fine) {
+    const layer = new OffscreenCanvas(fine ? 320 : 160, fine ? 256 : 128);
+    entry = { layer, brush: layer.getContext("2d"), fine };
+    outfits.set(member, entry);
+  }
+  const gear = [
+    member.grip,
+    member.inlay,
+    member.rosin,
+    member.seal,
+    member.mantle,
+    member.pelt,
+    member.harness,
+  ].join(":");
+  if (entry.pose !== pose || entry.gear !== gear) {
+    const [sheet, across, top, width, height, dx, dy] = pose,
+      { brush } = entry;
+    brush.resetTransform();
+    brush.clearRect(0, 0, 320, 256);
+    brush.translate(entry.layer.width / 2, fine ? 208 : 104);
+    brush.scale(density, density);
+    brush.save();
+    attire(brush, pose, member, true);
+    brush.restore();
+    if (sheet === -1) brush.drawImage(handoff.layer, -50, -100, 100, 240 / 2.16);
+    else if (fine) {
+      brush.save();
+      brush.resetTransform();
+      brush.drawImage(detailedFigure(costumes.get(member.name), pose, mode, cycle), 0, 0);
+      brush.restore();
+    } else
+      brush.drawImage(
+        people[sheet],
+        across,
+        top,
+        width,
+        height,
+        dx / 1.08,
+        dy / 1.08,
+        width / 1.08,
+        height / 1.08,
+      );
+    brush.save();
+    attire(brush, pose, member, false);
+    brush.restore();
+    entry.pose = pose;
+    entry.gear = gear;
+  }
+  pen.drawImage(entry.layer, -160 / 2.16, -208 / 2.16, 320 / 2.16, 256 / 2.16);
+}
+const silks = [];
+function courtColours(camera, clock) {
+  silks.length = 0;
+  if (!town.colours) return;
+  for (const [slot, flag] of town.colours.entries()) {
+    if (!flag) continue;
+    const across = colourPosition(slot),
+      [left, top] = camera.project(across, 460 - (across - 432) ** 2 * 0.00145);
+    const [shadow, dye, light, trim] = atlas.dyes[costumes.get(flag.name)];
+    const drop = smoothUnit((clock - flag.at) / 6),
+      length = (flag.runner ? 29 : 24) * drop;
+    if (length > 2) silks.push({ name: flag.name, left, top, zoom: camera.zoom, length });
+    pen.save();
+    pen.translate(left, top);
+    pen.scale(camera.zoom, camera.zoom);
+    pen.rotate((across - 432) * -0.003);
+    line(-9, -1, 9, -1, "#251e26", 3);
+    line(-9, -2, 9, -2, "#efc885", 1.2);
+    if (length > 1) {
+      const edge = flag.runner ? "L7 28 0 23 -7 28" : "L7 18 0 25 -7 18";
+      const silk = new Path2D(`M-8 0Q0 2 8 0${edge}Z`);
+      pen.beginPath();
+      pen.rect(-11, -2, 22, length + 2);
+      pen.clip();
+      const folds = pen.createLinearGradient(-8, 0, 8, 0);
+      [shadow, dye, light, dye, shadow, dye, shadow].forEach((tone, index) => {
+        folds.addColorStop(index / 6, tone);
+      });
+      pen.globalAlpha = 0.92;
+      pen.strokeStyle = "#1e1825";
+      pen.lineWidth = 2.6;
+      pen.stroke(silk);
+      pen.fillStyle = folds;
+      pen.fill(silk);
+      pen.strokeStyle = trim;
+      pen.lineWidth = 0.81;
+      pen.stroke(silk);
+      line(-6, 3, 6, 3, trim, 0.9);
+      pen.fillStyle = selected?.name === flag.name ? "#fffbdd" : "#e4bc82";
+      pen.fill(
+        new Path2D(
+          flag.runner
+            ? "M-4 16Q-5 7 5 6Q5 10 1 10L4 10Q2 14 -2 14L-4 18Z"
+            : "M0 5Q-3 9 0 12Q3 9 0 5M0 13Q-3 9 -5 11Q-4 15 0 14Q4 15 5 11Q3 9 0 13M-1 15H1L0 19Z",
+        ),
+      );
+    }
+    pen.restore();
+  }
+}
+const survey = document.querySelector("#reed .party");
+let surveying = false,
+  marks = [];
+function toggleSurvey() {
+  if (!town.open) return;
+  surveying = !surveying;
+  if (surveying) selected = null;
+  draw();
+}
+survey.onclick = toggleSurvey;
+function chartLoss(risk) {
+  const prior = marks;
+  marks = [];
+  if (!risk?.crew?.length || selected) surveying = false;
+  if (!surveying) return;
+  pen.save();
+  pen.textAlign = "center";
+  pen.lineJoin = "round";
+  const boxes = visible.map((unit) => [unit.left, unit.base - 32, 27, 39]);
+  for (const member of risk.crew) {
+    const unit = visible.find((person) => person.member === member),
+      old = prior.find((mark) => mark.member === member);
+    const glass = risk.exposed(member),
+      goods = [];
+    if (glass) goods.push(`${glass} glass`);
+    if (member.pelt) goods.push("pelt");
+    const flown = town.hawk?.owner === member && town.hawk.carrying;
+    const detail = goods.join(" · ") || (flown ? "With hawk" : member.load ? "Secured" : "Empty");
+    pen.font = "23px Georgia,serif";
+    const width = Math.max(48, pen.measureText(member.name).width / 2 + 8);
+    const anchor = unit.base - 31;
+    const clock = town.tick + elapsed / 100;
+    let best = Infinity,
+      mark;
+    if (old && clock >= old.clock && clock - old.clock <= 2) {
+      const step = Math.min(13, (clock - old.clock) * 24);
+      const home = unit.left + old.offset * (width + 39),
+        level = anchor + old.rise;
+      for (const horizontal of [-1, -0.5, 0, 0.5, 1])
+        for (const vertical of [-1, -0.5, 0, 0.5, 1]) {
+          const left = old.left + unit.left - old.unit.left + horizontal * step,
+            base = old.base + unit.base - old.unit.base + vertical * step;
+          if (left < width || left > 1917 - width || base < 122 || base > 935) continue;
+          let score =
+            Math.hypot(left - home, base - level) +
+            0.3 * step * (Math.abs(horizontal) + Math.abs(vertical));
+          for (const [center, top, wide, high] of boxes) {
+            const horizontalGap = width + wide + 6 - Math.abs(left - center),
+              verticalGap = high + 33 - Math.abs(base - top);
+            score += (high === 30 ? 150 : 5) * Math.max(0, Math.min(horizontalGap, verticalGap));
+          }
+          if (score < best) {
+            best = score;
+            mark = {
+              member,
+              left,
+              base,
+              width,
+              offset: old.offset,
+              rise: old.rise,
+              detail,
+              unit,
+              clock,
+            };
+          }
+        }
+    }
+    if (!mark) {
+      for (const [offset, rise] of [
+        [0, -77],
+        [-1, -54],
+        [1, -54],
+        [0, 72],
+        [-1, 53],
+        [1, 53],
+        [-1, -123],
+        [1, -123],
+        [0, -153],
+        [0, 148],
+        [-2, -45],
+        [2, -45],
+      ]) {
+        const left = unit.left + offset * (width + 39),
+          base = anchor + rise;
+        if (left < width || left > 1917 - width || base < 122 || base > 935) continue;
+        let score = Math.hypot(left - unit.left, rise);
+        for (const [center, level, wide, high] of boxes)
+          score +=
+            Math.max(0, width + wide + 6 - Math.abs(left - center)) *
+            Math.max(0, high + 33 - Math.abs(base - level));
+        if (score < best) {
+          best = score;
+          mark = { member, left, base, width, offset, rise, detail, unit, clock };
+        }
+      }
+    }
+    if (!mark) continue;
+    marks.push(mark);
+    boxes.push([mark.left, mark.base, width, 30]);
+  }
+  for (const { left, base, unit, width } of marks) {
+    const across = unit.left - left,
+      down = unit.base - 31 - base;
+    const from = 1 / Math.max(Math.abs(across) / width, Math.abs(down) / 25, 1);
+    const to = 1 - 1 / Math.max(Math.abs(across) / 21, Math.abs(down) / 37, 1);
+    const edge = left + across * from,
+      start = base + down * from,
+      tip = left + across * to,
+      end = base + down * to;
+    if (to > from) {
+      line(edge, start, tip, end, "#102133bf", 3.5);
+      line(edge, start, tip, end, "#f7dea5", 1.5);
+    }
+    ellipse(tip, end, 4, 4, "#182730");
+    ellipse(tip, end, 2.7, 2.7, "#ffe9aa");
+  }
+  for (const { member, left, base, width, detail } of marks) {
+    const wash = pen.createRadialGradient(left, base, 0, left, base, width + 24);
+    wash.addColorStop(0, "#091e2b59");
+    wash.addColorStop(1, "#091e2b00");
+    pen.save();
+    pen.translate(left, base);
+    pen.scale(1, 44 / (width + 24));
+    pen.translate(-left, -base);
+    ellipse(left, base, width + 24, width + 24, wash);
+    pen.restore();
+    pen.lineWidth = 4;
+    pen.strokeStyle = "#132532ed";
+    for (const [text, level, font, tone] of [
+      [member.name, base - 3, "23px Georgia,serif", "#fffcf3"],
+      [detail, base + 18, "500 17px system-ui", "#ffdf9e"],
+    ]) {
+      pen.font = font;
+      pen.strokeText(text, left, level);
+      pen.fillStyle = tone;
+      pen.fillText(text, left, level);
+    }
+  }
+  pen.restore();
+}
+const embroidery = new OffscreenCanvas(144, 172).getContext("2d", { willReadFrequently: true });
+function showLikeness(member) {
+  const portrait = get("likeness");
+  const signature = `${member.name}:${member.inlay}:${member.grip}:${member.harness}:${member.mantle}:${!!member.seal}`;
+  if (portrait.dataset.appearance === signature) return;
+  const slot = costumes.get(member.name);
+  const brush = portrait.getContext("2d");
+  brush.drawImage(get("portraits"), slot * 144, 0, 144, 172, 0, 0, 144, 172);
+  const { pose, transform } = atlas.portraits[slot];
+  embroidery.resetTransform();
+  embroidery.clearRect(0, 0, 144, 172);
+  embroidery.setTransform(...transform);
+  attire(embroidery, pose, member, false, true);
+  const paint = embroidery.getImageData(0, 0, 144, 172);
+  const source = paint.data.slice();
+  let seed = 1291 + slot * 23;
+  for (let index = 0; index < source.length; index += 4) {
+    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+    const stroke = index + ((seed >>> 29) - 4) * 576;
+    if (!source[index + 3] || !source[stroke + 3]) continue;
+    const grain = ((seed >>> 16) % 35) - 17;
+    for (let channel = 0; channel < 3; channel++) {
+      paint.data[index + channel] =
+        source[index + channel] * 0.64 + source[stroke + channel] * 0.36 + grain;
+    }
+  }
+  embroidery.putImageData(paint, 0, 0);
+  brush.save();
+  brush.globalAlpha = 0.88;
+  brush.drawImage(embroidery.canvas, 0, 0);
+  brush.restore();
+  portrait.dataset.appearance = signature;
+}
+function draw() {
+  const fraction = elapsed / 100,
+    clock = town.tick + fraction;
+  const camera = roadView(fraction);
+  visible = [];
+  for (const member of town.crew) {
+    const travel = member.prior + (member.progress - member.prior) * fraction,
+      scout = member.role >= 5;
+    let [left, base] = position(member.road, travel);
+    if (scout) [left, base] = shorePoint(member, travel);
+    const recovery = clock - (member.contact ?? -100);
+    if (scout && !member.fighting && !member.rescue && recovery < 11) {
+      const wait = 1 - smoothUnit((recovery - 4.5) / 6.5),
+        [end, floor] = shorePoint(member, member.road.length);
+      left += (end - left) * wait;
+      base += (floor - base) * wait;
+    } else if (member.role < 2) [left, base] = bankPoint(member, travel);
+    if (member.transfer) {
+      const { path, previous, at } = member.transfer;
+      [left, base] = position(path, previous + (at - previous) * fraction);
+    }
+    if (member.rescue) {
+      const { path, previous, at } = member.rescue;
+      [left, base] = position(path, previous + (at - previous) * fraction);
+      if (!town.ferry.returning) left += ferryPosition(fraction) - 1260;
+    }
+    if (member.work) {
+      const work = member.work;
+      left = work.prior + (work.left - work.prior) * fraction;
+      base = work.previous + (work.level - work.previous) * fraction;
+    }
+    if (member.role === 0 && town.journeys % 2 === 0 && !member.transfer && !member.work) {
+      const reach = atlas.scale[costumes.get(member.name)] * 0.756;
+      const foot = (711 + 35 * reach) / (1 - 0.017 * reach);
+      const settle = smoothUnit(1 - (member.road.length - travel) / 49);
+      left += (226.45 + (foot - 711) * 0.32 - 238) * settle;
+      base += (foot - 747) * settle;
+    }
+    const size = (0.7 + base * 0.00034) * camera.zoom;
+    [left, base] = camera.project(left, base);
+    visible.push({ member, left, base, size, travel });
+  }
+  if (town.phase !== "travel")
+    for (const [index, road] of trails(town).entries()) {
+      const [left, base] = road.points.at(-1),
+        pack = town.packs[index];
+      if (pack) clearing(pack, index, left, base, clock);
+      else if (index === 1 && town.journeys % 2 && town.phase !== "travel") snowMill({}, clock);
+    }
+  glassShops(camera, fraction);
+  showGarden(camera, fraction);
+  mewsCourt(camera);
+  if (town.post?.build != null) mewsCourt(camera, fieldPost, town.tick - town.post.build);
+  for (const { member, travel } of visible) {
+    if (!member.returnRoad) continue;
+    const covered = member.road.length - travel;
+    for (
+      let step = Math.max(3, Math.ceil((covered - 140) / 26));
+      step * 26 < Math.min(covered, 417);
+      step++
+    ) {
+      const [left, base] = shorePoint(member, member.road.length - step * 26);
+      const level = base + (step % 2 ? 3 : -3);
+      pen.globalAlpha = 0.68 * (1 - smoothUnit((covered - step * 26) / 140));
+      ellipse(left, level, 4.6, 1.7, "#324963");
+      ellipse(left - 1, level + 1, 4, 0.8, "#f2ffff");
+    }
+    pen.globalAlpha = 1;
+  }
+  visible.sort((first, second) => first.base - second.base);
+  courierSocket = null;
+  let pending = town.boar;
+  for (const { member, left, base, size, travel } of visible) {
+    if (pending && base >= 828) {
+      winterBoar(pending, clock);
+      pending = null;
+    }
+    const { role, load, hold, direction, face, work } = member,
+      scout = role >= 5,
+      trip = member.rescue || member.transfer,
+      walking = work
+        ? work.left !== work.prior || work.level !== work.previous
+        : trip
+          ? trip.at !== trip.previous
+          : member.progress !== member.prior;
+    pen.save();
+    pen.translate(left, base);
+    pen.scale(size, size);
+    ellipse(3, 0, 18, 4, "#12132742");
+    if (member === selected) {
+      pen.lineWidth = 1.5;
+      pen.strokeStyle = "#fce0a3";
+      pen.stroke();
+    }
+    const contact = clock - (member.contact ?? -100),
+      finish = scout && !member.fighting && !member.rescue && contact < 5;
+    pen.scale(finish ? 1 : face, 1);
+    const outfit = costumes.get(member.name),
+      scale = atlas.scale[outfit] * 0.7;
+    const armed =
+        work?.drive || (scout && !work && role !== 6 && !member.transfer && !member.rescue),
+      fighting = work?.engaged || member.fighting || finish;
+    const submerged = trip?.swept
+      ? smoothUnit(trip.at / 38) * smoothUnit((trip.path.length - trip.at) / 38)
+      : 0;
+    if (submerged) {
+      ellipse(0, 0, 22, 3, "#e3efddbb");
+      pen.beginPath();
+      pen.rect(-90, -120, 180, 120);
+      pen.clip();
+      pen.translate(0, submerged * 41);
+    }
+    const laden = (!scout && load) || work?.carrying;
+    const collecting =
+      work?.lacing || (!scout && !member.transfer && direction === 1 && hold > 0 && role < 2);
+    const hammer =
+      work?.setting ||
+      work?.riveting ||
+      (!scout && role === 3 && hold && direction === 1 && !member.transfer);
+    const driveAge =
+      member === town.freight?.driver ? town.travel - 1 + fraction - town.freight.ready : -1000;
+    const pressing = town.journeys % 2 || trip || work ? -1 : pressAge(member, fraction);
+    const winching =
+      (pressing >= 0 && pressing < 13) ||
+      member.winding ||
+      work?.tending ||
+      work?.tendingResin ||
+      (driveAge >= -69 && driveAge < 95 && !walking);
+    const mode = work?.stitching
+      ? 11
+      : work?.spinning || winching
+        ? 9
+        : hammer
+          ? 5
+          : collecting
+            ? 7
+            : fighting && member.stun
+              ? 10
+              : fighting
+                ? 1
+                : laden
+                  ? walking
+                    ? 6
+                    : 8
+                  : armed
+                    ? walking
+                      ? 0
+                      : 2
+                    : walking
+                      ? 3
+                      : 4;
+    const [angle, stride] = gait(member, work, trip, laden, scale, fraction);
+    const phase = work?.lacing
+      ? (work.laceAge + fraction) / 22
+      : work?.tending
+        ? ((town.travel - 1 + fraction - town.kiln.turn) % 18) / 18
+        : member.winding
+          ? ((member.turns - 1 + fraction) % 18) / 18
+          : winching
+            ? winchTurns(driveAge)
+            : work?.setting
+              ? ((work.beat + fraction) % 13) / 13
+              : hammer
+                ? (clock % 13) / 13
+                : collecting
+                  ? (22 - hold + fraction) / 22
+                  : mode === 10
+                    ? Math.min(1, (clock - member.knock) / (member.stagger - 1))
+                    : fighting
+                      ? swingPhase(member, clock)
+                      : stride % 1;
+    const cycle =
+      atlas.frames[outfit][mode + atlas.modes * (angle + 1)] ||
+      atlas.frames[outfit][mode + atlas.modes];
+    const beat =
+      work?.spinning || work?.stitching
+        ? ((work.beat + fraction) % 13) / 13
+        : pressing >= 0
+          ? pressing < 13
+            ? pressing / 13
+            : (pressing - 13) / 9
+          : work?.tendingResin
+            ? pressBeat(work, fraction)
+            : phase;
+    const stepCycle = mode === 0 || mode === 3 || mode === 6;
+    const receiving = work?.lacing && town.commission?.client === member;
+    const pose = receiving
+      ? receivePose(outfit, beat)
+      : cycle[
+          stepCycle
+            ? Math.round(beat * cycle.length) % cycle.length
+            : Math.min(cycle.length - 1, Math.floor(beat * cycle.length))
+        ];
+    if (!submerged) contactShade(pen, pose, scale * 1.08);
+    pen.save();
+    if (fighting && member.stun) {
+      const age = clock - member.knock;
+      pen.translate(
+        -member.stagger *
+          1.8 *
+          smoothUnit(age / 1.3) *
+          (1 - smoothUnit((age - 1.3) / (member.stagger - 2.3))),
+        0,
+      );
+    }
+    pen.save();
+    pen.scale(scale * 1.08, scale * 1.08);
+    dressedPose(member, pose, mode, cycle);
+    pen.restore();
+    if (receiving && work.laceAge >= 8 && work.laceAge < 21) {
+      pen.save();
+      pen.translate((pose[23] + 3) * scale * 1.08, pose[24] * scale * 1.08);
+      pen.rotate(pose[25]);
+      pen.scale(-0.72 / (0.7 + shops[3][1] * 0.00034), 0.72 / (0.7 + shops[3][1] * 0.00034));
+      fittingPiece(member.bootsFirst);
+      pen.restore();
+    }
+    const courier =
+      town.hawk?.owner === member && clock - town.hawk.start >= 32 && clock - town.hawk.start < 47;
+    if (courier || (scout && load)) {
+      const level = pose[19] * scale * 1.08;
+      pen.translate(pose[18] * scale * 1.08, 0);
+      if (courier) {
+        const transform = pen.getTransform(),
+          ratio = 1920 / canvas.width;
+        const slot = Math.max(0, load - Number(!town.hawk.carrying));
+        courierSocket = [
+          (transform.e + transform.a * (-10 + slot * 6)) * ratio,
+          (transform.f + transform.d * (level - 3)) * ratio,
+        ];
+      }
+      if (load) {
+        const shoulder = (pose[13] - pose[18] - 4) * scale * 1.08,
+          neck = (pose[14] + 3) * scale * 1.08;
+        line(shoulder, neck, -10, level + 1, "#43282a", 3);
+        line(shoulder - 1, neck, -10, level, "#cb9554", 1);
+        ellipse(-9, level + 1, 7, 6, "#35252a");
+        ellipse(-9, level, 6, 5, "#87573a");
+        for (let slot = 0; slot < load; slot++) {
+          const center = -10 + slot * 6;
+          riverGlass(center, level - 3);
+        }
+        line(-15, level, -4, level + 2, "#39211d", 3);
+        line(-15, level, -4, level + 2, "#c99656", 1);
+      }
+    }
+    pen.restore();
+    if (work?.prize && work.returning) {
+      pen.save();
+      pen.scale(scale * 1.08, scale * 1.08);
+      pen.translate(pose[18] - 8, pose[19]);
+      pen.fillStyle = "#462f2d";
+      pen.fill(new Path2D("M3 -5Q-10 -2 -19 -18Q-18 1 2 5Z"));
+      pen.fillStyle = "#fff2cc";
+      pen.fill(new Path2D("M2 -4Q-12 -2 -19 -18Q-16 1 1 3Z"));
+      line(-3, -5, -5, 2, "#a86836", 2.5);
+      line(-2, -5, -4, 2, "#ffda8e", 1);
+      pen.restore();
+    }
+    if (member.garden && work?.carrying) {
+      pen.scale(scale * 1.08, scale * 1.08);
+      pen.translate(angle ? 8.7 : 15, pose[19] - 12);
+      for (const [across, top] of [
+        [-4, 0],
+        [0, -1],
+        [4, 0],
+      ]) {
+        ellipse(across, top, 2.4, 2.4, "#d86a24");
+        ellipse(across - 0.7, top - 0.8, 1, 1, "#ffbc4a");
+      }
+    }
+    pen.restore();
+  }
+  if (pending) winterBoar(pending, clock);
+  if (town.phase !== "travel") lighter(clock, true);
+  const [origin, roof] = camera.project(0, 0);
+  const foreground =
+    camera.zoom === 1 ? railLayers[0] : camera.zoom === 1.62 ? railLayers[1] : null;
+  if (foreground) {
+    const ratio = canvas.width / 1920;
+    pen.save();
+    pen.resetTransform();
+    pen.drawImage(
+      foreground,
+      Math.round((origin + 72 * camera.zoom) * ratio),
+      Math.round((roof + 219 * camera.zoom) * ratio),
+    );
+    pen.restore();
+  } else
+    pen.drawImage(
+      railArt,
+      144,
+      438,
+      1450,
+      540,
+      origin + 72 * camera.zoom,
+      roof + 219 * camera.zoom,
+      725 * camera.zoom,
+      270 * camera.zoom,
+    );
+  courtColours(camera, clock);
+  courtHawk(camera, fraction);
+  const pin = get("pin");
+  pin.hidden = !selected;
+  const follow = get("follow");
+  follow.hidden = !selected;
+  if (!orders.hidden) refreshOrders();
+  const update = (id, text) => {
+    if (get(id).textContent !== text) get(id).textContent = text;
+  };
+  if (selected) {
+    const unit = visible.find((item) => item.member === selected);
+    const placement = `translate(-50%,-100%) translate(${unit.left / 19.2}cqw,${(unit.base - (selected.fighting ? 125 : 79) * unit.size) / 19.2}cqw)`;
+    if (pin.dataset.position !== placement) {
+      pin.dataset.position = placement;
+      pin.style.transform = placement;
+    }
+    if (get("name").textContent !== selected.name) get("name").textContent = selected.name;
+    const rescue = selected.rescue;
+    const routeProgress = selected.work?.drive
+      ? selected.work.at / selected.work.path.length
+      : rescue
+        ? town.ferry.returning
+          ? 0.75 + (0.25 * rescue.at) / rescue.path.length
+          : (0.25 * rescue.at) / rescue.path.length + (0.5 * town.ferry.slide) / town.ferry.duration
+        : town.phase === "travel"
+          ? town.travel / journeyTicks
+          : selected.transfer
+            ? selected.transfer.at / selected.transfer.path.length
+            : selected.progress / selected.road.length;
+    const item = selected.road.refuge
+      ? ""
+      : selected.returnRoad
+        ? " · cleats"
+        : selected.harness
+          ? " · swift pack"
+          : selected.grip
+            ? " · cleats"
+            : selected.inlay
+              ? ` · +${selected.inlay} hit`
+              : "";
+    showLikeness(selected);
+    const entrusted = town.hawk?.owner === selected && town.hawk.carrying;
+    update("activity", entrusted ? "Hawk returning with glass" : selected.action);
+    const goods =
+      selected.role >= 5 && selected.load
+        ? `${selected.load} glass ${rescue ? "secured" : "carried"}`
+        : `${selected.stash} glass banked`;
+    const fur = selected.pelt || selected.fur || selected.mantle;
+    const hide = fur
+      ? `${goods} · ${fur === 2 ? "silver" : "tawny"} ${selected.pelt || selected.fur ? "pelt" : "mantle"}`
+      : null;
+    const receipt = selected.receipt,
+      delivery = receipt && town.tick - receipt.at < 50;
+    const note = delivery
+      ? receipt.carrier === selected.name
+        ? `Banked ${receipt.amount} glass with ${receipt.maker}’s resin`
+        : `${receipt.carrier} banked ${receipt.amount} glass with your resin`
+      : null;
+    const detail =
+      selected.action.startsWith("Carrying ") && !rescue ? `${selected.stash} glass banked` : goods;
+    const crossing = selected.abbeyReceipt;
+    const credit =
+      crossing && town.tick - crossing.at < 55
+        ? `Banked ${crossing.amount} glass via ${crossing.donor}’s road`
+        : null;
+    const protection =
+      town.tick - selected.sealUsed < 55
+        ? "Abbey seal saved one glass"
+        : selected.seal
+          ? town.tick - selected.seal.at < 55
+            ? `Seal earned · ${selected.seal.carrier} made it home`
+            : `${goods} · abbey seal`
+          : null;
+    const loan = selected.creditor
+      ? `Next glass to ${selected.creditor}`
+      : selected.client
+        ? `One glass due from ${selected.client}`
+        : null;
+    update(
+      "haul",
+      selected.tusk
+        ? "Winter tusk · +6 on next elite"
+        : (loan ??
+            protection ??
+            credit ??
+            note ??
+            hide ??
+            (selected.rosin
+              ? `Boot resin by ${selected.rosin}`
+              : detail + (iceDrag(town, selected) ? " · slowed" : item))),
+    );
+    follow.style.setProperty("--route", routeProgress * 100 + "%");
+  }
+  update(
+    "place",
+    town.phase === "travel" ? "The High Road" : town.journeys % 2 ? "Rimewater" : "Orchard Lock",
+  );
+  update(
+    "miles",
+    town.phase === "travel"
+      ? `${Math.ceil((journeyTicks - town.travel) / 10)} s TO LANDING`
+      : town.phase === "boarding"
+        ? `${town.crew.filter((member) => member.action === "Aboard").length} OF ${town.crew.length} ABOARD`
+        : town.phase === "unloading"
+          ? "DISEMBARKING"
+          : town.open
+            ? `FLOOD IN ${Math.ceil(town.open / 10)} s`
+            : "LIFT DOWN",
+  );
+  const risk = town.open && floodRisk(town);
+  chartLoss(risk);
+  const available = !!risk?.crew?.length;
+  if (survey.classList.contains("available") !== available) {
+    survey.classList.toggle("available", available);
+    survey.title = available ? "Show exposed citizens (Tab)" : "";
+  }
+  if (risk && risk.crew.length) {
+    const cargo = [];
+    if (risk.glass) cargo.push(`${risk.glass} glass`);
+    if (risk.pelts) cargo.push(`${risk.pelts} ${risk.pelts === 1 ? "pelt" : "pelts"}`);
+    update("tank", `${risk.crew.length} in the floodplain`);
+    update("cost", cargo.length ? `${cargo.join(" · ")} at risk` : "No cargo at risk");
+  } else {
+    update("tank", `${town.glass - town.setGlass} glass banked`);
+    update(
+      "cost",
+      town.phase === "travel"
+        ? `${town.setGlass} set in gear`
+        : `${town.fuel} fuel · ${town.parts} ${town.parts === 1 ? "fitting" : "fittings"}`,
+    );
+  }
+  const flightAge = town.tick - town.hawk?.start;
+  const award = town.award;
+  const credit =
+    award && town.tick - Math.max(award.at, town.docked ?? 0) < 51 && town.tick - award.at < 400;
+  const request = town.commission,
+    age = town.travel - request?.begin;
+  const fitting =
+    age >= -27 && age < 95
+      ? [
+          request.maker.name,
+          age < 61
+            ? `Making ${request.client.bootsFirst ? "ice cleats" : "an inlay"} for ${request.client.name}`
+            : `${request.client.name} owes one glass on return`,
+        ]
+      : null;
+  const notice =
+    fitting ??
+    (credit
+      ? award.notice
+      : town.tick - (town.packs[1]?.released ?? town.packs[1]?.raised) < 36
+        ? town.gateNotice
+        : town.tick - town.packs[2]?.broken < 30
+          ? town.breakNotice
+          : flightAge < 109 && town.hawk.notice
+            ? town.hawk.notice
+            : town.notice);
+  const job =
+    notice[2] !== "lift"
+      ? notice[1]
+      : !town.open
+        ? "Crossing closed"
+        : town.duration - town.open < 30
+          ? "Raising the crossing"
+          : "Crossing open";
+  const courier = notice === town.hawk?.notice && town.hawk?.keeper;
+  const report = courier
+    ? `${courier.name}’s hawk ${town.hawk.carrying ? "is bringing back" : "delivered"} one glass`
+    : job;
+  update(
+    "subject",
+    town.ferry ? (town.ferry.weighted ? "Counterweight engaged" : "Cable ferry") : notice[0],
+  );
+  update(
+    "job",
+    town.ferry
+      ? `${town.ferry.riders.length} stranded · ${town.ferry.lost} glass lost${town.ferry.secured ? " · " + town.ferry.secured + " secured" : ""}`
+      : report,
+  );
+}
+function frame(now) {
+  if (!playing) return;
+  elapsed += last ? Math.min(200, now - last) : 0;
+  last = now;
+  while (elapsed >= 100) {
+    stepTown(town);
+    if (town.tick % 100 === 0) checkpoint();
+    elapsed -= 100;
+  }
+  draw();
+  request = requestAnimationFrame(frame);
+}
+let cityLayers, railLayers, passLayer, banks, viaduct, cityArt, railArt, toll, snowCloud;
+function snowDrift() {
+  const sheet = new OffscreenCanvas(300, 112),
+    brush = sheet.getContext("2d");
+  for (let puff = 0; puff < 34; puff++) {
+    const left = 48 + ((puff * 73) % 202),
+      base = 44 + ((puff * 17) % 40),
+      size = 20 + ((puff * 13) % 27);
+    const wash = brush.createRadialGradient(left, base, 0, left, base, size);
+    wash.addColorStop(0, puff % 3 ? "#f9fbffe6" : "#b8ceddd8");
+    wash.addColorStop(1, "#dbeaff00");
+    brush.fillStyle = wash;
+    brush.fillRect(left - size, base - size, size * 2, size * 2);
+  }
+  return sheet.transferToImageBitmap();
+}
+function resize() {
+  const limit = 1600;
+  canvas.width = Math.min(
+    limit,
+    Math.max(1280, Math.round((canvas.clientWidth * devicePixelRatio) / 16) * 16),
+  );
+  canvas.height = (canvas.width * 9) / 16;
+  if (
+    cityLayers?.[0].width === Math.round((1040 * canvas.width) / 1920) &&
+    railLayers[0].width === Math.round((725 * canvas.width) / 1920)
+  ) {
+    draw();
+    return;
+  }
+  if (!passLayer) {
+    const pass = get("viaduct"),
+      landscape = new OffscreenCanvas(pass.naturalWidth, pass.naturalHeight);
+    landscape.getContext("2d").drawImage(pass, 0, 0);
+    passLayer = landscape.transferToImageBitmap();
+    const bridge = new OffscreenCanvas(3120, 1080),
+      stone = bridge.getContext("2d");
+    stone.drawImage(get("arcade"), 0, 0);
+    stone.drawImage(get("arcade"), 1950, 0);
+    viaduct = bridge.transferToImageBitmap();
+  }
+  for (const layer of [
+    ...(railLayers || []),
+    ...(cityLayers || []),
+    ...(background || []),
+    ...(banks?.flat() || []),
+  ])
+    layer.close();
+  railLayers = [1, 1.62].map((zoom) => {
+    const ratio = (canvas.width / 1920) * zoom,
+      layer = new OffscreenCanvas(Math.round(725 * ratio), Math.round(270 * ratio));
+    const context = layer.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(railArt, 144, 438, 1450, 540, 0, 0, layer.width, layer.height);
+    return layer.transferToImageBitmap();
+  });
+  cityLayers = [1, 1.62].map((zoom) => {
+    const ratio = (zoom * canvas.width) / 1920,
+      layer = new OffscreenCanvas(Math.round(1040 * ratio), Math.round(560 * ratio));
+    const context = layer.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(cityArt, 0, 0, layer.width, layer.height);
+    return layer.transferToImageBitmap();
+  });
+  background = ["valley", "winter"].map((id) => {
+    const layer = new OffscreenCanvas(canvas.width, canvas.height);
+    const context = layer.getContext("2d");
+    context.imageSmoothingQuality = "high";
+    context.drawImage(get(id), 0, 0, canvas.width, canvas.height);
+    return layer.transferToImageBitmap();
+  });
+  banks = background.map((bank) =>
+    [false, true].map((arriving) => {
+      const edge = new OffscreenCanvas(bank.width / 4, bank.height);
+      const context = edge.getContext("2d");
+      context.drawImage(bank, arriving ? 0 : -edge.width * 3, 0);
+      const fade = context.createLinearGradient(
+        arriving ? 0 : edge.width,
+        0,
+        arriving ? edge.width : 0,
+        0,
+      );
+      fade.addColorStop(0, "#0000");
+      fade.addColorStop(0.39, "#000");
+      context.globalCompositeOperation = "destination-in";
+      context.fillStyle = fade;
+      context.fillRect(0, 0, edge.width, edge.height);
+      return edge.transferToImageBitmap();
+    }),
+  );
+  draw();
+}
+canvas.onclick = (event) => {
+  const bounds = canvas.getBoundingClientRect(),
+    across = ((event.clientX - bounds.left) * 1920) / bounds.width,
+    level = ((event.clientY - bounds.top) * 1080) / bounds.height;
+  const label = marks.find(
+    (mark) => Math.abs(mark.left - across) < mark.width && Math.abs(mark.base - level) < 26,
+  );
+  surveying = false;
+  if (label) {
+    selected = label.member;
+    draw();
+    return;
+  }
+  const flag = silks.find(
+    (item) =>
+      Math.abs(across - item.left) < 10 * item.zoom &&
+      level >= item.top - 3 * item.zoom &&
+      level <= item.top + item.length * item.zoom,
+  );
+  if (flag) {
+    selected = town.crew.find((member) => member.name === flag.name);
+    draw();
+    return;
+  }
+  selected = null;
+  let best = 37;
+  for (const unit of visible) {
+    const gap = Math.hypot(unit.left - across, unit.base - 25 - level);
+    if (gap < best) {
+      best = gap;
+      selected = unit.member;
+    }
+  }
+  draw();
+};
+const orders = get("orders");
+const cameo = get("cameo");
+const orderKeys = {
+  duty: "r",
+  trail: "t",
+  kit: "b",
+  press: "p",
+  lend: "l",
+  borrow: "l",
+  salvage: "s",
+  abbey: "d",
+  hawk: "c",
+  home: "h",
+  tow: "g",
+  risk: "g",
+};
+let orderOwner, orderTick, orderSignature;
+function sendOrder(id) {
+  if (!issueOrder(town, selected.name, id)) return;
+  orderTick = null;
+  checkpoint();
+}
+function toggleOrders() {
+  orders.hidden = !orders.hidden;
+  cameo.setAttribute("aria-expanded", String(!orders.hidden));
+  orderOwner = orders.hidden ? null : selected;
+  const unit = visible.find((item) => item.member === orderOwner);
+  orders.classList.toggle("inward", Boolean(unit && unit.left > 1400 && unit.base > 530));
+  if (orders.hidden) cameo.blur();
+  orderTick = null;
+  if (!orders.hidden) refreshOrders();
+}
+function refreshOrders() {
+  if (selected !== orderOwner) return toggleOrders();
+  if (orderTick === town.tick) return;
+  orderTick = town.tick;
+  const choices = availableOrders(town, selected);
+  const signature = [selected.name, ...choices.map((choice) => choice.label)].join("|");
+  if (orderSignature === signature) return;
+  orderSignature = signature;
+  const heading = document.createElement("header");
+  heading.textContent = selected.name;
+  orders.replaceChildren(heading);
+  for (const { id, label } of choices) {
+    const button = document.createElement("button");
+    const key = document.createElement("kbd");
+    key.textContent = orderKeys[id].toUpperCase();
+    button.append(key, label);
+    button.onclick = () => {
+      if (orderOwner !== selected || !orders.contains(button)) return;
+      sendOrder(id);
+      draw();
+    };
+    orders.append(button);
+  }
+}
+cameo.onclick = toggleOrders;
+window.onkeydown = (event) => {
+  if (!window.built) return;
+  if (event.metaKey || event.altKey || event.ctrlKey) return;
+  const key = event.key.toLowerCase();
+  if (event.repeat) return;
+  if (key === "escape" && !orders.hidden) return toggleOrders();
+  if (key === " " && event.target instanceof HTMLButtonElement) return;
+  if (key === " ") {
+    event.preventDefault();
+    playing = !playing;
+    last = 0;
+    cancelAnimationFrame(request);
+    if (playing) request = requestAnimationFrame(frame);
+  }
+  if (
+    key === "tab" &&
+    orders.hidden &&
+    !event.shiftKey &&
+    town.open &&
+    floodRisk(town).crew.length
+  ) {
+    event.preventDefault();
+    toggleSurvey();
+    return;
+  }
+  if (key === "escape") {
+    selected = null;
+    surveying = false;
+  }
+  if (key === "f") selected = town.crew[selected ? (selected.index + 1) % town.crew.length : 0];
+  if (key === " ") checkpoint();
+  if (selected && key === "o") toggleOrders();
+  if (selected && Object.values(orderKeys).includes(key)) {
+    const choice = availableOrders(town, selected).find((order) => orderKeys[order.id] === key);
+    if (choice) sendOrder(choice.id);
+  }
+  draw();
+};
+Promise.all([...document.images].map((image) => image.decode())).then(() => {
+  function raster(image) {
+    const surface = new OffscreenCanvas(image.naturalWidth, image.naturalHeight);
+    surface.getContext("2d", { willReadFrequently: true }).drawImage(image, 0, 0);
+    image.remove();
+    image.removeAttribute("src");
+    return surface.transferToImageBitmap();
+  }
+  snowCloud = snowDrift();
+  abbey = paintAbbey();
+  beasts = raster(get("harts"));
+  cats = raster(get("lynx"));
+  cityArt = raster(get("ship"));
+  railArt = raster(get("edge"));
+  toll = raster(get("toll"));
+  for (const [index, image] of people.entries()) people[index] = raster(image);
+  resize();
+  window.addEventListener("pagehide", checkpoint);
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) checkpoint();
+  });
+  window.onresize = resize;
+  window.built = true;
+  if (playing) request = requestAnimationFrame(frame);
+});
