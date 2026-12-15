@@ -896,6 +896,79 @@ function swingPhase(member, clock) {
   }
   return (member.strike + (member.stun ? 0 : fraction)) / 13;
 }
+// The same stair is used by the boarding queue, couriers and workshop
+// routes. Locate it before camera projection, including the zoom in transit.
+function deckPosition(left, base, member) {
+  const { transfer, work } = member;
+  const path = transfer?.path ?? (work?.post && (work.leave || work.path));
+  for (const flight of deckFlights) {
+    const at = (flight.x - left) / flight.run;
+    const on = at >= 0 && at <= flight.count && Math.abs(base - flight.y + at * flight.rise) < 0.01;
+    let lane = 0,
+      weight = 1;
+    if (path) {
+      const start = path.points.findIndex(([x, y]) => x === flight.x && y === flight.y);
+      const top = path.points.findIndex(
+        ([x, y]) =>
+          x === flight.x - flight.run * flight.count && y === flight.y - flight.rise * flight.count,
+      );
+      if (start < 0 || top < 0 || Math.abs(start - top) !== 1) continue;
+      const sign = transfer && town.phase === "unloading" ? -1 : 1;
+      lane = Math.sign(top - start) * sign * 6;
+      if (!on) {
+        const outside = Math.min(
+          distance([left, base], path.points[start]),
+          distance([left, base], path.points[top]),
+        );
+        if (outside >= 22) continue;
+        weight = smoothUnit(1 - outside / 22);
+      }
+    } else if (!on) continue;
+    return { flight, at, x: left + lane, y: base - 1, depth: flight.depth, weight, on };
+  }
+  return null;
+}
+function stairPosition(member, travel) {
+  const path = member.road.trail ?? member.road;
+  if (
+    path.stairStart == null ||
+    member.work ||
+    member.transfer ||
+    member.rescue ||
+    member.returnRoad ||
+    regionIndex(town) !== 4
+  )
+    return null;
+  for (const flight of sunFlights) {
+    if (flight.role !== member.role) continue;
+    const at = (travel - path.stairStart - flight.offset) / flight.pitch;
+    const outside = Math.max(0, -at, at - flight.count) * flight.pitch;
+    if (outside >= 18) continue;
+    const lane = member.lane * 0.54;
+    const [centre, level] = position(path, travel);
+    const x = centre + lane;
+    const y = level + lane * flight.edge - 1;
+    const depth = flight.depth;
+    return { flight, at, x, y, depth, weight: smoothUnit(1 - outside / 18), on: !outside };
+  }
+  return null;
+}
+// Locate both boots on the moving character's path. Across a bend the free
+// foot reaches into the new bearing before the support foot releases.
+const railStride = 26;
+function railFooting(member, travel, stride, unit) {
+  const [x, y] = shorePoint(member, travel);
+  const step = Math.round(stride * 24) % 12;
+  const fraction = stride * 2 - Math.floor(Math.round(stride * 24) / 12);
+  const swing = footSwing[step];
+  const feet = [1, -1 + 4 * swing].map((advance) => {
+    const along = ((advance - 2 * fraction) * railStride) / 4;
+    const [target, base] = shorePoint(member, travel + along * member.direction);
+    const snap = (n) => Math.round(n * 4) / 4;
+    return [snap(((target - x) * member.face) / unit), snap((base - y) / unit)];
+  });
+  return { key: "rail:" + feet.join(","), feet };
+}
 function gait(member, work, trip, laden, scale, fraction) {
   let step = steps.get(member);
   if (step?.tick !== town.tick) {
@@ -921,11 +994,53 @@ function gait(member, work, trip, laden, scale, fraction) {
     const depth = 0.7 + (before[1] + after[1]) * 0.00017;
     const distance = angle ? Math.hypot(across, slope) / Math.hypot(0.58, 0.36) : across;
     const length = (laden ? 52 : 64) * depth * scale * 1.08;
-    const start = step?.tick === town.tick - 1 ? step.end % 1 : (member.identity % 29) / 29;
-    step = { tick: town.tick, start, end: start + distance / length, angle };
+    const rail =
+      !work &&
+      !trip &&
+      member.role === 5 &&
+      !member.returnRoad &&
+      regionIndex(town) === 2 &&
+      angle &&
+      member.road.stairStart != null &&
+      member.progress >= member.road.stairStart &&
+      member.progress <= member.road.stairEnd;
+    const start = step?.tick === town.tick - 1 ? step.end : (member.identity % 29) / 29;
+    const prior = step;
+    const pace = rail ? Math.abs(member.progress - member.prior) / railStride : distance / length;
+    step = { tick: town.tick, start, end: start + pace, angle, rail };
+    const stair =
+      work || member.transfer
+        ? deckPosition(...after, member)
+        : member.role >= 5 && !trip && stairPosition(member, member.progress);
+    if (stair && (stair.on || !stair.flight.deck) && (distance || stair.flight.deck)) {
+      const { flight, at } = stair;
+      const uphill = flight.deck ? member.face < 0 : member.face > 0;
+      const count = uphill ? at : flight.count - at;
+      const run = flight.deck
+        ? Math.hypot(across, slope) / flight.pitch
+        : Math.abs(member.progress - member.prior) / flight.pitch;
+      if (count <= flight.count + run) {
+        // Keep the nearer leading foot, then meet the first tread in phase.
+        const previous = (count - run) / 4;
+        const lead =
+          prior?.flight === flight && prior.tick === town.tick - 1
+            ? prior.lead
+            : Math.round((start - previous) * 2) / 2;
+        step.flight = flight;
+        step.lead = lead;
+        if (count >= 0) {
+          step.start = previous + lead;
+          step.end = count / 4 + lead;
+        } else {
+          const target = count / 4 + lead;
+          step.end += (target - step.end) * stair.weight;
+        }
+      }
+    }
     steps.set(member, step);
   }
-  return [step.angle, step.start + (step.end - step.start) * fraction];
+  const phase = step.start + (step.end - step.start) * fraction;
+  return [step.angle, phase - Math.floor(phase), step.rail];
 }
 function paintBristles() {
   const sheet = new OffscreenCanvas(152, 126),
@@ -1064,10 +1179,20 @@ function receivePose(outfit, phase, look) {
 }
 const detailFrames = new Map();
 const crowdFrames = new Map();
-function detailedFigure(outfit, pose, mode, cycle, look, fine, cargo = "", style = "") {
+function detailedFigure(
+  outfit,
+  pose,
+  mode,
+  cycle,
+  look,
+  fine,
+  cargo = "",
+  style = "",
+  footing = null,
+) {
   const cache = fine ? detailFrames : crowdFrames;
   const phase = cycle.indexOf(pose) / cycle.length;
-  const key = `${mode}:${outfit}:${lookId(look)}:${pose[0]}:${pose[1]}:${pose[2]}:${cargo.key ?? cargo}:${style}:${style ? phase : ""}`;
+  const key = `${mode}:${outfit}:${lookId(look)}:${pose[0]}:${pose[1]}:${pose[2]}:${cargo.key ?? cargo}:${style}:${style || footing ? phase : ""}:${footing?.key ?? footing?.x ?? ""}`;
   if (cache.has(key)) return cache.get(key);
   const layer = new OffscreenCanvas(fine ? 320 : 160, fine ? 256 : 128);
   const brush = layer.getContext("2d");
@@ -1075,6 +1200,8 @@ function detailedFigure(outfit, pose, mode, cycle, look, fine, cargo = "", style
   const density = fine ? 2.16 : 1.08;
   brush.scale(density, density);
   const anchors = pose.slice(0, 7);
+  const flight = footing?.feet ? null : footing;
+  const unit = flight && flight.depth * atlas.scale[outfit] * 0.7 * 1.08;
   miniature(
     brush,
     outfit,
@@ -1087,13 +1214,15 @@ function detailedFigure(outfit, pose, mode, cycle, look, fine, cargo = "", style
     cargo,
     false,
     style,
+    flight && { run: flight.run / unit, rise: flight.rise / unit, edge: flight.edge },
+    footing?.feet,
   );
   if (cache.size >= (fine ? 96 : 480)) cache.delete(cache.keys().next().value);
   const frame = { layer, anchors };
   cache.set(key, frame);
   return frame;
 }
-function dressedPose(member, pose, mode, cycle, cargo = "", style = "") {
+function dressedPose(member, pose, mode, cycle, cargo = "", style = "", footing = null) {
   const fine = member === selected || pose[0] === -1;
   const density = fine ? 2.16 : 1.08;
   let entry = outfits.get(member);
@@ -1102,29 +1231,8 @@ function dressedPose(member, pose, mode, cycle, cargo = "", style = "") {
     entry = { layer, brush: layer.getContext("2d"), fine };
     outfits.set(member, entry);
   }
-  const gear = [
-    lookId(member.look),
-    mode,
-    cargo.key ?? cargo,
-    style,
-    member.grip,
-    member.inlay,
-    member.rosin,
-    member.seal,
-    member.mantle,
-    member.collarOnly,
-    member.pelt,
-    member.plume,
-    member.quill,
-    member.jewel?.kind,
-    member.jewel?.rank,
-    member.jewel?.amber,
-    member.laurel?.worn,
-    member.sash?.worn,
-    tradeDress(member),
-    member.harness,
-  ].join(":");
-  if (entry.pose !== pose || entry.gear !== gear) {
+  const gear = outfitKey(member, mode, cargo, style);
+  if (entry.pose !== pose || entry.gear !== gear || entry.footing !== footing) {
     const [sheet, across, top, width, height, dx, dy] = pose,
       { brush } = entry;
     brush.resetTransform();
@@ -1142,7 +1250,7 @@ function dressedPose(member, pose, mode, cycle, cargo = "", style = "") {
       return cycle[frame][16];
     };
     const frame =
-      sheet !== -1 && (mode === 13 || fine || cargo || style || lookId(member.look))
+      sheet !== -1 && (footing || mode === 13 || fine || cargo || style || lookId(member.look))
         ? detailedFigure(
             costumes.get(member.name),
             pose,
@@ -1152,6 +1260,7 @@ function dressedPose(member, pose, mode, cycle, cargo = "", style = "") {
             fine,
             cargo,
             style,
+            footing,
           )
         : null;
     const mounts = frame?.anchors ?? pose;
@@ -1178,9 +1287,12 @@ function dressedPose(member, pose, mode, cycle, cargo = "", style = "") {
     brush.save();
     attire(brush, mounts, member, false, false, delayed(2), delayed(4));
     brush.restore();
+    entry.mounts = mounts;
+    entry.footing = footing;
     entry.pose = pose;
     entry.gear = gear;
   }
+  if (footing) contactShade(pen, entry.mounts, 1, cycle.indexOf(pose) < 12 ? 1 : -1);
   pen.drawImage(entry.layer, -160 / 2.16, -208 / 2.16, 320 / 2.16, 256 / 2.16);
 }
 const silks = [];
@@ -1581,9 +1693,21 @@ function draw() {
         base += 10 * near;
       }
     }
-    const size = (0.7 + base * 0.00034) * camera.zoom;
+    const stair =
+      member.work || member.transfer
+        ? deckPosition(left, base, member)
+        : scout
+          ? stairPosition(member, travel)
+          : null;
+    let depth = 0.7 + base * 0.00034;
+    if (stair) {
+      left += (stair.x - left) * stair.weight;
+      base += (stair.y - base) * stair.weight;
+      depth += (stair.depth - depth) * stair.weight;
+    }
+    const size = depth * camera.zoom;
     [left, base] = camera.project(left, base);
-    visible.push({ member, left, base, size, travel, guard });
+    visible.push({ member, left, base, size, travel, guard, stair });
   }
   if (town.phase !== "travel")
     for (const [index, road] of trails(town).entries()) {
@@ -1618,7 +1742,7 @@ function draw() {
   visible.sort((first, second) => first.base - second.base);
   courierSocket = null;
   let pending = town.boar;
-  for (const { member, left, base, size, travel } of visible) {
+  for (const { member, left, base, size, travel, stair } of visible) {
     if (pending && base >= 828) {
       winterBoar(pending, clock);
       pending = null;
@@ -1626,11 +1750,13 @@ function draw() {
     const { role, load, hold, direction, face, work } = member,
       scout = role >= 5,
       trip = member.rescue || member.transfer,
-      walking = work
-        ? work.left !== work.prior || work.level !== work.previous
-        : trip
-          ? trip.at !== trip.previous
-          : member.progress !== member.prior;
+      walking =
+        (stair?.on && stair.flight.deck) ||
+        (work
+          ? work.left !== work.prior || work.level !== work.previous
+          : trip
+            ? trip.at !== trip.previous
+            : member.progress !== member.prior);
     pen.save();
     pen.translate(left, base);
     pen.scale(size, size);
@@ -1698,7 +1824,19 @@ function draw() {
                     : walking
                       ? 3
                       : 4;
-    const [angle, stride] = gait(member, work, trip, laden, scale, fraction);
+    const [bearing, groundStride, rail] = gait(member, work, trip, laden, scale, fraction);
+    const flight = stair?.on && walking && [0, 3, 6].includes(mode) ? stair.flight : null;
+    const angle = flight ? (flight.deck ? face : -face) : bearing;
+    let stride = groundStride;
+    if (flight?.deck) {
+      // A transfer can cross the landing in the middle of a simulation tick.
+      const count = angle < 0 ? stair.at : flight.count - stair.at;
+      const step = steps.get(member);
+      const lead =
+        step.flight === flight ? step.lead : Math.round((groundStride - count / 4) * 2) / 2;
+      const phase = count / 4 + lead;
+      stride = phase - Math.floor(phase);
+    }
     const phase = work?.lacing
       ? (work.laceAge + fraction) / 22
       : work?.tending
@@ -1745,7 +1883,18 @@ function draw() {
             ? Math.round(beat * cycle.length) % cycle.length
             : Math.min(cycle.length - 1, Math.floor(beat * cycle.length))
         ];
-    if (!submerged) contactShade(pen, pose, scale * 1.08);
+    const footing =
+      rail && mode === 0 && walking
+        ? railFooting(member, travel, stride, (size * scale * 1.08) / camera.zoom)
+        : flight;
+    const painted =
+      !submerged &&
+      !work &&
+      !trip &&
+      !receiving &&
+      !footing &&
+      paintedWalk(pen, member, mode, angle, style, stride, scale * 1.08);
+    if (!submerged && !painted && !footing) contactShade(pen, pose, scale * 1.08);
     pen.save();
     if (fighting && member.stun) {
       const age = clock - member.knock;
@@ -1766,7 +1915,7 @@ function draw() {
       work?.post === "maker" && (work.carrying || (work.lacing && work.laceAge >= 11))
         ? { key: "post-" + work.slot, postSlot: work.slot }
         : "";
-    dressedPose(member, pose, mode, cycle, parcel || drum, style);
+    if (!painted) dressedPose(member, pose, mode, cycle, parcel || drum, style, footing);
     if (member === town.freight?.porter && work?.carrying) {
       pen.drawImage(ironBundle, (angle ? 9 : 15) - 10, pose[19] - 13, 20, 12);
     }
@@ -1949,6 +2098,7 @@ function draw() {
         ? `One glass due from ${selected.client}`
         : null;
     const context =
+      footingNote(town, selected) ??
       reason ??
       (entrusted ? "Hawk carrying glass" : null) ??
       protection ??
@@ -2327,6 +2477,7 @@ function inventoryGroups(member) {
           ],
         ]
       : []),
+    ...(member.lastKitLoss ? [["Lost gear", Object.entries(member.lastKitLoss)]] : []),
     ...(basin.length ? [["Last Basin", basin]] : []),
     ...(stores.length ? [["City stores", stores]] : []),
   ];
@@ -2426,9 +2577,9 @@ function refreshOrders() {
       const entry = document.createElement("dd");
       const count = document.createElement("span");
       count.textContent = quantity > 1 ? `×${quantity}` : "";
-      if (name === "Laurel cloak")
+      if (title !== "Lost gear" && name === "Laurel cloak" && selected.laurel)
         entry.title = "Woven by " + selected.laurel.maker + " · Keeps winter protection";
-      if (name === "Silver sash")
+      if (title !== "Lost gear" && name === "Silver sash" && selected.sash)
         entry.title = "Woven by " + selected.sash.maker + " · Stagger reduced by one tick on hunts";
       if (piece) {
         entry.append(itemStudy(name, piece));

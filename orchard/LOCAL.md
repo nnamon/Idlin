@@ -55,3 +55,8 @@ seconds and on accepted orders. It does not advance while stopped.
 
 For a separate browser game, open orchard/index.html directly. Its save
 stays in that browser profile. It cannot resume the terminal's voyage.
+
+In Alder Basin a fifth wound or missing departure costs your carried
+load and equipped rewards. Banked deliveries and stored items survive.
+Inspect Lost gear after the city leaves. A fallen citizen recovers
+aboard after eight seconds or at departure, whichever comes first.

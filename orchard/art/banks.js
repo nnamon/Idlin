@@ -2978,26 +2978,39 @@ function paintBanks(winter = false, reach = 0) {
       [79, 42],
     ])
       ivyBank(left, 304, width, 17, true);
-    for (let step = 0; step < 17; step++) {
-      const left = 568 + step * 7.7,
-        base = 302 + step * 6.65;
-      slab(left, base - 18, 12, 26, "#544033");
-      slab(left, base - 18, 12, 17, "#997755");
-      slab(left, base - 18, 11, 2, "#dabc86");
-      slab(left, base, 10, 8, iron);
-      slab(left, base, 10, 1, gold);
+    function deckStair({ x, y, run, rise, count }, span) {
+      // Oak noses laid across the two copper stringers. Wear follows the two lanes.
+      for (let i = count; i >= 0; i--) {
+        const middle = x - i * run,
+          base = y - i * rise;
+        const left = middle - span,
+          right = middle + span;
+        const front = base + 0.8;
+        slab(
+          left,
+          front,
+          right - left,
+          rise + 1,
+          wash(front, front + rise, "#362829", "#73513a", "#493427"),
+        );
+        path(
+          `M${left} ${front}l4 -4h${span * 2 - 1}l-3 4Z`,
+          metal(left, right, "#66503b", "#b89067", "#81573b", "#bd9366", "#644635"),
+        );
+        stroke(left + 0.3, base, right, base, "#d5b27e", 1);
+        stroke(left + 2, base + 1.6, right - 1, base + 1.6, "#251e21", 0.85);
+        stroke(left + 2, base - 1.5, middle - 1, base - 1.5, "#76523799", 0.68);
+        stroke(middle + 1, base - 1.4, right - 2, base - 1.4, "#ede3bf80", 0.75);
+        patch(left + 2, base + 3, 0.85, 0.7, iron);
+        patch(left + 1.8, base + 2.6, 0.46, 0.28, gold);
+      }
     }
+    deckStair(deckFlights[0], 12);
     pipe("M565 302L699 417", 6);
     pipe("M566 267L702 382", 3);
     for (let step = 0; step <= 8; step++)
       stroke(569 + step * 16, 271 + step * 13.6, 569 + step * 16, 299 + step * 13.6, "#392827", 2);
-    for (let step = 0; step < 9; step++) {
-      const left = 783 + step * 6,
-        base = 416 + step * 6;
-      slab(left, base - 29, 9, 37, "#483632");
-      slab(left, base - 28, 9, 28, "#816044");
-      slab(left, base - 27, 8, 1, gold);
-    }
+    deckStair(deckFlights[1], 10);
     pipe("M782 418L837 472", 6);
     pipe("M777 383V326q0 -17 -17 -17h-12", 4);
     slab(648, 340, 34, 16, wash(340, 356, "#553427", "#e1ae68", "#954524", "#482027"));

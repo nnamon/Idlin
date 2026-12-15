@@ -68,6 +68,36 @@ function orderWheel(town) {
   return true;
 }
 
+function fieldKitMatches(scout, owner) {
+  // Older saves only removed the jewel before returning to the road.
+  if (!scout.lostKit)
+    return (
+      scout.laurel === owner.laurel &&
+      scout.sash === owner.sash &&
+      (scout.casualties ? scout.jewel === null : scout.jewel === owner.jewel)
+    );
+  if (!scout.casualties && scout.state !== "stranded") return false;
+  const copy = { ...owner, jewels: null };
+  const expected = loseFieldKit(copy);
+  return (
+    Object.keys(scout.lostKit).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([name, count]) => scout.lostKit[name] === count) &&
+    [
+      "laurel",
+      "sash",
+      "jewel",
+      "inlay",
+      "grip",
+      "harness",
+      "mantle",
+      "plume",
+      "seal",
+      "rosin",
+      "tusk",
+    ].every((key) => scout[key] === copy[key])
+  );
+}
+
 function validateExpedition(town) {
   const field = town.expedition;
   return (
@@ -99,9 +129,8 @@ function validateExpedition(town) {
       (member, i) =>
         member.index === i &&
         validFieldRisk(member, field.tick) &&
-        member.laurel === town.crew[i].laurel &&
+        fieldKitMatches(member, town.crew[i]) &&
         member.name === town.crew[i].name &&
-        (member.casualties ? member.jewel === null : member.jewel === town.crew[i].jewel) &&
         Object.hasOwn(basinStyles, member.style) &&
         (member.site === field.mill || field.sites.includes(member.site)),
     )
@@ -147,10 +176,7 @@ function departBasin(town) {
     }
     if (scout.state === "stranded") missing.push(member.name);
     if (scout.casualties || scout.state === "stranded") {
-      if (member.jewel) {
-        delete member.jewels[member.jewel.kind];
-        member.jewel = null;
-      }
+      member.lastKitLoss = loseFieldKit(member);
     }
   }
   town.lastBasin = {
@@ -203,6 +229,9 @@ function stepVoyage(town) {
         inlay,
         grip,
         harness,
+        rosin,
+        tusk,
+        otterFang,
         mantle,
         plume,
         seal,
@@ -218,6 +247,9 @@ function stepVoyage(town) {
         inlay,
         grip,
         harness,
+        rosin,
+        tusk,
+        otterFang,
         mantle,
         plume,
         seal,

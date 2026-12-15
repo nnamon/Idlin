@@ -62,6 +62,17 @@ function unpackWorld(text, names) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  const farBank = world.packs[2];
+  if (farBank && ("clearedAt" in farBank || "clearedBy" in farBank)) {
+    if (
+      regionIndex(world) !== 4 ||
+      !Number.isSafeInteger(farBank.clearedAt) ||
+      farBank.clearedAt <= 0 ||
+      farBank.clearedAt > world.tick ||
+      !roster.includes(farBank.clearedBy)
+    )
+      throw Error("Invalid stair clearance");
+  }
   if (world.flywheel != null && typeof world.flywheel !== "boolean")
     throw Error("Invalid flywheel");
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))

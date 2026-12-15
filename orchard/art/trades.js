@@ -475,13 +475,47 @@ function freezingFog(road, hazard, clock) {
   pen.restore();
 }
 
-function bankWeather(region, clock) {
-  if (region === 4) terraceSpring(clock);
+function brokenTread(age) {
+  pen.save();
+  pen.translate(1614, 536);
+  const { path, disc } = ironwork(pen);
+  // The return of the moulding lies face down below the terrace garden.
+  path("M-39 -6Q-18 -17 -7 -13L3 -7 -8 -2 -23 -4Z", "#42322b66");
+  path("M-29 -11L-13 -17 -8 -16 -1 -13 -4 -8 -21 -5 -29 -7Z", "#755f49");
+  path("M-29 -11L-14 -18 -9 -17 -3 -15 -2 -13 -19 -7Z", "#bea581");
+  path("M-27 -11L-13 -17 -7 -16M-18 -8L-4 -13", "#ead5aa", 1.3);
+  path("M-24 -6L-11 -11 -10 -9 -22 -5Z", "#47382f");
+  path("M-28 -5L-20 -9 -17 -4 -22 -2 -28 -3Z", "#927c61");
+  path("M-28 -5L-24 -9 -20 -9 -22 -5Z", "#d7c299");
+  path("M-8 15L12 7 27 10 24 15 6 20Z", "#4c36284f");
+  path("M0 11L6 6 18 7 23 11 20 15 10 14 6 17 1 16Z", "#705743");
+  path("M0 11L5 5 15 6 22 9 21 11 10 10 6 14Z", "#b09670");
+  path("M3 10L6 6 15 7M11 12L20 13", "#dfc89e", 1.2);
+  path("M-13 10L-8 6 -6 8 -7 11ZM-5 -9L2 -12 5 -9 0 -7Z", "#8e7356");
+  path("M-13 9L-9 5 -6 7ZM-1 -10L2 -13 5 -10Z", "#d9c296");
+  const t = age >= 0 ? Math.min(1, age / treadTicks) : 0;
+  const fall = 1 - (1 - t) ** 2;
+  const hop = Math.sin(t * Math.PI);
+  disc(1 - fall * 17, 3 + fall * 15, 13, 3, "#38212767");
+  pen.translate(-17 * fall, 15 * fall - 5 * hop);
+  pen.rotate(0.58 * fall);
+  path("M-11 -2L-4 -6 4 -4 11 -4 9 1 4 3 -8 2Z", "#68503d");
+  path("M-11 -2L-5 -7 4 -5 6 -6 11 -4 5 0 -4 -1Z", "#cbb083");
+  path("M-9 -3L-5 -6 3 -4M5 -1L9 -4", "#f0d9ac", 1.4);
+  path("M-6 1L4 2 7 0", "#a38562", 1);
+  pen.restore();
+}
+
+function bankWeather(region, clock, packs = town.packs) {
+  if (region === 4) {
+    terraceSpring(clock);
+    return brokenTread(clock - packs[2].clearedAt);
+  }
   const hazard = trailHazards[region];
   if (!hazard) return;
   const road = farTrails[region];
   if (region === 3) return freezingFog(road, hazard, clock);
-  const { path, disc, rod } = ironwork(pen);
+  const { disc, rod } = ironwork(pen);
   pen.save();
   for (let index = 0; index < 32; index++) {
     const [left, base] = position(
@@ -489,39 +523,29 @@ function bankWeather(region, clock) {
       road.length - hazard.at + hazard.radius * (index / 15.5 - 1),
     );
     const offset = Math.sin(index * 16.2) * 14;
-    if (region === 4) {
-      pen.save();
-      pen.translate(left + offset, base + Math.cos(index * 71) * 16);
-      pen.rotate(0.51 * Math.sin(index));
-      disc(1, 1, 9, 3, "#38212759");
-      path("M-7 0L-7 -4L2 -7L7 -5L6 0L-2 2Z", index % 3 ? "#8c745b" : "#6c5542");
-      path("M-7 -4L2 -7L7 -5L-1 -2Z", "#d6c099");
-      pen.restore();
-    } else {
-      const phase = (clock * 0.029 + index * 0.382) % 1;
-      if (region === 2) {
-        const flow = (phase - 0.5) * 18;
-        pen.globalAlpha = Math.sin(phase * Math.PI);
-        rod(
-          1534 + offset + flow,
-          493 + offset * 0.32 + flow * 0.42,
-          1538 + offset + flow,
-          493 + offset * 0.32 + flow * 0.42,
-          1,
-          "#f4e4bea3",
-        );
-        pen.globalAlpha = 1;
-      }
-      const drift = 8;
-      const across = left + offset + phase * drift,
-        level = base - phase * 43;
-      const mist = pen.createRadialGradient(across, level, 0, across, level, drift + 9);
-      mist.addColorStop(0, "#ffe8ca75");
-      mist.addColorStop(1, "#e7ebff00");
+    const phase = (clock * 0.029 + index * 0.382) % 1;
+    if (region === 2) {
+      const flow = (phase - 0.5) * 18;
       pen.globalAlpha = Math.sin(phase * Math.PI);
-      disc(across, level, drift + 9, drift + 9, mist);
+      rod(
+        1534 + offset + flow,
+        493 + offset * 0.32 + flow * 0.42,
+        1538 + offset + flow,
+        493 + offset * 0.32 + flow * 0.42,
+        1,
+        "#f4e4bea3",
+      );
       pen.globalAlpha = 1;
     }
+    const drift = 8;
+    const across = left + offset + phase * drift,
+      level = base - phase * 43;
+    const mist = pen.createRadialGradient(across, level, 0, across, level, drift + 9);
+    mist.addColorStop(0, "#ffe8ca75");
+    mist.addColorStop(1, "#e7ebff00");
+    pen.globalAlpha = Math.sin(phase * Math.PI);
+    disc(across, level, drift + 9, drift + 9, mist);
+    pen.globalAlpha = 1;
   }
   pen.restore();
 }

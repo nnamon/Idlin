@@ -62,7 +62,8 @@ required. The ordinary circuit and this voyage keep separate browser saves.
 The standalone Basin below still starts at the quay on each reload.
 
 The siege can spoil cargo. A citizen who misses departure loses their
-bundle and the jewel they wore. On return, five units of iron ore supply
+bundle and all worn rewards. Inspect Lost gear after departure.
+Stored items, banked deliveries, appearance, skills and combat style survive. On return, five units of iron ore supply
 one iron and ten pitch supply one fuel. The other cargo stays in city
 stores. The next ordinary stop after the first siege is Rimewater.
 
@@ -320,7 +321,7 @@ Use D again or `!withdraw` before the fourth hit to restore the usual retreat.
 At Opal the spring drake can still reach you on the way out. With a sword,
 recall early with H or `!recall`, or bring another citizen to cover the retreat.
 Bring a load aboard with four wounds to earn one extra skill point. The fifth
-hit costs your worn jewel and carried load. You return aboard eight seconds
+hit costs your equipped rewards and carried load. You return aboard eight seconds
 later or at departure if sooner.
 
 During travel between landings, use E or `!setAmber` to set the worn

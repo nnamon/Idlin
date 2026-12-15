@@ -140,9 +140,34 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           .drawImage(canvas, 760 * r, 425 * r, 360 * r, 208 * r, 0, n * 208, 360, 208);
       }
       if (selected.fell !== 664 || selected.push) throw Error("Unexpected pursuit");
+      const restored = unpackWorld(packWorld(town), viewers);
+      if (restored.expedition.crew[selected.index].fell !== 664) throw Error("Lost recovery");
       return strip.toDataURL("image/webp", 0.96);
     });
     fs.writeFileSync("orchard/dist/pursuit.webp", Buffer.from(pursuit.split(",")[1], "base64"));
+    // Miss departure with a feather earned on the opening landing.
+    await page.reload();
+    await page.waitForFunction(() => window.built);
+    await page.evaluate(() => {
+      while (town.tick < 2284) stepVoyage(town);
+      draw();
+      const field = town.expedition;
+      selected = field.crew.find((m) => m.plume === 1);
+      if (!selected) throw Error("No feathered scout");
+      for (const scout of field.crew) basinOrder(scout, null);
+      while (field.tick < basinDeadline - 120) stepVoyage(town);
+      basinOrder(selected, field.sites[3]);
+      while (town.expedition) stepVoyage(town);
+      draw();
+      if (!town.lastBasin.missing.includes(selected.name) || selected.plume)
+        throw Error("Missed departure kept feather");
+    });
+    await page.keyboard.press("i");
+    assert.match(
+      await page.locator("#orders").innerText(),
+      /Lost gear[\s\S]*Silver heron feather/i,
+    );
+    await page.locator("#orders").screenshot({ path: "orchard/dist/lost-kit.png" });
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

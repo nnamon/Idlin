@@ -31,6 +31,16 @@ decks to the roof garden and towers. Compare Following with Inspect at the
 same tick: the larger panel only opens on request. Use the wardrobe link for
 the three bearings, two earned outfits and portrait originals. Open a motion study to review it at quarter speed. Left and right step one frame and Escape restores the gallery. The motion
 studies show where to look for contact and how long the recovery takes.
+Compare the court carriers at tick 102 in `deck-foot.webp` with
+the boarding queue in `traffic.webp`. Run `deck-foot.cjs` to check
+the upper and lower flights with an empty hand and with cargo.
+In `rail-walk.webp` compare the uphill and downhill approach to
+the discharge pipe. Run `rail-walk.cjs` after editing the haul line.
+The selected citizen's worst stance drift fell from 11.26 pixels
+to 0.18 pixels in these two crops. The test covers the rail bed
+between the bridge and the bend. Check the turn onto the level
+track separately before extending that stride to another trail.
+
 At Calder Works, check the ford during the approach and the lift after a
 citizen spends glass. Compare the raised crossing with the hunter's return.
 On the west bank, check the pump handle against the worker’s hand and
@@ -55,6 +65,17 @@ At the water's edge compare `dist/otter-bank.jpg` with `dist/otter-pivot.png`.
 `otter.cjs` captures two 96-frame sequences at 30 fps with the same crew.
 In `otter-turn`, a second hunter interrupts the dive on frame 66. The otter
 falls six frames later. In `otter-dive` the hit lands on frame 54.
+At the Sun Steps, run `node orchard/footing.cjs` in the capture service.
+Watch the bottom stone move down the bank in `dist/stair-crossing.webp`
+and check the credit on the Following card in `dist/stair-return.jpg`.
+Use `node orchard/treads.cjs` for both directions. In the reference
+viewer, open “Sun Steps · ascent and descent” and slow the clip. Check
+the rear boot at push-off and the loaded return on the right. In a
+120-frame playback sample per direction the 95th-percentile intervals
+were 16.7 and 16.8 ms. One climb and five descent intervals exceeded
+33 ms while the repository gate was running. A second run after the gate
+recorded 16.7 ms at the 95th percentile and no intervals over 33 ms in
+either direction. These samples do not establish sustained performance.
 At the Sun Steps compare the small shield emblem with the carved bird above
 the spring. In the keeper clips check the shield against the hunter on frame
 9 (counting from zero), then watch the knee and shield land separately in
@@ -230,7 +251,7 @@ The optional local owner can advance without an attached renderer.
 Run `docker compose run --rm -e IDLIN_LONG=1 dev node orchard/endurance.cjs`
 for eight hours of accelerated simulation. The 15-person fixture reached
 146 crossings and 25 Basin visits. All 719 snapshots matched after repeated
-restarts with the same commands. The largest sampled save was 145,978
+restarts with the same commands. The largest sampled save was 148,053
 bytes. The short run covers one hour. Neither run measures browser memory
 or frame pacing.
 
@@ -324,22 +345,22 @@ intact when saving. Follow by name across reloads. The detached owner uses the s
 
 At departure, deduct lens materials first. Apply spoilage in site order by
 first delivery. Only then add cargo to stores and convert full batches of
-iron and pitch. A missed departure currently removes the worn jewel and
-the carried bundle. The citizen returns for the next crossing. Other gear
-and stored jewellery survive. There is no live join or leave protocol yet.
+iron and pitch. A missed departure costs the carried bundle and equipped rewards.
+Stored items survive. The citizen returns for the next crossing.
+There is no live join or leave protocol yet.
 
 A guarded trip defaults to retreat on wound four. Only the citizen can
 commit to staying. A new destination before pickup cancels that commitment. Once loaded,
 changing the next destination preserves the delivery bonus. A fifth
-hit destroys the bundle and worn jewel. Stored pieces and prior deliveries
+hit destroys the bundle and equipped rewards. Stored pieces and prior deliveries
 survive. The field counts casualties immediately and departure books
 deaths and skill once. Recovery takes 80 ticks at most, even without a
 jewel. Run crossing.cjs for both choices and a reload during recovery.
 Opal’s spring drake can catch a retreating citizen. Run crossing.cjs to
 compare a lone retreat with an early recall, a second fighter arriving
 and an archer already beyond reach. The other guards stay at their sites.
-The flying horde still attacks the shield alone. Full gear loss remains
-open. Death and stranding currently cost the carried load and worn jewel.
+The flying horde still attacks the shield alone. The cable ferry on ordinary landings rescues citizens before departure.
+Its cargo protection still applies.
 
 The glasshouse flywheel uses tin, quartz and bog oak on repeat expeditions.
 Check the reserve at the first wave with flywheel.cjs. Both city orders
@@ -347,23 +368,21 @@ default to keeping the materials. See the catalogue for charge timing.
 
 The court spends flax and silver on sashes and wool and hemp on cloaks. See
 [the catalogue](CATALOGUE.md) and sash-test.cjs. Other unused Basin
-goods still need recipes. Both garments persist through casualties
-under the current rule for clothing. Revisit this with the wider gear loss
-rules. An order can wait several crossings for a free worker. In the solo
+goods still need recipes. A stored cloak or sash survives an expedition casualty. A worn one is lost. An order can wait several crossings for a free worker. In the solo
 fixture the smith can weave once the fitting bench and forge are idle.
 
 ## Coverage and outstanding checks
 
-| Area            | Reproduce                                                        | Open work                                                                                                                                                     |
-| --------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Normal landings | `expedition.cjs`, `spring.cjs` and `resume.cjs`                  | The five regions share the flood and bridge. Check each new hazard against both return routes.                                                                |
-| Wide landing    | `crossing.cjs`, `voyage.cjs` and `siege.cjs`                     | Extend the store recipes and handle roster changes during an expedition.                                                                                      |
-| City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | Check both stair queues with crossing.cjs. Review the lower deck approaches in traffic.cjs. Check the tow and resin still with `capstan.cjs` and `meter.cjs`. |
-| Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                                                       |
-| Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next.                            |
-| Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.                                       |
-| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and bind stable IDs before replacing the fixture.                                            |
-| Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Run `voyage-pace.cjs` across four transitions. Measure a full stream before claiming a frame budget.                                                          |
+| Area            | Reproduce                                                        | Open work                                                                                                                          |
+| --------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Normal landings | `expedition.cjs`, `spring.cjs` and `resume.cjs`                  | The five regions share the flood and bridge. Check each new hazard against both return routes.                                     |
+| Wide landing    | `crossing.cjs`, `voyage.cjs` and `siege.cjs`                     | Extend the store recipes and handle roster changes during an expedition.                                                           |
+| City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | Check same-direction crowding on the lower deck in traffic.cjs. Check the tow and resin still with `capstan.cjs` and `meter.cjs`.  |
+| Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                            |
+| Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next. |
+| Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.            |
+| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and bind stable IDs before replacing the fixture.                 |
+| Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Run `voyage-pace.cjs` across four transitions. Measure a full stream before claiming a frame budget.                               |
 
 Decide which existing VM and item rules survive by running that trip, rather
 than importing the old camera, city, equipment economy or cycle wholesale.
@@ -385,8 +404,10 @@ new art or evidence, and record changes of direction in `docs/decisions/`.
 ### Motion review
 
 Keep generated pose studies outside the distributable build pending
-licence review. A four-pose study changes bearing and swaps the sword
-hand. Cutting at the belt exposed a join and lost the free arm. Use
+licence review. A sixteen-pose walk preserved the original four drawings but still
+changes bearing and swaps hands. Several inserted poses repeat the
+previous foot position. Keep it out of the default roster. The renderer
+accepts reviewed strips as described in the catalogue. Cutting at the belt exposed a join and lost the free arm. Use
 the weight shifts as a drawing reference. For another sheet, supply
 one bearing, fix the occupied hand and include both passing poses.
 Compare hand silhouette, boot contact and cloth overlap at landing size

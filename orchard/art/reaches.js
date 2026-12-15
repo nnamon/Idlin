@@ -690,13 +690,10 @@ function paintReach(region, tools) {
         scatter(left + across, top, 6, 4, blooms, 7, 2.6);
       }
     }
-    function stair(trail, index, steps, width) {
-      const [left, base] = trail.points[index],
-        [right, top] = trail.points[index + 1];
-      const slope = (right - left) / (base - top);
-      for (let step = steps; step >= 0; step--) {
-        const across = left + ((right - left) * step) / steps,
-          level = base + ((top - base) * step) / steps;
+    function stair({ x, y, run, rise, count, width, edge }) {
+      for (let step = count; step >= 0; step--) {
+        const across = x + run * step,
+          level = y - rise * step;
         const span = width + rand(2) - step * 0.18;
         for (const [drop, ink, depth] of [
           [2, "#524638", 4],
@@ -705,9 +702,9 @@ function paintReach(region, tools) {
         ])
           stroke(
             across - span,
-            level - span * slope * 0.21 + drop,
+            level - span * edge + drop,
             across + span,
-            level + span * slope * 0.21 + drop,
+            level + span * edge + drop,
             ink,
             depth,
           );
@@ -715,7 +712,7 @@ function paintReach(region, tools) {
           const delta = rand(span * 2) - span;
           patch(
             across + delta,
-            level + delta * slope * 0.21 + rand(4) - 2,
+            level + delta * edge + rand(4) - 2,
             rand(4),
             1,
             pick(["#40392c6a", "#f7e4ac69"]),
@@ -747,9 +744,7 @@ function paintReach(region, tools) {
     bed(1870, 414, 69, 14, -0.05);
     terrace(1478, 506, 1568, 512, 17);
     terrace(1568, 512, 1619, 495, 15);
-    stair(sunTrails[0], 3, 9, 26);
-    stair(sunTrails[0], 5, 10, 27);
-    stair(sunTrails[2], 5, 7, 21);
+    for (const flight of sunFlights) stair(flight);
     bed(1518, 486, 33, 10, 0.09);
     bed(1459, 695, 52, 13, 0.29);
     for (const [left, base, height] of [

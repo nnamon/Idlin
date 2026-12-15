@@ -87,6 +87,7 @@ const likenesses = [
   [4.33, 2.56, 4.73, 0.9, 0.42, 0.07, -0.07, 1.93, 0.68],
   [4.93, 3.55, 4.46, 0.93, 0.39, -0.11, 0.29, 1.69, 0.87],
 ];
+const footSwing = [0, 0.012, 0.046, 0.11, 0.21, 0.35, 0.51, 0.67, 0.81, 0.91, 0.97, 0.995];
 function soleDepth(direction, turn) {
   const along = Math.sin(turn),
     down = Math.cos(turn);
@@ -168,6 +169,8 @@ function miniature(
   cargo,
   backgroundStudy = false,
   technique = "",
+  stair = null,
+  pathFeet = null,
 ) {
   const [shadow, cloth, light, trim] = palette ?? residents[identity];
   const [, , , , originalTone, originalHair, cut, faceStyle] = residents[identity];
@@ -274,9 +277,13 @@ function miniature(
       [5.32, 5.24, 5.15, 5.19, 5.51, 5.21, 5.12, 5.57, 5.32, 5.18, 5.44, 5.15, 5.24, 5.37, 5.6][
         style
       ];
-    const jaw = (heavy ? 5.3 : 4.8) + 0.25 * cos(style * 7),
-      lip = (heavy ? 4.7 : 4.38) + 0.17 * sin(style * 2);
-    const throat = "M-3 -1Q-1.9 3.7 -4.85 6.2Q-1.3 8.4 2.67 6.4Q1.24 4.7 2.6 2Z";
+    const [width, chinDepth, faceLength, eyeWidth, lid, slant, gaze, corner] = features;
+    const jaw = faceLength + (heavy ? 0.29 : 0);
+    const lip = (heavy ? 4.61 : 4.16) + (width - 4.4) * 0.36;
+    const throat =
+      turn || heavy
+        ? "M-3 -1Q-1.9 3.7 -4.85 6.2Q-1.3 8.4 2.67 6.4Q1.24 4.7 2.6 2Z"
+        : "M-2.94 -.6C-2.55 2.2 -2.52 5 -4.72 6.32Q-1.84 8.2 2.38 6.57C1.14 5.63 .92 4.1 1.43 2.45Z";
     paint(throat, glaze(-3, 6, 2, 4, deep, shade, skin, shade));
     within(throat, () => {
       bloom(1, 3.2, 3, 2.4, deep + "dc");
@@ -307,9 +314,13 @@ function miniature(
           );
         }
     }
-    const brow = 4.14 + cos(style * 2) * 0.31,
-      bridge = study?.bridge ?? (heavy ? 4.11 : 3.9);
-    const face = `M-4 0C-5 -7 1 -8 3.7 -4.3Q${brow + 0.06} -3.7 ${brow} -2.1Q${brow + 0.2} -1.69 ${bridge} -1.22Q${bridge + 0.26} -.54 ${nose - 0.28} .24Q${nose + 0.04} .64 ${nose - 0.28} .75L${lip - 0.19} 1.04Q${lip - 0.36} 1.27 ${lip} 1.52Q${lip + 0.25} 1.75 ${lip - 0.18} 1.89Q${lip + 0.24} 2.26 ${lip - 0.23} 2.53Q${lip - 0.5} 2.74 ${lip - 0.4} 3.04Q${lip + 0.13} ${jaw - 0.35} 3.01 ${jaw - 0.5}Q${heavy ? -0.34 : 1.1} ${jaw - 0.74} -.7 ${heavy ? 3.89 : 3.02}L-3.7 2Z`;
+    // Use the same sitter's proportions on the front and the profile.
+    const brow = 3.89 + (width - 4.4) * 0.29,
+      bridge = study?.bridge ?? brow - (heavy ? 0.08 : 0.14),
+      tip = nose - (heavy ? 0.26 : 0.57),
+      chin = 2.66 + (chinDepth - 2.5) * 0.43;
+    const ridge = `C${bridge + 0.05} -.69 ${tip - 0.14} -.01 ${tip} .34`;
+    const face = `M-4 0C-5 -7 1 -8 3.61 -4.43C${brow} -3.68 ${brow + 0.03} -2.55 ${brow} -2.03Q${bridge - 0.05} -1.62 ${bridge} -1.29${ridge}Q${tip + 0.21} .8 ${lip + 0.19} .83Q${lip - 0.25} 1.02 ${lip - 0.03} 1.47Q${lip + 0.23} 1.68 ${lip - 0.09} 1.86Q${lip + 0.19} 2.28 ${lip - 0.26} 2.42Q${lip - 0.48} 2.58 ${lip - 0.34} 2.93Q${lip - 0.05} ${jaw - 0.26} ${chin} ${jaw - 0.24}C1.78 ${jaw - 0.26} -.28 2.99 -1.14 2.32L-3.7 1.77Z`;
     if (turn > 0) {
       const [edge, chin, length, eye, lid, slant, gaze, corner, age] = features;
       const oval = `M-3.1 -1.6C-3 -7.3 3.4 -7.3 ${edge} -3.66Q${edge + 0.47} -2.5 ${edge} -.89Q${edge + 0.3} .66 ${edge - 0.34} 1.6Q${edge - 0.55} 2.66 ${chin} ${length - 0.25}Q1.82 ${length + 0.41} .78 ${length - 0.24}Q${2.1 - chin} ${length - 1.18} -2.33 .55Z`;
@@ -449,28 +460,35 @@ function miniature(
         bloom(0.42, 2.68, 2.8, 1.05, shade + "bd");
         bloom(2.12, 3.32, 1.44, 0.86, skin);
         bloom(3.6, 2.82, 1.18, 0.4, deep + "a4");
-        line(`M${bridge} -1.22Q${bridge + 0.26} -.54 ${nose - 0.28} .24`, pale + "bd", 0.14);
+        line(`M${bridge} -1.29${ridge}`, pale + "73", 0.09);
         bloom(4.08, 0.59, 1.04, 0.47, shade);
-        dot(4.12, 0.72, 0.24, 0.088, deep, -0.14);
-        const smile = sin(style * 1.8) * 0.3;
+        dot(tip - 0.62, 0.69, 0.165, 0.064, deep + "c0", -0.17);
+        const smile = (corner - 1.82) * 0.63;
         bloom(3.87, 1.94, 0.95, 0.65, "#ab4640ba");
         paint(`M3 ${1.82 + smile}Q3.75 1.41 ${lip} 1.51L${lip} 1.88Z`, "#80342e99");
         line(`M${lip} 1.86Q3.75 1.85 3 ${1.82 + smile}`, deep + "d2", 0.095);
         dot(lip - 0.36, 2.19, 0.24, 0.074, pale + "ca");
         bloom(3.6, 3.5, 1.1, 0.7, warm);
         const tilt = mode === 1 ? -0.18 : mode === 5 ? 0.27 : 0.09 * sin(style * 2.4);
-        at(2.91 + sin(style) * 0.17, -0.91 + 0.11 * cos(style), tilt, () => {
-          const peak = -0.87 - 0.36 * cos(style * 3.1);
-          line(`M-1.81 -.46Q-.89 ${peak} .76 -.81`, dark + "a9", 0.19);
-          line(`M-1.6 -.55Q-.62 ${peak - 0.13} .53 -.84`, root + "97", 0.086);
-          if (study?.fold) line(`M-1.04 -.23Q-.37 ${-study.fold} .51 -.19`, shade + "a4", 0.09);
-          else line("M-.99 -.46Q-.2 -.64 .79 -.29", deep + "98", 0.13);
-          paint("M-.72 .03Q.12 -.36 .77 .04Q.06 .36 -.72 .03", pale + "a6");
-          dot(0.32, 0.016, 0.21, 0.25, study?.fold ? "#372523" : style % 2 ? "#414739" : "#38444b");
-          dot(0.37, 0, 0.12, 0.18, "#211d24");
-          line("M-1.02 -.08Q-.65 .05 -.38 -.08Q.24 -.36 .74 .01", root, 0.13);
-          dot(0.44, -0.06, 0.057, 0.057, "#fff8db");
-          line("M-.38 .32L.4 .27", warm, 0.084);
+        at(bridge - 1.32, -0.81 + slant * 0.31, tilt * 0.63, () => {
+          const iris = 0.25 + gaze * 0.31;
+          const crest = -1.16 - slant * 0.68;
+          const arch = `M-1.54 -.67Q-.86 ${crest} .77 -.82`;
+          line(arch, root + "70", 0.16);
+          line(arch, dark + "91", 0.095);
+          brush.scale(eyeWidth * 0.95, 0.53 + lid);
+          const lidEdge = "M-.79 -.015Q-.49 -.04 -.19 -.2Q.27 -.42 .72 .04";
+          const opening = lidEdge + "Q.17 .48 -.61 .04Z";
+          paint(opening, pale + "9d");
+          within(opening, () => {
+            dot(iris, 0, 0.255, 0.33, study?.fold ? "#45342c" : style % 2 ? "#536154" : "#46586a");
+            dot(iris + 0.055, -0.02, 0.144, 0.23, "#251e22");
+            dot(iris + 0.11, -0.088, 0.063, 0.06, "#fff8db");
+          });
+          line("M-.87 -.39Q-.09 -.76 .59 -.35", shade + "af", 0.085);
+          line(lidEdge, root + "e2", 0.119);
+          line("M-.43 -.105Q-.7 -.06 -.91 -.15", root + "98", 0.06);
+          line("M-.47 .18Q.16 .46 .58 .16", shade + "b7", 0.074);
         });
         bloom(2.08, 0.49, 1.42, 0.48, pale + "87");
         for (let spot = 0; spot < 245; spot++)
@@ -488,7 +506,7 @@ function miniature(
       ? "M-5 3Q-8 -5 -2 -6.6Q5 -8 5.5 -1C5 1 4.8 3.6 2.8 4.47Q-.5 7 -5 3Z"
       : turn > 0
         ? "M-4.3 4C-7 -1 -5 -6.9 -.39 -6.8Q4.03 -6.82 4.67 -3.57Q2.73 -4.13 1.71 -4.87C.8 -3.44 -1.61 -3.28 -1.52 .23L-2.16 3.3Z"
-        : "M-4.2 4C-8 -1 -4.9 -7 -.3 -6.7Q3.1 -6.6 4.4 -4.31Q1.8 -4.56 .25 -1.9L-.42 .32 -1.7 .5 -2.12 3.44Z";
+        : "M-4.55 4.72C-7.64 -.36 -5.48 -7.25 -.3 -6.7Q2.93 -6.6 3.85 -4.16Q1.52 -4.44 .12 -1.9L-.42 .32 -1.64 .55Q-1.66 2.48 -2.81 3.51L-2.72 2.61Q-3.37 4.11 -4.55 4.72Z";
     paint(crown, glaze(-5, 2, 1, -6, root, dark, lock, curl));
     within(crown, () => {
       for (let index = 0; index < 38; index++) {
@@ -517,7 +535,7 @@ function miniature(
         bloom(-2, 3.5, 4, 2, root + "ae");
       });
     } else {
-      at(turn > 0 ? -1.21 : 0, 0, 0, () => {
+      at(turn > 0 ? -1.21 : 0.27, turn > 0 ? 0 : -0.18, 0, () => {
         dot(-0.86, 0.45, 0.74, 1.08, skin, -0.3);
         bloom(-0.84, 0.24, 0.68, 0.77, deep);
         line("M-1.1 1.1Q-1.86 -.89 -.4 -.2L-.58 .46", warm + "86", 0.14);
@@ -679,6 +697,14 @@ function miniature(
       paint(ribbon, glaze(knot - 3, -5, knot, -1, trim, tie, shadow, tie));
       line(`M${knot - 2} -5q1 2 4 1`, trim, 0.33);
     }
+    if (!turn && braid && !hood && !braided) {
+      const wave =
+        "M-4.48 -1.67C-4.93 .28 -2.44 2.08 -3.55 3.89Q-4.37 5.44 -3.6 6.37C-4.09 4.32 -1.47 3.79 -2.53 1.74Q-3.61 .1 -3.07 -1.99Z";
+      paint(wave, glaze(-4.71, 1.2, -2.39, 0.42, root, lock, dark, root));
+      line("M-4.16 -1.18C-4.36 .33 -2.02 2.22 -3.44 4.19Q-4.1 5.2 -3.82 5.86", curl + "99", 0.103);
+      line("M-3.61 -.36Q-3.45 .87 -2.81 1.81Q-2.31 3.21 -3.42 4.43", lock, 0.18);
+      line("M-3.97 1.16Q-3.59 1.8 -3.45 2.5M-3.31 4.41Q-3.7 4.86 -3.7 5.32", ray + "87", 0.079);
+    }
     if (braid && !hood && !away) {
       const tendril =
         locks === 3
@@ -749,6 +775,21 @@ function miniature(
     carrying ? -6 : -7.4 + 1.65 * trail,
     armed ? -0.78 + 0.105 * trail : 0,
   ];
+  if (stair) {
+    // Lean into the climb before straightening the loaded knee. Downhill
+    // the hips sit back as the forward foot takes the weight.
+    const load = away
+      ? [3.4, 4, 4.2, 4, 3.5, 2.6, 1.7, 1.2, 1.1, 1.4, 2, 2.8]
+      : [2.8, 3.7, 4.1, 3.6, 2.6, 1.8, 1.5, 1.7, 2, 2.2, 2.4, 2.6];
+    walkPose[0] += away ? 1.2 : -1.4;
+    walkPose[1] = 39 - load[step];
+    walkPose[2] += away ? 0.058 + load[step] * 0.013 : -0.094;
+  }
+  if (pathFeet) {
+    walkPose[0] += sign * (0.7 - 0.11 * step);
+    walkPose[1] -= 2.4;
+    walkPose[2] += 0.044;
+  }
   const sewing = mode === 12,
     receiving = mode === 13;
   if (technique && walking) {
@@ -899,22 +940,45 @@ function miniature(
     const forward = walking
       ? stride * (free ? ankle / 16 : 1 - step / 6)
       : side * (attack ? 16 : armed ? 11 : 6) - shift - collapse * (side < 0 ? 6 : 12);
-    const roll = !walking
+    let roll = !walking
       ? collapse * (side < 0 ? 1.02 : 0.76)
       : free
         ? tip
         : [-0.23, -0.11, -0.03, 0, 0, 0, 0, 0, 0.02, 0.06, 0.14, 0.27][step];
+    if (stair) roll = free ? (away ? 0.65 : 0.43) * tip : 0;
     const pivot = soleDepth(direction, roll);
     const lift = (free ? clearance * (carrying ? 0.7 : 1) : 0) + pivot - 2.62;
-    const foot = forward * reach - (walking ? shift : 0) + (quarter ? -side * 4 : 0),
+    let foot = forward * reach - (walking ? shift : 0) + (quarter ? -side * 4 : 0),
       level = height - 2.9 - lift + (quarter ? direction * forward * 0.36 + side * 1.36 : 0);
-    const hip = side * (quarter ? -3.7 : 2.2);
+    if (stair) {
+      // Each stance spans two treads. The free boot must clear the lip
+      // early uphill and stay above the drop until late downhill.
+      const advance = free ? -1 + 4 * footSwing[step] : 1;
+      const along = advance - step / 6;
+      const lift = free
+        ? (away
+            ? [0, 2.7, 5.8, 8.6, 10.8, 11.5, 11, 9.3, 7.2, 4.5, 2.1, 0.55]
+            : [0, 1.6, 3.4, 5, 6.4, 7.2, 7.8, 8.2, 7.7, 6, 3.5, 1.3])[step]
+        : 0;
+      const lateral = side * 3.4;
+      foot = along * stair.run - direction * lateral - shift;
+      level = height + direction * along * stair.rise + lateral * stair.edge - pivot - 0.28 - lift;
+    }
+    if (pathFeet) {
+      const [along, base] = pathFeet[Number(free)];
+      foot = along - side * 3.6 - shift;
+      level = height + base - pivot - 0.28 - (free ? clearance * 1.2 : 0);
+    }
+    const hip = side * (stair ? -direction * 3.4 : quarter ? -3.7 : 2.2);
     const span = Math.hypot(foot - hip, level);
-    const fold = mode === 14 ? Math.sqrt(Math.max(0, 19.1 ** 2 - span ** 2 / 4)) / span : 0;
+    const fold =
+      mode === 14 || stair ? Math.sqrt(Math.max(0, 19.1 ** 2 - span ** 2 / 4)) / span : 0;
     const knee =
-      mode === 14
+      mode === 14 || stair
         ? (hip + foot) / 2 + level * fold
-        : foot * 0.51 + 4 + (free ? lead * reach : 0) + (40 - height) * 0.53;
+        : pathFeet
+          ? (hip + foot) * 0.5 + (free ? lead * 0.34 : 1.2)
+          : foot * 0.51 + 4 + (free ? lead * reach : 0) + (40 - height) * 0.53;
     feet.push(foot);
     knees.push(knee);
     const bend = Math.min(height - 4, level * 0.5 - (foot - hip) * fold);
@@ -935,13 +999,18 @@ function miniature(
         line(`M${hip - 2} 0Q${hip - 1} ${bend * 0.6} ${knee - 2} ${bend - 1}`, "#bd966c52", 0.43);
       });
     }
-    at(foot, level, Math.atan2(knee - foot, mode === 14 ? level - bend : level * 0.5), () => {
-      const leatherBoot = "M-2 0Q-4 -7 -3.6 -12L-4.2 -17Q-.3 -16 3.7 -18L3.4 -9 2.3 -3 2 0Z";
-      paint(leatherBoot, glaze(-4, -14, 3, -8, "#312328", "#654638", "#443032", "#32242a"));
-      line("M-3.9 -15Q-.2 -14 3.5 -16M-3 -5L2 -4", "#ab78567d", 0.64);
-      scumble(brush, leatherBoot, -5, -18, 10, 19);
-      line("M-2 -3L2 -5M-3 -7L2 -6", ink, 0.6);
-    });
+    at(
+      foot,
+      level,
+      Math.atan2(knee - foot, mode === 14 || stair ? level - bend : level * 0.5),
+      () => {
+        const leatherBoot = "M-2 0Q-4 -7 -3.6 -12L-4.2 -17Q-.3 -16 3.7 -18L3.4 -9 2.3 -3 2 0Z";
+        paint(leatherBoot, glaze(-4, -14, 3, -8, "#312328", "#654638", "#443032", "#32242a"));
+        line("M-3.9 -15Q-.2 -14 3.5 -16M-3 -5L2 -4", "#ab78567d", 0.64);
+        scumble(brush, leatherBoot, -5, -18, 10, 19);
+        line("M-2 -3L2 -5M-3 -7L2 -6", ink, 0.6);
+      },
+    );
     at(foot, level, roll, () => {
       mounts.push(shift + foot, level - height, roll);
       if (quarter) {
@@ -966,7 +1035,7 @@ function miniature(
     });
   }
   const hem = Math.min(
-    mode === 14 ? height - 1 : Infinity,
+    mode === 14 ? height - 1 : stair ? height - (away ? 10 : 8) : Infinity,
     [
       13,
       26,

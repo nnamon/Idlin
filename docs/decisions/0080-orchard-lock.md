@@ -32,8 +32,8 @@ The optional voyage uses a separate save. It calls at Alder Basin after
 the first boarding and every six crossings thereafter. This keeps normal
 landings readable while giving the wide view a purpose. The siege can
 destroy cargo before it reaches the workshops. A citizen who misses
-departure loses the carried bundle and worn jewel. Other equipment
-survives in this trial. The owner's clock keeps advancing while the
+departure loses the carried bundle and equipped rewards. Stored items
+stay aboard. The owner's clock keeps advancing while the
 ordinary crossing waits at the quay. See the [voyage](../../orchard/voyage.js)
 and [local input adapter](../../orchard/README.md#local-owner).
 
@@ -110,6 +110,6 @@ Keep the citizen attached to the chatter after death. Each guarded trip
 starts with retreat enabled. The citizen may risk another hit to bring
 home a four-wound load for one skill point. Award it at delivery so
 recalling empty-handed gives nothing. A death or missed departure costs
-the carried load and worn jewel. This prototype tracks ownership for
-jewels. Other fittings have no replacement economy yet. A death also
+the carried load and all equipped rewards. Banked stock and stored
+items stay with the citizen. Combat style and appearance remain available. A death also
 costs up to 80 ticks ashore and remains in the citizen's record.

@@ -73,13 +73,54 @@ function embark() {
     scout = field.crew[0],
     flax = field.sites[3];
   for (const member of field.crew) basinOrder(member, null);
+  const owner = town.crew[0];
+  const stored = { worn: false, at: town.tick, maker: owner.name };
+  const kit = {
+    sash: stored,
+    laurel: { ...stored, worn: true },
+    inlay: 1,
+    harness: true,
+    grip: true,
+    mantle: 2,
+    plume: 1,
+    tusk: true,
+    otterFang: true,
+    rosin: "smith",
+    seal: { at: 1 },
+  };
+  Object.assign(owner, kit);
+  Object.assign(scout, kit);
   const length =
     Math.ceil(scout.deckPath.length / deckPace) + Math.ceil(flax.road.length / basinPace);
   while (field.tick < basinDeadline - length - 48) stepVoyage(town);
   basinOrder(scout, flax);
   while (field.tick < basinDeadline) stepVoyage(town);
+  assert.ok(!scout.laurel && !scout.harness && !scout.mantle && !scout.grip);
+  assert.equal(scout.sash, stored);
+  const receipt = {
+    "Sun brooch": 1,
+    "Glass inlay": 1,
+    "Ice cleats": 1,
+    "Pack harness": 1,
+    "Silver mantle": 1,
+    "Silver heron feather": 1,
+    "Otter fang": 1,
+    "Boot resin": 1,
+    "Abbey seal": 1,
+    "Laurel cloak": 1,
+  };
+  assert.deepEqual(scout.lostKit, receipt);
+  scout.grip = true;
+  assert.throws(() => unpackWorld(packWorld(town), names), /Incompatible expedition/);
+  scout.grip = false;
   town = unpackWorld(packWorld(town), names);
   stepVoyage(town);
+  assert.deepEqual(town.crew[0].lastKitLoss, receipt);
+  assert.deepEqual(town.crew[0].sash, stored);
+  assert.equal(town.crew[0].laurel, undefined);
+  assert.equal(town.crew[0].stash, owner.stash);
+  assert.equal(town.crew[0].skill, owner.skill);
+  assert.equal(town.crew[0].identity, owner.identity);
   assert.deepEqual(town.lastBasin.missing, [scout.name]);
   assert.equal(town.lastBasin.lost, 3);
   assert.equal(town.crew[0].jewel, null);
@@ -197,6 +238,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
   assert.equal(scout.state, "fallen");
   assert.equal(scout.jewel, null);
   assert.equal(scout.lostJewel, "keeper");
+  assert.deepEqual(scout.lostKit, { "Sun brooch": 1 });
   town = unpackWorld(packWorld(town), names);
   const field = town.expedition,
     recovered = field.crew[0];

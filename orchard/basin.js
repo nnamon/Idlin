@@ -414,6 +414,7 @@ function resetBasin(world) {
     member.push = false;
     member.casualties = member.earnedSkill = 0;
     member.fell = member.lostJewel = null;
+    delete member.lostKit;
     member.millOrder = false;
     member.milled = false;
     member.recall = false;
@@ -482,6 +483,42 @@ function inPursuit(site, member) {
     site.road.length - member.run <= 72
   );
 }
+// The expedition carries equipped rewards. Stored pieces stay aboard.
+function loseFieldKit(member) {
+  const lost = {};
+  if (member.jewel) {
+    const { kind, rank } = member.jewel;
+    lost[bankGuards[kind].loot[rank - 1]] = 1;
+    if (member.jewels) delete member.jewels[kind];
+  }
+  member.jewel = null;
+  for (const [key, label, empty] of [
+    ["inlay", "Glass inlay", 0],
+    ["grip", "Ice cleats", false],
+    ["harness", "Pack harness", false],
+    ["mantle", member.mantle === 2 ? "Silver mantle" : "Tawny mantle", 0],
+    ["plume", member.plume === 2 ? "Red heron feather" : "Silver heron feather", 0],
+    ["seal", "Abbey seal", null],
+    ["rosin", "Boot resin", false],
+    ["tusk", member.otterFang ? "Otter fang" : "Winter tusk", false],
+  ]) {
+    if (!member[key]) continue;
+    lost[label] = key === "inlay" ? member.inlay : 1;
+    member[key] = empty;
+  }
+  if (member.collarOnly) member.collarOnly = false;
+  if (member.otterFang) member.otterFang = false;
+  for (const [key, label] of [
+    ["laurel", "Laurel cloak"],
+    ["sash", "Silver sash"],
+  ]) {
+    if (!member[key]?.worn) continue;
+    lost[label] = 1;
+    delete member[key];
+  }
+  return lost;
+}
+
 function stepBasin(world) {
   if (world.tick >= basinDeadline) return;
   world.tick++;
@@ -529,7 +566,7 @@ function stepBasin(world) {
         target.state = "fallen";
         target.casualties++;
         target.lostJewel = target.jewel?.kind ?? null;
-        target.jewel = null;
+        target.lostKit = loseFieldKit(target);
         target.push = false;
         target.nextSite = null;
         target.recall = true;
@@ -558,6 +595,7 @@ function stepBasin(world) {
       world.lost += member.bundle;
       member.bundle = 0;
       member.state = member.run ? "stranded" : "home";
+      if (member.run) member.lostKit = loseFieldKit(member);
       continue;
     }
     if (member.delay > 0) {
@@ -968,6 +1006,7 @@ function fieldDelivery(member) {
     details.push("4 wounds");
   else if (member.state === "fight") details.push(member.site.name);
   details.push(member.saved + " banked");
+  if (member.lostKit && Object.keys(member.lostKit).length) details.push("Gear lost");
   if (member.earnedSkill) details.push("+" + member.earnedSkill + " skill");
   return details.join(" · ");
 }
@@ -1326,16 +1365,13 @@ function drawBasin(world, fraction, preparing = false) {
     )
       pen.scale(-1, 1);
     const size = basinScale;
-    contactShade(pen, pose, size);
-    pen.scale(size, size);
-    dressedPose(
-      member,
-      pose,
-      mode,
-      cycle,
-      state === "mill" ? "" : basinCargo(member),
-      fallen || member.style === "Sword" ? "" : member.style,
-    );
+    const cargo = state === "mill" ? "" : basinCargo(member);
+    const style = fallen || member.style === "Sword" ? "" : member.style;
+    if (cargo || !paintedWalk(pen, member, mode, direction, style, beat, size)) {
+      contactShade(pen, pose, size);
+      pen.scale(size, size);
+      dressedPose(member, pose, mode, cycle, cargo, style);
+    }
     pen.restore();
   }
   pen.save();
@@ -1443,7 +1479,7 @@ function drawBasin(world, fraction, preparing = false) {
     if (selected.state === "fallen") {
       show(
         "haul",
-        `Return in ${Math.ceil((80 - world.tick + selected.fell) / 10)} s${selected.lostJewel ? " · Jewel lost" : ""}`,
+        `Return in ${Math.ceil((80 - world.tick + selected.fell) / 10)} s${selected.lostKit && Object.keys(selected.lostKit).length ? " · Gear lost" : ""}`,
       );
     } else if (
       selected.state === "back" &&

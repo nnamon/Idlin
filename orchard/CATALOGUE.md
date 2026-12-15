@@ -361,6 +361,21 @@ the final five ticks of its charge. A killing blow can interrupt the dive.
 The save carries the existing target reference, charge and road position.
 The renderer uses the same aim for a runner and a standing fighter.
 
+The upper deck has twenty rises and the gangway approach has eight.
+`deckFlights` in `world.js` sets the run and rise for both the painted
+oak steps in `paintCitadel` and the poses in `deckPosition`. Bake with
+`build.cjs` after a change. The first endpoint is the top. The feet
+move down to the right here and down to the left on the Sun Steps.
+Boarders and postal workers take opposite sides according to their
+direction, easing into a six-unit offset over the last 22 units on
+the landing. Workshop paths that lack a transfer or post route stay
+in the centre. Use `deck-foot.cjs` for the court crossing at tick 102
+(396×202, 80 frames at 20 fps) and checks of the loaded, boarding
+and unloading poses. It measures the anchors actually used by the
+outfit. Across 657 samples the largest distance from a tread was
+0.47 vertical pixels and the largest movement in stance was 1.18
+pixels at 1920×1080.
+
 The ordinary boarding stair uses each traveller’s distance from the
 bottom step. The last three stops of an upper route are the foot, the
 top and the berth. Keep that order when adding routes. On approach,
@@ -736,6 +751,19 @@ at (1749, 676). Its glass raises seven timber and iron spans over the brick
 piers. `paintAbbey` caches them separately. `showAbbey` lifts them from
 east to west over 42 ticks. Each span follows a segment of `abbeyWay`
 starting at point 1. Check the hunter's feet against the narrower deck.
+The rail bed has uneven sleepers. Its `stairStart` and `stairEnd`
+bound the narrow part of the trail. On that section `railFooting`
+samples `shorePoint` for each boot over a 26-unit cycle. The supporting
+foot stays on one point while the other steps into the bend. Cache
+the relative positions to a quarter of a drawing unit. The shoulders,
+cloth and boots use the same phase as the rest of the walk.
+`rail-walk.cjs` compares the two directions in `rail-walk.webp`
+(408×244, 66 frames at 30 fps) and measures the sole at game scale.
+The test allows 0.3 pixels of movement during a stance. It samples
+the approach and return, starting at ticks 4677 and 4826. The 120
+playback frames starting at tick 4675 had a 16.7 ms interval at the
+95th percentile with one interval over 33 ms.
+
 The signal on the smaller iron frame uses the same (1410, 274) lamp as
 the abbey. Bake both frames after the far shrubs or the lamp floats.
 
@@ -798,6 +826,15 @@ bridge span and sluice endpoint fixed until their moving layers change.
 The seed drill takes the upper path. The keeper guards the middle flight,
 and the lower path ends at the sluice.
 
+The loose stone in `art/trades.js` sits at (1614,536). The first outbound
+hunter in cleats to cross the foot of the middle stair dislodges it. The
+far pack stores `clearedAt` and `clearedBy` for this visit. After six ticks
+both directions run at full pace. With no cleats the hazard costs 29% of
+normal speed on both trips. The Following card reports the same hazard
+as `trailPace`, including the Works runoff and Mere fog. Check the return
+at tick 8027 in `dist/stair-return.jpg`. Run `footing.cjs` for the approach
+and clearance (348×168, 90 frames at 15 fps in `stair-crossing.webp`).
+
 The two paved landings centre on the upper and middle trail endpoints.
 The spring in `sunGardens` and `terraceSpring` in `road.js` share the
 origin (1842,441). The bill ends at (−26,−36) and the stream hits the pool
@@ -815,9 +852,29 @@ spring at a trickle even if the crew opens the sluice for extra time.
 `stairStart` and `stairEnd` measure distance along a trail. `shorePoint`
 narrows the party on the climb and descent. `deckApproach` offsets both
 distances by the extra walk from a small crew's starting berth. When changing
-the path, check the stair segments in `sunGardens` and the waypoint tests in
-`dispatch.cjs`. The walk still uses the directional ground stride; individual
-footfalls do not snap to the treads.
+the path, check the waypoint tests in `dispatch.cjs`. Each entry in
+`sunFlights` couples one trail segment to the number and width of its
+treads. The terrain bake and the live walk both use the projected rise,
+run and edge slope from that entry. An approach from a berth changes
+the distance to the first flight. Measure subsequent flights relative
+to the first one to keep the artwork aligned.
+
+`stairPosition` eases the lane onto the stair over 18 world units.
+`gait` picks the nearer leading foot on entry and advances a full cycle
+every four treads. In `miniature`, the support foot holds the same tread
+for twelve poses. The trailing boot lifts early climbing and clears the
+drop late descending. Each knee folds between the hip and its boot.
+Cleats and the contact shadow use the new anchors. Keep a distinct
+cache key for each flight. A flat walk painted for an outfit cannot
+supply the stair contacts.
+
+`treads.cjs` checks projected soles against all three flights, in both
+directions, and checks the approach from three berths. In the standard
+15-person replay, 326 samples were within 0.56 vertical pixels of the
+nearest tread at 1920×1080. The support boot stayed on the same tread
+throughout each stance. The largest displacement from initial contact
+was 1.21 pixels as the continuous root crossed discrete poses. Inspect `tread-pair.webp` at normal speed and
+in slow motion (480×152, 90 frames at 30 fps). Use the separate deck and haul line checks for the city and Calder Works.
 
 Loose `find` and `scrap` travel with the carrier. Banking reserves the first
 Reaper governor, seed wheel and winch drum. The reel bearing supplies an
@@ -1268,7 +1325,7 @@ Run the [commands](README.md#build-and-verify) from the repo root.
   it draws over the back and under the pack. Both passes take wind at two
   and four frames of delay from the same walk. The portrait flips the
   shoulder axis, so positive local x carries the embroidery across the chest.
-  `mantle-landing.jpg` shows the silver fitting in Calder Works at 14100.
+  `mantle-landing.jpg` shows the silver fitting on her next qualifying far crossing at Calder Works.
   The cloak replaces the back cloth under the pack. The yoke and fur use
   the shoulder mount. Both options keep the same protection.
 - `wardrobe.cjs` uses the same fixture citizen in two fresh worlds. It changes
@@ -1322,9 +1379,9 @@ Run the [commands](README.md#build-and-verify) from the repo root.
   end of each sample, which can be after the fight. These short headless
   samples don't measure GPU time or predict sustained stream performance.
 - `dispatch.cjs` exercises decisions and consequences without rendering.
-  `resume.cjs` checks 165 save boundaries, including the shelf break, the four workshop upgrades,
+  `resume.cjs` checks 169 save boundaries, including the shelf break, the four workshop upgrades,
   the double oil draw, the chill at tick 6492,
-  the fall at 6493 and the interrupted otter dive at 15616. `save.js` indexes shared references
+  the fall at 6493 and the interrupted otter dive at 15587. `save.js` indexes shared references
   and fixed routes. Never reorder that table without a migration or key change.
 
 Generated comparisons belong in `dist/`. Record the input, scene, failure
@@ -1346,3 +1403,48 @@ uses the road end as origin so releasing a pickup spur keeps continuity.
 Run crossing.cjs for distance checks and wardrobe.cjs for all 3,240
 stance anchors. These checks cannot judge natural motion. Compare the
 three bearings at normal speed and step through toe-off at quarter speed.
+
+## Painted walk strips
+
+Both landings accept complete outfits through registerWalk in attire.js.
+Pass a decoded vertical image strip, the outfit as worn, direction
+(-1 away, 0 profile, 1 towards), mode (0 armed or 3 free hands),
+style (empty for the default), density in pixels per drawing unit and
+frames. Each frame is [originX, groundY, stanceX] in cell pixels.
+Measure the first two from the top left of each cell to the root on
+the ground. The third places the contact shadow under the loaded boot.
+All cells have the same dimensions. Use transparent margins for loose
+hair and equipment. The viewer mirrors the entire figure for travel left.
+
+Register the complete strip after decoding. A second registration for
+the same outfit and bearing replaces the first. The caller owns the image.
+For a base outfit pass {look: {face: slot}}. Include each visible reward
+in the outfit when painting a fitted citizen. Both the strip and the
+modular drawing use outfitKey. The viewer samples by stride phase before
+rounding to any atlas frame. It falls back to the modular drawing on a
+missing match, cargo, work, rescue or transfer. The normal build registers
+no external art. wardrobe.cjs tests phase, anchor placement, wrapping,
+bad dimensions and changes of kit on a small in-memory strip.
+
+The side view in portrait.js takes the sitter's jaw length, chin depth,
+lid opening, eye width, gaze and mouth corner from the portrait table.
+Place the eye relative to the bridge. The ear sits above the throat,
+behind the jaw. Compare the moving head against the front study before
+changing proportions. Check long hair at the ear and collar in profile.
+
+## Missed departures and casualties
+
+loseFieldKit in basin.js records lost rewards by item name and quantity.
+The field copy loses them on the fifth wound or at the departure tick
+if the citizen is still out. A banked delivery, stored item or unfinished
+loom order stays aboard. The underlying identity, colours and combat
+choice survive. Cleats, harness, inlays, seals, feathers, mantle, resin,
+fang or tusk, equipped jewel and worn court garments can all be lost.
+
+The city roster is frozen while the party is away. fieldKitMatches checks
+the loss against that roster during reload. departBasin applies it once
+to the returning citizen and keeps a receipt in Lost gear. A save
+from before receipts existed still settles at departure. crossing.cjs
+checks a missed departure with a stored sash and equipped cloak, a
+tampered save, a fifth wound and a return after the recovery interval.
+The ferry at the ordinary flood returns before the city leaves.

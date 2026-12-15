@@ -148,7 +148,7 @@ function passCountry(miles, west, east) {
         const packs = start ? town.ahead : town.packs;
         const paths = regionTrails(terrain);
         const clock = town.tick + elapsed / 100;
-        bankWeather(terrain, clock);
+        bankWeather(terrain, clock, packs);
         if (winter) snowMill(packs[1], clock, true, terrain);
         else gateWater(packs[1], clock);
         for (const index of [0, 2])

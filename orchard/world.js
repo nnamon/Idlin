@@ -142,6 +142,31 @@ sunTrails[0].stairStart = sunTrails[0].stops[3];
 sunTrails[0].stairEnd = sunTrails[0].stops[6];
 sunTrails[2].stairStart = sunTrails[2].stops[5];
 sunTrails[2].stairEnd = sunTrails[2].stops[6];
+// Projected tread centres and edge slope, shared by the scenery and walk.
+const sunFlights = [
+  [0, 3, 9, 26],
+  [0, 5, 10, 27],
+  [2, 5, 7, 21],
+].map(([routeIndex, index, count, width]) => {
+  const trail = sunTrails[routeIndex];
+  const [x, y] = trail.points[index];
+  const [end, top] = trail.points[index + 1];
+  const run = (end - x) / count,
+    rise = (y - top) / count;
+  return {
+    role: routeIndex + 5,
+    x,
+    y,
+    run,
+    rise,
+    count,
+    width,
+    edge: (0.21 * run) / rise,
+    pitch: Math.hypot(run, rise),
+    depth: 0.7 + (y + top) * 0.00017,
+    offset: trail.stops[index] - trail.stairStart,
+  };
+});
 const farTrails = {
   2: route([...roads[7].points.slice(0, 3), [1510, 554], [1548, 468], [1676, 462], [1696, 534]]),
   3: route([...winterTrails[2].points.slice(0, 3), [1520, 467], [1590, 439], [1734, 465]]),
@@ -190,16 +215,39 @@ const mereTrails = [
   farTrails[3],
 ];
 for (const trail of mereTrails) trail.ice = true;
+const treadTicks = 6;
+const treadRemaining = Math.round(sunTrails[2].length - sunTrails[2].stairStart);
 const trailHazards = {
   2: { at: 224, radius: 36, pace: 0.68, name: "Hot runoff" },
   3: { at: 156, radius: 45, pace: 0.56, name: "Freezing fog" },
   4: { at: 128, radius: 37, pace: 0.71, name: "Fallen masonry" },
 };
-function trailPace(town, member, remaining) {
-  if (member.role !== 7 || member.road.refuge || member.returnRoad) return 1;
+function trailHazard(town, member, remaining) {
+  if (member.role !== 7 || member.road.refuge || member.returnRoad) return null;
   const hazard = trailHazards[regionIndex(town)];
-  if (!hazard || Math.abs(remaining - hazard.at) > hazard.radius) return 1;
+  return hazard && Math.abs(remaining - hazard.at) <= hazard.radius ? hazard : null;
+}
+function trailPace(town, member, remaining) {
+  const hazard = trailHazard(town, member, remaining);
+  if (!hazard) return 1;
+  if (hazard === trailHazards[4] && town.tick - town.packs[2].clearedAt >= treadTicks) return 1;
   return member.grip ? (1 + hazard.pace) / 2 : hazard.pace;
+}
+function footingNote(town, member) {
+  if (
+    town.phase !== "landing" ||
+    member.transfer ||
+    member.rescue ||
+    member.work ||
+    member.progress === member.prior
+  )
+    return null;
+  const remaining = (member.road.trail ?? member.road).length - member.progress;
+  const hazard = trailHazard(town, member, remaining);
+  if (!hazard) return null;
+  if (trailPace(town, member, remaining) === 1)
+    return "Steps cleared by " + town.packs[2].clearedBy;
+  return hazard.name + (member.grip ? " · cleats fitted" : " · slowed");
 }
 function regionTrails(region) {
   if (region === 2) return worksTrails;
@@ -1044,6 +1092,26 @@ const stairs = [
   [565, 292],
   [697, 402],
 ];
+// These two flights descend to the right. Keep the existing route points
+// independent so a saved visit keeps the same shared references.
+const deckFlights = [
+  [stairs[0], stairs[1], 20],
+  [[785, 402], [827, 447], 8],
+].map(([[topX, top], [x, y], count]) => {
+  const run = (x - topX) / count,
+    rise = (y - top) / count;
+  return {
+    x,
+    y,
+    run,
+    rise,
+    count,
+    edge: 0,
+    pitch: Math.hypot(run, rise),
+    depth: 0.7 + (y + top) * 0.00017,
+    deck: true,
+  };
+});
 function berth(member) {
   return berths[member.seat ?? member.index];
 }
@@ -2760,6 +2828,18 @@ function stepTown(town) {
       }
     }
     member.progress = Math.max(0, Math.min(limit, member.progress + member.direction * speed));
+    // A climber with cleats can lever the loose edging off the bottom tread.
+    if (
+      member.grip &&
+      member.direction === 1 &&
+      remaining >= treadRemaining &&
+      remaining - (member.progress - member.prior) < treadRemaining &&
+      trailHazard(town, member, remaining) === trailHazards[4] &&
+      town.packs[2].clearedAt == null
+    ) {
+      town.packs[2].clearedAt = town.tick;
+      town.packs[2].clearedBy = member.name;
+    }
     if (road.refuge && member.prior > road.refuge && member.progress <= road.refuge) {
       member.action = `Crossing the ${shortcutName(town)}`;
       town.notice = [name, `Reached the arch with ${member.load} glass`];

@@ -11,7 +11,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       return route.fulfill({ path: path.join(__dirname, url.pathname) });
     });
     await page.goto("http://orchard.test/baseline.html");
-    assert.equal(await page.locator(".clips img").count(), 76);
+    assert.equal(await page.locator(".clips img").count(), 80);
     assert.equal(await page.locator("[data-frame]").count(), 39);
     for (const button of await page.locator("[data-frame]").all()) {
       await button.click();

@@ -1,10 +1,15 @@
-function contactShade(brush, pose, size) {
+function contactShade(brush, pose, size, stance = 0) {
   const direction = pose[17];
   for (const side of [-1, 1]) {
+    if (stance && side !== stance) continue;
     const anchor = side < 0 ? 7 : 10,
       across = pose[anchor],
       level = pose[anchor + 1];
-    const floor = direction ? (direction * (across + side * 4) * 0.36) / 0.58 + side * 1.36 : 0;
+    const floor = stance
+      ? level + soleDepth(direction, pose[anchor + 2]) + 0.28
+      : direction
+        ? (direction * (across + side * 4) * 0.36) / 0.58 + side * 1.36
+        : 0;
     const turn = pose[anchor + 2],
       along = Math.sin(turn),
       sole = soleDepth(direction, turn);
@@ -845,4 +850,85 @@ function attire(
       mark("M-10 3L0 6", "#7a442a", 2.1);
     });
   brush.restore();
+}
+
+function outfitKey(member, mode, cargo, style) {
+  return [
+    member.look.face,
+    lookId(member.look),
+    !!member.look.floweringHem,
+    mode,
+    cargo.key ?? cargo,
+    style,
+    member.grip || 0,
+    member.inlay || 0,
+    member.rosin || 0,
+    member.seal || 0,
+    member.mantle || 0,
+    member.collarOnly || 0,
+    member.pelt || 0,
+    member.plume || 0,
+    member.quill || 0,
+    member.jewel?.kind || 0,
+    member.jewel?.rank || 0,
+    member.jewel?.amber || 0,
+    member.laurel?.worn || 0,
+    member.sash?.worn || 0,
+    tradeDress(member),
+    member.harness || 0,
+  ].join(":");
+}
+
+// A painted walk replaces a complete outfit. Only use it for the bearing
+// and equipment the artist checked. Phase comes from distance travelled.
+const paintedWalks = new Map();
+function registerWalk({ image, outfit, direction, mode, density, frames, style = "" }) {
+  const face = outfit.look.face;
+  const width = image.naturalWidth ?? image.width;
+  const height = image.naturalHeight ?? image.height;
+  const cell = height / frames.length;
+  if (
+    !Number.isInteger(face) ||
+    face < 0 ||
+    face >= atlas.frames.length ||
+    ![-1, 0, 1].includes(direction) ||
+    ![0, 3].includes(mode) ||
+    !Number.isFinite(density) ||
+    density <= 0 ||
+    typeof style !== "string" ||
+    width <= 0 ||
+    cell <= 0 ||
+    !Number.isInteger(cell) ||
+    frames.length < 2 ||
+    !frames.every(
+      ([x, y, sole]) =>
+        [x, y, sole].every(Number.isFinite) &&
+        x >= 0 &&
+        x < width &&
+        y >= 0 &&
+        y < cell &&
+        sole >= 0 &&
+        sole < width,
+    )
+  )
+    throw Error("Invalid painted walk");
+  const key = direction + ":" + outfitKey(outfit, mode, "", style);
+  paintedWalks.set(key, { image, width, cell, density, frames });
+}
+function paintedWalk(brush, member, mode, direction, style, phase, size) {
+  if (!paintedWalks.size || (mode !== 0 && mode !== 3)) return false;
+  const walk = paintedWalks.get(direction + ":" + outfitKey(member, mode, "", style));
+  if (!walk) return false;
+  const { image, width, cell, density, frames } = walk;
+  const index = Math.round(phase * frames.length) % frames.length;
+  const [x, y, sole] = frames[index];
+  brush.save();
+  brush.scale(size / density, size / density);
+  brush.fillStyle = "#171a224f";
+  brush.beginPath();
+  brush.ellipse(sole - x, 0, density * 5.4, density * 1.38, 0, 0, Math.PI * 2);
+  brush.fill();
+  brush.drawImage(image, 0, cell * index, width, cell, -x, -y, width, cell);
+  brush.restore();
+  return true;
 }

@@ -17,7 +17,7 @@ function winterFitting() {
   const world = valley(viewers, true);
   const fittings = [
     [5000, "OatmilkOtis", 1],
-    [14100, "xXxKittyKatxXx", 2],
+    [60000, "xXxKittyKatxXx", 2],
   ];
   for (const [pair, [deadline, name, rank]] of fittings.entries()) {
     const wearer = world.crew.find((member) => member.name === name);
@@ -315,6 +315,81 @@ async function capture(browser) {
   });
   await page.goto("http://orchard.test/index.html");
   await page.waitForFunction(() => window.built, null, { timeout: 5000 });
+  await page.evaluate(() => {
+    const image = new OffscreenCanvas(10, 30);
+    const art = image.getContext("2d");
+    for (const [i, colour] of ["red", "lime", "blue"].entries()) {
+      art.fillStyle = colour;
+      art.fillRect(0, i * 10, 10, 10);
+    }
+    const layer = new OffscreenCanvas(32, 32);
+    const ink = layer.getContext("2d", { willReadFrequently: true });
+    ink.translate(15, 15);
+    const outfit = { look: { face: 3 } };
+    const strip = {
+      image,
+      outfit,
+      direction: 0,
+      mode: 0,
+      density: 1,
+      frames: [
+        [5, 8, 4],
+        [5, 8, 6],
+        [5, 8, 7],
+      ],
+    };
+    for (const bad of [
+      { direction: 2 },
+      { density: 0 },
+      { mode: 6 },
+      {
+        frames: [
+          [5, 8, 4],
+          [5, 8, 11],
+        ],
+      },
+    ]) {
+      let failed = false;
+      try {
+        registerWalk({ ...strip, ...bad });
+      } catch {
+        failed = true;
+      }
+      if (!failed) throw Error("Accepted bad walk");
+    }
+    registerWalk(strip);
+    const draw = (member, phase, direction = 0, mode = 0, style = "") =>
+      paintedWalk(ink, member, mode, direction, style, phase, 1);
+    for (const [phase, channel] of [
+      [0, 0],
+      [0.34, 1],
+      [0.65, 2],
+      [0.98, 0],
+      [1.34, 1],
+    ]) {
+      if (!draw(outfit, phase) || ink.getImageData(10, 7, 1, 1).data[channel] !== 255)
+        throw Error("Walk phase or origin lost");
+    }
+    if (
+      draw(outfit, 0, 1) ||
+      draw(outfit, 0, -1) ||
+      draw(outfit, 0, 0, 3) ||
+      draw(outfit, 0, 0, 0, "Bow")
+    )
+      throw Error("Wrong walk");
+    for (const override of [
+      { look: { face: 2 } },
+      { look: { face: 3, dye: 1 } },
+      { look: { face: 3, hair: 2 } },
+      { grip: true },
+      { harness: true },
+      { jewel: { kind: "drake" } },
+      { sash: { worn: true } },
+      { laurel: { worn: true } },
+    ])
+      if (draw({ ...outfit, ...override }, 0)) throw Error("Walk concealed a change of kit");
+    paintedWalks.clear();
+  });
   const cast = await page.evaluate(() => ({
     founders: town.crew.map((member) => member.look.face),
     revised: Object.keys(principalStudies).map(Number),
@@ -381,8 +456,19 @@ async function capture(browser) {
   await page.goto("http://orchard.test/index.html?mantle");
   await page.waitForFunction(() => window.built);
   await page.evaluate(() => {
-    while (town.tick < 14100) stepTown(town);
     selected = town.crew.find((member) => member.name === "xXxKittyKatxXx");
+    while (
+      town.tick < 72000 &&
+      !(
+        selected.mantle === 2 &&
+        regionIndex(town) === 2 &&
+        town.phase === "landing" &&
+        selected.role === 7 &&
+        selected.progress > 450
+      )
+    )
+      stepTown(town);
+    if (town.tick === 72000) throw Error("No silver fitting at the Works");
     if (selected.mantle !== 2) throw Error("Missing earned silver mantle");
     draw();
   });

@@ -78,23 +78,24 @@ for (let tick = 1; tick <= 15840; tick++) {
     tick % 120 &&
     ![
       2305, 2311, 4939, 5150, 5660, 5661, 5690, 5691, 6317, 6327, 6329, 6492, 6493, 7199, 7277,
-      7278, 8092, 8873, 8874, 8926, 8927, 9520, 9521, 9574, 9643, 10233, 10234, 10263, 10264, 10833,
-      10852, 10853, 15616,
+      7278, 7917, 7918, 7923, 7924, 8092, 8873, 8874, 8926, 8927, 9520, 9521, 9574, 9643, 10233,
+      10234, 10263, 10264, 10833, 10852, 10853, 15587,
     ].includes(tick)
   )
     continue;
   checkpoints++;
-  if (tick === 15616) assert.equal(control.boar?.breakAt, tick);
+  if (tick === 15587) assert.equal(control.boar?.breakAt, tick);
   const text = packWorld(control);
   assert.ok(text === packWorld(restored), `Diverged before tick ${tick}`);
   restored = unpackWorld(text, names);
   assert.ok(packWorld(restored) === text, `Snapshot changed at tick ${tick}`);
 }
 assert.throws(() => unpackWorld(packWorld(control), names.slice(1)), /roster/);
-for (const name of ["xXxKittyKatxXx", "OatmilkOtis"]) {
+for (const rank of [1, 2]) {
   const outfit = unpackWorld(packWorld(control), names);
-  const wearer = outfit.crew.find((member) => member.name === name);
-  assert(wearer.mantle);
+  const wearer = outfit.crew.find((member) => member.mantle === rank);
+  assert(wearer);
+  const name = wearer.name;
   assert(issueOrder(outfit, name, "mantle"));
   const saved = unpackWorld(packWorld(outfit), names);
   const citizen = saved.crew.find((member) => member.name === name);
@@ -118,21 +119,24 @@ for (const raise of [false, true]) {
     [1, 1],
   );
   const saved = unpackWorld(packWorld(steps), names);
+  const corrupt = unpackWorld(packWorld(steps), names);
+  corrupt.packs[2].clearedAt = corrupt.tick + 1;
+  assert.throws(() => unpackWorld(packWorld(corrupt), names), /Invalid stair clearance/);
   while (steps.tick < 8190) {
     stepTown(steps);
     stepTown(saved);
-    if (steps.tick === 8006) {
+    if (steps.tick === 8003) {
       assert.equal(steps.packs[2].fall, steps.tick);
       assert.deepEqual(
         hunters.map((member) => member.load),
-        [2, raise ? 3 : 2],
+        [raise ? 3 : 2, 2],
       );
       assert.equal(packWorld(saved), packWorld(steps));
     }
   }
   assert.deepEqual(
     hunters.map((member) => member.stash),
-    [3, raise ? 3 : 2],
+    [raise ? 4 : 3, 2],
   );
   assert.equal(steps.packs[1].released, raise ? undefined : 8105);
   assert.equal(packWorld(saved), packWorld(steps));

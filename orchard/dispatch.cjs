@@ -23,10 +23,12 @@ const {
   issueOrder,
   smallRoute,
   bellPath,
+  trailPace,
+  footingNote,
 } = Function(
   fs.readFileSync("orchard/world.js", "utf8") +
     fs.readFileSync("orchard/orders.js", "utf8") +
-    ";return {valley,stepTown,assignments,shorePoint,shelf,bankPoint,position,distance,hunt,fitGlass,winterDrive,resolveDrive,floodRisk,launch,issueOrder,smallRoute,bellPath}",
+    ";return {valley,stepTown,assignments,shorePoint,shelf,bankPoint,position,distance,hunt,fitGlass,winterDrive,resolveDrive,floodRisk,launch,issueOrder,smallRoute,bellPath,trailPace,footingNote}",
 )();
 {
   const town = valley(viewers.slice(0, 3));
@@ -39,6 +41,27 @@ const {
     assert.ok(distance(position(path, path.stairStart), start) < 0.01);
     assert.ok(distance(position(path, path.stairEnd), end) < 0.01);
   }
+}
+for (const fitted of [true, false]) {
+  const town = valley(viewers, true);
+  while (town.tick < 7900) stepTown(town);
+  const pair = town.crew.filter((m) => m.role === 7);
+  const leader = pair.find((m) => m.grip);
+  const follower = pair.find((m) => !m.grip);
+  leader.grip = fitted;
+  const crossings = new Set();
+  while (town.tick < 8100) {
+    stepTown(town);
+    const note = footingNote(town, follower);
+    if (!note) continue;
+    const remaining = follower.road.length - follower.progress;
+    assert.equal(trailPace(town, follower, remaining), fitted ? 1 : 0.71);
+    assert.equal(note, fitted ? "Steps cleared by " + leader.name : "Fallen masonry · slowed");
+    crossings.add(follower.direction);
+  }
+  assert.deepEqual([...crossings], [1, -1]);
+  assert.equal(town.packs[2].clearedAt, fitted ? 7918 : undefined);
+  assert.equal(town.packs[2].fall, fitted ? 8003 : 8007);
 }
 for (const staffed of [true, false]) {
   const town = valley(viewers, true);
