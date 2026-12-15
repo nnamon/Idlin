@@ -146,12 +146,15 @@ function availableOrders(world, citizen) {
     if (options[choices[next]] === citizen.look.face) next = (next + 1) % choices.length;
     offer(part, labels[next], () => {
       citizen.look[part] = choices[next];
+      if (citizen.look.floweringHem && citizen.basinOriginal)
+        citizen.basinOriginal[part] = choices[next];
     });
   }
   const dyes = [null, ...Object.keys(clothDyes)];
   const dye = dyes[(dyes.indexOf(citizen.look.dye) + 1) % dyes.length];
   offer("dye", dye ? `Dye clothes ${dye}` : "Restore original colours", () => {
     citizen.look.dye = dye;
+    if (citizen.look.floweringHem && citizen.basinOriginal) citizen.basinOriginal.dye = dye;
   });
   if (citizen.mantle && !citizen.laurel?.worn)
     offer(

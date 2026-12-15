@@ -240,6 +240,63 @@ function embark() {
   console.log("Next Basin", town.tick, "stores", total);
 }
 
+{
+  const { courier, iceReturn, abbeyReturn, huntEnd, winterTrails, wearMadder } = Function(
+    source + ";return {courier,iceReturn,abbeyReturn,huntEnd,winterTrails,wearMadder}",
+  )();
+  const town = valley(names, true);
+  while (town.tick < 610) stepVoyage(town);
+  const hunter = town.crew.find((m) => m.role === 5);
+  Object.assign(hunter, { load: 1, direction: -1, drinking: town.crew[1].name, progress: 105 });
+  town.hawk = { ready: true, owner: hunter, start: town.tick - 38 };
+  courier(town);
+  assert.equal(hunter.load, 0);
+  assert.equal(hunter.drinking, null);
+  assert.ok(unpackWorld(packWorld(town), names).hawk.carrying);
+  town.open = 600;
+  town.packs[1].donor = hunter.name;
+  town.packs[1].raised = town.tick - 50;
+  for (const basinStyle of ["Bow", "Musket", "Briar"]) {
+    const scout = { ...hunter, basinStyle, load: 1, grip: true };
+    scout.progress = huntEnd(scout);
+    assert.ok(scout.progress < scout.road.length);
+    abbeyReturn(town, scout);
+    assert.ok(scout.road.refuge);
+    const winter = { ...scout, road: winterTrails[0], returnRoad: null };
+    winter.progress = huntEnd(winter);
+    const gap = winter.road.length - winter.progress;
+    iceReturn({ ...town, journeys: 1 }, winter);
+    assert.equal(winter.returnRoad, winterTrails[0]);
+    assert.ok(Math.abs(winter.road.length - winter.progress - gap) < 0.001);
+  }
+  const member = town.crew[0];
+  member.basinOriginal = member.look;
+  member.look = { ...member.look, dye: "madder", floweringHem: true };
+  for (const part of ["hair", "garment", "dye"]) assert.ok(issueOrder(town, member.name, part));
+  const changed = { ...member.look };
+  delete changed.floweringHem;
+  const scout = { originalLook: member.basinOriginal, look: member.look };
+  wearMadder(scout, false);
+  assert.deepEqual(scout.look, changed);
+}
+{
+  const town = contest("bow", true);
+  const client = town.crew[0];
+  Object.assign(client, {
+    stash: 0,
+    mantle: 1,
+    fur: 2,
+    tailoring: true,
+    settingTrip: true,
+    booking: { begin: 82 },
+  });
+  while (town.expedition) stepVoyage(town);
+  assert.equal(client.booking, null);
+  assert.ok(!client.tailoring && !client.settingTrip);
+  while (town.travel < 120) stepVoyage(town);
+  assert.equal(client.stash, 0);
+  assert.equal(client.fur, 2);
+}
 function contest(style, push, assistance = false, recallAt = 0) {
   const town = embark(),
     field = town.expedition,
@@ -325,6 +382,26 @@ function contest(style, push, assistance = false, recallAt = 0) {
   assert.equal(recovered.state, "home");
   assert.equal(recovered.run, 0);
   assert.equal(recovered.deckAt, recovered.deckPath.length);
+  for (const stranded of [false, true]) {
+    const retry = unpackWorld(packWorld(town), names);
+    const trip = retry.expedition;
+    const scout = trip.crew[0];
+    const walk = Math.ceil(scout.deckPath.length / deckPace);
+    if (stranded) while (trip.tick < basinDeadline - walk - 20) stepVoyage(retry);
+    assert.ok(fieldCommand(trip, name, "gather Opal"));
+    if (!stranded) {
+      scout.site.hp = 1000;
+      assert.ok(fieldCommand(trip, name, "push"));
+    }
+    while (trip.tick < basinDeadline && scout.casualties === 1) stepVoyage(retry);
+    assert.equal(scout.state, stranded ? "stranded" : "fallen");
+    assert.deepEqual(scout.lostKit, { "Sun brooch": 1 });
+    assert.equal(scout.lostJewel, "keeper");
+    const resumed = unpackWorld(packWorld(retry), names);
+    stepVoyage(retry);
+    stepVoyage(resumed);
+    assert.ok(packWorld(retry) === packWorld(resumed));
+  }
   while (town.expedition) stepVoyage(town);
   town = unpackWorld(packWorld(town), names);
   assert.deepEqual(town.lastBasin.fallen, [name]);

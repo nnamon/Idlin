@@ -570,8 +570,8 @@ function stepBasin(world) {
       if (target.wounds >= 5) {
         target.state = "fallen";
         target.casualties++;
-        target.lostJewel = target.jewel?.kind ?? null;
-        target.lostKit = loseFieldKit(target);
+        target.lostJewel ??= target.jewel?.kind ?? null;
+        target.lostKit ??= loseFieldKit(target);
         target.push = false;
         target.nextSite = null;
         target.recall = true;
@@ -600,7 +600,7 @@ function stepBasin(world) {
       world.lost += member.bundle;
       member.bundle = 0;
       member.state = member.run ? "stranded" : "home";
-      if (member.run) member.lostKit = loseFieldKit(member);
+      if (member.run) member.lostKit ??= loseFieldKit(member);
       continue;
     }
     if (member.delay > 0) {
@@ -1484,8 +1484,19 @@ function drawBasin(world, fraction, preparing = false) {
   get("haul").hidden = false;
   if (selected) {
     const unit = visible.find((unit) => unit.member === selected);
+    const anchor = unit.base - 39;
+    const nearCity = smoothUnit((canopy.width + 260 - Math.abs(unit.left - canopy.left)) / 175);
+    const lift =
+      nearCity *
+      Math.max(0, anchor - (canopy.base - canopy.rise - 44)) *
+      smoothUnit((canopy.base + 310 - anchor) / 190);
+    const label = Math.max(north + 52 / zoom, anchor - lift);
+    if (anchor - label > 16 / zoom) {
+      line(unit.left, label + 12 / zoom, unit.left, anchor, "#172024a8", 2.6 / zoom);
+      line(unit.left, label + 12 / zoom, unit.left, anchor, "#f1da9ece", 1 / zoom);
+    }
     get("pin").style.transform =
-      `translate(-50%,-100%) translate(${((unit.left - west) * zoom) / 19.2}cqw,${((unit.base - north - 39) * zoom) / 19.2}cqw)`;
+      `translate(-50%,-100%) translate(${((unit.left - west) * zoom) / 19.2}cqw,${((label - north) * zoom) / 19.2}cqw)`;
     get("follow").style.setProperty(
       "--route",
       `${Math.min(100, (100 * selected.run) / selected.site.road.length)}%`,

@@ -76,8 +76,28 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     await page.keyboard.press("Escape");
     await page.keyboard.press("f");
     await shot(4484);
+    assert.ok(
+      await page.evaluate(() => {
+        const camera = basinCamera(town.expedition);
+        const frame = canvas.getBoundingClientRect();
+        const crest = (canopy.base - canopy.rise - camera.north) * camera.zoom;
+        return get("pin").getBoundingClientRect().bottom < frame.top + (crest * frame.width) / 1920;
+      }),
+      "Following should clear the city and the shield",
+    );
     await shot(4934);
     await shot(4935);
+    assert.ok(
+      await page.evaluate(() => {
+        const progress = roadProgress(town, 0);
+        return (
+          progress === 0.5 &&
+          gangwayExtension(progress * journeyTicks) === 0 &&
+          roadProgress({ phase: "travel", travel: 0, tick: 1 }, 0) === 0
+        );
+      }),
+      "Return to the viaduct with the gangway stowed",
+    );
     await page.keyboard.press("i");
     assert.ok(await page.locator("#orders").isVisible());
     await page.keyboard.press("Escape");

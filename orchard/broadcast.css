@@ -241,6 +241,14 @@ main#reed {
 #reed .party {
   top: 3.6%;
   right: 2.2%;
+  text-shadow:
+    0 1px 2px #081924,
+    0 0 4px #081924,
+    0 0 9px #081924;
+}
+#reed #cost {
+  font-size: 1em;
+  color: #fffef7;
 }
 #reed .log {
   bottom: 3.6%;
@@ -366,7 +374,8 @@ main#reed {
   overflow-y: auto;
 }
 #orders.inward {
-  right: 25cqw;
+  right: auto;
+  left: calc(100% - 95.6cqw);
 }
 #orders.inventory {
   width: 248px;

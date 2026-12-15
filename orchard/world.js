@@ -386,7 +386,7 @@ function iceReturn(town, member) {
     member.direction !== -1 ||
     (!member.grip && !bellPath(town)) ||
     member.load > 1 ||
-    member.progress !== member.road.length
+    member.progress !== huntEnd(member)
   )
     return;
   const path = winterShelf(town, member.home);
@@ -398,7 +398,7 @@ function iceReturn(town, member) {
   if (town.open <= safeTime) return;
   member.returnRoad = member.road;
   member.road = path;
-  member.progress = path.length;
+  member.progress = huntEnd(member);
   member.action = member.grip ? "Taking the ice shelf" : "Following the lights across the ice";
   town.notice = [member.name, member.grip ? "Cleats · taking the ice shelf" : member.action];
 }
@@ -770,7 +770,7 @@ function abbeyReturn(town, member) {
     member.role !== 5 ||
     member.direction !== -1 ||
     !member.load ||
-    member.progress !== member.road.length
+    member.progress !== huntEnd(member)
   )
     return;
   const exit = shorePoint(member, 0),
@@ -1912,6 +1912,7 @@ function courier(town) {
     if (age === 38) {
       if (!owner.load || owner.rescue) return;
       owner.load--;
+      if (!owner.load && owner.drinking) owner.drinking = null;
       hawk.carrying = true;
       hawk.notice = [owner.name, "Sent one glass home"];
     }
@@ -2860,7 +2861,7 @@ function stepTown(town) {
       !member.road.refuge &&
       member.direction === -1 &&
       member.load > 1 &&
-      member.progress === member.road.length
+      member.progress === huntEnd(member)
     ) {
       if (!town.open) {
         member.action = "Waiting for the heavy crossing";
@@ -2869,7 +2870,7 @@ function stepTown(town) {
       }
       member.road = member.returnRoad;
       member.returnRoad = null;
-      member.progress = member.road.length;
+      member.progress = huntEnd(member);
     }
     if (!member.returnRoad) {
       firstIce(town, member);
