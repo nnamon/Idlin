@@ -469,6 +469,24 @@ and 4830–4900 for the shield and Opal party. The Opal order is issued at
 `band-before.jpg` and `band-rename-*.jpg` show seat 09 at Rimewater with
 Orla followed. The time suffix is in tenths of a second.
 
+### A returning citizen
+
+After building the art, check the capture lock and run
+`docker compose run --rm --entrypoint node capture orchard/returning.cjs`.
+The full baseline includes this test. It copies the portable owner and
+starts with the 15 names in `crowd-15.txt` and temporary account IDs.
+Iris boards in seat 16 and earns ice cleats by tick 8700. Compare
+`dist/returning-before.jpg` with `dist/returning-restart.jpg` at Pale Mere
+(tick 8800). The forge clothing comes off on landing. Following stays
+with the same citizen, now called Linnet, through the owner restart.
+The test compares portrait pixels before and after that restart.
+The new Iris in `dist/returning-newcomer.jpg` has a separate kit in seat 17.
+
+The same run checks the next public frame after rejoining, rejects a
+duplicate duty order and a stale session, then exercises streamer-only
+lens control at tick 15500. It uses local account events and no live
+chat connection.
+
 ## Saved expeditions
 
 Use `?voyage` to run the browser circuit with detours. Advance through
