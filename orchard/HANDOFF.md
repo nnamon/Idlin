@@ -1,11 +1,216 @@
 # Orchard Lock: restart handoff
 
-Status, 2026-12-14: local prototype. Automated development was paused by
+Status, 2026-12-15: local prototype. Automated development was paused by
 the operator. This file is not authorisation to resume, publish or deploy.
 
 Read [0080](../docs/decisions/0080-orchard-lock.md) for the intended game,
 the [runbook](README.md) to play it and the [catalogue](CATALOGUE.md) to find
 the implementation and reproduce the visual evidence.
+
+## Art baseline and stopping point
+
+Keep the current 15 founding designs. The two existing Black characters
+are the blue-armoured guard and the woman in the feathered ochre hat
+(zero-based slots 4 and 12). The casting brief calls for no additional
+Black character designs. Keep the East Asian studies in slots 2, 6, 8
+and 10. Use the fair-haired and red-haired leads for equipment previews.
+The earlier variants are archived, including for background reference.
+This is an art direction note. Leave player identity, save data and
+gameplay rules independent of appearance.
+
+After a face change rebuild the cast and portrait sheets together. Compare
+`dist/lock-studies.webp` with `dist/costumes.png` in roster order. The
+wardrobe page also shows the earned winter layers with `M` on and off.
+The earlier face studies remain available for background art in source.
+
+Use [the local reference](baseline.html) after the [clean build](README.md#build-and-verify).
+The broadcast frames establish the framing and relative scale of the
+15 citizens. The orchard and winter should stay distinct even without their
+titles. Keep the city readable from the moving tracks up through the working
+decks to the roof garden and towers. Compare Following with Inspect at the
+same tick: the larger panel only opens on request. Use the wardrobe link for
+the three bearings, two earned outfits and portrait originals. Open a motion study to review it at quarter speed. Left and right step one frame and Escape restores the gallery. The motion
+studies show where to look for contact and how long the recovery takes.
+Compare the court carriers at tick 102 in `deck-foot.webp` with
+the boarding queue in `traffic.webp`. Run `deck-foot.cjs` to check
+the upper and lower flights with an empty hand and with cargo.
+Compare lower-up.webp and lower-down.webp for the two directions.
+Run crossing.cjs for gangway waits, saved queues and departure times.
+In `rail-walk.webp` compare the uphill and downhill approach to
+the discharge pipe. Run `rail-walk.cjs` after editing the haul line.
+The selected citizen's worst stance drift fell from 11.26 pixels
+to 0.18 pixels in these two crops. The test covers the rail bed
+between the bridge and the bend. Check the turn onto the level
+track separately before extending that stride to another trail.
+
+At Calder Works, check the ford during the approach and the lift after a
+citizen spends glass. Compare the raised crossing with the hunter's return.
+On the west bank, check the pump handle against the worker’s hand and
+the gauge against the piston. The container changes hands before the
+worker turns. The ore gate should be visible even when the crew is away.
+At Pale Mere, watch the ice reach the boots at frame 48 of `veil-rush`.
+The courier crosses above the hunter during this cast. Check the ice at
+ground level separately from the line hanging from the bird. In the fall,
+look for the tips of the reeds sinking through the ripple.
+Check `mere-iron` on the way back down. The basket should clear the dock
+before it sinks and stay empty as the worker leaves. `mere-oil` shows the
+spout and pickup. The two stations each serve one citizen at a time.
+Compare `belfry` and `bell-path` with Rimewater's tow. The Mere has no
+overhead cable. After the bell rings, three lights come on from east to
+west. At 6605 the returning hunter is on the shelf. Without the order at
+6400 the same hunter is heading south to the bridge.
+On the second Rimewater visit, compare `dist/calving.webp` with
+`dist/split-shelf.jpg`. The crack starts at the dredger after its shell
+breaks. The winch drum carrier should slow down above the open water.
+Check the boot positions against the ice rim at tick 9574.
+At the water's edge compare `dist/otter-bank.jpg` with `dist/otter-pivot.png`.
+`otter.cjs` captures two 96-frame sequences at 30 fps with the same crew.
+In `otter-turn`, a second hunter interrupts the dive on frame 66. The otter
+falls six frames later. In `otter-dive` the hit lands on frame 54.
+At the Sun Steps, run `node orchard/footing.cjs` in the capture service.
+Watch the bottom stone move down the bank in `dist/stair-crossing.webp`
+and check the credit on the Following card in `dist/stair-return.jpg`.
+Use `node orchard/treads.cjs` for both directions. In the reference
+viewer, open “Sun Steps · ascent and descent” and slow the clip. Check
+the rear boot at push-off and the loaded return on the right. In a
+120-frame playback sample per direction the 95th-percentile intervals
+were 16.7 and 16.8 ms. One climb and five descent intervals exceeded
+33 ms while the repository gate was running. A second run after the gate
+recorded 16.7 ms at the 95th percentile and no intervals over 33 ms in
+either direction. These samples do not establish sustained performance.
+At the Sun Steps compare the small shield emblem with the carved bird above
+the spring. In the keeper clips check the shield against the hunter on frame
+9 (counting from zero), then watch the knee and shield land separately in
+the fall. Compare the two furnace drakes against nearby citizens, since the
+Amber clip uses a different camera from Calder Works.
+Watch the elder enter from the right in `elder-bank`. The far wing clears
+the shoulder before the near foot comes down. Compare `spring-bank` with
+`spring` to see the same turn during the Opal climb at gameplay scale.
+
+Open `?basin` to check combat preferences. Select a citizen, choose a style
+with 1–4, then reload and select the same citizen. The choice survives the
+restart. The expedition itself starts over. Use `?basin&sortie` for repeatable
+combat and compare the returning party with `dist/sortie-carry.png`. This
+start ignores stored preferences and leaves them untouched.
+
+At Calder Works, compare `dist/haul.png` and `dist/deposit.png`. Two glass
+move to personal storage. The bearing housing counts as a fitting. The
+court loom takes the insert and weaves a gold border on new pennons
+(see `dist/loom.webp` from tick 7196). The
+town keeps the governor for the ferry. The receipt disappears when the
+carrier finishes unloading. On the next crossing, check `dist/governor.webp`
+at frames 18 and 78. The governor sits on the winch before the first blow
+and starts spinning after the second. A weighted rescue now leaves the
+counterweight in place.
+
+Follow the [winch drum](CATALOGUE.md#bridge-winch) from the broken shelf
+to the lower quay. In `dist/drum.webp` the near hand supports the hub up
+to frame 31. At frame 32 the drum sits in the cradle and leaves inventory.
+At frame 92 the spindle starts its test turn. The upper governor stays
+in place. In `dist/drum-lift.webp` the first scout steps forward as the
+bridge reaches full height at frame 50.
+
+The Sun Steps crew delivers the first seed wheel at tick 8092. In
+`dist/seed-press.webp`, watch the green disc above the citrus press and
+both glass tubes below the rail. At tick 8927 the still receives two oil.
+The next oil draw on the same crossing would pay one. The part mounts
+when the grower reaches the press; there is no separate installation pose.
+
+In Alder Basin, compare the four settlement crops listed in the
+[wide landing notes](CATALOGUE.md#wide-landing) to the roads in `dist/basin-820.jpg`.
+Use `dist/loads.png` for a controlled comparison of basket contents. For
+live movement use `dist/flax.webp` (90 frames of 320 × 176 at 30 fps).
+Frame 42 is tick 137. Three flax enter the basket as the carrier turns uphill.
+Check the hand and the direction of the first step in `dist/flax-contact.png`.
+
+At the [western pasture](index.html?basin&fold), `dist/fold.webp` starts
+at tick 832 (80 frames of 360 × 200 at 20 fps). On frame 52 the top roll
+on the right leaves the bench. The carrier takes seven wool back to town.
+The remaining 35 stay on the bench.
+
+At the [south fields](index.html?basin&barley), `green.cjs` records
+`dist/green.jpg` and `dist/green.webp` (60 frames of 576 × 272 at 20 fps).
+Check that the sail tips clear the ground and that the water meets the
+pond below the wooden trough. The carrier takes the first sheaf at tick 705.
+
+Open [the grain delivery](index.html?basin&mill) to see the carrier leave
+the bridge road for the [mill yard](CATALOGUE.md#north-bridge-mill).
+In `dist/milling.webp` work starts at tick 1542. The sack rises into the
+loft and returns with a red stripe. On frame 72 it leaves the hook.
+Look for both bridge lanterns in `dist/basin-north-bridge.png`.
+
+The [glassworks](index.html?basin&glassworks) opens when the archer comes
+into range. Check the road under the willow in `dist/glassworks.jpg` and
+the drake's approach in `dist/glassworks.webp` (72 frames of 420 × 224 at
+20 fps). `dist/river-pickups.png` pairs the last gathering tick with the
+first return tick at River Glass (404) and Salt (281).
+
+The [salt house](index.html?basin&salt) opens at tick 252. In
+`dist/salt.webp` (72 frames of 480 × 224 at 20 fps), frame 58 transfers
+the first load. Compare the three fires in `dist/salt-hearths.png`.
+The centre hearth goes dark after the second load at 800. The last
+image shows a separate run with six carriers at tick 296.
+
+The [eastern quarry](index.html?basin&quarry) opens at tick 825. Compare
+the northeast corner of `dist/basin-820.jpg` with `dist/quarry.jpg` at
+4×. `dist/quarry.webp` starts at 834 (80 frames of 480 × 200 at 20 fps).
+The keeper hits the first citizen at 846 and the archer at 867. Check
+that the spillway meets its reflection while they fight. `basin.cjs`
+checks the two pickups at 916 and 940 and the 22 quartz delivered.
+
+At the [western tarn](index.html?basin&slate), compare `dist/slate.jpg`
+with `dist/slate.webp` (480 × 200, 80 frames at 20 fps from tick 789).
+The reaper faces right toward the crew. Check the hull impact against
+the opposite bearing at the [Lead works](index.html?basin&foundry).
+`dist/ore-cable.webp` shows the Lead yard from the start of the fall
+(448 × 304, 50 frames at 20 fps). The roller pairs should stay on the
+upper cable as the empty tubs swing.
+`basin.cjs` counts the stacks at ticks 856, 876 and 882 and follows the
+three loads back to the city.
+
+[Opal spring](index.html?basin&spring) starts at tick 518. Compare the
+south bend in `dist/basin-820.jpg` with `dist/spring.jpg` at 4×.
+`dist/spring.webp` starts at 527 (480 × 200 at 20 fps). Watch the climb
+over the pool, the hold at 536 and the bite at 544. The three pickups
+at 590, 604 and 611 leave three lots on the paving. `basin.cjs` checks
+the visible lots against the stock and follows 45 opals back to the quay.
+
+Open [the Copper party](index.html?basin&sortie) for the [ranged styles](CATALOGUE.md#basin-combat).
+Compare `dist/sortie-poses.png` with `dist/sortie.png` at the mine. In the
+reference clip the flash starts on frame 30 and iron chips fly on frame 33.
+The reaper catches the caster after the spell leaves her hand. The second
+arrow brings it down on frame 108. The party then walks up to the ore.
+
+For individual harvests, watch the three carriers in `dist/cider.webp`.
+Each walks to a separate basket and takes it back to the road. Check
+`dist/harvest-pickups.png` for the eight sites using the same routing.
+The [yard contract](CATALOGUE.md#orchard-timber-and-mineral-yards) covers
+asset anchors and interrupted orders.
+
+At the [dye works](CATALOGUE.md#north-bank-dye-works), watch
+`dist/madder.webp` for three distinct picking poses. Each clump should
+disappear as its carrier lifts the roots. The rear row stays intact.
+After delivery compare `dist/madder-cloth.jpg` with `dist/madder-return.jpg`.
+The second trip should show red cloth on the selected carrier and portrait.
+The other two carriers still wear their original colours.
+
+For the [nightwing siege](CATALOGUE.md#nightwing-siege), compare the first
+flight above the river in `dist/siege-approach.jpg` with the same route near
+the clock tower in `dist/siege-shield.jpg`. Check the first breach at tick
+2203 against the early recall. The camera stays where the viewer puts it.
+`dist/ward-stairs.webp` follows the upper deck approach from tick 1477
+(96 frames at 20 fps). Check feet against the stair rail in `ward-stairs.png`
+and the two occupied foredeck stations in `dist/siege-deck.jpg`.
+Press B with 80 seconds left to compare the same flight with the amber lens.
+`dist/lens.png` shows the mast clearing the roof. In `dist/lens.jpg`, check
+the four lit insets against the 29 charges shown in the lower left.
+
+See the [expedition contracts](CATALOGUE.md#expedition-contracts) for the
+six-stop world, its local captures and the limits of the sample. A general
+inventory is separate work. Record specific defects against
+the affected scene rather than reopening the whole direction. The generated
+page is a review aid, not a verdict on a new build. Keep a copy of the base
+page with its `dist/` directory outside the candidate checkout for comparison.
 
 ## Before a new worktree
 
@@ -18,6 +223,13 @@ from a clean checkout with the runbook. Generated `dist/` files stay local.
 Never sweep unrelated scratch files into the change.
 
 ## Before resuming the queue
+
+The operator assigned Orchard art direction to Codex. When a different
+model conducts, reserve a Codex subagent for visual direction and review.
+The conductor choice is open. Give the art reviewer the source, full desktop
+capture, enlarged drawing and motion at normal speed. A still alone cannot
+show whether a joint slips or a wing shimmers. The [silk study](silk.html)
+is an example of reviewing a new family before writing its game rules.
 
 The old `AGENTS.md` picture, issue #361, the old art gate and the scheduled
 prompts were written for a different client. The older server, viewer and
@@ -37,27 +249,177 @@ travels, works, lands, hunts, moves freight, recovers cargo and fits gear.
 Track the same member across phases. Following changes detail and controls,
 not the camera target. The browser stops simulating when closed.
 
-There is no live chat, general item inventory, affix generator, persistent
-streamer process or Tactics execution in Orchard. The old packages contain
+The optional local owner can advance without an attached renderer.
+Run `docker compose run --rm -e IDLIN_LONG=1 dev node orchard/endurance.cjs`
+for eight hours of accelerated simulation. The 15-person fixture reached
+146 crossings and 25 Basin visits. All 719 snapshots matched after repeated
+restarts with the same commands. The largest sampled save was 148,053
+bytes. The short run covers one hour. Neither run measures browser memory
+or frame pacing.
+
+Orchard has no authenticated live chat, general item inventory, affix
+generator or Tactics execution. The old packages contain
 related systems with different assumptions. Float paths, shared object
 references and browser saves are prototype choices. Do not pass them off as
-the deterministic server contract. The 15 painted identities are indexed by
-sorted fixture names. Adding a name can reassign faces; use stable identity
-IDs before enabling joins. The small-crew simulation tests do not prove that
-the viewer supports arbitrary rosters.
+the deterministic server contract. The 15 founding likenesses have fixed
+bindings and `member.look` travels with each save. A fresh non-founder gets
+a hairstyle and garment from the name hash. Fresh crews resolve matching
+faces and outfit colours in sorted name order. Existing saves keep their
+choices, including duplicates. See
+`CATALOGUE.md` under Character variation for pose and cache rules. Custom crews bind IDs and names for the life of the save.
+The simulation still keys items by name. Joins and renames need a migration.
 
 ## First integration work
 
-Preserve one reproducible trip before moving any ownership out of the page.
-Record named orders, handoff of glass, bank or loss, and the next fitting.
-Replay the same trip across a save boundary. Then isolate world stepping and
-orders from rendering so a local streamer process can own time and saves.
+The browser replay in `replay.cjs` follows LuckyLuka_ from the forge to
+the hart trail. It sends F and T at tick 610 and reloads in transit at
+2471 and with one glass at 3250. The saved world must match a separate
+uninterrupted simulation at both points and after banking at 3500.
+`sessionStorage` holds the followed name per circuit in that tab. Only
+the simulation goes in the world save. Compare `dist/replay-2471.jpg`
+and `dist/replay-3250.jpg` for the request and return reason.
+
+The replay then removes an earned shoulder piece, reloads and puts it back
+on. See `resume.cjs` for ownership, older saves and stagger with the slot
+empty or filled. The ID follows one family of jewellery for one fixed
+roster name. Other fittings still use flags and counts.
+
+**Detached clock.** `clock.cjs` runs the full circuit in Node with the same
+world, orders and save codec as the browser. `detached.cjs` compares it
+with an uninterrupted trip. A local adapter passes the sender separately
+from the command, for example `owner.chat("LuckyLuka_", "!trail")`.
+The caller owns sender authentication. Unknown senders, unavailable orders
+and extra arguments fail. A command changes owner state immediately and
+appears in the next published tick. A single attached listener receives
+an initial snapshot and one per step when it can keep up. Return a promise
+from the listener. While it is pending the owner remembers only that the
+world changed. The next delivery contains the latest tick. A rejected
+delivery disconnects the listener. Detaching leaves the clock running.
+
+The [portable edition](LOCAL.md) uses the same interface as detached.cjs.
+In `--viewer` mode, broadcast.cjs serves the files named in index.html
+plus the Basin landscape on 127.0.0.1:4320. There is no directory listing.
+The view.js response includes the first snapshot and watch.js. Each tab
+asks for the frame after its last serial number. A slow tab skips to the
+latest snapshot. Up to eight requests can wait at once. A lost connection
+leaves the last scene visible. A new process changes the session ID,
+so the tab reloads from the new owner's snapshot even if the tick fell
+back. The session ID identifies a restart. It does not authenticate a user.
+Anyone with local access can read the world. Keep the adapter on loopback.
+Only trusted standard input can supply orders.
+
+The test injects `window.orchardStream.initial` before `view.js` loads.
+After `window.built`, call `window.orchardStream.receive(snapshot)` with
+the packed JSON string. Older and duplicate ticks are ignored. Selection,
+gait and outfit caches follow the fixed roster index across snapshots.
+The page interpolates the prior and current positions for up to 100 ms
+and holds when updates stop. Following and inventory stay local. The
+viewer cannot send orders or write a world save in this mode.
+
+`openClock(names, file)` reads an existing save or starts a fresh circuit
+when the path is absent. It saves each accepted order before returning, every
+100 ticks and on stop. Call `checkpoint()` for a manual save. A failed
+automatic write halts the clock. Synchronous calls throw and timed
+steps report the error to the optional third argument of `openClock`.
+Reopen the owner from a verified save after resolving the error.
+Use one writer per world. A checkpoint compares the previous contents,
+syncs a sibling `.writing` file and renames it. An interrupted write may
+leave that sibling behind. Preserve both files and inspect them before
+recovery. The test reloads a checkpoint from a temporary directory,
+exercises a listener stalled for 40 ticks and rejects a stale writer.
+
+The [local input adapter](README.md#local-owner) accepts a trusted fixture
+sender on standard input. With `--crew` it resolves `senderId` from a private
+file. Only the local save contains the roster digest. The wire format
+stays the packed world with names supplied at viewer startup.
+No external account is authenticated. Use
+`openVoyage(names, file, onError, binding)` with a separate file for
+expeditions. Pair that owner with `index.html?voyage`. A route mismatch fails
+before playback.
+The viewer keeps its own focus and zoom. The owner's field orders and
+camera remain untouched. The owner saves on both expedition boundaries.
+`owner-test.cjs` exercises the process and `detached.cjs` covers reconnecting
+during a siege and returning to the inventory after departure.
+
+## Saved expeditions
+
+Use `?voyage` to run the browser circuit with detours. Advance through
+`stepVoyage` only. The city has boarded and booked its workshops when the
+field crew leaves. The travel clock waits at zero while the world tick
+advances. Field positions, orders and combat belong to `town.expedition`.
+Crew indices follow sorted names within a save. Keep field site and jewel links
+intact when saving. Follow by name across reloads. The detached owner uses the same step function with `openVoyage`.
+
+At departure, deduct lens materials first. Apply spoilage in site order by
+first delivery. Only then add cargo to stores and convert full batches of
+iron and pitch. A missed departure costs the carried bundle and equipped rewards.
+Stored items survive. The citizen returns for the next crossing.
+There is no live join or leave protocol yet.
+
+A guarded trip defaults to retreat on wound four. Only the citizen can
+commit to staying. A new destination before pickup cancels that commitment. Once loaded,
+changing the next destination preserves the delivery bonus. A fifth
+hit destroys the bundle and equipped rewards. Stored pieces and prior deliveries
+survive. The field counts casualties immediately and departure books
+deaths and skill once. Recovery takes 80 ticks at most, even without a
+jewel. Run crossing.cjs for both choices and a reload during recovery.
+Opal’s spring drake can catch a retreating citizen. Run crossing.cjs to
+compare a lone retreat with an early recall, a second fighter arriving
+and an archer already beyond reach. The other guards stay at their sites.
+The flying horde still attacks the shield alone. The cable ferry on ordinary landings rescues citizens before departure.
+Its cargo protection still applies.
+
+At Calder Works the upper party can close the discharge above the
+far ford. Check valve.webp and valve-return.jpg against resume.cjs.
+The flood deadline still applies. Check late orders on smaller crews
+before changing the stop length.
+
+The glasshouse flywheel uses tin, quartz and bog oak on repeat expeditions.
+Check the reserve at the first wave with flywheel.cjs. Both city orders
+default to keeping the materials. See the catalogue for charge timing.
+
+The two glasshouse shifts can bottle stored pears with salt and reeds.
+Run cordial-test.cjs for the paired journeys, owner-test.cjs for chat and
+cordial.cjs for the live views. The expedition itself never uses the flask.
+A crew with no available grower has to wait for another crossing.
+
+Opal from the spring can shorten recovery in the next expedition.
+Use Q during travel or send `!setOpal`. Compare the two runs at the end
+of crossing.cjs and the inventory in dist/opal-setting.jpg. The settings
+share one socket. General item affixes and changing settings remain open.
+
+The court spends flax and silver on sashes and wool and hemp on cloaks. See
+[the catalogue](CATALOGUE.md) and sash-test.cjs. Other unused Basin
+goods still need recipes. A stored cloak or sash survives an expedition casualty. A worn one is lost. An order can wait several crossings for a free worker. In the solo
+fixture the smith can weave once the fitting bench and forge are idle.
+
+Pale Mere uses the same bell for both return routes. See vigil.cjs for
+the drowned tower and the widow trail, dispatch.cjs for the paired trips
+and resume.cjs for a restart between the bell and the lights.
+
+## Coverage and outstanding checks
+
+| Area            | Reproduce                                                        | Open work                                                                                                                          |
+| --------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| Normal landings | `expedition.cjs`, `spring.cjs` and `resume.cjs`                  | The five regions share the flood and bridge. Check each new hazard against both return routes.                                     |
+| Wide landing    | `crossing.cjs`, `voyage.cjs` and `siege.cjs`                     | Extend the store recipes and handle roster changes during an expedition.                                                           |
+| City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | Check winch occlusion with smaller crews in lower-deck.cjs. Check the tow and resin still with `capstan.cjs` and `meter.cjs`.      |
+| Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                            |
+| Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next. |
+| Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.            |
+| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and migrate item ownership before allowing renames.               |
+| Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Repeat `voyage-pace.cjs` after camera changes. Measure a full stream before claiming a frame budget.                               |
+
+At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens
+visible over ticks 2234–2334, 4370–4520, 4875–5015 and 5290–5430.
+Two of 3183 frame intervals exceeded 33 ms. The slowest 95th percentile
+for the drawing callback was 14.5 ms on departure. This short run used
+the default voyage without a cordial order. See dist/voyage-pace.json.
+
 Decide which existing VM and item rules survive by running that trip, rather
 than importing the old camera, city, equipment economy or cycle wholesale.
 
-For the wardrobe, keep the earned fork in `wardrobe.cjs` as a baseline. Next
-prove a removable item with a persistent ID, a visible change and a matching
-gameplay effect across a save. A different weapon family requires a clean
+For the wardrobe, a different weapon family requires a clean
 hand pose and new choreography. Current inlays draw over a baked blade.
 
 For a visual review, start with an uninterrupted desktop crossing and both
@@ -70,3 +432,17 @@ pacing, long-run resource use and final art quality are still unproven.
 
 Keep this page current when a boundary changes. Update the catalogue with
 new art or evidence, and record changes of direction in `docs/decisions/`.
+
+### Motion review
+
+Keep generated pose studies outside the distributable build pending
+licence review. A sixteen-pose walk preserved the original four drawings but still
+changes bearing and swaps hands. Several inserted poses repeat the
+previous foot position. Keep it out of the default roster. The renderer
+accepts reviewed strips as described in the catalogue. Cutting at the belt exposed a join and lost the free arm. Use
+the weight shifts as a drawing reference. For another sheet, supply
+one bearing, fix the occupied hand and include both passing poses.
+Compare hand silhouette, boot contact and cloth overlap at landing size
+before accepting any pose. Review loaded stairs and changes of direction
+separately. The near shoulder changes the rib outline and the belt tilts with the hips.
+A loaded walk limits the turn to keep the bundle steady.

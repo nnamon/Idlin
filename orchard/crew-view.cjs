@@ -1,0 +1,177 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const { once } = require("node:events");
+const { chromium } = require("../tools/capture/node_modules/playwright");
+const { portable } = require("./portable.cjs");
+
+function lineup() {
+  const panel = document.createElement("canvas");
+  panel.width = 5 * 296;
+  panel.height = 3 * 232;
+  const brush = panel.getContext("2d");
+  brush.fillStyle = "#243537";
+  brush.fillRect(0, 0, panel.width, panel.height);
+  const film = document.createElement("canvas");
+  film.width = 720;
+  film.height = 24 * 222;
+  const ink = film.getContext("2d");
+  ink.fillStyle = "#586967";
+  ink.fillRect(0, 0, film.width, film.height);
+  const prior = selected;
+  for (const member of town.crew) {
+    selected = member;
+    const left = (member.index % 5) * 296,
+      top = Math.floor(member.index / 5) * 232;
+    showLikeness(member);
+    brush.drawImage(get("likeness"), left + 8, top + 12);
+    brush.fillStyle = "#e9dfc6";
+    brush.font = "18px Georgia";
+    brush.fillText(member.name, left + 10, top + 209);
+    for (const direction of [1, 0, -1]) {
+      const cycle = atlas.frames[member.look.face][atlas.modes * (direction + 1)];
+      const column = ["Elspeth", "Fern", "Hazel"].indexOf(member.name);
+      for (const [i, pose] of cycle.entries()) {
+        if (column < 0 && i !== 6) continue;
+        dressedPose(member, pose, 0, cycle);
+        const { layer } = outfits.get(member);
+        if (i === 6 && direction === 1) brush.drawImage(layer, left + 94, top + 12, 256, 205);
+        if (column !== -1 && direction === 1 - column) {
+          ink.save();
+          ink.beginPath();
+          ink.rect(column * 240, i * 222, 240, 222);
+          ink.clip();
+          ink.drawImage(layer, column * 240 - 40, i * 222 - 4);
+          ink.restore();
+        }
+      }
+    }
+  }
+  selected = prior;
+  return [panel.toDataURL("image/jpeg", 0.97), film.toDataURL("image/webp", 0.98)];
+}
+
+async function check() {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "crew-view-"));
+  let browser, display;
+  try {
+    const bundle = path.join(folder, "Idlin");
+    portable(bundle);
+    const { openClock } = require(path.join(bundle, "orchard/clock.cjs"));
+    const { readCrew } = require(path.join(bundle, "orchard/crew.cjs"));
+    const { broadcast } = require(path.join(bundle, "orchard/broadcast.cjs"));
+    browser = await chromium.launch({ args: ["--no-sandbox"] });
+    const errors = [];
+    for (const count of [1, 5, 8, 15]) {
+      const config = path.join(folder, "crew.json");
+      const citizens = [
+        "Elspeth",
+        "Hazel",
+        "Margot",
+        "Robin",
+        "Sable",
+        "Weir",
+        "Ysabel",
+        "June",
+        "Fern",
+        "May",
+        "Grey",
+        "Iris",
+        "Wren",
+        "Rowan",
+        "Brook",
+      ]
+        .slice(0, count)
+        .map((name, i) => ({ id: "private:" + i, name }));
+      if (count === 1) citizens[0].name = "W".repeat(25);
+      fs.writeFileSync(config, JSON.stringify({ citizens, streamer: citizens[0].id }));
+      const { names, binding } = readCrew(config);
+      const save = path.join(folder, count + ".json");
+      const owner = openClock(names, save, undefined, true, binding);
+      let landing;
+      let tick = 1;
+      for (const target of [610, 2285]) {
+        while (tick < target) {
+          owner.step();
+          tick++;
+        }
+        if (target > 2000) {
+          while (tick < 12000 && !JSON.parse(owner.snapshot())[0].expedition) {
+            for (let i = 0; i < 100; i++) {
+              owner.step();
+              tick++;
+            }
+          }
+        }
+        display = broadcast(owner, true, (e) => errors.push(e.message));
+        await once(display.server, "listening");
+        const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+        page.setDefaultTimeout(5000);
+        page.on("pageerror", (e) => {
+          errors.push(e.message);
+          console.error(e.message);
+        });
+        await page.goto("http://127.0.0.1:4320/");
+        await page.waitForFunction(() => window.built && visible.length);
+        assert.deepEqual(
+          await page.evaluate(() => visible.map((v) => v.member.name).sort()),
+          names.slice().sort(),
+        );
+        assert.ok(!(await page.evaluate(() => JSON.stringify(stream))).includes("private:"));
+        const faces = await page.evaluate(() =>
+          (town.expedition ?? town).crew.map((m) => [
+            m.name,
+            m.look.face,
+            m.look.hair,
+            m.look.garment,
+            m.look.dye,
+          ]),
+        );
+        assert.equal(new Set(faces.map((row) => row[1])).size, count);
+        if (!landing) landing = faces;
+        else assert.deepEqual(faces, landing);
+        if (count === 15 && target === 610) {
+          const studies = await page.evaluate(lineup);
+          for (const [i, file] of ["crew-faces.jpg", "crew-stride.webp"].entries())
+            fs.writeFileSync(
+              "orchard/dist/" + file,
+              Buffer.from(studies[i].split(",")[1], "base64"),
+            );
+        }
+        await page.keyboard.press("f");
+        owner.step();
+        tick++;
+        await page.waitForFunction((t) => town.tick === t && selected, tick);
+        assert.deepEqual(
+          await page.evaluate(() => [
+            selected.name,
+            !!town.expedition,
+            localStorage.getItem(saveKey),
+          ]),
+          [names.slice().sort()[0], target > 2000, null],
+        );
+        if (count === 5 && target === 610)
+          await page.screenshot({ path: "orchard/dist/crew.jpg", quality: 96 });
+        await page.keyboard.press("i");
+        const panel = page.locator("#orders.inventory");
+        await panel.waitFor({ state: "visible" });
+        assert.ok(
+          await panel.evaluate((p) => p.scrollWidth <= p.clientWidth),
+          "Inventory overflow",
+        );
+        await page.close();
+        display.close();
+        display = null;
+        console.log(count, tick);
+      }
+      owner.stop();
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    display?.close();
+    await browser?.close();
+    fs.rmSync(folder, { recursive: true, force: true });
+  }
+}
+check();

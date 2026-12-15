@@ -20,6 +20,7 @@ async function build(browser) {
   fs.mkdirSync(output, { recursive: true });
   const page = await browser.newPage();
   for (const file of [
+    "world",
     "portrait",
     "road",
     "art/banks",
@@ -43,7 +44,9 @@ async function build(browser) {
   ["", "ship", "pass", "screen", "bridge", "arcade", "toll", "winter"].forEach((name, index) => {
     save(name, banks[index]);
   });
-  const [herd, harts] = await page.evaluate(() => paintHerd());
+  const [herd, harts, blossoms] = await page.evaluate(() => paintHerd());
+  if (blossoms.some((tips) => tips.length !== 7 || !tips.flat().every(Number.isFinite)))
+    throw Error("Missing crown blossom positions");
   save("harts", herd);
   save(
     "lynx",
@@ -66,17 +69,28 @@ async function build(browser) {
     faces.width = residents.length * 144;
     faces.height = 172;
     const ink = faces.getContext("2d");
+    const studies = document.createElement("canvas");
+    studies.width = 3 * 288;
+    studies.height = Math.ceil(residents.length / 3) * 344;
+    const gallery = studies.getContext("2d");
     ink.imageSmoothingQuality = "high";
     residents.forEach((_, index) => {
-      ink.drawImage(cameo(index, fittings), index * 144, 0, 144, 172);
+      const panel = cameo(index, fittings);
+      ink.drawImage(panel, index * 144, 0, 144, 172);
+      gallery.drawImage(panel, (index % 3) * 288, Math.floor(index / 3) * 344);
     });
-    return { sheet: faces.toDataURL("image/webp", 0.95), fittings };
+    return {
+      sheet: faces.toDataURL("image/webp", 0.95),
+      studies: studies.toDataURL("image/webp", 0.97),
+      fittings,
+    };
   });
   save("faces", portraits.sheet);
+  save("studies", portraits.studies);
   atlas.portraits = portraits.fittings;
   fs.writeFileSync(
     path.join(output, "data.js"),
-    `const viewers=${JSON.stringify(viewers)},atlas=${JSON.stringify({ ...atlas, harts })};`,
+    `const viewers=${JSON.stringify(viewers)},atlas=${JSON.stringify({ ...atlas, harts, blossoms })};`,
   );
   console.log(`Built orchard/index.html assets for ${viewers.length} citizens`);
 }
@@ -84,6 +98,7 @@ async function build(browser) {
 chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
   try {
     await build(browser);
+    await require("./regions.cjs")(browser);
   } finally {
     await browser.close();
   }

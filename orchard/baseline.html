@@ -1,0 +1,297 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orchard Lock · Art reference</title>
+<style>
+  body { margin: 3% auto; width: 94%; max-width: 1600px; background: #131c1f; color: #f6f2e8; font: 16px/1.5 system-ui; }
+  h1, h2 { font: normal 32px Georgia, serif; margin: 0; }
+  h2 { font-size: 25px; margin-top: 1.5em; }
+  a { color: #b6d8cb; text-underline-offset: 4px; }
+  nav, .clips { display: flex; flex-wrap: wrap; gap: 1em 2em; }
+  nav { margin: 1em 0; }
+  img { display: block; width: 100%; }
+  figure { margin: 0; }
+  figcaption, p { color: #bdc9cb; margin: .5em 0 1em; }
+  button { background: transparent; border: 1px solid #708583; color: inherit; padding: .4em .85em; font: inherit; cursor: pointer; }
+  button[aria-pressed=true] { background: #e3eee6; color: #17272a; }
+  .clips { align-items: end; }
+  .clips div { overflow: hidden; content-visibility: auto; }
+  .clips img { animation: play var(--duration) steps(var(--frames)) infinite; }
+  .clips .pair img { animation-name: pair; animation-duration: calc(2 * var(--duration)); animation-timing-function: steps(168); }
+  .paused img { animation-play-state: paused; }
+  dialog { background:#131c1f; border:1px solid #708583; color:inherit; padding:20px; }
+  dialog::backdrop { background:#070f13dd; }
+  dialog header, dialog footer { display:flex; align-items:center; gap:.6em; flex-wrap:wrap; }
+  dialog header { justify-content:space-between; font:22px Georgia,serif; }
+  dialog canvas { display:block; margin:18px auto; max-width:80vw; }
+  dialog input { flex:1; accent-color:#b6d8cb; }
+  dialog output { min-width:10em; font-variant-numeric:tabular-nums; }
+  .clips figure { cursor:zoom-in; }
+  .clips button { border:none; padding:0; color:#b6d8cb; }
+  @keyframes pair { to { transform: translateY(-200%); } }
+  @keyframes play { to { transform: translateY(-100%); } }
+</style>
+<h1>Idlin · Expedition reference</h1>
+<nav><a href="index.html">Run the prototype</a><a href="dist/wardrobe.html">Portraits and equipment</a><a href="dist/opal-setting.png">Opal jewellery</a><a href="dist/drake-feet.png">Drake footwork</a><a href="dist/loads.png">Harvest loads</a><a href="#motion">Motion studies</a><a href="silk.html">Rimewater silk study</a></nav>
+<section aria-label="Choose capture">
+  <a href="index.html?voyage">Sail via Alder Basin</a>
+  <a href="index.html?basin">Explore Alder Basin</a>
+  <a href="index.html?basin&amp;sortie">Copper mine · mixed party</a>
+  <a href="index.html?basin&amp;mill">North bridge · grain delivery</a>
+  <a href="index.html?basin&amp;barley">South fields · barley harvest</a>
+  <a href="index.html?basin&amp;salt">Salt house · drying platform</a>
+  <a href="index.html?basin&amp;post">Eastern fork · post house</a>
+  <a href="index.html?basin&amp;fold">Western pasture · wool collection</a>
+  <a href="index.html?basin&amp;glassworks">Glassworks · drake encounter</a>
+  <a href="index.html?basin&amp;quarry">Eastern quarry · aqueduct keeper</a>
+  <a href="index.html?basin&amp;foundry">Lead works · reaper</a>
+  <a href="index.html?basin&amp;slate">Western tarn · slate landing</a>
+  <a href="index.html?basin&amp;spring">Opal spring · drake</a>
+  <button type="button" data-frame="voyage-4484" aria-pressed="false">Basin siege</button>
+  <button type="button" data-frame="opal-setting" aria-pressed="false">Opal · worn brooch</button>
+  <button type="button" data-frame="amber" aria-pressed="false">Court · amber setting</button>
+  <button type="button" data-frame="flywheel" aria-pressed="false">Alder · flywheel</button>
+  <button type="button" data-frame="traffic" aria-pressed="false">Rimewater · boarding</button>
+  <button type="button" data-frame="pursuit" aria-pressed="false">Opal · retreat</button>
+  <button type="button" data-frame="opal-recovery" aria-pressed="false">Opal · recovery</button>
+  <button type="button" data-frame="voyage-4935" aria-pressed="false">Cargo aboard</button>
+  <button type="button" data-frame="voyage-5900" aria-pressed="false">On to Rimewater</button>
+  <button type="button" data-frame="basin-820" aria-pressed="false">Valley overview</button>
+  <button type="button" data-frame="basin-local" aria-pressed="false">Gangway · 4×</button>
+  <button type="button" data-frame="madder-cloth" aria-pressed="false">Madder · wardrobe</button>
+  <button type="button" data-frame="madder-return" aria-pressed="false">Madder · second trip</button>
+  <button type="button" data-frame="basin-copper" aria-pressed="false">Copper mine · 4×</button>
+  <button type="button" data-frame="east-post" aria-pressed="false">Eastern fork · 4×</button>
+  <button type="button" data-frame="quarry" aria-pressed="false">Quartz road · 4×</button>
+  <button type="button" data-frame="foundry" aria-pressed="false">Lead works · 4×</button>
+  <button type="button" data-frame="siege-approach" aria-pressed="false">Incoming flights</button>
+  <button type="button" data-frame="siege-shield" aria-pressed="false">Shield · 4×</button>
+  <button type="button" data-frame="crew-faces" aria-pressed="false">Crew · likenesses</button>
+  <button type="button" data-frame="crew" aria-pressed="false">Broadcast · five citizens</button>
+  <button type="button" data-frame="broadcast" aria-pressed="false">Broadcast · local owner</button>
+  <button type="button" data-frame="broadcast-siege" aria-pressed="false">Broadcast · siege</button>
+  <button type="button" data-frame="broadcast-home" aria-pressed="false">Broadcast · inventory</button>
+  <button type="button" data-frame="laurel" aria-pressed="false">Court · laurel cloak</button>
+  <button type="button" data-frame="laurel-return" aria-pressed="false">Court · clasp fitting</button>
+  <button type="button" data-frame="valve-return" aria-pressed="false">Calder · cooled ford</button>
+  <button type="button" data-frame="manifest" aria-pressed="false">Basin · inventory</button>
+  <button type="button" data-frame="cordial" aria-pressed="false">Glasshouse · provisions</button>
+  <button type="button" data-frame="cordial-return" aria-pressed="false">Rimewater · cordial</button>
+  <button type="button" data-frame="sash" aria-pressed="false">Court · silver thread</button>
+  <button type="button" data-frame="sash-return" aria-pressed="false">Court · fitting</button>
+  <button type="button" data-frame="hunt" aria-pressed="false">Orchard · hunting parties</button>
+  <button type="button" data-frame="610" aria-pressed="false">Orchard · 610</button>
+  <button type="button" data-frame="2471" aria-pressed="true">Crossing · 2471</button>
+  <button type="button" data-frame="3262" aria-pressed="false">Winter · 3262</button>
+  <button type="button" data-frame="reaper-wind" aria-pressed="false">Calder Works</button>
+  <button type="button" data-frame="calder-return" aria-pressed="false">Calder · raised crossing</button>
+  <button type="button" data-frame="vigil" aria-pressed="false">Pale Mere · bell and fog</button>
+  <button type="button" data-frame="mere" aria-pressed="false">Pale Mere</button>
+  <button type="button" data-frame="sower-wind" aria-pressed="false">The Sun Steps</button>
+  <button type="button" data-frame="dredger-wind" aria-pressed="false">Rimewater · dredger</button>
+  <button type="button" data-frame="split-shelf" aria-pressed="false">Rimewater · broken shelf</button>
+  <button type="button" data-frame="drum" aria-pressed="false">Iron Quay · fitted drum</button>
+  <button type="button" data-frame="drum-lift" aria-pressed="false">Orchard Lock · powered lift</button>
+  <button type="button" data-frame="following" aria-pressed="false">Following · 8191</button>
+  <button type="button" data-frame="inventory" aria-pressed="false">Inspect · 8191</button>
+</section>
+<p>Open the picture at native size to check the whole crew. The last two views show the same citizen before and after pressing I.</p>
+<a id="full" href="dist/2471.jpg"><img id="scene" src="dist/2471.jpg" alt="Crossing · 2471"></a>
+<h2 id="motion">Motion studies</h2>
+<p>Open a study to slow it down or step with the arrow keys. Frames start at zero. Check frame pacing in the running prototype.</p>
+<button type="button" id="toggle">Pause</button>
+<div class="clips"></div>
+<dialog aria-labelledby="study">
+  <header><span id="study"></span><button type="button" id="close">Close</button></header>
+  <canvas></canvas>
+  <footer>
+    <button type="button" id="previous" aria-label="Previous frame">←</button>
+    <button type="button" id="slow">Play at ¼ speed</button>
+    <button type="button" id="next" aria-label="Next frame">→</button>
+    <input type="range" min="0" aria-label="Frame">
+    <output></output>
+  </footer>
+</dialog>
+<script>
+  const panel = document.querySelector('dialog');
+  const crop = panel.querySelector('canvas');
+  const slider = panel.querySelector('input');
+  const slow = panel.querySelector('#slow');
+  function inspect(images, label, frames, rate) {
+    const total = images.length * frames;
+    let timer;
+    const paused = clips.classList.contains('paused');
+    clips.classList.add('paused');
+    panel.querySelector('#study').textContent = label;
+    crop.width = images[0].naturalWidth;
+    crop.height = images[0].naturalHeight / frames;
+    crop.style.width = `min(${crop.width * 2}px, ${62 * crop.width / crop.height}vh)`;
+    slider.max = total - 1;
+    function seek(index) {
+      const frame = (index + total) % total;
+      slider.value = frame;
+      crop.getContext('2d').drawImage(images[Math.floor(frame / frames)], 0,
+        frame % frames * crop.height, crop.width, crop.height, 0, 0, crop.width, crop.height);
+      panel.querySelector('output').value = `Frame ${frame} / ${total - 1} · ${rate} fps`;
+    }
+    function stop() {
+      clearInterval(timer);
+      timer = null;
+      slow.textContent = 'Play at ¼ speed';
+    }
+    function step(delta) {
+      stop();
+      seek(slider.valueAsNumber + delta);
+    }
+    slow.onclick = () => {
+      if (timer) return stop();
+      slow.textContent = 'Pause';
+      timer = setInterval(() => seek(slider.valueAsNumber + 1), 4000 / rate);
+    };
+    panel.querySelector('#next').onclick = () => step(1);
+    panel.querySelector('#previous').onclick = () => step(-1);
+    panel.querySelector('#close').onclick = () => panel.close();
+    panel.onkeydown = event => {
+      if (!['ArrowLeft', 'ArrowRight'].includes(event.key)) return;
+      event.preventDefault();
+      step(event.key === 'ArrowRight' ? 1 : -1);
+    };
+    slider.oninput = () => step(0);
+    panel.onclose = () => {
+      stop();
+      clips.classList.toggle('paused', paused);
+    };
+    seek(0);
+    panel.showModal();
+  }
+  const scene = document.querySelector('#scene');
+  const choices = document.querySelectorAll('[data-frame]');
+  for (const choice of choices) choice.onclick = () => {
+    for (const button of choices) button.setAttribute('aria-pressed', String(button === choice));
+    scene.alt = choice.textContent;
+    document.querySelector('#full').href = scene.src = `dist/${choice.dataset.frame}.jpg`;
+  };
+  const clips = document.querySelector('.clips');
+  for (const [file, label, frames, rate] of [
+    ['crew-stride', 'Crew · three walking directions', 24, 24],
+    ['court-work', 'Orchard Lock · packing the courier kit', 50, 20],
+    ['court-flight', 'Orchard Lock · practice flight', 90, 20],
+    ['basin-fight', 'Alder Basin · copper mine', 60, 20],
+    ['hunt', 'Orchard · hart and heron trails', 60, 30],
+    ['sortie', 'Copper mine · musket, bow and briar', 84, 30],
+    ['sortie-musket', 'Copper mine · musket close-up', 108, 30],
+    ['amber', 'Alder Basin · amber drake', 90, 30],
+    ['crossing', 'Alder Basin · freight bridge', 75, 30],
+    ['flax', 'Alder Basin · gathering flax', 90, 30],
+    ['milling', 'North bridge · barley to flour', 80, 20],
+    ['green', 'South fields · barley harvest', 60, 20],
+    ['salt', 'Salt house · first load', 72, 20],
+    ['east-post', 'Eastern fork · road lamps', 40, 20],
+    ['pitch-gallery', 'Pitch road · lookout', 50, 20],
+    ['fold', 'Western pasture · wool collection', 80, 20],
+    ['glassworks', 'Glassworks · drake encounter', 72, 20],
+    ['quarry', 'Eastern quarry · aqueduct keeper', 80, 20],
+    ['foundry', 'Lead works · reaper', 80, 20],
+    ['ore-cable', 'Lead works · hanging tubs', 50, 20],
+    ['slate', 'Western tarn · reaper', 80, 20],
+    ['spring', 'Opal spring · drake', 80, 20],
+    ['spring-bank', 'Opal spring · turn study', 54, 30],
+    ['ice-tow', 'Rimewater · ice tow', 112, 20],
+    ['calving', 'Rimewater · the shelf breaks', 100, 15],
+    ['ward-queue', 'Alder Basin · five workers recalled', 76, 10],
+    ['ward-stairs', 'Alder Basin · upper deck', 96, 20],
+    ['lens', 'Alder Basin · amber lens', 76, 20],
+    ['siege', 'Alder Basin · shield under strain', 90, 30],
+    ['siege-recall', 'Same flight · pear picker recalled', 90, 30],
+    ['anvil', 'Forge pickup · tracked crop', 96, 30],
+    ['crane', 'Counterweight installation', 96, 30],
+    ['governor', 'Ferry winch · Reaper governor', 108, 20],
+    ['drum', 'Iron Quay · fitting the dredger drum', 120, 20],
+    ['drum-lift', 'Orchard Lock · powered lift', 72, 20],
+    ['laurel-walk', 'Court · cloak in motion', 24, 24],
+    ['laurel', 'Court · weaving green wool', 78, 30],
+    ['sash-walk', 'Court · three walking bearings', 24, 24],
+    ['sash', 'Court · weaving a silver sash', 78, 30],
+    ['loom', 'Court loom · Reaper bearing', 144, 15],
+    ['sortie-return', 'Copper mine · carrying ore', 90, 30],
+    ['cider', 'Cider orchard · picking up three loads', 84, 15],
+    ['madder', 'North bank · dye works', 72, 15],
+    ['madder-walk', 'Madder · three bearings', 24, 24 * 33 / 27],
+    ['seed-press', 'Citrus press · seed drill wheel', 82, 15],
+    ['finish-8210', 'Crown hart · finishing blow', 120, 60],
+    ['pounce-1', 'Silver lynx · pounce', 96, 60],
+    ['reaper', 'Calder Works · harvesting reel', 60, 30],
+    ['valve', 'Calder Works · closing the outfall', 75, 15],
+    ['rail-walk', 'Calder Works · haul line in both directions', 66, 30],
+    ['runoff', 'Calder Works · ford', 60, 30],
+    ['calder-lift', 'Calder Works · lifting spans', 96, 20],
+    ['calder-pump', 'Calder Works · oil pump', 72, 30],
+    ['calder-ore', 'Calder Works · iron sorting', 72, 30],
+    ['mere-oil', 'Pale Mere · lamp oil', 72, 30],
+    ['mere-iron', 'Pale Mere · flooded gate', 72, 20],
+    ['belfry', 'Pale Mere · ringing the bell', 48, 30],
+    ['vigil', 'Pale Mere · the drowned tower answers', 63, 20],
+    ['bell-path', 'Pale Mere · returning over the ice', 96, 20],
+    ['cordial', 'Glasshouse · bottling pear cordial', 52, 20],
+    ['flywheel', 'Glasshouse · raising the flywheel', 80, 20],
+    ['reserve', 'Glasshouse · drawing on the reserve', 72, 20],
+    ['deck-foot', 'Court deliveries · stairs in both directions', 80, 20],
+    ['lower-up', 'Orchard Lock · lower stair boarding', 84, 20],
+    ['lower-down', 'Rimewater · leaving the lower deck', 84, 20],
+    ['traffic', 'Rimewater · upper stair', 72, 20],
+    ['pursuit', 'Opal · spring drake pursuit', 72, 30],
+    ['fall', 'Opal · fifth hit', 48, 30],
+    ['capstan', 'Rimewater · dredger capstan', 72, 30],
+    ['meter', 'Glasshouse · twin resin measures', 62, 10],
+    ['otter-dive', 'Pale Mere · otter dive', 96, 30],
+    ['otter-turn', 'Pale Mere · interrupted dive', 96, 30],
+    ['climb', 'Sun Steps · upper terrace', 60, 20],
+    ['stair-crossing', 'Sun Steps · clearing the stair', 90, 15],
+    ['tread-pair', 'Sun Steps · ascent and descent', 90, 30],
+    ['terrace-spring', 'Sun Steps · filling the pool', 90, 15],
+    ['drake-rush', 'Furnace drake', 48, 30],
+    ['elder-bank', 'Calder Works · elder arrival', 54, 30],
+    ['widow-face', 'Pale Mere · face and collar', 36, 30],
+    ['veil-entry', 'Pale Mere · approach', 36, 30],
+    ['keeper-entry', 'Sun Steps · approach', 36, 30],
+    ['veil-rush', 'Mere widow', 75, 30],
+    ['veil-collapse', 'Pale Mere · sinking veil', 48, 30],
+    ['keeper-rush', 'Aqueduct keeper', 48, 30],
+    ['keeper-collapse', 'Sun Steps · shield drop', 48, 30],
+  ]) {
+    const strip = new Image();
+    const figure = document.createElement('figure');
+    const windowBox = document.createElement('div');
+    const caption = document.createElement('figcaption');
+    const open = document.createElement('button');
+    open.textContent = label;
+    caption.append(open);
+    figure.onclick = async () => {
+      const images = Array.from(windowBox.children);
+      await Promise.all(images.map(image => image.decode()));
+      if (!panel.open) inspect(images, label, frames, rate);
+    };
+    strip.alt = label;
+    strip.style.setProperty('--duration', `${frames / rate}s`);
+    strip.style.setProperty('--frames', frames);
+    strip.onload = () => {
+      windowBox.style.width = `${strip.naturalWidth}px`;
+      windowBox.style.height = `${strip.naturalHeight / frames}px`;
+    };
+    strip.src = `dist/${file}.webp`;
+    windowBox.append(strip);
+    if (file === 'sortie') {
+      windowBox.className = 'pair';
+      const finish = strip.cloneNode();
+      finish.src = 'dist/sortie-finish.webp';
+      windowBox.append(finish);
+    }
+    figure.append(windowBox, caption);
+    clips.append(figure);
+  }
+  const toggle = document.querySelector('#toggle');
+  toggle.onclick = () => { toggle.textContent = clips.classList.toggle('paused') ? 'Play' : 'Pause'; };
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) toggle.click();
+</script>
+</html>

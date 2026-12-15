@@ -1,3 +1,104 @@
+// All four pieces share a bottom-centre mount at (0, 0). Each maker
+// finishes one detail per work cycle before lifting the piece off the bench.
+const postPaint = new Map();
+function postPiece(slot, stage = postTrades[slot].beats) {
+  const key = slot * 10 + stage;
+  if (postPaint.has(key)) return postPaint.get(key);
+  const layer = new OffscreenCanvas(144, 120);
+  const ink = layer.getContext("2d");
+  ink.scale(6, 6);
+  ink.translate(12, 18);
+  const { path, rod, disc, wash } = ironwork(ink);
+  const shade = "#301e24";
+  const brass = wash(-6, -9, 5, 0, "#5e392e", "#edc77e", "#9a5d2e", "#c79648", "#71422c");
+  if (slot === 0) {
+    const loop = "M-6 -3Q-9 -9 -2 -10L0 -12L2 -10Q9 -9 6 -3Q4 0 0 -1Q-5 0 -6 -3Z";
+    path(loop, shade, 3.5);
+    path(loop, brass, 2.35);
+    path("M-6.8 -5Q-5 -.4 -.1 -1.1Q4.8 -1 6.1 -4.4", "#4c302d99", 0.55);
+    path(
+      "M-6 -4Q-5 -1 -2 -1.7Q-4 -1.5 -3 -3Q-5 -2 -6 -4M5.8 -4Q4 0 1 -2Q3 -2 3 -4Q4 -3 5.8 -4",
+      "#795339",
+    );
+    path("M-5 -4L-4 -3M-4 -4L-3 -3M3 -3L4 -4M4 -3L5 -4", "#f8daa3", 0.23);
+    path("M-6 -6Q-6 -9 -2 -9L0 -11M1 -2Q5 -1 6 -5", "#ffe1a6", 0.52);
+    path("M-6 -7L0 -4L6 -7L0 -5Z", brass);
+    for (const [x, y] of [
+      [-6, -6],
+      [6, -6],
+      [0, -10],
+      [0, -3],
+    ].slice(0, stage)) {
+      disc(x, y, 1.7, 1.65, shade);
+      disc(x, y, 1.45, 1.4, brass);
+      disc(x, y, 0.9, 0.9, "#377272");
+      disc(x - 0.3, y - 0.4, 0.35, 0.32, "#d7e6ca");
+    }
+    ink.globalCompositeOperation = "source-atop";
+    scumble(ink, "M-10 -15H10V2H-10Z", -10, -15, 20, 17, 1.15);
+  } else if (slot === 1) {
+    const wood = wash(-6, 0, 5, 0, shade, "#9f5736", "#d89c60", "#673428", shade);
+    path("M-4 -12H4V-2H-4Z", wood);
+    disc(0, -1.6, 6.7, 1.6, wood);
+    for (let i = 0; i < 3 + stage * 3; i++) {
+      const y = -3 - i * 0.67,
+        width = 4.8 + Math.sin(i * 0.38) * 0.83;
+      disc(
+        0,
+        y,
+        width,
+        1.06,
+        wash(-5, 0, 5, 0, "#60533e", "#ddbb87", "#f3ead0", "#a8916a", "#574134"),
+      );
+      path(`M${-width + 0.3} ${y}q${width} 1.6 ${width * 2 - 0.5} 0`, "#633c294d", 0.22);
+      rod(-3, y - 0.24, 2, y + 0.34, 0.18, "#fff5d3b0");
+    }
+    disc(0, -11.7, 6.45, 1.75, wood);
+    disc(0, -12, 4.9, 1.08, "#b78052");
+    disc(0, -12, 1.85, 0.81, shade);
+    path("M-6 -11Q-4 -9 3 -10M-5 -12Q-2 -14 3 -13M-6 -1Q-4 .1 2 -.4", "#eeb87e", 0.32);
+    path("M-4 -6Q4 -9 6 -4Q8 0 10 -2", "#55362691", 1.16);
+    path("M-4 -6Q4 -9 6 -4Q8 0 10 -2", "#e8d9ae", 0.73);
+    ink.globalCompositeOperation = "source-atop";
+    scumble(ink, "M-10 -15H10V2H-10Z", -10, -15, 20, 17, 0.92);
+  } else if (slot === 2) {
+    const hide = "M-9 -10L7 -11L9 -8L8 -1Q1 1 -8 -.8Z";
+    path("M-6 -8Q-2 -20 6 -9", shade, 2);
+    path("M-6 -8Q-2 -20 6 -9", "#b78055", 0.8);
+    path(hide, shade, 1.3);
+    path(hide, wash(-9, -4, 9, -6, "#422429", "#813837", "#9d4831", "#492329"));
+    const flap = "M-9 -10Q-6 -12 7 -11L8 -6Q2 -2 -8 -5Z";
+    path(flap, shade, 1.2);
+    path(flap, wash(0, -12, 1, -4, "#c76c48", "#873b2b", "#69312b"));
+    path("M-8 -9Q-4 -11 6 -10M-7 -4L-7 -2L-3 -1.4M7 -5L6 -2", "#d6915c", 0.42);
+    scumble(ink, hide, -10, -12, 20, 14, 0.97);
+    for (let i = 0; i < stage * 3; i++) {
+      const x = -7 + i * 1.22;
+      rod(x, -4.71 - x * x * 0.026, x + 0.68, -4.71 - (x + 0.68) ** 2 * 0.026, 0.29, "#eac491");
+    }
+    path("M-1 -9L1 -10L2 -3L0 -1L-1 -3Z", "#4d2724");
+    disc(0.4, -4, 1.1, 0.84, brass);
+    path("M-.5 -8.7L.3 -5M-.4 -4.3Q0 -5 1 -4.6", "#e2ac73", 0.35);
+  } else {
+    const cloth = "M-9 -8Q-6 -11 0 -9L8 -11L9 -2L2 0L-9 -2Z";
+    path(cloth, shade, 1.2);
+    path(cloth, wash(-9, -9, 8, -1, "#2a3338", "#4d7771", "#94ad91", "#345654", "#182c37"));
+    path("M-9 -8L2 -6L8 -10L8 -7L2 -4L-8 -6Z", "#203c42");
+    path("M-8 -8L2 -6L8 -10M-8 -3L2 -1L8 -3", "#d3bc80", 0.59);
+    for (let i = 0; i < stage; i++) {
+      const x = -6 + i * 3;
+      path(`M${x} ${-8 + i * 0.38}q1.5 1 .4 4.8`, "#a47742", 0.82);
+      path(`M${x} ${-8 + i * 0.38}q1.1 1 .4 4.8`, "#edd097", 0.29);
+    }
+    path("M3 -5L7 -7M4 -3L7 -5M-7 -4L-1 -2.4", "#bec4a4", 0.42);
+    scumble(ink, cloth, -10, -12, 20, 14, 1.1);
+  }
+  postPaint.set(key, layer);
+  return layer;
+}
+function showPostPiece(ink, slot, x, y, size, stage) {
+  ink.drawImage(postPiece(slot, stage), x - 12 * size, y - 18 * size, 24 * size, 20 * size);
+}
 function mewsCourt(camera, point = mews, age = 40) {
   const [left, base] = camera.project(...point);
   pen.save();
@@ -34,11 +135,26 @@ function mewsCourt(camera, point = mews, age = 40) {
   }
   line(-13, -34, 13, -34, "#231f21", 4);
   line(-13, -35, 13, -35, "#f4cb80", 1.2);
-  if (point === mews && town.post && town.post.flight == null) {
-    for (const slot of town.post.delivered) {
-      const level = -4 - slot * 3;
-      line(11, level, 25, level, ["#efb25a", "#fbecd0", "#8d3030", "#d49952"][slot], 3);
+  if (point === mews && town.post) {
+    ellipse(26, 1, 19, 3, "#201d2466");
+    for (const x of [13, 38]) {
+      line(x, -1, x, -13, "#36242a", 3);
+      line(x - 0.6, -2, x - 0.6, -13, "#ac7543", 0.85);
     }
+    line(10, -12, 41, -12, "#3b2224", 4);
+    line(10, -14, 41, -14, "#c5955e", 1.6);
+    const table = [
+      [21, -14],
+      [28, -14],
+      [13, -14],
+      [37, -14],
+    ];
+    for (const slot of [3, 1, 2, 0])
+      if (
+        (town.post.flight == null || town.tick === town.post.flight) &&
+        town.post.delivered.includes(slot)
+      )
+        showPostPiece(pen, slot, ...table[slot], 0.67);
   }
   pen.restore();
 }
@@ -106,7 +222,7 @@ function courierPose(fraction) {
     wing = 1 - smoothUnit((part - 0.2) / 0.2) + smoothUnit((part - 0.62) / 0.22);
     brake = smoothUnit((age - 73) / 7);
   }
-  return { across, height, face, bank, phase, wing, brake, rest, age };
+  return { across, height, face, bank, phase, wing, brake, rest, age, practice };
 }
 function riverGlass(left, top) {
   pen.save();
@@ -141,7 +257,8 @@ function snatchPoint(age, face, left, base, zoom) {
 function courtHawk(camera, fraction) {
   const hawk = town.hawk;
   if (!hawk) return;
-  const { across, height, face, bank, phase, wing, brake, rest, age } = courierPose(fraction);
+  const { across, height, face, bank, phase, wing, brake, rest, age, practice } =
+    courierPose(fraction);
   const [left, base] = camera.project(across, height);
   pen.save();
   pen.translate(left, base);
@@ -234,6 +351,18 @@ function courtHawk(camera, fraction) {
       );
       fill("M6.6 -.6Q9.8 .4 8.3 3.9L7.5 2.1Z", ink);
     }
+    pen.restore();
+  }
+  if (practice >= 0 && practice < 110 && town.post.delivered.length === postTrades.length) {
+    pen.save();
+    pen.translate(0, -6);
+    const pass = practice < 66 ? practice : practice - 66;
+    const trail = Math.sin(Math.PI * Math.min(1, pass / 44));
+    pen.rotate(face * trail * (0.52 + 0.09 * Math.sin(pass * 0.64)));
+    line(0, 0, 0, 7, "#362324", 1.8);
+    line(-0.4, 0, -0.4, 7, "#e4c98c", 0.74);
+    showPostPiece(pen, 2, 0, 15, 0.65);
+    showPostPiece(pen, 0, 0, 13, 0.32);
     pen.restore();
   }
   if (rest) {

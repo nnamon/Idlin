@@ -31,8 +31,8 @@ function reedHeron(brush, mantled, pose, phase) {
       [0.24, 4, 8, 5, 0.54, -0.24],
       [0.47, 7, 13, 7, 1.46, -0.25],
       [0.59, 2, 4, 6, 1.67, -0.14],
-      [0.72, -5, -23, 25, 0.96, 0.15],
-      [0.81, 2, -21, 28, 0.16, 0.08],
+      [0.715, -3, mantled ? -12 : -23, mantled ? 35 : 26, 0.96, -0.02],
+      [0.81, 2, mantled ? -11 : -21, mantled ? 34 : 28, 0.16, 0.08],
       [0.94, 4, -2, 6, -0.06, 0],
       [1, 0, 0, 0, 0, 0],
     ],
@@ -83,37 +83,51 @@ function reedHeron(brush, mantled, pose, phase) {
   brush.translate(0, level);
   function wing(far) {
     brush.save();
-    brush.translate(-8, far ? -6 : -3);
-    brush.rotate(-(far ? 1.45 : 1) * spread - (far ? 0.1 : 0));
+    brush.translate(-7 + spread * 4, far ? -6 : -3);
+    brush.rotate(-(far ? 1.18 : 0.79) * spread + (far ? 0.18 : 0.1));
     const length = mantled ? 63 : 51;
-    for (let index = 0; index < 12; index++) {
-      const fan = index / 11,
-        angle = -0.14 + fan * 0.45 + (fan - 0.32) * spread * 0.44;
-      const tip = length - 14 * fan + sin(index * 3) * 2;
+    for (let index = 0; index < 10; index++) {
+      const fan = index / 9,
+        angle = -0.04 + fan * 0.25 + (fan - 0.22) * spread * 0.57;
+      const tip =
+        length - 26 * fan ** 2 + sin(index * 2.7) * 1.7 - (far ? 7 : 0) * (1 - spread * 0.6);
       brush.save();
       brush.rotate(angle);
       fill(
-        `M2 -6 Q28 -11 ${tip} 1 Q${tip - 7} 6 7 4Z`,
-        far ? ink : shade(-6, 4, "#43697a", ink, "#0f1929"),
+        `M2 -6 Q28 -9 ${tip - 3} -1 Q${tip + 2} 1 ${tip - 1} 3 Q${tip - 7} 6 7 4Z`,
+        far ? "#182732" : shade(-6, 5, "#638284", ink, "#0f1929"),
       );
-      stroke(`M16 -3 Q34 -4 ${tip - 1} 1`, far ? "#53627c" : "#85a2af", 0.58);
-      stroke(`M${tip - 7} -1 l5 1.6`, far ? "#738391" : mantled ? "#e6ab60" : silver, 0.95);
+      stroke(`M12 -3 Q27 -4 ${tip - 1} 1`, far ? "#435368" : "#84999b", 0.7);
+      if (!far) stroke(`M${tip - 7} -1 l5 1.6`, mantled ? "#d3985d" : silver, 0.92);
       brush.restore();
     }
-    fill(
-      "M-8 4 Q-5 -24 27 -13 Q37 -9 46 1 Q24 16 1 11Z",
-      far ? ink : shade(-14, 11, ivory, silver, mantled ? "#296268" : "#516582", ink),
-    );
-    if (!far)
-      for (let row = 0; row < 3; row++)
-        for (let index = 0; index < 9; index++) {
-          const across = index * 3.8 + row * 2,
-            top = -10 + row * 4 + (index - 3) ** 2 * 0.21;
-          fill(
-            `M${across - 4} ${top} q8 -5 14 5 q-6 -3 -14 -5`,
-            row === 0 ? "#f8f3dfbd" : row === 1 ? "#d5e7d985" : "#7bb3ab8c",
-          );
+    const cover = "M-8 4 C-9 -12 3 -17 18 -14 Q29 -13 43 4 Q25 12 1 11Z";
+    fill(cover, far ? ink : shade(-14, 11, silver, "#52686c", ink));
+    if (!far) {
+      const tones = mantled
+        ? ["#a35439", "#9cb0a2", "#4e7a77", "#24505b", "#172c41"]
+        : ["#decfb0", "#a9b7b5", "#788f98", "#526578", "#313f53"];
+      for (let row = 4; row >= 0; row--)
+        for (let index = 6; index >= 0; index--) {
+          const across = -6 + index * 4.5 + row * 0.85,
+            top = -13 + row * 4.2 + (index - 2.2) ** 2 * 0.43 + sin(index * 9 + row) * 0.7;
+          brush.save();
+          brush.translate(across, top);
+          brush.rotate((index - 2) * 0.085 - row * 0.033);
+          fill("M0 2 Q4 -3 11 0 Q16 2 18 6 Q8 6 0 2", tones[row]);
+          stroke("M1 1 Q7 -2 16 5", row ? "#dae4d46b" : "#f6d497a6", 0.95);
+          stroke("M5 3 Q11 5 16 5", "#14243277", 0.84);
+          brush.restore();
         }
+      for (let tuft = 0; tuft < 10; tuft++) {
+        const top = -11 + tuft * 1.45;
+        stroke(
+          `M-5 ${top} q10 -5 ${17 + 7 * sin(tuft * 4)} ${3 + tuft * 0.51}`,
+          mantled ? ["#edba78", "#993b2b", "#ce6535"][tuft % 3] : tuft % 2 ? silver : ivory,
+          1.45,
+        );
+      }
+    }
     brush.restore();
   }
   wing(true);
@@ -133,10 +147,26 @@ function reedHeron(brush, mantled, pose, phase) {
   const head = -24 + reach,
     high = (mantled ? -40 : -31) + bend;
   const neck = `M-6 3 C-44 3 ${head + 31} ${high + 5} ${head} ${high}`;
-  stroke(neck, ink, 14);
-  stroke(neck, "#8c9eab", 12);
-  stroke(neck, "#e9e0cb", 9);
-  stroke(`M-10 3 C-46 0 ${head + 26} ${high + 5} ${head - 1} ${high - 2}`, ivory, 3.8);
+  stroke(neck, "#394652", 13);
+  stroke(neck, "#959d95", 11.5);
+  stroke(neck, "#e1d6ba", 8.5);
+  stroke(`M-10 3 C-46 0 ${head + 26} ${high + 5} ${head - 1} ${high - 2}`, ivory, 3);
+  for (let bar = 1; bar < 10; bar++) {
+    const part = bar / 12,
+      rest = 1 - part;
+    const across =
+      -6 * rest ** 3 -
+      132 * rest ** 2 * part +
+      3 * (head + 31) * rest * part ** 2 +
+      head * part ** 3;
+    const top =
+      3 * rest ** 3 + 9 * rest ** 2 * part + 3 * (high + 5) * rest * part ** 2 + high * part ** 3;
+    stroke(
+      `M${across - 1.5 + sin(bar * 4)} ${top} l.7 ${1 + cos(bar * 3) * 0.55}`,
+      "#4b444092",
+      1.1,
+    );
+  }
   for (let index = 0; index < 11; index++) {
     const start = -19 + index * 1.3;
     stroke(
@@ -149,14 +179,16 @@ function reedHeron(brush, mantled, pose, phase) {
   brush.save();
   brush.translate(head, high);
   brush.rotate(pitch);
-  if (mantled)
-    for (let index = 0; index < 8; index++) {
-      const tip = 24 + index * 2;
-      fill(
-        `M-4 -5 Q8 ${-22 + index} ${tip} ${index * 2 - 12} Q12 ${-14 + index} 4 -1Z`,
-        index % 2 ? "#93262e" : "#d55134",
-      );
-    }
+  const trail = 3 * sin(phase * 2 * PI) + pitch * 12;
+  for (let index = 0; index < (mantled ? 6 : 2); index++) {
+    const tip = (mantled ? 48 : 26) - index * 3.5;
+    const drop = (mantled ? 9 : 2) + trail - index * 4;
+    fill(
+      `M-4 -5 Q10 ${-19 + index} ${tip} ${drop} Q12 ${-14 + index} 4 -1Z`,
+      mantled ? ["#692331", "#b4452b", "#d47341"][index % 3] : ink,
+    );
+    stroke(`M0 -6 Q13 ${-17 + index} ${tip} ${drop}`, mantled ? "#f3b470" : "#87999c", 0.72);
+  }
   fill("M-10 1 Q-8 -12 5 -8 L17 -3 L8 0 Q4 10 -10 1", shade(-9, 5, ivory, "#ede4cc", silver));
   fill("M-8 -2 Q2 -8 19 -5 L3 0 L-6 1Z", ink);
   fill("M-6 -3 L-35 2 L-6 2Z", bronze);
@@ -167,7 +199,7 @@ function reedHeron(brush, mantled, pose, phase) {
   brush.restore();
   brush.restore();
 }
-function drawHart(brush, kind, pose, phase, stop = 0) {
+function drawHart(brush, kind, pose, phase, stop = 0, blossoms) {
   if (kind >= 4) return reedHeron(brush, kind === 5, pose, phase);
   const { sin, cos, PI } = Math,
     chief = kind % 2,
@@ -405,6 +437,15 @@ function drawHart(brush, kind, pose, phase, stop = 0) {
           [19, -25],
           [-7, -35],
         ]) {
+          if (pose === 3) {
+            const release = 3 + ((across + 16) % 4);
+            const cell = Math.round(phase * 31);
+            if (cell === release && blossoms) {
+              const point = brush.getTransform().transformPoint({ x: across, y: level });
+              blossoms.push([((release - 0.5) * 7) / 31, point.x - 96, point.y - 135]);
+            }
+            if (cell >= release) continue;
+          }
           dot(across - 1, level, 3.7, 1.6, leaf, -0.72);
           dot(across + 1, level + 1, 2.9, 1.3, glint, 0.42);
           dot(across - 1, level - 1, 1.6, 1.4, winter ? bib : "#ed6860");

@@ -1,0 +1,121 @@
+# Idlin local broadcast
+
+The unpacked folder needs Node.js 24 and desktop Chromium. There are no
+packages to install. Keep the folder writable and use one process per save.
+
+In a terminal in this folder, run
+
+```sh
+node orchard/owner.cjs data/voyage.json --voyage --viewer
+```
+
+Open http://127.0.0.1:4320/ on this computer. F follows the next citizen.
+I opens their inventory. Escape closes the panel or clears Following.
+In the Basin, I shows the citizen’s plan, cargo and gear. O or the
+portrait opens the site map. Banked goods count toward the citizen’s
+deliveries even when the city later spends them or the cargo spoils.
+After a Basin trip, Last Basin lists what that citizen delivered before
+the city's spending and spoilage. Scroll to City stores to see the remaining
+stock across all expeditions. The browser cannot issue orders or pause
+the city. The simulation keeps running while the terminal stays open,
+even if the browser closes.
+
+By default the roster comes from the bundled fifteen-person chat fixture. To try
+an order, paste this line into the terminal and press Enter.
+
+```json
+{ "sender": "LuckyLuka_", "message": "!trail" }
+```
+
+## Use your own crew
+
+For a new save, put one to fifteen citizens in data/crew.json. Keep this
+file private. Give each citizen a distinct local ID and a unique display
+name up to 25 characters long. The streamer must be in the list.
+
+```json
+{
+  "streamer": "local:1",
+  "citizens": [{ "id": "local:1", "name": "Elspeth" }, { "id": "local:2", "name": "Hazel" }]
+}
+```
+
+```sh
+node orchard/owner.cjs data/custom.json --crew data/crew.json --voyage --viewer
+```
+
+Send orders with the account ID. The owner ignores any sender name in
+this mode. Only the streamer can order the lens or flywheel.
+
+```json
+{ "senderId": "local:2", "message": "!trail" }
+```
+
+The terminal trusts whoever writes to it. IDs are identifiers, never
+passwords or tokens. The viewer receives the display names. Keep the crew
+file with your save. You can reorder its entries. Changing a name, ID,
+membership or streamer requires a new save.
+
+## Orders
+
+At Pale Mere, send `!tow` from the belfry worker to toggle the bell
+order before winding finishes. Ringing costs one glass. After 1.4 seconds
+the lights mark the ice crossing and the fog lifts from the widow trail.
+
+At Calder Works, send `!valve` from a scout on the upper haul line
+before reaching the pipe. Repeat to cancel before the final approach.
+One scout can stop for 1.8 seconds to close the discharge. After another
+0.9 seconds the far party can cross the ford at full pace until departure.
+A recall during the turn takes effect once the valve shuts.
+
+During travel after a Basin harvest, send `!cordial` while a grower has
+a free bottling shift. It costs three pears, one salt and two reeds.
+Repeat before bottling starts to cancel and recover the ingredients.
+The next time that citizen walks a load back to the quay, they move
+20% faster for that return. A rescue ends the effect.
+
+After the first return from the Basin, send `!sash` to commission a
+silver sash for three flax and two silver. Repeat to cancel before a
+weaver takes the order. Inspect the citizen to check progress. Once
+finished, the same order stores or wears it.
+
+Send `!laurel` to reserve four wool and two hemp for a green cloak. The
+same cancellation and wear controls apply. A citizen can wear both
+garments and can have one unfinished order at a time.
+
+For quicker recovery after a hit in the Basin, send `!setOpal` during
+travel. This uses six opal and two silver. A jewel takes either opal or
+amber. The setting stays with the piece until it is lost.
+
+During travel, send `!setAmber` to spend two amber and one silver on
+your worn jewel. Inspect its hunting bonus in the inventory. Use
+`!storeJewel` to take it off and `!jewel` to wear it again or cycle pieces.
+
+On a later Basin stop the fixture streamer can spend six tin, five
+quartz and four bog oak from previous trips on a permanent flywheel.
+Send the same order again to cancel before the last 72 seconds.
+
+```json
+{ "sender": "joshyboy88", "message": "!flywheel" }
+```
+
+During a Basin stop, citizens can send `!gather Pears` (or any site name),
+`!recall`, `!mill`, `!madder`, `!push`, `!withdraw`, or a combat style
+(`!sword`, `!musket`, `!bow`, `!briar`). Once one amber and two silver are
+banked, the streamer can toggle the shield lens with `!lens` before the last
+72 seconds. The terminal trusts the supplied name or ID. Never pipe public
+messages into it directly. The read-only feed exposes the full game state to
+local processes on the same computer.
+
+Use Ctrl+C to save and stop. Run the same command to resume. Keep the
+data folder when replacing the game files. The owner saves every ten
+seconds and on accepted orders. It does not advance while stopped.
+
+For a separate browser game, open `orchard/index.html` (or
+`orchard/index.html?voyage` for Basin detours) directly. Its save
+stays in that browser profile. It cannot resume the terminal's voyage.
+
+In Alder Basin a fifth wound or missing departure costs your carried
+load and equipped rewards. Banked deliveries and stored items survive.
+Inspect Lost gear after the city leaves. A fallen citizen recovers
+aboard after eight seconds or at departure, whichever comes first.

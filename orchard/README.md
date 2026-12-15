@@ -3,29 +3,239 @@
 [Restart handoff](HANDOFF.md) · [Source and art catalogue](CATALOGUE.md) ·
 [Design record](../docs/decisions/0080-orchard-lock.md)
 
-Open `orchard/index.html` directly in a desktop Chromium browser. The page runs
-one local world with the 15 citizens from `content/chat/crowd-15.txt`. Use one
-tab. It has no connection to the earlier server, chat, saves or Tactics VM.
+In a repository checkout, build the ignored artwork in `orchard/dist/` once
+before opening the page (see [Build and verify](#build-and-verify)). Then open
+`orchard/index.html` directly in a desktop Chromium browser for the six-stop
+circuit, or [index.html?voyage](index.html?voyage) to include Alder Basin
+detours. The page runs one local world with the 15 citizens from
+`content/chat/crowd-15.txt`. Use one tab. It has no connection to the earlier
+server, chat, saves or Tactics VM.
 
 The browser saves locally every 100 ticks, on orders, on pause and when leaving
 the page. Reopen the same file in the same browser profile to resume. Time does
 not advance while closed. A session-only warning means the page cannot save or
 another tab changed the save. An unreadable save is left untouched. To start
-over, close other copies, remove `idlin.orchard.v1` in browser local storage
-and reload. Moving the file or changing profiles may give it separate storage.
+over, close other copies, remove `idlin.orchard.v1` (or `idlin.orchard.voyage.v1`
+for `?voyage`, `idlin.orchard.lock.v1` for `?route=lock`) in browser local
+storage and reload. Moving the file or changing profiles may give it separate
+storage.
+
+Following survives a reload in the same tab on the saved circuit. Escape
+clears it. During travel the card shows a requested trail when there is one.
+Assignments are settled at arrival. The card keeps recent delivery and
+credit messages ahead of the request.
+
+## Portable broadcast
+
+[Run the local edition](LOCAL.md) from its unpacked folder. It includes the
+15-person fixture, the editable renderer and the art used during play.
+The local edition needs Node.js 24 and Chromium. The viewer listens on
+the owner's loopback interface. Nothing starts when building the folder.
+
+To assemble a fresh copy after building the art, run
+`docker compose run --rm dev node orchard/portable.cjs captures/Idlin`.
+Choose an unused folder under captures. The builder refuses to overwrite a
+previous copy. It includes no saves, review footage or dependency tree.
+Use the unpacked copy on the streamer's computer. A process inside the
+ordinary dev container has its own loopback interface.
+
+For the integration check, wait for the capture list to clear, then run
+`docker compose run --rm --entrypoint node capture orchard/broadcast-test.cjs`.
+The test builds a temporary copy, launches its owner and Chromium in the
+same container, and closes them afterwards. No port is published.
+
+## Detached replay
+
+Run `docker ps --filter label=com.docker.compose.service=capture`. When
+the list is empty, run
+`docker compose run --rm --entrypoint node capture orchard/detached.cjs`
+after building the art. The Node process owns this trial world. It sends
+an order from LuckyLuka_, disconnects the browser during the journey,
+restores the owner from a temporary file and reconnects the viewer. Compare
+`dist/detached-3250.jpg` with `dist/replay-3250.jpg` for the same hunter.
+The run prints frame intervals for two short live sections. It advances
+the longer stretches with explicit simulation steps.
+
+This is a local integration test. It opens no listening port. The page
+still runs independently when opened directly. The test does not connect
+to chat or replace the server.
+
+## A circuit through Alder Basin
+
+Open [the voyage](index.html?voyage). The city calls at Alder Basin after
+boarding at Orchard Lock, then once every six crossings. No order is
+required. The ordinary circuit and this voyage keep separate browser saves.
+The standalone Basin below still starts at the quay on each reload.
+
+The siege can spoil cargo. A citizen who misses departure loses their
+bundle and all worn rewards. Inspect Lost gear after departure.
+Stored items, banked deliveries, appearance, skills and combat style survive. On return, five units of iron ore supply
+one iron and ten pitch supply one fuel. The other cargo stays in city
+stores. The next ordinary stop after the first siege is Rimewater.
+
+## Alder Basin
+
+Press I while following a citizen to see their current order and cargo.
+Carried goods and worn rewards are lost on death or a missed departure.
+Banked deliveries survive. The citizen keeps their fighting style.
+O or the portrait switches to the site map. Escape closes the panel
+without dropping the citizen.
+
+Open [the wide landing](index.html?basin) from the reference page after building.
+The 15 citizens can travel to 22 sites. The wheel switches between
+the valley, 2× and 4×. Point at a location before zooming in. Escape returns
+to the valley. Click a citizen or press F to select one, click a resource to
+send them there via the quay, or press H to recall them. Space pauses play.
+
+Press O or click the portrait to see remaining stock at all 22 sites.
+Escape closes the labels first. At the two orchards, Bog oak,
+Amber, Silver, Tin, Resin, Pitch and Madder, citizens walk from the road to separate
+loads. Calling someone back before pickup leaves their load for another worker.
+
+Send a citizen to the red cloth on the north bank. After they bring madder
+back to the quay, select them and press Y to wear the dyed cloth. Press Y
+again to restore their original colours. The ordinary Basin remembers the
+choice per citizen in this browser. Named encounters start in their own kit.
+
+Select a citizen before they reach the last 138 units of their route.
+Press 1 for sword, 2 for musket, 3 for bow or 4 for briar magic. The
+Following card shows their choice. The ordinary `?basin` landing remembers
+each citizen's style in this browser. Choose 1 to return to Sword. Named
+encounter starts use their own equipment and leave those choices alone.
+S toggles the musket sound (off by
+default). The [Copper mine start](index.html?basin&sortie) opens on a
+mixed party as the gunner comes into range. The rest of the expedition
+continues while you watch. Escape shows the whole valley.
+
+At the [eastern fork](index.html?basin&post), the tower lamps from left
+to right show Quartz, Lead and Hemp. Each stays lit while someone is
+beyond the fork on that road. The preview sends the Barley worker to Lead.
+
+Open the [south fields](index.html?basin&barley) at the first barley harvest.
+Select the barley carrier and press M to take the next load to the
+[north bridge mill](index.html?basin&mill). Press M again before reaching
+the quay to cancel. The carrier walks past the city with 8 barley and
+returns with 12 flour. Press H before milling finishes to bring the grain
+home instead. The extra trip leaves the whole load at risk until delivery.
+
+The [western pasture](index.html?basin&fold) opens as the first carrier
+approaches the wool bench. Each tied fleece holds seven wool. The flock
+stays in the pasture when the bench empties.
+
+The [glassworks](index.html?basin&glassworks) sends the Tin carrier to help
+at River Glass with a bow. The drake usually drives the lone collector
+back to the quay. Each load they bring home is worth 16 glass. Upriver,
+the [salt house](index.html?basin&salt) has six heaps on two timber
+platforms. Each heap yields six salt. Each pair supplies one hearth.
+
+The [eastern quarry](index.html?basin&quarry) starts at the end of the
+Quartz road. The Hemp carrier joins the expedition as an archer. The
+pair can bring home 22 quartz if they defeat the keeper. The road runs
+along the near shore. The aqueduct carries water only.
+
+The [Lead works](index.html?basin&foundry) open as the first of three
+citizens reaches the reaper. The party brings a musket, bow and sword.
+Each stack they collect from the siding holds 14 lead.
+
+At the [western tarn](index.html?basin&slate) a party with a bow, briar
+magic and a sword approaches from the east. The reaper guards six stacks
+of slate on the near shore. Each citizen can bring back 13 slate.
+
+At [Opal spring](index.html?basin&spring) three citizens approach the
+drake along the west edge of the bath. Each can bring back 15 opals.
+
+This is a separate 265-second expedition. It never reads or writes the saved
+campaign. Four wounds force a retreat. A crew can share a fight, and cargo
+still out at departure is lost.
+
+Once the crew has delivered one amber and two silver, press B to order a
+shield lens. Press B again to cancel. With 72 seconds left the order locks,
+the town spends the materials and the lens rises above the glasshouse.
+The winches can now store 29 charges instead of 25.
+
+In `?voyage`, on a later expedition press Q to order the glasshouse flywheel. It
+costs six tin, five quartz and four bog oak from previous trips. Press Q again
+to cancel before the last 72 seconds. By default the city keeps the goods.
+Once fitted, the wheel saves up to six surplus winch strokes per fill.
+Its quartz lights go dark as the shield calls on the reserve. The wheel
+stays aboard between expeditions and starts each stop empty.
+
+Watch the river when the countdown reaches one minute. Flights of nightwings
+are closing on the city. Citizens who finish their routes or return on recall
+walk up the gangway to turn the shield winches. A new order sends a worker
+back down the same stairs. To bring the pear picker back early, select the first
+citizen with F and press H with 66 seconds left. Zoom in over the clock tower
+to see the first impacts. A moth that gets through spoils one or two goods.
+The town tally deducts those losses and the lens cost. Personal totals show
+deliveries. Reload to restart. No stock carries into the saved campaign.
 
 ## Build and verify
 
+For a handoff, install the workspace dependencies as described below, then
+check `docker ps --filter label=com.docker.compose.service=capture`.
+When empty, run `docker compose run --rm --entrypoint sh capture orchard/baseline.sh`.
+This runs the world tests, builds the artwork in a fresh temporary directory,
+captures the game and checks the review page. It copies the results into
+`orchard/dist/` only after the checks pass. A failed run leaves the previous
+review in place. Open [the reference](baseline.html) to compare the five
+regions, crossing, Following and explicit inspection. The motion studies
+and wardrobe are available from the same page. Open a motion study to step
+with the arrow keys, scrub to a frame or play at quarter speed. Escape
+restores the previous playback setting.
+
 From the repository root, install the workspace dependencies once with
-`docker compose run --rm dev pnpm install`. Check that no other capture is
-running before starting the build:
+`docker compose run --rm dev pnpm install`. `orchard/baseline.sh` runs all nine
+Node simulation tests, builds the artwork, runs the full capture suite and
+checks `baseline.html`. To build only the artwork or run individual checks,
+confirm no other capture is running before starting a capture command:
 
 ```sh
 docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint sh capture -ec 'node orchard/build.cjs && node orchard/smoke.cjs'
 docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/replay.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/voyage-pace.cjs
+docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/wardrobe.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/court.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/pace.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/expedition.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/bank.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/calving.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/winch.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/otter.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/basin.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/green.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/harvest.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/madder.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/sortie.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/hunt.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/siege.cjs
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/fall.cjs
+docker compose run --rm dev node orchard/endurance.cjs
+docker compose run --rm dev node orchard/crossing.cjs
+docker compose run --rm dev node orchard/owner-test.cjs
+docker compose run --rm dev node orchard/crew-test.cjs
+docker compose run --rm dev node orchard/sash-test.cjs
+docker compose run --rm dev node orchard/cordial-test.cjs
 docker compose run --rm dev node orchard/dispatch.cjs
+docker compose run --rm dev node orchard/hunt-test.cjs
 docker compose run --rm dev node orchard/resume.cjs
 ```
 
@@ -35,26 +245,150 @@ the scenery and animation sheets into ignored `orchard/dist/`. Open
 The smoke test opens the page from disk, checks selection and playback, then
 writes `610.jpg`, `2471.jpg` and `3262.jpg` there. The dispatch test runs the
 world without a browser, including small crews, fittings, hunts and flood losses.
-The resume test compares 100 round trips with uninterrupted play. `save.js`
+For the longer hunt check, run
+`docker compose run --rm -e IDLIN_LONG=1 dev node orchard/hunt-test.cjs`.
+It advances 20 crews through 12,000 ticks each, checking that each style
+can land hits and the city can complete two journeys. It does not measure
+reward balance or frame rate.
+The resume test compares 169 save boundaries with uninterrupted play and separately
+checks the Pale Mere bell order and return over the ice. `save.js`
 stores references by index, including shared points on the map. Change the save
 key version if changing the fixed route table or incompatible world fields.
 
 ## Play
 
+The standard circuit visits Orchard Lock, Rimewater, Calder Works, Pale Mere,
+the Sun Steps and Rimewater again. On the second visit a dredger has reached
+the ice. Breaking its shell takes out part of the shelf. Hunters using the
+shortcut slow down and walk around the open water. The bridge stays open
+until the flood. `index.html?route=lock` repeats just the original two landings for
+timed regression captures and uses `idlin.orchard.lock.v1` as a separate save.
+
 Space pauses or resumes. With reduced motion enabled, press Space to start.
 Click a citizen or pennon to follow without moving the camera. F cycles through
-citizens. Click the portrait or press O to see available orders. Escape closes
-orders, then clears the selection. Tab shows exposed cargo during a landing.
+citizens. Click the portrait or press O to see available orders. Press I or
+choose Inventory to inspect cargo, equipment and stored goods. Escape closes
+the panel, then clears the selection. Tab shows exposed cargo during a landing.
+
+The hunt and recall rules set the reason for a return when they turn the
+citizen around. The card shows that decision until another action replaces
+it. Changing the next hunt preference cannot rewrite a decision already made.
 
 With someone selected, R changes work preference, T requests a route, B chooses
-the next fitting, L offers or requests glass and P volunteers for the press.
-On expeditions H recalls a scout, C requests a hawk and G changes the risk order
-or offers a tow at the winter waterworks.
+the next fitting, L offers or requests glass, P volunteers for the press and S
+toggles whether the ferry operator spends salvage gear at the flood.
+On expeditions H recalls a scout, C requests a hawk, D spends one glass at the
+sluice to raise the shortcut (or fill the spring at the Sun Steps) and G changes
+the risk order or offers one glass to power the Rimewater tow or ring the Pale
+Mere bell.
+The bell lights a path for returning hart hunters without cleats. They can
+take it with at most one glass and enough time left before the flood.
+When the drowned tower lights up, the fog lifts on the widow trail too.
+Those hunters regain full walking speed even without cleats.
+
+At Calder Works select an outbound hunter on the upper rail line and
+press X to shut the discharge on the way past. The hunter stops for
+1.8 seconds. Nine ticks later the runoff stops slowing the far party.
+Press X again before reaching the pipe to cancel.
+
+On the viaduct after a Basin trip, select a citizen and press Z to order
+pear cordial. The glasshouse needs three pears, one salt and two reeds.
+Z cancels until bottling starts. I shows the flask in storage once filled.
+Hover over it to see the grower. Following credits them on the next loaded
+walk home. See `cordial-test.cjs` for the paired Rimewater runs.
+
+K cycles through sword, musket, bow and briar before a hunt. The local
+owner accepts `!sword`, `!musket`, `!bow` and `!briar` from the named
+citizen. A hunter keeps the chosen style until back at the quay. In a
+saved voyage the choice carries into and out of Alder Basin. The opening
+crew still defaults to swords. Freight defence has its own timing.
+
+A changes hair, W changes the cut of the clothes and Y changes the dye.
+Each cycles back to the original. These choices are saved per citizen and
+cost no resources. Pennants keep the dye used when they were hung.
+
+N or `!laurel` orders a green wool cloak for four wool and two hemp.
+Repeat before weaving starts for a full refund. After delivery the same
+key toggles the cloak. It covers the winter mantle without changing
+protection. The cloak and sash share the two looms.
+
+On a voyage, V or `!sash` reserves three flax and two silver from the
+last expeditions. Repeat to cancel before the court assigns a weaver.
+At the next boarding, up to two available workers take the oldest orders.
+Inspect the client to see who took the work. The sash equips when finished.
+Use V again to store or wear it. It reduces stagger on ordinary hunts by
+one tick, down to the existing three-tick minimum.
+
+U puts the worn shoulder piece in storage. J puts it back on or switches
+between banked pieces. The first find and higher ranks equip on return
+unless you deliberately left the slot empty. Each equipped rank cuts
+stagger by one tick, down to three ticks.
+Parts recovered from feral machines enter the city stock on return. Before
+that, both parts and jewellery can be lost to the flood.
+The first seed wheel goes to the citrus press. On each crossing the first
+oil batch then yields two flasks. Pressing boot resin leaves the extra
+flask available for the next oil batch on that crossing.
+The metering gear gives the glasshouse a pattern for a twin measure. On
+the next resin shift the grower spends one fitting if at least two are
+available. Each batch then supplies two hunters. The first capstan from
+the dredger lets an operator power the ice tow and keep the glass.
+The first winch drum from the dredger goes to the lower quay. A free worker
+fits it during travel. The bridge then rises in two seconds instead of three,
+giving the scouts an extra second before the flood.
 
 The runner spends the first two pieces of glass on cleats and a harness with
 split tails. The third goes into the blade. Choosing the blade first puts all
 three into the blade and earns the long embroidered cloak. A change of order
 takes effect at the next fitting. The lynx mantle can go over either outfit.
+After a fitting, press `M` while following its owner to switch between the
+full mantle and just the fur collar. The choice persists and keeps the same protection.
+
+## Local owner
+
+Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json --voyage`
+from the repository root. For a fixed crew of 1–15, see [Use your own crew](LOCAL.md#use-your-own-crew).
+Without a crew file the process starts the 15-citizen fixture and
+advances ten ticks per second while its input stays open. It reads one
+JSON object per line. For example, during an ordinary stop,
+
+```json
+{ "sender": "LuckyLuka_", "message": "!trail" }
+```
+
+At a guarded site, D or `!push` keeps your citizen fighting after four wounds.
+Use D again or `!withdraw` before the fourth hit to restore the usual retreat.
+At Opal the spring drake can still reach you on the way out. With a sword,
+recall early with H or `!recall`, or bring another citizen to cover the retreat.
+Bring a load aboard with four wounds to earn one extra skill point. The fifth
+hit costs your equipped rewards and carried load. You return aboard eight seconds
+later or at departure if sooner.
+
+During travel between landings, use E or `!setAmber` to set the worn
+jewel with two amber and one silver from city stores. The setting stays
+with the piece when stored or upgraded. A drake scale adds damage against
+elites, a pearl shortens stagger and a keeper pin or brooch adds glass
+to the haul from an elite. The bonus equals the jewel rank. These effects
+apply on ordinary hunts. J changes the worn piece and U removes it.
+For expeditions, press Q or send `!setOpal` during travel to spend six opal
+and two silver on an unset jewel. Rank one shortens Basin stagger by one
+tick and rank two by two ticks. You can choose one setting per piece.
+Once you own a setting you must finish a fight before changing jewellery.
+
+During an expedition, try `!gather Bog oak`, `!recall`, `!mill`, `!madder`
+or a style such as `!bow`. Only the designated streamer can toggle the lens
+with `!lens` or the flywheel with `!flywheel` while the materials are available. The caller supplies the
+sender separately from the command. Use trusted local input only. This
+adapter cannot authenticate a real chatter.
+
+Acknowledgements go to standard error. Add `--frames` to emit packed
+worlds on standard output for a local viewer adapter. See
+[the viewer contract](HANDOFF.md#first-integration-work). The browser
+runs its own game unless an adapter supplies the initial frame.
+Closing input stops the clock and saves. Restart with the same path and
+route. Omit `--voyage` and use a different save for the ordinary circuit.
+Only the optional `--viewer` mode opens a listener. It takes the place of
+`--frames`. The two switches cannot be combined. There is no progress
+while the process is stopped.
 
 ## Where to change things
 
@@ -68,9 +402,11 @@ city and landscape. The canvas is capped at 1600 pixels wide; the HUD uses
 
 `attire.js` fits cloth and equipment to anchors from each pose. Following a
 citizen draws their poses at twice the atlas resolution, caching up to 48
-frames. Clothing is composited separately so a fitting can change mid-stride.
+frames. Gear is drawn behind and in front of the dressed figure so a
+fitting can change mid-stride. Hair and base clothes are drawn into the
+figure from the citizen's saved choices.
 
 Rebuild after editing `art/`, `portrait.js` or the roster. The atlas and portrait
-strip currently assume 15 identities. The world uses floating-point paths and
-direct object references; it isn't a compatible replacement for the server's
-deterministic save format.
+strip hold 15 founding identities; custom crews of 1–15 citizens map onto them.
+The world uses floating-point paths and direct object references; it isn't a
+compatible replacement for the server's deterministic save format.

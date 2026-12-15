@@ -58,8 +58,7 @@ function snowCats(study) {
           breath = pose === 0 ? Math.sin((beat * Math.PI) / 8) : 0;
         const range = (start, end) => smoothUnit((beat - start) / (end - start));
         const gather = pose === 1 ? range(0, 6) - range(6, 9) : 0;
-        const leap =
-          pose === 1 ? range(6, 8.8) - range(9, 11.5) : pose === 4 ? range(0, 7) - range(7, 13) : 0;
+        const leap = lynxLeap(pose, beat);
         const reach =
           pose === 1 ? range(6, 9.5) - range(11, 16) : pose === 4 ? range(2, 8) - range(10, 16) : 0;
         const shock = pose === 2 ? range(0, 4) - range(5, 16) : 0;

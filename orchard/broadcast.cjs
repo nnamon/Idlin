@@ -1,0 +1,99 @@
+// Optional read-only loopback transport for the existing local clock.
+const fs = require("node:fs");
+const path = require("node:path");
+const http = require("node:http");
+const { randomUUID } = require("node:crypto");
+
+function viewerFiles() {
+  const index = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  const files = new Map();
+  for (const [, name] of index.matchAll(/(?:src|href)="([\w./-]+)"/g))
+    files.set("/" + name, path.join(__dirname, name));
+  files.set("/dist/lock-basin.webp", path.join(__dirname, "dist/lock-basin.webp"));
+  for (const file of files.values()) fs.accessSync(file, fs.constants.R_OK);
+  return { index, files };
+}
+function broadcast(owner, voyage, onError) {
+  const root = voyage ? "/?voyage" : "/";
+  const { index, files } = viewerFiles();
+  const view = fs.readFileSync(files.get("/view.js"), "utf8");
+  const client = fs.readFileSync(path.join(__dirname, "watch.js"), "utf8");
+  const mime = { ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp" };
+  const session = randomUUID();
+  let current,
+    serial = 0;
+  const waiting = new Set();
+  function deliver(res) {
+    waiting.delete(res);
+    res.writeHead(200, { "Content-Type": "application/json", "X-Frame": String(serial) });
+    res.end(current);
+  }
+  const detach = owner.attach((snapshot) => {
+    current = snapshot;
+    serial++;
+    for (const pending of waiting) deliver(pending);
+  }, onError);
+  const server = http.createServer((req, res) => {
+    const origin = "127.0.0.1:" + server.address().port;
+    const url = req.url;
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; style-src 'self' 'unsafe-inline'; frame-ancestors 'none'; object-src 'none'; base-uri 'none'",
+    );
+    function finish(code, body = "", type = "text/plain") {
+      res.writeHead(code, { "Content-Type": type });
+      res.end(body);
+    }
+    if (
+      req.headers.host !== origin ||
+      (req.headers.origin && req.headers.origin !== "http://" + origin) ||
+      ["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])
+    )
+      return finish(403);
+    if (req.method !== "GET") return finish(405);
+    if (url === "/" && voyage) {
+      res.setHeader("Location", root);
+      return finish(302);
+    }
+    if (url === root) return finish(200, index, "text/html; charset=utf-8");
+    if (url === "/view.js") {
+      // Keep the owner binding and viewer in a single response. A failed load
+      // must never fall through to the browser's independent save.
+      const initial = { initial: current, session, serial, names: owner.names };
+      return finish(
+        200,
+        "window.orchardStream=" + JSON.stringify(initial) + ";\n" + view + "\n" + client,
+        "text/javascript; charset=utf-8",
+      );
+    }
+    if (url === "/frame") {
+      if (req.headers["x-session"] !== session) return finish(409);
+      if (req.headers["x-frame"] !== String(serial)) return deliver(res);
+      if (waiting.size >= 8) return finish(503);
+      waiting.add(res);
+      res.once("close", () => waiting.delete(res));
+      return;
+    }
+    const file = files.get(url);
+    if (!file) return finish(404);
+    res.setHeader("Content-Type", mime[path.extname(file)]);
+    const stream = fs.createReadStream(file);
+    stream.on("error", () => (res.headersSent ? res.destroy() : finish(404)));
+    res.once("close", () => stream.destroy());
+    stream.pipe(res);
+  });
+  server.on("error", onError);
+  server.listen(4320, "127.0.0.1");
+  return {
+    server,
+    close() {
+      detach();
+      server.close();
+      server.closeAllConnections();
+    },
+  };
+}
+module.exports = { broadcast, viewerFiles };

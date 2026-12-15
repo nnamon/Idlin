@@ -1,4 +1,4 @@
-function cameo(identity, fittings) {
+function cameo(identity, fittings, dress, palette, look, backgroundStudy = false) {
   const panel = document.createElement("canvas");
   panel.width = 288;
   panel.height = 344;
@@ -77,10 +77,26 @@ function cameo(identity, fittings) {
   mark.scale(-13.5, 13.5);
   mark.translate(0, 71);
   const pose = Array(7).fill(0);
-  miniature(mark, identity, 3, 0.25, profile ? 0 : 1, pose);
+  miniature(
+    mark,
+    identity,
+    3,
+    0.25,
+    profile ? 0 : 1,
+    pose,
+    palette,
+    look,
+    undefined,
+    backgroundStudy,
+  );
+  dress?.(mark, pose);
   const { a, b, c, d, e, f } = mark.getTransform();
   fittings.push({ pose, transform: [a / 2, b / 2, c / 2, d / 2, e / 2, f / 2] });
   mark.restore();
+  paintOils(mark, noise);
+  return panel;
+}
+function paintOils(mark, noise, layer = false) {
   const source = mark.getImageData(0, 0, 288, 344),
     pixels = source.data;
   const offset = (left, top) =>
@@ -89,8 +105,9 @@ function cameo(identity, fittings) {
   const value = (left, top) => tone(offset(left, top));
   for (let top = 0; top < 344; top++)
     for (let left = 0; left < 288; left++) {
-      const index = offset(left, top),
-        level = tone(index),
+      const index = offset(left, top);
+      if (layer && !pixels[index + 3]) continue;
+      const level = tone(index),
         shadow = 1 - level / 255;
       const falloff = Math.min(1, Math.hypot((left - 74) / 234, (top - 122) / 252));
       const exposure = 1.07 - 0.28 * falloff + 0.014 * Math.sin(top * 0.1 + left * 0.03);
@@ -108,6 +125,12 @@ function cameo(identity, fittings) {
       const left = Math.floor(noise() * 288),
         top = Math.floor(noise() * 344),
         index = offset(left, top);
+      if (layer && pixels[index + 3] < 140) {
+        // A hidden dab consumes the same samples so an added badge cannot
+        // change every brush mark on the coat.
+        for (let n = 0; n < (span === 2 ? 5 : 11); n++) noise();
+        continue;
+      }
       const focus = Math.min(
         1,
         Math.max(0, (Math.hypot((left - 119) / 98, (top - 170) / 94) - 0.38) * 1.28),
@@ -145,8 +168,13 @@ function cameo(identity, fittings) {
   const painted = mark.getImageData(0, 0, 288, 344);
   for (let top = 0; top < 344; top++)
     for (let left = 0; left < 288; left++) {
-      const index = offset(left, top),
-        eye = Math.hypot((left - 115) / 76, (top - 152) / 26),
+      const index = offset(left, top);
+      if (layer && !pixels[index + 3]) {
+        painted.data[index + 3] *= 0.22;
+        noise();
+        continue;
+      }
+      const eye = Math.hypot((left - 115) / 76, (top - 152) / 26),
         lip = Math.hypot((left - 109) / 52, (top - 193) / 27);
       const detail = 0.1 + 0.39 * Math.max(0, 1 - Math.min(eye, lip) ** 2);
       const grit = (noise() - 0.5) * 7;
@@ -156,5 +184,4 @@ function cameo(identity, fittings) {
     }
   mark.putImageData(painted, 0, 0);
   mark.globalAlpha = 1;
-  return panel;
 }

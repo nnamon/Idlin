@@ -1,10 +1,24 @@
 const get = (id) => document.getElementById(id),
   canvas = document.querySelector("canvas");
 const pen = canvas.getContext("2d", { alpha: false });
-const { world: town, checkpoint } = openWorld(viewers);
-const costumes = new Map([...viewers].sort().map((name, index) => [name, index]));
+const basinMode = new URLSearchParams(location.search).has("basin");
+const stream = !basinMode && !lockCircuit && window.orchardStream;
+const local = stream || basinMode ? null : openWorld(viewers);
+const checkpoint = local?.checkpoint ?? (() => {});
+const streamNames = stream?.names ?? viewers;
+let town = stream
+  ? unpackWorld(stream.initial, streamNames)
+  : (local?.world ?? valley(viewers, true));
+if (basinMode) startBasin(town);
+if (stream && Boolean(town.voyage) !== voyageMode) throw Error("Viewer and owner routes differ");
+if (voyageMode) loadBasinGround();
+const costumes = new Map(town.crew.map((member) => [member.name, member.look.face]));
 const people = atlas.rows.map((rows, index) => get("people" + index));
 let beasts, cats;
+function terrainIndex(ahead) {
+  const index = regionIndex(town, ahead);
+  return index === 5 ? 1 : index;
+}
 let selected = null,
   elapsed = 0,
   last = 0,
@@ -33,18 +47,20 @@ function crossing(clock) {
     if (
       level > 317 &&
       level < 463 &&
-      (town.journeys + Number(town.phase === "travel" && town.travel > journeyTicks / 2)) % 2
+      (town.journeys + Number(roadProgress(town, clock - town.tick) > 0.5)) % 2
     )
       continue;
     ellipse(across, level, 9 + 8 * Math.cos(clock * 0.046 + index), 0.7, "#fff4cd66");
   }
-  const approaching = town.phase === "travel" && town.travel > journeyTicks / 2;
+  const approaching = roadProgress(town, clock - town.tick) > 0.5;
   if (!((town.journeys + Number(approaching)) % 2))
-    showAbbey((approaching ? town.ahead : town.packs)[1], clock);
-  const amount = town.open
-    ? Math.min(1, (town.duration - town.open + elapsed / 100) / 30)
+    showAbbey((approaching ? town.ahead : town.packs)[1], clock, terrainIndex(Number(approaching)));
+  drawLift(clock, liftProgress(clock));
+}
+function liftProgress(clock) {
+  return town.open
+    ? Math.min(1, (town.duration - town.open + clock - town.tick) / liftTicks(town))
     : Math.max(0, 1 - (clock - (town.floodTick ?? -30)) / 12);
-  drawLift(clock, amount);
 }
 function drawLift(clock, amount) {
   const lift = smoothUnit(amount),
@@ -164,18 +180,21 @@ function drawLift(clock, amount) {
       ellipse(left, 481, 3.5, 5.7, "#fff8cb");
       pen.restore();
     }
-    for (let ripple = 0; ripple < 15; ripple++) {
-      const level = 679 + ripple * 2.7,
-        across = left - side * 10 + Math.sin(clock * 0.14 + ripple * 7) * 8;
-      ellipse(
-        across,
-        level,
-        6 + 4 * Math.sin(ripple + clock * 0.13),
-        0.88,
-        daylight ? "#ffcb7d9c" : "#c76f424d",
-      );
-    }
+    if (daylight) lampTrail(left - side * 10, 679, clock, daylight * 0.62);
   }
+}
+function lampTrail(left, top, clock, strength) {
+  pen.save();
+  const phase = clock * 0.11 + left * 0.05;
+  for (let row = 0; row < 14; row++) {
+    const drift = Math.sin(phase + row * 1.3) * (2 + row * 0.39),
+      spread = 5 + 3 * Math.sin(row * 17 + phase * 0.7);
+    pen.globalAlpha = strength * (1 - row / 14);
+    const level = top + row * 2.4 + 0.6 * Math.cos(row * 5);
+    ellipse(left + drift, level, spread * 1.6, 1.58, "#ed8b4361");
+    ellipse(left + drift, level, spread * 0.73, 0.85, "#ffdc91db");
+  }
+  pen.restore();
 }
 function ferryPosition(fraction) {
   const ferry = town.ferry;
@@ -183,6 +202,40 @@ function ferryPosition(fraction) {
     ? (ferry.previous + (ferry.slide - ferry.previous) * fraction) / ferry.duration
     : 1 - (town.tick + fraction - (town.docked ?? -100)) / 60;
   return 1260 - 174 * smoothUnit(part);
+}
+const ferryChannel = new Path2D("M1010 767H1338L1320 799L1300 841H1124L1101 799L1052 780H1010Z");
+function hullWater(clock, center, water) {
+  pen.save();
+  pen.clip(ferryChannel);
+  pen.translate(center, water);
+  ellipse(0, 20, 81, 11, "#0e1d29ac");
+  const bridge = get("bridge");
+  for (let row = 0; row < 18; row++) {
+    const wave = Math.sin(row * 4.7 + clock * 0.1),
+      drift = (2 + row * 0.42) * wave + 2 * Math.cos(row * 7 + clock * 0.19);
+    pen.globalAlpha = (1 - row / 18) * (0.53 + 0.14 * wave);
+    pen.drawImage(bridge, 88, 596 - row * 5, 364, 5, -91 + drift, 21 + row * 2, 182, 2.1);
+  }
+  pen.globalAlpha = 1;
+  for (const side of [-1, 1]) lampTrail(side * 80, 16, clock, 0.84);
+  const velocity = center - ferryPosition(clock - town.tick - 1),
+    pressure = Math.min(1, Math.abs(velocity) / 4.35);
+  if (pressure) {
+    pen.scale(Math.sign(velocity), 1);
+    for (let crest = 0; crest < 3; crest++) {
+      const drift = Math.sin(clock * 0.31 + crest * 2) * 2;
+      pen.globalAlpha = pressure * (0.65 - crest * 0.18);
+      pen.beginPath();
+      pen.moveTo(84 - crest * 6, 12);
+      pen.quadraticCurveTo(74, 24 + crest * 2, 20 - crest * 20, 26 + drift + crest * 4);
+      pen.moveTo(-58, 17 + crest);
+      pen.quadraticCurveTo(-72, 23 + drift, -76 - pressure * (52 + crest * 12), 26 + crest * 5);
+      pen.strokeStyle = "#cde2d6";
+      pen.lineWidth = 1.6;
+      pen.stroke();
+    }
+  }
+  pen.restore();
 }
 function lighter(clock, front) {
   const center = ferryPosition(clock - town.tick),
@@ -214,39 +267,29 @@ function lighter(clock, front) {
     for (const across of [938, 954]) line(across, base - 2, across, base + 12, "#d38f52", 3);
   }
   pen.save();
-  pen.translate(center, water);
   if (!front) {
-    for (let ripple = 0; ripple < 26; ripple++) {
-      const along = Math.sin(ripple * 7.5) * 56 + Math.cos(clock * 0.17 + ripple) * 6;
-      ellipse(
-        along,
-        13 + ripple * 1.6,
-        9 + Math.sin(ripple * 6) * 8,
-        1.2,
-        ripple % 4 ? "#132b36a1" : "#b4b59488",
-      );
-    }
+    hullWater(clock, center, water);
+    pen.translate(center, 755);
     for (const bank of [990, 1353]) {
       const post = bank - center;
       line(post, -46, post, 18, "#38292a", 9);
       line(post - 3, -46, post - 3, 14, "#bc8954", 2);
       ellipse(post, -46, 6, 3, "#efc987");
-      line(post, -32, 0, -23, "#231d21", 3);
-      line(post, -33, 0, -24, "#bea581", 1);
+      line(post, -32, 0, water - 778, "#231d21", 3);
+      line(post, -33, 0, water - 779, "#bea581", 1);
     }
+    pen.translate(0, water - 755);
     pen.drawImage(get("bridge"), 0, 256, 540, 180, -135, -60, 270, 90);
   } else {
+    pen.translate(center, water);
     pen.drawImage(get("bridge"), 0, 436, 540, 180, -135, -60, 270, 90);
-    for (const side of [-1, 1])
-      for (let dot = 0; dot < 9; dot++)
-        ellipse(side * 77 + Math.sin(clock * 0.14 + dot) * 6, 15 + dot * 3, 6, 1, "#e1bc767d");
-    for (let foam = 0; foam < 19; foam++)
+    for (let foam = 0; foam < 11; foam++)
       ellipse(
-        Math.cos(foam * 3.4 + clock * 0.06) * 76,
-        21 + Math.sin(foam * 4) * 4,
-        6,
-        1,
-        "#e1ede4aa",
+        (foam - 5) * 13 + 4 * Math.sin(clock * 0.1 + foam),
+        22 - 0.17 * (foam - 5) ** 2 + Math.sin(foam * 4 + clock * 0.13),
+        5 + 3 * Math.cos(clock * 0.14 + foam * 7),
+        0.78,
+        "#c9e3db88",
       );
   }
   pen.restore();
@@ -310,7 +353,10 @@ function gateWater(gate, clock) {
     pen.restore();
   }
 }
-function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
+function snowStance(level) {
+  return smoothUnit((level - winterTrails[2].points.at(-1)[1]) / 10);
+}
+function clearing(pack, index, left, base, clock, winter = town.journeys % 2, targets) {
   if (index === 1) {
     if (winter) snowMill(pack, clock);
     else gateWater(pack, clock);
@@ -322,6 +368,19 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
     index === 0 ? pack.before + (pack.range - pack.before) * (clock - town.tick) : 0;
   left += distanceLeft;
   base += distanceLeft * 0.075;
+  if (pack.guard) {
+    const drake = pack.guard === "drake";
+    const aim = pack.target ? shorePoint(pack.target, pack.target.progress) : null;
+    return drawGuard(pen, pack, left + (drake ? 69 : 58), base, clock, aim, targets);
+  }
+  if (pack.engine) {
+    if (targets) {
+      const { size, sway, height } = enginePose(pack, clock, distanceLeft);
+      targets[0] = targets[1] = [left + (99 + sway) * size, base - 3 + height * size];
+    }
+    drawEngine(pen, pack, left, base, clock, distanceLeft);
+    return;
+  }
   const stopping = moving && pack.alert != null;
   const leaderDepth = winter ? -25 + distanceLeft * 0.19 : -34 + distanceLeft * 0.2;
   function track(rank) {
@@ -333,21 +392,16 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
   function animal(rank, pose, part, across, level, fall = 0) {
     const cell = Math.max(0, Math.min(31, Math.round(part * 31)));
     const size = (0.7 + level * 0.00034) * (rank ? 1.04 : 0.86);
-    const shadow = size * (1 - smoothUnit((fall - 0.64) / 0.36));
+    const lift = lynx ? lynxLeap(pose, (cell * 16) / 31) : 0;
+    if (targets)
+      targets[rank] = [across, level - size * ((lynx ? 20 : 34) * (1 - fall * 0.7) + lift * 25)];
+    const shadow = size * (1 - 0.24 * lift);
+    const opacity = pen.globalAlpha;
+    if (fall) pen.globalAlpha *= 1 - smoothUnit((fall - 0.65) / 0.35);
+    if (lift) pen.globalAlpha *= 1 - 0.62 * lift;
     ellipse(across + 2, level, 32 * shadow, 5.4 * shadow, "#18182867");
     ellipse(across, level, 19 * shadow, 3.5 * shadow, "#1916234a");
-    if (!lynx && fall > 0.64) {
-      pen.save();
-      pen.beginPath();
-      pen.moveTo(across - 90, level - 140);
-      for (let offset = -90; offset <= 90; offset += 3)
-        pen.lineTo(
-          across + offset,
-          level + 13 + 9 * Math.sin(offset * 17) - smoothUnit((fall - 0.64) / 0.36) * 108,
-        );
-      pen.lineTo(across + 90, level - 140);
-      pen.clip();
-    }
+    if (lift || lynx) pen.globalAlpha = opacity;
     if (lynx) {
       const ratio = size * (rank ? 1.18 : 1.04);
       pen.save();
@@ -382,12 +436,13 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
     }
     const kind = index === 2 ? 4 + rank : winter * 2 + rank;
     const brakeRow = 34 + kind + (winter && pack.stand > 30 ? 2 : 0);
+    const frames = atlas.harts[stopping ? brakeRow : pose === 5 ? 30 + kind : kind * 5 + pose];
     const image = stopping
-      ? brakeRow * 32 + Math.floor(((clock - pack.alert) * 32) / 12)
+      ? Math.floor(((clock - pack.alert) * frames.length) / 12)
       : pose === 5
-        ? (30 + kind) * 32 + Math.floor(part * 32)
-        : (kind * 5 + pose) * 32 + cell;
-    const [sourceLeft, sourceTop, width, height, dx, dy] = atlas.harts[image];
+        ? Math.floor(part * frames.length)
+        : Math.round(part * (frames.length - 1));
+    const [sourceLeft, sourceTop, width, height, dx, dy] = frames[image];
     pen.drawImage(
       beasts,
       sourceLeft,
@@ -399,7 +454,7 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
       width * size,
       height * size,
     );
-    if (fall > 0.64) pen.restore();
+    if (fall) pen.globalAlpha = opacity;
   }
   function powder(origin, level, age, spread) {
     if (age < 0 || age > 10) return;
@@ -417,8 +472,15 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
   }
   const since = clock - (pack.lastHit ?? -100),
     fallAge = clock - (pack.fall ?? -100);
-  if (lynx && pack.landing)
-    powder(pack.landing[0] + 14, pack.landing[1], clock - pack.rush - 0.7, 13);
+  if (lynx && pack.landing && pack.rush != null) {
+    const near = snowStance(pack.landing[1]);
+    powder(
+      pack.landing[0] + 14 - 15 * near,
+      pack.landing[1] + 10 * near,
+      clock - pack.rush - 0.7,
+      13,
+    );
+  }
   const brokenAge = clock - (pack.broken ?? -100);
   if (brokenAge >= 0 && brokenAge < 27)
     for (let quill = 0; quill < 7; quill++) {
@@ -441,6 +503,7 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
       }
       pen.restore();
     }
+  const rankOffset = lynx ? 21 : 7;
   if (!pack.spent) {
     const rank = pack.rank,
       arrival = rank ? smoothUnit((clock - pack.entry) / leaderApproach) : 1;
@@ -459,16 +522,21 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
       since < 6 && since !== fallAge
         ? smoothUnit(since / 1.7) * (1 - smoothUnit((since - 1.7) / 4.3))
         : 0;
-    const pose = arrival < 1 ? 4 : recoil && charge < (lynx ? 0 : 5) ? 2 : charge >= 0 ? 1 : 0;
+    const pose =
+      arrival < 1 ? 4 : recoil && charge < (index === 2 ? 0 : 5) ? 2 : charge >= 0 ? 1 : 0;
+    const recoilTicks =
+      index === 2 && !lynx && pack.charge
+        ? Math.min(6, since + pack.charge - preparation - (clock - town.tick))
+        : 6;
     const part =
       pose === 4
         ? (clock - pack.entry) / leaderApproach
         : pose === 1
           ? charge / (lynx ? 16 : 14)
           : pose === 2
-            ? since / 6
+            ? since / recoilTicks
             : ((clock + index * 9) % 41) / 41;
-    const retreat = index === 0 ? [winter ? 4 : -6, leaderDepth] : winter ? [-37, -22] : [-23, -29];
+    const retreat = index === 0 ? [winter ? 4 : -6, leaderDepth] : winter ? [-12, -49] : [-23, -29];
     const depth = 1 - arrival;
     if (!rank)
       animal(
@@ -478,45 +546,91 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
         left + 137 + retreat[0],
         base + retreat[1],
       );
-    const home = left + 57 + rank * 7;
-    let across = home + depth * (66 + retreat[0]) + recoil * 9,
+    const home = left + 57 + rank * rankOffset;
+    let across = home + depth * (80 - rankOffset + retreat[0]) + recoil * 9,
       level = base + depth * retreat[1];
     if (lynx && charge >= 0) {
       const aim =
         charge >= 10 ? pack.landing : pack.target && shorePoint(pack.target, pack.target.progress);
       if (aim) {
-        const landing = aim[0] + (rank ? 59 : 44);
+        const near = snowStance(aim[1]);
+        const landing = aim[0] - 15 * near + (rank ? 67 : 54);
         across += (landing - across) * surge;
-        level += (aim[1] - level) * surge;
+        level += (aim[1] + 10 * near - level) * surge;
       }
     } else if (!lynx) across += surge * (index === 2 ? 9 : -23);
     animal(rank, moving ? 5 : pose, moving ? track(rank) : part, across, level);
   }
-  if (fallAge < 12) {
+  if (fallAge < 19) {
     const rank = pack.fallenRank;
-    animal(
-      rank,
-      3,
-      Math.min(1, fallAge / 7),
-      left + 57 + rank * 7 + 24 * smoothUnit(fallAge / 5),
-      base + 19 * smoothUnit(fallAge / 6),
-      fallAge / 12,
-    );
+    const home = left + 57 + rank * rankOffset;
+    const slide = lynx ? 24 * smoothUnit(fallAge / 5) : 13 * smoothUnit(fallAge / 4.5);
+    const floor = base + (lynx ? 19 * smoothUnit(fallAge / 6) : 0);
+    if (fallAge < 12) animal(rank, 3, Math.min(1, fallAge / 7), home + slide, floor, fallAge / 12);
+    if (!lynx) {
+      const landing = fallAge - (index === 0 ? 4.5 : 5.5);
+      if (winter) powder(home + 10, floor, landing, 20);
+      else if (landing > 0 && landing < 9) {
+        pen.save();
+        for (let seed = 0; seed < 24; seed++) {
+          const age = landing - (seed % 5) * 0.33;
+          if (age < 0 || age > 7) continue;
+          const side = seed % 2 ? 1 : -1;
+          const drift = side * (9 + (seed % 7) * 2 + age * (1.5 + (seed % 3)));
+          const rise = age * (7 - age) * (0.21 + (seed % 4) * 0.18);
+          pen.globalAlpha = 0.62 * (1 - smoothUnit((age - 1) / 6));
+          ellipse(
+            home + 10 + drift,
+            floor - rise + (seed % 3),
+            1.9 + (seed % 4),
+            1.4,
+            seed % 3 ? "#e1c285" : "#736039",
+          );
+        }
+        pen.restore();
+      }
+      if (index === 0 && rank) {
+        pen.save();
+        const scale = (0.7 + floor * 0.00034) * 1.04;
+        for (const [release, tip, height] of atlas.blossoms[Number(winter)]) {
+          const age = fallAge - release;
+          if (age < 0) continue;
+          const drift = age * (1.9 + Math.sin(tip)) + 4 * Math.sin(age * 0.62);
+          const rise = age * (3 + Math.cos(tip)) - age * age * 0.53;
+          const origin = home + 13 * smoothUnit(release / 4.5) + tip * scale;
+          pen.globalAlpha = 1 - smoothUnit((age - 12) / 5);
+          pen.beginPath();
+          pen.ellipse(
+            origin + drift,
+            Math.min(floor, floor + height * scale - rise),
+            3.6,
+            0.65 + Math.abs(Math.cos(age + tip)),
+            tip + age * 0.48,
+            0,
+            Math.PI * 2,
+          );
+          pen.fillStyle = winter ? "#c1f6fb" : Math.round(tip) % 2 ? "#cc483d" : "#f09271";
+          pen.fill();
+        }
+        pen.restore();
+      }
+    }
   }
-  for (const finish of [false, true]) {
-    if (lynx && finish) continue;
-    const age = finish ? fallAge : since;
-    if (age >= (finish ? 17 : 5)) continue;
-    for (let fleck = 0; fleck < (finish ? 66 : 8); fleck++) {
-      const time = age - (finish ? 5 + (fleck % 11) * 0.52 : (fleck % 3) * 0.16);
-      if (time < 0 || time > 7) continue;
-      const across =
-        left + (finish ? 43 + (fleck % 13) * 5 : 35) + time * (2.9 + Math.sin(fleck * 7) * 4);
-      const level = base - (finish ? 4 : 32) - time * (4 + (fleck % 7)) + time * time * 1.09;
+  if (since < 5 && !pack.shots?.some((shot) => shot.hit && shot.arrival === pack.lastHit)) {
+    const striker =
+      pack === town.packs[index] &&
+      visible.find(({ member }) => member.role === index + 5 && member.contact === pack.lastHit);
+    const impactX = striker ? striker.left + 46 * striker.size : left + 35;
+    const impactY = striker ? striker.base - 36 * striker.size : base - 32;
+    for (let fleck = 0; fleck < 8; fleck++) {
+      const time = since - (fleck % 3) * 0.16;
+      if (time < 0) continue;
+      const across = impactX + time * (2.9 + Math.sin(fleck * 7) * 4);
+      const level = impactY - time * (4 + (fleck % 7)) + time * time * 1.09;
       if (level > base + 12) continue;
       const color = winter ? ["#a0d3d7", "#f0ffff", "#648592"] : ["#ffe0a2", "#ac4b34", "#efd1ac"];
       pen.beginPath();
-      pen.ellipse(across, level, finish ? 3.4 : 1.8, 1.2, time * 0.87 + fleck * 13, 0, Math.PI * 2);
+      pen.ellipse(across, level, 1.8, 1.2, time * 0.87 + fleck * 13, 0, Math.PI * 2);
       pen.fillStyle = color[fleck % 3];
       pen.fill();
     }
@@ -640,6 +754,40 @@ function glassShops(camera, fraction) {
       pen.fillStyle = "#1a2630";
       pen.fill(new Path2D("M-11 -12L-6 -17L-12 -21H20Q17 -17 6 -17L11 -12Z"));
       line(-12, -21, 19, -21, "#d3c7a8", 1.4);
+      const smith = town.freight?.smith;
+      if (smith?.work?.setting) {
+        const beat = smith.work.beat + fraction;
+        const heat = 1 - smoothUnit((beat - 7.5) / 5);
+        const glow = pen.createRadialGradient(-2, -23, 1, -2, -23, 25);
+        glow.addColorStop(0, "#ffb051a8");
+        glow.addColorStop(1, "#f26a2600");
+        pen.save();
+        pen.globalAlpha = heat;
+        ellipse(-2, -23, 25, 22, glow);
+        pen.restore();
+        pen.drawImage(ironBundle, -8, -30, 16, 10);
+        pen.save();
+        pen.globalAlpha = heat;
+        line(-7, -24, 4, -24, "#cd5429", 5);
+        line(-7, -26, 4, -26, "#ffdf8a", 1.7);
+        pen.restore();
+        const age = beat - (13 * 28) / 48;
+        if (age > 0 && age < 4) {
+          for (let flake = 0; flake < 7; flake++) {
+            const across = age * (2 + flake * 0.85);
+            const level = -26 - age * (3 + ((flake * 7) % 6)) + age * age * 2;
+            if (level < -21)
+              line(
+                across - 1,
+                level,
+                across + 1,
+                level + age - 2,
+                flake % 2 ? "#fed47a" : "#ff983a",
+                1.2,
+              );
+          }
+        }
+      }
     } else if (index < 2) {
       for (const [height, width, tone] of [
         [0, 13, "#513332"],
@@ -693,17 +841,18 @@ function glassShops(camera, fraction) {
           line(offset, -27, offset, -25, "#f1bf76", 2);
         }
     }
-    if (maker && index !== 4) {
-      line(0, -22, 11, -22, "#682632", 5);
-      line(1, -24, 11, -24, "#ebb967", 1);
+    if (maker && (!maker.work.lacing || maker.work.laceAge < 11)) {
+      const { slot, beat } = maker.work;
+      const stage = Math.min(
+        postTrades[slot].beats,
+        Math.floor(((beat ?? 0) + fraction + 5.6) / 13),
+      );
+      showPostPiece(pen, slot, index === 4 ? -4 : 3, index === 4 ? -21 : -19, 0.94, stage);
     }
     if (owner || maker?.work.setting || waiting) {
       const beat = waiting ? 0 : ((owner || maker).work.beat + fraction) % 13,
         age = beat - 7.4;
-      if (maker) {
-        ellipse(-5, -23, 5, 2.6, "#f4be60");
-        ellipse(-5, -23, 3, 1.1, "#552f21");
-      } else {
+      if (!maker) {
         pen.save();
         pen.translate(waiting ? 2 : 0, -21);
         pen.scale(0.72, 0.72);
@@ -723,6 +872,15 @@ function glassShops(camera, fraction) {
   }
 }
 const steps = new WeakMap();
+function huntPhase(member, clock, finish) {
+  const attack = basinStyles[huntStyle(member)];
+  const fraction = clock - town.tick;
+  const pack = town.packs[member.role - 5];
+  if (!finish && waitingForLeader(pack, member.strike, town.tick, attack.release + attack.flight))
+    return member.strike / attack.cycle;
+  const beat = member.strike + (finish ? clock - member.contact : fraction);
+  return (beat % attack.cycle) / attack.cycle;
+}
 function swingPhase(member, clock) {
   const contact = clock - (member.contact ?? -100);
   if (contact >= 0 && contact < 5 && !member.stun)
@@ -741,24 +899,112 @@ function swingPhase(member, clock) {
   }
   return (member.strike + (member.stun ? 0 : fraction)) / 13;
 }
+// The same stair is used by the boarding queue, couriers and workshop
+// routes. Locate it before camera projection, including the zoom in transit.
+function deckPosition(left, base, member) {
+  const { transfer, work } = member;
+  const path = transfer?.path ?? (work?.post && (work.leave || work.path));
+  for (const flight of deckFlights) {
+    const at = (flight.x - left) / flight.run;
+    const on = at >= 0 && at <= flight.count && Math.abs(base - flight.y + at * flight.rise) < 0.01;
+    let lane = 0,
+      weight = 1;
+    if (path) {
+      const start = path.points.findIndex(([x, y]) => x === flight.x && y === flight.y);
+      const top = path.points.findIndex(
+        ([x, y]) =>
+          x === flight.x - flight.run * flight.count && y === flight.y - flight.rise * flight.count,
+      );
+      if (start < 0 || top < 0 || Math.abs(start - top) !== 1) continue;
+      const sign = transfer && town.phase === "unloading" ? -1 : 1;
+      lane = Math.sign(top - start) * sign * 6;
+      if (!on) {
+        const outside = Math.min(
+          distance([left, base], path.points[start]),
+          distance([left, base], path.points[top]),
+        );
+        if (outside >= 22) continue;
+        weight = smoothUnit(1 - outside / 22);
+      }
+    } else if (!on) continue;
+    return { flight, at, x: left + lane, y: base - 1, depth: flight.depth, weight, on };
+  }
+  return null;
+}
+function stairPosition(member, travel) {
+  const path = member.road.trail ?? member.road;
+  if (
+    path.stairStart == null ||
+    member.work ||
+    member.transfer ||
+    member.rescue ||
+    member.returnRoad ||
+    regionIndex(town) !== 4
+  )
+    return null;
+  for (const flight of sunFlights) {
+    if (flight.role !== member.role) continue;
+    const at = (travel - path.stairStart - flight.offset) / flight.pitch;
+    const outside = Math.max(0, -at, at - flight.count) * flight.pitch;
+    if (outside >= 18) continue;
+    const lane = member.lane * 0.54;
+    const [centre, level] = position(path, travel);
+    const x = centre + lane;
+    const y = level + lane * flight.edge - 1;
+    const depth = flight.depth;
+    return { flight, at, x, y, depth, weight: smoothUnit(1 - outside / 18), on: !outside };
+  }
+  return null;
+}
+// Locate both boots on the moving character's path. Across a bend the free
+// foot reaches into the new bearing before the support foot releases.
+const railStride = 26;
+function railPoint(member, travel) {
+  const point = shorePoint(member, travel);
+  const valve = town.packs[2]?.valve;
+  if (member.role !== 5 || valve?.by !== member.name || member.direction < 0 || member.returnRoad)
+    return point;
+  const stop = member.road.length - valveDistance;
+  const weight = smoothUnit(1 - Math.abs(travel - stop) / 40);
+  if (!weight) return point;
+  const [x, y] = shorePoint(member, stop);
+  const size = atlas.scale[costumes.get(member.name)] * 0.756;
+  const base = (429 + 35 * size) / (1 - 0.017 * size);
+  const unit = size * (0.7 + 0.00034 * base);
+  return [point[0] + weight * (1434 - 16 * unit - x), point[1] + weight * (base - y)];
+}
+function railFooting(member, travel, stride, unit) {
+  const [x, y] = railPoint(member, travel);
+  const step = Math.round(stride * 24) % 12;
+  const fraction = stride * 2 - Math.floor(Math.round(stride * 24) / 12);
+  const swing = footSwing[step];
+  const feet = [1, -1 + 4 * swing].map((advance) => {
+    const along = ((advance - 2 * fraction) * railStride) / 4;
+    const [target, base] = railPoint(member, travel + along * member.direction);
+    const snap = (n) => Math.round(n * 4) / 4;
+    return [snap(((target - x) * member.face) / unit), snap((base - y) / unit)];
+  });
+  return { key: "rail:" + feet.join(","), feet };
+}
 function gait(member, work, trip, laden, scale, fraction) {
   let step = steps.get(member);
   if (step?.tick !== town.tick) {
     const point = (travel) =>
       member.role >= 5
-        ? shorePoint(member, travel)
+        ? railPoint(member, travel)
         : member.role < 2
           ? bankPoint(member, travel)
           : position(member.road, travel);
+    const tripPoint = member.transfer ? deckPoint : position;
     const before = work
       ? [work.prior, work.previous]
       : trip
-        ? position(trip.path, trip.previous)
+        ? tripPoint(trip.path, trip.previous)
         : point(member.prior);
     const after = work
       ? [work.left, work.level]
       : trip
-        ? position(trip.path, trip.at)
+        ? tripPoint(trip.path, trip.at)
         : point(member.progress);
     const slope = after[1] - before[1],
       across = Math.abs(after[0] - before[0]);
@@ -766,11 +1012,53 @@ function gait(member, work, trip, laden, scale, fraction) {
     const depth = 0.7 + (before[1] + after[1]) * 0.00017;
     const distance = angle ? Math.hypot(across, slope) / Math.hypot(0.58, 0.36) : across;
     const length = (laden ? 52 : 64) * depth * scale * 1.08;
-    const start = step?.tick === town.tick - 1 ? step.end % 1 : (member.identity % 29) / 29;
-    step = { tick: town.tick, start, end: start + distance / length, angle };
+    const rail =
+      !work &&
+      !trip &&
+      member.role === 5 &&
+      !member.returnRoad &&
+      regionIndex(town) === 2 &&
+      angle &&
+      member.road.stairStart != null &&
+      member.progress >= member.road.stairStart &&
+      member.progress <= member.road.stairEnd;
+    const start = step?.tick === town.tick - 1 ? step.end : (member.identity % 29) / 29;
+    const prior = step;
+    const pace = rail ? Math.abs(member.progress - member.prior) / railStride : distance / length;
+    step = { tick: town.tick, start, end: start + pace, angle, rail };
+    const stair =
+      work || member.transfer
+        ? deckPosition(...after, member)
+        : member.role >= 5 && !trip && stairPosition(member, member.progress);
+    if (stair && (stair.on || !stair.flight.deck) && (distance || stair.flight.deck)) {
+      const { flight, at } = stair;
+      const uphill = flight.deck ? member.face < 0 : member.face > 0;
+      const count = uphill ? at : flight.count - at;
+      const run = flight.deck
+        ? Math.hypot(across, slope) / flight.pitch
+        : Math.abs(member.progress - member.prior) / flight.pitch;
+      if (count <= flight.count + run) {
+        // Keep the nearer leading foot, then meet the first tread in phase.
+        const previous = (count - run) / 4;
+        const lead =
+          prior?.flight === flight && prior.tick === town.tick - 1
+            ? prior.lead
+            : Math.round((start - previous) * 2) / 2;
+        step.flight = flight;
+        step.lead = lead;
+        if (count >= 0) {
+          step.start = previous + lead;
+          step.end = count / 4 + lead;
+        } else {
+          const target = count / 4 + lead;
+          step.end += (target - step.end) * stair.weight;
+        }
+      }
+    }
     steps.set(member, step);
   }
-  return [step.angle, step.start + (step.end - step.start) * fraction];
+  const phase = step.start + (step.end - step.start) * fraction;
+  return [step.angle, phase - Math.floor(phase), step.rail];
 }
 function paintBristles() {
   const sheet = new OffscreenCanvas(152, 126),
@@ -801,6 +1089,7 @@ function paintBristles() {
 }
 const bristles = paintBristles();
 function winterBoar(beast, clock) {
+  if (beast.otter) return mereOtter(beast, clock);
   const age = clock - (beast.fall ?? Infinity);
   if (age > 20) return;
   const impact = clock - beast.rush,
@@ -884,9 +1173,16 @@ function winterBoar(beast, clock) {
 }
 const outfits = new WeakMap();
 let handoff;
-function receivePose(outfit, phase) {
+function lookId({ face, dye, hair, garment, floweringHem }) {
+  return dye || hair || garment
+    ? `${face}:${dye}:${hair}:${garment}${floweringHem ? ":vine" : ""}`
+    : "";
+}
+function receivePose(outfit, phase, look) {
   const cell = Math.min(43, Math.floor(phase * 44));
-  if (handoff?.outfit === outfit && handoff.cell === cell) return handoff.pose;
+  const key = lookId(look);
+  if (handoff?.outfit === outfit && handoff.cell === cell && handoff.key === key)
+    return handoff.pose;
   const layer = handoff?.layer ?? new OffscreenCanvas(216, 240),
     brush = layer.getContext("2d");
   brush.resetTransform();
@@ -894,30 +1190,57 @@ function receivePose(outfit, phase) {
   brush.translate(108, 216);
   brush.scale(2.16, 2.16);
   const anchors = [];
-  miniature(brush, outfit, 13, cell / 44, 0, anchors);
+  miniature(brush, outfit, 13, cell / 44, 0, anchors, clothDyes[look.dye], look);
   const pose = [-1, 0, 0, 108, 120, -54, -108, ...anchors];
-  handoff = { layer, cell, outfit, pose };
+  handoff = { layer, cell, outfit, pose, key };
   return pose;
 }
 const detailFrames = new Map();
-function detailedFigure(outfit, pose, mode, cycle) {
-  if (detailFrames.has(pose)) return detailFrames.get(pose);
-  const layer = new OffscreenCanvas(320, 256);
+const crowdFrames = new Map();
+function detailedFigure(
+  outfit,
+  pose,
+  mode,
+  cycle,
+  look,
+  fine,
+  cargo = "",
+  style = "",
+  footing = null,
+) {
+  const cache = fine ? detailFrames : crowdFrames;
+  const phase = cycle.indexOf(pose) / cycle.length;
+  const key = `${mode}:${outfit}:${lookId(look)}:${pose[0]}:${pose[1]}:${pose[2]}:${cargo.key ?? cargo}:${style}:${style || footing ? phase : ""}:${footing?.key ?? footing?.x ?? ""}`;
+  if (cache.has(key)) return cache.get(key);
+  const layer = new OffscreenCanvas(fine ? 320 : 160, fine ? 256 : 128);
   const brush = layer.getContext("2d");
-  brush.translate(160, 208);
-  brush.scale(2.16, 2.16);
+  brush.translate(layer.width / 2, fine ? 208 : 104);
+  const density = fine ? 2.16 : 1.08;
+  brush.scale(density, density);
+  const anchors = pose.slice(0, 7);
+  const flight = footing?.feet ? null : footing;
+  const unit = flight && flight.depth * atlas.scale[outfit] * 0.7 * 1.08;
   miniature(
     brush,
     outfit,
     mode >= 10 ? mode + 1 : mode,
-    cycle.indexOf(pose) / cycle.length,
+    phase,
     pose[17],
+    anchors,
+    clothDyes[look.dye],
+    look,
+    cargo,
+    false,
+    style,
+    flight && { run: flight.run / unit, rise: flight.rise / unit, edge: flight.edge },
+    footing?.feet,
   );
-  if (detailFrames.size >= 48) detailFrames.delete(detailFrames.keys().next().value);
-  detailFrames.set(pose, layer);
-  return layer;
+  if (cache.size >= (fine ? 96 : 480)) cache.delete(cache.keys().next().value);
+  const frame = { layer, anchors };
+  cache.set(key, frame);
+  return frame;
 }
-function dressedPose(member, pose, mode, cycle) {
+function dressedPose(member, pose, mode, cycle, cargo = "", style = "", footing = null) {
   const fine = member === selected || pose[0] === -1;
   const density = fine ? 2.16 : 1.08;
   let entry = outfits.get(member);
@@ -926,16 +1249,8 @@ function dressedPose(member, pose, mode, cycle) {
     entry = { layer, brush: layer.getContext("2d"), fine };
     outfits.set(member, entry);
   }
-  const gear = [
-    member.grip,
-    member.inlay,
-    member.rosin,
-    member.seal,
-    member.mantle,
-    member.pelt,
-    member.harness,
-  ].join(":");
-  if (entry.pose !== pose || entry.gear !== gear) {
+  const gear = outfitKey(member, mode, cargo, style);
+  if (entry.pose !== pose || entry.gear !== gear || entry.footing !== footing) {
     const [sheet, across, top, width, height, dx, dy] = pose,
       { brush } = entry;
     brush.resetTransform();
@@ -943,13 +1258,37 @@ function dressedPose(member, pose, mode, cycle) {
     brush.translate(entry.layer.width / 2, fine ? 208 : 104);
     brush.scale(density, density);
     brush.save();
-    attire(brush, pose, member, true);
+    const walking = mode === 0 || mode === 3 || mode === 6;
+    const index = walking || mode === 1 ? cycle.indexOf(pose) : -1;
+    const delayed = (lag) => {
+      if (index < 0) return pose[16];
+      const frame = walking
+        ? (index + cycle.length - lag) % cycle.length
+        : Math.max(0, index - lag);
+      return cycle[frame][16];
+    };
+    const frame =
+      sheet !== -1 && (footing || mode === 13 || fine || cargo || style || lookId(member.look))
+        ? detailedFigure(
+            costumes.get(member.name),
+            pose,
+            mode,
+            cycle,
+            member.look,
+            fine,
+            cargo,
+            style,
+            footing,
+          )
+        : null;
+    const mounts = frame?.anchors ?? pose;
+    attire(brush, mounts, member, true, false, delayed(2), delayed(4));
     brush.restore();
     if (sheet === -1) brush.drawImage(handoff.layer, -50, -100, 100, 240 / 2.16);
-    else if (fine) {
+    else if (frame) {
       brush.save();
       brush.resetTransform();
-      brush.drawImage(detailedFigure(costumes.get(member.name), pose, mode, cycle), 0, 0);
+      brush.drawImage(frame.layer, 0, 0, entry.layer.width, entry.layer.height);
       brush.restore();
     } else
       brush.drawImage(
@@ -964,11 +1303,14 @@ function dressedPose(member, pose, mode, cycle) {
         height / 1.08,
       );
     brush.save();
-    attire(brush, pose, member, false);
+    attire(brush, mounts, member, false, false, delayed(2), delayed(4));
     brush.restore();
+    entry.mounts = mounts;
+    entry.footing = footing;
     entry.pose = pose;
     entry.gear = gear;
   }
+  if (footing) contactShade(pen, entry.mounts, 1, cycle.indexOf(pose) < 12 ? 1 : -1);
   pen.drawImage(entry.layer, -160 / 2.16, -208 / 2.16, 320 / 2.16, 256 / 2.16);
 }
 const silks = [];
@@ -979,7 +1321,7 @@ function courtColours(camera, clock) {
     if (!flag) continue;
     const across = colourPosition(slot),
       [left, top] = camera.project(across, 460 - (across - 432) ** 2 * 0.00145);
-    const [shadow, dye, light, trim] = atlas.dyes[costumes.get(flag.name)];
+    const [shadow, dye, light, trim] = clothDyes[flag.dye] ?? atlas.dyes[costumes.get(flag.name)];
     const drop = smoothUnit((clock - flag.at) / 6),
       length = (flag.runner ? 29 : 24) * drop;
     if (length > 2) silks.push({ name: flag.name, left, top, zoom: camera.zoom, length });
@@ -1009,6 +1351,12 @@ function courtColours(camera, clock) {
       pen.lineWidth = 0.81;
       pen.stroke(silk);
       line(-6, 3, 6, 3, trim, 0.9);
+      if (flag.brocade) {
+        pen.save();
+        pen.clip(silk);
+        wovenBorder();
+        pen.restore();
+      }
       pen.fillStyle = selected?.name === flag.name ? "#fffbdd" : "#e4bc82";
       pen.fill(
         new Path2D(
@@ -1047,6 +1395,9 @@ function chartLoss(risk) {
       goods = [];
     if (glass) goods.push(`${glass} glass`);
     if (member.pelt) goods.push("pelt");
+    if (member.quill) goods.push("feather");
+    if (member.find) goods.push(bankGuards[member.find.kind].loot[member.find.rank - 1]);
+    if (member.scrap?.length) goods.push(...member.scrap);
     const flown = town.hawk?.owner === member && town.hawk.carrying;
     const detail = goods.join(" · ") || (flown ? "With hawk" : member.load ? "Secured" : "Empty");
     pen.font = "23px Georgia,serif";
@@ -1161,59 +1512,171 @@ function chartLoss(risk) {
   }
   pen.restore();
 }
-const embroidery = new OffscreenCanvas(144, 172).getContext("2d", { willReadFrequently: true });
 function showLikeness(member) {
   const portrait = get("likeness");
-  const signature = `${member.name}:${member.inlay}:${member.grip}:${member.harness}:${member.mantle}:${!!member.seal}`;
-  if (portrait.dataset.appearance === signature) return;
   const slot = costumes.get(member.name);
+  const gear = [
+    member.inlay,
+    member.grip,
+    member.harness,
+    member.mantle,
+    !!member.seal,
+    member.plume,
+    member.jewel?.kind,
+    member.jewel?.rank,
+    member.jewel?.amber,
+    member.jewel?.opal,
+    tradeDress(member),
+    member.laurel?.worn,
+    member.sash?.worn,
+  ];
+  const key = lookId(member.look);
+  const lookKey = [member.name, slot, key, member.collarOnly, ...gear].join(":");
+  if (portrait.dataset.appearance === lookKey) return;
   const brush = portrait.getContext("2d");
-  brush.drawImage(get("portraits"), slot * 144, 0, 144, 172, 0, 0, 144, 172);
-  const { pose, transform } = atlas.portraits[slot];
-  embroidery.resetTransform();
-  embroidery.clearRect(0, 0, 144, 172);
-  embroidery.setTransform(...transform);
-  attire(embroidery, pose, member, false, true);
-  const paint = embroidery.getImageData(0, 0, 144, 172);
-  const source = paint.data.slice();
-  let seed = 1291 + slot * 23;
-  for (let index = 0; index < source.length; index += 4) {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    const stroke = index + ((seed >>> 29) - 4) * 576;
-    if (!source[index + 3] || !source[stroke + 3]) continue;
-    const grain = ((seed >>> 16) % 35) - 17;
-    for (let channel = 0; channel < 3; channel++) {
-      paint.data[index + channel] =
-        source[index + channel] * 0.64 + source[stroke + channel] * 0.36 + grain;
+  if (key) {
+    if (!dyedFaces.has(key)) {
+      const fittings = [];
+      const panel = cameo(slot, fittings, null, clothDyes[member.look.dye], member.look);
+      if (dyedFaces.size >= 24) dyedFaces.delete(dyedFaces.keys().next().value);
+      dyedFaces.set(key, { panel, ...fittings[0] });
+    }
+    brush.drawImage(dyedFaces.get(key).panel, 0, 0, 144, 172);
+  } else brush.drawImage(get("portraits"), slot * 144, 0, 144, 172, 0, 0, 144, 172);
+  if (gear.some(Boolean)) {
+    if (!paintedFittings.has(lookKey)) {
+      const { pose, transform } = dyedFaces.get(key) ?? atlas.portraits[slot];
+      const panel = new OffscreenCanvas(288, 344);
+      const ink = panel.getContext("2d", { willReadFrequently: true });
+      ink.setTransform(...transform.map((n) => n * 2));
+      attire(ink, pose, member, false, true);
+      ink.resetTransform();
+      let seed = 1291 + slot * 23;
+      paintOils(
+        ink,
+        () => {
+          seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+          return seed / 4294967296;
+        },
+        true,
+      );
+      if (paintedFittings.size >= 24) {
+        const oldest = paintedFittings.keys().next().value;
+        paintedFittings.get(oldest).close();
+        paintedFittings.delete(oldest);
+      }
+      paintedFittings.set(lookKey, panel.transferToImageBitmap());
+    }
+    brush.drawImage(paintedFittings.get(lookKey), 0, 0, 144, 172);
+  }
+  portrait.dataset.appearance = lookKey;
+}
+let circuitControls;
+function switchExpedition() {
+  const field = town.expedition;
+  if (Boolean(field) === Boolean(circuitControls)) return;
+  if (field) {
+    if (!orders.hidden) toggleOrders(inspecting);
+    surveying = false;
+    survey.classList.remove("available");
+    circuitControls = {
+      key: window.onkeydown,
+      click: canvas.onclick,
+      wheel: canvas.onwheel,
+      portrait: portraitButton.onclick,
+      title: portraitButton.title,
+      survey: survey.onclick,
+    };
+    survey.onclick = null;
+    if (selected) selected = field.crew[selected.index];
+    circuitControls.field = stream ? { ...field } : field;
+    bindBasin(circuitControls.field, true);
+  } else {
+    if (!orders.hidden) toggleOrders(true);
+    if (selected) selected = town.crew[selected.index];
+    window.onkeydown = circuitControls.key;
+    canvas.onclick = circuitControls.click;
+    canvas.onwheel = circuitControls.wheel;
+    portraitButton.onclick = circuitControls.portrait;
+    portraitButton.title = circuitControls.title;
+    portraitButton.setAttribute("aria-label", stream ? "Inventory" : "Citizen orders");
+    portraitButton.setAttribute("aria-controls", "orders");
+    portraitButton.setAttribute("aria-expanded", "false");
+    survey.onclick = circuitControls.survey;
+    circuitControls = null;
+    delete get("pin").dataset.position;
+  }
+}
+function huntFlights(clock, targets) {
+  for (const [index, pack] of town.packs.entries()) {
+    if (!pack.shots?.length) continue;
+    if (!targets[index]) continue;
+    for (const shot of pack.shots) {
+      const member = town.crew[shot.index];
+      const size = (0.7 + shot.base * 0.00034) * atlas.scale[costumes.get(member.name)] * 0.756;
+      const scale = size / basinScale;
+      const target = targets[index][shot.rank];
+      if (!target) continue;
+      const [end, level] = target;
+      pen.save();
+      pen.translate(shot.left, shot.base);
+      pen.scale(scale, scale);
+      drawFlight(
+        pen,
+        { ...shot, left: 0, base: 0 },
+        clock,
+        [(end - shot.left) / scale, (level - shot.base) / scale],
+        1,
+        shot.hit,
+      );
+      pen.restore();
     }
   }
-  embroidery.putImageData(paint, 0, 0);
-  brush.save();
-  brush.globalAlpha = 0.88;
-  brush.drawImage(embroidery.canvas, 0, 0);
-  brush.restore();
-  portrait.dataset.appearance = signature;
 }
 function draw() {
+  if (basinMode) return drawBasin(town, elapsed / 100);
+  if (voyageMode) {
+    switchExpedition();
+    if (town.expedition) return drawBasin(circuitControls.field, elapsed / 100);
+  }
   const fraction = elapsed / 100,
     clock = town.tick + fraction;
   const camera = roadView(fraction);
+  if (town.phase !== "travel") bankWeather(regionIndex(town), clock);
+  for (const member of town.crew) {
+    if (!member.icePoint || member.fighting || member.chilled !== member.knock) continue;
+    const age = clock - member.chilled;
+    if (age < 0 || age >= member.stagger - 1) continue;
+    const [left, base] = member.icePoint;
+    const near = snowStance(base);
+    pen.save();
+    pen.translate(left - 15 * near, base + 10 * near);
+    rimeAtFeet(pen, age, member.stagger);
+    pen.restore();
+  }
+  const targets = [];
   visible = [];
   for (const member of town.crew) {
     const travel = member.prior + (member.progress - member.prior) * fraction,
       scout = member.role >= 5;
     let [left, base] = position(member.road, travel);
-    if (scout) [left, base] = shorePoint(member, travel);
+    if (scout) [left, base] = railPoint(member, travel);
     const recovery = clock - (member.contact ?? -100);
-    if (scout && !member.fighting && !member.rescue && recovery < 11) {
+    if (
+      scout &&
+      !member.fighting &&
+      !member.rescue &&
+      recovery < 11 &&
+      !(member.road.trail ?? member.road).split
+    ) {
       const wait = 1 - smoothUnit((recovery - 4.5) / 6.5),
-        [end, floor] = shorePoint(member, member.road.length);
+        [end, floor] = shorePoint(member, huntEnd(member));
       left += (end - left) * wait;
       base += (floor - base) * wait;
     } else if (member.role < 2) [left, base] = bankPoint(member, travel);
     if (member.transfer) {
       const { path, previous, at } = member.transfer;
-      [left, base] = position(path, previous + (at - previous) * fraction);
+      [left, base] = deckPoint(path, previous + (at - previous) * fraction);
     }
     if (member.rescue) {
       const { path, previous, at } = member.rescue;
@@ -1232,19 +1695,52 @@ function draw() {
       left += (226.45 + (foot - 711) * 0.32 - 238) * settle;
       base += (foot - 747) * settle;
     }
-    const size = (0.7 + base * 0.00034) * camera.zoom;
+    let guard = 0;
+    if (
+      (member.role === 5 || member.role === 7) &&
+      !member.transfer &&
+      !member.rescue &&
+      !member.work
+    ) {
+      const approach = smoothUnit(1 - (member.road.length - travel) / 62);
+      const followThrough = 1 - smoothUnit((recovery - 4.5) / 6.5);
+      guard = Math.max(approach, followThrough);
+      if (huntStyle(member)) guard = 0;
+      if (member.role === 5) left -= guard * Math.min(16, Math.max(0, member.lane));
+      else if (town.journeys % 2) {
+        const near = guard * snowStance(base);
+        left -= 15 * near;
+        base += 10 * near;
+      }
+    }
+    const stair =
+      member.work || member.transfer
+        ? deckPosition(left, base, member)
+        : scout
+          ? stairPosition(member, travel)
+          : null;
+    let depth = 0.7 + base * 0.00034;
+    if (stair) {
+      left += (stair.x - left) * stair.weight;
+      base += (stair.y - base) * stair.weight;
+      depth += (stair.depth - depth) * stair.weight;
+    }
+    const size = depth * camera.zoom;
     [left, base] = camera.project(left, base);
-    visible.push({ member, left, base, size, travel });
+    visible.push({ member, left, base, size, travel, guard, stair });
   }
   if (town.phase !== "travel")
     for (const [index, road] of trails(town).entries()) {
       const [left, base] = road.points.at(-1),
         pack = town.packs[index];
-      if (pack) clearing(pack, index, left, base, clock);
-      else if (index === 1 && town.journeys % 2 && town.phase !== "travel") snowMill({}, clock);
+      if (pack) {
+        if (pack.shots?.length) targets[index] = [];
+        clearing(pack, index, left, base, clock, town.journeys % 2, targets[index]);
+      } else if (index === 1 && town.journeys % 2 && town.phase !== "travel") snowMill({}, clock);
     }
   glassShops(camera, fraction);
   showGarden(camera, fraction);
+  deckTrades(camera, clock);
   mewsCourt(camera);
   if (town.post?.build != null) mewsCourt(camera, fieldPost, town.tick - town.post.build);
   for (const { member, travel } of visible) {
@@ -1266,7 +1762,7 @@ function draw() {
   visible.sort((first, second) => first.base - second.base);
   courierSocket = null;
   let pending = town.boar;
-  for (const { member, left, base, size, travel } of visible) {
+  for (const { member, left, base, size, travel, stair } of visible) {
     if (pending && base >= 828) {
       winterBoar(pending, clock);
       pending = null;
@@ -1274,11 +1770,13 @@ function draw() {
     const { role, load, hold, direction, face, work } = member,
       scout = role >= 5,
       trip = member.rescue || member.transfer,
-      walking = work
-        ? work.left !== work.prior || work.level !== work.previous
-        : trip
-          ? trip.at !== trip.previous
-          : member.progress !== member.prior;
+      walking =
+        (stair?.on && stair.flight.deck) ||
+        (work
+          ? work.left !== work.prior || work.level !== work.previous
+          : trip
+            ? trip.at !== trip.previous
+            : member.progress !== member.prior);
     pen.save();
     pen.translate(left, base);
     pen.scale(size, size);
@@ -1293,6 +1791,7 @@ function draw() {
     pen.scale(finish ? 1 : face, 1);
     const outfit = costumes.get(member.name),
       scale = atlas.scale[outfit] * 0.7;
+    const style = scout && role !== 6 && !work && !trip ? huntStyle(member) : "";
     const armed =
         work?.drive || (scout && !work && role !== 6 && !member.transfer && !member.rescue),
       fighting = work?.engaged || member.fighting || finish;
@@ -1316,12 +1815,16 @@ function draw() {
     const driveAge =
       member === town.freight?.driver ? town.travel - 1 + fraction - town.freight.ready : -1000;
     const pressing = town.journeys % 2 || trip || work ? -1 : pressAge(member, fraction);
+    const valve = town.packs[2]?.valve;
+    const valveAge = valve?.by === member.name ? clock - valve.started - 1 : -1;
+    const turningValve = valveAge >= 0 && valveAge < valveTicks && !trip;
     const winching =
+      turningValve ||
       (pressing >= 0 && pressing < 13) ||
       member.winding ||
       work?.tending ||
       work?.tendingResin ||
-      (driveAge >= -69 && driveAge < 95 && !walking);
+      (driveAge >= -69 && driveAge < 95 && !walking && !town.freight?.retrofit);
     const mode = work?.stitching
       ? 11
       : work?.spinning || winching
@@ -1345,7 +1848,19 @@ function draw() {
                     : walking
                       ? 3
                       : 4;
-    const [angle, stride] = gait(member, work, trip, laden, scale, fraction);
+    const [bearing, groundStride, rail] = gait(member, work, trip, laden, scale, fraction);
+    const flight = stair?.on && walking && [0, 3, 6].includes(mode) ? stair.flight : null;
+    const angle = flight ? (flight.deck ? face : -face) : bearing;
+    let stride = groundStride;
+    if (flight?.deck) {
+      // A transfer can cross the landing in the middle of a simulation tick.
+      const count = angle < 0 ? stair.at : flight.count - stair.at;
+      const step = steps.get(member);
+      const lead =
+        step.flight === flight ? step.lead : Math.round((groundStride - count / 4) * 2) / 2;
+      const phase = count / 4 + lead;
+      stride = phase - Math.floor(phase);
+    }
     const phase = work?.lacing
       ? (work.laceAge + fraction) / 22
       : work?.tending
@@ -1356,20 +1871,26 @@ function draw() {
             ? winchTurns(driveAge)
             : work?.setting
               ? ((work.beat + fraction) % 13) / 13
-              : hammer
-                ? (clock % 13) / 13
-                : collecting
-                  ? (22 - hold + fraction) / 22
-                  : mode === 10
-                    ? Math.min(1, (clock - member.knock) / (member.stagger - 1))
-                    : fighting
-                      ? swingPhase(member, clock)
-                      : stride % 1;
-    const cycle =
+              : work?.riveting && member === town.freight?.driver
+                ? rivetingBeat(driveAge) % 1
+                : hammer
+                  ? (clock % 13) / 13
+                  : collecting
+                    ? (22 - hold + fraction) / 22
+                    : mode === 10
+                      ? Math.min(1, (clock - member.knock) / (member.stagger - 1))
+                      : fighting
+                        ? style
+                          ? huntPhase(member, clock, finish)
+                          : swingPhase(member, clock)
+                        : stride % 1;
+    const poses =
       atlas.frames[outfit][mode + atlas.modes * (angle + 1)] ||
       atlas.frames[outfit][mode + atlas.modes];
-    const beat =
-      work?.spinning || work?.stitching
+    const cycle = style && mode === 1 ? sortieCycle(poses, style) : poses;
+    const beat = turningValve
+      ? valveTurn(valveAge)
+      : work?.spinning || work?.stitching
         ? ((work.beat + fraction) % 13) / 13
         : pressing >= 0
           ? pressing < 13
@@ -1381,13 +1902,24 @@ function draw() {
     const stepCycle = mode === 0 || mode === 3 || mode === 6;
     const receiving = work?.lacing && town.commission?.client === member;
     const pose = receiving
-      ? receivePose(outfit, beat)
+      ? receivePose(outfit, beat, member.look)
       : cycle[
           stepCycle
             ? Math.round(beat * cycle.length) % cycle.length
             : Math.min(cycle.length - 1, Math.floor(beat * cycle.length))
         ];
-    if (!submerged) contactShade(pen, pose, scale * 1.08);
+    const footing =
+      rail && mode === 0 && walking
+        ? railFooting(member, travel, stride, (size * scale * 1.08) / camera.zoom)
+        : flight;
+    const painted =
+      !submerged &&
+      !work &&
+      !trip &&
+      !receiving &&
+      !footing &&
+      paintedWalk(pen, member, mode, angle, style, stride, scale * 1.08);
+    if (!submerged && !painted && !footing) contactShade(pen, pose, scale * 1.08);
     pen.save();
     if (fighting && member.stun) {
       const age = clock - member.knock;
@@ -1398,10 +1930,32 @@ function draw() {
           (1 - smoothUnit((age - 1.3) / (member.stagger - 2.3))),
         0,
       );
+      if (member.chilled === member.knock) rimeAtFeet(pen, age, member.stagger);
     }
     pen.save();
     pen.scale(scale * 1.08, scale * 1.08);
-    dressedPose(member, pose, mode, cycle);
+    const fittingDrum = member === town.freight?.driver && town.freight.drum && work?.carrying;
+    const drum = fittingDrum ? drumGrip(driveAge, scale) : "";
+    const parcel =
+      work?.post === "maker" && (work.carrying || (work.lacing && work.laceAge >= 11))
+        ? { key: "post-" + work.slot, postSlot: work.slot }
+        : "";
+    if (!painted) dressedPose(member, pose, mode, cycle, parcel || drum, style, footing);
+    if (member === town.freight?.porter && work?.carrying) {
+      pen.drawImage(ironBundle, (angle ? 9 : 15) - 10, pose[19] - 13, 20, 12);
+    }
+    if (member === town.freight?.driver && work?.carrying && !fittingDrum) {
+      const reach = smoothUnit((driveAge - 88) / 7);
+      const unit = camera.zoom / (size * scale * 1.08);
+      const grip = smoothUnit((driveAge - 84) / 4);
+      pen.translate(
+        (angle ? 9 : 15) * (1 - grip) + (9 + 8 * reach) * unit * grip,
+        (pose[19] - 12) * (1 - grip) - unit * grip * (32 + 10 * reach + 12 * reach * (1 - reach)),
+      );
+      pen.scale(unit * 0.5, unit * 0.5);
+      pen.rotate(0.18 * (1 - reach));
+      castPart(pen, salvageParts.get("Governor"), 0);
+    }
     pen.restore();
     if (receiving && work.laceAge >= 8 && work.laceAge < 21) {
       pen.save();
@@ -1413,7 +1967,8 @@ function draw() {
     }
     const courier =
       town.hawk?.owner === member && clock - town.hawk.start >= 32 && clock - town.hawk.start < 47;
-    if (courier || (scout && load)) {
+    const fitting = salvageParts.get(member.scrap?.at(-1));
+    if (courier || (scout && load) || fitting) {
       const level = pose[19] * scale * 1.08;
       pen.translate(pose[18] * scale * 1.08, 0);
       if (courier) {
@@ -1425,7 +1980,7 @@ function draw() {
           (transform.f + transform.d * (level - 3)) * ratio,
         ];
       }
-      if (load) {
+      if (load || fitting) {
         const shoulder = (pose[13] - pose[18] - 4) * scale * 1.08,
           neck = (pose[14] + 3) * scale * 1.08;
         line(shoulder, neck, -10, level + 1, "#43282a", 3);
@@ -1438,6 +1993,13 @@ function draw() {
         }
         line(-15, level, -4, level + 2, "#39211d", 3);
         line(-15, level, -4, level + 2, "#c99656", 1);
+        if (fitting) {
+          line(-14, level, -11, level + 7, "#422d24", 2);
+          line(-5, level + 1, -9, level + 7, "#422d24", 2);
+          pen.translate(-10, level + 8);
+          pen.scale(0.42, 0.42);
+          paintSalvage(pen, fitting);
+        }
       }
     }
     pen.restore();
@@ -1467,6 +2029,7 @@ function draw() {
     }
     pen.restore();
   }
+  if (town.phase !== "travel") huntFlights(clock, targets);
   if (pending) winterBoar(pending, clock);
   if (town.phase !== "travel") lighter(clock, true);
   const [origin, roof] = camera.project(0, 0);
@@ -1506,7 +2069,8 @@ function draw() {
   };
   if (selected) {
     const unit = visible.find((item) => item.member === selected);
-    const placement = `translate(-50%,-100%) translate(${unit.left / 19.2}cqw,${(unit.base - (selected.fighting ? 125 : 79) * unit.size) / 19.2}cqw)`;
+    const clearance = 79 + 17 * unit.guard;
+    const placement = `translate(-50%,-100%) translate(${unit.left / 19.2}cqw,${(unit.base - clearance * unit.size) / 19.2}cqw)`;
     if (pin.dataset.position !== placement) {
       pin.dataset.position = placement;
       pin.style.transform = placement;
@@ -1524,28 +2088,19 @@ function draw() {
           : selected.transfer
             ? selected.transfer.at / selected.transfer.path.length
             : selected.progress / selected.road.length;
-    const item = selected.road.refuge
-      ? ""
-      : selected.returnRoad
-        ? " · cleats"
-        : selected.harness
-          ? " · swift pack"
-          : selected.grip
-            ? " · cleats"
-            : selected.inlay
-              ? ` · +${selected.inlay} hit`
-              : "";
     showLikeness(selected);
     const entrusted = town.hawk?.owner === selected && town.hawk.carrying;
-    update("activity", entrusted ? "Hawk returning with glass" : selected.action);
-    const goods =
-      selected.role >= 5 && selected.load
-        ? `${selected.load} glass ${rescue ? "secured" : "carried"}`
-        : `${selected.stash} glass banked`;
-    const fur = selected.pelt || selected.fur || selected.mantle;
-    const hide = fur
-      ? `${goods} · ${fur === 2 ? "silver" : "tawny"} ${selected.pelt || selected.fur ? "pelt" : "mantle"}`
-      : null;
+    const reason = returnReasons[selected.action];
+    update(
+      "activity",
+      !rescue && !selected.transfer && skirtingIce(selected)
+        ? "Skirting the broken ice"
+        : reason
+          ? selected.progress === selected.prior
+            ? "Preparing to return"
+            : "Returning to the quay"
+          : selected.action,
+    );
     const receipt = selected.receipt,
       delivery = receipt && town.tick - receipt.at < 50;
     const note = delivery
@@ -1553,8 +2108,6 @@ function draw() {
         ? `Banked ${receipt.amount} glass with ${receipt.maker}’s resin`
         : `${receipt.carrier} banked ${receipt.amount} glass with your resin`
       : null;
-    const detail =
-      selected.action.startsWith("Carrying ") && !rescue ? `${selected.stash} glass banked` : goods;
     const crossing = selected.abbeyReceipt;
     const credit =
       crossing && town.tick - crossing.at < 55
@@ -1563,35 +2116,35 @@ function draw() {
     const protection =
       town.tick - selected.sealUsed < 55
         ? "Abbey seal saved one glass"
-        : selected.seal
-          ? town.tick - selected.seal.at < 55
-            ? `Seal earned · ${selected.seal.carrier} made it home`
-            : `${goods} · abbey seal`
+        : selected.seal && town.tick - selected.seal.at < 55
+          ? `Seal earned · ${selected.seal.carrier} made it home`
           : null;
     const loan = selected.creditor
       ? `Next glass to ${selected.creditor}`
       : selected.client
         ? `One glass due from ${selected.client}`
         : null;
-    update(
-      "haul",
-      selected.tusk
-        ? "Winter tusk · +6 on next elite"
-        : (loan ??
-            protection ??
-            credit ??
-            note ??
-            hide ??
-            (selected.rosin
-              ? `Boot resin by ${selected.rosin}`
-              : detail + (iceDrag(town, selected) ? " · slowed" : item))),
-    );
+    const context =
+      (selected.drinking ? selected.drinking + "’s cordial · 20% faster" : null) ??
+      footingNote(town, selected) ??
+      (town.packs[2]?.valve?.by === selected.name && canCloseValve(town, selected)
+        ? "Stopping to cool the ford"
+        : null) ??
+      reason ??
+      (entrusted ? "Hawk carrying glass" : null) ??
+      protection ??
+      credit ??
+      note ??
+      loan ??
+      (town.phase === "travel" && selected.destination != null
+        ? `Requested the ${requestedTrail(town, selected.destination)}`
+        : null) ??
+      (iceDrag(town, selected) ? "Slowed by ice" : "");
+    update("haul", context);
+    get("haul").hidden = !context;
     follow.style.setProperty("--route", routeProgress * 100 + "%");
   }
-  update(
-    "place",
-    town.phase === "travel" ? "The High Road" : town.journeys % 2 ? "Rimewater" : "Orchard Lock",
-  );
+  update("place", town.phase === "travel" ? "The High Road" : regionNames[regionIndex(town)]);
   update(
     "miles",
     town.phase === "travel"
@@ -1614,7 +2167,10 @@ function draw() {
   if (risk && risk.crew.length) {
     const cargo = [];
     if (risk.glass) cargo.push(`${risk.glass} glass`);
+    if (risk.scrap) cargo.push(`${risk.scrap} ${risk.scrap === 1 ? "part" : "parts"}`);
+    if (risk.finds) cargo.push(`${risk.finds} ${risk.finds === 1 ? "jewel" : "jewels"}`);
     if (risk.pelts) cargo.push(`${risk.pelts} ${risk.pelts === 1 ? "pelt" : "pelts"}`);
+    if (risk.quills) cargo.push(`${risk.quills} ${risk.quills === 1 ? "feather" : "feathers"}`);
     update("tank", `${risk.crew.length} in the floodplain`);
     update("cost", cargo.length ? `${cargo.join(" · ")} at risk` : "No cargo at risk");
   } else {
@@ -1625,6 +2181,22 @@ function draw() {
         ? `${town.setGlass} set in gear`
         : `${town.fuel} fuel · ${town.parts} ${town.parts === 1 ? "fitting" : "fittings"}`,
     );
+  }
+  if (voyageMode && town.phase === "boarding" && basinDue(town)) {
+    update("cost", "Next landing · Alder Basin");
+  }
+  const arrival = town.lastBasin;
+  if (arrival && town.tick - arrival.at < 65) {
+    const cargo = [arrival.stock + " unloaded"];
+    if (arrival.iron) cargo.push(arrival.iron + " iron for the forge");
+    if (arrival.fuel) cargo.push(arrival.fuel + " fuel");
+    if (arrival.spoiled) cargo.push(arrival.spoiled + " spoiled");
+    if (arrival.fallen?.length) cargo.push(arrival.fallen.length + " fallen");
+    if (arrival.missing.length) cargo.push(arrival.missing.length + " stranded");
+    if (arrival.lost) cargo.push(arrival.lost + " lost");
+    update("subject", "Alder Basin");
+    update("job", cargo.join(" · "));
+    return;
   }
   const flightAge = town.tick - town.hawk?.start;
   const award = town.award;
@@ -1657,7 +2229,7 @@ function draw() {
       ? notice[1]
       : !town.open
         ? "Crossing closed"
-        : town.duration - town.open < 30
+        : town.duration - town.open < liftTicks(town)
           ? "Raising the crossing"
           : "Crossing open";
   const courier = notice === town.hawk?.notice && town.hawk?.keeper;
@@ -1675,17 +2247,54 @@ function draw() {
       : report,
   );
 }
+let receivedAt = 0;
+function receiveWorld(snapshot) {
+  const next = unpackWorld(snapshot, streamNames);
+  if (next.tick <= town.tick || next.lockCircuit || Boolean(next.voyage) !== voyageMode)
+    return false;
+  for (const member of next.crew) {
+    const prior = town.crew[member.index];
+    const gaitState = steps.get(prior);
+    if (gaitState) steps.set(member, gaitState);
+    const outfit = outfits.get(prior);
+    if (outfit) outfits.set(member, outfit);
+  }
+  if (circuitControls && next.expedition) {
+    const view = circuitControls.field;
+    const { focus, zoom } = view;
+    Object.assign(view, next.expedition, { focus, zoom });
+    if (selected) selected = view.crew[selected.index];
+  } else if (selected) selected = next.crew[selected.index];
+  if (orderOwner) orderOwner = (next.expedition ?? next).crew[orderOwner.index];
+  town = next;
+  receivedAt = performance.now();
+  elapsed = 0;
+  if (!playing) draw();
+  return true;
+}
 function frame(now) {
   if (!playing) return;
+  if (stream) {
+    elapsed = Math.min(99.99, Math.max(0, now - receivedAt));
+    draw();
+    request = requestAnimationFrame(frame);
+    return;
+  }
   elapsed += last ? Math.min(200, now - last) : 0;
   last = now;
   while (elapsed >= 100) {
-    stepTown(town);
+    if (basinMode) stepBasin(town);
+    else if (voyageMode) {
+      const field = town.expedition;
+      stepVoyage(town);
+      if (field !== town.expedition) checkpoint();
+    } else stepTown(town);
     if (town.tick % 100 === 0) checkpoint();
     elapsed -= 100;
   }
   draw();
-  request = requestAnimationFrame(frame);
+  if (basinMode && town.tick >= basinDeadline) playing = false;
+  else request = requestAnimationFrame(frame);
 }
 let cityLayers, railLayers, passLayer, banks, viaduct, cityArt, railArt, toll, snowCloud;
 function snowDrift() {
@@ -1704,12 +2313,13 @@ function snowDrift() {
   return sheet.transferToImageBitmap();
 }
 function resize() {
-  const limit = 1600;
+  const limit = terrainWidth;
   canvas.width = Math.min(
     limit,
     Math.max(1280, Math.round((canvas.clientWidth * devicePixelRatio) / 16) * 16),
   );
   canvas.height = (canvas.width * 9) / 16;
+  if (basinMode) return draw();
   if (
     cityLayers?.[0].width === Math.round((1040 * canvas.width) / 1920) &&
     railLayers[0].width === Math.round((725 * canvas.width) / 1920)
@@ -1728,13 +2338,7 @@ function resize() {
     stone.drawImage(get("arcade"), 1950, 0);
     viaduct = bridge.transferToImageBitmap();
   }
-  for (const layer of [
-    ...(railLayers || []),
-    ...(cityLayers || []),
-    ...(background || []),
-    ...(banks?.flat() || []),
-  ])
-    layer.close();
+  for (const layer of [...(railLayers || []), ...(cityLayers || [])]) layer?.close();
   railLayers = [1, 1.62].map((zoom) => {
     const ratio = (canvas.width / 1920) * zoom,
       layer = new OffscreenCanvas(Math.round(725 * ratio), Math.round(270 * ratio));
@@ -1751,15 +2355,30 @@ function resize() {
     context.drawImage(cityArt, 0, 0, layer.width, layer.height);
     return layer.transferToImageBitmap();
   });
-  background = ["valley", "winter"].map((id) => {
-    const layer = new OffscreenCanvas(canvas.width, canvas.height);
+  draw();
+}
+// Prepare each bank once at the maximum broadcast resolution. Releasing
+// the original 2880px images keeps landing and resize free of terrain bakes.
+const terrainWidth = 1600;
+function prepareTerrain() {
+  background = [];
+  banks = [];
+  for (const [index, id] of ["valley", "winter", "works", "mere", "steps"].entries()) {
+    const image = get(id);
+    if (basinMode || (town.lockCircuit && index > 1)) {
+      image.remove();
+      image.removeAttribute("src");
+      continue;
+    }
+    const layer = new OffscreenCanvas(terrainWidth, (terrainWidth * 9) / 16);
     const context = layer.getContext("2d");
     context.imageSmoothingQuality = "high";
-    context.drawImage(get(id), 0, 0, canvas.width, canvas.height);
-    return layer.transferToImageBitmap();
-  });
-  banks = background.map((bank) =>
-    [false, true].map((arriving) => {
+    context.drawImage(image, 0, 0, layer.width, layer.height);
+    image.remove();
+    image.removeAttribute("src");
+    const bank = layer.transferToImageBitmap();
+    background[index] = bank;
+    banks[index] = [false, true].map((arriving) => {
       const edge = new OffscreenCanvas(bank.width / 4, bank.height);
       const context = edge.getContext("2d");
       context.drawImage(bank, arriving ? 0 : -edge.width * 3, 0);
@@ -1775,9 +2394,8 @@ function resize() {
       context.fillStyle = fade;
       context.fillRect(0, 0, edge.width, edge.height);
       return edge.transferToImageBitmap();
-    }),
-  );
-  draw();
+    });
+  }
 }
 canvas.onclick = (event) => {
   const bounds = canvas.getBoundingClientRect(),
@@ -1815,11 +2433,168 @@ canvas.onclick = (event) => {
   draw();
 };
 const orders = get("orders");
-const cameo = get("cameo");
+const returnReasons = {
+  "return:recall": "Recalled by player",
+  "return:first": "Leaving after one kill",
+  "return:heron": "Heron hunt complete",
+  "return:lynx": "Lynx hunt complete",
+  "return:hart": "Hart hunt complete",
+  "return:salvage": "Taking parts to the workshop",
+  "return:find": "Bringing jewellery back to the quay",
+  "return:spent": "Hunt ended before arrival",
+};
+function fieldInventory(field, member) {
+  // Match the departure rules without touching the owner's jewellery.
+  const kit = loseFieldKit({ ...member, jewels: null });
+  const plan = [];
+  if (member.state === "fallen") plan.push("Recover aboard");
+  else if (member.state === "stranded") plan.push("Left behind");
+  else if (member.state === "home") plan.push("Stay aboard");
+  else if (member.recall) plan.push("Return to the city");
+  else if (member.nextSite) plan.push("Next · " + member.nextSite.name);
+  else if (member.site === field.mill) plan.push(member.milled ? "Deliver flour" : "Mill barley");
+  else if (member.millOrder) plan.push("Mill the barley");
+  else if (member.state === "back") plan.push("Return to the quay");
+  else plan.push("Gather " + member.site.name.toLowerCase());
+  if (member.site.hp && ["out", "hurt", "fight"].includes(member.state))
+    plan.push(member.push ? "Stay at four wounds" : "Retreat at four wounds");
+  return [
+    ["Plan", plan.map((line) => [line, 1])],
+    ["Carried", member.bundle ? [[basinCargo(member), member.bundle]] : []],
+    [
+      "Banked",
+      Object.entries(member.deliveries ?? (member.saved ? { "Earlier cargo": member.saved } : {})),
+    ],
+    ["Lost gear", Object.entries(member.lostKit ?? {})],
+    [
+      "Worn",
+      Object.entries(kit).map(([name, count]) =>
+        member.jewel && name === bankGuards[member.jewel.kind].loot[member.jewel.rank - 1]
+          ? [name, count, member.jewel]
+          : [name, count],
+      ),
+    ],
+    ["Style", [[member.style, 1]]],
+  ];
+}
+function inventoryGroups(member) {
+  const carried = [],
+    equipped = [],
+    stored = [];
+  const pelt = (rank) => (rank === 2 ? "Silver lynx pelt" : "Tawny lynx pelt");
+  const feather = (rank) => (rank === 2 ? "Red heron feather" : "Silver heron feather");
+  if (member.load)
+    carried.push([member.role >= 5 ? "River glass" : cargo[member.role], member.load]);
+  if (member.quill) carried.push([feather(member.quill), 1]);
+  if (member.find) carried.push([bankGuards[member.find.kind].loot[member.find.rank - 1], 1]);
+  for (const piece of Object.values(member.jewels ?? {}))
+    (member.jewel === piece ? equipped : stored).push([
+      bankGuards[piece.kind].loot[piece.rank - 1],
+      1,
+      piece,
+    ]);
+  for (const part of member.scrap ?? []) carried.push([part, 1]);
+  if (member === town.freight?.driver && town.freight.retrofit && member.work?.carrying)
+    carried.push([town.freight.drum ? "Winch drum" : "Governor", 1]);
+  if (member.pelt) carried.push([pelt(member.pelt), 1]);
+  if (member.laurel) (member.laurel.worn ? equipped : stored).push(["Laurel cloak", 1]);
+  if (member.sash) (member.sash.worn ? equipped : stored).push(["Silver sash", 1]);
+  if (member.basinStyle) equipped.push([member.basinStyle, 1]);
+  if (member.inlay) equipped.push(["Glass inlay", member.inlay]);
+  if (member.grip) equipped.push(["Ice cleats", 1]);
+  if (member.harness) equipped.push(["Pack harness", 1]);
+  if (member.mantle) equipped.push([member.mantle === 2 ? "Silver mantle" : "Tawny mantle", 1]);
+  if (member.plume) equipped.push([feather(member.plume), 1]);
+  if (member.seal) equipped.push(["Abbey seal", 1]);
+  if (member.cordial) stored.push(["Pear cordial", 1]);
+  if (member.rosin) equipped.push([`Boot resin by ${member.rosin}`, 1]);
+  if (member.tusk)
+    equipped.push([
+      member.otterFang ? "Otter fang · +6 on next elite" : "Winter tusk · +6 on next elite",
+      1,
+    ]);
+  if (member.stash) stored.push(["River glass", member.stash]);
+  if (member.fur) stored.push([pelt(member.fur), 1]);
+  const basin = Object.entries(member.basinReceipt ?? {});
+  const stores = Object.entries(town.stores ?? {}).filter(([, count]) => count > 0);
+
+  const grower = !member.cordial && town.crew.find((m) => m.bottling === member);
+  const receipt = member.partsReceipt;
+  const delivered = member.action === "Unloading" && receipt && town.tick - receipt.at < 20;
+  return [
+    delivered
+      ? ["Delivered", receipt.names.map((name) => [name, 1])]
+      : [member.rescue ? "Secured" : "Carried", carried],
+    ["Equipped", equipped],
+    ["Stored", stored],
+    ...(member.destination != null || member.preference || member.makeRosin
+      ? [
+          [
+            "Plan",
+            [
+              [
+                member.destination != null
+                  ? "Requested " + requestedTrail(town, member.destination)
+                  : ["Prefer quay work", "Take turns", "Prefer expeditions"][member.preference + 1],
+                1,
+              ],
+              [member.bootsFirst ? "Runner’s kit first" : "Glass blade first", 1],
+              ...(member.makeRosin ? [["Winter press rota", 1]] : []),
+            ],
+          ],
+        ]
+      : []),
+    ...(grower
+      ? [
+          [
+            "Glasshouse",
+            [[(pressTime(town, grower) > 127 ? "Filling · " : "Ordered · ") + grower.name, 1]],
+          ],
+        ]
+      : []),
+    ...(member.loomOrder
+      ? [
+          [
+            "Court",
+            [
+              [
+                member.loomOrder.maker
+                  ? "Weaving · " + member.loomOrder.maker
+                  : member.loomOrder.kind === "laurel"
+                    ? "Cloak ordered"
+                    : "Sash ordered",
+                1,
+              ],
+            ],
+          ],
+        ]
+      : []),
+    ...(member.lastKitLoss ? [["Lost gear", Object.entries(member.lastKitLoss)]] : []),
+    ...(basin.length ? [["Last Basin", basin]] : []),
+    ...(stores.length ? [["City stores", stores]] : []),
+  ];
+}
+let inspecting = false;
+const portraitButton = get("cameo");
+const dyedFaces = new Map();
+const paintedFittings = new Map();
 const orderKeys = {
+  mantle: "m",
+  garment: "w",
+  hair: "a",
+  dye: "y",
+  jewel: "j",
+  setAmber: "e",
+  setOpal: "q",
+  storeJewel: "u",
   duty: "r",
   trail: "t",
   kit: "b",
+  style: "k",
+  sash: "v",
+  laurel: "n",
+  valve: "x",
+  cordial: "z",
   press: "p",
   lend: "l",
   borrow: "l",
@@ -1832,31 +2607,161 @@ const orderKeys = {
 };
 let orderOwner, orderTick, orderSignature;
 function sendOrder(id) {
+  if (stream) return;
   if (!issueOrder(town, selected.name, id)) return;
   orderTick = null;
   checkpoint();
 }
-function toggleOrders() {
-  orders.hidden = !orders.hidden;
-  cameo.setAttribute("aria-expanded", String(!orders.hidden));
+function toggleOrders(inventory = false) {
+  if (stream) inventory = true;
+  orders.hidden = !orders.hidden && inspecting === inventory;
+  inspecting = !orders.hidden && inventory;
+  orders.classList.toggle("inventory", inspecting);
+  orders.setAttribute("aria-label", inspecting ? "Inventory" : "Orders");
+  portraitButton.setAttribute("aria-expanded", String(!orders.hidden));
   orderOwner = orders.hidden ? null : selected;
   const unit = visible.find((item) => item.member === orderOwner);
-  orders.classList.toggle("inward", Boolean(unit && unit.left > 1400 && unit.base > 530));
-  if (orders.hidden) cameo.blur();
+  const field = basinMode ? town : circuitControls?.field;
+  const camera = field && basinCamera(field);
+  const left = camera && unit ? (unit.left - camera.west) * camera.zoom : unit?.left;
+  const base = camera && unit ? (unit.base - camera.north) * camera.zoom : unit?.base;
+  orders.classList.toggle(
+    "inward",
+    Boolean(unit && left > 1400 && base > (inspecting ? 650 : 410)),
+  );
+  if (orders.hidden) portraitButton.blur();
   orderTick = null;
   if (!orders.hidden) refreshOrders();
 }
 function refreshOrders() {
-  if (selected !== orderOwner) return toggleOrders();
-  if (orderTick === town.tick) return;
+  if (selected !== orderOwner) return toggleOrders(inspecting);
+  const field = basinMode ? town : circuitControls?.field;
+  if (!field && orderTick === town.tick) return;
   orderTick = town.tick;
-  const choices = availableOrders(town, selected);
-  const signature = [selected.name, ...choices.map((choice) => choice.label)].join("|");
+  const choices = inspecting ? [] : availableOrders(town, selected);
+  const groups = field
+    ? fieldInventory(field, selected)
+    : inspecting
+      ? inventoryGroups(selected)
+      : [];
+  const owner = field && !basinMode ? town.crew[selected.index] : selected;
+  const skill = (owner.skill ?? 0) + (field ? selected.earnedSkill : 0);
+  const deaths = (owner.deaths ?? 0) + (field ? selected.casualties : 0);
+  const signature = JSON.stringify([
+    selected.name,
+    !!field,
+    inspecting && skill,
+    inspecting && deaths,
+    groups,
+    choices.map((choice) => choice.label),
+  ]);
   if (orderSignature === signature) return;
   orderSignature = signature;
   const heading = document.createElement("header");
   heading.textContent = selected.name;
+  if (inspecting && !basinMode) {
+    const badge = document.createElement("span");
+    badge.title = field
+      ? "Skill after return · " + skill
+      : "Skill " + skill + " · +" + Math.min(3, Math.floor(skill / 4)) + " damage";
+    if (deaths) badge.title += " · Deaths: " + deaths;
+    badge.setAttribute("aria-label", badge.title);
+    badge.append(itemStudy("Skill"), String(skill));
+    if (deaths) badge.append(" · " + deaths + (deaths === 1 ? " death" : " deaths"));
+    heading.append(badge);
+  }
+  const previousOffset = orders.querySelector("section")?.scrollTop ?? 0;
   orders.replaceChildren(heading);
+  orders.scrollTop = 0;
+  const ledger = inspecting ? document.createElement("section") : null;
+  if (ledger) orders.append(ledger);
+  for (const [title, items] of groups) {
+    if (!items.length && groups.length > 3) continue;
+    const list = document.createElement("dl");
+    const category = document.createElement("dt");
+    category.textContent = title;
+    list.append(category);
+    if (!items.length) items.push(["—", ""]);
+    for (const [name, quantity, piece] of items) {
+      const entry = document.createElement("dd");
+      const count = document.createElement("span");
+      const cargoRow = field && (title === "Carried" || title === "Banked");
+      count.textContent = quantity > 1 || cargoRow ? "×" + quantity : "";
+      if (title === "Plan") {
+        entry.textContent = name;
+        list.append(entry);
+        continue;
+      }
+      if (name === "Pear cordial")
+        entry.title = "Bottled by " + selected.cordial + " · Next loaded return 20% faster";
+      if (title !== "Lost gear" && name === "Laurel cloak" && selected.laurel)
+        entry.title = "Woven by " + selected.laurel.maker + " · Keeps winter protection";
+      if (title !== "Lost gear" && name === "Silver sash" && selected.sash)
+        entry.title = "Woven by " + selected.sash.maker + " · Stagger reduced by one tick on hunts";
+      if (piece) {
+        entry.append(itemStudy(name, piece));
+        const label = document.createElement("span");
+        label.className = "jewel-name";
+        label.textContent = name;
+        const detail = document.createElement("small");
+        detail.textContent = piece.opal
+          ? opalBenefit(piece)
+          : piece.amber
+            ? amberBenefit(piece)
+            : "−" + piece.rank + " hunt stagger";
+        label.append(detail);
+        entry.title = piece.opal
+          ? "Opal setting · Basin recovery reduced by " +
+            piece.rank +
+            (piece.rank === 1 ? " tick" : " ticks")
+          : piece.amber
+            ? "Amber setting · Hunts only · Base stagger reduction " + piece.rank
+            : "Set amber or opal during travel · " +
+              amberBenefit(piece) +
+              " or " +
+              opalBenefit(piece);
+        entry.append(label);
+        list.append(entry);
+        continue;
+      }
+      if (title === "Glasshouse") {
+        entry.title = "Pear cordial · Next loaded return 20% faster";
+        entry.append(itemStudy("Pear cordial"));
+      } else if (title === "Court")
+        entry.append(
+          itemStudy(selected.loomOrder.kind === "laurel" ? "Laurel cloak" : "Silver sash"),
+        );
+      else if (cargoRow || title === "Last Basin" || title === "City stores") {
+        if (name === "Flour" || basinSites.some(([site]) => site === name)) {
+          const study = document.createElement("canvas");
+          study.width = study.height = 80;
+          study.setAttribute("aria-hidden", "true");
+          study.getContext("2d").drawImage(harvestLoad(name), 0, 0, 80, 80);
+          entry.append(study);
+        }
+        if (cargoRow)
+          entry.title =
+            title === "Banked"
+              ? "Delivered before spending and spoilage"
+              : "Lost on death or missed departure";
+        else if (title === "Last Basin")
+          entry.title = "Delivered before city spending and spoilage";
+        else if (!town.flywheel && Object.hasOwn(wheelCost, name))
+          entry.title = "Flywheel · " + wheelCost[name] + " " + name.toLowerCase() + " needed";
+        else if (["Pears", "Salt", "Reeds"].includes(name))
+          entry.title = "Pear cordial · 3 pears, 1 salt and 2 reeds";
+        else if (name === "Wool" || name === "Hemp")
+          entry.title = "Laurel cloak · 4 wool and 2 hemp";
+        else if (name === "Silver" || name === "Flax")
+          entry.title = "Court sash · 3 flax and 2 silver";
+        else entry.title = "In the city hold after spending and spoilage";
+      } else if (name !== "—") entry.append(itemStudy(name));
+      entry.append(name, count);
+      list.append(entry);
+    }
+    ledger.append(list);
+  }
+  if (ledger) ledger.scrollTop = previousOffset;
   for (const { id, label } of choices) {
     const button = document.createElement("button");
     const key = document.createElement("kbd");
@@ -1869,16 +2774,23 @@ function refreshOrders() {
     };
     orders.append(button);
   }
+  if (stream || field) return;
+  const switchView = document.createElement("button");
+  const shortcut = document.createElement("kbd");
+  shortcut.textContent = inspecting ? "O" : "I";
+  switchView.append(shortcut, inspecting ? "Orders" : "Inventory");
+  switchView.onclick = () => toggleOrders(!inspecting);
+  (ledger ? heading : orders).append(switchView);
 }
-cameo.onclick = toggleOrders;
+portraitButton.onclick = () => toggleOrders(inspecting);
 window.onkeydown = (event) => {
   if (!window.built) return;
   if (event.metaKey || event.altKey || event.ctrlKey) return;
   const key = event.key.toLowerCase();
   if (event.repeat) return;
-  if (key === "escape" && !orders.hidden) return toggleOrders();
+  if (key === "escape" && !orders.hidden) return toggleOrders(inspecting);
   if (key === " " && event.target instanceof HTMLButtonElement) return;
-  if (key === " ") {
+  if (key === " " && !stream) {
     event.preventDefault();
     playing = !playing;
     last = 0;
@@ -1903,7 +2815,8 @@ window.onkeydown = (event) => {
   if (key === "f") selected = town.crew[selected ? (selected.index + 1) % town.crew.length : 0];
   if (key === " ") checkpoint();
   if (selected && key === "o") toggleOrders();
-  if (selected && Object.values(orderKeys).includes(key)) {
+  if (selected && key === "i") toggleOrders(true);
+  if (!stream && selected && Object.values(orderKeys).includes(key)) {
     const choice = availableOrders(town, selected).find((order) => orderKeys[order.id] === key);
     if (choice) sendOrder(choice.id);
   }
@@ -1924,8 +2837,43 @@ Promise.all([...document.images].map((image) => image.decode())).then(() => {
   cityArt = raster(get("ship"));
   railArt = raster(get("edge"));
   toll = raster(get("toll"));
+  if (!town.lockCircuit)
+    for (const kind of Object.keys(fieldEngines)) {
+      engineShell(kind, 0);
+      engineShell(kind, 1);
+    }
   for (const [index, image] of people.entries()) people[index] = raster(image);
+  if (basinMode) bindBasin(town);
+  else {
+    const key = stream ? "idlin.stream.following" : saveKey + ".following";
+    try {
+      const name = sessionStorage.getItem(key);
+      if (name && get("save-status").hidden && (stream || localStorage.getItem(saveKey)))
+        selected = town.crew.find((member) => member.name === name) ?? null;
+    } catch {
+      // Following still works for this visit when browser storage is disabled.
+    }
+    window.addEventListener("pagehide", () => {
+      try {
+        if (selected) sessionStorage.setItem(key, selected.name);
+        else sessionStorage.removeItem(key);
+      } catch {
+        // A viewer preference must never block the world checkpoint.
+      }
+    });
+  }
+  prepareTerrain();
+  if (voyageMode && !town.expedition) prepareValley();
   resize();
+  if (stream) {
+    if (circuitControls) circuitControls.title = "Inventory (I)";
+    else {
+      portraitButton.title = "Inventory (I)";
+      portraitButton.setAttribute("aria-label", "Inventory");
+    }
+    stream.receive = receiveWorld;
+    receivedAt = performance.now();
+  }
   window.addEventListener("pagehide", checkpoint);
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) checkpoint();

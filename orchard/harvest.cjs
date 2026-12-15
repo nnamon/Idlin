@@ -1,0 +1,204 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("../tools/capture/node_modules/playwright");
+
+chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1920, height: 1080 },
+      reducedMotion: "reduce",
+    });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      return url.origin === "http://orchard.test"
+        ? route.fulfill({ path: path.join(__dirname, url.pathname) })
+        : route.abort();
+    });
+    await page.goto("http://orchard.test/index.html?basin");
+    await page.waitForFunction(() => window.built);
+    await page.evaluate(() => {
+      for (const state of ["approach", "gather"]) {
+        resetBasin(town);
+        const site = town.sites[0];
+        const workers = town.crew.slice(0, 7);
+        for (const [index, member] of workers.entries()) {
+          member.site = site;
+          member.delay = index === 6 ? 14 : 0;
+        }
+        while (town.tick < 400 && workers[0].state !== "approach") stepBasin(town);
+        const claims = workers.slice(0, 6).map((member) => member.pickup.index);
+        if (new Set(claims).size !== 6) throw Error("Duplicate pear claim");
+        const first = workers[0];
+        while (town.tick < 400 && first.state !== state) stepBasin(town);
+        stepBasin(town);
+        if (first.state !== state) throw Error("Missed recall window");
+        basinOrder(first, null);
+        const retreat = first.run;
+        stepBasin(town);
+        if (retreat - first.run > basinPace + 0.0001 || site.picked || first.bundle)
+          throw Error("Recall moved the load or skipped the return path");
+        while (town.tick < 400 && !workers[6].pickup) stepBasin(town);
+        if (workers[6].pickup?.index !== claims[0]) throw Error("Pear claim remained locked");
+        while (town.tick < 400 && site.stock) stepBasin(town);
+        if (site.picked !== 63 || first.bundle || site.stock)
+          throw Error("Reassigned harvest failed");
+      }
+    });
+    const result = await page.evaluate(() => {
+      const sites = [
+        "Pears",
+        "Cider apples",
+        "Bog oak",
+        "Amber",
+        "Silver",
+        "Tin",
+        "Resin",
+        "Pitch",
+      ];
+      const sheet = document.createElement("canvas");
+      sheet.width = 880;
+      sheet.height = 4 * 240;
+      const brush = sheet.getContext("2d");
+      const contact = document.createElement("canvas");
+      contact.width = 3 * 354;
+      contact.height = sites.length * 156;
+      const review = contact.getContext("2d");
+      const film = document.createElement("canvas");
+      film.width = 440;
+      film.height = 192 * 84;
+      const moving = film.getContext("2d");
+      const pickups = {};
+      const ratio = canvas.width / 1920;
+      for (const [index, name] of sites.entries()) {
+        resetBasin(town);
+        const site = town.sites.find((entry) => entry.name === name);
+        const [left, base] = site.road.points.at(-1);
+        town.focus = [left, base - 45];
+        town.zoom = 4;
+        drawBasin(town, 0);
+        brush.drawImage(
+          canvas,
+          740 * ratio,
+          420 * ratio,
+          440 * ratio,
+          240 * ratio,
+          (index % 2) * 440,
+          Math.floor(index / 2) * 240,
+          440,
+          240,
+        );
+        const crew = town.crew.slice(0, 6);
+        for (const member of town.crew) {
+          if (crew.includes(member)) {
+            member.site = site;
+            member.style = ["Musket", "Bow", "Briar"][member.index % 3];
+            member.delay += member.index * 13;
+          } else if (member.site === site) basinOrder(member, null);
+        }
+        let last = 7;
+        pickups[name] = [];
+        const seen = new Set();
+        while (town.tick < basinDeadline) {
+          stepBasin(town);
+          for (const member of crew) {
+            if (!member.pickup || member.state !== "gather") continue;
+            const [across, level] = harvestYards[name][member.pickup.index];
+            const [foot, ground] = position(member.pickup.spur, member.run - site.road.length);
+            if (
+              Math.abs(foot + member.pickup.facing * 8 - left - across) > 0.001 ||
+              Math.abs(ground + basinLane(member) - 4 - base - level) > 0.001
+            )
+              throw Error(`Unreachable ${name} load`);
+          }
+          if (site.hp || !crew.some((member) => member.state === "gather" || member.bundle))
+            continue;
+          const remaining = site.stock / site.yieldSize;
+          if (remaining === last) continue;
+          const delivered = crew.reduce((sum, member) => sum + member.bundle + member.saved, 0);
+          if (site.stock + delivered !== 6 * site.yieldSize)
+            throw Error(`Cargo mismatch at ${name}`);
+          const original = pen.drawImage;
+          let loads = 0;
+          pen.drawImage = function (image, ...args) {
+            if (image === harvestArt.get(name).loads) loads++;
+            return original.call(this, image, ...args);
+          };
+          drawBasin(town, 0);
+          pen.drawImage = original;
+          if (visible.length !== 15 || remaining !== loads)
+            throw Error(`Missing load at ${name}: ${remaining} and ${loads}`);
+          last = remaining;
+          pickups[name].push([town.tick, remaining]);
+          const column = remaining === 6 ? 0 : remaining === 0 ? 2 : remaining <= 3 ? 1 : -1;
+          if (column >= 0 && !seen.has(column)) {
+            seen.add(column);
+            review.drawImage(
+              canvas,
+              783 * ratio,
+              475 * ratio,
+              354 * ratio,
+              156 * ratio,
+              column * 354,
+              index * 156,
+              354,
+              156,
+            );
+          }
+          if (!remaining) break;
+        }
+        if (last || seen.size !== 3)
+          throw Error(`Unfinished harvest: ${name} ${JSON.stringify(pickups[name])}`);
+        if (name === "Cider apples") {
+          resetBasin(town);
+          const destination = town.sites.find((entry) => entry.name === name);
+          for (const member of town.crew.slice(0, 3)) member.site = destination;
+          town.focus = [left, base - 28];
+          town.zoom = 4;
+          while (town.tick < basinDeadline && town.crew[0].state !== "approach") stepBasin(town);
+          const start = town.tick;
+          for (let frame = 0; frame < 84; frame++) {
+            while (town.tick < start + Math.floor((frame * 2) / 3)) stepBasin(town);
+            drawBasin(town, ((frame * 2) % 3) / 3);
+            moving.drawImage(
+              canvas,
+              740 * ratio,
+              444 * ratio,
+              440 * ratio,
+              192 * ratio,
+              0,
+              frame * 192,
+              440,
+              192,
+            );
+          }
+          if (destination.stock !== 3 * destination.yieldSize)
+            throw Error("Cider clip missed the third pickup");
+        }
+      }
+      return {
+        stock: sheet.toDataURL(),
+        contact: contact.toDataURL(),
+        film: film.toDataURL("image/webp", 0.96),
+        pickups,
+      };
+    });
+    console.log(result.pickups);
+    for (const [name, data] of [
+      ["harvest.png", result.stock],
+      ["harvest-pickups.png", result.contact],
+      ["cider.webp", result.film],
+    ]) {
+      assert.ok(data.startsWith(name.endsWith("png") ? "data:image/png;" : "data:image/webp;"));
+      fs.writeFileSync(
+        path.join(__dirname, "dist", name),
+        Buffer.from(data.split(",")[1], "base64"),
+      );
+    }
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

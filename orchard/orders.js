@@ -1,7 +1,77 @@
+function requestedTrail(world, destination) {
+  const next = world.ahead ?? newPacks(regionIndex(world, 1));
+  return [
+    next[0].engine ? `${fieldEngines[next[0].engine].name.toLowerCase()} trail` : "hart trail",
+    "waterworks",
+    next[2].guard
+      ? `${bankGuards[next[2].guard].name.toLowerCase()} trail`
+      : world.journeys % 2
+        ? "heron trail"
+        : "lynx trail",
+  ][destination];
+}
 function availableOrders(world, citizen) {
   const choices = [];
   function offer(id, label, apply) {
     choices.push({ id, label, apply });
+  }
+  if (
+    !citizen.fighting &&
+    !citizen.rescue &&
+    !citizen.transfer &&
+    (citizen.role < 5 || citizen.role === 6 || !citizen.progress)
+  ) {
+    const styles = Object.keys(basinStyles);
+    const next = styles[(styles.indexOf(citizen.basinStyle ?? "Sword") + 1) % styles.length];
+    offer("style", "Equip " + next.toLowerCase(), () => {
+      citizen.basinStyle = next;
+    });
+  }
+  for (const [kind, name, cost] of [
+    ["sash", "silver sash", { Flax: 3, Silver: 2 }],
+    ["laurel", "laurel cloak", { Wool: 4, Hemp: 2 }],
+  ]) {
+    const piece = citizen[kind],
+      request = citizen.loomOrder;
+    const bill = Object.entries(cost);
+    if (piece)
+      offer(kind, (piece.worn ? "Put away " : "Wear ") + name, () => {
+        piece.worn = !piece.worn;
+      });
+    else if (request?.kind === kind && !request.maker)
+      offer(kind, "Cancel " + name + " order", () => {
+        for (const [material, n] of bill) world.stores[material] += n;
+        citizen.loomOrder = null;
+      });
+    else if (!request && bill.every(([material, n]) => world.stores?.[material] >= n)) {
+      const price = bill.map(([m, n]) => n + " " + m.toLowerCase()).join(", ");
+      offer(kind, "Order " + name + " · " + price, () => {
+        for (const [material, n] of bill) world.stores[material] -= n;
+        citizen.loomOrder = { kind, at: world.tick };
+      });
+    }
+  }
+  const brewer = world.crew.find((m) => m.bottling === citizen);
+  const recipe = { Pears: 3, Salt: 1, Reeds: 2 };
+  if (brewer && pressTime(world, brewer) <= 127) {
+    offer("cordial", "Cancel pear cordial", () => {
+      for (const [item, count] of Object.entries(recipe)) world.stores[item] += count;
+      brewer.bottling = null;
+    });
+  } else if (
+    !brewer &&
+    !citizen.cordial &&
+    !citizen.drinking &&
+    Object.entries(recipe).every(([item, count]) => world.stores?.[item] >= count)
+  ) {
+    const hand = world.crew
+      .filter((m) => canBottle(world, m) && !m.bottling && pressTime(world, m) <= 127)
+      .sort((a, b) => pressTime(world, b) - pressTime(world, a))[0];
+    if (hand)
+      offer("cordial", "Pear cordial · 3 pears, 1 salt, 2 reeds", () => {
+        for (const [item, count] of Object.entries(recipe)) world.stores[item] -= count;
+        hand.bottling = citizen;
+      });
   }
   const duty = citizen.preference === 1 ? -1 : citizen.preference + 1;
   offer("duty", ["Prefer quay work", "Take turns", "Prefer expeditions"][duty + 1], () => {
@@ -9,9 +79,7 @@ function availableOrders(world, citizen) {
     citizen.preference = duty;
   });
   const destination = ((citizen.destination ?? -1) + 1) % 3;
-  const trail = ["hart trail", "waterworks", world.journeys % 2 ? "heron trail" : "lynx trail"][
-    destination
-  ];
+  const trail = requestedTrail(world, destination);
   offer("trail", `Request the ${trail}`, () => {
     citizen.preference = 1;
     citizen.destination = destination;
@@ -55,7 +123,98 @@ function availableOrders(world, citizen) {
       },
     );
   }
+  for (const [part, options, labels] of [
+    [
+      "hair",
+      hairstyles,
+      ["Restore original hair", "Braid hair", "Tie hair up", "Crop hair", "Wear flowers"],
+    ],
+    [
+      "garment",
+      garments,
+      [
+        "Restore original outfit",
+        "Wear work apron",
+        "Wear long gown",
+        "Wear short coat",
+        "Wear fleece collar",
+      ],
+    ],
+  ]) {
+    const choices = [null, ...Object.keys(options)];
+    let next = (choices.indexOf(citizen.look[part]) + 1) % choices.length;
+    if (options[choices[next]] === citizen.look.face) next = (next + 1) % choices.length;
+    offer(part, labels[next], () => {
+      citizen.look[part] = choices[next];
+      if (citizen.look.floweringHem && citizen.basinOriginal)
+        citizen.basinOriginal[part] = choices[next];
+    });
+  }
+  const dyes = [null, ...Object.keys(clothDyes)];
+  const dye = dyes[(dyes.indexOf(citizen.look.dye) + 1) % dyes.length];
+  offer("dye", dye ? `Dye clothes ${dye}` : "Restore original colours", () => {
+    citizen.look.dye = dye;
+    if (citizen.look.floweringHem && citizen.basinOriginal) citizen.basinOriginal.dye = dye;
+  });
+  if (citizen.mantle && !citizen.laurel?.worn)
+    offer(
+      "mantle",
+      citizen.collarOnly ? "Wear the full mantle" : "Wear just the fur collar",
+      () => {
+        citizen.collarOnly = !citizen.collarOnly;
+      },
+    );
+  const jewels = Object.keys(citizen.jewels ?? {});
+  const locked =
+    citizen.fighting &&
+    Object.values(citizen.jewels ?? {}).some((piece) => piece.amber || piece.opal);
+  if (citizen.jewel && !locked) {
+    const bare =
+      world.phase === "travel" && !world.expedition && !citizen.jewel.amber && !citizen.jewel.opal;
+    if (bare && world.stores?.Opal >= 6 && world.stores.Silver >= 2) {
+      offer("setOpal", "Set 6 opal, 2 silver · " + opalBenefit(citizen.jewel), () => {
+        world.stores.Opal -= 6;
+        world.stores.Silver -= 2;
+        citizen.jewel.opal = true;
+      });
+    }
+    if (bare && world.stores?.Amber >= 2 && world.stores.Silver >= 1) {
+      offer("setAmber", "Set 2 amber, 1 silver · " + amberBenefit(citizen.jewel), () => {
+        world.stores.Amber -= 2;
+        world.stores.Silver--;
+        citizen.jewel.amber = true;
+      });
+    }
+    const { kind, rank } = citizen.jewel;
+    offer("storeJewel", `Remove ${bankGuards[kind].loot[rank - 1].toLowerCase()}`, () => {
+      citizen.jewelStored = kind;
+      citizen.jewel = null;
+    });
+  }
+  if (!locked && (jewels.length > 1 || (!citizen.jewel && jewels.length))) {
+    const kind =
+      citizen.jewelStored ?? jewels[(jewels.indexOf(citizen.jewel?.kind) + 1) % jewels.length];
+    const { rank } = citizen.jewels[kind];
+    offer("jewel", `Wear ${bankGuards[kind].loot[rank - 1].toLowerCase()}`, () => {
+      citizen.jewel = citizen.jewels[kind];
+      citizen.jewelStored = null;
+    });
+  }
   if (citizen.role < 5 || citizen.rescue) return choices;
+  if (
+    canCloseValve(world, citizen) &&
+    citizen.road.length - citizen.progress > valveDistance + 40
+  ) {
+    const pack = world.packs[2];
+    if (!pack.valve)
+      offer("valve", "Cool the ford · stop for 1.8 s", () => {
+        pack.valve = { by: citizen.name };
+      });
+    else if (pack.valve.by === citizen.name && pack.valve.started == null)
+      offer("valve", "Leave the valve open", () => {
+        delete pack.valve;
+      });
+  }
   if (
     atSluice(world, citizen) &&
     !citizen.seal &&
@@ -64,9 +223,17 @@ function availableOrders(world, citizen) {
     citizen.direction > 0
   ) {
     const divert = !(citizen.divert ?? citizen.offer);
-    offer("abbey", divert ? "Give glass to the abbey" : "Keep the sluice glass", () => {
-      citizen.divert = divert;
-    });
+    offer(
+      "abbey",
+      !divert
+        ? "Keep the sluice glass"
+        : regionIndex(world) === 4
+          ? "Spend 1 glass to raise the road and fill the spring"
+          : `Spend 1 glass to raise the ${shortcutName(world)}`,
+      () => {
+        citizen.divert = divert;
+      },
+    );
   }
   if (citizen.role !== 6) {
     const call = !(citizen.callHawk ?? citizen.send);
@@ -77,7 +244,14 @@ function availableOrders(world, citizen) {
   if (citizen.role === 6 && world.journeys % 2) {
     if (world.packs[1].operator || citizen.direction < 0) return choices;
     const tow = !(citizen.tow ?? citizen.offer);
-    offer("tow", tow ? "Give glass for the tow" : "Keep the river glass", () => {
+    const geared = regionIndex(world) !== 3 && !!world.capstan;
+    const use =
+      regionIndex(world) === 3
+        ? "Light the ice and clear the fog · 1 glass"
+        : geared
+          ? "Run the tow with the capstan"
+          : "Give glass for the tow";
+    offer("tow", tow ? use : geared ? "Leave the tow idle" : "Keep the river glass", () => {
       citizen.tow = tow;
     });
   } else {
@@ -100,7 +274,10 @@ function availableOrders(world, citizen) {
     !citizen.recall &&
     world.phase === "landing"
   ) {
-    offer("home", "Return now", () => {
+    const valve = world.packs[2].valve;
+    const turning = valve?.by === citizen.name && world.tick - valve.started < valveTicks;
+    offer("home", turning ? "Return after closing the valve" : "Return now", () => {
+      if (valve?.by === citizen.name && valve.started == null) delete world.packs[2].valve;
       citizen.recall = true;
     });
   }
@@ -110,6 +287,13 @@ function availableOrders(world, citizen) {
 function issueOrder(world, name, id) {
   const citizen = world.crew.find((member) => member.name === name);
   if (!citizen) return false;
+  const style = Object.keys(basinStyles).find((key) => key.toLowerCase() === id);
+  if (style) {
+    if (!availableOrders(world, citizen).some((choice) => choice.id === "style")) return false;
+    citizen.basinStyle = style;
+    world.notice = [name, "Equipped " + id];
+    return true;
+  }
   const order = availableOrders(world, citizen).find((choice) => choice.id === id);
   if (!order) return false;
   order.apply();

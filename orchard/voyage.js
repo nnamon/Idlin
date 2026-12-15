@@ -1,0 +1,278 @@
+function fieldCommand(field, sender, order) {
+  const member = field.crew.find((m) => m.name === sender);
+  if (!member || field.tick >= basinDeadline || member.state === "fallen") return false;
+  if (order === "push" || order === "withdraw") {
+    if (!canPush(member)) return false;
+    member.push = order === "push";
+    return true;
+  }
+  if (order === "recall") basinOrder(member, null);
+  else if (order.startsWith("gather ")) {
+    const site = field.sites.find((s) => s.name.toLowerCase() === order.slice(7).toLowerCase());
+    if (!site || !site.stock) return false;
+    basinOrder(member, site);
+  } else if (order === "mill" && canMill(field, member)) member.millOrder = !member.millOrder;
+  else if (order === "madder" && member.madderEarned) wearMadder(member, !member.look.floweringHem);
+  else {
+    const style = Object.keys(basinStyles).find((id) => id.toLowerCase() === order);
+    if (!style || !canEquip(member)) return false;
+    member.style = style;
+  }
+  return true;
+}
+
+function validFieldRisk(member, tick) {
+  // Earlier voyages predate voluntary risk. A missing flag always means retreat.
+  if (
+    member.push === undefined &&
+    member.casualties === undefined &&
+    member.earnedSkill === undefined
+  ) {
+    member.push = false;
+    member.casualties = member.earnedSkill = 0;
+    member.fell = member.lostJewel = null;
+  }
+  return (
+    typeof member.push === "boolean" &&
+    Number.isSafeInteger(member.casualties) &&
+    member.casualties >= 0 &&
+    Number.isSafeInteger(member.earnedSkill) &&
+    member.earnedSkill >= 0 &&
+    member.earnedSkill <= member.saved &&
+    (member.state !== "fallen" ||
+      (member.casualties > 0 &&
+        !member.push &&
+        member.wounds === 5 &&
+        member.bundle === 0 &&
+        Number.isInteger(member.fell) &&
+        member.fell <= tick &&
+        member.fell > tick - 80))
+  );
+}
+
+const wheelCost = { Tin: 6, Quartz: 5, "Bog oak": 4 };
+function wheelAvailable(town) {
+  return (
+    !!town.expedition &&
+    town.expedition.tick < wardStart &&
+    !town.flywheel &&
+    Object.entries(wheelCost).every(
+      ([name, count]) => Number.isSafeInteger(town.stores?.[name]) && town.stores[name] >= count,
+    )
+  );
+}
+function orderWheel(town) {
+  if (!wheelAvailable(town)) return false;
+  const siege = town.expedition.siege;
+  siege.ordered = !siege.ordered;
+  return true;
+}
+
+function fieldKitMatches(scout, owner) {
+  // Older saves only removed the jewel before returning to the road.
+  if (!scout.lostKit)
+    return (
+      scout.laurel === owner.laurel &&
+      scout.sash === owner.sash &&
+      (scout.casualties ? scout.jewel === null : scout.jewel === owner.jewel)
+    );
+  if (!scout.casualties && scout.state !== "stranded") return false;
+  const copy = { ...owner, jewels: null };
+  const expected = loseFieldKit(copy);
+  return (
+    Object.keys(scout.lostKit).length === Object.keys(expected).length &&
+    Object.entries(expected).every(([name, count]) => scout.lostKit[name] === count) &&
+    [
+      "laurel",
+      "sash",
+      "jewel",
+      "inlay",
+      "grip",
+      "harness",
+      "mantle",
+      "plume",
+      "seal",
+      "rosin",
+      "tusk",
+    ].every((key) => scout[key] === copy[key])
+  );
+}
+
+function validateExpedition(town) {
+  const field = town.expedition;
+  return (
+    town.phase === "travel" &&
+    town.travel === 0 &&
+    basinDue(town) &&
+    Number.isInteger(field.tick) &&
+    field.tick >= 0 &&
+    field.tick <= basinDeadline &&
+    [1, 2, 4].includes(field.zoom) &&
+    field.focus?.length === 2 &&
+    field.siege &&
+    (field.siege.ordered == null ||
+      field.siege.ordered === false ||
+      (field.siege.ordered === true && wheelAvailable(town))) &&
+    (town.flywheel
+      ? Number.isInteger(field.siege.reserve) &&
+        field.siege.reserve >= 0 &&
+        field.siege.reserve <= wheelSlots
+      : field.siege.reserve == null) &&
+    field.mill &&
+    field.sites.length === basinSites.length &&
+    field.sites.every(
+      (site, i) =>
+        site.name === basinSites[i][0] && Number.isSafeInteger(site.banked) && site.banked >= 0,
+    ) &&
+    field.crew.length === town.crew.length &&
+    field.crew.every(
+      (member, i) =>
+        member.index === i &&
+        validFieldRisk(member, field.tick) &&
+        fieldKitMatches(member, town.crew[i]) &&
+        member.name === town.crew[i].name &&
+        Object.hasOwn(basinStyles, member.style) &&
+        (member.site === field.mill || field.sites.includes(member.site)),
+    )
+  );
+}
+
+// Travel pauses at the quay while the field party is ashore.
+function departBasin(town) {
+  const field = town.expedition;
+  town.stores ??= {};
+  const manifest = town.stores;
+  let spoiled = field.siege.spoiled;
+  // Unload the oldest consignments against recorded spoilage first.
+  const cargo = [...field.sites, field.mill]
+    .filter((site) => site.banked)
+    .sort((a, b) => a.firstDelivery - b.firstDelivery);
+  for (const site of cargo) {
+    const name = site === field.mill ? "Flour" : site.name;
+    const booked = site.banked - (field.siege.spent ? (lensCost[name] ?? 0) : 0);
+    if (!booked) continue;
+    const loss = Math.min(spoiled, booked);
+    spoiled -= loss;
+    manifest[name] = (manifest[name] ?? 0) + booked - loss;
+  }
+  const iron = Math.floor((manifest.Iron ?? 0) / 5);
+  const fuel = Math.floor((manifest.Pitch ?? 0) / 10);
+  if (iron) manifest.Iron -= iron * 5;
+  if (fuel) manifest.Pitch -= fuel * 10;
+  town.iron += iron;
+  town.fuel += fuel;
+  const missing = [];
+  const fallen = [];
+  for (const scout of field.crew) {
+    const member = town.crew[scout.index];
+    member.basinStyle = scout.style;
+    member.basinReceipt = scout.deliveries ?? (scout.saved ? { "Earlier cargo": scout.saved } : {});
+    member.basinCloth = scout.madderEarned;
+    member.look = scout.look;
+    member.skill += scout.earnedSkill ?? 0;
+    if (scout.casualties) {
+      fallen.push(scout.name);
+      member.deaths = (member.deaths ?? 0) + scout.casualties;
+    }
+    if (scout.state === "stranded") missing.push(member.name);
+    if (scout.casualties || scout.state === "stranded") {
+      member.lastKitLoss = loseFieldKit(member);
+      // A pre-booked upgrade may have lost its trade-in during the detour.
+      if (member.booking && !member.stash) {
+        member.booking = null;
+        member.settingTrip = member.tailoring = false;
+      }
+    }
+  }
+  town.lastBasin = {
+    at: town.tick,
+    stock: wardStock(field),
+    lost: field.lost,
+    spoiled: field.siege.spoiled,
+    spent: field.siege.spent,
+    iron,
+    fuel,
+    missing,
+    fallen,
+  };
+
+  town.expedition = null;
+}
+
+function basinDue(town) {
+  return town.journeys % 6 === 0;
+}
+function stepVoyage(town) {
+  if (town.expedition) {
+    town.tick++;
+    if (town.expedition.tick === basinDeadline) departBasin(town);
+    else {
+      const field = town.expedition;
+      if (field.tick === wardStart - 1 && field.siege.ordered) {
+        if (wheelAvailable(town)) {
+          for (const [name, count] of Object.entries(wheelCost)) town.stores[name] -= count;
+          town.flywheel = true;
+          field.siege.reserve = 0;
+          field.siege.fitted = field.tick + 1;
+        }
+        field.siege.ordered = false;
+      }
+      stepBasin(field);
+    }
+    return;
+  }
+  const boarding = town.phase === "boarding";
+  stepTown(town);
+  if (!boarding || town.phase !== "travel" || !basinDue(town)) return;
+  const field = {
+    crew: town.crew.map(
+      ({
+        name,
+        index,
+        look,
+        identity,
+        inlay,
+        grip,
+        harness,
+        rosin,
+        tusk,
+        otterFang,
+        mantle,
+        plume,
+        seal,
+        jewel,
+        collarOnly,
+        laurel,
+        sash,
+      }) => ({
+        name,
+        index,
+        look,
+        identity,
+        inlay,
+        grip,
+        harness,
+        rosin,
+        tusk,
+        otterFang,
+        mantle,
+        plume,
+        seal,
+        jewel,
+        collarOnly,
+        ...(laurel ? { laurel } : {}),
+        ...(sash ? { sash } : {}),
+      }),
+    ),
+  };
+  resetBasin(field);
+  if (town.flywheel) field.siege.reserve = 0;
+  for (const scout of field.crew) {
+    const member = town.crew[scout.index];
+    scout.style = member.basinStyle ?? "Sword";
+    scout.madderEarned = member.basinCloth;
+    if (member.look.floweringHem && member.basinOriginal) scout.originalLook = member.basinOriginal;
+    else member.basinOriginal = member.look;
+  }
+  town.expedition = field;
+}

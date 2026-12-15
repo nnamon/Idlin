@@ -1,10 +1,29 @@
 # Idlin
 
-**Redesign handoff:** read [Orchard Lock](orchard/HANDOFF.md) before planning work.
-It links the [runbook](orchard/README.md), [source and art catalogue](orchard/CATALOGUE.md)
-and [design decisions](docs/decisions/0080-orchard-lock.md). The server and viewer
-described below are the earlier game. Orchard runs locally from `orchard/index.html`
-after one asset build.
+## Idlin 3.0 development build · Orchard Lock
+
+Follow a crew of 15 as their walking city travels between landings. The
+browser demo uses a recorded roster and saves progress locally. Live chat
+and the earlier Tactics VM are still separate.
+
+From the repository root, install dependencies and check for an active
+capture. If one is running, wait for it to finish before building the art.
+
+```sh
+docker compose run --rm dev pnpm install
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint sh capture -ec 'node orchard/build.cjs && node orchard/smoke.cjs'
+```
+
+Open `orchard/index.html` in desktop Chromium. Append `?voyage` to the
+address for the longer route through Alder Basin. Each route has its own save.
+
+See the [controls and tests](orchard/README.md) or the [portable edition](orchard/LOCAL.md).
+For development, start with the [handoff](orchard/HANDOFF.md),
+[art and source catalogue](orchard/CATALOGUE.md) and
+[design record](docs/decisions/0080-orchard-lock.md).
+
+## Earlier game · 0.3.0
 
 Idlin is an idle RPG made to run unattended on a livestream. Nobody plays it
 directly. The streamer's city is a machine on spider legs that walks from
@@ -12,12 +31,10 @@ landing to landing. Every chatter is a citizen of it, named by their chat
 username, and each citizen runs a small script in a sandboxed VM. Chat steers
 a citizen by changing the numbers its script reads.
 
-The current version is 0.3.0 ([CHANGELOG.md](CHANGELOG.md)). The work now is
-the slice ([#361](https://github.com/nnamon/Idlin/issues/361),
-[docs/slice.md](docs/slice.md)): one 13-minute cycle of the city, finished to
-the standard of a released game, before anything wider is built.
+The [release notes](CHANGELOG.md) and [slice specification](docs/slice.md)
+describe the earlier server and viewer. Their saves are separate from Orchard Lock.
 
-## What runs today
+### 0.3.0 captures
 
 These are taken from the running game on seed 1 with 15 scripted chatters, by
 `tools/capture`, and were last refreshed from `main` on 10 December 2026. The
@@ -66,7 +83,7 @@ Name tags still overlap in crowds (#874). The sheets behind the figures are
 in the viewer too (`?citizen=<page>` for citizens, `?landing=monsters` and the
 pages after it for monsters).
 
-## Running it
+### Running 0.3.0
 
 You need Docker. Everything else runs in containers.
 
@@ -90,7 +107,7 @@ docker compose run --rm dev pnpm gate
 
 [docs/stack.md](docs/stack.md) lists every service and the capture commands.
 
-## Where the work is
+### Earlier development references
 
 The issue tracker is the list of work, grouped by milestone, and the
 [project board](https://github.com/users/nnamon/projects/5) shows what is
@@ -99,7 +116,7 @@ agents working from the tracker; [AGENTS.md](AGENTS.md) is the process they
 follow, and [process/release.md](process/release.md) is how releases are cut.
 
 - [docs/design.md](docs/design.md): what the game is meant to be
-- [docs/slice.md](docs/slice.md): the spec being built now
+- [docs/slice.md](docs/slice.md) describes the original slice
 - [docs/roadmap.md](docs/roadmap.md): what exists, and when the slice counts as
   done
 - [docs/art.md](docs/art.md): the art bible
