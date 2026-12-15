@@ -114,8 +114,11 @@ To add a citizen, send this line through the same trusted input with
 The owner saves the request immediately. Ada joins when unloading starts
 at the next ordinary landing, even if she arrived during an expedition.
 She can send orders from that point on. The 15 places include pending
-requests. Each account gets one place. Original and current names stay
-reserved. The viewer receives her name only. Late arrivals cannot leave
+requests. Each account gets one place. Current names and pending names
+are reserved regardless of case. After an initial citizen changes name,
+a new account can take the old name without inheriting orders or gear.
+Use the current name for gifts. The viewer receives display names and
+stable citizen keys. Account IDs stay private. Late arrivals cannot leave
 or rename yet.
 
 ## Orders

@@ -89,7 +89,14 @@ async function check() {
       const crew = readCrew(config);
       const { names } = crew;
       const save = path.join(folder, count + ".json");
-      const owner = openClock(names, save, undefined, true, crew);
+      let owner = openClock(names, save, undefined, true, crew);
+      if (count === 8) {
+        owner.stop();
+        citizens[0].name = "Orla";
+        fs.writeFileSync(config, JSON.stringify({ citizens, streamer: citizens[0].id }));
+        const renamed = readCrew(config);
+        owner = openClock(renamed.names, save, undefined, true, renamed);
+      }
       let landing;
       let tick = 1;
       for (const target of [610, 2285]) {
@@ -185,6 +192,57 @@ async function check() {
           assert.equal(await page.locator("#name").textContent(), "Ada");
           assert.equal(await page.locator("#current-name").textContent(), "Ada");
           await page.screenshot({ path: "orchard/dist/arrival.jpg", quality: 95 });
+        }
+        if (count === 8 && target === 2285) {
+          const previous = await page.evaluate(() => stream.session);
+          assert.ok(owner.join("private:reuse", "Elspeth"));
+          while (!owner.arrivals().length && tick < 12000) {
+            owner.step();
+            tick++;
+          }
+          await page.waitForFunction(
+            (session) => window.built && stream.session !== session && visible.length === 9,
+            previous,
+            { timeout: 20000 },
+          );
+          assert.equal(await page.evaluate(() => selected?.name), "Elspeth");
+          assert.equal(await page.locator("#current-name").innerText(), "Orla");
+          await page.screenshot({ path: "orchard/dist/renamed-owner.jpg", quality: 95 });
+          await page.keyboard.press("/");
+          await page.locator("#query").fill("elspeth");
+          assert.equal(await page.getByRole("option").count(), 1);
+          await page.keyboard.press("Enter");
+          const [key] = owner.arrivals();
+          assert.equal(await page.evaluate(() => selected.name), key);
+          assert.equal(await page.locator("#current-name").innerText(), "Elspeth");
+          assert.deepEqual(
+            await page.evaluate(
+              (key) => [
+                activityLabel("Fitting Elspeth"),
+                activityLabel("Weaving for " + key),
+                activityLabel("Used " + key + "’s boot resin"),
+                activityLabel("Steps cleared by Elspeth"),
+                activityLabel("Earned an abbey seal · Elspeth brought back 3 glass"),
+                activityLabel("Earned an abbey seal · " + key + " brought back 12 glass"),
+                document.body.innerText.includes(key),
+              ],
+              key,
+            ),
+            [
+              "Fitting Orla",
+              "Weaving for Elspeth",
+              "Used Elspeth’s boot resin",
+              "Steps cleared by Orla",
+              "Earned an abbey seal · Orla brought back 3 glass",
+              "Earned an abbey seal · Elspeth brought back 12 glass",
+              false,
+            ],
+          );
+          await page.screenshot({ path: "orchard/dist/reused-name.jpg", quality: 95 });
+          await page.reload();
+          await page.waitForFunction(() => window.built && selected, null, { timeout: 20000 });
+          assert.equal(await page.evaluate(() => selected.name), key);
+          assert.equal(await page.locator("#current-name").innerText(), "Elspeth");
         }
         await page.close();
         display.close();

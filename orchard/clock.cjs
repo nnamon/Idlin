@@ -194,8 +194,7 @@ function openClock(names, file, onError, voyage = false, binding) {
   let migrate = identity && previous != null && data.version === undefined;
   const admissions = identity?.admissions;
   const deliveries = identity && deliveryHistory(identity, data?.deliveries);
-  const resolve = (name) =>
-    keysByLabel.get(name) ?? (admissions?.active().includes(name) ? name : null);
+  const resolve = (name) => keysByLabel.get(name) ?? admissions?.activeKey(name);
   const owner = localClock(names, initial, checkpoint, onError, voyage, admissions);
   function checkpoint() {
     const snapshot = owner.snapshot();
@@ -244,7 +243,9 @@ function openClock(names, file, onError, voyage = false, binding) {
   return {
     ...owner,
     names: [...names].sort(),
-    labels: identity?.labels,
+    get labels() {
+      return identity?.labels.concat(admissions.labels());
+    },
     arrivals: () => admissions?.active() ?? [],
     arrivalName: (account) => admissions?.resolve(account),
     deliver: (label, id, apply) => deliveries?.deliver(resolve(label), id, apply) ?? false,

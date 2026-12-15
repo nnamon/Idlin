@@ -86,8 +86,7 @@ function orderInput(crew, owner) {
       sender = crew.resolve(event) ?? owner.arrivalName(event.senderId);
       message = event.message;
     }
-    if (!sender || !(crew.names.includes(sender) || owner.arrivals().includes(sender)))
-      return false;
+    if (!sender || (!crew.binding && !crew.names.includes(sender))) return false;
     const apply = () => {
       if (message === "!flywheel") return sender === crew.streamer && owner.flywheel();
       if (message === "!lens") return sender === crew.streamer && owner.lens();

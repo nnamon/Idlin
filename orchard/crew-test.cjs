@@ -315,6 +315,90 @@ try {
   assert.deepEqual(pending.arrivals(), ["Zoe", "Ada"]);
   assert.equal(resumeTown().snapshot(), pending.snapshot());
 
+  // An original key can remain in the world after its display name is free.
+  const recycled = path.join(folder, "recycled");
+  const reopen = () => {
+    const roster = readCrew(config);
+    return openClock(roster.names, recycled, undefined, false, roster);
+  };
+  const settlers = citizens.slice(0, 5);
+  write(settlers);
+  const originalOwner = reopen();
+  const firstOrder = { ...order, account: "local:0", text: "!hunt second" };
+  assert.ok(orderInput(readCrew(config), originalOwner)(firstOrder));
+  const oldKey = settlers[0].name;
+  const { packWorld, unpackWorld } = require("./runtime.cjs");
+  const loot = require("./loot.ts");
+  const stored = JSON.parse(fs.readFileSync(recycled));
+  const baseline = unpackWorld(originalOwner.snapshot(), stored.keys);
+  const founder = baseline.crew.find((member) => member.name === oldKey);
+  loot.drop(baseline, founder);
+  loot.bank(founder);
+  stored.world = JSON.parse(packWorld(baseline));
+  fs.writeFileSync(recycled, JSON.stringify(stored));
+  settlers[0] = { ...settlers[0], name: "Rowan" };
+  write(settlers);
+  const queue = reopen();
+  assert.equal(queue.join("newcomer", "ROWAN"), false);
+  assert.ok(queue.join("newcomer", oldKey));
+  assert.equal(queue.join("second", oldKey.toLowerCase()), false);
+  assert.equal(queue.chat(oldKey, "!trail"), false);
+  assert.equal(queue.chat("Rowan", "!give 1 " + oldKey), false);
+  const newcomer = { ...firstOrder, account: "newcomer", text: "!hunt first" };
+  assert.equal(orderInput(readCrew(config), queue)(newcomer), false);
+  const boarded = reopen();
+  for (let i = 0; i < 6000 && !boarded.arrivals().length; i++) boarded.step();
+  const [newKey] = boarded.arrivals();
+  assert.ok(newKey && newKey !== oldKey);
+  const labels = new Map(boarded.labels);
+  assert.equal(labels.get(oldKey), "Rowan");
+  assert.equal(labels.get(newKey), oldKey);
+  const orders = orderInput(readCrew(config), boarded);
+  assert.equal(orders(firstOrder), false);
+  assert.ok(orders(newcomer));
+  const again = reopen();
+  assert.equal(orderInput(readCrew(config), again)(newcomer), false);
+  const players = JSON.parse(again.snapshot()).filter((row) => row?.look && row.name);
+  assert.equal(players.find((m) => m.name === oldKey).huntPlan, "second");
+  assert.equal(players.find((m) => m.name === newKey).huntPlan, "first");
+  assert.equal(again.chat(newKey, "!trail"), false);
+  assert.equal(again.snapshot(), boarded.snapshot());
+  for (let i = 0; i < 5000 && JSON.parse(again.snapshot())[0].phase !== "travel"; i++) again.step();
+  assert.equal(again.chat(oldKey, "!wear 1"), false);
+  assert.equal(again.chat("Rowan", "!give 1 " + newKey), false);
+  assert.ok(again.chat("Rowan", "!give 1 " + oldKey));
+  const gift = reopen();
+  assert.equal(gift.chat("Rowan", "!accept 1"), false);
+  assert.ok(gift.chat(oldKey, "!accept 1"));
+  const recipient = reopen();
+  assert.ok(recipient.chat(oldKey, "!wear 1"));
+  assert.ok(recipient.chat(oldKey, "!store 1"));
+  assert.ok(recipient.chat(oldKey, "!give 1 Rowan"));
+  assert.ok(reopen().chat("Rowan", "!accept 1"));
+  const permissions = orderInput(readCrew(config), {
+    ...gift,
+    lens: () => true,
+    flywheel: () => true,
+  });
+  for (const message of ["!lens", "!flywheel"]) {
+    assert.equal(permissions({ senderId: "newcomer", message }), false);
+    assert.equal(permissions({ senderId: "local:0", message }), true);
+  }
+
+  // Take the same two accounts into the next Basin expedition.
+  const voyageFile = path.join(folder, "recycled-voyage");
+  const voyageSave = JSON.parse(fs.readFileSync(recycled));
+  voyageSave.world[0].voyage = true;
+  fs.writeFileSync(voyageFile, JSON.stringify(voyageSave));
+  const roster = readCrew(config);
+  const trip = openVoyage(roster.names, voyageFile, undefined, roster);
+  for (let i = 0; i < 24000 && !JSON.parse(trip.snapshot())[0].expedition; i += 50)
+    for (let j = 0; j < 50; j++) trip.step();
+  assert.ok(orderInput(roster, trip)({ senderId: "newcomer", message: "!recall" }));
+  const field = unpackWorld(trip.snapshot(), stored.keys, trip.arrivals()).expedition;
+  assert.ok(field.crew.find((m) => m.name === newKey).recall);
+  assert.ok(!field.crew.find((m) => m.name === oldKey).recall);
+
   // K hashes to slot zero, also the preferred face of LuckyLuka_.
   write([{ ...citizens[0], name: "K" }]);
   const single = readCrew(config);

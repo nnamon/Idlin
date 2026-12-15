@@ -10,7 +10,8 @@ const validName = (name) =>
 // Only this private owner record links subsequent arrivals to platform accounts.
 function admissions(identity, known, saved) {
   const seats = new Map();
-  const reserved = new Set(identity.labels.flat().map((name) => name.toLowerCase()));
+  const reserved = new Set(identity.labels.map(([, label]) => label.toLowerCase()));
+  const arrivals = [];
   const accountKey = (id) =>
     createHash("sha256")
       .update(identity.binding + ":" + id)
@@ -26,6 +27,10 @@ function admissions(identity, known, saved) {
     )
       return false;
     reserved.add(name.toLowerCase());
+    // A retired label can still be the immutable key of an initial citizen.
+    // The saved seat order never changes and "~" cannot start a display name.
+    const citizen = identity.keys.includes(name) ? "~" + (initial.size + seats.size) : name;
+    arrivals.push([citizen, name]);
     seats.set(key, name);
     return true;
   }
@@ -51,11 +56,19 @@ function admissions(identity, known, saved) {
     }
     aboard = saved.aboard;
   }
+  function activeKey(label) {
+    return arrivals.find(([, name], index) => index < aboard && name === label)?.[0];
+  }
   return {
     join: (id, name) => validId(id) && reserve(accountKey(id), name),
-    resolve: (id) => (validId(id) ? seats.get(accountKey(id)) : undefined),
-    active: () => [...seats.values()].slice(0, aboard),
-    pending: () => (seats.size > aboard ? [...seats.values()].slice(aboard) : undefined),
+    resolve(id) {
+      const label = validId(id) ? seats.get(accountKey(id)) : undefined;
+      return activeKey(label) ? label : undefined;
+    },
+    activeKey,
+    labels: () => arrivals.slice(0, aboard),
+    active: () => arrivals.slice(0, aboard).map(([key]) => key),
+    pending: () => (seats.size > aboard ? arrivals.slice(aboard).map(([key]) => key) : undefined),
     board() {
       aboard = seats.size;
     },

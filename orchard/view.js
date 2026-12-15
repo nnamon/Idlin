@@ -10,6 +10,14 @@ const crewLabels = new Map(stream?.labels);
 function citizenLabel(key) {
   return crewLabels.get(key) ?? key;
 }
+// Older snapshots embed citizen keys in a few already-written sentences.
+function activityLabel(text) {
+  if (!crewLabels.size || !text) return text;
+  return text.replace(
+    /^(Fitting |First fitting by |Weaving for |Runoff cooled by |Fog lifted · Bell rung by |Steps cleared by |Broke the .+ for |Made .+ for |Wove a .+ for |Bottled pear cordial for |Repaid one glass to |Turned the .+ away from |Used |Earned an abbey seal · )(\S+?)(’s boot resin| brought back \d+ glass)?$/,
+    (_, start, key, end) => start + citizenLabel(key) + (end ?? ""),
+  );
+}
 // Resolve the key again at selection time. Broadcast snapshots replace the crew.
 function bindFinder() {
   const button = get("find"),
@@ -2246,7 +2254,7 @@ function draw() {
           ? selected.progress === selected.prior
             ? "Preparing to return"
             : "Returning to the quay"
-          : selected.action,
+          : activityLabel(selected.action),
     );
     const receipt = selected.receipt,
       delivery = receipt && town.tick - receipt.at < 50;
@@ -2273,7 +2281,7 @@ function draw() {
         : null;
     const context =
       (selected.drinking ? citizenLabel(selected.drinking) + "’s cordial · 20% faster" : null) ??
-      footingNote(town, selected) ??
+      activityLabel(footingNote(town, selected)) ??
       (town.packs[2]?.valve?.by === selected.name && canCloseValve(town, selected)
         ? "Stopping to cool the ford"
         : null) ??
@@ -2383,9 +2391,7 @@ function draw() {
   const courier = notice === town.hawk?.notice && town.hawk?.keeper;
   const report = courier
     ? `${citizenLabel(courier.name)}’s hawk ${town.hawk.carrying ? "is bringing back" : "delivered"} one glass`
-    : notice === town.breakNotice
-      ? job.replace(/ for (\S+)$/, (_, key) => " for " + citizenLabel(key))
-      : job;
+    : activityLabel(job);
   update(
     "subject",
     town.ferry

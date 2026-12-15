@@ -33,8 +33,11 @@ Following controls. It must never run a second copy of an owner’s world.
    receipt file could get ahead of the world or lag behind after a crash.
    New citizens enter in request order at
    the next ordinary landing so expedition outcomes stay with the crew
-   that set out. Move to generated
-   keys before admitting a new citizen who could reuse a former name.
+   that set out. A new account can reuse a retired name. When that name
+   matches a permanent key, the arrival gets a key derived from the saved
+   seat order. This leaves existing references intact. A seat stays assigned
+   for the lifetime of this roster. Revisit the key scheme before allowing
+   seats to be removed or reordered.
    Exercise join, leave and return during transit and expeditions, then
    test the crowd beyond 15 before lifting the current limit.
 3. **Shared simulation.** Package pure rules for both local entry points.

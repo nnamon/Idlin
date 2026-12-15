@@ -274,7 +274,11 @@ faces and outfit colours in sorted name order. A late founder whose face
 is taken gets a spare face. Settled citizens keep theirs. Existing saves keep their
 choices, including duplicates. See
 `CATALOGUE.md` under Character variation for pose and cache rules. From version
-2 onward the first name is an immutable key in custom saves. The crew file sets
+2 onward the initial crew keeps its first names as immutable keys.
+If an arrival reuses one of those keys, the owner assigns the new citizen
+a key made from `~` and the zero-based seat index. The public label can
+then differ from the stored key for both citizens. Use `citizenLabel`
+for display and the stored key for Following. The crew file sets
 the initial crew's display names at owner startup. Versions 3 and 4 record late
 arrivals in input order. The first `aboard` entries follow the sorted
 initial crew in the world. The remainder wait for the next ordinary
