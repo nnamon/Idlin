@@ -850,6 +850,7 @@ function bindBasin(world, voyage = false) {
   get("subject").textContent = "Space · pause";
   showingSites = false;
   function toggleSites() {
+    if (!orders.hidden) toggleOrders(true);
     showingSites = !showingSites;
     portraitButton.setAttribute("aria-expanded", String(showingSites));
     draw();
@@ -891,6 +892,17 @@ function bindBasin(world, voyage = false) {
   window.onkeydown = (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
+    if (key === "i" && selected) {
+      showingSites = false;
+      toggleOrders(true);
+      draw();
+      return;
+    }
+    if (key === "escape" && !orders.hidden) {
+      toggleOrders(true);
+      draw();
+      return;
+    }
     if (key === "o" && selected) return toggleSites();
     if (key === "escape" && showingSites) return toggleSites();
     if (key === "s") toggleBasinSound(world.tick);
@@ -1383,6 +1395,7 @@ function drawBasin(world, fraction, preparing = false) {
   const show = (id, text) => {
     if (get(id).textContent !== text) get(id).textContent = text;
   };
+  if (!orders.hidden) refreshOrders();
   const atRisk = world.crew.reduce((sum, member) => sum + member.bundle, 0);
   show(
     "miles",
@@ -1433,31 +1446,33 @@ function drawBasin(world, fraction, preparing = false) {
       ? voyageMode
         ? "Returning to the High Road"
         : "Reload to start again"
-      : stream && selected
-        ? showingSites
-          ? "Esc · close sites"
-          : "O  Sites   ·   Wheel  Zoom"
-        : selected
+      : !orders.hidden
+        ? "I  Close inventory   ·   O  Sites"
+        : stream && selected
           ? showingSites
-            ? selected.state === "fallen"
-              ? "Esc · close sites"
-              : "Click a resource to assign · Esc to close"
-            : selected.state === "fallen"
-              ? "Recovering"
-              : canPush(selected) && selected.wounds >= 2
-                ? selected.push
-                  ? "D · Retreat at four wounds"
-                  : "D · Risk death for +1 skill"
-                : (canMill(world, selected)
-                    ? selected.millOrder
-                      ? "M · Bank barley instead"
-                      : "M · Mill 8 barley into 12 flour"
-                    : canEquip(selected)
-                      ? "1 Sword · 2 Musket · 3 Bow · 4 Briar"
-                      : "H · recall") +
-                  " · O Sites" +
-                  clothHint
-          : "F  Follow   ·   Wheel  Zoom",
+            ? "Esc · close sites"
+            : "I  Inventory   ·   O  Sites   ·   Wheel  Zoom"
+          : selected
+            ? showingSites
+              ? selected.state === "fallen"
+                ? "Esc · close sites"
+                : "Click a resource to assign · Esc to close"
+              : selected.state === "fallen"
+                ? "Recovering"
+                : canPush(selected) && selected.wounds >= 2
+                  ? selected.push
+                    ? "D · Retreat at four wounds"
+                    : "D · Risk death for +1 skill"
+                  : (canMill(world, selected)
+                      ? selected.millOrder
+                        ? "M · Bank barley instead"
+                        : "M · Mill 8 barley into 12 flour"
+                      : canEquip(selected)
+                        ? "1 Sword · 2 Musket · 3 Bow · 4 Briar"
+                        : "H · recall") +
+                    " · I Inventory · O Sites" +
+                    clothHint
+            : "F  Follow   ·   Wheel  Zoom",
   );
   get("follow").hidden = get("pin").hidden = !selected;
   portraitButton.setAttribute("aria-expanded", String(showingSites));

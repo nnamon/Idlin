@@ -1574,6 +1574,7 @@ function switchExpedition() {
     circuitControls.field = stream ? { ...field } : field;
     bindBasin(circuitControls.field, true);
   } else {
+    if (!orders.hidden) toggleOrders(true);
     if (selected) selected = town.crew[selected.index];
     window.onkeydown = circuitControls.key;
     canvas.onclick = circuitControls.click;
@@ -2236,7 +2237,7 @@ function receiveWorld(snapshot) {
     Object.assign(view, next.expedition, { focus, zoom });
     if (selected) selected = view.crew[selected.index];
   } else if (selected) selected = next.crew[selected.index];
-  if (orderOwner) orderOwner = next.crew[orderOwner.index];
+  if (orderOwner) orderOwner = (next.expedition ?? next).crew[orderOwner.index];
   town = next;
   receivedAt = performance.now();
   elapsed = 0;
@@ -2414,6 +2415,33 @@ const returnReasons = {
   "return:find": "Bringing jewellery back to the quay",
   "return:spent": "Hunt ended before arrival",
 };
+function fieldInventory(field, member) {
+  // Match the departure rules without touching the owner's jewellery.
+  const kit = loseFieldKit({ ...member, jewels: null });
+  const plan = [];
+  if (member.state === "fallen") plan.push("Recover aboard");
+  else if (member.state === "stranded") plan.push("Left behind");
+  else if (member.state === "home") plan.push("Stay aboard");
+  else if (member.recall) plan.push("Return to the city");
+  else if (member.nextSite) plan.push("Next · " + member.nextSite.name);
+  else if (member.site === field.mill) plan.push(member.milled ? "Deliver flour" : "Mill barley");
+  else if (member.millOrder) plan.push("Mill the barley");
+  else if (member.state === "back") plan.push("Return to the quay");
+  else plan.push("Gather " + member.site.name.toLowerCase());
+  if (member.site.hp && ["out", "hurt", "fight"].includes(member.state))
+    plan.push(member.push ? "Stay at four wounds" : "Retreat at four wounds");
+  return [
+    ["Plan", plan.map((line) => [line, 1])],
+    ["Carried", member.bundle ? [[basinCargo(member), member.bundle]] : []],
+    [
+      "Banked",
+      Object.entries(member.deliveries ?? (member.saved ? { "Earlier cargo": member.saved } : {})),
+    ],
+    ["Lost gear", Object.entries(member.lostKit ?? {})],
+    ["Worn", Object.entries(kit)],
+    ["Style", [[member.style, 1]]],
+  ];
+}
 function inventoryGroups(member) {
   const carried = [],
     equipped = [],
@@ -2464,6 +2492,23 @@ function inventoryGroups(member) {
       : [member.rescue ? "Secured" : "Carried", carried],
     ["Equipped", equipped],
     ["Stored", stored],
+    ...(member.destination != null || member.preference || member.makeRosin
+      ? [
+          [
+            "Plan",
+            [
+              [
+                member.destination != null
+                  ? "Requested " + requestedTrail(town, member.destination)
+                  : ["Prefer quay work", "Take turns", "Prefer expeditions"][member.preference + 1],
+                1,
+              ],
+              [member.bootsFirst ? "Runner’s kit first" : "Glass blade first", 1],
+              ...(member.makeRosin ? [["Winter press rota", 1]] : []),
+            ],
+          ],
+        ]
+      : []),
     ...(grower
       ? [
           [
@@ -2539,9 +2584,13 @@ function toggleOrders(inventory = false) {
   portraitButton.setAttribute("aria-expanded", String(!orders.hidden));
   orderOwner = orders.hidden ? null : selected;
   const unit = visible.find((item) => item.member === orderOwner);
+  const field = basinMode ? town : circuitControls?.field;
+  const camera = field && basinCamera(field);
+  const left = camera && unit ? (unit.left - camera.west) * camera.zoom : unit?.left;
+  const base = camera && unit ? (unit.base - camera.north) * camera.zoom : unit?.base;
   orders.classList.toggle(
     "inward",
-    Boolean(unit && unit.left > 1400 && unit.base > (inspecting ? 650 : 410)),
+    Boolean(unit && left > 1400 && base > (inspecting ? 650 : 410)),
   );
   if (orders.hidden) portraitButton.blur();
   orderTick = null;
@@ -2549,14 +2598,23 @@ function toggleOrders(inventory = false) {
 }
 function refreshOrders() {
   if (selected !== orderOwner) return toggleOrders(inspecting);
-  if (orderTick === town.tick) return;
+  const field = basinMode ? town : circuitControls?.field;
+  if (!field && orderTick === town.tick) return;
   orderTick = town.tick;
   const choices = inspecting ? [] : availableOrders(town, selected);
-  const groups = inspecting ? inventoryGroups(selected) : [];
+  const groups = field
+    ? fieldInventory(field, selected)
+    : inspecting
+      ? inventoryGroups(selected)
+      : [];
+  const owner = field && !basinMode ? town.crew[selected.index] : selected;
+  const skill = (owner.skill ?? 0) + (field ? selected.earnedSkill : 0);
+  const deaths = (owner.deaths ?? 0) + (field ? selected.casualties : 0);
   const signature = JSON.stringify([
     selected.name,
-    inspecting && selected.skill,
-    inspecting && selected.deaths,
+    !!field,
+    inspecting && skill,
+    inspecting && deaths,
     groups,
     choices.map((choice) => choice.label),
   ]);
@@ -2564,14 +2622,15 @@ function refreshOrders() {
   orderSignature = signature;
   const heading = document.createElement("header");
   heading.textContent = selected.name;
-  if (inspecting) {
+  if (inspecting && !basinMode) {
     const badge = document.createElement("span");
-    badge.title = `Skill ${selected.skill} · +${Math.min(3, Math.floor(selected.skill / 4))} damage`;
-    if (selected.deaths) badge.title += " · Deaths: " + selected.deaths;
+    badge.title = field
+      ? "Skill after return · " + skill
+      : "Skill " + skill + " · +" + Math.min(3, Math.floor(skill / 4)) + " damage";
+    if (deaths) badge.title += " · Deaths: " + deaths;
     badge.setAttribute("aria-label", badge.title);
-    badge.append(itemStudy("Skill"), String(selected.skill));
-    if (selected.deaths)
-      badge.append(" · " + selected.deaths + (selected.deaths === 1 ? " death" : " deaths"));
+    badge.append(itemStudy("Skill"), String(skill));
+    if (deaths) badge.append(" · " + deaths + (deaths === 1 ? " death" : " deaths"));
     heading.append(badge);
   }
   const previousOffset = orders.querySelector("section")?.scrollTop ?? 0;
@@ -2589,7 +2648,13 @@ function refreshOrders() {
     for (const [name, quantity, piece] of items) {
       const entry = document.createElement("dd");
       const count = document.createElement("span");
-      count.textContent = quantity > 1 ? `×${quantity}` : "";
+      const cargoRow = field && (title === "Carried" || title === "Banked");
+      count.textContent = quantity > 1 || cargoRow ? "×" + quantity : "";
+      if (title === "Plan") {
+        entry.textContent = name;
+        list.append(entry);
+        continue;
+      }
       if (name === "Pear cordial")
         entry.title = "Bottled by " + selected.cordial + " · Next loaded return 20% faster";
       if (title !== "Lost gear" && name === "Laurel cloak" && selected.laurel)
@@ -2618,7 +2683,7 @@ function refreshOrders() {
         entry.append(
           itemStudy(selected.loomOrder.kind === "laurel" ? "Laurel cloak" : "Silver sash"),
         );
-      else if (title === "Last Basin" || title === "City stores") {
+      else if (cargoRow || title === "Last Basin" || title === "City stores") {
         if (name === "Flour" || basinSites.some(([site]) => site === name)) {
           const study = document.createElement("canvas");
           study.width = study.height = 80;
@@ -2626,7 +2691,13 @@ function refreshOrders() {
           study.getContext("2d").drawImage(harvestLoad(name), 0, 0, 80, 80);
           entry.append(study);
         }
-        if (title === "Last Basin") entry.title = "Delivered before city spending and spoilage";
+        if (cargoRow)
+          entry.title =
+            title === "Banked"
+              ? "Delivered before spending and spoilage"
+              : "Lost on death or missed departure";
+        else if (title === "Last Basin")
+          entry.title = "Delivered before city spending and spoilage";
         else if (!town.flywheel && Object.hasOwn(wheelCost, name))
           entry.title = "Flywheel · " + wheelCost[name] + " " + name.toLowerCase() + " needed";
         else if (["Pears", "Salt", "Reeds"].includes(name))
@@ -2655,7 +2726,7 @@ function refreshOrders() {
     };
     orders.append(button);
   }
-  if (stream) return;
+  if (stream || field) return;
   const switchView = document.createElement("button");
   const shortcut = document.createElement("kbd");
   shortcut.textContent = inspecting ? "O" : "I";

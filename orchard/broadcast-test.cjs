@@ -104,8 +104,16 @@ async function check() {
     await page.waitForFunction(() => town.tick > 4488);
     assert.equal(await page.evaluate(() => selected?.name), first.name);
     await page.screenshot({ path: "orchard/dist/broadcast-siege.jpg", quality: 95 });
+    await page.keyboard.press("i");
+    const fieldTick = await page.evaluate(() => town.tick);
+    await page.waitForFunction((t) => town.tick > t + 3, fieldTick);
+    const manifest = page.locator("#orders.inventory");
+    assert.ok(await manifest.isVisible());
+    assert.match(await manifest.innerText(), /Banked[\s\S]*Pears/);
+    assert.equal(await manifest.locator("button").count(), 0);
     await page.getByRole("button", { name: "Resource sites" }).click();
     await page.waitForFunction(() => showingSites);
+    assert.ok(await manifest.isHidden());
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => showingSites), false);
     await stop();

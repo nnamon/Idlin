@@ -36,6 +36,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     assert.match(await page.locator("#haul").textContent(), /3 wounds · Retreat/);
     await page.keyboard.press("d");
     assert.match(await page.locator("#haul").textContent(), /Death on fifth hit/);
+    await page.keyboard.press("i");
+    assert.match(await page.locator("#orders").innerText(), /Stay at four wounds/);
     const result = await page.evaluate(() => {
       const field = town.expedition;
       while (field.tick < 800 && selected.wounds < 5) stepVoyage(town);
@@ -85,6 +87,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       }
       return [start, strip.toDataURL("image/webp", 0.96), sheet.toDataURL(), kit.toDataURL()];
     });
+    assert.match(await page.locator("#orders").innerText(), /1 death[\s\S]*Recover aboard/);
+    await page.keyboard.press("Escape");
     console.log("Opal", result[0]);
     for (const [i, name] of ["fall.webp", "fall.png", "fall-detail.png"].entries())
       fs.writeFileSync("orchard/dist/" + name, Buffer.from(result[i + 1].split(",")[1], "base64"));

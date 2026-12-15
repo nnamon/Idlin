@@ -1469,6 +1469,21 @@ checks a missed departure with a stored sash and equipped cloak, a
 tampered save, a fifth wound and a return after the recovery interval.
 The ferry at the ordinary flood returns before the city leaves.
 
+### Expedition inventory
+
+`bindBasin` keeps the site map on O and inspection on I. The two views
+exclude one another. The field ledger follows the scout on each owner
+snapshot. Departure closes it before the ordinary inventory takes over.
+The field copy only holds gear that travels with the citizen. Preview
+losses on a copy with no jewellery collection, as in `fieldInventory`.
+The skill total includes the current trip’s earnings. The standalone
+study omits the persistent skill badge.
+
+Run manifest.cjs for SirNapsAlot’s second flax delivery and the queued
+pear order at tick 2670. Compare dist/manifest.jpg with the receipt on
+return. fall.cjs checks the risk order and recovery. broadcast-test.cjs
+checks that the panel survives new frames without exposing order buttons.
+
 ### Pear cordial
 
 On the High Road, `availableOrders` reserves the earliest free grower

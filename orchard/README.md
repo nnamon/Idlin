@@ -75,6 +75,12 @@ stores. The next ordinary stop after the first siege is Rimewater.
 
 ## Alder Basin
 
+Press I while following a citizen to see their current order and cargo.
+Carried goods and worn rewards are lost on death or a missed departure.
+Banked deliveries survive. The citizen keeps their fighting style.
+O or the portrait switches to the site map. Escape closes the panel
+without dropping the citizen.
+
 Open [the wide landing](index.html?basin) from the reference page after building.
 The 15 citizens can travel to 22 sites. The wheel switches between
 the valley, 2× and 4×. Point at a location before zooming in. Escape returns

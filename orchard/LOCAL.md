@@ -11,6 +11,9 @@ node orchard/owner.cjs data/voyage.json --voyage --viewer
 
 Open http://127.0.0.1:4320/ on this computer. F follows the next citizen.
 I opens their inventory. Escape closes the panel or clears Following.
+In the Basin, I shows the citizen’s plan, cargo and gear. O or the
+portrait opens the site map. Banked goods count toward the citizen’s
+deliveries even when the city later spends them or the cargo spoils.
 After a Basin trip, Last Basin lists what that citizen delivered before
 the city's spending and spoilage. Scroll to City stores to see the remaining
 stock across all expeditions. The browser cannot issue orders or pause
