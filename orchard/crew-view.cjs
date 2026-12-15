@@ -243,6 +243,45 @@ async function check() {
           await page.waitForFunction(() => window.built && selected, null, { timeout: 20000 });
           assert.equal(await page.evaluate(() => selected.name), key);
           assert.equal(await page.locator("#current-name").innerText(), "Elspeth");
+          const session = await page.evaluate(() => stream.session);
+          const before = owner.snapshot();
+          assert.ok(owner.rename("private:reuse", "Iris", 1));
+          assert.equal(owner.snapshot(), before);
+          await page.waitForFunction(
+            (prior) => window.built && stream.session !== prior && selected,
+            session,
+            { timeout: 20000 },
+          );
+          assert.equal(await page.evaluate(() => selected.name), key);
+          assert.equal(await page.locator("#current-name").innerText(), "Iris");
+          assert.equal(await page.locator("#name").textContent(), "Iris");
+          assert.ok(!(await page.evaluate(() => JSON.stringify(stream))).includes("private:"));
+          await page.screenshot({ path: "orchard/dist/renamed-arrival.jpg", quality: 95 });
+
+          // Neither private change should release a waiting viewer at the same tick.
+          assert.ok(owner.join("private:queued", "Linden"));
+          const { serial, session: current } = await page.evaluate(() => ({
+            serial: stream.serial,
+            session: stream.session,
+          }));
+          const accepted = [];
+          const request = fetch("http://127.0.0.1:4320/frame", {
+            headers: { "X-Session": current, "X-Frame": String(serial), "X-Probe": "rename" },
+            signal: AbortSignal.timeout(5000),
+          });
+          // The broadcast handler runs first and holds the probe for the next frame.
+          display.server.on("request", function probe(req) {
+            if (req.headers["x-probe"] !== "rename") return;
+            display.server.off("request", probe);
+            accepted.push(owner.rename("private:queued", "Cedar", 1));
+            accepted.push(owner.rename("private:reuse", "Iris", 2));
+            owner.step();
+          });
+          const response = await request;
+          assert.deepEqual(accepted, [true, true]);
+          assert.equal(response.status, 200);
+          assert.equal(Number(response.headers.get("x-frame")), serial + 1);
+          assert.equal((await response.json())[0].tick, tick + 1);
         }
         await page.close();
         display.close();

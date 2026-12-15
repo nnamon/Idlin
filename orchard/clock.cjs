@@ -70,6 +70,14 @@ function localClock(names, saved, persist, onError = console.error, voyage = fal
       save();
       return true;
     },
+    rename(id, name, revision) {
+      writable();
+      const before = admissions?.resolve(id);
+      if (!admissions?.rename(id, name, revision)) return false;
+      save();
+      if (before !== undefined && admissions.resolve(id) !== before) listener?.();
+      return true;
+    },
     attach(receive, onError = console.error) {
       let busy = false,
         changed = false;
@@ -171,9 +179,9 @@ function openClock(names, file, onError, voyage = false, binding) {
   if (previous != null) {
     if (
       data === null ||
-      (data.version !== undefined && ![2, 3, 4].includes(data.version)) ||
-      (data.version !== 4 && (data.version === 3) !== Object.hasOwn(data, "arrivals")) ||
-      (data.version === 4) !== Object.hasOwn(data, "deliveries") ||
+      (data.version !== undefined && ![2, 3, 4, 5].includes(data.version)) ||
+      (data.version !== 4 && [3, 5].includes(data.version) !== Object.hasOwn(data, "arrivals")) ||
+      (data.version !== 5 && (data.version === 4) !== Object.hasOwn(data, "deliveries")) ||
       (data.version === undefined && Object.hasOwn(data, "keys"))
     )
       throw Error("Unsupported owner save version");
@@ -202,7 +210,7 @@ function openClock(names, file, onError, voyage = false, binding) {
     const receipts = deliveries?.record();
     const metadata = identity
       ? {
-          version: receipts ? 4 : arrivals ? 3 : 2,
+          version: admissions.extended() ? 5 : receipts ? 4 : arrivals ? 3 : 2,
           keys: identity.keys,
           arrivals,
           deliveries: receipts,

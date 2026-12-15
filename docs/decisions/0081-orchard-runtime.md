@@ -37,7 +37,11 @@ Following controls. It must never run a second copy of an owner’s world.
    matches a permanent key, the arrival gets a key derived from the saved
    seat order. This leaves existing references intact. A seat stays assigned
    for the lifetime of this roster. Revisit the key scheme before allowing
-   seats to be removed or reordered.
+   seats to be removed or reordered. Version 5 retains the original
+   name in each seat and records the current label and rename revision
+   beside it. A stale account update cannot undo a newer accepted rename
+   after a restart. Changing the world key would orphan old item references
+   and break Following.
    Exercise join, leave and return during transit and expeditions, then
    test the crowd beyond 15 before lifting the current limit.
 3. **Shared simulation.** Package pure rules for both local entry points.

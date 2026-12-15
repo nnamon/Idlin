@@ -309,11 +309,74 @@ try {
     assert.throws(resumeTown, /Invalid admission|Invalid arrival/);
     assert.equal(fs.readFileSync(townFile, "utf8"), invalid);
   }
+  // A rename can precede the first chat delivery.
+  const v3 = { ...saved, version: 3, deliveries: undefined };
+  fs.writeFileSync(townFile, JSON.stringify(v3));
+  const noReceipts = resumeTown();
+  const frames = [];
+  const detach = noReceipts.attach((frame) => frames.push(frame));
+  assert.ok(noReceipts.rename("later:1", "Iris", 1));
+  detach();
+  assert.deepEqual(frames, [noReceipts.snapshot()]);
+  const v5 = JSON.parse(fs.readFileSync(townFile));
+  assert.equal(v5.version, 5);
+  assert.ok(!Object.hasOwn(v5, "deliveries"));
+  const reopened = resumeTown();
+  assert.equal(reopened.snapshot(), noReceipts.snapshot());
+  assert.equal(reopened.rename("later:1", "Moss", 1), false);
+  const unchanged = seats.map(([hash, name]) => [hash, name, name, 0]);
+  for (const malformed of [
+    { ...v5, arrivals: undefined },
+    { ...v5, arrivals: v3.arrivals },
+    { ...v5, arrivals: { seats: unchanged, aboard: 0 } },
+    { ...v3, arrivals: v5.arrivals },
+    { ...saved, arrivals: v5.arrivals },
+  ]) {
+    const bytes = JSON.stringify(malformed);
+    fs.writeFileSync(townFile, bytes);
+    assert.throws(resumeTown, /Invalid arrival|Unsupported owner save version/);
+    assert.equal(fs.readFileSync(townFile, "utf8"), bytes);
+  }
   fs.writeFileSync(townFile, JSON.stringify(saved));
+  const queuedOwner = resumeTown();
+  const change = { type: "rename", account: "later:1", name: "Iris", revision: 2 };
+  const sendRename = orderInput(ordinary, queuedOwner);
+  for (const account of ["local:0", "unknown", null])
+    assert.equal(sendRename({ ...change, account }), false);
+  for (const name of ["ada", "bad name", "~2", ordinary.names[0]])
+    assert.equal(sendRename({ ...change, name }), false);
+  assert.ok(sendRename(change));
+  assert.equal(queuedOwner.arrivalName(change.account), undefined);
+  assert.ok(queuedOwner.join("later:3", "Zoe"));
+  const updated = JSON.parse(fs.readFileSync(townFile));
+  assert.equal(updated.version, 5);
+  assert.deepEqual(updated.deliveries, saved.deliveries);
+  for (const revision of [-1, 0, 1.5, null, "2"]) {
+    const invalid = structuredClone(updated);
+    invalid.arrivals.seats[0][3] = revision;
+    const bytes = JSON.stringify(invalid);
+    fs.writeFileSync(townFile, bytes);
+    assert.throws(resumeTown, /Invalid arrival/);
+    assert.equal(fs.readFileSync(townFile, "utf8"), bytes);
+  }
+  fs.writeFileSync(townFile, JSON.stringify(updated));
   const pending = resumeTown();
   for (let i = 0; i < 5000 && !pending.arrivals().length; i++) pending.step();
-  assert.deepEqual(pending.arrivals(), ["Zoe", "Ada"]);
+  assert.deepEqual(pending.arrivals(), ["Zoe", "Ada", "~4"]);
   assert.equal(resumeTown().snapshot(), pending.snapshot());
+  assert.equal(pending.arrivalName("later:1"), "Iris");
+  assert.equal(pending.arrivalName("later:3"), "Zoe");
+  const speak = orderInput(ordinary, pending);
+  for (const revision of [1, 2]) assert.equal(speak({ ...change, name: "Moss", revision }), false);
+  const call = { ...order, account: change.account, text: "!hunt first" };
+  assert.ok(speak(call));
+  const sameTick = pending.snapshot();
+  assert.ok(speak({ ...change, name: "IRIS", revision: 3 }));
+  const restored = resumeTown();
+  assert.equal(restored.snapshot(), sameTick);
+  assert.equal(restored.arrivalName(change.account), "IRIS");
+  assert.equal(orderInput(ordinary, restored)(call), false);
+  assert.ok(orderInput(ordinary, restored)({ ...call, account: "later:3" }));
 
   // An original key can remain in the world after its display name is free.
   const recycled = path.join(folder, "recycled");
@@ -372,8 +435,11 @@ try {
   assert.ok(gift.chat(oldKey, "!accept 1"));
   const recipient = reopen();
   assert.ok(recipient.chat(oldKey, "!wear 1"));
-  assert.ok(recipient.chat(oldKey, "!store 1"));
-  assert.ok(recipient.chat(oldKey, "!give 1 Rowan"));
+  assert.ok(recipient.rename("newcomer", "Fern_2", 1));
+  const equipped = reopen();
+  assert.equal(equipped.chat(oldKey, "!store 1"), false);
+  assert.ok(equipped.chat("Fern_2", "!store 1"));
+  assert.ok(equipped.chat("Fern_2", "!give 1 Rowan"));
   assert.ok(reopen().chat("Rowan", "!accept 1"));
   const permissions = orderInput(readCrew(config), {
     ...gift,

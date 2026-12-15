@@ -21,6 +21,7 @@ function broadcast(owner, voyage, onError) {
   const mime = { ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp" };
   let session = randomUUID();
   let arrivals = owner.arrivals();
+  let labels = owner.labels;
   let current,
     serial = 0;
   const waiting = new Set();
@@ -33,7 +34,12 @@ function broadcast(owner, voyage, onError) {
     current = snapshot;
     serial++;
     const active = owner.arrivals();
-    if (active.length !== arrivals.length) {
+    const currentLabels = owner.labels;
+    if (
+      active.length !== arrivals.length ||
+      currentLabels?.some(([, label], i) => label !== labels[i][1])
+    ) {
+      labels = currentLabels;
       arrivals = active;
       session = randomUUID();
       for (const pending of waiting) {
@@ -79,7 +85,7 @@ function broadcast(owner, voyage, onError) {
         session,
         serial,
         names: owner.names,
-        labels: owner.labels,
+        labels,
         arrivals,
       };
       return finish(

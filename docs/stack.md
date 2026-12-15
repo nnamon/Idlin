@@ -21,7 +21,7 @@ Node 24 and desktop Chromium. It needs no workspace installation.
 [clock](../orchard/clock.cjs) applies an order. Account bindings stay
 outside the world. Test identity and restarts with `crew-test.cjs`.
 The owner remembers the last 128 command attempts per account in memory.
-A version 4 custom save also keeps digests of the last 128 accepted
+Custom saves from version 4 onward keep digests of the last 128 accepted
 message IDs per citizen. The order and digest share a checkpoint. The
 adapter needs its own cursor for older deliveries and rejected attempts.
 

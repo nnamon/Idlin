@@ -279,10 +279,17 @@ If an arrival reuses one of those keys, the owner assigns the new citizen
 a key made from `~` and the zero-based seat index. The public label can
 then differ from the stored key for both citizens. Use `citizenLabel`
 for display and the stored key for Following. The crew file sets
-the initial crew's display names at owner startup. Versions 3 and 4 record late
+the initial crew's display names at owner startup. Versions 3 through 5 record late
 arrivals in input order. The first `aboard` entries follow the sorted
 initial crew in the world. The remainder wait for the next ordinary
 unloading tick. The owner checkpoints both reservation and boarding.
+Version 5 stores each arrival's account hash, first name, current name and
+last accepted rename revision in that order. Revision zero means the first
+name still applies. Rebuild keys from first names in seat order, reserving
+each key before deriving the next. Reserve current names separately for
+display. A change to an active label rotates the viewer session. Compare
+`reused-name.jpg` and `renamed-arrival.jpg` from `crew-view.cjs` at the
+same Rimewater tick.
 
 ## First integration work
 
@@ -421,7 +428,7 @@ file. Only the local save contains the roster digest. The wire format
 stays the packed world with names supplied at viewer startup. Boarding
 rotates the viewer session. A 409 makes the viewer fetch the new roster
 while keeping its Following key. Account hashes stay in the owner save.
-Version 4 also stores up to 128 accepted message ID digests per key.
+Versions 4 and 5 store up to 128 accepted message ID digests per key.
 The receipt and world advance together. Reopen after a failed checkpoint
 before retrying a message. See [delivery limits](LOCAL.md#local-chat-adapter).
 No external account is authenticated. Use

@@ -97,7 +97,7 @@ Changes to login or display leave the saved name alone. The owner ignores unknow
 event types. During a session it rejects duplicate IDs among each known
 account’s last 128 command attempts.
 
-The first accepted message upgrades a custom save to version 4. The owner
+The first accepted message upgrades older custom saves to at least version 4. The owner
 saves a digest of the message ID with the order. The last 128 accepted
 IDs per citizen survive a restart, including a display name change.
 Earlier saves have no delivery history. Keep a cursor in the adapter for
@@ -115,11 +115,24 @@ The owner saves the request immediately. Ada joins when unloading starts
 at the next ordinary landing, even if she arrived during an expedition.
 She can send orders from that point on. The 15 places include pending
 requests. Each account gets one place. Current names and pending names
-are reserved regardless of case. After an initial citizen changes name,
+are reserved regardless of case. After a citizen changes name,
 a new account can take the old name without inheriting orders or gear.
 Use the current name for gifts. The viewer receives display names and
-stable citizen keys. Account IDs stay private. Late arrivals cannot leave
-or rename yet.
+stable citizen keys. Account IDs stay private. Late arrivals cannot leave yet.
+
+A trusted adapter can rename a queued or boarded arrival. For example,
+
+```json
+{ "type": "rename", "account": "arriving:1", "name": "Iris", "revision": 1 }
+```
+
+Keep a positive, increasing safe integer revision per account across
+reconnects. The owner saves the last accepted revision in version 5 and
+rejects repeats, older revisions and names held by anyone else. Use an
+authoritative account update for this event. Ordinary chat messages never
+change names. A boarded citizen keeps the same seat and equipment. The
+viewer reconnects automatically and restores Following. For starting
+citizens, continue to edit the crew file while the owner is stopped.
 
 ## Orders
 

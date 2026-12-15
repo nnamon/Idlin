@@ -57,6 +57,8 @@ function orderInput(crew, owner) {
   return (event) => {
     if (!event || typeof event !== "object" || Array.isArray(event)) return false;
     if (event.type === "join") return !!crew.binding && owner.join(event.account, event.name);
+    if (event.type === "rename")
+      return !!crew.binding && owner.rename(event.account, event.name, event.revision);
     let sender, message, deliveryId;
     if (Object.hasOwn(event, "type")) {
       const { type, id, account, text } = event;
