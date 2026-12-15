@@ -538,6 +538,14 @@ hit destroys the bundle and equipped rewards. Stored pieces and prior deliveries
 survive. The field counts casualties immediately and departure books
 deaths and skill once. Recovery takes 80 ticks at most, even without a
 jewel. Run crossing.cjs for both choices and a reload during recovery.
+
+The Following card and crew band read the last recovery when a wounded
+scout turns back. A new destination or cargo takes precedence. The drake
+warning overrides both while the scout is in reach. Run `retreat-view.cjs`
+in the capture service to compare the portable broadcast and read-only
+replay at 1920 and 1280. Check `retreat-early-1920.jpg` against
+`retreat-stay-1920.jpg` at tick 2860 after restart.
+
 Opal’s spring drake can catch a retreating citizen. Run crossing.cjs to
 compare a lone retreat with an early recall, a second fighter arriving
 and an archer already beyond reach. The other guards stay at their sites.

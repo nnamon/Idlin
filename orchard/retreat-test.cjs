@@ -105,6 +105,31 @@ function compare(r) {
   assert.equal(field.crew[0].state, "back");
   assert.equal(field.crew[0].lastRecovery.reason, "rule");
 
+  // Recall during a second stagger with the same HP as the previous trip.
+  const twice = reload(town);
+  const outing = twice.expedition;
+  const bow = outing.crew[0];
+  assert.ok(r.fieldCommand(outing, name, "retreat 1 / 0"));
+  advance(r, twice, 2284 + 532);
+  while (bow.state === "back") {
+    assert.equal(r.fieldActivity(bow, outing), "Retreat rule failed");
+    assert.equal(r.fieldDelivery(bow, outing), "Safety fallback · 0 banked");
+    r.stepVoyage(twice);
+  }
+  assert.equal(outing.tick, 1035);
+  assert.ok(r.fieldCommand(outing, name, "gather Opal"));
+  advance(r, twice, 2284 + 1559);
+  assert.equal(bow.state, "hurt");
+  assert.equal(bow.lastRecovery.hp, 5 - bow.wounds);
+  assert.ok(r.fieldCommand(outing, name, "recall"));
+  assert.equal(bow.state, "back");
+  while (bow.state === "back") {
+    assert.equal(r.fieldActivity(bow, outing), "Recalled");
+    assert.equal(r.fieldDelivery(bow, outing), "0 banked");
+    r.stepVoyage(twice);
+  }
+  assert.equal(bow.state, "home");
+
   const early = reload(town);
   assert.ok(r.fieldCommand(early.expedition, name, "retreat hp <= 3"));
   advance(r, early, 2840);
@@ -122,6 +147,16 @@ function compare(r) {
     action: "return",
     reason: "rule",
   });
+  assert.equal(r.fieldActivity(scout, early.expedition), "Retreating by rule");
+  assert.equal(r.fieldDelivery(scout, early.expedition), "Retreat rule · 0 banked");
+  const returning = { ...scout, wounds: 0, recall: false };
+  assert.equal(r.fieldActivity(returning, early.expedition), "Site exhausted");
+  returning.recall = true;
+  assert.equal(r.fieldActivity(returning, early.expedition), "Recalled");
+  assert.equal(r.fieldDelivery(returning, early.expedition), "0 banked");
+  const queued = { ...scout, wounds: 4, nextSite: early.expedition.sites[0] };
+  assert.equal(r.fieldActivity(queued, early.expedition), "Changing routes");
+  assert.equal(r.fieldDelivery(queued, early.expedition), "4 wounds · Next: pears · 0 banked");
   assert.equal(r.packWorld(resumed), r.packWorld(early));
   for (const patch of [
     { retreatRule: undefined },

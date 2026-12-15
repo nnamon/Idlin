@@ -1,0 +1,198 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { once } = require("node:events");
+const { pathToFileURL } = require("node:url");
+const { chromium } = require("../tools/capture/node_modules/playwright");
+const { portable } = require("./portable.cjs");
+
+const rule = "!retreat hp <= 3";
+const safe = "!retreat hp < 1";
+const fight = "Facing the spring drake";
+const cases = [
+  ["default", [], 2820, fight, "1 wound · Retreat on fourth hit"],
+  ["active", [rule], 2820, fight, "1 wound · Retreat rule · 4-hit limit"],
+  ["hit", [], 2840, "Wounded", "2 wounds · Retreat on fourth hit"],
+  ["stagger", [rule], 2840, "Wounded", "2 wounds · Retreat rule · 4-hit limit"],
+  ["stay", [], 2860, fight, "2 wounds · Retreat on fourth hit"],
+  ["early", [rule], 2860, "Retreating by rule", "Retreat rule · 0 banked"],
+  ["fault", ["!retreat 1 / 0"], 2860, "Retreat rule failed", "Safety fallback · 0 banked"],
+  ["recall", [rule, "!recall"], 2860, "Recalled", "0 banked"],
+  ["queue", [rule, "!gather Pears"], 2860, "Changing routes", "Next: pears · 0 banked"],
+  ["reset", [rule, "!retreat default"], 2860, fight, "2 wounds · Retreat on fourth hit"],
+  ["limit", [safe], 2910, "Retreating wounded", "4 wounds · Safety limit · 0 banked"],
+  ["push", [safe, "!push"], 2860, fight, "2 wounds · Retreat rule · 5th hit fatal"],
+  ["fatal", [safe, "!push"], 2900, "Wounded", "4 wounds · Next hit fatal"],
+  ["pursuit", [rule], 2870, "Fleeing the spring drake", "Within leaping distance"],
+  ["leap", [safe], 2945, "Fleeing the spring drake", "4 wounds · Next hit fatal"],
+];
+
+function inspect() {
+  const boxes = ["follow", "crew-band", "log", "pin"].map((id) => get(id).getBoundingClientRect());
+  for (const [i, a] of boxes.entries()) {
+    if (a.left < 0 || a.top < 0 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1)
+      throw Error("outside HUD");
+    for (const b of boxes.slice(i + 1))
+      if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
+        throw Error("HUD overlap");
+  }
+  const row = get("crew-band").firstElementChild;
+  for (const [el, parent] of [
+    [row.lastElementChild, row],
+    [get("haul"), get("follow")],
+    [get("activity"), get("follow")],
+  ]) {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    const box = range.getBoundingClientRect(),
+      bounds = parent.getBoundingClientRect();
+    if (
+      box.right > bounds.right + 1 ||
+      box.left < bounds.left - 1 ||
+      box.bottom > bounds.bottom + 2
+    )
+      throw Error("clipped " + el.textContent);
+  }
+  const text =
+    document.body.innerText +
+    Array.from(document.querySelectorAll("[title]"), (el) => el.title).join(" ");
+  if (/hp [<=>]|friends_near|lift_eta|1 \/ 0|private:|~\d+/.test(text))
+    throw Error("private or raw text");
+  return {
+    activity: get("activity").textContent,
+    haul: get("haul").textContent,
+    job: row.lastElementChild.textContent,
+    danger: get("danger").textContent,
+    wash: getComputedStyle(get("reed")).getPropertyValue("--alpha").trim(),
+  };
+}
+
+async function run() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "retreat-view-"));
+  const bundle = path.join(dir, "Idlin");
+  let browser;
+  try {
+    portable(bundle);
+    const load = (name) => require(path.join(bundle, "orchard", name + ".cjs"));
+    const { openVoyage } = load("clock");
+    const { broadcast } = load("broadcast");
+    const { readCrew } = load("crew");
+    const citizens = readCrew().names.map((name, i) => ({ name, id: "private:" + i }));
+    const config = path.join(dir, "crew.json");
+    fs.writeFileSync(config, JSON.stringify({ citizens, streamer: citizens[1].id }));
+    const crew = readCrew(config);
+    const name = "LuckyLuka_";
+    browser = await chromium.launch({ args: ["--no-sandbox"] });
+    const errors = [];
+    for (const [label, orders, target, activity, haul] of cases) {
+      const file = path.join(dir, label + ".json");
+      const open = () => openVoyage(crew.names, file, undefined, crew);
+      let owner = open(),
+        tick = 1;
+      const to = (end) => {
+        while (tick < end) {
+          owner.step();
+          tick++;
+        }
+      };
+      const send = (message) => assert.ok(owner.chat(name, message), message);
+      if (!["pursuit", "leap"].includes(label)) send("!bow");
+      to(2284);
+      send("!gather Opal");
+      to(Math.min(target, 2820));
+      for (const order of orders) send(order);
+      if (target >= 2840) {
+        to(2840);
+        owner.stop();
+        owner = open();
+      }
+      to(target);
+      const initial = owner.snapshot();
+      const display = broadcast(owner, true, (e) => errors.push(e.message));
+      try {
+        await once(display.server, "listening");
+        const pages = await Promise.all(
+          [false, true].map(async (replay) => {
+            const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+            page.on("pageerror", (e) => errors.push(e.message));
+            if (replay)
+              await page.addInitScript(
+                (data) => {
+                  window.orchardStream = data;
+                },
+                { initial, names: owner.names, arrivals: [], labels: owner.labels },
+              );
+            await page.goto(
+              replay
+                ? pathToFileURL(path.join(bundle, "orchard/index.html")).href + "?voyage"
+                : "http://127.0.0.1:4320/",
+            );
+            await page.waitForFunction(() => window.built && visible.length === 15);
+            await page.mouse.move(950, 535);
+            await page.mouse.wheel(0, -100);
+            await page.mouse.wheel(0, -100);
+            await page.waitForFunction(() => circuitControls.field.zoom === 4);
+            return page;
+          }),
+        );
+        for (const width of [1920, 1280]) {
+          const results = await Promise.all(
+            pages.map(async (page) => {
+              await page.setViewportSize({ width, height: (width * 9) / 16 });
+              await page.keyboard.press("/");
+              await page.locator("#query").fill(name);
+              await page.keyboard.press("Enter");
+              await page.waitForFunction(() => selected?.name === "LuckyLuka_");
+              assert.ok(await page.evaluate((snapshot) => packWorld(town) === snapshot, initial));
+              return page.evaluate(inspect);
+            }),
+          );
+          const [live, replay] = results;
+          assert.deepEqual(live, replay);
+          assert.equal(live.activity, activity, label);
+          assert.equal(live.haul, haul, label);
+          assert.equal(live.wash, "0.35");
+          if (label === "stagger") assert.equal(live.danger, "Hit · 2/5");
+          const shot = (tag) =>
+            pages[0].screenshot({
+              path: "orchard/dist/retreat-" + tag + "-" + width + ".jpg",
+              quality: 94,
+            });
+          await shot(label);
+          if (["early", "fault"].includes(label)) {
+            assert.equal(live.job, activity + " · 2/5 wounds");
+            const passive = await Promise.all(
+              pages.map(async (page) => {
+                await page.keyboard.press("/");
+                await page.locator("#query").fill(owner.names[1]);
+                await page.keyboard.press("Enter");
+                assert.equal(await page.evaluate(() => selected.index), 1);
+                return page.evaluate(inspect);
+              }),
+            );
+            assert.deepEqual(passive[0], passive[1]);
+            assert.equal(passive[0].job, live.job);
+            await shot(label + "-passive");
+          }
+        }
+        await Promise.all(pages.map((p) => p.close()));
+        assert.ok(owner.snapshot() === initial);
+        assert.deepEqual(errors, []);
+        console.log(label, target, activity, haul);
+      } finally {
+        const closed = display.server.listening && once(display.server, "close");
+        display.close();
+        if (closed) await closed;
+        owner.stop();
+      }
+    }
+  } finally {
+    await browser?.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+}
+run().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

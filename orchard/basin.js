@@ -905,6 +905,30 @@ function canMill(world, member) {
     !world.crew.some((other) => other !== member && (other.millOrder || other.site === world.mill))
   );
 }
+function fleeingDrake(member) {
+  const site = member.site;
+  return site.hp && inPursuit(site, member) && (!site.target || site.target === member);
+}
+
+// The last recovery can belong to a previous trip. Only explain a
+// wounded return while that trip is still under way.
+function retreatReason(member, world) {
+  if (
+    member.state !== "back" ||
+    member.bundle ||
+    member.nextSite ||
+    !member.wounds ||
+    !member.recall
+  )
+    return;
+  const last = member.lastRecovery;
+  if (!world || last?.action !== "return" || last.hp !== 5 - member.wounds) return;
+  // An empty-handed scout walks one pace per tick after the decision.
+  // A previous trip can end at the same HP but has an earlier decision tick.
+  const walked = member.returnLength == null ? 0 : (member.returnLength - member.run) / basinPace;
+  if (world.tick - last.tick === Math.round(walked)) return last.reason;
+}
+
 function fieldActivity(member, world) {
   const site = member.site;
   const resource = site.name.toLowerCase();
@@ -930,12 +954,17 @@ function fieldActivity(member, world) {
     case "fallen":
       return "Killed by the " + (opponent ?? "guard").toLowerCase();
     case "back":
-      if (site.hp && inPursuit(site, member) && (!site.target || site.target === member))
-        return "Fleeing the spring drake";
-      if (member.wounds >= 4 && !member.bundle) return "Retreating wounded";
+      if (fleeingDrake(member)) return "Fleeing the spring drake";
       if (member.millOrder && member.bundle) return "To the mill via the quay";
       if (member.bundle) return "Delivering " + basinCargo(member).toLowerCase();
       if (member.nextSite) return "Changing routes";
+      switch (retreatReason(member, world)) {
+        case "rule":
+          return "Retreating by rule";
+        case "fault":
+          return "Retreat rule failed";
+      }
+      if (member.wounds >= 4) return "Retreating wounded";
       return member.recall ? "Recalled" : "Site exhausted";
     case "home":
       if (member.deckAt < member.deckPath.length && world.tick < basinDeadline) {
@@ -950,15 +979,25 @@ function fieldActivity(member, world) {
   }
 }
 
-function fieldDelivery(member) {
+function fieldDelivery(member, world) {
   const details = [];
   if (member.bundle) details.push(member.bundle + " carried");
+  if (!member.bundle && member.state === "back" && member.wounds >= 4) details.push("4 wounds");
   if (member.nextSite) details.push("Next: " + member.nextSite.name.toLowerCase());
   else if (member.state === "out" && member.unloading)
     details.push("Next: " + member.site.name.toLowerCase());
-  else if (!member.bundle && member.state === "back" && member.wounds >= 4)
-    details.push("4 wounds");
   else if (member.state === "fight") details.push(member.site.name);
+  switch (retreatReason(member, world)) {
+    case "rule":
+      details.push("Retreat rule");
+      break;
+    case "fault":
+      details.push("Safety fallback");
+      break;
+    case "wounded":
+      details.push("Safety limit");
+      break;
+  }
   details.push(member.saved + " banked");
   if (member.lostKit && Object.keys(member.lostKit).length) details.push("Gear lost");
   if (member.earnedSkill) details.push("+" + member.earnedSkill + " skill");
@@ -1450,13 +1489,18 @@ function drawBasin(world, fraction, preparing = false) {
         "haul",
         `Return in ${Math.ceil((80 - world.tick + selected.fell) / 10)} s${selected.lostKit && Object.keys(selected.lostKit).length ? " · Gear lost" : ""}`,
       );
-    } else if (
-      selected.state === "back" &&
-      selected.site.hp &&
-      selected.site.target === selected &&
-      inPursuit(selected.site, selected)
-    ) {
+    } else if (fleeingDrake(selected)) {
       show("haul", selected.wounds === 4 ? "4 wounds · Next hit fatal" : "Within leaping distance");
+    } else if (selected.retreatRule && ["fight", "hurt"].includes(selected.state)) {
+      const wounds = selected.wounds;
+      const count = wounds ? wounds + (wounds === 1 ? " wound · " : " wounds · ") : "";
+      const fatal = selected.push || (selected.site.springDrake && selected.style === "Sword");
+      const limit = selected.push ? "5th hit fatal" : "4-hit limit";
+      show(
+        "haul",
+        count +
+          (wounds === 4 ? (fatal ? "Next hit fatal" : "Safety limit") : "Retreat rule · " + limit),
+      );
     } else if (
       selected.site.springDrake &&
       selected.style === "Sword" &&
@@ -1475,7 +1519,7 @@ function drawBasin(world, fraction, preparing = false) {
         "haul",
         `${selected.wounds} wound${selected.wounds === 1 ? "" : "s"} · ${selected.push ? "Death on fifth hit" : "Retreat on fourth hit"}`,
       );
-    } else show("haul", fieldDelivery(selected));
+    } else show("haul", fieldDelivery(selected, world));
   }
   broadcastCrew?.(world, { west, north, zoom });
 }
