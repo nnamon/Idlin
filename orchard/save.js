@@ -62,6 +62,7 @@ function unpackWorld(text, names, arrivals = []) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  loot.validate(world);
   const ledgers = new Set();
   for (const member of world.crew) {
     if (!tactics.validPlan(member)) throw Error("Invalid hunt plan");

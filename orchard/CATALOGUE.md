@@ -1172,8 +1172,9 @@ late flax run and the next detour at tick 14404.
    The widow is confined to the Mere. The nightwing siege runs in the Basin
    only. The saved circuit still ends landings with a flood. The lens lasts
    one expedition. Check occlusion beside the winch with different crew sizes.
-3. Skill selection, an affix inventory and a
-   full character editor are outside this sample.
+3. The Loot page uses the coat and charm studies in `art/trades.js`.
+   Worn hunt pieces still need directional layers on the figure.
+   Skill selection and a full character editor remain open.
 4. Measure frame pacing on the expanded circuit on the target broadcast host.
    The original two-stop performance sample cannot establish that result.
 5. The Basin's 22 field loads and flour sack also appear in Last Basin and

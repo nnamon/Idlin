@@ -386,11 +386,70 @@ main#reed {
 }
 #orders.inventory header {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: baseline;
   font-size: 17px;
   padding: 1px 0 6px;
   margin: 0;
+}
+#orders.inventory header .rewards {
+  color: #a3dcd2;
+  margin-inline: 4px 7px;
+}
+#orders .reward {
+  font: 13px / 18px system-ui;
+  color: #e6e6d8;
+  padding: 6px 0;
+  display: flow-root;
+}
+#orders.inventory > section.rewards-page {
+  max-height: min(228px, 36dvh);
+}
+#orders .reward footer {
+  clear: both;
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid #dcc48e44;
+  margin-top: 5px;
+}
+#orders .reward p {
+  margin: 0;
+  clear: both;
+  line-height: 18px;
+}
+#orders .reward canvas {
+  float: left;
+  width: 46px;
+  height: 46px;
+  margin: 1px 8px 4px 0;
+}
+#orders .reward h4 {
+  font:
+    16px / 18px Georgia,
+    serif;
+  color: #b8e6e1;
+  margin: 0;
+}
+#orders .reward.rare h4 {
+  color: #ffda92;
+}
+#orders .reward small {
+  display: block;
+  color: #e4c99b;
+  font: 12px / 18px system-ui;
+}
+#orders .reward button {
+  display: inline-block;
+  width: auto;
+  color: #f7dfb1;
+  padding: 4px 0 0;
+  font: 13px / 18px system-ui;
+}
+#orders .reward button[aria-label="Next item"] {
+  order: 1;
+  margin-left: auto;
 }
 #orders.inventory header button {
   flex: none;

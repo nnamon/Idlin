@@ -125,7 +125,8 @@ function localClock(names, saved, persist, onError = console.error, voyage = fal
       const order = message.slice(1);
       const accepted = town.expedition
         ? fieldCommand(town.expedition, sender, order)
-        : (/^[a-zA-Z]+$/.test(order) || /^(hunt|stay) /.test(order)) &&
+        : (/^[a-zA-Z]+$/.test(order) ||
+            /^(hunt|stay|wear|store|discard|give|accept) /.test(order)) &&
           issueOrder(town, sender, order);
       if (!accepted) return false;
       save();
@@ -234,7 +235,16 @@ function openClock(names, file, onError, voyage = false, binding) {
     arrivalName: (account) => admissions?.resolve(account),
     chat: (label, message) => {
       if (!identity) return owner.chat(label, message);
-      const key = keysByLabel.get(label) ?? (admissions.active().includes(label) ? label : null);
+      const resolve = (name) =>
+        keysByLabel.get(name) ?? (admissions.active().includes(name) ? name : null);
+      const key = resolve(label);
+      if (typeof message === "string" && message.startsWith("!give ")) {
+        const gift = /^!give ([1-9][0-9]*) (\S+)$/.exec(message);
+        if (!gift || message.length > 48) return false;
+        const recipient = resolve(gift[2]);
+        if (!recipient) return false;
+        message = "!give " + gift[1] + " " + recipient;
+      }
       return !!key && owner.chat(key, message);
     },
   };

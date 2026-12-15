@@ -375,6 +375,7 @@ function rollLines(
   level: number,
   rule: { prefixes: number; suffixes: number },
   count: number,
+  allowed?: ReadonlySet<string>,
 ): ItemLine[] {
   const lines: ItemLine[] = [];
   let prefixes = 0;
@@ -382,6 +383,7 @@ function rollLines(
   for (let i = 0; i < count; i++) {
     const pool = LINES.filter(
       (l) =>
+        (!allowed || allowed.has(l.id)) &&
         fits(l, base) &&
         !lines.some((r) => r.line === l.id) &&
         (l.kind === "prefix" ? prefixes < rule.prefixes : suffixes < rule.suffixes),
@@ -411,16 +413,24 @@ function made(item: Item): Item {
 }
 
 /** A magic or rare item of `base` at `level`, with its lines rolled. */
-export function rollItem(rng: Rng, base: Base, level: number, rarity: "magic" | "rare"): Item {
+export function rollItem(
+  rng: Rng,
+  base: Base,
+  level: number,
+  rarity: "magic" | "rare",
+  allowed?: ReadonlySet<string>,
+): Item {
   const at = Math.max(clampLevel(level), base.level);
   const rule = RULES[rarity];
   const count = rule.min + nextInt(rng, rule.max - rule.min + 1);
+  const lines = rollLines(rng, base, at, rule, count, allowed);
+  if (lines.length < rule.min) throw Error("Insufficient affixes for " + base.id);
   return made({
     base: base.id,
     level: at,
     rarity,
     unique: "",
-    lines: rollLines(rng, base, at, rule, count),
+    lines,
   });
 }
 

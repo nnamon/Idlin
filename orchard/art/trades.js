@@ -242,7 +242,29 @@ function itemStudy(name, jewel) {
   const steel = wash(-8, -14, 6, 12, "#e9ece3", "#829998", "#463446", "#9cb6b6");
   const glass = wash(-9, -9, 8, 15, "#fffced", "#84d5cd", "#288484", "#29334c");
   const dark = "#141723";
-  if (name === "Pear cordial") paintCordial(ink);
+  if (name === "charm") {
+    path("M-15 -17 Q-12 -3 0 1 Q12 -3 15 -17", dark, 2.5);
+    path("M-15 -17 Q-12 -3 0 1 Q12 -3 15 -17", gold, 1.2);
+    disc(0, 0, 3, 4, gold);
+    disc(0, 7, 10, 11, dark);
+    disc(0, 7, 9, 10, gold);
+    disc(0, 7, 6, 8, glass);
+    path("M-4 6 Q-2 1 2 2", "#f9ffeccc", 1.5);
+    path("M0 -2L2 1L0 4L-2 1Z", gold);
+  } else if (name === "padded_coat") {
+    const coat =
+      "M-5 -16L-13 -12L-18 5L-13 7L-9 -1L-12 15Q0 19 12 15L9 -1L13 7L18 5L13 -12L5 -16Q0 -11 -5 -16Z";
+    path(coat, dark, 2.4);
+    path(coat, wash(-12, -8, 12, -2, "#47787a", "#244049", "#518183", "#1a2e39"));
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) rod(0, i * 5 - 6, side * 8, i * 5 - 10, 1, "#152830a8");
+      rod(side * 6, -15, 0, -7, 2, gold);
+    }
+    scumble(ink, coat, -18, -16, 36, 34, 1.1);
+    rod(0, -7, 0, 16, 1.2, gold);
+    rod(-10, 3, 10, 3, 3.5, "#612f1f");
+    disc(0, 3, 2.6, 2, gold);
+  } else if (name === "Pear cordial") paintCordial(ink);
   else if (salvageParts.has(name)) paintSalvage(ink, salvageParts.get(name));
   else if (guardRewards.has(name)) paintReward(ink, jewel ?? guardRewards.get(name), true);
   else if (name === "Laurel cloak") {
