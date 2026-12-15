@@ -51,13 +51,33 @@ try {
   }
   write(citizens);
   const { names, binding } = readCrew(config);
+  const order = {
+    type: "message",
+    id: "order-1",
+    account: "local:2",
+    login: "reed_0",
+    display: "Reed_0",
+    role: "streamer",
+    text: "!trail",
+    emotes: [],
+  };
   const result = send([
     { sender: "Reed_0", message: "!trail" },
     { senderId: "unknown", message: "!trail" },
-    { senderId: "local:2", sender: "Reed_0", message: "!trail" },
+    { ...order, account: "unknown", senderId: "local:0", message: "!trail" },
+    { ...order, type: "delete", senderId: "local:0", message: "!trail" },
+    order,
+    order,
   ]);
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.stderr.trim().split("\n"), ["rejected", "rejected", "accepted"]);
+  assert.deepEqual(result.stderr.trim().split("\n"), [
+    "rejected",
+    "rejected",
+    "rejected",
+    "rejected",
+    "accepted",
+    "rejected",
+  ]);
   assert.ok(!result.stdout.includes("local:2") && !result.stdout.includes(binding));
   write([...citizens].reverse());
   assert.equal(readCrew(config).binding, binding);
@@ -85,9 +105,20 @@ try {
   owner.stop();
   const vote = send([
     { senderId: "local:1", sender: "Reed_0", message: "!lens" },
-    { senderId: "local:0", message: "!lens" },
+    { ...order, text: "!lens" },
+    { ...order, account: "local:0", role: "viewer", text: "!lens" },
+    { ...order, account: "local:0", text: "!lens" },
   ]);
-  assert.deepEqual(vote.stderr.trim().split("\n"), ["rejected", "accepted"]);
+  assert.deepEqual(vote.stderr.trim().split("\n"), [
+    "rejected",
+    "rejected",
+    "accepted",
+    "rejected",
+  ]);
+  assert.equal(
+    JSON.parse(open().snapshot()).some((row) => row?.lens === true),
+    true,
+  );
   console.log("Crew sizes resumed in Basin", visits, "and account binding preserved");
 } finally {
   fs.rmSync(folder, { recursive: true, force: true });

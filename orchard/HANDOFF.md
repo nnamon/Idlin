@@ -7,6 +7,9 @@ Read [0080](../docs/decisions/0080-orchard-lock.md) for the intended game,
 the [runbook](README.md) to play it and the [catalogue](CATALOGUE.md) to find
 the implementation and reproduce the visual evidence.
 
+See the [runtime migration plan](../docs/decisions/0081-orchard-runtime.md)
+before adding simulation rules or changing the save format.
+
 ## Art baseline and stopping point
 
 Keep the current 15 founding designs. The two existing Black characters

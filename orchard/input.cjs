@@ -1,0 +1,41 @@
+// A trusted local adapter authenticates the account before writing a ChatEvent.
+// Account IDs and delivery history stay outside the world and broadcast frames.
+function orderInput(crew, owner) {
+  const recent = new Map();
+  return (event) => {
+    if (!event || typeof event !== "object" || Array.isArray(event)) return false;
+    let sender, message;
+    if (Object.hasOwn(event, "type")) {
+      const { type, id, account, text } = event;
+      if (
+        type !== "message" ||
+        !crew.binding ||
+        typeof id !== "string" ||
+        !id.trim() ||
+        id.length > 64 ||
+        typeof account !== "string" ||
+        typeof text !== "string" ||
+        !text.startsWith("!") ||
+        text.length > 48
+      )
+        return false;
+      sender = crew.resolve({ senderId: account });
+      if (!sender) return false;
+      // Replayed toggles would undo orders. Keep a bounded window per crew member.
+      const ids = recent.get(account) ?? new Set();
+      if (ids.has(id)) return false;
+      ids.add(id);
+      if (ids.size > 128) ids.delete(ids.values().next().value);
+      recent.set(account, ids);
+      message = text;
+    } else {
+      sender = crew.resolve(event);
+      message = event.message;
+    }
+    if (!sender || !crew.names.includes(sender)) return false;
+    if (message === "!flywheel") return sender === crew.streamer && owner.flywheel();
+    if (message === "!lens") return sender === crew.streamer && owner.lens();
+    return owner.chat(sender, message);
+  };
+}
+module.exports = { orderInput };

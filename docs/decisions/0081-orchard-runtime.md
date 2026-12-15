@@ -1,0 +1,64 @@
+# Moving shared game rules into Orchard Lock
+
+Orchard runs the same browser scripts in a tab and in the local owner.
+`orchard/clock.cjs` reads those scripts into a function. The read-only
+viewer receives the object graph encoded by `orchard/save.js`. Route table
+positions and object identity matter to this format. It cannot load a
+`packages/sim` save. The older game already has tested rules for programs,
+items and skills. Its tile coordinates and actor model differ from Orchard’s.
+
+Keep one simulation per save. Move rules across one at a time, with tests
+against the original package. The viewer keeps the painted projection and
+Following controls. It must never run a second copy of an owner’s world.
+
+## Migration order
+
+1. **Orders.** The portable owner now consumes the message fields of
+   [ChatEvent](../../packages/chat/src/events.ts) through
+   [input.cjs](../../orchard/input.cjs). A trusted local adapter supplies
+   the authenticated account and message ID. The roster determines the
+   citizen and city permissions. The old terminal input still works.
+   See [LOCAL.md](../../orchard/LOCAL.md) for delivery limits. No account
+   IDs enter the world. A live adapter still needs authentication, moderation,
+   flood control and a durable replay cursor.
+2. **Identity and saves.** Give each citizen a permanent simulation ID.
+   Keep account mappings in the owner. Migrate name references in gear,
+   orders and Following before permitting rename or join. Import a copy
+   of a legacy save, verify ownership and compare subsequent deliveries
+   before writing a new version. Reject unknown versions without writing.
+   Exercise join, leave and return during transit and expeditions, then
+   test the crowd beyond 15 before lifting the current limit.
+3. **Shared simulation.** Package pure rules for both local entry points.
+   Replace route array offsets with content IDs. Separate durable records
+   from render snapshots. Require the same ordered inputs to give the
+   same state hash after restart and in both runtimes. Current Orchard
+   movement still uses floating point. Establish integer units and compare
+   route timings before moving encounters over.
+4. **Programs.** Adapt the existing Tactics compiler and VM to Orchard
+   sensors and actions. Start with one citizen and one enemy on a real
+   landing. Check bounded execution, bad bytecode, save during an action
+   and replay. The renderer consumes the resulting action and target.
+5. **Loot and skills.** Reuse the seeded rolls in `packages/sim/src/items.ts`
+   and the curve in `skills.ts`. Persist item IDs, affixes, owner and slot.
+   Award XP on resolved work. Test equip, transfer, death, bank and reload
+   with the same item and XP totals visible in inventory. The current
+   Orchard skill counter is still a single number.
+6. **Content and build.** Move encounter, recipe and region definitions
+   behind validated IDs as their rules migrate. Prove that an additional
+   definition needs no save branch. Run the portable build and browser
+   smoke test from a clean checkout in CI. Compare landing, city and
+   expedition captures against the approved references at broadcast size.
+
+## Current checks
+
+`docker compose run --rm dev pnpm gate` covers the packages and eight Orchard
+scripts. The crew test sends message events through the owner process and
+checks the saved order. The browser test below also packages the portable
+owner, observes the order in Following and reconnects after restart. Run it
+after the [asset build](../../orchard/README.md#build-and-verify) when the
+capture service is free.
+
+```sh
+docker ps --filter label=com.docker.compose.service=capture
+docker compose run --rm --entrypoint node capture orchard/broadcast-test.cjs --chat-events
+```

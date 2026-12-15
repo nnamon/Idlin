@@ -19,12 +19,11 @@ async function check() {
   const file = path.join(folder, "voyage.json");
   let owner, browser;
   const bundle = path.join(folder, "Idlin");
+  const args = [path.join(bundle, "orchard", "owner.cjs"), file, "--voyage", "--viewer"];
+  let binding;
+  const chat = process.argv.includes("--chat-events");
   async function start() {
-    owner = spawn(
-      process.execPath,
-      [path.join(bundle, "orchard", "owner.cjs"), file, "--voyage", "--viewer"],
-      { cwd: bundle, stdio: ["pipe", "ignore", "pipe"] },
-    );
+    owner = spawn(process.execPath, args, { cwd: bundle, stdio: ["pipe", "ignore", "pipe"] });
     const [message] = await once(owner.stderr, "data", { signal: AbortSignal.timeout(5000) });
     assert.equal(message.toString().trim(), "Viewer " + url);
   }
@@ -37,7 +36,14 @@ async function check() {
   try {
     portable(bundle);
     assert.throws(() => portable(bundle), /EEXIST/);
-    const seed = openVoyage(names, file);
+    if (chat) {
+      const config = path.join(folder, "crew.json");
+      const citizens = names.map((name, i) => ({ name, id: "adapter:" + i }));
+      fs.writeFileSync(config, JSON.stringify({ streamer: citizens[1].id, citizens }));
+      binding = require("./crew.cjs").readCrew(config).binding;
+      args.push("--crew", config);
+    }
+    const seed = openVoyage(names, file, undefined, binding);
     for (let i = 1; i < 690; i++) seed.step();
     seed.stop();
     browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -48,6 +54,7 @@ async function check() {
     for (const [route, options, status] of [
       ["frame", {}, 409],
       ["owner.cjs", {}, 404],
+      ["input.cjs", {}, 404],
       ["dist/hunt.jpg", {}, 404],
       ["frame", { method: "POST" }, 405],
       ["view.js", { headers: { Origin: "http://elsewhere.invalid" } }, 403],
@@ -70,7 +77,19 @@ async function check() {
     await page.keyboard.press("Space");
     await page.waitForFunction((t) => town.tick > t + 3, first.tick);
     assert.equal(await page.evaluate(() => selected.destination ?? null), null);
-    owner.stdin.write(JSON.stringify({ sender: first.name, message: "!trail" }) + "\n");
+    const order = chat
+      ? {
+          type: "message",
+          id: "chat-order",
+          account: "adapter:" + names.indexOf(first.name),
+          login: "changed_login",
+          display: "Changed_Login",
+          text: "!trail",
+          role: "viewer",
+          emotes: [],
+        }
+      : { sender: first.name, message: "!trail" };
+    owner.stdin.write(JSON.stringify(order) + "\n");
     await page.waitForFunction(() => selected.destination === 0);
     await page.screenshot({ path: "orchard/dist/broadcast.jpg", quality: 95 });
     await stop();
@@ -96,7 +115,7 @@ async function check() {
     await page.keyboard.press("i");
     await page.locator("#orders.inventory").waitFor({ state: "visible" });
     await stop();
-    const crossing = openVoyage(names, file);
+    const crossing = openVoyage(names, file, undefined, binding);
     for (let t = JSON.parse(crossing.snapshot())[0].tick; t < 4484; t++) crossing.step();
     crossing.stop();
     await start();
@@ -117,7 +136,7 @@ async function check() {
     await page.keyboard.press("Escape");
     assert.equal(await page.evaluate(() => showingSites), false);
     await stop();
-    const returnTrip = openVoyage(names, file);
+    const returnTrip = openVoyage(names, file, undefined, binding);
     for (let t = JSON.parse(returnTrip.snapshot())[0].tick; t < 4840; t++) returnTrip.step();
     returnTrip.stop();
     await start();

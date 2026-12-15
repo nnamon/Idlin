@@ -5,6 +5,7 @@ const { createInterface } = require("node:readline");
 const { once } = require("node:events");
 const { openClock } = require("./clock.cjs");
 const { readCrew } = require("./crew.cjs");
+const { orderInput } = require("./input.cjs");
 
 function run(args) {
   const [file, ...flags] = args;
@@ -24,9 +25,11 @@ function run(args) {
     throw Error(
       "Usage: node orchard/owner.cjs FILE [--crew CREW.json] [--voyage] [--frames | --viewer]",
     );
-  const { names, streamer, resolve, binding } = readCrew(crewFile);
+  const crew = readCrew(crewFile);
+  const { names, binding } = crew;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const owner = openClock(names, file, fail, flags.includes("--voyage"), binding);
+  const dispatch = orderInput(crew, owner);
   owner.checkpoint();
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   let closed = false,
@@ -76,14 +79,7 @@ function run(args) {
       if (line.length <= 512) event = JSON.parse(line);
     } catch {}
     try {
-      const sender = resolve(event);
-      const message = event?.message;
-      const accepted =
-        message === "!flywheel"
-          ? sender === streamer && owner.flywheel()
-          : message === "!lens"
-            ? sender === streamer && owner.lens()
-            : owner.chat(sender, message);
+      const accepted = dispatch(event);
       console.error(accepted ? "accepted" : "rejected");
     } catch (error) {
       fail(error);

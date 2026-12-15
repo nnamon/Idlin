@@ -56,6 +56,32 @@ passwords or tokens. The viewer receives the display names. Keep the crew
 file with your save. You can reorder its entries. Changing a name, ID,
 membership or streamer requires a new save.
 
+### Local chat adapter
+
+With `--crew`, a trusted adapter can also write one message event per line.
+For the crew above, this requests a trail for Hazel.
+
+```json
+{
+  "type": "message",
+  "id": "m42",
+  "account": "local:2",
+  "login": "hazel",
+  "display": "Hazel",
+  "role": "viewer",
+  "text": "!trail",
+  "emotes": []
+}
+```
+
+Send the example as a single line of at most 512 characters. The adapter
+must authenticate accounts and handle moderation before forwarding orders.
+The owner uses the configured account for both citizen and streamer rights.
+Changes to login or display leave the saved name alone. It ignores other
+event types and rejects repeated IDs among the last 128 command attempts
+per known account in this process. After a restart the adapter must resume
+after the last processed event. There is no live platform connection yet.
+
 ## Orders
 
 At Pale Mere, send `!tow` from the belfry worker to toggle the bell
