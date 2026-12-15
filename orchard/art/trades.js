@@ -759,7 +759,7 @@ function bankWeather(region, clock, packs = town.packs) {
     terraceSpring(clock);
     return brokenTread(clock - packs[2].clearedAt);
   }
-  const hazard = trailHazards[region];
+  const hazard = circuit[region]?.hazard;
   if (!hazard) return;
   const road = farTrails[region];
   const heat = region === 2 ? dischargeValve(clock, packs[2].valve) : 1;

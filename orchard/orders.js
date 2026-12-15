@@ -227,7 +227,7 @@ function availableOrders(world, citizen) {
       "abbey",
       !divert
         ? "Keep the sluice glass"
-        : regionIndex(world) === 4
+        : stopAt(world).id === "steps"
           ? "Spend 1 glass to raise the road and fill the spring"
           : `Spend 1 glass to raise the ${shortcutName(world)}`,
       () => {
@@ -248,9 +248,9 @@ function availableOrders(world, citizen) {
   if (citizen.role === 6 && world.journeys % 2) {
     if (world.packs[1].operator || citizen.direction < 0) return choices;
     const tow = !(citizen.tow ?? citizen.offer);
-    const geared = regionIndex(world) !== 3 && !!world.capstan;
+    const geared = stopAt(world).event !== "bell" && !!world.capstan;
     const use =
-      regionIndex(world) === 3
+      stopAt(world).event === "bell"
         ? "Light the ice and clear the fog · 1 glass"
         : geared
           ? "Run the tow with the capstan"

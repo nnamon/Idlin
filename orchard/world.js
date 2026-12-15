@@ -1,4 +1,4 @@
-const { loot, progression, tactics } = orchardRules;
+const { content, loot, progression, tactics } = orchardRules;
 const distance = (from, to) => Math.hypot(from[0] - to[0], from[1] - to[1]);
 function route(points) {
   const stops = [0];
@@ -14,8 +14,15 @@ function position(path, travel) {
     (value, axis) => value * weight + path.points[end - 1][axis] * (1 - weight),
   );
 }
+const fixedPaths = new Map();
+function namedRoute(id, points) {
+  if (fixedPaths.has(id)) throw Error("Duplicate route " + id);
+  const path = route(points);
+  fixedPaths.set(id, path);
+  return path;
+}
 const roads = [
-  route([
+  namedRoute("orchard/press", [
     [866, 532],
     [738, 564],
     [599, 600],
@@ -23,7 +30,7 @@ const roads = [
     [332, 728],
     [238, 767],
   ]),
-  route([
+  namedRoute("orchard/sort", [
     [866, 532],
     [738, 564],
     [599, 600],
@@ -32,20 +39,20 @@ const roads = [
     [708, 743],
     [782, 849],
   ]),
-  route([
+  namedRoute("deck/west", [
     [241, 402],
     [503, 402],
   ]),
-  route([
+  namedRoute("deck/east", [
     [734, 401],
     [544, 401],
   ]),
-  route([
+  namedRoute("quay", [
     [786, 444],
     [875, 549],
     [970, 606],
   ]),
-  route([
+  namedRoute("orchard/north", [
     [985, 602],
     [1370, 602],
     [1455, 569],
@@ -53,14 +60,14 @@ const roads = [
     [1533, 436],
     [1620, 384],
   ]),
-  route([
+  namedRoute("orchard/sluice", [
     [985, 602],
     [1370, 602],
     [1430, 588],
     [1544, 666],
     [1651, 672],
   ]),
-  route([
+  namedRoute("orchard/east", [
     [985, 602],
     [1370, 602],
     [1455, 569],
@@ -70,7 +77,7 @@ const roads = [
   ]),
 ];
 const snowRoads = [
-  route([
+  namedRoute("winter/press", [
     [866, 532],
     [822, 584],
     [790, 654],
@@ -80,7 +87,7 @@ const snowRoads = [
     [594, 911],
     [539, 923],
   ]),
-  route([
+  namedRoute("winter/sort", [
     [866, 532],
     [755, 533],
     [636, 550],
@@ -92,20 +99,20 @@ const snowRoads = [
 ];
 const workplace = (town, role) => (role < 2 && town.journeys % 2 ? snowRoads[role] : roads[role]);
 const winterTrails = [
-  route([
+  namedRoute("winter/north", [
     [985, 602],
     [1414, 578],
     [1456, 423],
     [1494, 336],
   ]),
-  route([
+  namedRoute("winter/tow", [
     [985, 602],
     [1368, 602],
     [1463, 712],
     [1536, 758],
     [1599, 744],
   ]),
-  route([
+  namedRoute("winter/east", [
     [985, 602],
     [1414, 581],
     [1443, 518],
@@ -114,14 +121,8 @@ const winterTrails = [
     [1734, 465],
   ]),
 ];
-const regionNames = [
-  "Orchard Lock",
-  "Rimewater",
-  "Calder Works",
-  "Pale Mere",
-  "The Sun Steps",
-  "Rimewater",
-];
+const { fieldEngines, bankGuards, circuit } = content;
+const regionNames = circuit.map((stop) => stop.name);
 const sunStair = [
   [985, 602],
   [1370, 602],
@@ -221,7 +222,7 @@ const valveTicks = 18;
 const coolingTicks = 9;
 function canCloseValve(town, member) {
   return (
-    regionIndex(town) === 2 &&
+    stopAt(town).event === "valve" &&
     town.phase === "landing" &&
     member.role === 5 &&
     !member.transfer &&
@@ -240,22 +241,21 @@ function cooledRunoff(town) {
 }
 const treadTicks = 6;
 const treadRemaining = Math.round(sunTrails[2].length - sunTrails[2].stairStart);
-const trailHazards = {
-  2: { at: 224, radius: 36, pace: 0.68, name: "Hot runoff" },
-  3: { at: 156, radius: 45, pace: 0.56, name: "Freezing fog" },
-  4: { at: 128, radius: 37, pace: 0.71, name: "Fallen masonry" },
-};
+function stopAt(town) {
+  return circuit[regionIndex(town)];
+}
 function trailHazard(town, member, remaining) {
   if (member.role !== 7 || member.road.refuge || member.returnRoad) return null;
-  const hazard = trailHazards[regionIndex(town)];
+  const hazard = stopAt(town).hazard;
   return hazard && Math.abs(remaining - hazard.at) <= hazard.radius ? hazard : null;
 }
 function trailPace(town, member, remaining) {
   const hazard = trailHazard(town, member, remaining);
   if (!hazard) return 1;
-  if (hazard === trailHazards[2] && cooledRunoff(town)) return 1;
-  if (hazard === trailHazards[3] && bellPath(town)) return 1;
-  if (hazard === trailHazards[4] && town.tick - town.packs[2].clearedAt >= treadTicks) return 1;
+  if (stopAt(town).event === "valve" && cooledRunoff(town)) return 1;
+  if (stopAt(town).event === "bell" && bellPath(town)) return 1;
+  if (stopAt(town).event === "clearance" && town.tick - town.packs[2].clearedAt >= treadTicks)
+    return 1;
   return member.grip ? (1 + hazard.pace) / 2 : hazard.pace;
 }
 function footingNote(town, member) {
@@ -270,24 +270,27 @@ function footingNote(town, member) {
   const remaining = (member.road.trail ?? member.road).length - member.progress;
   const hazard = trailHazard(town, member, remaining);
   if (!hazard) return null;
-  if (hazard === trailHazards[2] && cooledRunoff(town))
+  if (stopAt(town).event === "valve" && cooledRunoff(town))
     return "Runoff cooled by " + town.packs[2].valve.by;
-  if (hazard === trailHazards[3] && bellPath(town))
+  if (stopAt(town).event === "bell" && bellPath(town))
     return "Fog lifted · Bell rung by " + town.packs[1].operator;
   if (trailPace(town, member, remaining) === 1)
     return "Steps cleared by " + town.packs[2].clearedBy;
   return hazard.name + (member.grip ? " · cleats fitted" : " · slowed");
 }
 function regionTrails(region) {
-  if (region === 2) return worksTrails;
-  if (region === 3) return mereTrails;
-  if (region === 4) return sunTrails;
-  return region % 2 ? winterTrails : roads.slice(5);
+  return {
+    works: worksTrails,
+    mere: mereTrails,
+    steps: sunTrails,
+    winter: winterTrails,
+    orchard: roads.slice(5),
+  }[circuit[region].trails];
 }
 function trails(town) {
   return regionTrails(regionIndex(town));
 }
-const shelf = route([
+const shelf = namedRoute("winter/shelf", [
   [985, 602],
   [948, 531],
   [963, 482],
@@ -341,7 +344,7 @@ function rangeHerd(town, herd) {
 const bellDelay = 14;
 function bellPath(town) {
   const started = town.packs[1]?.started;
-  return regionIndex(town) === 3 && started != null && town.tick - started >= bellDelay;
+  return stopAt(town).event === "bell" && started != null && town.tick - started >= bellDelay;
 }
 // Keep both ends of the route unchanged when a slab breaks off the southern lip.
 function winterShelf(town, home) {
@@ -661,42 +664,8 @@ function assignments(town) {
   if (!town.tick) preparePost(town, ordered.slice(0, scouts));
 }
 function regionIndex(town, ahead = 0) {
-  return (town.journeys + ahead) % (town.lockCircuit ? 2 : 6);
+  return (town.journeys + ahead) % (town.lockCircuit ? 2 : circuit.length);
 }
-const fieldEngines = {
-  reaper: { name: "Reaper", shell: 32, core: 44, windup: 23, parts: ["Reel bearing", "Governor"] },
-  dredger: { name: "Dredger", shell: 39, core: 52, windup: 28, parts: ["Winch drum", "Capstan"] },
-  sower: {
-    name: "Seed drill",
-    shell: 25,
-    core: 34,
-    windup: 19,
-    parts: ["Seed wheel", "Metering gear"],
-  },
-};
-const bankGuards = {
-  drake: {
-    name: "Furnace drake",
-    attack: "dive",
-    interval: 28,
-    stun: 7,
-    loot: ["Copper scale", "Enamel scale"],
-  },
-  veil: {
-    name: "Mere widow",
-    attack: "chill",
-    interval: 39,
-    stun: 12,
-    loot: ["Lake pearl", "Moon pearl"],
-  },
-  keeper: {
-    name: "Aqueduct keeper",
-    attack: "shove",
-    interval: 24,
-    stun: 5,
-    loot: ["Laurel pin", "Sun brooch"],
-  },
-};
 function opalBenefit(piece) {
   return "−" + piece.rank + " Basin stagger";
 }
@@ -735,9 +704,8 @@ function newPacks(journeys = 0) {
     target: null,
     spent: false,
   }));
-  const engine = { 2: "reaper", 4: "sower", 5: "dredger" }[journeys % 6];
+  const { engine, guard } = circuit[journeys % circuit.length];
   if (engine) Object.assign(packs[0], { engine, health: fieldEngines[engine].shell });
-  const guard = [null, null, "drake", "veil", "keeper"][journeys % 6];
   if (guard) Object.assign(packs[2], { guard, health: 22 });
   return packs;
 }
@@ -762,11 +730,11 @@ const abbeyWay = [
   [1410, 399],
 ];
 function shortcutName(town) {
-  return regionIndex(town) === 2 ? "lift bridge" : "abbey road";
+  return stopAt(town).id === "calder" ? "lift bridge" : "abbey road";
 }
 function springAge(town) {
   const gate = town.packs[1];
-  if (regionIndex(town) !== 4 || !town.open || !gate.donor) return -1;
+  if (stopAt(town).id !== "steps" || !town.open || !gate.donor) return -1;
   return town.tick - gate.raised;
 }
 const springFillTicks = 42;
@@ -784,7 +752,7 @@ function abbeyReturn(town, member) {
     return;
   const exit = shorePoint(member, 0),
     hunt = shorePoint(member, member.progress);
-  const spacing = regionIndex(town) === 2 ? 0.17 : 0.4;
+  const spacing = stopAt(town).id === "calder" ? 0.17 : 0.4;
   const stones = abbeyWay.map(([left, base]) => [left, base + member.lane * spacing]);
   const path = route([exit, ...stones, hunt]);
   // A new lift can open before the last carrier gets home.
@@ -796,7 +764,7 @@ function abbeyReturn(town, member) {
   member.action = `Heading to the ${shortcutName(town)}`;
 }
 function millWork(town, mill) {
-  const mere = regionIndex(town) === 3;
+  const mere = stopAt(town).event === "bell";
   for (const member of town.crew) {
     if (!member.winding || member.role !== 6) continue;
     member.turns++;
@@ -2279,7 +2247,7 @@ function winterDrive(town) {
   town.oil -= 3;
   town.iron -= 3;
   town.boar = {
-    otter: regionIndex(town) === 3,
+    otter: stopAt(town).id === "mere",
     health: 112,
     group: volunteers,
     started: town.tick,
@@ -2572,7 +2540,7 @@ function transfer(member, sign, crew) {
 }
 function iceDrag(town, member) {
   return town.journeys % 2 &&
-    (regionIndex(town) === 3 ? !bellPath(town) : !town.packs[1]?.operator) &&
+    (stopAt(town).event === "bell" ? !bellPath(town) : !town.packs[1]?.operator) &&
     member.role === 5 &&
     member.load &&
     !member.grip &&
@@ -2840,7 +2808,7 @@ function stepTown(town, arrivals) {
     !town.crew.some((m) => m.name === valve.by && canCloseValve(town, m))
   )
     delete town.packs[2].valve;
-  if (regionIndex(town) === 5) breakShelf(town);
+  if (stopAt(town).id === "rimewater-shelf") breakShelf(town);
   if (town.open > 0 && !--town.open) {
     town.floodTick = town.tick;
     launch(town);
@@ -3024,7 +2992,7 @@ function stepTown(town, arrivals) {
           continue;
         }
         member.action =
-          regionIndex(town) === 3
+          stopAt(town).id === "mere"
             ? role
               ? "Recovering iron from the gate"
               : "Collecting lamp oil"
@@ -3055,7 +3023,7 @@ function stepTown(town, arrivals) {
     const destination = huntEnd(member);
     let limit = member.direction === 1 ? destination : road.length;
     const singleStation =
-      (role === 0 && town.journeys % 2 === 0) || (role < 2 && regionIndex(town) === 3);
+      (role === 0 && town.journeys % 2 === 0) || (role < 2 && stopAt(town).id === "mere");
     if (singleStation && member.direction === 1) {
       for (const other of town.crew) {
         if (
@@ -3089,7 +3057,8 @@ function stepTown(town, arrivals) {
       member.direction === 1 &&
       remaining >= treadRemaining &&
       remaining - (member.progress - member.prior) < treadRemaining &&
-      trailHazard(town, member, remaining) === trailHazards[4] &&
+      stopAt(town).event === "clearance" &&
+      trailHazard(town, member, remaining) &&
       town.packs[2].clearedAt == null
     ) {
       town.packs[2].clearedAt = town.tick;
@@ -3108,9 +3077,9 @@ function stepTown(town, arrivals) {
     if (member.progress === destination && member.direction === 1) {
       member.hold = scout ? 0 : 22;
       if (role === 0 && town.journeys % 2 === 0)
-        member.action = regionIndex(town) === 2 ? "Pumping waste oil" : "Pressing olives";
-      if (role === 1 && regionIndex(town) === 2) member.action = "Sorting iron ore";
-      if (regionIndex(town) === 3 && role < 2)
+        member.action = stopAt(town).id === "calder" ? "Pumping waste oil" : "Pressing olives";
+      if (role === 1 && stopAt(town).id === "calder") member.action = "Sorting iron ore";
+      if (stopAt(town).id === "mere" && role < 2)
         member.action = role ? "Unloading the hoist" : "Drawing lamp oil";
       if (role === 6) {
         member.winding = true;

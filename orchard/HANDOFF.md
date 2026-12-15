@@ -298,6 +298,23 @@ owner and file viewer both load `dist/rules.js`. Run
 `docker compose run --rm dev node packages/client/orchard.mjs` after
 changing a rule or the shared curve. The asset build does this too.
 
+**Routes and stops.** The world schema and the owner's account envelope
+have separate version numbers. In `save.js`, a root without `$schema`
+uses the 132 original slots in `legacyLandmarks` followed by the graph
+records. Never append to that list. On the next save, schema 2 writes
+`[string]` for a fixed landmark, `[number]` for a zero-based record
+and `[]` for an absent value. Preserve the shared objects on reload.
+Register fixed paths with `namedRoute` in `world.js`. Waypoint IDs
+include coordinates and station IDs include trade names. Provide a
+migration before moving a registered point or renaming a trade.
+
+The stop ID in `$stop` must agree with the journey counter. Changing
+the circuit order requires migration. Both Rimewater visits have
+distinct IDs. `content.ts` defines the encounters and validates saved
+event participants and times. A new combination can reuse these rules.
+New terrain still needs routes, painted layers and movement checks.
+Run `content-test.cjs` after rebuilding the browser rules.
+
 **Hunt loot.** `loot.ts` restricts the shared affix pool to effects the
 fight can resolve. The citizen’s identity and the world’s next item ID
 seed each roll. The level starts at one and increases with journeys up

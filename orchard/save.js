@@ -8,28 +8,169 @@ const saveKey = lockCircuit
   : voyageMode
     ? "idlin.orchard.voyage.v1"
     : "idlin.orchard.v1";
-const paths = [...roads, ...snowRoads, ...winterTrails, shelf];
-const fixedRoutes = [
-  ...new Set([
-    ...paths,
-    ...paths.flatMap((path) => path.points),
-    mews,
-    fieldPost,
-    ...stairs,
-    ...berths,
-    ...abbeyWay,
-    ...shops,
-    ...postTrades,
-    ...postTrades.map((trade) => trade.start),
-  ]),
-];
+
+const landmarks = new Map();
+const landmarkIds = new Map();
+function landmark(id, value) {
+  if (landmarks.has(id) || landmarkIds.has(value)) throw Error("Duplicate landmark " + id);
+  landmarks.set(id, value);
+  landmarkIds.set(value, id);
+}
+for (const [id, path] of fixedPaths) {
+  landmark(id, path);
+  for (const point of path.points) landmark(id + "/" + point.join(","), point);
+}
+landmark("mews", mews);
+landmark("field-post", fieldPost);
+for (const [group, points] of Object.entries({ stairs, berths, abbeyWay, shops }))
+  for (const point of points) landmark(group + "/" + point.join(","), point);
+for (const trade of postTrades) {
+  landmark("trade/" + trade.name, trade);
+  landmark("station/" + trade.name, trade.start);
+}
+
+// Original slot order, frozen for reading saves without a schema marker.
+const legacyLandmarks = `orchard/press
+orchard/sort
+deck/west
+deck/east
+quay
+orchard/north
+orchard/sluice
+orchard/east
+winter/press
+winter/sort
+winter/north
+winter/tow
+winter/east
+winter/shelf
+orchard/press/866,532
+orchard/press/738,564
+orchard/press/599,600
+orchard/press/473,645
+orchard/press/332,728
+orchard/press/238,767
+orchard/sort/866,532
+orchard/sort/738,564
+orchard/sort/599,600
+orchard/sort/495,645
+orchard/sort/605,678
+orchard/sort/708,743
+orchard/sort/782,849
+deck/west/241,402
+deck/west/503,402
+deck/east/734,401
+deck/east/544,401
+quay/786,444
+quay/875,549
+quay/970,606
+orchard/north/985,602
+orchard/north/1370,602
+orchard/north/1455,569
+orchard/north/1503,511
+orchard/north/1533,436
+orchard/north/1620,384
+orchard/sluice/985,602
+orchard/sluice/1370,602
+orchard/sluice/1430,588
+orchard/sluice/1544,666
+orchard/sluice/1651,672
+orchard/east/985,602
+orchard/east/1370,602
+orchard/east/1455,569
+orchard/east/1503,511
+orchard/east/1580,502
+orchard/east/1696,534
+winter/press/866,532
+winter/press/822,584
+winter/press/790,654
+winter/press/770,742
+winter/press/734,811
+winter/press/662,879
+winter/press/594,911
+winter/press/539,923
+winter/sort/866,532
+winter/sort/755,533
+winter/sort/636,550
+winter/sort/522,586
+winter/sort/446,625
+winter/sort/343,649
+winter/sort/245,648
+winter/north/985,602
+winter/north/1414,578
+winter/north/1456,423
+winter/north/1494,336
+winter/tow/985,602
+winter/tow/1368,602
+winter/tow/1463,712
+winter/tow/1536,758
+winter/tow/1599,744
+winter/east/985,602
+winter/east/1414,581
+winter/east/1443,518
+winter/east/1550,509
+winter/east/1635,472
+winter/east/1734,465
+winter/shelf/985,602
+winter/shelf/948,531
+winter/shelf/963,482
+winter/shelf/1002,428
+winter/shelf/1088,391
+winter/shelf/1172,380
+winter/shelf/1230,388
+winter/shelf/1302,381
+winter/shelf/1440,361
+winter/shelf/1494,336
+mews
+field-post
+stairs/565,292
+stairs/697,402
+berths/513,405
+berths/732,398
+berths/225,292
+berths/460,288
+berths/375,298
+berths/295,281
+berths/136,399
+berths/617,410
+berths/235,390
+berths/296,408
+berths/354,395
+berths/427,410
+berths/154,284
+berths/533,286
+berths/672,392
+abbeyWay/951,517
+abbeyWay/965,458
+abbeyWay/1005,413
+abbeyWay/1056,399
+abbeyWay/1122,385
+abbeyWay/1198,378
+abbeyWay/1274,381
+abbeyWay/1345,392
+abbeyWay/1410,399
+shops/381,256,1
+shops/495,250,-1
+shops/185,384,1
+shops/433,433,-1
+shops/568,387,1
+trade/bronze clasp
+trade/silk cord
+trade/leather satchel
+trade/waxed lining
+station/bronze clasp
+station/silk cord
+station/leather satchel
+station/waxed lining`.split("\n");
 
 function packWorld(world) {
-  const ids = new Map(fixedRoutes.map((route, index) => [route, index]));
+  const ids = new Map();
   const records = [];
   function link(value) {
     if (value === undefined) return [];
     if (value === null || typeof value !== "object") return value;
+    const landmark = landmarkIds.get(value);
+    if (landmark !== undefined) return [landmark];
     if (!ids.has(value)) {
       const index = ids.size;
       ids.set(value, index);
@@ -40,20 +181,49 @@ function packWorld(world) {
     return [ids.get(value)];
   }
   link(world);
+  records[0].$schema = 2;
+  records[0].$stop = circuit[regionIndex(world)].id;
   return JSON.stringify(records);
 }
 
 function unpackWorld(text, names, arrivals = []) {
   const records = JSON.parse(text);
-  const objects = fixedRoutes.concat(records);
+  if (!Array.isArray(records) || !records[0] || Array.isArray(records[0]))
+    throw Error("Invalid world records");
+  const legacy = !Object.hasOwn(records[0], "$schema");
+  if (!legacy && records[0].$schema !== 2) throw Error("Unsupported world schema");
+  delete records[0].$schema;
   for (const record of records) {
+    if (!record || typeof record !== "object") throw Error("Invalid world record");
     for (const [key, value] of Object.entries(record)) {
-      if (!Array.isArray(value)) continue;
-      if (value.length && !objects[value[0]]) throw Error("Broken world reference");
-      record[key] = objects[value[0]];
+      if (!Array.isArray(value)) {
+        if (value !== null && typeof value === "object") throw Error("Invalid world field");
+        continue;
+      }
+      if (!value.length) {
+        record[key] = undefined;
+        continue;
+      }
+      let [id] = value;
+      if (
+        value.length !== 1 ||
+        !((!legacy && typeof id === "string") || (Number.isSafeInteger(id) && id >= 0))
+      )
+        throw Error("Broken world reference");
+      if (legacy) id = legacyLandmarks[id] ?? id - legacyLandmarks.length;
+      const target = typeof id === "string" ? landmarks.get(id) : records[id];
+      if (!target) throw Error("Broken world reference");
+      record[key] = target;
     }
   }
   const world = records[0];
+  if (
+    !Number.isSafeInteger(world.journeys) ||
+    world.journeys < 0 ||
+    (!legacy && world.$stop !== circuit[regionIndex(world)].id)
+  )
+    throw Error("Incompatible circuit stop");
+  delete world.$stop;
   const roster = [...names].sort().concat(arrivals);
   if (
     !Number.isSafeInteger(world.tick) ||
@@ -71,37 +241,7 @@ function unpackWorld(text, names, arrivals = []) {
     if (ledgers.has(member.xp)) throw Error("Shared experience ledger");
     ledgers.add(member.xp);
   }
-  const mill = world.packs[1];
-  if (
-    regionIndex(world) === 3 &&
-    (mill?.started != null || mill?.operator != null) &&
-    (!Number.isSafeInteger(mill.started) ||
-      mill.started < 1 ||
-      mill.started > world.tick ||
-      !roster.includes(mill.operator))
-  )
-    throw Error("Invalid Mere bell");
-  const farBank = world.packs[2];
-  if (farBank && ("clearedAt" in farBank || "clearedBy" in farBank)) {
-    if (
-      regionIndex(world) !== 4 ||
-      !Number.isSafeInteger(farBank.clearedAt) ||
-      farBank.clearedAt <= 0 ||
-      farBank.clearedAt > world.tick ||
-      !roster.includes(farBank.clearedBy)
-    )
-      throw Error("Invalid stair clearance");
-  }
-  if (farBank?.valve != null) {
-    const { by, started } = farBank.valve;
-    if (
-      regionIndex(world) !== 2 ||
-      !roster.includes(by) ||
-      (started !== undefined &&
-        (!Number.isSafeInteger(started) || started < 1 || started > world.tick))
-    )
-      throw Error("Invalid discharge valve");
-  }
+  content.validateEvents(circuit[regionIndex(world)], world.packs, world.tick, roster);
   if (world.flywheel != null && typeof world.flywheel !== "boolean")
     throw Error("Invalid flywheel");
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))

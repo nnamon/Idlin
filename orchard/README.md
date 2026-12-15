@@ -212,7 +212,7 @@ restores the previous playback setting.
 
 From the repository root, install the workspace dependencies once with
 `docker compose run --rm dev pnpm install`. The full baseline includes
-the eleven Orchard gate suites, endurance and the reference page checks.
+the twelve Orchard gate suites, endurance and the reference page checks.
 For the shorter CI check, first check the capture service as above. Run
 `docker compose run --rm --entrypoint sh capture orchard/baseline.sh --portable`.
 It builds fresh rules and artwork, opens the packaged HTML in Chromium,
