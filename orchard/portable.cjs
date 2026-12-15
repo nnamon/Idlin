@@ -12,6 +12,7 @@ function portable(folder) {
     ...[
       "index.html",
       "owner.cjs",
+      "input.cjs",
       "clock.cjs",
       "crew.cjs",
       "broadcast.cjs",

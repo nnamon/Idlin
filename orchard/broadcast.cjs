@@ -19,7 +19,8 @@ function broadcast(owner, voyage, onError) {
   const view = fs.readFileSync(files.get("/view.js"), "utf8");
   const client = fs.readFileSync(path.join(__dirname, "watch.js"), "utf8");
   const mime = { ".css": "text/css", ".js": "text/javascript", ".webp": "image/webp" };
-  const session = randomUUID();
+  let session = randomUUID();
+  let arrivals = owner.arrivals();
   let current,
     serial = 0;
   const waiting = new Set();
@@ -31,6 +32,17 @@ function broadcast(owner, voyage, onError) {
   const detach = owner.attach((snapshot) => {
     current = snapshot;
     serial++;
+    const active = owner.arrivals();
+    if (active.length !== arrivals.length) {
+      arrivals = active;
+      session = randomUUID();
+      for (const pending of waiting) {
+        pending.writeHead(409);
+        pending.end();
+      }
+      waiting.clear();
+      return;
+    }
     for (const pending of waiting) deliver(pending);
   }, onError);
   const server = http.createServer((req, res) => {
@@ -62,7 +74,14 @@ function broadcast(owner, voyage, onError) {
     if (url === "/view.js") {
       // Keep the owner binding and viewer in a single response. A failed load
       // must never fall through to the browser's independent save.
-      const initial = { initial: current, session, serial, names: owner.names };
+      const initial = {
+        initial: current,
+        session,
+        serial,
+        names: owner.names,
+        labels: owner.labels,
+        arrivals,
+      };
       return finish(
         200,
         "window.orchardStream=" + JSON.stringify(initial) + ";\n" + view + "\n" + client,

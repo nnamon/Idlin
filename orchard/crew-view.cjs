@@ -86,9 +86,10 @@ async function check() {
         .map((name, i) => ({ id: "private:" + i, name }));
       if (count === 1) citizens[0].name = "W".repeat(25);
       fs.writeFileSync(config, JSON.stringify({ citizens, streamer: citizens[0].id }));
-      const { names, binding } = readCrew(config);
+      const crew = readCrew(config);
+      const { names } = crew;
       const save = path.join(folder, count + ".json");
-      const owner = openClock(names, save, undefined, true, binding);
+      const owner = openClock(names, save, undefined, true, crew);
       let landing;
       let tick = 1;
       for (const target of [610, 2285]) {
@@ -160,6 +161,28 @@ async function check() {
           await panel.evaluate((p) => p.scrollWidth <= p.clientWidth),
           "Inventory overflow",
         );
+        if (count === 5 && target === 2285) {
+          const previous = await page.evaluate(() => stream.session);
+          assert.ok(owner.join("private:late", "Ada"));
+          while (!owner.arrivals().length && tick < 12000) {
+            owner.step();
+            tick++;
+          }
+          assert.deepEqual(owner.arrivals(), ["Ada"]);
+          await page.waitForFunction(
+            (session) => window.built && stream.session !== session && visible.length === 6,
+            previous,
+            { timeout: 20000 },
+          );
+          assert.equal(await page.evaluate(() => selected?.name), "Elspeth");
+          assert.ok(!(await page.evaluate(() => JSON.stringify(stream))).includes("private:"));
+          for (let i = 0; i < 5; i++) await page.keyboard.press("f");
+          await page.waitForFunction(() => selected?.name === "Ada");
+          for (let i = 0; i < 200; i++) owner.step();
+          await page.waitForFunction((t) => town.tick === t, tick + 200);
+          assert.equal(await page.locator("#name").textContent(), "Ada");
+          await page.screenshot({ path: "orchard/dist/arrival.jpg", quality: 95 });
+        }
         await page.close();
         display.close();
         display = null;
