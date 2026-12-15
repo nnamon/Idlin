@@ -341,6 +341,10 @@ and an archer already beyond reach. The other guards stay at their sites.
 The flying horde still attacks the shield alone. Full gear loss remains
 open. Death and stranding currently cost the carried load and worn jewel.
 
+The glasshouse flywheel uses tin, quartz and bog oak on repeat expeditions.
+Check the reserve at the first wave with flywheel.cjs. Both city orders
+default to keeping the materials. See the catalogue for charge timing.
+
 The court now spends flax and silver on personal orders. See
 [the catalogue](CATALOGUE.md) and sash-test.cjs. Other unused Basin
 goods still need recipes. Commissioned sashes persist through casualties

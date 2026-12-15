@@ -50,6 +50,24 @@ function validFieldRisk(member, tick) {
   );
 }
 
+const wheelCost = { Tin: 6, Quartz: 5, "Bog oak": 4 };
+function wheelAvailable(town) {
+  return (
+    !!town.expedition &&
+    town.expedition.tick < wardStart &&
+    !town.flywheel &&
+    Object.entries(wheelCost).every(
+      ([name, count]) => Number.isSafeInteger(town.stores?.[name]) && town.stores[name] >= count,
+    )
+  );
+}
+function orderWheel(town) {
+  if (!wheelAvailable(town)) return false;
+  const siege = town.expedition.siege;
+  siege.ordered = !siege.ordered;
+  return true;
+}
+
 function validateExpedition(town) {
   const field = town.expedition;
   return (
@@ -62,6 +80,14 @@ function validateExpedition(town) {
     [1, 2, 4].includes(field.zoom) &&
     field.focus?.length === 2 &&
     field.siege &&
+    (field.siege.ordered == null ||
+      field.siege.ordered === false ||
+      (field.siege.ordered === true && wheelAvailable(town))) &&
+    (town.flywheel
+      ? Number.isInteger(field.siege.reserve) &&
+        field.siege.reserve >= 0 &&
+        field.siege.reserve <= wheelSlots
+      : field.siege.reserve == null) &&
     field.mill &&
     field.sites.length === basinSites.length &&
     field.sites.every(
@@ -148,7 +174,19 @@ function stepVoyage(town) {
   if (town.expedition) {
     town.tick++;
     if (town.expedition.tick === basinDeadline) departBasin(town);
-    else stepBasin(town.expedition);
+    else {
+      const field = town.expedition;
+      if (field.tick === wardStart - 1 && field.siege.ordered) {
+        if (wheelAvailable(town)) {
+          for (const [name, count] of Object.entries(wheelCost)) town.stores[name] -= count;
+          town.flywheel = true;
+          field.siege.reserve = 0;
+          field.siege.fitted = field.tick + 1;
+        }
+        field.siege.ordered = false;
+      }
+      stepBasin(field);
+    }
     return;
   }
   const boarding = town.phase === "boarding";
@@ -188,6 +226,7 @@ function stepVoyage(town) {
     ),
   };
   resetBasin(field);
+  if (town.flywheel) field.siege.reserve = 0;
   for (const scout of field.crew) {
     const member = town.crew[scout.index];
     scout.style = member.basinStyle ?? "Sword";

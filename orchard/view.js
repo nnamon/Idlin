@@ -2291,6 +2291,8 @@ function inventoryGroups(member) {
   if (member.stash) stored.push(["River glass", member.stash]);
   if (member.fur) stored.push([pelt(member.fur), 1]);
   const basin = Object.entries(member.basinReceipt ?? {});
+  const stores = Object.entries(town.stores ?? {}).filter(([, count]) => count > 0);
+
   const receipt = member.partsReceipt;
   const delivered = member.action === "Unloading" && receipt && town.tick - receipt.at < 20;
   return [
@@ -2308,6 +2310,7 @@ function inventoryGroups(member) {
         ]
       : []),
     ...(basin.length ? [["Last Basin", basin]] : []),
+    ...(stores.length ? [["City stores", stores]] : []),
   ];
 }
 let inspecting = false;
@@ -2406,7 +2409,7 @@ function refreshOrders() {
       if (name === "Silver sash")
         entry.title = "Woven by " + selected.sash.maker + " · Stagger reduced by one tick on hunts";
       if (title === "Court") entry.append(itemStudy("Silver sash"));
-      else if (title === "Last Basin") {
+      else if (title === "Last Basin" || title === "City stores") {
         if (name === "Flour" || basinSites.some(([site]) => site === name)) {
           const study = document.createElement("canvas");
           study.width = study.height = 80;
@@ -2414,7 +2417,12 @@ function refreshOrders() {
           study.getContext("2d").drawImage(harvestLoad(name), 0, 0, 80, 80);
           entry.append(study);
         }
-        entry.title = "Delivered before city spending and spoilage";
+        if (title === "Last Basin") entry.title = "Delivered before city spending and spoilage";
+        else if (!town.flywheel && Object.hasOwn(wheelCost, name))
+          entry.title = "Flywheel · " + wheelCost[name] + " " + name.toLowerCase() + " needed";
+        else if (name === "Silver" || name === "Flax")
+          entry.title = "Court sash · 3 flax and 2 silver";
+        else entry.title = "In the city hold after spending and spoilage";
       } else if (name !== "—") entry.append(itemStudy(name));
       entry.append(name, count);
       list.append(entry);

@@ -864,6 +864,7 @@ function bindBasin(world, voyage = false) {
         }
       }
     }
+    if (voyage && key === "q") orderWheel(town);
     if (key === "b" && lensAvailable(world)) world.siege.lens = !world.siege.lens;
     if (voyage) checkpoint();
     draw();
@@ -1327,7 +1328,11 @@ function drawBasin(world, fraction, preparing = false) {
       : `DEPARTURE IN ${Math.ceil((basinDeadline - world.tick) / 10)} S`,
   );
   const { charge, spoiled, workers, capacity, lens, spent } = world.siege;
-  show("tank", `${wardStock(world)} banked`);
+  const wheel = world.siege.reserve;
+  show(
+    "tank",
+    wardStock(world) + " banked" + (wheel != null ? " · Reserve " + wheel + "/" + wheelSlots : ""),
+  );
   show(
     "cost",
     world.tick === basinDeadline
@@ -1346,9 +1351,13 @@ function drawBasin(world, fraction, preparing = false) {
             ? lens
               ? "B · Cancel shield upgrade"
               : "B · +4 shield capacity for 1 amber, 2 silver"
-            : playing
-              ? "Space · pause"
-              : "Space · play",
+            : voyageMode && wheelAvailable(town)
+              ? world.siege.ordered
+                ? "Q · Cancel flywheel"
+                : "Q · Flywheel · 6 tin, 5 quartz, 4 bog oak"
+              : playing
+                ? "Space · pause"
+                : "Space · play",
   );
   const clothHint = selected?.madderEarned
     ? selected.look.floweringHem

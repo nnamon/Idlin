@@ -12,7 +12,8 @@ node orchard/owner.cjs data/voyage.json --voyage --viewer
 Open http://127.0.0.1:4320/ on this computer. F follows the next citizen.
 I opens their inventory. Escape closes the panel or clears Following.
 After a Basin trip, Last Basin lists what that citizen delivered before
-the city's spending and spoilage. The browser cannot issue orders or pause
+the city's spending and spoilage. Scroll to City stores to see the remaining
+stock across all expeditions. The browser cannot issue orders or pause
 the city. The simulation keeps running while the terminal stays open,
 even if the browser closes.
 
@@ -27,6 +28,14 @@ After the first return from the Basin, send `!sash` to commission a
 silver sash for three flax and two silver. Repeat to cancel before a
 weaver takes the order. Inspect the citizen to check progress. Once
 finished, the same order stores or wears it.
+
+On a later Basin stop the fixture streamer can spend six tin, five
+quartz and four bog oak from previous trips on a permanent flywheel.
+Send the same order again to cancel before the last 72 seconds.
+
+```json
+{ "sender": "joshyboy88", "message": "!flywheel" }
+```
 
 During a Basin stop, try `!gather Pears` instead. The terminal trusts the
 supplied name. Never pipe public messages into it directly. The read-only

@@ -21,11 +21,12 @@ const {
   basinPace,
   bankJewel,
   lensAvailable,
+  orderWheel,
   packWorld,
   unpackWorld,
 } = Function(
   source +
-    ";return {fieldActivity,fieldDelivery,stepBasin,fieldCommand,valley,stepVoyage,basinOrder,basinDeadline,deckPace,basinPace,bankJewel,lensAvailable,packWorld,unpackWorld}",
+    ";return {fieldActivity,fieldDelivery,stepBasin,fieldCommand,valley,stepVoyage,basinOrder,basinDeadline,deckPace,basinPace,bankJewel,lensAvailable,orderWheel,packWorld,unpackWorld}",
 )();
 function embark() {
   const town = valley(names, true);
@@ -273,4 +274,45 @@ function contest(style, push, assistance = false, recallAt = 0) {
   assert.equal(town.expedition.tick, 0);
   assert.equal(packWorld(town), packWorld(copy));
   console.log("Boarding peak", peak, "next expedition", town.tick);
+}
+
+{
+  const town = embark();
+  assert.equal(orderWheel(town), false);
+  while (town.tick < 14404) stepVoyage(town);
+  const control = unpackWorld(packWorld(town), names);
+  assert.ok(orderWheel(town));
+  assert.ok(orderWheel(town));
+  assert.deepEqual(town.stores, control.stores);
+  assert.ok(orderWheel(town));
+  const ready = unpackWorld(packWorld(town), names);
+  while (ready.expedition.tick < 1929) stepVoyage(ready);
+  assert.deepEqual(ready.stores, control.stores);
+  stepVoyage(ready);
+  assert.equal(orderWheel(ready), false);
+  assert.equal(ready.expedition.siege.reserve, 0);
+  for (const [name, amount] of Object.entries({ Tin: 6, Quartz: 5, "Bog oak": 4 }))
+    assert.equal(ready.stores[name], control.stores[name] - amount);
+  while (ready.expedition.tick < 2023) stepVoyage(ready);
+  assert.equal(ready.expedition.siege.charge, 25);
+  assert.equal(ready.expedition.siege.reserve, 1);
+  const copy = unpackWorld(packWorld(ready), names);
+  const broken = unpackWorld(packWorld(ready), names);
+  broken.expedition.siege.reserve = 7;
+  assert.throws(() => unpackWorld(packWorld(broken), names), /Incompatible expedition/);
+  for (const run of [control, ready, copy]) while (run.expedition) stepVoyage(run);
+  assert.equal(packWorld(ready), packWorld(copy));
+  assert.equal(control.lastBasin.spoiled, 6);
+  assert.equal(ready.lastBasin.spoiled, 0);
+  const kept = unpackWorld(packWorld(ready), names);
+  while (!kept.expedition && kept.tick < 32000) stepVoyage(kept);
+  assert.equal(kept.expedition.siege.reserve, 0);
+  assert.equal(orderWheel(kept), false);
+  assert.deepEqual(kept.stores, ready.stores);
+  console.log(
+    "Flywheel persisted. Spoilage",
+    control.lastBasin.spoiled,
+    "to",
+    ready.lastBasin.spoiled,
+  );
 }

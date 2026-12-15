@@ -62,6 +62,8 @@ function unpackWorld(text, names) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  if (world.flywheel != null && typeof world.flywheel !== "boolean")
+    throw Error("Invalid flywheel");
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))
     throw Error("Incompatible expedition");
   for (const citizen of world.crew) {

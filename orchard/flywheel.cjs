@@ -1,0 +1,86 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("../tools/capture/node_modules/playwright");
+
+chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1920, height: 1080 },
+      reducedMotion: "reduce",
+    });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      return url.origin === "http://orchard.test"
+        ? route.fulfill({ path: path.join(__dirname, url.pathname) })
+        : route.abort();
+    });
+    await page.goto("http://orchard.test/index.html?voyage");
+    await page.waitForFunction(() => window.built);
+    const advance = (tick) =>
+      page.evaluate((t) => {
+        while (town.tick < t) stepVoyage(town);
+        draw();
+      }, tick);
+    await advance(4935);
+    await page.keyboard.press("f");
+    await page.keyboard.press("i");
+    const stores = page.locator("#orders dl").filter({ hasText: "City stores" });
+    const stock = await page.evaluate(() => Object.entries(town.stores).filter(([, n]) => n > 0));
+    assert.equal(await stores.locator("canvas").count(), stock.length);
+    for (const [name, count] of stock)
+      assert.ok((await stores.textContent()).includes(name + (count > 1 ? "×" + count : "")));
+    await stores.evaluate((list) => {
+      list.parentElement.scrollTop = list.offsetTop - list.parentElement.offsetTop;
+    });
+    await page.locator("#orders").screenshot({ path: "orchard/dist/stores.png" });
+    await page.keyboard.press("i");
+    await advance(14404);
+    assert.match(await page.locator("#subject").textContent(), /Flywheel/);
+    await page.keyboard.press("q");
+    assert.match(await page.locator("#subject").textContent(), /Cancel flywheel/);
+    await page.reload();
+    await page.waitForFunction(() => window.built);
+    assert.ok(await page.evaluate(() => town.expedition.siege.ordered));
+    await page.evaluate(() => {
+      town.expedition.focus = [646, 352];
+      town.expedition.zoom = 4;
+    });
+    const record = async (file, frames) => {
+      const film = await page.evaluate((count) => {
+        const strip = document.createElement("canvas");
+        strip.width = 320;
+        strip.height = 196 * count;
+        const r = canvas.width / 1920;
+        for (let i = 0; i < count; i++) {
+          if (i && i % 2 === 0) stepVoyage(town);
+          elapsed = (i % 2) * 50;
+          draw();
+          strip
+            .getContext("2d")
+            .drawImage(canvas, 800 * r, 442 * r, 320 * r, 196 * r, 0, i * 196, 320, 196);
+        }
+        return strip.toDataURL("image/webp", 0.98);
+      }, frames);
+      fs.writeFileSync("orchard/dist/" + file, Buffer.from(film.split(",")[1], "base64"));
+    };
+    await advance(14404 + 1929);
+    await record("flywheel.webp", 80);
+    assert.ok(await page.evaluate(() => town.flywheel && !town.expedition.siege.spent));
+    await advance(14404 + 2110);
+    assert.match(await page.locator("#tank").textContent(), /Reserve 6\/6/);
+    await page.screenshot({ path: "orchard/dist/flywheel.jpg", quality: 95 });
+    await advance(14404 + 2197);
+    await record("reserve.webp", 72);
+    assert.ok(
+      await page.evaluate(
+        () => town.expedition.siege.reserve === 0 && !town.expedition.siege.spoiled,
+      ),
+    );
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

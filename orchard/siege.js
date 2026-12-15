@@ -1,4 +1,5 @@
 const wardCapacity = 25;
+const wheelSlots = 6;
 const wardStart = 1930;
 const lensCost = { Amber: 1, Silver: 2 };
 function lensAvailable(world) {
@@ -119,10 +120,26 @@ function stepSiege(world) {
   for (const member of world.crew) {
     if (!tendingWard(member, tick)) continue;
     siege.workers++;
-    if (wardStroke(member, tick) === 12 && siege.charge < siege.capacity) siege.charge++;
+    if (wardStroke(member, tick) !== 12) continue;
+    if (siege.charge < siege.capacity) siege.charge++;
+    else if (siege.reserve != null && siege.reserve < wheelSlots) siege.reserve++;
+  }
+  if (siege.reserve != null) {
+    // Milliturns keep rotation continuous as hands arrive or leave.
+    const speed = Math.min(28, siege.workers * 2);
+    const prior = siege.speed ?? 0;
+    siege.speed = prior + Math.sign(speed - prior);
+    siege.angle = ((siege.angle ?? 0) + siege.speed) % 1000;
   }
   for (const moth of siege.flight) {
     if (moth.contact !== tick) continue;
+    // The clutch only releases enough stored energy to stop this impact.
+    if (siege.reserve && siege.charge < moth.size && siege.reserve + siege.charge >= moth.size) {
+      const draw = Math.min(siege.reserve, moth.size - siege.charge);
+      siege.reserve -= draw;
+      siege.charge += draw;
+      siege.released = tick;
+    }
     moth.turned = siege.charge >= moth.size;
     siege.charge = Math.max(0, siege.charge - moth.size);
     if (moth.turned) siege.turned++;

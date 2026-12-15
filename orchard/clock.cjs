@@ -14,9 +14,10 @@ const {
   stepVoyage,
   fieldCommand,
   lensAvailable,
+  orderWheel,
 } = Function(
   source +
-    ";return {valley,stepTown,issueOrder,packWorld,unpackWorld,stepVoyage,fieldCommand,lensAvailable}",
+    ";return {valley,stepTown,issueOrder,packWorld,unpackWorld,stepVoyage,fieldCommand,lensAvailable,orderWheel}",
 )();
 
 function localClock(names, saved, persist, onError = console.error, voyage = false) {
@@ -96,6 +97,12 @@ function localClock(names, saved, persist, onError = console.error, voyage = fal
       listener = publish;
       publish();
       return detach;
+    },
+    flywheel() {
+      writable();
+      if (!orderWheel(town)) return false;
+      save();
+      return true;
     },
     lens() {
       writable();

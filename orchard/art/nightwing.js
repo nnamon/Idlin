@@ -300,7 +300,96 @@ function amberLens(siege, clock) {
   pen.restore();
 }
 
+function quartzWheel(siege, clock, fraction) {
+  const { rod, path, disc, wash } = ironwork(pen);
+  const lift = siege.fitted == null ? 1 : smoothUnit((clock - siege.fitted) / 19);
+  const flash = 1 - smoothUnit((clock - (siege.released ?? -100)) / 6);
+  const shade = "#191e25";
+  pen.save();
+  pen.translate(623, 410);
+  pen.scale(0.78, 0.78);
+  path("M-29 1L7 32H22L52 1Z", shade, 3.7);
+  path("M-25 2L8 30H21L35 3M-8 2L13 29L19 2M-15 12H26", "#876047", 2);
+  path("M-21 4L5 26M-11 11L21 11M19 4L14 27", "#c19560", 0.8);
+  rod(8, 5, 54, 1, 5, shade);
+  rod(8, 4, 54, 0, 2, "#a98153");
+  disc(8, 5, 6, 6, shade);
+  disc(8, 5, 4, 4, "#886039");
+  disc(7, 4, 1.8, 1.8, "#dbb579");
+  const oak = wash(-21, -20, 19, 4, "#281f23", "#986548", "#604033", "#321f21");
+  path("M-31 1L-24 -7H19L28 -2L28 3H-31Z", shade);
+  path("M-28 0L-22 -6H20L26 -2Z", oak);
+  rod(-24, -5, 20, -5, 1, "#be9265");
+  pen.beginPath();
+  pen.rect(-40, -82, 80, 79);
+  pen.clip();
+  pen.translate(0, 28 - 65 * lift);
+  const tin = wash(-18, -24, 14, 21, "#ddd8b4", "#6b8580", "#27383f", "#907c61", "#392f2a");
+  for (const side of [-1, 1]) {
+    rod(0, 0, side * 20, 38, 8, shade);
+    rod(0, 0, side * 20, 38, 5, oak);
+    rod(-2, 0, side * 20 - 2, 38, 0.9, "#bb8858");
+  }
+  const rim = "M-23 0A23 23 0 1 0 23 0A23 23 0 1 0 -23 0";
+  pen.save();
+  pen.translate(3, 1);
+  path(rim, shade, 7);
+  path(rim, "#71503a", 3);
+  pen.restore();
+  path(rim, shade, 6);
+  path(rim, tin, 3.6);
+  path("M-21 4Q-23 -11 -9 -18M17 12Q11 21 2 21", "#ba9765", 0.8);
+  pen.save();
+  pen.rotate((((siege.angle ?? 0) + (siege.speed ?? 0) * fraction) * Math.PI) / 500);
+  for (let i = 0; i < 6; i++) {
+    path("M-2 -4Q1 -12 -3 -20M-1 -13L6 -20", shade, 4.5);
+    path("M-2 -4Q1 -12 -3 -20M-1 -13L6 -20", i === 3 ? "#866853" : "#946039", 2.4);
+    path("M-3 -5Q0 -12 -4 -20M-2 -14L4 -20", "#d6ae74", 0.76);
+    rod(5, -23, 6, -21, 1, shade);
+    rod(-8, -22, -5, -23, 0.8, "#af9066");
+    disc(0, -23, 1.2, 1.2, "#261e1d");
+    disc(-0.3, -23.5, 0.65, 0.65, "#c6ae86");
+    pen.rotate(Math.PI / 3);
+  }
+  pen.restore();
+  disc(0, 0, 8, 8, shade);
+  disc(0, 0, 6.5, 6.5, tin);
+  disc(0, 0, 4.4, 4.4, "#44332b");
+  disc(-1, -1, 2.5, 2.5, flash ? "#fff6ce" : "#b7884d");
+  path("M-27 -6Q-21 -35 3 -29Q21 -26 26 -9", shade, 7);
+  path("M-27 -7Q-21 -36 3 -30Q21 -27 26 -10", tin, 4);
+  for (let i = 0; i < wheelSlots; i++) {
+    const angle = (i - 2.5) * 0.423;
+    pen.save();
+    pen.rotate(angle);
+    path("M-4 -30L0 -35L4 -30L2 -26H-2Z", shade);
+    path("M-3 -30L0 -34L3 -30L1 -27H-2Z", i < siege.reserve ? "#8cd7ce" : "#45605f");
+    path("M-3 -30L0 -34L-1 -29Z", i < siege.reserve ? "#fffbdb" : "#829990");
+    pen.restore();
+  }
+  const crank = (((siege.angle ?? 0) + (siege.speed ?? 0) * fraction) * Math.PI) / 500;
+  const pinX = 6 * Math.cos(crank),
+    pinY = 6 * Math.sin(crank);
+  const slider = pinY + Math.sqrt(27 ** 2 - (8 - pinX) ** 2);
+  rod(8, slider, 8, 42, 4.5, shade);
+  rod(7, slider, 7, 42, 1.5, "#ab9778");
+  rod(pinX, pinY, 8, slider, 4, shade);
+  rod(pinX - 0.6, pinY, 7, slider, 1.8, "#ac8054");
+  disc(8, slider, 2.6, 2.6, shade);
+  disc(7.3, slider - 0.6, 1.4, 1.4, "#c49b6c");
+  disc(pinX, pinY, 2.2, 2.2, "#372929");
+  disc(pinX - 0.4, pinY - 0.5, 1.2, 1.2, "#e3c78b");
+  if (flash) {
+    pen.globalAlpha *= flash;
+    const glow = pen.createRadialGradient(0, 0, 1, 0, 0, 25);
+    glow.addColorStop(0, "#ffefc9ce");
+    glow.addColorStop(1, "#7cf4d900");
+    disc(0, 0, 25, 25, glow);
+  }
+  pen.restore();
+}
 function wardMachinery(world, fraction) {
+  if (world.siege.reserve != null) quartzWheel(world.siege, world.tick + fraction, fraction);
   amberLens(world.siege, world.tick + fraction);
   const { path, rod, disc, wash } = ironwork(pen);
   for (const group of [[0, 5, 1, 6], [2, 7, 3], [4], [10, 11, 12, 13, 14], [8, 9]]) {

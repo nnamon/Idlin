@@ -138,6 +138,13 @@ still out at departure is lost.
 Once the crew has delivered one amber and two silver, press B to order a
 shield lens. Press B again to cancel. With 72 seconds left the order locks,
 the town spends the materials and the lens rises above the glasshouse.
+
+On a later expedition press Q to order the glasshouse flywheel. It costs
+six tin, five quartz and four bog oak from previous trips. Press Q again
+to cancel before the last 72 seconds. By default the city keeps the goods.
+Once fitted, the wheel saves up to six surplus winch strokes per fill.
+Its quartz lights go dark as the shield calls on the reserve. The wheel
+stays aboard between expeditions and starts each stop empty.
 The winches can now store 29 charges instead of 25.
 
 Watch the river when the countdown reaches one minute. Flights of nightwings
@@ -313,7 +320,7 @@ later or at departure if sooner.
 
 During an expedition, try `!gather Bog oak`, `!recall`, `!mill`, `!madder`
 or a style such as `!bow`. Only the fixture streamer can toggle the lens
-with `!lens` while the materials are available. The caller supplies the
+with `!lens` or the flywheel with `!flywheel` while the materials are available. The caller supplies the
 sender separately from the command. Use trusted local input only. This
 adapter cannot authenticate a real chatter.
 

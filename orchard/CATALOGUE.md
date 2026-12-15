@@ -538,6 +538,21 @@ charged lens just before the first impact.
 `siege.cjs` checks every approach against the canopy and runs the same crew
 four ways. Without orders, five moths get through and spoil 6 of 279 goods.
 Recalling the pear picker at 1990 leaves three breaches and 272 of 276 goods.
+The flywheel order in `voyage.js` draws on prior stores at field tick
+1930. This happens before the first shield stroke. It leaves the current
+haul and the lens budget alone. A full shield diverts each working stroke
+to the reserve until all six sockets are lit. At contact the clutch pays
+only the shortfall needed to turn a moth. A weak reserve is retained
+if the combined charge cannot stop it. Installation persists on the town.
+Speed, angle and stored strokes belong to the expedition. The painted
+crank pin follows the shaft and the sliding end keeps the rod 27 units long.
+
+Run `flywheel.cjs` for deployment and discharge on the second stop.
+Compare `flywheel.jpg` with `reserve.webp` at frames 0, 12 and 50.
+In `crossing.cjs` the second stop loses six goods without the wheel
+and zero with it. Both runs leave the lens off. The test also follows
+the wheel to the third stop. Run `owner-test.cjs` for sender permissions.
+
 The lens alone leaves two breaches and 273 goods after spending three
 and losing three. Combining the orders turns all 180 moths and leaves 273.
 The stair test reverses an assignment on the steps and checks the worker
@@ -1015,13 +1030,13 @@ late flax run and the next detour at tick 14404.
    drake is a small regional dragon; there is no airborne boss encounter.
    The widow is confined to the Mere. The nightwing siege runs in the Basin
    only. The saved circuit still ends landings with a flood. The lens lasts
-   one expedition. Check ordinary city stair traffic separately.
+   one expedition. Check lower deck approaches during the busiest boardings.
 3. Skill selection, an affix inventory and a
    full character editor are outside this sample.
 4. Measure frame pacing on the expanded circuit on the target broadcast host.
    The original two-stop performance sample cannot establish that result.
-5. The Basin's 22 field loads and flour sack cover carrying only. Ground drops and
-   storage icons for these materials still need separate artwork.
+5. The Basin's 22 field loads and flour sack also appear in Last Basin and
+   City stores. Loose ground drops still need separate artwork.
 
 ### Voyage playback
 

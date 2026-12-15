@@ -78,7 +78,11 @@ function run(args) {
     try {
       const { sender, message } = event ?? {};
       const accepted =
-        message === "!lens" ? sender === streamer && owner.lens() : owner.chat(sender, message);
+        message === "!flywheel"
+          ? sender === streamer && owner.flywheel()
+          : message === "!lens"
+            ? sender === streamer && owner.lens()
+            : owner.chat(sender, message);
       console.error(accepted ? "accepted" : "rejected");
     } catch (error) {
       fail(error);

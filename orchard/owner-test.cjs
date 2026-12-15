@@ -56,6 +56,14 @@ try {
     "accepted",
   ]);
   assert.ok(unpack(openVoyage(names, file).snapshot(), names).expedition.siege.lens);
+  const later = openVoyage(names, file);
+  for (let i = JSON.parse(later.snapshot())[0].tick; i < 14500; i++) later.step();
+  later.stop();
+  assert.deepEqual(send(event("LuckyLuka_", "!flywheel"), event("joshyboy88", "!flywheel")), [
+    "rejected",
+    "accepted",
+  ]);
+  assert.equal(unpack(openVoyage(names, file).snapshot(), names).expedition.siege.ordered, true);
   console.log("Owner input, restart, site orders and streamer lens passed");
 } finally {
   fs.rmSync(folder, { recursive: true, force: true });
