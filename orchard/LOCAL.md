@@ -309,6 +309,27 @@ banked, the streamer can toggle the shield lens with `!lens` before the last
 messages into it directly. The read-only feed exposes the full game state to
 local processes on the same computer.
 
+### Retreat rules
+
+During a Basin stop, send `!retreat hp <= 3` to head home after the
+second wound. The scout checks the condition when the stagger ends,
+even if a companion defeated the guard during that time.
+A false condition lets the scout resume. A calculation fault sends
+the scout home. A recall, change of destination or retreat already
+underway takes priority.
+
+Use up to 39 characters after `!retreat `. Health (`hp`) starts at five.
+`friends_near(1)` counts other fighters at the same site, including those
+still staggered. Scouts already heading home do not count.
+`lift_eta` counts ticks to departure, ten per second.
+For example, `!retreat hp <= 3 and friends_near(1)==0` leaves earlier
+when fighting alone.
+
+The rule lasts for this expedition. Send `!retreat default` to clear it.
+Invalid input keeps the current rule. The usual four-wound retreat still
+applies unless you send `!push`. Even then, a true condition brings you
+home. A pursuing drake can still catch you on the way back.
+
 Use Ctrl+C to save and stop. Run the same command to resume. Keep the
 data folder when replacing the game files. The owner saves every ten
 seconds and on accepted orders. It does not advance while stopped.

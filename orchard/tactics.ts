@@ -10,14 +10,16 @@ const targets = {
   nearest: { x: 3, y: 0 },
 };
 
-export function compileHunt(source: string, side: "citizen" | "pack"): Program {
+export function compileHunt(source: string, side: "citizen" | "pack" | "scout"): Program {
   const result = compileTactics(source, targets);
   if (!result.ok) throw Error(result.errors[0]?.message);
   const program = result.program;
   const allowed =
-    side === "citizen"
-      ? ["lift_eta", "friends_near", "attack", "flee"]
-      : ["hp", "threat_friends", "attack"];
+    side === "scout"
+      ? ["hp", "friends_near", "lift_eta", "attack", "flee"]
+      : side === "citizen"
+        ? ["lift_eta", "friends_near", "attack", "flee"]
+        : ["hp", "threat_friends", "attack"];
   for (let pc = 0; pc < program.code.length; ) {
     const op = program.code[pc++] as number;
     if (op === OP.ACT || op === OP.SENSE) {
@@ -55,25 +57,28 @@ const packs = {
 // Compile a single predicate. Never splice chat text into JavaScript or
 // allow a second rule, a comment, an action or a declaration in the input.
 const predicates = new Map<string, Program>();
-function predicate(source: unknown) {
+function predicate(source: unknown, retreat = false) {
   if (
     typeof source !== "string" ||
-    source.length > 42 ||
+    source.length > (retreat ? 39 : 42) ||
     !source.trim() ||
     /[^a-z0-9_ ()+*/%<>=!,-]/.test(source) ||
     source.includes("->")
   )
     return;
-  const cached = predicates.get(source);
+  const key = (retreat ? "retreat " : "stay ") + source;
+  const cached = predicates.get(key);
   if (cached) return cached;
   try {
     const program = compileHunt(
-      "when (" + source + ") -> attack(quarry)\notherwise -> flee(quarry)",
-      "citizen",
+      retreat
+        ? "when (" + source + ") -> flee(quarry)\notherwise -> attack(quarry)"
+        : "when (" + source + ") -> attack(quarry)\notherwise -> flee(quarry)",
+      retreat ? "scout" : "citizen",
     );
     if (program.rules.length !== 2 || program.params.length) return;
     if (predicates.size >= 32) predicates.clear();
-    predicates.set(source, program);
+    predicates.set(key, program);
     return program;
   } catch {
     return;
@@ -172,4 +177,76 @@ export function target<T extends { load: number }>(
     if (nearest && reach(a) !== reach(b)) return reach(a) < reach(b) ? a : b;
     return a.load > b.load ? a : b;
   });
+}
+
+type Scout = {
+  retreatRule?: string;
+  lastRecovery?: { tick: number; hp: number; allies: number; action: string; reason: string };
+  wounds: number;
+  push: boolean;
+  returnLength: number | null;
+  recall: boolean;
+  nextSite: unknown;
+};
+
+export function configureRetreat(member: Scout, source: string) {
+  if (source === "default") delete member.retreatRule;
+  else if (predicate(source, true)) member.retreatRule = source;
+  else return false;
+  delete member.lastRecovery;
+  return true;
+}
+
+export function validRetreat(member: Scout, tick: number, crewSize: number) {
+  const last = member.lastRecovery;
+  if (member.retreatRule === undefined) return last === undefined;
+  if (!predicate(member.retreatRule, true)) return false;
+  return (
+    last === undefined ||
+    (!!last &&
+      Number.isInteger(last.tick) &&
+      last.tick > 0 &&
+      last.tick <= tick &&
+      Number.isInteger(last.hp) &&
+      last.hp >= 1 &&
+      last.hp <= 4 &&
+      Number.isInteger(last.allies) &&
+      last.allies >= 0 &&
+      last.allies < crewSize &&
+      (last.action === "return"
+        ? ["ordered", "wounded", "rule", "fault"].includes(last.reason)
+        : last.action === "resume" && last.reason === "continue"))
+  );
+}
+
+// Resolve once at stagger recovery. Chat can shorten a fight, but only
+// the explicit push order can extend it past the normal wound limit.
+export function retreat(member: Scout, tick: number, remaining: number, allies: number) {
+  const hp = 5 - member.wounds;
+  const ordered = member.returnLength != null || member.recall || !!member.nextSite;
+  const wounded = hp <= 1 && !member.push;
+  if (member.retreatRule === undefined) return ordered || wounded;
+  let reason = ordered ? "ordered" : wounded ? "wounded" : "continue";
+  if (reason === "continue") {
+    const program = predicate(member.retreatRule, true);
+    const decision =
+      program &&
+      runDecision(program, Array(MEMORY_SLOTS).fill(0), (id, args) => {
+        switch (syscall(id)?.name) {
+          case "hp":
+            return hp;
+          case "lift_eta":
+            return remaining;
+          case "friends_near":
+            return (args[0] ?? 0) >= 1 ? allies : 0;
+          default:
+            return 0;
+        }
+      });
+    if (!decision?.action) reason = "fault";
+    else if (syscall(decision.action.id)?.name === "flee") reason = "rule";
+  }
+  const leave = reason !== "continue";
+  member.lastRecovery = { tick, hp, allies, action: leave ? "return" : "resume", reason };
+  return leave;
 }

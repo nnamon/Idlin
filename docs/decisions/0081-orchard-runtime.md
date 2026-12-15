@@ -61,8 +61,11 @@ Following controls. It must never run a second copy of an owner’s world.
 4. **Programs.** [Hunt programs](../../orchard/tactics.ts) use the shared
    compiler and VM for pack targeting and the choice to stay after a kill.
    The renderer reads the resolved target and action. Custom chat rules
-   supply one predicate. Movement, other occupations and Basin combat
-   still use their own decision logic. Each needs an explicit sensor
+   supply one predicate. In the Basin, a scout can set a retreat condition for stagger
+   recovery. It reads remaining health, others in the same fight and ticks
+   to departure. The field record keeps the condition and latest decision
+   until reset or departure. Movement, other occupations and monster
+   targeting in the Basin still use their own decision logic. Each needs an explicit sensor
    and action mapping before it can accept a program.
 5. **Loot and skills.** [Progression](../../orchard/progression.ts) imports
    the level curve and XP ceiling from `packages/sim/src/skills.ts`.

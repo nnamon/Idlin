@@ -328,6 +328,8 @@ function resetBasin(world) {
     member.push = false;
     member.casualties = member.earnedSkill = 0;
     member.fell = member.lostJewel = null;
+    delete member.retreatRule;
+    delete member.lastRecovery;
     delete member.lostKit;
     member.millOrder = false;
     member.milled = false;
@@ -502,6 +504,16 @@ function stepBasin(world) {
       target.beat = 0;
     }
   }
+  // Count before any scout recovers so simultaneous decisions see the same party.
+  const party = world.crew.some((m) => m.retreatRule && m.state === "hurt")
+    ? world.crew.filter(
+        (m) =>
+          (m.state === "fight" || m.state === "hurt") &&
+          m.returnLength == null &&
+          !m.recall &&
+          !m.nextSite,
+      )
+    : null;
   for (const member of world.crew) {
     const site = member.site;
     member.priorRun = member.run;
@@ -575,7 +587,8 @@ function stepBasin(world) {
         member.beat = 0;
       }
     } else if (member.state === "hurt" && member.beat >= fieldStagger(member)) {
-      const retreat = member.returnLength != null || (member.wounds >= 4 && !member.push);
+      const allies = party?.filter((other) => other !== member && other.site === site).length ?? 0;
+      const retreat = tactics.retreat(member, world.tick, basinDeadline - world.tick, allies);
       if (retreat && !member.nextSite) member.recall = true;
       member.state = retreat
         ? "back"

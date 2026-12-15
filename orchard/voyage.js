@@ -1,6 +1,7 @@
 function fieldCommand(field, sender, order) {
   const member = field.crew.find((m) => m.name === sender);
   if (!member || field.tick >= basinDeadline || member.state === "fallen") return false;
+  if (order.startsWith("retreat ")) return tactics.configureRetreat(member, order.slice(8));
   if (order === "push" || order === "withdraw") {
     if (!canPush(member)) return false;
     member.push = order === "push";
@@ -206,6 +207,7 @@ function validateExpedition(town) {
       (member, i) =>
         member.index === i &&
         validFieldRisk(member, field.tick) &&
+        tactics.validRetreat(member, field.tick, field.crew.length) &&
         fieldKitMatches(member, town.crew[i]) &&
         member.name === town.crew[i].name &&
         Object.hasOwn(basinStyles, member.style) &&
