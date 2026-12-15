@@ -6,6 +6,52 @@ const { once } = require("node:events");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 const { portable } = require("./portable.cjs");
 
+function lineup() {
+  const panel = document.createElement("canvas");
+  panel.width = 5 * 296;
+  panel.height = 3 * 232;
+  const brush = panel.getContext("2d");
+  brush.fillStyle = "#243537";
+  brush.fillRect(0, 0, panel.width, panel.height);
+  const film = document.createElement("canvas");
+  film.width = 720;
+  film.height = 24 * 222;
+  const ink = film.getContext("2d");
+  ink.fillStyle = "#586967";
+  ink.fillRect(0, 0, film.width, film.height);
+  const prior = selected;
+  for (const member of town.crew) {
+    selected = member;
+    const left = (member.index % 5) * 296,
+      top = Math.floor(member.index / 5) * 232;
+    showLikeness(member);
+    brush.drawImage(get("likeness"), left + 8, top + 12);
+    brush.fillStyle = "#e9dfc6";
+    brush.font = "18px Georgia";
+    brush.fillText(member.name, left + 10, top + 209);
+    for (const direction of [1, 0, -1]) {
+      const cycle = atlas.frames[member.look.face][atlas.modes * (direction + 1)];
+      const column = ["Elspeth", "Fern", "Hazel"].indexOf(member.name);
+      for (const [i, pose] of cycle.entries()) {
+        if (column < 0 && i !== 6) continue;
+        dressedPose(member, pose, 0, cycle);
+        const { layer } = outfits.get(member);
+        if (i === 6 && direction === 1) brush.drawImage(layer, left + 94, top + 12, 256, 205);
+        if (column !== -1 && direction === 1 - column) {
+          ink.save();
+          ink.beginPath();
+          ink.rect(column * 240, i * 222, 240, 222);
+          ink.clip();
+          ink.drawImage(layer, column * 240 - 40, i * 222 - 4);
+          ink.restore();
+        }
+      }
+    }
+  }
+  selected = prior;
+  return [panel.toDataURL("image/jpeg", 0.97), film.toDataURL("image/webp", 0.98)];
+}
+
 async function check() {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "crew-view-"));
   let browser, display;
@@ -43,6 +89,7 @@ async function check() {
       const { names, binding } = readCrew(config);
       const save = path.join(folder, count + ".json");
       const owner = openClock(names, save, undefined, true, binding);
+      let landing;
       let tick = 1;
       for (const target of [610, 2285]) {
         while (tick < target) {
@@ -72,6 +119,26 @@ async function check() {
           names.slice().sort(),
         );
         assert.ok(!(await page.evaluate(() => JSON.stringify(stream))).includes("private:"));
+        const faces = await page.evaluate(() =>
+          (town.expedition ?? town).crew.map((m) => [
+            m.name,
+            m.look.face,
+            m.look.hair,
+            m.look.garment,
+            m.look.dye,
+          ]),
+        );
+        assert.equal(new Set(faces.map((row) => row[1])).size, count);
+        if (!landing) landing = faces;
+        else assert.deepEqual(faces, landing);
+        if (count === 15 && target === 610) {
+          const studies = await page.evaluate(lineup);
+          for (const [i, file] of ["crew-faces.jpg", "crew-stride.webp"].entries())
+            fs.writeFileSync(
+              "orchard/dist/" + file,
+              Buffer.from(studies[i].split(",")[1], "base64"),
+            );
+        }
         await page.keyboard.press("f");
         owner.step();
         tick++;

@@ -1206,7 +1206,13 @@ and follow the patches of pigment between the folds.
 ## Character variation
 
 `startingLook` maps founding names to their original likenesses regardless of
-roster order. Other names use the existing name hash. It can collide. A save
+roster order. Other names start with a face from the name hash.
+When a new crew forms, assignLikenesses reserves the founders present
+and one first choice for each other face. Sorted names break ties. Citizens
+who share a face take unused slots in that same order. If two citizens
+start with matching hair, cut and dye, the later one takes the next unused
+dye for that combination, when available. Later player choices are free.
+A different starting roster can change the result. A save
 stores `look.face`, `look.hair`, `look.garment` and `look.dye`. Null selects
 the founder's original drawing for that part. `unpackWorld` fills in missing appearances
 on older saves. Changing the saved roster is still rejected.
@@ -1215,7 +1221,11 @@ For a custom broadcast, crew.cjs binds the streamer and sorted ID/name
 pairs to the save. crew-test.cjs resumes all fifteen crew sizes in the
 Basin. crew-view.cjs opens a portable copy with 1, 5, 8 and 15 citizens.
 It checks visible names and inventory width at the Lock and in the Basin.
-See dist/crew.jpg for the five-person landing at tick 611.
+See dist/crew.jpg for the five-person landing at tick 611. The same test
+renders the fifteen portraits beside their figures in dist/crew-faces.jpg.
+The three people in dist/crew-stride.webp originally shared one face.
+The strip shows a full walk cycle in three bearings, 24 frames of 720 × 222.
+These frames use the live character renderer on a flat ground for comparison.
 
 `miniature` paints the body, hair and base outfit into one transparent frame.
 A selects braid, knot, crop or flowers. W selects apron, gown, short coat or

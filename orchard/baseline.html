@@ -66,6 +66,7 @@
   <button type="button" data-frame="foundry" aria-pressed="false">Lead works · 4×</button>
   <button type="button" data-frame="siege-approach" aria-pressed="false">Incoming flights</button>
   <button type="button" data-frame="siege-shield" aria-pressed="false">Shield · 4×</button>
+  <button type="button" data-frame="crew-faces" aria-pressed="false">Crew · likenesses</button>
   <button type="button" data-frame="crew" aria-pressed="false">Broadcast · five citizens</button>
   <button type="button" data-frame="broadcast" aria-pressed="false">Broadcast · local owner</button>
   <button type="button" data-frame="broadcast-siege" aria-pressed="false">Broadcast · siege</button>
@@ -171,6 +172,7 @@
   };
   const clips = document.querySelector('.clips');
   for (const [file, label, frames, rate] of [
+    ['crew-stride', 'Crew · three walking directions', 24, 24],
     ['court-work', 'Orchard Lock · packing the courier kit', 50, 20],
     ['court-flight', 'Orchard Lock · practice flight', 90, 20],
     ['basin-fight', 'Alder Basin · copper mine', 60, 20],

@@ -50,6 +50,25 @@ assert.deepEqual(
 const shortened = valley(names.slice(1), true);
 for (const member of shortened.crew)
   assert.deepEqual(member.look, control.crew.find((other) => other.name === member.name).look);
+{
+  // Aa and BB have identical name hashes. Include founders after them in sort order.
+  const mixed = ["Aa", "BB", "Elspeth", "Fern", "Hazel", ...names.slice(5)];
+  const fresh = valley(mixed, true);
+  const looks = (world) => world.crew.map((member) => member.look);
+  assert.equal(new Set(looks(fresh).map((look) => look.face)).size, mixed.length);
+  assert.deepEqual(looks(valley([...mixed].reverse(), true)), looks(fresh));
+  for (const member of fresh.crew) {
+    const original = valley([member.name], true).crew[0].look;
+    if (names.includes(member.name)) assert.equal(member.look.face, original.face);
+    assert.equal(member.look.hair, original.hair);
+    assert.equal(member.look.garment, original.garment);
+  }
+  assert.notEqual(fresh.crew[0].look.dye, fresh.crew[1].look.dye);
+  stepTown(fresh);
+  assert.deepEqual(looks(unpackWorld(packWorld(fresh), mixed)), looks(fresh));
+  fresh.crew[1].look.face = fresh.crew[0].look.face;
+  assert.deepEqual(looks(unpackWorld(packWorld(fresh), mixed)), looks(fresh));
+}
 const old = valley(names, true);
 stepTown(old);
 for (const member of old.crew) delete member.look;

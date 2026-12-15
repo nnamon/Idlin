@@ -456,6 +456,36 @@ function startingLook(name, identity) {
     garment: Object.keys(garments)[Math.floor(identity / 251) % 4],
   };
 }
+// Founders keep their own designs. The remaining citizens choose in sorted
+// name order, with all first choices reserved before filling vacancies.
+function assignLikenesses(crew) {
+  const taken = new Set(crew.filter((m) => foundingCast.includes(m.name)).map((m) => m.look.face));
+  const waiting = [];
+  const outfits = new Set();
+  const dyes = Object.keys(clothDyes);
+  for (const member of crew) {
+    if (foundingCast.includes(member.name)) continue;
+    const look = member.look;
+    if (taken.has(look.face)) waiting.push(member);
+    else taken.add(look.face);
+    const first = dyes.indexOf(look.dye);
+    for (let i = 0; i < dyes.length; i++) {
+      const dye = dyes[(first + i) % dyes.length];
+      const key = look.garment + ":" + look.hair + ":" + dye;
+      if (outfits.has(key)) continue;
+      outfits.add(key);
+      look.dye = dye;
+      break;
+    }
+  }
+  const spare = foundingCast.map((_, slot) => slot).filter((slot) => !taken.has(slot));
+  for (const member of waiting) {
+    if (!spare.length) break;
+    const index = Math.floor(member.identity / foundingCast.length) % spare.length;
+    member.look.face = spare.splice(index, 1)[0];
+  }
+}
+
 function valley(names, standing = false, lockCircuit = false) {
   const town = {
     lockCircuit,
@@ -511,6 +541,7 @@ function valley(names, standing = false, lockCircuit = false) {
       recall: false,
     });
   }
+  assignLikenesses(town.crew);
   town.standing = standing;
   assignments(town);
   if (names.length && names.length < 6) {

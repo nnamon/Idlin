@@ -263,7 +263,9 @@ related systems with different assumptions. Float paths, shared object
 references and browser saves are prototype choices. Do not pass them off as
 the deterministic server contract. The 15 founding likenesses have fixed
 bindings and `member.look` travels with each save. A fresh non-founder gets
-a repeatable face, hairstyle, garment and dye from the name hash. See
+a hairstyle and garment from the name hash. Fresh crews resolve matching
+faces and outfit colours in sorted name order. Existing saves keep their
+choices, including duplicates. See
 `CATALOGUE.md` under Character variation for pose and cache rules. Custom crews bind IDs and names for the life of the save.
 The simulation still keys items by name. Joins and renames need a migration.
 
