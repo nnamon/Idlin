@@ -5,6 +5,8 @@ const { chromium } = require("../tools/capture/node_modules/playwright");
 
 const custom = process.argv.includes("--custom");
 const crowded = custom || process.argv.includes("--twenty");
+const boarding = process.argv.includes("--boarding");
+if (boarding && !crowded) throw Error("Use --boarding with --twenty or --custom");
 const streaming = crowded || process.argv.includes("--founders");
 chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
   try {
@@ -62,6 +64,29 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         };
       }
     });
+    if (boarding) {
+      await page.evaluate(() => {
+        // Wrap only disjoint operations. All counters belong to this diagnostic page.
+        function time(target, key, label) {
+          const run = target[key];
+          target[key] = function (...args) {
+            if (!window.trace?.current) return run.apply(this, args);
+            const start = performance.now();
+            const result = run.apply(this, args);
+            trace.current[label] += performance.now() - start;
+            return result;
+          };
+        }
+        time(window, "stepVoyage", "step");
+        time(window, "packWorld", "pack");
+        time(stream, "receive", "receive");
+        time(window, "dressedPose", "pose");
+        time(window, "receivePose", "pose");
+        time(window, "showLikeness", "portrait");
+        time(window, "roadView", "terrain");
+        time(Element.prototype, "getBoundingClientRect", "bounds");
+      });
+    }
     const measurements = [];
     for (const [start, end] of crowded
       ? [
@@ -77,7 +102,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           [5290, 5430],
         ]) {
       const record = await page.evaluate(
-        ([start, end]) => {
+        ([start, end, diagnostic]) => {
+          if (diagnostic) window.trace = { current: null, slowest: null };
           // Simulate the local producer and include the snapshot round trip.
           const producer = stream ? unpackWorld(packWorld(town), stream.names, []) : town;
           while (producer.tick < start) stepVoyage(producer);
@@ -96,6 +122,18 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             const timer = setTimeout(() => reject(Error("Stalled at " + town.tick)), 35000);
             let sent;
             window.frame = (now) => {
+              if (diagnostic) {
+                trace.steps = 0;
+                trace.current = {
+                  step: 0,
+                  pack: 0,
+                  receive: 0,
+                  pose: 0,
+                  portrait: 0,
+                  terrain: 0,
+                  bounds: 0,
+                };
+              }
               const before = performance.now();
               if (stream) {
                 sent ??= now;
@@ -103,6 +141,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                   const check = start === 4450 && producer.tick === start;
                   const layer = check && outfits.get(circuitControls.field.crew[0])?.layer;
                   stepVoyage(producer);
+                  if (diagnostic) trace.steps++;
                   stream.receive(packWorld(producer));
                   if (
                     check &&
@@ -118,6 +157,21 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 selected?.name !== (stream ? stream.names[0] : "LuckyLuka_")
               )
                 throw Error("Lost a citizen at " + town.tick);
+              const cost = performance.now() - before;
+              if (diagnostic) {
+                const sample = trace.current;
+                if (prior && now - prior > peak) {
+                  trace.beforeGap = trace.previous;
+                  trace.afterGap = sample;
+                }
+                trace.previous = sample;
+                trace.current = null;
+                sample.other = cost - Object.values(sample).reduce((a, b) => a + b, 0);
+                sample.steps = trace.steps;
+                sample.total = cost;
+                sample.tick = town.tick;
+                if (!trace.slowest || cost > trace.slowest.total) trace.slowest = sample;
+              }
               if (prior) {
                 const gap = now - prior;
                 if (gap > peak) {
@@ -125,7 +179,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                   worst = town.tick;
                 }
                 gaps.push(gap);
-                costs.push(performance.now() - before);
+                costs.push(cost);
               }
               prior = now;
               if (town.tick < end) return;
@@ -148,21 +202,34 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 over33: gaps.filter((x) => x > 33).length,
                 worst,
                 profile,
+                ...(diagnostic && {
+                  slowest: trace.slowest,
+                  beforeGap: trace.beforeGap,
+                  afterGap: trace.afterGap,
+                }),
               });
             };
             playing = true;
             request = requestAnimationFrame(frame);
           });
         },
-        [start, end],
+        [start, end, boarding],
       );
       console.log(record);
+      if (boarding) {
+        assert.ok(record.slowest.total > 0 && record.beforeGap.tick >= start);
+        assert.equal(record.afterGap.tick, record.worst);
+        assert.equal(record.afterGap.tick - record.beforeGap.tick, record.afterGap.steps);
+        for (const sample of [record.slowest, record.beforeGap, record.afterGap])
+          assert.ok(sample.pose >= 0 && sample.other >= -0.01);
+      }
       assert.ok(record.frames > end - start);
       assert.ok(record.profile.crowdFrames.peakBytes <= 640 * 160 * 128 * 4);
       assert.ok(record.profile.detailFrames.peakBytes <= 56 * 320 * 256 * 4);
       measurements.push(record);
+      if (boarding) break;
     }
-    if (custom) {
+    if (custom && !boarding) {
       await page.evaluate(() => {
         // Start with an unrelated pose to exercise eviction. A second stroke must reuse every layer.
         const crew = town.crew;
@@ -188,7 +255,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     }
     assert.deepEqual(errors, []);
     fs.writeFileSync(
-      `orchard/dist/${custom ? "custom" : crowded ? "twenty" : streaming ? "founders" : "voyage"}-pace.json`,
+      `orchard/dist/${custom ? "custom" : crowded ? "twenty" : streaming ? "founders" : "voyage"}-${boarding ? "boarding" : "pace"}.json`,
       JSON.stringify(measurements, null, 2),
     );
   } finally {

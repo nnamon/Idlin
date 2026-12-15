@@ -1216,6 +1216,19 @@ startup. The benchmark checks snapshot parity at each window end.
 After timing, `--custom` also fills the cache and checks that a second
 full stroke reuses all 640 layers.
 
+For a boarding pause, run `voyage-pace.cjs --custom --boarding` and
+repeat with `--twenty --boarding`. Each invocation covers ticks
+1780–1880 and overwrites its own `dist/{custom,twenty}-boarding.json`.
+Keep a copy between runs. The trace includes the first callback in
+`slowest`. The interval and callback percentiles start with the second
+callback. Compare `beforeGap` and `afterGap` on either side
+of the longest interval. Each sample counts producer ticks in `steps`
+so a catch-up callback is visible. Timings cover the owner step,
+packing, snapshot receipt, dressed and handoff poses, portrait, road
+view and bounding rectangle reads. Remaining callback time appears
+under `other`. The trace cannot attribute time between callbacks.
+Use the full benchmark without these timers for frame budgets.
+
 The first run stalled for 533 ms on entry. The voyage now prepares the
 valley before playback. Only idle guardians at the widest zoom reuse
 13 breathing poses per appearance. At closer zoom, in combat and during
