@@ -21,6 +21,13 @@ uses complete snapshots so a slow viewer can skip ahead without replaying
 missing updates. Measure the cost again before increasing the roster.
 See [the replay](../../orchard/detached.cjs) for the input and save checks.
 
+The optional [local broadcast](../../orchard/LOCAL.md) runs inside the
+same Node owner. The viewer requests the latest complete frame over
+loopback. The owner never waits for a tab to paint. One request at a
+time per tab bounds the number of snapshots in flight. Orders still
+come through the trusted terminal input. The older workspace server
+continues to serve the earlier client separately.
+
 The optional voyage uses a separate save. It calls at Alder Basin after
 the first boarding and every six crossings thereafter. This keeps normal
 landings readable while giving the wide view a purpose. The siege can

@@ -1,0 +1,35 @@
+# Idlin local broadcast
+
+The unpacked folder needs Node.js 24 and desktop Chromium. There are no
+packages to install. Keep the folder writable and use one process per save.
+
+In a terminal in this folder, run
+
+```sh
+node orchard/owner.cjs data/voyage.json --voyage --viewer
+```
+
+Open http://127.0.0.1:4320/ on this computer. F follows the next citizen.
+I opens their inventory. Escape closes the panel or clears Following.
+After a Basin trip, Last Basin lists what that citizen delivered before
+the city's spending and spoilage. The browser cannot issue orders or pause
+the city. The simulation keeps running while the terminal stays open,
+even if the browser closes.
+
+The roster comes from the bundled fifteen-person chat fixture. To try
+an order, paste this line into the terminal and press Enter.
+
+```json
+{ "sender": "LuckyLuka_", "message": "!trail" }
+```
+
+During a Basin stop, try `!gather Pears` instead. The terminal trusts the
+supplied name. Never pipe public messages into it directly. The read-only
+feed exposes the full game state to local processes on the same computer.
+
+Use Ctrl+C to save and stop. Run the same command to resume. Keep the
+data folder when replacing the game files. The owner saves every ten
+seconds and on accepted orders. It does not advance while stopped.
+
+For a separate browser game, open orchard/index.html directly. Its save
+stays in that browser profile. It cannot resume the terminal's voyage.

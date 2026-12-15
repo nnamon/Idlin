@@ -10,9 +10,10 @@ function run(args) {
   if (
     !file ||
     file.startsWith("-") ||
-    flags.some((flag) => !["--voyage", "--frames"].includes(flag))
+    flags.some((flag) => !["--voyage", "--frames", "--viewer"].includes(flag)) ||
+    (flags.includes("--frames") && flags.includes("--viewer"))
   )
-    throw Error("Usage: node orchard/owner.cjs FILE [--voyage] [--frames]");
+    throw Error("Usage: node orchard/owner.cjs FILE [--voyage] [--frames | --viewer]");
   const roster = fs
     .readFileSync(path.join(__dirname, "../content/chat/crowd-15.txt"), "utf8")
     .split("\n");
@@ -29,7 +30,8 @@ function run(args) {
   owner.checkpoint();
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   let closed = false,
-    detach;
+    detach,
+    display;
   function fail(error) {
     process.exitCode = 1;
     console.error(error.message);
@@ -39,9 +41,19 @@ function run(args) {
     if (closed) return;
     closed = true;
     detach?.();
+    display?.close();
     input.close();
     process.stdin.pause();
     if (!failed) owner.stop();
+  }
+  if (flags.includes("--viewer")) {
+    const { broadcast } = require("./broadcast.cjs");
+    display = broadcast(owner, flags.includes("--voyage"), fail);
+    display.server.once("listening", () => {
+      if (closed) return;
+      console.error("Viewer http://127.0.0.1:4320/");
+      owner.start();
+    });
   }
   if (flags.includes("--frames")) {
     process.stdout.on("error", (error) => {
@@ -74,6 +86,6 @@ function run(args) {
   });
   input.on("close", () => close());
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => close());
-  owner.start();
+  if (!display) owner.start();
 }
 run(process.argv.slice(2));

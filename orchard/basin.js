@@ -392,6 +392,7 @@ function resetBasin(world) {
     member.state = "out";
     member.delay = member.index * 5;
     member.wounds = member.bundle = member.saved = member.beat = 0;
+    member.deliveries = {};
   }
 }
 function basinLane(member) {
@@ -592,7 +593,13 @@ function stepBasin(world) {
         const origin =
           site === world.mill ? world.sites.find((item) => item.name === "Barley") : site;
         const depot = member.milled ? world.mill : origin;
-        if (member.bundle) depot.firstDelivery ??= world.tick;
+        if (member.bundle) {
+          depot.firstDelivery ??= world.tick;
+          const cargo = depot === world.mill ? "Flour" : depot.name;
+          // Older saves recorded a total without the names of the goods.
+          member.deliveries ??= member.saved ? { "Earlier cargo": member.saved } : {};
+          member.deliveries[cargo] = (member.deliveries[cargo] ?? 0) + member.bundle;
+        }
         depot.banked += member.bundle;
         member.unloading = member.bundle > 0;
         member.saved += member.bundle;
@@ -752,6 +759,8 @@ function bindBasin(world, voyage = false) {
   }
   portraitButton.onclick = toggleSites;
   portraitButton.title = "Resource sites (O)";
+  portraitButton.setAttribute("aria-label", "Resource sites");
+  portraitButton.removeAttribute("aria-controls");
   function pointer(event) {
     const bounds = canvas.getBoundingClientRect();
     const { zoom, west, north } = basinCamera(world);

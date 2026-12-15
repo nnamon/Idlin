@@ -409,6 +409,13 @@ charge, recoil and collapse. The last road segment sets
 road, `drawBasin` reflects its pose about the road end and `basinTarget`
 puts the impact on the same side.
 
+The Last Basin row in Inspect uses the same `harvestLoad` art as the
+carrier's bundle. The quay records the resource and amount on unloading,
+including flour after processing. Departure replaces the previous receipt.
+The receipt counts personal deliveries before city spending and spoilage.
+Older mid-trip saves group unitemised deliveries under Earlier cargo.
+Compare `broadcast-home.jpg` with the siege view for the same citizen.
+
 On ordinary landings, `huntEnd` measures the last stretch in road units.
 The saved `basinStyle` belongs to the citizen. A missing choice keeps the
 13-tick sword cycle. The other styles read `basinStyles` in world.js.

@@ -1449,6 +1449,8 @@ function switchExpedition() {
     canvas.onwheel = circuitControls.wheel;
     portraitButton.onclick = circuitControls.portrait;
     portraitButton.title = circuitControls.title;
+    portraitButton.setAttribute("aria-label", stream ? "Inventory" : "Citizen orders");
+    portraitButton.setAttribute("aria-controls", "orders");
     portraitButton.setAttribute("aria-expanded", "false");
     survey.onclick = circuitControls.survey;
     circuitControls = null;
@@ -2258,7 +2260,7 @@ function inventoryGroups(member) {
   if (member === town.freight?.driver && town.freight.retrofit && member.work?.carrying)
     carried.push([town.freight.drum ? "Winch drum" : "Governor", 1]);
   if (member.pelt) carried.push([pelt(member.pelt), 1]);
-  if (huntStyle(member)) equipped.push([huntStyle(member), 1]);
+  if (member.basinStyle) equipped.push([member.basinStyle, 1]);
   if (member.inlay) equipped.push(["Glass inlay", member.inlay]);
   if (member.grip) equipped.push(["Ice cleats", 1]);
   if (member.harness) equipped.push(["Pack harness", 1]);
@@ -2273,6 +2275,7 @@ function inventoryGroups(member) {
     ]);
   if (member.stash) stored.push(["River glass", member.stash]);
   if (member.fur) stored.push([pelt(member.fur), 1]);
+  const basin = Object.entries(member.basinReceipt ?? {});
   const receipt = member.partsReceipt;
   const delivered = member.action === "Unloading" && receipt && town.tick - receipt.at < 20;
   return [
@@ -2281,6 +2284,7 @@ function inventoryGroups(member) {
       : [member.rescue ? "Secured" : "Carried", carried],
     ["Equipped", equipped],
     ["Stored", stored],
+    ...(basin.length ? [["Last Basin", basin]] : []),
   ];
 }
 let inspecting = false;
@@ -2364,6 +2368,7 @@ function refreshOrders() {
   const ledger = inspecting ? document.createElement("section") : null;
   if (ledger) orders.append(ledger);
   for (const [title, items] of groups) {
+    if (!items.length && groups.length > 3) continue;
     const list = document.createElement("dl");
     const category = document.createElement("dt");
     category.textContent = title;
@@ -2373,7 +2378,16 @@ function refreshOrders() {
       const entry = document.createElement("dd");
       const count = document.createElement("span");
       count.textContent = quantity > 1 ? `×${quantity}` : "";
-      if (name !== "—") entry.append(itemStudy(name));
+      if (title === "Last Basin") {
+        if (name === "Flour" || basinSites.some(([site]) => site === name)) {
+          const study = document.createElement("canvas");
+          study.width = study.height = 80;
+          study.setAttribute("aria-hidden", "true");
+          study.getContext("2d").drawImage(harvestLoad(name), 0, 0, 80, 80);
+          entry.append(study);
+        }
+        entry.title = "Delivered before city spending and spoilage";
+      } else if (name !== "—") entry.append(itemStudy(name));
       entry.append(name, count);
       list.append(entry);
     }
@@ -2485,8 +2499,10 @@ Promise.all([...document.images].map((image) => image.decode())).then(() => {
   resize();
   if (stream) {
     if (circuitControls) circuitControls.title = "Inventory (I)";
-    else portraitButton.title = "Inventory (I)";
-    portraitButton.setAttribute("aria-label", "Inventory");
+    else {
+      portraitButton.title = "Inventory (I)";
+      portraitButton.setAttribute("aria-label", "Inventory");
+    }
     stream.receive = receiveWorld;
     receivedAt = performance.now();
   }

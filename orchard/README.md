@@ -19,6 +19,25 @@ clears it. During travel the card shows a requested trail when there is one.
 Assignments are settled at arrival. The card keeps recent delivery and
 credit messages ahead of the request.
 
+## Portable broadcast
+
+[Run the local edition](LOCAL.md) from its unpacked folder. It includes the
+15-person fixture, the editable renderer and the art used during play.
+The local edition needs Node.js 24 and Chromium. The viewer listens on
+the owner's loopback interface. Nothing starts when building the folder.
+
+To assemble a fresh copy after building the art, run
+`docker compose run --rm dev node orchard/portable.cjs captures/Idlin`.
+Choose an unused folder under captures. The builder refuses to overwrite a
+previous copy. It includes no saves, review footage or dependency tree.
+Use the unpacked copy on the streamer's computer. A process inside the
+ordinary dev container has its own loopback interface.
+
+For the integration check, wait for the capture list to clear, then run
+`docker compose run --rm --entrypoint node capture orchard/broadcast-test.cjs`.
+The test builds a temporary copy, launches its owner and Chromium in the
+same container, and closes them afterwards. No port is published.
+
 ## Detached replay
 
 Run `docker ps --filter label=com.docker.compose.service=capture`. When
@@ -295,7 +314,9 @@ worlds on standard output for a local viewer adapter. See
 runs its own game unless an adapter supplies the initial frame.
 Closing input stops the clock and saves. Restart with the same path and
 route. Omit `--voyage` and use a different save for the ordinary circuit.
-There is no network listener or progress while the process is stopped.
+Only the optional `--viewer` mode opens a listener. It takes the place of
+`--frames`. The two switches cannot be combined. There is no progress
+while the process is stopped.
 
 ## Where to change things
 

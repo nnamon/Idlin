@@ -119,7 +119,16 @@ function itemStudy(name) {
   const dark = "#141723";
   if (salvageParts.has(name)) paintSalvage(ink, salvageParts.get(name));
   else if (guardRewards.has(name)) paintReward(ink, guardRewards.get(name), true);
-  else if (name === "Bow" || name === "Briar" || name === "Musket") {
+  else if (name === "Sword") {
+    ink.rotate(0.74);
+    path("M-2 7L-1.6 -14L0 -20L1.6 -14L2 7Z", steel);
+    path("M0 -19L0 7L-1.8 7L-1.4 -14Z", "#d5dfd8");
+    rod(0, 7, 0, 16, 3.1, "#542c24");
+    path("M-7 9Q0 5 7 9", dark, 3.5);
+    path("M-7 8Q0 4 7 8", gold, 2.2);
+    disc(0, 7, 1.6, 1.7, glass);
+    disc(0, 16, 2.2, 2.4, gold);
+  } else if (name === "Bow" || name === "Briar" || name === "Musket") {
     ink.rotate(name === "Bow" ? 0.65 : -0.71);
     ink.scale(0.64, 0.64);
     if (name === "Musket") ink.translate(-20, 0);

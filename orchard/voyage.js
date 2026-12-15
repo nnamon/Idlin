@@ -110,6 +110,7 @@ function departBasin(town) {
   for (const scout of field.crew) {
     const member = town.crew[scout.index];
     member.basinStyle = scout.style;
+    member.basinReceipt = scout.deliveries ?? (scout.saved ? { "Earlier cargo": scout.saved } : {});
     member.basinCloth = scout.madderEarned;
     member.look = scout.look;
     member.skill += scout.earnedSkill ?? 0;

@@ -69,6 +69,21 @@ function embark() {
   field.crew[0].style = "Bow";
   while (town.expedition) stepVoyage(town);
   assert.equal(town.lastBasin.spent, 3);
+  const restored = unpackWorld(packWorld(town), names);
+  for (const member of restored.crew) {
+    const scout = field.crew[member.index];
+    assert.equal(
+      Object.values(member.basinReceipt).reduce((sum, n) => sum + n, 0),
+      scout.saved,
+    );
+  }
+  for (const site of [...field.sites, field.mill]) {
+    const cargo = site === field.mill ? "Flour" : site.name;
+    assert.equal(
+      restored.crew.reduce((sum, m) => sum + (m.basinReceipt[cargo] ?? 0), 0),
+      site.banked,
+    );
+  }
   const total = Object.values(town.stores).reduce((a, b) => a + b, 0);
   assert.equal(
     total + 5 * town.lastBasin.iron + 10 * town.lastBasin.fuel,

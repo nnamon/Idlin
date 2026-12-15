@@ -229,8 +229,8 @@ not the camera target. The browser stops simulating when closed.
 The optional local owner can advance without an attached renderer.
 Run `docker compose run --rm -e IDLIN_LONG=1 dev node orchard/endurance.cjs`
 for eight hours of accelerated simulation. The 15-person fixture reached
-145 crossings and 25 Basin visits. All 719 snapshots matched after repeated
-restarts with the same commands. The largest sampled save was 146,315
+146 crossings and 25 Basin visits. All 719 snapshots matched after repeated
+restarts with the same commands. The largest sampled save was 145,978
 bytes. The short run covers one hour. Neither run measures browser memory
 or frame pacing.
 
@@ -271,6 +271,18 @@ an initial snapshot and one per step when it can keep up. Return a promise
 from the listener. While it is pending the owner remembers only that the
 world changed. The next delivery contains the latest tick. A rejected
 delivery disconnects the listener. Detaching leaves the clock running.
+
+The [portable edition](LOCAL.md) uses the same interface as detached.cjs.
+In `--viewer` mode, broadcast.cjs serves the files named in index.html
+plus the Basin landscape on 127.0.0.1:4320. There is no directory listing.
+The view.js response includes the first snapshot and watch.js. Each tab
+asks for the frame after its last serial number. A slow tab skips to the
+latest snapshot. Up to eight requests can wait at once. A lost connection
+leaves the last scene visible. A new process changes the session ID,
+so the tab reloads from the new owner's snapshot even if the tick fell
+back. The session ID identifies a restart. It does not authenticate a user.
+Anyone with local access can read the world. Keep the adapter on loopback.
+Only trusted standard input can supply orders.
 
 The test injects `window.orchardStream.initial` before `view.js` loads.
 After `window.built`, call `window.orchardStream.receive(snapshot)` with
@@ -336,7 +348,7 @@ loss and a retreat through a moving horde remain open.
 | Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                                                         |
 | Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next.                              |
 | Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.                                         |
-| Viewer          | `smoke.cjs` and `replay.cjs`                                     | Local orders and the fixed roster need a streamer-owned input and identity boundary before accepting chat.                                                      |
+| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and bind stable IDs before replacing the fixture.                                              |
 | Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Run `voyage-pace.cjs` across four transitions. Measure a full stream before claiming a frame budget.                                                            |
 
 Decide which existing VM and item rules survive by running that trip, rather
