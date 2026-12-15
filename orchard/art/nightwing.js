@@ -136,15 +136,15 @@ function drawSiege(world, clock) {
   if (clock >= 1930 && clock < 2638) {
     pen.save();
     pen.globalAlpha =
-      (0.14 + (0.52 * siege.charge) / siege.capacity) *
+      (siege.charge ? 0.72 + (0.26 * siege.charge) / siege.capacity : 0.08) *
       smoothUnit((clock - 1930) / 12) *
       (1 - smoothUnit((clock - 2620) / 18));
     const { left, base, width, rise } = canopy;
-    path(
-      `M${left - width} ${base}A${width} ${rise} 0 0 1 ${left + width} ${base}`,
-      "#fde5b58d",
-      1.5,
-    );
+    const weight = 1 / Math.min(1, basinCamera(world).zoom);
+    const rim = `M${left - width} ${base}A${width} ${rise} 0 0 1 ${left + width} ${base}`;
+    path(rim, "#25313ca8", 5 * weight);
+    path(rim, "#ffc47b54", 3.5 * weight);
+    path(rim, "#fff1c7", 1.9 * weight);
     path(
       `M${left - width + 3} ${base}A${width - 3} ${rise - 3} 0 0 1 ${left + width - 3} ${base}`,
       "#fbebcf42",

@@ -1045,9 +1045,15 @@ function trackWake(odometer, speed) {
   pen.restore();
 }
 
+function roadProgress(world, fraction) {
+  if (world.phase !== "travel") return 0;
+  const time = (world.travel + fraction) / journeyTicks;
+  // The detour already left the previous quay. Resume out on the viaduct.
+  return world.lastBasin?.at === world.tick - world.travel ? (1 + time) / 2 : time;
+}
 function roadView(fraction) {
   const rolling = town.phase === "travel",
-    time = rolling ? (town.travel + fraction) / journeyTicks : 0;
+    time = roadProgress(town, fraction);
   const miles =
     (3920 *
       (time < 0.125
@@ -1115,7 +1121,7 @@ function roadView(fraction) {
   } else pen.drawImage(cityArt, 0, 0, 1040, 560);
   soundTide(fraction);
   quayLift(fraction);
-  gangway(rolling ? town.travel + fraction : 0);
+  gangway(time * journeyTicks);
   const rotation = odometer / 108;
   pen.save();
   pen.translate(738, 348);

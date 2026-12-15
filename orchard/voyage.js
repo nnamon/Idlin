@@ -177,6 +177,11 @@ function departBasin(town) {
     if (scout.state === "stranded") missing.push(member.name);
     if (scout.casualties || scout.state === "stranded") {
       member.lastKitLoss = loseFieldKit(member);
+      // A pre-booked upgrade may have lost its trade-in during the detour.
+      if (member.booking && !member.stash) {
+        member.booking = null;
+        member.settingTrip = member.tailoring = false;
+      }
     }
   }
   town.lastBasin = {

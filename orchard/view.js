@@ -51,12 +51,12 @@ function crossing(clock) {
     if (
       level > 317 &&
       level < 463 &&
-      (town.journeys + Number(town.phase === "travel" && town.travel > journeyTicks / 2)) % 2
+      (town.journeys + Number(roadProgress(town, clock - town.tick) > 0.5)) % 2
     )
       continue;
     ellipse(across, level, 9 + 8 * Math.cos(clock * 0.046 + index), 0.7, "#fff4cd66");
   }
-  const approaching = town.phase === "travel" && town.travel > journeyTicks / 2;
+  const approaching = roadProgress(town, clock - town.tick) > 0.5;
   if (!((town.journeys + Number(approaching)) % 2))
     showAbbey((approaching ? town.ahead : town.packs)[1], clock, terrainIndex(Number(approaching)));
   drawLift(clock, liftProgress(clock));
@@ -2100,7 +2100,9 @@ function draw() {
       !rescue && !selected.transfer && skirtingIce(selected)
         ? "Skirting the broken ice"
         : reason
-          ? "Returning to the quay"
+          ? selected.progress === selected.prior
+            ? "Preparing to return"
+            : "Returning to the quay"
           : selected.action,
     );
     const receipt = selected.receipt,

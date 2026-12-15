@@ -46,7 +46,10 @@ async function inspectHunt(page) {
   assert.notEqual(await card.textContent(), "Heron hunt complete");
   await advance(8191, "pixel_pete");
   assert.ok(await panel.isHidden());
+  assert.equal(await page.locator("#activity").innerText(), "Preparing to return");
   await page.screenshot({ path: "orchard/dist/following.jpg", quality: 94 });
+  await advance(8193, "pixel_pete");
+  assert.equal(await page.locator("#activity").innerText(), "Returning to the quay");
   await page.keyboard.press("i");
   const group = (title) => panel.locator("dl").filter({ hasText: title }).innerText();
   assert.match(await group("Carried"), /Red heron feather/);
@@ -173,6 +176,14 @@ async function smoke(browser) {
         menu.top > label.bottom
       );
     }),
+  );
+  assert.ok(
+    await page.evaluate(() => {
+      const menu = document.getElementById("orders").getBoundingClientRect();
+      const frame = canvas.getBoundingClientRect();
+      return menu.left >= frame.left && menu.right < frame.left + frame.width * 0.49;
+    }),
+    "Orders should leave the crossing and ferry clear",
   );
   await page.screenshot({ path: "orchard/dist/orders.jpg", quality: 90 });
   const kit = page.locator("#orders button").filter({ hasText: /Fit .* first/ });
