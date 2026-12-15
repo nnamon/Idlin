@@ -12,6 +12,21 @@ const source = ["world", "save", "orders", "siege", "art/beds", "basin", "voyage
   const { valley, stepVoyage, deckPoint, packWorld, unpackWorld } = Function(
     source + ";return {valley,stepVoyage,deckPoint,packWorld,unpackWorld}",
   )();
+  // The next lift opens while the prior gate's carrier is still on the road.
+  const roster = Array.from({ length: 15 }, (_, i) => "Reed_" + i);
+  const late = valley(roster, true);
+  while (late.tick < 1108) stepVoyage(late);
+  assert.equal(late.packs[1].donor, undefined);
+  const copy = unpackWorld(packWorld(late), roster);
+  for (const run of [late, copy]) {
+    while (run.tick < 1116) stepVoyage(run);
+    assert.deepEqual(run.crew.find((m) => m.name === "Reed_10").seal, {
+      at: 1116,
+      carrier: "Reed_11",
+    });
+    assert.equal(run.packs[1].repaid, undefined);
+  }
+  assert.equal(packWorld(copy), packWorld(late));
   const town = valley(names, true);
   const departures = [];
   let close = 0,

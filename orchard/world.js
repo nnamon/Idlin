@@ -737,6 +737,8 @@ function abbeyReturn(town, member) {
   const spacing = regionIndex(town) === 2 ? 0.17 : 0.4;
   const stones = abbeyWay.map(([left, base]) => [left, base + member.lane * spacing]);
   const path = route([exit, ...stones, hunt]);
+  // A new lift can open before the last carrier gets home.
+  path.gate = gate;
   path.refuge = path.stops.at(-2);
   member.returnRoad = member.road;
   member.road = path;
@@ -3112,9 +3114,10 @@ function stepTown(town) {
         else {
           bankGlass(town, member, member.load);
           if (road.refuge) {
-            const gate = town.packs[1];
+            const gate = road.gate ?? town.packs[1];
+            const donor = town.crew.find((worker) => worker.name === gate.donor);
             member.abbeyReceipt = { at: town.tick, amount: member.load, donor: gate.donor };
-            if (!gate.repaid) {
+            if (donor && !gate.repaid) {
               gate.repaid = true;
               town.award = {
                 notice: [
@@ -3123,7 +3126,7 @@ function stepTown(town) {
                 ],
                 at: town.tick,
               };
-              town.crew.find((worker) => worker.name === gate.donor).seal = {
+              donor.seal = {
                 at: town.tick,
                 carrier: name,
               };
