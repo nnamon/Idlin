@@ -82,8 +82,8 @@ function paintDrake(ink, pose, elder, right) {
     bone = "#f4daad",
     edge = pose.springDrake ? "#e8e4b7" : elder ? "#9dccbc" : "#efad76",
     copper = pose.springDrake ? "#497f79" : elder ? "#32716c" : "#a1462c";
-  const rump = 14 * fall + coil * 7 + settle * 6 - 2 * leap;
-  const throat = 9 * coil + 5 * settle + 16 * fall - 3 * leap;
+  const rump = 9 * fall + coil * 7 + settle * 6 - 2 * leap;
+  const throat = 9 * coil + 5 * settle + 10 * fall - 3 * leap;
   const scales = wash(
     -8,
     -51 + throat,
@@ -95,7 +95,7 @@ function paintDrake(ink, pose, elder, right) {
     dark,
   );
   const breast = wash(-12, -45 + throat, -7, -12 + throat, bone, "#b68455", "#624032", dark);
-  const swish = 9 * sway - 15 * lash + 12 * fall;
+  const swish = 9 * sway - 15 * lash + 6 * fall;
   ink.save();
   ink.translate(0, rump);
   const spine = right
@@ -138,47 +138,107 @@ function paintDrake(ink, pose, elder, right) {
   ink.restore();
   ink.restore();
   function leg(front, near) {
-    const direction = right ? 1 : -1;
-    const hip =
-      direction * (front ? 15 : -16) + (near ? 0 : -direction * 6) + bank * (near ? 10 : -6);
-    const height = -25 + (front ? throat : rump) + bank * (front ? 4 : -7);
-    const knee = hip + direction * ((front ? -7 : 6) - coil * 5 - tuck * 7);
-    const ankle =
-      hip +
-      direction * ((front ? 6 : -7) + tuck * (front ? 6 : -4)) +
-      (!near && front ? bank * 9 : 0);
-    const ground = (near ? 0 : -4) - tuck * (near ? 12 : 14) + bank * (front ? 6 : -6);
-    const joint = (height + ground) * 0.48;
-    const foot = ankle + direction * (10 - tuck * 5);
-    const limb = `M${hip - 5} ${height - 3}Q${knee - 9} ${joint - 5} ${knee - 4} ${joint + 1}Q${(knee + ankle) / 2 - 2} ${joint + 2} ${ankle - 2} ${ground - 2}Q${ankle} ${ground + 1} ${ankle + 3} ${ground - 2}L${knee + 4} ${joint}Q${hip + 12} ${height - 7} ${hip} ${height - 6}Z`;
-    path(limb, near ? wash(hip - 6, height, hip + 6, height + 3, copper, "#40393a", dark) : dark);
-    if (!near && front) rod(knee, joint, ankle, ground - 2, 4, dark);
-    rod(ankle, ground - 2, foot, ground - 1, 3.6, near ? "#50312a" : dark);
-    if (near) {
-      path(
-        `M${hip - 4} ${height - 1}Q${knee - 7} ${joint - 3} ${knee - 3} ${joint}`,
-        edge + "96",
-        1.75,
-      );
+    // The wrist folds toward the breast. The hock trails behind the haunch.
+    const lift = smoothUnit((tuck - (front ? 0 : 0.15)) / (front ? 0.88 : 0.85)) * (1 - fall);
+    const hip = (front ? 15 : -16) + (near ? 0 : -6) + bank * (near ? -8 : 5);
+    const top = -25 + (front ? throat : rump) + bank * (front ? 4 : -3);
+    const sole = (near ? 0 : -4) - lift * (front ? 11 : 13) + bank * (front ? 1 : -1);
+    const bend =
+      hip + (front ? -8 - 4 * lift : 7 - 3 * lift) + (front ? -1 : 1) * (coil * 3 + fall * 4);
+    const joint = top + (sole - top) * (front ? 0.53 : 0.61);
+    const ankle = hip + (front ? 6 - 9 * lift : -7 - 5 * lift) + (front ? 3 : -3) * fall;
+    const wrist = sole - 2.4;
+    ink.save();
+    ink.scale(right ? 1 : -1, 1);
+    function segment(x, y, u, v, upper) {
+      const length = Math.hypot(u - x, v - y);
+      const angle = Math.atan2(v - y, u - x);
+      const width = upper ? (front ? 0.9 : 1.14) : 0.72;
+      // Project the overhead light onto this segment's local axes.
+      const along = (Math.sin(angle) * length) / 16,
+        across = Math.cos(angle) * width;
+      const radius = (upper ? 7 : 4) / (along * along + across * across);
+      const dx = along * radius,
+        dy = across * radius;
       ink.save();
-      ink.clip(new Path2D(limb));
-      for (let i = 0; i < 27; i++) {
-        const along = (i * 0.618) % 1;
-        const x = drakeArc(hip, knee, ankle, along) + Math.sin(i * 1.7) * (6 - 4 * along);
-        const y = drakeArc(height, joint, ground, along);
-        rod(x, y, x + 2, y - 1, 1 + (i % 2), i % 3 ? "#140f2838" : "#f8dda02b");
+      ink.translate(x, y);
+      ink.rotate(angle);
+      ink.scale(length / 16, width);
+      const outline = upper
+        ? "M-4 -2C-2 -9 6 -9 11 -5Q19 -3 18 1C17 5 10 4 7 6Q-4 9 -4 -2Z"
+        : "M-2 -2C1 -7 6 -4 11 -3L16 -3Q20 0 16 3C10 2 4 7 -1 3Z";
+      path(
+        outline,
+        near
+          ? wash(
+              7 - dx,
+              -dy,
+              7 + dx,
+              dy,
+              copper,
+              elder || pose.springDrake ? "#31474b" : "#602f29",
+              dark,
+            )
+          : dark,
+      );
+      if (near) {
+        path(upper ? "M-2 -4Q2 -9 9 -5Q5 -5 2 -3Z" : "M1 -4Q4 -6 12 -2L5 -2Z", edge + "45");
+        path(upper ? "M0 4Q6 0 13 2Q7 3 4 5Z" : "M1 2L14 0L7 3Z", copper + "54");
+        for (const [x, y] of upper
+          ? [
+              [1, -3],
+              [5, -4],
+              [9, -3],
+              [3, 0],
+              [7, -1],
+              [11, -1],
+            ]
+          : [
+              [4, -2],
+              [7, -1],
+              [10, -1],
+              [13, -1],
+            ]) {
+          path(
+            `M${x} ${y}q1 -1 3 0l-1 2q-2 0 -2 -2`,
+            wash(
+              x + 1 - dx / 4,
+              y + 0.5 - dy / 4,
+              x + 1 + dx / 4,
+              y + 0.5 + dy / 4,
+              edge + "78",
+              copper + "7a",
+              dark + "bf",
+            ),
+          );
+        }
       }
       ink.restore();
-      disc(ankle, ground - 2.6, 3, 2.2, "#734a38");
-      for (let claw = 0; claw < 3; claw++) {
-        const toe = foot - claw * direction * 3;
-        disc(toe, ground - 2, 2.3, 1.7, claw === 1 ? "#976442" : "#79503e");
-        path(
-          `M${toe} ${ground - 2}q${direction * 3} -1 ${direction * 3} 2l${-direction * 3} -1Z`,
-          bone,
-        );
-      }
     }
+    segment(hip, top, bend, joint, true);
+    segment(bend, joint, ankle, wrist, false);
+    ink.translate(ankle, wrist);
+    ink.rotate(lift * (front ? 0.73 : 1.17));
+    path(
+      "M-3 -1Q-2 -5 3 -3L9 -1Q10 2 5 2L-1 2Z",
+      near ? wash(0, -4, 0, 2, copper, "#6a463a", dark) : dark,
+    );
+    for (const [x, y] of [
+      [8, -1.6],
+      [6, -0.8],
+      [3.5, -0.3],
+    ]) {
+      ink.save();
+      ink.translate(x, y);
+      ink.rotate(lift * 0.35);
+      disc(0, 0, 2.65, 1.45, near ? "#85553b" : dark);
+      path(
+        "M0 -1Q3 -1.7 4.2 2.5Q2 0.4 0 1Z",
+        near ? wash(0, -1, 0, 2, bone, "#c8a471", "#6e473a") : "#493737",
+      );
+      ink.restore();
+    }
+    ink.restore();
   }
   leg(false, false);
   leg(true, false);
@@ -328,7 +388,7 @@ function paintDrake(ink, pose, elder, right) {
   wing(true);
   const neck = right ? 28 : -34;
   const head = neck + (right ? 1 : -1) * (reach * 2 - coil * 8 - recoil * 5) + glance * 14;
-  const level = -43 + throat + 13 * reach + 16 * fall - sway * 1.5 - 4 * recoil + glance * 9;
+  const level = -43 + throat + 13 * reach + 21 * fall - sway * 1.5 - 4 * recoil + glance * 9;
   const body = right
     ? `M${head + 7} ${level - 5}Q${head - 7} ${level - 10} 10 ${-39 + throat}C-27 ${-49 + rump} -38 ${-19 + rump} -13 ${-12 + rump}Q21 ${-5 + throat} ${head + 7} ${level + 5}Z`
     : `M${head - 8} ${level - 4}Q${head + 2} ${level - 12} -10 ${-39 + throat}C27 ${-51 + rump - 13 * bank} 41 ${-17 + rump - 8 * bank} 13 ${-13 + rump}Q-27 ${-3 + throat} ${head - 8} ${level + 6}Z`;

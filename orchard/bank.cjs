@@ -3,6 +3,57 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 
+async function footStudy(page) {
+  const sheet = await page.evaluate(() => {
+    const panel = document.createElement("canvas");
+    panel.width = 1200;
+    panel.height = 600;
+    const proof = panel.getContext("2d");
+    proof.fillStyle = "#384842";
+    proof.fillRect(0, 0, 1200, 600);
+    const layer = document.createElement("canvas");
+    layer.width = 480;
+    layer.height = 400;
+    const ctx = layer.getContext("2d", { willReadFrequently: true });
+    for (const right of [false, true]) {
+      for (let frame = 0; frame <= 72; frame++) {
+        const beat = frame / 3 - 12;
+        const pack = {
+          west: right,
+          charge: Math.max(0, -Math.floor(beat)),
+          lastHit: -100,
+          rootUntil: -1,
+          rush: beat < 0 ? undefined : 12,
+          landing: [0, 0],
+        };
+        const fall = smoothUnit((beat - 4) / 8);
+        const pose = drakeBeat(pack, frame / 3, [0, 0], 0, 0, false, 0, fall, commonDrakeSize);
+        ctx.clearRect(0, 0, 480, 400);
+        ctx.save();
+        ctx.translate(224, 304);
+        ctx.scale(2, 2);
+        paintDrake(ctx, pose, false, right);
+        ctx.restore();
+        const bottom = ctx.getImageData(132, 280, 184, 60).data;
+        let last = -25;
+        for (let i = 3; i < bottom.length; i += 4)
+          if (bottom[i] > 127) last = Math.floor(i / (4 * 184)) - 24;
+        if (last > 3 || (!pose.tuck && !fall && last < -2) || (pose.tuck > 0.98 && last > -4))
+          throw Error("Foot contact " + [frame, right, last]);
+        const cell = [0, 30, 36, 54, 72].indexOf(frame);
+        if (cell < 0) continue;
+        proof.drawImage(layer, 84, 148, 280, 175, 240 * cell, 150 * Number(right), 240, 150);
+        proof.drawImage(layer, 146, 236, 156, 97, 240 * cell, 300 + 150 * Number(right), 240, 149);
+      }
+    }
+    return panel.toDataURL();
+  });
+  fs.writeFileSync(
+    path.join(__dirname, "dist/drake-feet.png"),
+    Buffer.from(sheet.split(",")[1], "base64"),
+  );
+}
+
 async function bankStudy(page, spring) {
   await page.goto("http://orchard.test/index.html" + (spring ? "?basin&spring" : ""));
   await page.waitForFunction(() => window.built);
@@ -249,6 +300,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       return route.fulfill({ path: path.join(__dirname, url.pathname) });
     });
     await bankStudy(page, true);
+    await footStudy(page);
     await bankStudy(page, false);
     await entrance(page, "veil");
     await entrance(page, "keeper");

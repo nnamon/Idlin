@@ -667,9 +667,19 @@ row positions during both turns. Inspect the marks just below the jaw
 at half speed as well. A test of the centreline cannot catch sliding
 paint inside a correctly placed outline.
 
-The wing marks follow the ribs, the tail marks follow the cubic spine
-and the legs use the hip, knee and ankle. The skull and shoulder carry
-their own local grain. A single texture clipped to a moving silhouette
+The wing marks follow the ribs and the tail marks follow the cubic spine.
+Each leg has two painted segments. The scales use segment coordinates and
+the shading projects the overhead light onto those axes. During the climb
+the front wrist folds first. The hind foot follows and curls farther back.
+Keep the chest and tail clear of the floor when folding the legs on a fall.
+
+Run bank.cjs to inspect dist/drake-feet.png. The two bearings each show
+rest, leap, impact, recovery and collapse, with enlarged crops underneath.
+The study samples 73 poses per bearing against the ground at y=304 on the
+guard surface. It checks the lower silhouette within 46 units of centre.
+Use the live bank strips for the timing of each foot against the wing beat.
+
+The skull and shoulder carry their own local grain. A single texture clipped to a moving silhouette
 stays fixed while the skin moves through it. The drake's lower jaw turns
 at the cheek. The palate fills the opening between chin and muzzle.
 Check the last two frames in `spring-bank.png` for the open bite.
