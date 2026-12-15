@@ -1145,6 +1145,50 @@ function prepareValley() {
   drawBasin(preview, 0, true);
   pen.restore();
 }
+// The pin hangs from its bottom centre. Stay above the canopy by trying
+// both sides of the finder before dropping below the corner readouts.
+function basinPin(x, y) {
+  const frame = canvas.getBoundingClientRect();
+  if (!frame.width) return [x, y];
+  const scale = frame.width / 1920;
+  const { width, height } = get("pin").getBoundingClientRect();
+  const half = width / 2;
+  const gap = 12;
+  const min = frame.left + half + gap,
+    max = frame.right - half - gap;
+  const centre = Math.max(min, Math.min(max, frame.left + x * scale));
+  const ceiling = Math.max(frame.top, canvas.parentElement.getBoundingClientRect().top);
+  const bottom = Math.max(ceiling + gap + height, frame.top + y * scale);
+  const boxes = [get("finder"), document.querySelector(".where"), document.querySelector(".party")]
+    .map((el) => el.getBoundingClientRect())
+    .filter((box) => box.width && box.height);
+  const rows = [
+    bottom,
+    ...boxes
+      .map((box) => box.bottom + gap + height)
+      .filter((level) => level > bottom)
+      .sort((a, b) => a - b),
+  ];
+  for (const level of rows) {
+    const obstacles = boxes.filter(
+      (box) => level + gap > box.top && level < box.bottom + gap + height,
+    );
+    const positions = [
+      centre,
+      ...obstacles.flatMap((box) => [box.left - gap - half, box.right + gap + half]),
+    ];
+    const clear = positions
+      .sort((a, b) => Math.abs(a - centre) - Math.abs(b - centre))
+      .find(
+        (at) =>
+          at >= min &&
+          at <= max &&
+          obstacles.every((box) => at <= box.left - gap - half || at >= box.right + gap + half),
+      );
+    if (clear !== undefined) return [(clear - frame.left) / scale, (level - frame.top) / scale];
+  }
+  return [x, y];
+}
 function drawBasin(world, fraction, preparing = false) {
   const clock = world.tick + fraction;
   const { west, north, zoom } = basinCamera(world);
@@ -1468,12 +1512,6 @@ function drawBasin(world, fraction, preparing = false) {
       Math.max(0, anchor - (canopy.base - canopy.rise - 44)) *
       smoothUnit((canopy.base + 310 - anchor) / 190);
     const label = Math.max(north + 52 / zoom, anchor - lift);
-    if (anchor - label > 16 / zoom) {
-      line(unit.left, label + 12 / zoom, unit.left, anchor, "#172024a8", 2.6 / zoom);
-      line(unit.left, label + 12 / zoom, unit.left, anchor, "#f1da9ece", 1 / zoom);
-    }
-    get("pin").style.transform =
-      `translate(-50%,-100%) translate(${((unit.left - west) * zoom) / 19.2}cqw,${((label - north) * zoom) / 19.2}cqw)`;
     get("follow").style.setProperty(
       "--route",
       `${Math.min(100, (100 * selected.run) / selected.site.road.length)}%`,
@@ -1482,6 +1520,19 @@ function drawBasin(world, fraction, preparing = false) {
       "name",
       `${citizenLabel(selected.name)} · ${selected.style}${world.sessionOnly ? " · Session only" : ""}`,
     );
+    const [x, y] = basinPin((unit.left - west) * zoom, (label - north) * zoom);
+    const left = west + x / zoom,
+      top = north + y / zoom;
+    if (Math.hypot(unit.left - left, anchor - top) > 16 / zoom) {
+      line(left, top + 6 / zoom, unit.left, anchor, "#172024a8", 2.6 / zoom);
+      line(left, top + 6 / zoom, unit.left, anchor, "#f1da9ece", 1 / zoom);
+    }
+    const pin = get("pin");
+    const placement = "translate(-50%,-100%) translate(" + x / 19.2 + "cqw," + y / 19.2 + "cqw)";
+    if (pin.dataset.position !== placement) {
+      pin.dataset.position = placement;
+      pin.style.transform = placement;
+    }
     showLikeness(selected);
     show("activity", fieldActivity(selected, world));
     if (selected.state === "fallen") {

@@ -27,15 +27,19 @@ function bindFinder() {
     list = get("matches");
   const crew = () => (circuitControls?.field ?? town).crew;
   let index = 0;
-  function close() {
+  function refreshPin() {
+    if ((selected || broadcastCrew) && (basinMode || town.expedition)) draw();
+  }
+  function close(redraw = true) {
     panel.hidden = true;
     button.setAttribute("aria-expanded", "false");
     input.blur();
+    if (redraw) refreshPin();
   }
   function choose(key) {
     const member = crew().find((m) => m.name === key);
     if (!member) return;
-    close();
+    close(false);
     surveying = showingSites = false;
     selected = member;
     const field = basinMode ? town : circuitControls?.field;
@@ -70,6 +74,7 @@ function bindFinder() {
     }
     if (!list.children.length) list.textContent = "No matches";
     highlight();
+    refreshPin();
   }
   function open() {
     if (!window.built) return;

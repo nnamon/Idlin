@@ -37,6 +37,21 @@ function inspect() {
       if (a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top)
         throw Error("HUD overlap");
   }
+  const pin = boxes[3];
+  for (const el of document.querySelectorAll(
+    "#finder,.where,.party,#locators span:not([hidden])",
+  )) {
+    const box = el.getBoundingClientRect();
+    const gap = el.id === "finder" ? 10 : 0;
+    if (
+      box.width &&
+      pin.left < box.right + gap &&
+      pin.right > box.left - gap &&
+      pin.top < box.bottom + gap &&
+      pin.bottom > box.top - gap
+    )
+      throw Error("pin collision with " + el.textContent);
+  }
   const row = get("crew-band").firstElementChild;
   for (const [el, parent] of [
     [row.lastElementChild, row],
@@ -60,6 +75,7 @@ function inspect() {
   if (/hp [<=>]|friends_near|lift_eta|1 \/ 0|private:|~\d+/.test(text))
     throw Error("private or raw text");
   return {
+    pin: [pin.left, pin.top, pin.width, pin.height].map(Math.round),
     activity: get("activity").textContent,
     haul: get("haul").textContent,
     job: row.lastElementChild.textContent,
@@ -85,8 +101,19 @@ async function run() {
     const name = "LuckyLuka_";
     browser = await chromium.launch({ args: ["--no-sandbox"] });
     const errors = [];
-    for (const [label, orders, target, activity, haul] of cases) {
-      const file = path.join(dir, label + ".json");
+    // Open a fresh connection for each paused finder study. A frozen owner
+    // sends no new frames while we inspect the label.
+    const sizes = [
+      [1920, 1080],
+      [1280, 720],
+    ];
+    const studies = cases.flatMap((c) =>
+      c[0] === "early"
+        ? [...sizes, [1920, 980], [2560, 1080]].map((size) => [c, [size]])
+        : [[c, sizes]],
+    );
+    for (const [[label, orders, target, activity, haul], viewports] of studies) {
+      const file = path.join(dir, label + "-" + viewports[0].join("x") + ".json");
       const open = () => openVoyage(crew.names, file, undefined, crew);
       let owner = open(),
         tick = 1;
@@ -114,7 +141,10 @@ async function run() {
         await once(display.server, "listening");
         const pages = await Promise.all(
           [false, true].map(async (replay) => {
-            const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+            const page = await browser.newPage({
+              reducedMotion: label === "early" ? "reduce" : "no-preference",
+              viewport: { width: 1920, height: 1080 },
+            });
             page.on("pageerror", (e) => errors.push(e.message));
             if (replay)
               await page.addInitScript(
@@ -136,10 +166,10 @@ async function run() {
             return page;
           }),
         );
-        for (const width of [1920, 1280]) {
+        for (const [width, height] of viewports) {
           const results = await Promise.all(
             pages.map(async (page) => {
-              await page.setViewportSize({ width, height: (width * 9) / 16 });
+              await page.setViewportSize({ width, height });
               await page.keyboard.press("/");
               await page.locator("#query").fill(name);
               await page.keyboard.press("Enter");
@@ -156,7 +186,13 @@ async function run() {
           if (label === "stagger") assert.equal(live.danger, "Hit · 2/5");
           const shot = (tag) =>
             pages[0].screenshot({
-              path: "orchard/dist/retreat-" + tag + "-" + width + ".jpg",
+              path:
+                "orchard/dist/retreat-" +
+                tag +
+                "-" +
+                width +
+                (height * 16 === width * 9 ? "" : "x" + height) +
+                ".jpg",
               quality: 94,
             });
           await shot(label);
@@ -174,6 +210,45 @@ async function run() {
             assert.deepEqual(passive[0], passive[1]);
             assert.equal(passive[0].job, live.job);
             await shot(label + "-passive");
+            if (label === "early") {
+              assert.ok(Math.abs(live.pin[0] + live.pin[2] / 2 - width / 2) < 2);
+              assert.ok(passive[0].pin[1] >= 11);
+              for (const mode of ["open", "wide", "wide-open", "restore"]) {
+                const pair = await Promise.all(
+                  pages.map(async (page) => {
+                    await page.keyboard.press(mode.endsWith("open") ? "/" : "Escape");
+                    assert.equal(await page.evaluate(() => playing), false);
+                    if (mode === "wide") {
+                      assert.deepEqual(await page.evaluate(inspect), passive[0]);
+                      await page.keyboard.press("/");
+                      await page.locator("#query").fill("Oatmilk");
+                      await page.evaluate(inspect);
+                      await page.keyboard.press("Escape");
+                      assert.deepEqual(await page.evaluate(inspect), passive[0]);
+                    }
+                    if (mode === "wide" || mode === "restore")
+                      await page.evaluate((wide) => {
+                        if (wide) crewLabels.set(selected.name, "W".repeat(25));
+                        else crewLabels.delete(selected.name);
+                        const member = selected;
+                        selected = null;
+                        draw();
+                        selected = member;
+                        draw();
+                      }, mode === "wide");
+                    assert.equal(await page.locator("#lookup").isVisible(), mode.endsWith("open"));
+                    assert.ok(
+                      await page.evaluate((snapshot) => packWorld(town) === snapshot, initial),
+                    );
+                    return page.evaluate(inspect);
+                  }),
+                );
+                assert.deepEqual(pair[0], pair[1]);
+                if (mode === "restore") assert.deepEqual(pair[0], passive[0]);
+                else await shot("finder-" + mode);
+                assert.ok(await pages[0].locator("#save-status").isHidden());
+              }
+            }
           }
         }
         await Promise.all(pages.map((p) => p.close()));

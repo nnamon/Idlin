@@ -546,6 +546,12 @@ in the capture service to compare the portable broadcast and read-only
 replay at 1920 and 1280. Check `retreat-early-1920.jpg` against
 `retreat-stay-1920.jpg` at tick 2860 after restart.
 
+In Alder Basin, `basinPin` measures the current name on each draw.
+It tries either side of Find citizen before moving below the corner
+readouts. The line to the citizen starts at the diamond. Compare
+`retreat-early-passive-1280.jpg` with `retreat-finder-open-1280.jpg`
+and `retreat-finder-wide-open-1280.jpg` for the wrapped name.
+
 Opal’s spring drake can catch a retreating citizen. Run crossing.cjs to
 compare a lone retreat with an early recall, a second fighter arriving
 and an archer already beyond reach. The other guards stay at their sites.
