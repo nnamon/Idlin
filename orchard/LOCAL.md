@@ -23,6 +23,11 @@ an order, paste this line into the terminal and press Enter.
 { "sender": "LuckyLuka_", "message": "!trail" }
 ```
 
+After the first return from the Basin, send `!sash` to commission a
+silver sash for three flax and two silver. Repeat to cancel before a
+weaver takes the order. Inspect the citizen to check progress. Once
+finished, the same order stores or wears it.
+
 During a Basin stop, try `!gather Pears` instead. The terminal trusts the
 supplied name. Never pipe public messages into it directly. The read-only
 feed exposes the full game state to local processes on the same computer.

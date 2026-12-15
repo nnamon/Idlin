@@ -1118,6 +1118,7 @@ function dressedPose(member, pose, mode, cycle, cargo = "", style = "") {
     member.quill,
     member.jewel?.kind,
     member.jewel?.rank,
+    member.sash?.worn,
     tradeDress(member),
     member.harness,
   ].join(":");
@@ -1379,14 +1380,24 @@ function chartLoss(risk) {
   }
   pen.restore();
 }
-const embroidery = new OffscreenCanvas(144, 172).getContext("2d", { willReadFrequently: true });
 function showLikeness(member) {
   const portrait = get("likeness");
-  const signature = `${member.name}:${member.inlay}:${member.grip}:${member.harness}:${member.mantle}:${!!member.seal}:${member.plume}:${member.jewel?.kind}:${member.jewel?.rank}:${tradeDress(member)}`;
-  const key = lookId(member.look);
-  const lookKey = `${signature}:${key}:${member.collarOnly}`;
-  if (portrait.dataset.appearance === lookKey) return;
   const slot = costumes.get(member.name);
+  const gear = [
+    member.inlay,
+    member.grip,
+    member.harness,
+    member.mantle,
+    !!member.seal,
+    member.plume,
+    member.jewel?.kind,
+    member.jewel?.rank,
+    tradeDress(member),
+    member.sash?.worn,
+  ];
+  const key = lookId(member.look);
+  const lookKey = [member.name, slot, key, member.collarOnly, ...gear].join(":");
+  if (portrait.dataset.appearance === lookKey) return;
   const brush = portrait.getContext("2d");
   if (key) {
     if (!dyedFaces.has(key)) {
@@ -1397,29 +1408,32 @@ function showLikeness(member) {
     }
     brush.drawImage(dyedFaces.get(key).panel, 0, 0, 144, 172);
   } else brush.drawImage(get("portraits"), slot * 144, 0, 144, 172, 0, 0, 144, 172);
-  const { pose, transform } = dyedFaces.get(key) ?? atlas.portraits[slot];
-  embroidery.resetTransform();
-  embroidery.clearRect(0, 0, 144, 172);
-  embroidery.setTransform(...transform);
-  attire(embroidery, pose, member, false, true);
-  const paint = embroidery.getImageData(0, 0, 144, 172);
-  const source = paint.data.slice();
-  let seed = 1291 + slot * 23;
-  for (let index = 0; index < source.length; index += 4) {
-    seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
-    const stroke = index + ((seed >>> 29) - 4) * 576;
-    if (!source[index + 3] || !source[stroke + 3]) continue;
-    const grain = ((seed >>> 16) % 35) - 17;
-    for (let channel = 0; channel < 3; channel++) {
-      paint.data[index + channel] =
-        source[index + channel] * 0.64 + source[stroke + channel] * 0.36 + grain;
+  if (gear.some(Boolean)) {
+    if (!paintedFittings.has(lookKey)) {
+      const { pose, transform } = dyedFaces.get(key) ?? atlas.portraits[slot];
+      const panel = new OffscreenCanvas(288, 344);
+      const ink = panel.getContext("2d", { willReadFrequently: true });
+      ink.setTransform(...transform.map((n) => n * 2));
+      attire(ink, pose, member, false, true);
+      ink.resetTransform();
+      let seed = 1291 + slot * 23;
+      paintOils(
+        ink,
+        () => {
+          seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+          return seed / 4294967296;
+        },
+        true,
+      );
+      if (paintedFittings.size >= 24) {
+        const oldest = paintedFittings.keys().next().value;
+        paintedFittings.get(oldest).close();
+        paintedFittings.delete(oldest);
+      }
+      paintedFittings.set(lookKey, panel.transferToImageBitmap());
     }
+    brush.drawImage(paintedFittings.get(lookKey), 0, 0, 144, 172);
   }
-  embroidery.putImageData(paint, 0, 0);
-  brush.save();
-  brush.globalAlpha = 0.88;
-  brush.drawImage(embroidery.canvas, 0, 0);
-  brush.restore();
   portrait.dataset.appearance = lookKey;
 }
 let circuitControls;
@@ -2260,6 +2274,7 @@ function inventoryGroups(member) {
   if (member === town.freight?.driver && town.freight.retrofit && member.work?.carrying)
     carried.push([town.freight.drum ? "Winch drum" : "Governor", 1]);
   if (member.pelt) carried.push([pelt(member.pelt), 1]);
+  if (member.sash) (member.sash.worn ? equipped : stored).push(["Silver sash", 1]);
   if (member.basinStyle) equipped.push([member.basinStyle, 1]);
   if (member.inlay) equipped.push(["Glass inlay", member.inlay]);
   if (member.grip) equipped.push(["Ice cleats", 1]);
@@ -2284,12 +2299,21 @@ function inventoryGroups(member) {
       : [member.rescue ? "Secured" : "Carried", carried],
     ["Equipped", equipped],
     ["Stored", stored],
+    ...(member.sashOrder
+      ? [
+          [
+            "Court",
+            [[member.sashOrder.maker ? "Weaving · " + member.sashOrder.maker : "Sash ordered", 1]],
+          ],
+        ]
+      : []),
     ...(basin.length ? [["Last Basin", basin]] : []),
   ];
 }
 let inspecting = false;
 const portraitButton = get("cameo");
 const dyedFaces = new Map();
+const paintedFittings = new Map();
 const orderKeys = {
   mantle: "m",
   garment: "w",
@@ -2301,6 +2325,7 @@ const orderKeys = {
   trail: "t",
   kit: "b",
   style: "k",
+  sash: "v",
   press: "p",
   lend: "l",
   borrow: "l",
@@ -2378,7 +2403,10 @@ function refreshOrders() {
       const entry = document.createElement("dd");
       const count = document.createElement("span");
       count.textContent = quantity > 1 ? `×${quantity}` : "";
-      if (title === "Last Basin") {
+      if (name === "Silver sash")
+        entry.title = "Woven by " + selected.sash.maker + " · Stagger reduced by one tick on hunts";
+      if (title === "Court") entry.append(itemStudy("Silver sash"));
+      else if (title === "Last Basin") {
         if (name === "Flour" || basinSites.some(([site]) => site === name)) {
           const study = document.createElement("canvas");
           study.width = study.height = 80;

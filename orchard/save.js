@@ -65,6 +65,22 @@ function unpackWorld(text, names) {
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))
     throw Error("Incompatible expedition");
   for (const citizen of world.crew) {
+    if (citizen.sashOrder || citizen.sash) {
+      const order = citizen.sashOrder;
+      const piece = order ?? citizen.sash;
+      if (
+        !Number.isSafeInteger(piece.at) ||
+        piece.at < 1 ||
+        piece.at > world.tick ||
+        (order && (!world.stores || citizen.sash)) ||
+        (order?.maker &&
+          !world.crew.some(
+            (hand) => hand.name === order.maker && hand.embroidery?.client === citizen,
+          )) ||
+        (citizen.sash && (typeof piece.worn !== "boolean" || !roster.includes(piece.maker)))
+      )
+        throw Error("Invalid court commission");
+    }
     if (citizen.basinStyle != null && !Object.hasOwn(basinStyles, citizen.basinStyle))
       throw Error("Unknown hunting style");
     for (const [kind, item] of Object.entries(citizen.jewels ?? {})) {

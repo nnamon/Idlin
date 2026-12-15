@@ -261,6 +261,13 @@ A changes hair, W changes the cut of the clothes and Y changes the dye.
 Each cycles back to the original. These choices are saved per citizen and
 cost no resources. Pennants keep the dye used when they were hung.
 
+On a voyage, V or `!sash` reserves three flax and two silver from the
+last expeditions. Repeat to cancel before the court assigns a weaver.
+At the next boarding, up to two available workers take the oldest orders.
+Inspect the client to see who took the work. The sash equips when finished.
+Use V again to store or wear it. It reduces stagger on ordinary hunts by
+one tick, down to the existing three-tick minimum.
+
 U puts the worn shoulder piece in storage. J puts it back on or switches
 between banked pieces. The first find and higher ranks equip on return
 unless you deliberately left the slot empty. Each equipped rank cuts

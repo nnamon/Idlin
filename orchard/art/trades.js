@@ -119,7 +119,21 @@ function itemStudy(name) {
   const dark = "#141723";
   if (salvageParts.has(name)) paintSalvage(ink, salvageParts.get(name));
   else if (guardRewards.has(name)) paintReward(ink, guardRewards.get(name), true);
-  else if (name === "Sword") {
+  else if (name === "Silver sash") {
+    ink.rotate(0.32);
+    for (const x of [-4, 3]) {
+      ink.translate(x, 0);
+      const strip = "M-6 -12Q-2 -7 -5 10L1 16L6 9Q3 -3 6 -12Z";
+      path(strip, dark, 1.6);
+      path(strip, wash(-5, -2, 6, 0, "#352738", "#8a7893", "#464061", "#afa0af", "#3d324e"));
+      path("M-4 7L1 12L5 7M-4 -9L-3 5", steel, 1.3);
+      path("M1 7Q-5 1 1 -6Q6 1 1 7", "#e2d9bb");
+      scumble(ink, strip, -6, -12, 12, 28, 1.1);
+      ink.translate(-x, 0);
+      ink.rotate(-0.66);
+    }
+    disc(-3, -11, 4, 3, steel);
+  } else if (name === "Sword") {
     ink.rotate(0.74);
     path("M-2 7L-1.6 -14L0 -20L1.6 -14L2 7Z", steel);
     path("M0 -19L0 7L-1.8 7L-1.4 -14Z", "#d5dfd8");
@@ -285,6 +299,7 @@ function deckTrades(camera, clock) {
   for (const member of town.crew) {
     if (!member.embroidery || !member.work?.stitching) continue;
     const across = colourPosition(member.embroidery.slot);
+    const sash = member.embroidery.client;
     const phase = (member.work.beat + (clock % 1)) / 78;
     const [, dye, light, trim] =
       clothDyes[member.look.dye] ?? atlas.dyes[costumes.get(member.name)];
@@ -314,9 +329,18 @@ function deckTrades(camera, clock) {
       rod(-11, level - 1, 10, level - 1, 1, "#d8995b");
     }
     for (let warp = -6; warp <= 6; warp += 2) rod(warp, -35, warp, -15, 0.58, "#ffe6b3");
-    pen.fillStyle = wash(-8, 0, 8, 0, dye, light, dye);
+    pen.fillStyle = sash
+      ? wash(-8, 0, 8, 0, "#33243e", "#786888", "#43385a", "#aa8a9d", "#34223e")
+      : wash(-8, 0, 8, 0, dye, light, dye);
     pen.fillRect(-7, -15 - 19 * phase, 14, 19 * phase);
-    if (brocade) {
+    if (sash) {
+      for (let i = 0; i < 6 && i * 3 + 2 < 19 * phase; i++) {
+        const at = -16 - i * 3;
+        rod(-6, at, -4, at - 1, 0.86, "#d9d3c8");
+        rod(6, at, 4, at - 1, 0.86, "#d9d3c8");
+        path(`M0 ${at}q-3 -1 0 -2q3 1 0 2`, "#e4d7b7");
+      }
+    } else if (brocade) {
       pen.save();
       pen.translate(0, -34);
       pen.beginPath();

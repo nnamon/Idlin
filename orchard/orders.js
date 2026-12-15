@@ -27,6 +27,23 @@ function availableOrders(world, citizen) {
       citizen.basinStyle = next;
     });
   }
+  if (citizen.sash) {
+    offer("sash", citizen.sash.worn ? "Put away silver sash" : "Wear silver sash", () => {
+      citizen.sash.worn = !citizen.sash.worn;
+    });
+  } else if (citizen.sashOrder && !citizen.sashOrder.maker) {
+    offer("sash", "Cancel silver sash order", () => {
+      world.stores.Flax += 3;
+      world.stores.Silver += 2;
+      citizen.sashOrder = null;
+    });
+  } else if (!citizen.sashOrder && world.stores?.Flax >= 3 && world.stores.Silver >= 2) {
+    offer("sash", "Order sash · 3 flax, 2 silver", () => {
+      world.stores.Flax -= 3;
+      world.stores.Silver -= 2;
+      citizen.sashOrder = { at: world.tick };
+    });
+  }
   const duty = citizen.preference === 1 ? -1 : citizen.preference + 1;
   offer("duty", ["Prefer quay work", "Take turns", "Prefer expeditions"][duty + 1], () => {
     citizen.destination = null;

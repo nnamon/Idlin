@@ -85,6 +85,7 @@ function attire(
   const cloakLength =
     cloakLengths[member.look.garment ? garments[member.look.garment] : residents[slot][7]];
   if (
+    !member.sash?.worn &&
     !member.grip &&
     !member.inlay &&
     !member.rosin &&
@@ -582,6 +583,82 @@ function attire(
             0.47,
           );
         }
+      }
+      if (member.sash?.worn) {
+        move(direction < 0 ? 1 : -1, portrait ? 1.6 : 1, lean * 0.08, () => {
+          if (portrait) {
+            // The near shoulder carries the weight. The lower fold continues
+            // across the chest beyond the edge of the portrait.
+            const wrap = "M-5 -2Q-2 -4 1 -2C2.8 1 6 3 16 6L15 12C7 9 -1 7 -5 -2Z";
+            edge(
+              wrap,
+              silk(4, 0, 1, 6, "#302334", "#68516c", "#928198", "#524462", "#382841", "#766276"),
+              "#392739",
+              0.52,
+            );
+            clip(wrap, () => {
+              mark("M-3 -2Q1 5 16 8", "#30243e8c", 1.4);
+              mark("M-4 -2Q2 6.5 16 8.7", "#c3a69f70", 0.61);
+              mark("M-3 -3Q0 3.8 16 7.2", "#dcd3c7", 0.65);
+              mark("M-4 0Q1 6 15 11", "#b7ac9a", 0.68);
+              for (const [x, y, r] of [
+                [-1, 0.55, -0.6],
+                [0.6, 2.1, 0.5],
+                [2.2, 3.4, -0.4],
+                [4, 4.6, 0.54],
+                [6, 5.6, -0.45],
+                [8, 6.5, 0.4],
+                [10, 7.3, -0.3],
+              ]) {
+                move(x, y, r, () => {
+                  fill("M-.6 .8Q-1 -.3 .4 -.92Q.9 .24 -.6 .8", "#ddd3bb");
+                  mark("M-.6 .76L.15 -.4", "#644a53", 0.32);
+                });
+              }
+              scumble(brush, wrap, -6, -4, 24, 18, 1.8);
+            });
+            return;
+          }
+          const rear = direction < 0;
+          const band = rear
+            ? "M-9 -2Q-3 3 8 -3L10 2Q4 7 -10 3Z"
+            : "M-10 -2Q-7 -4 -4 -3Q-2 1 5 0L5 3Q-1 6 -7 2L-11 5Z";
+          {
+            // Two cut ends settle separately below the knot. Keep the
+            // embroidered hem in each end's moving coordinate system.
+            for (const layer of [0, 1])
+              move(-7, 1, 0.32 + (layer ? 0.041 * drift : 0.24 + 0.035 * billow), () => {
+                const end = layer ? 17 : 23;
+                const strip = `M-2 0Q-4 5 -2 ${end - 4}L1 ${end}L3 ${end - 5}Q1 6 3 0Z`;
+                edge(
+                  strip,
+                  silk(-3, 1, 3, 0, "#231d36", "#655778", "#473d63", "#958495", "#382a47"),
+                  "#221d2b",
+                  0.46,
+                );
+                mark(`M-1.8 ${end - 6}L.7 ${end - 3}L2.5 ${end - 7}`, "#dfd7b8", 0.62);
+                mark(`M-.8 2Q-2 8 .4 ${end - 6}`, "#b0acbd", 0.38);
+                scumble(brush, strip, -4, 0, 9, end, 1.15);
+              });
+          }
+          edge(
+            band,
+            silk(-2, -3, -3, 5, "#35233a", "#8a7893", "#51486c", "#231f38", "#635573"),
+            "#282032",
+            0.56,
+          );
+          mark(rear ? "M-9 2Q1 5 9 1" : "M-10 3Q-8 -1 -4 2Q0 4 5 2", "#c4b9a3", 0.59);
+          mark(rear ? "M-7 0Q0 3 8 -2" : "M-8 -2Q-6 -3 -3 0Q0 2 4 1", "#ebdfc1", 0.44);
+          for (const [x, y, turn] of [
+            [-6, -0.6, -0.5],
+            [-4, 0.6, 0.36],
+            [-2, 1.5, -0.41],
+            [0.2, 2, 0.29],
+            [2.5, 1.7, -0.5],
+          ])
+            move(x, rear ? 1.45 : y, turn, () => fill("M0 0Q-1 -1 -.1 -1.5Q1 -.5 0 0", "#c5c8c3"));
+          scumble(brush, band, -12, -4, 23, 11, 1.6);
+        });
       }
       if (member.plume) {
         const russet = member.plume === 2;

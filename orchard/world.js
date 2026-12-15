@@ -802,7 +802,8 @@ function hunt(town, pack, place) {
       (guard ? guard.stun + 2 * pack.rank : (pack.rank ? 9 : 5) + (engine ? 3 : 0)) -
         brace -
         2 * (target.mantle || 0) -
-        (target.jewel?.rank ?? 0),
+        (target.jewel?.rank ?? 0) -
+        Number(!!target.sash?.worn),
     );
     target.stun = target.stagger;
     target.strike = 0;
@@ -1840,19 +1841,28 @@ function dressCourt(town) {
     town.commission?.maker,
     town.commission?.client,
   ];
+  const orders = town.crew
+    .filter((member) => member.sashOrder && !member.sashOrder.maker)
+    .sort((a, b) => a.sashOrder.at - b.sashOrder.at || a.index - b.index);
+  // The sole berth is normally the smith's. An idle forge can spare its
+  // hand for a commission once their own fittings are finished.
+  const soloWeaver = town.crew.length === 1 && orders.length && (!town.iron || town.parts >= 3);
   const hands = town.crew.filter(
     (member) =>
       !busy.includes(member) &&
       !member.booking &&
       !member.garden &&
-      !tradeAt(member) &&
-      fitted(member) === 3 &&
-      !town.colours.some((flag) => flag?.name === member.name),
+      (soloWeaver || !tradeAt(member)),
   );
   for (const member of town.crew) member.embroidery = null;
   for (const side of [-1, 1]) {
     const hand = hands
-      .filter((member) => (berth(member)[0] - 432) * side > 0)
+      .filter(
+        (member) =>
+          (berth(member)[0] - 432) * side > 0 &&
+          (orders.length ||
+            (fitted(member) === 3 && !town.colours.some((flag) => flag?.name === member.name))),
+      )
       .sort(
         (first, second) =>
           (first.honours || 0) - (second.honours || 0) ||
@@ -1876,7 +1886,10 @@ function dressCourt(town) {
     const pace = upper ? 4.5 : 3.6,
       walk = Math.ceil(path.length / pace);
     if (walk * 2 + 88 >= journeyTicks) continue;
+    const client = orders.shift();
+    if (client) client.sashOrder.maker = hand.name;
     hand.embroidery = {
+      ...(client ? { client } : {}),
       slot,
       side,
       path,
@@ -1900,6 +1913,24 @@ function sewColours(town, member, work) {
   if (age === 0 && town.reelBearing === "stored") {
     town.reelBearing = "installed";
     town.notice = [member.name, "Fitted the reel bearing to the court loom"];
+  }
+  const client = member.embroidery.client;
+  if (client) {
+    member.action = !along
+      ? "Aboard"
+      : age < 0
+        ? "Taking flax to the court"
+        : age < 78
+          ? "Weaving for " + client.name
+          : age <= 86
+            ? "Finishing the silver sash"
+            : "Leaving the court";
+    if (age === 78) {
+      client.sash = { maker: member.name, at: town.tick, worn: true };
+      client.sashOrder = null;
+      town.notice = [member.name, "Wove a silver sash for " + client.name];
+    }
+    return;
   }
   member.action = !along
     ? "Aboard"

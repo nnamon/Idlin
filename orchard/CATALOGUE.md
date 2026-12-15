@@ -1080,10 +1080,33 @@ styles in `portrait.js`. The controls skip a matching default style. Keep
 the order labels in `orders.js` aligned with those maps. Sleeves and trousers
 are part of the cut; there are no separate image files for them.
 
+The court commission uses the same shoulder mount as the mantle.
+On a voyage, `!sash` reserves three flax and two silver. The request time
+and roster index set the queue order. At boarding, dressCourt assigns
+a free hand on either side before considering pennons. Each order
+stores its maker by name and the loom holds a reference to the client.
+A repeat order refunds the reservation until assignment. After 78 ticks
+of work, the completed sash equips and the maker leaves the loom.
+The sash reduces ordinary hunt stagger by one tick while worn. It does
+not change the Basin wound count. The two tails use delayed gait samples
+and carry their own silver edging as they turn.
+
+Run sash-test.cjs for reservation, refund, simultaneous orders, a save
+during weaving, stagger and transfer to the next expedition. sash.cjs
+uses the voyage from tick 4935. Compare sash.jpg with sash-return.jpg,
+then check sash.png for the stored and worn layers, sash-cast.png for
+all 15 portraits and sash-walk.webp for all three bearings over 24 poses.
+
 The unmodified crowd uses packed sheets. Custom drawings return their own
 hem bounds for the boot mask. `attire` paints behind and in front of the
 figure. `cameo` returns its own mounts for portrait fittings. The viewer
-caches up to 24 custom portraits and 480 normal-resolution custom poses.
+caches up to 24 custom portraits, 24 painted equipment layers and
+480 normal-resolution custom poses. Portrait fittings run through
+`paintOils` on a transparent 288 × 344 surface. It skips empty pixels
+and advances the brush seed for skipped dabs. Changing the brooch
+leaves unrelated brushwork in place. Release the oldest bitmap when
+the equipment cache fills. Keep every visible slot in both the outfit
+and portrait cache keys.
 `wardrobe.cjs` checks save round trips and body anchors, renders `dyes.png`
 and `cuts.png`, then samples 120 frame intervals with 15 customised citizens
 at tick 610 and saves `tailors.jpg`. This does not exercise a larger roster.

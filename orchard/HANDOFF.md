@@ -338,6 +338,13 @@ jewel. Run crossing.cjs for both choices and a reload during recovery.
 The unguarded return path cannot currently take a fifth hit. Full gear
 loss and a retreat through a moving horde remain open.
 
+The court now spends flax and silver on personal orders. See
+[the catalogue](CATALOGUE.md) and sash-test.cjs. Other unused Basin
+goods still need recipes. Commissioned sashes persist through casualties
+under the current rule for clothing. Revisit this with the wider gear loss
+rules. An order can wait several crossings for a free worker. In the solo
+fixture the smith can weave once the fitting bench and forge are idle.
+
 ## Coverage and outstanding checks
 
 | Area            | Reproduce                                                        | Open work                                                                                                                                                       |

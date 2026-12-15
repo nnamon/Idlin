@@ -169,6 +169,7 @@ function stepVoyage(town) {
         seal,
         jewel,
         collarOnly,
+        sash,
       }) => ({
         name,
         index,
@@ -182,6 +183,7 @@ function stepVoyage(town) {
         seal,
         jewel,
         collarOnly,
+        ...(sash ? { sash } : {}),
       }),
     ),
   };
