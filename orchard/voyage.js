@@ -38,6 +38,8 @@ function validFieldRisk(member, tick) {
     member.casualties >= 0 &&
     Number.isSafeInteger(member.earnedSkill) &&
     member.earnedSkill >= 0 &&
+    Number.isSafeInteger(member.saved) &&
+    Number.isSafeInteger(member.saved * 3) &&
     member.earnedSkill <= member.saved &&
     (member.state !== "fallen" ||
       (member.casualties > 0 &&
@@ -169,6 +171,7 @@ function departBasin(town) {
     member.basinReceipt = scout.deliveries ?? (scout.saved ? { "Earlier cargo": scout.saved } : {});
     member.basinCloth = scout.madderEarned;
     member.look = scout.look;
+    if (scout.saved) progression.award(member, "hauling", scout.saved * 3);
     member.skill += scout.earnedSkill ?? 0;
     if (scout.casualties) {
       fallen.push(scout.name);

@@ -4,11 +4,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
 const { openVoyage } = require("./clock.cjs");
-const unpack = Function(
-  ["world", "orders", "save", "siege", "art/beds", "basin", "voyage"]
-    .map((id) => fs.readFileSync(path.join(__dirname, id + ".js"), "utf8"))
-    .join("\n") + ";return unpackWorld",
-)();
+const unpack = require("./runtime.cjs").unpackWorld;
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "orchard-input-"));
 const file = path.join(folder, "crew.json");
 const names = fs

@@ -2588,7 +2588,8 @@ function inventoryGroups(member) {
     ...(stores.length ? [["City stores", stores]] : []),
   ];
 }
-let inspecting = false;
+let inspecting = false,
+  showingSkills = false;
 const portraitButton = get("cameo");
 const dyedFaces = new Map();
 const paintedFittings = new Map();
@@ -2627,6 +2628,7 @@ function sendOrder(id) {
   checkpoint();
 }
 function toggleOrders(inventory = false) {
+  showingSkills = false;
   if (stream) inventory = true;
   orders.hidden = !orders.hidden && inspecting === inventory;
   inspecting = !orders.hidden && inventory;
@@ -2659,6 +2661,8 @@ function refreshOrders() {
       ? inventoryGroups(selected)
       : [];
   const owner = field && !basinMode ? town.crew[selected.index] : selected;
+  if (showingSkills && !field)
+    groups.splice(0, groups.length, ["Skills", progression.ledger(owner)]);
   const skill = (owner.skill ?? 0) + (field ? selected.earnedSkill : 0);
   const deaths = (owner.deaths ?? 0) + (field ? selected.casualties : 0);
   const signature = JSON.stringify([
@@ -2674,14 +2678,25 @@ function refreshOrders() {
   const heading = document.createElement("header");
   heading.textContent = citizenLabel(selected.name);
   if (inspecting && !basinMode) {
-    const badge = document.createElement("span");
+    const badge = document.createElement(field ? "span" : "button");
     badge.title = field
       ? "Skill after return · " + skill
-      : "Skill " + skill + " · +" + Math.min(3, Math.floor(skill / 4)) + " damage";
+      : "Skill " + skill + " · +" + progression.damage(owner) + " damage";
     if (deaths) badge.title += " · Deaths: " + deaths;
     badge.setAttribute("aria-label", badge.title);
     badge.append(itemStudy("Skill"), String(skill));
     if (deaths) badge.append(" · " + deaths + (deaths === 1 ? " death" : " deaths"));
+    if (!field) {
+      badge.className = "skills";
+      badge.append(showingSkills ? " · Kit" : " · Skills");
+      badge.setAttribute("aria-label", showingSkills ? "Show equipment" : "Show skills");
+      badge.onclick = () => {
+        showingSkills = !showingSkills;
+        orderTick = null;
+        refreshOrders();
+        orders.querySelector(".skills")?.focus({ preventScroll: true });
+      };
+    }
     heading.append(badge);
   }
   const previousOffset = orders.querySelector("section")?.scrollTop ?? 0;
@@ -2693,6 +2708,7 @@ function refreshOrders() {
     if (!items.length && groups.length > 3) continue;
     const list = document.createElement("dl");
     const category = document.createElement("dt");
+    if (title === "Skills") list.className = "trades";
     category.textContent = title;
     list.append(category);
     if (!items.length) items.push(["—", ""]);
@@ -2701,6 +2717,14 @@ function refreshOrders() {
       const count = document.createElement("span");
       const cargoRow = field && (title === "Carried" || title === "Banked");
       count.textContent = quantity > 1 || cargoRow ? "×" + quantity : "";
+      if (title === "Skills") {
+        count.textContent = quantity;
+        const detail = document.createElement("small");
+        detail.textContent = piece;
+        entry.append(name, count, detail);
+        list.append(entry);
+        continue;
+      }
       if (title === "Plan") {
         entry.textContent = name;
         list.append(entry);

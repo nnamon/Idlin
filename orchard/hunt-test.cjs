@@ -6,11 +6,7 @@ const names = fs
   .split("\n")
   .filter((line) => line.startsWith("names "))
   .flatMap((line) => line.split(" ").slice(1));
-const { packWorld, unpackWorld, stepTown, hunt, issueOrder } = Function(
-  ["world", "save", "orders"]
-    .map((id) => fs.readFileSync("orchard/" + id + ".js", "utf8"))
-    .join("\n") + ";return {packWorld,unpackWorld,stepTown,hunt,issueOrder}",
-)();
+const { packWorld, unpackWorld, stepTown, hunt, issueOrder } = require("./runtime.cjs");
 const clock = localClock(names);
 assert.ok(clock.chat("pixel_pete", "!bow"));
 assert.ok(clock.chat("quietkoala", "!musket"));
@@ -66,6 +62,7 @@ for (const switched of [false, true]) {
   }
   assert.ok(hunter.stun);
   assert.equal(herd.health, hp - (switched ? 0 : 3));
+  assert.equal(hunter.xp.hunting ?? 0, switched ? 0 : 12);
 }
 console.log("Hunt orders, delayed hits, stagger, rank change and reload passed");
 if (process.env.IDLIN_LONG === "1") {

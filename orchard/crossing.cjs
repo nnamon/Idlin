@@ -5,13 +5,8 @@ const names = fs
   .split("\n")
   .filter((line) => line.startsWith("names "))
   .flatMap((line) => line.split(" ").slice(1));
-const source = ["world", "save", "orders", "siege", "art/beds", "basin", "voyage"]
-  .map((name) => fs.readFileSync(`orchard/${name}.js`, "utf8"))
-  .join("\n");
 {
-  const { valley, stepVoyage, deckPoint, packWorld, unpackWorld } = Function(
-    source + ";return {valley,stepVoyage,deckPoint,packWorld,unpackWorld}",
-  )();
+  const { valley, stepVoyage, deckPoint, packWorld, unpackWorld } = require("./runtime.cjs");
   // The next lift opens while the prior gate's carrier is still on the road.
   const roster = Array.from({ length: 15 }, (_, i) => "Reed_" + i);
   const late = valley(roster, true);
@@ -100,10 +95,7 @@ const {
   orderWheel,
   packWorld,
   unpackWorld,
-} = Function(
-  source +
-    ";return {route,basinStride,hunt,issueOrder,fieldActivity,fieldDelivery,stepBasin,fieldCommand,valley,stepVoyage,basinOrder,basinDeadline,deckPace,basinPace,bankJewel,lensAvailable,orderWheel,packWorld,unpackWorld}",
-)();
+} = require("./runtime.cjs");
 {
   const road = route([
     [0, 0],
@@ -241,9 +233,14 @@ function embark() {
 }
 
 {
-  const { courier, iceReturn, abbeyReturn, huntEnd, winterTrails, wearMadder } = Function(
-    source + ";return {courier,iceReturn,abbeyReturn,huntEnd,winterTrails,wearMadder}",
-  )();
+  const {
+    courier,
+    iceReturn,
+    abbeyReturn,
+    huntEnd,
+    winterTrails,
+    wearMadder,
+  } = require("./runtime.cjs");
   const town = valley(names, true);
   while (town.tick < 610) stepVoyage(town);
   const hunter = town.crew.find((m) => m.role === 5);
@@ -397,10 +394,12 @@ function contest(style, push, assistance = false, recallAt = 0) {
     assert.equal(scout.state, stranded ? "stranded" : "fallen");
     assert.deepEqual(scout.lostKit, { "Sun brooch": 1 });
     assert.equal(scout.lostJewel, "keeper");
+    const priorHauling = retry.crew[0].xp.hauling ?? 0;
     const resumed = unpackWorld(packWorld(retry), names);
     stepVoyage(retry);
     stepVoyage(resumed);
     assert.ok(packWorld(retry) === packWorld(resumed));
+    assert.equal(retry.crew[0].xp.hauling ?? 0, priorHauling);
   }
   while (town.expedition) stepVoyage(town);
   town = unpackWorld(packWorld(town), names);
@@ -415,6 +414,11 @@ function contest(style, push, assistance = false, recallAt = 0) {
     field = town.expedition,
     scout = field.crew[0];
   const prior = town.crew[0].skill;
+  const banked = scout.saved;
+  scout.saved = 1.5;
+  assert.throws(() => unpackWorld(packWorld(town), names), /Incompatible expedition/);
+  scout.saved = banked;
+  const beforeHauling = town.crew[0].xp.hauling ?? 0;
   assert.equal(scout.wounds, 4);
   assert.ok(scout.bundle);
   assert.equal(scout.earnedSkill, 0);
@@ -428,6 +432,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
   assert.equal(scout.push, false);
   while (town.expedition) stepVoyage(town);
   assert.equal(town.crew[0].skill, prior + 1);
+  assert.equal(town.crew[0].xp.hauling, beforeHauling + scout.saved * 3);
   assert.equal(town.crew[0].jewel.rank, 2);
   console.log("Opal retreat, casualty, recovery and delivery passed");
 }
@@ -586,10 +591,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
 
 {
   const { valley, stepVoyage, fieldCommand, issueOrder, packWorld, unpackWorld, basinOrder } =
-    Function(
-      source +
-        ";return {valley,stepVoyage,fieldCommand,issueOrder,packWorld,unpackWorld,basinOrder}",
-    )();
+    require("./runtime.cjs");
   const town = valley(names, true);
   while (!town.expedition && town.tick < 5000) stepVoyage(town);
   const first = town.expedition;

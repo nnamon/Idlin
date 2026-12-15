@@ -1,7 +1,7 @@
 # Moving shared game rules into Orchard Lock
 
 Orchard runs the same browser scripts in a tab and in the local owner.
-`orchard/clock.cjs` reads those scripts into a function. The read-only
+`orchard/runtime.cjs` loads those scripts for the owner and tests. The read-only
 viewer receives the object graph encoded by `orchard/save.js`. Route table
 positions and object identity matter to this format. It cannot load a
 `packages/sim` save. The older game already has tested rules for programs,
@@ -45,11 +45,13 @@ Following controls. It must never run a second copy of an owner’s world.
    sensors and actions. Start with one citizen and one enemy on a real
    landing. Check bounded execution, bad bytecode, save during an action
    and replay. The renderer consumes the resulting action and target.
-5. **Loot and skills.** Reuse the seeded rolls in `packages/sim/src/items.ts`
-   and the curve in `skills.ts`. Persist item IDs, affixes, owner and slot.
-   Award XP on resolved work. Test equip, transfer, death, bank and reload
-   with the same item and XP totals visible in inventory. The current
-   Orchard skill counter is still a single number.
+5. **Loot and skills.** [Progression](../../orchard/progression.ts) imports
+   the level curve and XP ceiling from `packages/sim/src/skills.ts`.
+   Hunting, Engineering and Hauling now advance on resolved work. The
+   earlier general skill counter still affects damage and job selection.
+   Next, reuse the seeded rolls in `packages/sim/src/items.ts`. Persist item
+   IDs, affixes, owner and slot. Test equip, transfer, death, bank and reload
+   with the same item and XP totals visible in inventory.
 6. **Content and build.** Move encounter, recipe and region definitions
    behind validated IDs as their rules migrate. Prove that an additional
    definition needs no save branch. Run the portable build and browser
@@ -58,8 +60,10 @@ Following controls. It must never run a second copy of an owner’s world.
 
 ## Current checks
 
-`docker compose run --rm dev pnpm gate` covers the packages and eight Orchard
-scripts. The crew test sends message events through the owner process and
+`docker compose run --rm dev pnpm gate` builds the progression bundle and
+runs nine Orchard tests alongside the package tests. The progression test
+compares the browser bundle and Node rules at all 99 level thresholds.
+The crew test sends message events through the owner process and
 checks the saved order. The browser test below also packages the portable
 owner, observes the order in Following and reconnects after restart. Run it
 after the [asset build](../../orchard/README.md#build-and-verify) when the

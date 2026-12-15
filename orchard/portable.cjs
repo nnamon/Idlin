@@ -14,6 +14,7 @@ function portable(folder) {
       "owner.cjs",
       "input.cjs",
       "clock.cjs",
+      "runtime.cjs",
       "crew.cjs",
       "broadcast.cjs",
       "watch.js",

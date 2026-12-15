@@ -25,11 +25,7 @@ const {
   bellPath,
   trailPace,
   footingNote,
-} = Function(
-  fs.readFileSync("orchard/world.js", "utf8") +
-    fs.readFileSync("orchard/orders.js", "utf8") +
-    ";return {valley,stepTown,assignments,shorePoint,shelf,bankPoint,position,distance,hunt,fitGlass,winterDrive,resolveDrive,floodRisk,launch,issueOrder,smallRoute,bellPath,trailPace,footingNote}",
-)();
+} = require("./runtime.cjs");
 {
   const town = valley(viewers.slice(0, 3));
   town.journeys = 4;
@@ -75,13 +71,16 @@ for (const staffed of [true, false]) {
   const stock = town.iron;
   assert.equal(Boolean(job.smith), staffed);
   const skill = job.smith?.skill;
+  const engineering = job.smith?.xp.engineering ?? 0;
   advance(2301);
+  if (staffed) assert.equal(job.smith.xp.engineering ?? 0, engineering);
   assert.equal(job.state, staffed ? "forging" : "empty");
   assert.equal(town.iron, stock - Number(staffed));
   advance(2309);
   assert.equal(job.state, staffed ? "forged" : "empty");
   if (staffed) {
     assert.equal(job.smith.skill, skill + 1);
+    assert.equal(job.smith.xp.engineering, engineering + 45);
     assert.ok(job.porter.work.left - job.smith.work.left >= 35);
   }
   advance(2314);
