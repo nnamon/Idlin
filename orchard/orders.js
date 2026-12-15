@@ -195,6 +195,20 @@ function availableOrders(world, citizen) {
   }
   if (citizen.role < 5 || citizen.rescue) return choices;
   if (
+    canCloseValve(world, citizen) &&
+    citizen.road.length - citizen.progress > valveDistance + 40
+  ) {
+    const pack = world.packs[2];
+    if (!pack.valve)
+      offer("valve", "Cool the ford · stop for 1.8 s", () => {
+        pack.valve = { by: citizen.name };
+      });
+    else if (pack.valve.by === citizen.name && pack.valve.started == null)
+      offer("valve", "Leave the valve open", () => {
+        delete pack.valve;
+      });
+  }
+  if (
     atSluice(world, citizen) &&
     !citizen.seal &&
     !world.packs[1].donor &&
@@ -253,7 +267,10 @@ function availableOrders(world, citizen) {
     !citizen.recall &&
     world.phase === "landing"
   ) {
-    offer("home", "Return now", () => {
+    const valve = world.packs[2].valve;
+    const turning = valve?.by === citizen.name && world.tick - valve.started < valveTicks;
+    offer("home", turning ? "Return after closing the valve" : "Return now", () => {
+      if (valve?.by === citizen.name && valve.started == null) delete world.packs[2].valve;
       citizen.recall = true;
     });
   }

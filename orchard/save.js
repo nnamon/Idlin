@@ -73,6 +73,16 @@ function unpackWorld(text, names) {
     )
       throw Error("Invalid stair clearance");
   }
+  if (farBank?.valve != null) {
+    const { by, started } = farBank.valve;
+    if (
+      regionIndex(world) !== 2 ||
+      !roster.includes(by) ||
+      (started !== undefined &&
+        (!Number.isSafeInteger(started) || started < 1 || started > world.tick))
+    )
+      throw Error("Invalid discharge valve");
+  }
   if (world.flywheel != null && typeof world.flywheel !== "boolean")
     throw Error("Invalid flywheel");
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))

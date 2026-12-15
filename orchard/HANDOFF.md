@@ -364,6 +364,11 @@ and an archer already beyond reach. The other guards stay at their sites.
 The flying horde still attacks the shield alone. The cable ferry on ordinary landings rescues citizens before departure.
 Its cargo protection still applies.
 
+At Calder Works the upper party can close the discharge above the
+far ford. Check valve.webp and valve-return.jpg against resume.cjs.
+The flood deadline still applies. Check late orders on smaller crews
+before changing the stop length.
+
 The glasshouse flywheel uses tin, quartz and bog oak on repeat expeditions.
 Check the reserve at the first wave with flywheel.cjs. Both city orders
 default to keeping the materials. See the catalogue for charge timing.

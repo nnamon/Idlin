@@ -791,7 +791,25 @@ the abbey. Bake both frames after the far shrubs or the lamp floats.
 (1534, 493). `bankWeather` draws ripples there and places the steam along
 the slowed section of the trail. Move the pool and ripple origin together
 if changing the trail. The grate marks the downhill edge. The winding hall
-and the valve yard are scenery; the crew cannot work them.
+and the large valve yard remain scenery. The smaller wheel on the
+discharge pipe at (1434,429) is operable.
+
+Use X or `!valve` on the upper route with more than 290 units left.
+The first volunteer reserves the wheel on `packs[2].valve`. A second
+order from the same hunter before the final 40 units cancels. Recalling
+the hunter before work starts releases the wheel. After that the hunter
+finishes the turn before leaving. The reservation expires with the pack.
+At 250 units from the end the scout stops for 18 ticks. Both the wheel
+in `dischargeValve` and the winching pose use `valveTurn`. The two
+foot anchors sample the same approach as the body through `railPoint`.
+After nine more ticks `trailPace` restores normal speed across the ford
+in both directions. Nobody volunteers by default.
+
+Run valve.cjs for valve.webp (324×206, 75 frames at 15 fps from tick
+4659), valve.png and valve-return.jpg. Run resume.cjs for the two
+returns with and without the stop. With the fixture crew the far party
+banks at ticks 4953 and 4927 with the valve closed, 4966 and 4935
+with it open. These times include the hunt.
 
 Pale Mere's drive meets a giant otter at (812, 828) on the near bank.
 `winterDrive` sets `town.boar.otter` for this stop only. `resolveDrive` saves

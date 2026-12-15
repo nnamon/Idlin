@@ -19,6 +19,11 @@ clears it. During travel the card shows a requested trail when there is one.
 Assignments are settled at arrival. The card keeps recent delivery and
 credit messages ahead of the request.
 
+At Calder Works select an outbound hunter on the upper rail line and
+press X to shut the discharge on the way past. The hunter stops for
+1.8 seconds. Nine ticks later the runoff stops slowing the far party.
+Press X again before reaching the pipe to cancel.
+
 On the viaduct after a Basin trip, select a citizen and press Z to order
 pear cordial. The glasshouse needs three pears, one salt and two reeds.
 Z cancels until bottling starts. I shows the flask in storage once filled.

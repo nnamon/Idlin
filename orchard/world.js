@@ -215,6 +215,28 @@ const mereTrails = [
   farTrails[3],
 ];
 for (const trail of mereTrails) trail.ice = true;
+const valveDistance = 250;
+const valveTicks = 18;
+const coolingTicks = 9;
+function canCloseValve(town, member) {
+  return (
+    regionIndex(town) === 2 &&
+    town.phase === "landing" &&
+    member.role === 5 &&
+    !member.transfer &&
+    !member.rescue &&
+    !member.recall &&
+    !member.returnRoad &&
+    member.direction === 1 &&
+    !town.packs[0].spent &&
+    (!town.open || town.open > valveTicks + 1) &&
+    member.road.length - member.progress > valveDistance
+  );
+}
+function cooledRunoff(town) {
+  const valve = town.packs[2].valve;
+  return valve?.started != null && town.tick - valve.started >= valveTicks + coolingTicks;
+}
 const treadTicks = 6;
 const treadRemaining = Math.round(sunTrails[2].length - sunTrails[2].stairStart);
 const trailHazards = {
@@ -230,6 +252,7 @@ function trailHazard(town, member, remaining) {
 function trailPace(town, member, remaining) {
   const hazard = trailHazard(town, member, remaining);
   if (!hazard) return 1;
+  if (hazard === trailHazards[2] && cooledRunoff(town)) return 1;
   if (hazard === trailHazards[4] && town.tick - town.packs[2].clearedAt >= treadTicks) return 1;
   return member.grip ? (1 + hazard.pace) / 2 : hazard.pace;
 }
@@ -245,6 +268,8 @@ function footingNote(town, member) {
   const remaining = (member.road.trail ?? member.road).length - member.progress;
   const hazard = trailHazard(town, member, remaining);
   if (!hazard) return null;
+  if (hazard === trailHazards[2] && cooledRunoff(town))
+    return "Runoff cooled by " + town.packs[2].valve.by;
   if (trailPace(town, member, remaining) === 1)
     return "Steps cleared by " + town.packs[2].clearedBy;
   return hazard.name + (member.grip ? " · cleats fitted" : " · slowed");
@@ -2716,6 +2741,13 @@ function stepTown(town) {
   }
   const boarding = [];
   if (town.ferry) recover(town);
+  const valve = town.packs[2].valve;
+  if (
+    valve &&
+    valve.started == null &&
+    !town.crew.some((m) => m.name === valve.by && canCloseValve(town, m))
+  )
+    delete town.packs[2].valve;
   if (regionIndex(town) === 5) breakShelf(town);
   if (town.open > 0 && !--town.open) {
     town.floodTick = town.tick;
@@ -2805,6 +2837,15 @@ function stepTown(town) {
       scout = role >= 5,
       solo = town.crew.length < 6;
     member.prior = member.progress;
+    const operating = valve && valve.by === member.name && valve.started != null;
+    if (operating && town.tick - valve.started <= valveTicks) {
+      member.face = 1;
+      if (town.tick - valve.started === valveTicks) {
+        town.notice = [name, "Shut the discharge valve"];
+        member.action = "Crossing";
+      }
+      continue;
+    }
     if (member.delay > 0) {
       member.delay--;
       continue;
@@ -2938,6 +2979,18 @@ function stepTown(town) {
       }
     }
     member.progress = Math.max(0, Math.min(limit, member.progress + member.direction * speed));
+    if (
+      valve &&
+      valve === town.packs[2].valve &&
+      valve.by === name &&
+      valve.started == null &&
+      member.direction === 1 &&
+      road.length - member.progress <= valveDistance
+    ) {
+      member.progress = road.length - valveDistance;
+      valve.started = town.tick;
+      member.action = "Closing the discharge valve";
+    }
     // A climber with cleats can lever the loose edging off the bottom tread.
     if (
       member.grip &&

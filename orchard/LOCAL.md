@@ -27,6 +27,12 @@ an order, paste this line into the terminal and press Enter.
 { "sender": "LuckyLuka_", "message": "!trail" }
 ```
 
+At Calder Works, send `!valve` from a scout on the upper haul line
+before reaching the pipe. Repeat to cancel before the final approach.
+One scout can stop for 1.8 seconds to close the discharge. After another
+0.9 seconds the far party can cross the ford at full pace until departure.
+A recall during the turn takes effect once the valve shuts.
+
 During travel after a Basin harvest, send `!cordial` while a grower has
 a free bottling shift. It costs three pears, one salt and two reeds.
 Repeat before bottling starts to cancel and recover the ingredients.

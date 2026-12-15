@@ -182,3 +182,55 @@ for (const tick of [6512, 6522, 6605, 6690]) {
 }
 console.log("Pale Mere bell and loaded return matched through tick", replay.tick);
 console.log(checkpoints, "save/resume checkpoints matched through tick", control.tick);
+
+{
+  const works = valley(names, true);
+  const advance = (town, tick) => {
+    while (town.tick < tick) stepTown(town);
+  };
+  const copy = (town) => unpackWorld(packWorld(town), names);
+  const job = (town) => issueOrder(town, "xXxKittyKatxXx", "valve");
+  assert.equal(job(works), false);
+  advance(works, 4620);
+  const hot = copy(works);
+  assert.ok(job(works));
+  assert.equal(issueOrder(works, "frogsong_", "valve"), false);
+  assert.ok(job(works));
+  assert.ok(!works.packs[2].valve);
+  assert.ok(job(works));
+  const recalled = copy(works);
+  assert.ok(issueOrder(recalled, "xXxKittyKatxXx", "home"));
+  assert.ok(!recalled.packs[2].valve);
+  assert.ok(issueOrder(recalled, "frogsong_", "valve"));
+  advance(works, 4671);
+  const scout = works.crew[13];
+  const valve = works.packs[2].valve;
+  assert.equal(valve.started, 4665);
+  assert.equal(scout.prior, scout.progress);
+  assert.equal(scout.action, "Closing the discharge valve");
+  assert.equal(job(works), false);
+  const invalid = copy(works);
+  invalid.packs[2].valve.started = invalid.tick + 1;
+  assert.throws(() => copy(invalid), /Invalid discharge valve/);
+  const resumed = copy(works);
+  advance(works, 4683);
+  advance(hot, 4683);
+  assert.ok(hot.crew[13].progress - scout.progress >= 18 * 5);
+  const times = [];
+  for (const world of [works, hot]) {
+    const crew = world.crew.filter((m) => m.role === 7);
+    const arrivals = [];
+    while (world.tick < 5000) {
+      stepTown(world);
+      for (const [i, m] of crew.entries()) if (m.action === "Unloading") arrivals[i] ??= world.tick;
+    }
+    assert.equal(arrivals.filter(Boolean).length, 2);
+    times.push(arrivals);
+  }
+  for (let i = 0; i < 2; i++) assert.ok(times[0][i] < times[1][i]);
+  advance(resumed, 5000);
+  assert.ok(packWorld(works) === packWorld(resumed));
+  advance(works, 6050);
+  assert.ok(!works.packs[2].valve);
+  console.log("Calder return ticks, cooled and hot", times);
+}

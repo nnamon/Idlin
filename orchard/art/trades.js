@@ -546,6 +546,70 @@ function brokenTread(age) {
   pen.restore();
 }
 
+function valveTurn(age) {
+  return smoothUnit(age / valveTicks);
+}
+function dischargeValve(clock, valve) {
+  const { path, disc, rod, wash } = ironwork(pen);
+  const age = valve?.started == null ? -1 : clock - valve.started - 1;
+  const turn = valveTurn(age);
+  pen.save();
+  pen.translate(1434, 429);
+  const bronze = wash(0, -7, 0, 6, "#382723", "#c99c67", "#875139", "#39262a");
+  path("M0 -4L21 -7L23 5L0 4Z", "#201e21", 2);
+  path("M0 -4L21 -7L23 5L0 4Z", bronze);
+  for (const x of [8, 15, 21]) {
+    rod(x, -6, x, 5, 3.4, "#392826");
+    rod(x - 1, -5, x - 1, 2, 1, "#d19b65");
+  }
+  // Sliding iron shutter under the pipe mouth. The last water runs off
+  // before the mist clears on the lower path.
+  const slide = smoothUnit((turn - 0.25) / 0.75);
+  if (slide > 0) {
+    pen.save();
+    pen.beginPath();
+    pen.rect(16, 16, 14, 15 * slide);
+    pen.clip();
+    path("M15 15H30L32 30L14 29Z", wash(16, 0, 30, 0, "#332721", "#81553d", "#624032", "#272225"));
+    rod(17, 16, 16, 29, 1.6, "#bd8955");
+    rod(21, 16, 21, 28, 1.4, "#3c2921");
+    rod(27, 16, 28, 29, 2, "#322524");
+    rod(18, 17, 18, 29, 1, "#b89b6b");
+    rod(24, 16, 24, 28, 1, "#775348");
+    pen.restore();
+    rod(15, 16 + slide * 13, 30, 16 + slide * 13, 2, "#2c2321");
+    rod(16, 15.4 + slide * 13, 24, 15.4 + slide * 13, 0.7, "#c5a371");
+  }
+  // Water breaks into short highlights between the pipe lip and the pool.
+  for (let i = 0; i < 5; i++) {
+    const phase = (clock * 0.21 + i * 0.39) % 1;
+    const y = 16 + phase * 13;
+    if (y < 16 + slide * 13 || slide === 1) continue;
+    const x = 19 + i * 1.65 + Math.sin(i * 5) * phase * phase;
+    rod(x, y, x + (i - 2) * phase * 0.55, y + 1.8, 1, "#d6eae3a6");
+  }
+  pen.rotate(turn * Math.PI * 2);
+  for (let i = 0; i < 4; i++) {
+    rod(0, 0, 6, 0, 2.4, "#371e19");
+    rod(1, -0.45, 6, -0.45, 1, "#b66d41");
+    pen.rotate(Math.PI / 2);
+  }
+  pen.beginPath();
+  pen.arc(0, 0, 6, 0, Math.PI * 2);
+  for (const [width, paint] of [
+    [3.2, "#241c1d"],
+    [1.7, "#a45432"],
+  ]) {
+    pen.lineWidth = width;
+    pen.strokeStyle = paint;
+    pen.stroke();
+  }
+  disc(0, 0, 2.7, 2.7, "#422b21");
+  disc(-0.4, -0.5, 1.5, 1.5, "#d4a46d");
+  disc(4.5, 0, 1.8, 1.6, "#e9bd80");
+  pen.restore();
+  return 1 - smoothUnit((age - valveTicks) / coolingTicks);
+}
 function bankWeather(region, clock, packs = town.packs) {
   if (region === 4) {
     terraceSpring(clock);
@@ -554,6 +618,7 @@ function bankWeather(region, clock, packs = town.packs) {
   const hazard = trailHazards[region];
   if (!hazard) return;
   const road = farTrails[region];
+  const heat = region === 2 ? dischargeValve(clock, packs[2].valve) : 1;
   if (region === 3) return freezingFog(road, hazard, clock);
   const { disc, rod } = ironwork(pen);
   pen.save();
@@ -583,7 +648,7 @@ function bankWeather(region, clock, packs = town.packs) {
     const mist = pen.createRadialGradient(across, level, 0, across, level, drift + 9);
     mist.addColorStop(0, "#ffe8ca75");
     mist.addColorStop(1, "#e7ebff00");
-    pen.globalAlpha = Math.sin(phase * Math.PI);
+    pen.globalAlpha = heat * Math.sin(phase * Math.PI);
     disc(across, level, drift + 9, drift + 9, mist);
     pen.globalAlpha = 1;
   }

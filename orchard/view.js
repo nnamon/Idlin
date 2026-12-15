@@ -956,14 +956,28 @@ function stairPosition(member, travel) {
 // Locate both boots on the moving character's path. Across a bend the free
 // foot reaches into the new bearing before the support foot releases.
 const railStride = 26;
+function railPoint(member, travel) {
+  const point = shorePoint(member, travel);
+  const valve = town.packs[2]?.valve;
+  if (member.role !== 5 || valve?.by !== member.name || member.direction < 0 || member.returnRoad)
+    return point;
+  const stop = member.road.length - valveDistance;
+  const weight = smoothUnit(1 - Math.abs(travel - stop) / 40);
+  if (!weight) return point;
+  const [x, y] = shorePoint(member, stop);
+  const size = atlas.scale[costumes.get(member.name)] * 0.756;
+  const base = (429 + 35 * size) / (1 - 0.017 * size);
+  const unit = size * (0.7 + 0.00034 * base);
+  return [point[0] + weight * (1434 - 16 * unit - x), point[1] + weight * (base - y)];
+}
 function railFooting(member, travel, stride, unit) {
-  const [x, y] = shorePoint(member, travel);
+  const [x, y] = railPoint(member, travel);
   const step = Math.round(stride * 24) % 12;
   const fraction = stride * 2 - Math.floor(Math.round(stride * 24) / 12);
   const swing = footSwing[step];
   const feet = [1, -1 + 4 * swing].map((advance) => {
     const along = ((advance - 2 * fraction) * railStride) / 4;
-    const [target, base] = shorePoint(member, travel + along * member.direction);
+    const [target, base] = railPoint(member, travel + along * member.direction);
     const snap = (n) => Math.round(n * 4) / 4;
     return [snap(((target - x) * member.face) / unit), snap((base - y) / unit)];
   });
@@ -974,7 +988,7 @@ function gait(member, work, trip, laden, scale, fraction) {
   if (step?.tick !== town.tick) {
     const point = (travel) =>
       member.role >= 5
-        ? shorePoint(member, travel)
+        ? railPoint(member, travel)
         : member.role < 2
           ? bankPoint(member, travel)
           : position(member.road, travel);
@@ -1642,7 +1656,7 @@ function draw() {
     const travel = member.prior + (member.progress - member.prior) * fraction,
       scout = member.role >= 5;
     let [left, base] = position(member.road, travel);
-    if (scout) [left, base] = shorePoint(member, travel);
+    if (scout) [left, base] = railPoint(member, travel);
     const recovery = clock - (member.contact ?? -100);
     if (
       scout &&
@@ -1797,7 +1811,11 @@ function draw() {
     const driveAge =
       member === town.freight?.driver ? town.travel - 1 + fraction - town.freight.ready : -1000;
     const pressing = town.journeys % 2 || trip || work ? -1 : pressAge(member, fraction);
+    const valve = town.packs[2]?.valve;
+    const valveAge = valve?.by === member.name ? clock - valve.started - 1 : -1;
+    const turningValve = valveAge >= 0 && valveAge < valveTicks && !trip;
     const winching =
+      turningValve ||
       (pressing >= 0 && pressing < 13) ||
       member.winding ||
       work?.tending ||
@@ -1866,8 +1884,9 @@ function draw() {
       atlas.frames[outfit][mode + atlas.modes * (angle + 1)] ||
       atlas.frames[outfit][mode + atlas.modes];
     const cycle = style && mode === 1 ? sortieCycle(poses, style) : poses;
-    const beat =
-      work?.spinning || work?.stitching
+    const beat = turningValve
+      ? valveTurn(valveAge)
+      : work?.spinning || work?.stitching
         ? ((work.beat + fraction) % 13) / 13
         : pressing >= 0
           ? pressing < 13
@@ -2102,6 +2121,9 @@ function draw() {
     const context =
       (selected.drinking ? selected.drinking + "’s cordial · 20% faster" : null) ??
       footingNote(town, selected) ??
+      (town.packs[2]?.valve?.by === selected.name && canCloseValve(town, selected)
+        ? "Stopping to cool the ford"
+        : null) ??
       reason ??
       (entrusted ? "Hawk carrying glass" : null) ??
       protection ??
@@ -2557,6 +2579,7 @@ const orderKeys = {
   style: "k",
   sash: "v",
   laurel: "n",
+  valve: "x",
   cordial: "z",
   press: "p",
   lend: "l",
