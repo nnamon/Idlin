@@ -67,6 +67,23 @@ function drakeArc(a, b, c, t) {
   const u = 1 - t;
   return u * u * a + 2 * t * u * b + t * t * c;
 }
+// Limit a spot to the projected space beside a curved spar. Start at the
+// spot's station and project onto the tangent again as the rib bends away.
+function ribGap(x, y, ax, ay, bx, by, cx, cy, t) {
+  const dx = bx - ax,
+    dy = by - ay;
+  const bendX = cx - bx - dx,
+    bendY = cy - by - dy;
+  for (let n = 0; n < 3; n++) {
+    const u = dx + t * bendX,
+      v = dy + t * bendY;
+    const gapX = x - drakeArc(ax, bx, cx, t),
+      gapY = y - drakeArc(ay, by, cy, t);
+    t = Math.max(0, Math.min(1, t + (u * gapX + v * gapY) / (2 * (u * u + v * v) || 1)));
+  }
+  return Math.hypot(x - drakeArc(ax, bx, cx, t), y - drakeArc(ay, by, cy, t));
+}
+
 function neckStation(head, level, shoulder, base, t) {
   const bend = head + (shoulder - head) * 0.38;
   const high = base + (level - base) * 0.18;
@@ -328,24 +345,28 @@ function paintDrake(ink, pose, elder, right) {
           mark % 3 ? "#21132824" : "#ffd7a52e",
         );
       }
+      // A strip between two curved ribs. Keep the pigment at fixed fractions
+      // across the strip and along its length as the wrist turns.
       for (let vein = 1; vein <= 7; vein++) {
-        const weight = vein / 8;
-        const end = tip + (tips[index + 1][0] - tip) * weight;
-        path(
-          `M${palm}Q${elbow + (end - tip) * 0.7} ${ridge - 1} ${end} ${level - 6 + index}`,
-          vein % 2 ? "#ffbf7229" : "#2e192239",
-          0.72,
-        );
-      }
-    }
-    if (pose.springDrake && !far) {
-      for (const [index, [tip, level]] of tips.entries()) {
-        if (!index) continue;
+        const s = vein / 8;
+        const x = tip + (nextX - tip) * s;
+        const y = level + (nextY - level) * s;
+        const mid = x - 11 * bearing;
+        path(`M${palm}Q${mid} ${ridge} ${x} ${y}`, vein % 2 ? "#ffbf7229" : "#2e192239", 0.72);
+        if (vein !== 4 || !pose.springDrake || far) continue;
         for (let spot = 0; spot < 4; spot++) {
-          const weight = 0.56 + spot * 0.085;
-          const across = palm[0] + (tip - palm[0]) * weight + 4;
-          const high = palm[1] + (level - palm[1]) * weight - 4;
-          disc(across, high, 1.8 - spot * 0.27, 1.2, "#e3bc879c");
+          // The outer panel pinches near the wrist on the downstroke.
+          const t = index === 0 ? 0.54 + spot * 0.05 : 0.45 + spot * 0.08;
+          const px = drakeArc(palm[0], mid, x, t);
+          const py = drakeArc(palm[1], ridge, y, t);
+          const radius = Math.max(
+            0,
+            Math.min(
+              ribGap(px, py, palm[0], palm[1], elbow, ridge, tip, level, t),
+              ribGap(px, py, palm[0], palm[1], nextX - 11 * bearing, ridge, nextX, nextY, t),
+            ) - 1.3,
+          );
+          disc(px, py, Math.min(radius, 1.8 - spot * 0.27), Math.min(radius, 1.2), "#e3bc879c");
         }
       }
     }

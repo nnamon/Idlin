@@ -92,6 +92,108 @@ async function bankStudy(page, spring) {
       return point;
     };
     const poses = [];
+    // Read the paths sent to the painter, independently of the geometry helpers.
+    const tools = ironwork;
+    const study = document.createElement("canvas");
+    const cellWidth = 544,
+      cellHeight = 448;
+    study.width = 4 * cellWidth;
+    study.height = 2 * cellHeight;
+    const sample = study.getContext("2d");
+    sample.fillStyle = "#384842";
+    sample.fillRect(0, 0, study.width, study.height);
+    let drift = 0,
+      clearance = Infinity;
+    function checkWing(pose, elder, right) {
+      const ribs = [],
+        veins = [],
+        spots = [];
+      let clip;
+      const cell = [0, 18, 48, 53].indexOf(poses.length);
+      ironwork = (ctx) => {
+        const brush = tools(ctx);
+        return {
+          ...brush,
+          path(shape, color, width) {
+            if (color === "#200f2591" || color === "#ffbf7229" || color === "#2e192239") {
+              const curve = shape
+                .slice(1)
+                .split(/[Q, ]+/)
+                .map(Number);
+              if (curve.length !== 6 || !curve.every(Number.isFinite))
+                throw Error("Invalid wing curve");
+              (color === "#200f2591" ? ribs : veins).push(curve);
+            }
+            if (cell >= 0) brush.path(shape, color, width);
+          },
+          disc(x, y, w, h, color) {
+            if (color === "#e3bc879c") spots.push([x, y, w, h, clip]);
+            if (cell >= 0) brush.disc(x, y, w, h, color);
+          },
+        };
+      };
+      sample.save();
+      sample.beginPath();
+      sample.rect(cell * cellWidth, Number(right) * cellHeight, cellWidth, cellHeight);
+      sample.clip();
+      sample.translate(cell * cellWidth + cellWidth / 2, Number(right) * cellHeight + 344);
+      const originalClip = sample.clip;
+      sample.clip = function (path) {
+        clip = path;
+        originalClip.call(this, path);
+      };
+      sample.scale(2, 2);
+      try {
+        paint(sample, pose, elder, right);
+      } finally {
+        sample.clip = originalClip;
+        sample.restore();
+        ironwork = tools;
+      }
+      if (ribs.length !== 8 || veins.length !== 42 || spots.length !== (spring ? 12 : 0))
+        throw Error("Missing wing pigment");
+      const at = (rib, t, axis) =>
+        (1 - t) ** 2 * rib[axis] + 2 * t * (1 - t) * rib[axis + 2] + t * t * rib[axis + 4];
+      for (let panel = 0; panel < 6; panel++) {
+        const start = panel + Math.floor(panel / 3);
+        const a = ribs[start],
+          b = ribs[start + 1];
+        for (let v = 1; v <= 7; v++) {
+          const vein = veins[panel * 7 + v - 1];
+          for (let k = 0; k < 6; k++)
+            drift = Math.max(drift, Math.abs(vein[k] - (a[k] + ((b[k] - a[k]) * v) / 8)));
+        }
+        if (!spring || panel < 3) continue;
+        for (let j = 0; j < 4; j++) {
+          const [x, y, w, h, membrane] = spots[(panel - 3) * 4 + j];
+          if (!(w > 0 && h > 0)) throw Error("Collapsed wing spot");
+          // Test the actual clip in wing coordinates after restoring the transform.
+          for (let k = 0; k < 32; k++) {
+            const angle = (k * Math.PI) / 16;
+            if (
+              !membrane ||
+              !sample.isPointInPath(
+                membrane,
+                x + (w + 0.1) * Math.cos(angle),
+                y + (h + 0.1) * Math.sin(angle),
+              )
+            )
+              throw Error("Clipped wing spot " + [poses.length, right, panel - 3, j]);
+          }
+          const t = (panel === 3 ? [0.54, 0.59, 0.64, 0.69] : [0.45, 0.53, 0.61, 0.69])[j];
+          const centre = (axis) => (at(a, t, axis) + at(b, t, axis)) / 2;
+          drift = Math.max(drift, Math.hypot(x - centre(0), y - centre(1)));
+          for (const rib of [a, b])
+            for (let k = 0; k <= 100; k++) {
+              const dx = at(rib, k / 100, 0) - x,
+                dy = at(rib, k / 100, 1) - y;
+              clearance = Math.min(clearance, Math.hypot(dx, dy) - Math.max(w, h) - 1.1);
+            }
+        }
+      }
+      if (!(drift < 1e-6 && clearance > 0))
+        throw Error("Wing pigment " + [town.tick, right, drift, clearance]);
+    }
     let recorded = false;
     paintDrake = (ctx, pose, elder, right) => {
       rows = [];
@@ -108,6 +210,7 @@ async function bankStudy(page, spring) {
         )
           throw Error("Scale row detached at " + town.tick);
       }
+      for (const bearing of [false, true]) checkWing(pose, elder, bearing);
       recorded = true;
       if (spring) ink.drawImage(ctx.canvas, 0, poses.length * height, width, height);
       poses.push([pose.glance, pose.bank, pose.trail]);
@@ -166,7 +269,15 @@ async function bankStudy(page, spring) {
       paintDrake = paint;
       neckStation = station;
     }
-    return { start, poses, strip: film.toDataURL("image/webp", 0.96), sheet: contact.toDataURL() };
+    return {
+      start,
+      poses,
+      drift,
+      clearance,
+      bearings: study.toDataURL(),
+      strip: film.toDataURL("image/webp", 0.96),
+      sheet: contact.toDataURL(),
+    };
   }, spring);
   assert.equal(result.poses.length, 54);
   const peak = result.poses.map((p) => p[1]);
@@ -177,7 +288,17 @@ async function bankStudy(page, spring) {
     assert.ok(head > body && body > tail);
   }
   const name = spring ? "spring-bank" : "elder-bank";
-  console.log(name, result.start, peak.indexOf(Math.max(...peak)));
+  console.log(
+    name,
+    result.start,
+    peak.indexOf(Math.max(...peak)),
+    result.drift,
+    spring ? result.clearance : "no spots",
+  );
+  fs.writeFileSync(
+    path.join(__dirname, "dist", name + "-bearings.png"),
+    Buffer.from(result.bearings.split(",")[1], "base64"),
+  );
   assert.ok(result.strip.startsWith("data:image/webp;base64,"));
   for (const [ext, data] of [
     ["png", result.sheet],

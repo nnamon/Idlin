@@ -667,7 +667,28 @@ row positions during both turns. Inspect the marks just below the jaw
 at half speed as well. A test of the centreline cannot catch sliding
 paint inside a correctly placed outline.
 
-The wing marks follow the ribs and the tail marks follow the cubic spine.
+On each wing panel, interpolate between the two bounding quadratic ribs.
+A vein at fraction s takes that fraction of the gap between the control
+points and between the tips. Both ribs start at the wrist. On the near
+wing of the spring drake, the four gold spots follow the middle vein
+(s = ½) at t = 0.45, 0.53, 0.61 and 0.69 along the curve. The outer panel
+narrows at the wrist and uses 0.54, 0.59, 0.64 and 0.69. Keep those
+coordinates fixed through the bank. A straight line from wrist to tip
+cuts across the panel during the dive. As the wing folds, `ribGap`
+projects each centre onto the neighbouring spars to bound the spot size.
+
+`bank.cjs` reads the brush paths in both bearings at 30 fps for 54 frames
+from Opal tick 528 and Calder tick 4799. It checks the vein curves and
+spot centres against the ribs within 0.000001 drawing units and samples
+each rib at 101 points for clearance from the solid 2.2-unit stroke.
+It checks 32 points around each spot, expanding both radii by 0.1 units
+inside the clipping path to catch marks cut off by the scalloped edge.
+Compare frames 0, 18, 48 and 53 in `spring-bank-bearings.png` and
+`elder-bank-bearings.png`. Watch the turn studies in the baseline gallery,
+then open each for quarter speed and step with the arrow keys. Look for
+paint crossing a spar and for marks disappearing under the trailing edge.
+
+The tail marks follow the cubic spine.
 Each leg has two painted segments. The scales use segment coordinates and
 the shading projects the overhead light onto those axes. During the climb
 the front wrist folds first. The hind foot follows and curls farther back.
