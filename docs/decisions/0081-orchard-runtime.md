@@ -83,8 +83,10 @@ upper and a lower berth before, on and after both debits and the cast.
    supply one predicate. In the Basin, a scout can set a retreat condition for stagger
    recovery. It reads remaining health, others in the same fight and ticks
    to departure. The field record keeps the condition and latest decision
-   until reset or departure. Movement, other occupations and monster
-   targeting in the Basin still use their own decision logic. Each needs an explicit sensor
+   until reset or departure. Basin keepers read `threat_distance` as the smallest
+   active style range and `threat_friends` as the remaining fighter count.
+   The owner resolves the program’s target before a blow. Movement,
+   occupations and other Basin monsters still use their own decision logic. Each needs an explicit sensor
    and action mapping before it can accept a program.
 5. **Loot and skills.** [Progression](../../orchard/progression.ts) imports
    the level curve and XP ceiling from `packages/sim/src/skills.ts`.

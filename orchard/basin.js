@@ -474,11 +474,15 @@ function stepBasin(world) {
       site.target = null;
       continue;
     }
-    if (site.guard) site.target = group[site.hits % group.length];
+    const target =
+      site.guard === "keeper"
+        ? tactics.keeperTarget(group, site.hits, (member) => basinStyles[member.style].range)
+        : group[site.hits % group.length];
+    if (site.guard) site.target = target;
     if (!site.charge) site.charge = site.engine ? 28 : 21;
     if (world.tick >= site.rootUntil && --site.charge === 0) {
       site.rush = world.tick;
-      const target = group[site.hits++ % group.length];
+      site.hits++;
       if (site.guard) site.landing = basinAim(target);
       const style = basinStyles[target.style];
       const phase = target.beat % style.cycle;

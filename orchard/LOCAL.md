@@ -309,6 +309,12 @@ banked, the streamer can toggle the shield lens with `!lens` before the last
 messages into it directly. The read-only feed exposes the full game state to
 local processes on the same computer.
 
+At Silver, Tin and Quartz, a scout fighting with a sword draws the
+aqueduct keeper’s next blow away from ranged companions. The keeper
+can turn on them while the sword scout is staggered or heading home.
+Watch the chevron before contact. If several sword scouts are fighting,
+the keeper rotates among them in crew order.
+
 ### Retreat rules
 
 During a Basin stop, send `!retreat hp <= 3` to head home after the

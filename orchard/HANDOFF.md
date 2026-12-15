@@ -539,6 +539,18 @@ survive. The field counts casualties immediately and departure books
 deaths and skill once. Recovery takes 80 ticks at most, even without a
 jewel. Run crossing.cjs for both choices and a reload during recovery.
 
+At a keeper site, `keeperTarget` runs before the charge advances.
+The keeper sees the shortest active style range and the number of
+other fighters. Its nearest choice draws from the zero-range scouts.
+The hit count rotates ties. A VM fault falls back to crew rotation.
+The resolved citizen is `site.target`. At contact `site.landing` holds
+the impact point through recovery even when the target changes.
+
+Run `keeper-view.cjs` in the capture service. Compare the Silver yard
+in `keeper-briar-contact.jpg` and `keeper-sword-contact.jpg`.
+The two 20 fps WebP sheets have eight columns and eight rows of
+640 × 320 frames, with contact at frame 28 counting from zero.
+
 The Following card and crew band read the last recovery when a wounded
 scout turns back. A new destination or cargo takes precedence. The drake
 warning overrides both while the scout is in reach. Run `retreat-view.cjs`

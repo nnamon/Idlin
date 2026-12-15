@@ -1,6 +1,13 @@
 import { syscall } from "../packages/sim/src/syscalls.ts";
 import { compileTactics } from "../packages/sim/src/tactics.ts";
-import { MEMORY_SLOTS, OP, operandsOf, type Program, runDecision } from "../packages/sim/src/vm.ts";
+import {
+  MEMORY_SLOTS,
+  OP,
+  operandsOf,
+  type Program,
+  runDecision,
+  validateProgram,
+} from "../packages/sim/src/vm.ts";
 
 // A hunt has one quarry and a line of hunters. Target slots are local to
 // this decision. Only the resolved citizen goes into the charge snapshot.
@@ -10,16 +17,21 @@ const targets = {
   nearest: { x: 3, y: 0 },
 };
 
-export function compileHunt(source: string, side: "citizen" | "pack" | "scout"): Program {
+type Side = "citizen" | "pack" | "scout" | "keeper";
+export function compileHunt(source: string, side: Side): Program {
   const result = compileTactics(source, targets);
   if (!result.ok) throw Error(result.errors[0]?.message);
-  const program = result.program;
+  return checkCalls(result.program, side);
+}
+function checkCalls(program: Program, side: Side) {
   const allowed =
-    side === "scout"
-      ? ["hp", "friends_near", "lift_eta", "attack", "flee"]
-      : side === "citizen"
-        ? ["lift_eta", "friends_near", "attack", "flee"]
-        : ["hp", "threat_friends", "attack"];
+    side === "keeper"
+      ? ["threat_distance", "threat_friends", "attack"]
+      : side === "scout"
+        ? ["hp", "friends_near", "lift_eta", "attack", "flee"]
+        : side === "citizen"
+          ? ["lift_eta", "friends_near", "attack", "flee"]
+          : ["hp", "threat_friends", "attack"];
   for (let pc = 0; pc < program.code.length; ) {
     const op = program.code[pc++] as number;
     if (op === OP.ACT || op === OP.SENSE) {
@@ -53,6 +65,51 @@ const packs = {
     "pack",
   ),
 };
+
+// Basin range is the integer stopping distance from the road end. A scout
+// at zero range can draw a keeper while another fighter is in the yard.
+const keeper = compileHunt(
+  'when threat_friends > 0 and threat_distance == 0 as "Drive back the front line" -> attack(nearest)\notherwise -> attack(quarry)',
+  "keeper",
+);
+
+export function keeperTarget<T>(
+  group: readonly T[],
+  hits: number,
+  range: (member: T) => number,
+  raw: unknown = keeper,
+): T | undefined {
+  if (group.length < 2) return group[0];
+  const ordinary = group[hits % group.length];
+  let program = keeper;
+  if (raw !== keeper) {
+    try {
+      program = checkCalls(validateProgram(raw), "keeper");
+    } catch {
+      return ordinary;
+    }
+  }
+  const closest = Math.min(...group.map(range));
+  const { action } = runDecision(program, Array(MEMORY_SLOTS).fill(0), (id) => {
+    switch (syscall(id)?.name) {
+      case "threat_distance":
+        return closest;
+      case "threat_friends":
+        return group.length - 1;
+      default:
+        return 0;
+    }
+  });
+  if (
+    !action ||
+    syscall(action.id)?.name !== "attack" ||
+    action.args[0] !== targets.nearest.x ||
+    action.args[1] !== 0
+  )
+    return ordinary;
+  const front = group.filter((member) => range(member) === closest);
+  return front[hits % front.length] ?? ordinary;
+}
 
 // Compile a single predicate. Never splice chat text into JavaScript or
 // allow a second rule, a comment, an action or a declaration in the input.

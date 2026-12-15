@@ -32,7 +32,7 @@ if [ "${1:-}" = --portable ]; then
   echo 'Portable review in captures/orchard-portable'
   exit 0
 fi
-for task in content-test destinations-test kiln-test progression-test tactics-test retreat-test loot-test dispatch hunt-test resume voyage-hash-test crossing owner-test crew-test sash-test cordial-test endurance voyage replay detached broadcast-test crew-view returning retreat-view silk wardrobe pace expedition capstan meter cordial court sash calving winch otter basin bank widow spring footing treads deck-foot vigil valve rail-walk green harvest madder hunt sortie manifest fall lower-deck traffic flywheel amber siege; do
+for task in content-test destinations-test kiln-test progression-test tactics-test retreat-test keeper-test loot-test dispatch hunt-test resume voyage-hash-test crossing owner-test crew-test sash-test cordial-test endurance voyage replay detached broadcast-test crew-view returning retreat-view keeper-view silk wardrobe pace expedition capstan meter cordial court sash calving winch otter basin bank widow spring footing treads deck-foot vigil valve rail-walk green harvest madder hunt sortie manifest fall lower-deck traffic flywheel amber siege; do
   node "orchard/$task.cjs"
 done
 node orchard/sash.cjs --laurel
