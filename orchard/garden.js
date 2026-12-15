@@ -38,10 +38,10 @@ function orangery() {
     return gradient;
   };
   const bronze = (left, right) =>
-    wash(left, right, "#462932", "#ac5d35", "#f1bc73", "#975134", "#593232", "#b67847");
+    wash(left, right, "#392c30", "#895035", "#ca935c", "#865339", "#482e2a", "#88623e");
   const arch = "M208 275V232Q210 210 234 196Q259 210 261 232V275Z";
   mark(arch, "#19262a", 6);
-  mark(arch, "#ceab71", 2);
+  mark(arch, "#a28358", 1.4);
   mark(arch, wash(208, 261, "#101d21", "#273e35", "#596540", "#192928"));
   brush.save();
   brush.clip(new Path2D(arch));
@@ -71,19 +71,34 @@ function orangery() {
     brush.save();
     brush.translate(center, 277);
     brush.scale(side, 1);
+    const shade = brush.createRadialGradient(-12, -24, 5, -12, -24, 40);
+    shade.addColorStop(0, "#102828f0");
+    shade.addColorStop(1, "#10282800");
+    brush.fillStyle = shade;
+    brush.fillRect(-52, -64, 80, 80);
     dab(0, 0, 21, 3, "#131922ab");
-    mark("M-12 -14H12L8 -2Q0 2 -8 -2Z", bronze(-12, 12));
+    mark("M-12 -14H12L8 -2Q0 2 -8 -2Z", wash(-12, 12, "#2a2726", "#604331", "#9e623c", "#56342e"));
     for (const level of [-15, -12, -4]) {
       dab(0, level, level === -4 ? 9 : 13, 2, "#482d2c");
-      dab(0, level - 0.9, level === -4 ? 9 : 13, 1.7, "#cc925c");
+      dab(0, level - 0.9, level === -4 ? 9 : 13, 1.7, "#855338");
     }
     dab(0, -15, 11, 1.6, "#251f22");
     dab(-6, 5, 14, 2, "#171924aa");
-    mark("M-17 -5H5L3 3H-15Z", bronze(-17, 5));
-    for (const top of [-5, -3, 0, 2]) {
-      dab(-6, top, 11 - top * 0.27, 1.4, "#402428");
-      dab(-6, top - 0.55, 11 - top * 0.27, 0.92, "#bb8350");
+    mark("M-17 -5H5L3 3Q-6 6 -15 3Z", wash(-17, 5, "#322529", "#72432e", "#b6804b", "#48332a"));
+    for (let row = 0; row < 5; row++) {
+      for (let reed = -4; reed <= 4; reed++) {
+        const across = reed * (2.2 - row * 0.1) + (row % 2) - 6;
+        dab(
+          across,
+          -3 + row * 1.45 - reed * reed * 0.07,
+          1.1,
+          0.5,
+          (reed + row) % 2 ? "#efbe7938" : "#381d2550",
+          -reed * 0.07,
+        );
+      }
     }
+    dab(-6, -5, 11, 2, "#c09059");
     dab(-6, -5, 10, 1.2, "#341f24");
     for (const branch of [
       "M1 -14Q-8 -37 1 -47T-4 -78",
@@ -102,9 +117,9 @@ function orangery() {
       [-31, -60, 17],
       [1, -55, 16],
       [20, -52, 17],
-      [-22, -43, 15],
-      [8, -38, 12],
-      [-5, -30, 10],
+      [-23, -53, 13],
+      [12, -39, 11],
+      [3, -46, 10],
     ]) {
       for (let index = 0; index < 105; index++) {
         const angle = random() * 6.283,
@@ -166,7 +181,8 @@ function orangery() {
   for (let index = -10; index <= 10; index += 3) mark(`M${index} -20v13`, "#522926", 0.8);
   for (const level of [-49, -21, -16, -7]) {
     dab(0, level, 14, 2.5, "#271f24");
-    dab(0, level - 1, 14, 1.8, "#dfaa63");
+    dab(0, level - 1, 14, 1.8, bronze(-14, 14));
+    dab(-5, level - 0.15, 3.6, 0.48, "#eec48c");
   }
   mark("M0 -57V-22", "#171d27", 4);
   for (let level = -53; level < -23; level += 3) mark(`M-2 ${level}l4 -1`, "#baa277", 1);
@@ -192,6 +208,70 @@ function orangery() {
   dab(233.6, 340, 1, 3.2, "#c18d55");
   return layer;
 }
+function showSeedWheel(fraction) {
+  const { path, rod, disc, wash } = ironwork(pen);
+  const operator = town.crew.find((member) => member.garden && member.work?.tendingResin);
+  const turn = operator ? (operator.work.resinAge + fraction) / 39 : 0;
+  const phase = 2 * Math.PI * (turn - Math.sin(2 * Math.PI * turn) / (2 * Math.PI));
+  const joint = "M232 290Q220 290 220 300V332Q220 341 232 341";
+  path(joint, "#211b23", 5);
+  path(joint, "#935236", 3.5);
+  path(joint, "#d6a065", 1);
+  path("M216 305H224V334H216Z", "#291e23");
+  path("M217 306H223V333H217Z", wash(217, 0, 223, 0, "#14222b", "#547367", "#203639"));
+  for (const base of [305, 308, 331, 334]) {
+    disc(220, base, 5, 1.5, "#482c26");
+    disc(220, base - 0.7, 4.6, 1, wash(215, 0, 225, 0, "#7c4932", "#ebc988", "#8c5236", "#49242a"));
+  }
+  rod(218.5, 310, 218.5, 328, 0.68, "#d3f1d5a0");
+  pen.save();
+  pen.translate(232, 242);
+  disc(0, 1.6, 13.5, 13.5, "#211a21");
+  disc(0, 0, 12.7, 12.7, wash(-10, -10, 8, 10, "#efd295", "#815839", "#36262a"));
+  disc(0, 0, 11.4, 11.4, wash(-5, -11, 7, 11, "#97b6a0", "#507872", "#1d3336"));
+  path("M-12 0A12 12 0 0 1 4 -11.32", "#fbe2af", 0.8);
+  pen.rotate(phase);
+  for (let pocket = 0; pocket < 8; pocket++) {
+    const slot = "M0 -10Q-4.5 -7.5 0 -4Q4.5 -7.5 0 -10Z";
+    path(slot, "#d2b770", 0.83);
+    path(slot, "#201c23");
+    if ([0, 3, 4].includes(pocket)) disc(0, -7, 1.27, 1.98, "#ecaf57");
+    pen.rotate(Math.PI / 4);
+  }
+  pen.restore();
+  disc(232, 242, 4.1, 4.1, "#35262b");
+  disc(232, 242, 3.3, 3.3, wash(230, 239, 235, 245, "#ffda98", "#b0693c", "#593026"));
+  disc(232, 242, 1.4, 1.4, "#402831");
+}
+function showResinMeter(fraction) {
+  const { path, rod, disc, wash } = ironwork(pen);
+  const worker =
+    town.phase === "travel" &&
+    town.crew.find((m) => m.distill && m.work?.resinAge >= 0 && m.work.resinAge < 53);
+  const age = worker ? worker.work.resinAge + fraction : 0;
+  const bronze = wash(224, 0, 240, 0, "#46272a", "#c58b52", "#ebc894", "#75402b", "#382733");
+  path("M232 293V301M226 301H238M226 301V331M238 301V331", "#291e25", 4);
+  path("M232 293V301M226 301H238M226 301V331M238 301V331", bronze, 2);
+  for (const [i, x] of [226, 238].entries()) {
+    const fill = smoothUnit((age - 7 - i * 12) / 15) * (1 - smoothUnit((age - 39 - i * 5) / 8));
+    path(`M${x - 3} 308h6v18h-6Z`, "#202731");
+    if (fill > 0) {
+      pen.fillStyle = wash(x - 2, 0, x + 2, 0, "#80311c", "#ffb746", "#9f4529");
+      pen.fillRect(x - 2, 325 - 16 * fill, 4, 16 * fill);
+      disc(x, 325 - 16 * fill, 2, 0.75, "#ffe2a2");
+    }
+    rod(x - 1.4, 309, x - 1.4, 324, 0.62, "#d8f6f1bc");
+    for (const y of [308, 325]) {
+      disc(x, y, 4, 1.6, "#241922");
+      disc(x, y - 0.65, 3.7, 1.1, bronze);
+    }
+  }
+  disc(232, 301, 5.6, 5.6, "#40272a");
+  disc(232, 301, 4.8, 4.8, bronze);
+  disc(232, 301, 3.7, 3.7, "#233532");
+  const angle = 2 * Math.PI * smoothUnit(age / 52);
+  rod(232, 301, 232 + 3 * Math.sin(angle), 301 - 3 * Math.cos(angle), 1.2, "#ffd793");
+}
 let gardenLayer;
 function showGarden(camera, fraction) {
   gardenLayer ??= orangery();
@@ -200,6 +280,8 @@ function showGarden(camera, fraction) {
   pen.translate(left, base);
   pen.scale(camera.zoom, camera.zoom);
   pen.drawImage(gardenLayer, 95, 164, 280, 216);
+  if (town.seedWheel === "installed") showSeedWheel(fraction);
+  if (town.meter === "installed") showResinMeter(fraction);
   for (const [home, center, sign] of [
     [154, 146, 1],
     [225, 323, -1],
@@ -211,11 +293,13 @@ function showGarden(camera, fraction) {
       const part = (work.resinAge - 39 + fraction) / 14;
       const top = 309 + 21 * smoothUnit((part - 0.43) / 0.57),
         bottom = 309 + 21 * smoothUnit(part / 0.57);
-      pen.fillStyle = "#e99736";
-      pen.fillRect(243, top, 4, bottom - top);
-      pen.fillStyle = "#ffde73";
-      pen.fillRect(244, top, 1.35, bottom - top);
-      ellipse(245, bottom, 2, 1, "#ffefab");
+      for (const center of work.secondDraw ? [245, 220] : [245]) {
+        pen.fillStyle = "#e99736";
+        pen.fillRect(center - 2, top, 4, bottom - top);
+        pen.fillStyle = "#ffde73";
+        pen.fillRect(center - 1, top, 1.35, bottom - top);
+        ellipse(center, bottom, 2, 1, "#ffefab");
+      }
     }
     if (!grower?.picked)
       for (let index = 0; index < 7; index++) {

@@ -1,3 +1,15 @@
+function requestedTrail(world, destination) {
+  const next = world.ahead ?? newPacks(regionIndex(world, 1));
+  return [
+    next[0].engine ? `${fieldEngines[next[0].engine].name.toLowerCase()} trail` : "hart trail",
+    "waterworks",
+    next[2].guard
+      ? `${bankGuards[next[2].guard].name.toLowerCase()} trail`
+      : world.journeys % 2
+        ? "heron trail"
+        : "lynx trail",
+  ][destination];
+}
 function availableOrders(world, citizen) {
   const choices = [];
   function offer(id, label, apply) {
@@ -9,9 +21,7 @@ function availableOrders(world, citizen) {
     citizen.preference = duty;
   });
   const destination = ((citizen.destination ?? -1) + 1) % 3;
-  const trail = ["hart trail", "waterworks", world.journeys % 2 ? "heron trail" : "lynx trail"][
-    destination
-  ];
+  const trail = requestedTrail(world, destination);
   offer("trail", `Request the ${trail}`, () => {
     citizen.preference = 1;
     citizen.destination = destination;
@@ -55,6 +65,61 @@ function availableOrders(world, citizen) {
       },
     );
   }
+  for (const [part, options, labels] of [
+    [
+      "hair",
+      hairstyles,
+      ["Restore original hair", "Braid hair", "Tie hair up", "Crop hair", "Wear flowers"],
+    ],
+    [
+      "garment",
+      garments,
+      [
+        "Restore original outfit",
+        "Wear work apron",
+        "Wear long gown",
+        "Wear short coat",
+        "Wear fleece collar",
+      ],
+    ],
+  ]) {
+    const choices = [null, ...Object.keys(options)];
+    let next = (choices.indexOf(citizen.look[part]) + 1) % choices.length;
+    if (options[choices[next]] === citizen.look.face) next = (next + 1) % choices.length;
+    offer(part, labels[next], () => {
+      citizen.look[part] = choices[next];
+    });
+  }
+  const dyes = [null, ...Object.keys(clothDyes)];
+  const dye = dyes[(dyes.indexOf(citizen.look.dye) + 1) % dyes.length];
+  offer("dye", dye ? `Dye clothes ${dye}` : "Restore original colours", () => {
+    citizen.look.dye = dye;
+  });
+  if (citizen.mantle)
+    offer(
+      "mantle",
+      citizen.collarOnly ? "Wear the full mantle" : "Wear just the fur collar",
+      () => {
+        citizen.collarOnly = !citizen.collarOnly;
+      },
+    );
+  const jewels = Object.keys(citizen.jewels ?? {});
+  if (citizen.jewel) {
+    const { kind, rank } = citizen.jewel;
+    offer("storeJewel", `Remove ${bankGuards[kind].loot[rank - 1].toLowerCase()}`, () => {
+      citizen.jewelStored = kind;
+      citizen.jewel = null;
+    });
+  }
+  if (jewels.length > 1 || citizen.jewelStored) {
+    const kind =
+      citizen.jewelStored ?? jewels[(jewels.indexOf(citizen.jewel?.kind) + 1) % jewels.length];
+    const { rank } = citizen.jewels[kind];
+    offer("jewel", `Wear ${bankGuards[kind].loot[rank - 1].toLowerCase()}`, () => {
+      citizen.jewel = citizen.jewels[kind];
+      citizen.jewelStored = null;
+    });
+  }
   if (citizen.role < 5 || citizen.rescue) return choices;
   if (
     atSluice(world, citizen) &&
@@ -64,9 +129,17 @@ function availableOrders(world, citizen) {
     citizen.direction > 0
   ) {
     const divert = !(citizen.divert ?? citizen.offer);
-    offer("abbey", divert ? "Give glass to the abbey" : "Keep the sluice glass", () => {
-      citizen.divert = divert;
-    });
+    offer(
+      "abbey",
+      !divert
+        ? "Keep the sluice glass"
+        : regionIndex(world) === 4
+          ? "Spend 1 glass to raise the road and fill the spring"
+          : `Spend 1 glass to raise the ${shortcutName(world)}`,
+      () => {
+        citizen.divert = divert;
+      },
+    );
   }
   if (citizen.role !== 6) {
     const call = !(citizen.callHawk ?? citizen.send);
@@ -77,7 +150,14 @@ function availableOrders(world, citizen) {
   if (citizen.role === 6 && world.journeys % 2) {
     if (world.packs[1].operator || citizen.direction < 0) return choices;
     const tow = !(citizen.tow ?? citizen.offer);
-    offer("tow", tow ? "Give glass for the tow" : "Keep the river glass", () => {
+    const geared = regionIndex(world) !== 3 && !!world.capstan;
+    const use =
+      regionIndex(world) === 3
+        ? "Ring the bell for 1 glass"
+        : geared
+          ? "Run the tow with the capstan"
+          : "Give glass for the tow";
+    offer("tow", tow ? use : geared ? "Leave the tow idle" : "Keep the river glass", () => {
       citizen.tow = tow;
     });
   } else {

@@ -360,35 +360,129 @@ function paintAbbey() {
         );
     }
   });
-  return { ruins, road };
+  const gantry = abbeyWay.slice(1, -1).map(([left, base], index) => {
+    const [right, level] = abbeyWay[index + 2];
+    const length = Math.hypot(right - left, level - base);
+    const angle = Math.atan2(level - base, right - left);
+    const width = Math.ceil(length + 22);
+    const deck = layer(width, 62, 11, 30, () => {
+      shape(`M-7 -18H${length + 8}V15H-7Z`, "#202b2b");
+      for (let start = -5; start < length + 5; start += 6) {
+        shape(`M${start} -16v30`, pick(["#7a6352", "#84654e", "#957859", "#998369"]), 5.6);
+        for (let chip = 0; chip < 19; chip++)
+          daub(
+            start + random(5) - 2.5,
+            random(28) - 14,
+            random(0.8),
+            random(4),
+            pick(["#53322457", "#f8dfac5a", "#40372d68"]),
+          );
+      }
+      for (let mark = 0; mark < length * 3; mark++)
+        daub(
+          random(length),
+          random(17) - 9,
+          random(7),
+          random(1.7),
+          pick(["#292e324f", "#e3bb825c", "#cbb68a56"]),
+        );
+      for (const offset of [-13, 11]) {
+        shape(`M-6 ${offset}H${length + 6}`, "#3a322c", 3);
+        shape(`M-6 ${offset - 1}H${length + 6}`, "#e2b778", 1);
+      }
+      for (const offset of [15, 27]) {
+        shape(`M-4 ${offset}H${length + 4}`, "#25292b", 5);
+        shape(`M-4 ${offset - 1}H${length + 4}`, "#a65e39", 2);
+      }
+      const panels = Math.round(length / 21);
+      for (let panel = 0; panel < panels; panel++) {
+        const start = (panel * length) / panels;
+        const brace = `M${start} 26l${length / panels / 2} -11 ${length / panels / 2} 11`;
+        shape(brace, "#251f23", 4.5);
+        shape(brace, "#794531", 2.3);
+        daub(start, 26, 1.6, 1.6, "#dfb172");
+      }
+      for (const start of [0, length]) {
+        shape(`M${start} 14v14`, "#3a3030", 6);
+        shape(`M${start - 1} 15v12`, "#c17949", 1.5);
+        if (start === 0 || index === abbeyWay.length - 3) {
+          shape(`M${start} -16v-10`, "#303133", 4);
+          daub(start, -26, 3, 1.6, "#d5a56a");
+        }
+      }
+      shape(`M0 -25Q${length / 2} -20 ${length} -25`, "#362621", 1.25);
+    });
+    return { deck, left, base, width, angle };
+  });
+  return { ruins, road, gantry };
 }
-function showAbbey(gate, clock) {
-  pen.drawImage(abbey.ruins, 921, 235, 553, 236);
+function showAbbey(gate, clock, terrain) {
+  if (terrain !== 2) pen.drawImage(abbey.ruins, 921, 235, 553, 236);
   if (!gate.raised) return;
   const age = clock - 1 - gate.raised,
     fall = clock - 1 - gate.sinking;
   const rise = smoothUnit(age / 42) * (gate.sinking ? 1 - smoothUnit(fall / 42) : 1);
   if (rise <= 0) return;
-  pen.save();
-  if (rise < 1) {
-    const front = 1440 - 548 * rise;
-    pen.beginPath();
-    pen.moveTo(1465, 540);
-    pen.lineTo(1465, 315);
-    for (let level = 315; level <= 540; level += 3)
-      pen.lineTo(
-        front +
-          Math.sin(level * 0.32 + clock * 0.25) * 9 +
-          5 * Math.cos(level * 0.69) +
-          0.12 * (level - 400),
-        level,
+  if (terrain === 2) {
+    for (const [index, span] of abbey.gantry.entries()) {
+      const lift = smoothUnit(rise * 2.5 - 1.5 * (1 - index / (abbey.gantry.length - 1)));
+      if (!lift) continue;
+      pen.save();
+      pen.translate(span.left, span.base);
+      pen.rotate(span.angle);
+      const drop = 60 * (1 - lift);
+      pen.globalAlpha *= Math.min(1, lift * 3);
+      const shadow = Math.min(1, lift * 2);
+      ellipse(span.width / 2 - 11, 33, span.width * 0.58, 8, `rgba(15,33,37,${0.26 * shadow})`);
+      pen.drawImage(
+        span.deck,
+        0,
+        0,
+        span.width * 2,
+        (62 - drop) * 2,
+        -11,
+        -30 + drop,
+        span.width,
+        62 - drop,
       );
-    pen.closePath();
-    pen.clip();
+      if (lift < 1) {
+        pen.globalAlpha *= Math.sin(Math.PI * lift);
+        for (let wake = 0; wake < 33; wake++) {
+          const phase = wake * 7.1 + clock * 0.34;
+          const along = (span.width - 17) * ((wake * 0.618) % 1) - 3;
+          ellipse(
+            along + Math.cos(phase) * 3,
+            31 + Math.sin(phase) * 5,
+            2 + (wake % 7),
+            0.8,
+            wake % 3 ? "#cfe3d8bf" : "#567e84",
+          );
+        }
+      }
+      pen.restore();
+    }
+  } else {
+    pen.save();
+    if (rise < 1) {
+      const front = 1440 - 548 * rise;
+      pen.beginPath();
+      pen.moveTo(1465, 540);
+      pen.lineTo(1465, 315);
+      for (let level = 315; level <= 540; level += 3)
+        pen.lineTo(
+          front +
+            Math.sin(level * 0.32 + clock * 0.25) * 9 +
+            5 * Math.cos(level * 0.69) +
+            0.12 * (level - 400),
+          level,
+        );
+      pen.closePath();
+      pen.clip();
+    }
+    pen.drawImage(abbey.road, 923, 325, 540, 218);
+    pen.restore();
   }
-  pen.drawImage(abbey.road, 923, 325, 540, 218);
-  pen.restore();
-  if (rise < 1)
+  if (terrain !== 2 && rise < 1)
     for (let mark = 0; mark < 110; mark++) {
       const center = 1440 - 548 * rise + Math.sin(mark * 7) * 23,
         base = 378 + (center - 1215) ** 2 * 0.0007 + Math.max(0, 1010 - center) * 0.68;

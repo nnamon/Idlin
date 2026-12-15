@@ -1,0 +1,427 @@
+const guardRewards = new Map(
+  Object.entries(bankGuards).flatMap(([kind, guard]) =>
+    guard.loot.map((name, index) => [name, { kind, rank: index + 1 }]),
+  ),
+);
+
+function paintReward(ink, { kind, rank }, fine) {
+  const { path, rod, disc, wash } = ironwork(ink);
+  const elder = rank === 2;
+  const dark = "#372834",
+    bone = "#dbc79e",
+    bronze = "#af764b",
+    metal = wash(-10, -13, 9, 11, "#edd39d", "#ad7849", "#685043", "#ce9c5d");
+  function backed(shape, paint) {
+    path(shape, dark, fine ? 1.8 : 2.9);
+    path(shape, paint);
+    if (fine) scumble(ink, shape, -17, -17, 34, 34, 0.76);
+  }
+  function leaf(left, level, angle) {
+    ink.save();
+    ink.translate(left, level);
+    ink.rotate(angle);
+    const blade = "M0 1Q-6 -4 1 -12Q5 -4 0 1Z";
+    backed(blade, metal);
+    if (fine) {
+      path("M0 0Q-4 -4 1 -11Q-1 -7 0 0", "#bec19999");
+      path("M0 -3l2 -2M0 -6l1.5 -2M0 -5l-2 -2", "#664433a0", 0.7);
+    }
+    path("M0 0Q-1 -5 1 -10", bone, 1);
+    ink.restore();
+  }
+  if (kind === "keeper") {
+    if (!elder) {
+      rod(-11, 14, 8, -10, 4, dark);
+      rod(-11, 14, 8, -10, 2, bronze);
+      for (const stem of [
+        [-7, 9, -0.36],
+        [-6, 9, 1.5],
+        [-2, 3, -0.23],
+        [-1, 3, 1.38],
+        [4, -4, 0.52],
+      ])
+        leaf(...stem);
+      disc(-8, 10, 3.6, 3.6, dark);
+      disc(-8, 10, 2.7, 2.7, "#83aaa0");
+      disc(-9, 9, 1.1, 1, bone);
+      return;
+    }
+    for (const side of [-1, 1]) {
+      leaf(side * 7, 5, side * 1.21);
+      leaf(side * 9, 0, side * 0.83);
+      leaf(side * 5, -6, side * 0.52);
+    }
+    disc(0, 1, 11, 14, dark);
+    disc(0, 0, 10, 13, metal);
+    disc(0, 0, 8.5, 11.4, wash(-5, -10, 5, 9, "#4e887c", "#20474b", "#132735"));
+    if (fine) scumble(ink, "M-8 0C-8 -15 8 -15 8 0C8 15 -8 15 -8 0", -9, -12, 18, 24);
+    disc(1, -7, 2.3, 2.3, bone);
+    path("M-8 -2Q1 -8 -2 -1Q-6 6 0 6L6 4Q-3 13 -5 4Q-6 1 -4 -2Z", bone);
+    path("M-3 5Q0 3 6 -4Q6 5 -3 5", "#d9a95e");
+    disc(0, 14, 2.1, 2.5, bone);
+  } else if (kind === "drake") {
+    if (elder)
+      for (const side of [-1, 1]) {
+        backed(
+          `M${side * 6} 9Q${side * 15} 8 ${side * 17} -11L${side * 9} -6L${side * 10} -16L0 -10Z`,
+          metal,
+        );
+        path(`M${side * 14} -6L${side * 8} 6`, bone, 1.2);
+      }
+    const scale = "M-11 -6Q-8 -15 0 -13Q10 -12 11 -6Q9 5 0 16Q-10 6 -11 -6Z";
+    backed(
+      scale,
+      elder
+        ? wash(-7, -9, 3, 13, "#a8c8ae", "#448782", "#215257", "#232331")
+        : wash(-9, -10, 4, 11, "#f5b06a", "#b85836", "#743633", "#38212a"),
+    );
+    path("M-10 -6Q-4 -14 4 -12M-9 -2Q-6 6 0 14Q3 11 5 7", bone, 1.35);
+    path("M-1 -10Q-4 -3 0 12L2 -5Z", elder ? "#aad2bd" : "#e88c51");
+    if (fine)
+      for (let row = 0; row < 4; row++) {
+        const span = 8 - row,
+          top = row * 3 - 7;
+        path(`M${-span} ${top}q3 4 ${span} 5q5 -2 ${span} -6`, "#250e225c", 1.3);
+        path(`M${-span} ${top - 1}q3 4 ${span} 5q5 -2 ${span} -6`, "#f7d79880", 0.7);
+      }
+    disc(0, -10, 2, 1.7, dark);
+    rod(-2, -14, 1, -11, 1.9, bronze);
+  } else {
+    if (elder) {
+      backed(
+        "M-1 11Q-16 10 -14 -7L-18 -12L-12 -10L-10 -16Q-10 -2 -3 1L8 -7L10 -17L13 -9L17 -12Q14 9 1 12Z",
+        wash(-9, -13, 9, 7, "#d2ddd2", "#67909b", "#344362"),
+      );
+      path("M-13 -8Q-10 7 1 8Q11 4 12 -7", bone, 1.6);
+    }
+    const pearl = "M0 -12C-3 -6 -10 0 -8 7C-6 16 7 15 9 6Q10 1 0 -12Z";
+    backed(pearl, wash(-5, -4, 6, 12, "#f6f2da", "#a5c7c8", "#617f9b", "#403b58", "#b49583"));
+    path("M-5 8Q-1 14 6 8", "#c4dfd7b8", 1.1);
+    path("M-6 3Q-5 -4 -1 -5Q-4 -2 -4 3Z", "#fff9ddc4");
+    disc(-3, 1, 1.25, 1.5, "#fff9dd");
+    path("M-4 -6L0 -13L4 -6L0 -8Z", metal);
+    disc(0, -13, 2.5, 3, metal);
+    disc(0, -13, 1, 1.4, dark);
+  }
+}
+
+function itemStudy(name) {
+  const icon = document.createElement("canvas");
+  icon.width = icon.height = 80;
+  icon.setAttribute("aria-hidden", "true");
+  const ink = icon.getContext("2d");
+  ink.translate(40, 40);
+  ink.scale(2, 2);
+  const { path, rod, disc, wash } = ironwork(ink);
+  const gold = wash(-10, -12, 12, 10, "#95572a", "#ffecb0", "#b66a39", "#fae0a1", "#74452e");
+  const steel = wash(-8, -14, 6, 12, "#e9ece3", "#829998", "#463446", "#9cb6b6");
+  const glass = wash(-9, -9, 8, 15, "#fffced", "#84d5cd", "#288484", "#29334c");
+  const dark = "#141723";
+  if (salvageParts.has(name)) paintSalvage(ink, salvageParts.get(name));
+  else if (guardRewards.has(name)) paintReward(ink, guardRewards.get(name), true);
+  else if (name === "Skill") {
+    for (const side of [-1, 1]) {
+      path(`M0 14Q${side * 17} 3 ${side * 10} -11`, gold, 1.5);
+      for (let leaf = 0; leaf < 4; leaf++) {
+        const across = side * (5 + leaf * 2),
+          top = 10 - leaf * 6;
+        path(`M${across} ${top}q${side * 7} -1 ${side * 6} -6q${-side * 6} 0 ${-side * 6} 6`, gold);
+      }
+    }
+    path("M0 -16Q2 -6 7 -5Q2 -5 0 5Q-2 -5 -7 -5Q-2 -6 0 -16", glass);
+  } else if (/feather/i.test(name)) {
+    const feather = "M-10 12Q-13 0 -1 -8L-2 -4Q2 -12 13 -16L9 -4L6 -3L8 -2Q1 9 -10 12Z";
+    path(feather, /Red/.test(name) ? wash(0, -14, 5, 9, "#ffc97f", "#cb4f30", "#743032") : steel);
+    path("M-14 16Q-3 5 9 -12", "#f3dcab", 1.6);
+  } else if (/seal/i.test(name)) {
+    for (let petal = 0; petal < 8; petal++) {
+      ink.rotate(Math.PI / 4);
+      path("M0 -5Q-6 -10 0 -16Q6 -10 0 -5", gold);
+    }
+    disc(0, 0, 10, 11, dark);
+    disc(0, 0, 9, 10, gold);
+    disc(0, 0, 7, 8, wash(-2, -7, 1, 9, "#fdeb9c", "#eda628", "#652532"));
+    disc(-2, -4, 2, 1.7, "#fffbe8");
+  } else if (/pelt|mantle|harness/.test(name)) {
+    path(
+      "M-16 9L-9 -11L1 -15L10 -11L16 10L9 7L10 14L-2 9L-10 13L-9 6Z",
+      /Silver/.test(name) ? steel : gold,
+    );
+    path("M-9 -10Q0 5 10 -10L4 -13L-5 -13Z", dark);
+    for (const side of [-1, 1]) rod(0, 1, side * 10, -8, 2, "#f7e4b9");
+    disc(0, 2, 3, 3, glass);
+  } else if (/glass|inlay|cleats|iron|tusk/i.test(name)) {
+    ink.rotate(0.54);
+    path("M-7 -8L0 -17L7 -8L5 12L0 17L-7 8Z", /iron|cleats/.test(name) ? steel : glass);
+    path("M0 -17L2 -5L0 17L7 -8Z", "#ffffff77");
+    rod(-6, -7, -6, 7, 1.5, "#fff6dc");
+    if (name !== "River glass") rod(-10, 7, 10, 7, 3, gold);
+  } else if (/fuel|resin|oil/i.test(name)) {
+    path(
+      "M-4 -12H4L5 -6Q16 0 10 12Q0 17 -10 12Q-15 0 -5 -6Z",
+      wash(-11, 1, 10, 0, "#763424", "#ffc36f", "#b74f20", "#47272a"),
+    );
+    rod(-5, -12, 5, -12, 5, gold);
+    rod(-6, 0, -7, 5, 2, "#fff3c0");
+  } else {
+    for (let spoke = 0; spoke < 10; spoke++) {
+      ink.rotate(Math.PI / 5);
+      rod(0, -7, 0, -14, 4, gold);
+    }
+    disc(0, 0, 12, 12, gold);
+    disc(0, 0, 9, 9, dark);
+    for (let spoke = 0; spoke < 6; spoke++) {
+      ink.rotate(Math.PI / 3);
+      rod(0, 0, 0, -10, 2.3, steel);
+    }
+    disc(0, 0, 5, 5, gold);
+    disc(0, 0, 2, 2, dark);
+  }
+  return icon;
+}
+
+function wovenBorder() {
+  const { path, rod } = ironwork(pen);
+  for (const side of [-1, 1]) {
+    pen.save();
+    pen.scale(side, 1);
+    rod(6.45, 0, 6, 23, 0.8, "#946036");
+    path("M6 1Q4 4 5.7 7T5.7 13T5.7 19L5 23", "#f0cd84", 0.62);
+    for (const level of [4, 10, 16]) {
+      pen.save();
+      pen.translate(5, level);
+      path("M0 1Q-1.8 0 -1.6 -1.9Q0 -1 0 1", "#ffdda1");
+      pen.restore();
+    }
+    pen.restore();
+  }
+}
+
+function courtReel(clock) {
+  const { rod, disc, wash } = ironwork(pen);
+  const worker = town.crew.find((member) => member.work?.stitching);
+  const turn = worker ? ((worker.work.beat + (clock % 1)) * Math.PI) / 6.5 : 0;
+  pen.save();
+  pen.translate(436, 416);
+  disc(0, 1, 10, 2, "#21182399");
+  rod(-8, 0, 8, 0, 3, "#472429");
+  rod(-8, -1, 7, -1, 1, "#be7950");
+  pen.save();
+  pen.translate(0, -8);
+  pen.scale(0.49, 0.49);
+  pen.rotate(0.16);
+  paintSalvage(pen, salvageParts.get("Reel bearing"));
+  pen.restore();
+  pen.translate(0, -9);
+  disc(0, 0, 3, 3, wash(-2, -2, 2, 3, "#ffe0a4", "#995431", "#43262a"));
+  pen.rotate(turn);
+  rod(0, 0, 0, 4.3, 1.3, "#c29866");
+  disc(0, 4.3, 1.1, 1, "#ffda8b");
+  pen.restore();
+}
+
+function deckTrades(camera, clock) {
+  const { rod, disc, path, wash } = ironwork(pen);
+  const [left, base] = camera.project(0, 0);
+  pen.save();
+  pen.translate(left, base);
+  pen.scale(camera.zoom, camera.zoom);
+  const brass = "#e8bc76",
+    iron = "#282530";
+  function spool(across, level, turn) {
+    pen.save();
+    pen.translate(across, level);
+    pen.rotate(turn);
+    disc(0, 0, 10, 10, iron);
+    disc(0, 0, 9, 9, brass);
+    disc(0, 0, 7.6, 7.6, "#493638");
+    for (let spoke = 0; spoke < 5; spoke++) {
+      pen.rotate(Math.PI * 0.4);
+      rod(0, 0, 8, 0, 1.45, "#bc8650");
+    }
+    disc(0, 0, 2.6, 2.6, brass);
+    pen.restore();
+  }
+  const worker = town.crew.find(
+    (member) => member.work?.riveting || (member === town.freight?.smith && member.work?.setting),
+  );
+  const turn = worker ? (worker.work.beat ?? town.travel) * 0.4 + (clock % 1) * 0.4 : 0;
+  disc(609, 390, 32, 4, "#18151f75");
+  path("M577 383L602 364L634 365L637 391H589Z", "#382b28");
+  path("M584 382L605 368H631L634 386H594Z", "#865032");
+  rod(578, 377, 605, 363, 3, iron);
+  rod(578, 376, 605, 362, 1, brass);
+  rod(593, 389, 637, 389, 3, iron);
+  for (const level of [359, 378]) rod(604, level, 628, level, 2, iron);
+  rod(603, 370, 603, 389, 5, iron);
+  rod(629, 370, 629, 389, 5, iron);
+  spool(604, 369, turn);
+  spool(628, 369, turn);
+  if (town.parts) {
+    for (let index = 0; index < Math.min(town.parts, 4); index++) {
+      const home = 603 + index * 8;
+      disc(home, 386, 5, 6, iron);
+      disc(home, 385, 4, 5, brass);
+      disc(home, 385, 2.5, 3.5, iron);
+    }
+  }
+  const brocade = town.reelBearing === "installed";
+  if (brocade) courtReel(clock);
+  for (const member of town.crew) {
+    if (!member.embroidery || !member.work?.stitching) continue;
+    const across = colourPosition(member.embroidery.slot);
+    const phase = (member.work.beat + (clock % 1)) / 78;
+    const [, dye, light, trim] =
+      clothDyes[member.look.dye] ?? atlas.dyes[costumes.get(member.name)];
+    pen.save();
+    pen.translate(across, 442);
+    const shuttle = Math.sin(phase * 12 * Math.PI) * 7;
+    const row = -16 - 19 * phase;
+    if (brocade) {
+      const start = 436 - across;
+      pen.beginPath();
+      pen.moveTo(start, -35);
+      pen.quadraticCurveTo((start + shuttle) / 2, row + 4, shuttle, row);
+      pen.lineWidth = 0.68;
+      pen.strokeStyle = "#ffdfa3";
+      pen.stroke();
+    }
+    disc(1, 0, 14, 2.1, "#291c2266");
+    for (const side of [-1, 1]) {
+      const post = side * 9;
+      rod(post - 2, 0, post + 3, 0, 2.8, "#402329");
+      rod(post, 0, post, -38, 2.9, "#552c25");
+      rod(post - 0.65, -3, post - 0.65, -37, 0.9, "#ba7750");
+      disc(post, -39, 1.65, 1.8, brass);
+    }
+    for (const level of [-36, -14]) {
+      rod(-11, level, 11, level, 3.1, "#462427");
+      rod(-11, level - 1, 10, level - 1, 1, "#d8995b");
+    }
+    for (let warp = -6; warp <= 6; warp += 2) rod(warp, -35, warp, -15, 0.58, "#ffe6b3");
+    pen.fillStyle = wash(-8, 0, 8, 0, dye, light, dye);
+    pen.fillRect(-7, -15 - 19 * phase, 14, 19 * phase);
+    if (brocade) {
+      pen.save();
+      pen.translate(0, -34);
+      pen.beginPath();
+      pen.rect(-7, 19 - 19 * phase, 14, 19 * phase);
+      pen.clip();
+      wovenBorder();
+      pen.restore();
+    }
+    rod(shuttle - 4, row, shuttle + 4, row, 2.5, trim);
+    pen.restore();
+  }
+  const tending = town.crew.some((member) => member.work?.tendingResin);
+  if (tending) {
+    const drop = (clock % 5) / 5;
+    path("M172 303Q220 315 292 299", "#544031", 3);
+    for (const root of [188, 212, 262, 281]) {
+      const level = 307 + (root < 255 ? 1 : -2);
+      rod(root, level, root, level + 4, 2, brass);
+      disc(root, level + 6 + drop * drop * 21, 1, 2, "#c7f1e7");
+    }
+  }
+  pen.restore();
+}
+
+let mereMist;
+function freezingFog(road, hazard, clock) {
+  if (!mereMist) {
+    const bank = new OffscreenCanvas(208, 72);
+    const brush = bank.getContext("2d");
+    for (const [across, level, width, height, colour] of [
+      [101, 42, 98, 28, "#46759c71"],
+      [130, 29, 71, 22, "#b2deef89"],
+      [73, 36, 65, 23, "#edfaff92"],
+      [117, 23, 42, 13, "#e4faff87"],
+      [58, 46, 52, 7, "#e6fcff97"],
+      [155, 35, 49, 6, "#d4f4ff81"],
+      [91, 29, 60, 4, "#edfaff9c"],
+      [40, 39, 35, 3, "#e4faff91"],
+    ]) {
+      brush.save();
+      brush.translate(across, level);
+      brush.rotate(-0.065);
+      brush.scale(width, height);
+      const tint = brush.createRadialGradient(0, 0, 0, 0, 0, 1);
+      tint.addColorStop(0, colour);
+      tint.addColorStop(1, `${colour.slice(0, 7)}00`);
+      brush.fillStyle = tint;
+      brush.fillRect(-1, -1, 2, 2);
+      brush.restore();
+    }
+    mereMist = {
+      bank,
+      anchors: Array.from({ length: 11 }, (_, index) =>
+        position(road, road.length - hazard.at + hazard.radius * (index / 5 - 1)),
+      ),
+    };
+  }
+  pen.save();
+  const opacity = pen.globalAlpha;
+  mereMist.anchors.forEach(([left, base], index) => {
+    const phase = (clock * 0.017 + index * 0.382) % 1;
+    pen.globalAlpha = opacity * 0.65 * Math.sin(phase * Math.PI) ** 2;
+    pen.drawImage(
+      mereMist.bank,
+      left - 74 + phase * 44,
+      base - 21 + Math.cos(index * 14) * 12 - phase * 8,
+      104,
+      36,
+    );
+  });
+  pen.restore();
+}
+
+function bankWeather(region, clock) {
+  if (region === 4) terraceSpring(clock);
+  const hazard = trailHazards[region];
+  if (!hazard) return;
+  const road = farTrails[region];
+  if (region === 3) return freezingFog(road, hazard, clock);
+  const { path, disc, rod } = ironwork(pen);
+  pen.save();
+  for (let index = 0; index < 32; index++) {
+    const [left, base] = position(
+      road,
+      road.length - hazard.at + hazard.radius * (index / 15.5 - 1),
+    );
+    const offset = Math.sin(index * 16.2) * 14;
+    if (region === 4) {
+      pen.save();
+      pen.translate(left + offset, base + Math.cos(index * 71) * 16);
+      pen.rotate(0.51 * Math.sin(index));
+      disc(1, 1, 9, 3, "#38212759");
+      path("M-7 0L-7 -4L2 -7L7 -5L6 0L-2 2Z", index % 3 ? "#8c745b" : "#6c5542");
+      path("M-7 -4L2 -7L7 -5L-1 -2Z", "#d6c099");
+      pen.restore();
+    } else {
+      const phase = (clock * 0.029 + index * 0.382) % 1;
+      if (region === 2) {
+        const flow = (phase - 0.5) * 18;
+        pen.globalAlpha = Math.sin(phase * Math.PI);
+        rod(
+          1534 + offset + flow,
+          493 + offset * 0.32 + flow * 0.42,
+          1538 + offset + flow,
+          493 + offset * 0.32 + flow * 0.42,
+          1,
+          "#f4e4bea3",
+        );
+        pen.globalAlpha = 1;
+      }
+      const drift = 8;
+      const across = left + offset + phase * drift,
+        level = base - phase * 43;
+      const mist = pen.createRadialGradient(across, level, 0, across, level, drift + 9);
+      mist.addColorStop(0, "#ffe8ca75");
+      mist.addColorStop(1, "#e7ebff00");
+      pen.globalAlpha = Math.sin(phase * Math.PI);
+      disc(across, level, drift + 9, drift + 9, mist);
+      pen.globalAlpha = 1;
+    }
+  }
+  pen.restore();
+}

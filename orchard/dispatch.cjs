@@ -20,16 +20,60 @@ const {
   resolveDrive,
   floodRisk,
   launch,
+  issueOrder,
+  smallRoute,
+  bellPath,
 } = Function(
   fs.readFileSync("orchard/world.js", "utf8") +
-    ";return {valley,stepTown,assignments,shorePoint,shelf,bankPoint,position,distance,hunt,fitGlass,winterDrive,resolveDrive,floodRisk,launch}",
+    fs.readFileSync("orchard/orders.js", "utf8") +
+    ";return {valley,stepTown,assignments,shorePoint,shelf,bankPoint,position,distance,hunt,fitGlass,winterDrive,resolveDrive,floodRisk,launch,issueOrder,smallRoute,bellPath}",
 )();
+{
+  const town = valley(viewers.slice(0, 3));
+  town.journeys = 4;
+  for (const [role, start, end] of [
+    [5, [1434, 509], [1541, 384]],
+    [7, [1621, 537], [1666, 503]],
+  ]) {
+    const path = smallRoute(town, town.crew[0], role);
+    assert.ok(distance(position(path, path.stairStart), start) < 0.01);
+    assert.ok(distance(position(path, path.stairEnd), end) < 0.01);
+  }
+}
+for (const staffed of [true, false]) {
+  const town = valley(viewers, true);
+  const advance = (tick) => {
+    while (town.tick < tick) stepTown(town);
+  };
+  advance(2283);
+  if (!staffed) for (const member of town.crew) member.preference = 1;
+  advance(2284);
+  const job = town.freight;
+  const stock = town.iron;
+  assert.equal(Boolean(job.smith), staffed);
+  const skill = job.smith?.skill;
+  advance(2301);
+  assert.equal(job.state, staffed ? "forging" : "empty");
+  assert.equal(town.iron, stock - Number(staffed));
+  advance(2309);
+  assert.equal(job.state, staffed ? "forged" : "empty");
+  if (staffed) {
+    assert.equal(job.smith.skill, skill + 1);
+    assert.ok(job.porter.work.left - job.smith.work.left >= 35);
+  }
+  advance(2314);
+  assert.equal(job.state, "carried");
+  assert.equal(town.iron, stock - 1);
+  advance(2571);
+  assert.equal(job.state, "fitted");
+  assert.ok(town.counterweight);
+}
 for (const [offer, request] of [
   [true, false],
   [false, true],
   [true, true],
 ]) {
-  const town = valley(viewers, true),
+  const town = valley(viewers, true, true),
     maker = town.crew[10],
     client = town.crew[0];
   while (town.journeys < 4 && town.tick < 8800) stepTown(town);
@@ -59,6 +103,100 @@ for (const [offer, request] of [
     town.setGlass + town.crew.reduce((sum, member) => sum + member.stash, 0),
   );
 }
+{
+  const town = valley(viewers, true, true);
+  const hunter = (name) => town.crew.find((member) => member.name === name);
+  const advance = (tick) => {
+    while (town.tick < tick) stepTown(town);
+  };
+  advance(805);
+  assert.equal(hunter("SirNapsAlot").quill, 1);
+  advance(996);
+  assert.equal(hunter("SirNapsAlot").plume, 1);
+  assert.equal(hunter("moss_and_mud").quill, 2);
+  assert.ok(floodRisk(town).quills > 0);
+  advance(1100);
+  assert.equal(hunter("moss_and_mud").quill, 0);
+  assert.ok(!hunter("moss_and_mud").plume);
+  advance(8312);
+  assert.equal(hunter("pixel_pete").plume, 2);
+  assert.equal(hunter("pixel_pete").quill, 0);
+}
+{
+  const town = valley(viewers, true);
+  const advance = (tick) => {
+    while (town.tick < tick) stepTown(town);
+  };
+  advance(4938);
+  assert.equal(town.reelBearing, undefined);
+  const beforeUnload = town.parts;
+  advance(4939);
+  assert.equal(town.reelBearing, "stored");
+  assert.equal(town.parts, beforeUnload + 1);
+  advance(5149);
+  const stock = town.parts;
+  advance(5150);
+  assert.equal(town.parts, stock + 1);
+  assert.equal(town.governor, "stored");
+  advance(5660);
+  assert(town.freight.driver.work.carrying);
+  advance(5661);
+  assert(!town.freight.driver.work.carrying && town.freight.driver.work.riveting);
+  advance(5690);
+  assert.equal(town.governor, "stored");
+  advance(5691);
+  assert.equal(town.governor, "installed");
+  assert.equal(town.governorTick, town.tick);
+  advance(7023);
+  assert.equal(town.freight, null);
+  assert.equal(town.governor, "installed");
+  advance(7199);
+  assert.equal(town.reelBearing, "stored");
+  advance(7200);
+  assert.equal(town.reelBearing, "installed");
+  advance(7277);
+  assert.ok(!town.colours[2]);
+  advance(7278);
+  assert.equal(town.colours[2].name, "quietkoala");
+  assert.equal(town.colours[2].brocade, true);
+  advance(9642);
+  assert(!town.winchDrum);
+  const fittings = town.parts;
+  advance(9643);
+  assert.equal(town.winchDrum, "stored");
+  assert.equal(town.parts, fittings);
+  advance(10233);
+  assert(town.freight.drum && town.freight.driver.work.carrying);
+  advance(10234);
+  assert(!town.freight.driver.work.carrying && town.freight.driver.work.riveting);
+  advance(10263);
+  assert.equal(town.winchDrum, "stored");
+  advance(10264);
+  assert.equal(town.winchDrum, "installed");
+  assert.equal(town.drumTick, town.tick);
+  advance(10833);
+  assert.equal(town.duration, town.open);
+  const plain = structuredClone(town);
+  delete plain.winchDrum;
+  for (let elapsed = 1; elapsed <= 30; elapsed++) {
+    stepTown(town);
+    stepTown(plain);
+    assert.equal(town.crew[11].progress > 0, elapsed >= 20);
+    assert.equal(plain.crew[11].progress > 0, elapsed >= 30);
+  }
+}
+for (const governor of [undefined, "stored", "installed"]) {
+  const town = valley(viewers);
+  town.counterweight = true;
+  town.governor = governor;
+  town.crew.find((member) => member.role === 4).salvage = true;
+  const rider = town.crew.find((member) => member.role >= 5);
+  rider.progress = 90;
+  rider.load = 1;
+  launch(town);
+  assert(town.ferry.weighted);
+  assert.equal(town.counterweight, governor === "installed");
+}
 for (const salvage of [false, true]) {
   const town = valley(viewers),
     [first, second, safe] = town.crew.filter((member) => member.role >= 5);
@@ -67,21 +205,47 @@ for (const salvage of [false, true]) {
   first.load = second.load = safe.load = 2;
   first.seal = {};
   second.pelt = 2;
+  second.scrap = ["Reel bearing"];
+  second.find = { kind: "drake", rank: 1 };
   first.progress = second.progress = 90;
   safe.progress = 62;
   const risk = floodRisk(town);
   assert.equal(risk.crew.length, 2);
   assert.equal(risk.pelts, 1);
+  assert.equal(risk.scrap, 1);
+  assert.equal(risk.finds, 1);
   assert.equal(risk.glass, salvage ? 1 : 3);
   launch(town);
   assert.equal(town.lost, risk.glass);
   assert.equal(second.pelt, 0);
+  assert.deepEqual(second.scrap, []);
+  assert.equal(second.find, null);
   assert.equal(safe.load, 2);
 }
-{
+for (const ring of [false, true]) {
   const town = valley(viewers, true);
-  while (!town.boar && town.tick < 10000) stepTown(town);
+  while (town.tick < 6400) stepTown(town);
+  const worker = town.crew.find((member) => member.role === 6 && member.direction > 0);
+  if (ring) assert(issueOrder(town, worker.name, "tow"));
+  while (town.tick < 6521) stepTown(town);
+  assert(!bellPath(town));
+  stepTown(town);
+  assert.equal(bellPath(town), ring);
+  assert.equal(worker.load, ring ? 0 : 1);
+  while (town.tick < 6605) stepTown(town);
+  const hunter = town.crew.find((member) => member.role === 5 && member.load && !member.grip);
+  assert.equal(!!hunter.returnRoad, ring);
+  const [left, base] = shorePoint(hunter, hunter.progress);
+  if (ring) assert(left < 1300 && base < 415);
+  else assert(left > 1380 && base > 425);
+  while (town.tick < 6690) stepTown(town);
+  assert.equal(hunter.load, ring ? 0 : 1);
+}
+for (const region of [1, 3]) {
+  const town = valley(viewers, true);
+  while ((!town.boar || town.journeys !== region) && town.tick < 10000) stepTown(town);
   const beast = town.boar;
+  assert.equal(beast.otter, region === 3);
   assert.equal(beast.group.length, 4);
   assert.equal(town.journeys % 2, 1);
   assert(Math.min(town.oil, town.iron) >= 3);
@@ -96,6 +260,7 @@ for (const salvage of [false, true]) {
   assert.equal(beast.group.filter((member) => member.tusk).length, 2);
   for (const member of beast.group) assert(!member.work?.drive);
   const owner = beast.group.find((member) => member.tusk);
+  assert.equal(owner.otterFang, region === 3);
   owner.role = 7;
   owner.fighting = true;
   owner.stun = 0;
@@ -106,6 +271,7 @@ for (const salvage of [false, true]) {
   const pack = { rank: 1, health: 100, charge: 0 };
   hunt(town, pack, 2);
   assert.equal(owner.tusk, false);
+  assert.equal(owner.otterFang, false);
   const first = 100 - pack.health;
   owner.strike = 7;
   hunt(town, pack, 2);
@@ -137,6 +303,33 @@ for (const interrupt of [true, false]) {
   resolveDrive(town);
   assert.equal(!!target.stun, !interrupt);
   assert.equal(beast.breakAt === town.tick - 1, interrupt);
+}
+for (const interrupt of [false, true]) {
+  const town = valley(viewers);
+  town.journeys = 3;
+  town.tick = 200;
+  const [hunter, partner] = town.crew.filter((member) => member.role === 7);
+  Object.assign(hunter, { fighting: true, strike: 2 });
+  Object.assign(partner, { fighting: true, strike: interrupt ? 7 : 0 });
+  const pack = Object.assign(town.packs[2], { guard: "veil", rank: 1, charge: 3, target: hunter });
+  for (let step = 0; step < 3; step++) {
+    hunt(town, pack, 2);
+    town.tick++;
+  }
+  if (interrupt) {
+    assert.equal(pack.broken, 200);
+    assert.equal(pack.interruptedCharge, 2);
+    assert.equal(pack.landing, undefined);
+    assert.equal(hunter.chilled, undefined);
+  } else {
+    assert.deepEqual(pack.landing, shorePoint(hunter, hunter.progress));
+    assert.equal(hunter.chilled, 202);
+    assert.equal(hunter.stun, 13);
+    partner.strike = 7;
+    pack.health = 1;
+    hunt(town, pack, 2);
+    assert(pack.spent && hunter.stun === 12 && hunter.chilled === hunter.knock);
+  }
 }
 for (const [winter, grip, mantle, ticks] of [
   [true, false, 0, 9],
@@ -552,6 +745,22 @@ for (const count of [1, 2, 15])
   }
   assert(upper && renewed);
 }
+for (const resin of [true, false]) {
+  const town = valley(viewers, true);
+  town.seedWheel = "stored";
+  for (const member of town.crew) member.makeRosin = resin;
+  while (town.phase !== "travel" && town.tick < 4000) stepTown(town);
+  const yields = [];
+  while (town.phase === "travel") {
+    const before = town.oil;
+    stepTown(town);
+    if (town.crew.some((member) => member.garden && member.work?.resinAge === 53))
+      yields.push(town.oil - before);
+  }
+  assert.equal(town.seedWheel, "installed");
+  assert.deepEqual(yields, resin ? [0, 0] : [2, 1]);
+  assert.equal(town.extraOil, !resin);
+}
 for (const recipe of ["oil", "resin"]) {
   const town = valley(viewers, true);
   for (const member of town.crew) member.makeRosin = recipe === "resin";
@@ -576,6 +785,31 @@ for (const recipe of ["oil", "resin"]) {
   }
   assert.equal(draws, 2);
   assert.equal(town.balm.length, recipe === "oil" ? 0 : 2);
+}
+{
+  const town = valley(viewers, true);
+  while (town.tick < 8222) stepTown(town);
+  assert.equal(town.meter, undefined);
+  stepTown(town);
+  assert.equal(town.meter, "pattern");
+  while (town.tick < 8300) stepTown(town);
+  assert(issueOrder(town, town.crew[2].name, "press"));
+  while (town.tick < 8873) stepTown(town);
+  const low = structuredClone(town);
+  low.parts = 1;
+  const before = town.parts;
+  stepTown(town);
+  stepTown(low);
+  assert.equal(town.parts, before - 1);
+  assert.equal(low.parts, 1);
+  assert.equal(low.meter, "pattern");
+  assert.equal(town.meter, "installed");
+  while (town.tick < 8927) {
+    stepTown(town);
+    stepTown(low);
+  }
+  assert.deepEqual(low.balm, [town.crew[2].name]);
+  assert.deepEqual(town.balm, [town.crew[2].name, town.crew[2].name]);
 }
 for (const press of [false, true]) {
   const town = valley(viewers),
@@ -610,6 +844,175 @@ for (const stocked of [false, true]) {
   assert.equal(party(town).length, stocked ? 14 : 10);
   assert(party(town).every((member) => member.role === 7));
   assert.equal(town.crew.filter((member) => member.role === 4).length, 1);
+}
+{
+  const town = valley(viewers, true);
+  const broken = new Set(),
+    deposits = new Set();
+  const passages = new Set();
+  const merePassages = new Set();
+  const worksPassages = new Set();
+  const shelfPassages = new Set();
+  const yardLoads = new Map();
+  const delivered = new Set();
+  while (town.tick < 11000) {
+    const pack = town.packs[0];
+    const previous = town.crew.map((member) => member.scrap?.slice() ?? []);
+    const stock = town.parts;
+    const capstan = town.capstan;
+    const meter = town.meter;
+    const wheel = town.seedWheel;
+    const drum = town.winchDrum;
+    const stores = [town.oil, town.iron];
+    stepTown(town);
+    if (town.journeys === 5) {
+      const carrier = town.crew[6];
+      if (town.tick === 9520) {
+        assert.equal(pack.entry, town.tick);
+        assert.equal(pack.splitAt, undefined);
+      }
+      if (town.tick === 9521) {
+        assert.equal(pack.splitAt, town.tick);
+        assert.equal(carrier.progress, carrier.road.length);
+        assert.deepEqual(position(carrier.road, carrier.progress), carrier.road.points.at(-1));
+      }
+      if (carrier.returnRoad && !carrier.rescue) {
+        const [x, y] = shorePoint(carrier, carrier.progress);
+        if (x > 1200 && x < 1250) {
+          if (carrier.direction > 0) assert(y > 361);
+          else {
+            assert(y < 360, "Leave at least 13 units above the broken lip");
+            assert.equal(carrier.load, 1);
+            assert(carrier.prior - carrier.progress < 5.3);
+          }
+          shelfPassages.add(carrier.direction);
+        }
+      }
+      if (town.tick === 9643)
+        assert.deepEqual(carrier.partsReceipt, { at: 9643, names: ["Winch drum"] });
+    }
+    if (town.journeys === 2 || town.journeys === 3) {
+      const mere = town.journeys === 3;
+      const occupied = new Set();
+      for (const worker of town.crew) {
+        const role = worker.role;
+        if (role > 1) continue;
+        if (mere && worker.direction === 1 && worker.hold > 0) {
+          assert(!occupied.has(role), "Two workers at a Mere station");
+          occupied.add(role);
+        }
+        if (worker.direction === 1 && worker.hold === 22) {
+          const task = mere
+            ? ["Drawing lamp oil", "Unloading the hoist"]
+            : ["Pumping waste oil", "Sorting iron ore"];
+          assert.equal(worker.action, task[role]);
+          assert.equal(worker.progress, worker.road.length);
+          yardLoads.set(worker, town.tick);
+        }
+        if (!yardLoads.has(worker)) continue;
+        const age = town.tick - yardLoads.get(worker);
+        if (age < 22) assert.equal(worker.load, 0);
+        else if (worker.progress > 0) assert.equal(worker.load, 1);
+        else {
+          assert.equal(worker.load, 0);
+          assert.equal(role ? town.iron : town.oil, stores[role] + 1);
+          delivered.add(`${town.journeys}:${role}`);
+          yardLoads.delete(worker);
+        }
+      }
+    }
+    if (town.journeys === 2 || town.journeys === 3) {
+      const works = town.journeys === 2;
+      for (const member of town.crew) {
+        if (member.role < 5 || !(member.progress > 400) || member.road.refuge) continue;
+        const waypoint = (
+          works
+            ? [
+                [1418, 467],
+                [1517, 640],
+                [1548, 468],
+              ]
+            : [
+                [1394, 463],
+                [1492, 689],
+                [1590, 439],
+              ]
+        )[member.role - 5];
+        if (distance(position(member.road, member.progress), waypoint) < 6) {
+          (works ? worksPassages : merePassages).add(member.role * member.direction);
+          if (works && member.role === 5)
+            assert.ok(
+              distance(shorePoint(member, member.progress), waypoint) < 20,
+              "Walked into the outfall pipe",
+            );
+        }
+      }
+    }
+    if (!pack.engine) continue;
+    if (pack.spent) broken.add(pack.engine);
+    for (const member of town.crew) {
+      if (town.journeys === 4 && member.role >= 5 && member.progress > 400 && !member.road.refuge) {
+        const target = [
+          [1461, 463],
+          [1496, 662],
+          [1570, 554],
+        ][member.role - 5];
+        assert.ok(
+          member.road.points.some((point) => distance(point, target) < 1),
+          "Missed terrace waypoint",
+        );
+        const trail = member.road.trail ?? member.road;
+        if (member.progress >= trail.stairStart && member.progress <= trail.stairEnd) {
+          assert.ok(
+            distance(shorePoint(member, member.progress), position(trail, member.progress)) < 18,
+            "Walked off the stair",
+          );
+        }
+        passages.add(member.role * member.direction);
+      }
+      if (previous[member.index].length && !member.scrap.length && !member.rescue) {
+        assert.equal(member.progress, 0);
+        assert.deepEqual(member.partsReceipt, { at: town.tick, names: previous[member.index] });
+        const reserved = previous[member.index].includes("Governor") && town.governor === "stored";
+        const diverted = !wheel && previous[member.index].includes("Seed wheel");
+        const mounted = !drum && previous[member.index].includes("Winch drum");
+        const reeled = !capstan && previous[member.index].includes("Capstan");
+        if (reeled) assert.equal(town.capstan, "stored");
+        const measured = !meter && previous[member.index].includes("Metering gear");
+        if (measured) assert.equal(town.meter, "pattern");
+        if (diverted) assert.equal(town.seedWheel, "stored");
+        assert(
+          town.parts >=
+            stock +
+              previous[member.index].length -
+              Number(reserved) -
+              Number(diverted) -
+              Number(reeled) -
+              Number(mounted),
+        );
+        deposits.add(pack.engine);
+      }
+    }
+  }
+  assert.deepEqual([...broken], ["reaper", "sower", "dredger"]);
+  assert.deepEqual(shelfPassages, new Set([1, -1]));
+  assert.deepEqual(deposits, broken);
+  assert.deepEqual(passages, new Set([5, 6, 7, -5, -6, -7]));
+  assert.deepEqual(merePassages, new Set([5, 6, 7, -5, -6, -7]));
+  assert.deepEqual(worksPassages, new Set([5, 6, 7, -5, -6, -7]));
+  assert.deepEqual(delivered, new Set(["2:0", "2:1", "3:0", "3:1"]));
+  assert.deepEqual(
+    new Set(town.crew.flatMap((member) => Object.keys(member.jewels ?? {}))),
+    new Set(["keeper", "veil", "drake"]),
+  );
+  const wearer = town.crew.find((member) => member.jewel);
+  const original = wearer.jewel.kind;
+  const other = original === "veil" ? "keeper" : "veil";
+  wearer.jewels[other] = { kind: other, rank: 2 };
+  wearer.role = 0;
+  assert.ok(issueOrder(town, wearer.name, "jewel"));
+  assert.notEqual(wearer.jewel.kind, original);
+  assert.equal(wearer.jewels[wearer.jewel.kind], wearer.jewel);
 }
 for (let count = 1; count <= viewers.length; count++)
   for (const preference of ["quay", "turns", "field", "herons", "standing"]) {

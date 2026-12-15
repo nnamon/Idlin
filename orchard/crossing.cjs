@@ -1,0 +1,195 @@
+const fs = require("node:fs");
+const assert = require("node:assert/strict");
+const names = fs
+  .readFileSync("content/chat/crowd-15.txt", "utf8")
+  .split("\n")
+  .filter((line) => line.startsWith("names "))
+  .flatMap((line) => line.split(" ").slice(1));
+const source = ["world", "save", "orders", "siege", "art/beds", "basin", "voyage"]
+  .map((name) => fs.readFileSync(`orchard/${name}.js`, "utf8"))
+  .join("\n");
+const {
+  fieldActivity,
+  fieldDelivery,
+  stepBasin,
+  fieldCommand,
+  valley,
+  stepVoyage,
+  basinOrder,
+  basinDeadline,
+  deckPace,
+  basinPace,
+  bankJewel,
+  lensAvailable,
+  packWorld,
+  unpackWorld,
+} = Function(
+  source +
+    ";return {fieldActivity,fieldDelivery,stepBasin,fieldCommand,valley,stepVoyage,basinOrder,basinDeadline,deckPace,basinPace,bankJewel,lensAvailable,packWorld,unpackWorld}",
+)();
+function embark() {
+  const town = valley(names, true);
+  for (const member of town.crew.slice(0, 2)) {
+    member.find = { kind: "keeper", rank: 2 };
+    bankJewel(member);
+    member.find = { kind: "veil", rank: 1 };
+    bankJewel(member);
+  }
+  while (!town.expedition && town.tick < 3000) stepVoyage(town);
+  assert.equal(town.tick, 2284);
+  return town;
+}
+{
+  let town = embark();
+  const field = town.expedition,
+    scout = field.crew[0],
+    flax = field.sites[3];
+  for (const member of field.crew) basinOrder(member, null);
+  const length =
+    Math.ceil(scout.deckPath.length / deckPace) + Math.ceil(flax.road.length / basinPace);
+  while (field.tick < basinDeadline - length - 48) stepVoyage(town);
+  basinOrder(scout, flax);
+  while (field.tick < basinDeadline) stepVoyage(town);
+  town = unpackWorld(packWorld(town), names);
+  stepVoyage(town);
+  assert.deepEqual(town.lastBasin.missing, [scout.name]);
+  assert.equal(town.lastBasin.lost, 3);
+  assert.equal(town.crew[0].jewel, null);
+  assert.equal(town.crew[0].jewels.keeper, undefined);
+  assert.equal(town.crew[1].jewel.rank, 2);
+  assert.equal(town.lastBasin.stock, 0);
+  unpackWorld(packWorld(town), names);
+}
+{
+  const town = embark(),
+    field = town.expedition;
+  while (!lensAvailable(field) && field.tick < basinDeadline) stepVoyage(town);
+  assert.ok(lensAvailable(field));
+  field.siege.lens = true;
+  field.crew[0].style = "Bow";
+  while (town.expedition) stepVoyage(town);
+  assert.equal(town.lastBasin.spent, 3);
+  const total = Object.values(town.stores).reduce((a, b) => a + b, 0);
+  assert.equal(
+    total + 5 * town.lastBasin.iron + 10 * town.lastBasin.fuel,
+    field.banked - 3 - field.siege.spoiled,
+  );
+  const cargo = JSON.stringify(town.stores);
+  while (!town.expedition && town.tick < 26000) stepVoyage(town);
+  assert.equal(town.journeys, 6);
+  assert.equal(town.expedition.crew[0].style, "Bow");
+  assert.equal(JSON.stringify(town.stores), cargo);
+  town.expedition.crew[0].site = {};
+  assert.throws(() => unpackWorld(packWorld(town), names), /Incompatible expedition/);
+  console.log("Next Basin", town.tick, "stores", total);
+}
+
+function contest(style, push) {
+  const town = embark(),
+    field = town.expedition,
+    scout = field.crew[0];
+  for (const member of field.crew) basinOrder(member, null);
+  const order = (text) => fieldCommand(field, scout.name, text);
+  assert.ok(order(style));
+  assert.ok(order("gather Opal"));
+  assert.ok(order("push"));
+  assert.ok(order("withdraw"));
+  assert.equal(scout.push, false);
+  if (push) assert.ok(order("push"));
+  while (field.tick < 1100 && !["back", "fallen"].includes(scout.state)) stepVoyage(town);
+  return town;
+}
+{
+  const town = contest("bow", false),
+    scout = town.expedition.crew[0];
+  assert.equal(scout.state, "back");
+  assert.equal(scout.wounds, 4);
+  assert.equal(fieldActivity(scout, town.expedition), "Retreating wounded");
+  assert.equal(scout.casualties, 0);
+  assert.equal(scout.jewel.rank, 2);
+}
+{
+  let town = contest("bow", true);
+  const scout = town.expedition.crew[0],
+    name = scout.name;
+  assert.equal(scout.wounds, 5);
+  assert.equal(scout.state, "fallen");
+  assert.equal(scout.jewel, null);
+  assert.equal(scout.lostJewel, "keeper");
+  town = unpackWorld(packWorld(town), names);
+  const field = town.expedition,
+    recovered = field.crew[0];
+  recovered.fell++;
+  assert.throws(() => unpackWorld(packWorld(town), names), /Incompatible expedition/);
+  recovered.fell--;
+  for (const order of ["recall", "push", "gather Iron", "sword"])
+    assert.equal(fieldCommand(field, name, order), false);
+  for (let i = 0; i < 79; i++) stepVoyage(town);
+  assert.equal(recovered.state, "fallen");
+  stepVoyage(town);
+  assert.equal(recovered.state, "home");
+  assert.equal(recovered.run, 0);
+  assert.equal(recovered.deckAt, recovered.deckPath.length);
+  while (town.expedition) stepVoyage(town);
+  town = unpackWorld(packWorld(town), names);
+  assert.deepEqual(town.lastBasin.fallen, [name]);
+  assert.equal(town.crew[0].deaths, 1);
+  assert.equal(town.crew[0].jewels.veil.rank, 1);
+  assert.equal(town.crew[0].jewels.keeper, undefined);
+  assert.equal(town.crew[1].jewel.rank, 2);
+}
+{
+  const town = contest("sword", true),
+    field = town.expedition,
+    scout = field.crew[0];
+  const prior = town.crew[0].skill;
+  assert.equal(scout.wounds, 4);
+  assert.ok(scout.bundle);
+  assert.equal(scout.earnedSkill, 0);
+  assert.ok(fieldCommand(field, scout.name, "gather Pears"));
+  assert.equal(fieldActivity(scout, field), "Delivering opal");
+  assert.equal(fieldDelivery(scout), "15 carried · Next: pears · 0 banked");
+  while (!scout.saved && field.tick < basinDeadline) stepVoyage(town);
+  assert.equal(fieldActivity(scout, field), "Unloading");
+  assert.equal(fieldDelivery(scout), "Next: pears · 15 banked · +1 skill");
+  assert.equal(scout.earnedSkill, 1);
+  assert.equal(scout.push, false);
+  while (town.expedition) stepVoyage(town);
+  assert.equal(town.crew[0].skill, prior + 1);
+  assert.equal(town.crew[0].jewel.rank, 2);
+  console.log("Opal retreat, casualty, recovery and delivery passed");
+}
+
+{
+  const town = embark(),
+    field = town.expedition;
+  const crew = field.crew.slice(10);
+  for (const member of crew) basinOrder(member, null);
+  const check = (world) => {
+    const flight = world.crew
+      .slice(10)
+      .filter((m) => m.deckAt > m.deckPath.stops[2] && m.deckAt < m.deckPath.length);
+    assert.ok(flight.length <= 1, "two workers on the upper flight");
+    return flight[0];
+  };
+  for (let i = 0; i < 50; i++) stepBasin(field);
+  const first = check(field);
+  assert.ok(first);
+  basinOrder(first, field.sites[0]);
+  const copy = unpackWorld(packWorld(town), names);
+  for (let i = 0; i < 400; i++) {
+    stepVoyage(town);
+    stepVoyage(copy);
+    check(field);
+  }
+  assert.equal(packWorld(town), packWorld(copy));
+  assert.ok(first.run > 0);
+  assert.ok(crew.filter((m) => m !== first).every((m) => m.deckAt === m.deckPath.length));
+  for (const member of crew) basinOrder(member, field.sites[1]);
+  for (let i = 0; i < 400; i++) {
+    stepBasin(field);
+    check(field);
+  }
+  assert.ok(crew.every((m) => m.deckAt === 0));
+  console.log("Upper stair recall, reversal, save and descent passed");
+}

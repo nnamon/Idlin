@@ -27,15 +27,72 @@ function contactShade(brush, pose, size) {
   }
   brush.globalAlpha = 1;
 }
-function attire(brush, pose, member, behind, portrait = false) {
+function tradeDress(member) {
+  if (!member.work) return null;
+  if (member.embroidery) return "court";
+  if (member.garden) return "garden";
+  if (member.work.riveting || member.booking || member.work.setting) return "forge";
+  return null;
+}
+// Small soft-edged samples of the same pigment used on the tunic.
+let woolSheet;
+function woolDabs() {
+  if (woolSheet) return woolSheet;
+  woolSheet = new OffscreenCanvas(256, 40);
+  const ink = woolSheet.getContext("2d");
+  for (let i = 0; i < 8; i++) {
+    ink.save();
+    ink.translate(i * 32, 0);
+    ink.beginPath();
+    ink.rect(0, 0, 32, 40);
+    ink.clip();
+    scumble(ink, "M0 0H32V40H0Z", -35 * (i % 4), -47 * Math.floor(i / 4), 140, 106, 1.72);
+    ink.globalCompositeOperation = "destination-in";
+    const fade = ink.createRadialGradient(16, 20, 3, 16, 20, 16);
+    fade.addColorStop(0, "#fff");
+    fade.addColorStop(1, "#fff0");
+    ink.fillStyle = fade;
+    ink.fillRect(0, 0, 32, 40);
+    ink.restore();
+  }
+  return woolSheet;
+}
+const woolTufts = Array.from({ length: 8 }, (_, index) =>
+  Array.from({ length: 9 }, (_, n) => {
+    const phase = 17 * index + 31 * n;
+    const t = (n + 0.6 + 0.34 * Math.sin(phase)) / 9;
+    const u = 1 - t;
+    return {
+      a: u * u * u,
+      b: 3 * u * u * t,
+      c: 3 * u * t * t,
+      d: t * t * t,
+      stamp: (index * 3 + n * 5) % 8,
+      offset: 1.9 * Math.cos(phase * 0.51),
+    };
+  }),
+);
+function attire(
+  brush,
+  pose,
+  member,
+  behind,
+  portrait = false,
+  drift = pose[16],
+  billow = pose[16],
+) {
   const slot = costumes.get(member.name);
-  const cloakLength = cloakLengths[residents[slot][7]];
+  const cloakLength =
+    cloakLengths[member.look.garment ? garments[member.look.garment] : residents[slot][7]];
   if (
     !member.grip &&
     !member.inlay &&
     !member.rosin &&
     !member.seal &&
     !member.mantle &&
+    !member.plume &&
+    !member.jewel &&
+    !tradeDress(member) &&
     !member.pelt &&
     (!behind || !cloakLength)
   )
@@ -85,7 +142,7 @@ function attire(brush, pose, member, behind, portrait = false) {
     brush.lineWidth = portrait ? width * 0.52 : width;
     brush.stroke(new Path2D(path));
   }
-  const [shadow, dye, light, trim] = atlas.dyes[slot];
+  const [shadow, dye, light, trim] = clothDyes[member.look.dye] ?? atlas.dyes[slot];
   const bronze = "#a56436",
     deep = "#35232b",
     gold = "#efcc87";
@@ -115,6 +172,11 @@ function attire(brush, pose, member, behind, portrait = false) {
   brush.save();
   brush.lineJoin = "round";
   brush.lineCap = "round";
+  const winter = member.mantle && !member.collarOnly;
+  const silverMantle = member.mantle === 2;
+  const wool = silverMantle
+    ? ["#1d2236", "#354961", "#7f97a5", "#c2ced0"]
+    : ["#371f2a", "#813f36", "#b06e49", "#e8be87"];
   if (member.rosin && !behind) {
     for (const [left, base, turn] of [
       [rearX, rearY, rearTurn],
@@ -125,54 +187,191 @@ function attire(brush, pose, member, behind, portrait = false) {
         mark("M-2.6 2H7.1", "#ffca61", 1.1);
       });
   }
+  // The shoulder stays put. Each tuft travels along the same cubic as
+  // the cloth, with the lower controls trailing the gait.
+  function nap(index, x0, y0, x1, y1, x2, y2, x3, y3) {
+    for (const { a, b, c, d, stamp, offset } of woolTufts[index]) {
+      const x = a * x0 + b * x1 + c * x2 + d * x3 + offset;
+      const y = a * y0 + b * y1 + c * y2 + d * y3;
+      brush.drawImage(woolDabs(), stamp * 32, 0, 32, 40, x - 7, y - 8, 14, 16);
+    }
+  }
+  function winterTrain() {
+    move(across, level, lean * 0.35, () => {
+      const [deep, body, fold, thread] = wool;
+      const train = -(silverMantle ? 36 : 29) - billow * 1.34 + (direction < 0 ? 7 : direction * 3);
+      const drop = (silverMantle ? 51 : 39) - billow * 0.85;
+      const ridge = -13 - drift * 1.1;
+      const rear = direction < 0;
+      const tail = rear ? 6 - billow * 0.53 : 6;
+      const border = `M${train} ${drop - 5}q4 -2 9 2t10 1C${train + 23} ${drop - 4} ${tail - 8} ${drop + 3} ${tail} ${drop - 4}`;
+      const returnEdge = rear
+        ? `C${tail + 5} ${drop * 0.67} 4 17 6 9Q7 1 3 -1Q-6 4 -12 3`
+        : "L5 1Q-9 -8 -12 3";
+      const wrap = `${border}${returnEdge}C${ridge - 4} 16 ${ridge} ${drop * 0.56} ${train} ${drop - 5}Z`;
+      edge(wrap, silk(train, drop, -5, 5, body, fold, body, deep), deep, 0.8);
+      clip(wrap, () => {
+        for (const [index, offset] of [0.1, 0.24, 0.39, 0.63, 0.8].entries()) {
+          const tip = train * (1 - offset) + tail * offset;
+          const mid = ridge * (1 - offset) - 5;
+          const pleat = `M${-12 + offset * 12} 1C${mid} 17 ${mid + 3} ${drop - 15} ${tip} ${drop + 2}`;
+          mark(pleat, deep + "79", index % 2 ? 5.7 : 2.7);
+          nap(index, -12 + offset * 12, 1, mid, 17, mid + 3, drop - 15, tip, drop + 2);
+          move(-1.8, 0, 0, () => mark(pleat, fold + "59", index % 2 ? 2.5 : 1.2));
+        }
+        if (rear) {
+          fill(`M4 4Q-3 12 ${tail - 3} ${drop}Q${tail - 7} 20 -3 6Z`, deep + "ad");
+          fill(`M5 5Q3 19 ${tail} ${drop - 3}Q${tail - 5} 22 5 5`, fold + "91");
+          fill(`M-12 5Q-6 13 6 6L7 13Q-5 18 -12 5`, deep + "68");
+          mark("M-10 6Q-5 13 5 7", fold + "86", 0.82);
+        }
+        mark(wrap, deep, 3.8);
+        mark(wrap, thread, rear ? 0.68 : 1.1);
+        if (rear) {
+          fill("M-12 3Q-3 3 3 -1Q-2 7 -11 6Z", deep);
+          mark("M-11 7Q-4 9 3 1", fold + "b8", 1.2);
+          mark("M-10 8Q-5 10 2 4", deep + "b8", 0.67);
+          mark("M4 1Q7 4 4 16", deep + "ad", 1.2);
+        }
+        move(0, -4, 0, () => {
+          mark(border, deep, 2.1);
+          mark(border, thread, 0.65);
+        });
+        move(train + 7, drop - 10, Math.atan2(-train - 6, drop), () => {
+          mark("M0 2Q3 -2 1 -9T3 -23M1 -8Q6 -11 7 -17", thread, 0.55);
+          for (const [left, top, turn] of [
+            [1, -5, -1],
+            [2, -10, 0.6],
+            [1, -13, -0.6],
+            [1, -17, 0.4],
+            [6, -13, 0.8],
+          ])
+            move(left, top, turn, () => fill("M0 1Q-2 -2 0 -5Q2 -2 0 1", thread));
+          if (silverMantle)
+            for (const [left, top] of [
+              [3, -23],
+              [7, -17],
+            ]) {
+              fill(`M${left} ${top}q-4 0 -2 -5q4 -1 2 5`, "#e9d8b9");
+              spot(left - 1, top - 1, 0.7, 0.9, "#ac673a");
+            }
+        });
+      });
+    });
+  }
   if (behind) {
-    if (member.harness || member.inlay === 3) {
+    if (winter) {
+      if (direction >= 0) winterTrain();
+    } else if (member.harness || member.inlay === 3) {
       move(across, level, lean * 0.32, () => {
         const sweep = direction < 0 ? 0.72 : direction ? 0.85 : 1;
         if (member.harness) {
           for (const near of [false, true]) {
-            const tip = -(near ? 28 + wind * 2.3 : 21 + wind * 1.5) * sweep;
-            const drop = (near ? 22 : 36) - wind * (near ? 1.13 : 0.64);
-            const end = tip + 8;
-            const streamer = `M0 0C-13 -3 -9 ${drop - 5} ${tip} ${drop}L${end} ${drop + 1}L${end + 1} ${drop + 5}Q-6 ${drop - 1} 3 4Z`;
+            const ripple = near ? drift : billow;
+            const tip = -(near ? 36 + ripple * 1.68 : 28 + ripple * 1.23) * sweep;
+            const drop = (near ? 25 : 38) - ripple * (near ? 1.25 : 0.73);
+            const crest = drop + (wind - ripple) * 1.35;
+            const end = tip + 7;
+            const streamer = `M0 0C-14 -1 -10 ${crest - 1} ${tip + 12} ${drop - 3}Q${tip + 5} ${drop - 5} ${tip} ${drop + 1}Q${tip + 4} ${drop} ${end} ${drop + 3}L${end - 2} ${drop + 6}C${tip + 15} ${drop + 1} -9 ${crest + 8} 3 4Z`;
             edge(
               streamer,
-              silk(tip, drop, -2, 5, near ? trim : shadow, near ? light : dye, shadow, dye, deep),
+              silk(
+                tip,
+                drop,
+                -2,
+                5,
+                near ? "#ffe9b9" : trim,
+                near ? "#f7e6bd" : light,
+                dye,
+                shadow,
+                deep,
+              ),
               deep,
               0.42,
             );
             clip(streamer, () => {
-              mark(`M-3 1Q-7 ${drop - 3} ${tip} ${drop + 3}`, near ? trim : light, 1.2);
-              mark(`M${end} ${drop - 5}l5 11`, shadow, 2.6);
-              mark(`M${end + 1} ${drop - 5}l5 11`, gold, 0.56);
+              fill(
+                `M${tip} ${drop + 1}C${tip + 9} ${drop - 5} -14 ${crest + 5} -4 1Q-11 ${crest + 9} ${tip} ${drop + 1}`,
+                shadow + "b0",
+              );
+              mark(streamer, near ? "#fff2c9cc" : light, 1.08);
+              mark(`M${end} ${drop - 4}q1 5 5 10`, shadow, 2.4);
+              mark(`M${end + 1} ${drop - 4}q1 5 5 10`, gold, 0.57);
+              spot(end + 3, drop + 1, 0.8, 0.72, gold);
             });
           }
           return;
         }
-        const train = -(25 + wind * 1.48) * sweep;
-        const drop = 52 - wind * 0.65;
-        const cloak = `M4 -2C-15 -9 -10 15 ${train} ${drop - 5}Q${train + 4} ${drop - 6} ${train + 7} ${drop - 1}Q${train + 14} ${drop - 3} ${train + 17} ${drop + 2}Q-3 ${drop + 1} 6 ${drop - 7}L7 0Z`;
-        edge(cloak, silk(train, drop, 0, 4, "#172532", "#286061", "#152b39", shadow, deep));
+        const train = -(25 + billow * 1.48) * sweep;
+        const drop = 52 - billow * 0.65;
+        const bend = -11 - drift * 1.22;
+        const hemline = `M${train} ${drop - 5}Q${train + 3} ${drop - 7} ${train + 7} ${drop - 2}C${train + 11} ${drop} ${train + 14} ${drop - 4} ${train + 19} ${drop + 1}Q-4 ${drop + 4} 6 ${drop - 7}`;
+        const cloak = `${hemline}L7 0C-13 -9 ${bend + 5} 12 ${bend} 24Q${bend - 4} 36 ${train} ${drop - 5}Z`;
+        edge(
+          cloak,
+          silk(train, drop - 10, 1, 9, "#284441", "#296064", "#224854", "#152b39", shadow),
+          "#18222e",
+          0.45,
+        );
         clip(cloak, () => {
-          for (let fold = 0; fold < 6; fold++) {
-            const end = train + ((5 - train) * fold) / 5;
-            const root = -9 + fold * 2;
+          for (const [pleat, portion] of [0.06, 0.23, 0.32, 0.53, 0.78, 0.91].entries()) {
+            const end = train + (6 - train) * portion;
+            const root = -8 + portion * 11;
+            const middle = bend * (1 - portion) + 3 * Math.sin(pleat * 3.7);
+            const ridge = `M${root} 1C${root - 2} 19 ${middle} 24 ${end} ${drop + 3}`;
             fill(
-              `M${root} 1Q${root - 2} 22 ${end - 2} ${drop + 3}L${end + 3} ${drop + 3}Q${root + 1} 21 ${root} 1`,
-              silk(end, drop, root, 4, "#75b0a780", "#091425ac", "#8db3a566"),
+              `${ridge}l5 0Q${middle + 1} 31 ${root} 1`,
+              silk(root, 7, end, drop, "#0f162522", "#0b1727aa", "#1116295c"),
             );
+            mark(
+              ridge,
+              silk(root, 6, end, drop, "#bfbea222", "#90b8ab77", "#65797522", "#adbea478"),
+              1.05 + portion,
+            );
+            mark(ridge, "#b6c8b637", 0.38);
+            nap(pleat, root, 1, root - 2, 19, middle, 24, end, drop + 3);
           }
-          mark(cloak, "#37272a", 4);
-          mark(cloak, "#d0a766", 2.1);
-          mark(cloak, "#482d27", 0.65);
+          const thread = silk(
+            train,
+            drop - 4,
+            0,
+            drop,
+            "#9a6435",
+            "#f6ce86",
+            "#805234",
+            "#e5b869",
+            "#74543e",
+          );
+          mark(cloak, "#160f23aa", 2.8);
+          mark(cloak, thread, 1.15);
+
+          move(0, -2.7, 0, () => mark(hemline, thread, 0.52));
+          move(0, -1.6, 0, () => {
+            brush.setLineDash([0.42, 1.57]);
+            mark(hemline, "#e3bc7cb8", 0.55);
+          });
           move(train + 6, drop - 8, Math.atan2(-train - 8, drop), () => {
-            mark("M0 3Q-1 -5 0 -14", "#cab380", 0.46);
-            for (let leaf = 0; leaf < 4; leaf++) {
-              const base = -leaf * 3;
-              fill(
-                `M0 ${base}q-4 -1 -3 -4Q0 ${base - 3} 0 ${base}q3 -1 3 -5Q0 ${base - 3} 0 ${base}`,
-                leaf % 2 ? "#dbbe84" : "#ac814a",
-              );
+            mark("M0 3C-2 -4 3 -9 1 -18Q4 -14 7 -14", thread, 0.48);
+            for (let leaf = 0; leaf < 7; leaf++) {
+              const base = -leaf * 2.21;
+              move(leaf * 0.26, base, leaf % 2 ? 0.78 : -0.63, () => {
+                fill("M0 0Q-1.9 -2.3 .3 -4.7Q1.7 -1.8 0 0", leaf % 2 ? "#dec28f" : "#b49362");
+                mark("M0 0L.16 -3.3", "#544127", 0.26);
+              });
+            }
+            for (const [left, top] of [
+              [1, -18],
+              [7, -14],
+            ]) {
+              for (let petal = 0; petal < 5; petal++)
+                spot(
+                  left + Math.sin(petal * 1.257) * 1.28,
+                  top + Math.cos(petal * 1.257) * 1.28,
+                  0.82,
+                  0.91,
+                  "#f5dbb6",
+                );
+              spot(left, top, 0.85, 0.85, "#b76739");
             }
           });
         });
@@ -180,22 +379,24 @@ function attire(brush, pose, member, behind, portrait = false) {
     } else if (member.grip || member.inlay > 1 || cloakLength)
       move(across, level, lean * 0.53, () => {
         const trail = member.grip ? 40 : member.inlay > 1 ? 26 : cloakLength,
-          tip = -17 - wind * 1.53,
-          drop = trail - wind * 0.76;
+          tip = -17 - billow * 1.53,
+          drop = trail - billow * 0.76;
         const wrap = `M1 -3C-14 -8 -10 15 ${tip} ${drop - 4}C${tip + 6} ${drop - 5} ${tip + 6} ${drop + 2} ${tip + 13} ${drop}Q-2 ${drop + 3} 3 ${drop - 5}L5 1Z`;
         edge(wrap, silk(tip, drop, -3, 1, shadow, dye, shadow, "#221d2d"));
         clip(wrap, () => {
           for (let fold = 0; fold < 8; fold++) {
             const end = tip + fold * 3.8,
               root = -9 + fold * 1.4;
-            const seam = `M${root} 0 Q${root - 1} ${drop * 0.59} ${end} ${drop + 3}`;
+            const mid = root - 1 - drift * 0.46;
+            const seam = `M${root} 0 C${root - 1} ${drop * 0.34} ${mid} ${drop * 0.62} ${end} ${drop + 3}`;
+            nap(fold, root, 0, root - 1, drop * 0.34, mid, drop * 0.62, end, drop + 3);
             mark(seam, fold % 2 ? "#17142293" : light + "51", fold % 2 ? 2.1 : 1.6);
             mark(seam, fold % 2 ? shadow : trim + "90", 0.31);
           }
           const border = `M${tip - 2} ${drop - 7}C${tip + 6} ${drop - 8} ${tip + 6} ${drop - 1} ${tip + 13} ${drop - 3}Q-2 ${drop} 3 ${drop - 8}`;
           mark(border, "#241e2a", 1.24);
-          mark(border, trim, 0.54);
-          mark(wrap, trim, 1.03);
+          mark(border, trim + "ab", 0.54);
+          mark(wrap, trim + "85", 0.75);
         });
       });
     if (member.harness && direction >= 0)
@@ -214,8 +415,10 @@ function attire(brush, pose, member, behind, portrait = false) {
         mark("M-13.5 1Q-14 6 -13.4 8L-12.5 14", "#c18a58", 0.46);
         mark("M-14 10l2.5 -.18.25 2.2 -2.4 .2Z", gold, 0.56);
         mark("M-17 13Q-15 15 -14 14M-16 17L-15 18", "#efb97a9c", 0.46);
+        scumble(brush, bag, -19, 0, 14, 22, 0.78);
       });
   } else {
+    if (winter && direction < 0) winterTrain();
     if (member.harness && direction < 0)
       move(across + 1.5, level + 5, lean * 0.84, () => {
         for (const end of [-1, 1]) {
@@ -272,12 +475,15 @@ function attire(brush, pose, member, behind, portrait = false) {
       if (length)
         move(palm, knuckle, angle, () => {
           const tip = length - 2;
+          const glass = `M5 -1.9L${tip - 5} -1.6L${length} 0L${tip - 5} 1.6L5 1.9Z`;
+          fill(glass, silk(5, 0, length, 0, "#214147", "#4c7875", "#253946", "#54757b", "#293443"));
           fill(
-            `M5 -2L${tip - 5} -2.23L${tip} 0L${tip - 5} 2L5 2Z`,
-            silk(0, -2, 0, 2, "#dfebdd", "#649e99", "#295061", "#24303f"),
+            `M5 -1.9L${tip - 5} -1.6L${length} 0L5 -.3Z`,
+            silk(5, 0, length, 0, "#acac95", "#669d94", "#bfd0c2", "#577482"),
           );
-          mark(`M8 .2L${tip - 4} -.6`, "#acdbcd", 0.55);
-          mark(`M6 -1.7L${tip - 5} -1.97L${length} 0`, "#faffeb", 0.84);
+          scumble(brush, glass, 5, -2, length - 5, 4, 0.62);
+          mark(`M8 .2L${tip - 4} -.1`, "#acdbcd98", 0.44);
+          mark(`M6 -1.7L10 -1.78M${tip - 8} -1.6L${tip - 5} -1.6L${length} 0`, "#ece9ce", 0.55);
           for (let inset = 0; inset < member.inlay; inset++)
             fill(`M${7 + inset * 4} 0q2 -1.9 3 -.5q-1 1.2 -3 .5`, gold);
           edge(
@@ -310,6 +516,52 @@ function attire(brush, pose, member, behind, portrait = false) {
       }
       if (member.mantle) {
         const silver = member.mantle === 2;
+        if (winter && direction >= 0) {
+          const [deep, body, fold, thread] = wool;
+          const yoke = portrait
+            ? "M-12 9Q-12 -3 -6 -3L4 -2Q6 -1 7 2Q8 5 9 14H-10Z"
+            : "M-12 6Q-10 -4 -2 -2L5 -3Q3 1 -1 2Q-5 3 -6 10L-10 9Z";
+          edge(yoke, silk(-8, 0, 1, 7, body, fold, deep), deep, 0.7);
+          clip(yoke, () => {
+            mark(yoke, thread, 1.1);
+            mark("M-10 8Q-8 1 -3 1T6 -2", deep, 0.85);
+            if (portrait) {
+              fill("M1 0Q6 -3 8 0Q5 0 5 12L1 13Q4 4 1 0", silk(1, 2, 6, 3, deep, fold, body, deep));
+              fill("M8 -1Q6 2 7 12L11 11Q8 7 8 -1", silk(6, 2, 10, 3, deep, body, fold, body));
+              mark("M3 -1Q.5 4 2 12M3.65 -1Q1.15 4 2.65 12", thread, 0.4);
+              mark("M5 10C2 5 7 4 5 1M4.5 5Q6 4 6.8 2", thread, 0.39);
+              for (const [x, y, turn] of [
+                [4.4, 6, -0.72],
+                [4.7, 4, 0.9],
+                [4.6, 7.2, 0.72],
+                [5.1, 3, -0.6],
+              ])
+                move(x, y, turn, () => fill("M0 0Q-.8 -.5 0 -1.8Q.65 -.7 0 0", thread));
+              if (silver)
+                for (const [x, y] of [
+                  [5, 0.6],
+                  [6.8, 1.7],
+                ])
+                  move(x, y, 0.24, () => {
+                    fill("M0 0Q-1 0 -.64 1.4L-.2 1L.05 1.6Q1 .44 0 0", "#efe1c5");
+                    spot(0, 0, 0.22, 0.18, "#be8f53");
+                  });
+              fill("M-9 10Q-9 1 -3 -1Q-6 4 -4 10Z", deep + "9d");
+              fill("M-6 11Q-7 3 -2 0Q-5 4 -3 10Z", fold + "8b");
+              mark("M-1 0Q-3 4 -.8 10", thread, 1.2);
+              mark("M-1.5 0Q-3.5 4 -1.3 10", deep, 0.72);
+              mark("M-3.5 9Q-7 3 -2 1", thread, 0.58);
+              for (const [left, top, turn] of [
+                [-3.8, 2, -1],
+                [-4.8, 3.3, 0.7],
+                [-4.6, 4.8, -1],
+                [-4.2, 6, 0.8],
+              ])
+                move(left, top, turn, () => fill("M0 0Q-1 -1 0 -2Q1 -1 0 0", thread));
+            }
+            scumble(brush, yoke, -13, -6, 25, 20, 1.9);
+          });
+        }
         const base = silver ? "#748391" : "#9f623f",
           end = silver ? "#39394b" : "#56372f";
         const fur = "M-12 4Q-11 -4 -6 -5Q-2 -5 1 -3Q3 -2 5 -3Q3 1 -2 1Q-7 1 -10 5Z";
@@ -331,7 +583,27 @@ function attire(brush, pose, member, behind, portrait = false) {
           );
         }
       }
-      if (direction >= 0 && (member.seal || member.grip || member.mantle))
+      if (member.plume) {
+        const russet = member.plume === 2;
+        move(-2, 0, wind * 0.018, () => {
+          edge(
+            "M0 0Q-9 1 -13 -3L-11 -3Q-16 -5 -18 -10Q-9 -10 -7 -6L-7 -7Q-2 -5 0 0Z",
+            silk(
+              -10,
+              -9,
+              -12,
+              -1,
+              russet ? "#f6b67f" : "#fff4d7",
+              russet ? "#b34f30" : "#a8bdc1",
+              russet ? "#6e292a" : "#425361",
+            ),
+            deep,
+            0.52,
+          );
+          mark("M0 0Q-10 -3 -16 -9", russet ? "#eda268" : "#f3f0d8", 0.58);
+        });
+      }
+      if (direction >= 0 && (member.seal || member.grip || member.mantle || member.plume))
         move(-1, 0, 0, () => {
           if (portrait) brush.scale(0.67, 0.67);
           if (member.seal) {
@@ -357,6 +629,45 @@ function attire(brush, pose, member, behind, portrait = false) {
           spot(0, 0.25, 1.57, 1.63, gold);
           spot(0, 0.25, 1.04, 1.24, member.seal ? "#cb722c" : "#1e5658");
           spot(-0.32, -0.34, 0.46, 0.36, "#fffbce");
+        });
+      const uniform = tradeDress(member);
+      if (uniform)
+        move(-5, 2, lean * 0.15, () => {
+          if (uniform === "forge") {
+            edge(
+              "M-6 3Q-3 -8 3 -4L6 -1L2 2L-3 4L-5 11L-7 10Z",
+              silk(-6, -4, 0, 5, "#efd394", "#995737", "#472d2a"),
+            );
+            mark("M-5 4Q-4 0 4 -1", gold, 0.54);
+            for (const offset of [0, 2, 4]) spot(-4 + offset, 1 - offset * 0.42, 0.51, 0.48, gold);
+          } else if (uniform === "garden") {
+            for (const side of [-1, 1])
+              for (let leaf = 0; leaf < 4; leaf++)
+                move(-1 - leaf * 1.1, 1 - leaf * 1.5, side * 0.91 - 0.55, () => {
+                  edge(
+                    "M0 0Q-2 -2 0 -4Q2 -2 0 0",
+                    silk(-1, 0, 1, 0, "#233e35", "#aac578", "#426755"),
+                    deep,
+                    0.26,
+                  );
+                });
+            for (const level of [0, 2, 4])
+              spot(-2 - level * 0.53, -level, 0.87, 0.98, level ? "#ffd88c" : "#ad3326");
+          } else {
+            for (const drop of [3, 5, 7]) mark(`M-6 1Q-3 ${drop} 5 -2`, gold, 0.68);
+            for (let thread = 0; thread < 6; thread++)
+              mark(`M${thread - 6} 1l-.6 ${6 - thread * 0.53}`, thread % 2 ? bronze : gold, 0.8);
+          }
+        });
+      if (member.jewel)
+        move(direction < 0 ? -3.2 : -1, 0.5, wind * 0.018, () => {
+          const scale = portrait ? 0.132 : direction < 0 ? 0.18 : 0.221;
+          brush.scale(scale, scale);
+          if (member.jewel.kind === "drake") {
+            const mount = "M-14 -7Q-12 -16 0 -16Q12 -15 14 -7Q12 8 0 19Q-12 8 -14 -7Z";
+            edge(mount, silk(-8, -14, 7, 15, "#f1da99", "#674838", "#c59453"), deep, 2);
+          }
+          paintReward(brush, member.jewel, portrait);
         });
     });
   if (behind && member.pelt)

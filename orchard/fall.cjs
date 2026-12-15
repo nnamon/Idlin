@@ -1,0 +1,112 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { chromium } = require("../tools/capture/node_modules/playwright");
+
+chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
+  try {
+    const page = await browser.newPage({
+      viewport: { width: 1920, height: 1080 },
+      reducedMotion: "reduce",
+    });
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.route("**/*", (route) => {
+      const url = new URL(route.request().url());
+      return url.origin === "http://orchard.test"
+        ? route.fulfill({ path: path.join(__dirname, url.pathname) })
+        : route.abort();
+    });
+    await page.goto("http://orchard.test/index.html?voyage");
+    await page.waitForFunction(() => window.built);
+    await page.evaluate(() => {
+      while (town.tick < 2284) stepVoyage(town);
+      draw();
+    });
+    await page.keyboard.press("f");
+    await page.keyboard.press("3");
+    await page.evaluate(() => {
+      const field = town.expedition;
+      if (!fieldCommand(field, selected.name, "gather Opal")) throw Error("No Opal");
+      field.zoom = 4;
+      field.focus = [930, 1780];
+      while (field.tick < 800 && selected.wounds < 3) stepVoyage(town);
+      draw();
+    });
+    assert.match(await page.locator("#haul").textContent(), /3 wounds · Retreat/);
+    await page.keyboard.press("d");
+    assert.match(await page.locator("#haul").textContent(), /Death on fifth hit/);
+    const result = await page.evaluate(() => {
+      const field = town.expedition;
+      while (field.tick < 800 && selected.wounds < 5) stepVoyage(town);
+      if (selected.state !== "fallen") throw Error("No lethal hit " + selected.state);
+      const start = field.tick;
+      const strip = document.createElement("canvas");
+      strip.width = 360;
+      strip.height = 220 * 48;
+      const sheet = document.createElement("canvas");
+      sheet.width = 1080;
+      sheet.height = 440;
+      const kit = document.createElement("canvas");
+      kit.width = 960;
+      kit.height = 256;
+      const r = canvas.width / 1920;
+      for (let n = 0; n < 48; n++) {
+        if (n && n % 3 === 0) stepVoyage(town);
+        elapsed = ((n % 3) * 100) / 3;
+        draw();
+        const unit = visible.find((u) => u.member === selected);
+        const { west, north, zoom } = basinCamera(field);
+        const x = (unit.left - west) * zoom - 140,
+          y = (unit.base - north) * zoom - 134;
+        strip
+          .getContext("2d")
+          .drawImage(canvas, x * r, y * r, 360 * r, 220 * r, 0, n * 220, 360, 220);
+        const i = [0, 8, 16, 23, 31, 42].indexOf(n);
+        if (i >= 0) {
+          sheet
+            .getContext("2d")
+            .drawImage(
+              strip,
+              0,
+              n * 220,
+              360,
+              220,
+              (i % 3) * 360,
+              Math.floor(i / 3) * 220,
+              360,
+              220,
+            );
+          const ink = kit.getContext("2d");
+          ink.fillStyle = "#55635f";
+          ink.fillRect(i * 160, 0, 160, 256);
+          ink.drawImage(outfits.get(selected).layer, 80, 0, 160, 256, i * 160, 0, 160, 256);
+        }
+      }
+      return [start, strip.toDataURL("image/webp", 0.96), sheet.toDataURL(), kit.toDataURL()];
+    });
+    console.log("Opal", result[0]);
+    for (const [i, name] of ["fall.webp", "fall.png", "fall-detail.png"].entries())
+      fs.writeFileSync("orchard/dist/" + name, Buffer.from(result[i + 1].split(",")[1], "base64"));
+    assert.equal(await page.locator("#activity").textContent(), "Killed by the furnace drake");
+    await page.screenshot({ path: "orchard/dist/opal-recovery.jpg", quality: 94 });
+    await page.reload();
+    await page.waitForFunction(() => window.built);
+    assert.equal(await page.locator("#activity").textContent(), "Killed by the furnace drake");
+    await page.keyboard.press("h");
+    assert.equal(await page.evaluate(() => selected.state), "fallen");
+    await page.evaluate(() => {
+      while (town.expedition) stepVoyage(town);
+      draw();
+    });
+    await page.keyboard.press("i");
+    assert.match(await page.locator("#orders header").textContent(), /1 death/);
+    await page.locator("#orders").screenshot({ path: "orchard/dist/opal-ledger.png" });
+    await page.reload();
+    await page.waitForFunction(() => window.built);
+    assert.equal(await page.evaluate(() => selected.deaths), 1);
+    assert.deepEqual(errors, []);
+  } finally {
+    await browser.close();
+  }
+});

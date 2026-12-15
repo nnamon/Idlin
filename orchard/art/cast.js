@@ -5,7 +5,7 @@ function paintCast() {
   const brush = source.getContext("2d", { willReadFrequently: true });
   const frames = [],
     sheets = [];
-  const stride = [24, 48, 1, 24, 1, 24, 24, 22, 1, 32, 20, 18];
+  const stride = [24, 48, 1, 24, 1, 48, 24, 22, 1, 32, 20, 18];
   const pixels = 1.08,
     origin = 83,
     foot = 137;

@@ -3,6 +3,89 @@ const path = require("node:path");
 const { pathToFileURL } = require("node:url");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 
+async function inspectHunt(page) {
+  const advance = async (tick, name) =>
+    page.evaluate(
+      ({ tick, name }) => {
+        while (town.tick < tick) stepTown(town);
+        selected = town.crew.find((member) => member.name === name);
+        draw();
+      },
+      { tick, name },
+    );
+  const panel = page.locator("#orders");
+  const card = page.locator("#haul");
+  await advance(805, "SirNapsAlot");
+  assert.ok(await panel.isHidden());
+  assert.ok(await card.isVisible());
+  assert.match(await card.innerText(), /one kill/);
+  await page.keyboard.press("i");
+  assert.match(await panel.innerText(), /Silver heron feather/);
+  await page.keyboard.press("Escape");
+  await advance(805, "SirNapsAlot");
+  assert.ok(await panel.isHidden());
+  await page.keyboard.press("i");
+  await advance(805, "moss_and_mud");
+  assert.ok(await panel.isHidden());
+  assert.equal(await page.locator("#activity").innerText(), "Facing the mantled heron");
+  const recalled = await page.evaluate(() => {
+    const copy = unpackWorld(packWorld(town), viewers);
+    if (!issueOrder(copy, selected.name, "home")) return false;
+    stepTown(copy);
+    return copy.crew[selected.index].action;
+  });
+  assert.equal(recalled, "return:recall");
+  await page.keyboard.press("o");
+  await panel.getByText("Inventory", { exact: false }).click({ timeout: 2000 });
+  assert.match(await panel.innerText(), /Silver heron feather/);
+  await advance(996, "moss_and_mud");
+  assert.match(await panel.innerText(), /Red heron feather/);
+  assert.equal(await card.innerText(), "Heron hunt complete");
+  await advance(1100, "moss_and_mud");
+  assert.doesNotMatch(await panel.innerText(), /feather/);
+  assert.notEqual(await card.textContent(), "Heron hunt complete");
+  await advance(8191, "pixel_pete");
+  assert.ok(await panel.isHidden());
+  await page.screenshot({ path: "orchard/dist/following.jpg", quality: 94 });
+  await page.keyboard.press("i");
+  const group = (title) => panel.locator("dl").filter({ hasText: title }).innerText();
+  assert.match(await group("Carried"), /Red heron feather/);
+  for (const [width, height] of [
+    [1920, 950],
+    [1280, 720],
+    [1600, 900],
+  ]) {
+    await page.setViewportSize({ width, height });
+    const bounds = await panel.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const rows = [...element.querySelectorAll("dd")];
+      const inside = rows.every((row) => {
+        const rect = row.getBoundingClientRect();
+        return (
+          rect.height > 0 &&
+          rect.top >= box.top &&
+          rect.bottom <= box.bottom &&
+          rect.right <= box.right
+        );
+      });
+      return { inside, height: box.height, left: box.left, bottom: box.bottom };
+    });
+    assert.ok(
+      bounds.inside &&
+        bounds.height <= 205 &&
+        bounds.left > width * 0.73 &&
+        bounds.bottom <= height,
+      JSON.stringify(bounds),
+    );
+  }
+  await page.screenshot({ path: "orchard/dist/inventory.jpg", quality: 94 });
+  await advance(8312, "pixel_pete");
+  assert.doesNotMatch(await group("Carried"), /feather/);
+  assert.match(await group("Equipped"), /Red heron feather/);
+  await page.keyboard.press("Escape");
+  assert.ok(await panel.isHidden());
+}
+
 async function smoke(browser) {
   const page = await browser.newPage({
     viewport: { width: 1600, height: 900 },
@@ -14,8 +97,8 @@ async function smoke(browser) {
     console.error(error.message);
   });
   page.on("requestfailed", (request) => errors.push(request.url()));
-  await page.goto(pathToFileURL(path.join(__dirname, "index.html")).href);
-  await page.waitForFunction(() => window.built, null, { timeout: 5000 });
+  await page.goto(`${pathToFileURL(path.join(__dirname, "index.html")).href}?route=lock`);
+  await page.waitForFunction(() => window.built);
   const snapshot = () =>
     page.evaluate(() => [town.tick, town.crew.length, visible.length, canvas.width]);
   assert.deepEqual(await snapshot(), [1, 15, 15, 1600]);
@@ -36,8 +119,35 @@ async function smoke(browser) {
   await page.waitForFunction(() => town.tick >= 4, null, { timeout: 3000 });
   await page.keyboard.press("Space");
   for (const target of [610, 2471, 3262]) {
+    if (target === 3262) {
+      const steps = await page.evaluate(() => {
+        while (town.tick < 2919) stepTown(town);
+        const lastOff = town.crew.find((member) => member.transfer.at > 0);
+        const foot = (milliseconds) => {
+          elapsed = milliseconds;
+          draw();
+          const unit = visible.find((entry) => entry.member === lastOff);
+          return [unit.left, unit.base];
+        };
+        const before = foot(100);
+        stepTown(town);
+        const start = foot(0);
+        const middle = foot(50);
+        const end = foot(100);
+        stepTown(town);
+        return [
+          distance(before, start),
+          distance(start, middle),
+          distance(middle, end),
+          distance(end, foot(0)),
+        ];
+      });
+      assert.ok(steps[0] < 0.01 && steps[3] < 0.01, `Gangway discontinuity: ${steps}`);
+      assert.ok(steps[1] > 0 && Math.abs(steps[1] - steps[2]) < 0.01);
+    }
     await page.evaluate((tick) => {
       while (town.tick < tick) stepTown(town);
+      elapsed = 50;
       draw();
     }, target);
     assert.deepEqual(await snapshot(), [target, 15, 15, 1600]);
@@ -90,12 +200,12 @@ async function smoke(browser) {
   const saved = await page.evaluate(() => packWorld(town));
   assert.ok(await page.evaluate((text) => localStorage.getItem(saveKey) === text, saved));
   await page.reload();
-  await page.waitForFunction(() => window.built, null, { timeout: 5000 });
+  await page.waitForFunction(() => window.built);
   assert.deepEqual(await snapshot(), [3262, 15, 15, 1600]);
   assert.ok(await page.evaluate((text) => packWorld(town) === text, saved));
   assert.ok(
     await page.evaluate(() => {
-      const control = valley(viewers, true);
+      const control = valley(viewers, true, true);
       while (control.tick < 3262) stepTown(control);
       const member = control.crew[0];
       member.bootsFirst = !member.bootsFirst;
@@ -106,16 +216,20 @@ async function smoke(browser) {
     }),
   );
   await page.reload();
-  await page.waitForFunction(() => window.built, null, { timeout: 5000 });
+  await page.waitForFunction(() => window.built);
   assert.deepEqual(await snapshot(), [4300, 15, 15, 1600]);
   await page.evaluate(() => localStorage.setItem(saveKey, "damaged"));
   await page.reload();
-  await page.waitForFunction(() => window.built, null, { timeout: 5000 });
+  await page.waitForFunction(() => window.built);
   assert.ok(await page.locator("#save-status").isVisible());
   await page.keyboard.press("f");
   await page.keyboard.press("b");
   assert.equal(await page.evaluate(() => localStorage.getItem(saveKey)), "damaged");
   await page.screenshot({ path: "orchard/dist/session.jpg", quality: 88 });
+  await page.evaluate(() => localStorage.removeItem(saveKey));
+  await page.reload();
+  await page.waitForFunction(() => window.built);
+  await inspectHunt(page);
   assert.deepEqual(errors, []);
   console.log("Passed: launch, follow, playback, crossing, both landings and resume");
 }

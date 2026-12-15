@@ -1,0 +1,214 @@
+function keeperBeat(pack, clock, aim, left, base, depth, fall, size) {
+  const age = clock - (pack.rush ?? -100);
+  const beat = age < 10 ? age : pack.charge ? (clock % 1) - pack.charge : -20;
+  const target = age < 10 ? pack.landing : aim;
+  const pulse = (start, peak, end) =>
+    smoothUnit((beat - start) / (peak - start)) *
+    (1 - smoothUnit((beat - peak) / (end - peak))) *
+    (1 - fall);
+  const set = pulse(-11, -4, -1);
+  const drive = pulse(-4, 0, 8);
+  const step = pulse(-4.5, 0, 9);
+  const after = pulse(-1, 1.6, 5);
+  const gust = pulse(-3, 1.7, 8) - 0.4 * pulse(2, 6, 10);
+  const hit = Math.sin(Math.PI * smoothUnit((clock - pack.lastHit) / 5)) * (1 - drive) * (1 - fall);
+  // Footprints in ground coordinates, measured from the final stance.
+  // Keep one foot planted while the other passes it on the diagonal.
+  function footstep(x, y, contacts) {
+    let lift = 0;
+    for (const [start, end, to, level] of contacts) {
+      const progress = Math.max(0, Math.min(1, (1 - depth - start) / (end - start)));
+      x += (to - x) * smoothUnit(progress);
+      y += (level - y) * smoothUnit(progress);
+      lift += Math.sin(progress * Math.PI) * 6;
+    }
+    return [x - 65 * depth, -32 * depth - y + lift, lift];
+  }
+  const [leading, leadLift, leadRise] = footstep(55, -28, [
+    [0.24, 0.5, 24, -12],
+    [0.74, 1, -12, 0],
+  ]);
+  const [trailing, trailLift, trailRise] = footstep(73, -35, [
+    [0, 0.24, 42, -22],
+    [0.5, 0.74, 11, 0],
+  ]);
+  const turn = smoothUnit(depth / 0.45);
+  const knee = smoothUnit(fall / 0.6);
+  const bow = smoothUnit((fall - 0.29) / 0.71);
+  const distance = target ? left - target[0] - size * 43 : 0;
+  const pace = (step * distance) / size;
+  return {
+    left: left + depth * 65 - pace * size,
+    base: base - depth * 32 + (target ? target[1] - base : 0) * drive,
+    turn,
+    front: leading - 6 * step,
+    rear: trailing + Math.min(10, pace) + 7 * knee,
+    frontLift: leadLift + pulse(-4.5, -2.6, -0.6) * 6 + pulse(3, 6, 9) * 4,
+    rearLift: trailLift,
+    hip: 4 * set + 3 * hit - 4 * drive + 6 * knee,
+    waist: -34 + 5 * set + 3 * after + 21 * knee + 4 * bow - (leadRise + trailRise) * 0.34,
+    lean: 0.06 + 0.14 * set + 0.31 * drive - 0.28 * hit + 1.03 * bow,
+    shield: -15 + turn * 8 + 4 * set + 4 * hit - 15 * drive - 13 * bow,
+    level: -34 - 6 * set + 3 * after + 11 * knee + 23 * bow,
+    wind: gust * 9 + Math.sin(clock * 0.21) * 2 * (1 - fall),
+    set,
+    drive,
+    hit,
+    knee,
+    bow,
+    fall,
+  };
+}
+
+function paintKeeper(ink, pose, elder) {
+  const { path, disc, rod, wash } = ironwork(ink);
+  const { hip, waist, front, rear, knee, bow, lean, wind, drive, set, hit, shield, level } = pose;
+  const shadow = "#191e29",
+    light = "#f5dfb4",
+    ochre = "#bc8855",
+    rust = "#633f37";
+  const bronze = wash(-10, -27, 7, -12, "#fff0c4", "#b38757", "#625048", "#312e36");
+  const cloth = wash(-10, waist, 8, waist + 16, "#eee4cd", "#abb2b1", "#455267", shadow);
+  const mantle = wash(
+    5,
+    waist - 19,
+    24,
+    waist + 14,
+    elder ? "#d76949" : "#50928a",
+    elder ? "#832d32" : "#28535d",
+    elder ? "#431f32" : "#1b3444",
+    shadow,
+  );
+  const shoulder = hip - 20 * Math.sin(lean),
+    top = waist - 20 * Math.cos(lean);
+  const train = 34 - pose.turn * 9 + wind + 7 * drive - 9 * bow;
+  const hem = -9 - 0.37 * wind + 10 * bow;
+  path(
+    `M${shoulder - 3} ${top}Q${shoulder + 18} ${top - 6} ${train - 7} ${hem - 15}L${train} ${hem}Q${train - 9} ${hem - 4} ${train - 14} ${hem + 2}Q7 ${hem + 7} ${hip - 8} ${waist + 6}Z`,
+    mantle,
+  );
+  path(
+    `M${shoulder + 5} ${top + 1}Q${train - 11} ${hem - 21} ${train - 4} ${hem - 2}L${train - 13} ${hem}`,
+    "#e4a0759c",
+    1.3,
+  );
+  path(
+    `M${shoulder + 4} ${top + 4}Q${train - 15} ${hem - 18} ${train - 16} ${hem + 1}L${train - 26} ${hem + 3}Z`,
+    "#1a19295b",
+  );
+  clothThread(ink, shoulder + 5, top + 1, train - 11, hem - 21, train - 4, hem - 2, "#ffe9b569");
+  clothThread(ink, shoulder + 4, top + 4, train - 15, hem - 18, train - 16, hem + 1, "#dda27956");
+  function leg(foot, lift, near) {
+    const ankle = (near ? -3 : 0) - lift;
+    const joint = near ? foot - 3 - 5 * set + 9 * knee : foot - 6 - 12 * knee;
+    const bend = near ? Math.min(-12, waist + 15) : waist + 16 - 6 * knee;
+    const start = hip + (near ? -4 : 5);
+    path(
+      `M${start - 5} ${waist}L${joint - 4} ${bend}L${foot - 3} ${ankle - 3}L${foot - 10} ${ankle - 1}Q${foot - 9} ${ankle + 2} ${foot + 3} ${ankle}L${joint + 4} ${bend}L${start + 5} ${waist + 3}Z`,
+      shadow,
+    );
+    path(
+      `M${joint - 3} ${bend}Q${joint + 3} ${bend - 3} ${joint + 4} ${bend + 1}L${foot + 2} ${ankle - 5}L${foot - 2} ${ankle - 4}Z`,
+      wash(joint - 4, bend, joint + 4, bend + 1, ochre, rust, shadow),
+    );
+    rod(joint - 3, bend, foot - 2, ankle - 5, 1.2, near ? ochre : light);
+    rod(foot - 8, ankle - 1, foot - 3, ankle - 3, 1.2, "#a37153");
+  }
+  leg(rear, pose.rearLift, false);
+  leg(front, pose.frontLift, true);
+  const skirt = Math.min(-3, waist + 18);
+  path(
+    `M${hip - 9} ${waist - 5}L${hip + 8} ${waist - 4}Q${hip + 11} ${skirt - 6} ${rear + 5} ${skirt + 1}Q${hip + 4} ${skirt + 5} ${front - 4} ${skirt - 2}Z`,
+    cloth,
+  );
+  for (const fold of [-10, -4, 2, 6, 11]) {
+    const end = fold + hip + fold * 0.38 - 4 * knee;
+    path(
+      `M${hip + fold * 0.6} ${waist + 1}L${end} ${skirt + 1}l3 -1Z`,
+      fold < 0 ? "#37465688" : "#1516309c",
+    );
+    rod(hip + fold * 0.6, waist + 2, end - 1, skirt - 1, 0.8, "#fff3ce95");
+  }
+  ink.save();
+  ink.translate(hip, waist);
+  ink.rotate(-lean);
+  path("M-7 -28L1 -30L5 -18L-6 -17Z", "#553830");
+  path("M-9 1Q-13 -14 -8 -22Q-1 -26 9 -20L7 1Z", bronze);
+  path("M-11 -17Q-5 -13 0 -18L6 -14L4 -5L-8 -4Z", "#453839");
+  for (const row of [-14, -11, -8]) path(`M-9 ${row}q6 3 15 0`, ochre, 1.25);
+  path("M-10 -4Q0 -1 9 -5L9 -1Q-4 3 -10 0Z", shadow);
+  disc(-5, -1, 2, 1.6, ochre);
+  path("M-11 -23Q-4 -19 8 -24L13 -18Q4 -17 -3 -12Z", elder ? "#953934" : "#28535b");
+  path("M-12 -23Q-6 -18 8 -22", light, 1.35);
+  ink.save();
+  const facing = smoothUnit(pose.turn * 1.45);
+  ink.translate(-3 + facing * 2, -23);
+  ink.rotate(-0.18 * set + 0.13 * drive + 0.22 * hit - 0.23 * bow);
+  const nose = -10 + 4 * facing;
+  path("M-7 -9Q-7 -18 3 -16Q11 -13 8 -4L2 2L-5 1L-7 -2Z", shadow);
+  path(
+    `M-7 -10L${1 + 2 * facing} -9L${-1 + facing} -3L-5 0L-7 -1L-7 -3L${nose} -3Z`,
+    wash(-9, -6, 1, -2, "#f9c89a", "#ad6b50", "#483237"),
+  );
+  path(`M${nose + 1} -7l4 .3l-2.5 1ZM${-8 + 2 * facing} -2l3 0l-2 1Z`, shadow);
+  if (facing > 0.25) disc(-7, -6.6, facing, 0.53, shadow);
+  path(`M${nose + 2} -6L${nose} -3l1.6 -.3`, light, 0.52);
+  path(
+    "M-10 -10Q-6 -21 4 -16Q11 -14 9 -5L12 -2L5 -3L1 -8L-1 -1L-4 -4L-2 -9Z",
+    wash(-7, -17, 4, -5, light, "#ac8156", "#383238", rust),
+  );
+  path("M-11 -10Q-2 -12 6 -8M-2 -9L-3 -4", light, 1.1);
+  if (elder) {
+    path(`M-6 -15Q-2 -23 7 -21Q17 -19 ${19 + wind * 0.35} -7Q11 -14 6 -13L3 -16Z`, "#842c30");
+    path(`M-5 -16Q3 -25 14 -15L${19 + wind * 0.35} -8`, "#e38a60", 1.45);
+    path("M-6 -14Q-1 -18 6 -13", ochre, 2);
+  }
+  for (const [root, level] of [
+    [-7, -11],
+    [-4, -11],
+    [0, -10],
+    [3, -9],
+  ])
+    path(`M${root} ${level}q2 -4 5 -4q-1 4 -5 4`, ochre);
+  ink.restore();
+  ink.restore();
+  const elbow = shoulder + 8 - 7 * drive - 6 * bow,
+    joint = top + 14 - 5 * bow;
+  rod(shoulder + 4, top + 3, elbow, joint, 9, shadow);
+  rod(elbow, joint, shield + 3, level, 7, shadow);
+  rod(elbow, joint - 2, shield + 3, level - 1, 3, ochre);
+  disc(
+    shoulder + 5,
+    top + 4,
+    7,
+    6,
+    wash(shoulder, top - 1, shoulder + 9, top + 9, light, ochre, rust, shadow),
+  );
+  path(`M${shoulder - 1} ${top + 5}q7 -1 13 2`, ochre, 1.7);
+  ink.save();
+  ink.translate(shield, level);
+  ink.rotate(-0.14 - 0.18 * set + 0.18 * drive + 1.65 * bow);
+  const rim = wash(-15, -20, 11, 18, light, ochre, "#604040", "#9f714a");
+  const tilt = smoothUnit((bow - 0.38) / 0.62);
+  const width = 4.5 * pose.turn - 7 * tilt;
+  disc(1, 0, 14 + width, 21, shadow);
+  disc(-1, 0, 13 + width, 20, rim);
+  disc(-1, 0, 11.4 + width, 18, wash(-10, -18, 5, 16, "#548f85", "#1e5357", "#152c3a", shadow));
+  // Project the engraved bird with the receding face of the shield.
+  const face = (11.4 + width) / 11.4;
+  ink.save();
+  ink.translate(-1, 0);
+  ink.scale(face, 1);
+  ink.translate(1, 0);
+  scumble(ink, "M-1 -18A11.4 18 0 1 0 -1 18A11.4 18 0 1 0 -1 -18Z", -13, -19, 24, 38, 0.92);
+
+  path(
+    "M-11 6Q-2 9 6 0Q4 7 -1 8L4 10Q-3 12 -11 6M-10 -8Q0 -14 -3 -5Q-6 0 -4 4L-6 4Q-8 0 -5 -6Q-3 -10 -10 -8",
+    light,
+  );
+  path("M-6 4Q-1 4 6 -9Q6 -1 2 0L7 -4Q4 4 -6 6Z", ochre);
+  path("M-9 11Q-4 14 5 11M-11 -9Q-6 -21 3 -15", ochre, 1);
+  if (elder) disc(-2, -13, 1.8, 2.4, light);
+  ink.restore();
+  ink.restore();
+}

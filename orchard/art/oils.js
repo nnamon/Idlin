@@ -1,4 +1,4 @@
-function cameo(identity, fittings) {
+function cameo(identity, fittings, dress, palette, look, backgroundStudy = false) {
   const panel = document.createElement("canvas");
   panel.width = 288;
   panel.height = 344;
@@ -77,7 +77,19 @@ function cameo(identity, fittings) {
   mark.scale(-13.5, 13.5);
   mark.translate(0, 71);
   const pose = Array(7).fill(0);
-  miniature(mark, identity, 3, 0.25, profile ? 0 : 1, pose);
+  miniature(
+    mark,
+    identity,
+    3,
+    0.25,
+    profile ? 0 : 1,
+    pose,
+    palette,
+    look,
+    undefined,
+    backgroundStudy,
+  );
+  dress?.(mark, pose);
   const { a, b, c, d, e, f } = mark.getTransform();
   fittings.push({ pose, transform: [a / 2, b / 2, c / 2, d / 2, e / 2, f / 2] });
   mark.restore();

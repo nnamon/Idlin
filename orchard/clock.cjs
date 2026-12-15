@@ -1,0 +1,178 @@
+const fs = require("node:fs");
+const path = require("node:path");
+
+// The browser and the local owner use the same world, orders and snapshot codec.
+const source = ["world", "orders", "save", "siege", "art/beds", "basin", "voyage"]
+  .map((name) => fs.readFileSync(path.join(__dirname, name + ".js"), "utf8"))
+  .join("\n");
+const {
+  valley,
+  stepTown,
+  issueOrder,
+  packWorld,
+  unpackWorld,
+  stepVoyage,
+  fieldCommand,
+  lensAvailable,
+} = Function(
+  source +
+    ";return {valley,stepTown,issueOrder,packWorld,unpackWorld,stepVoyage,fieldCommand,lensAvailable}",
+)();
+
+function localClock(names, saved, persist, onError = console.error, voyage = false) {
+  const town = saved == null ? valley(names, true) : unpackWorld(saved, names);
+  if (town.lockCircuit) throw Error("Expected the full circuit");
+  if (saved == null) {
+    if (voyage) town.voyage = true;
+    stepTown(town);
+  }
+  if (Boolean(town.voyage) !== voyage || (town.expedition && !voyage))
+    throw Error("Wrong circuit for this save");
+  let failure;
+  function writable() {
+    if (failure) throw failure;
+  }
+  function save() {
+    try {
+      persist?.();
+    } catch (error) {
+      failure = error;
+      stopTimer();
+      throw error;
+    }
+  }
+  function stopTimer() {
+    clearInterval(timer);
+    timer = undefined;
+  }
+  let timer;
+  let listener;
+  function snapshot() {
+    return packWorld(town);
+  }
+  function step() {
+    writable();
+    const prior = town.expedition;
+    if (voyage) stepVoyage(town);
+    else stepTown(town);
+    if (town.tick % 100 === 0 || town.expedition !== prior) save();
+    listener?.();
+  }
+  return {
+    snapshot,
+    step,
+    attach(receive, onError = console.error) {
+      let busy = false,
+        changed = false;
+      function detach() {
+        if (listener === publish) listener = undefined;
+      }
+      function failed(error) {
+        detach();
+        onError(error);
+      }
+      function publish() {
+        // A slow renderer can skip intermediate ticks. Never queue old worlds.
+        if (busy) {
+          changed = true;
+          return;
+        }
+        changed = false;
+        busy = true;
+        try {
+          const sent = receive(snapshot());
+          if (!sent?.then) {
+            busy = false;
+            return;
+          }
+          sent.then(() => {
+            busy = false;
+            if (changed && listener === publish) publish();
+          }, failed);
+        } catch (error) {
+          failed(error);
+        }
+      }
+      listener = publish;
+      publish();
+      return detach;
+    },
+    lens() {
+      writable();
+      const field = town.expedition;
+      if (!field || !lensAvailable(field)) return false;
+      field.siege.lens = !field.siege.lens;
+      save();
+      return true;
+    },
+    // The adapter supplies the sender. A message cannot select a different citizen.
+    chat(sender, message) {
+      if (typeof message !== "string" || message.length > 48 || !message.startsWith("!"))
+        return false;
+      writable();
+      const order = message.slice(1);
+      const accepted = town.expedition
+        ? fieldCommand(town.expedition, sender, order)
+        : /^[a-zA-Z]+$/.test(order) && issueOrder(town, sender, order);
+      if (!accepted) return false;
+      save();
+      return true;
+    },
+    start() {
+      writable();
+      timer ??= setInterval(() => {
+        try {
+          step();
+        } catch (error) {
+          stopTimer();
+          onError(error);
+        }
+      }, 100);
+    },
+    stop() {
+      stopTimer();
+      writable();
+      save();
+    },
+  };
+}
+
+// One local owner per file. Never replace an unreadable or changed snapshot.
+function openClock(names, file, onError, voyage = false) {
+  function read() {
+    try {
+      return fs.readFileSync(file, "utf8");
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+      return null;
+    }
+  }
+  let previous = read();
+  const owner = localClock(names, previous, checkpoint, onError, voyage);
+  function checkpoint() {
+    const next = owner.snapshot();
+    const lock = file + ".writing";
+    const fd = fs.openSync(lock, "wx", 0o600);
+    let renamed = false;
+    try {
+      try {
+        if (read() !== previous) throw Error("The world changed on disk");
+        if (previous === next) return;
+        fs.writeFileSync(fd, next);
+        fs.fsyncSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
+      fs.renameSync(lock, file);
+      renamed = true;
+      previous = next;
+    } finally {
+      if (!renamed) fs.rmSync(lock, { force: true });
+    }
+  }
+  return { ...owner, checkpoint };
+}
+function openVoyage(names, file, onError) {
+  return openClock(names, file, onError, true);
+}
+module.exports = { localClock, openClock, openVoyage };

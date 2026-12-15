@@ -368,6 +368,86 @@ main#reed {
 #orders.inward {
   right: 25cqw;
 }
+#orders.inventory {
+  width: 248px;
+  padding: 6px 13px;
+  background: linear-gradient(105deg, #0c2026c9, #11272de3);
+  border-bottom: 0;
+  bottom: calc(100% + 8px);
+}
+#orders.inventory header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 17px;
+  padding: 1px 0 6px;
+  margin: 0;
+}
+#orders.inventory header button {
+  font: 13px system-ui;
+  color: #f6f5e9;
+  width: auto;
+  padding: 0;
+}
+#orders.inventory header span {
+  display: inline-flex;
+  align-items: center;
+  font: 13px system-ui;
+  margin-inline: 4px auto;
+}
+#orders.inventory header canvas {
+  width: 16px;
+  height: 16px;
+}
+#orders.inventory header kbd {
+  width: 1.25em;
+}
+#orders.inventory > section {
+  max-height: min(163px, 28dvh);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #ccb48988 transparent;
+}
+#orders dl {
+  display: grid;
+  grid-template-columns: 76px 1fr;
+  margin: 0;
+  padding: 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+#orders dl + dl {
+  border-top: 1px solid #dcc48e30;
+}
+#orders dt {
+  font:
+    italic 15px / 20px Georgia,
+    serif;
+  color: #efd8a7;
+}
+#orders dd {
+  grid-column: 2;
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 0;
+  font: 14px / 20px system-ui;
+  overflow-wrap: anywhere;
+}
+#orders dd span {
+  margin-left: auto;
+  color: #efd8a7;
+}
+#orders dd canvas {
+  flex: none;
+  width: 19px;
+  height: 19px;
+  align-self: start;
+}
+#orders > button:last-child {
+  border-top: 1px solid #dcc48e44;
+  margin-top: 6px;
+  padding-top: 9px;
+}
 #orders header {
   color: #efd8a7;
   font:

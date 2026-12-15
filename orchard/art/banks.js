@@ -1,9 +1,9 @@
-function paintBanks(winter = false) {
+function paintBanks(winter = false, reach = 0) {
   const canvas = document.createElement("canvas");
-  canvas.width = 2880;
-  canvas.height = 1620;
+  const scale = reach === "basin" ? 3 : 1.5;
+  canvas.width = 1920 * scale;
+  canvas.height = 1080 * scale;
   let brush = canvas.getContext("2d");
-  const scale = 1.5;
   brush.scale(scale, scale);
   brush.lineJoin = brush.lineCap = "round";
   let seed = 8432;
@@ -409,6 +409,8 @@ function paintBanks(winter = false) {
     local(start, base, 1, () => {
       const span = end - start;
       path(`M0 0l${span} ${rise} 27 13 ${-span} ${-rise}Z`, "#20313273");
+      brush.save();
+      if (reach === 4) brush.clip(new Path2D(`M0 0l${span} ${rise}v-${height}l${-span} ${-rise}Z`));
       for (let row = 0; row < height; row += 7) {
         for (let offset = 0; offset < span; ) {
           const wide = Math.min(span - offset, 7 + rand(19));
@@ -430,6 +432,7 @@ function paintBanks(winter = false) {
           offset += wide;
         }
       }
+      brush.restore();
       for (let offset = 0; offset < span; offset += 7) {
         const level = offset * tilt - height;
         patch(offset, level, 9, 3, "#b4a485", tilt);
@@ -696,18 +699,24 @@ function paintBanks(winter = false) {
   });
   const water = winter
     ? wash(176, 1080, "#ccdce2", "#77a3b1", "#406b82", "#223f56")
-    : wash(176, 1080, "#a6c4bc", "#78a6a4", "#497b81", "#264955", "#233f49");
+    : reach === 2
+      ? wash(176, 1080, "#b0bbb9", "#658386", "#465f63", "#263e48", "#162c35")
+      : wash(176, 1080, "#a6c4bc", "#78a6a4", "#497b81", "#264955", "#233f49");
   brush.fillStyle = water;
   brush.fillRect(0, 191, 1920, 900);
   for (let index = 0; index < 45000; index++) {
     const base = 190 + rand(900),
       left = rand(1920),
       glint = Math.abs(left - 1140 + sin(base * 0.027) * 57) < 110 + rand(48);
+    brush.globalAlpha =
+      1 -
+      Math.min(1, Math.max(0, (base - 490) / 245)) *
+        (0.54 + 0.14 * sin(base * 0.046 + left * 0.014) + 0.09 * cos(left * 0.05));
     patch(
       left,
       base,
-      ((0.8 + rand(28)) * base) / 940,
-      0.28 + rand(1.35),
+      ((0.8 + rand(28)) * base) / (reach === "basin" ? 1800 : 940),
+      (0.28 + rand(1.35)) * (reach === "basin" ? 0.46 : 1),
       pick(
         glint
           ? ["#fff2ca60", "#fff8dc6b", "#fceccd4d", "#16475340"]
@@ -716,6 +725,7 @@ function paintBanks(winter = false) {
       rand(0.052) - 0.026,
     );
   }
+  brush.globalAlpha = 1;
   function tree(left, base, size, flower = false) {
     if (winter) {
       mist(left + size * 0.21, base, size * 0.7, size * 0.14, "#28395b99");
@@ -787,6 +797,8 @@ function paintBanks(winter = false) {
     });
   }
   function meadow(outline, tones) {
+    if (reach === 2) tones = ["#606e56", "#a58a56", "#445955", "#b69052"];
+    if (reach === 4) tones = ["#aaa177", "#ddd1a3", "#63755e", "#bf8967"];
     if (winter) tones = ["#a3b4c9", "#ced8df", "#edeee8", "#a1b6ca", "#efebe3"];
     brush.save();
     brush.translate(0, 10);
@@ -797,11 +809,19 @@ function paintBanks(winter = false) {
     path(outline, tones[0]);
     brush.save();
     brush.clip(new Path2D(outline));
-    for (let index = 0; index < 800; index++)
-      mist(rand(1920), rand(1080), 52 + rand(224), 28 + rand(96), pick(tones) + "99");
-    for (let mark = 0; mark < 76000; mark++) {
-      const across = rand(1920),
-        base = rand(1080);
+    const field = reach === "basin" ? basinBounds : { left: 0, top: 0, width: 1920, height: 1080 };
+    const area = (field.width * field.height) / (1920 * 1080);
+    for (let index = 0; index < 800 * area; index++)
+      mist(
+        field.left + rand(field.width),
+        field.top + rand(field.height),
+        52 + rand(224),
+        28 + rand(96),
+        pick(tones) + "99",
+      );
+    for (let mark = 0; mark < 76000 * area; mark++) {
+      const across = field.left + rand(field.width),
+        base = field.top + rand(field.height);
       patch(
         across,
         base,
@@ -826,10 +846,10 @@ function paintBanks(winter = false) {
           -0.17 + rand(0.24),
         );
     } else
-      for (let index = 0; index < 480; index++)
+      for (let index = 0; index < 480 * area; index++)
         scatter(
-          rand(1920),
-          rand(1080),
+          field.left + rand(field.width),
+          field.top + rand(field.height),
           rand(80),
           rand(24),
           pick([
@@ -855,7 +875,16 @@ function paintBanks(winter = false) {
             stroke(left + rand(8), base, left + rand(15) - 6, base - rand(22), "#846b53", 1.2);
         continue;
       }
-      if (left < 835 || left > 1570) continue;
+      if (
+        reach === 2
+          ? base < 227 || left < 520 || left > 1620
+          : reach === 4
+            ? base < 230 || base > 1100 || left < 460 || left > 1780
+            : reach === "basin"
+              ? left < 650 || left > 1970
+              : left < 835 || left > 1570
+      )
+        continue;
       scatter(left, base + 14, 16, 9, ["#183437", "#374739", "#524d37", "#988460"], 14, 6);
       patch(left, base + 22, rand(22), 1, "#c1cbae8a");
       scatter(left, base, 13, 12, ["#516133", "#73804c", "#93984c", "#434c2e"], 22, 6);
@@ -864,47 +893,186 @@ function paintBanks(winter = false) {
           left + rand(10),
           base + 10,
           left + rand(12) - 6,
-          base - rand(32),
+          base - rand(reach === "basin" ? 12 : 32),
           pick(["#434e2f", "#afab67", "#687337"]),
           1.5,
         );
     }
   }
+  if (reach === "basin") {
+    brush.setTransform(1, 0, 0, 1, -basinBounds.left, -basinBounds.top);
+    function study(draw, localSeed) {
+      const previous = seed;
+      if (localSeed !== undefined) seed = localSeed;
+      const land = brush,
+        art = document.createElement("canvas");
+      art.width = 312;
+      art.height = 256;
+      brush = art.getContext("2d");
+      brush.translate(120, 198);
+      brush.lineCap = brush.lineJoin = "round";
+      draw();
+      brush = land;
+      if (localSeed !== undefined) seed = previous;
+      return art;
+    }
+    paintBasin({
+      study,
+      detail(key, draw) {
+        const previous = seed;
+        seed = key;
+        draw();
+        seed = previous;
+      },
+      brush,
+      rand,
+      pick,
+      patch,
+      path,
+      stroke,
+      wash,
+      mist,
+      scatter,
+      tree,
+      meadow,
+      lane,
+      local,
+      arch,
+      column,
+      spire,
+      willow,
+      spray,
+      orchardTree,
+      pressYard,
+      masonry,
+      lilies,
+      ivy,
+    });
+    return canvas;
+  }
   meadow(
-    "M-60 204Q330 150 886 232Q980 270 911 326Q817 369 978 453Q924 502 1051 554L1030 650Q936 727 1029 778Q1174 831 1060 897Q802 946 921 1160H-60Z",
+    reach === 2
+      ? "M-60 177Q416 151 904 237L966 291Q995 322 956 359L928 427L982 506L1041 557L1035 653L967 698L965 743L1031 789Q1089 847 966 938L862 981Q783 996 697 974L531 1114H-60Z"
+      : reach === 3
+        ? "M-60 206Q378 156 939 231L905 339Q1013 436 963 471L1040 558L1036 652Q963 687 978 772C958 819 854 791 838 841Q831 880 714 909C612 932 698 1021 485 1008L214 1130H-60Z"
+        : reach === 4
+          ? "M-60 190Q345 166 1002 200Q1124 234 1066 273C1023 295 1074 345 1017 369Q940 417 975 473L1030 564L1016 656C967 691 927 696 943 763Q975 859 926 892C827 954 686 903 628 995Q611 1040 493 1130H-60Z"
+          : "M-60 204Q330 150 886 232Q980 270 911 326Q817 369 978 453Q924 502 1051 554L1030 650Q936 727 1029 778Q1174 831 1060 897Q802 946 921 1160H-60Z",
     ["#758348", "#acac67", "#445f42", "#989652"],
   );
   meadow(
-    winter
-      ? "M1960 150Q1170 120 1263 280Q1380 370 1254 465L1327 551L1310 666Q1470 692 1350 808L1212 1130H1960Z"
-      : "M1950 186Q1168 156 1133 253Q1125 294 1337 320Q1458 355 1310 432Q1227 497 1327 551L1310 666Q1341 718 1486 753Q1617 817 1438 896L1315 1130H1960Z",
+    reach === 2
+      ? "M1960 163Q1511 114 1251 209L1199 271L1273 316L1368 338L1362 431L1330 503L1308 567L1312 667L1392 712L1527 737L1501 820Q1438 848 1360 838L1304 906Q1279 962 1177 1011L1110 1120H1960Z"
+      : reach === 3
+        ? "M1960 174Q1698 186 1630 235C1586 277 1462 215 1426 282Q1411 304 1333 315Q1269 324 1317 373L1484 356Q1545 363 1465 433L1330 551L1310 662Q1392 668 1444 731C1485 784 1629 797 1748 778Q1805 770 1815 816Q1825 888 1960 895Z"
+        : reach === 4
+          ? "M1960 150Q1410 131 1283 242C1268 304 1126 272 1166 348Q1190 381 1264 382Q1338 401 1324 465L1297 541L1313 661Q1400 723 1486 753C1585 785 1634 829 1590 900Q1546 951 1642 1003L1741 1121H1960Z"
+          : winter
+            ? "M1960 150Q1170 120 1263 280Q1380 370 1254 465L1327 551L1310 666Q1470 692 1350 808L1212 1130H1960Z"
+            : "M1950 186Q1168 156 1133 253Q1125 294 1337 320Q1458 355 1310 432Q1227 497 1327 551L1310 666Q1341 718 1486 753Q1617 817 1438 896L1315 1130H1960Z",
     ["#6e814c", "#acaa65", "#4c6b46", "#b4ae69"],
   );
   if (winter) {
     brush.fillStyle = wash(0, 230, "#657b94", "#f6d5c2", "#c0d1e0");
     brush.fillRect(0, 0, 1920, 206);
-    for (let band = 0; band < 3; band++)
-      for (let left = 0; left < 1921; left++) {
-        const phase = left + band * 218;
-        const level =
-          92 +
-          band * 43 +
-          48 * sin(phase * 0.009) +
-          23 * sin(phase * 0.021) +
-          9 * sin(phase * 0.045) +
-          4 * sin(phase * 0.113) +
-          rand(5);
-        const lit = cos(phase * 0.009) + cos(phase * 0.021) + sin(phase * 0.08) * 0.54 < -0.18;
-        stroke(left, level, left, Math.max(206, level), ["#9b9eb3", "#7d8fa4", "#677e91"][band], 2);
-        stroke(
-          left,
-          level,
-          left - 22,
-          level + rand(lit ? 65 : 24),
-          lit ? "#e9d6cf95" : "#c7d3e242",
-          2,
-        );
+    mist(1073, 66, 305, 95, "#fff1d6c9");
+    const ranges = [
+      [
+        [0, 71],
+        [219, 108],
+        [428, 29],
+        [593, 83],
+        [740, 53],
+        [865, 105],
+        [994, 51],
+        [1030, 63],
+        [1074, 44],
+        [1110, 56],
+        [1166, 18],
+        [1182, 31],
+        [1190, 26],
+        [1240, 70],
+        [1273, 56],
+        [1394, 105],
+        [1550, 32],
+        [1920, 86],
+      ],
+      [
+        [0, 80],
+        [324, 147],
+        [502, 71],
+        [697, 124],
+        [842, 79],
+        [920, 106],
+        [960, 89],
+        [1034, 127],
+        [1102, 109],
+        [1145, 116],
+        [1263, 71],
+        [1376, 132],
+        [1601, 92],
+        [1920, 139],
+      ],
+      [
+        [0, 148],
+        [351, 92],
+        [658, 164],
+        [809, 113],
+        [875, 126],
+        [945, 112],
+        [1067, 173],
+        [1177, 144],
+        [1215, 119],
+        [1256, 129],
+        [1349, 85],
+        [1624, 149],
+        [1920, 92],
+      ],
+    ];
+    for (const [band, range] of ranges.entries()) {
+      let segment = 1;
+      const crest = [],
+        grain = [];
+      for (let left = 0; left <= 1920; left++) {
+        if (left > range[segment][0]) segment++;
+        const [start, high] = range[segment - 1],
+          [end, low] = range[segment];
+        const phase = left + band * 298;
+        const fracture =
+          3.1 * sin(phase * 0.156) + 1.8 * sin(phase * 0.37) + 0.9 * cos(phase * 0.83);
+        crest.push(high + ((low - high) * (left - start)) / (end - start) + fracture + rand(2));
+        grain.push(rand());
       }
+      path(
+        `M0 206L${crest.map((level, left) => `${left} ${level}`).join("L")}L1920 206Z`,
+        wash(30, 203, ["#8b859b", "#667994", "#415f76"][band], "#b7c9d8"),
+      );
+      for (const [left, top] of crest.entries()) {
+        const slope = (crest[Math.min(1920, left + 12)] - crest[Math.max(0, left - 12)]) / 24;
+        if (band === 2) {
+          const height = grain[left] * 8;
+          stroke(left, top + 3, left, top - height, "#425e76a6", 1.4);
+          patch(left, top, 1.7, height * 0.72, "#4b687e9c");
+          continue;
+        }
+        const sun = slope < -0.07;
+        const span = (0.32 + grain[left] * 0.68) * (sun ? 47 : 26);
+        const drift = -0.58 + sin(left * 0.066) * 0.22 + slope * 0.45;
+        for (let step = 0; step < span; step += 3) {
+          const across = left + step * drift + 2 * sin(step * 0.23 + left * 0.075);
+          const snow = step < span * 0.22 || sin(left * 0.34 + step * 0.25) + grain[left] > 0.94;
+          patch(
+            across,
+            top + step,
+            2.6,
+            1.2,
+            sun ? (snow ? "#fff0ddba" : "#e2dce16b") : snow ? "#c7d4e67d" : "#43587846",
+            -0.62,
+          );
+        }
+      }
+      mist(1140, 107 + band * 38, 663, 36, "#efe5e5a8");
+    }
     mist(919, 220, 1640, 106, "#cee0f2ff");
   }
   if (winter) {
@@ -1038,22 +1206,25 @@ function paintBanks(winter = false) {
         mist(0, 1, wide * 1.38, 47, "#e7effbca");
       });
     }
-    for (const rock of [
-      [1338, 284, 145, 223],
-      [1514, 255, 167, 177],
-      [1693, 250, 172, 256],
-      [1882, 292, 203, 190],
-      [1654, 405, 83, 57],
-      [1880, 655, 149, 130],
-      [1553, 639, 107, 67],
-      [1803, 986, 204, 174],
-    ])
-      crag(...rock);
+    if (reach !== 3)
+      for (const rock of [
+        [1338, 284, 145, 223],
+        [1514, 255, 167, 177],
+        [1693, 250, 172, 256],
+        [1882, 292, 203, 190],
+        [1654, 405, 83, 57],
+        [1880, 655, 149, 130],
+        [1553, 639, 107, 67],
+        [1803, 986, 204, 174],
+      ])
+        crag(...rock);
     crag(48, 666, 256, 189);
     crag(255, 618, 149, 131);
     mist(1570, 199, 800, 188, "#c2d4e1a9");
     const sheet =
-      "M1319 564Q1338 474 1329 405L1378 319L1398 270L1462 273L1471 298L1589 307L1606 354L1542 382L1482 382L1462 443L1431 498L1387 535L1348 595Z";
+      reach === 3
+        ? "M1321 570C1356 506 1312 444 1360 388L1407 312Q1482 289 1579 306L1601 348L1536 373Q1443 366 1436 413Q1416 461 1443 518L1401 571L1365 608Z"
+        : "M1319 564Q1338 474 1329 405L1378 319L1398 270L1462 273L1471 298L1589 307L1606 354L1542 382L1482 382L1462 443L1431 498L1387 535L1348 595Z";
     path(sheet, wash(270, 593, "#22546b", "#72aabc", "#3d728d", "#91c1d2"));
     brush.save();
     brush.clip(new Path2D(sheet));
@@ -1087,39 +1258,69 @@ function paintBanks(winter = false) {
       scatter(point.x, point.y, 14, 7, ["#79a7b8", "#a4c4d5", "#e3eee7", "#c3d7de"], 17, 6);
       patch(point.x, point.y, rand(18), rand(2), "#f4f8fa99", -0.14);
     }
-    for (let shard = 0; shard < 126; shard++) {
-      const across = 1372 + rand(95),
-        top = 170 + Math.abs(across - 1422) * 0.29 + rand(15),
-        bottom = 296 - rand(54),
-        wide = rand(8) + 1;
-      path(
-        `M${across} ${top}l${wide} -2L${across - 7} ${bottom}L${across - 13} ${bottom - 19}Z`,
-        wash(top, bottom, "#dce8ef", "#69a3b9", "#216581", "#95d9dc"),
-      );
-      stroke(across, top, across - 9, bottom - 9, "#d8ffffbd", 1);
-      scatter(across - 7, 290, 16, 8, ["#a6cbd5", "#e7f3f5", "#7da7c1"], 8, 5);
+    if (reach !== 3)
+      for (let shard = 0; shard < 126; shard++) {
+        const across = 1372 + rand(95),
+          top = 170 + Math.abs(across - 1422) * 0.29 + rand(15),
+          bottom = 296 - rand(54),
+          wide = rand(8) + 1;
+        path(
+          `M${across} ${top}l${wide} -2L${across - 7} ${bottom}L${across - 13} ${bottom - 19}Z`,
+          wash(top, bottom, "#dce8ef", "#69a3b9", "#216581", "#95d9dc"),
+        );
+        stroke(across, top, across - 9, bottom - 9, "#d8ffffbd", 1);
+        scatter(across - 7, 290, 16, 8, ["#a6cbd5", "#e7f3f5", "#7da7c1"], 8, 5);
+      }
+    if (reach === 3) {
+      const track = mereTrails[0].points.slice(1);
+      for (let mark = 0; mark < 42; mark++) {
+        const portion = mark / 42;
+        const along =
+          mereTrails[0].stops[1] + portion * (mereTrails[0].length - mereTrails[0].stops[1]);
+        const [left, level] = position(mereTrails[0], along);
+        const [next, tip] = position(mereTrails[0], along + 6);
+        const offset = (mark % 2 ? 1 : -1) * (3 + rand(3));
+        stroke(left + offset, level, next + offset, tip, "#c4eef0a6", 1 + rand(1.5));
+      }
+      path(`M${track.join("L")}`, "#98e2f333", 14);
+      for (const trail of mereTrails.slice(1)) lane(`M${trail.points.slice(1).join("L")}`, 24);
+    } else {
+      mist(1393, 300, 182, 72, "#c8eaf574");
+      lane("M1320 610Q1402 610 1463 735Q1527 795 1646 735", 29);
+      lane("M1395 518L1550 509Q1665 459 1740 468", 31);
     }
-    mist(1393, 300, 182, 72, "#c8eaf574");
-    lane("M1320 610Q1402 610 1463 735Q1527 795 1646 735", 29);
-    lane("M1395 518L1550 509Q1665 459 1740 468", 31);
+  } else if (reach === 2) {
+    for (const [index, trail] of worksTrails.entries()) {
+      const points = trail.points.slice(1);
+      let curve = `M${points[0]}`;
+      for (let step = 1; step < points.length - 1; step++) {
+        const [left, level] = points[step],
+          [next, base] = points[step + 1];
+        curve += `Q${left} ${level} ${(left + next) / 2} ${(level + base) / 2}`;
+      }
+      lane(`${curve}L${points.at(-1)}`, index === 0 ? 38 : 27);
+    }
+  } else if (reach === 4) {
+    for (const [index, trail] of sunTrails.entries())
+      lane(`M${trail.points.slice(index === 2 ? 2 : 1).join("L")}`, index === 0 ? 43 : 33);
   } else {
     lane("M1320 610Q1506 600 1520 482Q1548 358 1770 365", 36);
     lane("M1419 590Q1558 702 1753 668", 25);
   }
-  if (winter)
+  if (winter && reach !== 3)
     for (const [left, base] of [
       [1280, 309],
       [1728, 294],
       [1830, 342],
     ])
       tree(left, base, 68 + rand(66), true);
-  else orchardBanks();
-  if (winter) {
+  else if (!reach) orchardBanks();
+  if (winter && reach !== 3) {
     for (let index = 0; index < 19; index++) tree(1690 + rand(232), 270 + rand(48), 64 + rand(126));
     for (let index = 0; index < 9; index++) tree(1288 + rand(64), 266 + rand(39), 63 + rand(59));
     for (let index = 0; index < 17; index++) tree(1510 + rand(424), 935 + rand(82), 88 + rand(96));
     for (let index = 0; index < 18; index++) tree(1540 + rand(321), 615 + rand(67), 51 + rand(58));
-  } else
+  } else if (!reach)
     local(1394, 314, 0.61, () => {
       arch(0, 0, 145, 203);
       arch(145, 0, 144, 171);
@@ -1130,7 +1331,7 @@ function paintBanks(winter = false) {
       ivy(77, -197, 111, 57);
       ivy(222, -168, 86, 42);
     });
-  if (!winter) abbeyGarden();
+  if (!winter && !reach) abbeyGarden();
   if (!winter) {
     const brook =
       "M1721 662Q1729 707 1687 712Q1630 717 1611 740Q1578 762 1480 755L1498 858Q1531 811 1588 800Q1615 793 1628 775Q1651 752 1724 748Q1807 733 1781 657Z";
@@ -1172,20 +1373,21 @@ function paintBanks(winter = false) {
       }
     }
     path("M1704 674L1705 625Q1710 591 1749 570Q1792 599 1793 629V675Z", "#172f32");
-    local(1704, 675, 0.6, () => {
-      arch(0, -65, 150, 111);
-      for (const across of [0, 150]) {
-        column(across, 0, 36, 80);
-        ivy(across, -91, 94, 41);
-      }
-      ivy(71, -174, 59, 53);
-    });
+    if (reach !== 2)
+      local(1704, 675, 0.6, () => {
+        arch(0, -65, 150, 111);
+        for (const across of [0, 150]) {
+          column(across, 0, 36, 80);
+          ivy(across, -91, 94, 41);
+        }
+        ivy(71, -174, 59, 53);
+      });
     for (let level = 606; level <= 675; level += 6)
       stroke(1718, level, 1780, level, "#97754f", 1.6);
     for (const across of [1720, 1735, 1750, 1765, 1780])
       stroke(across, 604, across, 674, "#41382b", 3);
   }
-  if (winter)
+  if (winter && reach !== 3)
     for (const [left, base] of [
       [1848, 772],
       [1655, 824],
@@ -1615,7 +1817,7 @@ function paintBanks(winter = false) {
   const screen = document.createElement("canvas");
   screen.width = 1800;
   screen.height = 1120;
-  if (!winter) paintCitadel();
+  if (!winter && !reach) paintCitadel();
   function paintCitadel() {
     const iron = "#1c252d",
       gold = "#d0a368",
@@ -3228,7 +3430,7 @@ function paintBanks(winter = false) {
       [373, 757, 296],
       [500, 789, 149],
       [48, 698, 98],
-      [823, 945, 124],
+      ...(reach === 3 ? [] : [[823, 945, 124]]),
     ]) {
       mist(left + 50, base + 15, radius * 1.22, 80, "#263855c4");
       for (let row = 0; row < 4; row++)
@@ -3268,122 +3470,127 @@ function paintBanks(winter = false) {
       patch(left, base, 4, 7, "#613729");
       patch(left, base, 3, 5, "#fff3b6");
     }
-    local(171, 664, 1, () => {
-      mist(8, 2, 174, 47, "#172336ef");
-      path("M-83 0L-62 -101L60 -119L85 -1Z", wash(-114, 0, "#6d7787", "#344252", "#1d2733"));
-      path("M-40 0V-50A40 40 0 0 1 40 -50V0Z", wash(-90, 0, "#080d18", "#1a1721", "#995330"));
-      for (let row = 0; row < 3; row++)
-        for (let joint = 0; joint < 13; joint++) {
-          const angle = ((joint + 0.5) * PI) / 13;
-          local(-(46 + row * 10) * cos(angle), -49 - (46 + row * 10) * sin(angle), 1, () => {
-            brush.rotate(angle - PI / 2);
-            const half = 5 + row * 1.2;
-            brush.fillStyle = pick(["#4c5058", "#686974", "#736863", "#465568"]);
-            brush.fillRect(-half, -5, half * 2, 9);
-            stroke(-half, -4, half, -4, "#b4b7bc", 1.2);
-          });
+    function winterVillage() {
+      local(171, 664, 1, () => {
+        mist(8, 2, 174, 47, "#172336ef");
+        path("M-83 0L-62 -101L60 -119L85 -1Z", wash(-114, 0, "#6d7787", "#344252", "#1d2733"));
+        path("M-40 0V-50A40 40 0 0 1 40 -50V0Z", wash(-90, 0, "#080d18", "#1a1721", "#995330"));
+        for (let row = 0; row < 3; row++)
+          for (let joint = 0; joint < 13; joint++) {
+            const angle = ((joint + 0.5) * PI) / 13;
+            local(-(46 + row * 10) * cos(angle), -49 - (46 + row * 10) * sin(angle), 1, () => {
+              brush.rotate(angle - PI / 2);
+              const half = 5 + row * 1.2;
+              brush.fillStyle = pick(["#4c5058", "#686974", "#736863", "#465568"]);
+              brush.fillRect(-half, -5, half * 2, 9);
+              stroke(-half, -4, half, -4, "#b4b7bc", 1.2);
+            });
+          }
+        for (const side of [-1, 1]) {
+          for (let row = 0; row < 7; row++) {
+            const base = -row * 7;
+            stroke(44 * side, base, 71 * side, base, pick(["#776f65", "#46424a", "#515464"]), 6);
+            stroke(44 * side, base - 2, 71 * side, base - 2, "#9a9591", 1);
+          }
+          lamp(side * 35, -43);
+          drift(side * 80, 1, 27);
         }
-      for (const side of [-1, 1]) {
-        for (let row = 0; row < 7; row++) {
-          const base = -row * 7;
-          stroke(44 * side, base, 71 * side, base, pick(["#776f65", "#46424a", "#515464"]), 6);
-          stroke(44 * side, base - 2, 71 * side, base - 2, "#9a9591", 1);
+        drift(0, -111, 73);
+        for (let tie = 0; tie < 13; tie++)
+          stroke(-19 + tie * 6, -14 + tie * 1.6, -27 + tie * 6, -4 + tie * 1.6, "#302934", 4);
+        for (const rail of [-14, -6]) {
+          stroke(-23, rail, 56, rail + 21, "#18161c", 3);
+          stroke(-23, rail - 1, 56, rail + 20, "#af9577", 1);
         }
-        lamp(side * 35, -43);
-        drift(side * 80, 1, 27);
-      }
-      drift(0, -111, 73);
-      for (let tie = 0; tie < 13; tie++)
-        stroke(-19 + tie * 6, -14 + tie * 1.6, -27 + tie * 6, -4 + tie * 1.6, "#302934", 4);
-      for (const rail of [-14, -6]) {
-        stroke(-23, rail, 56, rail + 21, "#18161c", 3);
-        stroke(-23, rail - 1, 56, rail + 20, "#af9577", 1);
-      }
-    });
-    for (let cluster = 0; cluster < 14; cluster++)
-      drift(240 + rand(375), 954 + rand(48), 20 + rand(47));
-    local(425, 909, 1, () => {
-      mist(35, 6, 176, 55, "#15273ce3");
-      path("M-79 2V-68L-20 -135L42 -70V5Z", wash(-110, 4, "#77483a", "#412527", "#211b23"));
-      for (let across = -72; across <= 34; across += 7)
-        stroke(across, -63, across, 2, pick(["#a06547", "#704138", "#271d23"]), 2);
-      path("M-20 -135L50 -148L117 -85L42 -68Z", wash(-150, -68, "#fff9eb", "#a6bed3", "#c4ccdb"));
-      path("M42 -68L117 -85V-13L42 5Z", "#2a2227");
-      for (let level = -66; level < 4; level += 7) stroke(43, level, 114, level - 17, "#4f3835", 2);
-      for (const side of [-1, 1]) {
-        stroke(-20, -135, -20 + side * 69, -64, "#251d27", 11);
-        stroke(-20, -139, -20 + side * 69, -68, "#f3f3ed", 7);
-        for (let step = 0; step < 73; step++)
-          patch(-20 + side * step, -141 + step, rand(6), rand(4), "#e9e8e3");
-      }
-      for (let step = 0; step < 79; step++)
-        patch(42 + step, -73 - step * 0.2, 4, rand(6), "#e2e7e9");
-      for (let level = 0; level < 12; level++)
-        stroke(
-          51,
-          -161 + level * 5,
-          69,
-          -161 + level * 5,
-          pick(["#613936", "#774537", "#4e3032"]),
-          4.7,
-        );
-      for (let row = 0; row < 7; row++)
-        for (let col = 0; col < 10; col++) {
-          const across = -17 + row * 8 + col * 6,
-            level = -133 + row * 8 - col * 1.3;
+      });
+      for (let cluster = 0; cluster < 14; cluster++)
+        drift(240 + rand(375), 954 + rand(48), 20 + rand(47));
+      local(425, 909, 1, () => {
+        mist(35, 6, 176, 55, "#15273ce3");
+        path("M-79 2V-68L-20 -135L42 -70V5Z", wash(-110, 4, "#77483a", "#412527", "#211b23"));
+        for (let across = -72; across <= 34; across += 7)
+          stroke(across, -63, across, 2, pick(["#a06547", "#704138", "#271d23"]), 2);
+        path("M-20 -135L50 -148L117 -85L42 -68Z", wash(-150, -68, "#fff9eb", "#a6bed3", "#c4ccdb"));
+        path("M42 -68L117 -85V-13L42 5Z", "#2a2227");
+        for (let level = -66; level < 4; level += 7)
+          stroke(43, level, 114, level - 17, "#4f3835", 2);
+        for (const side of [-1, 1]) {
+          stroke(-20, -135, -20 + side * 69, -64, "#251d27", 11);
+          stroke(-20, -139, -20 + side * 69, -68, "#f3f3ed", 7);
+          for (let step = 0; step < 73; step++)
+            patch(-20 + side * step, -141 + step, rand(6), rand(4), "#e9e8e3");
+        }
+        for (let step = 0; step < 79; step++)
+          patch(42 + step, -73 - step * 0.2, 4, rand(6), "#e2e7e9");
+        for (let level = 0; level < 12; level++)
+          stroke(
+            51,
+            -161 + level * 5,
+            69,
+            -161 + level * 5,
+            pick(["#613936", "#774537", "#4e3032"]),
+            4.7,
+          );
+        for (let row = 0; row < 7; row++)
+          for (let col = 0; col < 10; col++) {
+            const across = -17 + row * 8 + col * 6,
+              level = -133 + row * 8 - col * 1.3;
+            patch(
+              across,
+              level,
+              rand(8),
+              rand(3),
+              pick(["#73889c66", "#ecf4f8a8", "#ffffff90"]),
+              -0.25,
+            );
+          }
+        for (let mark = 0; mark < 170; mark++) {
+          const across = 46 + rand(64),
+            level = -59 + rand(54) - 0.21 * (across - 46);
           patch(
             across,
             level,
-            rand(8),
-            rand(3),
-            pick(["#73889c66", "#ecf4f8a8", "#ffffff90"]),
-            -0.25,
+            rand(7),
+            rand(0.8),
+            pick(["#835a47aa", "#b8947299", "#150e1caa"]),
+            -0.24,
           );
         }
-      for (let mark = 0; mark < 170; mark++) {
-        const across = 46 + rand(64),
-          level = -59 + rand(54) - 0.21 * (across - 46);
-        patch(
-          across,
-          level,
-          rand(7),
-          rand(0.8),
-          pick(["#835a47aa", "#b8947299", "#150e1caa"]),
-          -0.24,
-        );
-      }
-      stroke(48, -164, 73, -164, "#28212b", 7);
-      stroke(48, -168, 73, -168, "#e5ebee", 3);
-      for (const across of [-56, -25, 6]) {
-        mist(across, -42, 34, 45, "#ef863eb5");
-        for (let pane = 0; pane < 3; pane++)
-          stroke(
-            across - 7 + pane * 7,
-            -55,
-            across - 7 + pane * 7,
-            -30,
-            pick(["#efad5d", "#ffd882", "#ffdfab"]),
-            5,
-          );
-        stroke(across - 11, -42, across + 11, -42, "#553233", 2);
-      }
-      for (let level = 0; level < 5; level++)
-        for (let log = 0; log < 9 - level; log++) {
-          const across = -96 + log * 10 + level * 5,
-            base = -level * 8;
-          patch(across, base, 6, 6, "#271f22");
-          patch(across, base, 3 + rand(2), 3 + rand(2), pick(["#945d3d", "#ac734d", "#d5a46f"]));
-          patch(across, base, rand(2), 1, "#573022");
+        stroke(48, -164, 73, -164, "#28212b", 7);
+        stroke(48, -168, 73, -168, "#e5ebee", 3);
+        for (const across of [-56, -25, 6]) {
+          mist(across, -42, 34, 45, "#ef863eb5");
+          for (let pane = 0; pane < 3; pane++)
+            stroke(
+              across - 7 + pane * 7,
+              -55,
+              across - 7 + pane * 7,
+              -30,
+              pick(["#efad5d", "#ffd882", "#ffdfab"]),
+              5,
+            );
+          stroke(across - 11, -42, across + 11, -42, "#553233", 2);
         }
-      for (const across of [48, 75]) {
-        patch(across, -12, 14, 23, wash(-35, 12, "#542b20", "#d97a3e", "#72351b", "#341f22"));
-        for (const level of [-23, -3]) stroke(across - 12, level, across + 12, level, "#341c1c", 3);
-      }
-      lamp(38, -54);
-      drift(-81, 11, 48);
-      drift(-17, 14, 26);
-    });
-  } else {
+        for (let level = 0; level < 5; level++)
+          for (let log = 0; log < 9 - level; log++) {
+            const across = -96 + log * 10 + level * 5,
+              base = -level * 8;
+            patch(across, base, 6, 6, "#271f22");
+            patch(across, base, 3 + rand(2), 3 + rand(2), pick(["#945d3d", "#ac734d", "#d5a46f"]));
+            patch(across, base, rand(2), 1, "#573022");
+          }
+        for (const across of [48, 75]) {
+          patch(across, -12, 14, 23, wash(-35, 12, "#542b20", "#d97a3e", "#72351b", "#341f22"));
+          for (const level of [-23, -3])
+            stroke(across - 12, level, across + 12, level, "#341c1c", 3);
+        }
+        lamp(38, -54);
+        drift(-81, 11, 48);
+        drift(-17, 14, 26);
+      });
+    }
+    if (reach !== 3) winterVillage();
+  } else if (reach !== 2) {
     bank(852, 863, 112, 55);
     local(840, 847, 1, () => {
       for (let row = 0; row < 4; row++)
@@ -3467,28 +3674,57 @@ function paintBanks(winter = false) {
     pressYard();
   }
   if (!winter) {
-    for (const [left, base] of [
-      [1130, 876],
-      [1174, 470],
-      [1340, 848],
-      [1157, 960],
-      [1120, 510],
-      [1256, 725],
-    ])
-      local(left, base - 374, 0.72, () => lilies(0, 520, 77));
+    if (reach !== 2)
+      for (const [left, base] of [
+        [1130, 876],
+        [1174, 470],
+        [1340, 848],
+        [1157, 960],
+        [1120, 510],
+        [1256, 725],
+      ])
+        local(left, base - 374, 0.72, () => lilies(0, 520, 77));
     local(-81, 931, 0.48, () => willow(0, 0, 1));
     local(1976, 987, 0.48, () => willow(0, 0, -1));
   } else for (let index = 0; index < 21; index++) tree(rand(110), 770 + rand(282), 86 + rand(141));
-  if (winter)
+  if (winter && reach !== 3)
     for (let index = 0; index < 110; index++)
       tree(rand(1990), 1100 + rand(145), 55 + rand(90), index % 9 === 0);
-  else nearGarden();
+  else if (!reach) nearGarden();
+  if (reach === 3) paintShelf(brush, 1);
+  if (reach)
+    paintReach(reach, {
+      brush,
+      isolated(detail) {
+        const previous = seed;
+        detail();
+        seed = previous;
+      },
+      masonry,
+      spire,
+      column,
+      ivy,
+      orchardTree,
+      rand,
+      pick,
+      stroke,
+      path,
+      patch,
+      local,
+      wash,
+      mist,
+      scatter,
+      spray,
+      tree,
+      lane,
+    });
   mist(120, 1011, 920, 263, "#08212bae");
   mist(1920, 979, 734, 278, "#071c27bb");
   if (winter) {
-    paintShelf(brush, 1);
+    if (reach !== 3) paintShelf(brush, 1);
     return canvas;
   }
+  if (reach) return canvas;
   const pass = document.createElement("canvas");
   pass.width = 2600;
   pass.height = 1080;

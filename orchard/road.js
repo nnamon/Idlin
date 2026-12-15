@@ -1,3 +1,8 @@
+function lynxLeap(pose, beat) {
+  if (pose === 1) return smoothUnit((beat - 6) / 2.8) - smoothUnit((beat - 9) / 2.5);
+  if (pose === 4) return smoothUnit(beat / 7) - smoothUnit((beat - 7) / 6);
+  return 0;
+}
 function smoothUnit(value) {
   const part = Math.min(1, Math.max(0, value));
   return part * part * (3 - 2 * part);
@@ -118,7 +123,8 @@ function passCountry(miles, west, east) {
       const margin = start ? 0 : 1440;
       pen.save();
       pen.translate(start, 0);
-      const bank = background[winter],
+      const terrain = terrainIndex(Number(start > 0));
+      const bank = background[terrain],
         width = bank.width * 0.75;
       pen.drawImage(
         bank,
@@ -131,7 +137,7 @@ function passCountry(miles, west, east) {
         1440,
         1080,
       );
-      const edge = banks[winter][Number(start > 0)];
+      const edge = banks[terrain][Number(start > 0)];
       pen.drawImage(edge, margin, 0, 480, 1080);
       if (distance < 148) {
         pen.globalAlpha = 1 - smoothUnit(distance / 148);
@@ -140,9 +146,10 @@ function passCountry(miles, west, east) {
       }
       if (east > start + 1200 && west < start + 1920) {
         const packs = start ? town.ahead : town.packs;
-        const paths = winter ? winterTrails : roads.slice(5);
+        const paths = regionTrails(terrain);
         const clock = town.tick + elapsed / 100;
-        if (winter) snowMill(packs[1], clock, true);
+        bankWeather(terrain, clock);
+        if (winter) snowMill(packs[1], clock, true, terrain);
         else gateWater(packs[1], clock);
         for (const index of [0, 2])
           clearing(packs[index], index, ...paths[index].points.at(-1), clock, winter);
@@ -158,9 +165,95 @@ function winchTurns(age) {
     smoothUnit((age - 73) / 22);
   return turns - Math.floor(turns);
 }
+function rivetingBeat(age) {
+  const elapsed = age - 95;
+  return elapsed < 16 ? elapsed / 16 : 1 + (elapsed - 16) / 14;
+}
+function drumGrip(age, scale) {
+  // Match the socket at (944,306) from the fitter's feet at (927,332).
+  const cell = Math.round(Math.max(0, Math.min(9, age - 86)) * 4);
+  const t = smoothUnit(cell / 36);
+  const unit = 1 / ((0.7 + 332 * 0.00034) * scale * 1.08);
+  return { key: "drum:" + cell, t, unit };
+}
+function bridgeWinch(fraction) {
+  const age = town.tick + fraction;
+  const job = town.freight;
+  const fitted = town.winchDrum === "installed";
+  const lift = smoothUnit(liftProgress(age));
+  const stage = job?.drum ? town.travel - 1 + fraction - job.ready : 200;
+  const test = fitted ? smoothUnit((age - town.drumTick) / 16) : 0;
+  const turn = 2 * Math.PI * test + (68 * lift) / 7.6;
+  pen.save();
+  pen.translate(944, 306);
+  const { path, rod, disc, wash } = ironwork(pen);
+  const bronze = wash(-8, -12, 7, 18, "#deb479", "#a96436", "#674039", "#281e28");
+  const frame = wash(0, -3, 0, 19, "#a1b9ab", "#385356", "#1b2d34");
+  disc(6, 17, 28, 4, "#22182791");
+  path("M-17 14L-7 8H23L17 16H-17Z", "#201924");
+  path("M-17 14L-9 9H24L16 14Z", bronze);
+  path("M-13 11L-11 -4L-6 -6H9L13 -3L17 12Z", frame);
+  path("M-12 4L-9 -5H10L15 4", "#c6ad82", 1.3);
+  rod(4, 11, 27, -2, 5, "#2c2527");
+  rod(4, 10, 27, -3, 2, bronze);
+  if (fitted) {
+    // The short arm feeds the line over the edge of the quay.
+    const slack = 1 - lift;
+    path("M4 -7Q17 -13 28 -8", "#2a2027", 3);
+    path("M4 -8Q17 -14 28 -9", "#cfac7e", 1);
+    if (town.phase !== "travel") {
+      const keeper = town.crew.find((m) => m.role === 4);
+      const priming = keeper?.load && keeper.direction > 0 && keeper.progress > 0;
+      const reach = town.open
+        ? 1
+        : priming
+          ? smoothUnit(keeper.progress / keeper.road.length)
+          : 1 - smoothUnit((age - (town.floodTick ?? -100) - 12) / 14);
+      if (reach > 0) {
+        const x = 33 + 51 * reach,
+          y = -3 + 204 * reach;
+        const cable = `M33 -3Q${(x + 33) / 2 - 11 * reach * slack} ${(y - 3) / 2 + 8 * slack * reach} ${x} ${y}`;
+        path(cable, "#1b2028", 2.5);
+        path(cable, "#b69362", 0.9);
+        disc(x, y, 3.3, 3.3, "#473330");
+        disc(x - 0.7, y - 0.8, 2, 1.9, "#cd9c5d");
+      }
+    }
+  }
+  disc(28, -3, 6.8, 6.8, "#211f26");
+  disc(28, -3, 5.5, 5.5, bronze);
+  for (let spoke = 0; spoke < 3; spoke++) {
+    const a = turn * 1.4 + (spoke * Math.PI) / 3;
+    const x = 4.7 * Math.cos(a),
+      y = 4.7 * Math.sin(a);
+    rod(28 - x, -3 - y, 28 + x, -3 + y, 1.4, "#30262b");
+  }
+  disc(28, -3, 1.9, 1.9, "#e6c182");
+  if (fitted || job?.state === "seated") {
+    pen.save();
+    pen.scale(0.76, 0.76);
+    castPart(pen, salvageParts.get("Winch drum"), turn);
+    pen.restore();
+  }
+  path("M-17 14L-12 1Q-10 -4 -6 0L-3 13Z", "#251f25", 1.7);
+  path("M-17 14L-12 1Q-10 -4 -6 0L-3 13Z", frame);
+  path("M-16 13L-11 1L-8 -1", "#a6b7a6", 0.9);
+  disc(-9, 1, 3.5, 3.5, "#261e22");
+  disc(-9, 1, 2.5, 2.5, bronze);
+  // The two blows meet the top of the retaining strap at pose 28 of 48.
+  const beat = rivetingBeat(stage);
+  const sunk = Number(beat >= 28 / 48) + Number(beat >= 1 + 28 / 48);
+  path("M-3 14L-1 8H7L10 14Z", "#2e2527", 2);
+  path("M-3 14L-1 8H7L10 14Z", bronze);
+  rod(3, 5 + sunk, 3, 10, 2.8, "#39282a");
+  disc(3, 5 + sunk, 2.4, 1.45, "#4c3125");
+  disc(2.8, 4.6 + sunk, 1.95, 1, "#e3bb7a");
+  pen.restore();
+}
 function quayLift(fraction) {
   const job = town.freight;
-  const age = job ? town.travel - 1 + fraction - job.ready : -1000;
+  if (job?.drum || town.winchDrum === "installed") bridgeWinch(fraction);
+  const age = job && !job.retrofit ? town.travel - 1 + fraction - job.ready : -1000;
   const ratio =
     (0.7 + 252 * 0.00034) * 0.7 * 1.08 * (job ? atlas.scale[costumes.get(job.driver.name)] : 1);
   pen.save();
@@ -182,6 +275,9 @@ function quayLift(fraction) {
   ellipse(0, 0, 3, 3, "#deba7f");
   ellipse(7, 0, 2.6, 2.6, "#eec288");
   pen.restore();
+  ellipse(946, 237, 19, 3, "#23171d9c");
+  line(929, 236, 961, 236, "#342129", 4);
+  line(930, 235, 961, 235, "#b69059", 1.2);
   const lower = smoothUnit((age + 69) / 56),
     raise = smoothUnit(age / 47),
     slide = smoothUnit((age - 38) / 38),
@@ -229,6 +325,40 @@ function quayLift(fraction) {
         line(center - 0.4, hook + 8, center + side * 13 - 0.4, base - 14, "#ce9556", 0.65);
       }
     pen.drawImage(ironBundle, center - 17, base - 20, 34, 22);
+    const fittingGovernor = job?.retrofit && !job.drum;
+    if (fittingGovernor || town.governor === "installed") {
+      const reach = fittingGovernor
+        ? smoothUnit((town.travel - 1 + fraction - job.ready - 88) / 7)
+        : 1;
+      const edge = 932 + reach * 8;
+      const seat = 228 - reach * 10 - 12 * reach * (1 - reach);
+      line(949, 223, edge, seat, "#281c23", 4);
+      line(949, 222, edge, seat - 1, "#ac7544", 1.7);
+      ellipse(949, 223, 2.6, 2.6, "#432528");
+      ellipse(948.6, 222.5, 1.3, 1.3, "#d1ab77");
+      ellipse(edge, seat, 5, 1.8, "#2e2026");
+      ellipse(edge, seat - 1, 4.7, 1, "#b49665");
+    }
+    if ((fittingGovernor && job.state === "seated") || town.governor === "installed") {
+      pen.save();
+      pen.translate(940, 210);
+      pen.scale(0.5, 0.5);
+      castPart(
+        pen,
+        salvageParts.get("Governor"),
+        town.governor === "installed" ? town.tick - town.governorTick + fraction : 0,
+      );
+      pen.restore();
+    }
+    const bolt = center - 4,
+      level = base - 3;
+    const beat = rivetingBeat(age);
+    const seated = town.counterweight || beat >= 1 + 28 / 48 ? 2 : beat >= 28 / 48 ? 1 : 0;
+    line(center - 11, base, bolt, level + 2, "#32212a", 4);
+    line(center - 11, base - 1, bolt, level + 1, "#bd8954", 1.5);
+    ellipse(bolt, level + 1, 3.7, 2.4, "#44292a");
+    ellipse(bolt, level - 1 + seated * 0.5, 2.6, 1.9 - seated * 0.4, "#e0ae67");
+    ellipse(bolt - 0.6, level - 1.4 + seated * 0.5, 1.35, 0.52, "#fff2ba");
   }
 }
 function paintBundle() {
@@ -292,7 +422,103 @@ function paintBundle() {
   return layer;
 }
 const ironBundle = paintBundle();
-function winterWorks(fraction, active) {
+function mereWorks(fraction, active) {
+  const { path, disc, rod } = ironwork(pen);
+  const clock = town.tick + fraction;
+  let reach = 0,
+    flow = 0,
+    cargo = 0;
+  if (active)
+    for (const member of town.crew) {
+      if (member.role > 1 || member.transfer || !member.road) continue;
+      const gap = member.road.length - member.prior - (member.progress - member.prior) * fraction;
+      if (member.role === 1 && member.direction === 1) {
+        const age = member.hold ? 22 - member.hold + fraction : 0;
+        const lift = Math.max(0, 1 - gap / 42) * Math.min(1, (22 - age) / 10);
+        reach = Math.max(reach, lift);
+        if (lift > 0) cargo = Math.max(cargo, 1 - smoothUnit((age - 7) / 6));
+      }
+      if (member.direction !== 1 || !member.hold || member.progress !== member.road.length)
+        continue;
+      const age = 22 - member.hold + fraction;
+      const draw = smoothUnit((age - 1) / 4) * (1 - smoothUnit((age - 11) / 5));
+      if (member.role === 0) flow = Math.max(flow, draw);
+    }
+  pen.save();
+  for (const [left, level] of [
+    [382, 826],
+    [412, 808],
+    [443, 833],
+  ]) {
+    const sway = Math.sin(clock * 0.51 + left) * 0.75 + Math.cos(clock * 0.23 + left);
+    const peak = level - 7 + sway + flow * 2;
+    disc(left, level - 3, 6, 6, "#ffad5557");
+    path(
+      `M${left - 2} ${level}Q${left - 3} ${level - 3} ${left + sway} ${peak - 2}Q${left + 4} ${level - 2} ${left + 1} ${level}Z`,
+      "#fff3b6",
+    );
+  }
+  if (flow) {
+    pen.globalAlpha = flow;
+    rod(523, 887, 523, 897, 2.3, "#bb7636");
+    rod(522.5, 887, 522.5, 897, 0.85, "#ffd987");
+    disc(523, 897, 4, 1, "#e8b46c");
+    pen.globalAlpha = 1;
+  }
+  const haul = smoothUnit(reach / 0.48),
+    swing = smoothUnit((reach - 0.43) / 0.4);
+  const across = 170 + swing * 41,
+    level = 684 - 49 * haul + 11 * smoothUnit((reach - 0.81) / 0.19);
+  rod(137, 589, 221, 590, 3, "#221f27");
+  pen.save();
+  pen.beginPath();
+  pen.rect(145, 577, 93, 81);
+  pen.clip();
+  for (const side of [-1, 1]) {
+    rod(across + side * 3, 588, across + side * 3, level - 25, 1.6, "#1c1925");
+    rod(across + side * 3, level - 25, across + side * 16, level - 7, 1.6, "#a28060");
+  }
+  disc(across, 588, 7, 7, "#261f28");
+  disc(across, 588, 5.5, 5.5, "#9d7052");
+  disc(across, 588, 3.6, 3.6, "#31252a");
+  const angle = haul * 6.2;
+  rod(across, 588, across + 5 * Math.cos(angle), 588 + 5 * Math.sin(angle), 1.8, "#e8be81");
+  pen.translate(across, level);
+  if (reach > 0) {
+    pen.save();
+    pen.globalAlpha = cargo;
+    for (const [left, base, tilt] of [
+      [-8, -11, -0.45],
+      [3, -9, 0.28],
+      [8, -12, 0.74],
+    ]) {
+      pen.save();
+      pen.translate(left, base);
+      pen.rotate(tilt);
+      path("M-5 -4H5L6 4L-6 4Z", "#382a2a");
+      rod(-5, -4, 5, -4, 2.2, "#b07252");
+      rod(-4, -2, -3, 3, 1.4, "#768490");
+      pen.restore();
+    }
+    pen.restore();
+  }
+  path("M-19 -9H19L15 4H-14Z", "#352529");
+  for (const row of [-8, -3, 2]) rod(-17 - row * 0.3, row, 17 + row * 0.3, row, 2, "#a16e52");
+  for (const brace of [-10, 10]) rod(brace, -9, brace, 4, 2.4, "#24212b");
+  pen.restore();
+  if (haul > 0 && haul < 1) {
+    pen.globalAlpha = Math.sin(haul * Math.PI) * 0.85;
+    for (let drop = 0; drop < 6; drop++) {
+      const phase = (clock * 0.31 + drop * 0.39) % 1;
+      const base = level + 5 + phase * phase * 22;
+      if (base < 660) disc(across - 13 + drop * 5, base, 0.8, 2, "#c4ecfa");
+    }
+    disc(170, 661, 13 + haul * 12, 2, "#aacbdb82");
+  }
+  pen.restore();
+}
+function winterWorks(fraction, active, region) {
+  if (region === 3) return mereWorks(fraction, active);
   let reach = 0,
     heat = 0,
     loaded = false;
@@ -356,10 +582,138 @@ function pressAge(member, fraction) {
     ? 22 - member.hold + fraction
     : -1;
 }
-function oliveWorks(fraction, active) {
+function terraceSpring(clock) {
+  pen.save();
+  pen.translate(1842, 441);
+  const age = springAge(town) + (clock - town.tick);
+  const pressure = smoothUnit(age / 9);
+  const fill = smoothUnit(age / springFillTicks);
+  const spill = smoothUnit((age - springFillTicks) / 4);
+  if (pressure) {
+    pen.save();
+    pen.globalAlpha = fill;
+    ellipse(-6, -14, 36, 5.3, "#67998b82");
+    for (let i = 0; i < 19; i++) {
+      const x = -6 + 31 * Math.sin(i * 9.6);
+      const y = -14 + 3.4 * Math.cos(i * 9.6) * Math.sin(i + clock * 0.44);
+      ellipse(x, y, 1.8 + Math.cos(i), 0.48, i % 3 ? "#e5f5d8bb" : "#15434d99");
+    }
+    pen.globalAlpha = pressure;
+    pen.beginPath();
+    pen.moveTo(-26, -36);
+    pen.quadraticCurveTo(-37, -33, -32, -14);
+    pen.lineTo(-27, -14);
+    pen.quadraticCurveTo(-33, -30, -26, -36);
+    pen.fillStyle = "#92d4d3a8";
+    pen.fill();
+    ellipse(-30, -14, 7, 1.8, "#effff0ab");
+    for (let i = 0; i < 13; i++) {
+      const t = (clock * 0.19 + i * 0.382) % 1;
+      ellipse(
+        -30 + t * (i - 5) * 1.68,
+        -14 - t * (1 - t) * (11 + i) + Math.sin(i) * 1.4,
+        0.7,
+        0.86,
+        "#fcfff1c4",
+      );
+    }
+    if (spill) {
+      pen.globalAlpha = spill;
+      ellipse(-28, 8, 15, 2.2, "#233c35ab");
+      ellipse(6, 7, 7, 1.7, "#243930a1");
+      for (const x of [-29, -26, -24, -23, 6, 7]) {
+        const end = 7 + Math.sin(x) * 1.6;
+        const drift = x < 0 ? -3 : 0.6;
+        pen.beginPath();
+        pen.moveTo(x - 1, -9);
+        pen.quadraticCurveTo(x + drift, -7, x + drift, end);
+        pen.strokeStyle = "#91c9c595";
+        pen.lineWidth = 1.8;
+        pen.stroke();
+        const y = -7 + (end + 7) * ((clock * 0.21 + x + 30) % 1) ** 2;
+        line(x + drift, y, x + drift, y + 2, "#ebfff1d9", 1.1);
+        ellipse(x + drift, end, 2.6, 0.7, "#bde5d7b7");
+      }
+    }
+    pen.restore();
+  }
+  pen.beginPath();
+  pen.moveTo(-26, -36);
+  pen.quadraticCurveTo(-32, -31, -31, -14);
+  pen.strokeStyle = "#c2e6dfad";
+  pen.lineWidth = 1.6;
+  pen.stroke();
+  for (let drop = 0; drop < 5; drop++) {
+    const phase = (clock * 0.26 + drop * 0.2) % 1;
+    ellipse(
+      -26 - 12 * phase + 7 * phase * phase,
+      -36 + 10 * phase + 12 * phase * phase,
+      0.65,
+      1.4,
+      "#fffae1ca",
+    );
+  }
+  for (const offset of [0, 0.5]) {
+    const age = (clock / 8 + offset) % 1;
+    pen.globalAlpha = 0.72 * (1 - age);
+    pen.beginPath();
+    pen.ellipse(-31, -14, 2 + age * 9, 0.6 + age * 2.5, 0, 0, Math.PI * 2);
+    pen.lineWidth = 0.95;
+    pen.stroke();
+  }
+  pen.restore();
+}
+function calderDrive(fraction, active, age) {
+  const pressure = smoothUnit(age / 10) * (1 - smoothUnit((age - 13) / 7));
+  const turn = Math.PI * 2 * Math.max(0, Math.min(1, age / 13));
+  const lift = 8 * (1 - Math.cos(turn));
+  line(156, 689, 156, 709 + lift, "#20191b", 8);
+  line(154, 689, 154, 709 + lift, "#c3ae89", 2);
+  line(143, 703 + lift, 169, 703 + lift, "#1f2527", 7);
+  line(143, 701 + lift, 169, 701 + lift, "#bf7f49", 2);
+  ellipse(189, 678, 12, 12, "#191a20");
+  ellipse(189, 678, 10, 10, "#a87449");
+  ellipse(189, 678, 8, 8, "#dbca9f");
+  const angle = pressure * 3.6 - 3.3;
+  line(189, 678, 189 + 6 * Math.cos(angle), 678 + 6 * Math.sin(angle), "#522620", 1.6);
+  ellipse(189, 678, 1.7, 1.7, "#2e2724");
+  let opening = 0;
+  if (active)
+    for (const member of town.crew) {
+      if (
+        member.role !== 1 ||
+        !member.hold ||
+        member.direction !== 1 ||
+        member.progress !== member.road.length
+      )
+        continue;
+      const sorting = 22 - member.hold + fraction;
+      opening = Math.max(
+        opening,
+        smoothUnit((sorting - 2) / 4) * (1 - smoothUnit((sorting - 10) / 4)),
+      );
+      dropOre(sorting);
+    }
+  for (let slat = 0; slat < 3; slat++) {
+    const level = 830 - slat * 5 - opening * 14;
+    line(828, level, 886, level - 10, "#241f23", 5);
+    line(828, level - 1, 886, level - 11, "#aa734e", 1.5);
+  }
+}
+function dropOre(sorting) {
+  for (let chip = 0; chip < 22; chip++) {
+    const fall = (sorting - 5 - chip * 0.36) / 4;
+    if (fall < 0 || fall > 1) continue;
+    const left = 851 + Math.sin(chip * 4.6) * 16 - 8 * fall;
+    const base = 830 + 27 * fall * fall - (left - 851) * 0.16;
+    ellipse(left, base, 3, 2, "#48312a");
+    line(left - 2, base - 1, left + 1, base - 2, "#ce8856", 1.4);
+  }
+}
+function oilWorks(fraction, active, region) {
   const operator = active && town.crew.find((member) => pressAge(member, fraction) >= 0);
   const age = operator ? pressAge(operator, fraction) : -1;
-  const turn = (Math.floor(Math.max(0, Math.min(1, age / 13)) * 32) * Math.PI) / 16;
+  const turn = Math.max(0, Math.min(1, age / 13)) * Math.PI * 2;
   const push = smoothUnit(age / 12) * (1 - smoothUnit((age - 14) / 8));
   const axle = 226.45,
     level = 711;
@@ -369,15 +723,18 @@ function oliveWorks(fraction, active) {
   line(225, 738, 208, 748, "#583e2e", 4);
   line(223, 738, 209, 746, "#ba8957", 1);
   for (const height of [706, 720, 744]) line(221, height, 229, height, "#342925", 2.3);
-  line(156, 682, 156, 718 + 12 * push, "#2c201d", 7);
-  for (let index = 0; index < 12; index++) {
-    const height = 682 + index * 4 + 12 * push;
-    if (height <= 718 + 12 * push) line(153, height + 2, 159, height, "#c89055", 1.5);
+  if (region === 2) calderDrive(fraction, active, age);
+  else {
+    line(156, 682, 156, 718 + 12 * push, "#2c201d", 7);
+    for (let index = 0; index < 12; index++) {
+      const height = 682 + index * 4 + 12 * push;
+      if (height <= 718 + 12 * push) line(153, height + 2, 159, height, "#c89055", 1.5);
+    }
+    line(135, 719 + 12 * push, 178, 719 + 12 * push, "#362421", 8);
+    line(135, 717 + 12 * push, 178, 717 + 12 * push, "#b57b4d", 3);
+    line(130, 702, 183, 702, "#593b29", 8);
+    line(129, 699, 183, 699, "#d5a970", 2);
   }
-  line(135, 719 + 12 * push, 178, 719 + 12 * push, "#362421", 8);
-  line(135, 717 + 12 * push, 178, 717 + 12 * push, "#b57b4d", 3);
-  line(130, 702, 183, 702, "#593b29", 8);
-  line(129, 699, 183, 699, "#d5a970", 2);
   for (const side of [-1, 1]) line(156, 687 + side * 8, axle, level + side * 5, "#352727", 1.7);
   for (const [across, base, radius, rotation] of [
     [156, 687, 10, turn * 0.4],
@@ -717,23 +1074,26 @@ function roadView(fraction) {
   if (!rolling) {
     pen.save();
     pen.resetTransform();
-    pen.drawImage(background[town.journeys % 2], 0, 0);
+    pen.drawImage(background[terrainIndex(0)], 0, 0, canvas.width, canvas.height);
     pen.restore();
+    drawShelfBreak(town, fraction);
     crossing(town.tick + fraction);
     lighter(town.tick + fraction, false);
   }
-  if (!rolling && town.journeys % 2) winterWorks(fraction, true);
-  if (!rolling && town.journeys % 2 === 0) oliveWorks(fraction, true);
+  if (!rolling && town.journeys % 2) winterWorks(fraction, true, regionIndex(town));
+  if (!rolling && town.journeys % 2 === 0) oilWorks(fraction, true, regionIndex(town));
   if (rolling) {
     const west = miles + 960 - offset - 960 / zoom,
       east = west + 1920 / zoom;
     passCountry(miles, west, east);
+    if (west < 1360) drawShelfBreak(town, fraction);
     for (const start of [0, 3920])
       if (west < start + 1920 && east > start) {
         pen.save();
         pen.translate(start, 0);
-        if ((town.journeys + start / 3920) % 2) winterWorks(fraction, false);
-        else oliveWorks(fraction, false);
+        if ((town.journeys + start / 3920) % 2)
+          winterWorks(fraction, false, regionIndex(town, start / 3920));
+        else oilWorks(fraction, false, regionIndex(town, start / 3920));
         if (west < start + 1350 && east > start + 946) {
           crossing(town.tick + fraction);
           lighter(town.tick + fraction, false);

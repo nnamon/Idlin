@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Orchard Lock · Rimewater silk study</title>
+<style>
+  body { margin: 2em auto; max-width: 864px; background:#131c1f; color:#f6f2e8; font:16px/1.5 system-ui }
+  h1 {font: 32px Georgia,serif}
+  canvas,img {display:block;width:100%}
+  a {color:#b6d8cb}
+  input {width:60%;vertical-align:middle}
+  button {background:none;color:inherit;border:1px solid #708583;padding:.4em .85em;font:inherit}
+</style>
+<a href="baseline.html">Orchard Lock</a>
+<h1>Rimewater silk</h1>
+<p>Flight study over the winter capture at tick 3262. The moth and fittings are pending game integration.</p>
+<canvas width="1280" height="720" aria-label="A moth hovering over the Rimewater bank"></canvas>
+<p><button type="button">Play</button> <input type="range" min="0" max="47" value="12" aria-label="Drawing"> <output></output></p>
+<img src="dist/lock-silk.webp" alt="Cocoons on fir, single cocoon, silk reel and cloak clasp">
+<img src="dist/silk-fitting.png" alt="The clasp on three citizens">
+<p><a href="dist/moth.png">Enlarged drawing</a> · <a href="dist/moth-poses.png">First sixteen drawings</a></p>
+<script type="module">
+  const [bank, moth] = await Promise.all(['3262.jpg','lock-moth.webp'].map(async file=>{
+    const image=new Image();image.src=`dist/${file}`;await image.decode();return image;
+  }));
+  const ink=document.querySelector('canvas').getContext('2d');
+  const button=document.querySelector('button'), slider=document.querySelector('input');
+  const output=document.querySelector('output');
+  let request, start;
+  function paint(frame){
+    slider.value=frame;
+    output.value=`${frame+1} / 48`;
+    ink.drawImage(bank,960,154,640,360,0,0,1280,720);
+    ink.fillStyle='#19253842';ink.beginPath();ink.ellipse(650,504,90,16,-.14,0,Math.PI*2);ink.fill();
+    ink.drawImage(moth,frame%8*352,Math.floor(frame/8)*320,352,320,464,216,352,320);
+  }
+  function play(now){
+    const frame=Math.floor(Math.max(0,now-start)*.024)%48;
+    if(frame!==slider.valueAsNumber)paint(frame);
+    request=requestAnimationFrame(play);
+  }
+  function pause(){cancelAnimationFrame(request);request=undefined;button.textContent='Play'}
+  button.onclick=()=>{
+    if(request!==undefined)return pause();
+    button.textContent='Pause';start=performance.now()-slider.valueAsNumber/.024;
+    request=requestAnimationFrame(play);
+  };
+  slider.oninput=()=>{pause();paint(slider.valueAsNumber)};
+  paint(12);
+  if(!matchMedia('(prefers-reduced-motion: reduce)').matches)button.click();
+</script>
+</html>

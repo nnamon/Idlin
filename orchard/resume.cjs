@@ -5,22 +5,176 @@ const names = fs
   .split("\n")
   .filter((line) => line.startsWith("names "))
   .flatMap((line) => line.split(" ").slice(1));
-const source = ["world", "save"]
+const source = ["world", "save", "orders"]
   .map((name) => fs.readFileSync(`orchard/${name}.js`, "utf8"))
   .join("\n");
-const { valley, stepTown, packWorld, unpackWorld } = Function(
-  `${source};return {valley,stepTown,packWorld,unpackWorld}`,
+const { valley, stepTown, packWorld, unpackWorld, issueOrder, bankJewel, hunt } = Function(
+  `${source};return {valley,stepTown,packWorld,unpackWorld,issueOrder,bankJewel,hunt}`,
 )();
+{
+  const legacy = valley(names, true);
+  stepTown(legacy);
+  legacy.crew[0].jewels = { keeper: 1 };
+  legacy.crew[0].jewel = { kind: "keeper", rank: 1 };
+  const world = unpackWorld(packWorld(legacy), names);
+  const owner = world.crew[0];
+  const id = owner.jewel.id;
+  assert.equal(owner.jewel, owner.jewels.keeper);
+  assert.equal(owner.jewel.owner, owner.name);
+  assert(issueOrder(world, owner.name, "storeJewel"));
+  assert(!issueOrder(world, owner.name, "storeJewel"));
+  const restored = unpackWorld(packWorld(world), names);
+  const wearer = restored.crew[0];
+  wearer.find = { kind: "keeper", rank: 2 };
+  bankJewel(wearer);
+  assert.equal(wearer.jewel, null);
+  assert.equal(wearer.jewels.keeper.id, id);
+  const stagger = () => {
+    const target = { ...wearer, role: 7, fighting: true, mantle: 0 };
+    hunt({ ...restored, crew: [target] }, { charge: 1, target, rank: 1 }, 2);
+    return target.stagger;
+  };
+  assert.equal(stagger(), 9);
+  assert(issueOrder(restored, wearer.name, "jewel"));
+  assert.equal(wearer.jewel.id, id);
+  assert.equal(stagger(), 7);
+  restored.crew[1].jewels = { keeper: wearer.jewel };
+  assert.throws(() => unpackWorld(packWorld(restored), names), /ownership/);
+}
 const control = valley(names, true);
+assert.equal(issueOrder(control, control.crew[0].name, "mantle"), false);
+assert.deepEqual(
+  control.crew.map((member) => member.look.face),
+  control.crew.map((member) => member.index),
+);
+const shortened = valley(names.slice(1), true);
+for (const member of shortened.crew)
+  assert.deepEqual(member.look, control.crew.find((other) => other.name === member.name).look);
+const old = valley(names, true);
+stepTown(old);
+for (const member of old.crew) delete member.look;
+assert.deepEqual(
+  unpackWorld(packWorld(old), names).crew.map((member) => member.look),
+  control.crew.map((member) => member.look),
+);
+old.crew[0].look = { face: 0, dye: "indigo" };
+assert.deepEqual(unpackWorld(packWorld(old), names).crew[0].look, {
+  face: 0,
+  dye: "indigo",
+  hair: null,
+  garment: null,
+});
+for (const part of ["hair", "garment"]) {
+  old.crew[0].look[part] = "invalid";
+  assert.throws(() => unpackWorld(packWorld(old), names), /Invalid citizen appearance/);
+  delete old.crew[0].look[part];
+}
 let restored = valley(names, true);
-for (let tick = 1; tick <= 12000; tick++) {
+let checkpoints = 0;
+for (let tick = 1; tick <= 15840; tick++) {
   stepTown(control);
   stepTown(restored);
-  if (tick % 120) continue;
+  if (
+    tick % 120 &&
+    ![
+      2305, 2311, 4939, 5150, 5660, 5661, 5690, 5691, 6317, 6327, 6329, 6492, 6493, 7199, 7277,
+      7278, 8092, 8873, 8874, 8926, 8927, 9520, 9521, 9574, 9643, 10233, 10234, 10263, 10264, 10833,
+      10852, 10853, 15616,
+    ].includes(tick)
+  )
+    continue;
+  checkpoints++;
+  if (tick === 15616) assert.equal(control.boar?.breakAt, tick);
   const text = packWorld(control);
   assert.ok(text === packWorld(restored), `Diverged before tick ${tick}`);
   restored = unpackWorld(text, names);
   assert.ok(packWorld(restored) === text, `Snapshot changed at tick ${tick}`);
 }
 assert.throws(() => unpackWorld(packWorld(control), names.slice(1)), /roster/);
-console.log("100 save/resume checkpoints matched through tick", control.tick);
+for (const name of ["xXxKittyKatxXx", "OatmilkOtis"]) {
+  const outfit = unpackWorld(packWorld(control), names);
+  const wearer = outfit.crew.find((member) => member.name === name);
+  assert(wearer.mantle);
+  assert(issueOrder(outfit, name, "mantle"));
+  const saved = unpackWorld(packWorld(outfit), names);
+  const citizen = saved.crew.find((member) => member.name === name);
+  assert.equal(citizen.collarOnly, true);
+  assert.equal(citizen.mantle, wearer.mantle);
+  assert(issueOrder(saved, name, "mantle"));
+  assert.equal(citizen.collarOnly, false);
+  citizen.collarOnly = "true";
+  assert.throws(() => unpackWorld(packWorld(saved), names), /Invalid citizen appearance/);
+}
+for (const raise of [false, true]) {
+  const steps = valley(names, true);
+  while (steps.tick < 7700) stepTown(steps);
+  const volunteer = steps.crew.find((member) => member.role === 6 && member.offer);
+  if (!raise) assert(issueOrder(steps, volunteer.name, "abbey"));
+  while (steps.tick < 7981) stepTown(steps);
+  assert.equal(steps.packs[1].raised, raise ? 7960 : undefined);
+  const hunters = steps.crew.filter((member) => member.role === 7);
+  assert.deepEqual(
+    hunters.map((member) => member.load),
+    [1, 1],
+  );
+  const saved = unpackWorld(packWorld(steps), names);
+  while (steps.tick < 8190) {
+    stepTown(steps);
+    stepTown(saved);
+    if (steps.tick === 8006) {
+      assert.equal(steps.packs[2].fall, steps.tick);
+      assert.deepEqual(
+        hunters.map((member) => member.load),
+        [2, raise ? 3 : 2],
+      );
+      assert.equal(packWorld(saved), packWorld(steps));
+    }
+  }
+  assert.deepEqual(
+    hunters.map((member) => member.stash),
+    [3, raise ? 3 : 2],
+  );
+  assert.equal(steps.packs[1].released, raise ? undefined : 8105);
+  assert.equal(packWorld(saved), packWorld(steps));
+}
+{
+  const tow = valley(names, true);
+  while (tow.tick < 12489) stepTown(tow);
+  assert.equal(tow.capstan, "stored");
+  const operator = tow.crew.find((m) => m.winding && m.role === 6 && m.turns === 31);
+  assert(issueOrder(tow, operator.name, "tow"));
+  const bank = operator.stash;
+  let restored = unpackWorld(packWorld(tow), names);
+  for (const tick of [12536, 12537, 12554, 12668]) {
+    while (tow.tick < tick) {
+      stepTown(tow);
+      stepTown(restored);
+    }
+    const snapshot = packWorld(restored);
+    assert.ok(snapshot === packWorld(tow), "Tow diverged at " + tick);
+    assert.equal(restored.capstan, tick < 12537 ? "stored" : "installed");
+    assert.equal(restored.crew[operator.index].load, tick < 12668 ? 1 : 0);
+    restored = unpackWorld(snapshot, names);
+  }
+  assert.equal(operator.stash, bank + 1);
+  console.log("Capstan and loaded return matched through tick", tow.tick);
+}
+const mere = valley(names, true);
+while (mere.tick < 6400) stepTown(mere);
+const worker = mere.crew.find((member) => member.role === 6 && member.direction > 0);
+assert(issueOrder(mere, worker.name, "tow"));
+let replay = unpackWorld(packWorld(mere), names);
+for (const tick of [6512, 6522, 6605, 6690]) {
+  while (mere.tick < tick) {
+    stepTown(mere);
+    stepTown(replay);
+  }
+  assert.equal(replay.packs[1].started, 6508);
+  if (tick === 6605)
+    assert(replay.crew.some((member) => !member.grip && member.load && member.returnRoad));
+  const snapshot = packWorld(replay);
+  assert.ok(snapshot === packWorld(mere), `Bell route diverged at ${tick}`);
+  replay = unpackWorld(snapshot, names);
+}
+console.log("Pale Mere bell and loaded return matched through tick", replay.tick);
+console.log(checkpoints, "save/resume checkpoints matched through tick", control.tick);

@@ -1,4 +1,13 @@
-const saveKey = "idlin.orchard.v1";
+const lockCircuit = new URLSearchParams(globalThis.location?.search).get("route") === "lock";
+const voyageMode =
+  !lockCircuit &&
+  new URLSearchParams(globalThis.location?.search).has("voyage") &&
+  !new URLSearchParams(globalThis.location?.search).has("basin");
+const saveKey = lockCircuit
+  ? "idlin.orchard.lock.v1"
+  : voyageMode
+    ? "idlin.orchard.voyage.v1"
+    : "idlin.orchard.v1";
 const paths = [...roads, ...snowRoads, ...winterTrails, shelf];
 const fixedRoutes = [
   ...new Set([
@@ -53,6 +62,43 @@ function unpackWorld(text, names) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))
+    throw Error("Incompatible expedition");
+  for (const citizen of world.crew) {
+    for (const [kind, item] of Object.entries(citizen.jewels ?? {})) {
+      if (typeof item === "number") {
+        const piece = ownedJewel(citizen.name, kind, item);
+        citizen.jewels[kind] = piece;
+        if (citizen.jewel?.kind === kind) citizen.jewel = piece;
+      } else if (
+        !item ||
+        item.kind !== kind ||
+        item.owner !== citizen.name ||
+        item.id !== ownedJewel(citizen.name, kind, item.rank).id
+      )
+        throw Error("Invalid jewel ownership");
+    }
+    if (
+      (citizen.jewel && citizen.jewels?.[citizen.jewel.kind] !== citizen.jewel) ||
+      (citizen.jewelStored != null &&
+        (citizen.jewel || !Object.hasOwn(citizen.jewels ?? {}, citizen.jewelStored)))
+    )
+      throw Error("Invalid jewel selection");
+    citizen.look ??= startingLook(citizen.name, citizen.identity);
+    citizen.look.hair ??= null;
+    citizen.look.garment ??= null;
+    const { face, dye, hair, garment } = citizen.look;
+    if (
+      !Number.isInteger(face) ||
+      face < 0 ||
+      face >= foundingCast.length ||
+      (citizen.collarOnly !== undefined && typeof citizen.collarOnly !== "boolean") ||
+      (hair !== null && (typeof hair !== "string" || !Object.hasOwn(hairstyles, hair))) ||
+      (garment !== null && (typeof garment !== "string" || !Object.hasOwn(garments, garment))) ||
+      (dye !== null && !Object.hasOwn(clothDyes, dye))
+    )
+      throw Error("Invalid citizen appearance");
+  }
   return world;
 }
 
@@ -83,7 +129,7 @@ function openWorld(names) {
     disable(error);
   }
   if (!world) {
-    world = valley(names, true);
+    world = valley(names, true, lockCircuit);
     stepTown(world);
   }
   return { world, checkpoint };

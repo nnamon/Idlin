@@ -21,6 +21,8 @@ const faces = [
   ["#4b2421", "#8d4733", "#c87a50", "#e8ae77", "#ffe1a9"],
   ["#361d20", "#663526", "#9b5537", "#ca8758", "#efb37c"],
   ["#291b20", "#482321", "#7a4032", "#995d44", "#db9465"],
+  ["#60332f", "#aa6452", "#dda382", "#f6d4ae", "#fff1d7"],
+  ["#54282b", "#985748", "#d08e68", "#f1bf91", "#ffe7c4"],
 ];
 const tresses = [
   ["#341b1d", "#632920", "#a44423", "#d67936", "#f5b869"],
@@ -29,20 +31,58 @@ const tresses = [
   ["#4d321f", "#825332", "#b48148", "#dba960", "#fae4a2"],
   ["#331f20", "#5e3329", "#7a4a31", "#ae6133", "#e2a962"],
   ["#44353a", "#716362", "#a69988", "#cdc1a1", "#ece4c9"],
+  ["#121218", "#1c1920", "#29242a", "#48404a", "#8c7971"],
 ];
+const principalStudies = {
+  0: { tone: 5, hair: 2 },
+  1: { tone: 0, hair: 3 },
+  2: {
+    tone: 4,
+    hair: 6,
+    nose: 4.94,
+    bridge: 3.72,
+    fold: 0.45,
+    features: [4.56, 2.63, 4.06, 1.07, 0.35, 0.13, 0.19, 1.67, 0.06],
+  },
+  6: {
+    tone: 4,
+    hair: 1,
+    nose: 4.89,
+    bridge: 3.68,
+    fold: 0.28,
+    features: [4.28, 2.55, 4.22, 0.98, 0.4, 0.03, 0.24, 1.79, 0.17],
+  },
+  8: {
+    tone: 5,
+    hair: 6,
+    nose: 5.06,
+    bridge: 3.81,
+    fold: 0.64,
+    features: [4.51, 2.81, 4.49, 1.01, 0.34, 0.17, 0.09, 1.98, 0.26],
+  },
+  10: {
+    tone: 4,
+    hair: 6,
+    nose: 5.14,
+    bridge: 3.87,
+    fold: 0.36,
+    features: [4.91, 3.42, 4.33, 0.99, 0.3, 0.07, 0.16, 1.95, 0.37],
+  },
+  14: { tone: 0, hair: 5 },
+};
 const likenesses = [
   [4.78, 3.54, 4.34, 0.84, 0.32, 0.18, 0.28, 1.9, 0.34],
   [4.06, 2.32, 4.41, 0.95, 0.58, -0.09, -0.17, 1.69, 0.1],
   [4.64, 2.88, 3.84, 1.05, 0.47, 0.01, 0.24, 1.58, 0.03],
-  [4.36, 2.53, 4.17, 1, 0.61, 0.14, -0.08, 1.91, 0.07],
+  [4.36, 2.53, 4.37, 1, 0.55, 0.14, 0.3, 1.99, 0.07],
   [4.95, 3.6, 4.31, 0.86, 0.39, 0.23, 0.32, 1.92, 0.42],
   [4.62, 2.92, 4.02, 0.92, 0.46, -0.08, 0.09, 1.67, 0.25],
   [4.17, 2.26, 4.3, 1.04, 0.55, -0.12, 0.2, 1.73, 0.13],
   [4.37, 3.34, 4.52, 0.86, 0.28, 0.03, -0.11, 1.84, 0.96],
   [4.25, 2.59, 4.63, 0.98, 0.49, 0.1, 0.01, 2.04, 0.16],
-  [4.78, 2.94, 4.05, 1.03, 0.48, 0.01, 0.23, 1.84, 0.07],
+  [4.86, 3.01, 3.91, 1.03, 0.42, 0.01, 0.08, 1.49, 0.07],
   [4.74, 3.28, 4.44, 0.92, 0.34, 0.19, 0.1, 2.02, 0.39],
-  [4.15, 2.37, 4.33, 0.96, 0.53, -0.06, -0.18, 1.94, 0.21],
+  [4.27, 2.22, 4.58, 0.96, 0.47, -0.06, -0.24, 1.74, 0.21],
   [4.81, 3.03, 3.94, 1.02, 0.58, -0.14, 0.03, 1.62, 0.04],
   [4.33, 2.56, 4.73, 0.9, 0.42, 0.07, -0.07, 1.93, 0.68],
   [4.93, 3.55, 4.46, 0.93, 0.39, -0.11, 0.29, 1.69, 0.87],
@@ -61,21 +101,88 @@ function soleDepth(direction, turn) {
     );
   return Math.max(-3 * along + 2.7 * down, 7.8 * along + 2.46 * down);
 }
+function hemCurve(back, front, hem, train) {
+  return `C${back + 4} ${train - 1.6} ${back + 5} ${hem + 1.4} ${back + 10} ${hem - 0.4}Q${back * 0.2} ${hem - 2.1} 0 ${hem - 0.9}Q${front * 0.62} ${hem + 0.9} ${front} ${hem - 3}`;
+}
 function dressEdge(back, front, hem, wind) {
   const apron = hem > 24;
   const sweep = apron
     ? `C${front - 1} ${hem * 0.65} ${front + 1} ${hem * 0.36} 7 -4`
     : `Q${front - 4} 4 7 -4`;
-  return `M-6 -6C-12 2 ${back + 5} ${hem * 0.7} ${back} ${hem - wind * 0.65}Q${back + 5} ${hem - 3} ${back + 9} ${hem}Q-7 ${hem + 2} 1 ${hem - 2}Q6 ${hem} ${front} ${hem - 3}${sweep}Z`;
+  const train = hem - wind * 0.54;
+  return `M-6 -6C-12 2 ${back + 6} ${hem * 0.7} ${back} ${train}${hemCurve(back, front, hem, train)}${sweep}Z`;
 }
-function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
-  const [shadow, cloth, light, trim, tone, hair, cut, style] = residents[identity];
+let dryPigment;
+function scumble(brush, shape, left, top, width, height, opacity = 1) {
+  if (!dryPigment) {
+    dryPigment = new OffscreenCanvas(192, 240);
+    const paint = dryPigment.getContext("2d");
+    let seed = 5381;
+    const random = () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+    for (const span of [20, 11, 5]) {
+      for (let dab = 0; dab < Math.floor(180000 / (span * span)); dab++) {
+        const across = random() * 192,
+          level = random() * 240;
+        const angle = 1.8 + 0.36 * Math.sin(level / 21 + across / 18) + random() * 0.83;
+        paint.fillStyle = ["#160f2650", "#d2c7af33", "#485e742a", "#321f2f46", "#efc79a26"][
+          dab % 5
+        ];
+        paint.beginPath();
+        paint.ellipse(
+          across,
+          level,
+          span * (0.27 + random() * 0.65),
+          span * (0.09 + random() * 0.19),
+          angle,
+          0,
+          Math.PI * 2,
+        );
+        paint.fill();
+      }
+    }
+    const ground = new OffscreenCanvas(72, 90);
+    const pigment = ground.getContext("2d");
+    pigment.imageSmoothingQuality = "high";
+    pigment.drawImage(dryPigment, 0, 0, 72, 90);
+    dryPigment = ground;
+  }
+  brush.save();
+  brush.clip(new Path2D(shape));
+  brush.imageSmoothingEnabled = true;
+  brush.globalAlpha *= opacity * 0.38;
+  brush.drawImage(dryPigment, left, top, width, height);
+  brush.restore();
+}
+function miniature(
+  brush,
+  identity,
+  mode,
+  phase,
+  direction = 0,
+  mounts = [],
+  palette,
+  look,
+  cargo,
+  backgroundStudy = false,
+  technique = "",
+) {
+  const [shadow, cloth, light, trim] = palette ?? residents[identity];
+  const [, , , , originalTone, originalHair, cut, faceStyle] = residents[identity];
+  const study = backgroundStudy ? undefined : principalStudies[identity];
+  const tone = study?.tone ?? originalTone,
+    hair = study?.hair ?? originalHair;
+  const features = study?.features ?? likenesses[faceStyle];
+  const style = look?.garment ? garments[look.garment] : faceStyle;
+  const locks = look?.hair ? hairstyles[look.hair] : faceStyle;
   const [deep, shade, skin, warm, pale] = faces[tone],
     [root, dark, lock, curl, ray] = tresses[hair];
   const { sin, cos, PI } = Math,
     beat = phase * PI * 2,
     heavy = cut === 1,
-    long = cut === 0;
+    long = residents[style][6] === 0;
   const ink = "#201c23",
     gold = "#d4a663";
   const linen = [1, 3, 5, 9, 11, 12].includes(style),
@@ -129,13 +236,14 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     brush.restore();
   }
   function weave(shape, left, top, width, height, weight) {
+    scumble(brush, shape, left, top, width, height, 0.84);
     let state = 941 + identity * 77;
     const noise = () => {
       state = (Math.imul(state, 1664525) + 1013904223) >>> 0;
       return state / 4294967296;
     };
     within(shape, () => {
-      for (let dab = 0; dab < weight; dab++) {
+      for (let dab = 0; dab < weight / 4; dab++) {
         const across = left + noise() * width,
           level = top + height * noise();
         dot(
@@ -150,19 +258,22 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     });
   }
   function head(away, turn, wind) {
+    const style = faceStyle;
     let seed = identity * 191 + 1027;
     const noise = () => {
       seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
       return seed / 4294967296;
     };
-    const braid = [0, 3, 9, 11, 13].includes(style),
-      braided = style === 11 || style === 0;
-    const hood = style === 6 || style === 8,
-      knotted = style === 2 || style === 5 || style === 12;
+    const braid = [0, 3, 9, 11, 13].includes(locks),
+      braided = locks === 11 || locks === 0;
+    const hood = locks === 6 || locks === 8,
+      knotted = locks === 2 || locks === 5 || locks === 12;
     const beard = heavy && style !== 10;
-    const nose = [
-      5.32, 5.24, 5.15, 5.19, 5.51, 5.21, 5.12, 5.57, 5.32, 5.18, 5.44, 5.15, 5.24, 5.37, 5.6,
-    ][style];
+    const nose =
+      study?.nose ??
+      [5.32, 5.24, 5.15, 5.19, 5.51, 5.21, 5.12, 5.57, 5.32, 5.18, 5.44, 5.15, 5.24, 5.37, 5.6][
+        style
+      ];
     const jaw = (heavy ? 5.3 : 4.8) + 0.25 * cos(style * 7),
       lip = (heavy ? 4.7 : 4.38) + 0.17 * sin(style * 2);
     const throat = "M-3 -1Q-1.9 3.7 -4.85 6.2Q-1.3 8.4 2.67 6.4Q1.24 4.7 2.6 2Z";
@@ -173,7 +284,7 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     });
     if (braid && !away) {
       const end = -9 - wind,
-        length = style === 3 ? 24 : 18;
+        length = locks === 3 ? 24 : 18;
       const mane = `M-1 -6C-9 -6 -5 3 -9 7C-13 12 ${end + 3} 16 ${end} ${length}Q${end + 5} ${length - 2} -4 15Q-1 11 -3 6L1 0Z`;
       paint(mane, glaze(-9, -5, -4, 18, dark, lock, root, dark));
       for (let index = 0; index < 13; index++) {
@@ -197,10 +308,10 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
         }
     }
     const brow = 4.14 + cos(style * 2) * 0.31,
-      bridge = heavy ? 4.11 : 3.9;
+      bridge = study?.bridge ?? (heavy ? 4.11 : 3.9);
     const face = `M-4 0C-5 -7 1 -8 3.7 -4.3Q${brow + 0.06} -3.7 ${brow} -2.1Q${brow + 0.2} -1.69 ${bridge} -1.22Q${bridge + 0.26} -.54 ${nose - 0.28} .24Q${nose + 0.04} .64 ${nose - 0.28} .75L${lip - 0.19} 1.04Q${lip - 0.36} 1.27 ${lip} 1.52Q${lip + 0.25} 1.75 ${lip - 0.18} 1.89Q${lip + 0.24} 2.26 ${lip - 0.23} 2.53Q${lip - 0.5} 2.74 ${lip - 0.4} 3.04Q${lip + 0.13} ${jaw - 0.35} 3.01 ${jaw - 0.5}Q${heavy ? -0.34 : 1.1} ${jaw - 0.74} -.7 ${heavy ? 3.89 : 3.02}L-3.7 2Z`;
     if (turn > 0) {
-      const [edge, chin, length, eye, lid, slant, gaze, corner, age] = likenesses[style];
+      const [edge, chin, length, eye, lid, slant, gaze, corner, age] = features;
       const oval = `M-3.1 -1.6C-3 -7.3 3.4 -7.3 ${edge} -3.66Q${edge + 0.47} -2.5 ${edge} -.89Q${edge + 0.3} .66 ${edge - 0.34} 1.6Q${edge - 0.55} 2.66 ${chin} ${length - 0.25}Q1.82 ${length + 0.41} .78 ${length - 0.24}Q${2.1 - chin} ${length - 1.18} -2.33 .55Z`;
       paint(oval, glaze(-2, 1, 4, -2, deep, shade, skin, warm, skin));
       within(oval, () => {
@@ -225,7 +336,7 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
             );
         if (age > 0.3) {
           brush.save();
-          brush.globalAlpha = age;
+          brush.globalAlpha = age * 0.68;
           for (let fold = 0; fold < 3; fold++) {
             at(0.46, -3.18 + fold * 0.33, 0, () => {
               line("M0 0Q1.3 -.15 2.53 -.06", shade + "9a", 0.061);
@@ -242,31 +353,44 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
           brush.restore();
         }
         for (const far of [true, false]) {
-          const width = (far ? 0.58 : 1) * eye,
-            level = -0.94 + 0.13 * cos(style * 4) + (far ? 0.08 : 0);
-          at(far ? edge - 0.72 : 0.89, level, far ? -slant * 0.55 : slant, () => {
+          const width = (far ? 0.63 : 0.93) * eye,
+            level = -0.94 + 0.13 * cos(style * 4) + (far ? 0.025 : 0);
+          at(far ? edge - 0.87 : 0.96, level, far ? -slant * 0.36 : slant * 0.42, () => {
             bloom(0, -0.21, 1.67 * width, 1.15, shade + "de");
-            const arch = heavy ? -0.88 : -1.25 + 0.27 * sin(style);
+            const arch = heavy ? -1.02 : -1.22 + 0.19 * sin(style);
             paint(
-              `M${-1.39 * width} -.63Q${-0.76 * width} ${arch - 0.31} ${0.96 * width} -.86L${0.89 * width} -.62Q${-0.74 * width} ${arch} ${-1.39 * width} -.63`,
-              dark + "df",
+              `M${-1.42 * width} -.56Q${-0.72 * width} ${arch - 0.29} ${0.94 * width} -.84L${0.88 * width} -.65Q${-0.54 * width} ${arch} ${-1.42 * width} -.56`,
+              dark + "c9",
             );
-            line(`M${-0.9 * width} -.2Q0 -.65 ${0.86 * width} -.08`, deep + "88", 0.095);
-            const opening = `M${-width} .01Q0 ${-lid} ${width} .13Q0 ${lid * 0.9} ${-width} .01`;
-            paint(opening, pale + "b6");
+            if (study?.fold)
+              line(
+                `M${-width} -.14Q${-width * 0.33} ${-study.fold} ${0.55 * width} -.15`,
+                shade + "92",
+                0.075,
+              );
+            else line(`M${-0.9 * width} -.2Q0 -.65 ${0.86 * width} -.08`, deep + "88", 0.095);
+            const downward = style === 3 || style === 13;
+            const archHeight = lid * 0.66 + (downward ? -0.1 : 0.19);
+            const irisY = downward ? 0.16 : style === 11 ? -0.035 : 0.045;
+            const opening = `M${-width} .07Q${-width * 0.14} ${-archHeight} ${width} .11Q.04 ${lid * 0.83} ${-width} .07`;
+            paint(opening, glaze(0, -0.24, 0, 0.22, shade, "#e0c8ad", warm));
             within(opening, () => {
               dot(
                 gaze * width,
-                0.045,
-                width * 0.34,
-                0.33,
-                ["#503426", "#3c5043", "#452c24", "#344550"][style % 4],
+                irisY,
+                width * 0.38,
+                0.36,
+                study?.fold ? "#372523" : ["#503426", "#3c5043", "#452c24", "#344550"][style % 4],
               );
-              dot(gaze * width, 0.04, width * 0.18, 0.22, ink);
-              dot((gaze + 0.115) * width, -0.031, 0.069, 0.06, "#fff8de");
+              dot(gaze * width, irisY, width * 0.21, 0.24, ink);
+              dot((gaze + 0.13) * width, irisY - 0.071, 0.075, 0.064, "#fff8de");
             });
-            line(`M${-1.13 * width} -.1Q${-0.16 * width} ${-lid + 0.08} ${width} .12`, root, 0.123);
-            line(`M${-0.61 * width} .33L${0.35 * width} .36`, warm, 0.099);
+            line(
+              `M${-1.09 * width} .04Q${-0.14 * width} ${-archHeight} ${width} .11`,
+              ink + "db",
+              0.097,
+            );
+            line(`M${-0.78 * width} .21Q0 .47 ${0.57 * width} .24`, warm + "b3", 0.083);
           });
         }
         bloom(2.39, 0.27, 0.87, 1.23, shade + "aa");
@@ -274,15 +398,14 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
         const tip = 3.43 + (edge - 4.36) * 0.48,
           nostril = 2.16 - (edge - 4.36) * 0.64;
         at(0, (length - 4.15) * 0.39, 0, () => {
-          paint(
-            `M2.79 -1.04Q2.9 -.23 ${tip} .47Q3.25 .92 2.28 .83L${nostril} .54Q2.63 .6 2.79 -1.04`,
-            glaze(2.1, 0, tip, 0.37, skin, warm, pale, skin),
-          );
-          line(
-            `M${nostril} .68Q2.32 .51 2.63 .78M2.87 .89Q3.18 .74 ${tip - 0.21} .65`,
-            deep + "cb",
-            0.096,
-          );
+          bloom(2.77, 0.79, 0.84, 0.34, deep + "cd");
+          bloom(2.65, -0.13, 0.38, 1.44, warm + "cf");
+          bloom(tip - 0.4, 0.39, 0.61, 0.52, warm);
+          bloom(tip - 0.31, 0.36, 0.32, 0.22, pale + "c0");
+          bloom(nostril, 0.52, 0.42, 0.35, skin);
+          line(`M${nostril} .69Q2.33 .56 2.54 .76`, deep + "b0", 0.1);
+          line(`M${tip - 0.08} .39Q${tip + 0.04} .62 ${tip - 0.26} .7`, shade + "a1", 0.083);
+          bloom(2.44, 1.19, 0.22, 0.41, shade + "77");
         });
         at(0, (length - 4.13) * 0.49, 0, () => {
           bloom(2.44, 1.78, 1.68, 0.8, "#9b403d87");
@@ -340,9 +463,10 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
           const peak = -0.87 - 0.36 * cos(style * 3.1);
           line(`M-1.81 -.46Q-.89 ${peak} .76 -.81`, dark + "a9", 0.19);
           line(`M-1.6 -.55Q-.62 ${peak - 0.13} .53 -.84`, root + "97", 0.086);
-          line("M-.99 -.46Q-.2 -.64 .79 -.29", deep + "98", 0.13);
+          if (study?.fold) line(`M-1.04 -.23Q-.37 ${-study.fold} .51 -.19`, shade + "a4", 0.09);
+          else line("M-.99 -.46Q-.2 -.64 .79 -.29", deep + "98", 0.13);
           paint("M-.72 .03Q.12 -.36 .77 .04Q.06 .36 -.72 .03", pale + "a6");
-          dot(0.32, 0.016, 0.21, 0.25, style % 2 ? "#414739" : "#38444b");
+          dot(0.32, 0.016, 0.21, 0.25, study?.fold ? "#372523" : style % 2 ? "#414739" : "#38444b");
           dot(0.37, 0, 0.12, 0.18, "#211d24");
           line("M-1.02 -.08Q-.65 .05 -.38 -.08Q.24 -.36 .74 .01", root, 0.13);
           dot(0.44, -0.06, 0.057, 0.057, "#fff8db");
@@ -401,32 +525,41 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
         dot(-0.87, 1.52, 0.16, 0.16, pale);
         if (!heavy) dot(-0.79, 2.53, 0.29, 0.62, trim);
       });
-      if (beard && turn > 0) {
-        const beardShape =
-          "M-1.75 -.17Q-.92 1.71 .63 2.1L1.19 1.36Q2.6 1.01 3.78 1.6L3.69 2.4Q4.41 4.23 2.31 6.54Q-.28 6.27 -1.89 3.4Z";
-        paint(beardShape, glaze(-2, 2, 4, 4, root, dark, lock, dark, root));
-        within(beardShape, () => {
-          for (let tuft = 0; tuft < 81; tuft++)
-            line(
-              `M${noise() * 6 - 2} ${noise() * 5 + 0.23}q.26 .59 .05 1.52`,
-              tuft % 2 ? curl + "7a" : root + "a1",
-              0.086,
-            );
+      if (beard) {
+        const depth = style === 4 ? 4.7 : style === 0 ? 5.6 : style === 7 ? 6.3 : 7.1;
+        const front = turn > 0;
+        const shape = front
+          ? `M-1.72 -.3Q-.83 1.82 .38 2.39Q1.02 2.75 1.35 2.11Q2.33 2.89 3.49 2.21L4.1 1.72Q4.8 ${depth - 0.9} 2.68 ${depth - 0.1}Q2.15 ${depth + 0.24} 1.38 ${depth - 0.08}Q-1.7 ${depth - 0.33} -1.72 2.05Z`
+          : `M-.36 .3Q.42 2.6 2.46 2.73L3.23 2.22Q3.72 2.81 4.47 2.52Q5.35 ${depth - 0.8} 3.35 ${depth}Q-.35 ${depth - 0.13} -.76 2.06Z`;
+        paint(shape, glaze(-1, 4, 4.5, 2, root, dark, lock, curl, lock));
+        within(shape, () => {
+          bloom(1.76, 2.75, 1.75, 1.19, root + "db");
+          bloom(1.25, depth, 3.7, 1.62, root + "ec");
+          for (let tuft = 0; tuft < 116; tuft++) {
+            const left = noise() * 7 - 2,
+              top = 0.36 + noise() * (depth - 0.36);
+            const flow = (front ? 2.3 - left : 4.2 - left) * 0.35;
+            const hook = (noise() - 0.52) * (style === 14 ? 0.77 : 1.22);
+            const strand = `M${left} ${top}q${flow + hook} .48 ${flow} .93t${hook * 0.52} .61`;
+            line(strand, tuft % 3 ? dark + "46" : root + "6e", 0.22);
+            line(strand, tuft % 4 ? curl + "5a" : ray + "86", 0.075);
+          }
         });
-        line("M1.61 1.98Q2.46 1.76 3.41 2.04", shade, 0.36);
-        line("M1.6 1.91Q2.39 1.66 3.4 1.98", root, 0.14);
-      } else if (beard) {
-        paint(
-          "M-.56 .62Q.4 2.46 2.3 2.91L4.52 2.6Q5.09 5.46 3.24 6.9L.26 5.66 -1.12 3.33Z",
-          glaze(0, 4, 4, 2, root, dark, lock),
-        );
-        for (let index = 0; index < 43; index++)
-          line(
-            `M${noise() * 4.7 - 0.42} ${2 + noise() * 1.7}q-.15 1 .57 ${1.66 + noise() * 1.6}`,
-            index % 2 ? curl + "88" : dark + "bf",
-            0.096,
-          );
-        line("M4.43 1.39Q3.2 1.19 2.03 2.49", dark, 0.58);
+        const mouthY = front ? 1.86 + (features[2] - 4.13) * 0.49 : 1.85;
+        at(front ? 2.62 : 4.51, mouthY, 0, () => {
+          bloom(-0.4, 0.04, 1.1, 0.48, deep + "ab");
+          const sweep =
+            "M.05 -.67C-.73 -.83 -1.3 -.49 -1.71 .21Q-2.05 .72 -2.29 .52Q-1.68 1.03 -.96 .31Q-.71 -.05 -.14 -.14Z";
+          paint(sweep, glaze(-0.98, -0.69, -0.8, 0.55, lock, curl, dark, root));
+          if (front)
+            paint(
+              "M.03 -.66Q.92 -.71 1.24 .16L1.37 .51Q.94 .47 .62 .04L.13 -.12Z",
+              glaze(0.68, -0.69, 0.65, 0.45, lock, curl, dark),
+            );
+          line("M-.21 -.49Q-1 -.38 -1.44 .32M-.51 -.61Q-1.13 -.44 -1.36 -.09", ray + "86", 0.069);
+          line(front ? "M-.99 .06Q-.28 -.04 .79 .05" : "M-1.08 .08Q-.5 -.03 .12 .01", deep, 0.11);
+          dot(-0.24, 0.24, 0.39, 0.07, warm + "b2");
+        });
       }
     }
     if (!hood && !away && !braid) {
@@ -468,7 +601,7 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
       weave(cowl, -8, -8, 12, 18, 130);
       paint("M-6 7Q-2 5 -2 -1Q-1 6 2 7L-3 9Z", shadow + "91");
       line("M5 -4Q-1.1 -4.5 -.7 1T3.2 7", trim, 0.53);
-    } else if (style === 12 || style === 1) {
+    } else if (locks === 12 || locks === 1) {
       at(-1, -4.5, style === 12 ? -0.12 : 0.11, () => {
         const width = style === 12 ? 10.8 : 7.2;
         const cap =
@@ -485,7 +618,7 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
           for (let petal = 0; petal < 6; petal++)
             dot(-3 + cos(petal) * 0.72, -0.9 + sin(petal) * 0.68, 0.6, 0.44, "#fff0cc", petal);
       });
-    } else if (style === 4 || style === 10) {
+    } else if (locks === 4 || locks === 10) {
       paint(
         "M-6 2Q-8 -6 -2 -7.6Q4 -8 5 -3L-2 -2L-3 2Z",
         glaze(-6, 0, 5, 0, "#25262b", "#707a78", "#38444c", "#d6c7a6", "#555861"),
@@ -504,12 +637,12 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
             0.13,
           );
       }
-    } else if (style === 9 || style === 3) {
+    } else if (locks === 9 || locks === 3) {
       const band = turn > 0 ? "M-5 -1.8Q-2 -5 1.47 -5.24" : "M-5 -1.29Q-1 -3.4 3.7 -4.2";
       line(band, dark, 0.56);
       line(band, gold, 0.28);
       dot(1.35, turn > 0 ? -5.2 : -3.76, 0.38, 0.45, trim);
-      for (let bud = 0; bud < (style === 9 ? 10 : 4); bud++) {
+      for (let bud = 0; bud < (locks === 9 ? 10 : 4); bud++) {
         const across = -5.2 + bud * 0.72,
           level = -2 - bud * 0.39 + sin(bud * 3) * 0.38;
         dot(across, level, 0.92, 0.47, "#414b2c", -0.54);
@@ -519,14 +652,44 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
             level + sin(petal * 1.26) * 0.41,
             0.37,
             0.27,
-            style === 9 ? "#faf0d6" : "#e79a7e",
+            locks === 9 ? "#faf0d6" : "#e79a7e",
             petal * 1.26,
           );
         dot(across, level, 0.23, 0.24, "#ce8a3b");
       }
     }
-    if (braid && !hood && !away)
-      line("M.52 -4C-3 -1 .2 .72 -1.64 3.88Q-2.5 5.1 -1.75 6.5", curl, 0.41);
+    if (locks === 12 || locks === 5) {
+      const tie = locks === 12 ? "#467474" : "#862b2c";
+      const knot = away ? -2 : -5;
+      for (let ring = 0; ring < 8; ring++) {
+        const across = knot + 1.55 * cos(ring * 0.79),
+          level = -5 + 1.6 * sin(ring * 0.79);
+        dot(
+          across,
+          level,
+          1.38,
+          0.86,
+          glaze(across, level - 1, across, level + 1, ray, lock, root),
+          ring * 0.79,
+        );
+        line(`M${across - 1} ${level}q1 -1 2 0`, curl, 0.14);
+      }
+      const end = knot - 2 - wind;
+      const ribbon = `M${knot - 2} -5Q${knot} -2 ${knot + 2} -4L${end} 3L${end - 1} 1L${end - 2} 2Z`;
+      paint(ribbon, glaze(knot - 3, -5, knot, -1, trim, tie, shadow, tie));
+      line(`M${knot - 2} -5q1 2 4 1`, trim, 0.33);
+    }
+    if (braid && !hood && !away) {
+      const tendril =
+        locks === 3
+          ? "M1.43 -4.91C1.2 -3.14 -1.58 -3.95 -1.03 -1.24S-2.12 1.19 -1.54 3.15Q-.82 4.72 -2.2 5.09"
+          : locks === 9
+            ? "M.85 -4.6C-2.46 -3.07 -1.34 -1.9 -1.81 -.65Q-2.11 .22 -1.63 .67"
+            : "M.52 -4C-3 -1 .2 .72 -1.64 3.88Q-2.5 5.1 -1.75 6.5";
+      line(tendril, dark + "b4", 0.54);
+      line(tendril, curl, 0.29);
+      line(tendril, ray + "ab", 0.072);
+    }
   }
   if (mode === 10) {
     head(false, 0, 0);
@@ -541,9 +704,11 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     winching = mode === 9;
   const quarter = !!direction,
     away = direction < 0;
+  const stowed = armed ? "" : technique;
+  if (stowed) technique = "";
   const stride = carrying ? 13 : 16,
     reach = quarter ? 0.58 : 1;
-  const rest = [0, 40, 0.055 + (style % 4) * 0.021, 16, -13, -0.73 - 0.13 * (style % 3)];
+  const rest = [0, 40, 0.055 + (faceStyle % 4) * 0.021, 16, -13, -0.73 - 0.13 * (faceStyle % 3)];
   function key(keys) {
     const end = keys.findIndex((point) => point[0] >= phase);
     if (end <= 0) return keys[0].slice(1);
@@ -567,89 +732,124 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
   ];
   const sewing = mode === 12,
     receiving = mode === 13;
-  const [shift, height, lean, hand, wrist, angle] = receiving
-    ? key([
-        [0, 0, 40, 0.04, 4, 2, 0],
-        [0.13, 1, 39, 0.17, 11, 1, 0.05],
-        [0.31, 3, 37, 0.42, 22, 1, 0.12],
-        [0.4, 3, 37, 0.44, 22, 1, 0.11],
-        [0.53, 2, 39, 0.21, 18, -8, -0.24],
-        [0.63, 1, 40, 0.12, 15, -10, -0.31],
-        [0.72, 1, 40, 0.13, 14, -10, -0.28],
-        [0.86, 0, 38, 0.29, 10, 1, 0.22],
-        [1, 0, 40, 0.04, 4, 2, 0],
-      ])
-    : sewing
+  if (technique && walking) {
+    const [, , , , grip, level, tilt] = basinPoses[technique][0];
+    walkPose[3] = grip + 1.2 * swingArm;
+    walkPose[4] = level + sin(beat);
+    walkPose[5] = tilt + 0.04 * cos(beat - 0.6);
+  }
+  const [shift, height, lean, hand, wrist, angle] =
+    mode === 14
       ? key([
-          [0, 1, 39, 0.31, 16, -8, 0.44],
-          [0.18, 2, 38, 0.41, 18, -5, 0.76],
-          [0.28, 2, 38, 0.42, 17, -4, 0.65],
-          [0.43, 1, 39, 0.33, 14, -9, 0.32],
-          [0.62, -1, 40, 0.11, 6, -16, 0.15],
-          [0.72, -1, 40, 0.08, 4, -17, 0.23],
-          [0.81, 0, 40, 0.11, 7, -16, 0.38],
-          [1, 1, 39, 0.31, 16, -8, 0.44],
+          [0, 0, 40, 0.1, 17, -10, 0],
+          [0.13, -4, 37, -0.26, 12, -13, -0.5],
+          [0.25, -6, 33, -0.31, 9, -10, -0.4],
+          [0.39, -6, 30, -0.04, 10, -4, -0.1],
+          [0.57, -4, 18, 0.53, 18, 5, 0.5],
+          [0.66, -3, 15, 0.89, 24, 10, 0.84],
+          [0.75, -2, 17, 0.81, 22, 9, 0.9],
+          [0.91, 1, 15, 1.06, 28, 12, 1],
+          [1, 2, 14, 1.11, 29, 12, 1],
         ])
-      : mode === 11
-        ? key([
-            [0, ...rest],
-            [0.16, -4, 36, -0.22, 14, -11, -1.3],
-            [0.34, -6, 32, -0.35, 11, -8, -1.5],
-            [0.51, -5, 30, -0.06, 13, -2, -0.63],
-            [0.73, -2, 34, 0.22, 17, -5, -0.27],
-            [1, ...rest],
-          ])
-        : winching
-          ? [
-              drive,
-              rise,
-              0.31 + 0.15 * cos(beat - 0.23),
-              16 + 7 * cos(beat) - drive,
-              rise - 50 + 7 * sin(beat),
-              0.12 + 0.4 * sin(beat),
-            ]
-          : attack
+      : technique && attack
+        ? key(basinPoses[technique])
+        : receiving
+          ? key([
+              [0, 0, 40, 0.04, 4, 2, 0],
+              [0.13, 1, 39, 0.17, 11, 1, 0.05],
+              [0.31, 3, 37, 0.42, 22, 1, 0.12],
+              [0.4, 3, 37, 0.44, 22, 1, 0.11],
+              [0.53, 2, 39, 0.21, 18, -8, -0.24],
+              [0.63, 1, 40, 0.12, 15, -10, -0.31],
+              [0.72, 1, 40, 0.13, 14, -10, -0.28],
+              [0.86, 0, 38, 0.29, 10, 1, 0.22],
+              [1, 0, 40, 0.04, 4, 2, 0],
+            ])
+          : sewing
             ? key([
-                [0, ...rest],
-                [0.13, -1, 39, 0.03, 15, -14, -0.91],
-                [0.28, -5, 36, -0.06, 8, -24, -1.86],
-                [0.38, -7, 34, -0.1, 1, -32, -2.44],
-                [0.46, -8, 32, -0.14, -6, -38, -2.91],
-                [0.51, -7, 31, -0.03, 4, -39, -2.82],
-                [0.55, -3, 30, 0.25, 17, -36, -2.36],
-                [0.59, 3, 29, 0.48, 28, -28, -1.51],
-                [0.625, 8, 29, 0.65, 34, -16, -0.12],
-                [0.665, 10, 29, 0.73, 35, -11, 0.22],
-                [0.74, 10, 30, 0.63, 30, -5, 0.65],
-                [0.83, 6, 35, 0.33, 22, -4, 0.48],
-                [0.94, 1, 39, 0.14, 16, -11, -0.44],
-                [1, ...rest],
+                [0, 1, 39, 0.31, 16, -8, 0.44],
+                [0.18, 2, 38, 0.41, 18, -5, 0.76],
+                [0.28, 2, 38, 0.42, 17, -4, 0.65],
+                [0.43, 1, 39, 0.33, 14, -9, 0.32],
+                [0.62, -1, 40, 0.11, 6, -16, 0.15],
+                [0.72, -1, 40, 0.08, 4, -17, 0.23],
+                [0.81, 0, 40, 0.11, 7, -16, 0.38],
+                [1, 1, 39, 0.31, 16, -8, 0.44],
               ])
-            : striking
+            : mode === 11
               ? key([
-                  [0, 0, 39, 0.24, 16, -6, -0.58],
-                  [0.3, -1, 40, 0.1, 12, -19, -1],
-                  [0.46, 0, 39, 0.22, 17, -13, -0.71],
-                  [0.57, 3, 36, 0.41, 19, -4, 0.14],
-                  [0.68, 3, 36, 0.38, 19, -4, 0.12],
-                  [1, 0, 39, 0.24, 16, -6, -0.58],
+                  [0, ...rest],
+                  [0.16, -4, 36, -0.22, 14, -11, -1.3],
+                  [0.34, -6, 32, -0.35, 11, -8, -1.5],
+                  [0.51, -5, 30, -0.06, 13, -2, -0.63],
+                  [0.73, -2, 34, 0.22, 17, -5, -0.27],
+                  [1, ...rest],
                 ])
-              : collecting
-                ? key([
-                    [0, 0, 40, 0.1, 4, 2, 0],
-                    [0.35, 3, 31, 0.74, 18, 7, 0.71],
-                    [0.54, 3, 29, 0.85, 20, 9, 0.6],
-                    [0.77, 1, 35, 0.38, 15, 1, 0.23],
-                    [1, 0, 40, -0.04, 12, -6, 0.1],
-                  ])
-                : walking
-                  ? walkPose
-                  : armed
-                    ? rest
-                    : [0, 40, carrying ? -0.04 : 0.04, carrying ? 12 : 4, carrying ? -6 : 2, 0];
+              : winching
+                ? [
+                    drive,
+                    rise,
+                    0.31 + 0.15 * cos(beat - 0.23),
+                    16 + 7 * cos(beat) - drive,
+                    rise - 50 + 7 * sin(beat),
+                    0.12 + 0.4 * sin(beat),
+                  ]
+                : attack
+                  ? key([
+                      [0, ...rest],
+                      [0.13, -1, 39, 0.03, 15, -14, -0.91],
+                      [0.28, -5, 36, -0.06, 8, -24, -1.86],
+                      [0.38, -7, 34, -0.1, 1, -32, -2.44],
+                      [0.46, -8, 32, -0.14, -6, -38, -2.91],
+                      [0.51, -7, 31, -0.03, 4, -39, -2.82],
+                      [0.55, -3, 30, 0.25, 17, -36, -2.36],
+                      [0.59, 3, 29, 0.48, 28, -28, -1.51],
+                      [0.625, 8, 29, 0.65, 34, -16, -0.12],
+                      [0.665, 10, 29, 0.73, 35, -11, 0.22],
+                      [0.74, 10, 30, 0.63, 30, -5, 0.65],
+                      [0.83, 6, 35, 0.33, 22, -4, 0.48],
+                      [0.94, 1, 39, 0.14, 16, -11, -0.44],
+                      [1, ...rest],
+                    ])
+                  : striking
+                    ? key([
+                        [0, 0, 39, 0.24, 16, -6, -0.58],
+                        [0.1, 1, 38, 0.28, 17, -5, -0.36],
+                        [0.24, -1, 39, 0.13, 15, -15, -0.83],
+                        [0.37, -3, 41, -0.08, 9, -26, -1.64],
+                        [0.43, -2, 41, -0.04, 10, -26, -1.84],
+                        [0.49, 0, 40, 0.13, 15, -21, -1.47],
+                        [0.54, 2, 37, 0.32, 19, -12, -0.62],
+                        [0.57, 3, 36, 0.41, 19, -4, 0.14],
+                        [0.61, 3, 35, 0.46, 19, -5, 0.14],
+                        [0.68, 2, 36, 0.4, 18, -8, -0.29],
+                        [0.75, 2, 37, 0.36, 18, -6, -0.06],
+                        [0.84, 1, 38, 0.31, 17, -5, -0.15],
+                        [1, 0, 39, 0.24, 16, -6, -0.58],
+                      ])
+                    : collecting
+                      ? key([
+                          [0, 0, 40, 0.1, 4, 2, 0],
+                          [0.35, 3, 31, 0.74, 18, 7, 0.71],
+                          [0.54, 3, 29, 0.85, 20, 9, 0.6],
+                          [0.77, 1, 35, 0.38, 15, 1, 0.23],
+                          [1, 0, 40, -0.04, 12, -6, 0.1],
+                        ])
+                      : walking
+                        ? walkPose
+                        : armed
+                          ? rest
+                          : [
+                              0,
+                              40,
+                              carrying ? -0.04 : 0.04,
+                              carrying ? 12 : 4,
+                              carrying ? -6 : 2,
+                              0,
+                            ];
   const weight = [
     0.57, 0.75, 0.98, 1.24, 0.84, 0.68, 1, 0.48, 1.21, 0.88, 0.9, 1, 0.52, 1.15, 0.41,
-  ][style];
+  ][faceStyle];
   const wind =
     weight *
     (walking
@@ -665,11 +865,12 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
   for (const side of [-1, 1]) {
     const cycle = (beat + (side > 0 ? PI : 0)) % (PI * 2),
       swing = walking ? Math.max(0, sin(cycle)) : 0;
+    const collapse = mode === 14 ? smoothUnit((phase - 0.27) / 0.39) : 0;
     const forward = walking
       ? stride * (cycle < PI ? -cos(cycle) : 3 - (2 * cycle) / PI)
-      : side * (attack ? 16 : armed ? 11 : 6) - shift;
+      : side * (attack ? 16 : armed ? 11 : 6) - shift - collapse * (side < 0 ? 6 : 12);
     const roll = !walking
-      ? 0
+      ? collapse * (side < 0 ? 1.02 : 0.76)
       : cycle < PI
         ? 0.16 + 0.38 * cos(cycle) + 0.16 * sin(2 * cycle)
         : 0.54 * Math.max(0, 1 - (2 * PI - cycle) / 0.74) ** 2 -
@@ -678,24 +879,38 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     const lift = swing * (carrying ? 4.4 : 6.2) + pivot - 2.62;
     const foot = forward * reach + (quarter ? -side * 4 : 0),
       level = height - 2.9 - lift + (quarter ? direction * forward * 0.36 + side * 1.36 : 0);
-    const knee = foot * 0.51 + 4 + swing * (6 + 2 * cos(cycle)) * reach + (40 - height) * 0.53;
+    const hip = side * (quarter ? -3.7 : 2.2);
+    const span = Math.hypot(foot - hip, level);
+    const fold = mode === 14 ? Math.sqrt(Math.max(0, 19.1 ** 2 - span ** 2 / 4)) / span : 0;
+    const knee =
+      mode === 14
+        ? (hip + foot) / 2 + level * fold
+        : foot * 0.51 + 4 + swing * (6 + 2 * cos(cycle)) * reach + (40 - height) * 0.53;
     feet.push(foot);
     knees.push(knee);
-    const hip = side * (quarter ? -3.7 : 2.2),
-      bend = level * 0.5;
+    const bend = Math.min(height - 4, level * 0.5 - (foot - hip) * fold);
     const leg = `M${hip - 4.6} -2Q${hip - 4.2} ${bend * 0.57} ${knee - 3.5} ${bend}L${foot - 2.5} ${level}H${foot + 2.7}Q${foot + 3.5} ${level * 0.75} ${knee + 3} ${bend + 2}Q${knee + 4.4} ${bend} ${knee + 2.9} ${bend - 3}Q${hip + 5.1} ${bend * 0.4} ${hip + 4.3} -2Z`;
-    paint(leg, glaze(hip - 4, 0, hip + 4, 0, ink, side < 0 ? "#392732" : "#725344", "#312632"));
-    within(leg, () => {
-      bloom(knee + 1, bend - 2, 4, 5, side < 0 ? "#a379571e" : "#c094674f");
-      line(`M${knee - 3} ${bend + 1}q2 -2 4 -1M${knee - 3} ${bend + 2}l4 -1`, "#211723a8", 0.51);
-      line(`M${hip - 2} 0Q${hip - 1} ${bend * 0.6} ${knee - 2} ${bend - 1}`, "#bd966c52", 0.43);
-    });
-    at(foot, level, Math.atan2(knee - foot, level * 0.5), () => {
-      paint(
-        "M-2 0Q-4 -7 -3.6 -12L-4.2 -17Q-.3 -16 3.7 -18L3.4 -9 2.3 -3 2 0Z",
-        glaze(-4, -7, 4, -7, "#281f22", "#694032", "#382222", "#855239"),
+    if (mode === 14) {
+      const thigh = `M${hip} -1Q${hip * 0.58 + knee * 0.42} ${bend * 0.58} ${knee} ${bend}`;
+      line(
+        thigh,
+        glaze(hip, 0, knee, bend, "#30222c", side < 0 ? "#392732" : "#634738", "#382a30"),
+        7.6,
       );
-      line("M-3.9 -15Q-.2 -14 3.5 -16M-3 -5L2 -4", "#af7850", 0.58);
+      line(`M${knee - 3} ${bend - 2}q3 -2 5 0m-4 1l2 -.7`, "#bd946641", 0.47);
+    } else {
+      paint(leg, glaze(hip - 4, 0, hip + 4, 0, ink, side < 0 ? "#392732" : "#725344", "#312632"));
+      within(leg, () => {
+        bloom(knee + 1, bend - 2, 4, 5, side < 0 ? "#a379571e" : "#c094674f");
+        line(`M${knee - 3} ${bend + 1}q2 -2 4 -1M${knee - 3} ${bend + 2}l4 -1`, "#211723a8", 0.51);
+        line(`M${hip - 2} 0Q${hip - 1} ${bend * 0.6} ${knee - 2} ${bend - 1}`, "#bd966c52", 0.43);
+      });
+    }
+    at(foot, level, Math.atan2(knee - foot, mode === 14 ? level - bend : level * 0.5), () => {
+      const leatherBoot = "M-2 0Q-4 -7 -3.6 -12L-4.2 -17Q-.3 -16 3.7 -18L3.4 -9 2.3 -3 2 0Z";
+      paint(leatherBoot, glaze(-4, -14, 3, -8, "#312328", "#654638", "#443032", "#32242a"));
+      line("M-3.9 -15Q-.2 -14 3.5 -16M-3 -5L2 -4", "#ab78567d", 0.64);
+      scumble(brush, leatherBoot, -5, -18, 10, 19);
       line("M-2 -3L2 -5M-3 -7L2 -6", ink, 0.6);
     });
     at(foot, level, roll, () => {
@@ -721,23 +936,12 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
       line("M3 -.47L6 .45", "#c18462", 0.41);
     });
   }
-  const hem = [
-    13,
-    26,
-    19,
-    height - 4,
-    16,
-    17,
-    height - 7,
-    11,
-    23,
-    height - 6,
-    14,
-    12,
-    24,
-    height - 3,
-    9,
-  ][style];
+  const hem = Math.min(
+    mode === 14 ? height - 1 : Infinity,
+    [13, 26, 19, height - 4, 16, 17, height - 7, 11, 23, height - 6, 14, 12, 24, height - 3, 9][
+      style
+    ],
+  );
   const fullness = Math.min(1, hem / 30);
   const back = Math.min(-9, Math.min(...feet) * fullness - 4) - wind - (long ? 3 : 0);
   const front = Math.max(
@@ -751,6 +955,13 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     broad = quarter ? (heavy ? 7.5 : 6.4) : heavy ? 5 : 3;
   mounts.push(shift + shoulder, upper - height, lean, wind, quarter ? direction : 0);
   mounts.push(shift, -height, back, front, hem);
+  function fieldKit() {
+    at(0, 0, lean, () => {
+      const bounce = walking ? 0.035 * sin(beat - 0.74) : 0;
+      paintTravelKit(brush, stowed, direction, bounce);
+    });
+  }
+  if (stowed && !away) fieldKit();
   function passingArm(side) {
     const turn = -side * cos(beat - 0.075),
       sweep = -side * cos(beat - 0.32);
@@ -776,38 +987,59 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     return [goal, base];
   }
   const balance = attack ? shoulder - 5 + sin(beat) * 8 : walking ? 3 + 10 * reach * swingArm : 2;
-  const farGrip = away && armed;
+  const farGrip = away && armed && !technique;
+  const drum = cargo?.unit ? cargo : null;
+  const drumX = drum && 18 * reach * (1 - drum.t) + (17 * drum.unit - shift) * drum.t;
+  const drumY =
+    drum && -9 * (1 - drum.t) + (height - 26 * drum.unit) * drum.t - 4 * Math.sin(drum.t * Math.PI);
+  const drumSize = drum && 0.76 * drum.unit;
   const [farX, farY] = strolling
     ? passingArm(-1)
     : sleeve(
         shoulder + (farGrip ? -broad : broad),
         upper,
-        receiving
-          ? hand + 5
-          : sewing
-            ? 20 - shift
-            : winching
-              ? 19 - drive
-              : carrying
-                ? 15 * reach + 6
-                : collecting
-                  ? hand + 4
-                  : heavy && armed
-                    ? hand * reach - 5
-                    : balance,
-        receiving
-          ? wrist - 3
-          : sewing
-            ? height - 43
-            : winching
-              ? rise - 55
-              : carrying
-                ? -9
-                : collecting
-                  ? wrist
-                  : heavy && armed
-                    ? wrist + 2
-                    : 0,
+        technique === "Musket"
+          ? hand + 16 * cos(angle)
+          : technique === "Bow"
+            ? 23 + 14 * lean
+            : technique === "Briar"
+              ? 20 + 12 * lean
+              : receiving
+                ? hand + 5
+                : sewing
+                  ? 20 - shift
+                  : winching
+                    ? 19 - drive
+                    : carrying
+                      ? drum
+                        ? drumX + 6
+                        : 15 * reach + 6
+                      : collecting
+                        ? hand + 4
+                        : heavy && armed
+                          ? hand * reach - 5
+                          : balance,
+        technique === "Musket"
+          ? wrist + 16 * sin(angle)
+          : technique === "Bow"
+            ? wrist - 2
+            : technique === "Briar"
+              ? wrist - 5
+              : receiving
+                ? wrist - 3
+                : sewing
+                  ? height - 43
+                  : winching
+                    ? rise - 55
+                    : carrying
+                      ? drum
+                        ? drumY
+                        : -9
+                      : collecting
+                        ? wrist
+                        : heavy && armed
+                          ? wrist + 2
+                          : 0,
         true,
       );
   if (!carrying && !strolling)
@@ -818,28 +1050,44 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
       );
       line("M.75 -.72L1.8 .33M.13 -.12L1.4 1", deep + "a9", 0.19);
     });
-  paint(skirt, glaze(back, hem * 0.35, front, -6, shadow, cloth, shadow, cloth, light));
+  paint(skirt, glaze(back, hem * 0.8, front, 0, shadow, cloth, cloth, shadow));
   within(skirt, () => {
     if (hem > 24) {
       bloom(front - 4, hem * 0.49, 11, 9, light + "75");
       bloom(front - 2, hem * 0.68, 10, 5, shadow + "bc");
       bloom(-5, 3, 12, 7, "#1b122958");
     }
-    for (let fold = 0; fold < 14; fold++) {
-      const edge = back + ((front - back) * fold) / 13,
-        origin = fold * 0.89 - 7;
-      const shape = `M${origin} -3Q${edge * 0.47 + sin(fold) * 3} ${hem * 0.38} ${edge} ${hem + 3}`;
-      line(shape, fold % 3 ? "#150f242f" : "#ffdfa53c", 2.2 + cos(fold));
-      line(shape, fold % 3 ? "#160f2937" : "#ffeacb3b", 0.65);
-    }
-    for (let fold = 0; fold < 6; fold++) {
-      const edge = back + ((front - back) * fold) / 6;
-      const tip = edge * 0.5 + sin(style + fold) * 1.8;
+    for (const [fold, portion] of [0.05, 0.19, 0.29, 0.51, 0.59, 0.81, 0.96].entries()) {
+      const edge = back + (front - back) * portion;
+      const root = portion * 13 - 6.6;
+      const bend = sin(style + fold * 4.37) * 1.6;
+      const knee = edge * 0.67 + root * 0.33 + bend;
+      const width = 1.7 + cos(fold * 2.81) * 0.65;
+      const ridge = `M${root} -2C${root + bend} ${hem * 0.25} ${knee - width} ${hem * 0.65} ${edge} ${hem + 1}`;
       paint(
-        `M${fold * 2 - 5} -1Q${tip - 3} ${hem * 0.46} ${edge - 2} ${hem + 1}L${edge + 3} ${hem + 1}Q${tip + 2} ${hem * 0.68} ${fold * 2 - 5} -1`,
-        fold % 2 ? shadow + "80" : light + "6c",
+        `${ridge}q${width} 1 ${width * 1.7} 0Q${knee + width} ${hem * 0.7} ${root} -2`,
+        glaze(root, 0, edge, hem, shadow + "bf", shadow + "56", "#190f2677", shadow + "a6"),
       );
+      line(
+        ridge,
+        glaze(root, 0, edge, hem, light + "09", light + "58", trim + "24", light + "38"),
+        width,
+      );
+      line(ridge, trim + "22", 0.28);
     }
+    const lift = hem * 0.53 + (feet[0] - feet[1]) * 0.12;
+    paint(
+      `M${back} ${hem}Q-8 ${lift} -1 ${lift - 5}Q-6 ${lift + 5} ${back + 10} ${hem}Z`,
+      shadow + "6a",
+    );
+    paint(
+      `M-7 ${lift + 4}Q2 ${lift - 6} ${front} ${lift - 8}Q3 ${lift - 4} -7 ${lift + 4}`,
+      light + "3d",
+    );
+    bloom(2, lift - 1, 7, 3, shadow + "62");
+    bloom(-5, hem * 0.78, 10, hem * 0.32, "#20334770");
+    bloom(-1, 0.5, 12, hem * 0.46, "#190f2799");
+    bloom(front * 0.52, hem * 0.53, 8, hem * 0.35, light + "64");
     if (!away && (smock || style === 11 || style === 6)) {
       const apron = `M-5 -2Q-4 ${hem * 0.42} ${back * 0.52} ${hem - 4}Q1 ${hem - 0.5} ${front - 1} ${hem - 6}L6 -3Z`;
       paint(
@@ -857,13 +1105,57 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
         line(apron, "#f3d3a678", 0.33);
       });
     }
-    if ([2, 3, 9, 10, 13].includes(style)) {
-      line(skirt, trim + "c4", 2.3);
-      line(skirt, shadow, 1.32);
+    if (look?.floweringHem) {
+      // Keep the woven band on the moving lower edge, including the lifted train.
+      const train = hem - wind * 0.54;
+      const edge = `M${back} ${train}${hemCurve(back, front, hem, train)}`;
+      const silk = glaze(
+        back,
+        hem,
+        front,
+        hem,
+        "#91675c",
+        "#e4c397",
+        "#886453",
+        "#ecd7af",
+        "#b48a66",
+      );
+      at(0, -1.9, 0, () => line(edge, shadow + "af", 3.5));
+      for (const rise of [0.65, 3.55]) at(0, -rise, 0, () => line(edge, silk, 0.34));
+      const blooms = long ? 7 : 5;
+      for (let i = 0; i < blooms; i++) {
+        const t = (i + 0.5) / blooms;
+        const x = back + (front - back) * t;
+        const y =
+          hem -
+          2.1 -
+          0.54 * wind * (1 - t) ** 6 -
+          0.95 * Math.sin(t * Math.PI) ** 2 -
+          3 * Math.max(0, x / front) ** 3;
+        at(x, y, 0, () => {
+          const span = (front - back) / blooms / 2;
+          line(`M${-span} 0Q${-span / 2} 1.4 0 0T${span} 0`, "#caab79c9", 0.31);
+          dot(-1, 0.24, 0.65, 0.27, "#a1a17b", -0.65);
+          dot(0.98, -0.25, 0.67, 0.28, "#827e51", -0.65);
+          for (const angle of [0, 2.1, 4.2])
+            dot(
+              cos(angle) * 0.43,
+              sin(angle) * 0.43,
+              0.49,
+              0.33,
+              i % 3 === 0 ? "#cf8e7c" : "#ebcba5",
+              angle,
+            );
+          dot(0, 0, 0.28, 0.31, "#873239");
+        });
+      }
+    } else if ([2, 3, 9, 10, 13].includes(style)) {
+      line(skirt, shadow + "dc", 2.6);
+      line(skirt, glaze(back, hem, front, hem, trim + "77", gold, shadow, trim, gold + "7e"), 1.04);
       for (let stitch = 0; stitch < 14; stitch++) {
         const across = back + ((front - back) * stitch) / 14,
-          top = hem - 4.7 + sin(stitch * 0.5);
-        dot(across, top, 0.33, 0.75, gold + "b8", stitch % 2 ? 0.64 : -0.64);
+          top = hem - 3.36 + sin(stitch * 0.67) * 0.56 - wind * 0.57 * (1 - stitch / 14) ** 5;
+        dot(across, top, 0.31, 0.65, gold + "ba", stitch % 2 ? 0.64 : -0.64);
         if (long) dot(across + 0.46, top - 0.58, 0.39, 0.33, trim + "ce");
       }
     } else line(skirt, shadow + "97", 1);
@@ -875,10 +1167,18 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     const across = (goal - start) / gap,
       down = (base - top) / gap,
       bend = Math.sqrt(Math.max(0, 12.8 ** 2 - (span * 0.5) ** 2));
-    const [elbow, crease] = projected ?? [
-      start + across * span * 0.5 - down * bend,
-      top + down * span * 0.5 + across * bend,
-    ];
+    const drawBack =
+      technique === "Bow" && attack && !far
+        ? smoothUnit((phase - 0.12) / 0.26) * (1 - smoothUnit((phase - 0.66) / 0.24))
+        : 0;
+    const [elbow, crease] =
+      projected ??
+      (drawBack
+        ? [
+            start + 12.8 * Math.cos(1.06 + drawBack * 1.94),
+            top + 12.8 * Math.sin(1.06 + drawBack * 1.94),
+          ]
+        : [start + across * span * 0.5 - down * bend, top + down * span * 0.5 + across * bend]);
     const palm = projected ? goal : start + across * span,
       knuckle = projected ? base : top + down * span;
     at(start, top, Math.atan2(crease - top, elbow - start), () => {
@@ -904,7 +1204,8 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
           at(1.9 * ridge, 0, 0, () => {
             const plate =
               "M-2 -3.1Q-.5 -4.47 3 -3.36Q4.1 -1.6 3.5 2.4Q1.7 4.39 -.74 3.23Q-3.6 1.06 -2 -3.1Z";
-            paint(plate, glaze(0, -4, 2, 4, "#272b32", "#798881", "#cdc9af", "#616c70", "#26313c"));
+            paint(plate, glaze(0, -4, 2, 4, "#272b32", "#88918b", "#6c7879", "#474b52", "#26313c"));
+            scumble(brush, plate, -3, -5, 8, 10);
             line("M2.96 -3.1Q4 -.16 3.33 2.37", ink, 0.35);
             line("M2.67 -3Q3.61 -.17 3.04 2.55", gold, 0.19);
             dot(2.4, 1.84, 0.31, 0.32, trim);
@@ -915,16 +1216,19 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
           const linenShape = `M-1 -2Q1 ${-puff - 2} 6 ${-puff}Q11 ${-puff + 0.5} 12 -2L11 2Q9 ${puff} 4 ${puff}Q-2 ${puff} -1 -2Z`;
           paint(
             linenShape,
-            glaze(0, -puff, 1, puff, "#887161", "#dfd2b7", "#f9efd9", "#bbaa90", "#5b4642"),
+            glaze(0, -puff, 3, puff, "#887161", "#dcd1ba", "#d0c1a7", "#b4a595", "#5b4642"),
           );
           within(linenShape, () => {
-            for (let fold = 0; fold < 15; fold++)
+            for (const fold of [0, 1, 3.4, 5, 9, 10, 13])
               line(
                 `M-.5 ${fold * 0.28 - 2}Q4 ${fold * 0.89 - 6.8} 11 ${fold * 0.31 - 2.2}`,
                 fold % 2 ? "#fff6df9a" : "#56392955",
-                0.2 + cos(fold * 3) * 0.1,
+                0.38 + cos(fold * 3) * 0.19,
               );
+            bloom(4, -2, 5, 2.8, "#fff6dbac");
+            bloom(9, 2, 4, 2, "#5c443c80");
           });
+          scumble(brush, linenShape, -2, -7, 16, 14, 0.86);
           line("M10 -2.85Q12 0 10 2.9", cloth, 1.47);
           line("M10 -2.85Q12 0 10 2.9", trim, 0.29);
           return;
@@ -953,9 +1257,9 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
   at(0, 0, lean, () => {
     const waist =
       (quarter ? 8 : heavy ? 8 : 6) +
-      [0.5, 0, -0.6, -0.8, 1.5, -0.6, 0.2, 1.4, 0.3, 0, -0.4, -0.3, 0, -0.9, 1.8][style];
+      [0.5, 0, -0.6, -0.8, 1.5, -0.6, 0.2, 1.4, 0.3, 0, -0.4, -0.3, 0, -0.9, 1.8][faceStyle];
     const torso = `M${-waist} 0Q${-waist + 1} -8 ${-waist - 3} -20Q-6 -26 -2 -26Q4 -26 ${waist} -21L${waist + 2} -16Q${waist - 1} -10 ${waist} 0Z`;
-    paint(torso, glaze(-waist, 0, waist, 0, shadow, cloth, light, cloth, shadow));
+    paint(torso, glaze(-waist, -23, waist, -4, cloth, cloth, shadow, cloth, shadow));
     if (!away && mantle) {
       const chemise = "M-4 -24Q.4 -21.5 4 -25L6.1 -20Q4.91 -16.2 3 -12Q.9 -18 -4 -24Z";
       paint(chemise, glaze(-2, -20, 6, -22, "#70534a", trim, "#9e765b", trim, "#735448"));
@@ -979,6 +1283,12 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     }
     within(torso, () => {
       if (away && !mantle) {
+        bloom(-5, -20, 9, 6, light + "92");
+        bloom(3, -22, 8, 6, "#2918259e");
+        paint("M-10 -19Q-5 -14 2 -15L-6 -12Q-4 -16 -10 -19", shadow + "88");
+        paint("M-8 -6Q-4 -10 5 -11Q-2 -8 -8 -6", light + "79");
+        line("M-6 -22Q0 -18 7 -22M-7 -4Q-1 -5 5 -8", shadow + "ad", 1.3);
+        line("M-7 -23Q0 -19 7 -23", trim + "a6", 0.78);
         if (smock) {
           for (const side of [-1, 1]) {
             const strap = `M${side * 6} -25Q${side * 1.2} -10 ${-side * 7} -2`;
@@ -989,8 +1299,13 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
           dot(0, -12, 1.14, 1.28, "#452e2a");
           dot(-0.2, -12.2, 0.72, 0.76, gold);
         } else {
-          for (let seam = 0; seam < 9; seam++)
-            line(`M-1.51 ${-20 + seam * 1.85}l2.8 1.72m-2.8 0l2.8 -1.72`, trim + "ad", 0.29);
+          line("M0 -19Q-1 -11 0 -3", ink + "ab", 2.1);
+          for (let seam = 0; seam < 7; seam++)
+            line(
+              `M${-1.3 - 0.4 * sin(seam * 0.5)} ${-19 + seam * 2.1}l2.6 1.9m-2.6 0l2.6 -1.9`,
+              trim + "92",
+              0.36,
+            );
         }
         return;
       }
@@ -1019,7 +1334,11 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
       }
     });
     line(`M${-waist} -5Q0 -2 ${waist} -5`, "#462c25", 3.5);
-    line(`M${-waist} -6Q0 -3 ${waist} -6`, gold, 0.63);
+    line(
+      `M${-waist} -6Q0 -3 ${waist} -6`,
+      glaze(-waist, 0, waist, 0, "#5c4037", "#b48e60", "#654936", "#41282a"),
+      0.63,
+    );
     if (!away) {
       dot(4, -4, 1.4, 1.65, gold);
       dot(4, -4, 0.8, 1, ink);
@@ -1064,8 +1383,8 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
             fold % 3 ? "#2416303f" : "#e4c6a747",
             0.78,
           );
-        line(cape, trim, 2);
-        line(cape, shadow, 1.1);
+        line(cape, shadow, 1.7);
+        line(cape, trim + "a4", 0.57);
       });
     }
     if (style === 0 || style === 14) {
@@ -1089,7 +1408,7 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     at(
       0.65,
       -30.42,
-      -lean * 0.64 +
+      (mode === 14 ? -0.15 : -0.64) * lean +
         (receiving
           ? 0.32 * sin(phase * PI)
           : striking || collecting
@@ -1099,10 +1418,10 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
               : 0),
       () => head(away, direction, wind),
     );
-    if (away && [0, 3, 9, 11, 13].includes(style)) {
+    if (away && [0, 3, 9, 11, 13].includes(locks)) {
       const tip = -2 - wind * 0.84,
-        end = style === 3 ? -3 : style === 13 ? -8 : -12;
-      if (style === 11 || style === 0) {
+        end = locks === 3 ? -3 : locks === 13 ? -8 : -12;
+      if (locks === 11 || locks === 0) {
         for (let knot = 0; knot < 12; knot++) {
           const along = knot / 11,
             across = -1 + (tip + 1) * along ** 2,
@@ -1161,15 +1480,38 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
         dot(-0.25, -0.47, 0.16, 0.19, "#fff7d2");
       });
   });
-  if (carrying || (collecting && phase > 0.48)) {
+  if (stowed && away) fieldKit();
+  if (drum) {
+    at(drumX, drumY, -0.19 * (1 - drum.t), () => {
+      brush.scale(drumSize, drumSize);
+      castPart(brush, salvageParts.get("Winch drum"), 0);
+    });
+  } else if (carrying || (collecting && phase > 0.48)) {
     at(
       carrying ? 15 * reach : hand + 2,
       carrying ? -5 : wrist,
       carrying ? 0.03 * cos(beat) : 0.06,
       () => {
-        paint("M-8 -7H8L7 2H-6Z", glaze(-8, 0, 8, 0, "#392325", "#875031", "#c48347", "#5e382a"));
-        for (let row = 0; row < 5; row++)
-          line(`M-7 ${-6 + row * 1.7}h14`, row % 2 ? "#ebbd76" : "#4d2c21", 0.61);
+        if (cargo?.postSlot !== undefined) showPostPiece(brush, cargo.postSlot, 0, -5, 0.86);
+        else if (carrying && cargo) brush.drawImage(harvestLoad(cargo), -12, -24, 24, 24);
+        const basket = "M-8 -7Q0 -5.6 8 -7L6.8 1.2Q1 3.2 -6 1.6Z";
+        paint(basket, glaze(-8, 0, 8, 0, "#392325", "#875031", "#c48347", "#5e382a"));
+        within(basket, () => {
+          for (let rib = -7; rib <= 7; rib += 2)
+            line(`M${rib} -7L${rib * 0.85} 2`, "#482624", 0.65);
+          for (let row = 0; row < 6; row++) {
+            const level = -6.4 + row * 1.28;
+            line(`M-8 ${level}q8 1.8 16 0`, "#3b222299", 0.48);
+            for (let reed = -8 + (row % 2) * 2; reed < 8; reed += 4)
+              line(
+                `M${reed} ${level + 0.33 - reed ** 2 * 0.011}q1.35 -.22 2.9 .04`,
+                reed < -3 ? "#b87b49" : "#ebba76",
+                0.46,
+              );
+          }
+        });
+        line("M-8 -7Q0 -5.6 8 -7", "#5a3326", 1.64);
+        line("M-8 -7.4Q0 -6 8 -7.4", "#dfab6d", 0.61);
         line("M-7 -6Q1 -15 7 -6", "#53382b", 1.26);
         line("M-7 -6Q1 -15 7 -6", "#e0b272", 0.48);
         if (carrying) {
@@ -1202,8 +1544,8 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
     const [palm, knuckle] = sleeve(
       shoulder + (farGrip ? broad : -broad),
       upper,
-      hand * reach + (farGrip ? 6 : 0),
-      carrying ? -3 : wrist,
+      drum ? drumX - 9 * drumSize : hand * reach + (farGrip ? 6 : 0),
+      drum ? drumY + 5 * drumSize : carrying ? -3 : wrist,
       false,
     );
     if (receiving) mounts.push(shift + palm, knuckle - height, angle);
@@ -1213,50 +1555,113 @@ function miniature(brush, identity, mode, phase, direction = 0, mounts = []) {
         "#ffe4ae",
         0.85,
       );
-    at(palm, knuckle, angle, () => {
-      if (armed) {
-        const length = quarter ? 32 : heavy ? 43 : 48;
-        mounts.push(shift + palm, knuckle - height, angle, length);
-        paint(
-          `M4 -2L${length - 7} -2.4L${length} 0L${length - 7} 2L4 2Z`,
-          glaze(0, -2, 0, 2, "#f4f1d8", "#a8b7bb", "#546979", "#354252"),
-        );
-        line(`M4 -1.8L${length - 6} -2.25L${length} 0`, "#fff5d5", 0.63);
-        line("M-8 0H5", "#483026", 2.6);
-        line("M4 -6Q6 0 4 6", gold, 1.6);
-        dot(-8, 0, 1.6, 1.6, gold);
-      }
-      if (striking) {
-        line("M-3 0H11", "#945a30", 2.1);
-        paint("M9 -4H13V4H9Z", "#526269");
-        line("M10 -3V3", "#ccc9b1", 0.76);
-      }
-      if (armed || striking || winching) {
-        paint(
-          "M-3.4 1.2Q-3 -1.6 -1.2 -2.2Q1 -2.8 2.1 -1.5L1.6 1.6Q-.2 2.6 -3.4 1.2",
-          glaze(-3, 1, 1, -2, shade, skin, warm),
-        );
-        for (let finger = 0; finger < 4; finger++)
-          at(1.57 - finger * 0.99, -1.28 + finger * 0.16, -0.16 - finger * 0.06, () => {
-            const tip = 2.3 + 0.54 * sin(finger * 1.25);
-            paint(
-              `M-.59 .3Q-.58 -.64 .02 -.64Q.61 -.57 .59 .28L.5 ${tip - 0.32}Q.24 ${tip + 0.31} -.38 ${tip}Z`,
-              glaze(0, -0.5, 0, tip, pale, warm, skin, shade),
-            );
-            line(`M.51 .42L.44 ${tip - 0.2}`, deep + "ac", 0.14);
-          });
-        line("M-2.41 -.13Q-1.02 -2.74 .89 -1.39", shade, 1.19);
-        line("M-2.13 -.52Q-.94 -2.37 .89 -1.54", warm, 0.89);
-      } else {
-        paint(
-          "M-2 1.6Q-3 -.3 -1.3 -2.4L.5 -2.5Q2.4 -2.8 2.6 -1.1L1.82 1.5Q1.58 2.55 -.45 2.21Z",
-          glaze(0, -2, 0, 2, warm, skin, shade),
-        );
-        for (let finger = 0; finger < 3; finger++)
-          line(`M${finger * 0.86 - 0.72} -.72l-.23 2.28`, shade, 0.23);
-        line("M-1.8 -1.35Q.36 -3.2 1.2 -1.46", warm, 0.83);
-      }
-    });
+    if (mode === 14) {
+      const open = smoothUnit((phase - 0.35) / 0.45);
+      at(palm, knuckle, angle * (1 - open), () => {
+        paint("M-2 -1.4Q.6 -2.3 2 -.4L3 1.7Q.5 2.2 -1 1.4Z", glaze(0, -2, 0, 2, warm, skin, shade));
+        for (let i = 0; i < 4; i++) {
+          const x = 1.6 + open * [2.7, 3.8, 4, 3.5][i],
+            y = 0.15 + i * 0.53;
+          const digit = `M1 ${y - 0.4}Q${x - 0.8} ${y - 0.45} ${x} ${y + 0.16}`;
+          line(digit, deep, 0.86);
+          line(digit, i < 2 ? skin : shade, 0.63);
+        }
+        line("M-.4 .5Q.4 2.1 2 2.1", skin, 0.79);
+      });
+    } else
+      at(palm, knuckle, angle, () => {
+        if (technique) {
+          paintBasinArm(brush, technique, farX - palm, farY - knuckle, angle, attack ? phase : 0);
+          if (technique === "Musket") {
+            const support = (farX - palm) * cos(angle) + (farY - knuckle) * sin(angle);
+            at(support, 0, 0, () => {
+              paint(
+                "M-3 .4Q-3.1 2.6 -.8 2.7Q1.8 2.4 2.7 .1L2.1 -.8L-1 -.3Z",
+                glaze(-2, 2, 0, -0.4, deep, shade, skin),
+              );
+              for (let finger = 0; finger < 4; finger++) {
+                at(finger * 1.02 - 1.4, finger === 3 ? 0.49 : 0, -0.13, () => {
+                  paint(
+                    "M-.6 1.3Q-.8 -.1 -.4 -1.4Q.1 -2 .46 -1.28L.46 .5Q.36 1.18 -.6 1.3",
+                    glaze(-0.6, -0.9, 0.56, -0.6, shade, skin, warm, shade),
+                  );
+                });
+              }
+            });
+          }
+        } else if (armed) {
+          const length = quarter ? 32 : heavy ? 43 : 48;
+          mounts.push(shift + palm, knuckle - height, angle, length);
+          const blade = `M4 -2L${length - 8} -1.55L${length} 0L${length - 8} 1.5L4 2Z`;
+          paint(
+            blade,
+            glaze(4, 0, length, 0, "#45454a", "#65767b", "#38434d", "#7b8685", "#303941"),
+          );
+          paint(
+            `M5 -1.9L${length - 8} -1.55L${length} 0L5 -.25Z`,
+            glaze(5, 0, length, 0, "#857a67", "#cac6b3", "#82969d", "#bdc5bb", "#697b85"),
+          );
+          line(`M6 -.4L${length - 9} -.2`, "#292c37b0", 0.44);
+          scumble(brush, blade, 4, -2, length - 4, 4, 0.66);
+          line(
+            `M9 -1.83L14 -1.74M${length - 11} -1.57L${length - 8} -1.55L${length} 0`,
+            "#e6dfc2",
+            0.42,
+          );
+          line("M-8 0H5", "#483026", 2.6);
+          paint(
+            "M3 -6Q6 -5 6 -2L7 0L6 2Q6 5 3 6L4 2L3 0L4 -2Z",
+            glaze(4, -6, 5, 6, "#604632", "#d4b781", "#745138", "#44302a", "#95754d"),
+          );
+          line("M3 -6Q5 -5 5 -3M4 -.8L5.7 0", "#ead7a3", 0.55);
+          dot(-8, 0, 1.6, 1.6, "#805f43");
+          dot(-8.4, -0.6, 0.72, 0.51, "#d0b78b");
+        }
+        if (striking) {
+          line("M-4 0H11", "#4b3024", 2.7);
+          line("M-4 -.5H11", "#c5864a", 1.3);
+          paint("M8 -5L13 -5L14 4L8 4Z", glaze(8, 0, 14, 0, "#222b35", "#839299", "#394550"));
+          line("M8 -5H13M8 3.5H14", "#e0d7bb", 1);
+        }
+        if (armed || striking || winching) {
+          paint(
+            "M-3.4 1.2Q-3 -1.6 -1.2 -2.2Q1 -2.8 2.1 -1.5L1.6 1.6Q-.2 2.6 -3.4 1.2",
+            glaze(-3, 1, 1, -2, shade, skin, warm),
+          );
+          for (let finger = 0; finger < 4; finger++)
+            at(1.57 - finger * 0.99, -1.28 + finger * 0.16, -0.16 - finger * 0.06, () => {
+              const tip = 2.3 + 0.54 * sin(finger * 1.25);
+              paint(
+                `M-.59 .3Q-.58 -.64 .02 -.64Q.61 -.57 .59 .28L.5 ${tip - 0.32}Q.24 ${tip + 0.31} -.38 ${tip}Z`,
+                glaze(0, -0.5, 0, tip, pale, warm, skin, shade),
+              );
+              line(`M.51 .42L.44 ${tip - 0.2}`, deep + "ac", 0.14);
+            });
+          line("M-2.41 -.13Q-1.02 -2.74 .89 -1.39", shade, 1.19);
+          line("M-2.13 -.52Q-.94 -2.37 .89 -1.54", warm, 0.89);
+        } else if (carrying) {
+          paint(
+            "M-2.1 -.8Q-.6 -2.2 1 -1.2L3.6 -.8Q4.7 .1 3.6 .9L.4 1.9Q-2 2 -2.1 -.8Z",
+            glaze(-1, -1, 1, 2, warm, skin, shade, deep),
+          );
+          for (let finger = 0; finger < 4; finger++) {
+            const start = 0.25 + finger * 0.92;
+            const level = -1.7 + (finger - 1) ** 2 * 0.21;
+            line(`M${start} .6q.65 -.41 .4 ${level}`, deep, 1.1);
+            line(`M${start} .6q.65 -.41 .4 ${level}`, finger === 3 ? skin : warm, 0.79);
+          }
+          line("M-1.3 -.37Q-.1 -2.7 1 -2.65", skin, 1.18);
+          line("M-1.3 -.66Q-.1 -2.8 1 -2.87", warm, 0.56);
+        } else {
+          paint(
+            "M-2 1.6Q-3 -.3 -1.3 -2.4L.5 -2.5Q2.4 -2.8 2.6 -1.1L1.82 1.5Q1.58 2.55 -.45 2.21Z",
+            glaze(0, -2, 0, 2, warm, skin, shade),
+          );
+          for (let finger = 0; finger < 3; finger++)
+            line(`M${finger * 0.86 - 0.72} -.72l-.23 2.28`, shade, 0.23);
+          line("M-1.8 -1.35Q.36 -3.2 1.2 -1.46", warm, 0.83);
+        }
+      });
   }
   brush.restore();
 }
