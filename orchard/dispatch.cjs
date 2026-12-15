@@ -255,13 +255,27 @@ for (const ring of [false, true]) {
   stepTown(town);
   assert.equal(bellPath(town), ring);
   assert.equal(worker.load, ring ? 0 : 1);
+  const party = town.crew.filter((m) => m.role === 7);
+  assert.equal(party.length, 2);
+  const banked = [];
+  for (const member of party) {
+    assert.equal(member.load, 1);
+    const remaining = member.road.length - member.progress;
+    assert.equal(trailPace(town, member, remaining), ring ? 1 : member.grip ? 0.78 : 0.56);
+    assert.equal(footingNote(town, member).includes("Bell rung by " + worker.name), ring);
+  }
   while (town.tick < 6605) stepTown(town);
   const hunter = town.crew.find((member) => member.role === 5 && member.load && !member.grip);
   assert.equal(!!hunter.returnRoad, ring);
   const [left, base] = shorePoint(hunter, hunter.progress);
   if (ring) assert(left < 1300 && base < 415);
   else assert(left > 1380 && base > 425);
-  while (town.tick < 6690) stepTown(town);
+  while (town.tick < 6690) {
+    stepTown(town);
+    for (const member of party)
+      if (member.prior && !member.progress && !member.load) banked.push(town.tick);
+  }
+  assert.deepEqual(banked, ring ? [6651, 6652] : [6655, 6663]);
   assert.equal(hunter.load, ring ? 0 : 1);
 }
 for (const region of [1, 3]) {

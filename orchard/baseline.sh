@@ -9,7 +9,7 @@ cp -R orchard/art "$study/orchard/"
 cp content/chat/crowd-15.txt "$study/content/chat/"
 ln -s "$root/tools/capture/node_modules" "$study/tools/capture/node_modules"
 cd "$study"
-for task in dispatch hunt-test resume crossing owner-test crew-test sash-test cordial-test endurance build smoke voyage replay detached broadcast-test crew-view silk wardrobe pace expedition capstan meter cordial court sash calving winch otter basin bank widow spring footing treads deck-foot valve rail-walk green harvest madder hunt sortie manifest fall lower-deck traffic flywheel amber siege; do
+for task in dispatch hunt-test resume crossing owner-test crew-test sash-test cordial-test endurance build smoke voyage replay detached broadcast-test crew-view silk wardrobe pace expedition capstan meter cordial court sash calving winch otter basin bank widow spring footing treads deck-foot vigil valve rail-walk green harvest madder hunt sortie manifest fall lower-deck traffic flywheel amber siege; do
   node "orchard/$task.cjs"
 done
 node orchard/sash.cjs --laurel

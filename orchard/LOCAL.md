@@ -61,6 +61,10 @@ membership or streamer requires a new save.
 
 ## Orders
 
+At Pale Mere, send `!tow` from the belfry worker to toggle the bell
+order before winding finishes. Ringing costs one glass. After 1.4 seconds
+the lights mark the ice crossing and the fog lifts from the widow trail.
+
 At Calder Works, send `!valve` from a scout on the upper haul line
 before reaching the pipe. Repeat to cancel before the final approach.
 One scout can stop for 1.8 seconds to close the discharge. After another

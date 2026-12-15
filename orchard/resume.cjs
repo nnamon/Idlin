@@ -199,6 +199,11 @@ for (const tick of [6512, 6522, 6605, 6690]) {
   assert.ok(snapshot === packWorld(mere), `Bell route diverged at ${tick}`);
   replay = unpackWorld(snapshot, names);
 }
+for (const invalid of [{ operator: "unknown" }, { started: replay.tick + 1 }, { started: null }]) {
+  const bad = unpackWorld(packWorld(replay), names);
+  Object.assign(bad.packs[1], invalid);
+  assert.throws(() => unpackWorld(packWorld(bad), names), /Invalid Mere bell/);
+}
 console.log("Pale Mere bell and loaded return matched through tick", replay.tick);
 console.log(checkpoints, "save/resume checkpoints matched through tick", control.tick);
 

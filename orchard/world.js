@@ -253,6 +253,7 @@ function trailPace(town, member, remaining) {
   const hazard = trailHazard(town, member, remaining);
   if (!hazard) return 1;
   if (hazard === trailHazards[2] && cooledRunoff(town)) return 1;
+  if (hazard === trailHazards[3] && bellPath(town)) return 1;
   if (hazard === trailHazards[4] && town.tick - town.packs[2].clearedAt >= treadTicks) return 1;
   return member.grip ? (1 + hazard.pace) / 2 : hazard.pace;
 }
@@ -270,6 +271,8 @@ function footingNote(town, member) {
   if (!hazard) return null;
   if (hazard === trailHazards[2] && cooledRunoff(town))
     return "Runoff cooled by " + town.packs[2].valve.by;
+  if (hazard === trailHazards[3] && bellPath(town))
+    return "Fog lifted · Bell rung by " + town.packs[1].operator;
   if (trailPace(town, member, remaining) === 1)
     return "Steps cleared by " + town.packs[2].clearedBy;
   return hazard.name + (member.grip ? " · cleats fitted" : " · slowed");
@@ -334,9 +337,10 @@ function rangeHerd(town, herd) {
     if (!herd.brake) herd.range = herd.stand;
   } else herd.range -= speed;
 }
+const bellDelay = 14;
 function bellPath(town) {
   const started = town.packs[1]?.started;
-  return regionIndex(town) === 3 && started != null && town.tick - started >= 14;
+  return regionIndex(town) === 3 && started != null && town.tick - started >= bellDelay;
 }
 // Keep both ends of the route unchanged when a slab breaks off the southern lip.
 function winterShelf(town, home) {

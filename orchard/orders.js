@@ -244,7 +244,7 @@ function availableOrders(world, citizen) {
     const geared = regionIndex(world) !== 3 && !!world.capstan;
     const use =
       regionIndex(world) === 3
-        ? "Ring the bell for 1 glass"
+        ? "Light the ice and clear the fog · 1 glass"
         : geared
           ? "Run the tow with the capstan"
           : "Give glass for the tow";

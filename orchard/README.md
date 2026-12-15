@@ -275,6 +275,8 @@ On expeditions H recalls a scout, C requests a hawk and G changes the risk order
 or offers one glass to power the Rimewater tow or ring the Pale Mere bell.
 The bell lights a path for returning hart hunters without cleats. They can
 take it with at most one glass and enough time left before the flood.
+When the drowned tower lights up, the fog lifts on the widow trail too.
+Those hunters regain full walking speed even without cleats.
 
 K cycles through sword, musket, bow and briar before a hunt. The local
 owner accepts `!sword`, `!musket`, `!bow` and `!briar` from the named

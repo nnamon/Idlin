@@ -62,6 +62,16 @@ function unpackWorld(text, names) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  const mill = world.packs[1];
+  if (
+    regionIndex(world) === 3 &&
+    (mill?.started != null || mill?.operator != null) &&
+    (!Number.isSafeInteger(mill.started) ||
+      mill.started < 1 ||
+      mill.started > world.tick ||
+      !roster.includes(mill.operator))
+  )
+    throw Error("Invalid Mere bell");
   const farBank = world.packs[2];
   if (farBank && ("clearedAt" in farBank || "clearedBy" in farBank)) {
     if (

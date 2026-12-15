@@ -505,8 +505,91 @@ function deckTrades(camera, clock) {
   pen.restore();
 }
 
+// The openings and waterline share the coordinates of drownedBell in art/reaches.js.
+function drownedVigil(age, clock) {
+  if (age <= 2) return;
+  const { path, disc, rod, wash } = ironwork(pen);
+  pen.save();
+  pen.translate(1453, 995);
+  const opacity = pen.globalAlpha;
+  for (const [left, size, delay] of [
+    [26, 0.82, 2],
+    [-8, 1, 5],
+    [-36, 1, 8],
+  ]) {
+    const awake = smoothUnit((age - delay) / 6);
+    if (!awake) continue;
+    const breath = Math.sin(clock * 0.19 + left) * 0.05 + Math.sin(clock * 0.08 - left) * 0.06;
+    pen.save();
+    pen.translate(left, -34);
+    pen.scale(size, size);
+    pen.globalAlpha = opacity * awake * (0.86 + breath);
+    const opening = "M-8 -4V-44Q-8 -59 0 -66Q9 -57 9 -44V-4Z";
+    pen.save();
+    pen.clip(new Path2D(opening));
+    path(opening, wash(0, -67, 0, -2, "#2c465e", "#649baf", "#b0e1d1", "#fff6cd", "#44747e"));
+    const drift = 5 * (1 - awake) + 1.4 * Math.sin(clock * 0.067 + left);
+    pen.translate(drift, 0);
+    // The figures stand behind the stone mullions.
+    if (left < -8) {
+      pen.translate(-3, 0);
+      path(
+        "M-11 1Q-8 -18 -6 -28C-7 -36 -3 -41 1 -40Q5 -39 5 -32L3 -30Q5 -26 8 -24L7 -20L3 -21L7 0Z",
+        wash(-5, -35, 4, -12, "#34445a", "#32445a", "#16243d"),
+      );
+      path("M-5 -33Q-3 -43 2 -39Q-3 -38 -2 -29L-8 -16Z", "#97bbc5");
+      path("M-2 -27Q3 -25 6 -21L3 -21Z", "#70869a");
+      path("M1 -36L4 -35L5 -33L3 -33L2 -30L0 -31Z", "#ced3bc");
+    } else if (left > 0) {
+      const raise = smoothUnit((age - 5) / 12);
+      pen.translate(5, 1);
+      path(
+        "M-6 1Q-3 -13 -5 -21L-4 -29Q-10 -33 -6 -40Q-1 -46 4 -39L9 -8L6 0Z",
+        wash(-6, -36, 3, -9, "#3f536a", "#1d2d46", "#253244"),
+      );
+      path("M-6 -39Q-2 -43 2 -37L5 -20Q-2 -26 -3 -34Z", "#829ba6");
+      path("M-6 -37L-8 -34L-6 -33L-5 -30L-3 -32L-3 -36Z", "#adafa6");
+      pen.translate(-2, -26);
+      pen.rotate(raise * 0.65);
+      path("M1 -2Q-5 1 -7 -2L-8 -8L-10 -6L-9 3Q-3 6 3 3Z", "#293d58");
+      path("M-8 -7L-10 -8L-11 -12L-9 -11L-8 -9L-7 -11Z", "#f1dfc8");
+    } else {
+      rod(3, -4, 3, -26, 2, "#534747");
+      path("M0 -24Q3 -31 4 -35Q8 -26 4 -24Z", "#fffbe0");
+      path("M-8 -4V-19Q-3 -20 1 -12L6 -15L10 -11V-4Z", "#2a3448");
+    }
+    pen.restore();
+    path("M-10 -36Q-9 -49 0 -44Q10 -50 10 -36M0 -44V0", "#273347", 2.4);
+    path("M1 -43L1 -4M-8 -46Q-7 -60 0 -66", "#c1e0d7a3", 0.85);
+    const light = pen.createRadialGradient(0, -21, 1, 0, -21, 29);
+    light.addColorStop(0, "#bcfff345");
+    light.addColorStop(1, "#68a1be00");
+    disc(0, -21, 29, 29, light);
+    pen.restore();
+    for (const [y, w, offset] of [
+      [23, 4, 1],
+      [29, 7, -1],
+      [32, 3, 3],
+      [37, 6, 0],
+      [41, 8, -4],
+      [45, 5, 2],
+      [50, 10, 0],
+      [56, 6, 3],
+      [61, 12, -1],
+      [68, 7, -4],
+      [75, 11, 6],
+      [79, 6, 2],
+    ]) {
+      const x = left + offset + Math.sin(0.16 * clock + y) * y * 0.085;
+      pen.globalAlpha = opacity * awake * (0.35 + 0.12 * Math.sin(y + clock * 0.23));
+      rod(x - w, y, x + w, y - 0.6, 1.9, y < 40 ? "#8ec6d0" : "#dcfff0");
+    }
+  }
+  pen.restore();
+}
 let mereMist;
-function freezingFog(road, hazard, clock) {
+function freezingFog(road, hazard, clock, age) {
+  const lifted = smoothUnit((age - 5) / (bellDelay - 5));
   if (!mereMist) {
     const bank = new OffscreenCanvas(208, 72);
     const brush = bank.getContext("2d");
@@ -542,11 +625,11 @@ function freezingFog(road, hazard, clock) {
   const opacity = pen.globalAlpha;
   mereMist.anchors.forEach(([left, base], index) => {
     const phase = (clock * 0.017 + index * 0.382) % 1;
-    pen.globalAlpha = opacity * 0.65 * Math.sin(phase * Math.PI) ** 2;
+    pen.globalAlpha = opacity * 0.65 * (1 - 0.87 * lifted) * Math.sin(phase * Math.PI) ** 2;
     pen.drawImage(
       mereMist.bank,
       left - 74 + phase * 44,
-      base - 21 + Math.cos(index * 14) * 12 - phase * 8,
+      base - 21 + Math.cos(index * 14) * 12 - phase * 8 - lifted * (21 + index * 2),
       104,
       36,
     );
@@ -658,7 +741,11 @@ function bankWeather(region, clock, packs = town.packs) {
   if (!hazard) return;
   const road = farTrails[region];
   const heat = region === 2 ? dischargeValve(clock, packs[2].valve) : 1;
-  if (region === 3) return freezingFog(road, hazard, clock);
+  if (region === 3) {
+    const age = clock - (packs[1].started ?? Infinity);
+    drownedVigil(age, clock);
+    return freezingFog(road, hazard, clock, age);
+  }
   const { disc, rod } = ironwork(pen);
   pen.save();
   for (let index = 0; index < 32; index++) {

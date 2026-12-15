@@ -835,13 +835,28 @@ a hunt already running keep their original boar for that hunt.
 against the foreground hunter's feet. The creature stays on the bank;
 there are no swimming or pursuit frames yet.
 
-Pale Mere opens into a lake below the ferry. The drowned bell tower is
-scenery. Its reflection samples the finished stonework before the moonlight
-pass. Bake the ice shelf before that pass too. `mereTrails` supplies the ice
+Pale Mere opens into a lake below the ferry. The drowned tower lights up when the
+belfry worker rings the bell. Its reflection samples the finished stonework
+before the moonlight pass. Bake the ice shelf before that pass too. `mereTrails` supplies the ice
 tracks, mill path and fog route to both the bank painter and `regionTrails(3)`.
 The belfry and shelf meet the same endpoints as Rimewater's mill and shortcut. Keep the
 widow's silhouette clear of the trees at the right edge; check `veil-attack.jpg`
 as well as `mere.jpg`. `dispatch.cjs` checks all three routes in both directions.
+
+Use G or `!tow` on the belfry route to change the worker's offer.
+At turn 79 the worker spends one glass. The far window lights first.
+At bellDelay (14 ticks) all three windows and the ice votives are lit.
+The fog lifts from the widow trail. Both directions now run at full
+speed until the crossing resets. Without a bell the fog permits 56% pace
+or 78% with cleats. In dispatch.cjs the two hunters deliver at 6651 and
+6652 when the bell rings, instead of 6655 and 6663.
+
+Keep drownedVigil in art/trades.js aligned with drownedBell in
+art/reaches.js at (1453,995). Its figures and candle sit behind the
+mullions. The light and reflection use the mill's saved start tick.
+Run vigil.cjs for the two simultaneous crops in vigil.webp (594×256,
+63 frames at 20 fps). Check the third window against the last ice light
+in vigil.jpg. The marks under the tower belong to the water.
 
 On the west bank, `vestry` in `art/reaches.js` paints the flooded gate and
 chapel after the moonlight pass. The surviving window uses the same pointed

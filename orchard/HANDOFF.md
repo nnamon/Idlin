@@ -392,6 +392,10 @@ The court spends flax and silver on sashes and wool and hemp on cloaks. See
 goods still need recipes. A stored cloak or sash survives an expedition casualty. A worn one is lost. An order can wait several crossings for a free worker. In the solo
 fixture the smith can weave once the fitting bench and forge are idle.
 
+Pale Mere uses the same bell for both return routes. See vigil.cjs for
+the drowned tower and the widow trail, dispatch.cjs for the paired trips
+and resume.cjs for a restart between the bell and the lights.
+
 ## Coverage and outstanding checks
 
 | Area            | Reproduce                                                        | Open work                                                                                                                          |
