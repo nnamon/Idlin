@@ -757,7 +757,7 @@ knee before the torso folds over and the shield lands on its side.
 stop, register its WebP in `index.html` and `prepareTerrain`, check both ends
 of the travel cut and keep the west landing ramp aligned. The viewer caches
 all five plates at 1600 × 900 with quarter-width edge strips. The two-stop
-circuit keeps two. Source images decode once and are released after resizing. `farTrails` and `trailHazards` share the last
+circuit keeps two. Source images decode once and are released after resizing. `farTrails` and the circuit hazards share the last
 stretch of the route with `bankWeather` in `art/trades.js`. Distances count
 backwards from the clearing. Cleats halve the speed penalty. Existing crossings
 still depend on journey parity; adding an odd number of stops requires moving
@@ -1119,8 +1119,8 @@ edge below it when changing `art/calving.js`. The outer lip starts at
 y 373. `skirtingIce` slows the carrier to 4.4 units per tick before the
 harness bonus. New returns allow twelve extra ticks for the narrow stretch.
 
-The added route lives in the save with the hunter. Keep it out of
-`fixedRoutes` so existing route indices stay valid. The departing bank
+The return route belongs to the hunter. Save its geometry with the hunter
+because the fracture determines the path at runtime. The departing bank
 uses the same fracture clock. The snowy rim is cached at 2× and the four
 plates move independently over the water.
 
@@ -1478,8 +1478,9 @@ Run the [commands](README.md#build-and-verify) from the repo root.
 - `dispatch.cjs` exercises decisions and consequences without rendering.
   `resume.cjs` checks 169 save boundaries, including the shelf break, the four workshop upgrades,
   the double oil draw, the chill at tick 6492,
-  the fall at 6493 and the interrupted otter dive at 15587. `save.js` indexes shared references
-  and fixed routes. Never reorder that table without a migration or key change.
+  the fall at 6493 and the interrupted otter dive at 15587. `content-test.cjs`
+  checks shared references and reordered routes. Keep the legacy slot
+  list in `save.js` frozen for old saves.
 
 Generated comparisons belong in `dist/`. Record the input, scene, failure
 and repair in the PR so a reviewer can regenerate them from that revision.

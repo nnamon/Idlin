@@ -2,8 +2,8 @@
 
 Orchard runs the same browser scripts in a tab and in the local owner.
 `orchard/runtime.cjs` loads those scripts for the owner and tests. The read-only
-viewer receives the object graph encoded by `orchard/save.js`. Route table
-positions and object identity matter to this format. It cannot load a
+viewer receives the object graph encoded by `orchard/save.js`. Shared routes
+have string IDs. Runtime objects still use graph references. It cannot load a
 `packages/sim` save. The older game already has tested rules for programs,
 items and skills. Its tile coordinates and actor model differ from Orchard’s.
 
@@ -25,8 +25,7 @@ Following controls. It must never run a second copy of an owner’s world.
    original name is the permanent simulation key for gear, orders and
    Following. The owner stores these keys in account ID order and checks
    the original roster fingerprint on load. Only the adapter sees IDs.
-   The viewer receives key and label pairs. Neither fixture nor browser
-   saves change. The first upgrade keeps the legacy bytes in a sibling
+   The viewer receives key and label pairs. The first owner upgrade keeps the legacy bytes in a sibling
    `.v1` file. Unknown versions fail before writing. The first accepted
    join upgrades the save to version 3. The owner keeps account hashes
    and pending names private. New citizens enter in request order at
@@ -36,7 +35,8 @@ Following controls. It must never run a second copy of an owner’s world.
    Exercise join, leave and return during transit and expeditions, then
    test the crowd beyond 15 before lifting the current limit.
 3. **Shared simulation.** Package pure rules for both local entry points.
-   Replace route array offsets with content IDs. Separate durable records
+   The browser and owner read both the original route offsets and the
+   named landmarks in world schema 2. Separate durable records
    from render snapshots. Require the same ordered inputs to give the
    same state hash after restart and in both runtimes. Current Orchard
    movement still uses floating point. Establish integer units and compare
@@ -56,16 +56,18 @@ Following controls. It must never run a second copy of an owner’s world.
    pieces. The viewer shows the rolled lines and whether each piece is
    carried, stored or worn. The owner resolves transfers on acceptance.
    Existing quest fittings still have their own save fields.
-6. **Content and build.** Move encounter, recipe and region definitions
-   behind validated IDs as their rules migrate. Prove that an additional
-   definition needs no save branch. CI builds the portable game from
+6. **Content and build.** [The circuit](../../orchard/content.ts) selects
+   the trails, machine, guard and hazard at each stop. The content test
+   adds a stop using an existing event rule without changing the reader.
+   Recipes and special movement still live in the world script.
+   CI builds the portable game from
    fresh assets and tests both entry points. Compare landing, city and
    expedition captures against the approved references at broadcast size.
 
 ## Current checks
 
 `docker compose run --rm dev pnpm gate` builds the shared rules bundle and
-runs eleven Orchard tests alongside the package tests. The progression test
+runs twelve Orchard tests alongside the package tests. The progression test
 compares the browser bundle and Node rules at all 99 level thresholds.
 The crew test sends message events through the owner process and
 checks the saved order. The browser test below also packages the portable
