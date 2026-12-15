@@ -382,6 +382,11 @@ Run cordial-test.cjs for the paired journeys, owner-test.cjs for chat and
 cordial.cjs for the live views. The expedition itself never uses the flask.
 A crew with no available grower has to wait for another crossing.
 
+Opal from the spring can shorten recovery in the next expedition.
+Use Q during travel or send `!setOpal`. Compare the two runs at the end
+of crossing.cjs and the inventory in dist/opal-setting.jpg. The settings
+share one socket. General item affixes and changing settings remain open.
+
 The court spends flax and silver on sashes and wool and hemp on cloaks. See
 [the catalogue](CATALOGUE.md) and sash-test.cjs. Other unused Basin
 goods still need recipes. A stored cloak or sash survives an expedition casualty. A worn one is lost. An order can wait several crossings for a free worker. In the solo

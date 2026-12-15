@@ -483,6 +483,9 @@ function inPursuit(site, member) {
     site.road.length - member.run <= 72
   );
 }
+function fieldStagger(member) {
+  return 9 - (member.jewel?.opal ? member.jewel.rank : 0);
+}
 // The expedition carries equipped rewards. Stored pieces stay aboard.
 function loseFieldKit(member) {
   const lost = {};
@@ -558,7 +561,9 @@ function stepBasin(world) {
       const style = basinStyles[target.style];
       const phase = target.beat % style.cycle;
       target.recovery =
-        style.range && phase >= style.release ? Math.min(style.cycle, phase + 9) : 0;
+        style.range && phase >= style.release
+          ? Math.min(style.cycle, phase + fieldStagger(target))
+          : 0;
       if (target.state === "back") target.returnLength ??= target.run;
       target.wounds++;
       target.state = "hurt";
@@ -645,7 +650,7 @@ function stepBasin(world) {
         member.state = style.range ? "out" : "gather";
         member.beat = 0;
       }
-    } else if (member.state === "hurt" && member.beat >= 9) {
+    } else if (member.state === "hurt" && member.beat >= fieldStagger(member)) {
       const retreat = member.returnLength != null || (member.wounds >= 4 && !member.push);
       if (retreat && !member.nextSite) member.recall = true;
       member.state = retreat
@@ -1349,7 +1354,7 @@ function drawBasin(world, fraction, preparing = false) {
           : state === "fight"
             ? (member.beat + fraction) / basinStyles[member.style].cycle
             : state === "hurt"
-              ? (member.beat + fraction) / 9
+              ? (member.beat + fraction) / fieldStagger(member)
               : state === "mill"
                 ? (member.beat + fraction) / millTicks
                 : state === "gather"

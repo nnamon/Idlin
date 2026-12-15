@@ -82,6 +82,10 @@ Send `!laurel` to reserve four wool and two hemp for a green cloak. The
 same cancellation and wear controls apply. A citizen can wear both
 garments and can have one unfinished order at a time.
 
+For quicker recovery after a hit in the Basin, send `!setOpal` during
+travel. This uses six opal and two silver. A jewel takes either opal or
+amber. The setting stays with the piece until it is lost.
+
 During travel, send `!setAmber` to spend two amber and one silver on
 your worn jewel. Inspect its hunting bonus in the inventory. Use
 `!storeJewel` to take it off and `!jewel` to wear it again or cycle pieces.

@@ -7,11 +7,50 @@ const guardRewards = new Map(
 function paintReward(ink, jewel, fine) {
   const { kind, rank } = jewel;
   paintBareReward(ink, jewel, fine);
-  if (!jewel.amber) return;
+  if (!jewel.amber && !jewel.opal) return;
   const { path, disc, wash } = ironwork(ink);
   ink.save();
   if (kind === "keeper" && rank === 1) ink.translate(-6, 7);
-  else ink.translate(0, kind === "veil" ? -7 : kind === "keeper" ? 8 : -5);
+  else ink.translate(0, kind === "veil" ? -7 : kind === "keeper" ? 3 : -5);
+  if (jewel.opal) {
+    if (kind === "keeper" && rank === 2) ink.scale(1.17, 1.17);
+    if (kind === "veil") {
+      ink.translate(0, -1);
+      ink.scale(0.78, 1);
+    }
+    if (kind === "keeper" && rank === 1) {
+      ink.rotate(0.67);
+      ink.scale(0.76, 1.14);
+    }
+    const mount =
+      kind === "drake"
+        ? "M-6 -2L-3 -5L3 -5L6 -2L0 8Z"
+        : kind === "veil"
+          ? "M0 -8Q11 5 0 6Q-11 5 0 -8Z"
+          : "M-6 -.5Q-5 -5 -1 -6Q4 -6 6 -1Q6 3 1 6Q-5 5 -6 -.5Z";
+    path(mount, "#25232b", 2);
+    path(mount, wash(-3, -5, 2, 6, "#e4ddc9", "#67757c", "#393442", "#c7b69c"));
+    const stone =
+      kind === "drake"
+        ? "M-4 -2L-2 -3.7H2L4 -2L0 5.2Z"
+        : kind === "veil"
+          ? "M0 -5.4C-4.5 0 -5 4 0 4.6C5 4 4.5 0 0 -5.4Z"
+          : "M-4 0Q-4 -4 0 -4.7Q4 -4 4.2 .2Q4 4 0 4.7Q-3 4 -4 0Z";
+    path(stone, wash(-3, -4, 2, 4, "#cadad4", "#569398", "#33465b", "#63828c"));
+    ink.save();
+    ink.clip(new Path2D(stone));
+    path("M-3 1Q-2 -2 3 -2L-.5 .2L1 2Z", "#94dbc7");
+    path("M-3 1L-.5 .2L-1 2L-2 2.4Z", "#b7b1df");
+    path("M-1 3L1 1L3 .5L2 2.5Z", "#d6ac95");
+    path("M-3 -.9Q-2 -3.5 .4 -3.4", "#edead4", 1);
+    if (fine) scumble(ink, stone, -4, -5, 9, 10, 0.88);
+    ink.restore();
+    if (kind === "keeper") path("M-5.7 -.2L-3.9 .6M2 -5.2L1.2 -4M1.4 5.2L.7 4", "#e2cfaa", 1);
+    if (kind === "drake") path("M-4 -3L-2 -4H2M-2 3L0 6L2 3", "#e8d19d", 0.85);
+    if (kind === "veil") path("M-4 3Q0 7 4 3M-1 -6L0 -5L1 -6", "#d8dbcd", 1);
+    ink.restore();
+    return;
+  }
   const rim = "M-5 -2Q-3 -6 0 -5Q6 -4 5 1Q4 5 0 6Q-6 4 -5 -2Z";
   path(rim, "#2e2230", 2);
   path(rim, wash(-4, -4, 3, 6, "#e2d8b6", "#797168", "#463439", "#baa482"));

@@ -684,6 +684,9 @@ const bankGuards = {
     loot: ["Laurel pin", "Sun brooch"],
   },
 };
+function opalBenefit(piece) {
+  return "−" + piece.rank + " Basin stagger";
+}
 function amberBenefit({ kind, rank }) {
   if (kind === "drake") return "+" + rank + " elite damage";
   if (kind === "keeper") return "+" + rank + " glass per elite";
@@ -703,7 +706,10 @@ function bankJewel(member) {
   member.jewels[kind] ??= ownedJewel(member.name, kind, rank);
   const item = member.jewels[kind];
   item.rank = Math.max(rank, item.rank);
-  if (!member.jewelStored && (!member.jewel || (!member.jewel.amber && rank > member.jewel.rank)))
+  if (
+    !member.jewelStored &&
+    (!member.jewel || (!member.jewel.amber && !member.jewel.opal && rank > member.jewel.rank))
+  )
     member.jewel = item;
   member.find = null;
 }

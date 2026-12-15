@@ -506,3 +506,68 @@ function contest(style, push, assistance = false, recallAt = 0) {
   }
   console.log("Amber costs, three hunting effects, locked swaps and save validation passed");
 }
+
+{
+  const { valley, stepVoyage, fieldCommand, issueOrder, packWorld, unpackWorld, basinOrder } =
+    Function(
+      source +
+        ";return {valley,stepVoyage,fieldCommand,issueOrder,packWorld,unpackWorld,basinOrder}",
+    )();
+  const town = valley(names, true);
+  while (!town.expedition && town.tick < 5000) stepVoyage(town);
+  const first = town.expedition;
+  for (const [index, style] of ["bow", "briar", "sword"].entries()) {
+    const name = first.crew[index].name;
+    assert.ok(fieldCommand(first, name, style));
+    assert.ok(fieldCommand(first, name, "gather Opal"));
+  }
+  while (town.tick < 11443) stepVoyage(town);
+  const wearer = town.crew.find((m) => m.jewel?.rank === 2);
+  const name = wearer.name;
+  const start = packWorld(town);
+  const price = [town.stores.Opal, town.stores.Silver];
+  assert.ok(issueOrder(town, name, "setOpal"));
+  assert.ok(!issueOrder(town, name, "setAmber"));
+  assert.ok(!issueOrder(town, name, "setOpal"));
+  assert.deepEqual([town.stores.Opal, town.stores.Silver], [price[0] - 6, price[1] - 2]);
+  const mounted = packWorld(town);
+  wearer.jewel.amber = true;
+  assert.throws(() => unpackWorld(packWorld(town), names), /jewel ownership/);
+  delete wearer.jewel.amber;
+  wearer.jewel.opal = 2;
+  assert.throws(() => unpackWorld(packWorld(town), names), /jewel ownership/);
+  function journey(save, help, store = false) {
+    const run = unpackWorld(save, names);
+    if (store) assert.ok(issueOrder(run, name, "storeJewel"));
+    while (!run.expedition && run.tick < 17000) stepVoyage(run);
+    const field = run.expedition,
+      scout = field.crew[wearer.index];
+    for (const member of field.crew) basinOrder(member, null);
+    assert.ok(fieldCommand(field, name, "sword"));
+    assert.ok(fieldCommand(field, name, "gather Opal"));
+    let copy;
+    while (field.tick < 820) {
+      if (help && field.tick === 52) {
+        assert.ok(fieldCommand(field, field.crew[0].name, "bow"));
+        assert.ok(fieldCommand(field, field.crew[0].name, "gather Opal"));
+      }
+      stepVoyage(run);
+      if (copy) stepVoyage(copy);
+      else if (scout.state === "hurt") copy = unpackWorld(packWorld(run), names);
+    }
+    assert.ok(copy && packWorld(copy) === packWorld(run));
+    const result = [scout.wounds, scout.bundle];
+    if (!help) {
+      assert.equal(scout.casualties, 1);
+      while (run.expedition && run.tick < 19000) stepVoyage(run);
+      assert.ok(!run.expedition);
+      assert.equal(!!run.crew[wearer.index].jewels.keeper?.opal, store);
+    }
+    return result;
+  }
+  assert.deepEqual(journey(start, true), [4, 0]);
+  assert.deepEqual(journey(mounted, true), [3, 15]);
+  journey(mounted, false);
+  journey(mounted, false, true);
+  console.log("Opal setting, contested harvest, interrupted recovery and loss passed");
+}

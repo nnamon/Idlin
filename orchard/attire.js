@@ -820,7 +820,7 @@ function attire(
           laurelClasp(brush);
         });
       if (member.jewel)
-        move(direction < 0 ? -3.2 : -1, 0.5, wind * 0.018, () => {
+        move(direction < 0 ? -3.2 : -1, portrait ? -1.2 : 0.5, wind * 0.018, () => {
           const scale = portrait ? 0.132 : direction < 0 ? 0.18 : 0.221;
           brush.scale(scale, scale);
           if (member.jewel.kind === "drake") {
@@ -872,6 +872,7 @@ function outfitKey(member, mode, cargo, style) {
     member.jewel?.kind || 0,
     member.jewel?.rank || 0,
     member.jewel?.amber || 0,
+    member.jewel?.opal || 0,
     member.laurel?.worn || 0,
     member.sash?.worn || 0,
     tradeDress(member),

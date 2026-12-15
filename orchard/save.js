@@ -165,6 +165,7 @@ function unpackWorld(text, names) {
       } else if (
         !item ||
         (item.amber != null && item.amber !== true) ||
+        (item.opal != null && (item.opal !== true || item.amber)) ||
         item.kind !== kind ||
         item.owner !== citizen.name ||
         item.id !== ownedJewel(citizen.name, kind, item.rank).id

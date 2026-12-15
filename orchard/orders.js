@@ -163,15 +163,19 @@ function availableOrders(world, citizen) {
     );
   const jewels = Object.keys(citizen.jewels ?? {});
   const locked =
-    citizen.fighting && Object.values(citizen.jewels ?? {}).some((piece) => piece.amber);
+    citizen.fighting &&
+    Object.values(citizen.jewels ?? {}).some((piece) => piece.amber || piece.opal);
   if (citizen.jewel && !locked) {
-    if (
-      world.phase === "travel" &&
-      !world.expedition &&
-      !citizen.jewel.amber &&
-      world.stores?.Amber >= 2 &&
-      world.stores.Silver >= 1
-    ) {
+    const bare =
+      world.phase === "travel" && !world.expedition && !citizen.jewel.amber && !citizen.jewel.opal;
+    if (bare && world.stores?.Opal >= 6 && world.stores.Silver >= 2) {
+      offer("setOpal", "Set 6 opal, 2 silver · " + opalBenefit(citizen.jewel), () => {
+        world.stores.Opal -= 6;
+        world.stores.Silver -= 2;
+        citizen.jewel.opal = true;
+      });
+    }
+    if (bare && world.stores?.Amber >= 2 && world.stores.Silver >= 1) {
       offer("setAmber", "Set 2 amber, 1 silver · " + amberBenefit(citizen.jewel), () => {
         world.stores.Amber -= 2;
         world.stores.Silver--;

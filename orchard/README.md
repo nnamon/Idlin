@@ -348,6 +348,9 @@ with the piece when stored or upgraded. A drake scale adds damage against
 elites, a pearl shortens stagger and a keeper pin or brooch adds glass
 to the haul from an elite. The bonus equals the jewel rank. These effects
 apply on ordinary hunts. J changes the worn piece and U removes it.
+For expeditions, press Q or send `!setOpal` during travel to spend six opal
+and two silver on an unset jewel. Rank one shortens Basin stagger by one
+tick and rank two by two ticks. You can choose one setting per piece.
 Once you own a setting you must finish a fight before changing jewellery.
 
 During an expedition, try `!gather Bog oak`, `!recall`, `!mill`, `!madder`

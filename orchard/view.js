@@ -1525,6 +1525,7 @@ function showLikeness(member) {
     member.jewel?.kind,
     member.jewel?.rank,
     member.jewel?.amber,
+    member.jewel?.opal,
     tradeDress(member),
     member.laurel?.worn,
     member.sash?.worn,
@@ -2463,7 +2464,14 @@ function fieldInventory(field, member) {
       Object.entries(member.deliveries ?? (member.saved ? { "Earlier cargo": member.saved } : {})),
     ],
     ["Lost gear", Object.entries(member.lostKit ?? {})],
-    ["Worn", Object.entries(kit)],
+    [
+      "Worn",
+      Object.entries(kit).map(([name, count]) =>
+        member.jewel && name === bankGuards[member.jewel.kind].loot[member.jewel.rank - 1]
+          ? [name, count, member.jewel]
+          : [name, count],
+      ),
+    ],
     ["Style", [[member.style, 1]]],
   ];
 }
@@ -2575,6 +2583,7 @@ const orderKeys = {
   dye: "y",
   jewel: "j",
   setAmber: "e",
+  setOpal: "q",
   storeJewel: "u",
   duty: "r",
   trail: "t",
@@ -2693,11 +2702,22 @@ function refreshOrders() {
         label.className = "jewel-name";
         label.textContent = name;
         const detail = document.createElement("small");
-        detail.textContent = piece.amber ? amberBenefit(piece) : "−" + piece.rank + " stagger";
+        detail.textContent = piece.opal
+          ? opalBenefit(piece)
+          : piece.amber
+            ? amberBenefit(piece)
+            : "−" + piece.rank + " hunt stagger";
         label.append(detail);
-        entry.title = piece.amber
-          ? "Amber setting · Hunts only · Base stagger reduction " + piece.rank
-          : "Set amber during travel · " + amberBenefit(piece);
+        entry.title = piece.opal
+          ? "Opal setting · Basin recovery reduced by " +
+            piece.rank +
+            (piece.rank === 1 ? " tick" : " ticks")
+          : piece.amber
+            ? "Amber setting · Hunts only · Base stagger reduction " + piece.rank
+            : "Set amber or opal during travel · " +
+              amberBenefit(piece) +
+              " or " +
+              opalBenefit(piece);
         entry.append(label);
         list.append(entry);
         continue;

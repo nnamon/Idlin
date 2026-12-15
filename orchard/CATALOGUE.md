@@ -944,6 +944,17 @@ The two appearance cache keys include the flag. Run amber.cjs to inspect
 all six pieces at both sizes in amber.png, then compare amber-panel.png
 and amber.jpg at world tick 11443. The test uses the live travel order.
 
+Opal and amber are mutually exclusive. Q spends six opal and two silver
+on the worn piece during travel. The rank reduces fieldStagger from nine
+ticks to eight or seven. The reaction pose and the recovery of an interrupted
+ranged action use the same duration. The fifth wound still kills.
+In crossing.cjs a second hunter leaves 52 ticks after the first. The wearer
+of a sun brooch returns with 15 opal and three wounds. The same hunter
+with a bare brooch retreats empty after four. A solo run checks loss on
+death and survival of a stored setting. See opal-setting.png for the six
+mounts and the bare, amber and opal brooch, then opal-setting.jpg for the
+worn item during the second expedition.
+
 Older rank maps migrate on load. The reader rejects cross-owner references.
 Compare `jewel-worn.png` and `jewel-stored.png` from `replay.cjs`. The
 portrait and three walking views must return to identical pixels after J.
