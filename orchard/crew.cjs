@@ -2,7 +2,7 @@ const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
 
-// The adapter owns account IDs. Only display names enter the simulation.
+// The first name becomes the permanent world key. Account IDs stay in the adapter.
 function readCrew(file) {
   if (!file) {
     const lines = fs
@@ -39,13 +39,30 @@ function readCrew(file) {
   const streamer = accounts.get(config.streamer);
   if (!streamer) throw Error("The streamer ID must belong to a citizen");
   const pairs = [...accounts].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
-  const binding = createHash("sha256")
-    .update(JSON.stringify([config.streamer, pairs]))
-    .digest("hex");
+  const keys = pairs.map(([, name]) => name);
+  function fingerprint(original) {
+    const roster = pairs.map(([id], index) => [id, original[index]]);
+    return createHash("sha256")
+      .update(JSON.stringify([config.streamer, roster]))
+      .digest("hex");
+  }
   return {
     names: [...accounts.values()],
     streamer,
-    binding,
+    binding: fingerprint(keys),
+    bind(saved) {
+      const original = saved?.version === 2 ? saved.keys : keys;
+      if (
+        !Array.isArray(original) ||
+        original.length !== keys.length ||
+        original.some((key) => typeof key !== "string") ||
+        new Set(original).size !== keys.length ||
+        (saved != null && fingerprint(original) !== saved.binding)
+      )
+        throw Error("The crew does not match this save");
+      const labels = original.map((key, i) => [key, keys[i]]);
+      return { keys: original, binding: fingerprint(original), labels };
+    },
     resolve: (event) => accounts.get(event?.senderId),
   };
 }

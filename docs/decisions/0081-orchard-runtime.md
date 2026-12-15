@@ -21,11 +21,14 @@ Following controls. It must never run a second copy of an owner’s world.
    See [LOCAL.md](../../orchard/LOCAL.md) for delivery limits. No account
    IDs enter the world. A live adapter still needs authentication, moderation,
    flood control and a durable replay cursor.
-2. **Identity and saves.** Give each citizen a permanent simulation ID.
-   Keep account mappings in the owner. Migrate name references in gear,
-   orders and Following before permitting rename or join. Import a copy
-   of a legacy save, verify ownership and compare subsequent deliveries
-   before writing a new version. Reject unknown versions without writing.
+2. **Identity and saves.** Custom owner saves now use version 2. The
+   original name is the permanent simulation key for gear, orders and
+   Following. The owner stores these keys in account ID order and checks
+   the original roster fingerprint on load. Only the adapter sees IDs.
+   The viewer receives key and label pairs. Neither fixture nor browser
+   saves change. The first upgrade keeps the legacy bytes in a sibling
+   `.v1` file. Unknown versions fail before writing. Move to generated
+   keys before admitting a new citizen who could reuse a former name.
    Exercise join, leave and return during transit and expeditions, then
    test the crowd beyond 15 before lifting the current limit.
 3. **Shared simulation.** Package pure rules for both local entry points.

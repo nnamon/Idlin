@@ -53,8 +53,19 @@ this mode. Only the streamer can order the lens or flywheel.
 
 The terminal trusts whoever writes to it. IDs are identifiers, never
 passwords or tokens. The viewer receives the display names. Keep the crew
-file with your save. You can reorder its entries. Changing a name, ID,
-membership or streamer requires a new save.
+file with your save. You can reorder its entries. Changes to IDs, membership
+or the streamer still require a new save.
+
+To rename a citizen, stop the owner, change only their name in the crew
+file and restart. Keep their account ID. The viewer reads the new name
+on connection. Items, appearance and Following stay with the same citizen.
+The original name remains in the save and local frame data as a permanent
+key. Older activity messages can still include it.
+
+For an older custom save, first run the owner with the original crew names.
+It keeps a copy beside the save with the suffix `.v1` before writing version
+2. If a different backup already exists, the owner stops without replacing
+either file. Keep the original crew file with that backup.
 
 ### Local chat adapter
 

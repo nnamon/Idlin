@@ -28,7 +28,7 @@ function run(args) {
   const crew = readCrew(crewFile);
   const { names, binding } = crew;
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const owner = openClock(names, file, fail, flags.includes("--voyage"), binding);
+  const owner = openClock(names, file, fail, flags.includes("--voyage"), binding && crew);
   const dispatch = orderInput(crew, owner);
   owner.checkpoint();
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });

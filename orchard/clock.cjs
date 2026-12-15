@@ -156,18 +156,37 @@ function openClock(names, file, onError, voyage = false, binding) {
   }
   let previous = read();
   let initial = previous;
+  const data = previous == null ? null : JSON.parse(previous);
+  let identity;
   if (previous != null) {
-    const data = JSON.parse(previous);
+    if (
+      data === null ||
+      (data.version !== undefined && data.version !== 2) ||
+      (data.version === undefined && Object.hasOwn(data, "keys"))
+    )
+      throw Error("Unsupported owner save version");
     if (binding) {
-      if (data?.binding !== binding || !Array.isArray(data.world))
+      if (!Array.isArray(data.world) || (typeof binding === "string" && data.binding !== binding))
         throw Error("The crew does not match this save");
       initial = JSON.stringify(data.world);
     } else if (!Array.isArray(data)) throw Error("Expected the original crew file with --crew");
   }
+  if (typeof binding === "object" && binding) {
+    identity = binding.bind(data);
+    names = identity.keys;
+    binding = identity.binding;
+  } else if (data?.version === 2) {
+    throw Error("Expected the crew configuration for a version 2 save");
+  }
+  const keysByLabel = new Map(identity?.labels.map(([key, label]) => [label, key]));
+  let migrate = identity && previous != null && data.version === undefined;
   const owner = localClock(names, initial, checkpoint, onError, voyage);
   function checkpoint() {
     const snapshot = owner.snapshot();
-    const next = binding ? JSON.stringify({ binding, world: JSON.parse(snapshot) }) : snapshot;
+    const metadata = identity ? { version: 2, keys: identity.keys } : {};
+    const next = binding
+      ? JSON.stringify({ ...metadata, binding, world: JSON.parse(snapshot) })
+      : snapshot;
     const lock = file + ".writing";
     const fd = fs.openSync(lock, "wx", 0o600);
     let renamed = false;
@@ -175,6 +194,16 @@ function openClock(names, file, onError, voyage = false, binding) {
       try {
         if (read() !== previous) throw Error("The world changed on disk");
         if (previous === next) return;
+        if (migrate) {
+          const backup = file + ".v1";
+          try {
+            fs.writeFileSync(backup, previous, { flag: "wx", mode: 0o600, flush: true });
+          } catch (error) {
+            if (error.code !== "EEXIST" || fs.readFileSync(backup, "utf8") !== previous)
+              throw error;
+          }
+          migrate = false;
+        }
         fs.writeFileSync(fd, next);
         fs.fsyncSync(fd);
       } finally {
@@ -187,7 +216,13 @@ function openClock(names, file, onError, voyage = false, binding) {
       if (!renamed) fs.rmSync(lock, { force: true });
     }
   }
-  return { ...owner, checkpoint, names: [...names].sort() };
+  return {
+    ...owner,
+    checkpoint,
+    names: [...names].sort(),
+    labels: identity?.labels,
+    chat: (label, message) => owner.chat(identity ? keysByLabel.get(label) : label, message),
+  };
 }
 function openVoyage(names, file, onError, binding) {
   return openClock(names, file, onError, true, binding);

@@ -6,6 +6,10 @@ const stream = !basinMode && !lockCircuit && window.orchardStream;
 const local = stream || basinMode ? null : openWorld(viewers);
 const checkpoint = local?.checkpoint ?? (() => {});
 const streamNames = stream?.names ?? viewers;
+const crewLabels = new Map(stream?.labels);
+function citizenLabel(key) {
+  return crewLabels.get(key) ?? key;
+}
 let town = stream
   ? unpackWorld(stream.initial, streamNames)
   : (local?.world ?? valley(viewers, true));
@@ -1401,7 +1405,7 @@ function chartLoss(risk) {
     const flown = town.hawk?.owner === member && town.hawk.carrying;
     const detail = goods.join(" · ") || (flown ? "With hawk" : member.load ? "Secured" : "Empty");
     pen.font = "23px Georgia,serif";
-    const width = Math.max(48, pen.measureText(member.name).width / 2 + 8);
+    const width = Math.max(48, pen.measureText(citizenLabel(member.name)).width / 2 + 8);
     const anchor = unit.base - 31;
     const clock = town.tick + elapsed / 100;
     let best = Infinity,
@@ -1501,7 +1505,7 @@ function chartLoss(risk) {
     pen.lineWidth = 4;
     pen.strokeStyle = "#132532ed";
     for (const [text, level, font, tone] of [
-      [member.name, base - 3, "23px Georgia,serif", "#fffcf3"],
+      [citizenLabel(member.name), base - 3, "23px Georgia,serif", "#fffcf3"],
       [detail, base + 18, "500 17px system-ui", "#ffdf9e"],
     ]) {
       pen.font = font;
@@ -2075,7 +2079,7 @@ function draw() {
       pin.dataset.position = placement;
       pin.style.transform = placement;
     }
-    if (get("name").textContent !== selected.name) get("name").textContent = selected.name;
+    update("name", citizenLabel(selected.name));
     const rescue = selected.rescue;
     const routeProgress = selected.work?.drive
       ? selected.work.at / selected.work.path.length
@@ -2103,27 +2107,27 @@ function draw() {
       delivery = receipt && town.tick - receipt.at < 50;
     const note = delivery
       ? receipt.carrier === selected.name
-        ? `Banked ${receipt.amount} glass with ${receipt.maker}’s resin`
-        : `${receipt.carrier} banked ${receipt.amount} glass with your resin`
+        ? `Banked ${receipt.amount} glass with ${citizenLabel(receipt.maker)}’s resin`
+        : `${citizenLabel(receipt.carrier)} banked ${receipt.amount} glass with your resin`
       : null;
     const crossing = selected.abbeyReceipt;
     const credit =
       crossing && town.tick - crossing.at < 55
-        ? `Banked ${crossing.amount} glass via ${crossing.donor}’s road`
+        ? `Banked ${crossing.amount} glass via ${citizenLabel(crossing.donor)}’s road`
         : null;
     const protection =
       town.tick - selected.sealUsed < 55
         ? "Abbey seal saved one glass"
         : selected.seal && town.tick - selected.seal.at < 55
-          ? `Seal earned · ${selected.seal.carrier} made it home`
+          ? `Seal earned · ${citizenLabel(selected.seal.carrier)} made it home`
           : null;
     const loan = selected.creditor
-      ? `Next glass to ${selected.creditor}`
+      ? `Next glass to ${citizenLabel(selected.creditor)}`
       : selected.client
-        ? `One glass due from ${selected.client}`
+        ? `One glass due from ${citizenLabel(selected.client)}`
         : null;
     const context =
-      (selected.drinking ? selected.drinking + "’s cordial · 20% faster" : null) ??
+      (selected.drinking ? citizenLabel(selected.drinking) + "’s cordial · 20% faster" : null) ??
       footingNote(town, selected) ??
       (town.packs[2]?.valve?.by === selected.name && canCloseValve(town, selected)
         ? "Stopping to cool the ford"
@@ -2207,8 +2211,8 @@ function draw() {
       ? [
           request.maker.name,
           age < 61
-            ? `Making ${request.client.bootsFirst ? "ice cleats" : "an inlay"} for ${request.client.name}`
-            : `${request.client.name} owes one glass on return`,
+            ? `Making ${request.client.bootsFirst ? "ice cleats" : "an inlay"} for ${citizenLabel(request.client.name)}`
+            : `${citizenLabel(request.client.name)} owes one glass on return`,
         ]
       : null;
   const notice =
@@ -2232,11 +2236,15 @@ function draw() {
           : "Crossing open";
   const courier = notice === town.hawk?.notice && town.hawk?.keeper;
   const report = courier
-    ? `${courier.name}’s hawk ${town.hawk.carrying ? "is bringing back" : "delivered"} one glass`
+    ? `${citizenLabel(courier.name)}’s hawk ${town.hawk.carrying ? "is bringing back" : "delivered"} one glass`
     : job;
   update(
     "subject",
-    town.ferry ? (town.ferry.weighted ? "Counterweight engaged" : "Cable ferry") : notice[0],
+    town.ferry
+      ? town.ferry.weighted
+        ? "Counterweight engaged"
+        : "Cable ferry"
+      : notice[0].split(" & ").map(citizenLabel).join(" & "),
   );
   update(
     "job",
@@ -2546,7 +2554,13 @@ function inventoryGroups(member) {
       ? [
           [
             "Glasshouse",
-            [[(pressTime(town, grower) > 127 ? "Filling · " : "Ordered · ") + grower.name, 1]],
+            [
+              [
+                (pressTime(town, grower) > 127 ? "Filling · " : "Ordered · ") +
+                  citizenLabel(grower.name),
+                1,
+              ],
+            ],
           ],
         ]
       : []),
@@ -2656,7 +2670,7 @@ function refreshOrders() {
   if (orderSignature === signature) return;
   orderSignature = signature;
   const heading = document.createElement("header");
-  heading.textContent = selected.name;
+  heading.textContent = citizenLabel(selected.name);
   if (inspecting && !basinMode) {
     const badge = document.createElement("span");
     badge.title = field
@@ -2691,7 +2705,8 @@ function refreshOrders() {
         continue;
       }
       if (name === "Pear cordial")
-        entry.title = "Bottled by " + selected.cordial + " · Next loaded return 20% faster";
+        entry.title =
+          "Bottled by " + citizenLabel(selected.cordial) + " · Next loaded return 20% faster";
       if (title !== "Lost gear" && name === "Laurel cloak" && selected.laurel)
         entry.title = "Woven by " + selected.laurel.maker + " · Keeps winter protection";
       if (title !== "Lost gear" && name === "Silver sash" && selected.sash)

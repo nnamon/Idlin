@@ -51,6 +51,23 @@ try {
   }
   write(citizens);
   const { names, binding } = readCrew(config);
+  // A legacy owner knows only the fingerprint. First upgrade needs the original names.
+  const legacy = openVoyage(names, file, undefined, binding);
+  legacy.checkpoint();
+  const original = fs.readFileSync(file);
+  const swapped = citizens.map((person, i) => ({
+    ...person,
+    name: i === 0 ? "Reed_2" : i === 2 ? "Reed_0" : person.name,
+  }));
+  write(swapped);
+  assert.notEqual(send([]).status, 0);
+  assert.deepEqual(fs.readFileSync(file), original);
+  write(citizens);
+  fs.writeFileSync(file + ".v1", "earlier backup");
+  assert.notEqual(send([]).status, 0);
+  assert.equal(fs.readFileSync(file + ".v1", "utf8"), "earlier backup");
+  assert.deepEqual(fs.readFileSync(file), original);
+  fs.renameSync(file + ".v1", file + ".earlier");
   const order = {
     type: "message",
     id: "order-1",
@@ -79,10 +96,26 @@ try {
     "rejected",
   ]);
   assert.ok(!result.stdout.includes("local:2") && !result.stdout.includes(binding));
+  assert.deepEqual(fs.readFileSync(file + ".v1"), original);
+  const upgraded = fs.readFileSync(file);
+  const envelope = JSON.parse(upgraded);
+  assert.equal(envelope.version, 2);
+  for (const broken of [
+    { ...envelope, version: 3 },
+    { ...envelope, version: undefined },
+    { ...envelope, keys: envelope.keys.slice().reverse() },
+    { ...envelope, keys: [] },
+  ]) {
+    const bytes = JSON.stringify(broken);
+    fs.writeFileSync(file, bytes);
+    assert.notEqual(send([]).status, 0);
+    assert.equal(fs.readFileSync(file, "utf8"), bytes);
+  }
+  fs.writeFileSync(file, upgraded);
   write([...citizens].reverse());
   assert.equal(readCrew(config).binding, binding);
   assert.equal(send([{ senderId: "local:2", message: "!kit" }]).status, 0);
-  const open = () => openVoyage(names, file, undefined, binding);
+  const open = () => openVoyage(names, file, undefined, readCrew(config));
   const owner = open();
   const crew = JSON.parse(owner.snapshot()).filter((row) => row && row.look && row.name);
   assert.deepEqual(
@@ -103,6 +136,20 @@ try {
   let now = JSON.parse(owner.snapshot())[0].tick;
   while (now++ < 2900) owner.step();
   owner.stop();
+  write(swapped.slice().reverse());
+  const renamed = open();
+  const control = localClock(names, owner.snapshot(), null, undefined, true);
+  assert.equal(renamed.snapshot(), owner.snapshot());
+  assert.equal(new Map(renamed.labels).get("Reed_2"), "Reed_0");
+  assert.ok(renamed.chat("Reed_0", "!gather Bog oak"));
+  assert.ok(control.chat("Reed_2", "!gather Bog oak"));
+  assert.notEqual(renamed.snapshot(), owner.snapshot());
+  assert.equal(renamed.snapshot(), control.snapshot());
+  for (let i = 0; i < 100; i++) {
+    renamed.step();
+    control.step();
+  }
+  assert.equal(renamed.snapshot(), control.snapshot());
   const vote = send([
     { senderId: "local:1", sender: "Reed_0", message: "!lens" },
     { ...order, text: "!lens" },

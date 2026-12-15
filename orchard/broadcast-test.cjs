@@ -40,7 +40,7 @@ async function check() {
       const config = path.join(folder, "crew.json");
       const citizens = names.map((name, i) => ({ name, id: "adapter:" + i }));
       fs.writeFileSync(config, JSON.stringify({ streamer: citizens[1].id, citizens }));
-      binding = require("./crew.cjs").readCrew(config).binding;
+      binding = require("./crew.cjs").readCrew(config);
       args.push("--crew", config);
     }
     const seed = openVoyage(names, file, undefined, binding);
@@ -95,6 +95,14 @@ async function check() {
     await stop();
     await page.locator("#save-status").waitFor({ state: "visible", timeout: 5000 });
     const held = await page.evaluate(() => town.tick);
+    if (chat) {
+      const config = args.at(-1);
+      const roster = JSON.parse(fs.readFileSync(config, "utf8"));
+      roster.citizens.find((member) => member.name === first.name).name = "Rowan";
+      roster.citizens.reverse();
+      fs.writeFileSync(config, JSON.stringify(roster));
+      binding = require("./crew.cjs").readCrew(config);
+    }
     await page.waitForTimeout(350);
     assert.equal(await page.evaluate(() => town.tick), held);
     await start();
@@ -112,14 +120,20 @@ async function check() {
     ]);
     assert.ok(resumed[0] > held);
     assert.deepEqual(resumed.slice(1), [first.name, 0, null, 15]);
+    if (chat) {
+      await page.waitForFunction(() => document.getElementById("name").textContent === "Rowan");
+      await page.screenshot({ path: "orchard/dist/renamed.jpg", quality: 95 });
+    }
     await page.keyboard.press("i");
     await page.locator("#orders.inventory").waitFor({ state: "visible" });
+    if (chat) assert.match(await page.locator("#orders header").innerText(), /^Rowan/);
     await stop();
     const crossing = openVoyage(names, file, undefined, binding);
     for (let t = JSON.parse(crossing.snapshot())[0].tick; t < 4484; t++) crossing.step();
     crossing.stop();
     await start();
     await page.waitForFunction(() => window.built && town.expedition && visible.length === 15);
+    if (chat) assert.match(await page.locator("#name").innerText(), /^Rowan/);
     await page.waitForFunction(() => town.tick > 4488);
     assert.equal(await page.evaluate(() => selected?.name), first.name);
     await page.screenshot({ path: "orchard/dist/broadcast-siege.jpg", quality: 95 });

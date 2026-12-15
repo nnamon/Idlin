@@ -269,8 +269,9 @@ bindings and `member.look` travels with each save. A fresh non-founder gets
 a hairstyle and garment from the name hash. Fresh crews resolve matching
 faces and outfit colours in sorted name order. Existing saves keep their
 choices, including duplicates. See
-`CATALOGUE.md` under Character variation for pose and cache rules. Custom crews bind IDs and names for the life of the save.
-The simulation still keys items by name. Joins and renames need a migration.
+`CATALOGUE.md` under Character variation for pose and cache rules. In version
+2 custom saves the first name is an immutable key. The crew file sets the
+current display name at owner startup. Membership remains fixed.
 
 ## First integration work
 
@@ -336,7 +337,8 @@ sender on standard input. With `--crew` it resolves `senderId` from a private
 file. Only the local save contains the roster digest. The wire format
 stays the packed world with names supplied at viewer startup.
 No external account is authenticated. Use
-`openVoyage(names, file, onError, binding)` with a separate file for
+`openVoyage(crew.names, file, onError, crew)` with the result of
+`readCrew(config)` for a custom crew and a separate file for
 expeditions. Pair that owner with `index.html?voyage`. A route mismatch fails
 before playback.
 The viewer keeps its own focus and zoom. The owner's field orders and
@@ -410,7 +412,7 @@ and resume.cjs for a restart between the bell and the lights.
 | Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                            |
 | Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next. |
 | Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.            |
-| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and migrate item ownership before allowing renames.               |
+| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs --chat-events covers reconnects and renames. Authenticate senders and support membership changes.               |
 | Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Repeat `voyage-pace.cjs` after camera changes. Measure a full stream before claiming a frame budget.                               |
 
 At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens

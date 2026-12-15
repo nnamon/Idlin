@@ -1492,7 +1492,7 @@ function drawBasin(world, fraction, preparing = false) {
     );
     show(
       "name",
-      `${selected.name} · ${selected.style}${world.sessionOnly ? " · Session only" : ""}`,
+      `${citizenLabel(selected.name)} · ${selected.style}${world.sessionOnly ? " · Session only" : ""}`,
     );
     showLikeness(selected);
     show("activity", fieldActivity(selected, world));
