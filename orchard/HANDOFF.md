@@ -273,9 +273,9 @@ a hairstyle and garment from the name hash. Fresh crews resolve matching
 faces and outfit colours in sorted name order. A late founder whose face
 is taken gets a spare face. Settled citizens keep theirs. Existing saves keep their
 choices, including duplicates. See
-`CATALOGUE.md` under Character variation for pose and cache rules. In version
-2 and 3 custom saves the first name is an immutable key. The crew file sets
-the initial crew's display names at owner startup. Version 3 records late
+`CATALOGUE.md` under Character variation for pose and cache rules. From version
+2 onward the first name is an immutable key in custom saves. The crew file sets
+the initial crew's display names at owner startup. Versions 3 and 4 record late
 arrivals in input order. The first `aboard` entries follow the sorted
 initial crew in the world. The remainder wait for the next ordinary
 unloading tick. The owner checkpoints both reservation and boarding.
@@ -402,7 +402,7 @@ viewer cannot send orders or write a world save in this mode.
 `openClock(names, file)` reads an existing save or starts a fresh circuit
 when the path is absent. It saves each accepted order before returning, every
 100 ticks and on stop. Call `checkpoint()` for a manual save. A failed
-automatic write halts the clock. Synchronous calls throw and timed
+write halts the clock and prevents further checkpoints. Synchronous calls throw and timed
 steps report the error to the optional third argument of `openClock`.
 Reopen the owner from a verified save after resolving the error.
 Use one writer per world. A checkpoint compares the previous contents,
@@ -417,6 +417,9 @@ file. Only the local save contains the roster digest. The wire format
 stays the packed world with names supplied at viewer startup. Boarding
 rotates the viewer session. A 409 makes the viewer fetch the new roster
 while keeping its Following key. Account hashes stay in the owner save.
+Version 4 also stores up to 128 accepted message ID digests per key.
+The receipt and world advance together. Reopen after a failed checkpoint
+before retrying a message. See [delivery limits](LOCAL.md#local-chat-adapter).
 No external account is authenticated. Use
 `openVoyage(crew.names, file, onError, crew)` with the result of
 `readCrew(config)` for a custom crew and a separate file for

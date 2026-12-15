@@ -54,6 +54,12 @@ try {
   const { names, binding } = readCrew(config);
   // A legacy owner knows only the fingerprint. First upgrade needs the original names.
   const legacy = openVoyage(names, file, undefined, binding);
+  for (const unbound of [legacy, openVoyage(names, path.join(folder, "unbound"))]) {
+    assert.equal(
+      unbound.deliver(names[0], "ignored", () => assert.fail("Unbound delivery")),
+      false,
+    );
+  }
   legacy.checkpoint();
   const original = fs.readFileSync(file);
   const swapped = citizens.map((person, i) => ({
@@ -100,9 +106,31 @@ try {
   assert.deepEqual(fs.readFileSync(file + ".v1"), original);
   const upgraded = fs.readFileSync(file);
   const envelope = JSON.parse(upgraded);
-  assert.equal(envelope.version, 2);
+  assert.equal(envelope.version, 4);
+  const [[key, [digest]]] = envelope.deliveries;
+  assert.equal(key, "Reed_2");
+  assert.match(digest, /^[a-f0-9]{64}$/);
+  assert.ok(!result.stdout.includes(digest) && !upgraded.includes(order.id));
+  const priorVersion = { ...envelope, version: 2, deliveries: undefined };
+  fs.writeFileSync(file, JSON.stringify(priorVersion));
+  assert.deepEqual(
+    JSON.parse(openVoyage(names, file, undefined, readCrew(config)).snapshot()),
+    envelope.world,
+  );
   for (const broken of [
     { ...envelope, version: 3 },
+    { ...envelope, version: 2 },
+    ...[
+      undefined,
+      null,
+      [],
+      [["unknown", [digest]]],
+      [[key, []]],
+      [[key, ["invalid"]]],
+      [[key, [digest, digest]]],
+      [...envelope.deliveries, ...envelope.deliveries],
+      [[key, Array.from({ length: 129 }, (_, i) => String(i).padStart(64, "0"))]],
+    ].map((deliveries) => ({ ...envelope, deliveries })),
     { ...envelope, version: undefined },
     { ...envelope, keys: envelope.keys.slice().reverse() },
     { ...envelope, keys: [] },
@@ -142,6 +170,8 @@ try {
   const control = localClock(names, owner.snapshot(), null, undefined, true);
   assert.equal(renamed.snapshot(), owner.snapshot());
   assert.equal(new Map(renamed.labels).get("Reed_2"), "Reed_0");
+  assert.equal(orderInput(readCrew(config), renamed)({ ...order, text: "!gather Bog oak" }), false);
+  assert.equal(renamed.snapshot(), owner.snapshot());
   assert.ok(renamed.chat("Reed_0", "!gather Bog oak"));
   assert.ok(control.chat("Reed_2", "!gather Bog oak"));
   assert.notEqual(renamed.snapshot(), owner.snapshot());
@@ -151,6 +181,7 @@ try {
     control.step();
   }
   assert.equal(renamed.snapshot(), control.snapshot());
+  const lens = { ...order, account: "local:0", text: "!lens" };
   const vote = send([
     { senderId: "local:1", sender: "Reed_0", message: "!lens" },
     { ...order, text: "!lens" },
@@ -163,10 +194,30 @@ try {
     "accepted",
     "rejected",
   ]);
+  const afterVote = fs.readFileSync(file);
+  assert.equal(send([lens]).stderr.trim(), "rejected");
+  assert.deepEqual(fs.readFileSync(file), afterVote);
   assert.equal(
     JSON.parse(open().snapshot()).some((row) => row?.lens === true),
     true,
   );
+  const window = Array.from({ length: 128 }, (_, i) => ({ ...lens, id: "toggle-" + i }));
+  const batch = send(window);
+  assert.equal(batch.status, 0, batch.stderr);
+  assert.deepEqual(batch.stderr.trim().split("\n"), Array(128).fill("accepted"));
+  assert.equal(send([window[0]]).stderr.trim(), "rejected");
+  assert.equal(send([lens]).stderr.trim(), "accepted");
+  assert.equal(send([window[0]]).stderr.trim(), "accepted");
+  const stable = fs.readFileSync(file);
+  fs.writeFileSync(file + ".writing", "busy");
+  const retry = { ...lens, id: "after-failure" };
+  const interrupted = open();
+  assert.throws(() => orderInput(readCrew(config), interrupted)(retry), /EEXIST/);
+  assert.throws(() => interrupted.stop(), /EEXIST/);
+  fs.unlinkSync(file + ".writing");
+  assert.throws(() => interrupted.checkpoint(), /EEXIST/);
+  assert.deepEqual(fs.readFileSync(file), stable);
+  assert.equal(send([retry]).stderr.trim(), "accepted");
   console.log("Crew sizes resumed in Basin", visits, "and account binding preserved");
   for (const count of [1, 5, 9, 14]) {
     write(citizens.slice(0, count));
@@ -208,7 +259,9 @@ try {
     const resumed = orderInput(crew, live);
     assert.equal(resumed(event), false);
     assert.equal(resumed({ senderId: event.account, message: "!lens" }), false);
-    assert.ok(resumed({ senderId: event.account, message: "!trail" }));
+    const incoming = { ...order, account: event.account };
+    assert.ok(resumed(incoming));
+    assert.equal(orderInput(crew, load(pathA))(incoming), false);
     assert.ok(!live.snapshot().includes(event.account));
     const members = JSON.parse(live.snapshot()).filter((row) => row?.look && row.name);
     assert.deepEqual(
@@ -232,7 +285,18 @@ try {
   const town = resumeTown();
   assert.ok(town.join("later:1", "Zoe"));
   assert.ok(town.join("later:2", "Ada"));
+  const originalOrder = { ...order, account: "local:0" };
+  assert.ok(orderInput(ordinary, town)(originalOrder));
   const saved = JSON.parse(fs.readFileSync(townFile, "utf8"));
+  assert.equal(saved.version, 4);
+  assert.equal(saved.arrivals.aboard, 0);
+  const waiting = resumeTown();
+  assert.equal(waiting.snapshot(), town.snapshot());
+  assert.equal(orderInput(ordinary, waiting)(originalOrder), false);
+  const forged = JSON.stringify({ ...saved, deliveries: [["Zoe", saved.deliveries[0][1]]] });
+  fs.writeFileSync(townFile, forged);
+  assert.throws(resumeTown, /Invalid delivery history/);
+  assert.equal(fs.readFileSync(townFile, "utf8"), forged);
   const { seats } = saved.arrivals;
   for (const arrivals of [
     { seats: [], aboard: 0 },

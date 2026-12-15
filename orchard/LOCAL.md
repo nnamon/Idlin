@@ -94,9 +94,15 @@ Send the example as a single line of at most 512 characters. The adapter
 must authenticate accounts and handle moderation before forwarding orders.
 The owner uses the configured account for both citizen and streamer rights.
 Changes to login or display leave the saved name alone. The owner ignores unknown
-event types and rejects repeated IDs among the last 128 command attempts
-per known account in this process. After a restart the adapter must resume
-after the last processed event. There is no live platform connection yet.
+event types. During a session it rejects duplicate IDs among each known
+account’s last 128 command attempts.
+
+The first accepted message upgrades a custom save to version 4. The owner
+saves a digest of the message ID with the order. The last 128 accepted
+IDs per citizen survive a restart, including a display name change.
+Earlier saves have no delivery history. Keep a cursor in the adapter for
+older messages and rejected attempts. Plain terminal orders have no ID.
+There is no live platform connection yet.
 
 To add a citizen, send this line through the same trusted input with
 `--crew`. Leave the original crew file unchanged.

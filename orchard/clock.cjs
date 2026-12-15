@@ -1,5 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
+const { deliveryHistory } = require("./input.cjs");
 
 // The browser and the local owner use the same world, orders and snapshot codec.
 const {
@@ -29,6 +30,7 @@ function localClock(names, saved, persist, onError = console.error, voyage = fal
     if (failure) throw failure;
   }
   function save() {
+    writable();
     try {
       persist?.();
     } catch (error) {
@@ -61,6 +63,7 @@ function localClock(names, saved, persist, onError = console.error, voyage = fal
   return {
     snapshot,
     step,
+    checkpoint: save,
     join(id, name) {
       writable();
       if (!admissions?.join(id, name)) return false;
@@ -168,8 +171,9 @@ function openClock(names, file, onError, voyage = false, binding) {
   if (previous != null) {
     if (
       data === null ||
-      (data.version !== undefined && ![2, 3].includes(data.version)) ||
-      (data.version === 3) !== Object.hasOwn(data, "arrivals") ||
+      (data.version !== undefined && ![2, 3, 4].includes(data.version)) ||
+      (data.version !== 4 && (data.version === 3) !== Object.hasOwn(data, "arrivals")) ||
+      (data.version === 4) !== Object.hasOwn(data, "deliveries") ||
       (data.version === undefined && Object.hasOwn(data, "keys"))
     )
       throw Error("Unsupported owner save version");
@@ -189,11 +193,22 @@ function openClock(names, file, onError, voyage = false, binding) {
   const keysByLabel = new Map(identity?.labels.map(([key, label]) => [label, key]));
   let migrate = identity && previous != null && data.version === undefined;
   const admissions = identity?.admissions;
+  const deliveries = identity && deliveryHistory(identity, data?.deliveries);
+  const resolve = (name) =>
+    keysByLabel.get(name) ?? (admissions?.active().includes(name) ? name : null);
   const owner = localClock(names, initial, checkpoint, onError, voyage, admissions);
   function checkpoint() {
     const snapshot = owner.snapshot();
     const arrivals = admissions?.record();
-    const metadata = identity ? { version: arrivals ? 3 : 2, keys: identity.keys, arrivals } : {};
+    const receipts = deliveries?.record();
+    const metadata = identity
+      ? {
+          version: receipts ? 4 : arrivals ? 3 : 2,
+          keys: identity.keys,
+          arrivals,
+          deliveries: receipts,
+        }
+      : {};
     const next = binding
       ? JSON.stringify({ ...metadata, binding, world: JSON.parse(snapshot) })
       : snapshot;
@@ -228,15 +243,13 @@ function openClock(names, file, onError, voyage = false, binding) {
   }
   return {
     ...owner,
-    checkpoint,
     names: [...names].sort(),
     labels: identity?.labels,
     arrivals: () => admissions?.active() ?? [],
     arrivalName: (account) => admissions?.resolve(account),
+    deliver: (label, id, apply) => deliveries?.deliver(resolve(label), id, apply) ?? false,
     chat: (label, message) => {
       if (!identity) return owner.chat(label, message);
-      const resolve = (name) =>
-        keysByLabel.get(name) ?? (admissions.active().includes(name) ? name : null);
       const key = resolve(label);
       if (typeof message === "string" && message.startsWith("!give ")) {
         const gift = /^!give ([1-9][0-9]*) (\S+)$/.exec(message);

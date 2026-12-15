@@ -20,9 +20,10 @@ Node 24 and desktop Chromium. It needs no workspace installation.
 [Input](../orchard/input.cjs) resolves the sender before the
 [clock](../orchard/clock.cjs) applies an order. Account bindings stay
 outside the world. Test identity and restarts with `crew-test.cjs`.
-The owner remembers the last 128 message IDs per account in memory.
-Restarting the owner clears that history. A reconnecting adapter must
-track which messages it has already delivered.
+The owner remembers the last 128 command attempts per account in memory.
+A version 4 custom save also keeps digests of the last 128 accepted
+message IDs per citizen. The order and digest share a checkpoint. The
+adapter needs its own cursor for older deliveries and rejected attempts.
 
 [Runtime](../orchard/runtime.cjs) still loads JavaScript files into a
 shared scope. Put reusable rules behind [rules.ts](../orchard/rules.ts).

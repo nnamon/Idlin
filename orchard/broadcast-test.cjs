@@ -127,6 +127,10 @@ async function check() {
     assert.ok(resumed[0] > held);
     assert.deepEqual(resumed.slice(1), [first.name, 0, null, 15]);
     if (chat) {
+      const response = once(owner.stderr, "data", { signal: AbortSignal.timeout(5000) });
+      owner.stdin.write(JSON.stringify({ ...order, id: "chat-hunt", text: "!hunt first" }) + "\n");
+      const [reply] = await response;
+      assert.equal(reply.toString().trim(), "rejected");
       await page.waitForFunction(() => document.getElementById("name").textContent === "Rowan");
       await page.keyboard.press("/");
       await page.locator("#query").fill(first.name);

@@ -26,9 +26,12 @@ Following controls. It must never run a second copy of an owner’s world.
    Following. The owner stores these keys in account ID order and checks
    the original roster fingerprint on load. Only the adapter sees IDs.
    The viewer receives key and label pairs. The first owner upgrade keeps the legacy bytes in a sibling
-   `.v1` file. Unknown versions fail before writing. The first accepted
-   join upgrades the save to version 3. The owner keeps account hashes
-   and pending names private. New citizens enter in request order at
+   `.v1` file. Unknown versions fail before writing. Version 3 adds
+   queued arrivals to saves without delivery history. The owner keeps account hashes
+   and pending names private. Version 4 adds the last 128 accepted message
+   digests per permanent citizen key to that same checkpoint. A separate
+   receipt file could get ahead of the world or lag behind after a crash.
+   New citizens enter in request order at
    the next ordinary landing so expedition outcomes stay with the crew
    that set out. Move to generated
    keys before admitting a new citizen who could reuse a former name.
