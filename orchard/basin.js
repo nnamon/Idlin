@@ -69,51 +69,13 @@ function drawPostLights(world) {
   }
   pen.restore();
 }
-const westRoad = [
-  [895, 534],
-  [736, 552],
-  [600, 521],
-  [484, 502],
-];
-const northFord = [
-  [1066, 463],
-  [1174, 393],
-  [1240, 370],
-  [1386, 370],
-  [1464, 341],
-];
-const southFord = [
-  [1051, 572],
-  [1112, 671],
-  [1190, 709],
-  [1418, 709],
-];
-const highRoad = [
-  [1055, 390],
-  [1006, 196],
-  [838, 99],
-  [605, 23],
-  [455, -163],
-];
-const lowRoad = [
-  [1051, 572],
-  [1112, 671],
-  [1074, 783],
-  [995, 842],
-  [1118, 1026],
-  [956, 1172],
-  [626, 1270],
-];
-const westMarch = [...westRoad, [338, 525], [254, 581], [-84, 560], [-411, 385], [-702, 418]];
-const eastMarch = [
-  ...southFord,
-  [1542, 638],
-  [1650, 603],
-  [1740, 595],
-  [2020, 654],
-  [2216, 514],
-  [2490, 467],
-];
+const {
+  northFord,
+  southFord,
+  eastMarch,
+  sites: basinDefinitions,
+  mill: basinMill,
+} = orchardRules.destinations;
 const saltHeaps = [
   [-66, 8],
   [-40, 5],
@@ -188,63 +150,12 @@ const harvestYards = {
     [-31, -6],
   ],
 };
-const basinSites = [
-  ["Pears", 3, null, ...westRoad, [390, 423], [346, 350]],
-  ["Iron", 5, null, ...westRoad, [338, 525], [254, 581]],
-  ["Bog oak", 9, "sower", ...westRoad, [421, 593], [294, 677], [177, 776]],
-  ["Flax", 3, null, [895, 534], [820, 613], [698, 678]],
-  ["Amber", 12, "drake", [895, 534], [820, 613], [774, 735], [642, 793], [492, 864]],
-  ["Reeds", 4, null, [1051, 572], [1112, 671], [1074, 783], [995, 842]],
-  ["Silver", 10, "keeper", ...northFord, [1572, 287], [1688, 298]],
-  ["Salt", 6, null, ...northFord, [1527, 410], [1539, 493]],
-  ["Copper", 14, "reaper", ...southFord, [1542, 638], [1650, 603], [1740, 595]],
-  ["River glass", 16, "drake", ...southFord, [1480, 794], [1550, 853], [1660, 866]],
-  ["Wool", 7, null, ...westMarch, [-883, 266], [-1228, 293], [-1511, 138]],
-  ["Tin", 12, "keeper", ...highRoad, [263, -324], [-21, -351], [-346, -183], [-635, -229]],
-  ["Barley", 8, null, ...lowRoad, [380, 1464], [164, 1504], [-127, 1690]],
-  ["Quartz", 11, "keeper", ...eastMarch, [2630, 264], [2896, 257], [3230, 33]],
-  ["Hemp", 8, null, ...eastMarch, [2645, 726], [2539, 1054], [2763, 1295], [3014, 1514]],
-  ["Slate", 13, "reaper", ...westMarch, [-929, 622], [-1232, 761], [-1533, 689]],
-  [
-    "Resin",
-    9,
-    "sower",
-    ...westRoad,
-    [421, 593],
-    [294, 677],
-    [177, 776],
-    [-119, 897],
-    [-560, 1028],
-    [-881, 1413],
-    [-1254, 1505],
-  ],
-  ["Madder", 6, null, ...highRoad, [651, -382], [921, -435]],
-  ["Opal", 15, "drake", ...lowRoad, [701, 1558], [912, 1809]],
-  ["Lead", 14, "reaper", ...eastMarch, [2841, 605], [3079, 841], [3507, 762]],
-  [
-    "Cider apples",
-    7,
-    null,
-    ...northFord,
-    [1572, 287],
-    [1688, 298],
-    [1873, 68],
-    [2101, -97],
-    [2471, -205],
-  ],
-  [
-    "Pitch",
-    10,
-    "sower",
-    ...southFord,
-    [1480, 794],
-    [1550, 853],
-    [1660, 866],
-    [1964, 1036],
-    [1888, 1318],
-    [2149, 1680],
-  ],
-];
+const basinSites = basinDefinitions.map(({ name, yieldSize, danger, points }) => [
+  name,
+  yieldSize,
+  danger,
+  ...points,
+]);
 const basinBounds = { left: -1920, top: -1080, width: 5760, height: 3240 };
 const basinScale = 0.42;
 const basinPaces = new WeakMap();
@@ -361,6 +272,14 @@ function startBasin(world) {
   loadBasinGround();
   resetBasin(world);
 }
+const basinRoads = new Map();
+for (const { id, points } of [...basinDefinitions, basinMill]) {
+  const road = route(basinTrail(points));
+  basinRoads.set(id, road);
+  // Terrain painting also loads this script without the save codec.
+  if (typeof landmark === "function") landmark("basin/" + id, road);
+}
+
 function resetBasin(world) {
   world.zoom = 1;
   world.focus = basinGate;
@@ -368,32 +287,27 @@ function resetBasin(world) {
   world.banked = 0;
   world.shots = [];
   world.mill = {
-    name: "Watermill",
-    road: route(
-      basinTrail([
-        [1066, 463],
-        [1163, 402],
-        [1123, 364],
-        [1137, 327],
-      ]),
-    ),
+    id: basinMill.id,
+    name: basinMill.name,
+    road: basinRoads.get(basinMill.id),
     banked: 0,
     stock: 0,
   };
   world.siege = basinSiege();
   world.lost = 0;
-  world.sites = basinSites.map(([name, yieldSize, danger, ...points]) => ({
+  world.sites = basinDefinitions.map(({ id, name, yieldSize, danger, west }) => ({
+    id,
     name,
     yieldSize,
-    road: route(basinTrail(points)),
+    road: basinRoads.get(id),
     stock: yieldSize * 6,
     picked: 0,
     banked: 0,
     danger,
     engine: danger === "reaper" || danger === "sower" ? danger : null,
     guard: danger === "keeper" || danger === "drake" ? danger : null,
-    springDrake: name === "Opal",
-    west: ["drake", "sower", "reaper"].includes(danger) && points.at(-1)[0] < points.at(-2)[0],
+    springDrake: id === "opal",
+    west,
     hp: danger ? yieldSize + 3 : 0,
     rank: 0,
     lastHit: -100,

@@ -507,6 +507,18 @@ order. Preserve field site and jewel references when saving. Restore
 Following by the original key across reloads. The detached owner uses the
 same step function with `openVoyage`.
 
+Define Basin sites in `destinations.ts`. Append a permanent lowercase ID,
+resource label, yield, encounter and at least two integer waypoints. Keep
+assignment order stable. The Watermill has its own ID outside that order.
+Check the painted road and add the resource to its harvest and cargo rules.
+A save refers to each fixed road by `basin/<id>`. Changing its geometry
+requires a migration for citizens already on the road.
+
+Keep the old label map frozen. Only expeditions with no destination IDs
+use that map and the embedded road check. The loader restores site order
+without replacing objects held by citizens. Run `destinations-test.cjs`
+after building the rules bundle to check both catalogues and replay.
+
 At departure, deduct lens materials first. Apply spoilage in site order by
 first delivery. Only then add cargo to stores and convert full batches of
 iron and pitch. A missed departure costs the carried bundle and equipped rewards.

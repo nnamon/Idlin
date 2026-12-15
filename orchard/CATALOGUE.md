@@ -48,7 +48,7 @@ hold for the entire stop. The 5760 × 3240 extent covers nine times the ground
 of a 1920 × 1080 field. Apply the camera to the entire scene, including
 the ship, crew and vegetation. Keep their relative sizes fixed.
 
-`basin.js` supplies the site names, cargo per trip, guardians and waypoints.
+`destinations.ts` supplies the site names, cargo per trip, guardians and waypoints.
 `basinTrail` rounds the waypoints for both the baked tracks and the walkers.
 The last point is the working position. When moving a site, check its local
 art and the approaches to both bridges at 1× and 4×. The city is registered

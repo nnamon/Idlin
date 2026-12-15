@@ -109,6 +109,68 @@ function fieldKitMatches(scout, owner) {
   );
 }
 
+// Old voyages embedded the rounded road and cumulative distances. Only
+// accept the original geometry before replacing it with the named route.
+function matchesBasinRoad(saved, road) {
+  return (
+    Array.isArray(saved?.points) &&
+    saved.points.length === road.points.length &&
+    saved.points.every(
+      (p, i) => Array.isArray(p) && p.length === 2 && p.every((n, j) => n === road.points[i][j]),
+    ) &&
+    Array.isArray(saved.stops) &&
+    saved.stops.length === road.stops.length &&
+    saved.stops.every((n, i) => typeof n === "number" && Math.abs(n - road.stops[i]) < 1e-8) &&
+    saved.length === saved.stops.at(-1)
+  );
+}
+
+function restoreDestinations(field) {
+  if (!Array.isArray(field.sites) || field.sites.length !== basinDefinitions.length) return false;
+  const destinations = [...field.sites, field.mill];
+  if (destinations.some((site) => !site || typeof site !== "object" || Array.isArray(site)))
+    return false;
+  const legacy = destinations.every((site) => !Object.hasOwn(site, "id"));
+  const byId = new Map();
+  for (const site of destinations) {
+    const id = legacy ? orchardRules.destinations.legacy.get(site.name) : site.id;
+    const road = basinRoads.get(id);
+    if (
+      !road ||
+      byId.has(id) ||
+      !Number.isSafeInteger(site.banked) ||
+      site.banked < 0 ||
+      (legacy ? site.road === road || !matchesBasinRoad(site.road, road) : site.road !== road)
+    )
+      return false;
+    byId.set(id, site);
+  }
+  if (byId.get(basinMill.id) !== field.mill || field.mill.name !== basinMill.name) return false;
+  for (const definition of basinDefinitions) {
+    const { id, name, yieldSize, danger } = definition;
+    const site = byId.get(id);
+    if (
+      !site ||
+      site.name !== name ||
+      site.yieldSize !== yieldSize ||
+      site.danger !== danger ||
+      site.guard !== (danger === "keeper" || danger === "drake" ? danger : null) ||
+      site.engine !== (danger === "sower" || danger === "reaper" ? danger : null) ||
+      site.west !== definition.west ||
+      site.springDrake !== (id === "opal")
+    )
+      return false;
+  }
+  // Keep all references from active orders and queued changes of route.
+  for (const [i, { id }] of basinDefinitions.entries()) field.sites[i] = byId.get(id);
+  if (legacy)
+    for (const [id, site] of byId) {
+      site.id = id;
+      site.road = basinRoads.get(id);
+    }
+  return true;
+}
+
 function validateExpedition(town) {
   const field = town.expedition;
   return (
@@ -130,17 +192,14 @@ function validateExpedition(town) {
         field.siege.reserve <= wheelSlots
       : field.siege.reserve == null) &&
     field.mill &&
+    Array.isArray(field.sites) &&
     Array.isArray(field.shots) &&
     field.shots.every(
       (shot) =>
         shot &&
+        field.sites.includes(shot.site) &&
         (shot.damage === undefined ||
           (Number.isSafeInteger(shot.damage) && shot.damage > 0 && shot.damage <= 1000)),
-    ) &&
-    field.sites.length === basinSites.length &&
-    field.sites.every(
-      (site, i) =>
-        site.name === basinSites[i][0] && Number.isSafeInteger(site.banked) && site.banked >= 0,
     ) &&
     field.crew.length === town.crew.length &&
     field.crew.every(
@@ -150,8 +209,10 @@ function validateExpedition(town) {
         fieldKitMatches(member, town.crew[i]) &&
         member.name === town.crew[i].name &&
         Object.hasOwn(basinStyles, member.style) &&
+        (member.nextSite == null || field.sites.includes(member.nextSite)) &&
         (member.site === field.mill || field.sites.includes(member.site)),
-    )
+    ) &&
+    restoreDestinations(field)
   );
 }
 
