@@ -326,9 +326,18 @@ uses the 132 original slots in `legacyLandmarks` followed by the graph
 records. Never append to that list. On the next save, schema 2 writes
 `[string]` for a fixed landmark, `[number]` for a zero-based record
 and `[]` for an absent value. Preserve the shared objects on reload.
-Register fixed paths with `namedRoute` in `world.js`. Waypoint IDs
+Each runtime calls `createRoutes()` in `routes.ts` once. Register fixed
+paths there with `namedRoute`. Keep shared points by reference. Waypoint IDs
 include coordinates and station IDs include trade names. Provide a
 migration before moving a registered point or renaming a trade.
+
+`deck.ts` owns berth access, gangway reservations and transfer steps.
+`world.js` supplies the bank or shore starting point and advances
+walkers in crew order. The transfer reads the earlier walkers’ previous
+positions so everyone sees the same queue at the start of a tick.
+Lengths and progress still use floating point. The saved transfer
+contains its route, including cumulative stops. Keep the arrival ticks
+in `content-test.cjs` as a reference for integer movement.
 
 The stop ID in `$stop` must agree with the journey counter. Changing
 the circuit order requires migration. Both Rimewater visits have

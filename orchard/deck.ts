@@ -1,0 +1,185 @@
+import { type Point, position, type Route, route } from "./routes.ts";
+
+export type Seat = { index: number; seat?: number | undefined };
+export type Trip = { path: Route; at: number; previous: number; wait?: number | undefined };
+export type Walker = Seat & { transfer?: Trip | null | undefined; walk: number; face: number };
+export type Crossing = Walker & { transfer: Trip };
+export type Direction = 1 | -1;
+export const pace = 4.6;
+
+export function createDeck() {
+  const berths: Point[] = [
+    [513, 405],
+    [732, 398],
+    [225, 292],
+    [460, 288],
+    [375, 298],
+    [295, 281],
+    [136, 399],
+    [617, 410],
+    [235, 390],
+    [296, 408],
+    [354, 395],
+    [427, 410],
+    [154, 284],
+    [533, 286],
+    [672, 392],
+    [496, 296],
+    [323, 427],
+    [548, 425],
+    [842, 376],
+    [902, 346],
+  ];
+  const stairs: [Point, Point] = [
+    [565, 292],
+    [697, 402],
+  ];
+  // These two flights descend to the right. Keep the existing route points
+  // independent so a saved visit keeps the same shared references.
+  const deckFlights = (
+    [
+      [stairs[0], stairs[1], 20],
+      [[785, 402], [827, 447], 8],
+    ] as [Point, Point, number][]
+  ).map(([[topX, top], [x, y], count]) => {
+    const run = (x - topX) / count,
+      rise = (y - top) / count;
+    return {
+      x,
+      y,
+      run,
+      rise,
+      count,
+      edge: 0,
+      pitch: Math.hypot(run, rise),
+      depth: 0.7 + (y + top) * 0.00017,
+      deck: true,
+    };
+  });
+  function berth(member: Seat) {
+    return berths[member.seat ?? member.index]!;
+  }
+  // The freight planks meet the workshop floor at the head of the gangway.
+  function deckAccess(home: Point): Point[] {
+    if (home[1] > 411) return [[home[0] < 433 ? 397 : 497, 410]];
+    return home[0] > 785 ? [[785, 402]] : [];
+  }
+  function approachBerth(member: Seat, start: Point, left: number) {
+    const ashore = left > 840;
+    const seat = berth(member),
+      upper = seat[1] < 310;
+    const approach: Point[] = ashore
+      ? [
+          [844, 521],
+          [827, 447],
+          [785, 402],
+        ]
+      : left > 750 || seat[0] > 785
+        ? [[785, 402]]
+        : [];
+    return route([
+      start,
+      ...approach,
+      ...(upper ? [...stairs].reverse() : seat[1] > 411 ? deckAccess(seat) : []),
+      seat,
+    ]);
+  }
+  function transfer(member: Crossing, sign: Direction, crew: Walker[]) {
+    const trip = member.transfer;
+    trip.previous = trip.at;
+    if (trip.wait && trip.wait > 0) {
+      trip.wait--;
+      return;
+    }
+    trip.at = Math.min(trip.path.length, Math.max(0, trip.at + sign * pace));
+    if (sign > 0 && berth(member)[1] < 310) {
+      // Routes converge from both ends of the deck. Compare distance from
+      // the bottom step, using the same start-of-tick positions for everyone.
+      const foot = trip.path.stops.at(-3)!;
+      const offset = trip.previous - foot;
+      if (offset >= -120 && trip.previous < trip.path.stops.at(-2)!) {
+        for (const other of crew) {
+          const leader = other.transfer;
+          if (!leader || other === member || berth(other)[1] >= 310) continue;
+          const at = other.index < member.index ? leader.previous : leader.at;
+          const ahead = at - leader.path.stops.at(-3)!;
+          if (ahead < offset || (ahead === offset && other.index > member.index)) continue;
+          trip.at = Math.max(trip.previous, Math.min(trip.at, foot + ahead - 22));
+        }
+      }
+    }
+    const dx = position(trip.path, trip.at)[0] - position(trip.path, trip.previous)[0];
+    member.walk += Math.abs(trip.at - trip.previous);
+    if (dx) member.face = Math.sign(dx);
+  }
+  return { berths, stairs, deckFlights, berth, deckAccess, transfer, approachBerth };
+}
+// Berths line the front rail. Walk behind them, then turn in to stop.
+// Keep the distance parameter on the original path for saved transfers.
+export function deckPoint(path: Route, at: number): Point {
+  const point = position(path, at);
+  const segment = path.stops.findIndex((stop) => stop > at);
+  if (segment <= 0) return point;
+  const from = path.points[segment - 1]!,
+    to = path.points[segment]!;
+  if (
+    Math.min(from[1], to[1]) < 380 ||
+    Math.max(from[1], to[1]) > 411 ||
+    Math.abs(from[0] - to[0]) < 78
+  )
+    return point;
+  const near = Math.min(at - path.stops[segment - 1]!, path.stops[segment]! - at);
+  const short = Math.abs(from[0] - to[0]) < 125;
+  const t = Math.min(near / (short ? 42 : 66), 1);
+  // Stay in front of the winch and the wheels under the staircase.
+  const clearance = Math.max(0, Math.min(1, (point[0] - 510) / 65));
+  const aisle = 376 + 13 * clearance * clearance * (3 - 2 * clearance);
+  return [point[0], point[1] + (aisle - point[1]) * t * t * (3 - 2 * t)];
+}
+// Reserve the instant each walker passes the head of the narrow flight.
+// Each tick an approaching walker covers 4.6 units. Delay at the origin
+// so the gangway and treads remain clear of anyone waiting their turn.
+function deckSlot(trip: Trip, sign: Direction) {
+  const head = trip.path.points.findIndex(([x, y]) => x === 785 && y === 402);
+  // A worker arriving from the west joins at the upper flight.
+  // Reserve the equivalent time 88 units before that merge.
+  const upper = trip.path.points.at(-1)![1] < 310;
+  const [start, base] = trip.path.points[0]!;
+  if (head < 0 && !upper && (base < 380 || base > 411 || start < 697)) return null;
+  const stop =
+    head >= 0 ? trip.path.stops[head]! : upper ? trip.path.stops.at(-3)! - 88 : start - 785;
+  return ((stop - trip.at) * sign) / pace + (trip.wait ?? 0);
+}
+function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number) {
+  const due = deckSlot(trip, sign);
+  if (due === null) return;
+  const booked = others
+    .map((other) => deckSlot(other, sign))
+    .filter((time) => time !== null)
+    .sort((a, b) => a - b);
+  for (const spacing of [6, 5, 4]) {
+    let wait = 0;
+    for (const time of booked) {
+      if (Math.abs(due + wait - time) < spacing) wait = Math.ceil(time + spacing - due);
+    }
+    if (wait <= slack) {
+      trip.wait = wait;
+      return;
+    }
+  }
+}
+export function scheduleDeck(crew: readonly { transfer: Trip }[], sign: Direction) {
+  // A late arrival can change the queue only for people still at the origin.
+  const remaining = (t: Trip) => (sign > 0 ? t.path.length - t.at : t.at);
+  const trips = crew.map((m) => m.transfer).sort((a, b) => remaining(b) - remaining(a));
+  if (!trips.length) return;
+  const ticks = (t: Trip) => Math.ceil(remaining(t) / pace);
+  const duration = ticks(trips[0]!);
+  const ready = trips.filter((t) => remaining(t) !== t.path.length);
+  for (const trip of trips) {
+    if (remaining(trip) !== trip.path.length) continue;
+    trip.wait = 0;
+    bookFlight(trip, sign, ready, duration - ticks(trip));
+    ready.push(trip);
+  }
+}

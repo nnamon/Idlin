@@ -362,7 +362,7 @@ The save carries the existing target reference, charge and road position.
 The renderer uses the same aim for a runner and a standing fighter.
 
 The upper deck has twenty rises and the gangway approach has eight.
-`deckFlights` in `world.js` sets the run and rise for both the painted
+`deckFlights` in `deck.ts` sets the run and rise for both the painted
 oak steps in `paintCitadel` and the poses in `deckPosition`. Bake with
 `build.cjs` after a change. The first endpoint is the top. The feet
 move down to the right here and down to the left on the Sun Steps.
@@ -905,7 +905,7 @@ in place. Both runs bake into `lock-steps.webp` with `regions.cjs`.
 The Sun Steps has a separate shoreline in `art/banks.js`. The olive terraces
 and flooded portico in `sunGardens` sit outside the walking routes. Use
 `regionTrails(4)` for both the arriving party and the landed crew. The
-terrain bake reads the same `sunTrails` points from `world.js`. Keep the
+terrain bake reads the same `sunTrails` points from `routes.ts`. Keep the
 bridge span and sluice endpoint fixed until their moving layers change.
 The seed drill takes the upper path. The keeper guards the middle flight,
 and the lower path ends at the sluice.

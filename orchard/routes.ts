@@ -1,0 +1,261 @@
+export type Point = [number, number];
+export type Route = {
+  points: Point[];
+  stops: number[];
+  length: number;
+  stairStart?: number | undefined;
+  stairEnd?: number | undefined;
+  ice?: boolean | undefined;
+  split?: boolean | undefined;
+  refuge?: number | undefined;
+  trail?: Route | undefined;
+};
+export const distance = (from: Point, to: Point) => Math.hypot(from[0] - to[0], from[1] - to[1]);
+export function route(points: Point[]): Route {
+  const stops = [0];
+  for (let index = 1; index < points.length; index++)
+    stops.push(stops[index - 1]! + distance(points[index - 1]!, points[index]!));
+  return { points, stops, length: stops.at(-1)! };
+}
+export function position(path: Route, travel: number): Point {
+  const end = path.stops.findIndex((value) => value >= travel);
+  if (end < 1) return path.points[end === 0 ? 0 : path.points.length - 1]!;
+  const weight = (travel - path.stops[end - 1]!) / (path.stops[end]! - path.stops[end - 1]!);
+  const [x, y] = path.points[end]!;
+  const [fromX, fromY] = path.points[end - 1]!;
+  return [x * weight + fromX * (1 - weight), y * weight + fromY * (1 - weight)];
+}
+
+// Landmark registration belongs to one world script and its save reader.
+export function createRoutes() {
+  const fixedPaths = new Map<string, Route>();
+  function namedRoute(id: string, points: Point[]) {
+    if (fixedPaths.has(id)) throw Error("Duplicate route " + id);
+    const path = route(points);
+    fixedPaths.set(id, path);
+    return path;
+  }
+  const roads = [
+    namedRoute("orchard/press", [
+      [866, 532],
+      [738, 564],
+      [599, 600],
+      [473, 645],
+      [332, 728],
+      [238, 767],
+    ]),
+    namedRoute("orchard/sort", [
+      [866, 532],
+      [738, 564],
+      [599, 600],
+      [495, 645],
+      [605, 678],
+      [708, 743],
+      [782, 849],
+    ]),
+    namedRoute("deck/west", [
+      [241, 402],
+      [503, 402],
+    ]),
+    namedRoute("deck/east", [
+      [734, 401],
+      [544, 401],
+    ]),
+    namedRoute("quay", [
+      [786, 444],
+      [875, 549],
+      [970, 606],
+    ]),
+    namedRoute("orchard/north", [
+      [985, 602],
+      [1370, 602],
+      [1455, 569],
+      [1503, 511],
+      [1533, 436],
+      [1620, 384],
+    ]),
+    namedRoute("orchard/sluice", [
+      [985, 602],
+      [1370, 602],
+      [1430, 588],
+      [1544, 666],
+      [1651, 672],
+    ]),
+    namedRoute("orchard/east", [
+      [985, 602],
+      [1370, 602],
+      [1455, 569],
+      [1503, 511],
+      [1580, 502],
+      [1696, 534],
+    ]),
+  ];
+  const snowRoads = [
+    namedRoute("winter/press", [
+      [866, 532],
+      [822, 584],
+      [790, 654],
+      [770, 742],
+      [734, 811],
+      [662, 879],
+      [594, 911],
+      [539, 923],
+    ]),
+    namedRoute("winter/sort", [
+      [866, 532],
+      [755, 533],
+      [636, 550],
+      [522, 586],
+      [446, 625],
+      [343, 649],
+      [245, 648],
+    ]),
+  ];
+  const workplace = (town: { journeys: number }, role: number) =>
+    role < 2 && town.journeys % 2 ? snowRoads[role] : roads[role];
+  const winterTrails = [
+    namedRoute("winter/north", [
+      [985, 602],
+      [1414, 578],
+      [1456, 423],
+      [1494, 336],
+    ]),
+    namedRoute("winter/tow", [
+      [985, 602],
+      [1368, 602],
+      [1463, 712],
+      [1536, 758],
+      [1599, 744],
+    ]),
+    namedRoute("winter/east", [
+      [985, 602],
+      [1414, 581],
+      [1443, 518],
+      [1550, 509],
+      [1635, 472],
+      [1734, 465],
+    ]),
+  ];
+  const sunStair: Point[] = [
+    [985, 602],
+    [1370, 602],
+    [1428, 565],
+  ];
+  const sunTrails = [
+    route([...sunStair, [1434, 509], [1461, 463], [1508, 435], [1541, 384], [1585, 370]]),
+    route([
+      [985, 602],
+      [1370, 602],
+      [1440, 624],
+      [1496, 662],
+      [1558, 677],
+      [1651, 672],
+    ]),
+    route([...sunStair, [1504, 544], [1570, 554], [1621, 537], [1666, 503], [1732, 491]]),
+  ];
+  sunTrails[0]!.stairStart = sunTrails[0]!.stops[3]!;
+  sunTrails[0]!.stairEnd = sunTrails[0]!.stops[6]!;
+  sunTrails[2]!.stairStart = sunTrails[2]!.stops[5]!;
+  sunTrails[2]!.stairEnd = sunTrails[2]!.stops[6]!;
+  // Projected tread centres and edge slope, shared by the scenery and walk.
+  const sunFlights = (
+    [
+      [0, 3, 9, 26],
+      [0, 5, 10, 27],
+      [2, 5, 7, 21],
+    ] as const
+  ).map(([routeIndex, index, count, width]) => {
+    const trail = sunTrails[routeIndex]!;
+    const [x, y] = trail.points[index]!;
+    const [end, top] = trail.points[index + 1]!;
+    const run = (end - x) / count,
+      rise = (y - top) / count;
+    return {
+      role: routeIndex + 5,
+      x,
+      y,
+      run,
+      rise,
+      count,
+      width,
+      edge: (0.21 * run) / rise,
+      pitch: Math.hypot(run, rise),
+      depth: 0.7 + (y + top) * 0.00017,
+      offset: trail.stops[index]! - trail.stairStart!,
+    };
+  });
+  const farTrails = {
+    2: route([...roads[7]!.points.slice(0, 3), [1510, 554], [1548, 468], [1676, 462], [1696, 534]]),
+    3: route([...winterTrails[2]!.points.slice(0, 3), [1520, 467], [1590, 439], [1734, 465]]),
+    4: sunTrails[2]!,
+  };
+  const worksTrails = [
+    route([
+      [985, 602],
+      [1370, 602],
+      [1411, 545],
+      [1418, 467],
+      [1421, 425],
+      [1440, 399],
+      [1514, 376],
+      [1620, 384],
+    ]),
+    route([
+      [985, 602],
+      [1370, 602],
+      [1435, 642],
+      [1517, 640],
+      [1591, 677],
+      [1651, 672],
+    ]),
+    farTrails[2],
+  ];
+  worksTrails[0]!.stairStart = worksTrails[0]!.stops[2]!;
+  worksTrails[0]!.stairEnd = worksTrails[0]!.stops[5]!;
+  const mereTrails = [
+    route([
+      [985, 602],
+      [1374, 597],
+      [1411, 534],
+      [1394, 463],
+      [1413, 393],
+      [1494, 336],
+    ]),
+    route([
+      [985, 602],
+      [1368, 602],
+      [1460, 634],
+      [1492, 689],
+      [1550, 710],
+      [1599, 744],
+    ]),
+    farTrails[3],
+  ];
+  for (const trail of mereTrails) trail.ice = true;
+  const shelf = namedRoute("winter/shelf", [
+    [985, 602],
+    [948, 531],
+    [963, 482],
+    [1002, 428],
+    [1088, 391],
+    [1172, 380],
+    [1230, 388],
+    [1302, 381],
+    [1440, 361],
+    [1494, 336],
+  ]);
+  return {
+    fixedPaths,
+    namedRoute,
+    roads,
+    snowRoads,
+    workplace,
+    winterTrails,
+    sunTrails,
+    sunFlights,
+    farTrails,
+    worksTrails,
+    mereTrails,
+    shelf,
+  };
+}

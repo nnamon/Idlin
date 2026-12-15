@@ -433,7 +433,11 @@ while the process is stopped.
 
 ## Where to change things
 
-`world.js` owns the 100 ms simulation step and route geometry. `orders.js` checks
+`world.js` owns the 100 ms simulation step. `routes.ts` defines paths and
+interpolation. `deck.ts` schedules the gangway and moves the crew between
+the shore and their berths. Rebuild `dist/rules.js` after changes with
+`docker compose run --rm dev node packages/client/orchard.mjs`.
+`orders.js` checks
 the named citizen's current choices in `issueOrder(world, name, id)` before
 applying an order. Unknown citizens and unavailable orders return false.
 `view.js` handles
@@ -442,7 +446,7 @@ city and landscape. The canvas is capped at 1600 pixels wide; the HUD uses
 `broadcast.css` at display resolution. Reload after editing these files.
 
 `attire.js` fits cloth and equipment to anchors from each pose. Following a
-citizen draws their poses at twice the atlas resolution, caching up to 48
+citizen draws their poses at twice the atlas resolution, caching up to 56
 frames. Gear is drawn behind and in front of the dressed figure so a
 fitting can change mid-stride. Hair and base clothes are drawn into the
 figure from the citizen's saved choices.

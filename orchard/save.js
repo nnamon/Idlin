@@ -281,7 +281,10 @@ function unpackWorld(text, names, arrivals = []) {
             ? trip.at !== 0
             : world.phase !== "unloading" || trip.at !== trip.path.length)) ||
         trip.wait >
-          Math.ceil(Math.max(...world.crew.map((m) => m.transfer?.path.length ?? 0)) / 4.6))
+          Math.ceil(
+            Math.max(...world.crew.map((m) => m.transfer?.path.length ?? 0)) /
+              orchardRules.deck.pace,
+          ))
     )
       throw Error("Invalid gangway wait");
     if (citizen.sashOrder) {

@@ -1,222 +1,23 @@
 const { content, loot, progression, tactics } = orchardRules;
-const distance = (from, to) => Math.hypot(from[0] - to[0], from[1] - to[1]);
-function route(points) {
-  const stops = [0];
-  for (let index = 1; index < points.length; index++)
-    stops.push(stops[index - 1] + distance(points[index - 1], points[index]));
-  return { points, stops, length: stops.at(-1) };
-}
-function position(path, travel) {
-  const end = path.stops.findIndex((value) => value >= travel);
-  if (end < 1) return path.points[end === 0 ? 0 : path.points.length - 1];
-  const weight = (travel - path.stops[end - 1]) / (path.stops[end] - path.stops[end - 1]);
-  return path.points[end].map(
-    (value, axis) => value * weight + path.points[end - 1][axis] * (1 - weight),
-  );
-}
-const fixedPaths = new Map();
-function namedRoute(id, points) {
-  if (fixedPaths.has(id)) throw Error("Duplicate route " + id);
-  const path = route(points);
-  fixedPaths.set(id, path);
-  return path;
-}
-const roads = [
-  namedRoute("orchard/press", [
-    [866, 532],
-    [738, 564],
-    [599, 600],
-    [473, 645],
-    [332, 728],
-    [238, 767],
-  ]),
-  namedRoute("orchard/sort", [
-    [866, 532],
-    [738, 564],
-    [599, 600],
-    [495, 645],
-    [605, 678],
-    [708, 743],
-    [782, 849],
-  ]),
-  namedRoute("deck/west", [
-    [241, 402],
-    [503, 402],
-  ]),
-  namedRoute("deck/east", [
-    [734, 401],
-    [544, 401],
-  ]),
-  namedRoute("quay", [
-    [786, 444],
-    [875, 549],
-    [970, 606],
-  ]),
-  namedRoute("orchard/north", [
-    [985, 602],
-    [1370, 602],
-    [1455, 569],
-    [1503, 511],
-    [1533, 436],
-    [1620, 384],
-  ]),
-  namedRoute("orchard/sluice", [
-    [985, 602],
-    [1370, 602],
-    [1430, 588],
-    [1544, 666],
-    [1651, 672],
-  ]),
-  namedRoute("orchard/east", [
-    [985, 602],
-    [1370, 602],
-    [1455, 569],
-    [1503, 511],
-    [1580, 502],
-    [1696, 534],
-  ]),
-];
-const snowRoads = [
-  namedRoute("winter/press", [
-    [866, 532],
-    [822, 584],
-    [790, 654],
-    [770, 742],
-    [734, 811],
-    [662, 879],
-    [594, 911],
-    [539, 923],
-  ]),
-  namedRoute("winter/sort", [
-    [866, 532],
-    [755, 533],
-    [636, 550],
-    [522, 586],
-    [446, 625],
-    [343, 649],
-    [245, 648],
-  ]),
-];
-const workplace = (town, role) => (role < 2 && town.journeys % 2 ? snowRoads[role] : roads[role]);
-const winterTrails = [
-  namedRoute("winter/north", [
-    [985, 602],
-    [1414, 578],
-    [1456, 423],
-    [1494, 336],
-  ]),
-  namedRoute("winter/tow", [
-    [985, 602],
-    [1368, 602],
-    [1463, 712],
-    [1536, 758],
-    [1599, 744],
-  ]),
-  namedRoute("winter/east", [
-    [985, 602],
-    [1414, 581],
-    [1443, 518],
-    [1550, 509],
-    [1635, 472],
-    [1734, 465],
-  ]),
-];
+const { route, position, distance, createRoutes } = orchardRules.routes;
+const {
+  fixedPaths,
+  namedRoute,
+  roads,
+  snowRoads,
+  workplace,
+  winterTrails,
+  sunTrails,
+  sunFlights,
+  farTrails,
+  worksTrails,
+  mereTrails,
+  shelf,
+} = createRoutes();
+const { deckPoint, scheduleDeck, createDeck } = orchardRules.deck;
+const { berths, stairs, deckFlights, berth, deckAccess, transfer, approachBerth } = createDeck();
 const { fieldEngines, bankGuards, circuit } = content;
 const regionNames = circuit.map((stop) => stop.name);
-const sunStair = [
-  [985, 602],
-  [1370, 602],
-  [1428, 565],
-];
-const sunTrails = [
-  route([...sunStair, [1434, 509], [1461, 463], [1508, 435], [1541, 384], [1585, 370]]),
-  route([
-    [985, 602],
-    [1370, 602],
-    [1440, 624],
-    [1496, 662],
-    [1558, 677],
-    [1651, 672],
-  ]),
-  route([...sunStair, [1504, 544], [1570, 554], [1621, 537], [1666, 503], [1732, 491]]),
-];
-sunTrails[0].stairStart = sunTrails[0].stops[3];
-sunTrails[0].stairEnd = sunTrails[0].stops[6];
-sunTrails[2].stairStart = sunTrails[2].stops[5];
-sunTrails[2].stairEnd = sunTrails[2].stops[6];
-// Projected tread centres and edge slope, shared by the scenery and walk.
-const sunFlights = [
-  [0, 3, 9, 26],
-  [0, 5, 10, 27],
-  [2, 5, 7, 21],
-].map(([routeIndex, index, count, width]) => {
-  const trail = sunTrails[routeIndex];
-  const [x, y] = trail.points[index];
-  const [end, top] = trail.points[index + 1];
-  const run = (end - x) / count,
-    rise = (y - top) / count;
-  return {
-    role: routeIndex + 5,
-    x,
-    y,
-    run,
-    rise,
-    count,
-    width,
-    edge: (0.21 * run) / rise,
-    pitch: Math.hypot(run, rise),
-    depth: 0.7 + (y + top) * 0.00017,
-    offset: trail.stops[index] - trail.stairStart,
-  };
-});
-const farTrails = {
-  2: route([...roads[7].points.slice(0, 3), [1510, 554], [1548, 468], [1676, 462], [1696, 534]]),
-  3: route([...winterTrails[2].points.slice(0, 3), [1520, 467], [1590, 439], [1734, 465]]),
-  4: sunTrails[2],
-};
-const worksTrails = [
-  route([
-    [985, 602],
-    [1370, 602],
-    [1411, 545],
-    [1418, 467],
-    [1421, 425],
-    [1440, 399],
-    [1514, 376],
-    [1620, 384],
-  ]),
-  route([
-    [985, 602],
-    [1370, 602],
-    [1435, 642],
-    [1517, 640],
-    [1591, 677],
-    [1651, 672],
-  ]),
-  farTrails[2],
-];
-worksTrails[0].stairStart = worksTrails[0].stops[2];
-worksTrails[0].stairEnd = worksTrails[0].stops[5];
-const mereTrails = [
-  route([
-    [985, 602],
-    [1374, 597],
-    [1411, 534],
-    [1394, 463],
-    [1413, 393],
-    [1494, 336],
-  ]),
-  route([
-    [985, 602],
-    [1368, 602],
-    [1460, 634],
-    [1492, 689],
-    [1550, 710],
-    [1599, 744],
-  ]),
-  farTrails[3],
-];
-for (const trail of mereTrails) trail.ice = true;
 const valveDistance = 250;
 const valveTicks = 18;
 const coolingTicks = 9;
@@ -290,18 +91,6 @@ function regionTrails(region) {
 function trails(town) {
   return regionTrails(regionIndex(town));
 }
-const shelf = namedRoute("winter/shelf", [
-  [985, 602],
-  [948, 531],
-  [963, 482],
-  [1002, 428],
-  [1088, 391],
-  [1172, 380],
-  [1230, 388],
-  [1302, 381],
-  [1440, 361],
-  [1494, 336],
-]);
 function chasePath(path, herd) {
   if (!herd?.stand) return path;
   const [left, level] = path.points.at(-1);
@@ -1181,60 +970,6 @@ function winterRun(names, boots, help, press = false) {
   const partner = world.crew.find((member) => member.wave === 3 && member.role === 5);
   partner.deep = help;
   return { world, hunter, partner };
-}
-const berths = [
-  [513, 405],
-  [732, 398],
-  [225, 292],
-  [460, 288],
-  [375, 298],
-  [295, 281],
-  [136, 399],
-  [617, 410],
-  [235, 390],
-  [296, 408],
-  [354, 395],
-  [427, 410],
-  [154, 284],
-  [533, 286],
-  [672, 392],
-  [496, 296],
-  [323, 427],
-  [548, 425],
-  [842, 376],
-  [902, 346],
-];
-const stairs = [
-  [565, 292],
-  [697, 402],
-];
-// These two flights descend to the right. Keep the existing route points
-// independent so a saved visit keeps the same shared references.
-const deckFlights = [
-  [stairs[0], stairs[1], 20],
-  [[785, 402], [827, 447], 8],
-].map(([[topX, top], [x, y], count]) => {
-  const run = (x - topX) / count,
-    rise = (y - top) / count;
-  return {
-    x,
-    y,
-    run,
-    rise,
-    count,
-    edge: 0,
-    pitch: Math.hypot(run, rise),
-    depth: 0.7 + (y + top) * 0.00017,
-    deck: true,
-  };
-});
-function berth(member) {
-  return berths[member.seat ?? member.index];
-}
-// The freight planks meet the workshop floor at the head of the gangway.
-function deckAccess(home) {
-  if (home[1] > 411) return [[home[0] < 433 ? 397 : 497, 410]];
-  return home[0] > 785 ? [[785, 402]] : [];
 }
 function reserveGarden(town) {
   for (const member of town.crew) {
@@ -2514,127 +2249,13 @@ function bankPoint(member, travel) {
 }
 function boardingRoute(member) {
   const [left, base] = member.road.points[0];
-  const scout = member.role >= 5,
-    ashore = left > 840;
+  const scout = member.role >= 5;
   const start = scout
     ? shorePoint(member, 0)
     : member.role < 2
       ? bankPoint(member, 0)
       : [left, base];
-  const seat = berth(member),
-    upper = seat[1] < 310;
-  const approach = ashore
-    ? [
-        [844, 521],
-        [827, 447],
-        [785, 402],
-      ]
-    : left > 750 || seat[0] > 785
-      ? [[785, 402]]
-      : [];
-  return route([
-    start,
-    ...approach,
-    ...(upper ? [...stairs].reverse() : seat[1] > 411 ? deckAccess(seat) : []),
-    seat,
-  ]);
-}
-// Berths line the front rail. Walk behind them, then turn in to stop.
-// Keep the distance parameter on the original path for saved transfers.
-function deckPoint(path, at) {
-  const point = position(path, at);
-  const segment = path.stops.findIndex((stop) => stop > at);
-  if (segment <= 0) return point;
-  const from = path.points[segment - 1],
-    to = path.points[segment];
-  if (
-    Math.min(from[1], to[1]) < 380 ||
-    Math.max(from[1], to[1]) > 411 ||
-    Math.abs(from[0] - to[0]) < 78
-  )
-    return point;
-  const near = Math.min(at - path.stops[segment - 1], path.stops[segment] - at);
-  const short = Math.abs(from[0] - to[0]) < 125;
-  const t = Math.min(near / (short ? 42 : 66), 1);
-  // Stay in front of the winch and the wheels under the staircase.
-  const clearance = Math.max(0, Math.min(1, (point[0] - 510) / 65));
-  const aisle = 376 + 13 * clearance * clearance * (3 - 2 * clearance);
-  return [point[0], point[1] + (aisle - point[1]) * t * t * (3 - 2 * t)];
-}
-// Reserve the instant each walker passes the head of the narrow flight.
-// Each tick an approaching walker covers 4.6 units. Delay at the origin
-// so the gangway and treads remain clear of anyone waiting their turn.
-function deckSlot(trip, sign) {
-  const head = trip.path.points.findIndex(([x, y]) => x === 785 && y === 402);
-  // A worker arriving from the west joins at the upper flight.
-  // Reserve the equivalent time 88 units before that merge.
-  const upper = trip.path.points.at(-1)[1] < 310;
-  const [start, base] = trip.path.points[0];
-  if (head < 0 && !upper && (base < 380 || base > 411 || start < 697)) return null;
-  const stop =
-    head >= 0 ? trip.path.stops[head] : upper ? trip.path.stops.at(-3) - 88 : start - 785;
-  return ((stop - trip.at) * sign) / 4.6 + (trip.wait ?? 0);
-}
-function bookFlight(trip, sign, others, slack) {
-  const due = deckSlot(trip, sign);
-  if (due === null) return;
-  const booked = others
-    .map((other) => deckSlot(other, sign))
-    .filter((time) => time !== null)
-    .sort((a, b) => a - b);
-  for (const spacing of [6, 5, 4]) {
-    let wait = 0;
-    for (const time of booked) {
-      if (Math.abs(due + wait - time) < spacing) wait = Math.ceil(time + spacing - due);
-    }
-    if (wait <= slack) {
-      trip.wait = wait;
-      return;
-    }
-  }
-}
-function scheduleDeck(crew, sign) {
-  // A late arrival can change the queue only for people still at the origin.
-  const remaining = (t) => (sign > 0 ? t.path.length - t.at : t.at);
-  const trips = crew.map((m) => m.transfer).sort((a, b) => remaining(b) - remaining(a));
-  if (!trips.length) return;
-  const ticks = (t) => Math.ceil(remaining(t) / 4.6);
-  const duration = ticks(trips[0]);
-  const ready = trips.filter((t) => remaining(t) !== t.path.length);
-  for (const trip of trips) {
-    if (remaining(trip) !== trip.path.length) continue;
-    trip.wait = 0;
-    bookFlight(trip, sign, ready, duration - ticks(trip));
-    ready.push(trip);
-  }
-}
-function transfer(member, sign, crew) {
-  const trip = member.transfer;
-  trip.previous = trip.at;
-  if (trip.wait > 0) {
-    trip.wait--;
-    return;
-  }
-  trip.at = Math.min(trip.path.length, Math.max(0, trip.at + sign * 4.6));
-  if (sign > 0 && berth(member)[1] < 310) {
-    // Routes converge from both ends of the deck. Compare distance from
-    // the bottom step, using the same start-of-tick positions for everyone.
-    const foot = trip.path.stops.at(-3);
-    const offset = trip.previous - foot;
-    if (offset >= -120 && trip.previous < trip.path.stops.at(-2)) {
-      for (const other of crew) {
-        const leader = other.transfer;
-        if (!leader || other === member || berth(other)[1] >= 310) continue;
-        const at = other.index < member.index ? leader.previous : leader.at;
-        const ahead = at - leader.path.stops.at(-3);
-        if (ahead < offset || (ahead === offset && other.index > member.index)) continue;
-        trip.at = Math.max(trip.previous, Math.min(trip.at, foot + ahead - 22));
-      }
-    }
-  }
-  const dx = position(trip.path, trip.at)[0] - position(trip.path, trip.previous)[0];
-  member.walk += Math.abs(trip.at - trip.previous);
-  if (dx) member.face = Math.sign(dx);
+  return approachBerth(member, start, left);
 }
 function iceDrag(town, member) {
   return town.journeys % 2 &&
@@ -2879,7 +2500,7 @@ function stepTown(town, arrivals) {
     return;
   }
   if (town.phase === "unloading") {
-    for (const member of town.crew) transfer(member, -1);
+    for (const member of town.crew) transfer(member, -1, town.crew);
     if (town.crew.every((member) => !member.transfer.at)) {
       for (const member of town.crew) {
         if (!member.transfer.previous) member.transfer = null;

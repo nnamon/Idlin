@@ -3,9 +3,88 @@ const fs = require("node:fs");
 const { names } = require("./crew.cjs").readCrew();
 const { valley, stepTown, packWorld, unpackWorld, newPacks } = require("./runtime.cjs");
 const content = require("./content.ts");
-const bundled = Function(
-  fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules.content",
+const browser = Function(
+  fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules",
 )();
+const bundled = browser.content;
+for (const { routes, deck } of [require("./rules.ts"), browser]) {
+  const paths = routes.createRoutes();
+  const another = routes.createRoutes();
+  assert.notEqual(paths.roads[0], another.roads[0]);
+  assert.equal(paths.fixedPaths.get("orchard/press"), paths.roads[0]);
+  assert.throws(
+    () =>
+      paths.namedRoute("orchard/press", [
+        [0, 0],
+        [1, 1],
+      ]),
+    /Duplicate route/,
+  );
+  for (let i = 0; i < 3; i++) {
+    assert.equal(paths.farTrails[2].points[i], paths.roads[7].points[i]);
+    assert.equal(paths.farTrails[3].points[i], paths.winterTrails[2].points[i]);
+    assert.equal(paths.sunTrails[0].points[i], paths.sunTrails[2].points[i]);
+  }
+  const layout = deck.createDeck();
+  const separate = deck.createDeck();
+  assert.notEqual(layout.stairs[0], separate.stairs[0]);
+  assert.notEqual(layout.berths[0], separate.berths[0]);
+  const west = (index) => layout.approachBerth({ index }, [241, 402], 241);
+  assert.deepEqual(west(0).points, [[241, 402], layout.berths[0]]);
+  assert.equal(west(2).points[1], layout.stairs[1]);
+  assert.equal(west(2).points[2], layout.stairs[0]);
+  assert.deepEqual(west(18).points[1], [785, 402]);
+  assert.deepEqual(layout.approachBerth({ index: 0 }, [786, 444], 786).points[1], [785, 402]);
+  // A winter worker starts west of the road's origin but still crosses the gangway.
+  const winter = layout.approachBerth({ index: 0 }, [823, 580], paths.snowRoads[0].points[0][0]);
+  assert.deepEqual(winter.points.slice(1, 4), [
+    [844, 521],
+    [827, 447],
+    [785, 402],
+  ]);
+  const workers = [0, 2, 3].map((index) => ({
+    transfer: { path: west(index), at: 0, previous: 0 },
+  }));
+  deck.scheduleDeck(workers, 1);
+  assert.deepEqual(
+    workers.map((m) => m.transfer.wait),
+    [0, 0, 6],
+  );
+
+  // Send everyone through one gangway, then reverse the same paths.
+  const crew = layout.berths.map((seat, index) => {
+    const path = layout.approachBerth({ index }, [985, 602], 985);
+    assert.equal(path.points.at(-1), seat);
+    return { index, walk: 0, face: 1, transfer: { path, at: 0, previous: 0 } };
+  });
+  for (const [sign, expected] of [
+    [
+      1,
+      [
+        208, 190, 207, 198, 205, 204, 212, 191, 202, 201, 206, 203, 212, 206, 191, 208, 202, 205,
+        186, 189,
+      ],
+    ],
+    [
+      -1,
+      [
+        135, 86, 196, 145, 164, 191, 207, 102, 185, 172, 201, 152, 212, 129, 108, 157, 179, 140, 79,
+        94,
+      ],
+    ],
+  ]) {
+    deck.scheduleDeck(crew, sign);
+    const arrival = [];
+    for (let tick = 1; tick <= Math.max(...expected); tick++) {
+      for (const member of crew) {
+        layout.transfer(member, sign, crew);
+        const { path, at } = member.transfer;
+        if (at === (sign === 1 ? path.length : 0)) arrival[member.index] ??= tick;
+      }
+    }
+    assert.deepEqual(arrival, expected);
+  }
+}
 assert.deepEqual(content.circuit, bundled.circuit);
 for (const [index, stop] of content.circuit.entries()) {
   const packs = newPacks(index);
