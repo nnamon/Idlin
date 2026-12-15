@@ -24,7 +24,7 @@ function admissions(identity, known, saved, version) {
     if (
       initial.has(key) ||
       seats.has(key) ||
-      seats.size + initial.size >= 15 ||
+      seats.size + initial.size >= 20 ||
       !validName(original) ||
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
@@ -130,8 +130,8 @@ function readCrew(file) {
     return { names, streamer, resolve: (event) => event?.sender };
   }
   const config = JSON.parse(fs.readFileSync(file, "utf8"));
-  if (!Array.isArray(config?.citizens) || config.citizens.length < 1 || config.citizens.length > 15)
-    throw Error("A crew needs 1 to 15 citizens");
+  if (!Array.isArray(config?.citizens) || config.citizens.length < 1 || config.citizens.length > 20)
+    throw Error("A crew needs 1 to 20 citizens");
   const accounts = new Map(),
     names = new Set();
   for (const citizen of config.citizens) {

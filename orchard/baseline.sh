@@ -36,6 +36,8 @@ for task in content-test progression-test tactics-test loot-test dispatch hunt-t
   node "orchard/$task.cjs"
 done
 node orchard/sash.cjs --laurel
+node orchard/band-test.cjs --twenty
+node orchard/band-test.cjs --twenty --motion
 node orchard/check-baseline.cjs
 mkdir -p "$root/orchard/dist"
 cp orchard/dist/* "$root/orchard/dist/"

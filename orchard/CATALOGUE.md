@@ -527,7 +527,7 @@ point for either facing. Smoke stays in world space during recoil.
 `siege.js` makes three flights of 60. Their first hits are at ticks 2120,
 2310 and 2500. Each arrival is resolved once by `stepSiege`, after movement
 and deposits. From tick 1930 through 2619 a citizen at home and out of delay
-adds one charge on the working stroke of a 24-tick winch cycle. The 15 deck
+adds one charge on the working stroke of a 24-tick winch cycle. The 20 deck
 positions in `wardStations` use Basin coordinates. The shield starts with
 room for 25 charges. `lensAvailable` checks the delivered totals at the
 amber and silver sites. B toggles the order until `wardStart` (1930).
@@ -1269,18 +1269,23 @@ When a new crew forms, assignLikenesses reserves the founders present
 and one first choice for each other face. Sorted names break ties. Citizens
 who share a face take unused slots in that same order. If two citizens
 start with matching hair, cut and dye, the later one takes the next unused
-dye for that combination, when available. Later player choices are free.
+dye for that combination, when available. Once all fifteen faces have been
+used, a face can appear a second time. The second citizen gets a different
+garment and hair shape, comparing the style indices in `portrait.js`.
+Exclude used combinations and the first wearer's dye before selecting by
+name hash. Later player choices are free.
 A different starting roster can change the result. A save
 stores `look.face`, `look.hair`, `look.garment` and `look.dye`. Null selects
 the founder's original drawing for that part. `unpackWorld` fills in missing appearances
 on older saves. Changing the saved roster is still rejected.
 
 For a custom broadcast, crew.cjs binds the streamer and sorted ID/name
-pairs to the save. crew-test.cjs resumes all fifteen crew sizes in the
-Basin. crew-view.cjs opens a portable copy with 1, 5, 8 and 15 citizens.
+pairs to the save. crew-test.cjs resumes all twenty crew sizes in the
+Basin. crew-view.cjs opens a portable copy with 1, 5, 8, 15 and 20 citizens.
 It checks visible names and inventory width at the Lock and in the Basin.
 See dist/crew.jpg for the five-person landing at tick 611. The same test
-renders the fifteen portraits beside their figures in dist/crew-faces.jpg.
+renders the fifteen portraits beside their figures in dist/crew-faces.jpg. Compare the larger crew in
+dist/twenty-crew-faces.jpg and the renamed last seat in dist/twenty-rename.jpg.
 The three people in dist/crew-stride.webp originally shared one face.
 The strip shows a full walk cycle in three bearings, 24 frames of 720 × 222.
 These frames use the live character renderer on a flat ground for comparison.

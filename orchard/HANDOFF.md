@@ -267,11 +267,19 @@ object references. See the [runtime guide](../docs/stack.md#orchard-lock)
 for the local input boundary and the [roadmap](../docs/roadmap.md#idlin-30)
 for the remaining work.
 
+The owner supports 20 citizens. Keep the first 15 berths and shield
+stations in order. New deck routes enter the freight planks at (785, 402).
+Apron walkers turn at (397, 410) or (497, 410) to clear the glass bench.
+The lower winches extend the existing pipes only as their seats fill.
+A busy bench shortens the gaps between fittings so the last hand can
+return before unloading. The job itself lasts 40 ticks.
+
 The 15 founding likenesses have preferred slots and `member.look`
 travels with each save. A fresh non-founder gets
 a hairstyle and garment from the name hash. Fresh crews resolve matching
 faces and outfit colours in sorted name order. A late founder whose face
-is taken gets a spare face. Settled citizens keep theirs. Existing saves keep their
+is taken gets a spare face if available. After all 15 faces have been
+used, the second wearer gets a distinct haircut and garment. Settled citizens keep theirs. Existing saves keep their
 choices, including duplicates. See
 `CATALOGUE.md` under Character variation for pose and cache rules. From version
 2 onward the initial crew keeps its first names as immutable keys.
@@ -279,7 +287,7 @@ If an arrival reuses one of those keys, the owner assigns the new citizen
 a key made from `~` and the zero-based seat index. The public label can
 then differ from the stored key for both citizens. Use `citizenLabel`
 for display and the stored key for Following. The crew file sets
-the initial crew's display names at owner startup. Versions 3 through 5 record late
+the initial crew's display names at owner startup. Versions 3 through 6 record late
 arrivals in input order. The first `aboard` entries follow the sorted
 initial crew in the world. The remainder wait for the next ordinary
 unloading tick. The owner checkpoints both reservation and boarding.
@@ -534,9 +542,32 @@ and resume.cjs for a restart between the bell and the lights.
 | City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | Check winch occlusion with smaller crews in lower-deck.cjs. Check the tow and resin still with `capstan.cjs` and `meter.cjs`.      |
 | Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                            |
 | Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next. |
-| Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.            |
+| Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–20 citizens. Check loot balance and freight defence separately.            |
 | Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs --chat-events covers reconnects and renames. Authenticate senders and support membership changes.               |
 | Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Repeat `voyage-pace.cjs` after camera changes. Measure a full stream before claiming a frame budget.                               |
+
+For the twenty-person broadcast, run `band-test.cjs --twenty` and
+`band-test.cjs --twenty --motion` in the capture service. Check the
+Lock at 750, deck at 2220, Rimewater at 3060 and Basin at 4600 in the
+reference gallery. The four gallery clips start at ticks 742, 1770, 2190 and
+2540. The additional `twenty-apron` strips start at 1864. Each uses two strips of 30 frames at 20 fps with the HUD visible.
+Use `crew-view.cjs` for the portrait register and restart check.
+
+`voyage-pace.cjs --twenty` follows AshRiver and includes stepping,
+serializing and receiving one local snapshot every 100 ms in the same
+page. It excludes network latency. The four 1920 × 1080 windows in
+`dist/twenty-pace.json` measured the following intervals in milliseconds.
+
+| Ticks     | Frames | Median | 95th percentile | Longest |
+| --------- | -----: | -----: | --------------: | ------: |
+| 1780–1880 |    594 |   16.7 |            16.8 |    33.4 |
+| 3880–4030 |    826 |   16.7 |            33.3 |    50.0 |
+| 4450–4590 |    824 |   16.7 |            16.8 |    33.4 |
+| 4750–4890 |    799 |   16.7 |            33.2 |    50.1 |
+
+Compare repeated runs before attributing a stall to a particular scene.
+The interval includes scheduling delays. The callback column in the JSON
+measures time spent inside the producer and viewer.
 
 At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens
 visible over ticks 2234–2334, 4370–4520, 4875–5015 and 5290–5430.

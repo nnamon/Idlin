@@ -18,7 +18,7 @@
   .clips { align-items: end; }
   .clips div { overflow: hidden; content-visibility: auto; }
   .clips img { animation: play var(--duration) steps(var(--frames)) infinite; }
-  .clips .pair img { animation-name: pair; animation-duration: calc(2 * var(--duration)); animation-timing-function: steps(168); }
+  .clips .pair img { animation-name: pair; animation-duration: calc(2 * var(--duration)); animation-timing-function: steps(calc(2 * var(--frames))); }
   .paused img { animation-play-state: paused; }
   dialog { background:#131c1f; border:1px solid #708583; color:inherit; padding:20px; }
   dialog::backdrop { background:#070f13dd; }
@@ -93,6 +93,11 @@
   <button type="button" data-frame="split-shelf" aria-pressed="false">Rimewater · broken shelf</button>
   <button type="button" data-frame="drum" aria-pressed="false">Iron Quay · fitted drum</button>
   <button type="button" data-frame="drum-lift" aria-pressed="false">Orchard Lock · powered lift</button>
+  <button type="button" data-frame="twenty-750" aria-pressed="false">Twenty · Orchard Lock</button>
+  <button type="button" data-frame="twenty-2220" aria-pressed="false">Twenty · High Road</button>
+  <button type="button" data-frame="twenty-3060" aria-pressed="false">Twenty · Rimewater</button>
+  <button type="button" data-frame="twenty-4600" aria-pressed="false">Twenty · Basin</button>
+  <button type="button" data-frame="twenty-crew-faces" aria-pressed="false">Twenty · portraits</button>
   <button type="button" data-frame="following" aria-pressed="false">Following · 8191</button>
   <button type="button" data-frame="inventory" aria-pressed="false">Inspect · 8191</button>
 </section>
@@ -196,6 +201,10 @@
     ['ore-cable', 'Lead works · hanging tubs', 50, 20],
     ['slate', 'Western tarn · reaper', 80, 20],
     ['spring', 'Opal spring · drake', 80, 20],
+    ['twenty-fight', 'Twenty citizens · hart charge', 30, 20],
+    ['twenty-boarding', 'Twenty citizens · boarding', 30, 20],
+    ['twenty-quay', 'Twenty citizens · freight quay', 30, 20],
+    ['twenty-unloading', 'Twenty citizens · going ashore', 30, 20],
     ['spring-bank', 'Opal spring · turn study', 54, 30],
     ['ice-tow', 'Rimewater · ice tow', 112, 20],
     ['calving', 'Rimewater · the shelf breaks', 100, 15],
@@ -281,10 +290,10 @@
     };
     strip.src = `dist/${file}.webp`;
     windowBox.append(strip);
-    if (file === 'sortie') {
+    if (file === 'sortie' || file.startsWith('twenty-')) {
       windowBox.className = 'pair';
       const finish = strip.cloneNode();
-      finish.src = 'dist/sortie-finish.webp';
+      finish.src = `dist/${file}-finish.webp`;
       windowBox.append(finish);
     }
     figure.append(windowBox, caption);

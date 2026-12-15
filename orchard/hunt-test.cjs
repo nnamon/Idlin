@@ -66,9 +66,11 @@ for (const switched of [false, true]) {
 }
 console.log("Hunt orders, delayed hits, stagger, rank change and reload passed");
 if (process.env.IDLIN_LONG === "1") {
-  for (const size of [1, 2, 5, 8, 15]) {
+  for (const size of [1, 2, 5, 8, 15, 20]) {
     for (const style of ["sword", "bow", "musket", "briar"]) {
-      const roster = names.slice(0, size);
+      const roster = names
+        .concat(["AshRiver", "BirchBark", "Cedar_9", "Dovetail", "Eider"])
+        .slice(0, size);
       const owner = localClock(roster);
       for (const name of roster) assert.ok(owner.chat(name, "!" + style));
       const run = unpackWorld(owner.snapshot(), roster);

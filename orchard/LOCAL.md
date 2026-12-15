@@ -42,7 +42,7 @@ an order, paste this line into the terminal and press Enter.
 
 ## Use your own crew
 
-For a new save, put one to fifteen citizens in data/crew.json. Keep this
+For a new save, put one to twenty citizens in data/crew.json. Keep this
 file private. Give each citizen a distinct local ID and a unique display
 name up to 25 characters long. The streamer must be in the list.
 
@@ -120,7 +120,7 @@ To add a citizen, send this line through the same trusted input with
 
 The owner saves the request immediately. Ada joins when unloading starts
 at the next ordinary landing, even if she arrived during an expedition.
-She can send orders from that point on. The 15 places include pending
+She can send orders from that point on. The 20 places include pending
 requests. Each account gets one place. Current names and pending names
 are reserved regardless of case. After a citizen changes name,
 a new account can take the old name without inheriting orders or gear.
@@ -200,7 +200,7 @@ replace the token and restart. Network failures retry after 1 to 60 seconds.
 Messages during outages can be lost.
 
 The first message from a new account requests a place at the next
-ordinary landing. Resend any order after boarding. The 15 places include
+ordinary landing. Resend any order after boarding. The 20 places include
 the streamer and pending arrivals. The reader ignores messages from
 other channels in shared chat and skips a short list of common bots.
 The account ID stays private. The reader keeps the first login,

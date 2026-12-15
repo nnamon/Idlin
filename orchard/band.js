@@ -70,6 +70,13 @@ function createBand() {
   }
   let lastWorld, lastTick, lastSelection, lastZoom;
   function refresh(world, field, exposed) {
+    band.classList.toggle(
+      "packed",
+      !field &&
+        world.phase === "travel" &&
+        world.crew.length > 15 &&
+        world.crew.some((m) => citizenLabel(m.name).length > 15),
+    );
     band.classList.toggle("valley", field && world.zoom === 1);
     for (const member of world.crew) {
       const entry = slot(member.index);
@@ -196,7 +203,10 @@ function createBand() {
           }
           for (const edge of [lo, hi]) {
             if (edge < w || edge > 1920 - w) continue;
-            const cost = Math.abs(edge - x) * 1.15 + rise * (level > base ? 1.35 : 1);
+            const cost =
+              Math.abs(edge - x) * 1.15 +
+              rise * (level > base ? 1.35 : 1) +
+              Math.max(0, rise - 48) * 3;
             if (cost < best) {
               best = cost;
               left = edge;

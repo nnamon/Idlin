@@ -9,7 +9,7 @@ const { openClock, openVoyage, localClock } = require("./clock.cjs");
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "orchard-crew-"));
 const file = path.join(folder, "save.json"),
   config = path.join(folder, "crew.json");
-const citizens = Array.from({ length: 15 }, (_, i) => ({ id: "local:" + i, name: "Reed_" + i }));
+const citizens = Array.from({ length: 20 }, (_, i) => ({ id: "local:" + i, name: "Reed_" + i }));
 const write = (list, streamer = "local:0") =>
   fs.writeFileSync(config, JSON.stringify({ streamer, citizens: list }));
 const send = (events) =>
@@ -25,7 +25,7 @@ const send = (events) =>
 try {
   for (const list of [
     [],
-    [...citizens, { id: "16", name: "Pip" }],
+    [...citizens, { id: "21", name: "Pip" }],
     [citizens[0], citizens[0]],
     [citizens[0], { id: "other", name: "reed_0" }],
     [{ id: "bad id", name: "xx" }],
@@ -36,7 +36,7 @@ try {
     assert.throws(() => readCrew(config));
   }
   let visits = 0;
-  for (let n = 1; n <= 15; n++) {
+  for (let n = 1; n <= 20; n++) {
     write(citizens.slice(0, n));
     const { names } = readCrew(config);
     const owner = localClock(names, null, null, undefined, true);
@@ -50,6 +50,37 @@ try {
     }
     assert.ok(saved && saved.snapshot() === owner.snapshot(), "Voyage restart failed for " + n);
   }
+  // Everyone asks for a fitting on the same crossing. The furthest
+  // freight hand must finish at the bench and walk back before unloading.
+  const { valley, stepTown, deckPoint, unpackWorld, packWorld } = require("./runtime.cjs");
+  const crowd = valley(
+    citizens.map((c) => c.name),
+    true,
+  );
+  while (crowd.phase !== "boarding" && crowd.tick < 4000) stepTown(crowd);
+  for (const member of crowd.crew) member.stash = 1;
+  while (crowd.phase === "boarding" && crowd.tick < 5000) stepTown(crowd);
+  assert.equal(crowd.phase, "travel");
+  for (const member of crowd.crew.slice(16, 18)) {
+    const path = member.transfer.path;
+    const [x] = path.points.at(-1);
+    assert.deepEqual(path.points.at(-2), [x < 433 ? 397 : 497, 410]);
+    for (let at = path.stops.at(-3); at < path.length; at++) {
+      const [left, base] = deckPoint(path, at);
+      if (left >= 585 && left <= 672) assert.ok(base <= 411);
+      assert.ok(Math.hypot(left - 433, base - 433) > 20);
+    }
+  }
+  const booked = new Map();
+  for (const { booking } of crowd.crew) {
+    assert.ok(booking);
+    const walk = Math.ceil(booking.path.length / 4.8);
+    assert.ok(booking.begin >= walk && booking.begin + 40 + walk < 430);
+    assert.ok(booking.begin >= (booked.get(booking.index) ?? 0));
+    booked.set(booking.index, booking.begin + 40);
+  }
+  while (crowd.phase === "travel") stepTown(crowd);
+  assert.ok(crowd.crew.every((m) => m.inlay || m.grip));
   write(citizens);
   const { names, binding } = readCrew(config);
   // A legacy owner knows only the fingerprint. First upgrade needs the original names.
@@ -155,7 +186,7 @@ try {
   const before = fs.readFileSync(file);
   for (const [list, streamer] of [
     [citizens, "local:2"],
-    [[...citizens.slice(0, 14), { id: "other", name: "Reed_14" }], "local:0"],
+    [[...citizens.slice(0, 19), { id: "other", name: "Reed_19" }], "local:0"],
   ]) {
     write(list, streamer);
     assert.notEqual(send([]).status, 0);
@@ -219,7 +250,7 @@ try {
   assert.deepEqual(fs.readFileSync(file), stable);
   assert.equal(send([retry]).stderr.trim(), "accepted");
   console.log("Crew sizes resumed in Basin", visits, "and account binding preserved");
-  for (const count of [1, 5, 9, 14]) {
+  for (const count of [1, 5, 9, 14, 15, 19]) {
     write(citizens.slice(0, count));
     const crew = readCrew(config);
     const pathA = path.join(folder, "join-" + count);
@@ -242,7 +273,7 @@ try {
     assert.equal(dispatch(event), false);
     assert.equal(dispatch({ senderId: event.account, message: "!trail" }), false);
     assert.equal(live.snapshot(), before);
-    if (count === 14)
+    if (count === 19)
       assert.equal(dispatch({ ...event, name: "Bee", account: "arriving:2" }), false);
     fs.copyFileSync(pathA, pathB);
     const replay = load(pathB);
@@ -264,6 +295,14 @@ try {
     assert.equal(orderInput(crew, load(pathA))(incoming), false);
     assert.ok(!live.snapshot().includes(event.account));
     const members = JSON.parse(live.snapshot()).filter((row) => row?.look && row.name);
+    if (count >= 15) {
+      const active = unpackWorld(live.snapshot(), crew.names, live.arrivals()).crew;
+      const arrival = active.find((m) => m.name === "Ada");
+      const peers = active.filter((m) => m !== arrival && m.look.face === arrival.look.face);
+      assert.equal(peers.length, 1);
+      for (const part of ["hair", "garment", "dye"])
+        assert.notEqual(arrival.look[part], peers[0].look[part]);
+    }
     assert.deepEqual(
       members.filter((row) => row.destination === 0).map((row) => row.name),
       ["Ada"],
@@ -277,7 +316,7 @@ try {
     }
     assert.ok(state().journeys > 1);
   }
-  console.log("Pending joins, admission, account orders and replay passed for four crew sizes");
+  console.log("Pending joins, admission, account orders and replay passed for six crew sizes");
   write(citizens.slice(0, 2));
   const ordinary = readCrew(config);
   const townFile = path.join(folder, "ordinary");
@@ -408,7 +447,6 @@ try {
   const firstOrder = { ...order, account: "local:0", text: "!hunt second" };
   assert.ok(orderInput(readCrew(config), originalOwner)(firstOrder));
   const oldKey = settlers[0].name;
-  const { packWorld, unpackWorld } = require("./runtime.cjs");
   const loot = require("./loot.ts");
   const stored = JSON.parse(fs.readFileSync(recycled));
   const baseline = unpackWorld(originalOwner.snapshot(), stored.keys);

@@ -3,7 +3,11 @@ const { pathToFileURL } = require("node:url");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 const { readCrew } = require("./crew.cjs");
 const { localClock } = require("./clock.cjs");
-const names = readCrew().names.slice().sort();
+const crowded = process.argv.includes("--twenty");
+const names = readCrew()
+  .names.concat(crowded ? ["AshRiver", "BirchBark", "Cedar_9", "Dovetail", "Eider"] : [])
+  .sort();
+const prefix = crowded ? "twenty" : "band";
 
 function inspect() {
   const field = circuitControls?.field;
@@ -16,6 +20,7 @@ function inspect() {
   const fail = (reason) => {
     throw Error(town.tick + " " + reason);
   };
+  if (new Set(visible.map((v) => v.member.name)).size !== world.crew.length) fail("missing figure");
   if (rows.length !== world.crew.length) fail("missing crew");
   if (getComputedStyle(get("reed")).getPropertyValue("--alpha").trim() !== "0.35") fail("wash");
   const band = rect(get("crew-band"));
@@ -88,7 +93,7 @@ function inspect() {
   return {
     count: marks.length,
     shield: field?.siege.workers,
-    job: rows[10].lastElementChild.textContent,
+    job: rows[world.crew.findIndex((m) => m.name === "pixel_pete")].lastElementChild.textContent,
     markers: marks.map((m) => m.textContent),
   };
 }
@@ -125,6 +130,52 @@ async function contrast(jpeg) {
   return Math.min(...ratios);
 }
 
+// Capture the actual browser overlay and the interpolated city together.
+async function motion(page, owner, tick, name, x, y) {
+  const frames = [];
+  for (let i = 0; i < 60; i++) {
+    if (i % 2 === 0) {
+      owner.step();
+      tick++;
+      assert.ok(await page.evaluate((bytes) => stream.receive(bytes), owner.snapshot()));
+    } else
+      await page.evaluate(() => {
+        elapsed = 50;
+        draw();
+      });
+    await page.evaluate(inspect);
+    const shot = await page.screenshot({
+      type: "jpeg",
+      quality: 95,
+      clip: { x, y, width: 600, height: 360 },
+    });
+    frames.push(shot.toString("base64"));
+  }
+  for (const offset of [0, 30]) {
+    const data = await page.evaluate(
+      async (frames) => {
+        const sheet = document.createElement("canvas");
+        sheet.width = 600;
+        sheet.height = 360 * 30;
+        const ctx = sheet.getContext("2d");
+        for (const [i, frame] of frames.entries()) {
+          const img = new Image();
+          img.src = "data:image/jpeg;base64," + frame;
+          await img.decode();
+          ctx.drawImage(img, 0, i * 360);
+        }
+        return sheet.toDataURL("image/webp", 0.95);
+      },
+      frames.slice(offset, offset + 30),
+    );
+    require("node:fs").writeFileSync(
+      "orchard/dist/twenty-" + name + (offset ? "-finish" : "") + ".webp",
+      Buffer.from(data.split(",")[1], "base64"),
+    );
+  }
+  return tick;
+}
+
 async function run() {
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
   try {
@@ -146,18 +197,41 @@ async function run() {
       await page.goto(pathToFileURL(__dirname + "/index.html").href + (voyage ? "?voyage" : ""));
       await page.waitForFunction(() => window.built);
       await page.keyboard.press("f");
-      const targets = voyage
-        ? [4830, 4840, 4850, 4860, 4870, 4880, 4890, 4900]
-        : [
-            715, 725, 735, 745, 750, 759, 765, 775, 785, 795, 805, 2440, 2450, 2460, 2471, 2480,
-            2490, 2500, 3262,
-          ];
+      const targets = crowded
+        ? voyage
+          ? [4250, 4400, 4500, 4550, 4600]
+          : [750, 759, 1740, 1960, 2130, 2220, 2340, 2450, 2520, 2600, 3060]
+        : voyage
+          ? [4830, 4840, 4850, 4860, 4870, 4880, 4890, 4900]
+          : [
+              715, 725, 735, 745, 750, 759, 765, 775, 785, 795, 805, 2440, 2450, 2460, 2471, 2480,
+              2490, 2500, 3262,
+            ];
+      if (crowded && process.argv.includes("--motion") && !voyage) {
+        for (const [start, name, x, y] of [
+          [742, "fight", 1320, 198],
+          [1770, "boarding", 186, 180],
+          [1864, "apron", 315, 180],
+          [2190, "quay", 1250, 290],
+          [2540, "unloading", 582, 290],
+        ]) {
+          while (tick < start - 1) {
+            owner.step();
+            tick++;
+          }
+          tick = await motion(page, owner, tick, name, x, y);
+          console.log(name, tick);
+        }
+        await page.close();
+        return;
+      }
       const replay = [];
       for (const target of targets) {
         while (tick < target) {
           owner.step();
           tick++;
-          if (voyage && tick === 4200) assert.ok(owner.chat("pixel_pete", "!gather Opal"));
+          if (voyage && tick === (crowded ? 4000 : 4200))
+            assert.ok(owner.chat("pixel_pete", "!gather Opal"));
         }
         const bytes = owner.snapshot();
         const after = await page.evaluate((s) => {
@@ -168,6 +242,20 @@ async function run() {
         const report = await page.evaluate(inspect);
         replay.push({ bytes, report });
         console.log(tick, report.shield, report.job);
+        if (crowded && voyage && tick === 4600) {
+          assert.ok(report.shield > 15);
+          await page.evaluate(() => {
+            const f = circuitControls.field;
+            f.zoom = 4;
+            f.focus = [canopy.left, canopy.base];
+            draw();
+          });
+          await page.screenshot({ path: "orchard/dist/twenty-shield-close.jpg", quality: 96 });
+          await page.evaluate(() => {
+            circuitControls.field.zoom = 1;
+            draw();
+          });
+        }
         if (voyage)
           assert.ok(report.shield >= 10 && report.markers.includes("Shield ×" + report.shield));
         if (tick === 750) assert.match(report.job, /Incoming strike/);
@@ -175,7 +263,7 @@ async function run() {
         if (tick === 4830) assert.match(report.job, /Departure/);
         if (tick === 4900) assert.match(report.job, /wounds/);
         const frame = await page.screenshot({
-          path: "orchard/dist/band-" + tick + ".jpg",
+          path: "orchard/dist/" + prefix + "-" + tick + ".jpg",
           quality: 95,
         });
         const ratio = await page.evaluate(contrast, frame.toString("base64"));
@@ -198,19 +286,82 @@ async function run() {
         assert.deepEqual(await page.evaluate(inspect), report);
       }
       assert.ok(reference.equals(await overlay()), "HUD pixels differ after replay");
-      for (const width of [1920, 1600, 1280]) {
-        await page.setViewportSize({ width, height: (width * 9) / 16 });
+      const stress = async (tick, deck = false) => {
+        for (const width of [1920, 1600, 1280]) {
+          await page.setViewportSize({ width, height: (width * 9) / 16 });
+          await page.evaluate(() => {
+            for (const m of town.crew)
+              crewLabels.set(m.name, "W".repeat(23) + String(m.index).padStart(2, "0"));
+            selected = (circuitControls?.field ?? town).crew[10];
+            draw();
+          });
+          await page.evaluate(inspect);
+          await page.screenshot({
+            path: "orchard/dist/" + prefix + "-wide-" + width + "-" + tick + ".jpg",
+            quality: 92,
+          });
+          if (deck)
+            assert.ok(
+              await page.evaluate(
+                () => get("crew-band").getBoundingClientRect().top / innerHeight >= 0.76,
+              ),
+              "Crew names cover the tracks at " + width,
+            );
+        }
+      };
+      if (crowded && voyage) {
+        // Send a late scout down the Opal road while the other hands hold the shield.
+        const sortie = localClock(names, null, null, undefined, true);
+        for (let t = 1; t < 4590; t++) {
+          if (t === 4050) assert.ok(sortie.chat("pixel_pete", "!gather Opal"));
+          sortie.step();
+        }
+        await page.reload();
+        await page.waitForFunction(() => window.built);
+        assert.ok(
+          await page.evaluate((bytes) => {
+            selected = town.crew[0];
+            if (!stream.receive(bytes)) return false;
+            const scout = circuitControls.field.crew.find((m) => m.name === "pixel_pete");
+            return scout.site.name === "Opal" && scout.state === "fight";
+          }, sortie.snapshot()),
+        );
+        const opal = await page.evaluate(inspect);
+        assert.ok(opal.markers.some((m) => m.includes("Targeted")));
+        await page.screenshot({ path: "orchard/dist/twenty-opal.jpg", quality: 95 });
+        await stress(4590);
+      } else await stress(tick);
+      if (crowded && !voyage) {
+        await page.reload();
+        await page.waitForFunction(() => window.built);
+        while (tick < 8388) {
+          owner.step();
+          tick++;
+        }
+        assert.ok(
+          await page.evaluate((bytes) => {
+            if (!stream.receive(bytes)) return false;
+            const hands = town.crew.filter((m) => m.work?.stitching);
+            return [1, 4].every((slot) => hands.some((m) => m.embroidery.slot === slot));
+          }, owner.snapshot()),
+        );
+        await page.setViewportSize({ width: 1920, height: 1080 });
         await page.evaluate(() => {
-          for (const m of town.crew)
-            crewLabels.set(m.name, "W".repeat(23) + String(m.index).padStart(2, "0"));
-          selected = (circuitControls?.field ?? town).crew[10];
+          selected = town.crew[0];
           draw();
         });
         await page.evaluate(inspect);
-        await page.screenshot({
-          path: "orchard/dist/band-wide-" + width + "-" + tick + ".jpg",
-          quality: 92,
-        });
+        await page.screenshot({ path: "orchard/dist/twenty-loom.jpg", quality: 96 });
+        await page.reload();
+        await page.waitForFunction(() => window.built);
+        const crossing = replay.find(({ bytes }) => JSON.parse(bytes)[0].tick === 2220);
+        assert.ok(
+          await page.evaluate((s) => {
+            selected = null;
+            return stream.receive(s);
+          }, crossing.bytes),
+        );
+        await stress(2220, true);
       }
       if (voyage) {
         await page.evaluate(() => {
@@ -223,6 +374,7 @@ async function run() {
         });
         assert.ok(await page.locator("#orders").isVisible());
         await page.evaluate(inspect);
+        if (crowded) await page.screenshot({ path: "orchard/dist/twenty-shield.jpg", quality: 96 });
       }
       assert.deepEqual(errors, []);
       await page.close();

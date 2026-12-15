@@ -49,7 +49,8 @@ Following controls. It must never run a second copy of an owner’s world.
    A disconnect gates future orders. Removing the citizen would change
    the expedition and orphan their seat. The adapter stamps orders before
    queuing them so a rejoin can reject messages from a prior session.
-   Test the crowd beyond 15 before lifting the current limit.
+   The owner caps the crew at twenty, including arrivals awaiting a berth.
+   Each seat needs a deck path and a shield station.
 3. **Shared simulation.** Package pure rules for both local entry points.
    The browser and owner read both the original route offsets and the
    named landmarks in world schema 2. Separate durable records

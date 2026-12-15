@@ -9,7 +9,7 @@ const { portable } = require("./portable.cjs");
 function lineup() {
   const panel = document.createElement("canvas");
   panel.width = 5 * 296;
-  panel.height = 3 * 232;
+  panel.height = Math.ceil(town.crew.length / 5) * 232;
   const brush = panel.getContext("2d");
   brush.fillStyle = "#243537";
   brush.fillRect(0, 0, panel.width, panel.height);
@@ -63,7 +63,7 @@ async function check() {
     const { broadcast } = require(path.join(bundle, "orchard/broadcast.cjs"));
     browser = await chromium.launch({ args: ["--no-sandbox"] });
     const errors = [];
-    for (const count of [1, 5, 8, 15]) {
+    for (const count of [1, 5, 8, 15, 20]) {
       const config = path.join(folder, "crew.json");
       const citizens = [
         "Elspeth",
@@ -81,6 +81,11 @@ async function check() {
         "Wren",
         "Rowan",
         "Brook",
+        "AshRiver",
+        "BirchBark",
+        "Cedar_9",
+        "Dovetail",
+        "Eider",
       ]
         .slice(0, count)
         .map((name, i) => ({ id: "private:" + i, name }));
@@ -93,6 +98,14 @@ async function check() {
       if (count === 8) {
         owner.stop();
         citizens[0].name = "Orla";
+        fs.writeFileSync(config, JSON.stringify({ citizens, streamer: citizens[0].id }));
+        const renamed = readCrew(config);
+        owner = openClock(renamed.names, save, undefined, true, renamed);
+      }
+      if (count === 20) {
+        owner.stop();
+        const original = [...names].sort().at(-1);
+        citizens.find((c) => c.name === original).name = "Linnet";
         fs.writeFileSync(config, JSON.stringify({ citizens, streamer: citizens[0].id }));
         const renamed = readCrew(config);
         owner = openClock(renamed.names, save, undefined, true, renamed);
@@ -136,14 +149,35 @@ async function check() {
             m.look.dye,
           ]),
         );
-        assert.equal(new Set(faces.map((row) => row[1])).size, count);
+        assert.equal(new Set(faces.map((row) => row[1])).size, Math.min(15, count));
+        if (count === 20) {
+          assert.equal(new Set(faces.map((row) => row.slice(2).join("/"))).size, 20);
+          assert.ok(
+            await page.evaluate(() => {
+              for (const { look } of town.crew) {
+                const peers = town.crew.filter((m) => m.look.face === look.face && m.look !== look);
+                if (peers.length > 1) return false;
+                const prior = peers[0]?.look;
+                if (
+                  prior &&
+                  ((hairstyles[look.hair] ?? look.face) ===
+                    (hairstyles[prior.hair] ?? prior.face) ||
+                    (garments[look.garment] ?? look.face) ===
+                      (garments[prior.garment] ?? prior.face))
+                )
+                  return false;
+              }
+              return true;
+            }),
+          );
+        }
         if (!landing) landing = faces;
         else assert.deepEqual(faces, landing);
-        if (count === 15 && target === 610) {
+        if (count >= 15 && target === 610) {
           const studies = await page.evaluate(lineup);
           for (const [i, file] of ["crew-faces.jpg", "crew-stride.webp"].entries())
             fs.writeFileSync(
-              "orchard/dist/" + file,
+              "orchard/dist/" + (count === 20 ? "twenty-" : "") + file,
               Buffer.from(studies[i].split(",")[1], "base64"),
             );
         }
@@ -159,6 +193,14 @@ async function check() {
           ]),
           [names.slice().sort()[0], target > 2000, null],
         );
+        if (count === 20 && target === 610) {
+          await page.keyboard.press("/");
+          await page.keyboard.type("Linnet");
+          await page.keyboard.press("Enter");
+          assert.equal(await page.evaluate(() => selected.index), 19);
+          assert.equal(await page.locator("#current-name").innerText(), "Linnet");
+          await page.screenshot({ path: "orchard/dist/twenty-rename.jpg", quality: 96 });
+        }
         if (count === 5 && target === 610)
           await page.screenshot({ path: "orchard/dist/crew.jpg", quality: 96 });
         await page.keyboard.press("i");

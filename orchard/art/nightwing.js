@@ -392,7 +392,15 @@ function wardMachinery(world, fraction) {
   if (world.siege.reserve != null) quartzWheel(world.siege, world.tick + fraction, fraction);
   amberLens(world.siege, world.tick + fraction);
   const { path, rod, disc, wash } = ironwork(pen);
-  for (const group of [[0, 5, 1, 6], [2, 7, 3], [4], [10, 11, 12, 13, 14], [8, 9]]) {
+  const stations = wardStations.slice(0, Math.max(15, world.crew.length));
+  for (const row of [
+    [0, 5, 1, 6],
+    [2, 7, 3, 17],
+    [4, 18, 19],
+    [10, 11, 12, 13, 14],
+    [15, 8, 9, 16],
+  ]) {
+    const group = row.filter((index) => index < stations.length);
     const anchors = group.map((index) => [wardStations[index][0] + 7, wardStations[index][1] - 21]);
     const feed = `M${anchors[0][0] - 5} ${anchors[0][1]}L${anchors.map((point) => point.join(" ")).join(" ")}h5`;
     path(feed, "#1f2026", 4);
@@ -411,7 +419,7 @@ function wardMachinery(world, fraction) {
       pen.restore();
     }
   }
-  for (const [index, [left, base]] of wardStations.entries()) {
+  for (const [index, [left, base]] of stations.entries()) {
     const member = world.crew[index];
     const active = member && tendingWard(member, world.tick);
     const phase = active ? (wardStroke(member, world.tick) + fraction) / wardCycle : 0;

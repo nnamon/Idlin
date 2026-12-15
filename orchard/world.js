@@ -493,10 +493,59 @@ function assignLikenesses(crew, settled = 0) {
     }
   }
   const spare = foundingCast.map((_, slot) => slot).filter((slot) => !taken.has(slot));
+  const assigned = crew.filter((m) => !waiting.includes(m)).map((m) => m.look);
   for (const member of waiting) {
-    if (!spare.length) break;
-    const index = Math.floor(member.identity / foundingCast.length) % spare.length;
-    member.look.face = spare.splice(index, 1)[0];
+    const look = member.look;
+    if (spare.length) {
+      const index = Math.floor(member.identity / foundingCast.length) % spare.length;
+      look.face = spare.splice(index, 1)[0];
+    } else {
+      // A founder's default cut and hair use their face index in portrait.js.
+      const free = (face) => assigned.filter((other) => other.face === face).length < 2;
+      if (!free(look.face)) look.face = foundingCast.findIndex((_, face) => free(face));
+      if (look.face < 0) throw Error("No spare likeness");
+      const prior = assigned.find((other) => other.face === look.face);
+      // Several founder portraits use variants of the same silhouette.
+      const locks = hairstyles[prior.hair] ?? prior.face;
+      const family = { 0: 11, 2: 5, 12: 5, 9: 3 }[locks] ?? locks;
+      const hair = Object.keys(hairstyles).filter((key) => hairstyles[key] !== family);
+      const native = [
+        "myrtle",
+        "madder",
+        "mulberry",
+        "madder",
+        "indigo",
+        "myrtle",
+        "mulberry",
+        "madder",
+        "myrtle",
+        "myrtle",
+        "indigo",
+        "indigo",
+        "madder",
+        "mulberry",
+        "indigo",
+      ];
+      const cloth = prior.dye ?? native[prior.face];
+      const cuts = Object.keys(garments).filter(
+        (key) => garments[key] !== (garments[prior.garment] ?? prior.face),
+      );
+      const choices = [];
+      for (const cut of cuts)
+        for (const style of hair)
+          for (const dye of dyes) {
+            if (
+              dye === cloth ||
+              assigned.some(
+                (other) => other.garment === cut && other.hair === style && other.dye === dye,
+              )
+            )
+              continue;
+            choices.push({ garment: cut, hair: style, dye });
+          }
+      Object.assign(look, choices[member.identity % choices.length]);
+    }
+    assigned.push(look);
   }
 }
 
@@ -1149,6 +1198,11 @@ const berths = [
   [154, 284],
   [533, 286],
   [672, 392],
+  [496, 296],
+  [323, 427],
+  [548, 425],
+  [842, 376],
+  [902, 346],
 ];
 const stairs = [
   [565, 292],
@@ -1176,6 +1230,11 @@ const deckFlights = [
 });
 function berth(member) {
   return berths[member.seat ?? member.index];
+}
+// The freight planks meet the workshop floor at the head of the gangway.
+function deckAccess(home) {
+  if (home[1] > 411) return [[home[0] < 433 ? 397 : 497, 410]];
+  return home[0] > 785 ? [[785, 402]] : [];
 }
 function reserveGarden(town) {
   for (const member of town.crew) {
@@ -1220,10 +1279,26 @@ function bookShops(town) {
           ])
         : route([
             [home, level],
+            ...deckAccess([home, level]),
             [home + (stop - home) * 0.74, level < 310 ? 284 : 401],
             [stop, base],
           ]);
     member.booking = { index, path, face, begin: 82 + rounds[index]++ * 106 + index * 5 };
+  }
+  // Keep the forty-tick fitting and enough time to walk back to the quay.
+  for (const [index, count] of rounds.entries()) {
+    if (count < 2) continue;
+    const queue = town.crew.filter((m) => m.booking?.index === index);
+    const first = queue[0].booking.begin;
+    const gap = Math.min(
+      106,
+      ...queue
+        .slice(1)
+        .map(({ booking }, i) =>
+          Math.floor((journeyTicks - 41 - first - Math.ceil(booking.path.length / 4.8)) / (i + 1)),
+        ),
+    );
+    for (const [i, member] of queue.entries()) member.booking.begin = first + i * gap;
   }
 }
 function benchWork(town, member, work) {
@@ -1262,7 +1337,7 @@ function planKiln(town) {
   const maker = makers[0];
   if (!maker) return;
   const home = berth(maker),
-    access = home[1] < 310 ? stairs : [];
+    access = home[1] < 310 ? stairs : deckAccess(home);
   const runs = [
     route([home, ...access, [271, 400], [246, 372]]),
     route([
@@ -1357,8 +1432,16 @@ function assignFreight(town) {
   if (free.length < (retrofit ? 1 : 2)) return;
   const driver = nearest(780);
   const upper = drum
-    ? route([berth(driver), [780, 406], [875, 359], [927, 332]])
-    : route([berth(driver), [789, 398], [808, 389], [850, 288], [896, 265], [923, 252]]);
+    ? route([berth(driver), ...deckAccess(berth(driver)), [780, 406], [875, 359], [927, 332]])
+    : route([
+        berth(driver),
+        ...deckAccess(berth(driver)),
+        [789, 398],
+        [808, 389],
+        [850, 288],
+        [896, 265],
+        [923, 252],
+      ]);
   if (retrofit) {
     const walk = Math.ceil(upper.length / 4);
     const ready = drum ? Math.ceil(upper.length / 2) + 10 - 95 : Math.max(65, walk * 2 - 95);
@@ -1367,9 +1450,17 @@ function assignFreight(town) {
     return;
   }
   const porter = nearest(565);
-  const lower = route([berth(porter), [585, 393], [780, 406], [875, 359], [969, 315]]);
-  const pickup = Math.max(29, Math.ceil(lower.stops[1] / 4) + 10);
-  const unload = pickup + Math.ceil((lower.length - lower.stops[1]) / 3.7);
+  const lower = route([
+    berth(porter),
+    ...deckAccess(berth(porter)),
+    [585, 393],
+    [780, 406],
+    [875, 359],
+    [969, 315],
+  ]);
+  // Three legs follow the iron pickup, regardless of the approach from home.
+  const pickup = Math.max(29, Math.ceil(lower.stops.at(-4) / 4) + 10);
+  const unload = pickup + Math.ceil((lower.length - lower.stops.at(-4)) / 3.7);
   const ready = Math.max(unload + 22, Math.ceil(upper.length / 4) + 12);
   if (ready + 132 + Math.ceil(Math.max(upper.length, lower.length) / 4) > journeyTicks - 2) return;
   town.freight = { driver, porter, upper, lower, pickup, unload, ready, state: "empty" };
@@ -1379,6 +1470,7 @@ function staffAnvil(town) {
   if (!job || job.retrofit || job.pickup >= 102) return;
   const [left, base] = shops[4];
   const start = job.pickup - 13;
+  const approach = (m) => route([berth(m), ...deckAccess(berth(m)), [left - 20, base]]);
   const smith = town.crew
     .filter(
       (member) =>
@@ -1393,12 +1485,12 @@ function staffAnvil(town) {
         member !== town.commission?.maker &&
         member !== town.commission?.client &&
         berth(member)[1] > 380 &&
-        distance(berth(member), [left - 20, base]) <= start * 4,
+        approach(member).length <= start * 4,
     )
     .sort((first, second) => first.preference - second.preference || first.skill - second.skill)[0];
   if (!smith) return;
   job.smith = smith;
-  job.approach = route([berth(smith), [left - 20, base]]);
+  job.approach = approach(smith);
 }
 function forgeWeight(town, member, work) {
   const job = town.freight;
@@ -1491,8 +1583,8 @@ function freightWork(town, member, work) {
   } else {
     along =
       age < job.pickup
-        ? Math.min(path.stops[1], age * 4)
-        : Math.min(path.length, path.stops[1] + (age - job.pickup) * 3.7) -
+        ? Math.min(path.stops.at(-4), age * 4)
+        : Math.min(path.length, path.stops.at(-4) + (age - job.pickup) * 3.7) -
           Math.max(0, stage - 4) * 4;
     if (age === job.pickup && (job.smith ? job.state === "forged" : town.iron)) {
       if (!job.smith) town.iron--;
@@ -1950,6 +2042,7 @@ function bookCommission(town) {
       side = index ? 1 : -1;
     return route([
       [home, base],
+      ...deckAccess([home, base]),
       [left + side * 58, 404],
       [left + side * 20, floor],
     ]);
@@ -2053,7 +2146,7 @@ function dressCourt(town) {
       upper = home[1] < 310;
     const path = route([
       home,
-      ...(upper ? [...stairs, [552, 389]] : []),
+      ...(upper ? [...stairs, [552, 389]] : deckAccess(home)),
       [432 + side * 108, 401],
       [432 + side * 88, 429],
       [across + side * 14, 441],
@@ -2436,10 +2529,15 @@ function boardingRoute(member) {
         [827, 447],
         [785, 402],
       ]
-    : left > 750
+    : left > 750 || seat[0] > 785
       ? [[785, 402]]
       : [];
-  return route([start, ...approach, ...(upper ? [...stairs].reverse() : []), seat]);
+  return route([
+    start,
+    ...approach,
+    ...(upper ? [...stairs].reverse() : seat[1] > 411 ? deckAccess(seat) : []),
+    seat,
+  ]);
 }
 // Berths line the front rail. Walk behind them, then turn in to stop.
 // Keep the distance parameter on the original path for saved transfers.
