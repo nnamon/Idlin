@@ -51,9 +51,11 @@ Following controls. It must never run a second copy of an owner’s world.
    the level curve and XP ceiling from `packages/sim/src/skills.ts`.
    Hunting, Engineering and Hauling now advance on resolved work. The
    earlier general skill counter still affects damage and job selection.
-   Next, reuse the seeded rolls in `packages/sim/src/items.ts`. Persist item
-   IDs, affixes, owner and slot. Test equip, transfer, death, bank and reload
-   with the same item and XP totals visible in inventory.
+   [Hunt loot](../../orchard/loot.ts) uses the seeded rolls and item reader
+   in `packages/sim/src/items.ts`. Each citizen holds up to six numbered
+   pieces. The viewer shows the rolled lines and whether each piece is
+   carried, stored or worn. The owner resolves transfers on acceptance.
+   Existing quest fittings still have their own save fields.
 6. **Content and build.** Move encounter, recipe and region definitions
    behind validated IDs as their rules migrate. Prove that an additional
    definition needs no save branch. Run the portable build and browser
@@ -63,7 +65,7 @@ Following controls. It must never run a second copy of an owner’s world.
 ## Current checks
 
 `docker compose run --rm dev pnpm gate` builds the shared rules bundle and
-runs ten Orchard tests alongside the package tests. The progression test
+runs eleven Orchard tests alongside the package tests. The progression test
 compares the browser bundle and Node rules at all 99 level thresholds.
 The crew test sends message events through the owner process and
 checks the saved order. The browser test below also packages the portable

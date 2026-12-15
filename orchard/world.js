@@ -1,4 +1,4 @@
-const { progression, tactics } = orchardRules;
+const { loot, progression, tactics } = orchardRules;
 const distance = (from, to) => Math.hypot(from[0] - to[0], from[1] - to[1]);
 function route(points) {
   const stops = [0];
@@ -939,14 +939,15 @@ function hunt(town, pack, place) {
       target.chilled = town.tick;
       target.icePoint = pack.landing;
     }
-    target.stagger = Math.max(
-      3,
+    target.stagger = loot.stagger(
+      target,
       (guard ? guard.stun + 2 * pack.rank : (pack.rank ? 9 : 5) + (engine ? 3 : 0)) -
         brace -
         2 * (target.mantle || 0) -
         (target.jewel?.rank ?? 0) -
         settingPower(target, "veil") -
         Number(!!target.sash?.worn),
+      lynx || pack.guard === "veil" ? "cold" : engine ? "lightning" : "fire",
     );
     target.stun = target.stagger;
     target.strike = 0;
@@ -994,12 +995,15 @@ function hunt(town, pack, place) {
     member.contact = town.tick;
     const tusk = pack.rank && member.tusk;
     const beforeHit = pack.health;
-    pack.health -=
+    pack.health -= loot.strike(
+      member,
+      town.tick,
       (attack?.damage ?? 3) +
-      progression.damage(member) +
-      (member.inlay || 0) +
-      (pack.rank ? settingPower(member, "drake") : 0) +
-      (tusk ? 6 : 0);
+        progression.damage(member) +
+        (member.inlay || 0) +
+        (pack.rank ? settingPower(member, "drake") : 0) +
+        (tusk ? 6 : 0),
+    );
     progression.award(member, "hunting", (beforeHit - Math.max(0, pack.health)) * 4);
     pack.lastHit = town.tick;
     if (tusk) {
@@ -1041,6 +1045,7 @@ function hunt(town, pack, place) {
     const continuing =
       !pack.rank && tactics.continuing(hunters, town.open || (town.earlyIce ? 9999 : 0));
     for (const companion of hunters) {
+      if (pack.rank) loot.drop(town, companion);
       companion.skill++;
       companion.load += 1 + (pack.rank ? settingPower(companion, "keeper") : 0);
       if (engine) {
@@ -2648,7 +2653,11 @@ function floodRisk(town) {
   const quills = crew.filter((member) => member.quill).length;
   const scrap = crew.reduce((total, member) => total + (member.scrap?.length ?? 0), 0);
   const finds = crew.filter((member) => member.find).length;
-  return { crew, keeper, secure, glass, pelts, quills, scrap, finds, exposed };
+  const rewards = crew.reduce(
+    (total, m) => total + (m.loot?.filter((p) => p.state === "carried").length ?? 0),
+    0,
+  );
+  return { crew, keeper, secure, glass, pelts, quills, scrap, finds, rewards, exposed };
 }
 function launch(town) {
   const { crew, keeper, secure, exposed } = floodRisk(town);
@@ -2659,6 +2668,7 @@ function launch(town) {
   if (ferry.weighted) town.counterweight = town.governor === "installed";
   else if (secure) town.parts--;
   for (const [index, member] of crew.entries()) {
+    loot.lose(member, "carried");
     if (member.scrap) member.scrap = [];
     if (member.find) member.find = null;
     member.pelt = 0;
@@ -2770,6 +2780,7 @@ function stepTown(town, arrivals) {
     for (const member of town.crew) deckWork(town, member);
     if (++town.travel >= journeyTicks) {
       town.phase = "unloading";
+      for (const member of town.crew) for (const piece of member.loot ?? []) delete piece.offer;
       town.journeys++;
       town.travel = 0;
       town.freight = null;
@@ -3154,6 +3165,7 @@ function stepTown(town, arrivals) {
         member.receipt = maker.receipt = receipt;
       }
       if (scout) member.rosin = false;
+      loot.bank(member);
       if (member.find) bankJewel(member);
       if (member.scrap?.length) {
         town.parts += member.scrap.length;
@@ -3273,6 +3285,7 @@ function stepTown(town, arrivals) {
     town.ahead = waitingPacks(regionIndex(town, 1));
     town.notice = ["Iron Quay", "Crossing the viaduct"];
     for (const member of town.crew) {
+      loot.bank(member);
       const held = fitted(member);
       member.tailoring = !!(member.fur && (member.stash || member.mantle) && !member.reserved);
       member.settingTrip =

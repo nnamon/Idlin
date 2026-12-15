@@ -13,7 +13,7 @@ Open http://127.0.0.1:4320/ on this computer. Choose Find citizen or
 press / to search current names, then use the arrows and Enter. Escape
 closes search. F follows the next citizen. A chevron marks danger
 and the card shows attack warnings.
-I opens their inventory. Choose Skills beside their name to see levels
+I opens their inventory. Choose the skill count beside their name to see levels
 and progress toward the next level. Kit returns to equipment. These
 controls affect only your view. Escape closes the panel or clears Following.
 In the Basin, I shows the citizen’s plan, cargo and gear. O or the
@@ -139,6 +139,22 @@ before they decide whether to leave. Use `!hunt pair` when you need a
 companion who will stay. A false condition or a calculation fault sends
 you home. Invalid syntax leaves your previous plan in place. The margin
 is a departure decision and cannot guarantee a safe crossing.
+
+### Hunt loot
+
+Press I and open Loot to read a piece’s number and modifiers. The local
+broadcast shows equipment changes as the owner receives orders. Send
+these during travel between landings, outside the Basin.
+
+- `!wear 1` puts on stored piece #1 and stores the previous piece in that slot.
+- `!store 1` removes it and keeps it safe aboard.
+- `!give 1 Rowan` offers a stored piece to the citizen currently named Rowan.
+  Rowan sends `!accept 1` before unloading starts. The sender keeps the
+  piece until then. Wearing it cancels the offer. A new offer replaces it.
+- `!discard 1` permanently removes a stored piece.
+
+Each citizen has six places including worn gear. At capacity they cannot
+receive gifts or collect another hunt item. The other hunt rewards still apply.
 
 ### City work and expeditions
 

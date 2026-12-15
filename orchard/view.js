@@ -2316,6 +2316,7 @@ function draw() {
     if (risk.glass) cargo.push(`${risk.glass} glass`);
     if (risk.scrap) cargo.push(`${risk.scrap} ${risk.scrap === 1 ? "part" : "parts"}`);
     if (risk.finds) cargo.push(`${risk.finds} ${risk.finds === 1 ? "jewel" : "jewels"}`);
+    if (risk.rewards) cargo.push(risk.rewards + " gear");
     if (risk.pelts) cargo.push(`${risk.pelts} ${risk.pelts === 1 ? "pelt" : "pelts"}`);
     if (risk.quills) cargo.push(`${risk.quills} ${risk.quills === 1 ? "feather" : "feathers"}`);
     update("tank", `${risk.crew.length} in the floodplain`);
@@ -2735,6 +2736,8 @@ function inventoryGroups(member) {
   ];
 }
 let inspecting = false,
+  lootPage = 0,
+  showingLoot = false,
   showingSkills = false;
 const portraitButton = get("cameo");
 const dyedFaces = new Map();
@@ -2775,6 +2778,7 @@ function sendOrder(id) {
   checkpoint();
 }
 function toggleOrders(inventory = false) {
+  showingLoot = false;
   showingSkills = false;
   if (stream) inventory = true;
   orders.hidden = !orders.hidden && inspecting === inventory;
@@ -2796,6 +2800,68 @@ function toggleOrders(inventory = false) {
   orderTick = null;
   if (!orders.hidden) refreshOrders();
 }
+function showRewards(ledger, pieces, aboard) {
+  ledger.classList.add("rewards-page");
+  lootPage = Math.min(lootPage, pieces.length - 1);
+  const piece = pieces[pieces.length - 1 - lootPage];
+  const detail = loot.describe(piece);
+  const row = document.createElement("article");
+  row.className = "reward " + detail.rarity;
+  const title = document.createElement("h4");
+  title.textContent = detail.name;
+  const info = document.createElement("small");
+  info.textContent =
+    "#" + piece.id + " · " + detail.rarity + " · Lv " + detail.level + " · " + detail.state;
+  row.append(itemStudy(piece.item.base), title, info);
+  if (pieces.length === loot.capacity) info.append(" · Full");
+  for (const line of detail.lines) {
+    const text = document.createElement("p");
+    text.textContent = line;
+    row.append(text);
+  }
+  const controls = document.createElement("footer");
+  if (pieces.length > 1) {
+    const flip = document.createElement("button");
+    flip.textContent = lootPage + 1 + " / " + pieces.length + "  ›";
+    flip.setAttribute("aria-label", "Next item");
+    flip.onclick = () => {
+      lootPage = (lootPage + 1) % pieces.length;
+      orderTick = null;
+      refreshOrders();
+    };
+    controls.append(flip);
+  }
+  if (aboard && !stream) {
+    const verb = piece.state === "worn" ? "store" : "wear";
+    const action = document.createElement("button");
+    action.textContent = verb === "store" ? "Store" : "Wear";
+    action.onclick = () => {
+      if (orderOwner !== selected || !orders.contains(action)) return;
+      sendOrder(verb + " " + piece.id);
+      refreshOrders();
+    };
+    controls.append(action);
+    if (piece.state === "stored") {
+      const discard = document.createElement("button");
+      discard.textContent = "Discard";
+      discard.onclick = () => {
+        if (orderOwner !== selected || !orders.contains(discard)) return;
+        if (discard.textContent === "Discard") {
+          discard.textContent = "Confirm discard";
+          return;
+        }
+        sendOrder("discard " + piece.id);
+        refreshOrders();
+      };
+      discard.onblur = () => {
+        discard.textContent = "Discard";
+      };
+      controls.append(discard);
+    }
+  }
+  if (controls.childElementCount) row.append(controls);
+  ledger.append(row);
+}
 function refreshOrders() {
   if (selected !== orderOwner) return toggleOrders(inspecting);
   const field = basinMode ? town : circuitControls?.field;
@@ -2808,6 +2874,9 @@ function refreshOrders() {
       ? inventoryGroups(selected)
       : [];
   const owner = field && !basinMode ? town.crew[selected.index] : selected;
+  const pieces = inspecting && !field ? (selected.loot ?? []) : [];
+  if (!pieces.length) showingLoot = false;
+  if (showingLoot) groups.length = 0;
   if (showingSkills && !field)
     groups.splice(0, groups.length, ["Skills", progression.ledger(owner)]);
   const skill = (owner.skill ?? 0) + (field ? selected.earnedSkill : 0);
@@ -2818,6 +2887,10 @@ function refreshOrders() {
     inspecting && skill,
     inspecting && progression.damage(owner),
     inspecting && deaths,
+    pieces,
+    showingLoot,
+    showingLoot && town.phase,
+    showingLoot && lootPage,
     groups,
     choices.map((choice) => choice.label),
   ]);
@@ -2836,9 +2909,11 @@ function refreshOrders() {
     if (deaths) badge.append(" · " + deaths + (deaths === 1 ? " death" : " deaths"));
     if (!field) {
       badge.className = "skills";
-      badge.append(showingSkills ? " · Kit" : " · Skills");
+      if (showingSkills || !pieces.length) badge.append(showingSkills ? " · Kit" : " · Skills");
+      else badge.title = "Show skills · " + badge.title;
       badge.setAttribute("aria-label", showingSkills ? "Show equipment" : "Show skills");
       badge.onclick = () => {
+        showingLoot = false;
         showingSkills = !showingSkills;
         orderTick = null;
         refreshOrders();
@@ -2846,12 +2921,29 @@ function refreshOrders() {
       };
     }
     heading.append(badge);
+    if (pieces.length) {
+      const open = document.createElement("button");
+      open.className = "rewards";
+      open.textContent = showingLoot ? "Kit" : "Loot " + pieces.length;
+      open.setAttribute("aria-label", showingLoot ? "Close loot" : "Inspect loot");
+      open.onclick = () => {
+        lootPage = 0;
+        showingSkills = false;
+        showingLoot = !showingLoot;
+        orderTick = null;
+        refreshOrders();
+        orders.querySelector("section").scrollTop = 0;
+        orders.querySelector(".rewards").focus({ preventScroll: true });
+      };
+      heading.append(open);
+    }
   }
   const previousOffset = orders.querySelector("section")?.scrollTop ?? 0;
   orders.replaceChildren(heading);
   orders.scrollTop = 0;
   const ledger = inspecting ? document.createElement("section") : null;
   if (ledger) orders.append(ledger);
+  if (showingLoot) showRewards(ledger, pieces, town.phase === "travel");
   for (const [title, items] of groups) {
     if (!items.length && groups.length > 3) continue;
     const list = document.createElement("dl");

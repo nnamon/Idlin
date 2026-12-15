@@ -193,6 +193,32 @@ async function check() {
     assert.ok(xp > 0);
     assert.ok((await page.locator("#orders .trades").innerText()).includes(xp + " / "));
     await page.getByRole("button", { name: "Show equipment" }).click();
+    if (chat) {
+      const donor = await page.evaluate(() =>
+        town.crew.find((m) => m.loot?.some((p) => p.state === "stored")),
+      );
+      const piece = donor.loot.find((p) => p.state === "stored");
+      const from = { ...order, account: "adapter:" + names.indexOf(donor.name) };
+      owner.stdin.write(
+        JSON.stringify({ ...from, id: "gift", text: "!give " + piece.id + " Rowan" }) + "\n",
+      );
+      owner.stdin.write(
+        JSON.stringify({ ...order, id: "receive", text: "!accept " + piece.id }) + "\n",
+      );
+      await page.waitForFunction((id) => selected.loot?.some((p) => p.id === id), piece.id);
+      await page.getByRole("button", { name: "Inspect loot" }).click();
+      const reward = page.locator("#orders .reward");
+      assert.match(await reward.innerText(), /stored/);
+      assert.equal(await reward.locator("button").count(), 0);
+      owner.stdin.write(
+        JSON.stringify({ ...order, id: "put-on", text: "!wear " + piece.id }) + "\n",
+      );
+      await page.waitForFunction(() =>
+        document.querySelector("#orders .reward small")?.textContent.includes("worn"),
+      );
+      assert.equal(await reward.locator("button").count(), 0);
+      await page.screenshot({ path: "orchard/dist/broadcast-loot.jpg", quality: 95 });
+    }
     assert.deepEqual(errors, []);
     console.log("Local broadcast, held frame and restart", first.tick, held, resumed);
   } finally {

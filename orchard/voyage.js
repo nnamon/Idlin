@@ -71,6 +71,15 @@ function orderWheel(town) {
 }
 
 function fieldKitMatches(scout, owner) {
+  if (scout.casualties && !scout.lostKit && loot.worn(owner).length) return false;
+  const expectedItems = scout.lostKit ? [] : loot.worn(owner);
+  const pieces = scout.loot ?? [];
+  if (
+    !Array.isArray(pieces) ||
+    pieces.length !== expectedItems.length ||
+    pieces.some((piece, i) => piece !== expectedItems[i])
+  )
+    return false;
   // Older saves only removed the jewel before returning to the road.
   if (!scout.lostKit)
     return (
@@ -121,6 +130,13 @@ function validateExpedition(town) {
         field.siege.reserve <= wheelSlots
       : field.siege.reserve == null) &&
     field.mill &&
+    Array.isArray(field.shots) &&
+    field.shots.every(
+      (shot) =>
+        shot &&
+        (shot.damage === undefined ||
+          (Number.isSafeInteger(shot.damage) && shot.damage > 0 && shot.damage <= 1000)),
+    ) &&
     field.sites.length === basinSites.length &&
     field.sites.every(
       (site, i) =>
@@ -272,6 +288,8 @@ function stepVoyage(town, arrivals) {
   if (town.flywheel) field.siege.reserve = 0;
   for (const scout of field.crew) {
     const member = town.crew[scout.index];
+    const pieces = loot.worn(member);
+    if (pieces.length) scout.loot = pieces;
     scout.style = member.basinStyle ?? "Sword";
     scout.madderEarned = member.basinCloth;
     if (member.look.floweringHem && member.basinOriginal) scout.originalLook = member.basinOriginal;

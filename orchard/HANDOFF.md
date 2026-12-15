@@ -298,6 +298,22 @@ owner and file viewer both load `dist/rules.js`. Run
 `docker compose run --rm dev node packages/client/orchard.mjs` after
 changing a rule or the shared curve. The asset build does this too.
 
+**Hunt loot.** `loot.ts` restricts the shared affix pool to effects the
+fight can resolve. The citizen’s identity and the world’s next item ID
+seed each roll. The level starts at one and increases with journeys up
+to the shared limit. Fortune increases the base 25% rare chance by its
+relative percentage. Charm damage resolves on contact in ordinary hunts
+and at release for Basin shots. Coat armour and matching resistance
+reduce stagger to a minimum of three ticks.
+
+The containing citizen owns each record. `nextLoot` starts at one for
+older saves. The Basin references worn records and checks their identity
+on load. A loss receipt removes them from the owner on departure. Offers
+store the recipient’s simulation key until accepted or unloaded.
+`loot-test.cjs` checks both loss paths and browser roll parity.
+`smoke.cjs` captures the inventory in `loot.png`. The chat replay in
+`broadcast-test.cjs` writes `broadcast-loot.jpg` after a gift and equip.
+
 **Hunt decisions.** `tactics.ts` compiles the named programs once when
 the rules load. To give a pack a different target preference, add a
 program to `packs` and select it in `target`. Use `attack(carrier)` for

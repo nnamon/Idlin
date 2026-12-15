@@ -33,7 +33,15 @@ warns of an incoming strike or stagger. In the Basin it also shows wounds.
 Following survives a reload in the same tab on the saved circuit. Escape
 clears it. During travel the card shows a requested trail when there is one.
 
-Outside the Basin, press I and choose Skills in the inventory header.
+Each hunter who helps defeat a pack leader can carry home a rolled coat
+or charm. A flood rescue costs the new piece. Reaching the city banks it.
+Press I and open Loot to page through up to six pieces. During travel,
+Wear swaps the current piece into storage. Store takes it off. Discard
+requires a second click. A Basin death or missed departure costs worn
+gear. Stored pieces survive. See [chat orders](LOCAL.md#hunt-loot) to
+offer a stored item to another citizen.
+
+Outside the Basin, press I and choose the skill count in the inventory header.
 Hunting advances with damage dealt on ordinary hunts and prizes brought
 back from winter drives. Engineering advances at the lift, mill, sluice
 and forge. Hauling advances on deliveries. Basin cargo counts on departure
@@ -251,6 +259,7 @@ docker compose run --rm dev node orchard/endurance.cjs
 docker compose run --rm dev node packages/client/orchard.mjs
 docker compose run --rm dev node orchard/progression-test.cjs
 docker compose run --rm dev node orchard/tactics-test.cjs
+docker compose run --rm dev node orchard/loot-test.cjs
 docker compose run --rm dev node orchard/crossing.cjs
 docker compose run --rm dev node orchard/owner-test.cjs
 docker compose run --rm dev node orchard/crew-test.cjs

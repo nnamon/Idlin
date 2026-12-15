@@ -330,6 +330,38 @@ async function smoke(browser, finder = false) {
     }),
   );
   await page.screenshot({ path: "orchard/dist/hunt-pair.jpg", quality: 95 });
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => {
+    town = valley(viewers, true, true);
+    while (town.tick < 2300) stepTown(town);
+    selected = town.crew.find((m) => m.name === "pixel_pete");
+    draw();
+  });
+  await page.keyboard.press("i");
+  const equipment = page.locator("#orders");
+  await equipment.getByRole("button", { name: "Inspect loot" }).click({ timeout: 3000 });
+  const first = equipment.locator("article").first();
+  await first.getByRole("button", { name: "Next item" }).click();
+  assert.match(await first.innerText(), /#1 · magic/);
+  assert.match(await first.innerText(), /stored/);
+  await first.getByRole("button", { name: "Wear" }).click();
+  assert.match(await first.innerText(), /worn/);
+  assert.ok(await page.evaluate(() => selected.loot[0].state === "worn"));
+  assert.ok(
+    await first.evaluate((row) => {
+      const panel = row.parentElement;
+      const lines = [...row.querySelectorAll("p")];
+      return (
+        panel.scrollHeight <= panel.clientHeight &&
+        lines.length === 2 &&
+        lines[0].getBoundingClientRect().bottom <= lines[1].getBoundingClientRect().top
+      );
+    }),
+  );
+  await equipment.screenshot({ path: "orchard/dist/loot.png" });
+  await page.screenshot({ path: "orchard/dist/loot.jpg", quality: 94 });
+  await first.getByRole("button", { name: "Store" }).click();
+  assert.match(await first.innerText(), /stored/);
   assert.deepEqual(errors, []);
   console.log("Passed: launch, follow, playback, crossing, both landings and resume");
 }

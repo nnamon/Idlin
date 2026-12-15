@@ -287,9 +287,9 @@ function basinAim(member) {
   const [end, level] = road.points.at(-1);
   return [(left - end) / 0.55, (base - level + basinLane(member)) / 0.55];
 }
-function basinHit(site, style, tick) {
+function basinHit(site, style, tick, damage = basinStyles[style].damage) {
   if (!site.hp) return;
-  site.hp = Math.max(0, site.hp - basinStyles[style].damage);
+  site.hp = Math.max(0, site.hp - damage);
   site.lastHit = tick;
   holdCharge(site, style, tick);
   if (!site.hp) {
@@ -484,11 +484,17 @@ function inPursuit(site, member) {
   );
 }
 function fieldStagger(member) {
-  return 9 - (member.jewel?.opal ? member.jewel.rank : 0);
+  const ticks = 9 - (member.jewel?.opal ? member.jewel.rank : 0);
+  if (!member.loot?.length) return ticks;
+  return loot.stagger(
+    member,
+    ticks,
+    member.site.engine ? "lightning" : member.site.guard === "veil" ? "cold" : "fire",
+  );
 }
 // The expedition carries equipped rewards. Stored pieces stay aboard.
 function loseFieldKit(member) {
-  const lost = {};
+  const lost = member.loot ? loot.lose(member, "worn") : {};
   if (member.jewel) {
     const { kind, rank } = member.jewel;
     lost[bankGuards[kind].loot[rank - 1]] = 1;
@@ -526,7 +532,7 @@ function stepBasin(world) {
   if (world.tick >= basinDeadline) return;
   world.tick++;
   for (const shot of world.shots) {
-    if (shot.arrival === world.tick) basinHit(shot.site, shot.style, world.tick);
+    if (shot.arrival === world.tick) basinHit(shot.site, shot.style, world.tick, shot.damage);
   }
   if (world.shots.length)
     world.shots = world.shots.filter((shot) => world.tick < shot.arrival + 13);
@@ -634,10 +640,14 @@ function stepBasin(world) {
       const style = basinStyles[member.style];
       const phase = member.beat % style.cycle;
       if (site.hp && phase === style.release) {
-        if (!style.flight) basinHit(site, member.style, world.tick);
+        const damage = member.loot?.length
+          ? loot.strike(member, world.tick, style.damage)
+          : style.damage;
+        if (!style.flight) basinHit(site, member.style, world.tick, damage);
         else {
           const [left, base] = position(site.road, member.run);
           world.shots.push({
+            damage,
             style: member.style,
             site,
             left,
