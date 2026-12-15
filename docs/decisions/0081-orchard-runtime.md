@@ -41,10 +41,12 @@ Following controls. It must never run a second copy of an owner’s world.
    same state hash after restart and in both runtimes. Current Orchard
    movement still uses floating point. Establish integer units and compare
    route timings before moving encounters over.
-4. **Programs.** Adapt the existing Tactics compiler and VM to Orchard
-   sensors and actions. Start with one citizen and one enemy on a real
-   landing. Check bounded execution, bad bytecode, save during an action
-   and replay. The renderer consumes the resulting action and target.
+4. **Programs.** [Hunt programs](../../orchard/tactics.ts) use the shared
+   compiler and VM for pack targeting and the choice to stay after a kill.
+   The renderer reads the resolved target and action. Custom chat rules
+   supply one predicate. Movement, other occupations and Basin combat
+   still use their own decision logic. Each needs an explicit sensor
+   and action mapping before it can accept a program.
 5. **Loot and skills.** [Progression](../../orchard/progression.ts) imports
    the level curve and XP ceiling from `packages/sim/src/skills.ts`.
    Hunting, Engineering and Hauling now advance on resolved work. The
@@ -60,8 +62,8 @@ Following controls. It must never run a second copy of an owner’s world.
 
 ## Current checks
 
-`docker compose run --rm dev pnpm gate` builds the progression bundle and
-runs nine Orchard tests alongside the package tests. The progression test
+`docker compose run --rm dev pnpm gate` builds the shared rules bundle and
+runs ten Orchard tests alongside the package tests. The progression test
 compares the browser bundle and Node rules at all 99 level thresholds.
 The crew test sends message events through the owner process and
 checks the saved order. The browser test below also packages the portable

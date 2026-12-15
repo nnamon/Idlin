@@ -3,7 +3,7 @@ const fs = require("node:fs");
 const { MAX_XP, XP_TABLE } = require("../packages/sim/src/skills.ts");
 const rules = require("./progression.ts");
 const browser = Function(
-  fs.readFileSync("orchard/dist/progression.js", "utf8") + "\nreturn progression",
+  fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules.progression",
 )();
 const { valley, stepTown, packWorld, unpackWorld } = require("./runtime.cjs");
 const { names } = require("./crew.cjs").readCrew();

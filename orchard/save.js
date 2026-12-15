@@ -64,6 +64,7 @@ function unpackWorld(text, names, arrivals = []) {
     throw Error("Incompatible world or roster");
   const ledgers = new Set();
   for (const member of world.crew) {
+    if (!tactics.validPlan(member)) throw Error("Invalid hunt plan");
     progression.validate(member);
     if (member.xp === undefined) continue;
     if (ledgers.has(member.xp)) throw Error("Shared experience ledger");

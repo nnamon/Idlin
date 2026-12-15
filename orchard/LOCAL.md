@@ -114,6 +114,34 @@ or rename yet.
 
 ## Orders
 
+### Hunt plans
+
+Send a plan before the first quarry falls. It stays with your citizen
+across ordinary landings. Open inventory to see it under Plan. The
+Basin uses its own orders and keeps the hunt plan for later.
+
+- `!hunt first` brings the first drop home. `!hunt second` stays for the leader.
+- `!hunt timed 180` stays only with more than 18 seconds before the flood.
+  Before the lift opens on early ice, `lift_eta` reads 9999 ticks.
+- `!hunt pair 180` also needs another hunter who will stay. Two hunters
+  using this plan can stay together. The margin is in tenths of a second,
+  from 0 to 600. Omit it for 150.
+
+For a different rule, send a Tactics condition of up to 42 characters.
+
+```json
+{ "sender": "SirNapsAlot", "message": "!stay lift_eta > 120 and friends_near(1)>0" }
+```
+
+Here `lift_eta` counts ticks until the crossing floods, with ten ticks
+per second. `friends_near(1)` counts the other hunters fighting this pack
+before they decide whether to leave. Use `!hunt pair` when you need a
+companion who will stay. A false condition or a calculation fault sends
+you home. Invalid syntax leaves your previous plan in place. The margin
+is a departure decision and cannot guarantee a safe crossing.
+
+### City work and expeditions
+
 At Pale Mere, send `!tow` from the belfry worker to toggle the bell
 order before winding finishes. Ringing costs one glass. After 1.4 seconds
 the lights mark the ice crossing and the fog lifts from the widow trail.

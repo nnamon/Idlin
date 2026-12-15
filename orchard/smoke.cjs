@@ -312,6 +312,24 @@ async function smoke(browser, finder = false) {
   await page.reload();
   await page.waitForFunction(() => window.built);
   await inspectHunt(page);
+  await page.evaluate(() => {
+    town = valley(viewers, true, true);
+    while (town.tick < 799) stepTown(town);
+    selected = town.crew.find((m) => m.name === "SirNapsAlot");
+    draw();
+  });
+  await page.keyboard.press("1");
+  assert.equal(await page.evaluate(() => selected.huntPlan), "pair");
+  await page.keyboard.press("i");
+  assert.match(await page.locator("#orders").innerText(), /Stay in pairs · over 15 s left/);
+  assert.ok(
+    await page.evaluate(() => {
+      while (town.tick < 805) stepTown(town);
+      draw();
+      return selected.fighting;
+    }),
+  );
+  await page.screenshot({ path: "orchard/dist/hunt-pair.jpg", quality: 95 });
   assert.deepEqual(errors, []);
   console.log("Passed: launch, follow, playback, crossing, both landings and resume");
 }

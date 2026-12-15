@@ -292,11 +292,31 @@ on. See `resume.cjs` for ownership, older saves and stagger with the slot
 empty or filled. The ID follows one family of jewellery for one fixed
 roster name. Other fittings still use flags and counts.
 
-**Progression.** `runtime.cjs` loads the simulation for the owner and its
-tests. In a checkout it imports `progression.ts` directly. The portable
-owner and file viewer both load `dist/progression.js`. Run
+**Shared rules.** `runtime.cjs` loads the simulation for the owner and its
+tests. In a checkout it imports `rules.ts` directly. The portable
+owner and file viewer both load `dist/rules.js`. Run
 `docker compose run --rm dev node packages/client/orchard.mjs` after
 changing a rule or the shared curve. The asset build does this too.
+
+**Hunt decisions.** `tactics.ts` compiles the named programs once when
+the rules load. To give a pack a different target preference, add a
+program to `packs` and select it in `target`. Use `attack(carrier)` for
+the heaviest load or `attack(nearest)` for the shortest reach. Equal
+reach falls back to load, then the later roster slot. Choose once when
+the charge starts. The snapshot holds the actual target through impact.
+
+Citizens decide together when the first quarry falls. The hunt passes
+the same group to each program before changing any direction. The
+pair plan checks that a second hunter is staying. Custom conditions
+read the group before this check. Only the condition or named plan
+and margin are saved. The bounded cache can be cleared without changing
+the outcome. New sensors need both a compiler allowlist entry and a
+matching integer read in the adapter. Keep this decision stateless.
+Use `tactics-test.cjs` for owner and bundle parity, then `smoke.cjs`
+for the paired heron hunt and `broadcast-test.cjs --chat-events` for
+a custom condition that survives a rename.
+
+**Progression.**
 
 Save XP on the town citizen under stable trade IDs. Missing XP on old
 saves means zero. The general skill count cannot tell us which jobs a

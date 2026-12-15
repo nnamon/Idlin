@@ -11,6 +11,7 @@ async function regions(browser) {
   ]) {
     const page = await browser.newPage();
     for (const file of [
+      "dist/rules",
       "world",
       "road",
       "art/banks",
