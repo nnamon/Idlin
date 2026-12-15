@@ -58,8 +58,8 @@ Following controls. It must never run a second copy of an owner’s world.
    Existing quest fittings still have their own save fields.
 6. **Content and build.** Move encounter, recipe and region definitions
    behind validated IDs as their rules migrate. Prove that an additional
-   definition needs no save branch. Run the portable build and browser
-   smoke test from a clean checkout in CI. Compare landing, city and
+   definition needs no save branch. CI builds the portable game from
+   fresh assets and tests both entry points. Compare landing, city and
    expedition captures against the approved references at broadcast size.
 
 ## Current checks
