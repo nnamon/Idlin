@@ -25,7 +25,15 @@
 </small>
 </div>
 <div class="pin" id="pin" hidden><em style="font-style:normal" id="name"></em></div>
+<aside id="finder">
+<button id="find" type="button" aria-controls="lookup" aria-expanded="false">Find citizen <kbd>/</kbd></button>
+<section id="lookup" hidden>
+<input id="query" type="search" placeholder="Citizen name" aria-label="Citizen name" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="true" aria-controls="matches" aria-autocomplete="list">
+<div id="matches" role="listbox" aria-label="Citizens"></div>
+</section>
+</aside>
 <div id="follow" hidden>
+<span id="identity"><span id="current-name"></span><span id="danger"></span></span>
 <strong id="activity">
 </strong>
 <span id="haul">

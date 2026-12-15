@@ -7,6 +7,9 @@ Read [0080](../docs/decisions/0080-orchard-lock.md) for the intended game,
 the [runbook](README.md) to play it and the [catalogue](CATALOGUE.md) to find
 the implementation and reproduce the visual evidence.
 
+See the [runtime migration plan](../docs/decisions/0081-orchard-runtime.md)
+before adding simulation rules or changing the save format.
+
 ## Art baseline and stopping point
 
 Keep the current 15 founding designs. The two existing Black characters
@@ -264,10 +267,15 @@ references and browser saves are prototype choices. Do not pass them off as
 the deterministic server contract. The 15 founding likenesses have fixed
 bindings and `member.look` travels with each save. A fresh non-founder gets
 a hairstyle and garment from the name hash. Fresh crews resolve matching
-faces and outfit colours in sorted name order. Existing saves keep their
+faces and outfit colours in sorted name order. A late founder whose face
+is taken gets a spare face. Settled citizens keep theirs. Existing saves keep their
 choices, including duplicates. See
-`CATALOGUE.md` under Character variation for pose and cache rules. Custom crews bind IDs and names for the life of the save.
-The simulation still keys items by name. Joins and renames need a migration.
+`CATALOGUE.md` under Character variation for pose and cache rules. In version
+2 and 3 custom saves the first name is an immutable key. The crew file sets
+the initial crew's display names at owner startup. Version 3 records late
+arrivals in input order. The first `aboard` entries follow the sorted
+initial crew in the world. The remainder wait for the next ordinary
+unloading tick. The owner checkpoints both reservation and boarding.
 
 ## First integration work
 
@@ -331,9 +339,12 @@ exercises a listener stalled for 40 ticks and rejects a stale writer.
 The [local input adapter](README.md#local-owner) accepts a trusted fixture
 sender on standard input. With `--crew` it resolves `senderId` from a private
 file. Only the local save contains the roster digest. The wire format
-stays the packed world with names supplied at viewer startup.
+stays the packed world with names supplied at viewer startup. Boarding
+rotates the viewer session. A 409 makes the viewer fetch the new roster
+while keeping its Following key. Account hashes stay in the owner save.
 No external account is authenticated. Use
-`openVoyage(names, file, onError, binding)` with a separate file for
+`openVoyage(crew.names, file, onError, crew)` with the result of
+`readCrew(config)` for a custom crew and a separate file for
 expeditions. Pair that owner with `index.html?voyage`. A route mismatch fails
 before playback.
 The viewer keeps its own focus and zoom. The owner's field orders and
@@ -407,7 +418,7 @@ and resume.cjs for a restart between the bell and the lights.
 | Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                            |
 | Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next. |
 | Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.            |
-| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and migrate item ownership before allowing renames.               |
+| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs --chat-events covers reconnects and renames. Authenticate senders and support membership changes.               |
 | Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Repeat `voyage-pace.cjs` after camera changes. Measure a full stream before claiming a frame budget.                               |
 
 At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens

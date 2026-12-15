@@ -9,7 +9,10 @@ In a terminal in this folder, run
 node orchard/owner.cjs data/voyage.json --voyage --viewer
 ```
 
-Open http://127.0.0.1:4320/ on this computer. F follows the next citizen.
+Open http://127.0.0.1:4320/ on this computer. Choose Find citizen or
+press / to search current names, then use the arrows and Enter. Escape
+closes search. F follows the next citizen. These controls affect only
+this viewer. A chevron marks danger and the card shows attack warnings.
 I opens their inventory. Escape closes the panel or clears Following.
 In the Basin, I shows the citizen’s plan, cargo and gear. O or the
 portrait opens the site map. Banked goods count toward the citizen’s
@@ -53,8 +56,59 @@ this mode. Only the streamer can order the lens or flywheel.
 
 The terminal trusts whoever writes to it. IDs are identifiers, never
 passwords or tokens. The viewer receives the display names. Keep the crew
-file with your save. You can reorder its entries. Changing a name, ID,
-membership or streamer requires a new save.
+file with your save. You can reorder its entries. Changes to IDs, membership
+or the streamer still require a new save.
+
+To rename a citizen, stop the owner, change only their name in the crew
+file and restart. Keep their account ID. The viewer reads the new name
+on connection. Items, appearance and Following stay with the same citizen.
+The original name remains in the save and local frame data as a permanent
+key. Older activity messages can still include it.
+
+For an older custom save, first run the owner with the original crew names.
+It keeps a copy beside the save with the suffix `.v1` before writing version
+2. If a different backup already exists, the owner stops without replacing
+either file. Keep the original crew file with that backup.
+
+### Local chat adapter
+
+With `--crew`, a trusted adapter can also write one message event per line.
+For the crew above, this requests a trail for Hazel.
+
+```json
+{
+  "type": "message",
+  "id": "m42",
+  "account": "local:2",
+  "login": "hazel",
+  "display": "Hazel",
+  "role": "viewer",
+  "text": "!trail",
+  "emotes": []
+}
+```
+
+Send the example as a single line of at most 512 characters. The adapter
+must authenticate accounts and handle moderation before forwarding orders.
+The owner uses the configured account for both citizen and streamer rights.
+Changes to login or display leave the saved name alone. The owner ignores unknown
+event types and rejects repeated IDs among the last 128 command attempts
+per known account in this process. After a restart the adapter must resume
+after the last processed event. There is no live platform connection yet.
+
+To add a citizen, send this line through the same trusted input with
+`--crew`. Leave the original crew file unchanged.
+
+```json
+{ "type": "join", "account": "arriving:1", "name": "Ada" }
+```
+
+The owner saves the request immediately. Ada joins when unloading starts
+at the next ordinary landing, even if she arrived during an expedition.
+She can send orders from that point on. The 15 places include pending
+requests. Each account gets one place. Original and current names stay
+reserved. The viewer receives her name only. Late arrivals cannot leave
+or rename yet.
 
 ## Orders
 

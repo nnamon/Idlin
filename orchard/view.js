@@ -6,8 +6,154 @@ const stream = !basinMode && !lockCircuit && window.orchardStream;
 const local = stream || basinMode ? null : openWorld(viewers);
 const checkpoint = local?.checkpoint ?? (() => {});
 const streamNames = stream?.names ?? viewers;
+const crewLabels = new Map(stream?.labels);
+function citizenLabel(key) {
+  return crewLabels.get(key) ?? key;
+}
+// Resolve the key again at selection time. Broadcast snapshots replace the crew.
+function bindFinder() {
+  const button = get("find"),
+    panel = get("lookup"),
+    input = get("query"),
+    list = get("matches");
+  const crew = () => (circuitControls?.field ?? town).crew;
+  let index = 0;
+  function close() {
+    panel.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    input.blur();
+  }
+  function choose(key) {
+    const member = crew().find((m) => m.name === key);
+    if (!member) return;
+    close();
+    surveying = showingSites = false;
+    selected = member;
+    const field = basinMode ? town : circuitControls?.field;
+    if (field?.zoom > 1) {
+      const unit = visible.find((item) => item.member === member);
+      if (unit) field.focus = [unit.left, unit.base];
+    }
+    draw();
+  }
+  function highlight() {
+    for (const row of list.children)
+      row.setAttribute("aria-selected", String(row === list.children[index]));
+    const active = list.children[index];
+    if (active) {
+      input.setAttribute("aria-activedescendant", active.id);
+      active.scrollIntoView({ block: "nearest" });
+    } else input.removeAttribute("aria-activedescendant");
+  }
+  function filter() {
+    const query = input.value.trim().toLowerCase();
+    list.replaceChildren();
+    index = 0;
+    for (const { name } of crew()) {
+      const label = citizenLabel(name);
+      if (!label.toLowerCase().includes(query)) continue;
+      const row = document.createElement("span");
+      row.id = "citizen-" + list.children.length;
+      row.setAttribute("role", "option");
+      row.textContent = label;
+      row.onclick = () => choose(name);
+      list.append(row);
+    }
+    if (!list.children.length) list.textContent = "No matches";
+    highlight();
+  }
+  function open() {
+    if (!window.built) return;
+    if (!orders.hidden) toggleOrders(inspecting);
+    if (showingSites) {
+      showingSites = false;
+      draw();
+    }
+    panel.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    input.value = "";
+    input.focus();
+    filter();
+  }
+  button.onclick = () => (panel.hidden ? open() : close());
+  input.oninput = filter;
+  document.addEventListener("pointerdown", (event) => {
+    if (!panel.hidden && !get("finder").contains(event.target)) close();
+  });
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (panel.hidden) {
+        if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        open();
+        return;
+      }
+      event.stopImmediatePropagation();
+      if (event.isComposing) return;
+      const count = list.children.length;
+      if (event.key === "Escape" || event.key === "Tab") {
+        close();
+        button.focus({ preventScroll: true });
+      } else if (event.key === "Enter") list.children[index]?.click();
+      else if (count && ["ArrowUp", "ArrowDown"].includes(event.key)) {
+        index = (index + (event.key === "ArrowUp" ? -1 : 1) + count) % count;
+        highlight();
+      } else return;
+      event.preventDefault();
+    },
+    true,
+  );
+}
+bindFinder();
+
+function dangerFor(world, member, field) {
+  if (field && member.state === "fallen") return "Fallen";
+  if (field && member.state === "hurt") return "Hit · " + member.wounds + "/5";
+  if (!field && member.fighting && member.stun > 0) return "Staggered";
+  const foe = field ? member.site : world.packs[member.role - 5];
+  const exposed = field
+    ? foe?.hp && (member.state === "fight" || inPursuit(foe, member))
+    : member.fighting && !foe?.spent;
+  let target = foe?.target;
+  if (field && exposed && !target && foe?.engine) {
+    const group = world.crew.filter((m) => m.site === foe && m.state === "fight");
+    if (group.length) target = group[foe.hits % group.length];
+  }
+  if (exposed && target === member && foe.charge > 0 && world.tick >= (foe.rootUntil ?? 0))
+    return foe.charge <= 10 ? "Incoming strike" : "Targeted";
+  if (field && member.wounds && member.run > 0) return member.wounds + "/5 wounds";
+  return "";
+}
+function drawWarnings(world, field = false, zoom = 1) {
+  for (const { member, left, base, size } of visible) {
+    const danger = dangerFor(world, member, field);
+    if (member === selected) {
+      const label = citizenLabel(member.name);
+      if (get("current-name").textContent !== label) get("current-name").textContent = label;
+      if (get("danger").textContent !== danger) get("danger").textContent = danger;
+    }
+    if (!danger) continue;
+    pen.save();
+    pen.translate(left, base - (field ? 36 : size * 72));
+    pen.scale(1 / zoom, 1 / zoom);
+    pen.beginPath();
+    pen.moveTo(-6, -6);
+    pen.lineTo(0, -1);
+    pen.lineTo(6, -6);
+    pen.lineJoin = "round";
+    pen.lineWidth = 5;
+    pen.strokeStyle = "#301d1b";
+    pen.stroke();
+    pen.lineWidth = 2.5;
+    pen.strokeStyle = danger === "Targeted" ? "#f7ca78" : "#ff9675";
+    pen.stroke();
+    pen.restore();
+  }
+}
 let town = stream
-  ? unpackWorld(stream.initial, streamNames)
+  ? unpackWorld(stream.initial, streamNames, stream.arrivals)
   : (local?.world ?? valley(viewers, true));
 if (basinMode) startBasin(town);
 if (stream && Boolean(town.voyage) !== voyageMode) throw Error("Viewer and owner routes differ");
@@ -1401,7 +1547,7 @@ function chartLoss(risk) {
     const flown = town.hawk?.owner === member && town.hawk.carrying;
     const detail = goods.join(" · ") || (flown ? "With hawk" : member.load ? "Secured" : "Empty");
     pen.font = "23px Georgia,serif";
-    const width = Math.max(48, pen.measureText(member.name).width / 2 + 8);
+    const width = Math.max(48, pen.measureText(citizenLabel(member.name)).width / 2 + 8);
     const anchor = unit.base - 31;
     const clock = town.tick + elapsed / 100;
     let best = Infinity,
@@ -1501,7 +1647,7 @@ function chartLoss(risk) {
     pen.lineWidth = 4;
     pen.strokeStyle = "#132532ed";
     for (const [text, level, font, tone] of [
-      [member.name, base - 3, "23px Georgia,serif", "#fffcf3"],
+      [citizenLabel(member.name), base - 3, "23px Georgia,serif", "#fffcf3"],
       [detail, base + 18, "500 17px system-ui", "#ffdf9e"],
     ]) {
       pen.font = font;
@@ -2059,6 +2205,7 @@ function draw() {
     );
   courtColours(camera, clock);
   courtHawk(camera, fraction);
+  drawWarnings(town);
   const pin = get("pin");
   pin.hidden = !selected;
   const follow = get("follow");
@@ -2075,7 +2222,7 @@ function draw() {
       pin.dataset.position = placement;
       pin.style.transform = placement;
     }
-    if (get("name").textContent !== selected.name) get("name").textContent = selected.name;
+    update("name", citizenLabel(selected.name));
     const rescue = selected.rescue;
     const routeProgress = selected.work?.drive
       ? selected.work.at / selected.work.path.length
@@ -2105,27 +2252,27 @@ function draw() {
       delivery = receipt && town.tick - receipt.at < 50;
     const note = delivery
       ? receipt.carrier === selected.name
-        ? `Banked ${receipt.amount} glass with ${receipt.maker}’s resin`
-        : `${receipt.carrier} banked ${receipt.amount} glass with your resin`
+        ? `Banked ${receipt.amount} glass with ${citizenLabel(receipt.maker)}’s resin`
+        : `${citizenLabel(receipt.carrier)} banked ${receipt.amount} glass with your resin`
       : null;
     const crossing = selected.abbeyReceipt;
     const credit =
       crossing && town.tick - crossing.at < 55
-        ? `Banked ${crossing.amount} glass via ${crossing.donor}’s road`
+        ? `Banked ${crossing.amount} glass via ${citizenLabel(crossing.donor)}’s road`
         : null;
     const protection =
       town.tick - selected.sealUsed < 55
         ? "Abbey seal saved one glass"
         : selected.seal && town.tick - selected.seal.at < 55
-          ? `Seal earned · ${selected.seal.carrier} made it home`
+          ? `Seal earned · ${citizenLabel(selected.seal.carrier)} made it home`
           : null;
     const loan = selected.creditor
-      ? `Next glass to ${selected.creditor}`
+      ? `Next glass to ${citizenLabel(selected.creditor)}`
       : selected.client
-        ? `One glass due from ${selected.client}`
+        ? `One glass due from ${citizenLabel(selected.client)}`
         : null;
     const context =
-      (selected.drinking ? selected.drinking + "’s cordial · 20% faster" : null) ??
+      (selected.drinking ? citizenLabel(selected.drinking) + "’s cordial · 20% faster" : null) ??
       footingNote(town, selected) ??
       (town.packs[2]?.valve?.by === selected.name && canCloseValve(town, selected)
         ? "Stopping to cool the ford"
@@ -2209,8 +2356,8 @@ function draw() {
       ? [
           request.maker.name,
           age < 61
-            ? `Making ${request.client.bootsFirst ? "ice cleats" : "an inlay"} for ${request.client.name}`
-            : `${request.client.name} owes one glass on return`,
+            ? `Making ${request.client.bootsFirst ? "ice cleats" : "an inlay"} for ${citizenLabel(request.client.name)}`
+            : `${citizenLabel(request.client.name)} owes one glass on return`,
         ]
       : null;
   const notice =
@@ -2234,11 +2381,17 @@ function draw() {
           : "Crossing open";
   const courier = notice === town.hawk?.notice && town.hawk?.keeper;
   const report = courier
-    ? `${courier.name}’s hawk ${town.hawk.carrying ? "is bringing back" : "delivered"} one glass`
-    : job;
+    ? `${citizenLabel(courier.name)}’s hawk ${town.hawk.carrying ? "is bringing back" : "delivered"} one glass`
+    : notice === town.breakNotice
+      ? job.replace(/ for (\S+)$/, (_, key) => " for " + citizenLabel(key))
+      : job;
   update(
     "subject",
-    town.ferry ? (town.ferry.weighted ? "Counterweight engaged" : "Cable ferry") : notice[0],
+    town.ferry
+      ? town.ferry.weighted
+        ? "Counterweight engaged"
+        : "Cable ferry"
+      : notice[0].split(" & ").map(citizenLabel).join(" & "),
   );
   update(
     "job",
@@ -2249,7 +2402,7 @@ function draw() {
 }
 let receivedAt = 0;
 function receiveWorld(snapshot) {
-  const next = unpackWorld(snapshot, streamNames);
+  const next = unpackWorld(snapshot, streamNames, stream.arrivals);
   if (next.tick <= town.tick || next.lockCircuit || Boolean(next.voyage) !== voyageMode)
     return false;
   for (const member of next.crew) {
@@ -2507,7 +2660,7 @@ function inventoryGroups(member) {
   if (member.plume) equipped.push([feather(member.plume), 1]);
   if (member.seal) equipped.push(["Abbey seal", 1]);
   if (member.cordial) stored.push(["Pear cordial", 1]);
-  if (member.rosin) equipped.push([`Boot resin by ${member.rosin}`, 1]);
+  if (member.rosin) equipped.push([`Boot resin by ${citizenLabel(member.rosin)}`, 1]);
   if (member.tusk)
     equipped.push([
       member.otterFang ? "Otter fang · +6 on next elite" : "Winter tusk · +6 on next elite",
@@ -2548,7 +2701,13 @@ function inventoryGroups(member) {
       ? [
           [
             "Glasshouse",
-            [[(pressTime(town, grower) > 127 ? "Filling · " : "Ordered · ") + grower.name, 1]],
+            [
+              [
+                (pressTime(town, grower) > 127 ? "Filling · " : "Ordered · ") +
+                  citizenLabel(grower.name),
+                1,
+              ],
+            ],
           ],
         ]
       : []),
@@ -2559,7 +2718,7 @@ function inventoryGroups(member) {
             [
               [
                 member.loomOrder.maker
-                  ? "Weaving · " + member.loomOrder.maker
+                  ? "Weaving · " + citizenLabel(member.loomOrder.maker)
                   : member.loomOrder.kind === "laurel"
                     ? "Cloak ordered"
                     : "Sash ordered",
@@ -2658,7 +2817,7 @@ function refreshOrders() {
   if (orderSignature === signature) return;
   orderSignature = signature;
   const heading = document.createElement("header");
-  heading.textContent = selected.name;
+  heading.textContent = citizenLabel(selected.name);
   if (inspecting && !basinMode) {
     const badge = document.createElement("span");
     badge.title = field
@@ -2693,11 +2852,16 @@ function refreshOrders() {
         continue;
       }
       if (name === "Pear cordial")
-        entry.title = "Bottled by " + selected.cordial + " · Next loaded return 20% faster";
+        entry.title =
+          "Bottled by " + citizenLabel(selected.cordial) + " · Next loaded return 20% faster";
       if (title !== "Lost gear" && name === "Laurel cloak" && selected.laurel)
-        entry.title = "Woven by " + selected.laurel.maker + " · Keeps winter protection";
+        entry.title =
+          "Woven by " + citizenLabel(selected.laurel.maker) + " · Keeps winter protection";
       if (title !== "Lost gear" && name === "Silver sash" && selected.sash)
-        entry.title = "Woven by " + selected.sash.maker + " · Stagger reduced by one tick on hunts";
+        entry.title =
+          "Woven by " +
+          citizenLabel(selected.sash.maker) +
+          " · Stagger reduced by one tick on hunts";
       if (piece) {
         entry.append(itemStudy(name, piece));
         const label = document.createElement("span");

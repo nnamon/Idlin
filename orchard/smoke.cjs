@@ -89,7 +89,63 @@ async function inspectHunt(page) {
   assert.ok(await panel.isHidden());
 }
 
-async function smoke(browser) {
+async function inspectFinder(page) {
+  const press = (key) => page.keyboard.press(key);
+  const advance = (tick) =>
+    page.evaluate((target) => {
+      while (town.tick < target) stepTown(town);
+      draw();
+    }, tick);
+  const save = () => page.evaluate(() => packWorld(town));
+  const shot = (name) =>
+    page.screenshot({ path: "orchard/dist/find-" + name + ".jpg", quality: 95 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  await advance(750);
+  const before = await save();
+  await shot("landing");
+  await press("/");
+  await page.keyboard.type("ifoh ");
+  assert.equal(await page.locator("#query").inputValue(), "ifoh ");
+  assert.equal(await page.locator("#matches").innerText(), "No matches");
+  await page.locator("#query").fill("PiX");
+  await shot("search");
+  await press("Enter");
+  assert.equal(await page.locator("#current-name").innerText(), "pixel_pete");
+  assert.equal(await page.locator("#danger").innerText(), "Incoming strike");
+  assert.equal(await save(), before);
+  await shot("incoming");
+  await advance(759);
+  assert.equal(await page.locator("#danger").innerText(), "Staggered");
+  await shot("stagger");
+  await advance(805);
+  assert.notEqual(await page.locator("#danger").innerText(), "Staggered");
+  await advance(3262);
+  await page.locator("#find").click();
+  await press("ArrowDown");
+  await press("ArrowUp");
+  await press("Escape");
+  assert.equal(await page.locator("#current-name").innerText(), "pixel_pete");
+  await press("/");
+  await page.locator("#query").fill("Luka");
+  await page.getByRole("option", { name: "LuckyLuka_" }).click();
+  assert.equal(await page.locator("#current-name").innerText(), "LuckyLuka_");
+  await shot("winter");
+  for (const width of [1280, 1920]) {
+    await page.setViewportSize({ width, height: (width * 9) / 16 });
+    await press("/");
+    assert.ok(
+      await page.evaluate(() =>
+        ["finder", "follow"].every((id) => {
+          const r = get(id).getBoundingClientRect();
+          return r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight;
+        }),
+      ),
+    );
+    await press("Escape");
+  }
+}
+
+async function smoke(browser, finder = false) {
   const page = await browser.newPage({
     viewport: { width: 1600, height: 900 },
     reducedMotion: "reduce",
@@ -105,6 +161,12 @@ async function smoke(browser) {
   const snapshot = () =>
     page.evaluate(() => [town.tick, town.crew.length, visible.length, canvas.width]);
   assert.deepEqual(await snapshot(), [1, 15, 15, 1600]);
+  if (finder) {
+    await inspectFinder(page);
+    assert.deepEqual(errors, []);
+    await page.close();
+    return;
+  }
   await page.keyboard.press("f");
   assert.equal(
     await page.locator("#name").textContent(),
@@ -247,6 +309,7 @@ async function smoke(browser) {
 
 chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
   try {
+    await smoke(browser, true);
     await smoke(browser);
   } finally {
     await browser.close();

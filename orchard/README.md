@@ -20,6 +20,11 @@ for `?voyage`, `idlin.orchard.lock.v1` for `?route=lock`) in browser local
 storage and reload. Moving the file or changing profiles may give it separate
 storage.
 
+Choose Find citizen or press / and type part of a name. Use the arrows
+and Enter or click a result. Escape dismisses the search. The small
+chevron above a citizen marks danger. The card names the target and
+warns of an incoming strike or stagger. In the Basin it also shows wounds.
+
 Following survives a reload in the same tab on the saved circuit. Escape
 clears it. During travel the card shows a requested trail when there is one.
 Assignments are settled at arrival. The card keeps recent delivery and
@@ -346,7 +351,7 @@ full mantle and just the fur collar. The choice persists and keeps the same prot
 ## Local owner
 
 Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json --voyage`
-from the repository root. For a fixed crew of 1–15, see [Use your own crew](LOCAL.md#use-your-own-crew).
+from the repository root. For an initial crew of 1–15 and later arrivals, see [Use your own crew](LOCAL.md#use-your-own-crew).
 Without a crew file the process starts the 15-citizen fixture and
 advances ten ticks per second while its input stays open. It reads one
 JSON object per line. For example, during an ordinary stop,

@@ -1397,6 +1397,7 @@ function drawBasin(world, fraction, preparing = false) {
   pen.drawImage(railArt, 144, 438, 1450, 540, 72 - 847, 219 - 526, 725, 270);
   pen.restore();
   drawSiege(world, clock);
+  drawWarnings(world, true, zoom);
   const show = (id, text) => {
     if (get(id).textContent !== text) get(id).textContent = text;
   };
@@ -1503,7 +1504,7 @@ function drawBasin(world, fraction, preparing = false) {
     );
     show(
       "name",
-      `${selected.name} · ${selected.style}${world.sessionOnly ? " · Session only" : ""}`,
+      `${citizenLabel(selected.name)} · ${selected.style}${world.sessionOnly ? " · Session only" : ""}`,
     );
     showLikeness(selected);
     show("activity", fieldActivity(selected, world));

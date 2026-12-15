@@ -23,7 +23,27 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       while (town.tick < 2284) stepVoyage(town);
       draw();
     });
-    await page.keyboard.press("f");
+    const name = await page.evaluate(() => {
+      const field = town.expedition;
+      field.zoom = 4;
+      field.focus = [0, 0];
+      draw();
+      return field.crew[0].name;
+    });
+    await page.keyboard.press("/");
+    await page.locator("#query").fill(name);
+    await page.keyboard.press("Enter");
+    await page.evaluate(() => {
+      const field = town.expedition;
+      const unit = visible.find((item) => item.member === selected);
+      if (field.focus[0] !== unit.left || field.focus[1] !== unit.base) throw Error("Search focus");
+      const engine = field.sites.find((site) => site.engine);
+      const site = { ...engine, hp: 5, charge: 8, hits: 1, rootUntil: 0 };
+      const crew = field.crew.slice(0, 2).map((member) => ({ ...member, site, state: "fight" }));
+      const test = { ...field, crew };
+      if (dangerFor(test, crew[0], true) || dangerFor(test, crew[1], true) !== "Incoming strike")
+        throw Error("Engine target");
+    });
     await page.keyboard.press("3");
     await page.evaluate(() => {
       const field = town.expedition;
@@ -34,6 +54,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       draw();
     });
     assert.match(await page.locator("#haul").textContent(), /3 wounds · Retreat/);
+    assert.equal(await page.locator("#danger").textContent(), "Hit · 3/5");
+    await page.screenshot({ path: "orchard/dist/find-wounds.jpg", quality: 95 });
     await page.keyboard.press("d");
     assert.match(await page.locator("#haul").textContent(), /Death on fifth hit/);
     await page.keyboard.press("i");
