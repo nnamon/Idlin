@@ -42,8 +42,12 @@ Following controls. It must never run a second copy of an owner’s world.
    beside it. A stale account update cannot undo a newer accepted rename
    after a restart. Changing the world key would orphan old item references
    and break Following.
-   Exercise join, leave and return during transit and expeditions, then
-   test the crowd beyond 15 before lifting the current limit.
+   Version 6 adds private connection revisions by permanent key and uses
+   the four-field arrival record even for citizens with no rename history.
+   A disconnect gates future orders. Removing the citizen would change
+   the expedition and orphan their seat. The adapter stamps orders before
+   queuing them so a rejoin can reject messages from a prior session.
+   Test the crowd beyond 15 before lifting the current limit.
 3. **Shared simulation.** Package pure rules for both local entry points.
    The browser and owner read both the original route offsets and the
    named landmarks in world schema 2. Separate durable records

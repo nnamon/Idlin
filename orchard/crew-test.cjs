@@ -311,6 +311,24 @@ try {
   }
   // A rename can precede the first chat delivery.
   const v3 = { ...saved, version: 3, deliveries: undefined };
+  for (const prior of [v3, saved]) {
+    fs.writeFileSync(townFile, JSON.stringify(prior));
+    const before = resumeTown();
+    assert.ok(before.connection("later:1", 1, false));
+    const upgraded = JSON.parse(fs.readFileSync(townFile));
+    assert.equal(upgraded.version, 6);
+    assert.deepEqual(upgraded.deliveries, prior.deliveries);
+    assert.equal(upgraded.arrivals.seats[0].length, 4);
+    assert.equal(resumeTown().snapshot(), before.snapshot());
+    assert.equal(resumeTown().allows("later:1"), false);
+    for (const invalid of [
+      { ...prior, connections: upgraded.connections },
+      { ...upgraded, arrivals: prior.arrivals },
+    ]) {
+      fs.writeFileSync(townFile, JSON.stringify(invalid));
+      assert.throws(resumeTown, /Unsupported owner save version|Invalid arrival/);
+    }
+  }
   fs.writeFileSync(townFile, JSON.stringify(v3));
   const noReceipts = resumeTown();
   const frames = [];
@@ -437,6 +455,23 @@ try {
   assert.ok(recipient.chat(oldKey, "!wear 1"));
   assert.ok(recipient.rename("newcomer", "Fern_2", 1));
   const equipped = reopen();
+  const kitFile = path.join(folder, "offline-kit");
+  fs.copyFileSync(recycled, kitFile);
+  const kitCrew = readCrew(config);
+  const openKit = () => openClock(kitCrew.names, kitFile, undefined, false, kitCrew);
+  const kit = openKit();
+  assert.ok(orderInput(kitCrew, kit)({ type: "leave", account: "newcomer", revision: 3 }));
+  const away = openKit();
+  assert.equal(away.snapshot(), equipped.snapshot());
+  for (let n = 0; n < 30; n++) {
+    equipped.step();
+    away.step();
+  }
+  assert.equal(equipped.snapshot(), away.snapshot());
+  const kitInput = orderInput(kitCrew, away);
+  assert.ok(kitInput({ type: "rejoin", account: "newcomer", revision: 4 }));
+  assert.equal(kitInput({ ...newcomer, session: 4 }), false);
+  assert.ok(kitInput({ ...newcomer, id: "store-after", session: 4, text: "!store 1" }));
   assert.equal(equipped.chat(oldKey, "!store 1"), false);
   assert.ok(equipped.chat("Fern_2", "!store 1"));
   assert.ok(equipped.chat("Fern_2", "!give 1 Rowan"));
@@ -464,6 +499,106 @@ try {
   const field = unpackWorld(trip.snapshot(), stored.keys, trip.arrivals()).expedition;
   assert.ok(field.crew.find((m) => m.name === newKey).recall);
   assert.ok(!field.crew.find((m) => m.name === oldKey).recall);
+
+  // A disconnect changes input permissions without changing the voyage.
+  const disconnected = path.join(folder, "disconnected");
+  const loadTrip = () => openVoyage(roster.names, disconnected, undefined, roster);
+  trip.checkpoint();
+  fs.copyFileSync(voyageFile, disconnected);
+  const liveTrip = loadTrip();
+  const leave = { type: "leave", account: "newcomer", revision: 1 };
+  const back = { type: "rejoin", account: "newcomer", revision: 2 };
+  const fieldOrder = { ...newcomer, id: "new-trip", text: "!gather Opal" };
+  assert.ok(orderInput(roster, liveTrip)(leave));
+  const offline = loadTrip();
+  const sendOffline = orderInput(roster, offline);
+  assert.equal(sendOffline(fieldOrder), false);
+  assert.equal(sendOffline({ senderId: leave.account, message: "!recall" }), false);
+  for (let i = 0; i < 125; i++) {
+    offline.step();
+    trip.step();
+  }
+  assert.equal(offline.snapshot(), trip.snapshot());
+  assert.ok(sendOffline(back));
+  assert.equal(sendOffline(leave), false);
+  assert.equal(sendOffline(back), false);
+  const returned = loadTrip();
+  const dispatchReturn = orderInput(roster, returned);
+  for (const session of [undefined, 1, 3, "2", null])
+    assert.equal(dispatchReturn({ ...fieldOrder, session }), false);
+  assert.ok(dispatchReturn({ ...fieldOrder, session: 2 }));
+  assert.equal(orderInput(roster, loadTrip())({ ...fieldOrder, session: 2 }), false);
+
+  // Offline seats can board and change labels without becoming controllable.
+  const sessionsFile = path.join(folder, "sessions");
+  const resumeSession = () => openClock(roster.names, sessionsFile, undefined, false, roster);
+  const firstSession = resumeSession();
+  const enter = orderInput(roster, firstSession);
+  for (const account of ["absent", null, "", {}]) assert.equal(enter({ ...leave, account }), false);
+  for (const revision of [0, -1, 1.5, "1", Number.MAX_SAFE_INTEGER + 1])
+    assert.equal(enter({ ...leave, account: "local:0", revision }), false);
+  assert.ok(enter({ ...leave, account: "local:0" }));
+  const privateSave = JSON.parse(fs.readFileSync(sessionsFile));
+  assert.equal(privateSave.version, 6);
+  assert.ok(!privateSave.arrivals && !privateSave.deliveries);
+  const [[sessionKey]] = privateSave.connections;
+  for (const connections of [
+    undefined,
+    null,
+    [],
+    [
+      [sessionKey, 1, false],
+      [sessionKey, 2, true],
+    ],
+    [["unknown", 1, true]],
+    [[sessionKey, 0, false]],
+    [[sessionKey, 1, "false"]],
+    [[sessionKey, 1, true, 0]],
+  ]) {
+    const text = JSON.stringify({ ...privateSave, connections });
+    fs.writeFileSync(sessionsFile, text);
+    assert.throws(resumeSession, /connection|Unsupported owner save version/);
+    assert.equal(fs.readFileSync(sessionsFile, "utf8"), text);
+  }
+  fs.writeFileSync(sessionsFile, JSON.stringify(privateSave));
+  // A failed checkpoint must not reopen the account in memory.
+  const interruptedSession = resumeSession();
+  fs.writeFileSync(sessionsFile + ".writing", "occupied");
+  assert.throws(() => interruptedSession.connection("local:0", 2, true), /EEXIST/);
+  assert.equal(interruptedSession.allows("local:0", 2), false);
+  assert.throws(() => interruptedSession.connection("local:0", 1, false), /EEXIST/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(sessionsFile)), privateSave);
+  fs.unlinkSync(sessionsFile + ".writing");
+  const pendingOwner = resumeSession();
+  const input = orderInput(roster, { ...pendingOwner, flywheel: () => true, lens: () => true });
+  for (const message of ["!flywheel", "!lens"])
+    assert.equal(input({ senderId: "local:0", message }), false);
+  const cityOrder = { ...firstOrder, text: "!lens", session: 2 };
+  assert.equal(input(cityOrder), false);
+  assert.ok(input({ ...back, account: "local:0" }));
+  assert.equal(input({ ...cityOrder, session: 1 }), false);
+  assert.ok(input(cityOrder));
+  const other = { ...back, account: "local:1" };
+  const otherOrder = { ...firstOrder, account: other.account, session: 2 };
+  assert.equal(input(otherOrder), false);
+  assert.ok(input(other));
+  assert.ok(input({ ...other, revision: 3 }));
+  assert.equal(input(otherOrder), false);
+  assert.ok(input({ ...otherOrder, session: 3 }));
+  assert.equal(input({ senderId: "local:0", message: "!lens" }), false);
+  assert.ok(input({ senderId: "local:0", message: "!lens", session: 2 }));
+  assert.ok(input({ type: "join", account: "newcomer", name: "Eva" }));
+  assert.ok(input(leave));
+  const boardOffline = resumeSession();
+  assert.ok(boardOffline.rename("newcomer", "Iris", 1));
+  for (let i = 0; i < 6000 && !boardOffline.arrivals().length; i++) boardOffline.step();
+  assert.equal(boardOffline.arrivalName("newcomer"), "Iris");
+  const boardInput = orderInput(roster, resumeSession());
+  assert.equal(boardInput(newcomer), false);
+  assert.ok(boardInput(back));
+  assert.equal(boardInput({ ...newcomer, id: "forbidden-lens", text: "!lens", session: 2 }), false);
+  assert.ok(boardInput({ ...newcomer, session: 2 }));
+  assert.equal(orderInput(roster, resumeSession())({ ...newcomer, session: 2 }), false);
 
   // K hashes to slot zero, also the preferred face of LuckyLuka_.
   write([{ ...citizens[0], name: "K" }]);

@@ -50,6 +50,63 @@ function deliveryHistory(identity, saved) {
   };
 }
 
+// Connection revisions and delivery IDs are independent. Keep the last revision
+// after rejoining so a delayed disconnect cannot close a newer connection.
+function connections(identity, saved) {
+  const state = new Map();
+  function update(key, revision, online) {
+    if (
+      !key ||
+      !Number.isSafeInteger(revision) ||
+      revision <= (state.get(key)?.revision ?? 0) ||
+      typeof online !== "boolean"
+    )
+      return false;
+    state.set(key, { revision, online });
+    return true;
+  }
+  if (saved !== undefined) {
+    const known = new Set([...identity.keys, ...identity.admissions.keys()]);
+    if (!Array.isArray(saved) || !saved.length || saved.length > known.size)
+      throw Error("Invalid connections");
+    for (const row of saved) {
+      if (
+        !Array.isArray(row) ||
+        row.length !== 3 ||
+        !known.has(row[0]) ||
+        state.has(row[0]) ||
+        !update(...row)
+      )
+        throw Error("Invalid connection");
+    }
+  }
+  return {
+    record: () =>
+      state.size
+        ? [...state].map(([key, { revision, online }]) => [key, revision, online])
+        : undefined,
+    change(id, revision, online, save) {
+      const key = identity.accountKey(id);
+      const prior = state.get(key);
+      if (!update(key, revision, online)) return false;
+      try {
+        save();
+        return true;
+      } catch (error) {
+        if (prior) state.set(key, prior);
+        else state.delete(key);
+        throw error;
+      }
+    },
+    allows(id, session) {
+      const key = identity.accountKey(id);
+      if (!key) return false;
+      const current = state.get(key);
+      return current ? current.online && current.revision === session : session === undefined;
+    },
+  };
+}
+
 // A trusted local adapter authenticates the account before writing a ChatEvent.
 // Account IDs and delivery history stay outside the world and broadcast frames.
 function orderInput(crew, owner) {
@@ -59,6 +116,12 @@ function orderInput(crew, owner) {
     if (event.type === "join") return !!crew.binding && owner.join(event.account, event.name);
     if (event.type === "rename")
       return !!crew.binding && owner.rename(event.account, event.name, event.revision);
+    if (event.type === "leave" || event.type === "rejoin")
+      return (
+        !!crew.binding && owner.connection(event.account, event.revision, event.type === "rejoin")
+      );
+    const accountId = Object.hasOwn(event, "type") ? event.account : event.senderId;
+    if (crew.binding && !owner.allows(accountId, event.session)) return false;
     let sender, message, deliveryId;
     if (Object.hasOwn(event, "type")) {
       const { type, id, account, text } = event;
@@ -97,4 +160,4 @@ function orderInput(crew, owner) {
     return deliveryId === undefined ? apply() : owner.deliver(sender, deliveryId, apply);
   };
 }
-module.exports = { orderInput, deliveryHistory };
+module.exports = { orderInput, deliveryHistory, connections };

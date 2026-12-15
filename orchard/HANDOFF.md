@@ -477,7 +477,10 @@ first delivery. Only then add cargo to stores and convert full batches of
 iron and pitch. A missed departure costs the carried bundle and equipped rewards.
 Stored items survive. The citizen returns for the next crossing.
 A local join during the expedition waits until the next ordinary landing.
-There is no leave event or authenticated live provider yet.
+Leave and rejoin events in [LOCAL.md](LOCAL.md#disconnect-and-return)
+change only the private order permissions. Use `orderInput` for adapter
+traffic. Direct clock methods are trusted simulation controls. A live
+provider still needs authentication.
 
 A guarded trip defaults to retreat on wound four. Only the citizen can
 commit to staying. A new destination before pickup cancels that commitment. Once loaded,

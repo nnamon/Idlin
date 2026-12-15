@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { deliveryHistory } = require("./input.cjs");
+const { deliveryHistory, connections } = require("./input.cjs");
 
 // The browser and the local owner use the same world, orders and snapshot codec.
 const {
@@ -15,7 +15,15 @@ const {
   orderWheel,
 } = require("./runtime.cjs");
 
-function localClock(names, saved, persist, onError = console.error, voyage = false, admissions) {
+function localClock(
+  names,
+  saved,
+  persist,
+  onError = console.error,
+  voyage = false,
+  admissions,
+  sessions,
+) {
   const town =
     saved == null ? valley(names, true) : unpackWorld(saved, names, admissions?.active());
   if (town.lockCircuit) throw Error("Expected the full circuit");
@@ -64,6 +72,10 @@ function localClock(names, saved, persist, onError = console.error, voyage = fal
     snapshot,
     step,
     checkpoint: save,
+    connection(id, revision, online) {
+      writable();
+      return sessions?.change(id, revision, online, save) ?? false;
+    },
     join(id, name) {
       writable();
       if (!admissions?.join(id, name)) return false;
@@ -179,9 +191,13 @@ function openClock(names, file, onError, voyage = false, binding) {
   if (previous != null) {
     if (
       data === null ||
-      (data.version !== undefined && ![2, 3, 4, 5].includes(data.version)) ||
-      (data.version !== 4 && [3, 5].includes(data.version) !== Object.hasOwn(data, "arrivals")) ||
-      (data.version !== 5 && (data.version === 4) !== Object.hasOwn(data, "deliveries")) ||
+      (data.version !== undefined && ![2, 3, 4, 5, 6].includes(data.version)) ||
+      (data.version === 6) !== Object.hasOwn(data, "connections") ||
+      (data.version !== 6 &&
+        data.version !== 4 &&
+        [3, 5].includes(data.version) !== Object.hasOwn(data, "arrivals")) ||
+      (![5, 6].includes(data.version) &&
+        (data.version === 4) !== Object.hasOwn(data, "deliveries")) ||
       (data.version === undefined && Object.hasOwn(data, "keys"))
     )
       throw Error("Unsupported owner save version");
@@ -201,16 +217,19 @@ function openClock(names, file, onError, voyage = false, binding) {
   const keysByLabel = new Map(identity?.labels.map(([key, label]) => [label, key]));
   let migrate = identity && previous != null && data.version === undefined;
   const admissions = identity?.admissions;
+  const sessions = identity && connections(identity, data?.connections);
   const deliveries = identity && deliveryHistory(identity, data?.deliveries);
   const resolve = (name) => keysByLabel.get(name) ?? admissions?.activeKey(name);
-  const owner = localClock(names, initial, checkpoint, onError, voyage, admissions);
+  const owner = localClock(names, initial, checkpoint, onError, voyage, admissions, sessions);
   function checkpoint() {
     const snapshot = owner.snapshot();
-    const arrivals = admissions?.record();
+    const presence = sessions?.record();
+    const arrivals = admissions?.record(!!presence || admissions.extended());
     const receipts = deliveries?.record();
     const metadata = identity
       ? {
-          version: admissions.extended() ? 5 : receipts ? 4 : arrivals ? 3 : 2,
+          connections: presence,
+          version: presence ? 6 : admissions.extended() ? 5 : receipts ? 4 : arrivals ? 3 : 2,
           keys: identity.keys,
           arrivals,
           deliveries: receipts,
@@ -254,6 +273,7 @@ function openClock(names, file, onError, voyage = false, binding) {
     get labels() {
       return identity?.labels.concat(admissions.labels());
     },
+    allows: (id, session) => sessions?.allows(id, session) ?? false,
     arrivals: () => admissions?.active() ?? [],
     arrivalName: (account) => admissions?.resolve(account),
     deliver: (label, id, apply) => deliveries?.deliver(resolve(label), id, apply) ?? false,

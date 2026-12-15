@@ -258,7 +258,7 @@ async function check() {
           assert.ok(!(await page.evaluate(() => JSON.stringify(stream))).includes("private:"));
           await page.screenshot({ path: "orchard/dist/renamed-arrival.jpg", quality: 95 });
 
-          // Neither private change should release a waiting viewer at the same tick.
+          // Private changes must not release a waiting viewer at the same tick.
           assert.ok(owner.join("private:queued", "Linden"));
           const { serial, session: current } = await page.evaluate(() => ({
             serial: stream.serial,
@@ -275,16 +275,24 @@ async function check() {
             display.server.off("request", probe);
             accepted.push(owner.rename("private:queued", "Cedar", 1));
             accepted.push(owner.rename("private:reuse", "Iris", 2));
+            accepted.push(owner.connection("private:reuse", 1, false));
+            accepted.push(owner.connection("private:reuse", 2, true));
             owner.step();
           });
           const response = await request;
-          assert.deepEqual(accepted, [true, true]);
+          assert.deepEqual(accepted, [true, true, true, true]);
           assert.equal(response.status, 200);
           assert.equal(Number(response.headers.get("x-frame")), serial + 1);
-          assert.equal((await response.json())[0].tick, tick + 1);
+          const frame = await response.text();
+          assert.doesNotMatch(frame, /private:|connections/);
+          assert.equal(JSON.parse(frame)[0].tick, tick + 1);
 
           // Keep Orla followed while a passive viewer tracks the ninth seat.
           await page.waitForFunction((t) => town.tick === t, tick + 1);
+          assert.deepEqual(await page.evaluate(() => [stream.session, selected.name]), [
+            current,
+            key,
+          ]);
           await page.keyboard.press("/");
           await page.locator("#query").fill("Orla");
           await page.keyboard.press("Enter");

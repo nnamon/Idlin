@@ -126,7 +126,7 @@ requests. Each account gets one place. Current names and pending names
 are reserved regardless of case. After a citizen changes name,
 a new account can take the old name without inheriting orders or gear.
 Use the current name for gifts. The viewer receives display names and
-stable citizen keys. Account IDs stay private. Late arrivals cannot leave yet.
+stable citizen keys. Account IDs stay private.
 
 A trusted adapter can rename a queued or boarded arrival. For example,
 
@@ -135,12 +135,39 @@ A trusted adapter can rename a queued or boarded arrival. For example,
 ```
 
 Keep a positive, increasing safe integer revision per account across
-reconnects. The owner saves the last accepted revision in version 5 and
+reconnects. The owner saves the last accepted revision from version 5 onward and
 rejects repeats, older revisions and names held by anyone else. Use an
 authoritative account update for this event. Ordinary chat messages never
 change names. A boarded citizen keeps the same seat and equipment. The
 viewer reconnects automatically and restores Following. For starting
 citizens, continue to edit the crew file while the owner is stopped.
+
+### Disconnect and return
+
+With `--crew`, the adapter can stop accepting orders for an account while
+its citizen keeps working. Send one event per line. The same protocol
+applies to the streamer and to queued arrivals.
+
+```jsonl
+{"type":"leave","account":"arriving:1","revision":7}
+{"type":"rejoin","account":"arriving:1","revision":8}
+{"type":"message","account":"arriving:1","session":8,"id":"chat-101","text":"!trail"}
+```
+
+Keep a separate increasing positive safe integer for connection events
+per account. A reconnect can start with `rejoin` if the adapter missed the
+disconnect. Only the adapter assigns this number. Stamp orders with the
+session in which they arrived, even if forwarding them later. After a
+rejoin, both message events and terminal orders with `senderId` must carry
+the latest rejoin revision as `session`. For an account with no connection
+events, omit `session`. A leave blocks all orders until a newer rejoin.
+
+The first connection event upgrades the private save to version 6.
+A restart keeps the last revision, connection state and message receipts.
+Leaving keeps the seat reserved. Pending citizens board on schedule, and
+the same rules for work, combat and losses apply while away. Following
+stays on the same citizen. The adapter must stay running or keep the
+owner’s input open. Closing standard input stops the owner.
 
 ## Orders
 

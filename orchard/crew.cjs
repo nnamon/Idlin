@@ -8,7 +8,8 @@ const validName = (name) =>
   name.normalize("NFC") === name;
 
 // Only this private owner record links subsequent arrivals to platform accounts.
-function admissions(identity, known, saved, extended) {
+function admissions(identity, known, saved, version) {
+  const extended = version >= 5;
   const seats = new Map();
   const reserved = new Set(identity.labels.map(([, label]) => label.toLowerCase()));
   const arrivals = [];
@@ -63,7 +64,7 @@ function admissions(identity, known, saved, extended) {
       )
         throw Error("Invalid arrival");
     }
-    if (extended && !renamed) throw Error("Invalid arrival revisions");
+    if (version === 5 && !renamed) throw Error("Invalid arrival revisions");
     aboard = saved.aboard;
   }
   function activeKey(label) {
@@ -71,6 +72,10 @@ function admissions(identity, known, saved, extended) {
   }
   return {
     join: (id, name) => validId(id) && reserve(accountKey(id), name, name, 0),
+    key(id) {
+      const seat = validId(id) && seats.get(accountKey(id));
+      return seat ? arrivals[seat.index][0] : undefined;
+    },
     resolve(id) {
       const seat = validId(id) && seats.get(accountKey(id));
       return seat && seat.index < aboard ? arrivals[seat.index][1] : undefined;
@@ -91,6 +96,7 @@ function admissions(identity, known, saved, extended) {
       return true;
     },
     extended: () => renamed,
+    keys: () => arrivals.map(([key]) => key),
     activeKey,
     labels: () => arrivals.slice(0, aboard).map((row) => [...row]),
     active: () => arrivals.slice(0, aboard).map(([key]) => key),
@@ -98,10 +104,10 @@ function admissions(identity, known, saved, extended) {
     board() {
       aboard = seats.size;
     },
-    record() {
+    record(includeLabels = renamed) {
       if (!seats.size) return undefined;
       const rows = [...seats].map(([hash, { original, index, revision }]) =>
-        renamed ? [hash, original, arrivals[index][1], revision] : [hash, original],
+        includeLabels ? [hash, original, arrivals[index][1], revision] : [hash, original],
       );
       return { seats: rows, aboard };
     },
@@ -162,9 +168,12 @@ function readCrew(file) {
         throw Error("The crew does not match this save");
       const labels = original.map((key, i) => [key, keys[i]]);
       const identity = { keys: original, binding: fingerprint(original), labels };
+      const initial = new Map(pairs.map(([id], i) => [id, original[i]]));
+      const seats = admissions(identity, accounts.keys(), saved?.arrivals, saved?.version);
       return {
         ...identity,
-        admissions: admissions(identity, accounts.keys(), saved?.arrivals, saved?.version === 5),
+        admissions: seats,
+        accountKey: (id) => initial.get(id) ?? seats.key(id),
       };
     },
     resolve: (event) => accounts.get(event?.senderId),
