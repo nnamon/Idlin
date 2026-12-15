@@ -6,6 +6,7 @@ const stream = !basinMode && !lockCircuit && window.orchardStream;
 const local = stream || basinMode ? null : openWorld(viewers);
 const checkpoint = local?.checkpoint ?? (() => {});
 const streamNames = stream?.names ?? viewers;
+const broadcastCrew = stream ? createBand() : null;
 const crewLabels = new Map(stream?.labels);
 function citizenLabel(key) {
   return crewLabels.get(key) ?? key;
@@ -1934,6 +1935,21 @@ function draw() {
     pen.save();
     pen.translate(left, base);
     pen.scale(size, size);
+    // Separate the lower-deck silhouette from the lit copper stills.
+    if (stream) {
+      const [vatX, vatY] = camera.project(...berths[8]);
+      const opacity = smoothUnit(1 - Math.hypot(left - vatX, base - vatY) / (95 * camera.zoom));
+      if (opacity) {
+        pen.save();
+        pen.globalAlpha *= opacity;
+        const shade = pen.createRadialGradient(0, -30, 4, 0, -30, 39);
+        shade.addColorStop(0, "#071924bf");
+        shade.addColorStop(1, "#07192400");
+        pen.fillStyle = shade;
+        pen.fillRect(-40, -70, 80, 80);
+        pen.restore();
+      }
+    }
     ellipse(3, 0, 18, 4, "#12132742");
     if (member === selected) {
       pen.lineWidth = 1.5;
@@ -2232,17 +2248,7 @@ function draw() {
     }
     update("name", citizenLabel(selected.name));
     const rescue = selected.rescue;
-    const routeProgress = selected.work?.drive
-      ? selected.work.at / selected.work.path.length
-      : rescue
-        ? town.ferry.returning
-          ? 0.75 + (0.25 * rescue.at) / rescue.path.length
-          : (0.25 * rescue.at) / rescue.path.length + (0.5 * town.ferry.slide) / town.ferry.duration
-        : town.phase === "travel"
-          ? town.travel / journeyTicks
-          : selected.transfer
-            ? selected.transfer.at / selected.transfer.path.length
-            : selected.progress / selected.road.length;
+    const routeProgress = routeFraction(town, selected);
     showLikeness(selected);
     const entrusted = town.hawk?.owner === selected && town.hawk.carrying;
     const reason = returnReasons[selected.action];
@@ -2313,6 +2319,7 @@ function draw() {
             : "LIFT DOWN",
   );
   const risk = town.open && floodRisk(town);
+  broadcastCrew?.(town, null, risk?.crew);
   chartLoss(risk);
   const available = !!risk?.crew?.length;
   if (survey.classList.contains("available") !== available) {

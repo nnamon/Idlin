@@ -13,6 +13,14 @@ Open http://127.0.0.1:4320/ on this computer. Choose Find citizen or
 press / to search current names, then use the arrows and Enter. Escape
 closes search. F follows the next citizen. A chevron marks danger
 and the card shows attack warnings.
+
+On the broadcast, match your name at the bottom to the same number and
+cloth colour above your citizen. The gold name belongs to the citizen
+being followed. An exclamation mark means the citizen is on the floodplain.
+The thin line shows position along the route, travel time elapsed on the
+High Road or the current shield stroke. At the Basin overview, three or
+more shield workers share a single marker. Each keeps a separate entry
+below. The numbers stay with their seats through renames.
 I opens their inventory. Choose the skill count beside their name to see levels
 and progress toward the next level. Kit returns to equipment. These
 controls affect only your view. Escape closes the panel or clears Following.

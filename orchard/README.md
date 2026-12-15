@@ -217,7 +217,8 @@ For the shorter CI check, first check the capture service as above. Run
 `docker compose run --rm --entrypoint sh capture orchard/baseline.sh --portable`.
 It builds fresh rules and artwork, opens the packaged HTML in Chromium,
 then exercises the read-only viewer through a local owner restart. It
-copies twelve frames, including search and combat warnings, to `captures/orchard-portable/` and leaves the
+copies fifteen frames, including search, combat warnings and the broadcast
+crew band, to `captures/orchard-portable/` and leaves the
 reference page intact. CI keeps those frames for seven days in the
 `orchard-` artifact for the tested commit.
 

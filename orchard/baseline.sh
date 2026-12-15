@@ -21,10 +21,11 @@ node orchard/build.cjs
 node orchard/portable.cjs Idlin
 node orchard/smoke.cjs Idlin/orchard/index.html
 node orchard/broadcast-test.cjs --chat-events
+node orchard/band-test.cjs
 if [ "${1:-}" = --portable ]; then
   evidence="$root/captures/orchard-portable"
   mkdir -p "$evidence"
-  for frame in 610.jpg 2471.jpg 3262.jpg following.jpg find-search.jpg find-incoming.jpg find-stagger.jpg find-winter.jpg skills.png hunt-plan.jpg broadcast-siege.jpg broadcast-loot.jpg; do
+  for frame in 610.jpg 2471.jpg 3262.jpg following.jpg find-search.jpg find-incoming.jpg find-stagger.jpg find-winter.jpg skills.png hunt-plan.jpg broadcast-siege.jpg broadcast-loot.jpg band-750.jpg band-2471.jpg band-4900.jpg; do
     cp "orchard/dist/$frame" "$evidence/"
   done
   echo 'Portable review in captures/orchard-portable'

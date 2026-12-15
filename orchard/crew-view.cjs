@@ -282,6 +282,49 @@ async function check() {
           assert.equal(response.status, 200);
           assert.equal(Number(response.headers.get("x-frame")), serial + 1);
           assert.equal((await response.json())[0].tick, tick + 1);
+
+          // Keep Orla followed while a passive viewer tracks the ninth seat.
+          await page.waitForFunction((t) => town.tick === t, tick + 1);
+          await page.keyboard.press("/");
+          await page.locator("#query").fill("Orla");
+          await page.keyboard.press("Enter");
+          const ninth = page.locator("#crew-band li").nth(8).locator("strong");
+          assert.equal(await ninth.textContent(), "Iris");
+          await page.screenshot({ path: "orchard/dist/band-before.jpg", quality: 95 });
+          const prior = await page.evaluate(() => stream.session);
+          assert.ok(owner.rename("private:reuse", "Linnet", 3));
+          await page.waitForFunction(
+            (old) => window.built && stream.session !== old && selected,
+            prior,
+            { timeout: 20000 },
+          );
+          for (let elapsed = 0; elapsed <= 50; elapsed += 10) {
+            if (elapsed) for (let frame = 0; frame < 10; frame++) owner.step();
+            await page.waitForFunction((t) => town.tick === t, tick + 1 + elapsed);
+            assert.equal(await ninth.textContent(), "Linnet");
+            const distance = await page.evaluate(() => {
+              const layer = get("locators");
+              const box = layer.getBoundingClientRect();
+              const chip = layer.children[9].getBoundingClientRect();
+              const unit = visible.find((u) => u.member.index === 8);
+              return Math.hypot(
+                ((chip.left + chip.width / 2 - box.left) * 1920) / box.width - unit.left,
+                ((chip.top + chip.height / 2 - box.top) * 1920) / box.width -
+                  unit.base +
+                  unit.size * 73,
+              );
+            });
+            assert.ok(distance < 90, "Seat 09 marker drifted " + distance);
+            assert.equal(await page.locator("#current-name").textContent(), "Orla");
+            assert.doesNotMatch(await page.locator("#crew-band").innerText(), /private:|~\d/);
+            await page.screenshot({
+              path: "orchard/dist/band-rename-" + elapsed + ".jpg",
+              quality: 95,
+            });
+          }
+          await page.keyboard.press("/");
+          await page.locator("#query").fill("Linnet");
+          assert.equal(await page.getByRole("option").count(), 1);
         }
         await page.close();
         display.close();

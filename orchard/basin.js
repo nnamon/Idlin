@@ -1550,4 +1550,5 @@ function drawBasin(world, fraction, preparing = false) {
       );
     } else show("haul", fieldDelivery(selected));
   }
+  broadcastCrew?.(world, { west, north, zoom });
 }

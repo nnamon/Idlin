@@ -441,6 +441,26 @@ camera remain untouched. The owner saves on both expedition boundaries.
 `owner-test.cjs` exercises the process and `detached.cjs` covers reconnecting
 during a siege and returning to the inventory after departure.
 
+## Reading the broadcast without controls
+
+The broadcast loads `band.js` before `view.js`. Standalone play shares
+the route calculation and leaves the crew band empty. The band uses the
+crew index, never the order of the depth-sorted figures. Keep the display
+label separate from that index. Each marker starts above the projected
+head. It searches nearby gaps between bodies, HUD panels and other markers.
+Long names wrap within their slots. Departure warns when the remaining
+time is at most the return trip at the citizen’s current carrying pace.
+The gap in the Basin layout keeps the Opal fight visible at 1×.
+Changing the camera, hull or roster limit requires a fresh layout check.
+
+Run `node orchard/band-test.cjs` in the capture service after the build.
+It feeds owner snapshots through the viewer twice. Compare ticks 735,
+750, 759 and 765 for an attack and recovery, 2440–2500 for deck movement,
+and 4830–4900 for the shield and Opal party. The Opal order is issued at
+4200. Check the actual viewer connection with `crew-view.cjs`. Its
+`band-before.jpg` and `band-rename-*.jpg` show seat 09 at Rimewater with
+Orla followed. The time suffix is in tenths of a second.
+
 ## Saved expeditions
 
 Use `?voyage` to run the browser circuit with detours. Advance through
