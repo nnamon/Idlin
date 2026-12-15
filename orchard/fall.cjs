@@ -88,11 +88,11 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     console.log("Opal", result[0]);
     for (const [i, name] of ["fall.webp", "fall.png", "fall-detail.png"].entries())
       fs.writeFileSync("orchard/dist/" + name, Buffer.from(result[i + 1].split(",")[1], "base64"));
-    assert.equal(await page.locator("#activity").textContent(), "Killed by the furnace drake");
+    assert.equal(await page.locator("#activity").textContent(), "Killed by the spring drake");
     await page.screenshot({ path: "orchard/dist/opal-recovery.jpg", quality: 94 });
     await page.reload();
     await page.waitForFunction(() => window.built);
-    assert.equal(await page.locator("#activity").textContent(), "Killed by the furnace drake");
+    assert.equal(await page.locator("#activity").textContent(), "Killed by the spring drake");
     await page.keyboard.press("h");
     assert.equal(await page.evaluate(() => selected.state), "fallen");
     await page.evaluate(() => {
@@ -105,6 +105,44 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     await page.reload();
     await page.waitForFunction(() => window.built);
     assert.equal(await page.evaluate(() => selected.deaths), 1);
+    // Start a fresh voyage in this isolated browser for the automatic retreat.
+    await page.addInitScript(() => localStorage.clear());
+    await page.reload();
+    await page.waitForFunction(() => window.built);
+    await page.evaluate(() => {
+      while (town.tick < 2284) stepVoyage(town);
+      draw();
+    });
+    await page.keyboard.press("f");
+    await page.evaluate(() => {
+      const field = town.expedition;
+      for (const member of field.crew) basinOrder(member, null);
+      if (!fieldCommand(field, selected.name, "gather Opal")) throw Error("No Opal");
+      field.zoom = 4;
+      field.focus = [930, 1780];
+      while (field.tick < 654) stepVoyage(town);
+      draw();
+    });
+    assert.match(await page.locator("#haul").textContent(), /Next hit fatal/);
+    await page.screenshot({ path: "orchard/dist/pursuit.jpg", quality: 94 });
+    const pursuit = await page.evaluate(() => {
+      const field = town.expedition;
+      const strip = document.createElement("canvas");
+      strip.width = 360;
+      strip.height = 208 * 72;
+      const r = canvas.width / 1920;
+      for (let n = 0; n < 72; n++) {
+        if (n && n % 3 === 0) stepVoyage(town);
+        elapsed = ((n % 3) * 100) / 3;
+        draw();
+        strip
+          .getContext("2d")
+          .drawImage(canvas, 760 * r, 425 * r, 360 * r, 208 * r, 0, n * 208, 360, 208);
+      }
+      if (selected.fell !== 664 || selected.push) throw Error("Unexpected pursuit");
+      return strip.toDataURL("image/webp", 0.96);
+    });
+    fs.writeFileSync("orchard/dist/pursuit.webp", Buffer.from(pursuit.split(",")[1], "base64"));
     assert.deepEqual(errors, []);
   } finally {
     await browser.close();

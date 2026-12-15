@@ -2261,10 +2261,26 @@ function boardingRoute(member) {
       : [];
   return route([start, ...approach, ...(upper ? [...stairs].reverse() : []), seat]);
 }
-function transfer(member, sign) {
+function transfer(member, sign, crew) {
   const trip = member.transfer;
   trip.previous = trip.at;
   trip.at = Math.min(trip.path.length, Math.max(0, trip.at + sign * 4.6));
+  if (sign > 0 && berth(member)[1] < 310) {
+    // Routes converge from both ends of the deck. Compare distance from
+    // the bottom step, using the same start-of-tick positions for everyone.
+    const foot = trip.path.stops.at(-3);
+    const offset = trip.previous - foot;
+    if (offset >= -120 && trip.previous < trip.path.stops.at(-2)) {
+      for (const other of crew) {
+        const leader = other.transfer;
+        if (!leader || other === member || berth(other)[1] >= 310) continue;
+        const at = other.index < member.index ? leader.previous : leader.at;
+        const ahead = at - leader.path.stops.at(-3);
+        if (ahead < offset || (ahead === offset && other.index > member.index)) continue;
+        trip.at = Math.max(trip.previous, Math.min(trip.at, foot + ahead - 22));
+      }
+    }
+  }
   const dx = position(trip.path, trip.at)[0] - position(trip.path, trip.previous)[0];
   member.walk += Math.abs(trip.at - trip.previous);
   if (dx) member.face = Math.sign(dx);
@@ -2564,7 +2580,7 @@ function stepTown(town) {
       member.hold = 0;
       member.prior = 0;
       member.transfer ??= { path: boardingRoute(member), at: 0, previous: 0 };
-      transfer(member, 1);
+      transfer(member, 1, town.crew);
       member.action = member.transfer.at === member.transfer.path.length ? "Aboard" : "Boarding";
       continue;
     }

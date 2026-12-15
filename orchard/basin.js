@@ -439,6 +439,17 @@ function timeForHarvest(world, member) {
   const travel = member.site.road.length + (pickup?.spur.length ?? 0);
   return world.tick + (travel * 2.18) / basinPace + 45 < basinDeadline;
 }
+// Spring drakes can follow a runner down the last stretch of the Opal road.
+// Give fighters priority until takeoff. Once airborne, finish the same leap.
+function inPursuit(site, member) {
+  return (
+    site.springDrake &&
+    member?.site === site &&
+    member.state === "back" &&
+    member.run > 0 &&
+    site.road.length - member.run <= 72
+  );
+}
 function stepBasin(world) {
   if (world.tick >= basinDeadline) return;
   world.tick++;
@@ -450,6 +461,20 @@ function stepBasin(world) {
   for (const site of world.sites) {
     if (!site.hp) continue;
     const group = world.crew.filter((member) => member.site === site && member.state === "fight");
+    if (site.springDrake) {
+      const committed = site.charge > 0 && site.charge <= 5;
+      if (committed && inPursuit(site, site.target)) {
+        group.length = 0;
+        group.push(site.target);
+      } else if (!group.length) {
+        for (const runner of world.crew) {
+          if (!inPursuit(site, runner)) continue;
+          // Break off before takeoff if the runner will clear the bank mid-leap.
+          if (site.charge === 6 && site.road.length - runner.run + 5 * basinPace > 72) continue;
+          group.push(runner);
+        }
+      }
+    }
     if (!group.length) {
       site.charge = 0;
       site.target = null;
@@ -465,6 +490,7 @@ function stepBasin(world) {
       const phase = target.beat % style.cycle;
       target.recovery =
         style.range && phase >= style.release ? Math.min(style.cycle, phase + 9) : 0;
+      if (target.state === "back") target.returnLength ??= target.run;
       target.wounds++;
       target.state = "hurt";
       if (target.wounds >= 5) {
@@ -489,6 +515,7 @@ function stepBasin(world) {
     if (member.state === "fallen") {
       if (world.tick - member.fell >= 80 || world.tick === basinDeadline) {
         member.state = "home";
+        member.returnLength = null;
         member.wounds = member.priorRun = member.run = 0;
         member.priorDeck = member.deckAt = member.deckPath.length;
         member.beat = 0;
@@ -549,8 +576,8 @@ function stepBasin(world) {
         member.beat = 0;
       }
     } else if (member.state === "hurt" && member.beat >= 9) {
-      const retreat = member.wounds >= 4 && !member.push;
-      if (retreat) member.recall = true;
+      const retreat = member.returnLength != null || (member.wounds >= 4 && !member.push);
+      if (retreat && !member.nextSite) member.recall = true;
       member.state = retreat
         ? "back"
         : site.hp
@@ -856,7 +883,11 @@ function canMill(world, member) {
 function fieldActivity(member, world) {
   const site = member.site;
   const resource = site.name.toLowerCase();
-  const opponent = site.engine ? fieldEngines[site.engine]?.name : bankGuards[site.guard]?.name;
+  const opponent = site.springDrake
+    ? "Spring drake"
+    : site.engine
+      ? fieldEngines[site.engine]?.name
+      : bankGuards[site.guard]?.name;
   switch (member.state) {
     case "out":
       if (member.unloading) return "Unloading";
@@ -874,6 +905,8 @@ function fieldActivity(member, world) {
     case "fallen":
       return "Killed by the " + (opponent ?? "guard").toLowerCase();
     case "back":
+      if (site.hp && inPursuit(site, member) && (!site.target || site.target === member))
+        return "Fleeing the spring drake";
       if (member.wounds >= 4 && !member.bundle) return "Retreating wounded";
       if (member.millOrder && member.bundle) return "To the mill via the quay";
       if (member.bundle) return "Delivering " + basinCargo(member).toLowerCase();
@@ -1259,7 +1292,9 @@ function drawBasin(world, fraction, preparing = false) {
           ? left > basinTarget(member.site)[0]
           : state === "gather" && member.pickup
             ? member.pickup.facing < 0
-            : (member.site.west || member.site.name === "Wool") && state !== "home"
+            : (fallen || state === "hurt") && member.returnLength != null
+              ? dx > 0
+              : (member.site.west || member.site.name === "Wool") && state !== "home"
     )
       pen.scale(-1, 1);
     const size = basinScale;
@@ -1373,6 +1408,26 @@ function drawBasin(world, fraction, preparing = false) {
       show(
         "haul",
         `Return in ${Math.ceil((80 - world.tick + selected.fell) / 10)} s${selected.lostJewel ? " · Jewel lost" : ""}`,
+      );
+    } else if (
+      selected.state === "back" &&
+      selected.site.hp &&
+      selected.site.target === selected &&
+      inPursuit(selected.site, selected)
+    ) {
+      show("haul", selected.wounds === 4 ? "4 wounds · Next hit fatal" : "Within leaping distance");
+    } else if (
+      selected.site.springDrake &&
+      selected.style === "Sword" &&
+      selected.wounds >= 2 &&
+      !selected.push &&
+      ["fight", "hurt"].includes(selected.state)
+    ) {
+      show(
+        "haul",
+        selected.wounds === 4
+          ? "4 wounds · Next hit fatal"
+          : selected.wounds + " wounds · H to retreat early",
       );
     } else if (selected.wounds && ["fight", "hurt"].includes(selected.state)) {
       show(

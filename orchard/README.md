@@ -305,6 +305,8 @@ JSON object per line. For example, during an ordinary stop,
 
 At a guarded site, D or `!push` keeps your citizen fighting after four wounds.
 Use D again or `!withdraw` before the fourth hit to restore the usual retreat.
+At Opal the spring drake can still reach you on the way out. With a sword,
+recall early with H or `!recall`, or bring another citizen to cover the retreat.
 Bring a load aboard with four wounds to earn one extra skill point. The fifth
 hit costs your worn jewel and carried load. You return aboard eight seconds
 later or at departure if sooner.

@@ -335,8 +335,11 @@ hit destroys the bundle and worn jewel. Stored pieces and prior deliveries
 survive. The field counts casualties immediately and departure books
 deaths and skill once. Recovery takes 80 ticks at most, even without a
 jewel. Run crossing.cjs for both choices and a reload during recovery.
-The unguarded return path cannot currently take a fifth hit. Full gear
-loss and a retreat through a moving horde remain open.
+Opal’s spring drake can catch a retreating citizen. Run crossing.cjs to
+compare a lone retreat with an early recall, a second fighter arriving
+and an archer already beyond reach. The other guards stay at their sites.
+The flying horde still attacks the shield alone. Full gear loss remains
+open. Death and stranding currently cost the carried load and worn jewel.
 
 The court now spends flax and silver on personal orders. See
 [the catalogue](CATALOGUE.md) and sash-test.cjs. Other unused Basin
@@ -347,16 +350,16 @@ fixture the smith can weave once the fitting bench and forge are idle.
 
 ## Coverage and outstanding checks
 
-| Area            | Reproduce                                                        | Open work                                                                                                                                                       |
-| --------------- | ---------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Normal landings | `expedition.cjs`, `spring.cjs` and `resume.cjs`                  | The five regions share the flood and bridge. Check each new hazard against both return routes.                                                                  |
-| Wide landing    | `crossing.cjs`, `voyage.cjs` and `siege.cjs`                     | Extend the store recipes and handle roster changes during an expedition.                                                                                        |
-| City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | The Basin upper stair queues workers. The ordinary city still needs a separate traffic check. Check the tow and resin still with `capstan.cjs` and `meter.cjs`. |
-| Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                                                         |
-| Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next.                              |
-| Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.                                         |
-| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and bind stable IDs before replacing the fixture.                                              |
-| Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Run `voyage-pace.cjs` across four transitions. Measure a full stream before claiming a frame budget.                                                            |
+| Area            | Reproduce                                                        | Open work                                                                                                                                                     |
+| --------------- | ---------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Normal landings | `expedition.cjs`, `spring.cjs` and `resume.cjs`                  | The five regions share the flood and bridge. Check each new hazard against both return routes.                                                                |
+| Wide landing    | `crossing.cjs`, `voyage.cjs` and `siege.cjs`                     | Extend the store recipes and handle roster changes during an expedition.                                                                                      |
+| City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | Check both stair queues with crossing.cjs. Review the lower deck approaches in traffic.cjs. Check the tow and resin still with `capstan.cjs` and `meter.cjs`. |
+| Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                                                       |
+| Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next.                            |
+| Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.                                       |
+| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and bind stable IDs before replacing the fixture.                                            |
+| Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Run `voyage-pace.cjs` across four transitions. Measure a full stream before claiming a frame budget.                                                          |
 
 Decide which existing VM and item rules survive by running that trip, rather
 than importing the old camera, city, equipment economy or cycle wholesale.

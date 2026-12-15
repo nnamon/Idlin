@@ -351,6 +351,25 @@ separation. Toe roll precedes the open hand reaching the ground. The last
 pose holds until the seven-tick fade. The recovery resets both positions
 so the camera never interpolates a body across the valley.
 
+The same capture records the automatic retreat at Opal. In `pursuit.webp`
+the camera stays still from tick 654 through 677. Compare frame 30
+with the last two steps before impact. The running citizen turns away
+and falls in that direction. The 72 units of reach are measured along
+the road from the deposit. A runner covers 66 units during the 20 steps
+before a fresh strike resolves. Fighters can draw the drake away until
+the final five ticks of its charge. A killing blow can interrupt the dive.
+The save carries the existing target reference, charge and road position.
+The renderer uses the same aim for a runner and a standing fighter.
+
+The ordinary boarding stair uses each traveller’s distance from the
+bottom step. The last three stops of an upper route are the foot, the
+top and the berth. Keep that order when adding routes. On approach,
+leave 22 units behind the previous position of the next climber. The
+queue needs no separate save data. Run `traffic.cjs` for 72 frames at
+20 fps starting when four citizens are on the stair. Lower deck traffic
+can still cross in front of the queue. The Basin uses its own smaller
+flight and only admits one worker at a time.
+
 ### South fields
 
 `art/south-green.js` measures from the Barley road end at (−127, 1690).

@@ -99,7 +99,7 @@ function embark() {
   console.log("Next Basin", town.tick, "stores", total);
 }
 
-function contest(style, push) {
+function contest(style, push, assistance = false, recallAt = 0) {
   const town = embark(),
     field = town.expedition,
     scout = field.crew[0];
@@ -111,7 +111,12 @@ function contest(style, push) {
   assert.ok(order("withdraw"));
   assert.equal(scout.push, false);
   if (push) assert.ok(order("push"));
-  while (field.tick < 1100 && !["back", "fallen"].includes(scout.state)) stepVoyage(town);
+  while (field.tick < 1100 && !["back", "fallen"].includes(scout.state)) {
+    if (recallAt && field.tick === recallAt) assert.ok(order("recall"));
+    if (assistance && field.tick === 60)
+      assert.ok(fieldCommand(field, field.crew[1].name, "gather Opal"));
+    stepVoyage(town);
+  }
   return town;
 }
 {
@@ -122,6 +127,39 @@ function contest(style, push) {
   assert.equal(fieldActivity(scout, town.expedition), "Retreating wounded");
   assert.equal(scout.casualties, 0);
   assert.equal(scout.jewel.rank, 2);
+  while (town.expedition.tick < 680) stepVoyage(town);
+  assert.equal(scout.casualties, 0);
+}
+{
+  const town = contest("sword", false);
+  const field = town.expedition;
+  while (field.tick < 661) stepVoyage(town);
+  assert.equal(fieldActivity(field.crew[0], field), "Fleeing the spring drake");
+  const resumed = unpackWorld(packWorld(town), names);
+  for (const run of [town, resumed]) {
+    const scout = run.expedition.crew[0];
+    assert.equal(scout.site.target, scout);
+    assert.equal(scout.push, false);
+    while (run.expedition.tick < 664) stepVoyage(run);
+    assert.equal(scout.state, "fallen");
+    assert.equal(scout.lostJewel, "keeper");
+    assert.equal(scout.site.hits, 5);
+  }
+  assert.equal(packWorld(town), packWorld(resumed));
+  const early = contest("sword", false, false, 614);
+  const escaping = early.expedition.crew[0];
+  while (early.expedition.tick < 700) stepVoyage(early);
+  assert.equal(escaping.state, "back");
+  assert.equal(escaping.casualties, 0);
+  assert.equal(escaping.wounds, 4);
+  assert.equal(escaping.site.target, null);
+  const aided = contest("sword", false, true);
+  while (aided.expedition.tick < 680) stepVoyage(aided);
+  const runner = aided.expedition.crew[0];
+  assert.equal(runner.wounds, 4);
+  assert.equal(runner.state, "back");
+  assert.equal(runner.site.hp, 0);
+  assert.equal(runner.jewel.rank, 2);
 }
 {
   let town = contest("bow", true);
@@ -207,4 +245,32 @@ function contest(style, push) {
   }
   assert.ok(crew.every((m) => m.deckAt === 0));
   console.log("Upper stair recall, reversal, save and descent passed");
+}
+
+{
+  const town = valley(names, true);
+  let copy;
+  let peak = 0;
+  while (town.tick < 14404) {
+    stepVoyage(town);
+    if (copy) stepVoyage(copy);
+    if (town.tick === 9631) copy = unpackWorld(packWorld(town), names);
+    if (town.phase !== "boarding") continue;
+    const flight = [];
+    for (const { transfer } of town.crew) {
+      if (!transfer || transfer.path.points.at(-1)[1] >= 310) continue;
+      const { path, at, previous } = transfer;
+      assert.ok(at >= previous);
+      if (at < path.stops.at(-3) || at > path.stops.at(-2)) continue;
+      const climbed = at - path.stops.at(-3);
+      for (const other of flight)
+        assert.ok(Math.abs(climbed - other) >= 22, "Crowded stair at " + town.tick);
+      flight.push(climbed);
+    }
+    peak = Math.max(peak, flight.length);
+  }
+  assert.ok(peak >= 3);
+  assert.equal(town.expedition.tick, 0);
+  assert.equal(packWorld(town), packWorld(copy));
+  console.log("Boarding peak", peak, "next expedition", town.tick);
 }
