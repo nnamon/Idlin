@@ -13,7 +13,9 @@ Node 24 and desktop Chromium. It needs no workspace installation.
   One Node process owns the clock and save. The viewer on port 4320 reads
   frames from `/frame`. A changed session makes it reconnect. Closing the
   viewer leaves the city running. The owner accepts trusted local input.
-  Connecting a live provider still requires an authenticated adapter.
+  For [Twitch chat](../orchard/LOCAL.md#twitch-chat), `--twitch` replaces terminal
+  input with a read-only EventSub subscription. Run `orchard/twitch-test.cjs`
+  to exercise the reader with simulated events.
 
 ### Where to make a change
 

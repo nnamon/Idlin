@@ -4,8 +4,8 @@
 
 Follow a crew of 15 as their walking city travels between landings. The
 browser demo uses a recorded roster and saves progress locally. The portable
-owner accepts local chat events. Hunts use the shared Tactics VM and can
-award rolled equipment. A live chat provider still needs an adapter.
+owner accepts local chat events or reads [Twitch chat](orchard/LOCAL.md#twitch-chat). Hunts use the shared Tactics VM and can
+award rolled equipment.
 
 From the repository root, install dependencies and check for an active
 capture. If one is running, wait for it to finish before building the art.

@@ -479,8 +479,10 @@ Stored items survive. The citizen returns for the next crossing.
 A local join during the expedition waits until the next ordinary landing.
 Leave and rejoin events in [LOCAL.md](LOCAL.md#disconnect-and-return)
 change only the private order permissions. Use `orderInput` for adapter
-traffic. Direct clock methods are trusted simulation controls. A live
-provider still needs authentication.
+traffic. Direct clock methods are trusted simulation controls.
+
+The [Twitch reader](LOCAL.md#twitch-chat) authenticates the streamer and
+passes joins and orders through `orderInput`. It has no presence feed.
 
 A guarded trip defaults to retreat on wound four. Only the citizen can
 commit to staying. A new destination before pickup cancels that commitment. Once loaded,

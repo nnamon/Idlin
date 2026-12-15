@@ -13,6 +13,7 @@ function portable(folder) {
       "index.html",
       "owner.cjs",
       "input.cjs",
+      "twitch.cjs",
       "clock.cjs",
       "runtime.cjs",
       "crew.cjs",

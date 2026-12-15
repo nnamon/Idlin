@@ -16,25 +16,27 @@ function run(args) {
     if (!crewFile || crewFile.startsWith("-")) throw Error("Expected a crew file after --crew");
     flags.splice(at, 2);
   }
+  const twitch = flags.includes("--twitch");
   if (
+    (twitch && !crewFile) ||
     !file ||
     file.startsWith("-") ||
-    flags.some((flag) => !["--voyage", "--frames", "--viewer"].includes(flag)) ||
+    flags.some((flag) => !["--voyage", "--frames", "--viewer", "--twitch"].includes(flag)) ||
     (flags.includes("--frames") && flags.includes("--viewer"))
   )
     throw Error(
-      "Usage: node orchard/owner.cjs FILE [--crew CREW.json] [--voyage] [--frames | --viewer]",
+      "Usage: node orchard/owner.cjs FILE [--crew CREW.json [--twitch]] [--voyage] [--frames | --viewer]",
     );
   const crew = readCrew(crewFile);
   const { names, binding } = crew;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const owner = openClock(names, file, fail, flags.includes("--voyage"), binding && crew);
   const dispatch = orderInput(crew, owner);
-  owner.checkpoint();
-  const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  const input = twitch ? null : createInterface({ input: process.stdin, crlfDelay: Infinity });
   let closed = false,
     detach,
-    display;
+    display,
+    stopChat;
   function fail(error) {
     process.exitCode = 1;
     console.error(error.message);
@@ -45,10 +47,21 @@ function run(args) {
     closed = true;
     detach?.();
     display?.close();
-    input.close();
-    process.stdin.pause();
+    stopChat?.();
+    input?.close();
+    if (input) process.stdin.pause();
     if (!failed) owner.stop();
   }
+  if (twitch) {
+    const { twitchReader } = require("./twitch.cjs");
+    stopChat = twitchReader({
+      streamer: crew.streamerId,
+      token: process.env.IDLIN_TWITCH_TOKEN,
+      dispatch,
+      fail,
+    });
+  }
+  owner.checkpoint();
   if (flags.includes("--viewer")) {
     const { broadcast } = require("./broadcast.cjs");
     display = broadcast(owner, flags.includes("--voyage"), fail);
@@ -72,7 +85,7 @@ function run(args) {
       },
     );
   }
-  input.on("line", (line) => {
+  input?.on("line", (line) => {
     if (closed) return;
     let event;
     try {
@@ -85,7 +98,7 @@ function run(args) {
       fail(error);
     }
   });
-  input.on("close", () => close());
+  input?.on("close", () => close());
   for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => close());
   if (!display) owner.start();
 }

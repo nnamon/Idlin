@@ -35,6 +35,7 @@ async function check() {
   }
   try {
     portable(bundle);
+    assert.equal(typeof require(path.join(bundle, "orchard/twitch.cjs")).twitchReader, "function");
     assert.throws(() => portable(bundle), /EEXIST/);
     if (chat) {
       const config = path.join(folder, "crew.json");
@@ -55,6 +56,7 @@ async function check() {
       ["frame", {}, 409],
       ["owner.cjs", {}, 404],
       ["input.cjs", {}, 404],
+      ["twitch.cjs", {}, 404],
       ["dist/hunt.jpg", {}, 404],
       ["frame", { method: "POST" }, 405],
       ["view.js", { headers: { Origin: "http://elsewhere.invalid" } }, 403],

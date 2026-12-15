@@ -110,7 +110,6 @@ saves a digest of the message ID with the order. The last 128 accepted
 IDs per citizen survive a restart, including a display name change.
 Earlier saves have no delivery history. Keep a cursor in the adapter for
 older messages and rejected attempts. Plain terminal orders have no ID.
-There is no live platform connection yet.
 
 To add a citizen, send this line through the same trusted input with
 `--crew`. Leave the original crew file unchanged.
@@ -168,6 +167,52 @@ Leaving keeps the seat reserved. Pending citizens board on schedule, and
 the same rules for work, combat and losses apply while away. Following
 stays on the same citizen. The adapter must stay running or keep the
 owner’s input open. Closing standard input stops the owner.
+
+### Twitch chat
+
+Start with a separate save and a private data/twitch-crew.json. Replace
+123 in both places with the streamer's numeric Twitch user ID and use
+the channel login for the name.
+
+```json
+{
+  "streamer": "twitch:123",
+  "citizens": [{ "id": "twitch:123", "name": "actual_login" }]
+}
+```
+
+Use a [registered Twitch application](https://dev.twitch.tv/docs/authentication/register-app/)
+and [user authorization](https://dev.twitch.tv/docs/authentication/getting-tokens-oauth/)
+as the streamer. Grant only `user:read:chat`. Supply the raw user access
+token without a prefix in the owner's process environment as
+`IDLIN_TWITCH_TOKEN`. Keep it out of files, shell history and chat.
+The reader needs no client secret. In the unpacked folder run
+
+```sh
+node orchard/owner.cjs data/twitch.json --crew data/twitch-crew.json --voyage --viewer --twitch
+```
+
+Wait for “Twitch chat connected.” Use chat for commands. The owner
+ignores terminal input in this mode and never posts to chat. Stop with
+Ctrl+C. The reader checks the account and scope at startup and at least
+hourly. On expiry or revocation the city keeps running. Stop the owner,
+replace the token and restart. Network failures retry after 1 to 60 seconds.
+Messages during outages can be lost.
+
+The first message from a new account requests a place at the next
+ordinary landing. Resend any order after boarding. The 15 places include
+the streamer and pending arrivals. The reader ignores messages from
+other channels in shared chat and skips a short list of common bots.
+The account ID stays private. The reader keeps the first login,
+using the display name’s capitalization when the two match. Later chat
+messages never rename a citizen. Twitch chat supplies no leave or rejoin
+events here. Keep saves with explicit local session numbers separate.
+
+The reader remembers 4,096 message IDs and admits up to five messages
+per second per sender across the last 10,000 senders. These limits reset
+on restart. The owner's saved command receipts still apply. There is no
+chat history recovery or handling of bans, timeouts or deleted messages.
+Tests use simulated EventSub traffic. Live channel operation is unverified.
 
 ## Orders
 

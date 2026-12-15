@@ -155,6 +155,7 @@ function readCrew(file) {
   return {
     names: [...accounts.values()],
     streamer,
+    streamerId: config.streamer,
     binding: fingerprint(keys),
     bind(saved) {
       const original = saved?.version >= 2 ? saved.keys : keys;

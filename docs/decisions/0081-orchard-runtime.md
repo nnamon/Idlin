@@ -19,8 +19,10 @@ Following controls. It must never run a second copy of an owner’s world.
    the authenticated account and message ID. The roster determines the
    citizen and city permissions. The old terminal input still works.
    See [LOCAL.md](../../orchard/LOCAL.md) for delivery limits. No account
-   IDs enter the world. A live adapter still needs authentication, moderation,
-   flood control and a durable replay cursor.
+   IDs enter the world. The optional [Twitch reader](../../orchard/twitch.cjs)
+   authenticates the streamer and limits messages before admission. EventSub
+   supplies stable account IDs without a public callback server. The reader
+   has no moderation feed or durable replay cursor.
 2. **Identity and saves.** Custom owner saves start at version 2. The
    original name is the permanent simulation key for gear, orders and
    Following. The owner stores these keys in account ID order and checks
