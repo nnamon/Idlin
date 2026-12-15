@@ -33,26 +33,23 @@ For a new save, put one to fifteen citizens in data/crew.json. Keep this
 file private. Give each citizen a distinct local ID and a unique display
 name up to 25 characters long. The streamer must be in the list.
 
-~~~json
+```json
 {
   "streamer": "local:1",
-  "citizens": [
-    { "id": "local:1", "name": "Elspeth" },
-    { "id": "local:2", "name": "Hazel" }
-  ]
+  "citizens": [{ "id": "local:1", "name": "Elspeth" }, { "id": "local:2", "name": "Hazel" }]
 }
-~~~
+```
 
-~~~sh
+```sh
 node orchard/owner.cjs data/custom.json --crew data/crew.json --voyage --viewer
-~~~
+```
 
 Send orders with the account ID. The owner ignores any sender name in
 this mode. Only the streamer can order the lens or flywheel.
 
-~~~json
+```json
 { "senderId": "local:2", "message": "!trail" }
-~~~
+```
 
 The terminal trusts whoever writes to it. IDs are identifiers, never
 passwords or tokens. The viewer receives the display names. Keep the crew
@@ -102,15 +99,20 @@ Send the same order again to cancel before the last 72 seconds.
 { "sender": "joshyboy88", "message": "!flywheel" }
 ```
 
-During a Basin stop, try `!gather Pears` instead. The terminal trusts the
-supplied name or ID. Never pipe public messages into it directly. The read-only
-feed exposes the full game state to local processes on the same computer.
+During a Basin stop, citizens can send `!gather Pears` (or any site name),
+`!recall`, `!mill`, `!madder`, `!push`, `!withdraw`, or a combat style
+(`!sword`, `!musket`, `!bow`, `!briar`). Once one amber and two silver are
+banked, the streamer can toggle the shield lens with `!lens` before the last
+72 seconds. The terminal trusts the supplied name or ID. Never pipe public
+messages into it directly. The read-only feed exposes the full game state to
+local processes on the same computer.
 
 Use Ctrl+C to save and stop. Run the same command to resume. Keep the
 data folder when replacing the game files. The owner saves every ten
 seconds and on accepted orders. It does not advance while stopped.
 
-For a separate browser game, open orchard/index.html directly. Its save
+For a separate browser game, open `orchard/index.html` (or
+`orchard/index.html?voyage` for Basin detours) directly. Its save
 stays in that browser profile. It cannot resume the terminal's voyage.
 
 In Alder Basin a fifth wound or missing departure costs your carried

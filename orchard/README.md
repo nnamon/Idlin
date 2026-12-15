@@ -3,32 +3,27 @@
 [Restart handoff](HANDOFF.md) · [Source and art catalogue](CATALOGUE.md) ·
 [Design record](../docs/decisions/0080-orchard-lock.md)
 
-Open `orchard/index.html` directly in a desktop Chromium browser. The page runs
-one local world with the 15 citizens from `content/chat/crowd-15.txt`. Use one
-tab. It has no connection to the earlier server, chat, saves or Tactics VM.
+In a repository checkout, build the ignored artwork in `orchard/dist/` once
+before opening the page (see [Build and verify](#build-and-verify)). Then open
+`orchard/index.html` directly in a desktop Chromium browser for the six-stop
+circuit, or [index.html?voyage](index.html?voyage) to include Alder Basin
+detours. The page runs one local world with the 15 citizens from
+`content/chat/crowd-15.txt`. Use one tab. It has no connection to the earlier
+server, chat, saves or Tactics VM.
 
 The browser saves locally every 100 ticks, on orders, on pause and when leaving
 the page. Reopen the same file in the same browser profile to resume. Time does
 not advance while closed. A session-only warning means the page cannot save or
 another tab changed the save. An unreadable save is left untouched. To start
-over, close other copies, remove `idlin.orchard.v1` in browser local storage
-and reload. Moving the file or changing profiles may give it separate storage.
+over, close other copies, remove `idlin.orchard.v1` (or `idlin.orchard.voyage.v1`
+for `?voyage`, `idlin.orchard.lock.v1` for `?route=lock`) in browser local
+storage and reload. Moving the file or changing profiles may give it separate
+storage.
 
 Following survives a reload in the same tab on the saved circuit. Escape
 clears it. During travel the card shows a requested trail when there is one.
 Assignments are settled at arrival. The card keeps recent delivery and
 credit messages ahead of the request.
-
-At Calder Works select an outbound hunter on the upper rail line and
-press X to shut the discharge on the way past. The hunter stops for
-1.8 seconds. Nine ticks later the runoff stops slowing the far party.
-Press X again before reaching the pipe to cancel.
-
-On the viaduct after a Basin trip, select a citizen and press Z to order
-pear cordial. The glasshouse needs three pears, one salt and two reeds.
-Z cancels until bottling starts. I shows the flask in storage once filled.
-Hover over it to see the grower. Following credits them on the next loaded
-walk home. See `cordial-test.cjs` for the paired Rimewater runs.
 
 ## Portable broadcast
 
@@ -156,14 +151,14 @@ still out at departure is lost.
 Once the crew has delivered one amber and two silver, press B to order a
 shield lens. Press B again to cancel. With 72 seconds left the order locks,
 the town spends the materials and the lens rises above the glasshouse.
+The winches can now store 29 charges instead of 25.
 
-On a later expedition press Q to order the glasshouse flywheel. It costs
-six tin, five quartz and four bog oak from previous trips. Press Q again
+In `?voyage`, on a later expedition press Q to order the glasshouse flywheel. It
+costs six tin, five quartz and four bog oak from previous trips. Press Q again
 to cancel before the last 72 seconds. By default the city keeps the goods.
 Once fitted, the wheel saves up to six surplus winch strokes per fill.
 Its quartz lights go dark as the shield calls on the reserve. The wheel
 stays aboard between expeditions and starts each stop empty.
-The winches can now store 29 charges instead of 25.
 
 Watch the river when the countdown reaches one minute. Flights of nightwings
 are closing on the city. Citizens who finish their routes or return on recall
@@ -189,8 +184,10 @@ with the arrow keys, scrub to a frame or play at quarter speed. Escape
 restores the previous playback setting.
 
 From the repository root, install the workspace dependencies once with
-`docker compose run --rm dev pnpm install`. Check that no other capture is
-running before starting the build:
+`docker compose run --rm dev pnpm install`. `orchard/baseline.sh` runs all nine
+Node simulation tests, builds the artwork, runs the full capture suite and
+checks `baseline.html`. To build only the artwork or run individual checks,
+confirm no other capture is running before starting a capture command:
 
 ```sh
 docker ps --filter label=com.docker.compose.service=capture
@@ -207,8 +204,11 @@ docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/pace.cjs
 docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/expedition.cjs
+docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/bank.cjs
+docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/calving.cjs
+docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/winch.cjs
 docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/otter.cjs
@@ -218,9 +218,11 @@ docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/green.cjs
 docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/harvest.cjs
+docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/madder.cjs
 docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/sortie.cjs
+docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/hunt.cjs
 docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/siege.cjs
@@ -229,6 +231,9 @@ docker compose run --rm --entrypoint node capture orchard/fall.cjs
 docker compose run --rm dev node orchard/endurance.cjs
 docker compose run --rm dev node orchard/crossing.cjs
 docker compose run --rm dev node orchard/owner-test.cjs
+docker compose run --rm dev node orchard/crew-test.cjs
+docker compose run --rm dev node orchard/sash-test.cjs
+docker compose run --rm dev node orchard/cordial-test.cjs
 docker compose run --rm dev node orchard/dispatch.cjs
 docker compose run --rm dev node orchard/hunt-test.cjs
 docker compose run --rm dev node orchard/resume.cjs
@@ -245,7 +250,7 @@ For the longer hunt check, run
 It advances 20 crews through 12,000 ticks each, checking that each style
 can land hits and the city can complete two journeys. It does not measure
 reward balance or frame rate.
-The resume test compares 165 round trips with uninterrupted play and separately
+The resume test compares 169 save boundaries with uninterrupted play and separately
 checks the Pale Mere bell order and return over the ice. `save.js`
 stores references by index, including shared points on the map. Change the save
 key version if changing the fixed route table or incompatible world fields.
@@ -270,13 +275,27 @@ citizen around. The card shows that decision until another action replaces
 it. Changing the next hunt preference cannot rewrite a decision already made.
 
 With someone selected, R changes work preference, T requests a route, B chooses
-the next fitting, L offers or requests glass and P volunteers for the press.
-On expeditions H recalls a scout, C requests a hawk and G changes the risk order
-or offers one glass to power the Rimewater tow or ring the Pale Mere bell.
+the next fitting, L offers or requests glass, P volunteers for the press and S
+toggles whether the ferry operator spends salvage gear at the flood.
+On expeditions H recalls a scout, C requests a hawk, D spends one glass at the
+sluice to raise the shortcut (or fill the spring at the Sun Steps) and G changes
+the risk order or offers one glass to power the Rimewater tow or ring the Pale
+Mere bell.
 The bell lights a path for returning hart hunters without cleats. They can
 take it with at most one glass and enough time left before the flood.
 When the drowned tower lights up, the fog lifts on the widow trail too.
 Those hunters regain full walking speed even without cleats.
+
+At Calder Works select an outbound hunter on the upper rail line and
+press X to shut the discharge on the way past. The hunter stops for
+1.8 seconds. Nine ticks later the runoff stops slowing the far party.
+Press X again before reaching the pipe to cancel.
+
+On the viaduct after a Basin trip, select a citizen and press Z to order
+pear cordial. The glasshouse needs three pears, one salt and two reeds.
+Z cancels until bottling starts. I shows the flask in storage once filled.
+Hover over it to see the grower. Following credits them on the next loaded
+walk home. See `cordial-test.cjs` for the paired Rimewater runs.
 
 K cycles through sword, musket, bow and briar before a hunt. The local
 owner accepts `!sword`, `!musket`, `!bow` and `!briar` from the named
@@ -388,6 +407,6 @@ fitting can change mid-stride. Hair and base clothes are drawn into the
 figure from the citizen's saved choices.
 
 Rebuild after editing `art/`, `portrait.js` or the roster. The atlas and portrait
-strip currently assume 15 identities. The world uses floating-point paths and
-direct object references; it isn't a compatible replacement for the server's
-deterministic save format.
+strip hold 15 founding identities; custom crews of 1–15 citizens map onto them.
+The world uses floating-point paths and direct object references; it isn't a
+compatible replacement for the server's deterministic save format.

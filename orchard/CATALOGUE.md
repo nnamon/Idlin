@@ -1383,13 +1383,19 @@ Keep the skirt outline in `dressEdge`: the cleat mask uses it too.
 
 ## Fittings
 
-| Earned state            | Visible result                                                              | Source of change                                        |
-| ----------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `grip`, then `harness`  | Cleats, then pack and split tails                                           | `fitGlass` with `bootsFirst`; B orders the next fitting |
-| `inlay`                 | Glass edge and insets; the blade path adds plates and a long cloak at three | `fitGlass`; `hunt` reads damage from the count          |
-| `pelt`, `fur`, `mantle` | Carried roll, then tawny or silver mantle. `collarOnly` hides the cloak.    | Lynx hunt and tailoring at the bench                    |
-| `quill`, `plume`        | A heron feather moves from Carried to Equipped on return                    | Reed or mantled heron; the flood takes loose feathers   |
-| `seal`, `rosin`         | Flower clasp, sole treatment                                                | Abbey and winter work                                   |
+| Earned state            | Visible result                                                              | Source of change                                                           |
+| ----------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `grip`, then `harness`  | Cleats, then pack and split tails                                           | `fitGlass` with `bootsFirst`; B orders the next fitting                    |
+| `inlay`                 | Glass edge and insets; the blade path adds plates and a long cloak at three | `fitGlass`; `hunt` reads damage from the count                             |
+| `pelt`, `fur`, `mantle` | Carried roll, then tawny or silver mantle. `collarOnly` hides the cloak.    | Lynx hunt and tailoring at the bench; M toggles collar                     |
+| `quill`, `plume`        | A heron feather moves from Carried to Equipped on return                    | Reed or mantled heron; the flood takes loose feathers                      |
+| `seal`, `rosin`         | Flower clasp, sole treatment                                                | Abbey and winter work                                                      |
+| `tusk`, `otterFang`     | Trophy carried until consumed on the next elite hit                         | Winter boar or Pale Mere otter drive                                       |
+| `jewels`, `jewel`       | Shoulder pin, pearl or scale; optional `amber` or `opal` setting            | Guard elites; U/J store or wear, E/`!setAmber` and Q/`!setOpal` set stones |
+| `sash`, `laurel`        | Court-woven silver sash (stagger reduction) and green laurel wool cloak     | Court loom from Basin stores; V/`!sash` and N/`!laurel`                    |
+| `cordial`               | Glasshouse pear cordial flask; 20% faster loaded return on next normal stop | Glasshouse bottling from Basin stores; Z/`!cordial`                        |
+| `basinStyle`            | Sword, musket, bow or briar carried across hunts and Basin trips            | K or `!sword`/`!musket`/`!bow`/`!briar` (1–4 in Basin)                     |
+| `look.floweringHem`     | Embroidered madder-dyed hem unlocked after banking madder roots             | North bank dye works; Y or `!madder` toggles worn/original colours         |
 
 These are fields on a citizen. Glass can be refitted; choosing B does not
 grant an item immediately. `world.js` owns the result. Do not award an upgrade

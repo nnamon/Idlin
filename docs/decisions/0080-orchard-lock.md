@@ -15,7 +15,8 @@ encounters across worlds can wait. No central character service is assumed.
 
 The detached trial runs the same circuit in a local Node process and in
 an uninterrupted browser control. A viewer can leave and rejoin while the
-owner advances the town. The owner accepts named orders and writes the
+owner advances the town. The owner accepts named orders (or local account-ID
+orders when bound to a custom 1–15 citizen `--crew` file) and writes the
 checkpoint. The viewer only chooses whom to follow or inspect. The trial
 uses complete snapshots so a slow viewer can skip ahead without replaying
 missing updates. Measure the cost again before increasing the roster.

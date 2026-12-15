@@ -4,7 +4,7 @@ const os = require("node:os");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const { readCrew } = require("./crew.cjs");
-const { openClock, localClock } = require("./clock.cjs");
+const { openClock, openVoyage, localClock } = require("./clock.cjs");
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "orchard-crew-"));
 const file = path.join(folder, "save.json"),
   config = path.join(folder, "crew.json");
@@ -62,7 +62,7 @@ try {
   write([...citizens].reverse());
   assert.equal(readCrew(config).binding, binding);
   assert.equal(send([{ senderId: "local:2", message: "!kit" }]).status, 0);
-  const open = () => openClock(names, file, undefined, true, binding);
+  const open = () => openVoyage(names, file, undefined, binding);
   const owner = open();
   const crew = JSON.parse(owner.snapshot()).filter((row) => row && row.look && row.name);
   assert.deepEqual(

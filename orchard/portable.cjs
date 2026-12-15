@@ -3,7 +3,9 @@ const fs = require("node:fs");
 const { viewerFiles } = require("./broadcast.cjs");
 
 function portable(folder) {
+  if (!folder) throw Error("Usage: node orchard/portable.cjs FOLDER");
   const { files } = viewerFiles();
+  fs.mkdirSync(path.dirname(folder), { recursive: true });
   fs.mkdirSync(folder);
   const entries = [
     ...files.values(),

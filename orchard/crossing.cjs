@@ -536,7 +536,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
   delete wearer.jewel.amber;
   wearer.jewel.opal = 2;
   assert.throws(() => unpackWorld(packWorld(town), names), /jewel ownership/);
-  function journey(save, help, store = false) {
+  const journey = (save, help, store = false) => {
     const run = unpackWorld(save, names);
     if (store) assert.ok(issueOrder(run, name, "storeJewel"));
     while (!run.expedition && run.tick < 17000) stepVoyage(run);
@@ -564,7 +564,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
       assert.equal(!!run.crew[wearer.index].jewels.keeper?.opal, store);
     }
     return result;
-  }
+  };
   assert.deepEqual(journey(start, true), [4, 0]);
   assert.deepEqual(journey(mounted, true), [3, 15]);
   journey(mounted, false);

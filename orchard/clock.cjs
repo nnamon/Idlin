@@ -189,7 +189,7 @@ function openClock(names, file, onError, voyage = false, binding) {
   }
   return { ...owner, checkpoint, names: [...names].sort() };
 }
-function openVoyage(names, file, onError) {
-  return openClock(names, file, onError, true);
+function openVoyage(names, file, onError, binding) {
+  return openClock(names, file, onError, true, binding);
 }
 module.exports = { localClock, openClock, openVoyage };

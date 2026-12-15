@@ -329,12 +329,13 @@ recovery. The test reloads a checkpoint from a temporary directory,
 exercises a listener stalled for 40 ticks and rejects a stale writer.
 
 The [local input adapter](README.md#local-owner) accepts a trusted fixture
-sender on standard input. With --crew it resolves senderId from a private
+sender on standard input. With `--crew` it resolves `senderId` from a private
 file. Only the local save contains the roster digest. The wire format
 stays the packed world with names supplied at viewer startup.
 No external account is authenticated. Use
-`openVoyage(names, file)` with a separate file for expeditions. Pair that
-owner with `index.html?voyage`. A route mismatch fails before playback.
+`openVoyage(names, file, onError, binding)` with a separate file for
+expeditions. Pair that owner with `index.html?voyage`. A route mismatch fails
+before playback.
 The viewer keeps its own focus and zoom. The owner's field orders and
 camera remain untouched. The owner saves on both expedition boundaries.
 `owner-test.cjs` exercises the process and `detached.cjs` covers reconnecting
@@ -402,11 +403,11 @@ and resume.cjs for a restart between the bell and the lights.
 | --------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Normal landings | `expedition.cjs`, `spring.cjs` and `resume.cjs`                  | The five regions share the flood and bridge. Check each new hazard against both return routes.                                     |
 | Wide landing    | `crossing.cjs`, `voyage.cjs` and `siege.cjs`                     | Extend the store recipes and handle roster changes during an expedition.                                                           |
-| City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | Check winch occlusion with smaller crews in lower-deck.cjs. Check the tow and resin still with `capstan.cjs` and `meter.cjs`.  |
+| City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | Check winch occlusion with smaller crews in lower-deck.cjs. Check the tow and resin still with `capstan.cjs` and `meter.cjs`.      |
 | Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                            |
 | Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next. |
 | Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.            |
-| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and migrate item ownership before allowing renames.                 |
+| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and migrate item ownership before allowing renames.               |
 | Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Repeat `voyage-pace.cjs` after camera changes. Measure a full stream before claiming a frame budget.                               |
 
 At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens
