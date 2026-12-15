@@ -1,6 +1,48 @@
 # Stack
 
-TypeScript throughout, in a pnpm workspace. Everything runs in containers.
+## Orchard Lock
+
+Start with the [build and verification commands](../orchard/README.md#build-and-verify).
+Use Docker Compose for development. The portable edition runs locally with
+Node 24 and desktop Chromium. It needs no workspace installation.
+
+- **Standalone.** Open the built [viewer](../orchard/index.html). The tab
+  steps the simulation and saves locally. Add `?voyage` for the expedition
+  route. Use this mode to reproduce a scene at a chosen tick.
+- **Broadcast.** Follow the [owner instructions](../orchard/LOCAL.md).
+  One Node process owns the clock and save. The viewer on port 4320 reads
+  frames from `/frame`. A changed session makes it reconnect. Closing the
+  viewer leaves the city running. The owner accepts trusted local input.
+  Connecting a live provider still requires an authenticated adapter.
+
+### Where to make a change
+
+[Input](../orchard/input.cjs) resolves the sender before the
+[clock](../orchard/clock.cjs) applies an order. Account bindings stay
+outside the world. Test identity and restarts with `crew-test.cjs`.
+The owner remembers the last 128 message IDs per account in memory.
+Restarting the owner clears that history. A reconnecting adapter must
+track which messages it has already delivered.
+
+[Runtime](../orchard/runtime.cjs) still loads JavaScript files into a
+shared scope. Put reusable rules behind [rules.ts](../orchard/rules.ts).
+The checkout loads TypeScript directly in Node. The portable owner and
+browser load the compiled bundle. Exercise both paths with the same inputs.
+Keep draw code in the viewer and record the resulting state in the simulation
+before displaying a change. The [migration record](decisions/0081-orchard-runtime.md)
+explains which rules come from the workspace.
+
+The owner envelope and [world graph](../orchard/save.js) have separate
+versions. Changing crew admission need not change the graph. A route edit
+must preserve old landmark identities or provide a migration. Verify a
+save from before the change, then compare the resumed outcome with an
+uninterrupted run through departure.
+
+## Workspace packages and earlier client
+
+The table below covers the earlier client and server. Their ports, save
+format and 3D viewer commands belong to that client. Orchard uses the
+workspace for shared rules, building and testing.
 
 | Part            | Choice                                  | Why                                                                                                                                                                                                                                                          |
 | --------------- | --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -21,7 +63,7 @@ Nothing is installed or run on the host except `git`, `gh` and `docker`.
 
 ```sh
 docker compose run --rm dev pnpm install                       # install dependencies
-docker compose run --rm dev pnpm gate                          # lint + typecheck + test (same as CI)
+docker compose run --rm dev pnpm gate                          # workspace and Orchard tests, lint and typecheck
 docker compose up server client                                # the world server and the viewer, at http://localhost:4310
 docker compose run --rm dev pnpm --filter @idlin/client build  # build the viewer for captures
 docker compose run --rm capture captures/now                   # transit, legs-plant, the peace and the siege with crowd-15

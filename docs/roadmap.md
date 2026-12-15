@@ -1,7 +1,82 @@
 # Roadmap
 
-This is the earlier milestone queue. Read the [Orchard Lock handoff](../orchard/HANDOFF.md)
-before resuming work on the redesign.
+## Idlin 3.0
+
+Start with the [Orchard runtime](stack.md#orchard-lock) and the
+[art handoff](../orchard/HANDOFF.md). The playable reference is a painted
+walking city with a fixed elevated view. The local owner admits up to 15
+citizens. The circuit has six stops, including two visits to Rimewater.
+Alder Basin tests longer expeditions and a siege. A hunter can program
+the decision to stay after a kill, earn XP and bring home rolled gear.
+
+### Remaining milestones
+
+Work in this order. Each exit test needs a saved run that a second
+developer can reproduce. Keep the approved landing, deck and portrait
+studies available for comparison throughout.
+
+1. **Persistent citizens.** Give citizens durable keys independent of
+   names. Connect an authenticated, read-only chat adapter. Exercise a
+   rename followed by another account taking the old name, disconnect,
+   rejoin and duplicate delivery across an owner restart. Preserve gear
+   and Following. Show more than 15 people aboard, ashore and in the Basin
+   without dropping anyone from view. Verify that only the streamer can
+   issue city orders.
+2. **World state.** Separate durable records from what the viewer reads.
+   Move route timing to integer units. Circuit stops, engines and guards
+   already have stable IDs in [content.ts](../orchard/content.ts). Assign
+   stable IDs to Basin sites, encounters and recipes. Define a route with
+   shared points and a recipe in data. Load an older save and compare
+   state hashes through a full circuit, including a restart during the
+   siege. Check that the broadcast reveals no account IDs and that a
+   slow viewer cannot affect outcomes.
+3. **Work and combat.** Extend the bounded Tactics VM to occupations,
+   expedition parties and adversaries. Follow raw materials from a landing
+   through a powered workshop to a fitted upgrade. Show what stalls when
+   energy runs out. Replay a fight with different orders and explain the
+   change from the recorded actions. Exercise melee, archery, muskets and
+   magic. Verify a faulty program cannot stop the city.
+4. **Equipment and loss.** Bring existing fittings into the same inventory
+   as rolled drops. Demonstrate a transfer, an XP threshold and a change
+   in combat outcome from an affix. Show the worn item across directions,
+   with the same citizen recognisable in their portrait. Compare death and
+   missed departure against a safe return. Both losses must remove the haul
+   and worn gear while preserving identity, skills and stored goods.
+5. **Regions and threats.** Traverse pastoral, frozen, industrial, ancient
+   and supernatural terrain. Record how geography changes a route or a
+   decision at each stop. Demonstrate wildlife, predators, intelligent
+   enemies, a dragon, a supernatural threat and a feral machine with
+   distinct behaviour and rewards. Show the city’s working districts and
+   the effect of an upgrade during a horde attack. Check the largest
+   expedition from its opening view through recall and boarding.
+6. **Motion and broadcast.** Start with the dragon. Inspect moving footage,
+   quarter speed and individual frames for anatomy, contact, texture slip
+   and recovery. Repeat for citizens, machines and other creatures. Compare
+   lighting, scale and materials against the [catalogue](../orchard/CATALOGUE.md)
+   and [reference scenes](../orchard/baseline.html). At desktop size, find
+   a citizen in a crowd, follow danger, inspect intentions and rewards and
+   return to the 35% Following wash without obscuring the action.
+
+### Handoff check
+
+From a clean checkout, run the gate and both
+[portable and full reference checks](../orchard/README.md#build-and-verify).
+Record the commit, seed or fixture, inputs, capture ticks and crew count.
+Compare frame times, memory and save size with the 15-person reference
+over repeated voyages. Report any growth and the worst scene. The portable
+tests verify startup, controls and reconnection. Inspect motion and the
+live broadcast separately.
+
+Before parallel development resumes, have a fresh contributor follow the
+documented contracts to add a content entry and an equipment layer, rebuild
+the assets and replay an old save. Record any undocumented dependency as
+remaining work. Keep source art, capture instructions and ownership of
+shared files together in the handoff.
+
+## Earlier milestone queue
+
+The sections below describe the earlier package game. Its completion
+claims apply to that implementation.
 
 The issue tracker is where the actual work is listed. This page says what
 exists, what is being built now, and how to tell when it is finished.

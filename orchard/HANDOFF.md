@@ -256,16 +256,19 @@ The optional local owner can advance without an attached renderer.
 Run `docker compose run --rm -e IDLIN_LONG=1 dev node orchard/endurance.cjs`
 for eight hours of accelerated simulation. The 15-person fixture reached
 146 crossings and 25 Basin visits. All 719 snapshots matched after repeated
-restarts with the same commands. The largest sampled save was 148,053
-bytes. The short run covers one hour. Neither run measures browser memory
-or frame pacing.
+restarts with the same commands. The largest sampled world snapshot was 170,288
+bytes with the shared rules and named landmarks. The short run covers one
+hour. Neither run measures browser memory or frame pacing.
 
-Orchard has no authenticated live chat, general item inventory, affix
-generator or Tactics execution. The old packages contain
-related systems with different assumptions. Float paths, shared object
-references and browser saves are prototype choices. Do not pass them off as
-the deterministic server contract. The 15 founding likenesses have fixed
-bindings and `member.look` travels with each save. A fresh non-founder gets
+Orchard uses the shared Tactics VM for hunt decisions and the item
+generator for rolled coats and charms. Other fittings still have separate
+save fields. Movement uses floating point and snapshots retain shared
+object references. See the [runtime guide](../docs/stack.md#orchard-lock)
+for the local input boundary and the [roadmap](../docs/roadmap.md#idlin-30)
+for the remaining work.
+
+The 15 founding likenesses have preferred slots and `member.look`
+travels with each save. A fresh non-founder gets
 a hairstyle and garment from the name hash. Fresh crews resolve matching
 faces and outfit colours in sorted name order. A late founder whose face
 is taken gets a spare face. Settled citizens keep theirs. Existing saves keep their
@@ -430,14 +433,17 @@ Use `?voyage` to run the browser circuit with detours. Advance through
 `stepVoyage` only. The city has boarded and booked its workshops when the
 field crew leaves. The travel clock waits at zero while the world tick
 advances. Field positions, orders and combat belong to `town.expedition`.
-Crew indices follow sorted names within a save. Keep field site and jewel links
-intact when saving. Follow by name across reloads. The detached owner uses the same step function with `openVoyage`.
+The initial crew uses sorted keys. Later arrivals keep their admission
+order. Preserve field site and jewel references when saving. Restore
+Following by the original key across reloads. The detached owner uses the
+same step function with `openVoyage`.
 
 At departure, deduct lens materials first. Apply spoilage in site order by
 first delivery. Only then add cargo to stores and convert full batches of
 iron and pitch. A missed departure costs the carried bundle and equipped rewards.
 Stored items survive. The citizen returns for the next crossing.
-There is no live join or leave protocol yet.
+A local join during the expedition waits until the next ordinary landing.
+There is no leave event or authenticated live provider yet.
 
 A guarded trip defaults to retreat on wound four. Only the citizen can
 commit to staying. A new destination before pickup cancels that commitment. Once loaded,
@@ -495,12 +501,17 @@ and resume.cjs for a restart between the bell and the lights.
 
 At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens
 visible over ticks 2234–2334, 4370–4520, 4875–5015 and 5290–5430.
-Two of 3183 frame intervals exceeded 33 ms. The slowest 95th percentile
-for the drawing callback was 14.5 ms on departure. This short run used
-the default voyage without a cordial order. See dist/voyage-pace.json.
+On the default voyage at `91dd3d0e`, six of 3,179 intervals exceeded
+33 ms. The highest 95th percentile for the drawing callback was 12.6 ms
+during departure. A separate run alongside the gate recorded a 350 ms
+interval at tick 4384. In the repeat with the gate finished the longest
+interval in that siege window was 16.8 ms. The cause is unknown. Keep
+both results in mind when profiling the full voyage. Each run replaces
+`dist/voyage-pace.json`.
 
-Decide which existing VM and item rules survive by running that trip, rather
-than importing the old camera, city, equipment economy or cycle wholesale.
+Use the same trip when extending the [hunt programs](tactics.ts) or
+[loot rules](loot.ts). Check both the return decision and the gear still
+worn after departure.
 
 For the wardrobe, a different weapon family requires a clean
 hand pose and new choreography. Current inlays draw over a baked blade.
