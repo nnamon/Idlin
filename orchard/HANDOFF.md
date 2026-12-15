@@ -264,9 +264,8 @@ references and browser saves are prototype choices. Do not pass them off as
 the deterministic server contract. The 15 founding likenesses have fixed
 bindings and `member.look` travels with each save. A fresh non-founder gets
 a repeatable face, hairstyle, garment and dye from the name hash. See
-`CATALOGUE.md` under Character variation for pose and cache rules. Use stable account IDs before
-enabling joins or renames. The small-crew simulation tests do not prove that
-the viewer supports arbitrary rosters.
+`CATALOGUE.md` under Character variation for pose and cache rules. Custom crews bind IDs and names for the life of the save.
+The simulation still keys items by name. Joins and renames need a migration.
 
 ## First integration work
 
@@ -328,7 +327,10 @@ recovery. The test reloads a checkpoint from a temporary directory,
 exercises a listener stalled for 40 ticks and rejects a stale writer.
 
 The [local input adapter](README.md#local-owner) accepts a trusted fixture
-sender on standard input. No external account is authenticated. Use
+sender on standard input. With --crew it resolves senderId from a private
+file. Only the local save contains the roster digest. The wire format
+stays the packed world with names supplied at viewer startup.
+No external account is authenticated. Use
 `openVoyage(names, file)` with a separate file for expeditions. Pair that
 owner with `index.html?voyage`. A route mismatch fails before playback.
 The viewer keeps its own focus and zoom. The owner's field orders and
@@ -342,7 +344,7 @@ Use `?voyage` to run the browser circuit with detours. Advance through
 `stepVoyage` only. The city has boarded and booked its workshops when the
 field crew leaves. The travel clock waits at zero while the world tick
 advances. Field positions, orders and combat belong to `town.expedition`.
-Crew indices match the fixed chat fixture. Keep field site and jewel links
+Crew indices follow sorted names within a save. Keep field site and jewel links
 intact when saving. Follow by name across reloads. The detached owner uses the same step function with `openVoyage`.
 
 At departure, deduct lens materials first. Apply spoilage in site order by
@@ -393,7 +395,7 @@ fixture the smith can weave once the fitting bench and forge are idle.
 | Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                            |
 | Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next. |
 | Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.            |
-| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and bind stable IDs before replacing the fixture.                 |
+| Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and migrate item ownership before allowing renames.                 |
 | Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Repeat `voyage-pace.cjs` after camera changes. Measure a full stream before claiming a frame budget.                               |
 
 At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens

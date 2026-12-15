@@ -1211,6 +1211,12 @@ stores `look.face`, `look.hair`, `look.garment` and `look.dye`. Null selects
 the founder's original drawing for that part. `unpackWorld` fills in missing appearances
 on older saves. Changing the saved roster is still rejected.
 
+For a custom broadcast, crew.cjs binds the streamer and sorted ID/name
+pairs to the save. crew-test.cjs resumes all fifteen crew sizes in the
+Basin. crew-view.cjs opens a portable copy with 1, 5, 8 and 15 citizens.
+It checks visible names and inventory width at the Lock and in the Basin.
+See dist/crew.jpg for the five-person landing at tick 611.
+
 `miniature` paints the body, hair and base outfit into one transparent frame.
 A selects braid, knot, crop or flowers. W selects apron, gown, short coat or
 fleece. Y changes the four cloth values. Face, hair colour, build and stride

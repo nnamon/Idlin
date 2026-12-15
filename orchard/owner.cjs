@@ -1,32 +1,32 @@
-// Local fixture adapter. Only a trusted caller may supply the sender.
+// Local terminal adapter. Only a trusted caller may supply the sender.
 const fs = require("node:fs");
 const path = require("node:path");
 const { createInterface } = require("node:readline");
 const { once } = require("node:events");
-const { openClock, openVoyage } = require("./clock.cjs");
+const { openClock } = require("./clock.cjs");
+const { readCrew } = require("./crew.cjs");
 
 function run(args) {
   const [file, ...flags] = args;
+  const at = flags.indexOf("--crew");
+  let crewFile;
+  if (at >= 0) {
+    crewFile = flags[at + 1];
+    if (!crewFile || crewFile.startsWith("-")) throw Error("Expected a crew file after --crew");
+    flags.splice(at, 2);
+  }
   if (
     !file ||
     file.startsWith("-") ||
     flags.some((flag) => !["--voyage", "--frames", "--viewer"].includes(flag)) ||
     (flags.includes("--frames") && flags.includes("--viewer"))
   )
-    throw Error("Usage: node orchard/owner.cjs FILE [--voyage] [--frames | --viewer]");
-  const roster = fs
-    .readFileSync(path.join(__dirname, "../content/chat/crowd-15.txt"), "utf8")
-    .split("\n");
-  const names = roster
-    .filter((line) => line.startsWith("names "))
-    .flatMap((line) => line.trim().split(/\s+/).slice(1));
-  const streamer = roster
-    .find((line) => line.startsWith("streamer "))
-    .split(" ")[1]
-    .trim();
+    throw Error(
+      "Usage: node orchard/owner.cjs FILE [--crew CREW.json] [--voyage] [--frames | --viewer]",
+    );
+  const { names, streamer, resolve, binding } = readCrew(crewFile);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  const open = flags.includes("--voyage") ? openVoyage : openClock;
-  const owner = open(names, file, fail);
+  const owner = openClock(names, file, fail, flags.includes("--voyage"), binding);
   owner.checkpoint();
   const input = createInterface({ input: process.stdin, crlfDelay: Infinity });
   let closed = false,
@@ -76,7 +76,8 @@ function run(args) {
       if (line.length <= 512) event = JSON.parse(line);
     } catch {}
     try {
-      const { sender, message } = event ?? {};
+      const sender = resolve(event);
+      const message = event?.message;
       const accepted =
         message === "!flywheel"
           ? sender === streamer && owner.flywheel()

@@ -1,0 +1,94 @@
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const { readCrew } = require("./crew.cjs");
+const { openClock, localClock } = require("./clock.cjs");
+const folder = fs.mkdtempSync(path.join(os.tmpdir(), "orchard-crew-"));
+const file = path.join(folder, "save.json"),
+  config = path.join(folder, "crew.json");
+const citizens = Array.from({ length: 15 }, (_, i) => ({ id: "local:" + i, name: "Reed_" + i }));
+const write = (list, streamer = "local:0") =>
+  fs.writeFileSync(config, JSON.stringify({ streamer, citizens: list }));
+const send = (events) =>
+  spawnSync(
+    process.execPath,
+    [path.join(__dirname, "owner.cjs"), file, "--voyage", "--frames", "--crew", config],
+    {
+      encoding: "utf8",
+      input: events.map((event) => JSON.stringify(event)).join("\n") + "\n",
+      timeout: 8000,
+    },
+  );
+try {
+  for (const list of [
+    [],
+    [...citizens, { id: "16", name: "Pip" }],
+    [citizens[0], citizens[0]],
+    [citizens[0], { id: "other", name: "reed_0" }],
+    [{ id: "bad id", name: "xx" }],
+    [{ id: "local:0", name: "bad name" }],
+    [citizens[1]],
+  ]) {
+    write(list);
+    assert.throws(() => readCrew(config));
+  }
+  let visits = 0;
+  for (let n = 1; n <= 15; n++) {
+    write(citizens.slice(0, n));
+    const { names } = readCrew(config);
+    const owner = localClock(names, null, null, undefined, true);
+    let saved;
+    for (let tick = 1; tick < 12000; tick++) {
+      owner.step();
+      if (tick % 250 === 0 && !saved && JSON.parse(owner.snapshot())[0].expedition) {
+        saved = localClock(names, owner.snapshot(), null, undefined, true);
+        visits++;
+      } else saved?.step();
+    }
+    assert.ok(saved && saved.snapshot() === owner.snapshot(), "Voyage restart failed for " + n);
+  }
+  write(citizens);
+  const { names, binding } = readCrew(config);
+  const result = send([
+    { sender: "Reed_0", message: "!trail" },
+    { senderId: "unknown", message: "!trail" },
+    { senderId: "local:2", sender: "Reed_0", message: "!trail" },
+  ]);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stderr.trim().split("\n"), ["rejected", "rejected", "accepted"]);
+  assert.ok(!result.stdout.includes("local:2") && !result.stdout.includes(binding));
+  write([...citizens].reverse());
+  assert.equal(readCrew(config).binding, binding);
+  assert.equal(send([{ senderId: "local:2", message: "!kit" }]).status, 0);
+  const open = () => openClock(names, file, undefined, true, binding);
+  const owner = open();
+  const crew = JSON.parse(owner.snapshot()).filter((row) => row && row.look && row.name);
+  assert.deepEqual(
+    crew.filter((m) => m.destination === 0).map((m) => m.name),
+    ["Reed_2"],
+  );
+  assert.throws(() => openClock(names, file, undefined, true), /crew file/);
+  const before = fs.readFileSync(file);
+  for (const [list, streamer] of [
+    [citizens, "local:2"],
+    [[...citizens.slice(0, 14), { id: "other", name: "Reed_14" }], "local:0"],
+  ]) {
+    write(list, streamer);
+    assert.notEqual(send([]).status, 0);
+    assert.deepEqual(fs.readFileSync(file), before);
+  }
+  write(citizens);
+  let now = JSON.parse(owner.snapshot())[0].tick;
+  while (now++ < 2900) owner.step();
+  owner.stop();
+  const vote = send([
+    { senderId: "local:1", sender: "Reed_0", message: "!lens" },
+    { senderId: "local:0", message: "!lens" },
+  ]);
+  assert.deepEqual(vote.stderr.trim().split("\n"), ["rejected", "accepted"]);
+  console.log("Crew sizes resumed in Basin", visits, "and account binding preserved");
+} finally {
+  fs.rmSync(folder, { recursive: true, force: true });
+}

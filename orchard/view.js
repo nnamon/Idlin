@@ -5,7 +5,10 @@ const basinMode = new URLSearchParams(location.search).has("basin");
 const stream = !basinMode && !lockCircuit && window.orchardStream;
 const local = stream || basinMode ? null : openWorld(viewers);
 const checkpoint = local?.checkpoint ?? (() => {});
-let town = stream ? unpackWorld(stream.initial, viewers) : (local?.world ?? valley(viewers, true));
+const streamNames = stream?.names ?? viewers;
+let town = stream
+  ? unpackWorld(stream.initial, streamNames)
+  : (local?.world ?? valley(viewers, true));
 if (basinMode) startBasin(town);
 if (stream && Boolean(town.voyage) !== voyageMode) throw Error("Viewer and owner routes differ");
 if (voyageMode) loadBasinGround();
@@ -2243,7 +2246,7 @@ function draw() {
 }
 let receivedAt = 0;
 function receiveWorld(snapshot) {
-  const next = unpackWorld(snapshot, viewers);
+  const next = unpackWorld(snapshot, streamNames);
   if (next.tick <= town.tick || next.lockCircuit || Boolean(next.voyage) !== voyageMode)
     return false;
   for (const member of next.crew) {

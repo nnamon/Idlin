@@ -145,7 +145,7 @@ function localClock(names, saved, persist, onError = console.error, voyage = fal
 }
 
 // One local owner per file. Never replace an unreadable or changed snapshot.
-function openClock(names, file, onError, voyage = false) {
+function openClock(names, file, onError, voyage = false, binding) {
   function read() {
     try {
       return fs.readFileSync(file, "utf8");
@@ -155,9 +155,19 @@ function openClock(names, file, onError, voyage = false) {
     }
   }
   let previous = read();
-  const owner = localClock(names, previous, checkpoint, onError, voyage);
+  let initial = previous;
+  if (previous != null) {
+    const data = JSON.parse(previous);
+    if (binding) {
+      if (data?.binding !== binding || !Array.isArray(data.world))
+        throw Error("The crew does not match this save");
+      initial = JSON.stringify(data.world);
+    } else if (!Array.isArray(data)) throw Error("Expected the original crew file with --crew");
+  }
+  const owner = localClock(names, initial, checkpoint, onError, voyage);
   function checkpoint() {
-    const next = owner.snapshot();
+    const snapshot = owner.snapshot();
+    const next = binding ? JSON.stringify({ binding, world: JSON.parse(snapshot) }) : snapshot;
     const lock = file + ".writing";
     const fd = fs.openSync(lock, "wx", 0o600);
     let renamed = false;
@@ -177,7 +187,7 @@ function openClock(names, file, onError, voyage = false) {
       if (!renamed) fs.rmSync(lock, { force: true });
     }
   }
-  return { ...owner, checkpoint };
+  return { ...owner, checkpoint, names: [...names].sort() };
 }
 function openVoyage(names, file, onError) {
   return openClock(names, file, onError, true);

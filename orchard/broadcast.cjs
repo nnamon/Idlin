@@ -62,7 +62,7 @@ function broadcast(owner, voyage, onError) {
     if (url === "/view.js") {
       // Keep the owner binding and viewer in a single response. A failed load
       // must never fall through to the browser's independent save.
-      const initial = { initial: current, session, serial };
+      const initial = { initial: current, session, serial, names: owner.names };
       return finish(
         200,
         "window.orchardStream=" + JSON.stringify(initial) + ";\n" + view + "\n" + client,

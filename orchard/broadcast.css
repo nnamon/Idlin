@@ -384,12 +384,14 @@ main#reed {
   margin: 0;
 }
 #orders.inventory header button {
+  flex: none;
   font: 13px system-ui;
   color: #f6f5e9;
   width: auto;
   padding: 0;
 }
 #orders.inventory header span {
+  flex: none;
   display: inline-flex;
   align-items: center;
   font: 13px system-ui;
@@ -459,6 +461,7 @@ main#reed {
   padding-top: 9px;
 }
 #orders header {
+  overflow-wrap: anywhere;
   color: #efd8a7;
   font:
     19px Georgia,

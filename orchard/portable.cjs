@@ -11,6 +11,7 @@ function portable(folder) {
       "index.html",
       "owner.cjs",
       "clock.cjs",
+      "crew.cjs",
       "broadcast.cjs",
       "watch.js",
       "../content/chat/crowd-15.txt",

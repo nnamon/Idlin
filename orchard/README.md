@@ -325,7 +325,8 @@ full mantle and just the fur collar. The choice persists and keeps the same prot
 ## Local owner
 
 Run `docker compose run --rm -T dev node orchard/owner.cjs data/expedition.json --voyage`
-from the repository root. The process starts the 15-citizen fixture and
+from the repository root. For a fixed crew of 1–15, see [Use your own crew](LOCAL.md#use-your-own-crew).
+Without a crew file the process starts the 15-citizen fixture and
 advances ten ticks per second while its input stays open. It reads one
 JSON object per line. For example, during an ordinary stop,
 
@@ -350,7 +351,7 @@ apply on ordinary hunts. J changes the worn piece and U removes it.
 Once you own a setting you must finish a fight before changing jewellery.
 
 During an expedition, try `!gather Bog oak`, `!recall`, `!mill`, `!madder`
-or a style such as `!bow`. Only the fixture streamer can toggle the lens
+or a style such as `!bow`. Only the designated streamer can toggle the lens
 with `!lens` or the flywheel with `!flywheel` while the materials are available. The caller supplies the
 sender separately from the command. Use trusted local input only. This
 adapter cannot authenticate a real chatter.

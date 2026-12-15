@@ -20,12 +20,46 @@ stock across all expeditions. The browser cannot issue orders or pause
 the city. The simulation keeps running while the terminal stays open,
 even if the browser closes.
 
-The roster comes from the bundled fifteen-person chat fixture. To try
+By default the roster comes from the bundled fifteen-person chat fixture. To try
 an order, paste this line into the terminal and press Enter.
 
 ```json
 { "sender": "LuckyLuka_", "message": "!trail" }
 ```
+
+## Use your own crew
+
+For a new save, put one to fifteen citizens in data/crew.json. Keep this
+file private. Give each citizen a distinct local ID and a unique display
+name up to 25 characters long. The streamer must be in the list.
+
+~~~json
+{
+  "streamer": "local:1",
+  "citizens": [
+    { "id": "local:1", "name": "Elspeth" },
+    { "id": "local:2", "name": "Hazel" }
+  ]
+}
+~~~
+
+~~~sh
+node orchard/owner.cjs data/custom.json --crew data/crew.json --voyage --viewer
+~~~
+
+Send orders with the account ID. The owner ignores any sender name in
+this mode. Only the streamer can order the lens or flywheel.
+
+~~~json
+{ "senderId": "local:2", "message": "!trail" }
+~~~
+
+The terminal trusts whoever writes to it. IDs are identifiers, never
+passwords or tokens. The viewer receives the display names. Keep the crew
+file with your save. You can reorder its entries. Changing a name, ID,
+membership or streamer requires a new save.
+
+## Orders
 
 At Calder Works, send `!valve` from a scout on the upper haul line
 before reaching the pipe. Repeat to cancel before the final approach.
@@ -61,7 +95,7 @@ Send the same order again to cancel before the last 72 seconds.
 ```
 
 During a Basin stop, try `!gather Pears` instead. The terminal trusts the
-supplied name. Never pipe public messages into it directly. The read-only
+supplied name or ID. Never pipe public messages into it directly. The read-only
 feed exposes the full game state to local processes on the same computer.
 
 Use Ctrl+C to save and stop. Run the same command to resume. Keep the
