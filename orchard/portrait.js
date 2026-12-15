@@ -719,16 +719,35 @@ function miniature(
   }
   const drive = 1.6 * cos(beat - 0.48),
     rise = 38 - 1.8 * sin(beat - 0.32);
-  const swingArm = cos(beat - 0.18),
-    compression = cos(2 * beat - 0.71);
+  // One step, sampled by distance. Heel contact, load, pass and push off.
+  // The spare foot trails the knee. The wrist trails the shoulder.
+  const frame = Math.floor(phase * 24 + 1e-6) % 24;
+  const step = frame % 12;
+  const sign = frame < 12 ? 1 : -1;
+  const [drift, riseAtHip, pitch, turn, follow, train] = [
+    [0, 38.6, 0.058, 1, 0.86, 5.1],
+    [-0.26, 37.8, 0.056, 1, 0.96, 5.6],
+    [-0.42, 37.3, 0.066, 0.92, 1, 6.5],
+    [-0.35, 37.55, 0.082, 0.78, 0.94, 7.2],
+    [-0.14, 38.3, 0.095, 0.56, 0.82, 7.6],
+    [0.12, 39.2, 0.1, 0.29, 0.64, 7.4],
+    [0.36, 40, 0.095, -0.03, 0.37, 6.9],
+    [0.48, 40.6, 0.086, -0.34, 0.05, 6.2],
+    [0.5, 40.9, 0.078, -0.61, -0.25, 5.6],
+    [0.42, 40.8, 0.071, -0.81, -0.49, 5.1],
+    [0.28, 40.25, 0.065, -0.93, -0.66, 4.8],
+    [0.13, 39.55, 0.061, -0.99, -0.78, 4.8],
+  ][step];
+  const swingArm = sign * turn,
+    trail = sign * follow;
   const strolling = mode === 3;
   const walkPose = [
-    0,
-    39.15 - (carrying ? 1 : 1.58) * compression,
-    (carrying ? -0.045 : armed ? 0.18 : 0.115) + 0.026 * sin(2 * beat - 0.6),
-    carrying ? 12 : armed ? 16 - 3 * swingArm : 3 - 12 * swingArm,
-    carrying ? -6 : armed ? -12 + sin(beat) : 2 - 4 * Math.abs(swingArm),
-    armed ? -0.53 - 0.095 * cos(beat - 0.48) : 0,
+    drift * reach,
+    carrying ? 38 + (riseAtHip - 39) * 0.64 : riseAtHip,
+    carrying ? pitch * 0.52 - 0.09 : pitch,
+    carrying ? 12 : 15 - 4.3 * swingArm,
+    carrying ? -6 : -7.4 + 1.65 * trail,
+    armed ? -0.78 + 0.105 * trail : 0,
   ];
   const sewing = mode === 12,
     receiving = mode === 13;
@@ -852,32 +871,42 @@ function miniature(
   ][faceStyle];
   const wind =
     weight *
-    (walking
-      ? 5.6 + 2.3 * sin(beat - 1.3 + weight * 0.5) + 0.82 * sin(2 * beat - 1.75)
-      : attack
-        ? 10 * Math.max(0, sin((phase - 0.36) * 5.3))
-        : 0);
+    (walking ? train - 1.25 * trail : attack ? 10 * Math.max(0, sin((phase - 0.36) * 5.3)) : 0);
   brush.save();
   brush.lineJoin = brush.lineCap = "round";
   brush.translate(shift, -height);
   const feet = [],
     knees = [];
   for (const side of [-1, 1]) {
-    const cycle = (beat + (side > 0 ? PI : 0)) % (PI * 2),
-      swing = walking ? Math.max(0, sin(cycle)) : 0;
+    const free = walking && side !== sign;
+    // Ankle travel in sixteenths of a stride radius, toe clearance,
+    // boot angle and how far the bent knee leads the shin.
+    const [ankle, clearance, tip, lead] = [
+      [-16, 0, 0.43, 2],
+      [-17, 1, 0.59, 3.4],
+      [-16.6, 2.5, 0.68, 5.6],
+      [-14.5, 4, 0.72, 7.5],
+      [-11.3, 5.2, 0.65, 8.9],
+      [-7, 5.8, 0.52, 9.4],
+      [-1.9, 5.4, 0.35, 9],
+      [3.6, 4.4, 0.15, 7.1],
+      [8.8, 3.5, -0.04, 4.7],
+      [13.4, 2.7, -0.19, 2.8],
+      [16.5, 1.85, -0.28, 1.4],
+      [17.5, 0.9, -0.3, 0.6],
+    ][step];
     const collapse = mode === 14 ? smoothUnit((phase - 0.27) / 0.39) : 0;
     const forward = walking
-      ? stride * (cycle < PI ? -cos(cycle) : 3 - (2 * cycle) / PI)
+      ? stride * (free ? ankle / 16 : 1 - step / 6)
       : side * (attack ? 16 : armed ? 11 : 6) - shift - collapse * (side < 0 ? 6 : 12);
     const roll = !walking
       ? collapse * (side < 0 ? 1.02 : 0.76)
-      : cycle < PI
-        ? 0.16 + 0.38 * cos(cycle) + 0.16 * sin(2 * cycle)
-        : 0.54 * Math.max(0, 1 - (2 * PI - cycle) / 0.74) ** 2 -
-          0.22 * Math.max(0, 1 - (cycle - PI) / 0.56) ** 2;
+      : free
+        ? tip
+        : [-0.23, -0.11, -0.03, 0, 0, 0, 0, 0, 0.02, 0.06, 0.14, 0.27][step];
     const pivot = soleDepth(direction, roll);
-    const lift = swing * (carrying ? 4.4 : 6.2) + pivot - 2.62;
-    const foot = forward * reach + (quarter ? -side * 4 : 0),
+    const lift = (free ? clearance * (carrying ? 0.7 : 1) : 0) + pivot - 2.62;
+    const foot = forward * reach - (walking ? shift : 0) + (quarter ? -side * 4 : 0),
       level = height - 2.9 - lift + (quarter ? direction * forward * 0.36 + side * 1.36 : 0);
     const hip = side * (quarter ? -3.7 : 2.2);
     const span = Math.hypot(foot - hip, level);
@@ -885,7 +914,7 @@ function miniature(
     const knee =
       mode === 14
         ? (hip + foot) / 2 + level * fold
-        : foot * 0.51 + 4 + swing * (6 + 2 * cos(cycle)) * reach + (40 - height) * 0.53;
+        : foot * 0.51 + 4 + (free ? lead * reach : 0) + (40 - height) * 0.53;
     feet.push(foot);
     knees.push(knee);
     const bend = Math.min(height - 4, level * 0.5 - (foot - hip) * fold);
@@ -938,16 +967,30 @@ function miniature(
   }
   const hem = Math.min(
     mode === 14 ? height - 1 : Infinity,
-    [13, 26, 19, height - 4, 16, 17, height - 7, 11, 23, height - 6, 14, 12, 24, height - 3, 9][
-      style
-    ],
+    [
+      13,
+      26,
+      19,
+      height - 4 - (walking ? train * 1.08 - 1.8 : 0),
+      16,
+      17,
+      height - 7,
+      11,
+      23,
+      height - 6,
+      14,
+      12,
+      24,
+      height - 3,
+      9,
+    ][style],
   );
   const fullness = Math.min(1, hem / 30);
   const back = Math.min(-9, Math.min(...feet) * fullness - 4) - wind - (long ? 3 : 0);
   const front = Math.max(
     9,
     Math.max(...feet) * fullness + 3,
-    hem > 24 ? Math.max(...knees) + 6 : 0,
+    hem > 24 ? Math.max(...knees) + 6 + (walking ? 1.8 * (train - 5) : 0) : 0,
   );
   const skirt = dressEdge(back, front, hem, wind);
   const shoulder = 21 * sin(lean),
@@ -963,13 +1006,13 @@ function miniature(
   }
   if (stowed && !away) fieldKit();
   function passingArm(side) {
-    const turn = -side * cos(beat - 0.075),
-      sweep = -side * cos(beat - 0.32);
+    const turn = -side * swingArm,
+      sweep = -side * trail;
     const width = quarter ? 7.66 : 3.3;
-    const start = shoulder - side * width + turn * 1.12,
+    const start = shoulder - side * width + turn * 1.7,
       top = upper + side * (quarter ? 1.2 : 0.4) + 0.5 * turn;
-    const upperAngle = -0.23 + 0.47 * turn,
-      lowerAngle = 0.42 + 0.47 * sweep;
+    const upperAngle = -0.15 + 0.48 * turn,
+      lowerAngle = 0.41 + 0.39 * sweep + 0.12 * Math.max(0, turn);
     const bendAcross = start + 12.8 * sin(upperAngle) * reach;
     const bendLevel = top + 12.8 * (cos(upperAngle) + direction * 0.36 * sin(upperAngle));
     const goal = bendAcross + 12.8 * sin(lowerAngle) * reach;
@@ -993,7 +1036,8 @@ function miniature(
   const drumY =
     drum && -9 * (1 - drum.t) + (height - 26 * drum.unit) * drum.t - 4 * Math.sin(drum.t * Math.PI);
   const drumSize = drum && 0.76 * drum.unit;
-  const [farX, farY] = strolling
+  const looseArm = strolling || (mode === 0 && !technique && !heavy && !farGrip);
+  const [farX, farY] = looseArm
     ? passingArm(-1)
     : sleeve(
         shoulder + (farGrip ? -broad : broad),
@@ -1042,7 +1086,7 @@ function miniature(
                           : 0,
         true,
       );
-  if (!carrying && !strolling)
+  if (!carrying && !looseArm)
     at(farX, farY, -0.34, () => {
       paint(
         "M-1.7 -1.1Q-.9 -2.91 .65 -2.13L2.1 -.36Q2.42 1.82 1.04 2.35L-.86 1.72Z",
@@ -1258,7 +1302,11 @@ function miniature(
     const waist =
       (quarter ? 8 : heavy ? 8 : 6) +
       [0.5, 0, -0.6, -0.8, 1.5, -0.6, 0.2, 1.4, 0.3, 0, -0.4, -0.3, 0, -0.9, 1.8][faceStyle];
-    const torso = `M${-waist} 0Q${-waist + 1} -8 ${-waist - 3} -20Q-6 -26 -2 -26Q4 -26 ${waist} -21L${waist + 2} -16Q${waist - 1} -10 ${waist} 0Z`;
+    // When the near shoulder draws back, more of the chest comes into view.
+    // Keep the waist centred over the planted leg as the ribs turn.
+    const chest = walking ? swingArm * (carrying ? 0.32 : quarter ? 0.75 : 1.12) : 0;
+    const dip = walking ? (39 - riseAtHip) * 0.31 : 0;
+    const torso = `M${-waist} 0Q${-waist + 1} -8 ${-waist - 3 - chest} ${-20 + dip}Q-6 ${-26 + dip} -2 -26Q4 -26 ${waist + chest * 0.55} ${-21 - dip}L${waist + 2 + chest * 0.52} -16Q${waist - 1} -10 ${waist} 0Z`;
     paint(torso, glaze(-waist, -23, waist, -4, cloth, cloth, shadow, cloth, shadow));
     if (!away && mantle) {
       const chemise = "M-4 -24Q.4 -21.5 4 -25L6.1 -20Q4.91 -16.2 3 -12Q.9 -18 -4 -24Z";
@@ -1321,7 +1369,11 @@ function miniature(
         line("M-11 -18Q-1 -13 10 -17", trim, 0.46);
         if (!away)
           for (let lace = 0; lace < 4; lace++)
-            line(`M2 ${-14 + lace * 2}l3 2m-3 0l3 -2`, trim + "c4", 0.28);
+            line(
+              `M${2 - chest * (1 - lace * 0.23)} ${-14 + lace * 2}l3 2m-3 0l3 -2`,
+              trim + "c4",
+              0.28,
+            );
       }
       if (smock || style === 10) {
         paint(
@@ -1333,15 +1385,16 @@ function miniature(
           dot(stitch - 2, -15.2 - stitch * 0.11, 0.23, 0.13, "#ffe0a698");
       }
     });
-    line(`M${-waist} -5Q0 -2 ${waist} -5`, "#462c25", 3.5);
+    const tilt = walking ? 0.85 * swingArm : 0;
+    line(`M${-waist} ${-5 + tilt}Q0 -2 ${waist} ${-5 - tilt}`, "#462c25", 3.5);
     line(
-      `M${-waist} -6Q0 -3 ${waist} -6`,
+      `M${-waist} ${-6 + tilt}Q0 -3 ${waist} ${-6 - tilt}`,
       glaze(-waist, 0, waist, 0, "#5c4037", "#b48e60", "#654936", "#41282a"),
       0.63,
     );
     if (!away) {
-      dot(4, -4, 1.4, 1.65, gold);
-      dot(4, -4, 0.8, 1, ink);
+      dot(4 + tilt * 0.52, -4 - tilt * 0.55, 1.4, 1.65, gold);
+      dot(4 + tilt * 0.52, -4 - tilt * 0.55, 0.8, 1, ink);
     } else if (smock) {
       const tie = `M-1 -4Q-9 -9 -7 -5Q-6 -3 -1 -4Q3 -9 6 -6Q6 -4 -1 -4M-1 -4Q-4 1 ${-6 - wind} 5M-1 -4Q1 0 ${1 - wind * 0.5} 8`;
       line(tie, "#412a29", 2);
@@ -1414,7 +1467,7 @@ function miniature(
           : striking || collecting
             ? 0.26
             : walking
-              ? 0.04 * cos(beat)
+              ? 0.016 * trail - 0.014 * drift
               : 0),
       () => head(away, direction, wind),
     );
@@ -1542,7 +1595,7 @@ function miniature(
   if (!farGrip) workingArm();
   function workingArm() {
     const [palm, knuckle] = sleeve(
-      shoulder + (farGrip ? broad : -broad),
+      shoulder + (farGrip ? broad : -broad) - (walking && !carrying ? swingArm * 1.55 : 0),
       upper,
       drum ? drumX - 9 * drumSize : hand * reach + (farGrip ? 6 : 0),
       drum ? drumY + 5 * drumSize : carrying ? -3 : wrist,

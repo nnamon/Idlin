@@ -9,6 +9,10 @@ const source = ["world", "save", "orders", "siege", "art/beds", "basin", "voyage
   .map((name) => fs.readFileSync(`orchard/${name}.js`, "utf8"))
   .join("\n");
 const {
+  route,
+  basinStride,
+  hunt,
+  issueOrder,
   fieldActivity,
   fieldDelivery,
   stepBasin,
@@ -26,8 +30,31 @@ const {
   unpackWorld,
 } = Function(
   source +
-    ";return {fieldActivity,fieldDelivery,stepBasin,fieldCommand,valley,stepVoyage,basinOrder,basinDeadline,deckPace,basinPace,bankJewel,lensAvailable,orderWheel,packWorld,unpackWorld}",
+    ";return {route,basinStride,hunt,issueOrder,fieldActivity,fieldDelivery,stepBasin,fieldCommand,valley,stepVoyage,basinOrder,basinDeadline,deckPace,basinPace,bankJewel,lensAvailable,orderWheel,packWorld,unpackWorld}",
 )();
+{
+  const road = route([
+    [0, 0],
+    [80, 0],
+    [138, 36],
+  ]);
+  const walker = { site: { road }, bundle: 0 };
+  const pace = (at) => basinStride(walker, false, at, false);
+  const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-8);
+  near(pace(13.44), 0.5);
+  near((1 + pace(80 + 13.44 * Math.hypot(0.58, 0.36)) - pace(80)) % 1, 0.5);
+  walker.bundle = 1;
+  near(pace(10.92), 0.5);
+  walker.pickup = {
+    spur: route([
+      [138, 36],
+      [160, 36],
+    ]),
+  };
+  near(basinStride(walker, false, road.length + 5.46, true), 0.75);
+  delete walker.pickup;
+  near(basinStride(walker, false, road.length, true), 0);
+}
 function embark() {
   const town = valley(names, true);
   for (const member of town.crew.slice(0, 2)) {
@@ -315,4 +342,53 @@ function contest(style, push, assistance = false, recallAt = 0) {
     "to",
     ready.lastBasin.spoiled,
   );
+}
+
+{
+  const town = embark();
+  while (town.tick < 11443) stepVoyage(town);
+  const order = issueOrder;
+  for (const kind of ["keeper", "drake", "veil"]) {
+    const wearer = town.crew.find((m) => m.jewel?.kind === kind);
+    const { Amber, Silver } = town.stores;
+    assert.ok(order(town, wearer.name, "setAmber"));
+    assert.equal(order(town, wearer.name, "setAmber"), false);
+    assert.equal(town.stores.Amber, Amber - 2);
+    assert.equal(town.stores.Silver, Silver - 1);
+    const copy = unpackWorld(packWorld(town), names);
+    const m = copy.crew[wearer.index];
+    const rank = m.jewel.rank;
+    assert.equal(m.jewel.amber, true);
+    assert.equal(m.jewels[kind], m.jewel);
+    assert.ok(order(copy, m.name, "storeJewel"));
+    assert.ok(order(copy, m.name, "jewel"));
+    const duel = (amber, rank, health, charge) => {
+      const target = {
+        ...m,
+        role: 5,
+        fighting: true,
+        jewel: { ...m.jewel, amber },
+        load: 0,
+        stun: 0,
+        skill: 0,
+        inlay: 0,
+        mantle: 0,
+        tusk: false,
+        strike: 7,
+        basinStyle: "Sword",
+      };
+      const world = { ...copy, crew: [target] };
+      const pack = { health, rank, charge, target, broken: -100, entry: -100 };
+      assert.equal(order(world, target.name, "storeJewel"), false);
+      hunt(world, pack, 0);
+      return [pack.health, target.stagger, target.load];
+    };
+    if (kind === "keeper") assert.equal(duel(true, 1, 1, 10)[2], 1 + rank);
+    if (kind === "drake") assert.equal(duel(true, 1, 20, 10)[0], 17 - rank);
+    if (kind === "veil") assert.equal(duel(true, 1, 20, 1)[1], 9 - 2 * rank);
+    assert.equal(duel(true, 0, 20, 10)[0], 17);
+    m.jewel.amber = "yes";
+    assert.throws(() => unpackWorld(packWorld(copy), names), /ownership/);
+  }
+  console.log("Amber costs, three hunting effects, locked swaps and save validation passed");
 }

@@ -345,9 +345,9 @@ The glasshouse flywheel uses tin, quartz and bog oak on repeat expeditions.
 Check the reserve at the first wave with flywheel.cjs. Both city orders
 default to keeping the materials. See the catalogue for charge timing.
 
-The court now spends flax and silver on personal orders. See
+The court spends flax and silver on sashes and wool and hemp on cloaks. See
 [the catalogue](CATALOGUE.md) and sash-test.cjs. Other unused Basin
-goods still need recipes. Commissioned sashes persist through casualties
+goods still need recipes. Both garments persist through casualties
 under the current rule for clothing. Revisit this with the wider gear loss
 rules. An order can wait several crossings for a free worker. In the solo
 fixture the smith can weave once the fitting bench and forge are idle.
@@ -381,3 +381,15 @@ pacing, long-run resource use and final art quality are still unproven.
 
 Keep this page current when a boundary changes. Update the catalogue with
 new art or evidence, and record changes of direction in `docs/decisions/`.
+
+### Motion review
+
+Keep generated pose studies outside the distributable build pending
+licence review. A four-pose study changes bearing and swaps the sword
+hand. Cutting at the belt exposed a join and lost the free arm. Use
+the weight shifts as a drawing reference. For another sheet, supply
+one bearing, fix the occupied hand and include both passing poses.
+Compare hand silhouette, boot contact and cloth overlap at landing size
+before accepting any pose. Review loaded stairs and changes of direction
+separately. The near shoulder changes the rib outline and the belt tilts with the hips.
+A loaded walk limits the turn to keep the bundle steady.

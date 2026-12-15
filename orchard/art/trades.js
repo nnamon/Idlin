@@ -4,7 +4,26 @@ const guardRewards = new Map(
   ),
 );
 
-function paintReward(ink, { kind, rank }, fine) {
+function paintReward(ink, jewel, fine) {
+  const { kind, rank } = jewel;
+  paintBareReward(ink, jewel, fine);
+  if (!jewel.amber) return;
+  const { path, disc, wash } = ironwork(ink);
+  ink.save();
+  if (kind === "keeper" && rank === 1) ink.translate(-6, 7);
+  else ink.translate(0, kind === "veil" ? -7 : kind === "keeper" ? 8 : -5);
+  const rim = "M-5 -2Q-3 -6 0 -5Q6 -4 5 1Q4 5 0 6Q-6 4 -5 -2Z";
+  path(rim, "#2e2230", 2);
+  path(rim, wash(-4, -4, 3, 6, "#e2d8b6", "#797168", "#463439", "#baa482"));
+  disc(0, 0, 3.7, 4.6, wash(-2, -4, 1, 4, "#673125", "#994625", "#df862d", "#f1c36c"));
+  if (fine) {
+    scumble(ink, rim, -5, -5, 10, 11, 0.65);
+    path("M-2 2l1 -2 1 1 2 -3M1 4l1 -2", "#72341f9c", 0.7);
+  }
+  path("M-3 -1Q-3 -3 0 -3M-4 2L-3 1M3 2L5 3", "#efdcb9", 1);
+  ink.restore();
+}
+function paintBareReward(ink, { kind, rank }, fine) {
   const { path, rod, disc, wash } = ironwork(ink);
   const elder = rank === 2;
   const dark = "#372834",
@@ -105,7 +124,35 @@ function paintReward(ink, { kind, rank }, fine) {
   }
 }
 
-function itemStudy(name) {
+function laurelClasp(ink) {
+  const { path, disc, rod, wash } = ironwork(ink);
+  const bronze = wash(-8, -8, 6, 10, "#f2d292", "#896139", "#cdad66", "#6b4227");
+  for (const side of [-1, 1]) {
+    ink.save();
+    ink.scale(side, 1);
+    const stem = "M-3 9Q11 4 5 -8";
+    path(stem, "#241d20", 3.8);
+    path(stem, bronze, 1.8);
+    for (const [x, y, a] of [
+      [1, 7, 0.1],
+      [5, 4, 0.9],
+      [6, 1, -0.55],
+      [7, -2, 0.6],
+      [6, -5, -0.35],
+    ]) {
+      ink.save();
+      ink.translate(x, y);
+      ink.rotate(a);
+      path("M0 1Q-4 -1 0 -6Q3 -3 0 1Z", "#39262a", 1.3);
+      path("M0 1Q-4 -1 0 -6Q3 -3 0 1Z", bronze);
+      rod(-0.8, -1, 0, -4, 0.65, "#ebd49b");
+      ink.restore();
+    }
+    ink.restore();
+  }
+  disc(0, 8, 2, 2, "#d3b378");
+}
+function itemStudy(name, jewel) {
   const icon = document.createElement("canvas");
   icon.width = icon.height = 80;
   icon.setAttribute("aria-hidden", "true");
@@ -118,8 +165,19 @@ function itemStudy(name) {
   const glass = wash(-9, -9, 8, 15, "#fffced", "#84d5cd", "#288484", "#29334c");
   const dark = "#141723";
   if (salvageParts.has(name)) paintSalvage(ink, salvageParts.get(name));
-  else if (guardRewards.has(name)) paintReward(ink, guardRewards.get(name), true);
-  else if (name === "Silver sash") {
+  else if (guardRewards.has(name)) paintReward(ink, jewel ?? guardRewards.get(name), true);
+  else if (name === "Laurel cloak") {
+    const wrap =
+      "M-15 14Q-12 2 -11 -8L-4 -15Q0 -11 6 -14L12 -7Q10 1 16 12L10 15Q3 6 1 -3Q-1 6 -6 15Z";
+    path(wrap, dark, 2);
+    path(wrap, wash(-11, -8, 9, 3, "#7f844a", "#334933", "#192d29", "#607545", "#243e30"));
+    path("M-14 12L-7 13Q-2 6 0 -3M11 13L15 11", "#d5b77d", 1);
+    path("M-9 -9Q-4 -4 9 -10M-9 -5Q0 -2 10 -7", "#8a925b", 1.3);
+    scumble(ink, wrap, -16, -16, 32, 32, 1.1);
+    ink.translate(-1, -6);
+    ink.scale(0.5, 0.5);
+    laurelClasp(ink);
+  } else if (name === "Silver sash") {
     ink.rotate(0.32);
     for (const x of [-4, 3]) {
       ink.translate(x, 0);
@@ -329,9 +387,12 @@ function deckTrades(camera, clock) {
       rod(-11, level - 1, 10, level - 1, 1, "#d8995b");
     }
     for (let warp = -6; warp <= 6; warp += 2) rod(warp, -35, warp, -15, 0.58, "#ffe6b3");
-    pen.fillStyle = sash
-      ? wash(-8, 0, 8, 0, "#33243e", "#786888", "#43385a", "#aa8a9d", "#34223e")
-      : wash(-8, 0, 8, 0, dye, light, dye);
+    pen.fillStyle =
+      member.embroidery.kind === "laurel"
+        ? wash(-8, 0, 8, 0, "#142522", "#74804a", "#263c2b", "#596b42", "#1a2925")
+        : sash
+          ? wash(-8, 0, 8, 0, "#33243e", "#786888", "#43385a", "#aa8a9d", "#34223e")
+          : wash(-8, 0, 8, 0, dye, light, dye);
     pen.fillRect(-7, -15 - 19 * phase, 14, 19 * phase);
     if (sash) {
       for (let i = 0; i < 6 && i * 3 + 2 < 19 * phase; i++) {

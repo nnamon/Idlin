@@ -99,6 +99,7 @@ function validateExpedition(town) {
       (member, i) =>
         member.index === i &&
         validFieldRisk(member, field.tick) &&
+        member.laurel === town.crew[i].laurel &&
         member.name === town.crew[i].name &&
         (member.casualties ? member.jewel === null : member.jewel === town.crew[i].jewel) &&
         Object.hasOwn(basinStyles, member.style) &&
@@ -207,6 +208,7 @@ function stepVoyage(town) {
         seal,
         jewel,
         collarOnly,
+        laurel,
         sash,
       }) => ({
         name,
@@ -221,6 +223,7 @@ function stepVoyage(town) {
         seal,
         jewel,
         collarOnly,
+        ...(laurel ? { laurel } : {}),
         ...(sash ? { sash } : {}),
       }),
     ),

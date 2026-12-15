@@ -247,6 +247,38 @@ const basinSites = [
 ];
 const basinBounds = { left: -1920, top: -1080, width: 5760, height: 3240 };
 const basinScale = 0.42;
+const basinPaces = new WeakMap();
+// Measure travel in the same projected units as the two walking bearings.
+// Integrating up to each corner keeps the feet in phase when a road turns.
+function projectedRun(path, travel) {
+  let lengths = basinPaces.get(path);
+  if (!lengths) {
+    lengths = [0];
+    for (let i = 1; i < path.points.length; i++) {
+      const dx = Math.abs(path.points[i][0] - path.points[i - 1][0]);
+      const dy = Math.abs(path.points[i][1] - path.points[i - 1][1]);
+      const run = path.stops[i] - path.stops[i - 1];
+      lengths.push(lengths[i - 1] + (dy > run * 0.43 ? run / Math.hypot(0.58, 0.36) : dx));
+    }
+    basinPaces.set(path, lengths);
+  }
+  const end = path.stops.findIndex((stop) => stop >= travel);
+  if (end < 1) return end === 0 ? 0 : lengths.at(-1);
+  const part = (travel - path.stops[end - 1]) / (path.stops[end] - path.stops[end - 1]);
+  return lengths[end - 1] + (lengths[end] - lengths[end - 1]) * part;
+}
+function basinStride(member, aboard, travel, back) {
+  const road = aboard ? member.deckPath : member.site.road;
+  const travelled =
+    projectedRun(road, travel) +
+    (!aboard && member.pickup && travel > road.length
+      ? projectedRun(member.pickup.spur, travel - road.length)
+      : 0);
+  // Reference the junction even after the sim releases the pickup spur.
+  const run = back ? projectedRun(road, road.length) - travelled : travelled;
+  const beats = run / (basinScale * (member.bundle ? 52 : 64));
+  return beats - Math.floor(beats);
+}
 const basinDeadline = 2650;
 const basinPace = 3.3;
 function basinAim(member) {
@@ -1262,12 +1294,7 @@ function drawBasin(world, fraction, preparing = false) {
       : winding
         ? (wardStroke(member, world.tick) + fraction) / wardCycle
         : walking
-          ? (back
-              ? Math.max(
-                  0,
-                  (aboard ? member.deckPath.length : (member.returnLength ?? member.run)) - travel,
-                )
-              : travel) / 27
+          ? basinStride(member, aboard, travel, back)
           : state === "fight"
             ? (member.beat + fraction) / basinStyles[member.style].cycle
             : state === "hurt"

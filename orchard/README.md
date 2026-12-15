@@ -268,6 +268,11 @@ A changes hair, W changes the cut of the clothes and Y changes the dye.
 Each cycles back to the original. These choices are saved per citizen and
 cost no resources. Pennants keep the dye used when they were hung.
 
+N or `!laurel` orders a green wool cloak for four wool and two hemp.
+Repeat before weaving starts for a full refund. After delivery the same
+key toggles the cloak. It covers the winter mantle without changing
+protection. The cloak and sash share the two looms.
+
 On a voyage, V or `!sash` reserves three flax and two silver from the
 last expeditions. Repeat to cancel before the court assigns a weaver.
 At the next boarding, up to two available workers take the oldest orders.
@@ -317,6 +322,14 @@ recall early with H or `!recall`, or bring another citizen to cover the retreat.
 Bring a load aboard with four wounds to earn one extra skill point. The fifth
 hit costs your worn jewel and carried load. You return aboard eight seconds
 later or at departure if sooner.
+
+During travel between landings, use E or `!setAmber` to set the worn
+jewel with two amber and one silver from city stores. The setting stays
+with the piece when stored or upgraded. A drake scale adds damage against
+elites, a pearl shortens stagger and a keeper pin or brooch adds glass
+to the haul from an elite. The bonus equals the jewel rank. These effects
+apply on ordinary hunts. J changes the worn piece and U removes it.
+Once you own a setting you must finish a fight before changing jewellery.
 
 During an expedition, try `!gather Bog oak`, `!recall`, `!mill`, `!madder`
 or a style such as `!bow`. Only the fixture streamer can toggle the lens

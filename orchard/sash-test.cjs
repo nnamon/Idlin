@@ -29,6 +29,39 @@ const initial = { ...town.stores };
 assert.ok(order(town));
 assert.equal(town.stores.Flax, initial.Flax - 3);
 assert.equal(town.stores.Silver, initial.Silver - 2);
+const legacy = unpackWorld(packWorld(town), names);
+const old = legacy.crew[client.index];
+old.sashOrder = { at: old.loomOrder.at };
+delete old.loomOrder;
+assert.deepEqual(
+  unpackWorld(packWorld(legacy), names).crew[client.index].loomOrder,
+  client.loomOrder,
+);
+const cloak = unpackWorld(packWorld(town), names);
+const commission = (w) => issueOrder(w, client.name, "laurel");
+assert.equal(commission(cloak), false);
+assert.ok(order(cloak));
+Object.assign(cloak.stores, { Wool: 4, Hemp: 1 });
+assert.equal(commission(cloak), false);
+cloak.stores.Hemp++;
+const stock = { ...cloak.stores };
+assert.ok(commission(cloak));
+assert.equal(cloak.stores.Hemp + cloak.stores.Wool, 0);
+assert.ok(commission(cloak));
+assert.deepEqual(cloak.stores, stock);
+assert.ok(commission(cloak));
+advance(cloak, 6842);
+const savedCloak = unpackWorld(packWorld(cloak), names);
+assert.ok(savedCloak.crew[client.index].loomOrder.maker);
+assert.equal(commission(savedCloak), false);
+advance(savedCloak, 6885);
+advance(cloak, 6885);
+assert.ok(packWorld(savedCloak) === packWorld(cloak));
+assert.ok(cloak.crew[client.index].laurel.worn);
+assert.ok(order(cloak));
+advance(cloak, 14404);
+const voyager = cloak.expedition.crew[client.index];
+assert.ok(voyager.laurel.worn && voyager.sash.worn);
 const cancelled = unpackWorld(packWorld(town), names);
 assert.ok(order(cancelled));
 assert.deepEqual(cancelled.stores, initial);
@@ -36,7 +69,7 @@ for (const member of cancelled.crew.slice(0, 4)) assert.ok(order(cancelled, memb
 assert.equal(order(cancelled, cancelled.crew[4]), false);
 advance(cancelled, 7059);
 assert.equal(cancelled.crew.filter((m) => m.sash).length, 2);
-assert.equal(cancelled.crew.filter((m) => m.sashOrder).length, 2);
+assert.equal(cancelled.crew.filter((m) => m.loomOrder).length, 2);
 advance(town, 6842);
 const worker = town.crew.find((m) => m.embroidery?.client === client);
 assert.ok(worker.work.stitching);

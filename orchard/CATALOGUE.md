@@ -829,6 +829,16 @@ and family as a JSON pair. Higher ranks upgrade the same piece in place.
 This assumes one piece per family and stable roster names. Replace the name
 with an account ID before supporting renames. `jewel` references the worn
 record. `jewelStored` remembers which family to put back on after U.
+The optional `amber` flag belongs to the owned piece. When set, a higher
+rank in another family cannot displace the worn jewel automatically.
+The order is available during travel. Its cost comes from prior Basin
+stores. Ordinary hunts use `settingPower` for elite damage, additional
+stagger protection or extra carried glass. The glass can still be lost
+before banking. Expedition casualties destroy the setting with the jewel.
+The two appearance cache keys include the flag. Run amber.cjs to inspect
+all six pieces at both sizes in amber.png, then compare amber-panel.png
+and amber.jpg at world tick 11443. The test uses the live travel order.
+
 Older rank maps migrate on load. The reader rejects cross-owner references.
 Compare `jewel-worn.png` and `jewel-stored.png` from `replay.cjs`. The
 portrait and three walking views must return to identical pixels after J.
@@ -1114,6 +1124,14 @@ styles in `portrait.js`. The controls skip a matching default style. Keep
 the order labels in `orders.js` aligned with those maps. Sleeves and trousers
 are part of the cut; there are no separate image files for them.
 
+The laurel cloak costs four wool and two hemp. Press N or send
+`!laurel`. A citizen may own both court pieces but can only queue one.
+The shared loomOrder includes the recipe kind. Older sashOrder saves
+resume as sash commissions. The clasp sits above the trade uniform.
+An equipped jewel occupies its mount. The train changes drawing order
+on the far bearing. Run `node orchard/sash.cjs --laurel` to regenerate
+laurel.png, laurel-cast.png, laurel-walk.webp and the weaving captures.
+
 The court commission uses the same shoulder mount as the mantle.
 On a voyage, `!sash` reserves three flax and two silver. The request time
 and roster index set the queue order. At boarding, dressCourt assigns
@@ -1311,3 +1329,20 @@ Run the [commands](README.md#build-and-verify) from the repo root.
 
 Generated comparisons belong in `dist/`. Record the input, scene, failure
 and repair in the PR so a reviewer can regenerate them from that revision.
+
+## Walking contacts
+
+The 24 samples in portrait.js cover two steps. Each step starts on the
+heel. Frame 2 takes the weight, frame 6 passes the planted leg and
+frame 8 reaches the high point. The free ankle trails the knee. The
+shoulder reverses before the wrist. Both hem and train respond to the
+step, with the outer ribbon sampling four frames behind.
+
+Keep the stance ankle linear with distance. Subtract the pelvis drift
+before drawing it. A cycle spans 64 drawing units empty or 52 laden.
+A diagonal projects one forward unit to 0.58 across and 0.36 vertically.
+Basin roads accumulate projected distance at corners. The return phase
+uses the road end as origin so releasing a pickup spur keeps continuity.
+Run crossing.cjs for distance checks and wardrobe.cjs for all 3,240
+stance anchors. These checks cannot judge natural motion. Compare the
+three bearings at normal speed and step through toe-off at quarter speed.

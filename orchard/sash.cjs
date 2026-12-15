@@ -3,6 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 
+const kind = process.argv.includes("--laurel") ? "laurel" : "sash";
 chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
   try {
     const page = await browser.newPage({
@@ -19,14 +20,14 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     });
     await page.goto("http://orchard.test/index.html?voyage");
     await page.waitForFunction(() => window.built);
-    await page.evaluate(() => {
+    await page.evaluate((kind) => {
       while (town.tick < 4935) stepVoyage(town);
-      selected = town.crew.find((m) => m.name === "quietkoala");
+      selected = kind === "laurel" ? town.crew[3] : town.crew.find((m) => m.name === "quietkoala");
       draw();
-    });
-    await page.keyboard.press("v");
-    const result = await page.evaluate(() => {
-      if (!selected.sashOrder) throw Error("Missing order");
+    }, kind);
+    await page.keyboard.press(kind === "laurel" ? "n" : "v");
+    const result = await page.evaluate((kind) => {
+      if (selected.loomOrder?.kind !== kind) throw Error("Missing order");
       while (town.tick < 6842) stepVoyage(town);
       const wearer = selected;
       selected = town.crew.find((m) => m.embroidery?.client === wearer);
@@ -57,7 +58,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       }
       while (town.tick < 6885) stepVoyage(town);
       selected = wearer;
-      if (!wearer.sash?.worn) throw Error("Missing sash");
+      if (!wearer[kind]?.worn) throw Error("Missing garment");
       const panel = document.createElement("canvas");
       panel.width = 768;
       panel.height = 480;
@@ -65,7 +66,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       proof.fillStyle = "#37443e";
       proof.fillRect(0, 0, 768, 480);
       for (const row of [0, 1]) {
-        if (!issueOrder(town, wearer.name, "sash")) throw Error("Missing toggle");
+        if (!issueOrder(town, wearer.name, kind)) throw Error("Missing toggle");
         draw();
         proof.drawImage(get("likeness"), 24, 32 + 240 * row);
         for (const direction of [-1, 0, 1]) {
@@ -113,7 +114,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       cast.height = 516;
       const start = performance.now();
       for (const m of town.crew) {
-        showLikeness({ ...m, sash: wearer.sash });
+        showLikeness({ ...m, [kind]: wearer[kind] });
         cast
           .getContext("2d")
           .drawImage(get("likeness"), (m.look.face % 5) * 144, Math.floor(m.look.face / 5) * 172);
@@ -127,13 +128,16 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         panel: panel.toDataURL(),
         still,
       };
-    });
+    }, kind);
     await page.keyboard.press("i");
-    await page.screenshot({ path: "orchard/dist/sash-return.jpg", quality: 95 });
-    assert.match(await page.locator("#orders").innerText(), /Silver sash/);
+    await page.screenshot({ path: "orchard/dist/" + kind + "-return.jpg", quality: 95 });
+    assert.match(
+      await page.locator("#orders").innerText(),
+      kind === "laurel" ? /Laurel cloak/ : /Silver sash/,
+    );
     console.log("Mean portrait study ms", result.cost);
     fs.writeFileSync(
-      path.join(__dirname, "dist/sash-walk.webp"),
+      path.join(__dirname, "dist/" + kind + "-walk.webp"),
       Buffer.from(result.walk.split(",")[1], "base64"),
     );
     assert.deepEqual(errors, []);
@@ -143,14 +147,14 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       ["panel", "png"],
     ])
       fs.writeFileSync(
-        path.join(__dirname, "dist/sash." + ext),
+        path.join(__dirname, "dist/" + kind + "." + ext),
         Buffer.from(result[key].split(",")[1], "base64"),
       );
     fs.writeFileSync(
-      path.join(__dirname, "dist/sash-cast.png"),
+      path.join(__dirname, "dist/" + kind + "-cast.png"),
       Buffer.from(result.cast.split(",")[1], "base64"),
     );
-    console.log("Silver sash woven, worn and stored");
+    console.log(kind + " woven, worn and stored");
   } finally {
     await browser.close();
   }

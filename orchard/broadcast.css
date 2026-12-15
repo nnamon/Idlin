@@ -433,6 +433,16 @@ main#reed {
   font: 14px / 20px system-ui;
   overflow-wrap: anywhere;
 }
+#orders dd .jewel-name {
+  flex: 1;
+  margin: 0;
+  color: inherit;
+}
+#orders dd small {
+  display: block;
+  font: 12px / 16px system-ui;
+  color: #e0c79b;
+}
 #orders dd span {
   margin-left: auto;
   color: #efd8a7;

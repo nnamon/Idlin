@@ -72,6 +72,24 @@ function winterFitting() {
 }
 
 function compare() {
+  // Follow the load-bearing boot through both steps of every baked walk.
+  for (const set of atlas.frames) {
+    for (const bearing of [-1, 0, 1]) {
+      for (const mode of [0, 3, 6]) {
+        const cycle = set[mode + atlas.modes * (bearing + 1)];
+        for (const [i, pose] of cycle.entries()) {
+          const side = i < 12 ? 1 : -1;
+          const anchor = side > 0 ? 10 : 7;
+          const forward = (mode === 6 ? 13 : 16) * (1 - (i % 12) / 6);
+          const x = bearing ? forward * 0.58 - side * 4 : forward;
+          const y = bearing ? forward * bearing * 0.36 + side * 1.36 : 0;
+          const floor = pose[anchor + 1] + soleDepth(bearing, pose[anchor + 2]) + 0.28;
+          if (Math.abs(pose[anchor] - x) > 0.001 || Math.abs(floor - y) > 0.002)
+            throw Error("Sliding boot " + [bearing, mode, i]);
+        }
+      }
+    }
+  }
   const starting = town.crew.find((member) => member.name === "xXxKittyKatxXx");
   const states = [starting];
   const ticks = [];

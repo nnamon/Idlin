@@ -27,22 +27,29 @@ function availableOrders(world, citizen) {
       citizen.basinStyle = next;
     });
   }
-  if (citizen.sash) {
-    offer("sash", citizen.sash.worn ? "Put away silver sash" : "Wear silver sash", () => {
-      citizen.sash.worn = !citizen.sash.worn;
-    });
-  } else if (citizen.sashOrder && !citizen.sashOrder.maker) {
-    offer("sash", "Cancel silver sash order", () => {
-      world.stores.Flax += 3;
-      world.stores.Silver += 2;
-      citizen.sashOrder = null;
-    });
-  } else if (!citizen.sashOrder && world.stores?.Flax >= 3 && world.stores.Silver >= 2) {
-    offer("sash", "Order sash · 3 flax, 2 silver", () => {
-      world.stores.Flax -= 3;
-      world.stores.Silver -= 2;
-      citizen.sashOrder = { at: world.tick };
-    });
+  for (const [kind, name, cost] of [
+    ["sash", "silver sash", { Flax: 3, Silver: 2 }],
+    ["laurel", "laurel cloak", { Wool: 4, Hemp: 2 }],
+  ]) {
+    const piece = citizen[kind],
+      request = citizen.loomOrder;
+    const bill = Object.entries(cost);
+    if (piece)
+      offer(kind, (piece.worn ? "Put away " : "Wear ") + name, () => {
+        piece.worn = !piece.worn;
+      });
+    else if (request?.kind === kind && !request.maker)
+      offer(kind, "Cancel " + name + " order", () => {
+        for (const [material, n] of bill) world.stores[material] += n;
+        citizen.loomOrder = null;
+      });
+    else if (!request && bill.every(([material, n]) => world.stores?.[material] >= n)) {
+      const price = bill.map(([m, n]) => n + " " + m.toLowerCase()).join(", ");
+      offer(kind, "Order " + name + " · " + price, () => {
+        for (const [material, n] of bill) world.stores[material] -= n;
+        citizen.loomOrder = { kind, at: world.tick };
+      });
+    }
   }
   const duty = citizen.preference === 1 ? -1 : citizen.preference + 1;
   offer("duty", ["Prefer quay work", "Take turns", "Prefer expeditions"][duty + 1], () => {
@@ -124,7 +131,7 @@ function availableOrders(world, citizen) {
   offer("dye", dye ? `Dye clothes ${dye}` : "Restore original colours", () => {
     citizen.look.dye = dye;
   });
-  if (citizen.mantle)
+  if (citizen.mantle && !citizen.laurel?.worn)
     offer(
       "mantle",
       citizen.collarOnly ? "Wear the full mantle" : "Wear just the fur collar",
@@ -133,14 +140,29 @@ function availableOrders(world, citizen) {
       },
     );
   const jewels = Object.keys(citizen.jewels ?? {});
-  if (citizen.jewel) {
+  const locked =
+    citizen.fighting && Object.values(citizen.jewels ?? {}).some((piece) => piece.amber);
+  if (citizen.jewel && !locked) {
+    if (
+      world.phase === "travel" &&
+      !world.expedition &&
+      !citizen.jewel.amber &&
+      world.stores?.Amber >= 2 &&
+      world.stores.Silver >= 1
+    ) {
+      offer("setAmber", "Set 2 amber, 1 silver · " + amberBenefit(citizen.jewel), () => {
+        world.stores.Amber -= 2;
+        world.stores.Silver--;
+        citizen.jewel.amber = true;
+      });
+    }
     const { kind, rank } = citizen.jewel;
     offer("storeJewel", `Remove ${bankGuards[kind].loot[rank - 1].toLowerCase()}`, () => {
       citizen.jewelStored = kind;
       citizen.jewel = null;
     });
   }
-  if (jewels.length > 1 || citizen.jewelStored) {
+  if (!locked && (jewels.length > 1 || (!citizen.jewel && jewels.length))) {
     const kind =
       citizen.jewelStored ?? jewels[(jewels.indexOf(citizen.jewel?.kind) + 1) % jewels.length];
     const { rank } = citizen.jewels[kind];

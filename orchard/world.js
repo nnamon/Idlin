@@ -580,6 +580,15 @@ const bankGuards = {
     loot: ["Laurel pin", "Sun brooch"],
   },
 };
+function amberBenefit({ kind, rank }) {
+  if (kind === "drake") return "+" + rank + " elite damage";
+  if (kind === "keeper") return "+" + rank + " glass per elite";
+  return "−" + rank + " extra stagger";
+}
+function settingPower(member, kind) {
+  const piece = member.jewel;
+  return piece?.amber && piece.kind === kind ? piece.rank : 0;
+}
 function ownedJewel(owner, kind, rank) {
   if (!Object.hasOwn(bankGuards, kind) || ![1, 2].includes(rank)) throw Error("Invalid jewel");
   return { id: JSON.stringify([owner, kind]), owner, kind, rank };
@@ -590,7 +599,8 @@ function bankJewel(member) {
   member.jewels[kind] ??= ownedJewel(member.name, kind, rank);
   const item = member.jewels[kind];
   item.rank = Math.max(rank, item.rank);
-  if (!member.jewelStored && (!member.jewel || rank > member.jewel.rank)) member.jewel = item;
+  if (!member.jewelStored && (!member.jewel || (!member.jewel.amber && rank > member.jewel.rank)))
+    member.jewel = item;
   member.find = null;
 }
 function newPacks(journeys = 0) {
@@ -803,6 +813,7 @@ function hunt(town, pack, place) {
         brace -
         2 * (target.mantle || 0) -
         (target.jewel?.rank ?? 0) -
+        settingPower(target, "veil") -
         Number(!!target.sash?.worn),
     );
     target.stun = target.stagger;
@@ -854,6 +865,7 @@ function hunt(town, pack, place) {
       (attack?.damage ?? 3) +
       Math.min(3, Math.floor(member.skill / 4)) +
       (member.inlay || 0) +
+      (pack.rank ? settingPower(member, "drake") : 0) +
       (tusk ? 6 : 0);
     pack.lastHit = town.tick;
     if (tusk) {
@@ -893,7 +905,7 @@ function hunt(town, pack, place) {
     if (!pack.rank) pack.entry = town.tick;
     for (const companion of hunters) {
       companion.skill++;
-      companion.load++;
+      companion.load += 1 + (pack.rank ? settingPower(companion, "keeper") : 0);
       if (engine) {
         companion.scrap ??= [];
         companion.scrap.push(engine.parts[pack.rank]);
@@ -1842,8 +1854,8 @@ function dressCourt(town) {
     town.commission?.client,
   ];
   const orders = town.crew
-    .filter((member) => member.sashOrder && !member.sashOrder.maker)
-    .sort((a, b) => a.sashOrder.at - b.sashOrder.at || a.index - b.index);
+    .filter((member) => member.loomOrder && !member.loomOrder.maker)
+    .sort((a, b) => a.loomOrder.at - b.loomOrder.at || a.index - b.index);
   // The sole berth is normally the smith's. An idle forge can spare its
   // hand for a commission once their own fittings are finished.
   const soloWeaver = town.crew.length === 1 && orders.length && (!town.iron || town.parts >= 3);
@@ -1887,9 +1899,9 @@ function dressCourt(town) {
       walk = Math.ceil(path.length / pace);
     if (walk * 2 + 88 >= journeyTicks) continue;
     const client = orders.shift();
-    if (client) client.sashOrder.maker = hand.name;
+    if (client) client.loomOrder.maker = hand.name;
     hand.embroidery = {
-      ...(client ? { client } : {}),
+      ...(client ? { client, kind: client.loomOrder.kind } : {}),
       slot,
       side,
       path,
@@ -1916,19 +1928,23 @@ function sewColours(town, member, work) {
   }
   const client = member.embroidery.client;
   if (client) {
+    const kind = member.embroidery.kind ?? "sash";
+    const name = kind === "laurel" ? "laurel cloak" : "silver sash";
     member.action = !along
       ? "Aboard"
       : age < 0
-        ? "Taking flax to the court"
+        ? kind === "laurel"
+          ? "Taking wool to the court"
+          : "Taking flax to the court"
         : age < 78
           ? "Weaving for " + client.name
           : age <= 86
-            ? "Finishing the silver sash"
+            ? "Finishing the " + name
             : "Leaving the court";
     if (age === 78) {
-      client.sash = { maker: member.name, at: town.tick, worn: true };
-      client.sashOrder = null;
-      town.notice = [member.name, "Wove a silver sash for " + client.name];
+      client[kind] = { maker: member.name, at: town.tick, worn: true };
+      client.loomOrder = null;
+      town.notice = [member.name, "Wove a " + name + " for " + client.name];
     }
     return;
   }

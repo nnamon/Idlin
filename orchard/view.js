@@ -1118,6 +1118,8 @@ function dressedPose(member, pose, mode, cycle, cargo = "", style = "") {
     member.quill,
     member.jewel?.kind,
     member.jewel?.rank,
+    member.jewel?.amber,
+    member.laurel?.worn,
     member.sash?.worn,
     tradeDress(member),
     member.harness,
@@ -1392,7 +1394,9 @@ function showLikeness(member) {
     member.plume,
     member.jewel?.kind,
     member.jewel?.rank,
+    member.jewel?.amber,
     tradeDress(member),
+    member.laurel?.worn,
     member.sash?.worn,
   ];
   const key = lookId(member.look);
@@ -2268,12 +2272,17 @@ function inventoryGroups(member) {
     carried.push([member.role >= 5 ? "River glass" : cargo[member.role], member.load]);
   if (member.quill) carried.push([feather(member.quill), 1]);
   if (member.find) carried.push([bankGuards[member.find.kind].loot[member.find.rank - 1], 1]);
-  for (const { kind, rank } of Object.values(member.jewels ?? {}))
-    (member.jewel?.kind === kind ? equipped : stored).push([bankGuards[kind].loot[rank - 1], 1]);
+  for (const piece of Object.values(member.jewels ?? {}))
+    (member.jewel === piece ? equipped : stored).push([
+      bankGuards[piece.kind].loot[piece.rank - 1],
+      1,
+      piece,
+    ]);
   for (const part of member.scrap ?? []) carried.push([part, 1]);
   if (member === town.freight?.driver && town.freight.retrofit && member.work?.carrying)
     carried.push([town.freight.drum ? "Winch drum" : "Governor", 1]);
   if (member.pelt) carried.push([pelt(member.pelt), 1]);
+  if (member.laurel) (member.laurel.worn ? equipped : stored).push(["Laurel cloak", 1]);
   if (member.sash) (member.sash.worn ? equipped : stored).push(["Silver sash", 1]);
   if (member.basinStyle) equipped.push([member.basinStyle, 1]);
   if (member.inlay) equipped.push(["Glass inlay", member.inlay]);
@@ -2301,11 +2310,20 @@ function inventoryGroups(member) {
       : [member.rescue ? "Secured" : "Carried", carried],
     ["Equipped", equipped],
     ["Stored", stored],
-    ...(member.sashOrder
+    ...(member.loomOrder
       ? [
           [
             "Court",
-            [[member.sashOrder.maker ? "Weaving · " + member.sashOrder.maker : "Sash ordered", 1]],
+            [
+              [
+                member.loomOrder.maker
+                  ? "Weaving · " + member.loomOrder.maker
+                  : member.loomOrder.kind === "laurel"
+                    ? "Cloak ordered"
+                    : "Sash ordered",
+                1,
+              ],
+            ],
           ],
         ]
       : []),
@@ -2323,12 +2341,14 @@ const orderKeys = {
   hair: "a",
   dye: "y",
   jewel: "j",
+  setAmber: "e",
   storeJewel: "u",
   duty: "r",
   trail: "t",
   kit: "b",
   style: "k",
   sash: "v",
+  laurel: "n",
   press: "p",
   lend: "l",
   borrow: "l",
@@ -2402,13 +2422,33 @@ function refreshOrders() {
     category.textContent = title;
     list.append(category);
     if (!items.length) items.push(["—", ""]);
-    for (const [name, quantity] of items) {
+    for (const [name, quantity, piece] of items) {
       const entry = document.createElement("dd");
       const count = document.createElement("span");
       count.textContent = quantity > 1 ? `×${quantity}` : "";
+      if (name === "Laurel cloak")
+        entry.title = "Woven by " + selected.laurel.maker + " · Keeps winter protection";
       if (name === "Silver sash")
         entry.title = "Woven by " + selected.sash.maker + " · Stagger reduced by one tick on hunts";
-      if (title === "Court") entry.append(itemStudy("Silver sash"));
+      if (piece) {
+        entry.append(itemStudy(name, piece));
+        const label = document.createElement("span");
+        label.className = "jewel-name";
+        label.textContent = name;
+        const detail = document.createElement("small");
+        detail.textContent = piece.amber ? amberBenefit(piece) : "−" + piece.rank + " stagger";
+        label.append(detail);
+        entry.title = piece.amber
+          ? "Amber setting · Hunts only · Base stagger reduction " + piece.rank
+          : "Set amber during travel · " + amberBenefit(piece);
+        entry.append(label);
+        list.append(entry);
+        continue;
+      }
+      if (title === "Court")
+        entry.append(
+          itemStudy(selected.loomOrder.kind === "laurel" ? "Laurel cloak" : "Silver sash"),
+        );
       else if (title === "Last Basin" || title === "City stores") {
         if (name === "Flour" || basinSites.some(([site]) => site === name)) {
           const study = document.createElement("canvas");
@@ -2420,6 +2460,8 @@ function refreshOrders() {
         if (title === "Last Basin") entry.title = "Delivered before city spending and spoilage";
         else if (!town.flywheel && Object.hasOwn(wheelCost, name))
           entry.title = "Flywheel · " + wheelCost[name] + " " + name.toLowerCase() + " needed";
+        else if (name === "Wool" || name === "Hemp")
+          entry.title = "Laurel cloak · 4 wool and 2 hemp";
         else if (name === "Silver" || name === "Flax")
           entry.title = "Court sash · 3 flax and 2 silver";
         else entry.title = "In the city hold after spending and spoilage";

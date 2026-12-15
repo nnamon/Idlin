@@ -67,19 +67,33 @@ function unpackWorld(text, names) {
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))
     throw Error("Incompatible expedition");
   for (const citizen of world.crew) {
-    if (citizen.sashOrder || citizen.sash) {
-      const order = citizen.sashOrder;
-      const piece = order ?? citizen.sash;
+    if (citizen.sashOrder) {
+      if (citizen.loomOrder) throw Error("Invalid court commission");
+      citizen.loomOrder = { ...citizen.sashOrder, kind: "sash" };
+      delete citizen.sashOrder;
+    }
+    const order = citizen.loomOrder;
+    if (
+      order &&
+      (!["sash", "laurel"].includes(order.kind) ||
+        !world.stores ||
+        citizen[order.kind] ||
+        (order.maker &&
+          !world.crew.some(
+            (hand) =>
+              hand.name === order.maker &&
+              hand.embroidery?.client === citizen &&
+              (hand.embroidery.kind ?? "sash") === order.kind,
+          )))
+    )
+      throw Error("Invalid court commission");
+    for (const piece of [order, citizen.sash, citizen.laurel]) {
+      if (!piece) continue;
       if (
         !Number.isSafeInteger(piece.at) ||
         piece.at < 1 ||
         piece.at > world.tick ||
-        (order && (!world.stores || citizen.sash)) ||
-        (order?.maker &&
-          !world.crew.some(
-            (hand) => hand.name === order.maker && hand.embroidery?.client === citizen,
-          )) ||
-        (citizen.sash && (typeof piece.worn !== "boolean" || !roster.includes(piece.maker)))
+        (piece !== order && (typeof piece.worn !== "boolean" || !roster.includes(piece.maker)))
       )
         throw Error("Invalid court commission");
     }
@@ -92,6 +106,7 @@ function unpackWorld(text, names) {
         if (citizen.jewel?.kind === kind) citizen.jewel = piece;
       } else if (
         !item ||
+        (item.amber != null && item.amber !== true) ||
         item.kind !== kind ||
         item.owner !== citizen.name ||
         item.id !== ownedJewel(citizen.name, kind, item.rank).id

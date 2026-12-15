@@ -29,6 +29,14 @@ silver sash for three flax and two silver. Repeat to cancel before a
 weaver takes the order. Inspect the citizen to check progress. Once
 finished, the same order stores or wears it.
 
+Send `!laurel` to reserve four wool and two hemp for a green cloak. The
+same cancellation and wear controls apply. A citizen can wear both
+garments and can have one unfinished order at a time.
+
+During travel, send `!setAmber` to spend two amber and one silver on
+your worn jewel. Inspect its hunting bonus in the inventory. Use
+`!storeJewel` to take it off and `!jewel` to wear it again or cycle pieces.
+
 On a later Basin stop the fixture streamer can spend six tin, five
 quartz and four bog oak from previous trips on a permanent flywheel.
 Send the same order again to cancel before the last 72 seconds.
