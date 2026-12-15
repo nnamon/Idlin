@@ -553,21 +553,36 @@ reference gallery. The four gallery clips start at ticks 742, 1770, 2190 and
 2540. The additional `twenty-apron` strips start at 1864. Each uses two strips of 30 frames at 20 fps with the HUD visible.
 Use `crew-view.cjs` for the portrait register and restart check.
 
-`voyage-pace.cjs --twenty` follows AshRiver and includes stepping,
-serializing and receiving one local snapshot every 100 ms in the same
-page. It excludes network latency. The four 1920 × 1080 windows in
-`dist/twenty-pace.json` measured the following intervals in milliseconds.
+Run `voyage-pace.cjs` with one flag per capture. `--founders` streams the
+15 original citizens. `--twenty` adds five newcomers and `--custom` uses
+AshRiver and Reed_0 through Reed_18. The page steps the producer,
+serializes the world and receives a snapshot every 100 ms. This excludes
+network latency. The callback timings in the JSON cover both producer
+and viewer. Frame intervals also include scheduling delays.
 
-| Ticks     | Frames | Median | 95th percentile | Longest |
-| --------- | -----: | -----: | --------------: | ------: |
-| 1780–1880 |    594 |   16.7 |            16.8 |    33.4 |
-| 3880–4030 |    826 |   16.7 |            33.3 |    50.0 |
-| 4450–4590 |    824 |   16.7 |            16.8 |    33.4 |
-| 4750–4890 |    799 |   16.7 |            33.2 |    50.1 |
+Two isolated runs per crew at 1920 × 1080 gave a median of 16.7 ms in
+each window. The table gives the higher p95 and longest interval in
+milliseconds, plus normal-resolution pose misses in each run.
 
-Compare repeated runs before attributing a stall to a particular scene.
-The interval includes scheduling delays. The callback column in the JSON
-measures time spent inside the producer and viewer.
+| Crew     | Ticks     |  p95 | Longest |      Misses |
+| -------- | --------- | ---: | ------: | ----------: |
+| founders | 2234–2334 | 16.8 |    33.3 |       0 / 0 |
+| founders | 4370–4520 | 16.7 |    33.3 |   142 / 142 |
+| founders | 4875–5015 | 16.8 |    33.4 |     22 / 22 |
+| founders | 5290–5430 | 16.7 |    33.4 |     98 / 98 |
+| twenty   | 1780–1880 | 16.8 |    33.3 |   165 / 168 |
+| twenty   | 3880–4030 | 16.8 |    50.1 |   480 / 480 |
+| twenty   | 4450–4590 | 16.7 |    33.3 |     88 / 88 |
+| twenty   | 4750–4890 | 16.8 |    33.4 |   168 / 166 |
+| custom   | 1780–1880 | 16.8 |    33.3 |   971 / 969 |
+| custom   | 3880–4030 | 16.8 |    50.0 |   909 / 911 |
+| custom   | 4450–4590 | 16.8 |    50.1 | 1238 / 1246 |
+| custom   | 4750–4890 | 16.8 |    33.3 |   558 / 548 |
+
+In the custom siege window (4450–4590), the median callback took
+7.9 ms in both runs. The pose caches reached 50 MiB at normal size
+and 17.5 MiB at double resolution. These short samples leave long
+streams and network delays unmeasured.
 
 At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens
 visible over ticks 2234–2334, 4370–4520, 4875–5015 and 5290–5430.

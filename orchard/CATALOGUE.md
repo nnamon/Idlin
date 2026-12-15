@@ -1208,7 +1208,13 @@ It samples 53 seconds across four windows at 1920×1080. The page follows
 one citizen from the first landing. Gaps between windows advance through
 the simulation. See `dist/voyage-pace.json` for frame intervals and callback
 costs in milliseconds (median, p95, maximum), counts over 33 ms and the
-tick of the worst interval.
+tick of the worst interval. For a local broadcast run, pass one of
+`--founders`, `--twenty` or `--custom`. The corresponding
+`dist/{founders,twenty,custom}-pace.json` records hits, misses and
+evictions per window and peak retained pixel bytes per cache since
+startup. The benchmark checks snapshot parity at each window end.
+After timing, `--custom` also fills the cache and checks that a second
+full stroke reuses all 640 layers.
 
 The first run stalled for 533 ms on entry. The voyage now prepares the
 valley before playback. Only idle guardians at the widest zoom reuse
@@ -1327,7 +1333,14 @@ The unmodified crowd uses packed sheets. Custom drawings return their own
 hem bounds for the boot mask. `attire` paints behind and in front of the
 figure. `cameo` returns its own mounts for portrait fittings. The viewer
 caches up to 24 custom portraits, 24 painted equipment layers and
-480 normal-resolution custom poses. Portrait fittings run through
+640 normal-resolution custom poses (160 × 128) plus 56 close-ups
+(320 × 256). Together the two pose maps retain at most 67.5 MiB of RGBA
+pixels. This excludes canvas overhead and outfit layers. The viewer
+reuses each layer by seat across snapshots. During a Basin expedition,
+the city and expedition can each retain one layer per seat. Each layer
+adds 80 KiB at normal size or 320 KiB in close-up. The 32 frames of a shield stroke fit for all twenty
+citizens.
+Portrait fittings run through
 `paintOils` on a transparent 288 × 344 surface. It skips empty pixels
 and advances the brush seed for skipped dabs. Changing the brooch
 leaves unrelated brushwork in place. Release the oldest bitmap when
@@ -1396,7 +1409,7 @@ have all three; the others use profile. A handoff uses `receivePose` instead.
 
 Keep `miniature`, `paintCast`, `view.js` and `attire.js` in sync. The atlas
 uses 1.08 pixels per drawing unit. `detailedFigure` draws a followed pose at
-2.16 with a 96-frame limit. `dressedPose` paints back fittings, body and front
+2.16 with a 56-frame limit. `dressedPose` paints back fittings, body and front
 fittings into a per-member surface. `showLikeness` uses the portrait transform
 and a separate appearance key. When adding gear, check both cache keys, the
 rear arm's occlusion and the portrait crop. Only paint what's visible there.

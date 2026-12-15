@@ -1350,6 +1350,8 @@ function receivePose(outfit, phase, look) {
   handoff = { layer, cell, outfit, pose, key };
   return pose;
 }
+// A shield stroke has 32 poses. Leave room for all 20 citizens while
+// keeping the two caches at 864 normal surfaces (one fine costs four).
 const detailFrames = new Map();
 const crowdFrames = new Map();
 function detailedFigure(
@@ -1390,7 +1392,7 @@ function detailedFigure(
     flight && { run: flight.run / unit, rise: flight.rise / unit, edge: flight.edge },
     footing?.feet,
   );
-  if (cache.size >= (fine ? 96 : 480)) cache.delete(cache.keys().next().value);
+  if (cache.size >= (fine ? 56 : 640)) cache.delete(cache.keys().next().value);
   const frame = { layer, anchors };
   cache.set(key, frame);
   return frame;
@@ -2428,6 +2430,11 @@ function receiveWorld(snapshot) {
   }
   if (circuitControls && next.expedition) {
     const view = circuitControls.field;
+    // Expedition members are separate objects from their city counterparts.
+    for (const member of next.expedition.crew) {
+      const outfit = outfits.get(view.crew[member.index]);
+      if (outfit) outfits.set(member, outfit);
+    }
     const { focus, zoom } = view;
     Object.assign(view, next.expedition, { focus, zoom });
     if (selected) selected = view.crew[selected.index];
