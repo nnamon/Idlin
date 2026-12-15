@@ -178,6 +178,11 @@ async function check() {
     assert.ok(await receipt.locator("canvas").count());
     assert.ok(await page.evaluate(() => selected.basinReceipt.Pears > 0));
     await page.screenshot({ path: "orchard/dist/broadcast-home.jpg", quality: 95 });
+    await page.getByRole("button", { name: "Show skills" }).click();
+    const xp = await page.evaluate(() => selected.xp.hauling);
+    assert.ok(xp > 0);
+    assert.ok((await page.locator("#orders .trades").innerText()).includes(xp + " / "));
+    await page.getByRole("button", { name: "Show equipment" }).click();
     assert.deepEqual(errors, []);
     console.log("Local broadcast, held frame and restart", first.tick, held, resumed);
   } finally {

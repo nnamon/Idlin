@@ -82,6 +82,15 @@ async function inspectHunt(page) {
     );
   }
   await page.screenshot({ path: "orchard/dist/inventory.jpg", quality: 94 });
+  const state = await page.evaluate(() => packWorld(town));
+  await panel.getByRole("button", { name: "Show skills" }).click();
+  const levels = await panel.innerText();
+  assert.match(levels, /Hunting \d+/);
+  assert.match(levels, /Engineering \d+/);
+  assert.match(levels, /Hauling \d+/);
+  await panel.screenshot({ path: "orchard/dist/skills.png" });
+  await panel.getByRole("button", { name: "Show equipment" }).click();
+  assert.ok(state === (await page.evaluate(() => packWorld(town))));
   await advance(8312, "pixel_pete");
   assert.doesNotMatch(await group("Carried"), /feather/);
   assert.match(await group("Equipped"), /Red heron feather/);

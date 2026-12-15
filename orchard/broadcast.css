@@ -465,12 +465,35 @@ main#reed {
   width: auto;
   padding: 0;
 }
+#orders.inventory header button.skills,
 #orders.inventory header span {
   flex: none;
   display: inline-flex;
   align-items: center;
   font: 13px system-ui;
   margin-inline: 4px auto;
+}
+#orders.inventory header button.skills {
+  color: #efd8a7;
+  gap: 3px;
+}
+#orders dl.trades {
+  display: block;
+  padding: 0;
+}
+#orders .trades dt {
+  display: none;
+}
+#orders .trades dd {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 3px;
+  padding: 3px 0;
+}
+#orders .trades small {
+  grid-column: 1 / -1;
+  color: #c2d2d2;
+  font: 12px / 16px system-ui;
 }
 #orders.inventory header canvas {
   width: 16px;

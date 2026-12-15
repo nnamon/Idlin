@@ -27,6 +27,15 @@ warns of an incoming strike or stagger. In the Basin it also shows wounds.
 
 Following survives a reload in the same tab on the saved circuit. Escape
 clears it. During travel the card shows a requested trail when there is one.
+
+Outside the Basin, press I and choose Skills in the inventory header.
+Hunting advances with damage dealt on ordinary hunts and prizes brought
+back from winter drives. Engineering advances at the lift, mill, sluice
+and forge. Hauling advances on deliveries. Basin cargo counts on departure
+only if it reached the city. Every ten levels add one point of hunt
+damage, one second of lift time or a tenth of a second saved unloading,
+respectively. Kit returns to equipment. The number by the badge still
+counts general skill, which adds up to three damage on its own.
 Assignments are settled at arrival. The card keeps recent delivery and
 credit messages ahead of the request.
 
@@ -234,6 +243,8 @@ docker compose run --rm --entrypoint node capture orchard/siege.cjs
 docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/fall.cjs
 docker compose run --rm dev node orchard/endurance.cjs
+docker compose run --rm dev node packages/client/orchard.mjs
+docker compose run --rm dev node orchard/progression-test.cjs
 docker compose run --rm dev node orchard/crossing.cjs
 docker compose run --rm dev node orchard/owner-test.cjs
 docker compose run --rm dev node orchard/crew-test.cjs

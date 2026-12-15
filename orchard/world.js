@@ -524,6 +524,7 @@ function newCitizen(name, index) {
     delivered: 0,
     losses: 0,
     skill: 0,
+    xp: {},
     deep: !!(identity & 1),
     action: "Waiting",
     recall: false,
@@ -801,6 +802,7 @@ function millWork(town, mill) {
     if (member.turns < 46) continue;
     if (member.turns === 46) {
       member.load = 1;
+      progression.award(member, "engineering", 24);
       member.skill++;
     }
     if ((member.tow ?? member.offer) && !mill.operator) {
@@ -853,6 +855,7 @@ function windGate(town, gate) {
     member.turns++;
     if (!member.load && gate.turns >= 69) {
       member.load = 1;
+      progression.award(member, "engineering", 24);
       member.skill++;
       member.action = "Opening the sluice";
     }
@@ -984,12 +987,14 @@ function hunt(town, pack, place) {
     }
     member.contact = town.tick;
     const tusk = pack.rank && member.tusk;
+    const beforeHit = pack.health;
     pack.health -=
       (attack?.damage ?? 3) +
-      Math.min(3, Math.floor(member.skill / 4)) +
+      progression.damage(member) +
       (member.inlay || 0) +
       (pack.rank ? settingPower(member, "drake") : 0) +
       (tusk ? 6 : 0);
+    progression.award(member, "hunting", (beforeHit - Math.max(0, pack.health)) * 4);
     pack.lastHit = town.tick;
     if (tusk) {
       member.tusk = false;
@@ -1427,6 +1432,7 @@ function forgeWeight(town, member, work) {
   }
   if (beat === 8 && job.state === "forging") {
     job.state = "forged";
+    progression.award(member, "engineering", 45);
     member.skill++;
   }
   work.setting = beat >= 0 && beat < 13 && (job.state === "forging" || job.state === "forged");
@@ -1928,6 +1934,7 @@ function courier(town) {
     hawk.ready = false;
     hawk.carrying = false;
     bankGlass(town, owner, 1);
+    progression.award(owner, "hauling", 12);
     owner.delivered++;
     hawk.notice = [owner.name, "Hawk delivered one glass"];
   }
@@ -2337,6 +2344,7 @@ function driveStep(town, member) {
     if (work.prize) {
       member.tusk = true;
       member.otterFang = beast.otter;
+      progression.award(member, "hunting", 36);
       member.skill++;
       town.notice = [
         member.name,
@@ -2384,7 +2392,7 @@ function resolveDrive(town) {
     if (member.strike !== 8) continue;
     member.contact = beast.hit = town.tick;
     beast.hitSide = member.work.side;
-    beast.health -= 3 + member.inlay + Math.min(3, Math.floor(member.skill / 4));
+    beast.health -= 3 + member.inlay + progression.damage(member);
     if (beast.target && beast.side !== member.work.side && beast.impact - town.tick <= 4) {
       town.notice = [
         member.name,
@@ -2710,6 +2718,7 @@ function recover(town) {
       member.delay = 20;
       member.action = "Recovering";
       bankGlass(town, member, member.load);
+      if (member.load) progression.award(member, "hauling", member.load * 12);
       member.delivered += member.load;
       member.load = 0;
     }
@@ -3108,7 +3117,9 @@ function stepTown(town, arrivals) {
           town.packs[0].waiting = false;
           town.earlyIce = null;
           town.open = town.duration =
-            (solo ? 700 : 470) + Math.min(90, Math.floor(town.glass / 3) * 20);
+            (solo ? 700 : 470) +
+            10 * progression.mastery(member, "engineering") +
+            Math.min(90, Math.floor(town.glass / 3) * 20);
           town.raises++;
           town.notice = [name, "Started the lift", "lift"];
           if (solo && member.preference >= 0) {
@@ -3116,6 +3127,7 @@ function stepTown(town, arrivals) {
             member.prior = member.progress;
           }
         }
+        progression.award(member, role === 4 ? "engineering" : "hauling", 16);
         member.skill++;
         member.delivered++;
         member.load = 0;
@@ -3196,11 +3208,12 @@ function stepTown(town, arrivals) {
         }
         town.shipments++;
         member.delivered += member.load;
+        progression.award(member, "hauling", member.load * 12);
         member.skill++;
         town.notice = [name, `Banked ${member.load} ${cargo[role]}`];
         member.load = 0;
       }
-      member.hold = 20;
+      member.hold = 20 - progression.mastery(member, "hauling");
       member.action = "Unloading";
       member.recall = false;
     }

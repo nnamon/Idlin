@@ -2,9 +2,6 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 // The browser and the local owner use the same world, orders and snapshot codec.
-const source = ["world", "orders", "save", "siege", "art/beds", "basin", "voyage"]
-  .map((name) => fs.readFileSync(path.join(__dirname, name + ".js"), "utf8"))
-  .join("\n");
 const {
   valley,
   stepTown,
@@ -15,10 +12,7 @@ const {
   fieldCommand,
   lensAvailable,
   orderWheel,
-} = Function(
-  source +
-    ";return {valley,stepTown,issueOrder,packWorld,unpackWorld,stepVoyage,fieldCommand,lensAvailable,orderWheel}",
-)();
+} = require("./runtime.cjs");
 
 function localClock(names, saved, persist, onError = console.error, voyage = false, admissions) {
   const town =

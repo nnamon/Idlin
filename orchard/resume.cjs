@@ -5,12 +5,15 @@ const names = fs
   .split("\n")
   .filter((line) => line.startsWith("names "))
   .flatMap((line) => line.split(" ").slice(1));
-const source = ["world", "save", "orders"]
-  .map((name) => fs.readFileSync(`orchard/${name}.js`, "utf8"))
-  .join("\n");
-const { valley, stepTown, packWorld, unpackWorld, issueOrder, bankJewel, hunt } = Function(
-  `${source};return {valley,stepTown,packWorld,unpackWorld,issueOrder,bankJewel,hunt}`,
-)();
+const {
+  valley,
+  stepTown,
+  packWorld,
+  unpackWorld,
+  issueOrder,
+  bankJewel,
+  hunt,
+} = require("./runtime.cjs");
 {
   const legacy = valley(names, true);
   stepTown(legacy);

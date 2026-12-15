@@ -292,6 +292,25 @@ on. See `resume.cjs` for ownership, older saves and stagger with the slot
 empty or filled. The ID follows one family of jewellery for one fixed
 roster name. Other fittings still use flags and counts.
 
+**Progression.** `runtime.cjs` loads the simulation for the owner and its
+tests. In a checkout it imports `progression.ts` directly. The portable
+owner and file viewer both load `dist/progression.js`. Run
+`docker compose run --rm dev node packages/client/orchard.mjs` after
+changing a rule or the shared curve. The asset build does this too.
+
+Save XP on the town citizen under stable trade IDs. Missing XP on old
+saves means zero. The general skill count cannot tell us which jobs a
+citizen did, so the upgrade leaves it alone. New trades need a name,
+a reward at the tick work resolves, a level effect and a ledger row.
+Keep previews and estimates out of the save. The named tests below
+cover two cases where awarding XP too early would pay twice.
+
+- `hunt-test.cjs` checks that a shot arriving after a rank change earns
+  nothing. A hit grants four XP per point of health removed, excluding
+  overkill.
+- `crossing.cjs` checks that expedition departure grants three Hauling XP
+  per banked unit. An empty return after a fall or stranding earns none.
+
 **Detached clock.** `clock.cjs` runs the full circuit in Node with the same
 world, orders and save codec as the browser. `detached.cjs` compares it
 with an uninterrupted trip. A local adapter passes the sender separately
