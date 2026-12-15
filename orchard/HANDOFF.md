@@ -34,6 +34,8 @@ studies show where to look for contact and how long the recovery takes.
 Compare the court carriers at tick 102 in `deck-foot.webp` with
 the boarding queue in `traffic.webp`. Run `deck-foot.cjs` to check
 the upper and lower flights with an empty hand and with cargo.
+Compare lower-up.webp and lower-down.webp for the two directions.
+Run crossing.cjs for gangway waits, saved queues and departure times.
 In `rail-walk.webp` compare the uphill and downhill approach to
 the discharge pipe. Run `rail-walk.cjs` after editing the haul line.
 The selected citizen's worst stance drift fell from 11.26 pixels
@@ -382,7 +384,7 @@ fixture the smith can weave once the fitting bench and forge are idle.
 | --------------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | Normal landings | `expedition.cjs`, `spring.cjs` and `resume.cjs`                  | The five regions share the flood and bridge. Check each new hazard against both return routes.                                     |
 | Wide landing    | `crossing.cjs`, `voyage.cjs` and `siege.cjs`                     | Extend the store recipes and handle roster changes during an expedition.                                                           |
-| City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | Check same-direction crowding on the lower deck in traffic.cjs. Check the tow and resin still with `capstan.cjs` and `meter.cjs`.  |
+| City            | `court.cjs`, `winch.cjs` and `madder.cjs`                        | Check winch occlusion with smaller crews in lower-deck.cjs. Check the tow and resin still with `capstan.cjs` and `meter.cjs`.  |
 | Creatures       | `bank.cjs`, `expedition.cjs`, `otter.cjs` and `siege.cjs`        | Review the diagonal entries in veil-entry and keeper-entry. Test rear views before letting guards roam.                            |
 | Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next. |
 | Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.            |

@@ -102,6 +102,19 @@ function unpackWorld(text, names) {
       )
         throw Error("Invalid bottling shift");
     }
+    const trip = citizen.transfer;
+    if (
+      trip?.wait != null &&
+      (!Number.isSafeInteger(trip.wait) ||
+        trip.wait < 0 ||
+        (trip.wait > 0 &&
+          (world.phase === "boarding"
+            ? trip.at !== 0
+            : world.phase !== "unloading" || trip.at !== trip.path.length)) ||
+        trip.wait >
+          Math.ceil(Math.max(...world.crew.map((m) => m.transfer?.path.length ?? 0)) / 4.6))
+    )
+      throw Error("Invalid gangway wait");
     if (citizen.sashOrder) {
       if (citizen.loomOrder) throw Error("Invalid court commission");
       citizen.loomOrder = { ...citizen.sashOrder, kind: "sash" };

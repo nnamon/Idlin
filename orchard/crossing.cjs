@@ -8,6 +8,63 @@ const names = fs
 const source = ["world", "save", "orders", "siege", "art/beds", "basin", "voyage"]
   .map((name) => fs.readFileSync(`orchard/${name}.js`, "utf8"))
   .join("\n");
+{
+  const { valley, stepVoyage, deckPoint, packWorld, unpackWorld } = Function(
+    source + ";return {valley,stepVoyage,deckPoint,packWorld,unpackWorld}",
+  )();
+  const town = valley(names, true);
+  const departures = [];
+  let close = 0,
+    longest = 0,
+    previous = new Map();
+  const checked = new Set();
+  let resumed, checkAt;
+  while (town.tick < 14404) {
+    const phase = town.phase;
+    stepVoyage(town);
+    if (resumed) {
+      stepVoyage(resumed);
+      if (town.tick === checkAt) {
+        assert.ok(packWorld(resumed) === packWorld(town));
+        resumed = null;
+      }
+    }
+    if (phase === "boarding" && town.phase === "travel") departures.push(town.tick);
+    if (!["unloading", "boarding"].includes(town.phase)) continue;
+    if (!checked.has(town.phase) && town.crew.some((m) => m.transfer?.wait > 0)) {
+      resumed = unpackWorld(packWorld(town), names);
+      checkAt = town.tick + 75;
+      const saved = unpackWorld(packWorld(town), names);
+      saved.crew.find((m) => m.transfer?.wait > 0).transfer.wait = -1;
+      assert.throws(() => unpackWorld(packWorld(saved), names), /gangway wait/);
+      checked.add(town.phase);
+    }
+    const next = new Map();
+    const feet = town.crew
+      .filter((m) => m.transfer)
+      .map((m) => {
+        const { path, at, previous: prior, wait } = m.transfer;
+        if (wait) assert.equal(at, prior);
+        return [m.index, ...deckPoint(path, at)];
+      })
+      .filter(([, x, y]) => x <= 830 && y >= 367 && y <= 451);
+    for (const [i, x, y] of feet)
+      for (const [j, u, v] of feet) {
+        if (i >= j || Math.abs(x - u) >= 14 || Math.abs(y - v) >= 17) continue;
+        const pair = i + "-" + j;
+        const duration = (previous.get(pair) ?? 0) + 1;
+        longest = Math.max(longest, duration);
+        next.set(pair, duration);
+        close++;
+      }
+    previous = next;
+  }
+  console.log("Deck pair ticks", close, "longest", longest);
+  assert.ok(close < 1100 && longest < 20);
+  assert.equal(checked.size, 2);
+  assert.equal(resumed, null);
+  assert.deepEqual(departures, [2284, 6629, 8273, 9881, 11442, 12922, 14404]);
+}
 const {
   route,
   basinStride,

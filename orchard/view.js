@@ -978,15 +978,16 @@ function gait(member, work, trip, laden, scale, fraction) {
         : member.role < 2
           ? bankPoint(member, travel)
           : position(member.road, travel);
+    const tripPoint = member.transfer ? deckPoint : position;
     const before = work
       ? [work.prior, work.previous]
       : trip
-        ? position(trip.path, trip.previous)
+        ? tripPoint(trip.path, trip.previous)
         : point(member.prior);
     const after = work
       ? [work.left, work.level]
       : trip
-        ? position(trip.path, trip.at)
+        ? tripPoint(trip.path, trip.at)
         : point(member.progress);
     const slope = after[1] - before[1],
       across = Math.abs(after[0] - before[0]);
@@ -1656,7 +1657,7 @@ function draw() {
     } else if (member.role < 2) [left, base] = bankPoint(member, travel);
     if (member.transfer) {
       const { path, previous, at } = member.transfer;
-      [left, base] = position(path, previous + (at - previous) * fraction);
+      [left, base] = deckPoint(path, previous + (at - previous) * fraction);
     }
     if (member.rescue) {
       const { path, previous, at } = member.rescue;

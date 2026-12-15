@@ -2375,9 +2375,82 @@ function boardingRoute(member) {
       : [];
   return route([start, ...approach, ...(upper ? [...stairs].reverse() : []), seat]);
 }
+// Berths line the front rail. Walk behind them, then turn in to stop.
+// Keep the distance parameter on the original path for saved transfers.
+function deckPoint(path, at) {
+  const point = position(path, at);
+  const segment = path.stops.findIndex((stop) => stop > at);
+  if (segment <= 0) return point;
+  const from = path.points[segment - 1],
+    to = path.points[segment];
+  if (
+    Math.min(from[1], to[1]) < 380 ||
+    Math.max(from[1], to[1]) > 411 ||
+    Math.abs(from[0] - to[0]) < 78
+  )
+    return point;
+  const near = Math.min(at - path.stops[segment - 1], path.stops[segment] - at);
+  const short = Math.abs(from[0] - to[0]) < 125;
+  const t = Math.min(near / (short ? 42 : 66), 1);
+  // Stay in front of the winch and the wheels under the staircase.
+  const clearance = Math.max(0, Math.min(1, (point[0] - 510) / 65));
+  const aisle = 376 + 13 * clearance * clearance * (3 - 2 * clearance);
+  return [point[0], point[1] + (aisle - point[1]) * t * t * (3 - 2 * t)];
+}
+// Reserve the instant each walker passes the head of the narrow flight.
+// Each tick an approaching walker covers 4.6 units. Delay at the origin
+// so the gangway and treads remain clear of anyone waiting their turn.
+function deckSlot(trip, sign) {
+  const head = trip.path.points.findIndex(([x, y]) => x === 785 && y === 402);
+  // A worker arriving from the west joins at the upper flight.
+  // Reserve the equivalent time 88 units before that merge.
+  const upper = trip.path.points.at(-1)[1] < 310;
+  const [start, base] = trip.path.points[0];
+  if (head < 0 && !upper && (base < 380 || base > 411 || start < 697)) return null;
+  const stop =
+    head >= 0 ? trip.path.stops[head] : upper ? trip.path.stops.at(-3) - 88 : start - 785;
+  return ((stop - trip.at) * sign) / 4.6 + (trip.wait ?? 0);
+}
+function bookFlight(trip, sign, others, slack) {
+  const due = deckSlot(trip, sign);
+  if (due === null) return;
+  const booked = others
+    .map((other) => deckSlot(other, sign))
+    .filter((time) => time !== null)
+    .sort((a, b) => a - b);
+  for (const spacing of [6, 5, 4]) {
+    let wait = 0;
+    for (const time of booked) {
+      if (Math.abs(due + wait - time) < spacing) wait = Math.ceil(time + spacing - due);
+    }
+    if (wait <= slack) {
+      trip.wait = wait;
+      return;
+    }
+  }
+}
+function scheduleDeck(crew, sign) {
+  // A late arrival can change the queue only for people still at the origin.
+  const remaining = (t) => (sign > 0 ? t.path.length - t.at : t.at);
+  const trips = crew.map((m) => m.transfer).sort((a, b) => remaining(b) - remaining(a));
+  if (!trips.length) return;
+  const ticks = (t) => Math.ceil(remaining(t) / 4.6);
+  const duration = ticks(trips[0]);
+  const ready = trips.filter((t) => remaining(t) !== t.path.length);
+  for (const trip of trips) {
+    if (remaining(trip) !== trip.path.length) continue;
+    trip.wait = 0;
+    bookFlight(trip, sign, ready, duration - ticks(trip));
+    ready.push(trip);
+  }
+}
 function transfer(member, sign, crew) {
   const trip = member.transfer;
   trip.previous = trip.at;
+  if (trip.wait > 0) {
+    trip.wait--;
+    return;
+  }
   trip.at = Math.min(trip.path.length, Math.max(0, trip.at + sign * 4.6));
   if (sign > 0 && berth(member)[1] < 310) {
     // Routes converge from both ends of the deck. Compare distance from
@@ -2618,6 +2691,7 @@ function stepTown(town) {
         member.work = null;
         member.action = "Going ashore";
       }
+      scheduleDeck(town.crew, -1);
     }
     return;
   }
@@ -2640,6 +2714,7 @@ function stepTown(town) {
     }
     return;
   }
+  const boarding = [];
   if (town.ferry) recover(town);
   if (regionIndex(town) === 5) breakShelf(town);
   if (town.open > 0 && !--town.open) {
@@ -2694,9 +2769,7 @@ function stepTown(town) {
     if (town.phase === "boarding" && !member.progress && !member.load && !member.delay) {
       member.hold = 0;
       member.prior = 0;
-      member.transfer ??= { path: boardingRoute(member), at: 0, previous: 0 };
-      transfer(member, 1, town.crew);
-      member.action = member.transfer.at === member.transfer.path.length ? "Aboard" : "Boarding";
+      boarding.push(member);
       continue;
     }
     if (
@@ -3013,6 +3086,21 @@ function stepTown(town) {
       member.hold = 20;
       member.action = "Unloading";
       member.recall = false;
+    }
+  }
+  if (boarding.length) {
+    if (boarding.some((m) => !m.transfer)) {
+      for (const m of boarding) m.transfer ??= { path: boardingRoute(m), at: 0, previous: 0 };
+      scheduleDeck(boarding, 1);
+    }
+    for (const member of boarding) {
+      transfer(member, 1, town.crew);
+      member.action =
+        member.transfer.at === member.transfer.path.length
+          ? "Aboard"
+          : member.transfer.wait
+            ? "Waiting for the gangway"
+            : "Boarding";
     }
   }
   resolveDrive(town);

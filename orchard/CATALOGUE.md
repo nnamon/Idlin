@@ -372,7 +372,7 @@ the landing. Workshop paths that lack a transfer or post route stay
 in the centre. Use `deck-foot.cjs` for the court crossing at tick 102
 (396×202, 80 frames at 20 fps) and checks of the loaded, boarding
 and unloading poses. It measures the anchors actually used by the
-outfit. Across 657 samples the largest distance from a tread was
+outfit. Across 641 samples the largest distance from a tread was
 0.47 vertical pixels and the largest movement in stance was 1.18
 pixels at 1920×1080.
 
@@ -380,10 +380,30 @@ The ordinary boarding stair uses each traveller’s distance from the
 bottom step. The last three stops of an upper route are the foot, the
 top and the berth. Keep that order when adding routes. On approach,
 leave 22 units behind the previous position of the next climber. The
-queue needs no separate save data. Run `traffic.cjs` for 72 frames at
+upper stair uses the saved path positions. Run `traffic.cjs` for 72 frames at
 20 fps starting when four citizens are on the stair. Lower deck traffic
 can still cross in front of the queue. The Basin uses its own smaller
 flight and only admits one worker at a time.
+
+On the lower deck, `scheduleDeck` gives longer walks first choice of
+a time at the head of the gangway. The target separation is six ticks.
+A shorter trip can take five or four ticks of separation if needed.
+When none fits before the longest walk ends, it leaves without waiting.
+Only people still at their origin can be rescheduled. The save stores
+remaining ticks in `transfer.wait`. Older saves leave immediately.
+Keep the lower head at (785,402) and the upper foot at (697,402) in
+sync with `deckSlot` if either flight moves.
+
+`deckPoint` carries through traffic behind the berths and in front
+of the winch. Both stride and projection sample that curve. The
+longitudinal distance and the landings on each tread stay unchanged.
+Run `lower-deck.cjs` for the two 384×180 clips at 20 fps. The first
+starts at tick 1835 and the second at 5408. The PNGs sample eight
+frames each. In `crossing.cjs` a pair counts once per tick when the
+feet are less than 14 units apart horizontally and 17 in depth on
+the lower deck. Over seven departures this fell from 3651 to 899.
+The longest continuous close pass lasted nine ticks. These are
+route positions before the stair offset, not a count of obscured faces.
 
 ### South fields
 
@@ -1097,7 +1117,7 @@ late flax run and the next detour at tick 14404.
    drake is a small regional dragon; there is no airborne boss encounter.
    The widow is confined to the Mere. The nightwing siege runs in the Basin
    only. The saved circuit still ends landings with a flood. The lens lasts
-   one expedition. Check lower deck approaches during the busiest boardings.
+   one expedition. Check occlusion beside the winch with different crew sizes.
 3. Skill selection, an affix inventory and a
    full character editor are outside this sample.
 4. Measure frame pacing on the expanded circuit on the target broadcast host.
