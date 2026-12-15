@@ -177,6 +177,7 @@ docker compose run --rm --entrypoint node capture orchard/harvest.cjs
 docker compose run --rm --entrypoint node capture orchard/madder.cjs
 docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/sortie.cjs
+docker compose run --rm --entrypoint node capture orchard/hunt.cjs
 docker ps --filter label=com.docker.compose.service=capture
 docker compose run --rm --entrypoint node capture orchard/siege.cjs
 docker ps --filter label=com.docker.compose.service=capture
@@ -185,6 +186,7 @@ docker compose run --rm dev node orchard/endurance.cjs
 docker compose run --rm dev node orchard/crossing.cjs
 docker compose run --rm dev node orchard/owner-test.cjs
 docker compose run --rm dev node orchard/dispatch.cjs
+docker compose run --rm dev node orchard/hunt-test.cjs
 docker compose run --rm dev node orchard/resume.cjs
 ```
 
@@ -194,6 +196,11 @@ the scenery and animation sheets into ignored `orchard/dist/`. Open
 The smoke test opens the page from disk, checks selection and playback, then
 writes `610.jpg`, `2471.jpg` and `3262.jpg` there. The dispatch test runs the
 world without a browser, including small crews, fittings, hunts and flood losses.
+For the longer hunt check, run
+`docker compose run --rm -e IDLIN_LONG=1 dev node orchard/hunt-test.cjs`.
+It advances 20 crews through 12,000 ticks each, checking that each style
+can land hits and the city can complete two journeys. It does not measure
+reward balance or frame rate.
 The resume test compares 165 round trips with uninterrupted play and separately
 checks the Pale Mere bell order and return over the ice. `save.js`
 stores references by index, including shared points on the map. Change the save
@@ -224,6 +231,12 @@ On expeditions H recalls a scout, C requests a hawk and G changes the risk order
 or offers one glass to power the Rimewater tow or ring the Pale Mere bell.
 The bell lights a path for returning hart hunters without cleats. They can
 take it with at most one glass and enough time left before the flood.
+
+K cycles through sword, musket, bow and briar before a hunt. The local
+owner accepts `!sword`, `!musket`, `!bow` and `!briar` from the named
+citizen. A hunter keeps the chosen style until back at the quay. In a
+saved voyage the choice carries into and out of Alder Basin. The opening
+crew still defaults to swords. Freight defence has its own timing.
 
 A changes hair, W changes the cut of the clothes and Y changes the dye.
 Each cycles back to the original. These choices are saved per citizen and

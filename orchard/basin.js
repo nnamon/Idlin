@@ -249,12 +249,6 @@ const basinBounds = { left: -1920, top: -1080, width: 5760, height: 3240 };
 const basinScale = 0.42;
 const basinDeadline = 2650;
 const basinPace = 3.3;
-const basinStyles = {
-  Sword: { range: 0, cycle: 12, release: 6, flight: 0, damage: 2 },
-  Musket: { range: 138, cycle: 36, release: 10, flight: 1, damage: 8 },
-  Bow: { range: 82, cycle: 14, release: 7, flight: 3, damage: 3 },
-  Briar: { range: 48, cycle: 20, release: 9, flight: 4, damage: 3 },
-};
 function basinAim(member) {
   const road = member.site.road;
   const [left, base] = position(road, member.run);
@@ -265,7 +259,7 @@ function basinHit(site, style, tick) {
   if (!site.hp) return;
   site.hp = Math.max(0, site.hp - basinStyles[style].damage);
   site.lastHit = tick;
-  if (style === "Briar" && site.charge && tick >= site.rootUntil) site.rootUntil = tick + 5;
+  holdCharge(site, style, tick);
   if (!site.hp) {
     if (site.guard === "drake") site.finalCharge = site.charge;
     site.spent = true;

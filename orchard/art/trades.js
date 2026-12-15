@@ -119,7 +119,13 @@ function itemStudy(name) {
   const dark = "#141723";
   if (salvageParts.has(name)) paintSalvage(ink, salvageParts.get(name));
   else if (guardRewards.has(name)) paintReward(ink, guardRewards.get(name), true);
-  else if (name === "Skill") {
+  else if (name === "Bow" || name === "Briar" || name === "Musket") {
+    ink.rotate(name === "Bow" ? 0.65 : -0.71);
+    ink.scale(0.64, 0.64);
+    if (name === "Musket") ink.translate(-20, 0);
+    if (name === "Bow") ink.translate(5, 0);
+    paintBasinArm(ink, name, 0, 0, 0, 1);
+  } else if (name === "Skill") {
     for (const side of [-1, 1]) {
       path(`M0 14Q${side * 17} 3 ${side * 10} -11`, gold, 1.5);
       for (let leaf = 0; leaf < 4; leaf++) {

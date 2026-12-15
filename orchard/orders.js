@@ -15,6 +15,18 @@ function availableOrders(world, citizen) {
   function offer(id, label, apply) {
     choices.push({ id, label, apply });
   }
+  if (
+    !citizen.fighting &&
+    !citizen.rescue &&
+    !citizen.transfer &&
+    (citizen.role < 5 || citizen.role === 6 || !citizen.progress)
+  ) {
+    const styles = Object.keys(basinStyles);
+    const next = styles[(styles.indexOf(citizen.basinStyle ?? "Sword") + 1) % styles.length];
+    offer("style", "Equip " + next.toLowerCase(), () => {
+      citizen.basinStyle = next;
+    });
+  }
   const duty = citizen.preference === 1 ? -1 : citizen.preference + 1;
   offer("duty", ["Prefer quay work", "Take turns", "Prefer expeditions"][duty + 1], () => {
     citizen.destination = null;
@@ -190,6 +202,13 @@ function availableOrders(world, citizen) {
 function issueOrder(world, name, id) {
   const citizen = world.crew.find((member) => member.name === name);
   if (!citizen) return false;
+  const style = Object.keys(basinStyles).find((key) => key.toLowerCase() === id);
+  if (style) {
+    if (!availableOrders(world, citizen).some((choice) => choice.id === "style")) return false;
+    citizen.basinStyle = style;
+    world.notice = [name, "Equipped " + id];
+    return true;
+  }
   const order = availableOrders(world, citizen).find((choice) => choice.id === id);
   if (!order) return false;
   order.apply();

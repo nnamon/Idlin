@@ -65,6 +65,8 @@ function unpackWorld(text, names) {
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))
     throw Error("Incompatible expedition");
   for (const citizen of world.crew) {
+    if (citizen.basinStyle != null && !Object.hasOwn(basinStyles, citizen.basinStyle))
+      throw Error("Unknown hunting style");
     for (const [kind, item] of Object.entries(citizen.jewels ?? {})) {
       if (typeof item === "number") {
         const piece = ownedJewel(citizen.name, kind, item);

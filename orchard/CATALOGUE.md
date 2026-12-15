@@ -389,7 +389,7 @@ frames at 360 × 202, 20 fps. `milling.png` shows four samples.
 
 ### Basin combat
 
-`basinStyles` in `basin.js` gives the stopping distance along the road and
+`basinStyles` in `world.js` gives the stopping distance along the road and
 the timing in tenths of a second. The default is Sword. A wound cancels
 an unfinished wind-up. A shot already in `world.shots` resolves at its
 arrival tick even if the caster is hurt or recalled. Survivors walk the
@@ -408,6 +408,23 @@ charge, recoil and collapse. The last road segment sets
 `site.west` for machines and drakes. When a machine guards a westbound
 road, `drawBasin` reflects its pose about the road end and `basinTarget`
 puts the impact on the same side.
+
+On ordinary landings, `huntEnd` measures the last stretch in road units.
+The saved `basinStyle` belongs to the citizen. A missing choice keeps the
+13-tick sword cycle. The other styles read `basinStyles` in world.js.
+A pack stores each shot's origin, owner index, rank and arrival tick.
+Stagger cancels preparation. After release the shot can land through
+stagger while the hunter remains in the fight. A recall or rank change
+forfeits pending damage. Only a resolved impact consumes a tusk. Briar shares the Basin charge hold.
+The renderer takes each rank's target from the painted pose on that
+frame. Those coordinates never feed back into damage or saving.
+
+Run hunt-test.cjs for a save in flight and hunt.cjs for the two trails
+at tick 737. Compare hunt.jpg with hunt.webp (60 frames at 30 fps).
+The nine samples in hunt.png cover all three ranged impacts.
+The rows in hunt-guards.png show the reaper, drake and widow, then
+the sower, keeper and dredger. Check the gap between the hunters as
+they emerge from the fog at Pale Mere.
 
 On the plain `?basin` page, `bindBasin` reads and writes one local preference
 per citizen under `idlin.basin.style.v1:<name>`. Only keys in `basinStyles`

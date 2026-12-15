@@ -353,7 +353,7 @@ function gateWater(gate, clock) {
 function snowStance(level) {
   return smoothUnit((level - winterTrails[2].points.at(-1)[1]) / 10);
 }
-function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
+function clearing(pack, index, left, base, clock, winter = town.journeys % 2, targets) {
   if (index === 1) {
     if (winter) snowMill(pack, clock);
     else gateWater(pack, clock);
@@ -368,9 +368,13 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
   if (pack.guard) {
     const drake = pack.guard === "drake";
     const aim = pack.target ? shorePoint(pack.target, pack.target.progress) : null;
-    return drawGuard(pen, pack, left + (drake ? 69 : 58), base, clock, aim);
+    return drawGuard(pen, pack, left + (drake ? 69 : 58), base, clock, aim, targets);
   }
   if (pack.engine) {
+    if (targets) {
+      const { size, sway, height } = enginePose(pack, clock, distanceLeft);
+      targets[0] = targets[1] = [left + (99 + sway) * size, base - 3 + height * size];
+    }
     drawEngine(pen, pack, left, base, clock, distanceLeft);
     return;
   }
@@ -386,6 +390,8 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
     const cell = Math.max(0, Math.min(31, Math.round(part * 31)));
     const size = (0.7 + level * 0.00034) * (rank ? 1.04 : 0.86);
     const lift = lynx ? lynxLeap(pose, (cell * 16) / 31) : 0;
+    if (targets)
+      targets[rank] = [across, level - size * ((lynx ? 20 : 34) * (1 - fall * 0.7) + lift * 25)];
     const shadow = size * (1 - 0.24 * lift);
     const opacity = pen.globalAlpha;
     if (fall) pen.globalAlpha *= 1 - smoothUnit((fall - 0.65) / 0.35);
@@ -607,7 +613,7 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2) {
       }
     }
   }
-  if (since < 5) {
+  if (since < 5 && !pack.shots?.some((shot) => shot.hit && shot.arrival === pack.lastHit)) {
     const striker =
       pack === town.packs[index] &&
       visible.find(({ member }) => member.role === index + 5 && member.contact === pack.lastHit);
@@ -863,6 +869,15 @@ function glassShops(camera, fraction) {
   }
 }
 const steps = new WeakMap();
+function huntPhase(member, clock, finish) {
+  const attack = basinStyles[huntStyle(member)];
+  const fraction = clock - town.tick;
+  const pack = town.packs[member.role - 5];
+  if (!finish && waitingForLeader(pack, member.strike, town.tick, attack.release + attack.flight))
+    return member.strike / attack.cycle;
+  const beat = member.strike + (finish ? clock - member.contact : fraction);
+  return (beat % attack.cycle) / attack.cycle;
+}
 function swingPhase(member, clock) {
   const contact = clock - (member.contact ?? -100);
   if (contact >= 0 && contact < 5 && !member.stun)
@@ -1440,6 +1455,32 @@ function switchExpedition() {
     delete get("pin").dataset.position;
   }
 }
+function huntFlights(clock, targets) {
+  for (const [index, pack] of town.packs.entries()) {
+    if (!pack.shots?.length) continue;
+    if (!targets[index]) continue;
+    for (const shot of pack.shots) {
+      const member = town.crew[shot.index];
+      const size = (0.7 + shot.base * 0.00034) * atlas.scale[costumes.get(member.name)] * 0.756;
+      const scale = size / basinScale;
+      const target = targets[index][shot.rank];
+      if (!target) continue;
+      const [end, level] = target;
+      pen.save();
+      pen.translate(shot.left, shot.base);
+      pen.scale(scale, scale);
+      drawFlight(
+        pen,
+        { ...shot, left: 0, base: 0 },
+        clock,
+        [(end - shot.left) / scale, (level - shot.base) / scale],
+        1,
+        shot.hit,
+      );
+      pen.restore();
+    }
+  }
+}
 function draw() {
   if (basinMode) return drawBasin(town, elapsed / 100);
   if (voyageMode) {
@@ -1461,6 +1502,7 @@ function draw() {
     rimeAtFeet(pen, age, member.stagger);
     pen.restore();
   }
+  const targets = [];
   visible = [];
   for (const member of town.crew) {
     const travel = member.prior + (member.progress - member.prior) * fraction,
@@ -1476,7 +1518,7 @@ function draw() {
       !(member.road.trail ?? member.road).split
     ) {
       const wait = 1 - smoothUnit((recovery - 4.5) / 6.5),
-        [end, floor] = shorePoint(member, member.road.length);
+        [end, floor] = shorePoint(member, huntEnd(member));
       left += (end - left) * wait;
       base += (floor - base) * wait;
     } else if (member.role < 2) [left, base] = bankPoint(member, travel);
@@ -1511,6 +1553,7 @@ function draw() {
       const approach = smoothUnit(1 - (member.road.length - travel) / 62);
       const followThrough = 1 - smoothUnit((recovery - 4.5) / 6.5);
       guard = Math.max(approach, followThrough);
+      if (huntStyle(member)) guard = 0;
       if (member.role === 5) left -= guard * Math.min(16, Math.max(0, member.lane));
       else if (town.journeys % 2) {
         const near = guard * snowStance(base);
@@ -1526,8 +1569,10 @@ function draw() {
     for (const [index, road] of trails(town).entries()) {
       const [left, base] = road.points.at(-1),
         pack = town.packs[index];
-      if (pack) clearing(pack, index, left, base, clock);
-      else if (index === 1 && town.journeys % 2 && town.phase !== "travel") snowMill({}, clock);
+      if (pack) {
+        if (pack.shots?.length) targets[index] = [];
+        clearing(pack, index, left, base, clock, town.journeys % 2, targets[index]);
+      } else if (index === 1 && town.journeys % 2 && town.phase !== "travel") snowMill({}, clock);
     }
   glassShops(camera, fraction);
   showGarden(camera, fraction);
@@ -1580,6 +1625,7 @@ function draw() {
     pen.scale(finish ? 1 : face, 1);
     const outfit = costumes.get(member.name),
       scale = atlas.scale[outfit] * 0.7;
+    const style = scout && role !== 6 && !work && !trip ? huntStyle(member) : "";
     const armed =
         work?.drive || (scout && !work && role !== 6 && !member.transfer && !member.rescue),
       fighting = work?.engaged || member.fighting || finish;
@@ -1652,11 +1698,14 @@ function draw() {
                     : mode === 10
                       ? Math.min(1, (clock - member.knock) / (member.stagger - 1))
                       : fighting
-                        ? swingPhase(member, clock)
+                        ? style
+                          ? huntPhase(member, clock, finish)
+                          : swingPhase(member, clock)
                         : stride % 1;
-    const cycle =
+    const poses =
       atlas.frames[outfit][mode + atlas.modes * (angle + 1)] ||
       atlas.frames[outfit][mode + atlas.modes];
+    const cycle = style && mode === 1 ? sortieCycle(poses, style) : poses;
     const beat =
       work?.spinning || work?.stitching
         ? ((work.beat + fraction) % 13) / 13
@@ -1697,7 +1746,7 @@ function draw() {
       work?.post === "maker" && (work.carrying || (work.lacing && work.laceAge >= 11))
         ? { key: "post-" + work.slot, postSlot: work.slot }
         : "";
-    dressedPose(member, pose, mode, cycle, parcel || drum);
+    dressedPose(member, pose, mode, cycle, parcel || drum, style);
     if (member === town.freight?.porter && work?.carrying) {
       pen.drawImage(ironBundle, (angle ? 9 : 15) - 10, pose[19] - 13, 20, 12);
     }
@@ -1786,6 +1835,7 @@ function draw() {
     }
     pen.restore();
   }
+  if (town.phase !== "travel") huntFlights(clock, targets);
   if (pending) winterBoar(pending, clock);
   if (town.phase !== "travel") lighter(clock, true);
   const [origin, roof] = camera.project(0, 0);
@@ -2208,6 +2258,7 @@ function inventoryGroups(member) {
   if (member === town.freight?.driver && town.freight.retrofit && member.work?.carrying)
     carried.push([town.freight.drum ? "Winch drum" : "Governor", 1]);
   if (member.pelt) carried.push([pelt(member.pelt), 1]);
+  if (huntStyle(member)) equipped.push([huntStyle(member), 1]);
   if (member.inlay) equipped.push(["Glass inlay", member.inlay]);
   if (member.grip) equipped.push(["Ice cleats", 1]);
   if (member.harness) equipped.push(["Pack harness", 1]);
@@ -2245,6 +2296,7 @@ const orderKeys = {
   duty: "r",
   trail: "t",
   kit: "b",
+  style: "k",
   press: "p",
   lend: "l",
   borrow: "l",

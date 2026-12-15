@@ -1,0 +1,87 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { localClock } = require("./clock.cjs");
+const names = fs
+  .readFileSync("content/chat/crowd-15.txt", "utf8")
+  .split("\n")
+  .filter((line) => line.startsWith("names "))
+  .flatMap((line) => line.split(" ").slice(1));
+const { packWorld, unpackWorld, stepTown, hunt, issueOrder } = Function(
+  ["world", "save", "orders"]
+    .map((id) => fs.readFileSync("orchard/" + id + ".js", "utf8"))
+    .join("\n") + ";return {packWorld,unpackWorld,stepTown,hunt,issueOrder}",
+)();
+const clock = localClock(names);
+assert.ok(clock.chat("pixel_pete", "!bow"));
+assert.ok(clock.chat("quietkoala", "!musket"));
+assert.ok(clock.chat("SirNapsAlot", "!briar"));
+assert.equal(clock.chat("unknown", "!bow"), false);
+const town = unpackWorld(clock.snapshot(), names);
+const archer = town.crew.find((m) => m.name === "pixel_pete");
+const pack = town.packs[0];
+function advance(tick) {
+  while (town.tick < tick) stepTown(town);
+}
+advance(722);
+assert.equal(archer.road.length - archer.progress, 55);
+assert.equal(issueOrder(town, archer.name, "briar"), false);
+assert.equal(pack.shots[0].arrival, 725);
+const saved = packWorld(town);
+const resumed = unpackWorld(saved, names);
+const hp = pack.health;
+advance(724);
+assert.equal(pack.health, hp);
+advance(725);
+assert.equal(pack.health, hp - 3);
+assert.equal(archer.contact, 725);
+advance(746);
+assert.equal(pack.health, 2);
+advance(753);
+assert.equal(town.packs[2].lastHit, 753);
+const herons = town.packs[2];
+const charge = herons.charge;
+assert.ok(charge > 0);
+assert.equal(herons.rootUntil, 758);
+advance(757);
+assert.equal(herons.charge, charge);
+advance(758);
+assert.equal(herons.charge, charge - 1);
+advance(1000);
+while (resumed.tick < town.tick) stepTown(resumed);
+assert.equal(packWorld(resumed), packWorld(town));
+assert.ok(archer.skill > 0);
+for (const switched of [false, true]) {
+  const world = unpackWorld(saved, names);
+  const hunter = world.crew[archer.index],
+    herd = world.packs[0];
+  herd.charge = 1;
+  herd.target = hunter;
+  if (switched) {
+    herd.rank = 1;
+    herd.entry = world.tick;
+  }
+  while (world.tick < 725) {
+    world.tick++;
+    hunt(world, herd, 0);
+  }
+  assert.ok(hunter.stun);
+  assert.equal(herd.health, hp - (switched ? 0 : 3));
+}
+console.log("Hunt orders, delayed hits, stagger, rank change and reload passed");
+if (process.env.IDLIN_LONG === "1") {
+  for (const size of [1, 2, 5, 8, 15]) {
+    for (const style of ["sword", "bow", "musket", "briar"]) {
+      const roster = names.slice(0, size);
+      const owner = localClock(roster);
+      for (const name of roster) assert.ok(owner.chat(name, "!" + style));
+      const run = unpackWorld(owner.snapshot(), roster);
+      let hits = 0;
+      while (run.tick < 12000) {
+        stepTown(run);
+        for (const party of run.packs) if (party.lastHit === run.tick) hits++;
+      }
+      assert.ok(hits > 0 && run.journeys >= 2, style + " crew " + size);
+      console.log(size, style, run.journeys, hits);
+    }
+  }
+}

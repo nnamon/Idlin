@@ -229,12 +229,15 @@ function smokeBrush(tone) {
   return smokeBrushes.get(tone);
 }
 function drawBasinShot(ink, shot, clock) {
-  const { style, site, arrival, left, base } = shot;
+  const { site, left, arrival } = shot;
+  const facing = left > basinTarget(site)[0] ? -1 : 1;
+  drawFlight(ink, shot, clock, basinTarget(site, clock), facing, site.fall >= arrival || site.hp);
+}
+function drawFlight(ink, shot, clock, [end, level], facing, hit) {
+  const { style, arrival, left, base } = shot;
   const elapsed = clock - arrival;
   const flight = basinStyles[style].flight;
   const age = elapsed + flight;
-  const [end, level] = basinTarget(site, clock);
-  const facing = left > basinTarget(site)[0] ? -1 : 1;
   const gun = style === "Musket",
     bow = style === "Bow";
   const [start, top] = gun
@@ -311,7 +314,7 @@ function drawBasinShot(ink, shot, clock) {
     }
     ink.restore();
   }
-  if (elapsed >= 0 && elapsed < 6 && (site.fall >= arrival || site.hp)) {
+  if (elapsed >= 0 && elapsed < 6 && hit) {
     ink.translate(end, level);
     ink.globalAlpha = 1 - smoothUnit(elapsed / 6);
     if (!gun && !bow) {

@@ -13,7 +13,7 @@ function clothThread(ink, x, y, cx, cy, end, hem, shade) {
     ink.stroke();
   }
 }
-function drawGuard(scene, pack, left, base, clock, aim = null) {
+function drawGuard(scene, pack, left, base, clock, aim = null, targets) {
   const ink = guardSurface;
   function figure(rank, depth, fall) {
     const drake = pack.guard === "drake";
@@ -23,8 +23,9 @@ function drawGuard(scene, pack, left, base, clock, aim = null) {
     ink.save();
     ink.translate(224, 304);
     ink.scale(2, 2);
+    let pose;
     if (drake) {
-      const pose = drakeBeat(pack, clock, aim, left, base, rank, depth, fall, size);
+      pose = drakeBeat(pack, clock, aim, left, base, rank, depth, fall, size);
       scene.translate(pose.left, pose.base);
       const opacity = scene.globalAlpha;
       scene.globalAlpha = opacity * (1 - 0.65 * pose.flight);
@@ -33,16 +34,21 @@ function drawGuard(scene, pack, left, base, clock, aim = null) {
       scene.translate(0, -pose.lift);
       paintDrake(ink, pose, rank, pack.west);
     } else if (pack.guard === "keeper") {
-      const pose = keeperBeat(pack, clock, aim, left, base, depth, fall, size);
+      pose = keeperBeat(pack, clock, aim, left, base, depth, fall, size);
       scene.translate(pose.left, pose.base);
       ironwork(scene).disc(0, 0, (22 + fall * 10) * size, 5 * size, "#12162250");
       paintKeeper(ink, pose, rank);
     } else {
-      const pose = widowBeat(pack, clock, aim, left, base, depth, fall);
+      pose = widowBeat(pack, clock, aim, left, base, depth, fall);
       chillIce(scene, pose, size);
       scene.translate(pose.left, pose.base);
       paintWidow(ink, pose, rank);
     }
+    if (targets)
+      targets[rank] = [
+        pose.left,
+        pose.base - (pose.lift ?? 0) - (drake ? 21 : 42) * size * (1 - fall * 0.68),
+      ];
     scene.scale(size, size);
     ink.restore();
     scene.drawImage(ink.canvas, -112, -152, 240, 200);

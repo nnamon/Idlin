@@ -741,11 +741,30 @@ function windGate(town, gate) {
     town.gateNotice = town.notice;
   }
 }
+const basinStyles = {
+  Sword: { range: 0, cycle: 12, release: 6, flight: 0, damage: 2 },
+  Musket: { range: 138, cycle: 36, release: 10, flight: 1, damage: 8 },
+  Bow: { range: 82, cycle: 14, release: 7, flight: 3, damage: 3 },
+  Briar: { range: 48, cycle: 20, release: 9, flight: 4, damage: 3 },
+};
+function holdCharge(target, style, tick) {
+  if (style === "Briar" && target.charge && tick >= (target.rootUntil ?? 0))
+    target.rootUntil = tick + 5;
+}
+function huntStyle(member) {
+  return member.basinStyle && member.basinStyle !== "Sword" ? member.basinStyle : "";
+}
+function huntEnd(member) {
+  if (member.role !== 5 && member.role !== 7) return member.road.length;
+  const range = basinStyles[huntStyle(member)]?.range ?? 0;
+  return member.road.length - Math.floor(range * 0.68);
+}
 const leaderApproach = 10;
-function waitingForLeader(pack, strike, tick) {
-  return strike < 8 && pack.entry + leaderApproach - tick > 8 - strike;
+function waitingForLeader(pack, strike, tick, hit = 8) {
+  return strike < hit && pack.entry + leaderApproach - tick > hit - strike;
 }
 function hunt(town, pack, place) {
+  if (pack.shots?.length) pack.shots = pack.shots.filter((shot) => town.tick < shot.arrival + 13);
   if (pack.spent) return;
   const engine = fieldEngines[pack.engine];
   const guard = bankGuards[pack.guard];
@@ -763,7 +782,12 @@ function hunt(town, pack, place) {
     pack.charge = engine ? engine.windup + 7 - pack.rank * 3 : pack.rank ? 25 : 33;
     if (guard) pack.charge = guard.interval - pack.rank * 3;
   }
-  if (pack.charge && !--pack.charge && hunters.includes(pack.target)) {
+  if (
+    pack.charge &&
+    town.tick >= (pack.rootUntil ?? 0) &&
+    !--pack.charge &&
+    hunters.includes(pack.target)
+  ) {
     const target = pack.target;
     if (lynx || guard) pack.landing = shorePoint(target, target.progress);
     const brace = lynx && target.grip ? 4 : 0;
@@ -785,17 +809,51 @@ function hunt(town, pack, place) {
     if (brace) town.notice = [target.name, "Held the ice in cleats"];
   }
   for (const member of hunters) {
+    const style = huntStyle(member);
+    const attack = basinStyles[style];
+    const impact =
+      attack &&
+      pack.shots?.find(
+        (shot) =>
+          shot.index === member.index && shot.arrival === town.tick && shot.rank === pack.rank,
+      );
     if (member.stun) {
       member.stun--;
-      continue;
+      if (!impact) continue;
+    } else if (attack) {
+      // A released shot survives a stagger, but cannot strike the next animal.
+      if (!waitingForLeader(pack, member.strike, town.tick - 1, attack.release + attack.flight)) {
+        member.strike = (member.strike + 1) % attack.cycle;
+        if (member.strike === attack.release) {
+          const [left, base] = shorePoint(member, member.progress);
+          pack.shots ??= [];
+          pack.shots.push({
+            style,
+            left,
+            base,
+            index: member.index,
+            rank: pack.rank,
+            arrival: town.tick + attack.flight,
+          });
+        }
+      }
+      if (!impact) continue;
+    } else {
+      if (waitingForLeader(pack, member.strike, town.tick - 1)) continue;
+      member.strike = (member.strike + 1) % 13;
+      if (member.strike !== 8) continue;
     }
-    if (waitingForLeader(pack, member.strike, town.tick - 1)) continue;
-    member.strike = (member.strike + 1) % 13;
-    if (member.strike !== 8) continue;
+    if (impact) {
+      impact.hit = true;
+      holdCharge(pack, style, town.tick);
+    }
     member.contact = town.tick;
     const tusk = pack.rank && member.tusk;
     pack.health -=
-      3 + Math.min(3, Math.floor(member.skill / 4)) + (member.inlay || 0) + (tusk ? 6 : 0);
+      (attack?.damage ?? 3) +
+      Math.min(3, Math.floor(member.skill / 4)) +
+      (member.inlay || 0) +
+      (tusk ? 6 : 0);
     pack.lastHit = town.tick;
     if (tusk) {
       member.tusk = false;
@@ -2226,6 +2284,12 @@ function shorePoint(member, travel) {
   const lane = member.lane * (1.45 - close * 0.67) * width * spread;
   const settle = member.role === 6 ? 0 : close * close * (3 - 2 * close);
   const stance = Math.max(-19, Math.min(23, member.lane * 1.2 + 4));
+  // Spread the two banks of hunters after the fog, where the Mere opens out.
+  const openIce =
+    trail.ice && member.role === 7 && huntStyle(member)
+      ? Math.max(0, Math.min(1, (travel - member.road.length + 195) / 92))
+      : 0;
+  const separation = member.lane * 1.44 * openIce * openIce * (3 - 2 * openIce);
   const lateral = lane + (stance - lane) * settle - flank;
   const across =
     left - Math.max(0, 1 - travel / 150) * (member.role - 5) * 41 + lateral * spreadAtStair;
@@ -2234,7 +2298,9 @@ function shorePoint(member, travel) {
   const depth = 1 - 0.77 * throat * Math.max(0, Math.min(1, narrow));
   return [
     across,
-    base + member.lane * (1 - close * 0.05 - 0.21 * settle) * depth * spreadAtStair * iceSpread,
+    base +
+      separation +
+      member.lane * (1 - close * 0.05 - 0.21 * settle) * depth * spreadAtStair * iceSpread,
   ];
 }
 function floodRisk(town) {
@@ -2612,7 +2678,8 @@ function stepTown(town) {
       (narrowIce ? 4.4 : onIce ? 7 : scout ? 5.2 - drag * 1.4 : role < 2 ? 4.4 : 3.1) *
       (carrying ? 1.2 : 1) *
       trailPace(town, member, remaining);
-    let limit = road.length;
+    const destination = huntEnd(member);
+    let limit = member.direction === 1 ? destination : road.length;
     const singleStation =
       (role === 0 && town.journeys % 2 === 0) || (role < 2 && regionIndex(town) === 3);
     if (singleStation && member.direction === 1) {
@@ -2640,7 +2707,7 @@ function stepTown(town) {
         ? bankPoint(member, member.progress)[0] - bankPoint(member, member.prior)[0]
         : position(road, member.progress)[0] - position(road, member.prior)[0];
     if (Math.abs(shift) > 0.01) member.face = Math.sign(shift);
-    if (member.progress === road.length && member.direction === 1) {
+    if (member.progress === destination && member.direction === 1) {
       member.hold = scout ? 0 : 22;
       if (role === 0 && town.journeys % 2 === 0)
         member.action = regionIndex(town) === 2 ? "Pumping waste oil" : "Pressing olives";
