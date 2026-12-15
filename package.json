@@ -11,7 +11,7 @@
     "format": "biome check --write .",
     "typecheck": "tsc --noEmit && pnpm -r exec tsc --noEmit",
     "test": "vitest run",
-    "test:orchard": "node packages/client/orchard.mjs && node orchard/progression-test.cjs && node orchard/dispatch.cjs && node orchard/hunt-test.cjs && node orchard/resume.cjs && node orchard/crossing.cjs && node orchard/owner-test.cjs && node orchard/crew-test.cjs && node orchard/sash-test.cjs && node orchard/cordial-test.cjs",
+    "test:orchard": "node packages/client/orchard.mjs && node orchard/progression-test.cjs && node orchard/tactics-test.cjs && node orchard/dispatch.cjs && node orchard/hunt-test.cjs && node orchard/resume.cjs && node orchard/crossing.cjs && node orchard/owner-test.cjs && node orchard/crew-test.cjs && node orchard/sash-test.cjs && node orchard/cordial-test.cjs",
     "gate": "pnpm lint && pnpm typecheck && pnpm test && pnpm test:orchard"
   },
   "devDependencies": {

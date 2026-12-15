@@ -2535,11 +2535,12 @@ function inventoryGroups(member) {
       : [member.rescue ? "Secured" : "Carried", carried],
     ["Equipped", equipped],
     ["Stored", stored],
-    ...(member.destination != null || member.preference || member.makeRosin
+    ...(member.destination != null || member.preference || member.makeRosin || member.huntPlan
       ? [
           [
             "Plan",
             [
+              ...(member.huntPlan ? [[tactics.intention(member), 1]] : []),
               [
                 member.destination != null
                   ? "Requested " + requestedTrail(town, member.destination)
@@ -2594,6 +2595,7 @@ const portraitButton = get("cameo");
 const dyedFaces = new Map();
 const paintedFittings = new Map();
 const orderKeys = {
+  plan: "1",
   mantle: "m",
   garment: "w",
   hair: "a",

@@ -9,7 +9,12 @@ before opening the page (see [Build and verify](#build-and-verify)). Then open
 circuit, or [index.html?voyage](index.html?voyage) to include Alder Basin
 detours. The page runs one local world with the 15 citizens from
 `content/chat/crowd-15.txt`. Use one tab. It has no connection to the earlier
-server, chat, saves or Tactics VM.
+server or its saves. Ordinary hunts run the shared Tactics VM.
+
+Follow a hunter and press 1 to stay for the leader if another hunter
+stays and the flood is more than 15 seconds away. Press 1 again to use
+the same time limit alone. G returns to the fixed choices. The local
+owner also accepts [custom hunt conditions](LOCAL.md#hunt-plans).
 
 The browser saves locally every 100 ticks, on orders, on pause and when leaving
 the page. Reopen the same file in the same browser profile to resume. Time does
@@ -240,6 +245,7 @@ docker compose run --rm --entrypoint node capture orchard/fall.cjs
 docker compose run --rm dev node orchard/endurance.cjs
 docker compose run --rm dev node packages/client/orchard.mjs
 docker compose run --rm dev node orchard/progression-test.cjs
+docker compose run --rm dev node orchard/tactics-test.cjs
 docker compose run --rm dev node orchard/crossing.cjs
 docker compose run --rm dev node orchard/owner-test.cjs
 docker compose run --rm dev node orchard/crew-test.cjs

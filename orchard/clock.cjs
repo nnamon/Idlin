@@ -125,7 +125,8 @@ function localClock(names, saved, persist, onError = console.error, voyage = fal
       const order = message.slice(1);
       const accepted = town.expedition
         ? fieldCommand(town.expedition, sender, order)
-        : /^[a-zA-Z]+$/.test(order) && issueOrder(town, sender, order);
+        : (/^[a-zA-Z]+$/.test(order) || /^(hunt|stay) /.test(order)) &&
+          issueOrder(town, sender, order);
       if (!accepted) return false;
       save();
       return true;

@@ -91,6 +91,12 @@ async function check() {
       : { sender: first.name, message: "!trail" };
     owner.stdin.write(JSON.stringify(order) + "\n");
     await page.waitForFunction(() => selected.destination === 0);
+    if (chat) {
+      owner.stdin.write(
+        JSON.stringify({ ...order, id: "chat-hunt", text: "!stay lift_eta > 180" }) + "\n",
+      );
+      await page.waitForFunction(() => selected.huntCondition === "lift_eta > 180");
+    }
     await page.screenshot({ path: "orchard/dist/broadcast.jpg", quality: 95 });
     await stop();
     await page.locator("#save-status").waitFor({ state: "visible", timeout: 5000 });
@@ -127,6 +133,10 @@ async function check() {
     await page.keyboard.press("i");
     await page.locator("#orders.inventory").waitFor({ state: "visible" });
     if (chat) assert.match(await page.locator("#orders header").innerText(), /^Rowan/);
+    if (chat) {
+      assert.match(await page.locator("#orders").innerText(), /Stay if lift_eta > 180/);
+      await page.screenshot({ path: "orchard/dist/hunt-plan.jpg", quality: 95 });
+    }
     await stop();
     const crossing = openVoyage(names, file, undefined, binding);
     for (let t = JSON.parse(crossing.snapshot())[0].tick; t < 4484; t++) crossing.step();

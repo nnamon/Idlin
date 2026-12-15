@@ -236,6 +236,10 @@ function availableOrders(world, citizen) {
     );
   }
   if (citizen.role !== 6) {
+    const paired = citizen.huntPlan !== "pair";
+    offer("plan", paired ? "Stay with help · over 15 s left" : "Stay alone · over 15 s left", () =>
+      tactics.configure(citizen, paired ? "hunt pair" : "hunt timed"),
+    );
     const call = !(citizen.callHawk ?? citizen.send);
     offer("hawk", call ? "Call hawk after first kill" : "Carry glass home", () => {
       citizen.callHawk = call;
@@ -257,14 +261,20 @@ function availableOrders(world, citizen) {
   } else {
     offer(
       "risk",
-      citizen.deep
-        ? "Return with one glass"
-        : atSluice(world, citizen)
-          ? "Drain the channel"
-          : "Stay for a second glass",
+      citizen.huntPlan && citizen.role !== 6
+        ? citizen.huntPlan === "first"
+          ? "Stay for the leader"
+          : "Return after one kill"
+        : citizen.deep
+          ? "Return with one glass"
+          : atSluice(world, citizen)
+            ? "Drain the channel"
+            : "Stay for a second glass",
       () => {
         citizen.divert = false;
-        citizen.deep = !citizen.deep;
+        if (citizen.role !== 6 && citizen.huntPlan)
+          tactics.configure(citizen, citizen.huntPlan === "first" ? "hunt second" : "hunt first");
+        else citizen.deep = !citizen.deep;
       },
     );
   }
@@ -287,6 +297,11 @@ function availableOrders(world, citizen) {
 function issueOrder(world, name, id) {
   const citizen = world.crew.find((member) => member.name === name);
   if (!citizen) return false;
+  if (id.startsWith("hunt ") || id.startsWith("stay ")) {
+    if (!tactics.configure(citizen, id)) return false;
+    world.notice = [name, tactics.intention(citizen)];
+    return true;
+  }
   const style = Object.keys(basinStyles).find((key) => key.toLowerCase() === id);
   if (style) {
     if (!availableOrders(world, citizen).some((choice) => choice.id === "style")) return false;

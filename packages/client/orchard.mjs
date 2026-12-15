@@ -10,10 +10,10 @@ await build({
     emptyOutDir: false,
     outDir: orchard + "dist",
     lib: {
-      entry: orchard + "progression.ts",
-      name: "progression",
+      entry: orchard + "rules.ts",
+      name: "orchardRules",
       formats: ["iife"],
-      fileName: () => "progression.js",
+      fileName: () => "rules.js",
     },
   },
 });

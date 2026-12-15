@@ -20,6 +20,7 @@ async function build(browser) {
   fs.mkdirSync(output, { recursive: true });
   const page = await browser.newPage();
   for (const file of [
+    "dist/rules",
     "world",
     "portrait",
     "road",
