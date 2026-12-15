@@ -462,13 +462,16 @@ function startingLook(name, identity) {
 }
 // Founders keep their own designs. The remaining citizens choose in sorted
 // name order, with all first choices reserved before filling vacancies.
-function assignLikenesses(crew) {
-  const taken = new Set(crew.filter((m) => foundingCast.includes(m.name)).map((m) => m.look.face));
+function assignLikenesses(crew, settled = 0) {
+  const fixed = (m) => m.index < settled || foundingCast.includes(m.name);
+  const taken = new Set(crew.filter(fixed).map((m) => m.look.face));
   const waiting = [];
-  const outfits = new Set();
+  const outfits = new Set(
+    crew.slice(0, settled).map(({ look }) => look.garment + ":" + look.hair + ":" + look.dye),
+  );
   const dyes = Object.keys(clothDyes);
   for (const member of crew) {
-    if (foundingCast.includes(member.name)) continue;
+    if (fixed(member)) continue;
     const look = member.look;
     if (taken.has(look.face)) waiting.push(member);
     else taken.add(look.face);
@@ -490,6 +493,39 @@ function assignLikenesses(crew) {
   }
 }
 
+function newCitizen(name, index) {
+  const identity = Array.from(name).reduce(
+    (hash, letter) => (Math.imul(hash, 31) + letter.charCodeAt(0)) >>> 0,
+    0,
+  );
+  return {
+    name,
+    index,
+    identity,
+    look: startingLook(name, identity),
+    preference: 0,
+    expeditions: 0,
+    stash: 0,
+    inlay: 0,
+    grip: false,
+    bootsFirst: !!(identity & 2),
+    progress: 0,
+    prior: 0,
+    direction: 1,
+    face: 1,
+    lane: 0,
+    delay: 0,
+    hold: 0,
+    load: 0,
+    walk: 0,
+    delivered: 0,
+    losses: 0,
+    skill: 0,
+    deep: !!(identity & 1),
+    action: "Waiting",
+    recall: false,
+  };
+}
 function valley(names, standing = false, lockCircuit = false) {
   const town = {
     lockCircuit,
@@ -512,39 +548,7 @@ function valley(names, standing = false, lockCircuit = false) {
   town.phase = "landing";
   town.travel = 0;
   town.setGlass = 0;
-  for (const name of [...names].sort()) {
-    const identity = Array.from(name).reduce(
-      (hash, letter) => (Math.imul(hash, 31) + letter.charCodeAt(0)) >>> 0,
-      0,
-    );
-    town.crew.push({
-      name,
-      index: town.crew.length,
-      identity,
-      look: startingLook(name, identity),
-      preference: 0,
-      expeditions: 0,
-      stash: 0,
-      inlay: 0,
-      grip: false,
-      bootsFirst: !!(identity & 2),
-      progress: 0,
-      prior: 0,
-      direction: 1,
-      face: 1,
-      lane: 0,
-      delay: 0,
-      hold: 0,
-      load: 0,
-      walk: 0,
-      delivered: 0,
-      losses: 0,
-      skill: 0,
-      deep: !!(identity & 1),
-      action: "Waiting",
-      recall: false,
-    });
-  }
+  for (const name of [...names].sort()) town.crew.push(newCitizen(name, town.crew.length));
   assignLikenesses(town.crew);
   town.standing = standing;
   assignments(town);
@@ -2739,7 +2743,7 @@ function recover(town) {
       member.face;
   }
 }
-function stepTown(town) {
+function stepTown(town, arrivals) {
   town.tick++;
   if (town.phase === "travel") {
     for (const member of town.crew) deckWork(town, member);
@@ -2753,6 +2757,18 @@ function stepTown(town) {
       town.packs = town.ahead;
       town.ahead = null;
       town.notice = ["Iron Quay", "Lowering the gangway"];
+      if (arrivals?.length) {
+        const settled = town.crew.length;
+        const occupied = new Set(town.crew.map((member) => member.seat ?? member.index));
+        for (const name of arrivals) {
+          const citizen = newCitizen(name, town.crew.length);
+          citizen.seat = berths.findIndex((_, index) => !occupied.has(index));
+          if (citizen.seat < 0) throw Error("No free berth");
+          occupied.add(citizen.seat);
+          town.crew.push(citizen);
+        }
+        assignLikenesses(town.crew, settled);
+      }
       assignments(town);
       for (const member of town.crew) {
         const path = boardingRoute(member);

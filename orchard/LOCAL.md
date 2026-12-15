@@ -88,10 +88,24 @@ For the crew above, this requests a trail for Hazel.
 Send the example as a single line of at most 512 characters. The adapter
 must authenticate accounts and handle moderation before forwarding orders.
 The owner uses the configured account for both citizen and streamer rights.
-Changes to login or display leave the saved name alone. It ignores other
+Changes to login or display leave the saved name alone. The owner ignores unknown
 event types and rejects repeated IDs among the last 128 command attempts
 per known account in this process. After a restart the adapter must resume
 after the last processed event. There is no live platform connection yet.
+
+To add a citizen, send this line through the same trusted input with
+`--crew`. Leave the original crew file unchanged.
+
+```json
+{ "type": "join", "account": "arriving:1", "name": "Ada" }
+```
+
+The owner saves the request immediately. Ada joins when unloading starts
+at the next ordinary landing, even if she arrived during an expedition.
+She can send orders from that point on. The 15 places include pending
+requests. Each account gets one place. Original and current names stay
+reserved. The viewer receives her name only. Late arrivals cannot leave
+or rename yet.
 
 ## Orders
 

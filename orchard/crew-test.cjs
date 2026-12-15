@@ -4,6 +4,7 @@ const os = require("node:os");
 const assert = require("node:assert/strict");
 const { spawnSync } = require("node:child_process");
 const { readCrew } = require("./crew.cjs");
+const { orderInput } = require("./input.cjs");
 const { openClock, openVoyage, localClock } = require("./clock.cjs");
 const folder = fs.mkdtempSync(path.join(os.tmpdir(), "orchard-crew-"));
 const file = path.join(folder, "save.json"),
@@ -167,6 +168,87 @@ try {
     true,
   );
   console.log("Crew sizes resumed in Basin", visits, "and account binding preserved");
+  for (const count of [1, 5, 9, 14]) {
+    write(citizens.slice(0, count));
+    const crew = readCrew(config);
+    const pathA = path.join(folder, "join-" + count);
+    const pathB = pathA + ".copy";
+    const load = (file) => openVoyage(crew.names, file, undefined, crew);
+    let live = load(pathA);
+    const state = () => JSON.parse(live.snapshot())[0];
+    while (!state().expedition && state().tick < 5000) live.step();
+    assert.ok(state().expedition);
+    const dispatch = orderInput(crew, live);
+    const event = { type: "join", name: "Ada", account: "arriving:1" };
+    for (const invalid of [
+      { ...event, account: "local:0" },
+      { ...event, name: "reed_0" },
+      { ...event, name: "bad name" },
+    ])
+      assert.equal(dispatch(invalid), false);
+    const before = live.snapshot();
+    assert.ok(dispatch(event));
+    assert.equal(dispatch(event), false);
+    assert.equal(dispatch({ senderId: event.account, message: "!trail" }), false);
+    assert.equal(live.snapshot(), before);
+    if (count === 14)
+      assert.equal(dispatch({ ...event, name: "Bee", account: "arriving:2" }), false);
+    fs.copyFileSync(pathA, pathB);
+    const replay = load(pathB);
+    for (let i = 0; i < 4500 && !live.arrivals().length; i++) {
+      live.step();
+      replay.step();
+    }
+    assert.equal(state().phase, "unloading");
+    assert.deepEqual(live.arrivals(), ["Ada"]);
+    assert.equal(live.snapshot(), replay.snapshot());
+    const restored = load(pathA);
+    assert.equal(restored.snapshot(), live.snapshot());
+    live = restored;
+    const resumed = orderInput(crew, live);
+    assert.equal(resumed(event), false);
+    assert.equal(resumed({ senderId: event.account, message: "!lens" }), false);
+    assert.ok(resumed({ senderId: event.account, message: "!trail" }));
+    assert.ok(!live.snapshot().includes(event.account));
+    const members = JSON.parse(live.snapshot()).filter((row) => row?.look && row.name);
+    assert.deepEqual(
+      members.filter((row) => row.destination === 0).map((row) => row.name),
+      ["Ada"],
+    );
+    for (let i = 0; i < 12000; i++) {
+      live.step();
+      if (i % 500 === 0) {
+        live.checkpoint();
+        assert.equal(load(pathA).snapshot(), live.snapshot());
+      }
+    }
+    assert.ok(state().journeys > 1);
+  }
+  console.log("Pending joins, admission, account orders and replay passed for four crew sizes");
+  write(citizens.slice(0, 2));
+  const ordinary = readCrew(config);
+  const townFile = path.join(folder, "ordinary");
+  const resumeTown = () => openClock(ordinary.names, townFile, undefined, false, ordinary);
+  const town = resumeTown();
+  assert.ok(town.join("later:1", "Zoe"));
+  assert.ok(town.join("later:2", "Ada"));
+  const saved = JSON.parse(fs.readFileSync(townFile, "utf8"));
+  const { seats } = saved.arrivals;
+  for (const arrivals of [
+    { seats, aboard: 3 },
+    { seats, aboard: "0" },
+    { seats: [seats[0], [seats[0][0], "Ada"]], aboard: 0 },
+  ]) {
+    const invalid = JSON.stringify({ ...saved, arrivals });
+    fs.writeFileSync(townFile, invalid);
+    assert.throws(resumeTown, /Invalid admission|Invalid arrival/);
+    assert.equal(fs.readFileSync(townFile, "utf8"), invalid);
+  }
+  fs.writeFileSync(townFile, JSON.stringify(saved));
+  const pending = resumeTown();
+  for (let i = 0; i < 5000 && !pending.arrivals().length; i++) pending.step();
+  assert.deepEqual(pending.arrivals(), ["Zoe", "Ada"]);
+  assert.equal(resumeTown().snapshot(), pending.snapshot());
 } finally {
   fs.rmSync(folder, { recursive: true, force: true });
 }

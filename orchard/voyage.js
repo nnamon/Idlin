@@ -202,7 +202,7 @@ function departBasin(town) {
 function basinDue(town) {
   return town.journeys % 6 === 0;
 }
-function stepVoyage(town) {
+function stepVoyage(town, arrivals) {
   if (town.expedition) {
     town.tick++;
     if (town.expedition.tick === basinDeadline) departBasin(town);
@@ -222,7 +222,7 @@ function stepVoyage(town) {
     return;
   }
   const boarding = town.phase === "boarding";
-  stepTown(town);
+  stepTown(town, arrivals);
   if (!boarding || town.phase !== "travel" || !basinDue(town)) return;
   const field = {
     crew: town.crew.map(

@@ -11,7 +11,7 @@ function citizenLabel(key) {
   return crewLabels.get(key) ?? key;
 }
 let town = stream
-  ? unpackWorld(stream.initial, streamNames)
+  ? unpackWorld(stream.initial, streamNames, stream.arrivals)
   : (local?.world ?? valley(viewers, true));
 if (basinMode) startBasin(town);
 if (stream && Boolean(town.voyage) !== voyageMode) throw Error("Viewer and owner routes differ");
@@ -2257,7 +2257,7 @@ function draw() {
 }
 let receivedAt = 0;
 function receiveWorld(snapshot) {
-  const next = unpackWorld(snapshot, streamNames);
+  const next = unpackWorld(snapshot, streamNames, stream.arrivals);
   if (next.tick <= town.tick || next.lockCircuit || Boolean(next.voyage) !== voyageMode)
     return false;
   for (const member of next.crew) {

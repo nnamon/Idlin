@@ -270,8 +270,11 @@ a hairstyle and garment from the name hash. Fresh crews resolve matching
 faces and outfit colours in sorted name order. Existing saves keep their
 choices, including duplicates. See
 `CATALOGUE.md` under Character variation for pose and cache rules. In version
-2 custom saves the first name is an immutable key. The crew file sets the
-current display name at owner startup. Membership remains fixed.
+2 and 3 custom saves the first name is an immutable key. The crew file sets
+the initial crew's display names at owner startup. Version 3 records late
+arrivals in input order. The first `aboard` entries follow the sorted
+initial crew in the world. The remainder wait for the next ordinary
+unloading tick. The owner checkpoints both reservation and boarding.
 
 ## First integration work
 
@@ -335,7 +338,9 @@ exercises a listener stalled for 40 ticks and rejects a stale writer.
 The [local input adapter](README.md#local-owner) accepts a trusted fixture
 sender on standard input. With `--crew` it resolves `senderId` from a private
 file. Only the local save contains the roster digest. The wire format
-stays the packed world with names supplied at viewer startup.
+stays the packed world with names supplied at viewer startup. Boarding
+rotates the viewer session. A 409 makes the viewer fetch the new roster
+while keeping its Following key. Account hashes stay in the owner save.
 No external account is authenticated. Use
 `openVoyage(crew.names, file, onError, crew)` with the result of
 `readCrew(config)` for a custom crew and a separate file for

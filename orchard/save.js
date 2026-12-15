@@ -43,7 +43,7 @@ function packWorld(world) {
   return JSON.stringify(records);
 }
 
-function unpackWorld(text, names) {
+function unpackWorld(text, names, arrivals = []) {
   const records = JSON.parse(text);
   const objects = fixedRoutes.concat(records);
   for (const record of records) {
@@ -54,7 +54,7 @@ function unpackWorld(text, names) {
     }
   }
   const world = records[0];
-  const roster = [...names].sort();
+  const roster = [...names].sort().concat(arrivals);
   if (
     !Number.isSafeInteger(world.tick) ||
     world.tick < 1 ||

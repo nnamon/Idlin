@@ -20,8 +20,9 @@ const {
     ";return {valley,stepTown,issueOrder,packWorld,unpackWorld,stepVoyage,fieldCommand,lensAvailable,orderWheel}",
 )();
 
-function localClock(names, saved, persist, onError = console.error, voyage = false) {
-  const town = saved == null ? valley(names, true) : unpackWorld(saved, names);
+function localClock(names, saved, persist, onError = console.error, voyage = false, admissions) {
+  const town =
+    saved == null ? valley(names, true) : unpackWorld(saved, names, admissions?.active());
   if (town.lockCircuit) throw Error("Expected the full circuit");
   if (saved == null) {
     if (voyage) town.voyage = true;
@@ -54,14 +55,24 @@ function localClock(names, saved, persist, onError = console.error, voyage = fal
   function step() {
     writable();
     const prior = town.expedition;
-    if (voyage) stepVoyage(town);
-    else stepTown(town);
-    if (town.tick % 100 === 0 || town.expedition !== prior) save();
+    const count = town.crew.length;
+    const pending = admissions?.pending();
+    if (voyage) stepVoyage(town, pending);
+    else stepTown(town, pending);
+    const joined = count !== town.crew.length;
+    if (joined) admissions.board();
+    if (joined || town.tick % 100 === 0 || town.expedition !== prior) save();
     listener?.();
   }
   return {
     snapshot,
     step,
+    join(id, name) {
+      writable();
+      if (!admissions?.join(id, name)) return false;
+      save();
+      return true;
+    },
     attach(receive, onError = console.error) {
       let busy = false,
         changed = false;
@@ -161,7 +172,8 @@ function openClock(names, file, onError, voyage = false, binding) {
   if (previous != null) {
     if (
       data === null ||
-      (data.version !== undefined && data.version !== 2) ||
+      (data.version !== undefined && ![2, 3].includes(data.version)) ||
+      (data.version === 3) !== Object.hasOwn(data, "arrivals") ||
       (data.version === undefined && Object.hasOwn(data, "keys"))
     )
       throw Error("Unsupported owner save version");
@@ -175,15 +187,17 @@ function openClock(names, file, onError, voyage = false, binding) {
     identity = binding.bind(data);
     names = identity.keys;
     binding = identity.binding;
-  } else if (data?.version === 2) {
-    throw Error("Expected the crew configuration for a version 2 save");
+  } else if (data?.version >= 2) {
+    throw Error("Expected the crew configuration for a custom save");
   }
   const keysByLabel = new Map(identity?.labels.map(([key, label]) => [label, key]));
   let migrate = identity && previous != null && data.version === undefined;
-  const owner = localClock(names, initial, checkpoint, onError, voyage);
+  const admissions = identity?.admissions;
+  const owner = localClock(names, initial, checkpoint, onError, voyage, admissions);
   function checkpoint() {
     const snapshot = owner.snapshot();
-    const metadata = identity ? { version: 2, keys: identity.keys } : {};
+    const arrivals = admissions?.record();
+    const metadata = identity ? { version: arrivals ? 3 : 2, keys: identity.keys, arrivals } : {};
     const next = binding
       ? JSON.stringify({ ...metadata, binding, world: JSON.parse(snapshot) })
       : snapshot;
@@ -221,7 +235,13 @@ function openClock(names, file, onError, voyage = false, binding) {
     checkpoint,
     names: [...names].sort(),
     labels: identity?.labels,
-    chat: (label, message) => owner.chat(identity ? keysByLabel.get(label) : label, message),
+    arrivals: () => admissions?.active() ?? [],
+    arrivalName: (account) => admissions?.resolve(account),
+    chat: (label, message) => {
+      if (!identity) return owner.chat(label, message);
+      const key = keysByLabel.get(label) ?? (admissions.active().includes(label) ? label : null);
+      return !!key && owner.chat(key, message);
+    },
   };
 }
 function openVoyage(names, file, onError, binding) {

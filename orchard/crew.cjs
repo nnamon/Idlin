@@ -1,6 +1,66 @@
 const { createHash } = require("node:crypto");
 const fs = require("node:fs");
 const path = require("node:path");
+const validId = (id) => typeof id === "string" && /^[A-Za-z0-9_:.~-]{1,96}$/.test(id);
+const validName = (name) =>
+  typeof name === "string" &&
+  /^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.-]{0,24}$/u.test(name) &&
+  name.normalize("NFC") === name;
+
+// Only this private owner record links subsequent arrivals to platform accounts.
+function admissions(identity, known, saved) {
+  const seats = new Map();
+  const reserved = new Set(identity.labels.flat().map((name) => name.toLowerCase()));
+  const accountKey = (id) =>
+    createHash("sha256")
+      .update(identity.binding + ":" + id)
+      .digest("hex");
+  const initial = new Set([...known].map(accountKey));
+  function reserve(key, name) {
+    if (
+      initial.has(key) ||
+      seats.has(key) ||
+      seats.size + initial.size >= 15 ||
+      !validName(name) ||
+      reserved.has(name.toLowerCase())
+    )
+      return false;
+    reserved.add(name.toLowerCase());
+    seats.set(key, name);
+    return true;
+  }
+  let aboard = 0;
+  if (saved !== undefined) {
+    if (
+      !Array.isArray(saved?.seats) ||
+      !Number.isInteger(saved.aboard) ||
+      saved.aboard < 0 ||
+      saved.aboard > saved.seats.length
+    )
+      throw Error("Invalid admissions");
+    for (const pair of saved.seats) {
+      if (
+        !Array.isArray(pair) ||
+        pair.length !== 2 ||
+        typeof pair[0] !== "string" ||
+        !/^[a-f0-9]{64}$/.test(pair[0]) ||
+        !reserve(...pair)
+      )
+        throw Error("Invalid arrival");
+    }
+    aboard = saved.aboard;
+  }
+  return {
+    join: (id, name) => validId(id) && reserve(accountKey(id), name),
+    resolve: (id) => (validId(id) ? seats.get(accountKey(id)) : undefined),
+    active: () => [...seats.values()].slice(0, aboard),
+    pending: () => (seats.size > aboard ? [...seats.values()].slice(aboard) : undefined),
+    board() {
+      aboard = seats.size;
+    },
+    record: () => (seats.size ? { seats: [...seats], aboard } : undefined),
+  };
+}
 
 // The first name becomes the permanent world key. Account IDs stay in the adapter.
 function readCrew(file) {
@@ -24,14 +84,8 @@ function readCrew(file) {
     names = new Set();
   for (const citizen of config.citizens) {
     const { id, name } = citizen ?? {};
-    if (typeof id !== "string" || !/^[A-Za-z0-9_:.~-]{1,96}$/.test(id) || accounts.has(id))
-      throw Error("Invalid or duplicate citizen ID");
-    if (
-      typeof name !== "string" ||
-      !/^[\p{L}\p{N}_][\p{L}\p{N}\p{M}_.-]{0,24}$/u.test(name) ||
-      name.normalize("NFC") !== name ||
-      names.has(name.toLowerCase())
-    )
+    if (!validId(id) || accounts.has(id)) throw Error("Invalid or duplicate citizen ID");
+    if (!validName(name) || names.has(name.toLowerCase()))
       throw Error("Invalid or duplicate citizen name");
     accounts.set(id, name);
     names.add(name.toLowerCase());
@@ -51,7 +105,7 @@ function readCrew(file) {
     streamer,
     binding: fingerprint(keys),
     bind(saved) {
-      const original = saved?.version === 2 ? saved.keys : keys;
+      const original = saved?.version >= 2 ? saved.keys : keys;
       if (
         !Array.isArray(original) ||
         original.length !== keys.length ||
@@ -61,7 +115,8 @@ function readCrew(file) {
       )
         throw Error("The crew does not match this save");
       const labels = original.map((key, i) => [key, keys[i]]);
-      return { keys: original, binding: fingerprint(original), labels };
+      const identity = { keys: original, binding: fingerprint(original), labels };
+      return { ...identity, admissions: admissions(identity, accounts.keys(), saved?.arrivals) };
     },
     resolve: (event) => accounts.get(event?.senderId),
   };

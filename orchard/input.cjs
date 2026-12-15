@@ -4,6 +4,7 @@ function orderInput(crew, owner) {
   const recent = new Map();
   return (event) => {
     if (!event || typeof event !== "object" || Array.isArray(event)) return false;
+    if (event.type === "join") return !!crew.binding && owner.join(event.account, event.name);
     let sender, message;
     if (Object.hasOwn(event, "type")) {
       const { type, id, account, text } = event;
@@ -19,7 +20,7 @@ function orderInput(crew, owner) {
         text.length > 48
       )
         return false;
-      sender = crew.resolve({ senderId: account });
+      sender = crew.resolve({ senderId: account }) ?? owner.arrivalName(account);
       if (!sender) return false;
       // Replayed toggles would undo orders. Keep a bounded window per crew member.
       const ids = recent.get(account) ?? new Set();
@@ -29,10 +30,11 @@ function orderInput(crew, owner) {
       recent.set(account, ids);
       message = text;
     } else {
-      sender = crew.resolve(event);
+      sender = crew.resolve(event) ?? owner.arrivalName(event.senderId);
       message = event.message;
     }
-    if (!sender || !crew.names.includes(sender)) return false;
+    if (!sender || !(crew.names.includes(sender) || owner.arrivals().includes(sender)))
+      return false;
     if (message === "!flywheel") return sender === crew.streamer && owner.flywheel();
     if (message === "!lens") return sender === crew.streamer && owner.lens();
     return owner.chat(sender, message);
