@@ -97,6 +97,7 @@ async function build(browser) {
 
 chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
   try {
+    await import("../packages/client/orchard.mjs");
     await build(browser);
     await require("./regions.cjs")(browser);
   } finally {

@@ -10,7 +10,9 @@ node orchard/owner.cjs data/voyage.json --voyage --viewer
 ```
 
 Open http://127.0.0.1:4320/ on this computer. F follows the next citizen.
-I opens their inventory. Escape closes the panel or clears Following.
+I opens their inventory. Choose Skills beside their name to see levels
+and progress toward the next level. Kit returns to equipment. These
+controls affect only your view. Escape closes the panel or clears Following.
 In the Basin, I shows the citizen’s plan, cargo and gear. O or the
 portrait opens the site map. Banked goods count toward the citizen’s
 deliveries even when the city later spends them or the cargo spoils.

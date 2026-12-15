@@ -62,6 +62,13 @@ function unpackWorld(text, names, arrivals = []) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  const ledgers = new Set();
+  for (const member of world.crew) {
+    progression.validate(member);
+    if (member.xp === undefined) continue;
+    if (ledgers.has(member.xp)) throw Error("Shared experience ledger");
+    ledgers.add(member.xp);
+  }
   const mill = world.packs[1];
   if (
     regionIndex(world) === 3 &&

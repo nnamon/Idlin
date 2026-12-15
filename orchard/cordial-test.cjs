@@ -5,12 +5,15 @@ const names = fs
   .split("\n")
   .filter((line) => line.startsWith("names "))
   .flatMap((line) => line.split(" ").slice(1));
-const source = ["world", "save", "orders", "siege", "art/beds", "basin", "voyage"]
-  .map((name) => fs.readFileSync(`orchard/${name}.js`, "utf8"))
-  .join("\n");
-const { valley, stepVoyage, issueOrder, packWorld, unpackWorld, hunt, newPacks } = Function(
-  source + ";return {valley,stepVoyage,issueOrder,packWorld,unpackWorld,hunt,newPacks}",
-)();
+const {
+  valley,
+  stepVoyage,
+  issueOrder,
+  packWorld,
+  unpackWorld,
+  hunt,
+  newPacks,
+} = require("./runtime.cjs");
 
 function advance(t, tick) {
   while (t.tick < tick) stepVoyage(t);
