@@ -57,8 +57,20 @@ try {
   ]);
   assert.ok(unpack(openVoyage(names, file).snapshot(), names).expedition.siege.lens);
   const later = openVoyage(names, file);
-  for (let i = JSON.parse(later.snapshot())[0].tick; i < 14500; i++) later.step();
+  for (let i = JSON.parse(later.snapshot())[0].tick; i < 4935; i++) later.step();
   later.stop();
+  assert.equal(unpack(later.snapshot(), names).stores.Pears, undefined);
+  assert.deepEqual(send(event("dunkmaster3000", "!cordial")), ["rejected"]);
+  const pantry = path.join(folder, "pantry.json");
+  const normal = openVoyage(names, pantry);
+  for (let i = 1; i < 4935; i++) normal.step();
+  assert.ok(normal.chat("dunkmaster3000", "!cordial"));
+  normal.stop();
+  const placed = unpack(openVoyage(names, pantry).snapshot(), names);
+  assert.equal(placed.crew.find((m) => m.bottling)?.bottling.name, "dunkmaster3000");
+  const resumed = openVoyage(names, file);
+  for (let i = JSON.parse(resumed.snapshot())[0].tick; i < 14500; i++) resumed.step();
+  resumed.stop();
   assert.deepEqual(send(event("LuckyLuka_", "!flywheel"), event("joshyboy88", "!flywheel")), [
     "rejected",
     "accepted",

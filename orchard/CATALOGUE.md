@@ -1448,3 +1448,26 @@ from before receipts existed still settles at departure. crossing.cjs
 checks a missed departure with a stored sash and equipped cloak, a
 tampered save, a fifth wound and a return after the recovery interval.
 The ferry at the ordinary flood returns before the city leaves.
+
+### Pear cordial
+
+On the High Road, `availableOrders` reserves the earliest free grower
+and charges three pears, one salt and two reeds. The requester can cancel
+through local press time 127 before the simulation runs that step. West
+starts at travel 73 and east at 171. The grower spends 22 extra ticks at
+the press after oil or resin. At 148 the client gets the maker's name in
+`cordial`. The shift releases at 179 after the walk home. A grower can
+bottle for themselves. Stores stay untouched without an order.
+
+`paintCordial` in art/trades.js draws the inventory flask and the
+two spouts in garden.js use the same artwork at 0.42 scale. Fill and cork
+use the local press clock. The racked flask stays visible until unloading.
+`cordial.webp` begins at tick 5133, 52 frames at 20 fps. Compare
+`cordial.jpg` and `cordial-return.jpg` for storage and use.
+
+The first loaded walk back on an ordinary landing transfers the maker
+credit to `drinking`. Speed multiplies by 1.2 alongside the pack harness.
+Arrival or ferry rescue clears it. Waiting for a crossing consumes no extra
+doses. The unopened provision survives journeys in storage. With the
+fifteen-person fixture, dunkmaster3000 unloads at tick 6016 instead of
+6038. See cordial-test.cjs for save checks during filling and use.

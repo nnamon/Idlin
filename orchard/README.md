@@ -19,6 +19,12 @@ clears it. During travel the card shows a requested trail when there is one.
 Assignments are settled at arrival. The card keeps recent delivery and
 credit messages ahead of the request.
 
+On the viaduct after a Basin trip, select a citizen and press Z to order
+pear cordial. The glasshouse needs three pears, one salt and two reeds.
+Z cancels until bottling starts. I shows the flask in storage once filled.
+Hover over it to see the grower. Following credits them on the next loaded
+walk home. See `cordial-test.cjs` for the paired Rimewater runs.
+
 ## Portable broadcast
 
 [Run the local edition](LOCAL.md) from its unpacked folder. It includes the

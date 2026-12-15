@@ -282,6 +282,19 @@ function showGarden(camera, fraction) {
   pen.drawImage(gardenLayer, 95, 164, 280, 216);
   if (town.seedWheel === "installed") showSeedWheel(fraction);
   if (town.meter === "installed") showResinMeter(fraction);
+  if (
+    town.stores?.Pears != null ||
+    town.crew.some((m) => m.bottling || m.cordial || m.work?.bottled)
+  ) {
+    const { path, rod } = ironwork(pen);
+    path("M219 277H245L247 281H217Z", "#372421");
+    rod(218, 279, 246, 279, 1.1, "#c69258");
+    for (const x of [226, 238]) {
+      rod(x, 256, x, 260, 3.6, "#302326");
+      rod(x - 0.6, 256, x - 0.6, 260, 1, "#e1b376");
+      rod(x - 2, 256, x + 2, 256, 1.8, "#a66139");
+    }
+  }
   for (const [home, center, sign] of [
     [154, 146, 1],
     [225, 323, -1],
@@ -309,10 +322,29 @@ function showGarden(camera, fraction) {
         ellipse(across - 0.35, top - 0.92, 2.16, 2.27, "#ef8529");
         ellipse(across - 0.8, top - 1.7, 0.91, 0.78, "#ffda76");
       }
+    if (work?.bottled || (grower?.bottling && work?.resinAge >= 61)) {
+      const age = work.resinAge - 61 + fraction;
+      const x = 232 - sign * 6;
+      pen.save();
+      pen.translate(x, 272);
+      ellipse(0, 7, 6, 1.6, "#261c19");
+      if (age < 14) line(0, -12, 0, -5, "#e8b14a", 1.4);
+      pen.scale(0.42, 0.42);
+      paintCordial(pen, smoothUnit(age / 14), smoothUnit((age - 14) / 5));
+      pen.restore();
+    }
     const scale =
       (0.7 + 286 * 0.00034) * 0.7 * 1.08 * (grower ? atlas.scale[costumes.get(grower.name)] : 0.96);
     pen.save();
-    pen.translate((sign === 1 ? 205 : 259) + sign * 16 * scale, 286 - 50 * scale);
+    // The counterweight draws the wheel up the guide when the press releases.
+    const axle = (sign === 1 ? 205 : 259) + sign * 16 * scale;
+    const hub = 286 - 50 * scale;
+    const age = (work?.resinAge ?? -20) + fraction;
+    const lift = 18 * (1 - smoothUnit((age + 9) / 9) + smoothUnit((age - 39) / 8));
+    line(axle, hub - 18, axle, hub, "#382928", 3);
+    line(axle - 0.6, hub - 18, axle - 0.6, hub, "#b78651", 0.9);
+    line(axle, hub - 18, 232 - sign * 10, 235, "#5d402f", 2);
+    pen.translate(axle, hub - lift);
     pen.scale(sign, 1);
     pen.rotate(turn * Math.PI * 2);
     ellipse(0, 0, 7.5, 7.5, "#30262a");
@@ -328,11 +360,11 @@ function showGarden(camera, fraction) {
     pen.restore();
   }
   for (let index = 0; index < (town.balm?.length || 0); index++) {
-    const across = 228 + index * 8;
-    ellipse(across, 277, 3.7, 5, "#542523");
-    ellipse(across, 276, 3, 4, "#de6a21");
-    line(across, 270, across, 273, "#f8d897", 3);
-    ellipse(across - 1, 275, 1, 1.6, "#fff5bc");
+    const across = 244 - index * 8;
+    ellipse(across, 284, 3.7, 5, "#542523");
+    ellipse(across, 283, 3, 4, "#de6a21");
+    line(across, 277, across, 280, "#f8d897", 3);
+    ellipse(across - 1, 282, 1, 1.6, "#fff5bc");
   }
   pen.restore();
 }

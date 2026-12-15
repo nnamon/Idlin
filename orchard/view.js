@@ -2098,6 +2098,7 @@ function draw() {
         ? `One glass due from ${selected.client}`
         : null;
     const context =
+      (selected.drinking ? selected.drinking + "’s cordial · 20% faster" : null) ??
       footingNote(town, selected) ??
       reason ??
       (entrusted ? "Hawk carrying glass" : null) ??
@@ -2441,6 +2442,7 @@ function inventoryGroups(member) {
   if (member.mantle) equipped.push([member.mantle === 2 ? "Silver mantle" : "Tawny mantle", 1]);
   if (member.plume) equipped.push([feather(member.plume), 1]);
   if (member.seal) equipped.push(["Abbey seal", 1]);
+  if (member.cordial) stored.push(["Pear cordial", 1]);
   if (member.rosin) equipped.push([`Boot resin by ${member.rosin}`, 1]);
   if (member.tusk)
     equipped.push([
@@ -2452,6 +2454,7 @@ function inventoryGroups(member) {
   const basin = Object.entries(member.basinReceipt ?? {});
   const stores = Object.entries(town.stores ?? {}).filter(([, count]) => count > 0);
 
+  const grower = !member.cordial && town.crew.find((m) => m.bottling === member);
   const receipt = member.partsReceipt;
   const delivered = member.action === "Unloading" && receipt && town.tick - receipt.at < 20;
   return [
@@ -2460,6 +2463,14 @@ function inventoryGroups(member) {
       : [member.rescue ? "Secured" : "Carried", carried],
     ["Equipped", equipped],
     ["Stored", stored],
+    ...(grower
+      ? [
+          [
+            "Glasshouse",
+            [[(pressTime(town, grower) > 127 ? "Filling · " : "Ordered · ") + grower.name, 1]],
+          ],
+        ]
+      : []),
     ...(member.loomOrder
       ? [
           [
@@ -2500,6 +2511,7 @@ const orderKeys = {
   style: "k",
   sash: "v",
   laurel: "n",
+  cordial: "z",
   press: "p",
   lend: "l",
   borrow: "l",
@@ -2577,6 +2589,8 @@ function refreshOrders() {
       const entry = document.createElement("dd");
       const count = document.createElement("span");
       count.textContent = quantity > 1 ? `×${quantity}` : "";
+      if (name === "Pear cordial")
+        entry.title = "Bottled by " + selected.cordial + " · Next loaded return 20% faster";
       if (title !== "Lost gear" && name === "Laurel cloak" && selected.laurel)
         entry.title = "Woven by " + selected.laurel.maker + " · Keeps winter protection";
       if (title !== "Lost gear" && name === "Silver sash" && selected.sash)
@@ -2596,7 +2610,10 @@ function refreshOrders() {
         list.append(entry);
         continue;
       }
-      if (title === "Court")
+      if (title === "Glasshouse") {
+        entry.title = "Pear cordial · Next loaded return 20% faster";
+        entry.append(itemStudy("Pear cordial"));
+      } else if (title === "Court")
         entry.append(
           itemStudy(selected.loomOrder.kind === "laurel" ? "Laurel cloak" : "Silver sash"),
         );
@@ -2611,6 +2628,8 @@ function refreshOrders() {
         if (title === "Last Basin") entry.title = "Delivered before city spending and spoilage";
         else if (!town.flywheel && Object.hasOwn(wheelCost, name))
           entry.title = "Flywheel · " + wheelCost[name] + " " + name.toLowerCase() + " needed";
+        else if (["Pears", "Salt", "Reeds"].includes(name))
+          entry.title = "Pear cordial · 3 pears, 1 salt and 2 reeds";
         else if (name === "Wool" || name === "Hemp")
           entry.title = "Laurel cloak · 4 wool and 2 hemp";
         else if (name === "Silver" || name === "Flax")

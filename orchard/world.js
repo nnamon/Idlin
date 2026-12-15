@@ -1468,20 +1468,41 @@ function bookGarden(town) {
     member.picked = false;
   }
 }
+function pressTime(town, member) {
+  return town.travel - (berth(member)[0] < 200 ? 73 : 171);
+}
+function canBottle(town, member) {
+  return (
+    town.phase === "travel" &&
+    !town.expedition &&
+    member.garden &&
+    ![
+      town.commission?.client,
+      town.commission?.maker,
+      town.hawk?.keeper,
+      town.freight?.porter,
+      town.freight?.driver,
+      town.freight?.smith,
+      town.kiln?.maker,
+    ].includes(member) &&
+    !member.booking
+  );
+}
 function pressFruit(town, member, work) {
   const home = berth(member),
     west = home[0] < 200,
     sign = west ? 1 : -1;
   const fruit = west ? 165 : 306,
     still = west ? 205 : 259;
-  const time = town.travel - (west ? 73 : 171);
+  const time = pressTime(town, member);
+  const finish = member.bottling ? 149 : 127;
   const stages = [
     [0, ...home],
     [26, fruit, 288],
     [48, fruit, 288],
     [66, still, 286],
-    [127, still, 286],
-    [157, ...home],
+    [finish, still, 286],
+    [finish + 30, ...home],
   ];
   const next = stages.findIndex((stage) => stage[0] > time);
   if (next > 0) {
@@ -1494,16 +1515,16 @@ function pressFruit(town, member, work) {
   member.face =
     time >= 26 && time < 48
       ? -sign
-      : time >= 48 && time < 127
+      : time >= 48 && time < finish
         ? sign
         : Math.sign(work.left - work.prior) || member.face;
-  work.lacing = (time >= 26 && time < 48) || (time >= 105 && time < 127);
-  work.laceAge = time - (time < 48 ? 26 : 105);
+  work.lacing = (time >= 26 && time < 48) || (time >= 105 && time < finish);
+  work.laceAge = time - (time < 48 ? 26 : time < 127 ? 105 : 127);
   work.tendingResin = time >= 66 && time < 105;
   work.resinAge = time - 66;
   work.carrying = time >= 48 && time < 66;
   member.action =
-    time < 0 || time >= 157
+    time < 0 || time >= finish + 30
       ? "Aboard"
       : time < 26
         ? "Going to the citrus trees"
@@ -1517,7 +1538,16 @@ function pressFruit(town, member, work) {
                 ? member.distill
                   ? "Bottling boot resin"
                   : "Drawing oil to the still"
-                : "Leaving the glasshouse";
+                : time < finish
+                  ? "Bottling pear cordial"
+                  : "Leaving the glasshouse";
+  if (member.bottling && time === 148) {
+    work.bottled = true;
+    member.bottling.cordial = member.name;
+    town.notice = [member.name, "Bottled pear cordial for " + member.bottling.name];
+  }
+  // Keep the extended shift until the walk back to berth is over.
+  if (member.bottling && time === 179) member.bottling = null;
   if (time === 39) member.picked = true;
   if (time === 66 && town.seedWheel === "stored") {
     town.seedWheel = "installed";
@@ -2499,6 +2529,7 @@ function launch(town) {
     if (swept) points.push([start[0] + 14, 667], [Math.max(1190, start[0]), 719]);
     else points.push([1324, 701], [1302, 748]);
     points.push(target);
+    if (member.drinking) member.drinking = null;
     member.rescue = { path: route(points), at: 0, previous: 0, swept };
     member.action = lost ? `Lost ${lost} glass · to the ferry` : "To the ferry";
   }
@@ -2805,7 +2836,13 @@ function stepTown(town) {
     const remaining = (road.trail ?? road).length - member.progress;
     const onIce = member.returnRoad && !road.refuge && remaining >= 70 && remaining < 418;
     const narrowIce = skirtingIce(member);
+    const laden = member.load > 0 && member.direction < 0 && member.progress > 0;
+    if (laden && member.cordial) {
+      member.drinking = member.cordial;
+      member.cordial = null;
+    }
     const speed =
+      (laden && member.drinking ? 1.2 : 1) *
       (narrowIce ? 4.4 : onIce ? 7 : scout ? 5.2 - drag * 1.4 : role < 2 ? 4.4 : 3.1) *
       (carrying ? 1.2 : 1) *
       trailPace(town, member, remaining);
@@ -2895,6 +2932,7 @@ function stepTown(town) {
         member.load = 0;
       }
     } else if (member.progress === 0 && member.direction === -1) {
+      if (member.drinking) member.drinking = null;
       if (member.rosin && member.load) {
         const maker = town.crew.find((worker) => worker.name === member.rosin);
         const receipt = {

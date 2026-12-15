@@ -78,6 +78,30 @@ function unpackWorld(text, names) {
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))
     throw Error("Incompatible expedition");
   for (const citizen of world.crew) {
+    if (
+      (citizen.cordial != null && !roster.includes(citizen.cordial)) ||
+      (citizen.drinking != null &&
+        (!roster.includes(citizen.drinking) ||
+          citizen.cordial ||
+          !citizen.load ||
+          citizen.direction !== -1 ||
+          !citizen.progress ||
+          world.phase === "travel"))
+    )
+      throw Error("Invalid cordial");
+    if (citizen.bottling != null) {
+      const client = citizen.bottling;
+      if (
+        !world.crew.includes(client) ||
+        !canBottle(world, citizen) ||
+        pressTime(world, citizen) > 179 ||
+        world.crew.some((other) => other !== citizen && other.bottling === client) ||
+        (pressTime(world, citizen) >= 149
+          ? client.cordial !== citizen.name
+          : client.cordial != null)
+      )
+        throw Error("Invalid bottling shift");
+    }
     if (citizen.sashOrder) {
       if (citizen.loomOrder) throw Error("Invalid court commission");
       citizen.loomOrder = { ...citizen.sashOrder, kind: "sash" };

@@ -366,6 +366,11 @@ The glasshouse flywheel uses tin, quartz and bog oak on repeat expeditions.
 Check the reserve at the first wave with flywheel.cjs. Both city orders
 default to keeping the materials. See the catalogue for charge timing.
 
+The two glasshouse shifts can bottle stored pears with salt and reeds.
+Run cordial-test.cjs for the paired journeys, owner-test.cjs for chat and
+cordial.cjs for the live views. The expedition itself never uses the flask.
+A crew with no available grower has to wait for another crossing.
+
 The court spends flax and silver on sashes and wool and hemp on cloaks. See
 [the catalogue](CATALOGUE.md) and sash-test.cjs. Other unused Basin
 goods still need recipes. A stored cloak or sash survives an expedition casualty. A worn one is lost. An order can wait several crossings for a free worker. In the solo
@@ -382,7 +387,13 @@ fixture the smith can weave once the fitting bench and forge are idle.
 | Citizen art     | `wardrobe.cjs` and `replay.cjs`                                  | Compare the moving hems against `mantles-steps.png` after a change to the walk. Check cloth during abrupt turns and handoffs next. |
 | Combat          | `hunt-test.cjs`, `hunt.cjs` and `sortie.cjs`                     | Both maps use saved styles. The long hunt test covers 1–15 citizens. Check loot balance and freight defence separately.            |
 | Viewer          | `smoke.cjs` and `replay.cjs`                                     | broadcast-test.cjs covers local reconnects. Authenticate senders and bind stable IDs before replacing the fixture.                 |
-| Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Run `voyage-pace.cjs` across four transitions. Measure a full stream before claiming a frame budget.                               |
+| Performance     | `pace.cjs` and the four short combat samples in `expedition.cjs` | Repeat `voyage-pace.cjs` after camera changes. Measure a full stream before claiming a frame budget.                               |
+
+At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens
+visible over ticks 2234–2334, 4370–4520, 4875–5015 and 5290–5430.
+Two of 3183 frame intervals exceeded 33 ms. The slowest 95th percentile
+for the drawing callback was 14.5 ms on departure. This short run used
+the default voyage without a cordial order. See dist/voyage-pace.json.
 
 Decide which existing VM and item rules survive by running that trip, rather
 than importing the old camera, city, equipment economy or cycle wholesale.

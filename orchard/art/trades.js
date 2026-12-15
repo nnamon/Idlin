@@ -152,6 +152,45 @@ function laurelClasp(ink) {
   }
   disc(0, 8, 2, 2, "#d3b378");
 }
+// Reed sleeve around a flattened green glass flask. Fill from the heel.
+function paintCordial(ink, fill = 1, cork = 1) {
+  const { path, disc, rod, wash } = ironwork(ink);
+  const bottle =
+    "M-4 -14L-4 -8C-4 -5 -13 -6 -13 4Q-13 13 -7 16Q0 18 8 16Q13 12 13 4C13 -5 4 -5 4 -8L4 -14Z";
+  path(bottle, "#191f20", 2.6);
+  path(bottle, wash(-12, -3, 11, 4, "#346456", "#9bb99c", "#51756b", "#193836", "#416352"));
+  ink.save();
+  ink.clip(new Path2D(bottle));
+  const surface = 17 - fill * 21;
+  ink.fillStyle = wash(-10, 3, 11, 5, "#70412b", "#d79836", "#8c471f", "#45281e");
+  ink.fillRect(-14, surface, 28, 22);
+  disc(0, surface, 13, 1.4, "#dda657");
+  const basket = "M-14 4Q0 9 14 4L12 18H-11Z";
+  path(basket, wash(-12, 6, 10, 12, "#836038", "#bc9355", "#6a482c", "#39291f"));
+  for (const x of [-12, -9, -5, 0, 5, 9, 12]) rod(x, 5, x * 0.68, 17, 1.5, "#51341e");
+  for (const y of [5, 8, 11, 14]) {
+    path("M-13 " + y + "q12 5 26 0", "#422d20", 2);
+    path("M-13 " + (y - 0.6) + "q12 5 26 0", "#c09251", 1.2);
+    path("M-10 " + (y + 0.2) + "l5 1", "#ecd095", 0.85);
+  }
+  if (ink.canvas.width === 80) scumble(ink, basket, -14, 4, 28, 15);
+  ink.restore();
+  path("M-2 -11L-2 -7Q-2 -5 -7 -3L-9 0", "#cee0bf", 1.5);
+  path("M10 0Q12 2 11 5", "#738f76", 1);
+  disc(-9, 2, 1, 1.6, "#fff5cf");
+  if (cork > 0) {
+    ink.save();
+    ink.translate(0, -(1 - cork) * 9);
+    path("M-3 -17H3L2 -13H-2Z", "#432a22", 2);
+    path("M-3 -17H3L2 -13H-2Z", "#905336");
+    disc(0, -17, 3.3, 1.2, "#e0aa71");
+    ink.restore();
+  }
+  rod(-4, -13, 4, -13, 3, "#214237");
+  rod(-4, -14, 1, -14, 1.1, "#d6e4c8");
+  path("M-4 -9Q1 -7 5 -9Q12 -10 14 -5Q8 -4 5 -9L9 -1", "#612829", 2);
+  path("M-3 -10L3 -9M6 -9L11 -8", "#c16a46", 1);
+}
 function itemStudy(name, jewel) {
   const icon = document.createElement("canvas");
   icon.width = icon.height = 80;
@@ -164,7 +203,8 @@ function itemStudy(name, jewel) {
   const steel = wash(-8, -14, 6, 12, "#e9ece3", "#829998", "#463446", "#9cb6b6");
   const glass = wash(-9, -9, 8, 15, "#fffced", "#84d5cd", "#288484", "#29334c");
   const dark = "#141723";
-  if (salvageParts.has(name)) paintSalvage(ink, salvageParts.get(name));
+  if (name === "Pear cordial") paintCordial(ink);
+  else if (salvageParts.has(name)) paintSalvage(ink, salvageParts.get(name));
   else if (guardRewards.has(name)) paintReward(ink, jewel ?? guardRewards.get(name), true);
   else if (name === "Laurel cloak") {
     const wrap =

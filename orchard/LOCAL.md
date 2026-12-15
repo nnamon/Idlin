@@ -24,6 +24,12 @@ an order, paste this line into the terminal and press Enter.
 { "sender": "LuckyLuka_", "message": "!trail" }
 ```
 
+During travel after a Basin harvest, send `!cordial` while a grower has
+a free bottling shift. It costs three pears, one salt and two reeds.
+Repeat before bottling starts to cancel and recover the ingredients.
+The next time that citizen walks a load back to the quay, they move
+20% faster for that return. A rescue ends the effect.
+
 After the first return from the Basin, send `!sash` to commission a
 silver sash for three flax and two silver. Repeat to cancel before a
 weaver takes the order. Inspect the citizen to check progress. Once

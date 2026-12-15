@@ -51,6 +51,28 @@ function availableOrders(world, citizen) {
       });
     }
   }
+  const brewer = world.crew.find((m) => m.bottling === citizen);
+  const recipe = { Pears: 3, Salt: 1, Reeds: 2 };
+  if (brewer && pressTime(world, brewer) <= 127) {
+    offer("cordial", "Cancel pear cordial", () => {
+      for (const [item, count] of Object.entries(recipe)) world.stores[item] += count;
+      brewer.bottling = null;
+    });
+  } else if (
+    !brewer &&
+    !citizen.cordial &&
+    !citizen.drinking &&
+    Object.entries(recipe).every(([item, count]) => world.stores?.[item] >= count)
+  ) {
+    const hand = world.crew
+      .filter((m) => canBottle(world, m) && !m.bottling && pressTime(world, m) <= 127)
+      .sort((a, b) => pressTime(world, b) - pressTime(world, a))[0];
+    if (hand)
+      offer("cordial", "Pear cordial · 3 pears, 1 salt, 2 reeds", () => {
+        for (const [item, count] of Object.entries(recipe)) world.stores[item] -= count;
+        hand.bottling = citizen;
+      });
+  }
   const duty = citizen.preference === 1 ? -1 : citizen.preference + 1;
   offer("duty", ["Prefer quay work", "Take turns", "Prefer expeditions"][duty + 1], () => {
     citizen.destination = null;
