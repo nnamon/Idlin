@@ -11,6 +11,25 @@ Keep one simulation per save. Move rules across one at a time, with tests
 against the original package. The viewer keeps the painted projection and
 Following controls. It must never run a second copy of an owner’s world.
 
+## Workshop saves
+
+[Glass casting](../../orchard/kiln.ts) stores a job directly in the world
+record. `glass-v1` fixes the five walks, travel ticks, two oil and one iron
+for one glass. The maker is a permanent citizen key. The berth checks
+that key against the crew and selects the route. The owner and viewer
+derive the schedule from the same deck landmarks. The travel counter
+already says which debits and casts have happened.
+
+Keep the old recipe available when adding a new one. Choose a recipe
+when booking work and resolve the saved ID on load. Repeating selection
+on load could give the job to another citizen after the cast changes the
+maker’s tally. Older jobs with linked routes supply the original maker.
+Freight, bench bookings and the other occupations still use graph
+references. Movement distances still use floating point.
+
+Run `node orchard/kiln-test.cjs` after building the rules. It resumes an
+upper and a lower berth before, on and after both debits and the cast.
+
 ## Migration order
 
 1. **Orders.** The portable owner now consumes the message fields of

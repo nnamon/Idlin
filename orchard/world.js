@@ -15,7 +15,8 @@ const {
   shelf,
 } = createRoutes();
 const { deckPoint, scheduleDeck, createDeck } = orchardRules.deck;
-const { berths, stairs, deckFlights, berth, deckAccess, transfer, approachBerth } = createDeck();
+const layout = createDeck();
+const { berths, stairs, deckFlights, berth, deckAccess, transfer, approachBerth } = layout;
 const { fieldEngines, bankGuards, circuit } = content;
 const regionNames = circuit.map((stop) => stop.name);
 const valveDistance = 250;
@@ -959,6 +960,8 @@ function soloJob(town, member) {
   if (role >= 5) smallParty(town, member);
 }
 const journeyTicks = 430;
+const { fitted, fireKiln, spareOil, spareIron, kilnRecord, createKiln } = orchardRules.kiln;
+const { planKiln, restoreKiln } = createKiln(layout, journeyTicks);
 function winterRun(names, boots, help, press = false) {
   const world = valley(names),
     hunter = world.crew.find((member) => member.name === "SirNapsAlot");
@@ -1055,99 +1058,6 @@ function benchWork(town, member, work) {
         : "Returning from the bench"
       : "Aboard";
   if (age === 34) fitGlass(town, member);
-}
-function planKiln(town) {
-  town.kiln = null;
-  if (town.oil < 2 || town.iron < 1 + Number(!!town.freight?.porter)) return;
-  const makers = town.crew.filter(
-    (member) =>
-      member.preference < 0 &&
-      !member.reserved &&
-      !member.booking &&
-      member !== town.freight?.driver &&
-      member !== town.freight?.porter &&
-      fitted(member) < 3,
-  );
-  makers.sort((first, second) => (first.castings || 0) - (second.castings || 0));
-  const maker = makers[0];
-  if (!maker) return;
-  const home = berth(maker),
-    access = home[1] < 310 ? stairs : deckAccess(home);
-  const runs = [
-    route([home, ...access, [271, 400], [246, 372]]),
-    route([
-      [246, 372],
-      [321, 364],
-      [409, 366],
-    ]),
-    route([
-      [409, 366],
-      [490, 381],
-      [548, 370],
-    ]),
-    route([
-      [548, 370],
-      [473, 370],
-    ]),
-    route([[473, 370], [491, 402], ...[...access].reverse(), home]),
-  ];
-  const speed = Math.max(4.5, runs.reduce((total, run) => total + run.length, 0) / 343);
-  const lengths = runs.map((run) => Math.ceil(run.length / speed));
-  const start = Math.max(
-    0,
-    Math.min(
-      132 - lengths[0] - lengths[1],
-      journeyTicks - 79 - lengths.reduce((sum, value) => sum + value, 0),
-    ),
-  );
-  const oil = start + lengths[0] + 9,
-    lit = oil + lengths[1],
-    iron = lit + lengths[2] + 9,
-    turn = iron + lengths[3];
-  town.kiln = {
-    maker,
-    runs,
-    lengths,
-    start,
-    oil,
-    lit,
-    iron,
-    turn,
-    cast: turn + 41,
-    finish: turn + 54,
-  };
-}
-function fireKiln(town, member, work) {
-  const { runs, lengths, start, oil, lit, iron, turn, cast, finish } = town.kiln;
-  const time = town.travel;
-  const stage = time < oil ? 0 : time < lit ? 1 : time < iron ? 2 : time < finish ? 3 : 4;
-  const age = time - [start, oil, lit, iron, finish][stage];
-  const path = runs[stage],
-    along = path.length * Math.min(1, Math.max(0, age / lengths[stage]));
-  [work.left, work.level] = position(path, along);
-  member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
-  member.face = Math.sign(work.left - work.prior) || (stage === 0 || stage === 3 ? -1 : 1);
-  work.carrying = stage === 1 || (stage === 3 && time < turn);
-  work.tending = time >= turn && time < finish;
-  member.action =
-    time < start || (stage === 4 && along === path.length)
-      ? "Aboard"
-      : [
-          "Collecting lamp oil",
-          "Fueling the furnace",
-          "Fetching an iron mould",
-          "Carrying the mould",
-          "Bringing glass home",
-        ][stage];
-  if (work.tending) member.action = time < cast ? "Turning the glass drum" : "Cooling the glass";
-  if (time === oil) town.oil -= 2;
-  if (time === iron) town.iron--;
-  if (time === cast) {
-    member.stash++;
-    member.castings = (member.castings || 0) + 1;
-    town.glass++;
-    town.notice = [member.name, "Cast one glass for the next fitting"];
-  }
 }
 function liftTicks(town) {
   return town.winchDrum === "installed" ? 20 : 30;
@@ -1475,9 +1385,6 @@ function pressFruit(town, member, work) {
       ];
     }
   }
-}
-function fitted(member) {
-  return member.inlay + Number(member.grip) + Number(!!member.harness);
 }
 function fitGlass(town, member) {
   if (member.tailoring) {
@@ -1995,7 +1902,7 @@ function deckWork(town, member) {
     return;
   }
   if (member === town.kiln?.maker) {
-    fireKiln(town, member, work);
+    fireKiln(town, work);
     return;
   }
   if (member === town.hawk?.keeper) {
@@ -2018,13 +1925,8 @@ function deckWork(town, member) {
   }
   const destination = trade === "oil" ? (home < 200 ? 128 : 271) : home < 560 ? 520 : 581;
   const station = trade === "oil" ? (home < 200 ? 155 : 246) : 568;
-  const spareOil = town.oil - (town.kiln && town.travel <= town.kiln.oil ? 2 : 0);
-  const spareIron =
-    town.iron -
-    Number(town.freight?.state === "empty") -
-    Number(!!town.kiln && town.travel <= town.kiln.iron);
-  const refining = trade === "oil" && spareOil > 0 && town.fuel < 3;
-  const forging = trade === "iron" && spareIron > 0 && town.parts < 3;
+  const refining = trade === "oil" && spareOil(town) > 0 && town.fuel < 3;
+  const forging = trade === "iron" && spareIron(town) > 0 && town.parts < 3;
   if (!age) work.batch = refining || forging;
   const active = work.batch && clock >= 0 && town.travel - age + duration < 425;
   const part = active ? Math.min(1, age / 42, (duration - age) / 42) : 0;

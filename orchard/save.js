@@ -176,7 +176,12 @@ function packWorld(world) {
       ids.set(value, index);
       const record = Array.isArray(value) ? [] : {};
       records.push(record);
-      for (const key of Object.keys(value)) record[key] = link(value[key]);
+      for (const key of Object.keys(value)) {
+        record[key] =
+          value === world && key === "kiln" && world.kiln
+            ? kilnRecord(world.kiln)
+            : link(value[key]);
+      }
     }
     return [ids.get(value)];
   }
@@ -193,9 +198,13 @@ function unpackWorld(text, names, arrivals = []) {
   const legacy = !Object.hasOwn(records[0], "$schema");
   if (!legacy && records[0].$schema !== 2) throw Error("Unsupported world schema");
   delete records[0].$schema;
+  const job = records[0].kiln;
+  if (Array.isArray(job) && job.length !== 1) throw Error("Invalid kiln reference");
+  const plainJob = !legacy && job !== null && typeof job === "object" && !Array.isArray(job);
   for (const record of records) {
     if (!record || typeof record !== "object") throw Error("Invalid world record");
     for (const [key, value] of Object.entries(record)) {
+      if (plainJob && record === records[0] && key === "kiln") continue;
       if (!Array.isArray(value)) {
         if (value !== null && typeof value === "object") throw Error("Invalid world field");
         continue;
@@ -232,6 +241,40 @@ function unpackWorld(text, names, arrivals = []) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  if (world.kiln != null) {
+    if (
+      world.phase !== "travel" ||
+      !Number.isSafeInteger(world.travel) ||
+      world.travel < 0 ||
+      world.travel >= journeyTicks
+    )
+      throw Error("Invalid kiln time");
+    // Older snapshots linked to a full job graph. Resolve the original maker
+    // before rebuilding the route, even if the supplies have already been spent.
+    if (
+      !plainJob &&
+      (!world.crew.includes(world.kiln.maker) ||
+        !Array.isArray(world.kiln.runs) ||
+        world.kiln.runs.length !== 5 ||
+        world.kiln.runs[0]?.points?.[0] !== berth(world.kiln.maker))
+    )
+      throw Error("Invalid legacy kiln job");
+    world.kiln = restoreKiln(world.crew, plainJob ? job : kilnRecord(world.kiln));
+    const maker = world.kiln.maker;
+    if (
+      maker.reserved ||
+      maker.booking ||
+      maker.garden ||
+      maker.embroidery ||
+      maker === world.freight?.porter ||
+      maker === world.freight?.driver ||
+      maker === world.freight?.smith ||
+      maker === world.hawk?.keeper ||
+      maker === world.commission?.maker ||
+      maker === world.commission?.client
+    )
+      throw Error("Invalid kiln assignment");
+  }
   loot.validate(world);
   const ledgers = new Set();
   for (const member of world.crew) {
