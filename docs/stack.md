@@ -13,7 +13,7 @@ TypeScript throughout, in a pnpm workspace. Everything runs in containers.
 | Captures        | `tools/capture`, Playwright (Chromium)  | Loads the viewer in capture mode, steps the clock, saves frames, and with `--review` the watch-review set and its metrics.                                                                                                                                   |
 | Tests           | Vitest                                  | Unit tests beside the code; determinism and snapshot tests in `packages/sim`.                                                                                                                                                                                |
 | Lint and format | Biome                                   | One fast tool for both.                                                                                                                                                                                                                                      |
-| CI              | GitHub Actions                          | One required job, `gate`: install, lint, typecheck, test.                                                                                                                                                                                                    |
+| CI              | GitHub Actions                          | The required `gate` job runs the workspace checks and builds and tests both portable Orchard entry points.                                                                                                                                                   |
 
 ## Containers
 
@@ -273,8 +273,12 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
 - Every service uses Docker's default bridge (`network_mode: bridge`), so the
   project creates no network of its own.
 
-CI runs the same `pnpm gate` directly on the runner. The container rule exists
-to protect the development machine, and a throwaway runner needs no protection.
+CI runs `pnpm gate` directly on the runner. The same required job then
+installs the Chromium shell for the workspace Playwright version and runs
+`sh orchard/baseline.sh --portable`. This builds in an empty directory so
+the rules bundle from the simulation tests cannot hide a missing build
+step. See [Orchard verification](../orchard/README.md#build-and-verify)
+for the local capture command.
 
 The capture workflow's `long-tests` job runs `pnpm test` with `IDLIN_LONG=1`,
 the long sweeps at full size, and then the landing generator's time budget in

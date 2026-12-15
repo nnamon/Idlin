@@ -165,7 +165,8 @@ async function smoke(browser, finder = false) {
     console.error(error.message);
   });
   page.on("requestfailed", (request) => errors.push(request.url()));
-  await page.goto(`${pathToFileURL(path.join(__dirname, "index.html")).href}?route=lock`);
+  const entry = process.argv[2] ?? path.join(__dirname, "index.html");
+  await page.goto(`${pathToFileURL(entry).href}?route=lock`);
   await page.waitForFunction(() => window.built);
   const snapshot = () =>
     page.evaluate(() => [town.tick, town.crew.length, visible.length, canvas.width]);

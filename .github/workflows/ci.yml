@@ -15,7 +15,8 @@ concurrency:
 jobs:
   gate:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Includes a clean terrain bake and two Chromium sessions after the tests.
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,3 +44,13 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm gate
+      - name: Install the Chromium shell pinned by the capture package
+        run: pnpm --filter @idlin/capture exec playwright install --with-deps --only-shell chromium
+      - name: Build Orchard and test the portable browser and local owner
+        run: sh orchard/baseline.sh --portable
+      - uses: actions/upload-artifact@v7
+        with:
+          name: orchard-${{ github.sha }}
+          path: captures/orchard-portable
+          if-no-files-found: error
+          retention-days: 7

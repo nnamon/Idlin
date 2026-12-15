@@ -211,9 +211,17 @@ with the arrow keys, scrub to a frame or play at quarter speed. Escape
 restores the previous playback setting.
 
 From the repository root, install the workspace dependencies once with
-`docker compose run --rm dev pnpm install`. `orchard/baseline.sh` runs all nine
-Node simulation tests, builds the artwork, runs the full capture suite and
-checks `baseline.html`. To build only the artwork or run individual checks,
+`docker compose run --rm dev pnpm install`. The full baseline includes
+the eleven Orchard gate suites, endurance and the reference page checks.
+For the shorter CI check, first check the capture service as above. Run
+`docker compose run --rm --entrypoint sh capture orchard/baseline.sh --portable`.
+It builds fresh rules and artwork, opens the packaged HTML in Chromium,
+then exercises the read-only viewer through a local owner restart. It
+copies twelve frames, including search and combat warnings, to `captures/orchard-portable/` and leaves the
+reference page intact. CI keeps those frames for seven days in the
+`orchard-` artifact for the tested commit.
+
+To build only the artwork or run individual checks,
 confirm no other capture is running before starting a capture command:
 
 ```sh
