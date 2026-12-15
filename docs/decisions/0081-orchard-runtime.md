@@ -81,10 +81,33 @@ Following controls. It must never run a second copy of an owner’s world.
    fresh assets and tests both entry points. Compare landing, city and
    expedition captures against the approved references at broadcast size.
 
+## Voyage reference
+
+[The voyage test](../../orchard/voyage-hash-test.cjs) checks twelve SHA-256
+digests from Orchard Lock through the Basin and back. It runs each set of
+rules twice in Node, once continuously and once with a reload at every
+checkpoint. The bundled run uses the browser build of the rules. The input
+is the fifteen-person fixture with a bow order at tick 1 and an Opal order
+at tick 2284. Changing that destination to Iron changes the fight at 2820.
+
+Hash the live world before packing. Walk object fields in sorted order and
+arrays in their original order. Number shared objects on first visit so
+breaking a reference changes the digest. Compare only the first point of a Basin deck path by
+value. Reload can copy this gate point. On the winter shelf, sharing the
+first waypoint with a citizen’s home changes the return route. Exclude the expedition camera and
+callbacks. The owner envelope stays outside the world. This still includes
+floating point positions and runtime object sharing until the plain record
+migration.
+
+On a mismatch, start with the first differing tick and compare crew, route
+progress and encounter state against the base revision. An extraction must
+keep every digest. For an intentional rules or state change, record which
+ticks moved and why in the pull request before updating the fixture.
+
 ## Current checks
 
 `docker compose run --rm dev pnpm gate` builds the shared rules bundle and
-runs twelve Orchard tests alongside the package tests. The progression test
+runs the Orchard tests alongside the package tests. The progression test
 compares the browser bundle and Node rules at all 99 level thresholds.
 The crew test sends message events through the owner process and
 checks the saved order. The browser test below also packages the portable

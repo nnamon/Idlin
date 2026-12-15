@@ -9,8 +9,9 @@ const rules = fs.existsSync(path.join(__dirname, "rules.ts"))
 const source = ["world", "orders", "save", "siege", "art/beds", "basin", "voyage"]
   .map(read)
   .join("\n");
-module.exports = Function(
+const createRuntime = Function(
   "orchardRules",
   source +
     "\nreturn {abbeyReturn,assignments,bankJewel,bankPoint,basinDeadline,basinOrder,basinPace,basinStride,bellPath,courier,deckPace,deckPoint,distance,fieldActivity,fieldCommand,fieldDelivery,fitGlass,floodRisk,footingNote,hunt,huntEnd,iceReturn,issueOrder,launch,lensAvailable,newPacks,orderWheel,packWorld,position,resolveDrive,route,shelf,shorePoint,smallRoute,stepBasin,stepTown,stepVoyage,trailPace,unpackWorld,valley,wearMadder,winterDrive,winterTrails}",
-)(rules);
+);
+module.exports = { ...createRuntime(rules), createRuntime };
