@@ -1572,12 +1572,23 @@ The court commission uses the same shoulder mount as the mantle.
 On a voyage, `!sash` reserves three flax and two silver. The request time
 and roster index set the queue order. At boarding, dressCourt assigns
 a free hand on either side before considering pennons. Each order
-stores its maker by name and the loom holds a reference to the client.
+stores its maker by citizen key and the loom holds a reference to the client.
 A repeat order refunds the reservation until assignment. After 78 ticks
 of work, the completed sash equips and the maker leaves the loom.
 The sash reduces ordinary hunt stagger by one tick while worn. It does
 not change the Basin wound count. The two tails use delayed gait samples
 and carry their own silver edging as they turn.
+
+Each finished piece keeps its number and maker through trades. The client
+can own one of each kind. A reservation blocks gifts of that kind until
+cancellation or completion. The cloak covers a mantle without changing
+the protection underneath. The numbered sash and cloak follow the same
+loss rules as the mantle.
+
+Run `node orchard/mantle-view.cjs --court` for the owner and replay
+comparisons at both widths. The `court-` strips pair each card with the
+portrait and figure. Run court-test.cjs for capacity, offers, duplicate
+completion and expedition losses.
 
 Run sash-test.cjs for reservation, refund, simultaneous orders, a save
 during weaving, stagger and transfer to the next expedition. sash.cjs

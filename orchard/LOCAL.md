@@ -350,7 +350,7 @@ your stored river glass. Invalid orders leave your rule alone. Send
 `!fit default` to resume automatic fittings. Send these orders outside
 the Basin.
 
-### Hunt loot and tailored mantles
+### Hunt loot and crafted clothing
 
 Press I and open Loot to read a piece’s number and modifiers. The local
 broadcast shows equipment changes as the owner receives orders. Send
@@ -363,7 +363,7 @@ these during travel between landings, outside the Basin.
   piece until then. Wearing it cancels the offer. A new offer replaces it.
 - `!discard 1` permanently removes a stored piece.
 
-You can wear a coat, a charm, one weapon and a mantle.
+You can wear a coat, a charm, one weapon, a mantle, a sash and a cloak.
 Choose `!sword` for blades, `!bow` for bows, `!musket` for guns or
 `!briar` for thorn switches and staves while style changes are available. A mismatched piece stays worn and can still be lost in the
 Basin. Its modifiers are inactive until the style matches.
@@ -383,7 +383,7 @@ a separate silver mantle for one glass. Without glass, you keep the
 fur for a later crossing.
 
 You have six places for hunt items, including worn gear. One mantle
-fits alongside them. A second mantle takes a regular place. Gifts
+fits alongside them, as do one sash and one cloak. A second mantle takes a regular place. Gifts
 require fewer than six pieces in total when offered and accepted.
 Full on the card means you cannot accept a gift.
 A stored or offered mantle gives no protection. It stays aboard if
@@ -415,7 +415,16 @@ finished, the same order stores or wears it.
 
 Send `!laurel` to reserve four wool and two hemp for a green cloak. The
 same cancellation and wear controls apply. A citizen can wear both
-garments and can have one unfinished order at a time.
+garments and can have one unfinished order at a time. The order holds
+a place until the weaver finishes, even if all six hunt places fill up.
+You cannot accept another piece of a kind you own or have on order.
+
+A commission arrives worn. A gift arrives stored. Find its number and
+maker under Loot. Use the same store, wear and trade orders as for a
+mantle. A worn sash cuts road stagger by one tick, down to the three-tick
+minimum. The card compares a nine-tick fire hit with and without the sash.
+A cloak covers a mantle without changing its protection. A fall or missed
+departure costs both layers if worn. Stored pieces survive.
 
 For quicker recovery after a hit in the Basin, send `!setOpal` during
 travel. This uses six opal and two silver. A jewel takes either opal or

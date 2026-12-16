@@ -6,16 +6,19 @@ const { tmpdir } = require("node:os");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 const { portable } = require("./portable.cjs");
 
-function samples(load) {
+function samples(load, court) {
   const groups = [];
   const r = load("runtime");
   function run(size, name, save) {
-    const names = Array.from({ length: size }, (_, i) => "Demo" + (i + 1));
+    const names = Array.isArray(size)
+      ? size
+      : Array.from({ length: size }, (_, i) => "Demo" + (i + 1));
     const open = (s) => load("clock").localClock(names, s, null, undefined, true);
     let owner = open(save);
     const start = owner.frame();
     const shots = [];
-    groups.push({ names, start, shots });
+    const group = { names, start, shots };
+    groups.push(group);
     let tick = JSON.parse(start)[0].tick;
     function advance(to) {
       while (tick < to) {
@@ -39,6 +42,7 @@ function samples(load) {
       shots.push({ stage, tick, frame, item, pattern, who });
     }
     return {
+      group,
       advance,
       order,
       shot,
@@ -47,6 +51,10 @@ function samples(load) {
       state: () => r.unpackWorld(owner.snapshot(), names),
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
+  }
+  if (court) {
+    require("./court-view.cjs")(run, r);
+    return groups;
   }
   const winter = run(3, "Demo3");
   winter.shot(6245, "pelt", 0, /Tawny lynx pelt/i);
@@ -151,7 +159,7 @@ async function inspect({ who, item, stage }) {
   await paint();
   for (const el of labels) el.style.visibility = "";
   await paint();
-  if (stage === "flood") {
+  if (["fall", "missed", "flood"].includes(stage) && !item) {
     const ledger = orders.querySelector("section");
     const lost = [...ledger.querySelectorAll("dt")].find((el) => el.textContent === "Lost gear");
     if (!lost) throw Error("Missing flood receipt");
@@ -173,6 +181,8 @@ async function inspect({ who, item, stage }) {
   };
 }
 async function run() {
+  const court = process.argv.includes("--court");
+  const prefix = court ? "court" : "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -182,12 +192,13 @@ async function run() {
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
     const errors = [];
     const beforeConversion = new Map();
-    for (const { names, shots, start } of samples(load)) {
+    for (const { names, shots, start, labels } of samples(load, court)) {
       let current = start,
         publish;
       const display = load("broadcast").broadcast(
         {
           names,
+          labels,
           arrivals: () => [],
           attach(receive) {
             publish = () => receive(current);
@@ -226,7 +237,7 @@ async function run() {
               (data) => {
                 window.orchardStream = data;
               },
-              { initial: current, names, arrivals: [] },
+              { initial: current, names, labels, arrivals: [] },
             );
           }
           await p.goto(replay ? "http://orchard.test/index.html?voyage" : "http://127.0.0.1:4320/");
@@ -264,7 +275,7 @@ async function run() {
               }),
             );
             assert.equal(a.card, b.card, stage);
-            if (stage === "upgrade-before") beforeConversion.set(width, a);
+            if (stage === "upgrade-before" || stage === "both") beforeConversion.set(width, a);
             if (stage === "legacy") {
               const original = beforeConversion.get(width);
               assert.ok(
@@ -280,10 +291,10 @@ async function run() {
             );
             assert.doesNotMatch(a.card, /undefined/);
             if (pattern) assert.match(a.card, pattern);
-            if (stage === "donor") assert.doesNotMatch(a.card, /mantle/i);
+            if (!court && stage === "donor") assert.doesNotMatch(a.card, /mantle/i);
             if (stage === "fitting-kit") assert.doesNotMatch(a.card, /lynx pelt/i);
             assert.ok(await live.locator("#save-status").isHidden(), stage + " disconnected");
-            const file = "orchard/dist/mantle-" + stage + "-" + width + ".jpg";
+            const file = "orchard/dist/" + prefix + "-" + stage + "-" + width + ".jpg";
             const pixels = await live.screenshot({ path: file, quality: 95 });
             if (stage === "restart")
               assert.ok(
@@ -318,7 +329,7 @@ async function run() {
                 { ...a, shot: "data:image/png;base64," + png.toString("base64") },
               );
               fs.writeFileSync(
-                "orchard/dist/mantle-" + stage + "-strip.png",
+                "orchard/dist/" + prefix + "-" + stage + "-strip.png",
                 Buffer.from(strip.split(",")[1], "base64"),
               );
             }

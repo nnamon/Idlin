@@ -1254,6 +1254,13 @@ main#reed {
 #orders .reward.unique h4 {
   color: #ffb287;
 }
+#orders .reward.court h4 {
+  color: #faedcf;
+}
+#orders .reward .item-note .glyph {
+  vertical-align: middle;
+  margin-right: 0.45cqw;
+}
 #orders .reward.tailored h4 {
   color: #a7e8c9;
 }

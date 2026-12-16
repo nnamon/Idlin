@@ -179,13 +179,22 @@ function embark() {
   assert.throws(() => unpackWorld(packWorld(town), names), /Incompatible expedition/);
   scout.grip = false;
   town = unpackWorld(packWorld(town), names);
-  stepVoyage(town);
-  // The old field receipt acquires the owner's new serial on conversion.
-  const { "Silver mantle": silver, ...other } = receipt;
-  assert.deepEqual(town.crew[0].lastKitLoss, {
+  // The field and city use the same converted serials, even after a second reload.
+  const serial = (base) => town.crew[0].loot.find((p) => p.item.base === base).id;
+  const { "Silver mantle": silver, "Laurel cloak": cloak, ...other } = receipt;
+  const numbered = {
     ...other,
-    ["#" + (town.nextLoot - 1) + " Silver mantle"]: silver,
-  });
+    ["#" + serial("silver_mantle") + " Silver mantle"]: silver,
+    ["#" + serial("laurel") + " Laurel cloak"]: cloak,
+  };
+  const sashId = serial("sash");
+  assert.deepEqual(town.expedition.crew[0].lostKit, numbered);
+  const converted = packWorld(town);
+  town = unpackWorld(converted, names);
+  assert.equal(packWorld(town), converted);
+  stepVoyage(town);
+  assert.deepEqual(town.crew[0].lastKitLoss, numbered);
+  assert.equal(serial("sash"), sashId);
   assert.deepEqual(town.crew[0].sash, stored);
   assert.equal(town.crew[0].laurel, undefined);
   assert.equal(town.crew[0].stash, owner.stash);

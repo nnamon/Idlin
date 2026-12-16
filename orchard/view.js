@@ -1308,10 +1308,10 @@ function gait(member, work, trip, laden, scale, fraction) {
       member.road.stairStart != null &&
       member.progress >= member.road.stairStart &&
       member.progress <= member.road.stairEnd;
-    // The still and forge record the distance walked. A viewer joining
-    // mid-shift must see the same leading foot as one watching all along.
+    // Batch and bench work record distance, so a fresh viewer can recover
+    // the leading foot. Other jobs such as fruit pressing leave walk unchanged.
     const seed = (member.identity % 29) / 29;
-    const batch = stream && work?.batch && town.phase === "travel";
+    const batch = stream && work && (work.batch || member.booking) && town.phase === "travel";
     const strideLength = batch ? 64 * (0.7 + berth(member)[1] * 0.00034) * scale * 1.08 : length;
     const strideDistance = batch ? Math.hypot(across, slope) : distance;
     const start = batch
@@ -3068,11 +3068,9 @@ function inventoryGroups(member) {
   if (member === town.freight?.driver && town.freight.retrofit && member.work?.carrying)
     carried.push([town.freight.drum ? "Winch drum" : "Governor", 1]);
   if (member.pelt) carried.push([pelt(member.pelt), 1]);
-  if (member.laurel) (member.laurel.worn ? equipped : stored).push(["Laurel cloak", 1]);
-  if (member.sash) (member.sash.worn ? equipped : stored).push(["Silver sash", 1]);
   if (member.basinStyle || loot.weapon(member)) equipped.push([loot.styleOf(member), 1]);
   for (const piece of member.loot ?? []) {
-    if (!loot.weaponStyle(piece) && !loot.rank(piece)) continue;
+    if (!loot.weaponStyle(piece) && !loot.rank(piece) && piece.item.rarity !== "court") continue;
     const group = piece.state === "worn" ? equipped : piece.state === "stored" ? stored : carried;
     group.push(["#" + piece.id + " " + loot.describe(piece).name, 1, null, piece.item.base]);
   }
@@ -3155,7 +3153,7 @@ function inventoryGroups(member) {
             [
               [
                 member.loomOrder.maker
-                  ? "Weaving · " + citizenLabel(member.loomOrder.maker)
+                  ? "Weaving  " + citizenLabel(member.loomOrder.maker)
                   : member.loomOrder.kind === "laurel"
                     ? "Cloak ordered"
                     : "Sash ordered",
@@ -3271,11 +3269,30 @@ function showRewards(ledger, pieces, aboard) {
     info.append(badge);
   }
   row.append(itemStudy(piece.item.base), title, info);
-  function note(message) {
+  function note(message, icon) {
     const text = document.createElement("p");
     text.className = "item-note";
-    text.textContent = message;
+    if (icon) text.append(glyph(icon));
+    text.append(message);
     row.append(text);
+  }
+  if (piece.item.rarity === "court") {
+    note(citizenLabel(piece.item.maker), "loom");
+    if (piece.item.base === "laurel") {
+      note("Cosmetic");
+      const shoulder = loot.shoulder(selected);
+      if (shoulder && piece.state === "worn") note("Covers #" + shoulder.id, "covered");
+    } else {
+      const before = roadStagger(selected, 9, "fire", false);
+      const after = roadStagger(selected, 9, "fire", true);
+      preview.stats.push({
+        label: "Stagger",
+        value: after,
+        previous: before,
+        unit: "",
+        benefit: before - after,
+      });
+    }
   }
   if (preview.inactive) note("Off-style");
   for (const stat of preview.stats) {
@@ -3302,6 +3319,10 @@ function showRewards(ledger, pieces, aboard) {
       line.append(change);
     }
     row.append(line);
+  }
+  if (loot.rank(piece) && piece.state === "worn") {
+    const cloak = pieces.find((p) => p.item.base === "laurel" && p.state === "worn");
+    if (cloak) note("Covered #" + cloak.id, "covered");
   }
   if (preview.replaces) note("Replaces #" + preview.replaces);
   if (piece.offer) note("Offered  " + citizenLabel(piece.offer));
@@ -3381,6 +3402,13 @@ function refreshOrders() {
     showingLoot && loot.styleOf(selected),
     showingLoot && huntBlow(selected),
     showingLoot && lootPage,
+    inspecting && citizenLabel(selected.name),
+    inspecting &&
+      pieces.map((p) => [
+        p.offer && citizenLabel(p.offer),
+        p.item.maker && citizenLabel(p.item.maker),
+      ]),
+    showingLoot && selected.jewel,
     groups,
     choices.map((choice) => choice.label),
   ]);
@@ -3476,14 +3504,10 @@ function refreshOrders() {
       if (name === "Pear cordial")
         entry.title =
           "Bottled by " + citizenLabel(selected.cordial) + " · Next loaded return 20% faster";
-      if (title !== "Lost gear" && name === "Laurel cloak" && selected.laurel)
-        entry.title =
-          "Woven by " + citizenLabel(selected.laurel.maker) + " · Keeps winter protection";
-      if (title !== "Lost gear" && name === "Silver sash" && selected.sash)
-        entry.title =
-          "Woven by " +
-          citizenLabel(selected.sash.maker) +
-          " · Stagger reduced by one tick on hunts";
+      if (title !== "Lost gear" && /^#\d+ (Silver sash|Laurel cloak)$/.test(name)) {
+        const work = selected[name.endsWith("sash") ? "sash" : "laurel"];
+        if (work) entry.title = "Woven by " + citizenLabel(work.maker);
+      }
       if (piece) {
         entry.append(itemStudy(name, piece));
         const label = document.createElement("span");

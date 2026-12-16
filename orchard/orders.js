@@ -34,9 +34,10 @@ function availableOrders(world, citizen) {
     const piece = citizen[kind],
       request = citizen.loomOrder;
     const bill = Object.entries(cost);
+    if (piece && world.expedition) continue;
     if (piece)
       offer(kind, (piece.worn ? "Put away " : "Wear ") + name, () => {
-        piece.worn = !piece.worn;
+        orchardRules.court.toggle(citizen, kind);
       });
     else if (request?.kind === kind && !request.maker)
       offer(kind, "Cancel " + name + " order", () => {

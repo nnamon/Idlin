@@ -759,6 +759,15 @@ Use Q during travel or send `!setOpal`. Compare the two runs at the end
 of crossing.cjs and the inventory in dist/opal-setting.jpg. The settings
 share one socket. General item affixes and changing settings remain open.
 
+**Court equipment.** The loom hands a paid order to `court.finish` at work tick 78.
+The bag owns each numbered piece. The sash and laurel records on the
+citizen mirror the maker key, completion tick and worn state for the
+portrait and field. A trade moves the piece and updates both records.
+The cumulative `woven` count keeps loom serials out of the hunt seed.
+Its absence identifies older clothing records. Convert after checking
+the old field kit and reuse the new serial on the loss receipt.
+Run court-test.cjs and crossing.cjs for the two runtimes and old saves.
+
 The court spends flax and silver on sashes and wool and hemp on cloaks. See
 [the catalogue](CATALOGUE.md) and sash-test.cjs. Other unused Basin
 goods still need recipes. A stored cloak or sash survives an expedition casualty. A worn one is lost. An order can wait several crossings for a free worker. In the solo

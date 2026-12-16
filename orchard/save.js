@@ -553,10 +553,14 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     throw Error("Incompatible expedition");
   // The earliest Basin saves removed only the jewel on a fall. Check
   // the original kit above before converting that pending loss.
-  if (world.tailored === undefined && world.expedition) {
+  if ((world.tailored === undefined || world.woven === undefined) && world.expedition) {
     for (const scout of world.expedition.crew) {
       const owner = world.crew[scout.index];
-      if (owner.mantle && scout.casualties && !scout.lostKit) {
+      if (
+        (owner.mantle || owner.sash?.worn || owner.laurel?.worn) &&
+        scout.casualties &&
+        !scout.lostKit
+      ) {
         scout.jewel = owner.jewel;
         scout.lostKit = loseFieldKit(scout);
       }
@@ -678,6 +682,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     )
       throw Error("Invalid citizen appearance");
   }
+  orchardRules.court.restore(world);
   return world;
 }
 

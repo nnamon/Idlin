@@ -580,6 +580,17 @@ function keeperFall(pack, tick, aim) {
   else if (pack.charge && pack.charge <= 11 && aim)
     pack.lastShove = { beat: -pack.charge, target: aim };
 }
+function roadStagger(target, ticks, element, sash = target.sash?.worn) {
+  return loot.stagger(
+    target,
+    ticks -
+      2 * (target.mantle || 0) -
+      (target.jewel?.rank ?? 0) -
+      settingPower(target, "veil") -
+      Number(!!sash),
+    element,
+  );
+}
 function hunt(town, pack, place) {
   if (pack.lastShove && town.tick - pack.fall >= 13) delete pack.lastShove;
   if (pack.shots?.length) pack.shots = pack.shots.filter((shot) => town.tick < shot.arrival + 13);
@@ -620,14 +631,9 @@ function hunt(town, pack, place) {
       target.chilled = town.tick;
       target.icePoint = pack.landing;
     }
-    target.stagger = loot.stagger(
+    target.stagger = roadStagger(
       target,
-      (guard ? guard.stun + 2 * pack.rank : (pack.rank ? 9 : 5) + (engine ? 3 : 0)) -
-        brace -
-        2 * (target.mantle || 0) -
-        (target.jewel?.rank ?? 0) -
-        settingPower(target, "veil") -
-        Number(!!target.sash?.worn),
+      (guard ? guard.stun + 2 * pack.rank : (pack.rank ? 9 : 5) + (engine ? 3 : 0)) - brace,
       lynx || pack.guard === "veil" ? "cold" : engine ? "lightning" : "fire",
     );
     target.stun = target.stagger;
@@ -1395,9 +1401,7 @@ function sewColours(town, member, work) {
           : age <= 86
             ? "Finishing the " + name
             : "Leaving the court";
-    if (age === 78) {
-      client[kind] = { maker: member.name, at: town.tick, worn: true };
-      client.loomOrder = null;
+    if (age === 78 && orchardRules.court.finish(town, client, kind, member.name)) {
       town.notice = [member.name, "Wove a " + name + " for " + client.name];
     }
     return;
