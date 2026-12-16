@@ -15,3 +15,4 @@ export * as recipes from "./recipes.ts";
 export * as routes from "./routes.ts";
 export * as spotlight from "./spotlight.ts";
 export * as tactics from "./tactics.ts";
+export * as ward from "./ward.ts";

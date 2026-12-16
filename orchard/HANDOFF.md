@@ -204,6 +204,15 @@ the clock tower in `dist/siege-shield.jpg`. Check the first breach at tick
 `dist/ward-stairs.webp` follows the upper deck approach from tick 1477
 (96 frames at 20 fps). Check feet against the stair rail in `ward-stairs.png`
 and the two occupied foredeck stations in `dist/siege-deck.jpg`.
+
+Run `IDLIN_LONG=1 node orchard/ward-test.cjs` for fixed and growing crews,
+recalls at 1, 900 and 1800, and reversals. The shortest gap along a lane
+and the squared-distance check between feet cover walkers on the deck
+routes and workers at stations. The quay formation is drawn separately.
+Run `node orchard/ward-view.cjs` in the capture service for the broadcast
+and replay comparison. Check `return-64-1800-motion.webp` at 20 fps and
+`return-64-1.png` for the early recall. The three cuts in
+`return-reverse-motion.webp` start at ticks 21, 99 and 195.
 Press B with 80 seconds left to compare the same flight with the amber lens.
 `dist/lens.png` shows the mast clearing the roof. In `dist/lens.jpg`, check
 the four lit insets against the 29 charges shown in the lower left.

@@ -282,6 +282,9 @@ for (const { id, points } of [...basinDefinitions, basinMill]) {
 }
 
 function resetBasin(world) {
+  delete world.holdSince;
+  delete world.boardUntil;
+  delete world.leaveUntil;
   world.zoom = 1;
   world.focus = basinGate;
   world.tick = 0;
@@ -338,7 +341,7 @@ function resetBasin(world) {
     member.recall = false;
     member.nextSite = null;
     member.run = member.priorRun = 0;
-    member.deckPath = wardRoute(member.index);
+    member.deckPath = wardRoute(member.index, world.crew.length);
     member.deckAt = member.priorDeck = 0;
     member.state = "out";
     member.delay = member.index * 5;
@@ -555,9 +558,11 @@ function stepBasin(world, town) {
           !m.nextSite,
       )
     : null;
+  const turn = world.crew.length > 20 ? orchardRules.ward.traffic(world) : null;
   for (const member of world.crew) {
     const site = member.site;
     member.priorRun = member.run;
+    const previousDeck = member.priorDeck;
     member.priorDeck = member.deckAt;
     if (member.state === "fallen") {
       if (world.tick - member.fell >= 80 || world.tick === basinDeadline) {
@@ -582,11 +587,11 @@ function stepBasin(world, town) {
     }
     member.beat++;
     if (member.state === "home") {
-      member.deckAt = wardStep(world, member);
+      member.deckAt = wardStep(world, member, previousDeck, turn);
       continue;
     }
     if (member.deckAt > 0) {
-      member.deckAt = wardStep(world, member);
+      member.deckAt = wardStep(world, member, previousDeck, turn);
       continue;
     }
     if (member.state === "out") {
@@ -993,6 +998,10 @@ function fieldActivity(member, world) {
   switch (member.state) {
     case "out":
       if (member.unloading) return "Unloading";
+      if (world.crew.length > 20 && member.deckAt) {
+        if (member.deckAt > member.priorDeck) return "Boarding";
+        if (member.deckAt === member.priorDeck) return "Waiting for the stairs";
+      }
       if (member.deckAt) return "Going ashore";
       return site === world.mill ? "Taking barley to the mill" : "Going for " + resource;
     case "mill":
@@ -1021,8 +1030,9 @@ function fieldActivity(member, world) {
       return member.recall ? "Recalled" : "Site exhausted";
     case "home":
       if (member.deckAt < member.deckPath.length && world.tick < basinDeadline) {
+        if (world.crew.length > 20 && member.deckAt < member.priorDeck) return "Going ashore";
         if (member.delay) return member.unloading ? "Unloading" : "At the quay";
-        return member.deckAt === member.priorDeck && member.deckAt > 0
+        return member.deckAt === member.priorDeck && (member.deckAt > 0 || world.crew.length > 20)
           ? "Waiting for the stairs"
           : "Boarding";
       }
@@ -1359,8 +1369,21 @@ function drawBasin(world, fraction, preparing = false) {
   }
   if (preparing) return;
   for (const shot of world.shots) drawBasinShot(pen, shot, clock);
+  const queue = orchardRules.ward.waiting(world.crew, fraction, deckPace);
   visible = world.crew
     .map((member) => {
+      const waiting = queue.get(member.index);
+      if (waiting)
+        return {
+          member,
+          aboard: true,
+          left: basinGate[0] + waiting.x,
+          base: basinGate[1] + waiting.y,
+          travel: 0,
+          dx: waiting.dx,
+          dy: waiting.dy,
+          waiting,
+        };
       const aboard = member.deckAt > 0 || member.priorDeck > 0;
       const path = aboard ? member.deckPath : member.site.road;
       const travel = aboard
@@ -1386,12 +1409,14 @@ function drawBasin(world, fraction, preparing = false) {
       };
     })
     .sort((first, second) => first.base - second.base);
-  for (const { member, left, base, aboard, travel, dx, dy } of visible) {
+  for (const { member, left, base, aboard, travel, dx, dy, waiting } of visible) {
     const state = member.state,
       back = aboard ? member.deckAt < member.priorDeck : state === "back",
-      walking = aboard
-        ? member.deckAt !== member.priorDeck
-        : (state === "out" || state === "approach" || back) && !member.delay;
+      walking = waiting
+        ? !!(dx || dy)
+        : aboard
+          ? member.deckAt !== member.priorDeck
+          : (state === "out" || state === "approach" || back) && !member.delay;
     // The final stair step still interpolates after the simulation reaches the winch.
     const winding = !walking && tendingWard(member, world.tick);
     const fallen = state === "fallen";
@@ -1423,7 +1448,9 @@ function drawBasin(world, fraction, preparing = false) {
       : winding
         ? (wardStroke(member, world.tick) + fraction) / wardCycle
         : walking
-          ? basinStride(member, aboard, travel, back)
+          ? waiting
+            ? (1 - (waiting.phase % 1)) % 1
+            : basinStride(member, aboard, travel, back)
           : state === "fight"
             ? attackPhase(member, basinStyles[member.style], member.beat + fraction)
             : state === "hurt"

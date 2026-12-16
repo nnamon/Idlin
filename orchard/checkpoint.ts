@@ -137,7 +137,7 @@ const shapes: Record<string, Shape> = {
     missing: "values",
     fallen: "values",
   }),
-  expedition: shape("tick banked lost", {
+  expedition: shape("tick banked lost holdSince boardUntil leaveUntil", {
     crew: "scout[]",
     sites: "site[]",
     mill: "site",

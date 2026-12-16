@@ -560,16 +560,33 @@ left ashore. There is no item-by-item storage model in this trial.
 
 `home` is a return order, not proof that the citizen has reached a winch.
 `wardRoute` projects the ship's gangway and stairs into the Basin. Each
-worker walks up to 2.65 units per tick along `deckPath`. Upper-deck workers
-queue 13 units apart on approach. Above 20, returning workers on both
-decks also keep 13 units apart until they reach the ramp head. A change
-of direction on the ramp can briefly close the gap. The trailing worker
-waits for it to open again. A worker
-at a winch has left the queue, even at the closest station. `wardStep` reserves the flight from the
-second bend until the worker reaches a station or steps back onto the ramp.
-A worker who reverses retains the flight. Check `ward-queue.webp` and the
-simultaneous recall in `crossing.cjs`. Orders reverse travel at
-the current `deckAt`. A worker only contributes at the last point, after
+worker walks up to 2.65 units per tick along `deckPath`. Up to 20 citizens, the
+upper workers queue 13 units apart and reserve the stair individually
+until they reach a station or step back onto the ramp. See `crossing.cjs`.
+
+Above 20, `ward.advance` checks the shared approach before a worker
+leaves the quay or a winch. Climbers follow one another up the flight.
+Both decks keep at least 13 units between walkers on the ramp. The
+back rail needs two extra strides when its path crosses the stair in
+projection. The painted stair and all winches stay in place. The queue
+folds across the apron when a whole crew returns together.
+
+A lone walker or the last worker up a clear ramp can turn immediately.
+A worker with others behind them finishes the walk before turning.
+When both ends want the ramp, a request to go ashore lets the current
+column clear. The first tick a departure holds the quay is saved as
+`holdSince`. Cancelling an unused reservation gives the quay its turn.
+Overlapping requests share the same 160-tick limit on clearing the
+walk. Once the descent starts, other workers have 30 ticks to
+join it. After the last one steps off, the quay has priority for 90
+ticks, enough for up to 18 admissions. An empty queue yields to the
+other side. The expedition stores the two deadlines as `leaveUntil` and
+`boardUntil` so a restart cannot renew a turn. A returning order during
+a descent still takes the worker to the quay if people are waiting.
+Late trips can still miss departure. A stopped file from an older save backs down the
+ramp if it would otherwise meet a descending worker. The last two deck positions in the
+checkpoint give the direction of travel, including after a restart.
+A worker only contributes at the last point, after
 unloading. On reassignment they must walk to the foot of the ramp before
 making progress on their next road. The three road lanes converge over
 the last 35 units. Keep the upper stations behind the stair head and the

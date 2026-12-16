@@ -72,23 +72,33 @@ function upperWard(index) {
   return base < 400 && left < 850;
 }
 
-function wardRoute(index) {
+function wardRoute(index, count) {
   const [left, base] = wardStation(index);
   const project = ([across, level]) => [
     basinGate[0] + (across - 847) * basinScale,
     basinGate[1] + (level - 526) * basinScale,
   ];
   const deck = [basinGate, project([827, 447]), project([785, 402])];
-  if (upperWard(index)) deck.push(project(stairs[1]), project(stairs[0]));
-  else if (base > 450) deck.push([871, 438], [829, 440], [806, 452]);
-  else if (left < 850) deck.push([871, 438], [830, 438]);
+  // On a busy deck, walk the side of the flight between the two rail workers.
+  const upper = upperWard(index);
+  if (upper) {
+    for (const step of [stairs[1], stairs[0]]) {
+      const [x, y] = project(step);
+      deck.push(count > 20 ? (step === stairs[1] ? [x - 5, y + 4] : [x - 3, y]) : [x, y]);
+    }
+  }
+  if (count > 20) deck.push(...orchardRules.ward.aisle(left, base, upper));
+  else if (!upper && base > 450) deck.push([871, 438], [829, 440], [806, 452]);
+  else if (!upper && left < 850) deck.push([871, 438], [830, 438]);
   deck.push([left, base]);
   return route(deck);
 }
 
 // The upper winches share one narrow flight. Derive occupancy from travel
 // so reversing an order or reloading needs no separate reservation record.
-function wardStep(world, member) {
+function wardStep(world, member, previousDeck, turn) {
+  if (world.crew.length > 20)
+    return orchardRules.ward.advance(world.crew, member, previousDeck, deckPace, upperWard, turn);
   const path = member.deckPath;
   const up = member.state === "home";
   const next = up
@@ -97,21 +107,6 @@ function wardStep(world, member) {
   if (next === member.deckAt) return next;
   const landing = path.stops[2];
   let limit = next;
-  // Lower and upper crews use the same approach up to the ramp head.
-  // When several reach the foot together the first step reserves the lane.
-  if (world.crew.length > 20 && up && member.deckAt < landing) {
-    for (const other of world.crew) {
-      if (
-        other.state !== "home" ||
-        other.deckAt <= member.deckAt ||
-        other.deckAt === other.deckPath.length ||
-        other.deckAt > landing + 13
-      )
-        continue;
-      limit = Math.min(limit, other.deckAt - 13);
-    }
-    limit = Math.max(member.deckAt, limit);
-  }
   if (!upperWard(member.index)) return limit;
   for (const other of world.crew) {
     if (other === member || !upperWard(other.index)) continue;

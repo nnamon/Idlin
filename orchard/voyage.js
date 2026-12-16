@@ -193,6 +193,7 @@ function validateExpedition(town) {
     Number.isInteger(field.tick) &&
     field.tick >= 0 &&
     field.tick <= basinDeadline &&
+    orchardRules.ward.validTraffic(field) &&
     [1, 2, 4].includes(field.zoom) &&
     field.focus?.length === 2 &&
     field.siege &&

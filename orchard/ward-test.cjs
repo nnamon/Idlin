@@ -1,0 +1,361 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const native = require("./runtime.cjs");
+const bundled = native.createRuntime(
+  Function(fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules")(),
+);
+const { worldHash } = require("./voyage-hash.cjs");
+const controls = new Map([
+  [15, "777049b4192f4110d3ba577478cb2e96ba4d9e2ab53b12d36af46818e825f651"],
+  [20, "b20f0cf71d803c7e5f55795335bf90fc28d5c9a0e67823a152ba91c8cc05d474"],
+]);
+const { waiting } = require("./ward.ts");
+const line = Array.from({ length: 64 }, (_, index) => ({
+  index,
+  state: "home",
+  priorDeck: 0,
+  deckAt: 0,
+}));
+assert.equal(waiting(line.slice(0, 20), 0, native.deckPace).size, 0);
+line[0].deckAt = native.deckPace;
+line[1].delay = 1;
+line[2].priorRun = 1;
+for (const fraction of [0, 0.5, 1]) {
+  const queue = waiting(line, fraction, native.deckPace);
+  assert.equal(queue.size, 61);
+  assert.equal(queue.get(3).x, -14 + (14 * fraction) / 5);
+  const places = [...queue.values()];
+  for (const [i, a] of places.entries())
+    for (const b of places.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 6);
+}
+const long = process.env.IDLIN_LONG === "1";
+function run(r, n, initial, at, reverse, restore) {
+  const names = Array.from({ length: n }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+  const late = names.splice(initial);
+  let t = r.valley(names, true);
+  t.voyage = true;
+  while (!t.expedition || t.expedition.crew.length < n) {
+    assert.ok(t.tick < 30000);
+    r.stepVoyage(t, t.crew.length === n ? [] : late);
+  }
+  let f = t.expedition;
+  const counts = [],
+    waits = Array(n).fill(0),
+    longest = [0, 0];
+  let finish,
+    minFeet = Infinity,
+    minGap = Infinity,
+    peak = 0,
+    flight = 0,
+    waiting = 0;
+  const waves = new Set(f.siege.flight.filter((a) => a.index === 0).map((a) => a.contact));
+  const upper = (m) => {
+    const [x, y] = m.deckPath.points.at(-1);
+    return y < 400 && x < 850;
+  };
+  while (f.tick < 2500) {
+    if (f.tick === at) for (const m of f.crew) r.basinOrder(m, null);
+    if (reverse) {
+      // Orders on the back rail used to send a worker across a climber
+      // at tick 985, even though the file on the flight kept its gap.
+      if (reverse === "stagger" && f.tick > 50 && f.tick < 1499 && f.tick % 3 === 0) {
+        const m = f.crew[(f.tick * 37 + 8 * 53) % n];
+        r.basinOrder(m, m.state === "home" ? f.sites[0] : null);
+      }
+      if (f.tick === 26) r.basinOrder(f.crew[3], f.sites[0]);
+      if (f.tick === 29) r.basinOrder(f.crew[3], null);
+      if (f.tick === 105) r.basinOrder(f.crew[10], f.sites[0]);
+      if (f.tick === 200) r.basinOrder(f.crew[11], f.sites[1]);
+      if (f.tick === 600) for (const m of f.crew) r.basinOrder(m, f.sites[0]);
+      if (f.tick === 760) for (const m of f.crew) r.basinOrder(m, null);
+    }
+    if (restore && [at + 26, at + 104, at + 107, at + 210, at + 619, at + 765].includes(f.tick)) {
+      const saved = r.packWorld(t);
+      t = r.unpackWorld(saved, names, late);
+      assert.equal(r.packWorld(t), saved);
+      f = t.expedition;
+    }
+    r.stepVoyage(t);
+    let ready = 0,
+      quay = 0;
+    const ramp = [],
+      stairs = [];
+    for (const m of f.crew) {
+      const p = m.deckPath,
+        u = Number(upper(m));
+      if (m.deckAt === p.length) {
+        ready++;
+        continue;
+      }
+      if (f.tick > at && m.state === "home" && m.deckAt === m.priorDeck) {
+        waits[m.index]++;
+        longest[u] = Math.max(longest[u], waits[m.index]);
+        if (!m.delay && !m.deckAt) quay++;
+        if (n > 20) assert.equal(m.deckAt, 0, "Stopped on route at " + f.tick);
+      } else waits[m.index] = 0;
+      if (m.deckAt > 0 && m.deckAt <= p.stops[2]) ramp.push(m);
+      if (u && m.deckAt > p.stops[3] && m.deckAt <= p.stops[4]) stairs.push(m);
+    }
+    if (n > 20) {
+      const feet = f.crew.filter((m) => m.deckAt > 0).map((m) => r.position(m.deckPath, m.deckAt));
+      for (let i = 0; i < feet.length; i++) {
+        const [x, y] = feet[i];
+        for (let j = 0; j < i; j++) {
+          const dx = x - feet[j][0],
+            dy = y - feet[j][1];
+          minFeet = Math.min(minFeet, dx * dx + dy * dy);
+        }
+      }
+      assert.ok(minFeet >= 36, [n, initial, at, f.tick, minFeet].join(","));
+    }
+    peak = Math.max(peak, ramp.length);
+    flight = Math.max(flight, stairs.length);
+    waiting = Math.max(waiting, quay);
+    if (n > 20)
+      for (const lane of [ramp, stairs]) {
+        lane.sort((a, b) => a.deckAt - b.deckAt);
+        for (let i = 1; i < lane.length; i++) {
+          const a = lane[i - 1],
+            b = lane[i];
+          minGap = Math.min(minGap, b.deckAt - a.deckAt);
+          assert.ok(
+            b.deckAt - a.deckAt >= 13 - 1e-6,
+            "Gap " + [n, f.tick, a.index, b.index, a.deckAt, b.deckAt],
+          );
+          const lowerUp = a.deckAt > a.priorDeck,
+            higherUp = b.deckAt > b.priorDeck;
+          assert.ok(
+            lowerUp === higherUp || (lane === ramp && !lowerUp && higherUp),
+            "Head-on traffic " + f.tick,
+          );
+        }
+      }
+    if (reverse === true && f.tick === 106)
+      assert.ok(f.crew[10].deckAt > f.crew[10].priorDeck, "Turned into climbers");
+    if (reverse === true) {
+      if (f.tick === 106) assert.equal(r.fieldActivity(f.crew[10], f), "Boarding");
+      if (f.tick === 181) assert.equal(r.fieldActivity(f.crew[10], f), "Waiting for the stairs");
+      if (f.tick === 251) assert.equal(r.fieldActivity(f.crew[10], f), "Going ashore");
+      if (f.tick === 340) for (const i of [10, 11]) assert.equal(f.crew[i].deckAt, 0);
+    }
+    if (ready === n) finish ??= f.tick;
+    if (waves.has(f.tick)) counts.push(f.siege.workers);
+  }
+  if (n > 20) {
+    assert.equal(counts.at(-1), n);
+    if (!reverse && at === 1) assert.ok(finish < 600);
+  }
+  if (n === 64 && at === 1 && reverse !== "stagger") assert.ok(flight >= 4);
+  if (controls.has(n) && at === 1800) assert.equal(worldHash(t), controls.get(n));
+  return {
+    n,
+    initial,
+    at,
+    reverse,
+    minFeet: Math.sqrt(minFeet),
+    minGap,
+    longest,
+    finish,
+    peak,
+    flight,
+    waiting,
+    counts,
+    hash: worldHash(t),
+  };
+}
+for (const n of long ? [15, 20, 21, 32, 48, 64] : [64])
+  for (const initial of long && n > 20 ? [n, 20] : [n]) {
+    for (const at of long ? [1, 900, 1800] : [1, 1800])
+      for (const reverse of n === 64 && at === 1 ? [true, "stagger", false] : [false]) {
+        const result = run(native, n, initial, at, reverse, false);
+        assert.deepEqual(run(bundled, n, initial, at, reverse, true), result);
+        console.log(JSON.stringify(result));
+      }
+  }
+
+function departure(r) {
+  const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+  const t = r.valley(names, true);
+  t.voyage = true;
+  while (!t.expedition) r.stepVoyage(t);
+  const initial = r.packWorld(t);
+  const f = t.expedition;
+  while (f.tick < 1400) r.stepVoyage(t);
+  const worker = f.crew[0];
+  assert.equal(worker.deckAt, worker.deckPath.length);
+  r.basinOrder(
+    worker,
+    f.sites.find((s) => s.name === "River glass"),
+  );
+  while (worker.deckAt && f.tick < 1660) r.stepVoyage(t);
+  assert.equal(worker.deckAt, 0, "Winch departure starved by arrivals");
+  while (f.tick < r.basinDeadline) r.stepVoyage(t);
+  assert.equal(worker.state, "home");
+  assert.equal(worker.deckAt, worker.deckPath.length);
+  const early = r.unpackWorld(initial, names),
+    field = early.expedition;
+  r.stepVoyage(early);
+  for (const m of field.crew) r.basinOrder(m, null);
+  while (field.tick < 48) r.stepVoyage(early);
+  const tail = field.crew[10];
+  assert.equal(tail.deckAt, 2 * r.deckPace);
+  r.basinOrder(tail, field.sites[0]);
+  for (let i = 0; i < 3; i++) r.stepVoyage(early);
+  assert.equal(tail.deckAt, 0, "Clear ramp turn");
+  // Reproduce a pre-column checkpoint with a worker descending
+  // towards a file held at the ramp head.
+  const old = r.unpackWorld(initial, names),
+    crew = old.expedition.crew;
+  for (const m of crew) r.basinOrder(m, null);
+  r.basinOrder(crew[10], old.expedition.sites[0]);
+  crew[10].deckAt = 152;
+  crew[10].priorDeck = 152 + r.deckPace;
+  for (let i = 0; i < 5; i++)
+    crew[11 + i].deckAt = crew[11 + i].priorDeck = crew[11].deckPath.stops[2] - 13 * i;
+  // A worker can still be climbing behind the stopped queue.
+  crew[15].priorDeck -= r.deckPace;
+  const resumed = r.unpackWorld(r.packWorld(old), names);
+  for (let i = 0; i < 60; i++) {
+    r.stepVoyage(resumed);
+    const c = resumed.expedition.crew;
+    if (c[10].deckAt > 0)
+      for (const m of c.slice(11, 16))
+        assert.ok(m.deckAt <= m.priorDeck, "Walked into a legacy descent");
+  }
+}
+for (const r of [native, bundled]) departure(r);
+
+// One worker repeatedly changing orders, and successive workers sent
+// ashore during the siege, must both leave room for returning citizens.
+function contested(r, n, restore) {
+  const names = Array.from({ length: n }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+  let t = r.valley(names, true);
+  t.voyage = true;
+  while (!t.expedition) r.stepVoyage(t);
+  const waves = [],
+    waits = Array(n).fill(0),
+    sent = new Set(),
+    checked = new Set();
+  let longest = 0;
+  while (t.expedition.tick < 2650) {
+    const f = t.expedition,
+      tick = f.tick,
+      site = f.sites.find((s) => s.name === "Flax");
+    if (tick === 1800) for (const m of f.crew) if (n === 21 || m.index) r.basinOrder(m, null);
+    if (n === 64) {
+      if ([1700, 1925, 2147, 2321, 2473].includes(tick)) r.basinOrder(f.crew[0], site);
+      if ([1919, 2141, 2315, 2467].includes(tick)) r.basinOrder(f.crew[0], null);
+    } else if (tick >= 1900 && tick < 2500 && (tick - 1900) % 60 === 0) {
+      const worker = f.crew.find((m) => m.deckAt === m.deckPath.length && !sent.has(m.index));
+      assert.ok(worker);
+      sent.add(worker.index);
+      r.basinOrder(worker, site);
+    }
+    r.stepVoyage(t);
+    for (const m of f.crew) {
+      if (m.state === "home" && !m.deckAt && !m.delay)
+        longest = Math.max(longest, ++waits[m.index]);
+      else waits[m.index] = 0;
+    }
+    if ([2120, 2310, 2500].includes(f.tick)) waves.push(f.siege.workers);
+    if (restore)
+      for (const key of ["boardUntil", "leaveUntil"]) {
+        if (f[key] === undefined || checked.has(key)) continue;
+        const snapshot = r.packWorld(t);
+        t = r.unpackWorld(snapshot, names);
+        assert.equal(t.expedition[key], f[key]);
+        assert.equal(r.packWorld(t), snapshot);
+        const damaged = JSON.parse(snapshot);
+        damaged.town.expedition[key] = f.tick + 999;
+        assert.throws(() => r.unpackWorld(JSON.stringify(damaged), names), /expedition/);
+        checked.add(key);
+      }
+  }
+  if (restore) assert.equal(checked.size, 2);
+  assert.ok(longest < 300, "Quay starved for " + longest + " ticks");
+  assert.ok(waves.every((count) => count >= (n === 64 ? 45 : 10)));
+  assert.equal(t.expedition.siege.turned, 180);
+  for (const m of t.expedition.crew)
+    if (m.index && !sent.has(m.index)) assert.equal(m.state, "home");
+  return { waves, longest, hash: worldHash(t) };
+}
+for (const n of [21, 64])
+  assert.deepEqual(contested(native, n, false), contested(bundled, n, true));
+
+// Cancel the request at the winch just before the path clears, then
+// repeat it as soon as another walker boards. Nobody starts down.
+function withdrawn(r, n, restore) {
+  const names = Array.from({ length: n }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+  let t = r.valley(names, true);
+  t.voyage = true;
+  while (!t.expedition) r.stepVoyage(t);
+  const waits = Array(n).fill(0),
+    waves = [],
+    checked = new Set();
+  let longest = 0,
+    orders = 0;
+  while (t.expedition.tick < r.basinDeadline) {
+    const f = t.expedition,
+      m = f.crew[0];
+    if (f.tick === 1) r.basinOrder(m, null);
+    if (f.tick === 1800) for (const other of f.crew.slice(1)) r.basinOrder(other, null);
+    if (f.tick >= 1800 && f.tick < 2600) {
+      const busy = f.crew.some(
+        (x) =>
+          x !== m &&
+          x.deckAt > 0 &&
+          x.deckAt < x.deckPath.length &&
+          x.deckAt < m.deckPath.length + 13,
+      );
+      if (busy === (m.state === "home")) {
+        r.basinOrder(m, busy ? f.sites.find((s) => s.name === "Flax") : null);
+        orders++;
+      }
+    }
+    r.stepVoyage(t);
+    if (f.tick <= 1800) continue;
+    assert.equal(m.deckAt, m.deckPath.length);
+    for (const x of f.crew) {
+      if (!x.deckAt && !x.delay && x.state === "home")
+        longest = Math.max(longest, ++waits[x.index]);
+      else waits[x.index] = 0;
+    }
+    if ([2120, 2310, 2500].includes(f.tick)) waves.push(f.siege.workers);
+    if (restore)
+      for (const key of ["holdSince", "boardUntil"]) {
+        if (f[key] === undefined || checked.has(key)) continue;
+        const saved = r.packWorld(t);
+        t = r.unpackWorld(saved, names);
+        assert.equal(t.expedition[key], f[key]);
+        assert.equal(r.packWorld(t), saved);
+        if (key === "holdSince") {
+          const damaged = JSON.parse(saved);
+          for (const value of [0, f.tick + 1, f.tick - 160, "1800"]) {
+            damaged.town.expedition.holdSince = value;
+            assert.throws(() => r.unpackWorld(JSON.stringify(damaged), names), /expedition/);
+          }
+        }
+        checked.add(key);
+      }
+  }
+  if (restore) assert.equal(checked.size, 2);
+  assert.ok(orders >= 4);
+  assert.ok(longest <= 160, "Cancelled requests held the quay for " + longest);
+  assert.equal(waves.at(-1), n);
+  assert.equal(t.expedition.siege.turned, 180);
+  return { orders, longest, waves, hash: worldHash(t) };
+}
+for (const n of long ? [21, 32, 48, 64] : [64])
+  assert.deepEqual(withdrawn(native, n, false), withdrawn(bundled, n, true));
+
+// Alternating claimants cannot renew the same reservation.
+const { traffic } = require("./ward.ts");
+const field = { tick: 0, crew: [{ state: "home", deckAt: 0 }, { deckAt: 120 }, { deckAt: 110 }] };
+for (let tick = 1; tick <= 161; tick++) {
+  field.tick = tick;
+  field.crew[1].state = tick % 2 ? "out" : "home";
+  field.crew[2].state = tick % 2 ? "home" : "out";
+  const turn = traffic(field);
+  assert.equal(turn.holdQuay, tick <= 160);
+  assert.equal(turn.holdWinch, tick === 161);
+}
