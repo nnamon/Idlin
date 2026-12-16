@@ -128,6 +128,10 @@ tick 5049 and repays the maker at 7494.
    and painter. Preserve the exact path length at the berth and zero
    at the other end, since the world uses equality to finish a transfer.
    An older save keeps its previous position until the walker moves.
+   Shore walks and the walks onto and off the rescue ferry use the same
+   precision. Round the signed stride after applying speed modifiers.
+   Clamp to the original drawing coordinate at the destination. This
+   keeps a five-stride return from taking six ticks after a reload.
    Route geometry and the animation distance still use floating point.
 4. **Programs.** [Hunt programs](../../orchard/tactics.ts) use the shared
    compiler and VM for pack targeting and the choice to stay after a kill.

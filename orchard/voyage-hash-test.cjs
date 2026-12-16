@@ -9,25 +9,25 @@ const bundled = native.createRuntime(
 
 // One circuit, including the Opal fight and the shield.
 const checkpoints = [
-  [750, "e076c756d22b77055101e98ca4a1bc8ec09c7abd3eaffa4b598422a1286e8521"],
-  [1880, "c2012820cbc36ae87c949680de1f3adc596a33d1d1ed2bb871058349e9114ed5"],
-  [2284, "53d2acb3e6cbeff189da7958888177f45c347338397d89c695b4e17fc7b05ded"],
-  [2820, "cad15842f80ebdb7f0f99aab0d62aeccadf0491fcb96a4ce2464be60e04d83f8"],
-  [4600, "11cd057616a4af7fc34c22a6b83f6a5e411c84413dcc9dc75831fb2882f1bd8c"],
-  [4935, "af8cc4a84c13e47105f1e5a2dce2035453f2f0b57ee283c47d19e134576b480b"],
-  [5700, "08e6eb189b930bd03184744612a445676b791b67ffdfa676a3671d2727e7b45e"],
-  [7500, "95bf0596bbddd08dbbd774f29a17241659342a270aa010e7f71954136a09cbe7"],
-  [9200, "1d7c87a9d703a7e2de338d01f925e5934cf8c08b7504f54d7e83b8afde93a2b5"],
-  [10800, "b855fe66e81925df10da1fe163a2c13e9ec8425d2a08dc2c244a782cc2e55fb4"],
-  [12300, "d28075153a41966f567ca75a93f35a547902b1b29a13174ddaa1e118ef9e5b55"],
-  [13558, "49f0f0133df833eafb794fb27bff6a9b730d6bda75ecbbe9cd596d774bb7c6d5"],
+  [750, "81e2c7f1597a94a4a41777e357a347a939e39df7d62c09150c3146cba59f2105"],
+  [1880, "4f17deab63d588f24dbd665a43477138250e60b6dc22cabae3d6128d28d0fee7"],
+  [2284, "99fd9ef9e52ab5863e9f0ca2cad89968e8913f101914fda1b7e131b554ab1f76"],
+  [2820, "3570a7ce079c9f11a368ca48646011e9376ab9268af1a89591160ebcd68670ab"],
+  [4600, "c34a97955fbe884ee1862c12fb6b7153db2039fb1b2accce716d455855e7e788"],
+  [4935, "9ab36de68af32c4fa1d8fc4f4fc13ebf7b66ed99ba59a186469a9e85578f4967"],
+  [5700, "bae0543660c4024389eb4870067dce5892ab7586b78ee0219cf3a8b303a86e0f"],
+  [7500, "18391c3dd9921f520d0b4acd62fe0d01e118c9119c6565f75829ef30e2aba198"],
+  [9200, "de5e7847cc8bf61e4242ee138c5813949f4575bebc1ce8750fd25405ec958f7b"],
+  [10800, "4f045b827a7b8c0ce634e94d1f34ffcc6889532be82af4a4b66b961f3d05dfe7"],
+  [12300, "913dcc14806a8de86ff75636094f48cb744b9b3daa28d1986b4f4ba8db26920c"],
+  [13558, "7b62311b04a768280676522ec00d69600865b07bb835e61ca43a6c4d2a1f8567"],
 ];
 
 // The old Silver yard changes only the three checkpoints ashore.
 const roadside = new Map([
-  [2284, "a3df4603188a6d34ba5359363be42d75e7ab35c58540a5a51fe034ba474f661f"],
-  [2820, "ef7e7dde9e9903bcea4c77a6b4a9ea8b4f71e0b9125ed51144fc2c6b4963cf18"],
-  [4600, "57bbd15eed99ac7da14a8e7c6613ecb65e878e21ce8e55072b65da6b75b42cbd"],
+  [2284, "8033b57adfd3e99636a08d9d3ca303b5fb2143a306b9a70e645c764f329ea68e"],
+  [2820, "de6214589932b0e5dd746273e157d9b93eda4c15b9df2899efd03c459a1268be"],
+  [4600, "8ee51f7b1492b46396343d4cac3864201263112eed15c11b80baa824d80b54af"],
 ]);
 
 function trace(runtime, resume, legacy = false) {
@@ -76,6 +76,39 @@ function trace(runtime, resume, legacy = false) {
   }
   assert.equal(town.journeys, 6);
 }
+
+// LuckyLuka_ returns empty on journey 15. Older saves can carry a
+// fraction beyond five strides and used to spend a sixth tick walking.
+function quayReturn(runtime) {
+  const crew = names.concat(["AshRiver", "BirchBark", "Cedar_9", "Dovetail", "Eider"]).sort();
+  let town = runtime.valley(crew, true);
+  town.voyage = true;
+  const legs = new Set();
+  while (town.tick < 31848) {
+    runtime.stepVoyage(town);
+    for (const rider of town.ferry?.riders ?? []) {
+      const { at, path } = rider.rescue;
+      if (at === path.length) legs.add(!!town.ferry.returning);
+      else assert.equal(at, Math.round(at * 1e6) / 1e6);
+    }
+  }
+  assert.deepEqual(legs, new Set([false, true]));
+  assert.equal(town.journeys, 15);
+  const worker = () => town.crew.find((member) => member.name === "LuckyLuka_");
+  assert.equal(worker().progress, 26);
+  worker().progress = 26.000000000000007;
+  town = runtime.unpackWorld(runtime.packWorld(town), crew);
+  assert.equal(worker().progress, 26.000000000000007);
+  while (town.tick < 31852) runtime.stepVoyage(town);
+  assert.equal(worker().progress, 5.2);
+  runtime.stepVoyage(town);
+  assert.equal(worker().progress, 0);
+  assert.equal(worker().action, "Unloading");
+  assert.equal(worker().hold, 20);
+  runtime.stepVoyage(town);
+  assert.equal(worker().hold, 19);
+}
+for (const runtime of [native, bundled]) quayReturn(runtime);
 
 // Fork the same voyage at the gate and make the difference observable.
 const fork = native.valley(names, true);

@@ -26,6 +26,15 @@ for (const { routes, deck } of [require("./rules.ts"), browser]) {
     assert.equal(paths.farTrails[3].points[i], paths.winterTrails[2].points[i]);
     assert.equal(paths.sunTrails[0].points[i], paths.sunTrails[2].points[i]);
   }
+  for (const extra of [0, 0.000001]) {
+    let at = 26.000000000000007 + extra;
+    for (let tick = 0; tick < 5; tick++) at = routes.advanceRoute(at, -5.2, 100);
+    assert.equal(at, extra);
+    assert.equal(routes.advanceRoute(at, -5.2, 100), 0);
+  }
+  const stop = Math.hypot(31, 17);
+  assert.equal(routes.advanceRoute(stop - 5.2, 5.2, stop), stop);
+  assert.equal(routes.advanceRoute(stop, 4.4, stop), stop);
   const layout = deck.createDeck();
   const separate = deck.createDeck();
   assert.notEqual(layout.stairs[0], separate.stairs[0]);

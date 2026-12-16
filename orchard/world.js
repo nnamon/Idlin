@@ -1,5 +1,5 @@
 const { content, loot, progression, tactics } = orchardRules;
-const { route, position, distance, createRoutes } = orchardRules.routes;
+const { route, position, distance, advanceRoute, createRoutes } = orchardRules.routes;
 const {
   fixedPaths,
   namedRoute,
@@ -2034,7 +2034,7 @@ function recover(town) {
   for (const member of ferry.riders) {
     const trip = member.rescue;
     trip.previous = trip.at;
-    trip.at = Math.min(trip.path.length, trip.at + 5.2);
+    trip.at = advanceRoute(trip.at, 5.2, trip.path.length);
     member.walk += trip.at - trip.previous;
     member.face =
       Math.sign(position(trip.path, trip.at)[0] - position(trip.path, trip.previous)[0]) ||
@@ -2337,7 +2337,7 @@ function stepTown(town, arrivals) {
         limit = Math.min(limit, Math.max(member.progress, other.progress - 42));
       }
     }
-    member.progress = Math.max(0, Math.min(limit, member.progress + member.direction * speed));
+    member.progress = advanceRoute(member.progress, member.direction * speed, limit);
     if (
       valve &&
       valve === town.packs[2].valve &&

@@ -262,7 +262,7 @@ hour. Neither run measures browser memory or frame pacing.
 
 Orchard uses the shared Tactics VM for hunt decisions and the item
 generator for rolled coats and charms. Other fittings still have separate
-save fields. Movement uses floating point and snapshots retain shared
+save fields. Saves use drawing coordinates and snapshots retain shared
 object references. See the [runtime guide](../docs/stack.md#orchard-lock)
 for the local input boundary and the [roadmap](../docs/roadmap.md#idlin-30)
 for the remaining work.
@@ -335,7 +335,12 @@ migration before moving a registered point or renaming a trade.
 `world.js` supplies the bank or shore starting point and advances
 walkers in crew order. The transfer reads the earlier walkers’ previous
 positions so everyone sees the same queue at the start of a tick.
-Lengths and progress still use floating point. The saved transfer
+Define new roads and speeds in drawing units and drawing units per tick.
+Use `advanceRoute` from `routes.ts` for shore walks and ferry rescue legs.
+It rounds the current distance, signed stride and limit separately to
+millionths, the same precision as deck transfers. Pass the original stop
+as the limit so a queue, hunt or route end keeps its exact coordinate.
+The painter and saves still use floating point. The saved transfer
 contains its route, including cumulative stops. Keep the arrival ticks
 in `content-test.cjs` as a reference for integer movement.
 

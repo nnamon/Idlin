@@ -10,6 +10,17 @@ export type Route = {
   refuge?: number | undefined;
   trail?: Route | undefined;
 };
+// Keep drawing coordinates in saves. Quantise both operands before stepping
+// so a whole number of strides lands on the last tick, even after a reload.
+export const scale = 1_000_000;
+export const units = (distance: number) => Math.round(distance * scale);
+export function advanceRoute(at: number, stride: number, limit: number) {
+  const next = units(at) + units(stride);
+  if (next <= 0) return 0;
+  // Route ends and firing positions are compared by exact equality.
+  return next >= units(limit) ? limit : next / scale;
+}
+
 export const distance = (from: Point, to: Point) => Math.hypot(from[0] - to[0], from[1] - to[1]);
 export function route(points: Point[]): Route {
   const stops = [0];

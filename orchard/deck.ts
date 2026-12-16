@@ -1,4 +1,4 @@
-import { type Point, position, type Route, route } from "./routes.ts";
+import { type Point, position, type Route, route, scale, units } from "./routes.ts";
 
 export type Seat = { index: number; seat?: number | undefined };
 export type Trip = { path: Route; at: number; previous: number; wait?: number | undefined };
@@ -144,8 +144,6 @@ export function deckPoint(path: Route, at: number): Point {
 }
 // Reserve the flight in millionths of a drawing unit. Fractional tick
 // subtraction can round a six-tick gap up to seven when two slots coincide.
-const scale = 1_000_000;
-const units = (distance: number) => Math.round(distance * scale);
 const stride = units(pace);
 
 // Each tick an approaching walker covers 4.6 units. Delay at the origin
