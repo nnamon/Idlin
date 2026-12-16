@@ -1018,13 +1018,16 @@ const { assignFreight, staffAnvil, restoreFreight } = createFreight(layout, jour
   shops[4][0] - 20,
   shops[4][1],
 ]);
+function gardenShift(town, member) {
+  const [home, level] = berth(member);
+  return level < 300 && home < 250 && !member.booking && member !== town.kiln?.maker;
+}
 function bookGarden(town) {
   town.balm = [];
   town.extraOil = false;
   for (const member of town.crew) {
     member.rosin = false;
-    const [home, level] = berth(member);
-    member.garden = level < 300 && home < 250 && !member.booking && member !== town.kiln?.maker;
+    member.garden = gardenShift(town, member);
     member.distill = member.garden && member.reserved;
     member.picked = false;
   }

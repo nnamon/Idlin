@@ -355,6 +355,18 @@ mantle. Run `bench-test.cjs` to replay the handoff in both builds.
 fitting with two glass. At tick 5150 brb_snacks has kept one glass and
 is calling the hawk back. Both sent `!fit banked(glass) > 1` at tick 2283.
 
+**Winter press.** On departure, `gardenShift` checks the two orchard
+berths after fittings and the kiln are booked. A reservation makes resin
+instead of oil. A Basin loss can cancel a trade-in after booking without
+sending that citizen to the press. Travel pauses during this detour.
+The west press draws first. Each draw adds one maker name to `balm`,
+or two if the meter is installed at the time of the draw. The east
+worker can install it between draws. Saves omit the installation tick,
+so once both workers have reached the still the reader accepts either
+one or two earlier west measures. On landing, hunters take measures from
+the front. The next boarding can change berths before the queue resets.
+Run `cordial-test.cjs` for both shifts, the meter and partial use.
+
 **Freight.** The city books freight before the kiln and assigns an anvil
 worker after the other jobs. Keep that ordering when adding work. The
 porter reserves one iron until the smith starts or the porter collects

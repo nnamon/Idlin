@@ -196,6 +196,60 @@ function packWorld(world, frame = false) {
   return JSON.stringify(records);
 }
 
+function validateGarden(world) {
+  const active = world.phase === "travel";
+  const stock = world.balm;
+  // Before the first crossing the press has never been booked.
+  if (stock === undefined && !active && !world.journeys) return;
+  if (!Array.isArray(stock) || stock.length > 4) throw Error("Invalid resin stock");
+  const measures = world.meter === "installed" ? 2 : 1;
+  const makers = world.crew.filter((m) => m.distill);
+  if (
+    makers.length > 2 ||
+    stock.some(
+      (name) =>
+        !makers.some((m) => m.name === name) ||
+        stock.filter((entry) => entry === name).length > measures,
+    )
+  )
+    throw Error("Invalid resin stock");
+  // The next boarding can already have moved the makers to new berths.
+  if (!active) return;
+  const basin = world.lastBasin;
+  for (const m of world.crew) {
+    // The garden was booked before the detour. Losing a trade-in can
+    // clear a booking without assigning the vacant berth to the press.
+    const cancelled =
+      !world.expedition &&
+      basin?.at === world.tick - world.travel &&
+      !m.garden &&
+      !m.reserved &&
+      !m.stash &&
+      [basin.fallen, basin.missing].some((list) => Array.isArray(list) && list.includes(m.name));
+    if (
+      typeof m.reserved !== "boolean" ||
+      (m.reserved && (world.journeys % 2 || !m.garden)) ||
+      m.garden !== (gardenShift(world, m) && !cancelled) ||
+      m.distill !== (m.garden && m.reserved) ||
+      m.picked !== (m.garden && pressTime(world, m) > 39)
+    )
+      throw Error("Invalid garden shift");
+  }
+  // The west press starts first. Stock cannot be consumed until landing.
+  const drawn = makers
+    .filter((m) => pressTime(world, m) > 119)
+    .sort((a, b) => pressTime(world, b) - pressTime(world, a));
+  // The east maker can fit the meter after the west press has drawn one measure.
+  const single =
+    measures === 2 &&
+    makers.length === 2 &&
+    makers.every((m) => pressTime(world, m) > 66) &&
+    stock.length === 2 * drawn.length - 1;
+  const expected = drawn.flatMap((m, i) => Array(single && !i ? 1 : measures).fill(m.name));
+  if (stock.length !== expected.length || expected.some((name, i) => stock[i] !== name))
+    throw Error("Invalid resin stock");
+}
+
 function unpackWorld(text, names, arrivals = [], frame = false) {
   const records = JSON.parse(text);
   if (!Array.isArray(records) || !records[0] || Array.isArray(records[0]))
@@ -294,6 +348,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   }
   if (world.freight != null) world.freight = restoreFreight(world, world.freight, plainFreight);
   restoreBookings(world, plainCommission);
+  validateGarden(world);
   loot.validate(world);
   const ledgers = new Set();
   for (const member of world.crew) {
