@@ -1333,12 +1333,17 @@ function winterBoar(beast, clock) {
 }
 const outfits = new WeakMap();
 let handoff;
-function lookId({ face, dye, hair, garment, floweringHem, wornCoat, wornCharm }) {
+function lookId({ face, dye, hair, garment, floweringHem, wornCoat, wornCharm, weapon }) {
   const base =
-    dye || hair || garment || wornCoat || wornCharm
+    dye || hair || garment || wornCoat || wornCharm || weapon
       ? `${face}:${dye}:${hair}:${garment}${floweringHem ? ":vine" : ""}`
       : "";
-  return base + (wornCoat ? ":coat" : "") + (wornCharm ? ":charm" : "");
+  return (
+    base +
+    (wornCoat ? ":coat" : "") +
+    (wornCharm ? ":charm" : "") +
+    (weapon ? ":" + weapon.base + (weapon.rare ? ":rare" : "") : "")
+  );
 }
 function receivePose(outfit, phase, look) {
   const cell = Math.min(43, Math.floor(phase * 44));
@@ -2691,7 +2696,12 @@ function inventoryGroups(member) {
   if (member.pelt) carried.push([pelt(member.pelt), 1]);
   if (member.laurel) (member.laurel.worn ? equipped : stored).push(["Laurel cloak", 1]);
   if (member.sash) (member.sash.worn ? equipped : stored).push(["Silver sash", 1]);
-  if (member.basinStyle) equipped.push([member.basinStyle, 1]);
+  if (member.basinStyle || loot.weapon(member)) equipped.push([loot.styleOf(member), 1]);
+  for (const piece of member.loot ?? []) {
+    if (!loot.weaponStyle(piece)) continue;
+    const group = piece.state === "worn" ? equipped : piece.state === "stored" ? stored : carried;
+    group.push(["#" + piece.id + " " + loot.describe(piece).name, 1, null, piece.item.base]);
+  }
   if (member.inlay) equipped.push(["Glass inlay", member.inlay]);
   if (member.grip) equipped.push(["Ice cleats", 1]);
   if (member.harness) equipped.push(["Pack harness", 1]);
@@ -2719,6 +2729,7 @@ function inventoryGroups(member) {
       : [member.rescue ? "Secured" : "Carried", carried],
     ["Equipped", equipped],
     ["Stored", stored],
+    ...(member.rescue?.lostGear ? [["Lost gear", Object.entries(member.rescue.lostGear)]] : []),
     ...(member.destination != null ||
     member.preference ||
     member.makeRosin ||
@@ -2865,11 +2876,35 @@ function showRewards(ledger, pieces, aboard) {
     "#" + piece.id + " · " + detail.rarity + " · Lv " + detail.level + " · " + detail.state;
   row.append(itemStudy(piece.item.base), title, info);
   if (pieces.length === loot.capacity) info.append(" · Full");
-  for (const line of detail.lines) {
+  const comparison = loot.compareWeapon(selected, piece, huntBlow(selected));
+  function note(message, dim = false) {
     const text = document.createElement("p");
-    text.textContent = line;
+    text.textContent = message;
+    if (dim) text.className = "inactive";
     row.append(text);
   }
+  if (comparison) {
+    const { style, matches, current, before, after, changes } = comparison;
+    const wearing = piece.state === "worn";
+    note(
+      matches
+        ? (wearing ? "In use with " : "For ") + style
+        : "Not used with " + loot.styleOf(selected) + " · Requires " + style,
+    );
+    if (!wearing) {
+      note(
+        (current ? "Replaces #" + current + " · " : "") +
+          "Hit " +
+          before +
+          " → " +
+          after +
+          " before crits",
+      );
+      if (current && changes.length) note(changes.join(" · "));
+    }
+  }
+  const inactive = comparison && !comparison.matches;
+  for (const line of detail.lines) note(line + (inactive ? " · not used" : ""), inactive);
   const controls = document.createElement("footer");
   if (pieces.length > 1) {
     const flip = document.createElement("button");
@@ -2942,6 +2977,8 @@ function refreshOrders() {
     pieces,
     showingLoot,
     showingLoot && town.phase,
+    showingLoot && loot.styleOf(selected),
+    showingLoot && huntBlow(selected),
     showingLoot && lootPage,
     groups,
     choices.map((choice) => choice.label),
@@ -3015,7 +3052,7 @@ function refreshOrders() {
     category.textContent = title;
     list.append(category);
     if (!items.length) items.push(["—", ""]);
-    for (const [name, quantity, piece] of items) {
+    for (const [name, quantity, piece, base] of items) {
       const entry = document.createElement("dd");
       const count = document.createElement("span");
       const cargoRow = field && (title === "Carried" || title === "Banked");
@@ -3101,7 +3138,7 @@ function refreshOrders() {
         else if (name === "Silver" || name === "Flax")
           entry.title = "Court sash · 3 flax and 2 silver";
         else entry.title = "In the city hold after spending and spoilage";
-      } else if (name !== "—") entry.append(itemStudy(name));
+      } else if (name !== "—") entry.append(itemStudy(base ?? name));
       entry.append(name, count);
       list.append(entry);
     }

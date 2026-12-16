@@ -1108,7 +1108,7 @@ function miniature(
   function fieldKit() {
     at(0, 0, lean, () => {
       const bounce = walking ? 0.035 * sin(beat - 0.74) : 0;
-      paintTravelKit(brush, stowed, direction, bounce);
+      paintTravelKit(brush, stowed, direction, bounce, look?.weapon);
     });
   }
   if (stowed && !away) fieldKit();
@@ -1817,7 +1817,15 @@ function miniature(
     } else
       at(palm, knuckle, angle, () => {
         if (technique) {
-          paintBasinArm(brush, technique, farX - palm, farY - knuckle, angle, attack ? phase : 0);
+          paintBasinArm(
+            brush,
+            technique,
+            farX - palm,
+            farY - knuckle,
+            angle,
+            attack ? phase : 0,
+            look?.weapon,
+          );
           if (technique === "Musket") {
             const support = (farX - palm) * cos(angle) + (farY - knuckle) * sin(angle);
             at(support, 0, 0, () => {
@@ -1836,7 +1844,12 @@ function miniature(
             });
           }
         } else if (armed) {
-          const length = quarter ? 32 : heavy ? 43 : 48;
+          const bladeGear = look?.weapon?.family === "blade" ? look.weapon : null;
+          const length =
+            (quarter ? 32 : heavy ? 43 : 48) *
+            (bladeGear?.index === 0 ? 0.76 : bladeGear?.index === 2 ? 1.11 : 1);
+          brush.save();
+          if (bladeGear?.index === 2) brush.scale(1, 1.25);
           mounts.push(shift + palm, knuckle - height, angle, length);
           const blade = `M4 -2L${length - 8} -1.55L${length} 0L${length - 8} 1.5L4 2Z`;
           paint(
@@ -1854,7 +1867,7 @@ function miniature(
             "#e6dfc2",
             0.42,
           );
-          line("M-8 0H5", "#483026", 2.6);
+          line("M-8 0H5", bladeGear?.rare ? "#d6ab63" : "#483026", 2.6);
           paint(
             "M3 -6Q6 -5 6 -2L7 0L6 2Q6 5 3 6L4 2L3 0L4 -2Z",
             glaze(4, -6, 5, 6, "#604632", "#d4b781", "#745138", "#44302a", "#95754d"),
@@ -1862,6 +1875,7 @@ function miniature(
           line("M3 -6Q5 -5 5 -3M4 -.8L5.7 0", "#ead7a3", 0.55);
           dot(-8, 0, 1.6, 1.6, "#805f43");
           dot(-8.4, -0.6, 0.72, 0.51, "#d0b78b");
+          brush.restore();
         }
         if (striking) {
           line("M-4 0H11", "#4b3024", 2.7);

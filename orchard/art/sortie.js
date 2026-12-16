@@ -49,7 +49,7 @@ const basinPoses = {
   ],
 };
 
-function paintTravelKit(ink, style, direction, bounce) {
+function paintTravelKit(ink, style, direction, bounce, weapon) {
   const { path, rod, wash } = ironwork(ink);
   const away = direction < 0;
   ink.save();
@@ -74,7 +74,7 @@ function paintTravelKit(ink, style, direction, bounce) {
     path("M-8 -6Q-5 -4 4 -6M-8 6Q-5 8 4 5", "#352126", 2.1);
     path("M-8 -6Q-5 -4 4 -6M-8 6Q-5 8 4 5", "#a46a3d", 1.05);
     ink.translate(-6, 0);
-    paintBasinArm(ink, style, 0, 0, 0, 1);
+    paintBasinArm(ink, style, 0, 0, 0, 1, weapon);
   } else {
     if (style === "Musket") ink.translate(0, 16);
     ink.rotate(-Math.PI / 2);
@@ -83,7 +83,7 @@ function paintTravelKit(ink, style, direction, bounce) {
   ink.restore();
 }
 
-function paintBasinArm(ink, style, across, rise, angle, phase) {
+function paintBasinArm(ink, style, across, rise, angle, phase, weapon) {
   const { path, rod, disc, wash } = ironwork(ink);
   if (style === "Musket") {
     const stock =
@@ -114,15 +114,24 @@ function paintBasinArm(ink, style, across, rise, angle, phase) {
     ink.save();
     ink.rotate(-angle);
     ink.translate(across, rise);
+    const span = weapon?.index === 0 ? 0.76 : weapon?.index === 2 ? 1.12 : 1;
+    ink.save();
+    ink.scale(1, span);
     const stave =
       "M-9 -29Q-10 -26 -6 -24C2 -19 2 -9 1 0Q3 17 -7 25L-9 30Q-10 26 -8 24Q1 16 -1 0Q0 -17 -7 -23Z";
     path(stave, wash(-10, 0, 1, 0, "#402a23", "#ab7345", "#482526", "#875133"));
     path("M-7 -24Q1 -18 1 -4M1 4Q2 17 -7 25", "#e9bc7e", 0.61);
+    if (weapon?.index === 2) {
+      path("M-7 -24Q1 -18 0 -4M0 4Q2 17 -7 25", "#75412a", 1.7);
+      path("M-5 -20l3 -1M-5 20l3 1", "#d7b37a", 1.4);
+    }
+    if (weapon?.rare) path("M0 -5V5", "#d6ab63", 2.5);
+    ink.restore();
     const notch =
       phase < 0.5
         ? -across
         : -9 + 2 * Math.sin((phase - 0.5) * 102) * Math.exp(-23 * (phase - 0.5));
-    path(`M-9 -27L${notch} ${-rise}L-9 28`, "#f4e7c5", 0.57);
+    path(`M-9 ${-27 * span}L${notch} ${-rise}L-9 ${28 * span}`, "#f4e7c5", 0.57);
     if (phase < 0.5) {
       rod(notch, -rise, notch + 32, -rise - 3, 0.92, "#693a25");
       path(`M${notch + 34} ${-rise - 3}l-5 -1v3Z`, "#323436");

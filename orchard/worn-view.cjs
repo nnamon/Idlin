@@ -57,6 +57,176 @@ function inspect({ stage, expected, baseline, item }) {
   return { portrait: get("likeness").toDataURL(), pose: pixels.toDataURL(), state: selected.state };
 }
 
+async function openPages(browser, folder, initial, names, errors) {
+  const pages = await Promise.all(
+    [false, true].map(async (replay) => {
+      const page = await browser.newPage({
+        viewport: { width: 1920, height: 1080 },
+        reducedMotion: "reduce",
+      });
+      page.on("pageerror", (e) => errors.push(e.message));
+      if (replay) {
+        await page.route("**/*", (route) => {
+          const url = new URL(route.request().url());
+          return url.origin === "http://orchard.test"
+            ? route.fulfill({ path: path.join(folder, "orchard", url.pathname) })
+            : route.abort();
+        });
+        await page.addInitScript(
+          (data) => {
+            window.orchardStream = data;
+          },
+          { initial, names, arrivals: [] },
+        );
+      }
+      await page.goto(replay ? "http://orchard.test/index.html?voyage" : "http://127.0.0.1:4320/");
+      await page.waitForFunction(() => window.built && visible.length === streamNames.length);
+
+      return page;
+    }),
+  );
+  return pages;
+}
+async function gearVoyage(browser, folder) {
+  const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
+  const names = load("crew").readCrew().names.concat(["A", "B", "C", "D", "E"]);
+  const r = load("runtime");
+  const owner = load("clock").localClock(names, null, null, undefined, true);
+  let tick = 1,
+    publish;
+  const errors = [];
+  // Publish the sampled owner frames only. The clock still advances every tick.
+  const display = load("broadcast").broadcast(
+    {
+      names,
+      arrivals: () => [],
+      attach(receive) {
+        publish = () => receive(owner.frame());
+        publish();
+        return () => {};
+      },
+    },
+    true,
+    (e) => errors.push(e.message),
+  );
+  const hero = "joshyboy88";
+  const order = (text, name = hero) => assert.ok(owner.chat(name, "!" + text), text);
+  const advance = (to) => {
+    while (tick < to) {
+      owner.step();
+      tick++;
+    }
+  };
+  const state = () => r.unpackWorld(owner.snapshot(), names);
+  try {
+    await once(display.server, "listening");
+    const pages = await openPages(browser, folder, owner.frame(), names, errors);
+    const [live, replay] = pages;
+    const shot = async (stage, to, item, pattern, name = hero) => {
+      advance(to);
+      const before = owner.snapshot();
+      publish();
+      assert.ok(await replay.evaluate((s) => stream.receive(s), owner.frame()));
+      await live.waitForFunction((t) => town.tick === t, to);
+      const [a, b] = await Promise.all(
+        pages.map((page) =>
+          page.evaluate(
+            ({ name, item }) => {
+              if (!orders.hidden) toggleOrders(true);
+              elapsed = 0;
+              draw();
+              const field = circuitControls?.field;
+              selected = (field ?? town).crew.find((m) => m.name === name);
+              draw();
+              if (field) {
+                const unit = visible.find((u) => u.member === selected);
+                field.focus = [unit.left, unit.base - 22];
+                field.zoom = 4;
+                draw();
+              }
+              if (item !== null) {
+                toggleOrders(true);
+                if (item) {
+                  orders.querySelector('[aria-label="Inspect loot"]').click();
+                  for (
+                    let i = 0;
+                    i < selected.loot.length &&
+                    !orders.querySelector("small").textContent.startsWith("#" + item + " ");
+                    i++
+                  )
+                    orders.querySelector('[aria-label="Next item"]').click();
+                  if (!orders.querySelector("small").textContent.startsWith("#" + item + " "))
+                    throw Error("Missing item " + item);
+                }
+              }
+              const layer = outfits.get(selected).layer;
+              const copy = document.createElement("canvas");
+              copy.width = layer.width;
+              copy.height = layer.height;
+              copy.getContext("2d").drawImage(layer, 0, 0);
+              return {
+                portrait: get("likeness").toDataURL(),
+                pose: copy.toDataURL(),
+                card: item === null ? "" : orders.innerText,
+              };
+            },
+            { name, item },
+          ),
+        ),
+      );
+      assert.ok(a.pose === b.pose && a.portrait === b.portrait, stage + " replay");
+      assert.equal(a.card, b.card);
+      if (pattern) assert.match(a.card, pattern);
+      assert.equal(owner.snapshot(), before);
+      await live.screenshot({ path: "orchard/dist/gear-" + stage + ".jpg", quality: 95 });
+      console.log(stage, tick, a.card.match(/Hit [^\n]+/)?.[0] ?? "");
+      return a;
+    };
+    await shot("drop", 1590, 4, /carried/);
+    await shot("flood", 1826, 0, /#6 Heavy short blade/, "moss_and_mud");
+    await shot("bank", 2050, 4, /stored/);
+    advance(5000);
+    order("wear 4");
+    await shot("wear", 5001, 4, /In use with Sword/);
+    order("give 5 " + hero, "pixel_pete");
+    await shot("offer", 5002, 5, /stored/, "pixel_pete");
+    order("accept 5");
+    await shot("gift", 5003, 5, /Replaces #4/);
+    order("wear 5");
+    await shot("mismatch", 5004, 5, /Not used with Sword/);
+    order("store 5");
+    await shot("store", 5005, 5, /stored/);
+    order("wear 4");
+    advance(14068);
+    for (const name of names) order("recall", name);
+    for (const cmd of ["bow", "gather Opal", "push"]) order(cmd);
+    await shot("field", 14578, null);
+    await shot("fall", 14708, 0, /#4 short blade/);
+    advance(17336);
+    order("sword");
+    advance(44411);
+    order("wear 15");
+    const comparison = await shot("compare", 44412, 49, /Replaces #15/);
+    order("wear 49");
+    const swap = await shot("swap", 44413, 49, /In use with Sword/);
+    assert.notEqual(comparison.portrait, swap.portrait);
+    advance(48245);
+    const hp = state().packs[2].health;
+    await shot("contact", 48246, null);
+    const after = state();
+    assert.equal(after.crew.find((m) => m.name === hero).contact, tick);
+    const damage = hp - after.packs[2].health;
+    assert.ok(comparison.card.includes("→ " + damage + " before crits"), comparison.card);
+    console.log("Long blade contact", damage);
+    await Promise.all(pages.map((p) => p.close()));
+    assert.deepEqual(errors, []);
+  } finally {
+    const closed = once(display.server, "close");
+    display.close();
+    await closed;
+    owner.stop();
+  }
+}
 async function compare(browser, folder, baseline) {
   const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
   const { names } = load("crew").readCrew();
@@ -91,35 +261,7 @@ async function compare(browser, folder, baseline) {
   const display = load("broadcast").broadcast(owner, true, (e) => errors.push(e.message));
   try {
     await once(display.server, "listening");
-    const pages = await Promise.all(
-      [false, true].map(async (replay) => {
-        const page = await browser.newPage({
-          viewport: { width: 1920, height: 1080 },
-          reducedMotion: "reduce",
-        });
-        page.on("pageerror", (e) => errors.push(e.message));
-        if (replay) {
-          await page.route("**/*", (route) => {
-            const url = new URL(route.request().url());
-            return url.origin === "http://orchard.test"
-              ? route.fulfill({ path: path.join(folder, "orchard", url.pathname) })
-              : route.abort();
-          });
-          await page.addInitScript(
-            (data) => {
-              window.orchardStream = data;
-            },
-            { initial, names, arrivals: [] },
-          );
-        }
-        await page.goto(
-          replay ? "http://orchard.test/index.html?voyage" : "http://127.0.0.1:4320/",
-        );
-        await page.waitForFunction(() => window.built && visible.length === 15);
-
-        return page;
-      }),
-    );
+    const pages = await openPages(browser, folder, initial, names, errors);
     const [live, replay] = pages;
     let tick = clock;
     const motion = async (scene) => {
@@ -275,7 +417,9 @@ async function run() {
   try {
     const folder = path.join(dir, "Idlin");
     portable(folder);
-    await compare(browser, folder, process.argv.includes("--baseline"));
+    if (!process.argv.includes("--gear-only"))
+      await compare(browser, folder, process.argv.includes("--baseline"));
+    if (!process.argv.includes("--baseline")) await gearVoyage(browser, folder);
   } finally {
     await browser.close();
     fs.rmSync(dir, { recursive: true, force: true });

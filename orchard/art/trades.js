@@ -231,6 +231,18 @@ function paintCordial(ink, fill = 1, cork = 1) {
   path("M-3 -10L3 -9M6 -9L11 -8", "#c16a46", 1);
 }
 function itemStudy(name, jewel) {
+  if (name.startsWith("#")) {
+    const reward = name
+      .toLowerCase()
+      .match(
+        /\b(short blade|long blade|great blade|short bow|long bow|war bow|padded coat|charm)\b/,
+      );
+    if (reward) name = reward[1].replace(" ", "_");
+  }
+  const blade = ["short_blade", "long_blade", "great_blade"].indexOf(name);
+  const bow = ["short_bow", "long_bow", "war_bow"].indexOf(name);
+  if (blade >= 0) name = "Sword";
+  if (bow >= 0) name = "Bow";
   const icon = document.createElement("canvas");
   icon.width = icon.height = 80;
   icon.setAttribute("aria-hidden", "true");
@@ -294,6 +306,8 @@ function itemStudy(name, jewel) {
     disc(-3, -11, 4, 3, steel);
   } else if (name === "Sword") {
     ink.rotate(0.74);
+    if (blade === 0) ink.scale(1, 0.76);
+    if (blade === 2) ink.scale(1.22, 1.12);
     path("M-2 7L-1.6 -14L0 -20L1.6 -14L2 7Z", steel);
     path("M0 -19L0 7L-1.8 7L-1.4 -14Z", "#d5dfd8");
     rod(0, 7, 0, 16, 3.1, "#542c24");
@@ -306,7 +320,7 @@ function itemStudy(name, jewel) {
     ink.scale(0.64, 0.64);
     if (name === "Musket") ink.translate(-20, 0);
     if (name === "Bow") ink.translate(5, 0);
-    paintBasinArm(ink, name, 0, 0, 0, 1);
+    paintBasinArm(ink, name, 0, 0, 0, 1, bow >= 0 ? { index: bow } : undefined);
   } else if (name === "Skill") {
     for (const side of [-1, 1]) {
       path(`M0 14Q${side * 17} 3 ${side * 10} -11`, gold, 1.5);

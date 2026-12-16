@@ -65,6 +65,29 @@ function cameo(identity, fittings, dress, palette, look, backgroundStudy = false
     }
     mark.restore();
   }
+  // Paint the active kit behind the shoulder, before the hair and collar.
+  if (look?.weapon) {
+    const weapon = look.weapon;
+    mark.save();
+    const bow = weapon.family === "bow";
+    mark.translate(bow ? 25 : 47, bow ? 184 : 297);
+    mark.rotate(bow ? 0.35 : -0.13);
+    mark.scale(5, 5);
+    if (weapon.family === "bow") paintBasinArm(mark, "Bow", 0, 0, 0, 1, weapon);
+    else {
+      const { rod, path, wash } = ironwork(mark);
+      const tip = [-32, -41, -48][weapon.index];
+      const width = weapon.index === 2 ? 2.8 : 2;
+      path(
+        `M-${width} 0L-1.5 ${tip + 7}L0 ${tip}L1.5 ${tip + 7}L${width} 0Z`,
+        wash(-width, 0, width, 0, "#4a5158", "#b5c4bf", "#60727e", "#354450"),
+      );
+      if (weapon.rare) path(`M0 ${tip + 8}l0 12m-1.2 -7l1.2 -2 1.2 2 -1.2 2Z`, "#e4c483", 0.65);
+      rod(0, 0, 0, 12, 2.7, weapon.rare ? "#d6ab63" : "#542c24");
+      path("M-6 1Q0 -2 6 1", "#cdaa69", 1.6);
+    }
+    mark.restore();
+  }
   const profile = [1, 6, 10, 14].includes(identity),
     tilt = [
       -0.04, 0.02, -0.085, 0.07, -0.08, 0.055, -0.06, -0.05, 0.11, 0.04, 0.08, -0.09, -0.04, 0.1,

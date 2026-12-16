@@ -227,7 +227,7 @@ function compare() {
   if (lookId(starting.look)) throw Error("Outfit did not reset");
   const fittings = document.createElement("canvas");
   fittings.width = guardRewards.size * 150;
-  fittings.height = 612;
+  fittings.height = 612 + 13 * 178;
   const sample = fittings.getContext("2d");
   sample.fillStyle = "#16252a";
   sample.fillRect(0, 0, fittings.width, fittings.height);
@@ -262,6 +262,42 @@ function compare() {
   for (const [index, images] of distinct.entries())
     if (images.size !== guardRewards.size)
       throw Error(`Reward row ${index} has ${images.size} distinct images`);
+  const bases = ["short_blade", "long_blade", "great_blade", "short_bow", "long_bow", "war_bow"];
+  const examples = [
+    null,
+    ...bases.flatMap((base) => ["magic", "rare"].map((rarity) => ({ base, rarity }))),
+  ];
+  const icons = new Set(),
+    portraits = new Set();
+  delete fitting.jewel;
+  for (const [i, item] of examples.entries()) {
+    const top = 612 + i * 178;
+    fitting.loot = item ? [{ id: 1, state: "worn", item }] : [];
+    fitting.basinStyle = item?.base.endsWith("bow") ? "Bow" : "Sword";
+    const style = fitting.basinStyle === "Bow" ? "Bow" : "";
+    if (item) {
+      const icon = itemStudy(item.base);
+      icons.add(icon.toDataURL());
+      sample.drawImage(icon, 32, top + 12);
+      sample.fillText(item.base.replace("_", " "), 72, top + 112);
+      sample.fillText(item.rarity, 72, top + 136);
+    } else sample.fillText("Default", 72, top + 94);
+    showLikeness(fitting);
+    portraits.add(get("likeness").toDataURL());
+    sample.drawImage(get("likeness"), 145, top + 3);
+    for (const [column, dir] of [-1, 0, 1, 0].entries()) {
+      const mode = column === 3 ? 1 : 0;
+      const frames = atlas.frames[slot][mode + atlas.modes * (dir + 1)];
+      const cycle = mode && style ? sortieCycle(frames, style) : frames;
+      const pose = cycle[mode ? Math.floor(cycle.length / 2) : 5];
+      dressedPose(fitting, pose, mode, cycle, "", style);
+      sample.drawImage(outfits.get(fitting).layer, 290 + column * 150 - 30, top + 4, 210, 168);
+    }
+  }
+  if (icons.size !== 6 || portraits.size !== 13)
+    throw Error(
+      "Rolled gear not distinct: " + icons.size + " icons, " + portraits.size + " portraits",
+    );
   const salvage = document.createElement("canvas");
   salvage.width = 900;
   salvage.height = 203;

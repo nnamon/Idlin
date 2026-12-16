@@ -868,7 +868,10 @@ function dressedLook(member) {
     if (piece.item.base === "padded_coat") wornCoat = true;
     if (piece.item.base === "charm") wornCharm = true;
   }
-  return wornCoat || wornCharm ? { ...member.look, wornCoat, wornCharm } : member.look;
+  const weapon = loot.weaponLook(member);
+  return wornCoat || wornCharm || weapon
+    ? { ...member.look, wornCoat, wornCharm, weapon }
+    : member.look;
 }
 function outfitKey(member, mode, cargo, style, look = dressedLook(member)) {
   return [

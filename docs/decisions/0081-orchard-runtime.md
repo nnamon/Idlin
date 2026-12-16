@@ -184,6 +184,14 @@ tick 5049 and repays the maker at 7494.
    in the hunter’s bag. Adding a ground pile would change who receives
    each item and the order of later rolls.
 
+   Choose one of three slots, roll rarity, then choose blade or bow
+   for the weapon slot. A matching style applies its base damage,
+   flat damage lines and critical chance alongside the charm. Keep
+   the style independent so taking a gift cannot change a hunter’s
+   orders. The comparison uses the ordinary hunt calculation without
+   a critical roll or conditional trophies. Percentage damage can round
+   away on early hits, so the weapon pool omits it.
+
    The bench spends at most three glass on the edge, feet and back
    slots together. The runtime projects those slots onto the existing
    inlay, grip and harness fields for movement, combat and painting.

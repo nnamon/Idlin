@@ -208,6 +208,129 @@ full.phase = "travel";
 assert.ok(loot.order(full, bag, "discard 1"));
 assert.equal(loot.order(full, bag, "discard 1"), false);
 loot.validate(full);
+// A pack leader at Iron Quay rewards two different styles on the same tick.
+const large = names.concat(["A", "B", "C", "D", "E"]);
+for (const runtime of [native, bundled]) {
+  let run = runtime.valley(large, true);
+  run.voyage = true;
+  const until = (tick) => {
+    while (run.tick < tick) runtime.stepVoyage(run);
+  };
+  const reload = () => {
+    const save = runtime.packWorld(run);
+    run = runtime.unpackWorld(save, large);
+    assert.equal(runtime.packWorld(run), save);
+  };
+  const blade = () => get(run, "joshyboy88");
+  const bow = () => get(run, pete);
+  until(1589);
+  assert.equal(run.nextLoot, 4);
+  reload();
+  until(1590);
+  assert.equal(blade().loot.at(-1).item.base, "short_blade");
+  assert.equal(blade().loot.at(-1).item.rarity, "rare");
+  assert.equal(bow().loot.at(-1).item.base, "short_bow");
+  assert.equal(bow().loot.at(-1).state, "carried");
+  reload();
+  until(1736);
+  assert.equal(get(run, "moss_and_mud").loot.at(-1).item.base, "short_blade");
+  until(1826);
+  reload();
+  assert.deepEqual(get(run, "moss_and_mud").rescue.lostGear, { "#6 Heavy short blade": 1 });
+  until(2050);
+  assert.equal(get(run, "moss_and_mud").loot.length, 0);
+  assert.equal(blade().loot.at(-1).state, "stored");
+  until(5000);
+  const order = (m, text) => assert.ok(runtime.issueOrder(run, m.name, text), text);
+  order(blade(), "wear 4");
+  const trip = runtime.unpackWorld(runtime.packWorld(run), large);
+  while (!trip.expedition && trip.tick < 18000) runtime.stepVoyage(trip);
+  assert.ok(trip.expedition);
+  for (const style of ["sword", "bow"]) {
+    const attempt = runtime.unpackWorld(runtime.packWorld(trip), large);
+    const field = attempt.expedition;
+    const scout = get(field, blade().name);
+    for (const ally of field.crew) runtime.basinOrder(ally, null);
+    for (const request of [style, "gather Opal", "push"])
+      assert.ok(runtime.fieldCommand(field, scout.name, request));
+    const health = scout.site.hp;
+    while (scout.site.hp === health && field.tick < 700) runtime.stepVoyage(attempt);
+    assert.equal(health - scout.site.hp, style === "sword" ? 5 : 3);
+    if (style === "bow") {
+      while (!scout.lostKit && field.tick < 800) runtime.stepVoyage(attempt);
+      assert.equal(scout.state, "fallen");
+      assert.equal(scout.lostKit["#4 short blade"], 1);
+      const restored = runtime.unpackWorld(runtime.packWorld(attempt), large);
+      while (restored.expedition) runtime.stepVoyage(restored);
+      assert.equal(loot.weapon(get(restored, scout.name)), undefined);
+      assert.ok(get(restored, scout.name).loot.some((p) => p.id === 1));
+    }
+  }
+  order(bow(), "give 5 joshyboy88");
+  order(blade(), "accept 5");
+  reload();
+  const preview = loot.compareWeapon(
+    blade(),
+    blade().loot.find((p) => p.id === 5),
+    3,
+  );
+  assert.equal(preview.current, 4);
+  assert.equal(preview.matches, false);
+  assert.ok(preview.before > preview.after);
+  order(blade(), "wear 5");
+  assert.equal(loot.activeWeapon(blade()), undefined);
+  assert.equal(loot.strike(blade(), 0, 3), 3);
+  order(blade(), "store 5");
+  assert.equal(loot.weapon(blade()), undefined);
+  order(blade(), "wear 5");
+  while (run.phase !== "landing" && run.tick < 6000) runtime.stepVoyage(run);
+  order(blade(), "bow");
+  reload();
+  assert.equal(loot.activeWeapon(blade()).id, 5);
+  assert.equal(blade().loot.find((p) => p.id === 4).state, "stored");
+}
+// Exercise each unlocked base and rarity through the owner and bundled readers.
+for (const level of [1, 20, 45]) {
+  const rolled = new Set();
+  for (let seed = 1; seed <= 300; seed++) {
+    const sample = {
+      phase: "landing",
+      crew: [{ identity: Math.imul(seed, 0x85ebca6b) >>> 0, name: "Pip" }],
+      journeys: level - 1,
+    };
+    const copy = structuredClone(sample);
+    loot.drop(sample, sample.crew[0]);
+    browser.drop(copy, copy.crew[0]);
+    const member = sample.crew[0],
+      piece = member.loot[0];
+    assert.deepEqual(copy, sample);
+    const style = loot.weaponStyle(piece);
+    if (!style) continue;
+    loot.validate(sample);
+    browser.validate(copy);
+    rolled.add(piece.item.base + " " + piece.item.rarity);
+    piece.state = "worn";
+    for (const active of ["Sword", "Bow", "Briar", "Musket"]) {
+      member.style = active;
+      const preview = loot.compareWeapon(member, piece, 3);
+      assert.equal(preview.matches, active === style);
+      assert.deepEqual(browser.compareWeapon(member, piece, 3), preview);
+      for (let tick = 0; tick < 10; tick++) {
+        const amount = loot.strike(member, tick, 3);
+        assert.equal(amount, browser.strike(member, tick, 3));
+        if (active !== style) assert.equal(amount, 3);
+        else assert.ok(amount >= preview.before);
+      }
+    }
+  }
+  const bases =
+    level === 1
+      ? ["short_blade", "short_bow"]
+      : level === 20
+        ? ["long_blade", "long_bow"]
+        : ["great_blade", "war_bow"];
+  assert.deepEqual(rolled, new Set(bases.flatMap((base) => [base + " magic", base + " rare"])));
+}
 const found = new Set();
 for (let i = 1; i <= 100; i++) {
   const sample = { phase: "landing", crew: [{ identity: i, name: "Pip" }], journeys: i };
@@ -226,6 +349,7 @@ for (let i = 1; i <= 100; i++) {
   sample.phase = "travel";
   assert.ok(loot.order(sample, citizen, "wear 1"));
   found.add(piece.item.rarity);
+  if (loot.weaponStyle(piece)) citizen.basinStyle = loot.weaponStyle(piece);
   if (piece.item.base === "padded_coat") {
     assert.ok(loot.stagger(citizen, 9, "cold") < 9);
     found.add("coat");

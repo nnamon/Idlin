@@ -33,8 +33,11 @@ warns of an incoming strike or stagger. In the Basin it also shows wounds.
 Following survives a reload in the same tab on the saved circuit. Escape
 clears it. During travel the card shows a requested trail when there is one.
 
-Each hunter who helps defeat a pack leader can carry home a rolled coat
-or charm. A flood rescue costs the new piece. Reaching the city banks it.
+Each hunter who helps defeat a pack leader can carry home a coat, charm,
+blade or bow. Blades and bows share a slot. The Sword style uses a blade
+and Bow uses a bow. Other styles keep their own damage and appearance.
+The Loot page compares ordinary hits before criticals or trophy bonuses.
+A flood rescue costs the new piece. Reaching the city banks it.
 Press I and open Loot to page through up to six pieces. During travel,
 Wear swaps the current piece into storage. Store takes it off. Discard
 requires a second click. A Basin death or missed departure costs worn

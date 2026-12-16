@@ -1234,7 +1234,9 @@ late flax run and the next detour at tick 14488.
    The widow is confined to the Mere. The nightwing siege runs in the Basin
    only. The saved circuit still ends landings with a flood. The lens lasts
    one expedition. Check occlusion beside the winch with different crew sizes.
-3. The Loot page uses the coat and charm studies in `art/trades.js`.
+3. The Loot page uses the coat, charm and six weapon studies in `art/trades.js`.
+   `wardrobe.cjs` draws magic and rare pieces in `rewards.png` beside
+   the portrait, three walking bearings and the release pose.
    Worn pieces appear on the moving figure and Following portrait.
    Skill selection and a full character editor remain open.
 4. Measure frame pacing on the expanded circuit on the target broadcast host.

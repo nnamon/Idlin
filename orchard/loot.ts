@@ -1,6 +1,7 @@
-import { type Element, FULL, hit, rollCrit } from "../packages/sim/src/hit.ts";
+import { type Element, FULL, hit, rollCrit, weaponDamage } from "../packages/sim/src/hit.ts";
 import {
   baseOf,
+  familyBase,
   gearDefence,
   gearModifiers,
   type Item,
@@ -18,7 +19,13 @@ export type Piece = {
   state: "carried" | "stored" | "worn";
   offer?: string;
 };
-type Member = { name: string; identity: number; loot?: Piece[] };
+type Member = {
+  name: string;
+  identity: number;
+  loot?: Piece[];
+  style?: string;
+  basinStyle?: string;
+};
 type Town = {
   crew: Member[];
   nextLoot?: number;
@@ -26,7 +33,9 @@ type Town = {
   phase: string;
   expedition?: unknown;
 };
-const slots = ["padded_coat", "charm"] as const;
+const slots = ["weapon", "padded_coat", "charm"] as const;
+const families = ["blade", "bow"] as const;
+const attackLines = new Set(["physical", "fire", "cold", "lightning", "crit"]);
 const allowed = new Set([
   "armour",
   "fire_res",
@@ -41,6 +50,19 @@ const allowed = new Set([
 export const capacity = 6;
 export function worn(member: Member) {
   return member.loot?.filter((piece) => piece.state === "worn") ?? [];
+}
+function huntItem(item: Item) {
+  if (item.rarity === "unique") return false;
+  const base = baseOf(item.base)!;
+  if (base.slot === "weapon")
+    return (
+      families.some((f) => f === base.family) &&
+      item.lines.every((line) => attackLines.has(line.line))
+    );
+  return (
+    (base.id === "padded_coat" || base.id === "charm") &&
+    item.lines.every((line) => allowed.has(line.line))
+  );
 }
 export function validate(town: Town) {
   const ids = new Set<number>();
@@ -69,9 +91,7 @@ export function validate(town: Town) {
             !town.crew.some((other) => other !== member && other.name === piece.offer))) ||
         !["stored", "carried", "worn"].includes(piece.state) ||
         (piece.state === "carried" && (town.phase === "travel" || town.phase === "unloading")) ||
-        !slots.some((base) => base === item.base) ||
-        item.rarity === "unique" ||
-        item.lines.some((line) => !allowed.has(line.line))
+        !huntItem(item)
       )
         throw Error("Invalid hunt reward");
       piece.item = item;
@@ -91,13 +111,22 @@ export function drop(town: Town, member: Member) {
   if (pieces.length >= capacity) return;
   const id = town.nextLoot ?? 1;
   const rng = createRng(member.identity ^ Math.imul(id, 0x9e3779b9));
-  const base = baseOf(slots[nextInt(rng, slots.length)]!)!;
+  const slot = slots[nextInt(rng, slots.length)]!;
   const fortune =
     worn(member)
       .flatMap((p) => p.item.lines)
       .find((r) => r.line === "fortune")?.value ?? 0;
   const rare = nextInt(rng, 10000) < 25 * (100 + fortune);
-  const item = rollItem(rng, base, 1 + town.journeys, rare ? "rare" : "magic", allowed);
+  const level = 1 + town.journeys;
+  const base =
+    slot === "weapon" ? familyBase(families[nextInt(rng, families.length)]!, level) : baseOf(slot)!;
+  const item = rollItem(
+    rng,
+    base,
+    level,
+    rare ? "rare" : "magic",
+    slot === "weapon" ? attackLines : allowed,
+  );
   pieces.push({ id, item, state: "carried" });
   town.nextLoot = id + 1;
 }
@@ -164,12 +193,86 @@ export function order(town: Town, member: Member, command: string) {
 }
 
 export function strike(member: Member, tick: number, blow: number) {
-  const charm = worn(member).find((p) => p.item.base === "charm");
-  if (!charm) return blow;
-  const mods = gearModifiers([charm.item]);
+  return resolveHit(member, tick, blow);
+}
+
+export function weaponLook(member: Member) {
+  const active = activeWeapon(member);
+  if (!active) return;
+  const base = baseOf(active.item.base)!;
+  return {
+    base: base.id,
+    name: base.name,
+    index: base.index,
+    family: base.family,
+    rare: active.item.rarity === "rare",
+  };
+}
+export function weaponStyle(piece: Piece) {
+  const family = baseOf(piece.item.base)?.family;
+  return family === "blade" ? "Sword" : family === "bow" ? "Bow" : null;
+}
+export function styleOf(member: Member) {
+  return member.style ?? member.basinStyle ?? "Sword";
+}
+export function weapon(member: Member) {
+  return member.loot?.find((p) => p.state === "worn" && weaponStyle(p));
+}
+export function activeWeapon(member: Member) {
+  const piece = weapon(member);
+  return piece && weaponStyle(piece) === styleOf(member) ? piece : undefined;
+}
+
+// An inventory comparison supplies a replacement and leaves the tick unset.
+// The owner and field scout use the same calculation at contact or release.
+function resolveHit(
+  member: Member,
+  tick: number | undefined,
+  blow: number,
+  choice = weapon(member),
+) {
+  const items: Item[] = [];
+  const charm = member.loot?.find((p) => p.state === "worn" && p.item.base === "charm");
+  if (charm) items.push(charm.item);
+  if (choice && weaponStyle(choice) === styleOf(member)) items.push(choice.item);
+  if (!items.length) return blow;
+  const mods = gearModifiers(items);
   if (!mods.length) return blow;
-  const crit = rollCrit(createRng(member.identity ^ tick), mods);
+  const crit = tick !== undefined && rollCrit(createRng(member.identity ^ tick), mods);
   return hit({ blow, family: FULL }, { armour: 0 }, mods, crit).amount;
+}
+
+export function compareWeapon(member: Member, piece: Piece, blow: number) {
+  const style = weaponStyle(piece);
+  if (!style) return null;
+  const current = weapon(member);
+  const changes = new Map<string, number>();
+  for (const [part, sign] of [
+    [current, -1],
+    [piece, 1],
+  ] as const) {
+    if (!part || weaponStyle(part) !== styleOf(member)) continue;
+    const base = baseOf(part.item.base)!;
+    changes.set(
+      "base",
+      (changes.get("base") ?? 0) + sign * weaponDamage(part.item.level, base.index),
+    );
+    for (const roll of part.item.lines)
+      changes.set(roll.line, (changes.get(roll.line) ?? 0) + sign * roll.value);
+  }
+  return {
+    style,
+    matches: style === styleOf(member),
+    current: current?.id,
+    before: resolveHit(member, undefined, blow),
+    after: resolveHit(member, undefined, blow, piece),
+    changes: [...changes]
+      .filter(([, delta]) => delta)
+      .map(
+        ([stat, delta]) =>
+          (delta > 0 ? "+" : "") + delta + (stat === "crit" ? "%" : "") + " " + stat,
+      ),
+  };
 }
 export function stagger(member: Member, ticks: number, element: Element) {
   const defence = gearDefence(worn(member).map((p) => p.item));

@@ -1535,7 +1535,7 @@ function drawBasin(world, fraction, preparing = false) {
     );
     show(
       "name",
-      `${citizenLabel(selected.name)} · ${selected.style}${world.sessionOnly ? " · Session only" : ""}`,
+      `${citizenLabel(selected.name)} · ${selected.style}${loot.weaponLook(selected) ? " · " + loot.weaponLook(selected).name : ""}${world.sessionOnly ? " · Session only" : ""}`,
     );
     const [x, y] = basinPin((unit.left - west) * zoom, (label - north) * zoom);
     const left = west + x / zoom,

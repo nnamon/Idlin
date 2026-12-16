@@ -275,6 +275,11 @@ these during travel between landings, outside the Basin.
   piece until then. Wearing it cancels the offer. A new offer replaces it.
 - `!discard 1` permanently removes a stored piece.
 
+The three slots hold a coat, a charm and either a blade or a bow.
+Choose `!sword` for a blade or `!bow` for a bow when style changes are
+available. A mismatched piece stays worn and can still be lost in the
+Basin. Its modifiers are inactive until the style matches.
+
 Each citizen has six places including worn gear. At capacity they cannot
 receive gifts or collect another hunt item. The other hunt rewards still apply.
 

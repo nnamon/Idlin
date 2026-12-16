@@ -45,7 +45,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           for (let tries = 0; tries < 64 && bases.size < 2; tries++) {
             loot.drop(town, member);
             const piece = member.loot.at(-1);
-            if (bases.has(piece.item.base)) member.loot.pop();
+            if (loot.weaponStyle(piece) || bases.has(piece.item.base)) member.loot.pop();
             else {
               bases.add(piece.item.base);
               piece.state = "worn";

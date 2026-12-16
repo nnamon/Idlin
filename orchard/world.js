@@ -693,6 +693,11 @@ function holdCharge(target, style, tick) {
   if (style === "Briar" && target.charge && tick >= (target.rootUntil ?? 0))
     target.rootUntil = tick + 5;
 }
+function huntBlow(member) {
+  return (
+    (basinStyles[huntStyle(member)]?.damage ?? 3) + progression.damage(member) + (member.inlay || 0)
+  );
+}
 function huntStyle(member) {
   return member.basinStyle && member.basinStyle !== "Sword" ? member.basinStyle : "";
 }
@@ -811,11 +816,7 @@ function hunt(town, pack, place) {
     pack.health -= loot.strike(
       member,
       town.tick,
-      (attack?.damage ?? 3) +
-        progression.damage(member) +
-        (member.inlay || 0) +
-        (pack.rank ? settingPower(member, "drake") : 0) +
-        (tusk ? 6 : 0),
+      huntBlow(member) + (pack.rank ? settingPower(member, "drake") : 0) + (tusk ? 6 : 0),
     );
     progression.award(member, "hunting", (beforeHit - Math.max(0, pack.health)) * 4);
     pack.lastHit = town.tick;
@@ -1934,7 +1935,7 @@ function launch(town) {
   if (ferry.weighted) town.counterweight = town.governor === "installed";
   else if (secure) town.parts--;
   for (const [index, member] of crew.entries()) {
-    loot.lose(member, "carried");
+    const lostGear = loot.lose(member, "carried");
     if (member.scrap) member.scrap = [];
     if (member.find) member.find = null;
     member.pelt = 0;
@@ -1973,6 +1974,7 @@ function launch(town) {
     points.push(target);
     if (member.drinking) member.drinking = null;
     member.rescue = { path: route(points), at: 0, previous: 0, swept };
+    if (Object.keys(lostGear).length) member.rescue.lostGear = lostGear;
     member.action = lost ? `Lost ${lost} glass · to the ferry` : "To the ferry";
   }
   ferry.duration = 60 + (ferry.weighted ? 0 : ferry.secured * 15);
@@ -2017,6 +2019,7 @@ function recover(town) {
     for (const member of ferry.riders) {
       const [left, base] = member.rescue.path.points.at(-1);
       member.rescue = {
+        ...(member.rescue.lostGear ? { lostGear: member.rescue.lostGear } : {}),
         path: route([
           [left - 174, base],
           [1034, 748],

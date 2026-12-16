@@ -261,8 +261,8 @@ bytes with the shared rules and named landmarks. The short run covers one
 hour. Neither run measures browser memory or frame pacing.
 
 Orchard uses the shared Tactics VM for hunt decisions and the item
-generator for rolled coats and charms. Other fittings still have separate
-save fields. Saves use drawing coordinates and snapshots retain shared
+generator for rolled coats, charms, blades and bows. Other fittings
+still have separate save fields. Saves use drawing coordinates and snapshots retain shared
 object references. See the [runtime guide](../docs/stack.md#orchard-lock)
 for the local input boundary and the [roadmap](../docs/roadmap.md#idlin-30)
 for the remaining work.
@@ -419,7 +419,9 @@ to check the handoffs and delivery counts through unloading.
 fight can resolve. The citizen’s identity and the world’s next item ID
 seed each roll. The level starts at one and increases with journeys up
 to the shared limit. Fortune increases the base 25% rare chance by its
-relative percentage. Charm damage resolves on contact in ordinary hunts
+relative percentage. Draw the slot before rarity and draw a weapon family
+only for the shared blade and bow slot. Bases change at levels 20 and 45.
+A matching weapon and a worn charm resolve together on contact in ordinary hunts
 and at release for Basin shots. Coat armour and matching resistance
 reduce stagger to a minimum of three ticks.
 
@@ -432,7 +434,8 @@ store the recipient’s simulation key until accepted or unloaded.
 `broadcast-test.cjs` writes `broadcast-loot.jpg` after a gift and equip.
 
 **Worn pieces.** `dressedLook` in `attire.js` reads the active citizen or
-scout. Only the two worn bases affect pose keys. Keep the coat beneath
+scout. Pose keys include the worn coat, charm and active weapon base
+and rarity. Keep the coat beneath
 the head, arms and loads in `miniature` in `portrait.js`. The chevrons
 and cloth grain live in torso coordinates. The charm swings with the
 stride and only its cord shows from behind. The portrait uses a separate
@@ -444,6 +447,11 @@ for a portable voyage and read-only replay. SirNapsAlot receives two
 coats and a charm from pixel_pete, stores one coat and misses lift-off
 on the Opal road. The two `worn-*-20fps.webp` sheets each hold 64
 consecutive 320 × 224 crops in eight columns, read left to right.
+The 20-citizen run in `worn-view.cjs --gear-only` checks the same
+portrait and pose pixels live and on replay. In `gear-compare.jpg`
+joshyboy88 replaces #15 with #49. At tick 48246 the heron loses 20
+health, matching the preview before criticals. The flood receipt lasts
+until the ferry passenger reaches the quay.
 Use `voyage-pace.cjs --equipped` for the 20-citizen stress run.
 
 **Hunt decisions.** `tactics.ts` compiles the named programs once when
