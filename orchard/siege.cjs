@@ -106,10 +106,13 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     });
     assert.deepEqual(defense, [279, 3, 2, 3, 273]);
     const combined = await page.evaluate(() => {
-      while (town.tick < 679) stepBasin(town);
-      if (lensAvailable(town)) throw Error("Offered the lens before delivery");
+      const silver = town.sites.find((site) => site.id === "silver");
+      while (town.tick < 701) stepBasin(town);
+      if (silver.banked !== 0 || lensAvailable(town))
+        throw Error("Offered the lens before delivery");
       stepBasin(town);
-      if (!lensAvailable(town)) throw Error("Missing lens after delivery");
+      if (silver.banked !== silver.yieldSize || !lensAvailable(town))
+        throw Error("Missing lens after delivery");
       town.siege.lens = true;
       while (town.tick < 1990) stepBasin(town);
       basinOrder(town.crew[0], null);

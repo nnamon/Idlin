@@ -125,7 +125,7 @@ function yardLoads(name) {
 
 function drawHarvest(ink, site, left, base, clock) {
   const name = site.name;
-  const positions = harvestYards[name];
+  const positions = yardPositions(site);
   if (!positions) return;
   if (!harvestArt.has(name))
     harvestArt.set(name, { yard: yardPainting(name), loads: yardLoads(name) });

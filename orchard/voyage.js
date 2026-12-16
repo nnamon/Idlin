@@ -161,6 +161,7 @@ function restoreDestinations(field) {
     if (
       !site ||
       site.name !== name ||
+      (Object.hasOwn(site, "furnaceYard") && (id !== "silver" || site.furnaceYard !== true)) ||
       site.yieldSize !== yieldSize ||
       site.danger !== danger ||
       site.guard !== (danger === "keeper" || danger === "drake" ? danger : null) ||

@@ -128,6 +128,14 @@ async function compare(browser, folder, style) {
       }),
     );
     const [live, replay] = pages;
+    if (style === "briar") {
+      await live.evaluate(() => {
+        circuitControls.field.zoom = 1;
+        draw();
+      });
+      await live.screenshot({ path: "orchard/dist/keeper-yard-wide.jpg", quality: 96 });
+      await live.evaluate(read, 0);
+    }
     const film = await live.evaluateHandle(() => new OffscreenCanvas(8 * 640, 8 * 320));
     for (let frame = 0; frame < 32; frame++) {
       const at = start + frame;

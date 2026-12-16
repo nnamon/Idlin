@@ -3,6 +3,24 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 
+// Reload while all six spurs are committed, before any load disappears.
+function silverClaims(legacy) {
+  const r = require("./runtime.cjs");
+  const { names } = require("./crew.cjs").readCrew();
+  const world = r.valley(names, true);
+  world.voyage = true;
+  while (world.tick < 2284) r.stepVoyage(world);
+  const field = world.expedition;
+  const site = field.sites.find((s) => s.id === "silver");
+  if (legacy) delete site.furnaceYard;
+  for (const member of field.crew.slice(0, 6))
+    assert.ok(r.fieldCommand(field, member.name, "gather Silver"));
+  while (field.tick < 400 && field.crew.filter((m) => m.site === site && m.pickup).length < 6)
+    r.stepVoyage(world);
+  assert.equal(site.picked, 0);
+  return { names, saved: r.packWorld(world), legacy };
+}
+
 chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
   try {
     const page = await browser.newPage({
@@ -47,6 +65,35 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           throw Error("Reassigned harvest failed");
       }
     });
+    for (const legacy of [false, true]) {
+      await page.evaluate(({ names, saved, legacy }) => {
+        const world = unpackWorld(saved, names);
+        const field = world.expedition;
+        const site = field.sites.find((s) => s.id === "silver");
+        const [x, y] = site.road.points.at(-1);
+        const loads = new Map();
+        const ctx = document.createElement("canvas").getContext("2d");
+        ctx.drawImage = (image, sx, sy, w, h, dx, dy) => {
+          if (image === harvestArt.get("Silver").loads) loads.set(sx / 144, [dx + 18, dy + 26]);
+        };
+        drawHarvest(ctx, site, x, y, field.tick);
+        const claims = field.crew.filter((m) => m.site === site && m.pickup);
+        if (loads.size !== 6 || claims.length !== 6) throw Error("Missing Silver claims");
+        for (const m of claims) {
+          const { index, facing, spur } = m.pickup;
+          const [left, base] = loads.get(index);
+          const [foot, ground] = spur.points.at(-1);
+          if (legacy ? left > x + 3 : left < x + 44 || left > x + 65 || facing !== 1)
+            throw Error("Silver load outside its yard");
+          if (foot + facing * 8 !== left || ground + basinLane(m) - 4 !== base)
+            throw Error("Silver spur missed its painted load");
+          loads.delete(index);
+        }
+        while (field.tick < 850) stepVoyage(world);
+        if (site.picked !== 63 || site.stock !== 0 || site.banked !== 60)
+          throw Error("Missing Silver after reload");
+      }, silverClaims(legacy));
+    }
     const result = await page.evaluate(() => {
       const sites = [
         "Pears",
@@ -76,7 +123,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         resetBasin(town);
         const site = town.sites.find((entry) => entry.name === name);
         const [left, base] = site.road.points.at(-1);
-        town.focus = [left, base - 45];
+        town.focus = name === "Silver" ? [left + 39, base - 26] : [left, base - 45];
         town.zoom = 4;
         drawBasin(town, 0);
         brush.drawImage(
@@ -105,7 +152,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           stepBasin(town);
           for (const member of crew) {
             if (!member.pickup || member.state !== "gather") continue;
-            const [across, level] = harvestYards[name][member.pickup.index];
+            const [across, level] = yardPositions(site)[member.pickup.index];
             const [foot, ground] = position(member.pickup.spur, member.run - site.road.length);
             if (
               Math.abs(foot + member.pickup.facing * 8 - left - across) > 0.001 ||
@@ -138,7 +185,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             review.drawImage(
               canvas,
               783 * ratio,
-              475 * ratio,
+              (name === "Silver" ? 495 : 475) * ratio,
               354 * ratio,
               156 * ratio,
               column * 354,

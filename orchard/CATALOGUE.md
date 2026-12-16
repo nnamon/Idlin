@@ -167,7 +167,14 @@ Stock drops only on the pickup tick. A late departure can cost the return
 load. Before repeating a trip, `timeForHarvest` includes the walk to the
 nearest available load in both directions. The actual claim is made at
 the road end. Another worker can reach it first. The extra walk delays
-the first available shield lens to tick 680.
+the first available shield lens to Basin tick 702 in the 15-person voyage.
+
+Silver keeps its six loads between the keeper and the furnace. Leave the
+road clear for the keeper's longest shove. Each new Silver site records
+`furnaceYard: true`. Older expeditions lack that field and keep the roadside
+arrangement until departure, including the first lens at tick 680. Use
+`yardPositions(site)` for both painting and pickup routes. The site's
+stock and pickup mask refer to that layout for the whole expedition.
 
 `art/harvest.js` paints the fixed structure once in a 900×420 layer at
 3× with its road end at (150,116) in world units. The six transparent load

@@ -118,12 +118,12 @@ const harvestYards = {
     [-8, -7],
   ],
   Silver: [
-    [-58, -23],
-    [-38, -19],
-    [-17, -17],
-    [3, -18],
-    [-29, -7],
-    [-10, -5],
+    [44, -32],
+    [64, -30],
+    [47, -20],
+    [62, -15],
+    [52, -5],
+    [57, 8],
   ],
   Tin: [
     [-53, -28],
@@ -303,6 +303,7 @@ function resetBasin(world) {
     road: basinRoads.get(id),
     stock: yieldSize * 6,
     picked: 0,
+    ...(id === "silver" ? { furnaceYard: true } : {}),
     banked: 0,
     danger,
     engine: danger === "reaper" || danger === "sower" ? danger : null,
@@ -348,14 +349,23 @@ function resetBasin(world) {
 function basinLane(member) {
   return ((member.index % 3) - 1) * 9;
 }
+// A saved pickup spur ends beside its original load. Keep the entire
+// roadside yard for that expedition so later claims use the same ground.
+const roadsideSilver = [
+  [-58, -23],
+  [-38, -19],
+  [-17, -17],
+  [3, -18],
+  [-29, -7],
+  [-10, -5],
+];
+function yardPositions(site) {
+  return site.name === "Silver" && !site.furnaceYard ? roadsideSilver : harvestYards[site.name];
+}
 function nextHarvest(world, member) {
   const site = member.site;
   const madder = site.name === "Madder";
-  const loads = madder
-    ? basinBeds.Madder
-    : site.name === "Salt"
-      ? saltHeaps
-      : harvestYards[site.name];
+  const loads = madder ? basinBeds.Madder : site.name === "Salt" ? saltHeaps : yardPositions(site);
   if (!loads) return null;
   const [left, base] = site.road.points.at(-1);
   const lane = basinLane(member);

@@ -69,6 +69,15 @@ for (const mutate of [
 
 for (const corrupt of [
   (f) => {
+    f.sites.find((site) => site.id === "silver").furnaceYard = "true";
+  },
+  (f) => {
+    f.sites.find((site) => site.id === "silver").furnaceYard = false;
+  },
+  (f) => {
+    f.sites.find((site) => site.id === "iron").furnaceYard = true;
+  },
+  (f) => {
     f.sites[0] = null;
   },
   (f) => {
