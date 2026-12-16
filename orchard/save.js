@@ -163,7 +163,7 @@ station/silk cord
 station/leather satchel
 station/waxed lining`.split("\n");
 
-function packWorld(world) {
+function packWorld(world, frame = false) {
   const ids = new Map();
   const records = [];
   function link(value) {
@@ -177,6 +177,7 @@ function packWorld(world) {
       const record = Array.isArray(value) ? [] : {};
       records.push(record);
       for (const key of Object.keys(value)) {
+        if (frame && key === "fitRule") continue;
         if (value === world && key === "kiln" && world.kiln) record[key] = kilnRecord(world.kiln);
         else if (value === world && key === "freight" && world.freight)
           record[key] = freightRecord(world.freight);
@@ -193,7 +194,7 @@ function packWorld(world) {
   return JSON.stringify(records);
 }
 
-function unpackWorld(text, names, arrivals = []) {
+function unpackWorld(text, names, arrivals = [], frame = false) {
   const records = JSON.parse(text);
   if (!Array.isArray(records) || !records[0] || Array.isArray(records[0]))
     throw Error("Invalid world records");
@@ -287,6 +288,7 @@ function unpackWorld(text, names, arrivals = []) {
   loot.validate(world);
   const ledgers = new Set();
   for (const member of world.crew) {
+    if (!tactics.validFit(member, frame)) throw Error("Invalid fitting rule");
     if (!tactics.validPlan(member)) throw Error("Invalid hunt plan");
     progression.validate(member);
     if (member.xp === undefined) continue;

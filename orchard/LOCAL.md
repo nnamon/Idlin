@@ -243,6 +243,25 @@ companion who will stay. A false condition or a calculation fault sends
 you home. Invalid syntax leaves your previous plan in place. The margin
 is a departure decision and cannot guarantee a safe crossing.
 
+### Fitting rules
+
+Send `!fit banked(glass) > 1` to wait until you have a spare river glass
+before taking a fitting. Press I and look under Plan for the last decision.
+The rule applies to your own bench work, including mantle fittings and
+changes of kit. Lending glass and taking other jobs are separate choices.
+
+The city checks the rule when it books the benches at departure, before
+any Basin detour. A new rule shows **pending** until you qualify for a
+fitting. **Accepted** means you took a place in the queue. You can still
+lose your trade-in in the Basin. **Held** means you skipped the appointment.
+A calculation fault also skips it. Changing the rule leaves an existing
+appointment alone.
+
+Use up to 43 characters after `!fit `. The only sensor is `banked(glass)`,
+your stored river glass. Invalid orders leave your rule alone. Send
+`!fit default` to resume automatic fittings. Send these orders outside
+the Basin.
+
 ### Hunt loot
 
 Press I and open Loot to read a piece’s number and modifiers. The local

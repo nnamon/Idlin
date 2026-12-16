@@ -2612,6 +2612,8 @@ function stepTown(town, arrivals) {
         member.tailoring ||
         (!member.reserved &&
           ((member.stash > 0 && held < 3) || (held > 0 && member.grip !== member.bootsFirst)));
+      if (member.settingTrip && !tactics.takeFitting(member))
+        member.settingTrip = member.tailoring = false;
       member.transfer.previous = member.transfer.at;
       member.face = 1;
       member.action = "Aboard";

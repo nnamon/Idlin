@@ -17,21 +17,23 @@ const targets = {
   nearest: { x: 3, y: 0 },
 };
 
-type Side = "citizen" | "pack" | "scout" | "keeper";
+type Side = "citizen" | "pack" | "scout" | "keeper" | "fitter";
 export function compileHunt(source: string, side: Side): Program {
-  const result = compileTactics(source, targets);
+  const result = compileTactics(source, side === "fitter" ? { glass: 1 } : targets);
   if (!result.ok) throw Error(result.errors[0]?.message);
   return checkCalls(result.program, side);
 }
 function checkCalls(program: Program, side: Side) {
   const allowed =
-    side === "keeper"
-      ? ["threat_distance", "threat_friends", "attack"]
-      : side === "scout"
-        ? ["hp", "friends_near", "lift_eta", "attack", "flee"]
-        : side === "citizen"
-          ? ["lift_eta", "friends_near", "attack", "flee"]
-          : ["hp", "threat_friends", "attack"];
+    side === "fitter"
+      ? ["banked", "work", "idle"]
+      : side === "keeper"
+        ? ["threat_distance", "threat_friends", "attack"]
+        : side === "scout"
+          ? ["hp", "friends_near", "lift_eta", "attack", "flee"]
+          : side === "citizen"
+            ? ["lift_eta", "friends_near", "attack", "flee"]
+            : ["hp", "threat_friends", "attack"];
   for (let pc = 0; pc < program.code.length; ) {
     const op = program.code[pc++] as number;
     if (op === OP.ACT || op === OP.SENSE) {
@@ -114,24 +116,33 @@ export function keeperTarget<T>(
 // Compile a single predicate. Never splice chat text into JavaScript or
 // allow a second rule, a comment, an action or a declaration in the input.
 const predicates = new Map<string, Program>();
-function predicate(source: unknown, retreat = false) {
+function predicate(source: unknown, kind: "stay" | "retreat" | "fit" = "stay") {
   if (
     typeof source !== "string" ||
-    source.length > (retreat ? 39 : 42) ||
+    source.length > 48 - kind.length - 2 ||
     !source.trim() ||
     /[^a-z0-9_ ()+*/%<>=!,-]/.test(source) ||
     source.includes("->")
   )
     return;
-  const key = (retreat ? "retreat " : "stay ") + source;
+  const key = kind + " " + source;
   const cached = predicates.get(key);
   if (cached) return cached;
   try {
+    if (
+      kind === "fit" &&
+      /[a-z_]/.test(
+        source.replace(/\bbanked *\( *glass *\)/g, "").replace(/\b(and|or|not|mod)\b/g, ""),
+      )
+    )
+      return;
     const program = compileHunt(
-      retreat
-        ? "when (" + source + ") -> flee(quarry)\notherwise -> attack(quarry)"
-        : "when (" + source + ") -> attack(quarry)\notherwise -> flee(quarry)",
-      retreat ? "scout" : "citizen",
+      kind === "fit"
+        ? "when (" + source + ") -> work\notherwise -> idle"
+        : kind === "retreat"
+          ? "when (" + source + ") -> flee(quarry)\notherwise -> attack(quarry)"
+          : "when (" + source + ") -> attack(quarry)\notherwise -> flee(quarry)",
+      kind === "fit" ? "fitter" : kind === "retreat" ? "scout" : "citizen",
     );
     if (program.rules.length !== 2 || program.params.length) return;
     if (predicates.size >= 32) predicates.clear();
@@ -142,6 +153,43 @@ function predicate(source: unknown, retreat = false) {
   }
 }
 
+type Fitter = {
+  stash: number;
+  fitRule?: string;
+  fitDecision?: "pending" | "held" | "accepted" | "fault";
+};
+export function configureFit(member: Fitter, source: string) {
+  if (source === "default") {
+    delete member.fitRule;
+    delete member.fitDecision;
+  } else {
+    if (!predicate(source, "fit")) return false;
+    member.fitRule = source;
+    member.fitDecision = "pending";
+  }
+  return true;
+}
+export function validFit(member: Fitter, frame: boolean) {
+  if (member.fitDecision === undefined) return member.fitRule === undefined;
+  return (
+    ["pending", "held", "accepted", "fault"].includes(member.fitDecision) &&
+    (frame ? member.fitRule === undefined : !!predicate(member.fitRule, "fit"))
+  );
+}
+// Only an eligible appointment reaches this point. A later order cannot
+// change the queue or spend a second piece of glass on this crossing.
+export function takeFitting(member: Fitter) {
+  if (member.fitRule === undefined) return true;
+  const program = predicate(member.fitRule, "fit");
+  const result =
+    program &&
+    runDecision(program, Array(MEMORY_SLOTS).fill(0), (id, args) =>
+      syscall(id)?.name === "banked" && args[0] === 1 ? member.stash : 0,
+    );
+  const action = result?.action && syscall(result.action.id)?.name;
+  member.fitDecision = action === "work" ? "accepted" : action === "idle" ? "held" : "fault";
+  return member.fitDecision === "accepted";
+}
 type Hunter = { deep: boolean; huntPlan?: string; huntMargin?: number; huntCondition?: string };
 export function validPlan(member: Hunter) {
   if (member.huntPlan === "custom")
@@ -248,7 +296,7 @@ type Scout = {
 
 export function configureRetreat(member: Scout, source: string) {
   if (source === "default") delete member.retreatRule;
-  else if (predicate(source, true)) member.retreatRule = source;
+  else if (predicate(source, "retreat")) member.retreatRule = source;
   else return false;
   delete member.lastRecovery;
   return true;
@@ -257,7 +305,7 @@ export function configureRetreat(member: Scout, source: string) {
 export function validRetreat(member: Scout, tick: number, crewSize: number) {
   const last = member.lastRecovery;
   if (member.retreatRule === undefined) return last === undefined;
-  if (!predicate(member.retreatRule, true)) return false;
+  if (!predicate(member.retreatRule, "retreat")) return false;
   return (
     last === undefined ||
     (!!last &&
@@ -285,7 +333,7 @@ export function retreat(member: Scout, tick: number, remaining: number, allies: 
   if (member.retreatRule === undefined) return ordered || wounded;
   let reason = ordered ? "ordered" : wounded ? "wounded" : "continue";
   if (reason === "continue") {
-    const program = predicate(member.retreatRule, true);
+    const program = predicate(member.retreatRule, "retreat");
     const decision =
       program &&
       runDecision(program, Array(MEMORY_SLOTS).fill(0), (id, args) => {

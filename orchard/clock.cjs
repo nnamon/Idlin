@@ -56,6 +56,10 @@ function localClock(
   function snapshot() {
     return packWorld(town);
   }
+  // Keep the fitting condition in the checkpoint. A viewer only needs its decision.
+  function frame() {
+    return packWorld(town, true);
+  }
   function step() {
     writable();
     const prior = town.expedition;
@@ -70,6 +74,7 @@ function localClock(
   }
   return {
     snapshot,
+    frame,
     step,
     checkpoint: save,
     connection(id, revision, online) {
@@ -109,7 +114,7 @@ function localClock(
         changed = false;
         busy = true;
         try {
-          const sent = receive(snapshot());
+          const sent = receive(frame());
           if (!sent?.then) {
             busy = false;
             return;
@@ -149,7 +154,7 @@ function localClock(
       const accepted = town.expedition
         ? fieldCommand(town.expedition, sender, order)
         : (/^[a-zA-Z]+$/.test(order) ||
-            /^(hunt|stay|wear|store|discard|give|accept) /.test(order)) &&
+            /^(hunt|stay|fit|wear|store|discard|give|accept) /.test(order)) &&
           issueOrder(town, sender, order);
       if (!accepted) return false;
       save();
@@ -269,6 +274,7 @@ function openClock(names, file, onError, voyage = false, binding) {
   }
   return {
     ...owner,
+    snapshot: owner.frame,
     names: [...names].sort(),
     get labels() {
       return identity?.labels.concat(admissions.labels());

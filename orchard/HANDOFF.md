@@ -350,6 +350,10 @@ Run `content-test.cjs` after rebuilding the browser rules.
 on departure. Keep the shop IDs stable when editing the deck. The fitting
 runs for 40 ticks. At age 34, `fitGlass` spends the glass or replaces the
 mantle. Run `bench-test.cjs` to replay the handoff in both builds.
+`fit-test.cjs` checks the Tactics decision before booking. Run
+`fit-view.cjs` for the Plan line. At tick 5040 SirNapsAlot takes the
+fitting with two glass. At tick 5150 brb_snacks has kept one glass and
+is calling the hawk back. Both sent `!fit banked(glass) > 1` at tick 2283.
 
 **Freight.** The city books freight before the kiln and assigns an anvil
 worker after the other jobs. Keep that ordering when adding work. The

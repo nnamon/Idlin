@@ -167,7 +167,7 @@ function drawWarnings(world, field = false, zoom = 1) {
   }
 }
 let town = stream
-  ? unpackWorld(stream.initial, streamNames, stream.arrivals)
+  ? unpackWorld(stream.initial, streamNames, stream.arrivals, true)
   : (local?.world ?? valley(viewers, true));
 if (basinMode) startBasin(town);
 if (stream && Boolean(town.voyage) !== voyageMode) throw Error("Viewer and owner routes differ");
@@ -2428,7 +2428,7 @@ function draw() {
 }
 let receivedAt = 0;
 function receiveWorld(snapshot) {
-  const next = unpackWorld(snapshot, streamNames, stream.arrivals);
+  const next = unpackWorld(snapshot, streamNames, stream.arrivals, true);
   if (next.tick <= town.tick || next.lockCircuit || Boolean(next.voyage) !== voyageMode)
     return false;
   for (const member of next.crew) {
@@ -2711,7 +2711,11 @@ function inventoryGroups(member) {
       : [member.rescue ? "Secured" : "Carried", carried],
     ["Equipped", equipped],
     ["Stored", stored],
-    ...(member.destination != null || member.preference || member.makeRosin || member.huntPlan
+    ...(member.destination != null ||
+    member.preference ||
+    member.makeRosin ||
+    member.huntPlan ||
+    member.fitDecision
       ? [
           [
             "Plan",
@@ -2724,6 +2728,15 @@ function inventoryGroups(member) {
                 1,
               ],
               [member.bootsFirst ? "Runner’s kit first" : "Glass blade first", 1],
+              ...(member.fitDecision
+                ? [
+                    [
+                      "Fit rule · " +
+                        (member.fitDecision === "fault" ? "fault, held" : member.fitDecision),
+                      1,
+                    ],
+                  ]
+                : []),
               ...(member.makeRosin ? [["Winter press rota", 1]] : []),
             ],
           ],

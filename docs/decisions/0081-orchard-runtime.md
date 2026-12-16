@@ -102,8 +102,16 @@ transitions in both builds, including migration from linked jobs. Run
    to departure. The field record keeps the condition and latest decision
    until reset or departure. Basin keepers read `threat_distance` as the smallest
    active style range and `threat_friends` as the remaining fighter count.
-   The owner resolves the program’s target before a blow. Movement,
-   occupations and other Basin monsters still use their own decision logic. Each needs an explicit sensor
+   The owner resolves the program’s target before a blow.
+
+   An eligible citizen can condition a personal fitting on `banked(glass)`.
+   The VM reads the citizen’s stash after banking. Only `work` books a bench.
+   An `idle` action or fault leaves the hand free for other jobs. The owner
+   saves the condition and decision together. Broadcast and replay frames
+   carry only the decision. The checkpoint reader rejects a decision without
+   its rule so a viewer frame cannot silently reset a citizen’s plan.
+   Movement, other occupations and other Basin monsters still use their own
+   decision logic. Each needs an explicit sensor
    and action mapping before it can accept a program.
 5. **Loot and skills.** [Progression](../../orchard/progression.ts) imports
    the level curve and XP ceiling from `packages/sim/src/skills.ts`.
