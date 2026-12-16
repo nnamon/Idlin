@@ -1,0 +1,188 @@
+import { syscall } from "../packages/sim/src/syscalls.ts";
+import { compileTactics } from "../packages/sim/src/tactics.ts";
+import { MEMORY_SLOTS, type Program, runDecision } from "../packages/sim/src/vm.ts";
+import { sites } from "./destinations.ts";
+
+const choices = {
+  work: ["oil", "iron", "still", "forge", "lift"],
+  job: ["quay", "scout", "first", "second", "third"],
+  hunt: ["stay", "leave"],
+  bench: ["fit", "bank"],
+  site: sites.map((s) => s.id),
+  hurt: ["return", "resume"],
+};
+type Context = keyof typeof choices;
+const sensors = {
+  work: ["glass", "fuel", "parts"],
+  job: ["glass", "fuel", "parts"],
+  hunt: ["ticks", "friends", "load"],
+  bench: ["glass", "held", "fur"],
+  site: ["ticks", "saved", "wounds"],
+  hurt: ["hp", "friends", "ticks"],
+} as const;
+type Inputs<C extends Context> = Record<(typeof sensors)[C][number], number>;
+type Plan = {
+  context: Context;
+  rows: string[];
+  fallback: string;
+  last?: { rule: number; action: string; at: number; applied?: string };
+};
+export type Actor = { plans?: Plan[] };
+const cache = new Map<string, Program>();
+const condition = /^([a-z-]+) if ([a-z]+)(<=|>=|==|!=|<|>)(0|[1-9][0-9]{0,3})$/;
+function context(value: string): value is Context {
+  return typeof value === "string" && Object.hasOwn(choices, value);
+}
+function allowed(c: Context, a: string) {
+  return a === "default" || choices[c].includes(a);
+}
+
+// One parameter per observation and one eligibility bit per row, including
+// the fallback. The VM's winning rule selects the corresponding legal order.
+// Only parsed numbers and comparison operators enter compiler source.
+function compile(plan: Plan) {
+  const { context: c, rows, fallback } = plan;
+  if (
+    !context(c) ||
+    !Array.isArray(rows) ||
+    rows.length > 4 ||
+    !allowed(c, fallback) ||
+    rows.some((r) => typeof r !== "string" || r.length + 7 + c.length > 48)
+  )
+    return;
+  const key = JSON.stringify([c, rows, fallback]);
+  const known = cache.get(key);
+  if (known) return known;
+  const declarations = [
+    ...sensors[c].map((_, i) => "v" + i),
+    ...[...rows, fallback].map((_, i) => "ok" + i),
+  ].map((name) => "param " + name + " = 0");
+  const lines = [];
+  for (const [index, row] of rows.entries()) {
+    const m = condition.exec(row);
+    if (!m || !allowed(c, m[1]!)) return;
+    const sensor = sensors[c].findIndex((k) => k === m[2]);
+    if (sensor < 0) return;
+    lines.push("when ok" + index + " > 0 and v" + sensor + " " + m[3] + " " + m[4] + " -> work");
+  }
+  lines.push("when ok" + rows.length + " > 0 -> work", "otherwise -> idle");
+  const built = compileTactics([...declarations, ...lines].join("\n"));
+  if (!built.ok || built.program.rules.length !== lines.length) return;
+  if (cache.size >= 512) cache.delete(cache.keys().next().value!);
+  cache.set(key, built.program);
+  return built.program;
+}
+function actions(plan: Plan) {
+  return [...plan.rows.map((row) => row.split(" ")[0]!), plan.fallback];
+}
+
+export function validate(actor: Actor, tick: number, frame: boolean) {
+  const list = actor.plans;
+  if (list === undefined) return;
+  if (frame || !Array.isArray(list) || !list.length || list.length > Object.keys(choices).length)
+    throw Error("Invalid Tactics plans");
+  const seen = new Set();
+  for (const plan of list) {
+    if (!plan || seen.has(plan.context) || !compile(plan)) throw Error("Invalid Tactics program");
+    seen.add(plan.context);
+    const last = plan.last;
+    if (
+      last !== undefined &&
+      (!last ||
+        !Number.isSafeInteger(last.at) ||
+        last.at < 0 ||
+        last.at > tick ||
+        !Number.isInteger(last.rule) ||
+        last.rule < 0 ||
+        last.rule > plan.rows.length + 1 ||
+        (last.applied !== undefined && !validResult(plan.context, last.applied)) ||
+        last.action !== (last.rule === 0 ? "default" : actions(plan)[last.rule - 1]))
+    )
+      throw Error("Invalid Tactics trace");
+  }
+}
+
+export function edit(actor: Actor, order: string) {
+  if (order.length > 47) return false;
+  if (order === "clear all") {
+    delete actor.plans;
+    return true;
+  }
+  const [, op, c, body] =
+    /^(rule|else|set|move|remove|clear) ([a-z]+)(?: (.+))?$/.exec(order) ?? [];
+  if (!c || !context(c)) return false;
+  const prior = actor.plans?.find((p) => p.context === c);
+  const rest = actor.plans?.filter((p) => p.context !== c) ?? [];
+  if (op === "clear") {
+    if (body || !prior) return false;
+    if (rest.length) actor.plans = rest;
+    else delete actor.plans;
+    return true;
+  }
+  if (!body) return false;
+  const next: Plan = {
+    context: c,
+    rows: prior?.rows.slice() ?? [],
+    fallback: prior?.fallback ?? "default",
+  };
+  if (op === "rule") next.rows.push(body);
+  else if (op === "else") next.fallback = body;
+  else if (op === "set") {
+    if (!/^[1-4] (0|[1-9][0-9]{0,3})$/.test(body)) return false;
+    const i = Number(body[0]) - 1;
+    if (!next.rows[i]) return false;
+    next.rows[i] = next.rows[i].replace(/[0-9]+$/, body.slice(2));
+  } else {
+    if (!(op === "move" ? /^[1-4] [1-4]$/ : /^[1-4]$/).test(body)) return false;
+    const from = Number(body[0]) - 1,
+      to = Number(body[2]) - 1;
+    if (from >= next.rows.length || to >= next.rows.length) return false;
+    const [row] = next.rows.splice(from, 1);
+    if (op === "move") next.rows.splice(to, 0, row!);
+  }
+  if (!compile(next)) return false;
+  actor.plans = [...rest, next];
+  return true;
+}
+
+export function inspect(actor: Actor, c: string) {
+  if (!context(c)) return;
+  const p = actor.plans?.find((p) => p.context === c);
+  return p
+    ? { ...p, rows: p.rows.slice(), last: p.last && { ...p.last } }
+    : { context: c, rows: [], fallback: "default" };
+}
+
+export function decide<C extends Context>(
+  actor: Actor,
+  c: C,
+  tick: number,
+  values: Inputs<C>,
+  legal: (action: string) => boolean = () => true,
+) {
+  const plan = actor.plans?.find((p) => p.context === c);
+  if (!plan) return "default";
+  const program = compile(plan);
+  if (!program) return "default";
+  const options = actions(plan);
+  const params = sensors[c].map((k) => values[k as keyof Inputs<C>]);
+  for (const a of options) params.push(Number(a === "default" || legal(a)));
+  const result = runDecision(program, Array(MEMORY_SLOTS).fill(0), () => 0, params);
+  const matched = result.action && syscall(result.action.id)?.name === "work";
+  const rule = matched ? result.rule + 1 : 0;
+  const action = options[rule - 1] ?? "default";
+  plan.last = { rule, action, at: tick };
+  return action;
+}
+
+function validResult(c: Context, value: string) {
+  return (
+    choices[c].includes(value) ||
+    (c === "job" && ["oil", "iron", "still", "forge", "lift"].includes(value)) ||
+    (c === "site" && value === "home")
+  );
+}
+export function applied(actor: Actor, c: Context, action: string) {
+  const last = actor.plans?.find((p) => p.context === c)?.last;
+  if (last) last.applied = action;
+}

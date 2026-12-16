@@ -38,6 +38,8 @@ const shapes: Record<string, Shape> = {
   ),
   call: shape("name at start"),
   event: shape("name reason at"),
+  plan: shape("context fallback", { rows: "values", last: "decision" }),
+  decision: shape("rule action at applied"),
   citizen: shape(
     `name index identity preference expeditions stash bootsFirst progress prior direction
     face lane delay hold load walk delivered losses deep action recall role wave flank offer send unload winding
@@ -48,6 +50,7 @@ const shapes: Record<string, Shape> = {
     harvests castings deaths salvage`,
     {
       look: "look",
+      plans: "plan[]",
       basinOriginal: "look",
       xp: "xp",
       road: "route",

@@ -8,6 +8,7 @@ import {
   runDecision,
   validateProgram,
 } from "../packages/sim/src/vm.ts";
+import { type Actor, applied, decide } from "./programs.ts";
 
 // A hunt has one quarry and a line of hunters. Target slots are local to
 // this decision. Only the resolved citizen goes into the charge snapshot.
@@ -190,7 +191,13 @@ export function takeFitting(member: Fitter) {
   member.fitDecision = action === "work" ? "accepted" : action === "idle" ? "held" : "fault";
   return member.fitDecision === "accepted";
 }
-type Hunter = { deep: boolean; huntPlan?: string; huntMargin?: number; huntCondition?: string };
+type Hunter = Actor & {
+  load?: number;
+  deep: boolean;
+  huntPlan?: string;
+  huntMargin?: number;
+  huntCondition?: string;
+};
 export function validPlan(member: Hunter) {
   if (member.huntPlan === "custom")
     return member.huntMargin === undefined && !!predicate(member.huntCondition);
@@ -263,9 +270,22 @@ export function stay(member: Hunter, ticks: number, companions: number) {
 
 // Resolve the group before changing any direction. A hunter who requires
 // help cannot count a companion who has already chosen to go home.
-export function continuing<T extends Hunter>(hunters: T[], ticks: number) {
-  const willing = hunters.filter((member) => stay(member, ticks, hunters.length - 1));
-  return new Set(willing.length === 1 && willing[0]?.huntPlan === "pair" ? [] : willing);
+export function continuing<T extends Hunter>(hunters: T[], ticks: number, now = 0) {
+  const paired = new Set<T>();
+  const willing = hunters.filter((m) => {
+    const choice = decide(m, "hunt", now, {
+      ticks,
+      friends: hunters.length - 1,
+      load: m.load ?? 0,
+    });
+    if (choice !== "default") return choice === "stay";
+    if (m.huntPlan === "pair") paired.add(m);
+    return stay(m, ticks, hunters.length - 1);
+  });
+  const group = new Set(willing);
+  if (willing.length === 1 && paired.has(willing[0]!)) group.clear();
+  for (const m of hunters) applied(m, "hunt", group.has(m) ? "stay" : "leave");
+  return group;
 }
 
 export function target<T extends { load: number }>(
@@ -326,11 +346,32 @@ export function validRetreat(member: Scout, tick: number, crewSize: number) {
 
 // Resolve once at stagger recovery. Chat can shorten a fight, but only
 // the explicit push order can extend it past the normal wound limit.
-export function retreat(member: Scout, tick: number, remaining: number, allies: number) {
+export function retreat(
+  member: Scout,
+  tick: number,
+  remaining: number,
+  allies: number,
+  owner?: Actor,
+  now = tick,
+) {
   const hp = 5 - member.wounds;
   const ordered = member.returnLength != null || member.recall || !!member.nextSite;
   const wounded = hp <= 1 && !member.push;
-  if (member.retreatRule === undefined) return ordered || wounded;
+  const choice = owner
+    ? decide(
+        owner,
+        "hurt",
+        now,
+        { hp, friends: allies, ticks: remaining },
+        (a) => a === "return" || (!ordered && !wounded),
+      )
+    : "default";
+  if (member.retreatRule === undefined || choice !== "default") {
+    const leave = ordered || wounded || choice === "return";
+    if (owner) applied(owner, "hurt", leave ? "return" : "resume");
+    if (choice !== "default") delete member.lastRecovery;
+    return leave;
+  }
   let reason = ordered ? "ordered" : wounded ? "wounded" : "continue";
   if (reason === "continue") {
     const program = predicate(member.retreatRule, "retreat");
@@ -352,6 +393,7 @@ export function retreat(member: Scout, tick: number, remaining: number, allies: 
     else if (syscall(decision.action.id)?.name === "flee") reason = "rule";
   }
   const leave = reason !== "continue";
+  if (owner) applied(owner, "hurt", leave ? "return" : "resume");
   member.lastRecovery = { tick, hp, allies, action: leave ? "return" : "resume", reason };
   return leave;
 }

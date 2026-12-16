@@ -313,7 +313,7 @@ function stepVoyage(town, arrivals) {
         }
         field.siege.ordered = false;
       }
-      stepBasin(field);
+      stepBasin(field, town);
     }
     updateSpotlight(town);
     return;
@@ -367,6 +367,7 @@ function stepVoyage(town, arrivals) {
   if (town.flywheel) field.siege.reserve = 0;
   for (const scout of field.crew) {
     const member = town.crew[scout.index];
+    chooseSite(field, scout, town);
     const pieces = loot.worn(member);
     if (pieces.length) scout.loot = pieces;
     scout.style = member.basinStyle ?? "Sword";

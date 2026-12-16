@@ -235,7 +235,7 @@ function packGraph(world, frame = false) {
       if (frame && !Array.isArray(value) && !ordered.has(field)) fields.sort();
       for (const key of fields) {
         if (citizen && ["inlay", "grip", "harness", "loot"].includes(key)) continue;
-        if (frame && key === "fitRule") continue;
+        if (frame && (key === "fitRule" || key === "plans")) continue;
         if (value === world && key === "kiln" && world.kiln) record[key] = kilnRecord(world.kiln);
         else if (value === world && key === "freight" && world.freight)
           record[key] = freightRecord(world.freight);
@@ -528,6 +528,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   }
   const ledgers = new Set();
   for (const member of world.crew) {
+    programs.validate(member, world.tick, frame);
     if (!tactics.validFit(member, frame)) throw Error("Invalid fitting rule");
     if (!tactics.validPlan(member)) throw Error("Invalid hunt plan");
     progression.validate(member);

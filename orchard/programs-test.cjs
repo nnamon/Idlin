@@ -1,0 +1,290 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const os = require("node:os");
+const native = require("./runtime.cjs");
+const { readCrew } = require("./crew.cjs");
+const { orderInput } = require("./input.cjs");
+const { openVoyage } = require("./clock.cjs");
+const bundled = Function(
+  fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules",
+)();
+const names = Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
+const orders = [
+  "rule hunt stay if friends>=0",
+  "rule hunt leave if ticks>0",
+  "rule bench bank if glass>=1",
+  "rule bench fit if glass>0",
+  "rule site silver if ticks>0",
+  "rule site iron if saved==0",
+  "rule hurt return if hp<5",
+  "rule job third if parts>=0",
+  "rule job quay if fuel>=0",
+  "else work forge",
+];
+function voyage(r, reverse) {
+  const { programs: p } = r;
+  let t = r.valley(names, true);
+  t.voyage = true;
+  r.stepVoyage(t);
+  const citizen = () => t.crew[52];
+  assert.equal(citizen().name, "Demo53");
+  for (const order of orders) assert.ok(p.edit(citizen(), order), order);
+  if (reverse)
+    for (const c of ["hunt", "bench", "site", "job"])
+      assert.ok(p.edit(citizen(), "move " + c + " 2 1"));
+  const inspect = (c) => p.inspect(citizen(), c).last;
+  // Keep a conflicting single order through a restart before the first hunt.
+  const single = reverse ? "second" : "first";
+  assert.ok(r.issueOrder(t, citizen().name, "hunt " + single));
+  const before = r.packWorld(t);
+  for (const bad of [
+    "move hunt 2 3",
+    "else hunt forge",
+    "remove hunt 0",
+    "rule job forge if hp>1",
+    "set hunt 1 10000",
+    "rule site mill if saved>0",
+    "rule hunt stay if friends>=0\notherwise -> idle",
+    "rule job first if fuel>0 -> idle",
+    "rule site tin if saved>-1",
+    "else __proto__ default",
+    "clear unknown",
+  ]) {
+    assert.equal(p.edit(citizen(), bad), false, bad);
+    assert.equal(r.packWorld(t), before);
+  }
+  for (const damage of [
+    (m) => m.plans.push(m.plans[0]),
+    (m) => (m.plans[0].rows[0] = "stay if friends>0\notherwise -> idle"),
+    (m) => (m.plans[0].fallback = "bogus"),
+    (m) => (m.plans[0].last = { rule: 0, action: "stay", at: 1 }),
+    (m) => (m.plans[0].rows = new Array(5).fill("stay if friends>0")),
+  ]) {
+    const broken = r.unpackWorld(before, names);
+    damage(broken.crew[52]);
+    assert.throws(() => r.unpackWorld(r.packWorld(broken), names));
+  }
+  const control = r.unpackWorld(before, names);
+  assert.equal(control.crew[52].huntPlan, single);
+  for (const tick of [970, 2000, 2400, 5100]) {
+    while (t.tick < tick) {
+      r.stepVoyage(t);
+      r.stepVoyage(control);
+    }
+    const save = r.packWorld(t);
+    assert.equal(save, r.packWorld(control));
+    const frame = r.packWorld(t, true);
+    assert.ok(!frame.includes('"plans"') && !frame.includes("friends>=0"));
+    r.unpackWorld(frame, names, [], true);
+    t = r.unpackWorld(save, names);
+    assert.equal(r.packWorld(t), save);
+    if (tick === 970) {
+      assert.equal(inspect("hunt").applied, reverse ? "leave" : "stay");
+      assert.equal(citizen().stash, reverse ? 1 : 2);
+    }
+    if (tick === 2000) {
+      assert.equal(!!citizen().booking, reverse);
+      assert.equal(citizen().stash, reverse ? 2 : 4);
+      assert.equal(t.expedition.crew[52].site.id, reverse ? "iron" : "silver");
+      assert.equal(inspect("site").rule, 1);
+    }
+  }
+  assert.equal(citizen().role, reverse ? 3 : 7);
+  assert.equal(inspect("job").applied, reverse ? "forge" : "third");
+  if (reverse) assert.equal(inspect("work").applied, "forge");
+  return r.packWorld(t);
+}
+
+// Two scouts reach the same guarded yard without a legacy retreat rule.
+// Their friend counts must be read before either recovery mutates the party.
+function recovery(r) {
+  const town = r.valley(names, true);
+  town.voyage = true;
+  for (const [i, m] of town.crew.entries()) {
+    for (const order of [
+      "else site " + (i < 2 ? "silver" : "iron"),
+      "rule hurt return if friends>0",
+      "else hurt resume",
+    ])
+      assert.ok(r.programs.edit(m, order));
+  }
+  while (town.tick < 2265) r.stepVoyage(town);
+  const scout = town.expedition.crew[0];
+  assert.equal(scout.state, "back");
+  assert.equal(scout.recall, true);
+  assert.deepEqual(r.programs.inspect(town.crew[0], "hurt").last, {
+    rule: 1,
+    action: "return",
+    applied: "return",
+    at: town.tick,
+  });
+  const checkpoint = r.packWorld(town);
+  const copy = r.unpackWorld(checkpoint, names);
+  for (let i = 0; i < 200; i++) {
+    r.stepVoyage(copy);
+    r.stepVoyage(town);
+  }
+  assert.equal(r.packWorld(copy), r.packWorld(town));
+  return checkpoint;
+}
+assert.equal(recovery(native), recovery(native.createRuntime(bundled)));
+for (const reverse of [false, true]) {
+  assert.equal(voyage(native, reverse), voyage(native.createRuntime(bundled), reverse));
+}
+for (const r of [require("./rules.ts"), bundled]) {
+  const p = r.programs;
+  const t = native.valley(names, true);
+  for (const m of t.crew) {
+    for (const cmd of [
+      "else job quay",
+      "rule work forge if parts<10",
+      "rule work lift if fuel<10",
+      "else work oil",
+    ])
+      assert.ok(p.edit(m, cmd));
+  }
+  const { ordered } = r.occupations.allocate(t);
+  assert.deepEqual(
+    ordered.slice(0, 3).map((m) => m.role),
+    [3, 4, 0],
+  );
+  assert.deepEqual(
+    ordered.slice(0, 3).map((m) => p.inspect(m, "work").last.rule),
+    [1, 2, 3],
+  );
+  for (const role of [2, 3, 4]) assert.equal(t.crew.filter((m) => m.role === role).length, 1);
+  const m = {};
+  for (const cmd of [
+    "rule site silver if ticks>10",
+    "rule site iron if saved==0",
+    "else site amber",
+    "set site 1 20",
+  ])
+    assert.ok(p.edit(m, cmd));
+  const facts = { ticks: 30, wounds: 0, saved: 0 };
+  assert.equal(
+    p.decide(m, "site", 1, facts, (id) => id !== "silver"),
+    "iron",
+  );
+  assert.equal(
+    p.decide(m, "site", 2, facts, () => false),
+    "default",
+  );
+  assert.equal(p.inspect(m, "site").last.rule, 0);
+  assert.ok(p.edit(m, "remove site 2"));
+  assert.equal(p.decide(m, "site", 3, { ...facts, ticks: 20 }), "amber");
+  for (const cmd of ["rule hurt resume if hp>0", "rule hurt return if hp<5"])
+    assert.ok(p.edit(m, cmd));
+  const scout = { wounds: 2, returnLength: null, recall: false, nextSite: null, push: false };
+  assert.equal(r.tactics.retreat(scout, 50, 500, 1, m, 100), false);
+  assert.ok(p.edit(m, "move hurt 2 1"));
+  assert.equal(r.tactics.retreat(scout, 50, 500, 1, m, 100), true);
+  assert.ok(p.edit(m, "move hurt 1 2"));
+  assert.equal(r.tactics.retreat({ ...scout, wounds: 4 }, 50, 500, 1, m, 100), true);
+  assert.equal(r.tactics.retreat({ ...scout, recall: true }, 50, 500, 1, m, 100), true);
+  assert.ok(p.edit(m, "clear hurt"));
+  assert.ok(p.edit(m, "clear all"));
+  assert.equal(m.plans, undefined);
+  for (const n of [1, 2, 3, 4]) assert.ok(p.edit(m, "rule hunt leave if load==" + n));
+  assert.equal(p.edit(m, "rule hunt stay if load==5"), false);
+  assert.equal(p.decide(m, "hunt", 15, { load: 4, ticks: 80, friends: 2 }), "leave");
+  assert.equal(p.inspect(m, "hunt").last.rule, 4);
+  const tied = [{ load: 1 }, { load: 1 }];
+  assert.equal(
+    r.tactics.target(true, 8, tied, () => 1),
+    tied[1],
+  );
+  assert.equal(
+    r.tactics.keeperTarget(tied, 1, () => 1),
+    tied[1],
+  );
+}
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), "plans-"));
+try {
+  const file = path.join(dir, "owner"),
+    config = path.join(dir, "crew.json");
+  const citizens = names.map((name, i) => ({ name, id: "local:" + i }));
+  const reports = [];
+  const open = () => {
+    fs.writeFileSync(config, JSON.stringify({ streamer: citizens[0].id, citizens }));
+    const crew = readCrew(config);
+    const owner = openVoyage(crew.names, file, undefined, crew);
+    const send = orderInput(crew, owner, (account, p) => reports.push([account, p]));
+    return { send, owner };
+  };
+  const first = open();
+  const msg = {
+    type: "message",
+    id: "rule",
+    account: "local:3",
+    text: "!rule hunt stay if ticks>137",
+  };
+  assert.ok(first.send(msg));
+  assert.ok(!first.send({ ...msg, id: "foreign", account: "unknown" }));
+  assert.ok(!first.owner.snapshot().includes("ticks>137"));
+  first.owner.stop();
+  citizens[3].name = "Elder";
+  const second = open();
+  assert.ok(!second.send(msg));
+  assert.ok(second.send({ ...msg, id: "inspect", text: "!rules hunt" }));
+  assert.ok(second.send({ ...msg, id: "other", account: "local:4", text: "!rules hunt" }));
+  assert.deepEqual(reports[0][1].rows, ["stay if ticks>137"]);
+  assert.deepEqual(reports[1][1].rows, []);
+  assert.equal(reports[0][0], "local:3");
+  second.owner.stop();
+} finally {
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+console.log(
+  "Ordered jobs, trails, hunt, bench, sites, recovery, private chat and 64-person reload passed",
+);
+
+// Benchmark identical voyages. Every condition misses, so every action must match the defaults.
+if (process.argv.includes("--cost")) {
+  const r = native;
+  const times = [[], []];
+  for (let run = 0; run < 6; run++) {
+    const pair = [];
+    for (const full of run % 2 ? [1, 0] : [0, 1]) {
+      const t = r.valley(names, true);
+      t.voyage = true;
+      if (full)
+        for (const m of t.crew)
+          for (const [context, sensor, action] of [
+            ["hunt", "ticks", "stay"],
+            ["site", "ticks", "silver"],
+            ["hurt", "hp", "resume"],
+            ["bench", "glass", "bank"],
+            ["job", "parts", "quay"],
+            ["work", "parts", "oil"],
+          ]) {
+            for (let n = 0; n < 4; n++)
+              if (
+                !r.programs.edit(
+                  m,
+                  "rule " + context + " " + action + " if " + sensor + ">" + (9000 + n),
+                )
+              )
+                throw Error(context);
+          }
+      const start = performance.now();
+      while (t.tick < 5400) r.stepVoyage(t);
+      const elapsed = performance.now() - start;
+      if (run) times[full].push(Math.round(elapsed));
+      if (run === 1)
+        console.log(
+          full ? "programmed" : "default",
+          r.packWorld(t).length,
+          "checkpoint characters",
+        );
+      for (const m of t.crew) delete m.plans;
+      pair.push(r.packWorld(t));
+    }
+    if (pair[0] !== pair[1]) throw Error("fallback changed voyage");
+  }
+  console.log(
+    "Default and programmed ms for 5400 ticks",
+    times.map((a) => a.sort((a, b) => a - b)),
+  );
+}

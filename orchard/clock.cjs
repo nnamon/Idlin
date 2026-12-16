@@ -4,6 +4,7 @@ const { deliveryHistory, connections } = require("./input.cjs");
 
 // The browser and the local owner use the same world, orders and snapshot codec.
 const {
+  programs,
   spotlight,
   valley,
   stepTown,
@@ -147,13 +148,19 @@ function localClock(
       return true;
     },
     // The adapter supplies the sender. A message cannot select a different citizen.
+    inspect(sender, context) {
+      const member = town.crew.find((m) => m.name === sender);
+      return member && programs.inspect(member, context);
+    },
     chat(sender, message) {
       if (typeof message !== "string" || message.length > 48 || !message.startsWith("!"))
         return false;
       writable();
       const order = message.slice(1);
-      const accepted =
-        order === "where"
+      const member = town.crew.find((m) => m.name === sender);
+      const accepted = /^(rule|else|set|move|remove|clear) /.test(order)
+        ? !!member && programs.edit(member, order)
+        : order === "where"
           ? spotlight.call(town, sender)
           : town.expedition
             ? fieldCommand(town.expedition, sender, order)
@@ -289,6 +296,7 @@ function openClock(names, file, onError, voyage = false, binding) {
     arrivals: () => admissions?.active() ?? [],
     arrivalName: (account) => admissions?.resolve(account),
     deliver: (label, id, apply) => deliveries?.deliver(resolve(label), id, apply) ?? false,
+    inspect: (label, c) => owner.inspect(identity ? resolve(label) : label, c),
     chat: (label, message) => {
       if (!identity) return owner.chat(label, message);
       const key = resolve(label);

@@ -1,4 +1,4 @@
-const { content, loot, progression, recipes, tactics } = orchardRules;
+const { content, loot, progression, recipes, tactics, programs } = orchardRules;
 const { route, position, distance, advanceRoute, createRoutes } = orchardRules.routes;
 const {
   fixedPaths,
@@ -288,53 +288,10 @@ function valley(names, standing = false, lockCircuit = false) {
   return town;
 }
 function assignments(town) {
-  const score = (member) =>
-    member.expeditions * 10 + member.stash + member.inlay - member.identity / 4294967296;
-  const ordered = town.crew
-    .slice()
-    .sort((first, second) => second.preference - first.preference || score(first) - score(second));
-  const requests = ordered.filter((member) => member.preference === 1).length;
-  const willing = ordered.filter((member) => member.preference >= 0).length;
-  const duties = [2, 3, 4, 0, 1];
-  if (requests > ordered.length - 5 && ordered.length >= 6) {
-    const batch = ordered.length < 10 ? 1 : 2;
-    duties.length = 0;
-    for (const [supply, raw, worker] of [
-      [town.fuel, town.oil, 0],
-      [town.parts, town.iron, 1],
-    ]) {
-      if (supply < 2) duties.push(worker + 2);
-      if (raw < (2 - supply) * batch) duties.push(worker);
-    }
-    duties.push(4);
-  }
-  const scouts = Math.max(
-    0,
-    Math.min(
-      ordered.length - duties.length,
-      willing,
-      Math.max(requests, Math.ceil(ordered.length * 0.4)),
-    ),
-  );
-  town.dispatchGap = Math.min(9, Math.floor(78 / Math.max(1, scouts - 1)));
-  const used = [0, 0],
-    parties = [[], [], []];
-  for (const member of ordered.slice(0, scouts))
-    if (member.destination != null) parties[member.destination].push(member);
-  for (const member of ordered.slice(0, scouts))
-    if (member.destination == null) {
-      const smallest = parties.reduce((best, party) => (party.length < best.length ? party : best));
-      smallest.push(member);
-    }
+  const { ordered, scouts, parties } = orchardRules.occupations.allocate(town);
+  const used = [0, 0];
   for (const [rank, member] of ordered.entries()) {
-    const duty = rank - scouts;
-    const role =
-      ordered.length < 6
-        ? 0
-        : duty < 0
-          ? 5 + parties.findIndex((party) => party.includes(member))
-          : (duties[duty] ?? (duty - duties.length) % 2);
-    member.role = role;
+    const role = member.role;
     member.road = workplace(town, role);
     member.lane = 0;
     member.delay = 0;
@@ -759,7 +716,7 @@ function hunt(town, pack, place) {
     if (!pack.rank) pack.entry = town.tick;
     // Before the lift opens, lift_eta reports the VM's no-deadline value.
     const continuing =
-      !pack.rank && tactics.continuing(hunters, town.open || (town.earlyIce ? 9999 : 0));
+      !pack.rank && tactics.continuing(hunters, town.open || (town.earlyIce ? 9999 : 0), town.tick);
     for (const companion of hunters) {
       if (!pack.rank && (engine || guard))
         progression.award(companion, "hunting", progression.guardXP);
@@ -2519,8 +2476,17 @@ function advanceTown(town, arrivals) {
         member.tailoring ||
         (!member.reserved &&
           ((member.stash > 0 && held < 3) || (held > 0 && member.grip !== member.bootsFirst)));
-      if (member.settingTrip && !tactics.takeFitting(member))
-        member.settingTrip = member.tailoring = false;
+      if (member.settingTrip) {
+        const choice = programs.decide(member, "bench", town.tick, {
+          glass: member.stash,
+          held,
+          fur: member.fur || 0,
+        });
+        const fit = choice === "default" ? tactics.takeFitting(member) : choice === "fit";
+        if (choice !== "default" && member.fitRule) member.fitDecision = fit ? "accepted" : "held";
+        programs.applied(member, "bench", fit ? "fit" : "bank");
+        if (!fit) member.settingTrip = member.tailoring = false;
+      }
       member.transfer.previous = member.transfer.at;
       member.face = 1;
       member.action = "Aboard";

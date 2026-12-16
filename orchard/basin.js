@@ -455,7 +455,28 @@ function loseFieldKit(member) {
   return lost;
 }
 
-function stepBasin(world) {
+function chooseSite(world, member, town) {
+  const owner = town?.crew[member.index];
+  if (!owner?.plans?.some((p) => p.context === "site")) return;
+  const siteFor = (id) => world.sites.find((s) => s.id === id);
+  const choice = programs.decide(
+    owner,
+    "site",
+    town.tick,
+    { ticks: basinDeadline - world.tick, saved: member.saved, wounds: member.wounds },
+    (id) => {
+      const site = siteFor(id);
+      return !!site?.stock && timeForHarvest(world, { ...member, site });
+    },
+  );
+  if (choice !== "default") member.site = siteFor(choice);
+  programs.applied(
+    owner,
+    "site",
+    member.site.stock && timeForHarvest(world, member) ? member.site.id : "home",
+  );
+}
+function stepBasin(world, town) {
   if (world.tick >= basinDeadline) return;
   world.tick++;
   for (const shot of world.shots) {
@@ -521,7 +542,11 @@ function stepBasin(world) {
     }
   }
   // Count before any scout recovers so simultaneous decisions see the same party.
-  const party = world.crew.some((m) => m.retreatRule && m.state === "hurt")
+  const party = world.crew.some(
+    (m) =>
+      m.state === "hurt" &&
+      (m.retreatRule || town?.crew[m.index].plans?.some((p) => p.context === "hurt")),
+  )
     ? world.crew.filter(
         (m) =>
           (m.state === "fight" || m.state === "hurt") &&
@@ -606,7 +631,14 @@ function stepBasin(world) {
       }
     } else if (member.state === "hurt" && member.beat >= fieldStagger(member)) {
       const allies = party?.filter((other) => other !== member && other.site === site).length ?? 0;
-      const retreat = tactics.retreat(member, world.tick, basinDeadline - world.tick, allies);
+      const retreat = tactics.retreat(
+        member,
+        world.tick,
+        basinDeadline - world.tick,
+        allies,
+        town?.crew[member.index],
+        town?.tick,
+      );
       if (retreat && !member.nextSite) member.recall = true;
       member.state = retreat
         ? "back"
@@ -669,8 +701,10 @@ function stepBasin(world) {
         }
         member.milled = false;
         member.millOrder = false;
-        member.bundle = member.wounds = 0;
+        member.bundle = 0;
         member.site = member.nextSite ?? origin;
+        if (!member.recall && !member.nextSite) chooseSite(world, member, town);
+        member.wounds = 0;
         member.nextSite = null;
         member.state =
           !member.recall && member.site.stock && timeForHarvest(world, member) ? "out" : "home";

@@ -14,7 +14,7 @@ press / to search current names, then use the arrows and Enter. Escape
 closes search. F follows the next citizen. A chevron marks danger
 and the card shows attack warnings.
 
-On the broadcast, match your name at the bottom to the same number and
+With up to 20 citizens, match your name at the bottom to the same number and
 cloth colour above your citizen. The gold name belongs to the citizen
 being followed. An exclamation mark means the citizen is on the floodplain.
 The thin line shows position along the route, travel time elapsed on the
@@ -223,6 +223,73 @@ chat history recovery or handling of bans, timeouts or deleted messages.
 Tests use simulated EventSub traffic. Live channel operation is unverified.
 
 ## Orders
+
+### Ordered Tactics
+
+Send one command per message. Each citizen can keep four conditions and
+a fallback for each decision. Rules run from top to bottom. The first
+true condition with an available action wins. For example, these orders
+send a hunter home with 15 seconds or less to spare, even in a group.
+
+```text
+!rule hunt leave if ticks<=150
+!rule hunt stay if friends>=1
+!else hunt leave
+!rules hunt
+```
+
+`!move hunt 2 1` puts the group rule first. With one companion and
+100 ticks left, the hunter now stays. `!set hunt 2 180` changes the time
+threshold on the second line. `!remove hunt 1` deletes the group rule.
+Use `!clear hunt` to restore the previous hunt plan or `!clear all` to
+remove all six ordered programs. Existing single orders stay in place.
+
+| Decision | When it runs                                   | Read                 | Choose                            |
+| -------- | ---------------------------------------------- | -------------------- | --------------------------------- |
+| job      | Next landing assignment                        | glass, fuel, parts   | quay, scout, first, second, third |
+| work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts   | oil, iron, still, forge, lift     |
+| hunt     | First quarry falls                             | ticks, friends, load | stay, leave                       |
+| bench    | Eligible for a fitting                         | glass, held, fur     | bank, fit                         |
+| site     | Leaving for the Basin or starting another trip | ticks, saved, wounds | site ID                           |
+| hurt     | Recovering from a hit in the Basin             | hp, friends, ticks   | return, resume                    |
+
+Use `<`, `<=`, `==`, `!=`, `>=` or `>` and a whole number from 0 to 9999.
+Write the comparison without spaces. Each message can have up to 48
+characters. A rejected edit leaves the previous program intact.
+Every decision accepts `default` to use the ordinary plan. This is the
+initial fallback. If the chosen fallback is unavailable, the ordinary
+plan runs.
+
+- Glass is your stash. Fuel and parts belong to the city. The three
+  trail choices request a scouting place on that road. The city fills
+  essential jobs first. A trail request can win and still leave you on
+  the quay. In that case the next job row does not run.
+  `!else job quay` and `!rule work forge if parts<2`
+  request the forge when parts run low. If someone has claimed it,
+  the next eligible rule gets a turn.
+- Friends counts others in the fight before anyone changes direction.
+  Load is cargo before the first kill pays out. Ticks run at ten per
+  second. Held counts fitted glass, and fur is the mantle material rank.
+  `!rule bench bank if glass<2` holds off fitting until you have a spare.
+- `!rule site silver if ticks>900` and `!else site iron` try Silver while
+  there is time. Empty sites and trips that cannot fit before departure
+  are skipped. Use a lowercase site name with hyphens, such as `bog-oak`
+  or `river-glass`. Saved counts goods delivered in this expedition.
+  Wounds are read before healing on return. A direct recall or site
+  order takes precedence for that trip. The program chooses again on
+  the next one. `!rule hurt return if hp<=2` turns back early.
+  Resume cannot override a recall or the normal wound limit.
+
+Use `!rules site` or another decision name to inspect the current rows
+and fallback. After a decision, `last` shows the winning row, requested
+action, applied order and voyage tick. The row after the last condition
+is the fallback. Zero means the ordinary plan ran because no option
+was available. Edits clear that decision's trace.
+
+The local terminal prints the answer on standard error. A trusted input
+adapter can pass a private reply callback to `orderInput` and route the
+result to the requesting account. Public frames omit the rows and trace.
+The read-only Twitch adapter sends no replies to chat.
 
 ### Hunt plans
 

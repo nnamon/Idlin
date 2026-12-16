@@ -186,8 +186,8 @@ tick 5049 and repays the maker at 7494.
    Route geometry and the animation distance still use floating point.
 4. **Programs.** [Hunt programs](../../orchard/tactics.ts) use the shared
    compiler and VM for pack targeting and the choice to stay after a kill.
-   The renderer reads the resolved target and action. Custom chat rules
-   supply one predicate. In the Basin, a scout can set a retreat condition for stagger
+   The renderer reads the resolved target and action. The original stay, fit and retreat commands
+   each supply one predicate. In the Basin, a scout can set a retreat condition for stagger
    recovery. It reads remaining health, others in the same fight and ticks
    to departure. The field record keeps the condition and latest decision
    until reset or departure. Basin keepers read `threat_distance` as the smallest
@@ -200,9 +200,17 @@ tick 5049 and repays the maker at 7494.
    saves the condition and decision together. Broadcast and replay frames
    carry only the decision. The checkpoint reader rejects a decision without
    its rule so a viewer frame cannot silently reset a citizen’s plan.
-   Movement, other occupations and other Basin monsters still use their own
-   decision logic. Each needs an explicit sensor
-   and action mapping before it can accept a program.
+   [Ordered programs](../../orchard/programs.ts) add a private list of
+   conditions and a fallback per decision. Three VM parameters hold
+   observations. The other five tell the VM which rows are legal,
+   including the fallback. A work instruction selects the action at
+   the winning rule index. Idle leaves the decision to the existing
+   plan. This keeps eligibility inside the priority scan so an empty
+   site or a claimed station cannot hide the next valid action.
+   Source and numeric thresholds travel with the owner checkpoint.
+   Compiled code can be discarded and rebuilt. [Occupations](../../orchard/occupations.ts)
+   use the allocation order to break ties. See the [command table](../../orchard/LOCAL.md#ordered-tactics)
+   for each decision and its inputs.
 5. **Loot and skills.** [Progression](../../orchard/progression.ts) imports
    the level curve and XP ceiling from `packages/sim/src/skills.ts`.
    Hunting, Engineering and Hauling advance on resolved work. Only Hunting

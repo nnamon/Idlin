@@ -109,7 +109,7 @@ function connections(identity, saved) {
 
 // A trusted local adapter authenticates the account before writing a ChatEvent.
 // Account IDs and delivery history stay outside the world and broadcast frames.
-function orderInput(crew, owner) {
+function orderInput(crew, owner, reply) {
   const recent = new Map();
   return (event) => {
     if (!event || typeof event !== "object" || Array.isArray(event)) return false;
@@ -153,6 +153,12 @@ function orderInput(crew, owner) {
     }
     if (!sender || (!crew.binding && !crew.names.includes(sender))) return false;
     const apply = () => {
+      if (typeof message === "string" && message.startsWith("!rules ")) {
+        const plan = owner.inspect(sender, message.slice(7));
+        if (!plan || !reply) return false;
+        reply(accountId, plan);
+        return true;
+      }
       if (message === "!flywheel") return sender === crew.streamer && owner.flywheel();
       if (message === "!lens") return sender === crew.streamer && owner.lens();
       return owner.chat(sender, message);

@@ -483,6 +483,19 @@ health, matching the preview before criticals. The flood receipt lasts
 until the ferry passenger reaches the quay.
 Use `voyage-pace.cjs --equipped` for the 20-citizen stress run.
 
+**Ordered Tactics.** See [chat examples](LOCAL.md#ordered-tactics).
+The citizen owns the rows, fallback and latest decision for each context.
+Pass the owner into stepBasin for voyage decisions. The scout keeps no
+second copy. The checkpoint reader validates programs before play and
+public frames omit them. `occupations.ts` allocates the landing roster
+and swaps existing stations in assignment order. Never add a station
+to satisfy a preference.
+
+Run `node orchard/programs-test.cjs --cost` for the 64-person comparison.
+It alternates five pairs of 5,400-tick runs after warmup. Every citizen
+has four conditions per decision in the programmed run. All miss, so
+the two checkpoints must match after removing the programs.
+
 **Hunt decisions.** `tactics.ts` compiles the named programs once when
 the rules load. To give a pack a different target preference, add a
 program to `packs` and select it in `target`. Use `attack(carrier)` for
