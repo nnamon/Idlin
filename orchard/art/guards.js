@@ -13,11 +13,11 @@ function clothThread(ink, x, y, cx, cy, end, hem, shade) {
     ink.stroke();
   }
 }
-function drawGuard(scene, pack, left, base, clock, aim = null, targets) {
+function drawGuard(scene, pack, left, base, clock, aim = null, targets, growth = 1) {
   const ink = guardSurface;
   function figure(rank, depth, fall, falling = false) {
     const drake = pack.guard === "drake";
-    const size = rank ? 1 : drake ? commonDrakeSize : 0.8;
+    const size = (rank ? 1 : drake ? commonDrakeSize : 0.8) * growth;
     scene.save();
     ink.clearRect(0, 0, 480, 400);
     ink.save();

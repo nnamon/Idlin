@@ -25,13 +25,16 @@ export type Rarity = (typeof RARITIES)[number];
 /** Item levels run from 1 to this. */
 export const MAX_ITEM_LEVEL = 100;
 
+// Orchard shares item rolls and tiers with the camp. Only its reader
+// admits the two additional families, and camp drops keep their order.
+export type ItemFamily = Family | "musket" | "briar";
 export interface Base {
   readonly id: string;
   /** As the card shows it: "long blade". */
   readonly name: string;
   readonly slot: Slot;
   /** The weapon family; null for a coat or a charm. */
-  readonly family: Family | null;
+  readonly family: ItemFamily | null;
   /** Which of its family's three bases it is, 0 to 2; 0 for a coat or a charm. */
   readonly index: 0 | 1 | 2;
   /** The lowest item level it can be. */
@@ -41,27 +44,31 @@ export interface Base {
 /** Each family's three bases come from item level 1, 20 and 45. */
 const BASE_LEVELS = [1, 20, 45] as const;
 
-const BASE_NAMES: Readonly<Record<Family, readonly [string, string, string]>> = {
+const BASE_NAMES: Readonly<Record<ItemFamily, readonly [string, string, string]>> = {
+  musket: ["carbine", "musket", "long musket"],
+  briar: ["thorn switch", "briar staff", "elder staff"],
   blade: ["short blade", "long blade", "great blade"],
   maul: ["mallet", "maul", "great maul"],
   spear: ["short spear", "spear", "pike"],
   bow: ["short bow", "long bow", "war bow"],
 };
 
-/** Every base, weapons first by family, then the coat and the charm. Append only: nothing stores an index. */
-export const BASES: readonly Base[] = Object.freeze([
-  ...FAMILIES.flatMap((family) =>
-    BASE_NAMES[family].map((name, index) =>
-      Object.freeze({
-        id: name.replace(" ", "_"),
-        name,
-        slot: "weapon" as const,
-        family,
-        index: index as 0 | 1 | 2,
-        level: BASE_LEVELS[index] as number,
-      }),
-    ),
-  ),
+function weaponBases<F extends ItemFamily>(family: F) {
+  return BASE_NAMES[family].map((name, index) =>
+    Object.freeze({
+      id: name.replace(" ", "_"),
+      name,
+      slot: "weapon" as const,
+      family,
+      index: index as 0 | 1 | 2,
+      level: BASE_LEVELS[index] as number,
+    }),
+  );
+}
+type CampBase = Base & { readonly family: Family | null };
+/** Camp drop table in its original order. */
+export const BASES: readonly CampBase[] = Object.freeze([
+  ...FAMILIES.flatMap(weaponBases),
   Object.freeze({
     id: "padded_coat",
     name: "padded coat",
@@ -80,18 +87,22 @@ export const BASES: readonly Base[] = Object.freeze([
   }),
 ]);
 
-const BASE_BY_ID: ReadonlyMap<string, Base> = new Map(BASES.map((b) => [b.id, b]));
+const allBases = [...BASES, ...weaponBases("musket"), ...weaponBases("briar")];
+const BASE_BY_ID: ReadonlyMap<string, Base> = new Map(allBases.map((b) => [b.id, b]));
 export const baseOf = (id: string): Base | undefined => BASE_BY_ID.get(id);
 
 /** The best base of `family` an item of `level` can be. */
-export function familyBase(family: Family, level: number): Base {
-  let best = BASES.find((b) => b.family === family) as Base;
-  for (const b of BASES) if (b.family === family && b.level <= level) best = b;
-  return best;
+export function familyBase<F extends ItemFamily>(
+  family: F,
+  level: number,
+): Base & { readonly family: F } {
+  let best = allBases.find((b) => b.family === family) as Base;
+  for (const b of allBases) if (b.family === family && b.level <= level) best = b;
+  return best as Base & { readonly family: F };
 }
 
 /** The base of a coat or a charm: each slot has one. */
-const slotBase = (slot: "coat" | "charm"): Base => BASES.find((b) => b.slot === slot) as Base;
+const slotBase = (slot: "coat" | "charm"): CampBase => BASES.find((b) => b.slot === slot)!;
 
 /** A coat's armour: three times its item level. */
 export const coatArmour = (level: number): number => 3 * level;
@@ -438,7 +449,7 @@ export function rollItem(
  * A drop's base at item `level`: the slot evenly of three; for a weapon, the
  * family evenly of four and the best base of it the level allows.
  */
-export function dropBase(rng: Rng, level: number): Base {
+export function dropBase(rng: Rng, level: number): CampBase {
   const slot = SLOTS[nextInt(rng, SLOTS.length)] as Slot;
   if (slot !== "weapon") return slotBase(slot);
   return familyBase(FAMILIES[nextInt(rng, FAMILIES.length)] as Family, level);
@@ -576,7 +587,7 @@ const ownField = (o: Record<string, unknown>, key: string): unknown =>
  * own base and single line. Snapshots are read through it, so nothing it
  * passes can be other than what a roll makes.
  */
-export function readItem(raw: unknown): Item | null {
+export function readItem(raw: unknown, orchard = false): Item | null {
   if (!isPlain(raw)) return null;
   const baseId = ownField(raw, "base");
   const level = ownField(raw, "level");
@@ -585,6 +596,7 @@ export function readItem(raw: unknown): Item | null {
   const rawLines = ownField(raw, "lines");
   if (typeof baseId !== "string" || typeof unique !== "string") return null;
   const base = baseOf(baseId);
+  if (!orchard && (base?.family === "musket" || base?.family === "briar")) return null;
   if (!base || !isInt32(level) || level < base.level || level > MAX_ITEM_LEVEL) return null;
   // A weapon is on the best base of its family its level allows, as dropBase and firstRoll give it.
   if (base.family !== null && familyBase(base.family, level).id !== base.id) return null;

@@ -261,7 +261,7 @@ bytes with the shared rules and named landmarks. The short run covers one
 hour. Neither run measures browser memory or frame pacing.
 
 Orchard uses the shared Tactics VM for hunt decisions and the item
-generator for rolled coats, charms, blades and bows. Other fittings
+generator for rolled coats, charms and four weapon families. Other fittings
 still have separate save fields. Saves use drawing coordinates and snapshots retain shared
 object references. See the [runtime guide](../docs/stack.md#orchard-lock)
 for the local input boundary and the [roadmap](../docs/roadmap.md#idlin-30)
@@ -429,7 +429,8 @@ fight can resolve. The citizen’s identity and the world’s next item ID
 seed each roll. The level starts at one and increases with journeys up
 to the shared limit. Fortune increases the base 25% rare chance by its
 relative percentage. Draw the slot before rarity and draw a weapon family
-only for the shared blade and bow slot. Bases change at levels 20 and 45.
+only for the weapon slot. Five rolls out of eight match the hunter's
+style. Each other family gets one. Bases change at levels 20 and 45.
 A matching weapon and a worn charm resolve together on contact in ordinary hunts
 and at release for Basin shots. Coat armour and matching resistance
 reduce stagger to a minimum of three ticks.
@@ -438,7 +439,10 @@ The containing citizen owns each record. `nextLoot` starts at one for
 older saves. The Basin references worn records and checks their identity
 on load. A loss receipt removes them from the owner on departure. Offers
 store the recipient’s simulation key until accepted or unloaded.
-`loot-test.cjs` checks both loss paths and browser roll parity.
+`loot-test.cjs` checks both loss paths, browser roll parity and solo fights.
+Run `worn-view.cjs --styles` to replay the same hunts before and after each
+swap. The contact strips enlarge the live road canvas four times. The
+field uses its own Following camera. The two views use different scales.
 `smoke.cjs` captures the inventory in `loot.png`. The chat replay in
 `broadcast-test.cjs` writes `broadcast-loot.jpg` after a gift and equip.
 

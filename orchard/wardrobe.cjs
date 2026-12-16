@@ -226,8 +226,8 @@ function compare() {
   }
   if (lookId(starting.look)) throw Error("Outfit did not reset");
   const fittings = document.createElement("canvas");
-  fittings.width = guardRewards.size * 150;
-  fittings.height = 612 + 13 * 178;
+  fittings.width = guardRewards.size * 150 + 48;
+  fittings.height = 612 + 25 * 178;
   const sample = fittings.getContext("2d");
   sample.fillStyle = "#16252a";
   sample.fillRect(0, 0, fittings.width, fittings.height);
@@ -262,7 +262,20 @@ function compare() {
   for (const [index, images] of distinct.entries())
     if (images.size !== guardRewards.size)
       throw Error(`Reward row ${index} has ${images.size} distinct images`);
-  const bases = ["short_blade", "long_blade", "great_blade", "short_bow", "long_bow", "war_bow"];
+  const bases = [
+    "short_blade",
+    "long_blade",
+    "great_blade",
+    "short_bow",
+    "long_bow",
+    "war_bow",
+    "carbine",
+    "musket",
+    "long_musket",
+    "thorn_switch",
+    "briar_staff",
+    "elder_staff",
+  ];
   const examples = [
     null,
     ...bases.flatMap((base) => ["magic", "rare"].map((rarity) => ({ base, rarity }))),
@@ -273,8 +286,8 @@ function compare() {
   for (const [i, item] of examples.entries()) {
     const top = 612 + i * 178;
     fitting.loot = item ? [{ id: 1, state: "worn", item }] : [];
-    fitting.basinStyle = item?.base.endsWith("bow") ? "Bow" : "Sword";
-    const style = fitting.basinStyle === "Bow" ? "Bow" : "";
+    fitting.basinStyle = item ? loot.weaponStyle({ item }) : "Sword";
+    const style = fitting.basinStyle === "Sword" ? "" : fitting.basinStyle;
     if (item) {
       const icon = itemStudy(item.base);
       icons.add(icon.toDataURL());
@@ -294,7 +307,7 @@ function compare() {
       sample.drawImage(outfits.get(fitting).layer, 290 + column * 150 - 30, top + 4, 210, 168);
     }
   }
-  if (icons.size !== 6 || portraits.size !== 13)
+  if (icons.size !== bases.length || portraits.size !== examples.length)
     throw Error(
       "Rolled gear not distinct: " + icons.size + " icons, " + portraits.size + " portraits",
     );

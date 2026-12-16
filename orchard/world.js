@@ -416,7 +416,7 @@ function bankJewel(member) {
     member.jewel = item;
   member.find = null;
 }
-function newPacks(journeys = 0) {
+function newPacks(journeys = 0, age = journeys) {
   const packs = [16, 14, 18].map((health) => ({
     health,
     rank: 0,
@@ -428,10 +428,11 @@ function newPacks(journeys = 0) {
   const { engine, guard } = circuit[journeys % circuit.length];
   if (engine) Object.assign(packs[0], { engine, health: fieldEngines[engine].shell });
   if (guard) Object.assign(packs[2], { guard, health: 22 });
+  for (const pack of packs) pack.health += 2 * loot.huntTier(age);
   return packs;
 }
-function waitingPacks(journeys) {
-  const packs = newPacks(journeys);
+function waitingPacks(journeys, age = journeys) {
+  const packs = newPacks(journeys, age);
   packs[0].before = packs[0].range = journeys % 2 ? 226 : 119;
   packs[0].waiting = true;
   return packs;
@@ -571,9 +572,25 @@ const basinStyles = {
   Bow: { range: 82, cycle: 14, release: 7, flight: 3, damage: 3 },
   Briar: { range: 48, cycle: 20, release: 9, flight: 4, damage: 3 },
 };
-function holdCharge(target, style, tick) {
+function shotGear(member) {
+  const item = loot.weaponLook(member);
+  if (!item) return {};
+  if (item.family === "musket") return { span: item.index };
+  if (item.family === "briar") return { hold: loot.holdTicks(member) };
+  return {};
+}
+function attackPhase(member, style, beat) {
+  const gain = loot.recoveryGain(member);
+  if (!gain) return (beat % style.cycle) / style.cycle;
+  const cycle = style.cycle - gain;
+  const at = beat % cycle;
+  return at <= style.release
+    ? at / style.cycle
+    : 1 - ((cycle - at) * (1 - style.release / style.cycle)) / (cycle - style.release);
+}
+function holdCharge(target, style, tick, hold = 5) {
   if (style === "Briar" && target.charge && tick >= (target.rootUntil ?? 0))
-    target.rootUntil = tick + 5;
+    target.rootUntil = tick + hold;
 }
 function huntBlow(member) {
   return (
@@ -668,12 +685,13 @@ function hunt(town, pack, place) {
     } else if (attack) {
       // A released shot survives a stagger, but cannot strike the next animal.
       if (!waitingForLeader(pack, member.strike, town.tick - 1, attack.release + attack.flight)) {
-        member.strike = (member.strike + 1) % attack.cycle;
+        member.strike = (member.strike + 1) % (attack.cycle - loot.recoveryGain(member));
         if (member.strike === attack.release) {
           const [left, base] = shorePoint(member, member.progress);
           pack.shots ??= [];
           pack.shots.push({
             style,
+            ...shotGear(member),
             left,
             base,
             index: member.index,
@@ -690,7 +708,7 @@ function hunt(town, pack, place) {
     }
     if (impact) {
       impact.hit = true;
-      holdCharge(pack, style, town.tick);
+      holdCharge(pack, style, town.tick, impact.hold);
     }
     member.contact = town.tick;
     const tusk = pack.rank && member.tusk;
@@ -785,7 +803,7 @@ function hunt(town, pack, place) {
     if (pack.rank) pack.spent = true;
     else {
       pack.rank = 1;
-      pack.health = engine ? engine.core : [22, 17, 25][place];
+      pack.health = (engine ? engine.core : [22, 17, 25][place]) + 2 * loot.huntTier(town.journeys);
       pack.charge = 0;
     }
     break;
@@ -2303,7 +2321,8 @@ function stepTown(town, arrivals) {
         const recipe = recipes.landingRecipe(role);
         if (recipe) town[recipe.output]++;
         if (role === 4) {
-          if (!town.earlyIce && !town.packs[0].waiting) town.packs = newPacks(regionIndex(town));
+          if (!town.earlyIce && !town.packs[0].waiting)
+            town.packs = newPacks(regionIndex(town), town.journeys);
           town.packs[0].waiting = false;
           town.earlyIce = null;
           town.open = town.duration =
@@ -2450,7 +2469,7 @@ function stepTown(town, arrivals) {
     town.drive--;
     town.post = null;
     town.boar = null;
-    town.ahead = waitingPacks(regionIndex(town, 1));
+    town.ahead = waitingPacks(regionIndex(town, 1), town.journeys + 1);
     town.notice = ["Iron Quay", "Crossing the viaduct"];
     for (const member of town.crew) {
       loot.bank(member);

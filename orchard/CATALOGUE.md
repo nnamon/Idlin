@@ -450,6 +450,10 @@ recall on tick 35 and the playable `?basin&mill` start. Compare
 `mill-approach.jpg` with `basin-north-bridge.png`. `milling.webp` has 80
 frames at 360 × 202, 20 fps. `milling.png` shows four samples.
 
+Ordinary animals and road guards grow by 2.5% at each of the four
+health increases. Both ranks use the same multiplier so a leader
+remains larger. The road camera and citizen scale stay fixed.
+
 ### Basin combat
 
 `basinStyles` in `world.js` gives the stopping distance along the road and
@@ -457,7 +461,11 @@ the timing in tenths of a second. The default is Sword. A wound cancels
 an unfinished wind-up. A shot already in `world.shots` resolves at its
 arrival tick even if the caster is hurt or recalled. Survivors walk the
 remaining distance before gathering. Briar holds the enemy charge for
-five ticks. The hold cannot stack while active.
+five ticks with the default tool. A thorn switch holds for nine ticks,
+a briar staff for ten and an elder staff for fifteen. A second hit cannot
+extend an active hold. The carbine, musket and long musket take two, five and
+eight ticks off the recovery respectively.
+The release pose and projectile travel time stay fixed.
 
 `art/sortie.js` stores poses as phase, hip shift, height, lean, hand x,
 hand y and angle. `miniature` draws the tool at the near palm and passes
@@ -1241,7 +1249,7 @@ late flax run and the next detour at tick 14488.
    The widow is confined to the Mere. The nightwing siege runs in the Basin
    only. The saved circuit still ends landings with a flood. The lens lasts
    one expedition. Check occlusion beside the winch with different crew sizes.
-3. The Loot page uses the coat, charm and six weapon studies in `art/trades.js`.
+3. The Loot page uses the coat, charm and twelve weapon studies in `art/trades.js`.
    `wardrobe.cjs` draws magic and rare pieces in `rewards.png` beside
    the portrait, three walking bearings and the release pose.
    Worn pieces appear on the moving figure and Following portrait.

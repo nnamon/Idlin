@@ -235,12 +235,16 @@ function itemStudy(name, jewel) {
     const reward = name
       .toLowerCase()
       .match(
-        /\b(short blade|long blade|great blade|short bow|long bow|war bow|padded coat|charm)\b/,
+        /\b(short blade|long blade|great blade|short bow|long bow|war bow|carbine|long musket|musket|thorn switch|briar staff|elder staff|padded coat|charm)\b/,
       );
     if (reward) name = reward[1].replace(" ", "_");
   }
   const blade = ["short_blade", "long_blade", "great_blade"].indexOf(name);
   const bow = ["short_bow", "long_bow", "war_bow"].indexOf(name);
+  const gun = ["carbine", "musket", "long_musket"].indexOf(name);
+  const staff = ["thorn_switch", "briar_staff", "elder_staff"].indexOf(name);
+  if (gun >= 0) name = "Musket";
+  if (staff >= 0) name = "Briar";
   if (blade >= 0) name = "Sword";
   if (bow >= 0) name = "Bow";
   const icon = document.createElement("canvas");
@@ -320,7 +324,8 @@ function itemStudy(name, jewel) {
     ink.scale(0.64, 0.64);
     if (name === "Musket") ink.translate(-20, 0);
     if (name === "Bow") ink.translate(5, 0);
-    paintBasinArm(ink, name, 0, 0, 0, 1, bow >= 0 ? { index: bow } : undefined);
+    const index = Math.max(bow, gun, staff);
+    paintBasinArm(ink, name, 0, 0, 0, 1, index >= 0 ? { index } : undefined);
   } else if (name === "Skill") {
     for (const side of [-1, 1]) {
       path(`M0 14Q${side * 17} 3 ${side * 10} -11`, gold, 1.5);

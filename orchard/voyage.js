@@ -211,6 +211,7 @@ function validateExpedition(town) {
       (shot) =>
         shot &&
         field.sites.includes(shot.site) &&
+        loot.validShot(shot) &&
         (shot.damage === undefined ||
           (Number.isSafeInteger(shot.damage) && shot.damage > 0 && shot.damage <= 1000)),
     ) &&
@@ -360,6 +361,7 @@ function stepVoyage(town, arrivals) {
     ),
   };
   resetBasin(field);
+  for (const site of field.sites) if (site.hp) site.hp += 2 * loot.huntTier(town.journeys);
   if (town.flywheel) field.siege.reserve = 0;
   for (const scout of field.crew) {
     const member = town.crew[scout.index];

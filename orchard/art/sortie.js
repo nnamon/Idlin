@@ -1,8 +1,10 @@
 const musketTip = [55, -3.25];
 const musketRelease = [10 / 36, 3, 37, 0.22, 13, -20, -0.02];
-function powderOrigin(left, base, facing) {
+const musketSpan = [0.74, 1, 1.035];
+function powderOrigin(left, base, facing, index = 1) {
   const [, shift, height, , grip, wrist, turn] = musketRelease;
-  const [x, y] = musketTip;
+  const x = musketTip[0] * musketSpan[index],
+    y = musketTip[1];
   return [
     left + facing * basinScale * (shift + grip + x * Math.cos(turn) - y * Math.sin(turn)),
     base + basinScale * (wrist - height + x * Math.sin(turn) + y * Math.cos(turn)),
@@ -78,7 +80,7 @@ function paintTravelKit(ink, style, direction, bounce, weapon) {
   } else {
     if (style === "Musket") ink.translate(0, 16);
     ink.rotate(-Math.PI / 2);
-    paintBasinArm(ink, style, 0, 0, 0, 0);
+    paintBasinArm(ink, style, 0, 0, 0, 0, weapon);
   }
   ink.restore();
 }
@@ -86,6 +88,8 @@ function paintTravelKit(ink, style, direction, bounce, weapon) {
 function paintBasinArm(ink, style, across, rise, angle, phase, weapon) {
   const { path, rod, disc, wash } = ironwork(ink);
   if (style === "Musket") {
+    ink.save();
+    ink.scale(musketSpan[weapon?.index ?? 1], 1);
     const stock =
       "M-14 -1.7Q-10 -3.4 -5 -2.4L6 -3.4L48 -2.6L47 -.3L20 .3Q12 .4 9 1Q3 2.5 0 1.3C-6 .7 -8 5 -13 6Z";
     path(stock, wash(0, -3, 0, 5, "#321f24", "#894b2d", "#592b20", "#291a1c"));
@@ -110,6 +114,12 @@ function paintBasinArm(ink, style, across, rise, angle, phase, weapon) {
     const sling = `M8 0Q${18 + swing} ${10 - swing * 0.4} 32 0`;
     path(sling, "#39212a", 1.3);
     path(sling, "#b68258", 0.48);
+    if (weapon?.index === 2) {
+      path("M42 -5L55 -5.5V-1L42 -1.8Z", "#322c2d");
+      path("M43 -4.8L54 -5M52 -5V-1.5", "#b79861", 0.85);
+    }
+    if (weapon?.rare) path("M-12 3L-6 0L2 0M37 -4.8V0M40 -4.8V0", "#edbd72", 1.5);
+    ink.restore();
   } else if (style === "Bow") {
     ink.save();
     ink.rotate(-angle);
@@ -138,6 +148,16 @@ function paintBasinArm(ink, style, across, rise, angle, phase, weapon) {
     }
     ink.restore();
   } else {
+    ink.save();
+    ink.scale(weapon?.index === 0 ? 0.76 : weapon?.index === 2 ? 1.16 : 1, 1);
+    if (weapon?.index === 2) {
+      path(
+        "M12 0Q22 -7 28 -14L27 -9L33 -10L29 -6L35 -4L24 -3M10 1Q20 4 27 12L26 7L33 6L26 3",
+        "#3c3427",
+        2,
+      );
+      path("M13 0Q24 -8 28 -13M19 3L27 11", "#bb9958", 0.85);
+    }
     path("M-29 0Q-12 -2 3 0T24 -2L30 -1M20 0Q26 7 31 1", "#3b2620", 2.4);
     path("M-29 -.7Q-12 -3 3 -.6T23 -3M21 0Q26 6 31 1", "#b28b56", 0.8);
     path("M7 0Q14 -1 12 -6M15 -1Q20 -2 23 -9M22 2Q20 5 14 5M-12 0Q-4 1 3 -2", "#ad864a", 0.65);
@@ -164,6 +184,8 @@ function paintBasinArm(ink, style, across, rise, angle, phase, weapon) {
       disc(0, -1, 0.83, 0.62, "#79332a");
       ink.restore();
     }
+    if (weapon?.rare) path("M-6 -0.5L3 -0.4M19 -3L21 1", "#f7cb78", 2);
+    ink.restore();
   }
 }
 
@@ -250,7 +272,7 @@ function drawFlight(ink, shot, clock, [end, level], facing, hit) {
   const gun = style === "Musket",
     bow = style === "Bow";
   const [start, top] = gun
-    ? powderOrigin(left, base, facing)
+    ? powderOrigin(left, base, facing, shot.span)
     : [left + facing * (bow ? 13 : 22), base - (bow ? 27 : 28)];
   const { rod, disc, path } = ironwork(ink);
   ink.save();

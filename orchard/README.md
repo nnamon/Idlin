@@ -33,9 +33,11 @@ warns of an incoming strike or stagger. In the Basin it also shows wounds.
 Following survives a reload in the same tab on the saved circuit. Escape
 clears it. During travel the card shows a requested trail when there is one.
 
-Each hunter who helps defeat a pack leader can carry home a coat, charm,
-blade or bow. Blades and bows share a slot. The Sword style uses a blade
-and Bow uses a bow. Other styles keep their own damage and appearance.
+Each hunter who helps defeat a pack leader can carry home a coat, charm
+or weapon. Sword uses blades, Bow uses bows, Musket uses guns and Briar
+uses thorn switches and staves. All four share the weapon slot. A style
+change leaves the old weapon worn but inactive. Better guns shorten the
+wait between shots and staves hold a charge longer.
 The Loot page compares ordinary hits before criticals or trophy bonuses.
 A flood rescue costs the new piece. Reaching the city banks it.
 Press I and open Loot to page through up to six pieces. During travel,

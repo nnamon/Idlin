@@ -74,7 +74,12 @@ function cameo(identity, fittings, dress, palette, look, backgroundStudy = false
     mark.rotate(bow ? 0.35 : -0.13);
     mark.scale(5, 5);
     if (weapon.family === "bow") paintBasinArm(mark, "Bow", 0, 0, 0, 1, weapon);
-    else {
+    else if (weapon.family === "musket" || weapon.family === "briar") {
+      mark.rotate(-Math.PI / 2 + 0.05);
+      if (weapon.family === "briar") mark.translate(14, 0);
+      else mark.scale(0.82, 0.82);
+      paintBasinArm(mark, weapon.family === "briar" ? "Briar" : "Musket", 0, 0, 0, 1, weapon);
+    } else {
       const { rod, path, wash } = ironwork(mark);
       const tip = [-32, -41, -48][weapon.index];
       const width = weapon.index === 2 ? 2.8 : 2;

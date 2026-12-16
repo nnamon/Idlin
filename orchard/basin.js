@@ -198,11 +198,11 @@ function basinAim(member) {
   const [end, level] = road.points.at(-1);
   return [(left - end) / 0.55, (base - level + basinLane(member)) / 0.55];
 }
-function basinHit(site, style, tick, damage = basinStyles[style].damage) {
+function basinHit(site, style, tick, damage = basinStyles[style].damage, hold) {
   if (!site.hp) return;
   site.hp = Math.max(0, site.hp - damage);
   site.lastHit = tick;
-  holdCharge(site, style, tick);
+  holdCharge(site, style, tick, hold);
   if (!site.hp) {
     if (site.guard === "keeper") keeperFall(site, tick, site.target && basinAim(site.target));
     if (site.guard === "drake") site.finalCharge = site.charge;
@@ -459,7 +459,8 @@ function stepBasin(world) {
   if (world.tick >= basinDeadline) return;
   world.tick++;
   for (const shot of world.shots) {
-    if (shot.arrival === world.tick) basinHit(shot.site, shot.style, world.tick, shot.damage);
+    if (shot.arrival === world.tick)
+      basinHit(shot.site, shot.style, world.tick, shot.damage, shot.hold);
   }
   if (world.shots.length)
     world.shots = world.shots.filter((shot) => world.tick < shot.arrival + 13);
@@ -497,11 +498,10 @@ function stepBasin(world) {
       site.hits++;
       if (site.guard) site.landing = basinAim(target);
       const style = basinStyles[target.style];
-      const phase = target.beat % style.cycle;
+      const cycle = style.cycle - loot.recoveryGain(target);
+      const phase = target.beat % cycle;
       target.recovery =
-        style.range && phase >= style.release
-          ? Math.min(style.cycle, phase + fieldStagger(target))
-          : 0;
+        style.range && phase >= style.release ? Math.min(cycle, phase + fieldStagger(target)) : 0;
       if (target.state === "back") target.returnLength ??= target.run;
       target.wounds++;
       target.state = "hurt";
@@ -580,7 +580,7 @@ function stepBasin(world) {
       }
     } else if (member.state === "fight") {
       const style = basinStyles[member.style];
-      const phase = member.beat % style.cycle;
+      const phase = member.beat % (style.cycle - loot.recoveryGain(member));
       if (site.hp && phase === style.release) {
         const damage = member.loot?.length
           ? loot.strike(member, world.tick, style.damage)
@@ -590,6 +590,7 @@ function stepBasin(world) {
           const [left, base] = position(site.road, member.run);
           world.shots.push({
             damage,
+            ...shotGear(member),
             style: member.style,
             site,
             left,
@@ -1389,7 +1390,7 @@ function drawBasin(world, fraction, preparing = false) {
         : walking
           ? basinStride(member, aboard, travel, back)
           : state === "fight"
-            ? (member.beat + fraction) / basinStyles[member.style].cycle
+            ? attackPhase(member, basinStyles[member.style], member.beat + fraction)
             : state === "hurt"
               ? (member.beat + fraction) / fieldStagger(member)
               : state === "mill"

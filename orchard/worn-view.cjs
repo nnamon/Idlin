@@ -87,6 +87,207 @@ async function openPages(browser, folder, initial, names, errors) {
   );
   return pages;
 }
+function sampleShot(pages, owner, publish, advance, hero) {
+  const [live, replay] = pages;
+  return async (stage, to, item, pattern, name = hero) => {
+    advance(to);
+    const before = owner.snapshot();
+    publish();
+    assert.ok(await replay.evaluate((s) => stream.receive(s), owner.frame()));
+    await live.waitForFunction((t) => town.tick === t, to);
+    const [a, b] = await Promise.all(
+      pages.map((page) =>
+        page.evaluate(
+          ({ name, item }) => {
+            if (!orders.hidden) toggleOrders(true);
+            elapsed = 0;
+            draw();
+            const field = circuitControls?.field;
+            selected = (field ?? town).crew.find((m) => m.name === name);
+            draw();
+            if (field) {
+              const unit = visible.find((u) => u.member === selected);
+              field.focus = [unit.left, unit.base - 22];
+              field.zoom = 4;
+              draw();
+            }
+            if (item !== null) {
+              toggleOrders(true);
+              if (item) {
+                orders.querySelector('[aria-label="Inspect loot"]').click();
+                for (
+                  let i = 0;
+                  i < selected.loot.length &&
+                  !orders.querySelector("small").textContent.startsWith("#" + item + " ");
+                  i++
+                )
+                  orders.querySelector('[aria-label="Next item"]').click();
+                if (!orders.querySelector("small").textContent.startsWith("#" + item + " "))
+                  throw Error("Missing item " + item);
+              }
+            }
+            const layer = outfits.get(selected).layer;
+            const copy = document.createElement("canvas");
+            copy.width = layer.width;
+            copy.height = layer.height;
+            copy.getContext("2d").drawImage(layer, 0, 0);
+            const unit = visible.find((u) => u.member === selected);
+            return {
+              point: unit && [unit.left, unit.base],
+              portrait: get("likeness").toDataURL(),
+              pose: copy.toDataURL(),
+              card: item === null ? "" : orders.innerText,
+            };
+          },
+          { name, item },
+        ),
+      ),
+    );
+    assert.ok(a.pose === b.pose && a.portrait === b.portrait, stage + " replay");
+    assert.equal(a.card, b.card);
+    if (pattern) assert.match(a.card, pattern);
+    assert.equal(owner.snapshot(), before);
+    await live.screenshot({ path: "orchard/dist/gear-" + stage + ".jpg", quality: 95 });
+    console.log(stage, to, a.card.match(/Hit [^\n]+/)?.[0] ?? "");
+    return a;
+  };
+}
+async function styleVoyages(browser, folder) {
+  const { samples, runs } = require("./style-voyage.cjs");
+  const r = require("./runtime.cjs");
+  const broadcast = require(path.join(folder, "orchard", "broadcast.cjs")).broadcast;
+  for (const style of Object.keys(runs)) {
+    const { names, result } = samples(style);
+    for (const side of ["prior", "current"]) {
+      const errors = [];
+      const first = r.valley(names, true);
+      first.voyage = true;
+      r.stepVoyage(first);
+      let publish,
+        frame = r.packWorld(first, true);
+      const owner = { frame: () => frame, snapshot: () => frame };
+      const display = broadcast(
+        {
+          names,
+          arrivals: () => [],
+          attach(receive) {
+            publish = () => receive(frame);
+            publish();
+            return () => {};
+          },
+        },
+        true,
+        (e) => errors.push(e.message),
+      );
+      try {
+        await once(display.server, "listening");
+        const pages = await openPages(browser, folder, frame, names, errors);
+        const shot = sampleShot(pages, owner, publish, () => {});
+        for (const sample of result) {
+          const { name, id, level } = sample;
+          const run = sample[side];
+          const label = style + "-" + level + "-" + side;
+          const town = r.unpackWorld(side === "prior" ? sample.before : sample.after, names);
+          frame = r.packWorld(town, true);
+          const card = await shot(
+            label,
+            town.tick,
+            id,
+            side === "prior"
+              ? /before crits/
+              : new RegExp("In use with " + (style === "Critical" ? "Sword" : style)),
+            name,
+          );
+          if (style === "Critical") {
+            assert.match(card.card, /3%/);
+            assert.equal(sample.current.damage, 4);
+            assert.equal(sample.prior.damage, 3);
+          }
+          if (side === "prior")
+            assert.ok(
+              card.card.includes(
+                "→ " + (style === "Critical" ? 3 : sample.current.damage) + " before crits",
+              ),
+              card.card,
+            );
+          const sheet = await pages[0].evaluateHandle(
+            (n) => new OffscreenCanvas(448 * n, 320),
+            run.frames.length,
+          );
+          for (const [i, snapshot] of run.frames.entries()) {
+            frame = snapshot;
+            const tick = JSON.parse(frame)[0].tick;
+            const { point } = await shot(label + "-" + i, tick, null, null, name);
+            await pages[0].evaluate(
+              ({ sheet, point: [x, y], i }) => {
+                const scale = canvas.width / 1920;
+                sheet
+                  .getContext("2d")
+                  .drawImage(
+                    canvas,
+                    (x - 56) * scale,
+                    (y - 60) * scale,
+                    112 * scale,
+                    80 * scale,
+                    i * 448,
+                    0,
+                    448,
+                    320,
+                  );
+              },
+              { sheet, point, i },
+            );
+          }
+          const strip = await pages[0].evaluate(async (sheet) => {
+            const data = await (await sheet.convertToBlob()).arrayBuffer();
+            return new Uint8Array(data).toBase64();
+          }, sheet);
+          await sheet.dispose();
+          fs.writeFileSync(
+            "orchard/dist/gear-" + label + "-strip.png",
+            Buffer.from(strip, "base64"),
+          );
+          console.log(label, run.first, run.damage, run.contacts, run.end);
+        }
+        if (style === "Sword") {
+          const { after, name, id } = result[2];
+          const town = r.unpackWorld(after, names);
+          while (!town.expedition && town.tick < 110000) r.stepVoyage(town);
+          const field = town.expedition,
+            scout = field.crew.find((m) => m.name === name);
+          for (const ally of field.crew) r.basinOrder(ally, null);
+          const missed = side === "prior";
+          if (missed)
+            while (
+              field.tick <
+              r.basinDeadline - Math.ceil(scout.deckPath.length / r.deckPace) - 20
+            )
+              r.stepVoyage(town);
+          for (const cmd of ["bow", "gather Opal", "push"])
+            assert.ok(r.fieldCommand(field, name, cmd));
+          while (!scout.lostKit && field.tick < r.basinDeadline) r.stepVoyage(town);
+          const state = missed ? "stranded" : "fallen";
+          assert.equal(scout.state, state);
+          frame = r.packWorld(town, true);
+          await shot(state, town.tick, 0, new RegExp("#" + id + " great blade.*45"), name);
+          const owner = town.crew.find((m) => m.name === name);
+          while ((town.expedition || town.phase !== "landing") && town.tick < 101000)
+            r.stepVoyage(town);
+          assert.equal(town.phase, "landing");
+          assert.ok(!owner.loot.some((p) => p.id === id));
+          frame = r.packWorld(town, true);
+          await shot(state + "-return", town.tick, null, null, name);
+        }
+        await Promise.all(pages.map((p) => p.close()));
+        assert.deepEqual(errors, []);
+      } finally {
+        const closed = once(display.server, "close");
+        display.close();
+        await closed;
+      }
+    }
+  }
+}
 async function gearVoyage(browser, folder) {
   const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
   const names = load("crew").readCrew().names.concat(["A", "B", "C", "D", "E"]);
@@ -121,67 +322,7 @@ async function gearVoyage(browser, folder) {
   try {
     await once(display.server, "listening");
     const pages = await openPages(browser, folder, owner.frame(), names, errors);
-    const [live, replay] = pages;
-    const shot = async (stage, to, item, pattern, name = hero) => {
-      advance(to);
-      const before = owner.snapshot();
-      publish();
-      assert.ok(await replay.evaluate((s) => stream.receive(s), owner.frame()));
-      await live.waitForFunction((t) => town.tick === t, to);
-      const [a, b] = await Promise.all(
-        pages.map((page) =>
-          page.evaluate(
-            ({ name, item }) => {
-              if (!orders.hidden) toggleOrders(true);
-              elapsed = 0;
-              draw();
-              const field = circuitControls?.field;
-              selected = (field ?? town).crew.find((m) => m.name === name);
-              draw();
-              if (field) {
-                const unit = visible.find((u) => u.member === selected);
-                field.focus = [unit.left, unit.base - 22];
-                field.zoom = 4;
-                draw();
-              }
-              if (item !== null) {
-                toggleOrders(true);
-                if (item) {
-                  orders.querySelector('[aria-label="Inspect loot"]').click();
-                  for (
-                    let i = 0;
-                    i < selected.loot.length &&
-                    !orders.querySelector("small").textContent.startsWith("#" + item + " ");
-                    i++
-                  )
-                    orders.querySelector('[aria-label="Next item"]').click();
-                  if (!orders.querySelector("small").textContent.startsWith("#" + item + " "))
-                    throw Error("Missing item " + item);
-                }
-              }
-              const layer = outfits.get(selected).layer;
-              const copy = document.createElement("canvas");
-              copy.width = layer.width;
-              copy.height = layer.height;
-              copy.getContext("2d").drawImage(layer, 0, 0);
-              return {
-                portrait: get("likeness").toDataURL(),
-                pose: copy.toDataURL(),
-                card: item === null ? "" : orders.innerText,
-              };
-            },
-            { name, item },
-          ),
-        ),
-      );
-      assert.ok(a.pose === b.pose && a.portrait === b.portrait, stage + " replay");
-      assert.equal(a.card, b.card);
-      if (pattern) assert.match(a.card, pattern);
-      assert.equal(owner.snapshot(), before);
-      await live.screenshot({ path: "orchard/dist/gear-" + stage + ".jpg", quality: 95 });
-      console.log(stage, tick, a.card.match(/Hit [^\n]+/)?.[0] ?? "");
-      return a;
-    };
+    const shot = sampleShot(pages, owner, publish, advance, hero);
     await shot("drop", 1590, 4, /carried/);
     await shot("flood", 1826, 0, /#6 Heavy short blade/, "moss_and_mud");
     await shot("bank", 2050, 4, /stored/);
@@ -206,16 +347,18 @@ async function gearVoyage(browser, folder) {
     order("sword");
     advance(44411);
     order("wear 15");
-    const comparison = await shot("compare", 44412, 49, /Replaces #15/);
-    order("wear 49");
-    const swap = await shot("swap", 44413, 49, /In use with Sword/);
+    order("give 46 " + hero, "E");
+    order("accept 46");
+    const comparison = await shot("compare", 44412, 46, /Replaces #15/);
+    order("wear 46");
+    const swap = await shot("swap", 44413, 46, /In use with Sword/);
     assert.notEqual(comparison.portrait, swap.portrait);
-    advance(48245);
-    const hp = state().packs[2].health;
-    await shot("contact", 48246, null);
+    advance(48219);
+    const hp = state().packs[0].health;
+    await shot("contact", 48220, null);
     const after = state();
     assert.equal(after.crew.find((m) => m.name === hero).contact, tick);
-    const damage = hp - after.packs[2].health;
+    const damage = hp - after.packs[0].health;
     assert.ok(comparison.card.includes("→ " + damage + " before crits"), comparison.card);
     console.log("Long blade contact", damage);
     await Promise.all(pages.map((p) => p.close()));
@@ -417,6 +560,7 @@ async function run() {
   try {
     const folder = path.join(dir, "Idlin");
     portable(folder);
+    if (process.argv.includes("--styles")) return await styleVoyages(browser, folder);
     if (!process.argv.includes("--gear-only"))
       await compare(browser, folder, process.argv.includes("--baseline"));
     if (!process.argv.includes("--baseline")) await gearVoyage(browser, folder);

@@ -86,22 +86,28 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           const { cycle: ticks, release } = basinStyles.Musket;
           if (release / ticks !== musketRelease[0] || cycle.length !== 108)
             throw Error("Musket study and combat timing differ");
-          for (const [index, pose] of cycle.entries()) {
-            const { layer } = detailedFigure(
-              costumes.get(member.name),
-              pose,
-              1,
-              cycle,
-              member.look,
-              true,
-              "",
-              member.style,
-            );
-            close.drawImage(layer, 96, 0, 224, 144, 0, index * 144, 224, 144);
+          for (const [tier, base] of ["carbine", "musket", "long_musket", null].entries()) {
+            const look = base
+              ? { ...member.look, weapon: { base, index: tier, family: "musket" } }
+              : member.look;
+            close.fillRect(0, 0, close.canvas.width, close.canvas.height);
+            for (const [index, pose] of cycle.entries()) {
+              const { layer } = detailedFigure(
+                costumes.get(member.name),
+                pose,
+                1,
+                cycle,
+                look,
+                true,
+                "",
+                member.style,
+              );
+              close.drawImage(layer, 96, 0, 224, 144, 0, index * 144, 224, 144);
+            }
+            const edge = close.getImageData(223, 0, 1, close.canvas.height).data;
+            if (edge.some((value, index) => value !== [69, 77, 68, 255][index % 4]))
+              throw Error((base ?? "Default musket") + " clipped at the edge of the pose");
           }
-          const edge = close.getImageData(223, 0, 1, close.canvas.height).data;
-          if (edge.some((value, index) => value !== [69, 77, 68, 255][index % 4]))
-            throw Error("Musket clipped at the edge of the pose");
         }
         for (const [col, phase] of [
           0,

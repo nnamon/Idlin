@@ -443,6 +443,13 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   for (const citizen of world.crew) orchardRules.equipment.validateGlass(citizen);
   validateGarden(world);
   loot.validate(world);
+  for (const pack of [...(world.packs ?? []), ...(world.ahead ?? [])]) {
+    if (
+      pack?.shots !== undefined &&
+      (!Array.isArray(pack.shots) || !pack.shots.every(loot.validShot))
+    )
+      throw Error("Invalid hunt projectile");
+  }
   const ledgers = new Set();
   for (const member of world.crew) {
     if (!tactics.validFit(member, frame)) throw Error("Invalid fitting rule");

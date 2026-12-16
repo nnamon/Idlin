@@ -545,10 +545,14 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2, ta
     index === 0 ? pack.before + (pack.range - pack.before) * (clock - town.tick) : 0;
   left += distanceLeft;
   base += distanceLeft * 0.075;
+  // As the road gets harder both ranks grow. Keep the leader larger
+  // and use the same size for hoof travel, shadows and shot targets.
+  const age = town.journeys + Number(pack === town.ahead?.[index]);
+  const growth = 1 + loot.huntTier(age) / 40;
   if (pack.guard) {
     const drake = pack.guard === "drake";
     const aim = pack.target ? shorePoint(pack.target, pack.target.progress) : null;
-    return drawGuard(pen, pack, left + (drake ? 69 : 58), base, clock, aim, targets);
+    return drawGuard(pen, pack, left + (drake ? 69 : 58), base, clock, aim, targets, growth);
   }
   if (pack.engine) {
     if (targets) {
@@ -563,12 +567,13 @@ function clearing(pack, index, left, base, clock, winter = town.journeys % 2, ta
   function track(rank) {
     const scale =
       (0.7 + ((winter ? 336 : 384) + (rank ? (winter ? -8 : -24) : 0)) * 0.00034) *
-      (rank ? 1.04 : 0.86);
+      (rank ? 1.04 : 0.86) *
+      growth;
     return (10 + rank * 0.36 - distanceLeft / (42.2 * scale)) % 1;
   }
   function animal(rank, pose, part, across, level, fall = 0) {
     const cell = Math.max(0, Math.min(31, Math.round(part * 31)));
-    const size = (0.7 + level * 0.00034) * (rank ? 1.04 : 0.86);
+    const size = (0.7 + level * 0.00034) * (rank ? 1.04 : 0.86) * growth;
     const lift = lynx ? lynxLeap(pose, (cell * 16) / 31) : 0;
     if (targets)
       targets[rank] = [across, level - size * ((lynx ? 20 : 34) * (1 - fall * 0.7) + lift * 25)];
@@ -1054,9 +1059,9 @@ function huntPhase(member, clock, finish) {
   const fraction = clock - town.tick;
   const pack = town.packs[member.role - 5];
   if (!finish && waitingForLeader(pack, member.strike, town.tick, attack.release + attack.flight))
-    return member.strike / attack.cycle;
+    return attackPhase(member, attack, member.strike);
   const beat = member.strike + (finish ? clock - member.contact : fraction);
-  return (beat % attack.cycle) / attack.cycle;
+  return attackPhase(member, attack, beat);
 }
 function swingPhase(member, clock) {
   const contact = clock - (member.contact ?? -100);
@@ -2804,7 +2809,16 @@ function fieldInventory(field, member) {
       "Banked",
       Object.entries(member.deliveries ?? (member.saved ? { "Earlier cargo": member.saved } : {})),
     ],
-    ["Lost gear", Object.entries(member.lostKit ?? {})],
+    [
+      "Lost gear",
+      Object.entries(member.lostKit ?? {}).map(([label, count]) => {
+        // The expedition keeps the town bag until the scouts return.
+        const piece = town.crew[member.index]?.loot?.find((p) =>
+          label.startsWith("#" + p.id + " "),
+        );
+        return [piece ? label + " · Level " + piece.item.level : label, count];
+      }),
+    ],
     [
       "Worn",
       Object.entries(kit).map(([name, count]) =>
@@ -3033,6 +3047,17 @@ function showRewards(ledger, pieces, aboard) {
         ? (wearing ? "In use with " : "For ") + style
         : "Not used with " + loot.styleOf(selected) + " · Requires " + style,
     );
+    if (matches && style === "Musket")
+      note(
+        "Cycle " +
+          (wearing ? "" : basinStyles.Musket.cycle - comparison.recoveryBefore + " → ") +
+          (basinStyles.Musket.cycle - comparison.recoveryAfter) +
+          " ticks",
+      );
+    if (matches && style === "Briar")
+      note(
+        "Hold " + (wearing ? "" : comparison.holdBefore + " → ") + comparison.holdAfter + " ticks",
+      );
     if (!wearing) {
       note(
         (current ? "Replaces #" + current + " · " : "") +

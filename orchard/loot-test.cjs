@@ -237,6 +237,19 @@ for (const runtime of [native, bundled]) {
   until(1826);
   reload();
   assert.deepEqual(get(run, "moss_and_mud").rescue.lostGear, { "#6 Heavy short blade": 1 });
+  for (const bad of [
+    null,
+    [],
+    {},
+    { "#6 Heavy short blade": 2 },
+    { "#400 Missing": 1 },
+    { "#4 short blade": 1 },
+    { "#6 First": 1, "#6 Second": 1 },
+  ]) {
+    const copy = runtime.unpackWorld(runtime.packWorld(run), large);
+    get(copy, "moss_and_mud").rescue.lostGear = bad;
+    assert.throws(() => runtime.unpackWorld(runtime.packWorld(copy), large), /flood receipt/);
+  }
   until(2050);
   assert.equal(get(run, "moss_and_mud").loot.length, 0);
   assert.equal(blade().loot.at(-1).state, "stored");
@@ -255,7 +268,7 @@ for (const runtime of [native, bundled]) {
       assert.ok(runtime.fieldCommand(field, scout.name, request));
     const health = scout.site.hp;
     while (scout.site.hp === health && field.tick < 700) runtime.stepVoyage(attempt);
-    assert.equal(health - scout.site.hp, style === "sword" ? 5 : 3);
+    assert.equal(health - scout.site.hp, style === "sword" ? 4 : 3);
     if (style === "bow") {
       while (!scout.lostKit && field.tick < 800) runtime.stepVoyage(attempt);
       assert.equal(scout.state, "fallen");
@@ -325,10 +338,10 @@ for (const level of [1, 20, 45]) {
   }
   const bases =
     level === 1
-      ? ["short_blade", "short_bow"]
+      ? ["short_blade", "short_bow", "carbine", "thorn_switch"]
       : level === 20
-        ? ["long_blade", "long_bow"]
-        : ["great_blade", "war_bow"];
+        ? ["long_blade", "long_bow", "musket", "briar_staff"]
+        : ["great_blade", "war_bow", "long_musket", "elder_staff"];
   assert.deepEqual(rolled, new Set(bases.flatMap((base) => [base + " magic", base + " rare"])));
 }
 const found = new Set();
@@ -343,7 +356,9 @@ for (let i = 1; i <= 100; i++) {
   assert.throws(() => loot.validate({ ...sample, phase: "unloading" }), /Invalid hunt reward/);
   const piece = citizen.loot[0];
   assert.doesNotMatch(loot.describe(piece).lines.join(" "), /unique/);
-  assert.deepEqual(readItem(piece.item), piece.item);
+  assert.deepEqual(readItem(piece.item, true), piece.item);
+  if (["Briar", "Musket"].includes(loot.weaponStyle(piece)))
+    assert.equal(readItem(piece.item), null);
   assert.equal(loot.order(sample, citizen, "wear 1"), false);
   loot.bank(citizen);
   sample.phase = "travel";
@@ -363,3 +378,188 @@ for (let i = 1; i <= 100; i++) {
 }
 assert.deepEqual(found, new Set(["magic", "rare", "coat", "attack", "defence"]));
 console.log("Seeded loot, swaps, transfer, flood, death, stranding and 100 bundle rolls passed");
+
+// Start from the same travel save so every tier faces the same Opal guard.
+// Roll at a chosen level and sequence number, then use real transfer and loss rules.
+function tierLoss(runtime, rules, style, level) {
+  let run = runtime.unpackWorld(travel, names);
+  const [giver, wearer] = run.crew;
+  const id = run.nextLoot;
+  let piece;
+  for (let i = 1; i <= 256; i++) {
+    const sample = { identity: Math.imul(i, 0x85ebca6b) >>> 0, basinStyle: style };
+    rules.drop({ nextLoot: id, journeys: level - 1 }, sample);
+    if (rules.weaponStyle(sample.loot[0]) === style) {
+      piece = sample.loot[0];
+      break;
+    }
+  }
+  assert.equal(piece.item.level, level);
+  run.nextLoot++;
+  giver.loot ??= [];
+  giver.loot.push(piece);
+  rules.bank(giver);
+  const reload = () => {
+    const save = runtime.packWorld(run);
+    run = runtime.unpackWorld(save, names);
+    assert.equal(runtime.packWorld(run), save);
+  };
+  const order = (m, text) => assert.ok(runtime.issueOrder(run, m.name, text), text);
+  order(giver, "give " + id + " " + wearer.name);
+  reload();
+  order(wearer, "accept " + id);
+
+  order(wearer, "wear " + id);
+  reload();
+  assert.deepEqual(rules.weapon(get(run, wearer.name)).item, piece.item);
+  while (!run.expedition && run.tick < 18000) runtime.stepVoyage(run);
+  reload();
+  const field = run.expedition;
+  const scout = get(field, wearer.name);
+  assert.equal(rules.weapon(scout).id, id);
+  for (const ally of field.crew) runtime.basinOrder(ally, null);
+  while (
+    field.tick <
+    runtime.basinDeadline - Math.ceil(scout.deckPath.length / runtime.deckPace) - 20
+  )
+    runtime.stepVoyage(run);
+  for (const cmd of [style.toLowerCase(), "gather Opal", "push"])
+    assert.ok(runtime.fieldCommand(field, scout.name, cmd));
+  while (field.tick < runtime.basinDeadline && !scout.lostKit) runtime.stepVoyage(run);
+  assert.equal(scout.state, "stranded");
+  assert.ok(Object.keys(scout.lostKit).some((label) => label.startsWith("#" + id + " ")));
+  reload();
+  while (run.expedition) runtime.stepVoyage(run);
+  assert.ok(!get(run, scout.name).loot.some((p) => p.id === id));
+  return runtime.packWorld(run);
+}
+const travel = packWorld(town);
+for (const style of ["Sword", "Bow", "Musket", "Briar"]) {
+  for (const level of [1, 20, 45]) {
+    assert.equal(tierLoss(native, loot, style, level), tierLoss(bundled, browser, style, level));
+  }
+}
+
+// One kill per journey with a free bag slot. Keep the global drop sequence
+// moving even if the citizen chooses to discard the previous piece.
+function availability(style) {
+  let matches = 0,
+    early = 0;
+  const count = process.env.IDLIN_LONG ? 4096 : 256;
+  for (let i = 1; i <= count; i++) {
+    const hunter = { identity: Math.imul(i, 0x85ebca6b) >>> 0, basinStyle: style };
+    const sample = { journeys: 0 };
+    for (; sample.journeys < 20; sample.journeys++) {
+      hunter.loot = [];
+      loot.drop(sample, hunter);
+      if (loot.weaponStyle(hunter.loot[0]) === style) {
+        matches++;
+        if (!sample.journeys) early++;
+        break;
+      }
+    }
+  }
+  console.log(style, "matching on first drop", early, "within 20", matches, "of", count);
+  assert.ok(matches > count * 0.9 && early > count * 0.15);
+}
+function example(style, level) {
+  for (let i = 1; i <= 400; i++) {
+    const hunter = { identity: Math.imul(i, 0x85ebca6b) >>> 0 };
+    loot.drop({ journeys: level - 1 }, hunter);
+    const p = hunter.loot[0];
+    if (loot.weaponStyle(p) === style) {
+      p.state = "worn";
+      return p;
+    }
+  }
+  throw Error("No matching drop");
+}
+// Isolate a hunter after walking the normal approach. Hold route and age
+// constant while changing the tool. The ordinary pack pays XP for HP removed.
+function huntTrial(style, age, level) {
+  const world = native.valley(names, true);
+  const m = get(world, pete);
+  assert.ok(native.issueOrder(world, pete, style.toLowerCase()));
+  if (level) m.loot = [example(style, level)];
+  const pack = native.newPacks(0, age - 1)[0];
+  world.packs[0] = pack;
+  const health = pack.health;
+  let hits = 0,
+    first;
+  while (world.tick < 1400 && !pack.rank) {
+    if (m.fighting) {
+      world.tick++;
+      native.hunt({ ...world, crew: [m] }, pack, 0);
+    } else native.stepTown(world);
+    if (m.contact === world.tick) {
+      first ??= world.tick;
+      hits++;
+    }
+  }
+  assert.equal(pack.rank, 1);
+  assert.equal(m.load, 1);
+  assert.equal(m.xp.hunting, health * 4);
+  assert.ok(hits >= 2);
+  return [hits, first, world.tick];
+}
+const firstField = native.valley(names, true);
+firstField.voyage = true;
+while (!firstField.expedition && firstField.tick < 3000) native.stepVoyage(firstField);
+function silverTrial(style, age, level) {
+  const field = resume(firstField).expedition;
+  const m = field.crew[0],
+    site = field.sites.find((s) => s.name === "Silver");
+  site.hp += 2 * loot.huntTier(age - 1);
+  for (const ally of field.crew) native.basinOrder(ally, null);
+  native.basinOrder(m, site);
+  m.style = style;
+  if (level) m.loot = [example(style, level)];
+  let hits = 0,
+    first;
+  while (field.tick < 1200 && site.hp) {
+    const hp = site.hp;
+    native.stepBasin(field);
+    if (hp !== site.hp) {
+      first ??= field.tick;
+      hits++;
+    }
+  }
+  assert.ok(site.hits >= 1);
+  if (level === age) assert.equal(site.hp, 0);
+  return [hits, first, field.tick, site.hits];
+}
+for (const style of ["Sword", "Bow", "Musket", "Briar"]) {
+  availability(style);
+  for (const level of [1, 20, 45]) {
+    const prior = level === 45 ? 20 : level === 20 ? 1 : 0;
+    const trials = [huntTrial, silverTrial].map((trial) => [
+      trial(style, level, prior),
+      trial(style, level, level),
+    ]);
+    for (const [previous, current] of trials) assert.equal(previous[1], current[1]);
+    assert.ok(
+      trials.some(([previous, current]) => previous[2] > current[2]),
+      style + " " + level + " should shorten a fight",
+    );
+    console.log(style, level, JSON.stringify(trials));
+  }
+}
+
+for (const runtime of [native, bundled]) {
+  for (const shot of [
+    { style: "Musket", span: 3 },
+    { style: "Bow", span: 1 },
+    { style: "Briar", hold: 999 },
+    { style: "Musket", hold: 10 },
+  ]) {
+    const trial = runtime.unpackWorld(travel, names);
+    trial.packs[0].shots = [shot];
+    assert.throws(
+      () => runtime.unpackWorld(runtime.packWorld(trial), names),
+      /Invalid hunt projectile/,
+    );
+    const trip = runtime.unpackWorld(saved, names);
+    trip.expedition.shots.push({ ...shot, site: trip.expedition.sites[0] });
+    assert.throws(() => runtime.unpackWorld(runtime.packWorld(trip), names), /expedition/i);
+  }
+}

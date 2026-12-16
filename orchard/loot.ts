@@ -7,6 +7,7 @@ import {
   type Item,
   itemName,
   lineText,
+  MAX_ITEM_LEVEL,
   readItem,
   rollItem,
 } from "../packages/sim/src/items.ts";
@@ -23,6 +24,7 @@ type Member = {
   name: string;
   identity: number;
   loot?: Piece[];
+  rescue?: { lostGear?: unknown };
   style?: string;
   basinStyle?: string;
 };
@@ -34,7 +36,8 @@ type Town = {
   expedition?: unknown;
 };
 const slots = ["weapon", "padded_coat", "charm"] as const;
-const families = ["blade", "bow"] as const;
+const families = ["blade", "musket", "briar", "bow"] as const;
+const styles = { blade: "Sword", musket: "Musket", briar: "Briar", bow: "Bow" } as const;
 const attackLines = new Set(["physical", "fire", "cold", "lightning", "crit"]);
 const allowed = new Set([
   "armour",
@@ -71,13 +74,27 @@ export function validate(town: Town) {
   if (!Number.isSafeInteger(next) || next < 1 || next >= Number.MAX_SAFE_INTEGER)
     throw Error("Invalid item sequence");
   for (const member of town.crew) {
+    const receipt = member.rescue?.lostGear;
+    if (receipt !== undefined) {
+      if (!receipt || typeof receipt !== "object" || Array.isArray(receipt))
+        throw Error("Invalid flood receipt");
+      const entries = Object.entries(receipt);
+      if (!entries.length || entries.length > capacity) throw Error("Invalid flood receipt");
+      for (const [label, count] of entries) {
+        const match = /^#([1-9][0-9]*) ([A-Za-z][A-Za-z '’–-]{0,119})$/.exec(label);
+        const id = Number(match?.[1]);
+        if (count !== 1 || !Number.isSafeInteger(id) || id >= next || ids.has(id))
+          throw Error("Invalid flood receipt");
+        ids.add(id);
+      }
+    }
     if (member.loot === undefined) continue;
     if (!Array.isArray(member.loot) || member.loot.length > capacity || bags.has(member.loot))
       throw Error("Invalid equipment");
     bags.add(member.loot);
     const equipped = new Set<string>();
     for (const piece of member.loot) {
-      const item = readItem(piece?.item);
+      const item = readItem(piece?.item, true);
       if (
         !item ||
         !Number.isSafeInteger(piece.id) ||
@@ -117,9 +134,15 @@ export function drop(town: Town, member: Member) {
       .flatMap((p) => p.item.lines)
       .find((r) => r.line === "fortune")?.value ?? 0;
   const rare = nextInt(rng, 10000) < 25 * (100 + fortune);
-  const level = 1 + town.journeys;
-  const base =
-    slot === "weapon" ? familyBase(families[nextInt(rng, families.length)]!, level) : baseOf(slot)!;
+  const level = Math.min(MAX_ITEM_LEVEL, 1 + town.journeys);
+  // Half the weapon rolls favour the current style. The other half
+  // draw from all four families, including pieces to trade.
+  const roll = slot === "weapon" ? nextInt(rng, 8) : 0;
+  const family =
+    roll < 4
+      ? (families.find((f) => styles[f] === styleOf(member)) ?? "blade")
+      : families[roll - 4]!;
+  const base = slot === "weapon" ? familyBase(family, level) : baseOf(slot)!;
   const item = rollItem(
     rng,
     base,
@@ -192,6 +215,41 @@ export function order(town: Town, member: Member, command: string) {
   return true;
 }
 
+// Item rolls use the shared economy's scale. Convert added points into
+// hunt damage at successively wider thresholds so late rolls still improve a hit.
+function huntBonus(points: number) {
+  let bonus = 0;
+  while (points > 0) {
+    bonus++;
+    points -= bonus * bonus;
+  }
+  return bonus;
+}
+
+// Shorten only the recovery. Release and projectile travel keep their
+// original timing, including when an animal interrupts the wind-up.
+export function recoveryGain(member: Member, piece = weapon(member)) {
+  if (styleOf(member) !== "Musket" || !piece || weaponStyle(piece) !== "Musket") return 0;
+  return 2 + 3 * baseOf(piece.item.base)!.index;
+}
+export function huntTier(journeys: number) {
+  return Math.min(4, Math.floor((journeys + 1) / 10));
+}
+const holds = [9, 10, 15] as const;
+export function validShot(shot: { style?: string; span?: number; hold?: number }) {
+  return (
+    !!shot &&
+    typeof shot === "object" &&
+    !Array.isArray(shot) &&
+    (shot.span === undefined || (shot.style === "Musket" && [0, 1, 2].includes(shot.span))) &&
+    (shot.hold === undefined || (shot.style === "Briar" && holds.some((n) => n === shot.hold)))
+  );
+}
+export function holdTicks(member: Member, piece = weapon(member)) {
+  if (styleOf(member) !== "Briar" || !piece || weaponStyle(piece) !== "Briar") return 5;
+  return holds[baseOf(piece.item.base)!.index];
+}
+
 export function strike(member: Member, tick: number, blow: number) {
   return resolveHit(member, tick, blow);
 }
@@ -210,7 +268,7 @@ export function weaponLook(member: Member) {
 }
 export function weaponStyle(piece: Piece) {
   const family = baseOf(piece.item.base)?.family;
-  return family === "blade" ? "Sword" : family === "bow" ? "Bow" : null;
+  return family && family !== "maul" && family !== "spear" ? styles[family] : null;
 }
 export function styleOf(member: Member) {
   return member.style ?? member.basinStyle ?? "Sword";
@@ -239,7 +297,10 @@ function resolveHit(
   const mods = gearModifiers(items);
   if (!mods.length) return blow;
   const crit = tick !== undefined && rollCrit(createRng(member.identity ^ tick), mods);
-  return hit({ blow, family: FULL }, { armour: 0 }, mods, crit).amount;
+  const rolled = hit({ blow, family: FULL }, { armour: 0 }, mods, false).amount - blow;
+  const bonus = huntBonus(rolled);
+  const amount = blow + (styleOf(member) === "Briar" ? Math.ceil(bonus / 2) : bonus);
+  return amount + (crit ? Math.ceil(amount / 4) : 0);
 }
 
 export function compareWeapon(member: Member, piece: Piece, blow: number) {
@@ -264,6 +325,10 @@ export function compareWeapon(member: Member, piece: Piece, blow: number) {
     style,
     matches: style === styleOf(member),
     current: current?.id,
+    recoveryBefore: recoveryGain(member),
+    recoveryAfter: recoveryGain(member, piece),
+    holdBefore: holdTicks(member),
+    holdAfter: holdTicks(member, piece),
     before: resolveHit(member, undefined, blow),
     after: resolveHit(member, undefined, blow, piece),
     changes: [...changes]

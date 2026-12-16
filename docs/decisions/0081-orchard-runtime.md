@@ -192,13 +192,23 @@ tick 5049 and repays the maker at 7494.
    in the hunter’s bag. Adding a ground pile would change who receives
    each item and the order of later rolls.
 
-   Choose one of three slots, roll rarity, then choose blade or bow
-   for the weapon slot. A matching style applies its base damage,
+   Choose one of three slots, roll rarity, then choose a family for a weapon.
+   Half the family rolls match the hunter's style. Half draw evenly
+   from blades, bows, guns and staves to keep trades useful. The camp
+   reader and drop table exclude guns and staves. A matching style applies its base damage,
    flat damage lines and critical chance alongside the charm. Keep
    the style independent so taking a gift cannot change a hunter’s
    orders. The comparison uses the ordinary hunt calculation without
    a critical roll or conditional trophies. Percentage damage can round
    away on early hits, so the weapon pool omits it.
+
+   Directly adding shared item damage let late hunters kill a leader
+   on first contact. Convert the rolled bonus to hunt damage by charging
+   1, 4, 9, 16 and so on for successive points, rounding the last partial
+   point up. Briar trades half this bonus for longer holds. Critical hits
+   add a quarter rounded up. Encounters gain two health at each tenth
+   item level through 40. The tier follows the journey, so a gift or
+   style change cannot alter a fight already underway.
 
    The bench spends at most three glass on the edge, feet and back
    slots together. The runtime projects those slots onto the existing

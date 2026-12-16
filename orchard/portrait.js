@@ -1801,6 +1801,7 @@ function miniature(
         "#ffe4ae",
         0.85,
       );
+    const gripAngle = angle + (!attack && technique === "Briar" && look?.weapon ? 0.42 : 0);
     if (mode === 14) {
       const open = smoothUnit((phase - 0.35) / 0.45);
       at(palm, knuckle, angle * (1 - open), () => {
@@ -1815,7 +1816,7 @@ function miniature(
         line("M-.4 .5Q.4 2.1 2 2.1", skin, 0.79);
       });
     } else
-      at(palm, knuckle, angle, () => {
+      at(palm, knuckle, gripAngle, () => {
         if (technique) {
           paintBasinArm(
             brush,
