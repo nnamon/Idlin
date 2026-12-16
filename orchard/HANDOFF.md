@@ -346,6 +346,14 @@ event participants and times. A new combination can reuse these rules.
 New terrain still needs routes, painted layers and movement checks.
 Run `content-test.cjs` after rebuilding the browser rules.
 
+**Freight.** The city books freight before the kiln and assigns an anvil
+worker after the other jobs. Keep that ordering when adding work. The
+porter reserves one iron until the smith starts or the porter collects
+it. The driver installs the load 125 ticks after the lift starts.
+The owner and viewer restore each job through `createFreight` using the
+same deck and anvil. Run `freight-test.cjs` after rebuilding the rules
+to check the handoffs and delivery counts through unloading.
+
 **Hunt loot.** `loot.ts` restricts the shared affix pool to effects the
 fight can resolve. The citizen’s identity and the world’s next item ID
 seed each roll. The level starts at one and increases with journeys up

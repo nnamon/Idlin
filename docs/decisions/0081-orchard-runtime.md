@@ -24,11 +24,23 @@ Keep the old recipe available when adding a new one. Choose a recipe
 when booking work and resolve the saved ID on load. Repeating selection
 on load could give the job to another citizen after the cast changes the
 maker’s tally. Older jobs with linked routes supply the original maker.
-Freight, bench bookings and the other occupations still use graph
-references. Movement distances still use floating point.
+
+[Freight](../../orchard/freight.ts) stores the part and stage with a
+citizen key and berth for each assigned hand. A counterweight uses a
+driver and porter, with an optional smith. A winch drum or governor
+needs only the driver. Rebuild the walks and handoff ticks from these
+assignments. Running the anvil selection again after awarding Engineering
+XP could change the smith. The travel counter advances after work, so a
+save at the pickup tick still precedes the pickup. Check the saved stage
+against that clock and check older linked schedules before discarding them.
+
+Bench bookings and other occupations still use graph references.
+Movement distances still use floating point.
 
 Run `node orchard/kiln-test.cjs` after building the rules. It resumes an
 upper and a lower berth before, on and after both debits and the cast.
+Run `node orchard/freight-test.cjs` for counterweight and retrofit
+transitions in both builds, including migration from linked jobs.
 
 ## Migration order
 

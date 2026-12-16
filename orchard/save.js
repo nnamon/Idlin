@@ -177,10 +177,10 @@ function packWorld(world) {
       const record = Array.isArray(value) ? [] : {};
       records.push(record);
       for (const key of Object.keys(value)) {
-        record[key] =
-          value === world && key === "kiln" && world.kiln
-            ? kilnRecord(world.kiln)
-            : link(value[key]);
+        if (value === world && key === "kiln" && world.kiln) record[key] = kilnRecord(world.kiln);
+        else if (value === world && key === "freight" && world.freight)
+          record[key] = freightRecord(world.freight);
+        else record[key] = link(value[key]);
       }
     }
     return [ids.get(value)];
@@ -198,13 +198,21 @@ function unpackWorld(text, names, arrivals = []) {
   const legacy = !Object.hasOwn(records[0], "$schema");
   if (!legacy && records[0].$schema !== 2) throw Error("Unsupported world schema");
   delete records[0].$schema;
+  const freight = records[0].freight;
+  if (Array.isArray(freight) && freight.length !== 1) throw Error("Invalid freight reference");
+  const plainFreight =
+    !legacy && freight !== null && typeof freight === "object" && !Array.isArray(freight);
   const job = records[0].kiln;
   if (Array.isArray(job) && job.length !== 1) throw Error("Invalid kiln reference");
   const plainJob = !legacy && job !== null && typeof job === "object" && !Array.isArray(job);
   for (const record of records) {
     if (!record || typeof record !== "object") throw Error("Invalid world record");
     for (const [key, value] of Object.entries(record)) {
-      if (plainJob && record === records[0] && key === "kiln") continue;
+      if (
+        record === records[0] &&
+        ((plainJob && key === "kiln") || (plainFreight && key === "freight"))
+      )
+        continue;
       if (!Array.isArray(value)) {
         if (value !== null && typeof value === "object") throw Error("Invalid world field");
         continue;
@@ -266,15 +274,13 @@ function unpackWorld(text, names, arrivals = []) {
       maker.booking ||
       maker.garden ||
       maker.embroidery ||
-      maker === world.freight?.porter ||
-      maker === world.freight?.driver ||
-      maker === world.freight?.smith ||
       maker === world.hawk?.keeper ||
       maker === world.commission?.maker ||
       maker === world.commission?.client
     )
       throw Error("Invalid kiln assignment");
   }
+  if (world.freight != null) world.freight = restoreFreight(world, world.freight, plainFreight);
   loot.validate(world);
   const ledgers = new Set();
   for (const member of world.crew) {
