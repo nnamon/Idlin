@@ -129,7 +129,9 @@ walk in from the quay. A gold ring marks their seats for 30 seconds.
 Above 20, send `!where` to light up your name and a ring at your feet
 for six seconds. Accepted citizen orders do the same. Four names can
 light up together. Further calls wait in order and repeat calls from
-the same citizen share one turn. Move the pointer over a figure for
+the same citizen share one turn. Between calls and alerts, the three
+activity rows take turns showing people at work. Match a name in the
+strip to its label on the map. Move the pointer over a figure for
 a local label. Use / to find a citizen by name. Once following, F or Tab moves to
 the next seat when the game has focus. The 64 places include pending
 requests. Each account gets one place. Current names and pending names

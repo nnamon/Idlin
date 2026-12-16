@@ -116,6 +116,29 @@ try {
     text: "!trail",
     emotes: [],
   };
+  {
+    const group = [...citizens, { id: "local:20", name: "Reed_20" }];
+    const save = path.join(folder, "called.json");
+    const start = () => {
+      write(group);
+      const roster = readCrew(config);
+      const clock = openVoyage(roster.names, save, undefined, roster);
+      return { clock, send: orderInput(roster, clock) };
+    };
+    const before = start();
+    const call = { ...order, text: "!where" };
+    assert(before.send(call));
+    group[2] = { ...group[2], name: "Juniper" };
+    const after = start();
+    assert.equal(new Map(after.clock.labels).get("Reed_2"), "Juniper");
+    assert.equal(after.send(call), false);
+    assert.equal(after.clock.snapshot(), before.clock.snapshot());
+    assert.deepEqual(
+      unpackWorld(after.clock.snapshot(), [...names, "Reed_20"]).calls.map((c) => c.name),
+      ["Reed_2"],
+    );
+    write(citizens);
+  }
   const result = send([
     { sender: "Reed_0", message: "!trail" },
     { senderId: "unknown", message: "!trail" },

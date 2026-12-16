@@ -190,22 +190,14 @@ function companyBand(band, layer, add, set) {
     totals[3].classList.toggle("alert", danger > 0);
     line(0, selected, reports.get(selected?.name));
     const calls = orchardRules.spotlight.active(town);
-    const events = (town.highlights ?? []).filter((e) => e.name !== selected?.name);
     const entries = [];
-    const available = calls.filter((c) => c.name !== selected?.name);
     if (surveying && exposed?.length) {
       const start = (Math.floor(town.tick / 30) * 3) % exposed.length;
       for (let i = 0; i < Math.min(3, exposed.length); i++)
         entries.push({ name: exposed[(start + i) % exposed.length].name, reason: "danger" });
     } else {
-      // Keep one event visible during a burst. Two pairs share the other
-      // rows for three seconds each while all four names stay on the map.
-      const offset = available.length > 2 ? (Math.floor(town.tick / 30) % 2) * 2 : 0;
-      for (const c of available.slice(offset, offset + 2)) entries.push(c);
-      for (const e of events) {
-        if (entries.length === 3) break;
-        if (!entries.some((c) => c.name === e.name)) entries.push(e);
-      }
+      for (const e of orchardRules.spotlight.rows(town))
+        entries.push(e?.name === selected?.name ? undefined : e);
     }
     for (let i = 0; i < 3; i++) {
       const event = entries[i],
@@ -216,7 +208,7 @@ function companyBand(band, layer, add, set) {
       selected?.name,
       ...calls.map((c) => c.name),
       hover?.name,
-      ...entries.map((e) => e.name),
+      ...entries.map((e) => e?.name),
     ]);
     const labels = [];
     let used = 0;
@@ -333,6 +325,8 @@ function createBand() {
   return function show(world, camera, exposed) {
     const field = !!camera;
     if (world.crew.length > 20 && !company) {
+      // Drop the old shield group along with the individual seat rows.
+      slots.length = 0;
       band.replaceChildren();
       layer.replaceChildren();
       company = companyBand(band, layer, add, set);

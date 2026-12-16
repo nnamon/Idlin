@@ -14,6 +14,7 @@ const shapes: Record<string, Shape> = {
     {
       calls: "call[]",
       highlights: "event[]",
+      rotation: "values",
       news: "event[]",
       notice: "notice",
       gateNotice: "notice",
@@ -36,8 +37,8 @@ const shapes: Record<string, Shape> = {
       commission: "job",
     },
   ),
-  call: shape("name at start"),
-  event: shape("name reason at"),
+  call: shape("name at start slot"),
+  event: shape("name reason at slot"),
   plan: shape("context fallback", { rows: "values", last: "decision" }),
   decision: shape("rule action at applied"),
   citizen: shape(

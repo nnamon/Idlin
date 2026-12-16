@@ -1320,6 +1320,11 @@ coat swap. With `--motion`, the gangway and shield stair sheets each contain 96 
 at 20 fps, read left to right in rows of eight. Use `--mixed` for the founding cast with extra names and one long
 login. The `--controls` comparison expects a copy of the base revision
 with built assets and its own rules bundle in captures/spotlight-main.
+With the same comparison build, run `node orchard/quiet-view.cjs` in
+the capture service. It records the names in the three rows every ten
+ticks through tick 4647. The two sheets per width start at ticks 900 and
+1700. Read each sheet left to right, four samples per row, one second
+apart. Use `--growth` for just the shield check across seat 21.
 
 Above 20, waiting citizens take staggered places on the quay. Their
 boarding paths start at those places. The lower left shows totals, the followed

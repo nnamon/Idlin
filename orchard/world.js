@@ -1945,6 +1945,14 @@ function updateSpotlight(town) {
         return "danger";
       if (m.site?.target === m && m.site.charge) return "target";
       if (m.state === "fight") return "fight";
+      if (
+        m.state !== "home" ||
+        m.deckAt < m.deckPath.length ||
+        (tendingWard(m, field.tick) &&
+          (tendingWard(m, field.tick + 20) ||
+            town.highlights?.some((e) => e.name === m.name && e.reason === "quiet")))
+      )
+        return "quiet";
     } else {
       if (m.rescue || (exposed?.has(m) && town.open <= 60) || (m.fighting && m.stun))
         return "danger";
@@ -1952,6 +1960,7 @@ function updateSpotlight(town) {
       if (m.fighting && pack?.target === m && pack.charge) return "target";
       if (m.fighting) return "fight";
       if (exposed?.has(m)) return "flood";
+      if (m.action && m.action !== "Aboard") return "quiet";
     }
   });
 }

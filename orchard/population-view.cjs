@@ -20,6 +20,11 @@ function stages(names) {
     if (t.phase === "unloading") samples.set("unloading", t.tick + 30);
   }
   assert.equal(samples.size, 6);
+  if (names.length > 20) {
+    samples.set("quiet", 60);
+    samples.set("gangway", 1810);
+    samples.set("aboard", 1920);
+  }
   if (names.length === 64) {
     samples.set("flood", 672);
     samples.set("hunt", 781);
@@ -44,6 +49,9 @@ async function inspect() {
   await document.fonts.ready;
   await new Promise((resolve) => requestAnimationFrame(resolve));
   resize();
+  // A resized band changes the room for map labels. Wait for its
+  // ResizeObserver before measuring collisions at the new width.
+  await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const stroke = pen.stroke;
   let leaders = 0;
   pen.stroke = function (path) {
@@ -190,6 +198,8 @@ async function inspect() {
     for (const [u, v] of stations.slice(0, i))
       if (Math.hypot(x - u, y - v) < 18) throw Error("Overlapping winches");
   return {
+    bounds: [box.x, box.y, box.width, box.height],
+    plates: get("locators").querySelectorAll("[data-key]:not([hidden])").length,
     positions: visible.map((u) => [u.member.name, u.left, u.base]),
     height: company ? box.height : box.height - parseFloat(wash.top) - parseFloat(wash.bottom),
     labels,
@@ -657,6 +667,8 @@ async function run() {
                     results[0].height,
                     results[0].stations,
                     results[0].longest,
+                    results[0].plates,
+                    results[0].bounds.join(","),
                   );
                 }
             }

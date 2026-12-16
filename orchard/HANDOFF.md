@@ -287,8 +287,18 @@ Above 20 citizens, schema 4 and the stream carry public call times,
 pending news and three highlights. Calls use permanent citizen keys.
 The owner sorts simultaneous calls by key and gives each of four places
 60 ticks. Repeated calls share the existing place. The simulation samples
-danger and combat every ten ticks. Follow and pointer positions stay
-out of the save. See spotlight-test.cjs for the queue and restart checks.
+danger and combat every ten ticks. The owner saves the order of citizen
+keys and a slot on each highlight and visible call. A call keeps its row
+when a new turn starts. Earlier saves start in crew order.
+When several people share a rank, the next opening goes to the first
+eligible key in the queue. A finished turn moves to the back.
+
+Ordinary work fills spare rows. One such turn can start every 20 ticks
+and lasts up to 60 ticks. A call or event can interrupt it at the next
+sample. A turn cut short before 20 ticks keeps its place in the queue.
+Follow and pointer positions stay out of the save. See spotlight-test.cjs
+for the queue and restart checks. The new fields change checkpoint hashes
+above 20 citizens only.
 
 The simulation adds main-deck ranks of 20 with one fitting station per
 five seats. Extra winches fill gaps along the foredeck and upper rails.
