@@ -181,6 +181,8 @@ function packWorld(world, frame = false) {
         if (value === world && key === "kiln" && world.kiln) record[key] = kilnRecord(world.kiln);
         else if (value === world && key === "freight" && world.freight)
           record[key] = freightRecord(world.freight);
+        else if (value === world && key === "commission" && world.commission?.paths)
+          record[key] = commissionRecord(world.commission);
         else if (key === "booking" && value.booking?.path && world.crew.includes(value))
           record[key] = link(bookingRecord(value.booking));
         else record[key] = link(value[key]);
@@ -201,6 +203,11 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   const legacy = !Object.hasOwn(records[0], "$schema");
   if (!legacy && records[0].$schema !== 2) throw Error("Unsupported world schema");
   delete records[0].$schema;
+  const commission = records[0].commission;
+  if (Array.isArray(commission) && commission.length !== 1)
+    throw Error("Invalid commission reference");
+  const plainCommission =
+    !legacy && commission !== null && typeof commission === "object" && !Array.isArray(commission);
   const freight = records[0].freight;
   if (Array.isArray(freight) && freight.length !== 1) throw Error("Invalid freight reference");
   const plainFreight =
@@ -213,7 +220,9 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     for (const [key, value] of Object.entries(record)) {
       if (
         record === records[0] &&
-        ((plainJob && key === "kiln") || (plainFreight && key === "freight"))
+        ((plainCommission && key === "commission") ||
+          (plainJob && key === "kiln") ||
+          (plainFreight && key === "freight"))
       )
         continue;
       if (!Array.isArray(value)) {
@@ -284,7 +293,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       throw Error("Invalid kiln assignment");
   }
   if (world.freight != null) world.freight = restoreFreight(world, world.freight, plainFreight);
-  restoreBookings(world);
+  restoreBookings(world, plainCommission);
   loot.validate(world);
   const ledgers = new Set();
   for (const member of world.crew) {

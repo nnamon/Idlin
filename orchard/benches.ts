@@ -1,9 +1,20 @@
 import type { createDeck, Seat } from "./deck.ts";
+import { fitted } from "./kiln.ts";
 import { position, type Route, route } from "./routes.ts";
 
 type Booking = { index: number; path: Route; face: number; begin: number };
+type Commission = { maker: Client; client: Client; begin: number; paths: Route[] };
 type Client = Seat & {
   name: string;
+  stash: number;
+  inlay: number;
+  grip: boolean;
+  harness?: boolean;
+  bootsFirst: boolean;
+  client?: string | null;
+  creditor?: string | null;
+  lend?: boolean;
+  requestFit?: boolean;
   reserved?: boolean;
   garden?: boolean;
   embroidery?: unknown;
@@ -20,6 +31,8 @@ type Work = {
   prior: number;
   previous: number;
   setting: boolean;
+  lacing: boolean;
+  laceAge: number;
   beat: number;
 };
 type Town = {
@@ -29,14 +42,38 @@ type Town = {
   tick: number;
   expedition?: unknown;
   hawk?: { keeper: Client };
-  commission?: { maker: Client; client: Client };
+  commission?: Commission | null;
+  notice: string[];
   kiln?: { maker: Client };
   freight?: { driver: Client; porter?: Client; smith?: Client };
   lastBasin?: { at: number; missing: string[]; fallen: string[] };
 };
+function sameRoute(path: Route | undefined, expected: Route) {
+  return (
+    !!path &&
+    !(
+      Object.keys(path).sort().join() !== "length,points,stops" ||
+      path.length !== expected.length ||
+      !Array.isArray(path.points) ||
+      path.points.length !== expected.points.length ||
+      !Array.isArray(path.stops) ||
+      path.stops.length !== path.points.length ||
+      expected.points.some(([x, y], i) => {
+        const pt = path.points[i];
+        return (
+          !Array.isArray(pt) ||
+          pt.length !== 2 ||
+          pt[0] !== x ||
+          pt[1] !== y ||
+          path.stops[i] !== expected.stops[i]
+        );
+      })
+    )
+  );
+}
 const ids = ["gallery-west", "gallery-east", "lower-west", "lower-centre", "lower-east"];
 export function createBenches(
-  { berths, deckAccess }: ReturnType<typeof createDeck>,
+  { berths, berth, deckAccess }: ReturnType<typeof createDeck>,
   journeyTicks: number,
   fitGlass: (town: { travel: number }, member: Client) => void,
 ) {
@@ -99,7 +136,162 @@ export function createBenches(
   function bookingRecord(b: Booking) {
     return { shop: ids[b.index], berth: origin(b), begin: b.begin };
   }
-  function restoreBookings(town: Town) {
+  function loanStart(queue: Booking[]) {
+    return Math.max(100, ...queue.map((booking) => booking.begin + 106));
+  }
+
+  function loanJob(maker: Client, client: Client, begin: number) {
+    const [left, floor] = shops[3]!;
+    const paths = [maker, client].map((member, index) => {
+      const [home, base] = berth(member),
+        side = index ? 1 : -1;
+      return route([
+        [home, base],
+        ...deckAccess([home, base]),
+        [left + side * 58, 404],
+        [left + side * 20, floor],
+      ]);
+    });
+    const walk = Math.ceil(Math.max(...paths.map((path) => path.length)) / 4);
+    if (begin + 61 + walk >= journeyTicks || begin < walk) return null;
+    return { maker, client, begin, paths };
+  }
+
+  function bookCommission(town: Town) {
+    const free = town.crew.filter(
+      (m) =>
+        berth(m)[1] > 310 &&
+        !m.booking &&
+        m !== town.kiln?.maker &&
+        m !== town.freight?.porter &&
+        m !== town.freight?.driver,
+    );
+    const maker = free.find((m) => m.lend && m.stash > 0 && fitted(m) === 3 && !m.client);
+    const client = free.find((m) => m.requestFit && !m.stash && !fitted(m) && !m.creditor);
+    const queue = town.crew.flatMap((m) => (m.booking?.index === 3 ? [m.booking] : []));
+    town.commission = maker && client ? loanJob(maker, client, loanStart(queue)) : null;
+  }
+
+  function commissionRecord(job: Commission) {
+    const key = (m: Client) => ({ name: m.name, berth: m.seat ?? m.index });
+    return { maker: key(job.maker), client: key(job.client), begin: job.begin };
+  }
+
+  function restoreCommission(town: Town, plain: boolean) {
+    const raw = town.commission;
+    if (raw == null) return;
+    if (
+      town.phase !== "travel" ||
+      !Number.isSafeInteger(raw.begin) ||
+      Object.keys(raw).sort().join() !== (plain ? "begin,client,maker" : "begin,client,maker,paths")
+    )
+      throw Error("Invalid glass commission");
+    function worker(value: unknown) {
+      const key = value as { name: string; berth: number };
+      const m = town.crew.find((c) => c.name === key?.name);
+      if (
+        !m ||
+        (plain
+          ? Object.keys(key).sort().join() !== "berth,name" || key.berth !== (m.seat ?? m.index)
+          : value !== m) ||
+        !Number.isSafeInteger(m.seat ?? m.index) ||
+        !berth(m) ||
+        berth(m)[1] <= 310 ||
+        m.reserved ||
+        m.booking ||
+        m.garden ||
+        m.embroidery ||
+        m.tailoring ||
+        m === town.kiln?.maker ||
+        m === town.hawk?.keeper ||
+        m === town.freight?.driver ||
+        m === town.freight?.porter ||
+        m === town.freight?.smith
+      )
+        throw Error("Invalid commission worker");
+      return m;
+    }
+    const maker = worker(raw.maker),
+      client = worker(raw.client);
+    const job = loanJob(maker, client, raw.begin);
+    if (maker === client || !job) throw Error("Invalid commission schedule");
+    if (
+      !plain &&
+      (!Array.isArray(raw.paths) ||
+        raw.paths.length !== 2 ||
+        job.paths.some((path, i) => !sameRoute(raw.paths[i], path)))
+    )
+      throw Error("Invalid legacy commission route");
+    // Work runs before the travel counter advances. The loan is still
+    // outstanding on the next landing until the client banks glass.
+    const handed = town.travel > job.begin + 60;
+    if (
+      !Number.isSafeInteger(maker.stash) ||
+      maker.stash < (handed ? 0 : 1) ||
+      client.stash !== 0 ||
+      maker.lend !== !handed ||
+      client.requestFit !== !handed ||
+      typeof client.grip !== "boolean" ||
+      client.harness ||
+      client.inlay !== Number(handed) - Number(client.grip) ||
+      client.inlay < 0 ||
+      (handed
+        ? maker.client !== client.name || client.creditor !== maker.name
+        : maker.client != null || client.creditor != null)
+    )
+      throw Error("Invalid commission handoff");
+    town.commission = job;
+  }
+  function commissionWork(town: Town & { commission: Commission }, member: Client, work: Work) {
+    const { maker, client, begin, paths } = town.commission,
+      craft = member === maker,
+      age = town.travel - begin;
+    const path = paths[Number(!craft)]!,
+      along = Math.max(0, path.length - 4 * Math.max(0, -age, age - 61));
+    [work.left, work.level] = position(path, along);
+    member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
+    member.face =
+      along === path.length ? (craft ? 1 : -1) : Math.sign(work.left - work.prior) || member.face;
+    work.beat = age;
+    work.setting = craft && age >= 0 && age < 39;
+    work.lacing = !craft && age >= 39 && age < 61;
+    work.laceAge = age - 39;
+    member.action = !along
+      ? "Aboard"
+      : age < 0
+        ? "Going to the glass bench"
+        : age > 61
+          ? "Leaving the glass bench"
+          : craft
+            ? `Fitting ${client.name}`
+            : `First fitting by ${maker.name}`;
+    if (craft && age === 60) {
+      maker.stash--;
+      client.stash++;
+      fitGlass(town, client);
+      client.creditor = maker.name;
+      maker.client = client.name;
+      client.requestFit = false;
+      maker.lend = false;
+      town.notice = [
+        maker.name,
+        `Made ${client.bootsFirst ? "cleats" : "an inlay"} for ${client.name}`,
+      ];
+    }
+  }
+
+  function restoreBookings(town: Town, plainCommission = false) {
+    if (plainCommission) restoreCommission(town, true);
+    for (const m of town.crew) {
+      if (
+        (m.creditor != null &&
+          (m.creditor === m.name ||
+            town.crew.find((c) => c.name === m.creditor)?.client !== m.name)) ||
+        (m.client != null &&
+          (m.client === m.name || town.crew.find((c) => c.name === m.client)?.creditor !== m.name))
+      )
+        throw Error("Invalid glass debt");
+    }
     const active = town.phase === "travel";
     const occupied = (m: Client) =>
       m.reserved ||
@@ -140,28 +332,16 @@ export function createBenches(
           raw.face !== job.face ||
           raw.index !== job.index ||
           Object.keys(raw).sort().join() !== "begin,face,index,path" ||
-          Object.keys(path).sort().join() !== "length,points,stops" ||
-          path.length !== job.path.length ||
-          !Array.isArray(path.points) ||
-          path.points.length !== job.path.points.length ||
-          !Array.isArray(path.stops) ||
-          path.stops.length !== path.points.length ||
-          job.path.points.some(([x, y], i) => {
-            const pt = path.points[i];
-            return (
-              !Array.isArray(pt) ||
-              pt.length !== 2 ||
-              pt[0] !== x ||
-              pt[1] !== y ||
-              path.stops[i] !== job.path.stops[i]
-            );
-          })
+          !sameRoute(path, job.path)
         )
           throw Error("Invalid legacy bench route");
       }
       m.booking = job;
     }
-    if (!active) return;
+    if (!active) {
+      if (town.commission != null) throw Error("Invalid commission phase");
+      return;
+    }
     if (!Number.isSafeInteger(town.travel) || town.travel < 0 || town.travel >= journeyTicks)
       throw Error("Invalid bench travel");
     const seats = new Set(town.crew.map((m) => m.seat ?? m.index));
@@ -175,8 +355,14 @@ export function createBenches(
       Array.isArray(basin.missing)
         ? new Set([...basin.fallen, ...basin.missing])
         : new Set<string>();
+    // The maker qualified before the Basin detour. A lost kit can leave
+    // the loan booked even though the maker no longer wears three fittings.
+    const maker = town.commission?.maker;
+    if (maker && fitted(maker) !== 3 && !(lost.has(maker.name) && fitted(maker) === 0))
+      throw Error("Invalid commission fittings");
     for (const index of shops.keys()) {
-      if (!town.crew.some((m) => m.booking?.index === index)) continue;
+      const loan = index === 3 ? town.commission : null;
+      if (!loan && !town.crew.some((m) => m.booking?.index === index)) continue;
       const cancelled = town.crew.filter(
         (m) =>
           !m.booking &&
@@ -195,10 +381,13 @@ export function createBenches(
         );
         const queue = clients.map((m) => approach(m.seat ?? m.index));
         schedule(queue);
-        valid = clients.every((m, i) => !m.booking || m.booking.begin === queue[i]!.begin);
+        valid =
+          (!loan || loan.begin === loanStart(queue)) &&
+          clients.every((m, i) => !m.booking || m.booking.begin === queue[i]!.begin);
       }
       if (!valid) throw Error("Invalid bench queue");
     }
+    if (!plainCommission) restoreCommission(town, false);
   }
   function benchWork(town: { travel: number }, member: Client & { booking: Booking }, work: Work) {
     const { path, face, begin } = member.booking,
@@ -221,5 +410,14 @@ export function createBenches(
     if (age === 34) fitGlass(town, member);
   }
 
-  return { shops, bookShops, benchWork, bookingRecord, restoreBookings };
+  return {
+    shops,
+    bookShops,
+    benchWork,
+    bookingRecord,
+    restoreBookings,
+    bookCommission,
+    commissionWork,
+    commissionRecord,
+  };
 }

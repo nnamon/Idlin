@@ -38,14 +38,29 @@ against that clock and check older linked schedules before discarding them.
 berth and start tick on the citizen. Rebuild the approach from that berth.
 A later boarding can change seats while the old booking is still present.
 Check active queues in crew order. A loss in the Basin can cancel a fitting
-without moving later appointments. Other occupations still use graph references.
-Movement distances still use floating point.
+without moving later appointments.
+
+A loan for a first fitting reserves the centre bench after its regular
+clients. Save the maker and client by citizen key and berth, plus the
+original start tick. Check that tick against the same possible queues
+as the individual bookings, including a cancelled last appointment.
+Rebuild both walks on load. Older jobs must match both routes and the
+crew references before conversion. The maker hands over one glass at
+age 60. A checkpoint with travel equal to the start plus 60 precedes
+the handoff. After it, the client wears the first fitting and owes
+the maker the next glass banked. Keep the reciprocal debt on the
+citizens when the appointment ends.
+
+Other occupations still use graph references. Route geometry still uses
+floating point.
 
 Run `node orchard/kiln-test.cjs` after building the rules. It resumes an
 upper and a lower berth before, on and after both debits and the cast.
 Run `node orchard/freight-test.cjs` for counterweight and retrofit
 transitions in both builds, including migration from linked jobs. Run
 `node orchard/bench-test.cjs` for a full deck using all five shops.
+Run `node orchard/loan-test.cjs` for both first fittings, a cancelled
+appointment, damaged saves and repayment on the next landing.
 
 ## Migration order
 

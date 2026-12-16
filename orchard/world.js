@@ -1000,8 +1000,16 @@ function reserveGarden(town) {
     member.reserved = true;
   }
 }
-const { shops, bookShops, benchWork, bookingRecord, restoreBookings } =
-  orchardRules.benches.createBenches(layout, journeyTicks, fitGlass);
+const {
+  shops,
+  bookShops,
+  benchWork,
+  bookingRecord,
+  restoreBookings,
+  bookCommission,
+  commissionWork,
+  commissionRecord,
+} = orchardRules.benches.createBenches(layout, journeyTicks, fitGlass);
 function liftTicks(town) {
   return town.winchDrum === "installed" ? 20 : 30;
 }
@@ -1406,81 +1414,6 @@ function courier(town) {
     progression.award(owner, "hauling", 12);
     owner.delivered++;
     hawk.notice = [owner.name, "Hawk delivered one glass"];
-  }
-}
-function bookCommission(town) {
-  town.commission = null;
-  const free = town.crew.filter(
-    (member) =>
-      berth(member)[1] > 310 &&
-      !member.booking &&
-      member !== town.kiln?.maker &&
-      member !== town.freight?.porter &&
-      member !== town.freight?.driver,
-  );
-  const maker = free.find(
-    (member) => member.lend && member.stash > 0 && fitted(member) === 3 && !member.client,
-  );
-  const client = free.find(
-    (member) => member.requestFit && !member.stash && !fitted(member) && !member.creditor,
-  );
-  if (!maker || !client) return;
-  const begin = Math.max(
-    100,
-    ...town.crew
-      .filter((member) => member.booking?.index === 3)
-      .map((member) => member.booking.begin + 106),
-  );
-  const paths = [maker, client].map((member, index) => {
-    const [home, base] = berth(member),
-      [left, floor] = shops[3],
-      side = index ? 1 : -1;
-    return route([
-      [home, base],
-      ...deckAccess([home, base]),
-      [left + side * 58, 404],
-      [left + side * 20, floor],
-    ]);
-  });
-  const walk = Math.ceil(Math.max(...paths.map((path) => path.length)) / 4);
-  if (begin + 61 + walk >= journeyTicks || begin < walk) return;
-  town.commission = { maker, client, begin, paths };
-}
-function commissionWork(town, member, work) {
-  const { maker, client, begin, paths } = town.commission,
-    craft = member === maker,
-    age = town.travel - begin;
-  const path = paths[Number(!craft)],
-    along = Math.max(0, path.length - 4 * Math.max(0, -age, age - 61));
-  [work.left, work.level] = position(path, along);
-  member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
-  member.face =
-    along === path.length ? (craft ? 1 : -1) : Math.sign(work.left - work.prior) || member.face;
-  work.beat = age;
-  work.setting = craft && age >= 0 && age < 39;
-  work.lacing = !craft && age >= 39 && age < 61;
-  work.laceAge = age - 39;
-  member.action = !along
-    ? "Aboard"
-    : age < 0
-      ? "Going to the glass bench"
-      : age > 61
-        ? "Leaving the glass bench"
-        : craft
-          ? `Fitting ${client.name}`
-          : `First fitting by ${maker.name}`;
-  if (craft && age === 60) {
-    maker.stash--;
-    client.stash++;
-    fitGlass(town, client);
-    client.creditor = maker.name;
-    maker.client = client.name;
-    client.requestFit = false;
-    maker.lend = false;
-    town.notice = [
-      maker.name,
-      `Made ${client.bootsFirst ? "cleats" : "an inlay"} for ${client.name}`,
-    ];
   }
 }
 function bankGlass(town, member, amount) {
