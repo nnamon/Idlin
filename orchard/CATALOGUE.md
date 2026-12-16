@@ -1233,6 +1233,23 @@ startup. The benchmark checks snapshot parity at each window end.
 After timing, `--custom` also fills the cache and checks that a second
 full stroke reuses all 640 layers.
 
+For each window, compare `longestFrame` (largest difference between
+animation timestamps) with `longestEntry` (largest time between actual
+callback starts). Each pair reports both intervals in milliseconds.
+A delayed callback can still carry an earlier timestamp. Its `delay`
+is the time from that timestamp to entry. The entry interval equals
+the frame interval plus the change in delay.
+
+Check the preceding sample's `ownerAndReceipt` and `viewer` before
+attributing a gap to a slow draw. The former covers the producer and
+snapshot round trip in streamed runs. In local playback it is zero
+and the viewer advances the simulation. Both modes report the number
+of ticks advanced as `steps`. Viewer time includes the roster check. `outside`
+runs from the preceding measurement's end to the next callback entry.
+It includes benchmark bookkeeping and any wait before the callback.
+These timings cannot identify what ran during that wait.
+`slowestCallback` includes the first call, which has no preceding interval.
+
 For a boarding pause, run `voyage-pace.cjs --custom --boarding` and
 repeat with `--twenty --boarding`. Each invocation covers ticks
 1780–1880 and overwrites its own `dist/{custom,twenty}-boarding.json`.
@@ -1244,7 +1261,7 @@ so a catch-up callback is visible. Timings cover the owner step,
 packing, snapshot receipt, dressed and handoff poses, portrait, road
 view and bounding rectangle reads. Remaining callback time appears
 under `other`. The trace cannot attribute time between callbacks.
-Use the full benchmark without these timers for frame budgets.
+Use the full benchmark without the per-operation wrappers for frame budgets.
 
 The first run stalled for 533 ms on entry. The voyage now prepares the
 valley before playback. Only idle guardians at the widest zoom reuse

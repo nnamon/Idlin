@@ -137,6 +137,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           const original = window.frame,
             gaps = [],
             costs = [];
+          let previous, longestEntry, longestFrame, slowestCallback;
           let prior = 0,
             peak = 0,
             worst = 0;
@@ -144,6 +145,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             const timer = setTimeout(() => reject(Error("Stalled at " + town.tick)), 35000);
             let sent;
             window.frame = (now) => {
+              const entry = performance.now();
+              const initialTick = producer.tick;
               if (diagnostic) {
                 trace.steps = 0;
                 trace.current = {
@@ -156,7 +159,6 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                   bounds: 0,
                 };
               }
-              const before = performance.now();
               if (stream) {
                 sent ??= now;
                 while (now - sent >= 100) {
@@ -173,13 +175,40 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                   sent += 100;
                 }
               }
+              const viewerStart = stream ? performance.now() : entry;
               original(now);
               if (
                 visible.length !== (stream ? stream.names.length : 15) ||
                 selected?.name !== (stream ? stream.names[0] : "LuckyLuka_")
               )
                 throw Error("Lost a citizen at " + town.tick);
-              const cost = performance.now() - before;
+              const finish = performance.now();
+              const cost = finish - entry;
+              // A frame timestamp can precede callback entry by several frames.
+              // Keep both clocks, including the cost of the preceding callback.
+              const current = {
+                tick: town.tick,
+                steps: producer.tick - initialTick,
+                delay: entry - now,
+                ownerAndReceipt: viewerStart - entry,
+                viewer: finish - viewerStart,
+                total: cost,
+              };
+              if (!slowestCallback || cost > slowestCallback.total) slowestCallback = current;
+              if (previous) {
+                if (current.tick - previous.sample.tick !== current.steps)
+                  throw Error("Tick count mismatch at " + current.tick);
+                const span = {
+                  frame: now - prior,
+                  entry: entry - previous.entry,
+                  outside: entry - previous.finish,
+                  before: previous.sample,
+                  after: current,
+                };
+                if (!longestEntry || span.entry > longestEntry.entry) longestEntry = span;
+                if (!longestFrame || span.frame > longestFrame.frame) longestFrame = span;
+              }
+              previous = { entry, finish, sample: current };
               if (diagnostic) {
                 const sample = trace.current;
                 if (prior && now - prior > peak) {
@@ -223,6 +252,9 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 callback: stats(costs),
                 over33: gaps.filter((x) => x > 33).length,
                 worst,
+                longestFrame,
+                longestEntry,
+                slowestCallback,
                 profile,
                 ...(diagnostic && {
                   slowest: trace.slowest,
@@ -238,6 +270,16 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         [start, end, boarding],
       );
       console.log(record);
+      assert.equal(record.longestFrame.after.tick, record.worst);
+      assert.equal(+record.longestFrame.frame.toFixed(2), record.interval[2]);
+      for (const span of [record.longestFrame, record.longestEntry]) {
+        assert.ok(span.outside >= 0 && span.entry >= span.outside);
+        assert.ok(Math.abs(span.frame + span.after.delay - span.before.delay - span.entry) < 0.01);
+        assert.ok(Math.abs(span.before.total + span.outside - span.entry) < 0.01);
+        assert.equal(span.after.tick - span.before.tick, span.after.steps);
+        for (const sample of [span.before, span.after, record.slowestCallback])
+          assert.ok(Math.abs(sample.ownerAndReceipt + sample.viewer - sample.total) < 0.01);
+      }
       if (boarding) {
         assert.ok(record.slowest.total > 0 && record.beforeGap.tick >= start);
         assert.equal(record.afterGap.tick, record.worst);

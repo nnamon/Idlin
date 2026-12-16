@@ -684,6 +684,32 @@ In the custom siege window (4450–4590), the median callback took
 and 17.5 MiB at double resolution. These short samples leave long
 streams and network delays unmeasured.
 
+### Boarding and frame delays
+
+Five full 20-person runs measured the boarding window at ticks 1780–1880.
+Each row gives the largest animation timestamp interval, the longest
+interval between callback starts, and the part of that second interval
+outside the measured work. All times are in milliseconds.
+
+| Crew     | Frame | Entry | Outside |
+| -------- | ----: | ----: | ------: |
+| Custom 1 |  50.0 |  49.0 |    46.8 |
+| Custom 2 |  33.4 |  37.5 |     7.0 |
+| Mixed 1  |  16.8 |  27.3 |     9.5 |
+| Mixed 2  |  33.4 |  44.5 |     5.4 |
+| Equipped |  33.4 |  38.4 |     4.6 |
+
+The half-second boarding pause in #1054 did not recur. A later gap in
+the second custom run spanned ticks 4841–4844. The first callback took
+11.1 ms and the next started 331 ms after the first. That leaves
+319.9 ms outside the measured work. The next callback handled three
+producer ticks in 9.7 ms including the draw. The trace cannot identify
+what delayed that callback or whether the boarding pause has the same
+cause. Keep the [full timing records](CATALOGUE.md#voyage-playback) when
+investigating a repeat.
+
+### Default voyage
+
 At 1920 × 1080, voyage-pace.cjs followed LuckyLuka_ with 15 citizens
 visible over ticks 2234–2334, 4370–4520, 4875–5015 and 5290–5430.
 On the default voyage at `91dd3d0e`, six of 3,179 intervals exceeded
