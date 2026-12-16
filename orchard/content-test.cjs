@@ -1,5 +1,6 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { stairHeight, checkGap } = require("./stair-check.cjs");
 const { names } = require("./crew.cjs").readCrew();
 const { valley, stepTown, packWorld, unpackWorld, newPacks } = require("./runtime.cjs");
 const content = require("./content.ts");
@@ -140,6 +141,26 @@ for (const { routes, deck } of [require("./rules.ts"), browser]) {
       assert.equal(restored[0].transfer.wait, wait);
     }
   }
+
+  // The two approaches have different fractional distances to the stair.
+  const pair = [985, 850].map((x, i) => {
+    const index = i + 2;
+    const path = layout.approachBerth({ index }, [x, 602], x);
+    const foot = Math.round(path.stops.at(-3) * 1_000_000) / 1_000_000;
+    const at = foot + (i === 0 ? 33 : 10);
+    return { index, walk: 0, face: 1, transfer: { path, at, previous: at } };
+  });
+  for (const member of pair) layout.transfer(member, 1, pair);
+  const leader = pair[0].transfer;
+  const follower = pair[1].transfer;
+  const ahead = stairHeight(leader.path, leader.previous);
+  const behind = stairHeight(follower.path, follower.at);
+  assert.equal(ahead, 33_000_000);
+  assert.equal(behind, 11_000_000);
+  checkGap(ahead, behind, 1);
+  const tooClose = stairHeight(follower.path, follower.at + 0.000001);
+  assert.equal(tooClose, 11_000_001);
+  assert.throws(() => checkGap(ahead, tooClose, 1), /Crowded stair/);
 
   // Send everyone through one gangway, then reverse the same paths.
   const crew = layout.berths.map((seat, index) => {

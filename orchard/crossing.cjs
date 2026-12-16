@@ -1,4 +1,5 @@
 const fs = require("node:fs");
+const { stairHeight, checkGap } = require("./stair-check.cjs");
 const assert = require("node:assert/strict");
 const names = fs
   .readFileSync("content/chat/crowd-15.txt", "utf8")
@@ -488,10 +489,9 @@ function contest(style, push, assistance = false, recallAt = 0) {
       if (!transfer || transfer.path.points.at(-1)[1] >= 310) continue;
       const { path, at, previous } = transfer;
       assert.ok(at >= previous);
-      if (at < path.stops.at(-3) || at > path.stops.at(-2)) continue;
-      const climbed = at - path.stops.at(-3);
-      for (const other of flight)
-        assert.ok(Math.abs(climbed - other) >= 22, "Crowded stair at " + town.tick);
+      const climbed = stairHeight(path, at);
+      if (climbed === null) continue;
+      for (const other of flight) checkGap(climbed, other, town.tick);
       flight.push(climbed);
     }
     peak = Math.max(peak, flight.length);
