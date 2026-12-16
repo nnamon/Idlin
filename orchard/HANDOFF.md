@@ -329,6 +329,15 @@ owner and file viewer both load `dist/rules.js`. Run
 `docker compose run --rm dev node packages/client/orchard.mjs` after
 changing a rule or the shared curve. The asset build does this too.
 
+**Owner checkpoints.** Schema 4 writes a plain town, tables of shared
+records, the stop ID and equipment. Declare each new simulation field in
+`checkpoint.ts` and test a restart while it matters. Give shared state a
+named relationship or a key. Keep drawing state local. The owner writes
+the new form on the next save after a successful load. Browser frames
+still use the schema 3 graph. Use `packWorld(town, true)` for frame
+comparisons and `packGraph(town)` for old fixtures. Run
+`checkpoint-test.cjs` after rebuilding the bundle.
+
 **Routes and stops.** The world schema and the owner's account envelope
 have separate version numbers. In `save.js`, a root without `$schema`
 uses the 132 original slots in `legacyLandmarks` followed by the graph
@@ -379,7 +388,7 @@ Rebuild the browser rules and run `workshop-test.cjs`. Its trial still
 costs three oil and stops at two fuel. The nine- and ten-person voyages
 reload both paid jobs and reach the first lift at ticks 507 and 891.
 
-**Equipment.** World schema 3 stores `$equipment` in crew order. Each
+**Equipment.** Schema 4 stores `equipment` in crew order. Schema 3 calls it `$equipment`. Each
 entry has the permanent citizen name, glass slots, a bag and a field
 record. Use `equipment.ts` for the record and `loot.ts` for item rolls,
 offers, wear and loss. The bag holds the rolled pieces themselves. A null

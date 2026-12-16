@@ -39,7 +39,7 @@ async function run(browser, file, voyage = false) {
   const connect = async () => {
     await page.goto("http://orchard.test/index.html" + (voyage ? "?voyage" : ""));
     await page.waitForFunction(() => window.built);
-    assert.ok(await page.evaluate((text) => packWorld(town) === text, owner.snapshot()));
+    assert.ok(await page.evaluate((text) => packWorld(town, true) === text, owner.snapshot()));
   };
   const advance = (target) => {
     for (let i = tick(owner.snapshot()); i < target; i++) owner.step();
@@ -69,7 +69,7 @@ async function run(browser, file, voyage = false) {
     await page.keyboard.press("4");
     await page.keyboard.press("h");
     await page.keyboard.press("Space");
-    assert.ok(await page.evaluate((text) => packWorld(town) === text, owner.snapshot()));
+    assert.ok(await page.evaluate((text) => packWorld(town, true) === text, owner.snapshot()));
     await page.mouse.move(960, 540);
     await page.mouse.wheel(0, -100);
     await page.waitForFunction(() => circuitControls.field.zoom === 2);
@@ -85,7 +85,7 @@ async function run(browser, file, voyage = false) {
       ]),
       [name, "Barley", "Bow", true, 2],
     );
-    assert.ok(await page.evaluate((text) => packWorld(town) === text, owner.snapshot()));
+    assert.ok(await page.evaluate((text) => packWorld(town, true) === text, owner.snapshot()));
     await page.goto("about:blank");
     advance(4484);
     await connect();
@@ -156,7 +156,7 @@ async function run(browser, file, voyage = false) {
     assert.ok(
       samples.some((row, i) => i && row[1] === samples[i - 1][1] && row[2] > samples[i - 1][2]),
     );
-    assert.ok(await page.evaluate((text) => packWorld(town) === text, owner.snapshot()));
+    assert.ok(await page.evaluate((text) => packWorld(town, true) === text, owner.snapshot()));
     const intervals = samples
       .slice(1)
       .map((row, i) => row[0] - samples[i][0])
@@ -188,12 +188,12 @@ async function run(browser, file, voyage = false) {
     if (!issueOrder(other, "LuckyLuka_", "trail")) throw Error("Missing order");
     return [2471, 3250, 3500].map((t) => {
       while (other.tick < t) stepTown(other);
-      return packWorld(other);
+      return packWorld(other, true);
     });
   });
   await page.keyboard.press("f");
   await page.keyboard.press("t");
-  assert.ok(await page.evaluate((text) => packWorld(town) === text, owner.snapshot()));
+  assert.ok(await page.evaluate((text) => packWorld(town, true) === text, owner.snapshot()));
   assert.equal(owner.chat(name, "!trail someone"), false);
   assert.equal(owner.chat("unknown", "!trail"), false);
   assert.equal(owner.chat(name, "!trail"), true);

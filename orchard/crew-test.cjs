@@ -43,7 +43,7 @@ try {
     let saved;
     for (let tick = 1; tick < 12000; tick++) {
       owner.step();
-      if (tick % 250 === 0 && !saved && JSON.parse(owner.snapshot())[0].expedition) {
+      if (tick % 250 === 0 && !saved && JSON.parse(owner.snapshot()).town.expedition) {
         saved = localClock(names, owner.snapshot(), null, undefined, true);
         visits++;
       } else saved?.step();
@@ -146,9 +146,16 @@ try {
   fs.writeFileSync(file, JSON.stringify(priorVersion));
   assert.deepEqual(
     JSON.parse(openVoyage(names, file, undefined, readCrew(config)).snapshot()),
-    envelope.world,
+    JSON.parse(
+      require("./runtime.cjs").packWorld(
+        require("./runtime.cjs").unpackWorld(JSON.stringify(envelope.world), names),
+        true,
+      ),
+    ),
   );
   for (const broken of [
+    { ...envelope, world: { ...envelope.world, $schema: 999 } },
+    { ...envelope, world: { ...envelope.world, town: null } },
     { ...envelope, version: 3 },
     { ...envelope, version: 2 },
     ...[
@@ -206,12 +213,12 @@ try {
   assert.ok(renamed.chat("Reed_0", "!gather Bog oak"));
   assert.ok(control.chat("Reed_2", "!gather Bog oak"));
   assert.notEqual(renamed.snapshot(), owner.snapshot());
-  assert.equal(renamed.snapshot(), control.snapshot());
+  assert.equal(renamed.snapshot(), control.frame());
   for (let i = 0; i < 100; i++) {
     renamed.step();
     control.step();
   }
-  assert.equal(renamed.snapshot(), control.snapshot());
+  assert.equal(renamed.snapshot(), control.frame());
   const lens = { ...order, account: "local:0", text: "!lens" };
   const vote = send([
     { senderId: "local:1", sender: "Reed_0", message: "!lens" },
@@ -527,7 +534,7 @@ try {
   // Take the same two accounts into the next Basin expedition.
   const voyageFile = path.join(folder, "recycled-voyage");
   const voyageSave = JSON.parse(fs.readFileSync(recycled));
-  voyageSave.world[0].voyage = true;
+  voyageSave.world.town.voyage = true;
   fs.writeFileSync(voyageFile, JSON.stringify(voyageSave));
   const roster = readCrew(config);
   const trip = openVoyage(roster.names, voyageFile, undefined, roster);

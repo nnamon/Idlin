@@ -8,7 +8,7 @@ const bundle = Function(
 )();
 
 function check(runtime, rules) {
-  const { packWorld, unpackWorld, stepVoyage } = runtime;
+  const { packGraph, packWorld, unpackWorld, stepVoyage } = runtime;
   const deck = rules.deck.createDeck();
   const { planKiln } = rules.kiln.createKiln(deck, 430);
 
@@ -35,7 +35,7 @@ function check(runtime, rules) {
   assert.equal(town.freight.porter.name, "goofguy");
   assert.deepEqual([oil, iron, cast], [168, 227, 281]);
   const saved = packWorld(town);
-  const record = JSON.parse(saved)[0].kiln;
+  const record = JSON.parse(saved).town.kiln;
   assert.deepEqual(record, { recipe: "glass-v1", maker: maker.name, berth: 2 });
   for (const patch of [
     { recipe: "glass-v2" },
@@ -48,19 +48,19 @@ function check(runtime, rules) {
     { maker: [0] },
   ]) {
     const records = JSON.parse(saved);
-    Object.assign(records[0].kiln, patch);
+    Object.assign(records.town.kiln, patch);
     assert.throws(() => unpackWorld(JSON.stringify(records), names), /Invalid kiln/);
   }
   // Produce the old five-route graph through the ordinary reference encoder.
   function legacy(t) {
-    const records = JSON.parse(packWorld({ ...t, kiln: null, oldJob: t.kiln }));
+    const records = JSON.parse(packGraph({ ...t, kiln: null, oldJob: t.kiln }));
     records[0].kiln = records[0].oldJob;
     delete records[0].oldJob;
     return JSON.stringify(records);
   }
   for (const patch of [{ kiln: [] }, { travel: 430 }, { travel: 0.5 }, { phase: "landing" }]) {
     const records = JSON.parse(saved);
-    Object.assign(records[0], patch);
+    Object.assign(records.town, patch);
     assert.throws(() => unpackWorld(JSON.stringify(records), names), /Invalid kiln/);
   }
   for (const role of [
@@ -79,7 +79,7 @@ function check(runtime, rules) {
     const [job, post] = role.split(".");
     if (post) copy[job] = { ...copy[job], [post]: copy.kiln.maker };
     else copy.kiln.maker[job] = true;
-    for (const source of [packWorld(copy), legacy(copy)])
+    for (const source of [packGraph(copy), legacy(copy)])
       assert.throws(() => unpackWorld(source, names), /Invalid kiln assignment/, role);
   }
   for (const damage of ["maker", "runs", "length", "berth"]) {

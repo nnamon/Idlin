@@ -138,15 +138,15 @@ function riskTrip(r) {
   }
   scout.pendingHunting = 1200;
   scout.earnedSkill = 1;
-  assert.throws(() => r.unpackWorld(r.packWorld(town), names), /Incompatible expedition/);
+  assert.throws(() => r.unpackWorld(r.packGraph(town), names), /Incompatible expedition/);
   delete scout.pendingHunting;
   for (const bad of [-1, 0.5, null, scout.saved + 1]) {
     scout.earnedSkill = bad;
-    assert.throws(() => r.unpackWorld(r.packWorld(town), names), /Incompatible expedition/);
+    assert.throws(() => r.unpackWorld(r.packGraph(town), names), /Incompatible expedition/);
   }
   scout.earnedSkill = 1;
   town.crew[0].skill = 7;
-  const migrated = r.unpackWorld(r.packWorld(town), names);
+  const migrated = r.unpackWorld(r.packGraph(town), names);
   const xp = migrated.crew[0].xp.hunting;
   assert.equal(rules.damage(migrated.crew[0]), 1);
   assert.equal(xp + 1200, XP_TABLE[20]);

@@ -35,13 +35,13 @@ for (let tick = 1; tick <= 36000 * hours; tick++) {
   const actual = restarted.snapshot();
   assert.ok(actual === expected, "Restart diverged at tick " + tick);
   const records = JSON.parse(actual),
-    town = records[0];
+    town = records.town;
   assert.equal(town.tick, tick);
-  const roster = records[town.crew[0]];
+  const roster = town.crew;
   assert.equal(roster.length, names.length);
-  for (const [id] of roster) {
-    assert.ok(Number.isSafeInteger(records[id].identity));
-    assert.ok(!Object.hasOwn(records[id], "skill"));
+  for (const citizen of roster) {
+    assert.ok(Number.isSafeInteger(citizen.identity));
+    assert.ok(!Object.hasOwn(citizen, "skill"));
   }
   for (const amount of [town.iron, town.fuel, town.parts, town.oil, town.glass]) {
     assert.ok(Number.isSafeInteger(amount) && amount >= 0, "Invalid city stock at " + tick);

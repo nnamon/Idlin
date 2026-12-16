@@ -23,7 +23,7 @@ for (const runtime of [native, bundled]) {
     const resumed = runtime.unpackWorld(saved, roster);
     assert.equal(worldHash(resumed), worldHash(town));
     // Recreate the inline points written before regional landmarks.
-    const records = JSON.parse(saved);
+    const records = JSON.parse(runtime.packGraph(town));
     const points = new Map();
     for (const record of records) {
       for (const ref of Object.values(record)) {
@@ -209,7 +209,7 @@ assert.notEqual(other.expedition.crew[0].state, fork.expedition.crew[0].state);
 assert.notEqual(worldHash(fork), worldHash(other));
 const before = worldHash(fork);
 // Reverse the packed slots except the root and rewrite numeric references.
-const records = JSON.parse(native.packWorld(fork));
+const records = JSON.parse(native.packGraph(fork));
 const reversed = [records[0], ...records.slice(1).reverse()];
 for (const record of reversed) {
   for (const ref of Object.values(record)) {

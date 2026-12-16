@@ -9,6 +9,7 @@ const {
   valley,
   stepVoyage,
   issueOrder,
+  packGraph,
   packWorld,
   unpackWorld,
   hunt,
@@ -37,7 +38,7 @@ const old = legacy.crew[client.index];
 old.sashOrder = { at: old.loomOrder.at };
 delete old.loomOrder;
 assert.deepEqual(
-  unpackWorld(packWorld(legacy), names).crew[client.index].loomOrder,
+  unpackWorld(packGraph(legacy), names).crew[client.index].loomOrder,
   client.loomOrder,
 );
 const cloak = unpackWorld(packWorld(town), names);

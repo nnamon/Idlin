@@ -5,6 +5,7 @@ const os = require("node:os");
 const { readCrew } = require("./crew.cjs");
 const { openVoyage } = require("./clock.cjs");
 const native = require("./runtime.cjs");
+const { worldHash } = require("./voyage-hash.cjs");
 const browser = native.createRuntime(
   Function(
     fs.readFileSync(path.join(__dirname, "dist/rules.js"), "utf8") + "\nreturn orchardRules",
@@ -180,11 +181,14 @@ function voyage(size, initial, visits) {
         : t.phase;
     if (stages.has(stage) && t.tick % 503 && complete < visits) continue;
     stages.add(stage);
+    // Comparing two saves alone cannot detect a field omitted by both writers.
+    const digest = worldHash(t);
     const expected = native.packWorld(t);
     peak = Math.max(peak, Buffer.byteLength(expected));
     for (const run of runs.slice(1)) {
       assert.ok(run.r.packWorld(run.t) === expected, "diverged at " + t.tick);
       run.t = run.r.unpackWorld(expected, names, joined ? late : []);
+      assert.equal(worldHash(run.t), digest, "Restart changed world at " + t.tick);
       assert.ok(run.r.packWorld(run.t) === expected);
     }
   }

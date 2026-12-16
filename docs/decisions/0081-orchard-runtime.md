@@ -11,6 +11,43 @@ Keep one simulation per save. Move rules across one at a time, with tests
 against the original package. The viewer keeps the painted projection and
 Following controls. It must never run a second copy of an owner’s world.
 
+## Owner checkpoints
+
+A schema 4 file holds `$schema`, `stop`, `town`, `equipment` and
+`tables`. The owner account envelope has its own version. The roster,
+packs, workshop jobs and expedition belong to the town. The writer in
+`orchard/checkpoint.ts` selects fields by record type. Walking the whole
+runtime object graph used to make a temporary property part of the save.
+Camera focus and zoom now reset on load. Private fitting rules stay in
+the checkpoint and the viewer receives only the decision.
+
+Resolve citizen and scout references by permanent name, sites by ID and
+active gates by pack index. A delivery can still refer to the prior gate.
+Keep it in a separate table. Shared records such as notices, looks and
+routes use the path of their first owner within the checkpoint. Fixed
+paths and points retain their landmark IDs. Equal coordinates alone cannot
+tell whether two paths share a waypoint. An `unset` list preserves fields
+that exist with an undefined value. Equipment uses the owner's item
+serials for the field loadout. Keep shot data as released, even after a
+casualty. A road shot's owner must agree with its roster index. New Basin
+shots carry a scout name. Older Basin shots use a null source on disk.
+
+Keep jewel kinds in discovery order. The jewel command advances from
+the worn kind to the next one in that order. The world digest sorts
+keys, so the checkpoint test also issues the command after a restart.
+Back up the owner file before upgrading if you need to run an earlier
+build again. Earlier readers cannot open schema 4.
+
+The reader indexes the owned rows, binds the references and runs the
+same job, equipment and voyage checks as the earlier readers. Unmarked
+arrays and schemas 2 and 3 still load through the graph reader. The next
+successful save writes schema 4. An unsupported schema or broken binding
+stops the load before the owner can replace the file. Keep the schema 3
+frame reader for live and recorded broadcasts.
+
+Run `checkpoint-test.cjs` and `voyage-hash-test.cjs` in the Orchard
+suite. The latter computes its digest independently of either format.
+
 ## Workshop saves
 
 [Landing recipes](../../orchard/recipes.ts) bind role 2 to `still-v1`
@@ -62,8 +99,7 @@ the handoff. After it, the client wears the first fitting and owes
 the maker the next glass banked. Keep the reciprocal debt on the
 citizens when the appointment ends.
 
-Other occupations still use graph references. Route geometry still uses
-floating point.
+Route geometry still uses floating point.
 
 Run `node orchard/kiln-test.cjs` after building the rules. It resumes an
 upper and a lower berth before, on and after both debits and the cast.

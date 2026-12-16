@@ -176,11 +176,51 @@ station/silk cord
 station/leather satchel
 station/waxed lining`.split("\n");
 
+const checkpointBindings = {
+  landmarks,
+  landmarkIds,
+  bookingRecord,
+  kilnRecord,
+  commissionRecord,
+  freightRecord,
+};
+
 function packWorld(world, frame = false) {
+  if (frame) return packGraph(world, true);
+  // A duplicated runtime ledger would silently split on the next load.
+  const ledgers = new Set();
+  for (const member of world.crew) {
+    progression.validate(member);
+    if (member.xp === undefined) continue;
+    if (ledgers.has(member.xp)) throw Error("Shared experience ledger");
+    ledgers.add(member.xp);
+  }
+  return JSON.stringify(
+    orchardRules.checkpoint.checkpoint(
+      world,
+      circuit[regionIndex(world)].id,
+      orchardRules.equipment.equipmentRecord(world),
+      checkpointBindings,
+    ),
+  );
+}
+
+// Browser frames and compatibility fixtures use the original transport.
+function packGraph(world, frame = false) {
   const equipped = new Set([...world.crew, ...(world.expedition?.crew ?? [])]);
   const ids = new Map();
   const records = [];
-  function link(value) {
+  // These maps are displayed in acquisition order. Jewel cycling uses it too.
+  const ordered = new Set([
+    "jewels",
+    "stores",
+    "deliveries",
+    "lostKit",
+    "basinReceipt",
+    "lastKitLoss",
+    "lostGear",
+  ]);
+  function link(value, field) {
     if (value === undefined) return [];
     if (value === null || typeof value !== "object") return value;
     const landmark = landmarkIds.get(value);
@@ -191,7 +231,9 @@ function packWorld(world, frame = false) {
       const record = Array.isArray(value) ? [] : {};
       records.push(record);
       const citizen = equipped.has(value);
-      for (const key of Object.keys(value)) {
+      const fields = Object.keys(value);
+      if (frame && !Array.isArray(value) && !ordered.has(field)) fields.sort();
+      for (const key of fields) {
         if (citizen && ["inlay", "grip", "harness", "loot"].includes(key)) continue;
         if (frame && key === "fitRule") continue;
         if (value === world && key === "kiln" && world.kiln) record[key] = kilnRecord(world.kiln);
@@ -201,7 +243,7 @@ function packWorld(world, frame = false) {
           record[key] = commissionRecord(world.commission);
         else if (key === "booking" && value.booking?.path && world.crew.includes(value))
           record[key] = link(bookingRecord(value.booking));
-        else record[key] = link(value[key]);
+        else record[key] = link(value[key], key);
       }
     }
     return [ids.get(value)];
@@ -314,8 +356,7 @@ function validateGarden(world) {
     throw Error("Invalid resin stock");
 }
 
-function unpackWorld(text, names, arrivals = [], frame = false) {
-  const records = JSON.parse(text);
+function readGraph(records) {
   if (!Array.isArray(records) || !records[0] || Array.isArray(records[0]))
     throw Error("Invalid world records");
   const legacy = !Object.hasOwn(records[0], "$schema");
@@ -369,11 +410,45 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
       record[key] = target;
     }
   }
-  const world = records[0];
+  return {
+    world: records[0],
+    legacy,
+    plainEquipment,
+    equipment,
+    plainCommission,
+    plainFreight,
+    plainJob,
+    job,
+  };
+}
+
+function unpackWorld(text, names, arrivals = [], frame = false) {
+  const data = JSON.parse(text);
+  let decoded;
+  if (Array.isArray(data)) decoded = readGraph(data);
+  else {
+    const world = orchardRules.checkpoint.restoreCheckpoint(data, checkpointBindings);
+    if (world.expedition) {
+      world.expedition.zoom = 1;
+      world.expedition.focus = world.expedition.crew[0]?.deckPath.points[0] ?? basinGate;
+    }
+    decoded = {
+      world,
+      plainEquipment: true,
+      equipment: data.equipment,
+      plainCommission: world.commission != null,
+      plainFreight: true,
+      plainJob: true,
+      job: world.kiln,
+    };
+  }
+  const { world, legacy, plainEquipment, equipment, plainCommission, plainFreight, plainJob, job } =
+    decoded;
+  const stop = Array.isArray(data) ? world.$stop : data.stop;
   if (
     !Number.isSafeInteger(world.journeys) ||
     world.journeys < 0 ||
-    (!legacy && world.$stop !== circuit[regionIndex(world)].id)
+    (!legacy && stop !== circuit[regionIndex(world)].id)
   )
     throw Error("Incompatible circuit stop");
   delete world.$stop;

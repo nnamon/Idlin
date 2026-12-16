@@ -8,6 +8,7 @@ const names = fs
 const {
   valley,
   stepTown,
+  packGraph,
   packWorld,
   unpackWorld,
   issueOrder,
@@ -19,7 +20,7 @@ const {
   stepTown(legacy);
   legacy.crew[0].jewels = { keeper: 1 };
   legacy.crew[0].jewel = { kind: "keeper", rank: 1 };
-  const world = unpackWorld(packWorld(legacy), names);
+  const world = unpackWorld(packGraph(legacy), names);
   const owner = world.crew[0];
   const id = owner.jewel.id;
   assert.equal(owner.jewel, owner.jewels.keeper);
@@ -76,11 +77,11 @@ const old = valley(names, true);
 stepTown(old);
 for (const member of old.crew) delete member.look;
 assert.deepEqual(
-  unpackWorld(packWorld(old), names).crew.map((member) => member.look),
+  unpackWorld(packGraph(old), names).crew.map((member) => member.look),
   control.crew.map((member) => member.look),
 );
 old.crew[0].look = { face: 0, dye: "indigo" };
-assert.deepEqual(unpackWorld(packWorld(old), names).crew[0].look, {
+assert.deepEqual(unpackWorld(packGraph(old), names).crew[0].look, {
   face: 0,
   dye: "indigo",
   hair: null,
@@ -88,7 +89,7 @@ assert.deepEqual(unpackWorld(packWorld(old), names).crew[0].look, {
 });
 for (const part of ["hair", "garment"]) {
   old.crew[0].look[part] = "invalid";
-  assert.throws(() => unpackWorld(packWorld(old), names), /Invalid citizen appearance/);
+  assert.throws(() => unpackWorld(packGraph(old), names), /Invalid citizen appearance/);
   delete old.crew[0].look[part];
 }
 let restored = valley(names, true);

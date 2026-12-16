@@ -15,7 +15,7 @@ function legacy(town, pack) {
   delete records[0].oldBookings;
   return records;
 }
-function check({ valley, stepTown, packWorld, unpackWorld }) {
+function check({ valley, stepTown, packGraph, packWorld, unpackWorld }) {
   const town = valley(names, true);
   const load = (s) => unpackWorld(s, names);
   while (town.phase !== "boarding" && town.tick < 3000) stepTown(town);
@@ -32,7 +32,8 @@ function check({ valley, stepTown, packWorld, unpackWorld }) {
     [97, 164, 231, 298, 365],
   );
   const saved = packWorld(town);
-  const booking = (rows) => rows[rows[rows[rows[0].crew[0]][0][0]].booking[0]];
+  const booking = (rows) =>
+    rows.town ? rows.town.crew[0].booking : rows[rows[rows[rows[0].crew[0]][0][0]].booking[0]];
   assert.deepEqual(booking(JSON.parse(saved)), { shop: "lower-centre", berth: 0, begin: 97 });
   for (const patch of [
     { shop: "unknown" },
@@ -47,7 +48,7 @@ function check({ valley, stepTown, packWorld, unpackWorld }) {
     assert.throws(() => load(JSON.stringify(rows)), /Invalid bench/);
   }
   for (const change of ["face", "point", "stop", "length"]) {
-    const rows = legacy(town, packWorld),
+    const rows = legacy(town, packGraph),
       job = booking(rows),
       path = rows[job.path[0]];
     if (change === "face") job.face *= -1;
@@ -60,7 +61,7 @@ function check({ valley, stepTown, packWorld, unpackWorld }) {
   const client = cancelled.crew[0];
   client.booking = null;
   client.settingTrip = client.tailoring = false;
-  assert.throws(() => load(packWorld(cancelled)), /Invalid bench queue/);
+  assert.throws(() => load(packGraph(cancelled)), /Invalid bench queue/);
   cancelled.lastBasin = { at: cancelled.tick, fallen: [client.name], missing: [] };
   assert.equal(load(packWorld(cancelled)).crew[10].booking.begin, 164);
   for (const role of [
@@ -77,7 +78,7 @@ function check({ valley, stepTown, packWorld, unpackWorld }) {
       if (key) conflict[job] = { [key]: conflict.crew[0] };
       else conflict.crew[0][job] = true;
       assert.throws(
-        () => load(packWorld(conflict)),
+        () => load(packGraph(conflict)),
         source === saved ? /Invalid bench assignment/ : /Invalid bench queue/,
       );
     }
@@ -85,17 +86,17 @@ function check({ valley, stepTown, packWorld, unpackWorld }) {
   for (const patch of [{ missing: null }, { fallen: client.name }, { missing: "" }]) {
     const copy = load(packWorld(cancelled));
     Object.assign(copy.lastBasin, patch);
-    assert.throws(() => load(packWorld(copy)), /Invalid bench queue/);
+    assert.throws(() => load(packGraph(copy)), /Invalid bench queue/);
   }
   cancelled.expedition = {};
-  assert.throws(() => load(packWorld(cancelled)), /Invalid bench queue/);
+  assert.throws(() => load(packGraph(cancelled)), /Invalid bench queue/);
   const copies = [];
   for (const travel of [0, 97, 131, 132, 137, 399, 400]) {
     while (town.travel < travel) stepTown(town);
     assert.equal(first.stash, travel <= 131 ? 2 : 1);
     assert.equal(first.mantle || 0, travel <= 131 ? 0 : 2);
     const packed = packWorld(town);
-    for (const source of [packed, JSON.stringify(legacy(town, packWorld))]) {
+    for (const source of [packed, JSON.stringify(legacy(town, packGraph))]) {
       const copy = load(source);
       assert.equal(worldHash(copy), worldHash(town));
       assert.equal(packWorld(copy), packed);

@@ -589,6 +589,7 @@ function stepBasin(world) {
         else {
           const [left, base] = position(site.road, member.run);
           world.shots.push({
+            shooter: member.name,
             damage,
             ...shotGear(member),
             style: member.style,

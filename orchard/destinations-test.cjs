@@ -38,7 +38,8 @@ const destinations = [...field.sites, field.mill];
 assert.equal(new Set(destinations.map((site) => site.id)).size, 23);
 for (const site of destinations) assert.equal(native.legacy.get(site.name), site.id);
 const records = JSON.parse(saved);
-assert.equal(records.filter((r) => r.road?.[0]?.startsWith?.("basin/")).length, 23);
+const sites = (data) => [...data.town.expedition.sites, data.town.expedition.mill];
+assert.equal(sites(records).filter((r) => r.road.landmark.startsWith("basin/")).length, 23);
 for (const mutate of [
   (a) => {
     a.id = "unknown";
@@ -63,8 +64,8 @@ for (const mutate of [
   },
 ]) {
   const copy = structuredClone(records);
-  mutate(...["pears", "iron", "watermill"].map((id) => copy.find((r) => r.id === id)));
-  assert.throws(() => load(JSON.stringify(copy)), /Incompatible expedition/);
+  mutate(...["pears", "iron", "watermill"].map((id) => sites(copy).find((r) => r.id === id)));
+  assert.throws(() => load(JSON.stringify(copy)), /Incompatible expedition|siteId/);
 }
 
 for (const corrupt of [
@@ -90,7 +91,7 @@ for (const corrupt of [
     f.sites[0].west = !f.sites[0].west;
   },
   (f) => {
-    f.shots.push({ site: f.mill });
+    f.shots.push({ site: f.mill, left: 0, base: 0, arrival: 1 });
   },
   (f) => {
     f.crew[0].nextSite = { ...f.sites[0] };
@@ -98,7 +99,7 @@ for (const corrupt of [
 ]) {
   const copy = load(saved);
   corrupt(copy.expedition);
-  assert.throws(() => load(packWorld(copy)), /Incompatible expedition/);
+  assert.throws(() => load(packWorld(copy)), /Incompatible expedition|siteId/);
 }
 
 const queued = load(saved);
@@ -116,9 +117,9 @@ for (const site of [...old.expedition.sites, old.expedition.mill]) {
   delete site.id;
   site.road = structuredClone(site.road);
 }
-const legacy = load(packWorld(old));
+const legacy = load(require("./runtime.cjs").packGraph(old));
 old.expedition.sites[0].road.points[1][0]++;
-assert.throws(() => load(packWorld(old)), /Incompatible expedition/);
+assert.throws(() => load(require("./runtime.cjs").packGraph(old)), /Incompatible expedition/);
 const current = load(saved);
 while (town.tick < 5200) {
   for (const world of [town, legacy, current]) stepVoyage(world);

@@ -7,9 +7,9 @@ const bundle = Function(
   fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules",
 )();
 
-function check({ valley, stepTown, stepVoyage, fieldCommand, packWorld, unpackWorld }) {
+function check({ valley, stepTown, stepVoyage, fieldCommand, packGraph, packWorld, unpackWorld }) {
   function legacy(town) {
-    const records = JSON.parse(packWorld({ ...town, commission: null, old: town.commission }));
+    const records = JSON.parse(packGraph({ ...town, commission: null, old: town.commission }));
     records[0].commission = records[0].old;
     delete records[0].old;
     return JSON.stringify(records);
@@ -38,7 +38,7 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packWorld, unpackWo
     const runs = [];
     for (const tick of [8856, 8956, 8995, 9016, 9017, 9285]) {
       advance(town, tick);
-      assert.deepEqual(JSON.parse(packWorld(town))[0].commission, {
+      assert.deepEqual(JSON.parse(packWorld(town)).town.commission, {
         maker: { name: maker.name, berth: 10 },
         client: { name: client.name, berth: 0 },
         begin: 100,
@@ -61,7 +61,7 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packWorld, unpackWo
           { client: { name: maker.name, berth: 10 } },
         ]) {
           const data = JSON.parse(saved);
-          Object.assign(data[0].commission, patch);
+          Object.assign(data.town.commission, patch);
           assert.throws(() => unpackWorld(JSON.stringify(data), names), /commission|bench queue/);
         }
         for (const damage of ["empty", "stop", "point", "length", "begin", "client"]) {
@@ -162,10 +162,10 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packWorld, unpackWo
   assert.equal(full.travel, 0);
   runs.push(...reload(full, crowd));
   for (const source of [packWorld(full), legacy(full)]) {
-    const linked = Array.isArray(JSON.parse(source)[0].commission);
+    const linked = Array.isArray(JSON.parse(source));
     for (const travel of [-1, 0.5, 430]) {
       const records = JSON.parse(source);
-      records[0].travel = travel;
+      (records.town ?? records[0]).travel = travel;
       assert.throws(
         () => unpackWorld(JSON.stringify(records), crowd),
         !linked && travel === 430 ? /Invalid commission handoff/ : /Invalid bench travel/,
@@ -173,7 +173,7 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packWorld, unpackWo
     }
     for (const worker of [maker, client]) {
       const records = JSON.parse(source);
-      records[0].kiln = {
+      (records.town ?? records[0]).kiln = {
         recipe: "glass-v1",
         maker: worker.name,
         berth: worker.seat ?? worker.index,
@@ -184,7 +184,7 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packWorld, unpackWo
       );
     }
     const records = JSON.parse(source);
-    const job = records[0].commission;
+    const job = (records.town ?? records[0]).commission;
     (Array.isArray(job) ? records[job[0]] : job).begin++;
     assert.throws(() => unpackWorld(JSON.stringify(records), crowd), /Invalid bench queue/);
   }
@@ -206,7 +206,7 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packWorld, unpackWo
   runs.push(...reload(full, crowd));
   for (const source of [packWorld(full), legacy(full)]) {
     const records = JSON.parse(source);
-    records[0].travel = 430;
+    (records.town ?? records[0]).travel = 430;
     assert.throws(() => unpackWorld(JSON.stringify(records), crowd), /Invalid bench travel/);
   }
   through(7493);

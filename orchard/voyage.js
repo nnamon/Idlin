@@ -211,6 +211,7 @@ function validateExpedition(town) {
       (shot) =>
         shot &&
         field.sites.includes(shot.site) &&
+        (shot.shooter === undefined || field.crew.some((c) => c.name === shot.shooter)) &&
         loot.validShot(shot) &&
         (shot.damage === undefined ||
           (Number.isSafeInteger(shot.damage) && shot.damage > 0 && shot.damage <= 1000)),

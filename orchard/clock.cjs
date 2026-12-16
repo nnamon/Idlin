@@ -192,6 +192,7 @@ function openClock(names, file, onError, voyage = false, binding) {
   let previous = read();
   let initial = previous;
   const data = previous == null ? null : JSON.parse(previous);
+  const isCheckpoint = (value) => Array.isArray(value) || value?.$schema === 4;
   let identity;
   if (previous != null) {
     if (
@@ -207,10 +208,10 @@ function openClock(names, file, onError, voyage = false, binding) {
     )
       throw Error("Unsupported owner save version");
     if (binding) {
-      if (!Array.isArray(data.world) || (typeof binding === "string" && data.binding !== binding))
+      if (!isCheckpoint(data.world) || (typeof binding === "string" && data.binding !== binding))
         throw Error("The crew does not match this save");
       initial = JSON.stringify(data.world);
-    } else if (!Array.isArray(data)) throw Error("Expected the original crew file with --crew");
+    } else if (!isCheckpoint(data)) throw Error("Expected the original crew file with --crew");
   }
   if (typeof binding === "object" && binding) {
     identity = binding.bind(data);

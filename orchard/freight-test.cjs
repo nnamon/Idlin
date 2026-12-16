@@ -14,7 +14,7 @@ function legacy(town, pack) {
   delete records[0].oldJob;
   return records;
 }
-function check({ valley, stepTown, packWorld, unpackWorld }, staffed) {
+function check({ valley, stepTown, packGraph, packWorld, unpackWorld }, staffed) {
   const town = valley(names, true);
   const results = [];
   const advance = (t, tick) => {
@@ -32,7 +32,7 @@ function check({ valley, stepTown, packWorld, unpackWorld }, staffed) {
     const job = town.freight;
     const key = (m) => (m ? { name: m.name, berth: m.seat ?? m.index } : null);
     const saved = packWorld(town);
-    const record = JSON.parse(saved)[0].freight;
+    const record = JSON.parse(saved).town.freight;
     assert.deepEqual(record, {
       part,
       state: part === "counterweight" ? "empty" : "carried",
@@ -42,15 +42,18 @@ function check({ valley, stepTown, packWorld, unpackWorld }, staffed) {
     });
     assert.equal(!!job.smith, staffed && part === "counterweight");
     const reject = (records) => {
-      assert.throws(() => unpackWorld(JSON.stringify(records), names), /Invalid (legacy )?freight/);
+      assert.throws(
+        () => unpackWorld(JSON.stringify(records), names),
+        /Invalid (legacy )?freight|Invalid town iron/,
+      );
     };
     const seat = (n) => key(town.crew.find((m) => m.seat === n));
     if (part === "counterweight") {
       const upper = JSON.parse(saved);
-      upper[0].freight.driver = seat(13);
+      upper.town.freight.driver = seat(13);
       assert.throws(() => unpackWorld(JSON.stringify(upper), names), /Invalid freight assignment/);
       const distant = JSON.parse(saved);
-      distant[0].freight.smith = seat(8);
+      distant.town.freight.smith = seat(8);
       assert.throws(() => unpackWorld(JSON.stringify(distant), names), /Invalid freight approach/);
     }
     const wrongCrew =
@@ -70,7 +73,7 @@ function check({ valley, stepTown, packWorld, unpackWorld }, staffed) {
       { smith: undefined },
     ]) {
       const data = JSON.parse(saved);
-      Object.assign(data[0].freight, patch);
+      Object.assign(data.town.freight, patch);
       reject(data);
     }
     const wrongStock =
@@ -88,7 +91,7 @@ function check({ valley, stepTown, packWorld, unpackWorld }, staffed) {
       { freight: [] },
     ]) {
       const data = JSON.parse(saved);
-      Object.assign(data[0], patch);
+      Object.assign(data.town, patch);
       reject(data);
     }
     for (const role of [
@@ -104,10 +107,10 @@ function check({ valley, stepTown, packWorld, unpackWorld }, staffed) {
       const [post, field] = role.split(".");
       if (field) copy[post] = { [field]: copy.freight.driver };
       else copy.freight.driver[post] = true;
-      reject(JSON.parse(packWorld(copy)));
+      reject(JSON.parse(packGraph(copy)));
     }
     for (const damage of ["driver", "route", "ready", "stop", "origin"]) {
-      const data = legacy(town, packWorld);
+      const data = legacy(town, packGraph);
       const get = (ref) => data[ref[0]];
       const old = get(data[0].freight);
       if (damage === "driver") old.driver = [0];
@@ -126,7 +129,7 @@ function check({ valley, stepTown, packWorld, unpackWorld }, staffed) {
       previous = job.state;
       const digest = worldHash(town);
       const packed = packWorld(town);
-      for (const source of [packed, JSON.stringify(legacy(town, packWorld))]) {
+      for (const source of [packed, JSON.stringify(legacy(town, packGraph))]) {
         const copy = unpackWorld(source, names);
         assert.equal(worldHash(copy), digest);
         assert.equal(packWorld(copy), packed);

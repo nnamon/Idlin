@@ -1,4 +1,5 @@
 export * as benches from "./benches.ts";
+export * as checkpoint from "./checkpoint.ts";
 export * as content from "./content.ts";
 export * as deck from "./deck.ts";
 export * as destinations from "./destinations.ts";

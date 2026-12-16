@@ -2,7 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const { stairHeight, checkGap } = require("./stair-check.cjs");
 const { names } = require("./crew.cjs").readCrew();
-const { valley, stepTown, packWorld, unpackWorld, newPacks } = require("./runtime.cjs");
+const { valley, stepTown, packGraph, packWorld, unpackWorld, newPacks } = require("./runtime.cjs");
 const content = require("./content.ts");
 const browser = Function(
   fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules",
@@ -267,7 +267,7 @@ assert.throws(() =>
 const migrated = unpackWorld(JSON.stringify(fixture), []);
 assert.equal(migrated.self, migrated);
 assert.equal(migrated.start, migrated.path.points[0]);
-const records = JSON.parse(packWorld(migrated));
+const records = JSON.parse(packGraph(migrated));
 const ids = Array.from({ length: 132 }, (_, i) => records[0]["slot" + i][0]);
 assert.ok(ids.every((id) => typeof id === "string"));
 assert.equal(new Set(ids).size, 132);

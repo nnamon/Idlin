@@ -97,7 +97,7 @@ function linkedSave(world) {
   const owners = world.crew;
   const scouts = world.expedition.crew;
   const records = JSON.parse(
-    packWorld({ ...world, oldBags: [...owners, ...scouts].map((m) => m.loot) }),
+    native.packGraph({ ...world, oldBags: [...owners, ...scouts].map((m) => m.loot) }),
   );
   const root = records[0];
   root.$schema = 2;
@@ -114,9 +114,10 @@ function linkedSave(world) {
   return JSON.stringify(records);
 }
 const saved = packWorld(next);
-const old = linkedSave(next);
+
 const { worldHash } = require("./voyage-hash.cjs");
 const native = require("./runtime.cjs");
+const old = linkedSave(next);
 const bundled = native.createRuntime(browserRules);
 for (const runtime of [native, bundled]) {
   for (const source of [old, saved]) {
@@ -140,21 +141,20 @@ for (const runtime of [native, bundled]) {
     );
   }
   const records = JSON.parse(saved);
-  const [root] = records;
-  assert.equal(root.$schema, 3);
-  const first = root.$equipment[0];
+  const root = records;
+  assert.equal(root.$schema, 4);
+  const first = root.equipment[0];
   assert.equal(first.owner, recipient);
   assert.deepEqual(first.field.worn, [1]);
   assert.equal(first.bag[0].item.base, next.crew[0].loot[0].item.base);
-  assert(root.$equipment.some((m) => m.glass.feet === "ice-cleats"));
-  assert(root.$equipment.some((m) => m.glass.edge > 0));
-  for (const [id] of records[root.crew[0]])
-    for (const key of ["loot", "grip", "inlay", "harness"])
-      assert(!Object.hasOwn(records[id], key));
+  assert(root.equipment.some((m) => m.glass.feet === "ice-cleats"));
+  assert(root.equipment.some((m) => m.glass.edge > 0));
+  for (const member of root.town.crew)
+    for (const key of ["loot", "grip", "inlay", "harness"]) assert(!Object.hasOwn(member, key));
   for (const damage of [
-    (entry, root) => delete root.$equipment,
-    (entry, root) => root.$equipment.pop(),
-    (entry, root) => (entry.owner = root.$equipment[1].owner),
+    (entry, root) => delete root.equipment,
+    (entry, root) => root.equipment.pop(),
+    (entry, root) => (entry.owner = root.equipment[1].owner),
     (entry) => (entry.field.worn = [3]),
     (entry) => (entry.field.worn = [1, 1]),
     (entry) => (entry.field.worn = [99999]),
@@ -164,13 +164,13 @@ for (const runtime of [native, bundled]) {
     (entry) => (entry.glass.feet = "pack-harness"),
     (entry) => (entry.glass.back = "ice-cleats"),
     (entry) => (entry.field.glass.edge = entry.glass.edge ? 0 : 1),
-    (entry, root, data) => (data[data[root.crew[0]][0][0]].grip = true),
+    (entry, root) => (root.town.crew[0].grip = true),
   ]) {
     const copy = structuredClone(records);
-    damage(copy[0].$equipment[0], copy[0], copy);
+    damage(copy.equipment[0], copy, copy);
     assert.throws(
       () => runtime.unpackWorld(JSON.stringify(copy), names),
-      /equipment|worn item|expedition/,
+      /equipment|worn item|expedition|Unknown citizen field/,
     );
   }
 }
@@ -248,7 +248,7 @@ for (const runtime of [native, bundled]) {
   ]) {
     const copy = runtime.unpackWorld(runtime.packWorld(run), large);
     get(copy, "moss_and_mud").rescue.lostGear = bad;
-    assert.throws(() => runtime.unpackWorld(runtime.packWorld(copy), large), /flood receipt/);
+    assert.throws(() => runtime.unpackWorld(runtime.packGraph(copy), large), /flood receipt/);
   }
   until(2050);
   assert.equal(get(run, "moss_and_mud").loot.length, 0);
@@ -553,6 +553,7 @@ for (const runtime of [native, bundled]) {
     { style: "Musket", hold: 10 },
   ]) {
     const trial = runtime.unpackWorld(travel, names);
+    Object.assign(shot, { left: 0, base: 0, arrival: 1, index: 0 });
     trial.packs[0].shots = [shot];
     assert.throws(
       () => runtime.unpackWorld(runtime.packWorld(trial), names),

@@ -517,6 +517,13 @@ function contest(style, push, assistance = false, recallAt = 0) {
   stepVoyage(ready);
   assert.equal(orderWheel(ready), false);
   assert.equal(ready.expedition.siege.reserve, 0);
+  const { worldHash } = require("./voyage-hash.cjs");
+  assert.equal(ready.expedition.siege.fitted, 1930);
+  const fitting = unpackWorld(packWorld(ready), names);
+  assert.equal(fitting.expedition.siege.fitted, 1930);
+  assert.equal(worldHash(fitting), worldHash(ready));
+  const legacy = require("./runtime.cjs").packGraph(ready);
+  assert.equal(worldHash(unpackWorld(legacy, names)), worldHash(ready));
   for (const [name, amount] of Object.entries({ Tin: 6, Quartz: 5, "Bog oak": 4 }))
     assert.equal(ready.stores[name], control.stores[name] - amount);
   while (ready.expedition.tick < 2023) stepVoyage(ready);
