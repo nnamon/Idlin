@@ -768,7 +768,16 @@ main#reed {
 }
 #crew-band span {
   color: #ede6d5;
-  font: 500 max(11px, 0.74em) / 1.14 system-ui;
+  font: 500 max(12px, 0.84em) / 1.08 system-ui;
+  text-shadow:
+    -1px 0 1px #041117,
+    1px 0 1px #041117,
+    0 -1px 1px #041117,
+    0 1px 1px #041117,
+    0 0 4px #041117;
+}
+#crew-band:not(:empty) ~ #follow #activity {
+  text-wrap: balance;
 }
 #crew-band .tracked strong,
 #crew-band .tracked small {

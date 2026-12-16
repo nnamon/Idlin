@@ -1359,14 +1359,22 @@ the founder's original drawing for that part. `unpackWorld` fills in missing app
 on older saves. Changing the saved roster is still rejected.
 
 Run `lift-view.cjs` for the Following card and crew band on Orchard Lock.
-Both read the current fuel and fittings when the lift worker is waiting.
+The worker and the opening log line read the current fuel and fittings.
+The still turns oil into fuel and the forge makes iron fittings. The
+viewer supplies these labels without changing saved actions or notices.
 In the fifteen-citizen voyage the still and forge are working at tick 420.
 Fuel arrives at 462 and OatmilkOtis primes the lift at 476. With six
 citizens the final fitting arrives after Ravenclaw_Rae checks the stores
 at 426. Both supplies show as ready until priming at 427. The fuel-only
 shortage uses a save with one fitting already in stock. Compare
 `dist/lift-{empty,working,fittings,prime,open,other,ready,spent,fuel}-{1920,1280}.jpg`
-against the same owner frames in the read-only replay.
+against the same owner frames in the read-only replay. The ten-person
+crew passes the lift from tinytoaster at 120 to quietkoala at 6594
+(`initial` and `handover`). `boarding` shows three citizens at 1195.
+`crowded` shows twenty with five full-length names. For a paired run,
+make a portable copy of the reference build in `captures/band-before`
+and run the capture with `--before` first. The second run compares snapshot
+hashes and allows the band to grow by at most three pixels per row.
 
 For a custom broadcast, crew.cjs binds the streamer and sorted ID/name
 pairs to the save. crew-test.cjs resumes all twenty crew sizes in the

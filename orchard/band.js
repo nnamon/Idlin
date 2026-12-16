@@ -12,11 +12,18 @@ function routeFraction(world, member) {
 }
 
 // A delivery later in the tick can change what the lift is waiting for.
-function workerActivity(world, member) {
-  if (member.action !== "Waiting for parts" || member.role !== 4 || world.phase !== "landing")
-    return activityLabel(member.action);
+function liftSupply(world) {
   if (!world.fuel) return world.parts ? "Waiting for fuel" : "Waiting for fuel and fittings";
-  return world.parts ? "Fuel and fittings ready" : "Waiting for fittings";
+  if (!world.parts) return "Waiting for fittings";
+  return world.parts === 1 ? "Fuel and fitting ready" : "Fuel and fittings ready";
+}
+
+function workerActivity(world, member) {
+  if (member.action === "Waiting for parts" && member.role === 4 && world.phase === "landing")
+    return liftSupply(world);
+  if (member.action === "Refining oil") return "Refining oil into fuel";
+  if (member.action === "Forging fittings") return "Forging iron fittings";
+  return activityLabel(member.action);
 }
 
 function crewReport(world, member, field, exposed) {

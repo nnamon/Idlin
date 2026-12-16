@@ -11,6 +11,14 @@ const before = process.argv.includes("--before");
 async function compare(browser, folder, count, stocked = false) {
   const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
   const names = load("crew").readCrew().names.slice(0, count);
+  if (count === 20)
+    names.push(
+      "A".repeat(25),
+      "B".repeat(25),
+      "C".repeat(25),
+      "D52".padEnd(25, "d"),
+      "W".repeat(25),
+    );
   const file = path.join(folder, "trip-" + count + "-" + stocked + ".json");
 
   if (stocked) {
@@ -66,32 +74,43 @@ async function compare(browser, folder, count, stocked = false) {
     );
     const [live, replay] = pages;
 
-    const stages = stocked
-      ? [[120, "fuel", 0, 1, "Waiting for fuel"]]
-      : count === 6
-        ? [
-            [120, "other", 0, 0, "Waiting for fuel and fittings"],
-            [426, "ready", 1, 1, "Fuel and fittings ready"],
-            [427, "spent", 0, 0, "Priming the lift"],
-          ]
-        : [
-            [120, "empty", 0, 0, "Waiting for fuel and fittings"],
-            [420, "working", 0, 0, "Waiting for fuel and fittings"],
-            [462, "fittings", 1, 0, "Waiting for fittings"],
-            [476, "prime", 0, 0, "Priming the lift"],
-            [678, "open", 0, 0, "Tending the lock"],
-          ];
-    const name = count === 6 ? "Ravenclaw_Rae" : "OatmilkOtis";
-    for (const page of pages) {
-      await page.click("#find");
-      await page.fill("#query", name);
-      await page.click("#matches [role=option]");
-    }
-    for (const [tick, stage, fuel, parts, label] of stages) {
+    const stages =
+      count === 3
+        ? [[1195, "boarding", 0, 0, "Refining oil", "goofguy"]]
+        : count === 20
+          ? [[120, "crowded", 0, 0, "Waiting for fuel and fittings", names[18]]]
+          : count === 10
+            ? [
+                [120, "initial", 0, 0, "Waiting for fuel and fittings", "tinytoaster"],
+                [6594, "handover", 3, 0, "Waiting for fittings", "quietkoala"],
+              ]
+            : stocked
+              ? [[120, "fuel", 0, 1, "Waiting for fuel"]]
+              : count === 6
+                ? [
+                    [120, "other", 0, 0, "Waiting for fuel and fittings"],
+                    [426, "ready", 1, 1, "Fuel and fittings ready"],
+                    [427, "spent", 0, 0, "Priming the lift"],
+                  ]
+                : [
+                    [120, "empty", 0, 0, "Waiting for fuel and fittings"],
+                    [420, "working", 0, 0, "Waiting for fuel and fittings"],
+                    [462, "fittings", 1, 0, "Waiting for fittings"],
+                    [476, "prime", 0, 0, "Priming the lift"],
+                    [678, "open", 0, 0, "Tending the lock"],
+                  ];
+    const usual = count === 6 ? "Ravenclaw_Rae" : "OatmilkOtis";
+    for (const [tick, stage, fuel, parts, label, name = usual] of stages) {
       advance(tick);
       const snapshot = owner.snapshot();
       assert.ok(await replay.evaluate((data) => stream.receive(data), snapshot));
       await live.waitForFunction((t) => town.tick === t && get("save-status").hidden, tick);
+      for (const page of pages) {
+        if (await page.evaluate((n) => selected?.name === n, name)) continue;
+        await page.click("#find");
+        await page.fill("#query", name);
+        await page.click("#matches [role=option]");
+      }
       for (const width of [1920, 1280]) {
         const results = [];
         for (const page of pages) {
@@ -102,7 +121,8 @@ async function compare(browser, folder, count, stocked = false) {
               await new Promise((resolve) =>
                 requestAnimationFrame(() => requestAnimationFrame(resolve)),
               );
-              if (selected?.name !== name || selected.role !== 4) throw Error("Lost lift worker");
+              if (selected?.name !== name || (town.phase !== "boarding" && selected.role !== 4))
+                throw Error("Lost lift worker");
               const card = get("follow"),
                 line = get("activity"),
                 band = get("crew-band"),
@@ -137,8 +157,43 @@ async function compare(browser, folder, count, stocked = false) {
                   "Lift layout " +
                     JSON.stringify([lines, rect(card), rect(get("cameo")), rect(job)]),
                 );
+              if (lines === 2 && line.textContent.includes("\u00a0")) {
+                range.setStart(line.firstChild, 0);
+                range.setEnd(line.firstChild, 16);
+                if (range.getClientRects().length !== 1) throw Error("Split fuel phrase");
+                range.setStart(line.firstChild, 17);
+                range.setEnd(line.firstChild, line.textContent.length);
+                if (range.getClientRects().length !== 1) throw Error("Split fittings phrase");
+              }
+              const rows = Array.from(band.children, (row) => {
+                const task = row.querySelector("span"),
+                  who = row.querySelector("strong");
+                range.selectNodeContents(task);
+                if (
+                  !inside(rect(task), rect(row)) ||
+                  task.scrollWidth > task.clientWidth + 1 ||
+                  who.scrollWidth > who.clientWidth + 1
+                )
+                  throw Error("Overflow " + row.textContent);
+                return [who.textContent, task.textContent, range.getClientRects().length];
+              });
+              if (
+                visible.length !== town.crew.length ||
+                rows.length !== town.crew.length ||
+                town.crew.some(
+                  (m) =>
+                    !visible.some((u) => u.member === m) ||
+                    rows[m.index][0] !== citizenLabel(m.name),
+                )
+              )
+                throw Error("Missing crew");
               return {
-                action: line.textContent,
+                rows,
+                top: rect(band).top,
+                lowest: Math.max(...visible.map((u) => u.base)),
+                wash: getComputedStyle(band, "::before").opacity,
+                log: get("job").textContent,
+                action: line.textContent.replaceAll("\u00a0", " "),
                 job: job.textContent,
                 lines,
                 fuel: town.fuel,
@@ -152,23 +207,93 @@ async function compare(browser, folder, count, stocked = false) {
         assert.deepEqual(results[0], results[1]);
         const value = results[0];
         assert.deepEqual([value.fuel, value.parts], [fuel, parts]);
-        const expected = before && value.raw === "Waiting for parts" ? value.raw : label;
+        const expected =
+          !before && stage === "ready"
+            ? "Fuel and fitting ready"
+            : !before && stage === "boarding"
+              ? "Refining oil into fuel"
+              : label;
+        const tasks = Object.fromEntries(value.rows);
+        assert.ok(
+          value.rows.every(([, , n]) => n >= 1 && n <= (width === 1920 ? 1 : 2)),
+          stage + " task wrap",
+        );
+        const bandTop = (value.top * 1920) / width;
+        // The workshops and lift are above the lock gates, which end at y=650.
+        assert.ok(bandTop > Math.max(650, value.lowest), stage + " band clearance");
+        const digest = require("node:crypto").createHash("sha256").update(snapshot).digest("hex");
+        const metrics = "captures/band-before/" + stage + "-" + width + ".json";
+        if (before)
+          fs.writeFileSync(
+            metrics,
+            JSON.stringify({
+              top: value.top,
+              snapshot: digest,
+            }),
+          );
+        else if (fs.existsSync(metrics)) {
+          const prior = JSON.parse(fs.readFileSync(metrics, "utf8"));
+          assert.ok(prior.top - value.top <= 3 * Math.ceil(count / 5), stage + " band growth");
+          assert.equal(digest, prior.snapshot);
+        }
+
+        assert.equal(value.wash, "0.35");
+        if (!before && ["empty", "other", "initial", "crowded", "fuel"].includes(stage))
+          assert.equal(value.log, expected);
+        if (stage === "working") {
+          assert.equal(tasks.LuckyLuka_, before ? "Forging fittings" : "Forging iron fittings");
+          assert.equal(tasks.joshyboy88, before ? "Refining oil" : "Refining oil into fuel");
+        }
+        if (stage === "handover") assert.equal(tasks.tinytoaster, "Waiting for the lift");
+        if (stage === "boarding")
+          assert.ok(
+            !value.rows.some(([, task]) =>
+              [
+                "Waiting for fuel",
+                "Waiting for fittings",
+                "Waiting for fuel and fittings",
+                "Waiting for parts",
+              ].includes(task),
+            ),
+          );
+
         assert.equal(
           value.raw,
           label.startsWith("Waiting") || stage === "ready" ? "Waiting for parts" : label,
         );
         assert.equal(value.action, expected);
-        if (stage !== "open")
+        if (stage !== "open" && stage !== "boarding")
           assert.equal(
             value.cost,
             fuel + " fuel · " + parts + (parts === 1 ? " fitting" : " fittings"),
           );
         assert.equal(value.job, expected);
         assert.equal(owner.snapshot(), snapshot);
-        console.log(stage, width, value.lines, value.action, value.cost);
+        console.log(
+          stage,
+          width,
+          value.lines,
+          value.action,
+          value.cost,
+          value.log,
+          value.top,
+          value.lowest,
+          value.rows.map(([, task, n]) => n + ":" + task).join("|"),
+        );
+        if (width === 1920)
+          for (const id of ["crew-band", "follow"])
+            await live.locator("#" + id).screenshot({
+              path:
+                (before ? "captures/band-before/" : "orchard/dist/") +
+                "lift-" +
+                stage +
+                "-" +
+                id +
+                ".png",
+            });
         await live.screenshot({
           path:
-            (before ? "captures/lift-before/" : "orchard/dist/") +
+            (before ? "captures/band-before/" : "orchard/dist/") +
             "lift-" +
             stage +
             "-" +
@@ -179,6 +304,7 @@ async function compare(browser, folder, count, stocked = false) {
       }
     }
     if (count === 15 && !stocked) {
+      const name = usual;
       const index = await replay.evaluate(() => selected.index);
       await replay.keyboard.press("Escape");
       assert.ok(await replay.evaluate(() => !selected));
@@ -207,8 +333,8 @@ async function compare(browser, folder, count, stocked = false) {
       await replay.waitForFunction(() => window.built);
       assert.equal(await replay.evaluate(() => selected?.name), name);
       assert.equal(
-        await replay.textContent("#activity"),
-        before ? "Waiting for parts" : "Waiting for fuel and fittings",
+        (await replay.textContent("#activity")).replaceAll("\u00a0", " "),
+        "Waiting for fuel and fittings",
       );
       if (!before)
         await replay.evaluate(() => {
@@ -237,9 +363,9 @@ async function run() {
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
   try {
     const folder = path.join(dir, "Idlin");
-    if (before) fs.cpSync("captures/lift-before", folder, { recursive: true });
+    if (before) fs.cpSync("captures/band-before", folder, { recursive: true });
     else portable(folder);
-    await compare(browser, folder, 15);
+    for (const count of [20, 3, 10, 15]) await compare(browser, folder, count);
     await compare(browser, folder, 6);
     await compare(browser, folder, 15, true);
   } finally {

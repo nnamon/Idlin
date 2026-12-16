@@ -2272,7 +2272,10 @@ function draw() {
           ? selected.progress === selected.prior
             ? "Preparing to return"
             : "Returning to the quay"
-          : workerActivity(town, selected),
+          : workerActivity(town, selected).replace(
+              "Waiting for fuel and fittings",
+              "Waiting for\u00a0fuel and fittings",
+            ),
     );
     const receipt = selected.receipt,
       delivery = receipt && town.tick - receipt.at < 50;
@@ -2410,7 +2413,13 @@ function draw() {
   const courier = notice === town.hawk?.notice && town.hawk?.keeper;
   const report = courier
     ? `${citizenLabel(courier.name)}’s hawk ${town.hawk.carrying ? "is bringing back" : "delivered"} one glass`
-    : activityLabel(job);
+    : job === "Waiting for iron and lamp oil"
+      ? liftSupply(town)
+      : job === "Refined one fuel"
+        ? "Refined 1 fuel"
+        : job === "Forged one fitting"
+          ? "Forged 1 fitting"
+          : activityLabel(job);
   update(
     "subject",
     town.ferry
