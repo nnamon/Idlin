@@ -4,9 +4,10 @@ const path = require("node:path");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 
 const custom = process.argv.includes("--custom");
-const crowded = custom || process.argv.includes("--twenty");
+const equipped = process.argv.includes("--equipped");
+const crowded = equipped || custom || process.argv.includes("--twenty");
 const boarding = process.argv.includes("--boarding");
-if (boarding && !crowded) throw Error("Use --boarding with --twenty or --custom");
+if (boarding && !crowded) throw Error("Use --boarding with --twenty, --equipped or --custom");
 const streaming = crowded || process.argv.includes("--founders");
 chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
   try {
@@ -30,11 +31,32 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             .names.concat(crowded ? ["AshRiver", "BirchBark", "Cedar_9", "Dovetail", "Eider"] : [])
             .sort();
       const owner = require("./clock.cjs").localClock(names, null, null, undefined, true);
+      let initial = owner.snapshot();
+      if (equipped) {
+        // Stress the full outfit path with two real rolled pieces per citizen.
+        const { unpackWorld, packWorld } = require("./runtime.cjs");
+        const loot = require("./loot.ts");
+        const town = unpackWorld(initial, names);
+        for (const member of town.crew) {
+          const bases = new Set();
+          for (let tries = 0; tries < 64 && bases.size < 2; tries++) {
+            loot.drop(town, member);
+            const piece = member.loot.at(-1);
+            if (bases.has(piece.item.base)) member.loot.pop();
+            else {
+              bases.add(piece.item.base);
+              piece.state = "worn";
+            }
+          }
+          assert.equal(bases.size, 2);
+        }
+        initial = packWorld(town);
+      }
       await page.addInitScript(
         (initial) => {
           window.orchardStream = initial;
         },
-        { names, initial: owner.snapshot(), arrivals: [] },
+        { names, initial, arrivals: [] },
       );
     }
     await page.goto("http://orchard.test/index.html?voyage");
@@ -255,7 +277,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     }
     assert.deepEqual(errors, []);
     fs.writeFileSync(
-      `orchard/dist/${custom ? "custom" : crowded ? "twenty" : streaming ? "founders" : "voyage"}-${boarding ? "boarding" : "pace"}.json`,
+      `orchard/dist/${equipped ? "equipped" : custom ? "custom" : crowded ? "twenty" : streaming ? "founders" : "voyage"}-${boarding ? "boarding" : "pace"}.json`,
       JSON.stringify(measurements, null, 2),
     );
   } finally {

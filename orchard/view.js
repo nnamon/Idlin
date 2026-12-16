@@ -1333,10 +1333,12 @@ function winterBoar(beast, clock) {
 }
 const outfits = new WeakMap();
 let handoff;
-function lookId({ face, dye, hair, garment, floweringHem }) {
-  return dye || hair || garment
-    ? `${face}:${dye}:${hair}:${garment}${floweringHem ? ":vine" : ""}`
-    : "";
+function lookId({ face, dye, hair, garment, floweringHem, wornCoat, wornCharm }) {
+  const base =
+    dye || hair || garment || wornCoat || wornCharm
+      ? `${face}:${dye}:${hair}:${garment}${floweringHem ? ":vine" : ""}`
+      : "";
+  return base + (wornCoat ? ":coat" : "") + (wornCharm ? ":charm" : "");
 }
 function receivePose(outfit, phase, look) {
   const cell = Math.min(43, Math.floor(phase * 44));
@@ -1411,7 +1413,8 @@ function dressedPose(member, pose, mode, cycle, cargo = "", style = "", footing 
     entry = { layer, brush: layer.getContext("2d"), fine };
     outfits.set(member, entry);
   }
-  const gear = outfitKey(member, mode, cargo, style);
+  const look = dressedLook(member);
+  const gear = outfitKey(member, mode, cargo, style, look);
   if (entry.pose !== pose || entry.gear !== gear || entry.footing !== footing) {
     const [sheet, across, top, width, height, dx, dy] = pose,
       { brush } = entry;
@@ -1430,13 +1433,13 @@ function dressedPose(member, pose, mode, cycle, cargo = "", style = "", footing 
       return cycle[frame][16];
     };
     const frame =
-      sheet !== -1 && (footing || mode === 13 || fine || cargo || style || lookId(member.look))
+      sheet !== -1 && (footing || mode === 13 || fine || cargo || style || lookId(look))
         ? detailedFigure(
             costumes.get(member.name),
             pose,
             mode,
             cycle,
-            member.look,
+            look,
             fine,
             cargo,
             style,
@@ -1676,6 +1679,7 @@ function chartLoss(risk) {
 }
 function showLikeness(member) {
   const portrait = get("likeness");
+  const look = dressedLook(member);
   const slot = costumes.get(member.name);
   const gear = [
     member.inlay,
@@ -1691,15 +1695,16 @@ function showLikeness(member) {
     tradeDress(member),
     member.laurel?.worn,
     member.sash?.worn,
+    look.wornCharm,
   ];
-  const key = lookId(member.look);
+  const key = lookId(look);
   const lookKey = [member.name, slot, key, member.collarOnly, ...gear].join(":");
   if (portrait.dataset.appearance === lookKey) return;
   const brush = portrait.getContext("2d");
   if (key) {
     if (!dyedFaces.has(key)) {
       const fittings = [];
-      const panel = cameo(slot, fittings, null, clothDyes[member.look.dye], member.look);
+      const panel = cameo(slot, fittings, null, clothDyes[look.dye], { ...look, portrait: true });
       if (dyedFaces.size >= 24) dyedFaces.delete(dyedFaces.keys().next().value);
       dyedFaces.set(key, { panel, ...fittings[0] });
     }
@@ -2079,7 +2084,7 @@ function draw() {
     const stepCycle = mode === 0 || mode === 3 || mode === 6;
     const receiving = work?.lacing && town.commission?.client === member;
     const pose = receiving
-      ? receivePose(outfit, beat, member.look)
+      ? receivePose(outfit, beat, dressedLook(member))
       : cycle[
           stepCycle
             ? Math.round(beat * cycle.length) % cycle.length

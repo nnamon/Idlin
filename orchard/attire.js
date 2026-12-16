@@ -90,6 +90,7 @@ function attire(
   const cloakLength =
     cloakLengths[member.look.garment ? garments[member.look.garment] : residents[slot][7]];
   if (
+    !(portrait && dressedLook(member).wornCharm) &&
     !member.laurel?.worn &&
     !member.sash?.worn &&
     !member.grip &&
@@ -819,6 +820,11 @@ function attire(
           brush.scale(size, size);
           laurelClasp(brush);
         });
+      if (portrait && dressedLook(member).wornCharm)
+        move(direction ? 4.7 : 4.3, 0.1, -0.14, () => {
+          brush.scale(0.75, 0.75);
+          riverPendant(brush, 0, true);
+        });
       if (member.jewel)
         move(direction < 0 ? -3.2 : -1, portrait ? -1.2 : 0.5, wind * 0.018, () => {
           const scale = portrait ? 0.132 : direction < 0 ? 0.18 : 0.221;
@@ -852,10 +858,22 @@ function attire(
   brush.restore();
 }
 
-function outfitKey(member, mode, cargo, style) {
+// Keep item rolls and bag order out of the painted pose caches.
+function dressedLook(member) {
+  if (!member.loot?.length) return member.look;
+  let wornCoat = false,
+    wornCharm = false;
+  for (const piece of member.loot) {
+    if (piece.state !== "worn") continue;
+    if (piece.item.base === "padded_coat") wornCoat = true;
+    if (piece.item.base === "charm") wornCharm = true;
+  }
+  return wornCoat || wornCharm ? { ...member.look, wornCoat, wornCharm } : member.look;
+}
+function outfitKey(member, mode, cargo, style, look = dressedLook(member)) {
   return [
     member.look.face,
-    lookId(member.look),
+    lookId(look),
     !!member.look.floweringHem,
     mode,
     cargo.key ?? cargo,

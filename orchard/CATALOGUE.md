@@ -1194,7 +1194,7 @@ late flax run and the next detour at tick 14488.
    only. The saved circuit still ends landings with a flood. The lens lasts
    one expedition. Check occlusion beside the winch with different crew sizes.
 3. The Loot page uses the coat and charm studies in `art/trades.js`.
-   Worn hunt pieces still need directional layers on the figure.
+   Worn pieces appear on the moving figure and Following portrait.
    Skill selection and a full character editor remain open.
 4. Measure frame pacing on the expanded circuit on the target broadcast host.
    The original two-stop performance sample cannot establish that result.
@@ -1209,8 +1209,9 @@ one citizen from the first landing. Gaps between windows advance through
 the simulation. See `dist/voyage-pace.json` for frame intervals and callback
 costs in milliseconds (median, p95, maximum), counts over 33 ms and the
 tick of the worst interval. For a local broadcast run, pass one of
-`--founders`, `--twenty` or `--custom`. The corresponding
-`dist/{founders,twenty,custom}-pace.json` records hits, misses and
+`--founders`, `--twenty`, `--equipped` or `--custom`. The equipped run starts
+20 citizens with a rolled coat and charm each. The corresponding
+`dist/{founders,twenty,equipped,custom}-pace.json` records hits, misses and
 evictions per window and peak retained pixel bytes per cache since
 startup. The benchmark checks snapshot parity at each window end.
 After timing, `--custom` also fills the cache and checks that a second

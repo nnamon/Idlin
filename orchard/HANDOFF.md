@@ -362,6 +362,21 @@ store the recipient’s simulation key until accepted or unloaded.
 `smoke.cjs` captures the inventory in `loot.png`. The chat replay in
 `broadcast-test.cjs` writes `broadcast-loot.jpg` after a gift and equip.
 
+**Worn pieces.** `dressedLook` in `attire.js` reads the active citizen or
+scout. Only the two worn bases affect pose keys. Keep the coat beneath
+the head, arms and loads in `miniature` in `portrait.js`. The chevrons
+and cloth grain live in torso coordinates. The charm swings with the
+stride and only its cord shows from behind. The portrait uses a separate
+pendant over the wraps so the clasp stays visible in the tighter crop.
+
+Run `fittings.cjs` for the 15 faces, four wearing states, layered wraps,
+directional walk and action studies in `dist/hunt-*`. Run `worn-view.cjs`
+for a portable voyage and read-only replay. SirNapsAlot receives two
+coats and a charm from pixel_pete, stores one coat and misses lift-off
+on the Opal road. The two `worn-*-20fps.webp` sheets each hold 64
+consecutive 320 × 224 crops in eight columns, read left to right.
+Use `voyage-pace.cjs --equipped` for the 20-citizen stress run.
+
 **Hunt decisions.** `tactics.ts` compiles the named programs once when
 the rules load. To give a pack a different target preference, add a
 program to `packs` and select it in `target`. Use `attack(carrier)` for

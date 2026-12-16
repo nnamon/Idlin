@@ -157,6 +157,44 @@ function scumble(brush, shape, left, top, width, height, opacity = 1) {
   brush.drawImage(dryPigment, left, top, width, height);
   brush.restore();
 }
+function riverPendant(brush, swing, portrait = false) {
+  brush.save();
+  brush.rotate(swing);
+  const cord = new Path2D(
+    portrait ? "M-5 -3.8Q-3 -1 0 0Q0.9 -1 0.7 -2.8" : "M-4.3 -5.6Q-2 -1 0 0Q1 -1 2 -5.6",
+  );
+  for (const [colour, width] of [
+    ["#33232a", 0.7],
+    ["#ffe5a4", 0.29],
+  ]) {
+    brush.strokeStyle = colour;
+    brush.lineWidth = width;
+    brush.stroke(cord);
+  }
+  const brass = brush.createLinearGradient(-2, 0, 2, 2);
+  ["#74452e", "#ffecb0", "#95572a", "#fae0a1", "#74452e"].forEach((c, i) => {
+    brass.addColorStop(i / 4, c);
+  });
+  const glass = brush.createRadialGradient(-0.64, 1.46, 0, 0, 2, 1.8);
+  ["#fffced", "#84d5cd", "#288484", "#29334c"].forEach((c, i) => {
+    glass.addColorStop(i / 3, c);
+  });
+  brush.fillStyle = brass;
+  brush.fill(new Path2D("M0 -1.28L1 -0.37L0 0.9L-1 -0.37Z"));
+  for (const [x, y, w, h, colour] of [
+    [0, 2, 2.24, 2.59, "#141723"],
+    [0, 1.88, 2, 2.29, brass],
+    [0, 1.9, 1.47, 1.8, glass],
+    [-0.63, 1.07, 0.26, 0.52, "#f9ffeccc"],
+  ]) {
+    brush.beginPath();
+    brush.ellipse(x, y, w, h, x ? 0.45 : 0, 0, Math.PI * 2);
+    brush.fillStyle = colour;
+    brush.fill();
+  }
+  brush.restore();
+}
+
 function miniature(
   brush,
   identity,
@@ -1295,6 +1333,39 @@ function miniature(
     const palm = projected ? goal : start + across * span,
       knuckle = projected ? base : top + down * span;
     at(start, top, Math.atan2(crease - top, elbow - start), () => {
+      if (look?.wornCoat) {
+        const padded = "M-2.7 -1Q-1.6 -5 3 -4.4Q8 -4.1 12 -3L13 2.6Q8 3.9 3 4Q-3 4.4 -2.7 -1Z";
+        paint(
+          padded,
+          glaze(
+            1,
+            -4,
+            3,
+            4,
+            "#192c35",
+            far ? "#385d63" : "#65908e",
+            "#396169",
+            "#203943",
+            "#142631",
+          ),
+        );
+        within(padded, () => {
+          for (const x of [0, 3.5, 7, 10.5]) {
+            const seam = `M${x} -5l2 5 -2 5`;
+            line(seam, "#152830b8", 0.76);
+            at(0.52, 0, 0, () => line(seam, "#c2dfce6b", 0.32));
+          }
+          line(padded, "#141723", 1.25);
+          line("M10 -3.8Q12 0 10.6 3.6", "#251e26", 1.47);
+          line(
+            "M10 -3.8Q12 0 10.6 3.6",
+            glaze(10, -3, 11, 3, "#825236", "#f3da96", "#92552b"),
+            0.68,
+          );
+        });
+        scumble(brush, padded, -3, -5, 17, 10, 0.84);
+        return;
+      }
       const fabric =
         "M-2.4 -1.2Q-1.7 -4.2 2.7 -3.47Q6.4 -2.85 8.8 -2.9L11.9 -2.5Q15.9 -1.7 14.1 1.94Q12.9 3.61 10.3 2.73L7 3.06Q4.8 2.77 3.58 3.43Q-1.16 4.45 -2.4 1.3Z";
       paint(
@@ -1376,101 +1447,152 @@ function miniature(
     const chest = walking ? swingArm * (carrying ? 0.32 : quarter ? 0.75 : 1.12) : 0;
     const dip = walking ? (39 - riseAtHip) * 0.31 : 0;
     const torso = `M${-waist} 0Q${-waist + 1} -8 ${-waist - 3 - chest} ${-20 + dip}Q-6 ${-26 + dip} -2 -26Q4 -26 ${waist + chest * 0.55} ${-21 - dip}L${waist + 2 + chest * 0.52} -16Q${waist - 1} -10 ${waist} 0Z`;
-    paint(torso, glaze(-waist, -23, waist, -4, cloth, cloth, shadow, cloth, shadow));
-    if (!away && mantle) {
-      const chemise = "M-4 -24Q.4 -21.5 4 -25L6.1 -20Q4.91 -16.2 3 -12Q.9 -18 -4 -24Z";
-      paint(chemise, glaze(-2, -20, 6, -22, "#70534a", trim, "#9e765b", trim, "#735448"));
-      within(chemise, () => {
-        for (let pleat = 0; pleat < 10; pleat++)
-          line(
-            `M${pleat - 3} -24Q${pleat * 0.56 - 0.3} -19 3 -12`,
-            pleat % 2 ? "#fff4cf85" : "#59372760",
-            0.23,
-          );
-      });
-      for (let button = 0; button < 4; button++) dot(3.6, -15 + button * 2.5, 0.55, 0.5, gold);
-      if (mail)
-        for (let plate = 0; plate < 4; plate++)
-          at(0, -19 + plate * 3.1, 0, () =>
-            paint(
-              "M-7 0Q3 2 9 -2L8 1Q4 4 -6 3Z",
-              glaze(-6, 0, 8, 0, "#394552", "#60737a", "#b3b9a7", "#544940"),
-            ),
-          );
-    }
-    within(torso, () => {
-      if (away && !mantle) {
-        bloom(-5, -20, 9, 6, light + "92");
-        bloom(3, -22, 8, 6, "#2918259e");
-        paint("M-10 -19Q-5 -14 2 -15L-6 -12Q-4 -16 -10 -19", shadow + "88");
-        paint("M-8 -6Q-4 -10 5 -11Q-2 -8 -8 -6", light + "79");
-        line("M-6 -22Q0 -18 7 -22M-7 -4Q-1 -5 5 -8", shadow + "ad", 1.3);
-        line("M-7 -23Q0 -19 7 -23", trim + "a6", 0.78);
-        if (smock) {
-          for (const side of [-1, 1]) {
-            const strap = `M${side * 6} -25Q${side * 1.2} -10 ${-side * 7} -2`;
-            line(strap, ink, 2.8);
-            line(strap, "#8e5740", 2.3);
-            line(strap, "#c6996d", 0.42);
+    if (!look?.wornCoat) {
+      paint(torso, glaze(-waist, -23, waist, -4, cloth, cloth, shadow, cloth, shadow));
+      if (!away && mantle) {
+        const chemise = "M-4 -24Q.4 -21.5 4 -25L6.1 -20Q4.91 -16.2 3 -12Q.9 -18 -4 -24Z";
+        paint(chemise, glaze(-2, -20, 6, -22, "#70534a", trim, "#9e765b", trim, "#735448"));
+        within(chemise, () => {
+          for (let pleat = 0; pleat < 10; pleat++)
+            line(
+              `M${pleat - 3} -24Q${pleat * 0.56 - 0.3} -19 3 -12`,
+              pleat % 2 ? "#fff4cf85" : "#59372760",
+              0.23,
+            );
+        });
+        for (let button = 0; button < 4; button++) dot(3.6, -15 + button * 2.5, 0.55, 0.5, gold);
+        if (mail)
+          for (let plate = 0; plate < 4; plate++)
+            at(0, -19 + plate * 3.1, 0, () =>
+              paint(
+                "M-7 0Q3 2 9 -2L8 1Q4 4 -6 3Z",
+                glaze(-6, 0, 8, 0, "#394552", "#60737a", "#b3b9a7", "#544940"),
+              ),
+            );
+      }
+      within(torso, () => {
+        if (away && !mantle) {
+          bloom(-5, -20, 9, 6, light + "92");
+          bloom(3, -22, 8, 6, "#2918259e");
+          paint("M-10 -19Q-5 -14 2 -15L-6 -12Q-4 -16 -10 -19", shadow + "88");
+          paint("M-8 -6Q-4 -10 5 -11Q-2 -8 -8 -6", light + "79");
+          line("M-6 -22Q0 -18 7 -22M-7 -4Q-1 -5 5 -8", shadow + "ad", 1.3);
+          line("M-7 -23Q0 -19 7 -23", trim + "a6", 0.78);
+          if (smock) {
+            for (const side of [-1, 1]) {
+              const strap = `M${side * 6} -25Q${side * 1.2} -10 ${-side * 7} -2`;
+              line(strap, ink, 2.8);
+              line(strap, "#8e5740", 2.3);
+              line(strap, "#c6996d", 0.42);
+            }
+            dot(0, -12, 1.14, 1.28, "#452e2a");
+            dot(-0.2, -12.2, 0.72, 0.76, gold);
+          } else {
+            line("M0 -19Q-1 -11 0 -3", ink + "ab", 2.1);
+            for (let seam = 0; seam < 7; seam++)
+              line(
+                `M${-1.3 - 0.4 * sin(seam * 0.5)} ${-19 + seam * 2.1}l2.6 1.9m-2.6 0l2.6 -1.9`,
+                trim + "92",
+                0.36,
+              );
           }
-          dot(0, -12, 1.14, 1.28, "#452e2a");
-          dot(-0.2, -12.2, 0.72, 0.76, gold);
-        } else {
-          line("M0 -19Q-1 -11 0 -3", ink + "ab", 2.1);
-          for (let seam = 0; seam < 7; seam++)
-            line(
-              `M${-1.3 - 0.4 * sin(seam * 0.5)} ${-19 + seam * 2.1}l2.6 1.9m-2.6 0l2.6 -1.9`,
-              trim + "92",
-              0.36,
-            );
+          return;
         }
-        return;
-      }
-      if (linen) {
-        paint("M-10 -26H10V-17Q6 -14 -10 -18Z", glaze(-9, -19, 8, -24, ...flax));
-        for (let tuck = 0; tuck < 16; tuck++)
-          line(
-            `M${tuck - 8} -24q${sin(tuck) * 1.8} 3 ${tuck * 0.14 - 1} 8`,
-            tuck % 2 ? "#47312a5c" : "#fff6dc94",
-            0.39,
-          );
-        line("M-11 -18Q-1 -13 10 -17", shadow, 1.88);
-        line("M-11 -18Q-1 -13 10 -17", trim, 0.46);
-        if (!away)
-          for (let lace = 0; lace < 4; lace++)
+        if (linen) {
+          paint("M-10 -26H10V-17Q6 -14 -10 -18Z", glaze(-9, -19, 8, -24, ...flax));
+          for (let tuck = 0; tuck < 16; tuck++)
             line(
-              `M${2 - chest * (1 - lace * 0.23)} ${-14 + lace * 2}l3 2m-3 0l3 -2`,
-              trim + "c4",
-              0.28,
+              `M${tuck - 8} -24q${sin(tuck) * 1.8} 3 ${tuck * 0.14 - 1} 8`,
+              tuck % 2 ? "#47312a5c" : "#fff6dc94",
+              0.39,
             );
+          line("M-11 -18Q-1 -13 10 -17", shadow, 1.88);
+          line("M-11 -18Q-1 -13 10 -17", trim, 0.46);
+          if (!away)
+            for (let lace = 0; lace < 4; lace++)
+              line(
+                `M${2 - chest * (1 - lace * 0.23)} ${-14 + lace * 2}l3 2m-3 0l3 -2`,
+                trim + "c4",
+                0.28,
+              );
+        }
+        if (smock || style === 10) {
+          paint(
+            "M-9 -27L-5 -27L-2 -17L7 -18L6 -23H9L11 3H-8Q-2 -14 -9 -27Z",
+            glaze(-5, -10, 9, -14, ...(style === 10 ? flax : leather)),
+          );
+          line("M-6 -23L-2 -16L9 -17", "#f5cf966e", 0.58);
+          for (let stitch = 0; stitch < 11; stitch++)
+            dot(stitch - 2, -15.2 - stitch * 0.11, 0.23, 0.13, "#ffe0a698");
+        }
+      });
+      const tilt = walking ? 0.85 * swingArm : 0;
+      line(`M${-waist} ${-5 + tilt}Q0 -2 ${waist} ${-5 - tilt}`, "#462c25", 3.5);
+      line(
+        `M${-waist} ${-6 + tilt}Q0 -3 ${waist} ${-6 - tilt}`,
+        glaze(-waist, 0, waist, 0, "#5c4037", "#b48e60", "#654936", "#41282a"),
+        0.63,
+      );
+      if (!away) {
+        dot(4 + tilt * 0.52, -4 - tilt * 0.55, 1.4, 1.65, gold);
+        dot(4 + tilt * 0.52, -4 - tilt * 0.55, 0.8, 1, ink);
+      } else if (smock) {
+        const tie = `M-1 -4Q-9 -9 -7 -5Q-6 -3 -1 -4Q3 -9 6 -6Q6 -4 -1 -4M-1 -4Q-4 1 ${-6 - wind} 5M-1 -4Q1 0 ${1 - wind * 0.5} 8`;
+        line(tie, "#412a29", 2);
+        line(tie, "#d1b899", 1.3);
+        line(tie, "#fff1d0", 0.33);
       }
-      if (smock || style === 10) {
-        paint(
-          "M-9 -27L-5 -27L-2 -17L7 -18L6 -23H9L11 3H-8Q-2 -14 -9 -27Z",
-          glaze(-5, -10, 9, -14, ...(style === 10 ? flax : leather)),
-        );
-        line("M-6 -23L-2 -16L9 -17", "#f5cf966e", 0.58);
-        for (let stitch = 0; stitch < 11; stitch++)
-          dot(stitch - 2, -15.2 - stitch * 0.11, 0.23, 0.13, "#ffe0a698");
-      }
-    });
-    const tilt = walking ? 0.85 * swingArm : 0;
-    line(`M${-waist} ${-5 + tilt}Q0 -2 ${waist} ${-5 - tilt}`, "#462c25", 3.5);
-    line(
-      `M${-waist} ${-6 + tilt}Q0 -3 ${waist} ${-6 - tilt}`,
-      glaze(-waist, 0, waist, 0, "#5c4037", "#b48e60", "#654936", "#41282a"),
-      0.63,
-    );
-    if (!away) {
-      dot(4 + tilt * 0.52, -4 - tilt * 0.55, 1.4, 1.65, gold);
-      dot(4 + tilt * 0.52, -4 - tilt * 0.55, 0.8, 1, ink);
-    } else if (smock) {
-      const tie = `M-1 -4Q-9 -9 -7 -5Q-6 -3 -1 -4Q3 -9 6 -6Q6 -4 -1 -4M-1 -4Q-4 1 ${-6 - wind} 5M-1 -4Q1 0 ${1 - wind * 0.5} 8`;
-      line(tie, "#412a29", 2);
-      line(tie, "#d1b899", 1.3);
-      line(tie, "#fff1d0", 0.33);
+      weave(torso, -10, -25, 20, 25, 127);
     }
-    weave(torso, -10, -25, 20, 25, 127);
+    const centre = (quarter ? 2.6 : waist - 1.6) + chest * 0.3;
+    if (look?.wornCoat) {
+      const fold = walking ? 1.25 * sin(beat - 0.65) : 0;
+      const hem = away
+        ? `M${-waist} -5Q${-waist - 1} 1 ${-waist - 3 + fold} 6Q0 9 ${waist + 2 + fold} 6L${waist} -5Z`
+        : `M${-waist} -5Q${-waist - 1} 1 ${-waist - 3 + fold} 7Q-3 9 ${centre - 1} 7L${centre} 3L${centre + 1} 7L${waist + 2 + fold} 5L${waist} -5Z`;
+      const padding = glaze(
+        -waist - 2,
+        -12,
+        waist + 1,
+        -17,
+        "#1a2e39",
+        "#47787a",
+        "#244049",
+        "#518183",
+        "#1a2e39",
+      );
+      for (const panel of [hem, torso]) {
+        paint(panel, padding);
+        within(panel, () => {
+          for (let y = panel === hem ? -5 : -25; y < (panel === hem ? 9 : 5); y += 4) {
+            const seam = `M-15 ${y - 5}L${away ? 0 : centre} ${y + 2}L14 ${y - 5}`;
+            line(seam, "#152830a8", 0.93);
+            at(0, 0.58, 0, () => line(seam, "#c2dfce61", 0.38));
+          }
+          // Leave the waist open where the coat continues into the skirt.
+          line(panel === torso ? torso.slice(0, -1) : panel, "#141723", 1.55);
+        });
+        weave(panel, -14, -26, 28, 36, 92);
+      }
+      const facing = glaze(-5, -22, 7, -8, "#95572a", "#ffecb0", "#b66a39", "#fae0a1", "#74452e");
+      if (!away) {
+        const collar = `M-5 -24Q-2 -19 ${centre} -16L${waist - 1} -21M${centre} -16V4`;
+        line(collar, "#17222c", 2.1);
+        line(collar, facing, 1.17);
+        for (let y = -13; y < -5; y += 3) dot(centre, y, 0.57, 0.63, "#ffedba");
+      }
+      if (away) line(`M0 -23Q-0.4 -11 0 -4L${fold * 0.45} 7`, "#142631", 0.88);
+      const tilt = walking ? 0.85 * swingArm : 0;
+      const belt = `M${-waist} ${-5 + tilt}Q0 -2 ${waist} ${-5 - tilt}`;
+      line(belt, "#231b23", 3.6);
+      line(belt, "#612f1f", 2.75);
+      at(0, -1, 0, () => line(belt, "#ca875f", 0.46));
+      if (!away) {
+        dot(centre, -3.9 - (tilt * centre) / waist, 1.9, 1.6, facing);
+        dot(centre, -3.9 - (tilt * centre) / waist, 1.19, 0.93, "#432523");
+      }
+    }
+    if (away && look?.wornCharm) line("M-6 -24Q0 -21 6 -23", "#ddb378", 0.52);
     if (away && mantle) {
       const edge = -10 - wind * 0.28,
         drop = -3;
@@ -1509,7 +1631,7 @@ function miniature(
         line(cape, trim + "a4", 0.57);
       });
     }
-    if (style === 0 || style === 14) {
+    if (!look?.wornCoat && (style === 0 || style === 14)) {
       const wool = style === 0 ? flax : ["#251c24", "#482c29", "#93613e", "#bc8960", "#65402f"];
       paint(
         "M-14 -15Q-12 -29 -3 -27L7 -25L11 -18Q7 -21 3 -15Q-4 -19 -14 -15",
@@ -1577,30 +1699,32 @@ function miniature(
       const neckline = "M-6 -25Q-.4 -21.66 5 -24Q1 -17 -6 -25Z";
       paint(neckline, glaze(-4, -24, 3, -19, ...flax));
       line("M-5 -24Q.4 -20 5 -23", shadow + "9a", 0.28);
-      if (!away && !smock) {
+      if (!away && !smock && !look?.wornCharm && !look?.wornCoat) {
         line("M-4 -24Q-.3 -19 2 -17Q4 -19 4 -23", "#70533b", 0.44);
         line("M-4 -24Q-.3 -19 2 -17Q4 -19 4 -23", "#f2cf86", 0.17);
         dot(2, -17, 0.86, 1.16, gold);
         dot(2, -17, 0.61, 0.85, "#22504b");
         dot(1.8, -17.4, 0.22, 0.26, "#fff6d3");
       }
-      return;
-    }
-    const scarf =
-      "M-6.6 -24.5Q-5.34 -27 -3.7 -26.74Q-.31 -24.46 3.43 -25.02Q5.57 -24.85 5.2 -22.91Q2.4 -20.82 -1.18 -22.28Z";
-    paint(scarf, glaze(-1, -26, 0, -21, shadow, cloth, light, cloth, shadow));
-    within(scarf, () => {
-      line("M-5.4 -26Q-2.44 -23.19 5.12 -24.1", shadow + "bf", 0.63);
-      line("M-4.9 -26.34Q-.5 -23.7 4.84 -24.59", trim, 0.26);
-      line("M-5.64 -25.16Q-.47 -21.64 4.92 -23.12", trim + "dc", 0.19);
-    });
-    if (!away)
-      at(3.54, -23.5, 0.22, () => {
-        dot(0, 0, 1, 1.32, shadow);
-        dot(0, 0, 0.86, 1.21, glaze(-0.8, -1, 0.7, 0.93, "#876340", "#ffda88", "#ab683e"));
-        dot(0, 0, 0.54, 0.83, glaze(-0.31, -0.5, 0.41, 0.48, light, shadow, cloth));
-        dot(-0.25, -0.47, 0.16, 0.19, "#fff7d2");
+    } else {
+      const scarf =
+        "M-6.6 -24.5Q-5.34 -27 -3.7 -26.74Q-.31 -24.46 3.43 -25.02Q5.57 -24.85 5.2 -22.91Q2.4 -20.82 -1.18 -22.28Z";
+      paint(scarf, glaze(-1, -26, 0, -21, shadow, cloth, light, cloth, shadow));
+      within(scarf, () => {
+        line("M-5.4 -26Q-2.44 -23.19 5.12 -24.1", shadow + "bf", 0.63);
+        line("M-4.9 -26.34Q-.5 -23.7 4.84 -24.59", trim, 0.26);
+        line("M-5.64 -25.16Q-.47 -21.64 4.92 -23.12", trim + "dc", 0.19);
       });
+      if (!away)
+        at(3.54, -23.5, 0.22, () => {
+          dot(0, 0, 1, 1.32, shadow);
+          dot(0, 0, 0.86, 1.21, glaze(-0.8, -1, 0.7, 0.93, "#876340", "#ffda88", "#ab683e"));
+          dot(0, 0, 0.54, 0.83, glaze(-0.31, -0.5, 0.41, 0.48, light, shadow, cloth));
+          dot(-0.25, -0.47, 0.16, 0.19, "#fff7d2");
+        });
+    }
+    if (!away && look?.wornCharm && !look.portrait)
+      at(centre, -14.5, 0, () => riverPendant(brush, walking ? 0.15 * sin(beat - 0.85) : 0));
   });
   if (stowed && away) fieldKit();
   if (drum) {
