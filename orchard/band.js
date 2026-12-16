@@ -115,6 +115,13 @@ function createBand() {
         world.crew.length > 15 &&
         world.crew.some((m) => citizenLabel(m.name).length > 15),
     );
+    band.classList.toggle(
+      "mine",
+      !field &&
+        world.crew.length > 10 &&
+        (world.phase === "landing" || world.phase === "boarding") &&
+        workplace(world, 1) === roads[1],
+    );
     band.classList.toggle("valley", field && world.zoom === 1);
     for (const member of world.crew) {
       const entry = slot(member.index);
@@ -187,10 +194,12 @@ function createBand() {
       document.querySelector(".where"),
       document.querySelector(".party"),
     ];
+    const rows = [];
     for (const el of hud) {
       if (!el || el.hidden) continue;
       const box = el.getBoundingClientRect();
       if (!box.width || !box.height) continue;
+      if (el.parentElement === band) rows.push(box);
       occupied.push({
         x: ((box.left + box.right) / 2 - rect.left) * scale,
         y: ((box.top + box.bottom) / 2 - rect.top) * scale,
@@ -202,12 +211,11 @@ function createBand() {
       const anchor = get("pin");
       const pin = anchor.getBoundingClientRect();
       const bottom = pin.bottom + (parseFloat(anchor.style.getPropertyValue("--lift")) || 0);
-      const bandBox = band.getBoundingClientRect();
       const followEl = get("follow");
       const followBox = followEl.hidden ? null : followEl.getBoundingClientRect();
       let floor = Infinity;
-      if (pin.right > bandBox.left && pin.left < bandBox.right)
-        floor = Math.min(floor, bandBox.top);
+      for (const row of rows)
+        if (pin.right > row.left && pin.left < row.right) floor = Math.min(floor, row.top);
       if (followBox && pin.right > followBox.left && pin.left < followBox.right)
         floor = Math.min(floor, followBox.top);
       const lift = Math.max(0, bottom - floor + 14);

@@ -1372,9 +1372,20 @@ against the same owner frames in the read-only replay. The ten-person
 crew passes the lift from tinytoaster at 120 to quietkoala at 6594
 (`initial` and `handover`). `boarding` shows three citizens at 1195.
 `crowded` shows twenty with five full-length names. For a paired run,
-make a portable copy of the reference build in `captures/workshop-before`
+make a portable copy of the reference build in `captures/mine-before`
 and run the capture with `--before` first. The second run compares snapshot
-hashes and allows the band to grow by at most three pixels per row.
+hashes. The band keeps its height at 1920 and may grow by up to three
+pixels per row at 1280.
+
+With more than ten citizens, the gap between columns three and four
+leaves the mine road clear at Orchard Lock, Calder Works (7044) and
+Sun Steps (10323). Compare the first
+carrier at ticks 147, 172 and 194 in the fifteen-person run with the
+last at 300, 329 and 341 in the twenty-person run. The files are named
+`dist/lift-mine-{count}-{tick}-{width}.jpg`. Check the load on the
+return as well as the locator above the derrick. At 1830 the gap stays
+open while the first citizens board. The Following pin clears
+the rows under its name.
 
 The still and forge show how much raw material the next batch needs.
 Idle hands take complete batches in crew order. A full store takes priority

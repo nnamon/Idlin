@@ -869,6 +869,54 @@ main#reed {
   }
 }
 
+/* The ore road passes through the band. Leave the full width of its lanes
+   clear, including the approach from the west and the load on the return. */
+#crew-band.mine:not(:empty) {
+  left: 1.2%;
+  column-gap: 0.55cqw;
+  grid-template-columns: 11.8cqw 10cqw 11.05cqw 10.1cqw repeat(2, minmax(0, 1fr));
+}
+#crew-band.mine li:nth-child(5n + 4) {
+  grid-column: 5;
+}
+#crew-band.mine:not(:empty):before {
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #071c22 3%,
+    #071c22 40%,
+    transparent 43%,
+    transparent 59%,
+    #071c22 62%,
+    #071c22 94%,
+    transparent
+  );
+}
+#crew-band.mine li:nth-child(5n + 1),
+#crew-band.mine li:nth-child(5n + 2),
+#crew-band.mine li:nth-child(5n + 3) {
+  grid-template-columns: 1.85em minmax(0, 1fr);
+}
+#crew-band.mine li small {
+  grid-row: 1;
+  padding-top: 0;
+  line-height: 1;
+}
+#crew-band.mine li span {
+  grid-column: 1 / -1;
+}
+#crew-band.mine li:after {
+  left: 0;
+}
+@container (width < 1500px) {
+  #crew-band.mine li {
+    padding-top: 0.1em;
+  }
+  #crew-band.mine:not(:empty) {
+    grid-template-columns: 11.2cqw 11.55cqw 8.05cqw 11.7cqw repeat(2, minmax(0, 1fr));
+  }
+}
+
 /* The Opal road crosses the lower edge at the midpoint of the Basin overview. */
 #crew-band.valley:not(:empty) {
   grid-template-columns: repeat(3, minmax(0, 1.14fr)) 10.6cqw repeat(2, minmax(0, 1fr));

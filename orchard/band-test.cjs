@@ -273,6 +273,14 @@ async function run() {
         const style = await page.addStyleTag({
           content: "figure > :not(#crew-band,#locators){visibility:hidden !important}",
         });
+        // Repaint the whole band on both paths. The zoomed shield view can
+        // otherwise leave a partial repaint along the bottom of the wash.
+        await page.evaluate(() => {
+          const band = get("crew-band");
+          band.style.display = "none";
+          band.getBoundingClientRect();
+          band.style.removeProperty("display");
+        });
         const frame = await page.screenshot();
         await style.evaluate((el) => el.remove());
         return frame;

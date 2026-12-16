@@ -77,16 +77,31 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
 
     const forge = "Tending the forge",
       still = "Tending the still";
+    const mine = (ticks) =>
+      ticks.map((tick) => [
+        tick,
+        "mine-" + count + "-" + tick,
+        0,
+        0,
+        "Waiting for fuel and fittings",
+        count === 20 ? "dunkmaster3000" : "OatmilkOtis",
+      ]);
     const stages = workshops
       ? [
           [120, "iron-empty", 0, 0, "Waiting for 2 iron", names[19], forge],
           [121, "oil-empty", 0, 0, "Waiting for 2 oil", "OatmilkOtis", still],
+          ...mine([146, 172, 194, 221, 270, 300, 329, 341, 345]),
           [364, "oil-short", 0, 0, "Waiting for 1 more oil", "OatmilkOtis", still],
           [365, "iron-short", 0, 0, "Waiting for 1 more iron", names[19], forge],
           [378, "oil-batch", 0, 0, "Oil ready", "OatmilkOtis", still],
           [414, "iron-batch", 0, 0, "Iron ready", names[19], forge],
           [420, "both-working", 0, 0, "Forging iron fittings", names[19], "Forging fittings"],
           [1140, "forge-full", 3, 3, "Fittings store full", names[19], forge],
+          [1825, "mine-20-1825", 3, 3, "Tending the lock", "dunkmaster3000"],
+          [1826, "mine-20-1826", 3, 3, "Boarding", "dunkmaster3000"],
+          [1830, "mine-20-1830", 3, 3, "Boarding", "dunkmaster3000"],
+          [7044, "mine-20-7044", 2, 2, "Returning", "Ravenclaw_Rae"],
+          [10323, "mine-20-10323", 2, 3, "Returning", "moss_and_mud"],
         ]
       : count === 3
         ? [[1195, "boarding", 0, 0, "Refining oil", "goofguy"]]
@@ -95,6 +110,7 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
           : count === 10
             ? [
                 [120, "initial", 0, 0, "Waiting for fuel and fittings", "tinytoaster"],
+                [172, "mine-10-172", 0, 0, "Waiting for fuel and fittings", "tinytoaster"],
                 [6594, "handover", 3, 0, "Waiting for fittings", "quietkoala"],
                 [6595, "still-full", 3, 0, "Fuel store full", "xXxKittyKatxXx", still],
               ]
@@ -111,11 +127,16 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
                   ]
                 : [
                     [120, "empty", 0, 0, "Waiting for fuel and fittings"],
+                    ...mine([147, 172, 183, 194, 221, 270, 292]),
                     [420, "working", 0, 0, "Waiting for fuel and fittings"],
                     [462, "fittings", 1, 0, "Waiting for fittings"],
                     [476, "prime", 0, 0, "Priming the lift"],
                     [678, "open", 0, 0, "Tending the lock"],
+                    [1805, "mine-15-1805", 3, 3, "Tending the lock", "OatmilkOtis"],
+                    [1806, "mine-15-1806", 3, 3, "Boarding", "OatmilkOtis"],
+                    [1830, "mine-15-1830", 3, 3, "Aboard"],
                   ];
+    const landingColumns = new Map();
     const usual = count === 6 ? "Ravenclaw_Rae" : "OatmilkOtis";
     for (const [tick, stage, fuel, parts, label, name = usual, workshop] of stages) {
       advance(tick);
@@ -149,7 +170,7 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
                   a.right <= b.right + 1 &&
                   a.top >= b.top - 1 &&
                   a.bottom <= b.bottom + 1;
-              const boxes = [card, band, get("log"), get("pin")].map(rect);
+              const boxes = [card, ...band.children, get("log"), get("pin")].map(rect);
               for (const [i, a] of boxes.entries()) {
                 if (!inside(a, { left: 0, top: 0, right: innerWidth, bottom: innerHeight }))
                   throw Error("Outside viewport " + i);
@@ -212,7 +233,39 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
                 )
               )
                 throw Error("Missing crew");
+              const layer = rect(get("locators"));
+              const scale = layer.width / 1920;
+              const obscured = [];
+              const entries = Array.from(band.children, rect);
+              const intersects = (a) =>
+                entries.some(
+                  (b) =>
+                    a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top,
+                );
+              for (const { left, base, size, member } of visible) {
+                const half = 18 * size;
+                if (
+                  intersects({
+                    left: layer.left + (left - half) * scale,
+                    right: layer.left + (left + half) * scale,
+                    top: layer.top + (base - 73 * size) * scale,
+                    bottom: layer.top + base * scale,
+                  })
+                )
+                  obscured.push(member.name);
+                if (member.role === 1 && member !== selected) {
+                  const chip = get("locators").children[member.index + 1];
+                  if (chip.hidden || !rect(chip).width || intersects(rect(chip)))
+                    throw Error("Hidden carrier chip " + member.name);
+                }
+              }
               return {
+                obscured,
+                mineStops: visible
+                  .filter(
+                    ({ member }) => member.role === 1 && member.direction === 1 && member.hold > 0,
+                  )
+                  .map(({ member }) => member.name),
                 rows,
                 top: rect(band).top,
                 lowest: Math.max(...visible.map((u) => u.base)),
@@ -226,6 +279,8 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
                 raw: selected.action,
                 role: selected.role,
                 open: town.open,
+                phase: town.phase,
+                columns: entries.slice(0, 5).map((box) => box.left),
                 cost: get("cost").textContent,
               };
             }, name),
@@ -235,23 +290,35 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
         const value = results[0];
         assert.deepEqual([value.fuel, value.parts], [fuel, parts]);
         const expected =
-          before && (workshop === forge || workshop === still)
-            ? workshop
-            : stage === "ready"
-              ? "Fuel and fitting ready"
-              : stage === "boarding"
-                ? "Refining oil into fuel"
-                : label;
+          stage === "ready"
+            ? "Fuel and fitting ready"
+            : stage === "boarding"
+              ? "Refining oil into fuel"
+              : label;
         const tasks = Object.fromEntries(value.rows);
         assert.ok(
           value.rows.every(([, , n]) => n >= 1 && n <= (width === 1920 ? 1 : 2)),
           stage + " task wrap",
         );
+        if (stage === "mine-20-329") assert.deepEqual(value.mineStops, ["B"]);
+        if (stage === "mine-15-183") assert.deepEqual(value.mineStops, ["tinytoaster"]);
+        if (stage === "mine-20-7044") assert.deepEqual(value.mineStops, ["OatmilkOtis"]);
+        if (stage === "mine-20-10323") assert.deepEqual(value.mineStops, ["Ravenclaw_Rae"]);
+        if (tick === 1805 || tick === 1825) {
+          assert.equal(value.phase, "landing");
+          landingColumns.set(width, value.columns);
+        }
+        if (tick === 1806 || tick === 1826 || tick === 1830) {
+          assert.equal(value.phase, "boarding");
+          if (!before) assert.deepEqual(value.columns, landingColumns.get(width));
+        }
         const bandTop = (value.top * 1920) / width;
         // The workshops and lift are above the lock gates, which end at y=650.
-        assert.ok(bandTop > Math.max(650, value.lowest), stage + " band clearance");
+        assert.ok(bandTop > 650, stage + " lock clearance");
+        if (!before || !stage.startsWith("mine-"))
+          assert.deepEqual(value.obscured, [], stage + " " + width + " band clearance");
         const digest = require("node:crypto").createHash("sha256").update(snapshot).digest("hex");
-        const metrics = "captures/workshop-before/" + stage + "-" + width + ".json";
+        const metrics = "captures/mine-before/" + stage + "-" + width + ".json";
         if (before)
           fs.writeFileSync(
             metrics,
@@ -262,7 +329,10 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
           );
         else if (fs.existsSync(metrics)) {
           const prior = JSON.parse(fs.readFileSync(metrics, "utf8"));
-          assert.ok(prior.top - value.top <= 3 * Math.ceil(count / 5), stage + " band growth");
+          assert.ok(
+            prior.top - value.top <= (width === 1920 ? 0 : 3 * Math.ceil(count / 5)),
+            stage + " band growth",
+          );
           assert.equal(digest, prior.snapshot);
         }
 
@@ -275,7 +345,7 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
         }
         if (stage === "handover") {
           assert.equal(tasks.tinytoaster, "Waiting for the lift");
-          assert.equal(tasks.xXxKittyKatxXx, before ? still : "Fuel store full");
+          assert.equal(tasks.xXxKittyKatxXx, "Fuel store full");
         }
         if (stage === "boarding")
           assert.ok(
@@ -301,7 +371,7 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
         }
         if (stage === "both-working") assert.equal(tasks.OatmilkOtis, "Refining oil into fuel");
         assert.equal(value.action, expected);
-        if (!value.open && stage !== "boarding")
+        if (!value.open && value.phase !== "boarding")
           assert.equal(
             value.cost,
             fuel + " fuel · " + parts + (parts === 1 ? " fitting" : " fittings"),
@@ -322,7 +392,7 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
         for (const id of ["crew-band", "follow"])
           await live.locator("#" + id).screenshot({
             path:
-              (before ? "captures/workshop-before/" : "orchard/dist/") +
+              (before ? "captures/mine-before/" : "orchard/dist/") +
               "lift-" +
               stage +
               "-" +
@@ -330,9 +400,10 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
               (width === 1920 ? "" : "-1280") +
               ".png",
           });
+        await live.waitForFunction(() => get("save-status").hidden);
         await live.screenshot({
           path:
-            (before ? "captures/workshop-before/" : "orchard/dist/") +
+            (before ? "captures/mine-before/" : "orchard/dist/") +
             "lift-" +
             stage +
             "-" +
@@ -402,7 +473,7 @@ async function run() {
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
   try {
     const folder = path.join(dir, "Idlin");
-    if (before) fs.cpSync("captures/workshop-before", folder, { recursive: true });
+    if (before) fs.cpSync("captures/mine-before", folder, { recursive: true });
     else portable(folder);
     await compare(browser, folder, 20, false, true);
     for (const count of [20, 3, 10, 15]) await compare(browser, folder, count);
