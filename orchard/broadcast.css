@@ -935,11 +935,6 @@ main#reed {
 #crew-band.press:has(:where(li:nth-child(5n + 4)).long-name) {
   --east: 1fr 1.35fr 1fr;
 }
-#crew-band.press.mere:not(:empty) {
-  /* The otter fight extends east of the press road. */
-  --road: 20.8cqw;
-  --east: 1.46fr 1.55fr 2.34fr;
-}
 @container (width < 1500px) {
   #crew-band.press:not(:empty) {
     column-gap: 0.32cqw;
@@ -947,10 +942,6 @@ main#reed {
   }
   #crew-band.press:has(:where(li:nth-child(5n)).long-name) {
     --east: 1.49fr 1.27fr 1.49fr;
-  }
-  #crew-band.press.mere:not(:empty) {
-    column-gap: 0.4cqw;
-    --east: 1fr 1fr 1.23fr;
   }
 }
 @container (width >= 1500px) {
@@ -980,6 +971,58 @@ main#reed {
   );
 }
 
+/* On the approach the east hunter reaches x 941 before turning back.
+   Keep the entire turn clear through boarding, including the wash fade. */
+#crew-band.press.mere:not(:empty) {
+  left: 2.2%;
+  column-gap: 1.06cqw;
+  --east: repeat(3, minmax(0, 1fr));
+  grid-template-columns: 10.32cqw 11.5cqw 22.1cqw var(--east);
+}
+#crew-band.press.mere:not(:empty):before {
+  left: -2.2cqw;
+  background: linear-gradient(
+    90deg,
+    transparent,
+    #071c22 3cqw,
+    #071c22 24cqw,
+    transparent 25.2cqw,
+    transparent 49.7cqw,
+    #071c22 51cqw,
+    #071c22 73.5cqw,
+    transparent
+  );
+}
+@container (width < 1500px) {
+  #crew-band.press.mere:not(:empty) {
+    column-gap: 1.025cqw;
+    --east: 8.13cqw minmax(0, 1fr) 8.13cqw;
+  }
+  #crew-band.press.mere li {
+    padding-top: 0.08em;
+  }
+  #crew-band.press.mere li :is(strong, span) {
+    letter-spacing: -0.03em;
+  }
+
+  #crew-band.press.mere li strong {
+    grid-column: 1 / -1;
+    grid-row: 1;
+    text-indent: 2.05em;
+  }
+}
+#crew-band.press.mere li small {
+  grid-column: 1;
+}
+
+@container (width >= 1500px) {
+  #crew-band.press.mere li {
+    padding-block: 0 0.15em;
+  }
+  #crew-band.press.mere li:after {
+    bottom: -1px;
+  }
+}
 /* The Opal road crosses the lower edge at the midpoint of the Basin overview. */
 #crew-band.valley:not(:empty) {
   grid-template-columns: repeat(3, minmax(0, 1.14fr)) 10.6cqw repeat(2, minmax(0, 1fr));

@@ -1418,6 +1418,27 @@ joshyboy88 at 5748. Check the last oil loads at 5904 and 5929 and the
 glass carrier at the tow bend in `long` at 5815. At Pale Mere (20, 8743)
 the opening also clears the otter fight east of the road.
 
+For Pale Mere, make the portable reference from the parent of the
+spacing change in `captures/mere-before`. Run `press-view.cjs --mere --before`
+and then `press-view.cjs --mere`. The reference at tick 8743 should show
+the narrow gap between names. The current layout leaves at least 20 px
+at 1920 and 13 px at 1280 between each eastern column’s lettering or
+progress line and the next seat. The columns stay fixed through boarding.
+A wrapped name can add one line at 1920. At 1280 the height allowance
+is three pixels per row. Check the 1280 frames for breaks in ordinary
+logins, especially seat 19 at 8743. Only the 25-character test names
+need two lines. Leave 5 px between a seat number and the first letter,
+and 2 px from a progress rule to the next row’s line box.
+
+Compare `dist/mere-{crew}-{tick}-{width}.jpg` at the turn into the hunt
+(20 at 8666 and 8674, long at 8519 and 8527), first loaded return
+(8765 and 8587) and boarding (9210–9211 and 9081–9082). Six and ten
+citizens make the return without an otter party. The last column of
+measurements before the heights gives clearance from the wash in pixels,
+including the outer fade. The control crops isolate the band over a
+fixed background at Orchard Lock, in the Basin, on deck and at both
+Rimewater stops. Check the full shelf frame at 11927 for the dredger.
+
 The still and forge show how much raw material the next batch needs.
 Idle hands take complete batches in crew order. A full store takes priority
 over a ready batch. With six citizens, compare `oil-small` and `iron-small`
