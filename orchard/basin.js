@@ -204,6 +204,7 @@ function basinHit(site, style, tick, damage = basinStyles[style].damage) {
   site.lastHit = tick;
   holdCharge(site, style, tick);
   if (!site.hp) {
+    if (site.guard === "keeper") keeperFall(site, tick, site.target && basinAim(site.target));
     if (site.guard === "drake") site.finalCharge = site.charge;
     site.spent = true;
     site.fall = tick;
@@ -453,6 +454,7 @@ function stepBasin(world) {
   if (world.shots.length)
     world.shots = world.shots.filter((shot) => world.tick < shot.arrival + 13);
   for (const site of world.sites) {
+    if (site.lastShove && world.tick - site.fall >= 13) delete site.lastShove;
     if (!site.hp) continue;
     const group = world.crew.filter((member) => member.site === site && member.state === "fight");
     if (site.springDrake) {

@@ -774,16 +774,34 @@ On approach the keeper changes support at 24%, 50% and 74% of the
 ground distance. For each foot, subtract the moving root from its planted
 world position before drawing the boot. The shield widens as it turns
 towards the viewer. Project the bird and scumbling with the rim.
-Compare the 36 frames of `keeper-entry.webp` from tick 7980 with
-`veil-entry.webp` from 6493. The widow floats into her turn. Follow her
+Compare the 36 frames of `keeper-entry.webp` from tick 7987 with
+`veil-entry.webp` from 6519. The widow floats into her turn. Follow her
 eyes and the separation of the wrists, then the trailing crown pendants.
 Both studies use the transparent actor pass of the live circuit at 30 fps.
 
-The shove starts with a low stance eleven ticks before contact. Four ticks
-before contact the keeper steps into the hunter's lane. At `rush` the feet
-are 43 local units to the right of the hunter. The shield centre is 30 units
-left of the feet and its rim reaches the hunter. Keep the target in world
-coordinates on the Sun Steps and in site coordinates on the Basin, where
+The keeper lowers into the shove eleven ticks before contact. Up to 16
+drawing units on level or descending ground, the rear boot stays planted
+and the front foot
+takes the step. Longer runs start up to eight ticks before contact. The
+trailing boot passes first. Reverse the step order when backing up at Tin.
+Limit each pair of steps to 48 units of travel. Allow 22 across the lane
+downhill and 10 uphill, where the planted boot has farther to reach.
+Subtract the body's displacement on both axes from the fixed footprints.
+Only the height of the swinging boot contributes to the bounce.
+The keeper retraces the steps over nine ticks using the saved landing.
+Briar holds the stride until the countdown can advance. A keeper killed
+during a shove keeps the beat and aim in `lastShove` for the 13 ticks
+of the fall. This lets the next guard acquire a new target while the
+first folds in place, even across a reload.
+
+In `bank.cjs`, check the common shove at 7965 and the elder at 27220.
+Play `keeper-common.webp` and `keeper-elder.webp` at 30 fps, then step
+through contact at frame 24 and compare the PNG sheets. In Silver,
+`keeper-view.cjs` records the short and running shoves at 20 fps in
+`keeper-sword-feet.webp` and `keeper-briar-feet.webp`. Contact is frame
+28. At `rush` the body root is 43 local units to the right of the hunter.
+The shield centre is 30 units left of the root and its rim reaches the hunter.
+Keep the target in world coordinates on the Sun Steps and in site coordinates on the Basin, where
 one guard unit is 0.55 map units. The common keeper wears blue-green cloth;
 the elder has a red crest and a sun above the water bird. A fall bends the
 knee before the torso folds over and the shield lands on its side.

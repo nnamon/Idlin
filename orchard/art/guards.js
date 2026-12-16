@@ -15,7 +15,7 @@ function clothThread(ink, x, y, cx, cy, end, hem, shade) {
 }
 function drawGuard(scene, pack, left, base, clock, aim = null, targets) {
   const ink = guardSurface;
-  function figure(rank, depth, fall) {
+  function figure(rank, depth, fall, falling = false) {
     const drake = pack.guard === "drake";
     const size = rank ? 1 : drake ? commonDrakeSize : 0.8;
     scene.save();
@@ -34,9 +34,24 @@ function drawGuard(scene, pack, left, base, clock, aim = null, targets) {
       scene.translate(0, -pose.lift);
       paintDrake(ink, pose, rank, pack.west);
     } else if (pack.guard === "keeper") {
-      pose = keeperBeat(pack, clock, aim, left, base, depth, fall, size);
+      pose = keeperBeat(pack, clock, aim, left, base, depth, fall, size, falling);
       scene.translate(pose.left, pose.base);
       ironwork(scene).disc(0, 0, (22 + fall * 10) * size, 5 * size, "#12162250");
+      if (pose.brace) {
+        scene.save();
+        scene.globalAlpha *= pose.brace;
+        for (const side of ["front", "rear"]) {
+          const rise = pose[side + "Rise"];
+          ironwork(scene).disc(
+            (pose[side] - 3) * size,
+            (rise - pose[side + "Lift"] - (side === "front" ? 3 : 0)) * size,
+            (8 - rise / 2) * size,
+            1.8 * size,
+            "#12162255",
+          );
+        }
+        scene.restore();
+      }
       paintKeeper(ink, pose, rank);
     } else {
       pose = widowBeat(pack, clock, aim, left, base, depth, fall);
@@ -56,5 +71,5 @@ function drawGuard(scene, pack, left, base, clock, aim = null, targets) {
   }
   if (!pack.spent)
     figure(pack.rank, pack.rank ? 1 - smoothUnit((clock - pack.entry) / leaderApproach) : 0, 0);
-  if (clock - pack.fall < 13) figure(pack.fallenRank, 0, smoothUnit((clock - pack.fall) / 8));
+  if (clock - pack.fall < 13) figure(pack.fallenRank, 0, smoothUnit((clock - pack.fall) / 8), true);
 }

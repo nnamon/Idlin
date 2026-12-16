@@ -89,7 +89,16 @@ function study(r, style) {
   advance(hit + 9);
   assert.equal(site.landing, landing);
   if (close) assert.equal(site.target, other);
+  advance(close ? 272 : 277);
+  assert.equal(site.fall, f.tick);
+  assert.equal(site.lastShove.beat, close ? -5 : 1);
+  assert.deepEqual(site.lastShove.target, close ? [0, 0] : site.landing);
+  const fallen = r.unpackWorld(r.packWorld(t), names);
+  assert.deepEqual(fallen.expedition.crew[0].site.lastShove, site.lastShove);
   advance(290);
+  assert.ok(!("lastShove" in site));
+  while (fallen.tick < t.tick) r.stepVoyage(fallen);
+  assert.equal(r.packWorld(fallen), r.packWorld(t));
   assert.equal(site.hp, 0);
   assert.deepEqual([archer.wounds, other.wounds], close ? [0, 1] : [1, 1]);
   advance(800);

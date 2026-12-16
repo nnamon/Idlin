@@ -1,14 +1,26 @@
-function keeperBeat(pack, clock, aim, left, base, depth, fall, size) {
-  const age = clock - (pack.rush ?? -100);
-  const beat = age < 10 ? age : pack.charge ? (clock % 1) - pack.charge : -20;
-  const target = age < 10 ? pack.landing : aim;
+function keeperBeat(
+  pack,
+  clock,
+  aim,
+  left,
+  base,
+  depth,
+  fall,
+  size,
+  falling = pack.spent || fall > 0,
+) {
+  const stopped = falling && pack.lastShove;
+  const motion = falling ? (pack.fall ?? clock) : clock;
+  const age = motion - (pack.rush ?? -100);
+  const fraction = motion < pack.rootUntil - 1 ? 0 : motion % 1;
+  const beat = stopped ? stopped.beat : age < 10 ? age : pack.charge ? fraction - pack.charge : -20;
+  const target = stopped ? stopped.target : age < 10 ? pack.landing : aim;
   const pulse = (start, peak, end) =>
     smoothUnit((beat - start) / (peak - start)) *
     (1 - smoothUnit((beat - peak) / (end - peak))) *
     (1 - fall);
   const set = pulse(-11, -4, -1);
   const drive = pulse(-4, 0, 8);
-  const step = pulse(-4.5, 0, 9);
   const after = pulse(-1, 1.6, 5);
   const gust = pulse(-3, 1.7, 8) - 0.4 * pulse(2, 6, 10);
   const hit = Math.sin(Math.PI * smoothUnit((clock - pack.lastHit) / 5)) * (1 - drive) * (1 - fall);
@@ -35,18 +47,74 @@ function keeperBeat(pack, clock, aim, left, base, depth, fall, size) {
   const turn = smoothUnit(depth / 0.45);
   const knee = smoothUnit(fall / 0.6);
   const bow = smoothUnit((fall - 0.29) / 0.71);
-  const distance = target ? left - target[0] - size * 43 : 0;
-  const pace = (step * distance) / size;
+  // A short shove pivots on the rear boot. Longer runs start
+  // with the trailing foot, which depends on the direction of travel.
+  const dx = target ? (target[0] - left) / size + 43 : 0;
+  const dy = target ? (target[1] - base) / size : 0;
+  const travel = Math.hypot(dx, dy);
+  // Uphill the planted boot hangs below the hip, using more of the leg's reach.
+  const strides =
+    travel <= 16 && dy >= 0
+      ? 1
+      : 2 * Math.ceil(Math.max(travel / 48, Math.abs(dy) / (dy < 0 ? 10 : 22)));
+  const duration = Math.min(8, 4.5 + Math.max(0, strides - 2) * 0.6);
+  const time = Math.max(0, 1 - Math.abs(beat) / (beat < 0 ? duration : 9));
+  const moving = depth === 0 && !!target && time > 0;
+  // Longer runs spend most of the approach at a steady pace. Ease the
+  // first and last strides so the boots come to rest at both ends.
+  const ramp = Math.min(0.5, 1 / strides);
+  const edge = Math.min(time, 1 - time);
+  const covered = (edge < ramp ? (edge * edge) / (2 * ramp) : edge - ramp / 2) / (1 - ramp);
+  const progress = !moving
+    ? 0
+    : strides <= 2
+      ? smoothUnit(time)
+      : time < 0.5
+        ? covered
+        : 1 - covered;
+  const x = dx * progress,
+    y = dy * progress;
+  // Contacts are fixed points along the route. Read the same footprints
+  // in reverse on the way back. Only the airborne foot changes position.
+  function boot(front) {
+    const finalStep = front !== (dx > 0 && strides > 1);
+    let groundX = front ? -12 : 11,
+      groundY = 0,
+      rise = 0;
+    for (let i = finalStep ? strides : strides - 1; i > 0; i -= 2) {
+      const phase = progress * strides - (i - 1);
+      if (phase <= 0) continue;
+      const at = (i + 0.5) / strides;
+      const toX = i === strides ? dx + (front ? -12 : 11) : dx * at;
+      const toY = i === strides ? dy : dy * at;
+      if (i > 2) {
+        groundX = (dx * (i - 1.5)) / strides;
+        groundY = (dy * (i - 1.5)) / strides;
+      }
+      groundX += (toX - groundX) * smoothUnit(phase);
+      groundY += (toY - groundY) * smoothUnit(phase);
+      if (phase < 1) rise = 6 * Math.sin(Math.PI * phase) * (1 - fall);
+      break;
+    }
+    return [groundX - x, y - groundY + rise, rise];
+  }
+  const [front, frontLift, frontRise] = moving ? boot(true) : [leading, leadLift, leadRise];
+  const [rear, rearLift, rearRise] = moving ? boot(false) : [trailing, trailLift, trailRise];
+  const brace = smoothUnit(progress * strides * 2) * (1 - fall);
   return {
-    left: left + depth * 65 - pace * size,
-    base: base - depth * 32 + (target ? target[1] - base : 0) * drive,
+    left: left + depth * 65 + x * size,
+    base: base - depth * 32 + y * size,
     turn,
-    front: leading - 6 * step,
-    rear: trailing + Math.min(10, pace) + 7 * knee,
-    frontLift: leadLift + pulse(-4.5, -2.6, -0.6) * 6 + pulse(3, 6, 9) * 4,
-    rearLift: trailLift,
+    front,
+    rear: rear + 7 * knee,
+    frontLift,
+    rearLift,
+    frontRise,
+    rearRise,
+    brace,
     hip: 4 * set + 3 * hit - 4 * drive + 6 * knee,
-    waist: -34 + 5 * set + 3 * after + 21 * knee + 4 * bow - (leadRise + trailRise) * 0.34,
+    waist:
+      -34 + 3 * brace + 5 * set + 3 * after + 21 * knee + 4 * bow - (frontRise + rearRise) * 0.34,
     lean: 0.06 + 0.14 * set + 0.31 * drive - 0.28 * hit + 1.03 * bow,
     shield: -15 + turn * 8 + 4 * set + 4 * hit - 15 * drive - 13 * bow,
     level: -34 - 6 * set + 3 * after + 11 * knee + 23 * bow,
@@ -100,9 +168,13 @@ function paintKeeper(ink, pose, elder) {
   clothThread(ink, shoulder + 4, top + 4, train - 15, hem - 18, train - 16, hem + 1, "#dda27956");
   function leg(foot, lift, near) {
     const ankle = (near ? -3 : 0) - lift;
-    const joint = near ? foot - 3 - 5 * set + 9 * knee : foot - 6 - 12 * knee;
-    const bend = near ? Math.min(-12, waist + 15) : waist + 16 - 6 * knee;
     const start = hip + (near ? -4 : 5);
+    const flex = pose.brace;
+    const rest = near ? foot - 3 - 5 * set + 9 * knee : foot - 6 - 12 * knee;
+    const middle = (foot + start) / 2 - 5 - 0.7 * (near ? pose.frontRise : pose.rearRise);
+    const joint = rest + (middle - rest) * flex;
+    const level = near ? Math.min(-12, waist + 15) : waist + 16 - 6 * knee;
+    const bend = level + ((ankle + waist) / 2 - level) * flex;
     path(
       `M${start - 5} ${waist}L${joint - 4} ${bend}L${foot - 3} ${ankle - 3}L${foot - 10} ${ankle - 1}Q${foot - 9} ${ankle + 2} ${foot + 3} ${ankle}L${joint + 4} ${bend}L${start + 5} ${waist + 3}Z`,
       shadow,
@@ -117,8 +189,12 @@ function paintKeeper(ink, pose, elder) {
   leg(rear, pose.rearLift, false);
   leg(front, pose.frontLift, true);
   const skirt = Math.min(-3, waist + 18);
+  const rightHem =
+    rear + 5 + (Math.max(hip + 10, Math.min(hip + 18, rear + 5)) - (rear + 5)) * pose.brace;
+  const leftHem =
+    front - 4 + (Math.min(hip - 10, Math.max(hip - 18, front - 4)) - (front - 4)) * pose.brace;
   path(
-    `M${hip - 9} ${waist - 5}L${hip + 8} ${waist - 4}Q${hip + 11} ${skirt - 6} ${rear + 5} ${skirt + 1}Q${hip + 4} ${skirt + 5} ${front - 4} ${skirt - 2}Z`,
+    `M${hip - 9} ${waist - 5}L${hip + 8} ${waist - 4}Q${hip + 11} ${skirt - 6} ${rightHem} ${skirt + 1}Q${hip + 4} ${skirt + 5} ${leftHem} ${skirt - 2}Z`,
     cloth,
   );
   for (const fold of [-10, -4, 2, 6, 11]) {

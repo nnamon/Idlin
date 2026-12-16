@@ -704,7 +704,15 @@ const leaderApproach = 10;
 function waitingForLeader(pack, strike, tick, hit = 8) {
   return strike < hit && pack.entry + leaderApproach - tick > hit - strike;
 }
+// The next guard can take over the target while the first is still falling.
+function keeperFall(pack, tick, aim) {
+  const age = tick - (pack.rush ?? -100);
+  if (age < 10) pack.lastShove = { beat: age, target: pack.landing };
+  else if (pack.charge && pack.charge <= 11 && aim)
+    pack.lastShove = { beat: -pack.charge, target: aim };
+}
 function hunt(town, pack, place) {
+  if (pack.lastShove && town.tick - pack.fall >= 13) delete pack.lastShove;
   if (pack.shots?.length) pack.shots = pack.shots.filter((shot) => town.tick < shot.arrival + 13);
   if (pack.spent) return;
   const engine = fieldEngines[pack.engine];
@@ -839,6 +847,8 @@ function hunt(town, pack, place) {
     if (pack.health > 0) continue;
     pack.fall = town.tick;
     pack.fallenRank = pack.rank;
+    if (pack.guard === "keeper")
+      keeperFall(pack, town.tick, pack.target && shorePoint(pack.target, pack.target.progress));
     if (pack.guard === "keeper" && pack.rank && springAge(town) >= springFillTicks) {
       member.load++;
       town.notice = [member.name, "Found 1 extra glass in the spring"];

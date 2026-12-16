@@ -391,6 +391,182 @@ async function bankStudy(page, spring) {
     );
 }
 
+// Measure ground contacts independently of the camera and the body root.
+function keeperContacts() {
+  const layer = document.createElement("canvas");
+  layer.width = 480;
+  layer.height = 400;
+  const ctx = layer.getContext("2d", { willReadFrequently: true });
+  const aim = [-148.55, -28.09];
+  const rooted = { rootUntil: 105, charge: 5, lastHit: -100 };
+  const poseAt = (pack, clock, fall = 0) => keeperBeat(pack, clock, aim, 45, 0, 0, fall, 0.8);
+  const held = poseAt(rooted, 100);
+  for (let frame = 1; frame <= 120; frame++) {
+    const pose = poseAt(rooted, 100 + frame / 30);
+    for (const key of ["left", "base", "front", "rear", "frontLift", "rearLift"])
+      if (pose[key] !== held[key]) throw Error("Rooted keeper moved " + key);
+  }
+  if (
+    poseAt(rooted, 104.5).left >= held.left ||
+    Math.abs(poseAt(rooted, 105 - 1e-8).left - poseAt({ ...rooted, charge: 4 }, 105).left) > 1e-5
+  )
+    throw Error("Keeper failed to resume stride");
+  for (const beat of [-3, 1]) {
+    const live = beat < 0 ? { charge: -beat } : { rush: 100 - beat, landing: aim };
+    const start = poseAt({ ...live, lastHit: 100 }, 100);
+    const dead = { spent: true, fall: 100, lastHit: 100, lastShove: { beat, target: aim } };
+    for (let frame = 0; frame <= 240; frame++) {
+      const pose = keeperBeat(
+        dead,
+        100 + frame / 30,
+        [0, 0],
+        45,
+        0,
+        0,
+        smoothUnit(frame / 240),
+        0.8,
+      );
+      if (pose.left !== start.left || pose.base !== start.base)
+        throw Error("Keeper moved during fall");
+      if (frame === 240 && (pose.frontRise || pose.rearRise || pose.brace))
+        throw Error("Keeper still stepping");
+    }
+  }
+  // Sun Steps common and elder, Silver sword and bow, then a lane change.
+  for (const [size, scale, left, landing, short] of [
+    [0.8, 1, 58, [-20.8, -10.36], false],
+    [1, 1, 58, [20.8, 10.36], true],
+    [1, 1, 58, [-19, -23.7], false],
+    [1, 1, 58, [7, -13], false],
+    [0.8, 0.55, 45, [0, 0], true],
+    [0.8, 0.55, 45, [-148.55, -28.09], false],
+    [0.8, 0.55, 45, [0, 20], false],
+    // Tin reverses the direction of travel. Quartz has a steeper approach.
+    [0.8, 0.55, 45, [86.19, 30.08], false],
+    [0.8, 0.55, 45, [-208.38, 156.12], false],
+  ]) {
+    const planted = {},
+      lifts = { front: 0, rear: 0 };
+    for (let frame = -330; frame <= 285; frame++) {
+      const beat = frame / 30;
+      const pack = {
+        lastHit: -100,
+        charge: -Math.floor(beat),
+        rush: beat < 0 ? undefined : 100,
+        landing,
+      };
+      const pose = keeperBeat(pack, 100 + beat, beat < 0 ? landing : [95, 29], left, 0, 0, 0, size);
+      if (
+        frame === 0 &&
+        (Math.abs(pose.left - size * 43 - landing[0]) > 1e-6 ||
+          Math.abs(pose.base - landing[1]) > 1e-6)
+      )
+        throw Error("Keeper missed contact");
+      if (
+        frame === 270 &&
+        (pose.front !== -12 || pose.rear !== 11 || pose.left !== left || pose.base !== 0)
+      )
+        throw Error("Keeper missed recovery");
+      for (const side of ["front", "rear"]) {
+        const near = side === "front",
+          rise = pose[side + "Rise"],
+          lift = pose[side + "Lift"];
+        const x = pose[side],
+          y = (near ? -3 : 0) - lift;
+        const reach = Math.hypot(x - pose.hip - (near ? -4 : 5), y - pose.waist);
+        if (!(reach <= 40 && rise >= 0 && rise <= 6))
+          throw Error("Keeper leg reach " + [side, beat, reach]);
+        if (rise > 1e-6) {
+          if (frame === 0 || (short && !near)) throw Error("Lost brace");
+          if (planted[side]) lifts[side]++;
+          planted[side] = null;
+        } else {
+          const point = [(pose.left + x * size) * scale, (pose.base + y * size) * scale];
+          planted[side] ??= point;
+          if (distance(point, planted[side]) > 1e-6) throw Error("Sliding boot " + [side, beat]);
+        }
+      }
+      if (!planted.front && !planted.rear) throw Error("Unplanted keeper");
+      if (frame % 10) continue;
+      ctx.clearRect(0, 0, 480, 400);
+      ctx.save();
+      ctx.translate(224, 304);
+      ctx.scale(2, 2);
+      paintKeeper(ctx, pose, size === 1);
+      ctx.restore();
+      const data = ctx.getImageData(0, 0, 480, 400).data;
+      for (let y = 0; y < 400; y++)
+        for (let x = 0; x < 480; x += y === 0 || y === 399 ? 1 : 479)
+          if (data[(480 * y + x) * 4 + 3]) throw Error("Keeper clipped");
+    }
+    if (lifts.front < 2 || (!short && lifts.rear < 2)) throw Error("Missing keeper steps");
+  }
+}
+
+async function keeperStudy(page, rank, hit) {
+  const name = rank ? "keeper-elder" : "keeper-common";
+  const [motion, sheet] = await page.evaluate(
+    ({ rank, hit }) => {
+      const strip = document.createElement("canvas"),
+        proof = document.createElement("canvas");
+      strip.width = 300;
+      strip.height = 216 * 54;
+      proof.width = 300 * 4;
+      proof.height = 216 * 3;
+      const ink = strip.getContext("2d"),
+        grid = proof.getContext("2d");
+      const scale = canvas.width / 1920;
+      for (let frame = 0; frame < 54; frame++) {
+        while (town.tick < hit - 8 + Math.floor(frame / 3)) stepTown(town);
+        elapsed = ((frame % 3) * 100) / 3;
+        draw();
+        const pack = town.packs[2];
+        if (pack.guard !== "keeper" || Number(pack.rank) !== rank || visible.length !== 15)
+          throw Error("Missing keeper at " + town.tick);
+        if (frame === 24 && (pack.rush !== hit || pack.target.knock !== hit))
+          throw Error("Missing shove");
+        ink.drawImage(
+          canvas,
+          1610 * scale,
+          344 * scale,
+          300 * scale,
+          216 * scale,
+          0,
+          frame * 216,
+          300,
+          216,
+        );
+        const cell = [0, 10, 13, 16, 19, 22, 24, 28, 34, 40, 46, 53].indexOf(frame);
+        if (cell >= 0)
+          grid.drawImage(
+            strip,
+            0,
+            frame * 216,
+            300,
+            216,
+            (cell % 4) * 300,
+            Math.floor(cell / 4) * 216,
+            300,
+            216,
+          );
+      }
+      elapsed = 0;
+      return [strip.toDataURL("image/webp", 0.97), proof.toDataURL()];
+    },
+    { rank, hit },
+  );
+  assert.ok(motion.startsWith("data:image/webp;base64,"));
+  for (const [ext, data] of [
+    ["webp", motion],
+    ["png", sheet],
+  ])
+    fs.writeFileSync(
+      path.join(__dirname, "dist", name + "." + ext),
+      Buffer.from(data.split(",")[1], "base64"),
+    );
+  console.log(name, hit);
+}
+
 async function entrance(page, kind) {
   const result = await page.evaluate((kind) => {
     while (town.tick < 60000) {
@@ -505,7 +681,10 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     await footStudy(page);
     await bankStudy(page, false);
     await entrance(page, "veil");
+    await page.evaluate(keeperContacts);
+    await keeperStudy(page, 0, 7965);
     await entrance(page, "keeper");
+    await keeperStudy(page, 1, 27220);
   } finally {
     await browser.close();
   }

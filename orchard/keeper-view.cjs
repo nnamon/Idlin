@@ -193,6 +193,30 @@ async function compare(browser, folder, style) {
         { film, frame },
       );
     }
+    const feet = await live.evaluate((sheet) => {
+      const strip = document.createElement("canvas");
+      strip.width = 400;
+      strip.height = 240 * 64;
+      const ctx = strip.getContext("2d");
+      for (let n = 0; n < 64; n++)
+        ctx.drawImage(
+          sheet,
+          (n % 8) * 640 + 125,
+          Math.floor(n / 8) * 320 + 50,
+          400,
+          240,
+          0,
+          240 * n,
+          400,
+          240,
+        );
+      return strip.toDataURL("image/webp", 0.97);
+    }, film);
+    assert.ok(feet.startsWith("data:image/webp;base64,"));
+    fs.writeFileSync(
+      "orchard/dist/keeper-" + style + "-feet.webp",
+      Buffer.from(feet.split(",")[1], "base64"),
+    );
     const strip = await live.evaluate(async (sheet) => {
       const blob = await sheet.convertToBlob({ type: "image/webp", quality: 0.96 });
       return new Promise((resolve) => {
@@ -205,6 +229,32 @@ async function compare(browser, folder, style) {
       "orchard/dist/keeper-" + style + "-20fps.webp",
       Buffer.from(strip.split(",")[1], "base64"),
     );
+    // The second Briar shove lands one tick before the keeper dies.
+    if (style === "briar") {
+      let landing;
+      for (let at = start + 32; at <= 285; at++) {
+        owner.step();
+        assert.ok(await replay.evaluate((s) => stream.receive(s), owner.snapshot()));
+        await live.waitForFunction((t) => town.tick === t, 2284 + at);
+        if (at < 277) continue;
+        const [a, b] = await Promise.all(
+          pages.map((page) =>
+            page.evaluate(() => {
+              const site = circuitControls.field.crew[0].site;
+              if (site.fall !== 277 || site.rush !== 276) throw Error("Missing Silver collapse");
+              return [0, 1 / 30, 0.5].map((part) =>
+                basinTarget(site, circuitControls.field.tick + part),
+              );
+            }),
+          ),
+        );
+        landing ??= a[0];
+        assert.deepEqual(a, b);
+        for (const point of a) assert.deepEqual(point, landing);
+        if ([277, 280, 285].includes(at))
+          await live.screenshot({ path: "orchard/dist/keeper-fall-" + at + ".jpg", quality: 94 });
+      }
+    }
     await Promise.all(pages.map((page) => page.close()));
     assert.deepEqual(errors, []);
     console.log(style, tick, "64 frames at 20 fps");
