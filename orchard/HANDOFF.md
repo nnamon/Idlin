@@ -351,6 +351,21 @@ event participants and times. A new combination can reuse these rules.
 New terrain still needs routes, painted layers and movement checks.
 Run `content-test.cjs` after rebuilding the browser rules.
 
+**Landing recipes.** In `recipes.ts`, give each conversion a permanent ID,
+input and output stock keys, the costs below and above the ten-citizen
+threshold (ten pays the larger cost), and the output count that stops
+new batches. Set the two saved action strings. Bind the recipe to its
+role in `landingRecipe`. A new role also needs an assignment, a work
+road and viewer wording. Keep the existing bindings for paid loads.
+The still and forge each deliver one unit. Their workers take whole
+batches in crew order. The viewer estimates available inputs in the
+same order without changing the snapshot. The deck refinery spends
+surplus oil under a separate rule.
+
+Rebuild the browser rules and run `workshop-test.cjs`. Its trial still
+costs three oil and stops at two fuel. The nine- and ten-person voyages
+reload both paid jobs and reach the first lift at ticks 507 and 891.
+
 **Fitting benches.** `benches.ts` places five shops and sets the queue
 on departure. Keep the shop IDs stable when editing the deck. The fitting
 runs for 40 ticks. At age 34, `fitGlass` spends the glass or replaces the

@@ -1,4 +1,4 @@
-const { content, loot, progression, tactics } = orchardRules;
+const { content, loot, progression, recipes, tactics } = orchardRules;
 const { route, position, distance, advanceRoute, createRoutes } = orchardRules.routes;
 const {
   fixedPaths,
@@ -2237,16 +2237,16 @@ function stepTown(town, arrivals) {
       }
     }
     if (member.progress === 0 && member.direction === 1) {
-      if (role === 2 || role === 3) {
-        const resource = role === 2 ? "oil" : "iron";
-        const batch = town.crew.length < 10 ? 1 : 2;
-        if (town[resource] < batch || town[role === 2 ? "fuel" : "parts"] >= 3) {
-          member.action = role === 2 ? "Tending the still" : "Tending the forge";
+      const recipe = recipes.landingRecipe(role);
+      if (recipe) {
+        const batch = recipes.batchCost(recipe, town.crew.length);
+        if (town[recipe.input] < batch || town[recipe.output] >= recipe.stopAt) {
+          member.action = recipe.idle;
           continue;
         }
-        town[resource] -= batch;
+        town[recipe.input] -= batch;
         member.load = 1;
-        member.action = role === 2 ? "Refining oil" : "Forging fittings";
+        member.action = recipe.working;
       } else if (role === 4) {
         if (town.ferry) {
           member.action = "Winching the ferry";
@@ -2398,8 +2398,8 @@ function stepTown(town, arrivals) {
         member.fighting = true;
       }
       if (role >= 2 && !scout) {
-        if (role === 2) town.fuel++;
-        if (role === 3) town.parts++;
+        const recipe = recipes.landingRecipe(role);
+        if (recipe) town[recipe.output]++;
         if (role === 4) {
           if (!town.earlyIce && !town.packs[0].waiting) town.packs = newPacks(regionIndex(town));
           town.packs[0].waiting = false;

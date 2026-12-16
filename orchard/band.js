@@ -18,12 +18,11 @@ function liftSupply(world) {
   return world.parts === 1 ? "Fuel and fitting ready" : "Fuel and fittings ready";
 }
 
-function workshopSupply(world, member) {
-  const still = member.role === 2;
-  if ((still ? world.fuel : world.parts) >= 3)
-    return still ? "Fuel store full" : "Fittings store full";
-  const input = still ? "oil" : "iron";
-  const batch = world.crew.length < 10 ? 1 : 2;
+function workshopSupply(world, member, recipe) {
+  const { input, output, stopAt } = recipe;
+  const still = output === "fuel";
+  if (world[output] >= stopAt) return still ? "Fuel store full" : "Fittings store full";
+  const batch = recipes.batchCost(recipe, world.crew.length);
   let available = world[input];
   // Earlier hands get the first complete batches. A partial batch stays in store.
   for (const other of world.crew) {
@@ -32,16 +31,13 @@ function workshopSupply(world, member) {
   }
   if (available >= batch) return still ? "Oil ready" : "Iron ready";
   if (batch === 1) return "Waiting for " + input;
-  return (available ? "Waiting for 1 more " : "Waiting for 2 ") + input;
+  return "Waiting for " + (batch - available) + (available ? " more " : " ") + input;
 }
 
 function workerActivity(world, member) {
-  if (
-    world.phase === "landing" &&
-    ((member.role === 2 && member.action === "Tending the still") ||
-      (member.role === 3 && member.action === "Tending the forge"))
-  )
-    return workshopSupply(world, member);
+  const recipe = recipes.landingRecipe(member.role);
+  if (world.phase === "landing" && recipe && member.action === recipe.idle)
+    return workshopSupply(world, member, recipe);
   if (member.action === "Waiting for parts" && member.role === 4 && world.phase === "landing")
     return liftSupply(world);
   if (member.action === "Refining oil") return "Refining oil into fuel";

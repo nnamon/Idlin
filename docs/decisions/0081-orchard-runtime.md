@@ -13,6 +13,13 @@ Following controls. It must never run a second copy of an owner’s world.
 
 ## Workshop saves
 
+[Landing recipes](../../orchard/recipes.ts) bind role 2 to `still-v1`
+and role 3 to `forge-v1`. An outward worker carrying a load has already
+paid. Their role identifies the product even if another worker fills
+the store before they arrive. Keep those bindings for old saves. If a
+role ever offers a choice, save the selected ID at payment before adding
+the second recipe.
+
 [Glass casting](../../orchard/kiln.ts) stores a job directly in the world
 record. `glass-v1` fixes the five walks, travel ticks, two oil and one iron
 for one glass. The maker is a permanent citizen key. The berth checks
@@ -172,7 +179,8 @@ tick 5049 and repays the maker at 7494.
 6. **Content and build.** [The circuit](../../orchard/content.ts) selects
    the trails, machine, guard and hazard at each stop. The content test
    adds a stop using an existing event rule without changing the reader.
-   Recipes and special movement still live in the world script.
+   The still and forge share their recipe data with the viewer. Special
+   movement and lift priming still live in the world script.
    CI builds the portable game from
    fresh assets and tests both entry points. Compare landing, city and
    expedition captures against the approved references at broadcast size.
