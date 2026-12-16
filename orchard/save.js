@@ -541,6 +541,18 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     throw Error("Invalid flywheel");
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))
     throw Error("Incompatible expedition");
+  // The earliest Basin saves removed only the jewel on a fall. Check
+  // the original kit above before converting that pending loss.
+  if (world.tailored === undefined && world.expedition) {
+    for (const scout of world.expedition.crew) {
+      const owner = world.crew[scout.index];
+      if (owner.mantle && scout.casualties && !scout.lostKit) {
+        scout.jewel = owner.jewel;
+        scout.lostKit = loseFieldKit(scout);
+      }
+    }
+  }
+  loot.restoreMantles(world);
   for (const citizen of world.crew) {
     const pending = world.expedition?.crew[citizen.index].pendingHunting ?? 0;
     progression.migrate(citizen, pending / progression.riskXP);

@@ -441,7 +441,7 @@ same deck and anvil. Run `freight-test.cjs` after rebuilding the rules
 to check the handoffs and delivery counts through unloading.
 
 **Hunt loot.** `loot.ts` restricts the shared affix pool to effects the
-fight can resolve. The citizen’s identity and the world’s next item ID
+fight can resolve. The citizen’s identity and the next hunt roll number
 seed each roll. The level starts at one and increases with journeys up
 to the shared limit. Fortune increases the base 25% rare chance by its
 relative percentage. Draw the slot before rarity and draw a weapon family
@@ -452,7 +452,9 @@ and at release for Basin shots. Coat armour and matching resistance
 reduce stagger to a minimum of three ticks.
 
 The containing citizen owns each record. `nextLoot` starts at one for
-older saves. The Basin references worn records and checks their identity
+older saves. Subtract the lifetime count of tailored pieces from the
+next serial to recover the hunt roll number. An upgrade keeps its serial.
+The Basin references worn records and checks their identity
 on load. A loss receipt removes them from the owner on departure. Offers
 store the recipient’s simulation key until accepted or unloaded.
 `loot-test.cjs` checks both loss paths, browser roll parity and solo fights.
@@ -461,6 +463,13 @@ swap. The contact strips enlarge the live road canvas four times. The
 field uses its own Following camera. The two views use different scales.
 `smoke.cjs` captures the inventory in `loot.png`. The chat replay in
 `broadcast-test.cjs` writes `broadcast-loot.jpg` after a gift and equip.
+
+**Tailoring.** A mantle in the shoulder slot supplies the rank used by
+the figure and the hunt. The reader checks that projection against the
+bag. Before the first tailored serial, a legacy rank becomes a piece in
+crew order and the field gets a reference or a numbered loss receipt.
+The owner keeps all six hunt places. Run `mantle-test.cjs` for the bench,
+trade and loss paths and `mantle-view.cjs` for live and replay captures.
 
 **Worn pieces.** `dressedLook` in `attire.js` reads the active citizen or
 scout. Pose keys include the worn coat, charm and active weapon base

@@ -16,13 +16,14 @@ import { createRng, nextInt } from "../packages/sim/src/rng.ts";
 // A piece has one owner (the containing citizen) and one location.
 export type Piece = {
   id: number;
-  item: Item;
+  item: Item | Mantle;
   state: "carried" | "stored" | "worn";
   offer?: string;
 };
 type Member = {
   name: string;
   identity: number;
+  mantle?: number;
   loot?: Piece[];
   rescue?: { lostGear?: unknown };
   style?: string;
@@ -31,6 +32,7 @@ type Member = {
 type Town = {
   crew: Member[];
   nextLoot?: number;
+  tailored?: number;
   journeys: number;
   phase: string;
   expedition?: unknown;
@@ -54,6 +56,99 @@ export const capacity = 6;
 export function worn(member: Member) {
   return member.loot?.filter((piece) => piece.state === "worn") ?? [];
 }
+type Mantle = {
+  base: "tawny_mantle" | "silver_mantle";
+  rarity: "tailored";
+  lines: [];
+  level?: never;
+  unique?: never;
+};
+function cloth(rank: number): Mantle {
+  if (rank !== 1 && rank !== 2) throw Error("Invalid mantle rank");
+  return { base: rank === 2 ? "silver_mantle" : "tawny_mantle", rarity: "tailored", lines: [] };
+}
+export function rank(piece: Piece) {
+  return piece.item.base === "silver_mantle" ? 2 : piece.item.base === "tawny_mantle" ? 1 : 0;
+}
+function title(item: Piece["item"]) {
+  return item.rarity === "tailored"
+    ? item.base === "silver_mantle"
+      ? "Silver mantle"
+      : "Tawny mantle"
+    : itemName(item);
+}
+function slotOf(piece: Piece) {
+  return rank(piece) ? "shoulder" : baseOf(piece.item.base)!.slot;
+}
+export function shoulder(member: Member) {
+  return member.loot?.find((p) => p.state === "worn" && rank(p));
+}
+function project(member: Member) {
+  const piece = shoulder(member);
+  if (piece || member.mantle) member.mantle = piece ? rank(piece) : 0;
+}
+// One shoulder fitting can accompany a full hunt bag, including during
+// conversion. Additional mantles use ordinary places. Gifts need free space.
+function load(pieces: Piece[]) {
+  return pieces.length - Number(pieces.some((p) => rank(p)));
+}
+function tailor(town: Town, member: Member, tier: number) {
+  const id = town.nextLoot ?? 1;
+  const piece: Piece = { id, item: cloth(tier), state: "worn" };
+  town.nextLoot = id + 1;
+  town.tailored = (town.tailored ?? 0) + 1;
+  member.loot ??= [];
+  member.loot.push(piece);
+  project(member);
+  return piece;
+}
+type Customer = Member & { fur?: number; stash: number };
+export function canFit(member: Customer) {
+  return (
+    !!member.fur &&
+    member.fur > (member.mantle ?? 0) &&
+    !!(member.mantle || member.stash) &&
+    (member.loot?.length ?? 0) <= capacity + Number(!!member.mantle)
+  );
+}
+export function fitMantle(town: Town & { setGlass: number }, member: Customer) {
+  if (!canFit(member)) return false;
+  const worn = shoulder(member);
+  if (worn) {
+    worn.item = cloth(member.fur!);
+    project(member);
+  } else {
+    tailor(town, member, member.fur!);
+    member.stash--;
+    town.setGlass++;
+  }
+  member.fur = 0;
+  return true;
+}
+type Scout = Member & { lostKit?: Record<string, number>; casualties?: number };
+export function restoreMantles(town: Town & { expedition?: { crew: Scout[] } }) {
+  const legacy = town.tailored === undefined;
+  for (const [i, member] of town.crew.entries()) {
+    const scout = town.expedition?.crew[i];
+    if (legacy && member.mantle) {
+      const piece = tailor(town, member, member.mantle);
+      if (scout?.lostKit) {
+        const label = title(piece.item);
+        if (scout.lostKit[label] !== 1) throw Error("Invalid mantle loss");
+        delete scout.lostKit[label];
+        scout.lostKit["#" + piece.id + " " + label] = 1;
+      } else if (scout) {
+        scout.loot ??= [];
+        scout.loot.push(piece);
+      }
+    }
+    for (const actor of [member, scout]) {
+      if (!actor) continue;
+      const piece = shoulder(actor);
+      if ((actor.mantle ?? 0) !== (piece ? rank(piece) : 0)) throw Error("Invalid worn mantle");
+    }
+  }
+}
 function huntItem(item: Item) {
   if (item.rarity === "unique") return false;
   const base = baseOf(item.base)!;
@@ -73,6 +168,9 @@ export function validate(town: Town) {
   const next = town.nextLoot === undefined ? 1 : town.nextLoot;
   if (!Number.isSafeInteger(next) || next < 1 || next >= Number.MAX_SAFE_INTEGER)
     throw Error("Invalid item sequence");
+  let remaining = town.tailored ?? 0;
+  if (!Number.isSafeInteger(remaining) || remaining < 0 || remaining >= next)
+    throw Error("Invalid tailored sequence");
   for (const member of town.crew) {
     const receipt = member.rescue?.lostGear;
     if (receipt !== undefined) {
@@ -89,12 +187,25 @@ export function validate(town: Town) {
       }
     }
     if (member.loot === undefined) continue;
-    if (!Array.isArray(member.loot) || member.loot.length > capacity || bags.has(member.loot))
+    if (!Array.isArray(member.loot) || member.loot.length > capacity + 1 || bags.has(member.loot))
       throw Error("Invalid equipment");
     bags.add(member.loot);
     const equipped = new Set<string>();
     for (const piece of member.loot) {
-      const item = readItem(piece?.item, true);
+      const raw = piece?.item;
+      const tailored = raw?.rarity === "tailored";
+      if (
+        tailored &&
+        (!rank(piece) ||
+          --remaining < 0 ||
+          piece.state === "carried" ||
+          !Array.isArray(raw.lines) ||
+          raw.lines.length ||
+          raw.level !== undefined ||
+          raw.unique !== undefined)
+      )
+        throw Error("Invalid tailored equipment");
+      const item = tailored ? cloth(rank(piece)) : readItem(raw, true);
       if (
         !item ||
         !Number.isSafeInteger(piece.id) ||
@@ -108,26 +219,27 @@ export function validate(town: Town) {
             !town.crew.some((other) => other !== member && other.name === piece.offer))) ||
         !["stored", "carried", "worn"].includes(piece.state) ||
         (piece.state === "carried" && (town.phase === "travel" || town.phase === "unloading")) ||
-        !huntItem(item)
+        (item.rarity !== "tailored" && !huntItem(item))
       )
         throw Error("Invalid hunt reward");
       piece.item = item;
       ids.add(piece.id);
       if (piece.state === "worn") {
-        const slot = baseOf(item.base)!.slot;
+        const slot = slotOf(piece);
         if (equipped.has(slot)) throw Error("Duplicate equipment slot");
         equipped.add(slot);
       }
     }
+    if (load(member.loot) > capacity) throw Error("Invalid equipment capacity");
   }
 }
 
 export function drop(town: Town, member: Member) {
   member.loot ??= [];
   const pieces = member.loot;
-  if (pieces.length >= capacity) return;
+  if (load(pieces) >= capacity) return;
   const id = town.nextLoot ?? 1;
-  const rng = createRng(member.identity ^ Math.imul(id, 0x9e3779b9));
+  const rng = createRng(member.identity ^ Math.imul(id - (town.tailored ?? 0), 0x9e3779b9));
   const slot = slots[nextInt(rng, slots.length)]!;
   const fortune =
     worn(member)
@@ -160,12 +272,14 @@ export function bank(member: Member) {
 }
 export function lose(member: Member, state: "carried" | "worn") {
   const lost: Record<string, number> = {};
+  const losesMantle = state === "worn" && shoulder(member);
   if (member.loot)
     member.loot = member.loot.filter((piece) => {
       if (piece.state !== state) return true;
-      lost["#" + piece.id + " " + itemName(piece.item)] = 1;
+      lost["#" + piece.id + " " + title(piece.item)] = 1;
       return false;
     });
+  if (losesMantle) project(member);
   return lost;
 }
 
@@ -198,9 +312,8 @@ export function order(town: Town, member: Member, command: string) {
     if (piece.state !== "stored") return false;
     if (verb === "wear") {
       delete piece.offer;
-      const slot = baseOf(piece.item.base)!.slot;
-      for (const other of worn(member))
-        if (baseOf(other.item.base)!.slot === slot) other.state = "stored";
+      const slot = slotOf(piece);
+      for (const other of worn(member)) if (slotOf(other) === slot) other.state = "stored";
       piece.state = "worn";
     } else {
       if (verb === "give") {
@@ -213,6 +326,7 @@ export function order(town: Town, member: Member, command: string) {
       member.loot.splice(member.loot.indexOf(piece), 1);
     }
   }
+  project(member);
   return true;
 }
 
@@ -292,8 +406,9 @@ function resolveHit(
 ) {
   const items: Item[] = [];
   const charm = member.loot?.find((p) => p.state === "worn" && p.item.base === "charm");
-  if (charm) items.push(charm.item);
-  if (choice && weaponStyle(choice) === styleOf(member)) items.push(choice.item);
+  if (charm && charm.item.rarity !== "tailored") items.push(charm.item);
+  if (choice && choice.item.rarity !== "tailored" && weaponStyle(choice) === styleOf(member))
+    items.push(choice.item);
   if (!items.length) return blow;
   const mods = gearModifiers(items);
   if (!mods.length) return blow;
@@ -313,7 +428,7 @@ export function compareWeapon(member: Member, piece: Piece, blow: number) {
     [current, -1],
     [piece, 1],
   ] as const) {
-    if (!part || weaponStyle(part) !== styleOf(member)) continue;
+    if (!part || part.item.rarity === "tailored" || weaponStyle(part) !== styleOf(member)) continue;
     const base = baseOf(part.item.base)!;
     changes.set(
       "base",
@@ -341,7 +456,9 @@ export function compareWeapon(member: Member, piece: Piece, blow: number) {
   };
 }
 export function stagger(member: Member, ticks: number, element: Element) {
-  const defence = gearDefence(worn(member).map((p) => p.item));
+  const defence = gearDefence(
+    worn(member).flatMap((p) => (p.item.rarity === "tailored" ? [] : [p.item])),
+  );
   const protection =
     Math.ceil(defence.armour / 30) + Math.ceil((defence.resist?.[element] ?? 0) / 1000);
   return Math.max(3, ticks - protection);
@@ -350,11 +467,13 @@ export function describe(piece: Piece) {
   return {
     id: piece.id,
     state: piece.state,
-    name: itemName(piece.item),
+    name: title(piece.item),
     rarity: piece.item.rarity,
     level: piece.item.level,
-    lines: piece.item.lines.map((roll) =>
-      roll.line === "fortune" ? `+${roll.value}% rare drops T${roll.tier}` : lineText(roll),
-    ),
+    lines: rank(piece)
+      ? ["Road stagger −" + 2 * rank(piece) + " ticks", "Boar knock-down 12 → 7 ticks"]
+      : piece.item.lines.map((roll) =>
+          roll.line === "fortune" ? `+${roll.value}% rare drops T${roll.tier}` : lineText(roll),
+        ),
   };
 }

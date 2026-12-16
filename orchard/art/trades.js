@@ -235,7 +235,7 @@ function itemStudy(name, jewel) {
     const reward = name
       .toLowerCase()
       .match(
-        /\b(short blade|long blade|great blade|short bow|long bow|war bow|carbine|long musket|musket|thorn switch|briar staff|elder staff|padded coat|charm)\b/,
+        /\b(short blade|long blade|great blade|short bow|long bow|war bow|carbine|long musket|musket|thorn switch|briar staff|elder staff|padded coat|tawny mantle|silver mantle|charm)\b/,
       );
     if (reward) name = reward[1].replace(" ", "_");
   }
@@ -349,7 +349,35 @@ function itemStudy(name, jewel) {
     disc(0, 0, 9, 10, gold);
     disc(0, 0, 7, 8, wash(-2, -7, 1, 9, "#fdeb9c", "#eda628", "#652532"));
     disc(-2, -4, 2, 1.7, "#fffbe8");
-  } else if (/pelt|mantle|harness/.test(name)) {
+  } else if (/mantle/i.test(name)) {
+    const silver = /silver/i.test(name);
+    const shade = silver ? "#1d2236" : "#371f2a";
+    const light = silver ? "#c2ced0" : "#e8be87";
+    const fur = silver ? "#748391" : "#9f623f";
+    const under = silver ? "#39394b" : "#56372f";
+    const wool = wash(-15, -6, 13, 10, shade, fur, light, under, shade, fur);
+    path("M-12 -9 Q0 -18 12 -9 L17 12 Q0 21 -17 12Z", dark);
+    path("M-11 -9 Q0 -16 11 -9 L16 11 Q0 20 -16 11Z", wool);
+    path("M-7 -5 L-10 13 L-3 1 L-4 15 L2 15 L0 -5 L9 14 L6 -7Z", shade);
+    path("M-15 10 Q0 18 15 10", light, 1.1);
+    path(
+      "M-16 -5 Q-10 -18 0 -16 Q10 -18 16 -5 L12 -6 L13 -2 L8 -3 L6 1 L0 -1 L-6 1 L-9 -4 L-14 -2 L-12 -6Z",
+      under,
+    );
+    path(
+      "M-15 -7 Q-10 -18 0 -16 Q10 -18 15 -7 L11 -8 L9 -4 L5 -6 L0 -2 L-6 -6 L-10 -4 L-11 -8Z",
+      wash(0, -16, 0, -3, light, fur, under),
+    );
+    path("M-8 -13 Q0 -17 8 -13 Q0 -2 -8 -13", dark);
+    for (const side of [-1, 1]) {
+      for (let i = 0; i < 5; i++) {
+        const x = side * (3 + i * 2);
+        rod(x, -7 - i, x + side * 1.6, -4 - i, silver ? 1.6 : 1, light);
+      }
+    }
+    disc(0, -3, 2.6, 2.6, gold);
+    disc(0, -3, 1.3, 1.3, glass);
+  } else if (/pelt|harness/.test(name)) {
     path(
       "M-16 9L-9 -11L1 -15L10 -11L16 10L9 7L10 14L-2 9L-10 13L-9 6Z",
       /Silver/.test(name) ? steel : gold,

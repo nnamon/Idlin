@@ -46,18 +46,23 @@ export function equipmentRecord(world: Party) {
       owner: owner.name,
       glass: glass(owner),
       bag:
-        owner.loot?.map(({ id, item, state, offer }) => ({
-          id,
-          item: {
-            base: item.base,
-            level: item.level,
-            rarity: item.rarity,
-            unique: item.unique,
-            lines: item.lines.map(({ line, tier, value }) => ({ line, tier, value })),
-          },
-          state,
-          ...(offer === undefined ? {} : { offer }),
-        })) ?? null,
+        owner.loot?.map(
+          ({ id, item, state, offer }): Piece => ({
+            id,
+            item:
+              item.rarity === "tailored"
+                ? { base: item.base, rarity: "tailored", lines: [] }
+                : {
+                    base: item.base,
+                    level: item.level,
+                    rarity: item.rarity,
+                    unique: item.unique,
+                    lines: item.lines.map(({ line, tier, value }) => ({ line, tier, value })),
+                  },
+            state,
+            ...(offer === undefined ? {} : { offer }),
+          }),
+        ) ?? null,
       field: scout
         ? { glass: glass(scout), worn: scout.loot?.map((piece) => piece.id) ?? null }
         : null,

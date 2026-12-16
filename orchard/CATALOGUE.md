@@ -1638,7 +1638,7 @@ Keep the skirt outline in `dressEdge`: the cleat mask uses it too.
 | ----------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
 | `grip`, then `harness`  | Cleats, then pack and split tails                                           | `fitGlass` with `bootsFirst`; B orders the next fitting                    |
 | `inlay`                 | Glass edge and insets; the blade path adds plates and a long cloak at three | `fitGlass`; `hunt` reads damage from the count                             |
-| `pelt`, `fur`, `mantle` | Carried roll, then tawny or silver mantle. `collarOnly` hides the cloak.    | Lynx hunt and tailoring at the bench; M toggles collar                     |
+| `pelt`, `fur`, `mantle` | Carried pelt, stored fur, then the worn shoulder piece’s rank.              | Lynx hunt and tailoring at the bench; M toggles collar                     |
 | `quill`, `plume`        | A heron feather moves from Carried to Equipped on return                    | Reed or mantled heron; the flood takes loose feathers                      |
 | `seal`, `rosin`         | Flower clasp, sole treatment                                                | Abbey and winter work                                                      |
 | `tusk`, `otterFang`     | Trophy carried until consumed on the next elite hit                         | Winter boar or Pale Mere otter drive                                       |
@@ -1665,6 +1665,10 @@ Run the [commands](README.md#build-and-verify) from the repo root.
   `backgroundStudy` argument of `miniature` or `cameo` to draw an earlier
   study in the same slot. These alternates are source only. They add no
   atlas pages, roster entries or NPCs to the simulation.
+- `mantle-view.cjs` compares the live inventory text, pose and portrait
+  against a fresh replay at 1920 and 1280. Check the numbered mantle
+  through fitting, upgrade, storage, offer and acceptance. Compare the
+  two Basin losses with the ferry rescue and the stored replacement.
 - `mantles.png` pairs full and collar-only fittings when xXxKittyKatxXx
   earns silver fur and OatmilkOtis earns tawny fur. `mantles.webp` loops the profile walk.
   Compare `mantles-rear.webp` at the same stride (24 frames in 0.88 seconds).

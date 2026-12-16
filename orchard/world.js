@@ -1013,12 +1013,7 @@ function pressFruit(town, member, work) {
 function fitGlass(town, member) {
   orchardRules.spotlight.note(town, member.name, "fitting");
   if (member.tailoring) {
-    if (!member.mantle) {
-      member.stash--;
-      town.setGlass++;
-    }
-    member.mantle = member.fur;
-    member.fur = 0;
+    if (!loot.fitMantle(town, member)) return;
     town.notice = [
       member.name,
       member.mantle === 2 ? "Fitted a silver mantle" : "Fitted a tawny mantle",
@@ -2471,7 +2466,7 @@ function advanceTown(town, arrivals) {
     for (const member of town.crew) {
       loot.bank(member);
       const held = fitted(member);
-      member.tailoring = !!(member.fur && (member.stash || member.mantle) && !member.reserved);
+      member.tailoring = !member.reserved && loot.canFit(member);
       member.settingTrip =
         member.tailoring ||
         (!member.reserved &&

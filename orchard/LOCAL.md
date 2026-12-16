@@ -336,7 +336,7 @@ your stored river glass. Invalid orders leave your rule alone. Send
 `!fit default` to resume automatic fittings. Send these orders outside
 the Basin.
 
-### Hunt loot
+### Hunt loot and tailored mantles
 
 Press I and open Loot to read a piece’s number and modifiers. The local
 broadcast shows equipment changes as the owner receives orders. Send
@@ -349,13 +349,32 @@ these during travel between landings, outside the Basin.
   piece until then. Wearing it cancels the offer. A new offer replaces it.
 - `!discard 1` permanently removes a stored piece.
 
-The three slots hold a coat, a charm and one weapon.
+You can wear a coat, a charm, one weapon and a mantle.
 Choose `!sword` for blades, `!bow` for bows, `!musket` for guns or
 `!briar` for thorn switches and staves while style changes are available. A mismatched piece stays worn and can still be lost in the
 Basin. Its modifiers are inactive until the style matches.
 
-Each citizen has six places including worn gear. At capacity they cannot
-receive gifts or collect another hunt item. The other hunt rewards still apply.
+Bring a lynx pelt home from Rimewater to have a mantle fitted at the
+bench. The first fitting costs one stored river glass. Wear your tawny
+mantle to upgrade it with silver fur for free. It keeps its number.
+A tawny mantle cuts two ticks from road stagger and a silver one cuts
+four. Both shorten a boar knock-down from twelve ticks to seven.
+M or `!mantle` switches between the full cloak and the collar. Your
+choice stays with you when you trade the mantle.
+
+Only the mantle you wear counts at the hunt and the bench. Store it
+to collect pelts for another mantle to trade. Even during a booked
+upgrade, taking off the tawny mantle before the clasp closes makes
+a separate silver mantle for one glass. Without glass, you keep the
+fur for a later crossing.
+
+You have six places for hunt items, including worn gear. One mantle
+fits alongside them. A second mantle takes a regular place. Gifts
+require fewer than six pieces in total when offered and accepted.
+Full on the card means you cannot accept a gift.
+A stored or offered mantle gives no protection. It stays aboard if
+you fall or miss the departure in Alder Basin. A worn mantle is lost
+in either case, but survives an ordinary flood rescue.
 
 ### City work and expeditions
 

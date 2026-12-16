@@ -1214,9 +1214,21 @@ function gait(member, work, trip, laden, scale, fraction) {
       member.road.stairStart != null &&
       member.progress >= member.road.stairStart &&
       member.progress <= member.road.stairEnd;
-    const start = step?.tick === town.tick - 1 ? step.end : (member.identity % 29) / 29;
+    // The still and forge record the distance walked. A viewer joining
+    // mid-shift must see the same leading foot as one watching all along.
+    const seed = (member.identity % 29) / 29;
+    const batch = stream && work?.batch && town.phase === "travel";
+    const strideLength = batch ? 64 * (0.7 + berth(member)[1] * 0.00034) * scale * 1.08 : length;
+    const strideDistance = batch ? Math.hypot(across, slope) : distance;
+    const start = batch
+      ? seed + (member.walk - strideDistance) / strideLength
+      : step?.tick === town.tick - 1
+        ? step.end
+        : seed;
     const prior = step;
-    const pace = rail ? Math.abs(member.progress - member.prior) / railStride : distance / length;
+    const pace = rail
+      ? Math.abs(member.progress - member.prior) / railStride
+      : strideDistance / strideLength;
     step = { tick: town.tick, start, end: start + pace, angle, rail };
     const stair =
       work || member.transfer
@@ -2816,7 +2828,7 @@ function fieldInventory(field, member) {
         const piece = town.crew[member.index]?.loot?.find((p) =>
           label.startsWith("#" + p.id + " "),
         );
-        return [piece ? label + " · Level " + piece.item.level : label, count];
+        return [piece?.item.level ? label + " · Level " + piece.item.level : label, count];
       }),
     ],
     [
@@ -2854,14 +2866,13 @@ function inventoryGroups(member) {
   if (member.sash) (member.sash.worn ? equipped : stored).push(["Silver sash", 1]);
   if (member.basinStyle || loot.weapon(member)) equipped.push([loot.styleOf(member), 1]);
   for (const piece of member.loot ?? []) {
-    if (!loot.weaponStyle(piece)) continue;
+    if (!loot.weaponStyle(piece) && !loot.rank(piece)) continue;
     const group = piece.state === "worn" ? equipped : piece.state === "stored" ? stored : carried;
     group.push(["#" + piece.id + " " + loot.describe(piece).name, 1, null, piece.item.base]);
   }
   if (member.inlay) equipped.push(["Glass inlay", member.inlay]);
   if (member.grip) equipped.push(["Ice cleats", 1]);
   if (member.harness) equipped.push(["Pack harness", 1]);
-  if (member.mantle) equipped.push([member.mantle === 2 ? "Silver mantle" : "Tawny mantle", 1]);
   if (member.plume) equipped.push([feather(member.plume), 1]);
   if (member.seal) equipped.push(["Abbey seal", 1]);
   if (member.cordial) stored.push(["Pear cordial", 1]);
@@ -3028,16 +3039,30 @@ function showRewards(ledger, pieces, aboard) {
   const title = document.createElement("h4");
   title.textContent = detail.name;
   const info = document.createElement("small");
-  info.textContent =
-    "#" + piece.id + " · " + detail.rarity + " · Lv " + detail.level + " · " + detail.state;
+  const tier = loot.rank(piece);
+  const kind = tier ? "tailored" : detail.rarity + " · Lv " + detail.level;
+  info.textContent = "#" + piece.id + " · " + kind + " · " + detail.state;
+  if (piece.offer) info.append(" · offered to " + citizenLabel(piece.offer));
   row.append(itemStudy(piece.item.base), title, info);
-  if (pieces.length === loot.capacity) info.append(" · Full");
+  if (pieces.length >= loot.capacity) info.append(" · Full");
   const comparison = loot.compareWeapon(selected, piece, huntBlow(selected));
   function note(message, dim = false) {
     const text = document.createElement("p");
     text.textContent = message;
     if (dim) text.className = "inactive";
     row.append(text);
+  }
+  if (tier && piece.state === "stored") {
+    const current = loot.shoulder(selected);
+    if (current)
+      note(
+        "Replaces #" +
+          current.id +
+          " · Road stagger −" +
+          2 * loot.rank(current) +
+          " → −" +
+          2 * tier,
+      );
   }
   if (comparison) {
     const { style, matches, current, before, after, changes } = comparison;

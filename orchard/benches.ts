@@ -441,7 +441,9 @@ export function createBenches(
     member.face = age >= 0 && age <= 40 ? face : Math.sign(work.left - work.prior) || member.face;
     member.action = work.setting
       ? member.tailoring
-        ? "Clasping the mantle"
+        ? age > 34
+          ? "Finishing at the bench"
+          : "Clasping the mantle"
         : "Setting glass"
       : along
         ? age < 0

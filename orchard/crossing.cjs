@@ -180,7 +180,12 @@ function embark() {
   scout.grip = false;
   town = unpackWorld(packWorld(town), names);
   stepVoyage(town);
-  assert.deepEqual(town.crew[0].lastKitLoss, receipt);
+  // The old field receipt acquires the owner's new serial on conversion.
+  const { "Silver mantle": silver, ...other } = receipt;
+  assert.deepEqual(town.crew[0].lastKitLoss, {
+    ...other,
+    ["#" + (town.nextLoot - 1) + " Silver mantle"]: silver,
+  });
   assert.deepEqual(town.crew[0].sash, stored);
   assert.equal(town.crew[0].laurel, undefined);
   assert.equal(town.crew[0].stash, owner.stash);

@@ -38,6 +38,13 @@ async function run() {
         cast.drawImage(get("likeness"), (m.look.face % 5) * 144, Math.floor(m.look.face / 5) * 172);
       }
       if (faces.size !== 15) throw Error("Worn gear obscured citizen identity");
+      const cloaked = new Set();
+      const mantle = piece("silver_mantle", 3);
+      for (const m of town.crew) {
+        showLikeness({ ...m, loot: [...both, mantle], mantle: loot.rank(mantle) });
+        cloaked.add(get("likeness").toDataURL());
+      }
+      if (cloaked.size !== 15) throw Error("Mantle obscured citizen identity");
       const wearer = { ...town.crew[3] };
       selected = wearer;
       function figure(ctx, dir, i, y) {
