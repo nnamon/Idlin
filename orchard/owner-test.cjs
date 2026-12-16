@@ -65,7 +65,7 @@ try {
   const placed = unpack(openVoyage(names, pantry).snapshot(), names);
   assert.equal(placed.crew.find((m) => m.bottling)?.bottling.name, "dunkmaster3000");
   const resumed = openVoyage(names, file);
-  for (let i = JSON.parse(resumed.snapshot())[0].tick; i < 14500; i++) resumed.step();
+  for (let i = JSON.parse(resumed.snapshot())[0].tick; i < 14700; i++) resumed.step();
   resumed.stop();
   assert.deepEqual(send(event("LuckyLuka_", "!flywheel"), event("joshyboy88", "!flywheel")), [
     "rejected",

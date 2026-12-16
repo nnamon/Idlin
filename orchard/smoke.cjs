@@ -44,11 +44,11 @@ async function inspectHunt(page) {
   await advance(1100, "moss_and_mud");
   assert.doesNotMatch(await panel.innerText(), /feather/);
   assert.notEqual(await card.textContent(), "Heron hunt complete");
-  await advance(8191, "pixel_pete");
+  await advance(8241, "pixel_pete");
   assert.ok(await panel.isHidden());
   assert.equal(await page.locator("#activity").innerText(), "Preparing to return");
   await page.screenshot({ path: "orchard/dist/following.jpg", quality: 94 });
-  await advance(8193, "pixel_pete");
+  await advance(8243, "pixel_pete");
   assert.equal(await page.locator("#activity").innerText(), "Returning to the quay");
   await page.keyboard.press("i");
   const group = (title) => panel.locator("dl").filter({ hasText: title }).innerText();
@@ -91,7 +91,7 @@ async function inspectHunt(page) {
   await panel.screenshot({ path: "orchard/dist/skills.png" });
   await panel.getByRole("button", { name: "Show equipment" }).click();
   assert.ok(state === (await page.evaluate(() => packWorld(town))));
-  await advance(8312, "pixel_pete");
+  await advance(8362, "pixel_pete");
   assert.doesNotMatch(await group("Carried"), /feather/);
   assert.match(await group("Equipped"), /Red heron feather/);
   await page.keyboard.press("Escape");

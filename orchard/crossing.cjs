@@ -29,7 +29,7 @@ const names = fs
     previous = new Map();
   const checked = new Set();
   let resumed, checkAt;
-  while (town.tick < 14404) {
+  while (town.tick < 14488) {
     const phase = town.phase;
     stepVoyage(town);
     if (resumed) {
@@ -73,7 +73,7 @@ const names = fs
   assert.ok(close < 1100 && longest < 20);
   assert.equal(checked.size, 2);
   assert.equal(resumed, null);
-  assert.deepEqual(departures, [2284, 6629, 8273, 9881, 11442, 12922, 14404]);
+  assert.deepEqual(departures, [2284, 6463, 8107, 9765, 11326, 13006, 14488]);
 }
 const {
   route,
@@ -183,7 +183,7 @@ function embark() {
   assert.deepEqual(town.crew[0].sash, stored);
   assert.equal(town.crew[0].laurel, undefined);
   assert.equal(town.crew[0].stash, owner.stash);
-  assert.equal(town.crew[0].skill, owner.skill);
+  assert.equal(town.crew[0].xp.hunting, owner.xp.hunting);
   assert.equal(town.crew[0].identity, owner.identity);
   assert.deepEqual(town.lastBasin.missing, [scout.name]);
   assert.equal(town.lastBasin.lost, 3);
@@ -415,7 +415,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
   const town = contest("sword", true),
     field = town.expedition,
     scout = field.crew[0];
-  const prior = town.crew[0].skill;
+  const prior = town.crew[0].xp.hunting ?? 0;
   const banked = scout.saved;
   scout.saved = 1.5;
   assert.throws(() => unpackWorld(packWorld(town), names), /Incompatible expedition/);
@@ -423,17 +423,18 @@ function contest(style, push, assistance = false, recallAt = 0) {
   const beforeHauling = town.crew[0].xp.hauling ?? 0;
   assert.equal(scout.wounds, 4);
   assert.ok(scout.bundle);
-  assert.equal(scout.earnedSkill, 0);
+  assert.equal(scout.pendingHunting, 0);
   assert.ok(fieldCommand(field, scout.name, "gather Pears"));
   assert.equal(fieldActivity(scout, field), "Delivering opal");
   assert.equal(fieldDelivery(scout), "15 carried · Next: pears · 0 banked");
   while (!scout.saved && field.tick < basinDeadline) stepVoyage(town);
   assert.equal(fieldActivity(scout, field), "Unloading");
-  assert.equal(fieldDelivery(scout), "Next: pears · 15 banked · +1 skill");
-  assert.equal(scout.earnedSkill, 1);
+  assert.equal(fieldDelivery(scout), "Next: pears · 15 banked · +1200 Hunting XP pending");
+  assert.equal(scout.pendingHunting, 1200);
+  assert.equal(town.crew[0].xp.hunting ?? 0, prior);
   assert.equal(scout.push, false);
   while (town.expedition) stepVoyage(town);
-  assert.equal(town.crew[0].skill, prior + 1);
+  assert.equal(town.crew[0].xp.hunting, prior + 1200);
   assert.equal(town.crew[0].xp.hauling, beforeHauling + scout.saved * 3);
   assert.equal(town.crew[0].jewel.rank, 2);
   console.log("Opal retreat, casualty, recovery and delivery passed");
@@ -477,7 +478,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
   const town = valley(names, true);
   let copy;
   let peak = 0;
-  while (town.tick < 14404) {
+  while (town.tick < 14488) {
     stepVoyage(town);
     if (copy) stepVoyage(copy);
     if (town.tick === 9631) copy = unpackWorld(packWorld(town), names);
@@ -504,7 +505,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
 {
   const town = embark();
   assert.equal(orderWheel(town), false);
-  while (town.tick < 14404) stepVoyage(town);
+  while (town.tick < 14488) stepVoyage(town);
   const control = unpackWorld(packWorld(town), names);
   assert.ok(orderWheel(town));
   assert.ok(orderWheel(town));
@@ -568,7 +569,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
         jewel: { ...m.jewel, amber },
         load: 0,
         stun: 0,
-        skill: 0,
+        xp: {},
         inlay: 0,
         mantle: 0,
         tusk: false,

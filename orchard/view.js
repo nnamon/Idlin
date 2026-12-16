@@ -2904,12 +2904,13 @@ function refreshOrders() {
   if (showingLoot) groups.length = 0;
   if (showingSkills && !field)
     groups.splice(0, groups.length, ["Skills", progression.ledger(owner)]);
-  const skill = (owner.skill ?? 0) + (field ? selected.earnedSkill : 0);
+  const pending = field ? selected.pendingHunting : 0;
   const deaths = (owner.deaths ?? 0) + (field ? selected.casualties : 0);
   const signature = JSON.stringify([
     selected.name,
     !!field,
-    inspecting && skill,
+    inspecting && pending,
+    inspecting && progression.huntingLevel(owner),
     inspecting && progression.damage(owner),
     inspecting && deaths,
     pieces,
@@ -2926,16 +2927,27 @@ function refreshOrders() {
   if (inspecting && !basinMode) {
     const badge = document.createElement(field ? "span" : "button");
     badge.title = field
-      ? "Skill after return · " + skill
-      : "Skill " + skill + " · +" + progression.damage(owner) + " damage";
-    if (deaths) badge.title += " · Deaths: " + deaths;
+      ? pending
+        ? "+" + pending + " Hunting XP pending"
+        : ""
+      : "Hunting " +
+        progression.huntingLevel(owner) +
+        " · +" +
+        progression.damage(owner) +
+        " damage";
+    if (deaths) badge.title += (badge.title ? " · " : "") + "Deaths: " + deaths;
     badge.setAttribute("aria-label", badge.title);
-    badge.append(itemStudy("Skill"), String(skill));
-    if (deaths) badge.append(" · " + deaths + (deaths === 1 ? " death" : " deaths"));
+    if (!field || pending)
+      badge.append(
+        itemStudy("Skill"),
+        field ? "+" + pending + " Hunting XP" : showingSkills ? "Kit" : "Skills",
+      );
+    if (deaths)
+      badge.append(
+        (field && !pending ? "" : " · ") + deaths + (deaths === 1 ? " death" : " deaths"),
+      );
     if (!field) {
       badge.className = "skills";
-      if (showingSkills || !pieces.length) badge.append(showingSkills ? " · Kit" : " · Skills");
-      else badge.title = "Show skills · " + badge.title;
       badge.setAttribute("aria-label", showingSkills ? "Show equipment" : "Show skills");
       badge.onclick = () => {
         showingLoot = false;
@@ -2945,7 +2957,7 @@ function refreshOrders() {
         orders.querySelector(".skills")?.focus({ preventScroll: true });
       };
     }
-    heading.append(badge);
+    if (!field || pending || deaths) heading.append(badge);
     if (pieces.length) {
       const open = document.createElement("button");
       open.className = "rewards";

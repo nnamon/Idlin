@@ -37,11 +37,12 @@ for (let tick = 1; tick <= 36000 * hours; tick++) {
   const records = JSON.parse(actual),
     town = records[0];
   assert.equal(town.tick, tick);
-  assert.equal(
-    records.filter((row) => typeof row.identity === "number" && typeof row.skill === "number")
-      .length,
-    names.length,
-  );
+  const roster = records[town.crew[0]];
+  assert.equal(roster.length, names.length);
+  for (const [id] of roster) {
+    assert.ok(Number.isSafeInteger(records[id].identity));
+    assert.ok(!Object.hasOwn(records[id], "skill"));
+  }
   for (const amount of [town.iron, town.fuel, town.parts, town.oil, town.glass]) {
     assert.ok(Number.isSafeInteger(amount) && amount >= 0, "Invalid city stock at " + tick);
   }

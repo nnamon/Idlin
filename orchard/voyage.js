@@ -27,21 +27,29 @@ function validFieldRisk(member, tick) {
   if (
     member.push === undefined &&
     member.casualties === undefined &&
-    member.earnedSkill === undefined
+    member.earnedSkill === undefined &&
+    member.pendingHunting === undefined
   ) {
     member.push = false;
-    member.casualties = member.earnedSkill = 0;
+    member.casualties = member.pendingHunting = 0;
     member.fell = member.lostJewel = null;
+  }
+  if (Object.hasOwn(member, "earnedSkill")) {
+    if (Object.hasOwn(member, "pendingHunting") || !Number.isSafeInteger(member.earnedSkill))
+      return false;
+    member.pendingHunting = member.earnedSkill * progression.riskXP;
+    delete member.earnedSkill;
   }
   return (
     typeof member.push === "boolean" &&
     Number.isSafeInteger(member.casualties) &&
     member.casualties >= 0 &&
-    Number.isSafeInteger(member.earnedSkill) &&
-    member.earnedSkill >= 0 &&
+    Number.isSafeInteger(member.pendingHunting) &&
+    member.pendingHunting % progression.riskXP === 0 &&
+    member.pendingHunting >= 0 &&
     Number.isSafeInteger(member.saved) &&
     Number.isSafeInteger(member.saved * 3) &&
-    member.earnedSkill <= member.saved &&
+    member.pendingHunting / progression.riskXP <= member.saved &&
     (member.state !== "fallen" ||
       (member.casualties > 0 &&
         !member.push &&
@@ -251,7 +259,7 @@ function departBasin(town) {
     member.basinCloth = scout.madderEarned;
     member.look = scout.look;
     if (scout.saved) progression.award(member, "hauling", scout.saved * 3);
-    member.skill += scout.earnedSkill ?? 0;
+    if (scout.pendingHunting) progression.award(member, "hunting", scout.pendingHunting);
     if (scout.casualties) {
       fallen.push(scout.name);
       member.deaths = (member.deaths ?? 0) + scout.casualties;

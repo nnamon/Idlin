@@ -1021,7 +1021,7 @@ ticks. `otter.cjs` records `seed-press.webp` from tick 8874 (82 frames,
 
 ### Court loom
 
-The first reel bearing reaches the quay at tick 4939. Its housing supplies
+The first reel bearing reaches the quay at tick 4967. Its housing supplies
 one fitting. The court keeps the insert in `town.reelBearing` until a citizen
 starts weaving. At tick 7200 quietkoala installs it. The spindle turns once
 per shuttle cycle (13 ticks) while the loom is in use. The upgrade changes
@@ -1074,10 +1074,10 @@ the same. `liftProgress` also drives the cable, pulley and drum rotation.
 The keeper pays out the line on the approach and it retracts after the
 bridge sinks.
 
-`winch.cjs` records `drum.webp` from tick 10218 (120 frames, 298×136)
-and `drum-lift.webp` from tick 10828 (72 frames, 312×224), both at 20 fps.
+`winch.cjs` records `drum.webp` from tick 10418 (120 frames, 298×136)
+and `drum-lift.webp` from tick 11028 (72 frames, 312×224), both at 20 fps.
 The matching PNGs sample nine poses each. The JPEGs show the full crew.
-At tick 10853 the first scout starts crossing. `dispatch.cjs` repeats
+At tick 11053 the first scout starts crossing. `dispatch.cjs` repeats
 the opening without the drum from the same state and checks both starts.
 
 ### Equipment layers
@@ -1180,7 +1180,7 @@ panel. Capture logs give ticks. The generated files are local, not source.
 the cargo receipt at 4935 and Rimewater at 5900. See the corresponding
 `dist/voyage-*.jpg` files. The browser compares three reloads with the
 uninterrupted simulation. `crossing.cjs` covers the lens deduction, a
-late flax run and the next detour at tick 14404.
+late flax run and the next detour at tick 14488.
 
 ### Remaining content work, in order
 
@@ -1242,7 +1242,8 @@ exclude startup and do not establish sustained performance.
 
 ### Dredger capstan
 
-The first capstan reaches the quay at tick 9914 on the ordinary circuit.
+With `!stay lift_eta > 40` from moss_and_mud at tick 9300, the hunters
+bring the first capstan home at tick 9903.
 The town sets it aside. Later copies go into parts. On the next Rimewater
 visit the mill can use the recovered drive. The operator still decides
 whether to run the tow. Its first use changes `town.capstan` from
@@ -1460,7 +1461,7 @@ Run the [commands](README.md#build-and-verify) from the repo root.
 
 - `smoke.cjs` opens a fresh browser at 1600×900. Inspect `dist/610.jpg`,
   `2471.jpg`, `3262.jpg`, `orders.jpg` and `session.jpg`. Compare `following.jpg`
-  and `inventory.jpg` at tick 8191. The inventory opens only on request. The
+  and `inventory.jpg` at ticks 8241 and 8243. The inventory opens only on request. The
   test checks that the six rows fit at 1280×720, 1600×900 and 1920×950.
 - `principalStudies` in `portrait.js` supplies the same face variations to
   the animation bake, custom poses and portraits. Pass `true` as the final
@@ -1528,9 +1529,9 @@ Run the [commands](README.md#build-and-verify) from the repo root.
   end of each sample, which can be after the fight. These short headless
   samples don't measure GPU time or predict sustained stream performance.
 - `dispatch.cjs` exercises decisions and consequences without rendering.
-  `resume.cjs` checks 169 save boundaries, including the shelf break, the four workshop upgrades,
+  `resume.cjs` checks 171 save boundaries, including the shelf break, the four workshop upgrades,
   the double oil draw, the chill at tick 6492,
-  the fall at 6493 and the interrupted otter dive at 15587. `content-test.cjs`
+  the fall at 6493 and the interrupted otter dive at 15877. `content-test.cjs`
   checks shared references and reordered routes. Keep the legacy slot
   list in `save.js` frozen for old saves.
 
@@ -1606,8 +1607,9 @@ exclude one another. The field ledger follows the scout on each owner
 snapshot. Departure closes it before the ordinary inventory takes over.
 The field copy only holds gear that travels with the citizen. Preview
 losses on a copy with no jewellery collection, as in `fieldInventory`.
-The skill total includes the current trip’s earnings. The standalone
-study omits the persistent skill badge.
+A pushed delivery with four wounds adds 1200 pending Hunting XP.
+The inventory and Following card show it until departure. In the city,
+Skills shows the new level and damage. See trade-view.cjs for both views.
 
 Run manifest.cjs for SirNapsAlot’s second flax delivery and the queued
 pear order at tick 2670. Compare dist/manifest.jpg with the receipt on

@@ -22,7 +22,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     for (const shot of [
       {
         file: "drum",
-        start: 10218,
+        start: 10418,
         count: 120,
         rate: 20,
         x: 1488,
@@ -33,7 +33,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       },
       {
         file: "drum-lift",
-        start: 10828,
+        start: 11028,
         count: 72,
         rate: 20,
         x: 778,
@@ -69,7 +69,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             if (visible.length !== 15) throw Error("Missing citizen");
             if (file === "drum") {
               const expected =
-                town.tick < 10234 ? "carried" : town.tick < 10264 ? "seated" : "fitted";
+                town.tick < 10434 ? "carried" : town.tick < 10464 ? "seated" : "fitted";
               const cargo = inventoryGroups(selected)[0][1];
               if (
                 !town.freight.drum ||
@@ -82,7 +82,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
               const amount = liftProgress(town.tick + elapsed / 100);
               if (
                 amount < previous ||
-                (amount === 1) !== town.tick >= 10853 ||
+                (amount === 1) !== town.tick >= 11053 ||
                 selected.progress > 0 !== (amount === 1)
               )
                 throw Error("Bridge out of step at " + town.tick);

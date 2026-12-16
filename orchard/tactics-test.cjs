@@ -123,7 +123,7 @@ for (const order of ["hunt timed 0", "hunt pair 180", "stay lift_eta > 180"]) {
   assert.equal(scouts.length, 2);
   for (const scout of scouts) {
     scout.grip = true;
-    scout.skill = 0;
+    scout.xp = { ...scout.xp, hunting: 0 };
     assert.ok(issueOrder(ice, scout.name, order));
   }
   while (ice.tick < 3400 && !ice.packs[0].fall) {
@@ -146,11 +146,11 @@ while (winter.tick < 3000) stepTown(winter);
 assert.ok(issueOrder(winter, "Ravenclaw_Rae", "bow"));
 while (winter.tick < 3235) stepTown(winter);
 const pack = winter.packs[2];
-assert.equal(pack.health, 8);
+assert.equal(pack.health, 9);
 assert.equal(pack.target.name, "OatmilkOtis");
 const fighters = winter.crew.filter((m) => m.role === 7 && m.fighting);
 assert.equal(fighters.length, 2);
-assert.equal(native.target(false, 8, fighters, () => 0).name, "Ravenclaw_Rae");
+assert.equal(native.target(false, pack.health, fighters, () => 0).name, "Ravenclaw_Rae");
 const resumed = unpackWorld(packWorld(winter), names);
 assert.equal(resumed.packs[2].target, resumed.crew[pack.target.index]);
 while (winter.tick < 3310) {

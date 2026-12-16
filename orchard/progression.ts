@@ -8,12 +8,11 @@ const trades = {
 };
 type Trade = keyof typeof trades;
 type Citizen = {
-  skill: number;
+  skill?: number;
   xp?: Partial<Record<Trade, number>>;
 };
 
 export function validate(member: Citizen) {
-  if (!Number.isSafeInteger(member.skill) || member.skill < 0) throw Error("Invalid skill");
   if (member.xp === undefined) return;
   if (
     !member.xp ||
@@ -37,8 +36,37 @@ export function award(member: Citizen, trade: Trade, amount: number) {
 export function mastery(member: Citizen, trade: Trade) {
   return Math.floor(levelFor(member.xp?.[trade] ?? 0) / 10);
 }
+export const guardXP = 4500;
+export const riskXP = 1200;
+const ranks = [10, 20, 30, 40, 50, 60, 70, 80, 90, 93, 96, 99];
+
+export function huntingLevel(member: Citizen) {
+  return levelFor(member.xp?.hunting ?? 0);
+}
+
 export function damage(member: Citizen) {
-  return Math.min(3, Math.floor(member.skill / 4)) + mastery(member, "hunting");
+  const level = huntingLevel(member);
+  return ranks.filter((rank) => rank <= level).length;
+}
+
+// Older saves paid trade XP alongside general skill. Only bridge the gap
+// to the damage already earned. A pending delivery can complete a group of four.
+export function migrate(member: Citizen, pending = 0) {
+  if (!Object.hasOwn(member, "skill")) return;
+  if (!Number.isSafeInteger(pending) || pending < 0 || !Number.isSafeInteger(pending * riskXP))
+    throw Error("Invalid pending skill");
+  const skill = member.skill;
+  if (skill === undefined || !Number.isSafeInteger(skill) || skill < 0)
+    throw Error("Invalid skill");
+  const prior = mastery(member, "hunting");
+  function floor(points: number) {
+    const bonus = prior + Math.min(3, Math.floor(points / 4));
+    return bonus ? (XP_TABLE[ranks[bonus - 1] as number] as number) : 0;
+  }
+  const target = Math.max(floor(skill), floor(skill + pending) - pending * riskXP);
+  const xp = member.xp?.hunting ?? 0;
+  if (target > xp) award(member, "hunting", target - xp);
+  delete member.skill;
 }
 
 export function ledger(member: Citizen) {
@@ -46,7 +74,7 @@ export function ledger(member: Citizen) {
     const xp = member.xp?.[trade] ?? 0;
     const level = levelFor(xp);
     const next = level === MAX_LEVEL ? xp + " XP" : xp + " / " + XP_TABLE[level + 1] + " XP";
-    const bonus = mastery(member, trade);
+    const bonus = trade === "hunting" ? damage(member) : mastery(member, trade);
     const effect =
       trade === "hunting"
         ? "+" + (bonus || 1) + " hunt damage"

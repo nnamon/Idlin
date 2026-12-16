@@ -531,10 +531,10 @@ main#reed {
   align-items: center;
   font: 13px system-ui;
   margin-inline: 4px auto;
+  gap: 3px;
 }
 #orders.inventory header button.skills {
   color: #efd8a7;
-  gap: 3px;
 }
 #orders dl.trades {
   display: block;

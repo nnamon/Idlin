@@ -57,7 +57,7 @@ for (const fitted of [true, false]) {
   }
   assert.deepEqual([...crossings], [1, -1]);
   assert.equal(town.packs[2].clearedAt, fitted ? 7918 : undefined);
-  assert.equal(town.packs[2].fall, fitted ? 8003 : 8007);
+  assert.equal(town.packs[2].fall, fitted ? 8013 : 8019);
 }
 for (const staffed of [true, false]) {
   const town = valley(viewers, true);
@@ -70,7 +70,6 @@ for (const staffed of [true, false]) {
   const job = town.freight;
   const stock = town.iron;
   assert.equal(Boolean(job.smith), staffed);
-  const skill = job.smith?.skill;
   const engineering = job.smith?.xp.engineering ?? 0;
   advance(2301);
   if (staffed) assert.equal(job.smith.xp.engineering ?? 0, engineering);
@@ -79,7 +78,7 @@ for (const staffed of [true, false]) {
   advance(2309);
   assert.equal(job.state, staffed ? "forged" : "empty");
   if (staffed) {
-    assert.equal(job.smith.skill, skill + 1);
+    assert.ok(!Object.hasOwn(job.smith, "skill"));
     assert.equal(job.smith.xp.engineering, engineering + 45);
     assert.ok(job.porter.work.left - job.smith.work.left >= 35);
   }
@@ -103,7 +102,7 @@ for (const [offer, request] of [
   client.requestFit = request;
   client.preference = 1;
   client.bootsFirst = true;
-  while (town.tick < 8992) stepTown(town);
+  while (town.tick < 9016) stepTown(town);
   assert.equal(!!town.commission, offer && request);
   assert.deepEqual([client.stash, client.grip, maker.stash], [0, false, 3]);
   const before = town.setGlass;
@@ -114,9 +113,9 @@ for (const [offer, request] of [
     assert.equal(client.creditor, maker.name);
     assert.equal(maker.stash, 2);
   }
-  while (town.tick < 9600) stepTown(town);
+  while (town.tick < 9624) stepTown(town);
   assert.equal(client.action, offer && request ? "Hunting" : "Crossing");
-  while (town.tick < 9753) stepTown(town);
+  while (town.tick < 9800) stepTown(town);
   assert.equal(maker.stash, 3);
   assert.equal(client.stash, 0);
   assert(!client.creditor && !maker.client);
@@ -140,7 +139,7 @@ for (const [offer, request] of [
   advance(1100);
   assert.equal(hunter("moss_and_mud").quill, 0);
   assert.ok(!hunter("moss_and_mud").plume);
-  advance(8312);
+  advance(8362);
   assert.equal(hunter("pixel_pete").plume, 2);
   assert.equal(hunter("pixel_pete").quill, 0);
 }
@@ -149,15 +148,15 @@ for (const [offer, request] of [
   const advance = (tick) => {
     while (town.tick < tick) stepTown(town);
   };
-  advance(4938);
+  advance(4966);
   assert.equal(town.reelBearing, undefined);
   const beforeUnload = town.parts;
-  advance(4939);
+  advance(4967);
   assert.equal(town.reelBearing, "stored");
   assert.equal(town.parts, beforeUnload + 1);
-  advance(5149);
+  advance(5163);
   const stock = town.parts;
-  advance(5150);
+  advance(5164);
   assert.equal(town.parts, stock + 1);
   assert.equal(town.governor, "stored");
   advance(5660);
@@ -187,16 +186,16 @@ for (const [offer, request] of [
   advance(9643);
   assert.equal(town.winchDrum, "stored");
   assert.equal(town.parts, fittings);
-  advance(10233);
+  advance(10433);
   assert(town.freight.drum && town.freight.driver.work.carrying);
-  advance(10234);
+  advance(10434);
   assert(!town.freight.driver.work.carrying && town.freight.driver.work.riveting);
-  advance(10263);
+  advance(10463);
   assert.equal(town.winchDrum, "stored");
-  advance(10264);
+  advance(10464);
   assert.equal(town.winchDrum, "installed");
   assert.equal(town.drumTick, town.tick);
-  advance(10833);
+  advance(11033);
   assert.equal(town.duration, town.open);
   const plain = structuredClone(town);
   delete plain.winchDrum;
@@ -254,6 +253,7 @@ for (const ring of [false, true]) {
   stepTown(town);
   assert.equal(bellPath(town), ring);
   assert.equal(worker.load, ring ? 0 : 1);
+  while (town.tick < 6542) stepTown(town);
   const party = town.crew.filter((m) => m.role === 7);
   assert.equal(party.length, 2);
   const banked = [];
@@ -263,18 +263,18 @@ for (const ring of [false, true]) {
     assert.equal(trailPace(town, member, remaining), ring ? 1 : member.grip ? 0.78 : 0.56);
     assert.equal(footingNote(town, member).includes("Bell rung by " + worker.name), ring);
   }
-  while (town.tick < 6605) stepTown(town);
+  while (town.tick < 6660) stepTown(town);
   const hunter = town.crew.find((member) => member.role === 5 && member.load && !member.grip);
   assert.equal(!!hunter.returnRoad, ring);
   const [left, base] = shorePoint(hunter, hunter.progress);
   if (ring) assert(left < 1300 && base < 415);
   else assert(left > 1380 && base > 425);
-  while (town.tick < 6690) {
+  while (town.tick < 6740) {
     stepTown(town);
     for (const member of party)
       if (member.prior && !member.progress && !member.load) banked.push(town.tick);
   }
-  assert.deepEqual(banked, ring ? [6651, 6652] : [6655, 6663]);
+  assert.deepEqual(banked, ring ? [6676, 6676] : [6681, 6689]);
   assert.equal(hunter.load, ring ? 0 : 1);
 }
 for (const region of [1, 3]) {
@@ -514,6 +514,8 @@ for (const split of [false, true]) {
   assert.ok(!donor.seal);
   stepTown(town);
   assert.equal(donor.seal.carrier, "pixel_pete");
+  // The veteran returns in time to bank the pelt. The novice needs the seal.
+  if (!split) donor.xp.hunting = 4500;
   donor.deep = true;
   donor.preference = 1;
   donor.destination = 2;
@@ -824,7 +826,7 @@ for (const recipe of ["oil", "resin"]) {
 }
 {
   const town = valley(viewers, true);
-  while (town.tick < 8222) stepTown(town);
+  while (town.tick < 8219) stepTown(town);
   assert.equal(town.meter, undefined);
   stepTown(town);
   assert.equal(town.meter, "pattern");
@@ -901,13 +903,14 @@ for (const stocked of [false, true]) {
     const drum = town.winchDrum;
     const stores = [town.oil, town.iron];
     stepTown(town);
+    if (town.tick === 9300) assert(issueOrder(town, "moss_and_mud", "stay lift_eta > 40"));
     if (town.journeys === 5) {
       const carrier = town.crew[6];
-      if (town.tick === 9520) {
+      if (town.tick === 9476) {
         assert.equal(pack.entry, town.tick);
         assert.equal(pack.splitAt, undefined);
       }
-      if (town.tick === 9521) {
+      if (town.tick === 9477) {
         assert.equal(pack.splitAt, town.tick);
         assert.equal(carrier.progress, carrier.road.length);
         assert.deepEqual(position(carrier.road, carrier.progress), carrier.road.points.at(-1));
@@ -924,8 +927,8 @@ for (const stocked of [false, true]) {
           shelfPassages.add(carrier.direction);
         }
       }
-      if (town.tick === 9643)
-        assert.deepEqual(carrier.partsReceipt, { at: 9643, names: ["Winch drum"] });
+      if (town.tick === 9599)
+        assert.deepEqual(carrier.partsReceipt, { at: 9599, names: ["Winch drum"] });
     }
     if (town.journeys === 2 || town.journeys === 3) {
       const mere = town.journeys === 3;
@@ -1035,6 +1038,23 @@ for (const stocked of [false, true]) {
   assert.deepEqual(deposits, broken);
   assert.deepEqual(passages, new Set([5, 6, 7, -5, -6, -7]));
   assert.deepEqual(merePassages, new Set([5, 6, 7, -5, -6, -7]));
+  // The default pair takes the bridge home. Keep the sluice glass
+  // to exercise the loaded return beside the outfall too.
+  const works = valley(viewers, true);
+  while (works.tick < 4550) stepTown(works);
+  for (const worker of works.crew.filter((m) => m.role === 6 && m.offer))
+    assert(issueOrder(works, worker.name, "abbey"));
+  while (works.tick < 5300) {
+    stepTown(works);
+    for (const m of works.crew) {
+      if (m.role !== 5 || !m.load || m.direction !== -1 || m.road.refuge) continue;
+      const point = [1418, 467];
+      if (distance(position(m.road, m.progress), point) < 6) {
+        assert.ok(distance(shorePoint(m, m.progress), point) < 20);
+        worksPassages.add(-5);
+      }
+    }
+  }
   assert.deepEqual(worksPassages, new Set([5, 6, 7, -5, -6, -7]));
   assert.deepEqual(delivered, new Set(["2:0", "2:1", "3:0", "3:1"]));
   assert.deepEqual(

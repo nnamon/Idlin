@@ -9,18 +9,45 @@ const { valley, stepTown, packWorld, unpackWorld } = require("./runtime.cjs");
 const { names } = require("./crew.cjs").readCrew();
 
 for (let level = 1; level <= 99; level++) {
-  const sample = { skill: 12, xp: { hunting: XP_TABLE[level] } };
+  const sample = { xp: { hunting: XP_TABLE[level] } };
   assert.deepEqual(browser.ledger(sample), rules.ledger(sample));
   assert.equal(rules.ledger(sample)[0][0], "Hunting " + level);
-  assert.equal(browser.damage(sample), 3 + Math.floor(level / 10));
+  assert.equal(
+    browser.damage(sample),
+    Math.floor(level / 10) + Math.max(0, Math.floor((level - 90) / 3)),
+  );
 }
 for (const api of [rules, browser]) {
-  const citizen = { skill: 1 };
+  for (const skill of [0, 3, 4, 8, 12, 99]) {
+    for (const level of [1, 10, 50, 90, 99]) {
+      const old = { skill, xp: { hunting: XP_TABLE[level], hauling: 600 } };
+      api.migrate(old);
+      assert.ok(!Object.hasOwn(old, "skill"));
+      assert.ok(api.damage(old) >= Math.floor(level / 10) + Math.min(3, Math.floor(skill / 4)));
+      assert.ok(old.xp.hunting >= XP_TABLE[level]);
+      assert.equal(old.xp.hauling, 600);
+      const once = structuredClone(old);
+      api.migrate(old);
+      assert.deepEqual(old, once);
+    }
+  }
+  for (const skill of [null, -1, 1.5, Number.MAX_SAFE_INTEGER + 1])
+    assert.throws(() => api.migrate({ skill }), /Invalid skill/);
+  const citizen = {};
+  api.award(citizen, "hauling", MAX_XP);
+  assert.equal(api.damage(citizen), 0);
   api.award(citizen, "engineering", XP_TABLE[10]);
   api.validate(citizen);
   assert.equal(api.mastery(citizen, "engineering"), 1);
   citizen.xp.engineering = -1;
   assert.throws(() => api.validate(citizen), /Invalid experience/);
+}
+for (const api of [rules, browser]) {
+  for (const pending of [-1, 0.5, null, Number.MAX_SAFE_INTEGER]) {
+    const member = { skill: 7 };
+    assert.throws(() => api.migrate(member, pending), /Invalid pending skill/);
+    assert.deepEqual(member, { skill: 7 });
+  }
 }
 const old = valley(names, true);
 stepTown(old);
@@ -28,7 +55,8 @@ for (const citizen of old.crew) delete citizen.xp;
 old.crew[0].skill = 8;
 const bytes = packWorld(old);
 const restored = unpackWorld(bytes, names);
-assert.equal(packWorld(restored), bytes);
+assert.ok(!Object.hasOwn(restored.crew[0], "skill"));
+assert.equal(restored.crew[0].xp.hunting, XP_TABLE[20]);
 const worker = restored.crew[0];
 rules.award(worker, "engineering", 82);
 assert.equal(rules.ledger(worker)[1][0], "Engineering 1");
@@ -68,3 +96,95 @@ function trip(xp) {
 const [duration, delay] = trip(0);
 assert.deepEqual(trip(XP_TABLE[10]), [duration + 10, delay - 1]);
 console.log("Shared skill curve, legacy saves, lift duration and unloading passed");
+
+const runtime = require("./runtime.cjs");
+const bundleRuntime = runtime.createRuntime(
+  Function(fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules")(),
+);
+// Both berths are within reach. Preference comes first, then less Engineering XP.
+for (const r of [runtime, bundleRuntime]) {
+  const first = { index: 0, preference: 0, xp: { engineering: 200 } };
+  const second = { index: 7, preference: 0, xp: { hunting: 1200, hauling: 900 } };
+  const smith = () => {
+    const town = { crew: [first, second], freight: { pickup: 40 } };
+    r.staffAnvil(town);
+    return town.freight.smith;
+  };
+  assert.equal(smith(), second);
+  second.xp.engineering = 300;
+  assert.equal(smith(), first);
+  second.preference = -1;
+  assert.equal(smith(), second);
+}
+function riskTrip(r) {
+  const town = r.valley(names, true);
+  town.voyage = true;
+  while (town.tick < 2284) r.stepVoyage(town);
+  const field = town.expedition;
+  for (const scout of field.crew) assert.ok(r.fieldCommand(field, scout.name, "recall"));
+  for (const text of ["sword", "gather Opal", "push"])
+    assert.ok(r.fieldCommand(field, field.crew[0].name, text));
+  while (town.tick < 3584) r.stepVoyage(town);
+  const scout = field.crew[0];
+  assert.equal(scout.pendingHunting, 0);
+  assert.equal(scout.bundle, 15);
+  r.stepVoyage(town);
+  assert.equal(scout.pendingHunting, 1200);
+  assert.equal(town.crew[0].xp.hunting, undefined);
+  const saved = r.packWorld(town);
+  for (const bad of [1, -1200, 1200.5, 1200 * (scout.saved + 1), null]) {
+    scout.pendingHunting = bad;
+    assert.throws(() => r.unpackWorld(r.packWorld(town), names), /Incompatible expedition/);
+  }
+  scout.pendingHunting = 1200;
+  scout.earnedSkill = 1;
+  assert.throws(() => r.unpackWorld(r.packWorld(town), names), /Incompatible expedition/);
+  delete scout.pendingHunting;
+  for (const bad of [-1, 0.5, null, scout.saved + 1]) {
+    scout.earnedSkill = bad;
+    assert.throws(() => r.unpackWorld(r.packWorld(town), names), /Incompatible expedition/);
+  }
+  scout.earnedSkill = 1;
+  town.crew[0].skill = 7;
+  const migrated = r.unpackWorld(r.packWorld(town), names);
+  const xp = migrated.crew[0].xp.hunting;
+  assert.equal(rules.damage(migrated.crew[0]), 1);
+  assert.equal(xp + 1200, XP_TABLE[20]);
+  assert.equal(migrated.expedition.crew[0].pendingHunting, 1200);
+  assert.ok(!Object.hasOwn(migrated.expedition.crew[0], "earnedSkill"));
+  const fresh = r.unpackWorld(saved, names);
+  for (const run of [fresh, migrated]) {
+    while (run.tick < 4934) r.stepVoyage(run);
+    const before = r.unpackWorld(r.packWorld(run), names);
+    for (const test of [run, before]) {
+      r.stepVoyage(test);
+      assert.ok(!test.expedition);
+      assert.equal(test.crew[0].xp.hunting, run === fresh ? 1200 : XP_TABLE[20]);
+      const after = r.unpackWorld(r.packWorld(test), names);
+      r.stepVoyage(after);
+      assert.equal(after.crew[0].xp.hunting, test.crew[0].xp.hunting);
+    }
+    assert.equal(r.packWorld(run), r.packWorld(before));
+  }
+  return [saved, r.packWorld(fresh), r.packWorld(migrated)];
+}
+assert.deepEqual(riskTrip(runtime), riskTrip(bundleRuntime));
+function machine(r) {
+  const city = r.valley(names, true);
+  while (city.tick < 4799) r.stepTown(city);
+  const crew = city.crew.filter((m) => m.role === 5);
+  assert.equal(crew.length, 2);
+  const prior = crew.map((m) => m.xp.hunting ?? 0);
+  assert.ok(prior.every((n) => n < 4500));
+  r.stepTown(city);
+  assert.equal(city.packs[0].fall, 4800);
+  for (const [i, m] of crew.entries()) {
+    assert.ok(m.xp.hunting - prior[i] >= 4500);
+    assert.equal(rules.damage(m), 2);
+  }
+  while (city.tick < 5200) r.stepTown(city);
+  assert.ok(crew.every((m) => m.xp.hunting < 9000));
+  assert.equal(city.governor, "stored");
+  return r.packWorld(city);
+}
+assert.equal(machine(runtime), machine(bundleRuntime));

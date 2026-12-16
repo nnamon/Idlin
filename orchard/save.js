@@ -290,6 +290,8 @@ function unpackWorld(text, names, arrivals = []) {
   if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))
     throw Error("Incompatible expedition");
   for (const citizen of world.crew) {
+    const pending = world.expedition?.crew[citizen.index].pendingHunting ?? 0;
+    progression.migrate(citizen, pending / progression.riskXP);
     if (
       (citizen.cordial != null && !roster.includes(citizen.cordial)) ||
       (citizen.drinking != null &&

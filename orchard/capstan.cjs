@@ -20,6 +20,9 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     await page.goto("http://orchard.test/index.html");
     await page.waitForFunction(() => window.built);
     const result = await page.evaluate(() => {
+      while (town.tick < 9300) stepTown(town);
+      if (!issueOrder(town, "moss_and_mud", "stay lift_eta > 40"))
+        throw Error("Missing dredger order");
       while (town.tick < 12489) stepTown(town);
       const worker = town.crew.find((m) => m.role === 6 && m.winding && m.turns === 31);
       if (!worker || town.capstan !== "stored" || !issueOrder(town, worker.name, "tow"))

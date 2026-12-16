@@ -90,8 +90,16 @@ upper and a lower berth before, on and after both debits and the cast.
    and action mapping before it can accept a program.
 5. **Loot and skills.** [Progression](../../orchard/progression.ts) imports
    the level curve and XP ceiling from `packages/sim/src/skills.ts`.
-   Hunting, Engineering and Hauling now advance on resolved work. The
-   earlier general skill counter still affects damage and job selection.
+   Hunting, Engineering and Hauling advance on resolved work. Only Hunting
+   determines the damage bonus. Engineering XP breaks ties between equally
+   willing smiths, giving the less experienced worker practice.
+   The old general counter duplicated trade rewards without identifying
+   the trade. Replaying those awards would pay twice. On load, keep the
+   ledger and raise Hunting XP only as far as needed to retain earned damage.
+   A citizen with nine Hunting bonuses and three general bonuses can keep
+   all twelve through the extra ranks at levels 93, 96 and 99. An old
+   delivery waiting for departure counts toward that floor after its XP
+   lands. Drop both old counters so the conversion runs once.
    [Hunt loot](../../orchard/loot.ts) uses the seeded rolls and item reader
    in `packages/sim/src/items.ts`. Each citizen holds up to six numbered
    pieces. The viewer shows the rolled lines and whether each piece is

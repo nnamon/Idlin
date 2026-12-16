@@ -21,8 +21,9 @@ The thin line shows position along the route, travel time elapsed on the
 High Road or the current shield stroke. At the Basin overview, three or
 more shield workers share a single marker. Each keeps a separate entry
 below. The numbers stay with their seats through renames.
-I opens their inventory. Choose the skill count beside their name to see levels
-and progress toward the next level. Kit returns to equipment. These
+I opens their inventory. Choose Skills beside their name to see levels
+and progress toward the next level. A pushed delivery at four wounds
+shows 1200 Hunting XP pending until the city leaves the Basin. Kit returns to equipment. These
 controls affect only your view. Escape closes the panel or clears Following.
 In the Basin, I shows the citizen’s plan, cargo and gear. O or the
 portrait opens the site map. Banked goods count toward the citizen’s

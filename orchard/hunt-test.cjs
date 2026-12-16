@@ -45,7 +45,7 @@ assert.equal(herons.charge, charge - 1);
 advance(1000);
 while (resumed.tick < town.tick) stepTown(resumed);
 assert.equal(packWorld(resumed), packWorld(town));
-assert.ok(archer.skill > 0);
+assert.ok(archer.xp.hunting > 0);
 for (const switched of [false, true]) {
   const world = unpackWorld(saved, names);
   const hunter = world.crew[archer.index],

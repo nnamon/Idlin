@@ -326,7 +326,7 @@ function resetBasin(world) {
     member.recovery = 0;
     member.unloading = false;
     member.push = false;
-    member.casualties = member.earnedSkill = 0;
+    member.casualties = member.pendingHunting = 0;
     member.fell = member.lostJewel = null;
     delete member.retreatRule;
     delete member.lastRecovery;
@@ -646,7 +646,8 @@ function stepBasin(world) {
         depot.banked += member.bundle;
         member.unloading = member.bundle > 0;
         member.saved += member.bundle;
-        if (member.push && member.wounds === 4 && member.bundle) member.earnedSkill++;
+        if (member.push && member.wounds === 4 && member.bundle)
+          member.pendingHunting += orchardRules.progression.riskXP;
         member.push = false;
         if (origin.name === "Madder" && member.bundle && !member.madderEarned) {
           member.madderEarned = true;
@@ -1004,7 +1005,7 @@ function fieldDelivery(member, world) {
   }
   details.push(member.saved + " banked");
   if (member.lostKit && Object.keys(member.lostKit).length) details.push("Gear lost");
-  if (member.earnedSkill) details.push("+" + member.earnedSkill + " skill");
+  if (member.pendingHunting) details.push("+" + member.pendingHunting + " Hunting XP pending");
   return details.join(" · ");
 }
 
@@ -1492,7 +1493,7 @@ function drawBasin(world, fraction, preparing = false) {
                 : canPush(selected) && selected.wounds >= 2
                   ? selected.push
                     ? "D · Retreat at four wounds"
-                    : "D · Risk death for +1 skill"
+                    : "D · Risk death for +" + orchardRules.progression.riskXP + " Hunting XP"
                   : (canMill(world, selected)
                       ? selected.millOrder
                         ? "M · Bank barley instead"

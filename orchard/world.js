@@ -366,7 +366,6 @@ function newCitizen(name, index) {
     walk: 0,
     delivered: 0,
     losses: 0,
-    skill: 0,
     xp: {},
     deep: !!(identity & 1),
     action: "Waiting",
@@ -611,7 +610,6 @@ function millWork(town, mill) {
     if (member.turns === 46) {
       member.load = 1;
       progression.award(member, "engineering", 24);
-      member.skill++;
     }
     if ((member.tow ?? member.offer) && !mill.operator) {
       const geared = !mere && !!town.capstan;
@@ -664,7 +662,6 @@ function windGate(town, gate) {
     if (!member.load && gate.turns >= 69) {
       member.load = 1;
       progression.award(member, "engineering", 24);
-      member.skill++;
       member.action = "Opening the sluice";
     }
     if (member.load && (gate.donor || !member.deep || gate.turns >= 214)) {
@@ -852,8 +849,9 @@ function hunt(town, pack, place) {
     const continuing =
       !pack.rank && tactics.continuing(hunters, town.open || (town.earlyIce ? 9999 : 0));
     for (const companion of hunters) {
+      if (!pack.rank && (engine || guard))
+        progression.award(companion, "hunting", progression.guardXP);
       if (pack.rank) loot.drop(town, companion);
-      companion.skill++;
       companion.load += 1 + (pack.rank ? settingPower(companion, "keeper") : 0);
       if (engine) {
         companion.scrap ??= [];
@@ -1132,7 +1130,11 @@ function staffAnvil(town) {
         berth(member)[1] > 380 &&
         approach(member).length <= start * 4,
     )
-    .sort((first, second) => first.preference - second.preference || first.skill - second.skill)[0];
+    .sort(
+      (first, second) =>
+        first.preference - second.preference ||
+        (first.xp?.engineering ?? 0) - (second.xp?.engineering ?? 0),
+    )[0];
   if (!smith) return;
   job.smith = smith;
   job.approach = approach(smith);
@@ -1152,7 +1154,6 @@ function forgeWeight(town, member, work) {
   if (beat === 8 && job.state === "forging") {
     job.state = "forged";
     progression.award(member, "engineering", 45);
-    member.skill++;
   }
   work.setting = beat >= 0 && beat < 13 && (job.state === "forging" || job.state === "forged");
   work.beat = beat;
@@ -2057,7 +2058,6 @@ function driveStep(town, member) {
       member.tusk = true;
       member.otterFang = beast.otter;
       progression.award(member, "hunting", 36);
-      member.skill++;
       town.notice = [
         member.name,
         beast.otter
@@ -2738,7 +2738,6 @@ function stepTown(town, arrivals) {
           }
         }
         progression.award(member, role === 4 ? "engineering" : "hauling", 16);
-        member.skill++;
         member.delivered++;
         member.load = 0;
       }
@@ -2820,7 +2819,6 @@ function stepTown(town, arrivals) {
         town.shipments++;
         member.delivered += member.load;
         progression.award(member, "hauling", member.load * 12);
-        member.skill++;
         town.notice = [name, `Banked ${member.load} ${cargo[role]}`];
         member.load = 0;
       }

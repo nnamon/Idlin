@@ -28,7 +28,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     await page.keyboard.press(kind === "laurel" ? "n" : "v");
     const result = await page.evaluate((kind) => {
       if (selected.loomOrder?.kind !== kind) throw Error("Missing order");
-      while (town.tick < 6842) stepVoyage(town);
+      while (town.tick < 6676) stepVoyage(town);
       const wearer = selected;
       selected = town.crew.find((m) => m.embroidery?.client === wearer);
       if (!selected) throw Error("Missing weaver");
@@ -56,7 +56,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         );
         if (i === 45) still = canvas.toDataURL("image/jpeg", 0.95);
       }
-      while (town.tick < 6885) stepVoyage(town);
+      while (town.tick < 6719) stepVoyage(town);
       selected = wearer;
       if (!wearer[kind]?.worn) throw Error("Missing garment");
       const panel = document.createElement("canvas");

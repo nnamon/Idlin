@@ -41,14 +41,15 @@ requires a second click. A Basin death or missed departure costs worn
 gear. Stored pieces survive. See [chat orders](LOCAL.md#hunt-loot) to
 offer a stored item to another citizen.
 
-Outside the Basin, press I and choose the skill count in the inventory header.
+Outside the Basin, press I and choose Skills in the inventory header.
 Hunting advances with damage dealt on ordinary hunts and prizes brought
 back from winter drives. Engineering advances at the lift, mill, sluice
 and forge. Hauling advances on deliveries. Basin cargo counts on departure
 only if it reached the city. Every ten levels add one point of hunt
 damage, one second of lift time or a tenth of a second saved unloading,
-respectively. Kit returns to equipment. The number by the badge still
-counts general skill, which adds up to three damage on its own.
+respectively. Hunting grants another point at levels 93, 96 and 99.
+Beating the first machine or bank guard earns each fighting scout 4500
+Hunting XP before the elite fight. Choose Kit to return to equipment.
 Assignments are settled at arrival. The card keeps recent delivery and
 credit messages ahead of the request.
 
@@ -400,7 +401,8 @@ At a guarded site, D or `!push` keeps your citizen fighting after four wounds.
 Use D again or `!withdraw` before the fourth hit to restore the usual retreat.
 At Opal the spring drake can still reach you on the way out. With a sword,
 recall early with H or `!recall`, or bring another citizen to cover the retreat.
-Bring a load aboard with four wounds to earn one extra skill point. The fifth
+Bring a load aboard with four wounds to bank 1200 Hunting XP. The city
+credits it at departure. The fifth
 hit costs your equipped rewards and carried load. You return aboard eight seconds
 later or at departure if sooner.
 

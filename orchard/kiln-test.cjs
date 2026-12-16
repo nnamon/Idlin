@@ -114,11 +114,11 @@ function check(runtime, rules) {
       }
     }
     advance(town, 5187);
-    // The pre-extraction voyage at travel tick 400, with freight and bench work.
+    // The trade XP voyage at travel tick 400, with freight and bench work.
     if (maker.index === 2)
       assert.equal(
         worldHash(town),
-        "1488fafd32d0d9fc9ce302e3126c7ff4de9ef6e3f92690c1a744b8de09b4782e",
+        "fb9e397172b4afe56bf2e737caeb55b6342a63da978f0f15b9b33bce1ae4b70a",
       );
     for (const run of runs) {
       advance(run, 5187);

@@ -37,7 +37,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     });
     await page.locator("#orders").screenshot({ path: "orchard/dist/stores.png" });
     await page.keyboard.press("i");
-    await advance(14404);
+    await advance(14488);
     assert.match(await page.locator("#subject").textContent(), /Flywheel/);
     await page.keyboard.press("q");
     assert.match(await page.locator("#subject").textContent(), /Cancel flywheel/);
@@ -66,13 +66,13 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       }, frames);
       fs.writeFileSync("orchard/dist/" + file, Buffer.from(film.split(",")[1], "base64"));
     };
-    await advance(14404 + 1929);
+    await advance(14488 + 1929);
     await record("flywheel.webp", 80);
     assert.ok(await page.evaluate(() => town.flywheel && !town.expedition.siege.spent));
-    await advance(14404 + 2110);
+    await advance(14488 + 2110);
     assert.match(await page.locator("#tank").textContent(), /Reserve 6\/6/);
     await page.screenshot({ path: "orchard/dist/flywheel.jpg", quality: 95 });
-    await advance(14404 + 2197);
+    await advance(14488 + 2197);
     await record("reserve.webp", 72);
     assert.ok(
       await page.evaluate(

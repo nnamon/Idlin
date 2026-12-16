@@ -383,17 +383,20 @@ a custom condition that survives a rename.
 **Progression.**
 
 Save XP on the town citizen under stable trade IDs. Missing XP on old
-saves means zero. The general skill count cannot tell us which jobs a
-citizen did, so the upgrade leaves it alone. New trades need a name,
+saves starts at zero. Convert old skill points with progression.migrate
+after validating the city and any pending Basin credit. New trades need a name,
 a reward at the tick work resolves, a level effect and a ledger row.
 Keep previews and estimates out of the save. The named tests below
 cover two cases where awarding XP too early would pay twice.
 
 - `hunt-test.cjs` checks that a shot arriving after a rank change earns
   nothing. A hit grants four XP per point of health removed, excluding
-  overkill.
+  overkill. A first machine or bank guard victory grants the party 4500 XP per fighter.
 - `crossing.cjs` checks that expedition departure grants three Hauling XP
   per banked unit. An empty return after a fall or stranding earns none.
+- Run trade-view.cjs for the 15-opal delivery at tick 3585. Check the 1200
+  pending Hunting XP and the Skills row after departure. The test compares
+  browser and owner migration as well as live and replay text.
 
 **Detached clock.** `clock.cjs` runs the full circuit in Node with the same
 world, orders and save codec as the browser. `detached.cjs` compares it
@@ -536,7 +539,7 @@ commit to staying. A new destination before pickup cancels that commitment. Once
 changing the next destination preserves the delivery bonus. A fifth
 hit destroys the bundle and equipped rewards. Stored pieces and prior deliveries
 survive. The field counts casualties immediately and departure books
-deaths and skill once. Recovery takes 80 ticks at most, even without a
+deaths and pending Hunting XP once. Recovery takes 80 ticks at most, even without a
 jewel. Run crossing.cjs for both choices and a reload during recovery.
 
 At a keeper site, `keeperTarget` runs before the charge advances.

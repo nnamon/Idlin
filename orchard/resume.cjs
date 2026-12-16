@@ -93,20 +93,20 @@ for (const part of ["hair", "garment"]) {
 }
 let restored = valley(names, true);
 let checkpoints = 0;
-for (let tick = 1; tick <= 15840; tick++) {
+for (let tick = 1; tick <= 16080; tick++) {
   stepTown(control);
   stepTown(restored);
   if (
     tick % 120 &&
     ![
-      2305, 2311, 4939, 5150, 5660, 5661, 5690, 5691, 6317, 6327, 6329, 6492, 6493, 7199, 7277,
-      7278, 7917, 7918, 7923, 7924, 8092, 8873, 8874, 8926, 8927, 9520, 9521, 9574, 9643, 10233,
-      10234, 10263, 10264, 10833, 10852, 10853, 15587,
+      2305, 2311, 4967, 5164, 5660, 5661, 5690, 5691, 6317, 6327, 6329, 6492, 6493, 7199, 7277,
+      7278, 7917, 7918, 7923, 7924, 8092, 8873, 8874, 8926, 8927, 9520, 9521, 9574, 9643, 10433,
+      10434, 10463, 10464, 11033, 11052, 11053, 15877,
     ].includes(tick)
   )
     continue;
   checkpoints++;
-  if (tick === 15587) assert.equal(control.boar?.breakAt, tick);
+  if (tick === 15877) assert.equal(control.boar?.breakAt, tick);
   const text = packWorld(control);
   assert.ok(text === packWorld(restored), `Diverged before tick ${tick}`);
   restored = unpackWorld(text, names);
@@ -133,7 +133,7 @@ for (const raise of [false, true]) {
   while (steps.tick < 7700) stepTown(steps);
   const volunteer = steps.crew.find((member) => member.role === 6 && member.offer);
   if (!raise) assert(issueOrder(steps, volunteer.name, "abbey"));
-  while (steps.tick < 7981) stepTown(steps);
+  while (steps.tick < 7991) stepTown(steps);
   assert.equal(steps.packs[1].raised, raise ? 7960 : undefined);
   const hunters = steps.crew.filter((member) => member.role === 7);
   assert.deepEqual(
@@ -147,24 +147,26 @@ for (const raise of [false, true]) {
   while (steps.tick < 8190) {
     stepTown(steps);
     stepTown(saved);
-    if (steps.tick === 8003) {
+    if (steps.tick === 8013) {
       assert.equal(steps.packs[2].fall, steps.tick);
       assert.deepEqual(
         hunters.map((member) => member.load),
-        [raise ? 3 : 2, 2],
+        [2, raise ? 3 : 2],
       );
       assert.equal(packWorld(saved), packWorld(steps));
     }
   }
   assert.deepEqual(
     hunters.map((member) => member.stash),
-    [raise ? 4 : 3, 2],
+    [3, raise ? 3 : 2],
   );
   assert.equal(steps.packs[1].released, raise ? undefined : 8105);
   assert.equal(packWorld(saved), packWorld(steps));
 }
 {
   const tow = valley(names, true);
+  while (tow.tick < 9300) stepTown(tow);
+  if (!issueOrder(tow, "moss_and_mud", "stay lift_eta > 40")) throw Error("Missing dredger order");
   while (tow.tick < 12489) stepTown(tow);
   assert.equal(tow.capstan, "stored");
   const operator = tow.crew.find((m) => m.winding && m.role === 6 && m.turns === 31);
