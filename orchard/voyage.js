@@ -92,6 +92,9 @@ function fieldKitMatches(scout, owner) {
   // Older saves only removed the jewel before returning to the road.
   if (!scout.lostKit)
     return (
+      scout.inlay === owner.inlay &&
+      scout.grip === owner.grip &&
+      scout.harness === owner.harness &&
       scout.laurel === owner.laurel &&
       scout.sash === owner.sash &&
       (scout.casualties ? scout.jewel === null : scout.jewel === owner.jewel)

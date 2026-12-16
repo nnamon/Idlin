@@ -2,6 +2,7 @@ export * as benches from "./benches.ts";
 export * as content from "./content.ts";
 export * as deck from "./deck.ts";
 export * as destinations from "./destinations.ts";
+export * as equipment from "./equipment.ts";
 export * as freight from "./freight.ts";
 export * as kiln from "./kiln.ts";
 export * as loot from "./loot.ts";

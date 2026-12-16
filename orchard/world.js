@@ -1170,9 +1170,7 @@ function fitGlass(town, member) {
     member.stash--;
     town.setGlass++;
   }
-  member.grip = amount > 0 && member.bootsFirst;
-  member.harness = member.grip && amount >= 2;
-  member.inlay = amount - Number(member.grip) - Number(member.harness);
+  orchardRules.equipment.fitGlassSlots(member, amount, member.bootsFirst);
   town.notice = [
     member.name,
     member.harness

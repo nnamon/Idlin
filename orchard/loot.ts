@@ -12,7 +12,12 @@ import {
 import { createRng, nextInt } from "../packages/sim/src/rng.ts";
 
 // A piece has one owner (the containing citizen) and one location.
-type Piece = { id: number; item: Item; state: "carried" | "stored" | "worn"; offer?: string };
+export type Piece = {
+  id: number;
+  item: Item;
+  state: "carried" | "stored" | "worn";
+  offer?: string;
+};
 type Member = { name: string; identity: number; loot?: Piece[] };
 type Town = {
   crew: Member[];

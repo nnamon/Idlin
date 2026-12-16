@@ -323,7 +323,7 @@ changing a rule or the shared curve. The asset build does this too.
 **Routes and stops.** The world schema and the owner's account envelope
 have separate version numbers. In `save.js`, a root without `$schema`
 uses the 132 original slots in `legacyLandmarks` followed by the graph
-records. Never append to that list. On the next save, schema 2 writes
+records. Never append to that list. For graph fields, schemas 2 and 3 write
 `[string]` for a fixed landmark, `[number]` for a zero-based record
 and `[]` for an absent value. Preserve the shared objects on reload.
 Each runtime calls `createRoutes()` in `routes.ts` once. Register fixed
@@ -365,6 +365,22 @@ surplus oil under a separate rule.
 Rebuild the browser rules and run `workshop-test.cjs`. Its trial still
 costs three oil and stops at two fuel. The nine- and ten-person voyages
 reload both paid jobs and reach the first lift at ticks 507 and 891.
+
+**Equipment.** World schema 3 stores `$equipment` in crew order. Each
+entry has the permanent citizen name, glass slots, a bag and a field
+record. Use `equipment.ts` for the record and `loot.ts` for item rolls,
+offers, wear and loss. The bag holds the rolled pieces themselves. A null
+bag means the citizen has never held a piece. An empty array means the last
+piece left the bag. The field lists worn serials from that owner's bag.
+On a fall the field list empties. The owner's pieces stay aboard until
+the expedition settles the loss. Keep that distinction on restart.
+
+For a new fitting, define its slot, payment, capabilities and loss rule
+before adding a drop source. An inlay, cleats and a harness share three
+glass units. A new order can change the next pattern while the current
+kit stays worn. Never infer the worn slots from the pending order.
+Test migration, transfer and both kinds of field loss in `loot-test.cjs`.
+The legacy record reader must preserve the same voyage hashes.
 
 **Fitting benches.** `benches.ts` places five shops and sets the queue
 on departure. Keep the shop IDs stable when editing the deck. The fitting

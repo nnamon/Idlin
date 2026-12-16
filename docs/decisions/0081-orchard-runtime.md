@@ -119,7 +119,7 @@ tick 5049 and repays the maker at 7494.
    Each seat needs a deck path and a shield station.
 3. **Shared simulation.** Package pure rules for both local entry points.
    The browser and owner read both the original route offsets and the
-   named landmarks in world schema 2. Separate durable records
+   named landmarks in world schemas 2 and 3. Separate durable records
    from render snapshots. Require the same ordered inputs to give the
    same state hash after restart and in both runtimes.
 
@@ -175,7 +175,19 @@ tick 5049 and repays the maker at 7494.
    in `packages/sim/src/items.ts`. Each citizen holds up to six numbered
    pieces. The viewer shows the rolled lines and whether each piece is
    carried, stored or worn. The owner resolves transfers on acceptance.
-   Existing quest fittings still have their own save fields.
+   Schema 3 stores those pieces and the glass kit in a plain
+   [equipment record](../../orchard/equipment.ts) per citizen. A Basin
+   scout refers to worn serials within that citizen’s bag. The reader
+   restores the shared pieces before validating the expedition. Earlier
+   saves keep their rolled lines and serials on conversion. The owner
+   still uses the existing drop sequence and places each award directly
+   in the hunter’s bag. Adding a ground pile would change who receives
+   each item and the order of later rolls.
+
+   The bench spends at most three glass on the edge, feet and back
+   slots together. The runtime projects those slots onto the existing
+   inlay, grip and harness fields for movement, combat and painting.
+   Court garments, jewels and trophies still have separate save fields.
 6. **Content and build.** [The circuit](../../orchard/content.ts) selects
    the trails, machine, guard and hazard at each stop. The content test
    adds a stop using an existing event rule without changing the reader.

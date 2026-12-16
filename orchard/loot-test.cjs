@@ -13,9 +13,10 @@ const {
   deckPace,
 } = require("./runtime.cjs");
 const loot = require("./loot.ts");
-const browser = Function(
-  fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules.loot",
+const browserRules = Function(
+  fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules",
 )();
+const browser = browserRules.loot;
 const { readItem, gearModifiers } = require("../packages/sim/src/items.ts");
 const pete = "pixel_pete",
   recipient = "LuckyLuka_";
@@ -90,6 +91,90 @@ assert.deepEqual(
   next.expedition.crew[0].loot.map((p) => p.id),
   [1],
 );
+// Schema 2 linked each bag and its worn pieces through the world graph.
+// Use the graph writer for the old links, including the field aliases.
+function linkedSave(world) {
+  const owners = world.crew;
+  const scouts = world.expedition.crew;
+  const records = JSON.parse(
+    packWorld({ ...world, oldBags: [...owners, ...scouts].map((m) => m.loot) }),
+  );
+  const root = records[0];
+  root.$schema = 2;
+  delete root.$equipment;
+  const bags = records[root.oldBags[0]];
+  delete root.oldBags;
+  const refs = [...records[root.crew[0]], ...records[records[root.expedition[0]].crew[0]]];
+  for (const [i, m] of [...owners, ...scouts].entries()) {
+    const record = records[refs[i][0]];
+    for (const key of ["inlay", "grip", "harness"])
+      if (Object.hasOwn(m, key)) record[key] = m[key] ?? [];
+    if (m.loot) record.loot = bags[i];
+  }
+  return JSON.stringify(records);
+}
+const saved = packWorld(next);
+const old = linkedSave(next);
+const { worldHash } = require("./voyage-hash.cjs");
+const native = require("./runtime.cjs");
+const bundled = native.createRuntime(browserRules);
+for (const runtime of [native, bundled]) {
+  for (const source of [old, saved]) {
+    const migrated = runtime.unpackWorld(source, names);
+    assert.equal(worldHash(migrated), worldHash(next));
+    assert.equal(runtime.packWorld(migrated), saved);
+    assert.equal(migrated.expedition.crew[0].loot[0], migrated.crew[0].loot[0]);
+  }
+  // Reject damaged linked gear before it can be rewritten as a broken plain record.
+  for (const damage of [
+    (m) => delete m.inlay,
+    (m) => (m.inlay = -1),
+    (m) => (m.grip = 1),
+    (m) => Object.assign(m, { grip: false, harness: true }),
+  ]) {
+    const linked = JSON.parse(old);
+    damage(linked[linked[linked[0].crew[0]][0][0]]);
+    assert.throws(
+      () => runtime.unpackWorld(JSON.stringify(linked), names),
+      /Invalid glass equipment/,
+    );
+  }
+  const records = JSON.parse(saved);
+  const [root] = records;
+  assert.equal(root.$schema, 3);
+  const first = root.$equipment[0];
+  assert.equal(first.owner, recipient);
+  assert.deepEqual(first.field.worn, [1]);
+  assert.equal(first.bag[0].item.base, next.crew[0].loot[0].item.base);
+  assert(root.$equipment.some((m) => m.glass.feet === "ice-cleats"));
+  assert(root.$equipment.some((m) => m.glass.edge > 0));
+  for (const [id] of records[root.crew[0]])
+    for (const key of ["loot", "grip", "inlay", "harness"])
+      assert(!Object.hasOwn(records[id], key));
+  for (const damage of [
+    (entry, root) => delete root.$equipment,
+    (entry, root) => root.$equipment.pop(),
+    (entry, root) => (entry.owner = root.$equipment[1].owner),
+    (entry) => (entry.field.worn = [3]),
+    (entry) => (entry.field.worn = [1, 1]),
+    (entry) => (entry.field.worn = [99999]),
+    (entry) => (entry.glass.edge = 4),
+    (entry) => (entry.glass = { edge: 0, feet: null, back: "pack-harness" }),
+    (entry) => (entry.glass = { edge: 2, feet: "ice-cleats", back: "pack-harness" }),
+    (entry) => (entry.glass.feet = "pack-harness"),
+    (entry) => (entry.glass.back = "ice-cleats"),
+    (entry) => (entry.field.glass.edge = entry.glass.edge ? 0 : 1),
+    (entry, root, data) => (data[data[root.crew[0]][0][0]].grip = true),
+  ]) {
+    const copy = structuredClone(records);
+    damage(copy[0].$equipment[0], copy[0], copy);
+    assert.throws(
+      () => runtime.unpackWorld(JSON.stringify(copy), names),
+      /equipment|worn item|expedition/,
+    );
+  }
+}
+
 const forged = resume(next);
 forged.expedition.crew[0].casualties = 1;
 assert.throws(() => resume(forged), /Incompatible expedition/);

@@ -274,9 +274,9 @@ assert.equal(new Set(ids).size, 132);
 assert.deepEqual(records[0].path, ["orchard/press"]);
 assert.deepEqual(records[0].other, ["winter/shelf"]);
 assert.deepEqual(records[0].self, [0]);
-assert.equal(records[0].$schema, 2);
+assert.equal(records[0].$schema, 3);
 for (const patch of [
-  { $schema: 3 },
+  { $schema: 4 },
   { $stop: "mere" },
   { path: ["missing"] },
   { path: [-1] },

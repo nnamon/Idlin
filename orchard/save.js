@@ -164,6 +164,7 @@ station/leather satchel
 station/waxed lining`.split("\n");
 
 function packWorld(world, frame = false) {
+  const equipped = new Set([...world.crew, ...(world.expedition?.crew ?? [])]);
   const ids = new Map();
   const records = [];
   function link(value) {
@@ -176,7 +177,9 @@ function packWorld(world, frame = false) {
       ids.set(value, index);
       const record = Array.isArray(value) ? [] : {};
       records.push(record);
+      const citizen = equipped.has(value);
       for (const key of Object.keys(value)) {
+        if (citizen && ["inlay", "grip", "harness", "loot"].includes(key)) continue;
         if (frame && key === "fitRule") continue;
         if (value === world && key === "kiln" && world.kiln) record[key] = kilnRecord(world.kiln);
         else if (value === world && key === "freight" && world.freight)
@@ -191,7 +194,8 @@ function packWorld(world, frame = false) {
     return [ids.get(value)];
   }
   link(world);
-  records[0].$schema = 2;
+  records[0].$schema = 3;
+  records[0].$equipment = orchardRules.equipment.equipmentRecord(world);
   records[0].$stop = circuit[regionIndex(world)].id;
   return JSON.stringify(records);
 }
@@ -255,7 +259,13 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   if (!Array.isArray(records) || !records[0] || Array.isArray(records[0]))
     throw Error("Invalid world records");
   const legacy = !Object.hasOwn(records[0], "$schema");
-  if (!legacy && records[0].$schema !== 2) throw Error("Unsupported world schema");
+  const plainEquipment = records[0].$schema === 3;
+  const equipment = records[0].$equipment;
+  if (plainEquipment !== Object.hasOwn(records[0], "$equipment"))
+    throw Error("Invalid equipment schema");
+  delete records[0].$equipment;
+  if (!legacy && !plainEquipment && records[0].$schema !== 2)
+    throw Error("Unsupported world schema");
   delete records[0].$schema;
   const commission = records[0].commission;
   if (Array.isArray(commission) && commission.length !== 1)
@@ -315,6 +325,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  if (plainEquipment) orchardRules.equipment.restoreEquipment(world, equipment);
   if (world.kiln != null) {
     if (
       world.phase !== "travel" ||
@@ -348,6 +359,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   }
   if (world.freight != null) world.freight = restoreFreight(world, world.freight, plainFreight);
   restoreBookings(world, plainCommission);
+  for (const citizen of world.crew) orchardRules.equipment.validateGlass(citizen);
   validateGarden(world);
   loot.validate(world);
   const ledgers = new Set();
