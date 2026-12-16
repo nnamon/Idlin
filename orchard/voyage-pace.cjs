@@ -1,12 +1,15 @@
 const assert = require("node:assert/strict");
+const { checkVoyage, lastTick } = require("./continuous-check.cjs");
 const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 
-const custom = process.argv.includes("--custom");
+const continuous = process.argv.includes("--continuous");
+const custom = continuous || process.argv.includes("--custom");
 const equipped = process.argv.includes("--equipped");
 const crowded = equipped || custom || process.argv.includes("--twenty");
 const boarding = process.argv.includes("--boarding");
+if (continuous && (boarding || equipped)) throw Error("Use --continuous alone");
 if (boarding && !crowded) throw Error("Use --boarding with --twenty, --equipped or --custom");
 const streaming = crowded || process.argv.includes("--founders");
 chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
@@ -110,26 +113,48 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       });
     }
     const measurements = [];
-    for (const [start, end] of crowded
-      ? [
-          [1780, 1880],
-          [3880, 4030],
-          [4450, 4590],
-          [4750, 4890],
-        ]
-      : [
-          [2234, 2334],
-          [4370, 4520],
-          [4875, 5015],
-          [5290, 5430],
-        ]) {
+    for (const [start, end] of continuous
+      ? [[1, lastTick]]
+      : crowded
+        ? [
+            [1780, 1880],
+            [3880, 4030],
+            [4450, 4590],
+            [4750, 4890],
+          ]
+        : [
+            [2234, 2334],
+            [4370, 4520],
+            [4875, 5015],
+            [5290, 5430],
+          ]) {
       const record = await page.evaluate(
-        ([start, end, diagnostic]) => {
+        ([start, end, diagnostic, uninterrupted]) => {
           if (diagnostic) window.trace = { current: null, slowest: null };
           // Simulate the local producer and include the snapshot round trip.
           const producer = stream ? unpackWorld(packWorld(town), stream.names, []) : town;
+          if (uninterrupted && producer.tick !== start) throw Error("Wrong initial tick");
           while (producer.tick < start) stepVoyage(producer);
-          if (stream) stream.receive(packWorld(producer));
+          if (stream && !uninterrupted) stream.receive(packWorld(producer));
+          const phases = [];
+          function recordPhase() {
+            const phase = town.expedition
+              ? town.expedition.tick >= wardStart
+                ? "siege"
+                : "basin"
+              : town.phase;
+            if (phases.at(-1)?.phase === phase) return;
+            phases.push({
+              phase,
+              start: town.tick,
+              frames: 0,
+              receipts: 0,
+              over50: 0,
+              longest: null,
+              slowest: null,
+            });
+          }
+          if (uninterrupted) recordPhase();
           last = elapsed = 0;
           draw();
           for (const count of Object.values(profile))
@@ -142,9 +167,12 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
             peak = 0,
             worst = 0;
           return new Promise((resolve, reject) => {
-            const timer = setTimeout(() => reject(Error("Stalled at " + town.tick)), 35000);
+            const timer = setTimeout(
+              () => reject(Error("Stalled at " + town.tick)),
+              35000 + (uninterrupted ? (end - start) * 100 : 0),
+            );
             let sent;
-            window.frame = (now) => {
+            const measure = (now) => {
               const entry = performance.now();
               const initialTick = producer.tick;
               if (diagnostic) {
@@ -161,12 +189,18 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
               }
               if (stream) {
                 sent ??= now;
-                while (now - sent >= 100) {
+                while (now - sent >= 100 && (!uninterrupted || producer.tick < end)) {
                   const check = start === 4450 && producer.tick === start;
                   const layer = check && outfits.get(circuitControls.field.crew[0])?.layer;
                   stepVoyage(producer);
                   if (diagnostic) trace.steps++;
-                  stream.receive(packWorld(producer));
+                  const received = stream.receive(packWorld(producer));
+                  if (uninterrupted) {
+                    if (!received || town.tick !== producer.tick)
+                      throw Error("Missed receipt at " + producer.tick);
+                    recordPhase();
+                    phases.at(-1).receipts++;
+                  }
                   if (
                     check &&
                     (!layer || outfits.get(circuitControls.field.crew[0])?.layer !== layer)
@@ -182,6 +216,10 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 selected?.name !== (stream ? stream.names[0] : "LuckyLuka_")
               )
                 throw Error("Lost a citizen at " + town.tick);
+              // A catch-up callback can receive several ticks before its first draw.
+              const section = phases.at(-1);
+              if (section?.frames === 0 && packWorld(town) !== packWorld(producer))
+                throw Error("Replay mismatch after drawing tick " + town.tick);
               const finish = performance.now();
               const cost = finish - entry;
               // A frame timestamp can precede callback entry by several frames.
@@ -194,6 +232,10 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 viewer: finish - viewerStart,
                 total: cost,
               };
+              if (section) {
+                section.frames++;
+                if (!section.slowest || cost > section.slowest.total) section.slowest = current;
+              }
               if (!slowestCallback || cost > slowestCallback.total) slowestCallback = current;
               if (previous) {
                 if (current.tick - previous.sample.tick !== current.steps)
@@ -205,6 +247,11 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                   before: previous.sample,
                   after: current,
                 };
+                if (section) {
+                  if (span.entry > 50) section.over50++;
+                  if (!section.longest || span.entry > section.longest.entry)
+                    section.longest = span;
+                }
                 if (!longestEntry || span.entry > longestEntry.entry) longestEntry = span;
                 if (!longestFrame || span.frame > longestFrame.frame) longestFrame = span;
               }
@@ -256,6 +303,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 longestEntry,
                 slowestCallback,
                 profile,
+                ...(uninterrupted && { phases }),
                 ...(diagnostic && {
                   slowest: trace.slowest,
                   beforeGap: trace.beforeGap,
@@ -263,13 +311,25 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 }),
               });
             };
+            window.frame = (now) => {
+              try {
+                measure(now);
+              } catch (error) {
+                clearTimeout(timer);
+                cancelAnimationFrame(request);
+                playing = false;
+                window.frame = original;
+                reject(error);
+              }
+            };
             playing = true;
             request = requestAnimationFrame(frame);
           });
         },
-        [start, end, boarding],
+        [start, end, boarding, continuous],
       );
       console.log(record);
+      if (continuous) checkVoyage(record);
       assert.equal(record.longestFrame.after.tick, record.worst);
       assert.equal(+record.longestFrame.frame.toFixed(2), record.interval[2]);
       for (const span of [record.longestFrame, record.longestEntry]) {
@@ -319,7 +379,9 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     }
     assert.deepEqual(errors, []);
     fs.writeFileSync(
-      `orchard/dist/${equipped ? "equipped" : custom ? "custom" : crowded ? "twenty" : streaming ? "founders" : "voyage"}-${boarding ? "boarding" : "pace"}.json`,
+      continuous
+        ? "orchard/dist/continuous-pace.json"
+        : `orchard/dist/${equipped ? "equipped" : custom ? "custom" : crowded ? "twenty" : streaming ? "founders" : "voyage"}-${boarding ? "boarding" : "pace"}.json`,
       JSON.stringify(measurements, null, 2),
     );
   } finally {

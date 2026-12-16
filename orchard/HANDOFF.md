@@ -703,6 +703,47 @@ In the custom siege window (4450–4590), the median callback took
 and 17.5 MiB at double resolution. These short samples leave long
 streams and network delays unmeasured.
 
+### Continuous local playback
+
+Run `voyage-pace.cjs --continuous` as described in the
+[playback catalogue](CATALOGUE.md#voyage-playback). With the custom
+twenty on 154e2700, 6,452 receipts and 38,536 frame intervals covered
+ticks 1–6453. The original measurements compared snapshots immediately
+after receipt at phase changes and after drawing the final frame. All
+comparisons passed. The pose caches peaked at 50 and 17.5 MiB.
+Those limits cover retained pose pixels only.
+
+The median frame interval was 16.7 ms and p95 was 16.8 ms. The largest
+interval was 66.6 ms in the Basin at tick 3432. Only one gap between
+callback starts exceeded 50 ms. It lasted 62.3 ms, with 53.9 ms outside
+the preceding callback. The longest callback took 38.5 ms. The two
+boarding phases peaked at 28.6 and 29.1 ms between callback starts.
+Both peaks include the phase change and its replay comparison.
+
+A repeat on 0e4261d0 delivered the same 6,452 updates across 38,306
+intervals. All checkpoints matched. Median and p95 stayed at 16.7 and
+16.8 ms. At tick 16 the gap between callback starts reached 446.7 ms.
+The preceding callback took 4.5 ms. The callback after the gap received no updates. One callback later, the
+frame timestamp jumped by 433.3 ms and the viewer received four updates
+in 4.7 ms. The recording does not identify what occupied the 442.2 ms
+outside the measured work.
+Nine callback intervals exceeded 50 ms, up from one in the first run.
+Frame intervals over 33 ms rose from 175 to 364.
+The longest callback took 74 ms during travel at 5184, including 72.6 ms
+in the viewer. The boarding gaps peaked at 31.1 and 39.7 ms.
+
+With the comparison moved after each phase’s first draw, the same crew
+on 0e4261d0 passed all nine checks and the final comparison. The run
+recorded 38,384 intervals and five gaps above 50 ms between callback
+starts. At tick 53 the largest gap was 1,111.8 ms, including 1,104.2 ms
+outside the measured work. A later frame timestamp jumped by 1,433.2 ms.
+The callback processed 15 updates in 15.7 ms. Neither boarding showed
+that pause. Their largest gaps were 52.8 and 32.0 ms.
+
+Each run covers one voyage with the producer on the same page. A separate
+owner, network delays and memory growth over repeated voyages still need
+measurement.
+
 ### Boarding and frame delays
 
 Five full 20-person runs measured the boarding window at ticks 1780–1880.

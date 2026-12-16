@@ -1258,6 +1258,24 @@ startup. The benchmark checks snapshot parity at each window end.
 After timing, `--custom` also fills the cache and checks that a second
 full stroke reuses all 640 layers.
 
+For a continuous local broadcast, pass `--continuous` alone. Allow eleven
+minutes. The custom crew starts on the quay at tick 1 and boards twice.
+The last sample is the first frame of travel after Rimewater (6453).
+The viewer receives every step at ten ticks per second, including catch-up
+steps after a late frame. The same page, selection and pose caches survive
+the whole run. After the first draw of each phase, the benchmark compares the packed
+viewer with the producer. The cost of that check counts toward viewer time.
+
+In `dist/continuous-pace.json`, each entry in `phases` counts receipts
+and callbacks. The initial snapshot has no receipt. The first callback
+has no preceding interval. Each interval belongs to the phase at the end
+of the callback. `over50` counts callback starts more than 50 ms apart,
+`longest` keeps both samples around the largest such interval and
+`slowest` records the most expensive callback. Run
+`node orchard/continuous-check.cjs` in the dev service for the short
+accounting test. If the voyage changes, verify the phase ticks against
+the rules before changing the expected stops.
+
 For each window, compare `longestFrame` (largest difference between
 animation timestamps) with `longestEntry` (largest time between actual
 callback starts). Each pair reports both intervals in milliseconds.
