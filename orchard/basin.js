@@ -1464,7 +1464,7 @@ function drawBasin(world, fraction, preparing = false) {
     "subject",
     world.tick === basinDeadline
       ? "Alder Basin"
-      : world.tick >= wardStart && world.tick < 2620
+      : showWardCharge(world)
         ? `Shield ${charge}/${capacity} · ${workers} tending`
         : stream
           ? "Alder Basin"

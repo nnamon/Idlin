@@ -152,6 +152,7 @@ export function drop(town: Town, member: Member) {
   );
   pieces.push({ id, item, state: "carried" });
   town.nextLoot = id + 1;
+  return rare;
 }
 
 export function bank(member: Member) {

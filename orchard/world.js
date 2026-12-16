@@ -763,7 +763,8 @@ function hunt(town, pack, place) {
     for (const companion of hunters) {
       if (!pack.rank && (engine || guard))
         progression.award(companion, "hunting", progression.guardXP);
-      if (pack.rank) loot.drop(town, companion);
+      if (pack.rank && loot.drop(town, companion))
+        orchardRules.spotlight.note(town, companion.name, "rare");
       companion.load += 1 + (pack.rank ? settingPower(companion, "keeper") : 0);
       if (engine) {
         companion.scrap ??= [];
@@ -1053,6 +1054,7 @@ function pressFruit(town, member, work) {
   }
 }
 function fitGlass(town, member) {
+  orchardRules.spotlight.note(town, member.name, "fitting");
   if (member.tailoring) {
     if (!member.mantle) {
       member.stash--;
@@ -1953,7 +1955,41 @@ function recover(town) {
       member.face;
   }
 }
+function updateSpotlight(town) {
+  if (town.crew.length <= 20) return;
+  const field = town.expedition;
+  const exposed =
+    !field && town.open && town.tick % 10 === 0 ? new Set(floodRisk(town).crew) : null;
+  orchardRules.spotlight.advance(town, (i) => {
+    const m = field ? field.crew[i] : town.crew[i];
+    if (field) {
+      if (
+        m.state === "fallen" ||
+        m.state === "stranded" ||
+        m.state === "hurt" ||
+        (m.wounds && m.run > 0) ||
+        (m.run &&
+          field.tick + Math.ceil(m.run / (m.bundle ? basinPace * 0.85 : basinPace)) >=
+            basinDeadline)
+      )
+        return "danger";
+      if (m.site?.target === m && m.site.charge) return "target";
+      if (m.state === "fight") return "fight";
+    } else {
+      if (m.rescue || (exposed?.has(m) && town.open <= 60) || (m.fighting && m.stun))
+        return "danger";
+      const pack = town.packs[m.role - 5];
+      if (m.fighting && pack?.target === m && pack.charge) return "target";
+      if (m.fighting) return "fight";
+      if (exposed?.has(m)) return "flood";
+    }
+  });
+}
 function stepTown(town, arrivals) {
+  advanceTown(town, arrivals);
+  updateSpotlight(town);
+}
+function advanceTown(town, arrivals) {
   town.tick++;
   if (town.phase === "travel") {
     for (const member of town.crew) deckWork(town, member);
@@ -2338,6 +2374,7 @@ function stepTown(town, arrivals) {
         }
         progression.award(member, role === 4 ? "engineering" : "hauling", 16);
         member.delivered++;
+        orchardRules.spotlight.note(town, member.name, "delivery");
         member.load = 0;
       }
     } else if (member.progress === 0 && member.direction === -1) {
@@ -2354,7 +2391,10 @@ function stepTown(town, arrivals) {
       }
       if (scout) member.rosin = false;
       loot.bank(member);
-      if (member.find) bankJewel(member);
+      if (member.find) {
+        orchardRules.spotlight.note(town, member.name, "jewel");
+        bankJewel(member);
+      }
       if (member.scrap?.length) {
         town.parts += member.scrap.length;
         if (!town.reelBearing && member.scrap.includes("Reel bearing")) {

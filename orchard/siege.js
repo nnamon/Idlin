@@ -1,6 +1,9 @@
 const wardCapacity = 25;
 const wheelSlots = 6;
 const wardStart = 1930;
+function showWardCharge(world) {
+  return world.tick >= wardStart && world.tick < 2620;
+}
 const lensCost = { Amber: 1, Silver: 2 };
 function lensAvailable(world) {
   return (

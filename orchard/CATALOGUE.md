@@ -1278,15 +1278,22 @@ full stroke reuses all 640 layers.
 Use `population-view.cjs` in the capture service for 15, 20, 21, 32,
 48 and 64 seats. It checks live and replay frames at both widths,
 keyboard selection, and a join, rename and restart at seat 64.
+Use `--follow` for the same 64-person voyage with seat 32 selected.
 Pass `--actions` for the first hunt, a shield breach, the bench and a
 coat swap. With `--motion`, the gangway and shield stair sheets each contain 96 frames
 at 20 fps, read left to right in rows of eight. Use `--mixed` for the founding cast with extra names and one long
 login. The `--controls` comparison expects a copy of the base revision
-with built assets and its own rules bundle in captures/crew-reference.
+with built assets and its own rules bundle in captures/spotlight-main.
 
 Above 20, waiting citizens take staggered places on the quay. Their
-boarding paths start at those places. Each displaced seat number has a
-line to the head or feet, drawn behind the other numbers.
+boarding paths start at those places. The lower left shows totals, the followed
+citizen and three activity rows. At most eight individual names have
+leaders to a head or feet. Crowds at the gangway, lift, ferry and
+shield share count labels. During boarding and unloading the label
+stays beside the gangway. Walkers count on the side they left until
+they reach the other end. Shield charge appears below the stores,
+separate from the number tending it. The flood survey cycles through three
+carriers at a time. Follow and hover belong to one viewer.
 
 Above 20, the viewer crops transparent pixels from poses and limits
 the normal cache to 256 MiB. The detailed cache still holds 56 poses

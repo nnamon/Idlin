@@ -274,6 +274,13 @@ The lower winches extend the existing pipes only as their seats fill.
 A busy bench shortens the gaps between fittings so the last hand can
 return before unloading. The job itself lasts 40 ticks.
 
+Above 20 citizens, schema 4 and the stream carry public call times,
+pending news and three highlights. Calls use permanent citizen keys.
+The owner sorts simultaneous calls by key and gives each of four places
+60 ticks. Repeated calls share the existing place. The simulation samples
+danger and combat every ten ticks. Follow and pointer positions stay
+out of the save. See spotlight-test.cjs for the queue and restart checks.
+
 The simulation adds main-deck ranks of 20 with one fitting station per
 five seats. Extra winches fill gaps along the foredeck and upper rails.
 The upper row shares the painted stair. Stations use citizen indices. A

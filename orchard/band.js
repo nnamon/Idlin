@@ -75,30 +75,191 @@ function crewReport(world, member, field, exposed) {
   return { ward, danger, action, progress: Math.max(0, Math.min(1, progress || 0)) };
 }
 
-const shortWarnings = {
-  "Incoming strike": "Strike",
-  Targeted: "Target",
-  Staggered: "Stun",
-  Floodplain: "Flood",
-  "Left behind": "Lost",
-  Departure: "Leave",
-};
+// The large broadcast has five rows, independent of the number of citizens.
+// Only the viewer knows which citizen is followed or under the pointer.
+function companyBand(band, layer, add, set) {
+  band.className = layer.className = "company";
+  const shield = add(get("tank").parentElement, "small");
+  shield.id = "shield-status";
+  const counts = add(band, "li");
+  const totals = ["Aboard", "Ashore", "Queued", "In danger"].map(() => add(counts, "span"));
+  const lines = Array.from({ length: 4 }, () => {
+    const row = add(band, "li");
+    return { row, label: add(row, "strong"), job: add(row, "span"), cargo: add(row, "span") };
+  });
+  const tags = Array.from({ length: 8 }, () => add(layer, "span"));
+  const groups = ["Gangway", "Ferry", "Shield", "Lift"].map((label) => ({
+    label,
+    mark: add(layer, "span"),
+  }));
+  let pointer;
+  canvas.addEventListener("pointermove", (event) => {
+    const box = canvas.getBoundingClientRect();
+    pointer = [
+      ((event.clientX - box.left) * 1920) / box.width,
+      ((event.clientY - box.top) * 1080) / box.height,
+    ];
+  });
+  canvas.addEventListener("pointerleave", () => {
+    pointer = null;
+  });
+  const dye = (m) => clothDyes[m.look.dye]?.[2] ?? "#e2cea0";
+  const recent = (m) => town.tick - town.crew[m.index].joinedAt < 300;
+  const reasons = {
+    rare: "Found rare gear",
+    fitting: "Fitted gear",
+    delivery: "Delivered supplies",
+    jewel: "Banked a jewel",
+  };
+  function line(slot, m, status, reason) {
+    const { row, label, job, cargo } = lines[slot];
+    row.className = !slot ? (m ? "tracked" : "hint") : "";
+    row.classList.toggle("threat", !!status?.danger);
+    row.classList.toggle("recent", !!m && recent(m));
+    row.dataset.key = m?.name ?? "";
+    row.style.setProperty("--cloth", m ? dye(m) : "transparent");
+    set(label, m ? citizenLabel(m.name) : "");
+    const drop =
+      reason === "rare" &&
+      m?.loot?.findLast((p) => p.state === "carried" && p.item.rarity === "rare");
+    const activity = drop
+      ? "Found " + loot.describe(drop).name
+      : reasons[reason] || (reason === "fight" && m?.fighting ? "Fighting" : "");
+    const task = m
+      ? (status.danger === "Floodplain" && activity) ||
+        status.danger ||
+        activity ||
+        status.action ||
+        "Aboard"
+      : slot
+        ? ""
+        : "F  Follow     /  Find citizen     !where";
+    set(job, task.split(" · ")[0]);
+    set(
+      cargo,
+      m && (!slot || surveying)
+        ? town.expedition
+          ? 5 - m.wounds + "/5 life   " + m.bundle + " carried"
+          : m.load + " carried"
+        : "",
+    );
+  }
+  return function update(world, field, exposed, points) {
+    shield.hidden = !(field && showWardCharge(world));
+    set(shield, shield.hidden ? "" : "Shield " + world.siege.charge + "/" + world.siege.capacity);
+    let ramp;
+    const lookup = new Map(points.map((p) => [p.member.name, p]));
+    const reports = new Map();
+    const queues = groups.map(() => []);
+    let danger = 0,
+      aboard = 0,
+      hover,
+      best = 30;
+    for (const p of points) {
+      const { member: m, x, y, height } = p;
+      const status = crewReport(world, m, field, exposed);
+      reports.set(m.name, status);
+      if (status.danger) danger++;
+      if (field) {
+        if (status.ward) queues[2].push(p);
+        if (m.state === "home" || m.deckAt > 0) aboard++;
+      } else if (world.phase === "travel") aboard++;
+      else if (m.rescue) queues[1].push(p);
+      else if (m.transfer) {
+        const boarding = world.phase === "boarding";
+        const crossing = orchardRules.deck.gangway(m.transfer, boarding);
+        if (crossing.aboard) aboard++;
+        if (crossing.anchor && crossing.aboard !== boarding) {
+          queues[0].push(p);
+          ramp = crossing.anchor;
+        }
+      } else if (m.action === "Waiting for the lift") queues[3].push(p);
+      else if (m.action === "Waiting" && m.delay > 0) queues[0].push(p);
+      else if (m.role >= 2 && m.role <= 4) aboard++;
+      if (pointer) {
+        const distance = Math.hypot(x - pointer[0], y - height / 2 - pointer[1]);
+        if (distance < best) {
+          best = distance;
+          hover = m;
+        }
+      }
+    }
+    const queued = queues.reduce((n, q) => n + q.length, 0);
+    const values = [aboard, world.crew.length - aboard, queued, danger];
+    ["Aboard", "Ashore", "Queued", "In danger"].forEach((title, i) => {
+      set(totals[i], title + " " + values[i]);
+    });
+    totals[3].classList.toggle("alert", danger > 0);
+    line(0, selected, reports.get(selected?.name));
+    const calls = orchardRules.spotlight.active(town);
+    const events = (town.highlights ?? []).filter((e) => e.name !== selected?.name);
+    const entries = [];
+    const available = calls.filter((c) => c.name !== selected?.name);
+    if (surveying && exposed?.length) {
+      const start = (Math.floor(town.tick / 30) * 3) % exposed.length;
+      for (let i = 0; i < Math.min(3, exposed.length); i++)
+        entries.push({ name: exposed[(start + i) % exposed.length].name, reason: "danger" });
+    } else {
+      // Keep one event visible during a burst. Two pairs share the other
+      // rows for three seconds each while all four names stay on the map.
+      const offset = available.length > 2 ? (Math.floor(town.tick / 30) % 2) * 2 : 0;
+      for (const c of available.slice(offset, offset + 2)) entries.push(c);
+      for (const e of events) {
+        if (entries.length === 3) break;
+        if (!entries.some((c) => c.name === e.name)) entries.push(e);
+      }
+    }
+    for (let i = 0; i < 3; i++) {
+      const event = entries[i],
+        m = lookup.get(event?.name)?.member;
+      line(i + 1, m, reports.get(m?.name), event?.reason);
+    }
+    const keys = new Set([
+      selected?.name,
+      ...calls.map((c) => c.name),
+      hover?.name,
+      ...entries.map((e) => e.name),
+    ]);
+    const labels = [];
+    let used = 0;
+    for (const key of keys) {
+      const p = lookup.get(key);
+      if (!p || used >= 8 || p.x < 0 || p.x > 1920 || p.y < 0 || p.y > 1080) continue;
+      const mark = tags[used++],
+        called = calls.some((c) => c.name === key);
+      mark.hidden = false;
+      mark.dataset.key = key;
+      mark.className = called
+        ? "called"
+        : key === selected?.name
+          ? "tracked"
+          : reports.get(key).danger
+            ? "threat"
+            : "";
+      mark.style.setProperty("--cloth", dye(p.member));
+      set(mark, citizenLabel(key));
+      labels.push({ ...p, mark, called });
+    }
+    for (; used < tags.length; used++) tags[used].hidden = true;
+    for (const [i, { label, mark }] of groups.entries()) {
+      const q = queues[i];
+      mark.hidden = q.length < 3;
+      if (mark.hidden) continue;
+      mark.className = "group";
+      set(mark, i === 2 ? q.length + " tending" : label + " " + q.length);
+      const head = i === 0 && ramp ? { x: ramp[0], y: ramp[1], height: 0 } : q[0];
+      labels.push({ ...head, mark });
+    }
+    return labels;
+  };
+}
 function createBand() {
   const band = get("crew-band");
   const layer = get("locators");
   new ResizeObserver(([entry]) =>
     band.style.setProperty("--log-height", entry.contentRect.height + "px"),
   ).observe(get("log"));
-  // A row can lose space to a warning at any tick. Condense only the
-  // letters that need it and leave the seat and warning at full width.
-  const fitNames = new ResizeObserver((entries) => {
-    for (const { target, contentRect } of entries) {
-      if (target.parentNode.classList.contains("long-name")) continue;
-      const width = target.scrollWidth;
-      target.style.transform =
-        width > contentRect.width + 1 ? "scaleX(" + contentRect.width / width + ")" : "";
-    }
-  });
+  let company;
   const slots = [];
   function add(parent, tag) {
     const child = document.createElement(tag);
@@ -117,24 +278,20 @@ function createBand() {
     const number = add(row, "small");
     number.textContent = String(index + 1).padStart(2, "0");
     const entry = { row, mark, number, label: add(row, "strong"), job: add(row, "span") };
-    if (town.crew.length > 20) fitNames.observe(entry.label);
+
     slots.push(entry);
     return entry;
   }
   let lastWorld, lastTick, lastSelection, lastZoom;
   function refresh(world, field, exposed) {
-    const large = world.crew.length > 20;
-    layer.classList.toggle("company", large);
-    band.classList.toggle("company", large);
     band.classList.toggle(
       "packed",
-      !large &&
-        !field &&
+      !field &&
         world.phase === "travel" &&
         world.crew.length > 15 &&
         world.crew.some((m) => citizenLabel(m.name).length > 15),
     );
-    const ashore = !large && !field && (world.phase === "landing" || world.phase === "boarding");
+    const ashore = !field && (world.phase === "landing" || world.phase === "boarding");
     const press = ashore && world.crew.length > 5 && workplace(world, 0) === snowRoads[0];
     band.classList.toggle("press", press);
     band.classList.toggle("mere", press && stopAt(world).id === "mere");
@@ -142,7 +299,7 @@ function createBand() {
       "mine",
       ashore && world.crew.length > 10 && workplace(world, 1) === roads[1],
     );
-    band.classList.toggle("valley", !large && field && world.zoom === 1);
+    band.classList.toggle("valley", field && world.zoom === 1);
     for (const member of world.crew) {
       const entry = slot(member.index);
       const { row, mark, label, job, number } = entry;
@@ -154,10 +311,6 @@ function createBand() {
         element.style.setProperty("--cloth", dye);
         element.classList.toggle("threat", !!danger);
       }
-      const recent = large && town.tick - town.crew[member.index].joinedAt < 300;
-      row.classList.toggle("recent", recent);
-      mark.classList.toggle("recent", recent);
-      row.classList.toggle("ward", large && ward);
       row.classList.toggle("tracked", member === selected);
       row.style.setProperty("--done", Math.round(progress * 100) + "%");
       set(label, citizenLabel(member.name));
@@ -167,19 +320,17 @@ function createBand() {
           ? " · " + member.wounds + "/5 wounds"
           : "";
       const task = member.state === "fight" || member.fighting ? "Fighting" : action;
-      set(
-        job,
-        large && danger
-          ? (shortWarnings[danger] ?? danger.match(/\d\/5/)?.[0] ?? danger)
-          : large && ward
-            ? "Shield"
-            : (danger && danger !== action ? task + " · " + danger : action) + hurt,
-      );
+      set(job, (danger && danger !== action ? task + " · " + danger : action) + hurt);
       set(mark, number.textContent + (danger === "Floodplain" ? " !" : danger ? " " + danger : ""));
     }
   }
   return function show(world, camera, exposed) {
     const field = !!camera;
+    if (world.crew.length > 20 && !company) {
+      band.replaceChildren();
+      layer.replaceChildren();
+      company = companyBand(band, layer, add, set);
+    }
     const { west = 0, north = 0, zoom = 1 } = camera ?? {};
     if (
       world !== lastWorld ||
@@ -187,7 +338,7 @@ function createBand() {
       selected !== lastSelection ||
       world.zoom !== lastZoom
     ) {
-      refresh(world, field, exposed);
+      if (!company) refresh(world, field, exposed);
       lastWorld = world;
       lastTick = world.tick;
       lastSelection = selected;
@@ -201,24 +352,26 @@ function createBand() {
       y: (unit.base - north) * zoom,
       height: field ? 36 * zoom : unit.size * 73,
     }));
+    const labels = company?.(world, field, exposed, points);
     const occupied = [];
     // Reserve bodies before placing chips in stable seat order.
     for (const { x, y, height } of points)
       occupied.push({ x, y: y - height / 2, w: height * 0.24, h: height / 2 });
     // Read bounds together before positioning. Avoid a layout pass per marker.
     if (!group.hidden) set(group, "Shield ×" + count);
-    for (const { member, x, y } of points) {
-      const { mark, grouped } = slots[member.index];
-      const hidden =
-        member === selected || (count >= 3 && grouped) || x < 0 || x > 1920 || y < 0 || y > 1080;
-      if (mark.hidden !== hidden) mark.hidden = hidden;
-    }
+    if (!company)
+      for (const { member, x, y } of points) {
+        const { mark, grouped } = slots[member.index];
+        const hidden =
+          member === selected || (count >= 3 && grouped) || x < 0 || x > 1920 || y < 0 || y > 1080;
+        if (mark.hidden !== hidden) mark.hidden = hidden;
+      }
     const rect = layer.getBoundingClientRect();
     let pinLift;
     if (!rect.width) return;
     const scale = 1920 / rect.width;
     const hud = [
-      ...slots.map((s) => s.row),
+      ...(company ? [band] : slots.map((s) => s.row)),
       get("follow"),
       get("orders"),
       get("log"),
@@ -239,7 +392,7 @@ function createBand() {
         h: (box.height * scale) / 2,
       });
     }
-    if (selected) {
+    if (selected && !company) {
       const anchor = get("pin");
       const pin = anchor.getBoundingClientRect();
       const bottom = pin.bottom + (parseFloat(anchor.style.getPropertyValue("--lift")) || 0);
@@ -276,9 +429,9 @@ function createBand() {
       list.splice(low, 0, box);
     }
     const placements = [];
-    const leaders = slots.length > 20 ? new Path2D() : null;
+    const leaders = company ? new Path2D() : null;
     function place(mark, x, y, height) {
-      const compact = !!height && slots.length > 20;
+      const compact = !!height && !!company;
       const w = (mark.offsetWidth * scale) / 2 + (compact ? 1 : 4),
         h = (mark.offsetHeight * scale) / 2 + (compact ? 1 : 2);
       // Search the free intervals beside the head before climbing over another deck.
@@ -332,7 +485,8 @@ function createBand() {
       placements.push({ mark, x: left, top });
       if (compact) {
         const dx = x - left;
-        const dy = (top > y + height / 2 + 9 ? y + height + 9 : y + 9) - top;
+        const feet = mark.classList.contains("called") || top > y + height / 2 + 9;
+        const dy = (feet ? y + height + 9 : y + 9) - top;
         const start = Math.min(1, w / Math.abs(dx), h / Math.abs(dy));
         leaders.moveTo(left + dx * start, top + dy * start);
         leaders.lineTo(x, top + dy);
@@ -341,10 +495,15 @@ function createBand() {
     if (!group.hidden) {
       place(group, (canopy.left - west) * zoom, (canopy.base - canopy.rise - north) * zoom - 10);
     }
-    for (const { member, x, y, height } of points.sort((a, b) => a.member.index - b.member.index)) {
-      const { mark } = slots[member.index];
-      if (!mark.hidden) place(mark, x, y - height - 9, height);
-    }
+    if (company) {
+      for (const { mark, x, y, height } of labels) place(mark, x, y - height - 9, height);
+    } else
+      for (const { member, x, y, height } of points.sort(
+        (a, b) => a.member.index - b.member.index,
+      )) {
+        const { mark } = slots[member.index];
+        if (!mark.hidden) place(mark, x, y - height - 9, height);
+      }
     if (pinLift && get("pin").style.getPropertyValue("--lift") !== pinLift)
       get("pin").style.setProperty("--lift", pinLift);
     // One stroke beneath the labels avoids relaying out the page for
@@ -353,6 +512,17 @@ function createBand() {
       pen.save();
       const ratio = canvas.width / 1920;
       pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+      for (const p of labels) {
+        if (!p.called) continue;
+        pen.beginPath();
+        pen.ellipse(p.x, p.y, p.height * 0.31, p.height * 0.12, 0, 0, Math.PI * 2);
+        pen.lineWidth = 5;
+        pen.strokeStyle = "#08151bcc";
+        pen.stroke();
+        pen.lineWidth = 3;
+        pen.strokeStyle = p.mark.style.getPropertyValue("--cloth");
+        pen.stroke();
+      }
       pen.lineWidth = 2.5;
       pen.strokeStyle = "#08151b99";
       pen.stroke(leaders);

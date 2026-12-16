@@ -518,6 +518,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   for (const citizen of world.crew) orchardRules.equipment.validateGlass(citizen);
   validateGarden(world);
   loot.validate(world);
+  orchardRules.spotlight.validate(world);
   for (const pack of [...(world.packs ?? []), ...(world.ahead ?? [])]) {
     if (
       pack?.shots !== undefined &&

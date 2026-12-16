@@ -315,6 +315,7 @@ function stepVoyage(town, arrivals) {
       }
       stepBasin(field);
     }
+    updateSpotlight(town);
     return;
   }
   const boarding = town.phase === "boarding";

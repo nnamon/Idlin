@@ -1695,7 +1695,7 @@ function chartLoss(risk) {
   const prior = marks;
   marks = [];
   if (!risk?.crew?.length || selected) surveying = false;
-  if (!surveying) return;
+  if (!surveying || (broadcastCrew && town.crew.length > 20)) return;
   pen.save();
   pen.textAlign = "center";
   pen.lineJoin = "round";

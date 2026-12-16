@@ -12,6 +12,6 @@ const source = ["world", "orders", "save", "siege", "art/beds", "basin", "voyage
 const createRuntime = Function(
   "orchardRules",
   source +
-    "\nreturn {abbeyReturn,assignments,bankJewel,bankPoint,basinDeadline,basinOrder,basinPace,basinStride,bellPath,courier,deckPace,deckPoint,distance,fieldActivity,fieldCommand,fieldDelivery,fitGlass,floodRisk,footingNote,hunt,huntEnd,iceReturn,issueOrder,launch,lensAvailable,newPacks,orderWheel,packGraph,packWorld,position,resolveDrive,route,shelf,shorePoint,smallRoute,staffAnvil,stepBasin,stepTown,stepVoyage,trailPace,unpackWorld,valley,wearMadder,winterDrive,winterTrails}",
+    "\nreturn {spotlight:orchardRules.spotlight,abbeyReturn,assignments,bankJewel,bankPoint,basinDeadline,basinOrder,basinPace,basinStride,bellPath,courier,deckPace,deckPoint,distance,fieldActivity,fieldCommand,fieldDelivery,fitGlass,floodRisk,footingNote,hunt,huntEnd,iceReturn,issueOrder,launch,lensAvailable,newPacks,orderWheel,packGraph,packWorld,position,resolveDrive,route,shelf,shorePoint,smallRoute,staffAnvil,stepBasin,stepTown,stepVoyage,trailPace,unpackWorld,valley,wearMadder,winterDrive,winterTrails}",
 );
 module.exports = { ...createRuntime(rules), createRuntime };

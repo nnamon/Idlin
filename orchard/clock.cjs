@@ -4,6 +4,7 @@ const { deliveryHistory, connections } = require("./input.cjs");
 
 // The browser and the local owner use the same world, orders and snapshot codec.
 const {
+  spotlight,
   valley,
   stepTown,
   issueOrder,
@@ -151,12 +152,16 @@ function localClock(
         return false;
       writable();
       const order = message.slice(1);
-      const accepted = town.expedition
-        ? fieldCommand(town.expedition, sender, order)
-        : (/^[a-zA-Z]+$/.test(order) ||
-            /^(hunt|stay|fit|wear|store|discard|give|accept) /.test(order)) &&
-          issueOrder(town, sender, order);
+      const accepted =
+        order === "where"
+          ? spotlight.call(town, sender)
+          : town.expedition
+            ? fieldCommand(town.expedition, sender, order)
+            : (/^[a-zA-Z]+$/.test(order) ||
+                /^(hunt|stay|fit|wear|store|discard|give|accept) /.test(order)) &&
+              issueOrder(town, sender, order);
       if (!accepted) return false;
+      if (order !== "where") spotlight.call(town, sender);
       save();
       return true;
     },

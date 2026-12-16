@@ -12,6 +12,9 @@ const shapes: Record<string, Shape> = {
     docked extraOil counterweight reelBearing governor governorTick seedWheel meter winchDrum
     drumTick capstan flywheel`,
     {
+      calls: "call[]",
+      highlights: "event[]",
+      news: "event[]",
       notice: "notice",
       gateNotice: "notice",
       breakNotice: "notice",
@@ -33,6 +36,8 @@ const shapes: Record<string, Shape> = {
       commission: "job",
     },
   ),
+  call: shape("name at start"),
+  event: shape("name reason at"),
   citizen: shape(
     `name index identity preference expeditions stash bootsFirst progress prior direction
     face lane delay hold load walk delivered losses deep action recall role wave flank offer send unload winding

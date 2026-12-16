@@ -11,4 +11,5 @@ export * as population from "./population.ts";
 export * as progression from "./progression.ts";
 export * as recipes from "./recipes.ts";
 export * as routes from "./routes.ts";
+export * as spotlight from "./spotlight.ts";
 export * as tactics from "./tactics.ts";

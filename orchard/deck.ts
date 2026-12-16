@@ -17,9 +17,10 @@ export function rankOffset(rank: number) {
 
 // New arrivals join on the quay as the old crew walks down the gangway.
 // Unloading runs backwards from the last point to the work road.
+const quayTop = 522;
 export function quayArrival(destination: Point, index: number) {
   const rank = Math.floor(index / 10);
-  const place: Point = [907 + 31 * (index % 10) + 15 * (rank % 2), 522 + rank * 34];
+  const place: Point = [907 + 31 * (index % 10) + 15 * (rank % 2), quayTop + rank * 34];
   return route([destination, place]);
 }
 
@@ -29,8 +30,23 @@ export function quayPlace(index: number): Point {
   return [685 + (index % 11) * 30 + (row % 2) * 15, 540 + row * 31];
 }
 
+function rampHead(trip: Trip) {
+  return trip.path.points.findIndex(([x, y]) => x === 785 && y === 402);
+}
+
+// A person on the planks belongs to the side they left until they reach
+// the other end. A berth transfer can also stay entirely inside the hull.
+export function gangway(trip: Trip, boarding: boolean) {
+  const head = rampHead(trip);
+  if (head < 2) return { aboard: trip.path.points.at(-1)![1] < quayTop, anchor: null };
+  const aboard = boarding
+    ? trip.at >= trip.path.stops[head]!
+    : trip.at > trip.path.stops[head - 2]!;
+  return { aboard, anchor: trip.path.points[head - 1]! };
+}
+
 function rampOffset(trip: Trip, at: number) {
-  const head = trip.path.points.findIndex(([x, y]) => x === 785 && y === 402);
+  const head = rampHead(trip);
   if (head < 2 || at < units(trip.path.stops[head - 2]!) - stride) return null;
   return at - units(trip.path.stops[head]!);
 }
@@ -201,7 +217,7 @@ const stride = units(pace);
 // Each tick an approaching walker covers 4.6 units. Delay at the origin
 // so the gangway and treads remain clear of anyone waiting their turn.
 function deckSlot(trip: Trip, sign: Direction) {
-  const head = trip.path.points.findIndex(([x, y]) => x === 785 && y === 402);
+  const head = rampHead(trip);
   // A worker arriving from the west joins at the upper flight.
   // Reserve the equivalent time 88 units before that merge.
   const upper = trip.path.points.at(-1)![1] < 310;
