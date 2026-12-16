@@ -1358,6 +1358,16 @@ stores `look.face`, `look.hair`, `look.garment` and `look.dye`. Null selects
 the founder's original drawing for that part. `unpackWorld` fills in missing appearances
 on older saves. Changing the saved roster is still rejected.
 
+Run `lift-view.cjs` for the Following card and crew band on Orchard Lock.
+Both read the current fuel and fittings when the lift worker is waiting.
+In the fifteen-citizen voyage the still and forge are working at tick 420.
+Fuel arrives at 462 and OatmilkOtis primes the lift at 476. With six
+citizens the final fitting arrives after Ravenclaw_Rae checks the stores
+at 426. Both supplies show as ready until priming at 427. The fuel-only
+shortage uses a save with one fitting already in stock. Compare
+`dist/lift-{empty,working,fittings,prime,open,other,ready,spent,fuel}-{1920,1280}.jpg`
+against the same owner frames in the read-only replay.
+
 For a custom broadcast, crew.cjs binds the streamer and sorted ID/name
 pairs to the save. crew-test.cjs resumes all twenty crew sizes in the
 Basin. crew-view.cjs opens a portable copy with 1, 5, 8, 15 and 20 citizens.

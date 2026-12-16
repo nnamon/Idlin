@@ -2272,7 +2272,7 @@ function draw() {
           ? selected.progress === selected.prior
             ? "Preparing to return"
             : "Returning to the quay"
-          : activityLabel(selected.action),
+          : workerActivity(town, selected),
     );
     const receipt = selected.receipt,
       delivery = receipt && town.tick - receipt.at < 50;

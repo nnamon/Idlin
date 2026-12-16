@@ -11,6 +11,14 @@ function routeFraction(world, member) {
   return member.progress / member.road.length;
 }
 
+// A delivery later in the tick can change what the lift is waiting for.
+function workerActivity(world, member) {
+  if (member.action !== "Waiting for parts" || member.role !== 4 || world.phase !== "landing")
+    return activityLabel(member.action);
+  if (!world.fuel) return world.parts ? "Waiting for fuel" : "Waiting for fuel and fittings";
+  return world.parts ? "Fuel and fittings ready" : "Waiting for fittings";
+}
+
 function crewReport(world, member, field, exposed) {
   const ward = field && tendingWard(member, world.tick);
   const danger =
@@ -35,7 +43,7 @@ function crewReport(world, member, field, exposed) {
         ? member.deckAt / member.deckPath.length
         : member.run / member.site.road.length;
   } else {
-    action = returnReasons[member.action] ? "Returning" : activityLabel(member.action);
+    action = returnReasons[member.action] ? "Returning" : workerActivity(world, member);
     progress = routeFraction(world, member);
   }
   return { ward, danger, action, progress: Math.max(0, Math.min(1, progress || 0)) };
