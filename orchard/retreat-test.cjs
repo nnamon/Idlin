@@ -112,8 +112,8 @@ function compare(r) {
   assert.ok(r.fieldCommand(outing, name, "retreat 1 / 0"));
   advance(r, twice, 2284 + 532);
   while (bow.state === "back") {
-    assert.equal(r.fieldActivity(bow, outing), "Retreat rule failed");
-    assert.equal(r.fieldDelivery(bow, outing), "Safety fallback · 0 banked");
+    assert.equal(r.fieldActivity(bow, outing), "Rule fault");
+    assert.equal(r.fieldDelivery(bow, outing), "0 banked");
     r.stepVoyage(twice);
   }
   assert.equal(outing.tick, 1035);
@@ -147,16 +147,16 @@ function compare(r) {
     action: "return",
     reason: "rule",
   });
-  assert.equal(r.fieldActivity(scout, early.expedition), "Retreating by rule");
-  assert.equal(r.fieldDelivery(scout, early.expedition), "Retreat rule · 0 banked");
+  assert.equal(r.fieldActivity(scout, early.expedition), "Rule return");
+  assert.equal(r.fieldDelivery(scout, early.expedition), "0 banked");
   const returning = { ...scout, wounds: 0, recall: false };
-  assert.equal(r.fieldActivity(returning, early.expedition), "Site exhausted");
+  assert.equal(r.fieldActivity(returning, early.expedition), "Site empty");
   returning.recall = true;
   assert.equal(r.fieldActivity(returning, early.expedition), "Recalled");
   assert.equal(r.fieldDelivery(returning, early.expedition), "0 banked");
   const queued = { ...scout, wounds: 4, nextSite: early.expedition.sites[0] };
   assert.equal(r.fieldActivity(queued, early.expedition), "Changing routes");
-  assert.equal(r.fieldDelivery(queued, early.expedition), "4 wounds · Next: pears · 0 banked");
+  assert.equal(r.fieldDelivery(queued, early.expedition), "Next: pears · 0 banked");
   assert.equal(r.packWorld(resumed), r.packWorld(early));
   for (const patch of [
     { retreatRule: undefined },
@@ -194,7 +194,7 @@ try {
   let owner = open();
   const send = orderInput(crew, owner);
   const event = (id, text, account = citizens[0].id) => ({ type: "message", account, id, text });
-  const state = () => runtime.unpackWorld(owner.snapshot(), names);
+  const state = () => runtime.unpackWorld(owner.snapshot(), names, [], true);
   const step = (tick) => {
     for (let i = state().tick; i < tick; i++) owner.step();
   };
@@ -208,7 +208,10 @@ try {
   assert.ok(send(rule));
   assert.equal(state().expedition.crew[1].retreatRule, undefined);
   assert.equal(send(event("replace", "!retreat ???")), false);
-  assert.equal(state().expedition.crew[0].retreatRule, "hp <= 3");
+  assert.equal(state().expedition.crew[0].retreatRule, true);
+  assert.match(fs.readFileSync(save, "utf8"), /hp <= 3/);
+  assert.doesNotMatch(owner.snapshot(), /hp\s*<=/);
+  assert.throws(() => runtime.unpackWorld(owner.snapshot(), names), /Incompatible expedition/);
   step(2840);
   owner.stop();
   owner = open();

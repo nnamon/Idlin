@@ -164,7 +164,7 @@ const shapes: Record<string, Shape> = {
       lastRecovery: "recovery",
     },
   ),
-  recovery: shape("tick hp allies action reason"),
+  recovery: shape("tick hp allies action reason hurt"),
   pickup: shape("index facing", { spur: "route" }),
   site: shape(
     `id name yieldSize stock picked banked danger engine guard springDrake west hp rank lastHit

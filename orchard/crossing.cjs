@@ -325,7 +325,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
     scout = town.expedition.crew[0];
   assert.equal(scout.state, "back");
   assert.equal(scout.wounds, 4);
-  assert.equal(fieldActivity(scout, town.expedition), "Retreating wounded");
+  assert.equal(fieldActivity(scout, town.expedition), "Wound limit");
   assert.equal(scout.casualties, 0);
   assert.equal(scout.jewel.rank, 2);
   while (town.expedition.tick < 680) stepVoyage(town);

@@ -31,7 +31,11 @@ function run(args) {
   const { names, binding } = crew;
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const owner = openClock(names, file, fail, flags.includes("--voyage"), binding && crew);
-  const dispatch = orderInput(crew, owner, (_id, plan) => console.error(JSON.stringify(plan)));
+  const dispatch = orderInput(
+    crew,
+    owner,
+    twitch ? undefined : (account, result) => console.error(JSON.stringify({ account, result })),
+  );
   const input = twitch ? null : createInterface({ input: process.stdin, crlfDelay: Infinity });
   let closed = false,
     detach,

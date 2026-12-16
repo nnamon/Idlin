@@ -10,18 +10,29 @@ const { portable } = require("./portable.cjs");
 const rule = "!retreat hp <= 3";
 const safe = "!retreat hp < 1";
 const fight = "Facing the spring drake";
+const hurt = "!rule hurt return if hp<=3";
 const cases = [
+  ["tactic", [hurt], 2860, "Rule return", "0 banked"],
+  ["tactic-recall", [hurt, "!recall"], 2860, "Recalled", "0 banked"],
+  [
+    "tactic-resume",
+    ["!rule hurt resume if hp<=3"],
+    2860,
+    fight,
+    "2 wounds · Retreat on fourth hit",
+  ],
+  ["tactic-rename", [hurt], 2860, "Rule return", "0 banked"],
   ["default", [], 2820, fight, "1 wound · Retreat on fourth hit"],
   ["active", [rule], 2820, fight, "1 wound · Retreat rule · 4-hit limit"],
   ["hit", [], 2840, "Wounded", "2 wounds · Retreat on fourth hit"],
   ["stagger", [rule], 2840, "Wounded", "2 wounds · Retreat rule · 4-hit limit"],
   ["stay", [], 2860, fight, "2 wounds · Retreat on fourth hit"],
-  ["early", [rule], 2860, "Retreating by rule", "Retreat rule · 0 banked"],
-  ["fault", ["!retreat 1 / 0"], 2860, "Retreat rule failed", "Safety fallback · 0 banked"],
+  ["early", [rule], 2860, "Rule return", "0 banked"],
+  ["fault", ["!retreat 1 / 0"], 2860, "Rule fault", "0 banked"],
   ["recall", [rule, "!recall"], 2860, "Recalled", "0 banked"],
   ["queue", [rule, "!gather Pears"], 2860, "Changing routes", "Next: pears · 0 banked"],
   ["reset", [rule, "!retreat default"], 2860, fight, "2 wounds · Retreat on fourth hit"],
-  ["limit", [safe], 2910, "Retreating wounded", "4 wounds · Safety limit · 0 banked"],
+  ["limit", [safe], 2910, "Wound limit", "0 banked"],
   ["push", [safe, "!push"], 2860, fight, "2 wounds · Retreat rule · 5th hit fatal"],
   ["fatal", [safe, "!push"], 2900, "Wounded", "4 wounds · Next hit fatal"],
   ["pursuit", [rule], 2870, "Fleeing the spring drake", "Within leaping distance"],
@@ -71,8 +82,13 @@ function inspect() {
   }
   const text =
     document.body.innerText +
-    Array.from(document.querySelectorAll("[title]"), (el) => el.title).join(" ");
-  if (/hp [<=>]|friends_near|lift_eta|1 \/ 0|private:|~\d+/.test(text))
+    Array.from(
+      document.querySelectorAll("[title],[aria-label]"),
+      (el) => el.title + " " + (el.getAttribute("aria-label") ?? ""),
+    ).join(" ");
+  if (
+    /(?:hp|friends|ticks)\s*[<=>]|!rule|!else|friends_near|lift_eta|1 \/ 0|private:|~\d+/.test(text)
+  )
     throw Error("private or raw text");
   return {
     pin: [pin.left, pin.top, pin.width, pin.height].map(Math.round),
@@ -114,7 +130,9 @@ async function run() {
     );
     for (const [[label, orders, target, activity, haul], viewports] of studies) {
       const file = path.join(dir, label + "-" + viewports[0].join("x") + ".json");
-      const open = () => openVoyage(crew.names, file, undefined, crew);
+      let roster = crew;
+      let query = name;
+      const open = () => openVoyage(roster.names, file, undefined, roster);
       let owner = open(),
         tick = 1;
       const to = (end) => {
@@ -129,13 +147,30 @@ async function run() {
       send("!gather Opal");
       to(Math.min(target, 2820));
       for (const order of orders) send(order);
+      if (label.startsWith("tactic"))
+        assert.ok(owner.chat(citizens[1].name, "!rule hunt stay if ticks>137"));
       if (target >= 2840) {
         to(2840);
         owner.stop();
+        if (label === "tactic-rename") {
+          query = "LukaRenamed";
+          fs.writeFileSync(
+            config,
+            JSON.stringify({
+              citizens: citizens.map((c) => (c.name === name ? { ...c, name: query } : c)),
+              streamer: citizens[1].id,
+            }),
+          );
+          roster = readCrew(config);
+        }
         owner = open();
       }
       to(target);
       const initial = owner.snapshot();
+      assert.doesNotMatch(
+        initial,
+        /(?:hp|friends|ticks)\s*[<=>]|!rule|!else|friends_near|lift_eta|1 \/ 0|private:|"plans"/,
+      );
       const display = broadcast(owner, true, (e) => errors.push(e.message));
       try {
         await once(display.server, "listening");
@@ -153,6 +188,12 @@ async function run() {
                 },
                 { initial, names: owner.names, arrivals: [], labels: owner.labels },
               );
+            // The owner is paused while the same tick is inspected at several widths.
+            else
+              await page.addInitScript(() => {
+                const timeout = AbortSignal.timeout.bind(AbortSignal);
+                AbortSignal.timeout = (ms) => timeout(ms === 2500 ? 60000 : ms);
+              });
             await page.goto(
               replay
                 ? pathToFileURL(path.join(bundle, "orchard/index.html")).href + "?voyage"
@@ -171,10 +212,14 @@ async function run() {
             pages.map(async (page) => {
               await page.setViewportSize({ width, height });
               await page.keyboard.press("/");
-              await page.locator("#query").fill(name);
+              await page.locator("#query").fill(query);
               await page.keyboard.press("Enter");
               await page.waitForFunction(() => selected?.name === "LuckyLuka_");
-              assert.ok(await page.evaluate((snapshot) => packWorld(town) === snapshot, initial));
+              assert.ok(
+                await page.evaluate((snapshot) => packWorld(town, true) === snapshot, initial),
+              );
+              if (query !== name)
+                assert.ok((await page.locator("#follow").innerText()).includes(query));
               return page.evaluate(inspect);
             }),
           );
@@ -196,7 +241,11 @@ async function run() {
               quality: 94,
             });
           await shot(label);
-          if (["early", "fault"].includes(label)) {
+          if (label.startsWith("tactic")) {
+            const [a, b] = await Promise.all(pages.map((p) => p.locator("#follow").screenshot()));
+            assert.ok(a.equals(b), "Following card differs in replay for " + label);
+          }
+          if (["early", "fault", "tactic"].includes(label)) {
             assert.equal(live.job, activity + " · 2/5 wounds");
             const passive = await Promise.all(
               pages.map(async (page) => {
@@ -238,7 +287,10 @@ async function run() {
                       }, mode === "wide");
                     assert.equal(await page.locator("#lookup").isVisible(), mode.endsWith("open"));
                     assert.ok(
-                      await page.evaluate((snapshot) => packWorld(town) === snapshot, initial),
+                      await page.evaluate(
+                        (snapshot) => packWorld(town, true) === snapshot,
+                        initial,
+                      ),
                     );
                     return page.evaluate(inspect);
                   }),

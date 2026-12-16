@@ -184,7 +184,7 @@ function restoreDestinations(field) {
   return true;
 }
 
-function validateExpedition(town) {
+function validateExpedition(town, frame = false) {
   const field = town.expedition;
   return (
     town.phase === "travel" &&
@@ -222,7 +222,7 @@ function validateExpedition(town) {
       (member, i) =>
         member.index === i &&
         validFieldRisk(member, field.tick) &&
-        tactics.validRetreat(member, field.tick, field.crew.length) &&
+        tactics.validRetreat(member, field.tick, field.crew.length, frame) &&
         fieldKitMatches(member, town.crew[i]) &&
         member.name === town.crew[i].name &&
         Object.hasOwn(basinStyles, member.style) &&

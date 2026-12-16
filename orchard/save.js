@@ -236,7 +236,9 @@ function packGraph(world, frame = false) {
       for (const key of fields) {
         if (citizen && ["inlay", "grip", "harness", "loot"].includes(key)) continue;
         if (frame && (key === "fitRule" || key === "plans")) continue;
-        if (value === world && key === "kiln" && world.kiln) record[key] = kilnRecord(world.kiln);
+        if (frame && key === "retreatRule") record[key] = true;
+        else if (value === world && key === "kiln" && world.kiln)
+          record[key] = kilnRecord(world.kiln);
         else if (value === world && key === "freight" && world.freight)
           record[key] = freightRecord(world.freight);
         else if (value === world && key === "commission" && world.commission?.paths)
@@ -539,7 +541,10 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   content.validateEvents(circuit[regionIndex(world)], world.packs, world.tick, roster);
   if (world.flywheel != null && typeof world.flywheel !== "boolean")
     throw Error("Invalid flywheel");
-  if (world.expedition && (typeof validateExpedition !== "function" || !validateExpedition(world)))
+  if (
+    world.expedition &&
+    (typeof validateExpedition !== "function" || !validateExpedition(world, frame))
+  )
     throw Error("Incompatible expedition");
   // The earliest Basin saves removed only the jewel on a fall. Check
   // the original kit above before converting that pending loss.

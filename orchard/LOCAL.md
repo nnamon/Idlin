@@ -106,9 +106,12 @@ Changes to login or display leave the saved name alone. The owner ignores unknow
 event types. During a session it rejects duplicate IDs among each known
 account’s last 128 command attempts.
 
-The first accepted message upgrades older custom saves to at least version 4. The owner
+Read-only `!rules` requests count toward the session window only. They
+can be repeated after restart and never displace saved order receipts.
+
+The first accepted order upgrades older custom saves to at least version 4. The owner
 saves a digest of the message ID with the order. The last 128 accepted
-IDs per citizen survive a restart, including a display name change.
+order IDs per citizen survive a restart, including a display name change.
 Earlier saves have no delivery history. Keep a cursor in the adapter for
 older messages and rejected attempts. Plain terminal orders have no ID.
 
@@ -263,7 +266,8 @@ plan runs.
 - Glass is your stash. Fuel and parts belong to the city. The three
   trail choices request a scouting place on that road. The city fills
   essential jobs first. A trail request can win and still leave you on
-  the quay. In that case the next job row does not run.
+  the quay. Compare the requested trail in `last.action` with the station
+  in `last.applied`. The next job row does not run.
   `!else job quay` and `!rule work forge if parts<2`
   request the forge when parts run low. If someone has claimed it,
   the next eligible rule gets a turn.
@@ -278,7 +282,9 @@ plan runs.
   Wounds are read before healing on return. A direct recall or site
   order takes precedence for that trip. The program chooses again on
   the next one. `!rule hurt return if hp<=2` turns back early.
-  Resume cannot override a recall or the normal wound limit.
+  Resume cannot override a recall or the normal wound limit. A return
+  chosen by a row reads “Rule return” until the trip ends or a
+  different action takes over. The card keeps the condition private.
 
 Use `!rules site` or another decision name to inspect the current rows
 and fallback. After a decision, `last` shows the winning row, requested
@@ -286,10 +292,18 @@ action, applied order and voyage tick. The row after the last condition
 is the fallback. Zero means the ordinary plan ran because no option
 was available. Edits clear that decision's trace.
 
-The local terminal prints the answer on standard error. A trusted input
-adapter can pass a private reply callback to `orderInput` and route the
-result to the requesting account. Public frames omit the rows and trace.
-The read-only Twitch adapter sends no replies to chat.
+The local owner writes a JSON reply to standard error with the account
+and result. For example, an edit can return
+`{"account":"local:3","result":{"accepted":false}}`. A trusted local adapter
+can pass a callback to `orderInput` and deliver the result to that account
+alone. Keep standard error private. The read-only Twitch reader does
+not send or print these replies.
+
+Each account gets four private replies in any ten simulation ticks.
+Extra inspections are refused. Edits still take effect when valid, even
+when the reply limit is reached. Restarting the adapter resets the limit.
+Public frames omit the rows, trace and retreat condition. The viewer gets
+a flag for the retreat warning and the reason for the return.
 
 ### Hunt plans
 

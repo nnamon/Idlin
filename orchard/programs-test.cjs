@@ -119,8 +119,35 @@ function recovery(r) {
     applied: "return",
     at: town.tick,
   });
+  assert.equal(r.fieldActivity(scout, town.expedition), "Rule return");
   const checkpoint = r.packWorld(town);
   const copy = r.unpackWorld(checkpoint, names);
+  // A damaged hurt record must not load.
+  for (const damage of [
+    { hurt: false },
+    { hurt: undefined },
+    { reason: "fault" },
+    { reason: "ordered" },
+    { reason: "wounded" },
+    { action: "resume", reason: "continue" },
+  ]) {
+    const broken = r.unpackWorld(checkpoint, names);
+    Object.assign(broken.expedition.crew[0].lastRecovery, damage);
+    assert.throws(() => r.unpackWorld(r.packWorld(broken), names), /Incompatible expedition/);
+  }
+  const changed = r.unpackWorld(checkpoint, names);
+  assert.ok(r.programs.edit(changed.crew[0], "clear hurt"));
+  const edited = r.unpackWorld(r.packWorld(changed), names);
+  const field = edited.expedition;
+  const returning = field.crew[0];
+  r.basinOrder(returning, null);
+  assert.equal(r.fieldActivity(returning, field), "Rule return");
+  r.basinOrder(
+    returning,
+    field.sites.find((s) => s.name === "Pears"),
+  );
+  assert.equal(returning.lastRecovery, undefined);
+  assert.equal(r.fieldActivity(returning, field), "Changing routes");
   for (let i = 0; i < 200; i++) {
     r.stepVoyage(copy);
     r.stepVoyage(town);
@@ -134,6 +161,37 @@ for (const reverse of [false, true]) {
 }
 for (const r of [require("./rules.ts"), bundled]) {
   const p = r.programs;
+  {
+    const actor = {};
+    assert.ok(p.edit(actor, "else hurt return"));
+    for (const forced of [
+      { recall: true },
+      { nextSite: {} },
+      { wounds: 4 },
+      { returnLength: 12 },
+    ]) {
+      for (const source of [{}, { retreatRule: "hp <= 3" }]) {
+        const member = { wounds: 2, ...source, ...forced };
+        const control = { ...member };
+        assert.ok(r.tactics.retreat(member, 12, 100, 0, actor));
+        assert.ok(r.tactics.retreat(control, 12, 100, 0));
+        assert.deepEqual(member, control);
+      }
+    }
+    const scout = { wounds: 2 };
+    assert.ok(r.tactics.retreat(scout, 12, 100, 0, actor));
+    const first = { ...scout.lastRecovery };
+    Object.assign(scout, { recall: true, returnLength: 120, wounds: 3 });
+    assert.ok(r.tactics.retreat(scout, 26, 86, 0, actor));
+    assert.deepEqual(scout.lastRecovery, first);
+    assert.equal(
+      native.fieldActivity(
+        { ...scout, state: "back", site: { name: "Silver" }, run: 98 },
+        { tick: 27 },
+      ),
+      "Rule return",
+    );
+  }
   const t = native.valley(names, true);
   for (const m of t.crew) {
     for (const cmd of [
@@ -223,6 +281,7 @@ try {
   assert.ok(first.send(msg));
   assert.ok(!first.send({ ...msg, id: "foreign", account: "unknown" }));
   assert.ok(!first.owner.snapshot().includes("ticks>137"));
+  assert.deepEqual(reports.splice(0), [["local:3", { accepted: true }]]);
   first.owner.stop();
   citizens[3].name = "Elder";
   const second = open();
@@ -232,7 +291,32 @@ try {
   assert.deepEqual(reports[0][1].rows, ["stay if ticks>137"]);
   assert.deepEqual(reports[1][1].rows, []);
   assert.equal(reports[0][0], "local:3");
+  assert.ok(!second.send({ ...msg, id: "invalid", text: "!rule hunt bad" }));
+  assert.deepEqual(reports[2], ["local:3", { accepted: false }]);
+  reports[0][1].rows.length = 0;
+  const ask = (id, account = "local:3") =>
+    second.send({ ...msg, id, account, text: "!rules hunt" });
+  assert.ok(ask("copy"));
+  assert.deepEqual(reports[3][1].rows, ["stay if ticks>137"]);
+  assert.ok(ask("fourth"));
+  assert.ok(!ask("fifth"));
+  assert.ok(ask("other-copy", "local:4"));
+  assert.deepEqual(reports[5], ["local:4", reports[1][1]]);
+  assert.ok(second.send({ ...msg, id: "edit", text: "!clear hunt" }));
+  assert.equal(reports.length, 6);
+  for (let i = 0; i < 10; i++) second.owner.step();
+  assert.ok(ask("renew"));
+  assert.deepEqual(reports[6][1].rows, []);
+  // Read-only inspections must not evict the receipt for the edit.
+  for (let i = 0; i < 128; i++) {
+    if (i % 4 === 0) for (let tick = 0; tick < 10; tick++) second.owner.step();
+    assert.ok(ask("inspection-" + i));
+  }
+  assert.ok(!second.send(msg));
   second.owner.stop();
+  const third = open();
+  assert.ok(!third.send(msg));
+  third.owner.stop();
 } finally {
   fs.rmSync(dir, { recursive: true, force: true });
 }

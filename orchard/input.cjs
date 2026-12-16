@@ -27,13 +27,14 @@ function deliveryHistory(identity, saved) {
   }
   return {
     record: () => (history.size ? [...history] : undefined),
-    deliver(key, id, apply) {
+    deliver(key, id, apply, inspection) {
       if (!key) return false;
       const digest = createHash("sha256")
         .update(JSON.stringify([identity.binding, key, id]))
         .digest("hex");
       const prior = history.get(key);
       if (prior?.includes(digest)) return false;
+      if (inspection) return apply();
       // Successful commands checkpoint synchronously inside apply().
       history.set(key, [...(prior ?? []), digest].slice(-limit));
       let accepted = false;
@@ -111,6 +112,17 @@ function connections(identity, saved) {
 // Account IDs and delivery history stay outside the world and broadcast frames.
 function orderInput(crew, owner, reply) {
   const recent = new Map();
+  // Keep reply traffic separate from the simulation and delivery receipts.
+  // A quiet account still gets its own four replies per second of play.
+  const windows = new Map();
+  function allowReply(account) {
+    const now = owner.currentTick();
+    const times = (windows.get(account) ?? []).filter((at) => now - at < 10);
+    if (times.length >= 4) return false;
+    times.push(now);
+    windows.set(account, times);
+    return true;
+  }
   return (event) => {
     if (!event || typeof event !== "object" || Array.isArray(event)) return false;
     if (event.type === "join") return !!crew.binding && owner.join(event.account, event.name);
@@ -152,18 +164,33 @@ function orderInput(crew, owner, reply) {
       message = event.message;
     }
     if (!sender || (!crew.binding && !crew.names.includes(sender))) return false;
+    const account = crew.binding ? accountId : sender;
+    const inspection = typeof message === "string" && /^!rules(?: |$)/.test(message);
+    let response;
     const apply = () => {
-      if (typeof message === "string" && message.startsWith("!rules ")) {
-        const plan = owner.inspect(sender, message.slice(7));
-        if (!plan || !reply) return false;
-        reply(accountId, plan);
-        return true;
+      if (inspection) {
+        if (!reply || !allowReply(account)) return false;
+        const plan = message.length <= 48 && owner.inspect(sender, message.slice(7));
+        response = plan || { accepted: false };
+        return !!plan;
+      }
+      if (
+        reply &&
+        typeof message === "string" &&
+        /^!(rule|else|set|move|remove|clear|retreat)(?: |$)/.test(message)
+      ) {
+        const accepted = owner.chat(sender, message);
+        if (allowReply(account)) response = { accepted };
+        return accepted;
       }
       if (message === "!flywheel") return sender === crew.streamer && owner.flywheel();
       if (message === "!lens") return sender === crew.streamer && owner.lens();
       return owner.chat(sender, message);
     };
-    return deliveryId === undefined ? apply() : owner.deliver(sender, deliveryId, apply);
+    const accepted =
+      deliveryId === undefined ? apply() : owner.deliver(sender, deliveryId, apply, inspection);
+    if (response) reply(account, response);
+    return accepted;
   };
 }
 module.exports = { orderInput, deliveryHistory, connections };

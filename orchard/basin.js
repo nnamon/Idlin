@@ -531,6 +531,7 @@ function stepBasin(world, town) {
       target.state = "hurt";
       if (target.wounds >= 5) {
         target.state = "fallen";
+        if (target.lastRecovery?.hurt) delete target.lastRecovery;
         target.casualties++;
         target.lostJewel ??= target.jewel?.kind ?? null;
         target.lostKit ??= loseFieldKit(target);
@@ -683,6 +684,7 @@ function stepBasin(world, town) {
           continue;
         }
         world.banked += member.bundle;
+        if (member.lastRecovery?.hurt) delete member.lastRecovery;
         member.returnLength = null;
         const origin =
           site === world.mill ? world.sites.find((item) => item.name === "Barley") : site;
@@ -735,6 +737,7 @@ function basinOrder(member, site) {
   // An order for the next trip must not erase a risk already taken.
   if (!member.bundle) member.push = false;
   if (!member.run && !member.bundle) member.unloading = false;
+  if (site && member.lastRecovery?.hurt) delete member.lastRecovery;
   member.recall = !site;
   member.nextSite = site;
   member.millOrder = false;
@@ -980,12 +983,22 @@ function retreatReason(member, world) {
   )
     return;
   const last = member.lastRecovery;
-  if (!world || last?.action !== "return" || last.hp !== 5 - member.wounds) return;
+  if (!world || last?.action !== "return") return;
+  // A hurt decision belongs to this trip and clears on delivery or rerouting.
+  if (last.hurt) return last.reason;
+  if (last.hp !== 5 - member.wounds) return;
   // An empty-handed scout walks one pace per tick after the decision.
   // A previous trip can end at the same HP but has an earlier decision tick.
   const walked = member.returnLength == null ? 0 : (member.returnLength - member.run) / basinPace;
   if (world.tick - last.tick === Math.round(walked)) return last.reason;
 }
+
+const returnTags = {
+  rule: "Rule return",
+  fault: "Rule fault",
+  wounded: "Wound limit",
+  ordered: "Recalled",
+};
 
 function fieldActivity(member, world) {
   const site = member.site;
@@ -1020,14 +1033,10 @@ function fieldActivity(member, world) {
       if (member.millOrder && member.bundle) return "To the mill via the quay";
       if (member.bundle) return "Delivering " + basinCargo(member).toLowerCase();
       if (member.nextSite) return "Changing routes";
-      switch (retreatReason(member, world)) {
-        case "rule":
-          return "Retreating by rule";
-        case "fault":
-          return "Retreat rule failed";
-      }
-      if (member.wounds >= 4) return "Retreating wounded";
-      return member.recall ? "Recalled" : "Site exhausted";
+      return (
+        returnTags[retreatReason(member, world)] ??
+        (member.wounds >= 4 ? "Wound limit" : member.recall ? "Recalled" : "Site empty")
+      );
     case "home":
       if (member.deckAt < member.deckPath.length && world.tick < basinDeadline) {
         if (world.crew.length > 20 && member.deckAt < member.priorDeck) return "Going ashore";
@@ -1042,25 +1051,13 @@ function fieldActivity(member, world) {
   }
 }
 
-function fieldDelivery(member, world) {
+function fieldDelivery(member) {
   const details = [];
   if (member.bundle) details.push(member.bundle + " carried");
-  if (!member.bundle && member.state === "back" && member.wounds >= 4) details.push("4 wounds");
   if (member.nextSite) details.push("Next: " + member.nextSite.name.toLowerCase());
   else if (member.state === "out" && member.unloading)
     details.push("Next: " + member.site.name.toLowerCase());
   else if (member.state === "fight") details.push(member.site.name);
-  switch (retreatReason(member, world)) {
-    case "rule":
-      details.push("Retreat rule");
-      break;
-    case "fault":
-      details.push("Safety fallback");
-      break;
-    case "wounded":
-      details.push("Safety limit");
-      break;
-  }
   details.push(member.saved + " banked");
   if (member.lostKit && Object.keys(member.lostKit).length) details.push("Gear lost");
   if (member.pendingHunting) details.push("+" + member.pendingHunting + " Hunting XP pending");
@@ -1650,7 +1647,7 @@ function drawBasin(world, fraction, preparing = false) {
         "haul",
         `${selected.wounds} wound${selected.wounds === 1 ? "" : "s"} · ${selected.push ? "Death on fifth hit" : "Retreat on fourth hit"}`,
       );
-    } else show("haul", fieldDelivery(selected, world));
+    } else show("haul", fieldDelivery(selected));
   }
   broadcastCrew?.(world, { west, north, zoom });
 }

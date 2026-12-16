@@ -306,7 +306,14 @@ export function target<T extends { load: number }>(
 
 type Scout = {
   retreatRule?: string;
-  lastRecovery?: { tick: number; hp: number; allies: number; action: string; reason: string };
+  lastRecovery?: {
+    tick: number;
+    hp: number;
+    allies: number;
+    action: string;
+    reason: string;
+    hurt?: true;
+  };
   wounds: number;
   push: boolean;
   returnLength: number | null;
@@ -322,10 +329,18 @@ export function configureRetreat(member: Scout, source: string) {
   return true;
 }
 
-export function validRetreat(member: Scout, tick: number, crewSize: number) {
+export function validRetreat(member: Scout, tick: number, crewSize: number, frame = false) {
   const last = member.lastRecovery;
-  if (member.retreatRule === undefined) return last === undefined;
-  if (!predicate(member.retreatRule, "retreat")) return false;
+  const source: unknown = member.retreatRule;
+  if (
+    source !== undefined &&
+    !(frame && source === true) &&
+    (typeof source !== "string" || !predicate(source, "retreat"))
+  )
+    return false;
+  if (last?.hurt !== undefined) {
+    if (last.hurt !== true || last.action !== "return" || last.reason !== "rule") return false;
+  } else if (source === undefined) return last === undefined;
   return (
     last === undefined ||
     (!!last &&
@@ -366,10 +381,25 @@ export function retreat(
         (a) => a === "return" || (!ordered && !wounded),
       )
     : "default";
-  if (member.retreatRule === undefined || choice !== "default") {
+  // Preserve the decision that started this trip through a pursuit hit.
+  if (member.returnLength != null && member.lastRecovery?.hurt) {
+    if (owner) applied(owner, "hurt", "return");
+    return true;
+  }
+  // A losing private row must leave the same public record as no row.
+  if (member.retreatRule === undefined || (choice !== "default" && !ordered && !wounded)) {
     const leave = ordered || wounded || choice === "return";
     if (owner) applied(owner, "hurt", leave ? "return" : "resume");
-    if (choice !== "default") delete member.lastRecovery;
+    if (choice === "return" && !ordered && !wounded)
+      member.lastRecovery = {
+        tick,
+        hp,
+        allies,
+        action: "return",
+        reason: "rule",
+        hurt: true,
+      };
+    else if (choice !== "default" || member.lastRecovery?.hurt) delete member.lastRecovery;
     return leave;
   }
   let reason = ordered ? "ordered" : wounded ? "wounded" : "continue";

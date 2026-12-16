@@ -76,6 +76,7 @@ function localClock(
   }
   return {
     snapshot,
+    currentTick: () => town.tick,
     frame,
     step,
     checkpoint: save,
@@ -295,7 +296,8 @@ function openClock(names, file, onError, voyage = false, binding) {
     allows: (id, session) => sessions?.allows(id, session) ?? false,
     arrivals: () => admissions?.active() ?? [],
     arrivalName: (account) => admissions?.resolve(account),
-    deliver: (label, id, apply) => deliveries?.deliver(resolve(label), id, apply) ?? false,
+    deliver: (label, id, apply, inspection) =>
+      deliveries?.deliver(resolve(label), id, apply, inspection) ?? false,
     inspect: (label, c) => owner.inspect(identity ? resolve(label) : label, c),
     chat: (label, message) => {
       if (!identity) return owner.chat(label, message);
