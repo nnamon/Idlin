@@ -91,23 +91,29 @@ export function createDeck() {
       trip.wait--;
       return;
     }
-    trip.at = Math.min(trip.path.length, Math.max(0, trip.at + sign * pace));
+    const start = units(trip.previous);
+    const end = units(trip.path.length);
+    let next = Math.min(end, Math.max(0, start + sign * stride));
     if (sign > 0 && berth(member)[1] < 310) {
       // Routes converge from both ends of the deck. Compare distance from
       // the bottom step, using the same start-of-tick positions for everyone.
-      const foot = trip.path.stops.at(-3)!;
-      const offset = trip.previous - foot;
-      if (offset >= -120 && trip.previous < trip.path.stops.at(-2)!) {
+      const foot = units(trip.path.stops.at(-3)!);
+      const offset = start - foot;
+      if (offset >= -units(120) && start < units(trip.path.stops.at(-2)!)) {
         for (const other of crew) {
           const leader = other.transfer;
           if (!leader || other === member || berth(other)[1] >= 310) continue;
           const at = other.index < member.index ? leader.previous : leader.at;
-          const ahead = at - leader.path.stops.at(-3)!;
+          const ahead = units(at) - units(leader.path.stops.at(-3)!);
           if (ahead < offset || (ahead === offset && other.index > member.index)) continue;
-          trip.at = Math.max(trip.previous, Math.min(trip.at, foot + ahead - 22));
+          next = Math.max(start, Math.min(next, foot + ahead - units(22)));
         }
       }
     }
+    // World phase transitions compare against the original route endpoint.
+    if (sign > 0 && next === end) trip.at = trip.path.length;
+    else if (sign < 0 && next === 0) trip.at = 0;
+    else if (next !== start) trip.at = next / scale;
     const dx = position(trip.path, trip.at)[0] - position(trip.path, trip.previous)[0];
     member.walk += Math.abs(trip.at - trip.previous);
     if (dx) member.face = Math.sign(dx);
@@ -138,7 +144,8 @@ export function deckPoint(path: Route, at: number): Point {
 }
 // Reserve the flight in millionths of a drawing unit. Fractional tick
 // subtraction can round a six-tick gap up to seven when two slots coincide.
-const units = (distance: number) => Math.round(distance * 1_000_000);
+const scale = 1_000_000;
+const units = (distance: number) => Math.round(distance * scale);
 const stride = units(pace);
 
 // Each tick an approaching walker covers 4.6 units. Delay at the origin

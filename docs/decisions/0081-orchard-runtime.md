@@ -93,16 +93,19 @@ transitions in both builds, including migration from linked jobs. Run
    from render snapshots. Require the same ordered inputs to give the
    same state hash after restart and in both runtimes.
 
-   [Deck reservations](../../orchard/deck.ts) use millionths of a drawing
+   [Deck transfers and reservations](../../orchard/deck.ts) use millionths of a drawing
    unit. Round each route stop and walker position once before subtracting.
    A walker covers 4,600,000 units per tick. A negative slot means the
    walker has passed the head of the stairs. Compare signed distances
    directly and round up only when counting whole ticks of travel or wait.
    Subtracting fractional tick times could add a seventh tick to a
    six-tick gap. Only walkers still at the exact origin can be delayed.
-   The save and painter retain the original path and position. Movement
-   along it still uses floating point. Compare arrival ticks in both
-   directions before moving the next route calculation to integer units.
+   Each step uses the same units for progress and the 22-unit upper
+   stair gap. Convert the result to drawing coordinates for the save
+   and painter. Preserve the exact path length at the berth and zero
+   at the other end, since the world uses equality to finish a transfer.
+   An older save keeps its previous position until the walker moves.
+   Route geometry and the animation distance still use floating point.
 4. **Programs.** [Hunt programs](../../orchard/tactics.ts) use the shared
    compiler and VM for pack targeting and the choice to stay after a kill.
    The renderer reads the resolved target and action. Custom chat rules

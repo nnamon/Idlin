@@ -10,24 +10,24 @@ const bundled = native.createRuntime(
 // One circuit, including the Opal fight and the shield.
 const checkpoints = [
   [750, "e076c756d22b77055101e98ca4a1bc8ec09c7abd3eaffa4b598422a1286e8521"],
-  [1880, "2a8d1ad7ed9e73e47d01d8360767571e0f7ae9bca4a1916192fda44d8f047ce9"],
-  [2284, "538d0c2755753d2f08695ed72a38278bf7a80469ba46f70e0e2c94145b3930ac"],
-  [2820, "aa1f1f9a9a7b4388f5b287314ec74b11ee8c65a7db93a29a0d078dec609e1c41"],
-  [4600, "15bb88065c12cf4e0d7a58f62e460a0c594d6d7d46b515cf439a8cc9b5605bcd"],
-  [4935, "edb70ce72decaa7bf41003eb97beaac02957bfb1688b4dbfa26f2d89bb2e4166"],
-  [5700, "63a6e8d8864c7d336e2b37ec52354c0dcaf14557e016ec83e0635c4e9fa3b0bd"],
-  [7500, "51ae7cdfa6da09e4a1196f789f5e19a0083981cfbcc99559e0f39ac97e513e6c"],
-  [9200, "d92278ef99dc1c4a7ef09bff4576a06fd219cbae5c900be9acdc2a23882b6fe6"],
-  [10800, "47e69eecf45d123c2460402eeff43262e851635eb86e9de38721c7465794a963"],
-  [12300, "9ac713b74a30abff01e4b4e245de4c79deeebdff2e2c6c558d134101532ee93b"],
-  [13558, "56f25ce32df328fc671a589b11a66946c852e6f1d24f5d4534330b0c637b2fe0"],
+  [1880, "c2012820cbc36ae87c949680de1f3adc596a33d1d1ed2bb871058349e9114ed5"],
+  [2284, "53d2acb3e6cbeff189da7958888177f45c347338397d89c695b4e17fc7b05ded"],
+  [2820, "cad15842f80ebdb7f0f99aab0d62aeccadf0491fcb96a4ce2464be60e04d83f8"],
+  [4600, "11cd057616a4af7fc34c22a6b83f6a5e411c84413dcc9dc75831fb2882f1bd8c"],
+  [4935, "af8cc4a84c13e47105f1e5a2dce2035453f2f0b57ee283c47d19e134576b480b"],
+  [5700, "08e6eb189b930bd03184744612a445676b791b67ffdfa676a3671d2727e7b45e"],
+  [7500, "95bf0596bbddd08dbbd774f29a17241659342a270aa010e7f71954136a09cbe7"],
+  [9200, "1d7c87a9d703a7e2de338d01f925e5934cf8c08b7504f54d7e83b8afde93a2b5"],
+  [10800, "b855fe66e81925df10da1fe163a2c13e9ec8425d2a08dc2c244a782cc2e55fb4"],
+  [12300, "d28075153a41966f567ca75a93f35a547902b1b29a13174ddaa1e118ef9e5b55"],
+  [13558, "49f0f0133df833eafb794fb27bff6a9b730d6bda75ecbbe9cd596d774bb7c6d5"],
 ];
 
 // The old Silver yard changes only the three checkpoints ashore.
 const roadside = new Map([
-  [2284, "ff234a94c3895ae392ca9470ae0aa8838532a9a139753dd2a41b53779b59b04e"],
-  [2820, "43725c16aa8123580ca123bd82a07dab4cbf2151b3e61f5a6c88bb57a67fc8fd"],
-  [4600, "995483674be2ac63666adffb016da5c928c8b47b6270aa7a87c301abd6c1f110"],
+  [2284, "a3df4603188a6d34ba5359363be42d75e7ab35c58540a5a51fe034ba474f661f"],
+  [2820, "ef7e7dde9e9903bcea4c77a6b4a9ea8b4f71e0b9125ed51144fc2c6b4963cf18"],
+  [4600, "57bbd15eed99ac7da14a8e7c6613ecb65e878e21ce8e55072b65da6b75b42cbd"],
 ]);
 
 function trace(runtime, resume, legacy = false) {
@@ -128,5 +128,5 @@ assert.notEqual(worldHash(fork), before);
 assert.equal(worldHash({ a: 1, b: 2 }), worldHash({ b: 2, a: 1 }));
 
 for (const runtime of [native, bundled]) for (const resume of [false, true]) trace(runtime, resume);
-trace(native, true, true);
+for (const runtime of [native, bundled]) trace(runtime, true, true);
 console.log("12 voyage checkpoints matched with native and bundled rules, continuous and resumed");

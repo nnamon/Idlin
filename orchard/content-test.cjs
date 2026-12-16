@@ -74,6 +74,49 @@ for (const { routes, deck } of [require("./rules.ts"), browser]) {
       const at = sign > 0 ? walked : path.length - walked;
       return { transfer: { path, at, previous: at } };
     };
+    const walker = (index, after) => ({ index, face: 1, walk: 0, ...crossing(22, after) });
+    for (const [extra, ticks] of [
+      [0.0000004, 10],
+      [0.000001, 11],
+    ]) {
+      const member = walker(0, 24 + extra);
+      const trip = member.transfer;
+      const finish = sign > 0 ? trip.path.length : 0;
+      for (let i = 0; i < ticks; i++) {
+        assert.notEqual(trip.at, finish);
+        layout.transfer(member, sign, [member]);
+      }
+      assert.equal(trip.at, finish);
+    }
+
+    const interrupted = walker(0, 24.0000004);
+    const origin = interrupted.transfer.at;
+    for (let i = 0; i < 7; i++) layout.transfer(interrupted, sign, [interrupted]);
+    const returning = JSON.parse(JSON.stringify(interrupted));
+    for (let i = 0; i < 7; i++) layout.transfer(returning, -sign, [returning]);
+    assert.equal(returning.transfer.at, origin);
+
+    // A late arrival takes the earlier slot after two ticks of waiting.
+    const queue = [walker(0, 160), walker(1, 24)];
+    deck.scheduleDeck(queue, sign);
+    assert.equal(queue[1].transfer.wait, 6);
+    for (let i = 0; i < 2; i++) {
+      for (const member of queue) layout.transfer(member, sign, queue);
+    }
+    assert.equal(queue[1].transfer.wait, 4);
+    const moving = structuredClone(queue[0]);
+    queue.push(walker(6, 90));
+    for (const group of [queue, JSON.parse(JSON.stringify(queue))]) {
+      for (let i = 0; i < 2; i++) {
+        deck.scheduleDeck(group, sign);
+        assert.deepEqual(
+          group.map((m) => m.transfer.wait),
+          [0, 10, 4],
+        );
+        assert.deepEqual(group[0], moving);
+      }
+    }
+
     // Give the second walker exactly enough slack for each spacing policy.
     for (const slack of [3, 4, 5, 6]) {
       const pair = [crossing(22, 24 + 4.6 * slack), crossing(22, 24)];
