@@ -44,6 +44,10 @@ A loan for a first fitting reserves the centre bench after its regular
 clients. Save the maker and client by citizen key and berth, plus the
 original start tick. Check that tick against the same possible queues
 as the individual bookings, including a cancelled last appointment.
+The loss report names the citizens who fell or missed departure. It
+does not say which of them held a booking. Restore can check that a
+queue fits all surviving start times. It cannot identify the original
+queue when several fit.
 Rebuild both walks on load. Older jobs must match both routes and the
 crew references before conversion. The maker hands over one glass at
 age 60. A checkpoint with travel equal to the start plus 60 precedes
@@ -60,7 +64,11 @@ Run `node orchard/freight-test.cjs` for counterweight and retrofit
 transitions in both builds, including migration from linked jobs. Run
 `node orchard/bench-test.cjs` for a full deck using all five shops.
 Run `node orchard/loan-test.cjs` for both first fittings, a cancelled
-appointment, damaged saves and repayment on the next landing.
+appointment, damaged saves and repayment. In the twenty-citizen case,
+the maker and the earlier client fall in the Basin. The trade-in at
+travel tick 97 is cancelled on departure at voyage tick 4785. The loan
+still starts at travel tick 203. The borrower gets cleats at voyage
+tick 5049 and repays the maker at 7494.
 
 ## Migration order
 

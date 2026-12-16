@@ -7,7 +7,7 @@ const bundle = Function(
   fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules",
 )();
 
-function check({ valley, stepTown, packWorld, unpackWorld }) {
+function check({ valley, stepTown, stepVoyage, fieldCommand, packWorld, unpackWorld }) {
   function legacy(town) {
     const records = JSON.parse(packWorld({ ...town, commission: null, old: town.commission }));
     records[0].commission = records[0].old;
@@ -113,30 +113,110 @@ function check({ valley, stepTown, packWorld, unpackWorld }) {
   // A cancelled centre fitting leaves the original loan start intact.
   const crowd = names.concat(["A", "B", "C", "D", "E"]);
   const full = valley(crowd, true);
-  while (full.phase !== "boarding" && full.tick < 3000) stepTown(full);
+  full.voyage = true;
+  while (full.phase !== "boarding" && full.tick < 3000) stepVoyage(full);
+  // Seed the inventory before any bookings. The centre client will trade
+  // cleats for an inlay without spending any banked glass.
   for (const m of full.crew)
     Object.assign(m, { stash: 0, fur: 0, inlay: 0, grip: false, harness: false, preference: 1 });
-  Object.assign(full.crew[0], { stash: 2, inlay: 3, lend: true, bootsFirst: false });
-  full.crew[1].requestFit = true;
-  const prior = full.crew[10];
-  prior.stash = 1;
-  while (full.phase === "boarding" && full.tick < 3500) stepTown(full);
+  const [maker, client] = full.crew,
+    prior = full.crew[10];
+  Object.assign(maker, {
+    stash: 2,
+    inlay: 1,
+    grip: true,
+    harness: true,
+    lend: true,
+    bootsFirst: true,
+  });
+  client.requestFit = true;
+  Object.assign(prior, { grip: true, bootsFirst: false });
+  while (full.phase === "boarding" && full.tick < 3500) stepVoyage(full);
   assert.equal(prior.booking.begin, 97);
   assert.equal(full.commission.begin, 203);
-  reload(full, crowd);
-  prior.booking = null;
-  prior.settingTrip = false;
-  prior.stash = 0;
-  assert.throws(() => unpackWorld(packWorld(full), crowd), /Invalid bench queue/);
-  full.lastBasin = { at: full.tick, fallen: [prior.name], missing: [] };
-  full.crew[0].inlay = 0;
-  full.lastBasin.fallen.push(full.crew[0].name);
-  const [copy] = reload(full, crowd);
-  advance(copy, copy.tick + 263);
-  assert.equal(copy.crew[0].stash, 2);
-  stepTown(copy);
-  assert.equal(copy.crew[0].stash, 1);
-  assert.equal(copy.crew[1].creditor, copy.crew[0].name);
+  const field = full.expedition;
+  for (const [worker, site] of [
+    [maker, "Opal"],
+    [prior, "River glass"],
+  ]) {
+    for (const scout of field.crew)
+      if (scout.site.name === site) assert.ok(fieldCommand(field, scout.name, "recall"));
+    for (const command of ["bow", "gather " + site, "push"])
+      assert.ok(fieldCommand(field, worker.name, command));
+  }
+
+  const runs = reload(full, crowd);
+  function through(tick) {
+    for (const run of [full, ...runs]) {
+      while (run.tick < tick) stepVoyage(run);
+      if (run !== full) assert.equal(worldHash(run), worldHash(full));
+    }
+  }
+  through(4785);
+  assert.deepEqual(full.lastBasin.fallen, [maker.name, prior.name]);
+  assert.deepEqual(maker.lastKitLoss, { "Glass inlay": 1, "Ice cleats": 1, "Pack harness": 1 });
+  assert.deepEqual(prior.lastKitLoss, { "Ice cleats": 1 });
+  assert.equal(prior.booking, null);
+  assert.equal(prior.settingTrip, false);
+  assert.equal(full.commission.begin, 203);
+  assert.equal(full.travel, 0);
+  runs.push(...reload(full, crowd));
+  for (const source of [packWorld(full), legacy(full)]) {
+    const linked = Array.isArray(JSON.parse(source)[0].commission);
+    for (const travel of [-1, 0.5, 430]) {
+      const records = JSON.parse(source);
+      records[0].travel = travel;
+      assert.throws(
+        () => unpackWorld(JSON.stringify(records), crowd),
+        !linked && travel === 430 ? /Invalid commission handoff/ : /Invalid bench travel/,
+      );
+    }
+    for (const worker of [maker, client]) {
+      const records = JSON.parse(source);
+      records[0].kiln = {
+        recipe: "glass-v1",
+        maker: worker.name,
+        berth: worker.seat ?? worker.index,
+      };
+      assert.throws(
+        () => unpackWorld(JSON.stringify(records), crowd),
+        linked ? /Invalid kiln assignment/ : /Invalid commission worker/,
+      );
+    }
+    const records = JSON.parse(source);
+    const job = records[0].commission;
+    (Array.isArray(job) ? records[job[0]] : job).begin++;
+    assert.throws(() => unpackWorld(JSON.stringify(records), crowd), /Invalid bench queue/);
+  }
+  // Without the earlier client's loss, the vacant queue cannot explain 203.
+  const intact = unpackWorld(packWorld(full), crowd);
+  intact.lastBasin.fallen = [maker.name];
+  for (const source of [packWorld(intact), legacy(intact)])
+    assert.throws(() => unpackWorld(source, crowd), /Invalid bench queue/);
+  // Reload during the fitting, after the maker has lost all three fittings.
+  through(5000);
+  runs.push(...reload(full, crowd));
+  through(5048);
+  assert.equal(maker.stash, 2);
+  assert.equal(client.grip, false);
+  through(5049);
+  assert.equal(maker.stash, 1);
+  assert.equal(client.grip, true);
+  assert.equal(client.creditor, maker.name);
+  runs.push(...reload(full, crowd));
+  for (const source of [packWorld(full), legacy(full)]) {
+    const records = JSON.parse(source);
+    records[0].travel = 430;
+    assert.throws(() => unpackWorld(JSON.stringify(records), crowd), /Invalid bench travel/);
+  }
+  through(7493);
+  assert.equal(client.creditor, maker.name);
+  const before = maker.stash;
+  through(7494);
+  assert.equal(maker.stash, before + 1);
+  assert.equal(client.creditor, null);
+  assert.equal(maker.client, null);
+  assert.equal(full.award.at, 7494);
 }
 check(native);
 check(native.createRuntime(bundle));
