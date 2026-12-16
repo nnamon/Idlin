@@ -7,6 +7,14 @@ export type Crossing = Walker & { transfer: Trip };
 export type Direction = 1 | -1;
 export const pace = 4.6;
 
+// Fill the widest remaining gaps between ranks. Later arrivals never move
+// an occupied rank. All offsets are binary fractions in deck coordinates.
+export function rankOffset(rank: number) {
+  let width = 1;
+  while (width * 2 <= rank + 1) width *= 2;
+  return (rank + 1 - width + 0.5) / width;
+}
+
 export function createDeck() {
   const berths: Point[] = [
     [513, 405],
@@ -57,7 +65,12 @@ export function createDeck() {
     };
   });
   function berth(member: Seat) {
-    return berths[member.seat ?? member.index]!;
+    const seat = member.seat ?? member.index;
+    if (!Number.isSafeInteger(seat) || seat < 0) throw Error("Invalid deck berth");
+    if (seat < berths.length) return berths[seat]!;
+    const offset = seat - berths.length;
+    const rank = Math.floor(offset / 20);
+    return [145 + (offset % 20) * 32, 312 + 64 * rankOffset(rank)] as Point;
   }
   // The freight planks meet the workshop floor at the head of the gangway.
   function deckAccess(home: Point): Point[] {

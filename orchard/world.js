@@ -219,126 +219,8 @@ function firstIce(town, member) {
   town.notice = [member.name, "First tracks on the ice"];
 }
 const cargo = ["lamp oil", "iron", "fuel", "fittings", "bridge parts", "glass", "glass", "glass"];
-const foundingCast = [
-  "LuckyLuka_",
-  "OatmilkOtis",
-  "Ravenclaw_Rae",
-  "SirNapsAlot",
-  "brb_snacks",
-  "dunkmaster3000",
-  "frogsong_",
-  "goofguy",
-  "joshyboy88",
-  "moss_and_mud",
-  "pixel_pete",
-  "quietkoala",
-  "tinytoaster",
-  "xXxKittyKatxXx",
-  "zzz_jen",
-];
-const clothDyes = {
-  madder: ["#421f2b", "#9e3434", "#ec8662", "#f3c478"],
-  indigo: ["#18213b", "#304f83", "#859fbd", "#dfd3af"],
-  myrtle: ["#17302c", "#27624f", "#91b68a", "#e7ba75"],
-  mulberry: ["#372138", "#754261", "#c38193", "#f5e6c6"],
-};
-const hairstyles = { braid: 11, knot: 5, crop: 7, flowers: 3 };
-const garments = { apron: 7, gown: 3, coat: 10, fleece: 14 };
-function startingLook(name, identity) {
-  const founder = foundingCast.indexOf(name);
-  if (founder >= 0) return { face: founder, dye: null, hair: null, garment: null };
-  const palette = Object.keys(clothDyes);
-  return {
-    face: identity % foundingCast.length,
-    dye: palette[Math.floor(identity / foundingCast.length) % palette.length],
-    hair: Object.keys(hairstyles)[Math.floor(identity / 61) % 4],
-    garment: Object.keys(garments)[Math.floor(identity / 251) % 4],
-  };
-}
-// Preserve settled faces first, then reserve free founder designs.
-function assignLikenesses(crew, settled = 0) {
-  const taken = new Set(crew.slice(0, settled).map((m) => m.look.face));
-  const waiting = [];
-  for (const member of crew.slice(settled)) {
-    if (!foundingCast.includes(member.name)) continue;
-    if (taken.has(member.look.face)) waiting.push(member);
-    else taken.add(member.look.face);
-  }
-  const outfits = new Set(
-    crew.slice(0, settled).map(({ look }) => look.garment + ":" + look.hair + ":" + look.dye),
-  );
-  const dyes = Object.keys(clothDyes);
-  for (const member of crew) {
-    if (member.index < settled || foundingCast.includes(member.name)) continue;
-    const look = member.look;
-    if (taken.has(look.face)) waiting.push(member);
-    else taken.add(look.face);
-    const first = dyes.indexOf(look.dye);
-    for (let i = 0; i < dyes.length; i++) {
-      const dye = dyes[(first + i) % dyes.length];
-      const key = look.garment + ":" + look.hair + ":" + dye;
-      if (outfits.has(key)) continue;
-      outfits.add(key);
-      look.dye = dye;
-      break;
-    }
-  }
-  const spare = foundingCast.map((_, slot) => slot).filter((slot) => !taken.has(slot));
-  const assigned = crew.filter((m) => !waiting.includes(m)).map((m) => m.look);
-  for (const member of waiting) {
-    const look = member.look;
-    if (spare.length) {
-      const index = Math.floor(member.identity / foundingCast.length) % spare.length;
-      look.face = spare.splice(index, 1)[0];
-    } else {
-      // A founder's default cut and hair use their face index in portrait.js.
-      const free = (face) => assigned.filter((other) => other.face === face).length < 2;
-      if (!free(look.face)) look.face = foundingCast.findIndex((_, face) => free(face));
-      if (look.face < 0) throw Error("No spare likeness");
-      const prior = assigned.find((other) => other.face === look.face);
-      // Several founder portraits use variants of the same silhouette.
-      const locks = hairstyles[prior.hair] ?? prior.face;
-      const family = { 0: 11, 2: 5, 12: 5, 9: 3 }[locks] ?? locks;
-      const hair = Object.keys(hairstyles).filter((key) => hairstyles[key] !== family);
-      const native = [
-        "myrtle",
-        "madder",
-        "mulberry",
-        "madder",
-        "indigo",
-        "myrtle",
-        "mulberry",
-        "madder",
-        "myrtle",
-        "myrtle",
-        "indigo",
-        "indigo",
-        "madder",
-        "mulberry",
-        "indigo",
-      ];
-      const cloth = prior.dye ?? native[prior.face];
-      const cuts = Object.keys(garments).filter(
-        (key) => garments[key] !== (garments[prior.garment] ?? prior.face),
-      );
-      const choices = [];
-      for (const cut of cuts)
-        for (const style of hair)
-          for (const dye of dyes) {
-            if (
-              dye === cloth ||
-              assigned.some(
-                (other) => other.garment === cut && other.hair === style && other.dye === dye,
-              )
-            )
-              continue;
-            choices.push({ garment: cut, hair: style, dye });
-          }
-      Object.assign(look, choices[member.identity % choices.length]);
-    }
-    assigned.push(look);
-  }
-}
+const { foundingCast, clothDyes, hairstyles, garments, startingLook, assignLikenesses } =
+  orchardRules.population;
 
 function newCitizen(name, index) {
   const identity = Array.from(name).reduce(
@@ -2063,8 +1945,8 @@ function stepTown(town, arrivals) {
         const occupied = new Set(town.crew.map((member) => member.seat ?? member.index));
         for (const name of arrivals) {
           const citizen = newCitizen(name, town.crew.length);
-          citizen.seat = berths.findIndex((_, index) => !occupied.has(index));
-          if (citizen.seat < 0) throw Error("No free berth");
+          citizen.seat = 0;
+          while (occupied.has(citizen.seat)) citizen.seat++;
           occupied.add(citizen.seat);
           town.crew.push(citizen);
         }

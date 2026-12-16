@@ -385,6 +385,15 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  const seats = world.crew.map((m) => m.seat ?? m.index);
+  if (
+    new Set(seats).size !== seats.length ||
+    seats.some(
+      (seat) =>
+        !Number.isSafeInteger(seat) || seat < 0 || seat >= Math.max(berths.length, seats.length),
+    )
+  )
+    throw Error("Invalid deck seating");
   if (plainEquipment) orchardRules.equipment.restoreEquipment(world, equipment);
   for (const member of world.crew) {
     restoreRegionalRoad(member, "road");

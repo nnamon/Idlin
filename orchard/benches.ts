@@ -85,9 +85,26 @@ export function createBenches(
     [568, 387, 1],
   ];
 
+  function shopId(index: number) {
+    return ids[index] ?? "rank-" + (index - shops.length);
+  }
   function approach(seat: number): Booking {
-    if (!Number.isSafeInteger(seat) || !berths[seat]) throw Error("Invalid bench berth");
-    const [home, level] = berths[seat]!;
+    const [home, level] = berth({ index: seat });
+    if (seat >= berths.length) {
+      // Each group of five shares a worktop at the centre of its row.
+      const offset = seat - berths.length;
+      const index = shops.length + Math.floor(offset / 5);
+      const stop = home + (2 - (offset % 5)) * 32;
+      return {
+        index,
+        path: route([
+          [home, level],
+          [stop, level + 4],
+        ]),
+        face: 1,
+        begin: 82,
+      };
+    }
     const index = level < 310 ? (home < 330 ? 0 : 1) : home < 320 ? 2 : home < 575 ? 3 : 4;
     const [left, base, face] = shops[index]!,
       stop = left - 20 * face;
@@ -122,19 +139,30 @@ export function createBenches(
     for (const [i, b] of queue.entries()) b.begin = first + i * gap;
   }
   function bookShops(town: Town) {
-    const queues = shops.map((): Booking[] => []);
+    const queues: Booking[][] = [];
     for (const m of town.crew) {
       m.booking = m.settingTrip ? approach(m.seat ?? m.index) : null;
-      if (m.booking) queues[m.booking.index]!.push(m.booking);
+      if (m.booking) {
+        queues[m.booking.index] ??= [];
+        queues[m.booking.index]!.push(m.booking);
+      }
     }
-    for (const queue of queues) schedule(queue);
+    for (const queue of queues) if (queue) schedule(queue);
   }
   function origin(b: Booking) {
     const start = b.path?.points?.[0];
+    if (b.index >= shops.length) {
+      const first = berths.length + (b.index - shops.length) * 5;
+      for (let index = first; index < first + 5; index++) {
+        const [x, y] = berth({ index });
+        if (start?.[0] === x && start[1] === y) return index;
+      }
+      return -1;
+    }
     return berths.findIndex(([x, y]) => start?.[0] === x && start[1] === y);
   }
   function bookingRecord(b: Booking) {
-    return { shop: ids[b.index], berth: origin(b), begin: b.begin };
+    return { shop: shopId(b.index), berth: origin(b), begin: b.begin };
   }
   function loanStart(queue: Booking[]) {
     return Math.max(100, ...queue.map((booking) => booking.begin + 106));
@@ -311,7 +339,18 @@ export function createBenches(
       if (raw == null) continue;
       if (typeof raw !== "object" || Array.isArray(raw)) throw Error("Invalid bench record");
       const plain = "shop" in raw;
+      if (
+        !plain &&
+        (!Number.isSafeInteger(raw.index) || raw.index < 0 || raw.index >= shops.length)
+      )
+        throw Error("Invalid legacy shop");
       const seat = plain ? raw.berth : origin(raw);
+      if (
+        !Number.isSafeInteger(seat) ||
+        seat < 0 ||
+        seat >= Math.max(berths.length, town.crew.length)
+      )
+        throw Error("Invalid bench berth");
       const job = approach(seat);
       if (used.has(seat) || (active && (occupied(m) || seat !== (m.seat ?? m.index))))
         throw Error("Invalid bench assignment");
@@ -324,7 +363,7 @@ export function createBenches(
         throw Error("Invalid bench time");
       job.begin = raw.begin;
       if (plain) {
-        if (raw.shop !== ids[job.index] || Object.keys(raw).sort().join() !== "begin,berth,shop")
+        if (raw.shop !== shopId(job.index) || Object.keys(raw).sort().join() !== "begin,berth,shop")
           throw Error("Invalid bench record");
       } else {
         const path = raw.path;
@@ -360,7 +399,9 @@ export function createBenches(
     const maker = town.commission?.maker;
     if (maker && fitted(maker) !== 3 && !(lost.has(maker.name) && fitted(maker) === 0))
       throw Error("Invalid commission fittings");
-    for (const index of shops.keys()) {
+    const stations = new Set(town.crew.flatMap((m) => (m.booking ? [m.booking.index] : [])));
+    if (town.commission) stations.add(3);
+    for (const index of stations) {
       const loan = index === 3 ? town.commission : null;
       if (!loan && !town.crew.some((m) => m.booking?.index === index)) continue;
       const cancelled = town.crew.filter(

@@ -8,7 +8,7 @@ const validName = (name) =>
   name.normalize("NFC") === name;
 
 // Only this private owner record links subsequent arrivals to platform accounts.
-function admissions(identity, known, saved, version) {
+function admissions(identity, known, saved, version, capacity) {
   const extended = version >= 5;
   const seats = new Map();
   const reserved = new Set(identity.labels.map(([, label]) => label.toLowerCase()));
@@ -24,7 +24,7 @@ function admissions(identity, known, saved, version) {
     if (
       initial.has(key) ||
       seats.has(key) ||
-      seats.size + initial.size >= 20 ||
+      seats.size + initial.size >= capacity ||
       !validName(original) ||
       !Number.isSafeInteger(revision) ||
       revision < 0 ||
@@ -115,7 +115,7 @@ function admissions(identity, known, saved, version) {
 }
 
 // The first name becomes the permanent world key. Account IDs stay in the adapter.
-function readCrew(file) {
+function readCrew(file, capacity = 20) {
   if (!file) {
     const lines = fs
       .readFileSync(path.join(__dirname, "../content/chat/crowd-15.txt"), "utf8")
@@ -130,8 +130,12 @@ function readCrew(file) {
     return { names, streamer, resolve: (event) => event?.sender };
   }
   const config = JSON.parse(fs.readFileSync(file, "utf8"));
-  if (!Array.isArray(config?.citizens) || config.citizens.length < 1 || config.citizens.length > 20)
-    throw Error("A crew needs 1 to 20 citizens");
+  if (
+    !Array.isArray(config?.citizens) ||
+    config.citizens.length < 1 ||
+    config.citizens.length > capacity
+  )
+    throw Error(`A crew needs 1 to ${capacity} citizens`);
   const accounts = new Map(),
     names = new Set();
   for (const citizen of config.citizens) {
@@ -170,7 +174,13 @@ function readCrew(file) {
       const labels = original.map((key, i) => [key, keys[i]]);
       const identity = { keys: original, binding: fingerprint(original), labels };
       const initial = new Map(pairs.map(([id], i) => [id, original[i]]));
-      const seats = admissions(identity, accounts.keys(), saved?.arrivals, saved?.version);
+      const seats = admissions(
+        identity,
+        accounts.keys(),
+        saved?.arrivals,
+        saved?.version,
+        capacity,
+      );
       return {
         ...identity,
         admissions: seats,

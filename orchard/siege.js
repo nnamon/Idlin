@@ -38,8 +38,15 @@ const wardStations = [
   [974, 411],
 ];
 
+function wardStation(index) {
+  if (index < wardStations.length) return wardStations[index];
+  const offset = index - wardStations.length;
+  const rank = Math.floor(offset / 16);
+  return [665 + (offset % 16) * 20, 400 + 16 * orchardRules.deck.rankOffset(rank)];
+}
+
 function wardRoute(index) {
-  const [left, base] = wardStations[index];
+  const [left, base] = wardStation(index);
   const project = ([across, level]) => [
     basinGate[0] + (across - 847) * basinScale,
     basinGate[1] + (level - 526) * basinScale,
@@ -60,11 +67,11 @@ function wardStep(world, member) {
   const next = up
     ? Math.min(path.length, member.deckAt + deckPace)
     : Math.max(0, member.deckAt - deckPace);
-  if (wardStations[member.index][1] >= 400 || next === member.deckAt) return next;
+  if (wardStation(member.index)[1] >= 400 || next === member.deckAt) return next;
   const landing = path.stops[2];
   let limit = next;
   for (const other of world.crew) {
-    if (other === member || wardStations[other.index][1] >= 400) continue;
+    if (other === member || wardStation(other.index)[1] >= 400) continue;
     const at = other.deckAt;
     if (at > landing && at < other.deckPath.length) {
       if (!up && member.deckAt === path.length) return member.deckAt;

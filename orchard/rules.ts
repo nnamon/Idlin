@@ -6,6 +6,7 @@ export * as equipment from "./equipment.ts";
 export * as freight from "./freight.ts";
 export * as kiln from "./kiln.ts";
 export * as loot from "./loot.ts";
+export * as population from "./population.ts";
 export * as progression from "./progression.ts";
 export * as recipes from "./recipes.ts";
 export * as routes from "./routes.ts";
