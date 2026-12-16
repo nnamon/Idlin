@@ -34,13 +34,18 @@ XP could change the smith. The travel counter advances after work, so a
 save at the pickup tick still precedes the pickup. Check the saved stage
 against that clock and check older linked schedules before discarding them.
 
-Bench bookings and other occupations still use graph references.
+[Bench bookings](../../orchard/benches.ts) keep the workshop ID, departure
+berth and start tick on the citizen. Rebuild the approach from that berth.
+A later boarding can change seats while the old booking is still present.
+Check active queues in crew order. A loss in the Basin can cancel a fitting
+without moving later appointments. Other occupations still use graph references.
 Movement distances still use floating point.
 
 Run `node orchard/kiln-test.cjs` after building the rules. It resumes an
 upper and a lower berth before, on and after both debits and the cast.
 Run `node orchard/freight-test.cjs` for counterweight and retrofit
-transitions in both builds, including migration from linked jobs.
+transitions in both builds, including migration from linked jobs. Run
+`node orchard/bench-test.cjs` for a full deck using all five shops.
 
 ## Migration order
 

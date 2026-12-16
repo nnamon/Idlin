@@ -346,6 +346,11 @@ event participants and times. A new combination can reuse these rules.
 New terrain still needs routes, painted layers and movement checks.
 Run `content-test.cjs` after rebuilding the browser rules.
 
+**Fitting benches.** `benches.ts` places five shops and sets the queue
+on departure. Keep the shop IDs stable when editing the deck. The fitting
+runs for 40 ticks. At age 34, `fitGlass` spends the glass or replaces the
+mantle. Run `bench-test.cjs` to replay the handoff in both builds.
+
 **Freight.** The city books freight before the kiln and assigns an anvil
 worker after the other jobs. Keep that ordering when adding work. The
 porter reserves one iron until the smith starts or the porter collects

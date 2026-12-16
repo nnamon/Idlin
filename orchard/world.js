@@ -990,73 +990,8 @@ function reserveGarden(town) {
     member.reserved = true;
   }
 }
-const shops = [
-  [381, 256, 1],
-  [495, 250, -1],
-  [185, 384, 1],
-  [433, 433, -1],
-  [568, 387, 1],
-];
-function bookShops(town) {
-  const rounds = shops.map(() => 0);
-  for (const member of town.crew) {
-    member.booking = null;
-    if (!member.settingTrip) continue;
-    const [home, level] = berth(member);
-    const index = level < 310 ? (home < 330 ? 0 : 1) : home < 320 ? 2 : home < 575 ? 3 : 4;
-    const [left, base, face] = shops[index],
-      stop = left - 20 * face;
-    const path =
-      index === 3
-        ? route([
-            [home, level],
-            [home < left ? 397 : 497, 410],
-            [stop, base],
-          ])
-        : route([
-            [home, level],
-            ...deckAccess([home, level]),
-            [home + (stop - home) * 0.74, level < 310 ? 284 : 401],
-            [stop, base],
-          ]);
-    member.booking = { index, path, face, begin: 82 + rounds[index]++ * 106 + index * 5 };
-  }
-  // Keep the forty-tick fitting and enough time to walk back to the quay.
-  for (const [index, count] of rounds.entries()) {
-    if (count < 2) continue;
-    const queue = town.crew.filter((m) => m.booking?.index === index);
-    const first = queue[0].booking.begin;
-    const gap = Math.min(
-      106,
-      ...queue
-        .slice(1)
-        .map(({ booking }, i) =>
-          Math.floor((journeyTicks - 41 - first - Math.ceil(booking.path.length / 4.8)) / (i + 1)),
-        ),
-    );
-    for (const [i, member] of queue.entries()) member.booking.begin = first + i * gap;
-  }
-}
-function benchWork(town, member, work) {
-  const { path, face, begin } = member.booking,
-    age = town.travel - begin;
-  const along = Math.max(0, path.length - 4.8 * Math.max(0, -age, age - 40));
-  [work.left, work.level] = position(path, along);
-  member.walk += Math.hypot(work.left - work.prior, work.level - work.previous);
-  work.setting = age >= 1 && age <= 39;
-  work.beat = age - 1;
-  member.face = age >= 0 && age <= 40 ? face : Math.sign(work.left - work.prior) || member.face;
-  member.action = work.setting
-    ? member.tailoring
-      ? "Clasping the mantle"
-      : "Setting glass"
-    : along
-      ? age < 0
-        ? "Taking glass to the bench"
-        : "Returning from the bench"
-      : "Aboard";
-  if (age === 34) fitGlass(town, member);
-}
+const { shops, bookShops, benchWork, bookingRecord, restoreBookings } =
+  orchardRules.benches.createBenches(layout, journeyTicks, fitGlass);
 function liftTicks(town) {
   return town.winchDrum === "installed" ? 20 : 30;
 }

@@ -180,6 +180,8 @@ function packWorld(world) {
         if (value === world && key === "kiln" && world.kiln) record[key] = kilnRecord(world.kiln);
         else if (value === world && key === "freight" && world.freight)
           record[key] = freightRecord(world.freight);
+        else if (key === "booking" && value.booking?.path && world.crew.includes(value))
+          record[key] = link(bookingRecord(value.booking));
         else record[key] = link(value[key]);
       }
     }
@@ -281,6 +283,7 @@ function unpackWorld(text, names, arrivals = []) {
       throw Error("Invalid kiln assignment");
   }
   if (world.freight != null) world.freight = restoreFreight(world, world.freight, plainFreight);
+  restoreBookings(world);
   loot.validate(world);
   const ledgers = new Set();
   for (const member of world.crew) {
