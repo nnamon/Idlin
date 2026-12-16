@@ -121,6 +121,23 @@ function bindFinder() {
   );
 }
 bindFinder();
+// Tab advances an existing follow on a crowded broadcast. Leave normal
+// keyboard navigation alone when a control or the finder owns focus.
+function nextSeatKey(event) {
+  if (
+    event.key === "Tab" &&
+    stream &&
+    town.crew.length > 20 &&
+    selected &&
+    orders.hidden &&
+    event.target === document.body &&
+    !event.shiftKey
+  ) {
+    event.preventDefault();
+    return "f";
+  }
+  return event.key.toLowerCase();
+}
 
 function dangerFor(world, member, field) {
   if (field && member.state === "fallen") return "Fallen";
@@ -1146,15 +1163,25 @@ function railFooting(member, travel, stride, unit) {
   });
   return { key: "rail:" + feet.join(","), feet };
 }
+function quayPoint(member, travel, point) {
+  if (travel >= 240 || !waitingOnQuay(town, member)) return point;
+  const [x, y] = orchardRules.deck.quayPlace(member.index);
+  const weight = smoothUnit(1 - travel / 240);
+  return [point[0] + (x - point[0]) * weight, point[1] + (y - point[1]) * weight];
+}
 function gait(member, work, trip, laden, scale, fraction) {
   let step = steps.get(member);
   if (step?.tick !== town.tick) {
     const point = (travel) =>
-      member.role >= 5
-        ? railPoint(member, travel)
-        : member.role < 2
-          ? bankPoint(member, travel)
-          : position(member.road, travel);
+      quayPoint(
+        member,
+        travel,
+        member.role >= 5
+          ? railPoint(member, travel)
+          : member.role < 2
+            ? bankPoint(member, travel)
+            : position(member.road, travel),
+      );
     const tripPoint = member.transfer ? deckPoint : position;
     const before = work
       ? [work.prior, work.previous]
@@ -1362,10 +1389,38 @@ function receivePose(outfit, phase, look) {
   handoff = { layer, cell, outfit, pose, key };
   return pose;
 }
-// A shield stroke has 32 poses. Leave room for all 20 citizens while
-// keeping the two caches at 864 normal surfaces (one fine costs four).
+// A fixed pixel budget covers the shared walks and a full winch stroke.
+// Preserve the smaller cache for the original twenty-seat broadcast.
+const crowdLimit = town.crew.length > 20 ? (256 * 1024 * 1024) / 4 : 640 * 160 * 128;
+let crowdPixels = 0;
 const detailFrames = new Map();
 const crowdFrames = new Map();
+// Trim only transparent pixels. Reuse one drawing surface so a cycle of
+// poses doesn't keep hundreds of canvas contexts and command lists alive.
+const poseSurface = new OffscreenCanvas(160, 128);
+function trimPose(brush) {
+  const source = brush.canvas;
+  const pixels = brush.getImageData(0, 0, 160, 128).data;
+  let left = 160,
+    right = -1,
+    top = 128,
+    bottom = -1;
+  for (let y = 0; y < 128; y++) {
+    for (let x = 0, i = y * 640 + 3; x < 160; x++, i += 4) {
+      if (!pixels[i]) continue;
+      left = Math.min(left, x);
+      right = Math.max(right, x);
+      top = Math.min(top, y);
+      bottom = y;
+    }
+  }
+  if (right < 0) left = right = top = bottom = 0;
+  const w = right - left + 1,
+    h = bottom - top + 1;
+  const tile = new OffscreenCanvas(w, h);
+  tile.getContext("2d").drawImage(source, left, top, w, h, 0, 0, w, h);
+  return { layer: tile.transferToImageBitmap(), x: left, y: top };
+}
 function detailedFigure(
   outfit,
   pose,
@@ -1381,8 +1436,10 @@ function detailedFigure(
   const phase = cycle.indexOf(pose) / cycle.length;
   const key = `${mode}:${outfit}:${lookId(look)}:${pose[0]}:${pose[1]}:${pose[2]}:${cargo.key ?? cargo}:${style}:${style || footing ? phase : ""}:${footing?.key ?? footing?.x ?? ""}`;
   if (cache.has(key)) return cache.get(key);
-  const layer = new OffscreenCanvas(fine ? 320 : 160, fine ? 256 : 128);
-  const brush = layer.getContext("2d");
+  const compact = !fine && town.crew.length > 20;
+  const layer = compact ? poseSurface : new OffscreenCanvas(fine ? 320 : 160, fine ? 256 : 128);
+  const brush = layer.getContext("2d", { willReadFrequently: compact });
+  if (compact) brush.reset();
   brush.translate(layer.width / 2, fine ? 208 : 104);
   const density = fine ? 2.16 : 1.08;
   brush.scale(density, density);
@@ -1404,11 +1461,91 @@ function detailedFigure(
     flight && { run: flight.run / unit, rise: flight.rise / unit, edge: flight.edge },
     footing?.feet,
   );
-  if (cache.size >= (fine ? 56 : 640)) cache.delete(cache.keys().next().value);
-  const frame = { layer, anchors };
+  const frame = compact ? { ...trimPose(brush), anchors } : { layer, anchors, x: 0, y: 0 };
+  if (fine) {
+    if (cache.size >= 56) {
+      const oldest = cache.keys().next().value;
+      cache.get(oldest).layer.close?.();
+      cache.delete(oldest);
+    }
+  } else {
+    if (!cache.size) crowdPixels = 0;
+    crowdPixels += frame.layer.width * frame.layer.height;
+    while (crowdPixels > crowdLimit) {
+      const oldest = cache.keys().next().value;
+      const evicted = cache.get(oldest).layer;
+      crowdPixels -= evicted.width * evicted.height;
+      cache.delete(oldest);
+      evicted.close?.();
+    }
+  }
   cache.set(key, frame);
   return frame;
 }
+// Prepare the common cycles between draws. A changed outfit always uses
+// its own key, even if the previous cycle is still being painted.
+function* prepareCrew() {
+  for (const [mode, direction, flight] of [
+    [3, 0],
+    [3, -1],
+    [9, 0],
+    [3, -1, deckFlights[1]],
+    [6, 0],
+    [3, 1],
+    [6, -1],
+    [6, 1],
+  ]) {
+    for (const member of town.crew) {
+      const look = dressedLook(member);
+      if (!lookId(look)) continue;
+      const site = basinDefinitions[member.index % basinDefinitions.length];
+      const cargo = mode === 6 ? site.name : "";
+      const poses = atlas.frames[look.face][mode + atlas.modes * (direction + 1)];
+      for (const pose of poses) {
+        if (crowdPixels > crowdLimit - 160 * 128) return;
+        detailedFigure(look.face, pose, mode, poses, look, false, cargo, "", flight);
+        yield;
+      }
+    }
+  }
+}
+
+function* prepareFittings(crew) {
+  for (const m of crew.filter((m) => m.booking).sort((a, b) => a.booking.begin - b.booking.begin)) {
+    const look = dressedLook(m);
+    if (!lookId(look)) continue;
+    const poses = atlas.frames[look.face][5 + atlas.modes];
+    for (const pose of poses) {
+      detailedFigure(look.face, pose, 5, poses, look, false);
+      yield;
+    }
+  }
+}
+let nextCrossing, pendingFittings;
+function warmFittings() {
+  if (
+    !stream ||
+    town.crew.length <= 20 ||
+    town.phase !== "travel" ||
+    town.journeys === nextCrossing
+  )
+    return;
+  nextCrossing = town.journeys;
+  pendingFittings = prepareFittings(town.crew);
+}
+function prepareBetweenFrames(work) {
+  if (town.crew.length <= 20 || !stream || !voyageMode || !window.requestIdleCallback) return;
+
+  function paint(deadline) {
+    const end = performance.now() + 4;
+    while (deadline.timeRemaining() > 3 && performance.now() < end) {
+      if (work.next().done) return;
+    }
+    requestIdleCallback(paint);
+  }
+  requestIdleCallback(paint);
+}
+
 function dressedPose(member, pose, mode, cycle, cargo = "", style = "", footing = null) {
   const fine = member === selected || pose[0] === -1;
   const density = fine ? 2.16 : 1.08;
@@ -1458,7 +1595,7 @@ function dressedPose(member, pose, mode, cycle, cargo = "", style = "", footing 
     else if (frame) {
       brush.save();
       brush.resetTransform();
-      brush.drawImage(frame.layer, 0, 0, entry.layer.width, entry.layer.height);
+      brush.drawImage(frame.layer, frame.x, frame.y);
       brush.restore();
     } else
       brush.drawImage(
@@ -1846,6 +1983,8 @@ function draw() {
       left += (end - left) * wait;
       base += (floor - base) * wait;
     } else if (member.role < 2) [left, base] = bankPoint(member, travel);
+    if (!member.transfer && !member.work && !member.rescue)
+      [left, base] = quayPoint(member, travel, [left, base]);
     if (member.transfer) {
       const { path, previous, at } = member.transfer;
       [left, base] = deckPoint(path, previous + (at - previous) * fraction);
@@ -2464,6 +2603,7 @@ function receiveWorld(snapshot) {
   } else if (selected) selected = next.crew[selected.index];
   if (orderOwner) orderOwner = (next.expedition ?? next).crew[orderOwner.index];
   town = next;
+  warmFittings();
   receivedAt = performance.now();
   elapsed = 0;
   if (!playing) draw();
@@ -2474,6 +2614,8 @@ function frame(now) {
   if (stream) {
     elapsed = Math.min(99.99, Math.max(0, now - receivedAt));
     draw();
+    if (pendingFittings && performance.now() - now < 13 && pendingFittings.next().done)
+      pendingFittings = null;
     request = requestAnimationFrame(frame);
     return;
   }
@@ -3169,8 +3311,8 @@ portraitButton.onclick = () => toggleOrders(inspecting);
 window.onkeydown = (event) => {
   if (!window.built) return;
   if (event.metaKey || event.altKey || event.ctrlKey) return;
-  const key = event.key.toLowerCase();
   if (event.repeat) return;
+  const key = nextSeatKey(event);
   if (key === "escape" && !orders.hidden) return toggleOrders(inspecting);
   if (key === " " && event.target instanceof HTMLButtonElement) return;
   if (key === " " && !stream) {
@@ -3263,5 +3405,7 @@ Promise.all([...document.images].map((image) => image.decode())).then(() => {
   });
   window.onresize = resize;
   window.built = true;
+  prepareBetweenFrames(prepareCrew());
+  warmFittings();
   if (playing) request = requestAnimationFrame(frame);
 });

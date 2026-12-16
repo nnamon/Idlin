@@ -850,7 +850,7 @@ function bindBasin(world, voyage = false) {
   };
   window.onkeydown = (event) => {
     if (event.repeat || event.ctrlKey || event.metaKey || event.altKey) return;
-    const key = event.key.toLowerCase();
+    const key = nextSeatKey(event);
     if (key === "i" && selected) {
       showingSites = false;
       toggleOrders(true);

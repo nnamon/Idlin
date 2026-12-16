@@ -75,12 +75,30 @@ function crewReport(world, member, field, exposed) {
   return { ward, danger, action, progress: Math.max(0, Math.min(1, progress || 0)) };
 }
 
+const shortWarnings = {
+  "Incoming strike": "Strike",
+  Targeted: "Target",
+  Staggered: "Stun",
+  Floodplain: "Flood",
+  "Left behind": "Lost",
+  Departure: "Leave",
+};
 function createBand() {
   const band = get("crew-band");
   const layer = get("locators");
   new ResizeObserver(([entry]) =>
     band.style.setProperty("--log-height", entry.contentRect.height + "px"),
   ).observe(get("log"));
+  // A row can lose space to a warning at any tick. Condense only the
+  // letters that need it and leave the seat and warning at full width.
+  const fitNames = new ResizeObserver((entries) => {
+    for (const { target, contentRect } of entries) {
+      if (target.parentNode.classList.contains("long-name")) continue;
+      const width = target.scrollWidth;
+      target.style.transform =
+        width > contentRect.width + 1 ? "scaleX(" + contentRect.width / width + ")" : "";
+    }
+  });
   const slots = [];
   function add(parent, tag) {
     const child = document.createElement(tag);
@@ -99,19 +117,24 @@ function createBand() {
     const number = add(row, "small");
     number.textContent = String(index + 1).padStart(2, "0");
     const entry = { row, mark, number, label: add(row, "strong"), job: add(row, "span") };
+    if (town.crew.length > 20) fitNames.observe(entry.label);
     slots.push(entry);
     return entry;
   }
   let lastWorld, lastTick, lastSelection, lastZoom;
   function refresh(world, field, exposed) {
+    const large = world.crew.length > 20;
+    layer.classList.toggle("company", large);
+    band.classList.toggle("company", large);
     band.classList.toggle(
       "packed",
-      !field &&
+      !large &&
+        !field &&
         world.phase === "travel" &&
         world.crew.length > 15 &&
         world.crew.some((m) => citizenLabel(m.name).length > 15),
     );
-    const ashore = !field && (world.phase === "landing" || world.phase === "boarding");
+    const ashore = !large && !field && (world.phase === "landing" || world.phase === "boarding");
     const press = ashore && world.crew.length > 5 && workplace(world, 0) === snowRoads[0];
     band.classList.toggle("press", press);
     band.classList.toggle("mere", press && stopAt(world).id === "mere");
@@ -119,7 +142,7 @@ function createBand() {
       "mine",
       ashore && world.crew.length > 10 && workplace(world, 1) === roads[1],
     );
-    band.classList.toggle("valley", field && world.zoom === 1);
+    band.classList.toggle("valley", !large && field && world.zoom === 1);
     for (const member of world.crew) {
       const entry = slot(member.index);
       const { row, mark, label, job, number } = entry;
@@ -131,6 +154,10 @@ function createBand() {
         element.style.setProperty("--cloth", dye);
         element.classList.toggle("threat", !!danger);
       }
+      const recent = large && town.tick - town.crew[member.index].joinedAt < 300;
+      row.classList.toggle("recent", recent);
+      mark.classList.toggle("recent", recent);
+      row.classList.toggle("ward", large && ward);
       row.classList.toggle("tracked", member === selected);
       row.style.setProperty("--done", Math.round(progress * 100) + "%");
       set(label, citizenLabel(member.name));
@@ -140,7 +167,14 @@ function createBand() {
           ? " · " + member.wounds + "/5 wounds"
           : "";
       const task = member.state === "fight" || member.fighting ? "Fighting" : action;
-      set(job, (danger && danger !== action ? task + " · " + danger : action) + hurt);
+      set(
+        job,
+        large && danger
+          ? (shortWarnings[danger] ?? danger.match(/\d\/5/)?.[0] ?? danger)
+          : large && ward
+            ? "Shield"
+            : (danger && danger !== action ? task + " · " + danger : action) + hurt,
+      );
       set(mark, number.textContent + (danger === "Floodplain" ? " !" : danger ? " " + danger : ""));
     }
   }
@@ -225,32 +259,64 @@ function createBand() {
         h: (pin.height * scale) / 2 + 12,
       });
     }
+    // Keep the two sweep orders for the entire frame. A packed deck can
+    // probe dozens of heights for each label before finding a free gap.
+    const byRight = (a, b) => b.x + b.w - a.x - a.w;
+    const byLeft = (a, b) => a.x - a.w - b.x + b.w;
+    const westward = occupied.slice().sort(byRight);
+    const eastward = occupied.sort(byLeft);
+    function insert(list, compare, box) {
+      let low = 0,
+        high = list.length;
+      while (low < high) {
+        const middle = (low + high) >> 1;
+        if (compare(list[middle], box) <= 0) low = middle + 1;
+        else high = middle;
+      }
+      list.splice(low, 0, box);
+    }
     const placements = [];
-    function place(mark, x, y) {
-      const w = (mark.offsetWidth * scale) / 2 + 4,
-        h = (mark.offsetHeight * scale) / 2 + 2;
+    const leaders = slots.length > 20 ? new Path2D() : null;
+    function place(mark, x, y, height) {
+      const compact = !!height && slots.length > 20;
+      const w = (mark.offsetWidth * scale) / 2 + (compact ? 1 : 4),
+        h = (mark.offsetHeight * scale) / 2 + (compact ? 1 : 2);
       // Search the free intervals beside the head before climbing over another deck.
       let best = Infinity;
       let left, top;
       const base = Math.min(1080 - h, Math.max(h, y - h));
-      for (let rise = 0; rise <= 1080 && rise < best; rise += 8) {
+      for (
+        let rise = 0;
+        rise <= 1080 && rise < best + (compact ? height + 2 * h + 12 : 0);
+        rise += 8
+      ) {
         for (const level of rise ? [base - rise, base + rise] : [base]) {
           if (level < h || level > 1080 - h) continue;
-          const blocked = occupied.filter((p) => Math.abs(level - p.y) < h + p.h);
+
           let lo = Math.max(w, Math.min(1920 - w, x)),
             hi = lo;
-          for (const p of blocked.sort((a, b) => b.x + b.w - a.x - a.w)) {
+          for (const p of westward) {
+            if (Math.abs(level - p.y) >= h + p.h) continue;
             if (Math.abs(lo - p.x) < w + p.w) lo = p.x - p.w - w - 1;
           }
-          for (const p of blocked.sort((a, b) => a.x - a.w - b.x + b.w)) {
+          for (const p of eastward) {
+            if (Math.abs(level - p.y) >= h + p.h) continue;
             if (Math.abs(hi - p.x) < w + p.w) hi = p.x + p.w + w + 1;
           }
           for (const edge of [lo, hi]) {
             if (edge < w || edge > 1920 - w) continue;
-            const cost =
-              Math.abs(edge - x) * 1.15 +
-              rise * (level > base ? 1.35 : 1) +
-              Math.max(0, rise - 48) * 3;
+            // In a crowd, try either end of the same figure before moving sideways.
+            const cost = compact
+              ? Math.hypot(
+                  (edge - x) * 1.6,
+                  Math.min(
+                    Math.abs(level - base),
+                    Math.abs(level - y - height - h - 10) + height * 0.4,
+                  ),
+                )
+              : Math.abs(edge - x) * 1.15 +
+                rise * (level > base ? 1.35 : 1) +
+                Math.max(0, rise - 48) * 3;
             if (cost < best) {
               best = cost;
               left = edge;
@@ -260,18 +326,41 @@ function createBand() {
         }
       }
       if (!Number.isFinite(best)) return;
-      occupied.push({ x: left, y: top, w, h });
+      const box = { x: left, y: top, w, h };
+      insert(westward, byRight, box);
+      insert(eastward, byLeft, box);
       placements.push({ mark, x: left, top });
+      if (compact) {
+        const dx = x - left;
+        const dy = (top > y + height / 2 + 9 ? y + height + 9 : y + 9) - top;
+        const start = Math.min(1, w / Math.abs(dx), h / Math.abs(dy));
+        leaders.moveTo(left + dx * start, top + dy * start);
+        leaders.lineTo(x, top + dy);
+      }
     }
     if (!group.hidden) {
       place(group, (canopy.left - west) * zoom, (canopy.base - canopy.rise - north) * zoom - 10);
     }
     for (const { member, x, y, height } of points.sort((a, b) => a.member.index - b.member.index)) {
       const { mark } = slots[member.index];
-      if (!mark.hidden) place(mark, x, y - height - 9);
+      if (!mark.hidden) place(mark, x, y - height - 9, height);
     }
     if (pinLift && get("pin").style.getPropertyValue("--lift") !== pinLift)
       get("pin").style.setProperty("--lift", pinLift);
+    // One stroke beneath the labels avoids relaying out the page for
+    // each change of leader length and angle.
+    if (leaders) {
+      pen.save();
+      const ratio = canvas.width / 1920;
+      pen.setTransform(ratio, 0, 0, ratio, 0, 0);
+      pen.lineWidth = 2.5;
+      pen.strokeStyle = "#08151b99";
+      pen.stroke(leaders);
+      pen.lineWidth = 1.2;
+      pen.strokeStyle = "#f6e6bdde";
+      pen.stroke(leaders);
+      pen.restore();
+    }
     for (const { mark, x, top } of placements) {
       mark.style.transform =
         "translate(-50%,-50%) translate(" + x / 19.2 + "cqw," + top / 19.2 + "cqw)";

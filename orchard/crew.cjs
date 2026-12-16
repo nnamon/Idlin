@@ -114,8 +114,11 @@ function admissions(identity, known, saved, version, capacity) {
   };
 }
 
+// Largest roster verified in the broadcast, including pending arrivals.
+const broadcastCapacity = 64;
+
 // The first name becomes the permanent world key. Account IDs stay in the adapter.
-function readCrew(file, capacity = 20) {
+function readCrew(file, capacity = broadcastCapacity) {
   if (!file) {
     const lines = fs
       .readFileSync(path.join(__dirname, "../content/chat/crowd-15.txt"), "utf8")
@@ -190,4 +193,4 @@ function readCrew(file, capacity = 20) {
     resolve: (event) => accounts.get(event?.senderId),
   };
 }
-module.exports = { readCrew };
+module.exports = { readCrew, broadcastCapacity };

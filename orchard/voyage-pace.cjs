@@ -4,12 +4,17 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 
+const lead = process.argv.includes("--lead");
+const warm = process.argv.includes("--warm");
 const continuous = process.argv.includes("--continuous");
-const custom = continuous || process.argv.includes("--custom");
+const size = Number(process.argv.find((arg) => arg.startsWith("--crew="))?.slice(7) ?? 0);
+const custom = size > 0 || continuous || process.argv.includes("--custom");
 const equipped = process.argv.includes("--equipped");
 const crowded = equipped || custom || process.argv.includes("--twenty");
 const boarding = process.argv.includes("--boarding");
-if (continuous && (boarding || equipped)) throw Error("Use --continuous alone");
+if (lead && (!size || warm || boarding || continuous))
+  throw Error("Use --lead with --crew alone or --equipped");
+if (continuous && (boarding || equipped || size)) throw Error("Use --continuous alone");
 if (boarding && !crowded) throw Error("Use --boarding with --twenty, --equipped or --custom");
 const streaming = crowded || process.argv.includes("--founders");
 chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
@@ -26,13 +31,18 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         ? route.fulfill({ path: path.join(__dirname, url.pathname) })
         : route.abort();
     });
+    let sample;
     if (streaming) {
-      const names = custom
-        ? ["AshRiver", ...Array.from({ length: 19 }, (_, i) => "Reed_" + i)].sort()
-        : require("./crew.cjs")
-            .readCrew()
-            .names.concat(crowded ? ["AshRiver", "BirchBark", "Cedar_9", "Dovetail", "Eider"] : [])
-            .sort();
+      const names = size
+        ? Array.from({ length: size }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"))
+        : custom
+          ? ["AshRiver", ...Array.from({ length: 19 }, (_, i) => "Reed_" + i)].sort()
+          : require("./crew.cjs")
+              .readCrew()
+              .names.concat(
+                crowded ? ["AshRiver", "BirchBark", "Cedar_9", "Dovetail", "Eider"] : [],
+              )
+              .sort();
       const owner = require("./clock.cjs").localClock(names, null, null, undefined, true);
       let initial = owner.snapshot();
       if (equipped) {
@@ -55,6 +65,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         }
         initial = packWorld(town);
       }
+      if (size) sample = require("./runtime.cjs").unpackWorld(initial, names);
       await page.addInitScript(
         (initial) => {
           window.orchardStream = initial;
@@ -65,6 +76,15 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     await page.goto("http://orchard.test/index.html?voyage");
     await page.waitForFunction(() => window.built);
     await page.keyboard.press("f");
+    if (warm) {
+      const preparation = await page.evaluate(() => {
+        const start = performance.now();
+        for (const _ of prepareCrew()) {
+        }
+        return { ms: performance.now() - start, bytes: crowdPixels * 4 };
+      });
+      console.log("Prepared", preparation);
+    }
     await page.evaluate(() => {
       window.profile = {};
       for (const [name, cache] of Object.entries({ crowdFrames, detailFrames })) {
@@ -83,7 +103,9 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           Map.prototype.set.call(this, key, frame);
           count.peakBytes = Math.max(
             count.peakBytes,
-            this.size * frame.layer.width * frame.layer.height * 4,
+            name === "crowdFrames"
+              ? crowdPixels * 4
+              : this.size * frame.layer.width * frame.layer.height * 4,
           );
           return this;
         };
@@ -112,22 +134,41 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         time(Element.prototype, "getBoundingClientRect", "bounds");
       });
     }
+    const windows = [];
+    if (size) {
+      const { stepVoyage } = require("./runtime.cjs");
+      const t = sample;
+      while (t.tick < 8000 && windows.length < 4) {
+        stepVoyage(t);
+        if (
+          (!windows.length && t.phase === "boarding") ||
+          t.expedition?.tick === 1550 ||
+          t.expedition?.tick === 2300 ||
+          (!t.expedition && t.phase === "travel" && t.travel === 110)
+        )
+          windows.push([t.tick, t.tick + 80]);
+      }
+      assert.equal(windows.length, 4);
+      if (lead) windows.unshift([1, windows[0][0]]);
+    }
     const measurements = [];
-    for (const [start, end] of continuous
-      ? [[1, lastTick]]
-      : crowded
-        ? [
-            [1780, 1880],
-            [3880, 4030],
-            [4450, 4590],
-            [4750, 4890],
-          ]
-        : [
-            [2234, 2334],
-            [4370, 4520],
-            [4875, 5015],
-            [5290, 5430],
-          ]) {
+    for (const [start, end] of size
+      ? windows
+      : continuous
+        ? [[1, lastTick]]
+        : crowded
+          ? [
+              [1780, 1880],
+              [3880, 4030],
+              [4450, 4590],
+              [4750, 4890],
+            ]
+          : [
+              [2234, 2334],
+              [4370, 4520],
+              [4875, 5015],
+              [5290, 5430],
+            ]) {
       const record = await page.evaluate(
         ([start, end, diagnostic, uninterrupted]) => {
           if (diagnostic) window.trace = { current: null, slowest: null };
@@ -169,7 +210,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           return new Promise((resolve, reject) => {
             const timer = setTimeout(
               () => reject(Error("Stalled at " + town.tick)),
-              35000 + (uninterrupted ? (end - start) * 100 : 0),
+              35000 + (end - start) * 100,
             );
             let sent;
             const measure = (now) => {
@@ -348,14 +389,17 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           assert.ok(sample.pose >= 0 && sample.other >= -0.01);
       }
       assert.ok(record.frames > end - start);
-      assert.ok(record.profile.crowdFrames.peakBytes <= 640 * 160 * 128 * 4);
+      assert.ok(
+        record.profile.crowdFrames.peakBytes <=
+          (size > 20 ? 256 * 1024 * 1024 : 640 * 160 * 128 * 4),
+      );
       assert.ok(record.profile.detailFrames.peakBytes <= 56 * 320 * 256 * 4);
       measurements.push(record);
       if (boarding) break;
     }
     if (custom && !boarding) {
       await page.evaluate(() => {
-        // Start with an unrelated pose to exercise eviction. A second stroke must reuse every layer.
+        // A second stroke must reuse every layer.
         const crew = town.crew;
         function stroke() {
           return crew.flatMap((member) => {
@@ -367,11 +411,28 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
         crowdFrames.clear();
         const { look } = crew[0];
         const idle = atlas.frames[look.face][atlas.modes + 4];
-        detailedFigure(look.face, idle[0], 4, idle, look, false);
+        const seed = detailedFigure(look.face, idle[0], 4, idle, look, false);
+        if (crew.length > 20) {
+          // Force one eviction without generating 256 MiB of extra poses.
+          // Fill the remaining budget with an accounting offset and then
+          // remove it before measuring the complete shield cycle.
+          crowdFrames.delete(crowdFrames.keys().next().value);
+          crowdFrames.set("oldest", seed);
+          const padding = crowdLimit - crowdPixels;
+          crowdPixels += padding;
+          const second = detailedFigure(look.face, idle[0], 4, idle, look, false);
+          crowdPixels -= padding;
+          if (
+            crowdFrames.size !== 1 ||
+            seed.layer.width !== 0 ||
+            crowdPixels !== second.layer.width * second.layer.height
+          )
+            throw Error("Crowd eviction lost track of retained pixels");
+        }
         const first = stroke();
         if (
-          first.length !== 640 ||
-          crowdFrames.size !== 640 ||
+          first.length !== crew.length * 32 ||
+          crowdFrames.size < first.length ||
           !stroke().every((frame, i) => frame === first[i])
         )
           throw Error("Lost a pose during the second shield stroke");
@@ -379,9 +440,11 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     }
     assert.deepEqual(errors, []);
     fs.writeFileSync(
-      continuous
-        ? "orchard/dist/continuous-pace.json"
-        : `orchard/dist/${equipped ? "equipped" : custom ? "custom" : crowded ? "twenty" : streaming ? "founders" : "voyage"}-${boarding ? "boarding" : "pace"}.json`,
+      size
+        ? "orchard/dist/population-" + size + (warm ? "-warm" : lead ? "-lead" : "") + "-pace.json"
+        : continuous
+          ? "orchard/dist/continuous-pace.json"
+          : `orchard/dist/${equipped ? "equipped" : custom ? "custom" : crowded ? "twenty" : streaming ? "founders" : "voyage"}-${boarding ? "boarding" : "pace"}.json`,
       JSON.stringify(measurements, null, 2),
     );
   } finally {

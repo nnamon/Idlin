@@ -267,7 +267,7 @@ object references. See the [runtime guide](../docs/stack.md#orchard-lock)
 for the local input boundary and the [roadmap](../docs/roadmap.md#idlin-30)
 for the remaining work.
 
-The live owner admits 20 citizens. Keep the first 20 berths and shield
+The live owner admits 64 citizens, including pending arrivals. Keep the first 20 berths and shield
 stations in order. New deck routes enter the freight planks at (785, 402).
 Apron walkers turn at (397, 410) or (497, 410) to clear the glass bench.
 The lower winches extend the existing pipes only as their seats fill.
@@ -275,12 +275,13 @@ A busy bench shortens the gaps between fittings so the last hand can
 return before unloading. The job itself lasts 40 ticks.
 
 The simulation adds main-deck ranks of 20 with one fitting station per
-five seats. Each shield rank holds 16. New ranks split the unused space
-between existing ones without moving earlier stations. The viewer still
-needs room for the extra figures and their labels before live admission
-can grow. Run `IDLIN_LONG=1 node orchard/population-test.cjs` in the dev
-service for fixed and growing crews through two expeditions, up to 64.
-Only the private test passes a larger capacity to `readCrew`.
+five seats. Extra winches fill gaps along the foredeck and upper rails.
+The upper row shares the painted stair. Stations use citizen indices. A
+temporary swap of press duties changes the deck berth only. A scout
+still holds the same shield station in every expedition.
+Run `IDLIN_LONG=1 node orchard/population-test.cjs` in the dev service
+for fixed and growing crews through two expeditions, up to 64.
+See CATALOGUE for broadcast and replay captures.
 
 The 15 founding likenesses have preferred slots and `member.look`
 travels with each save. A fresh non-founder gets

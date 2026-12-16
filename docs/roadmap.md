@@ -4,7 +4,7 @@
 
 Start with the [Orchard runtime](stack.md#orchard-lock) and the
 [art handoff](../orchard/HANDOFF.md). The playable reference is a painted
-walking city with a fixed elevated view. The local owner admits up to 20
+tracked city with a fixed elevated view. The local owner admits up to 64
 citizens. The circuit has six stops, including two visits to Rimewater.
 Alder Basin tests longer expeditions and a siege. A hunter can program
 the decision to stay after a kill, earn XP and bring home rolled gear.

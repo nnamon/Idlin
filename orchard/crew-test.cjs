@@ -25,7 +25,7 @@ const send = (events) =>
 try {
   for (const list of [
     [],
-    [...citizens, { id: "21", name: "Pip" }],
+    Array.from({ length: 65 }, (_, i) => ({ id: "local:" + i, name: "Reed_" + i })),
     [citizens[0], citizens[0]],
     [citizens[0], { id: "other", name: "reed_0" }],
     [{ id: "bad id", name: "xx" }],
@@ -252,7 +252,7 @@ try {
   console.log("Crew sizes resumed in Basin", visits, "and account binding preserved");
   for (const count of [1, 5, 9, 14, 15, 19]) {
     write(citizens.slice(0, count));
-    const crew = readCrew(config);
+    const crew = readCrew(config, 20);
     const pathA = path.join(folder, "join-" + count);
     const pathB = pathA + ".copy";
     const load = (file) => openVoyage(crew.names, file, undefined, crew);

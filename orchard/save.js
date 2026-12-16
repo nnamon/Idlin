@@ -396,6 +396,14 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     throw Error("Invalid deck seating");
   if (plainEquipment) orchardRules.equipment.restoreEquipment(world, equipment);
   for (const member of world.crew) {
+    if (
+      member.joinedAt !== undefined &&
+      (!Number.isSafeInteger(member.joinedAt) ||
+        member.joinedAt < 1 ||
+        member.joinedAt > world.tick ||
+        member.index < names.length)
+    )
+      throw Error("Invalid arrival tick");
     restoreRegionalRoad(member, "road");
     restoreRegionalRoad(member, "returnRoad");
   }
@@ -486,9 +494,13 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
             ? trip.at !== 0
             : world.phase !== "unloading" || trip.at !== trip.path.length)) ||
         trip.wait >
-          Math.ceil(
-            Math.max(...world.crew.map((m) => m.transfer?.path.length ?? 0)) /
-              orchardRules.deck.pace,
+          Math.max(
+            // Each reservation excludes at most eight adjacent start ticks.
+            world.crew.length > 20 ? 8 * (world.crew.length - 1) : 0,
+            Math.ceil(
+              Math.max(...world.crew.map((m) => m.transfer?.path.length ?? 0)) /
+                orchardRules.deck.pace,
+            ),
           ))
     )
       throw Error("Invalid gangway wait");

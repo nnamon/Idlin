@@ -1060,3 +1060,89 @@ main#reed {
   width: 1px;
   background: #f1da9ece;
 }
+
+/* Eight ranks of names leave the deck clear on a full crossing. */
+#crew-band.company:not(:empty) {
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  column-gap: 0.55cqw;
+  font-size: clamp(13px, 0.84cqw, 16px);
+}
+@media (max-width: 1550px) {
+  #crew-band.company:not(:has(li:nth-child(49))):not(:empty) {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+}
+#crew-band.company:not(:empty):before {
+  inset: -0.22em -1em;
+  mask-image: linear-gradient(transparent, #000 6%, #000 94%, transparent);
+}
+#crew-band.company li {
+  grid-template-columns: 1.9em minmax(0, max-content) minmax(0, 1fr);
+  grid-template-rows: 1.16em;
+  align-items: center;
+  padding: 0;
+}
+#crew-band.company li:after {
+  left: 1.9em;
+  height: 1px;
+  bottom: 0;
+}
+#crew-band.company li small {
+  grid-row: 1;
+  padding: 0;
+}
+#crew-band.company li strong {
+  min-width: 0;
+  transform-origin: left center;
+  font: inherit;
+  white-space: nowrap;
+}
+#crew-band.company li.long-name strong {
+  max-width: 6em;
+  text-overflow: ellipsis;
+  overflow: hidden;
+}
+#crew-band.company li span {
+  display: none;
+  white-space: nowrap;
+  font-size: 11px;
+  margin-left: 0.35em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#crew-band.company li.threat {
+  grid-template-columns: 1.9em minmax(0, max-content) minmax(3em, 1fr);
+}
+@media (max-width: 1550px) {
+  #crew-band.company li.ward:not(.threat) {
+    grid-template-columns: 1.9em minmax(0, max-content) minmax(1em, 1fr);
+  }
+  #crew-band.company li.ward:not(.threat) span {
+    width: 0.85em;
+    height: 0.95em;
+    color: transparent;
+    text-shadow: none;
+    background: var(--gilt);
+    clip-path: polygon(0 0, 100% 0, 95% 60%, 80% 80%, 50% 100%, 20% 80%, 5% 60%);
+  }
+}
+#crew-band.company li:is(.tracked, .recent, .threat, .ward) span {
+  display: block;
+}
+#crew-band.company li.recent small,
+#locators span.recent {
+  outline: 1px solid var(--gilt);
+  border-radius: 1em;
+}
+
+#locators.company span:not(:first-child) {
+  padding: 0 2px;
+  font: 600 max(10px, 0.7cqw) / 1.1 system-ui;
+  font-variant-numeric: tabular-nums;
+  background: #0a171ddd;
+  border-radius: 2px;
+  border-left: 2px solid var(--cloth);
+}
+#locators.company span:not(:first-child)::before {
+  display: none;
+}

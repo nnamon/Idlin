@@ -392,16 +392,24 @@ function wardMachinery(world, fraction) {
   if (world.siege.reserve != null) quartzWheel(world.siege, world.tick + fraction, fraction);
   amberLens(world.siege, world.tick + fraction);
   const { path, rod, disc, wash } = ironwork(pen);
-  const stations = wardStations.slice(0, Math.max(15, world.crew.length));
-  for (const row of [
+  const stations = Array.from({ length: Math.max(15, world.crew.length) }, (_, i) =>
+    wardStation(i),
+  );
+  const rows = [
     [0, 5, 1, 6],
     [2, 7, 3, 17],
     [4, 18, 19],
     [10, 11, 12, 13, 14],
     [15, 8, 9, 16],
-  ]) {
+  ];
+  // Run feed pipes along each occupied rail, with no new floors above the city.
+  for (let i = wardStations.length; i < stations.length; i++) {
+    if (i === wardStations.length || stations[i][1] !== stations[i - 1][1]) rows.push([]);
+    rows.at(-1).push(i);
+  }
+  for (const row of rows) {
     const group = row.filter((index) => index < stations.length);
-    const anchors = group.map((index) => [wardStations[index][0] + 7, wardStations[index][1] - 21]);
+    const anchors = group.map((index) => [stations[index][0] + 7, stations[index][1] - 21]);
     const feed = `M${anchors[0][0] - 5} ${anchors[0][1]}L${anchors.map((point) => point.join(" ")).join(" ")}h5`;
     path(feed, "#1f2026", 4);
     path(feed, "#644b38", 2.6);

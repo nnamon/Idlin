@@ -393,9 +393,11 @@ can still cross in front of the queue. The Basin uses its own smaller
 flight and only admits one worker at a time.
 
 On the lower deck, `scheduleDeck` gives longer walks first choice of
-a time at the head of the gangway. The target separation is six ticks.
+a time at the head of the gangway. Through 20 citizens the target separation is six ticks.
 A shorter trip can take five or four ticks of separation if needed.
 When none fits before the longest walk ends, it leaves without waiting.
+For larger crews, reserve four ticks and extend boarding as needed.
+Keep 16 units clear on the ramp when the upper stair fills.
 Only people still at their origin can be rescheduled. The save stores
 remaining ticks in `transfer.wait`. Older saves leave immediately.
 Keep the lower head at (785,402) and the upper foot at (697,402) in
@@ -535,7 +537,8 @@ point for either facing. Smoke stays in world space during recoil.
 2310 and 2500. Each arrival is resolved once by `stepSiege`, after movement
 and deposits. From tick 1930 through 2619 a citizen at home and out of delay
 adds one charge on the working stroke of a 24-tick winch cycle. The 20 deck
-positions in `wardStations` use Basin coordinates. The shield starts with
+positions in `wardStations` use Basin coordinates. Extra winches fill the painted rails
+from the foredeck to the upper deck. The shield starts with
 room for 25 charges. `lensAvailable` checks the delivered totals at the
 amber and silver sites. B toggles the order until `wardStart` (1930).
 On that tick the lens costs one amber and two silver and raises capacity
@@ -550,7 +553,11 @@ left ashore. There is no item-by-item storage model in this trial.
 `home` is a return order, not proof that the citizen has reached a winch.
 `wardRoute` projects the ship's gangway and stairs into the Basin. Each
 worker walks up to 2.65 units per tick along `deckPath`. Upper-deck workers
-queue 13 units apart on approach. `wardStep` reserves the flight from the
+queue 13 units apart on approach. Above 20, returning workers on both
+decks also keep 13 units apart until they reach the ramp head. A change
+of direction on the ramp can briefly close the gap. The trailing worker
+waits for it to open again. A worker
+at a winch has left the queue, even at the closest station. `wardStep` reserves the flight from the
 second bend until the worker reaches a station or steps back onto the ramp.
 A worker who reverses retains the flight. Check `ward-queue.webp` and the
 simultaneous recall in `crossing.cjs`. Orders reverse travel at
@@ -1260,6 +1267,30 @@ startup. The benchmark checks snapshot parity at each window end.
 After timing, `--custom` also fills the cache and checks that a second
 full stroke reuses all 640 layers.
 
+Use `population-view.cjs` in the capture service for 15, 20, 21, 32,
+48 and 64 seats. It checks live and replay frames at both widths,
+keyboard selection, and a join, rename and restart at seat 64.
+Pass `--actions` for the first hunt, a shield breach, the bench and a
+coat swap. With `--motion`, the gangway and shield stair sheets each contain 96 frames
+at 20 fps, read left to right in rows of eight. Use `--mixed` for the founding cast with extra names and one long
+login. The `--controls` comparison expects a copy of the base revision
+with built assets and its own rules bundle in captures/crew-reference.
+
+Above 20, waiting citizens take staggered places on the quay. Their
+boarding paths start at those places. Each displaced seat number has a
+line to the head or feet, drawn behind the other numbers.
+
+Above 20, the viewer crops transparent pixels from poses and limits
+the normal cache to 256 MiB. The detailed cache still holds 56 poses
+(17.5 MiB). The viewer prepares walks and shield work during idle
+time and prepares fitting strokes in appointment order. Run
+`voyage-pace.cjs --crew=64 --equipped` to sample boarding, Basin,
+siege and fitting work. Add `--warm` to prepare common cycles before
+timing. This measures steady playback and logs preparation separately.
+Use `--lead` in place of `--warm` to play the initial landing in real
+time before sampling the four windows. A cold jump to a busy scene
+can still miss frames.
+
 For a continuous local broadcast, pass `--continuous` alone. Allow eleven
 minutes. The custom crew starts on the quay at tick 1 and boards twice.
 The last sample is the first frame of travel after Rimewater (6453).
@@ -1448,10 +1479,10 @@ at ticks 121 and 122 with `oil-delivery` at 329. With twenty, compare
 `oil-short` and `iron-short` at 364 and 365 with `oil-batch` and `iron-batch`
 at 378 and 414. Both workshops run at 420. See `forge-full` at 1140 and
 `still-full` in the ten-person crew at 6595. Run `workshop-test.cjs` to
-check the idle labels against the next tick across all twenty crew sizes.
+check the idle labels against the next tick across crew sizes 1 to 20.
 
 For a custom broadcast, crew.cjs binds the streamer and sorted ID/name
-pairs to the save. crew-test.cjs resumes all twenty crew sizes in the
+pairs to the save. crew-test.cjs resumes crews of 1 to 20 in the
 Basin. crew-view.cjs opens a portable copy with 1, 5, 8, 15 and 20 citizens.
 It checks visible names and inventory width at the Lock and in the Basin.
 See dist/crew.jpg for the five-person landing at tick 611. The same test

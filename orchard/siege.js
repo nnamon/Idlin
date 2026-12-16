@@ -38,11 +38,35 @@ const wardStations = [
   [974, 411],
 ];
 
+// Fill gaps in the painted rails, leaving the ramp mouth at (922, 436) clear.
+// The original twenty keep their stations and paths as the roster grows.
+const wardRails = [
+  [636, 878, 405],
+  [641, 866, 447],
+  [697, 855, 469],
+  [638, 846, 384],
+  [942, 988, 395],
+  [636, 845, 365],
+];
+const railStations = wardStations.slice();
+for (const [start, end, y] of wardRails) {
+  for (let x = start; x <= end; x++) {
+    if (railStations.every(([u, v]) => (x - u) ** 2 + (y - v) ** 2 >= 18 ** 2))
+      railStations.push([x, y]);
+  }
+}
 function wardStation(index) {
-  if (index < wardStations.length) return wardStations[index];
-  const offset = index - wardStations.length;
-  const rank = Math.floor(offset / 16);
-  return [665 + (offset % 16) * 20, 400 + 16 * orchardRules.deck.rankOffset(rank)];
+  if (index < railStations.length) return railStations[index];
+  // Simulation probes can exceed the seats approved for the viewer.
+  const offset = index - railStations.length;
+  return [
+    665 + (offset % 16) * 20,
+    400 + 16 * orchardRules.deck.rankOffset(Math.floor(offset / 16)),
+  ];
+}
+function upperWard(index) {
+  const [left, base] = wardStation(index);
+  return base < 400 && left < 850;
 }
 
 function wardRoute(index) {
@@ -52,7 +76,7 @@ function wardRoute(index) {
     basinGate[1] + (level - 526) * basinScale,
   ];
   const deck = [basinGate, project([827, 447]), project([785, 402])];
-  if (base < 400) deck.push(project(stairs[1]), project(stairs[0]));
+  if (upperWard(index)) deck.push(project(stairs[1]), project(stairs[0]));
   else if (base > 450) deck.push([871, 438], [829, 440], [806, 452]);
   else if (left < 850) deck.push([871, 438], [830, 438]);
   deck.push([left, base]);
@@ -67,11 +91,27 @@ function wardStep(world, member) {
   const next = up
     ? Math.min(path.length, member.deckAt + deckPace)
     : Math.max(0, member.deckAt - deckPace);
-  if (wardStation(member.index)[1] >= 400 || next === member.deckAt) return next;
+  if (next === member.deckAt) return next;
   const landing = path.stops[2];
   let limit = next;
+  // Lower and upper crews use the same approach up to the ramp head.
+  // When several reach the foot together the first step reserves the lane.
+  if (world.crew.length > 20 && up && member.deckAt < landing) {
+    for (const other of world.crew) {
+      if (
+        other.state !== "home" ||
+        other.deckAt <= member.deckAt ||
+        other.deckAt === other.deckPath.length ||
+        other.deckAt > landing + 13
+      )
+        continue;
+      limit = Math.min(limit, other.deckAt - 13);
+    }
+    limit = Math.max(member.deckAt, limit);
+  }
+  if (!upperWard(member.index)) return limit;
   for (const other of world.crew) {
-    if (other === member || wardStation(other.index)[1] >= 400) continue;
+    if (other === member || !upperWard(other.index)) continue;
     const at = other.deckAt;
     if (at > landing && at < other.deckPath.length) {
       if (!up && member.deckAt === path.length) return member.deckAt;

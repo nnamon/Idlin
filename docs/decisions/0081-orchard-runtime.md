@@ -115,8 +115,12 @@ tick 5049 and repays the maker at 7494.
    A disconnect gates future orders. Removing the citizen would change
    the expedition and orphan their seat. The adapter stamps orders before
    queuing them so a rejoin can reject messages from a prior session.
-   The owner caps the crew at twenty, including arrivals awaiting a berth.
-   Each seat needs a deck path and a shield station.
+   The owner admits 64 citizens including those awaiting a berth. The
+   limit follows the largest tested broadcast. A larger roster needs
+   a legible name and a visible worker for each seat. Generating more
+   coordinates alone cannot guarantee either. For crews over 20, a
+   new citizen starts on the quay. The saved join tick also controls
+   the viewer's 30-second highlight.
 3. **Shared simulation.** Package pure rules for both local entry points.
    The browser and owner read both the original route offsets and the
    named landmarks in world schemas 2 and 3. Separate durable records
@@ -129,7 +133,11 @@ tick 5049 and repays the maker at 7494.
    walker has passed the head of the stairs. Compare signed distances
    directly and round up only when counting whole ticks of travel or wait.
    Subtracting fractional tick times could add a seventh tick to a
-   six-tick gap. Only walkers still at the exact origin can be delayed.
+   six-tick gap. Only walkers at the exact origin can be rebooked.
+   Above 20 citizens the gangway scheduler reserves four ticks per
+   crossing and lets departure wait for the last booking. A queue
+   on the stairs can back up onto the ramp. Walkers on the ramp
+   leave at least 16 units behind the preceding walker.
    Each step uses the same units for progress and the 22-unit upper
    stair gap. Convert the result to drawing coordinates for the save
    and painter. Preserve the exact path length at the berth and zero

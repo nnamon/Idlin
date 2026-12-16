@@ -114,6 +114,10 @@ export function assignLikenesses(crew: Citizen[], settled = 0) {
       const cuts = Object.keys(garments).filter(
         (key) => garments[key] !== (garments[prior.garment ?? ""] ?? prior.face),
       );
+      const peers = assigned.filter((other) => other.face === look.face);
+      const distinct = [];
+      const newDyes = new Set(dyes);
+      for (const peer of peers) newDyes.delete(peer.dye ?? native[peer.face]!);
       const choices = [];
       const alternatives = [];
       for (const cut of cuts)
@@ -122,9 +126,31 @@ export function assignLikenesses(crew: Citizen[], settled = 0) {
             const key = [cut, style, dye].join(":");
             if (!combinations.has(look.face + ":" + key))
               alternatives.push({ garment: cut, hair: style, dye });
+            if (
+              peers.length > 1 &&
+              peers.every(
+                (other) =>
+                  Number(other.garment === cut) +
+                    Number(other.hair === style) +
+                    Number(other.dye === dye) <=
+                  1,
+              )
+            )
+              distinct.push({ garment: cut, hair: style, dye });
             if (dye !== cloth && !used.has(key)) choices.push({ garment: cut, hair: style, dye });
           }
-      const available = choices.length ? choices : alternatives;
+      const fresh = distinct.filter((look) => newDyes.has(look.dye));
+      const pool = fresh.length ? fresh : distinct;
+      const varied = pool.filter((look) =>
+        peers.every((p) => p.hair !== look.hair && p.garment !== look.garment),
+      );
+      const available = varied.length
+        ? varied
+        : pool.length
+          ? pool
+          : choices.length
+            ? choices
+            : alternatives;
       if (available.length) Object.assign(look, available[member.identity % available.length]);
     }
     assigned.push(look);

@@ -15,6 +15,26 @@ export function rankOffset(rank: number) {
   return (rank + 1 - width + 0.5) / width;
 }
 
+// New arrivals join on the quay as the old crew walks down the gangway.
+// Unloading runs backwards from the last point to the work road.
+export function quayArrival(destination: Point, index: number) {
+  const rank = Math.floor(index / 10);
+  const place: Point = [907 + 31 * (index % 10) + 15 * (rank % 2), 522 + rank * 34];
+  return route([destination, place]);
+}
+
+// The landing and both directions of the gangway share the same waiting place.
+export function quayPlace(index: number): Point {
+  const row = Math.floor(index / 11);
+  return [685 + (index % 11) * 30 + (row % 2) * 15, 540 + row * 31];
+}
+
+function rampOffset(trip: Trip, at: number) {
+  const head = trip.path.points.findIndex(([x, y]) => x === 785 && y === 402);
+  if (head < 2 || at < units(trip.path.stops[head - 2]!) - stride) return null;
+  return at - units(trip.path.stops[head]!);
+}
+
 export function createDeck() {
   const berths: Point[] = [
     [513, 405],
@@ -70,7 +90,10 @@ export function createDeck() {
     if (seat < berths.length) return berths[seat]!;
     const offset = seat - berths.length;
     const rank = Math.floor(offset / 20);
-    return [145 + (offset % 20) * 32, 312 + 64 * rankOffset(rank)] as Point;
+    // The middle rank fills first. The next two flank it on either side,
+    // so both need the same offset to expose the heads behind them.
+    const stagger = rank === 0 ? 0 : rank === 1 ? 16 : 14;
+    return [145 + (offset % 20) * 32 + stagger, 310 + 88 * rankOffset(rank)] as Point;
   }
   // The freight planks meet the workshop floor at the head of the gangway.
   function deckAccess(home: Point): Point[] {
@@ -123,6 +146,22 @@ export function createDeck() {
         }
       }
     }
+    // A queue at the upper flight can back up onto the gangway after
+    // booking. Everyone on the common ramp observes that queue.
+    if (sign > 0 && crew.length > 20) {
+      const offset = rampOffset(trip, start);
+      if (offset !== null && offset < 0) {
+        for (const other of crew) {
+          const leader = other.transfer;
+          if (!leader || other === member) continue;
+          const prior = other.index < member.index ? leader.previous : leader.at;
+          const ahead = rampOffset(leader, units(prior));
+          if (ahead === null || ahead < offset || (ahead === offset && other.index > member.index))
+            continue;
+          next = Math.max(start, Math.min(next, start + ahead - offset - units(16)));
+        }
+      }
+    }
     // World phase transitions compare against the original route endpoint.
     if (sign > 0 && next === end) trip.at = trip.path.length;
     else if (sign < 0 && next === 0) trip.at = 0;
@@ -172,26 +211,30 @@ function deckSlot(trip: Trip, sign: Direction) {
     head >= 0 ? trip.path.stops[head]! : upper ? trip.path.stops.at(-3)! - 88 : start - 785;
   return (units(stop) - units(trip.at)) * sign + (trip.wait ?? 0) * stride;
 }
-function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number) {
+function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number, crowded: boolean) {
   const due = deckSlot(trip, sign);
   if (due === null) return;
   const booked = others
     .map((other) => deckSlot(other, sign))
     .filter((time) => time !== null)
     .sort((a, b) => a - b);
-  for (const spacing of [6, 5, 4]) {
+  for (const spacing of crowded ? [4] : [6, 5, 4]) {
     const gap = spacing * stride;
     let wait = 0;
     for (const slot of booked) {
       if (Math.abs(due + wait * stride - slot) < gap) wait = Math.ceil((slot + gap - due) / stride);
     }
-    if (wait <= slack) {
+    if (crowded || wait <= slack) {
       trip.wait = wait;
       return;
     }
   }
 }
-export function scheduleDeck(crew: readonly { transfer: Trip }[], sign: Direction) {
+export function scheduleDeck(
+  crew: readonly { transfer: Trip }[],
+  sign: Direction,
+  population = crew.length,
+) {
   // A late arrival can change the queue only for people still at the origin.
   const started = (t: Trip) => t.at !== (sign > 0 ? 0 : t.path.length);
   const remaining = (t: Trip) => (sign > 0 ? units(t.path.length) - units(t.at) : units(t.at));
@@ -203,7 +246,9 @@ export function scheduleDeck(crew: readonly { transfer: Trip }[], sign: Directio
   for (const trip of trips) {
     if (started(trip)) continue;
     trip.wait = 0;
-    bookFlight(trip, sign, ready, duration - ticks(trip));
+    // A larger crew can need longer than the longest walk to clear the
+    // gangway. Keep the four-tick spacing even when it delays departure.
+    bookFlight(trip, sign, ready, duration - ticks(trip), population > 20);
     ready.push(trip);
   }
 }

@@ -1709,14 +1709,24 @@ function bankPoint(member, travel) {
       : member.lane;
   return [left + along, base + side * 20 - along * 0.26];
 }
-function boardingRoute(member) {
+function waitingOnQuay(town, member) {
+  return (
+    town.crew.length > 20 &&
+    member.road.points[0][0] > 840 &&
+    (member.role < 2 || member.role >= 5) &&
+    !member.returnRoad
+  );
+}
+function boardingRoute(town, member) {
   const [left, base] = member.road.points[0];
   const scout = member.role >= 5;
-  const start = scout
-    ? shorePoint(member, 0)
-    : member.role < 2
-      ? bankPoint(member, 0)
-      : [left, base];
+  const start = waitingOnQuay(town, member)
+    ? orchardRules.deck.quayPlace(member.index)
+    : scout
+      ? shorePoint(member, 0)
+      : member.role < 2
+        ? bankPoint(member, 0)
+        : [left, base];
   return approachBerth(member, start, left);
 }
 function iceDrag(town, member) {
@@ -1940,11 +1950,12 @@ function stepTown(town, arrivals) {
       town.packs = town.ahead;
       town.ahead = null;
       town.notice = ["Iron Quay", "Lowering the gangway"];
+      const settled = town.crew.length;
       if (arrivals?.length) {
-        const settled = town.crew.length;
         const occupied = new Set(town.crew.map((member) => member.seat ?? member.index));
         for (const name of arrivals) {
           const citizen = newCitizen(name, town.crew.length);
+          if (settled + arrivals.length > 20) citizen.joinedAt = town.tick;
           citizen.seat = 0;
           while (occupied.has(citizen.seat)) citizen.seat++;
           occupied.add(citizen.seat);
@@ -1954,12 +1965,19 @@ function stepTown(town, arrivals) {
       }
       assignments(town);
       for (const member of town.crew) {
-        const path = boardingRoute(member);
+        const approach = boardingRoute(town, member);
+        const path =
+          member.joinedAt === town.tick
+            ? orchardRules.deck.quayArrival(approach.points[0], member.index - settled)
+            : approach;
         member.transfer = { path, at: path.length, previous: path.length };
         member.work = null;
         member.action = "Going ashore";
       }
-      scheduleDeck(town.crew, -1);
+      scheduleDeck(
+        town.crew.filter((m) => m.joinedAt !== town.tick),
+        -1,
+      );
     }
     return;
   }
@@ -2391,8 +2409,8 @@ function stepTown(town, arrivals) {
   }
   if (boarding.length) {
     if (boarding.some((m) => !m.transfer)) {
-      for (const m of boarding) m.transfer ??= { path: boardingRoute(m), at: 0, previous: 0 };
-      scheduleDeck(boarding, 1);
+      for (const m of boarding) m.transfer ??= { path: boardingRoute(town, m), at: 0, previous: 0 };
+      scheduleDeck(boarding, 1, town.crew.length);
     }
     for (const member of boarding) {
       transfer(member, 1, town.crew);
