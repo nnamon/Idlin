@@ -108,7 +108,7 @@ async function bankStudy(page, spring) {
       const ribs = [],
         veins = [],
         spots = [];
-      let clip;
+      let clip, eye;
       const cell = [0, 18, 48, 53].indexOf(poses.length);
       ironwork = (ctx) => {
         const brush = tools(ctx);
@@ -127,6 +127,7 @@ async function bankStudy(page, spring) {
             if (cell >= 0) brush.path(shape, color, width);
           },
           disc(x, y, w, h, color) {
+            if (color === "#edb35c") eye = x;
             if (color === "#e3bc879c") spots.push([x, y, w, h, clip]);
             if (cell >= 0) brush.disc(x, y, w, h, color);
           },
@@ -191,8 +192,54 @@ async function bankStudy(page, spring) {
             }
         }
       }
+      if (right && eye !== 8) throw Error("Right profile lost at " + town.tick);
       if (!(drift < 1e-6 && clearance > 0))
         throw Error("Wing pigment " + [town.tick, right, drift, clearance]);
+    }
+    // Follow the skull at five pixels per drawing unit. Repaint the live pose
+    // on either side of each old switch without advancing the rest of the body.
+    const face = document.createElement("canvas"),
+      faces = document.createElement("canvas"),
+      steps = document.createElement("canvas");
+    face.width = faces.width = 300;
+    face.height = 250;
+    faces.height = 54 * face.height;
+    steps.width = 6 * 180;
+    steps.height = 9 * 150;
+    const close = face.getContext("2d", { willReadFrequently: true });
+    const reel = faces.getContext("2d"),
+      grid = steps.getContext("2d");
+    const jumps = [0, 0, 0],
+      crossings = [0, 0, 0];
+    function studyFace(pose, elder, head, level) {
+      function render(glance) {
+        close.fillStyle = "#384842";
+        close.fillRect(0, 0, 300, 250);
+        close.save();
+        close.translate(170 - 5 * head, 130 - 5 * level);
+        close.scale(5, 5);
+        paint(close, { ...pose, glance }, elder, false);
+        close.restore();
+        return close.getImageData(0, 0, 300, 250).data;
+      }
+      const prev = poses.at(-1)?.[0] ?? 0;
+      for (const [i, cut] of [0.12, 0.28, 0.65].entries()) {
+        if (prev > cut === pose.glance > cut) continue;
+        crossings[i]++;
+        const a = render(cut - 1e-7),
+          b = render(cut + 1e-7);
+        let delta = 0;
+        for (let j = 0; j < a.length; j++) delta += Math.abs(a[j] - b[j]);
+        jumps[i] = Math.max(jumps[i], Math.round(delta / 255));
+      }
+      render(pose.glance);
+      const frame = poses.length;
+      reel.drawImage(face, 0, frame * 250);
+      const x = (frame % 6) * 180,
+        y = Math.floor(frame / 6) * 150;
+      grid.drawImage(face, x, y, 180, 150);
+      grid.fillStyle = "#fff";
+      grid.fillText(String(frame), x + 4, y + 12);
     }
     let recorded = false;
     paintDrake = (ctx, pose, elder, right) => {
@@ -210,6 +257,16 @@ async function bankStudy(page, spring) {
         )
           throw Error("Scale row detached at " + town.tick);
       }
+      const { head, level, shoulder, base } = rows[0];
+      const alpha = ctx.getImageData(0, 0, 480, 400).data;
+      for (let i = 0; i <= 12; i++) {
+        const [x, y] = station(head, level, shoulder, base, i / 40);
+        for (let offset = -2; offset <= 2; offset++) {
+          const pixel = Math.floor(224 + x * 2) + 480 * Math.floor(304 + (y + offset) * 2);
+          if (alpha[pixel * 4 + 3] < 245) throw Error("Open neck at " + [town.tick, i, offset]);
+        }
+      }
+      studyFace(pose, elder, head, level);
       for (const bearing of [false, true]) checkWing(pose, elder, bearing);
       recorded = true;
       if (spring) ink.drawImage(ctx.canvas, 0, poses.length * height, width, height);
@@ -274,6 +331,10 @@ async function bankStudy(page, spring) {
       poses,
       drift,
       clearance,
+      jumps,
+      crossings,
+      faceStrip: faces.toDataURL("image/webp", 0.97),
+      faceSheet: steps.toDataURL(),
       bearings: study.toDataURL(),
       strip: film.toDataURL("image/webp", 0.96),
       sheet: contact.toDataURL(),
@@ -288,6 +349,21 @@ async function bankStudy(page, spring) {
     assert.ok(head > body && body > tail);
   }
   const name = spring ? "spring-bank" : "elder-bank";
+  assert.deepEqual(result.crossings, [2, 2, 2]);
+  // Allow a few channels of raster rounding at five times the drawing size.
+  assert.ok(
+    result.jumps.every((delta) => delta <= 8),
+    name + " discontinuity " + result.jumps,
+  );
+  console.log(name, "face jumps", result.jumps, "crossings", result.crossings);
+  for (const [ext, data] of [
+    ["png", result.faceSheet],
+    ["webp", result.faceStrip],
+  ])
+    fs.writeFileSync(
+      path.join(__dirname, "dist", name + "-face." + ext),
+      Buffer.from(data.split(",")[1], "base64"),
+    );
   console.log(
     name,
     result.start,

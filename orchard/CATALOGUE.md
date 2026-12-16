@@ -653,11 +653,25 @@ spread the wing still needs room beyond the feet.
 `bank.cjs` records 54 frames at 30 fps per scene. `spring-bank.webp`
 shows the Opal character layer from tick 528 at 360 × 300.
 `elder-bank.webp` shows the 424 × 276 gameplay crop
-from tick 4799. Each has a six-frame PNG beside it. Check the trailing
+from tick 4814. Each has a six-frame PNG beside it. Check the trailing
 claws below the breast and the gap between the upper wing and the
 screen edge. The capture checks both sprite boundaries and the right
 camera edge during entry. Only these two movements use the quarter
 turn. The other drake encounters keep their side views.
+
+The left profile keeps one skull and three-stop wash through the turn.
+The muzzle drops six units and swings nine towards the cheek. The eye
+travels six. The lower jaw pivots at (−4, 2) and shortens with the
+snout. The far horn rises behind the crown and the second nostril
+widens as the nose turns. The right profile has its own drawing.
+
+Use `spring-bank-face` and `elder-bank-face` in the gallery at 30 fps,
+then ¼ speed and step with the arrow keys. Each PNG shows all 54 frames.
+Check Opal frames 3–4 and 44–45 for the cheek stripe and jaw. At each
+crossing of 0.12, 0.28 and 0.65 in either direction, `bank.cjs` holds
+the pose and paints at ±0.0000001 around the crossing. The summed
+absolute channel difference divided by 255 must round to eight or less.
+Each frame also checks opacity along the first 30% of the neck.
 
 Keep paint attached to the part that carries it. On the drake, each
 `neckStation` returns a point and tangent between the skull and shoulder.
@@ -678,7 +692,7 @@ cuts across the panel during the dive. As the wing folds, `ribGap`
 projects each centre onto the neighbouring spars to bound the spot size.
 
 `bank.cjs` reads the brush paths in both bearings at 30 fps for 54 frames
-from Opal tick 528 and Calder tick 4799. It checks the vein curves and
+from Opal tick 528 and Calder tick 4814. It checks the vein curves and
 spot centres against the ribs within 0.000001 drawing units and samples
 each rib at 101 points for clearance from the solid 2.2-unit stroke.
 It checks 32 points around each spot, expanding both radii by 0.1 units

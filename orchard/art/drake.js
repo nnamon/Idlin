@@ -520,34 +520,7 @@ function paintDrake(ink, pose, elder, right) {
     }
     ink.restore();
   }
-  if (glance > 0.12) {
-    const g = glance;
-    const nose = -28 + 9 * g,
-      tip = 2 + 6 * g,
-      eye = -11 + 6 * g;
-    if (g > 0.28) {
-      const horn = -2 - 6 * g;
-      path(`M-6 -8Q${horn} -13 ${horn - 3} ${-12 - 11 * g}Q${horn - 8} -10 -12 -5Z`, crest);
-    }
-    path(
-      `M-10 -10C-3 -17 6 -11 ${17 + g * 3} -23Q16 -15 7 -10Q14 -9 19 -14Q15 -7 6 -5L13 -1Q4 -1 -4 4Z`,
-      crest,
-    );
-    path("M15 -19Q10 -14 0 -14M15 -11L6 -8", bone, 0.92);
-    mandible(-4, Math.hypot(nose + 5, tip - 2), Math.atan2(tip - 2, -nose - 5), -1);
-    const skull = `M3 2Q${nose + 11} ${tip + 1} ${nose + 7} ${tip}Q${nose - 3} ${tip + 2} ${nose - 1} ${tip - 4}Q${nose + 1} ${tip - 8} ${-16 + 3 * g} -8C${-11 - 6 * g} -17 1 -15 8 -6Q10 1 3 2Z`;
-    path(skull, wash(-8, -13, -4, tip + 2, edge, copper, "#284248", dark));
-    scumble(ink, skull, -32, -16, 44, 36, 1.6);
-    path(`M${nose} ${tip - 4}q1 -3 6 -3M${eye - 4} -9Q0 -14 6 -7M${eye + 6} -3L7 -2`, edge, 0.95);
-    path(`M${nose + 3} ${tip - 6}Q-12 -3 -12 -8L-8 -11`, edge + "94", 1.4);
-    path(`M${eye - 4} -6q4 -4 9 0q-4 6 -9 0`, dark);
-    disc(eye, -5.7, 2, 1.85, "#edb35c");
-    disc(eye - 0.4, -5.4, 0.75, 1.68, dark);
-    disc(eye - 1.1, -6.4, 0.6, 0.56, bone);
-    path(`M${eye - 4} -8q4 2 10 -3M${nose + 1} ${tip - 2}q3 -2 7 -1`, bone, 0.8);
-    disc(nose + 5, tip - 2, 1.6, 0.96, dark);
-    if (g > 0.65) disc(nose + 0.6, tip - 2, 0.84, 1, dark);
-  } else if (right) {
+  if (right) {
     path(
       "M9 -7C1 -16 -10 -12 -18 -23Q-16 -14 -8 -11Q-16 -9 -21 -15Q-17 -7 -9 -5L-14 -2Q-8 -2 -3 4L5 6Z",
       crest,
@@ -566,27 +539,38 @@ function paintDrake(ink, pose, elder, right) {
     path("M1 -9Q7 -6 12 -7M20 -3L23 -4", bone, 0.85);
     disc(21, -2, 1.45, 0.8, dark);
   } else {
+    // The snout swings farther than the orbit. Keep the hinge under the
+    // cheek and let the far horn come out from behind the crown.
+    const g = glance,
+      nose = -28 + 9 * g,
+      lip = 2 + 6 * g,
+      eye = -11 + 6 * g;
+    if (g > 0) path(`M-6 -8Q-4 -11 ${-5 - 6 * g} ${-11 - 12 * g}Q${-9 - 7 * g} -10 -10 -6Z`, crest);
     path(
-      "M-12 -9C-4 -17 7 -11 17 -23Q14 -14 5 -10Q14 -9 18 -14Q15 -7 5 -5L12 -2Q3 -2 -4 4Z",
+      `M-12 -9C-4 -17 7 -11 ${17 + 3 * g} -23Q${14 + 2 * g} -14 ${5 + 2 * g} -10Q14 -9 ${18 + g} -14Q15 -7 ${5 + g} -5L${12 + g} ${-2 + g}Q3 -2 -4 4Z`,
       crest,
     );
-    path("M14 -19Q9 -15 -2 -14M14 -11L6 -8", bone, 0.9);
-    mandible(-4, 23, 0, -1);
-    const skull =
-      "M-6 4Q-10 1 -20 2Q-26 1 -28 4Q-31 -3 -25 -5Q-19 -5 -16 -9C-11 -15 0 -15 7 -5Q3 3 -6 4Z";
+    path(`M${14 + 2 * g} -19Q${9 + g} -15 ${-2 + 2 * g} -14M${14 + g} -11L6 -8`, bone, 0.9);
+    mandible(-4, Math.hypot(-nose - 5, lip - 2), Math.atan2(lip - 2, -nose - 5), -1);
+    const skull = `M${-6 + 9 * g} ${4 - 2 * g}Q${-10 + 2 * g} ${1 + 7 * g} ${nose + 8} ${lip}Q${nose + 2} ${lip - 1 + 3 * g} ${nose} ${lip + 2 - 2 * g}Q${nose - 3} ${lip - 5} ${nose + 3} ${lip - 7}Q${-19 + 5 * g} ${-5 + 2 * g} ${-16 + 3 * g} -9C${-11 - 4 * g} -15 0 -15 ${7 + g} -5Q${3 + 7 * g} 3 ${-6 + 9 * g} ${4 - 2 * g}Z`;
     path(skull, mask);
-    scumble(ink, skull, -32, -15, 41, 22, 1.6);
+    scumble(ink, skull, -32 + 9 * g, -15, 41 - 8 * g, 22 + 4 * g, 1.6);
     path(
-      "M-28 -2Q-27 -5 -23 -4L-17 -6M-15 -10Q-8 -15 0 -10M-7 -4Q-3 -1 3 -2M-24 0L-14 1",
+      `M${nose} ${lip - 4}Q${nose + 1} ${lip - 7} ${nose + 5} ${lip - 6}L${-17 + 5 * g} ${-6 + 2 * g}M${-15 + 3 * g} -10Q${-8 + 4 * g} -15 ${5 * g} -10M${eye + 4} -4Q${-3 + 6 * g} -1 ${3 + 4 * g} -2M${nose + 4} ${lip - 2}L${-14 + 5 * g} ${1 + 3 * g}`,
       edge,
       0.84,
     );
-    path("M-15 -5Q-10 -9 -6 -6Q-10 0 -15 -5", dark);
-    disc(-11, -5.6, 2, 1.76, "#edb35c");
-    disc(-11.5, -5.6, 0.72, 1.64, dark);
-    disc(-12.4, -6.4, 0.58, 0.54, bone);
-    path("M-15 -7Q-9 -7 -4 -10M-26 -3L-23 -3", bone, 0.87);
-    disc(-24, -2, 1.5, 0.8, dark);
+    path(`M${eye - 4} -5Q${eye + 1} -9 ${eye + 5} -6Q${eye + 1} 0 ${eye - 4} -5`, dark);
+    disc(eye, -5.6, 2, 1.76, "#edb35c");
+    disc(eye - 0.5, -5.6, 0.72, 1.64, dark);
+    disc(eye - 1.4, -6.4, 0.58, 0.54, bone);
+    path(
+      `M${eye - 4} -7Q${eye + 2} -7 ${eye + 7} -10M${nose + 2} ${lip - 5}L${nose + 5} ${lip - 5}`,
+      bone,
+      0.87,
+    );
+    disc(nose + 4 + g, lip - 4 + 2 * g, 1.5, 0.8, dark);
+    if (g > 0) disc(nose + 0.6, lip - 2, 0.84 * g * g * g, g, dark);
   }
   ink.restore();
 }
