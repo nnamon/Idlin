@@ -2272,10 +2272,9 @@ function draw() {
           ? selected.progress === selected.prior
             ? "Preparing to return"
             : "Returning to the quay"
-          : workerActivity(town, selected).replace(
-              "Waiting for fuel and fittings",
-              "Waiting for\u00a0fuel and fittings",
-            ),
+          : workerActivity(town, selected)
+              .replace(/1 more (oil|iron)$/, "1\u00a0more\u00a0$1")
+              .replace("Waiting for fuel and fittings", "Waiting for\u00a0fuel and fittings"),
     );
     const receipt = selected.receipt,
       delivery = receipt && town.tick - receipt.at < 50;

@@ -8,10 +8,11 @@ const { chromium } = require("../tools/capture/node_modules/playwright");
 const { portable } = require("./portable.cjs");
 
 const before = process.argv.includes("--before");
-async function compare(browser, folder, count, stocked = false) {
+async function compare(browser, folder, count, stocked = false, workshops = false) {
   const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
   const names = load("crew").readCrew().names.slice(0, count);
-  if (count === 20)
+  if (workshops) names.push("A", "B", "C", "D", "E16".padEnd(25, "e"));
+  else if (count === 20)
     names.push(
       "A".repeat(25),
       "B".repeat(25),
@@ -19,7 +20,7 @@ async function compare(browser, folder, count, stocked = false) {
       "D52".padEnd(25, "d"),
       "W".repeat(25),
     );
-  const file = path.join(folder, "trip-" + count + "-" + stocked + ".json");
+  const file = path.join(folder, "trip-" + count + "-" + workshops + "-" + stocked + ".json");
 
   if (stocked) {
     const runtime = load("runtime");
@@ -74,8 +75,20 @@ async function compare(browser, folder, count, stocked = false) {
     );
     const [live, replay] = pages;
 
-    const stages =
-      count === 3
+    const forge = "Tending the forge",
+      still = "Tending the still";
+    const stages = workshops
+      ? [
+          [120, "iron-empty", 0, 0, "Waiting for 2 iron", names[19], forge],
+          [121, "oil-empty", 0, 0, "Waiting for 2 oil", "OatmilkOtis", still],
+          [364, "oil-short", 0, 0, "Waiting for 1 more oil", "OatmilkOtis", still],
+          [365, "iron-short", 0, 0, "Waiting for 1 more iron", names[19], forge],
+          [378, "oil-batch", 0, 0, "Oil ready", "OatmilkOtis", still],
+          [414, "iron-batch", 0, 0, "Iron ready", names[19], forge],
+          [420, "both-working", 0, 0, "Forging iron fittings", names[19], "Forging fittings"],
+          [1140, "forge-full", 3, 3, "Fittings store full", names[19], forge],
+        ]
+      : count === 3
         ? [[1195, "boarding", 0, 0, "Refining oil", "goofguy"]]
         : count === 20
           ? [[120, "crowded", 0, 0, "Waiting for fuel and fittings", names[18]]]
@@ -83,12 +96,16 @@ async function compare(browser, folder, count, stocked = false) {
             ? [
                 [120, "initial", 0, 0, "Waiting for fuel and fittings", "tinytoaster"],
                 [6594, "handover", 3, 0, "Waiting for fittings", "quietkoala"],
+                [6595, "still-full", 3, 0, "Fuel store full", "xXxKittyKatxXx", still],
               ]
             : stocked
               ? [[120, "fuel", 0, 1, "Waiting for fuel"]]
               : count === 6
                 ? [
                     [120, "other", 0, 0, "Waiting for fuel and fittings"],
+                    [121, "oil-small", 0, 0, "Waiting for oil", "moss_and_mud", still],
+                    [122, "iron-small", 0, 0, "Waiting for iron", "joshyboy88", forge],
+                    [329, "oil-delivery", 0, 0, "Oil ready", "moss_and_mud", still],
                     [426, "ready", 1, 1, "Fuel and fittings ready"],
                     [427, "spent", 0, 0, "Priming the lift"],
                   ]
@@ -100,7 +117,7 @@ async function compare(browser, folder, count, stocked = false) {
                     [678, "open", 0, 0, "Tending the lock"],
                   ];
     const usual = count === 6 ? "Ravenclaw_Rae" : "OatmilkOtis";
-    for (const [tick, stage, fuel, parts, label, name = usual] of stages) {
+    for (const [tick, stage, fuel, parts, label, name = usual, workshop] of stages) {
       advance(tick);
       const snapshot = owner.snapshot();
       assert.ok(await replay.evaluate((data) => stream.receive(data), snapshot));
@@ -121,8 +138,7 @@ async function compare(browser, folder, count, stocked = false) {
               await new Promise((resolve) =>
                 requestAnimationFrame(() => requestAnimationFrame(resolve)),
               );
-              if (selected?.name !== name || (town.phase !== "boarding" && selected.role !== 4))
-                throw Error("Lost lift worker");
+              if (selected?.name !== name) throw Error("Lost worker");
               const card = get("follow"),
                 line = get("activity"),
                 band = get("crew-band"),
@@ -157,7 +173,16 @@ async function compare(browser, folder, count, stocked = false) {
                   "Lift layout " +
                     JSON.stringify([lines, rect(card), rect(get("cameo")), rect(job)]),
                 );
-              if (lines === 2 && line.textContent.includes("\u00a0")) {
+              if (lines === 2 && line.textContent.includes("1\u00a0more")) {
+                range.setStart(line.firstChild, 12);
+                range.setEnd(line.firstChild, line.textContent.length);
+                if (range.getClientRects().length !== 1) throw Error("Split batch");
+              }
+              if (
+                lines === 2 &&
+                line.textContent.endsWith("and fittings") &&
+                line.textContent.includes("\u00a0")
+              ) {
                 range.setStart(line.firstChild, 0);
                 range.setEnd(line.firstChild, 16);
                 if (range.getClientRects().length !== 1) throw Error("Split fuel phrase");
@@ -199,6 +224,8 @@ async function compare(browser, folder, count, stocked = false) {
                 fuel: town.fuel,
                 parts: town.parts,
                 raw: selected.action,
+                role: selected.role,
+                open: town.open,
                 cost: get("cost").textContent,
               };
             }, name),
@@ -208,11 +235,13 @@ async function compare(browser, folder, count, stocked = false) {
         const value = results[0];
         assert.deepEqual([value.fuel, value.parts], [fuel, parts]);
         const expected =
-          !before && stage === "ready"
-            ? "Fuel and fitting ready"
-            : !before && stage === "boarding"
-              ? "Refining oil into fuel"
-              : label;
+          before && (workshop === forge || workshop === still)
+            ? workshop
+            : stage === "ready"
+              ? "Fuel and fitting ready"
+              : stage === "boarding"
+                ? "Refining oil into fuel"
+                : label;
         const tasks = Object.fromEntries(value.rows);
         assert.ok(
           value.rows.every(([, , n]) => n >= 1 && n <= (width === 1920 ? 1 : 2)),
@@ -222,7 +251,7 @@ async function compare(browser, folder, count, stocked = false) {
         // The workshops and lift are above the lock gates, which end at y=650.
         assert.ok(bandTop > Math.max(650, value.lowest), stage + " band clearance");
         const digest = require("node:crypto").createHash("sha256").update(snapshot).digest("hex");
-        const metrics = "captures/band-before/" + stage + "-" + width + ".json";
+        const metrics = "captures/workshop-before/" + stage + "-" + width + ".json";
         if (before)
           fs.writeFileSync(
             metrics,
@@ -238,13 +267,16 @@ async function compare(browser, folder, count, stocked = false) {
         }
 
         assert.equal(value.wash, "0.35");
-        if (!before && ["empty", "other", "initial", "crowded", "fuel"].includes(stage))
+        if (["empty", "other", "initial", "crowded", "fuel"].includes(stage))
           assert.equal(value.log, expected);
         if (stage === "working") {
-          assert.equal(tasks.LuckyLuka_, before ? "Forging fittings" : "Forging iron fittings");
-          assert.equal(tasks.joshyboy88, before ? "Refining oil" : "Refining oil into fuel");
+          assert.equal(tasks.LuckyLuka_, "Forging iron fittings");
+          assert.equal(tasks.joshyboy88, "Refining oil into fuel");
         }
-        if (stage === "handover") assert.equal(tasks.tinytoaster, "Waiting for the lift");
+        if (stage === "handover") {
+          assert.equal(tasks.tinytoaster, "Waiting for the lift");
+          assert.equal(tasks.xXxKittyKatxXx, before ? still : "Fuel store full");
+        }
         if (stage === "boarding")
           assert.ok(
             !value.rows.some(([, task]) =>
@@ -257,12 +289,19 @@ async function compare(browser, folder, count, stocked = false) {
             ),
           );
 
-        assert.equal(
-          value.raw,
-          label.startsWith("Waiting") || stage === "ready" ? "Waiting for parts" : label,
-        );
+        if (workshop) {
+          assert.equal(value.role, workshop === still ? 2 : 3);
+          assert.equal(value.raw, workshop);
+        } else {
+          if (stage !== "boarding") assert.equal(value.role, 4);
+          assert.equal(
+            value.raw,
+            label.startsWith("Waiting") || stage === "ready" ? "Waiting for parts" : label,
+          );
+        }
+        if (stage === "both-working") assert.equal(tasks.OatmilkOtis, "Refining oil into fuel");
         assert.equal(value.action, expected);
-        if (stage !== "open" && stage !== "boarding")
+        if (!value.open && stage !== "boarding")
           assert.equal(
             value.cost,
             fuel + " fuel · " + parts + (parts === 1 ? " fitting" : " fittings"),
@@ -280,20 +319,20 @@ async function compare(browser, folder, count, stocked = false) {
           value.lowest,
           value.rows.map(([, task, n]) => n + ":" + task).join("|"),
         );
-        if (width === 1920)
-          for (const id of ["crew-band", "follow"])
-            await live.locator("#" + id).screenshot({
-              path:
-                (before ? "captures/band-before/" : "orchard/dist/") +
-                "lift-" +
-                stage +
-                "-" +
-                id +
-                ".png",
-            });
+        for (const id of ["crew-band", "follow"])
+          await live.locator("#" + id).screenshot({
+            path:
+              (before ? "captures/workshop-before/" : "orchard/dist/") +
+              "lift-" +
+              stage +
+              "-" +
+              id +
+              (width === 1920 ? "" : "-1280") +
+              ".png",
+          });
         await live.screenshot({
           path:
-            (before ? "captures/band-before/" : "orchard/dist/") +
+            (before ? "captures/workshop-before/" : "orchard/dist/") +
             "lift-" +
             stage +
             "-" +
@@ -363,8 +402,9 @@ async function run() {
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
   try {
     const folder = path.join(dir, "Idlin");
-    if (before) fs.cpSync("captures/band-before", folder, { recursive: true });
+    if (before) fs.cpSync("captures/workshop-before", folder, { recursive: true });
     else portable(folder);
+    await compare(browser, folder, 20, false, true);
     for (const count of [20, 3, 10, 15]) await compare(browser, folder, count);
     await compare(browser, folder, 6);
     await compare(browser, folder, 15, true);

@@ -1372,9 +1372,18 @@ against the same owner frames in the read-only replay. The ten-person
 crew passes the lift from tinytoaster at 120 to quietkoala at 6594
 (`initial` and `handover`). `boarding` shows three citizens at 1195.
 `crowded` shows twenty with five full-length names. For a paired run,
-make a portable copy of the reference build in `captures/band-before`
+make a portable copy of the reference build in `captures/workshop-before`
 and run the capture with `--before` first. The second run compares snapshot
 hashes and allows the band to grow by at most three pixels per row.
+
+The still and forge show how much raw material the next batch needs.
+Idle hands take complete batches in crew order. A full store takes priority
+over a ready batch. With six citizens, compare `oil-small` and `iron-small`
+at ticks 121 and 122 with `oil-delivery` at 329. With twenty, compare
+`oil-short` and `iron-short` at 364 and 365 with `oil-batch` and `iron-batch`
+at 378 and 414. Both workshops run at 420. See `forge-full` at 1140 and
+`still-full` in the ten-person crew at 6595. Run `workshop-test.cjs` to
+check the idle labels against the next tick across all twenty crew sizes.
 
 For a custom broadcast, crew.cjs binds the streamer and sorted ID/name
 pairs to the save. crew-test.cjs resumes all twenty crew sizes in the
