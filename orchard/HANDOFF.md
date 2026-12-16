@@ -327,7 +327,11 @@ records. Never append to that list. For graph fields, schemas 2 and 3 write
 `[string]` for a fixed landmark, `[number]` for a zero-based record
 and `[]` for an absent value. Preserve the shared objects on reload.
 Each runtime calls `createRoutes()` in `routes.ts` once. Register fixed
-paths there with `namedRoute`. Keep shared points by reference. Waypoint IDs
+paths there with `namedRoute`. For Calder, Pale Mere and Sun Steps use
+`regionalPaths`. Keep shared points by reference and give shared prefixes
+a permanent name like `steps/stair` independent of registration order.
+The reader matches inline approaches in older schema 2 and 3 saves
+against the full trail after the home and lift points. Waypoint IDs
 include coordinates and station IDs include trade names. Provide a
 migration before moving a registered point or renaming a trade.
 

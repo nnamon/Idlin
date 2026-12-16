@@ -257,6 +257,17 @@ export function createRoutes() {
   ]);
   return {
     fixedPaths,
+    regionalPaths: new Map<string, Route>([
+      ["calder/north", worksTrails[0]!],
+      ["calder/south", worksTrails[1]!],
+      ["calder/east", worksTrails[2]!],
+      ["mere/north", mereTrails[0]!],
+      ["mere/south", mereTrails[1]!],
+      ["mere/east", mereTrails[2]!],
+      ["steps/north", sunTrails[0]!],
+      ["steps/south", sunTrails[1]!],
+      ["steps/east", sunTrails[2]!],
+    ]),
     namedRoute,
     roads,
     snowRoads,

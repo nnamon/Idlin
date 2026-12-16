@@ -20,6 +20,19 @@ for (const [id, path] of fixedPaths) {
   landmark(id, path);
   for (const point of path.points) landmark(id + "/" + point.join(","), point);
 }
+// A deck approach borrows points from a trail. Keep existing names for
+// Orchard and winter points. Both Sun Steps climbs share the same stair.
+for (const [id, path] of regionalPaths) {
+  landmark(id, path);
+  for (const point of path.points) {
+    if (landmarkIds.has(point)) continue;
+    const owner =
+      sunTrails[0].points.includes(point) && sunTrails[2].points.includes(point)
+        ? "steps/stair"
+        : id;
+    landmark(owner + "/" + point.join(","), point);
+  }
+}
 landmark("mews", mews);
 landmark("field-post", fieldPost);
 for (const [group, points] of Object.entries({ stairs, berths, abbeyWay, shops }))
@@ -200,6 +213,53 @@ function packWorld(world, frame = false) {
   return JSON.stringify(records);
 }
 
+// Older saves wrote regional trails inline. Match a whole trail after
+// the home and optional lift points. Equal coordinates alone cannot
+// identify a junction, since separate roads can start at the same place.
+function restoreRegionalRoad(owner, key) {
+  const road = owner[key];
+  if (!road || landmarkIds.has(road)) return;
+  const base = road.trail ?? road;
+  if (landmarkIds.has(base)) return;
+  if (
+    ![road, base].every((path) => Array.isArray(path?.points) && path.points.every(Array.isArray))
+  )
+    throw Error("Invalid crew road");
+  for (const trail of regionalPaths.values()) {
+    const offset = base.points.length - trail.points.length;
+    if (offset < 0 || offset > 2) continue;
+    if (
+      !trail.points.every(([x, y], i) => {
+        const saved = base.points[offset + i];
+        return saved[0] === x && saved[1] === y;
+      })
+    )
+      continue;
+    // Only replace a whole road if its timing and flags also match.
+    const fixed =
+      !offset &&
+      Object.keys(base).length === Object.keys(trail).length &&
+      Object.keys(trail).every(
+        (field) =>
+          field === "points" ||
+          (field === "stops"
+            ? base.stops.length === trail.stops.length &&
+              trail.stops.every((stop, i) => base.stops[i] === stop)
+            : base[field] === trail[field]),
+      );
+    if (fixed) {
+      if (road.trail) road.trail = trail;
+      else owner[key] = trail;
+    }
+    for (const [i, point] of trail.points.entries()) {
+      const index = offset + i;
+      if (road !== base && road.points[index] === base.points[index]) road.points[index] = point;
+      if (!fixed) base.points[index] = point;
+    }
+    return;
+  }
+}
+
 function validateGarden(world) {
   const active = world.phase === "travel";
   const stock = world.balm;
@@ -326,6 +386,10 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   )
     throw Error("Incompatible world or roster");
   if (plainEquipment) orchardRules.equipment.restoreEquipment(world, equipment);
+  for (const member of world.crew) {
+    restoreRegionalRoad(member, "road");
+    restoreRegionalRoad(member, "returnRoad");
+  }
   if (world.kiln != null) {
     if (
       world.phase !== "travel" ||

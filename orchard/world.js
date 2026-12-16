@@ -2,6 +2,7 @@ const { content, loot, progression, recipes, tactics } = orchardRules;
 const { route, position, distance, advanceRoute, createRoutes } = orchardRules.routes;
 const {
   fixedPaths,
+  regionalPaths,
   namedRoute,
   roads,
   snowRoads,

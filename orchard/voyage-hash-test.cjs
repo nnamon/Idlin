@@ -7,6 +7,83 @@ const bundled = native.createRuntime(
   Function(fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules")(),
 );
 
+// The lift hand joins an existing party after the save. Their approaches
+// share the stair at Sun Steps and the entire north trail at Calder.
+for (const runtime of [native, bundled]) {
+  for (const [size, tick, end] of [
+    [3, 12741, 12750],
+    [4, 8220, 8357],
+    [5, 7672, 7809],
+  ]) {
+    const roster = names.slice(0, size);
+    const town = runtime.valley(roster, true);
+    town.voyage = true;
+    while (town.tick < tick) runtime.stepVoyage(town);
+    const saved = runtime.packWorld(town);
+    const resumed = runtime.unpackWorld(saved, roster);
+    assert.equal(worldHash(resumed), worldHash(town));
+    // Recreate the inline points written before regional landmarks.
+    const records = JSON.parse(saved);
+    const points = new Map();
+    for (const record of records) {
+      for (const ref of Object.values(record)) {
+        if (!Array.isArray(ref) || !/^(calder|steps)\/\w+\/\d+,\d+$/.test(ref[0])) continue;
+        const id = ref[0];
+        if (!points.has(id))
+          points.set(id, records.push(id.split("/").at(-1).split(",").map(Number)) - 1);
+        ref[0] = points.get(id);
+      }
+    }
+    assert.ok(points.size > 0);
+    const legacy = runtime.unpackWorld(JSON.stringify(records), roster);
+    assert.equal(runtime.packWorld(legacy), saved);
+    while (town.tick < end) {
+      runtime.stepVoyage(town);
+      runtime.stepVoyage(resumed);
+      runtime.stepVoyage(legacy);
+    }
+    assert.equal(worldHash(legacy), worldHash(town));
+    assert.equal(worldHash(resumed), worldHash(town), `crew ${size} at ${end}`);
+  }
+}
+
+// Two different chases used to point at the same inline north trail.
+for (const runtime of [native, bundled]) {
+  const town = runtime.valley(names, true);
+  town.voyage = true;
+  while (town.tick < 8900) runtime.stepVoyage(town);
+  const saved = runtime.packWorld(town);
+  const paths = town.crew.filter((m) => m.role === 5).map((m) => m.returnRoad ?? m.road);
+  assert.equal(paths.length, 2);
+  assert.equal(paths[0].trail, paths[1].trail);
+  const inline = structuredClone(paths[0].trail);
+  for (const path of paths) {
+    path.trail = inline;
+    path.points = [...inline.points, path.points.at(-1)];
+  }
+  const restored = runtime.unpackWorld(runtime.packWorld(town), names);
+  assert.equal(runtime.packWorld(restored), saved);
+}
+
+// Each party of a full crew used to write its whole trail inline.
+for (const runtime of [native, bundled]) {
+  for (const tick of [7700, 8700, 10500]) {
+    const town = runtime.valley(names, true);
+    town.voyage = true;
+    while (town.tick < tick) runtime.stepVoyage(town);
+    const saved = runtime.packWorld(town);
+    const inline = new Map();
+    for (const member of town.crew) {
+      if (member.role < 5 || member.road.trail || member.road.refuge) continue;
+      if (!inline.has(member.road)) inline.set(member.road, structuredClone(member.road));
+      member.road = inline.get(member.road);
+    }
+    assert.ok(inline.size > 1);
+    const restored = runtime.unpackWorld(runtime.packWorld(town), names);
+    assert.equal(runtime.packWorld(restored), saved, `whole trails at ${tick}`);
+  }
+}
+
 // One circuit, including the Opal fight and the shield.
 const checkpoints = [
   [750, "81e2c7f1597a94a4a41777e357a347a939e39df7d62c09150c3146cba59f2105"],
