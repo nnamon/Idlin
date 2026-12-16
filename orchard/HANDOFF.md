@@ -157,9 +157,9 @@ image shows a separate run with six carriers at tick 296.
 The [eastern quarry](index.html?basin&quarry) opens at tick 825. Compare
 the northeast corner of `dist/basin-820.jpg` with `dist/quarry.jpg` at
 4×. `dist/quarry.webp` starts at 834 (80 frames of 480 × 200 at 20 fps).
-The keeper hits the first citizen at 846 and the archer at 867. Check
+The keeper hits the sword carrier at both 846 and 867. Check
 that the spillway meets its reflection while they fight. `basin.cjs`
-checks the two pickups at 916 and 940 and the 22 quartz delivered.
+checks the two pickups at 913 and 932 and the 22 quartz delivered.
 
 At the [western tarn](index.html?basin&slate), compare `dist/slate.jpg`
 with `dist/slate.webp` (480 × 200, 80 frames at 20 fps from tick 789).

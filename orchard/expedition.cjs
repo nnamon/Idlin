@@ -82,7 +82,7 @@ async function expeditions(browser) {
   await page.goto("http://orchard.test/index.html");
   await page.waitForFunction(() => window.built);
   const descent = await page.evaluate(() => {
-    while (town.tick < 3252) stepTown(town);
+    while (town.tick < 3284) stepTown(town);
     const strip = document.createElement("canvas");
     strip.width = 300;
     strip.height = 144 * 112;
@@ -168,7 +168,12 @@ async function expeditions(browser) {
     for (const pose of ["walk", "wind", "drive", "wreck"]) {
       const state = await page.evaluate(
         ({ kind, pose }) => {
-          while (town.tick < 15000) {
+          // The first dredger survives boarding. Follow the return visit
+          // from approach through the wreck so all four poses share a fight.
+          if (kind === "dredger" && pose === "walk") {
+            while (town.tick < 18000) stepTown(town);
+          }
+          while (town.tick < (kind === "dredger" ? 20000 : 15000)) {
             const pack = town.packs[0];
             if (
               pack.engine === kind &&
@@ -698,7 +703,7 @@ async function expeditions(browser) {
     clip: { x: 1480, y: 495, width: 400, height: 320 },
   });
   const crossing = await page.evaluate(() => {
-    while (town.tick < 6578) stepTown(town);
+    while (town.tick < 6628) stepTown(town);
     const hunter = town.crew.find(
       (member) => member.role === 5 && !member.grip && member.returnRoad,
     );

@@ -1123,7 +1123,9 @@ only a few pixels across on the full landing.
 Run [the clean baseline](README.md#build-and-verify). In `dist/` inspect
 `{reaper,sower,dredger}-{walk,wind,drive,wreck}.jpg`, `mere.jpg` and the
 60-frame vertical strips `reaper.webp` (392×256 per cell) and `runoff.webp`
-(420×240). Both run at 30 fps. The ford clip starts on the approach to
+(420×240). Both run at 30 fps. The four dredger stills follow the same
+fight from tick 18885 to the wreck at 19256. The first dredger still
+has 16 health at boarding. The ford clip starts on the approach to
 the slow stretch and the reel clip starts during the windup. Check
 `calder-lift.webp` for the lift (96 frames, 384×160 at 20 fps) and
 `calder-return.jpg` for a loaded hunter on the raised road. `calder-pump.webp`
@@ -1141,7 +1143,7 @@ hunter starts home. The sling slackens as the hunter leaves the ice.
 The posts, tracks and moving grips add no saved state. `iceDrag` in
 `world.js` still determines the speed penalty when the tow is idle.
 
-`expedition.cjs` captures `ice-tow.webp` from tick 3252 (112 frames,
+`expedition.cjs` captures `ice-tow.webp` from tick 3284 (112 frames,
 300 × 144 at 20 fps). Two loaded hunters take the tow. Check that
 the slings move independently and both release before the bridge.
 
@@ -1173,7 +1175,7 @@ The order key stays `tow` for saved preferences. The bell does not enable
 early outward trips; those still require cleats.
 
 `expedition.cjs` gives the order at 6400. The bell rings at 6508 and
-`bell-path.webp` starts at 6578 (96 frames, 540×160 at 20 fps). Compare
+`bell-path.webp` starts at 6628 (96 frames, 540×160 at 20 fps). Compare
 `bell-path.jpg` with `3262.jpg` to check the two winter crossings.
 Pass the bank's terrain explicitly during travel: both banks can be in view.
 The wheel axle stays at (1695, 718) for both sets of hand cranks.

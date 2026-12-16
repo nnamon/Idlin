@@ -872,7 +872,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       Buffer.from(yards.film.split(",")[1], "base64"),
     );
     for (const [scene, resource, amount, expected, crop] of [
-      ["quarry", "Quartz", 11, [916, 940], [540, 327, 9]],
+      ["quarry", "Quartz", 11, [913, 932], [540, 327, 9]],
       ["foundry", "Lead", 14, [905, 924, 963], [1050, 432, 0]],
       ["slate", "Slate", 13, [856, 876, 882], [213, 365, 0]],
       ["spring", "Opal", 15, [590, 604, 611], [542, 489, 9]],

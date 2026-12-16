@@ -222,15 +222,19 @@ async function bankStudy(page, spring) {
         close.restore();
         return close.getImageData(0, 0, 300, 250).data;
       }
+      function difference(low, high) {
+        const a = render(low),
+          b = render(high);
+        let delta = 0;
+        for (let j = 0; j < a.length; j++) delta += Math.abs(a[j] - b[j]);
+        return Math.round(delta / 255);
+      }
+      if (!poses.length && difference(0, 1e-7) > 8) throw Error("Discontinuous resting profile");
       const prev = poses.at(-1)?.[0] ?? 0;
       for (const [i, cut] of [0.12, 0.28, 0.65].entries()) {
         if (prev > cut === pose.glance > cut) continue;
         crossings[i]++;
-        const a = render(cut - 1e-7),
-          b = render(cut + 1e-7);
-        let delta = 0;
-        for (let j = 0; j < a.length; j++) delta += Math.abs(a[j] - b[j]);
-        jumps[i] = Math.max(jumps[i], Math.round(delta / 255));
+        jumps[i] = Math.max(jumps[i], difference(cut - 1e-7, cut + 1e-7));
       }
       render(pose.glance);
       const frame = poses.length;
@@ -258,12 +262,13 @@ async function bankStudy(page, spring) {
           throw Error("Scale row detached at " + town.tick);
       }
       const { head, level, shoulder, base } = rows[0];
-      const alpha = ctx.getImageData(0, 0, 480, 400).data;
+      const pixels = ctx.getImageData(0, 0, 480, 400).data;
       for (let i = 0; i <= 12; i++) {
         const [x, y] = station(head, level, shoulder, base, i / 40);
         for (let offset = -2; offset <= 2; offset++) {
           const pixel = Math.floor(224 + x * 2) + 480 * Math.floor(304 + (y + offset) * 2);
-          if (alpha[pixel * 4 + 3] < 245) throw Error("Open neck at " + [town.tick, i, offset]);
+          if (!(pixels[pixel * 4 + 3] >= 245))
+            throw Error("Open neck at " + [town.tick, i, offset]);
         }
       }
       studyFace(pose, elder, head, level);
@@ -271,7 +276,6 @@ async function bankStudy(page, spring) {
       recorded = true;
       if (spring) ink.drawImage(ctx.canvas, 0, poses.length * height, width, height);
       poses.push([pose.glance, pose.bank, pose.trail]);
-      const pixels = ctx.getImageData(0, 0, 480, 400).data;
       if (!spring) {
         const transform = pen.getTransform();
         const limit = Math.floor(224 + (2 * (canvas.width - transform.e)) / transform.a);
@@ -355,6 +359,7 @@ async function bankStudy(page, spring) {
     result.jumps.every((delta) => delta <= 8),
     name + " discontinuity " + result.jumps,
   );
+  assert.ok(result.faceStrip.startsWith("data:image/webp;base64,"));
   console.log(name, "face jumps", result.jumps, "crossings", result.crossings);
   for (const [ext, data] of [
     ["png", result.faceSheet],
