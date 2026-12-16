@@ -515,7 +515,14 @@ head. It searches nearby gaps between bodies, HUD panels and other markers.
 Long names wrap within their slots. Departure warns when the remaining
 time is at most the return trip at the citizen’s current carrying pace.
 The gap in the Basin layout keeps the Opal fight visible at 1×.
-Changing the camera, hull or roster limit requires a fresh layout check.
+On landing and boarding, `band.js` chooses a gap from the work road.
+Above ten citizens the mine sits between columns three and four. Above
+five the winter press sits between two and three. Pale Mere needs more
+room on the east side of the press for the otter fight. The positions
+depend on the road and roster, so a pickup or a change of task leaves
+the columns in place. Check both routes with `lift-view.cjs` and
+`press-view.cjs` at the ticks in the catalogue. Changing the camera,
+hull or roster limit requires a fresh layout check.
 
 Run `node orchard/band-test.cjs` in the capture service after the build.
 It feeds owner snapshots through the viewer twice. Compare ticks 735,

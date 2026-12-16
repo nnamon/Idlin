@@ -1387,6 +1387,19 @@ return as well as the locator above the derrick. At 1830 the gap stays
 open while the first citizens board. The Following pin clears
 the rows under its name.
 
+Run `press-view.cjs` for the winter press. Make the portable reference
+copy in `captures/winter-band-before` and run with `--before` first.
+The comparison requires reference heights and snapshot hashes for every frame.
+Check that the five long names in `five-long` leave the press worker above
+the wash at 5245 and on the return at 5272.
+The files are `dist/press-{crew}-{tick}-{width}.jpg`. From six citizens
+up, the band leaves the road between columns two and three clear through
+boarding. Compare the five- and ten-person crews at ticks 6057 and 7092.
+At 5742, compare crew 20 with `long` (five 25-character logins). Follow
+joshyboy88 at 5748. Check the last oil loads at 5904 and 5929 and the
+glass carrier at the tow bend in `long` at 5815. At Pale Mere (20, 8743)
+the opening also clears the otter fight east of the road.
+
 The still and forge show how much raw material the next batch needs.
 Idle hands take complete batches in crew order. A full store takes priority
 over a ready batch. With six citizens, compare `oil-small` and `iron-small`

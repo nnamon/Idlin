@@ -115,12 +115,13 @@ function createBand() {
         world.crew.length > 15 &&
         world.crew.some((m) => citizenLabel(m.name).length > 15),
     );
+    const ashore = !field && (world.phase === "landing" || world.phase === "boarding");
+    const press = ashore && world.crew.length > 5 && workplace(world, 0) === snowRoads[0];
+    band.classList.toggle("press", press);
+    band.classList.toggle("mere", press && stopAt(world).id === "mere");
     band.classList.toggle(
       "mine",
-      !field &&
-        world.crew.length > 10 &&
-        (world.phase === "landing" || world.phase === "boarding") &&
-        workplace(world, 1) === roads[1],
+      ashore && world.crew.length > 10 && workplace(world, 1) === roads[1],
     );
     band.classList.toggle("valley", field && world.zoom === 1);
     for (const member of world.crew) {
@@ -137,6 +138,7 @@ function createBand() {
       row.classList.toggle("tracked", member === selected);
       row.style.setProperty("--done", Math.round(progress * 100) + "%");
       set(label, citizenLabel(member.name));
+      row.classList.toggle("long-name", label.textContent.length > 20);
       const hurt =
         field && member.wounds && member.run && !danger.includes("/5") && member.state !== "fallen"
           ? " · " + member.wounds + "/5 wounds"

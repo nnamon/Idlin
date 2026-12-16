@@ -30,51 +30,8 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
     runtime.stepVoyage(town);
     fs.writeFileSync(file, runtime.packWorld(town));
   }
-  const owner = load("clock").openVoyage(names, file);
-  let clock = 1;
-  const advance = (to) => {
-    while (clock < to) {
-      owner.step();
-      clock++;
-    }
-  };
-
-  const initial = owner.snapshot();
-  const errors = [];
-  const display = load("broadcast").broadcast(owner, true, (e) => errors.push(e.message));
-  try {
-    await once(display.server, "listening");
-    const pages = await Promise.all(
-      [false, true].map(async (replay) => {
-        const page = await browser.newPage({
-          viewport: { width: 1920, height: 1080 },
-          reducedMotion: "reduce",
-        });
-        page.on("pageerror", (e) => errors.push(e.message));
-        if (replay) {
-          await page.route("**/*", (route) => {
-            const url = new URL(route.request().url());
-            return url.origin === "http://orchard.test"
-              ? route.fulfill({ path: path.join(folder, "orchard", url.pathname) })
-              : route.abort();
-          });
-          await page.addInitScript(
-            (data) => {
-              window.orchardStream = data;
-            },
-            { initial, names, arrivals: [] },
-          );
-        }
-        await page.goto(
-          replay ? "http://orchard.test/index.html?voyage" : "http://127.0.0.1:4320/",
-        );
-        await page.waitForFunction((n) => window.built && visible.length === n, count);
-
-        return page;
-      }),
-    );
+  await withBroadcast(browser, folder, names, file, async ({ pages, owner, advance }) => {
     const [live, replay] = pages;
-
     const forge = "Tending the forge",
       still = "Tending the still";
     const mine = (ticks) =>
@@ -459,6 +416,60 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
           }
         });
     }
+  });
+}
+
+async function withBroadcast(browser, folder, names, file, inspect) {
+  const count = names.length;
+  const owner = require(path.join(folder, "orchard", "clock.cjs")).openVoyage(names, file);
+  let clock = 1;
+  const advance = (to) => {
+    while (clock < to) {
+      owner.step();
+      clock++;
+    }
+  };
+
+  const initial = owner.snapshot();
+  const errors = [];
+  const display = require(path.join(folder, "orchard", "broadcast.cjs")).broadcast(
+    owner,
+    true,
+    (e) => errors.push(e.message),
+  );
+  try {
+    await once(display.server, "listening");
+    const pages = await Promise.all(
+      [false, true].map(async (replay) => {
+        const page = await browser.newPage({
+          viewport: { width: 1920, height: 1080 },
+          reducedMotion: "reduce",
+        });
+        page.on("pageerror", (e) => errors.push(e.message));
+        if (replay) {
+          await page.route("**/*", (route) => {
+            const url = new URL(route.request().url());
+            return url.origin === "http://orchard.test"
+              ? route.fulfill({ path: path.join(folder, "orchard", url.pathname) })
+              : route.abort();
+          });
+          await page.addInitScript(
+            (data) => {
+              window.orchardStream = data;
+            },
+            { initial, names, arrivals: [] },
+          );
+        }
+        await page.goto(
+          replay ? "http://orchard.test/index.html?voyage" : "http://127.0.0.1:4320/",
+        );
+        await page.waitForFunction((n) => window.built && visible.length === n, count);
+
+        return page;
+      }),
+    );
+    await inspect({ pages, owner, advance });
+
     await Promise.all(pages.map((page) => page.close()));
     assert.deepEqual(errors, []);
   } finally {
@@ -484,7 +495,9 @@ async function run() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
-run().catch((error) => {
-  console.error(error);
-  process.exitCode = 1;
-});
+module.exports = { withBroadcast };
+if (require.main === module)
+  run().catch((error) => {
+    console.error(error);
+    process.exitCode = 1;
+  });
