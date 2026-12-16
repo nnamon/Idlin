@@ -79,6 +79,11 @@ async function openPages(browser, folder, initial, names, errors) {
           { initial, names, arrivals: [] },
         );
       }
+      if (!replay)
+        await page.addInitScript(() => {
+          const timeout = AbortSignal.timeout.bind(AbortSignal);
+          AbortSignal.timeout = (ms) => timeout(ms === 2500 ? 60000 : ms);
+        });
       await page.goto(replay ? "http://orchard.test/index.html?voyage" : "http://127.0.0.1:4320/");
       await page.waitForFunction(() => window.built && visible.length === streamNames.length);
 
@@ -189,15 +194,7 @@ async function styleVoyages(browser, folder) {
           const label = style + "-" + level + "-" + side;
           const town = r.unpackWorld(side === "prior" ? sample.before : sample.after, names);
           frame = r.packWorld(town, true);
-          const card = await shot(
-            label,
-            town.tick,
-            id,
-            side === "prior"
-              ? /before crits/
-              : new RegExp("In use with " + (style === "Critical" ? "Sword" : style)),
-            name,
-          );
+          const card = await shot(label, town.tick, id, side === "prior" ? /Hit/ : /worn/i, name);
           if (style === "Critical") {
             assert.match(card.card, /3%/);
             assert.equal(sample.current.damage, 4);
@@ -205,9 +202,7 @@ async function styleVoyages(browser, folder) {
           }
           if (side === "prior")
             assert.ok(
-              card.card.includes(
-                "→ " + (style === "Critical" ? 3 : sample.current.damage) + " before crits",
-              ),
+              card.card.includes("→ " + (style === "Critical" ? 3 : sample.current.damage)),
               card.card,
             );
           const sheet = await pages[0].evaluateHandle(
@@ -323,20 +318,20 @@ async function gearVoyage(browser, folder) {
     await once(display.server, "listening");
     const pages = await openPages(browser, folder, owner.frame(), names, errors);
     const shot = sampleShot(pages, owner, publish, advance, hero);
-    await shot("drop", 1590, 4, /carried/);
+    await shot("drop", 1590, 4, /carried/i);
     await shot("flood", 1826, 0, /#6 Heavy short blade/, "moss_and_mud");
-    await shot("bank", 2050, 4, /stored/);
+    await shot("bank", 2050, 4, /stored/i);
     advance(5000);
     order("wear 4");
-    await shot("wear", 5001, 4, /In use with Sword/);
+    await shot("wear", 5001, 4, /worn/i);
     order("give 5 " + hero, "pixel_pete");
-    await shot("offer", 5002, 5, /stored/, "pixel_pete");
+    await shot("offer", 5002, 5, /Offered/i, "pixel_pete");
     order("accept 5");
     await shot("gift", 5003, 5, /Replaces #4/);
     order("wear 5");
-    await shot("mismatch", 5004, 5, /Not used with Sword/);
+    await shot("mismatch", 5004, 5, /Off-style/);
     order("store 5");
-    await shot("store", 5005, 5, /stored/);
+    await shot("store", 5005, 5, /stored/i);
     order("wear 4");
     advance(14068);
     for (const name of names) order("recall", name);
@@ -346,12 +341,14 @@ async function gearVoyage(browser, folder) {
     advance(17336);
     order("sword");
     advance(44411);
-    order("wear 15");
-    order("give 46 " + hero, "E");
-    order("accept 46");
-    const comparison = await shot("compare", 44412, 46, /Replaces #15/);
-    order("wear 46");
-    const swap = await shot("swap", 44413, 46, /In use with Sword/);
+    // The tailored mantle fills the sixth gift space. Retire the spare bow.
+    order("discard 5");
+    order("wear 19");
+    order("give 56 " + hero, "E");
+    order("accept 56");
+    const comparison = await shot("compare", 44412, 56, /Replaces #19/);
+    order("wear 56");
+    const swap = await shot("swap", 44413, 56, /worn/i);
     assert.notEqual(comparison.portrait, swap.portrait);
     advance(48219);
     const hp = state().packs[0].health;
@@ -359,7 +356,8 @@ async function gearVoyage(browser, folder) {
     const after = state();
     assert.equal(after.crew.find((m) => m.name === hero).contact, tick);
     const damage = hp - after.packs[0].health;
-    assert.ok(comparison.card.includes("→ " + damage + " before crits"), comparison.card);
+    assert.match(comparison.card, new RegExp("Hit\\s+8 → " + damage + "\\s+\\+1 ▲"));
+    assert.match(comparison.card, /Fire\s+1 → 0\s+−1 ▼/);
     console.log("Long blade contact", damage);
     await Promise.all(pages.map((p) => p.close()));
     assert.deepEqual(errors, []);

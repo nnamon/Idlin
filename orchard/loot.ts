@@ -1,4 +1,11 @@
-import { type Element, FULL, hit, rollCrit, weaponDamage } from "../packages/sim/src/hit.ts";
+import {
+  critChance,
+  type Element,
+  FULL,
+  hit,
+  rollCrit,
+  weaponDamage,
+} from "../packages/sim/src/hit.ts";
 import {
   baseOf,
   familyBase,
@@ -351,11 +358,12 @@ export function huntTier(journeys: number) {
   return Math.min(4, Math.floor((journeys + 1) / 10));
 }
 const holds = [9, 10, 15] as const;
-export function validShot(shot: { style?: string; span?: number; hold?: number }) {
+export function validShot(shot: { crit?: true; style?: string; span?: number; hold?: number }) {
   return (
     !!shot &&
     typeof shot === "object" &&
     !Array.isArray(shot) &&
+    (shot.crit === undefined || shot.crit === true) &&
     (shot.span === undefined || (shot.style === "Musket" && [0, 1, 2].includes(shot.span))) &&
     (shot.hold === undefined || (shot.style === "Briar" && holds.some((n) => n === shot.hold)))
   );
@@ -366,7 +374,7 @@ export function holdTicks(member: Member, piece = weapon(member)) {
 }
 
 export function strike(member: Member, tick: number, blow: number) {
-  return resolveHit(member, tick, blow);
+  return resolveHit(member, tick, blow).damage;
 }
 
 export function weaponLook(member: Member) {
@@ -398,7 +406,7 @@ export function activeWeapon(member: Member) {
 
 // An inventory comparison supplies a replacement and leaves the tick unset.
 // The owner and field scout use the same calculation at contact or release.
-function resolveHit(
+export function resolveHit(
   member: Member,
   tick: number | undefined,
   blow: number,
@@ -409,14 +417,18 @@ function resolveHit(
   if (charm && charm.item.rarity !== "tailored") items.push(charm.item);
   if (choice && choice.item.rarity !== "tailored" && weaponStyle(choice) === styleOf(member))
     items.push(choice.item);
-  if (!items.length) return blow;
+  if (!items.length) return { damage: blow, crit: false, chance: 0 };
   const mods = gearModifiers(items);
-  if (!mods.length) return blow;
+  if (!mods.length) return { damage: blow, crit: false, chance: 0 };
   const crit = tick !== undefined && rollCrit(createRng(member.identity ^ tick), mods);
   const rolled = hit({ blow, family: FULL }, { armour: 0 }, mods, false).amount - blow;
   const bonus = huntBonus(rolled);
   const amount = blow + (styleOf(member) === "Briar" ? Math.ceil(bonus / 2) : bonus);
-  return amount + (crit ? Math.ceil(amount / 4) : 0);
+  return {
+    damage: amount + (crit ? Math.ceil(amount / 4) : 0),
+    crit,
+    chance: critChance(mods) / 100,
+  };
 }
 
 export function compareWeapon(member: Member, piece: Piece, blow: number) {
@@ -445,8 +457,8 @@ export function compareWeapon(member: Member, piece: Piece, blow: number) {
     recoveryAfter: recoveryGain(member, piece),
     holdBefore: holdTicks(member),
     holdAfter: holdTicks(member, piece),
-    before: resolveHit(member, undefined, blow),
-    after: resolveHit(member, undefined, blow, piece),
+    before: resolveHit(member, undefined, blow).damage,
+    after: resolveHit(member, undefined, blow, piece).damage,
     changes: [...changes]
       .filter(([, delta]) => delta)
       .map(
@@ -475,5 +487,88 @@ export function describe(piece: Piece) {
       : piece.item.lines.map((roll) =>
           roll.line === "fortune" ? `+${roll.value}% rare drops T${roll.tier}` : lineText(roll),
         ),
+  };
+}
+
+type Stat = {
+  label: string;
+  value: number;
+  previous: number | undefined;
+  unit: string;
+  tier: number | undefined;
+  benefit: number;
+};
+
+const attributes: Record<string, string> = {
+  physical: "Physical",
+  fire: "Fire",
+  cold: "Cold",
+  lightning: "Lightning",
+  fire_res: "Fire resist",
+  cold_res: "Cold resist",
+  lightning_res: "Lightning res",
+  crit: "Crit bonus",
+  armour: "Armour bonus",
+  fortune: "Rare drops",
+};
+
+// A comparison is a hypothetical equip. It cannot consume a roll or move an offer.
+export function inspection(member: Member, piece: Piece, blow: number, cycle: number) {
+  const slot = slotOf(piece);
+  const current = worn(member).find((p) => slotOf(p) === slot);
+  const style = weaponStyle(piece);
+  const inactive = !!style && style !== styleOf(member);
+  const compare = !inactive && piece.state !== "worn";
+  const stats: Stat[] = [];
+  function row(label: string, value: number, before: number, unit = "", tier?: number) {
+    const previous = compare ? before : undefined;
+    const lower = label === "Cycle" || label === "Stagger" || label === "Knockdown";
+    stats.push({
+      label,
+      value,
+      previous,
+      unit,
+      tier,
+      benefit: compare ? Math.sign(value - before) * (lower ? -1 : 1) : 0,
+    });
+  }
+  if (rank(piece)) {
+    row("Stagger", -2 * rank(piece), current ? -2 * rank(current) : 0, " t");
+    row("Knockdown", 7, current ? 7 : 12, " t");
+  } else if ((style && !inactive) || slot === "charm") {
+    const proposed = {
+      ...member,
+      loot: [...worn(member).filter((p) => p !== current), { ...piece, state: "worn" as const }],
+    };
+    const before = resolveHit(member, undefined, blow);
+    const after = resolveHit(proposed, undefined, blow);
+    row("Hit", after.damage, before.damage);
+    row("Crit", after.chance, before.chance, "%");
+    if (style === "Musket")
+      row("Cycle", cycle - recoveryGain(proposed), cycle - recoveryGain(member), " t");
+    if (style === "Briar") row("Hold", holdTicks(proposed), holdTicks(member), " t");
+  } else if (slot === "coat" && piece.item.rarity !== "tailored") {
+    row(
+      "Armour",
+      gearDefence([piece.item]).armour,
+      current && current.item.rarity !== "tailored" ? gearDefence([current.item]).armour : 0,
+    );
+  }
+  const old =
+    current && !inactive && (!weaponStyle(current) || current === activeWeapon(member))
+      ? current.item.lines
+      : [];
+  const lines = new Set([...piece.item.lines, ...old].map((r) => r.line));
+  for (const line of lines) {
+    const roll = piece.item.lines.find((r) => r.line === line);
+    const prior = old.find((r) => r.line === line);
+    const unit = line.endsWith("_res") || ["armour", "crit", "fortune"].includes(line) ? "%" : "";
+    row(attributes[line] ?? line, roll?.value ?? 0, prior?.value ?? 0, unit, roll?.tier);
+  }
+  return {
+    stats,
+    inactive,
+    slot: style || slot,
+    replaces: piece.state !== "worn" ? current?.id : undefined,
   };
 }

@@ -496,8 +496,8 @@ on the Opal road. The two `worn-*-20fps.webp` sheets each hold 64
 consecutive 320 × 224 crops in eight columns, read left to right.
 The 20-citizen run in `worn-view.cjs --gear-only` checks the same
 portrait and pose pixels live and on replay. In `gear-compare.jpg`
-joshyboy88 replaces #15 with #49. At tick 48246 the heron loses 20
-health, matching the preview before criticals. The flood receipt lasts
+joshyboy88 replaces #19 with #56. The preview shows Hit 8 → 9 and
+Fire 1 → 0. The long blade hits for 9 at tick 48220. The flood receipt lasts
 until the ferry passenger reaches the quay.
 Use `voyage-pace.cjs --equipped` for the 20-citizen stress run.
 
@@ -615,6 +615,13 @@ during a siege and returning to the inventory after departure.
 
 ## Reading the broadcast without controls
 
+Use [0082](../docs/decisions/0082-orchard-hud.md) for new HUD work.
+Keep action wording in saves stable. Map it to short tags in `hud.js`.
+The clock and stores use the same glyphs as the ticker. Each loot stat
+has its own row. The sign shows the arithmetic change and the chevron
+shows whether it helps. Read contact history from the target. A delayed
+frame can contain several hits and drops.
+
 The broadcast loads `band.js` before `view.js`. Standalone play shares
 the route calculation and leaves the crew band empty. The band uses the
 crew index, never the order of the depth-sorted figures. Keep the display
@@ -713,6 +720,7 @@ in `keeper-briar-contact.jpg` and `keeper-sword-contact.jpg`.
 The two 20 fps WebP sheets have eight columns and eight rows of
 640 × 320 frames, with contact at frame 28 counting from zero.
 
+The five pips show life left. The notch marks the safety limit.
 The Following card and crew band read the last recovery when a wounded
 scout turns back. A new destination or cargo takes precedence. The drake
 warning overrides both while the scout is in reach. Run `retreat-view.cjs`

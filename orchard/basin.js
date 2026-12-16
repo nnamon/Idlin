@@ -198,10 +198,11 @@ function basinAim(member) {
   const [end, level] = road.points.at(-1);
   return [(left - end) / 0.55, (base - level + basinLane(member)) / 0.55];
 }
-function basinHit(site, style, tick, damage = basinStyles[style].damage, hold) {
+function basinHit(site, style, tick, name, crit, damage = basinStyles[style].damage, hold) {
   if (!site.hp) return;
   site.hp = Math.max(0, site.hp - damage);
   site.lastHit = tick;
+  if (name !== undefined) orchardRules.combat.impact(site, tick, name, crit);
   holdCharge(site, style, tick, hold);
   if (!site.hp) {
     if (site.guard === "keeper") keeperFall(site, tick, site.target && basinAim(site.target));
@@ -281,7 +282,10 @@ for (const { id, points } of [...basinDefinitions, basinMill]) {
   if (typeof landmark === "function") landmark("basin/" + id, road);
 }
 
-function resetBasin(world) {
+function siteCapacity(yieldSize, journeys = 0) {
+  return yieldSize + 3 + 2 * loot.huntTier(journeys);
+}
+function resetBasin(world, journeys = 0) {
   delete world.holdSince;
   delete world.boardUntil;
   delete world.leaveUntil;
@@ -313,7 +317,7 @@ function resetBasin(world) {
     guard: danger === "keeper" || danger === "drake" ? danger : null,
     springDrake: id === "opal",
     west,
-    hp: danger ? yieldSize + 3 : 0,
+    hp: danger ? siteCapacity(yieldSize, journeys) : 0,
     rank: 0,
     lastHit: -100,
     rootUntil: -100,
@@ -482,9 +486,10 @@ function chooseSite(world, member, town) {
 function stepBasin(world, town) {
   if (world.tick >= basinDeadline) return;
   world.tick++;
+  for (const site of world.sites) orchardRules.combat.expire(site, world.tick);
   for (const shot of world.shots) {
     if (shot.arrival === world.tick)
-      basinHit(shot.site, shot.style, world.tick, shot.damage, shot.hold);
+      basinHit(shot.site, shot.style, world.tick, shot.shooter, shot.crit, shot.damage, shot.hold);
   }
   if (world.shots.length)
     world.shots = world.shots.filter((shot) => world.tick < shot.arrival + 13);
@@ -613,14 +618,13 @@ function stepBasin(world, town) {
       const style = basinStyles[member.style];
       const phase = member.beat % (style.cycle - loot.recoveryGain(member));
       if (site.hp && phase === style.release) {
-        const damage = member.loot?.length
-          ? loot.strike(member, world.tick, style.damage)
-          : style.damage;
-        if (!style.flight) basinHit(site, member.style, world.tick, damage);
+        const { damage, crit } = loot.resolveHit(member, world.tick, style.damage);
+        if (!style.flight) basinHit(site, member.style, world.tick, member.name, crit, damage);
         else {
           const [left, base] = position(site.road, member.run);
           world.shots.push({
             shooter: member.name,
+            ...(crit ? { crit } : {}),
             damage,
             ...shotGear(member),
             style: member.style,
@@ -1173,7 +1177,7 @@ function sortieCycle(cycle, style) {
 // At valley scale an idle guardian is only a few pixels across. Cache
 // the breathing poses alone. Keep every combat and close-up pose live.
 const restingGuards = new Map();
-function basinGuard(site, offset, clock, aim, wide) {
+function basinGuard(site, offset, clock, aim, wide, targets) {
   if (
     !wide ||
     site.spent ||
@@ -1184,7 +1188,7 @@ function basinGuard(site, offset, clock, aim, wide) {
     clock - (site.rush ?? -100) < 11 ||
     clock - site.fall < 13
   )
-    return drawGuard(pen, site, offset, 0, clock, aim);
+    return drawGuard(pen, site, offset, 0, clock, aim, targets);
   const rate = site.guard === "keeper" ? 0.21 : 0.23;
   const breath = Math.round(6 * Math.sin(clock * rate));
   const key = [site.guard, site.west, site.springDrake, breath].join(":");
@@ -1250,6 +1254,7 @@ function basinPin(x, y) {
   return [x, y];
 }
 function drawBasin(world, fraction, preparing = false) {
+  combatBounds.length = 0;
   const clock = world.tick + fraction;
   const { west, north, zoom } = basinCamera(world);
   pen.setTransform(canvas.width / 1920, 0, 0, canvas.width / 1920, 0, 0);
@@ -1282,6 +1287,7 @@ function drawBasin(world, fraction, preparing = false) {
   drawGangway(1, pen, line, ellipse);
   pen.restore();
   wardMachinery(world, fraction);
+  const drakeTargets = new Map();
   for (const site of world.sites) {
     const [left, base] = site.road.points.at(-1);
     drawBed(pen, site, left, base);
@@ -1335,7 +1341,9 @@ function drawBasin(world, fraction, preparing = false) {
       } else if (site.guard) {
         const aim = site.target ? basinAim(site.target) : null;
         const offset = site.guard === "keeper" ? 45 : site.west ? -62 : 62;
-        basinGuard(site, offset, clock, aim, world.zoom === 1);
+        const targets = site.guard === "drake" ? [] : undefined;
+        basinGuard(site, offset, clock, aim, world.zoom === 1, targets);
+        if (targets?.[site.rank]) drakeTargets.set(site, targets[site.rank]);
       }
       pen.restore();
     }
@@ -1494,89 +1502,41 @@ function drawBasin(world, fraction, preparing = false) {
   pen.drawImage(railArt, 144, 438, 1450, 540, 72 - 847, 219 - 526, 725, 270);
   pen.restore();
   drawSiege(world, clock);
+  for (const site of world.sites) {
+    if (!site.danger) continue;
+    const [left, base] = site.road.points.at(-1);
+    const offset = site.engine
+      ? site.west
+        ? -48
+        : 48
+      : site.guard === "keeper"
+        ? 25
+        : site.west
+          ? -34
+          : 34;
+    const engaged = world.crew.some((m) => m.site === site && m.state === "fight");
+    // Use the painted pose through a leap, including the turn towards a fleeing scout.
+    const target = drakeTargets.get(site);
+    const y = target ? base + 0.55 * target[1] : base - 20;
+    combatMark(
+      site,
+      clock,
+      left + (target ? 0.55 * target[0] : offset),
+      y,
+      target ? y + 0.55 * 21 * commonDrakeSize : base,
+      siteCapacity(site.yieldSize, basinMode ? 0 : town.journeys),
+      zoom,
+      engaged,
+    );
+  }
   drawWarnings(world, true, zoom);
   const show = (id, text) => {
     if (get(id).textContent !== text) get(id).textContent = text;
   };
   if (!orders.hidden) refreshOrders();
   const atRisk = world.crew.reduce((sum, member) => sum + member.bundle, 0);
-  show(
-    "miles",
-    world.tick === basinDeadline
-      ? "EXPEDITION ENDED"
-      : `DEPARTURE IN ${Math.ceil((basinDeadline - world.tick) / 10)} S`,
-  );
-  const { charge, spoiled, workers, capacity, lens, spent } = world.siege;
-  const wheel = world.siege.reserve;
-  show(
-    "tank",
-    wardStock(world) + " banked" + (wheel != null ? " · Reserve " + wheel + "/" + wheelSlots : ""),
-  );
-  show(
-    "cost",
-    world.tick === basinDeadline
-      ? `${world.lost} left behind · ${spoiled} spoiled${spent ? ` · ${spent} spent` : ""}`
-      : `${atRisk} in transit${spoiled ? ` · ${spoiled} spoiled` : ""}${spent ? ` · ${spent} spent` : ""}`,
-  );
-  show(
-    "subject",
-    world.tick === basinDeadline
-      ? "Alder Basin"
-      : showWardCharge(world)
-        ? `Shield ${charge}/${capacity} · ${workers} tending`
-        : stream
-          ? "Alder Basin"
-          : (lens || world.tick >= wardStart - 200) && lensAvailable(world)
-            ? lens
-              ? "B · Cancel shield upgrade"
-              : "B · +4 shield capacity for 1 amber, 2 silver"
-            : voyageMode && wheelAvailable(town)
-              ? world.siege.ordered
-                ? "Q · Cancel flywheel"
-                : "Q · Flywheel · 6 tin, 5 quartz, 4 bog oak"
-              : playing
-                ? "Space · pause"
-                : "Space · play",
-  );
-  const clothHint = selected?.madderEarned
-    ? selected.look.floweringHem
-      ? " · Y Original colours"
-      : " · Y Wear madder"
-    : "";
-  show(
-    "job",
-    world.tick === basinDeadline
-      ? voyageMode
-        ? "Returning to the High Road"
-        : "Reload to start again"
-      : !orders.hidden
-        ? "I  Close inventory   ·   O  Sites"
-        : stream && selected
-          ? showingSites
-            ? "Esc · close sites"
-            : "I  Inventory   ·   O  Sites   ·   Wheel  Zoom"
-          : selected
-            ? showingSites
-              ? selected.state === "fallen"
-                ? "Esc · close sites"
-                : "Click a resource to assign · Esc to close"
-              : selected.state === "fallen"
-                ? "Recovering"
-                : canPush(selected) && selected.wounds >= 2
-                  ? selected.push
-                    ? "D · Retreat at four wounds"
-                    : "D · Risk death for +" + orchardRules.progression.riskXP + " Hunting XP"
-                  : (canMill(world, selected)
-                      ? selected.millOrder
-                        ? "M · Bank barley instead"
-                        : "M · Mill 8 barley into 12 flour"
-                      : canEquip(selected)
-                        ? "1 Sword · 2 Musket · 3 Bow · 4 Briar"
-                        : "H · recall") +
-                    " · I Inventory · O Sites" +
-                    clothHint
-            : "F  Follow   ·   Wheel  Zoom",
-  );
+  fieldCounters(world, atRisk);
+  fieldControls(world);
   get("follow").hidden = get("pin").hidden = !selected;
   portraitButton.setAttribute("aria-expanded", String(showingSites));
   get("haul").hidden = false;
@@ -1593,10 +1553,9 @@ function drawBasin(world, fraction, preparing = false) {
       "--route",
       `${Math.min(100, (100 * selected.run) / selected.site.road.length)}%`,
     );
-    show(
-      "name",
-      `${citizenLabel(selected.name)} · ${selected.style}${loot.weaponLook(selected) ? " · " + loot.weaponLook(selected).name : ""}${world.sessionOnly ? " · Session only" : ""}`,
-    );
+    activityTag(get("name"), citizenLabel(selected.name), selected.style.toLowerCase());
+    lifePips(get("name"), selected);
+    criticalTag(get("name"), selected, world);
     const [x, y] = basinPin((unit.left - west) * zoom, (label - north) * zoom);
     const left = west + x / zoom,
       top = north + y / zoom;
@@ -1611,43 +1570,8 @@ function drawBasin(world, fraction, preparing = false) {
       pin.style.transform = placement;
     }
     showLikeness(selected);
-    show("activity", fieldActivity(selected, world));
-    if (selected.state === "fallen") {
-      show(
-        "haul",
-        `Return in ${Math.ceil((80 - world.tick + selected.fell) / 10)} s${selected.lostKit && Object.keys(selected.lostKit).length ? " · Gear lost" : ""}`,
-      );
-    } else if (fleeingDrake(selected)) {
-      show("haul", selected.wounds === 4 ? "4 wounds · Next hit fatal" : "Within leaping distance");
-    } else if (selected.retreatRule && ["fight", "hurt"].includes(selected.state)) {
-      const wounds = selected.wounds;
-      const count = wounds ? wounds + (wounds === 1 ? " wound · " : " wounds · ") : "";
-      const fatal = selected.push || (selected.site.springDrake && selected.style === "Sword");
-      const limit = selected.push ? "5th hit fatal" : "4-hit limit";
-      show(
-        "haul",
-        count +
-          (wounds === 4 ? (fatal ? "Next hit fatal" : "Safety limit") : "Retreat rule · " + limit),
-      );
-    } else if (
-      selected.site.springDrake &&
-      selected.style === "Sword" &&
-      selected.wounds >= 2 &&
-      !selected.push &&
-      ["fight", "hurt"].includes(selected.state)
-    ) {
-      show(
-        "haul",
-        selected.wounds === 4
-          ? "4 wounds · Next hit fatal"
-          : selected.wounds + " wounds · H to retreat early",
-      );
-    } else if (selected.wounds && ["fight", "hurt"].includes(selected.state)) {
-      show(
-        "haul",
-        `${selected.wounds} wound${selected.wounds === 1 ? "" : "s"} · ${selected.push ? "Death on fifth hit" : "Retreat on fourth hit"}`,
-      );
-    } else show("haul", fieldDelivery(selected));
+    activityTag(get("activity"), fieldTag(selected, world));
+    show("haul", fieldDetail(selected, world));
   }
   broadcastCrew?.(world, { west, north, zoom });
 }

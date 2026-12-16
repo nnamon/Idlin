@@ -62,14 +62,14 @@ function crewReport(world, member, field, exposed) {
         : "");
   let action, progress;
   if (field) {
-    action = ward ? "At the shield" : fieldActivity(member, world);
+    action = fieldTag(member, world);
     progress = ward
       ? wardStroke(member, world.tick) / wardCycle
       : member.deckAt
         ? member.deckAt / member.deckPath.length
         : member.run / member.site.road.length;
   } else {
-    action = returnReasons[member.action] ? "Returning" : workerActivity(world, member);
+    action = returnReasons[member.action] ? "Returning" : roadTag(workerActivity(world, member));
     progress = routeFraction(world, member);
   }
   return { ward, danger, action, progress: Math.max(0, Math.min(1, progress || 0)) };
@@ -79,8 +79,6 @@ function crewReport(world, member, field, exposed) {
 // Only the viewer knows which citizen is followed or under the pointer.
 function companyBand(band, layer, add, set) {
   band.className = layer.className = "company";
-  const shield = add(get("tank").parentElement, "small");
-  shield.id = "shield-status";
   const counts = add(band, "li");
   const totals = ["Aboard", "Ashore", "Queued", "In danger"].map(() => add(counts, "span"));
   const lines = Array.from({ length: 4 }, () => {
@@ -106,10 +104,10 @@ function companyBand(band, layer, add, set) {
   const dye = (m) => clothDyes[m.look.dye]?.[2] ?? "#e2cea0";
   const recent = (m) => town.tick - town.crew[m.index].joinedAt < 300;
   const reasons = {
-    rare: "Found rare gear",
+    rare: "Rare gear",
     fitting: "Fitted gear",
     delivery: "Delivered supplies",
-    jewel: "Banked a jewel",
+    jewel: "Jewel",
   };
   function line(slot, m, status, reason) {
     const { row, label, job, cargo } = lines[slot];
@@ -123,7 +121,7 @@ function companyBand(band, layer, add, set) {
       reason === "rare" &&
       m?.loot?.findLast((p) => p.state === "carried" && p.item.rarity === "rare");
     const activity = drop
-      ? "Found " + loot.describe(drop).name
+      ? loot.describe(drop).name
       : reasons[reason] || (reason === "fight" && m?.fighting ? "Fighting" : "");
     const task = m
       ? (status.danger === "Floodplain" && activity) ||
@@ -134,19 +132,19 @@ function companyBand(band, layer, add, set) {
       : slot
         ? ""
         : "F  Follow     /  Find citizen     !where";
-    set(job, task.split(" · ")[0]);
+    if (m) activityTag(job, shortDanger(task) || status.action, drop ? "gear" : undefined);
+    else set(job, task);
+    lifePips(job, town.expedition && m);
     set(
       cargo,
       m && (!slot || surveying)
         ? town.expedition
-          ? 5 - m.wounds + "/5 life   " + m.bundle + " carried"
+          ? m.bundle + " carried"
           : m.load + " carried"
         : "",
     );
   }
   return function update(world, field, exposed, points) {
-    shield.hidden = !(field && showWardCharge(world));
-    set(shield, shield.hidden ? "" : "Shield " + world.siege.charge + "/" + world.siege.capacity);
     let ramp;
     const lookup = new Map(points.map((p) => [p.member.name, p]));
     const reports = new Map();
@@ -238,6 +236,8 @@ function companyBand(band, layer, add, set) {
             : "";
       mark.style.setProperty("--cloth", dye(p.member));
       set(mark, citizenLabel(key));
+      lifePips(mark, field && p.member);
+      criticalTag(mark, p.member, world);
       labels.push({ ...p, mark, called });
     }
     for (; used < tags.length; used++) tags[used].hidden = true;
@@ -314,14 +314,20 @@ function createBand() {
       row.classList.toggle("tracked", member === selected);
       row.style.setProperty("--done", Math.round(progress * 100) + "%");
       set(label, citizenLabel(member.name));
+      criticalTag(label, member, world);
       row.classList.toggle("long-name", label.textContent.length > 20);
-      const hurt =
-        field && member.wounds && member.run && !danger.includes("/5") && member.state !== "fallen"
-          ? " · " + member.wounds + "/5 wounds"
-          : "";
-      const task = member.state === "fight" || member.fighting ? "Fighting" : action;
-      set(job, (danger && danger !== action ? task + " · " + danger : action) + hurt);
-      set(mark, number.textContent + (danger === "Floodplain" ? " !" : danger ? " " + danger : ""));
+      const warning = shortDanger(danger);
+      activityTag(
+        job,
+        warning && member.state !== "back" ? warning : member.fighting ? "Fighting" : action,
+      );
+      lifePips(job, field && member);
+      set(
+        mark,
+        number.textContent + (warning === "Floodplain" ? " !" : warning ? " " + warning : ""),
+      );
+      lifePips(mark, field && member);
+      criticalTag(mark, member, world);
     }
   }
   return function show(world, camera, exposed) {
@@ -353,7 +359,7 @@ function createBand() {
       height: field ? 36 * zoom : unit.size * 73,
     }));
     const labels = company?.(world, field, exposed, points);
-    const occupied = [];
+    const occupied = combatBounds.slice();
     // Reserve bodies before placing chips in stable seat order.
     for (const { x, y, height } of points)
       occupied.push({ x, y: y - height / 2, w: height * 0.24, h: height / 2 });
@@ -403,6 +409,17 @@ function createBand() {
         if (pin.right > row.left && pin.left < row.right) floor = Math.min(floor, row.top);
       if (followBox && pin.right > followBox.left && pin.left < followBox.right)
         floor = Math.min(floor, followBox.top);
+      for (const mark of combatBounds) {
+        const left = (pin.left - rect.left) * scale;
+        const right = (pin.right - rect.left) * scale;
+        const top = rect.top + (mark.y - mark.h) / scale;
+        if (
+          left < mark.x + mark.w &&
+          right > mark.x - mark.w &&
+          bottom - pin.height < top + (2 * mark.h) / scale
+        )
+          floor = Math.min(floor, top);
+      }
       const lift = Math.max(0, bottom - floor + 14);
       pinLift = lift + "px";
       occupied.push({

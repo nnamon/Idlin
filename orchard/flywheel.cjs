@@ -40,7 +40,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     await advance(14488);
     assert.match(await page.locator("#subject").textContent(), /Flywheel/);
     await page.keyboard.press("q");
-    assert.match(await page.locator("#subject").textContent(), /Cancel flywheel/);
+    assert.match(await page.locator("#subject").textContent(), /Q Cancel/);
     await page.reload();
     await page.waitForFunction(() => window.built);
     assert.ok(await page.evaluate(() => town.expedition.siege.ordered));
@@ -70,7 +70,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     await record("flywheel.webp", 80);
     assert.ok(await page.evaluate(() => town.flywheel && !town.expedition.siege.spent));
     await advance(14488 + 2110);
-    assert.match(await page.locator("#tank").textContent(), /Reserve 6\/6/);
+    assert.match(await page.locator("#cost").getAttribute("aria-label"), /Reserve 6\/6/);
+    assert.match(await page.locator("#cost").textContent(), /6\/6/);
     await page.screenshot({ path: "orchard/dist/flywheel.jpg", quality: 95 });
     await advance(14488 + 2197);
     await record("reserve.webp", 72);

@@ -1161,3 +1161,298 @@ main#reed {
   font-size: 1.25cqw;
   text-shadow: none;
 }
+
+/* The notch separates the last safe pip from the rest of the scout's life. */
+#reed .life {
+  display: inline-flex;
+  gap: 0.1042cqw;
+  padding: 0.1042cqw;
+  background: #101f22;
+  vertical-align: middle;
+  margin-inline-start: 0.36cqw;
+}
+#reed .life s {
+  width: 0.52cqw;
+  height: 0.3125cqw;
+  background: #405153;
+  box-shadow: inset 0 0 0 1px #79817a;
+}
+#reed .life .filled {
+  background: #e1e9bc;
+  box-shadow: none;
+}
+#reed .life s:first-child {
+  margin-right: 0.1042cqw;
+}
+#reed .life.fatal s:first-child {
+  background: linear-gradient(60deg, #b3452b 38%, #fff4cd 40% 58%, #b3452b 60%);
+}
+#reed :is(#locators, #pin) .life {
+  display: flex;
+  width: max-content;
+  margin: 0.105cqw auto 0;
+}
+
+/* Inspection hangs from the clock edge. The containing block is Following. */
+#orders.inventory:has(.reward) {
+  box-sizing: border-box;
+  inset: calc(100% - 48.4cqw) auto auto calc(100% - 95.6cqw);
+  width: 21.875cqw;
+  max-height: 37cqw;
+  border-block: 1px solid #d5b978;
+  background: linear-gradient(110deg, #102529f7, #101d22f5);
+  padding: 0.5cqw 0.85cqw;
+  clip-path: polygon(
+    0 0.35cqw,
+    0.35cqw 0,
+    100% 0,
+    100% calc(100% - 0.35cqw),
+    calc(100% - 0.35cqw) 100%,
+    0 100%
+  );
+  font:
+    1.042cqw / 1.2 Georgia,
+    serif;
+  text-shadow: none;
+}
+#orders.inventory:has(.reward) header {
+  font: inherit;
+  border-bottom: 1px solid #dcc48e66;
+}
+#orders.inventory:has(.reward) header button,
+#orders.inventory:has(.reward) header span,
+#orders.inventory .reward button {
+  font: 1.042cqw / 1.4 system-ui;
+}
+#orders.inventory > section.rewards-page {
+  max-height: none;
+}
+#orders .reward {
+  position: relative;
+  padding: 0.48cqw 0;
+  font:
+    1.25cqw / 1.25 Georgia,
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+#orders .reward canvas {
+  width: 2.75cqw;
+  height: 2.75cqw;
+  margin: 0 0.45cqw 0.25cqw 0;
+}
+#orders .reward h4 {
+  font:
+    bold 1.46cqw / 1.1 Georgia,
+    serif;
+  padding-right: 3.4cqw;
+  overflow-wrap: anywhere;
+  color: #9fdaff;
+}
+#orders .reward.rare h4 {
+  color: #ffda83;
+}
+#orders .reward.unique h4 {
+  color: #ffb287;
+}
+#orders .reward.tailored h4 {
+  color: #a7e8c9;
+}
+#orders .reward small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.12cqw 0.62cqw;
+  margin: 0.32cqw 0 0.45cqw;
+  font: 1.042cqw / 1.15 system-ui;
+  text-transform: capitalize;
+  color: #e2cea0;
+}
+#orders .reward small strong {
+  position: absolute;
+  right: 0;
+  top: 0.65cqw;
+}
+#orders .reward p {
+  font: inherit;
+  padding: 0.22cqw 0;
+  border-top: 1px solid #dbbe8244;
+}
+#orders .reward p.stat {
+  display: flex;
+  align-items: baseline;
+  gap: 0.36cqw;
+}
+#orders .stat span:first-child {
+  margin-right: auto;
+}
+#orders .stat strong {
+  min-width: 3.15cqw;
+  text-align: right;
+  font: 1.1cqw system-ui;
+}
+#orders .stat sup {
+  vertical-align: baseline;
+  font: 1.042cqw system-ui;
+  color: #c5c9be;
+  margin-left: 0.22cqw;
+}
+#orders .stat .gain {
+  color: #99e8ae;
+}
+#orders .stat .loss {
+  color: #ffa294;
+}
+#orders .reward p.item-note {
+  color: #ead5a7;
+  font: 1.042cqw / 1.4 system-ui;
+  overflow-wrap: anywhere;
+}
+
+#reed .glyph {
+  width: 1.25cqw;
+  height: 1.25cqw;
+  color: var(--gilt);
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  fill: none;
+  flex: none;
+  vertical-align: middle;
+}
+#reed .where,
+#reed .party {
+  display: flex;
+  align-items: center;
+  gap: 0.7cqw;
+  padding: 0.165cqw 0.4cqw;
+  background: linear-gradient(110deg, #102529eb, #0e1d22e6);
+  border-block: 1px solid #d5b978aa;
+  clip-path: polygon(
+    0 0.3cqw,
+    0.3cqw 0,
+    100% 0,
+    100% calc(100% - 0.3cqw),
+    calc(100% - 0.3cqw) 100%,
+    0 100%
+  );
+  font:
+    1.25cqw / 1.12 Georgia,
+    serif;
+  font-variant-numeric: tabular-nums;
+}
+#reed .where #place {
+  order: -1;
+}
+#reed .where #miles,
+#reed .party #tank,
+#reed .party #cost,
+#reed .where #shield-status:not([hidden]),
+#reed [data-facts] em {
+  display: flex;
+  align-items: center;
+  letter-spacing: normal;
+  font: inherit;
+  margin: 0;
+  gap: 0.3cqw;
+}
+#reed .party #cost,
+#reed .where #shield-status:not([hidden]) {
+  gap: 0.68cqw;
+}
+#reed .where #miles.timer {
+  font-size: 1.667cqw;
+}
+#reed .party {
+  min-height: 1.4cqw;
+}
+#reed .party #cost:empty {
+  display: none;
+}
+
+#reed .log [data-facts] {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.95cqw;
+  font: 1.08cqw / 1.2 system-ui;
+}
+#reed .log [data-facts]:empty {
+  display: none;
+}
+#reed .log #subject:empty + #job {
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+
+#reed [data-icon] > .glyph {
+  margin-right: 0.24cqw;
+  vertical-align: -0.15em;
+}
+#crew-band [data-icon] > .glyph {
+  width: 1.04cqw;
+  height: 1.04cqw;
+}
+#crew-band:not(.company) li > span {
+  white-space: nowrap;
+  text-wrap: nowrap;
+}
+
+#crew-band:not(.company) li {
+  padding-block: 0 0.1em;
+}
+#crew-band:not(.company) li > span {
+  position: relative;
+  padding-left: 1.24cqw;
+  font-size: max(12px, 1.042cqw);
+  line-height: 1;
+}
+#crew-band:not(.company) li > span > .glyph {
+  position: absolute;
+  left: 0;
+  top: 0;
+}
+#crew-band:not(.company, .packed) li > strong {
+  font-size: max(12px, 1.09cqw);
+  line-height: 1;
+}
+#crew-band:not(.company) li:after {
+  bottom: 0;
+  height: 1px;
+}
+
+/* Keep the unused end of the last column clear for the following portrait. */
+#crew-band:not(.company, .packed, .press):not(:empty):not(:has(li:nth-child(16))) {
+  right: 28%;
+}
+#crew-band:not(.company, .packed) li > strong {
+  font-family: Georgia, serif;
+}
+#reed .critical > .glyph {
+  color: #ffd476;
+  fill: #b75525;
+  margin-left: 0.18cqw;
+}
+#reed .critical {
+  opacity: 1;
+}
+
+#crew-band li:has(.life) small {
+  grid-row: 1;
+  padding-top: 0;
+}
+#crew-band li:has(.life) > span {
+  grid-column: 1 / -1;
+}
+#crew-band li:has(.life):after {
+  left: 0;
+}
+#orders.inventory:has(.reward).opposite {
+  left: calc(100% - 21.875cqw);
+}
+
+/* Full-length logins must fit above the return road at the mine. */
+@container (width < 1500px) {
+  #crew-band.mine li.long-name > strong {
+    font: 12px / 1 monospace;
+  }
+}

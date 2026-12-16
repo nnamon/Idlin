@@ -9,37 +9,52 @@ const { portable } = require("./portable.cjs");
 
 const rule = "!retreat hp <= 3";
 const safe = "!retreat hp < 1";
-const fight = "Facing the spring drake";
+const fight = "Fighting";
 const hurt = "!rule hurt return if hp<=3";
 const cases = [
   ["tactic", [hurt], 2860, "Rule return", "0 banked"],
   ["tactic-recall", [hurt, "!recall"], 2860, "Recalled", "0 banked"],
-  [
-    "tactic-resume",
-    ["!rule hurt resume if hp<=3"],
-    2860,
-    fight,
-    "2 wounds · Retreat on fourth hit",
-  ],
+  ["tactic-resume", ["!rule hurt resume if hp<=3"], 2860, fight, "Opal"],
   ["tactic-rename", [hurt], 2860, "Rule return", "0 banked"],
-  ["default", [], 2820, fight, "1 wound · Retreat on fourth hit"],
-  ["active", [rule], 2820, fight, "1 wound · Retreat rule · 4-hit limit"],
-  ["hit", [], 2840, "Wounded", "2 wounds · Retreat on fourth hit"],
-  ["stagger", [rule], 2840, "Wounded", "2 wounds · Retreat rule · 4-hit limit"],
-  ["stay", [], 2860, fight, "2 wounds · Retreat on fourth hit"],
+  ["default", [], 2820, fight, "Opal"],
+  ["active", [rule], 2820, fight, "Retreat rule"],
+  ["hit", [], 2840, "Wounded", "Opal"],
+  ["stagger", [rule], 2840, "Wounded", "Retreat rule"],
+  ["stay", [], 2860, fight, "Opal"],
   ["early", [rule], 2860, "Rule return", "0 banked"],
   ["fault", ["!retreat 1 / 0"], 2860, "Rule fault", "0 banked"],
   ["recall", [rule, "!recall"], 2860, "Recalled", "0 banked"],
-  ["queue", [rule, "!gather Pears"], 2860, "Changing routes", "Next: pears · 0 banked"],
-  ["reset", [rule, "!retreat default"], 2860, fight, "2 wounds · Retreat on fourth hit"],
+  ["queue", [rule, "!gather Pears"], 2860, "Rerouting", "Next  Pears"],
+  ["reset", [rule, "!retreat default"], 2860, fight, "Opal"],
   ["limit", [safe], 2910, "Wound limit", "0 banked"],
-  ["push", [safe, "!push"], 2860, fight, "2 wounds · Retreat rule · 5th hit fatal"],
-  ["fatal", [safe, "!push"], 2900, "Wounded", "4 wounds · Next hit fatal"],
-  ["pursuit", [rule], 2870, "Fleeing the spring drake", "Within leaping distance"],
-  ["leap", [safe], 2945, "Fleeing the spring drake", "4 wounds · Next hit fatal"],
+  ["push", [safe, "!push"], 2860, fight, "Pushing"],
+  ["fatal", [safe, "!push"], 2900, "Wounded", "Fatal hit"],
+  ["pursuit", [rule], 2870, "Fleeing", "Pursued"],
+  ["leap", [safe], 2945, "Fleeing", "Fatal hit"],
 ];
 
 function inspect() {
+  if (selected?.site.springDrake && selected.state === "fight" && selected.site.hp) {
+    const field = circuitControls.field;
+    const { west, north, zoom } = basinCamera(field);
+    const site = selected.site;
+    const [left, base] = site.road.points.at(-1);
+    const pose = drakeBeat(
+      site,
+      field.tick + elapsed / 100,
+      site.target ? basinAim(site.target) : null,
+      site.west ? -62 : 62,
+      0,
+      0,
+      0,
+      0,
+      commonDrakeSize,
+    );
+    const x = (left + 0.55 * pose.left - west) * zoom;
+    const y = (base + 0.55 * (pose.base - pose.lift) - north) * zoom + 10;
+    if (!combatBounds.some((bar) => bar.h === 7 && Math.hypot(bar.x - x, bar.y - y) < 1))
+      throw Error("Drake health bar separated from pose");
+  }
   const boxes = ["follow", "crew-band", "log", "pin"].map((id) => get(id).getBoundingClientRect());
   for (const [i, a] of boxes.entries()) {
     if (a.left < 0 || a.top < 0 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1)
@@ -91,6 +106,8 @@ function inspect() {
   )
     throw Error("private or raw text");
   return {
+    life: row.querySelectorAll(".life .filled").length,
+    fatal: !!row.querySelector(".life.fatal"),
     pin: [pin.left, pin.top, pin.width, pin.height].map(Math.round),
     activity: get("activity").textContent,
     haul: get("haul").textContent,
@@ -226,9 +243,11 @@ async function run() {
           const [live, replay] = results;
           assert.deepEqual(live, replay);
           assert.equal(live.activity, activity, label);
+          assert.equal(live.fatal, ["fatal", "leap"].includes(label), label);
+          if (live.fatal || label === "limit") assert.equal(live.life, 1);
           assert.equal(live.haul, haul, label);
           assert.equal(live.wash, "0.35");
-          if (label === "stagger") assert.equal(live.danger, "Hit · 2/5");
+          if (label === "stagger") assert.equal(live.danger, "Hit");
           const shot = (tag) =>
             pages[0].screenshot({
               path:
@@ -246,7 +265,8 @@ async function run() {
             assert.ok(a.equals(b), "Following card differs in replay for " + label);
           }
           if (["early", "fault", "tactic"].includes(label)) {
-            assert.equal(live.job, activity + " · 2/5 wounds");
+            assert.equal(live.job, activity);
+            assert.equal(live.life, 3);
             const passive = await Promise.all(
               pages.map(async (page) => {
                 await page.keyboard.press("/");

@@ -45,7 +45,21 @@ function inspect() {
     )
       fail("identity");
     const danger = dangerFor(world, member, !!field);
-    if (danger && !action.textContent.includes(danger)) fail("missing danger");
+    if (
+      field &&
+      (member.state === "hurt" ||
+        member.state === "fight" ||
+        (member.state === "back" && member.wounds))
+    ) {
+      if (action.querySelectorAll(".life .filled").length !== 5 - member.wounds) fail("wrong life");
+    }
+    const marked =
+      [...get("locators").children].some(
+        (el) => !el.hidden && el.textContent === number.textContent + " " + shortDanger(danger),
+      ) ||
+      (selected === member && get("danger").textContent === shortDanger(danger));
+    if (shortDanger(danger) && !action.textContent.includes(shortDanger(danger)) && !marked)
+      fail("missing danger");
     for (const node of [label, action]) {
       if (
         getComputedStyle(node).transform !== "none" ||
@@ -93,6 +107,9 @@ function inspect() {
   return {
     count: marks.length,
     shield: field?.siege.workers,
+    life: rows[world.crew.findIndex((m) => m.name === "pixel_pete")].querySelectorAll(
+      ".life .filled",
+    ).length,
     job: rows[world.crew.findIndex((m) => m.name === "pixel_pete")].lastElementChild.textContent,
     markers: marks.map((m) => m.textContent),
   };
@@ -240,7 +257,7 @@ async function run() {
         }, bytes);
         assert.equal(after === bytes, true, "viewer changed the world");
         const report = await page.evaluate(inspect);
-        replay.push({ bytes, report });
+        replay.push({ tick, bytes, report });
         console.log(tick, report.shield, report.job);
         if (crowded && voyage && tick === 4600) {
           assert.ok(report.shield > 15);
@@ -258,10 +275,10 @@ async function run() {
         }
         if (voyage)
           assert.ok(report.shield >= 10 && report.markers.includes("Shield ×" + report.shield));
-        if (tick === 750) assert.match(report.job, /Incoming strike/);
+        if (tick === 750) assert.match(report.job, /Incoming/);
         if (tick === 759) assert.match(report.job, /Staggered/);
         if (tick === 4830) assert.match(report.job, /Departure/);
-        if (tick === 4900) assert.match(report.job, /wounds/);
+        if (tick === 4900) assert.ok(report.life > 0 && report.life < 5);
         const frame = await page.screenshot({
           path: "orchard/dist/" + prefix + "-" + tick + ".jpg",
           quality: 95,
@@ -362,7 +379,7 @@ async function run() {
         await page.screenshot({ path: "orchard/dist/twenty-loom.jpg", quality: 96 });
         await page.reload();
         await page.waitForFunction(() => window.built);
-        const crossing = replay.find(({ bytes }) => JSON.parse(bytes)[0].tick === 2220);
+        const crossing = replay.find((sample) => sample.tick === 2220);
         assert.ok(
           await page.evaluate((s) => {
             selected = null;

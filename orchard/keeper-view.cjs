@@ -155,26 +155,20 @@ async function compare(browser, folder, style) {
           assert.equal(a.target, target);
           const hit = at >= tick;
           const expected = (j) =>
-            hit && j === victim
-              ? "Hit · 1/5"
-              : j === target
-                ? hit
-                  ? "Targeted"
-                  : "Incoming strike"
-                : "";
+            hit && j === victim ? "Hit" : j === target ? (hit ? "Targeted" : "Incoming") : "";
           assert.equal(a.danger, expected(i));
           assert.equal(a.chevron, !!expected(i), style + " " + beat + " " + i);
           assert.equal(a.chip, [i ? "01" : "02", expected(1 - i)].filter(Boolean).join(" "));
           if (expected(i)) assert.ok(a.rows[i].endsWith(expected(i)));
-          else assert.doesNotMatch(a.rows[i], /Targeted|Incoming strike|Hit ·/);
-          assert.equal(a.activity, hit && i === victim ? "Wounded" : "Facing the aqueduct keeper");
+          else assert.doesNotMatch(a.rows[i], /Targeted|Incoming|Hit/);
+          assert.equal(a.activity, hit && i === victim ? "Wounded" : "Fighting");
           if (i === 0 || beat === "warning")
             await live.screenshot({
               path: "orchard/dist/keeper-" + style + "-" + beat + (i ? "-other" : "") + ".jpg",
               quality: 94,
             });
         }
-        assert.ok(await live.evaluate((s) => packWorld(town) === s, owner.snapshot()));
+        assert.ok(await live.evaluate((s) => packWorld(town, true) === s, owner.snapshot()));
       }
       await live.evaluate(
         ({ film, frame }) => {

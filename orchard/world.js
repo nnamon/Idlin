@@ -373,9 +373,16 @@ function bankJewel(member) {
     member.jewel = item;
   member.find = null;
 }
+function packCapacity(pack, place, age) {
+  const engine = fieldEngines[pack.engine];
+  const base = pack.rank
+    ? (engine?.core ?? [22, 17, 25][place])
+    : (engine?.shell ?? (pack.guard ? 22 : [16, 14, 18][place]));
+  return base + 2 * loot.huntTier(age);
+}
+const beastCapacity = 112;
 function newPacks(journeys = 0, age = journeys) {
-  const packs = [16, 14, 18].map((health) => ({
-    health,
+  const packs = Array.from({ length: 3 }, () => ({
     rank: 0,
     lastHit: -100,
     charge: 0,
@@ -383,9 +390,9 @@ function newPacks(journeys = 0, age = journeys) {
     spent: false,
   }));
   const { engine, guard } = circuit[journeys % circuit.length];
-  if (engine) Object.assign(packs[0], { engine, health: fieldEngines[engine].shell });
-  if (guard) Object.assign(packs[2], { guard, health: 22 });
-  for (const pack of packs) pack.health += 2 * loot.huntTier(age);
+  if (engine) packs[0].engine = engine;
+  if (guard) packs[2].guard = guard;
+  for (const [i, pack] of packs.entries()) pack.health = packCapacity(pack, i, age);
   return packs;
 }
 function waitingPacks(journeys, age = journeys) {
@@ -670,11 +677,13 @@ function hunt(town, pack, place) {
     member.contact = town.tick;
     const tusk = pack.rank && member.tusk;
     const beforeHit = pack.health;
-    pack.health -= loot.strike(
+    const strike = loot.resolveHit(
       member,
       town.tick,
       huntBlow(member) + (pack.rank ? settingPower(member, "drake") : 0) + (tusk ? 6 : 0),
     );
+    pack.health -= strike.damage;
+    orchardRules.combat.impact(pack, town.tick, member.name, strike.crit);
     progression.award(member, "hunting", (beforeHit - Math.max(0, pack.health)) * 4);
     pack.lastHit = town.tick;
     if (tusk) {
@@ -720,8 +729,12 @@ function hunt(town, pack, place) {
     for (const companion of hunters) {
       if (!pack.rank && (engine || guard))
         progression.award(companion, "hunting", progression.guardXP);
-      if (pack.rank && loot.drop(town, companion))
-        orchardRules.spotlight.note(town, companion.name, "rare");
+      if (pack.rank) {
+        const rare = loot.drop(town, companion);
+        if (rare !== undefined)
+          orchardRules.combat.award(pack, town.tick, companion.name, town.nextLoot - 1, rare);
+        if (rare) orchardRules.spotlight.note(town, companion.name, "rare");
+      }
       companion.load += 1 + (pack.rank ? settingPower(companion, "keeper") : 0);
       if (engine) {
         companion.scrap ??= [];
@@ -761,7 +774,7 @@ function hunt(town, pack, place) {
     if (pack.rank) pack.spent = true;
     else {
       pack.rank = 1;
-      pack.health = (engine ? engine.core : [22, 17, 25][place]) + 2 * loot.huntTier(town.journeys);
+      pack.health = packCapacity(pack, place, town.journeys);
       pack.charge = 0;
     }
     break;
@@ -1511,7 +1524,7 @@ function winterDrive(town) {
   town.iron -= 3;
   town.boar = {
     otter: stopAt(town).id === "mere",
-    health: 112,
+    health: beastCapacity,
     group: volunteers,
     started: town.tick,
     next: town.tick + 122,
@@ -1635,6 +1648,7 @@ function resolveDrive(town) {
     member.strike = (member.strike + 1) % 13;
     if (member.strike !== 8) continue;
     member.contact = beast.hit = town.tick;
+    orchardRules.combat.impact(beast, town.tick, member.name);
     beast.hitSide = member.work.side;
     beast.health -= 3 + member.inlay + progression.damage(member);
     if (beast.target && beast.side !== member.work.side && beast.impact - town.tick <= 4) {
@@ -1937,8 +1951,13 @@ function updateSpotlight(town) {
     }
   });
 }
+function expireRoadContacts(town) {
+  for (const pack of town.packs ?? []) orchardRules.combat.expire(pack, town.tick);
+  if (town.boar) orchardRules.combat.expire(town.boar, town.tick);
+}
 function stepTown(town, arrivals) {
   advanceTown(town, arrivals);
+  expireRoadContacts(town);
   updateSpotlight(town);
 }
 function advanceTown(town, arrivals) {

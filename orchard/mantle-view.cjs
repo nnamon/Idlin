@@ -80,9 +80,9 @@ function samples(load) {
   winter.shot(23830, "wear", 1, /worn/i);
   winter.order("store 1");
   winter.order("give 1 Demo1");
-  winter.shot(23831, "offer", 1, /offered to Demo1/i);
+  winter.shot(23831, "offer", 1, /Offered\s+Demo1/i);
   winter.restart();
-  winter.shot(23831, "restart", 1, /offered to Demo1/i);
+  winter.shot(23831, "restart", 1, /Offered\s+Demo1/i);
   winter.order("accept 1", "Demo1");
   winter.shot(23832, "accept", 1, /stored/i, "Demo1");
   winter.order("wear 1", "Demo1");
@@ -116,7 +116,7 @@ function samples(load) {
   flood.shot(21197, "flood", 0, /mantle/i);
   return groups;
 }
-function inspect({ who, item, stage }) {
+async function inspect({ who, item, stage }) {
   if (!orders.hidden) toggleOrders(true);
   elapsed = 0;
   draw();
@@ -142,6 +142,15 @@ function inspect({ who, item, stage }) {
     if (!orders.querySelector("small").textContent.startsWith("#" + item + " "))
       throw Error("Missing item " + item);
   }
+  draw();
+  // Repaint the transformed name plates after switching viewport widths,
+  // as in hud-view. Compare the complete frame with every plate visible.
+  const paint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const labels = [get("pin"), get("locators")];
+  for (const el of labels) el.style.visibility = "hidden";
+  await paint();
+  for (const el of labels) el.style.visibility = "";
+  await paint();
   if (stage === "flood") {
     const ledger = orders.querySelector("section");
     const lost = [...ledger.querySelectorAll("dt")].find((el) => el.textContent === "Lost gear");

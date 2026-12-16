@@ -1441,6 +1441,15 @@ stores `look.face`, `look.hair`, `look.garment` and `look.dye`. Null selects
 the founder's original drawing for that part. `unpackWorld` fills in missing appearances
 on older saves. Changing the saved roster is still rejected.
 
+Run `hud-view.cjs` for 15 and 64 citizens at both widths. Give it the
+path to an earlier portable copy to write paired strips, earlier frame
+above current. Compare `hud-64-796-1920.jpg` with tick 816 for the rare
+and five magic drops. Tick 9351 has four simultaneous hits. The clock
+carries the shield charge during the siege. Following distinguishes
+Rule return from Recalled. On the Loot card the serial identifies the
+item for orders, and Replaces identifies the worn piece. Follow
+[0082](../docs/decisions/0082-orchard-hud.md) for new tags and stat rows.
+
 Run `lift-view.cjs` for the Following card and crew band on Orchard Lock.
 The worker and the opening log line read the current fuel and fittings.
 The still turns oil into fuel and the forge makes iron fittings. The

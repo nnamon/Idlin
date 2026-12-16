@@ -181,7 +181,12 @@ async function check() {
     returnTrip.stop();
     await start();
     await page.waitForFunction(() => window.built && town.tick >= 4840 && town.expedition);
+    await page.waitForFunction(() => selected && get("name").dataset.icon);
+    assert.ok(await page.evaluate(() => get("name").dataset.icon === selected.style.toLowerCase()));
+    assert.equal(await page.locator("#name > .glyph:not(.critical-mark)").count(), 1);
     await page.waitForFunction(() => town.tick >= 4936 && !town.expedition && !circuitControls);
+    assert.equal(await page.locator("#name").getAttribute("data-icon"), null);
+    assert.equal(await page.locator("#name .glyph").count(), 0);
     await page.getByRole("button", { name: "Inventory" }).click();
     await page.locator("#orders.inventory").waitFor({ state: "visible" });
     assert.equal(await page.evaluate(() => selected?.name), first.name);
@@ -214,7 +219,7 @@ async function check() {
       await page.waitForFunction((id) => selected.loot?.some((p) => p.id === id), piece.id);
       await page.getByRole("button", { name: "Inspect loot" }).click();
       const reward = page.locator("#orders .reward");
-      assert.match(await reward.innerText(), /stored/);
+      assert.match(await reward.innerText(), /Stored/);
       assert.equal(await reward.locator("button").count(), 0);
       owner.stdin.write(
         JSON.stringify({ ...order, id: "put-on", text: "!wear " + piece.id }) + "\n",

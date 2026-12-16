@@ -22,7 +22,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       draw();
     });
     await page.keyboard.press("x");
-    assert.match(await page.locator("#haul").innerText(), /Stopping to cool/);
+    assert.match(await page.locator("#haul").innerText(), /Cooling ford/);
     const result = await page.evaluate(() => {
       while (town.tick < 4659) stepTown(town);
       const film = document.createElement("canvas"),
@@ -47,14 +47,14 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           proof
             .getContext("2d")
             .drawImage(film, 0, i * h, w, h, ((i / 8) % 3) * w, Math.floor(i / 24) * h, w, h);
-        if (get("haul").textContent.includes("cooled")) note = get("haul").textContent;
+        if (get("haul").textContent.includes("Cooled")) note = get("haul").textContent;
       }
       return [film.toDataURL("image/webp", 0.98), proof.toDataURL(), note];
     });
     assert.match(result[0], /^data:image\/webp;base64,.+/);
     for (const [i, ext] of ["webp", "png"].entries())
       fs.writeFileSync("orchard/dist/valve." + ext, Buffer.from(result[i].split(",")[1], "base64"));
-    assert.match(result[2], /Runoff cooled by xXxKittyKatxXx/);
+    assert.match(result[2], /Cooled\s+xXxKittyKatxXx/);
     await page.evaluate(() => {
       while (town.tick < 4837) stepTown(town);
       draw();

@@ -521,7 +521,12 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   validateGarden(world);
   loot.validate(world);
   orchardRules.spotlight.validate(world);
+  if (world.boar) orchardRules.combat.validate(world.boar, world.tick, world.crew);
+  const field = world.expedition;
+  if (field)
+    for (const site of field.sites) orchardRules.combat.validate(site, field.tick, field.crew);
   for (const pack of [...(world.packs ?? []), ...(world.ahead ?? [])]) {
+    if (pack) orchardRules.combat.validate(pack, world.tick, world.crew, world.nextLoot);
     if (
       pack?.shots !== undefined &&
       (!Array.isArray(pack.shots) || !pack.shots.every(loot.validShot))

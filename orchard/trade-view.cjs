@@ -38,15 +38,20 @@ async function compare(browser, folder) {
     scout.earnedSkill = 0;
     delete scout.pendingHunting;
   }
-  const bytes = load("runtime").packWorld(legacy);
+  // The current checkpoint writer drops the retired earnedSkill field.
+  const bytes = load("runtime").packGraph(legacy);
   const oldFile = path.join(folder, "legacy.json");
   fs.writeFileSync(oldFile, bytes);
   const restored = load("clock").openVoyage(names, oldFile);
-  const migrated = restored.snapshot();
+  const frame = restored.snapshot();
   restored.stop();
+  // Compare browser storage with the owner's checkpoint. The broadcast
+  // frame uses a different encoding and omits private rules.
+  const migrated = fs.readFileSync(oldFile, "utf8");
   const again = load("clock").openVoyage(names, oldFile);
-  assert.equal(again.snapshot(), migrated);
+  assert.equal(again.snapshot(), frame);
   again.stop();
+  assert.equal(fs.readFileSync(oldFile, "utf8"), migrated);
   const local = await browser.newPage({ reducedMotion: "reduce" });
   await local.route("**/*", (route) =>
     route.fulfill({
@@ -169,6 +174,7 @@ async function compare(browser, folder) {
                 throw Error("Private or retired label");
               return {
                 haul: get("haul").innerText,
+                saved: selected.saved,
                 header: header.innerText,
                 titles: Array.from(orders.querySelectorAll("[title]"), (el) => el.title),
                 deathTitle: header.querySelector("span")?.title,
@@ -184,7 +190,8 @@ async function compare(browser, folder) {
         if (at < 4935) assert.equal(buttons, 0);
         if (stage === "carried") assert.doesNotMatch(haul + header, /XP/);
         if (stage === "pending") {
-          assert.match(haul, /15 banked · \+1200 Hunting XP pending/);
+          assert.equal(results[0].saved, 15);
+          assert.equal(haul, "Opal");
           assert.match(header, /\+1200 Hunting XP/);
         }
         if (stage === "loot") {
@@ -196,7 +203,11 @@ async function compare(browser, folder) {
           assert.equal(results[0].deathTitle, "Deaths: 1");
           assert.equal(results[0].deathLabel, "Deaths: 1");
         }
-        if (stage === "death") assert.match(header, /Skills · 1 death/);
+        if (stage === "death") {
+          assert.match(header, /Skills/);
+          assert.match(header, /1 death/);
+          assert.doesNotMatch(header, / · /);
+        }
         if (stage === "kit") assert.match(header, /Skills/);
         if (stage === "skills") {
           assert.match(header, /Kit/);

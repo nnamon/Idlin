@@ -302,6 +302,7 @@ function basinDue(town) {
 function stepVoyage(town, arrivals) {
   if (town.expedition) {
     town.tick++;
+    expireRoadContacts(town);
     if (town.expedition.tick === basinDeadline) departBasin(town);
     else {
       const field = town.expedition;
@@ -363,8 +364,7 @@ function stepVoyage(town, arrivals) {
       }),
     ),
   };
-  resetBasin(field);
-  for (const site of field.sites) if (site.hp) site.hp += 2 * loot.huntTier(town.journeys);
+  resetBasin(field, town.journeys);
   if (town.flywheel) field.siege.reserve = 0;
   for (const scout of field.crew) {
     const member = town.crew[scout.index];

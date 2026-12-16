@@ -105,7 +105,8 @@ async function inspect() {
     if (world !== town && world.tick === 2450) {
       if (
         !shield?.getBoundingClientRect().height ||
-        shield.innerText !== "Shield " + world.siege.charge + "/" + world.siege.capacity
+        shield.firstElementChild?.textContent !== world.siege.charge + "/" + world.siege.capacity ||
+        shield.lastElementChild?.textContent !== String(world.siege.workers)
       )
         throw Error("Missing shield charge");
     } else if (world === town && !shield.hidden) throw Error("Stale shield charge");

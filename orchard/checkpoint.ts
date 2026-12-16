@@ -78,15 +78,23 @@ const shapes: Record<string, Shape> = {
       bottling: "owner",
     },
   ),
+  contact: shape("at name crit serial rare"),
   pack: shape(
     `health rank lastHit charge spent range before waiting previous stand brake alert pace turns
     rush donor raised fall fallenRank entry repaid sinking operator started engine guard clearedAt clearedBy
     broken splitAt released interruptedCharge rootUntil`,
-    { target: "owner", landing: "point", lastShove: "shove", shots: "shot[]", valve: "valve" },
+    {
+      contacts: "contact[]",
+      target: "owner",
+      landing: "point",
+      lastShove: "shove",
+      shots: "shot[]",
+      valve: "valve",
+    },
   ),
   valve: shape("by started"),
   shove: shape("beat", { target: "point" }),
-  shot: shape("shooter style left base index rank arrival hit damage span hold", {
+  shot: shape("shooter style left base index rank arrival hit crit damage span hold", {
     site: "siteId",
   }),
   route: shape("length refuge stairStart stairEnd ice split", {
@@ -129,6 +137,7 @@ const shapes: Record<string, Shape> = {
   ferry: shape("slide previous secured lost weighted duration returning", { riders: "owner[]" }),
   award: shape("at", { notice: "notice" }),
   boar: shape("otter health started next hit rush breakAt hitSide side impact fall previousSide", {
+    contacts: "contact[]",
     group: "owner[]",
     target: "owner",
   }),
@@ -171,6 +180,7 @@ const shapes: Record<string, Shape> = {
     rootUntil fall waiting charge hits furnaceYard rush firstDelivery finalCharge spent`,
     {
       road: "route",
+      contacts: "contact[]",
       target: "scoutId",
       landing: "point",
       lastShove: "shove",

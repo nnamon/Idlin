@@ -18,7 +18,7 @@ async function inspectHunt(page) {
   await advance(805, "SirNapsAlot");
   assert.ok(await panel.isHidden());
   assert.ok(await card.isVisible());
-  assert.match(await card.innerText(), /one kill/);
+  assert.match(await card.innerText(), /First kill/);
   await page.keyboard.press("i");
   assert.match(await panel.innerText(), /Silver heron feather/);
   await page.keyboard.press("Escape");
@@ -27,7 +27,7 @@ async function inspectHunt(page) {
   await page.keyboard.press("i");
   await advance(805, "moss_and_mud");
   assert.ok(await panel.isHidden());
-  assert.equal(await page.locator("#activity").innerText(), "Facing the mantled heron");
+  assert.equal(await page.locator("#activity").innerText(), "Fighting");
   const recalled = await page.evaluate(() => {
     const copy = unpackWorld(packWorld(town), viewers);
     if (!issueOrder(copy, selected.name, "home")) return false;
@@ -40,16 +40,16 @@ async function inspectHunt(page) {
   assert.match(await panel.innerText(), /Silver heron feather/);
   await advance(996, "moss_and_mud");
   assert.match(await panel.innerText(), /Red heron feather/);
-  assert.equal(await card.innerText(), "Heron hunt complete");
+  assert.equal(await card.innerText(), "Heron cleared");
   await advance(1100, "moss_and_mud");
   assert.doesNotMatch(await panel.innerText(), /feather/);
-  assert.notEqual(await card.textContent(), "Heron hunt complete");
+  assert.notEqual(await card.textContent(), "Heron cleared");
   await advance(8241, "pixel_pete");
   assert.ok(await panel.isHidden());
-  assert.equal(await page.locator("#activity").innerText(), "Preparing to return");
+  assert.equal(await page.locator("#activity").innerText(), "Preparing");
   await page.screenshot({ path: "orchard/dist/following.jpg", quality: 94 });
   await advance(8243, "pixel_pete");
-  assert.equal(await page.locator("#activity").innerText(), "Returning to the quay");
+  assert.equal(await page.locator("#activity").innerText(), "Returning");
   await page.keyboard.press("i");
   const group = (title) => panel.locator("dl").filter({ hasText: title }).innerText();
   assert.match(await group("Carried"), /Red heron feather/);
@@ -120,7 +120,7 @@ async function inspectFinder(page) {
   await shot("search");
   await press("Enter");
   assert.equal(await page.locator("#current-name").innerText(), "pixel_pete");
-  assert.equal(await page.locator("#danger").innerText(), "Incoming strike");
+  assert.equal(await page.locator("#danger").innerText(), "Incoming");
   assert.equal(await save(), before);
   await shot("incoming");
   await advance(759);
@@ -343,10 +343,10 @@ async function smoke(browser, finder = false) {
   await equipment.getByRole("button", { name: "Inspect loot" }).click({ timeout: 3000 });
   const first = equipment.locator("article").first();
   await first.getByRole("button", { name: "Next item" }).click();
-  assert.match(await first.innerText(), /#1 · magic/);
-  assert.match(await first.innerText(), /stored/);
+  assert.match(await first.innerText(), /#1\s+Magic\s+Coat\s+Lv 1/);
+  assert.match(await first.innerText(), /Stored/);
   await first.getByRole("button", { name: "Wear" }).click();
-  assert.match(await first.innerText(), /worn/);
+  assert.match(await first.innerText(), /Worn/);
   assert.ok(await page.evaluate(() => selected.loot[0].state === "worn"));
   assert.ok(
     await first.evaluate((row) => {
@@ -354,15 +354,19 @@ async function smoke(browser, finder = false) {
       const lines = [...row.querySelectorAll("p")];
       return (
         panel.scrollHeight <= panel.clientHeight &&
-        lines.length === 2 &&
-        lines[0].getBoundingClientRect().bottom <= lines[1].getBoundingClientRect().top
+        lines.length === 3 &&
+        lines.every(
+          (line, i) =>
+            line.scrollWidth <= line.clientWidth &&
+            (!i || lines[i - 1].getBoundingClientRect().bottom <= line.getBoundingClientRect().top),
+        )
       );
     }),
   );
   await equipment.screenshot({ path: "orchard/dist/loot.png" });
   await page.screenshot({ path: "orchard/dist/loot.jpg", quality: 94 });
   await first.getByRole("button", { name: "Store" }).click();
-  assert.match(await first.innerText(), /stored/);
+  assert.match(await first.innerText(), /Stored/);
   assert.deepEqual(errors, []);
   console.log("Passed: launch, follow, playback, crossing, both landings and resume");
 }

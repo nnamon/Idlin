@@ -50,7 +50,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       while (town.tick < 8027) stepTown(town);
       draw();
     });
-    assert.equal(await page.locator("#haul").innerText(), "Steps cleared by pixel_pete");
+    assert.equal(await page.locator("#haul").innerText(), "Clear pixel_pete");
     await page.screenshot({ path: "orchard/dist/stair-return.jpg", quality: 95 });
     for (const [file, url] of [
       ["webp", result.film],

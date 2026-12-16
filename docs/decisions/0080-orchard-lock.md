@@ -88,7 +88,9 @@ needs room to gather speed; a planted boot carries the turn. A heavy cloak
 settles differently from ribbon. Draw the pose and occlusion for the actual
 bearing. Stretching a finished frame cannot supply the missing drawing.
 
-Keep names and orders quiet enough to see the scene. The accepted starting
+Keep names and orders quiet enough to see the scene. Follow
+[0082](0082-orchard-hud.md) for new UI. Use drawn symbols, counters
+and short tags. Keep each fact separate and pair colour with a shape or word. The accepted starting
 point for Following is a compact 35% background wash, with opaque lettering.
 Do not turn the broadcast into a phone interface or a single-character stage.
 

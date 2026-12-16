@@ -79,7 +79,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     });
     for (const [i, ext] of ["webp", "png"].entries())
       fs.writeFileSync("orchard/dist/vigil." + ext, Buffer.from(result[i].split(",")[1], "base64"));
-    assert.match(result[2], /Fog lifted/);
+    assert.match(result[2], /Bell/);
     await page.screenshot({ path: "orchard/dist/vigil.jpg", quality: 96 });
     assert.deepEqual(errors, []);
   } finally {

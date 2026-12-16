@@ -53,11 +53,12 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       while (field.tick < 800 && selected.wounds < 3) stepVoyage(town);
       draw();
     });
-    assert.match(await page.locator("#haul").textContent(), /3 wounds · Retreat/);
-    assert.equal(await page.locator("#danger").textContent(), "Hit · 3/5");
+    assert.equal(await page.locator("#danger .life .filled").count(), 2);
+    assert.equal(await page.locator("#haul").textContent(), "Opal");
+    assert.equal(await page.locator("#danger").textContent(), "Hit");
     await page.screenshot({ path: "orchard/dist/find-wounds.jpg", quality: 95 });
     await page.keyboard.press("d");
-    assert.match(await page.locator("#haul").textContent(), /Death on fifth hit/);
+    assert.match(await page.locator("#haul").textContent(), /Pushing/);
     await page.keyboard.press("i");
     assert.match(await page.locator("#orders").innerText(), /Stay at four wounds/);
     const result = await page.evaluate(() => {
@@ -114,11 +115,11 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
     console.log("Opal", result[0]);
     for (const [i, name] of ["fall.webp", "fall.png", "fall-detail.png"].entries())
       fs.writeFileSync("orchard/dist/" + name, Buffer.from(result[i + 1].split(",")[1], "base64"));
-    assert.equal(await page.locator("#activity").textContent(), "Killed by the spring drake");
+    assert.equal(await page.locator("#activity").textContent(), "Fallen");
     await page.screenshot({ path: "orchard/dist/opal-recovery.jpg", quality: 94 });
     await page.reload();
     await page.waitForFunction(() => window.built);
-    assert.equal(await page.locator("#activity").textContent(), "Killed by the spring drake");
+    assert.equal(await page.locator("#activity").textContent(), "Fallen");
     await page.keyboard.press("h");
     assert.equal(await page.evaluate(() => selected.state), "fallen");
     await page.evaluate(() => {
@@ -149,7 +150,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       while (field.tick < 654) stepVoyage(town);
       draw();
     });
-    assert.match(await page.locator("#haul").textContent(), /Next hit fatal/);
+    assert.match(await page.locator("#haul").textContent(), /Fatal hit/);
     await page.screenshot({ path: "orchard/dist/pursuit.jpg", quality: 94 });
     const pursuit = await page.evaluate(() => {
       const field = town.expedition;
