@@ -168,12 +168,16 @@ const shapes: Record<string, Shape> = {
       nextSite: "siteId",
       pickup: "pickup",
       deckPath: "route",
+      quay: "quay",
+      approach: "approach",
       deliveries: "counts",
       lostKit: "counts",
       lastRecovery: "recovery",
     },
   ),
   recovery: shape("tick hp allies action reason hurt"),
+  quay: shape("road side rank remaining previous entering"),
+  approach: shape("road side distance ticks left paused"),
   pickup: shape("index facing", { spur: "route" }),
   site: shape(
     `id name yieldSize stock picked banked danger engine guard springDrake west hp rank lastHit

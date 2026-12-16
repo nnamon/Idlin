@@ -194,6 +194,7 @@ function validateExpedition(town, frame = false) {
     field.tick >= 0 &&
     field.tick <= basinDeadline &&
     orchardRules.ward.validTraffic(field) &&
+    orchardRules.quay.valid(field.crew) &&
     [1, 2, 4].includes(field.zoom) &&
     field.focus?.length === 2 &&
     field.siege &&
@@ -376,5 +377,6 @@ function stepVoyage(town, arrivals) {
     if (member.look.floweringHem && member.basinOriginal) scout.originalLook = member.basinOriginal;
     else member.basinOriginal = member.look;
   }
+  orchardRules.quay.arrange(field.crew);
   town.expedition = field;
 }

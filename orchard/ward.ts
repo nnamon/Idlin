@@ -139,38 +139,6 @@ export function advance(
   return Math.max(0, Math.min(path.length, at + direction * pace));
 }
 
-// Form a single folded line on the apron. The next walker takes the gate
-// as the preceding worker opens a full gap on the ramp.
-function place(index: number) {
-  if (index === 0) return [0, 0] as const;
-  const row = Math.floor((index - 1) / 13);
-  const across = (index - 1) % 13;
-  const column = row % 2 ? 13 - across : across + 1;
-  return [-14 * column + (row % 2 ? 6 : 0), row * 14 + Math.min(column, 6) * 2] as const;
-}
-export function waiting(crew: Walker[], fraction: number, pace: number) {
-  const line = new Map<number, { x: number; y: number; dx: number; dy: number; phase: number }>();
-  if (crew.length <= 20) return line;
-  let gap = 1;
-  for (const m of crew)
-    if (m.deckAt > m.priorDeck && m.deckAt < 20)
-      gap = Math.min(gap, (m.priorDeck + (m.deckAt - m.priorDeck) * fraction) / (5 * pace));
-  for (const m of crew) {
-    if (m.delay || m.priorRun || m.state !== "home" || m.deckAt || m.priorDeck) continue;
-    const i = line.size;
-    const [x, y] = place(i + 1),
-      [u, v] = place(i);
-    line.set(m.index, {
-      x: x + (u - x) * gap,
-      y: y + (v - y) * gap,
-      dx: gap < 1 ? u - x : 0,
-      dy: gap < 1 ? v - y : 0,
-      phase: (i + 1 - gap) * 0.4,
-    });
-  }
-  return line;
-}
-
 // Walk between the rails, then branch to the assigned winch. The far
 // ranks approach through the gaps between the nearer stations.
 export function aisle(x: number, y: number, upper: boolean): [number, number][] {

@@ -568,8 +568,24 @@ Above 20, `ward.advance` checks the shared approach before a worker
 leaves the quay or a winch. Climbers follow one another up the flight.
 Both decks keep at least 13 units between walkers on the ramp. The
 back rail needs two extra strides when its path crosses the stair in
-projection. The painted stair and all winches stay in place. The queue
-folds across the apron when a whole crew returns together.
+projection. The painted stair and all winches stay in place.
+
+At a large landing, citizens waiting to set out stand in two files on
+each of the five roads. A recall can send them back to the ramp before
+they leave. The files also take groups returning empty-handed before
+the siege. Deliveries continue straight to the gate. Each scout keeps
+their road, side and place in the checkpoint. When a place opens, only
+the people behind it in that file advance. A step of 13 units takes six
+ticks. The walk to the ramp uses the centre of the road.
+Two people waiting at the gate hold the heads of the files. A recall
+can catch walkers inside the first places. They approach in order of
+distance, with Pears and Flax sharing the last bend. A paused approach
+keeps its position across a restart.
+
+`quay-test.cjs` checks the opening recall and a second run recalled
+at tick 300, including a restart while a scout joins the file.
+`ward-view.cjs --quay` compares live and replay frames at both widths.
+The empty crop marks the waiting places for inspection.
 
 A lone walker or the last worker up a clear ramp can turn immediately.
 A worker with others behind them finishes the walk before turning.
@@ -589,7 +605,10 @@ checkpoint give the direction of travel, including after a restart.
 A worker only contributes at the last point, after
 unloading. On reassignment they must walk to the foot of the ramp before
 making progress on their next road. The three road lanes converge over
-the last 35 units. Keep the upper stations behind the stair head and the
+the last 35 units for crews through 20. Larger crews walk down the
+centre for the first 220 units from the gate, then fan out over 35
+units. `ward-view.cjs --opening` shows ticks 30–80 with no orders.
+Keep the upper stations behind the stair head and the
 lower stations out of the passage to the ramp. `wardMachinery` draws the
 shafts behind the workers and the foreground railing covers their feet.
 

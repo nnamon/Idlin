@@ -12,6 +12,7 @@ export * as occupations from "./occupations.ts";
 export * as population from "./population.ts";
 export * as programs from "./programs.ts";
 export * as progression from "./progression.ts";
+export * as quay from "./quay.ts";
 export * as recipes from "./recipes.ts";
 export * as routes from "./routes.ts";
 export * as spotlight from "./spotlight.ts";

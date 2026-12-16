@@ -273,6 +273,7 @@ function loadBasinGround() {
 function startBasin(world) {
   loadBasinGround();
   resetBasin(world);
+  orchardRules.quay.arrange(world.crew);
 }
 const basinRoads = new Map();
 for (const { id, points } of [...basinDefinitions, basinMill]) {
@@ -345,6 +346,8 @@ function resetBasin(world, journeys = 0) {
     member.recall = false;
     member.nextSite = null;
     member.run = member.priorRun = 0;
+    delete member.quay;
+    delete member.approach;
     member.deckPath = wardRoute(member.index, world.crew.length);
     member.deckAt = member.priorDeck = 0;
     member.state = "out";
@@ -565,6 +568,8 @@ function stepBasin(world, town) {
       )
     : null;
   const turn = world.crew.length > 20 ? orchardRules.ward.traffic(world) : null;
+  const pause =
+    turn && orchardRules.quay.advance(world.crew, turn.holdQuay, world.tick < wardStart);
   for (const member of world.crew) {
     const site = member.site;
     member.priorRun = member.run;
@@ -592,6 +597,14 @@ function stepBasin(world, town) {
       continue;
     }
     member.beat++;
+    if (pause?.has(member)) continue;
+    if (member.quay || member.approach) {
+      if (member.approach && member.state === "back") {
+        const { distance, left, ticks } = member.approach;
+        member.run = (distance / 6) * Math.min(1, left / (ticks - 4));
+      }
+      continue;
+    }
     if (member.state === "home") {
       member.deckAt = wardStep(world, member, previousDeck, turn);
       continue;
@@ -1374,16 +1387,15 @@ function drawBasin(world, fraction, preparing = false) {
   }
   if (preparing) return;
   for (const shot of world.shots) drawBasinShot(pen, shot, clock);
-  const queue = orchardRules.ward.waiting(world.crew, fraction, deckPace);
   visible = world.crew
     .map((member) => {
-      const waiting = queue.get(member.index);
+      const waiting = orchardRules.quay.pose(basinRoads, member, fraction);
       if (waiting)
         return {
           member,
           aboard: true,
-          left: basinGate[0] + waiting.x,
-          base: basinGate[1] + waiting.y,
+          left: waiting.x,
+          base: waiting.y,
           travel: 0,
           dx: waiting.dx,
           dy: waiting.dy,
@@ -1402,7 +1414,9 @@ function drawBasin(world, fraction, preparing = false) {
       const [from, grade] = start === along ? [left, base] : position(segment, start);
       const [next, level] = position(segment, start + 1);
       const offset =
-        aboard || member.site === world.mill ? 0 : basinLane(member) * Math.min(1, travel / 35);
+        aboard || member.site === world.mill
+          ? 0
+          : basinLane(member) * orchardRules.quay.laneWidth(world.crew.length, travel);
       return {
         member,
         aboard,
@@ -1421,7 +1435,10 @@ function drawBasin(world, fraction, preparing = false) {
         ? !!(dx || dy)
         : aboard
           ? member.deckAt !== member.priorDeck
-          : (state === "out" || state === "approach" || back) && !member.delay;
+          : (state === "out" ||
+              state === "approach" ||
+              (back && (world.crew.length <= 20 || member.run !== member.priorRun))) &&
+            !member.delay;
     // The final stair step still interpolates after the simulation reaches the winch.
     const winding = !walking && tendingWard(member, world.tick);
     const fallen = state === "fallen";
@@ -1473,17 +1490,19 @@ function drawBasin(world, fraction, preparing = false) {
     const ranged =
       member.style !== "Sword" && (mode === 0 || state === "fight" || state === "hurt" || fallen);
     if (
-      walking
-        ? back
-          ? dx > 0
-          : dx < 0
-        : ranged
-          ? left > basinTarget(member.site)[0]
-          : state === "gather" && member.pickup
-            ? member.pickup.facing < 0
-            : (fallen || state === "hurt") && member.returnLength != null
-              ? dx > 0
-              : (member.site.west || member.site.name === "Wool") && state !== "home"
+      waiting && !walking
+        ? left > basinGate[0]
+        : walking
+          ? back
+            ? dx > 0
+            : dx < 0
+          : ranged
+            ? left > basinTarget(member.site)[0]
+            : state === "gather" && member.pickup
+              ? member.pickup.facing < 0
+              : (fallen || state === "hurt") && member.returnLength != null
+                ? dx > 0
+                : (member.site.west || member.site.name === "Wool") && state !== "home"
     )
       pen.scale(-1, 1);
     const size = basinScale;

@@ -9,25 +9,6 @@ const controls = new Map([
   [15, "777049b4192f4110d3ba577478cb2e96ba4d9e2ab53b12d36af46818e825f651"],
   [20, "b20f0cf71d803c7e5f55795335bf90fc28d5c9a0e67823a152ba91c8cc05d474"],
 ]);
-const { waiting } = require("./ward.ts");
-const line = Array.from({ length: 64 }, (_, index) => ({
-  index,
-  state: "home",
-  priorDeck: 0,
-  deckAt: 0,
-}));
-assert.equal(waiting(line.slice(0, 20), 0, native.deckPace).size, 0);
-line[0].deckAt = native.deckPace;
-line[1].delay = 1;
-line[2].priorRun = 1;
-for (const fraction of [0, 0.5, 1]) {
-  const queue = waiting(line, fraction, native.deckPace);
-  assert.equal(queue.size, 61);
-  assert.equal(queue.get(3).x, -14 + (14 * fraction) / 5);
-  const places = [...queue.values()];
-  for (const [i, a] of places.entries())
-    for (const b of places.slice(i + 1)) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) >= 6);
-}
 const long = process.env.IDLIN_LONG === "1";
 function run(r, n, initial, at, reverse, restore) {
   const names = Array.from({ length: n }, (_, i) => "Demo" + String(i + 1).padStart(2, "0"));
@@ -64,8 +45,8 @@ function run(r, n, initial, at, reverse, restore) {
       }
       if (f.tick === 26) r.basinOrder(f.crew[3], f.sites[0]);
       if (f.tick === 29) r.basinOrder(f.crew[3], null);
-      if (f.tick === 105) r.basinOrder(f.crew[10], f.sites[0]);
-      if (f.tick === 200) r.basinOrder(f.crew[11], f.sites[1]);
+      if (f.tick === 105) r.basinOrder(f.crew[2], f.sites[0]);
+      if (f.tick === 200) r.basinOrder(f.crew[0], f.sites[1]);
       if (f.tick === 600) for (const m of f.crew) r.basinOrder(m, f.sites[0]);
       if (f.tick === 760) for (const m of f.crew) r.basinOrder(m, null);
     }
@@ -131,12 +112,12 @@ function run(r, n, initial, at, reverse, restore) {
         }
       }
     if (reverse === true && f.tick === 106)
-      assert.ok(f.crew[10].deckAt > f.crew[10].priorDeck, "Turned into climbers");
+      assert.ok(f.crew[2].deckAt > f.crew[2].priorDeck, "Turned into climbers");
     if (reverse === true) {
-      if (f.tick === 106) assert.equal(r.fieldActivity(f.crew[10], f), "Boarding");
-      if (f.tick === 181) assert.equal(r.fieldActivity(f.crew[10], f), "Waiting for the stairs");
-      if (f.tick === 251) assert.equal(r.fieldActivity(f.crew[10], f), "Going ashore");
-      if (f.tick === 340) for (const i of [10, 11]) assert.equal(f.crew[i].deckAt, 0);
+      if (f.tick === 106) assert.equal(r.fieldActivity(f.crew[2], f), "Boarding");
+      if (f.tick === 181) assert.equal(r.fieldActivity(f.crew[2], f), "Waiting for the stairs");
+      if (f.tick === 251) assert.equal(r.fieldActivity(f.crew[2], f), "Going ashore");
+      if (f.tick === 350) for (const i of [2, 0]) assert.equal(f.crew[i].deckAt, 0);
     }
     if (ready === n) finish ??= f.tick;
     if (waves.has(f.tick)) counts.push(f.siege.workers);
@@ -197,7 +178,7 @@ function departure(r) {
   r.stepVoyage(early);
   for (const m of field.crew) r.basinOrder(m, null);
   while (field.tick < 48) r.stepVoyage(early);
-  const tail = field.crew[10];
+  const tail = field.crew.find((m) => m.deckAt === 2 * r.deckPace);
   assert.equal(tail.deckAt, 2 * r.deckPace);
   r.basinOrder(tail, field.sites[0]);
   for (let i = 0; i < 3; i++) r.stepVoyage(early);
@@ -206,7 +187,10 @@ function departure(r) {
   // towards a file held at the ramp head.
   const old = r.unpackWorld(initial, names),
     crew = old.expedition.crew;
-  for (const m of crew) r.basinOrder(m, null);
+  for (const m of crew) {
+    delete m.quay;
+    r.basinOrder(m, null);
+  }
   r.basinOrder(crew[10], old.expedition.sites[0]);
   crew[10].deckAt = 152;
   crew[10].priorDeck = 152 + r.deckPace;
