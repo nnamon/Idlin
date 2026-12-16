@@ -51,6 +51,53 @@ for (const { routes, deck } of [require("./rules.ts"), browser]) {
     [0, 0, 6],
   );
 
+  // Equal arrival times must leave exactly six ticks between walkers.
+  for (const x of [763, 836]) {
+    const pair = [0, 1].map((index) => ({
+      transfer: { path: layout.approachBerth({ index }, [x, 402], x), at: 0, previous: 0 },
+    }));
+    deck.scheduleDeck(pair, 1);
+    assert.deepEqual(
+      pair.map((m) => m.transfer.wait),
+      [0, 6],
+    );
+  }
+
+  for (const sign of [1, -1]) {
+    const crossing = (before, after, walked = 0) => {
+      const points = [
+        [785 - before, 402],
+        [785, 402],
+        [785 + after, 402],
+      ];
+      const path = routes.route(sign > 0 ? points : points.reverse());
+      const at = sign > 0 ? walked : path.length - walked;
+      return { transfer: { path, at, previous: at } };
+    };
+    // Give the second walker exactly enough slack for each spacing policy.
+    for (const slack of [3, 4, 5, 6]) {
+      const pair = [crossing(22, 24 + 4.6 * slack), crossing(22, 24)];
+      deck.scheduleDeck(pair, sign);
+      assert.deepEqual(
+        pair.map((m) => m.transfer.wait),
+        [0, slack < 4 ? 0 : slack],
+      );
+    }
+    // A late joiner can cross exactly six ticks after someone who has
+    // passed the head. One distance unit inside that gap costs a tick.
+    for (const [distance, wait] of [
+      [23, 0],
+      [22.999999, 1],
+    ]) {
+      const leader = crossing(22, 160, 26.6);
+      const joiner = crossing(distance, 25);
+      const restored = JSON.parse(JSON.stringify([joiner, leader]));
+      deck.scheduleDeck(restored, sign);
+      assert.deepEqual(restored[1], leader);
+      assert.equal(restored[0].transfer.wait, wait);
+    }
+  }
+
   // Send everyone through one gangway, then reverse the same paths.
   const crew = layout.berths.map((seat, index) => {
     const path = layout.approachBerth({ index }, [985, 602], 985);

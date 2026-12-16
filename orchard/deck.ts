@@ -136,7 +136,11 @@ export function deckPoint(path: Route, at: number): Point {
   const aisle = 376 + 13 * clearance * clearance * (3 - 2 * clearance);
   return [point[0], point[1] + (aisle - point[1]) * t * t * (3 - 2 * t)];
 }
-// Reserve the instant each walker passes the head of the narrow flight.
+// Reserve the flight in millionths of a drawing unit. Fractional tick
+// subtraction can round a six-tick gap up to seven when two slots coincide.
+const units = (distance: number) => Math.round(distance * 1_000_000);
+const stride = units(pace);
+
 // Each tick an approaching walker covers 4.6 units. Delay at the origin
 // so the gangway and treads remain clear of anyone waiting their turn.
 function deckSlot(trip: Trip, sign: Direction) {
@@ -148,7 +152,7 @@ function deckSlot(trip: Trip, sign: Direction) {
   if (head < 0 && !upper && (base < 380 || base > 411 || start < 697)) return null;
   const stop =
     head >= 0 ? trip.path.stops[head]! : upper ? trip.path.stops.at(-3)! - 88 : start - 785;
-  return ((stop - trip.at) * sign) / pace + (trip.wait ?? 0);
+  return (units(stop) - units(trip.at)) * sign + (trip.wait ?? 0) * stride;
 }
 function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number) {
   const due = deckSlot(trip, sign);
@@ -158,9 +162,10 @@ function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number) 
     .filter((time) => time !== null)
     .sort((a, b) => a - b);
   for (const spacing of [6, 5, 4]) {
+    const gap = spacing * stride;
     let wait = 0;
-    for (const time of booked) {
-      if (Math.abs(due + wait - time) < spacing) wait = Math.ceil(time + spacing - due);
+    for (const slot of booked) {
+      if (Math.abs(due + wait * stride - slot) < gap) wait = Math.ceil((slot + gap - due) / stride);
     }
     if (wait <= slack) {
       trip.wait = wait;
@@ -170,14 +175,15 @@ function bookFlight(trip: Trip, sign: Direction, others: Trip[], slack: number) 
 }
 export function scheduleDeck(crew: readonly { transfer: Trip }[], sign: Direction) {
   // A late arrival can change the queue only for people still at the origin.
-  const remaining = (t: Trip) => (sign > 0 ? t.path.length - t.at : t.at);
+  const started = (t: Trip) => t.at !== (sign > 0 ? 0 : t.path.length);
+  const remaining = (t: Trip) => (sign > 0 ? units(t.path.length) - units(t.at) : units(t.at));
   const trips = crew.map((m) => m.transfer).sort((a, b) => remaining(b) - remaining(a));
   if (!trips.length) return;
-  const ticks = (t: Trip) => Math.ceil(remaining(t) / pace);
+  const ticks = (t: Trip) => Math.ceil(remaining(t) / stride);
   const duration = ticks(trips[0]!);
-  const ready = trips.filter((t) => remaining(t) !== t.path.length);
+  const ready = trips.filter(started);
   for (const trip of trips) {
-    if (remaining(trip) !== trip.path.length) continue;
+    if (started(trip)) continue;
     trip.wait = 0;
     bookFlight(trip, sign, ready, duration - ticks(trip));
     ready.push(trip);
