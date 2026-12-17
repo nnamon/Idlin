@@ -2234,6 +2234,7 @@ function huntFlights(clock, targets) {
   }
 }
 function draw() {
+  voyageSound(town.expedition ?? town);
   combatBounds.length = 0;
   if (basinMode) return drawBasin(town, elapsed / 100);
   if (voyageMode) {
@@ -3868,6 +3869,7 @@ window.onkeydown = (event) => {
   if (event.metaKey || event.altKey || event.ctrlKey) return;
   if (event.repeat) return;
   const key = nextSeatKey(event);
+  if (key === "s" && (stream || event.shiftKey)) return toggleSound();
   if (key === "escape" && !orders.hidden) return toggleOrders(inspecting);
   if (key === " " && event.target instanceof HTMLButtonElement) return;
   if (key === " " && !stream) {

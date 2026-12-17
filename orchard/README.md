@@ -137,8 +137,9 @@ Press 1 for sword, 2 for musket, 3 for bow or 4 for briar magic. The
 Following card shows their choice. The ordinary `?basin` landing remembers
 each citizen's style in this browser. Choose 1 to return to Sword. Named
 encounter starts use their own equipment and leave those choices alone.
-S toggles the musket sound (off by
-default). The [Copper mine start](index.html?basin&sortie) opens on a
+Shift+S toggles sound throughout the voyage. S also works in the Basin.
+Sound starts off. Listen for hits, musket fire, a double chime for loot
+and a horn when shield work starts. The [Copper mine start](index.html?basin&sortie) opens on a
 mixed party as the gunner comes into range. The rest of the expedition
 continues while you watch. Escape shows the whole valley.
 

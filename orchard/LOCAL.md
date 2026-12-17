@@ -9,7 +9,11 @@ In a terminal in this folder, run
 node orchard/owner.cjs data/voyage.json --voyage --viewer
 ```
 
-Open http://127.0.0.1:4320/ on this computer. Choose Find citizen or
+Open http://127.0.0.1:4320/ on this computer. Press S in the broadcast to toggle sound.
+Hits and musket shots are quiet. A double chime marks a hunt drop and a
+horn calls the crew to the shield. Sound starts off on each page load.
+
+Choose Find citizen or
 press / to search current names, then use the arrows and Enter. Escape
 closes search. F follows the next citizen. A chevron marks danger
 and the card shows attack warnings. When your followed citizen hits an

@@ -977,7 +977,7 @@ function bindBasin(world, voyage = false) {
     }
     if (key === "o" && selected) return toggleSites();
     if (key === "escape" && showingSites) return toggleSites();
-    if (key === "s") toggleBasinSound(world.tick);
+    if (key === "s") return toggleSound();
     if (stream && key !== "f" && key !== "escape") return;
     if (key === "d" && canPush(selected)) selected.push = !selected.push;
     if (key === "m" && canMill(world, selected)) selected.millOrder = !selected.millOrder;

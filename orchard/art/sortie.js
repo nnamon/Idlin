@@ -212,37 +212,6 @@ function basinTarget(site, clock) {
   ];
 }
 
-let basinAudio,
-  reportBuffer,
-  reportTick = -1;
-function toggleBasinSound(tick) {
-  if (!basinAudio) {
-    basinAudio = new AudioContext();
-    const rate = basinAudio.sampleRate;
-    reportBuffer = basinAudio.createBuffer(1, rate, rate);
-    const samples = reportBuffer.getChannelData(0);
-    let low = 0,
-      seed = 74;
-    for (let index = 0; index < rate; index++) {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      const noise = seed / 2147483648 - 1,
-        time = index / rate;
-      low += 0.08 * (noise - low);
-      samples[index] =
-        0.22 * noise * Math.exp(-95 * time) +
-        low * 0.8 * Math.exp(-5 * time) +
-        0.32 * Math.sin(303 * time + 14 * (1 - Math.exp(-48 * time))) * Math.exp(-15 * time);
-      for (const delay of [0.135, 0.219]) {
-        if (time > delay) samples[index] += 0.16 * samples[index - Math.floor(rate * delay)];
-      }
-    }
-  } else if (basinAudio.state === "running") {
-    basinAudio.suspend();
-    return;
-  }
-  reportTick = tick - 1;
-  basinAudio.resume();
-}
 const smokeBrushes = new Map();
 function smokeBrush(tone) {
   if (!smokeBrushes.has(tone)) {
@@ -302,13 +271,7 @@ function drawFlight(ink, shot, clock, [end, level], facing, hit) {
     }
   }
   if (gun) {
-    if (age < 1 && basinAudio?.state === "running" && reportTick < arrival - flight) {
-      reportTick = arrival - flight;
-      const source = basinAudio.createBufferSource();
-      source.buffer = reportBuffer;
-      source.connect(basinAudio.destination);
-      source.start();
-    }
+    if (age < 1) musketReport(arrival - flight);
     ink.save();
     ink.translate(start, top);
     ink.scale(facing, 1);
