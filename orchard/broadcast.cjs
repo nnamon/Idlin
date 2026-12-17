@@ -86,13 +86,6 @@ function broadcast(owner, voyage, onError, chat) {
     )
       return finish(403);
     if (chat && url.startsWith("/chat")) return chat(req, res, finish);
-    if (chat && url === root)
-      res.setHeader(
-        "Content-Security-Policy",
-        res
-          .getHeader("Content-Security-Policy")
-          .replace("frame-ancestors 'none'", "frame-ancestors 'self'"),
-      );
     if (req.method !== "GET") return finish(405);
     if (url === "/" && voyage) {
       res.setHeader("Location", root);

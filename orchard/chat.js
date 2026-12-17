@@ -22,28 +22,30 @@
     if (r.help) return r.help + " " + r.example;
     return r.hint ?? (r.accepted ? "Order accepted." : "Order refused.");
   }
-  function log(id, items, empty) {
-    const box = get(id),
-      key = JSON.stringify([empty, items]);
-    if (box.dataset.key === key) return;
-    box.dataset.key = key;
-    box.replaceChildren();
-    if (!items.length) box.textContent = empty;
-    for (const item of items) {
+  let previous;
+  function log(items) {
+    const box = get("feed"),
+      key = JSON.stringify(items);
+    if (previous === key) return;
+    const follow = !previous || box.scrollHeight - box.scrollTop - box.clientHeight < 24;
+    previous = key;
+    const lines = items.map((item) => {
       const line = document.createElement("p");
-      if (item.name) {
+      if (item.type === "game") {
+        line.className = "game";
+        line.textContent = item.text;
+      } else {
+        const publicChat = item.type === "chat";
         const author = document.createElement("b");
-        author.textContent = item.name + " ";
-        line.append(author);
+        author.textContent = (publicChat ? item.name : item.command ? "You" : "Private") + " ";
+        if (publicChat) author.style.color = item.color ?? "#b6b8c4";
+        else line.className = "private";
+        line.append(author, publicChat ? item.text : (item.command ?? describe(item)));
       }
-      if (item.command) {
-        const code = document.createElement("code");
-        code.textContent = item.command;
-        line.append(code);
-      } else line.append(document.createTextNode(id === "inbox" ? describe(item) : item.text));
-      box.append(line);
-    }
-    box.scrollTop = box.scrollHeight;
+      return line;
+    });
+    box.replaceChildren(...lines);
+    if (follow) box.scrollTop = box.scrollHeight;
   }
   function controls() {
     const a = current();
@@ -90,17 +92,9 @@
     const a = current();
     get("account").value = selected;
     get("count").textContent = accounts.filter((a) => !a.standby).length + " / 64";
-    get("title").textContent = "Private · " + a.name;
-    log("room", data.room, "Messages here are visible to all test accounts.");
-    log(
-      "inbox",
-      data.inbox,
-      a.standby
-        ? "Crew full. Only offline players who haven’t boarded can lose a seat."
-        : a.pending
-          ? "You board at the next landing. Try !help."
-          : "Try !help or inspect your rules with !rules hunt.",
-    );
+    get("host").setAttribute("aria-pressed", String(a.streamer));
+    get("feed").setAttribute("aria-label", "Chat as " + a.name);
+    log(data.feed);
   }
   async function request(action = "state", text) {
     if (action === "state" && (busy || polling)) return;
@@ -138,11 +132,10 @@
         if (data.ok) {
           if (action === "message") get("text").value = "";
           get("change").hidden = true;
-        } else
-          get("feedback").textContent =
-            action === "message"
-              ? "Message refused. Check the reply or command length."
-              : "Choose an unused name of up to 25 letters or digits.";
+        } else if (action === "message") {
+          if (!text.startsWith("!") || !data.feed.at(-1)?.hint)
+            get("feedback").textContent = "Message refused. Check the length or try again.";
+        } else get("feedback").textContent = "Check the crew limit and choose an unused name.";
       }
     } catch (e) {
       if (turn === generation) get("feedback").textContent = e.message;
@@ -158,11 +151,11 @@
     generation++;
     selected = handle;
     get("account").value = selected;
-    get("text").value = get("feedback").textContent = get("title").textContent = "";
+    get("text").value = get("feedback").textContent = "";
     get("change").hidden = true;
     get("name").value = "";
-    get("inbox").replaceChildren();
-    delete get("inbox").dataset.key;
+    get("feed").replaceChildren();
+    previous = undefined;
     polling = 0;
     controls();
     request();
@@ -188,12 +181,6 @@
   get("send").onsubmit = (e) => {
     e.preventDefault();
     if (!busy) request("message", get("text").value);
-  };
-  get("examples").onclick = (e) => {
-    if (e.target.tagName === "BUTTON") {
-      get("text").value = e.target.textContent;
-      get("text").focus();
-    }
   };
   controls();
   if (!token) {

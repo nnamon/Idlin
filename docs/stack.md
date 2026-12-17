@@ -94,10 +94,13 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
   stream. For another allowed origin, replace only the origin in the link.
   The key gives full control of every test account, including the streamer.
 
-  Choose a citizen to chat or try `!help`. Click a command example to edit
-  it before sending. The Streamer button selects the original account even
-  after a rename. Join adds a citizen at the next landing. Until then the
-  account can chat and ask for help. Disconnect leaves the citizen playing.
+  Open the link in a separate window. **Broadcast ↗** opens the game.
+  Choose a citizen to chat or type `!help` for commands. The feed mixes
+  public messages with the selected account’s private orders and replies.
+  Switching accounts clears those private lines. The Streamer button selects the original account even
+  after a rename. Join reserves a place at the next landing. Until then the
+  account can chat and ask for help. Citizens aboard keep playing while offline. At capacity a new arrival
+  can take an offline reservation before boarding.
   Rejoin resumes control. For a trade during travel, use
   `!give 1 Rowan` with a piece you own and the recipient’s current name.
   Switch to the recipient and send `!accept 1`.

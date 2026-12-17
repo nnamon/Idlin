@@ -3,177 +3,168 @@
 }
 :root {
   color-scheme: dark;
-  font: 15px / 1.45 system-ui;
-  color: #f5ebd5;
-  background: #07151a;
-}
-body,
-h1,
-h2,
-h3,
-p {
-  margin: 0;
-}
-main {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) clamp(340px, 26vw, 450px);
-  height: 100dvh;
-}
-.stage {
-  align-self: center;
-}
-header,
-.row,
-form,
-#examples {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-}
-header {
-  justify-content: space-between;
-}
-.stage header {
-  margin: 0 20px 12px;
-}
-h1,
-h2 {
   font:
-    normal 24px Georgia,
-    serif;
-  color: #ffdc9f;
+    13px / 1.45 system-ui,
+    sans-serif;
+  background: #0f1012;
+  color: #efeff1;
 }
-a,
-#status,
-#count {
-  color: #9ddbc8;
-  font-size: 13px;
-}
-iframe {
-  display: block;
-  width: 100%;
-  aspect-ratio: 16 / 9;
-  border: 0;
-}
-aside {
-  background: #102429;
-  border-left: 1px solid #345157;
+body {
+  margin: 0;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
-  gap: 10px;
-  padding: 16px;
-  min-height: 0;
 }
-button,
-input,
-select {
-  font: inherit;
-  background: #1c363d;
-  border: 1px solid #466068;
-  border-radius: 5px;
-  color: inherit;
-  padding: 8px;
-  min-width: 0;
+header,
+footer {
+  padding: 9px 11px;
+  background: #16171a;
+}
+header {
+  border-bottom: 1px solid #303136;
+}
+footer {
+  border-top: 1px solid #303136;
+}
+.row,
+form:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.tools {
+  color: #adaeb6;
+  margin-top: 5px;
+  font-size: 12px;
+}
+#count {
+  margin-right: auto;
+  font-variant-numeric: tabular-nums;
+}
+#count::before {
+  content: "· ";
+}
+#change {
+  margin-top: 7px;
 }
 input,
 select,
-#status {
-  flex: 1;
+button,
+a {
+  font: inherit;
+  color: inherit;
+  border: 0;
+  border-radius: 4px;
+  padding: 5px 7px;
 }
 input,
 select {
-  background: #081a20;
+  flex: 1;
+  min-width: 0;
+  background: #292a30;
 }
-button {
-  font-size: 13px;
+select {
+  font-weight: 600;
+}
+input {
+  padding: 9px;
+}
+button,
+a {
   cursor: pointer;
+  background: transparent;
+  text-decoration: none;
+  font-weight: 500;
 }
-button:hover {
-  border-color: #ffdc9f;
+button:hover,
+a:hover,
+#host[aria-pressed="true"] {
+  background: #303137;
 }
 button:disabled {
-  opacity: 0.55;
+  opacity: 0.5;
   cursor: default;
 }
-#host,
+:focus-visible {
+  outline: 2px solid #bb9cff;
+}
 #join {
-  color: #ffdc9f;
+  font-size: 20px;
+  line-height: 1;
 }
-.log {
+.tools button {
+  padding: 3px 6px;
+}
+#send button,
+#apply {
+  background: #7541c9;
+  font-weight: 600;
+  padding: 8px 12px;
+}
+#send button:hover,
+#apply:hover {
+  background: #854fea;
+}
+#feed {
   flex: 1;
-  min-height: 72px;
-  display: flex;
-  flex-direction: column;
-  background: #0b1d23;
-  border-radius: 6px;
-}
-h3 {
-  padding: 9px 11px;
-  border-bottom: 1px solid #284248;
-  color: #a9c2c5;
-  font: 600 12px system-ui;
-  letter-spacing: 0.04em;
-}
-.log div {
   overflow: auto;
-  padding: 10px;
   overflow-wrap: anywhere;
-  font-size: 14px;
+  padding: 8px 0;
+  scrollbar-width: thin;
 }
-.log p + p {
-  margin-top: 8px;
+p {
+  margin: 0;
 }
-b {
-  color: #ffdc9f;
+#feed p {
+  padding: 3px 12px;
+  white-space: pre-wrap;
 }
-.private {
-  border-left: 2px solid #7dbdaf;
+#feed p:hover {
+  background: #202126;
 }
-.private h3 {
-  color: #a0ddcd;
+#feed .private {
+  border-left: 2px solid #8366ae;
+  padding-left: 10px;
+  background: #19171f;
+  color: #cec9da;
 }
-#feedback {
-  color: #ffd39a;
-  font-size: 13px;
+#feed .private b {
+  color: #c7a9ff;
 }
-#examples {
-  flex-wrap: wrap;
+#feed b {
+  font-weight: 650;
 }
-#examples button {
-  font: 12px monospace;
-  padding: 5px 7px;
-  color: #aadbcd;
+#feed .game {
+  color: #aaaeb8;
 }
-#send button {
-  background: #e8c990;
-  color: #102429;
-  font-weight: bold;
-  padding: 10px 15px;
+#feedback:not(:empty) {
+  color: #ffad9f;
+  padding-bottom: 6px;
 }
-[hidden],
-#feedback:empty {
-  display: none;
-}
-@media (max-width: 900px) {
-  main {
-    display: block;
-    height: auto;
+@media (min-width: 740px) {
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 16px;
   }
-  .stage header {
-    margin: 8px 12px;
+  .row:first-child {
+    flex: 1;
   }
-  aside {
-    height: max(565px, calc(100dvh - 56.25vw - 46px));
-    padding: 12px;
-    gap: 8px;
+  .tools {
+    margin: 0;
   }
-  .row button {
-    padding: 6px;
+  #change {
+    flex-basis: 100%;
+  }
+}
+@media (max-width: 390px) {
+  .row {
+    gap: 2px;
+  }
+  .row button,
+  a {
+    padding-inline: 4px;
     font-size: 12px;
   }
-}
-
-code {
-  color: #9ddbc8;
-  font-size: 13px;
 }

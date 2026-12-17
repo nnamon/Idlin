@@ -18,12 +18,14 @@ function localChat(crew, owner, roster, fail) {
   for (const c of roster.citizens) add(c.id, c.revision);
   const nextId = () => "local:" + seats.size;
   while (owner.arrivalName(nextId()) || owner.pendingName(nextId())) add(nextId());
+  let sequence = 0;
   function append(log, item) {
-    log.push(item);
+    log.push({ ...item, sequence: ++sequence });
     if (log.length > 64) log.shift();
   }
   const dispatch = orderInput(crew, owner, {
-    publicMessage: (event) => append(room, event),
+    publicMessage: (event) =>
+      append(room, { ...event, color: event.name && owner.cloth(event.name) }),
     privateReply: (id, result) => append(inbox.get(id), result),
   });
   function info(handle) {
@@ -129,8 +131,9 @@ function localChat(crew, owner, roster, fail) {
           JSON.stringify({
             ...result,
             accounts: [...seats.keys()].map(info),
-            room,
-            inbox: inbox.get(id),
+            feed: [...room, ...inbox.get(id)]
+              .sort((a, b) => a.sequence - b.sequence)
+              .map(({ sequence, ...item }) => item),
           }),
           "application/json",
         );

@@ -2,9 +2,29 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { deliveryHistory, connections } = require("./input.cjs");
 
+// Highlight swatches in portrait.js, checked by local-chat-test.cjs.
+const founderLights = [
+  "#bdc7ac",
+  "#eaa571",
+  "#b99aaa",
+  "#ee7f5e",
+  "#7f9bb4",
+  "#91ac73",
+  "#c68590",
+  "#ce9350",
+  "#65a9a4",
+  "#b1ad6a",
+  "#82799b",
+  "#8bbfbf",
+  "#eeb95a",
+  "#de7985",
+  "#a2aeb0",
+];
+
 // The browser and the local owner use the same world, orders and snapshot codec.
 const {
   programs,
+  clothDyes,
   inventory,
   spotlight,
   valley,
@@ -78,6 +98,11 @@ function localClock(
   return {
     snapshot,
     currentTick: () => town.tick,
+    cloth(key) {
+      const look = town.crew.find((m) => m.name === key)?.look;
+      if (!look) return;
+      return clothDyes[look.dye]?.[2] ?? founderLights[look.face];
+    },
     frame,
     step,
     checkpoint: save,
@@ -311,6 +336,7 @@ function openClock(names, file, onError, voyage = false, binding) {
   }
   return {
     ...owner,
+    cloth: (name) => owner.cloth(resolve(name)),
     snapshot: owner.frame,
     names: [...names].sort(),
     get labels() {

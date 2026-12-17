@@ -47,13 +47,16 @@ async function check() {
     assert.equal((await post(fake)).status, 409);
     advance(4100);
     browser = await chromium.launch({ args: ["--no-sandbox"] });
-    const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
+    const page = await browser.newPage({ viewport: { width: 360, height: 680 } });
     const errors = [];
     page.on("pageerror", (e) => errors.push(e.message));
     const get = (id) => page.locator("#" + id);
     const wait = async (id, text) =>
       page.waitForFunction(
-        ([id, text]) => document.getElementById(id).innerText.includes(text),
+        ([id, text]) =>
+          id === "title"
+            ? document.getElementById("feed").getAttribute("aria-label") === "Chat as " + text
+            : document.getElementById(id).innerText.includes(text),
         [id, text],
         { timeout: 5000 },
       );
@@ -73,8 +76,8 @@ async function check() {
       await wait("title", name);
     };
     const shot = async (name) => {
-      const frame = page.frames().find((f) => f !== page.mainFrame());
-      await frame.waitForFunction(() => window.built);
+      assert.equal(page.frames().length, 1);
+      assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
       await page.screenshot({ path: "orchard/dist/test-chat-" + name + ".png" });
     };
     // Drive the chat interval explicitly to test slow responses in either order.
@@ -89,30 +92,67 @@ async function check() {
     });
     await page.goto(origin + "/chat#" + app.chat.token);
     await wait("title", host.name);
+    assert.equal(await page.locator("a").getAttribute("href"), "/");
+    assert.equal(await page.locator("a").getAttribute("target"), "_blank");
+    const swatches = fs
+      .readFileSync("orchard/portrait.js", "utf8")
+      .split("];")[0]
+      .match(/#[0-9a-f]{6}/g);
+    const members = require("./runtime.cjs").unpackWorld(
+      app.owner.frame(),
+      app.owner.names,
+      [],
+      true,
+    ).crew;
+    for (const m of members)
+      if (!m.look.dye) assert.equal(app.owner.cloth(m.name), swatches[m.look.face * 4 + 2]);
+    await send("Who has a spare coat?");
     await choose("pixel_pete");
     await send("!lens");
-    await wait("inbox", "Only the streamer");
+    await wait("feed", "Only the streamer");
     await shot("refused");
     await send("!bag");
-    await wait("inbox", "#1 Plated padded coat");
+    await wait("feed", "#1 Plated padded coat");
     await send("!item 1");
-    await wait("inbox", "lightning res");
+    await wait("feed", "lightning res");
+    await send("I can trade at the next crossing.");
+    const feed = await get("feed").innerText();
+    assert.match(
+      feed,
+      /spare coat.*!lens.*Only the streamer.*!bag.*Plated padded coat.*next crossing/s,
+    );
+    const color = await page
+      .locator("#feed p:not(.private) b")
+      .last()
+      .evaluate((el) => el.style.color);
+    assert.equal(
+      color,
+      await page.evaluate((hex) => {
+        const el = document.createElement("b");
+        el.style.color = hex;
+        return el.style.color;
+      }, app.owner.cloth("pixel_pete")),
+    );
     await shot("bag");
-    assert.doesNotMatch(await get("room").innerText(), /Plated padded coat|lightning res/);
+    assert.doesNotMatch(
+      (await page.locator("#feed p:not(.private)").allInnerTexts()).join(""),
+      /Plated padded coat|lightning res/,
+    );
     await get("host").click();
     await wait("title", host.name);
     assert.doesNotMatch(
-      await get("inbox").innerText(),
+      await get("feed").innerText(),
       /Only the streamer|Plated padded coat|lightning res/,
     );
     await send("!lens");
-    await wait("room", "shield lens");
+    await wait("feed", "shield lens");
     await shot("streamer");
     await send("!rule hunt stay if ticks>137");
     await send("!rules hunt");
-    await wait("inbox", "ticks>137");
+    await wait("feed", "ticks>137");
     await send("!rule hunt bad");
-    await wait("feedback", "refused");
+    await wait("feed", "Choose stay");
+    assert.equal(await get("feedback").innerText(), "");
     await shot("correction");
     assert.doesNotMatch(JSON.stringify(await state(accounts[1].handle)), /ticks>137/);
     // Hold a poll containing the streamer's private plan while switching seats.
@@ -139,15 +179,15 @@ async function check() {
     await page.evaluate(
       () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
     );
-    assert.doesNotMatch(await get("inbox").innerText(), /ticks>137/);
-    assert.match(await get("title").innerText(), /pixel_pete/);
+    assert.doesNotMatch(await get("feed").innerText(), /ticks>137/);
+    assert.match(await get("feed").getAttribute("aria-label"), /pixel_pete/);
     await get("host").click();
     await wait("title", host.name);
     await change("rename", "Captain");
     await change("join", host.name);
     await wait("status", "Waiting");
     await send("!help");
-    await wait("inbox", "Decisions");
+    await wait("feed", "Decisions");
     await change("rename", "Iris");
     await get("leave").click();
     await wait("status", "Offline");
@@ -178,7 +218,7 @@ async function check() {
     });
     assert.deepEqual({ label, pending }, { label: "Disconnect", pending: 2 });
     await wait("title", "Captain");
-    await wait("inbox", "ticks>137");
+    await wait("feed", "ticks>137");
     await get("account").selectOption(offline);
     await wait("title", "Iris");
     await wait("status", "Offline");
@@ -186,8 +226,8 @@ async function check() {
     await wait("status", "Waiting");
     await page.setViewportSize({ width: 390, height: 844 });
     await send("<img src=x onerror=alert(1)>");
-    await wait("room", "<img");
-    assert.equal(await page.locator("#room img").count(), 0);
+    await wait("feed", "<img");
+    assert.equal(await page.locator("#feed img").count(), 0);
     assert(await page.evaluate(() => document.body.scrollWidth <= innerWidth));
     await shot("pending");
     const duplicate = { ...fake, handle: host.handle, text: "hi" };
@@ -210,11 +250,10 @@ async function check() {
     const trade = await browser.newPage({ viewport: { width: 1280, height: 760 } });
     await trade.goto(origin + "/chat#" + app.chat.token);
     await trade.waitForSelector("#account option", { state: "attached" });
-    await trade.frames()[1].waitForFunction(() => window.built);
     await trade.fill("#text", "Who needs a spare piece?");
     await trade.press("#text", "Enter");
     await trade.waitForFunction(() =>
-      document.querySelector("#room").textContent.includes("spare piece"),
+      document.querySelector("#feed").textContent.includes("spare piece"),
     );
     for (const [name, order] of [
       ["pixel_pete", "!give 1 xXxKittyKatxXx"],
@@ -222,13 +261,13 @@ async function check() {
     ]) {
       await trade.selectOption("#account", { label: name });
       await trade.waitForFunction(
-        (name) => document.querySelector("#title").textContent.includes(name),
+        (name) => document.querySelector("#feed").getAttribute("aria-label") === "Chat as " + name,
         name,
       );
       await trade.fill("#text", order);
       await trade.press("#text", "Enter");
       await trade.waitForFunction(
-        () => document.querySelector("#inbox").textContent.includes("Order accepted"),
+        () => document.querySelector("#feed").textContent.includes("Order accepted"),
         undefined,
         { timeout: 4000 },
       );
@@ -254,7 +293,6 @@ async function check() {
     await full.selectOption("#account", { label: "Guest63 · no seat" });
     await full.waitForFunction(() => document.querySelector("#status").textContent === "Crew full");
     assert.equal(await full.innerText("#count"), "64 / 64");
-    await full.frames()[1].waitForFunction(() => window.built);
     await full.screenshot({ path: "orchard/dist/test-chat-full.png" });
     assert.deepEqual(errors, []);
     console.log("Test chat: isolation, rename, admission, lens, trade and restart passed");
