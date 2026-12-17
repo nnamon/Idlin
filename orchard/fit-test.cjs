@@ -87,7 +87,10 @@ function compare(r) {
     Object.assign(by(bad, a), patch);
     assert.throws(() => reload(bad), /Invalid fitting rule/);
   }
-  assert.throws(() => r.unpackWorld(r.packWorld(booked), names, [], true), /Invalid fitting rule/);
+  assert.throws(
+    () => r.unpackWorld(r.packWorld(booked), names, [], true),
+    /Unsupported world schema/,
+  );
   // A change of kit can use an existing inlay with no glass in storage.
   const swap = reload(town);
   for (const name of [a, b])
@@ -165,7 +168,7 @@ try {
   });
   assert.equal(frame, owner.snapshot());
   assert.doesNotMatch(frame, /fitRule|banked\(glass\)|private:|fit-receipt/);
-  assert.throws(() => runtime.unpackWorld(frame, names), /Invalid fitting rule/);
+  assert.throws(() => runtime.unpackWorld(frame, names), /Unsupported world schema/);
   detach();
   step(2283);
   owner.stop();

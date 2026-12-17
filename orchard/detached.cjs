@@ -10,7 +10,7 @@ const names = fs
   .split("\n")
   .filter((line) => line.startsWith("names "))
   .flatMap((line) => line.split(" ").slice(1));
-const tick = (snapshot) => JSON.parse(snapshot)[0].tick;
+const tick = (snapshot) => JSON.parse(snapshot).town.tick;
 async function run(browser, file, voyage = false) {
   let owner = voyage ? openVoyage(names, file) : openClock(names, file);
   const errors = [];
@@ -26,20 +26,21 @@ async function run(browser, file, voyage = false) {
       : route.abort();
   });
   // Each navigation reads a fresh snapshot before the viewer scripts load.
+  let recording;
   await page.route("http://orchard.test/dist/data.js", (route) =>
     route.fulfill({
       contentType: "application/javascript",
       body:
         fs.readFileSync(path.join(__dirname, "dist/data.js"), "utf8") +
         "\nwindow.orchardStream={initial:" +
-        JSON.stringify(owner.snapshot()) +
+        JSON.stringify(recording ?? owner.snapshot()) +
         "};",
     }),
   );
-  const connect = async () => {
+  const connect = async (expected = owner.snapshot()) => {
     await page.goto("http://orchard.test/index.html" + (voyage ? "?voyage" : ""));
     await page.waitForFunction(() => window.built);
-    assert.ok(await page.evaluate((text) => packWorld(town, true) === text, owner.snapshot()));
+    assert.ok(await page.evaluate((text) => packWorld(town, true) === text, expected));
   };
   const advance = (target) => {
     for (let i = tick(owner.snapshot()); i < target; i++) owner.step();
@@ -184,11 +185,13 @@ async function run(browser, file, voyage = false) {
     ]);
   const name = "LuckyLuka_";
   advance(610);
+  const beforeOrder = owner.snapshot();
   await connect();
   const reference = await page.evaluate(() => {
     const other = valley(viewers, true);
     while (other.tick < 610) stepTown(other);
     if (!issueOrder(other, "LuckyLuka_", "trail")) throw Error("Missing order");
+    if (!issueOrder(other, "LuckyLuka_", "stay lift_eta > 180")) throw Error("Missing plan");
     return [2471, 3250, 3500].map((t) => {
       while (other.tick < t) stepTown(other);
       return packWorld(other, true);
@@ -200,7 +203,59 @@ async function run(browser, file, voyage = false) {
   assert.equal(owner.chat(name, "!trail someone"), false);
   assert.equal(owner.chat("unknown", "!trail"), false);
   assert.equal(owner.chat(name, "!trail"), true);
+  assert.ok(owner.chat(name, "!stay lift_eta > 180"));
+  owner.step();
+  owner.checkpoint();
   const stale = owner.snapshot();
+  assert.doesNotMatch(stale, /lift_eta|huntCondition/);
+  assert.ok(await deliver(stale));
+  const r = require("./runtime.cjs");
+  const legacy = r.packGraph(r.unpackWorld(fs.readFileSync(file, "utf8"), names), true);
+  assert.match(legacy, /lift_eta/);
+  const images = new Map();
+  for (const mode of ["live", "replay", "legacy"]) {
+    if (mode !== "live") {
+      await page.setViewportSize({ width: 1920, height: 1080 });
+      recording = mode === "legacy" ? legacy : beforeOrder;
+      await connect(mode === "legacy" ? stale : beforeOrder);
+      if (mode === "replay") assert.ok(await deliver(stale));
+    }
+    for (const width of [1920, 1280]) {
+      await page.setViewportSize({ width, height: (width * 9) / 16 });
+      await page.waitForFunction((w) => canvas.width === Math.min(w, terrainWidth), width);
+      for (const panel of ["ticker", "plan"]) {
+        if (panel === "plan") await page.keyboard.press("i");
+        await page.evaluate(() => {
+          elapsed = 0;
+          draw();
+        });
+        assert.match(
+          await page.locator(panel === "plan" ? "#orders" : "#job").innerText(),
+          /Hunt rule/,
+        );
+        assert.doesNotMatch(await page.content(), /lift_eta|> 180/);
+        assert.ok(
+          await page.evaluate(
+            () =>
+              !stream.initial &&
+              !("huntCondition" in selected) &&
+              !packGraph(town).includes("lift_eta"),
+          ),
+        );
+        const key = panel + "-" + width;
+        if (mode !== "legacy") {
+          const shot = await page.screenshot({
+            path: "orchard/dist/hunt-" + mode + "-" + key + ".png",
+          });
+          if (mode === "live") images.set(key, shot);
+          else assert.ok(shot.equals(images.get(key)), key);
+        }
+        if (panel === "plan") await page.keyboard.press("i");
+      }
+    }
+  }
+  recording = undefined;
+  await page.setViewportSize({ width: 1920, height: 1080 });
   assert.ok(openClock(names, file).snapshot() === stale);
   await page.goto("about:blank");
   owner.start();
@@ -243,10 +298,13 @@ async function run(browser, file, voyage = false) {
   await connect();
   assert.deepEqual(await state(), [3250, 15, name, 5, 1, 0]);
   await page.screenshot({ path: "orchard/dist/detached-3250.jpg", quality: 96 });
+  await page.keyboard.press("i");
+  assert.match(await page.locator("#orders").innerText(), /Hunt rule/);
+  await page.keyboard.press("i");
   advance(3500);
   assert.ok(await deliver(owner.snapshot()));
   assert.ok(owner.snapshot() === reference[2]);
-  assert.deepEqual(await state(), [3500, 15, name, 5, 0, 1]);
+  assert.deepEqual(await state(), [3500, 15, name, 5, 0, 2]);
   assert.equal(await page.evaluate(() => localStorage.getItem(saveKey)), null);
   const delayed = [];
   let finish;

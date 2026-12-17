@@ -32,7 +32,7 @@ async function compare(browser, folder) {
   owner.stop();
   owner = open();
   assert.equal(owner.snapshot(), initial);
-  const legacy = load("runtime").unpackWorld(initial, names);
+  const legacy = load("runtime").unpackWorld(fs.readFileSync(file, "utf8"), names);
   legacy.crew[0].skill = 8;
   for (const scout of legacy.expedition.crew) {
     scout.earnedSkill = 0;

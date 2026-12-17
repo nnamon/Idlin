@@ -63,10 +63,8 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       assert.equal(current.name, initial.name);
       assert.equal(current.visible, 15);
       assert.ok(await page.locator("#follow").isVisible());
-      if (i === 0)
-        assert.equal(await page.locator("#haul").textContent(), "Requested the hart trail");
-      if (i === 1)
-        assert.equal(await page.locator("#haul").textContent(), "Leaving after one kill");
+      if (i === 0) assert.equal(await page.locator("#haul").textContent(), "hart trail");
+      if (i === 1) assert.equal(await page.locator("#haul").textContent(), "First kill");
       assert.deepEqual(
         [current.phase, current.role, current.load, current.stash],
         [

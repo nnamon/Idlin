@@ -278,6 +278,7 @@ function activityTag(node, text, icon = actionGlyph(text)) {
   if (text) node.append(glyph(icon), text);
 }
 function tickerTag(text) {
+  if (text === "Hunt rule" || text.startsWith("Stay if ")) return ["fight", "Hunt rule"];
   const crossing = /^Reached the arch with (\d+)/.exec(text);
   if (crossing) return ["glass", crossing[1] + " carried"];
   const gained = /^Sluice open · (\d+)/.exec(text);

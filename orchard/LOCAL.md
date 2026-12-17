@@ -310,8 +310,10 @@ a flag for the retreat warning and the reason for the return.
 ### Hunt plans
 
 Send a plan before the first quarry falls. It stays with your citizen
-across ordinary landings. Open inventory to see it under Plan. The
-Basin uses its own orders and keeps the hunt plan for later.
+across ordinary landings. Inventory shows the plan under Plan. For a
+custom `!stay` condition the inventory and ticker say `Hunt rule`.
+Only the owner saves the expression. The Basin uses its own orders and
+keeps the hunt plan for later.
 
 - `!hunt first` brings the first drop home. `!hunt second` stays for the leader.
 - `!hunt timed 180` stays only with more than 18 seconds before the flood.

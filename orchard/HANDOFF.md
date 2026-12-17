@@ -359,9 +359,14 @@ changing a rule or the shared curve. The asset build does this too.
 records, the stop ID and equipment. Declare each new simulation field in
 `checkpoint.ts` and test a restart while it matters. Give shared state a
 named relationship or a key. Keep drawing state local. The owner writes
-the new form on the next save after a successful load. Browser frames
-still use the schema 3 graph. Use `packWorld(town, true)` for frame
-comparisons and `packGraph(town)` for old fixtures. Run
+the new form on the next save after a successful load.
+
+**Broadcast frames.** Use `packWorld(town, true)` to write a `$frame: 1`
+record and `unpackWorld(text, names, arrivals, true)` to read it. The
+public layouts omit private programs, conditions and the rotation queue.
+The viewer gets a retreat flag and the custom plan tag `Hunt rule`.
+The reader also removes custom conditions from earlier graph frames.
+Use `packGraph(town)` for old fixtures. Run
 `checkpoint-test.cjs` after rebuilding the bundle.
 
 **Routes and stops.** The world schema and the owner's account envelope

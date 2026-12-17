@@ -44,12 +44,11 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
               )
               .sort();
       const owner = require("./clock.cjs").localClock(names, null, null, undefined, true);
-      let initial = owner.snapshot();
+      const { unpackWorld, packWorld } = require("./runtime.cjs");
+      const town = unpackWorld(owner.snapshot(), names);
       if (equipped) {
         // Stress the full outfit path with two real rolled pieces per citizen.
-        const { unpackWorld, packWorld } = require("./runtime.cjs");
         const loot = require("./loot.ts");
-        const town = unpackWorld(initial, names);
         for (const member of town.crew) {
           const bases = new Set();
           for (let tries = 0; tries < 64 && bases.size < 2; tries++) {
@@ -63,14 +62,13 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
           }
           assert.equal(bases.size, 2);
         }
-        initial = packWorld(town);
       }
-      if (size) sample = require("./runtime.cjs").unpackWorld(initial, names);
+      if (size) sample = town;
       await page.addInitScript(
         (initial) => {
           window.orchardStream = initial;
         },
-        { names, initial, arrivals: [] },
+        { names, initial: packWorld(town, true), arrivals: [] },
       );
     }
     await page.goto("http://orchard.test/index.html?voyage");
@@ -172,11 +170,12 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       const record = await page.evaluate(
         ([start, end, diagnostic, uninterrupted]) => {
           if (diagnostic) window.trace = { current: null, slowest: null };
-          // Simulate the local producer and include the snapshot round trip.
-          const producer = stream ? unpackWorld(packWorld(town), stream.names, []) : town;
+          // Keep the producer across samples. Public frames omit its rotation queue.
+          if (stream) window.paceOwner ??= unpackWorld(packWorld(town), stream.names, []);
+          const producer = stream ? window.paceOwner : town;
           if (uninterrupted && producer.tick !== start) throw Error("Wrong initial tick");
           while (producer.tick < start) stepVoyage(producer);
-          if (stream && !uninterrupted) stream.receive(packWorld(producer));
+          if (stream && !uninterrupted) stream.receive(packWorld(producer, true));
           const phases = [];
           function recordPhase() {
             const phase = town.expedition
@@ -235,7 +234,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                   const layer = check && outfits.get(circuitControls.field.crew[0])?.layer;
                   stepVoyage(producer);
                   if (diagnostic) trace.steps++;
-                  const received = stream.receive(packWorld(producer));
+                  const received = stream.receive(packWorld(producer, true));
                   if (uninterrupted) {
                     if (!received || town.tick !== producer.tick)
                       throw Error("Missed receipt at " + producer.tick);
@@ -259,7 +258,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 throw Error("Lost a citizen at " + town.tick);
               // A catch-up callback can receive several ticks before its first draw.
               const section = phases.at(-1);
-              if (section?.frames === 0 && packWorld(town) !== packWorld(producer))
+              if (section?.frames === 0 && packWorld(town, true) !== packWorld(producer, true))
                 throw Error("Replay mismatch after drawing tick " + town.tick);
               const finish = performance.now();
               const cost = finish - entry;
@@ -330,7 +329,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
                 data.sort((a, b) => a - b);
                 return [0.5, 0.95, 1].map((q) => +data[Math.ceil(q * data.length) - 1].toFixed(2));
               }
-              if (stream && packWorld(town) !== packWorld(producer))
+              if (stream && packWorld(town, true) !== packWorld(producer, true))
                 throw Error("Viewer changed replay at " + town.tick);
               resolve({
                 start,

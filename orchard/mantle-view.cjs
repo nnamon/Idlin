@@ -19,7 +19,7 @@ function samples(load, court) {
     const shots = [];
     const group = { names, start, shots };
     groups.push(group);
-    let tick = JSON.parse(start)[0].tick;
+    let tick = JSON.parse(start).town.tick;
     function advance(to) {
       while (tick < to) {
         owner.step();

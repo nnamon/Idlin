@@ -48,7 +48,8 @@ assert.ok(owner.chat(pete, "!wear 1"));
 assert.equal(owner.chat(pete, "!give 1 " + recipient), false);
 assert.ok(owner.chat(pete, "!wear 3"));
 assert.ok(owner.chat(pete, "!give 1 " + recipient));
-const offered = unpackWorld(owner.snapshot(), names);
+const pendingOffer = owner.snapshot();
+const offered = unpackWorld(pendingOffer, names);
 assert.equal(get(offered, pete).loot[0].offer, recipient);
 assert.equal(owner.chat(pete, "!accept 1"), false);
 while (offered.phase === "travel" && offered.tick < 7000) stepVoyage(offered);
@@ -119,7 +120,17 @@ const { worldHash } = require("./voyage-hash.cjs");
 const native = require("./runtime.cjs");
 const old = linkedSave(next);
 const bundled = native.createRuntime(browserRules);
+function publicCopy(runtime, town) {
+  const bytes = runtime.packWorld(town, true);
+  const view = runtime.unpackWorld(bytes, names, [], true);
+  assert.equal(runtime.packWorld(view, true), bytes);
+  return view;
+}
 for (const runtime of [native, bundled]) {
+  assert.equal(
+    get(publicCopy(runtime, runtime.unpackWorld(pendingOffer, names)), pete).loot[0].offer,
+    recipient,
+  );
   for (const source of [old, saved]) {
     const migrated = runtime.unpackWorld(source, names);
     assert.equal(worldHash(migrated), worldHash(next));
@@ -190,6 +201,12 @@ for (const missed of [false, true]) {
     assert.ok(fieldCommand(field, scout.name, order));
   while (field.tick < basinDeadline && !scout.lostKit) stepVoyage(run);
   assert.equal(scout.state, missed ? "stranded" : "fallen");
+  for (const runtime of [native, bundled]) {
+    const publicScout = publicCopy(runtime, runtime.unpackWorld(packWorld(run), names)).expedition
+      .crew[0];
+    assert.equal(publicScout.state, scout.state);
+    assert.deepEqual(publicScout.lostKit, scout.lostKit);
+  }
   assert.ok(Object.keys(scout.lostKit).some((key) => key.startsWith("#1 ")));
   const restored = resume(run);
   while (restored.expedition) stepVoyage(restored);

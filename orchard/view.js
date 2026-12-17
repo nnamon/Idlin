@@ -276,6 +276,7 @@ function drawWarnings(world, field = false, zoom = 1) {
 let town = stream
   ? unpackWorld(stream.initial, streamNames, stream.arrivals, true)
   : (local?.world ?? valley(viewers, true));
+if (stream) delete stream.initial;
 if (basinMode) startBasin(town);
 if (stream && Boolean(town.voyage) !== voyageMode) throw Error("Viewer and owner routes differ");
 if (voyageMode) loadBasinGround();
@@ -3106,7 +3107,9 @@ function inventoryGroups(member) {
           [
             "Plan",
             [
-              ...(member.huntPlan ? [[tactics.intention(member), 1]] : []),
+              ...(member.huntPlan
+                ? [[member.huntPlan === "custom" ? "Hunt rule" : tactics.intention(member), 1]]
+                : []),
               [
                 member.destination != null
                   ? "Requested " + requestedTrail(town, member.destination)

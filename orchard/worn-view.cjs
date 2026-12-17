@@ -211,7 +211,7 @@ async function styleVoyages(browser, folder) {
           );
           for (const [i, snapshot] of run.frames.entries()) {
             frame = snapshot;
-            const tick = JSON.parse(frame)[0].tick;
+            const tick = JSON.parse(frame).town.tick;
             const { point } = await shot(label + "-" + i, tick, null, null, name);
             await pages[0].evaluate(
               ({ sheet, point: [x, y], i }) => {
@@ -382,7 +382,7 @@ async function compare(browser, folder, baseline) {
       clock++;
     }
   };
-  const state = () => r.unpackWorld(owner.snapshot(), names);
+  const state = () => r.unpackWorld(owner.snapshot(), names, [], true);
   advance(13084);
   const crew = state().crew;
   const command = (i, text) => assert.ok(owner.chat(crew[i].name, "!" + text), text);

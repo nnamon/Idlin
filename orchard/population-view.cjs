@@ -393,7 +393,7 @@ function likenesses() {
   return { count: group.length, image: board.toDataURL() };
 }
 
-function motion([x, y, w, h]) {
+function motion({ crop: [x, y, w, h], snapshots }) {
   const frames = document.createElement("canvas");
   frames.width = w * 8;
   frames.height = h * 12;
@@ -404,11 +404,9 @@ function motion([x, y, w, h]) {
     circuitControls.field.focus = [772, 360];
   }
   let prior;
-  const producer = unpackWorld(packWorld(town), stream.names, []);
   for (let i = 0; i < 96; i++) {
     if (i && !(i % 2)) {
-      stepVoyage(producer);
-      if (!stream.receive(packWorld(producer))) throw Error("Lost motion frame");
+      if (!stream.receive(snapshots[i / 2 - 1])) throw Error("Lost motion frame");
     }
     elapsed = (i % 2) * 50;
     draw();
@@ -491,7 +489,12 @@ async function actions(browser, folder) {
         if (crop) {
           await replay.setViewportSize({ width: 1920, height: 1080 });
           await replay.evaluate(inspect);
-          write(stage + ".webp", await replay.evaluate(motion, crop));
+          // Public frames omit the owner's scheduling queue. Step the real owner.
+          const snapshots = Array.from({ length: 47 }, (_, i) => {
+            advance(tick + i + 1);
+            return owner.snapshot();
+          });
+          write(stage + ".webp", await replay.evaluate(motion, { crop, snapshots }));
           continue;
         }
         const images = new Map();

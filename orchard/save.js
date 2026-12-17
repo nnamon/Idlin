@@ -186,7 +186,6 @@ const checkpointBindings = {
 };
 
 function packWorld(world, frame = false) {
-  if (frame) return packGraph(world, true);
   // A duplicated runtime ledger would silently split on the next load.
   const ledgers = new Set();
   for (const member of world.crew) {
@@ -195,8 +194,11 @@ function packWorld(world, frame = false) {
     if (ledgers.has(member.xp)) throw Error("Shared experience ledger");
     ledgers.add(member.xp);
   }
+  const encode = frame
+    ? orchardRules.checkpoint.broadcastFrame
+    : orchardRules.checkpoint.checkpoint;
   return JSON.stringify(
-    orchardRules.checkpoint.checkpoint(
+    encode(
       world,
       circuit[regionIndex(world)].id,
       orchardRules.equipment.equipmentRecord(world),
@@ -205,7 +207,7 @@ function packWorld(world, frame = false) {
   );
 }
 
-// Browser frames and compatibility fixtures use the original transport.
+// Only compatibility fixtures still write the original transport.
 function packGraph(world, frame = false) {
   const equipped = new Set([...world.crew, ...(world.expedition?.crew ?? [])]);
   const ids = new Map();
@@ -429,7 +431,10 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   let decoded;
   if (Array.isArray(data)) decoded = readGraph(data);
   else {
-    const world = orchardRules.checkpoint.restoreCheckpoint(data, checkpointBindings);
+    const restore = frame
+      ? orchardRules.checkpoint.restoreFrame
+      : orchardRules.checkpoint.restoreCheckpoint;
+    const world = restore(data, checkpointBindings);
     if (world.expedition) {
       world.expedition.zoom = 1;
       world.expedition.focus = world.expedition.crew[0]?.deckPath.points[0] ?? basinGate;
@@ -446,6 +451,20 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   }
   const { world, legacy, plainEquipment, equipment, plainCommission, plainFreight, plainJob, job } =
     decoded;
+  if (frame && Array.isArray(data)) {
+    delete world.rotation;
+    for (const member of world.crew) delete member.huntCondition;
+    for (const scout of world.expedition?.crew ?? [])
+      if (scout.retreatRule) scout.retreatRule = true;
+    for (const notice of [
+      world.notice,
+      world.gateNotice,
+      world.breakNotice,
+      world.hawk?.notice,
+      world.award?.notice,
+    ])
+      if (notice) notice[1] = orchardRules.checkpoint.publicNotice(notice[1]);
+  }
   const stop = Array.isArray(data) ? world.$stop : data.stop;
   if (
     !Number.isSafeInteger(world.journeys) ||
@@ -520,7 +539,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   for (const citizen of world.crew) orchardRules.equipment.validateGlass(citizen);
   validateGarden(world);
   loot.validate(world);
-  orchardRules.spotlight.validate(world);
+  orchardRules.spotlight.validate(world, frame);
   if (world.boar) orchardRules.combat.validate(world.boar, world.tick, world.crew);
   const field = world.expedition;
   if (field)
@@ -537,7 +556,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   for (const member of world.crew) {
     programs.validate(member, world.tick, frame);
     if (!tactics.validFit(member, frame)) throw Error("Invalid fitting rule");
-    if (!tactics.validPlan(member)) throw Error("Invalid hunt plan");
+    if (!tactics.validPlan(member, frame)) throw Error("Invalid hunt plan");
     progression.validate(member);
     if (member.xp === undefined) continue;
     if (ledgers.has(member.xp)) throw Error("Shared experience ledger");

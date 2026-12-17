@@ -180,7 +180,7 @@ export function advance(town: Town, condition: (index: number) => Reason | undef
   town.rotation = [...interrupted, ...queue];
   town.highlights = next;
 }
-export function validate(town: Town) {
+export function validate(town: Town, frame = false) {
   const names = new Set(town.crew.map((m) => m.name));
   for (const list of [town.calls, town.highlights, town.news]) {
     if (list === undefined) continue;
@@ -209,7 +209,7 @@ export function validate(town: Town) {
     if (e.reason === "quiet" && town.tick - e.at >= 60) throw Error("Expired quiet turn");
     if (e.slot === undefined && !town.rotation && e.reason !== "quiet") continue;
     if (
-      !town.rotation ||
+      (!town.rotation && !frame) ||
       e.slot === undefined ||
       !Number.isInteger(e.slot) ||
       e.slot < 0 ||

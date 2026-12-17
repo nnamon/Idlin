@@ -154,7 +154,7 @@ async function motion(page, owner, tick, name, x, y) {
     if (i % 2 === 0) {
       owner.step();
       tick++;
-      assert.ok(await page.evaluate((bytes) => stream.receive(bytes), owner.snapshot()));
+      assert.ok(await page.evaluate((bytes) => stream.receive(bytes), owner.frame()));
     } else
       await page.evaluate(() => {
         elapsed = 50;
@@ -209,7 +209,7 @@ async function run() {
         (initial) => {
           window.orchardStream = initial;
         },
-        { names, initial: owner.snapshot(), arrivals: [] },
+        { names, initial: owner.frame(), arrivals: [] },
       );
       await page.goto(pathToFileURL(__dirname + "/index.html").href + (voyage ? "?voyage" : ""));
       await page.waitForFunction(() => window.built);
@@ -250,10 +250,10 @@ async function run() {
           if (voyage && tick === (crowded ? 4000 : 4200))
             assert.ok(owner.chat("pixel_pete", "!gather Opal"));
         }
-        const bytes = owner.snapshot();
+        const bytes = owner.frame();
         const after = await page.evaluate((s) => {
           if (!stream.receive(s)) throw Error("frame");
-          return packWorld(town);
+          return packWorld(town, true);
         }, bytes);
         assert.equal(after === bytes, true, "viewer changed the world");
         const report = await page.evaluate(inspect);
@@ -349,7 +349,7 @@ async function run() {
             if (!stream.receive(bytes)) return false;
             const scout = circuitControls.field.crew.find((m) => m.name === "pixel_pete");
             return scout.site.name === "Opal" && scout.state === "fight";
-          }, sortie.snapshot()),
+          }, sortie.frame()),
         );
         const opal = await page.evaluate(inspect);
         assert.ok(opal.markers.some((m) => m.includes("Targeted")));
@@ -368,7 +368,7 @@ async function run() {
             if (!stream.receive(bytes)) return false;
             const hands = town.crew.filter((m) => m.work?.stitching);
             return [1, 4].every((slot) => hands.some((m) => m.embroidery.slot === slot));
-          }, owner.snapshot()),
+          }, owner.frame()),
         );
         await page.setViewportSize({ width: 1920, height: 1080 });
         await page.evaluate(() => {

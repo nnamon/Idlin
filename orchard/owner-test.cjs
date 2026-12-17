@@ -19,7 +19,7 @@ function send(...lines) {
     { input: lines.join("\n") + "\n", encoding: "utf8", timeout: 8000 },
   );
   assert.equal(result.status, 0, result.stderr);
-  assert.ok(JSON.parse(result.stdout.split("\n")[0])[0].voyage);
+  assert.ok(JSON.parse(result.stdout.split("\n")[0]).town.voyage);
   return result.stderr.trim().split("\n");
 }
 const event = (sender, message) => JSON.stringify({ sender, message });
@@ -38,40 +38,43 @@ try {
   );
 
   const saved = openVoyage(names, file);
-  const crew = unpack(saved.snapshot(), names).expedition.crew;
+  const crew = unpack(saved.snapshot(), names, [], true).expedition.crew;
   assert.deepEqual(
     [crew[0].name, crew[0].style, crew[0].site.name],
     ["LuckyLuka_", "Bow", "Bog oak"],
   );
   assert.equal(crew[1].style, "Sword");
-  const at = JSON.parse(saved.snapshot())[0].tick;
+  const at = JSON.parse(saved.snapshot()).town.tick;
   for (let i = at; i < 4100; i++) saved.step();
   saved.stop();
   assert.deepEqual(send(event("LuckyLuka_", "!lens"), event("joshyboy88", "!lens")), [
     "rejected",
     "accepted",
   ]);
-  assert.ok(unpack(openVoyage(names, file).snapshot(), names).expedition.siege.lens);
+  assert.ok(unpack(openVoyage(names, file).snapshot(), names, [], true).expedition.siege.lens);
   const later = openVoyage(names, file);
-  for (let i = JSON.parse(later.snapshot())[0].tick; i < 4935; i++) later.step();
+  for (let i = JSON.parse(later.snapshot()).town.tick; i < 4935; i++) later.step();
   later.stop();
-  assert.equal(unpack(later.snapshot(), names).stores.Pears, undefined);
+  assert.equal(unpack(later.snapshot(), names, [], true).stores.Pears, undefined);
   assert.deepEqual(send(event("dunkmaster3000", "!cordial")), ["rejected"]);
   const pantry = path.join(folder, "pantry.json");
   const normal = openVoyage(names, pantry);
   for (let i = 1; i < 4935; i++) normal.step();
   assert.ok(normal.chat("dunkmaster3000", "!cordial"));
   normal.stop();
-  const placed = unpack(openVoyage(names, pantry).snapshot(), names);
+  const placed = unpack(openVoyage(names, pantry).snapshot(), names, [], true);
   assert.equal(placed.crew.find((m) => m.bottling)?.bottling.name, "dunkmaster3000");
   const resumed = openVoyage(names, file);
-  for (let i = JSON.parse(resumed.snapshot())[0].tick; i < 14700; i++) resumed.step();
+  for (let i = JSON.parse(resumed.snapshot()).town.tick; i < 14700; i++) resumed.step();
   resumed.stop();
   assert.deepEqual(send(event("LuckyLuka_", "!flywheel"), event("joshyboy88", "!flywheel")), [
     "rejected",
     "accepted",
   ]);
-  assert.equal(unpack(openVoyage(names, file).snapshot(), names).expedition.siege.ordered, true);
+  assert.equal(
+    unpack(openVoyage(names, file).snapshot(), names, [], true).expedition.siege.ordered,
+    true,
+  );
   console.log("Owner input, restart, site orders and streamer lens passed");
 } finally {
   fs.rmSync(folder, { recursive: true, force: true });

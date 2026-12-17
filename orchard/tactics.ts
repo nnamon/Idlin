@@ -224,9 +224,12 @@ type Hunter = Actor & {
   huntMargin?: number;
   huntCondition?: string;
 };
-export function validPlan(member: Hunter) {
+export function validPlan(member: Hunter, frame = false) {
   if (member.huntPlan === "custom")
-    return member.huntMargin === undefined && !!predicate(member.huntCondition);
+    return (
+      member.huntMargin === undefined &&
+      (frame ? member.huntCondition === undefined : !!predicate(member.huntCondition))
+    );
   if (member.huntCondition !== undefined) return false;
   if (member.huntPlan === undefined || member.huntPlan === "first" || member.huntPlan === "second")
     return member.huntMargin === undefined;

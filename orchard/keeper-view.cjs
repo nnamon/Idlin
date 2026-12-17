@@ -84,7 +84,7 @@ async function compare(browser, folder, style) {
   command(0, "recall");
   command(1, style);
   command(1, "gather Silver");
-  const field = load("runtime").unpackWorld(owner.snapshot(), names).expedition;
+  const field = load("runtime").unpackWorld(owner.snapshot(), names, [], true).expedition;
   for (const m of field.crew.slice(2)) if (m.site.name === "Silver") command(m.index, "recall");
   advance(2294);
   command(0, "gather Silver");

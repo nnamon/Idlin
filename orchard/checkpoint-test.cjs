@@ -8,6 +8,46 @@ const bundled = native.createRuntime(
 );
 
 for (const r of [native, bundled]) {
+  const hunt = r.valley(names, true);
+  r.stepTown(hunt);
+  assert(r.issueOrder(hunt, names[0], "stay lift_eta > 180"));
+  hunt.gateNotice = hunt.notice;
+  const privateSave = r.packWorld(hunt);
+  const publicFrame = r.packWorld(hunt, true);
+  const read = (bytes) => r.unpackWorld(bytes, names, [], true);
+  assert.match(privateSave, /lift_eta/);
+  assert.equal(r.packWorld(hunt), privateSave);
+  assert.doesNotMatch(publicFrame, /huntCondition|lift_eta|Stay if|fitRule|plans/);
+  assert.throws(() => read(privateSave), /Unsupported world schema/);
+  assert.throws(() => r.unpackWorld(publicFrame, names), /Unsupported world schema/);
+  const oldFrame = r.packGraph(hunt, true);
+  assert.match(oldFrame, /lift_eta/);
+  assert.equal(r.packWorld(r.unpackWorld(oldFrame, names)), privateSave);
+  for (const bytes of [oldFrame, publicFrame]) {
+    const view = read(bytes);
+    assert.equal(view.notice, view.gateNotice);
+    assert.equal(view.notice[1], "Hunt rule");
+    assert.equal(view.crew.find((c) => c.name === names[0]).huntPlan, "custom");
+    assert.equal(r.packWorld(view, true), publicFrame);
+  }
+  for (const [change, error] of [
+    [(d) => (d.$frame = 2), /Unsupported world schema/],
+    [(d) => (d.$schema = 4), /Unknown checkpoint section/],
+    [(d) => (d.town.notice = "missing"), /Missing checkpoint notice/],
+    [(d) => (d.tables.notice[d.town.notice][1] = "Stay if lift_eta > 180"), /Private hunt notice/],
+    [(d) => (d.town.crew[0].fitRule = "banked(glass) > 0"), /Unknown citizen field fitRule/],
+    [
+      (d) => (d.town.crew[0].huntCondition = "lift_eta > 180"),
+      /Unknown citizen field huntCondition/,
+    ],
+    [(d) => (d.town.crew[0].plans = []), /Unknown citizen field plans/],
+    [(d) => (d.town.rotation = []), /Unknown town field rotation/],
+    [(d) => (d.tables.look.unused = {}), /Unused checkpoint look/],
+  ]) {
+    const bad = JSON.parse(publicFrame);
+    change(bad);
+    assert.throws(() => read(JSON.stringify(bad)), error);
+  }
   for (const found of [
     ["keeper", "veil", "drake"],
     ["veil", "drake"],
@@ -44,6 +84,12 @@ for (const r of [native, bundled]) {
   for (const member of town.crew) assert(r.issueOrder(town, member.name, "bow"));
   const check = () => {
     const save = r.packWorld(town);
+    const frame = r.packWorld(town, true);
+    assert.equal(r.packWorld(read(frame), true), frame);
+    const ruled = JSON.parse(frame);
+    ruled.town.expedition.crew[0].retreatRule = "hp <= 3";
+    assert.throws(() => read(JSON.stringify(ruled)), /Private retreat rule/);
+    assert.equal(r.packWorld(read(r.packGraph(town, true)), true), frame);
     const loaded = r.unpackWorld(save, names);
     assert.equal(worldHash(loaded), worldHash(town));
     assert.equal(r.packWorld(loaded), save);

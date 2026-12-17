@@ -220,6 +220,28 @@ export type Checkpoint = {
   equipment: unknown;
   tables: Tables;
 };
+export type BroadcastFrame = Omit<Checkpoint, "$schema"> & { $frame: 1 };
+
+// Select fields before traversing them. Keep this layout on the read path
+// too, including the checks for undefined fields.
+function publicLayout(kind: string, hidden: string[]): Shape {
+  const layout = shapes[kind]!;
+  return {
+    scalars: layout.scalars.filter((key) => !hidden.includes(key)),
+    children: Object.fromEntries(
+      Object.entries(layout.children).filter(([key]) => !hidden.includes(key)),
+    ),
+  };
+}
+const broadcastShapes = {
+  ...shapes,
+  citizen: publicLayout("citizen", ["plans", "huntCondition", "fitRule"]),
+  town: publicLayout("town", ["rotation"]),
+};
+
+export function publicNotice(value: unknown) {
+  return typeof value === "string" && value.startsWith("Stay if ") ? "Hunt rule" : value;
+}
 const shared = new Set([
   "gate",
   "route",
@@ -290,6 +312,21 @@ export function checkpoint(
   equipment: unknown,
   b: Bindings,
 ): Checkpoint {
+  return { $schema: 4, ...records(world, stop, equipment, b, false) };
+}
+
+export function broadcastFrame(
+  world: World,
+  stop: string,
+  equipment: unknown,
+  b: Bindings,
+): BroadcastFrame {
+  return { $frame: 1, ...records(world, stop, equipment, b, true) };
+}
+
+function records(world: World, stop: string, equipment: unknown, b: Bindings, frame: boolean) {
+  const layouts: Record<string, Shape> = frame ? broadcastShapes : shapes;
+  const next = new Map<string, number>();
   if ("balm" in world && !Array.isArray(world.balm)) throw Error("Invalid resin stock");
   const { byId, byRow } = index(world);
   const tables: Tables = {};
@@ -321,12 +358,21 @@ export function checkpoint(
       if (fixed !== undefined) return { landmark: fixed };
       const known = keys.get(item);
       if (known) return known;
+      if (frame) {
+        // Shared records need identity only within this frame. String keys
+        // distinguish an earlier gate from the current numeric pack index.
+        const id = next.get(kind) ?? 0;
+        next.set(kind, id + 1);
+        path = String(id);
+      }
       keys.set(item, path);
       tables[kind] ??= {};
       const table = tables[kind];
       table[path] = write(kind, value, path, true);
       return path;
     }
+    if (frame && kind === "notice")
+      return list(value).map((v, i) => scalar(i === 1 ? publicNotice(v) : v));
     if (kind === "point" || kind === "notice" || kind === "values") return list(value).map(scalar);
     if (typeof value !== "object" || Array.isArray(value))
       throw Error("Invalid " + kind + " at " + path);
@@ -334,7 +380,7 @@ export function checkpoint(
     if (kind === "counts")
       return Object.fromEntries(Object.entries(row).map(([k, v]) => [k, scalar(v)]));
     if (kind === "booking") return b.bookingRecord(row);
-    const layout = shapes[kind === "gate" ? "pack" : kind]!;
+    const layout = layouts[kind === "gate" ? "pack" : kind]!;
     const result: Row = {};
     const absent: string[] = [];
     function field(key: string, child?: string) {
@@ -344,7 +390,8 @@ export function checkpoint(
         absent.push(key);
         return;
       }
-      if (data !== null && child === "job") {
+      if (frame && key === "retreatRule") result[key] = true;
+      else if (data !== null && child === "job") {
         const pick = {
           kiln: b.kilnRecord,
           commission: b.commissionRecord,
@@ -368,7 +415,7 @@ export function checkpoint(
     if (absent.length) result.unset = absent;
     return result;
   }
-  return { $schema: 4, stop, town: object(write("town", world, "town")), tables, equipment };
+  return { stop, town: object(write("town", world, "town")), tables, equipment };
 }
 
 const requiredNumbers: Record<string, string[]> = {
@@ -397,10 +444,19 @@ const requiredNumbers: Record<string, string[]> = {
 // The input is freshly parsed JSON. Index the explicitly owned rows first,
 // then resolve foreign keys in place so reciprocal targets share one object.
 export function restoreCheckpoint(input: unknown, b: Bindings): World {
+  return restoreRecords(input, b, false);
+}
+
+export function restoreFrame(input: unknown, b: Bindings): World {
+  return restoreRecords(input, b, true);
+}
+
+function restoreRecords(input: unknown, b: Bindings, frame: boolean): World {
+  const layouts: Record<string, Shape> = frame ? broadcastShapes : shapes;
   const root = object(input);
-  if (root.$schema !== 4) throw Error("Unsupported world schema");
+  if (frame ? root.$frame !== 1 : root.$schema !== 4) throw Error("Unsupported world schema");
   for (const key of Object.keys(root))
-    if (!["$schema", "stop", "tables", "town", "equipment"].includes(key))
+    if (![frame ? "$frame" : "$schema", "stop", "tables", "town", "equipment"].includes(key))
       throw Error("Unknown checkpoint section");
   const tables = object(root.tables);
   for (const key of Object.keys(tables))
@@ -467,6 +523,8 @@ export function restoreCheckpoint(input: unknown, b: Bindings): World {
       restored.set(key, data);
       return data;
     }
+    if (frame && kind === "notice" && publicNotice(list(value)[1]) !== list(value)[1])
+      throw Error("Private hunt notice");
     if (kind === "values" || kind === "notice") return list(value).map(scalar);
     if (kind === "point") {
       const point = list(value);
@@ -480,10 +538,11 @@ export function restoreCheckpoint(input: unknown, b: Bindings): World {
       for (const n of Object.values(row)) scalar(n);
       return row;
     }
-    const layout = shapes[kind === "gate" ? "pack" : kind]!;
+    const layout = layouts[kind === "gate" ? "pack" : kind]!;
     const absent = Object.hasOwn(row, "unset") ? list(row.unset) : [];
     delete row.unset;
     for (const [key, data] of Object.entries(row)) {
+      if (frame && key === "retreatRule" && data !== true) throw Error("Private retreat rule");
       if (
         layout.children[key] === "job" &&
         data !== null &&

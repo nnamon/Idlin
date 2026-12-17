@@ -148,7 +148,7 @@ function checkCli(folder, crewFile, crew) {
   assert.equal(child.status, 0, child.stderr);
   assert.equal(child.stderr.trim(), "Twitch chat connected.");
   const snapshot = openClock(crew.names, save, undefined, false, crew).snapshot();
-  assert.ok(JSON.parse(snapshot).some((row) => row?.huntPlan === "first"));
+  assert.ok(JSON.parse(snapshot).town.crew.some((row) => row?.huntPlan === "first"));
 }
 
 async function check(folder) {

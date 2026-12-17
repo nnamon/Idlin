@@ -29,7 +29,7 @@ async function check() {
       owner = openClock(crew.names, save, undefined, true, crew);
       send = orderInput(crew, owner);
     };
-    const state = () => unpackWorld(owner.snapshot(), owner.names, owner.arrivals());
+    const state = () => unpackWorld(owner.snapshot(), owner.names, owner.arrivals(), true);
     const advance = (target) => {
       for (let tick = state().tick; tick < target; tick++) owner.step();
       assert.equal(state().tick, target);
@@ -137,7 +137,7 @@ async function check() {
     assert.ok(send(next));
     assert.notEqual(
       state().crew[15].preference,
-      unpackWorld(saved, owner.names, owner.arrivals()).crew[15].preference,
+      unpackWorld(saved, owner.names, owner.arrivals(), true).crew[15].preference,
     );
     assert.equal(state().crew[16].preference, 0);
     const frame = page.waitForResponse((r) => r.url().endsWith("/frame") && r.status() === 200);

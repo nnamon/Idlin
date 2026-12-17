@@ -211,7 +211,7 @@ try {
   assert.equal(state().expedition.crew[0].retreatRule, true);
   assert.match(fs.readFileSync(save, "utf8"), /hp <= 3/);
   assert.doesNotMatch(owner.snapshot(), /hp\s*<=/);
-  assert.throws(() => runtime.unpackWorld(owner.snapshot(), names), /Incompatible expedition/);
+  assert.throws(() => runtime.unpackWorld(owner.snapshot(), names), /Unsupported world schema/);
   step(2840);
   owner.stop();
   owner = open();

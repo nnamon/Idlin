@@ -97,7 +97,11 @@ async function check() {
       owner.stdin.write(
         JSON.stringify({ ...order, id: "chat-hunt", text: "!stay lift_eta > 180" }) + "\n",
       );
-      await page.waitForFunction(() => selected.huntCondition === "lift_eta > 180");
+      await page.waitForFunction(() => selected.huntPlan === "custom");
+      await page.waitForFunction(() => document.getElementById("job").textContent === "Hunt rule");
+      assert.equal(await page.locator("#job").getAttribute("aria-label"), "fight Hunt rule");
+      assert.doesNotMatch(await page.content(), /lift_eta|> 180/);
+      await page.screenshot({ path: "orchard/dist/hunt-ticker.jpg", quality: 95 });
     }
     await page.screenshot({ path: "orchard/dist/broadcast.jpg", quality: 95 });
     await stop();
@@ -146,12 +150,14 @@ async function check() {
     await page.locator("#orders.inventory").waitFor({ state: "visible" });
     if (chat) assert.match(await page.locator("#orders header").innerText(), /^Rowan/);
     if (chat) {
-      assert.match(await page.locator("#orders").innerText(), /Stay if lift_eta > 180/);
+      assert.match(await page.locator("#orders").innerText(), /Hunt rule/);
+      assert.doesNotMatch(await page.content(), /lift_eta|> 180/);
+      assert.ok(await page.evaluate(() => !("huntCondition" in selected)));
       await page.screenshot({ path: "orchard/dist/hunt-plan.jpg", quality: 95 });
     }
     await stop();
     const crossing = openVoyage(names, file, undefined, binding);
-    for (let t = JSON.parse(crossing.snapshot())[0].tick; t < 4484; t++) crossing.step();
+    for (let t = JSON.parse(crossing.snapshot()).town.tick; t < 4484; t++) crossing.step();
     crossing.stop();
     await start();
     await page.waitForFunction(() => window.built && town.expedition && visible.length === 15);
@@ -177,7 +183,7 @@ async function check() {
     assert.equal(await page.evaluate(() => showingSites), false);
     await stop();
     const returnTrip = openVoyage(names, file, undefined, binding);
-    for (let t = JSON.parse(returnTrip.snapshot())[0].tick; t < 4840; t++) returnTrip.step();
+    for (let t = JSON.parse(returnTrip.snapshot()).town.tick; t < 4840; t++) returnTrip.step();
     returnTrip.stop();
     await start();
     await page.waitForFunction(() => window.built && town.tick >= 4840 && town.expedition);

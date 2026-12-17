@@ -134,7 +134,7 @@ try {
     assert.equal(after.send(call), false);
     assert.equal(after.clock.snapshot(), before.clock.snapshot());
     assert.deepEqual(
-      unpackWorld(after.clock.snapshot(), [...names, "Reed_20"]).calls.map((c) => c.name),
+      unpackWorld(after.clock.snapshot(), [...names, "Reed_20"], [], true).calls.map((c) => c.name),
       ["Reed_2"],
     );
     write(citizens);
@@ -207,7 +207,7 @@ try {
   assert.equal(send([{ senderId: "local:2", message: "!kit" }]).status, 0);
   const open = () => openVoyage(names, file, undefined, readCrew(config));
   const owner = open();
-  const crew = JSON.parse(owner.snapshot()).filter((row) => row && row.look && row.name);
+  const crew = JSON.parse(owner.snapshot()).town.crew;
   assert.deepEqual(
     crew.filter((m) => m.destination === 0).map((m) => m.name),
     ["Reed_2"],
@@ -223,12 +223,18 @@ try {
     assert.deepEqual(fs.readFileSync(file), before);
   }
   write(citizens);
-  let now = JSON.parse(owner.snapshot())[0].tick;
+  let now = JSON.parse(owner.snapshot()).town.tick;
   while (now++ < 2900) owner.step();
   owner.stop();
   write(swapped.slice().reverse());
   const renamed = open();
-  const control = localClock(names, owner.snapshot(), null, undefined, true);
+  const control = localClock(
+    names,
+    JSON.stringify(JSON.parse(fs.readFileSync(file)).world),
+    null,
+    undefined,
+    true,
+  );
   assert.equal(renamed.snapshot(), owner.snapshot());
   assert.equal(new Map(renamed.labels).get("Reed_2"), "Reed_0");
   assert.equal(orderInput(readCrew(config), renamed)({ ...order, text: "!gather Bog oak" }), false);
@@ -258,10 +264,7 @@ try {
   const afterVote = fs.readFileSync(file);
   assert.equal(send([lens]).stderr.trim(), "rejected");
   assert.deepEqual(fs.readFileSync(file), afterVote);
-  assert.equal(
-    JSON.parse(open().snapshot()).some((row) => row?.lens === true),
-    true,
-  );
+  assert.equal(JSON.parse(open().snapshot()).town.expedition.siege.lens, true);
   const window = Array.from({ length: 128 }, (_, i) => ({ ...lens, id: "toggle-" + i }));
   const batch = send(window);
   assert.equal(batch.status, 0, batch.stderr);
@@ -287,7 +290,7 @@ try {
     const pathB = pathA + ".copy";
     const load = (file) => openVoyage(crew.names, file, undefined, crew);
     let live = load(pathA);
-    const state = () => JSON.parse(live.snapshot())[0];
+    const state = () => JSON.parse(live.snapshot()).town;
     while (!state().expedition && state().tick < 5000) live.step();
     assert.ok(state().expedition);
     const dispatch = orderInput(crew, live);
@@ -324,9 +327,9 @@ try {
     assert.ok(resumed(incoming));
     assert.equal(orderInput(crew, load(pathA))(incoming), false);
     assert.ok(!live.snapshot().includes(event.account));
-    const members = JSON.parse(live.snapshot()).filter((row) => row?.look && row.name);
+    const members = JSON.parse(live.snapshot()).town.crew;
     if (count >= 15) {
-      const active = unpackWorld(live.snapshot(), crew.names, live.arrivals()).crew;
+      const active = unpackWorld(live.snapshot(), crew.names, live.arrivals(), true).crew;
       const arrival = active.find((m) => m.name === "Ada");
       const peers = active.filter((m) => m !== arrival && m.look.face === arrival.look.face);
       assert.equal(peers.length, 1);
@@ -479,7 +482,7 @@ try {
   const oldKey = settlers[0].name;
   const loot = require("./loot.ts");
   const stored = JSON.parse(fs.readFileSync(recycled));
-  const baseline = unpackWorld(originalOwner.snapshot(), stored.keys);
+  const baseline = unpackWorld(JSON.stringify(stored.world), stored.keys);
   const founder = baseline.crew.find((member) => member.name === oldKey);
   loot.drop(baseline, founder);
   loot.bank(founder);
@@ -507,12 +510,13 @@ try {
   assert.ok(orders(newcomer));
   const again = reopen();
   assert.equal(orderInput(readCrew(config), again)(newcomer), false);
-  const players = JSON.parse(again.snapshot()).filter((row) => row?.look && row.name);
+  const players = JSON.parse(again.snapshot()).town.crew;
   assert.equal(players.find((m) => m.name === oldKey).huntPlan, "second");
   assert.equal(players.find((m) => m.name === newKey).huntPlan, "first");
   assert.equal(again.chat(newKey, "!trail"), false);
   assert.equal(again.snapshot(), boarded.snapshot());
-  for (let i = 0; i < 5000 && JSON.parse(again.snapshot())[0].phase !== "travel"; i++) again.step();
+  for (let i = 0; i < 5000 && JSON.parse(again.snapshot()).town.phase !== "travel"; i++)
+    again.step();
   assert.equal(again.chat(oldKey, "!wear 1"), false);
   assert.equal(again.chat("Rowan", "!give 1 " + newKey), false);
   assert.ok(again.chat("Rowan", "!give 1 " + oldKey));
@@ -561,10 +565,10 @@ try {
   fs.writeFileSync(voyageFile, JSON.stringify(voyageSave));
   const roster = readCrew(config);
   const trip = openVoyage(roster.names, voyageFile, undefined, roster);
-  for (let i = 0; i < 24000 && !JSON.parse(trip.snapshot())[0].expedition; i += 50)
+  for (let i = 0; i < 24000 && !JSON.parse(trip.snapshot()).town.expedition; i += 50)
     for (let j = 0; j < 50; j++) trip.step();
   assert.ok(orderInput(roster, trip)({ senderId: "newcomer", message: "!recall" }));
-  const field = unpackWorld(trip.snapshot(), stored.keys, trip.arrivals()).expedition;
+  const field = unpackWorld(trip.snapshot(), stored.keys, trip.arrivals(), true).expedition;
   assert.ok(field.crew.find((m) => m.name === newKey).recall);
   assert.ok(!field.crew.find((m) => m.name === oldKey).recall);
 
@@ -674,10 +678,7 @@ try {
   const reload = () =>
     openClock(single.names, path.join(folder, "founder"), undefined, false, single);
   const settled = reload();
-  const faces = () =>
-    JSON.parse(settled.snapshot())
-      .filter((r) => Number.isInteger(r?.face) && "hair" in r)
-      .map((r) => r.face);
+  const faces = () => Object.values(JSON.parse(settled.snapshot()).tables.look).map((r) => r.face);
   assert.deepEqual(faces(), [0]);
   assert.ok(settled.join("late:founder", "LuckyLuka_"));
   for (let i = 0; i < 5000 && !settled.arrivals().length; i++) settled.step();

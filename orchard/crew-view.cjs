@@ -118,7 +118,7 @@ async function check() {
           tick++;
         }
         if (target > 2000) {
-          while (tick < 12000 && !JSON.parse(owner.snapshot())[0].expedition) {
+          while (tick < 12000 && !JSON.parse(owner.snapshot()).town.expedition) {
             for (let i = 0; i < 100; i++) {
               owner.step();
               tick++;
@@ -327,7 +327,7 @@ async function check() {
           assert.equal(Number(response.headers.get("x-frame")), serial + 1);
           const frame = await response.text();
           assert.doesNotMatch(frame, /private:|connections/);
-          assert.equal(JSON.parse(frame)[0].tick, tick + 1);
+          assert.equal(JSON.parse(frame).town.tick, tick + 1);
 
           // Keep Orla followed while a passive viewer tracks the ninth seat.
           await page.waitForFunction((t) => town.tick === t, tick + 1);

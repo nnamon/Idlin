@@ -2,7 +2,7 @@
 
 Orchard runs the same browser scripts in a tab and in the local owner.
 `orchard/runtime.cjs` loads those scripts for the owner and tests. The read-only
-viewer receives the object graph encoded by `orchard/save.js`. Shared routes
+viewer receives a versioned public record from `orchard/save.js`. Shared routes
 have string IDs. Runtime objects still use graph references. It cannot load a
 `packages/sim` save. The older game already has tested rules for programs,
 items and skills. Its tile coordinates and actor model differ from Orchard’s.
@@ -42,8 +42,15 @@ The reader indexes the owned rows, binds the references and runs the
 same job, equipment and voyage checks as the earlier readers. Unmarked
 arrays and schemas 2 and 3 still load through the graph reader. The next
 successful save writes schema 4. An unsupported schema or broken binding
-stops the load before the owner can replace the file. Keep the schema 3
-frame reader for live and recorded broadcasts.
+stops the load before the owner can replace the file.
+
+Broadcasts use `$frame: 1` and the same named records as checkpoints.
+Public layouts select fields before traversal. Encoding a private save
+and removing rules afterwards could leave their text in shared notices.
+Within a frame, short table keys preserve identity without repeating
+checkpoint paths. The public reader accepts earlier graph recordings and
+removes the custom hunt condition from both the citizen and the notice.
+Private saves still need the expression to run the plan.
 
 Run `checkpoint-test.cjs` and `voyage-hash-test.cjs` in the Orchard
 suite. The latter computes its digest independently of either format.
