@@ -138,10 +138,15 @@ function bellPath(town) {
   return stopAt(town).event === "bell" && started != null && town.tick - started >= bellDelay;
 }
 // Keep both ends of the route unchanged when a slab breaks off the southern lip.
-function winterShelf(town, home) {
+function winterShelf(town, home, member) {
   const split = town.packs[0].splitAt != null;
-  if (!split && !home) return chasePath(shelf, town.packs[0]);
+  if (!split && !home && !member?.partySize) return chasePath(shelf, town.packs[0]);
   const points = [...shelf.points];
+  if (member?.partySize) {
+    // Step out between the waiting files before heading for the ice.
+    points[0] = orchardRules.deck.quayPlace(member.quaySlot);
+    points[1] = [points[0][0], 490];
+  }
   if (split) points.splice(5, 2, [1140, 374], [1198, 355], [1238, 351], [1274, 364]);
   if (home) points.unshift(home);
   const path = route(points);
@@ -166,7 +171,7 @@ function breakShelf(town) {
   for (const member of crossing) {
     const old = member.road;
     const [x] = position(old, member.progress);
-    member.road = winterShelf(town, old.points[0] === member.home ? member.home : null);
+    member.road = winterShelf(town, old.points[0] === member.home ? member.home : null, member);
     if (x >= 1302) member.progress = member.road.length - (old.length - member.progress);
   }
 }
@@ -184,7 +189,7 @@ function iceReturn(town, member) {
     member.progress !== huntEnd(member)
   )
     return;
-  const path = winterShelf(town, member.home);
+  const path = winterShelf(town, member.home, member);
   const safeTime =
     Math.ceil((path.length - 348) / 5.2) +
     Math.ceil(348 / 7) +
@@ -211,10 +216,14 @@ function firstIce(town, member) {
     member.triedIce === town.journeys
   )
     return;
-  if (town.tick < town.earlyIce + member.wave * town.dispatchGap || town.packs[0].spent) return;
+  if (
+    town.tick < town.earlyIce + orchardRules.formations.iceRelease(member, town.dispatchGap) ||
+    town.packs[0].spent
+  )
+    return;
   member.triedIce = town.journeys;
   member.returnRoad = member.road;
-  member.road = winterShelf(town);
+  member.road = winterShelf(town, null, member);
   member.action = "Crossing before the lift";
   town.notice = [member.name, "First tracks on the ice"];
 }
@@ -302,6 +311,9 @@ function assignments(town) {
             junction[1] + (member.index % 2) * 21,
           ]
         : null;
+    delete member.sidestep;
+    delete member.partySize;
+    delete member.quaySlot;
     member.wave = 0;
     member.flank = 0;
     if (role >= 5) {
@@ -310,10 +322,14 @@ function assignments(town) {
         row = place % 4;
       member.road = trails(town)[role - 5];
       member.expeditions++;
-      member.wave = rank;
+      if (ordered.length > 20) member.partySize = party.length;
+      member.wave = member.partySize ? place : rank;
       member.lane =
         (row - (Math.min(4, party.length) - 1) / 2) *
-        Math.min(28, 66 / Math.max(1, party.length - 1));
+        Math.min(
+          28,
+          66 / Math.max(1, (member.partySize ? Math.min(4, party.length) : party.length) - 1),
+        );
       member.flank = Math.floor(place / 4);
     }
     if (role < 2) {
@@ -328,6 +344,7 @@ function assignments(town) {
       member.lane = (member.lane - middle) * Math.min(34, 78 / Math.max(1, middle));
       if (member.home) member.road = smallRoute(town, member, 0);
     }
+  if (ordered.length > 20) orchardRules.formations.arrange(ordered);
   if (town.standing) {
     const hunters = parties[0].filter((member) => member.deep);
     const winter = town.journeys % 2;
@@ -426,9 +443,10 @@ function abbeyReturn(town, member) {
   )
     return;
   const exit = shorePoint(member, 0),
-    hunt = shorePoint(member, member.progress);
+    hunt = trailPoint(member, member.progress);
   const spacing = stopAt(town).id === "calder" ? 0.17 : 0.4;
   const stones = abbeyWay.map(([left, base]) => [left, base + member.lane * spacing]);
+  if (member.partySize) stones[0] = [exit[0], 490];
   const path = route([exit, ...stones, hunt]);
   // A new lift can open before the last carrier gets home.
   path.gate = gate;
@@ -1742,7 +1760,7 @@ function boardingRoute(town, member) {
   const [left, base] = member.road.points[0];
   const scout = member.role >= 5;
   const start = waitingOnQuay(town, member)
-    ? orchardRules.deck.quayPlace(member.index)
+    ? orchardRules.deck.quayPlace(member.quaySlot ?? member.index)
     : scout
       ? shorePoint(member, 0)
       : member.role < 2
@@ -1762,9 +1780,15 @@ function iceDrag(town, member) {
     : 0;
 }
 function shorePoint(member, travel) {
+  const point = trailPoint(member, travel);
+  return member.sidestep ? orchardRules.formations.offset(member, travel, point) : point;
+}
+function trailPoint(member, travel) {
   const [left, base] = position(member.road, travel);
   if (member.road.refuge) return [left, base];
   const trail = member.road.trail ?? member.road;
+  if (member.partySize)
+    return orchardRules.formations.point(member, travel, left, base, trail === farTrails[2]);
   const iceSpread = trail.split
     ? Math.min(1, Math.max(0, 1 - Math.min(left - 1088, 1302 - left) / 55))
     : 1;
@@ -2037,7 +2061,7 @@ function advanceTown(town, arrivals) {
         const approach = boardingRoute(town, member);
         const path =
           member.joinedAt === town.tick
-            ? orchardRules.deck.quayArrival(approach.points[0], member.index - settled)
+            ? orchardRules.deck.quayArrival(approach.points[0])
             : approach;
         member.transfer = { path, at: path.length, previous: path.length };
         member.work = null;
@@ -2070,6 +2094,7 @@ function advanceTown(town, arrivals) {
     return;
   }
   const boarding = [];
+  const speeds = town.crew.length > 20 ? new Map() : null;
   if (town.ferry) recover(town);
   const valve = town.packs[2].valve;
   if (
@@ -2245,7 +2270,10 @@ function advanceTown(town, arrivals) {
         if (
           !member.returnRoad &&
           (town.open < 360 ||
-            town.open > town.duration - liftTicks(town) - member.wave * town.dispatchGap)
+            town.open >
+              town.duration -
+                liftTicks(town) -
+                orchardRules.formations.wait(member, town.dispatchGap))
         ) {
           member.action =
             town.open && town.open < 360 ? "Back at the quay" : "Waiting for the lift";
@@ -2308,7 +2336,13 @@ function advanceTown(town, arrivals) {
         limit = Math.min(limit, Math.max(member.progress, other.progress - 42));
       }
     }
-    member.progress = advanceRoute(member.progress, member.direction * speed, limit);
+    if (member.partySize) speeds.set(member, speed);
+    const pace = member.partySize ? orchardRules.formations.pace(member, speed) : speed;
+    const stride =
+      member.partySize && member.direction < 0
+        ? orchardRules.formations.returnStep(town.crew, member, pace)
+        : pace;
+    member.progress = advanceRoute(member.progress, member.direction * stride, limit);
     if (
       valve &&
       valve === town.packs[2].valve &&
@@ -2494,6 +2528,7 @@ function advanceTown(town, arrivals) {
             : "Boarding";
     }
   }
+  if (speeds) orchardRules.formations.separate(town.crew, trailPoint, speeds);
   resolveDrive(town);
   if (!town.packs[0].waiting) rangeHerd(town, town.packs[0]);
   town.packs.forEach((pack, index) => {

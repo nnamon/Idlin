@@ -12,20 +12,21 @@ for (const rules of [require("./rules.ts"), bundle]) {
   const advance = (town, tick) => {
     while (town.tick < tick) r.stepVoyage(town);
   };
-  advance(t, 795);
+  const fall = 799;
+  advance(t, fall - 1);
   const full = r.unpackWorld(r.packWorld(t), names);
   const hunter = full.crew[43];
   for (let i = 0; i < 6; i++) assert.notEqual(rules.loot.drop(full, hunter), undefined);
-  advance(full, 796);
+  advance(full, fall);
   assert.equal(hunter.loot.length, 6);
-  assert.equal(full.packs[2].contacts.filter((c) => c.serial).length, 5);
+  assert.equal(full.packs[2].contacts.filter((c) => c.serial).length, 11);
   assert.ok(!full.packs[2].contacts.some((c) => c.serial && c.name === hunter.name));
-  advance(t, 796);
+  advance(t, fall);
   const events = t.packs[2].contacts;
   const awards = events.filter((c) => c.serial);
   assert.deepEqual(
     awards.map((c) => c.rare),
-    [true, false, false, false, false, false],
+    [false, false, false, false, false, false, false, false, true, false, true, true],
   );
   for (const c of awards) {
     const item = t.crew.find((m) => m.name === c.name).loot.find((p) => p.id === c.serial).item;
@@ -47,8 +48,8 @@ for (const rules of [require("./rules.ts"), bundle]) {
   }
   for (const bad of [
     { name: "ghost" },
-    { at: 797 },
-    { at: 776 },
+    { at: fall + 1 },
+    { at: fall - rules.combat.lifetime },
     { crit: false },
     { serial: 0 },
     { rare: null },
@@ -57,14 +58,31 @@ for (const rules of [require("./rules.ts"), bundle]) {
     Object.assign(data.town.packs[2].contacts.at(-1), bad);
     assert.throws(() => r.unpackWorld(JSON.stringify(data), names), /combat/);
   }
-  advance(t, 816);
-  advance(replay, 816);
+  advance(t, fall + rules.combat.lifetime);
+  advance(replay, fall + rules.combat.lifetime);
   assert.equal(t.packs[2].contacts, undefined);
   assert.equal(r.packWorld(replay), r.packWorld(t));
-  advance(t, 9351);
+  advance(t, 7679);
   assert.deepEqual(
-    t.packs[2].contacts.filter((c) => c.at === 9351).map((c) => c.name),
-    ["Demo07", "Demo11", "Demo22", "Demo26"],
+    t.packs[2].contacts.filter((c) => c.at === 7679).map((c) => c.name),
+    [
+      "Demo02",
+      "Demo03",
+      "Demo17",
+      "Demo24",
+      "Demo55",
+      "Demo02",
+      "Demo03",
+      "Demo08",
+      "Demo09",
+      "Demo14",
+      "Demo17",
+      "Demo24",
+      "Demo45",
+      "Demo46",
+      "Demo54",
+      "Demo55",
+    ],
   );
 
   // Take a snapshot while the projectile is still airborne. The crit was

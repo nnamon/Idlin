@@ -620,7 +620,7 @@ async function run() {
               await live.waitForFunction((t) => town.tick === t && get("save-status").hidden, tick);
               if (scene === "flood" && !mixed) {
                 assert.equal(await live.locator("#locators .called:visible").count(), 4);
-                assert.equal(await live.locator("#crew-band .alert").innerText(), "In danger 26");
+                assert.equal(await live.locator("#crew-band .alert").innerText(), "In danger 52");
               }
               const pairs = new Map();
               for (const page of pages)

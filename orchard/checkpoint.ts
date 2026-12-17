@@ -43,7 +43,7 @@ const shapes: Record<string, Shape> = {
   decision: shape("rule action at applied"),
   citizen: shape(
     `name index identity preference expeditions stash bootsFirst progress prior direction
-    face lane delay hold load walk delivered losses deep action recall role wave flank offer send unload winding
+    face lane delay hold load walk delivered losses deep action recall role wave flank partySize quaySlot offer send unload winding
     turns strike stun fighting contact knock stagger divert quill rosin plume pelt seat reserved tailoring
     settingTrip garden distill picked basinStyle basinCloth flights drives tusk otterFang fur mantle triedIce
     chilled honours joinedAt huntPlan huntMargin huntCondition fitRule fitDecision collarOnly client creditor lend
@@ -56,6 +56,7 @@ const shapes: Record<string, Shape> = {
       xp: "xp",
       road: "route",
       home: "point",
+      sidestep: "values",
       returnRoad: "route",
       work: "work",
       rescue: "rescue",

@@ -67,7 +67,7 @@ function voyage(r, reverse) {
   }
   const control = r.unpackWorld(before, names);
   assert.equal(control.crew[52].huntPlan, single);
-  for (const tick of [970, 2000, 2400, 5100]) {
+  for (const tick of [1120, 2150, 2400, 5250]) {
     while (t.tick < tick) {
       r.stepVoyage(t);
       r.stepVoyage(control);
@@ -79,11 +79,11 @@ function voyage(r, reverse) {
     r.unpackWorld(frame, names, [], true);
     t = r.unpackWorld(save, names);
     assert.equal(r.packWorld(t), save);
-    if (tick === 970) {
+    if (tick === 1120) {
       assert.equal(inspect("hunt").applied, reverse ? "leave" : "stay");
       assert.equal(citizen().stash, reverse ? 1 : 2);
     }
-    if (tick === 2000) {
+    if (tick === 2150) {
       assert.equal(!!citizen().booking, reverse);
       assert.equal(citizen().stash, reverse ? 2 : 4);
       assert.equal(t.expedition.crew[52].site.id, reverse ? "iron" : "silver");
@@ -109,7 +109,7 @@ function recovery(r) {
     ])
       assert.ok(r.programs.edit(m, order));
   }
-  while (town.tick < 2265) r.stepVoyage(town);
+  while (town.tick < 2410) r.stepVoyage(town);
   const scout = town.expedition.crew[0];
   assert.equal(scout.state, "back");
   assert.equal(scout.recall, true);

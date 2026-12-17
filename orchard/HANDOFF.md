@@ -305,6 +305,31 @@ five seats. Extra winches fill gaps along the foredeck and upper rails.
 The upper row shares the painted stair. Stations use citizen indices. A
 temporary swap of press duties changes the deck berth only. A scout
 still holds the same shield station in every expedition.
+
+Above 20, `occupations.ts` keeps the larger of the usual scout share and
+crew size less twelve, subject to duty orders and essential work. Each
+party numbers its own waves. The two files for each trail start in
+adjacent rows on the quay. New arrivals step into their assigned places
+from the west. The six files narrow to the width of the planks before
+the crossing. For parties of 10 to 22 the upper hunt starts first. The
+other hunt leaves 36 ticks later and the glass carriers start at 52. The
+early ice route keeps its own start. On a level bridge, the rear ranks wait to fan out until
+their feet clear the rails. Parties of 10 to 22 stagger their fighting
+ranks there. The viewer draws the followed hunter last during combat
+in these large crews. A recall can pass outbound hunters. Above 22
+requests on a trail, send
+four ranks at a time and allow a round trip before the next group.
+The shelf has a separate start before the lift opens. On the return,
+compare distances to the first shared stone when paths start at different
+quay places.
+
+Keep `wave`, `partySize` and `quaySlot` from the checkpoint until the next
+allocation. A landing without the two optional fields uses global waves
+and citizen indices. The owner and viewer share `formations.ts` through
+`shorePoint`. A moving scout can step aside for another scout. The optional
+`sidestep` records both ends of that step in tenths of a pixel so a
+viewer can join mid-stride. Rebuild the rules bundle before comparing paths.
+
 Run `IDLIN_LONG=1 node orchard/population-test.cjs` in the dev service
 for fixed and growing crews through two expeditions, up to 64.
 See CATALOGUE for broadcast and replay captures.

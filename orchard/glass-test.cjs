@@ -276,16 +276,16 @@ function run(rules) {
       if (stored) assert.equal(kit(blade).id, serial);
       else assert.ok(kit(blade).id > serial);
     }
-  late = Array.from({ length: 17 }, (_, i) => `Demo${16 + i}`);
+  late = Array.from({ length: 22 }, (_, i) => `Demo${16 + i}`);
   // Join on the same tick as the loan fixture.
   t = r.valley(names, true);
   t.voyage = true;
   advance(11039);
   cmd("pixel_pete", "lend");
-  cmd("Demo17", "borrow");
-  advance(11512);
+  cmd("Demo18", "borrow");
+  advance(11570);
   reload();
-  const borrower = "Demo17";
+  const borrower = "Demo18";
   assert.equal(kit(borrower), undefined);
   cmd("pixel_pete", "store " + kit(pete).id, false);
   const corrupt = r.unpackWorld(r.packWorld(t), names, late);
@@ -294,21 +294,21 @@ function run(rules) {
   glass.find(client).state = "stored";
   glass.project(client);
   assert.throws(() => r.unpackWorld(r.packWorld(corrupt), names, late), /commission handoff/);
-  advance(11513);
+  advance(11571);
   reload();
   const loan = kit(borrower).id;
   cmd(borrower, `store ${loan}`, false);
   cmd(borrower, "duty");
   cmd(borrower, "duty");
-  advance(11514);
+  advance(11572);
   reload();
   advance(12872);
   assert.equal(get(borrower).creditor, "pixel_pete");
   cmd(borrower, `store ${loan}`);
   reload();
-  cmd(borrower, "duty");
-  cmd(borrower, "duty");
-  advance(13980);
+  cmd(borrower, "trail");
+  cmd(borrower, "trail");
+  advance(14000);
   assert.equal(get(borrower).creditor ?? null, null);
   assert.equal(kit(borrower).state, "stored");
   reload();

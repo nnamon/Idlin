@@ -135,7 +135,7 @@ function voyage(size, initial, visits) {
         for (const m of t.crew.slice(initial)) assert.equal(m.joinedAt, t.tick);
         const starts = t.crew.slice(initial).map((m) => m.transfer.path.points.at(-1));
         unique(starts);
-        assert.ok(starts.every(([x, y]) => x > 844 && y >= 521));
+        assert.ok(starts.every(([x, y]) => x >= 650 && x <= 1000 && y >= 521 && y <= 695));
         const arrival = t.crew.at(-1);
         for (const invalid of [0, t.tick + 1, 1.5, "1"]) {
           arrival.joinedAt = invalid;
@@ -238,11 +238,274 @@ function owner() {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
-for (const r of [native, browser]) crossing(r);
+function crowdedTrail(r, destination) {
+  const names = roster(64);
+  let town = r.valley(names, true);
+  town.voyage = true;
+  for (const m of town.crew) {
+    m.preference = 1;
+    m.destination = destination;
+  }
+  r.assignments(town);
+  const hunters = town.crew.filter((m) => m.role >= 5);
+  assert.equal(hunters.length, 59);
+  assert(hunters.every((m) => m.role === 5 + destination));
+  const out = new Set();
+  while (town.phase !== "boarding" && town.tick < 4000) {
+    r.stepVoyage(town);
+    for (const m of town.crew) if (m.role >= 5 && m.progress > 0) out.add(m.name);
+    if (town.tick === 991) {
+      assert.equal(out.size, destination === 1 ? 15 : 11);
+      const save = r.packWorld(town);
+      town = r.unpackWorld(save, names);
+      assert.equal(save, r.packWorld(town));
+    }
+  }
+  assert.equal(town.phase, "boarding");
+  assert.equal(town.lost, 0);
+  assert(out.size >= 12 && out.size <= 16);
+}
+
+// Carriers leave the ice while the far rank is still turning home.
+function shelf(r) {
+  const names = roster(64);
+  const town = r.valley(names, true);
+  town.voyage = true;
+  while (town.tick < 5848) r.stepVoyage(town);
+  let resumed;
+  const feet = (m) => r.shorePoint(m, m.progress);
+  for (; town.tick < 5910; ) {
+    const before = town.crew.map((m) => (m.role === 5 ? feet(m) : null));
+    r.stepVoyage(town);
+    const party = town.crew.filter((m) => m.role === 5 && m.progress > 0);
+    for (const m of party) {
+      const [x, y] = feet(m);
+      const [u, v] = before[m.index];
+      if (m.progress === m.prior) assert.deepEqual([x, y], [u, v]);
+      else
+        for (const other of party) {
+          if (other.progress !== other.prior) continue;
+          const [left, base] = feet(other);
+          assert(Math.hypot(x - left, y - base) >= 6, `Walk-through at ${town.tick}`);
+        }
+    }
+    if (resumed) r.stepVoyage(resumed);
+    if (town.tick !== 5850) continue;
+    const walker = party.find((m) => m.sidestep && m.progress !== m.prior);
+    assert(walker);
+    for (const frame of [false, true]) {
+      const save = r.packWorld(town, frame);
+      const copy = r.unpackWorld(save, names, [], frame);
+      assert(r.packWorld(copy, frame) === save);
+      assert.deepEqual(feet(copy.crew[walker.index]), feet(walker));
+      if (!frame) resumed = copy;
+      for (const bad of [
+        [0, 1],
+        [0, 0, 201, 0],
+        [0, 0, 0, 0.5],
+      ]) {
+        const record = JSON.parse(save);
+        record.town.crew[walker.index].sidestep = bad;
+        assert.throws(() => r.unpackWorld(JSON.stringify(record), names, [], frame), /sidestep/);
+      }
+    }
+  }
+  assert(r.packWorld(resumed) === r.packWorld(town));
+  return r.packWorld(town);
+}
+assert(shelf(native) === shelf(browser));
+
+function partyOrder(r) {
+  const names = roster(64);
+  const town = r.valley(names, true);
+  town.voyage = true;
+  const times = town.crew.map(() => ({}));
+  while (town.tick < 815) {
+    let crossing = 0;
+    r.stepVoyage(town);
+    for (const m of town.crew) {
+      if (!m.partySize || !m.progress) continue;
+      const time = times[m.index];
+      time.release ??= town.tick;
+      if (m.progress >= 385) time.cross ??= town.tick;
+      if (m.fighting || m.winding) time.work ??= town.tick;
+      const [x, y] = r.shorePoint(m, m.progress);
+      if (x >= 1060 && x <= 1360 && y >= 520 && y <= 670) crossing++;
+      if (x >= 1060 && x <= 1300) assert(y >= 562 && y <= 644, "Off the lift bridge");
+    }
+    assert(crossing <= 36, "Bridge and exit crowded");
+    if (town.tick === 670 || town.tick === 763 || town.tick === 799) {
+      // Leave space between ranks at the bridge exit and in both fights.
+      for (const role of [5, 7]) {
+        if (town.tick === 799 && role !== 7) continue;
+        const file = town.crew
+          .filter((m) => m.role === role && m.wave % 4 === 0)
+          .sort((a, b) => a.wave - b.wave)
+          .map((m) => r.shorePoint(m, m.progress)[0]);
+        assert(file.length >= 4);
+        for (let i = 1; i < file.length; i++)
+          assert(file[i - 1] - file[i] >= 40, "Bunched hunting ranks");
+      }
+    }
+    if (town.tick === 630 || town.tick === 745) {
+      const copy = r.unpackWorld(r.packWorld(town), names);
+      const scout = copy.crew.find((m) => m.name === "Demo64");
+      assert(r.issueOrder(copy, scout.name, "home"));
+      const start = scout.progress;
+      r.stepVoyage(copy);
+      assert(scout.progress < start);
+      const deadline = town.tick === 630 ? 680 : 970;
+      while (copy.tick < deadline && scout.progress) {
+        const [x, y] = r.shorePoint(scout, scout.progress);
+        for (const other of copy.crew) {
+          if (other === scout || !other.partySize || other.progress !== other.prior) continue;
+          const [left, base] = r.shorePoint(other, other.progress);
+          assert(Math.hypot(x - left, y - base) >= 6, "Recall through a waiting hunter");
+        }
+        r.stepVoyage(copy);
+      }
+      assert.equal(scout.progress, 0);
+    }
+  }
+  // The last carrier must still make the first lift.
+  while (town.tick < 1050) r.stepVoyage(town);
+  assert.equal(town.lost, 0);
+  for (const role of [5, 6, 7]) {
+    const events = town.crew
+      .filter((m) => m.role === role)
+      .sort((a, b) => a.wave - b.wave)
+      .map((m) => times[m.index]);
+    assert(events.every((e) => e.release && e.cross));
+    for (const key of ["release", "cross", "work"]) {
+      const ticks = events.map((e) => e[key]).filter(Boolean);
+      assert(ticks.length >= 2);
+      assert.deepEqual(
+        ticks,
+        [...ticks].sort((a, b) => a - b),
+      );
+    }
+  }
+}
+
+function loadedReturn(r) {
+  const town = r.valley(roster(21), true);
+  town.voyage = true;
+  const scout = town.crew.find((m) => m.name === "Demo10");
+  while (town.tick < 5820) r.stepVoyage(town);
+  assert.equal(scout.direction, -1);
+  assert.equal(scout.load, 1);
+  const before = scout.stash;
+  while (town.tick < 6060) r.stepVoyage(town);
+  assert.equal(scout.stash, before + 1);
+  assert.equal(town.lost, 1);
+}
+
+function dispatch(r) {
+  for (const size of [15, 20, 21, 32, 48, 64]) {
+    const town = r.valley(roster(size), true);
+    const scouts = town.crew.filter((m) => m.role >= 5);
+    assert.equal(scouts.length, Math.max(Math.ceil(size * 0.4), size - 12));
+    if (size <= 20) {
+      assert(scouts.every((m) => !Object.hasOwn(m, "partySize")));
+      assert.equal(new Set(scouts.map((m) => m.wave)).size, scouts.length);
+      continue;
+    }
+    for (const role of [5, 6, 7]) {
+      const party = scouts.filter((m) => m.role === role).sort((a, b) => a.wave - b.wave);
+      assert(Math.abs(party.length - scouts.length / 3) < 1);
+      party.forEach((m, i) => {
+        assert.equal(m.wave, i);
+        assert.equal(m.partySize, party.length);
+      });
+    }
+  }
+  const names = roster(64),
+    town = r.valley(names, true);
+  r.stepTown(town);
+  for (const frame of [false, true]) {
+    const save = r.packWorld(town, frame);
+    for (const patch of [
+      { lane: "late" },
+      { flank: "late" },
+      { role: 99 },
+      { role: 5.5 },
+      { wave: -1 },
+      { wave: "late" },
+      { partySize: 0 },
+      { partySize: 63 },
+      { wave: 0, flank: 0 },
+    ]) {
+      const record = JSON.parse(save);
+      Object.assign(
+        record.town.crew.find((m) => m.wave === 1),
+        patch,
+      );
+      assert.throws(
+        () => r.unpackWorld(JSON.stringify(record), names, [], frame),
+        /party|assignment|citizen/,
+      );
+    }
+    for (const role of [0, 5]) {
+      const partial = JSON.parse(save);
+      delete partial.town.crew.find((m) => m.role === role).quaySlot;
+      assert.throws(() => r.unpackWorld(JSON.stringify(partial), names, [], frame), /quay|party/);
+    }
+    const missing = JSON.parse(save);
+    for (const m of missing.town.crew) delete m.partySize;
+    assert.throws(() => r.unpackWorld(JSON.stringify(missing), names, [], frame), /party/);
+    const bad = JSON.parse(save);
+    bad.town.dispatchGap = null;
+    assert.throws(() => r.unpackWorld(JSON.stringify(bad), names, [], frame), /dispatch gap/);
+  }
+  // Large landings saved before local waves keep their global release order.
+  for (const m of town.crew) {
+    delete m.partySize;
+    delete m.quaySlot;
+  }
+  const scout = town.crew.find((m) => m.role === 5);
+  scout.wave = 25;
+  town.dispatchGap = 3;
+  const old = r.packWorld(town);
+  const resumed = r.unpackWorld(old, names);
+  assert(r.packWorld(resumed) === old);
+  assert.equal(resumed.crew[scout.index].wave, 25);
+  for (const m of resumed.crew) m.preference = -1;
+  r.assignments(resumed);
+  assert(resumed.crew.every((m) => m.role < 5));
+  for (const m of resumed.crew) {
+    m.preference = 1;
+    m.destination = 2;
+  }
+  const volunteers = resumed.crew.slice(0, 2);
+  for (const m of volunteers) {
+    assert(r.programs.edit(m, "else job quay"));
+    assert(r.programs.edit(m, "else work lift"));
+  }
+  r.assignments(resumed);
+  assert.equal(volunteers.filter((m) => m.role === 4).length, 1);
+  for (const m of volunteers) {
+    assert(m.role < 5);
+    for (const plan of m.plans)
+      assert.equal(plan.last.applied, ["oil", "iron", "still", "forge", "lift"][m.role]);
+  }
+  assert(resumed.crew.filter((m) => m.role >= 5).every((m) => m.role === 7));
+  assert(resumed.crew.filter((m) => m.role === 7).length >= 59);
+  assert.equal(resumed.dispatchGap, 2);
+  const packed = r.packWorld(resumed);
+  assert(r.packWorld(r.unpackWorld(packed, names)) === packed);
+}
+for (const r of [native, browser]) {
+  partyOrder(r);
+  loadedReturn(r);
+  dispatch(r);
+  for (const destination of [0, 1, 2]) crowdedTrail(r, destination);
+  crossing(r);
+}
 owner();
 if (process.env.IDLIN_LONG === "1") {
   for (const size of [1, 15, 20, 21, 32, 48, 64]) {
     voyage(size, size, 2);
     if (size > 1) voyage(size, Math.min(20, size - 1), 2);
   }
+  voyage(64, 15, 1);
 } else voyage(64, 20, 1);

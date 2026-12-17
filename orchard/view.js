@@ -1215,6 +1215,7 @@ function stairPosition(member, travel) {
     regionIndex(town) !== 4
   )
     return null;
+  if (member.partySize) travel = orchardRules.formations.stairTravel(member, travel);
   for (const flight of sunFlights) {
     if (flight.role !== member.role) continue;
     const at = (travel - path.stairStart - flight.offset) / flight.pitch;
@@ -1260,8 +1261,8 @@ function railFooting(member, travel, stride, unit) {
   return { key: "rail:" + feet.join(","), feet };
 }
 function quayPoint(member, travel, point) {
-  if (travel >= 240 || !waitingOnQuay(town, member)) return point;
-  const [x, y] = orchardRules.deck.quayPlace(member.index);
+  if (member.partySize || travel >= 240 || !waitingOnQuay(town, member)) return point;
+  const [x, y] = orchardRules.deck.quayPlace(member.quaySlot ?? member.index);
   const weight = smoothUnit(1 - travel / 240);
   return [point[0] + (x - point[0]) * weight, point[1] + (y - point[1]) * weight];
 }
@@ -2219,6 +2220,7 @@ function draw() {
     const recovery = clock - (member.contact ?? -100);
     if (
       scout &&
+      !member.partySize &&
       !member.fighting &&
       !member.rescue &&
       recovery < 11 &&
@@ -2263,8 +2265,9 @@ function draw() {
       const followThrough = 1 - smoothUnit((recovery - 4.5) / 6.5);
       guard = Math.max(approach, followThrough);
       if (huntStyle(member)) guard = 0;
-      if (member.role === 5) left -= guard * Math.min(16, Math.max(0, member.lane));
-      else if (town.journeys % 2) {
+      if (member.role === 5 && !member.partySize)
+        left -= guard * Math.min(16, Math.max(0, member.lane));
+      else if (!member.partySize && town.journeys % 2) {
         const near = guard * snowStance(base);
         left -= 15 * near;
         base += 10 * near;
@@ -2278,8 +2281,10 @@ function draw() {
           : null;
     let depth = 0.7 + base * 0.00034;
     if (stair) {
-      left += (stair.x - left) * stair.weight;
-      base += (stair.y - base) * stair.weight;
+      if (!member.partySize || stair.flight.deck) {
+        left += (stair.x - left) * stair.weight;
+        base += (stair.y - base) * stair.weight;
+      }
       depth += (stair.depth - depth) * stair.weight;
     }
     const size = depth * camera.zoom;
@@ -2316,7 +2321,12 @@ function draw() {
     }
     pen.globalAlpha = 1;
   }
-  visible.sort((first, second) => first.base - second.base);
+  // Keep the followed hunter's swing visible through the ranks in a large party.
+  const focus = selected?.partySize && selected.fighting ? selected : null;
+  visible.sort(
+    (first, second) =>
+      Number(first.member === focus) - Number(second.member === focus) || first.base - second.base,
+  );
   courierSocket = null;
   let pending = town.boar;
   for (const { member, left, base, size, travel, stair } of visible) {

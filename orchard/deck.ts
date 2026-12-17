@@ -18,10 +18,9 @@ export function rankOffset(rank: number) {
 // New arrivals join on the quay as the old crew walks down the gangway.
 // Unloading runs backwards from the last point to the work road.
 const quayTop = 522;
-export function quayArrival(destination: Point, index: number) {
-  const rank = Math.floor(index / 10);
-  const place: Point = [907 + 31 * (index % 10) + 15 * (rank % 2), quayTop + rank * 34];
-  return route([destination, place]);
+export function quayArrival(destination: Point) {
+  const [x, y] = destination;
+  return route([destination, [x - 16, y]]);
 }
 
 // The landing and both directions of the gangway share the same waiting place.

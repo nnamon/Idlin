@@ -76,13 +76,14 @@ function check(rules) {
     const game = run(roster);
     game.advance(1700);
     game.t.iron = game.t.oil = 10;
-    game.advance(2000);
+    // Edit after the first departure so the volunteer takes the next shift.
+    game.advance(roster.length === 64 ? 2200 : 2000);
     for (const m of game.t.crew) m.preference = -1;
     return game;
   }
   for (const [roster, at, who] of [
     [names, 6233, 9],
-    [demo(64), 7060, 9],
+    [demo(64), 7236, 9],
     [demo(1), 8187, 0],
   ]) {
     const { t, edit, advance, resume, last } = stocked(roster);

@@ -229,6 +229,14 @@ Tests use simulated EventSub traffic. Live channel operation is unverified.
 
 ## Orders
 
+Above 20 citizens the city usually keeps twelve people on the quay.
+If you prefer quay work, you keep that preference even in a larger crew.
+Each trail sends its own party out in order. If too many people request
+the same trail, you can be waiting on the quay when the hunt ends.
+New hunters get an early turn until their first damage bonus. After that,
+the longer since your last hit, the earlier you go among volunteers.
+On a crowded glass run, the crew with less Engineering gets first turn.
+
 ### Ordered Tactics
 
 Send one command per message. Each citizen can keep four conditions and

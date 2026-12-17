@@ -1,9 +1,12 @@
 import * as programs from "./programs.ts";
+import { damage } from "./progression.ts";
 
 type Worker = programs.Actor & {
   preference: number;
   destination?: number | null;
   expeditions: number;
+  xp?: { hunting?: number; engineering?: number };
+  contact?: number;
   stash: number;
   inlay: number;
   identity: number;
@@ -66,7 +69,7 @@ export function allocate<T extends Worker>(town: Landing<T>) {
     Math.min(
       ordered.length - duties.length,
       willing,
-      Math.max(requests, Math.ceil(ordered.length * 0.4)),
+      Math.max(requests, Math.ceil(ordered.length * 0.4), ordered.length - 12),
     ),
   );
   town.dispatchGap = Math.min(9, Math.floor(78 / Math.max(1, scouts - 1)));
@@ -78,6 +81,28 @@ export function allocate<T extends Worker>(town: Landing<T>) {
       const smallest = parties.reduce((best, party) => (party.length < best.length ? party : best));
       smallest.push(member);
     }
+  if (ordered.length > 20) {
+    // Let new hunters reach their first damage bonus. Within each group,
+    // rotate the hunters who last struck a blow to the rear.
+    for (const [trail, party] of parties.entries()) {
+      if (trail === 1 && party.length > 22) {
+        // Winding earns Engineering. Give waiting volunteers a turn.
+        party.sort(
+          (a, b) =>
+            preference(b) - preference(a) || (a.xp?.engineering ?? 0) - (b.xp?.engineering ?? 0),
+        );
+        continue;
+      }
+      party.sort(
+        (a, b) =>
+          preference(b) - preference(a) ||
+          Number(damage(a) > 0) - Number(damage(b) > 0) ||
+          (a.contact ?? 0) - (b.contact ?? 0) ||
+          (a.xp?.hunting ?? 0) - (b.xp?.hunting ?? 0),
+      );
+    }
+    town.dispatchGap = Math.max(2, town.dispatchGap);
+  }
   // Only trade stations on the existing roster. Every essential job
   // keeps its worker and a later request cannot displace an earlier one.
   const roles = ["oil", "iron", "still", "forge", "lift", "first", "second", "third"];

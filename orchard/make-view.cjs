@@ -11,7 +11,7 @@ module.exports = (run, r) => {
       t.voyage = true;
       while (t.tick < 1700) r.stepVoyage(t);
       t.oil = t.iron = 10;
-      while (t.tick < 2000) r.stepVoyage(t);
+      while (t.tick < (roster.length === 64 ? 2200 : 2000)) r.stepVoyage(t);
       for (const m of t.crew) m.preference = -1;
       return run(roster, t.crew[9]?.name ?? t.crew[0].name, r.packWorld(t));
     };
@@ -105,7 +105,7 @@ module.exports = (run, r) => {
       const group = stocked(demo(n));
       group.advance(n === 1 ? 7000 : 5800);
       if (active) group.order("rule make glass if iron>0");
-      group.shot((n === 1 ? 8187 : 7060) + 224, tag + (n === 1 ? "solo" : "crowd-64"), 0);
+      group.shot((n === 1 ? 8187 : 7236) + 224, tag + (n === 1 ? "solo" : "crowd-64"), 0);
     }
   }
 };

@@ -112,21 +112,21 @@ module.exports = (run, r, control) => {
       );
       if (!missed && !stored) card(field, 19089, "replacement", blade, /Glass blade/i);
     }
-  const late = Array.from({ length: 17 }, (_, i) => "Demo" + (16 + i)),
+  const late = Array.from({ length: 22 }, (_, i) => "Demo" + (16 + i)),
     town = r.valley(names, true);
   town.voyage = true;
   while (town.tick < 11039)
-    r.stepVoyage(town, town.tick > 10000 && town.crew.length < 32 ? late : []);
-  const client = "Demo17",
+    r.stepVoyage(town, town.tick > 10000 && town.crew.length === 15 ? late : []);
+  const client = "Demo18",
     maker = "pixel_pete",
     loan = run(names, client, r.packWorld(town), late);
   loan.order("lend", maker);
   loan.order("borrow");
-  loan.shot(11468, "loan-lace", 0);
-  card(loan, 11468, "loan-maker", maker, /Runner’s kit/i);
-  loan.shot(11512, "loan-before", 0);
+  loan.shot(11526, "loan-lace", 0);
+  card(loan, 11526, "loan-maker", maker, /Runner’s kit/i);
+  loan.shot(11570, "loan-before", 0);
   loan.restart();
-  card(loan, 11513, "loan", client, /glass/i);
+  card(loan, 11571, "loan", client, /glass/i);
   if (!control) loan.refuse(client, "store " + serial(loan, client));
   for (let i = 0; i < 2; i++) loan.order("duty");
   loan.shot(12872, "debt", 0);
@@ -134,8 +134,8 @@ module.exports = (run, r, control) => {
   loan.shot(12873, "debt-store", 0);
   if (!control) loan.order("wear " + serial(loan, client));
   loan.shot(12874, "debt-wear", 0);
-  for (let i = 0; i < 2; i++) loan.order("duty");
-  loan.shot(13980, "paid", 0);
+  for (let i = 0; i < 2; i++) loan.order("trail");
+  loan.shot(14000, "paid", 0);
   assert.equal(loan.state().crew.find((m) => m.name === client).creditor ?? null, null);
   const loaded = r.valley(names, true);
   loaded.voyage = true;

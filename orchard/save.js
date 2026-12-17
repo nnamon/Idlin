@@ -488,6 +488,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     world.crew.some((member, index) => member.name !== roster[index] || member.index !== index)
   )
     throw Error("Incompatible world or roster");
+  orchardRules.formations.validate(world);
   const seats = world.crew.map((m) => m.seat ?? m.index);
   if (
     new Set(seats).size !== seats.length ||
