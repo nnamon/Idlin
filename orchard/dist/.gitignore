@@ -1,0 +1,3 @@
+# Keep the mountpoint for the preview on a read-only checkout.
+*
+!.gitignore

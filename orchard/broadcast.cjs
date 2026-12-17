@@ -13,7 +13,21 @@ function viewerFiles() {
   for (const file of files.values()) fs.accessSync(file, fs.constants.R_OK);
   return { index, files };
 }
+function viewerOrigins(extra) {
+  const origins = new Set(["http://127.0.0.1:4320", "http://localhost:4320"]);
+  for (const item of extra?.split(",") ?? []) {
+    const value = item.trim();
+    if (!value) continue;
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.origin !== value)
+      throw Error("Expected a complete HTTP or HTTPS origin in IDLIN_ORIGINS");
+    origins.add(value);
+  }
+  return origins;
+}
 function broadcast(owner, voyage, onError) {
+  const origins = viewerOrigins(process.env.IDLIN_ORIGINS);
+  const hosts = new Set([...origins].map((origin) => new URL(origin).host));
   const root = voyage ? "/?voyage" : "/";
   const { index, files } = viewerFiles();
   const view = fs.readFileSync(files.get("/view.js"), "utf8");
@@ -52,7 +66,7 @@ function broadcast(owner, voyage, onError) {
     for (const pending of waiting) deliver(pending);
   }, onError);
   const server = http.createServer((req, res) => {
-    const origin = "127.0.0.1:" + server.address().port;
+    const { host, origin } = req.headers;
     const url = req.url;
     res.setHeader("Cache-Control", "no-store");
     res.setHeader("X-Content-Type-Options", "nosniff");
@@ -66,8 +80,8 @@ function broadcast(owner, voyage, onError) {
       res.end(body);
     }
     if (
-      req.headers.host !== origin ||
-      (req.headers.origin && req.headers.origin !== "http://" + origin) ||
+      !hosts.has(host) ||
+      (origin !== undefined && (!origins.has(origin) || new URL(origin).host !== host)) ||
       ["cross-site", "same-site"].includes(req.headers["sec-fetch-site"])
     )
       return finish(403);
@@ -111,7 +125,7 @@ function broadcast(owner, voyage, onError) {
     stream.pipe(res);
   });
   server.on("error", onError);
-  server.listen(4320, "127.0.0.1");
+  server.listen(4320, process.env.IDLIN_HOST || "127.0.0.1");
   return {
     server,
     close() {

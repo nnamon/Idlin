@@ -78,6 +78,16 @@ docker compose run --rm --entrypoint node capture tools/capture/src/faces.ts  # 
 - `dev` is `node:24-slim` with pnpm baked in; the repo is bind-mounted, so
   `node_modules` (Linux builds, and the pnpm store beside them so packages can
   be hard-linked) lives in the checkout and is ignored by git.
+- `orchard` builds the art and runs the Orchard owner and broadcast at
+  http://localhost:4320/. Install dependencies once with
+  `docker compose run --rm dev pnpm install`, then run `docker compose up orchard`.
+  The default port mapping accepts only local connections. The generated
+  crew and voyage survive restarts in `data/orchard/`. The container binds
+  to `0.0.0.0` internally. Direct runs bind to `127.0.0.1` unless
+  `IDLIN_HOST` is set. To use a trusted network, override the published
+  port in an untracked `compose.override.yaml` and set `IDLIN_ORIGINS` to
+  the exact browser origins, separated by commas. Include the scheme
+  and any nonstandard port. Each request must match its own host.
 - `server` runs the world server (`packages/server/src/main.ts`) on port 4311.
   The world is the walking city (`createCity` in `packages/sim/src/world.ts`):
   a new one starts at its first cycle's 0:00 on its deck, with nobody aboard

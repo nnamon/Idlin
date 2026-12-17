@@ -7,7 +7,12 @@ browser demo uses a recorded roster and saves progress locally. The portable
 owner accepts local chat events or reads [Twitch chat](orchard/LOCAL.md#twitch-chat). Hunts use the shared Tactics VM and can
 award rolled equipment.
 
-From the repository root, install dependencies and check for an active
+For a live voyage, run `docker compose up orchard` after installing
+dependencies. Once the art finishes building, open http://localhost:4320/.
+The service creates a local crew and resumes the voyage in `data/orchard/`.
+Stop it with `docker compose stop orchard`.
+
+For the standalone demo, install dependencies and check for an active
 capture. If one is running, wait for it to finish before building the art.
 
 ```sh

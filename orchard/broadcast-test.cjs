@@ -23,7 +23,15 @@ async function check() {
   let binding;
   const chat = process.argv.includes("--chat-events");
   async function start() {
-    owner = spawn(process.execPath, args, { cwd: bundle, stdio: ["pipe", "ignore", "pipe"] });
+    owner = spawn(process.execPath, args, {
+      cwd: bundle,
+      env: {
+        ...process.env,
+        IDLIN_HOST: "0.0.0.0",
+        IDLIN_ORIGINS: "https://preview.invalid, http://preview.invalid:4320",
+      },
+      stdio: ["pipe", "ignore", "pipe"],
+    });
     const [message] = await once(owner.stderr, "data", { signal: AbortSignal.timeout(5000) });
     assert.equal(message.toString().trim(), "Viewer " + url);
   }
@@ -79,6 +87,27 @@ async function check() {
       }
     }
     await start();
+    for (const [host, origin, status] of [
+      ["localhost:4320", "http://localhost:4320", 409],
+      ["preview.invalid", "https://preview.invalid", 409],
+      ["preview.invalid:4320", "http://preview.invalid:4320", 409],
+      ["preview.invalid", "http://preview.invalid", 403],
+      ["other.invalid:4320", undefined, 403],
+      ["localhost:4320", "http://127.0.0.1:4320", 403],
+      ["localhost:4320", "null", 403],
+    ]) {
+      const code = await new Promise((resolve, reject) => {
+        const headers = { Host: host };
+        if (origin) headers.Origin = origin;
+        require("node:http")
+          .get(url + "frame", { headers }, (res) => {
+            res.resume();
+            resolve(res.statusCode);
+          })
+          .on("error", reject);
+      });
+      assert.equal(code, status, host);
+    }
     for (const [route, options, status] of [
       ["frame", {}, 409],
       ["owner.cjs", {}, 404],
