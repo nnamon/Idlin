@@ -332,6 +332,11 @@ viewer can join mid-stride. Rebuild the rules bundle before comparing paths.
 
 Run `IDLIN_LONG=1 node orchard/population-test.cjs` in the dev service
 for fixed and growing crews through two expeditions, up to 64.
+The quay probe also runs 100 starters and a crew growing from 64 to 100.
+The six files extend west by six places each for crews over 66.
+Use `node orchard/population-view.cjs --quay` for the five 100-person
+landing and transfer scenes at both widths. The full 100-person capture
+still fails the Basin winch spacing check. Public admissions stop at 64.
 See CATALOGUE for broadcast and replay captures.
 
 The 15 founding likenesses have preferred slots and `member.look`

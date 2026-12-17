@@ -1,4 +1,4 @@
-import { quayPlace } from "./deck.ts";
+import { quayCapacity, quayFile, quayPlace, quayRows } from "./deck.ts";
 import { position, type Route } from "./routes.ts";
 
 type Assignment = {
@@ -19,7 +19,11 @@ export function validate({ crew, dispatchGap }: { crew: Scout[]; dispatchGap: nu
   const places = new Set<number>();
   for (const m of crew)
     if (m.quaySlot !== undefined) {
-      if (crew.length <= 20 || !inRange(m.quaySlot, 66) || places.has(m.quaySlot))
+      if (
+        crew.length <= 20 ||
+        !inRange(m.quaySlot, quayCapacity(crew.length)) ||
+        places.has(m.quaySlot)
+      )
         throw Error("Invalid quay place");
       places.add(m.quaySlot);
     }
@@ -290,23 +294,26 @@ export function returnStep(crew: Walker[], member: Walker, step: number) {
 // Two files per trail. Fill the next pair of files when a party has
 // more requests than fit in its own rows. Keep the gangway endpoints.
 export function arrange(crew: Assignment[]) {
-  const free = new Set(Array.from({ length: 66 }, (_, i) => i));
+  const capacity = quayCapacity(crew.length);
+  const free = new Set(Array.from({ length: capacity }, (_, i) => i));
+  const files = Array.from({ length: quayRows }, (_, row) => quayFile(row, crew.length));
   const scouts = crew.filter((m) => m.partySize).sort((a, b) => a.wave - b.wave);
   for (const m of scouts) {
     const row = (m.role === 5 ? 0 : m.role === 7 ? 2 : 4) + (m.wave % 2);
-    for (let k = 0; k < 6; k++) {
-      const edge = ((row + k) % 6) * 11 + 10;
-      for (let i = edge; i > edge - 11; i--)
+    for (let k = 0; k < quayRows; k++) {
+      for (const i of files[(row + k) % quayRows]!)
         if (free.delete(i)) {
           m.quaySlot = i;
           break;
         }
       if (m.quaySlot !== undefined) break;
     }
+    if (m.quaySlot === undefined) throw Error("Quay full");
   }
   for (const m of crew)
     if (!m.partySize && m.role < 2) {
-      const next = free.values().next().value!;
+      const next = free.values().next().value;
+      if (next === undefined) throw Error("Quay full");
       m.quaySlot = next;
       free.delete(next);
     }

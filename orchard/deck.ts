@@ -23,10 +23,28 @@ export function quayArrival(destination: Point) {
   return route([destination, [x - 16, y]]);
 }
 
+// Keep the original six files and their saved indices. Larger crews extend
+// them west, away from the lift and the bridge.
+export const quayRows = 6;
+const columns = 11;
+const extension = 6;
+const original = quayRows * columns;
+export function quayCapacity(size: number) {
+  return size <= original ? original : original + extension * quayRows;
+}
+export function quayFile(row: number, size: number) {
+  const slots = Array.from({ length: columns }, (_, i) => (row + 1) * columns - 1 - i);
+  if (size > original)
+    for (let i = 0; i < extension; i++) slots.push(original + row * extension + i);
+  return slots;
+}
+
 // The landing and both directions of the gangway share the same waiting place.
 export function quayPlace(index: number): Point {
-  const row = Math.floor(index / 11);
-  return [685 + (index % 11) * 30 + (row % 2) * 15, 540 + row * 31];
+  const extra = index - original;
+  const row = extra < 0 ? Math.floor(index / columns) : Math.floor(extra / extension);
+  const column = extra < 0 ? index % columns : -1 - (extra % extension);
+  return [685 + column * 30 + (row % 2) * 15, 540 + row * 31];
 }
 
 function rampHead(trip: Trip) {

@@ -30,6 +30,13 @@ function stages(names) {
     samples.set("hunt", 781);
     samples.set("loot", 5797);
   }
+  if (process.argv.includes("--quay"))
+    return new Map(
+      ["quiet", "landing", "boarding", "gangway", "unloading"].map((stage) => [
+        stage,
+        samples.get(stage),
+      ]),
+    );
   return new Map([...samples].sort((a, b) => a[1] - b[1]));
 }
 
@@ -214,7 +221,7 @@ async function checkKeys(page, names) {
   await page.keyboard.insertText(names.at(-1));
   await page.keyboard.press("Enter");
   assert.equal(await page.evaluate(() => selected?.name), names.at(-1));
-  if (names.length === 64)
+  if (names.length >= 64)
     for (const name of names) {
       await page.keyboard.press("/");
       await page.keyboard.insertText(name);
@@ -572,13 +579,15 @@ async function run() {
     const controls = process.argv.includes("--controls");
     const checks = new Map();
     for (const source of controls ? ["captures/spotlight-main", "."] : ["."]) {
-      for (const size of mixed || follow
-        ? [64]
-        : controls
-          ? [15, 20]
-          : process.argv.length > 2
-            ? process.argv.slice(2).map(Number)
-            : [15, 20, 21, 32, 48, 64]) {
+      for (const size of process.argv.includes("--quay")
+        ? [100]
+        : mixed || follow
+          ? [64]
+          : controls
+            ? [15, 20]
+            : process.argv.length > 2
+              ? process.argv.slice(2).map(Number)
+              : [15, 20, 21, 32, 48, 64]) {
         const names = Array.from(
           { length: size },
           (_, i) => "Demo" + String(i + 1).padStart(2, "0"),
@@ -675,7 +684,7 @@ async function run() {
                   );
                 }
             }
-            if (size > 20 && !mixed && !follow) await checkKeys(replay, names);
+            if (size > 20 && !mixed && !follow) await checkKeys(replay, [...names].sort());
           },
         );
       }

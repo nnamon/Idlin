@@ -402,8 +402,57 @@ function loadedReturn(r) {
   assert.equal(town.lost, 1);
 }
 
+// Exercise the larger quay before opening public admissions above 64.
+function wideQuay(initial) {
+  const { quayPlace } = require("./deck.ts");
+  const names = roster(100).slice(0, initial),
+    late = roster(100).slice(initial);
+  const town = native.valley(names, true);
+  town.voyage = true;
+  let other = browser.valley(names, true);
+  other.voyage = true;
+  let joined = false,
+    basin = false;
+  for (let tick = 1; tick <= 5600; tick++) {
+    const arrivals = joined ? [] : late;
+    native.stepVoyage(town, arrivals);
+    browser.stepVoyage(other, arrivals);
+    const first = !joined && town.crew.length === 100;
+    if (first) {
+      joined = true;
+      const waiting = town.crew.filter((m) => m.role < 2 || m.role >= 5);
+      assert.equal(waiting.length, 97);
+      const points = waiting.map((m) => quayPlace(m.quaySlot));
+      unique(points);
+      assert(points.every(([x, y]) => x >= 505 && x <= 1000 && y >= 540 && y <= 695));
+      if (late.length) {
+        const starts = town.crew.slice(initial).map((m) => m.transfer.path.points.at(-1));
+        unique(starts);
+        assert(starts.every(([x, y]) => x >= 489 && x <= 1000 && y >= 540 && y <= 695));
+      }
+      for (const frame of [false, true]) {
+        const save = native.packWorld(town, frame);
+        assert.equal(browser.packWorld(browser.unpackWorld(save, names, late, frame), frame), save);
+        const bad = JSON.parse(save);
+        const assigned = bad.town.crew.filter((m) => m.quaySlot !== undefined);
+        for (const slot of [102, assigned[1].quaySlot]) {
+          assigned[0].quaySlot = slot;
+          assert.throws(() => native.unpackWorld(JSON.stringify(bad), names, late, frame), /quay/);
+        }
+      }
+    }
+    if (town.expedition) basin = true;
+    if (!first && tick % 1000 && tick !== 5600) continue;
+    const bytes = native.packWorld(town);
+    assert(browser.packWorld(other) === bytes, "Large quay diverged at " + tick);
+    other = browser.unpackWorld(bytes, names, joined ? late : []);
+    assert.equal(worldHash(other), worldHash(town));
+  }
+  assert(joined && basin && !town.expedition);
+}
 function dispatch(r) {
-  for (const size of [15, 20, 21, 32, 48, 64]) {
+  assert.throws(() => r.valley(roster(106), true), /Quay full/);
+  for (const size of [15, 20, 21, 32, 48, 64, 70, 100]) {
     const town = r.valley(roster(size), true);
     const scouts = town.crew.filter((m) => m.role >= 5);
     assert.equal(scouts.length, Math.max(Math.ceil(size * 0.4), size - 12));
@@ -447,6 +496,9 @@ function dispatch(r) {
         /party|assignment|citizen/,
       );
     }
+    const overflow = JSON.parse(save);
+    overflow.town.crew.find((m) => m.role === 5).quaySlot = 66;
+    assert.throws(() => r.unpackWorld(JSON.stringify(overflow), names, [], frame), /quay/);
     for (const role of [0, 5]) {
       const partial = JSON.parse(save);
       delete partial.town.crew.find((m) => m.role === role).quaySlot;
@@ -504,10 +556,12 @@ for (const r of [native, browser]) {
   crossing(r);
 }
 owner();
+wideQuay(100);
 if (process.env.IDLIN_LONG === "1") {
   for (const size of [1, 15, 20, 21, 32, 48, 64]) {
     voyage(size, size, 2);
     if (size > 1) voyage(size, Math.min(20, size - 1), 2);
   }
   voyage(64, 15, 1);
+  wideQuay(64);
 } else voyage(64, 20, 1);
