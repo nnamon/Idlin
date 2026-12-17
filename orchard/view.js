@@ -2660,7 +2660,9 @@ function draw() {
   const [origin, roof] = camera.project(0, 0);
   const foreground =
     camera.zoom === 1 ? railLayers[0] : camera.zoom === 1.62 ? railLayers[1] : null;
-  if (foreground) {
+  pen.save();
+  pen.transform(1, camera.pitch, 0, 1, 0, -origin * camera.pitch);
+  if (foreground && !camera.pitch) {
     const ratio = canvas.width / 1920;
     pen.save();
     pen.resetTransform();
@@ -2682,6 +2684,7 @@ function draw() {
       725 * camera.zoom,
       270 * camera.zoom,
     );
+  pen.restore();
   courtColours(camera, clock);
   courtHawk(camera, fraction);
   if (town.phase !== "travel") roadCombat(clock, targets);

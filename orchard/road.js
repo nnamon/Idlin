@@ -982,7 +982,7 @@ function paintUndercarriage() {
   return sheet.transferToImageBitmap();
 }
 
-function trackWake(odometer, speed) {
+function trackWake(odometer, speed, miles) {
   if (!speed) return;
   steamArt ??= steamBrush();
   pen.save();
@@ -996,13 +996,19 @@ function trackWake(odometer, speed) {
       const patch = mark * interval + 11 + 10 * Math.sin(mark * 13);
       const travel = distance - patch;
       if (travel <= 0 || travel >= interval * 5) continue;
+      // Each cloud keeps the material at its point of contact, even after
+      // the next bogie has crossed onto the stone viaduct.
+      const ground = miles + heel - travel;
+      const snow =
+        ground < 1920 ? terrainIndex(0) % 2 === 1 : ground > 3920 && terrainIndex(1) % 2 === 1;
       const age = travel / (interval * 5);
       const scatter = Math.sin(mark * 71);
       const width = 46 + 76 * age + 13 * scatter;
       const left = heel - travel;
       const lift = (20 + 8 * scatter) * age;
       const grit = exposure * (0.74 + 0.26 * Math.sin(mark * 5));
-      pen.globalAlpha = speed * grit * 0.21 * smoothUnit(age * 7) * (1 - smoothUnit(age));
+      pen.globalAlpha =
+        speed * grit * (snow ? 0.43 : 0.31) * smoothUnit(age * 7) * (1 - smoothUnit(age));
       pen.drawImage(steamArt, left - width * 0.5, 502 - lift - width * 0.14, width, width * 0.29);
       if (travel > 56) continue;
       for (let grain = 0; grain < 5; grain++) {
@@ -1010,14 +1016,14 @@ function trackWake(odometer, speed) {
         const progress = Math.min(1, travel / (35 + 17 * Math.cos(seed)));
         const across = left - progress * (12 + 11 * Math.sin(seed));
         const base = 506 + Math.sin(seed * 4) * 2;
-        const height = (9 + 5 * Math.sin(seed * 3)) * 4 * progress * (1 - progress);
+        const height = ((snow ? 14 : 9) + 5 * Math.sin(seed * 3)) * 4 * progress * (1 - progress);
         pen.globalAlpha = speed * grit * smoothUnit(progress * 9) * (1 - progress);
         line(
           across,
           base - height,
           across + 2,
           base - height + progress - 0.5,
-          grain % 2 ? "#e1c19a" : "#85644b",
+          snow ? (grain % 2 ? "#a9c8d4" : "#e9f3f7") : grain % 2 ? "#85644b" : "#e1c19a",
           1.3,
         );
       }
@@ -1035,22 +1041,15 @@ function roadProgress(world, fraction) {
 function roadView(fraction) {
   const rolling = town.phase === "travel",
     time = roadProgress(town, fraction);
-  const miles =
-    (3920 *
-      (time < 0.125
-        ? time * time * 4
-        : time > 0.875
-          ? 0.875 - (1 - time) ** 2 * 4
-          : time - 0.0625)) /
-    0.875;
-  const odometer = town.journeys * 3920 + miles;
+  const { miles, odometer, speed, pitch, heave } = roadMotion(time, town.journeys);
+  const suspension = heave - 460 * pitch;
   const focus = smoothUnit(miles / 950) * smoothUnit((3920 - miles) / 950),
     zoom = 1 + focus * 0.62,
     offset = focus * 452,
     top = 539 * (1 - 1 / zoom);
   const project = (across, level) => [
     960 + (across + offset - 960) * zoom,
-    540 + (level + top - 540) * zoom,
+    540 + (level + top - 540 + suspension + pitch * across) * zoom,
   ];
   pen.resetTransform();
   pen.scale(canvas.width / 1920, canvas.width / 1920);
@@ -1093,7 +1092,10 @@ function roadView(fraction) {
   pen.translate(miles, 0);
   undercarriage ??= paintUndercarriage();
   pen.drawImage(undercarriage, 0, 360);
-  if (focus === 0 || focus === 1) {
+  pen.save();
+  pen.transform(1, pitch, 0, 1, 0, suspension);
+  if (speed && focus === 1) pen.drawImage(cityLayers[1], 0, 0, 1040, 560);
+  else if (focus === 0 || focus === 1) {
     const transform = pen.getTransform();
     pen.save();
     pen.resetTransform();
@@ -1113,7 +1115,6 @@ function roadView(fraction) {
   bearing(pen, slide, 348, 4.4);
   bearing(pen, wrist, 348 + drop, 4.4, rotation);
   {
-    const speed = Math.min(1, time * 8, (1 - time) * 8);
     for (let index = 0; index < 3; index++) {
       pen.save();
       pen.translate(797 + index * 69, 448 - index * 32);
@@ -1156,43 +1157,27 @@ function roadView(fraction) {
       strut(pen, wrist - 67, piston, wrist + 67, piston, 6);
       for (const axle of [wrist - 67, wrist, wrist + 67])
         bearing(pen, axle, piston, 4.7, revolution);
-      const length = 2 * 134 + 2 * Math.PI * 35;
+      pen.save();
+      pen.transform(1, -pitch, 0, 1, 0, -suspension);
       for (let index = 0; index < 52; index++) {
-        const along = ((index * length) / 52 + odometer) % length,
-          curve = (along - 134) / 35,
-          back = along - 134 - Math.PI * 35;
-        let across, base, angle;
-        if (along < 134) {
-          across = along - 67;
-          base = -35;
-          angle = 0;
-        } else if (curve < Math.PI) {
-          across = 67 + 35 * Math.sin(curve);
-          base = -35 * Math.cos(curve);
-          angle = curve;
-        } else if (back < 134) {
-          across = 67 - back;
-          base = 35;
-          angle = Math.PI;
-        } else {
-          angle = Math.PI + (back - 134) / 35;
-          across = -67 + 35 * Math.sin(angle);
-          base = -35 * Math.cos(angle);
-        }
+        const along = ((index * treadLength) / 52 + odometer) % treadLength;
+        const [across, base, angle] = treadPose(along);
         if (base < -7) continue;
         pen.save();
         pen.globalAlpha = smoothUnit((base + 7) / 13);
         pen.translate(center + across, 467.5 + base);
         pen.rotate(angle);
-        pen.fillStyle = "#444b49";
+        pen.fillStyle = index % 7 === 0 ? "#696150" : "#444b49";
         pen.fillRect(-4, -3.5, 8, 7);
-        pen.fillStyle = "#968164";
+        pen.fillStyle = index % 7 === 0 ? "#c0a578" : "#968164";
         pen.fillRect(-4, -3, 8, 1.6);
         pen.restore();
       }
+      pen.restore();
     }
     pen.restore();
-    trackWake(odometer, speed);
+    pen.restore();
+    trackWake(odometer, speed, miles);
     if (rolling)
       for (const [across, level] of [
         [645, 184],
@@ -1200,16 +1185,22 @@ function roadView(fraction) {
         [708, 180],
       ])
         for (let index = 0; index < 12; index++) {
-          const age = ((town.travel + fraction) * 0.017 + index / 12 + across * 0.07) % 1;
+          const phase = odometer / (108 * Math.PI) + across * 0.07;
+          const age = (phase / 2 + Math.floor(index / 6) * 0.5 + (index % 6) * 0.026) % 1;
           const left = across - age * age * 161 + age * 8 * Math.sin(index * 4 + age * 5),
-            top = level - age * 92 + age * 10 * Math.cos(index * 7 + age * 3);
+            top =
+              level +
+              suspension +
+              pitch * across -
+              age * 110 +
+              age * 10 * Math.cos(index * 7 + age * 3);
           const width = 16 + age * 103;
-          pen.globalAlpha = 0.34 * speed * (1 - age) * smoothUnit(age * 16);
+          pen.globalAlpha = 0.44 * speed * (1 - age) * smoothUnit(age * 16);
           steamArt ??= steamBrush();
           pen.drawImage(steamArt, left - width * 0.5, top - width * 0.4375, width, width * 0.875);
         }
     pen.globalAlpha = 1;
   }
   pen.restore();
-  return { project, zoom };
+  return { project, zoom, pitch };
 }
