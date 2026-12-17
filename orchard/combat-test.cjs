@@ -134,7 +134,11 @@ for (const rules of [require("./rules.ts"), bundle]) {
   assert.ok(
     wrong.inactive && wrong.stats.length && wrong.stats.every((row) => row.previous === undefined),
   );
-  const mantle = inspect(sample(4, "silver_mantle"));
+  const mantle = inspect({
+    id: 4,
+    state: "stored",
+    item: { base: "silver_mantle", rarity: "tailored", lines: [] },
+  });
   assert.deepEqual(
     mantle.stats.map((row) => [row.value, row.benefit]),
     [

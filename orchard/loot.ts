@@ -42,6 +42,7 @@ type Member = court.Client & {
 type Town = {
   crew: Member[];
   nextLoot?: number;
+  nextRoll?: number;
   tailored?: number;
   woven?: number;
   jeweled?: number;
@@ -94,10 +95,21 @@ function title(item: Piece["item"]) {
       : "Tawny mantle"
     : itemName(item);
 }
+function kind(item: Piece["item"]) {
+  return isRolled(item) ? "hunt" : item.rarity;
+}
 function slotOf(piece: Piece) {
-  if (piece.item.rarity === "guard") return "jewel";
-  if (piece.item.rarity === "court") return piece.item.base;
-  return rank(piece) ? "shoulder" : baseOf(piece.item.base)!.slot;
+  const item = piece.item;
+  switch (kind(item)) {
+    case "guard":
+      return "jewel";
+    case "court":
+      return item.base;
+    case "tailored":
+      return "shoulder";
+    case "hunt":
+      return baseOf(item.base)!.slot;
+  }
 }
 export function shoulder(member: Member) {
   return member.loot?.find((p) => p.state === "worn" && rank(p));
@@ -108,11 +120,17 @@ function project(member: Member) {
 }
 // One shoulder fitting can accompany a full hunt bag, including during
 // conversion. Additional mantles use ordinary places. Gifts need free space.
+const places = {
+  hunt: { bag: true, gift: true },
+  tailored: { bag: true, gift: true },
+  court: { bag: false, gift: true },
+  guard: { bag: false, gift: false },
+} as const;
+function bagCount(pieces: Piece[]) {
+  return pieces.filter((p) => places[kind(p.item)].bag).length;
+}
 function load(pieces: Piece[]) {
-  return (
-    pieces.filter((p) => p.item.rarity !== "court" && p.item.rarity !== "guard").length -
-    Number(pieces.some((p) => rank(p)))
-  );
+  return bagCount(pieces) - Number(pieces.some((p) => kind(p.item) === "tailored"));
 }
 function tailor(town: Town, member: Member, tier: number) {
   const id = town.nextLoot ?? 1;
@@ -130,9 +148,7 @@ export function canFit(member: Customer) {
     !!member.fur &&
     member.fur > (member.mantle ?? 0) &&
     !!(member.mantle || member.stash) &&
-    (member.loot?.filter((p) => p.item.rarity !== "court" && p.item.rarity !== "guard").length ??
-      0) <=
-      capacity + Number(!!member.mantle)
+    bagCount(member.loot ?? []) <= capacity + Number(!!member.mantle)
   );
 }
 export function fitMantle(town: Town & { setGlass: number }, member: Customer) {
@@ -186,20 +202,25 @@ function huntItem(item: Item) {
     item.lines.every((line) => allowed.has(line.line))
   );
 }
-export function validate(town: Town) {
+export function validate(town: Town, frame = false) {
   const ids = new Set<number>();
   const bags = new Set<Piece[]>();
   const next = town.nextLoot === undefined ? 1 : town.nextLoot;
   if (!Number.isSafeInteger(next) || next < 1 || next >= Number.MAX_SAFE_INTEGER)
     throw Error("Invalid item sequence");
-  let issued = town.jeweled ?? 0;
+  let issued = town.jeweled === undefined ? 0 : town.jeweled;
   if (!Number.isSafeInteger(issued) || issued < 0) throw Error("Invalid jewel sequence");
-  let woven = town.woven ?? 0;
-  let remaining = town.tailored ?? 0;
+  let woven = town.woven === undefined ? 0 : town.woven;
+  let remaining = town.tailored === undefined ? 0 : town.tailored;
   if (!Number.isSafeInteger(woven) || woven < 0 || woven + remaining + issued >= next)
     throw Error("Invalid tailored sequence");
   if (!Number.isSafeInteger(remaining) || remaining < 0 || remaining >= next)
     throw Error("Invalid tailored sequence");
+  // Older owners numbered every award but seeded only hunt drops.
+  const expected = next - remaining - woven - issued;
+  if (town.nextRoll !== undefined && (frame || town.nextRoll !== expected))
+    throw Error("Invalid hunt sequence");
+  let rolls = expected - 1;
   for (const member of town.crew) {
     const receipt = member.rescue?.lostGear;
     if (receipt !== undefined) {
@@ -280,6 +301,7 @@ export function validate(town: Town) {
         (isRolled(item) && !huntItem(item))
       )
         throw Error("Invalid hunt reward");
+      if (isRolled(item) && --rolls < 0) throw Error("Invalid hunt sequence");
       piece.item = item;
       ids.add(piece.id);
       if (piece.state === "worn") {
@@ -290,6 +312,7 @@ export function validate(town: Town) {
     }
     if (load(member.loot) > capacity) throw Error("Invalid equipment capacity");
   }
+  if (!frame && town.nextRoll === undefined && expected > 1) town.nextRoll = expected;
 }
 
 export function drop(town: Town, member: Member) {
@@ -297,10 +320,8 @@ export function drop(town: Town, member: Member) {
   const pieces = member.loot;
   if (load(pieces) >= capacity) return;
   const id = town.nextLoot ?? 1;
-  const rng = createRng(
-    member.identity ^
-      Math.imul(id - (town.tailored ?? 0) - (town.woven ?? 0) - (town.jeweled ?? 0), 0x9e3779b9),
-  );
+  const rollNumber = town.nextRoll ?? 1;
+  const rng = createRng(member.identity ^ Math.imul(rollNumber, 0x9e3779b9));
   const slot = slots[nextInt(rng, slots.length)]!;
   const fortune =
     worn(member)
@@ -325,6 +346,7 @@ export function drop(town: Town, member: Member) {
   );
   pieces.push({ id, item, state: "carried" });
   town.nextLoot = id + 1;
+  town.nextRoll = rollNumber + 1;
   return rare;
 }
 
@@ -349,13 +371,16 @@ export function lose(member: Member, state: "carried" | "worn") {
 }
 
 export function giftCount(pieces: Piece[]) {
-  return pieces.filter((p) => p.item.rarity !== "guard").length;
+  return pieces.filter((p) => places[kind(p.item)].gift).length;
 }
-function canReceive(member: Member, piece: Piece) {
+export function giftsFull(pieces: Piece[], piece: Piece) {
+  return places[kind(piece.item)].gift && giftCount(pieces) >= capacity;
+}
+export function canReceive(member: Member, piece: Piece) {
   const item = piece.item;
   if (item.rarity === "guard")
     return !member.loot?.some((p) => p.item.rarity === "guard" && p.item.kind === item.kind);
-  return !court.reserved(member, piece) && giftCount(member.loot ?? []) < capacity;
+  return !court.reserved(member, piece) && !giftsFull(member.loot ?? [], piece);
 }
 
 export function order(town: Town, member: Member, command: string) {

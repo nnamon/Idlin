@@ -8,7 +8,7 @@ function shape(fields: string, children: Record<string, string> = {}): Shape {
 const shapes: Record<string, Shape> = {
   town: shape(
     `lockCircuit tick oil iron fuel parts open raises glass lost shipments drive
-    journeys phase travel setGlass standing dispatchGap voyage earlyIce duration nextLoot tailored woven jeweled floodTick
+    journeys phase travel setGlass standing dispatchGap voyage earlyIce duration nextLoot nextRoll tailored woven jeweled floodTick
     docked extraOil counterweight reelBearing governor governorTick seedWheel meter winchDrum
     drumTick capstan flywheel`,
     {
@@ -236,7 +236,7 @@ function publicLayout(kind: string, hidden: string[]): Shape {
 const broadcastShapes = {
   ...shapes,
   citizen: publicLayout("citizen", ["plans", "huntCondition", "fitRule"]),
-  town: publicLayout("town", ["rotation"]),
+  town: publicLayout("town", ["rotation", "nextRoll"]),
 };
 
 export function publicNotice(value: unknown) {

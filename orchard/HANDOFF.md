@@ -477,9 +477,11 @@ A matching weapon and a worn charm resolve together on contact in ordinary hunts
 and at release for Basin shots. Coat armour and matching resistance
 reduce stagger to a minimum of three ticks.
 
-The containing citizen owns each record. `nextLoot` starts at one for
-older saves. Subtract the lifetime counts of mantles, court pieces and jewels from the
-next serial to recover the hunt roll number. An upgrade keeps its serial.
+The containing citizen owns each record. Both `nextLoot` and
+`nextRoll` start at one. Every issued piece takes a serial. Only a hunt
+drop takes a roll. An upgrade keeps its serial. On loading an older
+owner save, subtract lifetime mantle, court and jewel counts from the
+next serial to recover the next roll. Public frames omit the roll.
 The Basin references worn records and checks their identity
 on load. A loss receipt removes them from the owner on departure. Offers
 store the recipient’s simulation key until accepted or unloaded.
@@ -800,7 +802,7 @@ share one socket. General item affixes and changing settings remain open.
 The bag owns each numbered piece. The sash and laurel records on the
 citizen mirror the maker key, completion tick and worn state for the
 portrait and field. A trade moves the piece and updates both records.
-The cumulative `woven` count keeps loom serials out of the hunt seed.
+The loader uses the lifetime `woven` count to check the equipment sequence.
 Its absence identifies older clothing records. Convert after checking
 the old field kit and reuse the new serial on the loss receipt.
 Run court-test.cjs and crossing.cjs for the two runtimes and old saves.

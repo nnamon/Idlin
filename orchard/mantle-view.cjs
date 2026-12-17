@@ -75,6 +75,7 @@ function samples(load, court, jewel, make) {
   winter.shot(23826, "upgrade-before", 1, /Tawny mantle/i);
   const old = JSON.parse(winter.save());
   old.equipment[2].bag = old.equipment[2].bag.filter((p) => p.id !== 1);
+  delete old.town.nextRoll;
   delete old.town.tailored;
   const legacy = run(3, "Demo3", JSON.stringify(old));
   legacy.shot(23826, "legacy", 0, /Tawny mantle/i);

@@ -273,8 +273,10 @@ tick 5049 and repays the maker at 7494.
    The bench spends at most three glass on the edge, feet and back
    slots together. The runtime projects those slots onto the existing
    inlay, grip and harness fields for movement, combat and painting.
-   Court garments and guard jewels use bag serials. The jewel counter
-   keeps those serials out of the hunt roll seed after a loss or trade.
+   Court garments and guard jewels use bag serials. The owner keeps a
+   separate hunt sequence so that new sources of equipment can issue
+   serials without changing a hunter’s next roll. Older saves recover it
+   from the next serial less the lifetime mantle, court and jewel counts.
    Trophies still have separate save fields.
 6. **Content and build.** [The circuit](../../orchard/content.ts) selects
    the trails, machine, guard and hazard at each stop. The content test

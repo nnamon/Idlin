@@ -3352,9 +3352,11 @@ function showRewards(ledger, pieces, aboard) {
   }
   if (preview.replaces) note("Replaces #" + preview.replaces);
   if (piece.offer) note("Offered  " + citizenLabel(piece.offer));
-  if (jewel && piece.offer && town.crew.find((m) => m.name === piece.offer)?.jewels?.[jewel.kind])
-    note("Duplicate");
-  if (!jewel && loot.giftCount(pieces) >= loot.capacity) note("Gifts Full");
+  if (jewel && piece.offer) {
+    const recipient = town.crew.find((m) => m.name === piece.offer);
+    if (recipient && !loot.canReceive(recipient, piece)) note("Duplicate");
+  }
+  if (loot.giftsFull(pieces, piece)) note("Gifts Full");
   const controls = document.createElement("footer");
   if (pieces.length > 1) {
     const flip = document.createElement("button");

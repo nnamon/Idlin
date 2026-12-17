@@ -137,6 +137,33 @@ for (const runtime of [native, bundled]) {
     assert.equal(runtime.packWorld(migrated), saved);
     assert.equal(migrated.expedition.crew[0].loot[0], migrated.crew[0].loot[0]);
   }
+  // Old owners counted all awards. Only the hunt sequence is private.
+  const prior = runtime.unpackWorld(saved, names);
+  const roll = prior.nextRoll;
+  assert(roll > 1);
+  delete prior.nextRoll;
+  for (const write of [runtime.packWorld, runtime.packGraph]) {
+    assert.equal(runtime.packWorld(runtime.unpackWorld(write(prior), names)), saved);
+    const frame = write(runtime.unpackWorld(saved, names), true);
+    assert(!frame.includes("nextRoll"));
+    assert.equal(runtime.unpackWorld(frame, names, [], true).nextRoll, undefined);
+  }
+  for (const bad of [null, "2", 0, -1, roll - 1, roll + 1, 1.5, 2 ** 53]) {
+    const checkpoint = JSON.parse(saved);
+    checkpoint.town.nextRoll = bad;
+    assert.throws(
+      () => runtime.unpackWorld(JSON.stringify(checkpoint), names),
+      /Invalid hunt sequence/,
+    );
+  }
+  // Even matching counters must account for the rolled gear still owned.
+  const forgedRoll = JSON.parse(saved);
+  forgedRoll.town.tailored = (forgedRoll.town.tailored ?? 0) + roll - 1;
+  forgedRoll.town.nextRoll = 1;
+  assert.throws(
+    () => runtime.unpackWorld(JSON.stringify(forgedRoll), names),
+    /Invalid hunt sequence/,
+  );
   // Reject damaged linked gear before it can be rewritten as a broken plain record.
   for (const damage of [
     (m) => delete m.inlay,
@@ -225,6 +252,40 @@ full.phase = "travel";
 assert.ok(loot.order(full, bag, "discard 1"));
 assert.equal(loot.order(full, bag, "discard 1"), false);
 loot.validate(full);
+assert.equal(full.nextRoll, loot.capacity + 1);
+for (const rules of [loot, browser]) {
+  // Award numbers can differ without changing which affixes a hunter rolls.
+  const hunter = { identity: 71 };
+  const other = { identity: 71 };
+  const ledger = { journeys: 3, nextLoot: 101, nextRoll: 8 };
+  rules.drop(ledger, hunter);
+  rules.drop({ journeys: 3, nextLoot: 8, nextRoll: 8 }, other);
+  assert.deepEqual(hunter.loot[0].item, other.loot[0].item);
+  assert.equal(hunter.loot[0].id, 101);
+  assert.equal(ledger.nextRoll, 9);
+  rules.lose(hunter, "carried");
+  assert.equal(ledger.nextRoll, 9);
+
+  const giver = { name: "A", identity: 1 };
+  const receiver = { name: "B", identity: 2 };
+  const voyage = { phase: "travel", journeys: 0, crew: [giver, receiver] };
+  rules.drop(voyage, giver);
+  rules.bank(giver);
+  for (const [from, to] of [
+    [giver, receiver],
+    [receiver, giver],
+  ]) {
+    assert(rules.order(voyage, from, "give 1 " + to.name));
+    assert(rules.order(voyage, to, "accept 1"));
+    assert.equal(voyage.nextRoll, 2);
+    assert.equal(to.loot[0].id, 1);
+  }
+  assert(rules.order(voyage, giver, "discard 1"));
+  assert.equal(voyage.nextRoll, 2);
+  rules.drop(voyage, receiver);
+  assert.equal(receiver.loot[0].id, 2);
+  assert.equal(voyage.nextRoll, 3);
+}
 // A pack leader at Iron Quay rewards two different styles on the same tick.
 const large = names.concat(["A", "B", "C", "D", "E"]);
 for (const runtime of [native, bundled]) {
@@ -405,7 +466,7 @@ function tierLoss(runtime, rules, style, level) {
   let piece;
   for (let i = 1; i <= 256; i++) {
     const sample = { identity: Math.imul(i, 0x85ebca6b) >>> 0, basinStyle: style };
-    rules.drop({ nextLoot: id, journeys: level - 1 }, sample);
+    rules.drop({ nextLoot: id, nextRoll: run.nextRoll, journeys: level - 1 }, sample);
     if (rules.weaponStyle(sample.loot[0]) === style) {
       piece = sample.loot[0];
       break;
@@ -413,6 +474,7 @@ function tierLoss(runtime, rules, style, level) {
   }
   assert.equal(piece.item.level, level);
   run.nextLoot++;
+  run.nextRoll = (run.nextRoll ?? 1) + 1;
   giver.loot ??= [];
   giver.loot.push(piece);
   rules.bank(giver);

@@ -118,7 +118,7 @@ function check(runtime, rules) {
     if (maker.index === 2)
       assert.equal(
         worldHash(town),
-        "d4671a3da541562804590c62a7bdb3e4451ba8119188344399610f21a50e5c5d",
+        "f46eb20110771efa0cc77e7eb7509303533fbac069fb697d999bd566649b4be7",
       );
     for (const run of runs) {
       advance(run, 5187);

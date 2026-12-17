@@ -416,6 +416,18 @@ A stored or offered mantle gives no protection. It stays aboard if
 you fall or miss the departure in Alder Basin. A worn mantle is lost
 in either case, but survives an ordinary flood rescue.
 
+The private checkpoint counts item numbers and hunt rolls separately.
+Both start at one. Only a hunt item that enters a bag advances `nextRoll`.
+A full bag skips the roll. A transfer, loss or discard leaves both
+counters alone. Public frames omit `nextRoll`, including older graph frames.
+
+For an older save, subtract the lifetime mantle, court and jewel counts
+(`tailored`, `woven`, `jeweled`) from `nextLoot` once on load. Missing
+counts mean zero. The result must match any saved `nextRoll`. It ranges
+from one through `nextLoot`, which must be a safe integer below
+`Number.MAX_SAFE_INTEGER`. The number of rolls must cover all hunt gear still owned.
+Before the first drop the field can be absent.
+
 ### City work and expeditions
 
 At Pale Mere, send `!tow` from the belfry worker to toggle the bell

@@ -39,6 +39,7 @@ module.exports = (run, r) => {
   loom.shot(10022, "covered", 7, /Covered #9/);
   const both = loom.save();
   const old = JSON.parse(both);
+  delete old.town.nextRoll;
   delete old.town.woven;
   const bag = old.equipment.find((e) => e.owner === who);
   bag.bag = bag.bag.filter((p) => p.item.rarity !== "court");

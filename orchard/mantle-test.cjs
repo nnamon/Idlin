@@ -99,6 +99,7 @@ function check(r, loot) {
   delete t.tailored;
   while (bag.length < 6) loot.drop(t, hunter());
   loot.bank(hunter());
+  delete t.nextRoll;
   const original = structuredClone(bag);
   t = r.unpackWorld(r.packWorld(t), names);
   assert.deepEqual(hunter().loot.slice(0, 6), original);

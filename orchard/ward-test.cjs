@@ -6,8 +6,8 @@ const bundled = native.createRuntime(
 );
 const { worldHash } = require("./voyage-hash.cjs");
 const controls = new Map([
-  [15, "777049b4192f4110d3ba577478cb2e96ba4d9e2ab53b12d36af46818e825f651"],
-  [20, "b20f0cf71d803c7e5f55795335bf90fc28d5c9a0e67823a152ba91c8cc05d474"],
+  [15, "09032c1b7b9c35cc159dedc4b9e3ca5c825e566e27cdc95755e0505db29d6e18"],
+  [20, "7e255dbee2f72e4245f3495a92572d530aa942586c591b061c6c41feda28b735"],
 ]);
 const long = process.env.IDLIN_LONG === "1";
 function run(r, n, initial, at, reverse, restore) {

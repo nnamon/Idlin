@@ -244,7 +244,7 @@ function packGraph(world, frame = false) {
         )
           continue;
         if (citizen && ["inlay", "grip", "harness", "loot"].includes(key)) continue;
-        if (frame && (key === "fitRule" || key === "plans")) continue;
+        if (frame && (key === "fitRule" || key === "plans" || key === "nextRoll")) continue;
         if (frame && key === "retreatRule") record[key] = true;
         else if (value === world && key === "kiln" && world.kiln)
           record[key] = kilnRecord(world.kiln);
@@ -545,7 +545,7 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   restoreBookings(world, plainCommission);
   for (const citizen of world.crew) orchardRules.equipment.validateGlass(citizen);
   validateGarden(world);
-  loot.validate(world);
+  loot.validate(world, frame);
   orchardRules.jewels.bind(world);
   orchardRules.spotlight.validate(world, frame);
   if (world.boar) orchardRules.combat.validate(world.boar, world.tick, world.crew);

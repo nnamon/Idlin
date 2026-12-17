@@ -60,6 +60,7 @@ function run(rules) {
   // The pre-court writer kept only the two shared records, even with
   // six ordinary pieces and a fitted mantle on the same citizen.
   const old = JSON.parse(full);
+  delete old.town.nextRoll;
   delete old.town.woven;
   const equipment = old.equipment[owner];
   const retired = equipment.bag.filter((p) => p.item.rarity === "court").map((p) => p.id);
@@ -117,6 +118,7 @@ function run(rules) {
       const citizen = prior.crew[owner];
       const fallen = prior.expedition.crew[owner];
       assert(prior.tailored);
+      delete prior.nextRoll;
       delete prior.woven;
       citizen.loot = citizen.loot.filter((p) => p.item.rarity !== "court");
       for (const p of citizen.loot) p.state = "stored";

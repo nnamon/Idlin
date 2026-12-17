@@ -51,6 +51,33 @@ async function check() {
     const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
+    if (chat) {
+      // A delivery can replace the notice on the very next tick. Step a
+      // separate owner once so the ticker and its accessible name stay put.
+      const tickerFile = path.join(folder, "ticker.json");
+      fs.copyFileSync(file, tickerFile);
+      const ticker = openVoyage(names, tickerFile, undefined, binding);
+      const { broadcast } = require(path.join(bundle, "orchard/broadcast.cjs"));
+      const display = broadcast(ticker, true, (error) => errors.push(error.message));
+      try {
+        await once(display.server, "listening");
+        await page.goto(url);
+        await page.waitForFunction(() => window.built);
+        assert.ok(ticker.chat("LuckyLuka_", "!stay lift_eta > 180"));
+        ticker.step();
+        await page.waitForFunction((tick) => town.tick === tick, ticker.currentTick());
+        await page.waitForFunction(
+          () => document.getElementById("job").textContent === "Hunt rule",
+        );
+        assert.equal(await page.locator("#job").getAttribute("aria-label"), "fight Hunt rule");
+        assert.doesNotMatch(await page.content(), /lift_eta|> 180/);
+        await page.screenshot({ path: "orchard/dist/hunt-ticker.jpg", quality: 95 });
+        await page.goto("about:blank");
+      } finally {
+        display.close();
+        ticker.stop();
+      }
+    }
     await start();
     for (const [route, options, status] of [
       ["frame", {}, 409],
@@ -98,10 +125,8 @@ async function check() {
         JSON.stringify({ ...order, id: "chat-hunt", text: "!stay lift_eta > 180" }) + "\n",
       );
       await page.waitForFunction(() => selected.huntPlan === "custom");
-      await page.waitForFunction(() => document.getElementById("job").textContent === "Hunt rule");
-      assert.equal(await page.locator("#job").getAttribute("aria-label"), "fight Hunt rule");
       assert.doesNotMatch(await page.content(), /lift_eta|> 180/);
-      await page.screenshot({ path: "orchard/dist/hunt-ticker.jpg", quality: 95 });
+      assert.ok(await page.evaluate(() => !("huntCondition" in selected)));
     }
     await page.screenshot({ path: "orchard/dist/broadcast.jpg", quality: 95 });
     await stop();
