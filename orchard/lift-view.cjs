@@ -155,14 +155,22 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
               const rows = Array.from(band.children, (row) => {
                 const task = row.querySelector("span"),
                   who = row.querySelector("strong");
-                range.selectNodeContents(task.lastChild);
+                range.selectNodeContents(task);
                 if (
                   !inside(rect(task), rect(row)) ||
                   task.scrollWidth > task.clientWidth + 1 ||
-                  who.scrollWidth > who.clientWidth + 1
+                  !inside(rect(who), rect(row)) ||
+                  rect(who).right > rect(task).left ||
+                  (who.scrollWidth > who.clientWidth + 1 &&
+                    (getComputedStyle(who).textOverflow !== "ellipsis" ||
+                      !row.title.startsWith(who.textContent)))
                 )
                   throw Error("Overflow " + row.textContent);
-                return [who.textContent, task.textContent, range.getClientRects().length];
+                return [
+                  who.textContent,
+                  task.textContent,
+                  task.querySelectorAll(":scope > .glyph").length,
+                ];
               });
               if (
                 visible.length !== town.crew.length ||
@@ -252,7 +260,7 @@ async function compare(browser, folder, count, stocked = false, workshops = fals
           }[label] ?? label;
         const tasks = Object.fromEntries(value.rows);
         assert.ok(
-          value.rows.every(([, , n]) => n >= 1 && n <= (width === 1920 ? 1 : 2)),
+          value.rows.every(([, , n]) => n === 1),
           stage + " task wrap",
         );
         if (stage === "mine-20-329") assert.deepEqual(value.mineStops, ["B"]);

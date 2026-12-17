@@ -740,10 +740,9 @@ main#reed {
   z-index: -1;
 }
 #crew-band li {
-  display: grid;
-  grid-template-columns: 2.15em minmax(0, 1fr);
-  grid-template-rows: auto auto;
-  align-content: end;
+  display: flex;
+  align-items: center;
+  min-width: 0;
   line-height: 1.1;
   padding-block: 0.13em 0.26em;
   position: relative;
@@ -758,8 +757,8 @@ main#reed {
   background: linear-gradient(to right, var(--cloth) var(--done), #e1e8df30 var(--done));
 }
 #crew-band small {
-  grid-row: span 2;
-  padding-top: 0.19em;
+  flex: 0 0 auto;
+  margin-right: max(5px, 0.4em);
   font: 600 0.8em system-ui;
 }
 #crew-band strong,
@@ -844,8 +843,9 @@ main#reed {
   text-wrap: balance;
 }
 #crew-band strong {
-  word-break: break-all;
-  text-wrap: balance;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 @media (max-width: 1550px) {
   #crew-band strong {
@@ -859,17 +859,6 @@ main#reed {
 }
 #crew-band.packed strong {
   font: clamp(11px, 0.81cqw, 16px) / 1.05 monospace;
-}
-@container (width < 1500px) {
-  #crew-band.packed strong {
-    grid-column: 1 / -1;
-    grid-row: 1;
-  }
-  #crew-band.packed small {
-    grid-row: 2;
-    line-height: 1;
-    padding-top: 0;
-  }
 }
 
 /* The ore road passes through the band. Leave the full width of its lanes
@@ -897,22 +886,8 @@ main#reed {
     transparent
   );
 }
-#crew-band.press li,
-#crew-band.mine li:nth-child(5n + 1),
-#crew-band.mine li:nth-child(5n + 2),
-#crew-band.mine li:nth-child(5n + 3) {
-  grid-template-columns: 1.85em minmax(0, 1fr);
-}
-#crew-band:is(.mine, .press) li small {
-  grid-row: 1;
-  padding-top: 0;
-  line-height: 1;
-}
-#crew-band:is(.mine, .press) li span {
-  grid-column: 1 / -1;
-}
 #crew-band:is(.mine, .press) li:after {
-  left: 0;
+  left: 1.85em;
 }
 @container (width < 1500px) {
   #crew-band:is(.mine, .press) li {
@@ -930,7 +905,7 @@ main#reed {
   column-gap: 0.4cqw;
   grid-template-columns: 12cqw 12cqw var(--road) var(--east);
 }
-/* Allow a full-length login to use the width of its seat on wrapped lines.
+/* Give longer logins more space.
    Keep the tracks stable while job labels and stock change. */
 #crew-band.press:has(:where(li:nth-child(5n)).long-name) {
   --east: 1.1fr 0.92fr 1.31fr;
@@ -945,16 +920,6 @@ main#reed {
   }
   #crew-band.press:has(:where(li:nth-child(5n)).long-name) {
     --east: 1.49fr 1.27fr 1.49fr;
-  }
-}
-@container (width >= 1500px) {
-  #crew-band.press li small {
-    grid-column: 1;
-  }
-  #crew-band.press li strong {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    text-indent: 1.65em;
   }
 }
 #crew-band.press li:nth-child(5n + 3) {
@@ -1007,15 +972,6 @@ main#reed {
   #crew-band.press.mere li :is(strong, span) {
     letter-spacing: -0.03em;
   }
-
-  #crew-band.press.mere li strong {
-    grid-column: 1 / -1;
-    grid-row: 1;
-    text-indent: 2.05em;
-  }
-}
-#crew-band.press.mere li small {
-  grid-column: 1;
 }
 
 @container (width >= 1500px) {
@@ -1405,24 +1361,27 @@ main#reed {
   width: 1.04cqw;
   height: 1.04cqw;
 }
-#crew-band:not(.company) li > span {
-  white-space: nowrap;
-  text-wrap: nowrap;
-}
-
 #crew-band:not(.company) li {
-  padding-block: 0 0.1em;
+  padding-block: 0.12em 0.22em;
+}
+#crew-band:not(.company) li > :is(strong, span) {
+  pointer-events: auto;
 }
 #crew-band:not(.company) li > span {
-  position: relative;
-  padding-left: 1.24cqw;
-  font-size: max(12px, 1.042cqw);
-  line-height: 1;
+  display: flex;
+  align-items: center;
+  flex: none;
+  margin-left: 0.32em;
 }
 #crew-band:not(.company) li > span > .glyph {
-  position: absolute;
-  left: 0;
-  top: 0;
+  width: max(14px, 1.04cqw);
+  height: max(14px, 1.04cqw);
+  filter: drop-shadow(0 1px 1px #041117) drop-shadow(0 0 2px #041117);
+  stroke-width: 2.2;
+  margin: 0;
+}
+#crew-band:not(.company) li.threat > span > .glyph {
+  color: inherit;
 }
 #crew-band:not(.company, .packed) li > strong {
   font-size: max(12px, 1.09cqw);
@@ -1449,16 +1408,6 @@ main#reed {
   opacity: 1;
 }
 
-#crew-band li:has(.life) small {
-  grid-row: 1;
-  padding-top: 0;
-}
-#crew-band li:has(.life) > span {
-  grid-column: 1 / -1;
-}
-#crew-band li:has(.life):after {
-  left: 0;
-}
 #orders.inventory:has(.reward).opposite {
   left: calc(100% - 21.875cqw);
 }

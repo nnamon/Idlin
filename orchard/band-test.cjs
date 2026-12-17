@@ -44,6 +44,23 @@ function inspect() {
       number.textContent !== String(i + 1).padStart(2, "0")
     )
       fail("identity");
+    const icon = action.querySelector(":scope > svg");
+    if (
+      !icon?.querySelector("title")?.textContent ||
+      !row.title.startsWith(label.textContent) ||
+      (label.scrollWidth > label.clientWidth + 1 &&
+        getComputedStyle(label).textOverflow !== "ellipsis") ||
+      !row.title.endsWith(action.textContent) ||
+      action.childNodes.length !== action.children.length
+    )
+      fail("missing activity tooltip or visible activity text");
+    const middle = rect(icon).top + rect(icon).height / 2;
+    if (
+      [number, label].some((node) => rect(node).top > middle || rect(node).bottom < middle) ||
+      rect(label).right > rect(icon).left ||
+      rect(icon).right > rect(row).right + 1
+    )
+      fail("seat must fit one line");
     const danger = dangerFor(world, member, !!field);
     if (
       field &&
@@ -66,9 +83,7 @@ function inspect() {
         parseFloat(getComputedStyle(node).fontSize) < 11
       )
         fail("compressed text");
-      const range = document.createRange();
-      range.selectNodeContents(node);
-      const r = range.getBoundingClientRect();
+      const r = rect(node);
       if (
         r.right > rect(row).right + 1 ||
         r.left < rect(row).left ||
@@ -133,7 +148,9 @@ async function contrast(jpeg) {
   )) {
     const text = document.createRange();
     text.selectNodeContents(node);
-    const { x, y, width, height } = text.getBoundingClientRect();
+    const { x, y, width, height } = node.matches("#crew-band span")
+      ? node.querySelector(".glyph").getBoundingClientRect()
+      : text.getBoundingClientRect();
     const { data } = pen.getImageData(x, y, width, height);
     const light = [];
     for (let i = 0; i < data.length; i += 4)

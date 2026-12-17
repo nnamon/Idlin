@@ -73,13 +73,19 @@ async function inspect(mere) {
       Number(seat.textContent) !== index + 1
     )
       throw Error("Seat " + index);
-    for (const node of [name, job])
-      if (node.scrollWidth > node.clientWidth + 1) throw Error("Overflow " + node.textContent);
+    if (
+      job.scrollWidth > job.clientWidth + 1 ||
+      rect(name).right > rect(job).left ||
+      (name.scrollWidth > name.clientWidth + 1 &&
+        (getComputedStyle(name).textOverflow !== "ellipsis" ||
+          !row.title.startsWith(name.textContent)))
+    )
+      throw Error("Overflow " + name.textContent);
     if (mere && frame.width === 1280) {
       range.selectNodeContents(seat);
       const numberEnd = range.getBoundingClientRect().right;
       range.selectNodeContents(name);
-      const lines = range.getClientRects();
+      const lines = name.getClientRects();
       seatGap = Math.min(seatGap, lines[0].left - numberEnd);
       if (name.textContent.length < 25 && lines.length > 1) conflicts.push(name.textContent);
       if (index >= 5) {
@@ -96,8 +102,7 @@ async function inspect(mere) {
       const rule = getComputedStyle(row, "::after");
       let end = boxes[index].left + parseFloat(rule.left) + parseFloat(rule.width);
       for (const node of row.children) {
-        range.selectNodeContents(node);
-        for (const line of range.getClientRects()) end = Math.max(end, line.right);
+        end = Math.max(end, rect(node).right);
       }
       const distance = rect(rows[index + 1].firstElementChild).left - end;
       if (index % 5 === 0) westGap = Math.min(westGap, distance);

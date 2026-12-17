@@ -309,10 +309,19 @@ function createBand() {
       criticalTag(label, member, world);
       row.classList.toggle("long-name", label.textContent.length > 20);
       const warning = shortDanger(danger);
-      activityTag(
-        job,
-        warning && member.state !== "back" ? warning : member.fighting ? "Fighting" : action,
-      );
+      const activity =
+        warning && member.state !== "back" ? warning : member.fighting ? "Fighting" : action;
+      if (job.textContent !== activity) {
+        const icon = glyph(actionGlyph(activity));
+        const title = document.createElementNS(icon.namespaceURI, "title");
+        title.textContent = activity;
+        icon.prepend(title);
+        icon.removeAttribute("aria-hidden");
+        icon.setAttribute("role", "img");
+        job.replaceChildren(icon);
+      }
+      const tooltip = label.textContent + " · " + activity;
+      if (row.title !== tooltip) row.title = tooltip;
       lifePips(job, field && member);
       set(
         mark,
