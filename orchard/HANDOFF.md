@@ -564,6 +564,13 @@ excludes another weaver from the preview. The loom uses the actual
 bookings once the caster, keeper and loan are settled. Resume uses
 the saved jobs. `make-test.cjs` covers both conflicts at tick 8222.
 
+The style decision in `styles.ts` reads completed parties on trails one
+and three. Basin scouts choose after all site changes on that tick.
+A gather order that sends someone out immediately also runs the decision.
+The usual style fields carry the choice through reload and settlement.
+Run `style-test.cjs` for both builds and `mantle-view.cjs --style` for the
+manual and rule-selected shots.
+
 The citizen owns the rows, fallback and latest decision for each context.
 Pass the owner into stepBasin for voyage decisions. The scout keeps no
 second copy. The checkpoint reader validates programs before play and

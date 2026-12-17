@@ -1,0 +1,176 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const { createRuntime } = require("./runtime.cjs");
+const { names } = require("./crew.cjs").readCrew();
+
+function check(rules) {
+  const r = createRuntime(rules),
+    p = r.programs;
+  const bad = {};
+  for (const text of [
+    "rule style blade if level>0",
+    "rule style bow if ticks<1",
+    "rule style match if friends>10000",
+    "else style axe",
+  ])
+    assert(!p.edit(bad, text));
+  for (let i = 0; i < 4; i++) assert(p.edit(bad, "rule style bow if friends>" + i));
+  assert(!p.edit(bad, "rule style match if level>0"));
+  function run(roster = names, save) {
+    const t = save ? r.unpackWorld(save, roster) : r.valley(roster, true);
+    t.voyage = true;
+    function advance(at) {
+      while (t.tick < at) r.stepVoyage(t);
+      assert.equal(t.tick, at);
+    }
+    function resume(at) {
+      advance(at);
+      const bytes = r.packWorld(t),
+        copy = r.unpackWorld(bytes, roster);
+      assert.equal(r.packWorld(copy), bytes);
+      assert.doesNotMatch(r.packWorld(t, true), /"plans"|"applied"|destination==|match if/);
+      r.stepVoyage(copy);
+      r.stepVoyage(t);
+      assert.equal(r.packWorld(t), r.packWorld(copy));
+    }
+    const edit = (i, row) => assert(p.edit(t.crew[i], row), row);
+    const last = (i) => p.inspect(t.crew[i], "style").last;
+    return { t, advance, resume, edit, last };
+  }
+  const base = run();
+  base.advance(20070);
+  const before = r.packWorld(base.t),
+    kitty = base.t.crew[13].name;
+  const trial = () => run(names, before);
+  const auto = trial(),
+    manual = trial(),
+    sword = trial();
+  for (const { t } of [auto, manual, sword]) assert(r.issueOrder(t, kitty, "wear 39"));
+  auto.edit(13, "rule style match if level==8");
+  auto.resume(20499);
+  assert.deepEqual(auto.last(13), { at: 20500, action: "match", applied: "bow", rule: 1 });
+  auto.resume(20500);
+  manual.advance(20702);
+  assert(r.issueOrder(manual.t, kitty, "bow"));
+  const override = run(names, r.packWorld(auto.t));
+  override.advance(20702);
+  assert(r.issueOrder(override.t, kitty, "sword"));
+  auto.edit(13, "clear style");
+  auto.edit(13, "else style musket");
+  auto.resume(21013);
+  assert.equal(auto.t.crew[13].basinStyle, "Bow");
+  assert(!r.issueOrder(auto.t, kitty, "sword"));
+  for (const at of [21015, 21016, 21038, 21039]) {
+    auto.advance(at);
+    manual.advance(at);
+    assert.equal(r.packWorld(auto.t, true), r.packWorld(manual.t, true));
+    assert.equal(auto.t.packs[2].health <= 0, at === 21039);
+    if (at === 21016) assert.equal(auto.t.crew[13].contact, at);
+  }
+  for (const at of [21033, 21048, 21049]) {
+    sword.advance(at);
+    override.advance(at);
+    assert.equal(r.packWorld(override.t, true), r.packWorld(sword.t, true));
+    assert.equal(sword.t.packs[2].health <= 0, at === 21049);
+    if (at === 21033) assert.equal(sword.t.crew[13].contact, at);
+  }
+  for (const mode of ["stored", "offered", "accepted"]) {
+    const { t, edit, last, advance } = trial();
+    const recipient = t.crew[8].name;
+    if (mode !== "stored") assert(r.issueOrder(t, kitty, "give 39 " + recipient));
+    if (mode === "accepted") {
+      assert(r.issueOrder(t, recipient, "accept 39"));
+      assert(r.issueOrder(t, recipient, "wear 39"));
+    }
+    for (const i of [8, 13]) {
+      edit(i, "rule style match if level>=0");
+      edit(i, "rule style briar if level==0");
+    }
+    advance(20500);
+    assert.equal(last(13).applied, "briar");
+    assert.equal(last(8).applied, mode === "accepted" ? "bow" : "briar");
+  }
+  const basin = run(),
+    direct = run();
+  basin.advance(2283);
+  basin.edit(2, "rule style bow if destination==0");
+  basin.resume(2283);
+  direct.advance(2284);
+  assert(r.fieldCommand(direct.t.expedition, names[5], "bow", direct.t));
+  basin.resume(2284);
+  basin.resume(2545);
+  for (const at of [2547, 2548, 3023, 4935]) {
+    basin.advance(at);
+    direct.advance(at);
+    assert.equal(r.packWorld(basin.t, true), r.packWorld(direct.t, true));
+    if (at === 2548) assert.equal(basin.t.expedition.crew[2].site.hp, 9);
+    if (at === 3023) assert.equal(basin.last(2).at, at);
+  }
+  assert.equal(basin.t.crew[2].basinStyle, "Bow");
+  // A recovered scout can leave camp before settlement removes the lost
+  // weapon from the owner's bag.
+  const twenty = names.concat(["A", "B", "C", "D", "E"]);
+  const trip = run(twenty);
+  trip.advance(5000);
+  const hunter = trip.t.crew.find((m) => m.name === "joshyboy88");
+  assert(r.issueOrder(trip.t, hunter.name, "wear 4"));
+  while (!trip.t.expedition && trip.t.tick < 14788) r.stepVoyage(trip.t);
+  for (const ally of trip.t.expedition.crew) r.basinOrder(ally, null);
+  for (const order of ["bow", "gather Opal", "push"])
+    assert(r.fieldCommand(trip.t.expedition, hunter.name, order, trip.t), order);
+  trip.edit(hunter.index, "rule style match if level>=1");
+  trip.edit(hunter.index, "rule style musket if level>0");
+  trip.edit(hunter.index, "rule style match if level==0");
+  trip.edit(hunter.index, "else style briar");
+  trip.advance(14788);
+  const camp = r.packWorld(trip.t);
+  for (const attempt of [trip, run(twenty, camp)]) {
+    const scout = attempt.t.expedition.crew[hunter.index];
+    assert.equal(scout.state, "home");
+    assert.equal(scout.lostKit["#4 short blade"], 1);
+    assert.equal(rules.loot.weapon(attempt.t.crew[hunter.index]).id, 4);
+    assert.equal(rules.loot.weapon(scout), undefined);
+    assert(r.fieldCommand(attempt.t.expedition, hunter.name, "gather Bog oak", attempt.t));
+    assert.equal(scout.style, "Briar");
+    assert.equal(attempt.last(hunter.index).applied, "briar");
+  }
+  const group = run();
+  group.advance(2283);
+  for (const i of [0, 14]) {
+    group.edit(i, "else site silver");
+    group.edit(i, "rule style musket if friends>0");
+  }
+  group.advance(2284);
+  for (const i of [0, 14]) assert.equal(group.last(i).applied, "musket");
+  group.edit(0, "else style briar");
+  const field = group.t.expedition,
+    who = group.t.crew[0].name;
+  assert(r.fieldCommand(field, who, "recall", group.t));
+  assert(r.fieldCommand(field, who, "gather Opal", group.t));
+  assert.equal(field.crew[0].style, "Briar");
+  assert(r.fieldCommand(field, who, "sword", group.t));
+  assert.equal(field.crew[0].style, "Sword");
+  const solo = run(["Solo"]);
+  solo.advance(100);
+  solo.edit(0, "rule style bow if friends==0");
+  while (!solo.t.expedition && solo.t.tick < 5000) r.stepVoyage(solo.t);
+  assert.equal(solo.last(0).applied, "bow");
+  const crowd = run(Array.from({ length: 64 }, (_, i) => "Demo" + String(i + 1).padStart(2, "0")));
+  crowd.advance(4935);
+  for (const m of crowd.t.crew) crowd.edit(m.index, "rule style bow if destination==3");
+  crowd.resume(5222);
+  for (const m of crowd.t.crew) {
+    if (m.role === 7) assert.equal(crowd.last(m.index).applied, "bow");
+    else if (m.role === 5) assert.equal(crowd.last(m.index).action, "default");
+    else assert.equal(crowd.last(m.index), undefined);
+  }
+  crowd.resume(5874);
+  crowd.advance(5894);
+  assert.equal(crowd.t.crew[9].direction, -1);
+  return r.packWorld(crowd.t);
+}
+const bundled = Function(
+  fs.readFileSync("orchard/dist/rules.js", "utf8") + "\nreturn orchardRules",
+)();
+assert.equal(check(require("./rules.ts")), check(bundled));
+console.log("Trail and Basin style decisions matched manual orders and resumed in both builds");

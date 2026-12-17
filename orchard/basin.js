@@ -577,6 +577,7 @@ function stepBasin(world, town) {
       )
     : null;
   const turn = world.crew.length > 20 ? orchardRules.ward.traffic(world) : null;
+  const leaving = [];
   const pause =
     turn && orchardRules.quay.advance(world.crew, turn.holdQuay, world.tick < wardStart);
   for (const member of world.crew) {
@@ -741,6 +742,7 @@ function stepBasin(world, town) {
         member.nextSite = null;
         member.state =
           !member.recall && member.site.stock && timeForHarvest(world, member) ? "out" : "home";
+        if (member.state === "out") leaving.push(member);
         member.delay = 14;
       }
     }
@@ -752,6 +754,7 @@ function stepBasin(world, town) {
       }
     }
   }
+  if (town && leaving.length) orchardRules.styles.basin(town, world.crew, leaving);
   stepSiege(world);
 }
 function canPush(member) {

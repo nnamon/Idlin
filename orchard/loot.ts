@@ -554,7 +554,7 @@ export function weaponStyle(piece: Piece) {
 export function styleOf(member: Member) {
   return member.style ?? member.basinStyle ?? "Sword";
 }
-export function weapon(member: Member) {
+export function weapon(member: Pick<Member, "loot">) {
   return member.loot?.find((p) => p.state === "worn" && weaponStyle(p));
 }
 export function activeWeapon(member: Member) {

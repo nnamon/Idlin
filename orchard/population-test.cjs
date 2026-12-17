@@ -229,8 +229,10 @@ function owner() {
     clock = open();
     for (let i = 0; i < 6000 && !clock.arrivals().length; i++) clock.step();
     assert.deepEqual(clock.arrivals(), roster(64).slice(20));
+    assert.ok(clock.chat("Demo64", "!else style match"));
     assert.ok(clock.rename("idDemo64", "Elm", 1));
     clock = open();
+    assert.equal(clock.inspect("Elm", "style").fallback, "match");
     assert.ok(clock.chat("Elm", "!hunt first"));
     assert.equal(clock.chat("Demo64", "!hunt second"), false);
     assert.equal(open().snapshot(), clock.snapshot());

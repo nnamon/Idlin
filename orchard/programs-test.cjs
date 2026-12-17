@@ -354,6 +354,7 @@ if (process.argv.includes("--cost")) {
             ["hunt", "ticks", "stay"],
             ["site", "ticks", "silver"],
             ["hurt", "hp", "resume"],
+            ["style", "friends", "bow"],
             ["bench", "glass", "bank"],
             ["job", "parts", "quay"],
             ["work", "parts", "oil"],

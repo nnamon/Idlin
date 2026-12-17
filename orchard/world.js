@@ -320,6 +320,8 @@ function assignments(town) {
       const party = parties[role - 5],
         place = party.indexOf(member),
         row = place % 4;
+      if (role === 5 || role === 7)
+        orchardRules.styles.trail(member, town.tick, role - 4, party.length);
       member.road = trails(town)[role - 5];
       member.expeditions++;
       if (ordered.length > 20) member.partySize = party.length;

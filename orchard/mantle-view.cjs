@@ -60,6 +60,10 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--style")) {
+    require("./style-view.cjs")(run);
+    return groups;
+  }
   if (glass) {
     require("./glass-view.cjs")(run, r, process.argv.includes("--control"));
     return groups;
@@ -220,7 +224,18 @@ async function run() {
   const jewel = process.argv.includes("--jewel");
   const make = process.argv.includes("--make");
   const glass = process.argv.includes("--glass");
-  const prefix = glass ? "glass" : make ? "make" : jewel ? "jewel" : court ? "court" : "mantle";
+  const style = process.argv.includes("--style");
+  const prefix = style
+    ? "style"
+    : glass
+      ? "glass"
+      : make
+        ? "make"
+        : jewel
+          ? "jewel"
+          : court
+            ? "court"
+            : "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -336,7 +351,15 @@ async function run() {
               console.log(stage, width, hash);
               if (item) assert.doesNotMatch(a.card, /Gifts Full|Duplicate|Discard|Replaces/);
             }
-            if (make) {
+            if (style) {
+              assert.equal(a.activity, b.activity, stage);
+              const key = stage.replace(/^manual-/, "") + width;
+              const evidence = [a.pose, a.portrait, a.activity, a.card];
+              if (stage.startsWith("manual-")) controls.set(key, evidence);
+              else if (!stage.startsWith("sword-"))
+                assert.deepEqual(evidence, controls.get(key), stage);
+            }
+            if (make || style) {
               assert.equal(a.activity, b.activity, stage);
               assert.deepEqual(a.hints, b.hints, stage);
               if (stage.endsWith("rename-kit")) assert(a.hints.includes("Woven by Reed"));
@@ -347,7 +370,7 @@ async function run() {
                 else assert.deepEqual(evidence, controls.get(key), stage);
               }
               const privateText =
-                /"plans"|"(?:applied|context)"\s*:|(?:weave|glass) if |orders[<>=]|held[<>=]|iron[<>=]|volunteer/i;
+                /"plans"|"(?:applied|context)"\s*:|(?:weave|glass|match|bow) if |else style |destination[<>=]|orders[<>=]|held[<>=]|iron[<>=]|volunteer/i;
               assert.doesNotMatch(frame, privateText);
               for (const viewer of [live, replay])
                 assert.doesNotMatch(

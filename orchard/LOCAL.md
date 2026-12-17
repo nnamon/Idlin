@@ -255,17 +255,18 @@ send a hunter home with 15 seconds or less to spare, even in a group.
 100 ticks left, the hunter now stays. `!set hunt 2 180` changes the time
 threshold on the second line. `!remove hunt 1` deletes the group rule.
 Use `!clear hunt` to restore the previous hunt plan or `!clear all` to
-remove all seven ordered programs. Existing single orders stay in place.
+remove all eight ordered programs. Existing single orders stay in place.
 
-| Decision | When it runs                                   | Read                 | Choose                            |
-| -------- | ---------------------------------------------- | -------------------- | --------------------------------- |
-| job      | Next landing assignment                        | glass, fuel, parts   | quay, scout, first, second, third |
-| work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts   | oil, iron, still, forge, lift     |
-| hunt     | First quarry falls                             | ticks, friends, load | stay, leave                       |
-| bench    | Eligible for a fitting                         | glass, held, fur     | bank, fit                         |
-| make     | After bench and freight bookings at departure  | held, orders, iron   | glass, weave                      |
-| site     | Leaving for the Basin or starting another trip | ticks, saved, wounds | site ID                           |
-| hurt     | Recovering from a hit in the Basin             | hp, friends, ticks   | return, resume                    |
+| Decision | When it runs                                   | Read                        | Choose                            |
+| -------- | ---------------------------------------------- | --------------------------- | --------------------------------- |
+| job      | Next landing assignment                        | glass, fuel, parts          | quay, scout, first, second, third |
+| work     | Assigning quay jobs in crews of six or more    | glass, fuel, parts          | oil, iron, still, forge, lift     |
+| hunt     | First quarry falls                             | ticks, friends, load        | stay, leave                       |
+| bench    | Eligible for a fitting                         | glass, held, fur            | bank, fit                         |
+| make     | After bench and freight bookings at departure  | held, orders, iron          | glass, weave                      |
+| style    | Combat trail assignment or Basin departure     | destination, friends, level | sword, bow, musket, briar, match  |
+| site     | Leaving for the Basin or starting another trip | ticks, saved, wounds        | site ID                           |
+| hurt     | Recovering from a hit in the Basin             | hp, friends, ticks          | return, resume                    |
 
 Use `<`, `<=`, `==`, `!=`, `>=` or `>` and a whole number from 0 to 9999.
 Write the comparison without spaces. Each message can have up to 48
@@ -306,6 +307,16 @@ plan runs.
   then the nearer berth, then crew order. A lost place lets the next
   legal row run. `!rules make` shows the winning row and actual job.
   A result of `default` means you took neither paid weaving nor casting.
+- `!rule style match if level>=1` uses the worn weapon’s style.
+  A stored or offered weapon counts as level 0. Without a worn weapon,
+  `match` skips to the next row. Try `!else style bow` for a fallback.
+  `destination` is 1 or 3 for a combat trail and 0 for the Basin.
+  `friends` counts other hunters on that trail or other scouts assigned
+  to the same Basin site, excluding those heading home, home or fallen.
+  For example, `!rule style briar if friends==0` picks Briar when alone.
+  The choice is made once per assignment or outing. Editing a rule waits
+  for the next trip. A legal manual style order overrides the choice.
+  `default` keeps your current style. Quay and waterworks jobs skip this decision.
 - `!rule site silver if ticks>900` and `!else site iron` try Silver while
   there is time. Empty sites and trips that cannot fit before departure
   are skipped. Use a lowercase site name with hyphens, such as `bog-oak`

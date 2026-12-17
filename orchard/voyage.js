@@ -1,4 +1,4 @@
-function fieldCommand(field, sender, order) {
+function fieldCommand(field, sender, order, town) {
   const member = field.crew.find((m) => m.name === sender);
   if (!member || field.tick >= basinDeadline || member.state === "fallen") return false;
   if (order.startsWith("retreat ")) return tactics.configureRetreat(member, order.slice(8));
@@ -11,7 +11,11 @@ function fieldCommand(field, sender, order) {
   else if (order.startsWith("gather ")) {
     const site = field.sites.find((s) => s.name.toLowerCase() === order.slice(7).toLowerCase());
     if (!site || !site.stock) return false;
+    const starting =
+      member.state === "home" || member.site !== site || member.recall || member.nextSite;
     basinOrder(member, site);
+    if (town && starting && member.state === "out")
+      orchardRules.styles.basin(town, field.crew, [member]);
   } else if (order === "mill" && canMill(field, member)) member.millOrder = !member.millOrder;
   else if (order === "madder" && member.madderEarned) wearMadder(member, !member.look.floweringHem);
   else {
@@ -377,6 +381,7 @@ function stepVoyage(town, arrivals) {
     if (member.look.floweringHem && member.basinOriginal) scout.originalLook = member.basinOriginal;
     else member.basinOriginal = member.look;
   }
+  orchardRules.styles.basin(town, field.crew, field.crew);
   orchardRules.quay.arrange(field.crew);
   town.expedition = field;
 }

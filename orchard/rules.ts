@@ -22,5 +22,6 @@ export * as recipes from "./recipes.ts";
 export * as routes from "./routes.ts";
 export * as shifts from "./shifts.ts";
 export * as spotlight from "./spotlight.ts";
+export * as styles from "./styles.ts";
 export * as tactics from "./tactics.ts";
 export * as ward from "./ward.ts";

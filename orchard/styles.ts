@@ -1,0 +1,53 @@
+import * as loot from "./loot.ts";
+import { type Actor, applied, decide } from "./programs.ts";
+
+type Kit = Parameters<typeof loot.weapon>[0];
+type Owner = Actor & Kit & { basinStyle?: string };
+type Scout = Kit & { index: number; state: string; site: unknown; style: string };
+const styles = { sword: "Sword", bow: "Bow", musket: "Musket", briar: "Briar" };
+
+function select(
+  owner: Actor,
+  kit: Kit,
+  tick: number,
+  destination: number,
+  friends: number,
+  current: string,
+) {
+  if (!owner.plans?.some((plan) => plan.context === "style")) return;
+  const piece = loot.weapon(kit);
+  const match = piece && loot.weaponStyle(piece);
+  const level = piece && "level" in piece.item ? piece.item.level : 0;
+  const action = decide(
+    owner,
+    "style",
+    tick,
+    { destination, friends, level },
+    (choice) => choice !== "match" || !!match,
+  );
+  const next = action === "match" ? match : styles[action as keyof typeof styles];
+  applied(owner, "style", (next || current).toLowerCase());
+  return next;
+}
+
+export function trail(owner: Owner, tick: number, destination: 1 | 3, size: number) {
+  const style = select(owner, owner, tick, destination, size - 1, owner.basinStyle ?? "Sword");
+  if (style) owner.basinStyle = style;
+}
+
+// Run after every site assignment for this tick has settled. A returning
+// carrier no longer counts as a companion at the old site.
+export function basin(town: { crew: Owner[]; tick: number }, crew: Scout[], leaving: Scout[]) {
+  for (const scout of leaving) {
+    const owner = town.crew[scout.index]!;
+    if (!owner.plans?.some((plan) => plan.context === "style")) continue;
+    const friends = crew.filter(
+      (other) =>
+        other !== scout &&
+        other.site === scout.site &&
+        !["home", "back", "fallen"].includes(other.state),
+    ).length;
+    const style = select(owner, scout, town.tick, 0, friends, scout.style);
+    if (style) scout.style = style;
+  }
+}

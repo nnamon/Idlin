@@ -164,7 +164,7 @@ function localClock(
         : order === "where"
           ? spotlight.call(town, sender)
           : town.expedition
-            ? fieldCommand(town.expedition, sender, order)
+            ? fieldCommand(town.expedition, sender, order, town)
             : (/^[a-zA-Z]+$/.test(order) ||
                 /^(hunt|stay|fit|wear|store|discard|give|accept) /.test(order)) &&
               issueOrder(town, sender, order);
