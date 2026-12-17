@@ -442,6 +442,18 @@ and rolls through a fall or missed departure. It gives no bonuses.
 Use `!take 39` to put it back in a free bag place before wearing,
 giving or discarding it. The Loot card shows both counts.
 
+During travel, open **Temper** on a stored hunt item to see which
+lines you can improve. For example, `!temper 12 4` spends your own river
+glass on line 4 of #12. The command spends immediately. In the local
+viewer, pick a line and confirm the price. One glass adds one point.
+At the top of a tier, three glass buys the first value of the next tier
+if the item's level allows it. A level 10 charm can go from +2 fire
+(T6) to +4 (T5). A level 2 charm stops at +2.
+
+Take the item out of the shipboard stash first. You can't temper an
+offered item, during a Basin trip, or while booked for work or a loan.
+The improvement stays on the item when you give it away.
+
 You have six bag places for hunt items, including worn gear. One mantle
 fits alongside them, as do one sash, one cloak and one jewel of each
 family. A second mantle takes a regular place. A glass kit uses no place.

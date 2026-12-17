@@ -12,11 +12,15 @@ import {
   gearDefence,
   gearModifiers,
   type Item,
+  type ItemLine,
   itemName,
+  lineOf,
   lineText,
   MAX_ITEM_LEVEL,
   readItem,
   rollItem,
+  tiersAt,
+  WORST_TIER,
 } from "../packages/sim/src/items.ts";
 import { createRng, nextInt } from "../packages/sim/src/rng.ts";
 import * as court from "./court.ts";
@@ -440,6 +444,49 @@ export function transfer(pieces: Piece[], piece: Piece) {
   if (piece.state === "stashed" && load(pieces) < capacity) return "take";
 }
 
+function rollUnit(line: string) {
+  return line.endsWith("_res") || ["armour", "crit", "fortune"].includes(line) ? "%" : "";
+}
+function rollText(roll: ItemLine) {
+  return roll.line === "fortune" ? `+${roll.value}% rare drops T${roll.tier}` : lineText(roll);
+}
+export function tempering(piece: Piece, index: number) {
+  const { item } = piece;
+  if (piece.state !== "stored" || piece.offer || !isRolled(item) || item.unique) return;
+  const roll = item.lines[index - 1];
+  if (!roll) return;
+  const tiers = lineOf(roll.line)?.tiers;
+  const at = WORST_TIER - roll.tier;
+  const range = tiers?.[at];
+  if (!range) return;
+  const step = roll.value === range[1];
+  const next = tiers?.[at + 1];
+  if (step && (!next || at + 1 >= tiersAt(item.level))) return;
+  const improved =
+    step && next
+      ? { ...roll, tier: roll.tier - 1, value: next[0] }
+      : { ...roll, value: roll.value + 1 };
+  return {
+    cost: step ? 3 : 1,
+    before: rollText(roll),
+    after: `+${improved.value}${rollUnit(roll.line)} T${improved.tier}`,
+    item: { ...item, lines: item.lines.map((line, i) => (i === index - 1 ? improved : line)) },
+  };
+}
+
+export function temper(town: Town & { setGlass: number }, member: Customer, command: string) {
+  const match = /^temper ([1-9][0-9]*) ([1-9])$/.exec(command);
+  if (!match || glass.locked(town, member)) return false;
+  const piece = member.loot?.find((p) => p.id === Number(match[1]));
+  if (!piece) return false;
+  const recipe = tempering(piece, Number(match[2]));
+  if (!recipe || !(member.stash >= recipe.cost)) return false;
+  member.stash -= recipe.cost;
+  town.setGlass += recipe.cost;
+  piece.item = recipe.item;
+  return true;
+}
+
 export function order(town: Town, member: Member, command: string) {
   if (town.phase !== "travel" || town.expedition) return false;
   const accept = /^accept ([1-9][0-9]*)$/.exec(command);
@@ -664,9 +711,7 @@ export function describe(piece: Piece) {
     level: piece.item.level,
     lines: rank(piece)
       ? ["Road stagger −" + 2 * rank(piece) + " ticks", "Boar knock-down 12 → 7 ticks"]
-      : piece.item.lines.map((roll) =>
-          roll.line === "fortune" ? `+${roll.value}% rare drops T${roll.tier}` : lineText(roll),
-        ),
+      : piece.item.lines.map(rollText),
   };
 }
 
@@ -767,7 +812,7 @@ export function inspection(member: Member, piece: Piece, blow: number, cycle: nu
   for (const line of lines) {
     const roll = piece.item.lines.find((r) => r.line === line);
     const prior = old.find((r) => r.line === line);
-    const unit = line.endsWith("_res") || ["armour", "crit", "fortune"].includes(line) ? "%" : "";
+    const unit = rollUnit(line);
     row(attributes[line] ?? line, roll?.value ?? 0, prior?.value ?? 0, unit, roll?.tier);
   }
   return {

@@ -48,6 +48,7 @@ function samples(run, r) {
   field.shot(2548, "basin-hit", ["−3"]);
 }
 async function paint(who) {
+  if (!orders.hidden) toggleOrders(true);
   elapsed = 0;
   const field = circuitControls?.field;
   selected = who ? (field ?? town).crew.find((m) => m.name === who) : null;

@@ -26,7 +26,7 @@ module.exports = (run, r) => {
   full.shot(34947, "reserve-new", p.loot.at(-1).id, /Bag 6\/6 · Stash 12\/12/);
 };
 
-module.exports.controls = async (browser, folder, r) => {
+module.exports.controls = async (browser, folder, r, temper = false) => {
   const path = require("node:path");
   const t = r.valley(names, true);
   t.voyage = true;
@@ -53,6 +53,22 @@ module.exports.controls = async (browser, folder, r) => {
     )
       orders.querySelector('[aria-label="Next item"]').click();
   });
+  if (temper) {
+    await page.locator(".temper summary").click();
+    const line = page.locator(".temper button").first();
+    await line.click();
+    await page.locator("#orders").screenshot({ path: "orchard/dist/temper-confirm.png" });
+    await page
+      .getByRole("button", { name: "Spend 1 glass?", exact: true })
+      .click({ timeout: 3000 });
+    await page.waitForFunction(
+      () => selected.loot.find((p) => p.id === 1).item.lines[0].value === 7,
+      null,
+      { timeout: 3000 },
+    );
+    await page.close();
+    return;
+  }
   for (const [button, state] of [
     ["Stash", "stashed"],
     ["Take", "stored"],

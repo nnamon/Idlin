@@ -450,6 +450,13 @@ reload both paid jobs and reach the first lift at ticks 507 and 891.
 entry has the permanent citizen name, glass slots, a bag and a field
 record. Use `equipment.ts` for the record and `loot.ts` for item rolls,
 offers, wear and loss. The bag holds the rolled pieces themselves.
+`loot.tempering` prices each numbered line from its tier and item level.
+The local confirmation and chat order both use that recipe. Spending
+moves personal glass from `member.stash` to `town.setGlass` (Glass in gear).
+The total glass banked stays fixed. A trade or loss never refunds glass.
+Only the existing roll changes in the save. Run `temper-test.cjs` and
+`mantle-view.cjs --temper` for the paired third-trail hunt with charm #12.
+
 A rolled piece with state `stashed` occupies one of twelve reserve
 places aboard. It stays in the same array and counts against the roll
 sequence. Load and gift checks skip it. Only `take` moves it back.

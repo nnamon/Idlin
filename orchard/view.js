@@ -3490,6 +3490,42 @@ function showRewards(ledger, pieces, aboard) {
       controls.append(discard);
     }
   }
+
+  if (aboard && !orchardRules.glass.locked(town, selected)) {
+    const menu = document.createElement("details");
+    menu.className = "temper";
+    const heading = document.createElement("summary");
+    heading.textContent = "Temper · " + selected.stash + " glass available";
+    menu.append(heading);
+    piece.item.lines.forEach((_, i) => {
+      const recipe = loot.tempering(piece, i + 1);
+      if (!recipe) return;
+      const command = "temper " + piece.id + " " + (i + 1);
+      const line = document.createElement("section");
+      const choice = document.createElement(stream ? "span" : "button");
+      const price = recipe.cost + " glass";
+      choice.textContent = (stream ? "!" + command + " · " : "Line " + (i + 1) + " · ") + price;
+      if (!stream) {
+        choice.disabled = selected.stash < recipe.cost;
+        const label = choice.textContent;
+        choice.onblur = () => {
+          choice.textContent = label;
+        };
+        choice.onclick = () => {
+          if (orderOwner !== selected || !orders.contains(choice)) return;
+          if (choice.textContent === label) {
+            choice.textContent = "Spend " + price + "?";
+            return;
+          }
+          sendOrder(command);
+          refreshOrders();
+        };
+      }
+      line.append(choice, document.createElement("br"), recipe.before + " → " + recipe.after);
+      menu.append(line);
+    });
+    if (menu.childElementCount > 1) row.append(menu);
+  }
   if (controls.childElementCount) row.append(controls);
   ledger.append(row);
 }
@@ -3538,6 +3574,7 @@ function refreshOrders() {
         p.offer && !!town.crew.find((m) => m.name === p.offer)?.jewels?.[p.item.kind],
       ]),
     showingLoot && selected.jewel,
+    showingLoot && selected.stash,
     showingLoot && orchardRules.glass.locked(town, selected),
     groups,
     choices.map((choice) => choice.label),

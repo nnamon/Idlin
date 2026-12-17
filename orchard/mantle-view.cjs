@@ -60,6 +60,10 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--temper")) {
+    require("./temper-view.cjs")(run);
+    return groups;
+  }
   if (process.argv.includes("--stash")) {
     require("./stash-view.cjs")(run, r);
     return groups;
@@ -211,11 +215,15 @@ async function inspect({ who, item, stage }) {
     const end = lost.parentElement.getBoundingClientRect().bottom;
     ledger.scrollTop += Math.max(0, Math.ceil(end - ledger.getBoundingClientRect().bottom));
   }
-  if (stage.startsWith("reserve-")) {
+  if (stage.startsWith("recipe-")) {
+    orders.querySelector(".temper").open = true;
+    await paint();
+  }
+  if (stage.startsWith("reserve-") || stage.startsWith("recipe-")) {
     const panel = orders.querySelector("section");
     if (panel.scrollWidth > panel.clientWidth + 1 || panel.scrollHeight > panel.clientHeight + 1)
       throw Error(
-        "Clipped stash card " + stage + " " + panel.scrollHeight + "/" + panel.clientHeight,
+        "Clipped Loot card " + stage + " " + panel.scrollHeight + "/" + panel.clientHeight,
       );
   }
   const layer = outfits.get(selected).layer;
@@ -240,19 +248,21 @@ async function run() {
   const make = process.argv.includes("--make");
   const glass = process.argv.includes("--glass");
   const style = process.argv.includes("--style");
-  const prefix = process.argv.includes("--stash")
-    ? "stash"
-    : style
-      ? "style"
-      : glass
-        ? "glass"
-        : make
-          ? "make"
-          : jewel
-            ? "jewel"
-            : court
-              ? "court"
-              : "mantle";
+  const prefix = process.argv.includes("--temper")
+    ? "temper"
+    : process.argv.includes("--stash")
+      ? "stash"
+      : style
+        ? "style"
+        : glass
+          ? "glass"
+          : make
+            ? "make"
+            : jewel
+              ? "jewel"
+              : court
+                ? "court"
+                : "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -260,8 +270,13 @@ async function run() {
     portable(folder);
     const sheet = await browser.newPage();
     const load = (name) => require(path.join(folder, "orchard", name + ".cjs"));
-    if (process.argv.includes("--stash"))
-      await require("./stash-view.cjs").controls(browser, folder, load("runtime"));
+    if (process.argv.includes("--stash") || process.argv.includes("--temper"))
+      await require("./stash-view.cjs").controls(
+        browser,
+        folder,
+        load("runtime"),
+        process.argv.includes("--temper"),
+      );
     const errors = [];
     const beforeConversion = new Map();
     const controls = new Map();
@@ -347,7 +362,7 @@ async function run() {
           await live.waitForFunction((t) => town.tick === t, tick);
           if (onlyLegacy && !compare({ stage })) continue;
           const replay = await page(true);
-          if (process.argv.includes("--hits")) {
+          if (Array.isArray(item)) {
             await require("./hit-view.cjs").check([live, replay], who, stage, item);
             await replay.close();
             continue;
@@ -430,6 +445,8 @@ async function run() {
             if (stage === "fitting-kit") assert.doesNotMatch(a.card, /lynx pelt/i);
             assert.ok(await live.locator("#save-status").isHidden(), stage + " disconnected");
             const file = "orchard/dist/" + prefix + "-" + stage + "-" + width + ".jpg";
+            if (process.argv.includes("--temper"))
+              await replay.screenshot({ path: file.replace(".jpg", "-replay.jpg"), quality: 95 });
             const pixels = await live.screenshot({ path: file, quality: 95 });
             if (stage === "restart")
               assert.ok(
