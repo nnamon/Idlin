@@ -3065,11 +3065,11 @@ function inventoryGroups(member) {
   if (member.pelt) carried.push([pelt(member.pelt), 1]);
   if (member.basinStyle || loot.weapon(member)) equipped.push([loot.styleOf(member), 1]);
   for (const piece of member.loot ?? []) {
-    if (piece.item.rarity === "guard") {
+    if (piece.item.rarity === "guard" || piece.item.rarity === "glass") {
       (piece.state === "worn" ? equipped : stored).push([
         "#" + piece.id + " " + loot.describe(piece).name,
         1,
-        piece.item,
+        piece.item.rarity === "guard" ? piece.item : null,
       ]);
       continue;
     }
@@ -3077,9 +3077,11 @@ function inventoryGroups(member) {
     const group = piece.state === "worn" ? equipped : piece.state === "stored" ? stored : carried;
     group.push(["#" + piece.id + " " + loot.describe(piece).name, 1, null, piece.item.base]);
   }
-  if (member.inlay) equipped.push(["Glass inlay", member.inlay]);
-  if (member.grip) equipped.push(["Ice cleats", 1]);
-  if (member.harness) equipped.push(["Pack harness", 1]);
+  if (!orchardRules.glass.find(member)) {
+    if (member.inlay) equipped.push(["Glass inlay", member.inlay]);
+    if (member.grip) equipped.push(["Ice cleats", 1]);
+    if (member.harness) equipped.push(["Pack harness", 1]);
+  }
   if (member.plume) equipped.push([feather(member.plume), 1]);
   if (member.seal) equipped.push(["Abbey seal", 1]);
   if (member.cordial) stored.push(["Pear cordial", 1]);
@@ -3253,6 +3255,7 @@ function showRewards(ledger, pieces, aboard) {
   lootPage = Math.min(lootPage, pieces.length - 1);
   const piece = pieces[pieces.length - 1 - lootPage];
   const detail = loot.describe(piece);
+  const kit = piece.item.rarity === "glass" ? piece.item : null;
   const jewel = piece.item.rarity === "guard" ? piece.item : null;
   const row = document.createElement("article");
   row.className = "reward " + detail.rarity;
@@ -3265,7 +3268,7 @@ function showRewards(ledger, pieces, aboard) {
   info.append(serial);
   for (const value of [
     detail.rarity,
-    preview.slot,
+    !kit && preview.slot,
     jewel && "Rank " + jewel.rank,
     jewel?.amber ? "amber" : jewel?.opal ? "opal" : null,
     detail.level && "Lv " + detail.level,
@@ -3276,7 +3279,11 @@ function showRewards(ledger, pieces, aboard) {
     badge.textContent = value;
     info.append(badge);
   }
-  row.append(jewel ? itemStudy(detail.name, jewel) : itemStudy(piece.item.base), title, info);
+  row.append(
+    jewel || kit ? itemStudy(detail.name, jewel) : itemStudy(piece.item.base),
+    title,
+    info,
+  );
   function note(message, icon) {
     const text = document.createElement("p");
     text.className = "item-note";
@@ -3284,6 +3291,15 @@ function showRewards(ledger, pieces, aboard) {
     text.append(message);
     row.append(text);
     return text;
+  }
+  if (kit) {
+    if (kit.edge) note("Glass inlay ×" + kit.edge, "gear");
+    if (kit.feet)
+      note("Ice cleats", "gear").setAttribute(
+        "aria-label",
+        "Ice cleats allow the ice shelf route and prevent tow drag",
+      );
+    if (kit.back) note("Pack harness", "gear");
   }
   if (jewel) {
     const finder = citizenLabel(jewel.finder);
@@ -3311,20 +3327,21 @@ function showRewards(ledger, pieces, aboard) {
   for (const stat of preview.stats) {
     const line = document.createElement("p");
     const elite = jewel && stat.label.startsWith("Elite");
-    const inactive = elite && !!town.expedition;
+    const inactive = (elite || kit) && !!town.expedition;
     line.className = preview.inactive || inactive ? "stat inactive" : "stat";
     const label = document.createElement("span");
     label.textContent = stat.label;
-    if (elite || stat.label === "Basin stagger") {
+    if (kit || elite || stat.label === "Basin stagger") {
       const tag = document.createElement("sup");
+      const [scope, effect] = stat.label.split(" ");
+      tag.textContent = scope;
+      label.replaceChildren(tag);
       if (inactive) {
-        tag.textContent = "Inactive";
-        label.append(tag);
-      } else {
-        const [scope, effect] = stat.label.split(" ");
-        tag.textContent = scope;
-        label.replaceChildren(tag, " " + effect);
+        const status = document.createElement("sup");
+        status.textContent = "Inactive";
+        label.append(status);
       }
+      label.append(" " + effect);
     }
     if (stat.tier) {
       const tier = document.createElement("sup");
@@ -3332,7 +3349,9 @@ function showRewards(ledger, pieces, aboard) {
       label.append(tier);
     }
     const amount = document.createElement("span");
-    const format = (n) => (elite && n > 0 ? "+" : "") + String(n).replace("-", "−") + stat.unit;
+    const number = (n) => (n === 0.5 ? "½" : String(n).replace("-", "−"));
+    const format = (n) =>
+      ((elite || (kit && stat.label !== "Ice slow")) && n > 0 ? "+" : "") + number(n) + stat.unit;
     amount.textContent =
       (stat.previous === undefined ? "" : format(stat.previous) + " → ") + format(stat.value);
     line.append(label, amount);
@@ -3341,7 +3360,9 @@ function showRewards(ledger, pieces, aboard) {
       const change = document.createElement("strong");
       change.className = stat.benefit > 0 ? "gain" : stat.benefit < 0 ? "loss" : "";
       change.textContent =
-        d === 0 ? "=" : (d > 0 ? "+" : "−") + Math.abs(d) + (stat.benefit > 0 ? " ▲" : " ▼");
+        d === 0
+          ? "="
+          : (d > 0 ? "+" : "−") + number(Math.abs(d)) + (stat.benefit > 0 ? " ▲" : " ▼");
       line.append(change);
     }
     row.append(line);
@@ -3369,7 +3390,12 @@ function showRewards(ledger, pieces, aboard) {
     };
     controls.append(flip);
   }
-  if (aboard && !stream && !(jewel && orchardRules.jewels.locked(selected))) {
+  if (
+    aboard &&
+    !stream &&
+    !(kit && orchardRules.glass.locked(town, selected)) &&
+    !(jewel && orchardRules.jewels.locked(selected))
+  ) {
     const verb = piece.state === "worn" ? "store" : "wear";
     const action = document.createElement("button");
     action.textContent = verb === "store" ? "Store" : "Wear";
@@ -3379,7 +3405,7 @@ function showRewards(ledger, pieces, aboard) {
       refreshOrders();
     };
     controls.append(action);
-    if (piece.state === "stored") {
+    if (!kit && piece.state === "stored") {
       const discard = document.createElement("button");
       discard.textContent = "Discard";
       discard.onclick = () => {
@@ -3415,7 +3441,7 @@ function refreshOrders() {
   const pieces = !inspecting
     ? []
     : field
-      ? (selected.loot ?? []).filter((p) => p.item.rarity === "guard")
+      ? (selected.loot ?? []).filter((p) => p.item.rarity === "guard" || p.item.rarity === "glass")
       : (selected.loot ?? []);
   if (!pieces.length) showingLoot = false;
   if (showingLoot) groups.length = 0;
@@ -3445,6 +3471,7 @@ function refreshOrders() {
         p.offer && !!town.crew.find((m) => m.name === p.offer)?.jewels?.[p.item.kind],
       ]),
     showingLoot && selected.jewel,
+    showingLoot && orchardRules.glass.locked(town, selected),
     groups,
     choices.map((choice) => choice.label),
   ]);

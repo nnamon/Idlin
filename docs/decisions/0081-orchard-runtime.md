@@ -271,7 +271,8 @@ tick 5049 and repays the maker at 7494.
    style change cannot alter a fight already underway.
 
    The bench spends at most three glass on the edge, feet and back
-   slots together. The runtime projects those slots onto the existing
+   slots together. One serial follows the kit through upgrades and free
+   refits. Only a worn kit projects those slots onto the existing
    inlay, grip and harness fields for movement, combat and painting.
    Court garments and guard jewels use bag serials. The owner keeps a
    separate hunt sequence so that new sources of equipment can issue

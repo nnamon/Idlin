@@ -1254,10 +1254,12 @@ main#reed {
 #orders .reward.unique h4 {
   color: #ffb287;
 }
+#orders .reward.glass h4,
 #orders .reward.guard h4,
 #orders .reward.court h4 {
   color: #faedcf;
 }
+#orders .reward.glass p.inactive,
 #orders .reward.guard p.inactive {
   opacity: 0.6;
 }

@@ -61,13 +61,16 @@ function check(r, loot) {
   for (let i = 0; i < 6; i++) loot.drop(t, t.crew[0]);
   loot.bank(t.crew[0]);
   assert.equal(r.issueOrder(t, names[0], "accept " + id), false);
-  assert.equal(hunter().loot[0].offer, "Demo1");
+  assert.equal(hunter().loot.find((p) => p.id === id).offer, "Demo1");
   t = r.unpackWorld(pending, names);
   order(0, "accept " + id);
   order(0, "wear " + id);
   assert.equal(t.crew[0].mantle, 1);
   assert.ok(!t.crew[0].collarOnly);
-  assert.equal(hunter().loot.length, 0);
+  assert.deepEqual(
+    hunter().loot.map((p) => p.item.rarity),
+    ["glass"],
+  );
   reload();
   t = r.unpackWorld(first, names);
   advance(23826);
@@ -91,6 +94,7 @@ function check(r, loot) {
     assert.throws(() => r.unpackWorld(JSON.stringify(save), names), /mantle|equipment|reward/);
   }
   // Rebuild the old scalar layout with six rolled pieces and no tailored serials.
+  require("./legacy-glass.cjs")(t);
   const bag = hunter().loot;
   bag.splice(
     bag.findIndex((p) => p.id === id),
@@ -103,7 +107,7 @@ function check(r, loot) {
   const original = structuredClone(bag);
   t = r.unpackWorld(r.packWorld(t), names);
   assert.deepEqual(hunter().loot.slice(0, 6), original);
-  assert.equal(hunter().loot.length, 7);
+  assert.equal(hunter().loot.length, 8);
   assert.equal(loot.rank(loot.shoulder(hunter())), 2);
   reload();
   t = r.unpackWorld(upgraded, names);

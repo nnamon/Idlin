@@ -1,7 +1,7 @@
 // Reconstruct the shared clasp and the unnumbered field receipt for old-save tests.
 const loot = require("./loot.ts");
 module.exports = (prior) => {
-  delete prior.nextRoll;
+  require("./legacy-glass.cjs")(prior);
   delete prior.jeweled;
   for (const [i, m] of prior.crew.entries()) {
     const scout = prior.expedition?.crew[i];

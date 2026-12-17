@@ -6,18 +6,26 @@ const { tmpdir } = require("node:os");
 const { chromium } = require("../tools/capture/node_modules/playwright");
 const { portable } = require("./portable.cjs");
 
-function samples(load, court, jewel, make) {
+function samples(load, court, jewel, make, glass) {
   const groups = [];
   const r = load("runtime");
-  function run(size, name, save) {
+  function run(size, name, save, arrivals = []) {
     const names = Array.isArray(size)
       ? size
       : Array.from({ length: size }, (_, i) => "Demo" + (i + 1));
-    const open = (s) => load("clock").localClock(names, s, null, undefined, true);
+    const open = (s) =>
+      load("clock").localClock(
+        names,
+        s,
+        null,
+        undefined,
+        true,
+        arrivals.length ? { active: () => arrivals, pending: () => [] } : undefined,
+      );
     let owner = open(save);
     const start = owner.frame();
     const shots = [];
-    const group = { names, start, shots };
+    const group = { names, start, shots, arrivals };
     groups.push(group);
     let tick = JSON.parse(start).town.tick;
     function advance(to) {
@@ -48,9 +56,13 @@ function samples(load, court, jewel, make) {
       shot,
       restart,
       save: () => owner.snapshot(),
-      state: () => r.unpackWorld(owner.snapshot(), names),
+      state: () => r.unpackWorld(owner.snapshot(), names, arrivals),
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
+  }
+  if (glass) {
+    require("./glass-view.cjs")(run, r, process.argv.includes("--control"));
+    return groups;
   }
   if (make) {
     require("./make-view.cjs")(run, r);
@@ -68,46 +80,58 @@ function samples(load, court, jewel, make) {
   winter.shot(6245, "pelt", 0, /Tawny lynx pelt/i);
   winter.shot(7006, "fitting-before", 0, /Tawny lynx pelt/i);
   winter.restart();
-  winter.shot(7007, "fitting", 1, /Tawny mantle/i);
-  winter.shot(7007, "fitting-kit", 0, /#1 Tawny mantle/i);
+  winter.advance(7007);
+  const mantleId = (trip) =>
+    trip.state().crew[2].loot.find((p) => p.state === "worn" && p.item.rarity === "tailored").id;
+  const mantle = mantleId(winter);
+  winter.shot(7007, "fitting", mantle, /Tawny mantle/i);
+  winter.shot(7007, "fitting-kit", 0, new RegExp("#" + mantle + " Tawny mantle", "i"));
   const first = winter.save();
   winter.shot(23349, "winter", 0, /Silver lynx pelt/i);
-  winter.shot(23826, "upgrade-before", 1, /Tawny mantle/i);
-  const old = JSON.parse(winter.save());
-  old.equipment[2].bag = old.equipment[2].bag.filter((p) => p.id !== 1);
+  winter.shot(23826, "upgrade-before", mantle, /Tawny mantle/i);
+  const old = JSON.parse(r.packWorld(require("./legacy-glass.cjs")(winter.state())));
+  old.equipment[2].bag = old.equipment[2].bag.filter((p) => p.id !== mantle);
   delete old.town.nextRoll;
   delete old.town.tailored;
   const legacy = run(3, "Demo3", JSON.stringify(old));
   legacy.shot(23826, "legacy", 0, /Tawny mantle/i);
-  winter.shot(23827, "upgrade", 1, /Silver mantle/i);
+  winter.shot(23827, "upgrade", mantle, /Silver mantle/i);
   const full = run(3, "Demo3", winter.save());
-  full.order("store 1");
-  full.order("give 1 Demo1");
-  for (const id of [6, 9, 10]) {
+  full.order("store " + mantle);
+  full.order("give " + mantle + " Demo1");
+  const gifts = full
+    .state()
+    .crew[2].loot.filter(
+      (p) => p.state === "stored" && ["padded_coat", "charm"].includes(p.item.base),
+    );
+  assert.equal(gifts.length, 3);
+  for (const { id } of gifts) {
     full.order("give " + id + " Demo1");
     full.order("accept " + id, "Demo1");
   }
-  full.refuse("Demo1", "accept 1");
-  full.shot(23828, "full", 10, /Full/, "Demo1");
+  full.refuse("Demo1", "accept " + mantle);
+  full.shot(23828, "full", gifts[2].id, /Full/, "Demo1");
   winter.order("mantle");
-  winter.shot(23828, "collar", 1, /worn/i);
-  winter.order("store 1");
-  winter.shot(23829, "store", 1, /stored/i);
-  winter.order("wear 1");
-  winter.shot(23830, "wear", 1, /worn/i);
-  winter.order("store 1");
-  winter.order("give 1 Demo1");
-  winter.shot(23831, "offer", 1, /Offered\s+Demo1/i);
+  winter.shot(23828, "collar", mantle, /worn/i);
+  winter.order("store " + mantle);
+  winter.shot(23829, "store", mantle, /stored/i);
+  winter.order("wear " + mantle);
+  winter.shot(23830, "wear", mantle, /worn/i);
+  winter.order("store " + mantle);
+  winter.order("give " + mantle + " Demo1");
+  winter.shot(23831, "offer", mantle, /Offered\s+Demo1/i);
   winter.restart();
-  winter.shot(23831, "restart", 1, /Offered\s+Demo1/i);
-  winter.order("accept 1", "Demo1");
-  winter.shot(23832, "accept", 1, /stored/i, "Demo1");
-  winter.order("wear 1", "Demo1");
-  winter.shot(23833, "recipient", 1, /worn/i, "Demo1");
+  winter.shot(23831, "restart", mantle, /Offered\s+Demo1/i);
+  winter.order("accept " + mantle, "Demo1");
+  winter.shot(23832, "accept", mantle, /stored/i, "Demo1");
+  winter.order("wear " + mantle, "Demo1");
+  winter.shot(23833, "recipient", mantle, /worn/i, "Demo1");
   winter.shot(23834, "donor", 0, null);
   const second = run(3, "Demo3", first);
-  second.order("store 1");
-  second.shot(23831, "replacement", 1, /Replaces #11/);
+  second.order("store " + mantle);
+  second.advance(23831);
+  const replacement = mantleId(second);
+  second.shot(23831, "replacement", mantle, new RegExp("Replaces #" + replacement));
   second.advance(35114);
   for (const missed of [false, true]) {
     const label = missed ? "missed" : "fall";
@@ -120,8 +144,8 @@ function samples(load, court, jewel, make) {
     const probe = loss.state();
     while (!probe.expedition.crew[2].lostKit) r.stepVoyage(probe);
     loss.shot(probe.tick - 1, label + "-before", 0);
-    loss.shot(probe.tick, label, 0, /#11 Silver mantle/i);
-    loss.shot(35114 + r.basinDeadline + 1, label + "-return", 1, /stored/i);
+    loss.shot(probe.tick, label, 0, new RegExp("#" + replacement + " Silver mantle", "i"));
+    loss.shot(35114 + r.basinDeadline + 1, label + "-return", mantle, /stored/i);
   }
   const drive = run(15, "Demo7");
   drive.shot(18009, "boar", 0, /mantle/i);
@@ -195,7 +219,8 @@ async function run() {
   const court = process.argv.includes("--court");
   const jewel = process.argv.includes("--jewel");
   const make = process.argv.includes("--make");
-  const prefix = make ? "make" : jewel ? "jewel" : court ? "court" : "mantle";
+  const glass = process.argv.includes("--glass");
+  const prefix = glass ? "glass" : make ? "make" : jewel ? "jewel" : court ? "court" : "mantle";
   const dir = fs.mkdtempSync(path.join(tmpdir(), "mantle-"));
   const folder = path.join(dir, "Idlin");
   const browser = await chromium.launch({ args: ["--no-sandbox"] });
@@ -206,7 +231,13 @@ async function run() {
     const errors = [];
     const beforeConversion = new Map();
     const controls = new Map();
-    for (const { names, shots, start, labels } of samples(load, court, jewel, make)) {
+    for (const { names, shots, start, labels, arrivals } of samples(
+      load,
+      court,
+      jewel,
+      make,
+      glass,
+    )) {
       if (
         jewel &&
         process.argv.includes("--layers") &&
@@ -219,7 +250,7 @@ async function run() {
         {
           names,
           labels,
-          arrivals: () => [],
+          arrivals: () => arrivals,
           attach(receive) {
             publish = () => receive(current);
             publish();
@@ -257,11 +288,11 @@ async function run() {
               (data) => {
                 window.orchardStream = data;
               },
-              { initial: current, names, labels, arrivals: [] },
+              { initial: current, names, labels, arrivals },
             );
           }
           await p.goto(replay ? "http://orchard.test/index.html?voyage" : "http://127.0.0.1:4320/");
-          await p.waitForFunction(() => window.built && visible.length === streamNames.length);
+          await p.waitForFunction(() => window.built && visible.length === town.crew.length);
           return p;
         };
         if (
@@ -270,7 +301,8 @@ async function run() {
         )
           continue;
         const onlyLegacy = process.argv.includes("--legacy");
-        const compare = (s) => [jewel ? "layers" : "upgrade-before", "legacy"].includes(s.stage);
+        const compare = (s) =>
+          [jewel ? "layers" : court ? "both" : "upgrade-before", "legacy"].includes(s.stage);
         if (onlyLegacy && !shots.some(compare)) continue;
         const live = await page(false);
         for (const { stage, tick, frame, item, pattern, who } of shots) {
@@ -295,6 +327,15 @@ async function run() {
               }),
             );
             assert.equal(a.card, b.card, stage);
+            if (glass) {
+              const hash = require("node:crypto")
+                .createHash("sha256")
+                .update(a.pose)
+                .update(a.portrait)
+                .digest("hex");
+              console.log(stage, width, hash);
+              if (item) assert.doesNotMatch(a.card, /Gifts Full|Duplicate|Discard|Replaces/);
+            }
             if (make) {
               assert.equal(a.activity, b.activity, stage);
               assert.deepEqual(a.hints, b.hints, stage);

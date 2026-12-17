@@ -31,7 +31,7 @@ function run(rules) {
   m.fur = 2;
   m.stash = Math.max(1, m.stash);
   assert(loot.fitMantle(t, m));
-  while (m.loot.length < 7) assert.notEqual(loot.drop(t, m), undefined);
+  while (loot.giftCount(m.loot) < 7) assert.notEqual(loot.drop(t, m), undefined);
   loot.bank(m);
   advance(6676);
   assert(person().loomOrder.maker);
@@ -39,13 +39,13 @@ function run(rules) {
   while (person().loomOrder && t.tick < 7100) r.stepVoyage(t);
   const cloak = find("laurel");
   assert.equal(cloak.state, "worn");
-  assert.equal(person().loot.length, 8);
+  assert.equal(person().loot.length, 9);
   const serial = t.nextLoot;
   assert.equal(court.finish(t, person(), "laurel", cloak.item.maker), false);
   assert.equal(t.nextLoot, serial);
   order(owner, "sash");
   while (!t.expedition && t.tick < 16000) r.stepVoyage(t);
-  assert.equal(person().loot.length, 10);
+  assert.equal(person().loot.length, 11);
   assert(t.nextLoot > serial);
   assert.equal(loot.drop(t, person()), undefined);
   reload();
@@ -59,7 +59,7 @@ function run(rules) {
   assert.equal(r.packWorld(t), full);
   // The pre-court writer kept only the two shared records, even with
   // six ordinary pieces and a fitted mantle on the same citizen.
-  const old = JSON.parse(full);
+  const old = JSON.parse(r.packWorld(require("./legacy-glass.cjs")(r.unpackWorld(full, names))));
   delete old.town.nextRoll;
   delete old.town.woven;
   const equipment = old.equipment[owner];
@@ -67,7 +67,7 @@ function run(rules) {
   equipment.bag = equipment.bag.filter((p) => !retired.includes(p.id));
   equipment.field.worn = equipment.field.worn.filter((id) => !retired.includes(id));
   t = r.unpackWorld(JSON.stringify(old), names);
-  assert.equal(person().loot.length, 10);
+  assert.equal(person().loot.length, 11);
   assert.equal(t.woven, 2);
   assert.equal(loot.drop(t, person()), undefined);
   reload();
@@ -118,7 +118,7 @@ function run(rules) {
       const citizen = prior.crew[owner];
       const fallen = prior.expedition.crew[owner];
       assert(prior.tailored);
-      delete prior.nextRoll;
+      require("./legacy-glass.cjs")(prior);
       delete prior.woven;
       citizen.loot = citizen.loot.filter((p) => p.item.rarity !== "court");
       for (const p of citizen.loot) p.state = "stored";
@@ -144,7 +144,7 @@ function run(rules) {
         const resumed = r.unpackWorld(saved, names);
         assert.equal(r.packWorld(resumed), saved);
         const receipt = resumed.expedition.crew[owner].lostKit;
-        assert.equal(loot.worn(resumed.crew[owner]).length, 2);
+        assert.equal(loot.worn(resumed.crew[owner]).length, 3);
         for (const p of loot.worn(resumed.crew[owner]))
           assert.equal(receipt["#" + p.id + " " + loot.describe(p).name], 1);
         while (resumed.expedition) r.stepVoyage(resumed);

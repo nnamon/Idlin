@@ -90,7 +90,7 @@ while (!next.expedition && next.tick < 15500) stepVoyage(next);
 assert.ok(next.expedition);
 assert.deepEqual(
   next.expedition.crew[0].loot.map((p) => p.id),
-  [1, 14],
+  [1, 26, 28],
 );
 // Schema 2 linked each bag and its worn pieces through the world graph.
 // Use the graph writer for the old links, including the field aliases.
@@ -138,18 +138,19 @@ for (const runtime of [native, bundled]) {
     assert.equal(migrated.expedition.crew[0].loot[0], migrated.crew[0].loot[0]);
   }
   // Old owners counted all awards. Only the hunt sequence is private.
-  const prior = runtime.unpackWorld(saved, names);
+  const beforeKits = runtime.packWorld(town);
+  const prior = runtime.unpackWorld(beforeKits, names);
   const roll = prior.nextRoll;
   assert(roll > 1);
   delete prior.nextRoll;
   for (const write of [runtime.packWorld, runtime.packGraph]) {
-    assert.equal(runtime.packWorld(runtime.unpackWorld(write(prior), names)), saved);
+    assert.equal(runtime.packWorld(runtime.unpackWorld(write(prior), names)), beforeKits);
     const frame = write(runtime.unpackWorld(saved, names), true);
     assert(!frame.includes("nextRoll"));
     assert.equal(runtime.unpackWorld(frame, names, [], true).nextRoll, undefined);
   }
   for (const bad of [null, "2", 0, -1, roll - 1, roll + 1, 1.5, 2 ** 53]) {
-    const checkpoint = JSON.parse(saved);
+    const checkpoint = JSON.parse(beforeKits);
     checkpoint.town.nextRoll = bad;
     assert.throws(
       () => runtime.unpackWorld(JSON.stringify(checkpoint), names),
@@ -157,7 +158,7 @@ for (const runtime of [native, bundled]) {
     );
   }
   // Even matching counters must account for the rolled gear still owned.
-  const forgedRoll = JSON.parse(saved);
+  const forgedRoll = JSON.parse(beforeKits);
   forgedRoll.town.tailored = (forgedRoll.town.tailored ?? 0) + roll - 1;
   forgedRoll.town.nextRoll = 1;
   assert.throws(
@@ -183,7 +184,7 @@ for (const runtime of [native, bundled]) {
   assert.equal(root.$schema, 4);
   const first = root.equipment[0];
   assert.equal(first.owner, recipient);
-  assert.deepEqual(first.field.worn, [1, 14]);
+  assert.deepEqual(first.field.worn, [1, 26, 28]);
   assert.equal(first.bag[0].item.base, next.crew[0].loot[0].item.base);
   assert(root.equipment.some((m) => m.glass.feet === "ice-cleats"));
   assert(root.equipment.some((m) => m.glass.edge > 0));
@@ -208,7 +209,7 @@ for (const runtime of [native, bundled]) {
     damage(copy.equipment[0], copy, copy);
     assert.throws(
       () => runtime.unpackWorld(JSON.stringify(copy), names),
-      /equipment|worn item|expedition|Unknown citizen field/,
+      /equipment|worn item|expedition|Unknown citizen field|glass projection/,
     );
   }
 }

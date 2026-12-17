@@ -232,6 +232,8 @@ function paintCordial(ink, fill = 1, cork = 1) {
 }
 function itemStudy(name, jewel) {
   const rewardName = name.replace(/^#\d+ /, "");
+  if (rewardName === "Glass blade") name = "Glass inlay";
+  if (rewardName === "Runner’s kit") name = "Ice cleats";
   if (guardRewards.has(rewardName)) name = rewardName;
   if (name === "sash" || /^#[0-9]+ Silver sash$/.test(name)) name = "Silver sash";
   if (name === "laurel" || /^#[0-9]+ Laurel cloak$/.test(name)) name = "Laurel cloak";

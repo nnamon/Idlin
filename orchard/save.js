@@ -729,6 +729,20 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
   }
   orchardRules.court.restore(world);
   orchardRules.jewels.migrate(world);
+  if (!frame) {
+    // The earliest Basin saves kept no receipt for a fall. Write it
+    // before numbering, as for the mantle and jewel above.
+    if (world.kitVersion === undefined)
+      for (const scout of world.expedition?.crew ?? []) {
+        const owner = world.crew[scout.index];
+        if ((owner.inlay || owner.grip) && scout.casualties && !scout.lostKit) {
+          // Some field copies have already cleared the owner's trophies.
+          loseFieldKit(scout);
+          scout.lostKit = loseFieldKit({ ...owner, jewels: null });
+        }
+      }
+    orchardRules.glass.migrate(world);
+  }
   return world;
 }
 

@@ -1719,8 +1719,8 @@ Keep the skirt outline in `dressEdge`: the cleat mask uses it too.
 | `basinStyle`            | Sword, musket, bow or briar carried across hunts and Basin trips            | K or `!sword`/`!musket`/`!bow`/`!briar` (1–4 in Basin)                     |
 | `look.floweringHem`     | Embroidered madder-dyed hem unlocked after banking madder roots             | North bank dye works; Y or `!madder` toggles worn/original colours         |
 
-These are fields on a citizen. Glass can be refitted; choosing B does not
-grant an item immediately. `world.js` owns the result. Do not award an upgrade
+The worn glass kit supplies `inlay`, `grip` and `harness`. Storing it clears
+all three. B changes the next fitting. `glass.ts` projects the result. Do not award an upgrade
 from the animation or save a second copy of equipment on the portrait.
 
 ## Evidence to regenerate

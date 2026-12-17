@@ -434,8 +434,19 @@ For a new fitting, define its slot, payment, capabilities and loss rule
 before adding a drop source. An inlay, cleats and a harness share three
 glass units. A new order can change the next pattern while the current
 kit stays worn. Never infer the worn slots from the pending order.
-Test migration, transfer and both kinds of field loss in `loot-test.cjs`.
-The legacy record reader must preserve the same voyage hashes.
+The first fitting at age 34 or loan handoff at age 60 sets
+`kitVersion: 1`. The glass piece in the bag owns all three slots.
+Check the saved projections against it. A stored kit projects zeroes.
+Use `glass.held` for loan eligibility, the kiln and the held sensor.
+Use the projected fields for movement, attacks and drawing.
+
+Older private saves gain kit serials in crew order after validation.
+Convert the field references and any pending loss receipt too. Older
+public frames keep the unnumbered slots. A numbered save must specify
+`nextRoll`. After accounting for the three older types of awards,
+the remaining serials must cover every roll and every surviving kit.
+A kit lost in the Basin still used a serial. Run `glass-test.cjs` for
+both loss paths and `mantle-view.cjs --glass` for the live handoffs.
 
 **Fitting benches.** `benches.ts` places five shops and sets the queue
 on departure. Keep the shop IDs stable when editing the deck. The fitting

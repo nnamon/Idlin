@@ -77,6 +77,13 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packGraph, packWorl
         }
       }
       if (tick === 9016 || tick === 9017) {
+        const short = unpackWorld(packWorld(town), names);
+        const smith = short.commission.maker;
+        const kit = smith.loot.find((p) => p.item.rarity === "glass");
+        kit.item.edge--;
+        smith.inlay--;
+        for (const source of [packWorld(short), legacy(short)])
+          assert.throws(() => unpackWorld(source, names), /Invalid commission fittings/);
         for (const change of [
           (t) => (t.travel = tick === 9016 ? 161 : 160),
           (t) => (t.phase = "landing"),
@@ -91,7 +98,10 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packGraph, packWorl
           const copy = unpackWorld(packWorld(town), names);
           change(copy);
           for (const source of [packWorld(copy), legacy(copy)])
-            assert.throws(() => unpackWorld(source, names), /commission|debt/);
+            assert.throws(
+              () => unpackWorld(source, names),
+              /commission|debt|Invalid glass projection/,
+            );
         }
       }
     }
@@ -131,6 +141,10 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packGraph, packWorl
   });
   client.requestFit = true;
   Object.assign(prior, { grip: true, bootsFirst: false });
+  const glass = require("./glass.ts");
+  glass.migrate(full);
+  const makerId = glass.find(maker).id,
+    priorId = glass.find(prior).id;
   while (full.phase === "boarding" && full.tick < 3500) stepVoyage(full);
   assert.equal(prior.booking.begin, 97);
   assert.equal(full.commission.begin, 203);
@@ -154,8 +168,8 @@ function check({ valley, stepTown, stepVoyage, fieldCommand, packGraph, packWorl
   }
   through(4785);
   assert.deepEqual(full.lastBasin.fallen, [maker.name, prior.name]);
-  assert.deepEqual(maker.lastKitLoss, { "Glass inlay": 1, "Ice cleats": 1, "Pack harness": 1 });
-  assert.deepEqual(prior.lastKitLoss, { "Ice cleats": 1 });
+  assert.deepEqual(maker.lastKitLoss, { ["#" + makerId + " Runner’s kit"]: 1 });
+  assert.deepEqual(prior.lastKitLoss, { ["#" + priorId + " Runner’s kit"]: 1 });
   assert.equal(prior.booking, null);
   assert.equal(prior.settingTrip, false);
   assert.equal(full.commission.begin, 203);

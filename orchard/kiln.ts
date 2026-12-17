@@ -1,4 +1,5 @@
 import type { createDeck, Seat } from "./deck.ts";
+import { held } from "./glass.ts";
 import { position, route } from "./routes.ts";
 import { available } from "./shifts.ts";
 
@@ -39,7 +40,7 @@ type Deck = ReturnType<typeof createDeck>;
 type Job = ReturnType<typeof schedule>;
 
 export function fitted(member: Pick<Maker, "inlay" | "grip" | "harness">) {
-  return member.inlay + Number(member.grip) + Number(!!member.harness);
+  return held(member);
 }
 
 function schedule(maker: Maker, { berth, stairs, deckAccess }: Deck, journeyTicks: number) {

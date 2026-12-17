@@ -9,14 +9,6 @@ type Kit = {
 };
 type Party = { crew: Kit[]; expedition?: { crew: Kit[] } };
 
-// Glass belongs to the bench. Refit all three slots together without
-// spending a hunt serial or taking a second payment for the same glass.
-export function fitGlassSlots(member: Kit, amount: number, runner: boolean) {
-  member.grip = amount > 0 && runner;
-  member.harness = member.grip && amount >= 2;
-  member.inlay = amount - Number(member.grip) - Number(member.harness);
-}
-
 // A pending order can change the preferred pattern before a refit.
 export function validateGlass(member: Kit) {
   if (
@@ -50,28 +42,43 @@ export function equipmentRecord(world: Party) {
           ({ id, item, state, offer }): Piece => ({
             id,
             item:
-              item.rarity === "guard"
+              item.rarity === "glass"
                 ? {
                     base: item.base,
                     rarity: item.rarity,
+                    edge: item.edge,
+                    feet: item.feet,
+                    back: item.back,
                     lines: [],
-                    kind: item.kind,
-                    rank: item.rank,
-                    finder: item.finder,
-                    ...(item.amber !== undefined ? { amber: item.amber } : {}),
-                    ...(item.opal !== undefined ? { opal: item.opal } : {}),
                   }
-                : item.rarity === "court"
-                  ? { base: item.base, rarity: "court", lines: [], maker: item.maker, at: item.at }
-                  : item.rarity === "tailored"
-                    ? { base: item.base, rarity: "tailored", lines: [] }
-                    : {
+                : item.rarity === "guard"
+                  ? {
+                      base: item.base,
+                      rarity: item.rarity,
+                      lines: [],
+                      kind: item.kind,
+                      rank: item.rank,
+                      finder: item.finder,
+                      ...(item.amber !== undefined ? { amber: item.amber } : {}),
+                      ...(item.opal !== undefined ? { opal: item.opal } : {}),
+                    }
+                  : item.rarity === "court"
+                    ? {
                         base: item.base,
-                        level: item.level,
-                        rarity: item.rarity,
-                        unique: item.unique,
-                        lines: item.lines.map(({ line, tier, value }) => ({ line, tier, value })),
-                      },
+                        rarity: "court",
+                        lines: [],
+                        maker: item.maker,
+                        at: item.at,
+                      }
+                    : item.rarity === "tailored"
+                      ? { base: item.base, rarity: "tailored", lines: [] }
+                      : {
+                          base: item.base,
+                          level: item.level,
+                          rarity: item.rarity,
+                          unique: item.unique,
+                          lines: item.lines.map(({ line, tier, value }) => ({ line, tier, value })),
+                        },
             state,
             ...(offer === undefined ? {} : { offer }),
           }),

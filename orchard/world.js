@@ -59,7 +59,7 @@ function trailPace(town, member, remaining) {
   if (stopAt(town).event === "bell" && bellPath(town)) return 1;
   if (stopAt(town).event === "clearance" && town.tick - town.packs[2].clearedAt >= treadTicks)
     return 1;
-  return member.grip ? (1 + hazard.pace) / 2 : hazard.pace;
+  return member.grip ? (1 + hazard.pace) / orchardRules.glass.iceRelief : hazard.pace;
 }
 function footingNote(town, member) {
   if (
@@ -609,7 +609,7 @@ function hunt(town, pack, place) {
   ) {
     const target = pack.target;
     if (lynx || guard) pack.landing = shorePoint(target, target.progress);
-    const brace = lynx && target.grip ? 4 : 0;
+    const brace = lynx && target.grip ? orchardRules.glass.brace : 0;
     pack.rush = town.tick;
     target.knock = town.tick;
     if (pack.guard === "veil") {
@@ -1014,7 +1014,7 @@ function fitGlass(town, member) {
     member.stash--;
     town.setGlass++;
   }
-  orchardRules.equipment.fitGlassSlots(member, amount, member.bootsFirst);
+  if (amount) orchardRules.glass.fit(town, member, amount, member.bootsFirst);
   town.notice = [
     member.name,
     member.harness
@@ -1450,7 +1450,7 @@ function sewColours(town, member, work) {
     member.honours = (member.honours || 0) + 1;
     town.colours[slot] = {
       name: member.name,
-      runner: member.grip,
+      runner: orchardRules.glass.find(member)?.item.feet ?? member.grip,
       brocade: town.reelBearing === "installed",
       at: town.tick,
       dye: member.look.dye,
@@ -2288,7 +2288,7 @@ function advanceTown(town, arrivals) {
     const speed =
       (laden && member.drinking ? 1.2 : 1) *
       (narrowIce ? 4.4 : onIce ? 7 : scout ? 5.2 - drag * 1.4 : role < 2 ? 4.4 : 3.1) *
-      (carrying ? 1.2 : 1) *
+      (carrying ? orchardRules.glass.ladenPace / 100 : 1) *
       trailPace(town, member, remaining);
     const destination = huntEnd(member);
     let limit = member.direction === 1 ? destination : road.length;
@@ -2531,6 +2531,7 @@ function advanceTown(town, arrivals) {
       member.settingTrip =
         member.tailoring ||
         (!member.reserved &&
+          orchardRules.glass.find(member)?.state !== "stored" &&
           ((member.stash > 0 && held < 3) || (held > 0 && member.grip !== member.bootsFirst)));
       if (member.settingTrip) {
         const choice = programs.decide(member, "bench", town.tick, {

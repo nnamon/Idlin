@@ -184,9 +184,11 @@ function embark() {
   const { "Silver mantle": silver, "Laurel cloak": cloak, ...other } = receipt;
   const numbered = {
     ...other,
+    ["#" + serial("glass_kit") + " Runner’s kit"]: 1,
     ["#" + serial("silver_mantle") + " Silver mantle"]: silver,
     ["#" + serial("laurel") + " Laurel cloak"]: cloak,
   };
+  for (const key of ["Glass inlay", "Ice cleats", "Pack harness"]) delete numbered[key];
   const sashId = serial("sash");
   assert.deepEqual(town.expedition.crew[0].lostKit, numbered);
   const converted = packWorld(town);

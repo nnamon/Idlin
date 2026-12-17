@@ -50,12 +50,15 @@ function run(rules) {
     assert(r.issueOrder(ferry, nine[from], order));
   while (ferry.tick < 9763) r.stepVoyage(ferry);
   assert.equal(ferry.crew[4].find.kind, "veil");
+  const secured = rules.glass.find(ferry.crew[4]).id;
   const sequence = ferry.nextLoot;
   const restart = r.unpackWorld(r.packWorld(ferry), nine);
   for (const world of [ferry, restart]) {
     r.stepVoyage(world);
     const hunter = world.crew[4];
     assert(hunter.rescue);
+    assert.equal(rules.glass.find(hunter).id, secured);
+    assert.equal(rules.glass.find(hunter).state, "worn");
     assert.equal(hunter.find, null);
     assert.equal(world.nextLoot, sequence);
     assert.equal(hunter.jewel, hunter.loot.find((p) => p.id === scale).item);
@@ -179,7 +182,7 @@ function run(rules) {
     m.find = { kind, rank: 1 };
     r.bankJewel(t, m);
   }
-  assert.equal(m.loot.length, 9 + Number(!!loot.shoulder(m)));
+  assert.equal(m.loot.length, 10 + Number(!!loot.shoulder(m)));
   assert.equal(m.jewel.kind, "drake");
   cmd(guest, "jewel");
   assert.equal(m.jewel.kind, "veil");

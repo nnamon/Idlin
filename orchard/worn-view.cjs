@@ -35,7 +35,7 @@ function inspect({ stage, expected, baseline, item }) {
   }
   const gear =
     selected.loot
-      ?.filter((p) => p.state === "worn")
+      ?.filter((p) => p.state === "worn" && p.item.rarity !== "glass")
       .map((p) => p.item.base)
       .sort()
       .join() ?? "";
@@ -343,12 +343,17 @@ async function gearVoyage(browser, folder) {
     advance(44411);
     // The tailored mantle fills the sixth gift space. Retire the spare bow.
     order("discard 5");
-    order("wear 25");
-    order("give 71 " + hero, "E");
-    order("accept 71");
-    const comparison = await shot("compare", 44412, 71, /Replaces #25/);
-    order("wear 71");
-    const swap = await shot("swap", 44413, 71, /worn/i);
+    const gear = state().crew;
+    const weapon = (who, base) =>
+      gear.find((m) => m.name === who).loot.find((p) => p.item.base === base).id;
+    const short = weapon(hero, "short_blade"),
+      long = weapon("E", "long_blade");
+    order("wear " + short);
+    order("give " + long + " " + hero, "E");
+    order("accept " + long);
+    const comparison = await shot("compare", 44412, long, new RegExp("Replaces #" + short));
+    order("wear " + long);
+    const swap = await shot("swap", 44413, long, /worn/i);
     assert.notEqual(comparison.portrait, swap.portrait);
     advance(48219);
     const hp = state().packs[0].health;
@@ -386,17 +391,18 @@ async function compare(browser, folder, baseline) {
   advance(13084);
   const crew = state().crew;
   const command = (i, text) => assert.ok(owner.chat(crew[i].name, "!" + text), text);
-  for (const id of [1, 3, 15]) {
+  const charmId = crew[10].loot.find((p) => p.item.base === "charm").id;
+  for (const id of [1, 3, charmId]) {
     command(10, "give " + id + " " + crew[3].name);
     command(3, "accept " + id);
   }
   command(3, "wear 1");
-  command(3, "wear 15");
+  command(3, "wear " + charmId);
   const saved = owner.snapshot();
   owner.stop();
   owner = open();
   assert.equal(owner.snapshot(), saved);
-  assert.ok(!state().crew[10].loot.some((p) => [1, 3, 15].includes(p.id)));
+  assert.ok(!state().crew[10].loot.some((p) => [1, 3, charmId].includes(p.id)));
   const initial = owner.snapshot();
   const errors = [];
   const display = load("broadcast").broadcast(owner, true, (e) => errors.push(e.message));
@@ -474,8 +480,8 @@ async function compare(browser, folder, baseline) {
       console.log(stage, clock, expected, a.state);
       return a;
     };
-    const loaded = await check("reload", both, 15);
-    command(3, "store 15");
+    const loaded = await check("reload", both, charmId);
+    command(3, "store " + charmId);
     await sync(++tick);
     const coat = await check("coat", "padded_coat", 1);
     command(3, "wear 3");
@@ -485,9 +491,9 @@ async function compare(browser, folder, baseline) {
     command(3, "store 3");
     await sync(++tick);
     const bare = await check("stored", "");
-    command(3, "wear 15");
+    command(3, "wear " + charmId);
     await sync(++tick);
-    const charm = await check("charm", "charm", 15);
+    const charm = await check("charm", "charm", charmId);
     command(3, "wear 1");
     await sync(++tick);
     const worn = await check("both", both, 1);

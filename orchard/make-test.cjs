@@ -137,7 +137,8 @@ function check(rules) {
     if (loan) {
       for (const client of crew.slice(0, 2))
         Object.assign(client, { preference: -1, requestFit: true });
-      Object.assign(crew[10], { grip: true, harness: true, inlay: 1, lend: true });
+      rules.glass.fit(game.t, crew[10], 3, true);
+      crew[10].lend = true;
     }
     const index = loan ? 1 : 13;
     game.edit(index, "rule make weave if orders>0");

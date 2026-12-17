@@ -1,11 +1,14 @@
 import type { createDeck, Seat } from "./deck.ts";
+import { find as glassKit } from "./glass.ts";
 import { fitted } from "./kiln.ts";
+import type { Piece } from "./loot.ts";
 import { position, type Route, route } from "./routes.ts";
 import { available } from "./shifts.ts";
 
 type Booking = { index: number; path: Route; face: number; begin: number };
 type Commission = { maker: Client; client: Client; begin: number; paths: Route[] };
 type Client = Seat & {
+  loot?: Piece[];
   name: string;
   stash: number;
   inlay: number;
@@ -250,6 +253,7 @@ export function createBenches(
     if (
       !Number.isSafeInteger(maker.stash) ||
       maker.stash < (handed ? 0 : 1) ||
+      glassKit(client)?.state === "stored" ||
       client.stash !== 0 ||
       maker.lend !== !handed ||
       client.requestFit !== !handed ||

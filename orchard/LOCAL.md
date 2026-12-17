@@ -276,7 +276,7 @@ plan runs.
   the next eligible rule gets a turn.
 - Friends counts others in the fight before anyone changes direction.
   Load is cargo before the first kill pays out. Ticks run at ten per
-  second. Held counts fitted glass, and fur is the mantle material rank.
+  second. Held counts fitted glass even in a stored kit, and fur is the mantle material rank.
   `!rule bench bank if glass<2` holds off fitting until you have a spare.
 - `!rule make weave if orders>0` asks for a paid loom shift.
   Add `!rule make glass if held<3` to try the kiln if you miss the loom.
@@ -409,12 +409,36 @@ fur for a later crossing.
 
 You have six places for hunt items, including worn gear. One mantle
 fits alongside them, as do one sash, one cloak and one jewel of each
-family. A second mantle takes a regular place. Gifts other than jewels
-require fewer than six non-jewel pieces when offered and accepted.
+family. A second mantle takes a regular place. A glass kit uses no place.
+For gifts other than jewels, the recipient must have fewer than six
+pieces at both offer and acceptance. Leave jewels and glass kits out of that count.
 Gifts Full still lets you accept a missing jewel family.
 A stored or offered mantle gives no protection. It stays aboard if
 you fall or miss the departure in Alder Basin. A worn mantle is lost
 in either case, but survives an ordinary flood rescue.
+
+Your first glass fitting or loan gives you a numbered kit. A Glass blade
+can take three inlays. A Runner’s kit gets ice cleats first, then a pack
+harness and finally one inlay. Each inlay adds one damage per hunt hit.
+Cleats open the ice shelf, halve the slowdown on ice and shorten a lynx
+stagger by four ticks. The harness speeds a loaded return by 20%.
+Use `!kit` to switch patterns at the next fitting. A refit costs nothing
+unless you add another glass. The number stays the same.
+
+Send `!store 5` to leave kit #5 aboard or `!wear 5` to put it back on.
+Both work during travel outside the Basin, unless you have a bench
+booking or either part in a glass loan handoff. You can’t give away or
+discard a kit. Stored glass gives no benefits and the bench leaves it
+alone. Stored glass still counts towards your three fittings. You owe
+borrowed glass until you repay it, even if you store or lose the kit.
+Worn inlays count when assigning hunters, so storing a blade can change
+who joins your party. Use `!trail` to request a trail.
+
+A worn kit survives the flood ferry. If you fall or miss the lift in
+the Basin, you lose the entire worn kit. The next fitting gets a new
+number. A stored kit survives both losses. Decide before the landing
+that leads to the Basin. The inlay helps in the hunt on that landing
+but adds no damage in the Basin.
 
 The private checkpoint counts item numbers and hunt rolls separately.
 Both start at one. Only a hunt item that enters a bag advances `nextRoll`.
@@ -426,7 +450,8 @@ For an older save, subtract the lifetime mantle, court and jewel counts
 counts mean zero. The result must match any saved `nextRoll`. It ranges
 from one through `nextLoot`, which must be a safe integer below
 `Number.MAX_SAFE_INTEGER`. The number of rolls must cover all hunt gear still owned.
-Before the first drop the field can be absent.
+Once a glass kit has been numbered, the save carries its own roll count
+even before the first drop. Lost kits leave gaps in the serials.
 
 ### City work and expeditions
 
