@@ -64,6 +64,10 @@ const citizens = {
   ),
 };
 const packs = {
+  dredger: compileHunt(
+    "param counter = 0 from 0 to 1\nwhen threat_friends > 0 and counter == 1 -> attack(nearest)\nwhen threat_friends > 0 -> attack(farthest)\notherwise -> attack(carrier)",
+    "pack",
+  ),
   guard: compileHunt("otherwise -> attack(carrier)", "pack"),
   lynx: compileHunt(
     'when hp <= 12 and threat_friends > 0 as "Turn on the closest hunter" -> attack(nearest)\notherwise -> attack(carrier)',
@@ -336,13 +340,18 @@ export function target<T extends { load: number }>(
   hp: number,
   hunters: T[],
   reach: (hunter: T) => number,
+  core?: { rush?: number },
 ): T {
-  const choice = runDecision(lynx ? packs.lynx : packs.guard, Array(MEMORY_SLOTS).fill(0), (id) =>
-    syscall(id)?.name === "hp" ? hp : hunters.length - 1,
+  const choice = runDecision(
+    core ? packs.dredger : lynx ? packs.lynx : packs.guard,
+    Array(MEMORY_SLOTS).fill(0),
+    (id) => (syscall(id)?.name === "hp" ? hp : hunters.length - 1),
+    core ? [Number(core.rush != null)] : [],
   );
-  const nearest = choice.action?.args[0] === targets.nearest.x;
+  const slot = choice.action?.args[0];
   return hunters.reduce((a, b) => {
-    if (nearest && reach(a) !== reach(b)) return reach(a) < reach(b) ? a : b;
+    if ((slot === targets.nearest.x || slot === targets.farthest.x) && reach(a) !== reach(b))
+      return (slot === targets.nearest.x ? reach(a) < reach(b) : reach(a) > reach(b)) ? a : b;
     return a.load > b.load ? a : b;
   });
 }

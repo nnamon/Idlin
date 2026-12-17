@@ -159,3 +159,84 @@ while (winter.tick < 3310) {
 }
 assert.equal(packWorld(winter), packWorld(resumed));
 console.log("Hunt programs, time margin, paired retreat, lynx charge and restart passed");
+
+function dredger(rules) {
+  const { createRuntime } = require("./runtime.cjs");
+  const api = createRuntime(rules);
+  const control = createRuntime({
+    ...rules,
+    tactics: {
+      ...rules.tactics,
+      target: (lynx, hp, hunters, reach) => rules.tactics.target(lynx, hp, hunters, reach),
+    },
+  });
+  const sword = { load: 2, range: 0 },
+    bow = { load: 1, range: 82 };
+  const pick = (hunters, core) => rules.tactics.target(false, 48, hunters, (h) => h.range, core);
+  assert.equal(pick([sword, bow]), sword);
+  assert.equal(pick([sword, bow], {}), bow);
+  assert.equal(pick([sword, bow], { rush: 200 }), sword);
+  assert.equal(pick([sword, { ...bow, range: 0 }], {}), sword);
+  assert.equal(pick([bow], { rush: 200 }), bow);
+
+  const advance = (t, to, r = api) => {
+    while (t.tick < to) r.stepVoyage(t);
+  };
+  const copy = (t) => api.unpackWorld(api.packWorld(t), names);
+  const town = api.valley(names, true);
+  town.voyage = true;
+  advance(town, 36000);
+  for (const m of town.crew) {
+    assert(api.programs.edit(m, "else hunt stay"));
+    if (m.index % 2) assert(api.programs.edit(m, "else style bow"));
+  }
+  advance(town, 59433);
+  const old = copy(town),
+    lured = copy(town);
+  const caller = lured.packs[0].target;
+  assert.equal(caller.name, "quietkoala");
+  assert.equal(caller.knock, 59433);
+  const donor = { identity: 32708 };
+  rules.loot.drop({ journeys: 9 }, donor);
+  const charm = donor.loot[0];
+  charm.state = "worn";
+  charm.id = lured.nextLoot++;
+  lured.nextRoll++;
+  caller.loot = [charm];
+  api.stepVoyage(lured);
+  assert.equal(lured.packs[0].target, caller);
+
+  advance(town, 59457);
+  assert.equal(town.packs[0].target.name, "pixel_pete");
+  const resumed = copy(town);
+  for (const run of [town, resumed]) {
+    advance(run, 59465);
+    const target = run.packs[0].target;
+    assert.equal(target.name, "pixel_pete");
+    assert.equal(target.knock, 59465);
+    assert.equal(target.stagger, 6);
+    advance(run, 59479);
+    assert(!run.packs[0].spent);
+    api.stepVoyage(run);
+    assert(run.packs[0].spent);
+  }
+  assert.equal(api.packWorld(town), api.packWorld(resumed));
+  advance(old, 59465, control);
+  assert.equal(old.packs[0].target.name, "quietkoala");
+  assert.equal(old.packs[0].target.stagger, 10);
+  advance(old, 59479, control);
+  assert(old.packs[0].spent);
+  advance(town, 94715);
+  const ordinary = copy(town);
+  advance(town, 94716);
+  assert.equal(town.packs[0].target.name, "dunkmaster3000");
+  advance(town, 94748);
+  assert.equal(town.packs[0].target.name, "tinytoaster");
+  advance(ordinary, 94716, control);
+  assert.equal(ordinary.packs[0].target.name, "tinytoaster");
+  return api.packWorld(town);
+}
+assert.equal(
+  dredger(require("./rules.ts")),
+  dredger(Function(fs.readFileSync("orchard/dist/rules.js", "utf8") + ";return orchardRules")()),
+);

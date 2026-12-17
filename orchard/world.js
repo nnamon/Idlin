@@ -621,6 +621,9 @@ function hunt(town, pack, place) {
         pack.health,
         hunters,
         (member) => basinStyles[huntStyle(member)]?.range ?? 0,
+        pack.engine === "dredger" && pack.rank && loot.huntTier(town.journeys) >= 2
+          ? pack
+          : undefined,
       );
     pack.charge = engine ? engine.windup + 7 - pack.rank * 3 : pack.rank ? 25 : 33;
     if (guard) pack.charge = guard.interval - pack.rank * 3;

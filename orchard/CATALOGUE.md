@@ -1422,6 +1422,11 @@ exclude startup and do not establish sustained performance.
 
 ### Dredger capstan
 
+From hunt tier two, the exposed core aims its first charge at the hunter
+with the longest reach. After it lands a hit, the core turns on the closest
+hunter. Equal reach favours the heavier load. The Rattle still draws the
+charge. The target is fixed when the windup starts.
+
 With `!stay lift_eta > 40` from moss_and_mud at tick 9300, the hunters
 bring the first capstan home at tick 9903.
 The town sets it aside. Later copies go into parts. On the next Rimewater

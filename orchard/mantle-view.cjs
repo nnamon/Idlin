@@ -61,6 +61,21 @@ function samples(load, court, jewel, make, glass) {
       refuse: (who, text) => assert.ok(!owner.chat(who, "!" + text)),
     };
   }
+  if (process.argv.includes("--dredger")) {
+    const trip = run(require("./crew.cjs").readCrew().names, "quietkoala");
+    trip.advance(36000);
+    for (const m of trip.state().crew) {
+      trip.order("else hunt stay", m.name);
+      if (m.index % 2) trip.order("else style bow", m.name);
+    }
+    trip.shot(59425, "core-bow", 0);
+    trip.restart();
+    trip.shot(59457, "core-sword", 0, null, "pixel_pete");
+    trip.shot(59465, "core-stagger", 0, null, "pixel_pete");
+    trip.shot(94720, "core-range", 0, null, "dunkmaster3000");
+    trip.shot(94748, "core-switch", 0, null, "tinytoaster");
+    return groups;
+  }
   if (process.argv.includes("--pack")) {
     const who = "dunkmaster3000";
     const trip = run(require("./crew.cjs").readCrew().names, who);
@@ -457,6 +472,16 @@ async function inspect({ who, item, stage }) {
       throw Error("Wrong Dash receipt at " + stage + " " + get("haul").textContent);
     if (document.body.innerText.includes("ticks<=137")) throw Error("Private dash condition");
   }
+  if (stage.startsWith("core-")) {
+    const core = town.packs[0];
+    if (
+      core.target !== selected ||
+      (stage === "core-stagger"
+        ? selected.knock !== town.tick
+        : dangerFor(town, selected, false) !== (core.charge <= 10 ? "Incoming strike" : "Targeted"))
+    )
+      throw Error("Wrong Dredger target at " + stage);
+  }
   if (["rattle-target", "rattle-stored"].includes(stage)) {
     const target = stage === "rattle-target";
     if (
@@ -490,6 +515,7 @@ async function run() {
   const style = process.argv.includes("--style");
   const prefix =
     [
+      "dredger",
       "pack",
       "rush",
       "aim",
