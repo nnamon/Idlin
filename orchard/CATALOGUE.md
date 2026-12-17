@@ -689,6 +689,10 @@ The reaper still sweeps a field in front of its reel. The drill stamps rows
 with its tines. The dredger drags a bucket over the ice. `fieldEngines` owns
 shell and core health, warning time and the two salvage names. `drawEngine`
 in `art/engines.js` takes the interpolated herd origin and distance remaining.
+The pit crane, lift, engine legs and city drive share the cached timber,
+iron and wheel plates in `art/foundry.js`. Its local seed keeps wear fixed
+on each moving part without consuming the landscape painter’s random stream.
+
 The ground is the foot baseline. The cached 3× shell uses a local origin at
 (110,138) on its 220×180 plate. Keep the front tool and exposed drive separate
 from the body. `charge` counts down, `rush` marks contact, `lastHit` recoil,

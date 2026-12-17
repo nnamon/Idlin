@@ -24,6 +24,7 @@ async function build(browser) {
     "world",
     "portrait",
     "road",
+    "art/foundry",
     "art/banks",
     "art/shelf",
     "art/hart",

@@ -426,13 +426,7 @@ function drawLift(clock, amount) {
         rim === 0 ? "#ceaa74" : "#896342",
         2.2,
       );
-    for (let spoke = 0; spoke < 7; spoke++) {
-      const turn = (side * lift * 68) / 14 + (spoke * Math.PI * 2) / 7;
-      line(left, 506, left + 14 * Math.cos(turn), 506 + 14 * Math.sin(turn), "#aa8151", 2.3);
-    }
-    ellipse(left, 506, 5.2, 5.2, "#553832");
-    ellipse(left, 506, 3.8, 3.8, "#d29c56");
-    ellipse(left - 1, 505, 1.5, 1.3, "#f4d799");
+    bearing(pen, left, 506, 15, (side * lift * 68) / 14, 7);
     line(left, 489, left, 472, "#18242c", 12);
     line(left - 8, 473, left + 8, 473, "#634731", 3);
     ellipse(left, 470, 4, 2, "#956a40");

@@ -14,6 +14,7 @@ async function regions(browser) {
       "dist/rules",
       "world",
       "road",
+      "art/foundry",
       "art/banks",
       "art/shelf",
       "art/reaches",

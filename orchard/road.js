@@ -220,15 +220,7 @@ function bridgeWinch(fraction) {
       }
     }
   }
-  disc(28, -3, 6.8, 6.8, "#211f26");
-  disc(28, -3, 5.5, 5.5, bronze);
-  for (let spoke = 0; spoke < 3; spoke++) {
-    const a = turn * 1.4 + (spoke * Math.PI) / 3;
-    const x = 4.7 * Math.cos(a),
-      y = 4.7 * Math.sin(a);
-    rod(28 - x, -3 - y, 28 + x, -3 + y, 1.4, "#30262b");
-  }
-  disc(28, -3, 1.9, 1.9, "#e6c182");
+  bearing(pen, 28, -3, 6.8, turn * 1.4, 6);
   if (fitted || job?.state === "seated") {
     pen.save();
     pen.scale(0.76, 0.76);
@@ -260,19 +252,12 @@ function quayLift(fraction) {
   pen.translate(923, 252);
   pen.scale(ratio, ratio);
   for (const side of [-1, 1]) {
-    line(16 + side * 9, 0, 16, -50, "#29222a", 5);
-    line(15 + side * 9, 0, 15, -50, "#b78251", 1.6);
+    strut(pen, 16 + side * 9, 0, 16, -50, 5, "oak");
   }
   pen.translate(16, -50);
-  pen.rotate((Math.floor(winchTurns(age) * 32) * Math.PI) / 16);
-  ellipse(0, 0, 10, 10, "#2b2025");
-  ellipse(0, 0, 8, 8, "#ba8751");
-  ellipse(0, 0, 6.4, 6.4, "#2c3639");
-  for (let spoke = 0; spoke < 6; spoke++) {
-    pen.rotate(Math.PI / 3);
-    line(0, 0, 7, 0, "#cb9757", 1.6);
-  }
-  ellipse(0, 0, 3, 3, "#deba7f");
+  const rotation = (Math.floor(winchTurns(age) * 32) * Math.PI) / 16;
+  bearing(pen, 0, 0, 10, rotation, 6);
+  pen.rotate(rotation);
   ellipse(7, 0, 2.6, 2.6, "#eec288");
   pen.restore();
   ellipse(946, 237, 19, 3, "#23171d9c");
@@ -303,11 +288,7 @@ function quayLift(fraction) {
     [top, across],
     [hook, left],
   ]) {
-    ellipse(center, level, 5, 6, "#352830");
-    ellipse(center, level, 3.9, 4.6, "#99673d");
-    ellipse(center - 0.5, level - 0.8, 3.2, 3.5, "#e2b370");
-    ellipse(center, level, 2.6, 3, "#452e2e");
-    ellipse(center, level, 1.1, 1.3, "#e8be79");
+    bearing(pen, center, level, 5.5);
   }
   pen.beginPath();
   pen.arc(left, hook + 8, 3.8, -1.6, 0.44, false);
@@ -1123,35 +1104,14 @@ function roadView(fraction) {
   quayLift(fraction);
   gangway(time * journeyTicks);
   const rotation = odometer / 108;
-  pen.save();
-  pen.translate(738, 348);
-  pen.rotate(rotation);
-  for (let index = 0; index < 10; index++) {
-    pen.rotate(Math.PI / 5);
-    line(6, 0, 25, 0, "#905c39", 3.4);
-    line(7, -1, 25, -1, "#d59352", 1);
-    ellipse(28, 0, 1.2, 1.2, "#e5b773");
-  }
-  ellipse(0, 0, 10, 10, "#432c25");
-  ellipse(0, 0, 7, 7, "#c38441");
-  ellipse(0, 0, 4, 4, "#34242a");
-  pen.restore();
+  bearing(pen, 738, 348, 32, rotation, 10);
   const wrist = 738 + 15 * Math.cos(rotation),
     drop = 15 * Math.sin(rotation),
     slide = wrist - Math.sqrt(40 * 40 - drop * drop);
-  line(682, 348, slide, 348, "#322129", 6);
-  line(682, 347, slide, 347, "#c29363", 2.5);
-  line(slide, 348, wrist, 348 + drop, "#1d1620", 6);
-  line(slide, 348, wrist, 348 + drop, "#99613e", 3.5);
-  line(slide, 347, wrist, 347 + drop, "#e2b978", 0.85);
-  for (const [across, level] of [
-    [slide, 348],
-    [wrist, 348 + drop],
-  ]) {
-    ellipse(across, level, 4.4, 4.4, "#362229");
-    ellipse(across, level, 3, 3, "#e2a45f");
-    ellipse(across, level, 1.5, 1.5, "#6c3c30");
-  }
+  strut(pen, 682, 348, slide, 348, 6);
+  strut(pen, slide, 348, wrist, 348 + drop, 6);
+  bearing(pen, slide, 348, 4.4);
+  bearing(pen, wrist, 348 + drop, 4.4, rotation);
   {
     const speed = Math.min(1, time * 8, (1 - time) * 8);
     for (let index = 0; index < 3; index++) {
@@ -1193,14 +1153,9 @@ function roadView(fraction) {
       }
       const wrist = center + 13 * Math.cos(revolution),
         piston = 467.5 + 13 * Math.sin(revolution);
-      line(wrist - 67, piston + 1, wrist + 67, piston + 1, "#121721", 6);
-      line(wrist - 67, piston, wrist + 67, piston, "#6f5947", 3.6);
-      line(wrist - 67, piston - 1, wrist + 67, piston - 1, "#bc9461", 0.95);
-      for (const axle of [wrist - 67, wrist, wrist + 67]) {
-        ellipse(axle, piston, 4.7, 4.7, "#251f24");
-        ellipse(axle, piston, 3.4, 3.4, "#ba8955");
-        ellipse(axle, piston, 2, 2, "#484148");
-      }
+      strut(pen, wrist - 67, piston, wrist + 67, piston, 6);
+      for (const axle of [wrist - 67, wrist, wrist + 67])
+        bearing(pen, axle, piston, 4.7, revolution);
       const length = 2 * 134 + 2 * Math.PI * 35;
       for (let index = 0; index < 52; index++) {
         const along = ((index * length) / 52 + odometer) % length,

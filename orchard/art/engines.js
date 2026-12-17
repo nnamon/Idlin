@@ -243,20 +243,10 @@ function drawEngine(ink, pack, left, base, clock, remaining) {
   const spin =
     (pack.spent ? pack.fall + 9 * fall : clock) * (pack.engine === "sower" ? 0.09 : 0.15);
   function wheel(across, level, radius, rotation) {
-    disc(across, level, radius + 2, radius + 2, dark);
-    disc(across, level, radius, radius, wood);
-    disc(across, level, radius - 2, radius - 2, "#2a2426");
-    for (let index = 0; index < 8; index++) {
-      const angle = rotation + (index * PI) / 4;
-      rod(across, level, across + cos(angle) * radius, level + sin(angle) * radius, 2.5, "#a76942");
-    }
-    disc(across, level, 5, 5, dark);
-    disc(across, level - 1, 3, 3, gold);
+    bearing(ink, across, level, radius + 2, rotation, 8);
   }
   function beam(start, top, end, bottom, width, near) {
-    rod(start, top, end, bottom, width + 3, dark);
-    rod(start, top, end, bottom, width, near ? "#864931" : "#443738");
-    rod(start - 2, top - 1, end - 2, bottom - 1, width * 0.22, near ? "#dbb87d" : "#856b50");
+    strut(ink, start, top, end, bottom, width + 3, near ? "oak" : "iron");
   }
   function legs(near) {
     for (const side of [-1, 1]) {
@@ -276,19 +266,15 @@ function drawEngine(ink, pack, left, base, clock, remaining) {
       disc(foot, near ? 6 : -13, 20, 3.6, "#1c1c22a0");
       beam(hip, top, knee, level, 12, near);
       beam(knee, level, foot, ground - 5, 8, near);
-      rod(knee - side * 9, level, foot - side * 6, ground - 7, 4, dark);
-      rod(knee - side * 9, level, foot - side * 6, ground - 7, 1.6, "#a7aca2");
+      strut(ink, knee - side * 9, level, foot - side * 6, ground - 7, 4);
       for (const [across, base, radius] of [
         [hip, top, 10],
         [knee, level, 8],
         [foot, ground - 6, 5],
       ]) {
-        disc(across, base, radius, radius, dark);
-        disc(across - 1, base - 1, radius * 0.7, radius * 0.7, near ? gold : wood);
-        disc(across, base, radius * 0.46, radius * 0.46, "#383238");
+        bearing(ink, across, base, radius);
       }
-      rod(foot - 13, ground, foot + 9, ground, 6, dark);
-      rod(foot - 12, ground - 2, foot + 8, ground - 2, 2, near ? "#af7952" : wood);
+      strut(ink, foot - 15, ground - 1, foot + 12, ground - 1, 7);
     }
   }
   disc(8, 0, 111, 14, "#1d212742");

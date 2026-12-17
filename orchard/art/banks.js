@@ -3633,10 +3633,11 @@ function paintBanks(winter = false, reach = 0) {
         }
     });
     local(0, 0, 1, () => {
-      for (const width of [13, 7, 2]) {
-        const color = width === 13 ? "#2f2223" : width === 7 ? "#835836" : "#daa259";
-        path("M792 876L856 735L891 859M772 785L923 742M796 871L859 751", color, width);
-      }
+      strut(brush, 792, 876, 856, 735, 15, "oak");
+      strut(brush, 856, 735, 891, 859, 13, "oak");
+      strut(brush, 796, 871, 859, 751, 5);
+      strut(brush, 772, 785, 923, 742, 13, "oak");
+      strut(brush, 824, 807, 872, 800, 7, "oak");
       stroke(912, 746, 912, 819, "#30251f", 3);
       path("M893 810h40l-5 21h-29Z", "#4b372a");
       stroke(893, 815, 933, 815, "#dba25d", 3);
@@ -3647,19 +3648,7 @@ function paintBanks(winter = false, reach = 0) {
         [912, 747, 9],
         [827, 817, 24],
       ]) {
-        patch(across, base, size, size, "#1e2426");
-        patch(across, base, size - 3, size - 3, "#af8153");
-        patch(across, base, size - 5, size - 5, "#2d3030");
-        for (let spoke = 0; spoke < 9; spoke++)
-          stroke(
-            across,
-            base,
-            across + size * cos(spoke * 0.698),
-            base + size * sin(spoke * 0.698),
-            "#bd8654",
-            1.6,
-          );
-        patch(across, base, 4, 4, "#f1c77c");
+        bearing(brush, across, base, size, 0, 9);
       }
       for (let stone = 0; stone < 460; stone++) {
         const level = 862 + stone * 0.09,

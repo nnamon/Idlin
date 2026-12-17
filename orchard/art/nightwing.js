@@ -378,14 +378,10 @@ function quartzWheel(siege, clock, fraction) {
   const pinX = 6 * Math.cos(crank),
     pinY = 6 * Math.sin(crank);
   const slider = pinY + Math.sqrt(27 ** 2 - (8 - pinX) ** 2);
-  rod(8, slider, 8, 42, 4.5, shade);
-  rod(7, slider, 7, 42, 1.5, "#ab9778");
-  rod(pinX, pinY, 8, slider, 4, shade);
-  rod(pinX - 0.6, pinY, 7, slider, 1.8, "#ac8054");
-  disc(8, slider, 2.6, 2.6, shade);
-  disc(7.3, slider - 0.6, 1.4, 1.4, "#c49b6c");
-  disc(pinX, pinY, 2.2, 2.2, "#372929");
-  disc(pinX - 0.4, pinY - 0.5, 1.2, 1.2, "#e3c78b");
+  strut(pen, 8, slider, 8, 42, 4.5);
+  strut(pen, pinX, pinY, 8, slider, 4);
+  bearing(pen, 8, slider, 2.6);
+  bearing(pen, pinX, pinY, 2.2, crank);
   if (flash) {
     pen.globalAlpha *= flash;
     const glow = pen.createRadialGradient(0, 0, 1, 0, 0, 25);
