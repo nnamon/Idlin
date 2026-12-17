@@ -20,6 +20,16 @@ for (const api of [require("./tactics.ts"), bundle.tactics]) {
   assert.throws(() => api.compileHunt("otherwise -> flee(nearest)", "keeper"), /Unsupported/);
   const base = api.compileHunt("otherwise -> attack(nearest)", "keeper");
   const loop = { ...base, code: [OP.JMP, 0] };
+  for (const enemy of ["drake", "reaper"]) {
+    const pick = (group, hits, program) => api.basinTarget(enemy, group, hits, range, program);
+    const rivals = [48, 138, 0, 138, 0].map((range) => ({ range }));
+    assert.equal(pick([], 0), undefined);
+    assert.equal(pick([rivals[0]], 7), rivals[0]);
+    assert.equal(pick(rivals, 0), rivals[enemy === "drake" ? 1 : 2]);
+    assert.equal(pick(rivals, 1), rivals[enemy === "drake" ? 3 : 4]);
+    for (const bad of [loop, { ...base, code: [9999] }, null])
+      assert.equal(pick(rivals, 0, bad), rivals[0]);
+  }
   assert.equal(runDecision(loop, [], () => 0).fault, "out_of_gas");
   for (const bad of [
     loop,
@@ -110,3 +120,138 @@ function study(r, style) {
 for (const style of ["sword", "briar"])
   assert.deepEqual(study(native, style), study(native.createRuntime(bundle), style));
 console.log("Silver keeper switched at 240, hit at 255 and returned to the front scout at 264");
+
+function charge(r, stop, style, warning, hit, victim) {
+  const town = r.valley(names, true);
+  town.voyage = true;
+  const advance = (tick) => {
+    while (town.tick < 2284 + tick) r.stepVoyage(town);
+  };
+  advance(0);
+  const field = town.expedition;
+  const [first, second] = field.crew;
+  const order = (m, text) => assert.ok(r.fieldCommand(field, m.name, text));
+  order(first, style);
+  order(first, "recall");
+  order(second, "sword");
+  order(second, "gather " + stop);
+  order(second, "retreat hp <= 4");
+  const site = second.site;
+  for (const m of field.crew.slice(2)) if (m.site === site) order(m, "recall");
+  advance(15);
+  order(first, "gather " + stop);
+  advance(warning);
+  assert.equal(site.target, field.crew[victim]);
+  assert.equal(site.charge, hit - warning);
+  if (site.springDrake) {
+    const returning = r.unpackWorld(r.packWorld(town), names);
+    const field = returning.expedition;
+    const [archer, sword] = field.crew;
+    const drake = sword.site;
+    while (field.tick < 534) r.stepVoyage(returning);
+    assert.ok(r.fieldCommand(field, sword.name, "recall"));
+    while (field.tick < 539) r.stepVoyage(returning);
+    assert.equal(drake.target, archer);
+    assert.ok(r.fieldCommand(field, archer.name, "recall"));
+    while (field.tick < 558) {
+      r.stepVoyage(returning);
+      assert.equal(drake.target, null);
+      assert.equal(drake.charge, 0);
+    }
+    assert.ok(drake.road.length - sword.run > 72);
+    assert.equal(sword.wounds, 0);
+  }
+  advance(hit - 1);
+  assert.equal(site.target, field.crew[victim]);
+  const saved = r.packWorld(town);
+  const resumed = r.unpackWorld(saved, names);
+  const other = resumed.expedition.crew[1 - victim];
+  assert.equal(other.site.target, resumed.expedition.crew[victim]);
+  const recall = r.unpackWorld(saved, names);
+  assert.ok(r.fieldCommand(recall.expedition, field.crew[victim].name, "recall"));
+  r.stepVoyage(recall);
+  const next = recall.expedition.crew[1 - victim];
+  if (site.springDrake) {
+    assert.equal(next.site.target, recall.expedition.crew[victim]);
+    assert.equal(next.site.target.state, "hurt");
+    assert.equal(next.site.charge, 0);
+  } else {
+    assert.equal(next.site.target, next);
+    assert.equal(next.site.charge, site.engine ? 27 : 20);
+  }
+  assert.equal(next.wounds, 0);
+  // A graph file or frame can name any record as the target.
+  const forged = r.unpackWorld(saved, names);
+  forged.expedition.crew[0].site.target = forged.crew[0];
+  for (const frame of [false, true])
+    assert.throws(
+      () => r.unpackWorld(r.packGraph(forged, frame), names, [], frame),
+      /Invalid Basin target/,
+    );
+  if (site.springDrake) {
+    // A committed dive at a departing archer cannot land on the sword scout.
+    const departure = r.unpackWorld(saved, names);
+    const [archer, sword] = departure.expedition.crew;
+    const drake = sword.site;
+    assert.equal(archer.state, "fight");
+    drake.target = archer;
+    assert.ok(r.fieldCommand(departure.expedition, archer.name, "recall"));
+    assert.ok(drake.road.length - archer.run > 72);
+    r.stepVoyage(departure);
+    assert.equal(drake.target, null);
+    assert.equal(drake.charge, 0);
+    assert.deepEqual([archer.wounds, sword.wounds], [0, 0]);
+  }
+  if (site.engine) {
+    const legacy = r.unpackWorld(saved, names);
+    delete legacy.expedition.crew[0].site.target;
+    for (const frame of [false, true]) {
+      const old = r.unpackWorld(r.packWorld(legacy, frame), names, [], frame).expedition;
+      assert.equal(old.crew[0].site.target, old.crew[0]);
+    }
+  }
+  advance(hit);
+  assert.equal(field.crew[victim].state, "hurt");
+  assert.equal(field.crew[victim].wounds, 1);
+  advance(800);
+  while (resumed.tick < town.tick) r.stepVoyage(resumed);
+  assert.equal(r.packWorld(resumed), r.packWorld(town));
+  if (site.engine) assert.equal(second.saved, victim === 0 ? 14 : 0);
+  return saved;
+}
+for (const args of [
+  ["Amber", "bow", 187, 207, 1],
+  ["Copper", "bow", 277, 304, 1],
+  ["Copper", "musket", 266, 293, 0],
+  ["Opal", "bow", 528, 548, 1],
+])
+  assert.equal(charge(native, ...args), charge(native.createRuntime(bundle), ...args));
+// Force a choice between two active fighters. At one hit, the old
+// rotation takes the second eligible scout in each encounter.
+for (const r of [native, native.createRuntime(bundle)]) {
+  for (const [stop, tick, expected] of [
+    ["Amber", 191, 0],
+    ["Copper", 285, 1],
+  ]) {
+    const town = r.valley(names, true);
+    town.voyage = true;
+    while (!town.expedition && town.tick < 2300) r.stepVoyage(town);
+    const field = town.expedition;
+    const order = (m, text) => assert.ok(r.fieldCommand(field, m.name, text));
+    for (const [i, style] of ["bow", "sword", "briar"].entries()) {
+      order(field.crew[i], style);
+      order(field.crew[i], "gather " + stop);
+    }
+    const site = field.crew[0].site;
+    for (const m of field.crew.slice(3)) if (m.site === site) order(m, "recall");
+    while (field.tick < tick - 1) r.stepVoyage(town);
+    if (stop === "Amber") order(field.crew[2], "recall");
+    const group = field.crew.filter((m) => m.site === site && m.state === "fight");
+    assert.equal(group.length, 2);
+    assert.equal(site.hits, 1);
+    r.stepVoyage(town);
+    assert.equal(site.target.index, expected);
+    assert.equal(site.target, group[0]);
+  }
+}
+console.log("Basin targets, Copper returns and Opal pursuit matched across both builds");

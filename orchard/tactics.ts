@@ -16,6 +16,7 @@ const targets = {
   quarry: { x: 1, y: 0 },
   carrier: { x: 2, y: 0 },
   nearest: { x: 3, y: 0 },
+  farthest: { x: 4, y: 0 },
 };
 
 type Side = "citizen" | "pack" | "scout" | "keeper" | "fitter";
@@ -75,6 +76,14 @@ const keeper = compileHunt(
   'when threat_friends > 0 and threat_distance == 0 as "Drive back the front line" -> attack(nearest)\notherwise -> attack(quarry)',
   "keeper",
 );
+const reaper = compileHunt(
+  "when threat_friends > 0 -> attack(nearest)\notherwise -> attack(quarry)",
+  "keeper",
+);
+const drake = compileHunt(
+  "when threat_friends > 0 -> attack(farthest)\notherwise -> attack(quarry)",
+  "keeper",
+);
 
 export function keeperTarget<T>(
   group: readonly T[],
@@ -82,18 +91,37 @@ export function keeperTarget<T>(
   range: (member: T) => number,
   raw: unknown = keeper,
 ): T | undefined {
+  return basinTarget("keeper", group, hits, range, raw);
+}
+
+export function basinTarget<T>(
+  enemy: string,
+  group: readonly T[],
+  hits: number,
+  range: (member: T) => number,
+  raw?: unknown,
+): T | undefined {
   if (group.length < 2) return group[0];
   const ordinary = group[hits % group.length];
-  let program = keeper;
-  if (raw !== keeper) {
+  let program =
+    enemy === "keeper"
+      ? keeper
+      : enemy === "reaper"
+        ? reaper
+        : enemy === "drake"
+          ? drake
+          : undefined;
+  if (!program) return ordinary;
+  if (raw !== undefined && raw !== program) {
     try {
       program = checkCalls(validateProgram(raw), "keeper");
     } catch {
       return ordinary;
     }
   }
-  const closest = Math.min(...group.map(range));
-  const { action } = runDecision(program, Array(MEMORY_SLOTS).fill(0), (id) => {
+  const distances = group.map(range);
+  const closest = Math.min(...distances);
+  const { action, fault } = runDecision(program, Array(MEMORY_SLOTS).fill(0), (id) => {
     switch (syscall(id)?.name) {
       case "threat_distance":
         return closest;
@@ -103,15 +131,13 @@ export function keeperTarget<T>(
         return 0;
     }
   });
-  if (
-    !action ||
-    syscall(action.id)?.name !== "attack" ||
-    action.args[0] !== targets.nearest.x ||
-    action.args[1] !== 0
-  )
+  if (fault !== "none" || !action || syscall(action.id)?.name !== "attack" || action.args[1] !== 0)
     return ordinary;
-  const front = group.filter((member) => range(member) === closest);
-  return front[hits % front.length] ?? ordinary;
+  const choice = action.args[0];
+  if (choice !== targets.nearest.x && choice !== targets.farthest.x) return ordinary;
+  const distance = choice === targets.nearest.x ? closest : Math.max(...distances);
+  const tied = group.filter((_, i) => distances[i] === distance);
+  return tied[hits % tied.length] ?? ordinary;
 }
 
 // Compile a single predicate. Never splice chat text into JavaScript or

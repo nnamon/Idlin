@@ -239,11 +239,7 @@ function dangerFor(world, member, field) {
   const exposed = field
     ? foe?.hp && (member.state === "fight" || inPursuit(foe, member))
     : member.fighting && !foe?.spent;
-  let target = foe?.target;
-  if (field && exposed && !target && foe?.engine) {
-    const group = world.crew.filter((m) => m.site === foe && m.state === "fight");
-    if (group.length) target = group[foe.hits % group.length];
-  }
+  const target = foe?.target;
   if (exposed && target === member && foe.charge > 0 && world.tick >= (foe.rootUntil ?? 0))
     return foe.charge <= 10 ? "Incoming strike" : "Targeted";
   if (field && member.wounds && member.run > 0) return member.wounds + "/5 wounds";
@@ -259,7 +255,7 @@ function drawWarnings(world, field = false, zoom = 1) {
       if (get("danger").textContent !== warning) get("danger").textContent = warning;
       lifePips(get("danger"), field && member);
     }
-    if (!danger) continue;
+    if (!danger || (field && danger !== "Targeted" && danger !== "Incoming strike")) continue;
     pen.save();
     pen.translate(left, base - (field ? 36 : size * 72));
     pen.scale(1 / zoom, 1 / zoom);

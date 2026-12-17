@@ -718,12 +718,25 @@ survive. The field counts casualties immediately and departure books
 deaths and pending Hunting XP once. Recovery takes 80 ticks at most, even without a
 jewel. Run crossing.cjs for both choices and a reload during recovery.
 
-At a keeper site, `keeperTarget` runs before the charge advances.
+At a keeper site, `basinTarget` runs before the charge advances.
 The keeper sees the shortest active style range and the number of
 other fighters. Its nearest choice draws from the zero-range scouts.
 The hit count rotates ties. A VM fault falls back to crew rotation.
 The resolved citizen is `site.target`. At contact `site.landing` holds
 the impact point through recovery even when the target changes.
+
+The reaper and drake run their programs when they acquire a target.
+The reaper picks the nearest fighter and the drake picks the farthest.
+The seed drill uses the hit count alone. All three keep the chosen scout
+until contact or departure. A replacement starts a full charge. A saved
+machine charge without a target uses the scout the old viewer would
+have marked. The public frame carries the same scout as the owner.
+
+Run `aim-view.cjs` in the capture service for Amber, Copper and Opal.
+It checks the warning against the live owner and two replay pages at
+both widths. The second page opens during the warning. The checkpoint
+at ten ticks to contact must reproduce every frame through recovery.
+Set `IDLIN_AIM_REFERENCE` to a portable build for comparison stills.
 
 Run `keeper-view.cjs` in the capture service. Compare the Silver yard
 in `keeper-briar-contact.jpg` and `keeper-sword-contact.jpg`.

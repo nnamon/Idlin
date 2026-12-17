@@ -368,6 +368,14 @@ the final five ticks of its charge. A killing blow can interrupt the dive.
 The save carries the existing target reference, charge and road position.
 The renderer uses the same aim for a runner and a standing fighter.
 
+The drake starts a pursuit only if it can reach the runner at contact.
+In the `aim-view.cjs` escape sequence the sword scout leaves first.
+At 535 the warning moves to the archer. After both leave, the drake
+cannot cover the remaining distance in time. Check that neither scout
+has a chevron at 540 or when the sword scout passes 72 units at 556.
+At Copper, compare the two `banked` frames with the first scout using
+Bow and Musket. The second scout has the same retreat rule in both.
+
 The upper deck has twenty rises and the gangway approach has eight.
 `deckFlights` in `deck.ts` sets the run and rise for both the painted
 oak steps in `paintCitadel` and the poses in `deckPosition`. Bake with
@@ -1074,9 +1082,11 @@ Opal and amber are mutually exclusive. Q spends six opal and two silver
 on the worn piece during travel. The rank reduces fieldStagger from nine
 ticks to eight or seven. The reaction pose and the recovery of an interrupted
 ranged action use the same duration. The fifth wound still kills.
-In crossing.cjs a second hunter leaves 52 ticks after the first. The wearer
-of a sun brooch returns with 15 opal and three wounds. The same hunter
-with a bare brooch retreats empty after four. A solo run checks loss on
+In crossing.cjs a second hunter leaves 52 ticks after the first. Both
+brooch runs bring back 15 opal with three wounds. With the stone set,
+the wearer finishes the drake at 626, two ticks before it would strike
+the helper. With a bare brooch the helper takes the hit and the drake
+falls at 632. A solo run checks loss on
 death and survival of a stored setting. See opal-setting.png for the six
 mounts and the bare, amber and opal brooch, then opal-setting.jpg for the
 worn item during the second expedition.

@@ -458,6 +458,21 @@ can turn on them while the sword scout is staggered or heading home.
 Watch the chevron before contact. If several sword scouts are fighting,
 the keeper rotates among them in crew order.
 
+At Copper, Slate and Lead, the reaper aims at the closest fighter when
+it starts a swing. Send `!sword` before setting out to stand in front.
+At Amber, River glass and Opal, the drake dives at the farthest fighter.
+Send `!musket` to draw its dive away from a companion at the deposit.
+Equal distances rotate by hit count in crew order. A scout who has just
+been struck is staggered and cannot be picked for the next swing, so
+two scouts take the hits in turn after the first. With three or more
+at different distances, the two that rank first share the hits.
+
+Watch for the gold chevron. It turns red for the last ten ticks.
+Joining a fight leaves a reaper or drake locked on its scout. If that
+scout leaves the fight, the next target gets a fresh warning. At Opal
+the drake can pursue a runner for 72 road units. A fighter can draw it
+off a runner until the last five ticks, when the leap is committed.
+
 ### Retreat rules
 
 During a Basin stop, send `!retreat hp <= 3` to head home after the

@@ -40,6 +40,7 @@ chromium.launch({ args: ["--no-sandbox"] }).then(async (browser) => {
       const engine = field.sites.find((site) => site.engine);
       const site = { ...engine, hp: 5, charge: 8, hits: 1, rootUntil: 0 };
       const crew = field.crew.slice(0, 2).map((member) => ({ ...member, site, state: "fight" }));
+      site.target = crew[1];
       const test = { ...field, crew };
       if (dangerFor(test, crew[0], true) || dangerFor(test, crew[1], true) !== "Incoming strike")
         throw Error("Engine target");

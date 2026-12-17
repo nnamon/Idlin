@@ -157,7 +157,7 @@ async function compare(browser, folder, style) {
           const expected = (j) =>
             hit && j === victim ? "Hit" : j === target ? (hit ? "Targeted" : "Incoming") : "";
           assert.equal(a.danger, expected(i));
-          assert.equal(a.chevron, !!expected(i), style + " " + beat + " " + i);
+          assert.equal(a.chevron, i === target && at !== tick, style + " " + beat + " " + i);
           assert.equal(a.chip, [i ? "01" : "02", expected(1 - i)].filter(Boolean).join(" "));
           if (expected(i)) assert.ok(a.rows[i].endsWith(expected(i)));
           else assert.doesNotMatch(a.rows[i], /Targeted|Incoming|Hit/);

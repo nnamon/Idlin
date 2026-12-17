@@ -659,7 +659,7 @@ function contest(style, push, assistance = false, recallAt = 0) {
       else if (scout.state === "hurt") copy = unpackWorld(packWorld(run), names);
     }
     assert.ok(copy && packWorld(copy) === packWorld(run));
-    const result = [scout.wounds, scout.bundle];
+    const result = [scout.wounds, scout.bundle, scout.site.fall, field.crew[0].wounds];
     if (!help) {
       assert.equal(scout.casualties, 1);
       while (run.expedition && run.tick < 19000) stepVoyage(run);
@@ -668,8 +668,10 @@ function contest(style, push, assistance = false, recallAt = 0) {
     }
     return result;
   };
-  assert.deepEqual(journey(start, true), [4, 0]);
-  assert.deepEqual(journey(mounted, true), [3, 15]);
+  // The drake locks onto the helper at 608. Three shorter staggers
+  // let the wearer finish it before the helper takes the hit at 628.
+  assert.deepEqual(journey(start, true), [3, 15, 632, 1]);
+  assert.deepEqual(journey(mounted, true), [3, 15, 626, 0]);
   journey(mounted, false);
   journey(mounted, false, true);
   console.log("Opal setting, contested harvest, interrupted recovery and loss passed");

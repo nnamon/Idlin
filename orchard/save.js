@@ -551,6 +551,15 @@ function unpackWorld(text, names, arrivals = [], frame = false) {
     (typeof validateExpedition !== "function" || !validateExpedition(world, frame))
   )
     throw Error("Incompatible expedition");
+  for (const site of field?.sites ?? []) {
+    if (site.target != null && !field.crew.includes(site.target))
+      throw Error("Invalid Basin target");
+    // Older machines displayed the rotating fighter without saving a target.
+    if (site.engine && site.charge && site.target == null) {
+      const group = field.crew.filter((m) => m.site === site && m.state === "fight");
+      if (group.length) site.target = group[site.hits % group.length];
+    }
+  }
   // The earliest Basin saves removed only the jewel on a fall. Check
   // the original kit above before converting that pending loss.
   if ((world.tailored === undefined || world.woven === undefined) && world.expedition) {

@@ -207,6 +207,7 @@ function basinHit(site, style, tick, name, crit, damage = basinStyles[style].dam
   if (!site.hp) {
     if (site.guard === "keeper") keeperFall(site, tick, site.target && basinAim(site.target));
     if (site.guard === "drake") site.finalCharge = site.charge;
+    if (site.engine) site.target = null;
     site.spent = true;
     site.fall = tick;
     site.charge = 0;
@@ -502,14 +503,17 @@ function stepBasin(world, town) {
     const group = world.crew.filter((member) => member.site === site && member.state === "fight");
     if (site.springDrake) {
       const committed = site.charge > 0 && site.charge <= 5;
-      if (committed && inPursuit(site, site.target)) {
+      if (committed) {
+        const reachable = group.includes(site.target) || inPursuit(site, site.target);
         group.length = 0;
-        group.push(site.target);
+        if (reachable) group.push(site.target);
       } else if (!group.length) {
         for (const runner of world.crew) {
           if (!inPursuit(site, runner)) continue;
-          // Break off before takeoff if the runner will clear the bank mid-leap.
-          if (site.charge === 6 && site.road.length - runner.run + 5 * basinPace > 72) continue;
+          // A new pursuit needs twenty steps of reach. Recheck before
+          // takeoff in case a root delayed the charge.
+          const steps = site.target === runner && site.charge ? site.charge - 1 : 20;
+          if (site.road.length - runner.run + steps * basinPace > 72) continue;
           group.push(runner);
         }
       }
@@ -519,11 +523,15 @@ function stepBasin(world, town) {
       site.target = null;
       continue;
     }
-    const target =
-      site.guard === "keeper"
-        ? tactics.keeperTarget(group, site.hits, (member) => basinStyles[member.style].range)
-        : group[site.hits % group.length];
-    if (site.guard) site.target = target;
+    // Keep the keeper's live front-line response. Other enemies must give
+    // a replacement a full warning, even if the last scout left at contact.
+    if (site.guard === "keeper" || !site.charge || !group.includes(site.target)) {
+      if (site.guard !== "keeper") site.charge = 0;
+      site.target = tactics.basinTarget(site.danger, group, site.hits, (m) =>
+        m.state === "back" ? Math.round(site.road.length - m.run) : basinStyles[m.style].range,
+      );
+    }
+    const target = site.target;
     if (!site.charge) site.charge = site.engine ? 28 : 21;
     if (world.tick >= site.rootUntil && --site.charge === 0) {
       site.rush = world.tick;
